@@ -79,16 +79,16 @@ let sheet = null;
 export function printed() {
   if (sheet) return sheet; const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); let s = 91; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const skull = (x, y, q, col, hole) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); g.fillRect(x - q * 0.52, y + q * 0.4, q * 1.04, q * 0.85); g.fillStyle = hole; for (const k of [-1, 1]) { g.beginPath(); g.ellipse(x + k * q * 0.42, y + q * 0.12, q * 0.27, q * 0.3, 0, 0, 7); g.fill(); } g.beginPath(); g.moveTo(x, y + q * 0.4); g.lineTo(x - q * 0.13, y + q * 0.7); g.lineTo(x + q * 0.13, y + q * 0.7); g.fill(); for (let k = -2; k <= 2; k++) g.fillRect(x + k * q * 0.2 - 1, y + q * 0.88, 2.5, q * 0.4); };
-  const text = (lines, x, y, size, col, gap = 1.05) => { g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((l, i) => { const [t, k = 1] = [].concat(l); g.font = `900 ${size * k}px Georgia, serif`; g.fillText(t, x, y + i * size * gap); }); };
+  const text = (lines, x, y, size, col, gap = 1.05, most = 1e9) => { g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((l, i) => { const [t, k = 1] = [].concat(l); let s = size * k; do g.font = `900 ${s}px Georgia, serif`; while (g.measureText(t).width > most && --s > 8); g.fillText(t, x, y + i * size * gap); }); };      // (no line wider than most)
   const cloth = (x0, base, ink, draw) => {
     g.save(); g.beginPath(); g.moveTo(x0 + 10, 0); g.lineTo(x0 + 246, 0); let y = 0; for (y = 30; y < 420; y += 30) g.lineTo(x0 + 246 - R() * (R() < 0.2 ? 26 : 7), y); for (let x = 246; x > 10; x -= 18) g.lineTo(x0 + x, 420 + R() * 85); for (y = 400; y > 0; y -= 30) g.lineTo(x0 + 10 + R() * (R() < 0.2 ? 26 : 7), y); g.closePath(); g.clip();
-    g.fillStyle = base; g.fillRect(x0, 0, 256, 512); for (let k = 0; k < 9; k++) { g.fillStyle = `rgba(0,0,0,${0.05 + R() * 0.1})`; g.fillRect(x0 + R() * 250, 0, 6 + R() * 16, 512); } g.strokeStyle = ink; g.lineWidth = 7; g.strokeRect(x0 + 26, 22, 204, 380); draw(x0 + 128, ink); for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(20,10,25,${R() * 0.18})`; g.beginPath(); g.arc(x0 + R() * 256, R() * 512, 4 + R() * 30, 0, 7); g.fill(); }
+    g.fillStyle = base; g.fillRect(x0, 0, 256, 512); for (let k = 0; k < 9; k++) { g.fillStyle = `rgba(0,0,0,${0.05 + R() * 0.1})`; g.fillRect(x0 + R() * 250, 0, 6 + R() * 16, 512); } g.strokeStyle = ink; g.lineWidth = 7; g.strokeRect(x0 + 30, 22, 196, 380); draw(x0 + 128, ink); for (let k = 0; k < 40; k++) { g.fillStyle = `rgba(20,10,25,${R() * 0.18})`; g.beginPath(); g.arc(x0 + R() * 256, R() * 512, 4 + R() * 30, 0, 7); g.fill(); }
     g.globalCompositeOperation = 'destination-out'; for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(x0 + 40 + R() * 180, 190 + R() * 220, 5 + R() * 13, 9 + R() * 24, R(), 0, 7); g.fill(); } g.restore();
   };
-  cloth(0, '#55307a', '#e8d6a0', (x, k) => { skull(x, 105, 44, k, '#55307a'); text([['THE', 0.62], 'BONE', ['PANTRY', 0.86]], x, 205, 58, k); text([['est. 1066', 1]], x, 372, 25, k); });
-  cloth(256, '#b9ac90', '#43205c', (x, k) => { text(['BUY', 'ONE', ['BURY', 0.95], 'ONE'], x, 85, 66, k); skull(x, 335, 26, k, '#b9ac90'); });
-  cloth(512, '#7a2430', '#ecd9a8', (x, k) => { text([['EVERYTHING', 0.52], ['MUST', 1.1], ['GO', 1.7], ['eventually', 0.55]], x, 90, 62, k, 1.12); });
-  cloth(768, '#2f3a63', '#d9dff0', (x, k) => { text([['10', 1.9], ['SOULS', 0.92], ['OR', 0.6], ['LESS', 0.92]], x, 100, 60, k, 1.08); skull(x, 345, 27, k, '#2f3a63'); });
+  cloth(0, '#55307a', '#e8d6a0', (x, k) => { skull(x, 105, 44, k, '#55307a'); text([['THE', 0.62], 'BONE', ['PANTRY', 0.86]], x, 205, 58, k, 1.05, 156); text([['est. 1066', 1]], x, 372, 25, k); });
+  cloth(256, '#b9ac90', '#43205c', (x, k) => { text(['BUY', 'ONE', ['BURY', 0.95], 'ONE'], x, 85, 66, k, 1.05, 156); skull(x, 335, 26, k, '#b9ac90'); });
+  cloth(512, '#7a2430', '#ecd9a8', (x, k) => { text([['EVERYTHING', 0.52], ['MUST', 1.1], ['GO', 1.7], ['eventually', 0.55]], x, 90, 62, k, 1.12, 156); });
+  cloth(768, '#2f3a63', '#d9dff0', (x, k) => { text([['10', 1.9], ['SOULS', 0.92], ['OR', 0.6], ['LESS', 0.92]], x, 100, 60, k, 1.08, 156); skull(x, 345, 27, k, '#2f3a63'); });
   const board = (x, y, w, h, base, draw) => { g.fillStyle = base; g.fillRect(x, y, w, h); for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(60,30,20,${R() * 0.12})`; g.fillRect(x + R() * w, y, 3 + R() * 9, h); } draw(x + w / 2, y + h / 2); };
   board(0, 512, 512, 256, '#d8c596', x => { g.strokeStyle = '#8d2430'; g.lineWidth = 12; g.strokeRect(16, 528, 480, 224); text([['FRESH HEADS', 0.7], ['2 for 1', 1.35]], x, 592, 72, '#8d2430', 1.35); });
   board(512, 512, 512, 192, '#251538', x => { text([['LANE', 0.6], ['13', 2]], x, 545, 62, '#d3a8ff', 1.15); });
@@ -96,13 +96,15 @@ export function printed() {
   board(0, 768, 1024, 256, '#e6dbbb', () => { g.fillStyle = '#ffffff'; g.fillRect(0, 768, 1024, 26); g.fillRect(0, 998, 1024, 26); for (const x of [256, 768]) { g.fillStyle = '#2a1838'; g.fillRect(x - 190, 806, 380, 180); skull(x - 118, 872, 42, '#e6dbbb', '#2a1838'); text([['SHELF', 1], ['STABLE', 0.86], ['dead since 1066', 0.36]], x + 52, 852, 56, '#e6dbbb', 1); } });
   sheet = new THREE.CanvasTexture(c); sheet.colorSpace = THREE.SRGBColorSpace; sheet.anisotropy = 6; return sheet;
 }
-// Eight stones for the floors of the side rooms, 4 x 2 on a sheet: how deep the letters are cut (white = cut)
+// Eight stones for the floors of the side rooms, 4 x 2 on a sheet, and a row of four paintings for those of the dens: how deep the letters are cut (white = cut)
 let stones = null;
 export function gravestones() {
-  if (stones) return stones; const c = document.createElement('canvas'); c.width = 1024; c.height = 768; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 768); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = g.strokeStyle = '#fff';
+  if (stones) return stones; const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 1024); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = g.strokeStyle = '#fff';
   [['HERE LIES', 'DEREK', 'BEST BEFORE', '1350'], ['IN LOVING', 'BULK', 'ONE DOZEN', 'AUNTS'], ['GONE TO', 'AISLE 9', 'NEVER', 'SEEN AGAIN'], ['BUY ONE', 'BURY', 'ONE', 'FREE'], ['OUR DEAR', 'NAN', 'SHE HAD', 'A COUPON'], ['SIR OSWIN', 'SLAIN', 'BY A WET', 'FLOOR'], ['STAFF', 'ONLY', 'KNOCK', 'TWICE'], ['HERE LIES', 'GWEN', 'NO REFUNDS', '1066']].forEach((t, i) => {
     const x = 128 + (i % 4) * 256, y = (i >> 2) * 384; g.lineWidth = 5; g.beginPath(); g.moveTo(x - 104, y + 362); g.lineTo(x - 104, y + 76); g.quadraticCurveTo(x - 100, y + 22, x, y + 20); g.quadraticCurveTo(x + 100, y + 22, x + 104, y + 76); g.lineTo(x + 104, y + 362); g.closePath(); g.stroke();
     g.beginPath(); g.arc(x, y + 66, 25, 0, 7); g.fill(); g.fillRect(x - 13, y + 80, 26, 20); g.fillStyle = '#000'; for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * 10, y + 68, 7, 0, 7); g.fill(); } g.fillStyle = '#fff'; t.forEach((l, j) => { let s = [36, 66, 36, 44][j]; do g.font = `900 ${s}px Georgia, serif`; while (g.measureText(l).width > 190 && s-- > 12); g.fillText(l, x, y + [136, 194, 256, 306][j]); }); });
+  // and under them what is painted on the floors of the dens
+  [['AISLE', '9'], ['AISLE', '6½'], ['FRESH', '2-4-1'], ['SALE', 'ends never']].forEach((t, i) => { const x = 128 + i * 256; t.forEach((l, j) => { let s = [58, i === 3 ? 40 : 150][j] * (i === 3 && !j ? 1.7 : 1); do g.font = `900 ${s}px Georgia, serif`; while (g.measureText(l).width > 205 && s-- > 12); g.fillText(l, x, 768 + (i === 3 ? [112, 178] : [66, 156])[j]); }); });
   stones = new THREE.CanvasTexture(c); stones.anisotropy = 6; stones.generateMipmaps = true; return stones;
 }
 /** A flat printed piece w x h (its middle at the top edge for cloths), uv from UV; nx columns so it can sway. */
