@@ -436,19 +436,24 @@ def build_c(m, out_dir=OUT, keep_scene=False):
                 s += n.dot(d) / L; k += 1
         curv[v.index] = s / k if k else 0.0
     far, near = 0.28 * H, 0.05 * H
-    out = []
-    for i, v in enumerate(verts):
-        c = cols[i]
+    fcrisp, nf = {}, len(faces) - sum(len(pc['f']) for pc in detail)                        # face -> a colour for each of its corners (pc['lc']): a stripe with a hard edge
+    for pc in detail:
+        fcrisp.update({nf + j: cs for j, cs in enumerate(pc.get('lc') or [])}); nf += len(pc['f'])
+    extra = [(fi, k, faces[fi][k], c) for fi, cs in fcrisp.items() for k, c in enumerate(cs)]; cols += [list(c) for _, _, _, c in extra]
+    out = []; memo = {}
+    for i, v in enumerate(verts + [verts[i] for _, _, i, _ in extra]):
+        c = cols[i]; i = i if i < len(verts) else extra[i - len(verts)][2]
         if vglow[i]:
             out.append(c); continue
         n = vnorm[i]; q = Vector((0, 0, 1)).rotation_difference(n); o = v + n * (0.006 * H)
-        big = small = 0.0
-        for d in dirs:
+        big, small = memo.get(i, (0.0, 0.0))
+        for d in dirs if i not in memo else ():
             loc, nn, idx, dist = bvh.ray_cast(o, q @ d, far)
             if loc is not None:
                 big += 1 - dist / far
                 if dist < near:
                     small += 1 - dist / near
+        memo[i] = (big, small)
         occ = min(1.0, (big * 1.25 + small * 0.6) / len(dirs))
         up = n.z * 0.5 + 0.5
         lt = [m.cool[k] + (m.warm[k] - m.cool[k]) * smooth(0.12, 0.95, up) for k in range(3)]
@@ -472,6 +477,8 @@ def build_c(m, out_dir=OUT, keep_scene=False):
     ca = me.color_attributes.new(name="Col", type='FLOAT_COLOR', domain='CORNER')
     for lp in me.loops:
         c = out[lp.vertex_index]; ca.data[lp.index].color = (c[0], c[1], c[2], 1.0)
+    for q, (fi, k, _, _) in enumerate(extra):
+        c = out[len(verts) + q]; ca.data[me.polygons[fi].loop_start + k].color = (c[0], c[1], c[2], 1.0)
     me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
     ta = me.attributes.new(name="_TINT", type='FLOAT', domain='POINT')
     ta.data.foreach_set('value', [max(0.0, min(1.0, x)) for x in vtint])
