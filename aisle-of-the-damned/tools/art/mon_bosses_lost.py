@@ -369,7 +369,7 @@ def boss_odd_sock(m):
             for e, d_, r, x0_ in ((e0, d0, R0, 0.15), (e0, d0, R0, -0.08), (e1, d1, R1, -0.06)):
                 U = (V((0, 0, 1)) - d_ * d_.z).normalized(); q = p - e; x = q.x - x0_; z = q.dot(U) / r
                 if z < -0.85:
-                    c = mix(c, C('#0f2f5c'), 0.80 * math.exp(-(x / 0.075) ** 2))
+                    c = mix(c, C('#0f2f5c'), 0.92 * math.exp(-(x / 0.10) ** 2))
         return c
 
     def worn(s, a):                                                                                     # wool near a hole goes thin and dark
@@ -458,26 +458,26 @@ def boss_odd_sock(m):
     def bead(fn, s0, s1, mid, col, wf, r=0.054, NS=23, K=6):                                            # a ribbed edge knitted on round a lip: one smooth line, whatever the stripes do. fn(s, side) -> (point, out)
         ln = [fn(s0 + (s1 - s0) * (1 - (1 - i / NS) ** 1.25), 1) + (s0 + (s1 - s0) * i / NS,) for i in range(NS + 1)]; rn = [fn(s0 + (s1 - s0) * (1 - (1 - i / NS) ** 1.25), -1) + (s0 + (s1 - s0) * i / NS,) for i in range(NS + 1)]; ln = ln + mid + rn[::-1]; v, vc, w, f = [], [], [], []
         for i, (p, o, s) in enumerate(ln):
-            T_ = (ln[min(i + 1, len(ln) - 1)][0] - ln[max(i - 1, 0)][0]).normalized(); o = (o - T_ * o.dot(T_)).normalized(); B = T_.cross(o); rr_ = r * (1.05 if i % 2 else 0.96)
+            T_ = (ln[min(i + 1, len(ln) - 1)][0] - ln[max(i - 1, 0)][0]).normalized(); o = (o - T_ * o.dot(T_)).normalized(); B = T_.cross(o); e_ = min(i, len(ln) - 1 - i); rr_ = r * (1.05 if i % 2 else 0.96) * (0.12, 0.45, 0.72, 0.90, 1.0)[min(4, e_)]; p = p - o * r * (0.8, 0.45, 0.18, 0.0, 0.0)[min(4, e_)]          # both ends run out into the wool
             for k in range(K):
                 a = math.tau * k / K; v.append(p + o * rr_ * math.cos(a) + B * rr_ * math.sin(a)); vc.append(tuple(min(1, x * (1.08 if i % 2 else 0.86)) for x in col)); w.append(wf(s))
         f = [(i * K + k, i * K + (k + 1) % K, (i + 1) * K + (k + 1) % K, (i + 1) * K + k) for i in range(len(ln) - 1) for k in range(K)]
-        raw(m, v, [q[::-1] for q in f] if (v[f[0][1]] - v[f[0][0]]).cross(v[f[0][3]] - v[f[0][0]]).dot(ln[0][1]) * 0 + (v[1] - v[0]).cross(v[K] - v[0]).dot(v[0] - ln[0][0]) < 0 else f, col, 'head', 'srfw_cloth', 180, vc=vc, w=w, aok=0.2)
+        raw(m, v, [q[::-1] for q in f] if (v[8 * K + 1] - v[8 * K]).cross(v[9 * K] - v[8 * K]).dot(v[8 * K] - ln[8][0]) < 0 else f, col, 'head', 'srfw_cloth', 180, vc=vc, w=w, aok=0.2)
 
     def ulip(s, sd):
-        return surf(s, rad(-10) if sd > 0 else math.pi - rad(-10))
+        p = surf(s, rad(-10) if sd > 0 else math.pi - rad(-10))[0]; return p, V((p.x, min(0.0, p.y + 0.5), -0.12)).normalized()
 
     def jlip(s, sd):
         p = jsurf(s, rad(11) if sd > 0 else math.pi - rad(11)); return p, V((sd * 0.7, -0.2, 0.6)).normalized()
     p_ = surf(0.996, rad(-90))[0]; bead(ulip, 0.63, 0.982, [(p_ + V((0, -0.02, 0)), V((0, -1, 0)), 0.99)], LIPU, BW); p_ = jsurf(0.995, rad(90)); bead(jlip, 0.14, 0.985, [(p_ + V((0, -0.02, 0.0)), V((0, -0.6, 0.6)), 0.99)], LIPJ, JW, 0.056)
     for sd in (1, -1):                                                                                  # and one roll of wool carries the upper lip round the corner into the lower one
-        (a_, oa), (b_, ob) = ulip(0.63, sd), jlip(0.14, sd); v, vc, w = [], [], []; NA = 6; bk = V((sd * 0.03, 0.10 + 0.25 * (a_ - b_).length, 0)); ln = [a_ * (1 - t) ** 2 + ((a_ + b_) * 0.5 + bk) * 2 * t * (1 - t) + b_ * t * t for t in [i / NA for i in range(NA + 1)]]
+        (a_, oa), (b_, ob) = ulip(0.665, sd), jlip(0.17, sd); a_ = a_ - oa * 0.035; b_ = b_ - ob * 0.02; v, vc, w = [], [], []; NA = 6; bk = V((sd * 0.03, 0.10 + 0.25 * (a_ - b_).length, 0)); ln = [a_ * (1 - t) ** 2 + ((a_ + b_) * 0.5 + bk) * 2 * t * (1 - t) + b_ * t * t for t in [i / NA for i in range(NA + 1)]]
         for i, p in enumerate(ln):
             t = i / NA; T_ = (ln[min(i + 1, NA)] - ln[max(i - 1, 0)]).normalized(); o = oa.lerp(ob, t); o = (o - T_ * o.dot(T_)).normalized(); B = T_.cross(o); d_ = {}
-            for k_, x in [(k_, x * (1 - t)) for k_, x in BW(0.63).items()] + [(k_, x * t) for k_, x in JW(0.14).items()]:
+            for k_, x in [(k_, x * (1 - t)) for k_, x in BW(0.665).items()] + [(k_, x * t) for k_, x in JW(0.17).items()]:
                 d_[k_] = d_.get(k_, 0) + x
             for k in range(6):
-                a = math.tau * k / 6; v.append(p + (o * math.cos(a) + B * math.sin(a)) * 0.060); vc.append(mix(LIPU, LIPJ, t)); w.append({k_: x for k_, x in d_.items() if x > 0.004})
+                a = math.tau * k / 6; v.append(p + (o * math.cos(a) + B * math.sin(a)) * 0.050); vc.append(mix(LIPU, LIPJ, t)); w.append({k_: x for k_, x in d_.items() if x > 0.004})
         g = [(i * 6 + k, i * 6 + (k + 1) % 6, (i + 1) * 6 + (k + 1) % 6, (i + 1) * 6 + k) for i in range(NA) for k in range(6)]
         raw(m, v, g if (v[1] - v[0]).cross(v[6] - v[0]).dot(v[0] - ln[0]) > 0 else [q[::-1] for q in g], LIPU, 'head', 'srfw_cloth', 180, vc=vc, w=w, aok=0.2)
     print('MON corner', [tuple(round(x, 2) for x in q[0]) for q in (ulip(0.605, 1), jlip(0.10, 1), ulip(0.8, 1), jlip(0.5, 1))])
@@ -512,7 +512,7 @@ def boss_odd_sock(m):
     for e, d, r, bn, angs in ((e0, d0, R0, 'btnL', (-28, 205, 262)), (e1, d1, R1, 'btnR', (-60, 178, 235))):          # three loops of thread over the rim of each: they are what holds it, and they stretch when it jumps
         F = _frame(d, (0, 0, 1))
         for ag in angs:
-            u_ = F @ V((math.cos(rad(ag)), math.sin(rad(ag)), 0)); pc = m.tube([e + u_ * r * 0.25 + d * r * 0.10, e + u_ * r * 0.62 + d * r * 0.24, e + u_ * r * 1.03 + d * r * 0.25, e + u_ * r * 1.24 + d * 0.08, e + u_ * r * 1.34 - d * 0.05], [0.017, 0.019, 0.019, 0.019, 0.017], WOOL, bn, fuse=None, mat='srfw_cloth', n=4, sub=1)
+            u_ = F @ V((math.cos(rad(ag)), math.sin(rad(ag)), 0)); pc = m.tube([e + u_ * r * 0.25 + d * r * 0.10, e + u_ * r * 0.62 + d * r * 0.24, e + u_ * r * 1.03 + d * r * 0.25, e + u_ * r * 1.24 + d * 0.08, e + u_ * r * 1.30 - d * 0.14], [0.017, 0.019, 0.019, 0.019, 0.017], WOOL, bn, fuse=None, mat='srfw_cloth', n=4, sub=1)
             pc['w'] = [(lambda k: {bn: 1.0} if k > 0.99 else {'head': 1.0} if k < 0.01 else {bn: k, 'head': 1 - k})(1 - ss((v - e).length / r, 1.06, 1.24)) for v in pc['v']]
     LID, LIDD, BROW = C('#dccdf6'), C('#a48fd8'), C('#5a3f98')
     for sx, e, d, r, bn in ((1, e0, d0, R0, 'brL'), (-1, e1, d1, R1, 'brR')):                               # a knitted lid pulled down over the top of each button, high at the nose and low outside, and the brow sewn along its edge
