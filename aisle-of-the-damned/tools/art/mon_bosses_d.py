@@ -60,13 +60,13 @@ def boss_loss_leader(m):
             u = (k + 0.5) / n; a = A0 + (A1 - A0) * u + rnd.uniform(-0.02, 0.02); p, q = SF(a, v), SF(a, v + 0.6)
             up = (p - q).normalized(); tn = V((math.cos(a), 0.86 * math.sin(a), 0)).normalized(); nr = up.cross(tn); nr = -nr if nr.dot(V((math.sin(a), -math.cos(a), 0.3))) < 0 else nr
             up = (up - nr * 0.16).normalized(); xx = (-nr).cross(up)
-            f = Fr(p + nr * (0.05 + 0.014 * (k % 2)), basis(up, xx)); f = Fr(f.o, f.r((0, rnd.uniform(-6, 6), 0)))
+            f = Fr(p + nr * (0.05 + 0.026 * (k % 2)), basis(up, xx)); f = Fr(f.o, f.r((0, rnd.uniform(-6, 6), 0)))
             c = max(0, min(NC - 1, int(u * NC))); bn = 'chest' if v < 1.5 else ('ca%d' % c if v < 3 else 'cb%d' % c)
             hw = w / 2; col = mix(GR[r], WHT, 0.75) if (k * 5 + r * 3) % 11 == 0 else GR[r]
             plate(m, f, [(-hw, -h), (hw, -h), (hw, -hw * 0.55), (hw * 0.5, 0), (-hw * 0.5, 0), (-hw, -hw * 0.55)], 0.026, col, bn, 0.008, mat=PA)
             flat(m, f, [[(0.035 * math.cos(x), -0.07 + 0.035 * math.sin(x)) for x in [math.tau * i / 5 for i in range(5)]]], INK, bn, PA, 0.032)
-            if (k + r) % 2 == 0:
-                word(m, Fr(f.p(0, 0, -h * 0.8), f.R), ('$9', '-10%', '$4', '-50%', '$1', '-75%')[(k + 2 * r) % 6], h * 0.4, REDD if r < 4 else YEL, bn, mat=PA, lift=0.032, w=w * 0.84, fat=.22)
+            if k % 2:                                                      # the ones on top of their neighbours, and on the half that the row above leaves bare
+                word(m, Fr(f.p(0, 0, -h * 0.93), f.R), ('$9', '-10%', '$4', '-50%', '$1', '-75%')[(k // 2 + 2 * r) % 6], h * 0.35, REDD if r < 4 or col != GR[r] else YEL, bn, mat=PA, lift=0.032, w=w * 0.84, fat=.22)
     # the body under it, thinning out to nothing
     rings(m, (0, 0.14, 1.28), Z, [(0.06, 0.0), (0.24, 0.12), (0.42, 0.4), (0.6, 0.72), (0.78, 1.05), (0.8, 1.25), (0.5, 1.46)], [INK, VIOD, VIOD, VIO, VIO, VIO], VIOD, 'skirt', n=16, mat=CL, sq=0.8, thr=80)
 
@@ -117,12 +117,16 @@ def boss_loss_leader(m):
     for q in (0.9, 1.6, 2.3):
         t_ = Path_(lp, 0.05); rings(m, t_.pos(q), t_.tan(q), [(0.075, -0.03), (0.085, 0), (0.075, 0.03)], None, RED, 'rod%d' % min(2, int(q)), n=7, mat=PA)
     dangle(m, ['rod1', 'rod2'], lp[3], freq=2.6, damp=0.14, hang=0.0, lim=26)
-    LT = lp[3]; m.bone('line', LT, 'rod2'); m.bone('lure', LT + V((0, 0, -0.42)), 'line'); LF = Fr(LT + V((0, 0, -0.42)), (-20, 0, 0))
+    LT = lp[3]; m.bone('line', LT, 'rod2'); m.bone('lure', LT + V((0, 0, -0.42)), 'line'); LF = Fr(LT + V((0, 0, -0.42)), (10, 0, 0))
     m.cyl(LT, LT + V((0, 0, -0.42)), 0.016, IVO, 'line', n=4, mat=BO)
-    dangle(m, ['line'], LT + V((0, 0, -0.42)), freq=1.5, damp=0.4, lim=62); dangle(m, ['lure'], LF.p(0, 0, -0.45), freq=2.0, damp=0.35, hang=0.9, lim=40)
+    dangle(m, ['line'], LT + V((0, 0, -0.42)), freq=1.5, damp=0.45, plumb=16); dangle(m, ['lure'], LF.p(0, 0, -0.45), freq=2.0, damp=0.45, hang=0.9, plumb=14, yaw=(LF.d(0, -1, 0), 42))
     tp = [(-0.31, -0.74), (0.31, -0.74), (0.31, -0.17), (0.16, 0.0), (-0.16, 0.0), (-0.31, -0.17)]
     plate(m, Fr(LF.p(0, 0.02, 0), LF.R), [(x * 1.13, (z + 0.37) * 1.1 - 0.37) for x, z in tp], 0.05, RED, 'lure', 0.012, mat=PA); plate(m, LF, tp, 0.05, GLOW, 'lure', 0.012, mat='glow')
     word(m, Fr(LF.p(0, 0, -0.5), LF.R), 'FREE', 0.25, REDD, 'lure', mat=PA, lift=0.056, w=0.54, fat=.22)
+    bk_ = Fr(LF.p(0, .02, 0), LF.r((0, 0, 180))); plate(m, Fr(bk_.p(0, .03, 0), bk_.R), tp, .05, YEL, 'lure', .012, mat=PA, back=False)     # and the other side of the offer
+    word(m, Fr(bk_.p(0, 0, -.4), bk_.R), 'FREE', .2, REDD, 'lure', mat=PA, lift=.03, w=.5, fat=.22)
+    for z, w_ in ((-.53, 'TERMS'), (-.66, 'APPLY')):
+        word(m, Fr(bk_.p(0, 0, z), bk_.R), w_, .085, REDD, 'lure', mat=PA, lift=.03, w=.42, fat=.2)
     m.torus(LF.p(0, -0.03, -0.09), 0.055, 0.018, INK, 'lure', rot=LF.r((90, 0, 0)), n=8, m=4, mat=PA)
     m.tube([LF.p(0.2, 0.0, -0.76), LF.p(0.22, 0, -0.98), LF.p(0.08, 0, -1.1), LF.p(-0.07, 0, -0.98)], [0.03, 0.03, 0.03, 0.022], STL, 'lure', fuse=None, mat=PW, n=5, sub=3); m.cone(LF.p(-0.07, 0, -0.98), LF.p(-0.05, 0, -0.82), 0.05, 0.004, STL, 'lure', n=4, mat=PW)
 
@@ -201,7 +205,7 @@ def boss_loss_leader(m):
     for g_ in range(2):
         b = 'orb%d' % g_; m.bone(b, (0, 0.1, 0.9 + 0.5 * g_), 'body')
         for k in range(5):
-            a = math.tau * (k + 0.5 * g_) / 5; R = 1.75 + 0.25 * (k % 2); f = Fr((R * math.sin(a), 0.1 - R * math.cos(a), 0.55 + 0.42 * g_ + 0.22 * (k % 3)), (rnd.uniform(-50, -20), rnd.uniform(-25, 25), math.degrees(a)))
+            a = math.tau * (k + 0.5 * g_) / 5; R = 2.0 + 0.2 * (k % 2); f = Fr((R * math.sin(a), 0.1 - R * math.cos(a), 0.55 + 0.42 * g_ + 0.22 * (k % 3)), (rnd.uniform(-50, -20), rnd.uniform(-25, 25), math.degrees(a)))
             plate(m, f, [(-0.11, -0.3), (0.11, -0.3), (0.11, -0.06), (0.05, 0), (-0.05, 0), (-0.11, -0.06)], 0.02, GR[(k + g_) % 5], b, 0.006, mat=PA)
     # a bite of light
     m.bone('hitfx', (0, -1.45, 1.75), 'chest')
@@ -249,7 +253,7 @@ def boss_loss_leader(m):
                       'jaw': P(loc=(0, 0, -0.04 * op), rot=(34 * op + 3 * k, 0, 0)), 'maw': P(s=(1 + 0.02 * op, 1, 1 + 0.3 * op)), 'eyes': P(s=1 + 0.15 * (w + k)), 'rod0': P(rot=(6 * w - 24 * k, 12 * w, 30 * w + 14 * k)), 'halo': P(rot=(8 * w - 10 * k, 0, 0), s=1 + 0.1 * w),
                       'armR': P(rot=(-20 * w - 8 * k, 26 * w - 12 * k, -26 * w + 38 * k)), 'foreR': P(rot=(-40 * w + 14 * k, 0, -10 * w + 24 * k)), 'handR': P(rot=(-26 * w + 24 * k, 0, 0)),
                       'armL': P(rot=(-20 * w - 8 * k, -26 * w + 12 * k, 26 * w - 34 * k)), 'foreL': P(rot=(-34 * w + 10 * k, 0, 10 * w - 22 * k)), 'handL': P(rot=(-14 * w + 12 * k, 0, 0)), 'orb0': P(rot=(0, 0, 144 * seg(t, 0.2, 0.9))), 'orb1': P(rot=(0, 0, -144 * seg(t, 0.2, 0.9)))})
-    m.clip('attack', 0.62, attack, False)
+    m.clip('attack', 0.62, prompt(attack, .43, .58), False)
 
     def hit(t):
         k = bump(t, 0.0, 0.24, 1.0); j = math.sin(t * 46) * (1 - t) * k

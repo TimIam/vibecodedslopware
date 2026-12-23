@@ -6,7 +6,8 @@ point they became one animal: a gorilla of coats and elbows whose head is the do
 lintel has unrolled into two ram's horns, the shutter is half up, and inside it more shoppers are still trying to get
 out. Gran rides on top. She was first in line and she would like everyone to know it.
 
-Shoppers at the front (expr=...) get mug(): a full face with an expression of its own. The rest get plainface().
+It has two legs, and each of them is a man in overalls. Shoppers you meet face to face (expr=...) get mug(): a full
+face with an expression of its own. The rest get plainface(). The hand that comes out for you is grab().
 """
 import math, random, zlib
 from monlib import *
@@ -29,7 +30,9 @@ def stand(o, up, face):
 def sleeve(m, a, b, r0, r1, col, bone, n=5, mat='srfw_cloth', fold=.62):
     """One stretch of a sleeve: full in the middle, creased dark where it bends."""
     a, b = V(a), V(b); L = (b - a).length; dk = dark(col, fold)
-    rings(m, a, b - a, [(r0 * .86, -.04 * L), (r0 * 1.08, .2 * L), (r0 * .5 + r1 * .56, .72 * L), (r1 * .92, L * 1.03)], [dk, col, dk], col, bone, n=n, mat=mat, thr=80, cap=False)
+    if n < 8:
+        rings(m, a, b - a, [(r0 * .9, -.04 * L), (r0 * 1.06, .3 * L), (r1 * .94, L * 1.03)], [dark(col, .5 + fold / 2), col], col, bone, n=n, mat=mat, thr=180, cap=False); return
+    rings(m, a, b - a, [(r0 * .86, -.04 * L), (r0 * 1.08, .2 * L), (r0 * .5 + r1 * .56, .72 * L), (r1 * .92, L * 1.03)], [dk, col, dk], col, bone, n=n, mat=mat, thr=180, cap=False)
 
 
 def strip_(m, h, R, u, l, x0, x1, n, col, bone, mat, lift):
@@ -57,7 +60,7 @@ def mug(m, h, s, skin, bone, expr, shape=(1, 1, 1), browc=None, SK='srfw_skin'):
     if expr == 'squash':
         m.ell(h.p(0, sur(0, 0) + .004 * s, .0), (.06 * s, .022 * s, .04 * s), rosy, bone, rot=h.R, fuse=None, mat=SK, sub=1)
     else:
-        rings(m, h.p(0, sur(0, .05 * s) + .02 * s, .055 * s), h.d(0, -.62, -.62), [(.016 * s, 0), (.028 * s, .05 * s), (.044 * s, .085 * s), (.034 * s, .115 * s), (0, .125 * s)], None, light(skin, .12), bone, n=7, mat=SK, x=h.d(1, 0, 0), thr=180, cap=False)
+        rings(m, h.p(0, sur(0, .05 * s) + .02 * s, .055 * s), h.d(0, -.62, -.62), [(.016 * s, 0), (.028 * s, .05 * s), (.044 * s, .085 * s), (.034 * s, .115 * s), (0, .125 * s)], None, light(skin, .12), bone, n=5, mat=SK, x=h.d(1, 0, 0), thr=180, cap=False)
     # eyes: domes with a lid, each expression with its own pair
     ew = {'greed': (1.0, 1.22), 'grit': (.8, .8), 'scream': (1.28, 1.15), 'squash': (1.1, .5)}[expr]; lid = {'greed': (.5, .3), 'grit': (.38, .38), 'scream': (0, 0), 'squash': (.2, 0)}[expr]; bt = {'greed': 14, 'grit': -26, 'scream': 24, 'squash': 10}[expr]; bz = {'greed': .115, 'grit': .078, 'scream': .135, 'squash': .1}[expr]
     for i, k in enumerate((1, -1)):
@@ -65,11 +68,11 @@ def mug(m, h, s, skin, bone, expr, shape=(1, 1, 1), browc=None, SK='srfw_skin'):
         if expr == 'squash' and k < 0:                                     # this one is shut
             strip_(m, h, R, lambda x_: z + .012 * s, lambda x_: z - .004 * s - 6 * (x_ - x) ** 2 / s, x - .045 * s, x + .045 * s, 4, dkc, bone, SK, .006 * s)
         else:
-            rings(m, e.o, e.d(0, -1, 0), [(r, 0), (r * .8, .02 * s), (0, .032 * s)], None, C('#f6f0e4'), bone, n=9, mat=SK, x=e.d(1, 0, 0), thr=180, cap=False)
-            pr = r * (.34 if expr == 'scream' else .46); pc = (-.12 * r * k if expr != 'greed' else .2 * r, {'greed': -.25, 'grit': -.1}.get(expr, 0) * r); rings(m, e.p(pc[0], -.021 * s, pc[1]), e.d(0, -1, 0), [(pr, 0), (pr * .7, .009 * s), (0, .0125 * s)], None, C('#120a10'), bone, n=7, mat=SK, x=e.d(1, 0, 0), thr=180, cap=False)
+            rings(m, e.o, e.d(0, -1, 0), [(r, 0), (r * .8, .02 * s), (0, .032 * s)], None, C('#f6f0e4'), bone, n=7, mat=SK, x=e.d(1, 0, 0), thr=180, cap=False)
+            pr = r * (.34 if expr == 'scream' else .46); pc = (-.12 * r * k if expr != 'greed' else .2 * r, {'greed': -.25, 'grit': -.1}.get(expr, 0) * r); rings(m, e.p(pc[0], -.021 * s, pc[1]), e.d(0, -1, 0), [(pr, 0), (pr * .7, .009 * s), (0, .0125 * s)], None, C('#120a10'), bone, n=5, mat=SK, x=e.d(1, 0, 0), thr=180, cap=False)
             if lid[i]:                                                     # the lid comes down with the brow
                 c0 = r * (1 - 2 * lid[i]); ph = math.acos(max(-1, min(1, c0 / r))); pts = [(math.sin(a) * r * 1.12, math.cos(a) * r * 1.12) for a in [ph - 2 * ph * j / 6 for j in range(7)]]; flat(m, Fr(e.o, e.r((0, (bt * .5) * k, 0))), [pts], dark(skin, .8), bone, SK, .031 * s)
-        b0 = h.p(x + .004 * s * k, sur(x, bz * s) - .014 * s, bz * s * shape[2]); m.box(b0, (.092 * s * shape[0], .026 * s, .026 * s), browc, bone, rot=h.r((-14, bt * k, 18 * k)), bevel=.007 * s, mat='srfw_cloth')
+        b0 = h.p(x + .004 * s * k, sur(x, bz * s) - .014 * s, bz * s * shape[2]); B0_ = h.r((-14, bt * k, 18 * k)); w0 = .052 * s * shape[0]; rings4(m, [b0 + B0_ @ V((-w0 * k, .008 * s, -.004 * s)), b0 + B0_ @ V((0, -.004 * s, .006 * s)), b0 + B0_ @ V((w0 * k, .016 * s, -.01 * s))], [.015 * s, .02 * s, .008 * s], [browc] * 2, bone, 'srfw_cloth', B0_ @ Y)
     J = R; lf = .01 * s; R2 = (R[0] * .98, R[1] * 1.06, R[2] * 1.12)
     def band_(u, l, w, c, li, n=6):
         strip_(m, h, R2, lambda x: u(x / s) * s, lambda x: l(x / s) * s, -w * s, w * s, n, c, bone, SK, li * s)
@@ -111,35 +114,48 @@ def plainface(m, h, s, skin, bone, mood, SK='srfw_skin'):
         c, w_ = rad(bt * k), .05 * s; flat(m, e, [[(-w_ * math.cos(c) - d * math.sin(c), (bz - .036) * s + w_ * math.sin(c) + d2), (w_ * math.cos(c), (bz - .036) * s - w_ * math.sin(c) + d2)][::1] + [(w_ * math.cos(c), (bz - .036) * s - w_ * math.sin(c) + .02 * s), (-w_ * math.cos(c), (bz - .036) * s + w_ * math.sin(c) + .02 * s)] for d, d2 in ((0, 0),)], C('#3a2a22'), bone, SK, .008 * s)
 
 
-def shopper(m, f, s, bone, coat, skin, hat, eye, hands=(None, None), look=0, turn=0, trim=None, hair='beanie', legs=None, pants=None, shoes=None, scarf=None, elbow=(0.2, 0.2), shout=1.0, cut='coat', n=7, tilt=0, CL='srfw_cloth', SK='srfw_skin', expr=None, shape=(1, 1, 1), brow=None, mood=None):
+def shopper(m, f, s, bone, coat, skin, hat, eye, hands=(None, None), look=0, turn=0, trim=None, hair='beanie', legs=None, pants=None, shoes=None, scarf=None, elbow=(0.2, 0.2), shout=1.0, cut='coat', n=7, tilt=0, CL='srfw_cloth', SK='srfw_skin', expr=None, shape=(1, 1, 1), brow=None, mood=None, fine=False):
     """One body of the crowd in frame f (origin at the pelvis, z up its spine, looking along -y); s = pelvis to crown in
     metres. expr: one of mug()'s faces, for the ones at the front (smooth and in full); mood: a cheaper painted one for the rest. hands: world points the hands hold. legs: world points of the feet. cut: coat, puffer (quilted) or jumper."""
     dk = dark(coat, 0.55); hi = light(coat, .1); trim = trim or dk; p = lambda x, y, z: f.p(x * s, y * s, z * s)
-    if cut == 'puffer':
-        prof = [(.18, -.07), (.235, .0), (.215, .035), (.255, .1), (.215, .165), (.262, .235), (.22, .305), (.272, .385), (.225, .455), (.235, .53), (.15, .63), (.1, .68)]; cols = [trim, dk, coat, dk, coat, dk, hi, dk, hi, coat, trim]
+    if cut == 'puffer':                                                    # down in tubes: a full curve between two pulled-in seams
+        prof, cols = [(.17, -.1), (.228, -.075), (.222, -.012)], [dk, trim, trim]
+        for q, r in enumerate((.248, .262, .264)):
+            z = .2 * q; prof += [(r * .92, z + .012), (r * 1.03, z + .1), (r * .93, z + .188)]; cols += [coat, hi if q == 2 else coat, dk]
+        prof += [(.15, .65), (.095, .69)]; cols += [coat, trim]; cols = cols[:len(prof) - 1]
+    elif cut == 'overall':                                                 # a check shirt in bib and brace
+        prof = [(.2, -.1), (.25, -.02), (.248, .08), (.228, .17), (.232, .22), (.25, .34), (.262, .46), (.2, .61), (.09, .68)]; cols = [pants, pants, pants, light(pants, .35), coat, hi, coat, dk]
     elif cut == 'jumper':
         prof = [(.17, -.06), (.22, .0), (.215, .06), (.2, .1), (.21, .24), (.225, .34), (.24, .46), (.2, .6), (.09, .68)]; cols = [dk, trim, dk, coat, trim, coat, hi, dk]
     else:
         prof = [(.17, -.12), (.245, -.06), (.24, .02), (.195, .13), (.2, .18), (.225, .32), (.245, .46), (.2, .6), (.09, .68)]; cols = [dk, trim, coat, C('#241d24'), coat, hi, hi, dk]
-    rings(m, f.o, f.d(0, 0, 1), [(a * s, b * s) for a, b in prof], cols, coat, bone, n=n, mat=CL, x=f.d(1, 0, 0), sq=0.76, thr=180 if expr else 75, cap=False)
+    rings(m, f.o, f.d(0, 0, 1), [(a * s, b * s) for a, b in prof], cols, coat, bone, n=n, mat=CL, x=f.d(1, 0, 0), sq=0.76, thr=180, cap=False)
     fr = .205 * s                                                          # the front: a zip, a pull, two pockets
-    flat(m, f, [([(-.02 * s, .0), (.02 * s, .0), (.02 * s, .54 * s), (-.02 * s, .54 * s)], trim), ([(-.006 * s, .02 * s), (.006 * s, .02 * s), (.006 * s, .5 * s), (-.006 * s, .5 * s)], C('#2a2228'))] + [([(x_ - .045 * s, .15 * s), (x_ + .045 * s, .165 * s), (x_ + .045 * s, .19 * s), (x_ - .045 * s, .175 * s)], dk) for x_ in (-.09 * s, .09 * s)], trim, bone, CL, fr)
+    if cut == 'overall':
+        lp_ = light(pants, .45); bb = lambda x0, x1, z0, z1, c: ([(x0 * s, z0 * s), (x1 * s, z0 * s), (x1 * s, z1 * s), (x0 * s, z1 * s)], c)
+        flat(m, f, [bb(-.13, .13, .14, .43, pants), bb(-.13, .13, .405, .43, lp_), bb(-.075, .075, .24, .37, dark(pants, .78)), bb(-.075, .075, .352, .37, lp_)], pants, bone, CL, .208 * s)
+        for k in (1, -1):
+            m.tube([p(.1 * k, -.2, .41), p(.13 * k, -.17, .53), p(.11 * k, -.03, .66), p(.05 * k, .17, .5)], .024 * s, lp_, bone, fuse=None, mat=CL, n=4, sub=1); m.ell(p(.1 * k, -.222, .4), .026 * s, C('#e8c040'), bone, fuse=None, mat=CL, sub=1)
+    else:
+        flat(m, f, [([(-.02 * s, .0), (.02 * s, .0), (.02 * s, .54 * s), (-.02 * s, .54 * s)], trim), ([(-.006 * s, .02 * s), (.006 * s, .02 * s), (.006 * s, .5 * s), (-.006 * s, .5 * s)], C('#2a2228'))] + [([(x_ - .045 * s, .15 * s), (x_ + .045 * s, .165 * s), (x_ + .045 * s, .19 * s), (x_ - .045 * s, .175 * s)], dk) for x_ in (-.09 * s, .09 * s)], trim, bone, CL, fr)
     h = Fr(p(0, -.05, .82), f.r((look, tilt, turn))); q = lambda x, y, z: h.p(x * s, y * s, z * s)
     m.cyl(p(0, 0, .6), h.o, .075 * s, dark(skin, .75), bone, n=6, mat=SK)
-    if expr:
+    if mood == 'back':
+        m.ell(h.o, (.15 * s, .155 * s, .178 * s), skin, bone, rot=h.R, fuse=None, mat=SK, sub=1)
+    elif expr:
         mug(m, h, s, skin, bone, expr, shape, brow, SK)
     else:
         plainface(m, h, s, skin, bone, mood or ('scream', 'grit', 'greed', 'oh')[zlib.crc32(bone.encode()) % 4], SK)
     q0 = q; q = lambda x, y, z: q0(x * shape[0], y * shape[1], z * shape[2] if z < .2 else z + .178 * (shape[2] - 1))
     up = h.d(0, 0.12, 1)
     if hair == 'beanie':
-        rings(m, q(0, .012, .055), up, [(.165 * s, -.02 * s), (.186 * s, .01 * s), (.18 * s, .06 * s), (.162 * s, .065 * s), (.14 * s, .135 * s), (.05 * s, .18 * s), (0, .185 * s)], [trim, trim, trim, hat, hat, hat], hat, bone, n=max(7, n - 1), mat=CL, thr=60, cap=False)
+        rings(m, q(0, .012, .055), up, [(.165 * s, -.02 * s), (.186 * s, .015 * s), (.176 * s, .065 * s), (.142 * s, .135 * s), (0, .188 * s)], [trim, trim, hat, hat], hat, bone, n=max(8, n - 1), mat=CL, thr=180, cap=False)
         m.ell(q(0, .035, .265), .06 * s, trim, bone, fuse=None, mat=CL, sub=1)
     elif hair == 'cap':
-        rings(m, q(0, .012, .055), up, [(.166 * s, 0), (.168 * s, .05 * s), (.13 * s, .12 * s), (0, .145 * s)], None, hat, bone, n=7, mat=CL, thr=60, cap=False)
+        rings(m, q(0, .012, .055), up, [(.166 * s, 0), (.168 * s, .05 * s), (.13 * s, .12 * s), (0, .145 * s)], None, hat, bone, n=9, mat=CL, thr=180, cap=False)
         m.box(q(0, -.21, .065), (.22 * s, .18 * s, .024 * s), trim, bone, rot=h.r((8, 0, 0)), bevel=.01 * s, mat=CL)
     elif hair == 'hood':
-        rings(m, q(0, -.03, .0), h.d(0, 1, 0.1), [(.19 * s, -.1 * s), (.235 * s, -.07 * s), (.225 * s, -.01 * s), (.215 * s, .06 * s), (.17 * s, .16 * s), (.05 * s, .22 * s), (0, .22 * s)], [trim, trim, coat, coat, dk, coat], coat, bone, n=10, mat=CL, x=h.d(1, 0, 0), thr=60, cap=False)
+        rings(m, q(0, -.03, .0), h.d(0, 1, 0.1), [(.19 * s, -.1 * s), (.235 * s, -.07 * s), (.225 * s, 0), (.18 * s, .15 * s), (0, .225 * s)], [trim, trim, coat, dk], coat, bone, n=9, mat=CL, x=h.d(1, 0, 0), thr=180, cap=False)
     else:                                                                  # hair, with or without a bun
         m.ell(q(0, .04, .055), (.176 * s, .162 * s, .168 * s), hat, bone, rot=h.R, fuse=None, mat=CL)
         if hair == 'bun':
@@ -152,29 +168,72 @@ def shopper(m, f, s, bone, coat, skin, hat, eye, hands=(None, None), look=0, tur
     for k, w in zip((1, -1), hands):
         if w is None:
             continue
-        a = p(.2 * k, 0, .54); w = V(w); mid = a.lerp(w, .5) + f.d(k, 0.1, -.5).normalized() * elbow[0 if k > 0 else 1] * s; d = (w - mid).normalized(); sn_ = 8 if expr else 5
+        a = p(.2 * k, 0, .54); w = V(w); mid = a.lerp(w, .5) + f.d(k, 0.1, -.5).normalized() * elbow[0 if k > 0 else 1] * s; d = (w - mid).normalized(); sn_ = 6
         sleeve(m, a, mid, .1 * s, .082 * s, coat, bone, n=sn_, mat=CL); sleeve(m, mid, w - d * .075 * s, .084 * s, .06 * s, coat, bone, n=sn_, mat=CL)
-        rings(m, w - d * .1 * s, d, [(.06 * s, -.005 * s), (.08 * s, .005 * s), (.074 * s, .055 * s)], None, trim, bone, n=9 if expr else 6, mat=CL, thr=70)
-        hand(m, w, d, f.d(k, 0, 0), .115 * s, skin, bone, SK, fine=bool(expr))
+        rings(m, w - d * .1 * s, d, [(.06 * s, -.005 * s), (.08 * s, .005 * s), (.074 * s, .055 * s)], None, trim, bone, n=8 if expr else 7, mat=CL, thr=70)
+        hand(m, w, d, f.d(k, 0, 0), .122 * s, skin, bone, SK, fine=fine)
     for k, w in zip((1, -1), legs or ()):
         a = p(.11 * k, 0, -.02); w = V(w); mid = a.lerp(w, .5) + f.d(0, -.16 * s, 0.05 * s); e = w + V((0, 0, .1 * s))
         sleeve(m, a, mid, .13 * s, .11 * s, pants, bone, mat=CL); sleeve(m, mid, e, .11 * s, .085 * s, pants, bone, mat=CL)
         shoe(m, w, f.d(0, -1, 0), s, shoes or C('#2a2228'), bone)
 
 
-def hand(m, w, d, side, r, col, bone, mat='srfw_skin', curl=0.35, spread=1.0, fine=False):
-    """A gripping hand: a palm and three fat fingers and a thumb. fine: four fingers with knuckles, and nails."""
-    if fine:
-        B = basis(d, side); w = V(w); pt = lambda x, y, z: w + B @ V((x * r, y * r, z * r)); m.ell(w, (r * .56, r * .32, r * .56), col, bone, rot=B, fuse=None, mat=mat, sub=2)
-        for k in range(4):
-            u = k - 1.5; ln = (.78, .95, .9, .7)[k]; q0, q1, q2 = pt(u * .28, 0, .36), pt(u * .36 * spread, -curl * .35 - .08, .36 + ln * .5), pt(u * .4 * spread, -curl - .02, .36 + ln)
-            m.tube([q0, q1, q2, q2 + (q2 - q1) * .28], [r * .17, r * .165, r * .125, r * .045], col, bone, fuse=None, mat=mat, n=5, sub=1)
-        m.tube([pt(.36, 0, -.12), pt(.72, -curl * .5, .2), pt(.78, -curl, .54), pt(.78, -curl * 1.2, .66)], [r * .2, r * .18, r * .13, r * .05], col, bone, fuse=None, mat=mat, n=5, sub=1); return
-    B = basis(d, side); m.ell(w, (r * .55, r * .36, r * .6), col, bone, rot=B, fuse=None, mat=mat, sub=1)
-    for k in range(3):
-        o = V(w) + B @ V(((k - 1) * r * .36, 0, r * .4)); e = o + B @ V(((k - 1) * r * .22 * spread, -r * curl, r * .75))
-        m.cone(o, e, r * .2, r * .11, col, bone, n=4, mat=mat, thr=100, cap=False)
-    m.cone(V(w) + B @ V((r * .45, 0, 0)), V(w) + B @ V((r * .85, -r * .3, r * .42)), r * .2, r * .1, col, bone, n=4, mat=mat, thr=100, cap=False)
+def hand(m, w, d, side, r, col, bone, mat='srfw_skin', curl=0.35, spread=1.0, fine=True):
+    """A hand at w pointing along d (its palm looks to -(d x side)): a flat palm, four fingers with a bend in them, a thumb."""
+    B = basis(d, side); w = V(w); pt = lambda x, y, z: w + B @ V((x * r, y * r, z * r)); dk = dark(col, .74)
+    rings(m, pt(0, 0, -.55), B @ Z, [(.34 * r, 0), (.52 * r, .5 * r), (.56 * r, .85 * r), (.4 * r, 1.05 * r)], None, col, bone, n=6, mat=mat, x=B @ X, sq=.56, thr=180)
+    if not fine:
+        for k in range(3):
+            u = k - 1; q0, q1, q2 = pt(u * .34, 0, .3), pt(u * .42 * spread, -curl * .3 - .04, .8), pt(u * .46 * spread, -curl - .02, (1.15, 1.32, 1.1)[k]); rings4(m, [q0, q1, q2], [r * .2, r * .19, r * .09], [col, light(col, .1)], bone, mat, B @ X, n=3)
+        rings4(m, [pt(.3, 0, -.2), pt(.7, -curl * .4, .18), pt(.8, -curl * .9, .55)], [r * .22, r * .19, r * .09], [col, light(col, .12)], bone, mat, B @ X, n=3); return
+    for k in range(4):
+        u = k - 1.5; ln = (.78, .98, .92, .7)[k]; q0, q1, q2 = pt(u * .27, 0, .3), pt(u * .36 * spread, -curl * .3 - .04, .36 + ln * .52), pt(u * .4 * spread, -curl - .02, .36 + ln)
+        rings4(m, [q0, q1, q2, q2 + (q2 - q1) * .22], [r * .155, r * .16, r * .12, r * .05], [col, dk if k % 2 else col, light(col, .12)], bone, mat, B @ X)
+    rings4(m, [pt(.3, 0, -.2), pt(.7, -curl * .4, .18), pt(.8, -curl * .9, .55)], [r * .2, r * .17, r * .08], [col, light(col, .12)], bone, mat, B @ X)
+
+
+def rings4(m, pts, rr, cols, bone, mat, side, n=4, sq=1.0):
+    """A thin limb through pts, one section at each, a colour for every stretch: what a finger is made of."""
+    vs, fs, fc = [], [], []; N = len(pts)
+    for i, p in enumerate(pts):
+        t = (V(pts[min(N - 1, i + 1)]) - V(pts[max(0, i - 1)])).normalized(); x = (side - t * side.dot(t)).normalized(); y = t.cross(x)
+        vs += [V(p) + (x * math.cos(math.tau * (k + .5) / n) + y * math.sin(math.tau * (k + .5) / n) * sq) * rr[i] for k in range(n)]
+    for i in range(N - 1):
+        for k in range(n):
+            q = (k + 1) % n; fs.append([i * n + k, i * n + q, (i + 1) * n + q, (i + 1) * n + k]); fc.append(cols[i])
+    fs.append([(N - 1) * n + k for k in range(n)]); fc.append(cols[-1]); return push(m, vs, fs, cols[0], bone, mat, 180, None, fc, wear=0)
+
+
+def grab(m, w, d, side, r, col, bone, mat='srfw_skin'):
+    """The one hand that comes for you, seen from a metre away: a wedge of a palm with its two pads, fingers with knuckles,
+    two bends and nails, and a thumb that stands apart. It is spread, and closing."""
+    B = basis(d, side); w = V(w); pt = lambda x, y, z: w + B @ V((x * r, y * r, z * r)); dk = mix(dark(col, .6), C('#8a2f28'), .35); lt = light(col, .16); pk = mix(col, C('#e08a78'), .4); NAIL = C('#f6d9c8')
+    n = 10; vs, fs, fc = [], [], []; SEC = [(-.95, .34, .3, 0), (-.72, .37, .28, 0), (-.42, .54, .29, .05), (-.05, .66, .27, .06), (.28, .7, .23, .03), (.46, .64, .17, 0)]
+    for z, a, b, o in SEC:
+        for k in range(n):
+            t = math.tau * k / n; c_, s_ = math.cos(t), math.sin(t); vs.append(pt(math.copysign(abs(c_) ** .72, c_) * a + o, math.copysign(abs(s_) ** .8, s_) * b, z))
+    for i in range(len(SEC) - 1):
+        for k in range(n):
+            q = (k + 1) % n; fs.append([i * n + k, i * n + q, (i + 1) * n + q, (i + 1) * n + k]); fc.append(pk if k in (6, 7, 8) and i in (2, 3) else col)
+    fs.append([(len(SEC) - 1) * n + k for k in range(n)]); fc.append(col); push(m, vs, fs, col, bone, mat, 180, None, fc, wear=0)
+    m.ell(pt(.42, -.2, -.28), (r * .3, r * .17, r * .42), light(pk, .08), bone, rot=B @ Matrix.Rotation(rad(-24), 3, 'Y'), fuse=None, mat=mat, sub=2); m.ell(pt(-.36, -.2, -.34), (r * .24, r * .13, r * .42), light(pk, .08), bone, rot=B, fuse=None, mat=mat, sub=1)
+    for x0, z0, x1, z1 in ((-.5, .12, .34, .3), (-.42, -.06, .3, .12)):       # the lines of the palm
+        rings4(m, [pt(x0, -.255, z0), pt((x0 + x1) / 2, -.292, (z0 + z1) / 2 - .05), pt(x1, -.27, z1)], [.014 * r, .026 * r, .012 * r], [dk, dk], bone, mat, B @ Z, n=3)
+    FI = [(-.5, .98, -27, .135), (-.17, 1.3, -8, .155), (.18, 1.38, 8, .16), (.52, 1.18, 25, .155)]
+
+    def finger(o, dr, up, L, rr, bend):
+        """Three bones and two bends; up is the way it closes."""
+        pts, rs, cs = [V(o)], [rr * 1.02], []; d_ = V(dr).normalized(); ax = d_.cross(V(up)).normalized(); p = V(o)
+        for q, (ln, bd) in enumerate(((.44, bend[0]), (.32, bend[1]), (.26, bend[2]))):
+            d_ = Matrix.Rotation(rad(bd), 3, ax) @ d_; a = p; e = p + d_ * ln * L; w0, w1 = ((1.0, .9), (.92, .78), (.8, .62))[q]
+            pts += [a.lerp(e, .8), e]; rs += [rr * (w0 + w1) * .47, rr * w1 * 1.13]; cs += [lt if q == 2 else col, dk if q < 2 else lt]; p = e
+        pts.append(p + d_ * rr * .5); rs.append(rr * .3); cs.append(lt)
+        rings4(m, pts, rs, cs, bone, mat, ax, n=5); bk = (ax.cross(d_)).normalized(); bk = bk if bk.dot(V(up)) < 0 else -bk; o_ = p - d_ * rr * .42 + bk * rr * .5       # the nail is on the back of it
+        N_ = Matrix((ax, d_, ax.cross(d_))).transposed(); m.ell(o_, (rr * .5, rr * .66, rr * .2), NAIL, bone, rot=N_, fuse=None, mat=mat, sub=1)
+    clo = B @ V((0, -1, 0))
+    for x, L, a, rr in FI:
+        o = pt(x, 0, .36); finger(o, B @ V((math.sin(rad(a)), .16, math.cos(rad(a)))), clo, L * r, rr * r, (4, 30, 34)); m.ell(pt(x, .12, .4), (r * .15, r * .1, r * .13), lt, bone, rot=B, fuse=None, mat=mat, sub=1)
+    finger(pt(.52, -.04, -.32), B @ V((.86, -.22, .5)), B @ V((-.35, -.9, .1)), 1.12 * r, .185 * r, (0, 16, 26))
 
 
 def shoe(m, w, toe, s, col, bone, mat='srfw_cloth'):
@@ -222,35 +281,28 @@ def boss_doorbuster(m):
         m.cap(SH[s] + V((-0.2 * s, 0, 0.05)), EL[s], 0.38, 0.28, PETR, 'marm' + L); m.cap(EL[s], HA[s] + V((0, 0, .05)), 0.27, 0.22, PETR, 'mfore' + L)
         m.cap(LG[s][0], LG[s][1], 0.34, 0.28, dark(JEAN, .7), 'mleg' + L); m.cap(LG[s][1], LG[s][2], 0.26, 0.22, dark(JEAN, .7), 'mshin' + L)
 
+        for u, c_, r_ in ((.38, AQUA, .352), (.58, MUST, .336)):
+            d_ = (EL[s] - SH[s]).normalized(); rings(m, SH[s].lerp(EL[s], u) + V((-.2 * s, 0, .05)) * (1 - u), d_, [(r_ - .03, -.05), (r_ + .012, -.035), (r_ + .004, .055), (r_ - .04, .07)], None, c_, 'marm' + L, n=10, mat=CL, cap=False, thr=180)
+
     # the ones further in: backs, elbows and hats. Every one ends in a cuff and a hand
     rl = random.Random(4)
 
     def lump(o, n, up, bone, i, s, fam, hats, skins=True):
         n = V(n).normalized(); f = stand(V(o), V(up) + n * .16 + V((rl.uniform(-.35, .35), 0, 0)), n); c = fam[i % len(fam)]; h = hats[(i * 3 + 1) % len(hats)]; t = (CREAM, dark(c, .55), light(c, .3))[i % 3]; sk = dark(SKN[i % 5], .8); d_ = dark(c, .55)
-        rings(m, f.o, f.d(0, 0, 1), [(.2 * s, -.12 * s), (.222 * s, -.04 * s), (.188 * s, .03 * s), (.226 * s, .16 * s), (.16 * s, .37 * s), (.08 * s, .44 * s)], [t, d_, c, c, d_], c, bone, n=6, mat=CL, x=f.d(1, 0, 0), sq=.78, thr=80, cap=False)
-        q = f.p(rl.uniform(-.03, .03), .02, .5 * s); rings(m, q, f.d(rl.uniform(-.3, .3), .25, 1), [(.1 * s, -.1 * s), (.145 * s, -.02 * s), (.148 * s, .03 * s), (.12 * s, .1 * s), (0, .16 * s)], [sk, t, h, h], h, bone, n=6, mat=CL, thr=80, cap=False)
+        rings(m, f.o, f.d(0, 0, 1), [(.2 * s, -.12 * s), (.222 * s, -.04 * s), (.188 * s, .03 * s), (.226 * s, .16 * s), (.16 * s, .37 * s), (.08 * s, .44 * s)], [t, d_, c, c, d_], c, bone, n=7, mat=CL, x=f.d(1, 0, 0), sq=.78, thr=180, cap=False)
+        q = f.p(rl.uniform(-.03, .03), .02, .5 * s); rings(m, q, f.d(rl.uniform(-.3, .3), .25, 1), [(.1 * s, -.1 * s), (.145 * s, -.02 * s), (.148 * s, .03 * s), (.12 * s, .1 * s), (0, .16 * s)], [sk, t, h, h], h, bone, n=7, mat=CL, thr=180, cap=False)
         for k in (1, -1):
             a = f.p(.19 * k * s, 0, .29 * s); b_ = f.p((.36 + .05 * (i % 2)) * k * s, -.03 * s, rl.uniform(.02, .3) * s); e = f.p(rl.uniform(.24, .46) * k * s, -.03, rl.uniform(.4, .62) * s if (i + k) % 3 else -.12 * s); d = (e - b_).normalized()
-            m.cone(a, b_, .084 * s, .07 * s, c, bone, n=4, mat=CL, cap=False, thr=80); m.cone(b_, e, .072 * s, .054 * s, c, bone, n=4, mat=CL, cap=False, thr=80)
+            m.cone(a, b_, .084 * s, .07 * s, c, bone, n=5, mat=CL, cap=False, thr=180); m.cone(b_, e, .072 * s, .054 * s, c, bone, n=5, mat=CL, cap=False, thr=180)
             rings(m, e - d * .03 * s, d, [(.055 * s, -.02 * s), (.07 * s, 0), (.064 * s, .045 * s)], None, t, bone, n=5, mat=CL, cap=False); m.ell(e + d * .055 * s, .058 * s, sk, bone, fuse=None, mat=SK, sub=1)
 
-    def peer(o, n, bone, sk, hat, s=.3, k=.62):                              # a face in the crush, half in shadow
-        f = stand(V(o), (0, 0, 1), n); c = dark(SKN[sk], k); m.ell(f.o, (.42 * s, .4 * s, .5 * s), c, bone, rot=f.R, fuse=None, mat=SK, sub=2)
-        rings(m, f.p(0, .02, .12 * s), f.d(0, .15, 1), [(.45 * s, 0), (.46 * s, .14 * s), (.34 * s, .36 * s), (0, .46 * s)], None, dark(hat, .75), bone, n=7, mat=CL, thr=80, cap=False)
-        flat(m, f, [([(-.12 * s, -.32 * s), (.12 * s, -.32 * s), (.1 * s, -.12 * s), (-.1 * s, -.12 * s)], C('#1a0d10'))] + [([(x_ - .09 * s, .0), (x_ + .09 * s, .0), (x_ + .07 * s, .13 * s), (x_ - .07 * s, .13 * s)], C('#e8dfd0')) for x_ in (-.17 * s, .17 * s)] + [([(x_ - .03 * s, .03 * s), (x_ + .03 * s, .03 * s), (x_ + .03 * s, .1 * s), (x_ - .03 * s, .1 * s)], C('#120c12')) for x_ in (-.17 * s, .17 * s)], c, bone, SK, .41 * s)
-    RD = [dark(mix(c, MASS, .3), .9) for c in (BRICK, WINE, ORNG)]; TL = [dark(mix(c, MASS, .25), .9) for c in (TEAL, PETR, AQUA)]; JN = [dark(mix(c, MASS, .25), .9) for c in (JEAN, NAVY, SLAT)]
-    HW = [MUST, CREAM, C('#5a3a2a'), RED]; HC = [MUST, WHT, ORNG, C('#4a3026')]
+    TL = [dark(mix(c, MASS, .25), .9) for c in (TEAL, PETR, AQUA)]
+    HC = [MUST, WHT, ORNG, C('#4a3026')]
     i = 0
-    for az, el, fam, z_ in ((-62, 48, TL, 1.3), (62, 48, TL, 1.3), (0, 58, RD, 1.35), (-58, 6, RD, 1.2), (58, 6, RD, 1.2), (-66, -34, RD, 1.15), (66, -34, RD, 1.15)):
-        a, e = rad(az), rad(el); d = V((math.sin(a) * math.cos(e), math.cos(a) * math.cos(e), math.sin(e))); i += 1
-        lump(V((0, 0.34, 2.0)) + V((d.x * .86, d.y * .62, d.z * .72)), d, (0, -.4 if el > 40 else -.1, 1), 'mchest', i, z_, fam, HW if fam is RD else HC)
-    for k in (-1, 1):
-        a = rad(62 * k); d = V((math.sin(a), math.cos(a), 0)); i += 1; lump(V((0, .28, 0.95)) + V((d.x * .56, d.y * .46, 0)), d, (0, 0, 1), 'mbody', i, 1.05, JN, HC)
     for s, L in ((1, 'L'), (-1, 'R')):
-        for a, b, bn, u, rr, z_, fam in ((SH[s], EL[s], 'marm', .3, .3, 1.25, TL), (SH[s], EL[s], 'marm', .85, .25, 1.05, TL), (EL[s], HA[s], 'mfore', .6, .2, .95, TL), (LG[s][0], LG[s][1], 'mleg', .6, .25, 1.0, JN)):
+        for a, b, bn, u, rr, z_, fam in ((SH[s], EL[s], 'marm', .8, .25, 1.1, TL),):
             d = V((0.45 * s, 1, 0.1)).normalized(); i += 1; lump(a.lerp(b, u) + d * rr, d, a - b, bn + L, i, z_, fam, HC)
-    for o, n, bn, sk, h_ in (((.27, -.2, 1.12), (.35, -1, .1), 'mbody', 1, MUST), ((-.27, -.2, 1.14), (-.35, -1, .1), 'mbody', 4, TEAL), ((0, -.44, 1.64), (0, -1, -.1), 'mchest', 0, WINE), ((.36, -.36, 1.5), (.3, -1, 0), 'mchest', 2, CREAM), ((-.38, -.36, 1.5), (-.3, -1, 0), 'mchest', 3, NAVY), ((.62, -.36, 1.95), (.6, -1, 0), 'mchest', 1, ORNG), ((-.62, -.36, 1.95), (-.6, -1, 0), 'mchest', 0, OLIVE)):
-        peer(o, n, bn, sk, h_)
+
 
     # ---- the crowd. (bone name, parent, frame, size, coat ...)
     crowd = {}
@@ -262,62 +314,88 @@ def boss_doorbuster(m):
     body('s1', 'chest', stand((0.56, -0.62, 0.72), (0.12, -0.28, 1), (0.05, -1, 0.1)), 0.74, ORNG, 2, OLIVE, hands=((1.0, -0.72, 1.9), (0.62, -0.98, 1.5)), look=-20, trim=CREAM, hair='cap', expr='greed', shape=(.94, 1, 1.12), brow=C('#1a1210'), n=9)
     body('s2', 'chest', stand((-0.56, -0.62, 0.72), (-0.12, -0.28, 1), (0.1, -1, 0.1)), 0.74, BRICK, 3, C('#5a3420'), hands=((-0.62, -0.98, 1.5), (-1.0, -0.7, 1.9)), look=-18, trim=CREAM, hair='bun', scarf=MUST, expr='scream', shape=(1, 1, 1.05), brow=C('#4a2a18'), n=9)
     # the ridge: up and over, red to the crown
-    body('s5', 'chest', stand((0.56, 0.34, 2.6), (0.12, -0.3, 1), (0.25, -1, -0.1)), 0.76, WINE, 3, MUST, hands=((0.95, -0.4, 3.12), (0.36, -0.5, 3.16)), look=-14, trim=CREAM)
     body('s6', 'chest', stand((-0.56, 0.34, 2.6), (-0.12, -0.28, 1), (-0.25, -1, -0.1)), 0.76, ORNG, 1, C('#2b1d1a'), hands=((-0.38, -0.5, 3.16), (-1.02, 0.2, 3.5)), look=-14, turn=-10, trim=WHT, hair='hair', cut='jumper')
     # the back has its own front: four who have had enough of this queue
     b0 = stand((0.0, 1.0, 1.72), (0.0, 0.1, 1), (0, 1, 0.12)); w0 = (V((-0.62, 1.4, 2.86)), V((0.62, 1.4, 2.86)))
-    body('s8', 'chest', b0, 0.98, RED, 0, C('#6b3a1e'), hands=w0, look=-6, trim=WHT, hair='bun', cut='puffer', shout=1.6, scarf=MUST, n=10, elbow=(.1, .1))
+    body('s8', 'chest', b0, 0.98, RED, 0, C('#6b3a1e'), hands=w0, look=-6, trim=WHT, hair='bun', cut='puffer', shout=1.6, scarf=MUST, n=10, elbow=(.1, .1), fine=True)
     for nm, w, c, wd in (('bgA', w0[0], KRAFT, 'DEAL'), ('bgB', w0[1], WHT, 'SALE')):
         m.bone(nm, w, 's8'); bag(m, Fr(w + V((0, .02, .0)), (0, 0, 180 + (14 if nm == 'bgA' else -14))), .44, .42, c, nm, wd, RED, None if c is WHT else WHT); dangle(m, [nm], w + V((0, 0, -.45)), freq=1.3, damp=.15, lim=60)
-    f = stand((0.7, 0.86, 1.72), (0.12, -0.1, 1), (-0.3, -1, 0)); body('s7', 'chest', f, 0.84, WINE, 2, MUST, hands=((0.62, 0.45, 2.62), (1.12, 0.5, 2.5)), look=-22, trim=MUST)      # climbing, with a pack for the week
+    f = stand((0.7, 0.86, 1.72), (0.12, -0.1, 1), (-0.3, -1, 0)); body('s7', 'chest', f, 0.84, WINE, 2, MUST, hands=((0.62, 0.45, 2.62), (1.12, 0.5, 2.5)), look=-22, trim=MUST, mood='back')      # climbing, with a pack for the week
     rbox(m, f.p(0, .27, .3), (.46, .26, .56), OLIVE, 's7', rot=f.R, bevel=.06, mat=CL); rbox(m, f.p(0, .42, .2), (.34, .1, .26), dark(OLIVE, .75), 's7', rot=f.R, bevel=.035, mat=CL); rings(m, f.p(-.3, .26, .66), f.d(1, 0, 0), [(.05, -.005), (.1, 0), (.105, .3), (.1, .6), (.05, .605)], [CREAM, NAVY, NAVY, CREAM], NAVY, 's7', n=9, mat=CL)
     f = stand((-0.72, 0.88, 1.66), (-0.1, 0.05, 1), (-0.35, 1, 0.1)); w = V((-1.18, 1.62, 2.5)); body('s3', 'chest', f, 0.86, OLIVE, 4, CREAM, hands=(w, (-0.42, 1.28, 1.72)), look=-14, turn=8, trim=CREAM, hair='hood', shout=.5, n=9)                            # taking a picture of it
     ph = stand(w + V((0, .02, .1)), (0, 0, 1), f.o + V((0, 0, .7)) - w); rbox(m, ph.o, (.15, .03, .27), BLK, 's3', rot=ph.R, bevel=.012, mat=CL); rbox(m, ph.p(0, -.018, .0), (.12, .008, .22), C('#bfe6ff'), 's3', rot=ph.R, bevel=.002, mat=CL)
-    m.bone('kick', (0.36, 1.0, 1.35), 'chest')                               # and one who went in head first
-    for k, (kn, ft) in enumerate((((.3, 1.42, 1.5), (.24, 1.62, 1.16)), ((.62, 1.36, 1.22), (.84, 1.64, 1.36)))):
-        b = 'kick%d' % k; a = V((.36 + .16 * k, .92, 1.34)); m.bone(b, a, 'kick'); kn, ft = V(kn), V(ft); sleeve(m, a, kn, .13, .1, MUST, b, n=7); sleeve(m, kn, ft, .1, .075, MUST, b, n=7); d = (ft - kn).normalized(); m.cyl(ft - d * .02, ft + d * .08, .055, WHT, b, n=6, mat=CL)
-        B_ = stand(ft + d * .12, -d, (0, .3, 1) if k == 0 else (.3, 1, .6)); rbox(m, B_.p(0, -.07, 0), (.13, .28, .1), [RED, TEAL][k], b, rot=B_.R, bevel=.03, mat=CL); m.box(B_.p(0, -.08, -.055), (.145, .3, .03), WHT, b, rot=B_.R, mat=CL)
+    m.bone('kick', (0, 1.0, 1.6), 'chest')                                   # she has not touched the ground since Thursday
+    for k, x in enumerate((.13, -.13)):
+        b = 'kick%d' % k; a = V((x, 1.0, 1.62)); m.bone(b, a, 'kick'); kn, ft = V((x * 1.5, 1.22 - .05 * k, 1.36)), V((x * (1.2 + k), 1.16 + .16 * k, 1.04 + .07 * k)); sleeve(m, a, kn, .13, .105, PLUM, b, n=8); sleeve(m, kn, ft, .1, .07, PLUM, b, n=8); d = (ft - kn).normalized()
+        B_ = stand(ft + d * .06, -d, (x * 1.5, 1, -.3)); rings(m, ft - d * .05, d, [(.07, 0), (.086, .01), (.08, .1)], None, WHT, b, n=7, mat=CL, cap=False, thr=180); rbox(m, B_.p(0, -.07, 0), (.13, .27, .11), MUST, b, rot=B_.R, bevel=.035, mat=CL); m.box(B_.p(0, -.075, -.055), (.14, .285, .03), WHT, b, rot=B_.R, mat=CL)
+    # two who got up on the shoulders for a better view: whatever side you come from, this is a crowd
+    for s, L, c_, sk, ht, hr_, md in ((1, 'L', MUST, 4, RED, 'cap', 'greed'), (-1, 'R', BRICK, 1, C('#241a1c'), 'hair', 'scream')):
+        f = stand((1.02 * s, .5, 2.42), (.3 * s, -.02, 1), (s, -.42, .05)); w = V((1.62 * s, -.3, 3.12)); body('rd' + L, 'chest', f, .8, c_, sk, ht, hands=((w, V((1.42 * s, .72, 2.5))) if s < 0 else (V((1.42 * s, .72, 2.5)), w)), look=-4, trim=WHT, hair=hr_, cut='puffer' if s > 0 else 'coat', mood=md, n=9)
+        g = stand(w + V((.02 * s, 0, .2)), (.12 * s, -.3, 1), (s, -.25, .1)); plate(m, g, [(-.24, -.17), (.24, -.17), (.24, .17), (-.24, .17)], .02, WHT, 'rd' + L, .006, mat=CL)
+        for q in (0, 180):
+            g_ = Fr(g.p(0, .01, 0), g.r((0, 0, q))); word(m, Fr(g_.p(0, -.012, -.1), g_.R), ('-70%', 'MINE')[s < 0], .2, RED, 'rd' + L, w=.4, lift=.012, mat=CL)
     # arms: teal from the shoulder to the fist, a face at every joint
     for s, L, c1, c2, c3, h1, h2 in ((1, 'L', TEAL, AQUA, PETR, MUST, RED), (-1, 'R', TEAL, PETR, AQUA, ORNG, CREAM)):
         d1 = (SH[s] - EL[s]).normalized(); d2 = (EL[s] - HA[s]).normalized()
-        body('a2' + L, 'fore' + L, stand(HA[s].lerp(EL[s], 0.12) + V((-0.1 * s, -0.22, 0.08)), d2 + V((0, -0.3, 0)), (-0.55 * s, -1, 0.2)), 0.62, c3, 4 if s > 0 else 1, h1, hands=(EL[s] + V((0.12, -0.42, 0.1)), EL[s] + V((-0.22, -0.4, 0.0))), look=-10, hair='hood' if s > 0 else 'bun', trim=MUST)
-    # legs: two columns of denim, standing on each other's feet
-    for s, L, c1, c2 in ((1, 'L', NAVY, SLAT), (-1, 'R', SLAT, NAVY)):
-        k = LG[s][1]
-        rnd = random.Random(3 + s); a = LG[s][2]
-        for i in range(5):                                                 # far too many feet
-            an = math.tau * i / 5 + 0.2; o = V((a.x + 0.05 * s, a.y - 0.08, 0)) + V((math.sin(an) * 0.32, -math.cos(an) * 0.34, 0)); col = [BRICK, WHT, C('#3a3340'), TEAL, MUST, WINE, WHT, ORNG][(i + (s > 0) * 3) % 8]
-            sleeve(m, V((a.x, a.y, 0.6)).lerp(o, .3), o + V((0, 0, 0.09)), 0.14, 0.09, [JEAN, NAVY, SLAT][i % 3], 'foot' + L, n=6)
-            shoe(m, o, (math.sin(an) + rnd.uniform(-.4, .4), -math.cos(an) - 0.25, 0), 0.8, col, 'foot' + L)
+        body('a2' + L, 'fore' + L, stand(HA[s].lerp(EL[s], 0.12) + V((-0.1 * s, -0.22, 0.08)), d2 + V((0, -0.3, 0)), (-0.55 * s, -1, 0.2)), 0.62, c3, 4 if s > 0 else 1, h1, hands=((EL[s] + V((-0.08, -0.4, 0.12)), EL[s] + V((-0.3, -0.4, 0.0))) if s > 0 else (EL[s] + V((0.3, -0.4, 0.0)), EL[s] + V((0.08, -0.4, 0.12)))), look=-10, hair='hood' if s > 0 else 'bun', trim=MUST)
+    # legs: under each side of it stands somebody who lifts with his back. This is not how you lift
+    DEN, CUF = C('#5f86bd'), C('#dfe8f4'); bearer = {}
+    for s, L, sh_c, sk, ht, hr_, ex, shp in ((1, 'L', C('#c8462c'), 0, YEL, 'beanie', 'grit', (1.08, 1, .98)), (-1, 'R', C('#d99a2c'), 2, C('#7a4426'), 'hair', 'scream', (.98, 1, 1.08))):
+        a = LG[s][2]; f = stand((.66 * s, .74, .62), (-.1 * s, .1, 1), (.34 * s, 1, -.02)); b = 'bear' + L; bearer[L] = f; m.bone(b, f.o, 'leg' + L); S_ = .74
+        shopper(m, f, S_, b, sh_c, SKN[sk], ht, AMB, hands=[(V((.98 * s, .98, 1.5)), V((.34 * s, .98, 1.5)))[q] for q in ((1, 0) if s > 0 else (0, 1))], look=8, turn=0, trim=dark(sh_c, .6), hair=hr_, pants=DEN, cut='overall', expr=ex, shape=shp, n=10, elbow=(.12, .12), fine=True)
+        m.ell(f.p(0, 0, -.04), (.2, .17, .13), DEN, b, rot=f.R, fuse=None, mat=CL)
+        for k in (1, -1):
+            o = f.p(.21 * k, -.12, 0); o.z = 0; kn = V((f.p(.2 * k, -.2, 0).x, f.p(.2 * k, -.2, 0).y, .36)); m.tube([f.p(.1 * k, 0, -.02), kn, V((o.x, o.y, .13))], [.135, .118, .1], DEN, bones=[b, 'shin' + L, 'foot' + L], fuse=None, mat=CL, n=7, sub=2)
+            rings(m, (o.x, o.y, .1), Z, [(.1, 0), (.128, .005), (.126, .07), (.1, .075)], None, CUF, 'foot' + L, n=8, mat=CL, thr=60, cap=False); shoe(m, o, f.d(.25 * k, -1, 0), .82, [C('#7a4426'), C('#3a3340')][s > 0], 'foot' + L)
+        for i, x in enumerate((-.17, .17)):                                # and the front row's feet
+            o = V((a.x + x, a.y - .42, 0)); sleeve(m, V((a.x + x * .6, a.y - .22, .62)), o + V((0, 0, .09)), .135, .085, [JEAN, NAVY][i], 'foot' + L, n=7); shoe(m, o, (x * 1.5, -1, 0), .8, [BRICK, WHT, TEAL, MUST][(i + (s > 0) * 2) % 4], 'foot' + L)
 
     # ---- fists: two shopping baskets, worn as gloves
     for s, L in ((1, 'L'), (-1, 'R')):
         f = stand(HA[s] + V((0, -0.06, -0.36)), (0, 0.32, 1), (0.1 * s, -1, 0.0)); b = 'hand' + L; g = lambda c, sz, col=RED, r=(0, 0, 0), bv=0.0: rbox(m, f.p(*c), sz, col, b, rot=f.r(r), bevel=bv, mat=PW) if bv else m.box(f.p(*c), sz, col, b, rot=f.r(r), mat=PW)
-        g((0, 0, -0.2), (0.62, 0.72, 0.09), dark(RED, .7), bv=0.03)
+        g((0, 0, -0.2), (0.62, 0.72, 0.09), dark(RED, .7))
         m.box(f.p(0, 0, 0.0), (0.58, 0.68, 0.38), dark(RED, .34), b, rot=f.R, mat=PW)
         for z, w in ((-0.06, 0.02), (0.07, 0.05)):
             for c, sz in (((0.31 + w / 2, 0, z), (0.05, 0.74 + w, 0.05)), ((-0.31 - w / 2, 0, z), (0.05, 0.74 + w, 0.05)), ((0, -0.36 - w / 2, z), (0.66 + w, 0.05, 0.05))):
                 g(c, sz)
-        for c, sz in (((0.36, 0, 0.2), (0.1, 0.86, 0.11)), ((-0.36, 0, 0.2), (0.1, 0.86, 0.11)), ((0, -0.41, 0.2), (0.8, 0.1, 0.11)), ((0, 0.41, 0.2), (0.8, 0.1, 0.11))):
-            g(c, sz, light(RED, .08), bv=0.03)
+        for c, sz, v_ in (((0.36, 0, 0.2), (0.1, 0.86, 0.11), .03), ((-0.36, 0, 0.2), (0.1, 0.86, 0.11), .03), ((0, -0.41, 0.2), (0.8, 0.1, 0.11), .03), ((0, 0.41, 0.2), (0.8, 0.1, 0.11), 0)):
+            g(c, sz, light(RED, .08), bv=v_)
         for i in range(4):
             q = -0.27 + 0.18 * i; g((q, -0.35, 0), (0.06, 0.05, 0.36), r=(6, 0, 0)); g((0.31, q * 1.1, 0), (0.05, 0.06, 0.36), r=(0, 6, 0)); g((-0.31, q * 1.1, 0), (0.05, 0.06, 0.36), r=(0, -6, 0))
         m.tube([f.p(-0.36, -0.1, 0.22), f.p(-0.34, -0.5, 0.34), f.p(0, -0.6, 0.38), f.p(0.34, -0.5, 0.34), f.p(0.36, -0.1, 0.22)], 0.03, STL, b, fuse=None, mat=PW, n=6, sub=1)
 
-    # ---- forearms: the doors they took with them
+    # ---- forearms: the doors they took with them, and who was still using them
+    DF = {}
     for s, L in ((1, 'L'), (-1, 'R')):
-        ax = (EL[s] - HA[s]).normalized(); f = stand(EL[s].lerp(HA[s], 0.42) + V((0.3 * s, 0.06, 0.12)), ax + V((0, 0, 0.35)), (s, -0.18, 0.5)); b = 'door' + L
-        D = lambda c, sz, col, bv=0.02, mat=PW, r=(0, 0, 0): rbox(m, f.p(*c), sz, col, b, rot=f.r(r), bevel=bv, mat=mat)
-        m.box(f.p(0, 0, 0), (0.92, 0.04, 1.4), GLASS, b, rot=f.R, mat=CL)
-        for c, sz in (((0.46, 0, 0), (0.13, 0.13, 1.6)), ((-0.46, 0, 0), (0.13, 0.13, 1.6)), ((0, 0, 0.74), (0.86, 0.12, 0.13)), ((0, 0, -0.72), (0.86, 0.12, 0.2))):
-            D(c, sz, STL, 0.025)
-        D((0, -0.09, -0.12), (0.84, 0.06, 0.08), YEL, 0.025)
-        flat(m, f, [([(-0.3, -0.5), (-0.16, -0.5), (0.24, 0.5), (0.1, 0.5)], C('#cfeaea')), ([(0.0, -0.5), (0.06, -0.5), (0.36, 0.26), (0.36, 0.4)], C('#cfeaea'))], WHT, b, CL, 0.024)
-        sg = Fr(f.p(0, -0.05, 0.34), f.r((0, 7 * s, 0))); c_ = RED if s < 0 else C('#2d7a45')
-        plate(m, sg, [(-0.36, -0.18), (0.36, -0.18), (0.36, 0.18), (-0.36, 0.18)], 0.03, WHT, b, 0.01, mat=PW, back=False); flat(m, sg, [[(-.33, -.15), (.33, -.15), (.33, .15), (-.33, .15)]], c_, b, CL, .034)
-        word(m, Fr(sg.p(0, 0, -0.1), sg.R), 'PULL' if s < 0 else 'PUSH', 0.2, WHT, b, dark(c_, .45), lift=0.038, w=0.56)
-        for x, z, n_ in ((0.24 * s, -0.4, 7),):                                # where a shoulder went in
-            flat(m, f, [[(x + .02 * math.sin(a), z - .02 * math.cos(a)), (x + r * math.cos(a), z + r * math.sin(a)), (x - .02 * math.sin(a), z + .02 * math.cos(a))] for a, r in [(math.tau * i / n_ + .3 * math.sin(i * 5), 0.16 + 0.12 * (i % 3)) for i in range(n_)]], WHT, b, CL, 0.03)
+        ax = (EL[s] - HA[s]).normalized(); f = DF[L] = stand(EL[s].lerp(HA[s], 0.44) + V((0.3 * s, 0.02, 0.1)), ax, (s, -0.12, 0.3)); b = 'door' + L; sx = 1 if f.d(1, 0, 0).y > 0 else -1; HW_, HH = .41, .7
+
+        def bent(p):                                                       # the top corner at the back met a wall
+            q = max(0.0, p.x * sx / HW_ + p.z / HH - .95); return p + V((-sx * .1 * q, -.3 * q * q, -.05 * q))
+        D = lambda c, sz, col, bv=0.02, mat=PW, r=(0, 0, 0), seg=None, warp=False: rbox(m, f.p(*c), sz, col, b, rot=f.r(r), bevel=bv, mat=mat, seg=seg, fn=(lambda v, c=V(c): bent(v + c) - c) if warp else None)
+        plate(m, Fr(f.p(0, .02, 0), f.R), [(x * sx, z) for x, z in ([(-.37, -.62), (.37, -.62), (.37, .12), (.2, .2), (.24, .38), (.06, .4), (.02, .64), (-.37, .64)][::sx])], .04, GLASS, b, .004, mat=CL)
+        D((HW_ * sx, 0, 0), (.12, .13, 2 * HH + .1), STL, .025, seg=.5, warp=True); D((-HW_ * sx, 0, 0), (.12, .13, 2 * HH + .1), STL, .025)
+        D((0, 0, HH), (2 * HW_ - .1, .12, .13), STL, .025, seg=.5, warp=True); D((0, 0, -HH), (2 * HW_ - .1, .12, .18), STL, .025)
+        flat(m, f, [([(x * sx, z) for x, z in q][::sx], C('#cfeaea')) for q in ([(-.3, -.6), (-.2, -.6), (-.02, .1), (-.12, .1)], [(-.12, -.6), (-.08, -.6), (.1, .1), (.06, .1)])], WHT, b, CL, .024)
+        D((0, -0.1, -0.47), (.78, 0.06, 0.075), YEL, 0.02)
+        sg = Fr(f.p(-.05 * sx, -0.075, 0.42), f.r((0, 6 * s, 0))); c_ = RED if s < 0 else C('#2d7a45')
+        plate(m, sg, [(-0.3, -0.16), (0.3, -0.16), (0.3, 0.16), (-0.3, 0.16)], 0.03, WHT, b, 0.01, mat=PW, back=False); flat(m, sg, [[(-.275, -.135), (.275, -.135), (.275, .135), (-.275, .135)]], c_, b, CL, .034)
+        word(m, Fr(sg.p(0, 0, -0.09), sg.R), 'PULL' if s < 0 else 'PUSH', 0.18, WHT, b, None, lift=0.04, w=0.47)
+        star = lambda r0, r1, n_, j=0: [(math.sin(math.tau * i / n_) * (r0 if i % 2 else r1 * (1 + .18 * math.sin(i * 4 + j))), -.06 + math.cos(math.tau * i / n_) * (r0 if i % 2 else r1 * (1 + .18 * math.sin(i * 4 + j)))) for i in range(n_)]
+        fan = lambda P_: [[(0, -.06), P_[i], P_[(i + 1) % len(P_)]] for i in range(len(P_))]
+        hf = stand(f.p(0, -.0, -.06), V((0, 0, 1)) + f.d(0, 0, .5), f.d(0, -1, -.08)); hs = 1.0; sk = SKN[(3, 4)[s < 0]]
+        if s < 0:                                                          # head first through a door marked PULL
+            flat(m, f, fan(star(.2, .36, 18)[::-1]), WHT, b, CL, .03); flat(m, f, fan(star(.17, .25, 18, 1)[::-1]), BLK, b, CL, .036)
+            h = Fr(hf.p(0, -.17, .02), hf.r((-6, 8, 10))); mug(m, h, hs, sk, b, 'scream', (1.02, 1, 1.02), C('#7a2f14'), SK); rings(m, hf.p(0, .03, -.09), h.o - hf.p(0, .03, -.09), [(.1, 0), (.082, .16)], None, dark(sk, .8), b, n=8, mat=SK, cap=False, thr=180)
+            rings(m, h.p(0, .02, .05), h.d(0, .3, 1), [(.16, -.02), (.172, .03), (.15, .11), (0, .16)], None, C('#a8431c'), b, n=9, mat=CL, cap=False, thr=180)
+            a, w = f.p(.21, .0, -.22), f.p(.3, -.3, -.36); d = (w - a).normalized(); sleeve(m, a, w - d * .04, .085, .068, TEAL, b, n=7); rings(m, w - d * .07, d, [(.06, 0), (.082, .005), (.08, .05), (.05, .055)], None, WHT, b, n=7, mat=CL); hand(m, w + d * .04, d + V((0, 0, .5)), f.d(1, 0, 0), .12, sk, b, SK, curl=.2, spread=1.5)
+        else:                                                              # and one who pushed, and is still pushing
+            flat(m, f, [[(.27 * math.cos(math.tau * i / 12), -.04 + .24 * math.sin(math.tau * i / 12)) for i in range(12)]], C('#dff0ee'), b, CL, .03)
+            mug(m, Fr(hf.p(0, .02, 0), hf.R), hs * 1.1, sk, b, 'squash', (1.16, .92, 1.0), C('#3a2418'), SK); rings(m, hf.p(0, .02, .07), hf.d(0, .1, 1), [(.2, -.03), (.21, .02), (.17, .11), (0, .16)], [WHT, RED, RED], RED, b, n=9, mat=CL, cap=False, thr=180)
+            for k in (1, -1):
+                hand(m, f.p(.27 * k, -.045, -.17), f.d(.3 * k, 0, 1), f.d(-k, 0, 0), .13, light(sk, .2), b, SK, curl=-.05, spread=1.5)
+        for xs_, z0 in ((-sx, -.2), (sx, -.38)):                           # hands round the edge of it, from the inside
+            for i in range(4):
+                z = z0 + .085 * i; e = HW_ * xs_; rings4(m, [f.p(e * .92, .09, z), f.p(e * 1.2, .05, z), f.p(e * 1.2, -.07, z + .01), f.p(e * .86, -.1, z + .015)], [.04, .048, .046, .028], [SKN[(1, 2)[s > 0]], dark(SKN[(1, 2)[s > 0]], .8), light(SKN[(1, 2)[s > 0]], .12)], b, SK, f.d(0, 0, 1), n=4)
 
     # ---- the head is the door
     hb = lambda c, sz, col, bone='head', r=(0, 0, 0), bv=0.03, mat=PW, **k: rbox(m, H(*c), tuple(q * K_ for q in sz), col, bone, rot=HF.r(r), bevel=bv, mat=mat, **k)
@@ -325,7 +403,7 @@ def boss_doorbuster(m):
     for s in (1, -1):
         hb((0.8 * s, -0.04, 0.0), (0.22, 0.4, 1.56), STL, bv=0.04)
         for z in (-0.45, 0.05, 0.5):
-            hb((0.8 * s, -0.25, z), (0.08, 0.04, 0.08), STLD, bv=0.012)
+            m.box(H(0.8 * s, -0.25, z), (0.075, 0.04, 0.075), STLD, 'head', rot=HF.R, mat=PW)
         hb((0.8 * s, -0.05, -0.72), (0.3, 0.46, 0.22), YEL, bv=0.04); haz(m, Fr(H(0.8 * s, -0.27, -0.72), HF.R), 0.28, 0.19, 'head', th=0.02, sw=0.09)
     # the sign sits back over the lintel: it never roofs the eyes
     hb((0, 0.14, 0.87), (1.56, 0.34, 0.36), RED, bv=0.05); hb((0, -0.04, 0.875), (1.42, 0.04, 0.29), BLK, bv=0.012)
@@ -361,8 +439,8 @@ def boss_doorbuster(m):
         rings(m, w - d * .07, d, [(.06, -.005), (.078, .0), (.076, .045), (.04, .05)], None, WHT, b, n=7, mat=CL); hand(m, w + d * .03 + HF.d(0, 0, -.02), HF.d(dx, -.35, -1), HF.d(1 if i % 2 else -1, 0, 0), .135, SKN[sk], b, SK, curl=.25, spread=1.25, fine=True)
     zmin = lambda b, R, o: min((R @ (v - o)).z for pc in m.pieces if pc['bone'] == b for v in pc['v'])      # how far below its bone a part reaches once it is turned
     FG = zmin('handL', Matrix.Identity(3), HA[1]) + HA[1].z
-    a, w = H(0.0, 0.05, -0.36), H(0.08, -0.8, -0.56); m.bone('gr4', a, 'head'); d = (w - a).normalized(); mid = a.lerp(w, .5) + V((0, 0, .06))      # and one that wants you personally
-    sleeve(m, a, mid, .1, .09, RED, 'gr4', n=8); sleeve(m, mid, w, .09, .075, RED, 'gr4', n=8); rings(m, w - d * .04, d, [(.07, 0), (.095, .01), (.09, .06), (.05, .065)], None, WHT, 'gr4', n=8, mat=CL); hand(m, w + d * .07 + HF.d(0, 0, .1), HF.d(.12, -.45, 1), HF.d(1, 0, 0), .27, SKN[0], 'gr4', SK, curl=.42, spread=1.7, fine=True)
+    a, w = H(-0.06, 0.05, -0.46), H(-0.14, -0.66, -0.8); m.bone('gr4', a, 'head'); d = (w - a).normalized(); mid = a.lerp(w, .5) + V((0, 0, .06))      # and one that wants you personally
+    sleeve(m, a, mid, .1, .09, RED, 'gr4', n=8); sleeve(m, mid, w, .09, .075, RED, 'gr4', n=8); rings(m, w - d * .04, d, [(.07, 0), (.095, .01), (.09, .06), (.05, .065)], None, WHT, 'gr4', n=8, mat=CL); grab(m, w - d * .01 + HF.d(.03, -.5, 1).normalized() * .15, HF.d(.03, -.5, 1), HF.d(1, 0, 0), .235, SKN[0], 'gr4', SK)
     # the shutter, half up, torn, and bent into a snarl
     lift = lambda v: V((v.x, v.y - .05 * v.x * v.x, v.z + 0.1 * math.cos(v.x * 2.1) - 0.07))
     for i in range(2):
@@ -376,13 +454,13 @@ def boss_doorbuster(m):
         x = -0.4 + 0.2 * i; L_ = (0.16, 0.11, 0.18, .1, .15)[i]; rings(m, H(x, -0.2, -0.71), HF.d((i % 2 - .5) * .25, -0.1, 1), [(0.05, 0), (0.05, L_ * .7), (0.012, L_)], [STL, WHT], STL, 'jaw', n=7, mat=PW)
     # the drum it rolls up on: slats, lapped
     DR = [(0.0, 0), (0.22, 0)]; Dc = [STLD]
-    for i in range(9):
-        z = 2.0 * i / 9; DR += [(.27, z + .01), (.232, z + 2.0 / 9 - .005)]; Dc += [RUST, STL if i % 2 else mix(STL, STLD, .4)]
-    rings(m, H(-1.0, 0.32, 0.98), HF.d(1, 0, 0), DR + [(0.0, 2.005)], Dc + [STLD], STL, 'head', n=12, mat=PW, thr=35, x=HF.d(0, 0, 1), cap=False)
+    for i in range(6):
+        z = 2.0 * i / 6; DR += [(.27, z + .01), (.232, z + 2.0 / 6 - .005)]; Dc += [RUST, STL if i % 2 else mix(STL, STLD, .4)]
+    rings(m, H(-1.0, 0.32, 0.98), HF.d(1, 0, 0), DR + [(0.0, 2.005)], Dc + [STLD], STL, 'head', n=10, mat=PW, thr=35, x=HF.d(0, 0, 1), cap=False)
 
     # ---- the horns it unrolled into: slats lapped like shingle, wound tight, torn to a point, and aimed at you
     for s, L in ((1, 'L'), (-1, 'R')):
-        m.bone('horn' + L, H(0.9 * s, 0.3, 1.0), 'head'); N = 19
+        m.bone('horn' + L, H(0.9 * s, 0.3, 1.0), 'head'); N = 15
 
         yw = rad(68); F_ = Vector((s * math.sin(yw), -math.cos(yw), 0)); A_ = Vector((-s * math.cos(yw), -math.sin(yw), 0)); cc = Vector((1.06 * s, .34, .28))      # like a bighorn's: up, out, down and round, and the last of it comes forward past the door
 
@@ -392,7 +470,7 @@ def boss_doorbuster(m):
         vs, fs, fc = [], [], []
         sec = lambda W, T: [(-W / 2, -T * .22), (-W / 2, T * .28), (-W * .36, T / 2), (W * .36, T / 2), (W / 2, T * .28), (W / 2, -T * .22), (W * .3, -T / 2), (-W * .3, -T / 2)]
         for i in range(N):
-            tip = i > N - 6; c = (YEL if i % 2 else BLK) if tip else (STL, mix(STL, STLD, .45), light(STL, .12), mix(STL, STLD, .25))[i % 4]; ed_ = RUST if tip else YEL; cen = []
+            tip = i > N - 5; c = (YEL if i % 2 else BLK) if tip else (STL, mix(STL, STLD, .45), light(STL, .12), mix(STL, STLD, .25))[i % 4]; ed_ = RUST if tip else YEL; cen = []
             for q in range(2):
                 u = (i + q) / N; p = at(min(1, u)); tn = (at(min(1, u + .012)) - at(max(0, u - .012))).normalized(); k = (1 - u) ** .85
                 W = (.5 * k + .06) * (1.1 if q == 0 else .93) * (1.05 if i % 5 == 2 else 1); T = (.46 * k + .05) * (1.13 if q == 0 else .9)
@@ -420,7 +498,7 @@ def boss_doorbuster(m):
     g = lambda x, y, z: GF.p(x * .76, y * .76, z * .76)
     for k in (1, -1):                                                      # knees out, sensible shoes
         sleeve(m, g(.1 * k, -.02, .02), g(.24 * k, -.34, .06), .1, .085, C('#5c4a6e'), 'gran'); sleeve(m, g(.24 * k, -.34, .06), g(.26 * k, -.42, -.24), .085, .06, C('#5c4a6e'), 'gran'); rbox(m, g(.26 * k, -.5, -.28), (0.1, 0.22, 0.08), BLK, 'gran', rot=GF.R, bevel=0.025, mat=CL)
-        m.torus(g(.062 * k, -.215, .855), 0.046, 0.009, YEL, 'gran', rot=GF.r((90, 0, 0)), n=8, m=3, mat=PW)
+        m.torus(g(.062 * k, -.215, .855), 0.046, 0.009, YEL, 'gran', rot=GF.r((90, 0, 0)), n=7, m=3, mat=PW)
     a, w = g(-.2, 0, .54), g(-.3, -.78, .86); m.bone('point', a, 'gran'); mid = a.lerp(w, .5) + V((0, 0, -.05)); d = (w - mid).normalized()       # onward
     sleeve(m, a, mid, .074, .062, LAV, 'point'); sleeve(m, mid, w - d * .03, .062, .046, LAV, 'point'); rings(m, w - d * .05, d, [(.045, 0), (.058, .005), (.056, .035), (.03, .04)], None, CREAM, 'point', n=6, mat=CL); m.ell(w + d * .02, 0.05, SKN[3], 'point', fuse=None, mat=SK, sub=1); m.cone(w, w + d * 0.19, 0.024, 0.014, SKN[3], 'point', n=5, mat=SK)
     a, w = g(.2, 0, .54), g(.62, -.12, .98); m.bone('bag', a, 'gran'); mid = g(.46, 0, .6); d = (w - mid).normalized()
@@ -456,6 +534,8 @@ def boss_doorbuster(m):
         out = {}
         for i, n in enumerate(names):
             q = 1 + (i * 7) % 3; o = i * 0.37; out[n] = P(rot=(3.2 * k * sn(sp * t, o), 2.6 * k * sn(sp * t, o + .3), 4.5 * k * sn(sp * t, o * 1.7 + .1 * q)))
+        for i, L in enumerate('LR'):                                       # the two who carry it: a tremble in the knees
+            out['bear' + L] = P(loc=(0, 0, -.012 * k ** .5 * abs(sn(4 * sp * t, .3 * i))), rot=(1.4 * k ** .5 * sn(2 * sp * t, .4 * i), 1.6 * k ** .5 * sn(4 * sp * t, .2 * i), 0))
         for i in range(3):
             out['in%d' % i] = P(loc=(0, -0.02 * k * abs(sn(sp * t, .3 * i)), 0.03 * k * sn(2 * sp * t, .33 * i)), rot=(5 * k * sn(sp * t, .3 * i), 7 * k * sn(sp * t, .2 + .3 * i), 0))
         for i in range(4):
@@ -504,7 +584,7 @@ def boss_doorbuster(m):
         return level(merge(mob(t, 1.4), gran(t, 1 + 2 * im), arm, {'hitfx': P(s=max(.02, 1.15 * im)), 'gr4': P(s=max(.02, 1.1 * gr), rot=(-6 * gr, 0, 8 * sh)), 'body': P(loc=(0, .3 * w - .55 * k, .05 * w - .24 * k + .02 * sh), rot=(-7 * w + 7 * k, 1.5 * sh, 0)), 'chest': P(rot=(-9 * w + 9 * k, 0, 0)), 'head': P(loc=(0, .16 * w - .5 * k, .05 * w + .1 * k), s=1 + .06 * k),
                                                         'jaw': P(rot=(24 * w + 14 * k, 0, 0)), 'shut': P(loc=(0, 0, .11 * w + .07 * k)), 'maw': P(s=1 + .05 * w), 'eyes': P(s=1 + .06 * (w + k)),
                                                         'gran': P(loc=(0, 0, .16 * bump(t, .36, .46, .7)), rot=(-14 * w + 22 * k, 0, 0)), 'bag': P(rot=(60 * w - 60 * k, 0, 0))}), 5 * w + 9 * k)
-    m.clip('attack', 0.62, attack, False)
+    m.clip('attack', 0.62, prompt(attack, .43, .62), False)
 
     def hit(t):
         k = bump(t, 0, .24, 1); j = math.sin(t * 42) * (1 - t) * k
@@ -526,14 +606,17 @@ def boss_doorbuster(m):
 
     # death: the queue breaks up. Everybody falls over, the door falls on its face, and Gran is still first in line
     tg = {'head': ((0.0, -1.35, 0.92), (24, 5, 9), 0.42, 0.62, dict(hop=0.05)), 'body': ((0, 0.45, 0.42), (6, 0, 0), 0.36, 0.6, dict(hop=0.0)), 'gran': ((0.05, -0.75, 1.98), (0, 0, 8), 0.36, 0.66, dict(arc=0.1, hop=0.1)), 'tv': ((-2.3, -1.5, 0.14), (82, 0, 30), 0.4, 0.66, dict(arc=0.5, spin=(0, 0, 360), hop=0.08)),
-          'doorL': ((2.35, -0.5, 0.16), (-20, -52, 14), 0.38, 0.6, dict(arc=0.3, hop=0.05)), 'doorR': ((-2.0, 0.7, 0.16), (-20, 52, -14), 0.4, 0.62, dict(arc=0.3, hop=0.05)), 'kick': ((.2, 1.6, .15), (-40, 0, 30), .34, .6, dict(arc=.3))}
+          'doorL': ((2.35, -0.5, 0.16), None, 0.38, 0.6, dict(arc=0.3, hop=0.05)), 'doorR': ((-2.0, 0.7, 0.16), None, 0.4, 0.62, dict(arc=0.3, hop=0.05)), 'kick': ((.2, 1.6, .15), (-40, 0, 30), .34, .6, dict(arc=.3))}
     e3 = lambda x: Euler([rad(a) for a in x], 'XYZ').to_matrix()
+    for s, L in ((1, 'L'), (-1, 'R')):
+        W_ = stand((0, 0, 0), (.35 * s, 1, 0) if s > 0 else (-1, .3, 0), (.1 * s, -.12, 1)).R @ DF[L].R.inverted(); x, y, _ = tg['door' + L][0]; tg['door' + L] = (V((x, y, .13)) - W_ @ (DF[L].o - m.bones['door' + L][0]) * 1.0, W_) + tg['door' + L][2:]
+        f = bearer[L]; W_ = stand((0, 0, 0), (.75 * s, 1, .06), (.1 * s, -.05, 1)).R @ f.R.inverted(); tg['leg' + L] = (V((.72 * s, 1.15, .2)) - W_ @ (f.o - LG[s][0]), W_, .3 if s > 0 else .34, .56, dict(arc=.1, hop=.05))      # flat on their backs, at last
     # Gran rides the lintel down: her seat goes to the top of the fallen drum
     HP, HR = V(tg['head'][0]), e3(tg['head'][1]); D0 = HP + HR @ (H(0, .32, .98) - m.bones['head'][0]); tg['gran'] = (D0 + V((0, -.02, .23)), (-6, 0, 8), 0.4, 0.62, dict(arc=0.06, hop=0.06))
     for s, L in ((1, 'L'), (-1, 'R')):                                     # arms fall outwards, and each crate tips over on the floor
         ra = (EL[s] - SH[s]).rotation_difference(V((1.0 * s, -.25, -.12))).to_matrix(); rf = (HA[s] - EL[s]).rotation_difference(V((.35 * s, -1, -.06))).to_matrix(); A_ = V((.95 * s, .35, .3)); E_ = A_ + ra @ (EL[s] - SH[s]); W_ = E_ + rf @ (HA[s] - EL[s])
         tg['arm' + L] = (A_, ra, .36, .6, dict(hop=.0)); tg['fore' + L] = (E_, rf, .36, .6, dict(hop=.0)); hr = e3((14, 96 * s, 20 * s)); tg['hand' + L] = (V((W_.x + .12 * s, W_.y - .1, -zmin('hand' + L, hr, HA[s]))), hr, .36, .6, dict(hop=.06))
-    spots = [(-1.3, -1.9), (1.45, -1.75), (0.5, -2.5), (1.9, 0.6), (-1.95, 0.1), (1.0, 1.5), (-0.9, 1.6), (0.15, 1.9), (-1.7, 1.3), (1.85, 1.6), (2.25, -1.3), (1.3, -0.6), (2.6, 0.2), (-2.35, -0.7), (-1.35, -0.65), (-2.6, 0.9), (0.9, 0.6), (1.6, 0.2), (-0.95, 0.5), (-1.55, 0.55)]
+    spots = [(-1.3, -1.9), (1.45, -1.75), (0.5, -2.5), (1.9, 0.6), (-1.95, 0.1), (1.0, 1.5), (-0.9, 1.6), (0.15, 1.9), (-1.7, 1.3), (1.85, 1.6), (2.25, -1.3), (1.3, -0.6), (2.6, 0.2), (-2.35, -0.9), (-1.35, -0.65), (-2.6, 0.9), (0.9, 0.6), (1.6, 0.2), (-0.95, 0.5), (-1.55, 0.55)]
     r2 = random.Random(11)
     for i, n in enumerate(names):
         x, y = spots[i % len(spots)]; z = 0.2; back = i % 3 != 0; f = crowd[n]; yaw = r2.uniform(-180, 180); want = Euler((rad(-24 if back else 14), rad(88 if i % 2 else -88), rad(yaw)), 'XYZ').to_matrix(); t0 = 0.3 + 0.012 * i

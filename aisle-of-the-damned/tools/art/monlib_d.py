@@ -365,15 +365,17 @@ def _eul(R, near=None):
     return math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)
 
 
-def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None, lim=None, hinge=None):
+def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None, lim=None, hinge=None, yaw=None, plumb=None):
     """Hand a chain of bones (base first; end = rest position of the last one's tip) to the pendulum simulation.
     freq in Hz sets how stiffly it returns, damp 0..1, hang 1 = gravity decides where it rests, 0 = its parent does
     (a spring: an aerial, a tag on a wire). floor: tips never go under this height. drive(clip, t) -> Vector pushes it
     (wind, a cough of the engine). lim: most degrees a link may bend away from where its parent holds it. hinge: rest-space
-    axis of a rod it hangs from, so that it swings about that and never sideways."""
+    axis of a rod it hangs from, so that it swings about that and never sideways. yaw=(way it faces at rest, degrees): however it
+    is thrown about, that face never turns further than this from the front. plumb: most degrees it may swing off the way it
+    hangs at rest, whatever its parent does."""
     pts = [m.bones[b][0] for b in bones] + [V(end)]
     for i, b in enumerate(bones):
-        m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive, lim=lim, hinge=V(hinge).normalized() if hinge else None))
+        m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive, lim=lim, hinge=V(hinge).normalized() if hinge else None, yaw=yaw, plumb=plumb))
 
 
 def come_to_rest(m, clip, bone, R, t0, t1):
@@ -489,6 +491,8 @@ def _bake_motion(m):
                                     hx = Rp @ Rown @ q['hinge']; dd = dd - hx * (dd - d_spring).dot(hx); dd = dd.normalized() * L
                                 if q['lim'] and dd.angle(d_spring, 0.0) > rad(q['lim']):
                                     dd = d_spring.normalized().slerp(dd.normalized(), rad(q['lim']) / dd.angle(d_spring)) * L
+                                if q['plumb'] and dd.angle(q['d0'], 0.0) > rad(q['plumb']):
+                                    dd = q['d0'].normalized().slerp(dd.normalized(), rad(q['plumb']) / dd.angle(q['d0'])) * L
                                 x1 = piv + dd
                                 if q['floor'] is not None and x1.z < q['floor']:
                                     x1.z = q['floor']
@@ -503,6 +507,10 @@ def _bake_motion(m):
                                 s['x'] = x1
                             dirn = s['x'] - piv
                             Rw = d_spring.rotation_difference(dirn).to_matrix() @ Rp @ Rown
+                            if q['yaw']:
+                                fv = Rw @ V(q['yaw'][0]); ya = math.atan2(fv.x, -fv.y); cl = max(-rad(q['yaw'][1]), min(rad(q['yaw'][1]), ya))
+                                if abs(cl - ya) > 1e-5:
+                                    Rw = Matrix.Rotation(cl - ya, 3, 'Z') @ Rw
                             ly = m.d.get('lay', {}).get((cname, b))
                             if ly:                                         # see come_to_rest()
                                 kl = ease(seg((i - 1 + u) / (nfr - 1), ly[0], ly[1])); Rw = Rw.to_quaternion().slerp(ly[2], kl).to_matrix() if kl > 0 else Rw
@@ -599,10 +607,19 @@ def rings(m, c, ax, prof, cols, col, bone, n=8, mat='srfw_iron', x=(1, 0, 0), sq
     return pc
 
 
+def prompt(fn, hit, hold, at=.17, till=.6, start=.14):
+    """The game deals its blow the moment an attack clip starts. Play fn so that its impact key (hit) falls at `at` of the clip:
+    the wind-up is a flinch, and the time it saves goes into the hold (hit..hold is stretched to at..till) and the recovery."""
+    def go(t):
+        return fn(start + (hit - start) * (t / at) if t < at else hit + (hold - hit) * (t - at) / (till - at) if t < till else hold + (1 - hold) * (t - till) / (1 - till))
+    return go
+
+
 def scatter2(m, targets, dur, extra=None, hop=0.05, g=2.0):
     """Death clip: every listed bone travels in WORLD space to (position, rotation) between t0 and t1 of the clip,
     falling like a weight (z eases with power g), then bounces once. targets: {bone: (pos, rot, t0, t1[, opts])};
-    opts: arc = height it is thrown to on the way, spin = degrees (x, y, z) unwound on the way, hop = its own bounce.
+    opts: then = (pos, rot, t0, t1): a second fall after it has landed, toppling like a tree with one small bounce,
+    arc = height it is thrown to on the way, spin = degrees (x, y, z) unwound on the way, hop = its own bounce.
     extra(t) -> pose on top, faded out as a bone starts to fall."""
     order = bone_order(m)
     quat = {b: _rotm(v[1]).to_quaternion() for b, v in targets.items()}
@@ -626,6 +643,9 @@ def scatter2(m, targets, dur, extra=None, hop=0.05, g=2.0):
                 wr = Quaternion().slerp(quat[b], ease(u)).to_matrix()
                 if o.get('spin') and 0 < u < 1:
                     wr = wr @ _rotm(tuple(q * u for q in o['spin']))       # whole turns, so it lands where it should
+                if o.get('then') and t > o['then'][2]:
+                    p2, r2, a2, b2 = o['then']; k = min(1.0, (t - a2) / (b2 - a2)) ** 2.4; bt = max(0.0, min(1.0, (t - b2) / .1)); k -= .075 * 4 * bt * (1 - bt)
+                    wr = wr.to_quaternion().slerp(_rotm(r2).to_quaternion(), k).to_matrix(); wp = wp.lerp(V(p2), k)
                 if x:
                     k = 1 - ease(min(1.0, u * 2)); wr = wr @ _rotm((x[3] * k, x[4] * k, x[5] * k)); wp = wp + Vector(x[0:3]) * k
                 loc = pr.inverted() @ (wp - pp) - rest
