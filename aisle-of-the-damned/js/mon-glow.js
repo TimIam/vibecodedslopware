@@ -4,6 +4,9 @@
 //   _GLOW     light inside a skin: a number per vertex (0 none, 1 strong) on any material of the model. The skin keeps its
 //             paint and its texture and shines from within in its own hue: a ripe puffball, a wing with a lamp behind it,
 //             a face under lit gills. No extra triangles, no extra draw call. It breathes a little.
+//   srfw_skin9  the skin of a puffball (tools/art/mon_deeps_bosses.py): cracked into cells like dry mud, from the rest pose.
+//             It holds a little light of its own, so that cream stays cream in a blue cave.
+//             What is painted red or orange (lips, cheeks, light on the skin) stays whole.
 const clock = { get value() { return performance.now() / 1000 % 3600; } };
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
 const done = new WeakSet();
@@ -23,6 +26,22 @@ function within(mat) {
   };
   mat.customProgramCacheKey = () => 'glow-in';
 }
+function cracked(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = after(after(sh.vertexShader, 'common', 'varying vec3 vPuffP;'), 'begin_vertex', 'vPuffP = position;');
+    sh.fragmentShader = after(after(after(after(sh.fragmentShader, 'common', `varying vec3 vPuffP; float puffH;
+    vec3 puffR(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
+    vec3 puffCell(vec3 p) { vec3 c = floor(p), f = p - c; float a = 9.0, b = 9.0, id = 0.0;      // the nearest and the second nearest middle of a cell
+      for (int i = 0; i < 27; i++) { vec3 o = vec3(float(i % 3), float((i / 3) % 3), float(i / 9)) - 1.0, h = puffR(c + o + 50.0), r = o + 0.15 + 0.7 * h - f; float d = dot(r, r); if (d < a) { b = a; a = d; id = h.x; } else if (d < b) b = d; }
+      return vec3(sqrt(a), sqrt(b), id); }`), 'color_fragment', `
+    { vec3 q = vPuffP * 9.5; q += 0.22 * sin(q.yzx * 2.3 + 1.7); vec3 c = puffCell(q); float w = max(0.0, fwidth(q.x) + fwidth(q.y) + fwidth(q.z)), gap = c.y - c.x, far = 1.0 - smoothstep(0.35, 1.1, w);
+      float ok = smoothstep(0.38, 0.62, vColor.g / max(vColor.r, 0.004)), crack = (1.0 - smoothstep(0.02, 0.12 + w, gap)) * ok * far;
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94 + 0.12 * c.z) * (0.92 + 0.13 * smoothstep(0.10, 0.55, gap)), ok) * mix(vec3(1.0), vec3(0.44, 0.35, 0.29), crack * 0.80);
+      puffH = smoothstep(0.0, 0.32, gap) * ok * far * 0.010; }`), 'emissivemap_fragment', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.17, 0.13);'), 'normal_fragment_maps', `
+    { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1) * faceDirection; normal = normalize(abs(det) * normal - sign(det) * (dFdx(puffH) * r1 + dFdy(puffH) * r2)); }`);
+  };
+  mat.customProgramCacheKey = () => 'puff-skin';
+}
 function dress(mat, how) {
   if (!mat?.isMeshStandardMaterial || done.has(mat)) return mat;
   done.add(mat); how(mat); mat.needsUpdate = true;
@@ -30,6 +49,6 @@ function dress(mat, how) {
   return mat;
 }
 export function dressGlow(root) {      // before dressScene: the surface goes on over it
-  root?.traverse(m => { if (m.isMesh) { if (/^glowv/.test(m.material?.name)) dress(m.material, lamp); else if (m.geometry.attributes._glow) dress(m.material, within); } });
+  root?.traverse(m => { if (m.isMesh) { if (/^glowv/.test(m.material?.name)) dress(m.material, lamp); else if (/^srfw_skin9$/.test(m.material?.name)) dress(m.material, cracked); else if (m.geometry.attributes._glow) dress(m.material, within); } });
   return root;
 }
