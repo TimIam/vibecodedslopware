@@ -101,7 +101,7 @@ def eye(m, c, d, rx, ry, col, bone, lidbone, lid, roll=0.0, top=0.45, bot=0.6, s
     turned(m, [(math.sin(rad(a)), math.cos(rad(a)) * dp / rx) for a in A], [lit(mix(col, core, max(0, (k - 0.5) * 1.6)), k) for k in K], bone, c, d, n, LIT, scale=(rx, ry, rx), rot=F)
     if pupil:
         x, y = look; z = math.sqrt(max(0.05, 1 - x * x - y * y)); q = c + F @ V((rx * x, ry * y, dp * z * 0.985)); nn = (F @ V((x / rx, y / ry, z / dp))).normalized()
-        turned(m, [(1.0, 0), (0.86, 0.14), (0, 0.2)], [(0.004, 0.002, 0.006)], bone, q, nn, 8 if min(rx, ry) < 0.06 else 15, LIT, scale=(pupil[0] * rx, pupil[1] * ry, min(rx, ry) * 0.6), rot=_frame(nn, F @ V((0, 1, 0))))
+        turned(m, [(1.0, 0), (0.86, 0.14), (0, 0.2)], [(0.004, 0.002, 0.006)], bone, q, nn, max(14, n) if n > 13 else 8 if min(rx, ry) < 0.06 else 15, LIT, scale=(pupil[0] * rx, pupil[1] * ry, min(rx, ry) * 0.6), rot=_frame(nn, F @ V((0, 1, 0))))
     if glint:
         x, y = look[0] - 0.24, look[1] + 0.32; z = math.sqrt(max(0.05, 1 - x * x - y * y)); q = c + F @ V((rx * x, ry * y, dp * z))
         turned(m, [(1.0, 0), (0, 0.4)], [ONE], bone, q + d * 0.004, d, 6, LIT, scale=(glint * rx, glint * rx, glint * rx))
@@ -209,15 +209,15 @@ def bracket(m, p, out, R_, D, bone, seed=1, th=0.07, cup=0.1, nu=18, tilt=0.38, 
     """A bracket fungus with no cut edge: a kidney all the way round, its back third inside the wood. Growth bands from the root out,
     a fat wavy lip, pale pores below. p = where it leaves the wood, R_ = half its width, D = how far it stands out."""
     p, out = V(p), V(out).normalized(); out = (out - V((0, 0, tilt))).normalized(); up = V((0, 0, 1)); up = (up - out * up.dot(out)).normalized(); side = out.cross(up); ph = seed * 1.7
-    rows = [(0.0, 0.75, C('#4a2a1c')), (0.3, 0.62, C('#3c1a12')), (0.46, 0.44, C('#8e3514')), (0.58, 0.52, C('#df6a1c')), (0.68, 0.36, C('#7c2a12')), (0.8, 0.46, C('#ee8a2c')), (0.91, 0.4, C('#f2c27a')), (1.0, 0.04, C('#fff0cc')), (0.93, -0.42, C('#ead6a4')), (0.45, -0.75, C('#a88660')), (0.0, -1.1, C('#6a4c38'))]
-    if small: rows = [rows[i] for i in (0, 2, 3, 4, 5, 7, 8, 10)]
+    rows = [(0.0, 0.75, C('#4a2a1c')), (0.3, 0.62, C('#3c1a12')), (0.46, 0.44, C('#8e3514')), (0.58, 0.52, C('#df6a1c')), (0.68, 0.36, C('#7c2a12')), (0.8, 0.46, C('#ee8a2c')), (0.91, 0.4, C('#f2c27a')), (1.0, 0.04, C('#fff0cc')), (0.92, -0.4, C('#ffa04a')), (0.8, -0.5, C('#ffdc94')), (0.4, -0.75, C('#f0b468')), (0.0, -1.1, C('#8a4a28'))]      # below: an orange hem, warm cream, a pore in every other sector
+    if small: rows = [rows[i] for i in (0, 2, 3, 4, 5, 7, 9, 11)]
     v, cs, k = [], [], len(rows)
     for i in range(nu):
         a = math.tau * i / nu; ca, sa = math.cos(a), math.sin(a); wob = 1 + 0.07 * math.sin(a * 3 + ph) + 0.04 * math.sin(a * 5 + ph * 2)
         for r, h, c in rows:
             q = r * (1 + (wob - 1) * r); x = sa * R_ * q * (1 + 0.12 * max(0, ca)); y = D * q * ((0.84 + 0.2 * sa * sa) * ca + 0.12 * abs(sa) if ca > 0 else 0.45 * ca + 0.12 * abs(sa)) + D * 0.3 * r
             z = cup * D * r * r * (0.4 + 0.6 * ca) + 0.075 * R_ * math.sin(a * 3 + ph) * r ** 3 + h * th * (1.25 - 0.45 * r)
-            v.append(p + side * x + out * (y - 0.05) + up * z); cs.append(dark(c, 0.84 + 0.26 * abs(math.sin(i * 2.4 + seed + r * 5))))
+            v.append(p + side * x + out * (y - 0.05) + up * z); cs.append(dark(c, 0.84 + 0.26 * abs(math.sin(i * 2.4 + seed + r * 5)) if h > -0.45 else 1.08 if i % 2 else 0.74))
     skip = {(i, j) for i in range(nu) for j in range(k - 1) if math.cos(math.tau * (i + 0.5) / nu) < -0.6}      # what is deep in the wood is not made
     return raw(m, v, grid(nu, k - 1, True, skip), cs, bone, CAPM, out=None, aok=0.25)
 
@@ -476,15 +476,20 @@ def mon_spore_hulk(m):
     burl = lambda P_: np.min([np.linalg.norm(P_ - c, axis=1) for c in BURL], axis=0)
     ax_ = lambda P_: np.abs(P_[:, 0]); fore = lambda P_: sstep(ax_(P_), 0.52, 0.62) * (1 - sstep(P_[:, 2], 0.78, 0.92)) * (P_[:, 1] < 0.3) * sstep(burl(P_), 0.15, 0.22)
     chest_ = lambda P_: np.clip(np.exp(-(((np.stack([ax_(P_), P_[:, 1], P_[:, 2]], 1) - np.array((0.1, -0.42, 1.1))) / np.array((0.36, 0.26, 0.26))) ** 2).sum(1) * 0.9) * 1.6 + np.exp(-(((np.stack([ax_(P_), P_[:, 1], P_[:, 2]], 1) - np.array((0.2, 0.3, 0.66))) / np.array((0.13, 0.26, 0.24))) ** 2).sum(1)) * 1.4, 0, 1) * (P_[:, 2] < 1.33)
+    inner_ = lambda P_: sstep(-N_of['n'][:, 0] * np.sign(P_[:, 0]) + 0.35 * vnoise(P_, 5, 6), 0.1, 0.5) * sstep(ax_(P_), 0.42, 0.52) * sstep(P_[:, 2], 0.45, 0.6) * (P_[:, 1] < 0.35)      # the insides of the arms, where nothing rubs
+    KNOT = [(np.array(c), r) for c, r in (((0.17, -0.5, 1.12), 0.115), ((-0.74, -0.24, 1.22), 0.13), ((0.8, -0.27, 0.62), 0.1))]
+    knot = lambda P_: np.min([np.linalg.norm(P_ - c, axis=1) / r for c, r in KNOT], axis=0)
+    felt = lambda P_: np.maximum(chest_(P_), inner_(P_)); bare = lambda P_: (1 - felt(P_)) * sstep(knot(P_), 0.9, 1.3)
     hind = lambda P_: (P_[:, 1] > 0.05) * (P_[:, 2] < 0.95) * (ax_(P_) < 0.62)
-    head_ = lambda P_: (P_[:, 1] < -0.45) * (P_[:, 2] > 1.05); rest_ = lambda P_: (1 - big(P_)) * (1 - fore(P_)) * (1 - chest_(P_)) * sstep(burl(P_), 0.14, 0.22)
+    head_ = lambda P_: (P_[:, 1] < -0.45) * (P_[:, 2] > 1.05); rest_ = lambda P_: (1 - big(P_)) * (1 - fore(P_)) * bare(P_) * sstep(burl(P_), 0.14, 0.22)
     # five kinds of wood: smooth broad plates on the upper arms, fine straight grain on the forearms, ringed burls, soft pale felt on the chest, old furrowed bark for the rest
-    m.sculpt(g, s_bark(0.026, across=5.5, along=1.3, axis=(0, 0.3, 1), seed=8, plates=0.5), lambda P_: rest_(P_) * (1 - 0.55 * head_(P_)))
-    for sx in (1, -1): m.sculpt(g, s_cords((sx * 0.87, 0.05, 0.86), (sx * 0.76, -0.31, 0.38), 15, 0.012, 0.3, 3 + sx), fore)
+    m.sculpt(g, s_bark(0.026, across=5.5, along=1.3, axis=(0, 0.3, 1), seed=8, plates=0.5), lambda P_: rest_(P_) * (1 - 0.7 * head_(P_)))
+    for sx in (1, -1): m.sculpt(g, s_cords((sx * 0.87, 0.05, 0.86), (sx * 0.76, -0.31, 0.38), 9, 0.011, 0.3, 3 + sx), lambda P_: fore(P_) * bare(P_))
     m.sculpt(g, lambda P_, N_: 0.013 * np.sin(burl(P_) * 105 + 2.2 * vnoise(P_, 6, 3)) * (1 - sstep(burl(P_), 0.15, 0.2)))
-    m.sculpt(g, s_folds((0, 0.1, 0), 15, 0.009, 0.6, 1.3, wob=1.5), chest_); m.sculpt(g, s_lumps(2.4, 0.03))
+    m.sculpt(g, lambda P_, N_: (lambda k: (0.016 * np.sin(k * 11 + 1.5 * vnoise(P_, 6, 3)) + 0.03 * np.exp(-((k - 0.95) / 0.2) ** 2) - 0.05 * np.exp(-(k / 0.3) ** 2)) * (1 - sstep(k, 1.0, 1.35)))(knot(P_)))      # knots: a rolled lip, rings, a hole
+    m.sculpt(g, s_lumps(7, 0.012, 4), felt); m.sculpt(g, s_lumps(2.4, 0.03))
     plate = lambda P_: (lambda d: d[1] - d[0])(cells(P_ * np.array((4.2, 4.2, 2.3)), 21))
-    m.sculpt(g, lambda P_, N_: (-0.022 * (1 - sstep(plate(P_), 0.02, 0.16)) * (1 + 0.7 * big(P_)) + 0.016 * big(P_) * sstep(plate(P_), 0.1, 0.5)) * (1 - chest_(P_)) * (1 - fore(P_)))
+    m.sculpt(g, lambda P_, N_: (-0.022 * (1 - sstep(plate(P_), 0.02, 0.16)) * (1 + 0.7 * big(P_)) + 0.016 * big(P_) * sstep(plate(P_), 0.1, 0.5)) * bare(P_) * (1 - fore(P_)))
     def hide(P_, C_):
         up_ = N_of['n'][:, 2]; w = fbm(P_, 2.0, 3, 5); C_ = C_ * (1.12 + 0.35 * w)[:, None]
         C_ = tones(P_, C_, C('#8f6a4a'), 0.6 * sstep(vnoise(P_, 1.7, 9), 0.05, 0.5))                                                             # plates of two woods
@@ -495,7 +500,7 @@ def mon_spore_hulk(m):
         C_ = tones(P_, C_, PALE, np.clip(spots_ * 1.25, 0, 1) * (0.5 + 0.5 * web))
         C_ = tones(P_, C_, PALE, 0.8 * np.exp(-(((P_ - np.array((0, -0.82, 1.27))) / np.array((0.27, 0.2, 0.1))) ** 2).sum(1)) * (0.45 + 0.55 * web))                    # a bleached muzzle: it frames the teeth
         d_ = burl(P_); C_ = tones(P_, C_, mix(WOOD, BRU, 0.35), 0.85 * (1 - sstep(d_, 0.12, 0.2))); C_ = tones(P_, C_, UMB, 0.75 * (0.5 + 0.5 * np.sin(d_ * 105 + 2.2 * vnoise(P_, 6, 3) + 3.1)) * (1 - sstep(d_, 0.14, 0.2)))
-        C_ = tones(P_, C_, C('#a07c5c'), 0.7 * fore(P_)); C_ = tones(P_, C_, C('#c8b49a'), 0.85 * chest_(P_) * (0.6 + 0.4 * web)); C_ = tones(P_, C_, C('#a5805e'), 0.6 * hind(P_))
+        C_ = tones(P_, C_, C('#a07c5c'), 0.7 * fore(P_)); C_ = tones(P_, C_, mix(C('#d8c4a8'), PALE, 0.4), 0.92 * felt(P_) * (0.72 + 0.28 * web)); k_ = knot(P_); C_ = tones(P_, C_, mix(WOOD, WORN, 0.4), 0.95 * (1 - sstep(k_, 1.0, 1.3))); C_ = tones(P_, C_, BRU, 0.8 * (0.5 - 0.5 * np.sin(k_ * 11 + 1.5 * vnoise(P_, 6, 3))) * (1 - sstep(k_, 0.9, 1.1))); C_ = tones(P_, C_, INK, 0.95 * np.exp(-(k_ / 0.28) ** 2)); C_ = tones(P_, C_, C('#a5805e'), 0.6 * hind(P_))
         C_ = tones(P_, C_, COOL, 0.6 * hind(P_) * sstep(np.maximum(N_of['n'][:, 1], N_of['n'][:, 0] * np.sign(P_[:, 0])), 0.45, 0.95))                                  # the legs a step lighter, a cold edge behind
         C_ = tones(P_, C_, MOSS, 0.85 * np.exp(-(((np.stack([ax_(P_), P_[:, 1], P_[:, 2]], 1) - np.array((0.42, -0.13, 1.73))) / np.array((0.17, 0.24, 0.1))) ** 2).sum(1)) * (0.6 + vnoise(P_, 7, 4)))
         C_ = tones(P_, C_, MOSS, 0.85 * sstep(up_ + 0.45 * vnoise(P_, 5, 13), 0.45, 0.85) * sstep(P_[:, 2], 0.6, 0.9))
@@ -519,11 +524,12 @@ def mon_spore_hulk(m):
     bracket(m, (0, -0.49, 1.665), (0, -1, 0.42), 0.27, 0.2, 'head', 3, th=0.05, nu=13, small=True)
     for sx, nm in ((1, 'L'), (-1, 'R')):
         s_ = lambda x, y, z: V((sx * x, y, z)); e = 0 if sx > 0 else 7
-        bracket(m, s_(0.43, -0.12, 1.72), s_(1, -0.3, 0.2), 0.42, 0.42, 'shelf' + nm, 1 + e, th=0.085, nu=19)
+        bracket(m, s_(0.43, -0.12, 1.72), s_(1, -0.3, 0.2), 0.42, 0.42, 'shelf' + nm, 1 + e, th=0.09, nu=28)
         bracket(m, s_(0.63, -0.14, 1.5), s_(1, -0.35, 0.0), 0.36, 0.33, 'arm' + nm, 2 + e, th=0.075, nu=15, small=True)
         bracket(m, s_(0.88, -0.03, 1.27), s_(1, -0.05, -0.05), 0.24, 0.23, 'arm' + nm, 3 + e, th=0.06, nu=12, small=True)
-        bracket(m, s_(1.0, 0.0, 0.8), s_(1, 0.25, 0.1), 0.24, 0.23, 'fore' + nm, 4 + e, th=0.06, nu=12, small=True)
-        bracket(m, s_(1.05, -0.12, 0.62), s_(1, 0.0, 0.05), 0.17, 0.17, 'fore' + nm, 5 + e, th=0.05, nu=9, small=True)
+        m.bone('stack' + nm, s_(0.98, 0.0, 0.76), 'fore' + nm)          # they fold along the arm when it goes up
+        bracket(m, s_(1.0, 0.0, 0.8), s_(1, 0.25, 0.1), 0.24, 0.23, 'stack' + nm, 4 + e, th=0.06, nu=12, small=True)
+        bracket(m, s_(1.05, -0.12, 0.62), s_(1, 0.0, 0.05), 0.17, 0.17, 'stack' + nm, 5 + e, th=0.05, nu=9, small=True)
     # ---- the puffball
     # Lopsided, sagging to the right and the rear, with younger ones budding at its foot, sitting in the peeled star of its own
     # outer skin. The torn vents are real holes with the light at the bottom, and cracks of light run between them.
@@ -586,12 +592,17 @@ def mon_spore_hulk(m):
     m.later(dress)
     # the outer skin, split into a star and curled back
     for i, a in enumerate((-22, 8, 36, 63, 90, 117, 146, 172, 203)):
-        L = (0.2, 0.32, 0.38, 0.3, 0.42, 0.33, 0.4, 0.32, 0.2)[i]; ca, sa = math.cos(rad(a)), math.sin(rad(a)); u = V((ca, sa, 0)); t = V((-sa, ca, 0)); B0 = V((-0.04, 0.38, -0.035)) + u * 0.37; v = [[], []]; cs = [[], []]
-        for j, (o, z, w) in enumerate(((0.0, 1.44, 0.14), (0.1, 1.55, 0.135), (0.1 + 0.42 * L, 1.6, 0.1), (0.1 + 0.85 * L, 1.555, 0.055), (0.1 + L, 1.47 - 0.06 * (i % 2), 0.006))):
-            for k in (-1, 0, 1):
-                p = B0 + u * o + t * (w * k * (1 + 0.12 * math.sin(i * 3 + j * 2))) + V((0, 0, z + 0.03 * abs(k) - 0.02 * (k == 0)))
-                v[0].append(p); cs[0].append(mix(C('#e8c890'), C('#a85c2c'), j / 4 * (0.7 + 0.3 * abs(k)))); v[1].append(p - V((0, 0, 0.022)) - u * 0.012); cs[1].append(mix(BRU, C('#8a5a3a'), j / 4))
-        raw(m, v[0], grid(4, 2), cs[0], 'star', SKINM, out=lambda c, u=u: V((0, 0, 1)) - u * 0.5, aok=0.5); raw(m, v[1], grid(4, 2), cs[1], 'star', SKINM, out=lambda c, u=u: u * 0.5 - V((0, 0, 1)), aok=0.5)
+        L = (0.2, 0.32, 0.38, 0.3, 0.42, 0.33, 0.4, 0.32, 0.2)[i]; ca, sa = math.cos(rad(a)), math.sin(rad(a)); u = V((ca, sa, 0)); t = V((-sa, ca, 0)); B0 = V((-0.04, 0.38, -0.035)) + u * 0.37; v, cs = [], []
+        ST = ((-0.02, 1.43, 0.13, 0.07), (0.09, 1.545, 0.15, 0.075), (0.1 + 0.42 * L, 1.605, 0.135, 0.062), (0.1 + 0.78 * L, 1.575, 0.095, 0.05), (0.1 + 1.0 * L, 1.485, 0.05, 0.036), (0.1 + 0.98 * L, 1.42 - 0.03 * (i % 2), 0.012, 0.014))      # a fleshy ray: thick at the root, rolling under at its tip
+        for j, (o, z, w, th) in enumerate(ST):
+            q0, q1 = ST[max(0, j - 1)], ST[min(5, j + 1)]; dn = (u * (q1[1] - q0[1]) - V((0, 0, q1[0] - q0[0]))).normalized(); k_ = j / 5; sw = t * (0.05 * math.sin(i * 2.7) * k_ * k_)      # dn: into the flesh
+            for x, d_, c in ((-1, 0.35, 0), (0, 0.0, 1), (1, 0.35, 0), (0.72, 1.0, 2), (0, 1.15, 2), (-0.72, 1.0, 2)):
+                v.append(B0 + u * o + sw + t * (w * x * (1 + 0.1 * math.sin(i * 3 + j * 2))) + V((0, 0, z)) + dn * th * d_)
+                cs.append((mix(C('#e8b878'), C('#9a4a2a'), k_), mix(C('#fff0c4'), C('#d07a3c'), k_ ** 1.3), mix(C('#7a4a30'), C('#b0683c'), k_))[c])
+        ax_c = [sum((v[j * 6 + k] for k in range(6)), Vector((0, 0, 0))) / 6 for j in range(6)]
+        raw(m, v, [[j * 6 + k, j * 6 + (k + 1) % 6, j * 6 + 6 + (k + 1) % 6, j * 6 + 6 + k] for j in range(5) for k in range(6)], cs, 'star', SKINM, out=lambda c, A=ax_c: c - min((a_.lerp(b_, 0.5) for a_, b_ in zip(A, A[1:])), key=lambda q: (q - c).length), aok=0.4)
+    # and what it lies on: a cushion of moss and white threads, so there is no dark gap under the rays
+    turned(m, [(0.4, 1.27), (0.56, 1.36), (0.585, 1.44), (0.47, 1.525), (0.3, 1.52)], [dark(MOSS, 0.4), lambda k: mix(MOSS, PALE, 0.55 if k % 3 == 0 else 0.05), lambda k: light(MOSS, 0.12) if k % 2 else mix(MOSS, PALE, 0.4), lambda k: dark(MOSS, 0.8), dark(MOSS, 0.6)], 'chest', (-0.04, 0.33, 0), (0, 0, 1), 20, SKINM, wob=lambda i, k: (1 + 0.07 * math.sin(k * 2.3 + i), 0.022 * math.sin(k * 3.9 + i * 2)), aok=0.4)
     for p, d, s in (((0.3, 0.62, 1.22), (0.6, 0.9, 0.4), 1.25), ((0.2, 0.7, 1.08), (0.4, 1, 0.3), 0.8), ((-0.36, 0.55, 1.3), (-0.7, 0.8, 0.4), 1.1)):
         tiny(m, p, d, s, 'chest', C('#b8431c') if s > 0.9 else GL, glow=s <= 0.9)
 
@@ -617,7 +628,7 @@ def mon_spore_hulk(m):
         return ape(merge(p, {'puff': P((0, 0, 0), (-7 * math.sin(math.tau * (t - 0.19)), 0, 0), (1.02 - 0.06 * z, 1.02 - 0.06 * z, 1 + 0.1 * z)), 'lamp': P(s=1.0 - 0.012 * z), 'shelfL': R(0, 5 * z, 0), 'shelfR': R(0, -5 * z, 0)}))
     m.clip('move', 0.68, move, True)
     # both fists up over the puffball, and down
-    UP_ = {'body': T(0, 0.1, 0.06, -20, 0, 0), 'chest': R(-26, 0, 0), 'head': R(14, 0, 0), 'jaw': R(34, 0, 0), **pump(1.35, 0, 1.8), '%L': hand(m, 'fistL', (-0.2, 0.1, 1.85), (-150, 0, 0)), '%R': hand(m, 'fistR', (0.2, 0.1, 1.85), (-150, 0, 0))}
+    UP_ = {'body': T(0, 0.08, 0.06, -12, 0, 0), 'chest': R(-14, 0, 0), 'head': R(2, 0, 0), 'jaw': R(34, 0, 0), **pump(2.3, 0, 2.0), 'stackL': R(0, -62, 0), 'stackR': R(0, 62, 0), '%L': hand(m, 'fistL', (-0.2, 0.1, 1.85), (-150, 0, 0)), '%R': hand(m, 'fistR', (0.2, 0.1, 1.85), (-150, 0, 0))}
     DN_ = {'body': T(0, -0.16, -0.14, 20, 0, 0), 'chest': R(20, 0, 0), 'head': R(-22, 0, 0), 'jaw': R(10, 0, 0), **pump(0.1, 1.3, 1.2), '%L': hand(m, 'fistL', (-0.36, -0.62, 0.0), (14, 0, 0)), '%R': hand(m, 'fistR', (0.36, -0.62, 0.0), (14, 0, 0))}
     m.clip('attack', 0.74, lambda t: ape(seq(t, [(0, {}), (0.36, UP_, 'o'), (0.5, DN_, 'I'), (0.66, {**DN_, **pump(0.35, -0.5, 0.2), 'body': T(0, -0.14, -0.1, 16, 0, 0)}, 'o'), (1, {})])), False)
     # spore cloud: hunches, and the ball blows
@@ -636,7 +647,7 @@ def mon_spore_hulk(m):
 @model('mon_morel_stalker', tris=8950, size=2.4)
 def mon_morel_stalker(m):
     b(m)
-    RIB = C('#c08e60'); PIT = C('#2a1a1a'); STEM = C('#dcc79c'); SHADE = C('#96745a'); COOL = C('#8e98ba'); VIO = C('#6c5a72'); RUST = C('#7c3a22'); VEIL = C('#cdb48c'); EARTH = C('#5e4634'); HORN = C('#3a2838'); BLADE = C('#7a5a48'); EDGE = C('#ffe0a0'); GL = C('#ffae1e'); INK = C('#160e10'); BRU = C('#8a4e30')
+    RIB = C('#c08e60'); PIT = C('#2a1a1a'); STEM = C('#f6ead0'); SHADE = C('#c8ab8a'); COOL = C('#bccbf2'); VIO = C('#9a86a4'); RUST = C('#94482a'); VEIL = C('#ecd9b4'); EARTH = C('#5e4634'); HORN = C('#3a2838'); BLADE = C('#c09a6e'); EDGE = C('#ffe0a0'); GL = C('#ffae1e'); INK = C('#160e10'); BRU = C('#8a4e30')
     m.dirt = (C('#3e2f22'), 0.45, 0.6); m.alias = {'srfw_paper': SKINM, 'srfw_cloth': SKINM, GILLM: SKINM}; m.sole = (0.16, 0.08); HM = 'srfw_chitin'; m.floor = ('lurk',)                                              # in the lurk its hem is under the ground on purpose
     m.bone('body', (0, 0.04, 1.0)); m.bone('chest', (0, 0.05, 1.28), 'body'); m.bone('head', (0, 0.0, 1.66), 'chest'); m.bone('teeth', (0, -0.16, 1.84), 'head'); m.bone('skirt', (0, 0.04, 1.14), 'body'); m.bone('thread', (0, 0.045, 0.9), 'skirt'); m.bone('tag', (0.12, -0.13, 1.5), 'chest'); m.bone('ember', (0, 0.01, 2.0), 'head'); m.bone('clod', (0, 0.04, 0.0), 'root')
     for sx, nm in ((1, 'L'), (-1, 'R')):
@@ -647,12 +658,12 @@ def mon_morel_stalker(m):
     m.tube([(0, 0.05, 0.92), (0, 0.06, 1.1), (0, 0.05, 1.3), (0, 0.03, 1.5), (0, 0.0, 1.72), (0, 0.0, 1.86)], [0.13, 0.12, 0.125, 0.135, 0.09, 0.09], STEM, fuse=g, mat=SM, n=12, bones=['body', 'body', 'chest', 'chest', 'chest', 'chest'])
     for sx, nm in ((1, 'L'), (-1, 'R')):
         s_ = lambda x, y, z: V((sx * x, y, z))
-        m.tube([s_(0.07, 0.04, 1.02), s_(0.21, -0.05, 0.88), s_(0.33, -0.13, 0.67)], [0.09, 0.062, 0.052], STEM, 'leg' + nm, fuse=g, mat=SM, n=8); m.tube([s_(0.33, -0.13, 0.66), s_(0.31, -0.06, 0.4), s_(0.27, 0.04, 0.1)], [0.056, 0.042, 0.05], STEM, 'shin' + nm, fuse=g, mat=SM, n=8)
+        m.tube([s_(0.07, 0.04, 1.02), s_(0.21, -0.05, 0.88), s_(0.33, -0.13, 0.67)], [0.09, 0.062, 0.052], STEM, 'leg' + nm, fuse=g, mat=SM, n=8); m.tube([s_(0.33, -0.13, 0.66), s_(0.31, -0.06, 0.4), s_(0.27, 0.04, 0.1)], [0.066, 0.054, 0.058], STEM, 'shin' + nm, fuse=g, mat=SM, n=8)
         m.cap(s_(0.33, -0.12, 0.66), s_(0.38, -0.22, 0.76), 0.045, 0.012, STEM, 'shin' + nm, fuse=g, mat=SM); m.cap(s_(0.47, 0.07, 1.73), s_(0.56, 0.2, 1.86), 0.045, 0.012, STEM, 'fore' + nm, fuse=g, mat=SM)          # thorns at knee and elbow
         for ax, ay in ((-0.09, -0.2), (0.1, -0.23), (0.2, 0.0), (0.0, 0.17)):                         # roots for toes
             o = s_(0.27, 0.04, 0.1); m.tube([o, o + V((sx * ax * 0.55, ay * 0.55, -0.03)), o + V((sx * ax, ay, -0.082))], [0.05, 0.034, 0.012], STEM, 'foot' + nm, fuse=g, mat=SM, n=6, sub=1)
-        m.tube([s_(0.09, 0.03, 1.5), s_(0.26, 0.09, 1.56), s_(0.46, 0.06, 1.72)], [0.08, 0.056, 0.05], STEM, 'arm' + nm, fuse=g, mat=SM, n=8); m.ell(s_(0.47, 0.07, 1.73), 0.064, STEM, 'fore' + nm, fuse=g, mat=SM)
-        m.tube([s_(0.46, 0.06, 1.72), s_(0.53, -0.16, 1.74), s_(0.555, -0.32, 1.67), s_(0.56, -0.4, 1.62)], [0.05, 0.058, 0.05, 0.07], STEM, 'fore' + nm, fuse=g, mat=SM, n=8)
+        m.tube([s_(0.09, 0.03, 1.5), s_(0.26, 0.09, 1.56), s_(0.46, 0.06, 1.72)], [0.086, 0.064, 0.058], STEM, 'arm' + nm, fuse=g, mat=SM, n=8); m.ell(s_(0.47, 0.07, 1.73), 0.064, STEM, 'fore' + nm, fuse=g, mat=SM)
+        m.tube([s_(0.46, 0.06, 1.72), s_(0.53, -0.16, 1.74), s_(0.555, -0.32, 1.67), s_(0.56, -0.4, 1.62)], [0.06, 0.074, 0.064, 0.076], STEM, 'fore' + nm, fuse=g, mat=SM, n=8)
         m.ell(s_(0.56, -0.405, 1.622), (0.076, 0.088, 0.092), STEM, 'fore' + nm, fuse=g, mat=SM)                                        # the wrist: a swollen knuckle the scythe grows out of
         for q0, q1, q2, r_ in ((s_(0.06, 0.0, 1.66), s_(0.2, 0.035, 1.62), s_(0.38, 0.06, 1.7), 0.026), (s_(0.1, 0.07, 1.4), s_(0.2, 0.1, 1.5), s_(0.34, 0.1, 1.61), 0.022)):      # tendons that carry the arm
             m.tube([q0, q1, q2], [r_, r_ * 0.9, r_ * 0.7], STEM, fuse=g, mat=SM, n=6, bones=['chest', 'arm' + nm, 'arm' + nm])
@@ -665,9 +676,9 @@ def mon_morel_stalker(m):
     WR = [np.array((sx * 0.56, -0.405, 1.62)) for sx in (1, -1)]; wrist = lambda P_: np.minimum(np.linalg.norm(P_ - WR[0], axis=1), np.linalg.norm(P_ - WR[1], axis=1))
     def flesh(P_, C_):
         a = np.arctan2(P_[:, 1] - 0.04, P_[:, 0]); C_ = C_ * (0.8 + 0.26 * np.abs(np.sin(a * 5.5 + 1.2 * vnoise(P_, 3, 4))))[:, None]
-        C_ = tones(P_, C_, SHADE, 0.75 * (1 - sstep(P_[:, 2], 0.95, 1.62))); C_ = tones(P_, C_, BRU, 0.7 * sstep(vnoise(P_, 6, 17), 0.38, 0.62))
-        C_ = tones(P_, C_, EARTH, 0.85 * (1 - sstep(P_[:, 2] + 0.12 * vnoise(P_, 6, 2), 0.06, 0.46)))
-        limb = (np.abs(P_[:, 0]) > 0.17) * ((P_[:, 2] > 1.45) | (P_[:, 2] < 0.95)); C_ = tones(P_, C_, dark(STEM, 0.62), 0.7 * limb * np.clip(sum(-s_cords(p, q, n, 1.0, 0.1, i)(P_, None) for i, (p, q, n) in enumerate(SEG)), 0, 1)); C_ = tones(P_, C_, VIO, 0.6 * sstep(vnoise(P_, 7, 41), 0.25, 0.6)); C_ = tones(P_, C_, COOL, 0.42 * limb * sstep(N_of['n'][:, 0] * np.sign(P_[:, 0]) + 0.35 * N_of['n'][:, 2], 0.35, 0.85))      # a cool edge down the outside of arms and shins
+        C_ = tones(P_, C_, SHADE, 0.75 * (1 - sstep(P_[:, 2], 0.95, 1.62))); C_ = tones(P_, C_, BRU, 0.4 * sstep(vnoise(P_, 6, 17), 0.42, 0.66))
+        C_ = tones(P_, C_, EARTH, 0.85 * (1 - sstep(P_[:, 2] + 0.1 * vnoise(P_, 6, 2), 0.03, 0.22)))
+        limb = (np.abs(P_[:, 0]) > 0.17) * ((P_[:, 2] > 1.45) | (P_[:, 2] < 0.95)); C_ = tones(P_, C_, dark(STEM, 0.5), 0.7 * limb * np.clip(sum(-s_cords(p, q, n, 1.0, 0.1, i)(P_, None) for i, (p, q, n) in enumerate(SEG)), 0, 1)); C_ = tones(P_, C_, VIO, 0.4 * sstep(vnoise(P_, 7, 41), 0.3, 0.6)); C_ = tones(P_, C_, COOL, 0.6 * limb * sstep(N_of['n'][:, 0] * np.sign(P_[:, 0]) + 0.35 * N_of['n'][:, 2], 0.35, 0.85))      # a cool edge down the outside of arms and shins
         C_ = tones(P_, C_, SHADE, 0.7 * np.exp(-((P_[:, 2] - 1.72) / 0.08) ** 2) * (np.abs(P_[:, 0]) < 0.2)); d = wrist(P_) + 0.035 * vnoise(P_, 14, 5)
         return tones(P_, tones(P_, C_, RUST, 0.9 * (1 - sstep(d, 0.1, 0.24))), HORN, 0.9 * (1 - sstep(d, 0.05, 0.13)))      # flesh, rust, chitin: one skin turning into the other
     m.pattern(g, flesh)
@@ -680,7 +691,7 @@ def mon_morel_stalker(m):
         a = np.arctan2(P_[:, 1], P_[:, 0]); z = P_[:, 2] - HZ; K = 9
         q = np.stack([np.cos(a) * K / math.tau * 1.05, np.sin(a) * K / math.tau * 1.05, z * 5.6 + 0.12 * np.sin(a * 3)], 1) + 40
         d1, d2 = cells(q, 12); return (d2 - d1) if raw_ else sstep(d2 - d1, 0.1, 0.42)                # 0 on a rib, 1 in a pit
-    EY = [(-0.1, 1.985, 0.056, 0.8, 0.3), (0.095, 2.015, 0.074, 1.0, 0.2), (-0.01, 2.175, 0.05, 0.6, 0.55), (-0.18, 2.15, 0.034, 1.0, 0.0), (0.165, 2.21, 0.038, 0.7, 0.0), (0.05, 2.33, 0.03, 0.9, 0.0)]
+    EY = [(-0.105, 1.99, 0.062, 0.85, 0.3), (0.092, 2.03, 0.097, 1.0, 0.2), (-0.05, 2.175, 0.048, 0.65, 0.55), (0.222, 2.15, 0.024, 1.0, 0.0), (0.16, 2.205, 0.03, 0.9, 0.0), (0.105, 2.262, 0.021, 0.9, 0.0)]      # one that stares, two that squint, and three beads in its corner
     face = lambda P_: np.clip(np.exp(-(((P_ - np.array((0, -0.25, 1.84))) / np.array((0.19, 0.2, 0.075))) ** 2).sum(1) * 1.4), 0, 1)
     m.sculpt(g, lambda P_, N_: (0.026 - 0.075 * comb(P_)) * (1 - 0.85 * face(P_)) * sstep(P_[:, 2], HZ + 0.02, HZ + 0.1))
     # something burns low in there. Every pit has its own coal at the bottom: hot in the middle, red up the walls, black under the
@@ -696,6 +707,8 @@ def mon_morel_stalker(m):
     hot_ = []; rp = random.Random(9)
     for p, (a, z), d in PITS:
         f = 0.5 + 0.5 * math.cos(a + math.pi / 2); k = 0.5 + 0.5 * f - 0.35 * z; hot_.append(max(0.1, min(1.0, k * (0.22 if rp.random() < 0.22 else rp.uniform(0.7, 1.15)))))
+    for i, (p, (a, z), d) in enumerate(PITS):          # the coals round the face burn low: eyes and teeth have the light there
+        if z < 0.6 and -math.sin(a) > 0.35: hot_[i] *= 0.3
     PC, HK = np.array([tuple(q[0]) for q in PITS]), np.array(hot_)
     def coal(P_):
         d = np.linalg.norm(P_[:, None, :] - PC[None], axis=2); i = d.argmin(1); return HK[i] * (1 - sstep(d.min(1), 0.05, 0.12))
@@ -703,7 +716,7 @@ def mon_morel_stalker(m):
         k = comb(P_) * (1 - 0.8 * face(P_)); h = coal(P_); C_ = C_ + (np.array(C('#46180e')) - C_) * (np.clip(k * 1.5, 0, 1) * 0.94)[:, None]
         C_ = tones(P_, C_, C('#c8641c'), 0.5 * h * np.exp(-((k - 0.22) / 0.16) ** 2)); return tones(P_, C_, C('#e0641a'), 0.85 * h * sstep(k, 0.72, 1.0))      # their light on the inner edges of the ribs, and down in the cup
     m.pattern(g, pits)
-    inner(m, {SKINM: lambda P_: (0.24 + 0.3 * np.exp(-((P_[:, 2] - 1.72) / 0.14) ** 2) * (np.abs(P_[:, 0]) < 0.2)) * (0.55 + 0.45 * sstep(P_[:, 2], 1.12, 1.3)) * (P_[:, 2] < 1.9) * sstep(wrist(P_), 0.12, 0.26),      # pale flesh that never sees the sun: it shines a little, more under the head
+    inner(m, {SKINM: lambda P_: (0.36 + 0.22 * np.exp(-((P_[:, 2] - 1.72) / 0.14) ** 2) * (np.abs(P_[:, 0]) < 0.2)) * (0.55 + 0.45 * sstep(P_[:, 2], 1.12, 1.3)) * (P_[:, 2] < 1.9) * sstep(wrist(P_), 0.12, 0.26),      # pale flesh that never sees the sun: it shines a little, more under the head
               CAPM: lambda P_: (P_[:, 2] > HZ) * (1 - 0.9 * face(P_)) * coal(P_) * (0.16 * sstep(comb(P_), 0.05, 0.4) + 0.42 * sstep(comb(P_), 0.6, 1.0))})
     def coals(skins):
         sk = skins['morel']
@@ -720,7 +733,7 @@ def mon_morel_stalker(m):
     for i, (x, z, r, sq, pu) in enumerate(EY):          # every hole has a different tenant: a goat's bar, a fat round one, a slit, and three pinpricks
         y = -math.sqrt(max(0.001, hr(z) ** 2 - x * x)); p = V((x, y, z)); n = V((x, y, 0.06)).normalized(); bn = m.bone('eye%d' % i, p, 'head')
         m.sculpt(g, s_bulge(p, r * 1.7, -0.05)); m.paint(p, r * 2.5, C('#8a4410'), 0.8, 0.5, group=g); m.paint(p, r * 1.75, INK, 1, 0.75, group=g)
-        eye(m, p - n * r * 0.4, n, r, r * sq, GL, bn, 'head', C('#4a2c22'), roll=(x * 160), top=(0.62, 0.5, 0.7, 0.9, 0.9, 0.9)[i], bot=(0.7, 0.8, 0.75, 0.9, 0.9, 0.9)[i], pupil=((0.62, 0.22), (0.24, 0.24), (0.16, 0.7), None, None, None)[i], look=((0.1, 0.0), (-0.15, -0.1), (0, 0), 0, 0, 0)[i], core=C('#fff0a0'), n=9 if i < 3 else 7, seg_=5 if i < 3 else 4) if i < 3 else spot(m, p - n * r * 0.55, n, r, GL, bn, core=C('#fff0a0'), h=0.75, k=7, peak=0.8)
+        eye(m, p - n * r * 0.4, n, r, r * sq, GL, bn, 'head', C('#4a2c22'), roll=(x * 160), top=(0.62, 0.5, 0.7, 0.9, 0.9, 0.9)[i], bot=(0.7, 0.8, 0.75, 0.9, 0.9, 0.9)[i], pupil=((0.62, 0.22), (0.24, 0.24), (0.16, 0.7), None, None, None)[i], look=((0.1, 0.0), (-0.15, -0.1), (0, 0), 0, 0, 0)[i], core=C('#fff0a0'), n=16 if i < 2 else 12, seg_=8 if i < 2 else 6, glint=(0.12, 0.11, 0)[i]) if i < 3 else spot(m, p - n * r * 0.55, n, r, GL, bn, core=C('#fff0a0'), h=0.75, k=7, peak=0.8)
     MO = [(-0.18, -0.19, 1.87), (-0.09, -0.27, 1.825), (0.01, -0.29, 1.83), (0.1, -0.26, 1.82), (0.18, -0.19, 1.875)]
     m.sculpt(g, s_groove(MO, 0.032, 0.085))
     for a, b_ in zip(MO, MO[1:]):
@@ -749,8 +762,8 @@ def mon_morel_stalker(m):
             if (i, j) in lip:
                 e = max(e, 1e-3); ii, yy = c + dx / e * ra, y0 + dy / e * rb; off += 0.012; e = 1.0
             v.append(bagp(ii % NU, max(0, min(1, yy)), off)); st = 0.5 + 0.5 * math.sin(i * 2.4) * math.cos(i * 0.9 + 2 * y)
-            col_ = mix(light(VEIL, 0.05), dark(VEIL, 0.62), 0.2 + 0.7 * y); col_ = mix(col_, C('#7a553c'), 0.75 * st * min(1, y * 2.5)); col_ = dark(col_, (1.0, 0.66, 0.88, 0.5)[(i * 7 + 1) % 4]); col_ = mix(col_, VIO, 0.6 * max(0.0, n1((math.cos(math.tau * i / NU) * 2, math.sin(math.tau * i / NU) * 2, y * 2), 1.4, 6)))
-            col_ = mix(col_, WETR, 0.9 * math.exp(-((e - 1) / 0.3) ** 2) if e >= 1 else 0.9); col_ = mix(col_, dark(EARTH, 0.7), 0.95 * float(sstep(np.array(y + 0.06 * math.sin(i * 2.9)), 0.62, 0.9)))
+            col_ = mix(light(VEIL, 0.05), dark(VEIL, 0.62), 0.1 + 0.5 * y); col_ = mix(col_, C('#a07a58'), 0.6 * st * min(1, y * 2.5)); col_ = dark(col_, (1.0, 0.8, 0.94, 0.66)[(i * 7 + 1) % 4]); col_ = mix(col_, VIO, 0.6 * max(0.0, n1((math.cos(math.tau * i / NU) * 2, math.sin(math.tau * i / NU) * 2, y * 2), 1.4, 6)))
+            col_ = mix(col_, WETR, 0.9 * math.exp(-((e - 1) / 0.3) ** 2) if e >= 1 else 0.9); col_ = mix(col_, dark(EARTH, 0.7), 0.95 * float(sstep(np.array(y + 0.06 * math.sin(i * 2.9)), 0.8, 1.0)))
             cs.append(dark(EARTH, 0.35) if j == 7 else col_)
     hub = lambda c: c - V((0, 0.045, c.z - 0.02)); fs = [f for f in allf if (f[0] // W_, f[0] % W_) not in open_]
     raw(m, v, [f for f in fs if f[0] % W_ < 6], cs, 'skirt', SKINM, out=hub, aok=0.5); raw(m, v, [f for f in fs if f[0] % W_ == 6], cs, 'skirt', SKINM, out=lambda c: V((0, 0, -1)), aok=0.5)
@@ -773,7 +786,7 @@ def mon_morel_stalker(m):
             return 0.5 * ((2 * b_) + (c - a) * k + (2 * a - 5 * b_ + 4 * c - d) * k * k + (3 * b_ - a - 3 * c + d) * k ** 3)
         def inn(t):
             d = (cr(t + 0.02) - cr(t - 0.02)).normalized(); return V((1, 0, 0)).cross(d).normalized() * -1
-        wd = lambda t: (0.05 + 0.1 * math.sin(math.pi * min(1, t * 1.05 + 0.12)) ** 0.8) * (1 - t ** 5) + 0.002
+        wd = lambda t: (0.05 + 0.155 * math.sin(math.pi * min(1, t * 1.05 + 0.12)) ** 0.8) * (1 - t ** 5) + 0.002
         N_ = 13
         def bl(u, v, sx=sx):
             nk = 0.02 * (int(round(v * N_)) % 2) * (u > 0.8) * (v < 0.7)
@@ -788,7 +801,7 @@ def mon_morel_stalker(m):
             horn(m, [W + F @ (u * 0.062 + V((0, 0, -0.035))), W + F @ (u * 0.092 + V((0, 0, L_ * 0.3))), W + F @ ((u + tw_ * 0.6) * 0.085 + V((0, 0, L_ * 0.66))), W + F @ ((u + tw_) * 0.064 + V((0, 0, L_)))], 0.031, mix(STEM, RUST, 0.45), mix(RUST, HORN, 0.45), 'blade' + nm, 5)
         v_, c_ = [], []                                                                               # the edge itself, lit: brightest at the belly of the curve
         for j in range(N_ + 1):
-            t = 0.2 + 0.8 * j / N_; p = bl(1.0, t); d = inn(t) * 0.012; k = math.sin(math.pi * min(1, t * 0.95 + 0.05)); o = V((0.005, 0, 0)); v_ += [p - d + o, p + d, p - d - o]; c_ += [lit(GL, 0.1 + 0.3 * k), lit(C('#ffd880'), 0.25 + 0.75 * k), lit(GL, 0.1 + 0.3 * k)]
+            t = 0.16 + 0.84 * j / N_; p = bl(1.0, t); k = math.sin(math.pi * min(1, t * 0.95 + 0.05)); w_ = wd(t) * 0.4; d = inn(t); q = p - d * w_; o = V((0.026 * (1 - 0.7 * t) + 0.003, 0, 0)); v_ += [q + o, p + d * 0.014, q - o]; c_ += [lit(C('#ff7a1a'), 0.05 + 0.06 * k), lit(C('#ffeeb0'), 0.4 + 0.6 * k), lit(C('#ff7a1a'), 0.05 + 0.06 * k)]      # a broad band of it, so an arm is one bright sickle from any side
         raw(m, v_, [[j * 3 + a, j * 3 + a + 1, j * 3 + a + 4, j * 3 + a + 3] for j in range(N_) for a in (0, 1)], c_, 'blade' + nm, LIT, out=lambda c, W=W: V((c.x - bl(1.0, 0.5).x if False else 0, 0, 0)) or V((0, 0, 0)), thr=60)
         k_ = len(m.pieces) - 1; F_ = m.pieces[k_]['f']; Vv = m.pieces[k_]['v']
         for fi, f in enumerate(F_):                                                                   # the two sides of the edge face apart
@@ -819,7 +832,17 @@ def mon_morel_stalker(m):
     OPEN = {**eyes(1, 1.12), 'body': T(0, 0.12, 0.0, -10, 0, 0), 'chest': R(-16, 0, 0), 'head': R(8, 14, 0), 'armL': R(-20, -34, -30), 'armR': R(-20, 34, 30), 'foreL': R(-48, 0, -34), 'foreR': R(-48, 0, 34), 'bladeL': R(-52, 0, 0), 'bladeR': R(-52, 0, 0)}
     m.clip('cast', 0.8, lambda t: legs(m, merge({q: list(v) for q, v in OPEN.items()}, {'head': R(0, 8 * sn(t * 2), 0), 'bladeL': R(9 * sn(t * 4), 0, 0), 'bladeR': R(9 * sn(t * 4, 0.5), 0, 0), 'skirt': R(3 * sn(t * 4), 0, 0)})), True)      # a cleave on its way: arms wide, blades ringing
     SHUT = {**eyes(1, 1.18), 'body': T(0, -0.3, -0.2, 26, 0, 0), 'chest': R(24, 0, 0), 'head': R(-20, 0, 0), 'armL': R(20, 8, 16), 'armR': R(20, -8, -16), 'foreL': R(26, 0, 40), 'foreR': R(26, 0, -40), 'bladeL': R(24, 0, 0), 'bladeR': R(24, 0, 0), 'skirt': R(-26, 0, 0), '@L': T(0, -0.34, 0), '@R': T(0, 0.2, 0, 26)}
-    m.clip('attack', 0.6, lambda t: legs(m, seq(t, [(0, {}), (0.32, OPEN, 'o'), (0.46, SHUT, 'I'), (0.62, {**SHUT, 'body': T(0, -0.27, -0.17, 20, 0, 0)}, 'o'), (1, {})])), False)
+    # the shears: both arms swing out round the head, not across it, the right one a beat late, and the head ducks in under them
+    AWAY = {'armL': R(4, -14, 30), 'armR': R(4, 14, -30), 'foreL': R(-14, 0, 58), 'foreR': R(-14, 0, -58), 'bladeL': R(-30, 0, 0), 'bladeR': R(-30, 0, 0)}
+    side_ = lambda p, s: {k: v for k, v in p.items() if k in ('arm' + s, 'fore' + s, 'blade' + s)}
+    WIDE = {**OPEN, 'armL': R(-14, -26, -6), 'armR': R(-14, 26, 6), 'foreL': R(-46, 0, 26), 'foreR': R(-46, 0, -26)}      # up and apart, a pair of horns with the head between them
+    trunk = lambda p: {k: v for k, v in p.items() if k[:3] not in ('arm', 'for', 'bla')}
+    def attack(t):
+        p = seq(t, [(0, {}), (0.3, trunk(OPEN), 'o'), (0.4, {**trunk(SHUT), 'body': T(0, -0.16, -0.12, 14, 0, 0), 'head': R(16, 0, 0)}, 'I'), (0.48, trunk(SHUT), 'o'), (0.64, {**trunk(SHUT), 'body': T(0, -0.27, -0.17, 20, 0, 0)}, 'o'), (1, {})])
+        for s, late in (('L', 0.0), ('R', 0.05)):
+            p = {**p, **side_(seq(t, [(0, {}), (0.28 + late * 0.6, side_(WIDE, s), 'o'), (0.38 + late, side_(AWAY, s), 'I'), (0.47 + late, side_(SHUT, s), 'o'), (0.64 + late, side_(SHUT, s), 'o'), (1, {})]), s)}
+        return legs(m, p)
+    m.clip('attack', 0.6, attack, False)
     def reel():          # both arms flung out wide and back: nothing in front of the face, and the face winces
         p = {**eyes([0.12, 0.3, 0.1]), 'body': T(0.03, 0.14, -0.06, -12, 6, 0), 'chest': R(-10, 4, 6), 'head': R(-4, -14, 16), 'teeth': T(0, 0, -0.012), 'skirt': R(16, 0, 0), 'tag': R(40, 0, 0)}
         p = legs(m, {**p, '@L': hand(m, 'bladeL', (0.2, 0.42, -0.06), (-14, 0, 74)), '@pole': P((0.3, 0.8, -0.4))}, ('L',), up='arm', lo='fore', ft='blade')
