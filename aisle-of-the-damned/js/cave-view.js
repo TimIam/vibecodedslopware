@@ -262,7 +262,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       rig.update(dt, x, z, time, above, cx, cz); shades(x, z, above);
       // from the ground, nothing is drawn that the haze has swallowed or that lies round a corner
       look3(above ? null : [[e[12], e[14]], [x, z]]);
-      bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above });
+      bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above, things: view.things });
     },
     dispose() { own2?.dispose?.(); },
   };
