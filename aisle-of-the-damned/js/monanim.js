@@ -35,6 +35,7 @@ const STRIDE = {      // the art scripts print them
   boss_kindling_foreman: 4.4, boss_pallet_colossus: 4.4,
   mon_spore_hulk: 4.37, mon_morel_stalker: 4.47, mon_deep_sporeling: 3.94,
   mon_freezer_frostling: 2.56, mon_freezer_yeti: 4.30, mon_icebound_cultist: 2.87, mon_glacial_skitterer: 4.13,
+  mon_clearance_mannequin: 3.3, mon_shutter_guard: 4.04, mon_bargain_fiend: 4.5,
   mon_ember_hound: 4.35, mon_warehouse_imp: 4.0, mon_night_crew: 4.45, mon_slag_golem: 2.8,
 };
 // Light with a gradient in it (materials named *_flare, tools/art/mon_deeps.py) burns with what the monster is doing.
@@ -46,6 +47,11 @@ const HALO = {
   boss_gillmaster_fenn: { pool: [1.5, 0.5], lamps: [['flame', 0x7fd61e, 0.66, 0.3]] },
   mon_spore_hulk: { pool: [1.9, 0.42], lamps: [['pulse', 0xd2d83c, 0.85, 0.35]] },      // its heartbeat: the clips swell this bone with the puffball
   boss_puffball_choir: { pool: [2.1, 0.34], shout: 0.44, lamps: [['g0', 0xff7a1e, 0.46, 0.2, [-0.01, 0.28, 0.96], 0.40], ['g1', 0xff6a2a, 0.46, 0.18, [0.07, 0.25, 0.96], 0.24], ['g2', 0xff8030, 0.46, 0.16, [-0.13, 0.11, 0.99], 0.24]] },
+  mon_shadow_shopper: { pool: [1.1, 0.2], lamps: [['lampF', 0x2fc4e8, 0.35, 0.25, [0, -0.1, 1], 0.05]] },      // the closing-time packs: faces that light what is round them (tools/art/mon_closing.py glow_clips)
+  mon_clearance_mannequin: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa52a, 0.4, 0.2, [-0.2, 0, 1], 0.03]] },
+  mon_bargain_fiend: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa020, 0.4, 0.2, [0, -0.2, 1], 0.05]] },
+  mon_feral_cart: { pool: [0.9, 0.16], lamps: [['lampF', 0xff7a24, 0.46, 0.25, [0, -1, 0.3], 0.05]] },
+  mon_shutter_guard: { pool: [1.0, 0.13], lamps: [['lampF', 0xff9428, 0.42, 0.1, [0, -0.3, 1]], ['lampB', 0xff8a20, 0.34, 0.12]] },
 };
 // shout: the moment of the attack clip (0..1) when a ring of sound leaves every lamp that faces somewhere.
 let haloTex = null, mouthTex = null, ringTex = null;                                         // mouthTex: weaker in the middle, so what glows down a throat keeps its own dark and light
