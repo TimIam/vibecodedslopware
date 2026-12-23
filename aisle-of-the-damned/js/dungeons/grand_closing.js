@@ -35,7 +35,8 @@ function pieces(floor, r) {
   const at = (x, z, rot, u, v) => [x + Math.cos(rot) * u + Math.sin(rot) * v, z - Math.sin(rot) * u + Math.cos(rot) * v];      // u along the thing's x, v along its z
   // put(name, ..., circles [[u, v, r]], keep: how much ground round each stays free of other props)
   const put = (name, x, z, rot, circles, { s = 1, keep = 0.5, ...more } = {}) => { const p = { name, x, z, rot, s, r: 0, v: r.int(0, 999), ...more }; floor.props.push(p); full.push([x, z, Math.max(...circles.map(([u, v, q]) => Math.hypot(u, v) + q)) * s + keep * 0.6]); for (const [u, v, q] of circles) { const [a, b] = at(x, z, rot, u * s, v * s); addSolid(floor, { x: a, z: b, r: q * s, prop: floor.props.length - 1 }); mine.push([a, b, q * s + keep]); } return p; };
-  const open = (x, z, q, pad = 0) => R(x, z) > q && pit(x, z) > q + 0.4 && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] * 0.7 + q + pad) && !mine.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + q + pad);
+  const hit = (list, x, z, k, q) => { for (const b of list) { const u = b[0] - x, v = b[1] - z, e = b[2] * k + q; if (e > 0 && u * u + v * v < e * e) return true; } return false; };
+  const open = (x, z, q, pad = 0) => R(x, z) > q && pit(x, z) > q + 0.4 && !hit(floor.busy, x, z, 0.7, q + pad) && !hit(mine, x, z, 1, q + pad);
 
   // ---- the signs first: the shelves keep off them
   const door = floor.links.find(l => !l.loop && l.b === boss.i), from = rooms[door.a], bl = Math.hypot(boss.cx - from.cx, boss.cz - from.cz), to = [(boss.cx - from.cx) / bl, (boss.cz - from.cz) / bl];
