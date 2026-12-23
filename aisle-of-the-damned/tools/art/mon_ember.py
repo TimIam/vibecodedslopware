@@ -425,6 +425,18 @@ def jet(m, p, d, L, r, bone):
         q = k * 2.4; e = (d * (0.25 - 0.3 * (k % 2)) + (a * math.cos(q) + b_ * math.sin(q)) * 0.9).normalized(); o = p + d * L + e * (0.03 + 0.035 * (k % 3)); hot(m.cone(o, o + e * (0.09 + 0.03 * (k % 2)), 0.011, 0.0, HOT, 'msparks', n=3, mat='fire'), lambda v: heat(0.95))
 
 
+def grip(m, c, ax, wrist, rh, col, bone, side=1, lit=None):
+    """A work glove shut round something of radius rh whose axis runs through c: a palm, three finger blocks that go round one
+    way and a thumb the other. lit = the colour that catches the top edge of the first finger, from the flame above it."""
+    c, ax = V(c), V(ax).normalized(); pd = V(wrist) - c; pd = (pd - ax * pd.dot(ax)).normalized(); sd = ax.cross(pd) * side; at = lambda a, r_, z: c + (pd * math.cos(rad(a)) + sd * math.sin(rad(a))) * r_ + ax * z
+    m.ell(at(0, rh + 0.036, -0.002), (0.05, 0.05, 0.076), col, bone, rot=frame_zy(ax, pd).to_4x4(), fuse='glove', mat='hide'); m.ell(at(26, rh + 0.03, -0.004), (0.044, 0.04, 0.07), col, bone, rot=frame_zy(ax, pd).to_4x4(), fuse='glove', mat='hide')
+    end = 205 if rh < 0.05 else 128
+    for k, z in enumerate((0.05, 0.0, -0.05)):
+        w = 0.0265 - 0.002 * abs(k - 1); pc = m.tube([at(38, rh + 0.024, z * 0.92), at(38 + (end - 38) * 0.36, rh + 0.031, z), at(38 + (end - 38) * 0.7, rh + 0.025, z), at(end, rh + 0.014, z * 0.96)], [w, w * 1.04, w, w * 0.8], col, bone, fuse=None, mat='hide', n=7, sub=1)
+        pc['vc'] = [mix(mix(col, dark(col, 0.45), 0.6 * s01(abs((v - c).dot(ax) - z), 0.013, 0.026)), lit or col, 0.7 * s01((v - c).dot(ax), 0.06, 0.076) if lit else 0) for v in pc['v']]
+    m.tube([at(-14, rh + 0.03, 0.03), at(-55, rh + 0.034, 0.052), at(-104 if rh < 0.05 else -84, rh + 0.024, 0.066)], [0.031, 0.029, 0.021], col, bone, fuse=None, mat='hide', n=7, sub=2)
+
+
 # ------------------------------------------------------------------ mon_night_crew
 # Vane Night Crew, foreman grade. Navy coveralls with lime tape, a leather apron, two gas bottles, a cutting torch that
 # burns blue and a mug that never gets cold. Nobody has seen the face; somebody chalked one on the mask.
@@ -432,7 +444,7 @@ def jet(m, p, d, L, r, bone):
 @model('mon_night_crew', tris=8780, size=1.95)
 def mon_night_crew(m):
     b(m)
-    NAVY = C('#3a4252'); NAVYD = C('#191d2a'); LIME = C('#d6f04a'); LEA = C('#a87748'); LEAD = C('#6a3d24'); MASK = C('#3c3f4a'); CHALK = C('#f2efe4'); BR = C('#d8a23c'); GAS1 = C('#d8402c'); GAS2 = C('#2f9a86'); HATC = C('#c8342c'); SOLE = C('#17151b')
+    m.slim = True; NAVY = C('#3a4252'); NAVYD = C('#191d2a'); LIME = C('#d6f04a'); LEA = C('#a87748'); LEAD = C('#6a3d24'); MASK = C('#3c3f4a'); CHALK = C('#f2efe4'); BR = C('#d8a23c'); GAS1 = C('#d8402c'); GAS2 = C('#2f9a86'); HATC = C('#c8342c'); SOLE = C('#17151b')
     BLU = C('#38a8ff'); PALE = C('#c8f0ff')
     m.alias = {'gloss': PW, 'srfw_paper': 'srfw_cloth', 'srfw_iron': PW, 'srfw_skin': 'hide', 'srfw_leather': 'hide', 'srfw_cloth': 'twill'}; M_ = 'twill'; LM = 'hide'          # cloth has its own fine weave, hide is hide
     r = skeleton(m, H=1.86, hip=0.415, hunch=31, y0=0.12, sh_w=0.385, hip_w=0.15, stance=1.62, knee=0.15, neck=0.0, head_r=0.22, head_fwd=0.13, ua=0.31, fa=0.28, hand=0.11,
@@ -518,6 +530,8 @@ def mon_night_crew(m):
     pc = m.lathe([(0.2, 0.0), (0.215, 0.02), (0.212, 0.075), (0.197, 0.085), (0.19, 0.12), (0.145, 0.2), (0.07, 0.245), (0, 0.255)], HATC, 'head', base=Hc + V((0, 0.035, 0.04)), axis=(0, 0.22, 1), n=15, mat=M_, thr=50)
     pc['vc'] = [mix(HATC, C('#f0705a'), 0.5 + 0.5 * math.sin(math.atan2(v.y - Hc.y, v.x) * 9)) if v.z < Hc.z + 0.16 else HATC for v in pc['v']]
     m.ball(Hc + V((0, 0.1, 0.31)), 0.055, CHALK, 'head', mat=M_, sub=1)
+    for sx in (1, -1):                                               # and somebody is in there. You only see them when the mask is knocked up
+        ey = Hc + V((sx * 0.07, -0.142, 0.0)); m.ell(ey, (0.05, 0.024, 0.058 if sx > 0 else 0.05), C('#fff6dc'), 'head', fuse=None, mat='fire', sub=2); m.ell(ey + V((-sx * 0.006, -0.019, 0.002)), (0.013, 0.01, 0.015), C('#08070a'), 'head', fuse=None, mat='fire', sub=1)
     m.bone('mask', Hc + V((0, 0.0, 0.1)), 'head'); FC = Hc + V((0, -0.02, 0))
     def mk(u, v, o=0.0):
         a = (u - 0.5) * 2.5; w = 0.232 - 0.07 * max(0, v - 0.55) ** 1.2 * 2.0 - 0.03 * (1 - v) ** 3
@@ -550,7 +564,8 @@ def mon_night_crew(m):
     for k in (-0.17, 0.12):
         m.bx(Q(0.62, 0.36) + r.u * k, (0.5, 0.25, 0.045), C('#26242c'), 'tanks', rot=(9, 0, 0), mat=LM, bevel=0.012)
     # ---- hands: torch right, mug left
-    f = Fr(r.hc[-1], (24, 0, -10)); fist(m, r.hc[-1], f.d(0, 0, 1), f.d(0, -1, 0), 0.098, LEA, 'foreR', group='glove', mat=M_); fist(m, r.hc[1], (0.05, 0, 1), (0.3, -1, 0), 0.096, LEA, 'foreL', group='glove', mat=M_, thumb=-1); m.group('glove', voxel=0.0145, tris=480); m.paint(r.hc[-1] + f.d(0, -0.03, 0.12), 0.115, C('#5f8fe8'), 0.75, group='glove')
+    f = Fr(r.hc[-1], (24, 0, -10)); mc = r.hc[1] + V((0.05, -0.115, 0.02))
+    grip(m, r.hc[-1], f.d(0, 0, 1), r.wr[-1], 0.034, LEA, 'foreR', -1, lit=C('#6fa4ff')); grip(m, mc, V((0, 0, 1)), r.wr[1], 0.076, LEA, 'foreL', 1); m.group('glove', voxel=0.0145, tris=230)
     for sx in (1, -1):
         m.lathe([(0.098, 0), (0.118, 0.0), (0.142, 0.13), (0.12, 0.14)], LEAD, 'fore' + r.side(sx), base=r.wr[sx] - r.d2[sx] * 0.01, axis=-r.d2[sx], n=12, mat=LM)
     m.tube([f.p(0, 0.01, -0.2), f.p(0, 0, 0.0), f.p(0, 0, 0.3)], [0.03, 0.032, 0.026], C('#2a2a32'), 'foreR', fuse=None, mat=PW, n=8, sub=1)
@@ -563,7 +578,7 @@ def mon_night_crew(m):
         i, k, _ = min(((i, max(0.0, min(1.0, (v - a).dot(b_ - a) / (b_ - a).length_squared)), 0) for i, (a, b_) in enumerate(zip(hose, hose[1:]))), key=lambda q: (v - hose[q[0]].lerp(hose[q[0] + 1], q[1])).length)
         return {b_: (1 - k) * hw[i].get(b_, 0) + k * hw[i + 1].get(b_, 0) for b_ in {**hw[i], **hw[i + 1]}}
     pc['w'] = [along(v) for v in pc['v']]
-    mc = r.hc[1] + V((0.05, -0.115, 0.02)); m.bone('mug', mc, 'foreL')
+    m.bone('mug', mc, 'foreL')
     m.lathe([(0, -0.085), (0.062, -0.085), (0.07, -0.07), (0.072, 0.085), (0.062, 0.088), (0.058, 0.055), (0, 0.055)], CHALK, 'mug', base=mc, axis=(0, 0, 1), n=12, mat=PW, thr=50)
     m.lathe([(0.057, 0.0), (0, 0.004)], C('#3a1f12'), 'mug', base=mc + V((0, 0, 0.058)), axis=(0, 0, 1), n=10, mat=PW); m.lathe([(0.073, 0), (0.0745, 0.004), (0.0745, 0.03), (0.073, 0.034)], C('#b01420'), 'mug', base=mc + V((0, 0, -0.03)), axis=(0, 0, 1), n=12, mat=PW)
     # time card on a clip
@@ -585,7 +600,7 @@ def mon_night_crew(m):
     HIT = {'body': T(0, -0.42, -0.14, 15, 0, 18), 'chest': R(12, 0, 22), 'head': R(-20, 0, -36), 'armR': R(-74, 0, -36), 'foreR': R(56, 0, 0), 'armL': R(34, -26, 0), **draw(0.85, 0.0, 0.8), 'tanks': R(-8, 0, 0), '@L': T(0, -0.52, 0), '@R': T(0, 0.02, 0, 40), 'card': R(-50, 0, 0), 'apron': R(-26, 0, 0)}
     RST = draw(0.62, -0.13, 0.05); m.clip('attack', 0.62, lambda t: legs(m, seq(t, [(0, RST), (0.28, WIND, 'o'), (0.42, HIT, 'I'), (0.47, {**HIT, **draw(1.18, 0.34, 3.0)}, 'o'), (0.61, {**HIT, **draw(1.12, 0.28, 2.4)}, 'l'), (0.67, {**HIT, **draw(0.62, -0.13, 0.1)}, 'o'), (1, RST)])), False)
     m.clip('cast', 1.0, lambda t: legs(m, merge({'body': T(0, 0.02, -0.02 + 0.012 * sn(t * 2), -4, 0, 0), 'chest': R(-6, 0, 6 * sn(t)), 'head': R(-10, 0, 5 * sn(t)), 'armR': R(-96 + 8 * sn(t), 14 + 10 * sn(t, 0.25), 0), 'foreR': R(-14 + 10 * sn(t, 0.25), 0, 0), 'armL': R(-50 + 5 * sn(t * 2), -26, 0), 'mug': R(0, 8 * sn(t * 2), 0), 'card': R(14 * sn(t * 2), 0, 0)}, fl(t, 2, 0.95, -0.02))), True)
-    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, RST), (0.22, {'body': T(0, 0.1, -0.03, -10, 0, 10), 'chest': R(-10, 0, 8), 'head': R(-14, 6, 0), 'mask': T(0, -0.03, 0.03, -34, 0, 0), 'armL': R(-18, -16, 0), 'armR': R(-24, 20, 0), 'mug': R(-34, 0, 0), 'card': R(40, 0, 0), **draw(0.5, -0.14, 0.2), '@R': T(0, 0.12, 0)}, 'o'), (1, RST)])), False)
+    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, RST), (0.22, {'body': T(0, 0.1, -0.03, -10, 0, 10), 'chest': R(-10, 0, 8), 'head': R(-6, 6, 0), 'mask': T(0, -0.02, 0.06, -66, 0, 0), 'armL': R(-18, -30, 0), 'armR': R(30, 46, 0), 'foreR': R(34, 0, 0), 'mug': R(-34, 0, 0), 'card': R(40, 0, 0), **draw(0.5, -0.14, 0.2), '@R': T(0, 0.12, 0)}, 'o'), (1, RST)])), False)
     # death: knees first, the torch gutters, the mask swings up on nothing much, and the mug is set down unspilt
     z = Pc.z
     KNEEL = {'apron': R(-24, 0, 0), 'body': T(0, -0.02, -(z - 0.46), 6, 0, 4), 'chest': R(12, 0, 0), 'head': R(22, 0, 0), 'armR': R(24, 12, 0), 'foreR': R(30, 0, 0), 'armL': R(16, -8, 0), 'legL': R(-10, -8, 0), 'shinL': R(98, 0, 0), 'footL': R(30, 0, 0), 'legR': R(-10, 8, 0), 'shinR': R(98, 0, 0), 'footR': R(30, 0, 0), **draw(0.45, -0.14, 0.2)}
