@@ -51,7 +51,7 @@ async function player(ctx, opts = {}, init) {
   }, { local: mode === 'local', look: 'kid', ...opts });
   return p;
 }
-const until = async (p, f, arg, ms = 15000) => { const t = Date.now(); try { await p.waitForFunction(f, arg, { timeout: ms, polling: 50 }); return Date.now() - t; } catch { return Infinity; } };
+const until = async (p, f, arg, ms = 15000) => { const t = Date.now(); try { await p.waitForFunction(f, arg, { timeout: ms, polling: 50 }); return Date.now() - t; } catch (e) { console.log('  waited', Date.now() - t, 'ms:', e.message.split('\n')[0], JSON.stringify(await p.evaluate(() => log.slice(-14)).catch(() => 'page closed'))); return Infinity; } };
 const get = (p, f, arg) => p.evaluate(f, arg);
 const online = p => until(p, () => net.state === 'online' && net.room);
 const id = p => get(p, () => net.id);
