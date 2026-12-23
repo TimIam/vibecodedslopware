@@ -1454,7 +1454,8 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
 /* <<< second art pass: end */
 
 /* Navigation and field guidance */
-#objectives { position:absolute; right:8px; top:230px; }
+#objectives { position:absolute; right:8px; top:230px; transition:opacity .4s; }
+body.shot #objectives { opacity:.12; }      /* the camera shows something for a moment (js/main.js: camFollow) */
 #objectives #tracker { position:static; max-height:calc(100vh / var(--ui) - 418px); min-height:0; overflow-y:auto; scrollbar-width:thin; pointer-events:auto; }
 #tracker button.quest-pin { display:block; width:100%; padding:4px 5px 5px; margin:4px 0 0; background:transparent; color:inherit; border:0; border-radius:5px; box-shadow:none; text-align:left; white-space:normal; font:inherit; text-shadow:inherit; }
 #tracker .quest-pin .t, #tracker .quest-pin .s { display:block; margin:0; }

@@ -1,0 +1,18 @@
+// Really builds dungeons in the browser, many random layouts of each, and draws a picture of each from the entrance and the boss room:
+// a layout that throws while its scenery is made cannot be entered at all, and a few chosen seeds do not show it.
+//   node aisle-of-the-damned/tools/dungeon-build-check.mjs [--d freezer_aisle,grand_closing] [--from 1] [--n 20] [--seed 31] [--base https://vibecodedslopware.com]
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url'; import * as W from '../js/world.js';
+const a = process.argv, opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const { chromium } = createRequire(path.join(root, 'package.json'))('playwright-core'), ids = opt('d', '') ? opt('d', '').split(',').map(s => W.DUNGEONS.find(d => d.id.endsWith(s)).id) : W.DUNGEONS.map(d => d.id), from = +opt('from', 1), n = +opt('n', 20);
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg' };
+const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith(path.sep)) f += 'index.html'; if (!f.startsWith(root) || !types[path.extname(f)] || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] }); fs.createReadStream(f).pipe(r); });
+await new Promise(r => server.listen(0, '127.0.0.1', r)); const base = opt('base', `http://127.0.0.1:${server.address().port}`);
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] }), p = await b.newPage({ viewport: { width: 640, height: 360 } }); let bad = 0, page = [];
+p.on('pageerror', e => page.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) page.push(m.text().slice(0, 300)); });
+await p.goto(`${base}/aisle-of-the-damned/?offline&seed=5&nointro=1`); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
+await p.evaluate(async () => { const A = window.__ad; await A.newChar({ name: 'Cleaver', cls: 'butcher', race: 'tuskling', ruleset: 'pve' }); A.closeModals(); A.setLevel(30); A.heal(); });
+for (const d of ids) { let slow = 0, ok = 0; for (let k = from; k < from + n; k++) { const seed = opt('seed', 0) ? +opt('seed') + k - from : k * 7919 % 100003; page = [];
+  const r = await p.evaluate(({ d, seed }) => { const A = window.__ad, t = performance.now(); try { A.teleport('dungeon', { dungeon: d, seed }); A.freeze(true); A.closeModals(); A.camMode('classic'); A.render(); const f = A.G.inst.floor, ms = performance.now() - t; for (const m of ['third', 'first']) { A.G.hero.x = f.exit[0]; A.G.hero.z = f.exit[1]; A.camMode(m); A.render(); } return { ms }; } catch (e) { return { error: e.message + ' ' + (e.stack || '').split('\n')[1] }; } }, { d, seed });
+  const why = r.error || page[0]; if (why) { bad++; console.log(`FAIL ${d} seed ${seed}: ${why.slice(0, 260)}`); } else { ok++; slow = Math.max(slow, r.ms); } }
+  console.log(`${ok === n ? 'ok  ' : 'BAD '} ${d}: ${ok} of ${n} layouts built and drawn, the slowest in ${Math.round(slow)} ms`); }
+await b.close(); server.close(); process.exit(bad ? 1 : 0);

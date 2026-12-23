@@ -77,7 +77,8 @@ await Net.init();
 const URLP = new URLSearchParams(location.search);   // tests: ?seed=N fixes the game seed, ?frozen starts with the real-time sim held (see __ad.freeze)
 const G = createGame({ seed: Number(URLP.get('seed')) || (Date.now() % 100000) + 1 });
 window.addEventListener('pagehide', G.saveLocal);
-document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); G.share.hide(document.hidden); });      // a shared dungeon does not wait for a page nobody looks at
+window.addEventListener('pagehide', () => G.share.quit());
 G.ui = null;
 UIProp.init({ G, num: UI.num });
 
@@ -95,21 +96,26 @@ const CAM_DIR = RIG.dir;
 // How much of the straight way between two points is open, 0..1: the rock and the roof of a cave, the buildings outdoors
 // (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
 const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.3, { boxes: (zone.boxes || []).filter(b => !b.low) })); return f; };
-RIG.clear = (x0, y0, z0, x1, y1, z1) => {
+RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && (G.mode === 'field' || G.mode === 'town') ? housesOf(G.mode === 'town' ? CITY : G.zone) : null;
   if (!cave && !out) return 1;
   if (out && out.clearLine(x0, z0, x1, z1)) return 1;
   const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.3));
+  // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
+  const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
+  // rock may lean over the way: a look can say how much room there really is at a spot, metres (free() in its build), and the camera stays on this side of it
+  const room = cave && !plan && env.S.cave?.free, tight = room ? Math.min(0.5, Math.max(0.12, room(x0, y0, z0) - 0.15)) : 0;
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0), flat = cave?.screens?.filter(p => Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < 9) || [];      // shelves in rows are, too, but never nearer than over the shoulder
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
+    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || (room && t * len > 0.8 && room(x, y, z) < tight) || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
   }
   return 1;
 };
 RIG.ground = (x, z) => (G.mode === 'field' || G.mode === 'town' ? env.heightAt?.(x, z) || 0 : 0);
 const inPlace = () => RIG.lens !== 'classic';      // seen from the ground, not from above
 /** Is this point behind a wall, seen from the camera? (Only from the ground: from above the rock is cut away.) */
-const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y, z) < 0.97;
+const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y, z, true) < 0.97;
 const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, 1.6);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(20, 40, 10);
@@ -131,7 +137,7 @@ const FP = createFpBody({ scene, camera, renderer });      // the hero's own han
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
-const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode });
+const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
@@ -144,6 +150,7 @@ let fixGroup = null, fixSig = '', otherRockMesh = null;
 Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
+  if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
   let l = wornLooks.get(e);
   if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, l); }
   return l || null;
@@ -433,6 +440,7 @@ function fightFrame() {
     }
   }
   if (G.mode === 'dungeon') {
+    const lm = G.floor?.landmark, inLm = lm && Math.hypot(h.x - lm.room.cx, h.z - lm.room.cz) < lm.room.r + 1; if (inLm) add('Landmark', lm.x, lm.z, lm.y);      // what a boss room is built round (its look says so)
     const boss = G.world.ents.filter(e => e.alive && e.dungeonBoss && Math.hypot(e.x - h.x, e.z - h.z) < FRAME.nearBoss)
       .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     if (boss && (boss.autoTarget != null || Math.hypot(boss.x - h.x, boss.z - h.z) < 16)) {
@@ -441,6 +449,7 @@ function fightFrame() {
       for (const e of G.world.ents) if (e.alive && e.kind === 'ally' && Math.hypot(e.x - h.x, e.z - h.z) < 22) add(e.name, e.x, e.z);
       return { kind: 'dungeon_boss', boss: boss.name, pts };
     }
+    if (inLm) return { kind: 'landmark', pts };
   }
   return null;
 }
@@ -453,8 +462,11 @@ function camFollow(dt, snap) {
   if (!G.hero) return;
   const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
-  camFrame = fightFrame();
+  const cave = G.mode === 'dungeon' && env.S.cave, shot = cave && cave.shot; camFrame = shot || fightFrame();      // (a room may ask to be looked at as you come in, whoever wakes up in it)
+  if (cave) { cave.foe = G.world.ents.find(e => e.dungeonBoss && e.alive && Math.hypot(e.x - h.x, e.z - h.z) < 30) || null; if (shot?.hold && cave.foe) cave.foe.holdStill = true; }      // (and its boss waits for it to end)
+  document.body.classList.toggle('shot', !!shot?.hold);
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
+  if (G.mode === 'dungeon' && env.S.cave) env.S.cave.things = objs;      // (who is about: a look may press their shadows into its snow)
   if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
   const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * (h.scale || 1);
   if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, 0, h.z);      // a jump through a door, not a walk
@@ -462,7 +474,7 @@ function camFollow(dt, snap) {
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
-  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: FRAME.bias, margin: FRAME.margin, minZoom: FRAME.minZoom } });
+  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), near = inPlace() && RIG.reach < 0.95;            // backed against a wall the camera is as good as inside the hero's head
   FP.update(dt, ho, { gone: (eyes && !RIG.swooping) || near, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
@@ -503,7 +515,7 @@ function syncLabels() {
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
-    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? 4.2 : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
+    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
@@ -791,8 +803,8 @@ function renderHud(force) {
   }
   // party
   const pf = $('#party');
-  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && e.alive) : [];
-  members.unshift(...SOC.members().map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
+  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && (e.alive || e.real)) : [];
+  members.unshift(...SOC.members().filter(m => !members.some(e => e.real && e.partyId === m.id)).map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
   Social.tick();
   UI.Auras.partyFrames(pf, members, { w, classes: G.classes, target: G.target,
     select: (e, ev) => { if (e.friend) { const r = ev.currentTarget.getBoundingClientRect(); Social.menu(e.friend, ev.clientX ? ev : { clientX: r.right, clientY: r.top }); } else if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
@@ -961,7 +973,7 @@ function drawCompass() {
     else { cx.fillStyle = '#c8e8ff'; cx.font = 'bold 8px sans-serif'; cx.textAlign = 'center'; cx.fillText('body: ' + G.zoneName(bd.zone).replace(/^The /, '').slice(0, 18), 0, R - 14); }
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
-  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); for (const q of caveMarks().quests) if (!q.done) quest(q); for (const m of caveMarks().mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
+  if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); const cm = caveMarks(); for (const q of cm.quests) if (!q.done && Math.hypot(q.x - G.hero.x, q.z - G.hero.z) * scale <= R - 8) quest(q); for (const m of cm.mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
   const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
@@ -1566,7 +1578,7 @@ const describe = q => { try { return G.describeQuest ? G.describeQuest(q) : ''; 
 const chart = localChart($('#localmap'),CITY);
 const caves = caveMap(), caveEl = $('#cavemap');      // the map of a dungeon (js/ui-cave-map.js) takes the panel over while you are in one
 const caveMarks = () => ({ hero: { x: G.hero.x, z: G.hero.z, a: Math.PI - (G.hero.face || 0) }, portal: [G.portal.x, G.portal.z], exit: G.inst.exit, open: !!G.dungeonCleared, boss: [G.floor.rooms.at(-1).cx, G.floor.rooms.at(-1).cz], chests: G.chests.filter(c => !c.opened),
-  quests: (G.inst.quests || []).filter(q => q.found && q.x != null).map(q => ({ x: q.x, z: q.z, done: q.done })), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
+  quests: G.dq.marks(), mates: [...G.world.ents.filter(e => e.kind === 'ally' && e.alive), ...G.others.filter(o => SOC.inGroup(o.id))], foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 26) });
 let localOpen = false;
 function showMap(local) {
   localOpen = local && !!G.survey;
@@ -1756,7 +1768,7 @@ function whatIsAt(cx, cy) {
   if (!low) {
     if (foe) return { foe };
     const loot = pickNear(G.ground, cx, cy, 26); if (loot) return { loot };      // the drop and the skinnable corpse often lie on the same spot: loot first
-    const use = pickNear(G.interactables(), cx, cy); if (use) return { use };
+    const use = pickNear(G.interactables().filter(o => !o.hide), cx, cy); if (use) return { use };      // hide: a prompt for the key only (putting down what you carry)
   } else {
     const use = pickUse(cx, cy); if (foe && !(use && use.d < foe.d - 0.5 && !FIXED.has(use.it.kind))) return { foe: foe.it };
     const loot = under(G.ground, cx, cy, { ...seenFrom, bodies: g => [{ x: g.x, z: g.z, top: 0.7, wide: 0.45 }], far: 45, touch: 26 }); if (loot && !(use && use.d < loot.d - 0.5 && !FIXED.has(use.it.kind))) return { loot: loot.it };
@@ -1877,8 +1889,8 @@ function crosshair(dt) {
   const on = !!G.hero?.alive && !RIG.swooping && (LOOK.locked || (inEyes() && !G.fishing)) && !UI.Menu.sysOpen();
   if (CROSS._on !== on) CROSS.classList.toggle('on', CROSS._on = on);
   if (!on || (crossT -= dt) > 0) return; crossT = 0.08;
-  const on = whatIsAt(innerWidth / 2, innerHeight / 2);      // the very question a click asks
-  CROSS.classList.toggle('foe', !!on?.foe); CROSS.classList.toggle('use', !!on && !on.foe);
+  const at = whatIsAt(innerWidth / 2, innerHeight / 2);      // the very question a click asks
+  CROSS.classList.toggle('foe', !!at?.foe); CROSS.classList.toggle('use', !!at && !at.foe);
 }
 canvas.addEventListener('dragover', ev => { if (G.mode === 'shop') ev.preventDefault(); });
 canvas.addEventListener('drop', async ev => {
@@ -1925,7 +1937,7 @@ addEventListener('blur', () => keys.clear());
 function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
-    keys.clear(); G.input.dx = G.input.dz = 0; return;
+    keys.clear(); G.input.dx = G.input.dz = 0; G.input.careful = false; return;
   }
   let sx = 0, sy = 0;
   if (UI.Keys.held('up', keys)) sy -= 1;
@@ -2007,6 +2019,12 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   models: modelStatus, net: Net,
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
+  // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)
+  group(me, name, others) {
+    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(f => f(data));
+    const ch = { on: (ev, f) => fs.push(f), send: (ev, p) => bc.postMessage({ ...p, c: me }) };
+    G.share.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); return true;
+  },
   state() {
     const h = G.hero, s = G.shop, enc = G.enc, g = G.grubb();
     return {

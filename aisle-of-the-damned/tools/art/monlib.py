@@ -204,7 +204,7 @@ class Model:
             return float(tint)
         if any(max(abs(col[i] - k[i]) for i in range(3)) < 1e-4 for k in self.keep_cols):
             return 0.0
-        return 0.0 if mat in ('metal', 'glow', 'ember', 'lamp') else 1.0
+        return 0.0 if mat in ('metal', 'glow', 'ember', 'lamp', 'fire', 'lava', 'jet', 'smoke') else 1.0
 
     # ---- skeleton
     def bone(self, name, head, parent='root'):
@@ -801,6 +801,9 @@ GLOW_BASE = {'glow': 0.14, 'ember': 0.5, 'lamp': 0.22}       # how much of the c
 # itself, so in a dark dungeon it is the brightest, fully coloured thing in the room, and in daylight the lit
 # paint under it tips it over into a soft halo. 'glow' on a surface that size tone-maps to a pale blob in
 # daylight; 'ember' is paint that never goes dark and does not read as a light at all in the dark.
+# lit by their own vertex paint, whatever the colours, one material each (js/fire-mat.js, js/ember-mat.js): paint them with 'vc'
+PAINTED = ('fire', 'lava', 'jet', 'smoke')
+GLOW_PEAK.update({k: 0.8 for k in PAINTED}); GLOW_BASE.update({k: 1.0 for k in PAINTED})
 GLOW_SAT = 1.45                                  # ACES desaturates brights: push the hue out first
 
 

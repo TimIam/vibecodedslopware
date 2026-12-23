@@ -7,8 +7,8 @@
 // character's private topic. Whispers, party and syndicate lines arrive on that topic too, already signed by the server.
 // Group members tell each other their health on the group's topic once a second (only for the frames: nothing trusts it).
 //
-// Computer companions share the six places with real members. They fight on this client only; a real member's monsters
-// and dungeons are their own (every client runs its own), so a real member never becomes an ally in G.world.
+// Computer companions share the six places with real members. They fight on this client only, and out in the fields a real
+// member's monsters are their own. In a dungeon the group fights together: js/dungeon-share.js, over the group's channel.
 export const GROUP = 6, POLL = 45, FRESH = 20;      // FRESH: seconds without a word before a member counts as away
 export const RANKS = ['Associate', 'Partner', 'Chair'];
 const EMPTY = () => ({ group: null, invites: [], friends: [], ignored: [], syndicate: null, offers: [], cost: 100 });
@@ -64,7 +64,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
   const say = (m, k = 'sys') => G.say(m, k), changed = () => { S.rev++; for (const f of subs) f(); };
   const me = () => Net.selfId();
   const S = {
-    rev: 0, get data() { return d; }, get live() { return !!Net.canSocial?.(); }, get loaded() { return loaded; },
+    rev: 0, get channel() { return groupCh; }, get data() { return d; }, get live() { return !!Net.canSocial?.(); }, get loaded() { return loaded; },
     get group() { return d.group; }, get syndicate() { return d.syndicate; }, me,
     onChange(f) { subs.add(f); return () => subs.delete(f); },
     // ---------------------------------------------------------------- the copy

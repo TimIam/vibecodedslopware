@@ -556,7 +556,7 @@ M('spud_brute', 'Spud Brute', 'plant', 'dun_root_cellar', [5, 7], N, ['slam', 'h
 M('cellar_hexwife', 'Cellar Hexwife', 'humanoid', 'dun_root_cellar', [6, 6], N, ['shadow_bolt', 'heal_other'], { text: 'Mez her first: she heals the pack.' });
 M('sproutling_guard', 'Sproutling Guard', 'plant', 'dun_root_cellar', [6, 7], N, ['slam', 'root_vine'], { model: 'mon_sproutling_guard', scale: 1.1 });
 M('hollow_tater', 'Hollow Tater', 'shrunken', 'dun_root_cellar', [5, 6], N, ['slam', 'count_off'], { model: 'mon_hollow_tater', scale: 1.25, text: 'A potato with nothing inside but grey. Mezzable.' });
-M('old_spudsworth', 'Old Spudsworth, the Many-Eyed', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'stomp', 'summon'], { model: 'old_spudsworth', scale: 2.6 });      // scale: his reach and room; the model is built at real size
+M('old_spudsworth', 'Old Spudsworth, the Many-Eyed', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'stomp', 'summon'], { model: 'old_spudsworth', scale: 2.6, speed: 2.6 });      // scale: his reach and room; the model is built at real size
 M('mama_brine', 'Mama Brine', 'ooze', 'dun_root_cellar', [7, 7], B, ['slam', 'slow_spit', 'split'], { model: 'mama_brine', scale: 3, goods: ['slime_jelly'] });
 M('boss_root_king', 'The Rotting Root King', 'plant', 'dun_root_cellar', [7, 7], B, ['slam', 'root_vine', 'spore_cloud', 'summon'], { goods: ['mushroom_caps', 'truffles'],
   text: 'A giant turnip with nothing inside it but grey. The Shrink is under the market itself.' });
@@ -583,7 +583,7 @@ M('boss_lich', 'Osric, the Lich of the Late Shift', 'undead', 'dun_bone_pantry',
   text: 'The First Market\'s last clerk. Never clocked out. Beaten, his ghost stays on in Brindlemarket.' });
 // The Ember Warehouse (20), Vane Consolidated Lot 1
 M('warehouse_imp', 'Warehouse Imp', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'burst'], { model: 'mon_warehouse_imp', goods: ['ember_coals'] });
-M('pallet_golem', 'Slag Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { model: 'mon_slag_golem', goods: ['ember_coals'] });
+M('pallet_golem', 'Slag Golem', 'construct', 'dun_ember_warehouse', [20, 22], N, ['slam', 'harden'], { model: 'mon_slag_golem', speed: 3, goods: ['ember_coals'] });
 M('kindling_crew', 'Vane Night Crew', 'humanoid', 'dun_ember_warehouse', [20, 21], N, ['firebolt', 'heal_other'], { model: 'mon_night_crew', text: 'Mez target: they heal and they shield the imps.' });
 M('ember_hound', 'Ember Hound', 'elemental', 'dun_ember_warehouse', [20, 21], N, ['bite', 'gnaw', 'howl'], { model: 'mon_ember_hound', goods: ['ember_coals'], text: 'A pallet that caught fire and took it personally.' });
 M('ember_whelp', 'Ember Whelp', 'dragonkin', 'dun_ember_warehouse', [20, 21], N, ['bite', 'fire_breath'], { scale: 0.7, goods: ['dragon_pepper'] });

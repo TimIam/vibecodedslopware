@@ -101,6 +101,7 @@ export function nearby(w, x, z, r) {
 // Every entity of a camp (a world.js camp id), wherever it has wandered.
 export const campMembers = (w, camp) => grid(w).camps.get(camp) || [];
 
+export { decorate as dress };
 function decorate(e, extra = {}) {
   if (!Object.getOwnPropertyDescriptor(e, 'z')) {
     Object.defineProperty(e, 'z', { get() { return this.y; }, set(v) { this.y = v; }, enumerable: true, configurable: true });
@@ -355,7 +356,7 @@ export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not en
 
 // Monster AI: aggro the nearest visible enemy, call the camp, chase, use skills, flee/enrage/summon, leash home.
 export function stepMonster(w, m, dt, move, hooks = {}) {
-  if (!m.alive || m.ai === 'scripted') return;
+  if (!m.alive || m.puppet || m.ai === 'scripted') return;      // puppet: another player's game runs it (js/dungeon-share.js)
   if (m.evading) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
     if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; return; }
@@ -450,7 +451,7 @@ const bodyR = e => Math.min(1.6, Math.max(0.45, 0.55 * (e.def?.scale || 1)));
 export function separateMonsters(w, dt, move, maxSpeed = 2.5) {
   const all = w.entities.filter(e => e.alive && e.kind === 'monster');
   for (const m of all) {
-    if (m.autoTarget == null || m.ai === 'scripted' || m.boss || m.dungeonBoss || m.evading || m.casting || m.fleeT > 0 || C.isImmobile(w, m) || C.hasCC(w, m, 'fear')) continue;
+    if (m.puppet || m.autoTarget == null || m.ai === 'scripted' || m.boss || m.dungeonBoss || m.evading || m.casting || m.fleeT > 0 || C.isImmobile(w, m) || C.hasCC(w, m, 'fear')) continue;
     // the direction along the circle around its target (none: no target to keep a distance to, push freely)
     const t = C.byId(w, m.autoTarget);
     const rx = t && t.alive ? m.x - t.x : 0, rz = t && t.alive ? m.z - t.z : 0, rl = Math.hypot(rx, rz);
@@ -573,14 +574,14 @@ export function recoveryDelay(w,e) { return Math.max(0, COMBAT.healDelay - (w.t 
 export function stepWorld(w, dt) {
   for (const e of w.entities) { if (e.swing > 0) e.swing = Math.max(0, e.swing - dt); }
   // out-of-combat regeneration for players and companions (combat.js has none)
-  for (const e of w.entities) if (e.alive && !e.isMonster && !e.isPet && w.t - e.lastCombatAt > COMBAT.healDelay && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.healRate * dt);
+  for (const e of w.entities) if (e.alive && !e.puppet && !e.isMonster && !e.isPet && w.t - e.lastCombatAt > COMBAT.healDelay && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * COMBAT.healRate * dt);
   const held = w.entities.filter(e => e.move).map(e => [e, e.x, e.y]);
   C.step(w, dt);
   for (const [e, x, y] of held) { e.x = x; e.y = y; }          // the caller already moved these with collision
   // hazards on the ground (Fire Breath's burning path ...)
   for (const h of w.hazards) {
     h.tick = (h.tick || 0) - dt;
-    if (h.tick > 0) continue;
+    if (h.tick > 0 || h.puppet) continue;
     h.tick = 1;
     const src = C.byId(w, h.src);
     for (const o of w.entities) if (o.alive && src && o.team !== src.team && Math.hypot(o.x - h.x, o.y - h.z) <= h.r) C.dealDamage(w, src, o, h.dps, { school: 'magic', direct: false, ability: h.label || 'burn' });
@@ -598,8 +599,8 @@ export function stepWorld(w, dt) {
         if (s && t && ev.direct !== false && ev.ability !== 'fire_breath' && !STATUS_SPEED[ev.ability]) {
           s.face = Math.atan2(t.x - s.x, t.y - s.y); s.swing = Math.max(s.swing, 0.3);
         }
-        w.fx.push({ type: 'dmg', id: ev.tgt, src: ev.src, amount: ev.amount, crit: ev.crit, ability: ev.ability, direct: ev.direct, ...p }); break;
-      case 'heal': if (ev.amount >= 1) w.fx.push({ type: 'heal', id: ev.tgt, src: ev.src, amount: ev.amount, ...p }); break;
+        w.fx.push({ type: 'dmg', id: ev.tgt, src: ev.src, amount: ev.amount, crit: ev.crit, ability: ev.ability, direct: ev.direct, pre: ev.pre, ...p }); break;
+      case 'heal': if (ev.amount >= 1) w.fx.push({ type: 'heal', id: ev.tgt, src: ev.src, amount: ev.amount, pre: ev.pre, ...p }); break;
       case 'cc': w.fx.push({ type: 'cc', id: ev.tgt, src: ev.src, kind: ev.kind, dur: ev.dur, dr: ev.dr, ...p }); break;
       case 'immune': w.fx.push({ type: 'text', id: ev.tgt, text: ev.why === 'dr' ? 'IMMUNE (DR)' : 'IMMUNE', ...p }); break;
       case 'dodge': w.fx.push({ type: 'text', id: ev.tgt, text: 'DODGE', ...p }); break;

@@ -815,11 +815,13 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     share = max(400, int(m.tris * 0.98) - dtris - fixed)
     area = {g: sk.diag ** 2 for g, sk in skins.items() if g not in m.gtri}; tot = sum(area.values()) or 1
     verts, faces, cols, wts, fmat, fthr, vglow, vfix, vtint, vaok, ffk, fsoft = [], [], [], [], [], [], [], [], [], [], [], []
-    matnames = []
+    matnames, valpha = [], {}                   # valpha: paint alpha below 1, only in flames
 
     def mat_index(mat, col):
         mat = m.alias.get(mat, mat)
-        if mat in GLOW_PEAK:
+        if mat in monlib.PAINTED:
+            nm = mat; _material(nm, 'glow', emis=glow_rgb(C('#ff6a14'), mat), strength=1.0)
+        elif mat in GLOW_PEAK:
             nm = mat + "_%02x%02x%02x" % tuple(int(min(1, x) ** (1 / 2.2) * 255) for x in col)
             _material(nm, 'glow', emis=glow_rgb(col, mat), strength=1.0)
         elif mat.startswith('srfw_') or mat.startswith('srf_'):
@@ -837,10 +839,13 @@ def build_b(m, out_dir=OUT, keep_scene=False):
             C_ = [[x * gk for x in c] for c in C_]
         verts += V_; cols += C_; wts += W_; vglow += [gk is not None] * len(V_); vfix += N_; vtint += T_; vaok += [1.0] * len(V_)
         mi = mat_index(ps[0]['mat'], ps[0]['col'])
+        gm = getattr(m, 'gmat', {}).get(g)                    # fn(face centre) -> material: one skin, two stuffs
         for f in F_:
-            faces.append([i + o for i in f]); fmat.append(mi); fthr.append(180); ffk.append(1.0); fsoft.append(False)
+            faces.append([i + o for i in f]); fmat.append(mat_index(gm(sum((V(V_[i]) for i in f), Vector((0, 0, 0))) / len(f)), ps[0]['col']) if gm else mi); fthr.append(180); ffk.append(1.0); fsoft.append(False)
     for pc in detail:
         o = len(verts); verts += pc['v']; n = len(pc['v'])
+        if pc.get('va'):
+            valpha.update({o + i: a for i, a in enumerate(pc['va'])})
         glow = pc['mat'] in GLOW_PEAK; gk = GLOW_BASE.get(pc['mat'], 1.0)
         vc = pc.get('vc') or [pc['col']] * n
         cols += [[x * gk for x in c] for c in vc]
@@ -903,8 +908,12 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     cool = np.stack([1 - m.cool * oc, 1 - m.cool * 0.35 * oc, 1 + m.cool * 0.9 * oc], 1)
     Cn = np.where(gl[:, None], Cn, Cn * shade[:, None] * cool)
     buf[:, :3] = np.clip(Cn[lv] * np.where(gl[lv], 1.0, np.array(ffk)[loopf])[:, None], 0, 1)
+    if valpha:
+        al = np.ones(len(verts), np.float32); al[list(valpha)] = list(valpha.values()); buf[:, 3] = al[lv]
     ca.data.foreach_set('color', buf.ravel())
     me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
+    if valpha:                                                        # Blender's exporter drops paint alpha: it rides along as _FA and _pack puts it back
+        fa = me.attributes.new(name="_FA", type='FLOAT', domain='POINT'); fa.data.foreach_set('value', al)
     ta = me.attributes.new(name="_TINT", type='FLOAT', domain='POINT'); ta.data.foreach_set('value', [max(0.0, min(1.0, x)) for x in vtint])
     me.normals_split_custom_set([tuple(n) for n in loopn])
     ob = bpy.data.objects.new(m.name, me); scene.collection.objects.link(ob)
@@ -936,6 +945,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
                                   export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_normals=True, export_texcoords=False,
                                   export_attributes=True, export_cameras=False, export_lights=False, export_extras=False)
         _patch_anims(path, m); _pack(path)
+        if getattr(m, 'post', None):            # a model's own last word on the file (mon_bosses_lost.ghostly)
+            m.post(path)
         stats['kb'] = os.path.getsize(path) // 1024
     return stats
 
@@ -954,6 +965,11 @@ def _pack(path):
     for me in js['meshes']:
         for p in me['primitives']:
             at = p['attributes']
+            if '_FA' in at:
+                i, c = at.pop('_FA'), at['COLOR_0']; fa = arr[i].reshape(-1, 1)
+                if fa.min() < 0.999:                                  # only what burns has any
+                    arr[c] = np.concatenate([arr[c][:, :3], fa], 1).astype(np.float32); js['accessors'][c]['type'] = 'VEC4'
+                arr[i] = fa[:1]; js['accessors'][i]['count'] = 1; js['accessors'][i].pop('min', None); js['accessors'][i].pop('max', None)
             if 'NORMAL' in at:
                 i = at['NORMAL']; n = arr[i]; q = np.zeros((len(n), 4), np.int8); q[:, :3] = np.clip(np.round(n * 127), -127, 127); arr[i] = q
                 js['accessors'][i].update(componentType=5120, normalized=True, _stride=4)

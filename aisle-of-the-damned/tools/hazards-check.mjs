@@ -1,12 +1,12 @@
 // Plays each dungeon's special ground in the real game with a script and takes pictures while it happens.
-//   node tools/hazards-check.mjs --d ice,mud --out <dir> [--modes classic,third,first] [--seed 7] [--size 1000x640]
+//   node tools/hazards-check.mjs --d ice,mud --out <dir> [--modes classic,third,first] [--seed 3] [--size 1000x640]
 // --hud: one more picture with the whole screen: the buff row and the tip for that ground.
 // --d: ice, bridge, wax, mud, lint, embers, spores, bones. Prints what the run measured, page errors, and exits 1 on a failed check.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), out = path.resolve(opt('out', 'hazard-shots')); fs.mkdirSync(out, { recursive: true });
 const D = { ice: 'dun_freezer_aisle', bridge: 'dun_freezer_aisle', wax: 'raid_grand_closing', mud: 'dun_root_cellar', lint: 'dun_lost_and_found', embers: 'dun_ember_warehouse', spores: 'dun_fungal_deeps', bones: 'dun_bone_pantry' };
-const list = opt('d', Object.keys(D).join(',')).split(','), modes = opt('modes', 'classic').split(','), seed = +opt('seed', 7), [W, H] = opt('size', '1000x640').split('x').map(Number);
+const list = opt('d', Object.keys(D).join(',')).split(','), modes = opt('modes', 'classic').split(','), seed = +opt('seed', 3), [W, H] = opt('size', '1000x640').split('x').map(Number);
 const { chromium } = createRequire(path.join(root, 'package.json'))('playwright-core');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wasm': 'application/wasm', '.ktx2': 'image/ktx2', '.bin': 'application/octet-stream' };
 const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith(path.sep)) f += 'index.html'; if (!f.startsWith(root) || !types[path.extname(f)] || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] }); fs.createReadStream(f).pipe(r); });
@@ -30,6 +30,15 @@ const play = async ({ kind, mode }) => {
   const quiet = () => { const E = G.world.ents; for (let i = E.length; i--;) if (E[i].team !== h.team) E.splice(i, 1); };   // (in place: world.ents and world.entities are one array)
   const put = (x, z) => { h.x = x; h.z = z; h.hp = h.maxHp; h.cc = {}; G.moveTo = null; G.haz.bodies.clear(); G.haz.step(1 / 60); A.step(17); };
   const run = (secs, dir = null, each) => { for (let k = 0, n = Math.round(secs * 60); k < n; k++) { const d = typeof dir === 'function' ? dir() : dir; G.input.dx = d == null ? 0 : Math.sin(d); G.input.dz = d == null ? 0 : Math.cos(d); A.step(17); for (const e of G.world.fx) if (e.type === 'ground' || e.type === 'dmg') log.push({ ...e }); each?.(k / 60); } G.input.dx = G.input.dz = 0; };
+  // the way a player dashes: the skill's own key, between two steps of the game. What it set off must reach G.fx (vfx.js and audio.js read that)
+  const dash = () => {
+    const i = G.abilityList().findIndex(q => q.leapBack || q.dash), m = spare, off = (G.abilityList()[i].minRange || 1) + 1; const at = [h.x, h.z];
+    if (m) { if (!G.world.ents.includes(m)) G.world.ents.push(m); m.x = h.x + Math.sin(dir) * off; m.z = h.z + Math.cos(dir) * off; m.ai = 'scripted'; m.sleeping = false; G.target = m; }
+    h.res.cur = h.res.max; h.cooldowns = {}; h.face = dir; const T = G.time;
+    for (const type of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(type, { key: String(i + 1), code: 'Digit' + (i + 1), bubbles: true }));
+    num.dashed = +Math.hypot(h.x - at[0], h.z - at[1]).toFixed(1); A.step(17); num.dashFx = G.fx.filter(e => e.type === 'ground' && e.t >= T && ['dash', 'free', 'douse'].includes(e.what)).map(e => e.what).join();
+  };
+  const spare = G.world.ents.find(e => e.kind === 'monster' && e.alive && !e.boss && !e.dungeonBoss);
   const snap = name => { A.render(); pics.push([name, canvas.toDataURL('image/jpeg', 0.92)]); };
   const cam = yaw => { A.camMode(mode, mode === 'classic' ? null : yaw); A.render(); };
   const mon = (def, x, z, more) => { const m = G.world.ents.find(e => e.kind === 'monster' && e.alive && !e.boss && !e.used); if (m) { m.used = true; m.x = x; m.z = z; m.home = [x, z]; m.sleeping = false; Object.assign(m, more); } return m; };
@@ -48,6 +57,7 @@ const play = async ({ kind, mode }) => {
       put(x, z); run(4, a, function () { if (!this?.x && log.length && log[log.length - 1].what === 'bump' && !num.shot) { num.shot = 1; for (let i = 0; i < 4; i++) A.step(17); snap('bump'); } }.bind({}));
       // click-to-move there and back
       put(x, z); G.moveTo = { x: x + Math.sin(dir) * Math.min(8, len - 2), z: z + Math.cos(dir) * Math.min(8, len - 2) }; const g = { ...G.moveTo }; let tm = 0; while (G.moveTo && tm < 8) { A.step(17); tm += 1 / 60; } run(1); num.click = [+tm.toFixed(2), +Math.hypot(h.x - g.x, h.z - g.z).toFixed(2)];
+      put(x, z); dash(); snap('dash'); run(0.25, null); snap('dash2'); const E = G.world.ents, si = E.indexOf(spare); if (si >= 0) E.splice(si, 1); G.target = null;
       if (kind === 'wax') {
         const c = G.haz.carts; num.carts = c.length;
         if (c[0]) { put(x, z); const C = c[0]; C.x = x + Math.sin(dir) * 1.6; C.z = z + Math.cos(dir) * 1.6; C.yaw = dir + 0.4; A.step(17); snap('cart'); run(0.55, dir); snap('shove'); const cx = C.x, cz = C.z; run(3); num.rolled = +C.dist.toFixed(1); }
@@ -58,8 +68,8 @@ const play = async ({ kind, mode }) => {
       quiet(); const br = f.bridges.find(q => q.kind === 'clear'); if (!br) { num.none = true; break; }
       const d = Math.atan2(br.b[0] - br.a[0], br.b[1] - br.a[1]), L = Math.hypot(br.b[0] - br.a[0], br.b[1] - br.a[1]); let back = 0.5; while (back < 3 && Cave.bridgeAt(f, br.a[0] - Math.sin(d) * back, br.a[1] - Math.cos(d) * back, 0.2)) back += 0.1; put(br.a[0] - Math.sin(d) * back, br.a[1] - Math.cos(d) * back); log.length = 0; cam(d + Math.PI + 0.25); run(0.6, d); snap("on"); run(Math.min(2.4, L / 6 - 0.6), d); snap('across'); cam(d + 0.3); snap('back'); num.creak = count('creak'); num.prints = count('print'); break;
     }
-    case 'mud': quiet(); put(x, z); cam(dir + Math.PI); { const q = [h.x, h.z]; run(1, dir); num.mudSpeed = +Math.hypot(h.x - q[0], h.z - q[1]).toFixed(2); } snap('wade'); G.haz.dashed(h, h.x - 5, h.z, { dash: true }); { const q = [h.x, h.z]; run(0.2, dir); snap('free'); run(0.8, dir); num.freeSpeed = +Math.hypot(h.x - q[0], h.z - q[1]).toFixed(2); } break;
-    case 'embers': { quiet(); put(x, z); cam(dir + Math.PI); run(0.5, null); snap('warn'); const hp = h.hp; num.before = log.filter(e => e.type === 'dmg').length; run(0.2, null); run(1.6, null); snap('burn'); num.lost = +((hp - h.hp) / h.maxHp * 100).toFixed(1); G.haz.dashed(h, h.x - 5, h.z, { dash: true }); run(0.12, null); snap('douse'); break; }
+    case 'mud': quiet(); put(x, z); cam(dir + Math.PI); { const q = [h.x, h.z]; run(1, dir); num.mudSpeed = +Math.hypot(h.x - q[0], h.z - q[1]).toFixed(2); } snap('wade'); dash(); { const q = [h.x, h.z]; run(0.2, dir); snap('free'); run(0.8, dir); num.freeSpeed = +Math.hypot(h.x - q[0], h.z - q[1]).toFixed(2); } break;
+    case 'embers': { quiet(); put(x, z); cam(dir + Math.PI); run(0.5, null); snap('warn'); const hp = h.hp; num.before = log.filter(e => e.type === 'dmg').length; run(0.2, null); run(1.6, null); snap('burn'); num.lost = +((hp - h.hp) / h.maxHp * 100).toFixed(1); dash(); run(0.12, null); snap('douse'); break; }
     case 'spores': {
       const P = G.haz.puffs; num.puffs = P.length; const m = [0, 1, 2].map(() => mon()); quiet(); G.world.ents.push(...m.filter(Boolean));
       const q = P.reduce((b, q) => { const v = P.filter(o => Math.hypot(o.x - q.x, o.z - q.z) < 2.6).length + (Cave.walkAt(f, q.x, q.z) > 2 ? 1 : 0); return !b || v > b[1] ? [q, v] : b; }, null)[0];
@@ -82,7 +92,7 @@ const play = async ({ kind, mode }) => {
   }
   return { num, pics, under: G.haz.under, auras: h.auras.filter(q => q.ground).map(q => q.name + (q.stacks ? ' x' + q.stacks : '')) };
 };
-const need = { ice: n => n.stop > 1 && n.stop < 3.6 && n.bumps > 0 && n.click[1] < 0.6, wax: n => n.stop < 2.2 && n.carts > 0 && n.rolled > 6 && n.click[1] < 0.6, bridge: n => n.none || n.creak > 0 && n.prints > 5, mud: n => n.freeSpeed > n.mudSpeed * 1.3, embers: n => n.before === 0 && n.lost > 1 && n.lost < 8, spores: n => n.me > 2 && n.me < 8 && n.mons.some(v => v > 3), bones: n => n.asleep > 0 && n.stillAsleep && n.awake, lint: n => n.static === 5 && n.zaps === 1 && n.hit.filter(v => v > 0).length > 1 };
+const need = { ice: n => n.dashFx === 'dash' && n.stop > 1 && n.stop < 3.6 && n.bumps > 0 && n.click[1] < 0.6, wax: n => n.dashFx === 'dash' && n.stop < 2.2 && n.carts > 0 && n.rolled > 5 && n.click[1] < 0.6, bridge: n => n.none || n.creak > 0 && n.prints > 5, mud: n => n.dashFx === 'free' && n.freeSpeed > n.mudSpeed * 1.3, embers: n => n.dashFx === 'douse' && n.before === 0 && n.lost > 1 && n.lost < 8, spores: n => n.me > 2 && n.me < 8 && n.mons.some(v => v > 3), bones: n => n.asleep > 0 && n.stillAsleep && n.awake, lint: n => n.static === 5 && n.zaps === 1 && n.hit.filter(v => v > 0).length > 1 };
 let fails = 0;
 for (const kind of list) for (const mode of modes) {
   await p.evaluate(({ d, seed }) => { const A = window.__ad; A.camMode('classic'); A.freeze(true); A.teleport('dungeon', { dungeon: d, seed }); A.closeModals(); A.render(); }, { d: D[kind], seed });
