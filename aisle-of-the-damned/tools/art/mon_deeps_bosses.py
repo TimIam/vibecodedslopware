@@ -351,9 +351,9 @@ def boss_gillmaster_fenn(m):
     for sx in (1, -1):                                                        # a moustache of gill threads
         for k in range(7):
             f = k / 6; b = H.at(sx * (4 + 20 * f), -17 + 2 * f, 0.10 - 0.03 * f)[0]; e = b + V((sx * (0.05 + 0.26 * f), -0.05 + 0.05 * f, -0.25 + 0.03 * f + 0.02 * (k % 2)))
-            m.rope([b, b.lerp(e, 0.45) + V((sx * 0.035, -0.055, 0.05)), e], [0.036, 0.042, 0.007], mix(GILL, WART, 0.35 + 0.35 * (k % 2)), w='tash', mat='mushroom_cap', n=5, sub=2); m.shade(m.pieces[-1], lambda p, b=b, k=k: mix(C('#8a5c34'), (C('#fff1cc'), C('#f0d8a0'))[k % 2], smooth(0.015, 0.105, (p - b).length)))
+            m.rope([b, b.lerp(e, 0.45) + V((sx * 0.035, -0.055, 0.05)), e], [0.036, 0.042, 0.007], mix(GILL, WART, 0.35 + 0.35 * (k % 2)), w='tash', mat='skin', n=5, sub=2); m.shade(m.pieces[-1], lambda p, b=b, k=k: mix(C('#8a5c34'), (C('#fff1cc'), C('#f0d8a0'))[k % 2], smooth(0.015, 0.105, (p - b).length)))
         for k in range(6):                                                    # sideburns, all the way down into it
-            f = k / 5; b = H.at(sx * (80 - 34 * f), 6 - 30 * f, 0.02)[0]; e = b + V((sx * (0.075 - 0.02 * f), -0.05 - 0.02 * f, -0.13 - 0.05 * f)); m.rope([b, b.lerp(e, 0.5) + V((sx * 0.030, -0.02, 0.02)), e], [0.030, 0.034, 0.005], mix(GILL, WART, 0.45 + 0.3 * (k % 2)), w=lambda p, f=f: {'head': 1 - 0.6 * f, 'tash': 0.6 * f}, mat='mushroom_cap', n=5, sub=1); m.shade(m.pieces[-1], lambda p, b=b, k=k: mix(C('#8a5c34'), (C('#fff1cc'), C('#f0d8a0'))[k % 2], smooth(0.01, 0.08, (p - b).length)))
+            f = k / 5; b = H.at(sx * (80 - 34 * f), 6 - 30 * f, 0.02)[0]; e = b + V((sx * (0.075 - 0.02 * f), -0.05 - 0.02 * f, -0.13 - 0.05 * f)); m.rope([b, b.lerp(e, 0.5) + V((sx * 0.030, -0.02, 0.02)), e], [0.030, 0.034, 0.005], mix(GILL, WART, 0.45 + 0.3 * (k % 2)), w=lambda p, f=f: {'head': 1 - 0.6 * f, 'tash': 0.6 * f}, mat='skin', n=5, sub=1); m.shade(m.pieces[-1], lambda p, b=b, k=k: mix(C('#8a5c34'), (C('#fff1cc'), C('#f0d8a0'))[k % 2], smooth(0.01, 0.08, (p - b).length)))
 
     # ---- the uniform and what has come out of it
     PX = [(1.56, .24), (1.46, .40), (1.32, .46), (1.15, .53), (.95, .62), (.78, .61), (.62, .52), (.50, .40)]; PY = [(1.56, .22), (1.46, .31), (1.32, .37), (1.15, .46), (.95, .59), (.78, .57), (.62, .46), (.50, .34)]
