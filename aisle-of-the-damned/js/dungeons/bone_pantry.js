@@ -66,8 +66,8 @@ function dress(floor, { r, free }) {
   function nave(n) {
     let best = null, bs = -1e9;
     for (const w of wallOf(n)) {
-      const L = w.q; if (L < 14) continue; const rot = Math.atan2(n.cx - w.x, n.cz - w.z), az = L - 4.5, sz = L - 8.9; const up = Math.cos(w.a - CAM); let s = up * 9 - (1 - up) * (1 - up) * 26 - (up < 0.8 ? 5 : 0);
-      for (let lz = 0.5; lz <= az + 1; lz += 1.1) for (let lx = -5.4; lx <= 5.5; lx += 1.35) { if (lz < sz - 0.5 && Math.abs(lx) > 3.4) continue; const [X, Z] = turn(w.x, w.z, rot, lx, lz); s -= Math.max(0, 1.7 - way(X, Z)) * 2 + Math.max(0, 0.8 - pitAt(floor, X, Z)) * 3 + (Math.hypot(X - floor.exit[0], Z - floor.exit[1]) < 3.6 ? 6 : 0) + (rockAt(floor, X, Z) < 0 ? 0.8 : 0); }
+      const L = w.q; if (L < 14) continue; const rot = Math.atan2(n.cx - w.x, n.cz - w.z), az = L - 4.5, sz = L - 8.9; const up = Math.cos(w.a - CAM); let s = up * 9 - (1 - up) * (1 - up) * 70 - (up < 0.75 ? 12 : 0);
+      for (let lz = 0.5; lz <= az + 1; lz += 1.1) for (let lx = -5.4; lx <= 5.5; lx += 1.35) { if (lz < sz - 0.5 && Math.abs(lx) > 3.4) continue; const [X, Z] = turn(w.x, w.z, rot, lx, lz); const W = way(X, Z); s -= Math.max(0, 1.7 - W) * 2 + (W < 1.5 ? Math.hypot(X - n.cx, Z - n.cz) > n.r * 0.6 ? 4 : 1 : 0) + Math.max(0, 0.8 - pitAt(floor, X, Z)) * 3 + (Math.hypot(X - floor.exit[0], Z - floor.exit[1]) < 3.6 ? 6 : 0) + (rockAt(floor, X, Z) < 0 ? 0.8 : 0); }
       if (s > bs) { bs = s; best = { x: w.x, z: w.z, rot, len: L, az, sz }; }
     }
     if (!best) return; const { x, z, rot, az, sz, len } = best, solids = []; floor.nave = best; best.score = bs;
