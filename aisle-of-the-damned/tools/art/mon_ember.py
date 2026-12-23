@@ -192,7 +192,7 @@ def mon_warehouse_imp(m):
 
 def cmu(m, c, size, bone, rot=None, col=C('#a8a297'), t=0.055, seed=1, warm=0.26, knock=(), bevel=0.013, core_=0.7, coreh=0.62):
     """A hollow concrete block: two shells, three webs, slag standing in the two cells. Cells run along local z. knock =
-    corners struck off, each (sign x, sign y, sign z, how deep in metres); soot runs up from its foot, firelight in from its joints."""
+    corners struck off, each (sign x, sign y, sign z, how deep in metres); soot runs up from its foot and in from its joints."""
     F = Fr(c, rot if rot is not None else (0, 0, 0)); W, D, H = size; RM = F.R.to_4x4(); rnd = random.Random(seed); zs = [F.p(x * W / 2, y * D / 2, z * H / 2).z for x in (1, -1) for y in (1, -1) for z in (1, -1)]; z0, z1 = min(zs), max(zs)
     planes = []
     for (a, b_, c_, dp) in knock:
@@ -200,9 +200,9 @@ def cmu(m, c, size, bone, rot=None, col=C('#a8a297'), t=0.055, seed=1, warm=0.26
 
     def vc(v):
         q = F.R.transposed() @ (v - V(c)); e = abs(q.z) / (H * 0.5); up = (v.z - z0) / (z1 - z0)
-        k = mix(col, C('#e0602a'), warm * s01(e, 0.5, 1.0)); k = mix(k, C('#2c2526'), 0.62 * (1 - s01(up, 0.0, 0.62)) + 0.18 * max(0, math.sin(v.x * 9 + seed) * math.sin(v.z * 8 + v.y * 6)))
+        k = mix(col, C('#1b181d'), (0.4 + warm) * s01(e, 0.5, 1.0)); k = mix(k, C('#1f1c22'), 0.62 * (1 - s01(up, 0.0, 0.62)) + 0.18 * max(0, math.sin(v.x * 9 + seed) * math.sin(v.z * 8 + v.y * 6)))
         for p, n in planes:                                         # fresh concrete where it broke
-            if (q - p).dot(n) > -0.004: k = mix(k, C('#d8cfc0'), 0.55)
+            if (q - p).dot(n) > -0.004: k = mix(k, C('#c4ccd6'), 0.5)
         return k
 
     def slab(o, s_, bv, cl):
@@ -220,41 +220,88 @@ def cmu(m, c, size, bone, rot=None, col=C('#a8a297'), t=0.055, seed=1, warm=0.26
     return F
 
 
+def seam(m, pts, w, up, bone, seed=1, deep=0.05, step=0.06, lip=0.2):
+    """A joint you can see into: a trough along pts (at the level of its lips), white-hot along the floor and going out through
+    orange to dark red up its walls. Its lips are meant to be buried in the stone on both sides."""
+    rnd = random.Random(seed); pts = [V(p) for p in pts]; up = V(up).normalized(); L = [0.0]; v, vc, f = [], [], []
+    for a, c in zip(pts, pts[1:]): L.append(L[-1] + (c - a).length)
+    n = max(2, round(L[-1] / step)); at = lambda s_: next(pts[j].lerp(pts[j + 1], (s_ - L[j]) / max(1e-9, L[j + 1] - L[j])) for j in range(len(pts) - 1) if s_ <= L[j + 1] + 1e-6)
+    P_ = [at(L[-1] * i / n) for i in range(n + 1)]
+    for i, p in enumerate(P_):
+        sd = (P_[min(i + 1, n)] - P_[max(i - 1, 0)]).cross(up).normalized(); k = 1 if 0 < i < n else 0.7; j = rnd.uniform(-0.12, 0.12) * w
+        for x, z, h in ((-0.5, 0, lip), (-0.3, 0.8, 0.8), (0, 1, 1.0), (0.3, 0.8, 0.8), (0.5, 0, lip)):
+            v.append(p + sd * (x * w * k + j) - up * (z * deep * k)); vc.append(heat(h * (1 if k == 1 else 0.7)))
+    for i in range(n):
+        for k in range(4): f.append([i * 5 + k, i * 5 + k + 1, i * 5 + k + 6, i * 5 + k + 5])
+    if (v[f[1][1]] - v[f[1][0]]).cross(v[f[1][3]] - v[f[1][0]]).dot(up) < 0: f = [q[::-1] for q in f]
+    return raw(m, v, f, vc, bone)
+
+
+def ring(m, a, c, r, bone, n=9, flat=1.0):
+    """The same joint all the way round a limb, from a to c: white in the middle, dark red where it meets the blocks."""
+    a, c = V(a), V(c); ax = (c - a).normalized(); x = ax.cross(V((0, 1, 0))).normalized(); y = ax.cross(x); v, vc, f = [], [], []
+    for u, k, h in ((0, 1.1, 0.2), (0.28, 0.95, 0.85), (0.5, 0.9, 1.0), (0.72, 0.95, 0.85), (1, 1.1, 0.2)):
+        for i in range(n):
+            t = math.tau * i / n; v.append(a.lerp(c, u) + (x * math.cos(t) + y * (math.sin(t) * flat)) * (r * k * (1 + 0.05 * math.sin(i * 2.7 + u * 5)))); vc.append(heat(h))
+    for j in range(4):
+        for i in range(n): f.append([j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i])
+    if (v[f[0][1]] - v[f[0][0]]).cross(v[f[0][3]] - v[f[0][0]]).dot(v[0] - a) < 0: f = [q[::-1] for q in f]
+    return raw(m, v, f, vc, bone)
+
+
+def slagrun(m, sk, pts, d, w, bone, seed=1, step=0.035):
+    """A thick run of slag down the face of a block, seen along d: molten where it leaves its joint, a dark cold bead at the end."""
+    rnd = random.Random(seed); d = V(d).normalized(); pts = [V(p) for p in pts]; n = max(4, round((pts[-1] - pts[0]).length / step)); rows = []
+    for i in range(n + 1):
+        u = i / n; x = u * (len(pts) - 1); j = min(len(pts) - 2, int(x)); h = sk.hit(pts[j].lerp(pts[j + 1], x - j), d)
+        if h: rows.append((h[0], u))
+    v, vc, f = [], [], []; side = (pts[-1] - pts[0]).normalized().cross(d).normalized()
+    for i, (p, u) in enumerate(rows):
+        k = (1.05 - 0.5 * s01(u, 0.0, 0.55) + 0.55 * s01(u, 0.62, 0.86)) * rnd.uniform(0.93, 1.07) * (0.35 if i == len(rows) - 1 else 1)
+        hh = 1.0 - 0.45 * s01(u, 0.1, 0.65) - 0.38 * s01(u, 0.6, 0.92)
+        for x, z in ((-1, -0.25), (-0.62, 0.62), (0, 1), (0.62, 0.62), (1, -0.25)):
+            v.append(p + side * (x * w * 0.5 * k) - d * (z * w * 0.42 * k)); vc.append(heat(hh - 0.22 * abs(x)))
+    for i in range(len(rows) - 1):
+        for k in range(4): f.append([i * 5 + k, i * 5 + k + 1, i * 5 + k + 6, i * 5 + k + 5])
+    if (v[f[1][1]] - v[f[1][0]]).cross(v[f[1][3]] - v[f[1][0]]).dot(d) > 0: f = [q[::-1] for q in f]
+    return raw(m, v, f, vc, bone, 'lava')
+
+
 @model('mon_slag_golem', tris=9000, size=2.2)
 def mon_slag_golem(m):
     b(m)
-    BLK = C('#9a9fa2'); BLK2 = C('#7c8086'); SLAG = C('#837068'); RUST_ = C('#9a5230'); CONE = C('#ff6a1c'); WHT = C('#f0ece0'); YEL = C('#ffc81e')
-    m.alias = {'srfw_iron': 'srfw_rust', 'srfw_cloth': PW}; SM = 'srfw_stone_smooth'; m.dirt = (C('#3a2c28'), 0.25, 0.5)
-    m.bone('body', (0, 0.02, 0.78)); m.bone('chest', (0, 0.04, 1.0), 'body'); m.bone('core', (0, -0.1, 1.3), 'chest'); HD = V((0, -0.13, -0.035)); m.bone('head', V((0, -0.12, 1.72)) + HD, 'chest'); m.bone('jaw', V((0, -0.1, 1.76)) + HD, 'head'); m.bone('cone', V((0.05, -0.12, 2.18)) + HD, 'head'); m.bone('tape', (0.42, -0.3, 1.08), 'chest')
+    m.slim = True; BLK = C('#8d9aab'); BLK2 = C('#6b7686'); SLAG = C('#5b6472'); SOOT = C('#1a171c'); RUST_ = C('#9a5230'); CONE = C('#ff6a1c'); WHT = C('#f0ece0'); YEL = C('#ffc81e')
+    m.alias = {'srfw_iron': 'srfw_rust', 'srfw_cloth': PW}; SM = 'srfw_stone_smooth'; m.dirt = (C('#24222a'), 0.25, 0.5)
+    m.bone('body', (0, 0.02, 0.78)); m.bone('chest', (0, 0.04, 1.0), 'body'); m.bone('core', (0, -0.1, 1.3), 'chest'); HD = V((0, -0.13, -0.035)); m.bone('head', V((0, -0.12, 1.72)) + HD, 'chest'); m.bone('jaw', V((0, -0.1, 1.76)) + HD, 'head'); m.bone('cone', V((0.05, -0.12, 2.18)) + HD, 'head'); m.bone('tape', (0.42, -0.3, 1.08), 'chest'); m.bone('flare', (0, 0.1, 1.45), 'chest')
     stumps(m, (0.26, 0.03, 0.74), (0.31, -0.06, 0.5), (0.33, 0.03, 0.28), 0.22, 0.22)
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + nm, (sx * 0.66, 0.02, 1.56), 'chest'); m.bone('fist' + nm, (sx * 0.88, -0.04, 1.16), 'arm' + nm)
-    ch = lambda c, s, bone, seed, col=SLAG, n=4, rot=None, bevel=None: m.chunk(c, s, col, bone, rot=rot, n=n, seed=seed, bevel=(0.016 if max(s) > 0.38 else 0.0) if bevel is None else bevel, mat=SM, low=mix(dark(col, 0.72), C('#c2481c'), 0.25), edge=1.7)
+    ch = lambda c, s, bone, seed, col=SLAG, n=4, rot=None, bevel=None: m.chunk(c, s, col, bone, rot=rot, n=n, seed=seed, bevel=(0.016 if max(s) > 0.38 else 0.0) if bevel is None else bevel, mat=SM, low=mix(dark(col, 0.6), SOOT, 0.6), edge=1.6)
     # ---- the fire inside, seen through every joint
     molten(m.ell((0, 0.03, 0.9), (0.27, 0.2, 0.16), LAVA, 'body', fuse=None, mat='lava', sub=2), 0.75, 0.45); molten(m.bx((0, 0.09, 1.32), (0.84, 0.5, 0.62), LAVA, 'chest', mat='lava', bevel=0.06), 0.72, 0.5)
     # ---- hips and legs: set slag
     ch((0, 0.03, 0.8), (0.62, 0.46, 0.2), 'body', 3)
     for sx, nm in ((1, 'L'), (-1, 'R')):
         molten(m.cone((sx * 0.26, 0.03, 0.76), (sx * 0.31, -0.04, 0.5), 0.1, 0.09, LAVA, 'leg' + nm, n=8, mat='lava'), 0.75, 0.55); molten(m.cone((sx * 0.31, -0.04, 0.52), (sx * 0.33, 0.02, 0.24), 0.09, 0.11, LAVA, 'shin' + nm, n=8, mat='lava'), 0.75, 0.55)
-        ch((sx * 0.29, -0.03, 0.63), (0.32, 0.31, 0.17), 'leg' + nm, 11 + sx, n=5); ch((sx * 0.325, -0.02, 0.41), (0.3, 0.31, 0.16), 'shin' + nm, 15 + sx, n=5)
+        ring(m, (sx * 0.3, -0.035, 0.575), (sx * 0.315, -0.03, 0.465), 0.135, 'shin' + nm, flat=1.0); ch((sx * 0.29, -0.03, 0.645), (0.33, 0.33, 0.16), 'leg' + nm, 11 + sx, n=5); ch((sx * 0.325, -0.02, 0.4), (0.33, 0.33, 0.15), 'shin' + nm, 15 + sx, n=5)
         F = cmu(m, (sx * 0.34, -0.05, 0.145), (0.4 if sx > 0 else 0.44, 0.56, 0.25), 'foot' + nm, rot=(0, 0, sx * 9), col=BLK2, seed=21 + sx, knock=((sx, -1, 1, 0.075), (-sx, -1, 1, 0.04)) if sx > 0 else ((-1, -1, 1, 0.05), (1, 1, 1, 0.08), (1, -1, -1, 0.05)))
         ch(F.p(0, 0.02, 0.15), (0.3, 0.34, 0.09), 'foot' + nm, 25 + sx, n=4)
     # ---- the stack: three courses, none of them square to the next, and a hole in the middle one
     for sx in (1, -1):
-        m.chunk((sx * 0.22, 0.08, 1.06), (0.42, 0.58, 0.2), BLK2, 'chest', rot=(0, 0, sx * 5 + 2), n=4, seed=31 + sx, bevel=0.014, mat=SM, low=C('#6e5248'), depth=(0.05, 0.12))
+        m.chunk((sx * 0.22, 0.08, 1.04), (0.42, 0.58, 0.17), BLK2, 'chest', rot=(0, 0, sx * 5 + 2), n=4, seed=31 + sx, bevel=0.014, mat=SM, low=mix(BLK2, SOOT, 0.7), depth=(0.05, 0.12))
         cmu(m, (sx * 0.33 + 0.015, 0.08, 1.31), (0.44, 0.64, 0.22) if sx > 0 else (0.36, 0.6, 0.22), 'chest', rot=(0, sx * 2, sx * -7), col=BLK, seed=41 + sx, knock=((-1, -1, 1, 0.06), (1, -1, -1, 0.05)) if sx > 0 else ((1, -1, -1, 0.07),), core_=False)
     cmu(m, (-0.31, 0.1, 1.575), (0.58, 0.6, 0.22), 'chest', rot=(-3, 3, 5), col=BLK, seed=51, knock=((1, -1, -1, 0.08), (-1, -1, 1, 0.06))); cmu(m, (0.33, 0.09, 1.585), (0.66, 0.62, 0.26), 'chest', rot=(-3, -6, -7), col=mix(BLK, BLK2, 0.5), seed=53, knock=((-1, -1, -1, 0.05), (1, -1, 1, 0.09)))
-    # the wound: the middle block has burst, slag stands in the hole and a plate of its own crust hangs half over it
-    pool(m, (0.0, -0.21, 1.33), (0, 1, 0), [(-0.17, 0.0), (-0.13, 0.09), (-0.15, 0.15), (-0.04, 0.12), (0.02, 0.19), (0.06, 0.1), (0.16, 0.13), (0.13, 0.03), (0.19, -0.05), (0.09, -0.08), (0.06, -0.18), (0.0, -0.1), (-0.09, -0.16), (-0.1, -0.05)], 'core')
-    ch((0.085, -0.25, 1.385), (0.17, 0.05, 0.13), 'core', 61, n=5, rot=(8, 22, 0), bevel=0.0); ch((-0.075, -0.245, 1.25), (0.12, 0.045, 0.09), 'core', 64, n=5, rot=(-6, 30, 0), bevel=0.0); ch((0.0, -0.25, 1.33), (0.05, 0.035, 0.045), 'core', 66, n=4, rot=(0, 40, 0), bevel=0.0)
-    # it ran before it set: tongues down the front, black at the tip
-    for x, z, L_, r_, bn in ((0.37, 1.465, 0.27, 0.046, 'chest'), (-0.3, 1.19, 0.25, 0.048, 'chest'), (0.1, 0.98, 0.27, 0.05, 'body')):
-        drip(m, (x, -0.255 if z > 1.1 else -0.215, z), L_, r_, bn)
+    # the wound: the middle course has burst. You look past the ends of two blocks at its heart, and right along the joint under them
+    core(m.ell((0.0, -0.135, 1.315), (0.115, 0.06, 0.1), HOTTER, 'core', fuse=None, mat='fire', sub=2), (0.0, -0.19, 1.315), (0.13, 0.12, 0.12), 1.0, 0.45)
+    ch((0.06, -0.2, 1.4), (0.2, 0.09, 0.09), 'chest', 61, n=5, rot=(8, 24, 0), bevel=0.0); ch((-0.085, -0.2, 1.245), (0.13, 0.08, 0.08), 'chest', 64, n=5, rot=(-6, 30, 0), bevel=0.0)
+    seam(m, [(-0.5, -0.2, 1.175), (-0.24, -0.225, 1.155), (0.0, -0.215, 1.17), (0.22, -0.225, 1.155), (0.52, -0.2, 1.17)], 0.105, (0, -1, 0.12), 'chest', 5, deep=0.07)
     # ---- back: two blocks laid on their sides, so you look down their cells at the fire, set slag round them, bars of rebar out of it
     molten(m.ell((0, 0.36, 1.37), (0.43, 0.185, 0.36), LAVA, 'chest', fuse=None, mat='lava', sub=2), 0.72, 0.5)
-    cmu(m, (-0.215, 0.5, 1.6), (0.42, 0.3, 0.2), 'chest', rot=(80, 7, 0), col=BLK, seed=72, t=0.052, knock=((1, 1, -1, 0.07),), core_=0.74, warm=0.45, coreh=0.16); cmu(m, (0.17, 0.52, 1.27), (0.46, 0.3, 0.2), 'chest', rot=(92, -6, 0), col=mix(BLK, BLK2, 0.4), seed=75, t=0.054, knock=((1, -1, -1, 0.08),), core_=0.74, warm=0.45, coreh=0.16)
-    for i, (x, z, sx_, sz_) in enumerate(((0.23, 1.62, 0.38, 0.25), (-0.27, 1.27, 0.32, 0.25), (0.0, 1.03, 0.52, 0.13))):
-        ch((x, 0.47 - 0.05 * (i == 2), z), (sx_, 0.24, sz_), 'chest', 71 + i, n=4, rot=(0, (i * 31 % 17) - 8, 0))
+    cmu(m, (-0.27, 0.5, 1.61), (0.42, 0.3, 0.2), 'chest', rot=(80, 7, 0), col=BLK, seed=72, t=0.052, knock=((1, 1, -1, 0.07),), core_=0.74, warm=0.45, coreh=0.16); cmu(m, (0.215, 0.52, 1.25), (0.46, 0.3, 0.2), 'chest', rot=(92, -6, 0), col=mix(BLK, BLK2, 0.4), seed=75, t=0.054, knock=((1, -1, -1, 0.08),), core_=0.74, warm=0.45, coreh=0.16)
+    for i, (x, z, sx_, sz_) in enumerate(((0.265, 1.63, 0.36, 0.25), (-0.3, 1.25, 0.32, 0.27), (0.19, 1.03, 0.29, 0.13), (-0.17, 1.03, 0.3, 0.13))):
+        ch((x, 0.47 - 0.05 * (i > 1), z), (sx_, 0.24, sz_), 'chest', 71 + i, n=4, rot=(0, (i * 31 % 17) - 8, 0))
+    seam(m, [(0.015, 0.53, 1.76), (0.02, 0.57, 1.6), (0.0, 0.57, 1.45), (-0.075, 0.57, 1.38), (-0.07, 0.565, 1.16), (0.02, 0.52, 1.08), (0.015, 0.49, 0.95)], 0.135, (0, 1, 0), 'chest', 7, deep=0.075); seam(m, [(-0.47, 0.5, 1.43), (-0.2, 0.565, 1.425), (0.2, 0.565, 1.43), (0.46, 0.5, 1.44)], 0.1, (0, 1, 0), 'chest', 8, deep=0.06)
+    seam(m, [(-0.015, 0.36, 1.725), (0.0, 0.52, 1.735)], 0.13, (0, 0, 1), 'chest', 9, deep=0.05)
     for (p, e, k) in (((-0.42, 0.34, 1.62), (-0.52, 0.54, 2.12), 0.12), ((0.02, 0.42, 1.62), (0.0, 0.68, 2.0), -0.1), ((0.32, 0.42, 1.66), (0.52, 0.58, 2.24), -0.14)):
         p, e = V(p), V(e); m.tube([p, p.lerp(e, 0.6), e, e + V((k, -0.02, 0.06))], 0.02, RUST_, 'chest', fuse=None, mat='srfw_rust', n=6, sub=2)
         for i in range(3):
@@ -279,14 +326,19 @@ def mon_slag_golem(m):
     ch((0.02, 0.14, 1.76), (0.5, 0.34, 0.2), 'chest', 87, n=5, rot=(-14, 4, 6))
     # ---- arms: boulder, neck of fire, two blocks for a fist (you look down into them)
     for sx, nm in ((1, 'L'), (-1, 'R')):
-        molten(m.ell((sx * 0.72, 0.02, 1.52), (0.18, 0.18, 0.17), LAVA, 'arm' + nm, fuse=None, mat='lava', sub=2), 0.82, 0.55); big = sx > 0
-        ch((sx * 0.77, 0.03, 1.68 if big else 1.62), (0.48, 0.6, 0.27) if big else (0.38, 0.48, 0.21), 'arm' + nm, 91 + sx, rot=(0, sx * (22 if big else 12), 0)); ch((sx * 0.84, 0.04, 1.44), (0.26, 0.48, 0.22), 'arm' + nm, 95 + sx, rot=(0, sx * 8, 0)); ch((sx * 0.7, -0.17, 1.46), (0.26, 0.16, 0.22), 'arm' + nm, 99 + sx, n=5)
-        molten(m.cone((sx * 0.8, 0.0, 1.4), (sx * 0.88, -0.05, 1.04), 0.105, 0.12, LAVA, 'arm' + nm, n=8, mat='lava'), 0.75, 0.5); ch((sx * 0.85, -0.03, 1.215), (0.3, 0.32, 0.16), 'arm' + nm, 103 + sx, n=5, rot=(0, -sx * 10, 0))
+        molten(m.ell((sx * 0.7, 0.02, 1.5), (0.16, 0.17, 0.15), LAVA, 'arm' + nm, fuse=None, mat='lava', sub=2), 0.82, 0.55); big = sx > 0
+        # the boulder on the shoulder has split along the top, front to back
+        SW, SD, SH = (0.5, 0.6, 0.27) if big else (0.44, 0.52, 0.22); G = Fr((sx * 0.77, 0.03, 1.68 if big else 1.63), (0, sx * (22 if big else 12), 0)); c0 = -0.045; gw = 0.092
+        for a, c, k in ((-SW / 2, c0 - gw / 2, 0), (c0 + gw / 2, SW / 2, 1)):
+            ch(G.p(sx * (a + c) / 2, 0.012 * (1 - 2 * k), -0.012 * (1 - k)), (c - a, SD - 0.05 * (1 - k), SH), 'arm' + nm, 91 + sx + 7 * k, rot=G.R.to_4x4(), n=3, bevel=0.014)
+        seam(m, [G.p(sx * c0, -SD * 0.43, SH / 2 - 0.02), G.p(sx * (c0 - 0.012), 0, SH / 2 - 0.008), G.p(sx * c0, SD * 0.43, SH / 2 - 0.02)], 0.14, G.d(0, 0, 1), 'arm' + nm, 31 + sx, deep=0.034)
+        for e in (1, -1): seam(m, [G.p(sx * c0, e * SD * 0.44, SH / 2 - 0.02), G.p(sx * (c0 + 0.01), e * SD * 0.45, 0), G.p(sx * c0, e * SD * 0.42, -SH / 2)], 0.125, (0, e, 0), 'arm' + nm, 35 + sx + e, deep=0.06)
+        ring(m, (sx * 0.815, 0.005, 1.355), (sx * 0.84, -0.01, 1.245), 0.15, 'arm' + nm); ring(m, (sx * 0.865, -0.035, 1.16), (sx * 0.885, -0.05, 1.04), 0.15, 'arm' + nm); ch((sx * 0.84, 0.04, 1.44), (0.26, 0.48, 0.22), 'arm' + nm, 95 + sx, rot=(0, sx * 8, 0)); ch((sx * 0.7, -0.17, 1.46), (0.26, 0.16, 0.22), 'arm' + nm, 99 + sx, n=5)
+        molten(m.cone((sx * 0.8, 0.0, 1.4), (sx * 0.88, -0.05, 1.04), 0.105, 0.12, LAVA, 'arm' + nm, n=8, mat='lava'), 0.75, 0.5); ch((sx * 0.85, -0.03, 1.2), (0.36, 0.37, 0.13), 'arm' + nm, 103 + sx, n=5, rot=(0, -sx * 10, 0))
         ff = Fr((sx * 0.9, -0.1, 0.83), (0, -sx * 5, sx * 8)); fw = 0.58 if big else 0.5
         for k in (1, -1):
             cmu(m, ff.p(0, k * 0.145, 0.0 + 0.018 * k), (fw, 0.27, 0.48 if big else 0.43), 'fist' + nm, rot=ff.R.to_4x4(), col=mix(BLK, BLK2, 0.3 + 0.3 * k), seed=111 + sx * 3 + k, knock=((sx, -1, -1, 0.09), (-sx, -1, 1, 0.055)) if k < 0 else ((sx, 1, 1, 0.08), (-sx, 1, -1, 0.05)))
         m.bx(ff.p(0, 0, 0.0), (fw + 0.035, 0.6, 0.05), RUST_, 'fist' + nm, rot=ff.R.to_4x4(), mat='srfw_rust', bevel=0.008); ch(ff.p(0, 0, 0.24), (0.24, 0.26, 0.1), 'fist' + nm, 121 + sx, n=4)
-        drip(m, ff.p(sx * 0.12, -0.12, -0.2), 0.16, 0.036, 'fist' + nm) if big else drip(m, (sx * 0.8, -0.2, 1.38), 0.24, 0.042, 'arm' + nm)
         if big:                                                      # still has its stock label: reduced, and reduced again
             q_ = lambda x, y, z: ff.p(x, -0.286 - z, y); RQ = ff.R.to_4x4(); m.bx(q_(0.1, 0.115, 0.0), (0.21, 0.012, 0.125), C('#ffd21e'), 'fist' + nm, rot=RQ, mat=PW, bevel=0.0); m.bx(q_(0.1, 0.16, 0.004), (0.21, 0.012, 0.035), C('#c8281e'), 'fist' + nm, rot=RQ, mat=PW, bevel=0.0)
             for k, (x, w_) in enumerate(((0.035, 0.02), (0.07, 0.034), (0.115, 0.034), (0.16, 0.034))): m.bx(q_(x, 0.1, 0.005), (w_, 0.012, 0.055), C('#241c1c'), 'fist' + nm, rot=RQ, mat=PW, bevel=0.0)
@@ -295,22 +347,13 @@ def mon_slag_golem(m):
                 m.bx(ff.p(x, -0.283, z), (w_, 0.008, h_), C('#3a4660'), 'fist' + nm, rot=ff.R.to_4x4(), mat=PW, bevel=0.0)
     # ---- it is splitting along every line it has, and you can see what is holding it together
     sk = Skinned(m); fw_ = (0, 1, 0); X_ = lambda pts, w, sd, bn=None, h0=1.0, d=fw_: crack(m, sk, pts, d, w, bone=bn, h0=h0, seed=sd, step=0.045)
-    y = -0.7
-    X_([(0.12, y, 1.42), (0.22, y, 1.5), (0.27, y, 1.58), (0.4, y, 1.62), (0.45, y, 1.7)], 0.05, 1, 'chest')
-    X_([(-0.12, y, 1.42), (-0.22, y, 1.52), (-0.21, y, 1.6), (-0.33, y, 1.68)], 0.045, 3, 'chest')
-    # the belly is one split, right across between two courses: white in the middle, going out towards the sides
-    rn = random.Random(5); n_ = 13; v, vc = [], []
-    for i in range(n_ + 1):
-        u = i / n_ * 2 - 1; k = 1 - abs(u); z = 1.185 + 0.02 * u + rn.uniform(-0.014, 0.014); w_ = 0.012 + 0.036 * k ** 0.6 * rn.uniform(0.75, 1.2); y_ = -0.262 + 0.03 * u * u; h = 0.34 + 0.64 * k ** 0.75
-        v += [V((0.55 * u, y_ + 0.03, z + w_)), V((0.55 * u, y_, z)), V((0.55 * u, y_ + 0.03, z - w_ * rn.uniform(0.7, 1.3)))]; vc += [heat(h - 0.5), heat(h), heat(h - 0.5)]
-    f_ = [q for i in range(n_) for q in ([i * 3, i * 3 + 1, i * 3 + 4, i * 3 + 3], [i * 3 + 1, i * 3 + 2, i * 3 + 5, i * 3 + 4])]
-    raw(m, v, f_ if (v[f_[0][1]] - v[f_[0][0]]).cross(v[f_[0][3]] - v[f_[0][0]]).y < 0 else [q[::-1] for q in f_], vc, 'chest')
     y = -0.85; X_([(-0.26, y, 2.13), (-0.2, y, 2.05), (-0.235, y, 1.95), (-0.27, y, 1.87)], 0.034, 9, 'head', 0.95); X_([(0.27, y, 1.83), (0.2, y, 1.79), (0.08, y, 1.81)], 0.026, 10, 'head', 0.85)
-    X_([(0.72, -0.9, 1.05), (0.8, -0.9, 0.92), (0.74, -0.9, 0.78), (0.86, -0.9, 0.62)], 0.042, 11, 'fistL'); X_([(0.74, -0.9, 0.78), (0.66, -0.75, 0.55)], 0.026, 12, 'fistL', 0.85); X_([(-1.12, -0.9, 0.78), (-1.02, -0.9, 0.74), (-0.98, -0.9, 0.68), (-0.84, -0.9, 0.63)], 0.04, 13, 'fistR')
-    for sx, nm in ((1, 'L'), (-1, 'R')):
-        X_([(sx * 0.25, -0.9, 0.25), (sx * 0.33, -0.9, 0.17), (sx * 0.3, -0.9, 0.06)], 0.036, 14 + sx, 'foot' + nm, 0.95)
-        X_([(sx * 0.62, -0.12, 2.3), (sx * 0.74, -0.02, 2.3), (sx * 0.72, 0.1, 2.3), (sx * 0.86, 0.18, 2.3)], 0.045, 17 + sx, 'arm' + nm, 1.0, (0, 0, -1)); X_([(sx * 0.22, -0.1, 2.3), (sx * 0.38, 0.0, 2.3), (sx * 0.34, 0.12, 2.3), (sx * 0.52, 0.2, 2.3)], 0.04, 20 + sx, 'chest', 1.0, (0, 0, -1))
-    X_([(0.12, 1.2, 1.7), (0.21, 1.2, 1.62), (0.3, 1.2, 1.64), (0.36, 1.2, 1.55)], 0.036, 24, 'chest', 1.0, (0, -1, 0)); X_([(-0.36, 1.2, 1.35), (-0.27, 1.2, 1.28), (-0.31, 1.2, 1.2)], 0.034, 22, 'chest', 1.0, (0, -1, 0))
+    X_([(0.72, -0.9, 1.05), (0.8, -0.9, 0.92), (0.74, -0.9, 0.78), (0.86, -0.9, 0.62)], 0.042, 11, 'fistL')
+    # three thick runs, each out of a joint and down the face of the block under it
+    slagrun(m, sk, [(0.4, -0.9, 1.45), (0.385, -0.9, 1.33), (0.4, -0.9, 1.215)], (0, 1, 0), 0.085, 'chest', 41); slagrun(m, sk, [(-0.27, -0.9, 1.145), (-0.285, -0.9, 1.06), (-0.28, -0.9, 0.975)], (0, 1, 0), 0.08, 'chest', 42)
+    slagrun(m, sk, [(-0.3, 1.2, 1.39), (-0.315, 1.2, 1.27), (-0.3, 1.2, 1.14)], (0, -1, 0), 0.085, 'chest', 43)
+    # what comes out of the joints when it hits something: nothing at rest, tall for a moment
+    for p, d_, L_, r_ in (((0.02, 0.56, 1.66), (0.1, 0.7, 1), 0.62, 0.12), ((-0.05, 0.56, 1.42), (-0.2, 1, 0.8), 0.52, 0.11), ((0.0, 0.55, 1.2), (0.15, 1, 0.5), 0.42, 0.1), ((0.7, 0.1, 1.76), (0.3, 0.35, 1), 0.58, 0.115), ((-0.7, 0.1, 1.72), (-0.3, 0.35, 1), 0.54, 0.11)): tongue(m, p, d_, L_, r_, 'flare')
     # ---- caution tape: round the waist of the stack, and a loose end
     band_ = lambda u: YEL if int(u * 26) % 2 else C('#1c181a')
     for (a, b2) in (((-0.45, -0.225, 1.075), (0.44, -0.235, 1.0)),):
@@ -318,24 +361,26 @@ def mon_slag_golem(m):
     m.sheet(lambda u, v: V((0.44, -0.255, 1.02)) + V((0.05 * math.sin(v * 5) + 0.06 * v + (u - 0.5) * 0.075, -0.05 * v - 0.03 * math.sin(v * 7), -0.42 * v)), 1, 9, 0.01, YEL, 'tape', mat=PW, vc=lambda u, v: band_(v * 0.42 + u * 0.04))
 
     # how it stands: a gorilla's hunch, knuckles hanging out in front and wide
-    BASE = {'chest': R(9, 0, 0), 'head': R(-8, 0, 0), 'armL': R(-27, -8, 0), 'armR': R(-24, 8, 0), 'fistL': R(17, 8, 0), 'fistR': R(14, -8, 0)}
+    BASE = {'chest': R(9, 0, 0), 'head': R(-8, 0, 0), 'armL': R(-27, -8, 0), 'armR': R(-24, 8, 0), 'fistL': R(17, 8, 0), 'fistR': R(14, -8, 0), 'flare': P(s=0.02)}
     beat = lambda t, k=0.12, f=2: {'core': P(s=1 + k * sn(t * f))}
     m.clip('idle', 2.4, lambda t: legs(m, merge({'body': T(0, 0, -0.01 + 0.012 * sn(t * 2)), 'chest': R(1.5 * sn(t * 2, 0.1), 1.2 * sn(t), 3 * sn(t)), 'head': R(0, 5 * sn(t, 0.1), 15 * (seg(t, 0.1, 0.2) - seg(t, 0.45, 0.55)) - 12 * (seg(t, 0.6, 0.7) - seg(t, 0.9, 1.0))), 'jaw': R(4 + 4 * sn(t * 2) + 14 * bump(t, 0.24, 0.3, 0.4), 0, 0), 'cone': R(3 * sn(t * 2, 0.3), 4 * sn(t, 0.2), 0),
         'armL': R(2 * sn(t * 2, 0.2), 0, 0), 'armR': R(2 * sn(t * 2, 0.3), 0, 0), 'fistL': R(3 * sn(t, 0.3), 0, 5 * sn(t)), 'fistR': R(3 * sn(t, 0.1), 0, -5 * sn(t, 0.4)), 'tape': R(6 * sn(t * 2), 8 * sn(t, 0.3), 0)}, BASE, beat(t))), True)
     gait(m, dur=0.68, step=0.86, lift=0.17, stance=0.45, bob=0.075, crouch=0.085, sway=0.07, lean=13, roll=8, yaw=17, arm=34, fore=12, bend=2, foreL='fistL', foreR='fistR', heel=8, toe=13, head=0.9,
-         extra=lambda t: merge({'armL': R(-14, -5, 0), 'armR': R(-14, 5, 0)}, {'cone': R(7 * sn(t * 2, 0.2), 8 * sn(t, 0.15), 0), 'jaw': R(6 + 6 * sn(t * 2, 0.2), 0, 0), 'tape': R(16 * sn(t * 2), 14 * sn(t), 0)}, beat(t, 0.16, 2)))
-    WIND = {'body': T(0, 0.1, 0.0, -12, 0, 0), 'chest': R(-16, 0, 0), 'head': R(6, 0, 0), 'jaw': R(24, 0, 0), 'cone': R(-14, 0, 0), 'armL': R(-132, -10, 0), 'fistL': R(-30, 0, 0), 'armR': R(-132, 10, 0), 'fistR': R(-30, 0, 0), 'core': P(s=1.5), 'tape': R(-30, 0, 0)}
-    HIT = {'body': T(0, -0.2, -0.14, 18, 0, 0), 'chest': R(16, 0, 0), 'head': R(-20, 0, 0), 'jaw': R(4, 0, 0), 'cone': R(12, 0, 0), 'armL': R(-42, 4, -6), 'fistL': R(10, 0, 0), 'armR': R(-42, -4, 6), 'fistR': R(10, 0, 0), 'core': P(s=1.1), 'tape': R(30, 0, 0)}
-    m.clip('attack', 0.66, lambda t: legs(m, seq(t, [(0, BASE), (0.33, WIND, 'o'), (0.46, HIT, 'I'), (0.53, {**HIT, 'body': T(0, -0.2, -0.09, 15, 0, 0), 'cone': T(0, 0, 0.09, -10, 6, 0)}, 'o'), (0.64, HIT, 's'), (1, BASE)])), False)
-    m.clip('cast', 1.2, lambda t: legs(m, merge({'body': T(0, 0, -0.05 + 0.015 * sn(t * 4), 5, 0, 0), 'chest': R(4, 0, 3 * sn(t * 4)), 'head': R(-14, 4 * sn(t * 4), 0), 'jaw': R(24 + 5 * sn(t * 4), 0, 0), 'cone': R(5 * sn(t * 4, 0.2), 5 * sn(t * 4), 0), 'armL': R(-30, 16, -30), 'fistL': R(-20, 0, 0), 'armR': R(-30, -16, 30), 'fistR': R(-20, 0, 0)}, beat(t, 0.3, 2))), True)
-    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, BASE), (0.22, {'body': T(0, 0.07, -0.03, -8, -3, 9), 'chest': R(-7, 0, 9), 'head': T(0, 0, 0.05, -10, 7, 8), 'jaw': R(26, 0, 0), 'cone': T(0, 0, 0.1, -16, 14, 0), 'core': P(s=1.35), 'armL': R(-12, -8, 0), 'armR': R(-18, 10, 0), 'fistL': R(-14, 0, 0), 'tape': R(-40, 0, 0)}, 'o'), (0.6, {**BASE, 'cone': R(6, -6, 0)}), (1, BASE)])), False)
+         extra=lambda t: merge({'armL': R(-14, -5, 0), 'armR': R(-14, 5, 0)}, {'cone': R(7 * sn(t * 2, 0.2), 8 * sn(t, 0.15), 0), 'jaw': R(6 + 6 * sn(t * 2, 0.2), 0, 0), 'tape': R(16 * sn(t * 2), 14 * sn(t), 0)}, {'flare': P(s=0.02)}, beat(t, 0.16, 2)))
+    WIND = {'body': T(0, 0.1, 0.0, -12, 0, 0), 'chest': R(-16, 0, 0), 'head': R(6, 0, 0), 'jaw': R(24, 0, 0), 'cone': R(-14, 0, 0), 'armL': R(-132, -10, 0), 'fistL': R(-30, 0, 0), 'armR': R(-132, 10, 0), 'fistR': R(-30, 0, 0), 'core': P(s=1.4), 'tape': R(-30, 0, 0), 'flare': P(s=0.3)}
+    # both fists go into the floor in front of its feet with everything behind them: knees bent, hips down a fifth, chest over
+    HIT = {'body': T(0, -0.2, -0.26, 26, 0, 0), 'chest': R(27, 0, 0), 'head': R(-36, 0, 0), 'jaw': R(5, 0, 0), 'cone': R(7, 0, 0), 'armL': R(-69, 4, -4), 'fistL': R(16, 0, 0), 'armR': R(-69, -4, 4), 'fistR': R(16, 0, 0), 'core': P(s=1.45), 'tape': R(34, 0, 0), 'flare': P(s=1.15), '@L': T(0.05, 0.05, 0, 0, 0, 6), '@R': T(-0.05, 0.05, 0, 0, 0, -6)}
+    up_ = lambda z, a, k: {**HIT, 'cone': T(0, 0, z, a, a * 0.6, 0), 'flare': P(s=k)}
+    m.clip('attack', 0.72, lambda t: legs(m, seq(t, [(0, BASE), (0.3, WIND, 'o'), (0.42, HIT, 'I'), (0.5, up_(0.0, 3, 1.0), 's'), (0.58, up_(0.12, -12, 0.75), 'o'), (0.66, up_(0.0, 6, 0.4), 'i'), (1, BASE, 's')])), False)
+    m.clip('cast', 1.2, lambda t: legs(m, merge({'body': T(0, 0, -0.05 + 0.015 * sn(t * 4), 5, 0, 0), 'chest': R(4, 0, 3 * sn(t * 4)), 'head': R(-14, 4 * sn(t * 4), 0), 'jaw': R(24 + 5 * sn(t * 4), 0, 0), 'cone': R(5 * sn(t * 4, 0.2), 5 * sn(t * 4), 0), 'armL': R(-30, 16, -30), 'fistL': R(-20, 0, 0), 'armR': R(-30, -16, 30), 'fistR': R(-20, 0, 0), 'flare': P(s=0.45 + 0.2 * sn(t * 4))}, beat(t, 0.3, 2))), True)
+    m.clip('hit', 0.36, lambda t: legs(m, seq(t, [(0, BASE), (0.22, {'body': T(0, 0.07, -0.03, -8, -3, 9), 'chest': R(-7, 0, 9), 'head': T(0, 0, 0.05, -10, 7, 8), 'jaw': R(26, 0, 0), 'cone': T(0, 0, 0.1, -16, 14, 0), 'core': P(s=1.35), 'armL': R(-12, -8, 0), 'armR': R(-18, 10, 0), 'fistL': R(-14, 0, 0), 'tape': R(-40, 0, 0), 'flare': P(s=0.4)}, 'o'), (0.6, {**BASE, 'cone': R(6, -6, 0)}), (1, BASE)])), False)
     # death: demolished. The cone lands last, the right way up, marking the spot
     fall_apart(m, {
         'body': ((0.02, 0.1, 0.16), (0, 0, 14), 0.0), 'legL': ((0.45, -0.42, 0.14), (0, -88, 40), 0.03), 'shinL': ((0.78, -0.2, 0.14), (0, -88, -10), 0.05), 'footL': ((0.6, 0.1, 0.28), (0, 0, 24), 0.02),
         'legR': ((-0.38, -0.3, 0.14), (0, 88, -30), 0.05), 'shinR': ((-0.66, 0.14, 0.14), (0, 88, 20), 0.07), 'footR': ((-0.55, -0.34, 0.4), (90, 0, -14), 0.04),
         'chest': ((0.05, 0.2, 0.2), (13, -8, -14), 0.06), 'core': ((0.2, -0.75, 0.14), (0, 0, 60), 0.14), 'head': ((-0.4, -0.86, 0.12), (4, 0, 28), 0.14), 'jaw': ((-0.05, -1.25, 0.1), (10, 0, 70), 0.18), 'cone': ((0.62, -1.0, 0.02), (-6, -11, 10), 0.24),
         'armL': ((1.1, 0.3, 0.3), (0, 82, 30), 0.08), 'armR': ((-1.12, 0.35, 0.34), (0, -83, -20), 0.14), 'fistL': ((1.06, -0.55, 0.6), (0, 4, 40), 0.1), 'fistR': ((-1.05, -0.45, 0.32), (86, 0, -25), 0.18),
-    }, dur=1.35, wobble='chest', extra=lambda t: {'core': P(s=(1 + 0.6 * bump(t, 0.02, 0.12, 0.3)) * max(0.35, 1 - 0.65 * seg(t, 0.55, 1.0)))})
+    }, dur=1.35, wobble='chest', extra=lambda t: {'flare': P(s=max(0.02, 0.7 * bump(t, 0.02, 0.12, 0.3))), 'core': P(s=(1 + 0.6 * bump(t, 0.02, 0.12, 0.3)) * max(0.35, 1 - 0.65 * seg(t, 0.55, 1.0)))})
 
 
 def work_boot(m, r, sx, col, sole, cuff):
