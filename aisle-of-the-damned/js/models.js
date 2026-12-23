@@ -58,7 +58,7 @@ function load(name) {
       g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.geometry) { keep(m.geometry); floatBones(m.geometry); } });   // every instance shares this geometry
       dressLabels(g.scene);                            // printed labels on goods and signs (shop-labels.js)
       dressFire(g.scene); dressGlow(g.scene); dressSkins(g.scene); dressEmber(g.scene); dressSoul(g.scene);
-      if (!isChar(name)) dressIce(dressScene(g.scene), name);          // characters put the surface inside their own shader (chars.js, applySurface)
+      if (!isChar(name)) dressIce(dressScene(g.scene));          // characters put the surface inside their own shader (chars.js, applySurface)
       status.loaded.push(name);
       res({ scene: g.scene, animations: g.animations || [], ok: true });
     }, undefined, () => { status.missing.push(name); res({ scene: null, animations: [], ok: false }); });
