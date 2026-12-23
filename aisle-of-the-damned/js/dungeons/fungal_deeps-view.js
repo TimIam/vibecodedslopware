@@ -55,7 +55,7 @@ const SHOW = { stud: 22, bracket: 22, mound: 20, pebbles: 14, fan: 24, tiny0: 17
 function watch(ctx) {
   if (ctx.far) return;
   const make = ctx.instances; ctx.far = []; ctx.see = (m, name) => { ctx.far.push({ m, s: m.boundingSphere || m.geometry.boundingSphere, d: SHOW[name] || 50 }); return m; };
-  ctx.instances = (name, parts, items, o = {}) => { const list = make(name, parts, items, { ...o, chunk: SHOW[name] <= 26 ? 20 : 34 }); for (const m of list) ctx.see(m, name); return list; };
+  ctx.instances = (name, parts, items, o = {}) => { const list = make(name, parts, items, { ...o, chunk: SHOW[name] <= 26 && !/^(tiny|seam)/.test(name) ? 20 : 34 }); for (const m of list) ctx.see(m, name); return list; };
 }
 
 // ------------------------------------------------------------------ the maps
@@ -293,7 +293,7 @@ const view = {
       else if (p.name === 'mother') { add(3.4, 3, c(n, 0), 2.6, 13); }
     }
     // the pits light the rock above them
-    for (const k of nooks(floor)) out.push({ x: k.x, z: k.z, y: 1.5, color: soft(c(k.n, 1)), power: k.bed ? 3.2 : 4.0, reach: k.bed ? 9.5 : 9, steady: true });
+    for (const k of nooks(floor)) out.push({ x: k.x, z: k.z, y: k.bed ? 2.8 : 1.5, color: soft(c(k.n, 1)), power: k.bed ? 7.5 : 4.0, reach: k.bed ? 15 : 9, steady: true });
     const got = []; for (let j = 4; j < floor.h - 4; j += 3) for (let i = 4; i < floor.w - 4; i += 3) { const k = j * floor.w + i, x = floor.ox + i * floor.cell, z = floor.oz + j * floor.cell; if (floor.pit[k] > -0.7 || floor.rock[k] < 0.6 || got.some(g => Math.hypot(g.x - x, g.z - z) < 4.6)) continue; got.push({ x, z }); out.push({ x, z, y: -0.6, color: got.length % 2 ? '#ff6a4a' : '#ff5a86', power: 0.6, reach: 7, steady: true }); }
     // her cap: cold in the middle, and three hot lamps out under the rim
     const b = floor.rooms.at(-1), m = floor.props.find(p => p.name === 'mother'), a0 = m ? Math.atan2(m.z - b.cz, m.x - b.cx) : 0; out.push({ x: b.cx, z: b.cz, y: 7, color: '#7cd0ff', power: 0.95, reach: 12, steady: true });
@@ -363,7 +363,7 @@ function nooks(floor) {
 
 // ------------------------------------------------------------------ all the rest: roof, mother's cap, veils, pit, tinies, spores
 function build(ctx) {
-  watch(ctx); let cap = null, kerbs = [], pebbles = []; const { floor, r, low, add, own, keep } = ctx, ground = [], boss = floor.rooms.at(-1);         // ground: what is only there for the cameras on the ground
+  watch(ctx); let cap = null, kerbs = [], pebbles = [], seams = []; const { floor, r, low, add, own, keep } = ctx, ground = [], boss = floor.rooms.at(-1);         // ground: what is only there for the cameras on the ground
   const cells = (step, fn) => { for (let j = 2; j < floor.h - 2; j += step) for (let i = 2; i < floor.w - 2; i += step) fn(floor.ox + (i + (r() - 0.5) * step) * floor.cell, floor.oz + (j + (r() - 0.5) * step) * floor.cell, j * floor.w + i); };
   const hide = list => { ground.push(...[list].flat().filter(Boolean)); return list; }, inBoss = (x, z, k = 1.05) => Math.hypot(x - boss.cx, z - boss.cz) < boss.r * k;
   const onWall = (x, z) => { const [gx, gz] = gradient(floor, floor.rock, x, z, 0.6), d = rockAt(floor, x, z); return [x - gx * d, z - gz * d, gx, gz]; };
@@ -482,7 +482,7 @@ function build(ctx) {
         for (let k = 0; k < (B && !near ? 2 : 1); k++) { const pts = []; for (let g = from; g <= to; g++) { const c = p[Math.max(0, g - 1)], d = p[Math.min(N - 1, g + 1)], dx = d[0] - c[0], dz = d[1] - c[1], l = Math.hypot(dx, dz) || 1, R = thin(g), f = g * 0.36, o = k ? R * 1.15 * Math.sin(f) : 0; pts.push([p[g][0] - dz / l * o, k ? R * (0.15 + 0.62 * Math.max(-0.4, Math.cos(f))) : R * 0.22 + (near ? (arc ? R * 0.35 * Math.sin((g - from) / (to - from) * Math.PI) : 0) - R * 1.5 * (smooth(3.5, 0, to - g) * (end ? 1 : 0) + smooth(3.5, 0, g - from) * (arc ? 1 : 0)) : 0), p[g][1] + dx / l * o]); }
           S.limb(pts, t => { const g = lerp(from, to, t); return thin(g) * (k ? 0.42 : 1 + 0.10 * Math.sin(g * 0.9) + 0.06 * Math.sin(g * 2.1 + 1)) * Math.min(1, beg ? (arc ? 0.7 : 0.15) + t * 5 : 1, end ? (near ? 0.55 : 0.06) + (1 - t) * 5 : 1); }, 0, near ? '#332c40' : '#3a3348', (t, s) => [s === (k ? 2 : near ? 3 : 2) ? 0.55 + 0.45 * Math.sin(lerp(from, to, t) * 0.55 + k * 2) ** 2 : 0, 0, 0.12], seg, null, 0.72, seg > 8 ? 0.13 : 0); }
         // rootlets leave it left and right and go into the ground
-        for (let g = from + 4; g < to - 3; g += low ? 14 : 5 + (r() * 5 | 0)) { const c = p[g - 1], d = p[g + 1], R = thin(g); if (R < 0.05) break; const a = Math.atan2(d[1] - c[1], d[0] - c[0]) + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.6), l = (0.5 + r() * 0.9) * (0.6 + R * 2), bend = (r() - 0.5) * 1.4, q = [[p[g][0], R * 0.2, p[g][1]]]; for (let i = 1; i <= 5; i++) { const t = i / 5, A = a + bend * t; q.push([q[i - 1][0] + Math.cos(A) * l / 5, R * 0.2 * (1 - t * t) - 0.014 * t, q[i - 1][2] + Math.sin(A) * l / 5]); } S.limb(q, t => R * 0.42 * Math.pow(1 - t, 0.75) + 0.006, 0, '#332c40', (t, s) => [s === 2 ? 0.7 * (1 - t) : 0, 0, 0.12], 6, null, 0.8); }
+        for (let g = from + 4; g < to - 3; g += low ? 14 : 5 + (r() * 5 | 0)) { const c = p[g - 1], d = p[g + 1], R = thin(g); if (R < 0.05) break; const a = Math.atan2(d[1] - c[1], d[0] - c[0]) + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.6), l = (0.5 + r() * 0.9) * (0.6 + R * 2), bend = (r() - 0.5) * 1.4, q = [[p[g][0], R * 0.2, p[g][1]]]; for (let i = 1; i <= 5; i++) { const t = i / 5, A = a + bend * t; q.push([q[i - 1][0] + Math.cos(A) * l / 5, R * 0.2 * (1 - t * t) - 0.014 * t, q[i - 1][2] + Math.sin(A) * l / 5]); } S.limb(q, t => R * 0.42 * Math.pow(1 - t, 0.75) + 0.006, 0, '#332c40', (t, s) => [s === 2 ? 0.7 * (1 - t) : 0, 0, 0.12], 5, null, 0.8); }
         from = end ? to + 1 : to; } }
     const mr = flesh(ctx, { cut: 1, veil: 1, near: 1, thin: 1, surface: 'srfw_bark' }), mc = flesh(ctx, { cord: 1, surface: 'srfw_bark' }); for (const S of chunks.values()) { const g = S.geometry(keep, false); if (S.kind === 'roots') g.setAttribute('aN', new THREE.Float32BufferAttribute(S.a, 2)); const m = new THREE.Mesh(g, S.kind === 'roots' ? mr : mc); m.receiveShadow = true; m.name = 'cave:' + S.kind; add(m); ctx.see(m, S.kind); }
     // cushions of moss out on the floor, pebbles along the water, little shelves on the bare walls, and white threads that spread from every trunk
@@ -494,11 +494,11 @@ function build(ctx) {
     ctx.instances('bracket', [{ geometry: shape(ctx, 'bracket', () => Geo.bracket(rng(63))), material: flesh(ctx, { trim: 1, mixed: 1, small: 1 }) }], shelf, { cast: false });      // (small: what sits on a wall that is opened for the camera goes with it)
     ctx.instances('pins', [{ geometry: shape(ctx, 'pins', () => Geo.pins(rng(64))), material: flesh(ctx, { trim: 1, mixed: 1, small: 1 }) }], pin, { cast: false });
     ctx.instances('fan', [{ geometry: fanGeo(ctx), material: fans(ctx), receive: false, order: 1 }], floor.props.filter(p => /giant|umbrella|pillar|mother|fallen|stair|grove|knot/.test(p.name)).map(p => ({ x: p.x, z: p.z, y: 0.013, rot: r() * TAU, s: p.name === 'mother' ? 6.5 : p.name === 'giant' ? 3.4 * p.s : 2.9 })), { cast: false });
-    { const it = [], O = ctx.wallRuns.O; for (const run of ctx.wallRuns.runs) { let next = 0.5 + r(); run.v.forEach((v, i) => { if (run.at[i] < next) return; const X = O[v * 2], Z = O[v * 2 + 1], [gx, gz] = run.g[i]; next = run.at[i] + (low ? 3 : 1.35 + r() * 0.8); if (gx * 0.7071 + gz * 0.7071 > 0.25) return; const d = fold(X, 0.15, Z); it.push({ x: X + gx * d, z: Z + gz * d, y: 0.60, rot: Math.atan2(gx, gz) + (r() - 0.5) * 0.4, s: 0.8 + r() * 0.5 }); }); }
+    { const it = [], O = ctx.wallRuns.O; for (const run of ctx.wallRuns.runs) { let next = 0.5 + r(); run.v.forEach((v, i) => { if (run.at[i] < next) return; const X = O[v * 2], Z = O[v * 2 + 1], [gx, gz] = run.g[i]; next = run.at[i] + (low ? 3 : 1.6 + r() * 0.9); if (gx * 0.7071 + gz * 0.7071 > 0.25) return; const d = fold(X, 0.15, Z); it.push({ x: X + gx * d, z: Z + gz * d, y: 0.60, rot: Math.atan2(gx, gz) + (r() - 0.5) * 0.4, s: 0.8 + r() * 0.5 }); }); }
       kerbs = ctx.instances('kerb', [{ geometry: shape(ctx, 'kerb', () => Geo.kerb(rng(81))), material: flesh(ctx, { edge: 1, surface: 'srfw_moss' }) }], it, { cast: false }); }
     // moss cushions and pebbles where the wall meets the floor
     const seam = []; cells(2, (x, z, k) => { const v = floor.rock[k]; if (v < 0 || v > 0.9 || r() > (low ? 0.2 : 0.42)) return; const [gx, gz] = gradient(floor, floor.rock, x, z), d = rockAt(floor, x, z), X = x + gx * (0.12 - d), Z = z + gz * (0.12 - d); if (pitAt(floor, X, Z) > 0.5) seam.push({ x: X, z: Z, rot: Math.atan2(gx, gz) + (r() - 0.5) * 0.5, s: 0.7 + r() * 0.8 }); });
-    ctx.instances('seam', [{ geometry: shape(ctx, 'seam', () => { const S = new Geo.Shape(), q = rng(8); for (let i = 0; i < 5; i++) S.drop((q() - 0.5) * 1.5, -0.03, (q() - 0.5) * 0.5, 0.14 + q() * 0.26, 0.5 + q() * 0.3, i % 3 ? '#24352f' : '#35363f', [0.008, 0, 0.2], 8, 3); return S; }), material: flesh(ctx, { surface: 'srfw_moss' }) }], seam, { cast: false });
+    seams = ctx.instances('seam', [{ geometry: shape(ctx, 'seam', () => { const S = new Geo.Shape(), q = rng(8); for (let i = 0; i < 5; i++) S.drop((q() - 0.5) * 1.5, -0.03, (q() - 0.5) * 0.5, 0.14 + q() * 0.26, 0.5 + q() * 0.3, i % 3 ? '#24352f' : '#35363f', [0.008, 0, 0.2], 8, 3); return S; }), material: flesh(ctx, { surface: 'srfw_moss' }) }], seam, { cast: false });
   }
   // ---- light standing under the great caps, and what they breathe out
   { const it = []; for (const p of floor.props) if (p.name === 'giant') it.push({ x: p.x + Math.sin(p.rot) * 0.8 * p.s, z: p.z + Math.cos(p.rot) * 0.8 * p.s, rot: p.rot, s: p.s, y: 0 }); else if (p.name === 'umbrella') it.push({ x: p.x + 0.3, z: p.z - 0.2, rot: p.rot, s: p.s * 1.1, y: 0 });
@@ -533,7 +533,7 @@ function build(ctx) {
     free(x, y, z) { const d = rockAt(floor, x, z), f = roofAt(x, z) - y; if (d > 2.2) return f; const [gx, gz] = gradient(floor, floor.rock, x, z, 0.6); return Math.min(f, d - Math.max(0, fold(x - gx * d, clamp(y / 4.2), z - gz * d))); },
     update(dt, { hero, camera, time, above }) {
       const X = hero ? hero.x : 0, Z = hero ? hero.z : 0; for (const { m, s, d } of ctx.far) m.visible = above || Math.hypot(s.center.x - X, s.center.z - Z) - s.radius < d;
-      for (const m of ground) if (above || m.isPoints || m.chunks) m.visible = !above; for (const m of kerbs) if (!above) m.visible = false; if (above) for (const m of pebbles) m.visible = false;      // (specks from up there)
+      for (const m of ground) if (above || m.isPoints || m.chunks) m.visible = !above; for (const m of kerbs) if (!above) m.visible = false; if (above) for (const l of [pebbles, seams]) for (const m of l) m.visible = false;      // (specks from up there)
       cap.visible = Math.hypot(boss.cx - X, boss.cz - Z) < boss.r + 46;
       U.uPpm.value = innerHeight * Math.min(2, globalThis.devicePixelRatio || 1) / (above ? camera.top - camera.bottom : 2 * Math.tan((camera.fov || 58) * Math.PI / 360));
       for (const t of trail) t.z = Math.max(0, t.z - dt / 3.2);

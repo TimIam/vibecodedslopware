@@ -187,10 +187,10 @@ export function stud(r) {
 }
 /** What hangs over the inner edge of a wall that is cut down for the camera above: 0 is the edge, +z the floor's side. */
 export function kerb(r) {
-  const S = new Shape(); for (const [x, y, z, R, f, c] of [[0, -0.04, -0.06, 0.34, 0.5, '#2c5a50'], [0.42, -0.10, 0.04, 0.24, 0.6, '#244a46'], [-0.40, -0.08, 0.0, 0.27, 0.55, '#2c5a50'], [0.1, -0.30, 0.16, 0.25, 0.75, '#24403e'], [-0.24, -0.36, 0.14, 0.2, 0.8, '#3c4052'], [0.66, -0.34, 0.12, 0.18, 0.8, '#3c4052'], [-0.72, -0.2, 0.02, 0.17, 0.7, '#24403e']])
-    S.tube(4, 10, t => { const a = t * Math.PI * 0.8; return { x, z, y: y + Math.cos(a) * R * f, r: Math.sin(a) * R + 1e-4 }; }, t => mix3(rgb(c), [0.02, 0.05, 0.05], t), t => [0.006, 0, 0.25], { flip: true, lobe: (t, a) => 1 + 0.12 * Math.sin(a * 3 + x * 9) + 0.08 * Math.sin(a * 5 - z * 14) });
-  for (const [x, z, h, R] of [[-0.12, 0.10, 0.30, 0.13], [0.14, 0.04, 0.18, 0.09], [0.36, 0.14, 0.22, 0.10], [-0.46, 0.08, 0.16, 0.08]]) { const p = S.stem({ h: h, y: -0.05, r0: 0.028, r1: 0.016, x, z, dz: 0.12, seg: 4, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.3)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 10, rows: 3, blades: 0, inner: 1, r, skinGlow: 0.10, rimGlow: 0.9 }).at(null); }
-  for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 1.5 + (r() - 0.5) * 0.1, l = 0.25 + r() * 0.35, p = []; for (let q = 0; q <= 3; q++) { const t = q / 3; p.push([x + 0.05 * Math.sin(t * 4 + k), -0.10 - l * t, 0.12 + 0.18 * Math.sin(Math.min(1, t * 1.4) * 1.57)]); } S.strand(p, t => 0.026 * (1 - 0.8 * t), '#3a6a60', t => [0.06 + 0.5 * t * t, 0, 0.8]); }
+  const S = new Shape(); for (const [x, y, z, R, f, c] of [[0, -0.04, -0.06, 0.34, 0.5, '#2c5a50'], [0.42, -0.10, 0.04, 0.24, 0.6, '#244a46'], [-0.40, -0.08, 0.0, 0.27, 0.55, '#2c5a50'], [0.1, -0.30, 0.16, 0.25, 0.75, '#24403e'], [-0.24, -0.36, 0.14, 0.2, 0.8, '#3c4052']])
+    S.tube(4, 9, t => { const a = t * Math.PI * 0.8; return { x, z, y: y + Math.cos(a) * R * f, r: Math.sin(a) * R + 1e-4 }; }, t => mix3(rgb(c), [0.02, 0.05, 0.05], t), t => [0.006, 0, 0.25], { flip: true, lobe: (t, a) => 1 + 0.12 * Math.sin(a * 3 + x * 9) + 0.08 * Math.sin(a * 5 - z * 14) });
+  for (const [x, z, h, R] of [[-0.12, 0.10, 0.30, 0.13], [0.14, 0.04, 0.18, 0.09], [0.36, 0.14, 0.22, 0.10], [-0.46, 0.08, 0.16, 0.08]]) { const p = S.stem({ h: h, y: -0.05, r0: 0.028, r1: 0.016, x, z, dz: 0.12, seg: 4, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.3)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 9, rows: 2, blades: 0, inner: 1, r, skinGlow: 0.10, rimGlow: 0.9 }).at(null); }
+  for (let k = 0; k < 7; k++) { const x = (k / 6 - 0.5) * 1.5 + (r() - 0.5) * 0.1, l = 0.25 + r() * 0.35, p = []; for (let q = 0; q <= 3; q++) { const t = q / 3; p.push([x + 0.05 * Math.sin(t * 4 + k), -0.10 - l * t, 0.12 + 0.18 * Math.sin(Math.min(1, t * 1.4) * 1.57)]); } S.strand(p, t => 0.026 * (1 - 0.8 * t), '#3a6a60', t => [0.06 + 0.5 * t * t, 0, 0.8]); }
   return S;
 }
 /** A low cushion of moss with a few pebbles and threads of growth on it. */
@@ -275,8 +275,8 @@ export function motherStem(r, len, top) {
 }
 /** A little one: they light when you come near. */
 export function tiny(r, k) {
-  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 4, rows: 1 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 8, rows: 3, blades: 0, inner: 1, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
-  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 5, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 10, rows: 3, blades: 0, inner: 1, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
+  const S = new Shape(); if (k === 1) { for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, h = 0.16 + r() * 0.2, x = Math.cos(a) * 0.1, z = Math.sin(a) * 0.1, p = S.stem({ h, r0: 0.018, r1: 0.01, x, z, dx: x * 0.5, dz: z * 0.5, seg: 4, rows: 1 }); S.at(place(p.x, p.y, p.z)).cap({ R: 0.055, H: 0.075, droop: 0.015, rs: 0.01, seg: 7, rows: 2, blades: 0, inner: 1, r, skinGlow: 0.8, rimGlow: 0.5 }).at(null); } return S; }
+  for (const [x, z, h, R] of [[0, 0, 0.3, 0.13], [0.13, 0.08, 0.17, 0.085]]) { const p = S.stem({ h, r0: 0.03, r1: 0.017, x, z, dx: 0.03, seg: 5, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.1)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 9, rows: 2, blades: 0, inner: 1, r, skinGlow: 0.55, rimGlow: 0.8 }).at(null); }
   return S;
 }
 /** Spore cups. */
@@ -329,7 +329,7 @@ export function desk(r) {
 /** Pin mushrooms that lean out of a wall, 0 is the wall's face: a patch of lamps for a bare stretch. */
 export function pins(r) {
   const S = new Shape(); for (let k = 0; k < 9; k++) { const a = k * 2.4, d = 0.17 * Math.pow(k, 0.62), x = Math.cos(a) * d * 1.15, y = Math.sin(a) * d, l = 0.16 + r() * 0.20, R = 0.06 + r() * 0.07, p = []; for (let i = 0; i <= 3; i++) { const t = i / 3; p.push([x * (1 + 0.25 * t), y + l * 0.9 * t * t, -0.14 + (0.14 + l) * Math.sin(t * Math.PI / 2)]); }
-    S.limb(p, 0.024, 0.013, '#8f86b8', t => [0.05 + 0.5 * t * t * t, 0, 0.6], 5, '#2a2440'); const e = p[3]; S.at(place(e[0], e[1] - 0.012, e[2], 0.35 + r() * 0.2)).cap({ R, H: R * 0.75, droop: R * 0.22, rs: 0.014, seg: 10, rows: 3, blades: 0, inner: 1, r, accent: k % 4 === 1 ? 1 : 0, skinGlow: 0.16, rimGlow: 0.9 }).at(null); }
+    S.limb(p, 0.024, 0.013, '#8f86b8', t => [0.05 + 0.5 * t * t * t, 0, 0.6], 5, '#2a2440'); const e = p[3]; S.at(place(e[0], e[1] - 0.012, e[2], 0.35 + r() * 0.2)).cap({ R, H: R * 0.75, droop: R * 0.22, rs: 0.014, seg: 9, rows: 2, blades: 0, inner: 1, r, accent: k % 4 === 1 ? 1 : 0, skinGlow: 0.16, rimGlow: 0.9 }).at(null); }
   for (let k = 0; k < 4; k++) S.drop((r() - 0.5) * 0.8, (r() - 0.5) * 0.5, -0.10, 0.14 + r() * 0.10, 0.6, '#1c2c30', [0.004, 0, 0.3], 7, 3);
   return S;
 }
