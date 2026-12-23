@@ -8,9 +8,9 @@ const TAU = Math.PI * 2, lerp = (a, b, t) => a + (b - a) * t;
 const HEX = new Map();
 
 export class B {
-  constructor(THREE, r) { this.T = THREE; this.r = r; this.p = []; this.n = []; this.c = []; this.e = []; this.w = null; this.wn = null; this.m = new THREE.Matrix4(); this.l = new THREE.Matrix4(); this.k = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.u = new THREE.Vector3(); this.eu = new THREE.Euler(); this.heat = null; this.dirt = 0.5; }
-  // which way the wall behind it faces: with it the piece sinks with the wall when seen from above
-  wall(nx, nz) { this.w ||= []; this.wn = [nx, nz]; return this; }
+  constructor(THREE, r) { this.T = THREE; this.r = r; this.p = []; this.n = []; this.c = []; this.e = []; this.w = null; this.wn = null; this.wo = null; this.m = new THREE.Matrix4(); this.l = new THREE.Matrix4(); this.k = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.u = new THREE.Vector3(); this.eu = new THREE.Euler(); this.heat = null; this.dirt = 0.5; }
+  // which way the wall behind it faces and where the piece stands: with it the piece sinks with the wall when seen from above
+  wall(nx, nz, x = 0, z = 0) { this.w ||= []; this.wo ||= []; this.wn = [nx, nz, x, z]; return this; }
   at(x, y, z, ry, fn, rx = 0, rz = 0) { const old = this.m.clone(); this.m.multiply(new this.T.Matrix4().makeRotationFromEuler(this.eu.set(rx, ry, rz, 'YXZ')).setPosition(x, y, z)); fn(this); this.m.copy(old); return this; }
   col(hex) { let c = HEX.get(hex); if (!c) { const q = new this.T.Color(hex); HEX.set(hex, c = [q.r, q.g, q.b]); } const j = 1 + (this.r() - 0.5) * 0.16; return [c[0] * j, c[1] * j, c[2] * j]; }
   frame(x, y, z, o) { this.l.makeRotationFromEuler(this.eu.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')).setPosition(x, y, z); this.k.multiplyMatrices(this.m, this.l); }
@@ -20,7 +20,7 @@ export class B {
     if (!nrm) { const [a, b, d] = q, ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], bx = d[0] - a[0], by = d[1] - a[1], bz = d[2] - a[2]; N = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]; const l = Math.hypot(...N) || 1; N = N.map(x => x / l); }
     for (let i = 1; i < q.length - 1; i++) for (const j of [0, i, i + 1]) {
       const s = q[j]; this.p.push(s[0], s[1], s[2]); let nn = N; if (nrm) { u.set(...nrm[j]).transformDirection(this.k); nn = [u.x, u.y, u.z]; } this.n.push(nn[0], nn[1], nn[2]);
-      const a = lerp(this.dirt, 1, Math.min(1, Math.max(0, s[1] * 1.6))), h = e ?? 0; this.c.push(c[0] * a, c[1] * a, c[2] * a); this.e.push(this.heat ? Math.max(h, this.heat(s[0], s[1], s[2])) : h); if (this.w) this.w.push(this.wn[0], this.wn[1]);
+      const a = lerp(this.dirt, 1, Math.min(1, Math.max(0, s[1] * 1.6))), h = e ?? 0; this.c.push(c[0] * a, c[1] * a, c[2] * a); this.e.push(this.heat ? Math.max(h, this.heat(s[0], s[1], s[2])) : h); if (this.w) { this.w.push(this.wn[0], this.wn[1]); this.wo.push(this.wn[2], this.wn[3]); }
     }
   }
   box(w, h, d, x, y, z, o = {}) {
@@ -51,7 +51,7 @@ export class B {
   // links of chain hanging down from y
   chain(x, y, z, len, o = {}) { const s = o.s || 0.075, n = Math.max(1, Math.round(len / (s * 1.7))); for (let i = 0; i < n; i++) { const yy = y - (i + 1) * len / n; if (i % 2) this.box(s * 0.36, s * 2, s, x, yy, z, { c: '#4a525e', ...o }); else this.box(s, s * 2, s * 0.36, x, yy, z, { c: '#3e454f', ...o }); } return this; }
   geo(keep) {
-    const T = this.T, g = new T.BufferGeometry(), f = (k, a, n) => g.setAttribute(k, new T.Float32BufferAttribute(a, n)); f('position', this.p, 3); f('normal', this.n, 3); f('color', this.c, 3); f('aE', this.e, 1); if (this.w) f('aW', this.w, 2);
+    const T = this.T, g = new T.BufferGeometry(), f = (k, a, n) => g.setAttribute(k, new T.Float32BufferAttribute(a, n)); f('position', this.p, 3); f('normal', this.n, 3); f('color', this.c, 3); f('aE', this.e, 1); if (this.w) { f('aW', this.w, 2); f('aO', this.wo, 2); }
     g.computeBoundingSphere(); return keep ? keep(g) : g;
   }
 }
@@ -72,7 +72,7 @@ export function drum(b, x, y, z, s = 1, o = {}) { const c = o.c || C.blue, r = 0
 // ------------------------------------------------------------------ what stands in the walls: one bay is 2.5 m long, front at z = 0, back at -1.1
 // steel and wood go into two builders, so a bay is two draws whatever is on it
 export function rackBay(b, w, r, { melt = 0, deep = 1.0, top = 4.4, end = true } = {}) {
-  const X = 1.2, lv = [0.14, 1.52, 2.9], col = [C.wood, C.wood2, '#8a7048', '#6c5a4c'], hot = y => melt ? Math.max(0, 0.75 - y * 0.42) * melt : 0; b.heat = melt ? (x, y) => hot(y) * (0.75 + 0.25 * Math.sin(x * 7)) : null;
+  const X = 1.2, lv = [0.14, 1.52, 2.9], col = [C.wood, C.wood2, '#8a7048', '#6c5a4c'], hot = y => melt ? Math.max(0, 0.62 - y * 0.42) * melt : 0; b.heat = melt ? (x, y) => hot(y) * (0.75 + 0.25 * Math.sin(x * 7)) : null;
   const sag = melt ? 0.16 : 0;
   for (const s of end ? [-1, 1] : [1]) { for (const z of [-0.07, -deep]) { b.box(0.1, top, 0.085, s * X, 0, z, { c: C.steel, rz: s * -sag * 0.35, nb: 1 }); b.box(0.2, 0.035, 0.2, s * X, 0, z, { c: C.steelDark, nb: 1 }); } for (let i = 0; i < 4; i++) b.bar([s * X, 0.25 + i, i % 2 ? -0.09 : -deep], [s * X, 1.2 + i, i % 2 ? -deep : -0.09], 0.04, { c: C.steelDark }); b.box(0.13, 0.55, 0.13, s * X, 0, -0.05, { c: C.yellow, nb: 1 }); }
   for (const [i, y] of lv.entries()) {
@@ -163,12 +163,12 @@ export function crucible(b) {                       // a ladle of molten metal o
   b.cyl(0.5, 0.68, 0.95, 0, 0.42, 0, { c: '#4a4a55', n: 16, cap: false }); b.cyl(0.6, 0.44, 0.9, 0, 0.44, 0, { c: '#2c2226', n: 16, top: '#ffb040', te: 0.92, cap: true }); b.ring(0.66, 0.14, 0.12, 0, 1.3, 0, { c: '#5f6673', n: 16, e: 0.3 }); b.ring(0.6, 0.08, 0.08, 0, 0.82, 0, { c: C.steel, n: 16 }); b.box(0.26, 0.12, 0.34, 0, 1.29, 0.7, { c: '#5f6673', e: 0.55, tx: 0.7 });
   for (const s of [-1, 1]) { b.cyl(0.1, 0.1, 0.3, s * 0.72, 0.98, 0, { axis: 'x', c: C.steelLight, n: 8, foot: true }); b.box(0.12, 1.16, 0.16, s * 0.84, 0, 0, { c: C.yellow }); b.bar([s * 0.84, 0.9, 0], [s * 0.84, 0.05, 0.5], 0.09, { c: C.steelDark }); b.bar([s * 0.84, 0.9, 0], [s * 0.84, 0.05, -0.5], 0.09, { c: C.steelDark }); b.box(0.14, 0.08, 1.2, s * 0.84, 0, 0, { c: C.steelDark }); } b.box(1.7, 0.08, 0.14, 0, 0, 0.5, { c: C.steelDark }); b.box(1.7, 0.08, 0.14, 0, 0, -0.5, { c: C.steelDark });
 }
-export function ingots(b, r) { b.box(1.15, 0.1, 0.95, 0, 0, 0, { c: C.steelDark }); let h = 0.1; for (const [n, turn] of [[4, 0], [3, 1], [3, 0], [2, 1]]) { for (let i = 0; i < n; i++) { const k = (i - (n - 1) / 2) * 0.255; b.box(turn ? 0.9 : 0.23, 0.16, turn ? 0.23 : 0.82, turn ? 0 : k * 1.05, h, turn ? k : 0, { c: '#6a6470', bevel: 0.035, tx: 0.86, tz: 0.9, e: 0.2 + r() * 0.42, ry: (r() - 0.5) * 0.08 }); } h += 0.165; } }
+export function ingots(b, r) { b.box(1.15, 0.1, 0.95, 0, 0, 0, { c: C.steelDark }); let h = 0.1; for (const [n, turn] of [[4, 0], [3, 1], [3, 0], [2, 1]]) { for (let i = 0; i < n; i++) { const k = (i - (n - 1) / 2) * 0.255; b.box(turn ? 0.9 : 0.23, 0.16, turn ? 0.23 : 0.82, turn ? 0 : k * 1.05, h, turn ? k : 0, { c: '#6a6470', bevel: 0.035, tx: 0.86, tz: 0.9, e: 0.08 + r() * r() * 0.66, ry: (r() - 0.5) * 0.08 }); } h += 0.165; } }
 export function slag(b, r) { for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + r(), d = i ? 0.2 + r() * 0.35 : 0, s = i ? 0.24 + r() * 0.2 : 0.46; b.cyl(s, s * 0.45, s * (i ? 1.1 : 1.7), Math.cos(a) * d, -0.05, Math.sin(a) * d, { c: r.pick(['#4a434b', '#3a353e', '#554a4c']), n: 6, a0: r() * 3, flat: true, rx: (r() - 0.5) * 0.7, rz: (r() - 0.5) * 0.7 }); } }
 export function rubble(b, r) { for (let i = 0; i < 6; i++) { const s = 0.1 + r() * 0.2; b.box(s * (1 + r()), s * (0.6 + r() * 0.5), s * (1 + r() * 0.6), (r() - 0.5) * 0.9, -0.02, (r() - 0.5) * 0.5, { c: r.pick(['#5e6068', '#4b4d57', '#6b665f']), bevel: s * 0.25, ry: r() * 3, rx: (r() - 0.5) * 0.8, rz: (r() - 0.5) * 0.6 }); } b.bar([-0.3, 0.03, 0.1], [0.42, 0.24, -0.12], 0.025, { c: '#7a4a34' }); }
 export function debris(w, r) { for (let i = 0; i < 6; i++) w.box(0.5 + r() * 0.6, 0.03, 0.1, (r() - 0.5) * 0.9, 0.005 + i * 0.012, (r() - 0.5) * 0.9, { c: i % 2 ? C.wood : C.wood2, ry: r() * 3 }); w.box(0.3, 0.03, 0.34, 0.1, 0.05, -0.2, { c: C.card, ry: 0.7, rz: 0.1 }); }
 export function girder(b) {                         // a roof column that lost its roof
-  b.box(0.7, 0.34, 0.7, 0, 0, 0, { c: '#62646c', bevel: 0.06 }); b.box(0.34, 0.05, 0.34, 0, 0.34, 0, { c: C.steelDark }); b.heat = (x, y) => Math.max(0, Math.min(0.6, (y - 2.2) * 0.9)); for (const [y, h] of [[0.36, 1.8], [2.16, 0.7]]) { b.box(0.06, h, 0.26, 0, y, 0, { c: C.steel, nb: 1 }); for (const s of [-1, 1]) b.box(0.28, h, 0.05, 0, y, s * 0.14, { c: C.steel, nb: 1 }); } b.at(0, 2.8, 0, 0.3, () => { b.box(0.05, 0.6, 0.22, 0, 0, 0, { c: C.steel }); for (const s of [-1, 1]) b.box(0.24, 0.55, 0.05, 0, 0, s * 0.12, { c: C.steel }); }, 0.5, 0.5); b.heat = null;
+  b.box(0.7, 0.34, 0.7, 0, 0, 0, { c: '#62646c', bevel: 0.06 }); b.box(0.34, 0.05, 0.34, 0, 0.34, 0, { c: C.steelDark }); b.heat = (x, y) => Math.max(0, Math.min(0.6, (y - 2.45) * 0.62)); for (const [y, h] of [[0.36, 1.8], [2.16, 0.7]]) { b.box(0.06, h, 0.26, 0, y, 0, { c: C.steel, nb: 1 }); for (const s of [-1, 1]) b.box(0.28, h, 0.05, 0, y, s * 0.14, { c: C.steel, nb: 1 }); } b.at(0, 2.8, 0, 0.3, () => { b.box(0.05, 0.6, 0.22, 0, 0, 0, { c: C.steel }); for (const s of [-1, 1]) b.box(0.24, 0.55, 0.05, 0, 0, s * 0.12, { c: C.steel }); }, 0.5, 0.5); b.heat = null;
   for (let i = 0; i < 3; i++) b.box(0.3, 0.13, 0.31, 0, 0.5 + i * 0.27, 0, { c: C.yellow }); for (const [x, z] of [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]]) b.cyl(0.035, 0.035, 0.06, x, 0.34, z, { n: 6, c: C.steelLight });
 }
 export function bollard(b) { b.cyl(0.18, 0.17, 0.05, 0, 0, 0, { c: C.steelDark, n: 10 }); b.cyl(0.105, 0.1, 0.92, 0, 0.03, 0, { c: C.yellow, n: 10 }); b.cyl(0.1, 0.05, 0.05, 0, 0.95, 0, { c: C.yellow, n: 10 }); for (const y of [0.25, 0.6]) b.cyl(0.109, 0.106, 0.15, 0, y, 0, { c: C.black, n: 10, cap: false }); }
@@ -187,7 +187,7 @@ export function mould(b, r) {
 }
 // racks that went into the moat: two half-melted bays leaning on each other, up to their knees in it (y 0 is the floor)
 export function sunkRacks(b, w, r, i = 0) {
-  b.at(-0.35, -1.55, 0.35, 0.3 * (i - 1), () => rackBay(b, w, r, { melt: 1, deep: 0.8, top: 4.1 + i * 0.5 }), 0.1, 0.13 + i * 0.05); if (i !== 1) b.at(1.35, -2.1, 0.55, -0.5, () => rackBay(b, w, r, { melt: 1, deep: 0.75, top: 3.8 }), 0.2, -0.3);
+  b.at(-0.35, -1.55, 0.35, 0.3 * (i - 1), () => rackBay(b, w, r, { melt: 0.62, deep: 0.8, top: 4.1 + i * 0.5 }), 0.1, 0.13 + i * 0.05); if (i !== 1) b.at(1.35, -2.1, 0.55, -0.5, () => rackBay(b, w, r, { melt: 0.62, deep: 0.75, top: 3.8 }), 0.2, -0.3);
   b.heat = (x, y) => Math.max(0, 0.75 - (y + 0.9) * 0.6); for (let k = 0; k < 6; k++) b.cyl(0.24 + r() * 0.24, 0.1, 0.3 + r() * 0.5, -1.2 + k * 0.52, -1.3, (r() - 0.5) * 1.2, { c: '#2c2830', n: 7, flat: true }); b.heat = null;
 }
 // what the roof left on top of the walls: bent sheets, a truss, a fan, a pallet that was never missed
