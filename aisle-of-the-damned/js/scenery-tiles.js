@@ -250,7 +250,7 @@ export function createTiles({ renderer, quality, surface }) {
   }
   let seen = 0;                          // how far the camera itself sees from the focus (an overview sees a lot)
   const viewR = () => Math.max(L().view, seen + 24);
-  function update(focus, hero, sees = 0) {
+  function update(focus, hero, sees = 0, close = focus) {      // close: where the ground is seen from near by (scenery-detail.js uNear), if that is not the focus: from the ground the focus lies far ahead
     frame++;
     setSurfaceQuality(surface());      // the models' surfaces step down with everything else
     if (Math.abs(sees - seen) > 8) { seen = sees; wantKey = ''; }
@@ -281,13 +281,13 @@ export function createTiles({ renderer, quality, surface }) {
       for (const w of want) { const t = tileOf(active, w.tx, w.tz); attach(t); advance(t, w.d); }
     }
     spent += pump(L().budget);
-    if (active) nearBlock();              // after pump(): a paint it has just replaced is gone, and drawing with it would upload it again for good
+    if (active) nearBlock(close);              // after pump(): a paint it has just replaced is gone, and drawing with it would upload it again for good
     stats.lastFrame = spent; if (spent > stats.maxFrame) stats.maxFrame = spent;
   }
   // feed the near layer the 2 x 2 tiles round the focus
-  function nearBlock() {
+  function nearBlock(at) {
     const N = active.near; if (!N) return;
-    const bx = Math.floor((fx.x - CHUNK / 2) / CHUNK), bz = Math.floor((fx.z - CHUNK / 2) / CHUNK);
+    const bx = Math.floor((at.x - CHUNK / 2) / CHUNK), bz = Math.floor((at.z - CHUNK / 2) / CHUNK);
     N.block.value.set(bx * CHUNK, bz * CHUNK, CHUNK);
     for (let i = 0; i < 4; i++) {
       const t = active.tiles.get((bx + (i & 1)) + ',' + (bz + (i >> 1)));

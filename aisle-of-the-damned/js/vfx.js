@@ -125,7 +125,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     f.t += dt;
     const u = f.t / f.dur;
     if (u >= 1) { f.on = false; f.d.style.display = 'none'; return; }
-    _v.set(f.x, f.y, f.z).project(camera);
+    _v.set(f.x, f.y, f.z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) _v.set(-9, -9, 0);      // behind the eye
     const e = 1 - (1 - u) * (1 - u);
     const sx = (_v.x + 1) * 0.5 * innerWidth + f.ox + f.vx * f.t, sy = (1 - _v.y) * 0.5 * innerHeight + f.oy - f.rise * e;
     const s = f.t < 0.07 ? 0.35 + (f.pop - 0.35) * (f.t / 0.07) : f.t < 0.24 ? f.pop + (f.hold - f.pop) * ((f.t - 0.07) / 0.17) : f.hold;
@@ -312,7 +312,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       const f = R.fl;
       light(R, R.tr + R.fr * f, R.tg + R.fg * f, R.tb + R.fb * f);
       R.lit = f > 0.004 || tint > 0.004;
-      R.fl = f > 0.004 ? f * Math.max(0, 1 - dt * 15) - dt * 0.5 : 0;
+      R.fl = f > 0.004 ? Math.max(0, f * Math.max(0, 1 - dt * 15) - dt * 0.5) : 0;      // never below nothing, or the model stays dark after it
     }
     if (R.sqT < R.sqD) {
       const u = R.sqT / R.sqD, k = R.sqA * (1 - u) * Math.cos(u * 10);
@@ -1067,7 +1067,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
           if (slN) flushBadges(x, hy + (cc && (visibleEffect(cc.mez)) ? 1.15 : 0.55) + 0.04 * Math.sin(now * 5 + e.id), z, bk);
           if (e.stealthed && tick(6)) { const i = spr(SP.smokeB, x + rs(0.4), rnd(0.1, cy), z + rs(0.4), 0, 0.4, 0, 0.8, 0.5, 1.1, 0x6a5a90, 0x2a2438, 0.6, 0); PS.rot[i] = rnd(TAU); }
           if (e.kind === 'monster') {
-            if (e.boss || e.grubb) PD.immFlat(DC.ring, x, 0.057, z, br * 3.6, br * 3.6, now * 0.25, 0xffa040, 0.6, 0.3);
+            if (e.boss || e.grubb) PD.immFlat(DC.ring, x, 0.057, z, br * 3.6, br * 3.6, now * 0.25, 0xffa040, G.floor?.gc && !e.casting && !ZT.list.length ? 0.34 : 0.6, 0.3);      // (in the Grand Closing's atrium it is quiet until a blow is announced)
             else if (e.champion) PD.immFlat(DC.ring, x, 0.057, z, br * 3.8, br * 3.8, now * 0.3, 0x6aa8ff, 0.65, 0.3);
             if (e.fleeT > 0 && tick(8)) { const i = spr(SP.drop, x + rs(0.3), hy - 0.3, z + rs(0.3), rs(1.5), 2.5, rs(1.5), 0.5, 0.18, 0.12, 0xb8e0ff, 0xb8e0ff, 1, 0); PS.grav[i] = -12; }
           }
@@ -1210,7 +1210,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const api = {
     manual: false, pools: { PS, PD, RB, SD, ZN },
     advance(s) { queued += s; },
-    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
+    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },
     // true while the simulation should hold for a hit (the renderer and the effects keep running)
     hitstop(dt) { return feel.hold(dt); },
@@ -1222,7 +1222,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       feel.step(dt);
       if (!feel.sx && !feel.sy && !feel.wx && !feel.wz) { shakeOff.set(0, 0, 0); return; }
       // the feel is in shares of the view height, so a hit moves the picture the same number of pixels at any zoom
-      const H = camera.isOrthographicCamera ? (camera.top - camera.bottom) / (camera.zoom || 1) : 14;
+      const H = camera.isOrthographicCamera ? (camera.top - camera.bottom) / (camera.zoom || 1) : Math.hypot(camera.position.x - (hero?.x ?? 0), camera.position.z - (hero?.z ?? 0)) < 1 ? 2.6 : 6.5;      // from the ground: metres in view where the hero is
       _right.set(1, 0, 0).applyQuaternion(camera.quaternion); _up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       shakeOff.copy(_right).multiplyScalar(feel.sx * H).addScaledVector(_up, feel.sy * H);   // the rattle, in screen axes
       shakeOff.x += feel.wx * H; shakeOff.z += feel.wz * H;                                  // the kick, along the blow

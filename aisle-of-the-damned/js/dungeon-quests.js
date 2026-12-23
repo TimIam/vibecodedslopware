@@ -9,7 +9,7 @@
 // quest: { id, kind, name, giver, story, objective, done, n, objects: [{ i, role, x, z, room, model, label, verb, ... }], state }
 // events, all with q (the quest's id):
 //   { t: 'use', o }              object o was opened, taken, lit, turned, knocked on
-//   { t: 'lift', by } { t: 'drop', x, z } { t: 'place' }     the one thing that is carried
+//   { t: 'lift', by } { t: 'drop', x, z } { t: 'place', late }     the one thing that is carried; late: its boss was already dead
 //   { t: 'dead', nid }           a monster of the quest died
 //   { t: 'rouse', o }            the wreck o has called for help
 //   { t: 'enter' }               somebody stands in the hidden room
@@ -54,7 +54,8 @@ export const JOBS = {
       done: 'The last note hangs, and stops. Forty years of practice, and somebody finally stayed to the end.' },
     { id: 'bell', kind: 'return', name: 'Please Ring for Service', giver: 'Grocer Lichen', objective: 'Bring the desk bell to Mother Mycel', label: 'Old Returns bell', model: 'bell', verb: 'Pick up', carry: 'bell', place: 'Returns desk', placeModel: 'desk', placeVerb: 'Set the bell on',
       story: 'She has stood at the returns desk all this time waiting for someone to ring. The bell rolled off years ago, into a side room. Put it back on her desk and see what she does.',
-      done: 'It rings once. For a breath the whole hall stands up straight and asks how it can help.' },
+      done: 'It rings once. For a breath the whole hall stands up straight and asks how it can help.',
+      late: 'It rings once, over an empty desk. Somewhere under the floor, something very old says: "Next, please."' },
     { id: 'clerks', kind: 'free', name: 'Growing Pains', giver: 'Warden Puffbottom', objective: 'Cut the clerks out of the roots', label: 'Rooted clerk', cage: 0x5f8f52, verb: 'Cut loose',
       story: 'Three of the new clerks sat down for five minutes. The roots took that as a yes. They are quite comfortable, which is the worrying part. Cut them out.',
       each: ['"Five more minutes. No? No. You are right."', '"I could feel what the whole floor was thinking. It was thinking about damp."', '"Tell them I am still on my break."'],
@@ -66,7 +67,8 @@ export const JOBS = {
   dun_bone_pantry: [
     { id: 'badge', kind: 'return', name: 'Osric, Happy to Help', giver: 'Maud of Last Color', objective: "Bring Osric's name badge to his desk", label: 'Tarnished name badge', model: 'badge', verb: 'Pick up', carry: 'name badge', place: "Osric's desk", placeModel: 'desk', placeVerb: 'Pin the badge to',
       story: 'He was the first clerk this shop ever had. He lost his badge in his first week, and nobody has called him by his name since. It is in one of the side rooms. Take it to him.',
-      done: 'OSRIC, it says. HAPPY TO HELP. He reads it twice. He had forgotten both parts.' },
+      done: 'OSRIC, it says. HAPPY TO HELP. He reads it twice. He had forgotten both parts.',
+      late: 'OSRIC, it says. HAPPY TO HELP. He is not here to read it. You say the name out loud, so that somebody has.' },
     { id: 'candles', kind: 'light', name: 'A Candle for Each Shift', giver: 'Chandler Pipkin', objective: 'Light the shift candles', label: 'Unlit shift candles', model: 'candles', verb: 'Light', on: 'Shift candles', source: 'Brazier', sourceModel: 'brazier', sourceVerb: 'Take a flame from', carry: 'taper',
       story: 'We used to light a candle when a shift ended, so people knew they could stop. Nobody has lit one here in a very long time. Four stands. A taper lasts about a minute.',
       done: 'Four candles. Somewhere behind the shelves a great many people put down what they were holding.' },
@@ -126,7 +128,8 @@ export const JOBS = {
       done: 'Five left socks. Ebb pairs the first one, sits down, and has to be given a minute.' },
     { id: 'tag', kind: 'return', name: 'Item One', giver: 'Concierge Halloway', objective: "Hang Claimtag's own tag on her hook", label: 'Claim tag No. 1', model: 'tag', verb: 'Pick up', carry: 'claim tag', place: 'The empty hook', placeModel: 'hook', placeVerb: 'Hang the tag on',
       story: 'Madam Claimtag has tagged everything that was ever handed in, except herself. Her own tag, number one, is in a side room. Somebody ought to claim her. Hang it where she can see.',
-      done: 'She reads the tag. "One," she says. "Collected." And for a second she forgets to be terrible.' },
+      done: 'She reads the tag. "One," she says. "Collected." And for a second she forgets to be terrible.',
+      late: 'The tag swings on the hook, over nobody. Number one. You write "collected" on the back, because she would have.' },
     { id: 'persons', kind: 'free', name: 'Filed Under G', giver: 'Auntie Brindle', objective: 'Claim the lost people', label: 'Shelved shopper', cage: 0x7a5c8c, verb: 'Claim',
       story: 'Three shoppers came in to ask about a glove and were shelved under G. They have been very patient. You do not need a ticket. Just open the door and say they are yours.',
       each: ['"You came back for me! We have never met. You came back for me!"', '"They gave me a number. It was not even a big one."', '"I never did get the glove."'],
@@ -175,12 +178,14 @@ export function questsFor(inst, D) {
   floor._reach = null;
   for (const job of order) {
     if (out.length >= want) break;
-    const q = { id: job.id, kind: job.kind, name: job.name, giver: job.giver, story: job.story, objective: job.objective, done: job.done, carry: job.carry || null, n: 1, objects: [], state: { have: 0, done: false, on: {} } };
-    const mark = { busy: floor.busy.length, solids: floor.solids?.length || 0, spawns: inst.spawns.length };
+    const q = { id: job.id, kind: job.kind, name: job.name, giver: job.giver, story: job.story, objective: job.objective, done: job.done, ...(job.late ? { late: job.late } : {}), carry: job.carry || null, n: 1, objects: [], state: { have: 0, done: false, on: {} } };
+    const mark = { busy: floor.busy.length, solids: floor.solids.length, walk: floor.walk.slice(), spawns: inst.spawns.length };
     const ok = PLACE[job.kind](q, job, inst, D, r);
     q.objects.forEach((o, i) => { o.i = i; });
     if (ok) { for (const s of inst.spawns.slice(mark.spawns)) floor.busy.push([s.x, s.z, 0.4]); out.push(q); continue; }
-    floor.busy.length = mark.busy; inst.spawns.length = mark.spawns;                 // no room for it in this cave: another job takes its place
+    // no room for it in this cave: another job takes its place, and nothing of this one stays behind
+    floor.busy.length = mark.busy; inst.spawns.length = mark.spawns;
+    if (floor.solids.length > mark.solids) { floor.solids.length = mark.solids; floor.walk.set(mark.walk); floor._open = floor._reach = null; }
   }
   return out;
 }
@@ -191,7 +196,7 @@ const rooms = (floor, type, act) => n => n.type === type && (act == null || n.ac
 function spot(floor, choices, seed, { solid = 0, clear = solid ? solid + 1.15 : 1.1, off = 0, apart = 5 } = {}) {
   for (const c of [clear, clear * 0.8]) for (const f of choices) {
     const [p] = Cave.pickSpots(floor, 1, { rooms: f, clear: c, seed, off, apart });
-    if (p) { if (solid) { Cave.addSolid(floor, { x: p.x, z: p.z, r: solid }); floor._reach = null; } return p; }
+    if (p) { if (solid) { Cave.addSolid(floor, { x: p.x, z: p.z, r: solid, job: true }); floor._reach = null; } return p; }
   }
   return null;
 }
@@ -268,11 +273,10 @@ const PLACE = {
   },
   hidden(q, job, inst, D, r) {
     const { floor } = inst, found = [], tries = shuffle(floor.rooms.filter(n => n.act > 0 && ['side', 'den', 'lair'].includes(n.type)), r);
-    for (const n of tries) { const w = wallSpot(floor, n, r, true); if (w) { found.push(w); break; } }
+    for (const n of tries) { const w = wallSpot(floor, n, r, true); if (w) { found.push(w); floor.busy.push([w.x, w.z, 1.4]); break; } }
     if (!found.length) return false;
-    for (const n of shuffle(floor.rooms.filter(m => m.type !== 'boss' && m.i !== found[0].room), r)) { if (found.length > 2) break; const w = wallSpot(floor, n, r, false); if (w) found.push(w); }
+    for (const n of shuffle(floor.rooms.filter(m => m.type !== 'boss' && m.i !== found[0].room), r)) { if (found.length > 2) break; const w = wallSpot(floor, n, r, false); if (w && found.every(b => Math.hypot(b.x - w.x, b.z - w.z) > 6)) { found.push(w); floor.busy.push([w.x, w.z, 1.4]); } }      // (kept free, or the next job puts something down on it)
     if (found.length < 3) return false;
-    for (const w of found) floor.busy.push([w.x, w.z, 1.4]);
     for (const w of shuffle(found, r)) put(q, w, { model: 'crack', label: job.label, verb: job.verb, nx: w.nx, nz: w.nz, wx: w.wx, wz: w.wz, ...(w.pocket ? { pocket: w.pocket } : {}) });
     q.secret = job.room; return true;
   },
@@ -304,7 +308,7 @@ function wallSpot(floor, n, r, deep) {
   }
   return null;
 }
-const addTable = (floor, [x, z]) => Cave.addSolid(floor, { x, z, r: 0.75 });                              // somebody's table, a kettle on it
+const addTable = (floor, [x, z]) => Cave.addSolid(floor, { x, z, r: 0.75, job: true });                              // somebody's table, a kettle on it
 /** Take the wall away: the pocket and its doorway become floor. Everybody in the group does this for themselves. */
 export function openPocket(inst, o) {
   const { floor } = inst, p = o.pocket; if (!p || p.open) return false; p.open = true;
@@ -352,7 +356,7 @@ export function applyQuestEvent(inst, ev) {
   if (q.kind === 'carry' || q.kind === 'return') {
     if (ev.t === 'lift' && !s.held) { s.held = ev.by || 'someone'; s.found = true; return out('lift'); }
     if (ev.t === 'drop' && s.held && Number.isFinite(ev.x) && Number.isFinite(ev.z)) { s.held = null; s.x = ev.x; s.z = ev.z; return out('drop'); }
-    if (ev.t === 'place' && s.held) { s.held = null; s.have = 1; return out('place'); }
+    if (ev.t === 'place' && s.held) { s.held = null; s.have = 1; if (ev.late) s.late = 1; return out('place'); }
   }
   if (ev.t === 'enter' && q.kind === 'hidden' && s.open) { s.have = 1; return out('enter'); }
   return null;
@@ -368,6 +372,8 @@ export function objectives(q, hands = null) {
   if (q.kind === 'hidden' && s.open) return [{ ...q.objects.find(o => o.pocket), x: q.objects.find(o => o.pocket).pocket.x, z: q.objects.find(o => o.pocket).pocket.z, label: 'The hidden room' }];
   return goalsOf(q).filter(o => !s.on[o.i]);
 }
+/** What is said when it is done. */
+export const endOf = q => q.state.late && q.late || q.done;
 export const progress = q => [Math.min(q.state.have, q.n), q.n];
 /** What the objectives panel says for it now. */
 export function line(q, hands = null) {

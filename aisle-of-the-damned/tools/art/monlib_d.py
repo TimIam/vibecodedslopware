@@ -367,15 +367,23 @@ def _eul(R, near=None):
     return math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)
 
 
-def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None, lim=None, hinge=None):
+def dangle(m, bones, end, freq=1.4, damp=0.22, hang=1.0, floor=None, drive=None, lim=None, hinge=None, yaw=None, plumb=None):
     """Hand a chain of bones (base first; end = rest position of the last one's tip) to the pendulum simulation.
     freq in Hz sets how stiffly it returns, damp 0..1, hang 1 = gravity decides where it rests, 0 = its parent does
     (a spring: an aerial, a tag on a wire). floor: tips never go under this height. drive(clip, t) -> Vector pushes it
     (wind, a cough of the engine). lim: most degrees a link may bend away from where its parent holds it. hinge: rest-space
-    axis of a rod it hangs from, so that it swings about that and never sideways."""
+    axis of a rod it hangs from, so that it swings about that and never sideways. yaw=(way it faces at rest, degrees): however it
+    is thrown about, that face never turns further than this from the front. plumb: most degrees it may swing off the way it
+    hangs at rest, whatever its parent does."""
     pts = [m.bones[b][0] for b in bones] + [V(end)]
     for i, b in enumerate(bones):
-        m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive, lim=lim, hinge=V(hinge).normalized() if hinge else None))
+        m.d['dangles'].append(dict(b=b, d0=pts[i + 1] - pts[i], f=freq * (1 + 0.12 * i), z=damp, hang=hang, floor=floor, drive=drive, lim=lim, hinge=V(hinge).normalized() if hinge else None, yaw=yaw, plumb=plumb))
+
+
+def come_to_rest(m, clip, bone, R, t0, t1):
+    """A dangling bone stops swinging and turns to world rotation R between t0 and t1 of a clip: a tag that ends up flat on
+    the floor, still on its string."""
+    m.d.setdefault('lay', {})[(clip, bone)] = (t0, t1, _rotm(R).to_quaternion())
 
 
 def plant_ik(m, thigh, shin, foot, bend=(0, -1, 0), clips=('idle', 'attack', 'hit', 'cast', 'rage'), move=None):
@@ -485,6 +493,8 @@ def _bake_motion(m):
                                     hx = Rp @ Rown @ q['hinge']; dd = dd - hx * (dd - d_spring).dot(hx); dd = dd.normalized() * L
                                 if q['lim'] and dd.angle(d_spring, 0.0) > rad(q['lim']):
                                     dd = d_spring.normalized().slerp(dd.normalized(), rad(q['lim']) / dd.angle(d_spring)) * L
+                                if q['plumb'] and dd.angle(q['d0'], 0.0) > rad(q['plumb']):
+                                    dd = q['d0'].normalized().slerp(dd.normalized(), rad(q['plumb']) / dd.angle(q['d0'])) * L
                                 x1 = piv + dd
                                 if q['floor'] is not None and x1.z < q['floor']:
                                     x1.z = q['floor']
@@ -499,6 +509,13 @@ def _bake_motion(m):
                                 s['x'] = x1
                             dirn = s['x'] - piv
                             Rw = d_spring.rotation_difference(dirn).to_matrix() @ Rp @ Rown
+                            if q['yaw']:
+                                fv = Rw @ V(q['yaw'][0]); ya = math.atan2(fv.x, -fv.y); cl = max(-rad(q['yaw'][1]), min(rad(q['yaw'][1]), ya))
+                                if abs(cl - ya) > 1e-5:
+                                    Rw = Matrix.Rotation(cl - ya, 3, 'Z') @ Rw
+                            ly = m.d.get('lay', {}).get((cname, b))
+                            if ly:                                         # see come_to_rest()
+                                kl = ease(seg((i - 1 + u) / (nfr - 1), ly[0], ly[1])); Rw = Rw.to_quaternion().slerp(ly[2], kl).to_matrix() if kl > 0 else Rw
                             s['hist'].append((Rw, piv.copy()))
                         out[b] = _eul(Rp.inverted() @ Rw)
                     if run == runs - 1 or (loop and i == 0) or not loop:
@@ -592,10 +609,19 @@ def rings(m, c, ax, prof, cols, col, bone, n=8, mat='srfw_iron', x=(1, 0, 0), sq
     return pc
 
 
+def prompt(fn, hit, hold, at=.17, till=.6, start=.14):
+    """The game deals its blow the moment an attack clip starts. Play fn so that its impact key (hit) falls at `at` of the clip:
+    the wind-up is a flinch, and the time it saves goes into the hold (hit..hold is stretched to at..till) and the recovery."""
+    def go(t):
+        return fn(start + (hit - start) * (t / at) if t < at else hit + (hold - hit) * (t - at) / (till - at) if t < till else hold + (1 - hold) * (t - till) / (1 - till))
+    return go
+
+
 def scatter2(m, targets, dur, extra=None, hop=0.05, g=2.0):
     """Death clip: every listed bone travels in WORLD space to (position, rotation) between t0 and t1 of the clip,
     falling like a weight (z eases with power g), then bounces once. targets: {bone: (pos, rot, t0, t1[, opts])};
-    opts: arc = height it is thrown to on the way, spin = degrees (x, y, z) unwound on the way, hop = its own bounce.
+    opts: then = (pos, rot, t0, t1): a second fall after it has landed, toppling like a tree with one small bounce,
+    arc = height it is thrown to on the way, spin = degrees (x, y, z) unwound on the way, hop = its own bounce.
     extra(t) -> pose on top, faded out as a bone starts to fall."""
     order = bone_order(m)
     quat = {b: _rotm(v[1]).to_quaternion() for b, v in targets.items()}
@@ -619,6 +645,9 @@ def scatter2(m, targets, dur, extra=None, hop=0.05, g=2.0):
                 wr = Quaternion().slerp(quat[b], ease(u)).to_matrix()
                 if o.get('spin') and 0 < u < 1:
                     wr = wr @ _rotm(tuple(q * u for q in o['spin']))       # whole turns, so it lands where it should
+                if o.get('then') and t > o['then'][2]:
+                    p2, r2, a2, b2 = o['then']; k = min(1.0, (t - a2) / (b2 - a2)) ** 2.4; bt = max(0.0, min(1.0, (t - b2) / .1)); k -= .075 * 4 * bt * (1 - bt)
+                    wr = wr.to_quaternion().slerp(_rotm(r2).to_quaternion(), k).to_matrix(); wp = wp.lerp(V(p2), k)
                 if x:
                     k = 1 - ease(min(1.0, u * 2)); wr = wr @ _rotm((x[3] * k, x[4] * k, x[5] * k)); wp = wp + Vector(x[0:3]) * k
                 loc = pr.inverted() @ (wp - pp) - rest
@@ -684,6 +713,15 @@ def txt(m, f, s, h, col, bone, mat='srfw_paint_worn', w=None, th=None, gap=0.32,
             out.append([tuple(a - d - n), tuple(b + d - n), tuple(b + d + n), tuple(a - d + n)])
         x0 += adv * k
     return flat(m, f, out, col, bone, mat, lift, fn) if out else None
+
+
+def word(m, f, s, h, col, bone, edge=None, w=None, th=None, mat='srfw_cloth', lift=.006, fat=.2):
+    """Letters you can read across a room: thick strokes with open counters, a contrasting edge behind them, on a surface
+    that does not chip (the wear belongs on the board, never on the word)."""
+    n = len(s); th = th or h * fat; full = (n * 1.4 - .4) * h / 1.5; k = min(1.0, (w or full) / full); th = min(th, h / 1.5 * k * .36)
+    if edge:
+        txt(m, f, s, h, edge, bone, mat=mat, lift=lift, w=w, th=th * 1.75, gap=.4)
+    txt(m, f, s, h, col, bone, mat=mat, lift=lift + .007, w=w, th=th, gap=.4)
 
 
 def haz(m, f, w, h, bone, a=C('#f2ae0c'), b=C('#1b1a1e'), sw=None, th=0.03, slant=1.0, base=True, mat='srfw_paint_worn', bevel=0.012):
@@ -850,6 +888,7 @@ def build_d(m, out_dir=OUT):
         gsize[g] = sum((max(v[i] for v in vs) - min(v[i] for v in vs)) ** 2 for i in range(3))
     tot = sum(gsize.values()) or 1
     verts, faces, wts, vtint, vglow, vfix, vcol = [], [], [], [], [], [], []
+    va = []                                                                # alpha per vertex: below 1 only in flames (js/fire-mat.js)
     fmat, fthr, fcol, fedge, fpiece = [], [], [], [], []
     matnames, matkey = [], []
 
@@ -876,6 +915,7 @@ def build_d(m, out_dir=OUT):
             C_ = [[x * gk for x in c] for c in C_]
         o = len(verts)
         verts += V_; vcol += C_; wts += W_; vglow += [gk is not None] * len(V_); vfix += N_; vtint += T_
+        va += [1.0] * len(V_)
         mi = mat_index(ps[0])
         for f in F_:
             faces.append([i + o for i in f]); fmat.append(mi); fthr.append(180); fcol.append(None); fedge.append(False); fpiece.append(ps[0])
@@ -884,6 +924,7 @@ def build_d(m, out_dir=OUT):
         glow = pc['mat'] in gl; gk = monlib.GLOW_BASE.get(pc['mat'], 1.0)
         verts += pc['v']; vcol += [[x * gk for x in c] for c in pc['vc']] if pc.get('vc') else [[x * gk for x in pc['col']]] * len(pc['v'])
         vtint += [m._tint_of(pc['col'], pc.get('tint'), pc['mat'], False)] * len(pc['v'])
+        va += pc.get('va') or [1.0] * len(pc['v'])
         wts += pc.get('w') or [{pc['bone']: 1.0} for _ in pc['v']]
         vglow += [glow] * len(pc['v']); vfix += pc.get('vn') or [None] * len(pc['v'])
         mi = mat_index(pc)
@@ -941,7 +982,7 @@ def build_d(m, out_dir=OUT):
         for li, vi in zip(p.loop_indices, p.vertices):
             col = fcol[pi] or vcol[vi]
             if vglow[vi]:
-                buf.append((li, col)); continue
+                buf.append((li, (col[0], col[1], col[2], va[vi]))); continue
             n = loopn[li]
             ck = (vi, fedge[pi], tuple(col), round(n.x, 2), round(n.y, 2), round(n.z, 2))
             c = cache.get(ck)
@@ -950,11 +991,11 @@ def build_d(m, out_dir=OUT):
             buf.append((li, c))
     flat = [0.0] * (4 * len(me.loops))
     for li, c in buf:
-        flat[4 * li:4 * li + 4] = [c[0], c[1], c[2], 1.0]
+        flat[4 * li:4 * li + 4] = [c[0], c[1], c[2], c[3] if len(c) > 3 else 1.0]
     ca.data.foreach_set('color', flat)
     me.color_attributes.active_color = ca; me.color_attributes.render_color_index = 0
     ta = me.attributes.new(name="_TINT", type='FLOAT', domain='POINT')
-    ta.data.foreach_set('value', [max(0.0, min(1.0, x)) for x in vtint])
+    ta.data.foreach_set('value', [a if g and a < 1 else 1.0 if g else max(0.0, min(1.0, x)) for x, g, a in zip(vtint, vglow, va)])      # flames send their alpha this way: Blender writes paint without it, _pack puts it back
     me.normals_split_custom_set([tuple(n) for n in loopn])
     ob = bpy.data.objects.new(m.name, me); scene.collection.objects.link(ob)
     arm = bpy.data.armatures.new(m.name + "_rig"); ao = bpy.data.objects.new(m.name + "_rig", arm)
@@ -1002,18 +1043,23 @@ def _pack(path):
     """Rewrite the GLB with byte normals (KHR_mesh_quantization, which three reads without a decoder) and byte weights."""
     data = open(path, 'rb').read()
     jl = struct.unpack_from('<I', data, 12)[0]; js = json.loads(data[20:20 + jl]); o = 20 + jl; b = data[o + 8:]
-    want = {}
+    want = {}; tint = {}
     for me in js['meshes']:
         for p in me['primitives']:
             for k, ai in p['attributes'].items():
-                if k in ('NORMAL', 'WEIGHTS_0'):
+                if k in ('NORMAL', 'WEIGHTS_0', 'COLOR_0'):
                     want[ai] = k
+            if js['materials'][p['material']]['name'].startswith('fire') and '_TINT' in p['attributes']:
+                tint[p['attributes']['COLOR_0']] = p['attributes']['_TINT']
     out = bytearray(); bvs = []
     def put(raw, **kw):
         while len(out) % 4:
             out.append(0)
         bvs.append(dict(buffer=0, byteOffset=len(out), byteLength=len(raw), **kw)); out.extend(raw); return len(bvs) - 1
     size = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}; cs = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
+    src_acc = {}
+    for i in tint.values():                                                # read before anything moves
+        a = js['accessors'][i]; bv = js['bufferViews'][a['bufferView']]; o_ = bv.get('byteOffset', 0) + a.get('byteOffset', 0); src_acc[i] = b[o_:o_ + 4 * a['count']]
     for i, a in enumerate(js['accessors']):
         bv = js['bufferViews'][a['bufferView']]; off = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
         n = a['count']; nb = size[a['type']] * cs[a['componentType']]; st = bv.get('byteStride') or nb
@@ -1025,6 +1071,14 @@ def _pack(path):
                 q += struct.pack('<4b', *[max(-127, min(127, int(round(x * 127)))) for x in fl[3 * k:3 * k + 3]], 0)
             a['componentType'] = 5120; a['normalized'] = True; a.pop('min', None); a.pop('max', None)
             a['bufferView'] = put(bytes(q), byteStride=4, target=34962)
+        elif want.get(i) == 'COLOR_0' and a['componentType'] == 5126 and a['type'] == 'VEC3':      # paint as 16-bit numbers, with alpha for what burns
+            fl = struct.unpack('<%df' % (3 * n), raw); ti = src_acc.get(tint.get(i)); q = bytearray(); al = [1.0] * n
+            if ti:
+                al = struct.unpack('<%df' % n, ti)
+            for k in range(n):
+                q += struct.pack('<4H', *[max(0, min(65535, int(round(x * 65535)))) for x in (*fl[3 * k:3 * k + 3], al[k])])
+            a['componentType'] = 5123; a['normalized'] = True; a['type'] = 'VEC4' if ti else 'VEC3'; a.pop('min', None); a.pop('max', None)
+            a['bufferView'] = put(bytes(q), byteStride=8, target=34962)
         elif want.get(i) == 'WEIGHTS_0' and a['componentType'] == 5126:
             fl = struct.unpack('<%df' % (4 * n), raw); q = bytearray()
             for k in range(n):

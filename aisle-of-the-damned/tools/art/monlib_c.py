@@ -513,6 +513,10 @@ def build_c(m, out_dir=OUT, keep_scene=False):
                                   export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_materials='EXPORT', export_normals=True, export_texcoords=False,
                                   export_attributes=True, export_cameras=False, export_lights=False, export_extras=False)
         _patch_anims(path, m)
+        if getattr(m, "patch", None):
+            m.patch(path)
+        if getattr(m, 'post', None):            # a model's own last word on the file, as in monlib_b
+            m.post(path)
         stats['kb'] = os.path.getsize(path) // 1024
     return stats
 

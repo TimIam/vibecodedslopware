@@ -1454,7 +1454,8 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
 /* <<< second art pass: end */
 
 /* Navigation and field guidance */
-#objectives { position:absolute; right:8px; top:230px; }
+#objectives { position:absolute; right:8px; top:230px; transition:opacity .4s; }
+body.shot #objectives { opacity:.12; }      /* the camera shows something for a moment (js/main.js: camFollow) */
 #objectives #tracker { position:static; max-height:calc(100vh / var(--ui) - 418px); min-height:0; overflow-y:auto; scrollbar-width:thin; pointer-events:auto; }
 #tracker button.quest-pin { display:block; width:100%; padding:4px 5px 5px; margin:4px 0 0; background:transparent; color:inherit; border:0; border-radius:5px; box-shadow:none; text-align:left; white-space:normal; font:inherit; text-shadow:inherit; }
 #tracker .quest-pin .t, #tracker .quest-pin .s { display:block; margin:0; }
@@ -1489,12 +1490,22 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
 .local-key { position:absolute; inset:auto 0 0; display:flex; justify-content:center; gap:clamp(6px,2vw,25px); flex-wrap:wrap; padding:6px 4px; background:#092328dc; color:white; font:700 13px/1.2 var(--f-cond); pointer-events:none; }
 .local-key span:nth-child(2) { color:#ffe167; } .local-key span:nth-child(3) { color:#ffc074; }
 .local-key span:nth-child(4) { color:#ff957a; } .local-key span:last-child { color:#74f3ff; }
-.local-tools { margin-top:10px; }
+.local-tools { margin-top:10px; } .cave-key { background:#1a0f06d8; }
 #map-readout { margin-right:auto; }
 .local-tools button { flex-shrink:0; }
 @media (max-height:620px) {
   #objectives #tracker { max-height:130px; }
 }
+
+/* ---- the camera from the ground (js/cam-input.js): the crosshair, and the pointer while it turns the view */
+#view.turning { cursor: grabbing; }
+.crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 2; color: #fff6dc; }
+.crosshair.on { opacity: .8; }
+.crosshair::before { content: ''; position: absolute; inset: 0; border: 1.5px solid currentColor; border-radius: 50%; opacity: .55; filter: drop-shadow(0 0 1px #000); transition: transform .12s; }
+.crosshair i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: currentColor; box-shadow: 0 0 2px 1px rgba(0,0,0,.65); }
+.crosshair.foe { color: #ff6a4c; opacity: 1; }
+.crosshair.foe::before { transform: scale(1.18); opacity: .95; }
+.crosshair.use { color: #ffd76a; opacity: 1; }
 
 /* The jobs of a dungeon (js/ui-dungeon-quests.js) */
 #dunjobs { position:absolute; left:50%; top:118px; translate:-50% 0; z-index:22; width:min(560px, calc(100% - 640px)); min-width:400px; padding:14px 18px 14px; color:#3a2814; font:500 13px/1.38 var(--f-ui); background:linear-gradient(#f7ecd0, #ead7ae); border-radius:8px; box-shadow:0 0 0 1px #2a1a0a, 0 0 0 4px #7a5227, 0 0 0 5px #2a1a0a, 0 14px 34px #000b; pointer-events:auto; animation:dunjobs .34s cubic-bezier(.2,1.2,.4,1); }

@@ -2,7 +2,7 @@
 // tools/art/quest_props.py, and a few of the scatter props), the people let out, what the hero carries, the marks over
 // what still wants doing. State comes from js/dungeon-quests.js, never the other way round: this file only looks.
 //
-//   const QV = createQuestView({ scene, G, spawn, release, camera, mode })
+//   const QV = createQuestView({ scene, G, spawn, release, camera, mode, sees })      (sees(x, z): can the camera see that spot? default: always)
 //   QV.sync(dt)       every frame, in any mode
 //   QV.bubbles()      [{ id, text, x, y, z }]  what the freed say        QV.info()  for tests
 import * as THREE from 'three';
@@ -37,6 +37,20 @@ function caveLit(mat, color) {
   if (!m) { m = mat.clone(); m.name = mat.name; if (color) m.color.copy(new THREE.Color(color)); m = caveMaterial(m); lit.set(k, m); }
   return m;
 }
+// The Freezer Aisle's walled-up doorway: the same courses laid in blocks of ice and snow. Stone and mortar take ice colours by
+// their lightness; the note pinned to the front and the light behind the cracks stay as they are.
+let frozen = null;
+function iceWall(list) {
+  if (frozen) return frozen;
+  const block = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16, metalness: 0.02, emissive: '#1d5f8c', emissiveIntensity: 0.32, flatShading: true }), snow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  const deep = new THREE.Color('#3d86b8'), pale = new THREE.Color('#d9f1ff'), white = new THREE.Color('#dcebf5'), c = new THREE.Color();
+  return frozen = list.map(p => {
+    if (p.glow) return p;
+    const stone = p.src?.name?.startsWith('srf_'), geometry = p.geometry.clone(), at = geometry.attributes.position, from = geometry.attributes.color, out = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) { c.fromBufferAttribute(from, i); const l = Math.min(1, Math.sqrt(c.r * 0.3 + c.g * 0.59 + c.b * 0.11) * 1.25); if (stone) c.lerpColors(deep, pale, l * l); else if (at.getZ(i) < 0.24) c.copy(white); c.toArray(out, i * 3); }
+    geometry.setAttribute('color', new THREE.BufferAttribute(out, 3)); return { ...p, geometry, material: stone ? block : snow };
+  });
+}
 const canvas = (n, draw) => { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 let T = null;
 function art() {
@@ -54,7 +68,7 @@ function art() {
   return T = { soft, ring, todo: tag('#ffd34a', '#fff3c0', '#4a2c08', '!'), done: tag('#59c96a', '#d8ffd0', '#0f3a16', 'v') };
 }
 
-export function createQuestView({ scene, G, spawn, release, camera, mode }) {
+export function createQuestView({ scene, G, spawn, release, camera, mode, sees = () => true }) {
   let run = null, root = null, items = [], folk = [], bursts = [], hand = null, bonus = null, parts = null, clock = 0;
   const v3 = new THREE.Vector3();
   const sprite = (map, color, size, add) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, toneMapped: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); s.scale.setScalar(size); return s; };
@@ -79,7 +93,8 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
     g.position.set(o.x, 0, o.z); g.rotation.y = o.nx != null ? Math.atan2(o.nx, o.nz) : Math.max(-0.8, Math.min(0.8, toMid));      // turned to the room, and never its back to the classic camera
     if (o.nx != null) g.position.set(o.wx + o.nx * 0.24, 0, o.wz + o.nz * 0.24);
     const body = it.body = new THREE.Group(); g.add(body);
-    for (const n of L.kit || []) body.add(kit(n, { scale: L.s || 1, color: o.model === 'cage' ? '#' + new THREE.Color(o.color).lerp(new THREE.Color('#fff'), 0.55).getHexString() : null }));
+    if (o.model === 'crack' && run.inst.id === 'dun_freezer_aisle') body.add(meshes(iceWall(parts.kit.get('q_crack'))));
+    else for (const n of L.kit || []) body.add(kit(n, { scale: L.s || 1, color: o.model === 'cage' ? '#' + new THREE.Color(o.color).lerp(new THREE.Color('#fff'), 0.55).getHexString() : null }));
     for (const [n, s] of L.atlas || []) body.add(atlas(n, s));
     body.traverse(m => { if (m.userData.glow) it.glow.push(...m.userData.glow); });
     if (L.door) { it.door = kit('q_cage_door'); it.door.position.set(-0.7, 0.06, 0.76); g.add(it.door); }
@@ -174,15 +189,16 @@ export function createQuestView({ scene, G, spawn, release, camera, mode }) {
     for (const q of G.dq.quests()) for (const o of Q.objectives(q, hands?.q)) want.add(q.id + ':' + o.i);
     for (const it of items) {
       const { q, o, g, L } = it, s = q.state; let x = o.x, z = o.z;
-      if (o.role === 'item') { const p = s.done ? q.objects.find(b => b.role === 'place') : Q.itemAt(q); x = p.x; z = p.z; g.position.x = x; g.position.z = z; g.visible = !s.held; if (s.done && !it.home) home(it); }
-      const d = Math.hypot(x - h.x, z - h.z), near = d < FAR; if (o.role !== 'item') g.visible = near;
+      if (o.role === 'item') { const p = s.done ? q.objects.find(b => b.role === 'place') : Q.itemAt(q); x = p.x; z = p.z; g.position.x = x; g.position.z = z; g.visible = !s.held && sees(x, z); if (s.done && !it.home) home(it); }
+      const d = Math.hypot(x - h.x, z - h.z), near = d < FAR, shown = near && sees(x, z); if (o.role !== 'item') g.visible = shown;
+      if (it.casts !== d < 13) { it.casts = d < 13; g.traverse(m => { if (m.isMesh) { m.userData.throws ??= m.castShadow; m.castShadow = it.casts && m.userData.throws; } }); }      // far off, nobody misses its shadow, and it costs as much as the thing
       const on = !!s.on[o.i] || (o.role === 'item' && s.done) || (o.role === 'place' && s.done), fresh = on && !it.done && it.t > 0; it.t += dt;
       if (fresh) { burst(x, o.small ? 0.5 : 1.3, z, L.fire ? '#cfd8dc' : '#ffe08a', 22, L.fire ? { add: false, up: 2.2, size: 0.7, life: 1.6 } : {}); it.pop = 1; }
       it.done = on;
-      if (q.kind === 'gather') { if (on) { it.pop = Math.max(0, (it.pop || 0) - dt * 2.4); g.visible = near && it.pop > 0; it.body.position.y = (1 - it.pop) * 1.2; it.body.scale.setScalar(Math.max(0.01, it.pop)); } else { it.body.position.y = 0.04 + 0.05 * pulse; it.body.rotation.y += dt * 0.5 * (o.model === 'spore' ? 0 : 1); } }
+      if (q.kind === 'gather') { if (on) { it.pop = Math.max(0, (it.pop || 0) - dt * 2.4); g.visible = shown && it.pop > 0; it.body.position.y = (1 - it.pop) * 1.2; it.body.scale.setScalar(Math.max(0.01, it.pop)); } else { it.body.position.y = 0.04 + 0.05 * pulse; it.body.rotation.y += dt * 0.5 * (o.model === 'spore' ? 0 : 1); } }
       if (it.door) { const c = G.dq.channel(); it.open += ((on ? 1 : 0) - it.open) * Math.min(1, dt * 5); it.door.rotation.y = -1.9 * it.open + (c && c.q === q.id && c.o === o.i ? Math.sin(clock * 38) * 0.03 : 0); if (on && it.person) letOut(it); }
       if (it.ice) { it.open += ((on ? 1 : 0) - it.open) * Math.min(1, dt * 1.7); it.ice.visible = it.open < 0.97; it.ice.scale.set(1 - it.open * 0.35, 1 - it.open, 1 - it.open * 0.35); if (on && it.person) { burst(o.x, 1.2, o.z, '#a8e4ff', 26, { add: true, up: 2 }); letOut(it); } }
-      if (it.person) { it.person.visible = near; if (it.ice) it.person.userData.frozen = true; }
+      if (it.person) { it.person.visible = shown; if (it.ice) it.person.userData.frozen = true; }
       if (it.part) {
         it.open += ((on ? 1 : 0) - it.open) * Math.min(1, dt * 5);
         if (L.turn) { it.part.rotation.y = it.open * 4.2; it.part.position.y = L.at[1] - it.open * 0.1; } else { const out = L.slide < 0 ? 1 - it.open : it.open; it.part.position.z = L.at[2] + Math.abs(L.slide) * out; }
