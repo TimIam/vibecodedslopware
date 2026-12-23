@@ -102,9 +102,10 @@ RIG.clear = (x0, y0, z0, x1, y1, z1) => {
   const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.3));
   // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
   const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0), flat = cave?.screens?.filter(p => Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < 9) || [];      // shelves in rows are, too, but never nearer than over the shoulder
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
+    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H && !out(x, z)) return (i - 1) / n;
   }
   return 1;
 };
@@ -458,7 +459,7 @@ function camFollow(dt, snap) {
   if (!G.hero) return;
   const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
   const h = G.hero;
-  camFrame = fightFrame() || (G.mode === 'dungeon' && env.S.cave?.shot) || null;      // (a room may ask to be looked at as you come in)
+  camFrame = (G.mode === 'dungeon' && env.S.cave?.shot) || fightFrame();      // (a room may ask to be looked at as you come in, whoever wakes up in it)
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
   if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
   const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * (h.scale || 1);
