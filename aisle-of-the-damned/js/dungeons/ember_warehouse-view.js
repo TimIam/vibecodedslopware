@@ -179,6 +179,8 @@ function mats(ctx) {
     steel: make('steel', 'iron', '', steel, { metalness: 0.35 }), gate: make('gate', 'iron', 'post', steel, { metalness: 0.35, transparent: true }), steelT: make('steel', 'iron', 'tall', steel, { metalness: 0.35 }), steelP: make('steel', 'iron', 'post', steel, { metalness: 0.35 }), steelL: make('steel', 'iron', 'load', steel, { metalness: 0.35 }), steelW: make('steel', 'iron', 'wall', steel, { metalness: 0.35 }), steelH: make('steel', 'iron', 'hang', steel, { metalness: 0.35 }),
     wood: make('wood', 'timber', '', wood), woodT: make('wood', 'timber', 'tall', wood), woodW: make('wood', 'timber', 'wall', wood),
     slag: make('slag', 'stone_smooth', '', heat(rock, '0.72')), rubble: make('rubble', 'stone_smooth', '', { light: bounce }), rockW: make('basalt', 'stone_smooth', 'wall', heat(rock, '0.5')),
+    // a gate whose beam and teeth thin out (uGate) while they hang between the hero and a camera on the ground
+    gated: uGate => make('gated', 'iron', 'tall', { ...steel, uniforms: { uGate }, pars: GLSL_IN(false) + '\nuniform float uGate;\n', fragment: FADE + 'if (vCave.y > 2.4 && uGate < 0.98 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uGate) discard;' }, { metalness: 0.35 }),
     roof: make('steel', 'iron', 'roof', { light: ROOFLIGHT }, { metalness: 0.15 }),
   };
 }

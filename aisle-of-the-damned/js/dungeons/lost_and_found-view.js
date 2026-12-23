@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { sample, gradient, segDist } from '../cave.js';
 import { rng } from '../rng.js';
+import { thinner } from '../cave-bits.js';
 import { anchorsOf } from './lost_and_found.js';
 import * as K from './lost_and_found-kit.js';
 const { mat, make, C, DYES, WARM } = K, TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };

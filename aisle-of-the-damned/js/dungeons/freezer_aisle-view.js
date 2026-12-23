@@ -309,8 +309,10 @@ function door(ctx, d) {
     vertex: `vSt = vec3(uv, color.r); { float t = uv.y; vec2 c = instanceMatrix[3].xz + (mat3(instanceMatrix) * vec3(color.g, 0.0, 0.0)).xz, h = uHero.xy - c, ax = (mat3(instanceMatrix) * vec3(1.0, 0.0, 0.0)).xz, az = (mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0)).xz; float near = smoothstep(1.5, 0.35, length(h)), s = dot(h, ax) > 0.0 ? -1.0 : 1.0, w = sin(uTimeC * (0.8 + color.r * 0.7) + color.r * 30.0) * 0.06 + sin(uTimeC * 2.3 + color.g * 2.0) * 0.02;
       transformed.z += (w - dot(h, az) * near * 0.7) * t * t; transformed.x += s * near * 0.75 * t; transformed.y += near * 0.3 * t; }` }, { transparent: true, depthWrite: false, side: THREE.DoubleSide });
   const o = [...ctx.instances('door', [part(ctx, g.frame, m.tall)], at), ...ctx.instances('door', [part(ctx, g.top, top), ...g.signs.map(s => part(ctx, s, sign, { cast: false })), thru(ctx, g.strips, strips, 3)], at)];
+  // from the ground the frame's head and the strips thin out while they hang between him and the camera (the jambs stay)
+  const aside = thinner({ position: d, rotation: { y: d.rot } }, [d.w / 2 + 0.5, 0, d.boss ? 5.2 : 3.9, -0.35, 0.35], [{ userData: {} }]);
   let was = -1;      // it goes in a moment, it never stays half gone: from above it is a plank in the air when seen end on, and in the way when he is under it
-  return { update(time, dt, hero, above) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, c = caveU.uCam.value, to = !above || (near > (fade.value > 0.5 ? 4.4 : 5.2) && Math.abs(Math.cos(d.rot) * c.x - Math.sin(d.rot) * c.y) < 0.92) ? 1 : 0, k = was = was < 0 || !above ? to : clamp(was + Math.sign(to - was) * Math.min(Math.abs(to - was), (dt || 0) * 4), 0, 1);
+  return { update(time, dt, hero, above, camera) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, c = caveU.uCam.value, to = (near > (fade.value > 0.5 ? 4.4 : 5.2) && Math.abs(Math.cos(d.rot) * c.x - Math.sin(d.rot) * c.y) < 0.92) ? 1 : 0, k = was = !above ? aside(dt, hero, camera, false) : was < 0 ? to : clamp(was + Math.sign(to - was) * Math.min(Math.abs(to - was), (dt || 0) * 4), 0, 1);
     fade.value = k; for (let i = 1; i < o.length; i++) o[i].visible = k > 0.01; o[1].castShadow = !above; } };
 }
 
