@@ -176,9 +176,10 @@ function lintFuzz(o, h, i) {            // the same skin a little further out, w
   m.onBeforeCompile = s => {
     s.vertexShader = after(after(after(s.vertexShader, 'common', VERT[0]), 'begin_vertex', `transformed += normal * ${h.toFixed(4)};`), 'skinning_vertex', VERT[1]);
     s.fragmentShader = after(after(s.fragmentShader, 'common', VERT[0] + NOISE + LINT), 'color_fragment', `
-      { vec3 w; vec4 k = skLint(vSkP * ${(1 + 0.13 * i).toFixed(2)} + ${(i * 3.7).toFixed(1)}, w); float g = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
-        if (max(k.x * 0.75, 0.9 * skN(vSkP * 60.0)) < ${(0.70 + 0.10 * i).toFixed(2)} - 0.30 * smoothstep(0.25, 0.95, g)) discard;
-        diffuseColor.rgb = diffuseColor.rgb * (1.05 + 0.35 * k.z) + ${(0.03 + 0.03 * i).toFixed(2)}; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0;');
+      { vec3 p = vSkP + 0.02 * vec3(skN(vSkP * 21.0), skN(vSkP * 21.0 + 9.0), skN(vSkP * 21.0 + 31.0)); float g = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), px = min(length(dFdx(vSkP)), length(dFdy(vSkP)));
+        float n = 0.62 * skN(p * vec3(24.0, 24.0, 15.0) + ${(i * 3.7).toFixed(1)}) + 0.38 * skN(p * vec3(58.0, 58.0, 34.0) + 5.0);      // long soft tufts, not single hairs: a hair is thinner than a pixel and breaks into dashes
+        if (n < ${(0.52 + 0.09 * i).toFixed(2)} + 0.55 * (1.0 - smoothstep(0.35, 0.92, g)) + smoothstep(0.004, 0.009, px)) discard;      // gone before a tuft is a pixel and a half wide
+        diffuseColor.rgb *= ${(0.84 - 0.08 * i).toFixed(2)} * (0.8 + 0.4 * n); }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0;');
   };
   m.customProgramCacheKey = () => 'lintfuzz' + i;
   const f = o.clone(); f.material = m; f.name = o.name + '_fuzz'; f.castShadow = false; f.receiveShadow = true; f.userData.noPortrait = false; if (o.isSkinnedMesh) f.bind(o.skeleton, o.bindMatrix); o.parent.add(f);
