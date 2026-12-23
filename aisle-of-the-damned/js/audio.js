@@ -200,11 +200,21 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     [/Other Rock slides back/, () => { play('victory', { delay: 1.2 }); E.duck(0.3, 3.4, 2); }], [/dragged out of the clearing/, 'ui_error'],
   ];
   function logLine(l) {
+    if (l.pressed) return;                       // a skill that is not ready: heard as a press (refused), not as an error
     const m = String(l.msg || '');
     for (const [re, what] of LOG) if (re.test(m)) { if (typeof what === 'string') play(what); else what(m); return; }
     if (l.kind === 'quest' && /\d+\/\d+$/.test(m)) play('quest_tick');
     else if (l.kind === 'warn' && m.length < 60) play('ui_error');
     else if (l.kind === 'chat') play('chat');
+  }
+  // A press on something that is not ready sounds exactly like a press on something that is. The click on a button is
+  // already heard (hooks), and a held key does not rattle.
+  function refused() {
+    const n = G.refusals || 0, now = performance.now();
+    if (n === S.refusals) return;
+    const first = S.refusals === undefined; S.refusals = n;
+    if (first || now - (S.pressT || -1e9) < 200) return;
+    S.pressT = now; play('ui_click');
   }
   function log() {
     const L = G.log; if (!L || !L.length) return;
@@ -383,7 +393,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     const safe = f => ev => { try { f(ev); } catch { } };
     const unlock = () => { if (E.unlock()) volumes(); };
     for (const t of ['pointerdown', 'keydown', 'touchstart']) addEventListener(t, unlock, { capture: true, passive: true });
-    document.addEventListener('click', safe(ev => { const t = ev.target.closest?.(CLICK); if (!t || t.disabled || t.classList.contains('x')) return; play(t.id === 'join' ? 'ui_confirm' : 'ui_click'); }), true);
+    document.addEventListener('click', safe(ev => { const t = ev.target.closest?.(CLICK); if (!t || t.disabled || t.classList.contains('x')) return; S.pressT = performance.now(); play(t.id === 'join' ? 'ui_confirm' : 'ui_click'); }), true);
     document.addEventListener('mouseover', safe(ev => { const t = ev.target.closest?.('button, .card-opt, .slot, .recipe, .islot.has, .gs'); if (!t || t === S.hover || t.disabled) return; S.hover = t; play('ui_hover'); }), true);
     document.addEventListener('mouseout', safe(ev => { if (S.hover && !S.hover.contains(ev.relatedTarget)) S.hover = null; }), true);
     document.addEventListener('dragstart', safe(() => play('ui_pick')), true);
@@ -408,7 +418,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     if (G.mode !== 'title' && h && w && w.ents) {
       if (w !== S.world) { S.world = w; S.age = 0; S.aggro.clear(); S.ground.clear(); S.seenT = G.fx && G.fx.length ? G.fx[G.fx.length - 1].t : S.seenT; S.gAcc = 0; S.gx = S.gz = 1e9; }
       S.age += dt;
-      events(); log(); feet(dt); world(dt); till(); hero(dt);
+      events(); refused(); log(); feet(dt); world(dt); till(); hero(dt);
     }
     score(dt);
     M.tick();
