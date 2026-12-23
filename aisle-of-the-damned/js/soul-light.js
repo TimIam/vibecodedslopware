@@ -22,7 +22,7 @@ const HOOK = {
           vEdge = 1.0;
         #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEdge;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= smoothstep( 0.0, 0.7, vEdge );');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.a *= smoothstep( 0.0, 0.45, vEdge );');
   },
 };
 function dress(mat) {
