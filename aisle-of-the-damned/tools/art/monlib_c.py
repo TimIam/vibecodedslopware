@@ -515,6 +515,8 @@ def build_c(m, out_dir=OUT, keep_scene=False):
         _patch_anims(path, m)
         if getattr(m, "patch", None):
             m.patch(path)
+        if getattr(m, 'post', None):            # a model's own last word on the file, as in monlib_b
+            m.post(path)
         stats['kb'] = os.path.getsize(path) // 1024
     return stats
 

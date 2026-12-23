@@ -117,9 +117,9 @@ def knit(m, pts, rad, wales, rows, colf, wf, mat='srfw_cloth', x0=(1, 0, 0), rel
     return pc
 
 
-def ghostly(path, prefix, full, col):
+def ghostly(path, prefix, full, col, hot=None):
     """Make the parts whose material starts with prefix see-through in the finished file: how brightly a vertex was painted
-    (against full) becomes its alpha, the paint itself becomes col. Three draws a VEC4 COLOR_0 on a BLEND material that way."""
+    (against full) becomes its alpha, the paint itself becomes col; paint brighter than full runs from col to hot. Three draws a VEC4 COLOR_0 on a BLEND material that way."""
     data = open(path, 'rb').read(); jl = struct.unpack_from('<I', data, 12)[0]; js = json.loads(data[20:20 + jl]); bl = struct.unpack_from('<I', data, 20 + jl)[0]; out = bytearray(data[28 + jl:28 + jl + bl])
     for me in js['meshes']:
         for p in me['primitives']:
@@ -128,6 +128,8 @@ def ghostly(path, prefix, full, col):
                 continue
             a = js['accessors'][p['attributes']['COLOR_0']]; bv = js['bufferViews'][a['bufferView']]
             c = np.frombuffer(bytes(out), '<f4', a['count'] * 3, bv.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, 3); q = np.zeros((len(c), 4), '<f4'); al = np.clip(c.max(1) / full, 0, 1); q[:, :3] = np.array(col) * GLOW_BASE['lamp']; q[:, 3] = al
+            if hot:
+                k = np.clip((c.max(1) / full - 1) / 0.42, 0, 1)[:, None]; q[:, :3] = q[:, :3] * (1 - k) + np.array(hot, '<f4') * k
             while len(out) % 4:
                 out.append(0)
             js['bufferViews'].append(dict(buffer=0, byteOffset=len(out), byteLength=q.nbytes)); out += q.tobytes()
@@ -211,14 +213,14 @@ def check(m, grips, soles, speed, floor=0.035):
             q = posed(c, i, n)
             for a, b_, x in grips:
                 worst[c] = max(worst.get(c, 0), (at_(q, a, x) - at_(q, b_, x)).length)
-    dur = m.clips['move'][0]; n = _clip_frames(dur, 30); slip = {}; lows = {}
+    dur = m.clips['move'][0]; n = _clip_frames(dur, 30); slip = {}; lows = {}; down = {}
     for b_, pts in soles.items():
         w = [[at_(posed('move', i, n), b_, x) for x in pts] for i in range(n)]; run = 0; most = 0; lows[b_] = min(p.z for r_ in w for p in r_)
         for i in range(1, n):
             k = min(range(len(pts)), key=lambda k: w[i][k].z + w[i - 1][k].z); a, c = w[i - 1][k], w[i][k]
             run = run + math.hypot(c.x - a.x, c.y - a.y - speed * dur / (n - 1)) if max(a.z, c.z) < floor else 0; most = max(most, run)
-        slip[b_] = most
-    print('MON check %s  grip %s  slip per step %s  lowest %s' % (m.name, {k: round(v, 3) for k, v in worst.items()}, {k: round(v, 3) for k, v in slip.items()}, {k: round(v, 3) for k, v in lows.items()}))
+        slip[b_] = most; down[b_] = sum(min(p.z for p in r_) < floor for r_ in w)
+    print('MON check %s  grip %s  slip per step %s  lowest %s  frames down %s of %d' % (m.name, {k: round(v, 3) for k, v in worst.items()}, {k: round(v, 3) for k, v in slip.items()}, {k: round(v, 3) for k, v in lows.items()}, down, n))
     if max(list(worst.values()) + [0]) > 0.08 or max(slip.values()) > 0.10:
         raise RuntimeError(m.name + ': something came apart or a foot slides, see the line above')
 
@@ -336,13 +338,13 @@ def boss_odd_sock(m):
     knit(m, jp, [0.62, 0.74, 0.78, 0.70, 0.42, 0.05], 20, 17, jcol, JW, relief=0.03, shape=jshape)
     m.ball(O(0, -0.40, 2.19), (0.52, 0.48, 0.07), DARK, 'jaw', mat='srfw_cloth', sub=1, rot=(23, 0, 0))                 # (and the chest under it stays out of sight)
     m.ball(O(0, -0.02, 2.78), (0.70, 0.38, 0.38), DARK, 'head', mat='srfw_cloth', sub=1)
-    PLUM, MAROON = C('#3c1030'), C('#8e2440'); v, f, vc, NU, NV = [], [], [], 10, 13                          # its tongue: a long one, creased, wet along the edge with the cold light
+    PLUM, MAROON = C('#3c1030'), C('#8e2440'); v, f, vc, NU, NV = [], [], [], 8, 12                          # its tongue: a long one, creased, wet along the edge with the cold light
     for j in range(NV + 1):
         t = j / NV; y = -0.06 - 1.20 * t; z = 2.385 - 0.33 * t - 0.22 * t * t + 0.10 * math.sin(math.pi * t) + 0.09 * max(0, t - 0.72) / 0.28; wd = 0.40 * (1 - t ** 5) ** 0.5 * (0.86 + 0.20 * math.sin(math.pi * t)) + 0.004
         for i in range(NU + 1):
             u = 2 * i / NU - 1; k = abs(u); v.append(O(u * wd, y - 0.05 * (1 - u * u) * t, z - 0.10 * k ** 3 - 0.055 * math.exp(-(u / 0.16) ** 2) * (1 - t ** 4))); c = mix(PLUM, MAROON, ease(t * 1.1) * (1 - 0.35 * k)); c = mix(c, DARK, 0.70 * math.exp(-(u / 0.13) ** 2)); vc.append(mix(c, GHOST, 0.42 * ease((k - 0.66) / 0.34) + 0.25 * ease((t - 0.90) / 0.1)))
     f = [(j * (NU + 1) + i, (j + 1) * (NU + 1) + i, (j + 1) * (NU + 1) + i + 1, j * (NU + 1) + i + 1) for j in range(NV) for i in range(NU)]; f = f if (v[NU + 2] - v[0]).cross(v[1] - v[0]).z < 0 else [q[::-1] for q in f]
-    if (v[f[60][1]] - v[f[60][0]]).cross(v[f[60][2]] - v[f[60][0]]).z < 0:
+    if (v[f[44][1]] - v[f[44][0]]).cross(v[f[44][2]] - v[f[44][0]]).z < 0:
         f = [q[::-1] for q in f]
     raw(m, v, f, MAROON, 'jaw', 'gloss', 180, vc=vc, aok=0.25)
     for sx, r in ((0.23, 0.165), (-0.21, 0.130)):                                                        # it has always been in there
@@ -372,7 +374,7 @@ def boss_odd_sock(m):
     TR = []                                                                                             # tears: they gather under a button, slide, and let go when it sobs
     for i, (p, L, z_) in enumerate(((lo(e0, d0, R0, 0.15), 0.34, 1.0), (lo(e0, d0, R0, -0.08), 0.20, 0.68), (lo(e1, d1, R1, -0.06), 0.28, 1.0))):
         q = p + V((0.02 * (1 - i), -0.07, -L)); m.bone('tr%d' % i, q, 'head'); TR.append(('tr%d' % i, L)); pr = [(0, -0.100), (0.040, -0.090), (0.068, -0.058), (0.074, -0.018), (0.060, 0.030), (0.036, 0.078), (0.014, 0.125), (0, 0.160)]
-        pc = m.lathe([(a * z_, b_ * z_) for a, b_ in pr], VEIL, 'tr%d' % i, base=q, n=12, mat='lamp', thr=180); pc['vc'] = [tuple(x * 0.92 for x in VEIL)] * len(pc['v'])
+        pc = m.lathe([(a * z_, b_ * z_) for a, b_ in pr], VEIL, 'tr%d' % i, base=q, n=10, mat='lamp', thr=180); pc['vc'] = [tuple(x * 0.92 for x in VEIL)] * len(pc['v'])
         m.lathe([(a * z_ * 0.50, b_ * z_ * 0.50 - 0.022 * z_) for a, b_ in pr[::2] + pr[-1:]], GHOST, 'tr%d' % i, base=q + V((0.008, -0.03, 0)) * z_, n=8, mat='glow', thr=180)
         pc = m.tube([p, p.lerp(q, 0.5) + V((0, -0.025, 0)), q + V((0, 0, 0.05))], [0.010, 0.013, 0.016], VEIL, 'head', fuse=None, mat='lamp', n=5, sub=2); pc['vc'] = [tuple(x * (0.12 + 0.45 * min(1, (p - v).length / L)) for x in VEIL) for v in pc['v']]
     # a peg nobody took off
@@ -522,7 +524,7 @@ def boss_odd_sock(m):
     def attack(t):                                         # rears back with its mouth wide, comes in level, and shuts it on you
         w = bump(t, 0.0, 0.12, 0.27); k = seg(t, 0.12, 0.30) * (1 - seg(t, 0.52, 1.0)); op = seg(t, 0.0, 0.12) * (1 - seg(t, 0.29, 0.36)); sh = seg(t, 0.29, 0.36) * (1 - seg(t, 0.49, 0.66)); ch = bump(t, 0.35, 0.39, 0.49)
         return merge({'body': T(0, 0.26 * w - 1.50 * k, 0.16 * w - 0.17 * k, -9 * w + 14 * k), 'chest': R(-12 * w + 10 * k), 'neck': R(-12 * w + 4 * k - 5 * ch), 'head': P(rot=(-18 * w - 14 * k + 21 * sh, 0, 7 * ch), s=(1 + 0.08 * ch, 1 + 0.02 * ch, 1 - 0.10 * ch)), 'jaw': P(rot=(27 * op - 47 * sh, 0, 0), s=(1, 1 - 0.10 * sh, 1)), 'cuff': R(8 * w + 8 * k), 'hem': R(8 * w + 14 * k),
-                      'armL': R(-34 * w - 4 * k, -18 * w - 8 * k, 16 * w - 4 * k), 'armR': R(-34 * w - 14 * k, 18 * w + 8 * k, -16 * w + 4 * k), 'foreL': R(0, 0, -12 * k), 'foreR': R(0, 0, 12 * k), 'nipL': R(34 * op - 20 * sh), 'nipR': R(34 * op - 20 * sh), 'btnL': P(s=1 + 0.06 * op)}, loose(t, 2, 6 * k, 34 * k), brow(max(w, k)), {'orb': R(0, 0, 70 * k)}, OFF)
+                      'armL': R(-34 * w - 4 * k, -18 * w - 8 * k, 16 * w - 4 * k), 'armR': R(-34 * w - 14 * k, 18 * w + 8 * k, -16 * w + 4 * k), 'foreL': R(0, 0, -12 * k), 'foreR': R(0, 0, 12 * k), 'nipL': R(34 * op - 20 * sh), 'nipR': R(34 * op - 20 * sh), 'btnL': P(s=1 + 0.06 * op)}, loose(t, 2, 6 * k, 34 * k), brow(max(w, k)), {'o%d' % i: T(1.7 * max(w, k) * math.cos(math.tau * i / 6), 0, 0.2 * k, 20 * k, 0, 0) for i in range(6)}, OFF)            # the stray ones get out of the way of the mouth
 
     def hit(t):
         k = bump(t, 0, 0.22, 1.0)
