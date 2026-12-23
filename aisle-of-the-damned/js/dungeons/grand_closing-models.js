@@ -251,11 +251,16 @@ export function neon(lines, h, { gone = -1, gap = 0.26, lead = 1.28, col = '#ff2
   const k = new Kit(), cells = []; let i = 0; const Hh = h * (1 + (lines.length - 1) * lead); let W = 0;
   lines.forEach((t, li) => { const w = [...t].reduce((a, c) => a + width(c) + gap, -gap) * h; W = Math.max(W, w); let x = -w / 2; const y = Hh / 2 - h - li * lead * h;
     for (const c of t) { if (i !== gone) for (const s of G[c] || []) { const g = curve(s, h);
-      if (back) k.geo(new THREE.TubeGeometry(g, s.length * 4, h * 0.125, 5), '#2a1412', { at: [x, y, -h * 0.07], s: [1, 1, 0.45], m: [0.5, 0.3, 0.0], letter: i + 20, shade: 0.2 }); k.geo(new THREE.TubeGeometry(g, s.length * 7, h * r, 5), cols?.[li] || col, { at: [x, y, h * 0.05], m: [0.3, 0, 1], letter: i, shade: 0 }); }
+      if (back) k.geo(bent(g, h * 0.125), '#2a1412', { at: [x, y, -h * 0.07], s: [1, 1, 0.45], m: [0.5, 0.3, 0.0], letter: i + 20, shade: 0.2 }); k.geo(bent(g, h * r), cols?.[li] || col, { at: [x, y, h * 0.05], m: [0.3, 0, 1], letter: i, shade: 0 }); }
       if (c !== ' ') { cells.push({ x: x + width(c) * h / 2, y: y + h / 2, w: width(c) * h, h, i, c }); i++; } x += (width(c) + gap) * h; } });
   return { geometry: k.done(), w: W, h: Hh, cells };
 }
-function curve(pts, h) { const q = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], p = pts[i - 1], n = pts[i + 1], V = (x, y) => new THREE.Vector3(x * h, y * h, 0); if (!p || !n) { q.push(V(...a)); continue; } const m = (o, t) => V(a[0] + (o[0] - a[0]) * t, a[1] + (o[1] - a[1]) * t), f = o => Math.min(0.4, 0.07 / Math.hypot(o[0] - a[0], o[1] - a[1])); q.push(m(p, f(p)), m(n, f(n))); } const path = new THREE.CurvePath(); for (let i = 1; i < q.length; i++) path.add(new THREE.LineCurve3(q[i - 1], q[i])); return path; }
+function curve(pts, h) { const q = []; for (let i = 0; i < pts.length; i++) { const a = pts[i], p = pts[i - 1], n = pts[i + 1], V = (x, y) => [x * h, y * h]; if (!p || !n) { q.push(V(...a)); continue; } const m = (o, t) => V(a[0] + (o[0] - a[0]) * t, a[1] + (o[1] - a[1]) * t), f = o => Math.min(0.4, 0.07 / Math.hypot(o[0] - a[0], o[1] - a[1])); q.push(m(p, f(p)), m(n, f(n))); } return q; }
+/** A five-sided tube along points in the plane, mitred at the bends (three's own tube measures the whole path over and over: a third of a second for this dungeon's signs). */
+function bent(q, r) { const P = [], N = [], I = [], n = q.length, un = (a, b) => { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+  for (let i = 0; i < n; i++) { const a = un(q[Math.max(0, i - 1)], q[Math.max(1, i)]), b = un(q[Math.min(n - 2, i)], q[Math.min(n - 1, i + 1)]); let x = a[0] + b[0], y = a[1] + b[1]; const l = Math.hypot(x, y) || 1; x /= l; y /= l; const m = r / Math.max(0.5, x * a[0] + y * a[1]);
+    for (let j = 0; j <= 5; j++) { const t = j / 5 * TAU, c = Math.cos(t), s = Math.sin(t); P.push(q[i][0] - y * c * m, q[i][1] + x * c * m, s * r); N.push(-y * c, x * c, s); if (i && j < 5) { const o = i * 6 + j; I.push(o - 6, o, o - 5, o, o + 1, o - 5); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); return g; }
 
 // ------------------------------------------------------------------ the lettering sheets
 const FONT = '"Barlow Condensed", Impact, "Arial Narrow", sans-serif';
