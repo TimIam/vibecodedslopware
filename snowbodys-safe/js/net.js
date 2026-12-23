@@ -155,7 +155,7 @@ function getClient() {
   return clientP ||= new Promise((res, rej) => {
     if (window.supabase?.createClient) return res();
     const s = document.createElement('script');
-    s.src = new URL('../vendor/supabase/supabase.js', import.meta.url).href;
+    s.src = new URL('../vendor/realtime/supabase.js', import.meta.url).href;
     s.onload = () => res(); s.onerror = () => { s.remove(); rej(new Error('supabase.js did not load')); };
     document.head.append(s);
   }).then(() => window.supabase.createClient(URL_, KEY, {

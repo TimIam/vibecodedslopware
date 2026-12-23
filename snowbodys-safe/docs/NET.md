@@ -1,7 +1,7 @@
 # Getting people together
 
 `js/net.js` (its header is the API), `supabase/migrations/20261222200000_snowbodys_safe.sql` (the matchmaker),
-`vendor/supabase/supabase.js` (supabase-js 2.101.1, unchanged, loaded only when going online).
+`vendor/realtime/supabase.js` (supabase-js 2.101.1, unchanged, loaded only when going online).
 
 ## The path of a player
 
