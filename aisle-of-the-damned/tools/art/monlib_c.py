@@ -128,7 +128,7 @@ class ModelC(Model):
                 wts.append((w(u, v) if callable(w) else {w: 1.0}) if w else None)
             return ids[k]
         solid = lambda i, j: 0 <= j < nv and (closed or 0 <= i < nu) and not (hole and hole(i % nu, j))
-        F = []
+        F, fuv = [], []                                   # fuv: the middle of the cell each face belongs to
         for i in range(nu):
             for j in range(nv):
                 if not solid(i, j):
@@ -138,8 +138,9 @@ class ModelC(Model):
                 for (a, b, ni, nj) in ((q[0], q[1], i, j - 1), (q[1], q[2], i + 1, j), (q[2], q[3], i, j + 1), (q[3], q[0], i - 1, j)):
                     if not solid(ni, nj):
                         F.append([vid(*a, -1), vid(*b, -1), vid(*b, 1), vid(*a, 1)])
+                fuv += [((i + 0.5) / nu, (j + 0.5) / nv)] * (len(F) - len(fuv))
         bone = bone or (w if isinstance(w, str) else None) or self.cur_bone
-        pc = dict(v=V_, f=F, col=cols[0], bone=bone, mat=mat, fuse=fuse, thr=thr, tint=self.tint, vc=cols)
+        pc = dict(v=V_, f=F, col=cols[0], bone=bone, mat=mat, fuse=fuse, thr=thr, tint=self.tint, vc=cols, fuv=fuv)
         if w and callable(w):
             pc['w'] = wts
         self.pieces.append(pc)
