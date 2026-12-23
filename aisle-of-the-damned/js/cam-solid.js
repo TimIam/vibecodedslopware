@@ -4,7 +4,7 @@
 // every quarter of a metre, one bit for each quarter of a metre up to 8 m.
 import * as THREE from 'three';
 
-const C = 0.25, WALL = /^(cave-wall|cave:roots)$/;
+const C = 0.25, WALL = /^(cave-wall|cave-jamb|cave:roots)$/;
 /** (x, y, z) => is there wall here?, from the meshes under `roots`; asked for below the ground or over 8 m: no. */
 export function solidOf(roots, { w, h, cell, ox = 0, oz = 0 }) {
   const nx = Math.ceil(w * cell / C) + 1, nz = Math.ceil(h * cell / C) + 1, bits = new Uint32Array(nx * nz), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), E = 0.07;
@@ -26,7 +26,15 @@ export function solidOf(roots, { w, h, cell, ox = 0, oz = 0 }) {
 /** How much of the way from the eyes out to the camera is open, 0..1. It ends a hand's breadth before a wall, and so near that the shoulders are seen
  *  as well as the eyes: a way that only just slips by under a ledge or round a root shows the hero's hat at best. */
 export function wayOut(solid, x0, y0, z0, x1, y1, z1) {
-  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0) || 1, hit = (y, q, more) => { const t = q / len, X = (x1 - x0) * t, Y = y0 + (y1 - y0) * t - y, Z = (z1 - z0) * t; for (let d = 0.4; d < q + more; d += 0.12) if (solid(x0 + X * d / q, y + Y * d / q, z0 + Z * d / q)) return d; return 0; };
-  const wall = hit(y0, len, 0.22); let q = wall ? wall - 0.22 : len; while (q > 1 && hit(y0 - 0.5, q, 0)) q -= 0.25;
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0) || 1, hit = (y, q, more) => { const t = q / len, X = (x1 - x0) * t, Y = y0 + (y1 - y0) * t - y, Z = (z1 - z0) * t; const at = d => solid(x0 + X * d / q, y + Y * d / q, z0 + Z * d / q); let from = 0.1; while (from < 0.45 && at(from)) from += 0.05;      /* (a wall that leans over the eyes themselves: from where the way leaves it) */
+    for (let d = from; d < q + more; d += 0.12) if (at(d)) { let a = Math.max(from, d - 0.12); for (let i = 0; i < 3; i++) { const m = (a + d) / 2; if (at(m)) d = m; else a = m; } return d; } return 0; };
+  const wall = hit(y0, len, 0.22); let q = wall ? wall - 0.22 : len; while (q > 1 && hit(y0 - 0.5, q, 0)) q -= 0.1;
   return Math.max(0, Math.min(1, q / len));
+}
+/** Is there wall at this spot, or a hand's breadth from it? */
+export const touches = (solid, x, y, z, r = 0.12) => solid(x, y, z) || solid(x + r, y, z) || solid(x - r, y, z) || solid(x, y, z + r) || solid(x, y, z - r) || solid(x, y + r, z);
+/** The way out from a wall that is too near (x, y, z): metres [x, z] along the way uphill [gx, gz], as far as there is a head's room, or the middle of them. */
+export function wayOff(solid, x, y, z, [gx, gz], most = 0.6) {
+  for (let t = 0; t <= most; t += 0.05) if (!touches(solid, x + gx * t, y, z + gz * t, 0.26) && !touches(solid, x + gx * t, y - 0.35, z + gz * t, 0.2)) return [gx * t, gz * t];
+  return [gx * most / 2, gz * most / 2];
 }

@@ -36,9 +36,15 @@ const YAW0 = Math.PI / 4;       // where the camera stands round the hero: x = s
 const VIEW3 = 22;               // roughly how many metres of the world a perspective view shows, for whoever asks the camera's box
 const SWOOP = 0.42;             // seconds from one mode to another
 const DRIFT = 1.5;              // seconds without the player turning before the camera turns by itself
-const LEVEL = -0.05, UP = -0.3;   // it goes up over a hero who looks level or down, and once up it stays until he looks up on purpose: the two apart, or a pixel of the mouse at the edge would throw it to and fro
-const KEEP = 1.7, ROOM = 1.1, OVER = 1.545, PAST = 1.95;   // with less room than this behind the hero (metres) the camera goes up over it instead of into it, at most this steep; a wall that leans over its head pushes the camera a little past it, if there would not even be ROOM otherwise
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t);
+// Backed against a wall there is no room behind the hero, but there is over its head. The camera climbs just far enough to be NEAR metres
+// off (NEAR + HIGH straight above), at most as steep as OVER, or past the hero's head to PAST where a wall leans over it. It climbs
+// without turning its eye until the hero would leave the picture (his head SAG below the middle of it); only the rest is a tilt, a slow one.
+// Where the wall is not square behind him it slides along it to the open side as well, as far as SLIDE without turning its eye. With less than
+// ROOM everywhere it goes farther round to one side, and turns. SOFT: how much it climbs on the way in, for the hero not to fill the picture
+const NEAR = 1.35, HIGH = 0.75, OVER = 1.545, PAST = 1.75, SAG = 0.32, ROOM = 0.9, SOFT = 0.24, SLIDE = 0.3, STEEP = 1.5;
+const RISE = 0.2, TILT = 0.42, HOLD = 0.3, SOON = 0.35;      // seconds: the climb, the tilt, how long it has to be tight before either is in earnest, and how far ahead of a turn it looks
+const SIDES = [[0.12, 0.25], [0.28, 0.55], [0.5, 0.8]];      // feelers left and right of the way back [radians, how much of the way they leave alone]: a corner is seen coming
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = t => t * t * (3 - 2 * t), step01 = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1));
 
 function smoothDamp(cur, tgt, vel, time, dt) {     // critically damped spring (Game Programming Gems 4, 1.10)
   const o = 2 / Math.max(1e-4, time), x = o * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
@@ -55,8 +61,8 @@ export function createRig({ camera, view }) {
   const focus = new THREE.Vector3(), aim = new THREE.Vector3(), lead = new THREE.Vector3(), d = new THREE.Vector3(), nowDir = dir.clone();
   const vx = { v: 0 }, vz = { v: 0 };
   let mode = 'classic', lens = 'classic', yaw = YAW0, pitch = LENS.third.pitch, dist = LENS.third.dist, room = 1, eye = LENS.third.eye, still = 9, stride = 0, step = 0, fovUser = FOV.def, fov = 60;
-  let over = 0, lift = 0, up3 = false, side = 0, go = null;                // a swoop in progress: { t, to, p0, d0, f0 (where it started), out }
-  const eyeAt = new THREE.Vector3(), prev = new THREE.Vector3();
+  let over = 0, lift = 0, tilt = 0, side = 0, arm = 1, tight = 0, ownPitch = 0, near = 9, found = null, helping = false, faced = null, veer = 0, go = null;                // a swoop in progress: { t, to, p0, d0, f0 (where it started), out }
+  const eyeAt = new THREE.Vector3(), prev = new THREE.Vector3(), push = new THREE.Vector3(), vLift = { v: 0 }, vTilt = { v: 0 }, vSide = { v: 0 };
   const flat = camera.updateProjectionMatrix;
   camera.updateProjectionMatrix = function () {
     if (this.isOrthographicCamera) return flat.call(this);
@@ -83,11 +89,15 @@ export function createRig({ camera, view }) {
     dir, fwd, right, up,
     // main.js: how much of the way from the eyes to the camera is open, 0..1 (cave walls, buildings), and how high the ground is
     clear: null, ground: null,
+    // main.js: is there wall at this very spot?, and which way is out of one that is too near ([x, z] metres)
+    inside: null, off: null,
     onMode: null,                              // (mode) => {}: the wheel went in or out of first person
     shoulder: 0,                               // third person: metres the camera stands to the right, so the crosshair is not on the hero's back
     turn: true, bob: 1,                        // settings: may the camera drift by itself, and how much the head bobs
     get mode() { return mode; }, get lens() { return lens; }, get yaw() { return yaw; }, get pitch() { return pitch; }, get dist() { return dist; }, get swooping() { return !!go; },
     get reach() { return dist * room; },       // how far from the eyes the camera really is
+    get near() { return near; },               // and how far from the hero's body (its axis, feet to head)
+    get tilt() { return tilt; },               // how much of the view's pitch is the camera's own help, not the player's
     get fov() { return fovUser; }, set fov(v) { fovUser = clamp(+v || FOV.def, FOV.min, FOV.max); if (lens !== 'classic' && !go) { camera.fov = fov = fovOf(lens); rig.project(); } },
     /** The way "forward" is on the ground: [x, z]. */
     get heading() { return [-Math.sin(yaw), -Math.cos(yaw)]; },
@@ -196,35 +206,66 @@ export function createRig({ camera, view }) {
     // a stride is about 2.4 m: two steps, down and up with each, a little to the side with every other
     let by = 0, bx = 0;
     if (first && rig.bob > 0) { stride += moved / 2.4 * Math.PI * 2; const on = dt > 0 ? clamp(moved / dt / 4, 0, 1.2) : step; step += (on - step) * Math.min(1, dt * 8); by = -Math.abs(Math.sin(stride)) * 0.045 * step * rig.bob; bx = Math.cos(stride) * 0.022 * step * rig.bob; }
-    let sx = Math.sin(yaw), cz = Math.cos(yaw); const y0 = eye + (s.y || 0); let sp = Math.sin(p), cp = Math.cos(p);
-    if (D < 0.02) { lift = side = 0; camera.position.set(eyeAt.x + cz * bx, y0 + by, eyeAt.z - sx * bx); d.set(camera.position.x - sx * cp, camera.position.y - sp, camera.position.z - cz * cp); camera.lookAt(d); room = 1; return; }
-    // the way out from the eyes to the camera: shorter where a wall, a roof or the ground is in it. In at once, out again gently
-    const ox = cz * over * Math.min(1, D / 3), oz = -sx * over * Math.min(1, D / 3);
-    const way = q => {
-      const sq = Math.sin(q), cq = Math.cos(q); let o = 1;
-      if (sq < 0) { const g = (rig.ground?.(eyeAt.x + sx * cq * D, eyeAt.z + cz * cq * D) || 0) + 0.3; if (y0 + sq * D < g) o = Math.max(0.05, (y0 - g) / (-sq * D)); }
-      return rig.clear ? Math.min(o, rig.clear(eyeAt.x, y0, eyeAt.z, eyeAt.x + sx * cq * D + ox, y0 + sq * D, eyeAt.z + cz * cq * D + oz)) : o;
+    let sx = Math.sin(yaw), cz = Math.cos(yaw); const y0 = eye + (s.y || 0), now = s.snap || !(dt > 0), sp0 = Math.sin(p), cp0 = Math.cos(p);
+    if (D < 0.02) { lift = tilt = side = tight = veer = vLift.v = vTilt.v = vSide.v = 0; faced = null; near = 0; push.set(0, 0, 0); camera.position.set(eyeAt.x + cz * bx, y0 + by, eyeAt.z - sx * bx); d.set(camera.position.x - sx * cp0, camera.position.y - sp0, camera.position.z - cz * cp0); camera.lookAt(d); room = 1; return; }
+    // a wall that leans over the hero has his eyes in it: the camera turns round a point beside them, in the open
+    const [ax, az] = rig.off?.(eyeAt.x, y0, eyeAt.z) || [0, 0], kp = now ? 1 : 1 - Math.exp(-dt * (Math.hypot(ax, az) > Math.hypot(push.x, push.z) ? 18 : 5)); push.x += (ax - push.x) * kp; push.z += (az - push.z) * kp;
+    const ex = eyeAt.x + push.x, ez = eyeAt.z + push.z;
+    // metres of open way from the eyes, at this height and this much round to the side; k: how much of the shoulder it is over, L: as far as anybody asks
+    const way = (q, turn = 0, k = arm, L = D) => {
+      const S = Math.sin(yaw + turn), C = Math.cos(yaw + turn), sq = Math.sin(q), cq = Math.cos(q), o = over * k * Math.min(1, D / 3) * L / D; let m = 1;
+      if (sq < 0) { const g = (rig.ground?.(ex + S * cq * L, ez + C * cq * L) || 0) + 0.3; if (y0 + sq * L < g) m = Math.max(0.05, (y0 - g) / (-sq * L)); }
+      return (rig.clear ? Math.min(m, rig.clear(ex, y0, ez, ex + S * cq * L + C * o, y0 + sq * L, ez + C * cq * L - S * o)) : m) * L;
     };
-    // backed against a wall (a door taken backwards, a corner) there is no room behind the hero, but there is over its head: it stays
-    // in the picture, low in it, for the way ahead has to be there too. Not for somebody who looks up on purpose, and not with a
-    // crosshair, which has to go on pointing at the enemy
-    let open = way(p), want = 0, look = 0, round = 0;
-    if (!go && p > (up3 ? UP : LEVEL) && p < OVER && !rig.shoulder && open * D < Math.min(KEEP, D * 0.9)) { let most = open * D + 0.2; for (let q = p; q < (most < ROOM ? PAST : OVER) && most < KEEP;) { q = Math.min(q < OVER ? OVER : PAST, q + 0.15); const r = Math.min(way(q), way(q - 0.05)) * D;      /* (not a gap it would only just fit) */ if (r > most) { most = r; want = q - p; } } if (most < (side ? ROOM + 0.3 : ROOM)) { want = 0;
-      // no room overhead either (under a root, in the last hand of a tunnel): a little round to one side of it then, the nearest that is open. "Forward" stays where it was
-      for (let a = 0.25; a < 1.1 && !round; a += 0.25) for (const y of side < 0 ? [-a, a] : [a, -a]) { sx = Math.sin(yaw + y); cz = Math.cos(yaw + y); if (way(Math.max(p, 0.3)) * D > ROOM + 0.3) { round = y; break; } }
-    } }
-    side = s.snap ? round : side + (round - side) * (1 - Math.exp(-dt * (round ? 14 : 5))); if (Math.abs(side) < 0.004) side = 0;
-    sx = Math.sin(yaw + side); cz = Math.cos(yaw + side);
-    up3 = want > 0; lift = s.snap ? want : lift + (want - lift) * (1 - Math.exp(-dt * (want > lift ? 26 : 5))); if (lift < 0.004) lift = 0;
-    if (side) open = way(p);
-    if (lift) { look = Math.min(0.3, lift * 0.4); p = Math.min(PAST, p + lift); look = Math.max(look, p - OVER); sp = Math.sin(p); cp = Math.cos(p); open = way(p); }
-    open = clamp(open, Math.min(1, 0.55 / D), 1);
-    room = s.snap || !(dt > 0) ? open : room + (open - room) * (1 - Math.exp(-dt * (open < room ? 45 : 3.2)));
-    const R = D * room;
-    camera.position.set(eyeAt.x + sx * cp * R + ox * room, y0 + sp * R, eyeAt.z + cz * cp * R + oz * room);
-    if (sp > 0) { const g = (rig.ground?.(camera.position.x, camera.position.z) || 0) + 0.3; if (camera.position.y < g) camera.position.y = g; }
-    if (look) { sp = Math.sin(p - look); cp = Math.cos(p - look); }
-    camera.lookAt(d.set(camera.position.x - sx * cp, camera.position.y - sp, camera.position.z - cz * cp));
+    // over the shoulder only where there is room for it on that side, and not from above
+    if (over > 0.01) { const free = way(p, 0, 1) > way(p, 0, 0) - 0.1; arm += ((free ? 1 - step01(SOFT, 0.9, lift) : 0) - arm) * (now ? 1 : 1 - Math.exp(-dt * 5)); } else arm = 1;
+    if (now || faced === null) veer = 0; else veer += (wrap(yaw - faced) / dt - veer) * (1 - Math.exp(-dt * 10)); faced = yaw;
+    const back = way(p), soon = Math.abs(veer) < 0.3 ? 0 : clamp(veer * SOON, -0.6, 0.6), then = soon ? Math.min(back, way(p, soon)) : back;      // (then: the room there will be in a moment, if he goes on turning)
+    const need = q => NEAR + HIGH * clamp((q - p) / (OVER - p), 0, 1) ** 2; let want = 0, round = 0, far = then;
+    // the first height with room enough (and not a gap it would only just fit), or the best there is; and what it costs to go there
+    const seek = on => {
+      const L = Math.min(D, NEAR + HIGH + 0.3); let cost = 1e9, most = 0, best = 0, round = 0;
+      for (const turn of [0, SLIDE / 2, -SLIDE / 2, SLIDE, -SLIDE]) {
+        const at = q => Math.min(way(q, turn + on, arm, L), way(q + 0.08, turn + on, arm, L)); let got = at(p), to = p, q = p;
+        if (got < need(p)) for (got += 0.2; q < PAST;) { const from = q; q = Math.min(q < OVER ? OVER : PAST, q + 0.16); const r = at(q); if (r >= need(q)) { for (let i = 0, a = from, b = q; i < 4; i++) { const m = (a + b) / 2; if (at(m) >= need(m)) q = b = m; else a = m; } got = 9; to = q; break; } if (r > got) { got = r; to = q; } }
+        const c = Math.max(0, to - p - SAG) + Math.abs(turn) * 0.8 + Math.max(0, NEAR - got) * 2 + (turn * side < -0.01 ? 0.2 : 0); if (c < cost - 0.02) { cost = c; most = got; best = to - p; round = turn; }
+        if (cost < 0.05) break;
+      }
+      // no room overhead either (under a root, in the last hand of a tunnel): well round to one side of him then, the nearest that is open. "Forward" stays where it was
+      if (most < ROOM + (Math.abs(side) > SLIDE ? 0.25 : 0)) for (let a = SLIDE + 0.2; a < 1.1; a += 0.2) for (const y of side < 0 ? [-a, a] : [a, -a]) if (way(Math.max(p, 0.3), y + on, arm, L) > NEAR) return { to: Math.max(p, 0.3), round: y, far: NEAR, t: 0.05 };
+      return { to: p + best, round, far: Math.min(most, need(p + best) * 1.1), t: 0.05 };
+    };
+    if (!go && then < Math.min(2.6, D) - 0.05) {
+      const soft = SOFT * (1 - step01(NEAR, Math.min(2.6, D), then));
+      if (then < NEAR && p < OVER) {      // (a search twenty times a second will do: what comes of it is smoothed anyway)
+        if (!found || now || (found.t -= dt) <= 0) { const a = back < NEAR ? seek(0) : null, b = then < back || soon && a ? seek(soon) : null; found = a && b ? (b.to > a.to ? b : a) : a || b || seek(0); }
+        round = found.round; want = Math.max(0, found.to - p); far = found.far;
+      } else found = null;
+      if (want < soft && way(p + soft, round) > (round ? way(p, round) : back) - 0.1) want = soft;      // (not into a low roof)
+    }
+    // a bump of the wall that is gone in a moment moves nothing
+    tight = now ? 1 : clamp(tight + (want > SOFT || round ? dt : -dt) / HOLD, 0, 1); const sure = ease(tight); want = Math.min(want, SOFT) + Math.max(0, want - SOFT) * sure; round *= sure;
+    // where his head is, seen from there: so far below the way ahead. The tilt is worked out from where he looked when it began, and his mouse moves the view as it always does
+    const w = p + want, low = go ? 0 : Math.atan2(Math.sin(w) * far + 0.2, Math.cos(w) * Math.cos(round) * far + push.x * sx + push.z * cz) - SAG - 0.06 * step01(0.3, 1.2, want);
+    if (tilt < 0.01 && !helping) ownPitch = p;
+    const help = Math.max(0, Math.min(low, STEEP) - ownPitch) * step01(-0.55, -0.15, ownPitch);      // (somebody who looks up on purpose is not turned down again)
+    helping = help > 0.01;
+    if (now) { lift = want; tilt = help; side = round; vLift.v = vTilt.v = vSide.v = 0; }
+    else { lift = smoothDamp(lift, want, vLift, want > lift ? RISE : TILT, dt); tilt = smoothDamp(tilt, help, vTilt, TILT, dt); side = smoothDamp(side, round, vSide, TILT, dt); if (!want && lift < 1e-3) lift = 0; if (!help && tilt < 1e-4) tilt = 0; if (!round && Math.abs(side) < 1e-3) side = 0; }
+    sx = Math.sin(yaw + side); cz = Math.cos(yaw + side); const q = Math.min(PAST, p + lift), sq = Math.sin(q), cq = Math.cos(q), o = over * arm * Math.min(1, D / 3);
+    let open = lift || side ? way(q, side) : back; const hard = open, high = step01(SOFT, 0.9, lift); open = Math.min(open, D + (need(q) * 1.1 - D) * high);
+    if (!go && high < 1) for (const [a, leave] of SIDES) for (const y of [-a, a]) { const r = way(q, side + y); if (r < D - 0.05) open = Math.min(open, Math.max(Math.min(hard, r), r + (D - r) * (leave + (1 - leave) * high))); }
+    open = clamp(open / D, Math.min(1, 0.12 / D), 1);
+    // in at a glide, but never through a wall: whatever of the way lies in one is skipped. Out again gently
+    const put = r => camera.position.set(ex + sx * cq * D * r + cz * o * r, y0 + sq * D * r, ez + cz * cq * D * r - sx * o * r);
+    if (now) room = open;
+    else { room += (open - room) * (1 - Math.exp(-dt * (open < room ? (hard < room * D - 0.02 ? 16 : 8) : 3.2 + 5 * high))); if (rig.inside) for (put(room); room > open && rig.inside(camera.position.x, camera.position.y, camera.position.z); put(room)) room = Math.max(open, room - 0.08 / D); }
+    put(room);
+    if (sq > 0) { const g = (rig.ground?.(camera.position.x, camera.position.z) || 0) + 0.3; if (camera.position.y < g) camera.position.y = g; }
+    near = Math.hypot(camera.position.x - eyeAt.x, Math.max(0, camera.position.y - y0 + 0.15), camera.position.z - eyeAt.z);
+    const eyeTurn = yaw + side - clamp(side, -SLIDE, SLIDE); sx = Math.sin(eyeTurn); cz = Math.cos(eyeTurn);
+    const v = tilt ? Math.min(Math.max(OVER, p), p + tilt) : p, sv = Math.sin(v), cv = Math.cos(v);
+    camera.lookAt(d.set(camera.position.x - sx * cv, camera.position.y - sv, camera.position.z - cz * cv));
   }
   // nobody has touched the camera for a while: get round behind a hero on its way to a click, and keep a boss in the picture
   function drift(dt, s) {

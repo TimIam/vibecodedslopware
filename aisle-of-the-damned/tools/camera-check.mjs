@@ -1,21 +1,57 @@
 // The three cameras in the real game, with a real mouse and keyboard.
-//   node tools/camera-check.mjs [--at town,furrowfield,dungeon,shop,doors] [--perf]
+//   node tools/camera-check.mjs [--at town,furrowfield,dungeon,shop,doors,walls] [--perf]
 // In the town, a field, a dungeon and a shop, in classic, third and first person: no page errors, the hero in the picture (in
 // first person its hands), a live portrait, the pointer finds the ground it is over, Alt turns the camera and the hero
 // walks the way it looks; V goes round the modes; a right click attacks what is under it, in every lens; a left click on the
 // chest of a townsman, a door or another player is for them; no browser menu over the panels; at the doors of a dungeon the hero stays in view,
-// and nothing drawn covers him there (doors: his pixels are counted). --perf: also the time of a frame.
+// and nothing drawn covers him there (doors: his pixels are counted);
+// walls: hard against the walls of two dungeons, of the houses of a field and of the town, with and without "always mouse look": he is seen
+// standing with his back to one and turning there, the camera is never in the wall as drawn, and the view tilts slowly or not at all.
+// --perf: also the time of a frame.
 import { open, sleep } from './cam-page.mjs';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1] === undefined || a[i + 1].startsWith('--') ? true : a[i + 1]; };
 const S = await open({ size: '1280x720' }), { p } = S; let bad = 0, n = 0; const ok = (c, name, more = '') => { n++; if (!c) { bad++; console.log('FAIL', name, more); } };
 const turnBy = async px => { const y0 = await p.evaluate(() => __ad.rig.yaw); await p.mouse.move(560, 300); await p.keyboard.down('Alt'); await p.mouse.move(560 + px / 2, 300); await p.mouse.move(560 + px, 300); await p.keyboard.up('Alt'); return p.evaluate(y0 => Math.atan2(Math.sin(__ad.rig.yaw - y0), Math.cos(__ad.rig.yaw - y0)), y0); };
-for (const where of opt('at', 'town,furrowfield,dungeon,shop,doors').split(',')) {
+for (const where of opt('at', 'town,furrowfield,dungeon,shop,doors,walls').split(',')) {
   if (where === 'doors') {      // drawn once with the hero and once without: what differs is what one sees of him
     for (const id of ['dun_freezer_aisle', 'dun_root_cellar', 'dun_ember_warehouse', 'dun_lost_and_found']) {
       await S.go('dungeon:' + id); const out = await p.evaluate(() => {
         const A = __ad, G = A.G, h = G.hero, gl = A.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, a = new Uint8Array(W * H * 4), b = new Uint8Array(W * H * 4), out = [], o = A.heroObj(), draw = to => { A.env.render(0, h); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, to); }; let n = 0; G.world.ents = G.world.ents.filter(e => e.team === h.team);
         A.env.S.cave.gates.doors.forEach((d, k) => { for (const s of [-5.2, -4.6, -3.9, -1, 1, 3.9, 4.6, 5.2]) for (const turn of [0, Math.PI]) { const x = d.x + Math.sin(d.rot) * s, z = d.z + Math.cos(d.rot) * s; if (!G.world.canStand(x, z)) continue; h.x = x; h.z = z; A.camMode('third', d.rot + turn, 0.3); for (let i = 0; i < 20; i++) A.step(33); if (A.fp.hiding) continue; n++; draw(a); o.visible = false; draw(b); o.visible = true; let px = 0; for (let i = 0; i < a.length; i += 16) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) px++; if (px < 100) out.push([k, s, turn ? 1 : 0, px].join('/')); } }); return { n, out };
       }); ok(out.n > 20 && !out.out.length, id, `the hero is covered at ${out.out.length} of ${out.n}: ${out.out.slice(0, 6).join(' ')}`);
+    } continue;
+  }
+  if (where === 'walls') {
+    for (const place of ['dungeon:dun_root_cellar', 'dungeon:dun_fungal_deeps', 'furrowfield', 'town']) {
+      await S.go(place); const all = await p.evaluate(async () => {
+        const A = __ad, G = A.G, h = G.hero, rig = A.rig, cam = A.cam, o = A.heroObj(), gl = A.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, a = new Uint8Array(W * H * 4), b = new Uint8Array(W * H * 4), can = (x, z) => G.world.canStand(x, z), solid = A.env.S.cave?.solid, V = cam.position.clone(), out = {};
+        if (!window.__lk) { window.__lk = { v: null }; Object.defineProperty(document, 'pointerLockElement', { get: () => __lk.v, configurable: true }); document.exitPointerLock = () => {}; }      // (a pointer taken, without the browser's say)
+        G.world.ents = G.world.ents.filter(e => e.team === h.team); let seed = 12345; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647, f = G.floor, spots = [], hx = h.x, hz = h.z, boxes = G.mode === 'field' ? G.zone.boxes.filter(b => !b.low) : [];
+        for (let k = 0; k < 60000 && spots.length < 8; k++) {
+          let x = hx + (R() - 0.5) * 120, z = hz + (R() - 0.5) * 120; if (f) { x = f.ox + R() * f.w * f.cell; z = f.oz + R() * f.h * f.cell; } else if (boxes.length) { const b = boxes[Math.floor(R() * boxes.length)], q = R() * 7; x = b.x + Math.sin(q) * 12; z = b.z + Math.cos(q) * 12; }
+          if (!can(x, z)) continue; const q = R() * Math.PI * 2; let d = 0, nx = 0, nz = 0; while (d < 9 && can(x + Math.sin(q) * (d + 0.05), z + Math.cos(q) * (d + 0.05))) d += 0.05; if (d >= 9) continue; x += Math.sin(q) * d; z += Math.cos(q) * d; if (spots.some(s => Math.hypot(s.x - x, s.z - z) < 6)) continue;
+          for (let i = 0; i < 24; i++) { const c = i * Math.PI / 12; if (!can(x + Math.sin(c) * 0.5, z + Math.cos(c) * 0.5)) { nx += Math.sin(c); nz += Math.cos(c); } } const n = Math.atan2(nx, nz); if (Math.hypot(nx, nz) < 2 || rig.clear(x, 1.7, z, x + Math.sin(n) * 2.5, 1.7, z + Math.cos(n) * 2.5) > 0.6) continue; spots.push({ x, z, n });      // n: the way into the wall
+        }
+        const seen = () => { const draw = to => { A.env.render(0, h); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, to); }; draw(a); o.visible = false; draw(b); o.visible = true; let px = 0; for (let i = 0; i < a.length; i += 16) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) px++; return px; };
+        for (const lock of [false, true]) {
+          __lk.v = lock ? document.querySelector('#view') : null; document.dispatchEvent(new Event('pointerlockchange')); const r = out[lock ? 'mouse look' : 'free'] = { spots: spots.length, frames: 0, lost: [], off: [], inWall: 0, tilt: 0, spin: 0 };
+          for (const [j, w] of spots.entries()) for (const [run, len] of [['stand', 40], ['turn', 180], ['strafe', 120], ['along', 160]]) {
+            h.x = w.x; h.z = w.z; G.moveTo = null; o.position.set(h.x, o.position.y, h.z); const side = run === 'strafe' ? 1 : run === 'along' ? -1 : 0; A.camMode('third', w.n + (run === 'along' ? Math.PI / 2 : 0), 0.3); let was = null;
+            for (let i = -60; i < len; i++) {
+              if (run === 'turn' && i >= 0) rig.look(-Math.PI / 90, 0); G.input.dx = side && i >= 0 ? side * Math.cos(w.n) + 0.3 * Math.sin(w.n) : 0; G.input.dz = side && i >= 0 ? -side * Math.sin(w.n) + 0.3 * Math.cos(w.n) : 0; h.hp = h.maxHp; G.step(1 / 60); A.step(0); if (i < 0) continue;
+              r.frames++; cam.getWorldDirection(V); const t = Math.asin(V.y), y = Math.atan2(V.x, V.z); if (was) { r.tilt = Math.max(r.tilt, Math.abs(t - was[0])); const e = Math.atan2(Math.sin(y - was[1]), Math.cos(y - was[1])) - (run === 'turn' ? Math.PI / 90 : 0); r.spin = Math.max(r.spin, Math.abs(e)); } was = [t, y];
+              if (A.fp.hiding) r.lost.push([run, j, i].join('/')); if (solid?.(cam.position.x, cam.position.y, cam.position.z)) r.inWall++;
+              if (run === 'stand' && i === len - 1 || run !== 'stand' && i % 60 === 59) { const px = seen(); if (px < 300) r.off.push([run, j, i, px].join('/')); }
+            }
+          }
+        }
+        G.input.dx = G.input.dz = 0; __lk.v = null; document.dispatchEvent(new Event('pointerlockchange')); return out;
+      });
+      for (const [k, r] of Object.entries(all)) {
+        const at = `${place} ${k}:`; if (opt('say', false)) console.log(at, JSON.stringify({ ...r, lost: r.lost.length, off: r.off })); ok(r.spots > 5, at, 'walls found: ' + r.spots);
+        ok(!r.lost.length, at, `the hero is gone for ${r.lost.length} of ${r.frames} frames: ${r.lost.slice(0, 4).join(' ')}`); ok(!r.off.length, at, 'hardly a pixel of him: ' + r.off.slice(0, 6).join(' '));
+        ok(r.inWall < r.frames * 0.005, at, `the camera is in the wall for ${r.inWall} of ${r.frames} frames`); ok(r.tilt < 0.04, at, `the view tilts by ${r.tilt.toFixed(3)} in a frame`); ok(r.spin < 0.06, at, `the view turns by itself by ${r.spin.toFixed(3)} in a frame`);
+      }
     } continue;
   }
   await S.go(where === 'dungeon' ? 'dungeon:dun_root_cellar' : where); const perf = {};
@@ -48,6 +84,13 @@ for (const where of opt('at', 'town,furrowfield,dungeon,shop,doors').split(','))
     await p.keyboard.press('b'); await sleep(120); await p.evaluate(() => __ad.render()); const slot = await p.evaluate(() => { const i = __ad.G.char.bag.slots.findIndex(Boolean), d = [...document.querySelectorAll('#panel-bag *')].find(d => d.oncontextmenu && d.offsetParent); if (i < 0 || !d) return null; const r = d.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, i, p: JSON.stringify(__ad.G.char.bag.slots.map(s => s?.protected ?? s?.locked ?? null)), all: JSON.stringify(__ad.G.char) }; });
     if (slot) { await p.mouse.click(slot.x, slot.y, { button: 'right' }); await sleep(60); ok(await p.evaluate(a => JSON.stringify(__ad.G.char) !== a, slot.all), 'bag', 'a right click on an item did nothing'); ok(await menu() === 'true', 'bag', 'browser menu');
       const was = await p.evaluate(() => JSON.stringify(__ad.G.char)); await p.mouse.move(640, 330); await p.mouse.down({ button: 'right' }); await p.mouse.move(600, 330); await p.mouse.move(slot.x, slot.y, { steps: 3 }); await p.mouse.up({ button: 'right' }); await sleep(60); ok(await p.evaluate(a => JSON.stringify(__ad.G.char) === a, was), 'bag', 'a camera drag that ended on it was a right click'); await menu(); } else ok(false, 'bag', 'no item to right click'); await p.evaluate(() => { __ad.closeModals(); }); await p.keyboard.press('b'); await sleep(60);
+    // the same press, ending over the chat field, on a slot of the bag and on a panel, in every mode, quick and slow: no menu, and the slot never hears of it. A right click that begins in the field keeps its menu, right after it too
+    await p.keyboard.press('b'); await sleep(120); for (const m of ['classic', 'third', 'first']) {
+      await p.evaluate(m => { __ad.camMode(m, m === 'classic' ? undefined : 0.785); __ad.G.selectTarget(null); for (let i = 0; i < 3; i++) __ad.render(); }, m); await menu();
+      const ends = await p.evaluate(() => { const at = d => { const r = d?.getBoundingClientRect(); return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; }; return { chat: at(document.querySelector('#chatin')), slot: at([...document.querySelectorAll('#panel-bag *')].find(d => d.oncontextmenu && d.offsetParent)), tracker: at(document.querySelector('#tracker')) }; });
+      for (const [k, q] of Object.entries(ends)) { if (!q) { ok(false, m, 'no ' + k); continue; } for (const slow of [0, 500]) { const was = await p.evaluate(() => JSON.stringify(__ad.G.char.bag)); await p.mouse.move(560, 300); await p.mouse.down({ button: 'right' }); await sleep(slow); await p.mouse.move(...q, { steps: 4 }); await p.mouse.up({ button: 'right' }); const g = await menu(); ok(g === 'true', m, `browser menu for a press on the world that ended on ${k}: ${g}`); ok(await p.evaluate(a => JSON.stringify(__ad.G.char.bag) === a, was), m, 'it was a right click on ' + k); } }
+      if (ends.chat) { await p.mouse.click(...ends.chat, { button: 'right' }); const g = await menu(); ok(g === 'false', m, 'the menu of the chat field is gone: ' + g); await p.evaluate(() => document.activeElement?.blur()); }
+    } await p.evaluate(() => __ad.closeModals()); await p.keyboard.press('b'); await sleep(60);
     // a real click at the height of the chest, on each kind of thing there is in a town, and on another player (left: his menu; right, in open PvP: an attack)
     for (const m of ['classic', 'third', 'first']) {
       const goals = await p.evaluate(m => { const A = __ad, G = A.G, h = G.hero, out = [], had = {}; A.closeModals(); for (const o of G.interactables()) { if (o.kind === 'fish' || (had[o.kind] || 0) >= 2) continue; for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, x = o.x + Math.sin(a) * 3, z = o.z + Math.cos(a) * 3; if (!G.world.canStand(x, z)) continue; h.x = x; h.z = z; if (G.interactables().some(q => q.id !== o.id && Math.hypot(q.x - x, q.z - z) < 8 && ((q.x - x) * Math.sin(a) + (q.z - z) * Math.cos(a)) > -3.2 && Math.abs((q.x - x) * Math.cos(a) - (q.z - z) * Math.sin(a)) < 2.4)) continue; A.camMode(m, m === 'classic' ? undefined : a, 0.05); A.render(); if (m !== 'classic' && A.walled(o.x, 1.3, o.z)) continue; had[o.kind] = (had[o.kind] || 0) + 1; out.push({ id: o.id, kind: o.kind, x, z, a }); break; } } return out; }, m); let clicked = 0;

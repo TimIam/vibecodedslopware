@@ -76,22 +76,38 @@ test('a wall behind the hero brings the camera in at once and lets it out slowly
   const { rig, run, hero, camera } = make('third'); rig.clear = () => 0.4; run(0.5); assert.ok(rig.reach < rig.dist * 0.45); rig.clear = null; run(0.1); assert.ok(rig.reach < rig.dist * 0.75); run(3); near(rig.reach, rig.dist, 0.05);
   rig.ground = () => 0; rig.look(0, -99); run(1); assert.ok(camera.position.y > 0.2, 'y ' + camera.position.y); assert.ok(Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z) > 0.3);
 });
-test('with no room behind it the camera goes up over the hero, who stays in the picture', () => {
-  for (const at of [{}, { pitch: -0.3 }, { shoulder: 0.6 }]) {
-    const { rig, run, hero, camera } = make('third'); rig.face(0, at.pitch ?? 0.3); rig.shoulder = at.shoulder || 0;
-    rig.clear = (x0, y0, z0, x1, y1, z1) => { return Math.min(1, 0.08 / Math.max(1e-6, z1 - z0), 2.88 / Math.max(1e-6, y1 - y0)); };      // a wall a hand behind him, a roof at 4.5 m
-    run(1.5); if (at.pitch || at.shoulder) { assert.ok(rig.reach < 0.95, 'not when he looks up, nor at a crosshair'); continue; }
-    assert.ok(rig.reach > 1.1, 'reach ' + rig.reach); assert.ok(camera.position.z - hero.z < 0.2 && camera.position.y > 2.6 && camera.position.y < 4.6, `camera ${camera.position.z - hero.z} back, ${camera.position.y} up`); const [x, y, z] = screen(camera, hero.x, 1.5, hero.z); assert.ok(z < 1 && Math.abs(x - 800) < 60 && y > 450 && y < 880, `hero at ${x}, ${y}`);
-    const [, ahead] = screen(camera, hero.x, 0, hero.z - 4); assert.ok(ahead > 0 && ahead < 450, 'the way ahead at ' + ahead); assert.equal(rig.pitch, 0.3); rig.clear = null; run(3); near(rig.reach, rig.dist, 0.05); near(camera.position.y, 1.62 + rig.dist * Math.sin(0.3), 0.05);
+// a wall this far behind him (his own way back, +z), and a roof 2.88 m over his eyes
+const backed = (gap = 0.08) => (x0, y0, z0, x1, y1, z1) => Math.min(1, gap / Math.max(1e-6, z1 - z0), 2.88 / Math.max(1e-6, y1 - y0));
+const pitchOf = c => { const d = new THREE.Vector3(); c.getWorldDirection(d); return -Math.asin(d.y); };
+test('with no room behind it the camera goes up over the hero, who stays in the picture, with a crosshair too', () => {
+  for (const at of [{}, { pitch: 0 }, { shoulder: 0.62 }, { gap: 0.5, shoulder: 0.62 }]) {
+    const { rig, run, hero, camera } = make('third'); rig.face(0, at.pitch ?? 0.3); rig.shoulder = at.shoulder || 0; rig.clear = backed(at.gap); run(3);
+    assert.ok(rig.reach > 1.1 && rig.near > 0.95, `reach ${rig.reach}, ${rig.near} m from him`); assert.ok(camera.position.z - hero.z < (at.gap || 0.2) && camera.position.y > 2.6 && camera.position.y < 4.6, `camera ${camera.position.z - hero.z} back, ${camera.position.y} up`);
+    const [x, y, z] = screen(camera, hero.x, 1.5, hero.z); assert.ok(z < 1 && Math.abs(x - 800) < 330 && y > 450 && y < 880, `hero at ${x}, ${y}`); const [, ahead] = screen(camera, hero.x, 0, hero.z - 4); assert.ok(ahead < 450, 'the way ahead at ' + ahead);
+    assert.equal(rig.pitch, at.pitch ?? 0.3); rig.clear = null; run(5); near(rig.reach, rig.dist, 0.05); near(rig.tilt, 0, 1e-3); near(pitchOf(camera), rig.pitch, 1e-3); near(camera.position.y, 1.62 + rig.dist * Math.sin(rig.pitch), 0.05);
   }
 });
-test('a level view counts as looking ahead, and a pixel of the mouse at the edge does not throw the camera to and fro', () => {
-  const { rig, run } = make('third'); rig.clear = (x0, y0, z0, x1, y1, z1) => Math.min(1, 0.08 / Math.max(1e-6, z1 - z0), 2.88 / Math.max(1e-6, y1 - y0)); rig.face(0, 0); run(1); assert.ok(rig.reach > 1.1, 'level: ' + rig.reach);
-  rig.look(0, -0.1); run(1); assert.ok(rig.reach > 1.1, 'a little up: ' + rig.reach); rig.look(0, -0.4); run(1); assert.ok(rig.reach < 0.95, 'up on purpose: ' + rig.reach); rig.look(0, 0.3); run(1); assert.ok(rig.reach < 0.95, 'and it does not come back at once');
+test('what the camera helps is slow: it never throws the view, however suddenly the wall comes and goes', () => {
+  for (const shoulder of [0, 0.62]) {
+    const { rig, run, camera } = make('third'); rig.face(0, 0.3); rig.shoulder = shoulder; run(1); let was = pitchOf(camera), v = 0, most = 0, jerk = 0;
+    for (let i = 0; i < 900; i++) { rig.clear = i % 300 < 120 ? backed() : null; run(1 / 60); const p = pitchOf(camera), d = p - was; most = Math.max(most, Math.abs(d)); jerk = Math.max(jerk, Math.abs(d - v)); v = d; was = p; } assert.ok(most < 0.035, `${most} radians in a frame`); assert.ok(jerk < 0.01, 'jerk ' + jerk);
+    // a bump one walks past, a fifth of a second of wall, does not tilt it at all to speak of
+    rig.clear = null; run(4); rig.clear = backed(); run(0.2); rig.clear = null; let off = 0; for (let i = 0; i < 90; i++) { run(1 / 60); off = Math.max(off, Math.abs(pitchOf(camera) - 0.3)); } assert.ok(off < 0.12, 'a bump tilts it by ' + off);
+  }
+});
+test('the player\'s own mouse moves the view as ever, under the help too, and somebody who looks up is not turned down', () => {
+  const { rig, run, camera } = make('third'); rig.face(0, 0.3); rig.clear = backed(); run(3); assert.ok(rig.tilt > 0.3); for (const dy of [-0.004, -0.2, 0.1, -0.3]) { const p = pitchOf(camera); rig.look(0, dy); run(1 / 60); near(pitchOf(camera) - p, dy, 0.012); run(1); near(pitchOf(camera) - p, dy, 0.03, 'and it stays there'); }
+  const up = make('third'); up.rig.face(0, -0.6); up.rig.clear = backed(); up.run(3); near(pitchOf(up.camera), -0.6, 1e-3); assert.ok(up.rig.near > 0.9, 'over his head, not in it');
+});
+test('nowhere to go at all: the camera is close, never through the wall', () => {
+  const { rig, run, hero, camera } = make('third'); rig.face(0, 0.3); rig.inside = (x, y, z) => z - hero.z > 0.4; run(1); rig.clear = (x0, y0, z0, x1, y1, z1) => Math.min(1, 0.3 / Math.hypot(x1 - x0, y1 - y0, z1 - z0)); for (let i = 0; i < 60; i++) { run(1 / 60); assert.ok(camera.position.z - hero.z <= 0.4 + 0.09, 'in the wall at frame ' + i + ': ' + (camera.position.z - hero.z)); }
 });
 test('no room behind and none overhead: the camera goes round to the open side, and back when there is room', () => {
-  const { rig, run, hero, camera } = make('third'); rig.face(0, 0.3); rig.clear = (x0, y0, z0, x1, y1, z1) => (Math.atan2(x1 - x0, z1 - z0) > 0.4 && y1 - y0 < 2.5 ? 1 : 0.05); run(1.5);
-  assert.ok(rig.reach > 1.1, 'reach ' + rig.reach); const [x, y, z] = screen(camera, hero.x, 1.2, hero.z); assert.ok(z < 1 && Math.abs(x - 800) < 60 && y > 300 && y < 880, `hero at ${x}, ${y}`); assert.equal(rig.yaw, 0, 'forward stays'); rig.clear = null; run(3); near(camera.position.x, hero.x, 0.05);
+  const { rig, run, hero, camera } = make('third'); rig.face(0, 0.3); rig.clear = (x0, y0, z0, x1, y1, z1) => { const a = Math.atan2(x1 - x0, z1 - z0); return a > 0.4 && a < 1.6 ? Math.min(1, 0.7 / Math.max(1e-6, y1 - y0)) : 0.05; }; run(3);      // (a roof 0.7 m over his eyes)
+  assert.ok(rig.reach > 1.1, 'reach ' + rig.reach); const [x, y, z] = screen(camera, hero.x, 1.2, hero.z); assert.ok(z < 1 && Math.abs(x - 800) < 330 && y > 300 && y < 880, `hero at ${x}, ${y}`); assert.equal(rig.yaw, 0, 'forward stays'); const d = new THREE.Vector3(); camera.getWorldDirection(d); assert.ok(Math.abs(Math.atan2(d.x, -d.z)) < 0.35, 'and the view turns a little at most'); rig.clear = null; run(4); near(camera.position.x, hero.x, 0.05);
+});
+test('the shoulder it looks over is given up where that side is shut', () => {
+  const { rig, run, hero, camera } = make('third'); rig.face(0, 0.1); rig.shoulder = 0.62; run(1); near(camera.position.x - hero.x, 0.62, 0.02); rig.clear = (x0, y0, z0, x1) => (x1 - x0 > 0.3 ? 0.3 / (x1 - x0) : 1); run(3); assert.ok(camera.position.x - hero.x < 0.3 && rig.reach > 2.5, `${camera.position.x - hero.x} aside, reach ${rig.reach}`); rig.clear = null; run(3); near(camera.position.x - hero.x, 0.62, 0.02);
 });
 test('the walls as they are drawn stop the camera, a root over its way too, and what is no wall does not', () => {
   const box = (name, w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial()); m.name = name; m.position.set(x, y, z); return m; };
@@ -112,7 +128,7 @@ function hand(mode, prefs = {}) {
   const doc = { get pointerLockElement() { return lock; }, addEventListener: win.addEventListener, exitPointerLock() { lock = null; fire('pointerlockchange'); } }, canvas = { classList: { toggle() {} }, requestPointerLock() { lock = canvas; fire('pointerlockchange'); } };
   const fire = (k, e = {}) => { for (const f of on[k] || []) f({ preventDefault() {}, ...e }); };
   const look = createLook({ canvas, doc, win, now: () => t, rig: { lens: mode, look: (x, y) => turns.push([x, y]), north: () => north++ }, prefs: { get: k => prefs[k] }, busy: () => busy, tap: e => taps.push(e) });
-  return { look, fire, taps, turns, later: ms => (t += ms), busy: v => (busy = v), north: () => north, move: (x, buttons = 0, y = 0) => fire('mousemove', { movementX: x, movementY: y, clientX: 500 + x, clientY: 400 + y, buttons }) };
+  return { look, fire, canvas, taps, turns, later: ms => (t += ms), busy: v => (busy = v), north: () => north, move: (x, buttons = 0, y = 0) => fire('mousemove', { movementX: x, movementY: y, clientX: 500 + x, clientY: 400 + y, buttons }) };
 }
 test('a right click without a drag is a click; a drag turns and clicks nothing', () => {
   for (const m of ['third', 'first']) {
@@ -133,10 +149,18 @@ test('mouse look takes the pointer and gives it to an open window; sensitivity a
   assert.equal(h.look.down({ button: 0 }), false, 'then a click is a click'); h.busy(true); h.look.tick(0.1); assert.equal(h.look.locked, false); h.busy(false); h.look.tick(0.1); assert.ok(h.look.locked);
   assert.equal(hand('classic', { camLook: true }).look.down({ button: 0 }), false);
 });
-test('the browser menu stays shut over the game, wherever a right drag ends, and open in a text field', () => {
-  const h = hand('third'), menu = field => { let shut = false; h.fire('contextmenu', { target: { closest: q => (field && q.includes('input') ? {} : null) }, preventDefault: () => (shut = true) }); return shut; };
-  h.later(5000); assert.equal(menu(false), true); assert.equal(menu(true), false); h.look.down({ button: 2, clientX: 500, clientY: 400 }); h.move(30, 2); h.fire('mouseup', { button: 2 }); assert.equal(menu(true), true, 'the end of a drag');
-  const heard = () => { let on = true; h.fire('contextmenu', { target: { closest: () => null }, stopPropagation: () => (on = false) }); return on; }; assert.equal(heard(), false, 'the slot it ends on hears nothing'); h.later(1000); assert.equal(heard(), true); h.look.down({ button: 2, clientX: 500, clientY: 400 }); h.fire('mouseup', { button: 2 }); assert.equal(heard(), true, 'a click is a click'); h.later(1000); assert.equal(menu(true), false);
+test('the browser menu stays shut for a right press that began on the world, in every mode, wherever it ends, and open in a text field', () => {
+  for (const m of MODES) for (const locked of [false, true]) {
+    const h = hand(m, { camLook: locked }), slot = { closest: () => null }, chat = { closest: q => (q.includes('input') ? {} : null) }; let heard;
+    const menu = target => { let shut = false; heard = true; h.fire('contextmenu', { target, preventDefault: () => (shut = true), stopPropagation: () => (heard = false) }); return shut; };
+    const press = target => { h.fire('mousedown', { button: 2, target, clientX: 500, clientY: 400 }); if (target === h.canvas) h.look.down({ button: 2, target, clientX: 500, clientY: 400 }); }, drag = () => { h.move(30, 2); h.move(30, 2); }, up = () => h.fire('mouseup', { button: 2 });
+    if (locked && m !== 'classic') { h.look.down({ button: 0 }); assert.ok(h.look.locked); }
+    h.later(5000); assert.equal(menu(slot), true, 'a panel'); assert.equal(heard, true); assert.equal(menu(chat), false, m + ': a text field keeps its own');
+    press(h.canvas); drag(); h.fire('keydown', { key: 'w' }); h.later(4000); up(); h.later(900); assert.equal(menu(chat), true, m + ': the end of a press on the world, however long and late'); assert.equal(heard, false);
+    press(h.canvas); drag(); up(); assert.equal(menu(slot), true); assert.equal(heard, false, 'the slot it ends on hears nothing'); press(h.canvas); up(); assert.equal(menu(h.canvas), true, 'a click'); assert.equal(heard, true);
+    press(chat); up(); assert.equal(menu(chat), false, m + ': right after it, a right click in the chat'); press(slot); up(); assert.equal(menu(slot), true); assert.equal(heard, true, 'a right click on a slot is one');
+    press(h.canvas); up(); h.fire('keydown', { key: 'ContextMenu' }); assert.equal(menu(chat), false, 'the menu key');
+  }
 });
 test('a click counts anywhere on a body, the nearer of two is meant, and never one behind a wall', () => {
   for (const m of ['third', 'first']) {

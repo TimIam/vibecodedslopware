@@ -61,12 +61,41 @@ const inHand = m => { for (let p = m.parent; p; p = p.parent) if (p.isBone && AR
 const shown = (m, top) => { for (let p = m; p && p !== top; p = p.parent) if (!p.visible) return false; return true; };
 function onlyShadow(f) { return f.casts === true || !inWorld() ? this.fpCull ? this.fpCull.call(this, f) : true : false; }
 
+// Third person with no room for the camera: the hero is drawn see-through. His materials belong to others too and a transparent twin of
+// each would be a new program to wait for, so it is only the way his pixels are laid on: first his depth alone (by a ghost of each part,
+// or his far side would show through his near one), then his colours over what is there already, by one constant.
+function createFade({ scene, renderer }) {
+  const gl = renderer.getContext(), st = renderer.state, ghosts = new THREE.Group(), parts = new Map(); ghosts.name = 'ghosts'; ghosts.matrixAutoUpdate = false; scene.add(ghosts); let alpha = 1, who = null;
+  const dark = () => gl.colorMask(false, false, false, false), light = () => gl.colorMask(true, true, true, true);
+  const thin = () => { st.setBlending(THREE.NoBlending); if (!inWorld()) return; gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendColor(0, 0, 0, alpha); gl.blendFuncSeparate(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA, gl.ZERO, gl.ONE); };
+  const solid = () => { gl.disable(gl.BLEND); st.setBlending(THREE.AdditiveBlending); st.setBlending(THREE.NormalBlending); st.setBlending(THREE.NoBlending); };      // (three remembers what it set last: two changes, and it is so again)
+  function free(m, k) { m.onBeforeRender = k.before; m.onAfterRender = k.after; m.renderOrder = k.order; k.ghost.removeFromParent(); parts.delete(m); }
+  const drop = () => { for (const [m, k] of parts) free(m, k); };
+  return {
+    get alpha() { return alpha; }, count: () => parts.size,
+    set(o, a) {
+      if (o !== who) { drop(); who = o; } alpha = a; if (!o || a > 0.995) { alpha = 1; if (parts.size) drop(); return; }
+      o.traverse(m => {
+        if (!m.isMesh || m.name === 'shadow' || !m.material || Array.isArray(m.material) || m.material.transparent) return; let k = parts.get(m);
+        if (k && k.ghost.geometry !== m.geometry) { free(m, k); k = null; }
+        if (!k) {
+          const g = m.isSkinnedMesh ? new THREE.SkinnedMesh(m.geometry, m.material) : new THREE.Mesh(m.geometry, m.material); if (m.isSkinnedMesh) { g.bind(m.skeleton, m.bindMatrix); g.bindMatrixInverse = m.bindMatrixInverse; }
+          g.matrixAutoUpdate = g.matrixWorldAutoUpdate = false; g.matrixWorld = m.matrixWorld; g.updateMatrixWorld = () => {}; g.frustumCulled = false; g.raycast = () => {}; g.name = 'ghost'; g.userData.noFlash = true; g.renderOrder = 900; g.onBeforeRender = dark; g.onAfterRender = light; ghosts.add(g);
+          k = { ghost: g, before: m.onBeforeRender, after: m.onAfterRender, order: m.renderOrder }; parts.set(m, k); m.onBeforeRender = thin; m.onAfterRender = solid; m.renderOrder = 901;
+        }
+        k.ghost.material = m.material; k.ghost.visible = shown(m, null);
+      });
+      for (const [m, k] of parts) if (!m.parent) free(m, k);
+    },
+  };
+}
+
 export function createFpBody({ scene, camera, renderer }) {
   const hands = new THREE.Group(); hands.name = 'hands'; hands.matrixAutoUpdate = false; scene.add(hands);
   const twins = new Map(), bones = new WeakMap(), long = new Map(), hidden = new Set(), frame = new THREE.Matrix4(), inv = new THREE.Matrix4(), rot = new THREE.Matrix4().makeRotationY(Math.PI), T = new THREE.Matrix4(), m4 = new THREE.Matrix4(), lay = new THREE.Matrix4(), back = new THREE.Matrix4(), m5 = new THREE.Matrix4(), grip = new THREE.Vector3(), tilt = new THREE.Euler();
   const p = new THREE.Vector3(), p2 = new THREE.Vector3(), rest = new THREE.Vector3(), off = new THREE.Vector3(); let settled = false, big = 0, reach = 0;
   let hero = null, act = 0, sway = 0, bob = 0, last = null, lagX = 0, lagY = 0, yaw0 = 0, pitch0 = 0;
-  const gl = renderer.getContext();
+  const gl = renderer.getContext(), fade = createFade({ scene, renderer }); let thin = 1;
   const before = () => gl.depthRange(0, DEPTH), after = () => gl.depthRange(0, 1);
   function longer(sk) {
     let l = long.get(sk); if (l) return l;
@@ -98,9 +127,10 @@ export function createFpBody({ scene, camera, renderer }) {
   const drop = () => { for (const t of twins.values()) t.removeFromParent(); twins.clear(); for (const l of long.values()) l.dispose(); long.clear(); hands.visible = false; };
 
   return {
-    group: hands, get on() { return hands.visible; }, get hiding() { return hidden.size > 0; }, count: () => { let n = 0; for (const t of twins.values()) if (t.visible) n++; return n; },
-    // o: the hero's model; gone: leave its body out of the picture; show: draw its hands
-    update(dt, o, { gone = false, show = false, moving = false, look = null } = {}) {
+    group: hands, get alpha() { return fade.alpha; }, get on() { return hands.visible; }, get hiding() { return hidden.size > 0; }, count: () => { let n = 0; for (const t of twins.values()) if (t.visible) n++; return n; },
+    // o: the hero's model; gone: leave its body out of the picture; show: draw its hands; alpha: how solid the body is
+    update(dt, o, { gone = false, show = false, moving = false, look = null, alpha = 1, snap = false } = {}) {
+      thin = snap || o !== hero ? alpha : thin + (alpha - thin) * (1 - Math.exp(-dt * 12)); if (gone) thin = 0; fade.set(o, gone ? 1 : thin > 0.98 && alpha === 1 ? 1 : thin);
       if (o !== hero || !gone) { restore(); if (o !== hero || !show) drop(); hero = o; settled = false; }
       if (!o || !gone) return;
       hide(o);
