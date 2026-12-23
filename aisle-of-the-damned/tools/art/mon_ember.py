@@ -5,7 +5,7 @@ import math, random
 from monlib_b import *
 from mon_things import fall_apart
 from ember_kit import *
-from monlib_b import _wm, _eul, _ez
+from monlib_b import _wm, _eul, _ez, _resample
 
 rad = math.radians
 SOOT = C('#2b2327'); HOT = C('#ff9a1e'); HOTTER = C('#ffd84a'); LAVA = C('#ff8218')
@@ -528,14 +528,18 @@ def jet(m, p, d, L, r, bone):
         q = k * 2.4; e = (d * (0.25 - 0.3 * (k % 2)) + (a * math.cos(q) + b_ * math.sin(q)) * 0.9).normalized(); o = p + d * L + e * (0.03 + 0.035 * (k % 3)); hot(m.cone(o, o + e * (0.09 + 0.03 * (k % 2)), 0.011, 0.0, HOT, 'msparks', n=3, mat='fire'), lambda v: heat(0.95))
 
 
-def fold(m, a, b_, pts, r, bone, col, lit=0.42):
-    """One roll of heavy cloth lying on a limb whose axis runs a..b: fat in the middle, dying into the cloth at both ends, rubbed pale
-    along its top and black where it meets the sleeve. pts = where its ridge runs."""
-    a, b_ = V(a), V(b_); ax = (b_ - a).normalized(); n = len(pts); rr = [r * max(0.12, math.sin(math.pi * (i + 0.35) / (n - 0.3))) ** 0.7 for i in range(n)]
-    pc = m.tube(pts, rr, col, bone, fuse=None, mat='twill', n=5, sub=1)
-    far = lambda v: ((v - a) - ax * (v - a).dot(ax)).length; mid = sum(far(V(p)) for p in pts) / n
-    pc['vc'] = [mix(C('#12141c'), light(col, lit), s01(far(v) - mid, -r * 0.3, r * 0.75)) for v in pc['v']]
-    return pc
+def fold(m, pts, r, col, lit=0.24, group='suit', step=0.045):
+    """One roll of heavy cloth lying ON the skin of a group: a ridge that leans over to one side, fat in the middle and dying into the cloth
+    at both ends, rubbed pale along its crest and black in the crease it hangs over. pts = where it runs; it is dropped on the skin."""
+    def run(skins):
+        sk = skins[group]; H = [sk.near(p) for p in _resample([V(p) for p in pts], step)]; n = len(H); vs, W, cs = [], [], []
+        for i, (loc, nn, wt, _) in enumerate(H):
+            t = (H[min(i + 1, n - 1)][0] - H[max(i - 1, 0)][0]).normalized(); s_ = t.cross(nn).normalized(); q = max(0.1, math.sin(math.pi * (i + 0.2) / (n - 0.6))) ** 0.6
+            for a, h, c in ((-1.15, -0.25, mix(col, C("#0c0e15"), 0.35)), (-0.35, 0.62, light(col, lit * 0.45)), (0.4, 0.9, light(col, lit)), (0.8, -0.3, C('#0c0e15'))): vs.append(loc + s_ * (r * a * (0.55 + 0.45 * q)) + nn * (r * (h * q if h > 0 else h))); W.append(wt); cs.append(c)
+        f = [[4 * i + k, 4 * i + k + 1, 4 * i + k + 5, 4 * i + k + 4] for i in range(n - 1) for k in range(3)]
+        if (vs[2] - vs[1]).cross(vs[6] - vs[2]).dot(H[0][1]) < 0: f = [x[::-1] for x in f]
+        pc = dict(v=vs, f=f, col=col, bone='root', mat='twill', fuse=None, thr=180, tint=m.tint, aok=m.aok, w=W, vc=cs); m.pieces.append(pc); m.late.append(pc)
+    m.later(run)
 
 
 def grip(m, c, ax, wrist, rh, col, bone, side=1, lit=None):
@@ -598,21 +602,21 @@ def mon_night_crew(m):
     m.belt('suit', Q(0.62), r.u, 0.07, LIME, mat=M_, th=0.006, n=18, edge=1.1, R=0.42, bone='chest')
     for sx in (1, -1):
         nm = r.side(sx); el, sh, kn, an = r.el[sx], r.sh[sx], r.kn[sx], r.an[sx]
-        m.lathe([(0.1, 0), (0.1235, 0.004), (0.12, 0.03), (0.1235, 0.056), (0.1, 0.06)], LIME, 'arm' + nm, base=sh.lerp(el, 0.42), axis=el - sh, n=12, mat=M_); m.lathe([(0.1, 0), (0.1265, 0.004), (0.123, 0.028), (0.1265, 0.052), (0.1, 0.056)], LIME, 'shin' + nm, base=kn.lerp(an, 0.04), axis=an - kn, n=12, mat=M_)
+        m.belt('suit', sh.lerp(el, 0.42) + (el - sh).normalized() * 0.03, el - sh, 0.054, LIME, mat=M_, th=0.009, n=12, R=0.17, bone='arm' + nm); m.belt('suit', kn.lerp(an, 0.04) + (an - kn).normalized() * 0.03, an - kn, 0.052, LIME, mat=M_, th=0.009, n=12, R=0.17, bone='shin' + nm)
         m.strap('suit', [Q(0.62, -0.26, sx * 0.17), Q(0.98, -0.18, sx * 0.17, 0.05), Q(1.05, 0.0, sx * 0.17, 0.1), Q(0.98, 0.18, sx * 0.17, 0.05), Q(0.62, 0.26, sx * 0.15)], 0.06, LIME, mat=M_, th=0.007, step=0.075, edge=1.1)
     # the big folds, the ones you count from across the yard: bunched in the crook of the elbow, pulled into the armpit, sagging over the boot; and the cloth swelling out either side of each band
     for sx in (1, -1):
         nm = r.side(sx); el, sh, kn, an, wr_ = r.el[sx], r.sh[sx], r.kn[sx], r.an[sx], r.wr[sx]; d1, d2 = r.d1[sx], r.d2[sx]; crook = (d2 - d1).normalized(); sd = d1.cross(crook).normalized()
         rd = lambda ax_, o, a, q: (lambda e, f_: o + (e * math.cos(rad(a)) + f_ * math.sin(rad(a))) * q)((crook - ax_ * crook.dot(ax_)).normalized(), sd)
-        for o, w_, rr_, tl_ in ((-0.075, 105, 0.115, 0.022), (-0.03, 80, 0.12, -0.014)): fold(m, sh, el, [rd(d1, el + d1 * (o + tl_ * math.sin(rad(a))), a, rr_) for a in (-w_, -w_ * 0.5, 0, w_ * 0.5, w_)], 0.03, 'arm' + nm, NAVY)
-        for o, w_, rr_, tl_ in ((0.035, 90, 0.113, 0.02), (0.085, 115, 0.106, -0.018)): fold(m, el, wr_, [rd(d2, el + d2 * (o + tl_ * math.sin(rad(a))), a, rr_) for a in (-w_, -w_ * 0.5, 0, w_ * 0.5, w_)], 0.028, 'fore' + nm, NAVY)
+        for o, w_, rr_, tl_ in ((-0.075, 105, 0.115, 0.022), (-0.03, 80, 0.12, -0.014)): fold(m, [rd(d1, el + d1 * (o + tl_ * math.sin(rad(a))), a, rr_) for a in (-w_, -w_ * 0.5, 0, w_ * 0.5, w_)], 0.034, NAVY)
+        for o, w_, rr_, tl_ in ((0.035, 90, 0.113, 0.02), (0.085, 115, 0.106, -0.018)): fold(m, [rd(d2, el + d2 * (o + tl_ * math.sin(rad(a))), a, rr_) for a in (-w_, -w_ * 0.5, 0, w_ * 0.5, w_)], 0.032, NAVY)
         fr_ = V((0, -1, 0)); ins = V((-sx, 0, 0))                    # drag lines from the top of the shoulder into the armpit, front and back
-        for y_ in (-1, 1): fold(m, sh, el, [sh + V((sx * 0.035, y_ * 0.118, 0.05)), sh + V((-sx * 0.02, y_ * 0.128, -0.01)), sh + V((-sx * 0.07, y_ * 0.125, -0.075)), sh + V((-sx * 0.1, y_ * 0.1, -0.14))], 0.026, 'arm' + nm, NAVY)
+        for y_ in (-1, 1): fold(m, [sh + V((sx * 0.035, y_ * 0.118, 0.05)), sh + V((-sx * 0.02, y_ * 0.128, -0.01)), sh + V((-sx * 0.07, y_ * 0.125, -0.075)), sh + V((-sx * 0.1, y_ * 0.1, -0.14))], 0.027, NAVY, 0.13)
         ax_ = (an - kn).normalized()
-        for t_, a0, a1, rr_, w_ in ((-0.12, -80, 95, 0.123, 0.03), (0.2, -120, 60, 0.126, 0.032), (0.33, -50, 130, 0.124, 0.034)):
-            fold(m, kn, an, [kn + ax_ * ((an - kn).length * (t_ + 0.05 * (i - 2) * sx)) + V((sx * math.sin(rad(a)), -math.cos(rad(a)), 0)) * rr_ for i, a in enumerate(a0 + (a1 - a0) * k / 4 for k in range(5))], w_, ('leg' if t_ < 0 else 'shin') + nm, NAVY, 0.3)
+        for t_, a0, a1, rr_, w_ in ((-0.12, -80, 95, 0.123, 0.03), (0.24, -120, 60, 0.126, 0.032), (0.36, -50, 130, 0.124, 0.034)):
+            fold(m, [kn + ax_ * ((an - kn).length * (t_ + 0.05 * (i - 2) * sx)) + V((sx * math.sin(rad(a)), -math.cos(rad(a)), 0)) * rr_ for i, a in enumerate(a0 + (a1 - a0) * k / 4 for k in range(5))], w_ * 1.1, NAVY, 0.2)
         for c_, ax2, q_ in ((sh.lerp(el, 0.42), (el - sh).normalized(), 0.112), (kn.lerp(an, 0.04), ax_, 0.115)):
-            for o in (-0.03, 0.088): m.sculpt(g, s_groove(arc(c_ + ax2 * o, ax2, q_, 0.0, -180, 180), 0.03, -0.016))
+            for o in (-0.028, 0.088): m.sculpt(g, s_groove(arc(c_ + ax2 * o, ax2, q_, 0.0, -180, 180), 0.026, -0.016))
     # ---- apron and belt
     hem = [(i * 5087 % 17) / 17 for i in range(15)]
     def ap(u, v, o=0.0):
@@ -734,7 +738,12 @@ def mon_night_crew(m):
         sip = seg(t, 0.42, 0.52) * (1 - seg(t, 0.68, 0.8))
         return legs(m, merge({'body': T(0.008 * sn(t), 0, -0.035 + 0.009 * sn(t * 2)), 'chest': R(1.6 * sn(t * 2, 0.1), 0, 3 * sn(t)), 'head': R(5 * sip, 6 * sn(t, 0.2), 20 * (seg(t, 0.06, 0.14) - seg(t, 0.32, 0.4))), 'armL': R(-34 * sip, 0, 0), 'foreL': R(-34 * sip, 0, -14 * sip), 'mug': R(-22 * sip, 0, 0), 'foreR': R(-5 * sn(t * 2, 0.2), 0, 0), 'card': R(5 * sn(t * 2), 5 * sn(t, 0.3), 0), 'tanks': R(1.2 * sn(t * 2, 0.3), 0, 0)}, fl(t)))
     m.clip('idle', 3.0, idle, True)
-    gait(m, dur=0.56, step=0.62, lift=0.24, stance=0.249, bob=0.05, crouch=0.075, sway=0.025, lean=13, roll=5, yaw=13, arm=34, fore=16, bend=10, armk=(0.45, 0.8), heel=9, toe=26, extra=lambda t: merge({'apron': R(-46 + 12 * sn(t * 2, 0.1), 6 * sn(t), 0), 'card': R(22 * sn(t * 2), 10 * sn(t), 0), 'tanks': R(3 * sn(t * 2, 0.25), 0, 3 * sn(t)), 'armL': R(-8, 0, 0), 'mug': R(-8 * sn(t * 2, 0.2), 0, 0)}, fl(t)))
+    def reach(t, st=0.62, sc=0.249):
+        """What to add to a swinging foot so that it leaves the floor and meets it again already going backwards at the speed of the floor."""
+        k = ((t % 1.0) - sc) / (1 - sc)
+        if k <= 0: return 0.0
+        v = st / sc * (1 - sc); return v * (k * (1 - k) ** 2 - k * k * (1 - k))
+    gait(m, dur=0.56, step=0.62, lift=0.24, stance=0.249, bob=0.05, crouch=0.075, sway=0.025, lean=13, roll=5, yaw=13, arm=34, fore=16, bend=10, armk=(0.45, 0.8), heel=9, toe=26, extra=lambda t: merge({'@L': T(0, reach(t), 0), '@R': T(0, reach(t + 0.5), 0), 'apron': R(-46 + 12 * sn(t * 2, 0.1), 6 * sn(t), 0), 'card': R(22 * sn(t * 2), 10 * sn(t), 0), 'tanks': R(3 * sn(t * 2, 0.25), 0, 3 * sn(t)), 'armL': R(-8, 0, 0), 'mug': R(-8 * sn(t * 2, 0.2), 0, 0)}, fl(t)))
     # the torch goes back over the shoulder, then the whole man goes in behind it
     WIND = {'body': T(0, 0.13, -0.07, -9, 0, -28), 'chest': R(-9, 0, -22), 'head': R(6, 0, 44), 'armR': R(-118, 14, 0), 'foreR': R(-44, 0, 0), 'armL': R(-34, -18, 0), **draw(0.62, -0.13, 0.05), '@L': T(0, -0.1, 0.03), 'tanks': R(5, 0, 0)}
     HIT = {'body': T(0, -0.42, -0.14, 15, 0, 18), 'chest': R(12, 0, 22), 'head': R(-20, 0, -36), 'armR': R(-74, 0, -36), 'foreR': R(56, 0, 0), 'armL': R(34, -26, 0), **draw(0.85, 0.0, 0.8), 'tanks': R(-8, 0, 0), '@L': T(0, -0.52, 0), '@R': T(0, 0.02, 0, 40), 'card': R(-50, 0, 0), 'apron': R(-26, 0, 0)}
@@ -744,10 +753,10 @@ def mon_night_crew(m):
     # death: knees first, the torch gutters, the mask swings up on nothing much, and the mug is set down unspilt
     z = Pc.z
     KNEEL = {'apron': R(-24, 0, 0), 'body': T(0, -0.02, -(z - 0.46), 6, 0, 4), 'chest': R(12, 0, 0), 'head': R(22, 0, 0), 'armR': R(24, 12, 0), 'foreR': R(30, 0, 0), 'armL': R(16, -8, 0), 'legL': R(-10, -8, 0), 'shinL': R(98, 0, 0), 'footL': R(30, 0, 0), 'legR': R(-10, 8, 0), 'shinR': R(98, 0, 0), 'footR': R(30, 0, 0), **draw(0.45, -0.14, 0.2)}
-    END = {'body': T(0, -0.3, -(z - 0.3), 73, 0, 8), 'chest': R(-5, 0, 0), 'head': R(-14, 0, 34), 'mask': R(-26, 0, 0), 'armR': R(-65, 40, -20), 'foreR': R(38, 0, -20), 'armL': R(-111, -20, 0), 'foreL': R(62, 0, 0), 'legL': R(-4, -8, 0), 'shinL': R(-8, 0, 0), 'footL': R(70, 0, 0), 'legR': R(-6, 9, 0), 'shinR': R(-6, 0, 0), 'footR': R(70, 0, 0), **draw(0.02, 0, 0.1), 'tanks': R(-4, 0, 6)}
+    END = {'body': T(0, -0.3, -(z - 0.365), 73, 0, 8), 'chest': R(-5, 0, 0), 'head': R(-14, 0, 34), 'mask': R(-26, 0, 0), 'armR': R(-65, 40, -20), 'foreR': R(38, 0, -20), 'armL': R(-111, -20, 0), 'foreL': R(62, 0, 0), 'legL': R(-10, -8, 0), 'shinL': R(-6, 0, 0), 'footL': R(80, 0, 0), 'legR': R(-12, 9, 0), 'shinR': R(-4, 0, 0), 'footR': R(80, 0, 0), **draw(0.02, 0, 0.1), 'tanks': R(-4, 0, 6)}
     # he goes down on his face with his shins still in the air; they drop a moment later and knock once. The mug gets away from him and rolls
-    up_ = lambda a: {**END, 'shinL': R(-8 + a, 0, 0), 'shinR': R(-6 + a * 0.8, 0, 0)}
-    MUG = [(0.52, (0.62, -0.98, 0.3), (30, 0, 20)), (0.64, (0.66, -1.34, 0.078), (90, 0, 25)), (0.7, (0.69, -1.44, 0.15), (120, 0, 40)), (0.76, (0.72, -1.52, 0.078), (90, 0, 55)), (0.9, (0.86, -1.62, 0.078), (90, 0, 78))]
+    up_ = lambda a: {**END, 'shinL': R(-6 + a, 0, 0), 'shinR': R(-4 + a * 0.8, 0, 0)}
+    MUG = [(0.52, (0.62, -0.98, 0.3), (30, 0, 20)), (0.64, (0.66, -1.34, 0.012), (90, 0, 25)), (0.7, (0.69, -1.44, 0.09), (120, 0, 40)), (0.76, (0.72, -1.52, 0.012), (90, 0, 55)), (0.9, (0.86, -1.62, 0.012), (90, 0, 78))]
     def dead(t):
         p = seq(t, [(0, RST), (0.1, {'body': T(0, 0.06, 0, -8, 0, 0), 'chest': R(-10, 0, 0), 'head': R(-16, 0, 0), **draw(0.9, -0.05, 0.8)}, 'o'), (0.36, KNEEL, 'I'), (0.45, KNEEL), (0.68, up_(60), 'I'), (0.78, up_(0), 'I'), (0.84, up_(9), 'o'), (0.9, END, 'i'), (1, END)])
         if t <= 0.5: return p
