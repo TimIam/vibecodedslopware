@@ -10,6 +10,12 @@ from monlib_a import *
 from mon_beasts import flat_cone
 
 
+def between(u, w, k):
+    """A bone's key k of the way from u to w."""
+    q = lambda v: Euler([math.radians(a) for a in v[3:6]], 'XYZ').to_quaternion(); o = [lerp(a, c, k) for a, c in zip(u, w)]; a, b = q(u), q(w)
+    o[3:6] = [math.degrees(x) for x in a.slerp(-b if a.dot(b) < 0 else b, k).to_euler('XYZ')]; return o
+
+
 class Stock(ModelA):
     """ModelA with blended keys (clips are written at any rate without a hoof slipping) and things that hang plumb."""
     def pose_at(self, name, t):
@@ -18,14 +24,24 @@ class Stock(ModelA):
         B = self._bake[name]; x = t * (len(B) - 1); i = min(int(x + 1e-6), len(B) - 1); k = x - i
         if k < 1e-3 or i == len(B) - 1:
             return {b: list(v) for b, v in B[i].items()}
-        out = {}; q = lambda v: Euler([math.radians(a) for a in v[3:6]], 'XYZ').to_quaternion()
-        for b in set(B[i]) | set(B[i + 1]):
-            u, w = B[i].get(b) or P(), B[i + 1].get(b) or P(); o = [lerp(a, c, k) for a, c in zip(u, w)]
-            qa, qb = q(u), q(w)
-            if qa.dot(qb) < 0:
-                qb = -qb
-            e = qa.slerp(qb, k).to_euler('XYZ'); o[3:6] = [math.degrees(a) for a in e]; out[b] = o
-        return out
+        return {b: between(B[i].get(b) or P(), B[i + 1].get(b) or P(), k) for b in set(B[i]) | set(B[i + 1])}
+
+    def _bake_clip(self, name):
+        B = super()._bake_clip(name)
+        if name == 'death':                                                 # what swings comes to rest with the corpse
+            sp, self.springs_ = self.springs_, []; C_ = super()._bake_clip(name); self.springs_ = sp
+            for i, (p, c) in enumerate(zip(B, C_)):
+                k = seg(i / (len(B) - 1), 0.62, 0.9)
+                for s in sp:
+                    b = s['bone']; p[b] = between(p.get(b) or P(), c.get(b) or P(), k)
+        return B
+
+    def droop(self, p, chain, k):
+        """Turn a chain of bones k of the way toward world directions: [(bone, its end in the rest pose, direction)]. A dead tail falls."""
+        for b, end, d in chain:
+            hd, par = self.bones[b]; R_ = self._rot3(self.world(p, [par])[par]).transposed(); q = (V(end) - hd).rotation_difference(R_ @ V(d)); e = q.to_euler('XYZ')
+            p[b] = between(p.get(b) or P(), P(rot=[math.degrees(a) for a in e]), k)
+        return p
 
     def play(self, name, dur, fn, loop=True, hang=()):
         """m.clip, with the bones in hang kept upright whatever their parents do, a little forward of it when the neck goes down, clear of the brisket (then they swing: m.spring)."""
@@ -34,6 +50,8 @@ class Stock(ModelA):
             for b, ax in self.eyes.items():
                 if q:
                     p[b] = P(rot=spin(ax, q[3]))
+            if 'collar' in self.bones and 'neck2' in p:                     # a stiff band on a joint: it takes half the bend
+                p['collar'] = P(loc=[x / 2 for x in p['neck2'][0:3]], rot=[x / 2 for x in p['neck2'][3:6]])
             for b in hang:
                 par = self.bones[b][1]; R_ = self._rot3(self.world({k: v for k, v in p.items() if k[0] != '#'}, [par])[par]).transposed()
                 e = [math.degrees(a) for a in R_.to_euler('XYZ')]; e[0] *= 1.45 if e[0] < 0 else 1; p = merge(p, {b: P(rot=e)})
@@ -88,6 +106,21 @@ def near(V_, W_, p):
     return dict(W_[min(range(len(V_)), key=lambda i: (V_[i] - p).length_squared)])
 
 
+def lip(m, V_, F_, W_, c, tilt, span, r, col):
+    """The mouth: a dark line laid on the finished skin round the muzzle, with the weights of the very spot it lies on, so it cannot leave the face."""
+    bv = BVHTree.FromPolygons([tuple(v) for v in V_], F_); a = math.radians(tilt); fw, up = Vector((0, -math.cos(a), math.sin(a))), Vector((0, math.sin(a), math.cos(a))); n = 18; v, vw = [], []
+    for k in range(n + 1):
+        a = math.radians(lerp(-span, span, k / n)); d = Vector((1, 0, 0)) * math.sin(a) + fw * math.cos(a); h = r * (0.25 + 0.75 * math.sin(math.pi * k / n) ** 0.5)
+        for s, o in ((-1, -0.5), (0, 0.8), (1, -0.5)):
+            q, _, i, _ = bv.ray_cast(V(c) + up * (s * h) + d * 0.25, -d); A, B, D = [V_[j] for j in F_[i]]; e, g, w = B - A, D - A, {}; x = q - A
+            ee, eg, gg, xe, xg = e.dot(e), e.dot(g), g.dot(g), x.dot(e), x.dot(g); den = ee * gg - eg * eg or 1e-12; b1 = (gg * xe - eg * xg) / den; b2 = (ee * xg - eg * xe) / den
+            for j, z in zip(F_[i], (1 - b1 - b2, b1, b2)):
+                for b, y in W_[j].items():
+                    w[b] = w.get(b, 0) + y * max(0.0, z)
+            v.append(q + d * (h * o)); vw.append(w)
+    m.mesh(v, [(k * 3 + j, k * 3 + j + 1, k * 3 + j + 4, k * 3 + j + 3) for k in range(n) for j in (0, 1)], col, 'jaw', 'skin' if m.name == 'mon_cow' else 'fur', 180, w=vw, fix=True, tint=0.0)
+
+
 def eye(m, sx, c, r, d, **k):
     """An eye on the side of the head with lids of its own."""
     b = 'lidL' if sx > 0 else 'lidR'; d = V(d).normalized(); m.bone(b, c, 'head'); m.orb(c, r, d, 'head', lidbone=b, n=10, lid_mat='fur', **k); m.bones[b] = (V(c), 'head')
@@ -99,7 +132,7 @@ def hoof(m, bone, x, y, r, h, col, split=0.5):
     for k in (-1, 1):
         pc = m.lathe([(0, 0.0), (r * 0.62, 0.0), (r * 0.66, h * 0.2), (r * 0.5, h * 0.96), (0, h * 1.02)], col, bone, base=(x + k * r * split, y - r * 0.2, 0), axis=(0, 0.2, 1), n=7, mat='gloss', scale=(0.84, 1.5, 1))
         pc['vc'] = [mix(light(col, 0.16), col, smooth01(v.z / (h * 0.5))) for v in pc['v']]
-        m.ball((x + k * r * 0.45, y + r * 1.0, h * 1.12), r * 0.24, col, bone, mat='gloss', sub=1)
+        m.ball((x + k * r * 0.45, y + r * 0.9, h * 1.12), r * 0.24, col, bone, mat='gloss', sub=1)
 
 
 # ------------------------------------------------------------------ gaits
@@ -145,12 +178,13 @@ def stride(m, clip, dur, duty, v):
     print('MON stride %s %s %.2f m/s' % (m.name, clip, v)); return v * dur * duty
 
 
-def lying(p, m, r, k, front=(-10, 14, -34), hind=(8, -10, 24), sag=24, tw=0.0):
-    """The legs of a beast going down on its left side: r = how far it has rolled, k = how far each pair has given way."""
+def lying(p, m, r, k, front=(-10, 14, -34), hind=(8, -10, 24), sag=24, tw=0.0, low=3, dr=1.0):
+    """The legs of a beast going down on its left side: r = how far it has rolled, k = how far each pair has given way,
+    low = how far the legs underneath drop to the ground once dr (0..1) lets them."""
     for nm in ('legFL', 'legFR', 'legBL', 'legBR'):
         fr = nm[3] == 'F'; up = nm[4] == 'R'; a = front if fr else hind; j = 0.7 if up else 1.0; w = tw * (1 if up else 0.25) * (1 if fr else -1)
         p = merge(p, place(m, nm, (0.1 if fr else -0.06) * k[0 if fr else 1] * m.size, k=1 - smooth01(r * 1.7)))
-        p = merge(p, {nm: P(rot=((a[0] * j + w) * r, (-sag if up else -3) * r, 0)), nm + '2': P(rot=(a[1] * j * r, 0, 0)), nm + '3': P(rot=((a[2] * j + w) * r, 0, 0)), nm + '4': P(rot=(16 * r, 0, 0))})
+        p = merge(p, {nm: P(rot=((a[0] * j + w) * r, -sag * r if up else -low * dr * r, 0)), nm + '2': P(rot=(a[1] * j * r, 0, 0)), nm + '3': P(rot=((a[2] * j + w) * r, 0, 0)), nm + '4': P(rot=(16 * r, 0, 0))})
     return p
 
 
@@ -161,7 +195,7 @@ def lying(p, m, r, k, front=(-10, 14, -34), hind=(8, -10, 24), sag=24, tw=0.0):
 def mon_cow(m):
     HIDE = C('#f0e6d0'); SPOT = C('#5f3f31'); PINK = C('#e39b8c'); HOOF = C('#33292a'); HORN = C('#e6d3a6'); RED_ = C('#c62a22'); BRASS_ = C('#dba63a')
     m.keep_col(PINK, HOOF); m.slim = True; m.rates = dict(idle=24, graze=20, move=30, run=30, attack=30); m.wsmooth = 9; m.toe = 0.07; m.ao = 0.5; m.planted = {'idle', 'graze', 'attack', 'hit'}
-    m.bone('body', (0, 0.3, 1.0)); m.bone('chest', (0, -0.1, 1.02), 'body'); m.bone('neck', (0, -0.5, 1.04), 'chest'); m.bone('neck2', (0, -0.72, 1.17), 'neck'); m.bone('head', (0, -0.92, 1.29), 'neck2')
+    m.bone('body', (0, 0.3, 1.0)); m.bone('chest', (0, -0.1, 1.02), 'body'); m.bone('neck', (0, -0.5, 1.04), 'chest'); m.bone('neck2', (0, -0.72, 1.17), 'neck'); m.bone('head', (0, -0.92, 1.29), 'neck2'); m.bone('collar', (0, -0.72, 1.17), 'neck')
     m.bone('jaw', (0, -1.0, 1.17), 'head'); m.bone('earL', (0.13, -0.93, 1.36), 'head'); m.bone('earR', (-0.13, -0.93, 1.36), 'head')
     TL = [(0, 0.78, 1.2), (0, 0.9, 1.1), (0, 0.945, 0.86), (0, 0.94, 0.62), (0, 0.935, 0.52)]
     m.bone('tail1', TL[0], 'body'); m.bone('tail2', TL[1], 'tail1'); m.bone('tail3', TL[2], 'tail2'); m.bone('tail4', TL[3], 'tail3')
@@ -206,7 +240,7 @@ def mon_cow(m):
         q = 0.055 * noise.noise(p * 4.3 + Vector((3, 1, 7))) + 0.03 * noise.noise(p * 11)
         f = min((p - V(c)).length - r for c, r in SP) + q
         d = p.y + 0.6 * (p.z - 1.3) + 0.93 + q * 0.5                                   # the face, with a blaze down it
-        return min(max(f, on(w, HB) - 0.4), max(d, 0.034 + 0.05 * smooth01((p.z - 1.3) / 0.1) + 0.3 * q - abs(p.x)))
+        return min(max(f, on(w, HB) - 0.4), max(d, 0.034 + 0.05 * smooth01((p.z - 1.3) / 0.1) + 0.3 * q - abs(p.x) - 0.3 * (1 - smooth01(on(w, HB) / 0.15))))
     nose = lambda p, w: max((p - Vector((0, -1.385, 1.0))).length - 0.168 + 0.012 * noise.noise(p * 14), 0.5 - on(w, HB))
 
     def recut(g, *sk):
@@ -214,19 +248,19 @@ def mon_cow(m):
             return sk
         sk = cut(sk, patch, lambda c: [min(1, SPOT[i] * (0.25 + 0.75 * c[i] / HIDE[i])) for i in range(3)])
         sk = cut(sk, nose, lambda c: mix(PINK, light(PINK, 0.3), 0.25), 'skin')
-        collar(sk[0], sk[1], sk[3]); return sk
+        collar(sk[0], sk[1]); lip(m, sk[0], sk[1], sk[3], (0, -1.3, 0.995), 3, 92, 0.0075, C('#8a4a44')); return sk
 
-    def collar(V_, F_, W_):                                                             # fitted to the neck it goes round, and it bends with it
-        bv = BVHTree.FromPolygons([tuple(v) for v in V_], F_); o = Vector((0, -0.725, 1.165)); ax = Vector((0, -0.8, 0.6)).normalized(); up = Vector((0, 0.6, 0.8)); n = 22; v, vc, vw = [], [], []
+    def collar(V_, F_):                                                                 # fitted to the neck it goes round, on a bone of its own
+        bv = BVHTree.FromPolygons([tuple(v) for v in V_], F_); o = Vector((0, -0.725, 1.165)); ax = Vector((0, -0.8, 0.6)).normalized(); up = Vector((0, 0.6, 0.8)); n = 22; v, vc = [], []
         for k in range(n):
             a = math.tau * k / n; d = Vector((1, 0, 0)) * math.cos(a) + up * math.sin(a)
             for j, (s, h) in enumerate(((-1, 0.0), (-0.85, 0.02), (0.85, 0.02), (1, 0.0))):
-                p0 = o + ax * (0.036 * s); hit = bv.ray_cast(p0 + d * 0.6, -d); q = hit[0] or p0 + d * 0.19; v.append(q + d * h); vc.append(RED_ if j in (1, 2) else dark(RED_, 0.6)); vw.append(near(V_, W_, q))
-        m.mesh(v, [(k * 4 + j, k * 4 + j + 1, (k + 1) % n * 4 + j + 1, (k + 1) % n * 4 + j) for k in range(n) for j in range(3)], vc, 'neck2', 'leather', 40, w=vw, fix=True, tint=0.0)
+                p0 = o + ax * (0.036 * s); hit = bv.ray_cast(p0 + d * 0.6, -d); q = hit[0] or p0 + d * 0.19; v.append(q + d * h); vc.append(RED_ if j in (1, 2) else dark(RED_, 0.6))
+        m.mesh(v, [(k * 4 + j, k * 4 + j + 1, (k + 1) % n * 4 + j + 1, (k + 1) % n * 4 + j) for k in range(n) for j in range(3)], vc, 'collar', 'leather', 40, fix=True, tint=0.0)
         d = (Vector((1, 0, 0)) * math.cos(0.9) + up * math.sin(0.9)); q = bv.ray_cast(o + d * 0.6, -d)[0] + d * 0.022; s_ = ax.cross(d).normalized()          # the buckle, where the camera sees it
-        m.torus(q, 0.042, 0.009, BRASS_, 'neck2', rot=Matrix((s_, ax, s_.cross(ax))).transposed(), n=8, m=4, mat='brass')['w'] = [near(V_, W_, q)] * 32
+        m.torus(q, 0.042, 0.009, BRASS_, 'collar', rot=Matrix((s_, ax, s_.cross(ax))).transposed(), n=8, m=4, mat='brass')
     m.recut = recut
-    BL = Vector((0, -0.8, 0.968)); m.bone('bell', BL, 'neck2')
+    BL = Vector((0, -0.8, 0.982)); m.bone('bell', BL, 'collar')
     # ---- the bell: stamped brass, a waist, a rolled lip, a clapper
     with m.keep():
         m.torus(BL + Vector((0, 0, -0.015)), 0.028, 0.009, BRASS_, 'bell', rot=(90, 0, 0), n=9, m=5, mat='brass')
@@ -250,21 +284,20 @@ def mon_cow(m):
             m.shard(bs + d.normalized() * (0.06 + 0.05 * k) + Vector((0, -0.03, -0.01)), d + Vector((0, -0.5, -0.5 + 0.4 * k)), (0, -1, 0), 0.09, 0.018, 0.01, 'lock', (HIDE, HIDE, light(HIDE, 0.3)), eb, closed=True)
     for i, (x, y, L, a) in enumerate(((0, -1.0, 0.15, 0), (0.045, -0.99, 0.13, 0.4), (-0.045, -0.99, 0.13, -0.4), (0.02, -0.955, 0.12, 0.9), (-0.025, -0.955, 0.12, -0.8), (0.0, -0.96, 0.16, 0.15))):      # a forelock, slept on
         m.shard((x, y, 1.45), (a, -0.95, -0.12 + 0.16 * (i % 3)), (0, -0.3, 1), L, 0.036, 0.022, 'lock', (HIDE, light(HIDE, 0.1), light(HIDE, 0.35)), 'head', closed=True, soft=0.5, curl=0.3, bend=0.2 * (1 if i % 2 else -1), lift=0.35)
-    m.torus((0, -1.31, 0.985), 0.1, 0.006, C('#8a4a44'), 'jaw', rot=(-32, 0, 0), n=16, m=3, mat='skin')
     with m.keep():                                                                       # a daisy, not finished yet
-        a = Vector((-0.085, -1.33, 0.985)); b_ = a + Vector((-0.15, -0.09, -0.045)); d = (b_ - a).normalized(); s = d.orthogonal().normalized()
-        m.ctube([a - d * 0.03, a + d * 0.09 + Vector((0, 0, 0.022)), b_], [0.008, 0.007, 0.006], C('#6fa03a'), 'jaw', n=4, sub=2, mat='fur')
+        a = Vector((-0.085, -1.33, 0.985)); m.bone('daisy', a, 'jaw'); b_ = a + Vector((-0.15, -0.09, -0.045)); d = (b_ - a).normalized(); s = d.orthogonal().normalized()
+        m.ctube([a - d * 0.03, a + d * 0.09 + Vector((0, 0, 0.022)), b_], [0.008, 0.007, 0.006], C('#6fa03a'), 'daisy', n=4, sub=2, mat='fur')
         fd = (d + Vector((0, -0.3, 0.8))).normalized(); s = fd.orthogonal().normalized(); u = fd.cross(s)
         for k in range(8):
-            q = s * math.cos(math.tau * k / 8) + u * math.sin(math.tau * k / 8); m.shard(b_ + q * 0.012, q + fd * 0.12, fd, 0.05, 0.017, 0.005, 'quill', (C('#f2ead8'), C('#fffaf0'), C('#ffffff')), 'jaw', mat='fur')
-        m.ball(b_ + fd * 0.006, 0.021, C('#f0b01e'), 'jaw', sub=1)
+            q = s * math.cos(math.tau * k / 8) + u * math.sin(math.tau * k / 8); m.shard(b_ + q * 0.012, q + fd * 0.12, fd, 0.05, 0.017, 0.005, 'quill', (C('#f2ead8'), C('#fffaf0'), C('#ffffff')), 'daisy', mat='fur')
+        m.ball(b_ + fd * 0.006, 0.021, C('#f0b01e'), 'daisy', sub=1)
     # ---- tail and the odd wisp of hair
     m.ctube(TL[:4], [0.05, 0.032, 0.024, 0.02], [HIDE, HIDE, dark(HIDE, 0.92), dark(HIDE, 0.85)], bones=['tail1', 'tail2', 'tail3', 'tail4'], n=6, sub=2, mat='fur')
     for k in range(9):
         a = k * 2.4; r = 0.35 if k else 0; m.shard((0, 0.94, 0.64 - 0.007 * k), (r * math.cos(a), r * math.sin(a), -1), (math.cos(a), math.sin(a), 0), 0.25 - 0.008 * k, 0.034, 0.026, 'lock', (SPOT, dark(SPOT, 0.85), light(SPOT, 0.12)), 'tail4', closed=True, soft=0.5, curl=0.12, bend=0.1 * (-1) ** k)
     for sx in (1, -1):
-        for nm, y in (('legFL' if sx > 0 else 'legFR', -0.29), ('legBL' if sx > 0 else 'legBR', 0.695)):
-            m.shard((sx * 0.225, y, 0.17), (0, 0.5, -1), (0, 1, 0.3), 0.1, 0.035, 0.02, 'lock', (HIDE, dark(HIDE, 0.8), HIDE), nm + '4', closed=True)
+        for nm, y in (('legFL' if sx > 0 else 'legFR', -0.305), ('legBL' if sx > 0 else 'legBR', 0.68)):
+            c = SPOT if y < 0 else mix(HIDE, C('#a88a68'), 0.5); m.shard((sx * 0.225, y, 0.185), (0, 0.42, -1), (0, 1, 0.3), 0.085, 0.045, 0.024, 'lock', (c, c, dark(c, 0.85)), nm + '4', closed=True)
     # ---------------------------------------------------------------- motion
     m.spring('bell', BL + Vector((0, 0, -0.2)), f=1.9, damp=0.16, limit=26, gain=0.7)
     for i, b in enumerate(('tail2', 'tail3', 'tail4')):
@@ -312,28 +345,29 @@ def mon_cow(m):
         g = trot(m, t, (('legBL', 0.0), ('legBR', 0.12), ('legFL', 0.44), ('legFR', 0.57)), RF, RS, 0.17, (84, 66), 0.95, toe=42, gl=0.42)
         a = sn(t, 0.0); q = math.cos((t - 0.2) * math.tau)
         return merge(g, {'body': P(loc=(0, 0, -0.035 - 0.045 * math.cos((t - 0.36) * 2 * math.tau) * 0.6 + 0.02 * math.cos((t - 0.94) * math.tau)), rot=(-6.5 * q, 2 * a, 0)), 'chest': P(rot=(-7 * math.cos((t - 0.14) * math.tau) - 2, 0, 1.5 * a)),
-                         'neck': P(rot=(-6 + 9 * math.cos((t - 0.12) * math.tau), 0, 0)), 'neck2': P(rot=(-4 + 6 * math.cos((t - 0.06) * math.tau), 0, 0)), 'head': P(rot=(-7 + 4 * math.cos(t * math.tau), 3 * a, 0)), 'jaw': P(rot=(14 + 5 * a, 0, 0)), 'lids': P(rot=(-16, 0, 0)),
-                         'tail1': P(rot=(88 + 8 * a, 0, 0)), 'tail2': P(rot=(28, 12 * a, 0)), 'tail3': P(rot=(-10, 14 * sn(t, -0.2), 0)), 'earL': P(rot=(0, 14 * a, -34)), 'earR': P(rot=(0, -14 * a, 34))})
+                         'neck': P(rot=(-6 + 9 * math.cos((t - 0.12) * math.tau), 0, 0)), 'neck2': P(rot=(-4 + 6 * math.cos((t - 0.06) * math.tau), 0, 0)), 'head': P(rot=(-7 + 4 * math.cos(t * math.tau), 3 * a, 0)), 'jaw': P(rot=(10 + 4 * a, 0, 0)), 'lids': P(rot=(-16, 0, 0)),
+                         'tail1': P(rot=(88 + 8 * a, 0, 0)), 'tail2': P(rot=(28, 12 * a, 0)), 'tail3': P(rot=(-10, 14 * sn(t, -0.2), 0)), 'earL': P(rot=(0, 14 * a, 30)), 'earR': P(rot=(0, -14 * a, -30))})
     m.play('run', RD, run, True, HG)
 
     def attack(t):          # chin in, back a step, then the whole of her behind the forehead
         w = pulse(t, 0.0, 0.2, 0.26, 0.38); k = snap(t, 0.28, 0.42) * (1 - seg(t, 0.55, 1.0)); up = bump(t, 0.38, 0.5, 0.85)
         p = {'body': P(loc=(0, 0.13 * w - 0.3 * k, -0.05 * w - 0.02 * k), rot=(4 * w - 3 * up, 0, 0)), 'chest': P(rot=(9 * w + 2 * k - 6 * up, 0, 0)), 'neck': P(rot=(26 * w + 20 * k - 22 * up, 0, 0)), 'neck2': P(rot=(16 * w + 12 * k - 16 * up, 0, 0)),
-             'head': P(rot=(12 * w + 18 * k - 14 * up, 5 * up, 0)), 'jaw': P(rot=(12 * up, 0, 0)), 'lids': P(rot=(40 * k * (1 - up), 0, 0)), 'earL': P(rot=(0, 0, -40 * max(w, k))), 'earR': P(rot=(0, 0, 40 * max(w, k))), 'tail1': P(rot=(30 * k, 0, 0)), 'tail2': P(rot=(20 * k, 0, 0))}
+             'head': P(rot=(12 * w + 18 * k - 14 * up, 5 * up, 0)), 'jaw': P(rot=(12 * up, 0, 0)), 'lids': P(rot=(40 * k * (1 - up), 0, 0)), 'earL': P(rot=(0, 0, 34 * max(w, k))), 'earR': P(rot=(0, 0, -34 * max(w, k))), 'tail1': P(rot=(30 * k, 0, 0)), 'tail2': P(rot=(20 * k, 0, 0))}
         s = seg(t, 0.24, 0.4) * (1 - seg(t, 0.7, 0.95)); l = 0.1 * bump(t, 0.22, 0.31, 0.41) + 0.06 * bump(t, 0.7, 0.82, 0.95)
         return merge(p, place(m, 'legFL', -0.32 * s, l, -8 * s + 300 * l, 200 * l), place(m, 'legFR', -0.03 * s, 0, 3 * s, 0), place(m, 'legBL', 0, 0, 9 * k, 14 * k), place(m, 'legBR', 0, 0, 9 * k, 14 * k))
     m.play('attack', 0.7, attack, False, HG)
 
     def hit(t):
         k = snap(t, 0.0, 0.18) * (1 - seg(t, 0.32, 1.0))
-        return {'body': P(loc=(0.03 * k, 0.07 * k, -0.045 * k), rot=(-2 * k, 3.5 * k, 3 * k)), 'chest': P(rot=(-4 * k, 0, 4 * k)), 'neck': P(rot=(-12 * k, 0, 8 * k)), 'neck2': P(rot=(-10 * k, 0, 8 * k)), 'head': P(rot=(-10 * k, 8 * k, 8 * k)), 'jaw': P(rot=(20 * k, 0, 0)), 'lids': P(rot=(72 * k, 0, 0)),
-                'earL': P(rot=(0, 0, -36 * k)), 'earR': P(rot=(0, 0, 36 * k)), 'tail1': P(rot=(24 * k, 0, 0))}
+        return {'body': P(loc=(0.03 * k, 0.07 * k, -0.045 * k), rot=(-2 * k, 3.5 * k, 3 * k)), 'chest': P(rot=(-4 * k, 0, 4 * k)), 'neck': P(rot=(-12 * k, 0, 8 * k)), 'neck2': P(rot=(-10 * k, 0, 8 * k)), 'head': P(rot=(-10 * k, 8 * k, 8 * k)), 'jaw': P(rot=(14 * k, 0, 0)), 'lids': P(rot=(72 * k, 0, 0)),
+                'earL': P(rot=(0, 0, 32 * k)), 'earR': P(rot=(0, 0, -32 * k)), 'tail1': P(rot=(24 * k, 0, 0))}
     m.play('hit', 0.36, hit, False, HG)
 
     def death(t):           # the knees go, she leans, and the field shakes a little
-        a = seg(t, 0.02, 0.24); r = max(0.0, min(1.0, (t - 0.18) / 0.36)) ** 1.9; bo = bump(t, 0.54, 0.62, 0.72); hd = seg(t, 0.4, 0.66); tw = math.sin((t - 0.6) * 34) * 9 * pulse(t, 0.58, 0.62, 0.64, 0.86)
+        a = seg(t, 0.02, 0.24); r = max(0.0, min(1.0, (t - 0.18) / 0.36)) ** 1.9; bo = bump(t, 0.54, 0.62, 0.72); hd = seg(t, 0.4, 0.66); tw = math.sin((t - 0.6) * 34) * 9 * pulse(t, 0.58, 0.62, 0.64, 0.86); fl = seg(t, 0.42, 0.72)
         p = {'body': P(loc=(0.42 * r, 0.02 * a, -0.16 * a * (1 - r) - 0.615 * r + 0.035 * bo), rot=(7 * a * (1 - r), 84 * r - 4 * bo, 3 * r)), 'chest': P(rot=(5 * a * (1 - r), 2 * r, 0), s=(1, 1, 1)), 'neck': P(rot=(-12 * a * (1 - r) + 6 * hd, 9 * r, -9 * r + 14 * hd)), 'neck2': P(rot=(-10 * a * (1 - r) + 6 * hd, 0, -8 * r + 16 * hd)),
-             'head': P(rot=(-14 * a * (1 - r) + 6 * hd, 0, 7 * hd)), 'jaw': P(rot=(14 * a, 0, 3 * r)), 'lids': P(rot=(50 * a + 62 * seg(t, 0.62, 0.8), 0, 0)), 'earL': P(rot=(0, -14 * r, 0)), 'earR': P(rot=(0, -40 * r + 14 * bo, 0)), 'tail1': P(rot=(18 * r, 0, 0)), 'tail2': P(rot=(20 * r - 20 * bo, -20 * r, 0)), 'tail3': P(rot=(12 * r, -16 * r, 0))}
+             'head': P(rot=(-14 * a * (1 - r) + 6 * hd, 0, 7 * hd)), 'jaw': P(rot=(12 * a - 6 * hd, 0, 3 * r)), 'lids': P(rot=(50 * a + 62 * seg(t, 0.62, 0.8), 0, 0)), 'earL': P(rot=(0, -14 * r, 0)), 'earR': P(rot=(0, -40 * r + 14 * bo, 0)), 'tail1': P(rot=(18 * r, 0, 0)), 'tail2': P(rot=(20 * r, -20 * r, 0)), 'tail3': P(rot=(12 * r, -16 * r, 0))}
+        m.droop(p, (('tail1', TL[1], (-0.1, 0.55, -0.83)), ('tail2', TL[2], (-0.3, 0.4, -0.86)), ('tail3', TL[3], (-0.75, 0.62, -0.2)), ('tail4', TL[4], (-0.98, 0.15, -0.05))), fl)
         return lying(p, m, r, (a, a * 0.7), tw=tw)
     m.play('death', 1.35, death, False)
 
@@ -390,7 +424,7 @@ def mon_sheep(m):
 
     def recut(g, V_, F_, C_, W_, N_, T_, FM):
         if g not in 'wct':
-            return V_, F_, C_, W_, N_, T_, FM
+            lip(m, V_, F_, W_, (0, -0.56, 0.508), 18, 98, 0.0036, C('#1c1517')); return V_, F_, C_, W_, N_, T_, FM
         def loose(p, w):                                                                 # half of it hangs on the bones that swing late
             if g != 'w':
                 return w
@@ -407,9 +441,12 @@ def mon_sheep(m):
             if a + b > 1:
                 a, b = 1 - a, 1 - b
             p = V_[f[0]] * (1 - a - b) + V_[f[1]] * a + V_[f[2]] * b; n = (N_[f[0]] * (1 - a - b) + N_[f[1]] * a + N_[f[2]] * b).normalized()
-            if n.z < (-0.45 if g == 'w' else -0.35) or (g == 'w' and p.y < -0.27 and abs(p.x) < 0.1 and p.z < 0.62):
+            if n.z < (-0.45 if g == 'w' else -0.35) or (g == 'w' and p.y < -0.27 and abs(p.x) < 0.1 and p.z < 0.62) or (g == 'c' and (n.z < 0.0 or n.y > 0.35)):
                 continue
             r = lerp(hi, lo, min(1.0, go / (900 if g == 'w' else 200))) * (0.92 + 0.16 * rnd.random())
+            q = Vector((0, -0.2, 0.5)); s = (V((0, -0.37, 0.62)) - q); k = max(0.0, (p - q).dot(s) / s.dot(s))                # none half sunk in the neck: it would come loose when the neck stretches
+            if g == 'w' and k > 0.2 and not (n.z > 0.5 and p.y > -0.31) and (p - q - s * k).length < 0.115 + 0.12 * r:
+                continue
             if g == 'w' and go > 2000:                                                    # small ones for the gaps
                 r = 0.046 + 0.01 * rnd.random()
             if any((p - q).length < (r + s) * ((0.6 if go > 2000 else 0.63) if g == 'w' else 0.74) for q, s in pts):
@@ -427,7 +464,6 @@ def mon_sheep(m):
         eb = 'earL' if sx > 0 else 'earR'; bs = Vector((sx * 0.07, -0.395, 0.672)); d = Vector((sx * 0.95, 0.05, -0.32))
         m.shard(bs, d, (0, 0.5, 1), 0.185, 0.046, 0.018, 'quill', (FACE, FACE, dark(FACE, 0.8)), eb, closed=True, soft=0.3, curl=0.16)
         m.shard(bs + d.normalized() * 0.025 + Vector((0, -0.016, 0)), d, (0, -1, 0.25), 0.135, 0.031, 0.003, 'quill', (dark(PINK, 0.6), PINK, light(PINK, 0.15)), eb, mat='fur', tint=0.0, curl=-0.05)
-    m.torus((0, -0.572, 0.512), 0.036, 0.003, C('#241c1e'), 'jaw', rot=(-32, 0, 0), n=12, m=3, mat='fur')
     with m.keep():
         # ---- the ear tag, a price and a barcode on it
         q = m.bones['tag'][0]; m.box(q + Vector((0, -0.012, -0.03)), (0.052, 0.008, 0.066), YEL, 'tag', rot=(0, 0, 8), bevel=0.004, mat='paper')
@@ -483,25 +519,25 @@ def mon_sheep(m):
         g = trot(m, t, (('legBL', 0.0), ('legBR', 1 / 12), ('legFL', 5 / 12), ('legFR', 0.5)), RF, RS, 0.12, (92, 70), 0.44, toe=44, gl=0.3)
         a = sn(t); q = math.cos((t - 0.17) * math.tau)
         return merge(g, {'body': P(loc=(0, 0, -0.012 + 0.03 * math.cos((t - 0.85) * math.tau) - 0.022 * math.cos((t - 0.33) * 2 * math.tau)), rot=(-10 * q, 2 * a, 0)), 'chest': P(rot=(-9 * math.cos((t - 0.1) * math.tau), 0, 0)),
-                         'neck': P(rot=(-10 + 10 * math.cos((t - 0.1) * math.tau), 0, 0)), 'head': P(rot=(-6 + 8 * math.cos((t - 0.04) * math.tau), 0, 0)), 'jaw': P(rot=(20 + 6 * a, 0, 0)), 'lids': P(rot=(-16, 0, 0)), 'earL': P(rot=(0, 16 * a, -46)), 'earR': P(rot=(0, -16 * a, 46)), 'tail': P(rot=(30, 0, 20 * a)), 'end': P(rot=(34, 0, 0)), 'end2': P(rot=(16, 0, 0))})
+                         'neck': P(rot=(-10 + 10 * math.cos((t - 0.1) * math.tau), 0, 0)), 'head': P(rot=(-6 + 8 * math.cos((t - 0.04) * math.tau), 0, 0)), 'jaw': P(rot=(13 + 5 * a, 0, 0)), 'lids': P(rot=(-16, 0, 0)), 'earL': P(rot=(0, 16 * a, 34)), 'earR': P(rot=(0, -16 * a, -34)), 'tail': P(rot=(30, 0, 20 * a)), 'end': P(rot=(34, 0, 0)), 'end2': P(rot=(16, 0, 0))})
     m.play('run', RD, run, True, HG)
 
     def attack(t):          # a stamp, a glare, and a small indignant butt
         w = pulse(t, 0.0, 0.2, 0.26, 0.38); k = snap(t, 0.3, 0.44) * (1 - seg(t, 0.55, 1.0)); up = bump(t, 0.44, 0.58, 0.9)
         p = {'body': P(loc=(0, 0.045 * w - 0.15 * k, -0.012 * w + 0.012 * bump(t, 0.28, 0.36, 0.46)), rot=(-5 * w + 5 * k - 2 * up, 0, 0)), 'chest': P(rot=(-6 * w + 7 * k - 4 * up, 0, 0)), 'neck': P(rot=(-18 * w + 34 * k - 22 * up, 0, 0)), 'head': P(rot=(34 * w + 34 * k - 26 * up, 0, 0)),
-             'jaw': P(rot=(16 * up, 0, 0)), 'lids': P(rot=(26 * w + 40 * k * (1 - up), 0, 0)), 'earL': P(rot=(0, 0, -46 * max(w, k))), 'earR': P(rot=(0, 0, 46 * max(w, k))), 'tail': P(rot=(26 * k, 0, 0))}
+             'jaw': P(rot=(16 * up, 0, 0)), 'lids': P(rot=(26 * w + 40 * k * (1 - up), 0, 0)), 'earL': P(rot=(0, 0, 34 * max(w, k))), 'earR': P(rot=(0, 0, -34 * max(w, k))), 'tail': P(rot=(26 * k, 0, 0))}
         s = seg(t, 0.24, 0.42) * (1 - seg(t, 0.7, 0.95)); l = 0.04 * bump(t, 0.1, 0.24, 0.42) + 0.03 * bump(t, 0.7, 0.82, 0.95)
         return merge(p, place(m, 'legFL', -0.12 * s, l, -8 * s + 700 * l, 500 * l), place(m, 'legFR', -0.07 * s, 0.35 * l, -4 * s + 200 * l, 150 * l), place(m, 'legBL', 0, 0, 12 * k, 16 * k), place(m, 'legBR', 0, 0, 12 * k, 16 * k))
     m.play('attack', 0.6, attack, False, HG)
 
     def hit(t):
         k = snap(t, 0.0, 0.18) * (1 - seg(t, 0.32, 1.0))
-        return {'body': P(loc=(0.018 * k, 0.045 * k, -0.03 * k), rot=(-3 * k, 6 * k, 5 * k)), 'chest': P(rot=(-6 * k, 0, 5 * k)), 'neck': P(rot=(-16 * k, 0, 10 * k)), 'head': P(rot=(-14 * k, 10 * k, 12 * k)), 'jaw': P(rot=(26 * k, 0, 0)), 'lids': P(rot=(76 * k, 0, 0)), 'earL': P(rot=(0, 0, -40 * k)), 'earR': P(rot=(0, 0, 40 * k)), 'tail': P(rot=(30 * k, 0, 0))}
+        return {'body': P(loc=(0.018 * k, 0.045 * k, -0.03 * k), rot=(-3 * k, 6 * k, 5 * k)), 'chest': P(rot=(-6 * k, 0, 5 * k)), 'neck': P(rot=(-16 * k, 0, 10 * k)), 'head': P(rot=(-14 * k, 10 * k, 12 * k)), 'jaw': P(rot=(17 * k, 0, 0)), 'lids': P(rot=(76 * k, 0, 0)), 'earL': P(rot=(0, 0, 32 * k)), 'earR': P(rot=(0, 0, -32 * k)), 'tail': P(rot=(30 * k, 0, 0))}
     m.play('hit', 0.36, hit, False, HG)
 
     def death(t):           # goes over like a parcel, bounces once on the fleece
-        a = seg(t, 0.02, 0.2); r = max(0.0, min(1.0, (t - 0.14) / 0.34)) ** 1.8; bo = bump(t, 0.48, 0.58, 0.7); hd = seg(t, 0.4, 0.66); tw = math.sin((t - 0.55) * 38) * 11 * pulse(t, 0.52, 0.57, 0.62, 0.86)
-        p = {'body': P(loc=(0.2 * r, 0, 0.03 * a * (1 - r) - 0.235 * r + 0.035 * bo), rot=(-6 * a * (1 - r), 86 * r - 7 * bo, 6 * r)), 'neck': P(rot=(-16 * a * (1 - r) + 6 * hd, 10 * r, -10 * r + 22 * hd)), 'head': P(rot=(-16 * a * (1 - r), 0, -8 * r + 18 * hd)), 'jaw': P(rot=(18 * a - 6 * hd, 0, 0)),
-             'lids': P(rot=(50 * a + 62 * seg(t, 0.62, 0.8), 0, 0)), 'earL': P(rot=(0, -10 * r, 0)), 'earR': P(rot=(0, -46 * r + 20 * bo, 0)), 'tail': P(rot=(20 * r, 0, 0)), 'end': P(rot=(0, -24 * r, 0)), 'end2': P(rot=(0, -26 * r, 0))}
-        return lying(p, m, r, (a * 0.6, a * 0.4), sag=18, tw=tw)
+        a = seg(t, 0.02, 0.2); r = max(0.0, min(1.0, (t - 0.14) / 0.34)) ** 1.8; bo = bump(t, 0.48, 0.58, 0.7); hd = seg(t, 0.4, 0.66); tw = math.sin((t - 0.55) * 38) * 11 * pulse(t, 0.52, 0.57, 0.62, 0.86); fl = seg(t, 0.4, 0.66)
+        p = {'body': P(loc=(0.2 * r, 0, 0.03 * a * (1 - r) - 0.235 * r + 0.035 * bo), rot=(-6 * a * (1 - r), 86 * r - 7 * bo, 6 * r)), 'neck': P(rot=(-16 * a * (1 - r) + 6 * hd, 10 * r, -10 * r + 45 * hd)), 'head': P(rot=(-16 * a * (1 - r), 0, -8 * r + 16 * hd)), 'jaw': P(rot=(14 * a - 7 * hd, 0, 0)),
+             'lids': P(rot=(50 * a + 62 * seg(t, 0.62, 0.8), 0, 0)), 'earL': P(rot=(0, -10 * r, 70 * r)), 'earR': P(rot=(0, -46 * r + 20 * bo, 0)), 'tail': P(rot=(20 * r, 0, 0)), 'end': P(rot=(0, -24 * r, 0)), 'end2': P(rot=(0, -26 * r, 0))}
+        return lying(p, m, r, (a * 0.6, a * 0.4), sag=18, tw=tw, low=14, dr=fl)
     m.play('death', 1.15, death, False)
