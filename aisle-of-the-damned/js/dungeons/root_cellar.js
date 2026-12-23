@@ -1,7 +1,7 @@
 // dun_root_cellar: how its random layouts are shaped and dressed (docs/DUNGEONS-2.md). Pure data: no DOM, no three.
 // The idea: a tidy brick cellar that comes apart. wildAt() says how far gone a place is (0 candles and coursed brick,
 // 1 nothing but root and earth); the layout below and every picture in root_cellar-view.js read the same number.
-import { sample, roomAt, rockAt, pitAt, gradient, segDist } from '../cave.js';
+import { doorOf, sample, roomAt, rockAt, pitAt, gradient, segDist } from '../cave.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 // how far gone each room is, by what it is and which act it stands in
@@ -60,13 +60,14 @@ function hallsOf(floor) {
 function wallBy(floor, x, z, ux, uz) { let d = 0; while (d < 6 && rockAt(floor, x + ux * d, z + uz * d) > 0.04) d += 0.12; if (d >= 6) return null; const X = x + ux * d, Z = z + uz * d, [gx, gz] = gradient(floor, floor.rock, X, Z, 0.9); return gx || gz ? { x: X, z: Z, gx, gz, rot: Math.atan2(gx, gz) } : null; }
 // No hall without something to see and a light to walk toward: a hollow in the wall for every seven metres or so (its frame leaves the way free), candles where it would still be dark.
 function dressHalls(floor, r, out) {
+  const gates = floor.links.flatMap(l => [l.a, l.b].map(i => floor.rooms[i] && doorOf(floor, l, floor.rooms[i])).filter(Boolean)), gate = (x, z) => gates.some(d => { const a = x - d.x, b = z - d.z, s = Math.sin(d.rot), c = Math.cos(d.rot); return Math.abs(a * s + b * c) < 1.9 && Math.abs(a * c - b * s) < d.w / 2 + 1.6; });      // (a stone doorway stands there)
   const nooks = [], order = [0, 1, 2, 3].sort(() => r() - 0.5); let turn = 0, deep = 0;
   for (const run of hallsOf(floor)) {
     const L = run.length * 0.5, want = L < 3.5 ? 0 : Math.max(1, Math.round(L / 7.5));
     for (let q = 0; q < want; q++) {
       let best = null, bs = -1e9; const mid = (q + 0.5) / want * run.length;
       for (let i = 2; i < run.length - 2; i++) for (const s of [-1, 1]) {
-        const [x, z, dx, dz] = run[i], w = wallBy(floor, x, z, -dz * s, dx * s); if (!w || pitAt(floor, w.x, w.z) < 2 || nooks.some(o => Math.hypot(o.x - w.x, o.z - w.z) < 5)) continue;
+        const [x, z, dx, dz] = run[i], w = wallBy(floor, x, z, -dz * s, dx * s); if (!w || gate(w.x, w.z) || pitAt(floor, w.x, w.z) < 2 || nooks.some(o => Math.hypot(o.x - w.x, o.z - w.z) < 5)) continue;
         const rough = [-1.2, -0.6, 0.6, 1.2].reduce((a, k) => a + Math.abs(rockAt(floor, w.x + w.gz * k + w.gx * 0.5, w.z - w.gx * k + w.gz * 0.5) - 0.5), 0), behind = rockAt(floor, w.x - w.gx * 1.1, w.z - w.gz * 1.1); if (rough > 1.1 || behind > -0.75) continue;      // (a straight piece of wall, with rock enough behind it)
         const c = (w.gx * CAM[0] + w.gz * CAM[1]) * 2.2 - rough * 1.2 - Math.abs(i - mid) / run.length * want * 1.6 + r() * 0.4; if (c > bs) { bs = c; best = w; }
       }
