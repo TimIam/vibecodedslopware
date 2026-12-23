@@ -12,7 +12,7 @@ for (const D of W.DUNGEONS) {
     const s = Cave.reach(f), far = (x, z) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Cave.reached(f, s, x + i * 0.5, z + j * 0.5)) return false; return true; };
     if (!Cave.connected(f)) fail(seed, 'connected() says no'); for (const m of inst.spawns) if (far(m.x, m.z)) fail(seed, 'a monster out of reach: ' + m.def); for (const c of f.chests) if (far(c.x, c.z)) fail(seed, 'a chest out of reach');
     for (const p of [f.start, f.portal, f.exit]) if (far(...p)) fail(seed, 'the way in or out is out of reach'); for (const o of inst.quests || []) if (o.x != null && far(o.x, o.z)) fail(seed, 'a quest spot out of reach');
-    const path = Cave.findPath(f, ...f.start, ...f.exit); if (!path) fail(seed, 'no path to the exit');
+    const c0 = process.cpuUsage(), path = Cave.findPath(f, ...f.start, ...f.exit), c1 = process.cpuUsage(c0); if (!path) fail(seed, 'no path to the exit'); if (c1.user + c1.system > 4e5) fail(seed, 'the way to the exit takes too long to find');      // it once never ended
     // sizes
     const area = f.rooms.map(n => n.r), boss = f.rooms.find(n => n.type === 'boss'), rest = f.rooms.filter(n => n !== boss).map(n => n.r), ratio = boss.r / Math.max(...rest), sd = Math.max(...rest) / Math.min(...rest); seen.ratio = Math.min(seen.ratio, ratio); seen.spread = Math.min(seen.spread, sd);
     if (ratio < 1.2) fail(seed, 'the boss room is not the biggest by 1.2'); if (sd < 1.35) fail(seed, 'the rooms are all of a size');

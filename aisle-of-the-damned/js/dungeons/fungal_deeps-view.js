@@ -57,7 +57,7 @@ function flowMaps(ctx) {
   // Dijkstra with whole-metre buckets: exact enough for light
   const buckets = [], put = (k, d) => { const b = d | 0; (buckets[b] ||= []).push(k); }, cell = (x, z) => clamp(Math.round((z - floor.oz) / T), 0, H - 1) * W + clamp(Math.round((x - floor.ox) / T), 0, W - 1);
   { const k = cell(boss.cx, boss.cz); dist[k] = 0; put(k, 0); }
-  for (let b = 0; b < buckets.length; b++) for (const k of buckets[b] || []) { const d = dist[k]; if ((d | 0) !== b) continue; const x = k % W, z = (k / W) | 0; for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const X = x + p, Z = z + q; if ((!p && !q) || X < 0 || Z < 0 || X >= W || Z >= H) continue; const n = Z * W + X, c = cost[n]; if (!c) continue; const e = d + c * (p && q ? 1.4142 : 1); if (e < dist[n] - 1e-4) { dist[n] = e; if (e < 1400) put(n, e); } } }
+  for (let b = 0; b < buckets.length; b++) for (const k of buckets[b] || []) { const d = dist[k]; if ((d | 0) !== b) continue; const x = k % W, z = (k / W) | 0; for (let q = -1; q <= 1; q++) for (let p = -1; p <= 1; p++) { const X = x + p, Z = z + q; if ((!p && !q) || X < 0 || Z < 0 || X >= W || Z >= H) continue; const n = Z * W + X, c = cost[n]; if (!c) continue; const e = Math.fround(d + c * (p && q ? 1.4142 : 1)); if (e < dist[n] - 1e-4) { dist[n] = e; if (e < 1400) put(n, e); } } }
   const A = new Uint16Array(W * H * 4), B = new Uint16Array(W * H * 4), rooms = floor.rooms.map(n => ({ n, c: hues(n).map(c => new THREE.Color(c)) }));
   for (let k = 0; k < W * H; k++) {
     const x = floor.ox + (k % W) * T, z = floor.oz + ((k / W) | 0) * T; let w = 0; const s = [0, 0, 0, 0, 0, 0, 0];
