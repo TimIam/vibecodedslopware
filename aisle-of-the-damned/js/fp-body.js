@@ -15,6 +15,9 @@ const ARM = /^(forearm|hand|finger|thumb|grip)/i;
 const REST = { x: 0.31, y: -0.35, z: -0.82 }, WALK = 0.45, BLOW = { x: 0.10, y: -0.20, z: -0.84 };
 // a big weapon is held farther out, so that it does not fill the picture (metres, for one that reaches 1.4 m from the hand)
 const FAR = { x: 0.06, y: -0.10, z: -0.42 };
+// what is carried over the shoulder stands up through half the picture: at rest it is laid over about the hand that holds it
+// (radians: x its head away from you, z over to the right) and held a little lower. A blow is seen as it is
+const LAID = { x: -0.5, z: -0.45, right: 0.05, down: 0.1 };
 const DEPTH = 0.08;
 
 const arms = new WeakMap();      // geometry -> its arms alone (the same vertices, fewer triangles), or null
@@ -60,7 +63,7 @@ function onlyShadow(f) { return f.casts === true || !inWorld() ? this.fpCull ? t
 
 export function createFpBody({ scene, camera, renderer }) {
   const hands = new THREE.Group(); hands.name = 'hands'; hands.matrixAutoUpdate = false; scene.add(hands);
-  const twins = new Map(), bones = new WeakMap(), long = new Map(), hidden = new Set(), frame = new THREE.Matrix4(), inv = new THREE.Matrix4(), rot = new THREE.Matrix4().makeRotationY(Math.PI), T = new THREE.Matrix4(), m4 = new THREE.Matrix4();
+  const twins = new Map(), bones = new WeakMap(), long = new Map(), hidden = new Set(), frame = new THREE.Matrix4(), inv = new THREE.Matrix4(), rot = new THREE.Matrix4().makeRotationY(Math.PI), T = new THREE.Matrix4(), m4 = new THREE.Matrix4(), lay = new THREE.Matrix4(), back = new THREE.Matrix4(), m5 = new THREE.Matrix4(), grip = new THREE.Vector3(), tilt = new THREE.Euler();
   const p = new THREE.Vector3(), p2 = new THREE.Vector3(), rest = new THREE.Vector3(), off = new THREE.Vector3(); let settled = false, big = 0, reach = 0;
   let hero = null, act = 0, sway = 0, bob = 0, last = null, lagX = 0, lagY = 0, yaw0 = 0, pitch0 = 0;
   const gl = renderer.getContext();
@@ -68,7 +71,9 @@ export function createFpBody({ scene, camera, renderer }) {
   function longer(sk) {
     let l = long.get(sk); if (l) return l;
     const ends = ['L', 'R'].map(s => { const i = sk.bones.findIndex(b => b.name === 'forearm_' + s), b = new THREE.Bone(); b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; b.name = 'end_' + s; return { b, of: sk.bones[i], inv: sk.boneInverses[i] || new THREE.Matrix4(), side: s === 'L' ? -1 : 1 }; });
-    l = new THREE.Skeleton([...sk.bones, ends[0].b, ends[1].b], [...sk.boneInverses, ends[0].inv, ends[1].inv]); l.ends = ends; long.set(sk, l); return l;
+    // the arms by copies of their bones: the one that carries nothing stays where it was when the other is laid over
+    const arms = [], own = sk.bones.map(b => { let s = 0; for (let p = b; p?.isBone; p = p.parent) if (/^forearm_[LR]$/.test(p.name)) { s = p.name.endsWith('L') ? -1 : 1; break; } if (!s) return b; const c = new THREE.Bone(); c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false; c.name = b.name; arms.push({ b: c, of: b, side: s }); return c; });
+    l = new THREE.Skeleton([...own, ends[0].b, ends[1].b], [...sk.boneInverses, ends[0].inv, ends[1].inv]); l.ends = ends; l.arms = arms; long.set(sk, l); return l;
   }
   function twin(m) {
     let t = twins.get(m); const geo = m.isSkinnedMesh ? armsOf(m) : m.geometry; if (!geo) return null;
@@ -111,13 +116,16 @@ export function createFpBody({ scene, camera, renderer }) {
       // the weapon hand seen from the hero, as the camera would have it; its rest is what it keeps coming back to
       const hand = c.style?.R === 'free' && c.style.L && c.style.L !== 'free' ? 'L' : 'R', bone = (bones.get(o) || bones.set(o, { R: o.getObjectByName('hand_R'), L: o.getObjectByName('hand_L') }).get(o))[hand];
       if (bone) {
-        p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inv).multiplyScalar(S).applyMatrix4(rot);
+        p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inv).multiplyScalar(S).applyMatrix4(rot); grip.copy(p);
         if (!settled) { rest.copy(p); settled = true; } else if (!busy) rest.lerp(p, Math.min(1, dt * 2.2));
         const s = hand === 'L' ? -1 : 1, k = act, w = (1 - WALK) * (1 - k); big += (Math.max(0, Math.min(1, (reach - 0.55) / 0.85)) - big) * Math.min(1, dt * 6 || 1);
         off.set((REST.x + (BLOW.x - REST.x) * k) * s, (REST.y - (c.style?.L === 'shield' ? 0.07 : 0)) * (1 - k) + BLOW.y * k, REST.z + (BLOW.z - REST.z) * k).add(p2.set(FAR.x * s * (1 - k), FAR.y * (1 - k * 0.5), FAR.z * (1 - k * 0.35)).multiplyScalar(big)).sub(rest).addScaledVector(p.sub(rest), -w);
-      }
-      T.makeTranslation(off.x + lagX, off.y + lagY + Math.sin(sway * 1.6) * 0.004, off.z).multiply(rot);
+        const l = c.style?.[hand] === 'shoulder' ? 1 - k : 0; off.x += LAID.right * s * l; off.y -= LAID.down * l; grip.add(off); lay.makeRotationFromEuler(tilt.set(LAID.x * l, 0, LAID.z * s * l)); lay.setPosition(p2.copy(grip).applyMatrix4(lay).negate().add(grip));
+      } else lay.identity();
+      T.makeTranslation(off.x + lagX, off.y + lagY + Math.sin(sway * 1.6) * 0.004, off.z).premultiply(lay).multiply(rot);
       frame.copy(camera.matrixWorld).multiply(T).multiply(m4).multiply(inv);
+      // (off the laid frame and onto the plain one: frame = camera * lay * F, so what must not lie goes by frame^-1 * camera * F)
+      back.copy(camera.matrixWorld).multiply(m5.copy(lay).invert()).multiply(m5.copy(camera.matrixWorld).invert()).multiply(frame).premultiply(m5.copy(frame).invert()); const load = c.style?.L === 'shoulder' ? -1 : 1;
       const seen = new Set(); reach = 0;
       o.traverse(m => {
         if (!m.isMesh || m.name === 'shadow' || !m.material || Array.isArray(m.material) || !shown(m, o)) return;
@@ -126,7 +134,8 @@ export function createFpBody({ scene, camera, renderer }) {
         seen.add(m); t.material = m.material; t.visible = true;
         if (m.isSkinnedMesh) t.matrixWorld.copy(frame); else { t.matrixWorld.multiplyMatrices(frame, m.matrixWorld); if (bone) { const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); reach = Math.max(reach, p.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).distanceTo(p2.setFromMatrixPosition(bone.matrixWorld)) + g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis()); } }
       });
-      for (const l of long.values()) for (const e of l.ends) if (e.of) { p.set(-ELBOW.x * e.side, ELBOW.y, -ELBOW.z).transformDirection(o.matrixWorld).multiplyScalar(Math.hypot(ELBOW.x, ELBOW.y, ELBOW.z)); e.b.matrixWorld.copy(e.of.matrixWorld); e.b.matrixWorld.elements[12] += p.x; e.b.matrixWorld.elements[13] += p.y; e.b.matrixWorld.elements[14] += p.z; }
+      for (const l of long.values()) for (const a of l.arms) { a.b.matrixWorld.copy(a.of.matrixWorld); if (a.side !== load) a.b.matrixWorld.premultiply(back); }
+      for (const l of long.values()) for (const e of l.ends) if (e.of) { p.set(-ELBOW.x * e.side, ELBOW.y, -ELBOW.z).transformDirection(o.matrixWorld).multiplyScalar(Math.hypot(ELBOW.x, ELBOW.y, ELBOW.z)); e.b.matrixWorld.copy(e.of.matrixWorld); e.b.matrixWorld.elements[12] += p.x; e.b.matrixWorld.elements[13] += p.y; e.b.matrixWorld.elements[14] += p.z; if (e.side !== load) e.b.matrixWorld.premultiply(back); }
       for (const [m, t] of twins) if (!seen.has(m)) { if (m.parent) t.visible = false; else { t.removeFromParent(); twins.delete(m); } }
     },
   };

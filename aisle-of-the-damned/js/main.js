@@ -1750,7 +1750,7 @@ const SIZE = { node: [0.9, 0.5], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 
 const PEOPLE = new Set(['vendor', 'lettings', 'story', 'giver', 'supplies', 'dock']);
 function useBodies(it) {
   if (it.hide) return [];
-  if (it.figure) return standsAt(extras.get(it.id)?.children[0]?.userData.char ? { position: extras.get(it.id).position, userData: extras.get(it.id).children[0].userData } : extras.get(it.id), it.x, it.z, 1.9);
+  if (it.figure) { const o = extras.get(it.id); return standsAt(o && { position: o.position, userData: o.children[0].userData }, it.x, it.z, 1.9); }      // (the figure stands in a group with its stall)
   const o = npcObjs.get(it.id); if (o?.userData.char || PEOPLE.has(it.kind) || it.live) return standsAt(o, it.x, it.z, 1.8);
   const [top, wide] = SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
   // where you stand to use it is not always where it is: the hatch and the post are behind that spot
@@ -1803,7 +1803,6 @@ function pickEntity(cx, cy, friendly = false) {
 function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd = r; for (const o of list) for (const y of heights) { const [sx, sy] = toScreen(o.x, y, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd && !walled(o.x, y, o.z)) { bd = d; best = o; } } return best; }
 function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cellsOf(f).some(([x, z]) => x === Math.floor(cx) && z === Math.floor(cz))); }
 
-canvas.addEventListener('contextmenu', ev => ev.preventDefault());
 // js/cam-input.js: Alt, the middle button and a right drag turn the camera; a right click it did not need comes back to press()
 const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, tap: ev => press(ev),
   busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
