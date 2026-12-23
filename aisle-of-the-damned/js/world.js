@@ -1454,6 +1454,19 @@ for (const m of MONSTERS) {
 // How long a CC lasts on this monster as a multiple of the base duration (before diminishing returns).
 export const ccMultFor = (monster, kind) => CC_MONSTER_MULT * CC_RESIST_MULT[monster.cc[kind] || 'normal'];
 
+// Farm animals (Tim, 2026-12-23: cows and sheep you can kill). Kept out of MONSTERS, so no camp, rare, quest or server
+// table ever picks one: zone.js puts them out in herds, on the farms and downs only. Peaceful: they graze, and mind you
+// only once they are hurt (fight.js stepStock). hp, hit, xp: shares of an ordinary monster of their level. They carry no
+// coins and no gear: a hide to skin, and at times what drops says.
+export const LIVESTOCK = {
+  cow: { id: 'cow', name: 'Dairy Cow', model: 'mon_cow', voice: 'cow', hp: 1.1, hit: 0.6, xp: 0.5, walk: 1.2, run: 4.6, nerve: 'fight', herd: [2, 4], drops: ['string', 0.45] },
+  sheep: { id: 'sheep', name: 'Till-Roll Sheep', model: 'mon_sheep', voice: 'sheep', hp: 0.6, hit: 0.35, xp: 0.35, walk: 1.1, run: 5.2, nerve: 'run', herd: [3, 6], drops: ['cloth', 0.6] },
+};
+for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 9], abilities: [], goods: [], livestock: true, dungeon: false, cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
+export const creature = id => MONSTER[id] || LIVESTOCK[id];
+// what grazes where, and how many herds a zone holds
+export const HERDS = { furrowfield: { cow: 26, sheep: 20 }, millbrook_downs: { sheep: 34, cow: 8 } };
+
 // Zone neighbors, goods, gathering.
 for (const z of ZONES) { z.neighbors = []; z.contested = !!z.contested; }
 for (const [a, b, kind] of CONNECTIONS) { ZONE[a].neighbors.push({ zone: b, kind }); ZONE[b].neighbors.push({ zone: a, kind }); }

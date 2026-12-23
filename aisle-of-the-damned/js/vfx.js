@@ -421,7 +421,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     ringG(x, z, r, r * 5 * Math.sqrt(b), 0xfff0d0, 0.4, 0.7); if (PD.n < 200) stain(DC.scorch, x, z, r * 3.4, 0x4a3a44, 3.4, rnd(TAU), 0.7);
     // the soul leaves
     const s = spr(SP.wisp, x, y, z, rs(0.3), 2.6, rs(0.3), 1.2, 0.5 * b, 1.1 * b, 0xe8f8ff, 0x8ab8ff, 0.8, 0.5); PS.drag[s] = 0.6; PS.fin[s] = 0.1; PS.rot[s] = rs(0.3);
-    if (e && e.kind === 'monster' && !e.noLoot && killer != null && hero) {
+    if (e && e.kind === 'monster' && !e.noLoot && !e.def?.livestock && killer != null && hero) {
       debris(x, y, z, boss ? 14 : champ ? 6 : 3, SP.coin, COL.gold, 3.2, 0.24, 1);
       if (nearHero(x, z, 30)) for (let k = 0, n = boss ? 9 : qk < 0.6 || pile ? 2 : 4; k < n; k++) orb(x + rs(0.5), y + rs(0.4), z + rs(0.5), hero, 0.35 + k * 0.06);
     }

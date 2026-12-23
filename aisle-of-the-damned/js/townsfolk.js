@@ -465,7 +465,7 @@ export function createFolk(place, { seed = 0 } = {}) {
     else g.stuck = (g.stuck || 0) + dt;
     return d - s;
   }
-  const hostile = (e, hero) => e.alive && e.kind === 'monster' && !e.evading && !e.ai && !e.grubb && !e.isPet && !(hero && e.team === hero.team);
+  const hostile = (e, hero) => e.alive && e.kind === 'monster' && !e.evading && !e.ai && !e.grubb && !e.isPet && !e.def?.livestock && !(hero && e.team === hero.team);
   // which guards may go after a monster here: past a capital's wall only the gate guards
   const canGo = (g, m) => !(wall && !g.post && place.edge(m.x, m.z) > -2);
   function assign(ctx) {

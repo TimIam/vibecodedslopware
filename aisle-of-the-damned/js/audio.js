@@ -47,7 +47,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   const ent = id => (G.world && G.world.byId ? G.world.byId(id) : null);
   const at = (e, gain = 1) => ({ x: e.x, z: e.z, gain });
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  const famOf = e => { const f = e.def?.family || (e.isPet ? 'construct' : 'humanoid'); return CUES['voc_' + f] ? f : 'beast'; };
+  const famOf = e => { const f = e.def?.voice || e.def?.family || (e.isPet ? 'construct' : 'humanoid'); return CUES['voc_' + f] ? f : 'beast'; };
   const pitchOf = e => clamp(1.12 - 0.2 * ((e.scale || 1) - 1) - (e.boss ? 0.22 : e.champion ? 0.08 : 0), 0.6, 1.3);
   const findAb = (e, id) => e?.abilities?.find?.(a => a.id === id) || null;
   function basicStyle(e) {

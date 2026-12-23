@@ -515,7 +515,7 @@ function syncLabels() {
     if (e === G.hero || e.dead || e.despawn) continue;
     if (Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 34) continue;
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
-    const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : '#ffdede';
+    const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
     label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
@@ -921,7 +921,7 @@ function drawCompass() {
     };
     for (const e of G.world.ents) {
       const c = e.spawn?.camp;
-      if (!e.alive || !c || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
+      if (!e.alive || !c || c.herd || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
       nearby.add(c);
       ring(c,5,'#ec8268');
     }
@@ -929,7 +929,7 @@ function drawCompass() {
       const color = best < RESPAWN.clearance ? '#ffbe55' : '#9ee790';
       ring(waiting.m,RESPAWN.clearance,color);
       ring(waiting.m,1.9,color);
-      const name = W.MONSTER[waiting.m.def]?.name || 'Monster';
+      const name = W.creature(waiting.m.def)?.name || 'Monster';
       info = name+' · '+Math.round(best)+' m\n'+spawnHint(waiting,G.hero,G.time);
     } else if (nearby.size) {
       info = 'Monster camp'+(nearby.size>1?'s':'')+' nearby · Red rings on map';
@@ -964,7 +964,7 @@ function drawCompass() {
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
-    for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : '#ff4a4a', e.rare ? 4 : 2.5);
+    for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : e.def?.livestock && e.autoTarget == null ? '#f2d24a' : '#ff4a4a', e.rare ? 4 : 2.5);
     for (const e of G.world.ents) if (e.rare && e.alive && e.rareSeen && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 30) arrow(e.x, e.z, '#f2f6ff', 'rare');   // a rare you spotted stays pointed at
     for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
     for (const e of G.zone.exits) dot(e.x, e.z, '#ffffff', 3);
@@ -1789,7 +1789,7 @@ G.sight = range => {
   const e = pickBody(...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 }))?.it; if (e && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < Math.max(range, 25)) return e;
   const [fx, fz] = RIG.heading; let best = null, bs = 1e9;
   for (const o of G.world.ents) {
-    if (!o.alive || o.team === G.hero.team || o.kind === 'npc' || !F.C.canSee(G.hero, o)) continue;
+    if (!o.alive || o.team === G.hero.team || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null || !F.C.canSee(G.hero, o)) continue;
     const dx = o.x - G.hero.x, dz = o.z - G.hero.z, d = Math.hypot(dx, dz) || 1e-6, ahead = (dx * fx + dz * fz) / d; if (d > range || (ahead < 0.55 && d > 2.5) || walled(o.x, 1, o.z)) continue;
     const s = d * (1 + (1 - ahead) * 3); if (s < bs) { bs = s; best = o; }
   }
@@ -1936,7 +1936,7 @@ addEventListener('keydown', ev => {
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
-function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
+function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team || e.def?.livestock && e.autoTarget == null) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
     keys.clear(); G.input.dx = G.input.dz = 0; G.input.careful = false; return;

@@ -517,7 +517,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   G.hireParty = () => G.party.filter(p => !p.me && !p.real).forEach((p, i) => makeAlly(p, G.hero.x + 1.2 + i * 0.6, G.hero.z + 1.2));
   function spawnCampMonster(camp, m) {
-    const def = W.MONSTER[m.def];
+    const def = W.creature(m.def);
     const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
     e.spawn = { camp, m };
     G.stream?.track(camp, m, e);
@@ -632,7 +632,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function rollDrops(m) {
     const pvp = G.char.ruleset === 'pvp', mult = pvp ? I.PVP.dropMult : 1, r = G.r;
     const rank = m.boss || m.rare ? 'boss' : m.champion ? 'champion' : 'normal';     // a rare drops like a boss
-    const out = [];
+    const out = [], L = m.def;
+    if (L.livestock) { const [use, p] = L.drops; return r() < p * mult ? [I.makeMat(I.matOf(use, use === 'string' ? 0 : I.tierOf(m.level)), 1 + (r() < 0.3 ? 1 : 0))] : []; }
     const goods = (m.def.goods || []).filter(g => D.GOODS[g]);
     if (goods.length && r() < Math.min(1, (m.boss ? 1 : 0.55) * mult)) out.push(D.makeGood(goods[Math.floor(r() * goods.length)], 1 + (r() < 0.35 ? 1 : 0) + (m.boss ? 2 : 0)));
     const res = I.rollLoot({ monsterLevel: m.level, monsterRank: m.dungeon && rank === 'normal' ? (r() < 0.3 ? 'champion' : 'normal') : rank, ruleset: G.char.ruleset, rng: r, forClass: r() < 0.6 ? G.char.cls : undefined });
@@ -2292,7 +2293,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function autoTarget(range = 16) {
     const aimed = G.sight?.(range); if (aimed) return aimed;      // from behind the hero or through its eyes: what the camera looks at (main.js)
     let best = null, bd = range;
-    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc') continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
+    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null) continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
   // Selecting is not attacking: G.looking is the enemy that is only selected (left-click, Tab), so the hero, the pet and
@@ -2476,7 +2477,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       return;
     }
     // ---- AI
-    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !o.def?.livestock && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
@@ -2593,15 +2594,16 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
     const nothing = e.noLoot || stolen;
-    const xp = nothing ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
+    const xp = nothing ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : e.def?.livestock ? e.def.xp : 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
-    const coins = nothing ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
+    const coins = nothing || e.def?.livestock ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
     if (coins) G.char.gold += coins;
     if (!stolen) queueClaim([], coins, xp);
     if (!nothing) dropAt(rollDrops(e), e.x, e.z);
     if (!stolen) for (const qid of Q.onKill(G.char.quests, e.monId)) reportProgress(qid);
     if (!repo && !stolen) storyEvt({ type: 'kill', id: e.monId });
-    if (e.def.skin && G.mode === 'field' && !stolen) G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin: e.def.skin, tier: I.MATERIALS[e.def.skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
+    const skin = e.def.livestock ? I.matOf('hide', I.tierOf(e.level)) : e.def.skin;
+    if (skin && G.mode === 'field' && !stolen) G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin, tier: I.MATERIALS[skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
     // on-death specials
     if (!e.puppet) for (const s of e.specials || []) {
       if (s.special === 'onDeath' && s.id === 'burst') { for (const o of G.world.ents) if (o.alive && o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < (s.radius || 4)) C.dealDamage(G.world, e, o, e.hit * 1.5, { school: 'physical', direct: false, ability: 'burst' }); G.fx.push({ type: 'text', id: e.id, text: 'EXPIRED! (explodes)', x: e.x, z: e.z, t: G.time }); }

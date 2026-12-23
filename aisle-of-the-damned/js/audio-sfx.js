@@ -153,6 +153,10 @@ def('voc_vermin', VO, (v, s) => rep(2, 0.1, i => vox({ dur: 0.09, f: ct([1400 + 
 def('die_vermin', DI, (v, s) => vox({ dur: 0.32, f: ct([1900, 2400 + v * 200, 700]), form: [[2400, 3, 1], [4200, 4, 0.6]], breath: 0.2, seed: s, env: { a: 0.01, r: 0.15 } }));
 def('voc_beast', VO, (v, s) => vox({ dur: 0.45, f: ct([120 + v * 20, 165, 95]), form: G_, rough: 0.7, breath: 0.3, sub: 0.3, seed: s }));
 def('die_beast', DI, (v, s) => vox({ dur: 0.55, f: ct([300 + v * 40, 520, 260, 170]), form: [[600, 4, 1], [1300, 5, 0.7], [2600, 5, 0.3]], rough: 0.3, breath: 0.2, seed: s, env: { a: 0.02, r: 0.25 } }));
+def('voc_cow', { ...VO, gap: 0.6 }, (v, s) => vox({ dur: 1.15, f: ct([104 + v * 8, 132 + v * 6, 128, 92]), form: [[[260, 520, 'x'], 4, 1], [[620, 980], 5, 0.7], [2300, 5, 0.18]], rough: 0.18, breath: 0.12, sub: 0.25, seed: s, env: { a: 0.12, r: 0.35 } }));
+def('die_cow', DI, (v, s) => vox({ dur: 1, f: ct([150 + v * 10, 165, 110, 74]), form: [[[620, 300, 'x'], 4, 1], [1050, 5, 0.6], [2300, 5, 0.2]], rough: 0.35, breath: 0.2, sub: 0.2, seed: s, env: { a: 0.03, r: 0.45 } }));
+def('voc_sheep', { ...VO, gap: 0.4 }, (v, s) => trem(vox({ dur: 0.6, f: ct([300 + v * 40, 345 + v * 30, 318, 285]), form: [[720, 4, 1], [1750, 5, 0.9], [2700, 5, 0.5]], rough: 0.25, breath: 0.15, seed: s, env: { a: 0.03, r: 0.14 } }), 11, 0.6));
+def('die_sheep', DI, (v, s) => trem(vox({ dur: 0.7, f: ct([390 + v * 30, 360, 250]), form: [[760, 4, 1], [1700, 5, 0.9], [2700, 5, 0.5]], rough: 0.4, breath: 0.2, seed: s, env: { a: 0.02, r: 0.3 } }), 13, 0.6));
 def('voc_bird', VO, (v, s) => rep(2, 0.24, i => vox({ dur: 0.2, f: ct([520 + v * 60, 650, 430]), form: [[1400, 3, 1], [2600, 4, 0.8]], rough: 0.8, breath: 0.2, seed: s + i })));
 def('die_bird', DI, (v, s) => vox({ dur: 0.4, f: ct([720 + v * 60, 560, 290]), form: [[1400, 3, 1], [2600, 4, 0.8]], rough: 0.85, breath: 0.25, seed: s, env: { a: 0.01, r: 0.2 } }));
 def('voc_insect', VO, (v, s) => trem(vox({ dur: 0.4, f: [185 + v * 25, 215], form: [[1200, 2, 1], [3200, 2, 0.7]], breath: 0.1, seed: s }), 29, 0.85));

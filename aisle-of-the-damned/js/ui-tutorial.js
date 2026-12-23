@@ -29,7 +29,7 @@ const panelOpen = id => { const p = document.querySelector('#panel-' + id); retu
 const count = o => Object.keys(o || {}).length;
 const stocked = shop => (shop?.fixtures || []).reduce((n, f) => n + f.slots.filter(s => s.item).length, 0);
 const canDash = c => hasDash(CLASSES[c.G?.char?.cls]?.abilities, c.G?.char?.level);
-const hostile = (G, e) => e && e.alive && !e.dead && e.kind === 'monster' && e.team !== G.hero.team;
+const hostile = (G, e) => e && e.alive && !e.dead && e.kind === 'monster' && e.team !== G.hero.team && !e.def?.livestock;
 
 // body text: {action} becomes that action's keycap, {move} the four walk keys
 const kbd = id => `<kbd>${esc(Keys.label(id))}</kbd>`;

@@ -815,7 +815,7 @@ export function petPick(w, p, owner) {
   for (const e of w.entities) {
     if (!petCanHit(p, e)) continue;
     const d = dist(p, e), onUs = e.autoTarget === owner.id || e.autoTarget === p.id;
-    if (onUs ? d > PET.helpR : p.stance !== 'aggressive' || d > PET.aggroR) continue;
+    if (onUs ? d > PET.helpR : p.stance !== 'aggressive' || d > PET.aggroR || e.def?.livestock) continue;      // not even an aggressive pet goes for the cows by itself
     const score = d - (onUs ? 100 : 0);                                // whoever is on us first
     if (score < bd) { bd = score; best = e; }
   }

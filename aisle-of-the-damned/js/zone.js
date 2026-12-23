@@ -35,7 +35,10 @@ export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 export { PLAZA_R, CAPITAL_R };
 export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x and z
 // How much of everything a field holds, per km² of field outside the plaza or city (champions: per zone).
-export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8 };
+// How near a monster lets you come (as fight.js makeMonster has it).
+const aggroOf = def => { const ks = (def.abilities || []).map(id => W.ABILITIES[id]?.kind); return def.aggro || (ks.includes('ranged') && !ks.includes('melee') ? 12 : 9); };
+// fill: packs added last of all between the camps and along the roads (Tim, 2026-12-23: the world feels a little empty).
+export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8, fill: 560 };
 // Rare spawns (game.js spawnRare): how many spots each rare can turn up at, and the shelf-talk its name is built from.
 export const RARE_SPOTS = 3;
 export const RARE_EPITHETS = ['Family-Size', 'Clearance', 'Expired', 'Bulk-Bin', 'Two-for-One', 'Price-Gouging', 'Shrink-Wrapped', 'Limited-Edition',
@@ -575,12 +578,56 @@ export function buildZone(zoneId) {
     if (!at) { const d = innerR + (capital ? 25 : 35); at = [Math.cos(a0) * d, Math.sin(a0) * d]; }
     addCamp(nCamps, at[0], at[1], [{ def, level: 1, x: at[0], z: at[1] }], { starter: true });
   }
+  // ---- more of the zone's own monsters, in the gaps between the camps and in sight of the roads. On their own random
+  // stream and last of all, so nothing above moves. A pack by a road stands past its aggro range from it (9 m, 12 for one
+  // that shoots): seen from the road, met only by who walks up. fill: they are not on the map and wear no bare ground.
+  if (normals.length) {
+    const rf = sub('fill'), nFill = Math.round(DENSITY.fill * area), far = out.camps.filter(c => c.champion), start = out.camps.find(c => c.starter);
+    const off = (list, x, zz, d) => !list.some(p => Math.hypot(p.x - x, p.z - zz) < d);
+    const spots = out.pois.filter(p => p.spot).map(p => ({ x: p.spot[0], z: p.spot[1] })), rare = out.rares.flatMap(r => r.spots.map(([x, z]) => ({ x, z })));
+    let fid = 20000;
+    const put = (x, zz, gap) => {
+      if (!campOk(x, zz, 11) || campGrid.nearest(x, zz, gap) < gap || start && !off([start], x, zz, 26) || !off(far, x, zz, 22) || !off(out.worldBosses, x, zz, 34) || !off(rare, x, zz, 18) || !off(spots, x, zz, 15) || !off(out.npcs, x, zz, 16)) return false;
+      const u = band(x, zz), [def, lv] = pickDef(u, null, rf), room = aggroOf(def) + 1, n = 1 + Math.floor(rf() * (lo < 4 ? 1.7 : 2.5 + 0.8 * u)), a0 = rf() * 6.28;
+      const at = Array.from({ length: n }, (_, k) => ({ def: def.id, level: lv, x: x + (n > 1 ? Math.cos(a0 + k * 2.1) * 2.1 : 0), z: zz + (n > 1 ? Math.sin(a0 + k * 2.1) * 2.1 : 0) }))
+        .filter(m => fieldFree(out, m.x, m.z, 0.8) && dry(m.x, m.z, 2) && !roads.on(m.x, m.z, room) && nodeGrid.nearest(m.x, m.z, 6) >= 6);
+      if (!at.length) return false;
+      addCamp(fid++, x, zz, at, { fill: true });
+      return true;
+    };
+    // beside the roads: a pack every 30 m or so, now on one side, now on the other
+    for (const road of out.roads) for (let i = 1, run = rf() * 30; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az) || 1;
+      if ((run += l) < 30) continue;
+      for (let k = 0; k < 6; k++) { const s = (rf() < 0.5 ? -1 : 1) * (road.w / 2 + 11.5 + rf() * 5), t = rf(); if (put(ax + (bx - ax) * t - (bz - az) / l * s, az + (bz - az) * t + (bx - ax) / l * s, 15)) { run = rf() * 8; break; } }
+    }
+    // then the widest gaps first
+    for (const gap of [30, 25, 21, 18]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap);
+  }
+  // ---- cows and sheep (world.js LIVESTOCK), in herds on open grass: same rules, a stream of their own. They hurt nobody
+  // who leaves them alone, so they may stand by a road and nearer the town than anything that bites.
+  if (W.HERDS[zoneId]) {
+    const rl = sub('herds'); let hid = 30000;
+    for (const [id, many] of Object.entries(W.HERDS[zoneId])) for (let i = 0, k = 0; i < many && k < many * 60; k++) {
+      const kind = W.LIVESTOCK[id], x = (rl() * 2 - 1) * (H - 30), zz = (rl() * 2 - 1) * (H - 30), n = kind.herd[0] + Math.floor(rl() * (kind.herd[1] - kind.herd[0] + 1));
+      if (Math.hypot(x, zz) < innerR + 24 || i < many * 0.3 && Math.hypot(x, zz) > innerR + 170 || nearExit(x, zz, 22) || inRocks(x, zz, 20) || !dry(x, zz, 5) || roads.on(x, zz, 5) || campGrid.nearest(x, zz, 13) < 13 || out.camps.some(c => c.herd && Math.hypot(c.x - x, c.z - zz) < 34)
+        || out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 16) || out.npcs.some(p => Math.hypot(p.x - x, p.z - zz) < 9) || !fieldFree(out, x, zz, 3)) continue;
+      const lv = Math.max(lo, Math.min(hi, Math.round(lo + (hi - lo) * band(x, zz)))), a0 = rl() * 6.28, at = [];
+      for (let j = 0, t = 0; j < n && t < 30; t++) {
+        const a = a0 + t * 2.4, d = 1.2 + Math.sqrt(t) * 1.7, mx = x + Math.cos(a) * d, mz = zz + Math.sin(a) * d;
+        if (!fieldFree(out, mx, mz, 1.1) || !dry(mx, mz, 2) || roads.on(mx, mz, 2) || nodeGrid.nearest(mx, mz, 2) < 2 || at.some(o => Math.hypot(o.x - mx, o.z - mz) < 2)) continue;
+        at.push({ def: id, level: lv, x: mx, z: mz }); j++;
+      }
+      if (at.length < 2) continue;
+      addCamp(hid++, x, zz, at, { herd: true, fill: true }); i++;
+    }
+  }
   zoneCache.set(zoneId, out);
   return out;
 }
 // The monster level around (x, z): the level of the nearest ordinary camp (for tools and the map).
 export function zoneLevelAt(zone, x, zz) {
-  const camps = zone.camps.filter(c => !c.champion && !c.starter);
+  const camps = zone.camps.filter(c => !c.champion && !c.starter && !c.herd);
   let best = null, bd = Infinity;
   for (const c of camps) { const d = Math.hypot(c.x - x, c.z - zz); if (d < bd) { bd = d; best = c; } }
   return best ? best.members[0].level : zone.levels[0];

@@ -500,7 +500,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
           for (let i = 0; i < l.r * 0.6; i++) { const a = rb() * 6.28, R = lakeRadius(l, a) - 2 - rb() * 5; banks.push({ name: 'lilypad', x: l.x + Math.cos(a) * R, z: l.z + Math.sin(a) * R, rot: rb() * 6.28, s: 0.8 + rb() * 0.6, y: WATER_Y + 0.02 }); }
         }
       }
-      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
+      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.filter(c => !c.fill).map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
         sea: T.border === 'sea', border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
         knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
       spec.bare = [];
