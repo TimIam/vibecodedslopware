@@ -2,7 +2,7 @@
 // Build collects shapes (boxes, turned things, tubes, lumps) into one geometry, each vertex with its own paint, its own
 // tile from the surface library and its own shine and glow. So a whole shelf of jars, or every root in a room, is one mesh
 // and one draw call. aL = [tile layer (< 0: see below), glow, roughness, how it is cut from above (> 0: down to a stump where it
-// stands with its back to the camera, 4: all of it; < 0: it fades that high up)]. aW = how far it may swing, in metres.
+// stands with its back to the camera, 4: all of it, 1.5: the throne, which may stand 6.6 m tall; < 0: it fades that high up)]. aW = how far it may swing, in metres.
 import * as THREE from 'three';
 import { groundLayer, groundUniforms } from '../surfaces.js';
 import { SURFACES, GROUND } from '../surface-list.js';
@@ -125,10 +125,12 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
       if (sw > 0.001) { vec2 hp = position.xz + vC0.xz, to = hp - uHero.xy; float nr = exp(-dot(to, to) * 0.22), ph = hp.x * 0.8 + hp.y * 0.6; sw = min(sw, 1.4); transformed.xz += vec2(sin(uTimeC * 1.5 + ph), cos(uTimeC * 1.25 + ph * 1.3)) * sw * (0.045 + 0.13 * nr) ${inst ? '' : '+ to * nr * sw * 0.4'}; }
       if (aL0.x < -2.5 && aL0.x > -3.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
     body: /* glsl */`
-      if (vL.x > -0.5) { vec4 c = tC(vL.x, vU), n = tN(vL.x, vU); diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
+      if (vL.x > -0.5) { vec4 c = tC(vL.x, vU), n = tN(vL.x, vU);
+        if (abs(vL.x - ${T('bark').layer.toFixed(1)}) < 0.5) { float g1 = caveNoise(vec2(vU.x * 9.0, vU.y * 0.55) + 11.0), g2 = caveNoise(vec2(vU.x * 23.0, vU.y * 1.3)); c.rgb = mix(c.rgb, vec3(0.95), 0.55) * mix(0.50, 1.22, smoothstep(0.22, 0.68, g1 * 0.7 + g2 * 0.3)); n.xy *= 0.55; }      // long folds along a root, not scales
+        diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
       ${inst || over ? '' : 'if (vLo > 0.02 && vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, vLo))) discard;'}
-      if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
-      ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
+      if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : abs(vL.w - 1.5) < 0.05 ? 1.0 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
+      ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : abs(vL.w - 1.5) < 0.05 ? 6.6 : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
       gE = diffuseColor.rgb * max(vL.y, 0.0);`,
     late: /* glsl */`
       if (vL.x < -3.5) { gE = brineGlow(vCave.xz + vCave.y * vec2(0.3, 0.9), vL.y); diffuseColor.rgb = vec3(0.03, 0.045, 0.004); }

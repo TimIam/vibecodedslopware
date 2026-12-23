@@ -28,11 +28,11 @@ function wallSpot(floor, r, free, n, R, { back = R * 0.8, like = null, away = R 
   return best;
 }
 // Out in a room, off the way through it.
-function openSpot(floor, r, free, n, R) {
+function openSpot(floor, r, free, n, R, slack = 0) {
   let best = null, bs = -1e9;
   for (let i = 0; i < 70; i++) {
     const a = r() * 6.283, q = Math.sqrt(r()) * n.r * 0.7, x = n.cx + Math.cos(a) * q, z = n.cz + Math.sin(a) * q;
-    if (rockAt(floor, x, z) < R + 1.5 || pitAt(floor, x, z) < R + 1 || !free(x, z, R + 0.3) || doors(floor, x, z) < R + 1) continue;
+    if (rockAt(floor, x, z) < R + 1.5 - slack || pitAt(floor, x, z) < R + 1 - slack || !free(x, z, R + 0.3 - slack * 0.4) || doors(floor, x, z) < R + 1 - slack * 0.6) continue;
     const s = -q / n.r + r() * 0.3; if (s > bs) { bs = s; best = { x, z, rot: Math.PI / 4 + (r() - 0.5) * 0.7 }; }
   }
   return best;
@@ -47,17 +47,23 @@ export default {
   surface: { kind: 'mud', share: 0.17 },
   lights: { name: 'candles', every: 9.5, y: 2.15, colors: ['#ff9c42', '#ffa64e', '#ff9238'] },
   place(floor, r, free) {
-    const out = [], put = (name, p, R, more) => { if (!p) return null; const q = { name, r: R, space: R + 0.5, v: r.int(0, 999), ...p, ...more }; out.push(q); floor.busy.push([q.x, q.z, R + 0.5]); return q; };
+    // (key: the layout may take a barrel away where it shuts off a corner, never a set piece)
+    const out = [], put = (name, p, R, more) => { if (!p) return null; const q = { name, r: R, space: R + 0.5, v: r.int(0, 999), key: R >= 1.05, ...p, ...more }; out.push(q); floor.busy.push([q.x, q.z, R + 0.5]); return q; };
     // the ways through stay clear of everything the table deals out: two barrels and a shelf can shut a tunnel
     for (const l of floor.links) for (let i = 1; i < l.pts.length; i++) { const [a, b] = [l.pts[i - 1], l.pts[i]], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.2); for (let k = 0; k <= m; k++) floor.busy.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m, 0.95]); }
     // the deeper you go the more of the light is brine caught in the roots
-    for (const l of floor.lights) { const w = wildAt(floor, l.x, l.z); if (w > 0.3 && r() < w * 0.75) { l.name = 'brinelamp'; l.color = r.pick(['#b4d83a', '#a2cf34', '#c4da48']); l.y = 2.0; } }
-    const wide = (p, off, R) => { for (const k of [-1, 1]) out.push({ name: 'solid', r: R, x: p.x + Math.cos(p.rot) * off * k, z: p.z - Math.sin(p.rot) * off * k }); };
+    // and in a room that has a set piece the lamps stand back: they are of the other colour and dim, so one light leads
+    const LEAD = { den: [null, 'candles', 'brinelamp'], lair: [null, 'candles', 'candles'], side: [null, 'brinelamp', 'brinelamp'], boss: [null, null, 'brinelamp'] };
+    for (const l of floor.lights) {
+      const w = wildAt(floor, l.x, l.z), n = roomAt(floor, l.x, l.z), lead = n && Math.hypot(l.x - n.cx, l.z - n.cz) < n.r + 0.5 ? LEAD[n.type]?.[Math.min(n.act, 2)] : null, brine = lead ? lead === 'brinelamp' : w > 0.3 && r() < w * 0.75;
+      if (brine) { l.name = 'brinelamp'; l.color = r.pick(['#8fdc44', '#86d23c', '#a4dc48']); l.y = 2.0; } if (lead) l.power = brine ? 0.55 : 0.9;
+    }
+    const wide = (p, off, R) => { for (const k of [-1, 1]) out.push({ name: 'solid', key: true, r: R, x: p.x + Math.cos(p.rot) * off * k, z: p.z - Math.sin(p.rot) * off * k }); };
     for (const n of floor.rooms) {
       const at = (R, o) => wallSpot(floor, r, free, n, R, o);
       const shelves = k => { for (let i = 0; i < k; i++) put('shelf', at(0.9, { back: 0.45, cam: 0.6, luck: 2, away: 1.9 }), 0.95); }, racks = k => { for (let i = 0; i < k; i++) put('hamrack', at(0.7, { back: 0.22, cam: 0.6, luck: 2, away: 1.4 }), 0.8, { r: 0 }); };
       if (n.type === 'start') { put('tun', at(1.5), 1.5); shelves(3); racks(1); }
-      if (n.type === 'den') put(['press', 'column', 'mound'][Math.min(n.act, 2)], openSpot(floor, r, free, n, 1.3) || at(1.3), 1.3);
+      if (n.type === 'den') put(['press', 'column', 'mound'][Math.min(n.act, 2)], openSpot(floor, r, free, n, 1.3) || openSpot(floor, r, free, n, 1.3, 0.8) || at(1.3), 1.3);
       if (n.type === 'den' && n.act === 0) { put('tun', at(1.5), 1.5); put('tun', at(1.5), 1.5); shelves(3); racks(2); }
       if (n.type === 'lair' && n.act === 0) for (let i = 0; i < 3; i++) { const p = put('spudfall', at(1.7, { back: 1.15 }), 1.6); if (p) wide(p, 1.5, 0.8); }
       if (n.type === 'lair' && n.act > 0) { const p = put('vat', at(1.9, { back: 1.5 }), 1.7); put('tun', at(1.5), 1.5); }
@@ -67,9 +73,10 @@ export default {
       if (n.type === 'boss') {
         // the throne faces the way in, straight across the hall; the way out moves to one side of it
         const far = Math.atan2(floor.exit[1] - n.cz, floor.exit[0] - n.cx), turn = (x, z, a) => { const d = Math.atan2(z - n.cz, x - n.cx) - a; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); }, was = floor.exit, k = floor.busy.findIndex(b => b[0] === was[0] && b[1] === was[1]); if (k >= 0) floor.busy.splice(k, 1);
-        const t = put('throne', at(3, { back: 5.1, away: 6, cam: 1.5, luck: 0.1, like: (x, z) => -turn(x, z, far) * 1.7 }), 3.1); let out2 = null;
+        let t = null, out2 = null; const like = (x, z) => -turn(x, z, far) * 1.7;
+        for (const o of [{ back: 5.1, away: 6 }, { back: 4.9, away: 5 }, { back: 4.4, away: 3.9 }, { back: 4.6, away: 4.4, tall: false }, { back: 4.4, away: 3.9, tall: false }]) if ((t = put('throne', at(3, { cam: 1.5, luck: 0.1, like, ...o }), 3.1))) break;      // (never a throne hall without a throne)
         if (t) {
-          t.rot = Math.atan2(n.cx - t.x, n.cz - t.z); wide(t, 3, 1.5); for (const q of [2.6, 4.4]) for (const s of [-1.6, 1.6]) out.push({ name: 'solid', r: 1.5, x: t.x - Math.sin(t.rot) * q + Math.cos(t.rot) * s, z: t.z - Math.cos(t.rot) * q - Math.sin(t.rot) * s });
+          t.rot = Math.atan2(n.cx - t.x, n.cz - t.z); wide(t, 3, 1.5); for (const q of [2.6, 4.4]) for (const s of [-1.6, 1.6]) out.push({ name: 'solid', key: true, r: 1.5, x: t.x - Math.sin(t.rot) * q + Math.cos(t.rot) * s, z: t.z - Math.cos(t.rot) * q - Math.sin(t.rot) * s });
           const at2 = Math.atan2(t.z - n.cz, t.x - n.cx); let bs = -9; for (let i = 0; i < 60; i++) { const a = i / 60 * 6.283, ux = Math.cos(a), uz = Math.sin(a); let d = n.r * 0.4; while (d < n.r + 3 && Math.min(rockAt(floor, n.cx + ux * (d + 0.5), n.cz + uz * (d + 0.5)), pitAt(floor, n.cx + ux * d, n.cz + uz * d)) > 2) d += 0.25; const x = n.cx + ux * d, z = n.cz + uz * d; if (d < n.r * 0.55 || Math.hypot(x - t.x, z - t.z) < 7.5 || doors(floor, x, z) < 4 || pitAt(floor, x, z) < 1.8 || rockAt(floor, x, z) < 1.7 || rockAt(floor, x + ux * 2, z + uz * 2) > 0.4) continue; const s = -(ux * CAM[0] + uz * CAM[1]) * 0.8 - Math.abs(turn(x, z, at2) - 1.1); if (s > bs) { bs = s; out2 = [x, z]; } }
         }
         if (out2) floor.exit = floor.stairs = out2; else if (t && Math.hypot(was[0] - t.x, was[1] - t.z) < 6) { out.splice(out.indexOf(t)); floor.busy.pop(); }
