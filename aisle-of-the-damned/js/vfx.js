@@ -312,7 +312,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       const f = R.fl;
       light(R, R.tr + R.fr * f, R.tg + R.fg * f, R.tb + R.fb * f);
       R.lit = f > 0.004 || tint > 0.004;
-      R.fl = f > 0.004 ? f * Math.max(0, 1 - dt * 15) - dt * 0.5 : 0;
+      R.fl = f > 0.004 ? Math.max(0, f * Math.max(0, 1 - dt * 15) - dt * 0.5) : 0;      // never below nothing, or the model stays dark after it
     }
     if (R.sqT < R.sqD) {
       const u = R.sqT / R.sqD, k = R.sqA * (1 - u) * Math.cos(u * 10);

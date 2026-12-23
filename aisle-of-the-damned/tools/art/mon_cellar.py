@@ -677,8 +677,8 @@ def mon_hollow_tater(m):
 def mon_spud_brute(m):
     b(m)
     SK = 'srfw_stone_smooth'; BK = 'srfw_bark'; MO = 'srfw_moss'
-    TAN = C('#96603a'); TANL = C('#b98650'); TAND = C('#43271a'); RUS = C('#74321f'); VSH = C('#4a2f42'); CORK = C('#c79a66'); BLUSH = C('#8c9a48'); FLESH = C('#fff0a0'); SOIL = C('#38241a'); SOILL = C('#6d4a30'); GRS = C('#6fa53c'); LEAF = C('#3f8a3a'); VIO = C('#a94a98'); ROOT = C('#5d5146'); ROOTL = C('#b79a70'); SNAP = C('#ead6a4'); MOSS = C('#64782e'); SACK = C('#cfa869'); INK = C('#7d2a20'); EYE = C('#ffae2a'); GUM = C('#260a08'); GUML = C('#8a3b3c'); TNG = C('#87332f'); PRED = C('#d0342a'); UMB = C('#6a5b4f'); UMBD = C('#3f342e'); UMBL = C('#877767'); DUST = C('#b3a48c')
-    m.noise = 0.05; m.dirt = (C('#3d2a1c'), 1.0, 0.8); m.alias = {'srfw_bone': SK, 'srfw_skin': SK, 'srfw_leaf': SK, 'srfw_cloth': 'srfw_canvas'}; m.cavity = 0.5
+    TAN = C('#96603a'); TANL = C('#b98650'); TAND = C('#43271a'); RUS = C('#74321f'); VSH = C('#4a2f42'); CORK = C('#c79a66'); BLUSH = C('#8c9a48'); FLESH = C('#fff0a0'); SOIL = C('#38241a'); SOILL = C('#6d4a30'); GRS = C('#6fa53c'); LEAF = C('#3f8a3a'); VIO = C('#a94a98'); ROOT = C('#5d5146'); ROOTL = C('#b79a70'); SNAP = C('#ead6a4'); MOSS = C('#64782e'); SACK = C('#cfa869'); INK = C('#7d2a20'); EYE = C('#ffae2a'); GUM = C('#260a08'); GUML = C('#8a3b3c'); TNG = C('#87332f'); PRED = C('#d0342a'); UMB = C('#83766a'); UMBD = C('#584c44'); UMBL = C('#9c8d7c'); DUST = C('#b3a48c')
+    m.noise = 0.05; m.dirt = (C('#4a3626'), 0.9, 0.7); m.alias = {'srfw_bone': SK, 'srfw_skin': SK, 'srfw_leaf': SK, 'srfw_cloth': 'srfw_canvas'}; m.cavity = 0.5
     m.bone('body', (0, 0.12, 0.86)); m.bone('chest', (0, 0.1, 1.2), 'body'); m.bone('head', (0, -0.32, 1.58), 'chest'); m.bone('jaw', (0, -0.34, 1.5), 'head')
     stumps(m, (0.3, 0.1, 0.74), (0.37, -0.05, 0.44), (0.38, 0.05, 0.16), 0.5, 0.2)
     for sx, nm in ((1, 'L'), (-1, 'R')):
@@ -687,6 +687,7 @@ def mon_spud_brute(m):
     g = m.group('tuber', voxel=0.028, tris=1950, smooth=3, cavity=0.45); K = dict(fuse=g, mat=SK, sub=3)
     m.ell((0, 0.13, 0.86), (0.46, 0.4, 0.34), TAN, 'body', **K); m.ell((0.02, -0.02, 1.1), (0.6, 0.52, 0.46), TAN, 'body', **K)
     m.ell((0, 0.16, 1.56), (0.82, 0.56, 0.52), TAN, 'chest', **K); m.ell((-0.3, 0.28, 1.82), (0.42, 0.4, 0.32), TAN, 'chest', **K); m.ell((0.34, 0.2, 1.72), (0.4, 0.4, 0.34), TAN, 'chest', **K)
+    m.tube([(0.4, -0.3, 1.22), (0.52, -0.25, 1.42), (0.7, -0.14, 1.66)], [0.17, 0.18, 0.17], TAN, 'chest', fuse=g, mat=SK, n=10)          # the breast muscle: the peel runs over it, not down into the armpit
     # ---- the head: a second potato, older and with more to say. Skull and jaw are two skins, so there is a real hole between them
     hd = m.group('head', voxel=0.017, tris=1350, smooth=3, cavity=0.55); KD = dict(fuse=hd, mat=SK, sub=3); jw = m.group('jaw', voxel=0.018, tris=480, smooth=3, cavity=0.5); KJ = dict(fuse=jw, mat=SK, sub=3)
     m.ell((0.03, -0.4, 1.77), (0.33, 0.31, 0.27), TAN, 'head', **KD); m.ell((-0.13, -0.33, 1.93), (0.17, 0.17, 0.11), TAN, 'head', **KD); m.ell((0, -0.2, 1.62), (0.29, 0.26, 0.24), TAN, 'head', **KD)
@@ -756,7 +757,7 @@ def mon_spud_brute(m):
             ds = sstep(up + 0.55 * n + 0.25 * vnoise(P_, 11, 61), 0.35, 0.95) * np.maximum(sstep(z, 1.5, 1.8), np.maximum(0.9 * (np.abs(x) > 0.8) * (z < 0.95), 0.55 * (z < 0.3))); C_ = C_ + (np.array(DUST) - C_) * (0.72 * ds)[:, None]          # dry soil dust on shoulders, brow, knuckles and toes
             if not head:          # under the peel it is pale too, so nothing dark can show through when the shoulder works
                 C_ = C_ + (np.array(C('#d3bd84')) - C_) * (1 - sstep(dpath(P_), 0.1, 0.15))[:, None]
-            hi = sstep(P_[:, 2], 1.72, 2.05) * sstep(P_[:, 1], -0.25, 0.1); lo = 1 - sstep(P_[:, 2] + 0.16 * vnoise(P_, 5, 50) + 0.08 * vnoise(P_, 14, 51), 0.35, 0.8); return C_ + (np.array(SOIL) - C_) * np.maximum(0.7 * hi * (not head), 0.74 * lo)[:, None]          # earth on its back, earth to its knees
+            hi = sstep(P_[:, 2], 1.72, 2.05) * sstep(P_[:, 1], -0.25, 0.1); lo = 1 - sstep(P_[:, 2] + 0.16 * vnoise(P_, 5, 50) + 0.08 * vnoise(P_, 14, 51), 0.35, 0.8); return C_ + (np.array(SOIL) - C_) * np.maximum(0.7 * hi * (not head), 0.62 * lo)[:, None]          # earth on its back, earth to its knees
         return fn
 
     def gob(x_, y0, z0, up):          # the inside of the mouth: whatever is behind the lips and faces the other lip
@@ -768,12 +769,12 @@ def mon_spud_brute(m):
     CUTS = (0.0, 0.17, 0.33, 0.52, 0.68, 0.86, 9)
 
     def fv(t, u):          # starch, dull: every stroke of the knife is its own flat, and the edge has begun to brown
-        k = sum(t + 0.09 * u * (1 if q_ % 2 else -1) >= c_ for q_, c_ in enumerate(CUTS)); st = (0.55, 0.15, 0.8, 0.35, 0.65, 0.2, 0.5)[k % 7]; c_ = mix(C('#cdb578'), C('#efe6c4'), st + 0.12 * math.sin(u * 31 + k)); return mix(c_, C('#8a5a2c'), max(0.0, min(0.9, (abs(u) - 0.26) / 0.2)) + 0.12 * (0.5 + 0.5 * math.sin(t * 37 + u * 9)))
-    wd = lambda t: 0.27 + 0.1 * ease(t); band(m, g, PATH, wd, SK, fv, th=0.012, nv=5, step=0.085)
-    for i, (p, r_) in enumerate((((-0.24, -0.6, 1.07), 0.03), ((0.09, -0.62, 1.0), 0.024), ((0.44, -0.5, 1.27), 0.03), ((0.72, -0.3, 1.66), 0.028))):          # eyes the peeler did not dig out
-        blot(m, g, p, r_, C('#1d0f0a'), SK, n=7, seed=i + 60, lift=0.017, rise=-0.006, edge=C('#7a4a26'), stretch=1.3, turn=40 * i)
+        k = sum(t + 0.09 * u * (1 if q_ % 2 else -1) >= c_ for q_, c_ in enumerate(CUTS)); st = (0.55, 0.15, 0.8, 0.35, 0.65, 0.2, 0.5)[k % 7]; c_ = mix(C('#b3955a'), C('#f3ead0'), st + 0.12 * math.sin(u * 31 + k)); return mix(c_, C('#8a5a2c'), max(0.0, min(0.9, (abs(u) - 0.26) / 0.2)) + 0.12 * (0.5 + 0.5 * math.sin(t * 37 + u * 9)))
+    wd = lambda t: 0.27 + 0.1 * ease(t); band(m, g, PATH, wd, SK, fv, th=0.02, nv=5, step=0.085)
+    for i, (p, r_) in enumerate((((-0.24, -0.6, 1.07), 0.03), ((0.09, -0.62, 1.0), 0.024), ((0.27, -0.6, 1.12), 0.028), ((0.88, -0.2, 1.86), 0.022))):          # eyes the peeler did not dig out
+        blot(m, g, p, r_, C('#1d0f0a'), SK, n=7, seed=i + 60, lift=0.028, rise=-0.006, edge=C('#7a4a26'), stretch=1.3, turn=40 * i)
     for a, b_ in ((-0.62, -0.46), (0.46, 0.62)):          # the cut edge of the skin, standing up on both sides
-        band(m, g, PATH, wd, SK, lambda t, u, a=a: mix(UMBL, C('#5a3318'), 0.1 + 0.7 * (abs(u) < 0.53)), th=0.032, nv=2, step=0.085, u0=a, u1=b_)
+        band(m, g, PATH, wd, SK, lambda t, u, a=a: mix(UMBL, C('#5a3318'), 0.1 + 0.7 * (abs(u) < 0.53)), th=0.04, nv=2, step=0.085, u0=a, u1=b_)
     # ---- the mouth: a dark throat a hand deep, a gum with four teeth that never met, a tongue
     m.ell((0, -0.4, 1.51), (0.25, 0.15, 0.17), GUM, 'head', fuse=None, mat=SK, sub=2)
     GP = [V(p) for p in ((-0.225, -0.5, 1.505), (-0.2, -0.61, 1.515), (-0.115, -0.735, 1.51), (0, -0.775, 1.5), (0.115, -0.735, 1.51), (0.2, -0.61, 1.515), (0.225, -0.5, 1.505))]
@@ -930,7 +931,7 @@ def mon_sproutling_guard(m):
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.tube([(sx * 0.15, 0.03, 0.58), (sx * 0.195, -0.065, 0.335), (sx * 0.2, 0.02, 0.11)], [0.115, 0.082, 0.075], CRM, n=8, bones=['leg' + nm, 'shin' + nm, 'foot' + nm], **K)
         for z_, y_, r_ in ((0.375, -0.052, 0.094), (0.335, -0.065, 0.098), (0.295, -0.05, 0.092)):          # it kneels a lot: root rings, one over the other
-            pc = m.torus((sx * 0.194, y_, z_), r_ - 0.008, 0.0125, CRMD, ('leg' if z_ > 0.35 else 'shin') + nm, n=8, m=3, rot=(12, 0, 0), fuse=None, mat=SK); pc['vc'] = [mix(CRM, C('#7a5a38'), 0.75 if math.hypot(v.x - sx * 0.194, v.y - y_) < r_ else 0.12) for v in pc['v']]
+            pc = m.torus((sx * 0.194, y_, z_), r_ - 0.013, 0.0145, CRMD, ('leg' if z_ > 0.35 else 'shin') + nm, n=8, m=3, rot=(12, 0, 0), fuse=None, mat=SK); pc['vc'] = [mix(mix(CRMD, PUR, 0.25), C('#6a4c34'), max(0.0, min(0.9, 0.35 + 0.9 * noise.noise(v * 19) + (0.35 if math.hypot(v.x - sx * 0.194, v.y - y_) < r_ else 0)))) for v in pc['v']]
         for x, y in ((-0.075, -0.17), (0.02, -0.21), (0.11, -0.14), (0.02, 0.13)):
             m.tube([(sx * 0.2, 0.02, 0.09), (sx * (0.2 + x * 0.6), y * 0.6, 0.06), (sx * (0.2 + x * 1.15), y, 0.02)], [0.065, 0.045, 0.016], CRM, 'foot' + nm, n=6, sub=1, **K)
     m.tube([(0.3, 0.02, 0.99), (0.43, 0.0, 0.88), (0.5, -0.06, 0.76)], [0.1, 0.075, 0.07], CRM, n=8, bones=['chest', 'armL', 'armL'], **K); m.tube([(0.5, -0.06, 0.76), (0.47, -0.2, 0.76), (0.43, -0.3, 0.78)], [0.07, 0.066, 0.075], CRM, 'foreL', n=8, **K)
@@ -1427,7 +1428,7 @@ def mon_brine_slime(m):
             for s in 'LR':
                 e = p.get('eye' + s)
                 if e:
-                    p['elid' + s] = P(s=tuple(e[6:9]))
+                    q = max(0.02, 1 - max(0.0, e[7] - 1) / 0.75); p['elid' + s] = P((0, 0.03 * (1 - q), 0), (0, 0, 0), tuple(x * q for x in e[6:9]))
             return p
         m.clips[k] = (d_, lids, lp_)
     tally(m)
