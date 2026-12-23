@@ -1225,6 +1225,20 @@ def _glass_alpha(x, y, z):
 ALPHA['mon_brine_slime'] = _glass_alpha
 
 
+def runnel(m, rows, side, col, bone, n=10, mat='brine', tipcol=None):
+    """Something thick that runs: rings of (middle, way out, half width, half thickness), closed to a round end. It can lie flat over an edge and still hang fat."""
+    side = V(side).normalized(); v, vc, bw = [], [], []
+    for i, (c, o, w, h) in enumerate(rows):
+        for k in range(n):
+            a = math.tau * k / n; v.append(V(c) + side * (math.cos(a) * w) + V(o).normalized() * (math.sin(a) * h)); vc.append(mix(col, tipcol or light(col, 0.25), (i / (len(rows) - 1)) ** 2 * 0.8 + 0.2 * max(0, math.sin(a))))
+    a_, z_ = V(rows[0][0]), V(rows[-1][0]); q = z_ + (z_ - V(rows[-2][0])).normalized() * rows[-1][3] * 0.55; v += [q, a_]; vc += [tipcol or light(col, 0.25), col]; e = (len(rows) - 1) * n
+    f = [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n)] + [(e + k, e + (k + 1) % n, len(v) - 2) for k in range(n)]
+    t = f[(len(rows) // 2) * n]; nn = (v[t[1]] - v[t[0]]).cross(v[t[2]] - v[t[0]]); mid = V(rows[len(rows) // 2][0])
+    if nn.dot(v[t[0]] - mid) < 0:
+        f = [tuple(reversed(t)) for t in f]
+    raw(m, v, f, vc, bone, mat)
+
+
 def _core(P_):
     """How near a point is to the bright stream that runs from the break in the jar into the nape and both shoulders."""
     o = np.array(tuple(_JF.p(0, -0.34, 0.36))); best = np.full(len(P_), 9.0)
@@ -1257,7 +1271,7 @@ def mon_brine_slime(m):
     BR = C('#4f8514'); BRL = C('#9fce26'); BRD = C('#24470c'); BRX = C('#12330d'); GL = C('#3f9a6a'); GLL = C('#86dccb'); GLE = C('#d9fff6'); PK = C('#3f6d16'); PKL = C('#8fb53a'); PKD = C('#1f3a0a'); ON = C('#f6f0dc'); LIDC = C('#d8a83e'); RUSTC = C('#8a4420'); PAP = C('#f2e6c4'); INKR = C('#c2281e'); MOUTH = C('#141c04'); DILL = C('#3f7d2a'); CORE = C('#d3de2a'); HOT = C('#ebe537'); DEEP = C('#0c3206'); FOAM = C('#dcea84'); COREB = C('#477a08'); FRO = C('#a3c926')
     m.dirt = None; m.noise = 0.05; m.hue = 0.03; m.wsmooth = 14; m.ao = 0.45; m.cool = 0.0; m.tint = 0.0
     F = _JF; FM = Matrix.Translation(F.o) @ F.R.to_4x4(); Rj = lambda z: 0.4 if z < 0.67 else 0.4 - (z - 0.67) * 0.21 if z < 0.74 else 0.385 - (z - 0.74) * 0.92
-    m.bone('body', (0, 0, 0.0)); m.bone('jar', (0, 0.16, 0.05), 'body'); m.bone('lid', F.p(0, 0.31, 0.985), 'jar'); m.bone('brinecore', F.p(0.34, 0, 0.34), 'jar'); m.bone('spill', (0, -0.05, 0.03), 'body'); m.bone('face', (0, -0.24, 0.3), 'body'); m.bone('jaw', (0, -0.62, 0.36), 'face'); m.bone('pour', (0, -0.14, 0.05), 'body')
+    m.bone('body', (0, 0, 0.0)); m.bone('jar', (0, 0.16, 0.05), 'body'); m.bone('lid', F.p(0, 0.31, 0.985), 'jar'); m.bone('gum', F.p(0, 0.31, 0.985), 'jar'); m.bone('brinecore', F.p(0.34, 0, 0.34), 'jar'); m.bone('spill', (0, -0.05, 0.03), 'body'); m.bone('face', (0, -0.24, 0.3), 'body'); m.bone('jaw', (0, -0.62, 0.36), 'face'); m.bone('pour', (0, -0.14, 0.05), 'body')
     HD = V((-0.03, -0.46, 0.53))
     EY = [(V((0.115, -0.655, 0.655)), 0.118, V((0.2, -1, 0.3)), 'L'), (V((-0.155, -0.645, 0.635)), 0.098, V((-0.24, -1, 0.3)), 'R')]
     for p, r, d, nm in EY:
@@ -1277,6 +1291,10 @@ def mon_brine_slime(m):
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.tube([(sx * 0.12, -0.28, 0.33), (sx * 0.28, -0.3, 0.33), (sx * 0.5, -0.42, 0.3), (sx * 0.62, -0.545, 0.36), (sx * 0.655, -0.585, 0.44)], [0.17, 0.125, 0.092, 0.112, 0.105], BR, bones=['face', 'arm' + nm, 'fore' + nm, 'fist' + nm, 'fist' + nm], n=9, **K)
         m.torus((sx * 0.655, -0.585, 0.445), 0.088, 0.035, BR, 'fist' + nm, rot=frame_zy((sx * 0.28, -0.42, 0.86), (0, 1, 0)), n=14, m=8, **K)
+    LT = Matrix.Translation(F.p(0, 0.31, 0.985)) @ F.R.to_4x4() @ Matrix.Rotation(rad(-15), 4, 'X') @ Matrix.Translation((0, -0.31, 0)); under = lambda x, y, z: LT @ V((x, y, z))
+    for a, r in ((-158, 0.034), (-20, 0.036), (75, 0.03)):          # and three thick strings of it hold the lid to the jar: they pull out long when it opens
+        ca, sa = math.cos(rad(a)), math.sin(rad(a)); p0, p1 = F.p(ca * 0.3, sa * 0.3, 0.97), under(ca * 0.3, sa * 0.3, 0.02); md = lambda u, k=0.012: p0.lerp(p1, u) + F.d(-ca, -sa, 0) * k
+        m.tube([F.p(ca * 0.335, sa * 0.335, 0.92), p0, md(0.35), md(0.65), p1], [r * 0.8, r * 1.25, r * 0.85, r * 0.85, r * 1.3], BR, bones=['jar', 'jar', 'gum', 'gum', 'gum'], n=8, **K)
     # the mouth: a wide wet grin, cut in
     MP = [V((-0.03 + x, -0.72 + 0.9 * x * x, 0.415 + 1.5 * x * x)) for x in (-0.18, -0.12, -0.06, 0, 0.06, 0.12, 0.18)]
     m.sculpt(g, s_groove(MP, 0.05, 0.05))
@@ -1319,25 +1337,26 @@ def mon_brine_slime(m):
     m.pattern(g, paint)
     # ---- the brine inside: two thirds full, lit from within, and a neck of it that holds the lid up
     with m.st(aok=0.12):
-        N = 20; up_ = F.d(0, 0, 1); Z0 = F.p(0, 0, 0.64).z; RB = 0.346
+        N = 20; up_ = F.d(0, 0, 1); Z0 = F.p(0, 0, 0.64).z; RB = 0.384          # right out to the glass, and drawn in with it at the shoulder
         wall = lambda k, r=RB: (math.cos(math.tau * k / N) * r, math.sin(math.tau * k / N) * r); ztop = lambda x, y: 0.64 + (Z0 - F.p(x, y, 0.64).z) / up_.z
         U = (0, 0.18, 0.42, 0.66, 0.86, 1); LV = (0.0, 0.08, 0.42, 0.85, 0.5, 0.16); v, vc = [F.p(0, 0, 0.05)], [mix(DEEP, HOT, 0.05)]          # what you see through the glass is the far wall of the brine: hot in the middle, green at the edges and the bottom
         for u, l_ in zip(U, LV):
             for k in range(N):
-                x, y = wall(k); v.append(F.p(x, y, 0.05 + (ztop(x, y) - 0.05) * u)); vc.append(mix(DEEP, HOT, max(0.0, min(1.0, l_ * (0.22 + 0.78 * (0.5 + 0.5 * math.sin(math.tau * k / N)) ** 1.5) + 0.05 * math.sin(k * 1.7 + u * 9)))))
+                x, y = wall(k); zz = 0.05 + (ztop(x, y) - 0.05) * u; q = min(1.0, (Rj(zz) - 0.014) / RB); v.append(F.p(x * q, y * q, zz)); vc.append(mix(DEEP, HOT, max(0.0, min(1.0, l_ * (0.22 + 0.78 * (0.5 + 0.5 * math.sin(math.tau * k / N)) ** 1.5) + 0.05 * math.sin(k * 1.7 + u * 9)))))
         raw(m, v, [(0, 1 + k, 1 + (k + 1) % N) for k in range(N)] + [(1 + i * N + k, 1 + i * N + (k + 1) % N, 1 + (i + 1) * N + (k + 1) % N, 1 + (i + 1) * N + k) for i in range(len(U) - 1) for k in range(N)], vc, 'brinecore', LIT, away=F.p(0, 0, 0.35)); m.pieces[-1]['f'] = [tuple(reversed(q)) for q in m.pieces[-1]['f']]
-        v, vc, RS = [F.p(0, 0, 0.64)], [mix(DEEP, HOT, 0.6)], (0.3, 0.62, 0.86, 0.95, 1.0)          # its surface: level whatever the jar does, slopping a little, with a scum where it meets the glass
+        v, vc, RS = [F.p(0, 0, 0.64)], [mix(DEEP, HOT, 0.6)], (0.32, 0.66, 0.955, 0.985, 1.0)          # its surface: level whatever the jar does, slopping a little, and drawn up in a thin bright line where it wets the glass
         for j, s in enumerate(RS):
             for k in range(N):
-                x, y = wall(k, RB * s); p = F.p(x, y, ztop(x, y)); fo = j > 2; p.z += 0.012 * math.sin(k * math.tau / N * 2 + s * 5) * (1 - s) * 2 + ((0.016 + 0.014 * noise.noise(V((k * 0.9, 0, 3)))) if j == 3 else 0.02 if j == 4 else 0); v.append(p)
-                vc.append(dark(mix(FOAM, C('#fffbe0'), 0.4), 0.5 + 0.35 * (k % 2)) if fo else mix(DEEP, HOT, (0.46, 0.22, 0.09)[j] + 0.08 * math.sin(k * 1.3)))
+                x, y = wall(k, RB * s); q = min(1.0, (Rj(ztop(x, y)) - 0.014) / RB); x, y = x * q, y * q; p = F.p(x, y, ztop(x, y)); fo = j > 2; p.z += 0.012 * math.sin(k * math.tau / N * 2 + s * 5) * (1 - s) * 2 + (0.004 if j == 3 else 0.013 if j == 4 else 0); v.append(p)
+                vc.append(mix(HOT, FOAM, 0.35 if j == 3 else 0.8) if fo else mix(DEEP, HOT, (0.46, 0.22, 0.09)[j] + 0.08 * math.sin(k * 1.3)))
         raw(m, v, [(0, 1 + k, 1 + (k + 1) % N) for k in range(N)] + [(1 + i * N + k, 1 + i * N + (k + 1) % N, 1 + (i + 1) * N + (k + 1) % N, 1 + (i + 1) * N + k) for i in range(len(RS) - 1) for k in range(N)], vc, 'brinecore', LIT, toward=(0, 0, 1))
         for i, (x, y, z, r) in enumerate(((-0.1, 0.28, 0.5, 0.02), (-0.27, -0.02, 0.52, 0.018))):
             m.ball(F.p(x, y, z), r, ONE, 'brinecore', mat=LIT, sub=1); m.pieces[-1]['vc'] = [FOAM] * len(m.pieces[-1]['v'])
         for i in range(4):
             q = F.p((0.13, -0.17, 0.05, -0.06)[i], (-0.31, -0.29, -0.34, -0.33)[i], 0.2); m.bone('bub%d' % i, q, 'jar'); m.ball(q, 0.03 + 0.009 * (i % 2), ONE, 'bub%d' % i, mat=LIT, sub=1); m.pieces[-1]['vc'] = [FOAM] * len(m.pieces[-1]['v'])
-        for i, (a, w, L) in enumerate(((-122, 0.05, 0.15), (-52, 0.055, 0.19), (28, 0.045, 0.12))):          # it froths over the lip and hangs there
-            e = lambda z, r: F.p(math.cos(rad(a)) * r, math.sin(rad(a)) * r, z); m.tube([e(0.97, 0.24), e(0.985, 0.315), e(0.95, 0.345), e(0.95 - L, 0.335 + 0.02)], [w * 0.8, w * 0.8, w * 0.75, w * 0.55], mix(FRO, BR, 0.35), 'jar', fuse=None, mat='brine', n=6, sub=1)
+    for a, w, L, sw in ((-118, 1.0, 0.2, 1.0), (-88, 0.62, 0.085, 0.72), (-62, 1.12, 0.27, 1.12), (24, 0.8, 0.13, 0.85)):          # it froths over the lip and runs: flat where it crosses the rim, drawn thin, fat at the end
+        ca, sa = math.cos(rad(a)), math.sin(rad(a)); e = lambda z, r: F.p(ca * r, sa * r, z); o_ = F.d(ca, sa, 0); z0 = 0.955; tip = max(0.318, Rj(z0 - L) + 0.012); dn = lambda u: e(z0 - L * u, 0.333 + (tip - 0.333) * u ** 2)
+        runnel(m, [(e(0.925, 0.262), -o_, 0.03 * w, 0.01), (e(0.975, 0.27), F.d(-ca, -sa, 1.2), 0.05 * w, 0.013), (e(0.988, 0.303), F.d(0, 0, 1), 0.057 * w, 0.013), (e(0.97, 0.329), F.d(ca, sa, 0.7), 0.05 * w, 0.015), (dn(0.2), o_, 0.034 * w, 0.017), (dn(0.5), o_, 0.02 * w, 0.017), (dn(0.74), o_, 0.024 * sw, 0.024 * sw), (dn(0.9), o_, 0.036 * sw, 0.034 * sw), (dn(1.0), o_, 0.026 * sw, 0.026 * sw)], F.d(-sa, ca, 0), mix(FRO, BR, 0.4), 'jar', n=10, tipcol=light(BRL, 0.25))
     # ---- glass (Sculta). Bottle green; everything that is an edge is solid and pale, because edges are what you see of glass
     m.aok = 0.3
     part(m, 'pickle_jar', FM, 'jar', {'glass': lambda v: mix(GL, GLL, 0.75) if v.z > 0.84 or v.z < 0.04 else mix(GL, GLL, 0.3 + 0.3 * math.sin(math.atan2(v.y, v.x) * 3 + 1) ** 2)}, {'': 'film'}, thr=30)
@@ -1394,6 +1413,10 @@ def mon_brine_slime(m):
     part(m, 'jar_lid', FM @ Matrix.Translation((0, 0.31, 0.985)) @ Matrix.Rotation(rad(-15), 4, 'X') @ Matrix.Translation((0, -0.31, 0)) @ Matrix.Diagonal((1.08, 1.08, 1.1, 1)), 'lid',
          {'lid': lambda p: mix(LIDC, RUSTC, max(0.0, min(1.0, 0.75 * noise.noise(p * 9) + 0.1 + (0.5 if p.z < 0.01 else 0)))), 'button': C('#c2281e'), 'k': dark(LIDC, 0.72)}, {'': 'srfw_brass', 'button': 'gloss'}, thr=35)
 
+    BZ = C('#b9852c')          # a bent brass tab at the back is the hinge: strap down the neck, a rolled knuckle, a tongue under the lid
+    for (x0, x1, y0, y1, z0, z1, bn, mt) in ((-0.075, 0.075, 0.322, 0.345, 0.85, 1.0, 'jar', None), (-0.05, 0.05, 0.2, 0.36, 0.012, 0.03, 'lid', 1)):
+        q = [V((x, y, z)) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]; q = [under(*c) if mt else F.p(*c) for c in q]; raw(m, q, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3), (0, 2, 6, 4)], [BZ if i % 2 else dark(BZ, 0.7) for i in range(8)], bn, 'srfw_brass', thr=30, away=sum(q, V((0, 0, 0))) / 8)
+    m.cyl(F.p(-0.085, 0.35, 0.998), F.p(0.085, 0.35, 0.998), 0.022, light(BZ, 0.1), 'jar', n=8, mat='srfw_brass')
     for pc in m.pieces:
         if pc['bone'] == 'lid' and len(pc['f']) == 12 or pc['bone'] == 'lid' and len(pc['f']) == 6:
             o_ = sum(pc['v'], V((0, 0, 0))) / len(pc['v']); lc = m.bones['lid'][0] + F.d(0, -0.31, 0); pc['f'] = [q for q in pc['f'] if (pc['v'][q[1]] - pc['v'][q[0]]).cross(pc['v'][q[2]] - pc['v'][q[0]]).normalized().dot((o_ - lc).normalized()) > -0.7]
@@ -1428,7 +1451,7 @@ def mon_brine_slime(m):
     for a, z, L, w, d in ((V((0.24, -0.26, 0.44)), 0, 0.17, 0.085, V((0.45, -0.1, 1))), (V((-0.235, -0.3, 0.43)), 0, 0.14, 0.075, V((-0.6, -0.15, 1))), (V((-0.13, -0.27, 0.6)), 0, 0.12, 0.06, V((-0.35, 0.25, 1)))):          # what broke off is still in it
         d = d.normalized(); s_ = d.cross(V((0, -1, 0.2))).normalized(); o = a - d * 0.05; m.fin([o - s_ * w * 0.5, o + s_ * w * 0.5, o + s_ * w * 0.34 + d * L * 0.62, o - s_ * w * 0.12 + d * (L + 0.05), o - s_ * w * 0.55 + d * L * 0.42], 0.02, GLL, 'face', mat='gloss', thr=20)
     for p, L, r, bn in (((-0.1, -0.7, 0.335), 0.1, 0.022, 'jaw'), ((0.06, -0.7, 0.33), 0.065, 0.017, 'jaw'), ((0.42, -0.4, 0.25), 0.1, 0.02, 'armL'), ((-0.46, -0.42, 0.24), 0.08, 0.018, 'armR'), ((-0.56, -0.5, 0.27), 0.055, 0.014, 'foreR')):          # it drips
-        o = V(p); pc = m.tube([o + V((0, 0.02, 0.05)), o, o - V((0, 0, L * 0.6)), o - V((0, 0, L))], [r * 1.5, r * 0.8, r * 0.62, r * 0.95], BRL, bn, fuse=None, mat='brine', n=6, sub=1); m.ball(o - V((0, 0, L)), r * 1.05, light(BRL, 0.2), bn, mat='brine', sub=1)
+        o = V(p); runnel(m, [(o + V((0, 0.02, 0.05)), (0, -1, 0), r * 1.6, r * 1.6), (o, (0, -1, 0), r * 0.85, r * 0.85), (o - V((0, 0, L * 0.5)), (0, -1, 0), r * 0.5, r * 0.5), (o - V((0, 0, L * 0.86)), (0, -1, 0), r * 1.05, r * 1.05), (o - V((0, 0, L)), (0, -1, 0), r * 0.75, r * 0.75)], (1, 0, 0), BRL, bn, n=8)
     for i, (p, r_) in enumerate((((0.16, -0.62, 0.3), 0.024), ((-0.24, -0.6, 0.36), 0.018), ((-0.2, -0.56, 0.24), 0.026), ((0.2, -0.6, 0.45), 0.015), ((0.3, -0.45, 0.1), 0.022), ((-0.33, -0.5, 0.09), 0.026), ((0.02, -0.7, 0.2), 0.018), ((-0.03, -0.66, 0.8), 0.014), ((0.38, -0.42, 0.34), 0.017), ((-0.4, -0.44, 0.33), 0.02))):
         blot(m, g, p, r_, light(FOAM, 0.2), 'brine', n=6, seed=i, lift=0.002, rise=0.013, edge=BRL)
     for i, (p, r_, tu) in enumerate((((-0.13, -0.62, 0.27), 0.055, 30), ((0.22, -0.55, 0.2), 0.06, 110), ((-0.3, -0.4, 0.2), 0.05, 70), ((0.11, -0.55, 0.86), 0.03, 20), ((0.0, -0.75, 0.07), 0.06, 0))):          # dill and seed, drowned in it
@@ -1517,8 +1540,8 @@ def mon_brine_slime(m):
         return p
     m.clip('death', 1.4, death, False); [m.layer(k, lambda t: IN) for k in ('idle', 'move', 'hit', 'cast')]
     for k, (d_, fn_, lp_) in list(m.clips.items()):          # the lids stay on the head: they shut with the eye and do not roll with it
-        def lids(t, fn_=fn_):
-            p = dict(fn_(t))
+        def lids(t, fn_=fn_, k=k):
+            p = dict(fn_(t)); p['gum'] = R(14 * seg(t, 0.1, 0.36)) if k == 'death' else p.get('lid', R())          # the strings follow the lid until it goes, then lie down on the rim
             for s in 'LR':
                 e = p.get('eye' + s)
                 if e:
