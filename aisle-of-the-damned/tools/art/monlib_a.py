@@ -731,6 +731,8 @@ def build_a(m, out_dir):
     skins = {}
     for g, ps in groups.items():
         V_, F_, C_, W_, N_, T_, FM = _fuse_a(m, g, ps, m.fuse_tris.get(g) or max(200, int(left * size[g] / tot)))
+        if getattr(m, 'recut', None):                             # a model's own last word on a finished skin (mon_stock.py: crisp patches, a collar that fits)
+            V_, F_, C_, W_, N_, T_, FM = m.recut(g, V_, F_, C_, W_, N_, T_, FM)
         skins[g] = (V_, F_, C_, W_, N_, T_, FM)
         o = len(X['v'])
         gk = GLOW_BASE.get(ps[0]['mat'])
@@ -965,7 +967,7 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
     if slim:
         share.append(None)
     for cname, (dur, fn, loop) in m.clips.items():
-        nfr = _clip_frames(dur, fps if not slim or dur <= 0.8 or cname == 'death' else 12 if cname == 'idle' else 20); lf = getattr(m, '_lift', {}).get(cname)
+        nfr = _clip_frames(dur, m.rates[cname] if cname in getattr(m, 'rates', {}) else fps if not slim or dur <= 0.8 or cname == 'death' else 12 if cname == 'idle' else 20); lf = getattr(m, '_lift', {}).get(cname)
         tacc = acc(np.array([[dur * i / (nfr - 1)] for i in range(nfr)], np.float32), 5126, 'SCALAR', mm=True)
         poses = [m.pose_at(cname, i / (nfr - 1)) for i in range(nfr)]
         for i, p in enumerate(poses):

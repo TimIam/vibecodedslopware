@@ -307,6 +307,8 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_pantry_ghoul | Long-armed ghoul trussed like a roast in butcher's paper and twine, a jaw that opens too far on a violet light |
 | mon_ecto_spill | Violet ghost pouring out of a tipped mop bucket, mop for hair, WET FLOOR sign for a weapon |
 | mon_marrow_hound | Dog of mismatched bones lashed with twine, wishbone ears, a violet flame in its ribs |
+| mon_cow | The farm's patched dairy cow, red collar, brass bell, a daisy in her mouth. Two extra clips: `graze` (6 s loop, joins on to idle) and `run`. Built for 1.2 m/s in `move`, 4.6 in `run` |
+| mon_sheep | Sheep with a till-roll fleece, dark face, yellow barcode ear tag. Also has `graze` (5 s) and `run`. 1.1 m/s in `move`, 5.2 in `run` |
 | mon_umbrella | Lost Umbrella: hops on one boot, folds to bite with its ribs (The Lost & Found packs: tools/art/mon_lostfound.py) |
 | mon_suitcase | Suitcase Mimic: zip teeth, a necktie tongue, four odd shoes |
 | mon_dust_bunnies | One big lint bunny in a scorched pillowcase cape and three small ones, all with odd button eyes |
@@ -486,7 +488,7 @@ table is right. Each file's header says how to run it and how to build only some
 |---|---|
 | `hero_*`, `staff_*`, `customer_*` | `characters.py` with `charlib.py`, `charforms.py`, `charsdf.py` |
 | `char_gear.glb`, `char_gear_2` to `_5` (one per weapon tier, `gearTier` in `js/chars.js`), `shop_gear_*` | `gear.py`, `sculta/gear/` |
-| `mon_*` | `monsters.py` with `mon_critters.py`, `mon_beasts.py`, `mon_folk.py`, `mon_things.py` and `monlib*.py` |
+| `mon_*` | `monsters.py` with `mon_critters.py`, `mon_beasts.py`, `mon_folk.py`, `mon_things.py`, `mon_stock.py` (cow and sheep) and `monlib*.py` |
 | `boss_*` | `mon_bosses_a.py` to `_d.py`, `sculta/bosses/`. The Loss Leader is `_d.py`'s; the one in `_b.py` is no longer used |
 | `bld_*` of the hearthfolk and brassborn, and the town, with their `_b` and `_c` variants | `bld_a*.py`, `sculta/houses-a/` |
 | `bld_*` of the mosskin, tusklings, glimmerfae and Vane, with variants | `bld_b*.py`, `sculta/houses-b/`; keep the seeds in `WOBBLE` (`bld_b_kit.py`) |
