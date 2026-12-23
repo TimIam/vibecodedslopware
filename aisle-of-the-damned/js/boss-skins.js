@@ -136,7 +136,7 @@ const SKINS = {
       if (vSk.x > 5.5) {                                       // what has run out on the floor: deep and dark in the middle, thin at the edge, where the light gets through it
         float r = vSk.y + 0.05 * (skN(vSkP * 7.0) - 0.5), lt = dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33));
         vec3 c = mix(vec3(0.030, 0.072, 0.008), vec3(0.150, 0.240, 0.018), smoothstep(0.78, 0.94, r) * 0.75 + 0.25 * skN(vSkP * 2.6)); c = mix(c, vec3(0.50, 0.62, 0.09), smoothstep(0.91, 0.965, r) * smoothstep(1.02, 0.975, r));
-        vec4 b = skBits(vSkP * vec3(5.0, 1.0, 5.0)); outgoingLight = (c + b.rgb * 0.12) * (0.35 + 0.75 * min(lt, 1.3)) + totalSpecular * 0.8; diffuseColor.a = mix(0.90, 0.35, smoothstep(0.975, 1.0, vSk.y));
+        vec4 b = skBits(vSkP * vec3(5.0, 1.0, 5.0)); outgoingLight = (c + b.rgb * 0.12) * (0.35 + 0.75 * min(lt, 1.3)) + min(totalSpecular * 0.45, vec3(0.5)); diffuseColor.a = mix(1.0, 0.35, smoothstep(0.975, 1.0, vSk.y));
       } else if (vSk.x > 3.5) {                                       // afloat in her: soft light, no shine, and brine between it and you
         float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.34, 2.02, vSkP.y); vec3 lit = diffuseColor.rgb * (0.55 + 0.75 * skV);
         lit += skCore * 0.20 * pow(1.0 - skV, 2.5) * in_;                                                                    // the light behind comes round the edge
