@@ -329,7 +329,7 @@ function attempt(seed, k, spec, plan) {
     }
     if (pit.pools) for (const n of nodes) {
       if (n.type === 'gulf' || n.type === 'start' || r() > pit.pools) continue;
-      const a = r() * TAU, q = n.r * (0.16 + r() * 0.12), e = n.r * (n.type === 'boss' ? 0.72 : 0.62); pools.push({ x: n.cx + Math.cos(a) * e, z: n.cz + Math.sin(a) * e, r: q });
+      let a = r() * TAU; if (n.type === 'boss' && pit.away != null && Math.cos(a - pit.away) > -0.1) a += Math.PI; /* (pit.away: the side of the boss room that has none) */ const q = n.r * (0.16 + r() * 0.12), e = n.r * (n.type === 'boss' ? 0.72 : 0.62); pools.push({ x: n.cx + Math.cos(a) * e, z: n.cz + Math.sin(a) * e, r: q });
       const p = pools.at(-1); paint(pitRaw, p.x - q - 3, p.z - q - 3, p.x + q + 3, p.z + q + 3, (x, z) => Math.hypot(x - p.x, z - p.z) - q - nz(x / 3, z / 3) * 0.9, 1);
     }
     // a ring of it along the boss room's walls (pit.moat: how wide, in metres; the doors stay dry)
