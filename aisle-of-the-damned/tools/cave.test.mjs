@@ -2,7 +2,7 @@
 // Everything can be reached, the boss has the biggest room, rooms differ, nothing solid stands in a hall, a bridge can be walked
 // from both sides, the map uncovers what one walks past, and a dungeon is laid out quickly.
 import assert from 'node:assert/strict';
-import * as Cave from '../js/cave.js'; import { buildDungeon } from '../js/zone.js'; import * as W from '../js/world.js'; import { caveFog } from '../js/ui-cave-map.js';
+import * as Cave from '../js/cave.js'; import { buildDungeon } from '../js/zone.js'; import * as W from '../js/world.js'; import { caveFog } from '../js/ui-cave-map.js'; import { LEADS } from '../js/dungeons/ember_warehouse.js';
 const a = process.argv, opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, only = opt('d', ''), N = +opt('seeds', 40), v = a.includes('--v'); let failed = 0;
 for (const D of W.DUNGEONS) {
   if (only && !D.id.endsWith(only)) continue; const bad = {}, seen = { ratio: 9, spread: 9, slow: 0, ms: 0, doors: 0, want: 0, bridges: 0 }, fail = (seed, what) => (bad[what] ||= []).push(seed);
@@ -12,6 +12,8 @@ for (const D of W.DUNGEONS) {
     const s = Cave.reach(f), far = (x, z) => { for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Cave.reached(f, s, x + i * 0.5, z + j * 0.5)) return false; return true; };
     // every prop is a thing with a name, a place and a size, and no straight line of them runs across the map (a set piece laid out twice)
     { const line = new Map(); for (const p of f.props) { if (typeof p.name !== 'string' || !/^[a-z]/i.test(p.name) || ![p.x, p.z, p.rot, p.s, p.r].every(Number.isFinite)) { fail(seed, 'a prop without a proper name or place: ' + JSON.stringify(p.name)); break; } const k = p.z.toFixed(3); line.set(k, (line.get(k) || 0) + 1); } if (Math.max(0, ...line.values()) > 30) fail(seed, 'a row of props across the map'); if (f.props.length > 1500) fail(seed, 'far too many props'); }
+    // the burning warehouse: every den, side room and lair has the fire that leads it, and two dens in a row never the same one
+    if (D.id.endsWith('ember_warehouse')) { let last = ''; for (const n of f.rooms) if (['den', 'side', 'lair'].includes(n.type)) { const p = f.props.find(p => LEADS[p.name] && Math.hypot(p.x - n.cx, p.z - n.cz) < n.r + 2); if (!p) fail(seed, 'no fire leads a ' + n.type); if (n.type === 'den') { if (p && p.name === last) fail(seed, 'the same fire in two dens in a row'); last = p?.name; } } }
     if (!Cave.connected(f)) fail(seed, 'connected() says no'); for (const m of inst.spawns) if (far(m.x, m.z)) fail(seed, 'a monster out of reach: ' + m.def); for (const c of f.chests) if (far(c.x, c.z)) fail(seed, 'a chest out of reach');
     for (const p of [f.start, f.portal, f.exit]) if (far(...p)) fail(seed, 'the way in or out is out of reach'); for (const o of inst.quests || []) if (o.x != null && far(o.x, o.z)) fail(seed, 'a quest spot out of reach');
     const c0 = process.cpuUsage(), path = Cave.findPath(f, ...f.start, ...f.exit), c1 = process.cpuUsage(c0); if (!path) fail(seed, 'no path to the exit'); if (c1.user + c1.system > 4e5) fail(seed, 'the way to the exit takes too long to find');      // it once never ended
