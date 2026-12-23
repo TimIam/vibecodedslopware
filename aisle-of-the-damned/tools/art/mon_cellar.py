@@ -561,10 +561,10 @@ def digit(m, group, pts, r, bone, back, mat, worn, crease, nail, n=7, seed=1, lo
             q['f'] = [list(reversed(f)) for f in q['f']]
         if nail:          # broad, thick, square, longer than the finger
             nv, nc = [], []
-            for u, h, wd, c in ((0.73, 0.92, 0.5, mix(nail, crease, 0.6)), (0.83, 1.08, 0.62, light(nail, 0.1)), (0.99, 0.66, 0.5, mix(nail, crease, 0.35)), (0.981, 0.2, 0.36, crease)):
+            for u, h, wd, c in ((0.73, 0.92, 0.5, mix(nail, crease, 0.6)), (0.82, 1.12, 0.62, light(nail, 0.1)), (0.94, 0.95, 0.52, mix(nail, crease, 0.35)), (0.96, 0.4, 0.36, crease)):
                 p, t, o, w = fr_(u)
                 for x in (-1, 0, 1):
-                    nv.append(p + (o * h * (0.82 if x else 1.0) + w * x * wd) * r + t * r * (0.28 * long if u >= 0.98 else 0)); nc.append(c)
+                    nv.append(p + (o * h * (0.82 if x else 1.0) + w * x * wd) * r + t * r * (0.22 * long if u >= 0.9 else 0)); nc.append(c)
             raw(m, nv, grid(3, 2), nc, bone, mat, away=at_(0.9) - fr_(0.9)[2] * r * 0.2, thr=50)
     m.later(run)
 
@@ -572,7 +572,7 @@ def digit(m, group, pts, r, bone, back, mat, worn, crease, nail, n=7, seed=1, lo
 def turf(m, group, Q, ax, reach, top, bone, soil, soill, mat, n=30, seed=3, high=0.09, lip=0.05, things=None):
     """A bed of earth on a finished skin, thrown out from the point Q inside it round the axis ax: mounds in the middle, a thick crumbly lip that
     hangs over the skin. (The stain round it is the skin's own paint.) reach(a) -> how far (degrees) it goes that way."""
-    Q, ax = V(Q), V(ax).normalized(); e1 = V((1, 0, 0)); e1 = (e1 - ax * e1.dot(ax)).normalized(); e2 = ax.cross(e1); rn = random.Random(seed); J = [1 + 0.075 * math.sin(math.tau * i / n * 5 + seed) + 0.045 * math.sin(math.tau * i / n * 9 + 2) + rn.uniform(-0.025, 0.025) for i in range(n)]
+    Q, ax = V(Q), V(ax).normalized(); e1 = V((1, 0, 0)); e1 = (e1 - ax * e1.dot(ax)).normalized(); e2 = ax.cross(e1); rn = random.Random(seed); J = [1 + 0.085 * math.sin(math.tau * i / n * 5 + seed) + 0.06 * math.sin(math.tau * i / n * 9 + 2) + rn.uniform(-0.025, 0.025) for i in range(n)]
     way = lambda a, th: ax * math.cos(rad(th)) + (e1 * math.cos(a) + e2 * math.sin(a)) * math.sin(rad(th))
     def run(skins):
         sk = skins[group]; v, vc, ws = [], [], []; nz = lambda p, f, k: noise.noise(p * f + V((k, 0, 0)))
@@ -1144,12 +1144,12 @@ def mon_spud_brute(m):
 
     for nm, sx, e_, h_ in (('L', 1, (1.38, -1.02, 0.26), (1.5, -1.5, 0.15)), ('R', -1, (-1.38, -1.0, 0.28), (-1.42, -1.5, 0.22))):          # arms out along the floor, no higher than the shoulder: past that the skin behind it is a sail
         LY['arm' + nm] = R(-60, sx * -30, 0); LY['fore' + nm] = R(-10); point(m, LY, 'arm' + nm, 'fore' + nm, e_); point(m, LY, 'fore' + nm, 'hand' + nm, h_)
-    aim2(m, LY, 'head', (0, -1, 0), (0, 0, 1), (0.86, -0.32, 0.4), (-0.3, -1, 0.1)); LY['jaw'] = R(20)          # and the head to one side, so that it is still somebody
-    LY['club'] = R(0); LY['handR'] = R(0); W_ = _wm(m, LY, 'handR').to_translation(); point(m, LY, 'handR', cd, W_ + V((-0.35, -0.95, 0.1)))
+    aim2(m, LY, 'head', (0, -1, 0), (0, 0, 1), (0.55, -0.5, 0.67), (-0.8, -0.5, 0.33)); LY['jaw'] = R(22); LY['head'][:3] = [0.06, -0.02, 0.16]; LY['sod'] = R(-52, -12, 0); LY['sod2'] = R(-18, -14, 0)          # and the head to one side, so that it is still somebody
+    LY['club'] = R(0); LY['handR'] = R(0); W_ = _wm(m, LY, 'handR').to_translation(); point(m, LY, 'handR', cd, W_ + V((-0.85, -0.6, 0.1)))
     alike(KN, HOLD); alike(LY, KN); print('LY', {k: ([round(x) for x in LY[k][3:6]], [round(x, 2) for x in _wm(m, LY, k).to_translation()]) for k in ('armR', 'foreR', 'handR', 'armL', 'foreL')})
 
     def death(t):              # knees, a think about it, then its face. The field slides off over its head
-        p = seq(t, [(0, HOLD), (0.1, {**HOLD, 'body': T(0, 0.05, 0.0, -8), 'head': R(-16), 'jaw': R(24)}, 'o'), (0.34, KN, 'I'), (0.44, {**KN, 'head': R(6, 0, -8)}), (0.66, LY, 'I'), (0.74, {**LY, 'body': T(0, -0.55, -0.37, 75, 0, 6)}, 'o'), (0.82, LY, 'I'), (1, {**LY, 'sod': R(-30, 24, 0), 'sod2': R(-60, 30, 0)}, 'o')])
+        p = seq(t, [(0, HOLD), (0.1, {**HOLD, 'body': T(0, 0.05, 0.0, -8), 'head': R(-16), 'jaw': R(24)}, 'o'), (0.34, KN, 'I'), (0.44, {**KN, 'head': R(6, 0, -8)}), (0.66, LY, 'I'), (0.74, {**LY, 'body': T(0, -0.55, -0.37, 75, 0, 6)}, 'o'), (0.82, LY, 'I'), (1, {**LY, 'sod': R(-64, -14, 0), 'sod2': R(-30, -20, 0)}, 'o')])
         return merge(legs(m, p) if t < 0.44 else p if t > 0.66 else (lambda a, b_, k: {n: [x + (y - x) * k for x, y in zip(a.get(n, _ID), b_.get(n, _ID))] for n in set(a) | set(b_)})(legs(m, p), {k: v for k, v in p.items() if k[0] != '@'}, seg(t, 0.44, 0.66)), spill(t, 0.6, 0.95) if t > 0.6 else GONE)
     m.clip('death', 1.5, death, False); tally(m)
 
@@ -1512,16 +1512,16 @@ def mon_brine_slime(m):
     with m.st(aok=0.12):
         N = 32; up_ = F.d(0, 0, 1); Z0 = F.p(0, 0, 0.64).z; RB = 0.384          # right out to the glass, and drawn in with it at the shoulder
         wall = lambda k, r=RB: (math.cos(math.tau * k / N) * r, math.sin(math.tau * k / N) * r); ztop = lambda x, y: 0.64 + (Z0 - F.p(x, y, 0.64).z) / up_.z
-        U = (0, 0.22, 0.46, 0.7, 0.86, 1); SED = C('#4c6a04'); PALE = C('#b9d873'); TOP = C('#93ad34'); WALL = ((SED, C('#3a5606')), (C('#a9b408'), C('#7f930a')), (HOT, C('#bcc31c')), (C('#d2d633'), C('#b0bb28')), (C('#b0c233'), C('#9fb230')), (TOP, TOP)); v, vc = [F.p(0, 0, 0.05)], [mix(DEEP, SED, 0.7)]          # what you see through the glass is the far wall of the brine: thick and strong at the bottom, where it has stood since the war, thin and pale at the top
+        U = (0, 0.22, 0.46, 0.7, 0.86, 1); SED = C('#4c6a04'); PALE = C('#b9d873'); TOP = C('#7f9c2c'); WALL = ((SED, C('#3a5606')), (C('#a9b408'), C('#7f930a')), (HOT, C('#bcc31c')), (C('#c3c82e'), C('#a6b226')), (C('#9fb22e'), C('#90a62c')), (TOP, TOP)); v, vc = [F.p(0, 0, 0.05)], [mix(DEEP, SED, 0.7)]          # what you see through the glass is the far wall of the brine: thick and strong at the bottom, where it has stood since the war, thin and pale at the top
         for u, (c_hot, c_dim) in zip(U, WALL):
             for k in range(N):
                 x, y = wall(k); zz = 0.05 + (ztop(x, y) - 0.05) * u; q = min(1.0, (Rj(zz) - 0.014) / RB); v.append(F.p(x * q, y * q, zz)); vc.append(mix(c_dim, c_hot, max(0.0, min(1.0, (0.5 + 0.5 * math.sin(math.tau * k / N)) ** 1.4 + 0.05 * math.sin(k * 1.1 + u * 9)))))
         raw(m, v, [(0, 1 + k, 1 + (k + 1) % N) for k in range(N)] + [(1 + i * N + k, 1 + i * N + (k + 1) % N, 1 + (i + 1) * N + (k + 1) % N, 1 + (i + 1) * N + k) for i in range(len(U) - 1) for k in range(N)], vc, 'brinecore', LIT, away=F.p(0, 0, 0.35)); m.pieces[-1]['f'] = [tuple(reversed(q)) for q in m.pieces[-1]['f']]; m.pieces[-1]['w'] = [{'brinecore': 1.0}] * (1 + 4 * N) + [{'brinecore': 0.55, 'slosh': 0.45}] * N + [{'slosh': 1.0}] * N
-        v, vc, RS = [F.p(0, 0, 0.64)], [mix(TOP, HOT, 0.62)], (0.45, 0.84, 0.984, 1.0)          # its surface: level whatever the jar does, slopping a little, and drawn up in one thin line where it wets the glass
+        v, vc, RS = [F.p(0, 0, 0.64)], [mix(TOP, HOT, 0.3)], (0.45, 0.84, 0.984, 1.0)          # its surface: level whatever the jar does, slopping a little, and drawn up in one thin line where it wets the glass
         for j, s in enumerate(RS):
             for k in range(N):
                 x, y = wall(k, RB * s); q = min(1.0, (Rj(ztop(x, y)) - 0.014) / RB); x, y = x * q, y * q; p = F.p(x, y, ztop(x, y)); p.z += 0.012 * math.sin(k * math.tau / N * 2 + s * 5) * (1 - s) * 2 + (0.012 if j == 3 else 0); v.append(p)
-                vc.append((mix(TOP, HOT, 0.42 + 0.14 * math.sin(k * 0.8)), mix(TOP, HOT, 0.12 + 0.08 * math.sin(k * 0.6 + 1)), TOP, C('#e6f08a'))[j])          # you look down into the same light, not at a lid
+                sh_ = max(math.exp(-((x - a_) ** 2 + (y - b_) ** 2) / 0.0085) for a_, b_ in ((0.21, -0.05), (-0.22, -0.1), (0.13, 0.22), (-0.2, 0.18))); vc.append(mix((mix(TOP, HOT, 0.3 + 0.12 * math.sin(k * 0.8)), mix(TOP, HOT, 0.1 + 0.1 * math.sin(k * 0.6 + 1)), TOP, C('#d3e07c'))[j], C('#4a6812'), 0.62 * sh_ * (j < 2)))          # you look down into the same light, with the pickles standing dark in it, not at a lid
         raw(m, v, [(0, 1 + k, 1 + (k + 1) % N) for k in range(N)] + [(1 + i * N + k, 1 + i * N + (k + 1) % N, 1 + (i + 1) * N + (k + 1) % N, 1 + (i + 1) * N + k) for i in range(len(RS) - 1) for k in range(N)], vc, 'slosh', LIT, toward=(0, 0, 1))
         for i, (x, y, z, r) in enumerate(((-0.1, 0.28, 0.5, 0.02), (-0.27, -0.02, 0.52, 0.018))):
             m.ball(F.p(x, y, z), r, ONE, 'brinecore', mat=LIT, sub=1); m.pieces[-1]['vc'] = [FOAM] * len(m.pieces[-1]['v'])
