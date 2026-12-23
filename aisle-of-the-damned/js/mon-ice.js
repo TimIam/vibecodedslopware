@@ -13,15 +13,18 @@
 // Every edge of the deep and the clear ice is worn round and chipped here: the corner normals say where the edges are.
 // material.iceHang (js/monanim.js) 0..1: it hangs from the roof and is as dark as the stalactites round it.
 // material.iceDim 0..1: it is dead, and the light in its legs and its eyes goes out.
-// material.iceCut: ice above that height fades away, for the camera that looks through where the roof would be.
+// material.iceCut: for the camera that looks through where the roof would be. The ice it hangs in thins out upward and is gone at that height,
+//   and what is folded up inside it is not drawn at all until it lets go.
 import * as THREE from 'three';
 
 const uIceT = { get value() { return (performance.now() / 1000) % 3600; } };      // one clock for all of them
 const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`);
-const VERT = 'varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN;';
-const PLACE = 'vIceP = position; vIceS = fract(modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.73) * 6.283; vIceUp = 0.0;';
-const TALL = 'vIceUp = transformed.y;', HIGH = 'vIceUp = smoothstep(1.4, 1.65, transformed.y);';
-const NOISE = `varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN; uniform float uIceT; uniform float uIceHang; uniform float uIceDim; uniform float uIceCut; float iEdge = 0.0;
+const VERT = 'varying float vIceY; varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN;';
+const PLACE = 'vIceY = position.y; vIceP = position; vIceS = fract(modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.73) * 6.283; vIceUp = 0.0;';
+const TALL = 'vIceY = transformed.y;', HIGH = TALL + ' vIceUp = smoothstep(1.4, 1.65, transformed.y);';
+// its sheath is the one piece drawn at ten times its size: everything else up there is what hides inside
+const HIDE = `float iBig = length(fwidth(vIceP)) / max(1e-6, length(fwidth(vViewPosition))); bool iSheath = iBig < 0.3; if (uIceCut < 900.0 && uIceHang > 0.5 && !iSheath && vIceY > 2.2) discard;`;
+const NOISE = `varying float vIceY; varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN; uniform float uIceT; uniform float uIceHang; uniform float uIceDim; uniform float uIceCut; float iEdge = 0.0;
 float iceH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float iceN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(iceH(i), iceH(i + vec3(1,0,0)), f.x), mix(iceH(i + vec3(0,1,0)), iceH(i + vec3(1,1,0)), f.x), f.y),
@@ -61,17 +64,19 @@ const DEEP = `{
   float iH = dot(reflect(-iV, normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float iB = smoothstep(0.12, 0.02, abs(iH - 0.55));
   vec3 iN = normalize(cross(dFdx(vIceP), dFdy(vIceP)));                     // the facet itself, in the rest pose: each has its own shade
+  float iDk = smoothstep(0.03, 0.34, dot(diffuseColor.rgb, vec3(0.333)));      // what is painted dark stays dark: no frost and little sheen on it, or every creature down here is one pale heap
   float iUp = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), iS = 1.0 + 0.2 * sin(dot(iN, vec3(7.1, 13.7, 9.3)));
-  float iSt = iceN(vec3(vIceP.x * 34.0, vIceP.y * 9.0, vIceP.z * 34.0)), iFr = smoothstep(0.42, 0.9, iUp + 0.55 * (iceN(vIceP * 15.0) - 0.5) + 0.35 * (iceN(vIceP * 46.0) - 0.5));      // melt streaks; frost lies on what faces up
-  outgoingLight = outgoingLight * (0.62 + 0.45 * iW + 0.22 * iSt) * iS + iL * (vec3(0.34, 0.66, 0.86) * (0.42 * iF + 0.12 * iB + 0.16 * iC + 0.22 * smoothstep(0.15, 1.0, iUp) * iS)) + diffuseColor.rgb * vec3(0.17, 0.23, 0.27) * iS;      // a little of its own: the cave is dark
-  outgoingLight = mix(outgoingLight, iL * vec3(0.66, 0.84, 0.98) * (0.72 + 0.4 * iceN(vIceP * 60.0)), 0.5 * iFr) + iL * vec3(0.5, 0.74, 0.92) * iEdge * (0.12 + 0.5 * smoothstep(0.35, 0.8, iceN(vIceP * 22.0 + 3.0)));
+  float iSt = iceN(vec3(vIceP.x * 34.0, vIceP.y * 9.0, vIceP.z * 34.0)), iFr = smoothstep(0.42, 0.9, iUp + 0.55 * (iceN(vIceP * 15.0) - 0.5) + 0.35 * (iceN(vIceP * 46.0) - 0.5)) * mix(0.08, 1.0, iDk);      // melt streaks; frost lies on what faces up
+  outgoingLight = outgoingLight * (0.62 + 0.45 * iW + 0.22 * iSt) * iS + mix(0.3, 1.0, iDk) * iL * (vec3(0.34, 0.66, 0.86) * (0.42 * iF + 0.12 * iB + 0.16 * iC + 0.22 * smoothstep(0.15, 1.0, iUp) * iS)) + diffuseColor.rgb * vec3(0.17, 0.23, 0.27) * iS;      // a little of its own: the cave is dark
+  outgoingLight = mix(outgoingLight, iL * vec3(0.66, 0.84, 0.98) * (0.72 + 0.4 * iceN(vIceP * 60.0)), 0.5 * iFr) + mix(0.3, 1.0, iDk) * iL * vec3(0.5, 0.74, 0.92) * iEdge * (0.12 + 0.5 * smoothstep(0.35, 0.8, iceN(vIceP * 22.0 + 3.0)));
   outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.62, 0.86, 0.88), uIceHang);
-  if (iceN(vIceP * 90.0 + 2.0) < smoothstep(uIceCut - 0.7, uIceCut, vIceUp)) discard;
+  if (!iSheath) outgoingLight *= mix(vec3(1.0), vec3(0.26, 0.55, 0.56), uIceHang);      // claws among the teeth of the ice: the same teal
+  if (iSheath && uIceCut < 900.0) { float iFa = 1.0 - smoothstep(uIceCut - 2.5, uIceCut, vIceY + 0.5 * (iceN(vec3(vIceP.xz * 60.0, vIceP.y * 12.0)) - 0.5)); diffuseColor.a = iFa * iFa * (3.0 - 2.0 * iFa); }
 }`;
 const RUN = `{ totalEmissiveRadiance *= (1.0 - 0.7 * uIceHang) * (1.0 - 0.9 * uIceDim); float iR = length(vIceP.xz), iS = fract(iR * 0.62 - uIceT * 0.75 + atan(vIceP.z, vIceP.x) * 0.9 + vIceS);
   float iK = smoothstep(0.0, 0.2, iS) * (1.0 - smoothstep(0.24, 0.3, iS)), iT = fract(uIceT * 0.28 + vIceS);
   float iBeat = exp(-pow((iT - 0.12) * 14.0, 2.0)) + 0.6 * exp(-pow((iT - 0.3) * 12.0, 2.0));
-  totalEmissiveRadiance *= mix(0.25 + 1.9 * iK, 0.12 + 0.28 * iBeat, vIceUp); }`;
+  totalEmissiveRadiance *= mix(0.25 + 1.9 * iK, 0.12 + 0.28 * iBeat, vIceUp) * pow(saturate(dot(normal, normalize(vViewPosition))), 1.8); }`;      // brightest down its middle: a glow in the ice, not a stripe on it
 const LIT = 'diffuseColor.rgb *= (1.0 - 0.78 * uIceDim) * (1.0 - 0.8 * uIceHang); totalEmissiveRadiance += diffuseColor.rgb * 0.36;';
 const RIME = `{ float iG = iceN(vIceP * 70.0), iG2 = iceN(vIceP * 24.0 + 9.0), iV2 = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
   diffuseColor.rgb *= 0.72 + 0.5 * iG2; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.36, 0.40) + vec3(0.5, 0.75, 0.95) * (0.22 * iV2 * iV2 + 0.9 * smoothstep(0.86, 0.97, iG) * iV2); }`;
@@ -85,13 +90,14 @@ function dress(m) {
   done.add(m);
   if (deep) { m.roughness = 0.24; m.flatShading = true; }
   if (rime) m.roughness = 0.95;
+  if (run) { m.transparent = true; m.blending = THREE.AdditiveBlending; m.depthWrite = false; }
   if (clear) { m.flatShading = true; m.transparent = true; m.depthWrite = true; m.roughness = 0.12; m.forceSinglePass = true; }
   const uIceA = { value: 0.12 }, uIceHang = { value: 0 }, uIceDim = { value: 0 }, uIceCut = { value: 1e3 }; m.iceHang = uIceHang; m.iceDim = uIceDim; m.iceCut = uIceCut;
   m.onBeforeCompile = sh => {
     sh.uniforms.uIceT = uIceT; sh.uniforms.uIceA = uIceA; sh.uniforms.uIceHang = uIceHang; sh.uniforms.uIceDim = uIceDim; sh.uniforms.uIceCut = uIceCut;
-    sh.vertexShader = after(after(sh.vertexShader, 'common', VERT), 'begin_vertex', PLACE); sh.vertexShader = after(sh.vertexShader, 'normal_vertex', 'vIceN = normalize(transformedNormal);'); if (run || deep) sh.vertexShader = after(sh.vertexShader, 'skinning_vertex', run ? HIGH : TALL);
+    sh.vertexShader = after(after(sh.vertexShader, 'common', VERT), 'begin_vertex', PLACE); sh.vertexShader = after(sh.vertexShader, 'normal_vertex', 'vIceN = normalize(transformedNormal);'); sh.vertexShader = after(sh.vertexShader, 'skinning_vertex', run ? HIGH : TALL);
     let f = after(sh.fragmentShader, 'common', NOISE + (clear ? '\nuniform float uIceA;' : ''));
-    if (clear || deep) f = after(f, 'normal_fragment_maps', BEVEL);
+    f = after(f, 'clipping_planes_fragment', HIDE); if (clear || deep) f = after(f, 'normal_fragment_maps', BEVEL);
     f = clear || deep ? f.replace('#include <opaque_fragment>', (clear ? CLEAR : DEEP) + '\n#include <opaque_fragment>') : after(f, 'emissivemap_fragment', run ? RUN : lit ? LIT : rime ? RIME : FLICK);
     sh.fragmentShader = f;
   };
@@ -142,7 +148,7 @@ export function iceTick(o, blob, st, dt) {
   if (!u.clips?.wait) return;
   if (!u.hangs) {                       // its own copies of the materials: the one beside it may be down already
     u.hangs = { k: st === 'wait' ? 1 : 0, m: [] };
-    o.traverse(m => { if (m.isMesh && m.material?.iceHang) { const mat = m.material = m.material.clone(); u.hangs.m.push(mat); if (mat.name === 'aotd_deep') m.onBeforeRender = (r, s, cam) => { mat.iceCut.value = cam.isOrthographicCamera ? 4.5 : 1e3; }; } });
+    o.traverse(m => { if (m.isMesh && m.material?.iceHang) { const mat = m.material = m.material.clone(); u.hangs.m.push(mat); if (mat.name === 'aotd_deep') mat.transparent = true; m.onBeforeRender = (r, s, cam) => { mat.iceCut.value = cam.isOrthographicCamera ? 5 : 1e3; }; } });
   }
   const H = u.hangs, w = u.clips.wait, up = w.isRunning() && w.getEffectiveWeight() > 0.6 ? 1 : 0; H.k += (up - H.k) * Math.min(1, dt * (up ? 3 : 22)); H.dim = Math.max(0, Math.min(1, (H.dim || 0) + (st === 'death' ? dt * 0.9 : -dt * 4))); for (const m of H.m) { m.iceHang.value = H.k; if (m.name === 'aotd_deep') m.roughness = 0.24 + 0.4 * H.k; m.iceDim.value = H.dim; }
 }

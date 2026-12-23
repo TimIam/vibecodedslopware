@@ -741,13 +741,14 @@ def mon_glacial_skitterer(m):
     Z = V((0, 0, 1))
     # ---- one carapace, a wedge that climbs from the head to the spike of the tail: a dark core, and over it plates that lie over each other
     # like the tiles of a roof, near black under the edge of the one before, bright along their own. Darker than the legs, always
-    NAVY = C('#0c2a52'); PL_ = ((0.0, NAVY), (0.45, C('#184e84')), (0.8, C('#2f7ab4')), (0.93, C('#4c98c8')), (1.0, C('#8ecbe6')))
+    # three values and no more: the carapace deep navy-teal, the legs in the middle, white only on the claws and over the eyes
+    NAVY = C('#0a2444'); TEAL = C('#114058'); PL_ = ((0.0, INKB), (0.45, C('#0b2a42')), (0.9, C('#124a60')), (1.0, C('#4f9cbc')))
     def ramp(stops, k):
         for (k0, c0), (k1, c1) in zip(stops, stops[1:]):
             if k <= k1:
                 return mix(c0, c1, max(0.0, (k - k0) / (k1 - k0)))
         return stops[-1][1]
-    m.bone('crest', (0, 0.05, BZ + 0.2), 'body'); vs = (0.0, 0.5, 0.86, 1.0); lerp = lambda a, c, k: a + (c - a) * k
+    m.bone('crest', (0, 0.05, BZ + 0.2), 'body'); vs = (0.0, 0.5, 0.95, 1.0); lerp = lambda a, c, k: a + (c - a) * k
     ccut = lambda w, l: [((w * 0.3, -l * 0.3, 0), (0.8, -0.62, 0)), ((-w * 0.3, -l * 0.3, 0), (-0.8, -0.62, 0)), ((w * 0.33, 0, -0.05), (0.7, 0, -0.7)), ((-w * 0.33, 0, -0.05), (-0.7, 0, -0.7))]
     m.chunk((0, 0.0, BZ - 0.01), (0.62, 0.76, 0.26), NAVY, 'body', cuts=ccut(0.62, 0.76), n=3, seed=3, low=INKB, bevel=0.0, mat='deep', depth=(0.03, 0.08))
     def tile(y0, y1, w0, w1, h0, h1, sharp, seed, bone='body'):
@@ -756,13 +757,14 @@ def mon_glacial_skitterer(m):
             v = vs[int(round(v * 3))]; a = rad(-100 + 200 * u); i = int(round(u * 6)); c = max(0.0, math.cos(a)); lip = 0.02 * max(0, v - 0.7) / 0.3
             return V(((lerp(w0, w1, v) + lip) * math.sin(a) + jit[i], lerp(y0, y1, v) + sharp * c ** 3 * v ** 3 - 0.05 * (1 - c) * v + jit[i + 9], BZ - 0.03 + (lerp(h0, h1, v) + lip) * (c ** 0.75 if math.cos(a) > 0 else math.cos(a) * 1.2) + jit[i + 18] * v))
         def vc(u, v):
-            v = vs[int(round(v * 3))]; return mix(ramp(PL_, v), ramp(PL_, min(1.0, v + 0.18)), max(0.0, 1 - abs(u - 0.5) * 5))
+            v = vs[int(round(v * 3))]; c = mix(ramp(PL_, v), C('#2a7492'), 0.7 * v * max(0.0, 1 - abs(u - 0.5) * 5)); return mix(c, TEAL, 0.85) if v > 0.99 and jit[int(round(u * 6)) + 27] > 0.0015 else c      # a thin edge, chipped
         m.sheet(fn, 6, 3, 0.03, MIDB, bone, mat='deep', vc=vc, thr=12, back=0.3, flip=False)
     for i, a in enumerate(((-0.37, -0.12, 0.2, 0.29, 0.07, 0.16, 0.05), (-0.21, 0.04, 0.28, 0.345, 0.12, 0.23, 0.07), (-0.06, 0.2, 0.33, 0.36, 0.18, 0.31, 0.09))):
         tile(*a, seed=i)
-    # five great spikes and no small ones: two on the ridge, two that stand either side of the window like the posts of a gate, and the tail
-    for i, (x, y, z_, L_, r, dx) in enumerate(((0, -0.13, 0.12, 0.2, 0.06, 0.03), (0, 0.04, 0.18, 0.31, 0.082, -0.03), (0.25, 0.2, 0.15, 0.56, 0.108, 0.5), (-0.25, 0.2, 0.15, 0.48, 0.1, -0.5))):
-        p = V((x, y, BZ + z_)); shard(m, p, p + V((dx, 0.55, 1)).normalized() * L_, r, 'crest', NAVY, C('#2f7ab4'), FROST, seed=i, tw=i * 33, back=0.2, w=0.28, n=7)
+    # two great spikes that lean away either side of the window like horns, and nothing in front of it: one has to see what is in there
+    for i, (x, y, z_, L_, r, dx) in enumerate(((0.27, 0.1, 0.12, 0.5, 0.105, 1.15), (-0.27, 0.1, 0.12, 0.42, 0.097, -1.3))):
+        p = V((x, y, BZ + z_)); shard(m, p, p + V((dx, 0.35, 1)).normalized() * L_, r, 'crest', INKB, C('#1b5f80'), C('#7cc3de'), seed=i + 2, tw=i * 33 + 66, back=0.25, w=0.3, n=7)
+    p = V((0, -0.12, BZ + 0.12)); shard(m, p, p + V((0.02, 0.12, 0.1)), 0.06, 'crest', INKB, C('#1b5f80'), C('#7cc3de'), seed=1, back=0.3, w=0.3)
     for sx in (1, -1):                      # the belly is shingled the same way
         for i in range(3):
             p = V((sx * 0.1, -0.26 + 0.17 * i, BZ - 0.1)); shard(m, p, p + V((sx * 0.06, 0.32, -0.05)), 0.085, 'body', INKB, NAVY, MIDB, n=5, seed=40 + i + sx, tw=i * 30)
@@ -773,14 +775,17 @@ def mon_glacial_skitterer(m):
     for i, v in enumerate(pc['v']):                 # flat on top, a bed for the catch
         q = A.R.transposed() @ (v - A.o)
         if q.y > 0.0: pc['v'][i] = A.p(q.x, 0.1 * q.y, q.z)
-    grad(m, pc, A.p(0, 0, 0), A.p(0, 0, 0.8), (0.0, INKB), (1.0, NAVY))
-    def ring(z0, z1, r0, r1, a0_, a1_, nu, seed, tooth=0.05):
-        full = a1_ - a0_ > 359; rnd = random.Random(seed); jit = [rnd.uniform(-0.05, 0.05) for _ in range(nu + 1)]
-        def fn(u, v):
-            v = vs[int(round(v * 3))]; i = int(round(u * nu)) % (nu if full else 99); a = rad(a0_ + (a1_ - a0_) * u); rr = (lerp(r0, r1, v) + 0.022 * max(0, v - 0.7) / 0.3) * (1 + jit[i]); return A.p(math.cos(a) * rr, math.sin(a) * rr - 0.012, lerp(z0, z1, v) + tooth * (i % 2) * v ** 3)
-        m.sheet(fn, nu, 3, 0.03, MIDB, 'abd', mat='deep', vc=lambda u, v: ramp(PL_, vs[int(round(v * 3))]), thr=12, back=0.3, closed=full, flip=False)
-    ring(-0.05, 0.24, 0.23, 0.285, 150, 390, 7, 1); ring(0.16, 0.46, 0.265, 0.25, 158, 382, 7, 2); ring(0.4, 0.66, 0.2, 0.185, 0, 360, 8, 3); ring(0.6, 0.82, 0.15, 0.135, 0, 360, 8, 4, 0.04)
-    shard(m, A.p(0, 0, 0.6), A.p(0, 0.02, 1.24), 0.115, 'abd', NAVY, C('#2f7ab4'), FROST, seed=8, w=0.3, back=0.1, n=7)
+    grad(m, pc, A.p(0, 0, 0), A.p(0, 0, 0.8), (0.0, C('#030b1a')), (1.0, C('#030b1a')))
+    # big slabs, three rows of them, each row narrower than the last and none of them quite in line: whoever runs behind it sees plates round a spike
+    def slabs(angs, z0, z1, r0, r1, w, th, seed, mid):
+        rnd = random.Random(seed)
+        for i, a in enumerate(angs):
+            a = rad(a + rnd.uniform(-7, 7)); o = V((math.cos(a), math.sin(a), 0)); k = rnd.uniform(-0.03, 0.05); rk = rnd.uniform(0.94, 1.06); c = mix(mid, C('#17566e'), rnd.uniform(0, 0.55))
+            plate(m, A.p(*(o * r0)[:2], z0 + k * 0.5), A.p(*(o * r1 * rk)[:2], z1 + k), w * rnd.uniform(0.92, 1.12), th, A.d(*o), 'abd', INKB, c, C('#8fd0e6'), bow=0.10, seed=seed + i, belly=0.5, under=0.3)
+    MD = C('#2f7ab4')
+    slabs((160, 210, 262, 316, 372), -0.02, 0.45, 0.185, 0.215, 0.165, 0.075, 1, C('#1e6088')); slabs((188, 243, 297, 352), 0.27, 0.72, 0.17, 0.155, 0.155, 0.07, 7, MD); slabs((62, 118), 0.47, 0.76, 0.13, 0.13, 0.115, 0.06, 15, MD)
+    slabs((20, 92, 165, 236, 308), 0.55, 0.93, 0.1, 0.115, 0.1, 0.055, 21, MD)
+    shard(m, A.p(0, 0, 0.62), A.p(0.02, 0.03, 1.32), 0.125, 'abd', INKB, C('#1e6088'), ICE, seed=8, w=0.3, back=0.1, n=7)
     with m.st(aok=0.2):
         PRW, PRP = C('#ff5a2e'), C('#ffc9a0'); pw = lambda a, k=0.142: A.p(math.cos(rad(a)) * k * 1.12, 0.085 + 0.02 * math.sin(rad(a)), 0.25 + math.sin(rad(a)) * k)      # it lies on its side, curled
         AN = (248, 214, 180, 148, 116, 84, 52, 22, -4); RR = (0.035, 0.074, 0.083, 0.08, 0.073, 0.065, 0.055, 0.044, 0.025); m_n = 7
@@ -798,15 +803,18 @@ def mon_glacial_skitterer(m):
     pc = m.lathe([(0, -0.04), (0.22, -0.02), (0.28, 0.12), (0.28, 0.33), (0.21, 0.47), (0, 0.51)], PALE, 'abd', base=a0, axis=ax, n=10, mat='clear', thr=20)
     for i, v in enumerate(pc['v']):
         q = A.R.transposed() @ (v - A.o); pc['v'][i] = A.p(q.x, max(-0.02, min(q.y * 0.95, 0.205)), q.z)
-    pc['vc'] = [mix(C('#eafaff'), ICE, max(0, min(1, (math.hypot((A.R.transposed() @ (v - A.o)).x, ((A.R.transposed() @ (v - A.o)).z - 0.24) * 0.9) - 0.2) / 0.09))) for v in pc['v']]
+    pc['vc'] = [mix(C('#a9bcc4'), C('#5fb4dc'), max(0, min(1, (math.hypot((A.R.transposed() @ (v - A.o)).x, ((A.R.transposed() @ (v - A.o)).z - 0.24) * 0.9) - 0.2) / 0.09))) for v in pc['v']]
     # ---- the head: a wedge, a heavy brow, eyes the colour of nothing else in the freezer
     H_ = V((0, -0.44, BZ + 0.07))
-    m.chunk(H_ + V((0, 0.02, 0.0)), (0.44, 0.36, 0.3), MIDB, 'head', cuts=[((0, -0.1, 0.06), (0, -0.7, 0.72)), ((0.12, -0.1, 0), (0.85, -0.5, 0)), ((-0.12, -0.1, 0), (-0.85, -0.5, 0)), ((0, -0.1, -0.08), (0, -0.5, -0.86))], n=2, seed=6, low=DEEP, bevel=0.012, mat='deep', depth=(0.02, 0.06), edge=1.6)
-    tile(-0.545, -0.27, 0.13, 0.215, 0.13, 0.17, 0.05, 9, 'head')                  # the first tile of the roof is its cap
+    hc_ = m.chunk(H_ + V((0, 0.02, 0.0)), (0.44, 0.36, 0.3), MIDB, 'head', cuts=[((0, 0.06, 0.12), (0, 0.72, 0.7)), ((0.13, 0.02, 0.09), (0.72, 0.25, 0.65)), ((-0.12, 0.02, 0.1), (-0.72, 0.3, 0.6)), ((0.04, 0.12, 0.09), (0.35, 0.8, 0.5)), ((0, -0.1, 0.06), (0, -0.7, 0.72)), ((0.12, -0.1, 0), (0.85, -0.5, 0)), ((-0.12, -0.1, 0), (-0.85, -0.5, 0)), ((0, -0.1, -0.08), (0, -0.5, -0.86))], n=2, seed=6, low=DEEP, bevel=0.012, mat='deep', depth=(0.02, 0.06), edge=1.6)
+    for i, v in enumerate(hc_['v']):                                              # pale in the face, dark behind the eyes
+        hc_['vc'][i] = mix(hc_['vc'][i], NAVY, 0.92 * max(0.0, min(1.0, (v.y - H_.y + 0.09) / 0.1)))
+    tile(-0.545, -0.27, 0.13, 0.215, 0.13, 0.17, 0.05, 9, 'head')
+    sh_ = [H_ + V((0.0, 0.0, 0.13)), H_ + V((0.02, 0.2, 0.2))]; plate(m, sh_[0], sh_[1], 0.15, 0.05, (0, -0.2, 1), 'head', NAVY, C('#17566e'), C('#4f9cbc'), seed=31, belly=0.5, under=0.4, blunt=0.35)      # and a hood of ice over the nape                  # the first tile of the roof is its cap
     m.chunk(H_ + V((0, -0.14, -0.015)), (0.3, 0.12, 0.17), INKB, 'head', cuts=[((0.09, 0, 0), (0.75, -0.6, -0.2)), ((-0.09, 0, 0), (-0.75, -0.6, -0.2))], n=1, seed=9, low=INKB, bevel=0.0, mat='deep', depth=(0.02, 0.04))      # the dark the small eyes look out of
     for sx, nm, rr in ((1, 'L', 0.1), (-1, 'R', 0.084)):
         shard(m, H_ + V((sx * 0.0, -0.2, 0.055)), H_ + V((sx * 0.33, -0.04, 0.2)), 0.062, 'head', MIDB, ICE, FROST, n=5, seed=70 + sx, w=0.4, back=0.1)           # brow
-        shard(m, H_ + V((sx * 0.15, -0.1, -0.05)), H_ + V((sx * 0.3, 0.12, -0.1)), 0.06, 'head', DEEP, MIDB, PALE, n=5, seed=74 + sx)                             # cheek
+        shard(m, H_ + V((sx * 0.15, -0.1, -0.05)), H_ + V((sx * 0.3, 0.12, -0.1)), 0.06, 'head', NAVY, C('#1b5f80'), MIDB, n=5, seed=74 + sx)                             # cheek
         e0 = H_ + V((sx * 0.095, -0.1, 0.12)); e1 = e0 + V((sx * 0.02, -0.03, 0.13 if sx > 0 else 0.1)); m.bone('eye' + nm, e0, 'head')
         rod(m, e0 - V((0, 0, 0.04)), e1 + V((0, 0, 0.03)), 0.05, 0.036, NAVY, 'eye' + nm, mat='deep', n=6); ed = V((sx * 0.1, -1, 0.5)); ec = e1 + V((0, 0, rr * 0.7)); dn = ed.normalized(); up = (Z - dn * Z.dot(dn)).normalized(); sd_ = up.cross(dn)
         # a ball: pale where one looks into it, amber, burnt at the rim, blue behind; a slit; one wet light; a heavy lid that can come down
@@ -831,17 +839,17 @@ def mon_glacial_skitterer(m):
         grad(m, blade(m, pts, [0.036, 0.046, 0.034, 0.0], 0.036, FROST, 'jaw' + nm, side=(1, 0, 0), mat='deep', thr=30), pts[0], pts[3], (0, ICE), (0.3, FROST), (1, FROST))
         # ---- the tongs
         s0, s1, s2 = V((sx * 0.22, -0.28, BZ - 0.01)), V((sx * 0.53, -0.5, BZ + 0.24)), V((sx * 0.37, -0.86, BZ + 0.02)); m.bone('arm' + nm, s0, 'body'); m.bone('fore' + nm, s1, 'arm' + nm); m.bone('pin' + nm, s2, 'fore' + nm)
-        limb(m, s0, s1, 0.062, 0.058, 'arm' + nm, seed=80 + sx, sides=1); limb(m, s1, s2, 0.066, 0.085, 'fore' + nm, seed=84 + sx, sides=2)
-        shard(m, s1 - (s1 - s0).normalized() * 0.08, s1 + V((sx * 0.1, 0.02, 0.2)), 0.082, 'fore' + nm, MIDB, ICE, FROST, seed=88 + sx, w=0.42, back=0.3)
+        limb(m, s0, s1, 0.066, 0.064, 'arm' + nm, INKB, C('#1b5f80'), seed=80 + sx, sides=0); limb(m, s1, s2, 0.074, 0.105, 'fore' + nm, NAVY, C('#2a72a6'), seed=84 + sx, sides=1, tip=ICE)
+        shard(m, s1 - (s1 - s0).normalized() * 0.08, s1 + V((sx * 0.1, 0.04, 0.17)), 0.085, 'fore' + nm, NAVY, C('#2a72a6'), ICE, seed=88 + sx, w=0.42, back=0.3)
         dd = (s2 - s1).normalized(); up = (Z - dd * Z.dot(dd)).normalized()
-        for u, bn, L2, wd, c0 in ((1, 'fore' + nm, 0.44, 0.115, MIDB), (-1, 'pin' + nm, 0.36, 0.078, DEEP)):
-            pts = [s2 - dd * 0.05 + up * u * 0.02, s2 + dd * 0.12 + up * u * 0.11, s2 + dd * 0.28 + up * u * 0.1, s2 + dd * L2 - up * u * 0.005]
-            grad(m, blade(m, pts, [0.06, wd, wd * 0.62, 0.0], 0.07, MIDB, bn, side=up, mat='deep', thr=12), pts[0], pts[3], (0, DEEP), (0.35, c0), (0.7, mix(c0, PALE, 0.4)), (1, FROST))
-            for k in (0.17, 0.26):                                             # teeth on the inside
-                p = s2 + dd * k + up * u * 0.07; m.cone(p, p - up * u * 0.055 + dd * 0.01, 0.02, 0.0, FROST, bn, n=4, mat='deep')
-        m.bone('spk' + nm, s2 + dd * 0.42, 'fore' + nm)
+        for u, bn, L2, wd, c0 in ((1, 'fore' + nm, 0.56, 0.155, MIDB), (-1, 'pin' + nm, 0.45, 0.1, C('#2a72a6'))):      # the one big thing about it: what it holds you with
+            pts = [s2 - dd * 0.06 + up * u * 0.02, s2 + dd * 0.14 + up * u * 0.14, s2 + dd * 0.35 + up * u * 0.125, s2 + dd * L2 - up * u * 0.005]
+            grad(m, blade(m, pts, [0.075, wd, wd * 0.62, 0.0], 0.092, MIDB, bn, side=up, mat='deep', thr=12), pts[0], pts[3], (0, NAVY), (0.3, c0), (0.55, mix(c0, PALE, 0.45)), (0.8, FROST))
+            for k in (0.19, 0.31):                                             # teeth on the inside
+                p = s2 + dd * k + up * u * 0.085; m.cone(p, p - up * u * 0.065 + dd * 0.012, 0.025, 0.0, FROST, bn, n=4, mat='deep')
+        m.bone('spk' + nm, s2 + dd * 0.52, 'fore' + nm)
         for d in ((1, 0, 0), (0, 0, 1), (0.6, 0.5, 0.6), (-0.6, 0.5, 0.6)):
-            d = V(d).normalized(); m.lathe([(0, -0.19), (0.036, 0), (0, 0.19)], C('#ffffff'), 'spk' + nm, base=s2 + dd * 0.42, axis=d, n=4, mat='glow', thr=40)
+            d = V(d).normalized(); m.lathe([(0, -0.19), (0.036, 0), (0, 0.19)], C('#ffffff'), 'spk' + nm, base=s2 + dd * 0.52, axis=d, n=4, mat='glow', thr=40)
     # ---- six legs in three lengths each: clear ice round a dark bone, the light in a strand between the two, and a white claw
     LEGS = []
     for i, (ang, kr, kz, ar) in enumerate(((-32, 0.6, 1.03, 1.02), (8, 0.62, 1.09, 1.0), (48, 0.6, 1.02, 1.06))):
@@ -850,7 +858,7 @@ def mon_glacial_skitterer(m):
             hip, knee, ank, tip = d * 0.26 + V((0, 0.02, BZ)), d * kr + V((0, 0.02, kz)), d * ar + V((0, 0.02, 0.2)), d * (ar + 0.05) + V((0, 0.02, 0.004))
             m.bone('leg' + nm, hip, 'body'); m.bone('shin' + nm, knee, 'leg' + nm); m.bone('foot' + nm, ank, 'shin' + nm); LEGS.append((nm, sx, i, d))
             u = (knee - hip).normalized(); w = (ank - knee); wn = w.normalized(); L_ = w.length; bow = lambda k: knee.lerp(ank, k) + d * 0.07 * math.sin(math.pi * max(0, min(1, k)))
-            shard(m, hip - u * 0.06, hip.lerp(knee, 0.62), 0.1, 'leg' + nm, INKB, DEEP, MIDB, n=6, seed=sd, w=0.3, back=0.2)          # the hip: thick, opaque, one of the shards of the body
+            shard(m, hip - u * 0.06, hip.lerp(knee, 0.62), 0.1, 'leg' + nm, INKB, NAVY, C('#2a72a6'), n=6, seed=sd, w=0.3, back=0.2)          # the hip: thick, opaque, one of the shards of the body
             def seg_(pts, rad_, cs, bn, mt, n, k0=0.0):
                 pc = m.tube(pts, rad_, ICE, bn, fuse=None, mat=mt, n=n, sub=1)
                 for q in (pc if isinstance(pc, list) else [pc]):
@@ -858,12 +866,13 @@ def mon_glacial_skitterer(m):
             seg_([hip.lerp(knee, k) for k in (0.12, 0.4, 0.75, 1.04)], [0.07, 0.092, 0.08, 0.05], ((0, C('#3f8fd0')), (0.6, C('#86c4ea')), (1, PALE)), 'leg' + nm, 'clear', 6)
             seg_([bow(k) for k in (-0.05, 0.14, 0.42, 0.72, 1.0)], [0.062, 0.1, 0.084, 0.058, 0.034], ((0, C('#3a88cc')), (0.45, C('#80c2ea')), (0.75, C('#b9e2f6')), (1, FROST)), 'shin' + nm, 'clear', 6)
             m.tube([bow(k) - d * 0.022 for k in (0.0, 0.3, 0.72)], [0.045, 0.036, 0.004], INKB, 'shin' + nm, fuse=None, mat='deep', n=4, sub=1)
-            m.tube([hip.lerp(knee, 0.4) + d * 0.02 + Z * 0.03, hip.lerp(knee, 0.98) + Z * 0.02], [0.02, 0.022], COLD, 'leg' + nm, fuse=None, mat='run', n=4, sub=1)
-            m.tube([bow(k) + d * 0.022 for k in (0.03, 0.35, 0.65, 0.94)], [0.024, 0.021, 0.016, 0.006], COLD, 'shin' + nm, fuse=None, mat='run', n=4, sub=1)
-            ishard(m, knee - u * 0.12, knee + (u * 0.6 + Z * 0.7).normalized() * 0.25, 0.115, 'shin' + nm, seed=sd + 1, w=0.38, back=0.25, n=7)
-            shard(m, bow(0.93), bow(0.86) + d * 0.1 + Z * 0.07, 0.05, 'foot' + nm, MIDB, ICE, FROST, n=5, seed=sd + 2, back=0.4, w=0.3)                                # the ankle
+            # the light: fat in the middle of each length, gone before the joint
+            m.tube([hip.lerp(knee, k) + d * 0.02 + Z * 0.03 for k in (0.42, 0.62, 0.84)], [0.006, 0.034, 0.006], COLD, 'leg' + nm, fuse=None, mat='run', n=6, sub=1)
+            m.tube([bow(k) + d * 0.022 for k in (0.2, 0.36, 0.6, 0.86)], [0.006, 0.038, 0.027, 0.004], COLD, 'shin' + nm, fuse=None, mat='run', n=6, sub=1)
+            K_ = 1.0 if i != 1 else 0.72; shard(m, knee - u * 0.12, knee + (u * 0.6 + Z * 0.7).normalized() * 0.23 * K_, 0.112 * (0.6 + 0.4 * K_), 'shin' + nm, NAVY, C('#2f80b0'), ICE, seed=sd + 1, w=0.38, back=0.25, n=7)
+            shard(m, bow(0.88), bow(0.985), 0.05, 'foot' + nm, NAVY, MIDB, ICE, n=5, seed=sd + 2, back=0.3, w=0.5)                                # the ankle: a cuff, not a thorn
             p0 = ank + V((0, 0, 0.09)) - d * 0.01; grad(m, m.lathe([(0, 0), (0.034, 0.02), (0.046, 0.1), (0.022, 0.2), (0, (tip - p0).length)], FROST, 'foot' + nm, base=p0, axis=tip - p0, n=5, mat='deep', thr=30), p0, tip, (0, ICE), (0.3, FROST), (1, FROST))
-            p = bow(0.45); shard(m, p + d * 0.05, p + d * 0.19 + V((0, 0, 0.1)), 0.034, 'shin' + nm, MIDB, PALE, FROST, n=4, seed=sd + 5)
+            if i == 2: p = bow(0.4); shard(m, p + d * 0.05, p + d * 0.19 + V((0, 0, 0.1)), 0.04, 'shin' + nm, MIDB, ICE, PALE, n=5, seed=sd + 5)      # one thorn, on the hind legs
     # ---- the root it hangs from: a stalactite like the others, rough, wider the nearer to the roof. A tenth of its size here, out of the way in the body; 'wait' makes it grow
     PL = 0.1; rnd = random.Random(7)
     with m.st(aok=0):
