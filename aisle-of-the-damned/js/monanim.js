@@ -44,6 +44,7 @@ const STRIDE = {      // the art scripts print them
 // pool: the same light on the floor, [radius, strength].
 const HALO = {
   boss_gillmaster_fenn: { pool: [1.5, 0.5], lamps: [['flame', 0x7fd61e, 0.66, 0.3]] },
+  mon_spore_hulk: { pool: [1.9, 0.42], lamps: [['pulse', 0xd2d83c, 0.85, 0.35]] },      // its heartbeat: the clips swell this bone with the puffball
   boss_puffball_choir: { pool: [2.1, 0.34], shout: 0.44, lamps: [['g0', 0xff7a1e, 0.46, 0.2, [-0.01, 0.28, 0.96], 0.40], ['g1', 0xff6a2a, 0.46, 0.18, [0.07, 0.25, 0.96], 0.24], ['g2', 0xff8030, 0.46, 0.16, [-0.13, 0.11, 0.99], 0.24]] },
 };
 // shout: the moment of the attack clip (0..1) when a ring of sound leaves every lamp that faces somewhere.
