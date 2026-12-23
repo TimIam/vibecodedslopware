@@ -56,7 +56,7 @@ const VERT = ['varying vec2 vSk; varying vec3 vSkP; varying float vSkF;', `vSk =
 const SKINS = {
   aotd_foil: {
     uniforms: () => ({ uSkTile: { value: creases() } }),
-    pars: NOISE + /* glsl */`uniform sampler2D uSkTile; float skLine = 0.0, skSteel = 0.0;
+    pars: NOISE + /* glsl */`uniform sampler2D uSkTile; float skLine = 0.0, skSteel = 0.0, skCr = 0.0;
       vec3 skRoom(vec3 w) {                                    // a cellar out of focus: dim warm floor, soft pale vault, one lamp. Big quiet shapes, so a fold is one gradient
         float a = atan(w.z, w.x), e = 0.46 + 0.36 * smoothstep(-0.55, 0.85, w.y) + 0.30 * sin(a * 2.0 + 0.7) * smoothstep(1.0, 0.3, abs(w.y));
         e += 0.42 * smoothstep(0.55, 0.97, dot(w, normalize(vec3(-0.45, 0.62, 0.64)))) + 0.26 * smoothstep(0.60, 0.97, dot(w, normalize(vec3(0.1, 0.55, -0.83))));
@@ -66,7 +66,9 @@ const SKINS = {
       skSteel = step(vSk.x, -4.0);
       if (skSteel < 0.5) {
         vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), fl = cross(q0, q1); normal = normalize(fl) * (dot(fl, vViewPosition) < 0.0 ? -1.0 : 1.0);   // the sheet itself is facets too
-        vec4 cr = texture2D(uSkTile, vSk / vec2(1.55, 2.0)); vec2 s = (cr.rg - 0.5) * 1.9; skLine = (cr.b - 0.5) * 2.0;
+        vec3 sm = normalize(vNormal); sm *= dot(sm, normal) < 0.0 ? -1.0 : 1.0; float h0 = dot(vColor.rgb, vec3(0.34, 0.40, 0.26));                      // broad quiet planes on the face of a fold; it is crushed small only along the creases, the hem, and here and there where he has sat on it
+        skCr = max(max(0.85 * smoothstep(0.20, 0.09, h0), smoothstep(0.60, 0.86, h0)), 0.80 * smoothstep(0.54, 0.70, skN(vSkP * vec3(2.6, 1.9, 2.6) + 4.0) + 0.10 * smoothstep(2.1, 2.7, vSkP.y))); normal = normalize(mix(sm, normal, 0.30 + 0.45 * skCr));
+        vec4 cr = texture2D(uSkTile, vSk / vec2(1.25, 3.1)), cf = texture2D(uSkTile, vSk.yx * 1.9 + 0.3); vec2 s = (cr.rg - 0.5) * vec2(1.0, 0.75) * (0.80 + 0.70 * skCr) + (cf.gr - 0.5) * 1.35 * skCr; skLine = (cr.b - 0.5) * (1.1 + 0.9 * skCr) + (cf.b - 0.5) * 1.3 * skCr;
         vec3 a = cross(q1, normal), b = cross(normal, q0); vec2 s0 = dFdx(vSk), s1 = dFdy(vSk);
         vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float dt = max(dot(T, T), dot(B, B));
         if (dt > 0.0) normal = normalize(normal - (T * s.x + B * s.y) * inversesqrt(dt));
@@ -75,10 +77,15 @@ const SKINS = {
       vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = min(mix(vec3(skG), skL, 0.55) * 0.80 + 0.14, vec3(1.0));
       vec3 skV = -normalize(vViewPosition), skE = skRoom(inverseTransformDirection(reflect(skV, normal), viewMatrix));
       if (skSteel < 0.5) {
-        float h = dot(vColor.rgb, vec3(0.34, 0.40, 0.26)), t = 0.92 * h + 0.42 * (skE.g - 0.62) + 0.02; vec3 burn = clamp(vColor.rgb / max(vColor.r, 0.02), 0.0, 1.0);
-        skE = mix(vec3(0.050, 0.062, 0.095), vec3(0.290, 0.310, 0.350), smoothstep(0.20, 0.40, t)); skE = mix(skE, vec3(0.74, 0.75, 0.76), smoothstep(0.70, 0.84, t));
-        skE *= 0.88 + 0.24 * clamp(t, 0.0, 1.0) + 0.45 * min(skLine, 0.0); skE += vec3(0.42) * smoothstep(0.25, 0.80, skLine) * smoothstep(0.15, 0.55, t);
-        outgoingLight = skE * burn * skL * 1.22 + totalSpecular * 0.10;
+        vec3 w = inverseTransformDirection(reflect(skV, normal), viewMatrix), burn = clamp(vColor.rgb / max(vColor.r, 0.02), 0.0, 1.0); float h = dot(vColor.rgb, vec3(0.34, 0.40, 0.26)), t = 0.86 * h + 0.62 * (skE.g - 0.62) + 0.06;
+        skE = mix(vec3(0.048, 0.062, 0.105), vec3(0.205, 0.236, 0.300), smoothstep(0.04, 0.38, t)); skE = mix(skE, vec3(0.62, 0.66, 0.72), smoothstep(0.44, 0.74, t));                       // blue-black in a valley, a long way up to silver on a ridge
+        skE *= mix(vec3(1.0), vec3(0.86, 0.96, 1.14), smoothstep(0.05, 0.75, w.y)); float low = smoothstep(1.75, 0.55, vSkP.y);                                                                       // the vault above is cool, the floor is lit and warm
+        skE += vec3(0.62, 0.32, 0.085) * smoothstep(0.25, -0.50, w.y) * (0.22 + 1.05 * low + 0.20 * smoothstep(2.0, 2.6, vSkP.y)) * smoothstep(0.02, 0.42, t);
+        skE *= 1.0 + 0.55 * min(skLine, 0.0); skE += vec3(0.42) * smoothstep(0.25, 0.80, skLine) * smoothstep(0.15, 0.55, t);
+        float hot = smoothstep(0.905, 0.975, dot(w, normalize(vec3(-0.45, 0.62, 0.64)))) + smoothstep(0.915, 0.98, dot(w, normalize(vec3(0.25, 0.42, -0.87)))) + 0.8 * smoothstep(0.92, 0.985, dot(w, normalize(vec3(0.80, 0.25, 0.35))));
+        skE += vec3(1.25, 1.18, 1.05) * min(hot, 1.0) * smoothstep(0.10, 0.45, h);                                             // one facet in eight has caught a lamp
+        skE = mix(skE, vec3(0.95, 0.97, 1.0), 0.75 * smoothstep(0.90, 0.985, h));                                              // the hem is rolled, and a roll always finds the light
+        outgoingLight = skE * burn * skL * 1.15 + min(totalSpecular * 0.12, vec3(0.6));
       }
       else {
         float sc = smoothstep(0.80, 0.97, skN(vec3(dot(vSkP, vec3(17.0, 5.0, 9.0)), dot(vSkP, vec3(-70.0, 118.0, 30.0)), 3.0))) + smoothstep(0.84, 0.98, skN(vec3(dot(vSkP, vec3(90.0, 40.0, -66.0)), dot(vSkP, vec3(6.0, -12.0, 9.0)), 8.0)));
