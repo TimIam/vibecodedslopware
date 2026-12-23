@@ -72,6 +72,9 @@ const MOON = `reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.75 + 0.06)
 const RIM = `float rm = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.62, 0.62, 1.35) * rm * 0.45;`;
 // on the camera's side a heap is a dark frame, not one more picture
 const FRAME = `{ float ck = smoothstep(0.24, 0.8, vCutV); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.75, 0.7, 1.15), diffuseColor.rgb, 0.45 + 0.55 * ck) * mix(0.42, 1.0, ck); }\n`;
+// the bare back of an island, where nothing lies: the old floor goes on under it all, boards in the starlight
+const BACK = `{ vec2 bq = vec2(vCave.x * 0.8 + vCave.z * 0.6, vCave.z * 0.8 - vCave.x * 0.6); float bi = floor(bq.x / 0.34), bh = caveHash(vec2(bi, 3.0)), bz = bq.y / 2.6 + bh * 7.0, bf = fract(bq.x / 0.34), be = min(min(bf, 1.0 - bf) * 0.34, min(fract(bz), 1.0 - fract(bz)) * 2.6), b2 = caveHash(vec2(bi, floor(bz)));
+  diffuseColor.rgb = mix(vec3(0.020, 0.015, 0.045), mix(vec3(0.115, 0.075, 0.150), vec3(0.165, 0.105, 0.135), b2) * (0.65 + 0.5 * caveNoise(bq * vec2(9.0, 1.3))), smoothstep(0.004, 0.022, be)); }\n`, BACKLIT = 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.20, 0.21, 0.50);';
 // down under the islands everything goes over into the dark blue of the nothing
 const DUSK = `{ float dk = smoothstep(-0.6, -6.5, vCave.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.026, 0.085), dk * 0.85); }\n`;
 // the dark at the back of a heap: hints of more. Boxes and cases tumbled over each other at every angle, never in rows
@@ -218,7 +221,7 @@ export default {
   surfaces: {
     floor: { material: ctx => floorMat(ctx, 0) },
     wall: { surface: 'cloth', color: '#ffffff', low: '#ffffff', profile: lean, skirt: 0, pars: PILE, vertex: 'vCutV = position.y > 0.05 ? transformed.y / position.y : 1.0;', fragment: NEAR + 'diffuseColor.rgb = pile(vec2(abs(vCaveN.x) > abs(vCaveN.y) ? vCave.z : vCave.x, vCave.y / max(vCutV, 0.1)));' + FRAME },
-    cap: { surface: 'cloth', color: '#3b2d5e', dark: '#33274f', rough: 1.2, fragment: NEAR + `if (caveField(vCave.xz).r < ${(-EDGE).toFixed(2)}) discard;` },
+    cap: { surface: 'cloth', color: '#3b2d5e', dark: '#33274f', rough: 1.2, fragment: NEAR + `if (caveField(vCave.xz).r < ${(-EDGE).toFixed(2)}) discard;` + BACK, light: BACKLIT },
     ceiling: { material: unseen },
     pit: { depth: 3, top: '#ffffff', deep: '#ffffff', glowI: 0, mist: false, surface: 'cloth', fragment: TORN, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.10, 0.09, 0.20);', fluid: unseen },
   },
@@ -341,11 +344,12 @@ function build(ctx) {
   {
     const o = ctx.fill(k => rock[k] + EDGE), pos = [], idx = [], cs = [], aN = [], c0 = col('#1c1630'), torn = [], tx = []; let acc = 0;
     for (const run of ctx.runs(o)) { const n = run.v.length, base = pos.length / 3, tb = torn.length / 3; for (let i = 0; i < n + (run.closed ? 1 : 0); i++) {
-      const v = run.v[i % n], x = o.pos[v * 2], z = o.pos[v * 2 + 1], [gx, gz] = gradient(floor, rock, x, z, 0.8), H = wallH * high(x, z); pos.push(x + gx, H, z + gz, x, 0, z); aN.push(gx, gz, gx, gz); cs.push(c0.r, c0.g, c0.b, c0.r, c0.g, c0.b); torn.push(x, 0.02, z, x + gx * 0.5, -3, z + gz * 0.5);
+      const v = run.v[i % n], x = o.pos[v * 2], z = o.pos[v * 2 + 1], [gx, gz] = gradient(floor, rock, x, z, 0.8), H = wallH * high(x, z); const up = lerp(0.05, 1, step(5, 8, Math.min(...P.anchor.map(a => Math.hypot(a.x - x, a.z - z))))); pos.push(x + gx * up, H, z + gz * up, x, 0, z);      // (upright behind a set piece: leaning in, it stood in front of the alcove)
+       aN.push(gx, gz, gx, gz); cs.push(c0.r, c0.g, c0.b, c0.r, c0.g, c0.b); torn.push(x, 0.02, z, x + gx * 0.5, -3, z + gz * 0.5);
       if (i) { const a = base + (i - 1) * 2, b = base + i * 2, c = tb + (i - 1) * 2, d = tb + i * 2; idx.push(a, a + 1, b, b, a + 1, b + 1); tx.push(c, c + 1, d, d, c + 1, d + 1); const u = run.v[i - 1]; acc -= Math.hypot(x - o.pos[u * 2], z - o.pos[u * 2 + 1]); }
-      if (acc > 0) continue; acc = low ? 3 : 1.7; crumbs(x, z, gx, gz, true); if (low) continue;
+      if (acc > 0) continue; acc = low ? 3 : 1.7; crumbs(x, z, gx, gz, true); if (low || !free(x, z, 4.4)) continue;      // (nor may what is stacked at the back reach into it)
       for (let y = 0.0; y < H - 0.6;) { const k = large(), s = 1.1 + r() * 0.5; heap.put(k.g, snug(compose(x, y, z, 0, Math.atan2(-gx, -gz) + (r() - 0.5) * 0.7, (r() - 0.5) * 0.2, s), k.g, x, z, -gx, -gz, 0.15 + r() * 0.3, true), shade(k.dyed ? dye(x, z) : wood[Math.floor(r() * 6)], 0.1), 1, { a: [gx, gz], h: Math.min(1, (y + k.h * s) / H), first: 0.05, ax: x, az: z }); y += k.h * s * (1 + r() * 0.5); } } }
-    ctx.mesh(pos, idx, cs, { aN: [aN, 2] }, ctx.material({ surface: 'srfw_cloth', cut: true, key: 'laf2-skirt', fragment: NEAR }, { side: THREE.DoubleSide }), { name: 'cave-skirt' });
+    ctx.mesh(pos, idx, cs, { aN: [aN, 2] }, ctx.material({ surface: 'srfw_cloth', cut: true, key: 'laf2-skirt', fragment: NEAR + BACK, light: BACKLIT }, { side: THREE.DoubleSide }), { name: 'cave-skirt' });
     // the same hangs under a wall that stands over a hole
     const w = ctx.fill(k => rock[k]); for (const run of ctx.runs(w)) { let last = -1; const n = run.v.length; for (let i = 0; i < n + 1; i++) { const v = run.v[i % n], x = w.pos[v * 2], z = w.pos[v * 2 + 1]; if ((i === n && !run.closed) || at(pit, x, z) > 0.6) { last = -1; continue; } const [gx, gz] = gradient(floor, rock, x, z), b = torn.length / 3; torn.push(x + gx * 0.1, 0.03, z + gz * 0.1, x - gx * 0.3, -3, z - gz * 0.3); if (last >= 0) tx.push(last, b, last + 1, b, b + 1, last + 1); last = b; } }
     ctx.mesh(torn, tx, new Array(torn.length).fill(1), null, ctx.parts.pit?.material || ctx.material({ surface: 'srfw_cloth', key: 'laf2-torn', fragment: TORN }, { side: THREE.DoubleSide }), { name: 'cave-torn' });
@@ -364,7 +368,7 @@ function build(ctx) {
       for (let i = 1; i < n + (run.closed ? 1 : 0); i++) {
         const u = run.v[i - 1], v = run.v[i % n], x = o.pos[v * 2], z = o.pos[v * 2 + 1], l = Math.hypot(x - o.pos[u * 2], z - o.pos[u * 2 + 1]); a1 -= l; a2 -= l; a3 -= l; if (a1 > 0 && a2 > 0 && a3 > 0) continue;
         const [gx, gz] = gradient(floor, rock, x, z, 0.8), ry = Math.atan2(gx, gz), H = wallH * high(x, z), a = [gx, gz], lit = P.lit(x, z), hole = at(pit, x, z) < 0.5, inner = !free(x, z, 2.5), al = alcove(x, z), in_ = al ? Math.hypot(al[0], al[1]) : 0;
-        if (a1 <= 0) { a1 = gapA * (0.85 + r() * 0.4); if (!inner || in_ > 1.1) {
+        if (a1 <= 0) { a1 = gapA * (0.85 + r() * 0.4); if (!inner || (in_ > 1.1 && free(x, z, 1.9))) {
           const shelf = wav(x * 1.1 + 70, z * 1.1) > 0.36 && H > 2.6 && free(x, z, 4.6) && !hole;
           if (shelf) for (let k = 0, y = 0.1; y < H - 0.4; k++, y += 1.06) {                                       // here somebody once began to sort them
             a1 = 1.36; const g = racks[Math.floor(r() * racks.length)]; heap.put(g, snug(compose(x, y - 0.1, z, 0, ry + (r() - 0.5) * 0.06, (r() - 0.5) * 0.05, 1), g, x, z, gx, gz, -0.02 - k * 0.12, true), null, 0.42 + 0.6 * lit, { a, h: Math.max(0.01, (y + 0.9) / H), first: 0, ax: x, az: z }); if (r() < 0.4 && y + 1.4 > H) small(x, y + 1.0, z, gx, gz, ry, -0.1, lit, H, null, 1); }
@@ -478,7 +482,7 @@ function build(ctx) {
 
   return { update(dt, { hero, camera, time, above }) {
     skyU.uT.value = time; const px = camera.position.x, pz = camera.position.z, inBoss = hero ? step(boss.r + 9, boss.r + 2, Math.hypot(hero.x - boss.cx, hero.z - boss.cz)) : 0; skyU.uMoon.value = 1 - inBoss;
-    if (hero) for (const o of chunks) { const s = o.geometry.boundingSphere, d = above ? 0 : Math.hypot(s.center.x - px, s.center.z - pz) - s.radius * 0.75, n = o.geometry.index.count; o.geometry.setDrawRange(0, Math.ceil(n / 3 * (above ? 0.86 : d > 34 ? 0.10 : d > 20 ? 0.24 : d > 9 ? 0.42 : d > 2 ? 0.72 : 1)) * 3); o.visible = d < 70; } for (const o of sky) o.visible = !above;
+    if (hero) for (const o of chunks) { const s = o.geometry.boundingSphere, d = above ? 0 : Math.hypot(s.center.x - px, s.center.z - pz) - s.radius * 0.75, n = o.geometry.index.count; o.geometry.setDrawRange(0, Math.ceil(n / 3 * (above ? (hero && Math.hypot(s.center.x - hero.x, s.center.z - hero.z) > 17 ? 0.6 : 0.84) : d > 34 ? 0.10 : d > 20 ? 0.24 : d > 9 ? 0.42 : d > 2 ? 0.72 : 1)) * 3); o.visible = d < 70; } for (const o of sky) o.visible = !above;
     if (hero) for (const o of solids) { const c = o.geometry.boundingSphere; o.castShadow = Math.hypot(c.center.x - hero.x, c.center.z - hero.z) - c.radius < 7; }      // a shadow far off is not worth drawing everything twice
     // the stage is only there when one can see it
     const far = hero ? Math.hypot(hero.x - boss.cx, hero.z - boss.cz) : 0, on = above ? far < boss.r + 22 : far < 60; for (const o of [sign, glow, dot, ringA, ringLow]) o.visible = on; if (!above) ringHigh.visible = crown.visible = far < 45; leaf.visible = hole.visible = doors.length > 0;
