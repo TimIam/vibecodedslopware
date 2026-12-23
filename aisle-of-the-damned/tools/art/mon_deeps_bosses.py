@@ -678,7 +678,7 @@ def boss_puffball_choir(m):
         m.bone('b%d' % i, dirz(az) * r)
 
     # ---- three heads, each in its own colours: bass cream going to olive under him, alto cream and rose, soprano lilac to mint
-    def ruff_(rc, RM, N, r0, r1, A, rise, bone, glow=lambda q: 0.0, ns=6, th=0.040, ROWS=((0.0, 1), (0.52, 1), (0.96, 1), (0.96, -1), (0.40, -1))):      # a starched ruff: one solid ring from the neck to the hem, thrown into figure-of-eight pleats
+    def ruff_(rc, RM, N, r0, r1, A, rise, bone, glow=lambda q: 0.0, ns=8, th=0.040, ROWS=((0.0, 1), (0.52, 1), (0.96, 1), (0.96, -1), (0.40, -1))):      # a starched ruff: one solid ring from the neck to the hem, thrown into figure-of-eight pleats
         NR = len(ROWS); n_ = N * ns; vs, cs, fs = [], [], []
         for x, sd in ROWS:
             for q in range(n_):
@@ -692,7 +692,7 @@ def boss_puffball_choir(m):
         pc = dict(v=vs, f=fs, col=COTTA, bone=bone, mat='cloth', fuse=None, thr=180, tint=0.0, vc=cs); m.pieces.append(pc); return pc
     HOT = (1.0, 0.36, 0.07); PLUM = C('#7e3a5c'); PLUMD = C('#3a1630')
     #       body               light              shade (cool)       underside          top               spine tip          spine root
-    PAL = [(C('#f2dca6'), C('#fff6d8'), C('#7a6c40'), C('#bdb262'), C('#c09a5e'), C('#fff0c8'), C('#7a4c2c')),
+    PAL = [(C('#f2dca6'), C('#fff6d8'), C('#a08e58'), C('#cfc27a'), C('#d4b47a'), C('#fff0c8'), C('#7a4c2c')),
            (C('#f6cfae'), C('#fff0dc'), C('#6c4a68'), C('#d8687e'), C('#e07c86'), C('#fff2e4'), C('#8a2e4c')),
            (C('#c4a6ee'), C('#eee0ff'), C('#54458a'), C('#8a68c8'), C('#9fe6c4'), C('#eafff2'), C('#4a3490'))]
     for i, (c, r, t, nf, mo) in enumerate(HS):
@@ -772,7 +772,7 @@ def boss_puffball_choir(m):
             el_ = me + side * mh * (0.93 - 0.42 * s * s); p, n = H.at(mw * s, el_, 0.0); m.shade(m.skin(m.box(p - up * side * thh * 0.42, (tw, 0.026, thh), TOOTH_, h, rot=basis(up, R1 @ V((1, 0, 0)).lerp(V((1, s * 0.6, 0)), 0.6)), bevel=0.010, mat='skin', taper=None), (lambda p_, a={(h if side > 0 else 'j%d' % i): 1.0}: a)), tooth)
         def wart(p, n, R_, L, sk, root, tip, bone, turn, lean=V((0, 0, 0)), NS=5):      # a pyramid on a dark foot
             M = basis(n, V((1, 0, 0))) @ _rotm((0, 0, turn)); an = [math.tau * w / NS for w in range(NS)]; ax = (n + lean).normalized()
-            m.pieces.append(dict(v=[p + M @ V((R_ * 1.55 * math.cos(w), R_ * 1.55 * math.sin(w), -0.008)) for w in an] + [p + M @ V((R_ * 0.92 * math.cos(w), R_ * 0.92 * math.sin(w), L * 0.24)) for w in an] + [p + ax * L], f=[[a, (a + 1) % NS, NS + (a + 1) % NS, NS + a] for a in range(NS)] + [[NS + a, NS + (a + 1) % NS, 2 * NS] for a in range(NS)], col=tip, bone=bone, mat='skin', fuse=None, thr=180 if NS > 5 else 62, tint=0.0, vc=[mix(sk, root, 0.70)] * NS + [mix(sk, tip, 0.35)] * NS + [tip]))
+            m.pieces.append(dict(v=[p + M @ V((R_ * 1.55 * math.cos(w), R_ * 1.55 * math.sin(w), -0.008)) for w in an] + [p + M @ V((R_ * 0.92 * math.cos(w), R_ * 0.92 * math.sin(w), L * 0.24)) for w in an] + [p + ax * L], f=[[a, (a + 1) % NS, NS + (a + 1) % NS, NS + a] for a in range(NS)] + [[NS + a, NS + (a + 1) % NS, 2 * NS] for a in range(NS)], col=tip, bone=bone, mat='skin9', fuse=None, thr=180 if NS > 5 else 62, tint=0.0, vc=[mix(sk, root, 0.70)] * NS + [mix(sk, tip, 0.35)] * NS + [tip]))
         for sx, sd in ((1, 'L'), (-1, 'R')):                                 # eyes
             E = lambda da, de, o=0.0, sx=sx, H=H, EYEL=EYEL: H.at(sx * (25 + da), EYEL + de, o)[0]
             if i == 1:                                                       # lost in it: painted lids, long lashes
@@ -824,7 +824,7 @@ def boss_puffball_choir(m):
                 pt = [(p0 + ds(-w1) * r_, 0.0), (p0 + ds(w1) * r_, 0.0), (p0 + ds(w1 * 0.72) * (r_ * 1.22) + pn * 0.055 * L_, 0.5), (p0 + ds(-w1 * 0.72) * (r_ * 1.22) + pn * 0.055 * L_, 0.5), (p0 + ds(0.16) * (r_ * 1.62 + 0.012 * L_) + pn * 0.078 * L_, 0.9), (p0 + ds(-0.10) * (r_ * 1.95 + 0.030 * L_) + pn * 0.066 * L_, 1.0)]
                 ins = [v for v, _ in pt]; mid = ds(0.0); out = [v + mid * 0.020 * (1.35 - w) - pn * 0.030 * (1.15 - w) for v, w in pt]; fi = [[0, 1, 2, 3], [3, 2, 4], [3, 4, 5]]; nr_ = (ins[1] - ins[0]).cross(ins[2] - ins[1]).dot(pn - mid) > 0; fi = fi if nr_ else [f[::-1] for f in fi]
                 rim = [(1, 2), (2, 4), (4, 5), (5, 3), (3, 0)]; fr = [[x, x + 6, y + 6, y] for x, y in rim]; fr = fr if not nr_ else [f[::-1] for f in fr]
-                m.pieces.append(dict(v=ins + out, f=fi + [[v + 6 for v in f[::-1]] for f in fi] + fr, col=BASE, bone=h, mat='skin', fuse=None, thr=70, tint=0.0, vc=[C('#3a1c12')] * 2 + [C('#a8744a')] * 2 + [C('#ecd2a0'), C('#fff0cc')] + [TOP] * 2 + [BASE] * 2 + [LITE, C('#fff0cc')]))
+                m.pieces.append(dict(v=ins + out, f=fi + [[v + 6 for v in f[::-1]] for f in fi] + fr, col=BASE, bone=h, mat='skin9', fuse=None, thr=70, tint=0.0, vc=[C('#3a1c12')] * 2 + [C('#a8744a')] * 2 + [C('#ecd2a0'), C('#fff0cc')] + [TOP] * 2 + [BASE] * 2 + [LITE, C('#fff0cc')]))
             rs = random.Random(9)
             for q in range(9):
                 a = q * 2.4; rr = 0.030 + 0.012 * q; z = 0.03 + 0.036 * q; s_ = 0.017 + 0.013 * ((q * 5) % 7) / 7; c_ = p0 + PM @ V((rr * math.cos(a), rr * math.sin(a), 0)) + V((0, 0, z)); flare(m.lathe([(0, -s_), (0.8 * s_, -0.45 * s_), (0.95 * s_, 0.25 * s_), (0.5 * s_, 0.85 * s_), (0, s_)], FLK, 'pf0', base=c_, n=7, thr=180, mat='flare'), lambda p, c_=c_, s_=s_: mix((0.22, 0.10, 0.03), (0.72, 0.46, 0.17), smooth(-s_, s_, p.z - c_.z)))
@@ -840,7 +840,7 @@ def boss_puffball_choir(m):
         if i == 0:                                                           # where he burst, some time ago, and was put back on the shelf
             for q in range(11):
                 a = math.tau * q / 11; at = lambda e, o, a=a: H.at(PATCH[0] + 23 * e * math.cos(a), PATCH[1] + 19 * e * math.sin(a), o)[0]; a2 = 0.26; b0 = H.at(PATCH[0] + 23 * math.cos(a - a2), PATCH[1] + 19 * math.sin(a - a2), 0.012)[0]; b1 = H.at(PATCH[0] + 23 * math.cos(a + a2), PATCH[1] + 19 * math.sin(a + a2), 0.012)[0]; tp = at(1.22 + 0.16 * (q % 2), 0.085 + 0.03 * ((q * 2) % 3)); un = at(1.25, 0.0)
-                m.pieces.append(dict(v=[b0, b1, tp, un], f=[[0, 1, 2], [1, 0, 3], [1, 3, 2], [3, 0, 2]], col=BASE, bone=h, mat='skin', fuse=None, thr=50, tint=0.0, vc=[ROOT, ROOT, LITE, TOP]))
+                m.pieces.append(dict(v=[b0, b1, tp, un], f=[[0, 1, 2], [1, 0, 3], [1, 3, 2], [3, 0, 2]], col=BASE, bone=h, mat='skin9', fuse=None, thr=50, tint=0.0, vc=[ROOT, ROOT, LITE, TOP]))
             m.paint(H.at(PATCH[0], PATCH[1], -0.04)[0], (0.20, 0.13, 0.16), (C('#2e2010'), g), 1.0, hard=0.75)
             for q in range(9):
                 a = q * 2.4; e = 0.62 * math.sqrt((q + 0.4) / 9); p, n = H.at(PATCH[0] + 23 * e * math.cos(a), PATCH[1] + 19 * e * math.sin(a), -0.085); m.ball(p, 0.030 + 0.010 * (q % 3), (C('#8a8a34'), C('#5c6a28'), C('#b89a44'))[q % 3], h, mat='skin', sub=1)
@@ -870,7 +870,7 @@ def boss_puffball_choir(m):
             m.sheet(volva, 21, 1, 0.022, lambda u, v: mix(C('#a8927c'), C('#f2e2c4'), v) if v < 0.99 else C('#8a6248'), mat='skin', bone='chest', closed=True)
         if i < 2:
           m.shade(q, lambda p, a=mix(SHADE_, PUFD, 0.35), b=mix(BASE, PUF, 0.25): mix(a, b, smooth(0.15, 0.6, 0.5 + 0.5 * math.sin(p.z * 44))))
-        ax = (up * 0.45 + V((0, 0, 1))).normalized(); rc = NK[i] - V((0, 0, 0.030)) * k; RM = basis(ax, V((1, 0, 0))); N = (12, 11, 10)[i]; r0, r1 = nr * 0.86, nr * 1.02 + (0.23, 0.185, 0.165)[i]
+        ax = (up * 0.45 + V((0, 0, 1))).normalized(); rc = NK[i] - V((0, 0, 0.030)) * k; RM = basis(ax, V((1, 0, 0))); N = (9, 8, 7)[i]; r0, r1 = nr * 0.86, nr * 1.02 + (0.23, 0.185, 0.165)[i]
         ruff_(rc, RM, N, r0, r1, 0.060 * k, 0.05 * k, h, lambda q, M0=MO[i], k=k: 0.72 * smooth(0.50, 0.20, (q - M0).length / k ** 0.6))
     m.share['n'] = 300; m.voxel['n'] = 0.026
 
