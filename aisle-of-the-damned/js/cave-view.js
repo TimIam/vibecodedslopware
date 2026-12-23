@@ -248,6 +248,8 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     sees(x, z) { if (was !== 'ground') return true; const i = Math.floor((x - floor.ox) / LOOK) + 1, j = Math.floor((z - floor.oz) / LOOK) + 1; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (lit[(j + b) * lw + i + a] === turn) return true; return false; },
     /** { pts: [{ x, y, z }] }: what a look wants in the classic camera's picture for a moment, or null (main.js: camFollow). */
     get shot() { return own2?.shot || null; },
+    /** (x, y, z) => metres of room there between the rock and the roof as they are drawn, for the camera (main.js: RIG.clear), or null. */
+    get free() { return own2?.free || null; },
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {
       const above = !!camera.isOrthographicCamera, e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, cx = e[8] / l, cz = e[10] / l;

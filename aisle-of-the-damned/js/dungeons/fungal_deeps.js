@@ -69,13 +69,15 @@ export default {
       const u = openSpot(floor, n, 0.42, 6, n.r, (x, z, R) => free(x, z, R + 1.2)); if (u) put(floor, 'umbrella', u, 0.42, 2.2);
     }
     { let turn = r.int(0, 2); const all = Object.keys(PIECES);
-      for (const n of floor.rooms) if (n.type === 'side') { for (let k = 0; k < 3; k++) { const name = all[(turn + k) % 3], P = PIECES[name], at = against(floor, n, P.gap, P.r, (x, z, R) => { if (!free(x, z, R) || floor.chests.some(c => Math.hypot(c.x - x, c.z - z) < R + 1.6)) return false; const [gx, gz] = gradient(floor, floor.rock, x, z, 1.2); return fits(floor, { x, z, rot: Math.atan2(gx, gz) }, P.solids, free); }); if (!at) continue; put(floor, name, at, P.r, P.r + 0.5); more(floor, at, P.solids); n.key = [at.x, at.z]; n.piece = name; break; } turn++; } }
+      for (const n of floor.rooms) if (n.type === 'side') { let best = null; for (let k = 0; k < 3; k++) { const name = all[(turn + k) % 3], P = PIECES[name], at = against(floor, n, P.gap, P.r, (x, z, R) => { if (!free(x, z, R) || floor.chests.some(c => Math.hypot(c.x - x, c.z - z) < R + 1.6)) return false; const [gx, gz] = gradient(floor, floor.rock, x, z, 1.2); return fits(floor, { x, z, rot: Math.atan2(gx, gz) }, P.solids, free); }); if (at && (!best || at.good > best.at.good + 0.3)) best = { name, P, at }; if (best && best.at.good > 0.35) break; }
+        // (a wall that is cut down for the camera above would cut the piece down with it: the next one is tried first)
+        if (best) { const { name, P, at } = best; put(floor, name, at, P.r, P.r + 0.5); more(floor, at, P.solids); n.key = [at.x, at.z]; n.piece = name; } turn++; } }
     for (const n of floor.rooms) {
       const mine = floor.lights.filter(l => Math.hypot(l.x - n.cx, l.z - n.cz) < n.r + 1.5), [a, b] = hues(n); if (!mine.length) continue; const k = n.key || [n.cx, n.cz - n.r];
       mine.sort((p, q) => Math.hypot(q.x - k[0], q.z - k[1]) - Math.hypot(p.x - k[0], p.z - k[1])); mine.forEach((l, i) => { l.color = i < Math.max(1, mine.length * 0.4) ? b : a; const warm = l.color === b && n.type === 'den'; l.power = i ? (warm ? 1.05 : 0.62) : 2.0; l.reach = i ? (warm ? 9 : 7.5) : 11; l.mine = true; });
     }
     // the halls carry the colour of the room they lead to
-    for (const l of floor.lights) if (!l.mine) { let to = floor.rooms[0], d = 1e9; for (const k of floor.links) for (let i = 0; i + 1 < k.pts.length; i++) { const e = segDist(l.x, l.z, k.pts[i], k.pts[i + 1]); if (e < d) { d = e; to = floor.rooms[k.b] || to; } } l.color = hues(to)[l.seed % 3 ? 0 : 1]; l.power = 1.55; l.reach = 8.5; }
+    for (const l of floor.lights) if (!l.mine) { let to = floor.rooms[0], d = 1e9; for (const k of floor.links) for (let i = 0; i + 1 < k.pts.length; i++) { const e = segDist(l.x, l.z, k.pts[i], k.pts[i + 1]); if (e < d) { d = e; to = floor.rooms[k.b] || to; } } l.color = hues(to)[l.seed % 3 ? 0 : 1]; l.power = 1.95; l.reach = 8.5; }
     // the tables put puffballs on the lip of a pit: a bridge stays clear from end to end
     for (const b of floor.bridges) for (let i = 0; i <= 12; i++) floor.busy.push([b.a[0] + (b.b[0] - b.a[0]) * i / 12, b.a[1] + (b.b[1] - b.a[1]) * i / 12, b.w / 2]);
   },
