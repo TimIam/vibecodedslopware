@@ -210,8 +210,8 @@ node aisle-of-the-damned/tools/art/char-check.mjs        # now also: looks on th
 | boss_lich | Lich of the Late Shift: robed lich with a manager's lanyard and PA mic |
 | boss_forklift_wyrm | Forklift Wyrm: serpent fused with a forklift, tines for jaws |
 | boss_freezerburn | Old Freezerburn: frost giant in a chest freezer |
-| boss_kindling_foreman | Kindling Foreman Skorch: oil-drum fire promoted to foreman, hard hat, burning clipboard, hot crowbar (`fire` material: js/fire-mat.js; paint alpha under 1 = flame, torn away toward its tip; walk matched to 4.4 m/s by STRIDE in js/monanim.js) |
-| boss_pallet_colossus | The Pallet Colossus: stack of burning pallets, furnace chest, crate head, forklift tines for hands; charred from the top down, same flames and stride rule |
+| boss_kindling_foreman | Kindling Foreman Skorch: oil-drum fire promoted to foreman, hard hat, burning clipboard, hot crowbar (`fire` material: js/fire-mat.js; paint alpha under 1 = flame, torn away toward its tip; walk matched to 4.4 m/s by STRIDE in js/monanim.js; `turn` clip: heavyStep there swings the body round the foot that is down) |
+| boss_pallet_colossus | The Pallet Colossus: stack of burning pallets, furnace chest, crate head, forklift tines for hands; charred from the top down, a lit crate on each shoulder, one tall blaze from the back; same flames, stride rule and `turn` clip |
 
 ## Goods (shop stock and dungeon drops)
 
