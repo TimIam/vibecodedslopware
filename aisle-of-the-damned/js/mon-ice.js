@@ -64,7 +64,7 @@ const DEEP = `{
   float iH = dot(reflect(-iV, normal), (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float iB = smoothstep(0.12, 0.02, abs(iH - 0.55));
   vec3 iN = normalize(cross(dFdx(vIceP), dFdy(vIceP)));                     // the facet itself, in the rest pose: each has its own shade
-  float iDk = smoothstep(0.03, 0.34, dot(diffuseColor.rgb, vec3(0.333)));      // what is painted dark stays dark: no frost and little sheen on it, or every creature down here is one pale heap
+  float iDk = smoothstep(0.03, 0.55, dot(diffuseColor.rgb, vec3(0.333)));      // what is painted dark stays dark: no frost and little sheen on it, or every creature down here is one pale heap
   float iUp = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), iS = 1.0 + 0.2 * sin(dot(iN, vec3(7.1, 13.7, 9.3)));
   float iSt = iceN(vec3(vIceP.x * 34.0, vIceP.y * 9.0, vIceP.z * 34.0)), iFr = smoothstep(0.42, 0.9, iUp + 0.55 * (iceN(vIceP * 15.0) - 0.5) + 0.35 * (iceN(vIceP * 46.0) - 0.5)) * mix(0.08, 1.0, iDk);      // melt streaks; frost lies on what faces up
   outgoingLight = outgoingLight * (0.62 + 0.45 * iW + 0.22 * iSt) * iS + mix(0.3, 1.0, iDk) * iL * (vec3(0.34, 0.66, 0.86) * (0.42 * iF + 0.12 * iB + 0.16 * iC + 0.22 * smoothstep(0.15, 1.0, iUp) * iS)) + diffuseColor.rgb * vec3(0.17, 0.23, 0.27) * iS;      // a little of its own: the cave is dark
