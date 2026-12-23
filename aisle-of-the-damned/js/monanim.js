@@ -96,6 +96,32 @@ function shine(o, a) {                                                        //
   }
   const [m, r, q] = a.pool, n = a.halo.length; if (k > 0.001) m.position.set(x / k, 0.02, z / k + (n > 1 ? 0.75 : 0)); m.scale.setScalar(2 * r); m.material.opacity = q * k / n; m.visible = k > 0.01;
 }
+// Skills used on the run: the legs keep running and only the upper body plays, laid over the walk. A buff has a clip of its own ('buff').
+// [the aura that tells it was a buff, the bones that are taken over]
+const BUFF = { mon_ember_hound: ['howl', /^(neck|head|jaw|ear|m\d|fire|throat|spit)/], mon_slag_golem: ['harden', /^(chest|head|jaw|arm|fist|cone|core|flare|tape)/] };
+const overlays = new Map();
+function buffing(o, a, e) {                                                    // true: this swing is played over the legs, not as the attack
+  const B = BUFF[o.userData.model], C = o.userData.clips; if (!B || !C?.buff) return false;
+  const au = e.auras?.find(x => x.key === B[0] && (!x.src || x.src === e.id)), fresh = au && au.until !== a.auraT;
+  if (au) a.auraT = au.until;
+  if (!fresh && a.spd < 1.5) return false;
+  const from = fresh ? C.buff : C.attack, clip = from.getClip(); a.buff = fresh;
+  if (!overlays.has(clip)) overlays.set(clip, new THREE.AnimationClip(clip.name + '-over', clip.duration, clip.tracks.filter(t => B[1].test(t.name))));
+  a.over?.stop(); a.over = from.getMixer().clipAction(overlays.get(clip)); a.over.setLoop(THREE.LoopOnce, 1); a.over.clampWhenFinished = true; a.over.reset().play();
+  return true;
+}
+function overlay(o, a, e) {                                                    // a big weight beats the clip under it, bone by bone
+  if (!a.over?.isRunning() && !a.over?.paused) return;
+  const T = a.over.getClip().duration, t = a.over.time, k = Math.min(1, t / 0.14 + 0.04, (T - t) / 0.2), s = k * k * (3 - 2 * k);
+  if (e.dead || a.atk > 0 || t >= T - 0.001) { a.over.stop(); heat(o, a, 1); return; }
+  a.over.setEffectiveWeight(s / (1.03 - s)); if (a.buff) heat(o, a, 1 - 0.85 * bell(t / T, 0, 0.3, 0.5) + 1.1 * bell(t / T, 0.45, 0.62, 1));
+}
+const bell = (t, a, m, b) => t <= a || t >= b ? 0 : t < m ? THREE.MathUtils.smoothstep(t, a, m) : 1 - THREE.MathUtils.smoothstep(t, m, b);
+function heat(o, a, v) {                                                       // slag that sets and flares (js/ember-mat.js 'lava'): this one's own material from now on
+  if (o.userData.model !== 'mon_slag_golem') return;
+  if (!a.lava) { a.lava = []; o.traverse(m => { if (m.isMesh && m.material?.userData.ember === 'lava') { m.material = m.material.clone(); a.lava.push(m.material); } }); }
+  for (const m of a.lava) m.userData.heat.value = v;
+}
 function burn(o, a, e, st, dt) {
   if (!a.lit) { a.lit = []; o.traverse(m => { if (m.isMesh && /_flare$/.test(m.material?.name)) { m.material = m.material.clone(); m.castShadow = false; a.lit.push([m, m.material.color.r]); } }); a.glow = 1; a.t = 0; }
   if (!a.lit.length) return;
@@ -113,7 +139,7 @@ export function driveAnim(o, e, x, z, dt) {
   if (dt > 0) a.spd += (Math.hypot(x - a.x, z - a.z) / dt - a.spd) * Math.min(1, dt * 10);
   a.x = x; a.z = z;
   let restart = false;
-  if (e.swing > a.sw + 0.01) { a.atk = u.clips.attack ? u.clips.attack.getClip().duration : 0.5; a.hurt = 0; restart = true; }
+  if (e.swing > a.sw + 0.01 && !buffing(o, a, e)) { a.atk = u.clips.attack ? u.clips.attack.getClip().duration : 0.5; a.hurt = 0; restart = true; }
   a.sw = e.swing;
   if (e.hp < a.hp - e.maxHp * 0.02 && a.atk <= 0 && a.hurt <= 0.1) { a.hurt = 0.34; restart = true; }
   a.hp = e.hp;
@@ -127,8 +153,10 @@ export function driveAnim(o, e, x, z, dt) {
   u.lift = st === 'wait' ? 1.2 : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
   const pace = STRIDE[u.model] || (u.blob.userData.icy ? (/icebound/.test(u.model) ? 3 : 4.4) : 0);        // a snared one takes slower steps, not sliding ones
   if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.4, a.spd / (pace * (o.scale.x || 1)))));
+  if (st === 'death') heat(o, a, Math.max(0.16, 1 - (u.clips.death?.time || 0) * 0.7));                 // and dead, it sets for good
   burn(o, a, e, st, dt);
   if (HALO[u.model]) shine(o, a);
+  if (a.over) overlay(o, a, e);
   u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
   return st;
 }
