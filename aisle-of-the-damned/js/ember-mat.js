@@ -18,14 +18,16 @@ const PARS = /* glsl */`
       mix(mix(emH(i + vec3(0, 0, 1)).x, emH(i + vec3(1, 0, 1)).x, f.x), mix(emH(i + vec3(0, 1, 1)).x, emH(i + vec3(1, 1, 1)).x, f.x), f.y), f.z); }`;
 const LAVA = /* glsl */`
   { float hot = clamp(dot(vColor.rgb, vec3(0.42, 0.72, 0.5)), 0.0, 1.0);                      // red 0.3, orange 0.6, yellow-white 1
-    vec3 q = vEmb * 14.0; q += 0.55 * (vec3(emN(q * 0.6 + uEmbT * 0.05), emN(q * 0.6 + 9.0 - uEmbT * 0.06), emN(q * 0.6 + 21.0)) - 0.5) * 2.0;
+    float px = length(fwidth(vEmb)) * 9.0; vec3 q = vEmb * 9.0; q += 0.55 * (vec3(emN(q * 0.6 + uEmbT * 0.05), emN(q * 0.6 + 9.0 - uEmbT * 0.06), emN(q * 0.6 + 21.0)) - 0.5) * 2.0;
     vec3 ci = floor(q), cf = q - ci; float d1 = 9.0, d2 = 9.0;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
       vec3 o = vec3(float(x), float(y), float(z)), r = o + emH(ci + o) - cf; float d = dot(r, r);
       if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
     float gap = sqrt(d2) - sqrt(d1), breath = 0.86 + 0.14 * sin(uEmbT * 1.7 + vEmb.x * 5.0 + vEmb.y * 4.0) + 0.12 * (emN(vEmb * 5.0 + uEmbT * 0.35) - 0.5);
-    float wide = mix(0.07, 0.9, smoothstep(0.22, 0.95, hot)) * breath, melt = 1.0 - smoothstep(wide * 0.25, wide, gap);
-    vec3 lit = vColor.rgb * mix(vec3(0.85, 0.20, 0.06), vec3(1.25, 1.22, 1.15), melt * melt);
+    // plates a hand across. A crack is never thinner than a pixel or two, and far away the net melts into the glow it adds up to
+    float wide = mix(0.12, 0.95, smoothstep(0.22, 0.95, hot)) * breath, melt = 1.0 - smoothstep(wide * 0.25 - px * 0.5, wide + px * 0.9, gap);
+    melt = mix(melt, clamp(wide * 1.15, 0.0, 1.0), smoothstep(0.16, 0.5, px));
+    vec3 lit = mix(vColor.rgb * vec3(0.85, 0.20, 0.06), max(vColor.rgb * vec3(1.25, 1.22, 1.15), vec3(1.15, 0.42, 0.04) * smoothstep(0.12, 0.34, hot)), melt * melt);
     totalEmissiveRadiance += lit * mix(0.03 + 0.24 * hot * hot, 1.0, melt) * breath * uHeat;
     diffuseColor.rgb = mix(vec3(0.045, 0.034, 0.036), vec3(0.02), melt); }`;
 const VIEW = 'abs(dot(normal, isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)))';
@@ -51,10 +53,10 @@ const SMOKE = /* glsl */`
     } else {
       vec3 q = vec3(p * 1.5 + vPuff.w * 2.7, vPuff.w * 5.1 + uEmbT * 0.5); float n1 = emN(q), n2 = emN(q * 2.3 + 4.0), n3 = emN(q * 5.1 + 9.0), n = n1 * 0.5 + n2 * 0.32 + n3 * 0.18;
       float body = 1.0 - smoothstep(0.1, 0.95, d + (n - 0.5) * 0.9), thin = smoothstep(0.32, 1.0, up);                      // ragged at the rim, holes further up
-      a = body * smoothstep(0.62 * thin, 0.62 * thin + 0.5, n + 0.28 * (1.0 - thin)) * mix(0.9, 0.0, thin * thin) * smoothstep(0.0, 0.05, up);
+      a = body * smoothstep(0.62 * thin, 0.62 * thin + 0.5, n + 0.42 * (1.0 - thin)) * mix(0.96, 0.0, thin * thin) * smoothstep(0.0, 0.05, up);
       if (a < 0.01) discard;
-      float h = up / 0.2 + (n - 0.5) * 1.1, lit = 1.0 - smoothstep(0.35, 1.0, h);
-      vec3 soot = mix(vec3(0.030, 0.026, 0.034), vec3(0.20, 0.235, 0.34), smoothstep(0.15, 0.85, up)) * (0.55 + 0.9 * smoothstep(0.3, 0.7, n));
+      float h = up / 0.25 + (n - 0.5) * 1.1, lit = 1.0 - smoothstep(0.35, 1.0, h);
+      vec3 soot = mix(vec3(0.020, 0.017, 0.024), vec3(0.17, 0.20, 0.30), smoothstep(0.3, 0.95, up)) * (0.55 + 0.9 * smoothstep(0.3, 0.7, n));
       normal = normalize(vec3(p * 1.1 + (vec2(n1, n2) - 0.5) * 1.3, 0.75)); soot *= 0.75 + 0.55 * clamp(normal.y, -0.6, 1.0);
       totalEmissiveRadiance = mix(vec3(1.25, 0.52, 0.07), vec3(0.75, 0.10, 0.01), smoothstep(0.0, 0.7, h)) * lit * (0.6 + 0.8 * n2) + soot * 0.62;
       diffuseColor = vec4(soot * 0.45, a); } }`;
@@ -74,7 +76,7 @@ const SWAY = /* glsl */`
   float puR = 0.0;
   { float up = 1.0 - color.a, st = abs(color.r - 0.5) * 0.5, du = color.b, beat = uEmbT * 1.5 + du * 37.0, k = color.b > 0.8 ? 0.0 : fract(beat), u1 = up + du * k;
     puR = abs(color.g - 0.5); vPuff = vec4(color.r > 0.5 ? 1.0 : -1.0, color.g > 0.5 ? 1.0 : -1.0, u1, color.b > 0.8 ? 0.0 : mod(floor(up / max(du, 0.01) + 0.5) - floor(beat) + 4000.0, 97.0) + du * 60.0);
-    if (color.b < 0.8) { transformed += normal * (st * k) + u1 * u1 * 0.13 * vec3(sin(uEmbT * 1.7 + du * 90.0 - u1 * 5.0), 0.0, sin(uEmbT * 1.3 + du * 70.0 - u1 * 4.0)); puR *= mix(0.42, 1.0, smoothstep(0.0, 0.4, u1)) * (1.0 + 0.45 * u1); } }`;
+    if (color.b < 0.8) { transformed += normal * (st * k) + u1 * u1 * 0.13 * vec3(sin(uEmbT * 1.7 + du * 90.0 - u1 * 5.0), 0.0, sin(uEmbT * 1.3 + du * 70.0 - u1 * 4.0)); puR *= mix(0.55, 1.0, smoothstep(0.0, 0.32, u1)) * (1.0 + 0.45 * u1); } }`;
 const PUFF = /* glsl */`
   { float sc = length((modelViewMatrix * vec4(objectNormal, 0.0)).xyz);
     mvPosition.xy += vPuff.xy * puR * sc; gl_Position = projectionMatrix * mvPosition; }`;
