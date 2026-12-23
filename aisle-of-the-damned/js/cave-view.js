@@ -230,6 +230,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     sees(x, z) { if (was !== 'ground') return true; const i = Math.floor((x - floor.ox) / LOOK) + 1, j = Math.floor((z - floor.oz) / LOOK) + 1; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (lit[(j + b) * lw + i + a] === turn) return true; return false; },
     /** { pts: [{ x, y, z }] }: what a look wants in the classic camera's picture for a moment, or null (main.js: camFollow). */
     get shot() { return own2?.shot || null; },
+    foe: null,      // the boss near the hero, if any (main.js): a look may light it
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {
       const above = !!camera.isOrthographicCamera, e = camera.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, cx = e[8] / l, cz = e[10] / l;
@@ -244,7 +245,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       rig.update(dt, x, z, time, above, cx, cz);
       // from the ground, nothing is drawn that the haze has swallowed or that lies round a corner
       look3(above ? null : [[e[12], e[14]], [x, z]]);
-      bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above });
+      bits.update(dt, { hero: hr, camera, time, above, cx, cz }); own2?.update?.(dt, { hero: hr, camera, time, above, foe: view.foe });
     },
     dispose() { own2?.dispose?.(); },
   };
