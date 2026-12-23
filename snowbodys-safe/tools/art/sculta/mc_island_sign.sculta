@@ -1,0 +1,9 @@
+# The street sign's timber: two stout posts, a framed board, and a smaller hand-made one hung under it. 1.7 m wide, both faces alike.
+postl = bb(0.17,0.175,1.36,0.022) | move(-0.765,0,1.085) | mat("srf_wood", color=(0.42,0.29,0.20))
+postr = bb(0.17,0.175,1.33,0.022) | rot(0,0.8,0) | move(0.765,0,1.070) | mat("srf_wood", color=(0.40,0.28,0.20))
+rail1 = bb(1.42,0.150,0.085,0.016) | move(0,0,1.715) | mat("srf_wood", color=(0.47,0.33,0.22))
+rail2 = bb(1.42,0.150,0.075,0.016) | move(0,0,1.240) | mat("srf_wood", color=(0.45,0.31,0.21))
+field = box(1.40,0.096,0.44) | move(0,0,1.475) | mat("srf_wood", color=(0.17,0.27,0.22))
+small = bb(1.16,0.060,0.175,0.014) | rot(0,-1.6,0) | move(0.02,0,1.085) | mat("srf_wood", color=(0.72,0.60,0.43))
+hang1 = rod(0.010,0.10,6) | move(-0.44,0,1.19) | mat("srf_paint", color=(0.20,0.20,0.22))
+hang2 = rod(0.010,0.10,6) | move(0.46,0,1.17) | mat("srf_paint", color=(0.20,0.20,0.22))

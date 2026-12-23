@@ -1,0 +1,17 @@
+# Lift tower: crossarm along Y with lightening holes, collars, and the rockers that carry the sheaves.
+_web = extrude2d([(-2.03,6.63),(-0.40,6.43),(0.40,6.43),(2.03,6.63),(2.03,6.84),(-2.03,6.84)],-0.09,0.09) | rot(90,0,90)
+arm = _web | cut(cyl(0.105,1,segs=10,axis=x), at=[(0,-0.62,6.63),(0,0.62,6.63)]) | cut(cyl(0.085,1,segs=10,axis=x), at=[(0,-1.02,6.665),(0,1.02,6.665)]) | cut(cyl(0.068,1,segs=10,axis=x), at=[(0,-1.40,6.70),(0,1.40,6.70)]) | mat("srf_metal", color=(0.56,0.60,0.62))
+top = bb(0.34,4.10,0.04,0.012) | move(0,0,6.85) | mat("srf_metal", color=(0.62,0.66,0.68))
+_f = box(0.34,1.66,0.036) | bevel(all,0.01)
+low1 = _f | rot(7,0,0) | move(0,1.21,6.525) | mat("srf_metal", color=(0.58,0.62,0.64))
+low2 = _f | rot(-7,0,0) | move(0,-1.21,6.525) | mat("srf_metal", color=(0.58,0.62,0.64))
+collar = cyl(0.37,0.10,segs=20) | bevel(outer_rim,0.015) | move(0,0,6.37) | mat("srf_metal", color=(0.52,0.55,0.58))
+flange = cyl(0.375,0.12,segs=20) | bevel(outer_rim,0.015) | move(0,0,3.75) | mat("srf_metal", color=(0.52,0.55,0.58))
+head = bb(0.52,0.52,0.40,0.03) | move(0,0,6.62) | mat("srf_metal", color=(0.55,0.58,0.60))
+# rocker: a long plate on each side, inboard of the wheels, so chair hangers pass outside
+_r = extrude2d([(-0.36,6.76),(-0.12,6.66),(0.12,6.66),(0.36,6.76),(0.38,6.84),(0.30,6.90),(-0.30,6.90),(-0.38,6.84)],-0.022,0.022) | rot(90,0,0) | bevel(sharp,0.006)
+rock1 = _r | move(0,2.10,0) | mat("srf_plastic", color=(0.82,0.60,0.14))
+rock2 = _r | move(0,-2.10,0) | mat("srf_plastic", color=(0.82,0.60,0.14))
+_y = box(0.12,0.16,0.16) | bevel(all,0.012)
+yoke1 = _y | move(0,2.03,6.74) | mat("srf_metal", color=(0.45,0.48,0.51))
+yoke2 = _y | move(0,-2.03,6.74) | mat("srf_metal", color=(0.45,0.48,0.51))

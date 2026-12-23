@@ -1,0 +1,7 @@
+# What does not turn: a round platform, two steps to the front, and the housing of the motor under the deck.
+ring = cyl(2.85,0.34,segs=32) | bevel(top_rim,0.03) | move(0,0,0.15) | mat("srf_paint", color=(0.46,0.13,0.13))
+lip = pipe(2.95,2.6,0.06,segs=32) | move(0,0,0.35) | mat("srf_paint", color=(0.80,0.60,0.26))
+housing = cyl(0.8,0.10,segs=16) | bevel(top_rim,0.02) | move(0,0,0.36) | mat("srf_paint", color=(0.25,0.28,0.30))
+step1 = bb(1.7,0.44,0.16,0.025) | move(0,-2.97,0.07) | mat("srf_paint", color=(0.55,0.42,0.30))
+step2 = bb(1.5,0.30,0.16,0.025) | move(0,-2.84,0.22) | mat("srf_paint", color=(0.60,0.46,0.32))
+cheek = bb(0.12,0.50,0.42,0.03) | move(-0.90,-2.94,0.17) | mirror(x) | mat("srf_paint", color=(0.14,0.45,0.44))

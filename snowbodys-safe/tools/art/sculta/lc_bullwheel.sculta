@@ -1,0 +1,9 @@
+# Bull-wheel, axis Z, built around z = 0 (last-chair_1.py lifts it while it bakes). Spokes lie flat so the holes show from below.
+_web = extrude2d([(0.44,-0.17),(1.92,-0.10),(1.92,0.10),(0.44,0.17)],-0.018,0.018)
+_sp = _web | cut(cyl(0.095,1,segs=8), at=(0.80,0,0)) | cut(cyl(0.080,1,segs=8), at=(1.16,0,0)) | cut(cyl(0.062,1,segs=8), at=(1.48,0,0))
+_fl = extrude2d([(0.42,-0.13),(1.92,-0.085),(1.92,0.085),(0.42,0.13)],-0.016,0.016) | rot(90,0,0)
+_f1 = _fl | rot(0,0,-2.7) | move(0,0.185,0)
+_f2 = _fl | rot(0,0,2.7) | move(0,-0.185,0)
+web0 = _sp | mat("srf_paint", color=(0.93,0.72,0.12))
+fa0 = _f1 | mat("srf_paint", color=(0.93,0.72,0.12))
+fb0 = _f2 | mat("srf_paint", color=(0.93,0.72,0.12))

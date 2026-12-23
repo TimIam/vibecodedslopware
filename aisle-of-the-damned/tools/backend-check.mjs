@@ -26,6 +26,7 @@
 // 11. The studio flat (tools/backend-home.mjs): every character's home, its 8-fixture cap and its bank chest, on PGlite.
 // 12. Fishing and Cooking (tools/backend-fishing.mjs): the data against items.js, catch_fish, cooking, dishes, and what a cheater would try, on PGlite.
 // 13. Town merchants (tools/backend-market.mjs): every offer of every counter bought once, and what must be refused, on PGlite.
+// 14. Playing together (tools/backend-social.mjs): groups, private chat, friends, syndicates and what a cheater would try, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -52,6 +53,7 @@ import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
 import { checkCharacters } from './backend-characters.mjs';
+import { checkSocial } from './backend-social.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sql1 = fs.readFileSync(MIGRATION, 'utf8'), sql2 = fs.readFileSync(SEED_MIGRATION, 'utf8');
@@ -921,5 +923,6 @@ else {
 }
 
 await checkCharacters({ ok, eq, PGlite });
+await checkSocial({ ok, eq, PGlite });
 console.log(`${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -397,7 +397,7 @@ Movement broadcasts and combat refresh signals use Supabase Realtime **private**
 |---|---|---|
 | `aotd:server:<server_id>` | Anyone seated on, or with a character on, that server | Positions, combat, chat, presence |
 | `aotd:house:<house_id>` | Anyone on that house's server | Shop visitors: `shop` events so shelves update live |
-| `aotd:group:<group_id>` | Members of the group | Party frames, group chat |
+| `aotd:group:<group_id>` | Members of the group | Party frames, group chat, shared dungeons (event `dun`) |
 
 Presence tracks `{ c: character_id, n: name, cls, race, lvl }`. Population for the 128 cap comes from
 the `presence` table, never from Realtime presence. Broadcast events (each payload also has `c`, the
@@ -411,6 +411,7 @@ sender's character id, and `t`, a ms timestamp):
 | `hp` | `{ hp, max, mp?, mmax? }` | on change, <= 4/s |
 | `die` | `{ by: killer id, corpse?: corpse id }` | once |
 | `chat` | `{ n: name, m: text <= 200 }` | |
+| `dun` (group channel) | js/dungeon-net.js: who opened a dungeon, joining, WebRTC offers; the run itself only for a pair without a direct line | a few to join, then nothing; <= 5/s a player without one |
 | `shop` (house channel) | `{ type: 'sold' \| 'listed' \| 'unlisted' \| 'price', listing }` | after the RPC succeeds |
 
 CC travels as the base duration; each receiver applies the PvE x2.5 multiplier and the diminishing

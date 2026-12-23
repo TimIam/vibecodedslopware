@@ -5,9 +5,11 @@ import { migrate } from './gfx.js';
 const KEY = 'aotd.prefs.v1', WIN_KEY = 'aotd.windows.v1';
 // shakeAmt / hitstop: strength of the camera shake and the hit pause, 0..1.5 (1 = as tuned; js/vfx.js setFeel). `shake` is
 // round 2's on/off switch: it stays true so the render path is unchanged, and a saved "off" becomes shakeAmt 0 (below).
+// cam*: the camera (js/camrig.js, js/cam-input.js): which of the three, mouse sensitivity, look upside down, field of view (0.74 =
+// 74 degrees), always mouse look, how much the head bobs in first person, and whether it may turn by itself.
 // gfx, gfxCustom, gfxAuto, fpsLimit, fpsShow: the Graphics page (js/ui-gfx.js); js/gfx.js migrate() puts an older or a
 // damaged save right and leaves a saved auto / low / medium / high alone.
-export const DEFAULTS = { gfx: 'auto', gfxCustom: null, gfxAuto: null, fpsLimit: 0, fpsShow: false, uiScale: 1, volume: 0.8, music: 0.35, musicMute: true, sfx: 0.8, ambience: 0.7, uiVol: 0.7, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true, questArrow: true };
+export const DEFAULTS = { gfx: 'auto', gfxCustom: null, gfxAuto: null, fpsLimit: 0, fpsShow: false, uiScale: 1, volume: 0.8, music: 0.35, musicMute: true, sfx: 0.8, ambience: 0.7, uiVol: 0.7, camMode: 'classic', camSens: 1, camInvert: false, camFov: 0.74, camLook: false, camBob: 1, camDrift: true, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true, questArrow: true };
 
 export const ui = { scale: 1 };   // the current --ui zoom, set by ui.js applyScale
 const mem = {};

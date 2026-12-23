@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>flora studio</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="v"></canvas>
+<script type="importmap">{ "imports": { "three": "../vendor/three/build/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<script type="module">
+// ?show=palm&n=3&h=6 [&snow=1] [&kind=granite] [&d=8] [&a=0.5 camera angle] [&y=] [&back=1 against the sun] [&lo=1]
+window.__ready = false;
+import * as THREE from 'three';
+import { createFlora } from '../js/world/flora.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d, show = q.get('show') || 'palm';
+const R = new THREE.WebGLRenderer({ canvas: v, antialias: true }); R.setSize(innerWidth, innerHeight, false); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.AgXToneMapping; R.toneMappingExposure = 1.0;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(num('fov', 45), innerWidth / innerHeight, 0.05, 3000), H = {};
+const ctx = { scene, camera: cam, renderer: R, events: { on: (k, f) => H[k] = f }, world: { current: { group: scene } } };
+const sunDir = new THREE.Vector3(...(q.has('back') ? [-0.45, 0.42, -0.75] : [0.55, 0.75, 0.5])).normalize();
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.6); sun.position.copy(sunDir).multiplyScalar(60); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 140 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun);
+{ const s2 = new THREE.Scene(), dome = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: '#define GROUND ' + (q.has('snow') ? 'vec3(0.6,0.65,0.72)' : 'vec3(0.32,0.28,0.2)') + '\nvarying vec3 d; void main(){ float y = normalize(d).y; vec3 c = y > 0.0 ? mix(vec3(0.62,0.74,0.86), vec3(0.16,0.33,0.68), pow(y, 0.6)) : GROUND; gl_FragColor = vec4(c, 1.0); }' })); s2.add(dome); scene.environment = new THREE.PMREMGenerator(R).fromScene(s2, 0, 0.1, 500).texture; scene.background = new THREE.Color(show.startsWith('pine') ? 0xaebfd0 : 0x86b4dc); }
+const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: q.has('snow') ? 0xd8dee4 : 0x8f8468, roughness: 1 })); ground.receiveShadow = true; ground.position.y = num('gy', 0); scene.add(ground);
+const t0 = performance.now(), F = createFlora(ctx), n = num('n', 3), h = num('h', 0), sp = num('sp', 0), put = (o, x, z, yaw = 0) => { o.position.set(x, 0, z); o.rotation.y = yaw; scene.add(o); return o; };
+const DEF = { palm: [6, 4.5, 11], pine: [7, 3.6, 12], mangrove: [5, 5, 10], broadleaf: [5, 4.6, 10], blossom: [4.5, 5, 10], deadTree: [4.5, 3.4, 9], bush: [0.9, 2.4, 4.6], fern: [0.7, 1.6, 3], rock: [1, 3, 6], basaltColumns: [1.5, 4, 8] }[show] || [0.4, 1, 3];
+const size = h || DEF[0], gap = sp || DEF[1], kinds = ['granite', 'mossy', 'limestone', 'basalt'];
+if (['grass', 'reeds', 'flowers'].includes(show)) { const pts = [], W = num('area', 3); for (let i = 0; i < num('n', 260); i++) pts.push({ x: (Math.random() - 0.5) * W * 2, y: 0, z: (Math.random() - 0.7) * W }); scene.add(F[show]({ points: pts, seed: 2, ...(h ? { height: h } : {}), ...(q.has('color') ? { color: +('0x' + q.get('color')) } : {}) })); }
+else for (let i = 0; i < n; i++) put(F[show]({ height: show === 'basaltColumns' ? size * 1.4 : size * (1 - 0.08 * (i % 3)), size: size * (1 - 0.12 * (i % 3)), seed: i + num('seed', 1), lean: 0.1 + 0.2 * (i % 4), snow: q.has('snow'), detail: q.get('detail') || undefined, kind: q.get('kind') || kinds[i % 4] }), (i - (n - 1) / 2) * gap, 0, i * 1.7);
+const build = Math.round(performance.now() - t0);
+if (n > 1) H.location({ id: 'castaway' });
+const d = num('d', DEF[2]), a = num('a', 0.25), ty = num('ty', size * 0.5), cy = num('y', 1.6), tx = num('x', 0);
+cam.position.set(tx + Math.sin(a) * d, cy, Math.cos(a) * d); cam.lookAt(tx, ty, 0);
+if (q.has('lo')) { const p = cam.position.clone(); cam.position.setLength(500); F.update(1, 3); cam.position.copy(p); }
+if (q.has('lo')) F.update(0.0001, 3); else F.update(1, num('t', 3));
+R.render(scene, cam); R.info.autoReset = false; R.info.reset(); R.render(scene, cam);
+console.log(`LOG build ${build} ms, calls ${R.info.render.calls}, tris ${R.info.render.triangles} (with shadows), stats ${JSON.stringify(F.stats)}`);
+if (q.has('count')) { const c = o => { let t = 0; o.traverse(m => { if (m.isMesh) t += m.geometry.index.count / 3; }); return Math.round(t); }, out = {};
+  for (const k of ['palm', 'pine', 'mangrove', 'broadleaf', 'blossom', 'deadTree', 'bush', 'fern', 'rock', 'basaltColumns']) for (const s of [1, 2]) { const o = { height: s === 1 ? 5 : 8, size: s === 1 ? 0.8 : 1.7, snow: s === 2 }; out[k + s] = [c(F[k](o)), c(F[k]({ ...o, detail: 'far' }))]; }
+  for (const k of ['grass', 'reeds', 'flowers']) { const m = F[k]({ points: [{ x: 0, y: 0, z: 0 }] }); out[k] = [m.geometry.index.count / 3, m.children[0].geometry.index.count / 3]; } console.log('LOG ' + JSON.stringify(out)); }
+window.F = F; window.__ready = true;
+</script>

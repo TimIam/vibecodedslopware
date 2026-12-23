@@ -28,7 +28,7 @@ import { createTiles } from './scenery-tiles.js';
 import * as Gfx from './gfx.js';
 import { setSurfaceQuality } from './surfaces.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
-import { createSky, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
+import { createSky, createDome, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
@@ -37,6 +37,8 @@ import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
 import { directions } from './map-coast.js';
+import { createCaveView } from './cave-view.js';
+import { dungeonView } from './dungeons/views.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
 
 const C = c => new THREE.Color(c);
@@ -143,14 +145,14 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     look: null, flashT: 0, built: 0, trash: [], air: null, remake: null };
   const cur = { exposure: 1, sat: 1.1, contrast: 1.04, vignette: 0.26, bloom: 0.5, tint: [1, 1, 1], threshold: 1.0 };
   const fog = new THREE.Fog(0x000000, 50, 120);
-  const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), sunDir = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
+  const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), ahead = new THREE.Vector3(), sunDir = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
   // Fetched behind the title screen, one picture at a time and in this order: the ground of the five first fields and of
   // the town, then what their houses are made of, then a dungeon's walls. Anything later comes when it is first dressed.
   // (groundLayer() puts each one at the head of the queue: hence backwards. No more names than this: with what a first
   // field asks for itself, one more would grow the texture arrays by another dozen layers.)
   for (const n of ['stone_block', 'brick', 'tile_clay', 'thatch', 'plaster', 'timber', 'stone_smooth', 'gnd_grass', 'gnd_gravel', 'gnd_moss', 'pave_band', 'pave_cobble', 'gnd_rock', '_drift', 'gnd_litter', 'gnd_soil', 'gnd_meadow']) groundLayer(n);
   const groundReady = preloadSurfaces();
-  const sky = createSky(renderer), skySun = new THREE.Color(), bounce = new THREE.Color();
+  const sky = createSky(renderer), dome = createDome(), skySun = new THREE.Color(), bounce = new THREE.Color();
   const waterLight = new THREE.Color(), waterSun = new THREE.Color();
   const SHOP_LOOK = { sky: '#1a1820', fogTop: 0, fog: '#1a1820', hemi: ['#fff2dd', '#40304a', 1.5], sun: ['#ffffff', 1.2], sunEl: 62, exposure: 1.0, sat: 1.0, contrast: 1.0, tint: [1, 1, 1], vignette: 0.22, bloom: 0.3, aces: 0, tod: 0, night: 0, clouds: 0 };   // shops keep their own light: no tone map
 
@@ -175,7 +177,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     S.trash = []; S.group = null;
     beforeScene?.(mode); cityQuality(quality);
     indoors = mode === 'shop' || mode === 'visit' || mode === 'loft'; sun.castShadow = E.shadow > 0 && !indoors;
-    S.mode = mode; S.group = group; S.torches = []; S.torchLights = []; S.pools = null; S.fx = null; S.fxNight = null; S.clouds = null; S.air = null; S.keyFound = false; S.built++;
+    S.mode = mode; S.group = group; S.torches = []; S.torchLights = []; S.cave?.dispose(); S.cave = null; S.pools = null; S.fx = null; S.fxNight = null; S.clouds = null; S.air = null; S.keyFound = false; S.built++;
     sky.off(scene); S.dressing = 0;
     S.pending = null; S.exits = null;
     forgetWater(); S.fadeSeen = -1; S.tick = 0;
@@ -522,7 +524,6 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       const Zn = typeof idOrZone === 'string' ? buildZone(id) : idOrZone;
       const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = HALF_OVR ? Math.max(Zn.half, HALF_OVR) : Zn.half, seed = hashStr(Zn.id) % 100000, r = rng(seed + 5);
       const keep = [...(Zn.keep || [])], city = Zn.cityLayout || null;
-      for (const herd of Zn.herds || []) keep.push({ x: herd.x, z: herd.z, r: 4.5 });
       if (city) keep.push(...cityKeep(city));
       keep.push(...cityKeep({ boxes: Zn.boxes || [], blockers: Zn.blockers || [] }));      // buildings and solids: nothing grows in them
       const free = occupancy(keep);
@@ -541,7 +542,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
           for (let i = 0; i < l.r * 0.6; i++) { const a = rb() * 6.28, R = lakeRadius(l, a) - 2 - rb() * 5; banks.push({ name: 'lilypad', x: l.x + Math.cos(a) * R, z: l.z + Math.sin(a) * R, rot: rb() * 6.28, s: 0.8 + rb() * 0.6, y: WATER_Y + 0.02 }); }
         }
       }
-      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
+      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.filter(c => !c.fill).map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
         sea: Zn.coasts.some(Boolean), coasts: Zn.coasts, border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
         knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
       spec.bare = [];
@@ -564,6 +565,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
         ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
       const roads = [...(T.road !== 'dirt' ? Zn.roads.map(rd => ({ kind: T.road, pts: rd.pts, w: rd.w - 0.5 })) : []), ...(city ? cityPave(city, T) : [])];
+      for (const c of Zn.camps) if (c.fill) for (const m of c.members) free.add(m.x, m.z, 1.6);      // zone.js dress() kept the camps clear, but these came after it
       return makeCtx({ T, spec, seed, free, vital, who: () => whoIn(Zn), decor: Zn.decor, props, roads, extra: { zone: Zn } });
     });
   }
@@ -729,86 +731,19 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   }
 
   // ------------------------------------------------------------ a dungeon instance
+  // (js/cave-view.js draws it; the dungeon's own look is js/dungeons/<id>-view.js, fetched the first time it is needed)
   function dungeon(floor, dungeonId) {
-    const T = DUNGEON_THEMES[dungeonId] || DUNGEON_THEMES.default, r = rng((floor.seed || 1) * 13 + 5);
-    setLook({ ...T, sky: T.bg, sun: T.key, sunEl: 58, tod: 0, night: 1, clouds: 0 }, true); S.clock = -1;
-    const has = (x, z) => floor.tiles.has(x + ',' + z);
-    const tiles = [...floor.tiles].map(k => k.split(',').map(Number));
-    const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-    const fTint = C(T.floor), wTint = C(T.wall), rockC = C(T.rock).multiplyScalar(3.0);
-    const vary = (base, a = 0.1) => base.clone().multiplyScalar(1 - a + r() * a * 2);
-    // floor
-    const fl = tiles.map(([x, z]) => ({ x: x * TILE + TILE / 2, z: z * TILE + TILE / 2, rot: Math.floor(r() * 4) * Math.PI / 2, color: vary(fTint, 0.07) }));
-    const here = live();
-    // all of a kit piece's parts, each in the material its file asks for (a glow casts no shadow)
-    const kit = (name, items, opts = {}, mat = p => p.material) => loadKit(name).then(parts => { if (here()) for (const p of parts) add(scatter(name, items, { chunk: 40, ...opts, ...(p.glow ? { cast: false } : {}), geometry: p.geometry, material: mat(p) })); });
-    kit('dun_floor', fl, { cast: false });
-    // walls: full height on the far sides, a kerb on the two sides nearest the camera
-    const tall = [], low = [], torches = [];
-    for (const w of floor.walls) {
-      const cx = w.x * TILE + TILE / 2, cz = w.z * TILE + TILE / 2, [dx, dz] = DIRS[w.d], front = dx > 0 || dz > 0;
-      (front ? low : tall).push({ x: cx + dx * TILE / 2, z: cz + dz * TILE / 2, rot: dx ? Math.PI / 2 : 0, color: vary(wTint, 0.06) });
-      if (w.torch && !front) torches.push({ x: cx + dx * (TILE / 2 - 0.62), z: cz + dz * (TILE / 2 - 0.62), rot: dx ? Math.PI / 2 : 0, lx: cx + dx * 0.9, lz: cz + dz * 0.9 });
-    }
-    kit('dun_wall', tall);
-    add(scatter('d_wall_low', low, { chunk: 40 }));
-    // the rock the dungeon is cut from: solid to the back, a low ledge to the front, then the dark
-    rockC.multiplyScalar(1 / 3);
-    const rockT = [], rockL = [], seen = new Set();
-    const nearFloor = (X, Z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (has(X + a, Z + b)) return true; return false; };
-    for (const [x, z] of tiles) for (let ix = -2; ix <= 2; ix++) for (let iz = -2; iz <= 2; iz++) {
-      const X = x + ix, Z = z + iz, k = X + ',' + Z;
-      if (seen.has(k) || has(X, Z)) continue; seen.add(k);
-      const frontOf = has(X - 1, Z) || has(X, Z - 1) || has(X - 1, Z - 1);
-      // one dark tone, fading into the void a tile further out
-      (frontOf ? rockL : rockT).push({ x: X * TILE + TILE / 2, z: Z * TILE + TILE / 2, color: vary(rockC, 0.035).multiplyScalar(nearFloor(X, Z) ? 0.5 : 0.22) });
-    }
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
-    const boxT = new THREE.BoxGeometry(TILE, 3.14, TILE).translate(0, 1.57, 0), boxL = new THREE.BoxGeometry(TILE, 0.74, TILE).translate(0, 0.37, 0);
-    S.trash.push(boxT, boxL, rockMat);
-    add(scatter('rock', rockT, { geometry: boxT, material: rockMat, cast: false, chunk: 60 }));
-    add(scatter('rock', rockL, { geometry: boxL, material: rockMat, cast: false, chunk: 60 }));
-    // pillars in the far corners, props along the far walls, doors where a corridor enters a room: all laid out by
-    // zone.js dressFloor (the rules need to know what is solid), drawn here
-    const props = (floor.props || []).map(p => ({ ...p })), pillars = (floor.pillars || []).map(p => ({ x: p.x, z: p.z, color: vary(wTint, 0.05) }));
-    const doors = (floor.doors || []).map(d => ({ x: d.x, z: d.z, rot: d.rot, color: vary(wTint, 0.04) }));
-    kit('dun_door', doors, { chunk: 60 });
-    // what lies about on the floor: stains, cracks, spills (flat decals) and small litter you walk over
-    const busy = [[floor.start[0], floor.start[1], 2.5], [floor.stairs[0], floor.stairs[1], 3], ...floor.chests.map(c => [c.x, c.z, 1.2])];
-    const clear = (x, z, rad) => !busy.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br + rad);
-    const decals = new Map(), dk = T.decals || DUN_DECALS, dtint = C(T.decalTint || '#ffffff');
-    for (const [x, z] of tiles) {
-      const inRoom = floor.rooms.some(rm => x >= rm.x && x < rm.x + rm.w && z >= rm.z && z < rm.z + rm.h), n = (inRoom ? 1 : 0) + (r() < 0.75 ? 1 : 0) + (r() < 0.3 ? 1 : 0);
-      for (let i = 0; i < n; i++) {
-        const kind = pickW(r, dk), px = x * TILE + 0.5 + r() * (TILE - 1), pz = z * TILE + 0.5 + r() * (TILE - 1), big = kind === 'crack' ? 1.5 + r() * 1.6 : 0.9 + r() * 1.5;
-        let a2 = decals.get(kind); if (!a2) decals.set(kind, a2 = []);
-        a2.push({ x: px, z: pz, y: 0.012 + a2.length % 7 * 0.0012, rot: r() * 6.28, s: big, color: kind === 'spill' || kind === 'frost' ? vary(C(T.spill || '#e8dcc0'), 0.1) : vary(dtint, 0.12) });
-      }
-      if (inRoom && r() < 0.34) { const px = x * TILE + 0.6 + r() * (TILE - 1.2), pz = z * TILE + 0.6 + r() * (TILE - 1.2); if (clear(px, pz, 0.6)) props.push({ name: pickW(r, T.litter || DUN_LITTER), x: px, z: pz, rot: r() * 6.28, s: 0.55 + r() * 0.35 }); }
-    }
-    for (const [kind, items] of decals) add(scatter('decal:' + kind, items, { geometry: decalGeo(kind), material: decalMat(), cast: false, chunk: 60 }));
-    kit('dun_pillar', pillars, { chunk: 60 });
-    // boss room: braziers by the far wall
-    const last = floor.rooms[floor.rooms.length - 1];
-    if (last) for (const sx of [-1, 1]) { const x = last.cx + sx * (last.w * TILE / 2 - 1.6), z = last.cz - (last.h * TILE / 2 - 1.4); if (has(Math.floor(x / TILE), Math.floor(z / TILE))) { props.push({ name: 'd_brazier', x, z, rot: 0, s: 1.1 }); torches.push({ x, z, lx: x, lz: z + 0.6, brazier: true }); } }
-    const bins = new Map(), pools = [];
-    for (const p of props) { let a = bins.get(p.name); if (!a) bins.set(p.name, a = []); a.push(p); const g = GLOW_OF[p.name]; if (g) pools.push({ x: p.x, z: p.z, r: g[1] * 0.8, color: g[0] }); }
-    for (const [name, items] of bins) add(scatter(name, items, { chunk: 60, cast: !/^(pebbles|bones|mushrooms|glowshrooms|d_roots|snow_drift)$/.test(name) }));
-    // torches: the model, a soft halo, a pool of light on the floor, and real lights for the ones near the hero
-    kit('dun_torch', torches.filter(t => !t.brazier), { cast: false, chunk: 60 }, p => p.glow ? torchGlow(p.src, T.torch) : p.material);
-    for (const t of torches) pools.push({ x: t.lx, z: t.lz, r: 5.2, color: T.torch });
-    pools.push({ x: floor.start[0], z: floor.start[1], r: 2.2, color: '#4fb8c0' });
-    S.torches = torches.map(t => ({ ...t, seed: r() * 100 }));
-    for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(T.torch, 0, 15, 1.5); l.position.set(0, -50, 0); add(l); S.torchLights.push(l); }
-    S.torchBase = T.torchI;
-    const hl = new THREE.PointLight(T.hero[0], T.hero[1], 15, 1.2); hl.name = 'herolight'; add(hl);
-    const pl = new THREE.PointLight(0x9fe8e0, 1.2, 5, 1.8); pl.position.set(floor.start[0], 2, floor.start[1]); add(pl);
-    // halos
-    const halo = new THREE.SpriteMaterial({ map: haloTex(), color: T.torch, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.5 });
-    S.trash.push(halo);
-    for (const t of torches) { const s = new THREE.Sprite(halo); s.position.set(t.x, t.brazier ? 1.9 : 2.55, t.z); s.scale.setScalar(t.brazier ? 3.4 : 2.6); s.renderOrder = 5; add(s); }
-    atmosphere({ ...T, clouds: 0, wind: 0.3 }, pools);
-    if (S.pools) S.pools.material.opacity = 0.34;
+    const base = DUNGEON_THEMES[dungeonId] || DUNGEON_THEMES.default, here = live();
+    setLook({ ...base, sky: base.bg, sun: base.key, sunEl: 58, tod: 0, night: 1, clouds: 0 }, true); S.clock = -1;
+    const build = pack => {
+      if (!here()) return;
+      const T = { ...base, ...(pack.look?.theme || {}) }; setLook({ ...T, sky: T.bg, sun: T.key, sunEl: T.sunEl ?? 58, tod: 0, night: 1, clouds: 0 }, true);
+      const kit = (name, items, opts = {}) => loadKit(name).then(parts => { if (here()) for (const p of parts) add(scatter(name, items, { chunk: 40, ...opts, ...(p.glow ? { cast: false } : {}), geometry: p.geometry, material: p.material })); });
+      S.cave = createCaveView({ floor, id: dungeonId || 'default', theme: T, add, own, trash: S.trash, quality, pack, kit, scatter });
+      atmosphere({ ...T, clouds: 0, wind: 0.3 }, []);
+      Warm.place();
+    };
+    const p = dungeonView(dungeonId); if (p.pack) build(p.pack); else S.caveReady = p.then(build, e => { console.warn('[aotd] dungeon look', dungeonId, e?.message || e); build({}); });
     return {};
   }
   // floor decals: one small atlas (stain, crack, spill, puddle, scorch, moss, frost, straw), one flat quad per kind
@@ -867,15 +802,17 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (indoors && !S.keyFound) { S.keyFound = true; indoorShadows(); }
     if (S.tick++ < 8 || S.tick % 20 === 0) sweepFade();
     // the window round the hero: where the hero's chest is in view space
-    uFade.value.w = hero && S.managed ? 1 : 0;
+    const flat = camera.isOrthographicCamera, eyes = !flat && hero && Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z) < 0.6;
+    uFade.value.w = hero && S.managed ? (flat ? 1 : eyes ? 3 : 2) : 0;
     if (hero) { camera.updateMatrixWorld(); tmpV.set(hero.x, 1.0, hero.z).applyMatrix4(camera.matrixWorldInverse); uFade.value.x = tmpV.x; uFade.value.y = tmpV.y; uFade.value.z = tmpV.z; }
     // where the camera is looking on the ground, and how much it sees
     camera.getWorldDirection(tmpV);
     const t = tmpV.y < -1e-4 ? -camera.position.y / tmpV.y : 60;
-    focus.copy(camera.position).addScaledVector(tmpV, t);
+    if (flat || !hero) focus.copy(camera.position).addScaledVector(tmpV, t); else { const l = Math.hypot(tmpV.x, tmpV.z) || 1; ahead.set(tmpV.x / l, 0, tmpV.z / l); focus.set(hero.x, 0, hero.z).addScaledVector(ahead, 14); }      // from the ground: what lies ahead of the hero
     uNear.center.value.set(focus.x, focus.z);
     // stream the ground round the view (time-sliced); a zoomed-out camera (an overview) widens the radius to what it sees
-    tiles.update(focus, hero, Math.max(camera.right - camera.left, (camera.top - camera.bottom) / CAM_PITCH_SIN) * 0.6);
+    if (!flat && hero) tmpV2.copy(focus).addScaledVector(ahead, 46); else tmpV2.copy(focus);      // more of it in front than behind
+    tiles.update(tmpV2, hero, Math.max(camera.right - camera.left, (camera.top - camera.bottom) / CAM_PITCH_SIN) * 0.6, focus);
     if (S.tick % 10 === 0) S.dressing = tiles.dressing();
     const viewH = camera.top - camera.bottom, viewW = camera.right - camera.left, T = S.look;
     if (!T) return;
@@ -905,22 +842,32 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       const pm = S.poolMat || S.pools?.material;
       if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.04 + night * 0.32;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
+      // from the ground there is a sky to see. The haze lets the near fields be and has taken the last tile's edge long before it ends
+      const under = !flat && !T.key; dome.mesh.visible = under;
+      if (under) {
+        if (dome.mesh.parent !== scene) scene.add(dome.mesh);
+        const thick = 1 - Math.min(0.45, (T.fogTop || 0) * 0.5); fog.near = T.fogNear ?? 26 * thick; fog.far = T.fogFar ?? 190 * thick;
+        dome.set({ zenith: scene.background, horizon: fog.color, sun: sun.color.clone().multiplyScalar(sun.intensity * 0.2), sunDir, clouds: Math.min(1, 0.25 + (T.clouds || 0) * 0.6), night: day[8], dusk: day[9] || 0, time: S.time });
+      } else if (!flat) { fog.near = T.fogNear ?? 7; fog.far = T.fogFar ?? 46; }
       if (T.sun) waterLit(T, day, waterLight, waterSun);
-      updateWater(S.time, waterLight, waterSun, sunDir);
-    } else sunDir.set(20, 40, 10).normalize();
+      updateWater(S.time, waterLight, waterSun, sunDir, flat ? null : fog);
+    } else { sunDir.set(20, 40, 10).normalize(); dome.mesh.visible = false; }
     // the sun follows the view; its shadow box covers what the camera sees, snapped to shadow texels
-    const R = Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);
+    const R = !flat && hero ? 34 : Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);
     if (Math.abs(R - S.shadowR) > 0.5) { S.shadowR = R; const c = sun.shadow.camera; c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.updateProjectionMatrix(); }
     lr.set(0, 1, 0).cross(sunDir).normalize(); lu.copy(sunDir).cross(lr).normalize();
     const texel = 2 * S.shadowR / sun.shadow.mapSize.x, fx = focus.dot(lr), fy = focus.dot(lu);
     tmpV.copy(focus).addScaledVector(lr, Math.round(fx / texel) * texel - fx).addScaledVector(lu, Math.round(fy / texel) * texel - fy);
     sun.target.position.copy(tmpV); sun.position.copy(tmpV).addScaledVector(sunDir, 110); sun.target.updateMatrixWorld();
     // haze toward the top of the view
-    if (scene.fog) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
+    if (scene.fog && flat) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
     if (S.fxNight) { const u = S.fxNight.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH); u.uGain.value = smooth((S.night - 0.3) / 0.6) * 1.2; S.fxNight.visible = S.night > 0.3; }
-    if (S.clouds) S.clouds.position.set(focus.x, 0, focus.z);
-    tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2);
+    if (S.clouds) { S.clouds.visible = flat; S.clouds.position.set(focus.x, 0, focus.z); }      // (a sheet laid over the picture from above; from the ground the air pass has them)
+    camera.getWorldDirection(tmpV); const yaw = Math.atan2(-tmpV.x, -tmpV.z);
+    if (flat || !hero) tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2, yaw);
+    else { tmpV2.set(hero.x, 0, hero.z).addScaledVector(ahead, 50); tickCity(S.time, S.night, renderer.domElement.height / viewH, tmpV2, 84, 78, yaw, { x: hero.x, z: hero.z, side: 1.15 / camera.projectionMatrix.elements[0] }); }
+    S.cave?.update(dt, { hero, camera, time: S.time });
     // torches: the six nearest the hero burn as real lights, fading out with distance so they never pop
     if (S.torchLights.length) {
       const hx = hero ? hero.x : focus.x, hz = hero ? hero.z : focus.z;
@@ -943,12 +890,15 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     update(Math.min(0.1, dt || 0), hero);
     if (Warm.flush(live)) return;      // the shaders of a new place are still being made: keep the last picture (warm.js)
     if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = shadowTurn++ % 2 === 0;
-    aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled);
+    // through a lens nothing is drawn that the haze has taken
+    const end = S.managed && !camera.isOrthographicCamera && scene.fog ? Math.min(400, fog.far + 6) : S.nearEnd ? 400 : camera.far;
+    if (Math.abs(camera.far - end) > 0.5) { S.nearEnd = end < 400; camera.far = end; camera.updateProjectionMatrix(); }
+    aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {
       const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;
       sun.intensity *= tweak.sun; hemi.intensity *= tweak.hemi; scene.environmentIntensity = e0 * tweak.env;
-      fog.far = fog.near + (fog.far - fog.near) * tweak.fog;
+      fog.far = fog.near + (fog.far - fog.near) * tweak.fog; aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
       post.render(scene, camera, { ...cur, exposure: cur.exposure * tweak.exposure, sat: cur.sat * tweak.sat, contrast: cur.contrast * tweak.contrast, bloom: cur.bloom * tweak.bloom,
         vignette: cur.vignette * tweak.vignette, threshold: (cur.threshold ?? 1) * tweak.threshold, aces: tweak.aces ?? cur.aces });
       sun.intensity = s0; hemi.intensity = h0; scene.environmentIntensity = e0; fog.near = fn; fog.far = ff;

@@ -1,0 +1,32 @@
+units("mm")
+def rx(p,n=34)=revolve(p,segs=n)|rot(0,90,0)
+def ry(p,n=34)=revolve(p,segs=n)|rot(-90,0,0)
+def sm(m)=m|smooth(38)
+def discx(r,x0,x1,b=0.6,n=34)=rx([(0,x0),(r-b,x0),(r,x0+b),(r,x1-b),(r-b,x1),(0,x1)],n)
+def discy(r,y0,y1,b=0.6,n=34)=ry([(0,y0),(r-b,y0),(r,y0+b),(r,y1-b),(r-b,y1),(0,y1)],n)
+def discz(r,z0,z1,b=0.6,n=32)=revolve([(0,z0),(r-b,z0),(r,z0+b),(r,z1-b),(r-b,z1),(0,z1)],segs=n)
+def ringx(ro,ri,x0,x1,b=0.6,n=40)=rx([(0,x0),(ro-b,x0),(ro,x0+b),(ro,x1-b),(ro-b,x1),(0,x1)],n)|cut(rx([(0,x0-1),(ri+b+1,x0-1),(ri,x0+b),(ri,x1-b),(ri+b+1,x1+1),(0,x1+1)],n))
+def ringy(ro,ri,y0,y1,b=0.6,n=40)=ry([(0,y0),(ro-b,y0),(ro,y0+b),(ro,y1-b),(ro-b,y1),(0,y1)],n)|cut(ry([(0,y0-1),(ri+b+1,y0-1),(ri,y0+b),(ri,y1-b),(ri+b+1,y1+1),(0,y1+1)],n))
+def wave(r,d,n,k=8)=[((r+d*cos(2*pi*i/k))*cos(2*pi*i/(k*n)),(r+d*cos(2*pi*i/k))*sin(2*pi*i/(k*n))) for i in range(k*n)]
+def knx(r,x0,x1,n=28,d=0.5)=extrude2d(wave(r,d,n,4),x0,x1)|bevel(top_rim,0.5)|rot(0,90,0)
+def kny(r,y0,y1,n=28,d=0.5)=extrude2d(wave(r,d,n,4),y0,y1)|bevel(top_rim,0.5)|rot(-90,0,0)
+def screwx(r,x0,x1)=discx(r,x0,x1,0.4,16)|cut(box(1.0,r*3,0.7),at=[(x1,0,0),(x0,0,0)])
+def capx(r,x0,x1,n=36)=rx([(0,x0),(r,x0),(r*0.97,x0+(x1-x0)*0.45),(r*0.80,x0+(x1-x0)*0.80),(r*0.5,x0+(x1-x0)*0.96),(0,x1)],n)
+def capy(r,y0,y1,n=36)=ry([(0,y0),(r,y0),(r*0.97,y0+(y1-y0)*0.45),(r*0.80,y0+(y1-y0)*0.80),(r*0.5,y0+(y1-y0)*0.96),(0,y1)],n)
+def arcr(r0,r1,t)=(r0+r1)/2-(t/abs(t))*(r1-r0)/2
+def arca(h,n,t)=0-h+2*h*(n+0.5-abs(t))/n
+def arc(r0,r1,h,n)=[(arcr(r0,r1,i-n-0.5)*sin(arca(h,n,i-n-0.5)),arcr(r0,r1,i-n-0.5)*cos(arca(h,n,i-n-0.5))) for i in range(2*n+2)]
+def ov(a,b,n=20)=[(a*cos(2*pi*i/n),b*sin(2*pi*i/n)) for i in range(n)]
+def bar4(a,b,c)=[(0-a,0-b+c),(0-a+c,0-b),(a-c,0-b),(a,0-b+c),(a,b-c),(a-c,b),(0-a+c,b),(0-a,b-c)]
+# revolve() fills a profile that does not touch the axis right through to it, so rings are cut out
+# foot: a saddle on the rod, long axis y. on top (z>0); flip it for reels that hang
+def saddle(l,h=0.95,t=2.4)=extrude2d(arc(11.9,11.9+t,h,14),0-l/2,l/2)|bevel(top_rim,0.9)|bevel(bottom_rim,0.9)|rot(90,0,0)|smooth(38)
+def under(m)=m|rot(0,180,0)
+# barrel grip on the crank pin, centred on x
+def barrel(x,r,h,n=36)=rx([(0,x-h),(r*0.62,x-h),(r*0.86,x-h+1.0),(r*0.97,x-h*0.72),(r*0.90,x-h*0.42),(r*0.92,x),(r,x+h*0.45),(r*0.93,x+h*0.80),(r*0.66,x+h),(0,x+h)],n)
+def tknob(x,r,h)=(rx([(0,x-h),(r*0.55,x-h),(r*0.85,x-h+1.6),(r*0.98,x-h*0.55),(r,x),(r*0.94,x+h*0.45),(r*0.62,x+h*0.85),(r*0.45,x+h),(0,x+h)],40)|scale(1,1.0,1.0))
+def torx(R,r,x,n=36,m=8)=ringx(R+r,R-r,x-r,x+r,r*0.6,n)
+def tory(R,r,y,n=36,m=8)=ringy(R+r,R-r,y-r,y+r,r*0.6,n)
+def arm(path,a,b,c,e=0.8)=sweep(bar4(a,b,c),path,scale_end=e)
+def barrelg(x,r,h,n=30)=rx([(0,x-h),(r*0.62,x-h),(r*0.86,x-h+1.0),(r*0.97,x-h*0.72),(r*0.95,x-h*0.50),(r*0.87,x-h*0.42),(r*0.94,x-h*0.33),(r*0.96,x-h*0.10),(r*0.87,x),(r*0.96,x+h*0.10),(r,x+h*0.33),(r*0.90,x+h*0.42),(r,x+h*0.52),(r*0.93,x+h*0.80),(r*0.66,x+h),(0,x+h)],n)
+def holesx(m,R,r,n)=m|cut(cyl(r,400,16)|move(R,0,0)|radial(n,r=0,axis=z)|rot(0,90,0))

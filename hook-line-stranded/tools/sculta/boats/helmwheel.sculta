@@ -1,0 +1,7 @@
+# small three-spoke wheel for open boats, axis along y, facing -y
+rim = torus(0.17,0.014) | rot(90,0,0) | smooth(80) | mat("black",color=(0.05,0.05,0.06))
+_s = sweep([(-0.016,-0.003),(0.016,-0.003),(0.016,0.003),(-0.016,0.003)],[(0,0.02,0.03),(0,0.006,0.10),(0,0,0.168)])
+spokes = _s | radial(3,axis=y) | mat("chrome",color=(0.8,0.8,0.8),metallic=1)
+hub = revolve([(0,-0.03),(0.030,-0.025),(0.042,0.0),(0.036,0.03),(0.022,0.06),(0.022,0.12),(0,0.12)],segs=20) | rot(-90,0,0) | smooth(45) | mat("chrome",color=(0.8,0.8,0.8),metallic=1)
+cap = sphere(0.02,at=(0,-0.02,0)) | smooth(80) | mat("black",color=(0.05,0.05,0.06))
+nut = sphere(0.02,at=(0.13,-0.035,0.11)) | smooth(80) | mat("black",color=(0.05,0.05,0.06))

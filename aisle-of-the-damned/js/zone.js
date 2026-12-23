@@ -22,7 +22,9 @@ import * as W from './world.js';
 import { coastalSides } from './map-coast.js';
 import { MATERIALS, UNIDENTIFIED, tierOf } from './items.js';
 import { NPCS as STORY_NPCS, ALL_QUESTLINES } from './story.js';
-import { generateFloor, canStand, TILE } from './dungeon.js';
+import * as Cave from './cave.js';
+import { DUNGEON_SPECS } from './dungeons/index.js';
+import { questsFor } from './dungeon-quests.js';
 import { DUNGEON_THEMES } from './scenery-themes.js';
 import { rng, hashStr } from './rng.js';
 import { FIELD_HALF, PLAZA_R, CAPITAL_R } from './scale.js';
@@ -34,7 +36,11 @@ export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 export { PLAZA_R, CAPITAL_R };
 export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x and z
 // How much of everything a field holds, per km² of field outside the plaza or city (champions: per zone).
-export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8 };
+// How near the packs between the camps let you come [m] (a camp's own monsters: 9, or 12 for one that shoots): seen from above
+// the screen ends 10 to 12 m from the hero, so these are on it well before they mind. By a road, and in the first zones, they mind least.
+export const EYES = { road: 5.5, wild: 7.5 };
+// fill: packs added last of all between the camps and along the roads (Tim, 2026-12-23: the world feels a little empty).
+export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8, fill: 1050 };
 // Rare spawns (game.js spawnRare): how many spots each rare can turn up at, and the shelf-talk its name is built from.
 export const RARE_SPOTS = 3;
 export const RARE_EPITHETS = ['Family-Size', 'Clearance', 'Expired', 'Bulk-Bin', 'Two-for-One', 'Price-Gouging', 'Shrink-Wrapped', 'Limited-Edition',
@@ -574,43 +580,59 @@ export function buildZone(zoneId) {
     if (!at) { const d = innerR + (capital ? 25 : 35); at = [Math.cos(a0) * d, Math.sin(a0) * d]; }
     addCamp(nCamps, at[0], at[1], [{ def, level: 1, x: at[0], z: at[1] }], { starter: true });
   }
-  // Herds stream like camps but are never counted as hostile spawns. Place
-  // them last on their own seed so routes, blockers and quest camps stay put.
-  out.coasts = coastalSides(z);
-  out.herds = [];
-  if (out.theme === 'farm' || out.theme === 'downs') {
-    const stock = sub('livestock'), grazed = circleGrid(40);
-    const starter = out.camps.find(c => c.starter);
-    const place = (x, z, kind) => {
-      // Leave the approach to the tutorial encounter clear for first-time players.
-      if (starter && segDist(x,z,0,0,starter.x,starter.z) < 24) return false;
-      if (Math.hypot(x,z) < innerR + 16 || grazed.hit(x,z,32) || !fieldFree(out,x,z,5) ||
-          roads.on(x,z,5) || nodeGrid.nearest(x,z,7) < 7 || memberGrid.nearest(x,z,20) < 20 ||
-          out.npcs.some(p => Math.hypot(x-p.x,z-p.z) < 8) ||
-          out.props.some(p => Math.hypot(x-p.x,z-p.z) < 5)) return false;
-      const n = kind === 'cow' ? 2 : 3;
-      const members = Array.from({ length: n }, (_, i) => {
-        const a = 2*Math.PI*(i + stock()*.2)/n;
-        return { def: kind, level: 1, x: x + Math.sin(a)*2, z: z + Math.cos(a)*2, face: stock()*2*Math.PI };
-      });
-      grazed.add(x,z,0);
-      out.herds.push({ id: 'herd:' + out.herds.length, x, z, members });
+  out.coasts = coastalSides(z);      // N, S, W, E: which edges meet the sea (map-coast.js)
+  // ---- more of the zone's own monsters, in the gaps between the camps and in sight of the roads. On their own random
+  // stream and last of all, so nothing above moves. A pack by a road stands farther from it than it looks (EYES): on the
+  // screen of whoever walks the road, met only by who walks up. fill: they are not on the map and wear no bare ground.
+  if (normals.length) {
+    const rf = sub('fill'), nFill = Math.round(DENSITY.fill * area), far = out.camps.filter(c => c.champion), start = out.camps.find(c => c.starter);
+    const off = (list, x, zz, d) => !list.some(p => Math.hypot(p.x - x, p.z - zz) < d);
+    const spots = out.pois.filter(p => p.spot).map(p => ({ x: p.spot[0], z: p.spot[1] })), rare = out.rares.flatMap(r => r.spots.map(([x, z]) => ({ x, z })));
+    let fid = 20000;
+    const put = (x, zz, gap, eye = lo < 4 ? EYES.road : EYES.wild) => {
+      if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, gap) < gap || start && !off([start], x, zz, 26) || !off(far, x, zz, 22) || !off(out.worldBosses, x, zz, 34) || !off(rare, x, zz, 18) || !off(spots, x, zz, 15) || !off(out.npcs, x, zz, 16)) return false;
+      const u = band(x, zz), [def, lv] = pickDef(u, null, rf), room = eye + 0.7, n = 1 + Math.floor(rf() * (lo < 4 ? 1.7 : 2.5 + 0.8 * u)), a0 = rf() * 6.28;
+      const at = Array.from({ length: n }, (_, k) => ({ def: def.id, level: lv, x: x + (n > 1 ? Math.cos(a0 + k * 6.283 / n) * 2.1 : 0), z: zz + (n > 1 ? Math.sin(a0 + k * 6.283 / n) * 2.1 : 0) }))
+        .filter(m => fieldFree(out, m.x, m.z, 0.8) && dry(m.x, m.z, 2) && out.ponds.every(p => Math.hypot(p.x - m.x, p.z - m.z) > p.r * 1.25 + 0.5) && !roads.on(m.x, m.z, room) && nodeGrid.nearest(m.x, m.z, 6) >= 6);
+      if (!at.length) return false;
+      addCamp(fid++, x, zz, at, { fill: true, eye });
       return true;
     };
-    for (const species of ['cow','sheep']) for (let i=0;i<120;i++) {
-      const a = stock()*2*Math.PI, d = innerR + 20 + i*.75;
-      if (place(Math.sin(a)*d,Math.cos(a)*d,species)) break;
+    // beside the roads: a pack every 20 m or so, now on one side, now on the other
+    for (const road of out.roads) for (let i = 1, run = rf() * 30; i < road.pts.length; i++) {
+      const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az) || 1;
+      if ((run += l) < 20) continue;
+      for (let k = 0; k < 6; k++) { const s = (rf() < 0.5 ? -1 : 1) * (road.w / 2 + 7.2 + rf() * 1.6 + k * 0.3), t = rf(); if (put(ax + (bx - ax) * t - (bz - az) / l * s, az + (bz - az) * t + (bx - ax) / l * s, 13, EYES.road)) { run = rf() * 5; break; } }
     }
-    for (let i=0;i<700 && out.herds.length<150;i++) {
-      place((stock()*2-1)*(H-18),(stock()*2-1)*(H-18),stock()<.45?'cow':'sheep');
+    // then the widest gaps first
+    for (const gap of [30, 25, 21, 18, 15.5, 13.5]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap);
+  }
+  // ---- cows and sheep (world.js LIVESTOCK), in herds on open grass: same rules, a stream of their own. They hurt nobody
+  // who leaves them alone, so they may stand by a road and nearer the town than anything that bites.
+  if (W.HERDS[zoneId]) {
+    const rl = sub('herds'); let hid = 30000;
+    for (const [id, many] of Object.entries(W.HERDS[zoneId])) for (let i = 0, k = 0; i < many && k < many * 60; k++) {
+      const kind = W.LIVESTOCK[id], x = (rl() * 2 - 1) * (H - 30), zz = (rl() * 2 - 1) * (H - 30), n = kind.herd[0] + Math.floor(rl() * (kind.herd[1] - kind.herd[0] + 1));
+      if (Math.hypot(x, zz) < innerR + 24 || i < many * 0.3 && Math.hypot(x, zz) > innerR + 170 || nearExit(x, zz, 22) || inRocks(x, zz, 20) || !dry(x, zz, 5) || roads.on(x, zz, 5) || campGrid.nearest(x, zz, 13) < 13 || out.camps.some(c => c.herd && Math.hypot(c.x - x, c.z - zz) < 34)
+        || out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 16) || out.npcs.some(p => Math.hypot(p.x - x, p.z - zz) < 9) || !fieldFree(out, x, zz, 3)) continue;
+      const a0 = rl() * 6.28, at = [];
+      for (let j = 0, t = 0; j < n && t < 30; t++) {
+        const a = a0 + t * 2.4, d = 1.2 + Math.sqrt(t) * 1.7, mx = x + Math.cos(a) * d, mz = zz + Math.sin(a) * d;
+        if (!fieldFree(out, mx, mz, 1.1) || !dry(mx, mz, 2) || roads.on(mx, mz, 2) || nodeGrid.nearest(mx, mz, 2) < 2 || at.some(o => Math.hypot(o.x - mx, o.z - mz) < 2)) continue;
+        at.push({ def: id, level: 1, x: mx, z: mz }); j++;
+      }
+      if (at.length < 2) continue;
+      addCamp(hid++, x, zz, at, { herd: true, fill: true }); i++;
     }
   }
+  // a fourth in a ring of three used to stand inside the first: it takes the middle
+  for (const c of out.camps) c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && Math.hypot(o.x - m.x, o.z - m.z) < 0.3) && fieldFree(out, c.x, c.z, 0.6) && !c.members.some(o => o !== m && Math.hypot(o.x - c.x, o.z - c.z) < 1)) { m.x = c.x; m.z = c.z; } });
   zoneCache.set(zoneId, out);
   return out;
 }
 // The monster level around (x, z): the level of the nearest ordinary camp (for tools and the map).
 export function zoneLevelAt(zone, x, zz) {
-  const camps = zone.camps.filter(c => !c.champion && !c.starter);
+  const camps = zone.camps.filter(c => !c.champion && !c.starter && !c.herd);
   let best = null, bd = Infinity;
   for (const c of camps) { const d = Math.hypot(c.x - x, c.z - zz); if (d < bd) { bd = d; best = c; } }
   return best ? best.members[0].level : zone.levels[0];
@@ -944,108 +966,58 @@ export function overtimeBoss(def, enrageSec) {
   return { def: extra ? { ...def, abilities: [...def.abilities, extra] } : def, level, extra: extra || null,
     hp: Math.round(W.playerDps(level) * W.GROUP_DPS_FACTOR * (enrageSec || 240) * W.BOSS_HP_FRACTION) };
 }
+// One run of a dungeon: the layout (js/cave.js), who stands where, and the extra jobs on the board (js/dungeon-quests.js).
+// The same id, seed and overtime give the same instance on every machine: a group shares one by sharing the seed.
+//   spawns[i].nid = i is the monster's name on the network.
+export const DUNGEON_PLAN = D => {
+  const plan = [{ type: 'start', act: 0 }], n = D.rooms.length;
+  D.rooms.forEach((_, i) => {
+    if (i === Math.min(1, n - 1) && DUNGEON_SPECS[D.id]?.pit) plan.push({ type: 'gulf', act: i });
+    plan.push({ type: 'den', act: i }, { type: i === n - 1 ? 'boss' : 'lair', act: i }, { type: 'side', act: i });
+  });
+  return plan;
+};
 export function buildDungeon(dungeonId, seed = 1, { overtime = false } = {}) {
   const D = W.DUNGEON[dungeonId];
   if (!D) throw new Error('unknown dungeon ' + dungeonId);
-  const want = 1 + D.rooms.length * 2;
-  let floor = null;
-  for (let k = 0; k < 20; k++) { floor = generateFloor(seed + k * 101, { rooms: want, depth: 1 }); if (floor.rooms.length >= want) break; }
-  floor.boss = null; floor.spawns = [];
-  floor.chests = floor.chests.filter(c => !floor.rooms.slice(-1).some(rm => Math.hypot(c.x - rm.cx, c.z - rm.cz) < 8));
-  const r = rng(seed * 31 + 7);
-  const spawns = [];
-  const rooms = floor.rooms;
-  D.rooms.forEach((room, i) => {
-    const enc = rooms[Math.min(rooms.length - 1, 1 + i * 2)], bossRoom = rooms[Math.min(rooms.length - 1, 2 + i * 2)];
-    room.encounters.forEach((e, k) => {
-      const list = e.monsters.flatMap(([id, n]) => Array(n).fill(id));
-      list.forEach((id, j) => {
-        const a = (j / list.length) * Math.PI * 2 + k, rad = 1.5 + k * 2 + r() * 1.2;
-        const def = W.MONSTER[id];
-        const lvl = def.levels[0] + Math.floor(r() * (def.levels[1] - def.levels[0] + 1));
-        spawns.push({ def: id, level: overtime ? Math.max(lvl, OVERTIME.level) : lvl, x: enc.cx + Math.cos(a) * rad, z: enc.cz + Math.sin(a) * rad, pack: `${i}:${k}` });
-      });
-    });
-    const b = D.bosses.find(x => x.monster === room.boss);
-    const bdef = W.MONSTER[room.boss];
-    const ot = overtime ? overtimeBoss(bdef, b?.enrageSec) : null;
-    spawns.push({ def: room.boss, level: ot ? ot.level : bdef.levels[1], x: bossRoom.cx, z: bossRoom.cz, boss: true, hp: ot ? ot.hp : b?.hp, enrageSec: b?.enrageSec, mechanics: b?.mechanics || [], pack: `boss${i}`,
+  const spec = { id: dungeonId, ...(DUNGEON_SPECS[dungeonId] || {}) };
+  for (let k = 0; k < 24; k++) { const inst = furnish(D, spec, k ? (Math.imul(seed, 31) + k * 100003) | 0 : seed | 0, overtime); if (inst) { inst.seed = inst.floor.seed0 = seed; return inst; } }
+  throw new Error(`no layout for ${dungeonId} ${seed}`);
+}
+function furnish(D, spec, seed, overtime) {
+  const floor = Cave.generateCave(seed, spec, DUNGEON_PLAN(D)), r = rng((seed * 31 + 7) | 0), spawns = [];
+  const room = (type, act) => floor.rooms.find(n => n.type === type && n.act === act);
+  const pack = (ids, x, z, spread, name, extra) => ids.forEach((id, j) => {
+    const def = W.MONSTER[id], lvl = def.levels[0] + Math.floor(r() * (def.levels[1] - def.levels[0] + 1)), wide = spec.wide || 1, a = j / ids.length * Math.PI * 2 + r() * 0.6 / wide / wide, d = ids.length > 1 ? spread * wide * (0.75 + r() * 0.5) : 0;      // (spec.wide: a pack that stands looser)
+    const [sx, sz] = Cave.nearest(floor, x + Math.cos(a) * d, z + Math.sin(a) * d, 0.7) || [x, z];
+    spawns.push({ def: id, level: overtime ? Math.max(lvl, OVERTIME.level) : lvl, x: sx, z: sz, pack: name, ...extra });
+  });
+  D.rooms.forEach((act, i) => {
+    const den = room('den', i), last = i === D.rooms.length - 1, lair = room(last ? 'boss' : 'lair', i);
+    const lists = act.encounters.map(e => e.monsters.flatMap(([id, n]) => Array(n).fill(id)));
+    const spots = Cave.pickSpots(floor, lists.length, { rooms: n => n === den, clear: 1.6, apart: 6, seed: 11 + i });
+    lists.forEach((ids, k) => { const p = spots[k] || { x: den.cx, z: den.cz }; pack(ids, p.x, p.z, 1.9, `${i}:${k}`); });
+    const b = D.bosses.find(x => x.monster === act.boss), bdef = W.MONSTER[act.boss], ot = overtime ? overtimeBoss(bdef, b?.enrageSec) : null;
+    const [bx, bz] = Cave.nearest(floor, lair.cx, lair.cz, 1.6) || [lair.cx, lair.cz];
+    floor.busy.push([bx, bz, 3]);
+    spawns.push({ def: act.boss, level: ot ? ot.level : bdef.levels[1], x: bx, z: bz, boss: true, hp: ot ? ot.hp : b?.hp, enrageSec: b?.enrageSec, mechanics: b?.mechanics || [], pack: `boss${i}`,
       ...(ot ? { overtimeDef: ot.def, extra: ot.extra } : {}) });
   });
-  const lastRoom = rooms[rooms.length - 1];
-  dressFloor(floor, dungeonId, seed, spawns, [lastRoom.cx, lastRoom.cz + (lastRoom.h * TILE) / 2 - 2]);
-  return { id: dungeonId, name: D.name, level: overtime ? OVERTIME.level : D.level, overtime: !!overtime, floor, spawns, finalBoss: D.rooms.at(-1).boss, exit: [lastRoom.cx, lastRoom.cz + (lastRoom.h * TILE) / 2 - 2], lore: D.lore, recommended: D.recommended };
-}
-
-// Set dressing of an instance that the rules must know about (drawn by js/scenery.js):
-//   floor.doors  [{ x, z, rot }]            a dun_door arch where a corridor enters the next room
-//   floor.props  [{ name, x, z, rot, s }]   barrels, shelves, crates against the far walls, never in a walk lane
-//   floor.pillars [{ x, z }]               a dun_pillar in each far corner
-//   floor.solids [{ x, z, r }]              what you cannot walk through (door jambs, pillars, the bigger props); dungeon.js canStand reads it
-// Boss rooms keep their floor clear. If anything were ever walled off, the solids are dropped.
-const DPROP_R = { barrel: 0.42, crates: 0.75, crate: 0.42, d_shelf: 0.62, sacks: 0.5, d_pallet: 0.7, pallet: 0.7, slag_heap: 0.75, ice_chunk: 0.55, ice_spike: 0.45, gravestone: 0.32, tree_mush_teal: 0.35, shop_cart: 0.45 };
-const DDIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-function dressFloor(floor, dungeonId, seed, spawns, exit) {
-  const r = rng(seed * 17 + 23), has = (x, z) => floor.tiles.has(x + ',' + z), T = DUNGEON_THEMES[dungeonId] || DUNGEON_THEMES.default;
-  const roomAt = (x, z) => floor.rooms.findIndex(rm => x >= rm.x && x < rm.x + rm.w && z >= rm.z && z < rm.z + rm.h);
-  const doors = [], props = [], solids = [], mouths = new Set();
-  // doors: where a corridor meets the later of the two rooms it joins
-  for (const k of floor.tiles) {
-    const [x, z] = k.split(',').map(Number);
-    if (roomAt(x, z) >= 0) continue;
-    for (const [dx, dz] of DDIRS) {
-      const i = roomAt(x + dx, z + dz);
-      if (i < 0) continue;
-      mouths.add((x + dx) + ',' + (z + dz));
-      let bx = x - dx, bz = z - dz, j = -1;                       // walk back down the corridor to the room at its other end
-      for (let n = 0; n < 6 && has(bx, bz); n++) { j = roomAt(bx, bz); if (j >= 0) break; bx -= dx; bz -= dz; }
-      if (j < 0 || j >= i) continue;
-      const cx = x * TILE + TILE / 2 + dx * TILE / 2, cz = z * TILE + TILE / 2 + dz * TILE / 2;
-      doors.push({ x: cx, z: cz, rot: Math.atan2(dx, dz) });
-      for (const s of [-1, 1]) solids.push({ x: cx + dz * 1.55 * s, z: cz + dx * 1.55 * s, r: 0.5, door: true });
-    }
+  // a pack in each side room and at the far side of a pit, drawn from that act's own
+  for (const n of floor.rooms) if (n.type === 'side' || n.type === 'gulf') {
+    const e = r.pick(D.rooms[n.act].encounters), ids = e.monsters.flatMap(([id, c]) => Array(c).fill(id)).slice(0, 3), [p] = Cave.pickSpots(floor, 1, { rooms: q => q === n, clear: 1.4, seed: 40 + n.i });
+    if (p) pack(ids, p.x, p.z, 1.6, `x${n.i}`, { extraPack: true });
   }
-  // props along the far walls of rooms (the camera looks from +x +z, so those are the -x and -z walls)
-  const busy = [[floor.start[0], floor.start[1], 3], [floor.start[0], floor.start[1] - 3.5, 1.6], [floor.stairs[0], floor.stairs[1], 3], [exit[0], exit[1], 2.4],
-    ...floor.chests.map(c => [c.x, c.z, 1.7]), ...spawns.map(sp => [sp.x, sp.z, 1.7]), ...doors.map(d => [d.x, d.z, 2.6])];
-  const clear = (x, z, rad) => !busy.some(([bx, bz, br]) => Math.hypot(x - bx, z - bz) < br + rad);
-  const tot = T.props.reduce((a, [, w]) => a + w, 0), pick = () => { let k = r() * tot; for (const [n, w] of T.props) { k -= w; if (k <= 0) return n; } return T.props[0][0]; };
-  floor.rooms.forEach((rm, ri) => {
-    const bossRoom = ri >= 2 && ri % 2 === 0;
-    for (let ix = 0; ix < rm.w; ix++) for (let iz = 0; iz < rm.h; iz++) {
-      const tx = rm.x + ix, tz = rm.z + iz, cx = tx * TILE + TILE / 2, cz = tz * TILE + TILE / 2;
-      for (const [dx, dz] of [[-1, 0], [0, -1]]) {
-        if (has(tx + dx, tz + dz) || r() > 0.5) continue;
-        const name = pick(), pr = DPROP_R[name] || 0, solid = pr > 0 && !bossRoom && !mouths.has(tx + ',' + tz);
-        if (pr > 0 && !solid && r() < 0.7) continue;                 // boss rooms and doorways: a few small things only
-        const s = name.startsWith('tree_') ? 0.5 : name === 'slag_heap' ? 0.5 : 0.85 + r() * 0.25, back = TILE / 2 - Math.max(0.45, pr * s + 0.22), lat = (r() - 0.5) * 2.4;
-        const x = cx + dx * back + (dz ? lat : 0), z = cz + dz * back + (dx ? lat : 0);
-        if (!clear(x, z, Math.max(0.7, pr + 0.3))) continue;
-        props.push({ name, x, z, rot: /shelf|banner|pallet/.test(name) ? (dx ? Math.PI / 2 : 0) : r() * 6.28, s: solid || !pr ? s : s * 0.8 });
-        if (solid) solids.push({ x, z, r: pr * s });
-        busy.push([x, z, Math.max(0.9, pr * s + 0.5)]);
-      }
-    }
-  });
-  // pillars in the far corners of rooms
-  const pillars = [];
-  for (const rm of floor.rooms) for (const [cx, cz] of [[rm.x, rm.z], [rm.x + rm.w, rm.z], [rm.x, rm.z + rm.h]]) {
-    const px = cx * TILE + (cx === rm.x ? 0.75 : -0.75), pz = cz * TILE + (cz === rm.z ? 0.75 : -0.75), tx = Math.floor(px / TILE), tz = Math.floor(pz / TILE);
-    if (!has(tx, tz)) continue;
-    const wx = cx === rm.x ? !has(tx - 1, tz) : !has(tx + 1, tz), wz = cz === rm.z ? !has(tx, tz - 1) : !has(tx, tz + 1);
-    if (wx && wz && clear(px, pz, 0.2)) { pillars.push({ x: px, z: pz }); solids.push({ x: px, z: pz, r: 0.42 }); }
-  }
-  // nothing solid where something stands
-  const taken = [...spawns.map(sp => [sp.x, sp.z]), ...floor.chests.map(c => [c.x, c.z]), floor.start, floor.stairs, exit];
-  floor.doors = doors; floor.props = props; floor.pillars = pillars; floor.solids = solids.filter(s => !taken.some(([x, z]) => Math.hypot(x - s.x, z - s.z) < s.r + 0.6));
-  // everything that matters must still be reachable on foot
-  const goals = [floor.stairs, exit, ...floor.chests.map(c => [c.x, c.z]), ...spawns.map(sp => [sp.x, sp.z]), ...floor.rooms.map(rm => [rm.cx, rm.cz])];
-  const ok = () => {
-    const st = 0.5, key = (x, z) => Math.round(x / st) + ',' + Math.round(z / st), seen = new Set([key(...floor.start)]), q = [[floor.start[0], floor.start[1]]];
-    while (q.length) { const [x, z] = q.pop(); for (const [dx, dz] of DDIRS) { const X = x + dx * st, Z = z + dz * st, k = key(X, Z); if (seen.has(k) || !canStand(floor, X, Z, 0.4)) continue; seen.add(k); q.push([X, Z]); } }
-    return goals.every(([gx, gz]) => { for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (seen.has(key(gx + a * st, gz + b * st))) return true; return !canStand({ tiles: floor.tiles }, gx, gz, 0.4); });
-  };
-  if (!ok()) { floor.solids = floor.solids.filter(s => s.door); if (!ok()) floor.solids = []; }
+  for (const n of floor.rooms) if (n.type === 'side' || (n.type === 'den' && r() < 0.5)) { const [p] = Cave.pickSpots(floor, 1, { rooms: q => q === n, clear: 1.2, off: 0.35, seed: 70 + n.i }); if (p) floor.chests.push({ x: p.x, z: p.z }); }
+  for (const s of spawns) floor.busy.push([s.x, s.z, 1.1]);
+  if (!Cave.dressCave(floor, spec)) return null;
+  if (floor.bossAt) { const s = spawns.findLast(s => s.boss), [x, z] = Cave.nearest(floor, ...floor.bossAt, 0.9) || [s.x, s.z]; s.x = x; s.z = z; }      // (a stage may have its own mark for him: js/dungeons/bone_pantry.js)
+  spawns.forEach((s, i) => { s.nid = i; });
+  floor.spawns = [];
+  const inst = { id: D.id, name: D.name, level: overtime ? OVERTIME.level : D.level, overtime: !!overtime, floor, spawns, finalBoss: D.rooms.at(-1).boss, exit: floor.exit, lore: D.lore, recommended: D.recommended };
+  inst.quests = questsFor(inst, D);
+  if (!Cave.passable(floor, spawns)) return null;      // laid out anew, from the same seed: a group still gets one dungeon
+  return inst;
 }
 
 // The quest lines of a race's story the client runs: its intro, the main story Acts 1-5 and Grubb's Other Rock

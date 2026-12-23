@@ -1,0 +1,29 @@
+<!doctype html><meta charset="utf-8"><title>junk studio</title>
+<style>html,body{margin:0;background:#333;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/build/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<!-- ?id=boot | ?all  &yaw=20&pitch=8&zoom=1&roll=0&t=2 (seconds simulated) &fx=0&fy=0 (pan, in item lengths) -->
+<script type="module">
+window.__ready = false;
+import * as THREE from 'three';
+import { createJunk } from '../js/fish/junk.js';
+import { JUNK } from '../js/data/fish.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = num('ex', 1); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; document.body.append(R.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, .01, 100);
+// outdoor-ish environment: sky gradient, sun-lit clouds, sea and sand below
+const env = new THREE.Scene(); env.add(new THREE.Mesh(new THREE.SphereGeometry(10, 64, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, toneMapped: false, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: `varying vec3 d; float h(vec3 p){return fract(sin(dot(p,vec3(12.98,78.2,37.7)))*43758.5);} float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+ void main(){ vec3 r = normalize(d); vec3 c = mix(vec3(.75,.85,.95), vec3(.13,.30,.68), pow(max(r.y,0.),.55)); vec3 p = r*vec3(3.,7.,3.); float cl = smoothstep(.5,.75,n(p)*.6+n(p*2.1)*.3+n(p*4.3)*.15); c = mix(c, vec3(1.5), cl*step(0.,r.y)*.8); if(r.y<0.) c = mix(vec3(.10,.24,.28), vec3(.30,.25,.17), smoothstep(-.2,-.7,r.y)); c += vec3(30.,26.,20.)*smoothstep(.985,.995,dot(r,normalize(vec3(.75,.62,.35)))); gl_FragColor = vec4(c,1.); }` })));
+const pm = new THREE.PMREMGenerator(R), rt = pm.fromScene(env, 0, .1, 100); scene.environment = rt.texture; scene.environmentIntensity = .75;
+scene.background = rt.texture; scene.backgroundBlurriness = .45; scene.backgroundIntensity = .55;
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.2); sun.position.set(.75, .9, .45).multiplyScalar(2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .002; sun.shadow.radius = 4; scene.add(sun);
+const ids = q.has('all') ? JUNK.map(j => j.id) : [q.get('id') || 'boot'], items = [];
+for (const [i, id] of ids.entries()) { const t0 = performance.now(), j = createJunk(id); await j.ready; const holder = new THREE.Group(); holder.scale.setScalar(1 / j.length); holder.add(j.object); j.object.rotation.set(0, 0, 0); holder.rotation.set(0, THREE.MathUtils.degToRad(num('yaw', 22)), 0); if (q.has('all')) holder.position.set(0, i < 5 ? .62 : -.62, -((i % 5) - 2) * 1.22); const g = new THREE.Group(); g.add(holder); scene.add(g); items.push(j); console.log('LOG ' + id + ' ' + Math.round(performance.now() - t0) + ' ms'); }
+const s = 1.0; Object.assign(sun.shadow.camera, q.has('all') ? { left: -4, right: 4, top: 4, bottom: -4 } : { left: -s, right: s, top: s, bottom: -s, near: .1, far: 6 });
+const D = q.has('all') ? 6 : 2.4 / num('zoom', 1), pit = THREE.MathUtils.degToRad(num('pitch', 10)); cam.position.set(D * Math.cos(pit), D * Math.sin(pit) + num('fy', 0), -num('fx', 0)); cam.lookAt(0, num('fy', 0), -num('fx', 0)); scene.updateMatrixWorld(true);
+for (let t = 0; t < num('t', 2); t += 1 / 60) for (const j of items) j.update(1 / 60);
+const t1 = performance.now(); R.render(scene, cam); R.getContext().finish(); console.log('LOG first frame ' + Math.round(performance.now() - t1) + ' ms, tris ' + R.info.render.triangles + ', calls ' + R.info.render.calls);
+window.__v = { THREE, R, scene, cam, items }; window.__ready = true;
+// several looks in one browser: shot.mjs --then "await show('tire',{yaw:-30,zoom:2,fx:.2,fy:-.1})" --out2 x.png
+window.show = async (id, o = {}) => { for (const j of items) { j.object.parent?.parent?.removeFromParent(); j.dispose(); } items.length = 0; const j = createJunk(id); await j.ready; const h = new THREE.Group(), r = THREE.MathUtils.degToRad; h.scale.setScalar(1 / j.length); h.add(j.object); h.rotation.set(r(o.tilt || 0), r(o.yaw ?? 22), r(o.roll || 0)); const g = new THREE.Group(); g.add(h); scene.add(g); items.push(j); const D = 2.4 / (o.zoom || 1), p = r(o.pitch ?? 10), fx = o.fx || 0, fy = o.fy || 0; cam.position.set(D * Math.cos(p), D * Math.sin(p) + fy, -fx); cam.lookAt(0, fy, -fx); scene.updateMatrixWorld(true); for (let t = 0; t < (o.t || 2); t += 1 / 60) j.update(1 / 60); const t1 = performance.now(); R.render(scene, cam); R.getContext().finish(); console.log('LOG ' + id + ' frame ' + Math.round(performance.now() - t1) + ' ms tris ' + R.info.render.triangles); };
+if (q.has('live')) R.setAnimationLoop(() => { for (const j of items) j.update(1 / 60); R.render(scene, cam); });
+</script>

@@ -4,7 +4,8 @@
 // it only a few times a second. The test is a sphere round the whole model with room to spare, so what it leaves out
 // could not have changed a pixel.
 //
-//   aim(camera, sunDir, shadows)   scenery.js, right before it draws the world, and aim(null) right after: any other scene (the live
+// (From above that is a flat box; through a lens, the planes of what it sees, and nothing beyond the haze.)
+//   aim(camera, sunDir, shadows, far)   scenery.js, right before it draws the world, and aim(null) right after: any other scene (the live
 //                         portraits, the wardrobe) shows a model whole. sunDir: from the ground to the sun; null: hide nothing
 //   watch(g, node, ...)   models.js: g is the model's group, node the child that holds the parts
 //   solidOrder            for renderer.setOpaqueSort
@@ -12,21 +13,30 @@
 import * as THREE from 'three';
 
 const FLOOR = -10;          // no ground lies lower than this: how far down a shadow has to be followed
-const V = { on: false, m: new THREE.Matrix4(), l: 0, r: 0, b: 0, t: 0, dx: 0, dy: 0, sy: 1, shadows: true };
+const V = { on: false, lens: false, far: 1e9, eye: new THREE.Vector3(), fall: new THREE.Vector3(), m: new THREE.Matrix4(), l: 0, r: 0, b: 0, t: 0, dx: 0, dy: 0, sy: 1, shadows: true };
 const c = new THREE.Vector3(), d = new THREE.Vector3();
 
-export function aim(camera, sunDir, shadows) {
-  V.on = !!camera?.isOrthographicCamera && !!sunDir;
+const frustum = new THREE.Frustum(), pv = new THREE.Matrix4(), SHADE = 34;      // SHADE: a shadow this far from what throws it is out of the light's box or lost in the haze
+export function aim(camera, sunDir, shadows, far = 1e9) {
+  V.on = !!camera && !!sunDir;
   if (camera) V.shadows = shadows;
   if (!V.on) return;
   camera.updateMatrixWorld();
   V.m.copy(camera.matrixWorldInverse);
+  V.lens = !camera.isOrthographicCamera;
+  if (V.lens) { V.far = far; V.eye.setFromMatrixPosition(camera.matrixWorld); frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, V.m), camera.coordinateSystem); V.fall.copy(sunDir).negate(); V.sy = Math.max(0.04, sunDir.y); return; }
   const z = camera.zoom || 1, cx = (camera.right + camera.left) / 2, cy = (camera.top + camera.bottom) / 2, hw = (camera.right - camera.left) / 2 / z, hh = (camera.top - camera.bottom) / 2 / z;
   V.l = cx - hw; V.r = cx + hw; V.b = cy - hh; V.t = cy + hh;
   d.copy(sunDir).transformDirection(V.m); V.dx = -d.x; V.dy = -d.y; V.sy = Math.max(0.04, sunDir.y);      // the way a shadow falls, on the screen
 }
 // can a sphere, or the shadow it throws, be seen?
-function seen(p, r) {
+function seen(p, r, small) {
+  if (V.lens) {
+    const off = p.distanceTo(V.eye) - r; if (off > V.far || small && off > 40 + 20 * r) return false;      // a monster is a dozen pixels by then: a rat at 85 m, a bear at 110, a giant much later
+    const s = V.shadows ? Math.min(SHADE, Math.max(0, (p.y + r + 0.5) / V.sy)) : 0, f = V.fall;
+    for (let i = 0; i < 5; i++) { const q = frustum.planes[i], n = q.normal, a = n.dot(p) + q.constant; if (Math.max(a, a + n.dot(f) * s) < -r) return false; }      // (the far plane is the haze's)
+    return true;
+  }
   const y = p.y; c.copy(p).applyMatrix4(V.m);
   const s = Math.max(0, (y + r - FLOOR) / V.sy), x2 = c.x + V.dx * s, y2 = c.y + V.dy * s;
   return Math.max(c.x, x2) + r > V.l && Math.min(c.x, x2) - r < V.r && Math.max(c.y, y2) + r > V.b && Math.min(c.y, y2) - r < V.t;
@@ -46,7 +56,7 @@ function update(force) {
     this.matrixWorldNeedsUpdate = false;
     w.p.copy(w.c).applyMatrix4(this.matrixWorld); w.pr = w.r * this.matrixWorld.getMaxScaleOnAxis();
   }
-  const on = !V.on || w.r === Infinity || seen(w.p, w.pr);
+  const on = !V.on || w.r === Infinity || seen(w.p, w.pr, w.small);
   n.visible = on; w.out = !on;
   if (!on) w.stale = w.stale || moved;
   else if (moved) { n.updateMatrixWorld(true); w.stale = false; }
@@ -56,10 +66,25 @@ function update(force) {
 
 // still: nothing inside the model ever moves (a building), so it is looked at again only when the whole of it moves.
 export function watch(g, node, centre, radius, still = false) {
-  g.userData.cull = { node, c: centre, r: radius, p: new THREE.Vector3(), pr: 0, still, out: false, stale: true, a: new Float64Array(10), b: new Float64Array(10), n: -1 };
+  g.userData.cull = { node, c: centre, r: radius, p: new THREE.Vector3(), pr: 0, still, small: /^mon_/.test(g.userData.model), out: false, stale: true, a: new Float64Array(10), b: new Float64Array(10), n: -1 };
   node.traverse(m => { if (m.intersectsFrustum === inShadowPass) m.room = g.userData.cull; });
   g.updateMatrixWorld = update;
 }
+// Small things far off, seen from the ground: a patch of grass or pebbles is not drawn beyond `metres`, and rises out of the
+// ground over the last few of them, so it never pops. From above nothing is ever that far.
+function inReach(f) {
+  const o = this, e = o.matrixWorld.elements; let k = 1;
+  if (V.on && V.lens && f.casts !== true) { const s = o.boundingSphere, d = s.center.distanceTo(V.eye) - s.radius; if (d > o.reach) return false; k = Math.min(1, Math.max(0.02, (o.reach - d) / RISE)); }
+  if (e[5] !== k) e[5] = k;
+  return Object.getPrototypeOf(o).intersectsFrustum.call(o, f);
+}
+const RISE = 14;
+export function reach(im, metres) { im.reach = metres; im.intersectsFrustum = inReach; }
+/** How far off a thing at p is, seen from the ground (0 from above). */
+export const farOff = p => (V.on && V.lens ? p.distanceTo(V.eye) : 0);
+export const inWorld = () => V.on;                           // is it the world that is being drawn just now, and not a portrait or the wardrobe?
+/** How often a model needs to move [seconds]: one far off, seen from the ground, takes fewer and longer steps. */
+export const pace = g => { const w = g.userData.cull; if (!w) return 0; if (w.out) return 0.1; const d = V.lens ? w.p.distanceTo(V.eye) : 0; return d > 70 ? 0.09 : d > 38 ? 0.045 : 0; };
 export const isOut = g => g.userData.cull?.out === true;      // was it out of the picture when the last frame was drawn?
 
 export const shadowsOn = () => V.shadows;                    // are there real shadows, or blobs?

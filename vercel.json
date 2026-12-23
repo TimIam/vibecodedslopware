@@ -44,6 +44,21 @@
       "source": "/v/dead-air/(.*)",
       "destination": "/v/dead-air-opus56/$1",
       "permanent": true
+    },
+    {
+      "source": "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|Mac-1\\.[\\d.]+).zip",
+      "destination": "/orbital-bear/",
+      "permanent": false
+    },
+    {
+      "source": "/orbital-bear/app/models/:id(puppet|toon|cutout|amanita|signal)/",
+      "destination": "/orbital-bear/app/?model=:id",
+      "permanent": false
+    },
+    {
+      "source": "/orbital-bear/app/flat.html",
+      "destination": "/orbital-bear/app/?model=puppet",
+      "permanent": false
     }
   ],
   "rewrites": [

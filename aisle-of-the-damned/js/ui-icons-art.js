@@ -25,6 +25,7 @@ export function onTile(pal, kind, id, { cls = '', extra = '', fit = 45 } = {}) {
   const p = picture(kind, id, 24 - fit / 2, 24 - fit / 2, fit); if (!p) return null;
   return svg(`ic ${cls}`, `<rect width="48" height="48" fill="url(#bg-${pal})"/><rect width="48" height="48" fill="url(#ic-vig)"/><rect width="48" height="48" fill="url(#ic-pool)"/>${p}${extra}`);
 }
+export const pairMark = id => { const a = picture('mark', id, 15, 0, 33), b = picture('mark', id, 0, 9, 38); return a && svg('gl', a + b); };      // two of them, one behind the other
 export const bareMark = (id, cls = '') => { const p = picture('mark', id, 1, 1, 46); return p && svg(`gl ${cls}`, p); };
 export const ability = id => { const p = picture('ability', id); return p && svg('ic', p); };
 

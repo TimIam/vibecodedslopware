@@ -22,6 +22,28 @@ let state = { me: null, ideas: [], threshold: 1 };
 let tab = new URLSearchParams(location.search).get("tab") || "hot";
 let busy = false;
 
+// A home page card's lightbulb links here as /crowd/?for=<name>: open the form with that name filled in.
+// Google sends people back to a bare /crowd/, so the name waits in sessionStorage while they sign in.
+const PITCH_KEY = "crowdslop-pitch";
+const BODY_HINT = $("c-body").placeholder;
+let pitch = new URLSearchParams(location.search).get("for");
+let prefix = "";
+try { pitch ??= sessionStorage.getItem(PITCH_KEY); sessionStorage.removeItem(PITCH_KEY); } catch {}
+if (pitch != null) pitch = pitch.replace(/\s+/g, " ").trim().slice(0, 50);
+
+function openPitch() {
+  if (pitch == null) return;
+  if (!state.me) { say(`Sign in with Google to submit your idea${pitch ? ` for ${pitch}` : ""}.`, true); return; }
+  if (state.me.banned) return;
+  const name = pitch;
+  pitch = null;
+  const url = new URL(location.href);
+  url.searchParams.delete("for");
+  history.replaceState(null, "", url);
+  say("");
+  openCompose(name);
+}
+
 function say(text, ok = false) {
   const m = $("msg");
   m.hidden = !text;
@@ -132,7 +154,10 @@ function who(cfg) {
     return;
   }
   box.append(
-    el("button", { class: "btn g", type: "button", onclick: () => signInWithGoogle() }, el("span", { class: "g-logo", "aria-hidden": "true" }), "Sign in with Google"),
+    el("button", { class: "btn g", type: "button", onclick: () => {
+      try { if (pitch != null) sessionStorage.setItem(PITCH_KEY, pitch); } catch {}
+      signInWithGoogle();
+    } }, el("span", { class: "g-logo", "aria-hidden": "true" }), "Sign in with Google"),
     el("span", { text: "to post ideas and ladle slop" }));
 }
 
@@ -199,6 +224,7 @@ async function refresh() {
     $("asname").textContent = state.me?.name || "";
     if (!state.me) $("compose").hidden = true;
     render();
+    openPitch();
   } catch (e) {
     say(`The cabinet hiccuped: ${e.message}`);
   }
@@ -235,22 +261,43 @@ async function withdraw(i) {
   await run(() => act({ action: "withdraw", id: i.id }), "Withdrawn.");
 }
 
-function openCompose() {
-  const f = $("compose");
-  f.hidden = false;
-  $("c-title").focus();
+function openCompose(name = "") {
+  const title = $("c-title");
+  $("compose").hidden = false;
+  if (name) {
+    prefix = `${name}: `;
+    title.value = prefix;
+    $("c-body").placeholder = `What would you add to or change about ${name}? (up to 1000 characters)`;
+  }
+  title.focus();
+  title.setSelectionRange(title.value.length, title.value.length);
+}
+
+function resetCompose() {
+  prefix = "";
+  $("compose").reset();
+  $("c-body").placeholder = BODY_HINT;
+  $("count").textContent = "0 / 1000";
 }
 
 $("c-body").addEventListener("input", () => { $("count").textContent = `${$("c-body").value.length} / 1000`; });
-$("c-cancel").addEventListener("click", () => { $("compose").hidden = true; });
+$("c-cancel").addEventListener("click", () => {
+  $("compose").hidden = true;
+  if (prefix && $("c-title").value.trim() === prefix.trim() && !$("c-body").value.trim()) resetCompose();
+});
 $("compose").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (prefix && $("c-title").value.trim() === prefix.trim()) {
+    say(`Add your idea after “${prefix.trim()}”`);
+    $("c-title").focus();
+    return;
+  }
   const btn = e.submitter;
   btn.disabled = true;
   await run(() => act({ action: "submit", title: $("c-title").value, body: $("c-body").value }), "Inserted! Now go get people to ladle it.");
   btn.disabled = false;
   if (!$("msg").classList.contains("ok")) return;
-  $("compose").reset(); $("count").textContent = "0 / 1000"; $("compose").hidden = true;
+  resetCompose(); $("compose").hidden = true;
   tab = "new"; render();
 });
 

@@ -111,8 +111,8 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
         remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
-      channel.on('presence', st => { for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
-      channel.on('chat', m => { if (m.c !== me.c) for (const cb of chatListeners) { try { cb({ from: m.n, text: m.m, chan: m.ch || 'say', zone: m.a ?? null }); } catch { } } });
+      channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
+      channel.on('chat', m => { if (m.c !== me.c) for (const cb of chatListeners) { try { cb({ id: m.c, from: m.n, text: m.m, chan: m.ch || 'say', zone: m.a ?? null, x: m.x, z: m.z }); } catch { } } });
     } catch (e) { channel = null; }
     if (online) {
       // Browser tabs may stop rendering while another window is focused.
@@ -649,7 +649,25 @@ export const removeFixture = id => rpc('removeFixture', id);
 // Per-server position channel. When net.js is up, other players come from it; offline, a few wanderers.
 // Chat rides the same per-server channel (js/ui-chat.js). Returns false when there is no channel (offline: local echo only).
 const chatListeners = new Set();
-export function sendChat(text, chan = 'say', zone = null) { if (!channel || !me) return false; try { channel.send('chat', { n: me.n, m: String(text).slice(0, 200), ch: chan, a: zone }); return true; } catch { return false; } }
+// at: { x, z } where it was said (say and emotes carry about 40 m; zone and trade chat go without)
+export function sendChat(text, chan = 'say', zone = null, at = null) { if (!channel || !me) return false; try { channel.send('chat', { n: me.n, m: String(text).slice(0, 200), ch: chan, a: zone, ...(at ? { x: Math.round(at.x), z: Math.round(at.z) } : {}) }); return true; } catch { return false; } }
+// ---- playing together (js/social.js): groups, whispers, friends, syndicates. On the live server only.
+export const canSocial = () => isOnline() && !!charId;
+// { ok, data, error, status }; error is the server's own sentence, ready to show. The calls that move gold count as writes (rpc).
+const GOLD_CALLS = new Set(['foundSyndicate', 'syndicateBank', 'syndicateLeave']);
+export async function social(fn, ...args) {
+  if (!canSocial()) return { ok: false, error: 'That needs the live server.' };
+  if (GOLD_CALLS.has(fn)) { const r = await rpc(fn, ...args); return r.ok ? r : { ...r, error: String(r.error || r.skipped || '').replace(/^\d+ /, '') }; }
+  try { return { ok: true, data: await net[fn](charId, ...args) }; }
+  catch (e) { return { ok: false, error: e?.message || 'The server did not answer.', status: e?.status || null }; }
+}
+export const openMyChannel = () => (canSocial() ? net.openMyChannel(charId, me) : null);
+export const openGroupChannel = id => (canSocial() ? net.openGroupChannel(id, me) : null);
+// Everybody on this server right now, you left out: { id, name, cls, race, level, zone }. zone: where they last moved, if they do.
+export const players = () => [...roster].map(([id, p]) => ({ id, name: String(p.n || 'Player').slice(0, 16), cls: Object.hasOwn(CLASSES, p.cls) ? p.cls : 'bouncer', race: p.race, level: p.lvl || 1, zone: remote.get(id)?.a || null }));
+export const isHere = id => roster.has(id);
+// The computer companions, there for anybody to fill a group with.
+export const companions = () => FAKE;
 export function onChat(cb) { chatListeners.add(cb); return () => chatListeners.delete(cb); }
 // Who you are rides along (n, cls, race) with what you wear (l: 15 characters, encodeLook), so the others draw
 // your real gear and not the default class kit. A client that never sends l is drawn as before.
@@ -671,9 +689,9 @@ export function sendPosition(p) {
   if (channel && me) {
     try {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
-      const look = lookSource?.();
+      const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined });
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined });
     } catch { }
   }
 }
@@ -722,12 +740,14 @@ export function encodeLegends(equip) {
   return ids.join(',');
 }
 const LEGEND_SLOTS = [...LOOK_WEAPON, 'trinket'];
-let lookSource = null;
+let lookSource = null, tagSource = null;
+export function setTagSource(fn) { tagSource = typeof fn === 'function' ? fn : null; }      // js/social.js: () => your syndicate's tag
 export function setLookSource(fn) { lookSource = typeof fn === 'function' ? fn : null; }   // main.js: () => the hero's equip map
 const roster = new Map();      // character id -> presence meta ({ n, cls, race, lvl })
 export function onPositions(cb) { posListeners.add(cb); return () => posListeners.delete(cb); }
 const FAKE = [{ id: 'f1', name: 'Pellwyn', cls: 'mender', race: 'glimmerfae', l: 'uuruucuumur----' }, { id: 'f2', name: 'Brakk', cls: 'butcher', race: 'tuskling', l: 'rrerurrrg------' },
-  { id: 'f3', name: 'Ozzle', cls: 'hexer', race: 'mosskin', l: '-cucc-cut------' }].map(f => ({ ...f, look: decodeLook(f.l) }));   // race: which hero model, look: what they wear (chars.js)
+  { id: 'f3', name: 'Ozzle', cls: 'hexer', race: 'mosskin', l: '-cucc-cut------' },
+  { id: 'f4', name: 'Hobb', cls: 'bouncer', race: 'hearthfolk', l: 'uuuuuuuumuh----' }, { id: 'f5', name: 'Skiv', cls: 'stocker', race: 'brassborn', l: 'uucuuuu------ub' }].map(f => ({ ...f, look: decodeLook(f.l) }));   // race: which hero model, look: what they wear (chars.js)
 export function tickFake(dt, zone = 'town') {
   fakeTimer += dt;
   const now = Date.now();
@@ -739,9 +759,9 @@ export function tickFake(dt, zone = 'town') {
     const cls = m.cls || who?.cls, race = m.race || who?.race;
     if (!Object.hasOwn(CLASSES, cls)) continue;
     real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
-      look: m.look || null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true });
+      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true });
   }
-  const fakes = real.length ? [] : FAKE.map((f, i) => {
+  const fakes = real.length ? [] : FAKE.slice(0, 3).map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;
     return { ...f, x: Math.cos(a) * (9 + i * 3), z: 4 + Math.sin(a * 1.3) * (6 + i), face: a + Math.PI / 2, zone: 'town' };
   });

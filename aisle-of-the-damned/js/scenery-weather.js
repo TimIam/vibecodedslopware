@@ -40,8 +40,11 @@ const WRAP = /* glsl */`
     vec2 c = uCenter.xz - uBox.xz * 0.5; p.xz = mod(p.xz - c, uBox.xz) + c; p.y = mod(p.y, uBox.y);
     return p;
   }
+  // a metre through a lens is so many times a metre from above (the view counts as 22 m high there: camrig.js); right in front of the eye there is nothing
+  float lens(vec4 c){ return projectionMatrix[3][3] > 0.5 ? 1.0 : 11.0 * projectionMatrix[1][1] / max(0.4, c.w); }
+  float close(vec4 c){ return projectionMatrix[3][3] > 0.5 ? 1.0 : smoothstep(0.5, 1.8, c.w) * (1.0 - smoothstep(26.0, 40.0, c.w)); }
   // thin over the middle of the view, where the hero is
-  float clearOf(vec4 clip, vec2 aspect){ return mix(0.25, 1.0, smoothstep(0.12, 0.55, length(clip.xy * aspect))); }`;
+  float clearOf(vec4 clip, vec2 aspect){ return close(clip) * mix(projectionMatrix[3][3] > 0.5 ? 0.25 : 0.6, 1.0, smoothstep(0.12, 0.55, length(clip.xy / clip.w * aspect))); }`;
 const DOT_VERT = /* glsl */`${WRAP}
   uniform float uSize, uPx, uTwinkle; uniform vec2 uAspect; varying float vA; varying vec2 vR;
   void main(){
@@ -53,7 +56,7 @@ const DOT_VERT = /* glsl */`${WRAP}
     float a = uTime * (0.6 + aSeed.x * 1.6) + aSeed.z * 6.28; vR = vec2(a, sin(uTime * (1.4 + aSeed.y) + aSeed.w * 20.0));
     gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
     vA *= clearOf(gl_Position, uAspect);
-    float px = uSize * uPx * s; gl_PointSize = max(px, 1.6); vA *= min(1.0, px / 1.6);
+    float px = min(uSize * uPx * s * lens(gl_Position), 90.0); gl_PointSize = max(px, 1.6); vA *= min(1.0, px / 1.6);
   }`;
 const DOT_FRAG = /* glsl */`
   precision highp float; uniform vec3 uColor; uniform float uAlpha; varying float vA; varying vec2 vR;
@@ -83,8 +86,8 @@ const RAIN_VERT = /* glsl */`${WRAP}
   void main(){
     vec3 p = place(); p.y += uBase;
     vec4 a = projectionMatrix * viewMatrix * vec4(p, 1.0), b = projectionMatrix * viewMatrix * vec4(p - normalize(uVel) * uSize * (0.6 + aSeed.w * 0.8), 1.0);
-    vec2 dir = normalize((b.xy - a.xy) * uAspect), side = vec2(-dir.y, dir.x) / uAspect;
-    vT = position.y; gl_Position = mix(a, b, position.y); gl_Position.xy += side * position.x * max(0.009 * uPx, 0.6) / uLong;            // uLong: half the longer side of the view, in pixels
+    vec2 dir = normalize((b.xy / b.w - a.xy / a.w) * uAspect), side = vec2(-dir.y, dir.x) / uAspect;
+    vT = position.y; gl_Position = mix(a, b, position.y); gl_Position.xy += side * position.x * max(0.009 * uPx * lens(gl_Position), 0.6) / uLong * gl_Position.w;            // uLong: half the longer side of the view, in pixels
     vA = clearOf(a, uAspect) * smoothstep(0.0, 0.6, p.y - uBase) * (0.5 + aSeed.w * 0.5);
   }`;
 const RAIN_FRAG = /* glsl */`precision highp float; uniform vec3 uColor; uniform float uAlpha; varying float vA, vT; void main(){ gl_FragColor = vec4(uColor, uAlpha * vA * (1.0 - vT) * smoothstep(0.0, 0.15, vT + 0.05)); }`;

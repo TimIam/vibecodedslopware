@@ -1,0 +1,35 @@
+<!doctype html><meta charset="utf-8"><title>life studio</title>
+<style>html,body{margin:0;height:100%;background:#8fa6b5;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/build/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<canvas id="c"></canvas>
+<script type="module">
+// A contact sheet of the animals. ?c=<cell>;<cell>;...&cols=3   cell = name:t:az:el:zoom:cx:cy:cz  (cx.. offset the target)
+// name = any key of js/world/lifeZoo.js, t = pose time (0 = rest). &live animates.
+import * as THREE from 'three';
+import { zoo } from '../js/world/lifeZoo.js';
+window.__ready = false;
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.setScissorTest(true);
+const s = new THREE.Scene();
+const env = new THREE.Scene();
+env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){vec3 c=mix(vec3(.75,.85,.95),vec3(.22,.42,.75),smoothstep(0.,.8,p.y));c=mix(vec3(.28,.25,.2),c,smoothstep(-.05,.05,p.y));c+=vec3(9.,8.,6.)*smoothstep(.97,.99,dot(p,normalize(vec3(.5,.7,.5))));gl_FragColor=vec4(c,1.);}' })));
+s.environment = new THREE.PMREMGenerator(r).fromScene(env).texture; s.environmentIntensity = 0.8; s.background = new THREE.Color(q.get('bg') || '#8fa6b5');
+const sun = new THREE.DirectionalLight(0xfff0dc, 3); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); s.add(sun, sun.target);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb9a888, roughness: 1 })); floor.receiveShadow = true; s.add(floor);
+const cells = (q.get('c') || 'gullFly;gull;puffin;heron;dolphin;whale;seal;turtle;ray;gator;crabGhost;morpho').split(';').map(c => { const [name, ...v] = c.split(':'); const d = [0.3, 0.8, 0.2, 1, 0, 0, 0]; return { name, z: zoo(name), v: d.map((x, i) => v[i] === undefined || v[i] === '' ? x : +v[i]) }; });
+const cols = +(q.get('cols') || 3), rows = Math.ceil(cells.length / cols), W = innerWidth / cols, H = innerHeight / rows, cam = new THREE.PerspectiveCamera(28, W / H, 0.005, 300);
+cells.forEach(c => { s.add(c.z.herd.mesh); });
+function draw(time) {
+  cells.forEach(({ z, v }, i) => {
+    const [t, az, el, zoom, cx, cy, cz] = v, d = z.size * 3.3 / zoom, L = z.size * 1.6;
+    cells.forEach(o => { o.z.herd.mesh.visible = false; });
+    z.herd.begin(); z.pose(z.herd, t + time, 0); z.herd.end();
+    sun.position.set(3, 5, 3).multiplyScalar(z.size); Object.assign(sun.shadow.camera, { left: -L, right: L, top: L, bottom: -L, near: 0.01, far: z.size * 14 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = z.size * 0.004;
+    const y = z.cy + cy; cam.position.set(cx + Math.sin(az) * Math.cos(el) * d, y + Math.sin(el) * d, cz + Math.cos(az) * Math.cos(el) * d); cam.lookAt(cx, y, cz);
+    const x0 = (i % cols) * W, y0 = innerHeight - (Math.floor(i / cols) + 1) * H; r.setViewport(x0, y0, W, H); r.setScissor(x0, y0, W, H); r.render(s, cam);
+  });
+}
+draw(0); console.log('LOG tris ' + cells.map(c => c.name + ':' + c.z.herd.geometry.index.count / 3).join(' '));
+if (q.has('live')) r.setAnimationLoop(t => draw(t / 1000));
+window.__ready = true;
+</script>

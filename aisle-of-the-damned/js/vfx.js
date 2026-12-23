@@ -36,6 +36,7 @@ import { createZones } from './vfx-zones.js';
 import { createSkills } from './vfx-skills.js';
 import { createFeel, FEEL } from './vfx-feel.js';
 import { flightTime } from './projectiles.js';
+import { createGroundFx } from './hazards-view.js';
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -124,7 +125,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     f.t += dt;
     const u = f.t / f.dur;
     if (u >= 1) { f.on = false; f.d.style.display = 'none'; return; }
-    _v.set(f.x, f.y, f.z).project(camera);
+    _v.set(f.x, f.y, f.z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) _v.set(-9, -9, 0);      // behind the eye
     const e = 1 - (1 - u) * (1 - u);
     const sx = (_v.x + 1) * 0.5 * innerWidth + f.ox + f.vx * f.t, sy = (1 - _v.y) * 0.5 * innerHeight + f.oy - f.rise * e;
     const s = f.t < 0.07 ? 0.35 + (f.pop - 0.35) * (f.t / 0.07) : f.t < 0.24 ? f.pop + (f.hold - f.pop) * ((f.t - 0.07) / 0.17) : f.hold;
@@ -311,7 +312,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       const f = R.fl;
       light(R, R.tr + R.fr * f, R.tg + R.fg * f, R.tb + R.fb * f);
       R.lit = f > 0.004 || tint > 0.004;
-      R.fl = f > 0.004 ? f * Math.max(0, 1 - dt * 15) - dt * 0.5 : 0;
+      R.fl = f > 0.004 ? Math.max(0, f * Math.max(0, 1 - dt * 15) - dt * 0.5) : 0;      // never below nothing, or the model stays dark after it
     }
     if (R.sqT < R.sqD) {
       const u = R.sqT / R.sqD, k = R.sqA * (1 - u) * Math.cos(u * 10);
@@ -330,7 +331,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
 
   // ---------------------------------------------------------------- effect routines (monsters, pets and anything without its own look)
   const K = { PS, PD, RB, SD, spr, dec, flash, burst, flare, ringB, ringG, sparks, puffs, debris, rise, iconPop, stain, spray, splash, card, chunks, pop: iconPop, dust, after, mark, react, shake, amt, tall, chestY, headY, bodyR, ent, lamp, now: () => now, right: () => _right, rec: id => recs.get(id), zone: (x, z, r, p, c) => ZN.circle(x, z, r, p, c, 0.9, 0.12, now) };
-  const SK = createSkills(K);
+  const SK = createSkills(K), ground = createGroundFx(K, { scene, G, SP, DC });   // what the dungeon floors do (js/hazards-view.js)
   const UC = {};   // the "use" context handed to a skill's look (reused)
   function useCtx(src, tgt, ab, st) {
     const u = UC; u.src = src; u.tgt = tgt && tgt !== src ? tgt : null; u.ab = ab; u.st = st; u.x = src.x; u.z = src.z; u.y = chestY(src); u.R = recs.get(src.id); u.T = u.tgt ? recs.get(tgt.id) : null;
@@ -420,7 +421,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     ringG(x, z, r, r * 5 * Math.sqrt(b), 0xfff0d0, 0.4, 0.7); if (PD.n < 200) stain(DC.scorch, x, z, r * 3.4, 0x4a3a44, 3.4, rnd(TAU), 0.7);
     // the soul leaves
     const s = spr(SP.wisp, x, y, z, rs(0.3), 2.6, rs(0.3), 1.2, 0.5 * b, 1.1 * b, 0xe8f8ff, 0x8ab8ff, 0.8, 0.5); PS.drag[s] = 0.6; PS.fin[s] = 0.1; PS.rot[s] = rs(0.3);
-    if (e && e.kind === 'monster' && !e.noLoot && killer != null && hero) {
+    if (e && e.kind === 'monster' && !e.noLoot && !e.def?.livestock && killer != null && hero) {
       debris(x, y, z, boss ? 14 : champ ? 6 : 3, SP.coin, COL.gold, 3.2, 0.24, 1);
       if (nearHero(x, z, 30)) for (let k = 0, n = boss ? 9 : qk < 0.6 || pile ? 2 : 4; k < n; k++) orb(x + rs(0.5), y + rs(0.4), z + rs(0.5), hero, 0.35 + k * 0.06);
     }
@@ -574,6 +575,9 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     expired_goods: (x, y, z) => { puffs(x, y, z, 2, 0xa8cc38, 1, 0.7, 0.4, 0.8, 0.8); spray(x, y, z, 0, 0, 2, 0xb8d84a, 2, 0.13); },
     late_fee: (x, y, z, t) => { const i = spr(SP.coin, x, y * 1.4, z, rs(0.6), 3.4, rs(0.6), 0.6, 0.42, 0.34, 0xffffff, COL.gold, 1, 0); PS.grav[i] = -8; PS.vr[i] = 9; splash(x, y, z, 0.8, 0x9a38f0, 0.26); },
     compound_interest: (x, y, z) => { const i = spr(SP.pct, x + rs(0.3), y * 1.3, z, 0, 2, 0, 0.6, 0.35, 0.65, 0xffffff, 0x30d8a0, 1, 0); PS.drag[i] = 2; PS.grow[i] = 5; PS.fin[i] = 0; ringB(x, y, z, 0.3, 1.3, 0x30d8a0, 0.22, 0.7); },
+    ember_burn: (x, y, z) => { const i = spr(SP.fire1, x, y * 0.5, z, 0, 1.4, 0, 0.35, 0.5, 1, 0xff9428, 0xc01806, 1, 0.12); PS.fout[i] = 0.7; },
+    spore_burst: (x, y, z) => puffs(x, y, z, 2, 0x90e8b8, 0.9, 0.7, 0.4, 0.6, 0.7),
+    static_chain: (x, y, z) => sparks(x, y, z, 5, 0xffffff, 0x70b8ff, 4, 0.08, 0.3),
     burn: (x, y, z) => { const i = spr(SP.fire1, x, y, z, 0, 1.4, 0, 0.4, 0.7, 1.4, 0xff9428, 0xc01806, 1, 0.12); PS.fout[i] = 0.7; },
   };
   function onHeal(ev, late) {
@@ -840,6 +844,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     switch (ev.type) {
       case 'fn': rel = ev.rel; ev.fn(); break;
       case 'dmg': onDmg(ev, late); break;
+      case 'ground': ground.event(ev); break;
       case 'heal': onHeal(ev, late); break;
       case 'cc': onCC(ev, late); break;
       case 'ccEnd': onCCEnd(ev); break;
@@ -1062,7 +1067,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
           if (slN) flushBadges(x, hy + (cc && (visibleEffect(cc.mez)) ? 1.15 : 0.55) + 0.04 * Math.sin(now * 5 + e.id), z, bk);
           if (e.stealthed && tick(6)) { const i = spr(SP.smokeB, x + rs(0.4), rnd(0.1, cy), z + rs(0.4), 0, 0.4, 0, 0.8, 0.5, 1.1, 0x6a5a90, 0x2a2438, 0.6, 0); PS.rot[i] = rnd(TAU); }
           if (e.kind === 'monster') {
-            if (e.boss || e.grubb) PD.immFlat(DC.ring, x, 0.057, z, br * 3.6, br * 3.6, now * 0.25, 0xffa040, 0.6, 0.3);
+            if (e.boss || e.grubb) PD.immFlat(DC.ring, x, 0.057, z, br * 3.6, br * 3.6, now * 0.25, 0xffa040, G.floor?.gc && !e.casting && !ZT.list.length ? 0.34 : 0.6, 0.3);      // (in the Grand Closing's atrium it is quiet until a blow is announced)
             else if (e.champion) PD.immFlat(DC.ring, x, 0.057, z, br * 3.8, br * 3.8, now * 0.3, 0x6aa8ff, 0.65, 0.3);
             if (e.fleeT > 0 && tick(8)) { const i = spr(SP.drop, x + rs(0.3), hy - 0.3, z + rs(0.3), rs(1.5), 2.5, rs(1.5), 0.5, 0.18, 0.12, 0xb8e0ff, 0xb8e0ff, 1, 0); PS.grav[i] = -12; }
           }
@@ -1174,7 +1179,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     const mv = G.moveTo;
     if (mv !== lastMove) { lastMove = mv; if (mv && !mv.follow && !G.pending && worldAge > 0.2) { const i = ringG(mv.x, mv.z, 1.7, 0.4, 0xc8ffa8, 0.32, 0.95, DC.ring); PD.grow[i] = 1; const j = dec(DC.arrows, mv.x, mv.z, 0.32, 2.2, 0.9, 0xc8ffa8, 0xc8ffa8, 0.9, 0.15); PD.grow[j] = 1; } }
     // running dust under the hero
-    if (hero.alive && hero.moving && !hero.stealthed) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
+    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
   }
   const HZN = new WeakMap();
   const MUSH = [0xffd8a0, 0xc8a0ff, 0x90ffc0, 0xff9a50, 0x90dcff];     // a mushroom patch glints by its tier
@@ -1205,7 +1210,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const api = {
     manual: false, pools: { PS, PD, RB, SD, ZN },
     advance(s) { queued += s; },
-    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
+    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },
     // true while the simulation should hold for a hit (the renderer and the effects keep running)
     hitstop(dt) { return feel.hold(dt); },
@@ -1217,7 +1222,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       feel.step(dt);
       if (!feel.sx && !feel.sy && !feel.wx && !feel.wz) { shakeOff.set(0, 0, 0); return; }
       // the feel is in shares of the view height, so a hit moves the picture the same number of pixels at any zoom
-      const H = camera.isOrthographicCamera ? (camera.top - camera.bottom) / (camera.zoom || 1) : 14;
+      const H = camera.isOrthographicCamera ? (camera.top - camera.bottom) / (camera.zoom || 1) : Math.hypot(camera.position.x - (hero?.x ?? 0), camera.position.z - (hero?.z ?? 0)) < 1 ? 2.6 : 6.5;      // from the ground: metres in view where the hero is
       _right.set(1, 0, 0).applyQuaternion(camera.quaternion); _up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       shakeOff.copy(_right).multiplyScalar(feel.sx * H).addScaledVector(_up, feel.sy * H);   // the rattle, in screen axes
       shakeOff.x += feel.wx * H; shakeOff.z += feel.wz * H;                                  // the kick, along the blow
@@ -1270,7 +1275,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       dangers();
       statuses(dt);
       lootFx(dt);
-      worldFx(dt);
+      worldFx(dt); ground.frame(dt);
       PD.upload(); PS.upload(); RB.upload(); SD.upload(); ZN.upload();
       for (let n = 0; n < FT.length; n++) if (FT[n].on) stepFloater(FT[n], dt);
       // the screen

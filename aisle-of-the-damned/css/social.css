@@ -1,0 +1,53 @@
+/* Aisle of the Damned: the social window, the invite cards and the menu on a player (js/ui-social.js), and the chat channels. Loaded after game.css. */
+#panel-party { width: 500px; max-width: calc(100vw / var(--ui) - 16px); box-sizing: border-box; top: 11%; }
+#partyboard.busy { opacity: .7; }
+.stabs { display: flex; gap: 4px; margin-bottom: 10px; }
+.stabs button { flex: 1; padding: 8px 6px; }
+.stabs button.on { color: #2a1404; background: linear-gradient(#fff3b4, #f0c04a); text-shadow: none; box-shadow: inset 0 0 0 1px #fff8, 0 0 0 1px #2a1a08; }
+#partyboard small { display: block; font-size: 11px; color: var(--dim); }
+#partyboard table.list { margin-bottom: 8px; }
+#partyboard table.list td:last-child { white-space: nowrap; }
+#partyboard table.list td:last-child:not(:only-child) { color: var(--dim); }
+#partyboard table.list button:not(.pname) { padding: 5px 9px; margin-left: 4px; }
+#partyboard tr.off { opacity: .62; }
+.pname { font: 700 13.5px/1.2 var(--f-ui); color: var(--head); }
+#partyboard button.pname { min-width: 0; padding: 2px 0; margin: 0; border: 0; background: none; box-shadow: none; text-shadow: none; text-align: left; text-transform: none; letter-spacing: 0; text-decoration: underline dotted 1px; text-underline-offset: 3px; }
+#partyboard button.pname:hover { color: #1557b4; background: none; }
+.crown { margin-left: 7px; padding: 1px 6px 2px; border-radius: 8px; font: 700 10px/1.2 var(--f-cond); letter-spacing: .8px; text-transform: uppercase; color: #3a2404; background: #f0c04a; }
+.sform { display: flex; gap: 6px; margin: 2px 0 10px; }
+.sform input { flex: 1; min-width: 0; padding: 7px 9px; border: 0; border-radius: 5px; font: 600 13px/1.2 var(--f-ui); color: #2c2117; background: #fffdf4; box-shadow: inset 0 0 0 1px #a8803a, inset 0 1px 3px #0003; user-select: text; cursor: text; }
+.sform input::placeholder { color: #6f6248; }
+.sform input:focus-visible { outline: 2px solid #1557b4; outline-offset: 0; }
+.sform .tag { flex: 0 0 74px; text-transform: uppercase; }
+.snote { margin: 2px 0 10px; font-size: 12px; line-height: 1.4; color: var(--body); }
+.syhead { display: flex; align-items: baseline; gap: 8px; font: 700 20px/1.2 var(--f-title); color: var(--head); } .syhead span { font: 700 14px/1 var(--f-cond); color: var(--head2); }
+.notice { margin: 6px 0 9px; padding: 8px 11px; border-left: 4px solid var(--aw); background: var(--well); color: var(--body); overflow-wrap: anywhere; }
+.soffer { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; padding: 9px 11px; border-radius: 6px; background: linear-gradient(#fff3b4, #ffd95e); color: #2c2117; } .soffer span { flex: 1; }
+.sledger { list-style: none; margin: 0 0 9px; padding: 0; max-height: 96px; overflow-y: auto; font-size: 12px; } .sledger li { display: flex; justify-content: space-between; padding: 2px 8px; border-bottom: 1px solid var(--rule); color: var(--body); } .sledger .in { color: var(--yes); } .sledger .out { color: var(--no); }
+
+#invites { position: absolute; left: 50%; top: 128px; width: 400px; max-width: calc(100% - 16px); transform: translateX(-50%); display: grid; gap: 7px; z-index: 6; }
+#invites:empty { display: none; }
+.inv { position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 10px 12px 13px; overflow: hidden; border-radius: 9px; pointer-events: auto; color: #2c2117;
+  background: linear-gradient(#fff8dc, #f2dfa8); box-shadow: 0 0 0 1px #2a1c10, inset 0 0 0 2px #fff9, 0 6px 18px #000a; animation: panelin .2s ease-out; }
+.inv > i { width: 38px; height: 38px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px #000, 0 0 0 2px #d9c89a; } .inv svg { display: block; width: 100%; height: 100%; }
+.inv p { margin: 0; font: 500 13.5px/1.3 var(--f-ui); text-shadow: none; overflow-wrap: anywhere; } .inv small { display: block; font-size: 11.5px; color: #5e4f3c; }
+.inv > s { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: #1b6b52; transform-origin: 0 50%; animation: invtime linear forwards; }
+@keyframes invtime { to { transform: scaleX(0); } }
+.cq.k-invite { --k: #1557b4; }
+
+#pmenu { position: fixed; z-index: 28; zoom: var(--ui); min-width: 190px; padding: 5px; border-radius: 9px; background: linear-gradient(#22352e, #14211c); box-shadow: 0 0 0 1px #04110d, inset 0 0 0 1px #6fb39a66, 0 10px 26px #000c; }
+#pmenu[hidden] { display: none; }
+#pmenu button { display: block; width: 100%; margin: 0; padding: 8px 11px; border: 0; border-radius: 5px; background: none; box-shadow: none; text-align: left; font: 600 13px/1.1 var(--f-ui); color: #f7efd8; text-transform: none; letter-spacing: 0; }
+#pmenu button:hover, #pmenu button:focus-visible { background: #2f6b56; color: #fff; outline: none; }
+.pm-head { display: flex; gap: 9px; align-items: center; padding: 5px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid #ffffff22; } .pm-head i { width: 30px; height: 30px; border-radius: 5px; overflow: hidden; } .pm-head svg { display: block; width: 100%; height: 100%; } .pm-head b, .pm-head small { display: block; color: #ffe9b4; } .pm-head small { margin-top: 2px; color: #c3cdbd; font-size: 11.5px; }
+
+/* chat channels, and names you can click */
+#log .whisper { color: #ffb0ee; } #log .syndicate { color: #8df0a0; } #log .zone { color: #ffd9a0; } #log .trade { color: #a8e4ff; }
+#log b[data-name] { pointer-events: auto; cursor: var(--cur-act); } #log b[data-name]:hover { text-decoration: underline; }
+#chat[data-f="chat"] #log div:is(.whisper, .syndicate, .zone, .trade) { display: block; }
+#chatbar .chan { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chatbar .chan.whisper { color: #ffb0ee; box-shadow: inset 0 0 0 1px #a85a98; } #chatbar .chan.syndicate { color: #8df0a0; box-shadow: inset 0 0 0 1px #4a9a5a; } #chatbar .chan.zone { color: #ffd9a0; box-shadow: inset 0 0 0 1px #a87a40; } #chatbar .chan.trade { color: #a8e4ff; box-shadow: inset 0 0 0 1px #4a8aa8; }
+#chat .tabs b.unread { color: #ffb0ee; box-shadow: inset 0 0 0 1px #ffb0ee; }
+/* a real group member on the party frames */
+#party .frame.friend .mini { box-shadow: 0 0 0 2px #7fd0ff; } #party .frame.away { opacity: .55; }
+.lbl .tag { font-weight: 600; color: #a8f0b4; }

@@ -318,9 +318,9 @@ The First Market's emergency larder, under the orchard crypt in the Shrinking Ma
 
 Vane Consolidated Lot 1, in the Cogspire foothills. Vane's forklift has grown wings, and the warehouse has been burning since.
 
-- **The Loading Dock**: 3 Warehouse Imp + 1 Vane Night Crew. Boss: Kindling Foreman Skorch
-- **The Pallet Maze**: 2 Pallet Golem; 3 Ember Whelp + 1 Vane Night Crew. Boss: The Pallet Colossus
-- **The Forklift Bay**: 2 Ember Whelp + 1 Pallet Golem. Boss: The Forklift Wyrm
+- **The Loading Dock**: 3 Warehouse Imp + 1 Vane Night Crew; 2 Ember Hound. Boss: Kindling Foreman Skorch
+- **The Pallet Maze**: 2 Slag Golem; 2 Ember Hound + 1 Vane Night Crew; 3 Ember Whelp + 1 Vane Night Crew. Boss: The Pallet Colossus
+- **The Forklift Bay**: 2 Ember Whelp + 1 Slag Golem; 2 Ember Hound + 2 Warehouse Imp. Boss: The Forklift Wyrm
 
 **Kindling Foreman Skorch** (`kindling_foreman`, HP 59875, enrage 270 s)
 
@@ -332,7 +332,7 @@ Vane Consolidated Lot 1, in the Cogspire foothills. Vane's forklift has grown wi
 
 - *Crush* [tank]: A huge hit that needs a tank cooldown every third swing.
 - *Avalanche of Crates* [healer]: Falling crates hit random players hard.
-- *Shed Pallets* [cc]: At 50% two Pallet Golems break off. No mez: stun-lock and root them.
+- *Shed Pallets* [cc]: At 50% two Slag Golems break off. No mez: stun-lock and root them.
 
 **The Forklift Wyrm** (`boss_forklift_wyrm`, HP 79834, enrage 360 s)
 

@@ -1,0 +1,12 @@
+# Brick pillar between two wheelie bins. Everything stays inside 2.1 x 0.76.
+pillar = bv(0.64,0.68,1.30,0.02) | move(0,0,0.63) | mat("srf_brick", color=(0.60,0.28,0.20))
+cap = bb(0.68,0.74,0.08,0.02) | move(0,0,1.31) | mat("srf_paint", color=(0.70,0.67,0.61))
+def bin()=loft([(0.02,[(-0.27,-0.28),(0.27,-0.28),(0.27,0.27),(-0.27,0.27)]),(0.90,[(-0.325,-0.35),(0.325,-0.35),(0.325,0.31),(-0.325,0.31)])]) | bevel(vertical,0.05)
+bing = bin() | move(-0.70,0,0) | mat("srf_plastic", color=(0.16,0.42,0.25))
+binb = bin() | move(0.70,0,0) | mat("srf_plastic", color=(0.14,0.33,0.60))
+rimg = bb(0.69,0.70,0.06,0.015) | move(-0.70,-0.02,0.88) | mat("srf_plastic", color=(0.14,0.38,0.22))
+rimb = bb(0.69,0.70,0.06,0.015) | move(0.70,-0.02,0.88) | mat("srf_plastic", color=(0.12,0.30,0.55))
+lidg = bb(0.69,0.72,0.05,0.02) | move(0,-0.36,0) | rot(-9,0,0) | move(-0.70,0.34,0.925) | mat("srf_plastic", color=(0.18,0.47,0.28))
+lidb = bb(0.69,0.72,0.05,0.02) | move(0,-0.36,0) | rot(-7,0,0) | move(0.70,0.34,0.925) | mat("srf_plastic", color=(0.16,0.37,0.66))
+hinge = rodx(0.022,0.56,7) | move(-0.70,0.352,0.90) | add(rodx(0.022,0.56,7), at=(0.70,0.352,0.90)) | mat("srf_plastic", color=(0.10,0.11,0.12))
+wheels = cyl(0.10,0.05,segs=10,axis=x) | move(0.41,0.27,0.10) | add(cyl(0.10,0.05,segs=10,axis=x), at=(0.99,0.27,0.10)) | add(cyl(0.10,0.05,segs=10,axis=x), at=(-0.41,0.27,0.10)) | add(cyl(0.10,0.05,segs=10,axis=x), at=(-0.99,0.27,0.10)) | mat("srf_plastic", color=(0.10,0.10,0.11))

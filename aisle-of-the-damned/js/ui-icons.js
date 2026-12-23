@@ -456,8 +456,8 @@ const PROF = {
 export function profIcon(id) { const p = PROF[id] || ['slate', g.gear('gold')]; return Art.onTile(p[0], 'mark', Art.PROF_MARK[id] || id) || tile(p[0], p[1]); }
 const FIX = { fix_shelf: ['crate', g.shelf], fix_fridge: ['frost', g.fridge], fix_bin: ['forest', g.bin], fix_armor_rack: ['slate', g.rack], fix_checkout: ['amber', g.register] };
 export function fixtureIcon(type) { const p = FIX[type] || ['crate', g.crate]; return Art.onTile(p[0], 'mark', Art.FIX_MARK[type] || 'crate') || tile(p[0], p[1]); }
-const MENU = { bag: g.backpack, char: g.helm('steel'), quests: g.scroll + txt('!', 0, 7, 17, '#c8323a'), map: g.map, craft: g.anvil, help: g.keycap, settings: g.gear('gold'), hire: g.person, ledger: g.receipt, open: g.sign, coin: g.coin, lock: g.lock, pve: g.shield, pvp: g.swords, skull: g.skull, heart: g.heart, scroll: g.scroll, cart: g.cart, pricetag: g.pricetag };
-export function menuIcon(name) { return Art.bareMark(Art.MENU_MARK[name] || 'question') || bare(MENU[name] || g.question); }
+const MENU = { bag: g.backpack, char: g.helm('steel'), quests: g.scroll + txt('!', 0, 7, 17, '#c8323a'), map: g.map, craft: g.anvil, help: g.keycap, settings: g.gear('gold'), hire: g.person, party: g.person, ledger: g.receipt, open: g.sign, coin: g.coin, lock: g.lock, pve: g.shield, pvp: g.swords, skull: g.skull, heart: g.heart, scroll: g.scroll, cart: g.cart, pricetag: g.pricetag };
+export function menuIcon(name) { return (name === 'party' && Art.pairMark('person')) || Art.bareMark(Art.MENU_MARK[name] || 'question') || bare(MENU[name] || g.question); }
 // customer reactions to a price (drawn, so they match on every machine)
 const FACE = (fill, eyes, mouth, extra = '') => C(fill, 0, 0, 14.6) + eyes + mouth + extra + HL('M-11-4Q-9-11-2-12.6Q-7-9-8.6-3Z', 0.5);
 const DOTS = C(INK, -5, -4, 1.9, NS) + C(INK, 5, -4, 1.9, NS);

@@ -204,7 +204,7 @@ class Model:
             return float(tint)
         if any(max(abs(col[i] - k[i]) for i in range(3)) < 1e-4 for k in self.keep_cols):
             return 0.0
-        return 0.0 if mat in ('metal', 'glow', 'ember', 'lamp') else 1.0
+        return 0.0 if mat in ('metal', 'glow', 'ember', 'lamp', 'fire', 'lava', 'jet', 'smoke') else 1.0
 
     # ---- skeleton
     def bone(self, name, head, parent='root'):
@@ -801,6 +801,9 @@ GLOW_BASE = {'glow': 0.14, 'ember': 0.5, 'lamp': 0.22}       # how much of the c
 # itself, so in a dark dungeon it is the brightest, fully coloured thing in the room, and in daylight the lit
 # paint under it tips it over into a soft halo. 'glow' on a surface that size tone-maps to a pale blob in
 # daylight; 'ember' is paint that never goes dark and does not read as a light at all in the dark.
+# lit by their own vertex paint, whatever the colours, one material each (js/fire-mat.js, js/ember-mat.js): paint them with 'vc'
+PAINTED = ('fire', 'lava', 'jet', 'smoke')
+GLOW_PEAK.update({k: 0.8 for k in PAINTED}); GLOW_BASE.update({k: 1.0 for k in PAINTED})
 GLOW_SAT = 1.45                                  # ACES desaturates brights: push the hue out first
 
 
@@ -1234,6 +1237,7 @@ def _ground(m, verts, wts, fps=30):
             Z, R = zrows(poses[f])
             dz = {}                                                   # world z shift per bone (carries its subtree)
             low = low_of(Z)
+            pf = floor if cname != 'death' or getattr(m, 'death_floor', None) is None else floor + (m.death_floor - floor) * seg(f / (nfr - 1), 0.25, 0.6)      # m.death_floor: how high its remains lie, for a model that asks
             worst = min(worst, low - floor)
             if plant and low > stand:
                 dz['root'] = stand - low; Z[3, :] += dz['root']
@@ -1242,8 +1246,8 @@ def _ground(m, verts, wts, fps=30):
                     continue
                 lb = low_of(Z, own[b])
                 d = 0.0
-                if lb < floor:
-                    d = floor - lb
+                if lb < pf:
+                    d = pf - lb
                 elif b in passive and lb > rest_b[b] + 0.002:
                     d = -min(lb - rest_b[b], 0.6 * max(0.05, m.bones[b][0].z - rest_low))
                 if d:

@@ -1,0 +1,21 @@
+# Lift station: concrete foot, riveted steel pier, and the frame the drive-house sits on. The rope leaves along +X.
+def quad(a)=[(-a,-a),(a,-a),(a,a),(-a,a)]
+foot = loft([(-0.35,quad(0.83)),(0.46,quad(0.80)),(0.56,quad(0.74))]) | bevel(vertical,0.05) | mat("srf_stone", color=(0.60,0.59,0.57))
+core = box(1.42,1.42,3.10) | move(0,0,3.12) | mat("srf_paint", color=(0.66,0.13,0.12))
+_l = box(0.25,0.25,3.06) | cut(box(0.25,0.25,3.2), at=(-0.045,-0.045,0)) | bevel(vertical,0.008)
+ang1 = _l | move(0.665,0.665,3.12) | mat("srf_paint", color=(0.72,0.15,0.13))
+ang2 = _l | rot(0,0,90) | move(-0.665,0.665,3.12) | mat("srf_paint", color=(0.72,0.15,0.13))
+ang3 = _l | rot(0,0,180) | move(-0.665,-0.665,3.12) | mat("srf_paint", color=(0.72,0.15,0.13))
+ang4 = _l | rot(0,0,270) | move(0.665,-0.665,3.12) | mat("srf_paint", color=(0.72,0.15,0.13))
+def band(h)=box(1.60,1.60,h) | bevel(all,0.018)
+band1 = band(0.14) | move(0,0,1.72) | mat("srf_paint", color=(0.70,0.15,0.13))
+band2 = band(0.20) | move(0,0,3.16) | mat("srf_paint", color=(0.70,0.15,0.13))
+cap = band(0.10) | move(0,0,4.75) | mat("srf_paint", color=(0.70,0.15,0.13))
+capneck = loft([(4.44,quad(0.72)),(4.70,quad(0.79))]) | mat("srf_paint", color=(0.62,0.12,0.11))
+axle = cyl(0.25,1.30,segs=20) | move(0,0,5.32) | mat("srf_paint", color=(0.60,0.62,0.64))
+# deck: a channel frame with pockets, seen from right below
+_deck = box(3.40,2.70,0.15) | bevel(all,0.02)
+_pk = box(0.90,1.02,0.10)
+deck = _deck | cut(_pk, at=[(-1.09,-0.62,-0.07),(-1.09,0.62,-0.07),(1.09,-0.62,-0.07),(1.09,0.62,-0.07),(0,-0.86,-0.07),(0,0.86,-0.07)]) | move(0,0,5.925) | mat("srf_paint", color=(0.68,0.14,0.12))
+boss = cyl(0.42,0.09,segs=16) | move(0,0,5.90) | mat("srf_paint", color=(0.34,0.35,0.37))
+body = box(2.96,2.24,0.62) | bevel(vertical,0.10) | move(-0.02,0,6.28) | mat("srf_paint", color=(0.66,0.14,0.12))

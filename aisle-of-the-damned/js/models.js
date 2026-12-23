@@ -6,11 +6,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skelClone } from 'three/addons/utils/SkeletonUtils.js';
 import { isChar, attachChar } from './chars.js';   // heroes, staff, customers: skinned, posed at run time
 import { dressScene } from './surfaces.js';        // srf_* / srfw_* materials: the shared material library
+import { dressFire } from './fire-mat.js';          // 'fire' materials: flames and hot iron that burn by their paint
+import { dressGlow } from './mon-glow.js';        // 'glowv' lights and skins lit from inside (the Fungal Deeps' mushroom people)
+import { dressSkins } from './boss-skins.js';         // crumpled foil, glowing brine: two bosses' own materials
+import { dressEmber } from './ember-mat.js';        // 'lava' and 'jet': setting slag, gas flames
+import { dressSoul } from './soul-light.js';          // the see-through ghosts and flames of the Bone Pantry
 import { dress as dressLabels } from './shop-labels.js';
+import { dressIce } from './mon-ice.js';           // clear ice, and light that runs through it (the Freezer Aisle's monsters)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { watch, isOut, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
+import { watch, pace, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
 import * as Warm from './warm.js';                          // shaders ready before they are drawn
-import { loadAtlas } from './scenery-scatter.js';
 
 const BASE = new URL('../assets/blockout/', import.meta.url).href;
 // name -> { url, scale, rotY, show(meshName) } for models that live elsewhere.
@@ -45,23 +50,6 @@ function floatBones(geo) {
 
 function load(name) {
   if (cache.has(name)) return cache.get(name);
-  // Livestock use the original pasture models, now with individual targets,
-  // shadows, portraits and lifetimes instead of static scenery instances.
-  if (name === 'cow' || name === 'sheep') {
-    const model = loadAtlas().then(parts => {
-      const scene = new THREE.Group();
-      for (const part of parts.get(name) || []) {
-        const mesh = new THREE.Mesh(keep(part.geometry), part.material);
-        mesh.castShadow = mesh.receiveShadow = true;
-        scene.add(mesh);
-      }
-      const ok = scene.children.length > 0;
-      (ok ? status.loaded : status.missing).push(name);
-      return { scene, animations: [], ok };
-    });
-    cache.set(name, model);
-    return model;
-  }
   const o = OVERRIDES[name];
   const url = o?.url || BASE + name + '.glb';
   const p = new Promise(res => {
@@ -69,7 +57,8 @@ function load(name) {
       if (o?.show) g.scene.traverse(m => { if (m.isMesh) m.visible = o.show(m.name) && (!m.parent || m.parent.isScene || o.show(m.parent.name)); });
       g.scene.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } if (m.geometry) { keep(m.geometry); floatBones(m.geometry); } });   // every instance shares this geometry
       dressLabels(g.scene);                            // printed labels on goods and signs (shop-labels.js)
-      if (!isChar(name)) dressScene(g.scene);          // characters put the surface inside their own shader (chars.js, applySurface)
+      dressFire(g.scene); dressGlow(g.scene); dressSkins(g.scene); dressEmber(g.scene); dressSoul(g.scene);
+      if (!isChar(name)) dressIce(dressScene(g.scene));          // characters put the surface inside their own shader (chars.js, applySurface)
       status.loaded.push(name);
       res({ scene: g.scene, animations: g.animations || [], ok: true });
     }, undefined, () => { status.missing.push(name); res({ scene: null, animations: [], ok: false }); });
@@ -202,7 +191,7 @@ function giveRoom(g, holder, inst, name, lively) {
   const r = box.min.distanceTo(box.max) / 2;
   watch(g, holder, box.getCenter(new THREE.Vector3()), OVERRIDES[name] ? Infinity : lively ? r * 1.5 + 1.5 : r + 0.8, !lively && STILL.test(name));
 }
-const ONCE = new Set(['attack', 'hit', 'death']);   // clips that play through once and hold their last frame
+const ONCE = new Set(['attack', 'hit', 'death', 'drop']);   // clips that play through once and hold their last frame
 
 // Make an instance. Returns a Group right away; the model fills in when loaded.
 // opts: { color, scale, tint, race }. group.userData.play(clipName) plays a clip on animated models.
@@ -227,8 +216,8 @@ export function spawn(name, opts = {}) {
     a.reset().fadeIn(current === clip ? 0 : 0.2).play();
     current = clip;
   };
-  let owed = 0;      // out of the picture, it moves ten times a second instead of every frame
-  g.userData.update = dt => { if (!mixer) return; owed += dt; if (owed < 0.1 && isOut(g)) return; mixer.update(owed); owed = 0; };
+  let owed = 0;      // out of the picture it moves ten times a second instead of every frame, and far off not many more (cull.js pace)
+  g.userData.update = dt => { if (!mixer) return; owed += dt; if (owed < pace(g)) return; mixer.update(owed); owed = 0; };
   const file = heroFile(name, opts.race);
   Warm.loads(1);
   load(file).then(({ scene, animations, ok }) => {

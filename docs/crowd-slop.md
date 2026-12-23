@@ -14,6 +14,12 @@ his own Claude Code (on his subscription, no API key) picks approved ideas up an
 | `tools/crowd/check.mjs` | What Claude runs locally: lists the queue, claims an idea, marks it shipped. |
 | `tools/crowd/dev-backend.mjs`, `tools/crowd.test.mjs` | Local PGlite backend and tests (`npm run test:crowd`). |
 
+## The lightbulb on home page cards
+
+Every card on the home page has a lightbulb ("Submit Idea") linking to `/crowd/?for=<card name>`. The page
+opens the form with the title started as `<card name>: `. Signed-out people are asked to sign in first; the
+name is kept in sessionStorage across the trip to Google. New cards get the button automatically.
+
 ## Lifecycle
 
 `open` (voting) → `approved` (Tim clicked Approve) → `building` (a Claude session claimed it) →

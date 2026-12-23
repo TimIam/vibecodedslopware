@@ -126,7 +126,7 @@ function places(G,city) {
   if (!city?.squares?.length && (z?.city || z?.hub)) add('place',{x:0,z:0},z.city?.name || z.hub);
   for (const p of city?.civic||[]) if (p.w) add('door',p,p.label.split(' (')[0]);
   for (const p of G.market) if (p.trade) add('trader',p,p.role+' · '+p.name);
-  for (const p of z?.camps||[]) add('camp',p,'Monster camp · Lv '+p.members[0].level);
+  for (const p of z?.camps||[]) if (!p.fill) add('camp',p,'Monster camp · Lv '+p.members[0].level);
   return out;
 }
 

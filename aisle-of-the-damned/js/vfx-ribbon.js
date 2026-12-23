@@ -15,7 +15,7 @@ attribute vec4 aCol2; // second colour, fade
 attribute vec4 aP;    // additive, half width, seed, lit
 uniform float uBias;
 varying vec4 vUv4; varying vec4 vCol; varying vec4 vCol2; varying vec4 vP;
-void main() { vUv4 = aUv; vCol = aCol; vCol2 = aCol2; vP = aP; vec4 mv = viewMatrix * vec4(position, 1.0); mv.z += uBias; gl_Position = projectionMatrix * mv; }`;
+void main() { vUv4 = aUv; vCol = aCol; vCol2 = aCol2; vP = aP; vec4 mv = viewMatrix * vec4(position, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z += uBias; else if (mv.z < -0.01) mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; gl_Position = projectionMatrix * mv; }`;
 const FRAG = /* glsl */`
 uniform sampler2D uNoise; uniform vec3 uLight; uniform float uAdd;
 varying vec4 vUv4; varying vec4 vCol; varying vec4 vCol2; varying vec4 vP;
@@ -89,7 +89,7 @@ export function createRibbons({ order = 8 } = {}) {
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, toneMapped: false, fog: false });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.name = 'vfx-ribbons'; mesh.raycast = () => {}; geo.setDrawRange(0, 0);
   const pool = []; for (let i = 0; i < CAP; i++) pool.push({ on: false });
-  let nv = 0, ni = 0, first = false, vx = 0, vy = 0, vz = 1, len = 0, lx = 0, ly = 0, lz = 0;
+  let nv = 0, ni = 0, first = false, vx = 0, vy = 0, vz = 1, lens = false, ex = 0, ey = 0, ez = 0, len = 0, lx = 0, ly = 0, lz = 0;
   const S = { st: 0, r: 1, g: 1, b: 1, a: 1, r2: 1, g2: 1, b2: 1, k: 1, add: 0, hw: 1, seed: 0, lit: 0 };
   const style = (st, c, c2, a, k, add, hw, seed) => { S.st = st; S.r = cR(c); S.g = cG(c); S.b = cB(c); S.r2 = cR(c2); S.g2 = cG(c2); S.b2 = cB(c2); S.a = a; S.k = k; S.add = add; S.hw = hw; S.seed = seed; S.lit = LIT[st]; first = true; len = 0; };
   // one pair of points: a centre and the half-width vector
@@ -108,7 +108,7 @@ export function createRibbons({ order = 8 } = {}) {
     first = false;
   }
   // a point of a camera-facing strip: (dx, dy, dz) is its direction
-  function putB(x, y, z, dx, dy, dz, w, u) { let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const l = Math.hypot(sx, sy, sz) || 1; put(x, y, z, sx / l * w, sy / l * w, sz / l * w, u); }
+  function putB(x, y, z, dx, dy, dz, w, u) { if (lens) { vx = ex - x; vy = ey - y; vz = ez - z; } let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const l = Math.hypot(sx, sy, sz) || 1; put(x, y, z, sx / l * w, sy / l * w, sz / l * w, u); }
   function slot() { let b = pool[0]; for (let i = 0; i < CAP; i++) { const p = pool[i]; if (!p.on) { b = p; break; } if (p.t / p.life > b.t / b.life) b = p; } for (const k in b) if (k !== 'on') b[k] = undefined; b.on = true; b.t = 0; b.seed = Math.random(); return b; }
 
   const api = {
@@ -119,7 +119,7 @@ export function createRibbons({ order = 8 } = {}) {
     arc(o) { const b = slot(); b.kind = 0; b.st = RS.smear; b.c2 = 0xffffff; b.a = 1; b.add = 0; b.life = 0.3; b.sw = 0.42; b.roll = 0; b.y = 1; b.rise = 0; b.delay = 0; Object.assign(b, o); b.t = -b.delay; return b; },
     // a strip from (x0,y0,z0) or entity A to (x1,y1,z1) or entity B; `out` = seconds for the end to fly out
     path(o) { const b = slot(); b.kind = 1; b.st = RS.rope; b.c2 = 0xffffff; b.a = 1; b.add = 0; b.life = 0.5; b.w = 0.08; b.sag = 0; b.wave = 0; b.out = 0; b.y0 = 1; b.y1 = 1; b.delay = 0; b.fade = 0.35; Object.assign(b, o); b.t = -b.delay; return b; },
-    begin(camera) { nv = ni = 0; const e = camera.matrixWorld.elements; vx = e[8]; vy = e[9]; vz = e[10]; },
+    begin(camera) { nv = ni = 0; const e = camera.matrixWorld.elements; vx = e[8]; vy = e[9]; vz = e[10]; lens = !camera.isOrthographicCamera; ex = e[12]; ey = e[13]; ez = e[14]; },
     strand(x0, y0, z0, x1, y1, z1, w, st, c, c2, a, k, add = 0, sag = 0, wave = 0, ph = 0, seed = 0, n = wave ? 28 : 14) {
       style(st, c, c2, a, k, add, w, seed);
       const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l; let ox = 0, oy = 0, oz = 0;
