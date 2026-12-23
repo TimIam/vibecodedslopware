@@ -26,7 +26,7 @@ const LAVA = /* glsl */`
     float gap = sqrt(d2) - sqrt(d1), breath = 0.86 + 0.14 * sin(uEmbT * 1.7 + vEmb.x * 5.0 + vEmb.y * 4.0) + 0.12 * (emN(vEmb * 5.0 + uEmbT * 0.35) - 0.5);
     float wide = mix(0.07, 0.9, smoothstep(0.22, 0.95, hot)) * breath, melt = 1.0 - smoothstep(wide * 0.25, wide, gap);
     vec3 lit = vColor.rgb * mix(vec3(0.85, 0.20, 0.06), vec3(1.25, 1.22, 1.15), melt * melt);
-    totalEmissiveRadiance += lit * mix(0.10 + 0.25 * hot, 1.0, melt) * breath * uHeat;
+    totalEmissiveRadiance += lit * mix(0.03 + 0.24 * hot * hot, 1.0, melt) * breath * uHeat;
     diffuseColor.rgb = mix(vec3(0.045, 0.034, 0.036), vec3(0.02), melt); }`;
 const VIEW = 'abs(dot(normal, isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)))';
 const JET = /* glsl */`
