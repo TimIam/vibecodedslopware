@@ -52,6 +52,28 @@ window.SLOPWARE = {
     }
    ]
   },
+  "hook-line-stranded": {
+   "visits": 0,
+   "prompts": 7,
+   "tokens": 50996294,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T03:12:08-07:00",
+     "note": "a 3D fishing and survival game",
+     "prompts": 6,
+     "tokens": 49969608
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T03:16:28-07:00",
+     "note": "share card and search tags; count cards that have a clip",
+     "prompts": 1,
+     "tokens": 1026686
+    }
+   ]
+  },
   "the-endgame-is-we": {
    "visits": 0,
    "prompts": null,
