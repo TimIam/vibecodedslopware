@@ -1,0 +1,53 @@
+<!doctype html><meta charset="utf-8"><title>audio bench</title>
+<style>body{margin:0;background:#0d1117;color:#cdd6e0;font:12px system-ui}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// Offline audio bench: renders scenes through the real mixer, measures them and draws waveform + spectrogram.
+//   ?set=amb | music | game | sfx | fan      window.__report holds the numbers
+import { createEngine } from '../js/audio/engine.js';
+import { createAmbience } from '../js/audio/ambience.js';
+import { createPlayer, playFanfare, warmFanfares } from '../js/audio/music.js';
+import { SFX } from '../js/audio/audio.js';
+window.__ready = false; window.__report = [];
+const SR = 44100, IDS = ['castaway', 'mangrove', 'frostfang', 'lantern', 'ember', 'open'];
+async function render(sec, fn, space = 'castaway') {
+  const ac = new OfflineAudioContext(2, SR * sec, SR), eng = createEngine(ac, { sync: true });
+  eng.master.gain.value = 1; eng.buses.music.gain.value = 0.93; eng.setSpace(space); await fn(eng, ac); return ac.startRendering();
+}
+const ambience = (id, sec) => async eng => { const a = createAmbience(eng, id, { seed: 5, at: 0, fadeIn: 0.5 }); await a.ready; await new Promise(r => setTimeout(r)); a.schedule(sec); };
+const music = (id, sec, o = {}, x = 0) => async eng => { const p = createPlayer(eng, id, o); p.intensity = x; await p.start({ at: 0.05, fadeIn: 0.05 }); p.schedule(sec); };
+async function kweight(b) { // BS.1770 weighting, gated loudness
+  const ac = new OfflineAudioContext(2, b.length, SR), s = ac.createBufferSource(), a = ac.createBiquadFilter(), h = ac.createBiquadFilter(); s.buffer = b; a.type = 'highshelf'; a.frequency.value = 1500; a.gain.value = 4; h.type = 'highpass'; h.frequency.value = 38; h.Q.value = -6; s.connect(a).connect(h).connect(ac.destination); s.start(); return ac.startRendering();
+}
+async function measure(name, b) {
+  const k = await kweight(b), L = b.getChannelData(0), R = b.getChannelData(1), kl = k.getChannelData(0), kr = k.getChannelData(1), w = SR * 0.4 | 0; let peak = 0, dc = 0, jump = 0, nan = 0, ls = 0, rs = 0;
+  for (let i = 0; i < L.length; i++) { peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); dc += L[i]; if (!isFinite(L[i])) nan++; ls += L[i] ** 2; rs += R[i] ** 2; if (i) jump = Math.max(jump, Math.abs(L[i] - L[i - 1])); }
+  const bl = []; for (let o = 0; o + w <= L.length; o += w / 4 | 0) { let e = 0; for (let i = o; i < o + w; i++) e += kl[i] ** 2 + kr[i] ** 2; bl.push(e / w); }
+  const lu = e => -0.691 + 10 * Math.log10(e + 1e-12), g1 = bl.filter(e => lu(e) > -70), m1 = g1.reduce((a, c) => a + c, 0) / (g1.length || 1), g2 = g1.filter(e => lu(e) > lu(m1) - 10), I = lu(g2.reduce((a, c) => a + c, 0) / (g2.length || 1));
+  const sp = spectrum(L), tot = sp.reduce((a, c) => a + c, 0), band = (lo, hi) => { let e = 0; for (let i = 0; i < sp.length; i++) { const f = i * SR / 2048; if (f >= lo && f < hi) e += sp[i]; } return Math.round(100 * e / tot); };
+  const r = { name, peak: +peak.toFixed(3), dB: +(20 * Math.log10(peak)).toFixed(1), lufs: +I.toFixed(1), loudest: +Math.max(...bl.map(lu)).toFixed(1), low: band(0, 250), mid: band(250, 2000), pres: band(2000, 5000), hi: band(5000, 22050), bal: +(10 * Math.log10(ls / rs)).toFixed(1), jump: +jump.toFixed(2), dc: +(dc / L.length).toFixed(4), nan };
+  window.__report.push(r); return r;
+}
+const N = 2048, win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+function fft(x, o) { const re = new Float32Array(N), im = new Float32Array(N); for (let i = 0, j = 0; i < N; i++) { re[j] = (x[o + i] || 0) * win[i]; let m = N >> 1; while (m >= 1 && j & m) { j ^= m; m >>= 1; } j |= m; } for (let s = 2; s <= N; s *= 2) { const a = -2 * Math.PI / s; for (let k = 0; k < s / 2; k++) { const c = Math.cos(a * k), d = Math.sin(a * k); for (let i = k; i < N; i += s) { const j = i + s / 2, tr = re[j] * c - im[j] * d, ti = re[j] * d + im[j] * c; re[j] = re[i] - tr; im[j] = im[i] - ti; re[i] += tr; im[i] += ti; } } } const p = new Float32Array(N / 2); for (let i = 0; i < N / 2; i++) p[i] = re[i] ** 2 + im[i] ** 2; return p; }
+function spectrum(x) { const s = new Float64Array(N / 2), hop = Math.max(N, x.length / 200 | 0); for (let o = 0; o + N < x.length; o += hop) { const p = fft(x, o); for (let i = 0; i < p.length; i++) s[i] += p[i]; } return s; }
+const cv = document.getElementById('c'), W = 1600; let rows = [];
+function draw() {
+  const cols = rows.length > 8 ? 4 : rows.length > 3 ? 2 : 1, H = Math.floor(900 / Math.ceil(rows.length / cols)), w = W / cols; cv.width = W; cv.height = 900; const g = cv.getContext('2d'); g.fillStyle = '#0d1117'; g.fillRect(0, 0, W, 900);
+  rows.forEach(({ b, r }, n) => { const x0 = (n % cols) * w, y0 = Math.floor(n / cols) * H, x = b.getChannelData(0), wh = Math.min(50, H * 0.25), sh = H - wh - 20, iw = w - 8, img = g.createImageData(iw, sh);
+    for (let i = 0; i < iw; i++) { const p = fft(x, Math.floor(i / iw * (x.length - N))); for (let y = 0; y < sh; y++) { const f = 40 * Math.pow(400, 1 - y / sh), v = Math.max(0, Math.min(1, (10 * Math.log10(p[Math.round(f * N / SR)] + 1e-9) + 50) / 85)), q = (y * iw + i) * 4; img.data[q] = 255 * Math.min(1, v * 1.7 - 0.3); img.data[q + 1] = 255 * v * v * 1.0; img.data[q + 2] = 255 * Math.min(1, 0.1 + v * (1.3 - v)); img.data[q + 3] = 255; } } g.putImageData(img, x0 + 4, y0 + 16 + wh);
+    g.fillStyle = '#7fd1ff'; for (let i = 0; i < iw; i++) { let m = 0; for (let k = i * x.length / iw | 0, e = (i + 1) * x.length / iw | 0; k < e; k += 7) m = Math.max(m, Math.abs(x[k])); g.fillRect(x0 + 4 + i, y0 + 16 + wh / 2 - m * wh / 2, 1, Math.max(1, m * wh)); }
+    g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(`${r.name}  peak ${r.dB} dB  ${r.lufs} LUFS`, x0 + 6, y0 + 12); });
+}
+const add = async (name, sec, fn, space) => { const b = await render(sec, fn, space), r = await measure(name, b); rows.push({ b, r }); };
+const set = new URLSearchParams(location.search).get('set') || 'amb';
+if (set === 'amb') for (const id of IDS) await add('ambience ' + id, 40, ambience(id, 40), id);
+if (set === 'music') for (const id of ['title', ...IDS, 'sail']) await add('music ' + id, 60, music(id, 60, { variation: 0 }), id);
+if (set === 'game') {
+  for (const x of [0.1, 0.5, 1]) await add('fight ' + x, 16, music('fight', 16, { where: 'ember' }, x));
+  for (const x of [0.2, 1]) await add('tournament ' + x, 22, music('tournament', 22, {}, x));
+  await add('worst case: everything', 16, async (eng, ac) => { await ambience('ember', 16)(eng); await music('fight', 16, { where: 'ember' }, 1)(eng); await eng.bank.warm(['splash_big', 'splash', 'snap', 'boom', 'reel_tick']); await warmFanfares(eng, 'ember'); for (let t = 1; t < 8; t += 0.05) eng.voice('reel_tick', { at: t, gain: 0.1 }); for (const t of [3, 3.3, 6]) eng.voice('splash_big', { at: t, gain: 0.62, send: 0.2 }); eng.voice('snap', { at: 6, gain: 0.6 }); eng.voice('boom', { at: 6, gain: 0.3 }); playFanfare(eng, 'legendary', 'ember', 9); }, 'ember');
+}
+if (set === 'sfx') for (const [n, [v, g, send]] of Object.entries(SFX)) await add(n, 1.6, async eng => { await eng.bank.warm([v]); eng.voice(v, { at: 0.02, gain: g, send }); });
+if (set === 'fan') for (const k of ['common', 'uncommon', 'rare', 'legendary', 'junk']) await add('land ' + k, k === 'legendary' ? 8 : 4, async eng => { await warmFanfares(eng, 'castaway'); playFanfare(eng, k, 'castaway', 0.02); });
+draw(); window.__ready = true;
+</script>

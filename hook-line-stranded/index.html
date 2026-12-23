@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Hook, Line &amp; Stranded · Vibe Coded Slopware</title>
+  <meta name="description" content="A 3D fishing adventure. Fish your way off five islands, then build your own boat and take on the big tournaments.">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="/site-nav.js"></script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site navigation">
+  <a class="site-home" href="/">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener">☕ Support<span class="site-long"> my streams</span></a>
+</nav>
+<main id="game">
+  <canvas id="view" aria-label="Fishing game view"></canvas>
+  <div id="ui"></div>
+  <div id="boot"><b>Hook, Line &amp; Stranded</b><span>Filling the ocean…</span></div>
+</main>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+<script type="module" src="./js/boot-title.js"></script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# a winder whittled from a plank, lashed under the pole, wound with string
+wood_board = extrude2d([(-31,-46),(-28,-50),(-16,-47),(-13,-38),(-13,38),(-17,47),(-28,51),(-32,46),(-27,34),(-27,-34)],0-3.2,3.2)|bevel(top_rim,1.1)|bevel(bottom_rim,1.1)|move(0,0,0)|smooth(40)|move(0,0,-18.5)|mat("wood")
+wood_b = extrude2d([(31,-46),(28,-51),(15,-47),(12,-38),(12,38),(16,46),(27,50),(32,45),(26,34),(26,-34)],0-3.4,3.0)|bevel(top_rim,1.1)|bevel(bottom_rim,1.1)|smooth(40)|move(0,0,-18.5)|mat("wood")
+wood_c = box(46,13,6.0)|bevel(all,1.2)|array(2,(0,52,0))|move(0,-26,0)|smooth(40)|move(0,0,-18.5)|mat("wood")
