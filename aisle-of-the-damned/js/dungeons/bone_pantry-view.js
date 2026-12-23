@@ -87,7 +87,7 @@ const MOONLIGHT = /* glsl */`if (uMoonS > 0.0) { vec2 d = vCave.xz - uMoon.xy; v
 // ------------------------------------------------------------------ materials (one of each a dungeon)
 const SURF = { bone: ['bone', 0.68], stone_smooth: ['stone_smooth', 0.92], timber: ['timber', 0.85], brass: ['brass', 0.42], iron: ['iron', 0.55], wax: ['wax', 0.5], leather: ['leather', 0.8] };
 let mats = null;
-// mode: '' stands anywhere | 'xray' opens round the hero (seen from above) | 'lift' lies on the wall's edge | 'cut' sinks with the wall behind it (instanced or per-vertex aN) | 'gone' vanishes with that wall
+// mode: '' stands anywhere | 'xray' opens round the hero (seen from above) | 'lift' lies on the wall's edge | 'cut' sinks with the wall behind it (instanced or per-vertex aN) | 'gone' vanishes with that wall | 'gate' goes thin with the portal it stands round
 function material(ctx, name, mode = '', turn = false) {
   const key = 'bp' + name + mode + (turn ? 't' + turn : ''), had = mats.get(key); if (had) return had;
   const s = SURF[name], o = { key, cut: !!mode }; let m;
@@ -99,6 +99,7 @@ function material(ctx, name, mode = '', turn = false) {
   if (mode === 'gone') o.vertex = '{ float gk = caveCut(aN, cutAt()); transformed.y /= max(gk, 0.01); transformed *= smoothstep(0.45, 0.98, gk); }';
   if (mode === 'lift') o.vertex = '{ float gk = caveCut(aN, cutAt()); transformed.y = transformed.y / max(gk, 0.01) + 4.2 * gk; }';        // rides on the edge of the wall, however tall that stands
   if (mode === 'xray') { o.cut = false; o.fragment = XRAY; }
+  if (mode === 'gate') { o.cut = false; m.transparent = true; }
   if (turn) o.vertex = `#ifdef USE_INSTANCING\n { vec3 io = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vec2 to = uHero.xy - io.xz; float dd = length(to), sc = length(instanceMatrix[0].xyz); vec2 lo = vec2(dot(to, instanceMatrix[0].xz), dot(to, instanceMatrix[2].xz)) / sc;
       float an = clamp(atan(lo.x, max(lo.y, 0.02)), -1.25, 1.25) * smoothstep(7.5, 4.0, dd); an += 0.05 * sin(uTimeC * 0.7 + io.x * 3.0 + io.z * 5.0); float ca = cos(an), sa = sin(an); mat3 ry = mat3(ca, 0.0, -sa, 0.0, 1.0, 0.0, sa, 0.0, ca); ${turn === 'fine' ? 'if (dd >= 4.0)' : 'if (uCut < 0.5 && dd < 4.0)'} transformed *= 0.0; transformed = ry * transformed; vNormal = normalize(normalMatrix * (mat3(instanceMatrix) * (ry * objectNormal)));
       transformed.y += smoothstep(3.2, 1.6, dd) * 0.05 * max(0.0, sin(uTimeC * 26.0 + io.x * 7.0)) * step(0.72, fract(uTimeC * 0.37 + io.x * 1.7 + io.z)); }\n#endif\n` + (o.vertex || '');
@@ -249,9 +250,10 @@ function build(ctx) {
   // ---- the set pieces
   const lampLit = (s, lx, y, lz, q, col, o) => { const [x, z] = place(s, lx, lz); flame(x, y, z, q, col, o); };
   const signs = [], sign = (s, lx, y, lz, w, h, uv, ry = 0) => { const [x, z] = place(s, lx, lz); signs.push([part(print(w, h, uv), 'print'), mx(x, y, z, 0, s.rot + ry, 0), 1]); };
+  const gate = { mats: new Set(), flames: [], k: 1 };      // it stands round the portal and goes thin with it when it would hide the hero (ctx.gates.seen.portal)
   for (const s of setOf('gate')) {                 // where you came in: two tusks and a shop sign
-    const b = bag(root(s)); for (const k of [-1, 1]) b.add(tube([[1.75 * k, 0, 0], [1.95 * k, 1.3, 0], [1.55 * k, 2.7, 0.02], [0.35 * k, 3.62, 0.05]], t => 0.27 * Math.pow(1 - t, 0.62) + 0.015, 'bone', '#9c8661', '#eadcb8', { seg: 14, sides: 9 }), mx()).add('vertebra', mx(1.75 * k, 0.1, 0, -Math.PI / 2, 0, 0, 0.75), 0.8).add('skull_jaw', mx(1.72 * k, 0.32, 0.32, 0, 0, 0.05 * k, 0.42)); b.add('skull_jaw', mx(0, 3.42, 0.16, 0.2, 0, 0, 0.62)); b.add('longbone', along([-1.55, 2.62, 0.06], [1.55, 2.62, 0.06], 1.6)); addBag(b, '', { pts: [s] });
-    const [x, z] = place(s, 0, 0.10); cloths.push({ x, y: 2.6, z, rot: s.rot, n: null, uv: UV.banner(0), w: 1.3, h: 1.3 * 0.92, crop: 0.5 }); for (const k of [-1, 1]) lampLit(s, 1.15 * k, 2.35, 0.1, 0.9, WARM);
+    const b = bag(root(s)); for (const k of [-1, 1]) b.add(tube([[1.75 * k, 0, 0], [1.95 * k, 1.3, 0], [1.55 * k, 2.7, 0.02], [0.35 * k, 3.62, 0.05]], t => 0.27 * Math.pow(1 - t, 0.62) + 0.015, 'bone', '#9c8661', '#eadcb8', { seg: 14, sides: 9 }), mx()).add('vertebra', mx(1.75 * k, 0.1, 0, -Math.PI / 2, 0, 0, 0.75), 0.8).add('skull_jaw', mx(1.72 * k, 0.32, 0.32, 0, 0, 0.05 * k, 0.42)); b.add('skull_jaw', mx(0, 3.42, 0.16, 0.2, 0, 0, 0.62)); b.add('longbone', along([-1.55, 2.62, 0.06], [1.55, 2.62, 0.06], 1.6)); addBag(b, 'gate', { pts: [s] }).forEach(m => gate.mats.add(m.material));
+    const [x, z] = place(s, 0, 0.10); cloths.push({ x, y: 2.6, z, rot: s.rot, n: null, uv: UV.banner(0), w: 1.3, h: 1.3 * 0.92, crop: 0.5, gate: true }); for (const k of [-1, 1]) { gate.flames.push(flames.length); lampLit(s, 1.15 * k, 2.35, 0.1, 0.9, WARM); }
   }
   const drawers = [], till = (s, M, b) => { b.add('till', M.clone().multiply(mx(0, 0, 0, 0, 0, 0, 0.98))); const g = new THREE.Group(); g.matrixAutoUpdate = false; for (const q of PARTS.till_drawer) g.add(new THREE.Mesh(ctx.keep(geometry(q)), material(ctx, q.mat))); ctx.add(g); const W = root(s).multiply(M), p = new THREE.Vector3(0, 0.14, 0.42).applyMatrix4(W); drawers.push({ g, s, M: W, x: p.x, z: p.z, i: flames.length }); flame(p.x, p.y, p.z, 1.6, VIOLET, { kind: 3 }); };
   const into = (b, M) => { const o = { add(n, m, t) { b.add(n, M.clone().multiply(m), t); return o; } }; return o; };       // a bag inside a bag
@@ -303,7 +305,7 @@ function build(ctx) {
   { const g = floor.rooms.filter(n => n.type === 'gulf'), ch = [], cof = []; for (const n of g) for (let k = 0; k < 9; k++) { const x = n.cx + (hash(k, 3) - 0.5) * n.r * 1.4, z = n.cz + (hash(3, k) - 0.5) * n.r * 1.4; if (sample(pit, x, z) > -0.8 || sample(rock, x, z) < 1.5 || floor.bridges.some(b => Math.hypot(b.a[0] + (b.b[0] - b.a[0]) * 0.5 - x, b.a[1] + (b.b[1] - b.a[1]) * 0.5 - z) < 2.6)) continue; const y = 1.4 + hash(k, 8) * 1.8, top = ceilY(x, z); cof.push({ x, y, z, rot: hash(k, 1) * 6, s: 0.95, rz: 0.06 }); ch.push([tube([[x, y + 1.9, z], [x, top, z]], 0.03, 'iron', '#2c2a33', '#2c2a33', { seg: 2, sides: 4 }), mx()]); } if (cof.length) { many('hung', bag().add('coffin', mx()).add('torso', mx(0, 0.72, 0, 0, 0, 0, 0.9)).add('skull_jaw', mx(0, 1.5, 0.05, 0.4, 0, 0.1, 0.34)).parts(), cof, '', { only: group, cast: false }); addMesh(merge(ch, 'iron'), '', { cast: false, only: group }); } }
 
   // the cloths, all in one mesh that sways, and the signs
-  if (cloths.length) { const list = [], N = [], W = []; for (const c of cloths) { const uv = c.crop ? [c.uv[0], c.uv[1] + c.uv[3] * (1 - c.crop), c.uv[2], c.uv[3] * c.crop] : c.uv, g = print(c.w, c.h, uv, { nx: 4, ny: 6, hang: true }); list.push([part(g, 'print'), mx(c.x, c.y, c.z, 0, c.rot, 0), 0.9]); for (let j = 0; j <= 6; j++) for (let i = 0; i <= 4; i++) { N.push(...(c.n || [0, 0])); W.push(j / 6 * (0.5 + c.h * 0.25), c.n ? 1 : 0); } g.dispose(); } clothMesh(ctx, merge(list, 'print'), N, W); }
+  for (const hung of [cloths.filter(c => !c.gate), cloths.filter(c => c.gate)]) if (hung.length) { const list = [], N = [], W = []; for (const c of hung) { const uv = c.crop ? [c.uv[0], c.uv[1] + c.uv[3] * (1 - c.crop), c.uv[2], c.uv[3] * c.crop] : c.uv, g = print(c.w, c.h, uv, { nx: 4, ny: 6, hang: true }); list.push([part(g, 'print'), mx(c.x, c.y, c.z, 0, c.rot, 0), 0.9]); for (let j = 0; j <= 6; j++) for (let i = 0; i <= 4; i++) { N.push(...(c.n || [0, 0])); W.push(j / 6 * (0.5 + c.h * 0.25), c.n ? 1 : 0); } g.dispose(); } const m = clothMesh(ctx, merge(list, 'print'), N, W, hung[0].gate); if (hung[0].gate) gate.mats.add(m); }
   if (signs.length) addMesh(merge(signs, 'print'));
 
   // ---- all the flames in one draw
@@ -313,6 +315,7 @@ function build(ctx) {
     update(dt, { hero, camera, time, above: up }) {
       if (wasUp.v !== up) { wasUp.v = up; for (const o of seen) o.until = time + 0.4; for (const i of ceilingFlames) fx.size(i, up ? 0 : flames[i].s); }
       const hx = hero?.x ?? 0, hz = hero?.z ?? 0; lookFor(up, time, hx, hz, camera.position.x, camera.position.z);
+      const gk = ctx.gates.seen.portal ?? 1; if (gk !== gate.k) { gate.k = gk; for (const m of gate.mats) { m.opacity = gk; m.depthWrite = gk > 0.98; } for (const i of gate.flames) fx.size(i, flames[i].s * gk); }
       if (near && !up && Math.hypot(hx - near.x, hz - near.z) > 0.25) {          // within four metres the skulls that watch you are the finely made ones
         near.x = hx; near.z = hz; let n = 0; for (const it of turning) { const d = Math.hypot(it.x - hx, it.z - hz); if (d >= 4.05 || n >= 44) continue; near.m.setMatrixAt(n, mx(it.x, it.y || 0, it.z, it.rx || 0, it.rot || 0, it.rz || 0, it.s)); near.m.setColorAt(n++, near.c.setScalar(it.tint)); } near.m.count = n; near.m.instanceMatrix.needsUpdate = true; if (near.m.instanceColor) near.m.instanceColor.needsUpdate = true;
       } if (near) near.m.visible = !up && near.m.count > 0;
@@ -405,10 +408,10 @@ function mist(ctx, m, y, dens, dir, sc, spill) {
     float a = ${spill ? 'smoothstep(2.4, 0.0, f.g + n * 1.2) * smoothstep(0.25, 0.7, n) * smoothstep(-0.25, 0.15, f.g)' : 'smoothstep(0.38, 0.78, n) * smoothstep(0.3, -0.5, f.g)'} * ${dens.toFixed(2)}; a *= mix(0.35, 1.0, smoothstep(0.5, 2.0, distance(vW.xz, uHero.xy))) * smoothstep(-0.4, 0.3, f.r);
     vec3 c = mix(vec3(0.20, 0.13, 0.40), vec3(0.58, 0.50, 0.92), n * n * 1.3) * 0.30 + caveLight(vec3(vW.x, 0.4, vW.z), vec3(0.0, 1.0, 0.0)) * 0.12; gl_FragColor = vec4(c, a); }` })); const o = new THREE.Mesh(g, mt); o.renderOrder = 4 + y * 0.1; o.matrixAutoUpdate = false; o.name = 'bone:mist'; ctx.add(o);
 }
-function clothMesh(ctx, q, N, W) {
+function clothMesh(ctx, q, N, W, transparent = false) {
   const g = ctx.keep(geometry(q)); g.setAttribute('aN', new THREE.Float32BufferAttribute(N, 2)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 2));
-  const m = ctx.keep(ctx.lit(new THREE.MeshStandardMaterial({ map: printed(), vertexColors: true, roughness: 0.92, alphaTest: 0.5, side: THREE.DoubleSide }), { key: 'bpcloth', pars: '#ifdef CLOTHV\n attribute vec2 aN, aW;\n#endif', vertex: '{ float k = mix(1.0, smoothstep(0.45, 0.98, caveCut(aN, (modelMatrix * vec4(position, 1.0)).xz)), aW.y); transformed.y = mix(-0.2, transformed.y, k); vec3 on = objectNormal; float t = uTimeC * 1.1 + transformed.x * 0.8 + transformed.z * 0.6; transformed += on * (sin(t + aW.x * 2.6) * 0.09 + sin(t * 2.3 + aW.x * 5.0) * 0.03 + 0.04) * aW.x * k; }' }));
-  const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev(s, r); s.vertexShader = '#define CLOTHV\n' + s.vertexShader; }; const o = new THREE.Mesh(g, m); o.castShadow = false; o.receiveShadow = true; o.frustumCulled = false; o.matrixAutoUpdate = false; o.name = 'bone:cloth'; ctx.add(o);
+  const m = ctx.keep(ctx.lit(new THREE.MeshStandardMaterial({ map: printed(), vertexColors: true, roughness: 0.92, alphaTest: transparent ? 0.06 : 0.5, transparent, side: THREE.DoubleSide }), { key: 'bpcloth', pars: '#ifdef CLOTHV\n attribute vec2 aN, aW;\n#endif', vertex: '{ float k = mix(1.0, smoothstep(0.45, 0.98, caveCut(aN, (modelMatrix * vec4(position, 1.0)).xz)), aW.y); transformed.y = mix(-0.2, transformed.y, k); vec3 on = objectNormal; float t = uTimeC * 1.1 + transformed.x * 0.8 + transformed.z * 0.6; transformed += on * (sin(t + aW.x * 2.6) * 0.09 + sin(t * 2.3 + aW.x * 5.0) * 0.03 + 0.04) * aW.x * k; }' }));
+  const prev = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { prev(s, r); s.vertexShader = '#define CLOTHV\n' + s.vertexShader; }; const o = new THREE.Mesh(g, m); o.castShadow = false; o.receiveShadow = true; o.frustumCulled = false; o.matrixAutoUpdate = false; o.name = 'bone:cloth'; ctx.add(o); return m;
 }
 function sprites(ctx, list) {
   const g = ctx.keep(new THREE.InstancedBufferGeometry()), n = list.length; g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n;

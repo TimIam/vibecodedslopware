@@ -4,7 +4,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import fs
 const three = new URL('../../the-endgame-is-3d/vendor/three/build/', import.meta.url).href, addons = new URL('../../the-endgame-is-3d/vendor/three/examples/jsm/', import.meta.url).href;
 registerHooks({ resolve: (s, c, next) => (s === 'three' ? { url: three + 'three.module.js', shortCircuit: true } : s.startsWith('three/addons/') ? { url: addons + s.slice(13), shortCircuit: true } : next(s, c)) });
 globalThis.innerWidth = 1600; globalThis.innerHeight = 900;
-const THREE = await import('three'), { createRig, MODES } = await import('../js/camrig.js'), { inTheWay, glowGain } = await import('../js/cave-bits.js'), { sink } = await import('../js/cave-view.js'), { CAVE_GLSL } = await import('../js/cave-light.js'), { DUNGEONS } = await import('../js/world.js'), { buildDungeon } = await import('../js/zone.js');
+const THREE = await import('three'), { createRig, MODES } = await import('../js/camrig.js'), { inTheWay, glowGain } = await import('../js/cave-bits.js'), { sink } = await import('../js/cave-view.js'), { CAVE_GLSL, caveMaterial } = await import('../js/cave-light.js'), { DUNGEONS } = await import('../js/world.js'), { buildDungeon } = await import('../js/zone.js');
 
 test('the minimap keeps its shape: the two axes of the world stay square to each other, never mirrored, in all three cameras', () => {
   for (const m of MODES) for (let yaw = 0; yaw < 6.28; yaw += 0.2) {
@@ -41,4 +41,15 @@ test('a rock one can walk round has a top, not a hole: it keeps its height until
 
 test('what is cut for the camera above has no jump in its height where the samples end', () => {
   const src = CAVE_GLSL.slice(CAVE_GLSL.indexOf('float caveCut')); assert.ok(!/lim = 9\.0/.test(src) && /lim = [\d.]+ \* k/.test(src), 'it starts from the line of sight, not from full height');
+});
+
+test('the Grand Closing knows how high its roof hangs over every corner of its grid, however far from any room', async () => {
+  const { ceilY } = await import('../js/dungeons/grand_closing-view.js');
+  for (const seed of [2, 6, 12, 13, 16, 22, 25, 31]) { const f = buildDungeon('raid_grand_closing', seed).floor, { w, h, ox, oz } = f, at = (g, x, z) => g[Math.round((z - oz) * 2) * w + Math.round((x - ox) * 2)];
+    for (let j = 0; j < h; j += 6) for (let i = 0; i < w; i += 6) assert.ok(Number.isFinite(ceilY(f, at, ox + i / 2, oz + j / 2)), seed + ''); for (const i of [0, w - 1]) for (const j of [0, h - 1]) assert.ok(Number.isFinite(ceilY(f, at, ox + i / 2, oz + j / 2)), 'seed ' + seed); }
+});
+
+test('whatever stands in a cave opens where it would hide the hero from above; the ground and the walls do not', () => {
+  const made = o => { const m = caveMaterial(new THREE.MeshStandardMaterial(), o), s = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; m.onBeforeCompile(s, null); return [/hd\.z > 1\.1/.test(s.fragmentShader), m.customProgramCacheKey()]; };
+  const [prop, a] = made({}), [cut, b] = made({ cut: true }), [ground, c] = made({ solid: true }), [wall] = made({ cut: true, cap: true }); assert.deepEqual([prop, cut, ground, wall], [true, true, false, false]); assert.equal(new Set([a, b, c]).size, 3, 'each has a program of its own');
 });

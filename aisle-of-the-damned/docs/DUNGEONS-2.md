@@ -74,7 +74,7 @@ make, or it will not be lit by the lamps**), instances(name, parts, items, { cas
 runs(mesh) (its outline), add, own, keep (freed with the scene), ceilingAt(x, z), kit(name, items), lamps, low (weak machines: use half as much), parts (the base meshes).
 
 Seen two ways: from above (`above`: no ceiling, walls on the camera's side cut down to a kerb) and from the ground (full walls, ceiling). Both must
-look great. Things that hang from the ceiling are hidden or faded from above unless they clearly read as hanging (a few big ones at the back wall are fine).
+look great. From above every cave material opens by itself round the hero where it would hide him (`solid: true` on it: never). Things that hang from the ceiling are hidden or faded from above unless they clearly read as hanging (a few big ones at the back wall are fine).
 Nothing tall may hide the hero from above: keep tall things against walls that face the camera, or give them the cut (`cut: true` with an `aN` attribute).
 
 ### What every cave has by itself, and how to change it
