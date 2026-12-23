@@ -232,6 +232,36 @@ def tiny(m, p, d, s, bone, cap, stem=C('#e8dcc0'), glow=False, w=None):
         for pc in m.pieces[k:]: pc['w'] = [w] * len(pc['v'])
 
 
+def tufts(m, group, n, L, r, flow, region, root, tip, lift=0.35, curl=0.6, droop=(0, 0, -1), spacing=0.07, seed=1, hump=0.55, soft=0.7, mat='srfw_fur', at=None):
+    """A coat of few, fat, curved locks: a raised spine, widest a third of the way out, dark where they root and light at the
+    tip. root / tip: a colour or fn(point). at: a list of points to root them near instead of strewing them."""
+    def run(skins):
+        sk = skins[group]; rnd = random.Random(seed); got = []; v, f, W_, vc, nr = [], [], [], [], []
+        if at is None: order = list(range(len(sk.V))); rnd.shuffle(order)
+        else: order = [min(range(len(sk.V)), key=lambda i, q=V(q): (Vector(sk.V[i]) - q).length) for q in at]
+        for vi in order:
+            if len(got) >= n: break
+            p = Vector(sk.V[vi]); nn = Vector(sk.N[vi])
+            if at is None and (rnd.random() > region(p, nn) or any((q - p).length < spacing for q in got)): continue
+            got.append(p); d = V(flow(p, nn)); d = d - nn * d.dot(nn); d = d.normalized() if d.length > 1e-4 else nn.orthogonal()
+            d = (d + Vector([rnd.uniform(-0.16, 0.16) for _ in range(3)])).normalized(); d = (d * (1 - lift) + nn * lift).normalized(); k = rnd.uniform(0.8, 1.25); LL, rr = L * k, r * rnd.uniform(0.85, 1.2)
+            q = p - nn * r * 0.45; o = len(v); cr, ct = (c(p) if callable(c) else c for c in (root, tip)); wt = sk.wd(sk.W[vi]); sh = rnd.uniform(0.9, 1.1)
+            for i, (t, w) in enumerate(((0.0, 0.78), (0.36, 1.0), (0.72, 0.62), (1.0, 0.0))):
+                side = d.cross(nn).normalized() if d.cross(nn).length > 1e-4 else d.orthogonal(); up_ = side.cross(d).normalized(); c = tuple(x * sh for x in mix(cr, ct, t ** 0.8))
+                if i < 3:
+                    for e, h in ((side, 0), (up_, 1), (-side, 0)):
+                        v.append(q + e * rr * w * (hump if h else 1)); vc.append(c if h else dark(c, 0.8)); nr.append((nn * soft + (e * 0.8 + up_ * 0.35) * (1 - soft)).normalized())
+                else: v.append(q); vc.append(c); nr.append((nn * soft + up_ * (1 - soft)).normalized())
+                d = (d + V(droop) * curl * 0.4).normalized(); q = q + d * LL * (0.36, 0.36, 0.28, 0)[i]
+            W_ += [wt] * 10
+            for a in (0, 1): f += [[o + a, o + a + 1, o + a + 4, o + a + 3], [o + 3 + a, o + 4 + a, o + 7 + a, o + 6 + a], [o + 6 + a, o + 7 + a, o + 9]]
+        for fc in f:
+            a, b_, c_ = v[fc[0]], v[fc[1]], v[fc[2]]
+            if (b_ - a).cross(c_ - a).dot(nr[fc[0]] + nr[fc[1]]) < 0: fc.reverse()
+        if v: pc = dict(v=v, f=f, col=(0.5, 0.5, 0.5), bone='root', mat=mat, fuse=None, thr=180, tint=m.tint, aok=0.45, w=W_, vc=vc, vn=nr); m.pieces.append(pc); m.late.append(pc)
+    m.later(run)
+
+
 # ------------------------------------------------------------------ mon_deep_glowbat
 # Two halves of one toadstool that learned to flap: a bat's outline, fingers and thumb claw, in fly-agaric red. The lamp
 # inside leaks out between the gills underneath, and it flares when the thing screams or folds up to strike.
@@ -239,62 +269,66 @@ def tiny(m, p, d, s, bone, cap, stem=C('#e8dcc0'), glow=False, w=None):
 @model('mon_deep_glowbat', tris=8600, size=0.9)
 def mon_deep_glowbat(m):
     b(m)
-    WINE = C('#3c0a20'); CRIM = C('#a81e30'); HOT = C('#e8622a'); SPOT = C('#f6e6cc'); FUZZ = C('#5e4668'); PALE = C('#a893a6'); IVORY = C('#f6ecd0'); APR = C('#ffb468'); ROOT_ = C('#1c0a20'); BOUNCE = C('#c8683a'); AMB = C('#ff8a2a'); EYE = C('#ff5a24'); EAR = C('#e09048'); INK = C('#170a16'); CLAW = C('#e8d8b8')
+    WINE = C('#4a0a2a'); CRIM = C('#b01c3c'); HOT = C('#e8622a'); SPOT = C('#fff2da'); FUZZ = C('#7c6596'); LILAC = C('#c9b8de'); FROST = C('#eee4f6'); PALE = C('#bba8cc'); IVORY = C('#f6ecd0'); APR = C('#ffb468'); ROOT_ = C('#1c0a20'); BOUNCE = C('#c8683a'); AMB = C('#ff8a2a'); EYE = C('#ff7a1c'); INK = C('#170a16'); CLAW = C('#e8d8b8'); SHADE = C('#46335c')
     m.alias = {GILLM: SKINM}; FM = 'srfw_fur'; O_ = V((0, 0, 1.38)); K = 1.24; B = lambda x, y, z: O_ + (V((x, y, z)) - O_) * K
-    m.bone('body', B(0, 0, 1.34)); m.bone('head', B(0, -0.1, 1.42), 'body'); m.bone('jaw', B(0, -0.17, 1.36), 'head'); m.bone('eyes', B(0, -0.2, 1.475), 'head'); m.bone('earL', B(0.09, -0.08, 1.55), 'head'); m.bone('earR', B(-0.09, -0.08, 1.55), 'head')
+    # the head is a third bigger than the body asks for: from high up the face has to win against the wings
+    HK = 1.3; HC = B(0, -0.1, 1.45); H = lambda x, y, z: HC + (B(x, y, z) - HC) * HK + V((0, -0.05, 0.035)); hr = lambda *r: tuple(q * HK for q in r)
+    m.bone('body', B(0, 0, 1.34)); m.bone('head', B(0, -0.1, 1.42), 'body'); m.bone('jaw', H(0, -0.17, 1.36), 'head'); m.bone('eyes', H(0, -0.2, 1.475), 'head'); m.bone('earL', H(0.09, -0.06, 1.55), 'head'); m.bone('earR', H(-0.09, -0.06, 1.55), 'head')
     m.bone('tail', B(0, 0.14, 1.26), 'body'); m.bone('tail2', B(0, 0.24, 1.14), 'tail'); m.bone('feet', B(0, 0.05, 1.2), 'body')
-    g = m.group('fuzz', voxel=0.0125, tris=1450, smooth=3)
-    m.ell(B(0, 0.05, 1.31), (0.18, 0.235, 0.18), FUZZ, 'body', fuse=g, mat=FM, sub=3); m.ell(B(0, -0.1, 1.45), (0.205, 0.18, 0.175), FUZZ, 'head', fuse=g, mat=FM, sub=3); m.ell(B(0, -0.215, 1.405), (0.105, 0.085, 0.062), PALE, 'head', fuse=g, mat=FM); m.ell(B(0, -0.185, 1.34), (0.09, 0.085, 0.042), PALE, 'jaw', fuse=g, mat=FM)
+    g = m.group('fuzz', voxel=0.0135, tris=1500, smooth=3)
+    m.ell(B(0, 0.05, 1.31), (0.18, 0.235, 0.18), FUZZ, 'body', fuse=g, mat=FM, sub=3); m.ell(H(0, -0.1, 1.45), hr(0.205, 0.18, 0.175), LILAC, 'head', fuse=g, mat=FM, sub=3); m.ell(H(0, -0.215, 1.405), hr(0.105, 0.085, 0.062), FROST, 'head', fuse=g, mat=FM); m.ell(H(0, -0.185, 1.34), hr(0.09, 0.085, 0.042), PALE, 'jaw', fuse=g, mat=FM)
+    for sx in (1, -1): m.ell(H(sx * 0.085, -0.19, 1.545), hr(0.07, 0.05, 0.026), mix(LILAC, FROST, 0.35), 'head', rot=(0, sx * -24, 0), fuse=g, mat=FM)      # brows
     m.tube([B(0, 0.18, 1.27), B(0, 0.26, 1.2), B(0, 0.32, 1.1)], [0.085, 0.06, 0.02], FUZZ, fuse=g, mat=FM, n=8, bones=['tail', 'tail', 'tail2'])
-    m.paint(B(0, -0.08, 1.25), (0.16, 0.18, 0.17), PALE, 0.8, group=g); m.paint(B(0, -0.265, 1.372), (0.11, 0.07, 0.02), INK, 1, 0.6, group=g)
-    m.sculpt(g, s_groove([B(-0.075, -0.225, 1.372), B(-0.04, -0.28, 1.366), B(0.04, -0.28, 1.366), B(0.075, -0.225, 1.372)], 0.022, 0.05)); m.paint(B(0, -0.24, 1.368), (0.125, 0.11, 0.042), INK, 1, 0.8, group=g); m.paint(B(0, -0.2, 1.366), (0.07, 0.07, 0.03), C('#c02a10'), 1, 0.4, group=g)      # a mouth to open: black and deep
-    for sx in (1, -1): m.paint(B(sx * 0.16, -0.06, 1.37), (0.1, 0.2, 0.13), BOUNCE, 0.6, 0.3, group=g); m.paint(B(sx * 0.15, 0.1, 1.27), (0.1, 0.22, 0.12), BOUNCE, 0.6, 0.3, group=g)      # what the wings throw back on cheeks and flanks
-    m.paint(B(0, -0.29, 1.435), (0.045, 0.05, 0.03), INK, 0.9, 0.6, group=g)                                                                    # nose leaf
+    m.paint(B(0, -0.08, 1.23), (0.16, 0.18, 0.15), PALE, 0.8, group=g); m.paint(H(0, -0.265, 1.372), hr(0.11, 0.07, 0.02), INK, 1, 0.6, group=g)
+    m.sculpt(g, s_groove([H(-0.075, -0.225, 1.372), H(-0.04, -0.28, 1.366), H(0.04, -0.28, 1.366), H(0.075, -0.225, 1.372)], 0.026, 0.06)); m.paint(H(0, -0.24, 1.368), hr(0.12, 0.11, 0.036), INK, 1, 0.8, group=g); m.paint(H(0, -0.2, 1.366), hr(0.07, 0.07, 0.03), C('#c02a10'), 1, 0.4, group=g)      # a mouth to open: black and deep
+    for sx in (1, -1): m.paint(B(sx * 0.15, 0.1, 1.27), (0.1, 0.22, 0.12), BOUNCE, 0.55, 0.3, group=g)      # what the wings throw back on the flanks
+    m.paint(H(0, -0.29, 1.432), hr(0.04, 0.05, 0.024), INK, 0.9, 0.6, group=g)                                                                    # nose leaf
     for sx in (1, -1):
-        m.sculpt(g, s_bulge(B(sx * 0.082, -0.235, 1.475), 0.07, -0.035)); m.paint(B(sx * 0.082, -0.235, 1.475), 0.1, INK, 0.95, 0.6, group=g)
-    # the coat: few, big, soft locks in three layers, each a step lighter than what it lies on: crown swept back, cheeks swept down
-    # and back, a bib under the chin. The mouth and the eyes stay clear
-    HB = B(0, -0.1, 1.45); face_ = lambda p: p.y < -0.17 and p.z > 1.3 and abs(p.x) < 0.17; soft_ = dict(mat=FM, soft=0.82, flat=0.42)
-    m.scatter('fuzz', 78, 0.15, 0.04, lambda p, n: V((0.35 * n.x, 0.9, -0.5)), region=lambda p, n: 0.0 if p.y < 0.04 else 1.0, lift=0.24, bend=0.5, seed=3, spacing=0.052, tip=1.45, root=0.6, **soft_)                      # back and rump
-    m.scatter('fuzz', 26, 0.17, 0.046, lambda p, n: V((0.15 * n.x, 0.25, -1.0)), region=lambda p, n: 1.0 if p.y < 0.1 and 1.1 < p.z < 1.33 and abs(p.x) < 0.2 and n.z < 0.35 else 0.0, lift=0.3, bend=0.5, seed=5, spacing=0.052, col=mix(FUZZ, PALE, 0.7), tip=1.3, root=0.5, **soft_)      # bib
-    m.scatter('fuzz', 26, 0.17, 0.046, lambda p, n: V((0.8 * n.x, 0.75, -0.75)), region=lambda p, n: 1.0 if -0.2 < p.y < 0.02 and 1.32 < p.z < 1.56 and abs(p.x) > 0.13 else 0.0, lift=0.42, bend=0.5, seed=8, spacing=0.055, col=mix(FUZZ, PALE, 0.42), tip=1.4, root=0.55, **soft_)      # cheeks
-    m.scatter('fuzz', 26, 0.16, 0.046, lambda p, n: V((0.55 * n.x, 1.0, 0.05)), region=lambda p, n: 1.0 if p.z > 1.56 and p.y > -0.25 else 0.0, lift=0.3, bend=0.25, seed=11, spacing=0.05, tip=1.5, root=0.6, **soft_)      # crown
+        m.sculpt(g, s_bulge(H(sx * 0.082, -0.235, 1.475), 0.085, -0.04)); m.paint(H(sx * 0.082, -0.235, 1.472), 0.11, INK, 0.95, 0.7, group=g)
+    # the coat: few, fat locks, each with a body of its own: a mane swept back from the brow, cheeks flung out, a bib, a mantle over the wing roots
+    mane = lambda p, a=HC: p.z > a.z + 0.13 and p.y > a.y - 0.13
+    tufts(m, 'fuzz', 17, 0.2, 0.062, lambda p, n: V((0.7 * n.x, 1.0, 0.25)), lambda p, n: float(mane(p)), dark(LILAC, 0.62), FROST, lift=0.42, curl=0.45, spacing=0.078, seed=11)
+    tufts(m, 'fuzz', 18, 0.22, 0.062, lambda p, n: V((1.0 * n.x, 0.55, -0.35)), lambda p, n: float(HC.y - 0.12 < p.y < HC.y + 0.16 and HC.z - 0.17 < p.z < HC.z + 0.16 and abs(p.x) > 0.15), SHADE, FROST, lift=0.4, curl=0.35, spacing=0.08, seed=8)
+    tufts(m, 'fuzz', 15, 0.2, 0.06, lambda p, n: V((0.25 * n.x, 0.1, -1.0)), lambda p, n: float(p.y < 0.06 and 1.02 < p.z < HC.z - 0.17 and n.y < 0.2), SHADE, FROST, lift=0.32, curl=0.35, droop=(0, -0.5, -0.8), spacing=0.082, seed=5)
+    tufts(m, 'fuzz', 24, 0.24, 0.07, lambda p, n: V((0.9 * n.x, 0.8, 0.05)), lambda p, n: float(0.02 < p.y < 0.42 and p.z > 1.3 and n.z > 0.1), SHADE, LILAC, lift=0.4, curl=0.35, spacing=0.078, seed=15)
+    tufts(m, 'fuzz', 20, 0.17, 0.06, lambda p, n: V((0.3 * n.x, 0.8, -0.7)), lambda p, n: float(p.y > 0.0 and p.z <= 1.32), dark(SHADE, 0.8), FUZZ, lift=0.28, curl=0.4, spacing=0.08, seed=3)
     for sx, e in ((1, 'earL'), (-1, 'earR')):
         # narrow, slanting, furious
-        eye(m, B(sx * 0.08, -0.2, 1.475), (sx * 0.36, -1, 0.12), 0.088, 0.066, EYE, 'eyes', 'head', dark(FUZZ, 0.62), roll=sx * 20, top=0.18, bot=0.5, pupil=(0.13, 0.62), look=(-sx * 0.14, -0.06), core=C('#ffd070'))
-        horn(m, [B(sx * 0.047, -0.27, 1.392), B(sx * 0.05, -0.298, 1.335), B(sx * 0.036, -0.28, 1.262)], 0.029, C('#d8bc8a'), IVORY, 'head', 6)
-        horn(m, [B(sx * 0.02, -0.25, 1.35), B(sx * 0.018, -0.262, 1.385)], 0.011, C('#c8a880'), SPOT, 'jaw', 4)
+        eye(m, H(sx * 0.083, -0.2, 1.48), (sx * 0.32, -1, 0.42), 0.122, 0.094, EYE, 'eyes', 'head', C('#6a527e'), roll=sx * 20, top=0.24, bot=0.6, pupil=(0.12, 0.64), look=(-sx * 0.12, -0.04), core=C('#fff0a0'), n=16, glint=0.12)
+        horn(m, [H(sx * 0.047, -0.27, 1.392), H(sx * 0.05, -0.298, 1.335), H(sx * 0.036, -0.28, 1.262)], 0.036, C('#d8bc8a'), IVORY, 'head', 7)
+        horn(m, [H(sx * 0.02, -0.25, 1.35), H(sx * 0.018, -0.262, 1.385)], 0.014, C('#c8a880'), SPOT, 'jaw', 4)
         # ears: a chanterelle cut open. A curved cup, ribs that fork on their way out, a wavy rolled lip nicked twice;
         # nearly black down in the root, apricot only where the lamp of the wings gets to it
-        o = B(sx * 0.082, -0.03, 1.5); F = _frame(V((sx * 0.56, 0.03, 0.83)), V((sx * 0.34, 1, 0.1))); HE = 0.44; NC = 14; RV = (0.0, 0.14, 0.3, 0.46, 0.62, 0.77, 0.9, 1.0)
+        o = H(sx * 0.095, -0.02, 1.505); F = _frame(V((sx * 0.62, 0.05, 0.78)), V((sx * 0.34, 1, 0.1))); HE = 0.46; NC = 14; RV = (0.0, 0.14, 0.3, 0.46, 0.62, 0.77, 0.9, 1.0)
         def ear(u, v_, back=0.0, sx=sx, o=o, F=F):
-            w = float(np.interp(v_, (0, 0.2, 0.42, 0.62, 0.8, 0.92, 1.0), (0.055, 0.105, 0.124, 0.104, 0.062, 0.026, 0.002))); e_ = abs(u) ** 6
+            w = float(np.interp(v_, (0, 0.2, 0.42, 0.62, 0.8, 0.92, 1.0), (0.055, 0.105, 0.124, 0.104, 0.062, 0.026, 0.002))) * 1.18; e_ = abs(u) ** 6
             w *= 1 - e_ * (0.34 * math.exp(-((v_ - 0.56) / 0.07) ** 2) * (u > 0) + 0.26 * math.exp(-((v_ - 0.36) / 0.06) ** 2) * (u < 0)) + 0.07 * e_ * math.sin(v_ * 21 + sx)
             return o + F @ V((sx * (w * u + 0.07 * v_ * v_), 0.085 * (1 - u * u) * (1 - 0.6 * v_) - 0.02 * v_ * v_ + back - 0.02 * e_, HE * v_ - 0.03))
         v, cs = [], []
         for i in range(NC + 1):
             for t in RV:
                 q4, q2 = 0.5 + 0.5 * math.cos(math.tau * (i - 2) / 4), 0.5 + 0.5 * math.cos(math.tau * (i - 1) / 2); k = float(sstep(np.array(t), 0.36, 0.6)); h = (q4 * (1 - k) + q2 * k) * min(1, t * 5)
-                v.append(ear(2 * i / NC - 1, t, -0.017 * h * (1 - 0.5 * t))); c = mix(ROOT_, C('#7a2238'), min(1, t / 0.55)); c = mix(c, C('#ee7a34'), max(0, min(1, (t - 0.32) / 0.3))); c = mix(c, APR, max(0, (t - 0.6) / 0.3) if t < 0.9 else 1.0); cs.append(dark(c, 0.3 + 0.95 * h))
+                v.append(ear(2 * i / NC - 1, t, -0.017 * h * (1 - 0.5 * t))); c = mix(ROOT_, C('#8a2450'), min(1, t / 0.5)); c = mix(c, C('#f0788c'), max(0, min(1, (t - 0.25) / 0.3))); c = mix(c, C('#ffd0c0'), max(0, (t - 0.6) / 0.3) if t < 0.9 else 1.0); cs.append(dark(c, 0.3 + 0.95 * h))
         raw(m, v, grid(NC, len(RV) - 1), cs, e, SKINM, out=lambda c, F=F: F @ V((0, -1, 0)), aok=0.5)
-        v = [ear(2 * i / 6 - 1, t, 0.014 * (abs(i - 3) < 3)) for i in range(7) for t in RV[1::2]]; raw(m, v, grid(6, 3), [mix(dark(FUZZ, 0.9), C('#8a4a4a'), 0.8 * t) for i in range(7) for t in RV[1::2]], e, SKINM, out=lambda c, F=F: F @ V((0, 1, 0)), aok=0.5)
+        BV = (0.0, 0.2, 0.45, 0.72, 1.0)      # the back is a padded cushion of short lilac fur, not the other side of a card
+        v = [ear(i / 4 - 1, t, 0.052 * max(0.0, 1 - (i / 4 - 1) ** 2) ** 0.5 * (1 - 0.75 * t)) for i in range(9) for t in BV]; raw(m, v, grid(8, 4), [mix(mix(SHADE, LILAC, min(1, t * 1.3)), C('#d88a72'), 0.55 * abs(i / 4 - 1) ** 3) for i in range(9) for t in BV], e, FM, out=lambda c, F=F: F @ V((0, 1, 0)), aok=0.4)
         LIP = [(-1, t) for t in (0.04, 0.2, 0.31, 0.37, 0.46, 0.62, 0.78, 0.92)] + [(0, 1.0)] + [(1, t) for t in (0.92, 0.78, 0.66, 0.56, 0.47, 0.3, 0.14, 0.02)]; LP = [ear(*q) for q in LIP]; v, cs = [], []
         for i, p in enumerate(LP):
             d = (LP[min(len(LP) - 1, i + 1)] - LP[max(0, i - 1)]).normalized(); G_ = _frame(d, F @ V((0, 1, 0))); r = 0.0105 * (1 - 0.5 * LIP[i][1] ** 4) * (1 + 0.25 * math.sin(i * 2.2)) * (0.6 if i in (0, 16) else 1)
             for k in range(5):
-                a = math.tau * k / 5; v.append(p + G_ @ V((r * math.cos(a), r * math.sin(a), 0))); cs.append(mix(C('#a8503a'), C('#ffc888'), min(1, LIP[i][1] * 1.3) * (0.75 + 0.25 * math.sin(a))))
+                a = math.tau * k / 5; v.append(p + G_ @ V((r * math.cos(a), r * math.sin(a), 0))); cs.append(mix(C('#a05878'), C('#ffdcd0'), min(1, LIP[i][1] * 1.3) * (0.75 + 0.25 * math.sin(a))))
         raw(m, v, [[i * 5 + k, i * 5 + (k + 1) % 5, i * 5 + 5 + (k + 1) % 5, i * 5 + 5 + k] for i in range(len(LP) - 1) for k in range(5)], cs, e, SKINM, out=lambda c, LP=LP: c - min(((a_ + b_) / 2 for a_, b_ in zip(LP, LP[1:])), key=lambda q: (q - c).length), aok=0.3)
-    m.scatter('fuzz', 26, 0.13, 0.04, lambda p, n: V((0.6 * n.x, -0.1, 1.0)), region=lambda p, n: 1.0 if 0.03 < (V((abs(p.x), p.y, p.z)) - B(0.085, -0.04, 1.53)).length < 0.12 and p.z > 1.52 else 0.0, lift=0.5, bend=0.05, seed=12, spacing=0.036, tip=1.4, root=0.6, **soft_)      # fur round their roots
-    m.scatter('fuzz', 22, 0.14, 0.04, lambda p, n: V((1.0 * n.x, 0.6, 0.2)), region=lambda p, n: 1.0 if 0.02 < p.y < 0.4 and 1.36 < p.z < 1.52 and abs(p.x) > 0.09 else 0.0, lift=0.6, bend=0.2, seed=15, spacing=0.05, tip=1.4, root=0.65, **soft_)      # and over the seam of the wings
+    tufts(m, 'fuzz', 8, 0.15, 0.05, lambda p, n: V((0.5 * n.x, -0.25, 1.0)), None, dark(LILAC, 0.6), FROST, lift=0.55, curl=0.0, seed=12, at=[H(sx * x, y, 1.6) for sx in (1, -1) for x, y in ((0.05, -0.06), (0.1, -0.1), (0.15, -0.07), (0.12, 0.02))])      # fur round their roots
     # ---- wings
-    A0, A1 = rad(-44), rad(93); FR = [0.6, 1.0, 0.86, 0.7, 0.4]; NU = 28; S = V((0.09, 0.03, 1.4))
-    def rim_(u):                                                                                      # claw, long finger, then scallops between three more
+    # half a toadstool each: domed, the rim rolled down, and past the rim the ends of the gills, alight
+    A0, A1 = rad(-46), rad(80); FR = [0.56, 0.92, 0.88, 0.75, 0.5]; NU = 28; S = V((0.09, 0.03, 1.4))
+    def rim_(u):                                                                                      # claw, long finger, then shallow scallops between three more
         q = min(3.9999, max(0, u * 4)); i = int(q); k = q - i; r = FR[i] + (FR[i + 1] - FR[i]) * k; s = math.sin(math.pi * k)
-        return r + (0.1 * s if i == 0 else -0.17 * r * s ** 0.75)
+        return r + (0.08 * s if i == 0 else -0.105 * r * s ** 0.9)
     fing = lambda u: math.exp(-((u * 4 - round(u * 4)) / 0.1) ** 2)
     def place(sx, u, v, dz=0.0):
-        a = A0 + (A1 - A0) * u; R0 = 0.72 * (1 - 0.25 * (u - 0.4) ** 2); r = v * ((1 - v ** 1.5) * R0 + v ** 1.5 * rim_(u)) * 0.92
-        z = 0.2 * math.sin(min(1.0, v * 0.84) * math.pi * 0.72) - 0.14 * v ** 4 - 0.1 * (u * 2 - 1) ** 2 * v - 0.13 * max(0.0, (u - 0.74) / 0.26) ** 2 * min(1, v * 1.4) + 0.024 * fing(u) * min(1, v * 5) * (1 - 0.5 * v)
+        a = A0 + (A1 - A0) * u; R0 = 0.66 * (1 - 0.25 * (u - 0.4) ** 2); r = v * ((1 - v ** 1.5) * R0 + v ** 1.5 * rim_(u)) * 0.92
+        z = 0.235 * math.sin(min(1.0, v / 0.66) * math.pi / 2) - 0.2 * max(0.0, (v - 0.56) / 0.44) ** 2 - 0.1 * (u * 2 - 1) ** 2 * v - 0.13 * max(0.0, (u - 0.74) / 0.26) ** 2 * min(1, v * 1.4) + 0.012 * fing(u) * min(1, v * 5) * (1 - 0.5 * v)
         return V((sx * (S.x + r * math.cos(a)), S.y + r * math.sin(a), S.z + z + dz))
     for sx, s_ in ((1, 'L'), (-1, 'R')):
         w1 = m.bone('wing%s1' % s_, (sx * 0.1, 0.03, 1.4), 'body'); w2 = m.bone('wing%s2' % s_, (sx * 0.44, 0.04, 1.49), w1); f1 = m.bone('flare%s1' % s_, (sx * 0.1, 0.03, 1.4), w1); f2 = m.bone('flare%s2' % s_, (sx * 0.44, 0.04, 1.49), w2)
@@ -302,23 +336,29 @@ def mon_deep_glowbat(m):
             k = float(sstep(abs(p.x), 0.32, 0.6)); return {a: 1 - k, b_: k} if 0 < k < 1 else {b_ if k else a: 1.0}
         pt = lambda u, v, dz=0.0, sx=sx: place(sx, u, v, dz)
         # one sheet from the shoulder over the rolled rim and back under it
-        ROW = [(0.03, 0), (0.17, 0), (0.33, 0), (0.5, 0), (0.67, 0), (0.81, 0), (0.92, 0), (0.985, -0.006), (1.0, -0.024), (0.965, -0.05)]; v, cs = [], []
-        for i in range(NU + 1):
-            u = i / NU
+        ROW = [(0.03, 0), (0.2, 0), (0.37, 0), (0.54, 0), (0.68, 0), (0.79, 0.002), (0.885, 0.012), (0.955, 0.018), (1.0, 0.0), (1.004, -0.03), (0.96, -0.054)]; v, cs = [], []
+        BAND = (0.03, 0.2, 0.37, 0.54, 0.68, 0.79, 0.885, 0.955, 1.0); BC = [C('#ff9a30'), C('#c83a24'), C('#7a1030'), WINE, C('#8e1638'), CRIM, C('#5e0c2c'), C('#e0524a'), C('#ffcf9c')]      # rings like a cap's: ember at the root, wine, crimson, wine again, a pale lip
+        COLS = [(0.03, -0.052), (0.004, -0.03)] + [(i / NU, 0.0) for i in range(NU + 1)] + [(0.996, -0.03), (0.97, -0.052)]      # and its two cut edges are rolled under as well
+        for i, (u, ez) in enumerate(COLS):
             for j, (vv, dz) in enumerate(ROW):
-                p = pt(u, vv, dz); v.append(p); c = mix(WINE, CRIM, min(1, vv * 1.7)); st = n1((u * 40, vv * 1.6, 0), 1.0, 3)
-                c = mix(c, light(CRIM, 0.1) if st > 0 else WINE, abs(st) * 0.5); br = n1(p, 7.0, 11); c = mix(c, WINE, 0.75 * float(sstep(np.array(br), 0.25, 0.6)))
-                gl_ = math.exp(-(max(0.0, vv - 0.2) / 0.46) ** 2); c = mix(c, C('#ffa22e'), 0.92 * (1 - fing(u)) * gl_); c = mix(c, C('#e8521a'), 0.75 * (1 - fing(u)) * (1 - gl_)); c = mix(c, C('#3a0616'), 0.9 * fing(u) * (vv > 0.06)); c = mix(c, C('#3e0818'), 0.85 * float(sstep(np.array(vv + 0.04 * st), 0.78, 0.93))); c = dark(c, 1.0 if i % 2 else 0.62 + 0.2 * abs(vv - 0.5))
-                if j >= 8: c = mix(HOT, C('#ffb45a'), 0.5 if j == 8 else 0.8)
-                cs.append(c)
-        raw(m, v, grid(NU, len(ROW) - 1), cs, None, CAPM, out=lambda c, sx=sx: V((0, 0, 1)) if False else c - (V((c.x * 0.93, 0.03 + (c.y - 0.03) * 0.93, c.z - 0.035))), w=[wt(p) for p in v], aok=0.4)
+                p = pt(u, vv, min(dz, ez) if ez else dz); v.append(p); st = n1((u * 34, vv * 1.6, 0), 1.0, 3); br = n1(p, 6.0, 11)
+                c = BC[min(j, 8)] if j < 9 else mix(HOT, C('#ffc46a'), 0.6)
+                if 1 < j < 7: c = mix(c, light(CRIM, 0.08) if st > 0 else WINE, abs(st) * 0.4); c = mix(c, C('#36061e'), 0.55 * fing(u) + 0.4 * float(sstep(np.array(br), 0.2, 0.6)))
+                if ez: c = mix(c, C('#7a1a30'), 0.6)
+                cs.append(dark(c, 1.0 if i % 2 else 0.86))
+        raw(m, v, grid(len(COLS) - 1, len(ROW) - 1), cs, None, CAPM, out=lambda c, sx=sx: c - (V((c.x * 0.93, 0.03 + (c.y - 0.03) * 0.93, c.z - 0.035))), w=[wt(p) for p in v], aok=0.35)
+        # the gills outreach the cap: a lit fringe seen from above, one tooth a gill
+        NF = 64; v, cs = [], []
+        for i in range(NF + 1):
+            u = 0.02 + 0.96 * i / NF; tooth = i % 2; o = 0.05 + 0.012 * math.sin(i * 1.7)
+            for vv, dz, c in ((0.95, -0.052, lit(C('#ffc45c'), 0.95) if tooth else lit(C('#d8401a'), 0.3)), (1.0 + (o if tooth else 0.022), -0.075 if tooth else -0.06, lit(C('#ff7a24'), 0.55) if tooth else lit(C('#7a1a14'), 0.08))): v.append(pt(u, vv, dz)); cs.append(c)
+        for s in (1, -1): raw(m, [p + V((0, 0, 0.002 * s)) for p in v], grid(NF, 1), cs, None, LIT, out=lambda c, s=s: V((0, 0, s)), w=[wt(p) for p in v])
         def through(P_):        # light through the membrane: at the root and along the thin edge, none along the bones
             q = np.hypot(np.abs(P_[:, 0]) - S.x, P_[:, 1] - S.y); a_ = np.clip((np.arctan2(P_[:, 1] - S.y, np.abs(P_[:, 0]) - S.x) - A0) / (A1 - A0), 0, 1)
-            V_ = np.array([max((k / 24 for k in range(25) if (k / 24) * ((1 - (k / 24) ** 1.5) * 0.72 * (1 - 0.25 * (u - 0.4) ** 2) + (k / 24) ** 1.5 * rim_(u)) * 0.92 <= r + 0.012), default=0) for u, r in zip(a_, q)])
-            f_ = np.array([fing(u) for u in a_]); gill = 0.5 - 0.5 * np.cos(math.pi * a_ * 28); return (1 - 0.92 * f_) * (0.62 + 0.38 * gill) * (0.9 * np.exp(-(np.maximum(0, V_ - 0.2) / 0.42) ** 2) + 0.24) * (1 - 0.8 * sstep(V_, 0.76, 0.92)) * (np.abs(P_[:, 0]) > 0.12)      # the gills stand as faint rays in it
-        inner(m, {CAPM: through, SKINM: lambda P_: 0.4 * sstep(P_[:, 2], 1.68, 1.92) * (np.abs(P_[:, 0]) < 0.42) * (P_[:, 1] < 0.12),
-                  FM: lambda P_: (1 - np.exp(-(((P_ - np.array(tuple(B(0, -0.24, 1.368)))) / np.array((0.12, 0.12, 0.045))) ** 2).sum(1))) * (0.17 + 0.3 * sstep(np.abs(P_[:, 0]), 0.1, 0.24) * (1 - sstep(P_[:, 2], 1.45, 1.6)))
-                  + 0.42 * np.exp(-(((P_ - np.array(tuple(B(0, -0.2, 1.366)))) / np.array((0.06, 0.055, 0.028))) ** 2).sum(1))})      # a red throat, seen when it opens;      # and on the coat, most where the wings begin
+            V_ = np.array([max((k / 24 for k in range(25) if (k / 24) * ((1 - (k / 24) ** 1.5) * 0.66 * (1 - 0.25 * (u - 0.4) ** 2) + (k / 24) ** 1.5 * rim_(u)) * 0.92 <= r + 0.012), default=0) for u, r in zip(a_, q)])
+            f_ = np.array([fing(u) for u in a_]); gill = 0.5 - 0.5 * np.cos(math.pi * a_ * 28); return ((1 - 0.8 * f_) * (0.55 + 0.45 * gill) * (0.78 * np.exp(-(np.maximum(0, V_ - 0.12) / 0.26) ** 2) + 0.14) + 0.42 * sstep(V_, 0.9, 1.0)) * sstep(a_, 0.0, 0.08) * (np.abs(P_[:, 0]) > 0.12)      # the gills stand as faint rays in it
+        inner(m, {CAPM: through, SKINM: lambda P_: 0.45 * sstep(P_[:, 2], 1.8, 2.1) * (np.abs(P_[:, 0]) < 0.42) * (P_[:, 1] < 0.12),
+                  FM: lambda P_: 0.2 * sstep(P_[:, 2], 1.45, 1.75) * (np.abs(P_[:, 0]) < 0.6) + 0.42 * np.exp(-(((P_ - np.array(tuple(H(0, -0.2, 1.366)))) / np.array((0.07, 0.065, 0.032))) ** 2).sum(1))})      # the pale mane drinks the light; a red throat, seen when it opens
         # the lamp, and a hotter one that slides out from under it (flare bones)
         LAMP = [(0.1, 1.0), (0.32, 0.86), (0.55, 0.66), (0.78, 0.48), (0.968, 0.3)]
         for dz, a, b_, k0, warm in ((-0.046, w1, w2, 0.8, 0.0), (-0.032, f1, f2, 1.0, 0.45)):
@@ -337,12 +377,12 @@ def mon_deep_glowbat(m):
             fs = [[j * 3 + a, j * 3 + a + 1, j * 3 + a + 4, j * 3 + a + 3] for j in range(len(L) - 1) for a in (0, 1)]
             mid = [pt(u, vv, -0.045) for vv in L]; raw(m, v, fs, cs, None, LIT, out=lambda c, mid=mid: c - min((a_.lerp(b_, 0.5) for a_, b_ in zip(mid, mid[1:])), key=lambda q: (q - c).length), w=[wt(p) for p in v], thr=40)
         # the thumb claw, finger tips, spots thick at the shoulder and thin at the rim
-        for u, L, r in ((0.0, 0.2, 0.028), (0.25, 0.1, 0.016), (0.5, 0.085, 0.014), (0.75, 0.075, 0.013)):
+        for u, L, r in ((0.0, 0.2, 0.03), (0.25, 0.12, 0.018), (0.5, 0.1, 0.016)):
             p = pt(u, 0.96, -0.012); d = (pt(u, 1.0) - pt(u, 0.85)); d.z *= 0.4; d.normalize()
             horn(m, [p, p + d * L * 0.55 + V((0, -0.02 if u == 0 else 0, 0.012)), p + d * L + V((sx * 0.06 if u == 0 else 0, 0, -0.035))], r, C('#7a4a3a'), CLAW, w2, 5, SKINM, w=wt(p))
-        for u, vv, r in ((0.42, 0.25, 0.062), (0.58, 0.33, 0.05), (0.3, 0.32, 0.044), (0.45, 0.4, 0.036), (0.65, 0.22, 0.036), (0.2, 0.24, 0.032), (0.36, 0.47, 0.026), (0.55, 0.47, 0.023), (0.7, 0.4, 0.026), (0.15, 0.4, 0.02), (0.46, 0.56, 0.017), (0.31, 0.6, 0.02), (0.64, 0.56, 0.016), (0.84, 0.3, 0.024), (0.37, 0.74, 0.013)):
-            p = pt(u, vv, 0.002); n = (pt(u + 0.03, vv) - pt(u - 0.03, vv)).cross(pt(u, vv + 0.03) - pt(u, vv - 0.03)); n = n if n.z > 0 else -n; big_ = r > 0.03
-            pc = turned(m, [(r * 1.0, -0.012), (r * 0.98, r * 0.3), (r * 0.66, r * 0.68), (0, r * 0.86)] if big_ else [(r, -0.01), (r * 0.8, r * 0.5), (0, r * 0.85)], [C('#8a4a38'), C('#c8a890'), SPOT, light(SPOT, 0.3)] if big_ else [C('#8a4a38'), SPOT, light(SPOT, 0.3)], w1, p, n, 10 if big_ else 7, CAPM, wob=lambda i, k, u=u: (1 + 0.09 * math.sin(k * 1.9 + u * 40), 0), aok=0.4); pc['w'] = [wt(p)] * len(pc['v'])
+        for u, vv, r in ((0.36, 0.5, 0.088), (0.6, 0.42, 0.074), (0.24, 0.36, 0.058), (0.5, 0.68, 0.054), (0.46, 0.34, 0.034), (0.3, 0.68, 0.032), (0.72, 0.6, 0.036), (0.16, 0.6, 0.026), (0.42, 0.76, 0.024), (0.62, 0.64, 0.024), (0.8, 0.4, 0.028), (0.52, 0.5, 0.022)):
+            p = pt(u, vv, 0.002); n = (pt(u + 0.03, vv) - pt(u - 0.03, vv)).cross(pt(u, vv + 0.03) - pt(u, vv - 0.03)); n = n if n.z > 0 else -n; big_ = r > 0.05
+            pc = turned(m, [(r * 1.06, -0.016), (r, r * 0.22), (r * 0.7, r * 0.5), (r * 0.3, r * 0.6), (0, r * 0.56)] if big_ else [(r, -0.01), (r * 0.8, r * 0.5), (0, r * 0.8)], [C('#8a3a44'), C('#d8b49c'), SPOT, light(SPOT, 0.4), C('#e8cfae')] if big_ else [C('#8a3a44'), SPOT, light(SPOT, 0.3)], w1, p, n, 11 if big_ else 7, CAPM, wob=lambda i, k, u=u, r=r: (1 + 0.16 * math.sin(k * 1.9 + u * 40) * (i < 3), r * 0.1 * math.sin(k * 2.6 + u * 30)), aok=0.4); pc['w'] = [wt(p)] * len(pc['v'])
     # ---- feet with claws, little caps on the rump, sparks on threads
     for sx in (1, -1):
         a = B(sx * 0.06, 0.04, 1.2); e_ = B(sx * 0.07, -0.0, 1.11); m.tube([a, a.lerp(e_, 0.5) + V((0, 0.02, 0)), e_], [0.034, 0.026, 0.024], dark(FUZZ, 0.6), 'feet', fuse=None, mat=SKINM, n=6, sub=1)
@@ -358,12 +398,12 @@ def mon_deep_glowbat(m):
     def flap(t, n, amp=40, base=4, sweep=8, ph=0.0):
         a, c = sn(t * n, ph), sn(t * n, ph - 0.16); out = {}
         for s_, sx in (('L', 1), ('R', -1)):
-            up = max(0.0, a) ** 1.5; out['wing%s1' % s_] = P(rot=(-20 * up * amp / 40, -sx * (base + amp * a + 10 * up * amp / 40), -sx * sweep * sn(t * n, ph + 0.25))); out['wing%s2' % s_] = P(rot=(0, -sx * (amp * 0.55 * c - 5), 0))
+            up = max(0.0, a) ** 1.5; out['wing%s1' % s_] = P(rot=(-44 * up * amp / 40, -sx * (base + amp * a + 10 * up * amp / 40), -sx * sweep * sn(t * n, ph + 0.25))); out['wing%s2' % s_] = P(rot=(0, -sx * (amp * 0.55 * c - 5), 0))
         out['body'] = P(loc=(0, 0, -0.05 * a * amp / 40)); out['tail'] = R(10 * sn(t * n, ph - 0.3), 0, 0); out['tail2'] = R(16 * sn(t * n, ph - 0.45), 0, 0)
         return out
     bl = lambda t, a: {'eyes': P(s=(1, 1, 1 - 0.95 * bump(t, a, a + 0.03, a + 0.06)))}
-    m.clip('idle', 2.4, lambda t: merge(flap(t, 5, 34), bl(t, 0.4), {'body': P((0.05 * sn(t), 0.03 * sn(t * 2), 0.04 * sn(t, 0.2)), (6, 5 * sn(t), 0)), 'head': R(10 * pulse_(t, 0.1, 0.16, 0.34, 0.42), 18 * pulse_(t, 0.5, 0.56, 0.74, 0.82), 22 * pulse_(t, 0.1, 0.16, 0.34, 0.42)), 'earL': R(16 * bump(t, 0.3, 0.34, 0.4), 0, 0), 'earR': R(16 * bump(t, 0.6, 0.64, 0.7), 0, 0)}), True)
-    m.clip('move', 0.5, lambda t: merge(flap(t, 2, 44, 2, 14), {'body': P((0, 0, 0.02), (20, 0, 3 * sn(t))), 'head': R(-14, 0, 0), 'tail': R(34, 0, 0), 'earL': R(-24, 0, 0), 'earR': R(-24, 0, 0)}), True)
+    m.clip('idle', 2.4, lambda t: merge(flap(t, 5, 34), bl(t, 0.4), {'body': P((0.05 * sn(t), 0.03 * sn(t * 2), 0.04 * sn(t, 0.2)), (2, 5 * sn(t), 0)), 'head': R(-10 + 8 * pulse_(t, 0.1, 0.16, 0.34, 0.42), 18 * pulse_(t, 0.5, 0.56, 0.74, 0.82), 22 * pulse_(t, 0.1, 0.16, 0.34, 0.42)), 'earL': R(16 * bump(t, 0.3, 0.34, 0.4), 0, 0), 'earR': R(16 * bump(t, 0.6, 0.64, 0.7), 0, 0)}), True)
+    m.clip('move', 0.5, lambda t: merge(flap(t, 2, 44, 2, 14), {'body': P((0, 0, 0.02), (20, 0, 3 * sn(t))), 'head': R(-26, 0, 0), 'tail': R(34, 0, 0), 'earL': R(-24, 0, 0), 'earR': R(-24, 0, 0)}), True)
 
     def attack(t):          # claps shut like a book, the lamp blazing inside, and comes out of it teeth first
         w = pulse_(t, 0.0, 0.18, 0.22, 0.32); k = seg(t, 0.24, 0.38) * (1 - seg(t, 0.55, 1.0)); fo = bump(t, 0.05, 0.26, 0.38); sh = pulse_(t, 0.36, 0.4, 0.55, 0.7)
@@ -378,7 +418,7 @@ def mon_deep_glowbat(m):
 
     def death(t):           # spins down like a dropped plate and lands gills up, wings spread
         f = 0 if t < 0.06 else min(1.0, ((t - 0.06) / 0.4) ** 2); la = seg(t, 0.42, 0.56); bo = bump(t, 0.46, 0.54, 0.64); tw = bump(t, 0.74, 0.78, 0.84) + bump(t, 0.86, 0.9, 0.95)
-        p = {'body': P((0, 0.02, -1.16 * f + 0.09 * bo), (-10 * f, 172 * seg(t, 0.04, 0.46), 0)), 'root': P(rot=(0, 0, 200 * seg(t, 0.02, 0.5))), 'head': R(24 * la, 0, 20 * la), 'jaw': R(30 * la, 0, 0), 'eyes': P(s=(1, 1, 1 - 0.95 * la)), 'tail': R(-30 * la, 0, 0), 'feet': R(-30 * la, 0, 0)}
+        p = {'body': P((0, 0.02, -1.16 * f + 0.09 * bo), (-10 * f, 172 * seg(t, 0.04, 0.46), 0)), 'root': P(rot=(0, 0, 345 * seg(t, 0.02, 0.5))), 'head': R(52 * la, 26 * la, 34 * la), 'jaw': R(30 * la, 0, 0), 'eyes': P(s=(1, 1, 1 - 0.72 * la)), 'tail': R(-30 * la, 0, 0), 'feet': R(-30 * la, 0, 0)}
         for s_, sx in (('L', 1), ('R', -1)):
             p['wing%s1' % s_] = R(0, -sx * (34 * f * (1 - la) + 2 * la - 10 * tw), 0); p['wing%s2' % s_] = R(0, -sx * (24 * f * (1 - la) - 6 * la - 8 * tw), 0)
         return p
