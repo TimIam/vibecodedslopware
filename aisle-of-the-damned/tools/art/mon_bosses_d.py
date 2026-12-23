@@ -26,7 +26,7 @@ def boss_loss_leader(m):
     # ---- bones
     HF = Fr((0, -0.42, 3.0), (-14, 0, 0))
     m.bone('body', (0, 0.12, 1.75)); m.bone('chest', (0, 0.12, 2.2), 'body'); m.bone('skirt', (0, 0.12, 2.1), 'chest')
-    m.bone('head', (0, -0.1, 2.72), 'chest'); m.bone('jaw', HF.p(0, 0.12, -0.1), 'head'); m.bone('eyes', HF.p(0, -0.3, 0.38), 'head'); m.bone('maw', HF.p(0, -0.08, -0.2), 'head')
+    m.bone('head', (0, -0.1, 2.72), 'chest'); m.bone('jaw', HF.p(0, 0.12, -0.1), 'head'); m.bone('eyes', HF.p(0, -0.42, 0.38), 'head'); m.bone('eyf', HF.p(0.335, -0.42, 0.345), 'head'); m.bone('maw', HF.p(0, -0.08, -0.2), 'head')
     m.bone('halo', (0, 0.5, 3.4), 'chest'); m.bone('spin', (0, 0.62, 3.86), 'halo')
     SH = {1: V((0.86, -0.05, 2.42)), -1: V((-0.86, -0.05, 2.42))}; EL = {1: V((1.5, -0.25, 2.12)), -1: V((-1.52, -0.3, 2.16))}; HA = {1: V((1.38, -1.02, 1.98)), -1: V((-1.42, -1.08, 2.06))}
     for s, L in ((1, 'L'), (-1, 'R')):
@@ -89,7 +89,29 @@ def boss_loss_leader(m):
 
     # ---- hood, bar code round the rim
     ax = HF.d(0, -1, 0)
-    rings(m, HF.p(0, 0, 0.06), ax, [(0.05, -0.86), (0.34, -0.72), (0.62, -0.4), (0.78, 0.0), (0.8, 0.3), (0.74, 0.32), (0.7, 0.05), (0.55, -0.2), (0.0, -0.26)], [VIO, VIO, VIOL, VIOL, VIOL, INK, INK, INK], VIO, 'head', n=22, mat=CL, x=HF.d(1, 0, 0), sq=1.06, thr=80)
+    HP_ = [(0.05, -0.86), (0.2, -0.82), (0.36, -0.72), (0.5, -0.57), (0.63, -0.4), (0.72, -0.2), (0.78, 0.0), (0.79, 0.16), (0.8, 0.3), (0.74, 0.32), (0.7, 0.05), (0.55, -0.2), (0.0, -0.26)]; NH = 36
+    hood = rings(m, HF.p(0, 0, 0.06), ax, HP_, [VIO] * 9 + [INK] * 3, VIO, 'head', n=NH, mat=CL, x=HF.d(1, 0, 0), sq=1.06, thr=180); hc_, hi_ = HF.p(0, 0, .06), HF.R.inverted(); hv = []
+
+    def drape(ang, y):
+        """The hood's cloth hangs in broad folds from the rim to the back: how much it stands out (metres) at an angle and depth."""
+        k = seg(y, -.28, -.12) * (1 - seg(y, .7, .86)); return k * (.055 * math.cos(6 * ang + 1.4 * math.sin(ang) + 1.6 * y) + .022 * math.cos(13 * ang - 3 * y))
+    for j, v in enumerate(hood['v']):
+        q = hi_ @ (v - hc_); r_ = math.hypot(q.x, q.z); f_ = 0
+        if j < 9 * NH and r_ > .02:
+            f_ = drape(math.atan2(q.z, q.x), q.y); q = V((q.x * (1 + f_ / r_), q.y, q.z * (1 + f_ / r_))); hood['v'][j] = hc_ + HF.R @ q
+        hv.append(list(INK if j >= 9 * NH else mix(mix(VIOD, VIO, .35), mix(VIOL, C('#9a6ad0'), .35), max(0, min(1, .5 + f_ * 8)))))
+    hood['fc'], hood['vc'] = None, hv
+    onh = lambda ang, y, up=.02: (lambda r_: hc_ + HF.R @ V((r_ * math.cos(ang), y, r_ * 1.06 * math.sin(ang))))((lambda h: next((a[0] + (b[0] - a[0]) * (h - a[1]) / (b[1] - a[1]) for a, b in zip(HP_[:8], HP_[1:9]) if a[1] <= h <= b[1]), .4))(-y) + drape(ang, y) + up)
+    for a_ in (rad(24), rad(156), rad(90)):                                   # seams, sewn by somebody in a hurry
+        m.tube([onh(a_, y, .008) for y in (-.26, -.05, .15, .35, .55, .74)], [.016, .02, .02, .02, .018, .012], VIOD, 'head', fuse=None, mat=CL, n=5, sub=2)
+        if a_ != rad(90):
+            for k in range(6):
+                y = -.17 + .15 * k; d_ = (onh(a_, y + .05) - onh(a_, y - .05)).normalized(); up_ = (onh(a_, y, .1) - onh(a_, y, 0)).normalized(); rbox(m, onh(a_, y, .022), (.15, .03, .026), IVO, 'head', rot=Matrix((d_.cross(up_), d_, up_)).transposed() @ Matrix.Rotation(rad(18 if k % 2 else -12), 3, 'Z'), bevel=.007, mat=PA)
+    for a_, y_, wd_, c_, ik_, rl in ((rad(-2), .2, '-90%', RED, WHT, 9), (rad(182), .24, '$0', YEL, REDD, -8)):      # the last markdown, nailed on
+        n_ = (onh(a_, y_, .3) - onh(a_, y_, 0)).normalized(); f_ = Fr(onh(a_, y_, .05), basis(Z, n_.cross(Z) * -1)); f_ = Fr(f_.o, f_.r((-4, rl, 0)))
+        f_ = f_ if f_.d(0, -1, 0).dot(n_) > 0 else Fr(f_.o, f_.r((0, 0, 180)))
+        plate(m, f_, [(-.23, -.4), (.23, -.4), (.23, .1), (.12, .24), (-.12, .24), (-.23, .1)], .035, c_, 'head', .01, mat=PA); word(m, Fr(f_.p(0, 0, -.27), f_.R), wd_, .23, ik_, 'head', mat=PA, lift=.04, w=.4, fat=.22); m.ball(f_.p(0, -.04, .15), .045, STL, 'head', mat=PW, sub=1)
+    rbox(m, onh(rad(62), .5, .02), (.3, .3, .03), C('#3f8f5a'), 'head', rot=HF.R @ Matrix.Rotation(rad(28), 3, 'Y') @ Matrix.Rotation(rad(-34), 3, 'X'), bevel=.01, mat=CL)      # and a patch
     m.tube([HF.p(0.05, 0.3, 0.44), HF.p(0.42, 0.56, 0.4), HF.p(0.78, 0.62, 0.24), HF.p(0.98, 0.54, -0.06)], [0.4, 0.26, 0.13, 0.03], VIO, 'head', fuse=None, mat=CL, n=10, sub=3)
     a = 0.0; k = 0; WD = [0.10, 0.05, 0.14, 0.05, 0.08, 0.17, 0.05, 0.11]
     while a < math.tau - 0.03:
@@ -99,36 +121,63 @@ def boss_loss_leader(m):
 
     # ---- the face is a per cent sign, over the widest smile in retail. It cannot stop smiling: the corners are pinned up
     plate(m, Fr(HF.p(0, 0.02, 0.06), HF.R), [(0.72 * math.cos(math.tau * i / 18), 0.77 * math.sin(math.tau * i / 18)) for i in range(18)], 0.03, INK, 'head', 0.01, mat=CL, back=False)
+    # It does not stay inside the hood: the eyes are out on domes, the grin pushes past the rim and wraps round it on both sides
+    EY = {}
     for s, dz in ((-1, 0.055), (1, -0.035)):
-        m.torus(HF.p(0.335 * s, -0.24, 0.38 + dz), 0.165, 0.058, GLOW, 'eyes', rot=HF.r((90, 0, 0)), n=16, m=6, mat='glow')
-        m.ball(HF.p(0.335 * s - .02 * s, -0.27, 0.36 + dz), 0.055, GLOW, 'eyes', mat='glow', sub=2)
-        m.tube([HF.p(.12 * s, -.27, .575 + dz), HF.p(.33 * s, -.32, .675 + dz), HF.p(.52 * s, -.25, .63 + dz)], [.035, .06, .03], VIOL, 'head', fuse=None, mat=CL, n=7, sub=2)
-    rbox(m, HF.p(0, -0.26, 0.37), (0.075, 0.06, 0.5), GLOW, 'eyes', rot=HF.r((0, 24, 0)), bevel=0.02, mat='glow')
-    DULL = C('#a8761c')                                                    # the same sign with the current off: it is there all along, inside the lit one
-    for s, dz in ((-1, 0.055), (1, -0.035)):
-        m.torus(HF.p(0.335 * s, -0.235, 0.38 + dz), 0.165, 0.045, DULL, 'head', rot=HF.r((90, 0, 0)), n=16, m=5, mat=PA); m.ball(HF.p(0.335 * s - .02 * s, -0.255, 0.36 + dz), 0.042, DULL, 'head', mat=PA, sub=1)
-    rbox(m, HF.p(0, -0.25, 0.37), (0.055, 0.05, 0.47), DULL, 'head', rot=HF.r((0, 24, 0)), bevel=0.012, mat=PA)
-    W_ = .6; zu = lambda x: -.17 + .27 * (x / W_) ** 2; zl = lambda x: -.56 + .66 * (x / W_) ** 2; yy = lambda x: -.33 + .22 * x * x
-    xs = [W_ * k / 7 for k in range(-7, 8)]
-    vs = [HF.p(x, yy(x) + .16, z) for x in xs for z in (zl(x) - .02, zu(x) + .03)]; push(m, vs, [[2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1] for k in range(14)], GLOW, 'maw', 'glow')
-    plate(m, Fr(HF.p(0, -.02, -.3), HF.r((-86, 0, 0))), [(-0.5, -0.1), (0.5, -0.1), (0.42, 0.18), (0.2, 0.28), (-0.2, 0.28), (-0.42, 0.18)], 0.04, INK, 'jaw', 0.01, mat=CL)
-    curl = lambda z, up: [(-.6, z(-W_) + .0), (-.42, z(-.42)), (-.2, z(-.2)), (0, z(0)), (.2, z(.2)), (.42, z(.42)), (.6, z(W_))]
-    m.tube([HF.p(x, yy(x) - .05, z - .03) for x, z in curl(zl, 0)], [.045, .062, .075, .08, .075, .062, .045], VIOL, 'jaw', fuse=None, mat=CL, n=8, sub=3)
-    m.tube([HF.p(-.655, -.24, .37), HF.p(-.71, -.26, .27)] + [HF.p(x, yy(x) - .05, z + .03) for x, z in curl(zu, 1)] + [HF.p(.71, -.26, .27), HF.p(.655, -.24, .37)], [.012, .035, .062, .056, .05, .05, .05, .056, .062, .035, .012], VIOL, 'head', fuse=None, mat=CL, n=8, sub=3)
-    for s in (1, -1):                                                      # cheeks, and the tag pins that hold the smile where it is
-        m.ell(HF.p(.625 * s, -.25, .12), (.1, .085, .1), VIOL, 'head', rot=HF.R, fuse=None, mat=CL, sub=2)
-        a_, b_ = HF.p(.6 * s, -.34, .15), HF.p(.75 * s, -.38, .33); m.cyl(a_, b_, .014, IVO, 'head', n=5, mat=BO); rbox(m, b_, (.13, .03, .035), RED, 'head', rot=HF.r((0, 40 * s, 0)), bevel=.008, mat=BO); m.ball(a_, .03, IVO, 'head', mat=BO, sub=1)
-    for k in range(9):                                                     # big flat shop-window teeth, one of them sold
-        x = -.46 + .115 * k; g_ = zu(x) - zl(x); L = g_ * (.5, .58, .48, .56)[k % 4]; c = C('#fffaf0') if k % 4 else IVO
-        if k == 5:
+        eb = 'eyes' if s < 0 else 'eyf'; e = EY[s] = Fr(HF.p(.335 * s, -.41, .38 + dz), HF.r((4, 0, 11 * s)))
+        rings(m, e.p(0, .36, 0), e.d(0, -1, 0), [(.27, 0), (.255, .16), (.235, .29), (.19, .355), (0, .375)], [VIOD, VIO, VIOD, INK], VIOD, 'head', n=16, mat=CL, x=e.d(1, 0, 0), thr=180, cap=False)
+        m.torus(e.p(0, -.0, 0), .172, .06, GLOW, eb, rot=e.r((90, 0, 0)), n=18, m=6, mat='glow'); m.ball(e.p(-.02 * s, -.035, -.02), .062, GLOW, eb, mat='glow', sub=2)
+        m.tube([HF.p(.07 * s, -.47, .47 + dz), HF.p(.24 * s, -.51, .56 + dz), HF.p(.44 * s, -.485, .665 + dz), HF.p(.62 * s, -.36, .67 + dz)], [.04, .078, .07, .02], C('#8a55c8'), 'head', fuse=None, mat=CL, n=8, sub=2)
+    rbox(m, HF.p(0, -0.42, 0.37), (0.075, 0.06, 0.5), GLOW, 'eyes', rot=HF.r((0, 24, 0)), bevel=0.02, mat='glow')
+    DULL = C('#ffcf70')                                                    # the same sign with the current off: it is there all along, inside the lit one
+    for s, e in EY.items():
+        m.torus(e.p(0, .006, 0), .172, .046, DULL, 'head', rot=e.r((90, 0, 0)), n=16, m=5, mat=PA); m.ball(e.p(-.02 * s, -.02, -.02), .046, DULL, 'head', mat=PA, sub=1)
+    rbox(m, HF.p(0, -0.41, 0.37), (0.055, 0.05, 0.47), DULL, 'head', rot=HF.r((0, 24, 0)), bevel=0.012, mat=PA)
+    # the grin runs along a path q = -1..1 across the front, round the rim and a hand's breadth down the side of the hood
+    PQ = [(0, -.6), (.23, -.578), (.44, -.515), (.63, -.43), (.78, -.33), (.88, -.215), (.92, -.09), (.92, .05)]
+    def mp(q, inn=0.0):
+        """x, y of the path, inn metres inside it; and the way it faces, as a turn about the head's z."""
+        t = min(6.999, abs(q) * 7); i = int(t); u = t - i; g = lambda k: PQ[k] if k >= 0 else (-PQ[-k][0], PQ[-k][1]); a, b, c, d = g(i - 1), g(i), g(i + 1), g(min(7, i + 2)); f = lambda k: .5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u ** 3); df = lambda k: .5 * ((c[k] - a[k]) + 2 * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u + 3 * (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u)
+        x, y, dx, dy = f(0), f(1), df(0), df(1); l_ = math.hypot(dx, dy); x -= dy / l_ * inn; y += dx / l_ * inn; sg = 1 if q >= 0 else -1; return x * sg, y, math.degrees(math.atan2(dy, dx)) * sg
+    zu = lambda q: -.18 + .5 * abs(q) ** 1.6; zl = lambda q: zu(q) - .45 * max(0.0, 1 - abs(q) ** 3.2) ** .8; pt = lambda q, z, inn=0.0: (lambda a: HF.p(a[0], a[1], z))(mp(q, inn)); QS = [k / 11 for k in range(-11, 12)]
+    jw = lambda q: 1 - seg(abs(q), .55, .92)
+    pc = push(m, [pt(q, z, .11) for q in QS for z in (zl(q) - .02, zu(q) + .03)], [[2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1] for k in range(22)], GLOW, 'maw', 'glow')
+    plate(m, Fr(HF.p(0, -.06, -.34), HF.r((-86, 0, 0))), [(-0.5, -0.1), (0.5, -0.1), (0.5, 0.2), (0.28, 0.36), (-0.28, 0.36), (-0.5, 0.2)], 0.04, INK, 'jaw', 0.01, mat=CL)
+
+    def muzzle(rows, colf, wf):
+        """Skin between the lip and the inside of the hood: rows of f(q) -> point."""
+        n_ = len(QS); vs = [r(q) for r in rows for q in QS]; pc = push(m, vs, [[j * n_ + i, j * n_ + i + 1, (j + 1) * n_ + i + 1, (j + 1) * n_ + i] for j in range(len(rows) - 1) for i in range(n_ - 1)], VIOL, 'head', CL, 180, None, None, [wf(j, q) for j in range(len(rows)) for q in QS]); pc['vc'] = [list(colf(j, q)) for j in range(len(rows)) for q in QS]
+        f = pc['f'][n_ // 2]; no = (vs[f[1]] - vs[f[0]]).cross(vs[f[2]] - vs[f[0]])
+        if no.dot(HF.d(0, -1, .4 if rows[0](0).z < rows[-1](0).z else -.4)) < 0:
+            pc['f'] = [x[::-1] for x in pc['f']]
+        return pc
+    HD_ = lambda j, q: {'head': 1.0}; lo_ = lambda q: 1 - .5 * seg(abs(q), .55, 1); up_r = lambda x_, y_, z_: HF.p(x_, y_, z_); ck_ = lambda q: math.exp(-((abs(q) - .66) / .17) ** 2)
+    muzzle([lambda q: pt(q, zu(q) + .0, .0), lambda q: pt(q, zu(q) + (.1 + .05 * ck_(q)) * lo_(q), -.02 - .05 * ck_(q)), lambda q: pt(q, zu(q) + (.19 + .06 * ck_(q)) * lo_(q), .03 - .05 * ck_(q)), lambda q: pt(q, zu(q) + (.26 + .03 * ck_(q)) * lo_(q), .16), lambda q: (lambda a: HF.p(a[0] * .8, min(-.1, a[1] + .3), zu(q) + .27 * lo_(q)))(mp(q))],
+           lambda j, q: (VIOL, mix(VIOL, C('#a06ad4'), .3 + .4 * ck_(q)), mix(VIOL, C('#a06ad4'), .7 * ck_(q)), VIO, VIOD)[j], HD_)
+    muzzle([lambda q: pt(q, zl(q), .0), lambda q: pt(q, zl(q) - .09, .0), lambda q: pt(q, zl(q) - .15 + .06 * abs(q), .12), lambda q: (lambda a: HF.p(a[0] * .74, min(-.12, a[1] + .32), max(-.62, zl(q) - .1 + .1 * abs(q))))(mp(q))],
+           lambda j, q: (VIOL, VIOL, VIO, VIOD)[j], lambda j, q: (lambda k: {'jaw': k, 'head': 1 - k} if 0 < k < 1 else {'jaw' if k else 'head': 1.0})(jw(q) * (1, 1, .85, .3)[j]))
+
+    def lip(zf, rf, dz, wf, col):
+        pc = m.tube([pt(q, zf(q) + dz, -.02) for q in QS], [rf(q) for q in QS], col, 'head', fuse=None, mat=CL, n=8, sub=1); pc['w'] = []
+        for v in pc['v']:
+            q = min(QS, key=lambda q_: (pt(q_, zf(q_) + dz, -.02) - v).length); k = wf(q); pc['w'].append({'jaw': k, 'head': 1 - k} if 0 < k < 1 else {'jaw' if k else 'head': 1.0})
+    LIPC = C('#8a55c8'); lip(zl, lambda q: .078 - .035 * abs(q) ** 3, -.03, jw, LIPC); lip(zu, lambda q: .05 + .022 * ck_(q) - .012 * abs(q) ** 6, .03, lambda q: 0.0, LIPC)
+    for s in (1, -1):                                                      # the corners, folded up behind the cheek, and the tag pins that hold the smile where it is
+        m.tube([pt(.93 * s, zu(1) - .12, -.03), pt(.985 * s, zu(1) - .02, -.045), pt(1.0 * s, zu(1) + .12, -.02), pt(.94 * s, zu(1) + .22, -.02)], [.03, .058, .046, .012], LIPC, 'head', fuse=None, mat=CL, n=7, sub=2)
+        a_, b_ = pt(.9 * s, .16, -.05), pt(.97 * s, .44, -.17); m.cyl(a_, b_, .016, IVO, 'head', n=5, mat=BO); rbox(m, b_, (.15, .036, .04), RED, 'head', rot=HF.r((0, 40 * s, 70 * s)), bevel=.008, mat=BO); m.ball(a_, .034, IVO, 'head', mat=BO, sub=1)
+    TW = C('#fff6dc'); TY = C('#f4dfa0')
+    for k in range(17):                                                    # big flat shop-window teeth all the way round, one of them sold
+        q = (k - 8) * .108; g_ = zu(q) - zl(q); L = max(.07, g_ * (.5, .58, .48, .56)[k % 4]); c = mix(TW, TY, abs(q)) if k % 4 else IVO; x, y, tn = mp(q, .035)
+        if k == 10:
             c = YEL
-        rbox(m, HF.p(x, yy(x) + .02, zu(x) - L / 2 + .02), (.108, .06, L), c, 'head', rot=HF.r((0, -28 * x, 12 * x)), bevel=.02, mat=PA, grime=0, wear=0, fn=lambda v, L=L: V((v.x * (1 + .3 * v.z / L), v.y, v.z)))
-    for k in range(8):
-        x = -.4 + .115 * k; g_ = zu(x) - zl(x); L = g_ * (.46, .38, .5)[k % 3]; o = HF.p(x, yy(x) + .05, zl(x) - .02)
-        if k in (2, 6):                                                    # two are tag barbs
-            m.cone(o, HF.p(x, yy(x) + .02, zl(x) + L * 1.25), .045, .016, IVO, 'jaw', n=6, mat=BO); rbox(m, HF.p(x, yy(x) + .02, zl(x) + L * 1.25), (.12, .035, .035), IVO, 'jaw', rot=HF.R, bevel=.01, mat=BO)
+        rbox(m, HF.p(x, y, zu(q) - L / 2 + .02), (.112 if abs(q) < .5 else .1, .06, L), c, 'head', rot=HF.r((0, 0, tn)) @ Matrix.Rotation(rad(-34 * q), 3, 'Y'), bevel=.02, mat=PA, grime=0, wear=0, fn=lambda v, L=L: V((v.x * (1 + .3 * v.z / L), v.y, v.z))); m.pieces[-1]['shade'] = .25
+    for k in range(14):
+        q = (k - 6.5) * .108; g_ = zu(q) - zl(q); L = max(.06, g_ * (.42, .34, .46)[k % 3]); x, y, tn = mp(q, .065); w_ = jw(q); o = HF.p(x, y, zl(q) - .02)
+        if k in (4, 9):                                                    # two are tag barbs
+            m.cone(o, HF.p(x, y - .02, zl(q) + L * 1.25), .045, .016, IVO, 'jaw', n=6, mat=BO); rbox(m, HF.p(x, y - .02, zl(q) + L * 1.25), (.12, .035, .035), IVO, 'jaw', rot=HF.R, bevel=.01, mat=BO)
         else:
-            rbox(m, HF.p(x, yy(x) + .05, zl(x) + L / 2 - .02), (.1, .055, L), C('#fffaf0') if k % 3 else IVO, 'jaw', rot=HF.r((0, -30 * x, 12 * x)), bevel=.018, mat=PA, grime=0, wear=0, fn=lambda v, L=L: V((v.x * (1 - .3 * v.z / L), v.y, v.z)))
+            pc = rbox(m, HF.p(x, y, zl(q) + L / 2 - .02), (.1, .055, L), mix(TW, TY, abs(q)) if k % 3 else IVO, 'jaw', rot=HF.r((0, 0, tn)) @ Matrix.Rotation(rad(-34 * q), 3, 'Y'), bevel=.018, mat=PA, grime=0, wear=0, fn=lambda v, L=L: V((v.x * (1 - .3 * v.z / L), v.y, v.z)))
+            pc = m.pieces[-1]; pc['shade'] = .25; pc['w'] = [{'jaw': w_, 'head': 1 - w_} if 0 < w_ < 1 else {'jaw' if w_ else 'head': 1.0}] * len(pc['v'])
 
     # ---- the lure
     lp = [HF.p(0.1, -0.1, 0.86), HF.p(0.22, -0.18, 1.35), HF.p(0.62, -0.42, 1.56), HF.p(1.04, -0.78, 1.36)]
@@ -183,13 +232,36 @@ def boss_loss_leader(m):
         a = rad(50 + 13 * k); q = HF.p(.79 * math.cos(a) * 1.0, .1 + .03 * (k % 2), .06 + .79 * 1.06 * math.sin(a)); rbox(m, q, (.03, .2, .03), IVO, 'head', rot=HF.R @ Matrix.Rotation(-a, 3, 'Y'), bevel=.008, mat=PA)
 
     # ---- arms
+    def robe(s, L):
+        """A wide sleeve in one skin: round, gathered in three deep folds at the elbow, hanging full, and flaring into the cuff."""
+        d2 = (HA[s] - EL[s]).normalized(); P_ = [V((0.55 * s, 0.06, 2.52)), SH[s], SH[s].lerp(EL[s], .55), EL[s], EL[s].lerp(HA[s], .5), HA[s] - d2 * .15]; cr = lambda i, u: (lambda a, b, c, d: (b * 2 + (c - a) * u + (a * 2 - b * 5 + c * 4 - d) * u * u + (b * 3 - a - c * 3 + d) * u ** 3) * .5)(*[P_[max(0, min(5, i + k))] for k in (-1, 0, 1, 2)])
+        T_ = [0, .5, 1, 1.45, 1.9, 2.25, 2.5, 2.7, 2.86, 3.0, 3.14, 3.3, 3.5, 3.8, 4.15, 4.5, 4.8, 5]; RD = lambda t: (.2, .33, .285, .255, .29, .335)[min(5, int(t))] * (1 - t % 1) + (.2, .33, .285, .255, .29, .335)[min(5, int(t) + 1)] * (t % 1); N = 16; vs, fs, vc, wl = [], [], [], []
+        bn = ((SH[s] - EL[s]).normalized() + (HA[s] - EL[s]).normalized()).normalized()      # into the crook of the arm
+        for t in T_:
+            i = min(4, int(t)); u = t - i; c = cr(i, u); d = (cr(i, min(1, u + .02)) - cr(i, max(0, u - .02))).normalized(); x = (bn - d * bn.dot(d)).normalized(); y = d.cross(x); ne = math.exp(-((t - 3) / .62) ** 2)
+            for k in range(N):
+                a = math.tau * k / N; dr_ = x * math.cos(a) + y * math.sin(a); crook = .5 + .5 * math.cos(a); fd = ne * math.cos((t - 3) * 15.5) * (.02 + .032 * crook); lg = .022 * math.cos(4 * a + .8 * t) * (1 - ne) * min(1, t); sag = .07 * max(0, -dr_.z) * seg(t, 3.2, 4.4)
+                r_ = RD(t) * (1 - .12 * ne * crook) + fd + lg + sag; vs.append(c + dr_ * r_); h_ = max(0, min(1, .5 + (fd + lg) * 15)); st = k % 4 == 1; vc.append(list(mix(mix(VIOD, VIO, .3), mix(VIOL, C('#9a6ad0'), .75 if st else .15), h_)))
+                w = seg(t, 2.6, 3.4); wl.append({'arm' + L: 1 - w, 'fore' + L: w} if 0 < w < 1 else {'fore' + L if w else 'arm' + L: 1.0})
+        for i in range(len(T_) - 1):
+            for k in range(N):
+                q = (k + 1) % N; fs.append([i * N + k, i * N + q, (i + 1) * N + q, (i + 1) * N + k])
+        if (vs[fs[40][1]] - vs[fs[40][0]]).cross(vs[fs[40][2]] - vs[fs[40][0]]).dot(vs[fs[40][0]] - vs[fs[40][0] // N * N + (fs[40][0] % N + 8) % N]) < 0:
+            fs = [f[::-1] for f in fs]
+        pc = push(m, vs, fs, VIO, 'arm' + L, CL, 180, None, None, wl); pc['vc'] = vc
     for s, L in ((1, 'L'), (-1, 'R')):
         d2 = (HA[s] - EL[s]).normalized()
-        pinstripe(m, [V((0.6 * s, 0.05, 2.5)), SH[s], SH[s].lerp(EL[s], 0.6), EL[s], HA[s] - d2 * 0.12], [0.2, 0.3, 0.23, 0.21, 0.33], VIO, VIOL, ['arm' + L, 'arm' + L, 'arm' + L, 'fore' + L], k=7, sub=3, thin=0.3)
-        rings(m, HA[s] - d2 * 0.2, d2, [(0.3, 0), (0.37, 0.02), (0.37, 0.12), (0.26, 0.13), (0.2, 0.02), (0, 0.0)], [YEL, YEL, YEL, INK, INK], VIOD, 'fore' + L, n=14, mat=CL)
-        dr = [EL[s] + V((0, 0, -0.16)), EL[s].lerp(HA[s], 0.5) + V((0, 0, -0.22)), HA[s] - d2 * 0.14 + V((0, 0, -0.3))]     # the sleeve's hanging tail
-        m.bone('sl' + L, dr[2] + V((0, 0, 0.12)), 'fore' + L); plate(m, Fr(dr[2] + V((0, 0.06, 0.1)), basis(Z, d2)), [(-0.62, 0.0), (0.03, 0.05), (0.05, -0.32), (-0.1, -0.62), (-0.22, -0.34), (-0.36, -0.44)], 0.04, VIOD, 'sl' + L, 0.01, mat=CL)
-        dangle(m, ['sl' + L], dr[2] + V((0, 0, -0.5)), freq=1.4, damp=0.16, lim=50)
+        robe(s, L); hx = d2.cross(Z).normalized()
+        rings(m, HA[s] - d2 * 0.2, d2, [(0.33, -.01), (0.385, 0.01), (0.4, 0.06), (0.385, 0.12), (0.3, 0.135), (0.23, 0.02), (0, 0.0)], [mix(YEL, ORG, .5), YEL, YEL, mix(YEL, ORG, .6), INK, INK], VIOD, 'fore' + L, n=22, mat=CL, thr=180)
+        # what is left of the lining hangs out of the cuff: a cupped strip, torn along the bottom
+        cu = HA[s] - d2 * .12; m.bone('sl' + L, cu + V((0, 0, -.28)), 'fore' + L); m.bone('sm' + L, cu + V((0, 0, -.58)), 'sl' + L); LN = (.3, .56, .44, .74, .5, .66, .36, .5, .24); g_ = []
+        for i, ln in enumerate(LN):
+            a_ = rad(-74 + 148 * i / 8); col_ = []
+            for j in range(6):
+                v_ = j / 5; r_ = .31 * (1 - .28 * v_) + .03 * math.cos(3 * a_ + 1) * v_; col_.append(cu + hx * math.sin(a_) * r_ + V((0, 0, -math.cos(a_) * r_ * (1 - .75 * v_) - .2 * v_ - ln * v_)) - d2 * (.05 + .1 * v_ * v_ + .06 * math.cos(2 * a_) * v_))
+            g_.append(col_)
+        sheet(m, g_, .024, VIO, mat=CL, w=lambda i, j, L=L: ({'fore' + L: 1.0}, {'fore' + L: .4, 'sl' + L: .6}, {'sl' + L: 1.0}, {'sl' + L: .5, 'sm' + L: .5}, {'sm' + L: 1.0}, {'sm' + L: 1.0})[j], colf=lambda i, j: mix(VIOL, VIO, j / 5) if j < 4 else C('#a884d8'), hem=C('#c9aee6'))
+        dangle(m, ['sl' + L, 'sm' + L], cu + V((0, 0, -.95)), freq=1.4, damp=0.2, lim=46)
         m.ell(HA[s] + d2 * 0.08, (0.14, 0.17, 0.1), IVO, 'hand' + L, mat=BO)
     h, d2 = HA[-1], (HA[-1] - EL[-1]).normalized()                         # the free hand: come closer
     for k in range(4):
@@ -314,7 +386,7 @@ def boss_loss_leader(m):
           'tail0': ((-1.75, -0.6, 0.16), (-84, 0, -18), 0.38, 0.6, dict(arc=0.15, hop=0.06)), 'gun': ((2.1, -0.5, 0.16), (0, 88, 30), 0.42, 0.68, dict(arc=0.3, spin=(0, 0, 360), hop=0.08))}
 
     # the rod comes down beside the hood, and the offer lies on the floor at the end of its string, face up
-    E3 = lambda x: Euler([math.radians(a) for a in x], 'XYZ').to_matrix(); B0 = lambda b: m.bones[b][0]; Rc = E3(tg['chest'][1]); HX = -38; Rh = Rc @ E3((HX, 0, 14));                                  # HX: the hood comes to rest on its back, face up
+    E3 = lambda x: Euler([math.radians(a) for a in x], 'XYZ').to_matrix(); B0 = lambda b: m.bones[b][0]; Rc = E3(tg['chest'][1]); HX = -52; Rh = Rc @ E3((HX, 0, 14));                                  # HX: the hood comes to rest on its back, face up
     ph_ = V(tg['chest'][0]) + Rc @ (B0('head') - B0('chest') + V((0, -.42, -.34)))
     SL = V((.62, -.4, -.2)); p_ = ph_ + Rh @ (B0('rod0') - B0('head')) + SL; r0l = Rh.inverted() @ SL; LL = [(lp[k + 1] - lp[k]).length for k in range(3)]; Rr = []; goal = .34
     for k, dv in enumerate(((.75, -.62, -.12), (.66, -.72, None), (.6, -.75, None))):
@@ -328,10 +400,13 @@ def boss_loss_leader(m):
     r0e = [math.degrees(a) for a in (Rh.inverted() @ Rr[0]).to_euler('XYZ')]
 
     def last(t):
-        r = seg(t, 0.02, 0.16); bite = seg(t, 0.2, 0.27); f = seg(t, 0.42, 0.66); q = r * (1 - f); sh = math.sin(t * 75) * bite * (1 - f); dim = seg(t, 0.72, 0.9); fk_ = max(bump(t, 0.3, 0.33, 0.36), bump(t, 0.38, 0.4, 0.43))
+        r = seg(t, 0.02, 0.16); bite = seg(t, 0.2, 0.27); f = seg(t, 0.42, 0.66); q = r * (1 - f); sh = math.sin(t * 75) * bite * (1 - f); dim = seg(t, 0.56, 0.68); ON = 1.0 if t < .62 else (0.0 if t > .97 else (1.0 if math.sin(t * 97) + .7 * math.sin(t * 41) > -.15 else .1) * (1 - .3 * seg(t, .62, .97))); fk_ = max(bump(t, 0.3, 0.33, 0.36), bump(t, 0.38, 0.4, 0.43))
         return merge(nof, wax(t, 9, max(.02, 1 - dim)), tail(t, 1.0 - f), spin(60 * t), fingers(lambda k: 30 * f), {'chest': P(s=(max(0.08, 1 - 0.9 * fk_), 1, 1))},
                      {'body': P(loc=(0, 0.12 * r * (1 - f), 0.16 * q), rot=(-8 * q, 3 * sh, 0)), 'skirt': P(s=(1, 1, max(0.05, 1 - 0.95 * f))), 'head': P(loc=(0, -0.42 * f, -0.34 * f), rot=(-20 * q * (1 - bite) - 26 * bite * (1 - f) + HX * f, 6 * sh, 14 * f)),
-                      'jaw': P(rot=(34 * r * (1 - bite) + 12 * f, 0, 0)), 'maw': P(s=max(0.03, (1 + 0.1 * r) * (1 - dim))), 'eyes': P(s=max(0.03, 1 + 0.2 * r - 1.2 * dim)), 'rod0': P(loc=tuple(r0l * f), rot=(24 * bite * (1 - f) + r0e[0] * f, -34 * bite * (1 - f) + r0e[1] * f, -40 * bite * (1 - f) + r0e[2] * f)),
+                      'jaw': P(rot=(34 * r * (1 - bite) + 12 * f, 0, 0)), 'maw': P(s=max(0.03, (1 + 0.1 * r) * (1 - dim))), 'eyes': P(s=max(0.03, 1 + 0.2 * r - 1.2 * dim)), 'eyf': P(s=max(.03, (1 + .2 * r * (1 - f)) * ON)), 'rod0': P(loc=tuple(r0l * f), rot=(24 * bite * (1 - f) + r0e[0] * f, -34 * bite * (1 - f) + r0e[1] * f, -40 * bite * (1 - f) + r0e[2] * f)),
                       'lure': P(s=max(0.35, 1 - 0.65 * bite * (1 - f))), 'armR': P(rot=(-34 * q + 10 * f, 34 * q + 8 * f, 0)), 'foreR': P(rot=(-26 * q + 6 * f, 0, 0)), 'armL': P(rot=(-34 * q + 10 * f, -34 * q - 8 * f, 0)), 'foreL': P(rot=(-26 * q + 6 * f, 0, 0)),
                       'board': P(rot=(0, 0, 0)), 'orb0': P(loc=(0, 0, -0.72 * seg(t, 0.4, 0.7)), rot=(0, 0, 100 * seg(t, 0, 0.6))), 'orb1': P(loc=(0, 0, -1.05 * seg(t, 0.45, 0.8)), rot=(0, 0, -100 * seg(t, 0, 0.6)))})
-    scatter2(m, tg, 2.3, last, hop=0.05)
+    scatter2(m, tg, 2.5, last, hop=0.05)
+    for n, (dur, fn, loop) in list(m.clips.items()):                       # his left eye is a part of its own, for that last second; till then the two are one
+        if n != 'death':
+            m.clips[n] = (dur, lambda t, fn=fn: (lambda p: {**p, 'eyf': p['eyes']} if 'eyes' in p else p)(fn(t)), loop)
