@@ -961,7 +961,7 @@ def mama_brine(m):
             m.tube([q, q + d * L * 0.30 + V((0, 0, 0.03)), q + d * L * 0.55 + V((0, 0, 0.035)), q + d * L + V((0, 0, -0.05)), q + d * (L + 0.035) + V((0, 0, -0.17))], [0.095, 0.074, 0.088, 0.062, 0.03], BR, bone='hand' + s, fuse='arm', **J); m.ell(q + d * (L + 0.04) + V((0, 0, -0.21)), (0.045, 0.045, 0.06), BR, 'hand' + s, fuse='arm', **J)
             if sx > 0 and k == 1:                                          # her wedding ring: a slice of red onion. Mr Brine is in here somewhere
                 e = q + d * L * 0.48 + V((0, 0, 0.03)); R_ = _align(d); m.torus(e, 0.104, 0.026, C('#fbeef6'), 'handL', rot=R_, mat='gloss', n=14, m=6); m.torus(e + d * 0.022, 0.114, 0.016, C('#9b2a6a'), 'handL', rot=R_, mat='gloss', n=14, m=5)
-    m.share['j'] = 8450; m.share['arm'] = 1150; m.voxel = {'j': 0.040, 'arm': 0.029, 'pud': 0.03}; m.wsmooth = 5
+    m.share['j'] = 8200; m.share['arm'] = 1150; m.voxel = {'j': 0.040, 'arm': 0.029, 'pud': 0.03}; m.wsmooth = 5
 
     def runny(p, n):
         """Brine never hangs smooth: slow lumps, long runs down whatever is steep, a dimple at each elbow."""
@@ -1014,11 +1014,11 @@ def mama_brine(m):
         tag(m.sheet(crown, 27, 5, lambda u, v: 0.060 - 0.012 * v, lambda u, v: mix(MID, BRL, 0.1 + 0.9 * v ** 2.5), bone='spl' + s, mat='jelly', closed=True, thr=180), 3); pc = m.pieces[-1]; pc['uv'] = [(3.0, max(0.0, min(1.0, (v.z - c.z) / 0.46))) for v in pc['v']]
         for a, L in zip(FA, FL):                                                                # thin where it left the wall, thinner in the neck, a drop about to go
             u = V((math.cos(a), math.sin(a), 0)); q = crown(a / math.tau % 1.0, 0.86); e = q + u * L * 0.62 + V((0, 0, L * 0.92))
-            tag(m.shade(m.rope([q - u * 0.05 - V((0, 0, 0.05)), q + u * L * 0.14 + V((0, 0, L * 0.34)), q + u * L * 0.38 + V((0, 0, L * 0.72)), e, e + u * 0.035 + V((0, 0, 0.03))], [0.105, 0.066, 0.040, 0.070, 0.014], BRL, w='spf' + s, mat='jelly', n=5, sub=2), lambda q, z=c.z: mix(MID, BRL, smooth(0.10, 0.55, q.z - z))), 3, 1.0)
-        n_ = 15; pv = [c + V((0, 0, 0.012))]; pu = [(6.0, 0.30)]                                    # the wet it leaves on the floor under her hand
-        for k_, h in ((0.80, 0.014), (1.0, 0.002)):
-            pv += [c + az_dir(24 * j) * (0.66 + 0.20 * rnd01(j, 50 + sx) + 0.05 * math.sin(j * 1.3)) * k_ + V((0, 0, h)) for j in range(n_)]; pu += [(6.0, 0.93 if k_ < 1 else 1.0)] * n_
-        m.pieces.append(dict(v=pv, f=[[0, 1 + j, 1 + (j + 1) % n_] for j in range(n_)] + [[1 + j, 1 + n_ + j, 1 + n_ + (j + 1) % n_, 1 + (j + 1) % n_] for j in range(n_)], col=BR, bone='spl' + s, mat='jelly', fuse=None, thr=180, tint=0.0, uv=pu))
+            tag(m.shade(m.rope([q - u * 0.05 - V((0, 0, 0.05)), q + u * L * 0.14 + V((0, 0, L * 0.34)), q + u * L * 0.38 + V((0, 0, L * 0.72)), e, e + u * 0.035 + V((0, 0, 0.03))], [0.115, 0.066, 0.038, 0.074, 0.030], BRL, w='spf' + s, mat='jelly', n=6, sub=2), lambda q, z=c.z: mix(MID, BRL, smooth(0.10, 0.55, q.z - z))), 3, 1.0); pc = m.pieces[-1]; pc['uv'] = [(3.0, 0.42 + 0.58 * smooth(0.25, 1.0, (v - q).length / (e - q).length)) for v in pc['v']]      # its own green until near the end
+        n_ = 24; pv = [c + V((0, 0, 0.012))]; pu = [(6.0, 0.20)]                                    # the wet it leaves on the floor under her hand
+        for k_, h in ((0.86, 0.016), (0.94, 0.018), (1.0, 0.002)):
+            pv += [c + az_dir(15 * j) * (0.72 + 0.07 * math.sin(rad(45 * j) + sx) + 0.06 * math.sin(rad(75 * j) + 2 * sx) + 0.03 * rnd01(j, 50 + sx)) * k_ + V((0, 0, h)) for j in range(n_)]; pu += [(6.0, {0.86: 0.70, 0.94: 0.93, 1.0: 1.0}[k_])] * n_
+        m.pieces.append(dict(v=pv, f=[[0, 1 + j, 1 + (j + 1) % n_] for j in range(n_)] + [[1 + q * n_ + j, 1 + (q + 1) * n_ + j, 1 + (q + 1) * n_ + (j + 1) % n_, 1 + q * n_ + (j + 1) % n_] for q in (0, 1) for j in range(n_)], col=BR, bone='spl' + s, mat='jelly', fuse=None, thr=180, tint=0.0, uv=pu))
         for k in range(9):
             a = 47 * k + 20 * math.sin(k * 2.3); u = az_dir(a); r = 0.48 + 0.50 * rnd01(k, 5 + sx); z = 0.45 + 0.60 * rnd01(k, 12); b = 0.085 + 0.035 * rnd01(k, 33) if k % 2 == 0 else 0.034 + 0.026 * rnd01(k, 33); d = (u * 0.5 + V((0, 0, 1))).normalized()
             m.shade(tag(m.lathe([(0, -1.0 * b), (0.72 * b, -0.68 * b), (b, 0), (0.72 * b, 0.75 * b), (0.26 * b, 1.7 * b), (0, 2.6 * b)], BRL, 'spd' + s, base=c + u * r + V((0, 0, z)), axis=-d, n=6, thr=180, mat='jelly'), 3, 1.0), lambda q: mix(TOPC, BRL, 0.8))
@@ -1139,6 +1139,8 @@ def mama_brine(m):
              'browL': P(loc=(0, 0, -0.07 * (w + k)), rot=(0, 18 * (w + k), 0)), 'browR': P(loc=(0, 0, -0.07 * (w + k)), rot=(0, -18 * (w + k), 0)), 'peek': P(loc=(0, 0, -0.35 * (w + k)))}
         p = merge(p, talk(1.1 * w + 1.5 * k), lids(-0.2 * w - 0.25 * k), {b: P(loc=(0, -0.05 * k, 0.01 * k), s=1 + 0.16 * k) for b in ('eyL', 'eyR')}, beat(0.5 * w + 1.0 * j + 0.3 * k)); late = seg(t, 0.34, 0.50) * (1 - seg(t, 0.62, 0.95))
         p = inner(p, 0, (0, 0.10 * w - 0.20 * late, -0.06 * w + 0.05 * k), 0.0, 40 * j)
+        for b in ('pk0', 'pk1'):                                                                 # the two big ones are pressed back by it: there is no room for them under a squashed chest
+            tp, tr_ = world_of(m, p, 'torso'); f_ = max(k, 0.5 * w); d = tr_.normalized() @ V((0, 0.30, -0.10)) * f_; p[b][0] += d.x; p[b][1] += d.y + 0.12 * late; p[b][2] += d.z; p[b][6:9] = [1 - 0.18 * f_] * 3
         for i, (b, sx) in enumerate((('pk2', -1), ('pk3', 1), ('pk4', 0.1))):                      # everyone who was not holding on
             u = bump(t, 0.40 + 0.03 * i, 0.53 + 0.03 * i, 0.86 + 0.03 * i); follow(m, p, b, 'torso', seg(t, 0.38, 0.46) * (1 - seg(t, 0.86, 0.98)), (V((1.02 * sx, 0.34 if i < 2 else 0.95, 2.35 + 1.45 * u)), Quaternion((0, 0, 1), rad(-14 * sx)) @ Quaternion((0, 1, 0), rad(20 * sx)))); g = 1 + 0.95 * u; p[b][6:9] = [g * (1 - 0.12 * u), g * (1 - 0.12 * u), g * (1 + 0.15 * u)]
         for sx, s in ((1, 'L'), (-1, 'R')):                                                    # 0.35 s: up fast, out, and flat again
@@ -1173,13 +1175,13 @@ def mama_brine(m):
 
     # death: the hoops let go, the staves fall open like a flower, and she goes everywhere. The lid spins down last, on top of
     # what is left of her face, and the little ones slide out onto the floor, delighted.
-    LAND = [V((-0.62, -2.02, 0.34)), V((0.80, -2.10, 0.34)), V((-2.05, -0.95, 0.19)), V((2.05, -0.85, 0.19)), V((0.5, 2.0, 0.26)), V((-0.7, 2.1, 0.24))]
+    LAND = [V((-0.62, -2.02, 0.34)), V((0.42, -2.55, 0.34)), V((-2.05, -0.95, 0.19)), V((2.05, -0.85, 0.19)), V((0.5, 2.0, 0.26)), V((-0.7, 2.1, 0.24))]
 
     def death(t):
         sw = bump(t, 0.0, 0.14, 0.26); op = seg(t, 0.18, 0.42) ** 1.5; j = bump(t, 0.42, 0.47, 0.56); a = seg(t, 0.20, 0.62); wb = sn(t * 5) * bump(t, 0.35, 0.55, 0.9)
         p = {'core': P(s=(1 + 0.35 * a, 1 + 0.35 * a, 1 - 0.93 * a)), 'spill': P(loc=(0, 0, 0.05 * a), s=(1 + 0.22 * a, 1 + 0.22 * a, 1 - 0.93 * a)), 'hips': P(loc=(0, 0, 0.08 * sw - 1.53 * a), s=(1 + 0.06 * sw + 0.42 * a + 0.04 * wb, 1 + 0.06 * sw + 0.42 * a + 0.04 * wb, 1 + 0.08 * sw - 0.62 * a - 0.04 * wb)),
              'torso': P(loc=(0, -0.10 * a, -0.22 * a), rot=(-8 * sw, 0, 0), s=(1 + 0.14 * a, 1 + 0.14 * a, 1 - 0.42 * a)), 'head': P(loc=(0, -0.14 * a, -0.42 * a), rot=(-14 * sw - 22 * a, 0, 6 * a), s=(1 + 0.02 * a, 1 + 0.02 * a, 1 + 0.35 * a)),
-             'armL': P(rot=(-70 * sw - 20 * a, -30 * sw + 26 * a, 0)), 'armR': P(rot=(-70 * sw - 20 * a, 30 * sw - 26 * a, 0)), 'browL': P(loc=(0, 0, 0.08 * sw)), 'browR': P(loc=(0, 0, 0.08 * sw)), 'peek': P(loc=tuple(az_dir(CR) * 1.45 * op + V((0, 0, -0.88 * op))), rot=(-84 * op, 0, 20 * op))}
+             'armL': P(rot=(-70 * sw - 20 * a, -30 * sw + 26 * a, 0)), 'armR': P(rot=(-70 * sw - 20 * a, 30 * sw - 26 * a, 0)), 'browL': P(loc=(0, 0, 0.08 * sw)), 'browR': P(loc=(0, 0, 0.08 * sw)), 'peek': P(loc=tuple(az_dir(CR) * 1.45 * op + V((0, 0, -0.88 * op))), rot=(-84 * op, 0, 20 * op))}; p.update({b + s: P(s=0.02) for b in ('spl', 'spf', 'spd') for s in 'LR'})
         for i in range(18):                                                 # flat on their backs, each its own way
             d = 0.014 * ((i * 7) % 9); o = seg(t, 0.16 + d, 0.40 + d) ** 1.8; az = i * 20 + 2; g = rnd01(i, 4); p['st%d' % i] = P(loc=tuple(az_dir(az) * (0.10 + 0.34 * g) * o), rot=lift(az, -(90 + 3 * g) * o + 5 * j, (g - 0.5) * 26 * o))
         f = seg(t, 0.20, 0.62); place(m, p, 'label', (-1.25, -3.05, 0.10 + 1.1 * 4 * f * (1 - f) * 0.4), Quaternion((0, 0, 1), rad(-16)) @ Quaternion((1, 0, 0), rad(-88 * f)) @ Quaternion((0, 0, 1), rad(30 * f)), f)

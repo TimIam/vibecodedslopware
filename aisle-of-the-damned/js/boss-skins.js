@@ -134,7 +134,7 @@ const SKINS = {
         vec3 q = p - skBC; float az = atan(q.x, abs(q.z)); return smoothstep(1.0 + g, 1.0 - g, length(vec2(az / 1.02, (q.y - 0.07) / 0.39)));
       }
       float skWart(vec3 p) {                                   // a pickle's warts, in clusters on her shoulders, arms and cheeks: how high they stand
-        float in_ = smoothstep(0.50, 0.60, skN(p * vec3(1.9, 1.9, 1.9) + 23.0)) * smoothstep(2.05, 2.30, p.y) * smoothstep(0.42, 0.62, length(p.xz)); if (in_ < 0.01) return 0.0;
+        float in_ = smoothstep(0.43, 0.53, skN(p * 1.9 + 23.0)) * smoothstep(2.05, 2.30, p.y) * smoothstep(0.42, 0.62, length(p.xz)); if (in_ < 0.01) return 0.0;
         vec3 q = p * 6.5, i = floor(q), f = fract(q) - 0.5; float h = skH(i + 0.5), sz = 0.16 + 0.20 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * sz);
         float d = length(f) / sz; return in_ * step(h, 0.72) * sz * 3.0 * smoothstep(1.0, 0.15, d);
       }
@@ -150,7 +150,7 @@ const SKINS = {
     normal: /* glsl */`
       if (vSk.x < 0.5) {
         vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); float fine = smoothstep(0.040, 0.010, length(q0) + length(q1));
-        if (fine > 0.0) { float k = 0.030 * fine * (1.0 - skWindow(vSkP, 0.45)), h = skWart(vSkP); vec2 dh = vec2(skWart(vSkP + dFdx(vSkP)), skWart(vSkP + dFdy(vSkP))) - h; vec3 r1 = cross(q1, normal), r2 = cross(normal, q0); float dt = dot(q0, r1); normal = normalize(abs(dt) * normal - sign(dt) * k * (dh.x * r1 + dh.y * r2)); }
+        if (fine > 0.0) { float k = 0.048 * fine * (1.0 - skWindow(vSkP, 0.45)), h = skWart(vSkP); vec2 dh = vec2(skWart(vSkP + dFdx(vSkP)), skWart(vSkP + dFdy(vSkP))) - h; vec3 r1 = cross(q1, normal), r2 = cross(normal, q0); float dt = dot(q0, r1); normal = normalize(abs(dt) * normal - sign(dt) * k * (dh.x * r1 + dh.y * r2)); }
       }`,
     out: /* glsl */`
       float skV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), skBeat = 1.0 + 0.10 * sin(uSkT * 2.1) + 0.05 * sin(uSkT * 5.3 + 1.0) + max(vSkF, -0.5);
@@ -182,7 +182,7 @@ const SKINS = {
         outgoingLight += vec3(0.62, 0.74, 0.07) * vColor.rgb * skBeat * (0.16 * heart + 0.02) * (0.35 + pow(skV, 2.0));
         outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.40));            // light bends round the edge of her
         float dn = smoothstep(0.35, 0.62, inverseTransformDirection(normalize(vViewPosition), viewMatrix).y) * skWindow(vSkP, 0.50);          // from high up the glass is seen edge on: there it is clearer, or nobody would see the little ones
-        float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.10 + 0.42 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.85 * (1.0 - skWindow(vSkP, 0.46)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
+        float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.07 + 0.26 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.85 * (1.0 - skWindow(vSkP, 0.46)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
         vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.80 * dn * skWindow(vSkP, 0.30);
         outgoingLight = mix(outgoingLight, glass, win); diffuseColor.a = mix(1.0, clamp(aw + dot(rise.rgb, vec3(0.3)), 0.0, 1.0), win);
       }`,
