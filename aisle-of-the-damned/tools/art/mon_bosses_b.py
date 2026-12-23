@@ -608,7 +608,7 @@ def boss_lich(m):
 
 
 # ------------------------------------------------------------------ boss_lost_and_found
-@boss('boss_lost_and_found', tris=27500, size=5.0)
+@boss('boss_lost_and_found', tris=27000, size=5.0)
 def boss_lost_and_found(m):
     """Madam Claimtag. Everything anybody ever lost in the market went into one box, and nobody came for any of it, so the box got hungry
     and the clerk stopped going home. The word FOUND on the sign has been struck out. The box walks on four odd shoes, its tongue is a
@@ -628,7 +628,7 @@ def boss_lost_and_found(m):
     for k in SHD:
         m.bone('arm' + k, SHD[k], 'chest'); m.bone('fore' + k, ELB[k], 'arm' + k); m.bone('hand' + k, WRI[k], 'fore' + k)
     m.bone('brol', WRI['UL'] + V((0.02, -0.12, 0.16)), 'handUL'); m.bone('tkt', WRI['UR'] + V((-0.02, -0.30, 0.10)), 'handUR'); m.bone('keys', WRI['LR'] + V((0.0, -0.32, -0.06)), 'handLR')
-    m.bone('t1', (0.12, -0.80, 0.86), 'box'); m.bone('t2', (0.14, -1.18, 0.72), 't1'); m.bone('t3', (0.18, -1.32, 0.22), 't2')
+    m.bone('t1', (0.12, -0.80, 0.86), 'box'); m.bone('t2', (0.14, -1.18, 0.72), 't1'); m.bone('t3', (0.18, -1.32, 0.22), 't2'); m.bone('t4', (-0.06, -2.34, 0.08), 't3')
     FT = {'FL': V((1.12, -0.88, 0.22)), 'FR': V((-1.12, -0.88, 0.22)), 'BL': V((1.08, 0.60, 0.22)), 'BR': V((-1.08, 0.60, 0.22))}
     for k, p in FT.items():
         m.bone('foot' + k, p, 'box')
@@ -695,11 +695,14 @@ def boss_lost_and_found(m):
     # the tongue is a scarf somebody's grandmother made
     tp = crpath([V(q) for q in ((0.10, -0.10, 0.66), (0.12, -0.62, 0.80), (0.13, -0.98, 0.90), (0.15, -1.20, 0.72), (0.17, -1.30, 0.34), (0.20, -1.42, 0.07), (0.16, -1.80, 0.09), (0.02, -2.18, 0.05), (-0.10, -2.42, 0.12))], 4)
     def tong(u, v):
-        x = v * (len(tp) - 1); i = min(len(tp) - 2, int(x)); return tp[i].lerp(tp[i + 1], x - i) + V(((u - 0.5) * (0.66 + 0.10 * math.sin(v * 5)), -0.02 * abs(math.sin(u * math.pi * 3)), 0.035 * abs(math.sin(u * math.pi * 3))))
-    TW = chain([(tp[0], 'box'), (m.bones['t1'][0], 't1'), (m.bones['t2'][0], 't2'), (m.bones['t3'][0], 't3'), (tp[-1], 't3')])
-    m.skin(m.sheet(tong, 6, 34, 0.06, lambda u, v: (RED_, CREAM, PINK, MUST)[int(v * 17) % 4], mat='cloth', bone='t1'), TW)
-    for i in range(6):
-        b = V(tong((i + 0.5) / 6, 1.0)); m.skin(m.cone(b, b + V((-0.05 + 0.02 * (i % 2), -0.17, -0.02)), 0.04, 0.012, CREAM, 't3', n=4, mat='cloth'), TW)
+        x = v * (len(tp) - 1); i = min(len(tp) - 2, int(x)); q = tp[i].lerp(tp[i + 1], x - i); T_ = (tp[min(len(tp) - 1, i + 2)] - tp[max(0, i - 1)]).normalized(); N_ = V((1, 0, 0)).cross(T_).normalized(); N_ = N_ if N_.z - N_.y > 0 else -N_
+        k = 2 * u - 1; wd = 0.33 * (1 - 0.26 * smooth(0.15, 1.0, v)) + 0.030 * math.sin(v * 9 + 1); X_ = V((1, 0, 0)) + V((0, 0, 0.10 * math.sin(v * 13)))
+        return q + X_ * (k * wd * (1 - 0.08 * k * k)) + N_ * (0.085 * k * k * smooth(0.10, 0.35, v) + 0.012 * math.sin(k * 7 + v * 5) + 0.014 * math.sin(v * 31) * abs(k))                 # cupped like a tongue, the edges curl up and never run quite straight
+    TW = chain([(tp[0], 'box'), (m.bones['t1'][0], 't1'), (m.bones['t2'][0], 't2'), (m.bones['t3'][0], 't3'), (tp[-4], 't3'), (tp[-1], 't4')])
+    m.skin(m.sheet(tong, 6, 23, 0.05, lambda u, v: mix((RED_, CREAM, PINK, MUST)[int(v * 17) % 4], PLUSHD, 0.42 * (1 - abs(2 * u - 1)) ** 2 * (v < 0.97)), mat='cloth', bone='t1'), TW)
+    for i in range(11):                                                                                   # the fringe: thin yarn that hangs, no two ends alike, and it comes along late
+        k = (i + 0.5) / 11; b = V(tong(k, 1.0)); L = 0.15 + 0.07 * abs(math.sin(i * 2.1)); sw = 0.035 * math.sin(i * 2.4) + 0.03 * (k - 0.5); pts = [b + V((0, 0.03, 0)), b + V((sw * 0.5, -L * 0.45, -0.010)), b + V((sw * 0.8, -L * 0.80, -0.050)), b + V((sw * 0.6, -L * 0.92, -0.115))]
+        m.skin(m.tube(pts, [0.020, 0.023, 0.021, 0.013], (CREAM, PINK, C('#e9d8ae'), MUST)[i % 4 if i % 3 else 0], 't4', fuse=None, mat='cloth', n=3, sub=1), lambda p, b=b, L=L: {'t3': max(0.0, 0.6 - (b - p).length / L), 't4': 1 - max(0.0, 0.6 - (b - p).length / L)})
     # four odd shoes
     def shoe(k, p, col, sole, kind):
         b = 'foot' + k; d = V((0.10 if p.x > 0 else -0.10, -1, 0)).normalized(); s = [m.ell(p + d * 0.16 + V((0, 0, -0.06)), (0.20, 0.30, 0.13), col, b, fuse='sh', mat='leather'), m.ell(p + V((0, 0.06, 0.0)), (0.17, 0.18, 0.17), col, b, fuse='sh', mat='leather')]
@@ -801,10 +804,19 @@ def boss_lost_and_found(m):
         m.rope([mo + V((sx * 0.125, 0.03 * abs(sx), 0.0)) + V((0, 0, sgn * (0.055 if abs(sx) < 1 else 0.012 if sx else 0))) for sx in (-1, -0.45, 0, 0.45, 1)], [0.012, 0.045, 0.036, 0.045, 0.012], LIPS, w='mouth', mat='skin', n=5, sub=2)
     bm_ = S.at(20, -45, 0.03)[0]; m.ball(bm_, 0.020, INK, 'head', mat='skin', sub=1)
     for sx, nm in ((1, 'L'), (-1, 'R')):
-        p, n = S.at(sx * 27, 8, -0.02); m.shade(m.ball(p, (0.115, 0.08, 0.115), GLOW, 'eye' + nm, mat='glow', sub=2), lambda q: LG(1))
+        p, n = S.at(sx * 27, 8, -0.02); m.shade(m.ball(p, (0.115, 0.08, 0.115), GLOW, 'eye' + nm, mat='glow', sub=2), lambda q, p=p: LG(0.02 + 1.10 * smooth(0.055, -0.095, q.z - p.z)))     # dark under the lid, bright at the bottom
+        m.ball(p, (0.108, 0.073, 0.108), DEEP, 'eye' + nm, mat='skin', sub=1)
+        gz = V((-sx * 0.14, -1, -0.34)).normalized(); ex = V((1, 0, 0)); ex = (ex - gz * ex.dot(gz)).normalized(); ey = gz.cross(ex); ey = ey if ey.z > 0 else -ey; pc_ = p + V((gz.x * 0.115, gz.y * 0.08, gz.z * 0.115)); m.bone('pup' + nm, pc_, 'eye' + nm)      # what she does with it is look down on you
+        E_ = lambda r, a, o: (lambda d_: p + V((d_.x * 0.115, d_.y * 0.08, d_.z * 0.115)) * o)((gz + ex * r * math.cos(a) + ey * r * math.sin(a) * 1.18).normalized()); K_ = 11
+        def ring_(rs, cs, o):
+            vs = [E_(r, math.tau * k / K_, o) for r in rs for k in range(K_)]; fs = [(j * K_ + k, j * K_ + (k + 1) % K_, (j + 1) * K_ + (k + 1) % K_, (j + 1) * K_ + k) for j in range(len(rs) - 1) for k in range(K_)]
+            fs = fs if (vs[1] - vs[0]).cross(vs[K_ + 1] - vs[0]).dot(gz) > 0 else [f_[::-1] for f_ in fs]; m.pieces.append(dict(v=vs, f=fs, col=cs[0], bone='pup' + nm, mat='skin', fuse=None, thr=180, tint=0.0, vc=[c for c in cs for _ in range(K_)], aok=0.0))
+        ring_((0.38, 0.50, 0.70, 0.78), (C('#c9ff9a'), C('#5fd08a'), C('#137a68'), C('#04201f')), 1.05); ring_((0.002, 0.24, 0.42), (C('#05060a'),) * 3, 1.075); hl = [E_(0.26, 2.1, 1.0) + gz * 0.022 + (ex * math.cos(math.tau * k / 6) + ey * math.sin(math.tau * k / 6)) * 0.017 for k in range(6)]; hf = [(0, 1, 2, 3), (0, 3, 4, 5)]; hf = hf if (hl[1] - hl[0]).cross(hl[2] - hl[0]).dot(gz) > 0 else [f_[::-1] for f_ in hf]; m.pieces.append(dict(v=hl, f=hf, col=GLOW, bone='pup' + nm, mat='glow', fuse=None, thr=180, tint=0.0, vc=[LG(1.42)] * 6))
         m.shade(m.lathe([(0.150, 0.02), (0.140, 0.075), (0.09, 0.125), (0, 0.145)], SHADOW, 'lid' + nm, base=S.at(sx * 27, 9, -0.02)[0], axis=(sx * -0.10, -0.10, 1), n=12, thr=180, mat='skin'), lambda p: SHADOW)
         gp = S.at(sx * 27, 7, 0.13)[0]; gn = (n + V((0, -0.6, 0))).normalized(); X = V((1, 0, 0)); X = (X - gn * X.dot(gn)).normalized(); Y = gn.cross(X); Y = Y if Y.z > 0 else -Y          # cat-eye spectacles
         rim = [gp + X * (sx * x) + Y * y for x, y in ((-0.15, 0.02), (-0.10, 0.12), (0.06, 0.16), (0.26, 0.24), (0.19, 0.04), (0.12, -0.11), (-0.02, -0.15), (-0.12, -0.10), (-0.15, 0.02))]; m.rope(rim, [0.024, 0.03, 0.036, 0.040, 0.034, 0.024, 0.022, 0.022, 0.024], RED_, w='head', mat='paint_worn', n=5, sub=2)
+        gl_ = [(gp + X * (sx * 0.02 + r_ * math.cos(rad(a_))) + Y * (0.005 + r_ * math.sin(rad(a_))) + gn * 0.012) for a_, w_ in ((104, 0.0), (120, 0.011), (138, 0.014), (156, 0.010), (172, 0.0)) for r_ in (0.104 - w_, 0.104 + w_)]; gf = [(2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2) for k in range(4)]; gf = gf if (gl_[3] - gl_[2]).cross(gl_[5] - gl_[2]).dot(gn) > 0 else [f_[::-1] for f_ in gf]      # one curved glint on the glass
+        m.pieces.append(dict(v=gl_, f=gf, col=GLOW, bone='head', mat='glow', fuse=None, thr=180, tint=0.0, vc=[LG(1.42)] * 10))
         m.ball(gp + X * (sx * 0.23) + Y * 0.20 + gn * 0.03, 0.026, GOLDC, 'head', mat='paint_worn', sub=1); m.rope([gp + X * (sx * 0.22) + Y * 0.14, S.at(sx * 86, 6, 0.04)[0]], 0.018, RED_, w='head', mat='paint_worn', n=4, sub=1)
         m.rope([S.at(sx * 9, 32, 0.05)[0], S.at(sx * 28, 46, 0.06)[0], S.at(sx * 50, 31, 0.05)[0]], [0.018, 0.022, 0.008], HAIRD, w='head', mat='skin', n=4, sub=2)     # pencilled eyebrows
         # her earrings are tickets; the spectacle chain
@@ -914,7 +926,7 @@ def boss_lost_and_found(m):
     def idle(t):                                                                       # the box breathes and licks its lips; she waits for your ticket
         br = sn(t); sw = sn(t, 0.15); look = seg(t, 0.30, 0.42) * (1 - seg(t, 0.66, 0.80)); gulp = bump(t, 0.80, 0.86, 0.95)
         return merge({'box': P(loc=(0, 0, 0.02 * abs(sw)), rot=(0, 1.0 * sw, 0)), 'lid': P(rot=(-14 - 3 * br + 11 * gulp, 0, 0)), 'body': P(rot=(8 + 2 * br, 2 * sw, 0)), 'chest': P(rot=(3 + 1.5 * sn(t, 0.1), 2.5 * sw, 5 * look), s=(1 + 0.02 * br, 1 + 0.02 * br, 1)), 'neck': P(rot=(3 * sn(t, 0.2), 4 * look, 10 * look)), 'head': P(rot=(-3 + 2 * sn(t, 0.3), 7 * look + 2 * sw, 14 * look)), 'hair': P(rot=(1.5 * sn(t, 0.35), -3 * sn(t, 0.25), 0)), 'hair2': P(rot=(2 * sn(t, 0.45), -4 * sn(t, 0.35), 0)),
-                      'lidL': P(rot=(-12 + 3 * sn(t, 0.2) - 10 * look, 0, 0)), 'lidR': P(rot=(-9 + 3 * sn(t, 0.2) + 14 * look, 0, 0)), 'mouth': P(s=(1 + 0.10 * br, 1, 1 + 0.10 * br)),
+                      'lidL': P(rot=(-12 + 3 * sn(t, 0.2) - 10 * look, 0, 0)), 'lidR': P(rot=(-9 + 3 * sn(t, 0.2) + 14 * look, 0, 0)), 'mouth': P(s=(1 + 0.10 * br, 1, 1 + 0.10 * br)), 't4': P(rot=(7 * sn(t, 0.05), 0, 16 * sn(t, 0.08))), 'pupL': P(loc=(0.016 * look, 0, 0.004 * look)), 'pupR': P(loc=(0.016 * look, 0, 0.004 * look)),
                       'armUL': P(rot=(2 * br, -3 * sw, 0)), 'foreUL': P(rot=(0, 2 * sw, 0)), 'brol': twirl(24 * sn(t, 0.1)), 'armUR': P(rot=(3 * sn(t, 0.4), 3 * br, 0)), 'handUR': P(rot=(4 * sn(t, 0.3), 0, 5 * sn(t, 0.1))), 'tkt': P(rot=(7 * sn(t * 2, 0.1), 8 * sn(t, 0.3), 0)),
                       'armLL': P(rot=(3 * sn(t, 0.3), -2 * br, 0)), 'foreLL': P(rot=(-5 * bump(t, 0.44, 0.52, 0.60) - 5 * bump(t, 0.56, 0.64, 0.72) + 2 * br, 0, 0)), 'armLR': P(rot=(2 * sn(t, 0.55), 2 * br, 0)), 'handLR': P(rot=(4 * sn(t, 0.5), 0, 0)), 'keys': P(rot=(9 * sn(t * 2, 0.2), 6 * sn(t * 2, 0.45), 0)),
                       't1': P(rot=(3 * sn(t, 0.1) - 8 * gulp, 0, 0)), 't2': P(rot=(2 * sn(t, 0.2), 0, 5 * sw)), 't3': P(rot=(0, 0, 9 * sn(t, 0.25))), 'glo': P(loc=(0, -0.10, 0.02), s=1.0 + 0.12 * br)}, ruff(t, 3.5), cloak(5, t), off)
@@ -928,7 +940,7 @@ def boss_lost_and_found(m):
         ld = -13 - 13 * min(1, gape) * (1 - clack) + 10 * clack
         p = {'box': P(loc=(0, 0, 0.075 + 0.20 * hgt(0) - 0.035 * dip), rot=(3.5 * vel(0) * (hgt(0) > 0), 7 * tw(0.02), 2.5 * tw(0.2))), 'lid': P(rot=(ld, 0, 0)), 'body': P(rot=(9 - 0.75 * (ld + 13) + 3 * vel(2), -5 * tw(0.07), 0)), 'chest': P(rot=(4 + 3 * vel(2.5), -4 * tw(0.10), 0)), 'neck': P(rot=(-2 * vel(2.5), 0, 0)), 'head': P(rot=(-8 - 3 * vel(3), 5 * tw(0.12), 0)), 'mouth': P(s=(1, 1, 1 + 0.9 * clack)), 'hair': P(rot=(5 * vel(3), 7 * tw(0.14), 0)), 'hair2': P(rot=(7 * vel(4), 9 * tw(0.18), 0)),
              'brol': P(rot=(-11 * vel(2.5), 9 * tw(0.13), 0)), 'tkt': P(rot=(-20 * vel(2.5), 9 * tw(0.13), 0)), 'keys': P(rot=(-22 * vel(3), 12 * tw(0.14), 0)), 'armUL': P(rot=(-3 * vel(1.5), 5 * vel(1.5), 0)), 'armUR': P(rot=(5 * vel(1.5), -5 * vel(1.5), 0)), 'armLL': P(rot=(7 * vel(1.5), 6 * vel(1.5), 0)), 'armLR': P(rot=(7 * vel(2), -6 * vel(2), 0)),
-             't1': P(rot=(-8 + 9 * vel(2), 0, 0)), 't2': P(rot=(-10 + 15 * vel(2.7), 0, 7 * tw(0.10))), 't3': P(rot=(-6 + 20 * vel(3.4), 0, 14 * tw(0.16))), 'glo': P(s=0.92 + 0.10 * hgt(1))}
+             't1': P(rot=(-8 + 9 * vel(2), 0, 0)), 't2': P(rot=(-10 + 15 * vel(2.7), 0, 7 * tw(0.10))), 't3': P(rot=(-6 + 20 * vel(3.4), 0, 14 * tw(0.16))), 't4': P(rot=(-6 + 16 * vel(4.4), 0, 20 * tw(0.24))), 'glo': P(s=0.92 + 0.10 * hgt(1))}
         goals = {}
         for k in FT:
             on = (0, HOP + 1, 2 * HOP) if k[1] == 'L' else (1 - HOP, 1, HOP, 2 * HOP + 1)                                # the frames this shoe comes down on
@@ -942,10 +954,10 @@ def boss_lost_and_found(m):
         rf = lambda x: vel(x); return merge(p, {'rfL': P(rot=(-6 * rf(2.4), 5 - 6 * rf(2.4), 0)), 'rfC': P(rot=(-9 * rf(3), 0, 0)), 'rfR': P(rot=(-6 * rf(2.8), -5 + 6 * rf(2.8), 0))}, cloak(12, t * 2), off)
 
     def attack(t):                                                                        # she rears, the box gapes; then both of them come down on you
-        w = seg(t, 0.0, 0.26) * (1 - seg(t, 0.32, 0.43)); k = seg(t, 0.32, 0.43) * (1 - seg(t, 0.62, 1.0)); j = bump(t, 0.42, 0.47, 0.66); lk = bump(t, 0.52, 0.66, 0.92)
+        w = seg(t, 0.0, 0.26) * (1 - seg(t, 0.32, 0.43)); k = seg(t, 0.32, 0.43) * (1 - seg(t, 0.62, 1.0)); j = bump(t, 0.42, 0.47, 0.66); lk = bump(t, 0.52, 0.66, 0.92); tg = seg(t, 0.0, 0.20) * (1 - seg(t, 0.44, 0.58))                                              # the tongue goes out of the side, so you can read the sign and see the teeth
         p = {'box': P(loc=(0, 0.16 * w - 0.55 * k, 0.05 * w), rot=(-7 * w + 9 * k - 3 * j, 0, 0)), 'lid': P(rot=(-14 - 22 * w + 16 * k - 6 * lk, 0, 0)), 'body': P(rot=(8 + 3 * w + 4 * k, 0, 6 * w)), 'chest': P(rot=(3 - 6 * w + 13 * k, 0, 8 * w - 6 * k)), 'neck': P(rot=(-8 * w + 6 * k, 0, 0)), 'head': P(rot=(-3 + 12 * w - 24 * k, 0, 0)), 'mouth': P(s=(1 + 0.2 * w + 0.4 * k, 1, 1 + 0.8 * w + 2.4 * k)), 'hair': P(rot=(-6 * w + 14 * j, 0, 0)), 'hair2': P(rot=(-9 * w + 20 * j, 0, 0)), 'lidL': P(rot=(-26 * (w + k), 0, 0)), 'lidR': P(rot=(-26 * (w + k), 0, 0)), 'eyeL': P(s=1 + 0.45 * (w + k)), 'eyeR': P(s=1 + 0.45 * (w + k)),
              'armUL': P(rot=(4 * w - 16 * k, 10 * w + 12 * k, 0)), 'foreUL': P(rot=(-8 * w - 34 * k, 10 * k, 0)), 'brol': P(rot=(-12 * w - 22 * k, 6 * w + 14 * k, 0)), 'armUR': P(rot=(-4 * w + 14 * k, 20 * w + 8 * k, 0)), 'foreUR': P(rot=(-6 * w + 40 * k, 12 * w, 0)), 'tkt': P(rot=(-24 * w + 60 * j, 0, 0)), 'armLL': P(rot=(-8 * w + 8 * k, -26 * w + 8 * k, 14 * w)), 'foreLL': P(rot=(-34 * w + 30 * k, 0, 34 * w)), 'handLL': P(rot=(-20 * w + 40 * k, 0, 0)), 'armLR': P(rot=(-8 * w + 8 * k, 22 * w - 8 * k, -14 * w)), 'foreLR': P(rot=(-34 * w + 30 * k, 0, -34 * w)), 'keys': P(rot=(-40 * w + 70 * j, 0, 0)),
-             't1': P(rot=(-34 * w - 20 * lk, 0, 0)), 't2': P(loc=(0, -0.10 * lk, 0), rot=(-40 * w - 22 * lk, 0, 0)), 't3': P(rot=(-30 * w - 20 * lk, 0, 24 * sn(t * 4) * lk)), 'glo': P(loc=(0, -0.15 * w, 0.10 * w), s=0.85 + 0.55 * w), 'orb': P(s=TINY), 'puff': P(loc=(0, -0.5, 0), s=max(TINY, 1.15 * bump(t, 0.41, 0.50, 0.72)))}
+             't1': P(rot=(-6 * tg - 12 * lk, -40 * tg - 10 * lk, 10 * tg)), 't2': P(loc=(0, -0.10 * lk, 0), rot=(-14 * tg - 18 * lk, -26 * tg, 16 * tg)), 't3': P(rot=(-20 * tg - 16 * lk, -8 * tg, 22 * tg + 20 * sn(t * 4) * lk)), 't4': P(rot=(-26 * bump(t, 0.06, 0.18, 0.30) + 40 * bump(t, 0.24, 0.35, 0.44) - 40 * bump(t, 0.42, 0.50, 0.66), 0, -34 * bump(t, 0.05, 0.18, 0.34) + 40 * bump(t, 0.38, 0.48, 0.66))), 'pupL': P(s=1 - 0.52 * (w + k)), 'pupR': P(s=1 - 0.52 * (w + k)), 'glo': P(loc=(0, -0.15 * w, 0.10 * w), s=0.85 + 0.55 * w), 'orb': P(s=TINY), 'puff': P(loc=(0, -0.5, 0), s=max(TINY, 1.15 * bump(t, 0.41, 0.50, 0.72)))}
         for f in FT:
             p['foot' + f] = P(loc=(0, 0, 0))
         return merge(p, ruff(t, 0, 16 * w + 26 * k - 10 * j), follow_feet(p), cloak(16 * w + 26 * j, 0.25))
@@ -958,18 +970,18 @@ def boss_lost_and_found(m):
 
     def hit(t):
         k = bump(t, 0.0, 0.22, 1.0); r = sn(t * 3) * (1 - t)
-        p = {'box': P(loc=(0, 0.12 * k, 0), rot=(-5 * k, 3 * r, 0)), 'lid': P(rot=(-14 + 12 * k, 0, 0)), 'body': P(rot=(8 - 14 * k, 0, 0)), 'chest': P(rot=(3 - 10 * k, 5 * r, 0)), 'neck': P(rot=(-8 * k, 0, 0)), 'head': P(rot=(-10 * k, 8 * r, 0)), 'hair': P(rot=(12 * k, 8 * r, 0)), 'hair2': P(rot=(16 * k, 12 * r, 0)), 'mouth': P(s=(1, 1, 1 + 1.2 * k)), 'lidL': P(rot=(-26 * k, 0, 0)), 'lidR': P(rot=(-26 * k, 0, 0)), 'armUL': P(rot=(12 * k, 10 * k, 0)), 'brol': P(rot=(-22 * k, 12 * r, 0)), 'armUR': P(rot=(-16 * k, 12 * k, 0)), 'tkt': P(rot=(-34 * k, 0, 20 * r)), 'armLL': P(rot=(-26 * k, -14 * k, 0)), 'armLR': P(rot=(-26 * k, 14 * k, 0)), 'keys': P(rot=(-36 * k, 20 * r, 0)), 't2': P(rot=(-12 * k, 0, 10 * r)), 't3': P(rot=(-10 * k, 0, 16 * r)), 'glo': P(s=0.8 - 0.3 * k)}
+        p = {'box': P(loc=(0, 0.12 * k, 0), rot=(-5 * k, 3 * r, 0)), 'lid': P(rot=(-14 + 12 * k, 0, 0)), 'body': P(rot=(8 - 14 * k, 0, 0)), 'chest': P(rot=(3 - 10 * k, 5 * r, 0)), 'neck': P(rot=(-8 * k, 0, 0)), 'head': P(rot=(-10 * k, 8 * r, 0)), 'hair': P(rot=(12 * k, 8 * r, 0)), 'hair2': P(rot=(16 * k, 12 * r, 0)), 'mouth': P(s=(1, 1, 1 + 1.2 * k)), 'lidL': P(rot=(-26 * k, 0, 0)), 'lidR': P(rot=(-26 * k, 0, 0)), 'armUL': P(rot=(12 * k, 10 * k, 0)), 'brol': P(rot=(-22 * k, 12 * r, 0)), 'armUR': P(rot=(-16 * k, 12 * k, 0)), 'tkt': P(rot=(-34 * k, 0, 20 * r)), 'armLL': P(rot=(-26 * k, -14 * k, 0)), 'armLR': P(rot=(-26 * k, 14 * k, 0)), 'keys': P(rot=(-36 * k, 20 * r, 0)), 't2': P(rot=(-12 * k, 0, 10 * r)), 't3': P(rot=(-10 * k, 0, 16 * r)), 't4': P(rot=(20 * k, 0, 24 * r)), 'pupL': P(s=1 - 0.4 * k), 'pupR': P(s=1 - 0.4 * k), 'glo': P(s=0.8 - 0.3 * k)}
         return merge(p, ruff(t, 0, 24 * k), follow_feet(p), cloak(16 * k, 0.25), off)
 
     def cast(t):
         """Lost property: the box opens as far as it goes and the room starts to circle it."""
         sh = sn(t * 5); q = sn(t)
         return merge({'box': P(rot=(-2, 1.2 * sn(t * 2), 0)), 'lid': P(rot=(-33 + 2.5 * sh, 0, 0)), 'body': P(rot=(15, 0, 0)), 'chest': P(rot=(10, 2 * q, 0)), 'neck': P(rot=(2, 0, 0)), 'head': P(rot=(4 + 1.5 * sh, 6 * q, 0)), 'mouth': P(s=(1.25, 1, 2.4 + 0.5 * sh)), 'lidL': P(rot=(-30, 0, 0)), 'lidR': P(rot=(-30, 0, 0)), 'eyeL': P(s=1.4 + 0.08 * sh), 'eyeR': P(s=1.4 + 0.08 * sh), 'hair': P(rot=(2 * sh, 5 * q, 0)), 'hair2': P(rot=(3 * sh, 7 * q, 0)), 'armUL': P(rot=(4, 14, 0)), 'brol': twirl(360 * t), 'armUR': P(rot=(-10 + 4 * q, 14, 0)), 'tkt': P(rot=(-30 + 10 * sh, 0, 0)), 'armLL': P(rot=(-8, -20 + 7 * sn(t * 2), 16)), 'foreLL': P(rot=(-30, 0, 34)), 'armLR': P(rot=(-8, 16 + 7 * sn(t * 2, 0.5), -16)), 'foreLR': P(rot=(-30, 0, -34)), 'keys': P(rot=(-24 + 12 * sh, 0, 0)),
-                      't1': P(rot=(-16 + 4 * sn(t * 2), 0, 0)), 't2': P(rot=(-26 + 8 * sn(t * 2, 0.2), 0, 8 * q)), 't3': P(rot=(-14 + 10 * sn(t * 2, 0.4), 0, 18 * sn(t * 2, 0.1))), 'glo': P(loc=(0, -0.12, 0.08), s=1.35 + 0.08 * sh), 'orb': P(loc=(0, 0, 0.12 * sn(t * 2)), rot=(0, 0, 360 * t)), 'puff': P(s=TINY)}, ruff(t, 9, 18, 4), cloak(24, t * 2))
+                      't1': P(rot=(-16 + 4 * sn(t * 2), 0, 0)), 't2': P(rot=(-26 + 8 * sn(t * 2, 0.2), 0, 8 * q)), 't3': P(rot=(-14 + 10 * sn(t * 2, 0.4), 0, 18 * sn(t * 2, 0.1))), 't4': P(rot=(26 + 16 * sn(t * 2, 0.55), 0, 24 * sn(t * 2, -0.1))), 'pupL': P(s=0.62), 'pupR': P(s=0.62), 'glo': P(loc=(0, -0.12, 0.08), s=1.35 + 0.08 * sh), 'orb': P(loc=(0, 0, 0.12 * sn(t * 2)), rot=(0, 0, 360 * t)), 'puff': P(s=TINY)}, ruff(t, 9, 18, 4), cloak(24, t * 2))
 
     def rage(t):                                                                              # it has not been fed today
         sh = sn(t * 5); c = abs(sn(t * 2))
-        return merge(idle(t), {'lid': P(rot=(-14 * c, 0, 0)), 'chest': P(rot=(4, 1.2 * sh, 0)), 'mouth': P(s=(1.1, 1, 1.9)), 'lidL': P(rot=(-26, 0, 0)), 'lidR': P(rot=(-26, 0, 0)), 'eyeL': P(s=1.4), 'eyeR': P(s=1.4), 'glo': P(s=1.35), 'hair2': P(rot=(3 * sh, 0, 0)), 'armLL': P(rot=(-20, 0, 0)), 'armLR': P(rot=(-20, 0, 0)), 'keys': P(rot=(16 * sh, 0, 0))}, ruff(t, 8, 14, 5), cloak(10, t * 2))
+        return merge(idle(t), {'lid': P(rot=(-14 * c, 0, 0)), 'chest': P(rot=(4, 1.2 * sh, 0)), 'mouth': P(s=(1.1, 1, 1.9)), 'lidL': P(rot=(-26, 0, 0)), 'lidR': P(rot=(-26, 0, 0)), 'eyeL': P(s=1.4), 'eyeR': P(s=1.4), 'pupL': P(s=0.50), 'pupR': P(s=0.50), 't4': P(rot=(14 * sh, 0, 10 * sn(t * 2))), 'glo': P(s=1.35), 'hair2': P(rot=(3 * sh, 0, 0)), 'armLL': P(rot=(-20, 0, 0)), 'armLR': P(rot=(-20, 0, 0)), 'keys': P(rot=(16 * sh, 0, 0))}, ruff(t, 8, 14, 5), cloak(10, t * 2))
 
     # death: nobody ever claimed her either. The box takes her back down, arms last, burps, and shuts; one glove stays out over the edge
     # and the umbrella comes down on its own and settles on the lid.
