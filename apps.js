@@ -559,33 +559,8 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-12-19T17:09:26-07:00",
-     "note": "webcam-tracked 2D VTuber avatar with OBS overlay"
-    },
-    {
-     "n": 2,
-     "date": "2026-12-19T17:41:29-07:00",
-     "note": "five VTuber models behind one selector, download page and zip"
-    },
-    {
-     "n": 3,
-     "date": "2026-12-19T17:51:00-07:00",
-     "note": "Versions, share card and SEO tags for Orbital Bear"
-    },
-    {
-     "n": 4,
-     "date": "2026-12-20T04:15:30-07:00",
-     "note": "Steady Orbital Bear tracking without reducing head range"
-    },
-    {
-     "n": 5,
-     "date": "2026-12-20T04:22:58-07:00",
-     "note": "Ship Amanita and Signal in Orbital Bear Studio"
-    },
-    {
-     "n": 6,
-     "date": "2026-12-20T04:25:53-07:00",
-     "note": "Ship Orbital Bear Studio for macOS"
+     "date": "2026-12-21T14:08:12-07:00",
+     "note": "one studio, offline tracking, fur, real reactions"
     }
    ]
   },

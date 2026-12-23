@@ -1,18 +1,18 @@
-// Signal is built entirely from local geometry. Face pieces are children of the head,
-// so they share its transform at every tracked angle.
+// Signal, a small robot built from plain geometry. His face is drawn onto the screen as a picture,
+// so it always sits flat on the glass, whatever way he turns.
 import * as THREE from 'three';
+import { clamp } from '../../core/state.js';
+import { studioLight } from '../../core/light.js';
 
-export async function createAvatar(canvas) {
+export async function create(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
-  renderer.setClearColor(0, 0); renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.setClearColor(0, 0); renderer.setPixelRatio(1);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, .1, 50);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x778b93, 2.0));
-  const light = new THREE.DirectionalLight(0xffeed5, 2.3); light.position.set(-3, 5, 6); scene.add(light);
+  const lights = studioLight(renderer, scene, { reach: 2 });
   const cream = new THREE.MeshStandardMaterial({color:0xe8dfc7, roughness:.7});
   const charcoal = new THREE.MeshStandardMaterial({color:0x303a3d, roughness:.65});
   const screenMat = new THREE.MeshStandardMaterial({color:0x102e30, roughness:.32, metalness:.1});
-  const mint = new THREE.MeshBasicMaterial({color:0x8bffcf});
   const amber = new THREE.MeshBasicMaterial({color:0xffbd5b});
   const root = new THREE.Group(); scene.add(root);
   function box(w,h,d,r,mat,x,y,z,parent=root) {
@@ -30,37 +30,66 @@ export async function createAvatar(canvas) {
   box(.59,.47,.34,.12,cream,0,.32,0); box(.35,.13,.05,.05,charcoal,0,.36,.2);
   sphere(.035,amber,0,.36,.236);
   box(.25,.13,.34,.06,charcoal,-.22,.065,.04); box(.25,.13,.34,.06,charcoal,.22,.065,.04);
-  rod(new THREE.Vector3(-.31,.42,0),new THREE.Vector3(-.48,.23,.03),.055,charcoal);
-  rod(new THREE.Vector3(.31,.42,0),new THREE.Vector3(.48,.23,.03),.055,charcoal);
-  sphere(.08,cream,-.48,.23,.03); sphere(.08,cream,.48,.23,.03);
+  // arms hang from the shoulders and follow the streamer's: upper arm, then forearm and hand
+  const arms = [-1, 1].map((sx) => {
+    const upper = new THREE.Group(), lower = new THREE.Group(); upper.position.set(sx * .30, .45, 0); root.add(upper); lower.position.y = -.17; upper.add(lower);
+    sphere(.062, charcoal, 0, 0, 0, upper); rod(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -.17, 0), .05, charcoal, upper);
+    sphere(.052, charcoal, 0, 0, 0, lower); rod(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -.13, 0), .046, charcoal, lower); sphere(.083, cream, 0, -.17, 0, lower);
+    return { upper, lower, side: sx, a: new THREE.Quaternion(), b: new THREE.Quaternion() };
+  });
   const head = new THREE.Group(); head.position.y=1.07; root.add(head);
   box(1.32,.92,.58,.18,cream,0,0,0,head);
   box(1.18,.78,.10,.16,charcoal,0,0,.30,head);
   box(1.04,.64,.065,.13,screenMat,0,.015,.37,head);
-  const left=box(.18,.25,.025,.085,mint,-.25,.105,.415,head);
-  const right=box(.18,.25,.025,.085,mint,.25,.105,.415,head);
-  const mouth=box(.27,.045,.025,.022,mint,0,-.17,.415,head);
+  // the face: a picture on the glass, with a soft glow and scan lines
+  const pic = new OffscreenCanvas(832, 512), g = pic.getContext('2d'), tex = new THREE.CanvasTexture(pic); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0 * 512 / 832), new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); glass.position.set(0, .015, .437); head.add(glass);
+  let drawn = -1;
+  function face(p) {
+    if (p.t - drawn < 0.03 && p.t > drawn) return; drawn = p.t; // thirty a second is plenty for a little screen
+    const cx = 416 + clamp(p.gazeX, -1, 1) * 26 + p.yaw * 30, cy = 200 + clamp(p.gazeY, -1, 1) * 16 + p.pitch * 26, mood = p.smile - p.frown * 1.2;
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, 832, 512);
+    g.shadowColor = '#3dffb4'; g.shadowBlur = 34; g.fillStyle = g.strokeStyle = p.reaction === 'angry' && p.mix > .5 ? '#ff9a7a' : '#8bffcf'; g.lineCap = g.lineJoin = 'round';
+    if (p.afk > .5) { g.font = '900 210px ui-monospace, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.globalAlpha = .75 + .25 * Math.sin(p.t * 3); g.fillText('AFK', 416, 262); g.globalAlpha = 1; }
+    else {
+      [[-1, p.blinkL], [1, p.blinkR]].forEach(([sx, b]) => {
+        const x = cx + sx * 190, wide = 1 + .14 * Math.max(0, p.brow), hh = 100 * wide * (1 - b * .93), ww = 72 * wide;
+        g.save(); g.beginPath(); if (mood > .45 && b < .6) { g.lineWidth = 34; g.arc(x, cy + 44, 66, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); g.restore(); return; }
+        g.roundRect(x - ww, cy - hh, ww * 2, Math.max(16, hh * 2), Math.min(58, hh)); 
+        if (p.brow < -.1 && b < .6) { g.clip(); g.beginPath(); const t = -p.brow * 95; g.moveTo(x - sx * 110, cy - 130 + t + 30); g.lineTo(x + sx * 110, cy - 130 + 8); g.lineTo(x + sx * 110, cy + 150); g.lineTo(x - sx * 110, cy + 150); }
+        g.fill(); g.restore();
+      });
+      const mx = cx * .5 + 208, my = 398 + p.pitch * 14, hw = 96 * (1 + .25 * p.smile - .55 * p.pucker), o = p.mouth;
+      g.beginPath();
+      if (o > .06) { const d = 24 + o * 92; g.moveTo(mx - hw, my - mood * 14); g.quadraticCurveTo(mx, my + 4 - mood * 2, mx + hw, my - mood * 14); g.bezierCurveTo(mx + hw * .95, my + d, mx - hw * .95, my + d, mx - hw, my - mood * 14); g.fill(); g.lineWidth = 16; g.stroke(); }
+      else { g.lineWidth = 24; g.moveTo(mx - hw, my - mood * 18); g.quadraticCurveTo(mx, my + 6 + mood * 36, mx + hw, my - mood * 18); g.stroke(); }
+    }
+    g.shadowBlur = 0; g.fillStyle = 'rgba(0,0,0,.20)'; for (let y = (p.t * 24) % 8; y < 512; y += 8) g.fillRect(0, y, 832, 3);
+    tex.needsUpdate = true;
+  }
   // A spring of thin coils flexes as a unit, with its warm lamp at the end.
   const aerial = new THREE.Group(); aerial.position.set(.30,.45,0); head.add(aerial);
   const pts=[]; for(let i=0;i<=72;i++){const t=i/72; pts.push(new THREE.Vector3(Math.cos(t*Math.PI*8)*.045,t*.38,Math.sin(t*Math.PI*8)*.045));}
   aerial.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),100,.013,8,false),charcoal));
   sphere(.075,amber,0,.41,0,aerial);
-  const target={yaw:0,pitch:0,roll:0,x:0,mouth:0,blinkL:0,blinkR:0,live:0,frame:1}; const cur={...target};
-  let last=performance.now();
-  function frame(now){
-    const dt=Math.min(.1,(now-last)/1000); last=now; const k=1-Math.exp(-14*dt);
-    for(const key in cur) cur[key]+=(target[key]-cur[key])*k;
-    head.rotation.set(cur.pitch,cur.yaw,cur.roll); root.position.x=cur.x;
-    root.position.y=Math.sin(now*.002)*.012;
-    left.scale.y=Math.max(.07,1-cur.blinkL*.93); right.scale.y=Math.max(.07,1-cur.blinkR*.93);
-    mouth.scale.y=1+cur.mouth*3.5; mouth.scale.x=1-cur.mouth*.18;
-    aerial.rotation.z=-cur.roll*.35 + Math.sin(now*.003)*.05 - cur.yaw*.12;
-    const w=canvas.clientWidth||1280,h=canvas.clientHeight||720; renderer.setSize(w,h,false);
-    camera.aspect=w/h; camera.updateProjectionMatrix();
-    const f=Math.max(0,Math.min(2,Math.round(target.frame))); const height=[2.75,2.55,2.05][f];
-    const dist=height/2/Math.tan(THREE.MathUtils.degToRad(camera.fov/2)); camera.position.set(0,1.02,dist); camera.lookAt(0,1.02,0);
-    renderer.render(scene,camera); requestAnimationFrame(frame);
+  const q = new THREE.Quaternion(), down = new THREE.Vector3(0, -1, 0), v = new THREE.Vector3(), NAMES = { '-1': ['RightArm', 'RightForeArm'], 1: ['LeftArm', 'LeftForeArm'] };
+  let height = 0, last = 0;
+  function render(p, w, h) {
+    face(p); const f = p.frame;
+    head.rotation.set(p.pitch * .8, p.yaw, -p.roll); head.position.y = 1.07 + p.squash * 1.2; head.scale.setScalar(1 + p.pop);
+    root.position.set((p.body.x + p.shake) * 1.6, p.breath * .008 + p.body.bob * .8, 0); root.rotation.z = -p.body.roll;
+    aerial.rotation.set(-p.pitch * .2 + p.ears[0].y * 6, 0, p.roll * .25 + p.ears[0].x * 8); root.scale.setScalar(p.body.zoom);
+    for (const a of arms) {
+      const [n0, n1] = NAMES[a.side], d0 = p.limbs?.[n0], d1 = p.limbs?.[n1], k = 1 - Math.exp(-p.dt * 13);
+      v.set(...(d0 || [a.side * (.55 + .04 * p.breath), -1, .12])).normalize(); a.a.slerp(q.setFromUnitVectors(down, v), k); a.upper.quaternion.copy(a.a);
+      v.set(...(d1 || d0 || [a.side * .25, -1, .3])).normalize(); a.b.slerp(q.setFromUnitVectors(down, v), k); a.lower.quaternion.copy(a.a).invert().multiply(a.b);
+    }
+    if (canvas.width !== last || renderer.domElement.height !== h) { renderer.setSize(w, h, false); last = w; }
+    camera.aspect = w / h; const need = f === 2 ? Math.max(1.35, 1.5 / camera.aspect) : Math.max(f === 0 ? 2.5 : 2.15, 1.95 / camera.aspect), k = height ? 1 - Math.exp(-p.dt * 6) : 1;
+    height += (need - height) * k; const cy = f === 2 ? 1.1 : height / 2 - .06;
+    camera.position.set(0, height ? camera.position.y + (cy - camera.position.y) * k : cy, height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
   }
-  requestAnimationFrame(frame);
-  return {set(state){for(const key in target) if(typeof state[key]==='number' && Number.isFinite(state[key])) target[key]=state[key];}, get current(){return cur;}, three:{scene,camera,head,left,right,mouth}};
+  return { render, anchor(p, w, h) { v.set(0, 0, 0); head.getWorldPosition(v); const y = v.y; v.project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .62 / height }; },
+    dispose() { lights.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } };
 }
