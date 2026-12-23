@@ -93,12 +93,12 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
   // A big mesh: one owner (ctx.parts.*: its geometry and material are the real ones, it draws nothing itself) and a child
   // for each square of ground, which share its points and have triangles of their own.
   const big = [];
-  const mesh = (pos, idx, colors, extra, mat, { cast = false, receive = true, name = '', chunk = 0, normals = null } = {}) => {
+  const mesh = (pos, idx, colors, extra, mat, { cast = false, receive = true, name = '', chunk = 0, normals = null, rest = Infinity /* from this index on: all in one piece */ } = {}) => {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (colors) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     for (const [k, [a, n]] of Object.entries(extra || {})) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(idx); g.computeVertexNormals(); normals?.(g.attributes.normal.array); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = receive; m.name = name; m.matrixAutoUpdate = false;
     if (chunk) {
-      const cells = new Map(); for (let i = 0; i < idx.length; i += 3) { const a = idx[i] * 3, k = Math.floor(pos[a] / chunk) * 4096 + Math.floor(pos[a + 2] / chunk); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(idx[i], idx[i + 1], idx[i + 2]); }
+      const cells = new Map(); for (let i = 0; i < idx.length; i += 3) { const a = idx[i] * 3, k = i >= rest ? -1 : Math.floor(pos[a] / chunk) * 4096 + Math.floor(pos[a + 2] / chunk); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(idx[i], idx[i + 1], idx[i + 2]); }
       if (cells.size > 1) {
         m.isMesh = false; m.chunks = [];
         for (const c of cells.values()) {
@@ -167,11 +167,11 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       P.push(x, y, z); A.push(g[0], g[1]); tc.copy(cap).lerp(edgeC, clamp(1.15 - d / 1.5, 0, 1) * 0.8).multiplyScalar(1 + N(x / 2, 1, z / 2) * 0.3).lerp(dark, clamp((d - 0.6) / 3.4, 0, 1)); C.push(tc.r, tc.g, tc.b);
     }
     // the heart of the rock and the world beyond the grid: big dark tiles, so that nobody looks down past the rock into a pit's depths
-    const { w, h, ox, oz } = floor, y = 0.02 /* (nothing for the cut to lower: rows of tiles would come apart) */, tile = (x0, z0, x1, z1) => { const b = P.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { P.push(x, y, z); A.push(0, 0); C.push(dark.r, dark.g, dark.b); } m.tri.push(b, b + 3, b + 2, b, b + 2, b + 1); };
+    const rest = m.tri.length, { w, h, ox, oz } = floor, y = 0.02 /* (nothing for the cut to lower: rows of tiles would come apart) */, tile = (x0, z0, x1, z1) => { const b = P.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { P.push(x, y, z); A.push(0, 0); C.push(dark.r, dark.g, dark.b); } m.tri.push(b, b + 3, b + 2, b, b + 2, b + 1); };
     for (let j = 0; j < h - 1; j += 2) { let from = -1; for (let i = 0; i <= w + 1; i += 2) { let solid = i < w - 1; for (let b = 0; solid && b <= 2; b++) for (let a = 0; a <= 2; a++) if (rock[Math.min(h - 1, j + b) * w + Math.min(w - 1, i + a)] > -4.6) { solid = false; break; } if (solid && from < 0) from = i; if (!solid && from >= 0) { tile(ox + from * CELL, oz + j * CELL, ox + Math.min(w - 1, i) * CELL, oz + Math.min(h - 1, j + 2) * CELL); from = -1; } } }
     { const x0 = ox + 0.5, z0 = oz + 0.5, x1 = ox + (w - 1) * CELL - 0.5, z1 = oz + (h - 1) * CELL - 0.5, B = 70; tile(x0 - B, z0 - B, x1 + B, z0); tile(x0 - B, z1, x1 + B, z1 + B); tile(x0 - B, z0, x0, z1); tile(x1, z0, x1 + B, z1); }
     ctx.parts.cap = mesh(P, m.tri, C, { aN: [A, 2] }, S.cap.material?.(ctx) || std({ surface: 'srfw_' + (S.cap.surface || S.wall.surface || 'stone_rubble'), cut: true, cap: true, key: 'cap' + id, fragment: `float capD = caveField(vCave.xz).r; diffuseColor.rgb *= smoothstep(-5.0, -0.6, capD) * 0.95 + 0.05;\n${S.cap.fragment || ''}`,
-      light: `{ float cd = smoothstep(-4.6, -1.0, caveField(vCave.xz).r); reflectedLight.indirectDiffuse *= cd; reflectedLight.directDiffuse *= cd; reflectedLight.directSpecular *= cd; reflectedLight.indirectSpecular *= cd; }\n${S.cap.light || ''}` }, S.cap.params), { name: 'cave-cap', chunk: CHUNK });
+      light: `{ float cd = smoothstep(-4.6, -1.0, caveField(vCave.xz).r); reflectedLight.indirectDiffuse *= cd; reflectedLight.directDiffuse *= cd; reflectedLight.directSpecular *= cd; reflectedLight.indirectSpecular *= cd; }\n${S.cap.light || ''}` }, S.cap.params), { name: 'cave-cap', chunk: CHUNK, rest });
   }
   // ---- overhead: only there for the cameras that stand on the ground
   {
