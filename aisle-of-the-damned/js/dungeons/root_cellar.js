@@ -37,6 +37,18 @@ function openSpot(floor, r, free, n, R, slack = 0) {
   }
   return best;
 }
+// A root as thick as a man that comes through the wall and dives into the floor of the room. Its way over the ground, or null:
+// it starts at a wall the camera sees, stays off the ways through, and leaves room to go round its end.
+function rootWay(floor, r, free, n, { from = null, len = [3.6, 6.2], by = null, away = 2, end = 1.9, turn = 1.1 } = {}) {
+  let best = null, bs = -1e9;
+  for (let i = 0; i < (from ? 16 : 90); i++) {
+    let x, z, a; if (from) { x = from.x; z = from.z; a = from.a + (r() - 0.5) * 0.4; } else { const q = r() * 6.283, ux = Math.cos(q), uz = Math.sin(q); let d = 1; while (d < n.r + 3 && rockAt(floor, n.cx + ux * d, n.cz + uz * d) > 0.05) d += 0.2; if (d >= n.r + 3) continue; x = n.cx + ux * d; z = n.cz + uz * d; const [gx, gz] = gradient(floor, floor.rock, x, z, 0.8); if (gx * CAM[0] + gz * CAM[1] < 0.05) continue; a = Math.atan2(gz, gx) + (r() - 0.5) * 0.9; }
+    const L = len[0] + r() * (len[1] - len[0]), w = (r() - 0.5) * turn, pts = [[x, z]]; let ok = true;
+    for (let k = 1; k <= 9 && ok; k++) { const h = a + w * k / 9 + Math.sin(k * 1.15 + i) * 0.34; x += Math.cos(h) * L / 9; z += Math.sin(h) * L / 9; pts.push([x, z]); ok = rockAt(floor, x, z) > (k < 3 ? 0.02 : 0.7) && pitAt(floor, x, z) > 1.1 && free(x, z, from && k < 3 ? 0 : 0.7) && doors(floor, x, z) > away; }
+    if (!ok || rockAt(floor, x, z) < end) continue; const s = L * 0.5 - (by ? Math.abs(Math.hypot(pts[5][0] - by.x, pts[5][1] - by.z) - 3.6) * 0.35 : 0) + r(); if (s > bs) { bs = s; best = pts; }
+  }
+  return best;
+}
 
 export default {
   style: 'mixed',
@@ -53,7 +65,7 @@ export default {
     for (const l of floor.links) for (let i = 1; i < l.pts.length; i++) { const [a, b] = [l.pts[i - 1], l.pts[i]], m = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.2); for (let k = 0; k <= m; k++) floor.busy.push([a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m, 0.95]); }
     // the deeper you go the more of the light is brine caught in the roots
     // and in a room that has a set piece the lamps stand back: they are of the other colour and dim, so one light leads
-    const LEAD = { den: [null, 'candles', 'brinelamp'], lair: [null, 'candles', 'candles'], side: [null, 'brinelamp', 'brinelamp'], boss: [null, null, 'brinelamp'] };
+    const LEAD = { den: [null, 'candles', 'brinelamp'], lair: [null, 'candles', 'candles'], side: [null, 'candles', 'brinelamp'], boss: [null, null, 'brinelamp'] };
     for (const l of floor.lights) {
       const w = wildAt(floor, l.x, l.z), n = roomAt(floor, l.x, l.z), lead = n && Math.hypot(l.x - n.cx, l.z - n.cz) < n.r + 0.5 ? LEAD[n.type]?.[Math.min(n.act, 2)] : null, brine = lead ? lead === 'brinelamp' : w > 0.3 && r() < w * 0.75;
       if (brine) { l.name = 'brinelamp'; l.color = r.pick(['#8fdc44', '#86d23c', '#a4dc48']); l.y = 2.0; } if (lead) l.power = brine ? 0.55 : 0.9;
@@ -61,15 +73,21 @@ export default {
     const wide = (p, off, R) => { for (const k of [-1, 1]) out.push({ name: 'solid', key: true, r: R, x: p.x + Math.cos(p.rot) * off * k, z: p.z - Math.sin(p.rot) * off * k }); };
     for (const n of floor.rooms) {
       const at = (R, o) => wallSpot(floor, r, free, n, R, o);
-      const shelves = k => { for (let i = 0; i < k; i++) put('shelf', at(0.9, { back: 0.45, cam: 0.6, luck: 2, away: 1.9 }), 0.95); }, racks = k => { for (let i = 0; i < k; i++) put('hamrack', at(0.7, { back: 0.22, cam: 0.6, luck: 2, away: 1.4 }), 0.8, { r: 0 }); };
+      const shelves = k => { for (let i = 0; i < k; i++) put(goneOf(n) > 0.5 ? 'shelfruin' : 'shelf', at(0.9, { back: 0.45, cam: 0.6, luck: 2, away: 1.9 }), 0.95); }, racks = k => { for (let i = 0; i < k; i++) put('hamrack', at(0.7, { back: 0.22, cam: 0.6, luck: 2, away: 1.4 }), 0.8, { r: 0 }); };
       if (n.type === 'start') { put('tun', at(1.5), 1.5); shelves(3); racks(1); }
-      if (n.type === 'den') put(['press', 'column', 'mound'][Math.min(n.act, 2)], openSpot(floor, r, free, n, 1.3) || openSpot(floor, r, free, n, 1.3, 0.8) || at(1.3), 1.3);
+      // the great root of a deep room: a chain of round feet under it, so what is seen is what is bumped into
+      const greatRoot = (o, R0, R1, y0) => { const pts = rootWay(floor, r, free, n, o); if (!pts) return false; pts.forEach(([x, z], i) => { if (i % 2 && i < 9 && i > 1) return; const R = R0 + (R1 - R0) * i / 9, q = { name: 'solid', key: true, x, z, r: R * 0.92, space: R + 0.45 }; if (i === 4) Object.assign(q, { name: 'greatroot', pts, R0, R1, y0, v: r.int(0, 999) }); out.push(q); floor.busy.push([x, z, R + 0.45]); }); return true; };
+      let lead = null;
+      if (n.type === 'den') lead = put(['press', 'column', 'mound'][Math.min(n.act, 2)], openSpot(floor, r, free, n, 1.3) || openSpot(floor, r, free, n, 1.3, 0.8) || at(1.3), 1.3);
       if (n.type === 'den' && n.act === 0) { put('tun', at(1.5), 1.5); put('tun', at(1.5), 1.5); shelves(3); racks(2); }
       if (n.type === 'lair' && n.act === 0) for (let i = 0; i < 3; i++) { const p = put('spudfall', at(1.7, { back: 1.15 }), 1.6); if (p) wide(p, 1.5, 0.8); }
-      if (n.type === 'lair' && n.act > 0) { const p = put('vat', at(1.9, { back: 1.5 }), 1.7); put('tun', at(1.5), 1.5); }
+      if (n.type === 'lair' && n.act > 0) { lead = put('vat', at(1.9, { back: 1.5 }), 1.7); }
+      if (n.type === 'side') { const name = ['shrine', 'crushed', 'nest'][Math.min(n.act, 2)], R = n.act ? 1.3 : 1.05; lead = put(name, at(1.2, { back: 0.85, away: 2 }) || at(1.2, { back: 0.85, away: 1.6, tall: false }) || at(1.1, { back: 0.85, away: 1.25, tall: false }) || openSpot(floor, r, free, n, 1.1, 0.8) || at(1, { back: 0.8, away: 0.95, tall: false }) || openSpot(floor, r, free, n, 1.05, 1.5) || at(0.9, { back: 0.7, away: 0.6, tall: false }), R); }
+      if (n.act > 0 && /den|lair|side/.test(n.type)) greatRoot({ by: lead, len: n.type === 'side' ? [3.2, 5] : [4.6, 7.4] }, 0.56, 0.16, 2.7) || greatRoot({ by: lead, len: [2, 3.4], away: 1.6, end: 1.5 }, 0.5, 0.18, 2.5);
+      if (n.type === 'lair' && n.act > 0) put(goneOf(n) > 0.5 ? 'tunruin' : 'tun', at(1.5), 1.5);
       if (n.type === 'lair' && n.act < 2) { shelves(2); racks(1); }
-      if (n.type === 'side') { put('shrine', at(1.2, { back: 0.85, away: 2 }) || at(1.2, { back: 0.85, away: 1.6, tall: false }), 1.05); if (n.act < 2) shelves(n.act ? 1 : 2); }
-      if (n.act > 0 && n.type !== 'gulf') for (let i = 0; i < (n.type === 'boss' ? 3 : 2); i++) put('knee', at(1.1, { back: 0.75, cam: 0.6, luck: 2 }), 0.95, { s: 0.85 + r() * 0.35 });
+      if (n.type === 'side' && n.act < 2) shelves(n.act ? 1 : 2);
+      if (n.act > 0 && n.type !== 'gulf' && n.type !== 'boss') for (let i = 0; i < 1; i++) put('knee', at(1.1, { back: 0.75, cam: 0.6, luck: 2 }), 0.95, { s: 0.85 + r() * 0.35 });
       if (n.type === 'boss') {
         // the throne faces the way in, straight across the hall; the way out moves to one side of it
         const far = Math.atan2(floor.exit[1] - n.cz, floor.exit[0] - n.cx), turn = (x, z, a) => { const d = Math.atan2(z - n.cz, x - n.cx) - a; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); }, was = floor.exit, k = floor.busy.findIndex(b => b[0] === was[0] && b[1] === was[1]); if (k >= 0) floor.busy.splice(k, 1);
@@ -83,11 +101,22 @@ export default {
         if (out2) floor.exit = floor.stairs = out2; else if (t && Math.hypot(was[0] - t.x, was[1] - t.z) < 6) { out.splice(out.indexOf(t)); floor.busy.pop(); }
         floor.busy.push([...floor.exit, 2.6]);
         // the ribs of the root ball: great roots all the way round, none in a doorway
-        const a0 = r() * 6.283;
+        // (the wall the camera looks at has the thick ones: from above they are the columns of the hall)
+        const a0 = r() * 6.283, ribs = [];
         for (let i = 0; i < 15; i++) {
           const a = a0 + (i + (r() - 0.5) * 0.35) / 15 * 6.283, ux = Math.cos(a), uz = Math.sin(a); let d = n.r * 0.5; while (d < n.r + 4 && rockAt(floor, n.cx + ux * d, n.cz + uz * d) > 0.15) d += 0.2;
           const x = n.cx + ux * d, z = n.cz + uz * d; if (doors(floor, x, z) < 3.1 || (t && Math.hypot(t.x - x, t.z - z) < 4.6) || Math.hypot(floor.exit[0] - x, floor.exit[1] - z) < 3.6) continue;
-          out.push({ name: 'rib', x, z, r: 0.75, rot: a, space: 1.3, v: r.int(0, 999) });
+          const big = Math.max(0, -(ux * CAM[0] + uz * CAM[1]) + 0.15) > 0.3 ? 1.6 : 1; ribs.push({ name: 'rib', x, z, r: 0.75 * (big > 1 ? 1.35 : 1), big, rot: a, space: 1.3 * big, v: r.int(0, 999) }); out.push(ribs.at(-1));
+        }
+        // from their feet great roots run in over the floor as far as the first terrace; the middle is for the fight
+        let had = 0; for (const q of ribs.sort((a, b) => b.big - a.big || a.v - b.v)) { if (had >= 8) break; if (greatRoot({ from: { x: q.x, z: q.z, a: q.rot + Math.PI }, len: [n.r * 0.27, n.r * 0.36], away: 3, end: 3, turn: 1.3 }, 0.6 * Math.sqrt(q.big), 0.12, q.big > 1 ? 1.5 : 0.7)) had++; }
+        // a runner from the door to the middle and on to the throne, with lights beside it in pairs
+        if (t) {
+          const l = floor.links.find(l => l.a === n.i || l.b === n.i); let door = null; if (l) { let bd = 1e3; for (const p of l.pts) { const d = Math.abs(Math.hypot(p[0] - n.cx, p[1] - n.cz) - n.r); if (d < bd) { bd = d; door = p; } } }
+          floor.runner = { king: [t.x + Math.sin(t.rot) * 4, t.z + Math.cos(t.rot) * 4], door };
+          const pair = (x, z, ux, uz, kinds) => { for (const s of [-1, 1]) { const X = x - uz * 1.75 * s, Z = z + ux * 1.75 * s; if (rockAt(floor, X, Z) < 0.7 || pitAt(floor, X, Z) < 0.8 || !free(X, Z, 0.3)) continue; out.push({ name: kinds, x: X, z: Z, rot: Math.atan2(ux, uz) + (r() - 0.5) * 0.5, r: 0, s: 0.95 + r() * 0.2, space: 0.7, v: r.int(0, 999) }); floor.busy.push([X, Z, 0.7]); } };
+          const go = (from, steps) => { const dx = n.cx - from[0], dz = n.cz - from[1], L = Math.hypot(dx, dz) || 1; for (const d of steps) if (L - d > n.r * 0.27) pair(from[0] + dx / L * d, from[1] + dz / L * d, dx / L, dz / L, 'avenue'); };
+          go(floor.runner.king, [0.9, 2.7, 4.5]); if (door) go(door, [1.6, 3.6, 5.6]);
         }
       }
     }

@@ -2,7 +2,7 @@
 // Build collects shapes (boxes, turned things, tubes, lumps) into one geometry, each vertex with its own paint, its own
 // tile from the surface library and its own shine and glow. So a whole shelf of jars, or every root in a room, is one mesh
 // and one draw call. aL = [tile layer (< 0: see below), glow, roughness, how it is cut from above (> 0: down to a stump where it
-// stands with its back to the camera, 4: all of it, 1.5: the throne, which may stand 6.6 m tall; < 0: it fades that high up)]. aW = how far it may swing, in metres.
+// stands with its back to the camera, 4: all of it, 1.6: to a cask's half, 1.5: the throne, never cut and up to 6.6 m tall; < 0: it fades that high up)]. aW = how far it may swing, in metres.
 import * as THREE from 'three';
 import { groundLayer, groundUniforms } from '../surfaces.js';
 import { SURFACES, GROUND } from '../surface-list.js';
@@ -89,7 +89,7 @@ export const uWild = { value: null };            // r: how far gone (root_cellar
 // Fragment helpers: a tile by its layer, leaning a normal by it, and how far gone a place is.
 const PARS = /* glsl */`
   uniform sampler2DArray uSrfC, uSrfN;
-  vec3 gN; vec2 gB = vec2(0.0), gU = vec2(0.0); float gR = 0.85, gH = 1.0, gK = 1.0; vec3 gE = vec3(0.0);
+  vec3 gN; vec2 gB = vec2(0.0), gU = vec2(0.0); float gR = 0.85, gH = 1.0, gK = 1.0, gBark = 0.0; vec3 gE = vec3(0.0);
   vec4 tC(float l, vec2 uv) { vec4 c = texture(uSrfC, vec3(uv, l)); c.rgb *= 4.0; return c; }
   vec4 tN(float l, vec2 uv) { vec4 c = texture(uSrfN, vec3(uv, l)); c.xy = c.xy * 2.0 - 1.004; return c; }
   vec3 lean(vec3 n, vec2 uv, vec2 b, float side) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(uv), s1 = dFdy(uv); vec3 a = cross(q1, n), c = cross(n, q0), T = a * s0.x + c * s1.x, B = a * s0.y + c * s1.y; float d = max(dot(T, T), dot(B, B)); return d == 0.0 ? n : normalize(n + (T * b.x + B * b.y) * inversesqrt(max(d, 1e-30)) * side * gK); }`;
@@ -120,19 +120,21 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
     vertex: /* glsl */`vL = aL0; vU = uv; vH = position.y; vC0 = vec3(0.0); vStump = 0.0; vLo = 0.0; float sw = aW0;
       ${inst || over ? '' : 'vLo = position.y > 0.05 ? 1.0 - transformed.y / position.y : 0.0;'}
       #ifdef USE_INSTANCING
-        vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); vStump = uCut * smoothstep(0.1, -0.35, dot(fw, uCam)) * step(0.5, aL0.w);
+        vC0 = instanceMatrix[3].xyz; vec2 fw = normalize(instanceMatrix[2].xz + 1e-5); vStump = uCut * smoothstep(0.1, -0.35, dot(fw, uCam)) * step(0.5, aL0.w) * step(0.05, abs(aL0.w - 1.5));
       #endif
       if (sw > 0.001) { vec2 hp = position.xz + vC0.xz, to = hp - uHero.xy; float nr = exp(-dot(to, to) * 0.22), ph = hp.x * 0.8 + hp.y * 0.6; sw = min(sw, 1.4); transformed.xz += vec2(sin(uTimeC * 1.5 + ph), cos(uTimeC * 1.25 + ph * 1.3)) * sw * (0.045 + 0.13 * nr) ${inst ? '' : '+ to * nr * sw * 0.4'}; }
       if (aL0.x < -2.5 && aL0.x > -3.5) { float ph = vC0.x * 3.1 + vC0.z * 1.7 + position.x * 5.0 + position.z * 3.0; transformed.xz += vec2(sin(uTimeC * 9.0 + ph), cos(uTimeC * 7.3 + ph * 1.3)) * 0.018 * uv.y; transformed.y += sin(uTimeC * 13.0 + ph) * 0.02 * uv.y; }`,
     body: /* glsl */`
       if (vL.x > -0.5) { vec4 c = tC(vL.x, vU), n = tN(vL.x, vU);
-        if (abs(vL.x - ${T('bark').layer.toFixed(1)}) < 0.5) { float g1 = caveNoise(vec2(vU.x * 9.0, vU.y * 0.55) + 11.0), g2 = caveNoise(vec2(vU.x * 23.0, vU.y * 1.3)); c.rgb = mix(c.rgb, vec3(0.95), 0.55) * mix(0.50, 1.22, smoothstep(0.22, 0.68, g1 * 0.7 + g2 * 0.3)); n.xy *= 0.55; }      // long folds along a root, not scales
+        if (abs(vL.x - ${T('bark').layer.toFixed(1)}) < 0.5) { float g1 = caveNoise(vec2(vU.x * 9.0, vU.y * 0.55) + 11.0), g2 = caveNoise(vec2(vU.x * 23.0, vU.y * 1.3)); c.rgb = mix(c.rgb, vec3(0.95), 0.55) * mix(0.50, 1.22, smoothstep(0.22, 0.68, g1 * 0.7 + g2 * 0.3)); n.xy *= 0.55; gBark = 1.0; }      // long folds along a root, not scales
         diffuseColor.rgb *= c.rgb; gU = vU; gB = n.xy; gR = vL.z * (0.55 + 0.5 * n.z); gH = n.w; } else gR = vL.z;
       ${inst || over ? '' : 'if (vLo > 0.02 && vH > mix(40.0, 2.6 + caveNoise(vCave.xz * 3.0), smoothstep(0.1, 0.45, vLo))) discard;'}
-      if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : abs(vL.w - 1.5) < 0.05 ? 1.35 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
+      ${inst || over ? '' : 'if (vLo > 0.05 && !gl_FrontFacing) { diffuseColor.rgb = vec3(0.20, 0.13, 0.075) * (0.8 + 0.3 * caveNoise(vCave.xz * vec2(9.0, 2.0))); gB = vec2(0.0); gBark = 0.0; }'}      // (cut through, a root shows its heartwood, not a hole)
+      if (vStump > 0.01) { float top = mix(7.0, vL.w > 3.5 ? -1.0 : abs(vL.w - 1.6) < 0.05 ? 1.35 : 0.55, vStump); if (vCave.y > top + 0.3 * caveHash(floor(gl_FragCoord.xy))) discard; if (!gl_FrontFacing) diffuseColor.rgb *= 0.12; }
       ${over ? 'if (uCut < 0.5 && length(vViewPosition) < 2.3 + 0.35 * caveHash(floor(gl_FragCoord.xy))) discard;' : 'if (uCut > 0.02 && vCave.y > 1.0) { float f0 = vL.w < 0.0 ? -vL.w : abs(vL.w - 1.5) < 0.05 ? 6.6 : 4.4, fd = smoothstep(f0 + 0.4, f0 + 1.7, vCave.y) * uCut; diffuseColor.rgb *= 1.0 - 0.9 * smoothstep(f0 - 1.8, f0 + 0.5, vCave.y) * uCut; if (fd > caveHash(floor(gl_FragCoord.xy)) * 0.98 + 0.01) discard; }'}
       gE = diffuseColor.rgb * max(vL.y, 0.0);`,
     late: /* glsl */`
+      if (gBark > 0.5) { float up = inverseTransformDirection(normal, viewMatrix).y; diffuseColor.rgb *= mix(vec3(0.62, 0.58, 0.66), vec3(1.30, 1.22, 1.08), smoothstep(-0.35, 0.85, up)); }      // a root is worn pale along its back and dark underneath: that is what makes it round from above
       if (vL.x < -3.5) { gE = brineGlow(vCave.xz + vCave.y * vec2(0.3, 0.9), vL.y); diffuseColor.rgb = vec3(0.03, 0.045, 0.004); }
       else if (vL.x < -2.5) { float h = vU.y; diffuseColor.rgb = vec3(0.0); gE = mix(mix(vec3(0.25, 0.3, 1.4), vec3(3.4, 1.15, 0.16), smoothstep(0.0, 0.22, h)), vec3(4.2, 2.6, 0.9), smoothstep(0.75, 0.25, h) * smoothstep(0.05, 0.3, h)) * vL.y; }
       else if (vL.x < -1.5) {                                    // a jar of something, lit from inside: pickles, bubbles, a bright rim
@@ -141,7 +143,7 @@ export function propMaterial(ctx, { inst = true, over = false } = {}) {
         vec2 bq = vec2(vU.x * 14.0, up * 9.0 - uTimeC * (0.25 + 0.2 * sd)); float bh = caveHash(floor(bq)); float bb = smoothstep(0.16, 0.05, length(fract(bq) - 0.5)) * step(0.86, bh) * step(up, 0.84);
         float lv = smoothstep(0.88, 0.84, up); vec3 lq = diffuseColor.rgb; gE = lq * vL.y * (shade * (0.55 + 0.6 * up) * lv + 0.08 + bb * 0.8) * (0.88 + 0.12 * sin(uTimeC * 1.3 + sd * 20.0)) + mix(lq, vec3(1.0), 0.5) * fr * 0.28 * vL.y; diffuseColor.rgb = lq * 0.12; }
       else if (vL.y < 0.0) {                                    // root with rot in its veins: light that crawls along the cracks of the bark
-        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.055, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.22 + 0.16 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3) + 1.1 * heart(); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
+        float a = caveNoise(vU * vec2(2.6, 0.9) + vCave.y * 0.25), v = smoothstep(0.032, 0.0, abs(a - 0.5)) * smoothstep(0.35, 0.65, caveNoise(vCave.xz * 0.5 + vCave.y * 0.35)); float pu = 0.22 + 0.16 * sin(uTimeC * 1.1 - vU.y * 1.5 + vCave.x * 0.3) + 1.1 * heart(); gE = vec3(0.62, 0.86, 0.10) * v * pu * -vL.y * 1.5; }`,
     light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * brineUp(vCave, caveN) * step(0.0, vL.x + 1.5);',
   }, { side: THREE.DoubleSide }));
 }

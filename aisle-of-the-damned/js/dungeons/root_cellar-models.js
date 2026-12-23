@@ -4,7 +4,7 @@ import { JAR, FLAME, WET } from './root_cellar-kit.js';
 
 const OAK = { c: '#4e3322', c2: '#8a6040', s: 'planks', g: 0.8 }, DARKOAK = { c: '#33211a', c2: '#5e4130', s: 'timber', g: 0.85 }, IRON = { c: '#38343a', c2: '#5c565c', s: 'iron', g: 0.55 }, BRASS = { c: '#b08030', c2: '#e0b050', s: 'brass', g: 0.35 };
 const WAX = { c: '#cdb888', c2: '#fff0c4', s: 'wax', g: 0.5, e: 0.25 }, GLASS = { c: '#1d3a24', c2: '#3f6a3a', g: 0.12 }, ROPE = { c: '#7d6238', c2: '#a8884e', s: 'cloth' };
-export const ROOT = { c: '#4a3626', c2: '#8c6c4a', s: 'bark', g: 0.9 }, ROOTPALE = { c: '#6d5440', c2: '#c8a884', s: 'bark', g: 0.8 }, ROOTROT = { c: '#3c2d22', c2: '#7a5c40', s: 'bark', g: 0.8, e: -1 };
+export const ROOT = { c: '#6a4c2e', c2: '#a88254', s: 'bark', g: 0.9 }, ROOTPALE = { c: '#8a6c48', c2: '#d8b888', s: 'bark', g: 0.8 }, ROOTROT = { c: '#4e3a26', c2: '#8a6844', s: 'bark', g: 0.8, e: -1 };
 export const EARTH = { c: '#3a261a', c2: '#6e4c34', s: 'gnd_soil', g: 1 };
 const BRICK = { c: '#4c2a20', c2: '#7c4932', s: 'stone_smooth', g: 0.95 }, STONE = { c: '#4e443c', c2: '#8a7a68', s: 'stone_block', g: 0.9 }, SPUD = [{ c: '#6a4626', c2: '#b98a52', s: 'gnd_sand', g: 0.75 }, { c: '#5e3c24', c2: '#a87446', s: 'gnd_sand', g: 0.75 }, { c: '#7a4a38', c2: '#c0805c', s: 'gnd_sand', g: 0.7 }, { c: '#7a5e30', c2: '#d0a866', s: 'gnd_sand', g: 0.7 }];
 const LIQ = ['#8fbe16', '#d0a020', '#e0822a', '#7fae22', '#c4384a', '#b0c028', '#d86a20', '#9a2a5a'];
@@ -27,7 +27,18 @@ export function potato(b, s = 1, eyes = 1, seg = 8) {
   for (let k = 0; k < eyes; k++) { const a = rr(b, -0.95, 0.95), e = rr(b, 0.15, 0.95), nx = Math.sin(a) * Math.cos(e), ny = Math.sin(e), nz = Math.cos(a) * Math.cos(e), q = 0.118 * s; b.eye(nx * q, ny * q, nz * q, nx, ny, nz, rr(b, 0.032, 0.05) * s); }
 }
 function onion(b, R, c = pick(b, [{ c: '#8a4a1e', c2: '#d8924a', g: 0.35, s: 'skin' }, { c: '#7a2440', c2: '#b85a78', g: 0.35, s: 'skin' }, { c: '#b8a888', c2: '#f0e6cc', g: 0.45, s: 'skin' }])) { b.lathe([[0.001, -R * 0.95], [R * 0.6, -R * 0.75], [R, -R * 0.05], [R * 0.72, R * 0.6], [R * 0.2, R * 0.98], [R * 0.1, R * 1.5]], 8, c); }
-export function ham(b, s = 1) { b.at(0, 0, 0, null, s, () => { b.tube([[0, 0.32, 0, 0.012], [0, 0.02, 0, 0.012]], 4, ROPE); b.tube([[0, 0.06, 0, 0.03], [0, -0.06, 0, 0.045], [0.01, -0.2, 0, 0.1], [0.02, -0.36, 0, 0.15], [0.01, -0.5, 0, 0.13], [0, -0.58, 0, 0.03]], 9, { c: '#a8503a', c2: '#5e2418', s: 'leather', g: 0.45 }); b.tube([[-0.11, -0.24, 0.02, 0.012], [0.01, -0.26, 0.115, 0.012], [0.12, -0.24, 0.02, 0.012]], 4, ROPE); }); }
+// Smoked meat: brown rose, a pale cap of fat down one side, the bone out at the top, in a net of string. A leg, a shoulder or a flitch of bacon.
+export function ham(b, s = 1) {
+  const k = b.r(), FAT = { c: '#c8a070', c2: '#ecd2a2', s: 'wax', g: 0.45 }, MEAT = { c: '#5a2c20', c2: '#8a4a36', s: 'skin', g: 0.55 };
+  b.at(0, 0, 0, null, s, () => {
+    b.tube([[0, 0.32, 0, 0.012], [0, 0.02, 0, 0.012]], 4, ROPE);
+    if (k > 0.75) { b.at(0, -0.62, 0, [0, 0, 0.04], 1, () => { b.box(0.3, 0.6, 0.07, MEAT, { b: 0.03, warp: 0.03 }); b.at(0.165, 0.01, 0, null, 1, () => b.box(0.05, 0.58, 0.075, FAT, { b: 0.02 })); for (const x of [-0.08, 0.05]) b.at(x, 0.02, 0, null, 1, () => b.box(0.035, 0.56, 0.078, FAT, { b: 0.01, warp: 0.02 })); }); return; }
+    const w = k < 0.4 ? 1 : 1.25, pr = [[0.05, 0.02], [0.055, -0.06], [0.085, -0.16], [0.13, -0.27], [0.155, -0.38], [0.14, -0.49], [0.085, -0.57], [0.012, -0.6]];
+    b.lump(0.035, 0.03, 0.035, 6, { c: '#d8c49c', c2: '#f4e8cc', s: 'wax', g: 0.5 }, { n: 0.1 }); b.tube([[0.02, 0.05, 0, 0.026], [0, -0.05, 0, 0.022]], 6, { c: '#d8c49c', c2: '#f4e8cc', s: 'wax', g: 0.5 });
+    b.tube(pr.map(([R, y]) => [0, y, 0, R * w]), 12, MEAT, { knob: 0.03 }); b.at(0.028, -0.012, -0.012, null, 1, () => b.tube(pr.slice(2).map(([R, y]) => [0.012, y, 0, R * w * 0.95]), 12, FAT, { knob: 0.03 }));
+    for (const q of [-1, 1]) for (let m = 0; m < 2; m++) { const p = []; for (let i = 0; i <= 14; i++) { const t = i / 14, y = -0.08 - t * 0.48, j = pr.findIndex(e => e[1] <= y), [R0, y0] = pr[j - 1], [R1, y1] = pr[j], R = (R0 + (R1 - R0) * (y - y0) / (y1 - y0)) * w + 0.022, a = q * (t * 5 + 0.4) + m * 3.14; p.push([Math.cos(a) * R + 0.01, y, Math.sin(a) * R, 0.006]); } b.tube(p, 3, ROPE); }
+  });
+}
 export function braid(b, n = 6) { b.tube([[0, 0.3, 0, 0.014], [0, -n * 0.11, 0, 0.016]], 4, ROPE); const c = b.r() < 0.5 ? undefined : { c: '#b8a888', c2: '#f4ead2', g: 0.45, s: 'skin' }; for (let i = 0; i < n; i++) for (let k = 0; k < 2; k++) { const a = i * 1.9 + k * 3.14; b.at(Math.cos(a) * 0.075, -i * 0.115, Math.sin(a) * 0.075, [0.4 * Math.sin(a), 0, -0.5 * Math.cos(a)], 1, () => onion(b, rr(b, 0.055, 0.085), c)); } }
 export function sausages(b) { const pts = [], n = 13; for (let i = 0; i < n; i++) { const t = i / (n - 1), a = (t - 0.5) * 2; pts.push([a * 0.26, 0.02 - (1 - a * a) * 0.5, Math.sin(t * 9) * 0.02, i % 3 === 0 ? 0.014 : 0.045]); } b.tube(pts, 6, { c: '#6e2a1c', c2: '#b0563a', g: 0.35, s: 'skin' }); }
 export function herbs(b) { b.tube([[0, 0.3, 0, 0.01], [0, 0, 0, 0.02]], 4, ROPE); for (let k = 0; k < 9; k++) { const a = k * 0.7, q = rr(b, 0.06, 0.15); b.blade([[0, 0, 0, 0.015], [Math.cos(a) * q * 0.6, -0.16, Math.sin(a) * q * 0.6, 0.045], [Math.cos(a) * q, -0.36, Math.sin(a) * q, 0.008]], { c: '#4e5a28', c2: '#8a8a48', s: 'leaf' }); } }
@@ -43,9 +54,9 @@ const BRINE = { c: '#7ea80e', c2: '#d8e040', s: WET, g: 0.3, e: 0.9 }, PICKLE = 
 export function pickle(b, L = 0.32, R = 0.075) { const p = []; for (let i = 0; i <= 6; i++) { const t = i / 6; p.push([(t - 0.5) * L, Math.sin(t * 3.14) * L * 0.12, 0, R * Math.pow(Math.sin(0.12 + t * 2.9), 0.5)]); } b.tube(p, 7, PICKLE, { knob: 0.1 }); }
 
 // ------------------------------------------------------------------ vegetables, for a king
-const carrot = (b, L, R) => { b.tube([[0, 0, 0, R * 0.7], [0, L * 0.08, 0, R], [0.01, L * 0.4, 0, R * 0.78], [0.03, L * 0.75, 0, R * 0.42], [0.06, L, 0, 0.012]], 9, { c: '#a8440e', c2: '#f08a2c', s: 'skin', g: 0.5 }, { knob: 0.05 }); };
-const parsnip = (b, L, R) => b.tube([[0, 0, 0, R * 0.7], [0, L * 0.08, 0, R], [0.02, L * 0.4, 0, R * 0.7], [-0.02, L * 0.75, 0, R * 0.34], [0.05, L, 0, 0.012]], 9, { c: '#8e7648', c2: '#e6d6a4', s: 'skin', g: 0.6 }, { knob: 0.06 });
-const leek = (b, L, R) => { b.tube([[0, 0, 0, R * 1.1], [0, L * 0.1, 0, R], [0, L * 0.5, 0, R * 0.95], [0, L * 0.62, 0, R * 1.15]], 9, { c: '#e8e6c8', c2: '#9abf62', s: 'cloth', g: 0.4 }); for (let k = 0; k < 7; k++) { const a = k * 0.9, w = R * 0.55; b.blade([[Math.cos(a) * R * 0.4, L * 0.55, Math.sin(a) * R * 0.4, w], [Math.cos(a) * R * 1.4, L * 0.78, Math.sin(a) * R * 1.4, w * 1.2], [Math.cos(a) * R * 2.8, L * rr(b, 0.92, 1.05), Math.sin(a) * R * 2.8, 0.02]], { c: '#6a9a48', c2: '#2f5a30', s: 'leaf', g: 0.6 }); } };
+const carrot = (b, L, R) => { b.tube([[0, 0, 0, R * 0.7], [0, L * 0.08, 0, R], [0.01, L * 0.4, 0, R * 0.78], [0.03, L * 0.75, 0, R * 0.42], [0.06, L, 0, 0.012]], 9, { c: '#e05a12', c2: '#ff9a34', s: 'skin', g: 0.5, e: 0.16 }, { knob: 0.05 }); };
+const parsnip = (b, L, R) => b.tube([[0, 0, 0, R * 0.7], [0, L * 0.08, 0, R], [0.02, L * 0.4, 0, R * 0.7], [-0.02, L * 0.75, 0, R * 0.34], [0.05, L, 0, 0.012]], 9, { c: '#c8ae74', c2: '#fbeec0', s: 'skin', g: 0.6, e: 0.12 }, { knob: 0.06 });
+const leek = (b, L, R) => { b.tube([[0, 0, 0, R * 1.1], [0, L * 0.1, 0, R], [0, L * 0.5, 0, R * 0.95], [0, L * 0.62, 0, R * 1.15]], 9, { c: '#f2f0d4', c2: '#b0dc70', s: 'cloth', g: 0.4, e: 0.1 }); for (let k = 0; k < 7; k++) { const a = k * 0.9, w = R * 0.55; b.blade([[Math.cos(a) * R * 0.4, L * 0.55, Math.sin(a) * R * 0.4, w], [Math.cos(a) * R * 1.4, L * 0.78, Math.sin(a) * R * 1.4, w * 1.2], [Math.cos(a) * R * 2.8, L * rr(b, 0.92, 1.05), Math.sin(a) * R * 2.8, 0.02]], { c: '#9cd85c', c2: '#4e9a46', s: 'leaf', g: 0.6, e: 0.18 }); } };
 const pumpkin = (b, R, sq = 0.72) => { b.lathe([[0.001, 0.03 * R], [R * 0.6, 0], [R * 0.95, R * sq * 0.4], [R, R * sq * 0.95], [R * 0.8, R * sq * 1.55], [R * 0.4, R * sq * 1.85], [0.001, R * sq * 1.72]], 30, { c: '#8e3c10', c2: '#e88c2c', s: 'skin', g: 0.45 }, { rib: [10, 0.16] }); b.tube([[0, R * sq * 1.7, 0, R * 0.12], [0.03, R * sq * 2, 0, R * 0.08], [R * 0.16, R * sq * 2.25, 0.02, R * 0.07]], 6, { c: '#5a6a2e', c2: '#8a9a50', s: 'bark' }); };
 const cabbage = (b, R) => { b.lump(R * 0.7, R * 0.66, R * 0.7, 10, { c: '#5c8a3a', c2: '#c0dc90', s: 'leaf', g: 0.6 }, { n: 0.08 }); for (let k = 0; k < 9; k++) { const a = k * 0.7 + (k > 4 ? 0.35 : 0), up = k > 4 ? 0.75 : 0.3, P = { c: '#3e6a34', c2: '#8ab860', s: 'leaf', g: 0.6 }; b.at(0, 0, 0, [0, a, 0], 1, () => b.sheet(4, 4, (i, j) => { const w = Math.sin((0.15 + j * 0.75) * 3.14) * R * 0.62, x = (i - 0.5) * 2 * w, q = R * (0.42 + j * 0.72); return [x, -R * 0.5 + Math.sin(j * 1.7) * R * up * 1.3 + Math.abs(i - 0.5) * R * 0.22 + Math.sin(i * 12 + j * 9) * 0.03 * R, q - Math.abs(i - 0.5) * R * 0.2, x, -j * R, j]; }, P, { flip: true })); } };
 const turnip = (b, R) => { b.lathe([[0.001, -R * 1.5], [R * 0.08, -R * 1.2], [R * 0.3, -R * 0.85], [R * 0.85, -R * 0.45], [R, R * 0.05], [R * 0.75, R * 0.5], [R * 0.2, R * 0.68]], 12, { c: '#e8dcc0', c2: '#8a3a6a', s: 'skin', g: 0.4 }); for (let k = 0; k < 4; k++) { const a = k * 1.6; b.blade([[0, R * 0.6, 0, 0.02], [Math.cos(a) * R * 0.4, R * 1.3, Math.sin(a) * R * 0.4, R * 0.22], [Math.cos(a) * R * 0.9, R * 1.8, Math.sin(a) * R * 0.9, 0.02]], { c: '#4a7a34', c2: '#7cac4c', s: 'leaf' }); } };
@@ -69,10 +80,39 @@ function shelf(b, full = 1) {
   }
   if (full < 1) for (let k = 0; k < 4; k++) rootTo(b, [rr(b, -0.9, 0.9), H + 0.25, -0.2], [rr(b, -1, 1), 0.02, 0.32], 0.06, 0.02, ROOT, { wig: 0.2, seg: 5 });
 }
+// The shelf after the root came through: leaning, a board gone, a third of the jars burst and running out over the floor.
+function shelfruin(b) {
+  b.sink = 1.25; const W = 1.9, D = 0.42, H = 2.15;
+  b.at(0.1, 0, -0.02, [-0.1, 0, 0.3], 1, () => {
+    for (const k of [-1, 1]) b.at(k * (W / 2 - 0.04), k > 0 ? 0.0 : 0, 0, [0, 0, k * -0.03], 1, () => b.box(0.08, k > 0 ? H * 0.98 : H, D, DARKOAK, { b: 0.012 }));
+    for (let i = 0; i < 6; i++) if (i !== 3) b.at(0, 0.12 + i * 0.35, -D / 2 + 0.02, [0, 0, rr(b, -0.06, 0.06)], 1, () => b.box(W - 0.06, 0.28, 0.025, { c: '#2c1c14', c2: '#4e3626', s: 'planks', g: 0.9 }, { b: 0.006 }));
+    b.at(0, H, 0, [0, 0, -0.05], 1, () => b.box(W + 0.16, 0.07, D + 0.1, OAK));
+    for (const [y, t0, a, c] of [[0.14, 0, -0.95, 0.9], [0.67, 0.03, -0.95, 0.9], [1.2, -0.55, -0.95, -0.05], [1.2, 0.5, 0.2, 0.95], [1.73, -0.05, -0.95, 0.9]]) b.at((a + c) / 2, y - Math.abs(t0) * 0.28, 0, [0, 0, t0], 1, () => {
+      const L = c - a; b.box(L - 0.02, 0.045, D, OAK, { b: 0.01, warp: 0.02 }); if (Math.abs(t0) > 0.2) return;
+      for (let x = -L / 2 + 0.16; x < L / 2 - 0.12;) { const R = rr(b, 0.095, 0.145), h = rr(b, 0.25, 0.36), k = b.r(); b.at(x + R * 0.3, 0.045, rr(b, -0.02, 0.07), k < 0.45 ? null : [0, 0, k < 0.65 ? 0.3 : 0], 1, () => { if (k < 0.6) jar(b, R, h, pick(b, LIQ), rr(b, 0.5, 1.1), { seg: 8 }); else if (k < 0.8) b.lathe([[R * 0.86, 0], [R, h * 0.08], [R * 0.98, h * rr(b, 0.2, 0.4)]], 7, GLASS); }); x += R * 2 + 0.05; }
+    });
+  });
+  b.lathe([[0.62, 0.012], [0.4, 0.024], [0.001, 0.03]], 14, { ...BRINE, e: 0.5 }, { rib: [5, 0.25] }); b.at(0.3, 0, 0.55, null, 1, () => b.lathe([[0.55, 0.012], [0.3, 0.024], [0.001, 0.028]], 13, { ...BRINE, e: 0.5 }, { rib: [4, 0.3] }));
+  for (const [x, y, z, a] of [[-0.35, 0.1, 0.62, 1.4], [0.75, 0.1, 0.5, -1.5]]) b.at(x, y, z, [0.2, rr(b, 0, 3), a], 1, () => jar(b, 0.11, 0.3, pick(b, LIQ), 0.7, { seg: 8, lid: b.r() < 0.5 })); for (let k = 0; k < 3; k++) b.at(rr(b, -0.3, 0.7), 0.05, rr(b, 0.4, 0.95), [0, rr(b, 0, 6), 0], 0.9, () => pickle(b));
+  b.at(-0.75, 0.03, 0.75, [0, 0.7, 0], 1, () => b.box(1.0, 0.045, 0.3, OAK, { b: 0.01, warp: 0.03 }));
+  // the root: in at the back, through the gap in the boards, over the front and down
+  b.tube([[0.75, 2.7, -0.75, 0.2], [0.6, 2.2, -0.35, 0.21], [0.35, 1.62, 0.05, 0.2], [0.02, 1.32, 0.36, 0.18], [-0.42, 0.95, 0.42, 0.16], [-0.7, 0.45, 0.45, 0.15], [-0.86, 0.06, 0.62, 0.15], [-1.0, -0.12, 0.85, 0.11]], 9, ROOT, { knob: 0.12 });
+  for (let k = 0; k < 3; k++) rootTo(b, [rr(b, -0.2, 0.9), 2.5, -0.4], [rr(b, -0.5, 1), rr(b, 0.02, 0.6), 0.32], 0.07, 0.02, ROOTPALE, { wig: 0.2, seg: 5 });
+}
+// The same with a tun: the staves sprung apart by what grew inside it.
+function tunruin(b) {
+  const R = 1.02, L = 1.7, N = 20; b.sink = 1.6;
+  b.at(0, R + 0.1, 0, null, 1, () => { for (let k = 0; k < N; k++) { const a = (k + 0.5) / N * 6.283, up = Math.max(0, Math.sin(a) - 0.1), burst = up > 0.2 ? rr(b, 0.1, 0.5) * up : 0; if (up > 0.75 && k % 3 === 0) continue; b.at(Math.cos(a) * (R + burst * 0.35), Math.sin(a) * (R + burst * 0.35), 0, [0, 0, a - Math.PI / 2], 1, () => b.at(0, 0, 0, [burst * (k % 2 ? 0.7 : -0.5), burst * 0.4, 0], 1, () => b.box(R * 6.6 / N, 0.07, L * rr(b, 0.9, 1.04), { ...OAK, k: rr(b, 0.75, 1.1) }, { b: 0.015, grain: 'z' }))); } });
+  for (const z of [-0.6, 0.62]) { const p = []; for (let i = 0; i <= 12; i++) { const a = 2.6 + i / 12 * 4.3, q = R + 0.06 + (i < 2 || i > 10 ? 0.22 : 0); p.push([Math.cos(a) * q, R + 0.1 + Math.sin(a) * q, z, 0.035]); } b.tube(p, 5, IRON); }
+  for (let k = 0; k < 7; k++) { const a = k * 0.9, q = k ? 0.55 : 0, x = Math.cos(a) * q, y = R + 0.1 + Math.sin(a) * q, e = rr(b, 0.7, 1.25); b.tube([[x * 0.6, y, -0.9, 0.2], [x * 0.8, y + 0.05, 0, 0.24], [x * 1.1, y, 0.8, 0.2], [x * 1.9 + rr(b, -0.2, 0.2), y * 0.55, 0.8 + e * 0.5, 0.15], [x * 2.4, 0.05, 0.8 + e * 0.9, 0.11], [x * 2.6, -0.12, 0.9 + e * 1.15, 0.05]], 8, k % 3 ? ROOT : ROOTPALE, { knob: 0.14, twist: 0.4 }); }
+  for (let k = 0; k < 4; k++) { const s = k % 2 ? 1 : -1; b.tube([[s * 0.15, R + 0.9, -0.5 + k * 0.3, 0.17], [s * 0.35, R * 2 + 0.35, -0.4 + k * 0.3, 0.15], [s * 0.95, R * 2 + 0.3, -0.3 + k * 0.25, 0.12], [s * 1.35, R + 0.1, -0.2 + k * 0.25, 0.1], [s * 1.5, 0, k * 0.2, 0.07]], 7, ROOT, { knob: 0.13 }); }
+  b.at(0, 0, 1.15, null, 1, () => b.lathe([[1.05, 0.012], [0.7, 0.028], [0.001, 0.034]], 16, { ...BRINE, e: 0.5 }, { rib: [5, 0.22] })); for (let k = 0; k < 5; k++) b.at(rr(b, -0.9, 0.9), 0.02, rr(b, 1.1, 1.9), [rr(b, -0.05, 0.1), rr(b, 0, 6), 0], 1, () => b.box(0.26, 0.06, rr(b, 0.5, 1.1), { ...OAK, k: rr(b, 0.6, 1) }, { b: 0.015, warp: 0.03 })); for (let k = 0; k < 4; k++) b.at(rr(b, -0.6, 0.6), 0.07, rr(b, 1.0, 1.8), [0, rr(b, 0, 6), 0], 1.2, () => pickle(b));
+  b.at(-0.15, R + 0.75, 0.95, null, 2, () => { b.lump(0.2, 0.17, 0.14, 9, { c: '#7a5230', c2: '#b88c58', s: 'gnd_sand', g: 0.7 }, { n: 0.12 }); b.eye(0, 0.04, 0.12, 0, 0.15, 1, 0.06); });
+}
 // a floor of planks laid over the stones, where people stood and worked
 function boards(b, x, z, W, D) { for (let q = -W / 2; q < W / 2; q += 0.27) b.at(x + q + 0.13, 0.0, z + rr(b, -0.12, 0.12), [0, rr(b, -0.015, 0.015), 0], 1, () => b.box(0.25, 0.035 + rr(b, 0, 0.012), D * rr(b, 0.86, 1.04), { ...OAK, k: rr(b, 0.55, 0.85) }, { b: 0.01, grain: 'z' })); }
 function tun(b) {
-  const R = 1.02, L = 1.75; b.sink = 1.5;
+  const R = 1.02, L = 1.75; b.sink = 1.6;
   b.at(0, R + 0.2, -L / 2 + 0.1, [Math.PI / 2, 0, 0], 1, () => {
     cask(b, R, L, { ...OAK, c: '#4a2f1e', c2: '#7c5434' }); disc(b, R * 0.83, L - 0.09, { c: '#6a4629', s: 'planks', g: 0.8 }, 18);
   });
@@ -175,10 +215,41 @@ function shrine(b) {                                  // somebody has been prayi
   for (const s of [-1, 1]) { b.at(s * 1.02, 0, 0.1, null, 1, () => jar(b, 0.2, 0.62, pick(b, LIQ), 1.1, { seg: 12 })); b.at(s * 0.62, 0, 0.62, null, 1, () => { for (let k = 0; k < 3; k++) b.at(k * 0.12 * s, 0, rr(b, -0.05, 0.12), null, 1, () => candle(b, rr(b, 0.06, 0.2), 0.04)); }); }
   for (let k = 0; k < 4; k++) b.at(-0.36 + k * 0.24, 0.14, 0.72, [0, 0, 0], 0.8, () => potato(b, 1, 1)); 
 }
+// A whole shelf of winter in the root's fist: snapped in the middle, and what was in the jars runs down between the fingers.
+function crushed(b) {
+  b.sink = 1.3; const half = s => { const W = 1.25, D = 0.46, H = 2.1; for (const k of [-1, 1]) b.at(k * W / 2, 0, 0, null, 1, () => b.box(0.09, H * (k * s > 0 ? 1 : 0.82), D, DARKOAK, { b: 0.012, warp: 0.03 })); for (let i = 0; i < 5; i++) b.at(0, 0.12 + i * 0.38, -D / 2, [0, 0, rr(b, -0.05, 0.05)], 1, () => b.box(W, 0.32, 0.025, { c: '#2c1c14', c2: '#4e3626', s: 'planks', g: 0.9 }, { b: 0.006 }));
+    for (let i = 0; i < 4; i++) { const y = 0.14 + i * 0.5; b.at(0, y, 0, [0, 0, rr(b, -0.05, 0.05)], 1, () => { b.box(W * (i === 2 ? 0.8 : 1), 0.05, D, OAK, { b: 0.01, warp: 0.02 }); for (let x = -W / 2 + 0.17; x < W / 2 - 0.12;) { const R = rr(b, 0.1, 0.15), h = rr(b, 0.26, 0.4), u = b.r(); if (u < 0.72) b.at(x, 0.05, 0.04, null, 1, () => jar(b, R, h, pick(b, LIQ), rr(b, 0.8, 1.4), { seg: 8 })); x += R * 2 + 0.04; } }); } };
+  b.at(-1.02, 0.22, 0.12, [0.06, 0.3, -0.3], 1.08, () => half(-1)); b.at(1.02, 0.22, 0.12, [0.06, -0.3, 0.3], 1.08, () => half(1));
+  // the wrist out of the wall, the palm behind, five fingers over the top
+  b.tube([[0.1, 3.7, -2.2, 0.62], [0.05, 3.35, -1.3, 0.6], [0, 2.7, -0.75, 0.56], [0, 1.9, -0.5, 0.66], [0, 1.1, -0.45, 0.6], [0.1, 0.3, -0.5, 0.42], [0.1, -0.3, -0.5, 0.3]], 13, ROOT, { knob: 0.1, twist: 0.3 });
+  for (let k = 0; k < 3; k++) { const s = k - 1, x = s * 1.5, dn = [1.15, 0.75, 1.3][k]; b.tube([[s * 0.4, 2.3, -0.6, 0.3], [s * 0.95, 2.95 - Math.abs(s) * 0.15, -0.35, 0.28], [x, 2.85 - Math.abs(s) * 0.2, 0.15, 0.25], [x * 1.02, 2.3, 0.6, 0.21], [x * 0.88, 1.7, 0.72, 0.16], [x * 0.68, dn, 0.62, 0.1], [x * 0.5, dn - 0.25, 0.46, 0.025]], 10, k % 2 ? ROOTPALE : ROOT, { knob: 0.13, twist: 0.4 }); }
+  for (let k = 0; k < 7; k++) { const x = rr(b, -1, 1), y = rr(b, 0.7, 1.7); b.tube([[x, y, 0.42, 0.03], [x + 0.02, y * 0.55, 0.5, 0.025], [x + 0.03, 0.02, 0.56, 0.045]], 5, { ...BRINE, e: 1.1 }); }
+  b.at(0, 0, 0.95, null, 1, () => { b.lathe([[1.75, 0.01], [1.2, 0.026], [0.001, 0.036]], 26, { ...BRINE, e: 0.62 }, { rib: [6, 0.2] }); for (let k = 0; k < 8; k++) b.at(rr(b, -1.1, 1.1), 0.08, rr(b, -0.2, 0.9), [0, rr(b, 0, 6), rr(b, -0.2, 0.2)], 1.3, () => pickle(b)); for (let k = 0; k < 4; k++) b.at(rr(b, -1.2, 1.2), 0.1, rr(b, 0.2, 0.9), [0.2, rr(b, 0, 6), 1.5], 1, () => jar(b, 0.12, 0.32, pick(b, LIQ), 0.8, { seg: 8 })); });
+  for (const s of [-1, 1]) b.at(s * 1.55, 0, 0.75, null, 1, () => { for (let k = 0; k < 4; k++) b.at(rr(b, -0.2, 0.2), 0, rr(b, -0.2, 0.2), null, 1.2, () => candle(b, rr(b, 0.1, 0.34), 0.04)); });
+  for (let k = 0; k < 5; k++) b.at(rr(b, -1.5, 1.5), 0.03, rr(b, 0.8, 1.7), [0, rr(b, 0, 6), rr(b, -0.05, 0.05)], 1, () => b.box(rr(b, 0.5, 1), 0.045, 0.24, { ...OAK, k: rr(b, 0.7, 1) }, { b: 0.01, warp: 0.03 }));
+  b.eye(0, 2.52, -0.02, 0, 0.35, 1, 0.13); b.at(0, 2.5, -0.12, null, 1, () => b.lump(0.24, 0.2, 0.14, 9, ROOTPALE, { n: 0.12 }));
+}
+// Deeper down nobody builds the shrine any more: the roots have woven one, and the thing in it has grown.
+function nest(b) {
+  b.sink = 1.3; b.at(0, -0.05, 0, null, 1, () => b.lump(1.45, 0.5, 1.2, 14, EARTH, { n: 0.14, half: true }));
+  for (let k = 0; k < 11; k++) { const y = 0.3 + (k % 6) * 0.13, R = 0.98 + (k % 6) * 0.055, o = k * 2.3, p = []; for (let i = 0; i <= 13; i++) { const a = o + i / 13 * (3.4 + (k % 3)), q = R * (1 + 0.05 * Math.sin(a * 5 + k)); p.push([Math.cos(a) * q, y + 0.09 * Math.sin(a * 4 + k * 2), Math.sin(a) * q * 0.86, 0.105 * Math.min(1, 0.25 + 3 * Math.min(i, 13 - i) / 13)]); } b.tube(p, 6, k % 3 === 1 ? ROOTPALE : ROOT, { knob: 0.12 }); }
+  // rays of root behind it, as the first one had cutlery, joined to the wall
+  for (let k = 0; k < 9; k++) { const s = (k - 4) / 4, a = s * 1.25, L = 2.75 - Math.abs(s) * 0.65; b.tube([[Math.sin(a) * 0.5, 0.3, -0.75, 0.2], [Math.sin(a) * 0.95, 0.75 + Math.cos(a) * 0.5, -0.8, 0.17], [Math.sin(a) * L * 0.72, 0.8 + Math.cos(a) * L * 0.62, -0.72, 0.12], [Math.sin(a) * L * 0.95, 0.85 + Math.cos(a) * L * 0.88, -0.5, 0.075], [Math.sin(a) * L * 0.98, 0.9 + Math.cos(a) * L * 0.98, -0.25, 0.02]], 8, k % 2 ? ROOTPALE : ROOT, { knob: 0.14, twist: 0.3 }); if (k % 2 === 0) b.at(Math.sin(a) * L * 0.98, 0.88 + Math.cos(a) * L * 0.98, -0.24, null, 1, () => candle(b, 0.16, 0.035)); }
+  b.at(0, 1.22, 0, [0.04, 0, 0.07], 1, () => { b.lump(0.72, 0.86, 0.62, 20, { c: '#8a5e34', c2: '#e0b478', s: 'gnd_sand', g: 0.65 }, { n: 0.11 }); b.eye(0.02, 0.24, 0.54, 0, 0.25, 1, 0.2); for (const [x, y, z, q] of [[-0.38, 0.02, 0.46, 0.09], [0.4, -0.02, 0.45, 0.11], [0.3, 0.55, 0.33, 0.08], [-0.3, 0.58, 0.32, 0.07], [0.02, -0.28, 0.56, 0.08]]) b.eye(x, y, z, x, y, 1, q); });
+  b.at(0.06, 2.0, 0, [0, 0, 0.1], 1, () => { b.lathe([[0.3, 0], [0.32, 0.03], [0.3, 0.1]], 14, BRASS); for (let k = 0; k < 6; k++) { const a = k * 1.047; b.tube([[Math.cos(a) * 0.3, 0.07, Math.sin(a) * 0.3, 0.045], [Math.cos(a) * 0.35, 0.3, Math.sin(a) * 0.35, 0.008]], 5, BRASS); } });
+  for (let k = 0; k < 16; k++) { const a = -0.35 + k / 15 * 3.84, q = rr(b, 1.25, 1.5); b.at(Math.cos(a) * q, 0.12, Math.sin(a) * q * 0.9, null, rr(b, 0.8, 1.3), () => candle(b, rr(b, 0.1, 0.36), rr(b, 0.035, 0.05))); }
+  for (let k = 0; k < 9; k++) { const a = 0.35 + k * 0.3, q = rr(b, 1.6, 2.0); b.at(Math.cos(a) * q, 0.14, Math.sin(a) * q * 0.9, [0, Math.atan2(-Math.cos(a), -Math.sin(a)), 0], rr(b, 1, 1.5), () => potato(b, 1, 1)); } for (let k = 0; k < 7; k++) sprout(b, rr(b, -0.9, 0.9), rr(b, 0.7, 1.0), rr(b, 0.3, 0.7), rr(b, 0.3, 0.55));
+}
+// Beside the way to the throne: a jar of brine on a stump of root among candles.
+const avenue = v => b => {
+  if (v) { b.lathe([[0.3, -0.05], [0.24, 0.12], [0.22, 0.2], [0.001, 0.21]], 9, ROOT, { rib: [5, 0.12] }); b.at(0, 0.2, 0, null, 1, () => jar(b, 0.18, 0.54, pick(b, ['#d06a10', '#c8480e', '#c88410']), 0.8, { seg: 12 })); }
+  for (let k = 0; k < (v ? 6 : 8); k++) { const a = k * 0.9, q = v ? rr(b, 0.32, 0.45) : k ? rr(b, 0.1, 0.32) : 0; b.at(Math.cos(a) * q, 0, Math.sin(a) * q, null, 1.25, () => candle(b, v ? rr(b, 0.08, 0.24) : rr(b, 0.14, 0.44), rr(b, 0.035, 0.055))); }
+  b.lathe([[0.5, 0], [0.34, 0.02], [0.001, 0.026]], 12, { ...WAX, c: '#a89468', c2: '#e0cc98', e: 0.08 });
+};
 function throne(b) {                                  // seven metres of somebody's harvest, on three broad steps of packed root
   b.sink = 1.5; const STEP = { c: '#241812', c2: '#7c5c3e', s: 'bark', g: 0.85 };
   [[4.1, 0, 0.24], [3.45, 0.24, 0.26], [2.85, 0.5, 0.26]].forEach(([R, y, h], q) => { b.at(0, y, 0.25, null, 1, () => { b.lathe([[R, -0.05], [R * 1.01, h * 0.5], [R * 0.985, h * 0.9], [R * 0.95, h], [R * 0.6, h * 1.02]], 34, STEP, { rib: [17, 0.035] }); for (let k = 0; k < 9; k++) { const a = -0.1 + k * 0.42 + q * 0.2, p = []; for (let i = 0; i <= 6; i++) { const t = a + i * 0.085; p.push([Math.cos(t) * R * 0.99, h * 0.55 + Math.sin(i * 1.7 + k) * 0.05, Math.sin(t) * R * 0.99, 0.1 + 0.05 * Math.sin(i * 0.52)]); } b.tube(p, 6, k % 3 ? ROOT : ROOTPALE, { knob: 0.12 }); } }); });
-  for (let k = 0; k < 9; k++) { const x = -3.4 + k * 0.85; rootTo(b, [x * 0.55, 3.4 - Math.abs(x) * 0.5, -1.9], [x * 1.15, -0.1 + (k % 3) * 1.1, -5.6], 0.34, 0.5, k % 2 ? ROOT : { ...ROOT, e: -0.6 }, { n: 10, wig: 0.45, sag: -0.5, seg: 8 }); }      // the hall holds it up from behind
+  for (let k = 0; k < 9; k++) { const x = -3.4 + k * 0.85; rootTo(b, [x * 0.55, 3.4 - Math.abs(x) * 0.5, -1.9], [x * 1.15, -0.1 + (k % 3) * 1.1, -5.6], 0.34, 0.5, k % 2 ? ROOT : ROOTPALE, { n: 10, wig: 0.45, sag: -0.5, seg: 8 }); }      // the hall holds it up from behind
   b.at(0, 0.76, 0, null, 1.32, () => seat(b));
 }
 function seat(b) {
@@ -188,12 +259,12 @@ function seat(b) {
   // the back: a fan of roots and greens round a great artichoke
   const fan = [['leek', 2.7, 0.18], ['carrot', 2.9, 0.33], ['leek', 3.3, 0.2], ['carrot', 3.5, 0.36], ['leek', 3.9, 0.22], ['parsnip', 4.1, 0.36], ['leek', 3.9, 0.22], ['carrot', 3.5, 0.36], ['leek', 3.3, 0.2], ['carrot', 2.9, 0.33], ['leek', 2.7, 0.18]], F = { leek, carrot, corn, parsnip };
   fan.forEach(([n, L, R], k) => { const a = (k - 5) * 0.27; b.at(Math.sin(a) * 0.55, 1.0 + Math.cos(a) * 0.35, -0.5 - Math.abs(k - 5) * 0.02 - (k % 2) * 0.12, [-0.1, 0, -a], 1, () => F[n](b, L, R)); });
-  b.at(0, 1.25, -0.42, [-0.12, 0, 0], 1, () => b.lump(0.72, 1.15, 0.26, 16, { c: '#4a2434', c2: '#a04a78', s: 'leaf', g: 0.5 }, { n: 0.05 })); for (let j = 0; j < 5; j++) for (let k = 0; k < 7; k++) { const a = (k - 3 + (j % 2) * 0.5) * 0.36, y = 1.0 + j * 0.34, w = 0.66 * Math.sin(0.6 + j * 0.42); b.blade([[Math.sin(a) * w, y - 0.12, -0.3 + Math.cos(a) * 0.16, 0.12], [Math.sin(a) * w * 1.03, y + 0.14, -0.2 + Math.cos(a) * 0.17, 0.12], [Math.sin(a) * w * 1.05, y + 0.36, -0.14 + Math.cos(a) * 0.14, 0.01]], { c: '#4a6a3a', c2: '#a87aa0', s: 'leaf', g: 0.6 }, { fold: 0.3 }); }
+  b.at(0, 1.25, -0.42, [-0.12, 0, 0], 1, () => b.lump(0.72, 1.15, 0.26, 16, { c: '#6e2e54', c2: '#c85a9c', s: 'leaf', g: 0.5, e: 0.1 }, { n: 0.05 })); for (let j = 0; j < 5; j++) for (let k = 0; k < 7; k++) { const a = (k - 3 + (j % 2) * 0.5) * 0.36, y = 1.0 + j * 0.34, w = 0.66 * Math.sin(0.6 + j * 0.42); b.blade([[Math.sin(a) * w, y - 0.12, -0.3 + Math.cos(a) * 0.16, 0.12], [Math.sin(a) * w * 1.03, y + 0.14, -0.2 + Math.cos(a) * 0.17, 0.12], [Math.sin(a) * w * 1.05, y + 0.36, -0.14 + Math.cos(a) * 0.14, 0.01]], { c: '#6aa04a', c2: '#d890c8', s: 'leaf', g: 0.6, e: 0.12 }, { fold: 0.3 }); }
   // the crown over it: garlic, and candles
   b.at(0, 4.05, -0.75, null, 1, () => { b.lathe([[0.3, 0], [0.42, 0.06], [0.4, 0.2], [0.34, 0.22]], 14, BRASS); for (let k = 0; k < 7; k++) { const a = k * 0.9; b.at(Math.cos(a) * 0.38, 0.26, Math.sin(a) * 0.38, null, 1, () => { onion(b, 0.1, { c: '#b8a888', c2: '#f4ead2', g: 0.45, s: 'skin' }); }); } b.at(0, 0.2, 0, null, 2, () => candle(b, 0.16, 0.05)); });
   // the heap at its feet, and roots that hold it all
   for (let k = 0; k < 26; k++) { const s = k % 2 ? 1 : -1, a = rr(b, 0.55, 1.65), q = rr(b, 1.55, 2.35), x = Math.sin(a) * q * s, z = Math.cos(a) * q * 0.9, y = 0.3 + (2.35 - q) * 0.45, u = b.r(); b.at(x, y, z, [rr(b, -0.5, 0.5), rr(b, 0, 6), rr(b, -0.5, 0.5)], 1, () => { if (u < 0.22) turnip(b, rr(b, 0.2, 0.3)); else if (u < 0.36) pumpkin(b, rr(b, 0.24, 0.4)); else if (u < 0.5) cabbage(b, rr(b, 0.28, 0.38)); else if (u < 0.62) b.at(0, 0, 0, [1.4, 0, 0], 1, () => carrot(b, 0.8, 0.1)); else if (u < 0.72) onion(b, 0.17); else potato(b, 1.6, 1); }); }
-  for (let k = 0; k < 9; k++) { const s = k % 2 ? 1 : -1; rootTo(b, [s * rr(b, 0.3, 1.9), rr(b, 2.4, 4.4), -1.5], [s * rr(b, 1.6, 3), 0, rr(b, -0.2, 1.8)], 0.24, 0.07, ROOTROT, { n: 12, wig: 0.35, sag: -0.5, seg: 7 }); }
+  for (let k = 0; k < 6; k++) { const s = k % 2 ? 1 : -1; rootTo(b, [s * rr(b, 1.5, 2.3), rr(b, 1.8, 3.0), -1.6], [s * rr(b, 2.0, 3), 0, rr(b, -0.2, 1.4)], 0.22, 0.07, k % 3 ? ROOT : ROOTPALE, { n: 12, wig: 0.3, sag: -0.4, seg: 7 }); }
   for (let k = 0; k < 12; k++) { const s = k % 2 ? 1 : -1; b.at(s * rr(b, 0.9, 2.0), 0.34, rr(b, 1.05, 1.6), null, rr(b, 1.2, 1.8), () => candle(b, rr(b, 0.1, 0.34), 0.04)); }
   for (const s of [-1, 1]) { b.at(s * 2.35, 0.1, 1.05, null, 1, () => jar(b, 0.3, 0.95, '#b4d020', 1.2, { seg: 14 })); }
 }
@@ -206,7 +277,7 @@ function brinelamp(b) {                               // a jar the roots carried
 
 export const MODELS = {
   shelf: [b => shelf(b, 1), b => shelf(b, 1), b => shelf(b, 0.72)], tun: [tun], barrel: [barrel(0), barrel(1), barrel(0)], spudcrate: [spudcrate], sack: [sack(0), sack(1)], hamrack: [hamrack, hamrack], candlefloor: [candlefloor, candlefloor], bricks: [bricks(0), bricks(1)],
-  knee: [knee(0), knee(1)], spudheap: [spudheap, spudheap], brokenjar: [brokenjar], sprouts: [sprouts(0), sprouts(1), sprouts(0)], stray: [stray], straw: [straw, straw], rubble: [rubble(0), rubble(1)], press: [press], column: [column], mound: [mound], spudfall: [spudfall], vat: [vat], shrine: [shrine], throne: [throne], candles: [candles, candles], brinelamp: [brinelamp],
-  solid: [], rib: [],                                  // (rib: root_cellar-view.js grows each one to fit its place)
+  knee: [knee(0), knee(1)], spudheap: [spudheap, spudheap], brokenjar: [brokenjar], sprouts: [sprouts(0), sprouts(1), sprouts(0)], stray: [stray], straw: [straw, straw], rubble: [rubble(0), rubble(1)], shelfruin: [shelfruin, shelfruin], tunruin: [tunruin], crushed: [crushed], nest: [nest], avenue: [avenue(1), avenue(0)], press: [press], column: [column], mound: [mound], spudfall: [spudfall], vat: [vat], shrine: [shrine], throne: [throne], candles: [candles, candles], brinelamp: [brinelamp],
+  solid: [], rib: [], greatroot: [],                                  // (rib: root_cellar-view.js grows each one to fit its place)
 };
 export { OAK, DARKOAK, IRON, STONE, BRINE };
