@@ -4,10 +4,11 @@
 //                tones (the bottom of a fold, its sides, its ridge). The vertex colour says how high in the fold a bit is. UV0 in
 //                metres (u round the sheet, v from the waist to the rim); u < -4 is polished steel instead, with a room to mirror.
 //   aotd_spud    the skin of an old russet potato: netting, pores, peeling, soil in the creases, green where the sun got in, all from
-//                the rest position. UV0.x = 5: something growing on him that is not his skin.
+//                the rest position. UV0.x = 5: something growing on him that is not his skin; 2: a finger;
+//                over 9: a root seen as fibre (metres along it, 0..1 from its top to its underside).
 //   aotd_jelly   glowing brine: lit from inside, bubbles and dill in it. UV0.x says what a vertex is: 0 her skin (with a window in
 //                the belly, front and back), 1 the glow seen through it (shells turned inside out), 2 brine behind the seams of a
-//                barrel, 3 a splash (UV0.y 0 its foot, clear, .. 1 the tips), 4 what floats inside her: the deeper in, the more brine is
+//                barrel, 3 a splash (UV0.y 0 its foot, dark, .. 1 the tips), 4 what floats inside her: the deeper in, the more brine is
 //                over it, 6 what has run out on the floor (UV0.y 1 at its edge).
 import * as THREE from 'three';
 
@@ -86,33 +87,43 @@ const SKINS = {
       if (skSteel > 0.5) outgoingLight = diffuseColor.rgb * skL * min(skE * 1.22, vec3(1.5)) + totalSpecular * 0.34 + totalEmissiveRadiance;`,
   },
   aotd_spud: {
-    pars: NOISE + /* glsl */`float skH1 = 0.0, skFl = 0.0, skPor = 0.0;
+    pars: NOISE + /* glsl */`float skPor = 0.0, skSoft = 0.0;
+      vec3 skD(vec3 p) { p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6))); return fract(sin(p) * 43758.5453) * 2.0 - 1.0; }
+      float skG(vec3 x) { vec3 i = floor(x), f = fract(x), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);        // gradient noise: where it is 0 it draws curved lines, not the corners of a grid
+        #define K(a, b, c) dot(skD(i + vec3(a, b, c)), f - vec3(a, b, c))
+        return mix(mix(mix(K(0, 0, 0), K(1, 0, 0), u.x), mix(K(0, 1, 0), K(1, 1, 0), u.x), u.y), mix(mix(K(0, 0, 1), K(1, 0, 1), u.x), mix(K(0, 1, 1), K(1, 1, 1), u.x), u.y), u.z); }
       float skNet(vec3 p) {                                    // russet netting: a mesh of fine raised corky lines, broken up
-        float a = abs(skN(p * vec3(1.0, 0.45, 1.0)) - 0.5), b = abs(skN(p * vec3(0.7, 1.9, 0.7) + 31.0) - 0.5), c = abs(skN(p * vec3(2.3, 1.9, 2.3) + 57.0) - 0.5);
-        return max(max(smoothstep(0.11, 0.0, a), 0.8 * smoothstep(0.11, 0.0, b)), 0.6 * smoothstep(0.13, 0.0, c));
+        float a = abs(skG(p * vec3(1.0, 0.6, 1.0))), b = abs(skG(vec3(0.8 * p.x + 0.6 * p.z, 1.35 * p.y, 0.8 * p.z - 0.6 * p.x) + 31.0)); return max(smoothstep(0.115, 0.0, a), 0.75 * smoothstep(0.10, 0.0, b));
       }
+      float skNetAt(vec3 p) { return skNet(p * mix(14.0, 8.5, skSoft)) * smoothstep(0.25, 0.70, skN(p * 2.1 + 5.0) + 0.12) * mix(1.0, 0.45, skSoft); }
       vec2 skPore(vec3 p) {                                    // a lenticel: x the pale dot, y the dark ring it sits in
         vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5); if (h > 0.55) return vec2(0.0);
         f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * 0.5; float d = length(f * vec3(1.0, 1.7, 1.0)) / (0.10 + 0.13 * fract(h * 7.3)); return vec2(smoothstep(0.85, 0.45, d), smoothstep(1.7, 1.0, d));
+      }
+      vec2 skFlake(vec3 p) { float fl = skN(p * 2.5 + 91.0) + 0.20 * (skN(p * 13.0) - 0.5), k = 1.0 - skSoft; return vec2(smoothstep(0.835, 0.862, fl) * k, smoothstep(0.77, 0.835, fl) * k); }      // where the skin has come off, and where it is about to
+      float skFib(vec2 q) { float s = q.x * 1.0, w = 0.10 * skN(vec3(s * 3.0, q.y * 2.0, 4.0)); return 0.62 * skN(vec3(s * 1.7, (q.y + w) * 13.0, 1.0)) + 0.38 * skN(vec3(s * 4.0, (q.y + w) * 31.0, 9.0)); }      // a root's fibres run along it
+      float skUp(vec3 p, vec2 q) {                             // how high the skin stands
+        float h = 1.5 * skFib(q); if (q.x < 9.0) { vec2 po = skPore(p * 9.0), fl = skFlake(p); h = 0.40 * skNetAt(p) - 0.45 * po.y + 0.5 * po.x + 0.35 * (fl.y - fl.x) - 0.35 * fl.x + 0.45 * skN(p * 17.0) * mix(1.0, 0.5, skSoft); }
+        return h;
       }`,
     colour: /* glsl */`
+      skSoft = max(step(1.5, vSk.x) * step(vSk.x, 2.5), smoothstep(0.52, 0.36, distance(vSkP, vec3(0.03, 2.28, 1.15))));      // fingers and the nose: seen from close by, so quieter
       if (vSk.x < 4.0) {
         float lum = dot(vColor.rgb, vec3(0.3, 0.55, 0.15)), peelC = smoothstep(0.40, 0.62, lum) * smoothstep(0.9, 1.6, vColor.r / max(vColor.b * 1.5, 0.02));       // where the paint says he is already peeled there is no skin to draw
-        float net = skNet(vSkP * 23.0) * smoothstep(0.25, 0.70, skN(vSkP * 2.1 + 5.0) + 0.12); vec2 po = skPore(vSkP * 9.0);
-        float fl = skN(vSkP * 2.5 + 91.0) + 0.20 * (skN(vSkP * 13.0) - 0.5); skFl = smoothstep(0.835, 0.862, fl); float curl = smoothstep(0.77, 0.835, fl) * (1.0 - skFl);
-        net *= 1.0 - peelC; po *= 1.0 - peelC; skFl *= 1.0 - peelC;
+        vec2 po = skPore(vSkP * 9.0) * (1.0 - peelC), fk = skFlake(vSkP); float net = skNetAt(vSkP) * (1.0 - peelC), skFl = fk.x * (1.0 - peelC), curl = fk.y * (1.0 - fk.x);
         diffuseColor.rgb *= 0.80 + 0.42 * skN(vSkP * vec3(5.0, 3.0, 5.0) + 3.0);                                       // blotches
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.42, 1.36, 1.26) + vec3(0.030, 0.022, 0.012), 0.78 * net);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, 0.8 * po.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.42, 0.20), 0.85 * po.x);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.38, 0.85 * curl); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.47, 0.20) * (0.80 + 0.35 * skN(vSkP * 21.0)), 0.92 * skFl);
         float soil = smoothstep(0.62, 0.30, skN(vSkP * 6.5 + 80.0) + 1.6 * lum + 0.10 * vSkP.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.030, 0.016) * (0.7 + 0.8 * skN(vSkP * 40.0)), 0.60 * soil);
-        skH1 = 0.40 * net - 0.45 * po.y + 0.5 * po.x + 0.35 * curl - 0.35 * skFl + 0.45 * skN(vSkP * 17.0); skPor = 1.0;
-      }`,
-    rough: 'if (skPor > 0.5) roughnessFactor = clamp(mix(0.93, 0.58, smoothstep(0.30, 0.55, dot(vColor.rgb, vec3(0.3, 0.55, 0.15)))) - 0.18 * skFl, 0.3, 1.0); else roughnessFactor = 0.55;',
+        skPor = 1.0;
+      } else if (vSk.x > 9.0) { float k = skFib(vSk); diffuseColor.rgb = mix(diffuseColor.rgb * vec3(0.40, 0.29, 0.21), diffuseColor.rgb * vec3(1.16, 1.13, 1.06), smoothstep(0.28, 0.62, k)); skPor = 1.0; }`,
+    rough: 'if (vSk.x > 9.0) roughnessFactor = 0.68; else if (skPor > 0.5) roughnessFactor = clamp(mix(0.93, 0.58, smoothstep(0.30, 0.55, dot(vColor.rgb, vec3(0.3, 0.55, 0.15)))) - 0.18 * skFlake(vSkP).x, 0.3, 1.0); else roughnessFactor = 0.55;',
     normal: /* glsl */`
-      if (skPor > 0.5) {
-        vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), r1 = cross(q1, normal), r2 = cross(normal, q0); float dt = dot(q0, r1), px = length(q0) + length(q1); vec2 dh = vec2(dFdx(skH1), dFdy(skH1)) * 0.009 * smoothstep(0.024, 0.005, px);
-        normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * r1 + dh.y * r2));
+      vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), e0 = dFdx(vSkP), e1 = dFdy(vSkP); vec2 u0 = dFdx(vSk), u1 = dFdy(vSk); float px = length(q0) + length(q1), fine = smoothstep(0.024, 0.005, px);
+      if (skPor > 0.5 && fine > 0.0) {                         // the slope is asked for at this very pixel and its neighbours: what the hardware gives is one value for four, which shows as squares
+        float h = skUp(vSkP, vSk); vec2 dh = vec2(skUp(vSkP + e0, vSk + u0), skUp(vSkP + e1, vSk + u1)) - h; dh *= 0.009 * fine * mix(1.0, 0.6, skSoft);
+        vec3 r1 = cross(q1, normal), r2 = cross(normal, q0); float dt = dot(q0, r1); normal = normalize(abs(dt) * normal - sign(dt) * (dh.x * r1 + dh.y * r2));
       }`,
     out: 'outgoingLight -= 0.5 * totalSpecular;',
   },
@@ -122,14 +133,25 @@ const SKINS = {
       float skWindow(vec3 p, float g) {                        // the window, front and back: an oval whose edge the rolled lip follows. 1 inside, 0 outside, g how soft
         vec3 q = p - skBC; float az = atan(q.x, abs(q.z)); return smoothstep(1.0 + g, 1.0 - g, length(vec2(az / 1.02, (q.y - 0.07) / 0.39)));
       }
+      float skWart(vec3 p) {                                   // a pickle's warts, in clusters on her shoulders, arms and cheeks: how high they stand
+        float in_ = smoothstep(0.50, 0.60, skN(p * vec3(1.9, 1.9, 1.9) + 23.0)) * smoothstep(2.05, 2.30, p.y) * smoothstep(0.42, 0.62, length(p.xz)); if (in_ < 0.01) return 0.0;
+        vec3 q = p * 6.5, i = floor(q), f = fract(q) - 0.5; float h = skH(i + 0.5), sz = 0.16 + 0.20 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * sz);
+        float d = length(f) / sz; return in_ * step(h, 0.72) * sz * 3.0 * smoothstep(1.0, 0.15, d);
+      }
+      float skWarty = 0.0;
       vec4 skBits(vec3 p) {                                    // one bubble (or a frond of dill) to a cell: rgb what it adds, a how much it hides
         vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5), r = 0.07 + 0.15 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * r);
         if (h < 0.42) { float d = length(f) / r; return vec4(vec3(0.72, 0.85, 0.30) * (smoothstep(0.66, 0.9, d) * smoothstep(1.06, 0.94, d) * 0.22 + smoothstep(0.34, 0.1, length(f / r - vec3(-0.35, 0.45, 0.35)))), 0.0); }
         if (h > 0.80) { float a = h * 60.0, x = f.x * cos(a) + f.y * sin(a), y = -f.x * sin(a) + f.y * cos(a); return vec4(0.0, 0.0, 0.0, smoothstep(0.075, 0.03, abs(y + 0.05 * sin(x * 24.0)) + 0.25 * abs(f.z)) * smoothstep(0.34, 0.25, abs(x))); }
         return vec4(0.0);
       }`,
-    colour: /* glsl */`if (vSk.x < 0.5) { float n = skN(vSkP * 3.1); diffuseColor.rgb *= 0.82 + 0.36 * n; }`,
-    rough: 'roughnessFactor = vSk.x > 5.5 ? 0.10 : vSk.x > 3.5 ? 0.6 : vSk.x > 2.5 ? 0.12 : mix(0.09, 0.50, smoothstep(0.35, 0.75, skN(vSkP * vec3(4.6, 4.6, 2.2) + 7.0)));',
+    colour: /* glsl */`if (vSk.x < 0.5) { float n = skN(vSkP * 3.1); diffuseColor.rgb *= 0.82 + 0.36 * n; skWarty = skWart(vSkP) * (1.0 - skWindow(vSkP, 0.45)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(0.10, 0.11, 0.015), smoothstep(0.25, 0.75, skWarty)); }`,
+    rough: 'roughnessFactor = vSk.x > 5.5 ? 0.10 : vSk.x > 3.5 ? 0.6 : vSk.x > 2.5 ? 0.12 : mix(0.10, 0.66, smoothstep(0.36, 0.60, 0.65 * skN(vSkP * vec3(3.0, 3.0, 1.7) + 7.0) + 0.35 * skN(vSkP * 8.0) + 0.25 * smoothstep(0.1, 0.5, skWarty)));',
+    normal: /* glsl */`
+      if (vSk.x < 0.5) {
+        vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); float fine = smoothstep(0.040, 0.010, length(q0) + length(q1));
+        if (fine > 0.0) { float k = 0.030 * fine * (1.0 - skWindow(vSkP, 0.45)), h = skWart(vSkP); vec2 dh = vec2(skWart(vSkP + dFdx(vSkP)), skWart(vSkP + dFdy(vSkP))) - h; vec3 r1 = cross(q1, normal), r2 = cross(normal, q0); float dt = dot(q0, r1); normal = normalize(abs(dt) * normal - sign(dt) * k * (dh.x * r1 + dh.y * r2)); }
+      }`,
     out: /* glsl */`
       float skV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), skBeat = 1.0 + 0.10 * sin(uSkT * 2.1) + 0.05 * sin(uSkT * 5.3 + 1.0) + max(vSkF, -0.5);
       vec3 skDeep = vec3(0.020, 0.060, 0.004), skMid = vec3(0.30, 0.42, 0.015), skCore = vec3(1.25, 0.98, 0.20);
@@ -138,15 +160,15 @@ const SKINS = {
         vec3 c = mix(vec3(0.030, 0.072, 0.008), vec3(0.150, 0.240, 0.018), smoothstep(0.78, 0.94, r) * 0.75 + 0.25 * skN(vSkP * 2.6)); c = mix(c, vec3(0.50, 0.62, 0.09), smoothstep(0.91, 0.965, r) * smoothstep(1.02, 0.975, r));
         vec4 b = skBits(vSkP * vec3(5.0, 1.0, 5.0)); outgoingLight = (c + b.rgb * 0.12) * (0.35 + 0.75 * min(lt, 1.3)) + min(totalSpecular * 0.45, vec3(0.5)); diffuseColor.a = mix(1.0, 0.35, smoothstep(0.975, 1.0, vSk.y));
       } else if (vSk.x > 3.5) {                                       // afloat in her: soft light, no shine, and brine between it and you
-        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.34, 2.02, vSkP.y); vec3 lit = diffuseColor.rgb * (0.55 + 0.75 * skV);
-        lit += skCore * 0.20 * pow(1.0 - skV, 2.5) * in_;                                                                    // the light behind comes round the edge
-        lit = mix(lit, lit * vec3(0.50, 0.62, 0.24), in_ * dp); lit = mix(lit, skMid * 1.15 * skBeat, in_ * clamp(0.26 * dp + 0.50 * low, 0.0, 0.62));
+        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.34, 2.02, vSkP.y); float lum = dot(vColor.rgb, vec3(0.3, 0.55, 0.15)); vec3 lit = diffuseColor.rgb * mix(0.50 + 0.45 * skV, 1.25, smoothstep(0.30, 0.70, lum));      // dark against the glow, and only their eyes are white
+        lit = mix(lit, lit * vec3(0.62, 0.74, 0.34), in_ * dp); lit = mix(lit, skMid * 0.9 * skBeat, in_ * clamp(0.10 * dp + 0.30 * low, 0.0, 0.36) * (1.0 - smoothstep(0.30, 0.70, lum)));
+        lit += skCore * 0.75 * smoothstep(0.42, 0.12, skV) * (1.0 - smoothstep(0.30, 0.70, lum)) * in_ * skBeat;                  // the light behind comes round the edge in a thin line
         outgoingLight = mix(outgoingLight, lit, in_); diffuseColor.a = 1.0;
-      } else if (vSk.x > 2.5) {                                // a splash: thin in the middle, thick and bright where it turns away from you
-        float edge = pow(1.0 - skV, 1.5), v = vSk.y, lt = 0.45 + 0.60 * min(dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33)), 1.3);
-        vec3 c = mix(vec3(0.085, 0.165, 0.010), vec3(0.230, 0.340, 0.020), clamp(0.35 + 0.65 * v, 0.0, 1.0)); c = mix(c, vec3(0.52, 0.66, 0.10), clamp(0.75 * edge * v + 0.45 * smoothstep(0.80, 1.0, v) * edge, 0.0, 1.0));
+      } else if (vSk.x > 2.5) {                                // a splash: as thick and deep a green as she is, bright only along the rim and in the fingers it throws
+        float edge = pow(1.0 - skV, 1.5), v = vSk.y, top = smoothstep(0.62, 0.92, v + 0.10 * (skN(vSkP * 9.0) - 0.5)), lt = 0.45 + 0.60 * min(dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33)), 1.3);
+        vec3 c = mix(vec3(0.040, 0.100, 0.008), vec3(0.125, 0.220, 0.014), smoothstep(0.05, 0.65, v)); c = mix(c, vec3(0.52, 0.68, 0.09), clamp(0.80 * top + 0.40 * edge * v, 0.0, 1.0));
         outgoingLight = c * lt + totalSpecular * 1.1;                                                                         // the same brine as the rest of her
-        diffuseColor.a = smoothstep(0.02, 0.42, v) * clamp(0.50 + 0.38 * smoothstep(0.45, 0.95, v) + 0.35 * edge, 0.0, 0.96);
+        diffuseColor.a = smoothstep(-0.05, 0.05, v) * clamp(0.80 + 0.12 * top + 0.25 * edge, 0.0, 0.97);
       } else if (vSk.x > 0.5) {                                // the light itself
         float k = vSk.x > 1.5 ? smoothstep(0.12, 0.95, skV) * (0.38 + 0.85 * smoothstep(0.2, 0.8, skN(vec3(vSkP.xz * 3.4, vSkP.y * 2.2 - uSkT * 0.35)))) * smoothstep(1.75, 0.85, vSkP.y) : pow(skV, 2.1) * (0.80 + 0.40 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3))) * mix(0.55, 1.0, smoothstep(1.95, 2.45, vSkP.y));
         k = clamp(k, 0.0, 1.0); outgoingLight = mix(mix(skDeep, skMid, smoothstep(0.0, 0.42, k)), skCore, smoothstep(0.24, 0.85, k)) * skBeat;
@@ -160,8 +182,8 @@ const SKINS = {
         outgoingLight += vec3(0.62, 0.74, 0.07) * vColor.rgb * skBeat * (0.16 * heart + 0.02) * (0.35 + pow(skV, 2.0));
         outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.40));            // light bends round the edge of her
         float dn = smoothstep(0.35, 0.62, inverseTransformDirection(normalize(vViewPosition), viewMatrix).y) * skWindow(vSkP, 0.50);          // from high up the glass is seen edge on: there it is clearer, or nobody would see the little ones
-        float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.10 + 0.42 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.55 * (1.0 - skWindow(vSkP, 0.42)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
-        vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.72 * dn;
+        float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.10 + 0.42 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.85 * (1.0 - skWindow(vSkP, 0.46)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
+        vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.80 * dn * skWindow(vSkP, 0.30);
         outgoingLight = mix(outgoingLight, glass, win); diffuseColor.a = mix(1.0, clamp(aw + dot(rise.rgb, vec3(0.3)), 0.0, 1.0), win);
       }`,
   },
