@@ -275,7 +275,7 @@ const PLACE = {
     const { floor } = inst, found = [], tries = shuffle(floor.rooms.filter(n => n.act > 0 && ['side', 'den', 'lair'].includes(n.type)), r);
     for (const n of tries) { const w = wallSpot(floor, n, r, true); if (w) { found.push(w); floor.busy.push([w.x, w.z, 1.4]); break; } }
     if (!found.length) return false;
-    for (const n of shuffle(floor.rooms.filter(m => m.type !== 'boss' && m.i !== found[0].room), r)) { if (found.length > 2) break; const w = wallSpot(floor, n, r, false); if (w && found.every(b => Math.hypot(b.x - w.x, b.z - w.z) > 6)) found.push(w); }
+    for (const n of shuffle(floor.rooms.filter(m => m.type !== 'boss' && m.i !== found[0].room), r)) { if (found.length > 2) break; const w = wallSpot(floor, n, r, false); if (w && found.every(b => Math.hypot(b.x - w.x, b.z - w.z) > 6)) { found.push(w); floor.busy.push([w.x, w.z, 1.4]); } }      // (kept free, or the next job puts something down on it)
     if (found.length < 3) return false;
     for (const w of shuffle(found, r)) put(q, w, { model: 'crack', label: job.label, verb: job.verb, nx: w.nx, nz: w.nz, wx: w.wx, wz: w.wz, ...(w.pocket ? { pocket: w.pocket } : {}) });
     q.secret = job.room; return true;

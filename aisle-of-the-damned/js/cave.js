@@ -380,6 +380,40 @@ function attempt(seed, k, spec, plan) {
   return connected(floor) ? floor : null;
 }
 
+/** Two props can stand so close that a corner behind them is shut off. Takes away the smallest one in the way, until no such corner of
+ *  a square metre or more is left. What a camera or a story counts on (floor.screens, prop.key) stays where it is. */
+function unseal(floor, before, bare) {
+  const { w, h, walk } = floor, gone = new Set(), kept = new Set(floor.props.flatMap((p, i) => p.key || floor.screens?.some(q => q.x === p.x && q.z === p.z) ? [i] : []));
+  const done = new Uint8Array(w * h);                                    // corners nothing could be done about
+  for (let round = 0; round < 12; round++) {
+    const now = reach(floor), seen = new Uint8Array(w * h); let corner = null;
+    for (let k = 0; k < w * h && !corner; k++) {
+      if (!before[k] || now[k] || seen[k] || done[k] || walk[k] <= 0.6) continue;
+      const q = [k]; seen[k] = 1; for (let i = 0; i < q.length; i++) for (const n of [q[i] - 1, q[i] + 1, q[i] - w, q[i] + w]) if (n >= 0 && n < w * h && !seen[n] && !now[n] && walk[n] >= 0.45) { seen[n] = 1; q.push(n); }
+      if (q.length * CELL * CELL >= 1) corner = q;
+    }
+    if (!corner) break;
+    const inside = new Set(corner), best = new Map();                    // prop -> how much of a wall it is between the corner and the rest
+    floor.solids.forEach((o, i) => {
+      if (i < bare.solids || o.prop == null || kept.has(o.prop)) return;
+      const R = Math.ceil((o.r + 1.6) / CELL), ci = Math.round((o.x - floor.ox) / CELL), cj = Math.round((o.z - floor.oz) / CELL); let a = 9, b = 9;
+      for (let j = Math.max(0, cj - R); j <= Math.min(h - 1, cj + R); j++) for (let x = Math.max(0, ci - R); x <= Math.min(w - 1, ci + R); x++) {
+        const k = j * w + x, d = Math.hypot(floor.ox + x * CELL - o.x, floor.oz + j * CELL - o.z) - o.r; if (inside.has(k)) a = Math.min(a, d); else if (now[k]) b = Math.min(b, d);
+      }
+      if (a < 9 && b < 9) { const c = a + b + o.r * 0.5; if (c < (best.get(o.prop) ?? 99)) best.set(o.prop, c); }
+    });
+    const out = [...best].sort((a, b) => a[1] - b[1] || a[0] - b[0])[0];
+    if (!out) { for (const k of corner) done[k] = 1; continue; }
+    gone.add(out[0]);
+    const again = floor.solids.splice(bare.solids).filter(o => o.prop !== out[0]); walk.set(bare.walk); for (const o of again) addSolid(floor, o);
+  }
+  if (gone.size) {
+    const at = []; let n = 0; floor.props.forEach((p, i) => { at[i] = gone.has(i) ? -1 : n++; }); floor.props = floor.props.filter((p, i) => !gone.has(i));
+    for (const o of floor.solids) if (o.prop != null) o.prop = at[o.prop];
+  }
+  floor._reach = null; floor._open = null; return gone.size;
+}
+
 // ------------------------------------------------------------------ dressing: props and lights, from the spec's tables
 //   spec.props  [{ name, r, where, per, s: [min, max], rooms: ['den', ...], acts: [0, ...], cluster, face }]
 //     r      what stops feet, in metres at scale 1 (0: walk through it)      per   how many on 100 m2 of floor
@@ -389,7 +423,7 @@ function attempt(seed, k, spec, plan) {
 //   spec.lights { every, y, out, colors: [..], name }     lamps along the walls, one each `every` metres
 // Boss rooms keep their middle clear. Whatever would close the way is taken out again.
 export function dressCave(floor, spec) {
-  const r = rng((floor.seed * 17 + 23) | 0), boss = floor.rooms.at(-1), seenBefore = reach(floor);
+  const r = rng((floor.seed * 17 + 23) | 0), boss = floor.rooms.at(-1), seenBefore = reach(floor), bare = { walk: floor.walk.slice(), solids: floor.solids.length };
   const free = (x, z, R) => !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R);
   const L = spec.lights;
   if (L) {
@@ -448,7 +482,7 @@ export function dressCave(floor, spec) {
     }
   }
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)
-  floor._reach = null; floor._open = null;
+  floor._reach = null; floor._open = null; unseal(floor, seenBefore, bare);
   const now = reach(floor), goals = [...floor.rooms.map(n => [n.px ?? n.cx, n.pz ?? n.cz]), floor.exit, floor.portal];
   let lost = 0, had = 0; for (let k = 0; k < now.length; k++) if (seenBefore[k]) { had++; if (!now[k] && floor.walk[k] > 0.6) lost++; }
   if (lost > had * 0.01 || goals.some(p => !reached(floor, now, ...p))) return false;
