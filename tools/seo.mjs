@@ -35,7 +35,7 @@ const git = (...a) => { try { return execFileSync("git", a, { cwd: root, encodin
 
 // --- the cards
 const home = read("index.html");
-const cards = [...home.matchAll(/<a class="card"([^>]*)>([\s\S]*?)<\/a>/g)].flatMap(([, attrs, body]) => {
+const cards = [...home.matchAll(/<a class="card(?: [^"]*)?"([^>]*)>([\s\S]*?)<\/a>/g)].flatMap(([, attrs, body]) => {
   const slug = attrs.match(/href="\/([^/"]+)\/"/)?.[1];
   if (!slug || !fs.existsSync(path.join(root, slug, "index.html"))) return [];
   const cats = (attrs.match(/data-cats="([^"]*)"/)?.[1] || "").split(/\s+/).filter(Boolean);

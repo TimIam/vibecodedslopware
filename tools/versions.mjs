@@ -45,7 +45,7 @@ const SINCE = { "orbital-bear": "2026-12-21T12:00:00-07:00" };
 const SHARED = { "bonsai-idle": "bonsai", terrarium: "snowglobe", rainwindow: "snowglobe", koipond: "snowglobe", aurora: "snowglobe" };
 
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const slugs = [...html.matchAll(/<a class="card"[^>]*href="\/([^/"]+)\/"/g)].map((m) => m[1]);
+const slugs = [...html.matchAll(/<a class="card(?: [^"]*)?"[^>]*href="\/([^/"]+)\/"/g)].map((m) => m[1]);
 const topDirs = new Set(git("ls-tree", "-d", "--name-only", "HEAD").split("\n").filter(Boolean));
 const notGames = new Set(["api", "lib", "tools", "v"]);
 
