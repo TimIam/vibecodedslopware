@@ -318,10 +318,10 @@ function orbit(ctx, name, items, { x, z, y = 0, spin, dodge, sink = { value: 0 }
 }
 /** The halo of the great lantern: soft light, slow rays. */
 function halo(ctx, x, y, z, size) {
-  const m = new THREE.Mesh(ctx.keep(new THREE.PlaneGeometry(1, 1)), ctx.keep(new THREE.ShaderMaterial({ uniforms: { uP: { value: new THREE.Vector4(x, y, z, size) }, uT: skyU.uT }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false,
-    vertexShader: 'uniform vec4 uP; varying vec2 vU; void main() { vU = position.xy * 2.0; vec4 v = viewMatrix * vec4(uP.xyz, 1.0); v.xy += position.xy * uP.w; if (!isOrthographic) v.z += 1.0; gl_Position = projectionMatrix * v; }',
-    fragmentShader: `uniform float uT; varying vec2 vU; float h(float n) { return fract(sin(n * 91.17) * 4375.5); } float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
-      void main() { float d = length(vU); if (d > 1.0) discard; float a = atan(vU.y, vU.x) / 6.2832 + 0.5, ry = n1(mod(a * 22.0 + uT * 0.10, 22.0)) * n1(mod(a * 9.0 - uT * 0.05, 9.0) + 40.0), f = 1.0 - d; float g = f * f * f * 0.34 + exp(-d * 7.0) * 0.30 + ry * f * f * smoothstep(0.08, 0.3, d) * 0.42; gl_FragColor = vec4(vec3(1.0, 0.56, 0.18) * g * (0.9 + 0.1 * sin(uT * 1.3)), 1.0); }` }))); m.frustumCulled = false; m.renderOrder = 5; m.name = 'cave:halo'; ctx.add(m); return m;
+  const m = new THREE.Mesh(ctx.keep(new THREE.PlaneGeometry(1, 1)), ctx.keep(new THREE.ShaderMaterial({ uniforms: { uP: { value: new THREE.Vector4(x, y, z, size) }, uT: skyU.uT }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,          // (what stands in front of the lantern hides its glow; near the floor it thins out, so the floor does not cut it)
+    vertexShader: 'uniform vec4 uP; varying vec2 vU; varying float vH; void main() { vU = position.xy * 2.0; vec4 v = viewMatrix * vec4(uP.xyz, 1.0); v.xy += position.xy * uP.w; v.z += 1.6; vH = uP.y + dot(v.xyz - (viewMatrix * vec4(uP.xyz, 1.0)).xyz, viewMatrix[1].xyz); gl_Position = projectionMatrix * v; }',
+    fragmentShader: `uniform float uT; varying vec2 vU; varying float vH; float h(float n) { return fract(sin(n * 91.17) * 4375.5); } float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
+      void main() { float d = length(vU); if (d > 1.0) discard; float a = atan(vU.y, vU.x) / 6.2832 + 0.5, ry = n1(mod(a * 22.0 + uT * 0.10, 22.0)) * n1(mod(a * 9.0 - uT * 0.05, 9.0) + 40.0), f = 1.0 - d; float g = f * f * f * 0.34 + exp(-d * 7.0) * 0.30 + ry * f * f * smoothstep(0.08, 0.3, d) * 0.42; g *= smoothstep(-0.1, 1.8, vH); gl_FragColor = vec4(vec3(1.0, 0.56, 0.18) * g * (0.9 + 0.1 * sin(uT * 1.3)), 1.0); }` }))); m.frustumCulled = false; m.renderOrder = 5; m.name = 'cave:halo'; ctx.add(m); return m;
 }
 
 
