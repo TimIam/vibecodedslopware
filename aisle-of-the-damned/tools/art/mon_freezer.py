@@ -222,7 +222,7 @@ def mon_freezer_frostling(m):
             'hair': R(5 * q, 4 * sn(t * 2, 0.2), 0), 'earL': R(0, -9 * sn(t, 0.4) + 14 * bump(t, 0.32, 0.36, 0.44), 0), 'earR': R(0, 9 * sn(t, 0.3) - 14 * bump(t, 0.5, 0.54, 0.6), 0),
             'armL': R(5 * sn(t * 2, 0.2), 5 * sn(t), 0), 'armR': R(5 * sn(t * 2, 0.35), -5 * sn(t), 0), 'foreL': R(-8 + 8 * sn(t * 2, 0.4), 0, 0), 'foreR': R(-8 + 8 * sn(t * 2, 0.55), 0, 0)}, glow(t), hang(t)))
     m.clip('idle', 2.8, idle, True)
-    gait(m, dur=0.367, step=0.64, lift=0.15, stance=0.46, heel=0, toe=20, bob=0.05, crouch=0.05, sway=0.03, lean=10, roll=5, yaw=12, arm=34, fore=24, bend=22, head=1.1, extra=lambda t: merge(glow(t), hang(t, 1.3), {'jaw': R(10 + 6 * sn(t * 2), 0, 0), 'earL': R(0, 14 + 8 * sn(t * 2), 0), 'earR': R(0, -14 - 8 * sn(t * 2), 0), 'hair': R(-10 + 6 * sn(t * 2, 0.3), 0, 0)}))
+    gait(m, dur=0.367, step=0.64, lift=0.15, stance=0.46, heel=0, toe=0, bob=0.05, crouch=0.05, sway=0.03, lean=10, roll=5, yaw=12, arm=34, fore=24, bend=22, head=1.1, extra=lambda t: merge(glow(t), hang(t, 1.3), {'jaw': R(10 + 6 * sn(t * 2), 0, 0), 'earL': R(0, 14 + 8 * sn(t * 2), 0), 'earR': R(0, -14 - 8 * sn(t * 2), 0), 'hair': R(-10 + 6 * sn(t * 2, 0.3), 0, 0)}))
     WIND = {'body': T(0, 0.1, -0.05, -14, 0, 14), 'chest': R(-20, 0, 16), 'head': R(12, 0, -20), 'jaw': R(24, 0, 0), 'armR': R(-150, 20, 0), 'foreR': R(-40, 0, 0), 'armL': R(-60, -10, 0), 'foreL': R(-30, 0, 0), 'core': P(s=1.6), 'earL': R(0, 22, 0), 'earR': R(0, -22, 0), 'hair': R(-14, 0, 0), '@L': T(0, 0, 0), '@R': T(0, 0.06, 0), 'tail1': R(-20, 0, 0)}
     HIT = {'body': T(0, -0.26, -0.1, 20, 0, -14), 'chest': R(18, 0, -18), 'head': R(-32, 0, 18), 'jaw': R(30, 0, 0), 'armR': R(-34, -20, 0), 'foreR': R(10, 0, 0), 'armL': R(34, -20, 0), 'foreL': R(-20, 0, 0), 'core': P(s=1.9), 'earL': R(0, -18, 0), 'earR': R(0, 18, 0), 'hair': R(24, 0, 0), '@L': T(0, 0, 0), '@R': T(0, -0.3, 0), 'tail1': R(26, 0, 0), 'tail2': R(20, 0, 0)}
     m.clip('attack', 0.6, lambda t: legs(m, seq(t, [(0, {}), (0.3, WIND, 'o'), (0.44, HIT, 'I'), (0.58, {**HIT, 'core': P(s=0.6)}, 'o'), (1, {})])), False)
@@ -241,7 +241,7 @@ def mon_freezer_yeti(m):
     b(m)
     FUR = C('#dfe8ee'); FURD = C('#5f7a94'); FACE = C('#5c93c0'); FACED = C('#1c3b60'); BURN = C('#e4edf0'); TUSK = C('#f3e8c4'); NAIL = C('#2c3644'); NOSE = C('#24405e')
     HAM = C('#e0586a'); RIND = C('#d0604e'); FAT = C('#f6dcc6'); BN = C('#f4ead0'); FU = 'srfw_fur'; HI = 'srfw_hide'
-    m.alias = {'srfw_bone': HI, 'srfw_paper': HI, 'srfw_wax': HI, IC: 'deep', 'srfw_skin': HI}; m.cavity = 0.4; m.floor_tol = 0.07       # fur may brush the floor
+    m.alias = {'srfw_bone': HI, 'srfw_paper': HI, 'srfw_wax': HI, IC: 'deep', 'srfw_skin': HI}; m.cavity = 0.4; m.floor_tol = 0.07; m.floor = {'move'}       # fur may brush the floor: lifting the shin for its sake made the planted foot float
     r = skeleton(m, H=2.45, hip=0.34, hunch=32, y0=0.24, sh_w=0.585, sh_drop=0.02, hip_w=0.265, stance=1.35, knee=0.1, neck=-0.14, head_r=0.3, head_fwd=0.3, ua=0.46, fa=0.46, hand=0.2,
                  armR=dict(spread=34, swing=24, elbow=66, twist=-8), armL=dict(spread=26, swing=14, elbow=36, twist=8), turn=16, ball=0.2, heel=0.1)
     Q, Hc, S, Pc = r.Q, r.Hc, r.S, r.Pc

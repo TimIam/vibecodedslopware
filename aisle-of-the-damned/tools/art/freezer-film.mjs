@@ -31,7 +31,7 @@ for (const mon of String(opt('mons', 'glacial_skitterer,freezer_frostling,icebou
   }
   // slide: how fast a foot travels over the floor while it is at its lowest
   const mv = log.filter(s => s.clip === 'move' && s.spd > 0.8), feet = Object.keys(log[0].q), sl = [], ln = [];
-  for (const f of feet) { const lo = Math.min(...mv.map(s => s.q[f][1])); for (let i = 1; i < mv.length; i++) { const A = mv[i - 1].q[f], B = mv[i].q[f]; if (A[1] < lo + 0.012 && B[1] < lo + 0.012) sl.push(Math.hypot(B[0] - A[0], B[2] - A[2]) * 60); } }
+  for (const f of feet) { const lo = mv.map(s => s.q[f][1]).sort((x, y) => x - y)[mv.length >> 2] ?? 0; /* the height it stands at, not the frame in which it lands */ for (let i = 1; i < mv.length; i++) { const A = mv[i - 1].q[f], B = mv[i].q[f]; if (Math.abs(A[1] - lo) < 0.012 && Math.abs(B[1] - lo) < 0.012) sl.push(Math.hypot(B[0] - A[0], B[2] - A[2]) * 60); } }
   const med = v => v.sort((x, y) => x - y)[v.length >> 1]; const runs = []; for (const s of log) runs.at(-1)?.[0] === s.clip ? runs.at(-1)[1]++ : runs.push([s.clip, 1]);
   console.log(mon, 'clips', runs.map(r => r[0] + ' ' + (r[1] / 60).toFixed(2)).join(' > '), '| speed', med(mv.map(s => s.spd))?.toFixed(2), 'm/s | planted foot slides', med(sl)?.toFixed(2), 'm/s');
   const s = await b.newPage({ viewport: { width: 1500, height: 300 } }); await s.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(${opt('cols', 4)},1fr);gap:3px;background:#222;font:12px sans-serif;color:#fff">${pics.map(([f, d]) => `<div>${f}<br><img style="width:100%" src="data:image/png;base64,${d.toString('base64')}"></div>`).join('')}`); await s.screenshot({ path: path.join(out, `film-${mon}.png`), fullPage: true }); await s.close();
