@@ -106,7 +106,7 @@ export const place = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => M.clone().compo
 export function giant(r) {
   const S = new Shape(), o = S.stem({ h: 3.75, r0: 0.4, r1: 0.23, dx: 0.35, dz: 0.75, seg: 16, rows: 11, foot: 1.75 });
   S.skirt({ x: o.x * 0.62, z: o.z * 0.62, y: 2.95 }, 0.3, 0.42, 0.45, '#8f86b8', 0.7);
-  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 38, rows: 9, power: 2.0, blades: 40, spots: 13, spotR: 0.21, r, deep: 0.3, wave: 0.035 });
+  S.at(place(o.x, o.y - 0.12, o.z, 0.16, 0, -0.07)).cap({ R: 1.95, H: 1.05, droop: 0.42, rs: 0.22, seg: 60, rows: 11, power: 2.0, blades: 48, spots: 13, spotR: 0.21, r, deep: 0.3, wave: 0.035 });
   // two young ones at its foot
   S.at(null); for (const [x, z, h, R] of [[-0.62, 0.42, 1.15, 0.42], [0.58, 0.5, 0.7, 0.3]]) { const p = S.stem({ h, r0: 0.1, r1: 0.055, dx: x * 0.35, dz: 0.1, x, z, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.03, p.z, 0.1, 0, -x * 0.2)).cap({ R, H: R * 0.75, droop: R * 0.2, rs: 0.05, seg: 14, rows: 5, blades: 14, spots: 3, spotR: 0.08, r }).at(null); }
   return S;
@@ -114,7 +114,7 @@ export function giant(r) {
 /** The umbrella: wide and flat, a lamp over the middle of a room. */
 export function umbrella(r) {
   const S = new Shape(), o = S.stem({ h: 4.1, r0: 0.33, r1: 0.17, dx: 0.4, dz: -0.25, seg: 11, rows: 10, foot: 1.9, high: '#a59cc8' });
-  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 42, rows: 9, power: 1.5, blades: 60, spots: 8, spotR: 0.15, r, deep: 0.17, wave: 0.055, waves: 6, top: '#57408c' });
+  S.at(place(o.x, o.y - 0.1, o.z, -0.05, 0, -0.08)).cap({ R: 2.25, H: 0.62, droop: 0.12, rs: 0.16, seg: 60, rows: 10, power: 1.5, blades: 60, spots: 8, spotR: 0.15, r, deep: 0.17, wave: 0.055, waves: 6, top: '#57408c' });
   S.at(null); const p = S.stem({ h: 0.85, r0: 0.09, r1: 0.05, dx: 0.12, dz: 0.15, x: 0.4, z: 0.25, seg: 7, rows: 5 }); S.at(place(p.x, p.y - 0.02, p.z)).cap({ R: 0.36, H: 0.2, droop: 0.04, rs: 0.05, seg: 14, rows: 4, blades: 14, r });
   return S.at(null);
 }
@@ -177,9 +177,20 @@ export function knot(r) {
   const S = new Shape(); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU, l = 0.9 + r() * 0.8, p = []; for (let i = 0; i <= 10; i++) { const t = i / 10, d = lerp(0.12, l, t * t), q = a + t * 1.3; p.push([Math.cos(q) * d, 0.62 * Math.sin((0.35 + t * 0.65) * Math.PI) - 0.05 - 0.05 * t, Math.sin(q) * d]); } S.limb(p, t => 0.17 * Math.pow(1 - t, 0.6) + 0.01, 0, '#6a5c98', (t, s) => [s % 4 === 0 ? 0.7 : 0.06, 0, 0.5], 9, '#241c3c'); }
   return S;
 }
-/** A few drops of growth that sit on the roof, caps down. */
+/** Little mushrooms that grow down out of the roof: a bent stalk, the gills to the ground. */
 export function stud(r) {
-  const S = new Shape(); for (const [x, z, R] of [[0, 0, 0.17], [0.2, 0.09, 0.11], [-0.13, 0.17, 0.09], [0.02, -0.2, 0.075]]) S.tube(5, 14, t => { const a = t * Math.PI * 0.62; return { x, z, y: 0.05 - Math.cos(a) * R * 0.9 - R * 0.1, r: Math.sin(a) * R + 1e-4 }; }, t => mix3([0.55, 0.5, 0.7], [0.12, 0.09, 0.2], t), t => [0.12 + 0.75 * Math.pow(1 - t, 2), 0, 0.9], { lobe: (t, a) => 1 + 0.06 * Math.sin(a * 5 + x * 40) });
+  const S = new Shape(); for (const [x, z, l, R] of [[0, 0, 0.34, 0.25], [0.30, 0.12, 0.20, 0.17], [-0.20, 0.26, 0.26, 0.14], [0.04, -0.30, 0.15, 0.12]]) {
+    const pts = []; for (let i = 0; i <= 5; i++) { const t = i / 5; pts.push([x * (0.6 + 0.4 * t) + 0.05 * Math.sin(t * 4 + x * 9), 0.16 - t * (l + 0.16), z * (0.6 + 0.4 * t)]); } const e = pts[5];
+    S.limb(pts, t => R * lerp(0.34, 0.13, Math.pow(t, 0.6)), 0, '#8a80b0', t => [0.03 + 0.2 * t * t, 0, 0.6], 6, '#241c3c');
+    S.at(place(e[0], e[1] - R * 0.62, e[2], 0.25 * z, 0, -0.25 * x)).cap({ R, H: R * 0.66, droop: R * 0.2, rs: R * 0.14, seg: R > 0.2 ? 18 : 12, rows: 3, inner: 2, blades: R > 0.2 ? 14 : 0, r, deep: 0.24, skinGlow: 0.05, rimGlow: 0.8, gill: 1.0, hue: 0.85 }).at(null); }
+  return S;
+}
+/** What hangs over the inner edge of a wall that is cut down for the camera above: 0 is the edge, +z the floor's side. */
+export function kerb(r) {
+  const S = new Shape(); for (const [x, y, z, R, f, c] of [[0, -0.04, -0.06, 0.34, 0.5, '#2c5a50'], [0.42, -0.10, 0.04, 0.24, 0.6, '#244a46'], [-0.40, -0.08, 0.0, 0.27, 0.55, '#2c5a50'], [0.1, -0.30, 0.16, 0.25, 0.75, '#24403e'], [-0.24, -0.36, 0.14, 0.2, 0.8, '#3c4052'], [0.66, -0.34, 0.12, 0.18, 0.8, '#3c4052'], [-0.72, -0.2, 0.02, 0.17, 0.7, '#24403e']])
+    S.tube(4, 10, t => { const a = t * Math.PI * 0.8; return { x, z, y: y + Math.cos(a) * R * f, r: Math.sin(a) * R + 1e-4 }; }, t => mix3(rgb(c), [0.02, 0.05, 0.05], t), t => [0.006, 0, 0.25], { flip: true, lobe: (t, a) => 1 + 0.12 * Math.sin(a * 3 + x * 9) + 0.08 * Math.sin(a * 5 - z * 14) });
+  for (const [x, z, h, R] of [[-0.12, 0.10, 0.30, 0.13], [0.14, 0.04, 0.18, 0.09], [0.36, 0.14, 0.22, 0.10], [-0.46, 0.08, 0.16, 0.08]]) { const p = S.stem({ h: h, y: -0.05, r0: 0.028, r1: 0.016, x, z, dz: 0.12, seg: 4, rows: 2 }); S.at(place(p.x, p.y - 0.01, p.z, 0.3)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 10, rows: 3, blades: 0, inner: 1, r, skinGlow: 0.10, rimGlow: 0.9 }).at(null); }
+  for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 1.5 + (r() - 0.5) * 0.1, l = 0.25 + r() * 0.35, p = []; for (let q = 0; q <= 3; q++) { const t = q / 3; p.push([x + 0.05 * Math.sin(t * 4 + k), -0.10 - l * t, 0.12 + 0.18 * Math.sin(Math.min(1, t * 1.4) * 1.57)]); } S.strand(p, t => 0.026 * (1 - 0.8 * t), '#3a6a60', t => [0.06 + 0.5 * t * t, 0, 0.8]); }
   return S;
 }
 /** A low cushion of moss with a few pebbles and threads of growth on it. */
@@ -271,21 +282,8 @@ export function pod(r) {
 export function threads(r, n, w, L, depth = 0.2) {
   // S.beads: where the drops sit, [x, y, z, size, accent]; the view draws them as little lights
   const S = new Shape(); S.beads = [];
-  for (let k = 0; k < n; k++) { const x = (k / (n - 1) - 0.5) * w + (r() - 0.5) * 0.1, z = (r() - 0.5) * depth, l = L * (0.45 + 0.55 * r()) * (0.72 + 0.28 * Math.sin(k / (n - 1) * Math.PI)), hot = k % 5 === 2 ? 1 : 0, pts = []; for (let i = 0; i <= 3; i++) { const t = i / 3; pts.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z]); }
-    S.strand(pts, t => 0.02 * (1 - t * 0.75), '#8a9cc0', t => [0.16 + 0.35 * t, hot, 1]); const m = 1 + (r() * 2.4 | 0); for (let i = 0; i < m; i++) { const t = i ? 0.25 + r() * 0.65 : 1; S.beads.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z, i ? 0.7 + r() * 0.4 : 1.25, hot]); } }
-  return S;
-}
-/** Moss let down over the edge where a wall meets the roof: one sheet that comes out of the rock, bulges, and hangs in uneven tongues that end in threads. k: which cut of it. */
-export function brow(r, k = 0) {
-  const S = new Shape(), W = [3.3, 2.7][k], ph = r() * 9, L0 = [1.75, 1.05][k], end = u => Math.pow(Math.sin(Math.PI * clamp(u, 0.002, 0.998)), 0.7);
-  const len = u => end(u) * (0.28 + L0 * Math.pow(0.5 + 0.5 * Math.sin(u * 11 + ph), 1.7) + 0.4 * L0 * Math.pow(0.5 + 0.5 * Math.sin(u * 27 + ph * 2), 2)), fat = u => end(u) * (0.34 + 0.14 * Math.sin(u * 7 + ph) + 0.05 * Math.sin(u * 19));
-  const at = (u, v) => { const l = len(u), o = fat(u), x = (u - 0.5) * W + 0.05 * Math.sin(v * 5 + u * 14); if (v < 0.4) { const a = v / 0.4 * Math.PI * 0.5; return [x, 0.12 + 0.10 * Math.sin(a * 2) * end(u) - 0.16 * (1 - Math.cos(a)), -0.55 + (0.55 + o) * Math.sin(a)]; } const t = (v - 0.4) / 0.6; return [x, -0.04 - l * t, o * (1 - 0.55 * t * t) + 0.055 * Math.sin(u * 40 + ph) * Math.sin(t * Math.PI) - 0.10 * (1 - end(u))]; };
-  const at0 = at, st = (u, v) => { S.cap3 = [u, v, 0, 0]; return at0(u, v); };      // (aC says which strand of it a point is: the material cuts its fringe)
-  S.sheet(30, 8, st, (u, v) => { const fr = smooth(0.55, 1, v), str = 0.72 + 0.28 * Math.sin(u * 95 + v * 4) * Math.sin(u * 37 - v * 3); return mix3([0.075, 0.150, 0.150], [0.17, 0.36, 0.30], fr).map(c => c * str); }, (u, v) => [0.012 + 0.55 * Math.pow(smooth(0.5, 1, v), 2.5), 0, 0.35 + 0.3 * v]);
-  S.cap3 = [0, 0, 0, 0];
-  // threads out of its fringe, and a few roots, thin and round
-  for (let i = 0; i < 15; i++) { const u = 0.06 + (i + r() * 0.8) / 15 * 0.88, [x, y, z] = at(u, 0.62), l = 0.3 * len(u) + (0.18 + r() * r() * 0.9) * end(u), p = []; for (let q = 0; q <= 3; q++) { const t = q / 3; p.push([x + 0.05 * Math.sin(t * 4 + i), y - l * t, z + 0.02 * Math.sin(t * 5 + i)]); } S.strand(p, t => 0.022 * (1 - 0.8 * t), '#4a7a70', t => [0.10 + 0.5 * t * t * t, i % 7 === 3 ? 1 : 0, 0.8]); if (i % 5 === 2) S.drop(p[3][0], p[3][1], p[3][2], 0.026, -1.5, '#ffffff', [1.7, i % 2, 1], 6, 2); }
-  for (let i = 0; i < 4; i++) { const u = 0.15 + (i + r() * 0.7) / 4 * 0.75, l = (0.7 + r() * 1.1) * end(u), f = 0.026 + r() * 0.022, a = r() * 9, p = []; for (let q = 0; q <= 7; q++) { const t = q / 7; p.push([(u - 0.5) * W + (0.10 * Math.sin(t * 5 + a) + 0.05 * Math.sin(t * 11 + a)) * t, 0.02 - t * l, 0.10 + 0.10 * Math.sin(t * 3) + 0.05 * Math.cos(t * 7 + a) * t]); } S.limb(p, t => f * Math.pow(1 - t, 0.6) + 0.003, 0, '#2c2838', [0.004, 0, 0.2], 5, '#1a1824'); }
+  for (let k = 0; k < n; k++) { const x = (k / (n - 1) - 0.5) * w + (r() - 0.5) * 0.1, z = (r() - 0.5) * depth, l = L * (0.45 + 0.55 * r()) * (0.72 + 0.28 * Math.sin(k / (n - 1) * Math.PI)), hot = k % 5 === 2 ? 1 : 0, pts = [], N = K < 1 ? 4 : 9; for (let i = 0; i <= N; i++) { const t = i / N; pts.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z + 0.03 * Math.sin(t * 7 + k * 2)]); }
+    S.strand(pts, t => 0.017 * (1 - t * 0.8), '#8a9cc0', t => [0.16 + 0.35 * t, hot, 1]); const m = 1 + (r() * 2.4 | 0); for (let i = 0; i < m; i++) { const t = i ? 0.25 + r() * 0.65 : 1; S.beads.push([x + 0.05 * Math.sin(t * 5 + k), 0.25 - t * l, z, i ? 0.7 + r() * 0.4 : 1.25, hot]); } }
   return S;
 }
 /** Bells let down from the roof on long stalks: what lights the vault. */
@@ -334,6 +332,6 @@ export function lip(r) {
   const S = new Shape(); for (const [x, y, z, R, f, c] of [[-0.05, -0.10, 0.12, 0.42, 0.72, '#6a6280'], [0.55, -0.10, 0.06, 0.32, 0.8, '#5c5874'], [-0.55, -0.08, 0.08, 0.30, 0.85, '#6e6480'], [0.24, -0.34, 0.24, 0.34, 0.9, '#7a5064'], [-0.36, -0.42, 0.18, 0.36, 0.9, '#70485c'], [0.12, -0.02, -0.12, 0.26, 0.5, '#3c6a5c'], [-0.4, -0.02, -0.10, 0.2, 0.55, '#3c6a5c']])
     S.tube(5, 12, t => { const a = t * Math.PI * 0.86; return { x, z, y: y + Math.cos(a) * R * f, r: Math.sin(a) * R + 1e-4 }; }, t => mix3(rgb(c), [0.30, 0.07, 0.10], t * (y < -0.3 ? 0.9 : 0.35)), () => [0.003, 0, 0.12], { flip: true, lobe: (t, a) => 1 + 0.14 * Math.sin(a * 3 + x * 9) + 0.08 * Math.sin(a * 5 - z * 14) + 0.05 * Math.sin(a * 9 + t * 7) });
   for (const [x, z, h, R] of [[-0.24, 0.06, 0.22, 0.15], [-0.05, -0.08, 0.13, 0.09], [0.42, 0.10, 0.17, 0.11], [0.56, -0.04, 0.10, 0.07]]) { const p = S.stem({ h: h + 0.08, y: 0, r0: 0.03, r1: 0.017, x, z, dz: 0.07, seg: 6, rows: 3 }); S.at(place(p.x, p.y - 0.01, p.z, 0.2)).cap({ R, H: R * 0.7, droop: R * 0.2, rs: 0.02, seg: 11, rows: 3, blades: 0, inner: 1, r, accent: 1, skinGlow: 0.12, rimGlow: 0.9 }).at(null); }
-  for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 1.3 + (r() - 0.5) * 0.1, z = 0.30 + 0.10 * Math.cos(x * 3) + r() * 0.1, l = 0.35 + r() * 0.9, p = []; for (let q = 0; q <= 3; q++) { const t = q / 3; p.push([x + 0.05 * Math.sin(t * 4 + k), -0.18 - l * t, z + 0.02 * Math.sin(t * 5 + k)]); } S.strand(p, t => 0.026 * (1 - 0.75 * t), '#5a3a4a', t => [0.12 + 0.7 * t * t, 1, 0.8]); }
+  for (let k = 0; k < 9; k++) { const x = (k / 8 - 0.5) * 1.3 + (r() - 0.5) * 0.1, z = 0.30 + 0.10 * Math.cos(x * 3) + r() * 0.1, l = 0.35 + r() * 0.9, p = []; for (let q = 0; q <= 6; q++) { const t = q / 6; p.push([x + 0.05 * Math.sin(t * 4 + k), -0.18 - l * t, z + 0.02 * Math.sin(t * 5 + k)]); } S.strand(p, t => 0.026 * (1 - 0.75 * t), '#5a3a4a', t => [0.12 + 0.7 * t * t, 1, 0.8]); }
   return S;
 }
