@@ -52,6 +52,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "banhammer": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T07:43:18-07:00",
+     "note": "catch the cheaters without banning the lucky",
+     "prompts": null,
+     "tokens": null
+    }
+   ]
+  },
   "hook-line-stranded": {
    "visits": 0,
    "prompts": 7,
