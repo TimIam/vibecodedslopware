@@ -65,15 +65,15 @@ const FINISH = `if (lHgt > 0.0) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vVi
   totalEmissiveRadiance += diffuseColor.rgb * vM.z * GLOW;`;
 const RIM = `float rm = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.62, 0.62, 1.35) * rm * 0.45;`;
 // on the camera's side a heap is a dark frame, not one more picture
-const FRAME = `{ float ck = smoothstep(0.24, 0.8, vCutV); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.75, 0.7, 1.15), diffuseColor.rgb, 0.45 + 0.55 * ck) * mix(0.30, 1.0, ck); }\n`;
+const FRAME = `{ float ck = smoothstep(0.24, 0.8, vCutV); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.75, 0.7, 1.15), diffuseColor.rgb, 0.45 + 0.55 * ck) * mix(0.42, 1.0, ck); }\n`;
 // down under the islands everything goes over into the dark blue of the nothing
 const DUSK = `{ float dk = smoothstep(-0.6, -6.5, vCave.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.030, 0.026, 0.085), dk * 0.85); }\n`;
-// the dark at the back of a heap: hints of more, big things low and small ones high, askew here and missing there
-const PILE = `varying float vCutV; vec3 pile(vec2 p) {
-  float up = step(1.5, p.y), k = up > 0.5 ? 1.0 : 2.1; vec2 q = floor(p / 3.1 + 7.0); float tw = (caveHash(q) - 0.5) * step(0.45, caveHash(q + 3.0)) * 0.7; p = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * p;
-  float ry = p.y / 0.42 / k, row = floor(ry), fy = ry - row, rx = p.x / 1.05 / k + caveHash(vec2(row, 7.0 + up)) * 9.0, ci = floor(rx), fx = rx - ci, h = caveHash(vec2(ci, row + 50.0 * up)), h2 = caveHash(vec2(ci, row + 90.0));
-  float m = min(min(fx, 1.0 - fx) * 1.05, min(fy, 0.72 + 0.28 * h2 - fy) * 0.42) * k, e = smoothstep(0.0, 0.10, m); vec3 c = h < 0.4 ? vec3(0.10, 0.075, 0.20) : h < 0.7 ? vec3(0.17, 0.085, 0.14) : vec3(0.075, 0.095, 0.17);
-  return c * e * step(0.24, h2) * 0.42 + vec3(0.006, 0.005, 0.016); }
+// the dark at the back of a heap: hints of more. Boxes and cases tumbled over each other at every angle, never in rows
+const PILE = `varying float vCutV; vec3 pile(vec2 p) { vec3 c = vec3(0.012, 0.010, 0.026); float top = -1.0;
+  for (int l = 0; l < 2; l++) { float s = l == 0 ? 1.5 : 0.85; vec2 q = p / s + float(l) * 7.3, g = floor(q);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 k = g + vec2(float(i), float(j)); float h = caveHash(k + 3.1), h2 = caveHash(k + 17.7), h3 = caveHash(k * 1.7 + 41.0); if (h3 < 0.25) continue; vec2 d = q - k - vec2(0.2 + 0.6 * h, 0.2 + 0.6 * h2); float a = (h - 0.5) * 1.3 + (h2 > 0.8 ? 1.5 : 0.0), co = cos(a), si = sin(a); d = vec2(d.x * co - d.y * si, d.x * si + d.y * co); vec2 b = vec2(0.34 + 0.28 * h2, 0.16 + 0.22 * h3); vec2 e = abs(d) - b; float m = -max(e.x, e.y) * s, z = float(l) + h3; if (m < 0.0 || z < top) continue; top = z;
+      vec3 t = h < 0.3 ? vec3(0.085, 0.060, 0.155) : h < 0.6 ? vec3(0.135, 0.070, 0.095) : h < 0.85 ? vec3(0.055, 0.070, 0.135) : vec3(0.160, 0.110, 0.085); float st = smoothstep(0.02, 0.0, abs(abs(d.x) - b.x * 0.55) * s - 0.03); c = t * (0.35 + 0.65 * smoothstep(0.0, 0.05, m)) * (1.0 - 0.45 * st) * (0.55 + 0.6 * smoothstep(-b.y, b.y, d.y)) * 0.62; } }
+  return c; }
 `;
 const lost = (ctx, key, o = {}, params = {}) => ctx.material({ surface: 'srfw_canvas', key: 'laf2-' + key, uniforms: o.uniforms, pars: PARS + (o.pars || ''), vertex: 'vM = aM; vCutV = 1.0;\n' + (o.vertex || ''), fragment: NEAR + SKIN + (o.fragment || ''), rough: FEEL, emissive: FINISH.replace('GLOW', (o.glow ?? 2.2).toFixed(2)).replace('LAMP', (o.lamp ?? 1).toFixed(2)) + (o.emissive || ''), light: RIM + (o.light || '') }, params);
 
@@ -94,7 +94,7 @@ const SKY = /* glsl */`uniform float uMoon;
     c += domeStars(r, 26.0, 0.13, t) * 1.1 + domeStars(r.yzx, 60.0, 0.17, t) * 0.7 + domeStars(r.zxy, 13.0, 0.09, t) * 2.6;
     // the moon is somebody's watch
     vec3 m = normalize(vec3(-0.62, 0.40, -0.80)), mx = normalize(cross(vec3(0, 1, 0), m)), my = cross(m, mx); vec2 q = vec2(dot(d, mx), dot(d, my)) / 0.155; float l = length(q), fr = step(0.0, dot(d, m)); if (fr > 0.5 && l < 5.0) { c += vec3(0.42, 0.20, 0.22) * exp(-max(l - 1.0, 0.0) * 1.7) * 0.42 * uMoon; float disc = smoothstep(1.0, 0.97, l); vec3 f = mix(vec3(0.95, 0.70, 0.50), vec3(0.62, 0.40, 0.50), fb(q * 1.6 + 4.0)) * (1.0 - 0.35 * l * l); float a = atan(q.x, q.y), tk = abs(fract(a / 6.2832 * 12.0 + 0.5) - 0.5) * l * 0.52; f *= 1.0 - 0.72 * smoothstep(0.035, 0.015, tk) * step(0.76, l) * step(l, 0.88); f *= 1.0 - 0.7 * smoothstep(0.03, 0.0, abs(l - 0.94));
-      vec2 h = vec2(q.x * 0.5 + q.y * 0.866, q.y * 0.5 - q.x * 0.866), w = vec2(q.x * 0.94 - q.y * -0.34, q.y * 0.94 - q.x * 0.34); f *= 1.0 - 0.75 * max(smoothstep(0.045, 0.02, abs(h.y)) * step(0.0, h.x) * step(h.x, 0.5), smoothstep(0.035, 0.015, abs(w.x)) * step(0.0, w.y) * step(w.y, 0.72)); c = mix(c, f * mix(0.16, 0.8, uMoon), disc); }
+      vec2 h = vec2(q.x * 0.5 + q.y * 0.866, q.y * 0.5 - q.x * 0.866), w = vec2(q.x * 0.94 - q.y * -0.34, q.y * 0.94 - q.x * 0.34); f *= 1.0 - 0.75 * max(smoothstep(0.045, 0.02, abs(h.y)) * step(0.0, h.x) * step(h.x, 0.5), smoothstep(0.035, 0.015, abs(w.x)) * step(0.0, w.y) * step(w.y, 0.72)); c = mix(c, f * 0.8, disc * uMoon); }
     return c; }
   vec3 deep(vec3 o, vec3 d, float t) { vec3 c = vec3(0.012, 0.009, 0.040);
     vec2 a = o.xz + d.xz * ((-34.0 - o.y) / d.y); float neb = fb(a / 17.0 + t * 0.008), n = fb(a / 7.0 - t * 0.012 + 5.0); c += mix(vec3(0.026, 0.016, 0.092), vec3(0.105, 0.034, 0.088), smoothstep(0.38, 0.72, n)) * smoothstep(0.40, 0.80, neb) * 1.6;
@@ -113,7 +113,7 @@ const behindDoor = ctx => ctx.keep(new THREE.ShaderMaterial({ uniforms: { ...sky
 const LINT = `float li = smoothstep(-0.5, 0.7, cf.b + (caveNoise(vCave.xz * 2.6) - 0.5) * 1.6); float lf = caveNoise(vCave.xz * 9.0) * 0.5 + caveNoise(vCave.xz * vec2(23.0, 19.0)) * 0.5; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.080, 0.070, 0.135), vec3(0.25, 0.21, 0.33), lf), li * 0.82);`;
 // the claims desk's plaza: u is the ground as the camera above reads it (north-west is up), in units of the great question mark on it
 const MARK = `float gold = 0.0, soft = 0.0, puls = 0.0; vec2 bd = vCave.xz - uBoss.xy; float br = length(bd), R = br / uBoss.z;
-    if (R < 1.06) { vec2 u = vec2(bd.x - bd.y, -bd.x - bd.y) * 0.7071 / (uBoss.z * 0.40) - vec2(0.0, 0.06); vec2 q = u - vec2(0.0, 0.27); float an = atan(q.y, q.x); float qd = an > -0.95 || an < -3.05 ? abs(length(q) - 0.30) : 9.0; qd = min(qd, length(q - vec2(-0.30, 0.0)));
+    if (R < 1.06) { vec2 u = vec2(bd.x - bd.y, -bd.x - bd.y) * 0.7071 / (uBoss.z * 0.66) - vec2(0.0, 0.06); vec2 q = u - vec2(0.0, 0.27); float an = atan(q.y, q.x); float qd = an > -0.95 || an < -3.05 ? abs(length(q) - 0.30) : 9.0; qd = min(qd, length(q - vec2(-0.30, 0.0)));
       vec2 e1 = vec2(0.175, 0.026), e2 = vec2(0.0, -0.13), pa = u - e1, ba = e2 - e1; qd = min(qd, length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0))); qd = min(qd, length(vec2(u.x, u.y - clamp(u.y, -0.27, -0.13)))); qd = min(qd - 0.062, length(u - vec2(0.0, -0.50)) - 0.085);
       float fw = fwidth(qd) + 0.004; gold = smoothstep(fw, -fw, qd); soft = exp(-max(qd, 0.0) * 7.0); puls = pow(0.5 + 0.5 * sin(uTimeC * 1.25 - br * 0.85), 6.0); }\n`;
 const FLOORS = [
@@ -127,13 +127,13 @@ const FLOORS = [
   { surface: 'srfw_stone_smooth', params: { roughness: 0.4 }, code: `
     vec2 q = vCave.xz / 0.95, g = floor(q), f = fract(q); float ed = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), hh = caveHash(g), ck = mod(g.x + g.y, 2.0); vec3 k = mix(vec3(0.072, 0.060, 0.145), vec3(0.150, 0.118, 0.198), ck) * (0.80 + 0.32 * hh); ${MARK}
     if (R < 1.06) { float a = atan(bd.y, bd.x) / 6.2832 + 0.5, w = 0.05 / uBoss.z * 1.0;
-      if (R < 0.335) { k = mix(vec3(0.040, 0.032, 0.115), vec3(0.075, 0.050, 0.150), caveNoise(bd * 1.4)); ed = 1.0; }
-      else { float ring = R < 0.52 ? 1.0 : R < 0.70 ? 2.0 : R < 0.88 ? 3.0 : 4.0, r0 = ring < 1.5 ? 0.335 : ring < 2.5 ? 0.52 : ring < 3.5 ? 0.70 : 0.88, r1 = ring < 1.5 ? 0.52 : ring < 2.5 ? 0.70 : ring < 3.5 ? 0.88 : 1.06, seg = ring < 1.5 ? 12.0 : ring < 2.5 ? 24.0 : 36.0, sa = fract(a * seg), si = floor(a * seg); hh = caveHash(vec2(ring, si)); ck = mod(si + ring, 2.0);
+      if (R < 0.52) { k = mix(vec3(0.040, 0.032, 0.115), vec3(0.075, 0.050, 0.150), caveNoise(bd * 1.4)); ed = 1.0; }
+      else { float ring = R < 0.70 ? 2.0 : R < 0.88 ? 3.0 : 4.0, r0 = ring < 2.5 ? 0.52 : ring < 3.5 ? 0.70 : 0.88, r1 = ring < 2.5 ? 0.70 : ring < 3.5 ? 0.88 : 1.06, seg = ring < 2.5 ? 24.0 : 36.0, sa = fract(a * seg), si = floor(a * seg); hh = caveHash(vec2(ring, si)); ck = mod(si + ring, 2.0);
         ed = min(min(sa, 1.0 - sa) / seg * 6.2832 * br, min(R - r0, r1 - R) * uBoss.z); k = mix(vec3(0.062, 0.048, 0.140), vec3(0.135, 0.092, 0.160), ck) * (0.8 + 0.3 * hh); if (ring > 1.5 && ring < 2.5) k = mix(vec3(0.150, 0.054, 0.090), vec3(0.092, 0.036, 0.082), ck); if (ring > 3.5) k = mix(vec3(0.105, 0.072, 0.070), vec3(0.058, 0.045, 0.125), ck);
         if (ring > 2.5 && ring < 3.5) { vec2 tg = vec2((sa - 0.5) / seg * 6.2832 * br, (R - 0.79) * uBoss.z); vec2 ab = abs(tg); float td = max(max(ab.x - 0.36, ab.y - 0.62), (ab.x + (-tg.y) - 0.76) * 0.707); float tf = fwidth(td) + 0.004, tn = smoothstep(tf, -tf, td) * smoothstep(-tf, tf, length(tg - vec2(0.0, -0.44)) - 0.08), ink = step(ab.x, 0.22) * (step(abs(tg.y - 0.02), 0.035) + step(abs(tg.y - 0.18), 0.035) + step(abs(tg.y - 0.34), 0.035)); k = mix(k, vec3(0.26, 0.165, 0.085) * (1.0 - 0.6 * ink), tn); gold = max(gold, tn * (1.0 - ink) * (0.10 + 0.55 * pow(puls, 1.5))); } }
-      float ln = min(min(abs(R - 0.335), abs(R - 0.52)), min(abs(R - 0.70), min(abs(R - 0.88), abs(R - 1.045)))) * uBoss.z, lf2 = fwidth(ln) + 0.004, lne = smoothstep(0.045 + lf2, 0.045 - lf2, ln); k = mix(k, vec3(0.42, 0.25, 0.095), lne); gold = max(gold, lne * (0.10 + 0.9 * puls)); }
-    diffuseColor.rgb = mix(vec3(0.026, 0.021, 0.052), k, smoothstep(0.012, 0.035, ed)) * (0.8 + 0.3 * caveNoise(vCave.xz / 2.4)); if (R < 1.06) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.30, 0.09), gold * step(R, 0.335));`,
-    emissive: `if (R < 1.06) { float bth = 0.72 + 0.28 * sin(uTimeC * 1.1); totalEmissiveRadiance += vec3(1.55, 0.78, 0.22) * gold * (R < 0.335 ? bth : 0.62) + vec3(0.30, 0.125, 0.030) * soft * bth * smoothstep(0.75, 0.2, R); }`,
+      float ln = min(abs(R - 0.52), min(abs(R - 0.70), min(abs(R - 0.88), abs(R - 1.045)))) * uBoss.z, lf2 = fwidth(ln) + 0.004, lne = smoothstep(0.045 + lf2, 0.045 - lf2, ln); k = mix(k, vec3(0.42, 0.25, 0.095), lne); gold = max(gold, lne * (0.10 + 0.9 * puls)); }
+    diffuseColor.rgb = mix(vec3(0.026, 0.021, 0.052), k, smoothstep(0.012, 0.035, ed)) * (0.8 + 0.3 * caveNoise(vCave.xz / 2.4)); if (R < 1.06) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.30, 0.09), gold * step(R, 0.52));`,
+    emissive: `if (R < 1.06) { float bth = 0.72 + 0.28 * sin(uTimeC * 1.1); totalEmissiveRadiance += vec3(1.55, 0.78, 0.22) * gold * (R < 0.52 ? bth : 0.62) + vec3(0.30, 0.125, 0.030) * soft * bth * smoothstep(0.75, 0.2, R); }`,
     // the shadows of what goes round overhead go round on the ground
     light: `if (R < 1.06) { float sh = 1.0; for (int i = 0; i < 2; i++) { float n = i == 0 ? 7.0 : 5.0, A = atan(bd.y, bd.x) - uTimeC * (i == 0 ? 0.13 : -0.09), s1 = (fract(A / 6.2832 * n) - 0.5) / n * 6.2832 * br, w = br - uBoss.z * (i == 0 ? 0.74 : 0.47); float id = floor(A / 6.2832 * n); sh *= 1.0 - 0.5 * smoothstep(1.15, 0.45, length(vec2(s1, w) * vec2(0.8 + 0.5 * caveHash(vec2(id, 3.0)), 1.1))); } reflectedLight.indirectDiffuse *= sh; }` },
 ];
@@ -149,7 +149,7 @@ const floorMat = (ctx, t) => { const F = FLOORS[t], b = ctx.floor.plaza; return 
 // ---- what a floor is made of, seen where it is torn off: covering, boards, joists, and the wallpaper of the room below hanging down in rags
 const TORN = `{ vec3 tn = abs(normalize(cross(dFdx(vCave), dFdy(vCave)))); float u = tn.x > tn.z ? vCave.z : vCave.x, y = -vCave.y, rag = 0.85 + 1.5 * caveNoise(vec2(u * 0.8, 3.0)) + 0.35 * caveNoise(vec2(u * 4.0, 9.0)); if (y > rag) discard;
   vec3 k; float n = caveNoise(vec2(u * 3.0, y * 9.0)); if (y < 0.07) k = vec3(0.34, 0.20, 0.30) * (0.8 + 0.4 * n); else if (y < 0.22) { float s = fract(u / 0.42); k = vec3(0.40, 0.235, 0.165) * (0.65 + 0.6 * caveHash(vec2(floor(u / 0.42), 1.0))) * smoothstep(0.0, 0.07, min(s, 1.0 - s)); }
-  else if (y < 0.55) { float s = abs(fract(u / 1.15) - 0.5) * 1.15; k = s < 0.12 ? vec3(0.34, 0.20, 0.14) * (0.75 + 0.4 * n) : vec3(0.012, 0.010, 0.028); }
+  else if (y < 0.55) { float s = abs(fract(u / 1.6 + 0.3 * caveHash(vec2(floor(u / 1.6), 4.0))) - 0.5) * 1.6; k = s < 0.13 ? vec3(0.34, 0.20, 0.14) * (0.75 + 0.4 * n) : mix(vec3(0.030, 0.022, 0.060), vec3(0.085, 0.052, 0.070), smoothstep(0.35, 0.55, y)); }
   else { float st = step(0.5, fract(u / 0.62)); k = mix(vec3(0.150, 0.100, 0.215), vec3(0.205, 0.115, 0.185), st); vec2 f = vec2(fract(u / 0.62) - 0.5, fract(y / 0.5) - 0.5); k = mix(k, vec3(0.30, 0.19, 0.20), smoothstep(0.02, 0.0, length(f * vec2(0.62, 0.5)) - 0.05)); k *= 0.6 + 0.5 * n; if (y < 0.66) k = vec3(0.30, 0.19, 0.16) * (0.7 + 0.4 * n); k = mix(k, vec3(0.42, 0.36, 0.40), smoothstep(0.10, 0.02, rag - y)); }
   diffuseColor.rgb = k; }`;
 const still = ctx => ctx.lostMat ||= lost(ctx, 'still');
@@ -212,9 +212,9 @@ export default {
   surfaces: {
     floor: { material: ctx => floorMat(ctx, 0) },
     wall: { surface: 'cloth', color: '#ffffff', low: '#ffffff', profile: lean, skirt: 0, pars: PILE, vertex: 'vCutV = position.y > 0.05 ? transformed.y / position.y : 1.0;', fragment: NEAR + 'diffuseColor.rgb = pile(vec2(abs(vCaveN.x) > abs(vCaveN.y) ? vCave.z : vCave.x, vCave.y / max(vCutV, 0.1)));' + FRAME },
-    cap: { surface: 'cloth', color: '#241b3c', dark: '#241b3c', rough: 1.2, fragment: NEAR + `if (caveField(vCave.xz).r < ${(-EDGE).toFixed(2)}) discard;` },
+    cap: { surface: 'cloth', color: '#3b2d5e', dark: '#33274f', rough: 1.2, fragment: NEAR + `if (caveField(vCave.xz).r < ${(-EDGE).toFixed(2)}) discard;` },
     ceiling: { material: unseen },
-    pit: { depth: 3, top: '#ffffff', deep: '#ffffff', glowI: 0, mist: false, surface: 'planks', fragment: TORN, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.10, 0.09, 0.20);', fluid: unseen },
+    pit: { depth: 3, top: '#ffffff', deep: '#ffffff', glowI: 0, mist: false, surface: 'cloth', fragment: TORN, light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.10, 0.09, 0.20);', fluid: unseen },
   },
   models: props,
   bridge: (ctx, b) => b.kind === 'clear' ? tagBridge(ctx, b) : doorBridge(ctx, b),
@@ -341,7 +341,7 @@ function build(ctx) {
     ctx.mesh(pos, idx, cs, { aN: [aN, 2] }, ctx.material({ surface: 'srfw_cloth', cut: true, key: 'laf2-skirt', fragment: NEAR }, { side: THREE.DoubleSide }), { name: 'cave-skirt' });
     // the same hangs under a wall that stands over a hole
     const w = ctx.fill(k => rock[k]); for (const run of ctx.runs(w)) { let last = -1; const n = run.v.length; for (let i = 0; i < n + 1; i++) { const v = run.v[i % n], x = w.pos[v * 2], z = w.pos[v * 2 + 1]; if ((i === n && !run.closed) || at(pit, x, z) > 0.6) { last = -1; continue; } const [gx, gz] = gradient(floor, rock, x, z), b = torn.length / 3; torn.push(x + gx * 0.1, 0.03, z + gz * 0.1, x - gx * 0.3, -3, z - gz * 0.3); if (last >= 0) tx.push(last, b, last + 1, b, b + 1, last + 1); last = b; } }
-    ctx.mesh(torn, tx, new Array(torn.length).fill(1), null, ctx.parts.pit?.material || ctx.material({ surface: 'srfw_planks', key: 'laf2-torn', fragment: TORN }, { side: THREE.DoubleSide }), { name: 'cave-torn' });
+    ctx.mesh(torn, tx, new Array(torn.length).fill(1), null, ctx.parts.pit?.material || ctx.material({ surface: 'srfw_cloth', key: 'laf2-torn', fragment: TORN }, { side: THREE.DoubleSide }), { name: 'cave-torn' });
   }
   const edges = [];
   if (floor.pitKind) { const e = ctx.fill(k => Math.min(pit[k], rock[k] + 0.6)); let acc = 0; for (const run of ctx.runs(e)) for (let i = 1; i < run.v.length; i++) { const u = run.v[i - 1], v = run.v[i], x = e.pos[v * 2], z = e.pos[v * 2 + 1]; acc -= Math.hypot(x - e.pos[u * 2], z - e.pos[u * 2 + 1]); if (acc > 0) continue; acc = low ? 2.4 : 1.35; if (at(pit, x, z) > 0.4) continue; const [gx, gz] = gradient(floor, pit, x, z, 0.8); edges.push([x, z, gx, gz]); crumbs(x, z, gx, gz, false); } }
