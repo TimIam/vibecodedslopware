@@ -1,5 +1,6 @@
 // North is always up. The chart draws from the outdoor layout, never from
 // the camera. Only the simulation can reveal new ground (exploration.js).
+import { directions } from './map-coast.js';
 const W = 740, H = 450, X = W/2, Y = H/2-12;
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 function sheet(w,h) {
@@ -42,6 +43,11 @@ function paintTerrain(s,z,city) {
   for (let i=0;i<art.width*art.height/65;i++) {
     const x=((i*37.21)%art.width-art.width/2)/k, y=Math.sin(i*1.791)*s.hz;
     c.fillStyle=i%2?'#654d2919':'#fff9ce2e'; c.fillRect(x,y,2,.8);
+  }
+  if (z?.coasts) for (const [side,[dx,dz]] of directions.entries()) {
+    const a = [(dx-dz)*s.hx,(dz-dx)*s.hz], b = [(dx+dz)*s.hx,(dz+dx)*s.hz];
+    path(c,[a,b],z.coasts[side] ? '#6aaeb5' : '#726949',z.coasts[side] ? 13 : 6);
+    if (z.coasts[side]) path(c,[a,b],'#396f81',5);
   }
   for (const p of z?.pois || []) disc(c,p.x,p.z,p.r,'#b59a6229','#a3854f6e',.7);
   for (const p of [...(z?.decor || []),...(z?.props || [])]) {

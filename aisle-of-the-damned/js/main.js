@@ -36,6 +36,7 @@ import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
+import { directions } from './map-coast.js';
 import { dressCity, houseModel, cityFloor } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
@@ -710,7 +711,7 @@ function renderHud(force) {
     tcb.classList.toggle('hidden', !t.casting);
     if (t.casting) { const tot = t.casting.ab.cast, left = t.casting.endsAt - w.t; setBar(tcb, tot - left, tot, `${t.casting.ab.name} (interrupt!)`); }
     $('#targetframe .ccline').textContent = t.grubb && G.enc ? `lap ${G.enc.laps} (+${Math.round(G.enc.laps * 5)}% damage)${G.enc.evading ? ' EVADING' : ''}` : '';   // crowd control now shows as icons in the aura row
-    $('#targetframe .thought').textContent = t.thought?.text || '';
+    $('#targetframe .thought').textContent = t.def?.livestock ? 'Livestock · XP at level 1 only' : t.thought?.text || '';
   }
   // the Two Rocks encounter frame
   const enc = G.enc, g = enc && G.grubb();
@@ -832,6 +833,7 @@ function drawCompass() {
       if (d <= best) { best = d; waiting = rs; }
     }
     const nearby = new Set();
+    let herds = 0;
     cx.save(); cx.beginPath(); cx.arc(0,0,R,0,Math.PI*2); cx.clip();
     const ring = (p,r,color) => {
       const d = distanceToSpawn(G.hero,p), [x,z] = dirOf(p.x-G.hero.x,p.z-G.hero.z);
@@ -842,16 +844,19 @@ function drawCompass() {
       const c = e.spawn?.camp;
       if (!e.alive || !c || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
       nearby.add(c);
-      ring(c,5,'#ec8268');
+      if (e.def?.livestock) herds++;
+      ring(c,5,e.def?.livestock ? '#f3cf84' : '#ec8268');
     }
     if (waiting) {
       const color = best < RESPAWN.clearance ? '#ffbe55' : '#9ee790';
       ring(waiting.m,RESPAWN.clearance,color);
       ring(waiting.m,1.9,color);
-      const name = W.MONSTER[waiting.m.def]?.name || 'Monster';
+      const name = (W.MONSTER[waiting.m.def] || W.LIVESTOCK[waiting.m.def])?.name || 'Monster';
       info = name+' · '+Math.round(best)+' m\n'+spawnHint(waiting,G.hero,G.time);
-    } else if (nearby.size) {
-      info = 'Monster camp'+(nearby.size>1?'s':'')+' nearby · Red rings on map';
+    } else if (nearby.size > herds) {
+      info = 'Monster camp'+(nearby.size-herds>1?'s':'')+' nearby · Red rings on map';
+    } else if (herds) {
+      info = 'Livestock · Gold rings on map\nXP at level 1 only';
     }
     cx.restore();
   }
@@ -878,12 +883,13 @@ function drawCompass() {
   };
   if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
-    if (G.zone.water) compassWater(cx, G.zone.water, dirOf, scale, R);
+    if (G.zone.water || Math.max(Math.abs(G.hero.x),Math.abs(G.hero.z)) > G.zone.half - 32)
+      compassWater(cx, G.zone.water, dirOf, scale, R);
     for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
-    for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : '#ff4a4a', e.rare ? 4 : 2.5);
+    for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.def?.livestock ? '#f3cf84' : e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : '#ff4a4a', e.rare ? 4 : 2.5);
     for (const e of G.world.ents) if (e.rare && e.alive && e.rareSeen && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 30) arrow(e.x, e.z, '#f2f6ff', 'rare');   // a rare you spotted stays pointed at
     for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
     for (const e of G.zone.exits) dot(e.x, e.z, '#ffffff', 3);
@@ -909,6 +915,17 @@ function drawCompass() {
 function compassWater(cx, w, dirOf, scale, R) {
   const hx = G.hero.x, hz = G.hero.z, [ax, ay] = dirOf(1, 0), [bx, by] = dirOf(0, 1), P = (x, z) => [((x - hx) * ax + (z - hz) * bx) * scale, ((x - hx) * ay + (z - hz) * by) * scale];
   cx.save(); cx.beginPath(); cx.arc(0, 0, R - 1, 0, 7); cx.clip();
+  for (const [side,[dx,dz]] of directions.entries()) {
+    const d = G.zone.half - dx*hx - dz*hz;
+    if (d > 32) continue;
+    const x = hx+dx*d, z = hz+dz*d;
+    const sea = G.zone.coasts[side];
+    cx.beginPath();
+    for (const [u,v] of [[-44,0],[44,0],[44,44],[-44,44]]) cx.lineTo(...P(x+dx*v-dz*u,z+dz*v+dx*u));
+    cx.fillStyle = sea ? '#31758c' : '#564837';
+    cx.fill(); cx.lineWidth = 1.8; cx.strokeStyle = sea ? '#bcece4' : '#ae9669'; cx.stroke();
+  }
+  if (!w) { cx.restore(); return; }
   cx.strokeStyle = cx.fillStyle = '#3f7fb4'; cx.lineCap = 'butt'; cx.lineJoin = 'round';
   for (const rv of w.rivers) {
     let on = false; cx.beginPath();

@@ -7,6 +7,7 @@ import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.
 import { waterField, lakeRadius } from './water.js';
 import { rng } from './rng.js';
 import { CHUNK } from './scale.js';
+import { seaDistance } from './map-coast.js';
 import { groundMaterial, paveSurface, paveSimple, PAVE } from './scenery-detail.js';
 
 export const PAD = 44;                       // how far the scenery runs past the playable square
@@ -207,9 +208,15 @@ export function paintWindow(spec, x0, z0, w, S, o = {}) {
     for (const [off, a] of [[0.1, 0.4], [-0.7, 0.5], [-1.5, 0.7]]) { g.fillStyle = rgba(T.water[1], a); waterPaths(g, spec, off, x0, z0, x1, z1); }
   }
   for (const q of spec.waters || []) { if (!touches(q.x, q.z, Math.hypot(q.hw, q.hd) + 6)) continue; g.save(); g.translate(q.x, q.z); g.rotate(-(q.rot || 0)); g.fillStyle = rgba(T.shore, 0.8); g.fillRect(-q.hw - 3, -q.hd - 3, q.hw * 2 + 6, q.hd * 2 + 6); g.fillStyle = rgba(T.water[1], 0.9); g.fillRect(-q.hw, -q.hd, q.hw * 2, q.hd * 2); g.restore(); }
-  if (spec.sea) {                                // beach all round an island
+  if (spec.sea) {                                // sandy fringe along each exposed coast
     shoreBand(spec, x0, z0, x1, z1, (x, z, ox, oz, off) => { blob(x + ox * (off - 3), z + oz * (off - 3), 7.5, T.shore, 0.5); blob(x + ox * (off + 12), z + oz * (off + 12), 13, T.water[1], 0.8); });
-    g.strokeStyle = rgba(T.water[1], 0.95); g.lineWidth = PAD * 2 - 44; g.strokeRect(-EX, -EZ, EX * 2, EZ * 2);
+    g.strokeStyle = rgba(T.water[1], 0.95); g.lineWidth = PAD * 2 - 44;
+    g.beginPath();
+    if (!spec.coasts || spec.coasts[0]) { g.moveTo(-EX,-EZ); g.lineTo(EX,-EZ); }
+    if (!spec.coasts || spec.coasts[1]) { g.moveTo(-EX,EZ); g.lineTo(EX,EZ); }
+    if (!spec.coasts || spec.coasts[2]) { g.moveTo(-EX,-EZ); g.lineTo(-EX,EZ); }
+    if (!spec.coasts || spec.coasts[3]) { g.moveTo(EX,-EZ); g.lineTo(EX,EZ); }
+    g.stroke();
   }
   // camps: trampled ground
   for (const [x, z] of spec.camps || []) blob(x, z, 3.4, T.path, 0.34);
@@ -249,15 +256,16 @@ export function paintWindow(spec, x0, z0, w, S, o = {}) {
   }
   return c;
 }
-// the sea's beach: points every 1.6 m along the four sides of an island (on a global lattice, so tiles agree)
+// The beach follows the same sides as the sea mesh, on a global lattice so tiles agree.
 function shoreBand(spec, x0, z0, x1, z1, fn) {
   const [HX0, HZ0] = halfXZ(spec), [EX, EZ] = extXZ(spec), HX = HX0 + 0.5, HZ = HZ0 + 0.5, seed = spec.seed || 1;
   for (let side = 0; side < 4; side++) {
+    if (spec.coasts && !spec.coasts[side]) continue;
     const along = side < 2, E = along ? EX : EZ, lim = along ? HX : HZ;
     for (let ti = Math.ceil(-E / 1.6); ti * 1.6 <= E; ti++) {
       const t = ti * 1.6, px = along ? t : (side === 2 ? -HX : HX), pz = along ? (side ? HZ : -HZ) : t;
       if (Math.abs(t) > lim + 6 || px + 40 < x0 || px - 40 > x1 || pz + 40 < z0 || pz - 40 > z1) continue;
-      const off = 2 - shoreWobble(px, pz, seed), ox = along ? 0 : Math.sign(px), oz = along ? Math.sign(pz) : 0;       // where the water line sits past the edge
+      const off = -1 - shoreWobble(px, pz, seed) * .6, ox = along ? 0 : Math.sign(px), oz = along ? Math.sign(pz) : 0;
       fn(px, pz, ox, oz, off);
     }
   }
@@ -342,6 +350,7 @@ export const WATER_Y = -0.3;
 export const shoreWobble = (x, z, seed) => (fbm(x * 0.05, z * 0.05, seed + 77, 3) - 0.5) * 12;
 export function makeHeight(spec) {
   const [HX0, HZ0] = halfXZ(spec), HX = HX0 + 0.5, HZ = HZ0 + 0.5, kind = spec.border, seed = spec.seed || 1;
+  const coasts = spec.coasts || (kind === 'sea' ? [true,true,true,true] : null);
   // roads that leave the map cut a pass through the border: their segments that reach the edge
   const gaps = [];
   for (const rd of spec.roads || []) for (let i = 0; i + 1 < rd.pts.length; i++) {
@@ -355,17 +364,36 @@ export function makeHeight(spec) {
   const knolls = discGrid(spec.knolls || [], 8), waters = spec.waters || [];
   return (x, z) => {
     let h = 0;
-    let e = Math.hypot(Math.max(Math.abs(x) - HX, 0), Math.max(Math.abs(z) - HZ, 0));
-    if (kind === 'sea' && e > 0) e = Math.max(0.01, e + shoreWobble(x, z, seed) - 2);
+    const e = Math.hypot(Math.max(Math.abs(x) - HX, 0), Math.max(Math.abs(z) - HZ, 0));
+    const sea = coasts ? seaDistance(coasts, x, z, HX0, HZ0) : -Infinity;
     if (e > 0) {
       const n = fbm(x * 0.035, z * 0.035, seed, 4), n2 = fbm(x * 0.11, z * 0.11, seed + 5, 3);
-      if (kind === 'sea') h = -smooth(e / 7) * 1.5 - smooth((e - 4) / 16) * 1.5;
+      if (kind === 'sea') h = 0;
       else if (kind === 'cliff') { const t = smooth(e / 5) * (3.2 + n * 2.6) + smooth((e - 9) / 9) * (5 + n * 5) + smooth((e - 22) / 12) * 6; h = t * 0.7 + Math.round(t / 2.4) * 2.4 * 0.3 + n2 * 0.8 * smooth(e / 4); }
       else if (kind === 'ice') { const t = smooth(e / 6) * (2.4 + n * 3.4) + smooth((e - 10) / 12) * (4 + n2 * 7); h = t + Math.abs(n2 - 0.5) * 2.2 * smooth(e / 5); }
       else if (kind === 'void') h = -smooth((e - 3) / 10) * 9;
       else if (kind === 'hills') h = smooth(e / 22) * (1.5 + n * 5.5) + n2 * 0.6 * smooth(e / 8);
       else h = smooth(e / 16) * (1.2 + n * 4.2) + n2 * 0.7 * smooth(e / 6);                       // forest
+      // A bank starts directly behind the boulders at the walking limit.
+      // Keep the signed road passes and river mouths open.
+      if (spec.coasts && kind !== 'sea') {
+        if (kind === 'void') h -= smooth(e/2.5)*3;
+        else {
+          h += smooth(e/2.8)*(1.25 + n2*1.6);
+          // Leave sight of the player behind a foreground bank, even
+          // where a cliff rises sharply beside a low-resolution tile.
+          h = Math.min(h, e*(.48 + n2*.16));
+        }
+      }
       if (h > 0) for (const [a, b, w] of gaps) h *= smooth((segDist(x, z, a, b) - w) / 9);
+    }
+    if (sea > -4) {
+      // Curve the shallows inland by up to three metres. The last walkable
+      // step is always wet, but the road arches four metres back stay dry.
+      const swell = shoreWobble(x,z,seed);
+      const ripple = Math.sin(.75*(x+z) + seed) + .5*Math.sin(1.25*(x-z));
+      const wash = Math.min(2.5, Math.max(0, 1.65 + swell * .55 + .88*ripple));
+      h = -(.51 + wash*.055) * smooth((sea + wash + 1.5)/1.5) - (1.15 + .1*swell)*smooth(sea/5) - 1.6*smooth((sea-3)/12);
     }
     for (const p of ponds(x, z)) {
       const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), a = Math.atan2(dz, dx), R = p.r * (1 + 0.16 * Math.sin(a * 3 + p.seed) + 0.09 * Math.sin(a * 5 + p.seed * 2.3));

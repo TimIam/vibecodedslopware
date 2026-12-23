@@ -270,7 +270,7 @@ function applyHp(w, src, tgt, v, school) {
   tgt.hp -= v;
   // Idle monsters must notice a hit from outside their proximity radius. Let the
   // next AI tick validate the attacker and alert the camp, without stealing aggro.
-  if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && !tgt.ai) tgt.provokedBy ??= src.id;
+  if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && (!tgt.ai || tgt.ai === 'livestock')) tgt.provokedBy ??= src.id;
   src.stats.dmgDone += v; tgt.stats.dmgTaken += v;
   // who hurt a monster: town guards (js/townsfolk.js) or players and their side. game.js pays no reward when the
   // guards did a big enough share (GUARD_STEAL).

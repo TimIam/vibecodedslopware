@@ -14,6 +14,7 @@ import * as W from './world.js';
 import { classCrest, raceCrest, menuIcon, glyph, glyphBare } from './ui-icons.js';
 import { num, gold } from './ui-format.js';
 import { emit, automated, flag } from './ui-events.js';
+import * as Prefs from './ui-prefs.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SAVE_KEY = 'aotd.save.v1', LAST_KEY = 'aotd.last.v1', RESUME_KEY = 'aotd.resume';
@@ -315,6 +316,17 @@ export function init(c) {
   for (const e of root.querySelectorAll('.card-opt')) { e.setAttribute('role', 'button'); e.tabIndex = 0; }
   if (!flow) { root.dataset.screen = 'create'; screen = 'create'; return; }
   root.classList.add('flow');
+  const music = document.createElement('button');
+  music.id = 'title-music';
+  const showMusic = () => {
+    const on = !Prefs.get('musicMute');
+    music.textContent = on ? '♫  Music on' : '♫  Music off';
+    music.setAttribute('aria-pressed', String(on));
+  };
+  music.onclick = () => Prefs.set('musicMute', !Prefs.get('musicMute'));
+  Prefs.onChange(key => { if (key === 'musicMute') showMusic(); });
+  showMusic();
+  root.append(music);
   refreshRoster();
   const fe = document.createElement('div'); fe.id = 'fe';
   fe.innerHTML = `<section class="fe-screen fe-title">

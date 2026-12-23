@@ -1420,6 +1420,12 @@ Q('foothill_lots', 'union_rep_hobb', 'kill', 25, 'Daily: Picket Line', { kill: [
 // Derived data and lookups.
 export const ZONE = Object.fromEntries(ZONES.map(z => [z.id, z]));
 export const MONSTER = Object.fromEntries(MONSTERS.map(m => [m.id, m]));
+// Separate from the hostile catalogue so quests and random encounters never
+// ask for these animals. Only level-one characters earn XP for hunting them.
+export const LIVESTOCK = {
+  cow: { id: 'cow', name: 'Cow', family: 'beast', model: 'cow', livestock: true, hp: 52, speed: 2.1, scale: 1 },
+  sheep: { id: 'sheep', name: 'Sheep', family: 'beast', model: 'sheep', livestock: true, hp: 36, speed: 2.5, scale: 1.18 },
+};
 export const DUNGEON = Object.fromEntries(DUNGEONS.map(d => [d.id, d]));
 export const RACE = Object.fromEntries(RACES.map(r => [r.id, r]));
 export const NPC = Object.fromEntries(NPCS.map(n => [n.id, n]));

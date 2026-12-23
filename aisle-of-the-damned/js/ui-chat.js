@@ -9,15 +9,21 @@
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CHAN = { say: { label: 'Say', kind: 'say' }, party: { label: 'Party', kind: 'party' } };
 const HELP = [
-  '/say (/s) <text> - talk to everyone nearby. Plain text does the same.',
-  '/party (/p) <text> - talk to your group.',
-  '/who - list the players around you and the server population.',
-  '/e <text> - emote. /roll [max] - roll a die. /loc - where you are. /clear - empty the chat box.',
-  'Keys: Enter starts typing, Esc cancels, Up/Down recall what you typed before.',
+  'Chat commands',
+  '/say <text>  ·  Talk to nearby players. Also /s.',
+  '/party <text>  ·  Talk to your group. Also /p, /g or /group.',
+  '/who  ·  See nearby players and server population.',
+  '/emote <text>  ·  Act something out. Also /e, /em or /me.',
+  '/roll [max]  ·  Roll a die. Also /random.',
+  '/loc  ·  Show your location. Also /where.',
+  '/clear  ·  Clear your chat history.',
+  '/help  ·  Show these commands. Also /h or /?.',
+  'Tab changes channel. ↑ and ↓ recall messages. Esc closes chat.',
 ];
 
 let ctx = null, box = null, input = null, chanEl = null, logEl = null;
-let chan = 'say', history = [], hIdx = -1, sig = '', bubble = null, cleared = 0;
+let chan = 'say', history = [], hIdx = -1, lastDrawn = null, bubble = null, cleared = null;
+let filterBeforeHelp = null;
 
 const G = () => ctx.G;
 const me = () => G().char?.name || 'You';
@@ -58,7 +64,7 @@ export function run(text) {
     }
     case 'roll': case 'random': { const max = Math.max(2, Math.min(1e6, parseInt(rest, 10) || 100)); g.say(`${me()} rolls ${1 + Math.floor(Math.random() * max)} (1-${max}).`, 'emote'); return 'roll'; }
     case 'loc': case 'where': { const h = g.hero; sys(`${ctx.where?.() || g.mode}${h ? ` at ${h.x.toFixed(0)}, ${h.z.toFixed(0)}` : ''}.`); return 'loc'; }
-    case 'clear': cleared = g.log.length ? g.log.at(-1).t + 1e-6 : 0; sig = ''; return 'clear';
+    case 'clear': cleared = g.log.at(-1); lastDrawn = null; return 'clear';
     case 'help': case 'h': case '?': case '': for (const l of HELP) sys(l); return 'help';
     default: sys(`Unknown command "/${cmd}". Type /help for the list.`); return 'unknown';
   }
@@ -69,12 +75,24 @@ function submit() {
   input.value = '';
   if (text.trim()) { history.push(text); if (history.length > 30) history.shift(); }
   hIdx = -1;
-  run(text);
+  if (run(text) === 'help') {
+    // Filters such as Loot hide system lines. Show help from its first line,
+    // even if a small screen cannot fit the whole list at once.
+    if (box.dataset.f !== 'chat' && box.dataset.f !== 'all') {
+      filterBeforeHelp = box.querySelector('.tabs .on');
+      box.querySelector('[data-f="chat"]').click();
+    }
+    box.style.removeProperty('--chat-height');
+    render(G().log);
+    const first = logEl.children[logEl.children.length - HELP.length];
+    if (first) logEl.scrollTop = first.offsetTop - logEl.offsetTop;
+    return;
+  }
   blur();
 }
 export function open(prefill = '') { if (!input || !G().char) return; box.classList.add('active'); input.value = prefill; input.focus(); input.setSelectionRange(prefill.length, prefill.length); logEl.scrollTop = logEl.scrollHeight; }
 function blur() { input.blur(); box.classList.remove('active'); logEl.scrollTop = logEl.scrollHeight; }
-export const active = () => document.activeElement === input;
+export const active = () => !!box?.classList.contains('active');
 // what the hero just said out loud, for a speech bubble over their head (null once it has faded)
 export function saying() { if (bubble && performance.now() > bubble.until) bubble = null; return bubble?.text || null; }
 
@@ -87,13 +105,54 @@ export function init(c) {
     ev.stopPropagation();
     if (ev.key === 'Enter') { ev.preventDefault(); submit(); }
     else if (ev.key === 'Escape') { ev.preventDefault(); input.value = ''; blur(); }
+    else if (ev.key === 'PageUp' || ev.key === 'PageDown') {
+      ev.preventDefault();
+      logEl.scrollTop += (ev.key === 'PageUp' ? -1 : 1) * logEl.clientHeight * .85;
+    }
     else if (ev.key === 'ArrowUp' && history.length) { ev.preventDefault(); hIdx = hIdx < 0 ? history.length - 1 : Math.max(0, hIdx - 1); input.value = history[hIdx]; }
     else if (ev.key === 'ArrowDown' && hIdx >= 0) { ev.preventDefault(); hIdx++; if (hIdx >= history.length) { hIdx = -1; input.value = ''; } else input.value = history[hIdx]; }
     else if (ev.key === 'Tab') { ev.preventDefault(); setChan(chan === 'say' ? 'party' : 'say'); }
   });
   input.addEventListener('keyup', ev => ev.stopPropagation());
-  input.addEventListener('focus', () => box.classList.add('active'));
-  input.addEventListener('blur', () => box.classList.remove('active'));
+  const grip = document.querySelector('#chat-grip');
+  box.addEventListener('focusin', () => box.classList.add('active'));
+  box.addEventListener('focusout', ev => {
+    if (box.contains(ev.relatedTarget)) return;
+    box.classList.remove('active');
+    if (filterBeforeHelp && box.dataset.f === 'chat') filterBeforeHelp.click();
+    filterBeforeHelp = null;
+    logEl.scrollTop = logEl.scrollHeight;
+  });
+  box.querySelector('.tabs').addEventListener('pointerdown', ev => ev.preventDefault());
+  box.addEventListener('keydown', ev => {
+    if (ev.target === input) return;
+    ev.stopPropagation();
+    if (ev.key === 'Escape') { ev.target.blur(); input.value = ''; }
+    if (ev.key === 'Enter' && ev.target === logEl) input.focus();
+  });
+  function resize(height) {
+    const atEnd = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 6;
+    if (height == null) box.style.removeProperty('--chat-height');
+    else box.style.setProperty('--chat-height', Math.max(110, Math.min(box.clientHeight, height)) + 'px');
+    if (atEnd) logEl.scrollTop = logEl.scrollHeight;
+  }
+  let drag;
+  grip.addEventListener('pointerdown', ev => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    grip.setPointerCapture(ev.pointerId);
+    drag = { y: ev.clientY, height: logEl.offsetHeight, scale: box.getBoundingClientRect().height / box.offsetHeight };
+  });
+  grip.addEventListener('pointermove', ev => {
+    if (drag && grip.hasPointerCapture(ev.pointerId)) resize(drag.height + (drag.y - ev.clientY) / drag.scale);
+  });
+  grip.addEventListener('lostpointercapture', () => { drag = null; });
+  grip.addEventListener('click', ev => { if (ev.detail === 0 || ev.detail === 2) resize(); });
+  grip.addEventListener('keydown', ev => {
+    if (!['ArrowUp','ArrowDown'].includes(ev.key)) return;
+    ev.preventDefault();
+    resize(logEl.offsetHeight + (ev.key === 'ArrowUp' ? 40 : -40));
+  });
   chanEl.addEventListener('click', () => { setChan(chan === 'say' ? 'party' : 'say'); input.focus(); });
   addEventListener('keydown', ev => {
     if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -110,10 +169,12 @@ const NAME = /^(\[(?:Say|Party)\] )([^:]{1,24}:)/;
 export function render(log) {
   if (!logEl) logEl = document.querySelector('#log');
   if (!logEl) return;
-  const last = log.at(-1), s = log.length + ':' + (last ? last.t + last.msg.length : 0) + ':' + cleared;
-  if (s === sig) return;
-  sig = s;
+  // Several messages can arrive on the same tick, including after /clear.
+  const last = log.at(-1);
+  if (last === lastDrawn) return;
+  lastDrawn = last;
   const stick = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 6;
-  logEl.innerHTML = log.filter(l => l.t >= cleared).slice(-60).map(l => `<div class="${esc(l.kind)}">${esc(l.msg).replace(NAME, '<i>$1</i><b>$2</b>')}</div>`).join('');
+  const start = Math.max(log.length - 60, cleared ? log.indexOf(cleared) + 1 : 0);
+  logEl.innerHTML = log.slice(start).map(l => `<div class="${esc(l.kind)}${l.kind === 'sys' && l.msg === HELP[0] ? ' command' : ''}">${esc(l.msg).replace(NAME, '<i>$1</i><b>$2</b>')}</div>`).join('');
   if (stick || !box?.classList.contains('active')) logEl.scrollTop = logEl.scrollHeight;
 }

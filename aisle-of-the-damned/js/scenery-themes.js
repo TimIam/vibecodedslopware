@@ -56,11 +56,11 @@ const mk = o => ({ ...BASE, ...o });
 
 const PAINT = {
   // ---- Breadbasket Vale
-  farm: mk({ surf: ['meadow', 'soil'], dressing: ['trough', 'cow', 'sheep', 'chicken', 'wheat_sheaf', 'beehive'],
+  farm: mk({ surf: ['meadow', 'soil'], dressing: ['trough', 'chicken', 'wheat_sheaf', 'beehive'],
     paveTint: [1.08, 1.02, 0.92], ground: ['#7da253', '#a3ad5c', '#668f4a'], rows: ['#c9b262', '#94744a'], path: '#bda07a', grass: ['#7aa848', '#b4c060', '#5c9040'],
     trees: [['tree_oak', 3], ['tree_birch', 2]], treeN: 14, bushes: [['bush', 2], ['wheat', 5], ['bush_flower', 2]], bushN: 150,
     litter: [['flowers', 140, ['#ffffff', '#ffe27a', '#ff9a8a']], ['pebbles', 30], ['rock_s', 20]], border: 'hills', borderTrees: 0.6 }),
-  downs: mk({ surf: ['grass', 'soil'], dressing: ['trough', 'sheep', 'chicken', 'woodpile', 'beehive'],
+  downs: mk({ surf: ['grass', 'soil'], dressing: ['trough', 'chicken', 'woodpile', 'beehive'],
     ground: ['#62984a', '#7fb055', '#4f8440'], trees: [['tree_oak', 3], ['tree_willow', 2], ['tree_birch', 1]], treeN: 30,
     bushes: [['bush', 3], ['reeds', 3], ['fern', 1]], bushN: 110, border: 'hills', borderTrees: 0.8, water: ['#6cc4c4', '#256a8c', '#f0fbff'] }),
   ridge: mk({ surf: ['meadow', 'earth'], dressing: ['wheat_sheaf', 'milestone', 'wagon_wreck'],

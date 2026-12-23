@@ -7,7 +7,7 @@ const KEY = 'aotd.prefs.v1', WIN_KEY = 'aotd.windows.v1';
 // round 2's on/off switch: it stays true so the render path is unchanged, and a saved "off" becomes shakeAmt 0 (below).
 // gfx, gfxCustom, gfxAuto, fpsLimit, fpsShow: the Graphics page (js/ui-gfx.js); js/gfx.js migrate() puts an older or a
 // damaged save right and leaves a saved auto / low / medium / high alone.
-export const DEFAULTS = { gfx: 'auto', gfxCustom: null, gfxAuto: null, fpsLimit: 0, fpsShow: false, uiScale: 1, volume: 0.8, music: 0.6, musicMute: false, sfx: 0.8, ambience: 0.7, uiVol: 0.7, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true, questArrow: true };
+export const DEFAULTS = { gfx: 'auto', gfxCustom: null, gfxAuto: null, fpsLimit: 0, fpsShow: false, uiScale: 1, volume: 0.8, music: 0.35, musicMute: true, sfx: 0.8, ambience: 0.7, uiVol: 0.7, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true, questArrow: true };
 
 export const ui = { scale: 1 };   // the current --ui zoom, set by ui.js applyScale
 const mem = {};

@@ -39,7 +39,7 @@ const STAND_IN = {
   boss_lost_and_found: ['customer_disguised', 2.2], boss_doorbuster: ['mon_golem', 2.5], boss_loss_leader: ['customer_disguised', 2.4], boss_liquidator: ['mon_golem', 3],
 };
 export function clientModel(model) {
-  if (BLOCKOUT_MODELS.has(model)) return { model, scale: 1 };
+  if (BLOCKOUT_MODELS.has(model) || model === 'cow' || model === 'sheep') return { model, scale: 1 };
   const s = STAND_IN[model];
   return s ? { model: s[0], scale: s[1] } : { model: 'mon_rat', scale: 1 };
 }
@@ -353,6 +353,23 @@ export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not en
 // Monster AI: aggro the nearest visible enemy, call the camp, chase, use skills, flee/enrage/summon, leash home.
 export function stepMonster(w, m, dt, move, hooks = {}) {
   if (!m.alive || m.ai === 'scripted') return;
+  if (m.ai === 'livestock') {
+    m.autoTarget = null;
+    const attacker = m.provokedBy != null && C.byId(w, m.provokedBy);
+    m.provokedBy = null;
+    if (attacker) {
+      m.face = Math.atan2(m.x - attacker.x, m.z - attacker.z);
+      m.boltUntil = w.t + 1.3;
+    }
+    const speed = C.moveSpeed(w,m);
+    if (m.boltUntil > w.t && speed > 0) move(m,Math.sin(m.face)*speed*dt,Math.cos(m.face)*speed*dt);
+    else if (w.t - m.lastCombatAt > 6) {
+      m.hp = Math.min(m.maxHp, m.hp + m.maxHp*.1*dt);
+      const [x,z] = m.home;
+      if (Math.hypot(x-m.x,z-m.z) > .3 && speed > 0) steer(w,m,x,z,speed*.5*dt,move);
+    }
+    return;
+  }
   if (m.evading) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
     if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; return; }

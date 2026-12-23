@@ -10,6 +10,7 @@ import { dress as dressLabels } from './shop-labels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { watch, isOut, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
 import * as Warm from './warm.js';                          // shaders ready before they are drawn
+import { loadAtlas } from './scenery-scatter.js';
 
 const BASE = new URL('../assets/blockout/', import.meta.url).href;
 // name -> { url, scale, rotY, show(meshName) } for models that live elsewhere.
@@ -44,6 +45,23 @@ function floatBones(geo) {
 
 function load(name) {
   if (cache.has(name)) return cache.get(name);
+  // Livestock use the original pasture models, now with individual targets,
+  // shadows, portraits and lifetimes instead of static scenery instances.
+  if (name === 'cow' || name === 'sheep') {
+    const model = loadAtlas().then(parts => {
+      const scene = new THREE.Group();
+      for (const part of parts.get(name) || []) {
+        const mesh = new THREE.Mesh(keep(part.geometry), part.material);
+        mesh.castShadow = mesh.receiveShadow = true;
+        scene.add(mesh);
+      }
+      const ok = scene.children.length > 0;
+      (ok ? status.loaded : status.missing).push(name);
+      return { scene, animations: [], ok };
+    });
+    cache.set(name, model);
+    return model;
+  }
   const o = OVERRIDES[name];
   const url = o?.url || BASE + name + '.glb';
   const p = new Promise(res => {

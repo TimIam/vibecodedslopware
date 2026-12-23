@@ -377,7 +377,7 @@ export function createGame({ seed = 1 } = {}) {
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
       G.world.canStand = fieldSurface(G.zone);   // boxes: a capital's city buildings and walls (zone.js)
       // camps stream in and out around the players (js/stream.js); a zone no bigger than SLEEP_R corner to corner spawns them all
-      const camps = [...G.zone.camps];
+      const camps = [...G.zone.camps, ...G.zone.herds];
       if (G.zone.twoRocks) {
         G.enc = createTwoRocks(G.world, { rock: G.zone.twoRocks.rock, otherRock: G.zone.twoRocks.otherRock, hp: opts.grubbHp });
         camps.push(...repoPatrols());
@@ -510,8 +510,14 @@ export function createGame({ seed = 1 } = {}) {
     return [h.x, h.z];
   }
   function spawnCampMonster(camp, m) {
-    const def = W.MONSTER[m.def];
+    const def = W.MONSTER[m.def] || W.LIVESTOCK[m.def];
     const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
+    if (def.livestock) {
+      e.ai = 'livestock';
+      e.basic = null;
+      e.face = m.face;
+      e.hp = e.maxHp = def.hp;
+    }
     e.spawn = { camp, m };
     G.stream?.track(camp, m, e);
     return e;
@@ -2187,12 +2193,17 @@ export function createGame({ seed = 1 } = {}) {
     G.refreshProperty().catch(() => {});
   });
   G.nearest = (maxD = 2.6) => {
-    let best = null, bd = maxD, water = null;
+    let best = null, bd = maxD, water = null, gate = null;
     for (const o of G.interactables()) {
       if (o.kind === 'fish') { water = o; continue; }    // the water is farther off than anything you would press E at: it comes last, unless your line is in it
-      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; }
+      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z);
+      // Most gates sit four metres inside the field, six for Brindlemarket.
+      // Keep the prompt available when a player walks through the arch.
+      if (o.kind === 'exit' && maxD === 2.6 && d <= 6.5) gate = o;
+      if (o.kind === 'gate' && maxD === 2.6 && G.mode === 'town' && Math.abs(o.x - G.hero.x) < 6 && G.hero.z >= o.z - 2.6) gate = o;
+      if (d < bd) { bd = d; best = o; }
     }
-    return (G.fishing && water) || best || water;
+    return (G.fishing && water) || best || gate || water;
   };
 
   // ---------- combat input ----------
@@ -2262,7 +2273,7 @@ export function createGame({ seed = 1 } = {}) {
   };
   function autoTarget(range = 16) {
     let best = null, bd = range;
-    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc') continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
+    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || o.def?.livestock || !C.canSee(G.hero, o) || o.kind === 'npc') continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
   // Selecting is not attacking: G.looking is the enemy that is only selected (left-click, Tab), so the hero, the pet and
@@ -2546,6 +2557,16 @@ export function createGame({ seed = 1 } = {}) {
   function onMonsterDeath(e, killerId, repo = false) {
     e.diedAt = G.world.t;
     if (G.target === e) G.target = null;
+    if (e.def?.livestock) {
+      if (G.char.level === 1 && G.world.byId(killerId)?.team === G.hero.team) {
+        const xp = W.xpForKill(1, 1);
+        gainXp(xp);
+        queueClaim([], 0, xp);
+        G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time });
+      }
+      G.respawns.push({ ...e.spawn, at: G.time + RESPAWN.normal });
+      return;
+    }
     // Tim: a monster the town guards did 30% or more of the damage to pays nothing: no XP, coins, drops, skin,
     // quest or story kill credit. It still counts as dead for respawns, rares and world bosses.
     const stolen = guardTook(e);

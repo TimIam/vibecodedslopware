@@ -19,6 +19,7 @@
 // Boxes use the three.js rotation.y sense (js/nav.js, js/city.js): local (lx, lz) is at world
 // (x + lx cos rot + lz sin rot, z - lx sin rot + lz cos rot); hw is half the width on local x, hd half the depth on local z.
 import * as W from './world.js';
+import { coastalSides } from './map-coast.js';
 import { MATERIALS, UNIDENTIFIED, tierOf } from './items.js';
 import { NPCS as STORY_NPCS, ALL_QUESTLINES } from './story.js';
 import { generateFloor, canStand, TILE } from './dungeon.js';
@@ -572,6 +573,37 @@ export function buildZone(zoneId) {
     }
     if (!at) { const d = innerR + (capital ? 25 : 35); at = [Math.cos(a0) * d, Math.sin(a0) * d]; }
     addCamp(nCamps, at[0], at[1], [{ def, level: 1, x: at[0], z: at[1] }], { starter: true });
+  }
+  // Herds stream like camps but are never counted as hostile spawns. Place
+  // them last on their own seed so routes, blockers and quest camps stay put.
+  out.coasts = coastalSides(z);
+  out.herds = [];
+  if (out.theme === 'farm' || out.theme === 'downs') {
+    const stock = sub('livestock'), grazed = circleGrid(40);
+    const starter = out.camps.find(c => c.starter);
+    const place = (x, z, kind) => {
+      // Leave the approach to the tutorial encounter clear for first-time players.
+      if (starter && segDist(x,z,0,0,starter.x,starter.z) < 24) return false;
+      if (Math.hypot(x,z) < innerR + 16 || grazed.hit(x,z,32) || !fieldFree(out,x,z,5) ||
+          roads.on(x,z,5) || nodeGrid.nearest(x,z,7) < 7 || memberGrid.nearest(x,z,20) < 20 ||
+          out.npcs.some(p => Math.hypot(x-p.x,z-p.z) < 8) ||
+          out.props.some(p => Math.hypot(x-p.x,z-p.z) < 5)) return false;
+      const n = kind === 'cow' ? 2 : 3;
+      const members = Array.from({ length: n }, (_, i) => {
+        const a = 2*Math.PI*(i + stock()*.2)/n;
+        return { def: kind, level: 1, x: x + Math.sin(a)*2, z: z + Math.cos(a)*2, face: stock()*2*Math.PI };
+      });
+      grazed.add(x,z,0);
+      out.herds.push({ id: 'herd:' + out.herds.length, x, z, members });
+      return true;
+    };
+    for (const species of ['cow','sheep']) for (let i=0;i<120;i++) {
+      const a = stock()*2*Math.PI, d = innerR + 20 + i*.75;
+      if (place(Math.sin(a)*d,Math.cos(a)*d,species)) break;
+    }
+    for (let i=0;i<700 && out.herds.length<150;i++) {
+      place((stock()*2-1)*(H-18),(stock()*2-1)*(H-18),stock()<.45?'cow':'sheep');
+    }
   }
   zoneCache.set(zoneId, out);
   return out;

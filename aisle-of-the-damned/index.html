@@ -143,8 +143,9 @@
     </div>
   </div>
   <div id="chat" data-f="all">
+    <button id="chat-grip" type="button" title="Drag to resize chat · Double-click for full height" aria-label="Resize chat. Use the arrow keys to resize or Enter for full height."></button>
     <div class="tabs"><b data-f="all" class="on">All</b><b data-f="loot">Loot</b><b data-f="quest">Quests</b><b data-f="warn">Alerts</b><b data-f="chat">Chat</b></div>
-    <div id="log"></div>
+    <div id="log" tabindex="-1" aria-label="Chat history"></div>
     <div id="chatbar"><span class="chan say" title="Click or press Tab to switch channel">Say</span><input id="chatin" maxlength="200" placeholder="Press Enter to chat, / for commands" autocomplete="off" spellcheck="false"></div>
   </div>
   <div id="prompt" class="hidden"></div>
