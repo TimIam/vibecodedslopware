@@ -1,39 +1,42 @@
 // Two skins no texture tile can do, for the bosses of the Root Cellar (tools/art/mon_bosses_cellar.py). A model names the
 // material, js/models.js hands every loaded model to dressSkins, and anything else goes through untouched.
-//   aotd_foil    crumpled kitchen foil: creases from a tile drawn here once, and a room to mirror that is not there, lit by the
-//                light that is. UV0 in metres (u round the sheet, v from the waist to the rim); u < -4 is polished steel instead.
+//   aotd_foil    crumpled kitchen foil: flat facets, small ones from a tile drawn here once on top of the model's own, in three
+//                tones (the bottom of a fold, its sides, its ridge). The vertex colour says how high in the fold a bit is. UV0 in
+//                metres (u round the sheet, v from the waist to the rim); u < -4 is polished steel instead, with a room to mirror.
 //   aotd_spud    the skin of an old russet potato: netting, pores, peeling, soil in the creases, green where the sun got in, all from
 //                the rest position. UV0.x = 5: something growing on him that is not his skin.
 //   aotd_jelly   glowing brine: lit from inside, bubbles and dill in it. UV0.x says what a vertex is: 0 her skin (with a window in
 //                the belly, front and back), 1 the glow seen through it (shells turned inside out), 2 brine behind the seams of a
-//                barrel, 3 a splash (seen through, bright at the rim), 4 what floats inside her: the deeper in, the more brine is over it.
+//                barrel, 3 a splash (UV0.y 0 its foot, clear, .. 1 the tips), 4 what floats inside her: the deeper in, the more brine is
+//                over it, 6 what has run out on the floor (UV0.y 1 at its edge).
 import * as THREE from 'three';
 
 const time = { get value() { return performance.now() / 1000 % 3600; } };
 const hash = (x, y, k) => { const s = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 
-// Foil that has been folded, crushed and pulled straight again, many times: each fold is a long, nearly straight line and tips the
-// sheet one way before it and the other way after it. A fold fades out and comes back along its length. rg the slope, b the edges.
+// Foil that has been crushed and pulled flat again: a net of crooked triangles, each its own height at the corners, so each is one
+// flat facet with an edge to the next; a finer net on top of a coarse one. rg the slope, b the edges (light on a ridge, dark in a fold).
 let tile = null;
 function creases() {
   if (tile) return tile;
-  const N = 256, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4), T = Math.PI * 2, folds = [];
-  for (let i = 0; i < 17; i++) {                                      // whole numbers of waves each way, so the tile repeats
-    const k = i < 4 ? 1 + i % 2 : i < 10 ? 3 + i % 3 : 7 + (i * 3) % 6, m = Math.round((hash(i, 1, 0) - 0.5) * k * 1.9);
-    folds.push([k, m, hash(i, 2, 0), (i < 4 ? 0.5 : i < 10 ? 0.62 : 0.5) / Math.hypot(k, m), 1 + Math.floor(hash(i, 3, 0) * 3), 1 + Math.floor(hash(i, 4, 0) * 3), hash(i, 5, 0) * T, 0.035 + 0.05 * hash(i, 6, 0)]);
-  }
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const u = x / N, v = y / N; let z = 0;
-    for (const [k, m, ph, amp, a, b, c, w] of folds) {
-      const p = u * k + v * m + ph + w * k * 0.5 * Math.sin(T * (v * a + u) + c), t = Math.abs((p - Math.floor(p)) * 2 - 1), g = Math.min(1, Math.max(0, 0.55 + 0.75 * Math.sin(T * (u * b - v * a) + c * 3)));
-      z += amp * g * t;
-    }
-    h[y * N + x] = z;
-  }
+  const N = 512, h = new Float32Array(N * N), d = new Uint8Array(N * N * 4);
+  [[7, 5, 0.052], [17, 11, 0.016]].forEach(([nx, ny, amp], o) => {                                    // whole numbers of cells, so the tile repeats
+    const pt = (i, j) => { const a = (i + nx) % nx, b = (j + ny) % ny; return [(i + 0.5 + 0.72 * (hash(a, b, o) - 0.5) + 0.35 * (j % 2)) / nx * N, (j + 0.5 + 0.72 * (hash(a, b, o + 7) - 0.5)) / ny * N, amp * (hash(a, b, o + 13) - 0.5) * 2]; };
+    const tri = (A, B, C) => {
+      const D = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]); if (Math.abs(D) < 1e-6) return;
+      for (let y = Math.floor(Math.min(A[1], B[1], C[1])); y <= Math.max(A[1], B[1], C[1]); y++) for (let x = Math.floor(Math.min(A[0], B[0], C[0])); x <= Math.max(A[0], B[0], C[0]); x++) {
+        const u = ((x - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (y - A[1])) / D, v = ((B[0] - A[0]) * (y - A[1]) - (x - A[0]) * (B[1] - A[1])) / D;
+        if (u >= 0 && v >= 0 && u + v <= 1) lay[((y % N + N) % N) * N + (x % N + N) % N] = A[2] + u * (B[2] - A[2]) + v * (C[2] - A[2]);
+      }
+    };
+    const lay = new Float32Array(N * N);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = pt(i, j), b = pt(i + 1, j), c = pt(i, j + 1), e = pt(i + 1, j + 1); if (hash(i, j, o + 21) < 0.5) { tri(a, b, e); tri(a, e, c); } else { tri(a, b, c); tri(b, e, c); } }
+    for (let i = 0; i < N * N; i++) h[i] += lay[i];
+  });
   const at = (x, y) => h[((y + N) % N) * N + (x + N) % N], c8 = t => Math.max(0, Math.min(255, Math.round(t * 255)));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const o = (y * N + x) * 4, z = at(x, y), sx = (at(x + 1, y) - at(x - 1, y)) * N / 2, sy = (at(x, y + 1) - at(x, y - 1)) * N / 2, bend = (4 * z - at(x + 2, y) - at(x - 2, y) - at(x, y + 2) - at(x, y - 2)) * N / 14;
-    d[o] = c8(sx * 0.13 + 0.5); d[o + 1] = c8(sy * 0.13 + 0.5); d[o + 2] = c8(bend * 0.5 + 0.5); d[o + 3] = 255;
+    const o = (y * N + x) * 4, bend = (4 * at(x, y) - at(x + 2, y) - at(x - 2, y) - at(x, y + 2) - at(x, y - 2)) * N;
+    d[o] = c8((at(x + 1, y) - at(x - 1, y)) * N / 2 * 0.45 + 0.5); d[o + 1] = c8((at(x, y + 1) - at(x, y - 1)) * N / 2 * 0.45 + 0.5); d[o + 2] = c8(bend * 0.16 + 0.5); d[o + 3] = 255;
   }
   tile = new THREE.DataTexture(d, N, N); tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.magFilter = THREE.LinearFilter; tile.minFilter = THREE.LinearMipmapLinearFilter; tile.generateMipmaps = true; tile.anisotropy = 4; tile.needsUpdate = true;
   return tile;
@@ -59,22 +62,28 @@ const SKINS = {
         return mix(vec3(0.52, 0.40, 0.29), vec3(1.0, 0.985, 0.95), smoothstep(0.25, 0.95, e)) * e;
       }`,
     normal: /* glsl */`
-      skSteel = step(vSk.x, -4.0); vec3 skN0 = normal;
+      skSteel = step(vSk.x, -4.0);
       if (skSteel < 0.5) {
-        vec2 tc = vSk / vec2(2.5, 4.6); vec4 cr = texture2D(uSkTile, tc); vec2 s = (cr.rg - 0.5) * 1.35; skLine = (cr.b - 0.5) * 2.0;
-        vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), a = cross(q1, normal), b = cross(normal, q0); vec2 s0 = dFdx(vSk), s1 = dFdy(vSk);
+        vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), fl = cross(q0, q1); normal = normalize(fl) * (dot(fl, vViewPosition) < 0.0 ? -1.0 : 1.0);   // the sheet itself is facets too
+        vec4 cr = texture2D(uSkTile, vSk / vec2(1.55, 2.0)); vec2 s = (cr.rg - 0.5) * 1.9; skLine = (cr.b - 0.5) * 2.0;
+        vec3 a = cross(q1, normal), b = cross(normal, q0); vec2 s0 = dFdx(vSk), s1 = dFdy(vSk);
         vec3 T = a * s0.x + b * s1.x, B = a * s0.y + b * s1.y; float dt = max(dot(T, T), dot(B, B));
         if (dt > 0.0) normal = normalize(normal - (T * s.x + B * s.y) * inversesqrt(dt));
       }`,
     out: /* glsl */`
       vec3 skL = totalDiffuse / max(diffuseColor.rgb, vec3(0.02)); float skG = dot(skL, vec3(0.3, 0.55, 0.15)); skL = min(mix(vec3(skG), skL, 0.55) * 0.80 + 0.14, vec3(1.0));
-      vec3 skV = -normalize(vViewPosition), skE = skRoom(inverseTransformDirection(reflect(skV, normalize(skN0 + normal * 0.6)), viewMatrix));
-      if (skSteel < 0.5) skE = skE * (1.0 + 0.30 * min(skLine, 0.0)) + vec3(0.58, 0.57, 0.54) * smoothstep(0.18, 0.95, skLine);          // only the ridge of a crease is sharp and white
+      vec3 skV = -normalize(vViewPosition), skE = skRoom(inverseTransformDirection(reflect(skV, normal), viewMatrix));
+      if (skSteel < 0.5) {
+        float h = dot(vColor.rgb, vec3(0.34, 0.40, 0.26)), t = 0.92 * h + 0.42 * (skE.g - 0.62) + 0.02; vec3 burn = clamp(vColor.rgb / max(vColor.r, 0.02), 0.0, 1.0);
+        skE = mix(vec3(0.050, 0.062, 0.095), vec3(0.290, 0.310, 0.350), smoothstep(0.20, 0.40, t)); skE = mix(skE, vec3(0.74, 0.75, 0.76), smoothstep(0.70, 0.84, t));
+        skE *= 0.88 + 0.24 * clamp(t, 0.0, 1.0) + 0.45 * min(skLine, 0.0); skE += vec3(0.42) * smoothstep(0.25, 0.80, skLine) * smoothstep(0.15, 0.55, t);
+        outgoingLight = skE * burn * skL * 1.22 + totalSpecular * 0.10;
+      }
       else {
         float sc = smoothstep(0.80, 0.97, skN(vec3(dot(vSkP, vec3(17.0, 5.0, 9.0)), dot(vSkP, vec3(-70.0, 118.0, 30.0)), 3.0))) + smoothstep(0.84, 0.98, skN(vec3(dot(vSkP, vec3(90.0, 40.0, -66.0)), dot(vSkP, vec3(6.0, -12.0, 9.0)), 8.0)));
         skE = mix(skE, vec3(0.62, 0.61, 0.60), 0.25) * (0.80 + 0.30 * skN(vSkP * 9.0)) + vec3(0.30) * min(sc, 1.0) + vec3(0.22) * pow(1.0 - max(dot(normal, -skV), 0.0), 2.0);
       }
-      outgoingLight = diffuseColor.rgb * skL * min(skE * 1.22, vec3(1.5)) + totalSpecular * 0.34 + totalEmissiveRadiance;`,
+      if (skSteel > 0.5) outgoingLight = diffuseColor.rgb * skL * min(skE * 1.22, vec3(1.5)) + totalSpecular * 0.34 + totalEmissiveRadiance;`,
   },
   aotd_spud: {
     pars: NOISE + /* glsl */`float skH1 = 0.0, skFl = 0.0, skPor = 0.0;
@@ -109,9 +118,9 @@ const SKINS = {
   },
   aotd_jelly: {
     uniforms: () => ({ uSkT: time }),
-    pars: NOISE + /* glsl */`uniform float uSkT; const vec3 skBC = vec3(0.0, 2.40, 0.08), skBR = vec3(1.09, 0.64, 1.09);       // her belly (glTF axes)
+    pars: NOISE + /* glsl */`uniform float uSkT; const vec3 skBC = vec3(0.0, 2.40, 0.16), skBR = vec3(1.09, 0.72, 1.09);       // her belly (glTF axes)
       float skWindow(vec3 p, float g) {                        // the window, front and back: an oval whose edge the rolled lip follows. 1 inside, 0 outside, g how soft
-        vec3 q = p - skBC; float az = atan(q.x, abs(q.z)); return smoothstep(1.0 + g, 1.0 - g, length(vec2(az / 1.02, (q.y - 0.02) / 0.345)));
+        vec3 q = p - skBC; float az = atan(q.x, abs(q.z)); return smoothstep(1.0 + g, 1.0 - g, length(vec2(az / 1.02, (q.y - 0.07) / 0.39)));
       }
       vec4 skBits(vec3 p) {                                    // one bubble (or a frond of dill) to a cell: rgb what it adds, a how much it hides
         vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5), r = 0.07 + 0.15 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * r);
@@ -120,19 +129,24 @@ const SKINS = {
         return vec4(0.0);
       }`,
     colour: /* glsl */`if (vSk.x < 0.5) { float n = skN(vSkP * 3.1); diffuseColor.rgb *= 0.82 + 0.36 * n; }`,
-    rough: 'roughnessFactor = vSk.x > 3.5 ? 0.6 : vSk.x > 2.5 ? 0.12 : mix(0.09, 0.50, smoothstep(0.35, 0.75, skN(vSkP * vec3(4.6, 4.6, 2.2) + 7.0)));',
+    rough: 'roughnessFactor = vSk.x > 5.5 ? 0.10 : vSk.x > 3.5 ? 0.6 : vSk.x > 2.5 ? 0.12 : mix(0.09, 0.50, smoothstep(0.35, 0.75, skN(vSkP * vec3(4.6, 4.6, 2.2) + 7.0)));',
     out: /* glsl */`
       float skV = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), skBeat = 1.0 + 0.10 * sin(uSkT * 2.1) + 0.05 * sin(uSkT * 5.3 + 1.0) + max(vSkF, -0.5);
       vec3 skDeep = vec3(0.020, 0.060, 0.004), skMid = vec3(0.30, 0.42, 0.015), skCore = vec3(1.25, 0.98, 0.20);
-      if (vSk.x > 3.5) {                                       // afloat in her: soft light, no shine, and brine between it and you
-        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.50, 2.12, vSkP.y); vec3 lit = diffuseColor.rgb * (0.55 + 0.75 * skV);
+      if (vSk.x > 5.5) {                                       // what has run out on the floor: deep and dark in the middle, thin at the edge, where the light gets through it
+        float r = vSk.y + 0.05 * (skN(vSkP * 7.0) - 0.5), lt = dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33));
+        vec3 c = mix(vec3(0.030, 0.072, 0.008), vec3(0.150, 0.240, 0.018), smoothstep(0.78, 0.94, r) * 0.75 + 0.25 * skN(vSkP * 2.6)); c = mix(c, vec3(0.50, 0.62, 0.09), smoothstep(0.91, 0.965, r) * smoothstep(1.02, 0.975, r));
+        vec4 b = skBits(vSkP * vec3(5.0, 1.0, 5.0)); outgoingLight = (c + b.rgb * 0.12) * (0.35 + 0.75 * min(lt, 1.3)) + totalSpecular * 0.8; diffuseColor.a = mix(0.90, 0.35, smoothstep(0.975, 1.0, vSk.y));
+      } else if (vSk.x > 3.5) {                                       // afloat in her: soft light, no shine, and brine between it and you
+        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.34, 2.02, vSkP.y); vec3 lit = diffuseColor.rgb * (0.55 + 0.75 * skV);
         lit += skCore * 0.20 * pow(1.0 - skV, 2.5) * in_;                                                                    // the light behind comes round the edge
-        lit = mix(lit, lit * vec3(0.62, 0.72, 0.28), in_ * dp); lit = mix(lit, skMid * 1.15 * skBeat, in_ * clamp(0.44 * dp + 0.55 * low, 0.0, 0.72));
+        lit = mix(lit, lit * vec3(0.50, 0.62, 0.24), in_ * dp); lit = mix(lit, skMid * 1.15 * skBeat, in_ * clamp(0.26 * dp + 0.50 * low, 0.0, 0.62));
         outgoingLight = mix(outgoingLight, lit, in_); diffuseColor.a = 1.0;
       } else if (vSk.x > 2.5) {                                // a splash: thin in the middle, thick and bright where it turns away from you
-        float edge = pow(1.0 - skV, 1.6);
-        outgoingLight = mix(skMid * 1.1, vec3(0.86, 0.95, 0.36), clamp(edge + 0.55 * smoothstep(0.35, 0.95, vColor.g), 0.0, 1.0)) * (0.62 + 0.45 * dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33))) + totalSpecular * 1.4;
-        diffuseColor.a = clamp(0.46 + 0.50 * edge + 0.35 * smoothstep(0.45, 0.95, vColor.g), 0.0, 0.94);
+        float edge = pow(1.0 - skV, 1.5), v = vSk.y, lt = 0.45 + 0.60 * min(dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33)), 1.3);
+        vec3 c = mix(vec3(0.085, 0.165, 0.010), vec3(0.230, 0.340, 0.020), clamp(0.35 + 0.65 * v, 0.0, 1.0)); c = mix(c, vec3(0.52, 0.66, 0.10), clamp(0.75 * edge * v + 0.45 * smoothstep(0.80, 1.0, v) * edge, 0.0, 1.0));
+        outgoingLight = c * lt + totalSpecular * 1.1;                                                                         // the same brine as the rest of her
+        diffuseColor.a = smoothstep(0.02, 0.42, v) * clamp(0.50 + 0.38 * smoothstep(0.45, 0.95, v) + 0.35 * edge, 0.0, 0.96);
       } else if (vSk.x > 0.5) {                                // the light itself
         float k = vSk.x > 1.5 ? smoothstep(0.12, 0.95, skV) * (0.38 + 0.85 * smoothstep(0.2, 0.8, skN(vec3(vSkP.xz * 3.4, vSkP.y * 2.2 - uSkT * 0.35)))) * smoothstep(1.75, 0.85, vSkP.y) : pow(skV, 2.1) * (0.80 + 0.40 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3))) * mix(0.55, 1.0, smoothstep(1.95, 2.45, vSkP.y));
         k = clamp(k, 0.0, 1.0); outgoingLight = mix(mix(skDeep, skMid, smoothstep(0.0, 0.42, k)), skCore, smoothstep(0.24, 0.85, k)) * skBeat;
@@ -145,9 +159,9 @@ const SKINS = {
         outgoingLight = outgoingLight * (0.40 + 0.50 * smoothstep(-0.70, 0.75, up.y)) * (1.0 - 0.6 * bits.a) + bits.rgb * dot(totalDiffuse, vec3(0.4)) * skV;
         outgoingLight += vec3(0.62, 0.74, 0.07) * vColor.rgb * skBeat * (0.16 * heart + 0.02) * (0.35 + pow(skV, 2.0));
         outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.40));            // light bends round the edge of her
-        float dn = smoothstep(0.35, 0.62, inverseTransformDirection(normalize(vViewPosition), viewMatrix).y) * skWindow(vSkP, 0.50);          // from high up the glass is seen edge on: there it is lit from within instead
-        float hz = smoothstep(2.52, 2.10, vSkP.y), aw = clamp(0.10 + 0.42 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.55 * (1.0 - skWindow(vSkP, 0.42)) + 0.85 * smoothstep(2.56, 2.74, vSkP.y), 0.0, 0.97);
-        vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.56, 2.74, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.38 * dn; glass += skCore * 0.55 * dn * skBeat;
+        float dn = smoothstep(0.35, 0.62, inverseTransformDirection(normalize(vViewPosition), viewMatrix).y) * skWindow(vSkP, 0.50);          // from high up the glass is seen edge on: there it is clearer, or nobody would see the little ones
+        float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.10 + 0.42 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.55 * (1.0 - skWindow(vSkP, 0.42)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
+        vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.72 * dn;
         outgoingLight = mix(outgoingLight, glass, win); diffuseColor.a = mix(1.0, clamp(aw + dot(rise.rgb, vec3(0.3)), 0.0, 1.0), win);
       }`,
   },
