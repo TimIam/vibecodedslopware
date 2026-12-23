@@ -472,7 +472,7 @@ def net(m, group, p, r, seed, cols, mat, turn=0.0, rise=0.012, d=None, n=2):
     m.later(run)
 
 
-def cabbage(m, o, d, n, L, w, col, bones, arch=0.6, cup=0.45, wave=0.05, tear=(), wide=0.55, tip=0.35, rim=C('#cbe25a'), rib=C('#e2efb0'), seed=1, rows=6, mat='srfw_skin', stalk=0.16, brown=0.0):
+def cabbage(m, o, d, n, L, w, col, bones, arch=0.6, cup=0.45, wave=0.05, tear=(), wide=0.55, tip=0.35, rim=C('#cbe25a'), rib=C('#e2efb0'), seed=1, rows=6, mat='srfw_skin', stalk=0.16, brown=0.0, lite=False):
     """A leaf that was grown: a round outline, a raised midrib, a blade cupped across and bent along, a bright rim, a real tear or two. d runs
     along it, n is the way its face looks; tear: (side, place along it, depth). The back is a cheaper leaf on the same outline."""
     o, d, n = V(o), V(d).normalized(), V(n); n = (n - d * n.dot(d)).normalized(); side = d.cross(n); ph = seed * 1.7; vs = [i / rows for i in range(rows + 1)]; vs = [0.0, 0.1] + vs[1:-1] + [0.93, 1.0]
@@ -487,7 +487,7 @@ def cabbage(m, o, d, n, L, w, col, bones, arch=0.6, cup=0.45, wave=0.05, tear=()
             if x * sg > 0.5 and abs(v - t) < 0.001:
                 ww *= 1 - dp * (ax - 0.5) / 0.5
         return c + side * (x * ww) + nl * (-cup * ww * x * x + wave * w * math.sin(v * 10 + ph + (1.3 if x > 0 else 0)) * ax ** 3 + lift)
-    XS = (-1, -0.8, -0.1, 0, 0.1, 0.8, 1); v, vc = [], []
+    XS = (-1, -0.6, 0, 0.6, 1) if lite else (-1, -0.8, -0.1, 0, 0.1, 0.8, 1); v, vc = [], []
     for j, t in enumerate(vs):
         for x in XS:
             ax = abs(x); v.append(pt(x, t, 0.05 * w if ax < 0.05 else 0.0)); c = mix(dark(col, 0.55), light(col, 0.06), min(1, 0.25 + t * 0.9)); torn = any(x * sg > 0.5 and abs(t - q) < 0.001 for sg, q, _ in tear)
@@ -795,7 +795,7 @@ def mon_spud_brute(m):
     b(m)
     SK = 'srfw_stone_smooth'; BK = 'srfw_bark'; MO = 'srfw_moss'
     TAN = C('#96603a'); TANL = C('#b98650'); TAND = C('#43271a'); RUS = C('#74321f'); VSH = C('#4a2f42'); CORK = C('#c79a66'); BLUSH = C('#8c9a48'); FLESH = C('#fff0a0'); SOIL = C('#38241a'); SOILL = C('#6d4a30'); GRS = C('#6fa53c'); LEAF = C('#3f8a3a'); VIO = C('#a94a98'); ROOT = C('#a8845a'); ROOTL = C('#dcbf8c'); SNAP = C('#fff1cc'); MOSS = C('#5c842c'); SACK = C('#cfa869'); INK = C('#7d2a20'); EYE = C('#ffae2a'); GUM = C('#260a08'); GUML = C('#8a3b3c'); TNG = C('#87332f'); PRED = C('#d0342a'); UMB = C('#7c5d43'); UMBD = C('#52382a'); UMBL = C('#9c7853'); DUST = C('#b0946e'); PATCH = C('#7e4a31')
-    m.noise = 0.05; m.dirt = (C('#4a3626'), 0.9, 0.7); m.alias = {'srfw_bone': SK, 'srfw_skin': SK, 'srfw_leaf': SK, 'srfw_cloth': 'srfw_canvas'}; m.cavity = 0.5
+    m.noise = 0.05; m.dirt = (C('#4a3626'), 0.5, 0.55); m.alias = {'srfw_bone': SK, 'srfw_skin': SK, 'srfw_leaf': SK, 'srfw_cloth': 'srfw_canvas'}; m.cavity = 0.5
     m.bone('body', (0, 0.12, 0.86)); m.bone('chest', (0, 0.1, 1.2), 'body'); m.bone('head', (0, -0.32, 1.58), 'chest'); m.bone('jaw', (0, -0.34, 1.5), 'head')
     stumps(m, (0.3, 0.1, 0.74), (0.37, -0.05, 0.44), (0.38, 0.05, 0.16), 0.5, 0.2)
     for sx, nm in ((1, 'L'), (-1, 'R')):
@@ -876,12 +876,12 @@ def mon_spud_brute(m):
                 pk = np.maximum(sstep(z, 1.35, 1.6) * np.maximum(sstep(np.abs(x), 0.5, 0.75), sstep(y, 0.15, 0.4)), sstep(np.abs(x), 0.85, 0.95) * sstep(z, 0.72, 0.85) * (1 - sstep(z, 1.12, 1.3))); C_ = C_ + (np.array(PATCH) - C_) * (0.72 * pk * sstep(fbm(P_, 1.5, 3, 91) + 0.12, -0.05, 0.2))[:, None]
                 C_ = C_ * (1 - 0.35 * np.exp(-(((x / 0.42) ** 2 + ((z - 1.6) / 0.4) ** 2)) ** 2) * (y < 0))[:, None]          # and shade behind the head, so it stands out
             C_ = C_ + (np.array(BLUSH) - C_) * (0.3 * np.exp(-((np.linalg.norm(P_ - np.array((-0.62, -0.1, 1.85)), axis=1) / 0.42) ** 2)) * (0.75 + 0.5 * f_))[:, None]
-            C_ = C_ + (np.array(VSH) - C_) * ((0.6 if head else 0.42) * sstep(-up + 0.3 * n, 0.0, 0.8))[:, None]          # and violet underneath
+            C_ = C_ + (np.array(VSH) - C_) * ((0.6 if head else 0.24) * sstep(-up + 0.3 * n, 0.0, 0.8))[:, None]          # and violet underneath
             C_ = C_ + (np.array(TAND if head else UMBD) - C_) * (0.6 * sstep(vnoise(P_, 9, 40), 0.42, 0.66))[:, None]
             ds = sstep(up + 0.55 * n + 0.25 * vnoise(P_, 11, 61), 0.35, 0.95) * np.maximum(sstep(z, 1.5, 1.8), np.maximum(0.9 * (np.abs(x) > 0.8) * (z < 0.95), 0.55 * (z < 0.3))); C_ = C_ + (np.array(DUST) - C_) * (0.72 * ds)[:, None]          # dry soil dust on shoulders, brow, knuckles and toes
             if not head:          # under the peel it is pale too, so nothing dark can show through when the shoulder works
                 C_ = C_ + (np.array(C('#d3bd84')) - C_) * (1 - sstep(dpath(P_), 0.1, 0.15))[:, None]
-            hi = sstep(P_[:, 2], 1.72, 2.05) * sstep(P_[:, 1], -0.25, 0.1); lo = 1 - sstep(P_[:, 2] + 0.16 * vnoise(P_, 5, 50) + 0.08 * vnoise(P_, 14, 51), 0.35, 0.8); return C_ + (np.array(SOIL) - C_) * np.maximum(0.7 * hi * (not head), 0.62 * lo)[:, None]          # earth on its back, earth to its knees
+            hi = sstep(P_[:, 2], 1.72, 2.05) * sstep(P_[:, 1], -0.25, 0.1); lo = 1 - sstep(P_[:, 2] + 0.16 * vnoise(P_, 5, 50) + 0.08 * vnoise(P_, 14, 51), 0.25, 0.7) * (np.abs(P_[:, 0]) < 0.72); C_ = C_ if head else C_ * (1 + 0.3 * np.maximum(sstep(np.abs(x), 0.7, 0.95), 1 - sstep(z, 0.6, 0.85)))[:, None]; return C_ + (np.array(SOIL) - C_) * np.maximum(0.7 * hi * (not head), 0.42 * lo)[:, None]          # earth on its back, earth to its knees
         return fn
 
     def gob(x_, y0, z0, up):          # the inside of the mouth: whatever is behind the lips and faces the other lip
@@ -1176,7 +1176,7 @@ def mon_sproutling_guard(m):
         if abs((a - AB + 180) % 360 - 180) > 40:
             rivet(m, MS @ V((0.385 * math.cos(rad(a)), 0.385 * math.sin(rad(a)), dome(0.385) + 0.004)), SN, 0.02, C('#c99a3e'), 'shield', mat=TIN, k=6)
     for i, (a, L) in enumerate(((-16, 0.2), (0, 0.26), (17, 0.2))):                    # its own little leaves at the top
-        d = MS.to_3x3() @ V((math.sin(rad(a)), math.cos(rad(a)), 0)); leaf3(m, MS @ V((0.0, 0.42, 0.0)), d, MS.to_3x3() @ V((1, 0, 0)), L * 1.25, 0.06, LEAFL if i == 1 else LEAF, ['shield'], curl=0.15, seed=i, rib=RIB, stalk=0.3, nu=2, nv=5)
+        d = MS.to_3x3() @ V((math.sin(rad(a)), math.cos(rad(a)), 0)); cabbage(m, MS @ V((0.0, 0.42, 0.012 * (i == 1))), d, SN, L * 1.15, (0.052, 0.062, 0.05)[i], LEAFL if i == 1 else LEAF, ['shield'], arch=(0.7, -0.5, 0.9)[i], cup=0.5, wave=0.12, wide=0.62, seed=i, rows=3, stalk=0.2, lite=True)
     # ---- the lance: a carrot as long as its bearer, green end behind, gripped by the stalks
     p0 = GH + LD * 0.13; Lc = 1.22; rr = lambda u: 0.128 * (1 - u) ** 0.72 + 0.004
     rnd = random.Random(4); prof = [(0, -0.01), (0.07, -0.015), (0.115, 0.008)]
@@ -1195,8 +1195,8 @@ def mon_sproutling_guard(m):
         m.torus(GH + LD * h, 0.047, 0.017, TW, 'lance', rot=frame_zy(LD, s1), mat='srfw_canvas', n=8, m=3)
     m.bone('frond', GH - LD * 0.2, 'lance')
     for i in range(5):                                                  # carrot tops trailing off the butt
-        a = i * math.tau / 5; d = (-LD * (0.95 if i % 2 else 0.75) + (s1 * math.cos(a) + s2 * math.sin(a)) * 0.5).normalized(); L = 0.36 + 0.07 * (i % 3)
-        leaf3(m, GH - LD * 0.17, d, d.cross(V((0.2, 0.3, 1))), L, 0.075, (LEAFL, LEAF, mix(LEAF, LEAFL, 0.4))[i % 3], ['frond'], curl=0.35, wave=0.03, seed=i + 9, rib=RIB, stalk=0.34, notch=0.2, nu=2, nv=5)
+        a = i * math.tau / 5; d = (-LD * (0.95 if i % 2 else 0.75) + (s1 * math.cos(a) + s2 * math.sin(a)) * 0.36).normalized(); L = 0.38 + 0.07 * (i % 3)
+        cabbage(m, GH - LD * 0.17, d, s1 * math.cos(a) + s2 * math.sin(a), L, 0.066, dark((LEAFL, LEAF, mix(LEAF, LEAFL, 0.4))[i % 3], 0.75), ['frond'], arch=-0.8, cup=0.4, wave=0.14, wide=0.62, seed=i + 9, rows=4, stalk=0.2, lite=True)
 
     # ---------------------------------------------------------------- motion
     RV = lambda x, y=0, z=0: R(x * 0.16, y, z)
