@@ -9,7 +9,7 @@
 //   aotd_jelly   glowing brine: lit from inside, bubbles and dill in it. UV0.x says what a vertex is: 0 her skin (with a window in
 //                the belly, front and back), 1 the glow seen through it (shells turned inside out), 2 brine behind the seams of a
 //                barrel, 3 a splash (UV0.y 0 its foot, dark, .. 1 the tips), 4 what floats inside her: the deeper in, the more brine is
-//                over it, 6 what has run out on the floor (UV0.y 1 at its edge).
+//                over it (4 + 0.9 x how far round from its face, UV0.y how high up it, 2 ink, 3 as painted), 6 what has run out on the floor (UV0.y 1 at its edge).
 import * as THREE from 'three';
 
 const time = { get value() { return performance.now() / 1000 % 3600; } };
@@ -131,7 +131,7 @@ const SKINS = {
     uniforms: () => ({ uSkT: time }),
     pars: NOISE + /* glsl */`uniform float uSkT; const vec3 skBC = vec3(0.0, 2.40, 0.16), skBR = vec3(1.09, 0.72, 1.09);       // her belly (glTF axes)
       float skWindow(vec3 p, float g) {                        // the window, front and back: an oval whose edge the rolled lip follows. 1 inside, 0 outside, g how soft
-        vec3 q = p - skBC; float az = atan(q.x, abs(q.z)); return smoothstep(1.0 + g, 1.0 - g, length(vec2(az / 1.02, (q.y - 0.07) / 0.39)));
+        vec3 q = p - skBC; float az = atan(q.x, abs(q.z)); return smoothstep(1.0 + g, 1.0 - g, length(vec2(az / 1.46, (q.y - 0.07) / 0.41)));
       }
       float skWart(vec3 p) {                                   // a pickle's warts, in clusters on her shoulders, arms and cheeks: how high they stand
         float in_ = smoothstep(0.43, 0.53, skN(p * 1.9 + 23.0)) * smoothstep(2.05, 2.30, p.y) * smoothstep(0.42, 0.62, length(p.xz)); if (in_ < 0.01) return 0.0;
@@ -139,13 +139,23 @@ const SKINS = {
         float d = length(f) / sz; return in_ * step(h, 0.72) * sz * 3.0 * smoothstep(1.0, 0.15, d);
       }
       float skWarty = 0.0;
+      vec2 skSeed(vec3 p) {                                    // a cucumber's seed hanging in the brine, each its own way up, here and there: x the seed, y the dark round it
+        vec3 q = p * 4.6 + 11.0, i = floor(q), f = fract(q) - 0.5; float h = skH(i + 0.5), a = h * 47.0; if (h > 0.45) return vec2(0.0);
+        f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * 0.45; f.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * f.xy; float d = length(f * vec3(8.5, 3.6, 3.0)); return vec2(smoothstep(1.0, 0.72, d), smoothstep(1.9, 0.9, d));
+      }
       vec4 skBits(vec3 p) {                                    // one bubble (or a frond of dill) to a cell: rgb what it adds, a how much it hides
         vec3 i = floor(p), f = fract(p) - 0.5; float h = skH(i + 0.5), r = 0.07 + 0.15 * fract(h * 7.3); f -= (vec3(fract(h * 13.1), fract(h * 31.7), fract(h * 57.3)) - 0.5) * (1.0 - 2.0 * r);
         if (h < 0.42) { float d = length(f) / r; return vec4(vec3(0.72, 0.85, 0.30) * (smoothstep(0.66, 0.9, d) * smoothstep(1.06, 0.94, d) * 0.22 + smoothstep(0.34, 0.1, length(f / r - vec3(-0.35, 0.45, 0.35)))), 0.0); }
         if (h > 0.80) { float a = h * 60.0, x = f.x * cos(a) + f.y * sin(a), y = -f.x * sin(a) + f.y * cos(a); return vec4(0.0, 0.0, 0.0, smoothstep(0.075, 0.03, abs(y + 0.05 * sin(x * 24.0)) + 0.25 * abs(f.z)) * smoothstep(0.34, 0.25, abs(x))); }
         return vec4(0.0);
       }`,
-    colour: /* glsl */`if (vSk.x < 0.5) { float n = skN(vSkP * 3.1); diffuseColor.rgb *= 0.82 + 0.36 * n; skWarty = skWart(vSkP) * (1.0 - skWindow(vSkP, 0.45)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(0.10, 0.11, 0.015), smoothstep(0.25, 0.75, skWarty)); }`,
+    colour: /* glsl */`if (vSk.x < 0.5) { float n = skN(vSkP * 3.1); diffuseColor.rgb *= 0.82 + 0.36 * n; skWarty = skWart(vSkP) * (1.0 - skWindow(vSkP, 0.45)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + vec3(0.10, 0.11, 0.015), smoothstep(0.25, 0.75, skWarty)); }
+      else if (vSk.x > 3.5 && vSk.x < 5.5) {                   // a gherkin: bottle green, pale stripes running up from its blossom end and breaking up, warts
+        if (vSk.y > 2.5) diffuseColor.rgb = vColor.rgb / max(max(vColor.r, vColor.g), 0.05) * 0.92; else if (vSk.y > 1.5) diffuseColor.rgb = vec3(0.012, 0.010, 0.006);
+        else { float a = (vSk.x - 4.0) / 0.9 * 3.14159, n = skN(vSkP * 9.0), st = smoothstep(0.30, 0.95, cos(a * 6.0 + 1.6 * (skN(vSkP * 4.0) - 0.5))) * smoothstep(0.42, -0.20, vSk.y + 0.5 * (n - 0.5));
+          diffuseColor.rgb = mix(vec3(0.026, 0.105, 0.016), vec3(0.055, 0.170, 0.026), n); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.250, 0.410, 0.075), 0.62 * st + 0.35 * smoothstep(-0.30, -0.50, vSk.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.170, 0.310, 0.055), step(0.7, vSk.y) * 0.9 + 0.7 * smoothstep(0.70, 0.80, skN(vSkP * 30.0)) * step(vSk.y, 0.7)); }
+      }`,
     rough: 'roughnessFactor = vSk.x > 5.5 ? 0.10 : vSk.x > 3.5 ? 0.6 : vSk.x > 2.5 ? 0.12 : mix(0.10, 0.66, smoothstep(0.36, 0.60, 0.65 * skN(vSkP * vec3(3.0, 3.0, 1.7) + 7.0) + 0.35 * skN(vSkP * 8.0) + 0.25 * smoothstep(0.1, 0.5, skWarty)));',
     normal: /* glsl */`
       if (vSk.x < 0.5) {
@@ -160,15 +170,16 @@ const SKINS = {
         vec3 c = mix(vec3(0.030, 0.072, 0.008), vec3(0.150, 0.240, 0.018), smoothstep(0.78, 0.94, r) * 0.75 + 0.25 * skN(vSkP * 2.6)); c = mix(c, vec3(0.50, 0.62, 0.09), smoothstep(0.91, 0.965, r) * smoothstep(1.02, 0.975, r));
         vec4 b = skBits(vSkP * vec3(5.0, 1.0, 5.0)); outgoingLight = (c + b.rgb * 0.12) * (0.35 + 0.75 * min(lt, 1.3)) + min(totalSpecular * 0.45, vec3(0.5)); diffuseColor.a = mix(1.0, 0.35, smoothstep(0.975, 1.0, vSk.y));
       } else if (vSk.x > 3.5) {                                       // afloat in her: soft light, no shine, and brine between it and you
-        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.34, 2.02, vSkP.y); float lum = dot(vColor.rgb, vec3(0.3, 0.55, 0.15)); vec3 lit = diffuseColor.rgb * mix(0.26 + 0.26 * skV, 1.30, smoothstep(0.30, 0.70, lum));      // dark against the glow, and only their eyes are white
-        lit = mix(lit, lit * vec3(0.62, 0.74, 0.34), in_ * dp); lit = mix(lit, skMid * 0.9 * skBeat, in_ * clamp(0.03 * dp + 0.16 * low, 0.0, 0.20) * (1.0 - smoothstep(0.30, 0.70, lum)));
-        lit += skCore * 0.75 * smoothstep(0.42, 0.12, skV) * (1.0 - smoothstep(0.30, 0.70, lum)) * in_ * skBeat;                  // the light behind comes round the edge in a thin line
+        float in_ = 1.0 - clamp(vSkF, 0.0, 1.0), e = length((vSkP - skBC) / skBR), dp = clamp((0.98 - e) / 0.55, 0.0, 1.0), low = smoothstep(2.30, 2.02, vSkP.y), skin = step(vSk.y, 1.5); vec3 up = inverseTransformDirection(normal, viewMatrix);
+        vec3 lit = diffuseColor.rgb * mix(1.0, (0.62 + 0.55 * skV) * (0.85 + 0.45 * up.y), skin);                                   // mid green against the glow; their eyes are white
+        lit = mix(lit, lit * vec3(0.80, 0.88, 0.50), in_ * dp); lit = mix(lit, skMid * 1.1 * skBeat, in_ * (0.10 * dp + 0.20 * low) * skin);
+        lit += skCore * vec3(0.55, 0.62, 0.40) * smoothstep(0.55, 0.10, skV) * skin * in_ * skBeat;                  // the light behind comes round the edge
         outgoingLight = mix(outgoingLight, lit, in_); diffuseColor.a = 1.0;
       } else if (vSk.x > 2.5) {                                // a splash: as thick and deep a green as she is, bright only along the rim and in the fingers it throws
         float edge = pow(1.0 - skV, 1.5), v = vSk.y, top = smoothstep(0.62, 0.92, v + 0.10 * (skN(vSkP * 9.0) - 0.5)), lt = 0.45 + 0.60 * min(dot(totalDiffuse / max(diffuseColor.rgb, vec3(0.05)), vec3(0.33)), 1.3);
-        vec3 c = mix(vec3(0.018, 0.052, 0.005), vec3(0.070, 0.140, 0.010), smoothstep(0.10, 0.65, v)); c = mix(c, vec3(0.52, 0.68, 0.09), clamp(0.80 * top + 0.26 * edge * v, 0.0, 1.0));
+        vec3 c = mix(vec3(0.052, 0.105, 0.010), vec3(0.085, 0.165, 0.012), smoothstep(0.05, 0.55, v)); c = mix(c, vec3(0.40, 0.55, 0.06), clamp(0.80 * top + 0.26 * edge * v, 0.0, 1.0));
         outgoingLight = c * lt + totalSpecular * 1.1;                                                                         // the same brine as the rest of her
-        diffuseColor.a = smoothstep(-0.05, 0.05, v) * clamp(0.80 + 0.12 * top + 0.25 * edge, 0.0, 0.97);
+        diffuseColor.a = 1.0;
       } else if (vSk.x > 0.5) {                                // the light itself
         float k = vSk.x > 1.5 ? smoothstep(0.12, 0.95, skV) * (0.38 + 0.85 * smoothstep(0.2, 0.8, skN(vec3(vSkP.xz * 3.4, vSkP.y * 2.2 - uSkT * 0.35)))) * smoothstep(1.75, 0.85, vSkP.y) : pow(skV, 2.1) * (0.80 + 0.40 * skN(vec3(vSkP.xz * 2.0, vSkP.y * 2.0 - uSkT * 0.3))) * mix(0.55, 1.0, smoothstep(1.95, 2.45, vSkP.y));
         k = clamp(k, 0.0, 1.0); outgoingLight = mix(mix(skDeep, skMid, smoothstep(0.0, 0.42, k)), skCore, smoothstep(0.24, 0.85, k)) * skBeat;
@@ -178,14 +189,18 @@ const SKINS = {
         vec3 up = inverseTransformDirection(normal, viewMatrix); float win = skWindow(vSkP, 0.10) * step(0.78, length((vSkP - skBC) / skBR)) * step(length((vSkP - skBC) / skBR), 1.22), rim = skWindow(vSkP, 0.34);
         vec4 bits = skBits(vSkP * 4.3), rise = skBits(vSkP * vec3(5.2, 5.2, 5.2) - vec3(0.0, uSkT * 0.9, 0.0));
         float heart = smoothstep(1.35, 0.25, distance(vSkP, skBC));                               // how near the glowing belly this bit of her is
-        outgoingLight = outgoingLight * (0.40 + 0.50 * smoothstep(-0.70, 0.75, up.y)) * (1.0 - 0.6 * bits.a) + bits.rgb * dot(totalDiffuse, vec3(0.4)) * skV;
+        outgoingLight = (outgoingLight - max(totalSpecular - vec3(0.9), vec3(0.0))) * (0.40 + 0.50 * smoothstep(-0.70, 0.75, up.y)) * (1.0 - 0.22 * bits.a) + bits.rgb * dot(totalDiffuse, vec3(0.4)) * skV;
         outgoingLight += vec3(0.62, 0.74, 0.07) * vColor.rgb * skBeat * (0.16 * heart + 0.02) * (0.35 + pow(skV, 2.0));
         outgoingLight += vec3(0.50, 0.68, 0.10) * pow(1.0 - skV, 3.0) * dot(totalDiffuse, vec3(0.40));            // light bends round the edge of her
         float dn = smoothstep(0.35, 0.62, inverseTransformDirection(normalize(vViewPosition), viewMatrix).y) * skWindow(vSkP, 0.50);          // from high up the glass is seen edge on: there it is clearer, or nobody would see the little ones
         float hz = smoothstep(2.40, 2.04, vSkP.y), aw = clamp(0.035 + 0.17 * hz * (0.6 + 0.6 * skN(vec3(vSkP.xz * 3.0, vSkP.y * 4.0 - uSkT * 0.12))) + 0.75 * pow(1.0 - skV, 1.5) + 0.85 * (1.0 - skWindow(vSkP, 0.46)) + 0.60 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 0.97);
-        vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + totalSpecular * 0.9 + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.80 * dn * skWindow(vSkP, 0.30);
+        vec3 glass = mix(mix(skMid * 0.95, skDeep * 1.6, clamp(pow(1.0 - skV, 1.2) + 0.75 * (1.0 - skWindow(vSkP, 0.42)) + 0.35 * smoothstep(2.78, 2.96, vSkP.y), 0.0, 1.0)), skCore * 0.62, 0.30 * hz * skV) * skBeat + min(totalSpecular * 0.9, vec3(0.45)) + rise.rgb * 0.55 * skV; aw *= 1.0 - 0.80 * dn * skWindow(vSkP, 0.30);
+        float limb = smoothstep(0.98, 1.22, abs(vSkP.x)) * smoothstep(1.92, 2.05, vSkP.y); vec2 sd = skSeed(vSkP) * limb;                      // her arms are the same brine: seeds and bubbles hang in them, and no light gets to their undersides
+        outgoingLight *= mix(1.0, 0.26 + 0.86 * smoothstep(-0.70, 0.45, up.y), limb); vec4 bub = skBits(vSkP * 6.1 - vec3(0.0, uSkT * 0.12, 0.0)); outgoingLight += bub.rgb * 0.55 * limb * skV;
+        outgoingLight = mix(outgoingLight * (1.0 - 0.45 * sd.y * skV), vec3(0.30, 0.36, 0.075) * (0.35 + 0.65 * smoothstep(-0.6, 0.6, up.y)), 0.75 * sd.x * smoothstep(0.15, 0.55, skV));
         outgoingLight = mix(outgoingLight, glass, win); diffuseColor.a = mix(1.0, clamp(aw + dot(rise.rgb, vec3(0.3)), 0.0, 1.0), win);
-      }`,
+      }
+      outgoingLight = min(max(outgoingLight, vec3(0.004, 0.012, 0.0)), vec3(6.0)); diffuseColor.a = min(max(diffuseColor.a, 0.0), 1.0);          // (a point where corners cancel out has no normal: max of nothing and a number is the number, or one such pixel blooms into a white star)`,
   },
 };
 const after = (s, chunk, add) => add ? s.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`) : s;
