@@ -84,6 +84,28 @@ def reach(m, p, nm, T, k=1.0, pole=(0, 0.3, -1)):
     Ra = (Rc @ (el - sh)).rotation_difference(E - S).to_matrix() @ Rc; Rf = (Ra @ (wr - el)).rotation_difference(W - E).to_matrix() @ Ra
     _set(p, A, (Rc.inverted() @ Ra).to_quaternion(), k); _set(p, F, (Ra.inverted() @ Rf).to_quaternion(), k)
 
+MLC.SURF['skin9'] = (0.72, 0)                                                   # a puffball's skin: the library's skin, cracked into cells by js/mon-glow.js
+
+
+class Crowned(Blob):
+    """A Blob with a second ball grown into the top of it: at() finds the outer of the two."""
+    def __init__(self, c, r, rot, c2, r2):
+        super().__init__(c, r, rot); self.c2 = V(c2); self.r2 = V(r2)
+
+    def at(self, az, el, out=0.0):
+        p, n = Blob.at(self, az, el); d = p - self.c; q = lambda v: V((v.x / self.r2.x, v.y / self.r2.y, v.z / self.r2.z)); o, e = q(self.c - self.c2), q(d); A_, B_, C_ = e.dot(e), o.dot(e), o.dot(o) - 1; D_ = B_ * B_ - A_ * C_
+        if D_ > 0:
+            t = (-B_ + math.sqrt(D_)) / A_
+            if t > 1:
+                p = self.c + d * t; k = q(p - self.c2); n = V((k.x / self.r2.x, k.y / self.r2.y, k.z / self.r2.z)).normalized()
+        return p + n * out, n
+
+
+def toward(H, d):
+    """The az and el (for H.at) that lie in the world direction d from the middle of the head."""
+    q = H.R.transposed() @ V(d); u = V((q.x / H.r.x, q.y / H.r.y, q.z / H.r.z)).normalized(); return math.degrees(math.atan2(u.x, -u.y)), math.degrees(math.asin(max(-1, min(1, u.z))))
+
+
 rad = math.radians
 BR = (('F', 0), ('L', 90), ('B', 180), ('R', -90))
 
@@ -568,12 +590,14 @@ def boss_puffball_choir(m):
     The soprano is always sharp. When all three hold the note the light comes up out of their throats."""
     PUF = C('#ffe6bc'); PUFL = C('#fff4d6'); PUFD = C('#a98a72'); CROWN = C('#a8794e'); SPINE_ = C('#dcc6a0'); LIP = C('#b4566a'); LIPD = C('#7c2440'); DARK = C('#24101a'); TONG = C('#e8788c'); CHEEK = C('#f0907e'); TOOTH_ = C('#fbf4e0')
     ROBE = C('#a81c3c'); ROBEL = C('#dc3c50'); ROBED = C('#4c0c28'); COTTA = C('#f6f0e2'); COTTAD = C('#b9a7b0'); GOLDC = C('#f2b838'); STOLE = C('#5a2c8e'); PAPER = C('#f8f0dc'); INK = C('#3a1a34'); GLOW = C('#ffb43c'); WOOD = C('#7a3f22')
-    m.dirt = C('#3c2430'); m.dirt_h = 0.3; m.hue = 0.07; m.edge = 0.35; m.ao = 0.44; m.cool = (0.92, 0.78, 0.84)
+    m.dirt = C('#3c2430'); m.dirt_h = 0.3; m.hue = 0.07; m.edge = 0.35; m.ao = 0.52; m.cool = (0.96, 0.84, 0.88)
     #        centre               radii               tilt           neck foot        mouth (azimuth, elevation, half width, half height)
-    HS = [(V((-0.52, -0.10, 1.40)), V((0.50, 0.46, 0.45)), (-40, -3, 0), V((-0.24, 0.0, 1.00)), (0, -13, 26, 20)),
-          (V((0.83, -0.16, 1.39)), V((0.36, 0.34, 0.345)), (-33, 6, 26), V((0.42, 0.0, 1.00)), (0, -12, 20, 23)),
-          (V((-0.30, 0.58, 2.64)), V((0.27, 0.26, 0.28)), (-31, 2, -12), V((0.0, 0.14, 1.05)), (0, -12, 24, 30))]
-    B = [Blob(c, r, t) for c, r, t, _, _ in HS]
+    HS = [(V((-0.52, -0.10, 1.40)), V((0.49, 0.45, 0.44)), (-29, -3, 0), V((-0.24, 0.0, 1.00)), (0, -21, 25, 20)),
+          (V((0.83, -0.16, 1.40)), V((0.37, 0.35, 0.36)), (-27, 5, 3), V((0.42, 0.0, 1.00)), (0, -12, 20, 23)),
+          (V((-0.28, 0.56, 2.68)), V((0.32, 0.31, 0.33)), (-20, 2, -8), V((0.0, 0.14, 1.05)), (0, -13, 24, 28))]
+    EYES = (16, 24, 27)                                                       # how high the eyes sit
+    CR_ = (HS[0][0] + V((-0.01, 0.06, 0.25)), V((0.43, 0.38, 0.44))); B = [Crowned(HS[0][0], HS[0][1], HS[0][2], *CR_)] + [Blob(c, r, t) for c, r, t, _, _ in HS[1:]]      # the bass is ripe: a dome over the face
+    PORE = [toward(B[0], (-0.03, -0.10, 1)), (180, 74), (180, 74)]             # where the breath gets out
     THR = []                                                                  # a throat a head: the middle of the lips, straight out of them, how deep it goes
     for h_, (c, r, t, nf, mo) in zip(B, HS):
         a_ = h_.at(0, mo[1])[0]; THR.append((a_, (a_ - c).normalized(), 2.75 * r.x * math.sin(rad(mo[2]))))
@@ -585,7 +609,7 @@ def boss_puffball_choir(m):
         if i == 2:
             m.bone('n2a', nf + V((0, 0, 0.10)), 'chest'); m.bone('n2b', (-0.10, 0.54, 1.62), 'n2a')
         m.bone('h%d' % i, nk, 'chest' if i < 2 else 'n2b'); m.bone('j%d' % i, B[i].at(0, -10, -r.y * 0.75)[0], 'h%d' % i)
-        m.bone('g%d' % i, THR[i][0] - THR[i][1] * THR[i][2] * 0.95, 'h%d' % i); m.bone('p%d' % i, B[i].at(0, 90, -0.02)[0], 'h%d' % i); m.bone('f%d' % i, c, 'h%d' % i); EYEL = (31, 24, 30)[i]; m.bone('e%d' % i, B[i].at(0, 22)[0], 'h%d' % i); m.bone('t%d' % i, B[i].at(0, mo[1] - mo[3] * 0.8, -0.14 * r.x / 0.36)[0], 'j%d' % i)
+        m.bone('g%d' % i, THR[i][0] - THR[i][1] * THR[i][2] * 0.95, 'h%d' % i); m.bone('p%d' % i, B[i].at(*PORE[i], -0.02)[0], 'h%d' % i); m.bone('f%d' % i, c, 'h%d' % i); EYEL = EYES[i]; m.bone('e%d' % i, B[i].at(0, 22)[0], 'h%d' % i); m.bone('t%d' % i, B[i].at(0, mo[1] - mo[3] * 0.8, -0.14 * r.x / 0.36)[0], 'j%d' % i)
         for sx, sd in ((1, 'L'), (-1, 'R')):
             if i != 1:
                 m.bone('y%d%s' % (i, sd), B[i].at(sx * 25, EYEL, -0.025 * r.x / 0.36)[0], 'e%d' % i)
@@ -596,7 +620,7 @@ def boss_puffball_choir(m):
     SH = {1: V((0.42, -0.02, 0.98)), -1: V((-0.42, -0.02, 0.98))}; EL = {1: V((0.98, -0.18, 0.76)), -1: V((-0.94, -0.10, 0.84))}; WR = {1: V((0.86, -0.64, 0.82)), -1: V((-1.20, -0.44, 1.02))}
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.bone('arm' + nm, SH[sx], 'chest'); m.bone('fore' + nm, EL[sx], 'arm' + nm); m.bone('hand' + nm, WR[sx], 'fore' + nm); m.bone('slv' + nm, EL[sx].lerp(WR[sx], 0.75) + V((0, 0, -0.08)), 'fore' + nm)
-    m.bone('book', WR[1] + V((-0.10, -0.12, 0.04)), 'handL'); m.bone('stole', (0.05, -0.58, 0.80), 'coF'); m.bone('tag', (-0.70, -0.44, 0.60), 'skR')
+    m.bone('book', WR[1] + V((-0.10, -0.12, 0.04)), 'handL'); m.bone('stole', (0.05, -0.58, 0.80), 'coF'); m.bone('tag', (-0.70, -0.44, 0.62), 'skR'); m.bone('pf0', B[0].at(*PORE[0], 0.03)[0], 'h0')
     for nm in ('spA', 'spB', 'spC'):
         m.bone(nm, (0, 0, 1.55))
     RTS = {'rtL': 60, 'rtR': -60, 'rtB': 180}; m.cuts = {}
@@ -609,50 +633,57 @@ def boss_puffball_choir(m):
         print('MON way', [round(x, 2) for x in (b_.x, b_.z, -b_.y)], round(d_ * 0.95, 3))
     for i in range(3):
         m.bone('n%d' % i, MO[i])                                              # one big note a voice, that leaves by the mouth
-    BABY = ((-60, 1.02, 0.21), (98, 1.06, 0.15), (166, 1.02, 0.22))
+    BABY = ((-120, 1.36, 0.21), (118, 1.34, 0.17), (-9, 1.36, 0.17))            # where no root swings: beside the groups of feet, and out in front
     for i, (az, r, s) in enumerate(BABY):
         m.bone('b%d' % i, dirz(az) * r)
 
-    # ---- three heads, each in its own colours: bass mustard going to moss under him, alto cream and rose, soprano lilac to mint
-    def ruff_(rc, RM, N, r0, r1, A, rise, bone, glow=lambda q: 0.0, ns=8, nv=2):      # a starched ruff: figure-of-eight pleats, dark down in the folds
-        def fn(u, v):
-            a = u * math.tau; ph = a * N; f = smooth(0.0, 0.7, v); rr = r0 + (r1 - r0) * v; b = a - 0.13 * f * math.tau / N * math.sin(2 * ph); return rc + RM @ V((rr * math.sin(b), -rr * math.cos(b), A * f * math.sin(ph) + rise * v))
-        def col(u, v):
-            s = abs(math.sin(u * math.tau * N)); return mix(mix(mix(C('#5a3a58'), COTTAD, 0.5 * v), COTTA, smooth(0.25, 1.0, s) * smooth(0.10, 0.65, v)), (1.0, 0.50, 0.16), glow(fn(u, v)) * (0.35 + 0.65 * s))
-        pc = m.sheet(fn, N * ns, nv, 0.012, col, mat='cloth', bone=bone, closed=True); return oneside(pc, lambda c, n: n.z > 0) if nv == 1 else pc
+    # ---- three heads, each in its own colours: bass cream going to olive under him, alto cream and rose, soprano lilac to mint
+    def ruff_(rc, RM, N, r0, r1, A, rise, bone, glow=lambda q: 0.0, ns=6, th=0.040, ROWS=((0.0, 1), (0.52, 1), (0.96, 1), (0.96, -1), (0.40, -1))):      # a starched ruff: one solid ring from the neck to the hem, thrown into figure-of-eight pleats
+        NR = len(ROWS); n_ = N * ns; vs, cs, fs = [], [], []
+        for x, sd in ROWS:
+            for q in range(n_):
+                a = math.tau * q / n_; ph = a * N; f = smooth(0.0, 0.75, x); b = a - 0.075 * f * math.tau / N * math.sin(2 * ph); rr = r0 + (r1 - r0) * x; w_ = math.sin(ph); z = A * f * w_ + rise * x + sd * (0.85 * th * (1 - f) + 0.5 * th * f)
+                p = rc + RM @ V((rr * math.sin(b), -rr * math.cos(b), z)); vs.append(p); u = w_ * sd                 # u: 1 on the crest of a fold, -1 down in it
+                c = mix(C('#b08a7c'), C('#f8ecd2'), smooth(-0.95, 0.15, u)); c = mix(c, C('#8e6a66'), 0.75 * smooth(0.45, 0.0, x)); c = mix(c, C('#fff6de'), 0.9 * smooth(0.90, 0.96, x)); cs.append(mix(c, (1.0, 0.50, 0.16), glow(p) * (0.45 + 0.35 * u)))
+        for j in range(NR - 1):
+            for q in range(n_):
+                fs.append([j * n_ + q, (j + 1) * n_ + q, (j + 1) * n_ + (q + 1) % n_, j * n_ + (q + 1) % n_])
+        a0, a1, a2 = (vs[i] for i in fs[0][:3]); fs = fs if (a1 - a0).cross(a2 - a1).dot(RM @ V((0, 0, 1))) > 0 else [f[::-1] for f in fs]
+        pc = dict(v=vs, f=fs, col=COTTA, bone=bone, mat='cloth', fuse=None, thr=180, tint=0.0, vc=cs); m.pieces.append(pc); return pc
     HOT = (1.0, 0.36, 0.07); PLUM = C('#7e3a5c'); PLUMD = C('#3a1630')
     #       body               light              shade (cool)       underside          top               spine tip          spine root
-    PAL = [(C('#d2a43c'), C('#f4dc80'), C('#4c4a48'), C('#7c8a34'), C('#7a5a22'), C('#c8a868'), C('#3a1c14')),
+    PAL = [(C('#f2dca6'), C('#fff6d8'), C('#7a6c40'), C('#bdb262'), C('#c09a5e'), C('#fff0c8'), C('#7a4c2c')),
            (C('#f6cfae'), C('#fff0dc'), C('#6c4a68'), C('#d8687e'), C('#e07c86'), C('#fff2e4'), C('#8a2e4c')),
            (C('#c4a6ee'), C('#eee0ff'), C('#54458a'), C('#8a68c8'), C('#9fe6c4'), C('#eafff2'), C('#4a3490'))]
     for i, (c, r, t, nf, mo) in enumerate(HS):
-        H = B[i]; h, g = 'h%d' % i, 'H%d' % i; k = r.x / 0.36; az0, me, mw, mh = mo; R1 = H.R; BASE, LITE, SHADE_, UNDER, TOP, TIP, ROOT = PAL[i]; EYEL = (31, 24, 30)[i]
+        H = B[i]; h, g = 'h%d' % i, 'H%d' % i; k = r.x / 0.36; az0, me, mw, mh = mo; R1 = H.R; BASE, LITE, SHADE_, UNDER, TOP, TIP, ROOT = PAL[i]; EYEL = EYES[i]
         loc = lambda p, H=H: (lambda q: V((q.x / H.r.x, q.y / H.r.y, q.z / H.r.z)))(H.R.transposed() @ (V(p) - H.c))
         def mouthd(p, loc=loc, me=me, mw=mw, mh=mh):                          # 0 in the middle of the mouth, 1 on the lips; also azimuth and elevation
             q = loc(p); az = math.degrees(math.atan2(q.x, -q.y)); el = math.degrees(math.asin(max(-1, min(1, q.z / max(1e-6, q.length))))); return math.hypot(az / mw, (el - me) / mh), az, el
         up = R1 @ V((0, 0, 1))
-        pcs = [m.ell(c, r, BASE, h, rot=H.rot, fuse=g, mat='skin', sub=3)]
+        pcs = [m.ell(c, r, BASE, h, rot=H.rot, fuse=g, mat='skin9', sub=3)]
         for sx in (1, -1):                                                    # singer's cheeks
-            pcs.append(m.ell(H.at(sx * (mw + 27), me + 10, -0.03 * k)[0], (0.10 * k, 0.085 * k, 0.09 * k), BASE, h, fuse=g, mat='skin'))
-        pcs.append(m.ell(H.at(0, me - mh - 12, -0.05 * k)[0], (0.15 * k, 0.09 * k, 0.07 * k), BASE, h, fuse=g, mat='skin'))
-        if i == 0:                                                            # jowls
+            pcs.append(m.ell(H.at(sx * (mw + 27), me + 10, -0.03 * k)[0], (0.10 * k, 0.085 * k, 0.09 * k), BASE, h, fuse=g, mat='skin9'))
+        pcs.append(m.ell(H.at(0, me - mh - 12, -0.05 * k)[0], (0.12 * k, 0.07 * k, 0.05 * k), BASE, h, fuse=g, mat='skin9'))
+        if i == 0:                                                            # the dome he has ripened into, and what is left of his jowls
+            pcs.append(m.ell(CR_[0], CR_[1], BASE, h, fuse=g, mat='skin9', sub=3))
             for sx in (1, -1):
-                pcs.append(m.ell(H.at(sx * 52, -44, -0.03 * k)[0], (0.13 * k, 0.12 * k, 0.12 * k), BASE, h, fuse=g, mat='skin'))
+                pcs.append(m.ell(H.at(sx * 50, -40, -0.055 * k)[0], (0.09 * k, 0.085 * k, 0.085 * k), BASE, h, fuse=g, mat='skin9'))
         def skinc(p, loc=loc, i=i, md=mouthd, c0=BASE, c1=LITE, c2=SHADE_, c3=UNDER, c4=TOP, k0=k ** 0.5):
             q = loc(p); d, az, el = md(p); n = nz(p, 4.5 / k0, i * 7)
             a = mix(c0, c1, 0.85 * smooth(0.0, 0.75, q.z + 0.12 * n)); a = mix(a, c3, 0.85 * smooth(0.15, -0.55, q.z + 0.30 * n)); a = mix(a, c2, 0.85 * smooth(-0.50, -0.95, q.z))
             a = mix(a, c4, 0.80 * smooth(0.10, 0.42, nz(p, 7 / k0, i + 3)) * smooth(-0.55, 0.25, q.y + 0.4 * q.z)); a = mix(a, c4, 0.9 * smooth(0.62, 0.95, q.z + 0.10 * n))      # blotched on the crown and the nape
-            a = mix(a, (C('#43401c'), C('#8a4a5c'), C('#5a4aa0'))[i], (0.80, 0.45, 0.35)[i] * smooth(0.05, 0.72, q.y + 0.15 * n))      # the back of the head goes dark, so the face is what you see
-            return mix(mix(a, C('#ff8a4a'), 0.24 * smooth(2.6, 1.3, d)), HOT, 0.80 * smooth(1.42, 1.0, d) * (1.0 if el < me else 0.75)) if q.y < 0 else a                                                                      # the light of the note on lips, chin and cheeks
+            a = mix(a, (C('#8a7438'), C('#a85c70'), C('#7a68c0'))[i], (0.70, 0.45, 0.35)[i] * smooth(0.10, 0.80, q.y + 0.15 * n))      # the back of the head goes dark, so the face is what you see
+            return mix(mix(a, C('#ff9a58'), 0.22 * smooth(2.0, 1.2, d)), HOT, 0.66 * smooth(1.40, 1.0, d) * (0.85 if el < me else 1.0)) if q.y < 0 else a                                                                      # the light of the note on lips, chin and cheeks
         m.shade(pcs, skinc)
         def hw(p, md=mouthd, h=h, i=i, me=me, mw=mw, loc=loc):                 # below the middle of the mouth the skin belongs to the jaw; what lies deep inside the head does not move
             d, az, el = md(p); w = smooth(me + 9, me - 13, el) * smooth(mw + 52, mw + 2, abs(az)) * smooth(-82, -52, el) * smooth(0.60, 0.88, loc(p).length)
             return {h: 1 - w, 'j%d' % i: w}
         m.skin(pcs, hw)
-        PATCH = (172, 4)
+        PATCH = (172, 4); PP = H.at(*PORE[i], 0.0)
         def torn(p, md=mouthd):
             _, az, el = md(p); return math.hypot(((az - PATCH[0] + 180) % 360 - 180) / 23, (el - PATCH[1]) / 19)
-        def dent(p, n, k=k, loc=loc, i=i, md=mouthd, torn=torn, EYEL=EYEL):
+        def dent(p, n, k=k, loc=loc, i=i, md=mouthd, torn=torn, EYEL=EYEL, PP=PP):
             q = loc(p); d, az, el = md(p); o = 0.006 * nz(p, 8, i)
             if q.y < 0:
                 o -= 0.05 * k * (1 - smooth(0.95, 1.25, d))
@@ -660,10 +691,12 @@ def boss_puffball_choir(m):
                     o -= 0.030 * k * (1 - smooth(0.5, 1.2, math.hypot((az - sx * 25) / 15, (el - EYEL) / 13)))
             elif i == 0:
                 e = torn(p); o += 0.030 * smooth(1.5, 1.05, e) - 0.115 * (1 - smooth(0.72, 1.02, e + 0.10 * nz(p, 9)))
+            if i == 0:
+                o -= 0.085 * (1 - smooth(0.55, 1.05, (p - PP[0]).length / 0.105)); o += 0.018 * smooth(1.9, 1.1, (p - PP[0]).length / 0.105)
             return o
-        m.disp(g, dent); m.share[g] = (1880, 1340, 980)[i]; m.voxel = dict(m.voxel or {}, **{g: 0.021 * k ** 0.6})
+        m.disp(g, dent); m.share[g] = (1780, 1180, 1000)[i]; m.voxel = dict(m.voxel or {}, **{g: 0.021 * k ** 0.6})
         for sx in (1, -1):
-            m.paint(H.at(sx * (mw + 28), me + 10, 0.03)[0], 0.12 * k, (CHEEK if i else C('#d8603c'), g), 0.75, hard=0.2); m.paint(H.at(sx * 25, EYEL)[0], (0.095 * k, 0.09 * k, 0.085 * k), (mix(SHADE_, PLUM, 0.6), g), 0.75, hard=0.3)
+            m.paint(H.at(sx * (mw + 28), me + 10, 0.03)[0], 0.12 * k, (CHEEK if i else C('#e08a5e'), g), 0.75 if i else 0.60, hard=0.2); m.paint(H.at(sx * 25, EYEL)[0], (0.095 * k, 0.09 * k, 0.085 * k), (mix(SHADE_, PLUM, 0.6), g), 0.75, hard=0.3)
         ring = lambda th, s=1.0, o=0.02, me=me, mw=mw, mh=mh, H=H, k=k: H.at(mw * s * math.cos(rad(th)), me + mh * s * math.sin(rad(th)), o * k)[0]
         lipc = lambda p, md=mouthd, LIPi=(LIP, C('#c85a78'), C('#a8488c'))[i]: mix(LIPi, HOT, 0.95 * smooth(0.99, 0.82, md(p)[0]))      # lit from inside
         def onto(p, md=mouthd, ring=ring, me=me, mw=mw, mh=mh):
@@ -681,7 +714,7 @@ def boss_puffball_choir(m):
         m.pieces.append(dict(v=lv, f=[[a * NB + b, a * NB + (b + 1) % NB, ((a + 1) % NA) * NB + (b + 1) % NB, ((a + 1) % NA) * NB + b] for a in range(NA) for b in range(NB)], col=LIPi, bone=h, mat='skin', fuse=None, thr=180, tint=0.0, cf=lipc, wf=hw))
         # the throat, a passage half as long again as it is wide: maroon behind the lips, red, orange, and the note itself, small and nearly white, at the far end.
         # Only that end rides on g, so a louder note is a bigger light a long way down and the dark ring in front of it stays
-        N = 15; MC_, AX_, DP = THR[i]; RN = [(1.02, 0.0, (0.115, 0.006, 0.016), 0), (0.96, 0.13, (0.080, 0.004, 0.013), 0), (0.88, 0.30, (0.15, 0.007, 0.016), 0), (0.80, 0.50, (0.46, 0.028, 0.012), 0), (0.70, 0.72, (0.94, 0.18, 0.014), 0), (0.52, 0.88, (1.0, 0.50, 0.05), 1), (0.32, 0.96, (1.0, 0.92, 0.46), 1)]; NR = len(RN)
+        N = 15; MC_, AX_, DP = THR[i]; RN = [(1.02, 0.0, (0.115, 0.006, 0.016), 0), (0.96, 0.13, (0.080, 0.004, 0.013), 0), (0.88, 0.28, (0.26, 0.012, 0.014), 0), (0.80, 0.46, (0.70, 0.070, 0.012), 0), (0.70, 0.66, (1.0, 0.24, 0.018), 0), (0.52, 0.88, (1.0, 0.50, 0.05), 1), (0.32, 0.96, (1.0, 0.92, 0.46), 1)]; NR = len(RN)
         def wall(th, s, o, ring=ring, MC_=MC_, AX_=AX_, DP=DP):
             q = ring(th, 1.0, 0.0) - MC_; a = q.dot(AX_); return MC_ + (q - AX_ * a) * s + AX_ * (a * (1 - smooth(0.0, 0.5, o)) - DP * o)
         vs = [wall(360 * q / N, s, o) for s, o, _, _ in RN for q in range(N)] + [MC_ - AX_ * DP]; fs = [[a * N + q, a * N + (q + 1) % N, (a + 1) * N + (q + 1) % N, (a + 1) * N + q] for a in range(NR - 1) for q in range(N)] + [[(NR - 1) * N + q, (NR - 1) * N + (q + 1) % N, NR * N] for q in range(N)]
@@ -697,6 +730,9 @@ def boss_puffball_choir(m):
         TEETH = (((-0.46, 1, 0.070, 0.074), (0.34, 1, 0.080, 0.052), (0.10, -1, 0.074, 0.070)), ((-0.42, 1, 0.055, 0.055), (0.42, 1, 0.055, 0.050)), ((-0.5, 1, 0.030, 0.034), (0.0, 1, 0.034, 0.040), (0.5, 1, 0.030, 0.030)))[i]
         for s, side, tw, thh in TEETH:
             el_ = me + side * mh * (0.93 - 0.42 * s * s); p, n = H.at(mw * s, el_, 0.0); m.shade(m.skin(m.box(p - up * side * thh * 0.42, (tw, 0.026, thh), TOOTH_, h, rot=basis(up, R1 @ V((1, 0, 0)).lerp(V((1, s * 0.6, 0)), 0.6)), bevel=0.010, mat='skin', taper=None), (lambda p_, a={(h if side > 0 else 'j%d' % i): 1.0}: a)), tooth)
+        def wart(p, n, R_, L, sk, root, tip, bone, turn, lean=V((0, 0, 0)), NS=5):      # a pyramid on a dark foot
+            M = basis(n, V((1, 0, 0))) @ _rotm((0, 0, turn)); an = [math.tau * w / NS for w in range(NS)]; ax = (n + lean).normalized()
+            m.pieces.append(dict(v=[p + M @ V((R_ * 1.55 * math.cos(w), R_ * 1.55 * math.sin(w), -0.008)) for w in an] + [p + M @ V((R_ * 0.92 * math.cos(w), R_ * 0.92 * math.sin(w), L * 0.24)) for w in an] + [p + ax * L], f=[[a, (a + 1) % NS, NS + (a + 1) % NS, NS + a] for a in range(NS)] + [[NS + a, NS + (a + 1) % NS, 2 * NS] for a in range(NS)], col=tip, bone=bone, mat='skin', fuse=None, thr=180 if NS > 5 else 62, tint=0.0, vc=[mix(sk, root, 0.70)] * NS + [mix(sk, tip, 0.35)] * NS + [tip]))
         for sx, sd in ((1, 'L'), (-1, 'R')):                                 # eyes
             E = lambda da, de, o=0.0, sx=sx, H=H, EYEL=EYEL: H.at(sx * (25 + da), EYEL + de, o)[0]
             if i == 1:                                                       # lost in it: painted lids, long lashes
@@ -706,7 +742,7 @@ def boss_puffball_choir(m):
                     b = E(-4 + 8 * q, -10 + 2.5 * q, 0.036); m.cone(b, b + (b - H.c).normalized() * 0.034 + V((sx * 0.020 * q, 0, -0.026)), 0.010, 0, DARK, 'e1', n=4, mat='skin')
                 m.rope([E(-13, 21, 0.02), E(0, 27, 0.03), E(14, 21, 0.02)], [0.008, 0.017, 0.006], ROOT, w='e1', mat='skin', n=5, sub=2)
             else:
-                p, n = H.at(sx * 25, EYEL, (-0.012 if i == 0 else -0.02) * k); er = (0.122 if i == 0 else 0.112) * k; look = (n * 0.35 + V((-sx * 0.03, -1.0, 0.36 if i == 0 else 0.42))).normalized(); yb = 'y%d%s' % (i, sd)
+                p, n = H.at(sx * 25, EYEL, (-0.034 if i == 0 else -0.02) * k); er = (0.108 if i == 0 else 0.112) * k; look = (n * 0.35 + V((-sx * 0.03, -1.0, 0.36 if i == 0 else 0.42))).normalized(); yb = 'y%d%s' % (i, sd)
                 m.ball(p, er, C('#fff6dc'), yb, mat='skin', sub=2)
                 a0, a1 = (37, 21) if i == 0 else (40, 22); dome = lambda R, A, col, er=er, p=p, look=look, yb=yb: m.lathe([(er * R * math.sin(rad(a)), er * R * math.cos(rad(a))) for a in A], col, yb, base=p, axis=look, n=14, thr=180, mat='skin'); IR = (C('#d8781c'), None, C('#3ab898'))[i]
                 m.shade(dome(1.025, (a0, a0 * 0.8, a1 * 0.9), IR), lambda q, p=p, look=look, er=er, a0=a0, IR=IR: mix(dark(IR, 0.35), IR, smooth(math.cos(rad(a0)), math.cos(rad(a0 * 0.8)), (q - p).dot(look) / (er * 1.025)))); dome(1.045, (a1, a1 * 0.5, 0), C('#0c0508'))
@@ -714,27 +750,45 @@ def boss_puffball_choir(m):
                 if i == 0:                                                   # the bass has sung this before
                     ax = V((-sx * 0.12, 1.05, 0.95)).normalized(); LR = er * 1.09; m.shade(m.lathe([(LR * 0.96, -0.010), (LR * 1.06, 0.004), (LR * 0.99, 0.34 * LR), (0.70 * LR, 0.74 * LR), (0, 1.02 * LR)], PLUM, 'l0' + sd, base=p, axis=ax, n=13, thr=180, mat='skin'), lambda q, p=p, ax=ax, LR=LR: mix(C('#8a5a24'), C('#e0b050'), smooth(0.03, 0.30, (q - p).dot(ax) / LR)))
                     if sx > 0:                                               # and one brow for the two of them, like a moustache put on in the wrong place
-                        m.rope([H.at(a_, e_, o_ * k)[0] for a_, e_, o_ in ((-62, 28, 0.055), (-45, 47, 0.095), (-26, 54, 0.090), (-9, 47, 0.080), (0, 42, 0.070), (9, 47, 0.080), (26, 54, 0.090), (45, 47, 0.095), (62, 28, 0.055))], [0.010, 0.046, 0.062, 0.056, 0.048, 0.056, 0.062, 0.046, 0.010], C('#2a0f22'), w='e0', mat='skin', n=7, sub=2)
+                        for s_ in (1, -1):
+                            m.rope([H.at(s_ * a_, EYEL + e_, o_ * k)[0] for a_, e_, o_ in ((8, 15, 0.03), (18, 21, 0.045), (33, 21, 0.045), (47, 11, 0.02))], [0.020, 0.036, 0.034, 0.012], C('#8a5630'), w='e0', mat='skin', n=6, sub=2)
+                        for q_, (a_, e_, z_) in enumerate(((-43, 15.5, 1.0), (-31, 21.8, 1.2), (-19, 21, 1.15), (-9, 15.8, .9), (9, 15.8, .9), (19, 21, 1.15), (31, 21.8, 1.2), (43, 15.5, 1.0))):      # ... of the same warts as the rest of him, only darker
+                            wart(*H.at(a_, EYEL + e_, 0.060 * k), 0.044 * z_, 0.062 * z_, C('#8a5630'), C('#6a3c20'), C('#e8c080'), 'e0', q_ * 37, up * 0.35)
                 else:
                     m.rope([E(-14, 30, 0.01), E(-2, 39, 0.02), E(14, 33, 0.01)], [0.006, 0.014, 0.005], ROOT, w='e2', mat='skin', n=5, sub=2)
         # spines: thick on the crown and the nape, in clumps, dark where they leave the skin and pale at the point
-        n_ = (118, 84, 68)[i]; rs = random.Random(40 + i)
+        if i == 0:                                                            # the bass wears them like a coat: big on the dome, down over the temples, gone by the cheeks
+            n_ = 250; rs = random.Random(40)
+            for q in range(n_):
+                z = 1 - 1.72 * (q + 0.5) / n_; aw = q * 2.39996 + rs.uniform(-0.10, 0.10); rr = math.sqrt(max(0, 1 - z * z)); d = V((rr * math.sin(aw), -rr * math.cos(aw), z)); az, el = toward(H, d); p, n = H.at(az, el, -0.004)
+                face = smooth(0.35, -0.35, d.y); g_ = smooth(-0.80, 0.10, z) * (1 - face) + smooth(0.30, 0.74, z) * face
+                eyes = min((p - H.at(sx * 25, EYEL)[0]).length for sx in (1, -1)); brow = min((p - H.at(a_, EYEL + e_)[0]).length for a_, e_ in ((-46, 12), (-33, 21), (-18, 21), (-8, 15), (8, 15), (18, 21), (33, 21), (46, 12)))
+                if g_ < 0.12 or eyes < 0.19 or brow < 0.10 or (p - PP[0]).length < 0.17 or torn(p) < 1.45 or (p - H.at(-122, 26)[0]).length < 0.19:
+                    continue
+                g_ *= rs.uniform(0.78, 1.20) * (0.80 + 0.30 * smooth(0.45, 0.95, z)); wart(p, n, 0.036 * (0.45 + 0.55 * g_), 0.078 * g_, skinc(p), ROOT, mix(TIP, C('#d8b878'), 0.5 * rs.random() + 0.3 * smooth(0.0, 0.8, d.y)), h, q * 47, V((0, 0.16, 0.22)))
+        n_ = (0, 84, 76)[i]; rs = random.Random(40 + i)
         for q in range(n_):
             f = (q + 0.5) / n_; el = math.degrees(math.asin(0.985 - 1.40 * f)); az = (q * 137.508 + 180) % 360 - 180 + rs.uniform(-7, 7)
             if el > 79 or not ((abs(az) > 128 and el > -30) or (el > 44 and abs(az) > 62) or el > 66) or nz(H.at(az, el)[0], 4.2 / k ** 0.5, 60 + i) < -0.10:
                 continue
-            p, n = H.at(az, el, -0.004)
-            if i == 0 and torn(p) < 1.45:
-                continue
-            clump = smooth(-0.25, 0.35, nz(p, 5.5 / k ** 0.5, 60 + i)); crest = smooth(28, -4, abs(az) - 150) * smooth(-35, 20, el) if i == 2 else 0
-            g_ = (0.50 + 0.55 * smooth(-20, 65, el) + 0.35 * smooth(120, 175, abs(az)) + 0.8 * crest) * (0.55 + 0.75 * clump) * rs.uniform(0.85, 1.25) * 1.25 * k ** 0.7; L = 0.082 * g_; R_ = 0.024 * (0.55 + 0.45 * g_) * k ** 0.4; ax = (n + up * 0.30 + R1 @ V((0, 0.35, 0))).normalized(); M = basis(n, V((1, 0, 0))) @ _rotm((0, 0, q * 47))
-            NS = 6; an = [math.tau * w / NS for w in range(NS)]
-            vs = [p + M @ V((R_ * 2.0 * math.cos(w), R_ * 2.0 * math.sin(w), -0.005)) for w in an] + [p + M @ V((R_ * 0.98 * math.cos(w), R_ * 0.98 * math.sin(w), R_ * 0.62)) for w in an] + [p + ax * L]
-            sk = skinc(p); m.pieces.append(dict(v=vs, f=[[a, (a + 1) % NS, NS + (a + 1) % NS, NS + a] for a in range(NS)] + [[NS + a, NS + (a + 1) % NS, 2 * NS] for a in range(NS)], col=TIP, bone=h, mat='skin', fuse=None, thr=180, tint=0.0, vc=[mix(sk, ROOT, 0.15)] * NS + [ROOT] * NS + [TIP]))
+            p, n = H.at(az, el, -0.004); clump = smooth(-0.25, 0.35, nz(p, 5.5 / k ** 0.5, 60 + i)); crest = smooth(28, -4, abs(az) - 150) * smooth(-35, 20, el) if i == 2 else 0
+            g_ = (0.50 + 0.55 * smooth(-20, 65, el) + 0.35 * smooth(120, 175, abs(az)) + 0.8 * crest) * (0.55 + 0.75 * clump) * rs.uniform(0.85, 1.25) * 1.25 * k ** 0.7
+            wart(p, n, 0.025 * (0.55 + 0.45 * g_) * k ** 0.4, 0.082 * g_, skinc(p), ROOT, TIP, h, q * 47, up * 0.30 + R1 @ V((0, 0.35, 0)), NS=6 if crest > 0.3 else 5)
         # the pore the breath leaves by, small, back among the spines
-        pc, pn = H.at(180, 74, -0.006 * k); PM = basis(pn, V((1, 0, 0))); pr = 0.050 * k
-        flare(m.lathe([(pr, -0.012 * k), (pr * 0.55, -0.004 * k), (0, 0.004 * k)], FLK, 'p%d' % i, base=pc, axis=pn, n=8, thr=180, mat='flare'), lambda p, o=pc, r=pr: mix((1.0, 0.62, 0.16), (0.55, 0.09, 0.02), smooth(0.3 * r, r, (p - o).length)))
-        for q in range(7):                                                   # its torn lip
+        pc, pn = H.at(*PORE[i], (-0.045 if i == 0 else -0.006) * k); PM = basis(pn, V((1, 0, 0))); pr = 0.050 * k
+        flare(m.lathe([(pr, -0.012 * k), (pr * 0.55, -0.004 * k), (0, 0.004 * k)], FLK, 'p%d' % i, base=pc, axis=pn, n=8, thr=180, mat='flare'), lambda p, o=pc, r=pr: mix((1.0, 0.62, 0.16), (0.40, 0.05, 0.012), smooth(0.2 * r, 0.9 * r, (p - o).length)))
+        if i == 0:                                                           # torn open like a star when he ripened: seven thick flaps curling back from a black hole, and a breath of spores over it
+            m.paint(PP[0], (0.125, 0.125, 0.125), (C('#160a08'), g), 1.0, hard=0.72); p0 = PP[0]
+            for q in range(7):
+                a = math.tau * q / 7 + 0.35; L_ = (1.0, 0.72, 1.12, 0.85, 1.05, 0.70, 0.94)[q]; w1 = 0.42; ds = lambda da, a=a: PM @ V((math.cos(a + da), math.sin(a + da), 0)); r_ = 0.092
+                pt = [(p0 + ds(-w1) * r_, 0.0), (p0 + ds(w1) * r_, 0.0), (p0 + ds(w1 * 0.72) * (r_ * 1.22) + pn * 0.055 * L_, 0.5), (p0 + ds(-w1 * 0.72) * (r_ * 1.22) + pn * 0.055 * L_, 0.5), (p0 + ds(0.16) * (r_ * 1.62 + 0.012 * L_) + pn * 0.078 * L_, 0.9), (p0 + ds(-0.10) * (r_ * 1.95 + 0.030 * L_) + pn * 0.066 * L_, 1.0)]
+                ins = [v for v, _ in pt]; mid = ds(0.0); out = [v + mid * 0.020 * (1.35 - w) - pn * 0.030 * (1.15 - w) for v, w in pt]; fi = [[0, 1, 2, 3], [3, 2, 4], [3, 4, 5]]; nr_ = (ins[1] - ins[0]).cross(ins[2] - ins[1]).dot(pn - mid) > 0; fi = fi if nr_ else [f[::-1] for f in fi]
+                rim = [(1, 2), (2, 4), (4, 5), (5, 3), (3, 0)]; fr = [[x, x + 6, y + 6, y] for x, y in rim]; fr = fr if not nr_ else [f[::-1] for f in fr]
+                m.pieces.append(dict(v=ins + out, f=fi + [[v + 6 for v in f[::-1]] for f in fi] + fr, col=BASE, bone=h, mat='skin', fuse=None, thr=70, tint=0.0, vc=[C('#3a1c12')] * 2 + [C('#a8744a')] * 2 + [C('#ecd2a0'), C('#fff0cc')] + [TOP] * 2 + [BASE] * 2 + [LITE, C('#fff0cc')]))
+            rs = random.Random(9)
+            for q in range(9):
+                a = q * 2.4; rr = 0.030 + 0.012 * q; z = 0.03 + 0.036 * q; s_ = 0.017 + 0.013 * ((q * 5) % 7) / 7; c_ = p0 + PM @ V((rr * math.cos(a), rr * math.sin(a), 0)) + V((0, 0, z)); flare(m.lathe([(0, -s_), (0.8 * s_, -0.45 * s_), (0.95 * s_, 0.25 * s_), (0.5 * s_, 0.85 * s_), (0, s_)], FLK, 'pf0', base=c_, n=7, thr=180, mat='flare'), lambda p, c_=c_, s_=s_: mix((0.22, 0.10, 0.03), (0.72, 0.46, 0.17), smooth(-s_, s_, p.z - c_.z)))
+        for q in range(7 if i else 0):                                       # its torn lip
             a = math.tau * q / 7 + i; d = PM @ V((math.cos(a), math.sin(a), 0)); s = PM @ V((-math.sin(a), math.cos(a), 0)); b = pc + d * pr * 1.02; hh = (0.055 + 0.025 * (q % 2)) * k
             m.pieces.append(dict(v=[b - s * pr * 0.56, b + s * pr * 0.56, b + d * 0.035 * k + pn * hh, b + d * 0.05 * k - pn * 0.03 * k], f=[[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]], col=BASE, bone=h, mat='skin', fuse=None, thr=60, tint=0.0, vc=[ROOT, ROOT, TIP, TOP]))
         for q in range((6, 5, 4)[i]):                                         # spore vents behind the ears: a raised dark rim, a little light down inside
@@ -758,11 +812,27 @@ def boss_puffball_choir(m):
         if i < 2:
             q = m.tube([nb, nf + V((0, 0, 0.06)), NK[i] + V((0, 0, 0.10)) * k], [nr * 1.25, nr, nr * 1.1], PUFD, 'chest', fuse='n', mat='skin', n=10); m.skin(q, chain([(nb, 'chest'), (nf, 'chest'), (NK[i], h)]))
         else:
-            q = m.tube([nb, nf + V((0, 0, 0.12)), V((-0.04, 0.46, 1.46)), V((-0.18, 0.63, 1.90)), NK[i] + V((0, 0, 0.07))], [nr * 1.6, nr * 1.05, nr * 0.86, nr * 0.86, nr * 1.05], PUFD, 'chest', fuse='n', mat='skin', n=10); m.skin(q, chain([(nb, 'chest'), (nf + V((0, 0, 0.1)), 'n2a'), (V((-0.10, 0.54, 1.62)), 'n2b'), (NK[2], 'h2')]))
-        m.shade(q, lambda p, a=mix(SHADE_, PUFD, 0.35), b=mix(BASE, PUF, 0.25): mix(a, b, smooth(0.15, 0.6, 0.5 + 0.5 * math.sin(p.z * 44))))
-        ax = (up * 0.45 + V((0, 0, 1))).normalized(); rc = NK[i] - V((0, 0, 0.030)) * k; RM = basis(ax, V((1, 0, 0))); N = (10, 9, 7)[i]; r0, r1 = nr * 1.02, nr * 1.02 + (0.21, 0.17, 0.13)[i]
-        ruff_(rc, RM, N, r0, r1, 0.066 * k, 0.05 * k, h, lambda q, M0=MO[i], k=k: 0.72 * smooth(0.50, 0.20, (q - M0).length / k ** 0.6))
-    m.share['n'] = 540; m.voxel['n'] = 0.026
+            SP = [nb, nf + V((0, 0, 0.16)), V((-0.04, 0.46, 1.46)), V((-0.17, 0.61, 1.90)), NK[i] + V((0, 0, 0.07))]; WN = chain([(nb, 'chest'), (nf + V((0, 0, 0.1)), 'n2a'), (V((-0.10, 0.54, 1.62)), 'n2b'), (NK[2], 'h2')])
+            def spn(t):
+                x = max(0.0, min(0.9999, t)) * 4; j = int(x); f = x - j; q0, q1, q2, q3 = SP[max(0, j - 1)], SP[j], SP[j + 1], SP[min(4, j + 2)]; return 0.5 * ((2 * q1) + (q2 - q0) * f + (2 * q0 - 5 * q1 + 4 * q2 - q3) * f * f + (3 * q1 - q0 - 3 * q2 + q3) * f ** 3)
+            def onst(a, t, r):
+                tn_ = (spn(t + 0.02) - spn(t - 0.02)).normalized(); x = V((1, 0, 0)); x = (x - tn_ * x.dot(tn_)).normalized(); y = tn_.cross(x); return spn(t) + x * (r * math.sin(a)) - y * (r * math.cos(a))
+            fib = lambda a, t: math.sin(6 * a + 1.6 * math.sin(4.2 * t + a) + 2 * t)      # the fibres of a stalk, running up it and never quite straight
+            rst = lambda t: lerps([(0, .250), (.16, .205), (.30, .150), (.50, .120), (.72, .108), (.90, .112), (1, .135)], t)
+            q = m.sheet(lambda u, v: onst(u * math.tau, v, rst(v) * (1 + 0.10 * fib(u * math.tau, v))), 24, 13, 0.004, lambda u, v: mix(mix(mix(C('#4a2f52'), C('#8d74b4'), smooth(0.05, 0.50, v)), C('#dccaf2'), smooth(0.45, 1.0, v)), C('#46305e'), (0.62 - 0.22 * v) * smooth(0.25, -0.9, fib(u * math.tau, v))), mat='skin', bone='n2a', closed=True)
+            AXN = [spn(j / 24) for j in range(25)]; q['f'] = [f for f in q['f'] if (lambda c, n: n.dot(c - min(AXN, key=lambda s_: (s_ - c).length)) > 0)(sum((q['v'][j] for j in f), V((0, 0, 0))) / 4, (q['v'][f[2]] - q['v'][f[0]]).cross(q['v'][f[3]] - q['v'][f[1]]))]; m.skin(q, WN)
+            T1 = 0.70                                                         # the ring its cap left a third of the way down, torn and hanging
+            def ann(u, v):
+                a = u * math.tau; jag = 0.5 + 0.5 * math.sin(a * 5 + 1.3) * math.sin(a * 3 + 0.4); tn_ = (spn(T1 + 0.02) - spn(T1 - 0.02)).normalized(); return onst(a, T1, rst(T1) * 0.9 + 0.150 * v ** 0.8 + 0.012 * math.sin(7 * a) * v) - tn_ * ((0.060 + 0.075 * jag) * v ** 1.6 - 0.020)
+            m.skin(m.sheet(ann, 22, 3, 0.012, lambda u, v: mix(C('#6a4e8c'), C('#f2e6ff'), smooth(0.1, 0.8, v)) if v < 0.99 else C('#5a3a5e'), mat='skin', bone='n2b', closed=True), WN)
+            def volva(u, v):                                                  # and the bag it broke out of at the bottom
+                a = u * math.tau; j_ = abs(math.sin(a * 3.5 + 0.5)) ** 0.7; c_ = V((nf.x, nf.y + 0.03, 1.02)); r_ = 0.235 + 0.055 * v + 0.020 * math.sin(a * 7) * v; return c_ + V((r_ * math.sin(a), -r_ * math.cos(a), 0.02 + (0.10 + 0.15 * j_) * v))
+            m.sheet(volva, 21, 1, 0.022, lambda u, v: mix(C('#a8927c'), C('#f2e2c4'), v) if v < 0.99 else C('#8a6248'), mat='skin', bone='chest', closed=True)
+        if i < 2:
+          m.shade(q, lambda p, a=mix(SHADE_, PUFD, 0.35), b=mix(BASE, PUF, 0.25): mix(a, b, smooth(0.15, 0.6, 0.5 + 0.5 * math.sin(p.z * 44))))
+        ax = (up * 0.45 + V((0, 0, 1))).normalized(); rc = NK[i] - V((0, 0, 0.030)) * k; RM = basis(ax, V((1, 0, 0))); N = (12, 11, 10)[i]; r0, r1 = nr * 0.86, nr * 1.02 + (0.23, 0.185, 0.165)[i]
+        ruff_(rc, RM, N, r0, r1, 0.060 * k, 0.05 * k, h, lambda q, M0=MO[i], k=k: 0.72 * smooth(0.50, 0.20, (q - M0).length / k ** 0.6))
+    m.share['n'] = 300; m.voxel['n'] = 0.026
 
     # ---- one gown for the three of them
     SKW = lambda p: quad(p, 'sk', 0.40, 0.80, 'body', (0, 0.02, 0)) if p.z < 0.74 else {'chest': smooth(0.74, 0.96, p.z), 'body': 1 - smooth(0.74, 0.96, p.z)}
@@ -785,7 +855,7 @@ def boss_puffball_choir(m):
         m_ = smooth(-0.02, 0.22, nz(p, 4.3, 21)) * smooth(0.62, 0.84, v); c = mix(c, MOLD, (0.55 if band else 0.90) * m_)
         return mix(c, WET, 0.75 * smooth(0.88, 1.0, v + 0.05 * nz(p, 6, 2)))
     out_ = lambda c, n: n.x * c.x + n.y * c.y > 0
-    m.skin(oneside(m.sheet(gown, 72, 12, 0.03, gownc, mat='cloth', bone='body', closed=True), lambda c, n: out_(c, n) and c.z < 0.80 or c.z < 0.26), SKW)
+    m.skin(oneside(m.sheet(gown, 63, 12, 0.03, gownc, mat='cloth', bone='body', closed=True), lambda c, n: out_(c, n) and c.z < 0.80 or c.z < 0.26), SKW)
     COW = lambda p: quad(p, 'co', 0.42, 0.70, 'chest')
     CROW = (-.02, 0, .12, .25, .40, .55, .70, .84, .930, .935, 1.0)
     def cotta_(a, v, o=0.0):
@@ -797,7 +867,7 @@ def boss_puffball_choir(m):
         bk = smooth(0.25, -0.35, math.cos(a)); c = mix(c, C('#a8923a'), 0.85 * smooth(-0.04, 0.14, nz(p, 3.6, 13)) * (0.25 + 0.75 * bk)); c = mix(c, C('#5e6a34'), 0.85 * smooth(0.16, 0.28, nz(p, 3.6, 13)) * bk)      # spores have come down on his back for years
         c = mix(c, (1.0, 0.52, 0.20), 0.62 * max(smooth(0.85, 0.35, (p - MO[0]).length), smooth(0.70, 0.28, (p - MO[1]).length)))                 # and the light of the hymn on his chest
         return mix(GOLDC, C('#8a4c10'), 0.7 * smooth(0.5, 0.0, f)) if v > 0.932 else c
-    m.skin(oneside(m.sheet(cotta, 66, 10, 0.02, cottac, mat='cloth', bone='chest', closed=True), lambda c, n: out_(c, n) or n.z > 0 and c.z > 1.0), COW)
+    m.skin(oneside(m.sheet(cotta, 55, 10, 0.02, cottac, mat='cloth', bone='chest', closed=True), lambda c, n: out_(c, n) or n.z > 0 and c.z > 1.0), COW)
     # nobody took the sticker off
     for q in range(1):
         SR = (.40, .425, .43, .60, .77, .775, .80); SA = lambda u: rad(180 + 47 * (2 * u - 1)); sp = lambda u, v, o=0.030: cotta_(SA(u), SR[round(v * 6)] - 0.03 * (2 * u - 1), o); YEL = C('#ffcf2e'); RED = C('#c8102c')
@@ -819,8 +889,8 @@ def boss_puffball_choir(m):
     # roots under the hem, and four who are too young for the choir
     for nm, az in RTS.items():
         for q in range(3):
-            a = rad(az + 36 * (q - 1)); d = V((math.sin(a) * 1.10, -math.cos(a), 0)); s = V((d.y, -d.x, 0)) * 0.12 * (q - 1 or 0.5); L = (1.16, 1.26, 1.12)[q]
-            pc = m.rope([d * 0.50 + V((0, 0, 0.20)), d * 0.76 + s * 0.3 + V((0, 0, 0.17)), d * 0.98 + s + V((0, 0, 0.055)), d * L + s * 0.4 + V((0, 0, 0.018))], [0.085, 0.072, 0.050, 0.012], PUFD, w=nm, mat='skin', n=7, sub=2); m.shade(pc, lambda p: mix(C('#3c2030'), mix(C('#8a5a5c'), C('#c79a80'), 0.5 + 0.5 * math.sin(p.z * 90)), smooth(0.01, 0.14, p.z)))
+            a = rad(az + 23 * (q - 1)); d = V((math.sin(a) * 1.10, -math.cos(a), 0)); s = V((d.y, -d.x, 0)) * 0.12 * (q - 1 or 0.5); L = (1.16, 1.26, 1.12)[q]
+            pc = m.rope([d * 0.50 + V((0, 0, 0.20)), d * 0.76 + s * 0.3 + V((0, 0, 0.17)), d * 0.98 + s + V((0, 0, 0.055)), d * L + s * 0.4 + V((0, 0, 0.018))], [0.085, 0.072, 0.050, 0.012], PUFD, w=nm, mat='skin', n=6, sub=2); m.shade(pc, lambda p: mix(C('#3c2030'), mix(C('#8a5a5c'), C('#c79a80'), 0.5 + 0.5 * math.sin(p.z * 90)), smooth(0.01, 0.14, p.z)))
     for i, (az, r, s) in enumerate(BABY):
         b = m.bones['b%d' % i][0]; d = dirz(az); sd = V((-d.y, d.x, 0)); nm = 'b%d' % i; c = b + V((0, 0, s * 0.92))
         L = PAL[(1, 2, 0)[i]]; CK = [c + (d + sd * sx * 0.72 + V((0, 0, 0.16))).normalized() * s for sx in (1, -1)]
@@ -836,7 +906,7 @@ def boss_puffball_choir(m):
             q = mo_ + M @ V((0, 0.36 * z_ * s, -0.02 * s)); m.cone(q, q + M @ V((0, 0.10 * z_ * s, L_ * s)), 0.17 * s, 0.0, C('#f0a020'), nm, n=6, mat='skin', thr=100)
         for sx in (1, -1):                                                    # eyes screwed shut with the effort
             e = c + (d + sd * sx * 0.46 + V((0, 0, 0.80))).normalized() * s * 1.015; m.rope([e - sd * 0.16 * s - V((0, 0, 0.03 * s)), e + V((0, 0, 0.085 * s)) + d * 0.02 * s, e + sd * 0.16 * s - V((0, 0, 0.03 * s))], [0.030 * s, 0.056 * s, 0.030 * s], DARK, w=nm, mat='skin', n=5, sub=2)
-        ruff_(b + V((0, 0, 0.13 * s)), Matrix.Identity(3), 7, 0.52 * s, 1.02 * s, 0.14 * s, 0.05 * s, nm, ns=8, nv=1)
+        ruff_(b + V((0, 0, 0.15 * s)), Matrix.Identity(3), 7, 0.45 * s, 1.06 * s, 0.13 * s, 0.03 * s, nm, ns=4, th=0.09 * s, ROWS=((0.0, 1), (0.96, 1), (0.96, -1), (0.0, -1)))
     # ---- arms: one keeps the book, one keeps the time
     for sx, nm in ((1, 'L'), (-1, 'R')):
         a = 'arm' + nm; f = 'fore' + nm; e = EL[sx]; w = WR[sx]; ax = (w - e).normalized(); PATH = [SH[sx] + V((-sx * 0.10, 0, -0.02)), SH[sx].lerp(e, 0.5) + V((0, 0, 0.03)), e, e.lerp(w, 0.45), e.lerp(w, 0.82)]
@@ -845,7 +915,7 @@ def boss_puffball_choir(m):
             x = v * 4; i = min(3, int(x)); c = PATH[i].lerp(PATH[i + 1], x - i); r = lerps([(0, .17), (1, .16), (2, .175), (3, .19), (4, .25)], x); M = SX2 if v < 0.4 else SX; an = u * math.tau; low = max(0.0, math.cos(an)); r += 0.012 * math.sin(an * 7) * v
             return c + M @ V((math.cos(an) * r * (1 + 0.75 * low * smooth(0.5, 1, v)), math.sin(an) * r, 0))
         W = lambda u, v, a=a, f=f, nm=nm: (lambda k, q: {a: 1 - k, f: k * (1 - q), 'slv' + nm: k * q})(smooth(0.35, 0.62, v), smooth(0.62, 1.0, v) * max(0.0, math.cos(u * math.tau)))
-        m.sheet(slv, 24, 6, 0.02, lambda u, v: COTTA if v > 0.80 else mix(ROBE, ROBEL if math.sin(u * math.tau * 7) > 0 else ROBED, 0.45 * v + 0.1), mat='cloth', bone=a, closed=True, w=W)
+        m.sheet(slv, 21, 6, 0.02, lambda u, v: COTTA if v > 0.80 else mix(ROBE, ROBEL if math.sin(u * math.tau * 7) > 0 else ROBED, 0.45 * v + 0.1), mat='cloth', bone=a, closed=True, w=W)
         h = [m.tube([e.lerp(w, 0.3), e.lerp(w, 0.7), w], [0.085, 0.075, 0.062], PUFD, f, fuse='g' + nm, mat='skin'), m.ell(w + ax * 0.05, (0.088, 0.088, 0.080), PUF, 'hand' + nm, fuse='g' + nm, mat='skin')]
         if sx > 0:                                                           # fingers under the book
             for j in range(3):
@@ -870,11 +940,11 @@ def boss_puffball_choir(m):
             p = pg(uu, vv, sx, 0.024); m.ball(p, (0.020, 0.015, 0.006), INK, 'book', rot=BM, mat='paper', sub=1); m.box(p + BM @ V((0.017, 0.05, 0.002)), (0.007, 0.10, 0.006), INK, 'book', rot=BM, mat='paper')
         T = BM @ _rotm((0, -sx * 10, 0)); p = pg(0.52, 0.80, sx, 0.036); m.text('NO RETURN' if sx < 0 else 'No. 3', p, T, 0.031 if sx < 0 else 0.055, C('#b81c34'), 'book', mat='paper', font_w=2.2)
     # 3 FOR 1
-    TC = m.bones['tag'][0]; TM = basis(V((-0.72, -0.62, 0.25)), V((0.62, -0.72, 0))); tc = TC + V((-0.05, -0.06, -0.20)); m.rope([TC + V((0.02, 0.05, 0.03)), tc + TM @ V((0, 0.13, 0.0))], 0.010, GOLDC, w='tag', mat='paper', n=4, sub=1)
+    TC = m.bones['tag'][0]; TM = basis(V((-0.72, -0.62, 0.25)), V((0.62, -0.72, 0))); tc = TC + V((-0.05, -0.06, -0.12)); m.rope([TC + V((0.03, 0.07, 0.10)), tc + TM @ V((0, 0.13, 0.0))], 0.010, GOLDC, w='tag', mat='paper', n=4, sub=1)
     m.slab(tc, (0.32, 0.25, 0.022), C('#ffd23c'), 'tag', rot=TM, bevel=0.012, sub=0.11, wear=PAPER, mat='paper'); m.text('3 FOR 1', tc + TM @ V((0, -0.02, 0.014)), TM, 0.054, C('#c0142c'), 'tag', mat='paper', font_w=2.8)
     # ---- the hymn itself: one big note a voice, and a ring of them round the hem, below the faces, when they let go
-    def note(p, s, T, nm, beam):
-        p = V(p); y = 0.21 * s; hd = lambda q: m.lathe([(0, -0.024), (0.040, -0.016), (0.052, 0.0), (0.040, 0.016), (0, 0.024)], GLOW, nm, base=q, axis=T @ V((0, 1, 0)), rot=None, n=7, thr=180, mat='glow', scale=(s, s, s))
+    def note(p, s, T, nm, beam, n=11):
+        p = V(p); y = 0.21 * s; hd = lambda q: m.lathe([(0, -0.024), (0.040, -0.016), (0.052, 0.0), (0.040, 0.016), (0, 0.024)], GLOW, nm, base=q, axis=T @ V((0, 1, 0)), rot=None, n=n, thr=180, mat='glow', scale=(s, s, s))
         hd(p); m.box(p + T @ V((0.043 * s, 0, y / 2)), (0.018 * s, 0.016 * s, y), GLOW, nm, rot=T, mat='glow')
         if beam:
             q = p + T @ V((0.15 * s, 0, 0.02 * s)); hd(q); m.box(q + T @ V((0.043 * s, 0, y / 2)), (0.018 * s, 0.016 * s, y), GLOW, nm, rot=T, mat='glow'); m.box(p + T @ V((0.118 * s, 0, y + 0.01 * s)), (0.168 * s, 0.022 * s, 0.040 * s), GLOW, nm, rot=T @ _rotm((0, -8, 0)), mat='glow')
@@ -884,7 +954,7 @@ def boss_puffball_choir(m):
         note(MO[i], (1.45, 1.30, 1.15)[i], _rotm((0, 0, YAW[i])), 'n%d' % i, i != 1)
     for k, nm in enumerate(('spA', 'spB', 'spC')):
         for i in range(3):
-            a = math.tau * (i + k / 3) / 3; r_ = 1.50 + 0.08 * math.sin(i * 2.1 + k); note((r_ * math.sin(a), -r_ * math.cos(a), 0.50 + 0.26 * ((i * 2 + k) % 3)), 1.15 + 0.15 * ((i + k) % 3), _rotm((0, 0, math.degrees(a))), nm, (i + k) % 2)
+            a = rad(62 + 29.5 * (3 * i + k)); r_ = 1.72 + 0.10 * math.sin(i * 2.1 + k); note((r_ * math.sin(a), -r_ * math.cos(a), 0.55 + 0.34 * ((i * 2 + k) % 3)), 1.15 + 0.15 * ((i + k) % 3), _rotm((0, 0, math.degrees(a))), nm, (i + k) % 2, n=9)
 
     # one more note, for the end: it falls out of the soprano and goes out on the floor
     note((0.42, -1.25, 0.05), 1.25, _rotm((0, 0, 0)), 'nt', True)
@@ -900,18 +970,20 @@ def boss_puffball_choir(m):
     # look(o): how wide the bass and the soprano have their eyes open (0 = as built)
     def about(i, d, t1=0.0, t2=0.0):                                         # a nod in the direction this head faces, as an euler pose; d > 0 is down
         Z = _rotm((0, 0, YAW[i])); return tuple(math.degrees(x) for x in (Z @ _rotm((d, 0, 0)) @ Z.transposed() @ _rotm((0, t1, t2))).to_euler('XYZ'))
-    def sing(i, o, tilt=(0, 0, 0)):
-        k = max(0.0, o); s = min(0.0, o); f = _rotm((0, 0, YAW[i])) @ V((0, -1, 0))
-        return {'h%d' % i: P(rot=about(i, tilt[0] - 3 * k, tilt[1], tilt[2]), s=(1 + 0.05 * k, 1 + 0.05 * k, 1 + 0.03 * k)), 'j%d' % i: P(rot=about(i, 13 * k + 26 * s)), 'g%d' % i: P(s=max(0.05, 0.72 + 0.44 * k + 0.30 * s)), 't%d' % i: P(rot=about(i, 5 * k), loc=tuple(f * 0.03 * k)), 'p%d' % i: P(s=max(0.1, 1 + 0.35 * k + 0.35 * s)), 'f%d' % i: P(s=1 + 0.012 * k), 'e%d' % i: P(loc=(0, 0, 0.012 * k))}
+    def sing(i, o, tilt=(0, 0, 0), ember=0.30):                              # ember: how far up the light is when he says nothing
+        L_ = max(0.0, min(1.12, ember + 0.62 * o)) if o > 0 else max(0.0, ember + 0.25 * o); gl = THR[i][1] * THR[i][2] * 0.40 * L_; k = max(0.0, o); s = min(0.0, o); f = _rotm((0, 0, YAW[i])) @ V((0, -1, 0))
+        return {'h%d' % i: P(rot=about(i, tilt[0] - 3 * k, tilt[1], tilt[2]), s=(1 + 0.05 * k, 1 + 0.05 * k, 1 + 0.03 * k)), 'j%d' % i: P(rot=about(i, 13 * k + 26 * s)), 'g%d' % i: P(loc=tuple(gl), s=max(0.05, 0.62 + 0.56 * L_)), 't%d' % i: P(rot=about(i, 5 * k), loc=tuple(f * 0.03 * k)), 'p%d' % i: P(s=max(0.1, 1 + 0.35 * k + 0.35 * s)), 'f%d' % i: P(s=1 + 0.012 * k), 'e%d' % i: P(loc=(0, 0, 0.012 * k))}
     def look(o, blink=0.0):
         return {**{'l0' + s: P(rot=about(0, -20 * o + 78 * blink)) for s in 'LR'}, **{'y0' + s: P(s=1 + 0.22 * max(0, o)) for s in 'LR'}, **{'y2' + s: P(s=(1 + 0.16 * max(0, o), 1 + 0.16 * max(0, o), (1 + 0.16 * max(0, o)) * (1 - 0.8 * blink))) for s in 'LR'}}
+    def puff(x):                                                              # 0 nothing yet .. 1 blown away
+        return {'pf0': P(loc=(0.10 * x, 0.06 * x, 0.34 * x ** 0.7), rot=(0, 0, 70 * x), s=(max(0.001, (0.25 + 1.25 * x) * smooth(0, 0.08, x) * (1 - smooth(0.55, 1.0, x))),) * 2 + (max(0.001, (0.35 + 0.95 * x) * smooth(0, 0.08, x) * (1 - smooth(0.55, 1.0, x))),))}
     def cloth(amp, f=1, out=0.0):
         return lambda t: {**{'sk' + nm: P(rot=lift(az, out + amp * sn(t * f, 0.2 + 0.25 * i), amp * 0.6 * sn(t * f, 0.25 * i))) for i, (nm, az) in enumerate(BR)}, **{'co' + nm: P(rot=lift(az, out * 0.9 + amp * 0.8 * sn(t * f, 0.1 + 0.25 * i))) for i, (nm, az) in enumerate(BR)}, 'stole': P(rot=(-amp * 0.5 * sn(t * f, 0.1) - out * 0.12, amp * 0.5 * sn(t * f), 0)), 'tag': P(rot=(3 * amp * sn(t * f, 0.0), 2.4 * amp * sn(t * f, 0.3), 0))}
-    OUT = (V((-0.80, -0.42, 0.62)), V((0.86, -0.34, 0.66)), V((0.62, -0.30, 0.42)))
+    FROM = (V((-1.60, 0.34, 1.62)), V((1.62, 0.36, 1.56)), V((-1.08, 0.86, 2.86))); OUT = (V((-0.34, 0.16, 0.92)), V((0.34, 0.16, 0.84)), V((-0.34, 0.12, 0.62)))      # each voice's note comes up beside its head, a hand clear of it, and goes off and away
     def notes(t, s=0.0, rise=0.0, spin=1.0, solo=None):                       # s: the ring round the hem. solo: how far each voice's own note has got, 0 (still in the mouth) .. 1 (gone)
-        q = {'nt': P(s=0.001), **{nm: P(loc=(0, 0, 0.10 * sn(t, k / 3) + rise * (1, 0.6, 1.4)[k]), rot=(0, 0, 60 * spin * t), s=max(0.001, s)) for k, nm in enumerate(('spA', 'spB', 'spC'))}}
+        q = {'nt': P(s=0.001), **{nm: P(loc=(0, 0, 0.10 * sn(t, k / 3) + rise * (1, 0.6, 1.4)[k]), rot=(0, 0, 11 * spin * sn(t, k / 3)), s=max(0.001, s)) for k, nm in enumerate(('spA', 'spB', 'spC'))}}
         for i in range(3):
-            x = solo[i] if solo else 0.0; q['n%d' % i] = P(loc=tuple(OUT[i] * (1 - (1 - x) ** 1.6) * 0.95 + V((0, 0, 0.05 * math.sin(x * 9)))), rot=(0, 14 * math.sin(x * 8), 0), s=max(0.001, smooth(0.0, 0.22, x) * (1 - smooth(0.80, 1.0, x))))
+            x = solo[i] if solo else 0.0; q['n%d' % i] = P(loc=tuple(FROM[i] - MO[i] + OUT[i] * (1 - (1 - x) ** 1.5) + V((0.04 * math.sin(x * 9), 0, 0))), rot=(0, 14 * math.sin(x * 8), 0), s=max(0.001, smooth(0.0, 0.16, x) * (1 - 0.92 * smooth(0.25, 1.0, x)) * (x < 1)))
         return q
     def babies(t, hop=0.03, f=2):
         return {'b%d' % i: P(loc=(0, 0, hop * abs(sn(t * f / 2, i * 0.21))), rot=(4 * sn(t * f, i * 0.3), 7 * sn(t, i * 0.37), 0), s=(1 - 0.05 * sn(t * f, i * 0.2), 1 - 0.05 * sn(t * f, i * 0.2), 1 + 0.07 * sn(t * f, i * 0.2))) for i in range(3)}
@@ -920,7 +992,7 @@ def boss_puffball_choir(m):
         b = sn(t); o0, o1, o2 = bump(t, 0.0, 0.11, 0.32), bump(t, 0.30, 0.42, 0.62), bump(t, 0.60, 0.74, 0.97); bl = bump(t, 0.46, 0.485, 0.52) + bump(t, 0.84, 0.865, 0.90); solo = [seg(t, a, a + 0.42) if t < a + 0.42 else 0.0 for a in (0.06, 0.36, 0.58)]
         p = {'body': P(rot=(1.0 * sn(t, 0.1), 2.6 * b, 0), s=(1, 1, 1 + 0.010 * sn(t * 2))), 'chest': P(rot=(1.4 * sn(t * 2, 0.1), 2.4 * sn(t, -0.06), 0), s=(1 + 0.014 * sn(t * 2), 1 + 0.02 * sn(t * 2), 1)), 'n2a': P(rot=(3 * sn(t, 0.2), 6 * sn(t, -0.1), 0)), 'n2b': P(rot=(4 * sn(t * 2, 0.1) - 6 * o2, 8 * sn(t, -0.2), 0), s=(1 - 0.04 * o2, 1 - 0.04 * o2, 1 + 0.10 * o2)),
              'armL': P(rot=(2 * sn(t * 2), 0, 0)), 'foreL': P(rot=(3 * sn(t, 0.2), 0, 0)), 'book': P(rot=(3 * sn(t, 0.3), 0, 0)), 'armR': P(rot=(-5 * sn(t * 2, 0.1), 5 * sn(t * 2, 0.35), 0)), 'foreR': P(rot=(-13 * sn(t * 2, 0.05), 0, 12 * sn(t * 2, 0.30))), 'handR': P(rot=(-12 * sn(t * 2, -0.04), 0, 10 * sn(t * 2, 0.22))), 'slvL': P(rot=(5 * sn(t * 2, -0.1), 0, 0)), 'slvR': P(rot=(10 * sn(t * 2, -0.12), 0, 0)), 'wick': P(s=(1, 1, 1 + 0.14 * sn(t * 5)))}
-        return merge(p, sing(0, -0.14 + 1.30 * o0, (0, 3 * sn(t, 0.05), 0)), sing(1, -0.14 + 1.30 * o1, (0, 4 * sn(t, 0.12), 0)), sing(2, -0.14 + 1.40 * o2, (0, 3 * sn(t, 0.0), 0)), look(0.35 * o0, bl), cloth(2.0)(t), babies(t), notes(t, solo=solo))
+        return merge(p, sing(0, -0.14 + 1.30 * o0, (0, 3 * sn(t, 0.05), 0)), sing(1, -0.14 + 1.30 * o1, (0, 4 * sn(t, 0.12), 0)), sing(2, -0.14 + 1.40 * o2, (0, 3 * sn(t, 0.0), 0)), look(0.35 * o0, bl), cloth(2.0)(t), babies(t, 0.05), notes(t, solo=solo), puff(seg(t, 0.05, 0.62) if t < 0.62 else 0))
 
     CREEP = 4.4 / 1.4; MF_ = 15                                               # metres a second over the floor, in the model's own size; the clip is MF_ frames long
     def move(t):                                                               # three feet of roots take turns: one grips and drags the gown over it, one lets go, one is thrown forward
@@ -934,38 +1006,41 @@ def boss_puffball_choir(m):
         g = sn(t, 0.02); q = sn(t, -0.30); q2 = sn(t * 2, 0.02); L3 = 0.20                       # g: over to the left foot and back; q: thrown forward as the back foot lets go. L3: three frames
         p = {**rt, 'body': P(loc=(0.085 * g, -0.09 * q, 0.030 + 0.045 * q2), rot=(11 + 7 * q, 9 * g, 7 * sn(t, 0.16)), s=(1 - 0.02 * q2, 1 - 0.02 * q2, 1 + 0.045 * q2)), 'chest': P(rot=(-2 + 6 * sn(t, -0.30 - 0.12), -6 * sn(t, 0.02 - 0.12), -9 * sn(t, 0.05))), 'n2a': P(rot=(-3 + 9 * sn(t, -0.30 - L3), 10 * sn(t, 0.02 - L3), 0)), 'n2b': P(rot=(-5 + 13 * sn(t, -0.30 - L3 * 1.6), 13 * sn(t, 0.02 - L3 * 1.6), 0)),
              'armL': P(rot=(9 * q, 0, 6 * g)), 'foreL': P(rot=(-5 * q, 0, 0)), 'book': P(rot=(9 * sn(t, -0.45), 0, 0)), 'armR': P(rot=(-14 * q, 0, 0)), 'foreR': P(rot=(-14 * sn(t, -0.45), 0, 0)), 'handR': P(rot=(-12 * sn(t, -0.5), 0, 0)), 'slvL': P(rot=(24 * sn(t, -0.55), 0, 0)), 'slvR': P(rot=(28 * sn(t, -0.55), 0, 0)), 'wick': P(rot=(-34, 0, 0), s=(1, 1, 1 + 0.2 * q2))}
-        return merge(p, sing(0, 0.30 + 0.45 * sn(t, -0.1), (-10 + 8 * sn(t, -0.30 - L3), 9 * sn(t, 0.02 - L3), 0)), sing(1, 0.25 - 0.45 * sn(t, -0.1), (-10 + 9 * sn(t, -0.34 - L3), 10 * sn(t, -0.03 - L3), -14)), sing(2, 0.4 + 0.5 * sn(t, 0.3), (-6, 9 * sn(t, -0.45), 0)), look(0.6), {'stole': P(rot=(-8 - 8 * sn(t, -0.5), 5 * sn(t, -0.2), 0)), 'tag': P(rot=(16 * sn(t, -0.5), 12 * sn(t, -0.2), 0))},
+        return merge(p, sing(0, 0.30 + 0.45 * sn(t, -0.1), (-10 + 8 * sn(t, -0.30 - L3), 9 * sn(t, 0.02 - L3), 0)), sing(1, 0.25 - 0.45 * sn(t, -0.1), (-10 + 9 * sn(t, -0.34 - L3), 10 * sn(t, -0.03 - L3), 6)), sing(2, 0.4 + 0.5 * sn(t, 0.3), (-6, 9 * sn(t, -0.45), 0)), look(0.6), {'stole': P(rot=(-8 - 8 * sn(t, -0.5), 5 * sn(t, -0.2), 0)), 'tag': P(rot=(16 * sn(t, -0.5), 12 * sn(t, -0.2), 0))},
                      {'sk' + nm: P(rot=lift(az, 8 + (10 if nm in 'LR' else 5) * sn(t, {'L': 0.52, 'R': 0.02, 'F': -0.55, 'B': -0.05}[nm] - L3 * 0.8) + (7 if nm == 'B' else 4 if nm == 'F' else 0), 4 * sn(t, -0.2))) for nm, az in BR}, {'co' + nm: P(rot=lift(az, 6 + 6 * sn(t, {'L': 0.52, 'R': 0.02, 'F': -0.55, 'B': -0.05}[nm] - L3))) for nm, az in BR},
-                     {'b%d' % i: P(loc=(0, 0, 0.24 * abs(sn(t, 0.06 + 0.05 * i))), rot=(10 * sn(t * 2, 0.1 * i), 8 * sn(t, 0.2 * i), 0)) for i in range(3)}, notes(t))
+                     {'b%d' % i: P(loc=(0, 0, 0.22 * abs(sn(t, (0.30, 0.05, 0.18)[i]))), rot=(10 * sn(t * 2, 0.1 * i), 8 * sn(t, 0.2 * i), 0)) for i in range(3)}, notes(t), puff((t * 2 + 0.3) % 1))
 
     def attack(t):                                                             # they breathe in one after another, turn to you, and let go of one loud wrong chord together
         back = 1 - seg(t, 0.32, 0.43); W_ = [seg(t, d, 0.20 + d) * back for d in (0.0, 0.08, 0.14)]; w = W_[0]; k = seg(t, 0.32, 0.43) * (1 - seg(t, 0.68, 1.0)); j = bump(t, 0.38, 0.46, 0.68); sh = sn(t * 14) * k; tn = [seg(t, d, 0.36) * (1 - seg(t, e, 1.0)) for d, e in ((0.0, 0.66), (0.08, 0.70), (0.12, 0.74))]
         p = {'body': P(loc=(0, 0.10 * w - 0.25 * k, 0.02 * j), rot=(-7 * w + 6 * k, 0, 0), s=(1 + 0.03 * w + 0.03 * j, 1 + 0.03 * w + 0.03 * j, 1 - 0.07 * w + 0.03 * j)), 'chest': P(rot=(4 * w + 5 * k, 0, 0), s=(1 + 0.10 * w - 0.02 * j, 1 + 0.12 * w - 0.02 * j, 1 + 0.02 * w)), 'n2a': P(rot=(-9 * W_[2] + 8 * k, 0, 0)), 'n2b': P(loc=(0, 0, -0.09 * W_[2] + 0.10 * k), rot=(-13 * W_[2] + 9 * k, 3 * sh, 0)), 'h2': P(loc=(0, -0.05 * k, -0.10 * W_[2] + 0.10 * k)), 'h0': P(loc=(-0.02 * k, -0.09 * k, 0.03 * k)), 'h1': P(loc=(0.03 * k, -0.12 * k, 0.05 * k)),
              'armL': P(rot=(12 * w + 10 * k, 30 * k, 0)), 'foreL': P(rot=(10 * w + 6 * k, 0, 30 * k)), 'book': P(rot=(-6 * w + 8 * k, 0, 0)), 'armR': P(rot=(-60 * w, 20 * w, 0)), 'foreR': P(rot=(-50 * w, 0, 0)), 'handR': P(rot=(-30 * w, 0, 0)), 'slvR': P(rot=(20 * w - 10 * k, 0, 0)), 'slvL': P(rot=(12 * w - 16 * k, 0, 0)), 'wick': P(s=1 + 0.8 * k), **{nm: P(loc=(0, -0.10 * k * (nm != 'rtB'), 0)) for nm in RTS}}
         reach(m, p, 'R', V((-1.50, -0.30, 1.46)), k, pole=(-1, 0.2, -0.6)); p['y0L'] = p['y0R'] = P(rot=(12 * k, 0, 0)); p['y2L'] = p['y2R'] = P(rot=(6 * k, 0, 0))      # the beat is given out to the side, clear of his mouth; the eyes stay on you
-        return merge(p, sing(0, -0.95 * W_[0] + 1.65 * k, (12 * W_[0] + 15 * k, -5 * k + sh, 5 * tn[0])), sing(1, -0.95 * W_[1] + 1.65 * k, (12 * W_[1] + 13 * k, 7 * k - sh, -38 * tn[1])), sing(2, -0.95 * W_[2] + 1.7 * k, (8 * W_[2] + 16 * k, sh * 2, 10 * tn[2])), look(1.0 * k - 0.2 * w), cloth(0, 1, -6 * w + 17 * j)(t), {'b%d' % i: P(loc=(0, 0, 0.20 * bump(t, 0.40 + 0.015 * i, 0.52 + 0.015 * i, 0.70 + 0.015 * i)), s=(1 + 0.1 * w, 1 + 0.1 * w, 1 - 0.16 * w)) for i in range(3)}, notes(0, 0, solo=[0] * 3), {nm: P(loc=(0, 0, 0.30 * k), rot=(0, 0, 40 * k), s=max(0.001, 1.25 * k)) for nm in ('spA', 'spB', 'spC')})
+        return merge(p, sing(0, -0.95 * W_[0] + 1.65 * k, (12 * W_[0] + 7 * k, -5 * k + sh, 5 * tn[0])), sing(1, -0.95 * W_[1] + 1.65 * k, (12 * W_[1] + 8 * k, 7 * k - sh, -15 * tn[1])), sing(2, -0.95 * W_[2] + 1.7 * k, (8 * W_[2] + 9 * k, sh * 2, 6 * tn[2])), look(1.0 * k - 0.2 * w), cloth(0, 1, -6 * w + 17 * j)(t), {'b%d' % i: P(loc=tuple(dirz(BABY[i][0]) * (0.34 if i == 2 else 0.20) * k + V((0, 0, 0.24 * bump(t, 0.30 + 0.015 * i, 0.42 + 0.015 * i, 0.66 + 0.015 * i)))), s=(1 + 0.1 * w, 1 + 0.1 * w, 1 - 0.16 * w)) for i in range(3)}, notes(0, 0, solo=[0] * 3), {nm: P(loc=(0, 0, 0.30 * k), rot=(0, 0, 9 * k), s=max(0.001, 1.25 * k)) for nm in ('spA', 'spB', 'spC')}, puff(seg(t, 0.36, 0.95) if t < 0.95 else 0))
 
     def hit(t):
         k = bump(t, 0.0, 0.22, 1.0); r = sn(t * 3) * (1 - t)
         p = {'body': P(loc=(0, 0.14 * k, 0), rot=(-9 * k, 4 * r, 5 * k), s=(1 + 0.05 * k, 1 + 0.05 * k, 1 - 0.08 * k)), 'chest': P(rot=(-5 * k, 0, 0)), 'n2a': P(rot=(-14 * k, 10 * r, 0)), 'n2b': P(rot=(-16 * k, 14 * r, 0)), 'armL': P(rot=(12 * k, 14 * k, 0)), 'armR': P(rot=(-18 * k, 14 * k, 0)), 'book': P(rot=(-6 * k, 0, 10 * r)), 'slvL': P(rot=(20 * k, 0, 0)), 'slvR': P(rot=(20 * k, 0, 0)), 'e1': P(loc=(0, 0, 0.02 * k))}
-        return merge(p, sing(0, -0.75 * k, (9 * k, -12 * k, 0)), sing(1, 0.7 * k, (6 * k, 16 * k, 8 * k)), sing(2, 0.9 * k, (16 * k, 10 * r, 0)), look(0, 0.85 * k), {'y2L': P(s=1 + 0.4 * k), 'y2R': P(s=1 + 0.4 * k)}, cloth(0, 1, 9 * k)(t), {'b%d' % i: P(s=(1 + 0.12 * k, 1 + 0.12 * k, 1 - 0.2 * k)) for i in range(3)}, notes(0))
+        return merge(p, sing(0, -0.75 * k, (9 * k, -12 * k, 0)), sing(1, 0.7 * k, (6 * k, 16 * k, 8 * k)), sing(2, 0.9 * k, (16 * k, 10 * r, 0)), look(0, 0.85 * k), {'y2L': P(s=1 + 0.4 * k), 'y2R': P(s=1 + 0.4 * k)}, cloth(0, 1, 9 * k)(t), {'b%d' % i: P(s=(1 + 0.12 * k, 1 + 0.12 * k, 1 - 0.2 * k)) for i in range(3)}, notes(0), puff(t if t < 1 else 0))
 
     def cast(t):                                                               # Harmony
         v = sn(t * 6); q = sn(t)
         p = {'body': P(loc=(0, 0, 0), rot=(-1 + 1.0 * q, 3 * q, 0), s=(1, 1, 1.02 + 0.008 * v)), 'chest': P(rot=(-3, 2 * q, 0), s=(1.05 + 0.012 * v, 1.06 + 0.012 * v, 1.02)), 'n2a': P(rot=(-3 + 2 * q, 5 * sn(t, 0.2), 0)), 'n2b': P(loc=(0, 0, 0.05), rot=(-1, 6 * sn(t, 0.1), 0)), 'h2': P(loc=(0, 0, 0.06 + 0.012 * v)),
              'armL': P(rot=(8 + 4 * q, 10, 0)), 'foreL': P(rot=(4, 0, 10)), 'book': P(rot=(-2 + 4 * q, 0, 0)), 'handR': P(rot=(20 * sn(t * 2), 0, 14 * sn(t * 2, 0.3))), 'y0L': P(rot=(6, 0, 0)), 'y0R': P(rot=(6, 0, 0)), 'slvR': P(rot=(24 + 12 * sn(t * 2, -0.1), 0, 0)), 'slvL': P(rot=(14 + 6 * sn(t * 2), 0, 0)), 'wick': P(s=1.4 + 0.2 * v)}
         reach(m, p, 'R', V((-1.46 + 0.10 * sn(t * 2, 0.25), -0.34, 1.36 + 0.16 * sn(t * 2))), 1, pole=(-1, 0.2, -0.6))
-        return merge(p, sing(0, 1.05 + 0.12 * v, (7, -5 + 3 * q, 0)), sing(1, 1.05 - 0.12 * v, (5, 6 + 3 * q, -24)), sing(2, 1.15 + 0.15 * v, (9, 3 * q, 8)), look(0.35 + 0.05 * v), cloth(4, 2, 7)(t), babies(t, 0.14, 4), notes(t, 1.25, 0.0, 2.0, solo=[(t * 2 + x) % 1 for x in (0.0, 0.33, 0.66)]))
+        return merge(p, sing(0, 0.95 + 0.30 * sn(t * 3), (5, -5 + 3 * q, 0), 0.36), sing(1, 0.95 + 0.30 * sn(t * 3, -0.33), (6, 6 + 3 * q, -6), 0.36), sing(2, 1.0 + 0.30 * sn(t * 3, -0.66), (6, 3 * q, 6), 0.36), look(0.35 + 0.05 * v), cloth(4, 2, 7)(t), babies(t, 0.14, 4), puff((t * 3) % 1), notes(t, 1.25, 0.0, 1.0, solo=[(t * 2 + x) % 1 for x in (0.0, 0.33, 0.66)]))
 
     def rage(t):
         v = sn(t * 5)
-        return merge(idle(t), {'body': P(rot=(3, 2.0 * v, 0)), 'n2b': P(rot=(0, 8 * v, 0)), 'armR': P(rot=(-20 + 14 * sn(t * 3), 0, 0)), 'wick': P(s=1.3)}, sing(0, 0.7 + 0.3 * v, (-4, 0, 0)), sing(1, 0.7 - 0.3 * v, (-4, 0, 0)), sing(2, 0.7 + 0.4 * v), look(1.0), cloth(3, 5, 5)(t))
+        q = merge(idle(t), {'body': P(rot=(3, 2.0 * v, 0)), 'n2b': P(rot=(0, 8 * v, 0)), 'armR': P(rot=(-20 + 14 * sn(t * 3), 0, 0)), 'wick': P(s=1.3)}, look(1.0), cloth(3, 5, 5)(t)); q.update(puff((t * 2) % 1))
+        for i in range(3):                                                    # all three at once now, one after another round the ring, and the light never goes back down
+            q.update(sing(i, 0.95 + 0.42 * sn(t * 3, -i / 3), ((4, 3 * v, 0), (5, 3 * v, 0), (4, 6 * v, 0))[i], 0.42))
+        return q
 
     def death(t):                                                              # the bass goes flat, the alto lands on him, and the soprano will not let go of the note
         g = bump(t, 0.0, 0.08, 0.22); a = seg(t, 0.16, 0.50); a0 = seg(t, 0.14, 0.42) ** 1.5; a1 = seg(t, 0.24, 0.52) ** 1.5; hold = seg(t, 0.05, 0.16) * (1 - seg(t, 0.60, 0.70)); a2 = seg(t, 0.62, 0.80) ** 1.6; j = bump(t, 0.44, 0.50, 0.64); j2 = bump(t, 0.79, 0.84, 0.94); up = seg(t, 0.08, 0.95); out = seg(t, 0.40, 0.75); fl = seg(t, 0.66, 0.95)
         p = {'body': P(loc=(0, 0.05 * a, -0.40 * a - 0.03 * j), rot=(-6 * g, 0, 0), s=(1 + 0.06 * j, 1 + 0.06 * j, 1 - 0.05 * j)), 'chest': P(rot=(-8 * g + 4 * a, 0, 0)), 'n2a': P(rot=(-10 * g, 6 * sn(t * 4) * hold, 0)), 'n2b': P(loc=(0, 0, 0.10 * hold), rot=(-10 * g - 5 * hold, 8 * sn(t * 4, 0.1) * hold, 0)), 'h2': P(loc=(0, 0, 0.14 * hold)),
              'armL': P(rot=(-30 * g + 10 * a, 24 * a, 0)), 'foreL': P(rot=(-10 * g + 14 * a, 0, 0)), 'armR': P(rot=(-50 * g + 14 * a, -26 * a, 0)), 'foreR': P(rot=(-30 * g + 40 * a, 0, 0)), 'handR': P(rot=(40 * a, 0, 0)), 'slvL': P(rot=(-20 * a, 0, 0)), 'slvR': P(rot=(-20 * a, 0, 0)), 'wick': P(s=max(0.03, 1 + 0.6 * g - out)),
-             **{nm: P(loc=(0, 0, z * up), rot=(0, 0, w * up), s=max(0.001, 1.1 * seg(t, 0.03, 0.12) * (1 - seg(t, e, e + 0.35)))) for nm, z, w, e in (('spA', 0.9, 90, 0.35), ('spB', 0.6, 70, 0.28), ('spC', 1.2, 60, 0.42))}, **{'n%d' % i: P(s=0.001) for i in range(3)}}
+             **{nm: P(loc=(0, 0, z * up), rot=(0, 0, w * up), s=max(0.001, 1.1 * seg(t, 0.03, 0.12) * (1 - seg(t, e, e + 0.35)))) for nm, z, w, e in (('spA', 0.9, 24, 0.35), ('spB', 0.6, 18, 0.28), ('spC', 1.2, 14, 0.42))}, **{'n%d' % i: P(s=0.001) for i in range(3)}}
         def head(i, x, tilt=(0, 0, 0)):                                       # each lets its air out as it lands, and keeps its mouth open
             q = sing(i, 1.2 * g + 0.25 * x, tilt); q['g%d' % i][6:9] = [max(0.03, (0.85 + 0.4 * g) * (1 - x))] * 3; q['p%d' % i][6:9] = [max(0.05, 1 + 0.5 * bump(x, 0, 0.4, 1) - 0.85 * x)] * 3; q['h%d' % i][8] *= 1 - 0.12 * x - 0.06 * (j if i < 2 else j2); return q
         o = merge(p, head(0, a0), head(1, a1), head(2, a2, (-10 * hold, 5 * sn(t * 9) * hold, 0)), {'j2': P(rot=about(2, 12 * hold)), 'g2': P(s=1 + 0.35 * hold)}, {'l0L': P(rot=(-30 * g + 52 * a0, 0, 0)), 'l0R': P(rot=(-30 * g + 40 * a0, 0, 0)), 'y2L': P(s=1 + 0.3 * hold), 'y2R': P(s=1 + 0.3 * hold - 0.2 * a2)}, cloth(0, 1, 6 * g + 4 * j)(t),
@@ -978,10 +1053,11 @@ def boss_puffball_choir(m):
             orient(m, o, 'n2a', ra.rotation_difference(V((0.80, 0.0, 0.38))).to_matrix(), a2); orient(m, o, 'n2b', rb.rotation_difference(V((0.52, -0.45, -0.86))).to_matrix(), a2); orient(m, o, 'h2', _rotm((14, 48, 24)), a2)
         o['t0'] = P(loc=(0, -0.16 * a0, 0.01 * a0), rot=(26 * a0, 0, 0), s=(1 + 0.1 * a0, 1 + 0.9 * a0, 1)); o['t2'] = P(loc=(0, -0.05 * a2, 0), rot=(20 * a2, 0, 0))
         place(m, o, 'book', V((-0.18, -1.02, 0.44)), a); orient(m, o, 'book', _rotm((-14, 6, 18)), a)
+        o.update(puff(seg(t, 0.10, 0.45) if t < 0.45 else 0))
         o['nt'] = P(loc=(0.10 * sn(fl * 1.5) * (1 - fl), 0, 0.95 * (1 - fl)), rot=(76 * smooth(0.75, 1, fl), 30 * sn(fl * 1.2) * (1 - fl), 40 * (1 - fl)), s=max(0.001, seg(t, 0.64, 0.70)))
         return o
 
-    m.clip('idle', 3.6, idle, True); m.clip('move', MF_ / 30, move, True); m.clip('attack', 0.70, attack, False); m.clip('hit', 0.36, hit, False)
+    m.clip('idle', 3.2, idle, True); m.clip('move', MF_ / 30, move, True); m.clip('attack', 0.70, attack, False); m.clip('hit', 0.36, hit, False)
     m.clip('death', 2.4, death, False); m.clip('cast', 1.8, cast, True); m.clip('rage', 1.2, rage, True)
 
 
