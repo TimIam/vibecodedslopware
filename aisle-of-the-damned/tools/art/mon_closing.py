@@ -900,21 +900,33 @@ def hand3(m, c, d, palm, s, col, bone, group, mat, thumb=1, curl=(0.1, 0.25, 0.4
     m.tube([c - w * thumb * s * 0.35 - d * s * 0.2, c - w * thumb * s * 0.75 + d * s * 0.25 + p * s * 0.1, c - w * thumb * s * 0.8 + d * s * 0.7 + p * s * 0.25], [s * 0.19, s * 0.16, s * 0.1], col, bone, fuse=group, mat=mat, n=6, sub=2)
 
 
+def grip_(m, c, grip, out, s, col, bone, mat):
+    """A shop dummy's hand closed on something: four moulded fingers, each its own piece, with a dark line between them."""
+    c, g = V(c), V(grip).normalized(); o = V(out) - g * V(out).dot(g); o.normalize(); w = g.cross(o); dk = dark(col, 0.45)
+    m.ell(c - o * s * 0.12, (s * 0.56, s * 0.56, s * 0.86), dk, bone, rot=frame_zy(g, o), fuse=None, mat=mat, sub=1)
+    m.bx(c - o * s * 0.42 - w * s * 0.05, (s * 1.02, s * 0.62, s * 1.72), col, bone, rot=frame_zy(g, o), mat=mat, bevel=s * 0.2)      # the back of the hand
+    for i in range(4):
+        z = (i - 1.5) * s * 0.46; k = (0.94, 1.0, 0.98, 0.88)[i]
+        m.tube([c + g * z + (o * math.cos(rad(a)) + w * math.sin(rad(a))) * s * 0.80 * k for a in (-78, -22, 34, 86, 128)], [s * 0.235, s * 0.24, s * 0.235, s * 0.22, s * 0.16], col, bone, fuse=None, mat=mat, n=6, sub=1)
+    m.tube([c - o * s * 0.3 - w * s * 0.62 + g * s * 0.35, c + o * s * 0.35 - w * s * 0.86 + g * s * 0.95, c + o * s * 0.92 - w * s * 0.1 + g * s * 1.02], [s * 0.27, s * 0.25, s * 0.18], col, bone, fuse=None, mat=mat, n=6, sub=1)
+
+
 @model('mon_clearance_mannequin', tris=9000, size=2.4)
 def mon_clearance_mannequin(m):
     b(m); m.slim = True
     IV = C('#e4e4da'); IVD = C('#a9a79c'); JT = C('#3b3a44'); STL = C('#aab4c0'); WIG = C('#4d7268'); WIGD = C('#1c302f'); DR = C('#8d7ba8'); DRD = C('#5a4a72'); GLUE = C('#c9b26a'); CRK = C('#4a474c'); VOID = C('#1a1418'); RD = C('#d9201c')
-    M_ = 'srfw_wax'; I_ = 'srfw_iron'; m.alias = {'srfw_leather': I_, 'gloss': M_, 'srfw_brass': I_, 'srfw_canvas': 'srfw_cloth', 'srfw_paper': 'srfw_paint_worn'}; m.noise = 0.04; m.hue = 0.03; m.cool = 0.16; m.dirt = (C('#3f3a3c'), 0.95, 0.78)
+    M_ = 'srfw_glass'; I_ = 'srfw_iron'; PW = 'srfw_paint_worn'; m.alias = {'srfw_leather': I_, 'gloss': M_, 'srfw_brass': I_, 'srfw_canvas': 'srfw_cloth', 'srfw_paper': 'srfw_paint_worn'}; m.noise = 0.04; m.hue = 0.03; m.cool = 0.16; m.dirt = (C('#3f3a3c'), 0.95, 0.78)
     r = skeleton(m, H=2.36, hip=0.515, hunch=-1, y0=0.03, sh_w=0.322, sh_drop=0.03, hip_w=0.132, stance=1.45, knee=0.045, neck=0.16, head_r=0.17, head_fwd=0.02, ua=0.36, fa=0.34, hand=0.15, chest_at=0.33, ankle=0.17, ball=0.11, heel=0.02,
                  armR=dict(spread=30, swing=8, elbow=104, twist=16), armL=dict(spread=20, swing=0, elbow=10), turn=6)
     HO = V((0, 0.02, 2.035)); m.bones['head'] = (HO.copy(), 'chest'); hs = 1.12; Hz = lambda x, y, z: HO + V((x, y, z)) * hs
     WG = Hz(0.185, 0.045, 0.13); m.bone('wig', WG, 'head'); m.bone('lampF', Hz(-0.03, -0.14, 0.18), 'head')
-    age = lambda c0, amt=1.0: (lambda p, u, v: tuple(x * (1 - 0.13 * amt * max(0, vnoise(np.array([tuple(p)]), 7, 4)[0]) - 0.12 * amt * max(0, math.cos(math.tau * u)) * 0) for x in mix(c0, C('#cfc08e'), 0.22 * amt * max(0, vnoise(np.array([tuple(p)]), 3, 9)[0]))))
+    age = lambda c0: (lambda p, u, v: mix(mix(c0, C('#d9cba6'), 0.35 * (1 - seg(p[2], 1.15, 1.95))), C('#6d5f63'), 0.72 * (1 - seg(p[2], 0.12, 1.05))))      # one quiet ivory, and the floor it has stood on for years climbing up it
     # ---- the torso: a moulded shell with nothing in it
     G2 = lambda u, v, u0, v0, su, sv: math.exp(-((((u - u0 + 0.5) % 1 - 0.5) / su) ** 2) - ((v - v0) / sv) ** 2)
     tor = Loft((0, 0.03, 1.50), (0, 0, 1), [(0.0, 0.092, 0.08, 0.078), (0.035, 0.115, 0.096, 0.092), (0.11, 0.158, 0.122, 0.115), (0.20, 0.21, 0.138, 0.138), (0.285, 0.256, 0.13, 0.138), (0.35, 0.272, 0.104, 0.12), (0.385, 0.232, 0.08, 0.09), (0.405, 0.085, 0.06, 0.062)], e=0.86,
                bump=lambda u, v: 0.055 * (G2(u, v, 0.11, 0.52, 0.075, 0.13) + G2(u, v, -0.11, 0.52, 0.075, 0.13)) - 0.012 * G2(u, v, 0, 0.6, 0.035, 0.3) + 0.014 * (G2(u, v, 0.4, 0.62, 0.07, 0.16) + G2(u, v, 0.6, 0.62, 0.07, 0.16)) - 0.014 * G2(u, v, 0.5, 0.5, 0.04, 0.4))
     tor.skin(m, 20, 11, IV, 'chest', M_, vc=age(IV), ends=(None, None), lip=0.84, deep=0.05)
+
     # the pelvis, hip sockets and the pole it turns on
     pel = Loft((0, 0.03, 1.075), (0, 0, 1), [(0.0, 0.035, 0.062, 0.07), (0.045, 0.075, 0.105, 0.115), (0.10, 0.142, 0.122, 0.142), (0.155, 0.172, 0.122, 0.14), (0.215, 0.158, 0.114, 0.118), (0.27, 0.122, 0.096, 0.094), (0.30, 0.10, 0.084, 0.08)], e=0.9)
     pel.skin(m, 16, 6, IV, 'body', M_, vc=age(IV)); m.lathe([(0.03, 0), (0.03, 0.22)], STL, 'body', base=(0, 0.03, 1.33), n=8, mat=I_); m.lathe([(0.0, -0.05), (0.045, -0.045), (0.066, -0.015), (0.07, 0.0), (0.066, 0.015), (0.045, 0.045), (0, 0.05)], JT, 'body', base=(0, 0.03, 1.437), n=12, mat=I_, thr=80)
@@ -928,15 +940,18 @@ def mon_clearance_mannequin(m):
     hd.skin(m, 16, 11, IV, 'head', M_, vc=age(IV), ends=(None, 'x'))
     hd.line(m, [(0.25, 0.34 + 0.06 * i) for i in range(11)], 0.012, CRK, 'head', M_, taper=False); hd.line(m, [(-0.25, 0.34 + 0.06 * i) for i in range(11)], 0.012, CRK, 'head', M_, taper=False)       # the two halves of the mould
     hd.line(m, [(-0.13, 0.93), (-0.1, 0.87), (-0.135, 0.82), (-0.11, 0.76), (-0.15, 0.70), (-0.14, 0.64)], 0.014, CRK, 'head', M_); hd.line(m, [(-0.135, 0.82), (-0.18, 0.79), (-0.2, 0.74)], 0.009, CRK, 'head', M_)
-    chip(m, hd.map(-0.2, 0.22), 0, 0, 0.042, 'head', M_, 4); chip(m, pel.map(0.17, 0.62), 0, 0, 0.05, 'body', M_, 6)
     hole(m, hd.map(0.42, 0.80, 20), 0.066, 0.05, 'head', M_, seed=3); hd.line(m, [(0.42, 0.72), (0.47, 0.6), (0.44, 0.48), (0.5, 0.36)], 0.014, CRK, 'head', M_); hd.line(m, [(0.36, 0.84), (0.28, 0.8), (0.24, 0.7)], 0.011, CRK, 'head', M_); hd.line(m, [(0.5, 0.86), (0.62, 0.9), (0.72, 0.84)], 0.011, CRK, 'head', M_)
-    for a, b_, w_, h_ in ((-0.02, 0.86, 0.07, 0.045), (0.58, 0.66, 0.06, 0.08)):                                             # old glue
-        poly_on(m, hd.map(a, b_, 20), [(-w_, -h_), (w_, -h_ * 0.8), (w_ * 0.9, h_), (-w_ * 0.8, h_ * 0.9)], 0.002, mix(IV, GLUE, 0.7), 'head', M_)
     # somebody has priced it. The price looks at you
-    F = Fr(Hz(0.0, -0.165, 0.185), frame_zy((0.05, -1, 0.34), (0, 0, 1)).to_4x4())
-    RF = 0.192; PS = rad(-15); face = lambda x, y: (F.p(RF * math.sin(x / RF + PS), y, RF * (math.cos(x / RF + PS) - 1) - 0.55 * min(0, y + 0.05) ** 2), F.d(math.sin(x / RF + PS), 0, math.cos(x / RF + PS)).normalized())
+    F = Fr(Hz(0.0, -0.153, 0.182), frame_zy((0.05, -1, 0.24), (0, 0, 1)).to_4x4()); RF, RC, XC = 0.186, 0.085, 0.122; PS = rad(-13)
+    def face(x, y):                                                        # round in front, and past the cheekbones it turns in and lies on them
+        s_ = math.copysign(1, x); a = min(abs(x), XC); b_ = abs(x) - a; t0_ = s_ * a / RF + PS; t1_ = t0_ + s_ * b_ / RC; X_ = RF * math.sin(t0_) + s_ * RC * (math.sin(s_ * t1_) - math.sin(s_ * t0_)); Z_ = RF * (math.cos(t0_) - 1) + RC * (math.cos(t1_) - math.cos(t0_)); bw = -0.8 * min(0, y + 0.07) ** 2 - 1.5 * max(0, y - 0.07) ** 2
+        return F.p(X_, y, Z_ + bw), F.d(math.sin(t1_), 0, math.cos(t1_)).normalized()
+    sh_ = [face(0.285 * (1.0 if i % 2 else 0.8) * math.cos(math.tau * i / 22 + rad(4)), 0.285 * (1.0 if i % 2 else 0.8) * math.sin(math.tau * i / 22 + rad(4))) for i in range(22)]; c_ = [face(0.62 * 0.285 * math.cos(math.tau * i / 22), 0.62 * 0.285 * math.sin(math.tau * i / 22)) for i in range(22)]      # the dark behind the paper
+    vs = [p_ + n_ * 0.004 for p_, n_ in sh_ + c_]; fs = [[i, (i + 1) % 22, 22 + (i + 1) % 22, 22 + i] for i in range(22)]
+    if (vs[1] - vs[0]).cross(vs[22] - vs[0]).dot(sh_[0][1]) < 0:
+        fs = [f[::-1] for f in fs]
+    raw(m, vs, fs, C('#2a1418'), 'head', 'srfw_paint_worn', thr=180)
     sticker(m, face, 0.262, 'head', col=RD, k=11, peel=42, eyes=True, off=0.016, rot=4, lift=0.6, eo=0.56)                    # wrapped round the front and one temple, so one % eye looks out sideways
-    sticker(m, hd.map(-0.345, 0.66, 14), 0.125, 'head', col=STICK, ink=SALED, k=9, text='-9%', peel=200, off=0.012)           # and an older price behind the ear nobody has
     # ---- the wig got as far as one strip of tape
     g = m.group('wig', voxel=0.015, tris=560, smooth=2); W = Fr(WG, (-10, 78, 0))
     m.ell(W.p(0, 0, 0.0), (0.125, 0.135, 0.05), WIG, 'wig', rot=W.r(), fuse=g, mat='srfw_cloth')
@@ -959,76 +974,85 @@ def mon_clearance_mannequin(m):
         m.lathe([(0, -r_), (r_ * 0.62, -r_ * 0.78), (r_ * 0.97, -r_ * 0.24), (r_ * 0.97, r_ * 0.24), (r_ * 0.62, r_ * 0.78), (0, r_)], JT, bone, base=p, axis=d, n=7, mat=I_, thr=180)
         if rod:
             m.cone(V(p) - V(d) * rod, V(p) + V(d) * rod, r2, r2, STL, bone, n=7, mat=I_, cap=False)
-    d1, d2 = r.d1[-1], r.d2[-1]; joint(r.sh[-1], 0.074, d1, 'armR', 0.12, 0.024); joint(r.el[-1], 0.054, d1, 'foreR'); m.cone(r.el[-1] - d1 * 0.09, r.el[-1], 0.018, 0.018, STL, 'armR', n=7, mat=I_, cap=False); m.cone(r.el[-1], r.el[-1] + d2 * 0.09, 0.018, 0.018, STL, 'foreR', n=7, mat=I_, cap=False); joint(r.wr[-1], 0.036, d2, 'foreR', 0.05, 0.014)
+    d1, d2 = r.d1[-1], r.d2[-1]; joint(r.sh[-1], 0.074, d1, 'armR'); m.cone(r.sh[-1], r.sh[-1] + d1 * 0.11, 0.024, 0.024, STL, 'armR', n=7, mat=I_, cap=False); joint(r.el[-1], 0.054, d1, 'foreR'); m.cone(r.el[-1] - d1 * 0.09, r.el[-1], 0.018, 0.018, STL, 'armR', n=7, mat=I_, cap=False); m.cone(r.el[-1], r.el[-1] + d2 * 0.09, 0.018, 0.018, STL, 'foreR', n=7, mat=I_, cap=False); joint(r.wr[-1], 0.036, d2, 'foreR', 0.05, 0.014)
     ua = shell_(r.sh[-1], r.el[-1], 0.066, AS, 'armR'); fa = shell_(r.el[-1], r.wr[-1], 0.056, FA, 'foreR')
-    chip(m, ua.map(0.0, 0.85), 0, 0, 0.044, 'armR', M_, 2); ua.line(m, [(0.25, 0.05 + 0.1 * i) for i in range(10)], 0.008, IVD, 'armR', M_, taper=False)
+    ua.line(m, [(0.25, 0.05 + 0.1 * i) for i in range(10)], 0.008, IVD, 'armR', M_, taper=False)
     TH = [(0.0, 0.074, 0.074, 0.08), (0.05, 0.097, 0.094, 0.104), (0.15, 0.1, 0.098, 0.104), (0.28, 0.08, 0.082, 0.08), (0.35, 0.065, 0.068, 0.064), (0.375, 0.058, 0.06, 0.056)]; CA = [(0.0, 0.054, 0.056, 0.052), (0.04, 0.062, 0.062, 0.062), (0.13, 0.068, 0.056, 0.084), (0.26, 0.05, 0.043, 0.056), (0.36, 0.036, 0.036, 0.036), (0.385, 0.034, 0.034, 0.034)]; TH, CA = fat(TH, 1.13), fat(CA, 1.15); thigh, calf = {}, {}
     for sx in (1, -1):
         nm = r.side(sx); hj, kn, an = r.hj[sx], r.kn[sx], r.an[sx]; d = (kn - hj).normalized(); e = (an - kn).normalized()
         joint(hj + V((sx * 0.0, 0, -0.01)), 0.084, d, 'leg' + nm, 0.12, 0.026); joint(kn, 0.064, d, 'shin' + nm); m.cone(kn - d * 0.1, kn, 0.022, 0.022, STL, 'leg' + nm, n=7, mat=I_, cap=False); m.cone(kn, kn + e * 0.1, 0.022, 0.022, STL, 'shin' + nm, n=7, mat=I_, cap=False); joint(an, 0.038, e, 'foot' + nm, 0.05, 0.015)
         T_ = thigh[sx] = shell_(hj, kn, 0.076, TH, 'leg' + nm, nu=10); K_ = calf[sx] = shell_(kn, an, 0.066, CA, 'shin' + nm, nu=10)
-        T_.line(m, [(0.25 * sx, 0.04 + 0.1 * i) for i in range(10)], 0.009, IVD, 'leg' + nm, M_, taper=False); K_.line(m, [(0.25 * sx, 0.04 + 0.1 * i) for i in range(10)], 0.008, IVD, 'shin' + nm, M_, taper=False)
-        chip(m, K_.map(0.04 * sx, 0.13) if sx > 0 else T_.map(0.06, 0.9), 0, 0, 0.05, ('shin' if sx > 0 else 'leg') + nm, M_, 11 + sx)
+        T_.line(m, [(0.25 * sx, 0.04 + 0.1 * i) for i in range(10)], 0.009, IVD, 'leg' + nm, M_, taper=False)
         g = m.group('feet', voxel=0.012, tris=380, smooth=3); q = lambda x, y, z: V((an.x + sx * x, an.y + y, z))
         m.tube([q(0, 0.015, 0.145), q(0.0, -0.06, 0.09), q(0.004, -0.13, 0.042), q(0.006, -0.19, 0.027)], [0.04, 0.047, 0.041, 0.024], IV, 'foot' + nm, fuse=g, mat=M_, n=8); m.cap(q(0, 0.03, 0.12), q(0, 0.035, 0.1), 0.037, 0.033, IV, 'foot' + nm, fuse=g, mat=M_); m.lathe([(0.02, 0), (0.013, 0.09)], RD, 'foot' + nm, base=q(0, 0.038, 0.0), axis=(0, 0, 1), n=6, mat=M_)
-    thigh[-1].line(m, [(-0.05, 0.1), (0.0, 0.2), (-0.04, 0.3), (0.02, 0.42), (0.0, 0.52)], 0.013, CRK, 'legR', M_); calf[1].line(m, [(0.1, 0.55), (0.06, 0.65), (0.11, 0.74), (0.08, 0.85)], 0.011, CRK, 'shinL', M_)
-    hole(m, thigh[-1].map(-0.12, 0.42, 8), 0.082, 0.125, 'legR', M_, seed=8, rod=STL); hole(m, tor.map(0.225, 0.55, 0), 0.062, 0.10, 'chest', M_, seed=5)      # what is inside a mannequin: nothing
+    thigh[-1].line(m, [(-0.04, 0.55), (0.0, 0.42), (-0.05, 0.32), (0.0, 0.2)], 0.013, CRK, 'legR', M_)
+    hole(m, thigh[-1].map(-0.03, 0.80, 4), 0.056, 0.080, 'legR', M_, seed=8, rod=STL)                                        # one great break over the knee: what is inside a mannequin is nothing
     # ---- still on its stand
     a = r.an[-1]; bs = V((a.x, a.y - 0.05, 0)); m.lathe([(0, 0.0), (0.315, 0.0), (0.32, 0.016), (0.296, 0.038), (0.08, 0.05), (0.06, 0.08), (0, 0.08)], STL, 'footR', base=bs, n=18, mat=I_, thr=40)
     m.tube([bs + V((0, 0.16, 0.02)), a + V((0, 0.13, 0.12)), a + V((0, 0.105, 0.4))], [0.016, 0.016, 0.016], STL, 'shinR', fuse=None, mat=I_, n=6, sub=1); m.lathe([(0.085, 0), (0.092, 0.012), (0.085, 0.024)], STL, 'shinR', base=a + V((0, 0.02, 0.36)), n=12, mat=I_)
-    # ---- the left arm is out of its socket ...
+    # ---- the right one sits in its socket: a cup on a neck out of the chest, and the ball a third of the way into it
+    so = r.sh[-1]; ax = (so - V((-0.17, 0.03, so.z - 0.035))).normalized(); cb = so - ax * 0.030; m.lathe([(0.052, -0.10), (0.060, -0.055), (0.086, -0.030), (0.093, -0.004), (0.086, 0.008), (0.074, 0.002), (0.066, -0.02), (0.03, -0.05)], IV, 'chest', base=cb, axis=ax, n=12, mat=M_, thr=40)
+    m.lathe([(0.0815, -0.0095), (0.0865, 0.0085)], CRK, 'chest', base=cb, axis=ax, n=12, mat=M_); m.cone(so - ax * 0.12, so, 0.024, 0.024, STL, 'chest', n=6, mat=I_, cap=False)
+    # ---- the left arm is out of its own ...
     p = V((0.242, 0.03, 1.853)); R0 = [(0.076, 0.0), (0.088, 0.02), (0.082, 0.034), (0.062, 0.03), (0.05, -0.02), (0, -0.045)]
     m.lathe(R0, IV, 'chest', base=p, axis=(1, 0, 0.12), n=12, mat=M_, thr=40); m.lathe([(0.066, 0.022), (0.05, -0.016), (0, -0.04)], VOID, 'chest', base=p + V((0.003, 0, 0)), axis=(1, 0, 0.12), n=12, mat=I_)
     m.lathe([(0.024, -0.04), (0.024, 0.09), (0.04, 0.094), (0.04, 0.116), (0, 0.12)], STL, 'chest', base=p, axis=(1, 0, 0.12), n=8, mat=I_)
     for i, (u, v) in enumerate(((0.16, 0.78), (0.21, 0.6), (0.31, 0.72))):
         tor.line(m, [(0.24, 0.8), (0.5 * (0.24 + u) + 0.012, 0.5 * (0.8 + v) + 0.01), (u, v), (u + (u - 0.24) * 0.5, v - 0.07)], 0.013, CRK, 'chest', M_)
     # ---- ... no, that one belonged to somebody else: it has the wrist, and the broken shoulder is the business end
-    hc = r.hc[-1]; k = 1.32; G = V((-0.16, 0.56, 0.82)).normalized(); f1 = (G + V((-0.10, 0.22, 0.02))).normalized(); fist(m, hc, G, d2, 0.098, IV, 'foreR', group='hand', mat=M_); m.bone('club', hc, 'foreR'); GLV = C('#c8152f'); GLD = C('#5a0a1c'); TAN = C('#b5794a'); TAND = C('#6b3f28')
+    hc = r.hc[-1]; k = 1.32; G = V((-0.16, 0.56, 0.82)).normalized(); f1 = (G + V((-0.10, 0.22, 0.02))).normalized(); grip_(m, hc, G, d2, 0.104, IV, 'foreR', M_); m.bone('club', hc, 'foreR'); GLV = C('#c8152f'); GLD = C('#5a0a1c'); TAN = C('#b5794a'); TAND = C('#6b3f28')
     L1 = 0.33; e0 = hc + G * (L1 + 0.02); FC = Loft(e0 - G * 0.03, -G, [(h * L1 / 0.235, a, c, d_) for h, a, c, d_ in FS], s=1.0, bump=lambda u, v: 0.004 * math.sin(v * 38 + 3 * math.sin(math.tau * u))); FC.S = [(s_[0], s_[1] * 1.3, s_[2] * 1.3, s_[3] * 1.3, 0.0) for s_ in FC.S]
     glv = lambda p_, u, v: mix(mix(GLV, GLD, max(0, 0.55 * math.sin(v * 38 + 3 * math.sin(math.tau * u)))), C('#ff6a78'), 0.35 * max(0, -math.sin(v * 38 + 3 * math.sin(math.tau * u)))); FC.skin(m, 10, 9, GLV, 'club', 'srfw_cloth', vc=glv, lip=0.7, deep=0.03)
     m.lathe([(0, -0.075), (0.05, -0.062), (0.074, -0.02), (0.076, 0.02), (0.052, 0.064), (0, 0.076)], GLV, 'club', base=e0, axis=(G + f1).normalized(), n=9, mat='srfw_cloth', thr=180)
-    Lu = 0.40; s1 = e0 + f1 * (Lu + 0.03); CL = Loft(s1, -f1, [(0.0, 0.090, 0.090, 0.092), (0.07, 0.096, 0.094, 0.096), (0.16, 0.084, 0.082, 0.084), (0.28, 0.070, 0.068, 0.070), (Lu, 0.064, 0.062, 0.064)]); CL.skin(m, 12, 7, TAN, 'club', M_, vc=lambda p_, u, v: mix(C('#f2dfc0'), mix(TAN, TAND, 0.35 * v + 0.3 * max(0, math.sin(u * 19 + v * 9))), min(1, v * 7)), jag=0.075, lip=0.72, deep=0.12)
+    Lu = 0.40; s1 = e0 + f1 * (Lu + 0.03); CL = Loft(s1, -f1, [(0.0, 0.090, 0.090, 0.092), (0.07, 0.096, 0.094, 0.096), (0.16, 0.084, 0.082, 0.084), (0.28, 0.070, 0.068, 0.070), (Lu, 0.064, 0.062, 0.064)]); CL.skin(m, 12, 7, TAN, 'club', PW, vc=lambda p_, u, v: mix(C('#f2dfc0'), mix(TAN, TAND, 0.35 * v + 0.3 * max(0, math.sin(u * 19 + v * 9))), min(1, v * 7)), jag=0.075, lip=0.72, deep=0.12)
     CL.wrap(m, 0, 1, 0.80, 1.0, 12, 1, 0.010, GLV, 'club', 'srfw_cloth', vc=lambda u, v: mix(GLV, GLD, 0.5 * (int(u * 12) % 2))); CL.wrap(m, 0, 1, 0.73, 0.80, 12, 1, 0.014, light(GLV, 0.35), 'club', 'srfw_cloth')
     m.lathe([(0.03, -0.12), (0.03, 0.135), (0.062, 0.14), (0.062, 0.178), (0, 0.184)], STL, 'club', base=s1, axis=f1, n=9, mat=I_)                       # the steel peg it was torn off with
     for u, v in ((0.02, 0.05), (0.36, 0.06), (0.7, 0.04)):
-        CL.line(m, [(u, v), (u + 0.05, v + 0.12), (u - 0.01, v + 0.2), (u + 0.04, v + 0.33)], 0.015, C('#3a2418'), 'club', M_)
-    CL.wrap(m, 0, 1, 0.36, 0.66, 12, 1, 0.008, STICK, 'club', M_)
+        CL.line(m, [(u, v), (u + 0.05, v + 0.12), (u - 0.01, v + 0.2), (u + 0.04, v + 0.33)], 0.015, C('#3a2418'), 'club', PW)
+    CL.wrap(m, 0, 1, 0.36, 0.66, 12, 1, 0.008, STICK, 'club', PW)
     for u in (0.02, 0.52):
         mp = CL.map(u, 0.51, 90)
         for q in glyphs('-70%', 0.078, w=0.24, gap=0.2):
-            poly_on(m, mp, q, 0.0105, SALED, 'club', M_)
-    w0 = hc - G * 0.055; hand3(m, w0 - G * 0.09, -G + V((0, -0.05, -0.35)), (0.2, 0.9, 0.2), 0.128, GLV, 'club', 'hand2', 'srfw_cloth', curl=(0.35, 0.5, 0.45, 0.6), spread=0.4, long=1.15); m.group('hand', voxel=0.012, tris=380); m.group('hand2', voxel=0.012, tris=380)
-    # ---- last year's number, torn in half the first time the waist went round
-    frag = lambda c0, c1: (lambda u, v: mix(c0, c1, 0.75 * (1 - v) + 0.25 * abs(math.sin(u * 37))))
-    tor.wrap(m, 0, 1, lambda u: 0.30 + 0.07 * abs(math.sin(u * 23)) + 0.05 * math.sin(u * 13), lambda u: 0.62 + 0.03 * math.cos(math.tau * u), 24, 3, 0.008, DR, 'chest', 'srfw_cloth', vc=frag(DR, DRD), rag=0.05, seed=3)
-    tor.wrap(m, 0, 1, lambda u: 0.605 + 0.03 * math.cos(math.tau * u), lambda u: 0.645 + 0.03 * math.cos(math.tau * u), 24, 1, 0.012, light(DR, 0.45), 'chest', 'srfw_cloth')
+            poly_on(m, mp, q, 0.0105, SALED, 'club', PW)
+    w0 = hc - G * 0.055; hand3(m, w0 - G * 0.09, -G + V((0, -0.05, -0.35)), (0.2, 0.9, 0.2), 0.128, GLV, 'club', 'hand2', 'srfw_cloth', curl=(0.35, 0.5, 0.45, 0.6), spread=0.4, long=1.15); m.group('hand2', voxel=0.012, tris=440)
+    # ---- last year's number: only the skirt is left of it, and that has let go of one hip
     top = V((0, 0.03, 1.315)); m.bone('drape', (-0.24, 0.16, 1.0), 'body'); m.bone('drape2', (-0.33, 0.25, 0.74), 'drape'); rs = random.Random(9); tth = [rs.random() for _ in range(29)]
     lng = lambda u: math.exp(-((-8 + 296 * u - 142) / 40) ** 2)                                                          # one clear mass, and on one side it goes on down to the ankle
+    def waist(a, dz, off=0.016):                                           # where the band lies on the pelvis: up on the right hip, down on the left
+        z = 1.262 - 0.05 * math.cos(a + 0.35) + dz; u = 0.25 + a / math.tau; p_ = pel.at(u % 1.0, max(0.0, min(1.0, pel_v(z)))); n_ = V((p_.x, (p_.y - 0.03), 0)).normalized(); return V((p_.x, p_.y, z)) + n_ * off
+    def pel_v(z):
+        lo, hi = 0.0, 1.0
+        for _ in range(18):
+            q = 0.5 * (lo + hi); lo, hi = (q, hi) if pel.sec(q)[0] < z - 1.075 else (lo, q)
+        return lo
     def skf(u, v):
         a = rad(-8 + 296 * u); T_ = lng(u); f = math.sin(6 * a + 1.1 * math.sin(2 * a)); e = v ** 0.8; q = 0.03 * v * f; L = (0.37 + 0.48 * T_) * (1 - 0.24 * tth[int(round(u * 28))] * (v > 0.99))
-        return top + V(((0.172 + (0.155 + 0.05 * T_) * e + q) * math.cos(a), (0.144 + (0.14 + 0.10 * T_) * e + q) * math.sin(a), -L * v))
+        w_ = waist(a, 0.0); fr_ = 0.045 * math.exp(-((math.degrees(a) - 215) / 50) ** 2); return V((w_[0] + ((0.13 + 0.05 * T_ + fr_) * e + q) * math.cos(a), w_[1] + ((0.13 + 0.10 * T_ + fr_) * e + q) * math.sin(a), w_[2] - L * v))
     def skc(u, v):
         a = rad(-8 + 296 * u); f = math.sin(6 * a + 1.1 * math.sin(2 * a)); c = mix(C('#9a7cc8'), DRD, 0.75 * v); c = mix(c, C('#2a1c42'), 0.8 * max(0, -f) * min(1, v * 2)); c = mix(c, C('#c9b2ea'), 0.4 * max(0, f) ** 2 * (1 - 0.5 * v)); return mix(c, C('#c9b2ea'), 0.4) if v > 0.99 else c
     def sk_w(u, v):
         T_ = lng(u) * min(1, max(0, (v - 0.25) / 0.35)); b0_ = coat_w(split=0.3, k=0.75)(math.cos(rad(-8 + 296 * u)) * 0.25, v); lo = max(0, (v - 0.6) / 0.4); w = {k_: q * (1 - T_) for k_, q in b0_.items()}; w['drape'] = T_ * (1 - lo); w['drape2'] = T_ * lo; return {k_: q for k_, q in w.items() if q > 0.01}
     m.sheet(skf, 28, 5, 0.016, DR, 'body', mat='srfw_cloth', wfn=sk_w, thr=60, back=0.45, flip=True, vc=skc)
-    skirt(m, top + V((0, 0, 0.012)), (0.172, 0.144), (0.184, 0.154), 0.05, light(DR, 0.4), 'body', n=16, rows=1, k=2, amp=0.0, a0=-8, a1=288, tip=light(DR, 0.3), th=0.014)       # waistband
-    for i in range(5):                                                     # its zip, and what holds it up now the zip does not
-        q = skf((98 + 0.0) / 296, 0.03 + 0.1 * i); m.bx(q + V((0, 0.013, 0)), (0.03, 0.012, 0.022), STL, 'body', mat=I_, bevel=0)
-    for dg, v_, a_ in ((74, 0.12, 20), (108, 0.2, -30), (78, 0.3, 10)):
+    BR = ((0.012, 0.034), (0.026, 0.038), (0.036, 0.022), (0.036, -0.020), (0.024, -0.034), (0.012, -0.030)); nb = 22      # the band, folded over itself: all the way round, tight
+    vs = [waist(math.tau * i / nb, dz + 0.004 * math.sin(3 * math.tau * i / nb), o_) for o_, dz in BR for i in range(nb)]; fs = [[j * nb + i, j * nb + (i + 1) % nb, (j + 1) * nb + (i + 1) % nb, (j + 1) * nb + i] for j in range(len(BR) - 1) for i in range(nb)]
+    if (vs[fs[2 * nb][1]] - vs[fs[2 * nb][0]]).cross(vs[fs[2 * nb][3]] - vs[fs[2 * nb][0]]).dot(V((1, 0, 0))) < 0:
+        fs = [f[::-1] for f in fs]
+    raw(m, vs, fs, DR, 'body', 'srfw_cloth', vc=[c_ for c_ in (C('#6b539a'), C('#c9b2ea'), C('#b79fdf'), C('#8f74bf'), C('#4a3a66'), C('#2a1c42')) for _ in range(nb)], thr=50)
+    for dg, v_, a_ in ((74, 0.14, 20), (108, 0.24, -30)):                  # what holds it up
         x, y, z = skf((dg + 8) / 296, v_) + V((0, 0.012, 0)); m.torus((x, y, z), 0.026, 0.0055, C('#e6c04a'), 'body', rot=(80, 0, a_), mat=I_, n=6, m=3); m.bx((x, y + 0.008, z - 0.026), (0.055, 0.012, 0.012), C('#e6c04a'), 'body', rot=(0, a_ * 0.4, 0), mat=I_, bevel=0)
     # ---- reduced, reduced again, and again
-    sticker(m, tor.map(-0.065, 0.63, -8), 0.145, 'chest', col=RD, k=9, peel=215, off=0.018); sticker(m, tor.map(0.10, 0.40, 14), 0.115, 'chest', col=STICK, ink=SALED, k=9, text='-50%', peel=-60, off=0.013)
+    sticker(m, tor.map(-0.065, 0.63, -8), 0.145, 'chest', col=RD, k=9, peel=215, off=0.018); pass
     sticker(m, tor.map(0.5, 0.62, 10), 0.165, 'chest', col=RD, k=10, peel=40, off=0.016); sticker(m, thigh[1].map(0.05, 0.34, -12), 0.135, 'legL', col=RD, k=9, peel=150, off=0.01); sticker(m, ua.map(0.3, 0.45, 60), 0.088, 'armR', col=RD, k=8, off=0.008)
-    for L_, bn, u, v, w_, h_, a_ in ((tor, 'chest', 0.02, 0.83, 0.075, 0.03, 8), (thigh[-1], 'legR', 0.02, 0.5, 0.05, 0.065, -9), (calf[-1], 'shinR', 0.0, 0.4, 0.036, 0.05, 12), (calf[1], 'shinL', 0.03, 0.62, 0.034, 0.045, 10)):
-        poly_on(m, L_.map(u, v, a_), [(-w_, -h_), (w_ * 0.7, -h_), (w_, -h_ * 0.4), (w_ * 0.9, h_), (-w_, h_ * 0.85)], 0.003, mix(IV, GLUE, 0.75), bn, M_)
     # the tag it came with, on a string from the peg where the arm was
     t0 = p + V((0.105, 0, -0.01)); tm = t0 + V((0, 0, -0.19)); t1 = t0 + V((0, 0, -0.37)); m.bone('tag', t0, 'chest'); m.bone('tagm', tm, 'tag'); m.bone('tag2', t1, 'tagm'); m.torus(t0, 0.036, 0.008, RD, 'tag', rot=(0, 90, 0), mat='srfw_cloth', n=8, m=4); m.cone(t0 - V((0, 0, 0.03)), tm, 0.0085, 0.0085, RD, 'tag', n=4, mat='srfw_cloth', cap=False); m.cone(tm + V((0, 0, 0.006)), t1, 0.0085, 0.0085, RD, 'tagm', n=4, mat='srfw_cloth', cap=False); m.lathe([(0, -0.02), (0.017, 0), (0, 0.02)], RD, 'tagm', base=tm, n=6, mat='srfw_cloth')
-    K = Fr(t1, (0, 0, 16)); m.fin([K.p(x, 0, z) for x, z in ((-0.03, 0.0), (0.03, 0.0), (0.088, -0.055), (0.088, -0.34), (-0.088, -0.34), (-0.088, -0.055))], 0.016, STICK, 'tag2', mat=M_)
+    K = Fr(t1, (0, 0, 16)); m.fin([K.p(x, 0, z) for x, z in ((-0.032, 0.0), (0.032, 0.0), (0.112, -0.06), (0.112, -0.34), (-0.112, -0.34), (-0.112, -0.06))], 0.016, STICK, 'tag2', mat=PW)
     for s_ in (1, -1):
-        Q_ = Fr(K.p(0, -0.0095 * s_, -0.2), (0, 0, 16 + (0 if s_ > 0 else 180))); mp = flat(Q_); poly_on(m, lambda x, y: mp(-y, x), [(-0.07, -0.072), (0.115, -0.072), (0.115, 0.072), (-0.07, 0.072)], 0.0, RD, 'tag2', M_)
-        for q in glyphs('-70%', 0.085, w=0.24, gap=0.2):
-            poly_on(m, lambda x, y: mp(-y, x + 0.022), q, 0.002, PAPERW, 'tag2', M_)
+        Q_ = Fr(K.p(0, -0.0095 * s_, -0.2), (0, 0, 16 + (0 if s_ > 0 else 180))); mp = flat(Q_); poly_on(m, mp, [(-0.096, -0.124), (0.096, -0.124), (0.096, 0.108), (-0.096, 0.108)], 0.0, RD, 'tag2', PW)
+        for q in glyphs('-70', 0.098, w=0.25, gap=0.17):                                                                    # two lines, the right way up when it hangs
+            poly_on(m, lambda x, y: mp(x - 0.004, y + 0.047), q, 0.002, PAPERW, 'tag2', PW)
+        poly_on(m, mp, [(-0.040, -0.112), (-0.014, -0.112), (0.040, -0.020), (0.014, -0.020)], 0.002, PAPERW, 'tag2', PW)
+        for dx, dy in ((-0.052, -0.042), (0.052, -0.090)):
+            poly_on(m, mp, [(dx + 0.027 * math.cos(math.tau * i / 8 + 0.39), dy + 0.027 * math.sin(math.tau * i / 8 + 0.39)) for i in range(8)], 0.002, PAPERW, 'tag2', PW); poly_on(m, mp, [(dx + 0.010 * math.cos(math.tau * i / 4), dy + 0.010 * math.sin(math.tau * i / 4)) for i in range(4)], 0.0035, RD, 'tag2', PW)
 
     # ---- hips one way, chest the other, the empty shoulder dropped, the price on one side: a pose somebody arranged and then regretted
     ST_ = {'body': T(0.05, 0.02, -0.055, 9, 6, 20), 'chest': R(20, 11, -36), 'head': R(-24, -44, 14), 'tag': R(-14, -14, 0), 'wig': R(12, 0, 0), 'armR': R(-8, -12, 0), 'club': R(-50, 14, 0)}     # the other arm lies back over the shoulder like a bat
