@@ -4,7 +4,7 @@
 // Light: the void is deep indigo, the heaps are dark and grey until a lamp stands near, the ground is quiet, and lamps, doors and the great "?" are gold.
 // All that stands still is stamped into a few big meshes with one material, so it can be full of things and still be cheap.
 import * as THREE from 'three';
-import { sample, gradient } from '../cave.js';
+import { sample, gradient, segDist } from '../cave.js';
 import { rng } from '../rng.js';
 import * as K from './lost_and_found-kit.js';
 const { mat, make, C, DYES, WARM } = K, TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -26,6 +26,10 @@ function planOf(floor) {
     }
     p.anchor[n.i] = best;
   }
+  // in the middle of the widest nothing somebody's bedroom goes by, its lamp still on
+  p.adrift = []; for (const n of floor.rooms) { if (n.type !== 'gulf') continue; let best = null;
+    for (let x = n.cx - n.r; x <= n.cx + n.r; x += 0.7) for (let z = n.cz - n.r; z <= n.cz + n.r; z += 0.7) { const near = Math.min(...floor.bridges.map(b => segDist(x, z, b.a, b.b) - b.w / 2)), k = Math.min(-sample(floor, floor.pit, x, z), near - 0.35, sample(floor, floor.rock, x, z) + 1.6) - 0.02 * Math.hypot(x - n.cx, z - n.cz); if (k > 1.7 && (!best || k > best.k)) best = { x, z, k, near }; }
+    if (best) p.adrift.push({ x: best.x, z: best.z, y: -1.05, s: clamp(best.k / 3.05, 0.6, 1.15), rot: Math.PI / 4 }); }
   const boss = p.anchor[floor.rooms.length - 1], gulfs = floor.rooms.filter(n => n.type === 'gulf'), o1 = (floor.seed % 97) * 3.1;
   /** How high the heaps are here, 1 = the usual 4.2 m. */
   p.high = (x, z) => {
@@ -63,6 +67,8 @@ const FINISH = `if (lHgt > 0.0) { vec3 px = dFdx(-vViewPosition), py = dFdy(-vVi
   roughnessFactor = lcl > 2.5 && lcl < 3.5 ? 0.26 : lcl > 3.5 && lcl < 4.5 ? clamp(vM.x, 0.12, 0.3) : clamp(vM.x * (0.75 + 0.25 * roughnessFactor), 0.08, 1.0); metalnessFactor = lme;
   if (lcl > 6.5) { float fc = abs(dot(normalize(normal), isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition))); totalEmissiveRadiance += mix(vec3(0.62, 0.17, 0.025), vec3(2.5, 1.45, 0.52), pow(fc, 2.2)) * (0.92 + 0.08 * sin(uTimeC * 1.3)) * LAMP; diffuseColor.rgb *= 0.2; }
   totalEmissiveRadiance += diffuseColor.rgb * vM.z * GLOW;`;
+// the light of the stars lies on whatever looks up, so that a heap without a lamp is a dark blue hill and not a hole in the picture
+const MOON = `reflectedLight.indirectDiffuse += (diffuseColor.rgb * 0.75 + 0.06) * vec3(0.15, 0.17, 0.52) * smoothstep(0.05, 1.0, dot(normal, (viewMatrix * vec4(-0.33, 0.9, -0.28, 0.0)).xyz)) * MK;`;
 const RIM = `float rm = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 3.0); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.62, 0.62, 1.35) * rm * 0.45;`;
 // on the camera's side a heap is a dark frame, not one more picture
 const FRAME = `{ float ck = smoothstep(0.24, 0.8, vCutV); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(0.75, 0.7, 1.15), diffuseColor.rgb, 0.45 + 0.55 * ck) * mix(0.42, 1.0, ck); }\n`;
@@ -75,7 +81,7 @@ const PILE = `varying float vCutV; vec3 pile(vec2 p) { vec3 c = vec3(0.012, 0.01
       vec3 t = h < 0.3 ? vec3(0.085, 0.060, 0.155) : h < 0.6 ? vec3(0.135, 0.070, 0.095) : h < 0.85 ? vec3(0.055, 0.070, 0.135) : vec3(0.160, 0.110, 0.085); float st = smoothstep(0.02, 0.0, abs(abs(d.x) - b.x * 0.55) * s - 0.03); c = t * (0.35 + 0.65 * smoothstep(0.0, 0.05, m)) * (1.0 - 0.45 * st) * (0.55 + 0.6 * smoothstep(-b.y, b.y, d.y)) * 0.62; } }
   return c; }
 `;
-const lost = (ctx, key, o = {}, params = {}) => ctx.material({ surface: 'srfw_canvas', key: 'laf2-' + key, uniforms: o.uniforms, pars: PARS + (o.pars || ''), vertex: 'vM = aM; vCutV = 1.0;\n' + (o.vertex || ''), fragment: NEAR + SKIN + (o.fragment || ''), rough: FEEL, emissive: FINISH.replace('GLOW', (o.glow ?? 2.2).toFixed(2)).replace('LAMP', (o.lamp ?? 1).toFixed(2)) + (o.emissive || ''), light: RIM + (o.light || '') }, params);
+const lost = (ctx, key, o = {}, params = {}) => ctx.material({ surface: 'srfw_canvas', key: 'laf2-' + key, uniforms: o.uniforms, pars: PARS + (o.pars || ''), vertex: 'vM = aM; vCutV = 1.0;\n' + (o.vertex || ''), fragment: NEAR + SKIN + (o.fragment || ''), rough: FEEL, emissive: FINISH.replace('GLOW', (o.glow ?? 2.2).toFixed(2)).replace('LAMP', (o.lamp ?? 1).toFixed(2)) + (o.emissive || ''), light: MOON.replace('MK', (o.moon ?? 1).toFixed(2)) + RIM + (o.light || '') }, params);
 
 // a sky without a ground: from above layers of stars deep under the islands, from the ground a whole sphere of them
 const SKY = /* glsl */`uniform float uMoon;
@@ -89,8 +95,8 @@ const SKY = /* glsl */`uniform float uMoon;
   vec3 domeStars(vec3 d, float s, float r, float t) { vec3 q = d * s, i = floor(q), o = vec3(0.0); vec3 h = h3(i); if (h.z > 0.5) return o; vec3 c = i + 0.25 + 0.5 * h; c = normalize(c) * s; float l = length(q - c); float g = smoothstep(r * (0.4 + h.x), 0.0, l); return tone(h.y) * g * g * (0.65 + 0.35 * sin(t * (0.5 + h.x * 1.8) + h.y * 40.0)); }
   vec3 dome(vec3 d, float t) {
     float ca = cos(t * 0.006), sa = sin(t * 0.006); vec3 r = vec3(d.x * ca - d.z * sa, d.y, d.x * sa + d.z * ca);
-    float up = d.y, neb = (fb(r.xy * 2.3 + 3.0) + fb(r.yz * 2.3 + 9.0) + fb(r.zx * 2.3)) / 3.0, band = exp(-abs(up - 0.04 - 0.35 * (neb - 0.5)) * 5.2);
-    vec3 c = mix(vec3(0.012, 0.009, 0.045), vec3(0.016, 0.012, 0.062), smoothstep(-0.6, 0.9, up)); c += vec3(0.150, 0.045, 0.110) * band * (0.10 + neb * 1.4); c += vec3(0.30, 0.13, 0.12) * pow(band, 6.0) * 0.38; c += vec3(0.055, 0.024, 0.125) * smoothstep(0.46, 0.68, neb) * 1.5;
+    float up = d.y, neb = (fb(r.xy * 2.3 + 3.0) + fb(r.yz * 2.3 + 9.0) + fb(r.zx * 2.3)) / 3.0, band = exp(-abs(up - 0.03 - 0.30 * (neb - 0.5)) * 7.0);
+    vec3 c = mix(vec3(0.012, 0.009, 0.045), vec3(0.016, 0.012, 0.062), smoothstep(-0.6, 0.9, up)); c += vec3(0.165, 0.052, 0.100) * band * (0.10 + neb * 1.4); c += vec3(0.30, 0.13, 0.12) * pow(band, 6.0) * 0.38; c += vec3(0.034, 0.022, 0.118) * smoothstep(0.46, 0.68, neb) * 1.15;
     c += domeStars(r, 26.0, 0.13, t) * 1.1 + domeStars(r.yzx, 60.0, 0.17, t) * 0.7 + domeStars(r.zxy, 13.0, 0.09, t) * 2.6;
     // the moon is somebody's watch
     vec3 m = normalize(vec3(-0.62, 0.40, -0.80)), mx = normalize(cross(vec3(0, 1, 0), m)), my = cross(m, mx); vec2 q = vec2(dot(d, mx), dot(d, my)) / 0.155; float l = length(q), fr = step(0.0, dot(d, m)); if (fr > 0.5 && l < 5.0) { c += vec3(0.42, 0.20, 0.22) * exp(-max(l - 1.0, 0.0) * 1.7) * 0.42 * uMoon; float disc = smoothstep(1.0, 0.97, l); vec3 f = mix(vec3(0.95, 0.70, 0.50), vec3(0.62, 0.40, 0.50), fb(q * 1.6 + 4.0)) * (1.0 - 0.35 * l * l); float a = atan(q.x, q.y), tk = abs(fract(a / 6.2832 * 12.0 + 0.5) - 0.5) * l * 0.52; f *= 1.0 - 0.72 * smoothstep(0.035, 0.015, tk) * step(0.76, l) * step(l, 0.88); f *= 1.0 - 0.7 * smoothstep(0.03, 0.0, abs(l - 0.94));
@@ -179,7 +185,7 @@ class Stamps {
           P[v3] = px; P[v3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[v3 + 2] = pz;
           N[v4] = (e[0] * X + e[4] * Y + e[8] * W) * k; N[v4 + 1] = (e[1] * X + e[5] * Y + e[9] * W) * k; N[v4 + 2] = (e[2] * X + e[6] * Y + e[10] * W) * k;
           Q[v4] = Math.min(65535, c[j] * (t ? s.r : 1) * S); Q[v4 + 1] = Math.min(65535, c[j + 1] * (t ? s.gg : 1) * S); Q[v4 + 2] = Math.min(65535, c[j + 2] * (t ? s.b : 1) * S); Q[v4 + 3] = 65535;
-          Z[v4] = m[q]; Z[v4 + 1] = m[q + 1]; Z[v4 + 2] = m[q + 2]; Z[v4 + 3] = w; A[v4] = an; A[v4 + 1] = bn; if (O) { O[v4] = clamp((ax - px) / 3 * 127, -127, 127); O[v4 + 1] = clamp((az - pz) / 3 * 127, -127, 127); O[v4 + 2] = hq; O[v4 + 3] = rq; }
+          Z[v4] = m[q]; Z[v4 + 1] = m[q + 1]; Z[v4 + 2] = m[q + 2]; Z[v4 + 3] = w; A[v4] = an; A[v4 + 1] = bn; if (O) { O[v4] = clamp((ax - px) / 7 * 127, -127, 127); O[v4 + 1] = clamp((az - pz) / 7 * 127, -127, 127); O[v4 + 2] = hq; O[v4 + 3] = rq; }
         }
         for (let j = 0; j < idx.length; j++) I[i++] = idx[j] + base;
       }
@@ -190,7 +196,7 @@ class Stamps {
   }
 }
 // from above, a heap on the camera's side is cut down thing by thing: what is higher than it may be is gone, what lies on top comes down with it, nothing is flattened
-const CUTTER = { pars: '#ifdef attribute\n attribute vec2 aN; attribute vec4 aO;\n#endif\n', vertex: `{ vec2 anc = floor((position.xz + aO.xy * 3.0) * 4.0 + 0.5) * 0.25; float rnd = aO.w * 0.5 + 0.5, kd = aM.w; bool on = uCut > 0.5 && dot(aN, aN) > 0.1;
+const CUTTER = { pars: '#ifdef attribute\n attribute vec2 aN; attribute vec4 aO;\n#endif\n', vertex: `{ vec2 anc = floor((position.xz + aO.xy * 7.0) * 4.0 + 0.5) * 0.25; float rnd = aO.w * 0.5 + 0.5, kd = aM.w; bool on = uCut > 0.5 && dot(aN, aN) > 0.1;
   if (on) { float c = caveCut(aN, kd > 0.4 && kd < 0.6 ? position.xz : anc); vCutV = c;
     if (kd > 0.4 && kd < 0.6) { if (position.y > 0.0) transformed.y *= c; }
     else if (kd > 0.9) { transformed.y -= aO.z * 10.0 * (1.0 - c); if (c < 0.6 && rnd < 0.55) transformed = vec3(anc.x, -60.0, anc.y); }
@@ -223,6 +229,7 @@ export default {
     const p = planOf(floor), out = [], q = floor.ask, b = floor.plaza;
     for (const a of p.anchor) { const t = a.room.type; if (t !== 'boss') out.push({ x: a.x + a.gx * 1.1, z: a.z + a.gz * 1.1, y: 3, color: t === 'lair' ? '#ff9a78' : t === 'side' ? GOLD : t === 'gulf' ? '#b08cff' : '#ffb070', power: 2.4, reach: 9.5, steady: true }); }
     out.push({ x: q.x - Math.cos(q.a) * 1.2, z: q.z - Math.sin(q.a) * 1.2, y: 4.2, color: '#ffa83e', power: 6.5, reach: 25, steady: true }, { x: q.x + Math.cos(q.a) * 0.4, z: q.z + Math.sin(q.a) * 0.4, y: 4, color: '#ffa03a', power: 2.2, reach: 9, steady: true, real: false }, { x: b.x, z: b.z, y: 0.5, color: '#ffa840', power: 1.3, reach: 7.5, steady: true, real: false });
+    for (const q of p.adrift) out.push({ x: q.x, z: q.z, y: 1.1, color: '#ffb052', power: 3.4, reach: 11.5, steady: true });
     for (const q of floor.props) if (q.name === 'lone_door') out.push({ x: q.x + Math.sin(q.rot) * 0.7, z: q.z + Math.cos(q.rot) * 0.7, y: 1.3, color: '#ff7fae', power: 1.3, reach: 5.5, steady: true }); else if (q.name === 'phone_booth') out.push({ x: q.x + Math.sin(q.rot) * 0.8, z: q.z + Math.cos(q.rot) * 0.8, y: 2.2, color: '#ffd08a', power: 1.6, reach: 7, steady: true });
     for (const n of floor.rooms) if (n.type === 'gulf') for (const s of [-1, 1]) out.push({ x: n.cx - Math.sin(n.dir) * s * 3, z: n.cz + Math.cos(n.dir) * s * 3, y: 1, color: '#6d72ff', power: 0.8, reach: 10, steady: true, real: false });
     return out.filter(l => sample(floor, floor.rock, l.x, l.z) > 0.05);
@@ -321,7 +328,7 @@ function build(ctx) {
   // ---- the heaps' heights: walls and what is on top of them go up and down together
   for (const m of [ctx.parts.wall, ctx.parts.cap]) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); const x = p.getX(i), z = p.getZ(i); if (y > 0) { p.setY(i, y * high(x, z)); const n = y > 0.3 ? alcove(x, z) : null; if (n) p.setXYZ(i, x - n[0], p.getY(i), z - n[1]); } } p.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); }
   const heap = new Stamps(low ? 18 : 15), solid = new Stamps(26);
-  const bigs = K.BIG.map(([fn, w, h]) => ({ g: ctx.keep(K.rough(fn).geometry()), w, h, dyed: fn === K.trunk || h === 1.08 || h === 0.82 })), kinds = K.HEAP.map(([fn, w, h]) => ({ g: ctx.keep(K.rough(fn).geometry()), w, h })), from = list => { const sum = list.reduce((a, k) => a + k.w, 0); return () => { let t = r() * sum; for (const k of list) if ((t -= k.w) < 0) return k; return list[0]; }; }, one = from(kinds), large = from(bigs), plank = ctx.keep(make(boardBit).geometry());
+  const bigs = K.BIG.map(([fn, w, h]) => ({ g: ctx.keep(K.rough(fn).geometry()), w, h, dyed: fn === K.trunk || h === 1.08 || h === 0.82 })), kinds = K.HEAP.map(([fn, w, h]) => ({ g: ctx.keep(K.rough(fn).geometry()), w, h })), from = list => { const sum = list.reduce((a, k) => a + k.w, 0); return () => { let t = r() * sum; for (const k of list) if ((t -= k.w) < 0) return k; return list[0]; }; }, one = from(kinds), large = from(bigs), plank = ctx.keep(make(boardBit).geometry()), racks = [0, 1, 2, 3, 4].map(k => ctx.keep(K.rough(K.rack, rng(k * 131 + 9), k).geometry()));
   const things = Object.fromEntries(['trunk', 'umbrella', 'book', 'teddy', 'sock', 'glove', 'key', 'clock', 'mobile', 'glasses', 'shoe', 'hat', 'ballToy', 'duck', 'blockToy'].map(k => [k, ctx.keep(make(K[k]).geometry())]));
   const stand = (g, x, y, z, rot, s, tint, o = {}) => solid.put(g, compose(x, y, z, o.rx || 0, rot, o.rz || 0, s), tint, o.sh ?? 1, { a: o.a, sway: o.sway || 0 });
   const free = (x, z, d) => P.anchor.every(a => Math.hypot(a.x - x, a.z - z) > d), nearLamp = floor.lights.filter(l => l.name === 'lamp');
@@ -357,16 +364,17 @@ function build(ctx) {
       for (let i = 1; i < n + (run.closed ? 1 : 0); i++) {
         const u = run.v[i - 1], v = run.v[i % n], x = o.pos[v * 2], z = o.pos[v * 2 + 1], l = Math.hypot(x - o.pos[u * 2], z - o.pos[u * 2 + 1]); a1 -= l; a2 -= l; a3 -= l; if (a1 > 0 && a2 > 0 && a3 > 0) continue;
         const [gx, gz] = gradient(floor, rock, x, z, 0.8), ry = Math.atan2(gx, gz), H = wallH * high(x, z), a = [gx, gz], lit = P.lit(x, z), hole = at(pit, x, z) < 0.5, inner = !free(x, z, 2.5), al = alcove(x, z), in_ = al ? Math.hypot(al[0], al[1]) : 0;
-        if (a1 <= 0) { a1 = gapA * (0.85 + r() * 0.4); if (!inner) {
+        if (a1 <= 0) { a1 = gapA * (0.85 + r() * 0.4); if (!inner || in_ > 1.1) {
           const shelf = wav(x * 1.1 + 70, z * 1.1) > 0.36 && H > 2.6 && free(x, z, 4.6) && !hole;
-          if (shelf) for (let k = 0, y = 0.1; y < H - 0.6; k++, y += 1.0) {                                       // here somebody once began to sort them
-            a1 = 0.7; heap.put(G(board), compose(x - gx * 0.32, y, z - gz * 0.32, 0, ry, 0, 1), shade(wood[2], lit), 1, { a, h: (y + 0.1) / H, first: 0.1 }); if (k * 7 + i & 1) heap.put(G(upright), compose(x - gx * 0.32, y, z - gz * 0.32, 0, ry, 0, 1), shade(wood[0], lit), 1, { a, h: (y + 0.9) / H, first: 0.1 }); small(x, y + 0.04, z, gx, gz, ry, 0.05, lit, H, null, 0.95); }
-          else { let y = hole ? -1.0 : -0.03, rec = 0.22 + r() * 0.3 + in_; for (let q = 0; q < 7 && y < H - 0.4; q++) { let k = large(); for (let t = 0; t < 5 && y + k.h * 0.9 > H + 0.25; t++) k = large(); const s = 0.95 + r() * 0.24, m = compose(x, y, z, (r() - 0.5) * 0.05, ry + (r() - 0.5) * (r() < 0.2 ? 1.1 : 0.34), (r() - 0.5) * (q ? 0.18 : 0.05), s); snug(m, k.g, x, z, gx, gz, 0.1 - rec, true);
-            heap.put(k.g, m, shade(k.dyed ? dye(x, z) : wood[Math.floor(r() * 6)], lit * 0.9, 0.86), 0.8 + r() * 0.3, { a, h: Math.max(0.01, (y + k.h * s) / H), first: 0, ax: x, az: z }); y += k.h * s; for (let w = low ? 1 : 1 + Math.floor(r() * 2.4); w > 0 && y < H + 0.2; w--) { const j = (r() - 0.5) * 1.1; small(x - gz * j, y - 0.02, z + gx * j, gx, gz, ry, 0.16 - rec, lit, H, al); } rec += 0.16 + r() * 0.24; y -= 0.04; } } } }
+          if (shelf) for (let k = 0, y = 0.1; y < H - 0.4; k++, y += 1.06) {                                       // here somebody once began to sort them
+            a1 = 1.36; const g = racks[Math.floor(r() * racks.length)]; heap.put(g, snug(compose(x, y - 0.1, z, 0, ry + (r() - 0.5) * 0.06, (r() - 0.5) * 0.05, 1), g, x, z, gx, gz, -0.02 - k * 0.12, true), null, 0.42 + 0.6 * lit, { a, h: Math.max(0.01, (y + 0.9) / H), first: 0, ax: x, az: z }); if (r() < 0.4 && y + 1.4 > H) small(x, y + 1.0, z, gx, gz, ry, -0.1, lit, H, null, 1); }
+          else { let y = hole ? -1.0 : -0.03, rec = 0.2 + r() * 0.25 + Math.max(0, in_ - 0.5); const wallAt = y => Math.max(0.5 + 0.75 * Math.min(1, y / H), in_) - 0.22;      // (never farther back than the wall behind, or it is swallowed)
+            for (let q = 0; q < 7 && y < H - 0.4; q++) { rec = Math.min(rec, wallAt(y) - r() * 0.12); let k = large(); for (let t = 0; t < 5 && y + k.h * 0.9 > H + 0.25; t++) k = large(); const s = 0.95 + r() * 0.24, m = compose(x, y, z, (r() - 0.5) * 0.05, ry + (r() - 0.5) * (r() < 0.2 ? 1.1 : 0.34), (r() - 0.5) * (q ? 0.18 : 0.05), s); snug(m, k.g, x, z, gx, gz, 0.1 - rec, true);
+            heap.put(k.g, m, shade(k.dyed ? dye(x, z) : wood[Math.floor(r() * 6)], lit * 0.9, 0.86), 0.8 + r() * 0.3, { a, h: Math.max(0.01, (y + k.h * s) / H), first: 0, ax: x, az: z }); y += k.h * s; for (let w = low ? 1 : 1 + Math.floor(r() * 2.4); w > 0 && y < H + 0.2; w--) { const j = (r() - 0.5) * 1.1; small(x - gz * j, y - 0.02, z + gx * j, gx, gz, ry, 0.16 - rec, lit, H, al); } rec += 0.1 + r() * 0.2; y -= 0.04; } } } }
         if (a2 <= 0) { a2 = gapB * (0.8 + r() * 0.5); if (!inner && !hole && wav(x * 2.3 + 20, z * 2.3) > -0.3) small(x, 0, z, gx, gz, ry, 0.13 - in_ * 0.6, lit, H, al, 1.18, true); }
         if (a3 <= 0) { a3 = low ? 1.7 : 0.85; if (inner && in_ > 1.5) continue; for (let q = 0; q < 2; q++) {      // the top of the heap, against the stars
-          const d = 0.75 + in_ + r() * Math.max(0.2, EDGE - 1.1 - in_), j = (r() - 0.5) * 0.7, X = x - gx * d - gz * j, Z = z - gz * d + gx * j; if (at(rock, X, Z) > -0.4) continue; const tall = r(), Hh = wallH * high(X, Z), k = tall < 0.22 ? large() : one(), g = tall > 0.95 ? things.umbrella : k.g;
-          heap.put(g, compose(X, Hh + 0.12, Z, (r() - 0.5) * 0.6, r() * TAU, (r() - 0.5) * 0.6, tall < 0.22 ? 1 : 1.15 + r() * 0.45), shade(tall < 0.22 && !k.dyed ? wood[Math.floor(r() * 6)] : dye(x, z), Math.max(0.12, lit * 0.9)), 1, { a, kind: 1, h: Hh / 10, first: tall < 0.22 ? 0.1 : undefined, go: d < in_ + 1.0 }); } }
+          const d = 0.62 + in_ + (q ? r() : r() * 0.25) * Math.max(0.2, EDGE - 1.0 - in_), j = (r() - 0.5) * 0.7, X = x - gx * d - gz * j, Z = z - gz * d + gx * j; if (at(rock, X, Z) > -0.4) continue; const tall = r(), Hh = wallH * high(X, Z), k = tall < 0.34 ? large() : one(), g = tall > 0.95 ? things.umbrella : k.g;
+          heap.put(g, compose(X, Hh + (tall < 0.34 ? -0.12 : 0.1), Z, (r() - 0.5) * 0.6, tall < 0.34 ? ry + (r() - 0.5) * 1.4 : r() * TAU, (r() - 0.5) * 0.6, tall < 0.34 ? 1 : 1.15 + r() * 0.45), shade(tall < 0.34 && !k.dyed ? wood[Math.floor(r() * 6)] : dye(x, z), Math.max(0.12, lit * 0.9)), 1, { a, kind: 1, h: Hh / 10, first: tall < 0.34 ? 0.02 : undefined, go: d < in_ + 0.9 }); } }
       }
     }
   }
@@ -460,6 +468,7 @@ function build(ctx) {
   const crown = new THREE.Group(), cs = new K.Shape(); { cs.ring(0, 0, 0, plaza.r * 0.62, 0.05, C.gold, { rx: Math.PI / 2, n: 60, k: 5, metal: 0.5, rough: 0.35 }).ring(0, 0.75, 0, plaza.r * 0.2, 0.05, C.gold, { rx: Math.PI / 2, n: 30, k: 5, metal: 0.5, rough: 0.35 }); const n = items.length; for (let i = 0; i < n; i++) { const a = i / n * TAU, c = Math.cos(-a), s = Math.sin(a), R = plaza.r * 0.62; cs.tube([[c * R, 0, s * R], [c * R * 0.6, 0.12, s * R * 0.6], [c * R * 0.3, 0.75, s * R * 0.3]], 0.022, C.cream, { k: 4, n: 8 }).cyl(c * R, -1.5, s * R, 0.012, 0.012, 1.5, C.cream, { n: 4 }); for (const u of [0.45, 0.62, 0.8]) K.tag(cs, c * R * u, 0.1 + (0.8 - u) * 0.5, s * R * u, 2, { ry: -a, glow: 0.35 }); } cs.at(mat(0, 0.2, 0, 0, 0, 0, 3), s => K.lantern(s)); } const cm = new THREE.Mesh(ctx.keep(cs.geometry()), still(ctx)); crown.add(cm); crown.position.set(plaza.x, hub, plaza.z); crown.name = 'cave:crown'; ctx.add(crown);
   { const g = new K.Shape(), p0 = [plaza.x, hub + 0.7, plaza.z], p1 = [ax, 7.7, az], pts = [], f = u => [lerp(p0[0], p1[0], u), lerp(p0[1], p1[1], u) - Math.sin(u * Math.PI) * 1.1, lerp(p0[2], p1[2], u)]; for (let i = 0; i <= 10; i++) pts.push(f(i / 10)); g.tube(pts, 0.022, C.cream, { k: 4, n: 20 }); for (let i = 1; i < 16; i++) K.tag(g, ...f(i / 16), 2.0, { ry: ask.a, glow: 0.45 }); const q = g.geometry(), a = q.attributes.aM; for (let i = 0; i < a.count; i++) a.setW(i, 0.6); const o = new THREE.Mesh(ctx.keep(q), swayMat); o.name = 'cave:strings'; ctx.add(o); sky.push(o); }
   sky.push(ringHigh, crown);
+  const afloats = P.adrift.map((q, i) => { const o = new THREE.Mesh(ctx.lostRoom ||= ctx.keep(make(K.lostRoom).geometry()), still(ctx)); o.position.set(q.x, q.y, q.z); o.scale.setScalar(q.s); o.receiveShadow = true; o.name = 'cave:adriftroom'; ctx.add(o); return { o, q, i }; });
   // ---- things let go of the edge near the hero and fall, slowly, without a sound
   const NP = low ? 6 : 14, fall = Array.from({ length: NP }, () => new THREE.Vector4(0, -90, 0, 0)), falls = Array.from({ length: NP }, (_, i) => ({ t: -i * 0.7, e: null })); let faller = null;
   if (edges.length) { const Sf = new K.Shape(), I = []; for (let i = 0; i < NP; i++) { const base = Sf.verts; dyeing(Sf, [...DYES, ...WARM][(i * 7) % 19], [K.sock, K.key, K.hat, s => K.book(s), K.shoe, s => K.suitcase(s), tagBig, K.glove][i % 8]); for (let v = base; v < Sf.verts; v++) I.push(i); } const g = Sf.geometry(); g.setAttribute('aI', new THREE.Float32BufferAttribute(I, 1)); faller = new THREE.Mesh(ctx.keep(g), lost(ctx, 'fall', { uniforms: { uFall: { value: fall } }, pars: `#ifdef attribute\n attribute float aI; uniform vec4 uFall[${NP}];\n#endif\n`, vertex: '{ vec4 f = uFall[int(aI + 0.5)]; float a = f.w * 2.1 + aI, b = f.w * 1.3, k = smoothstep(-10.0, -5.0, f.y) * smoothstep(0.0, 0.35, f.w); mat3 q = mat3(cos(a), 0.0, -sin(a), 0.0, 1.0, 0.0, sin(a), 0.0, cos(a)) * mat3(1.0, 0.0, 0.0, 0.0, cos(b), sin(b), 0.0, -sin(b), cos(b)); transformed = f.xyz + q * (position - vec3(0.0, 0.25, 0.0)) * k; vNormal = normalize(normalMatrix * (q * objectNormal)); }' })); faller.frustumCulled = false; faller.name = 'cave:falling'; ctx.add(faller); }
@@ -469,13 +478,14 @@ function build(ctx) {
 
   return { update(dt, { hero, camera, time, above }) {
     skyU.uT.value = time; const px = camera.position.x, pz = camera.position.z, inBoss = hero ? step(boss.r + 9, boss.r + 2, Math.hypot(hero.x - boss.cx, hero.z - boss.cz)) : 0; skyU.uMoon.value = 1 - inBoss;
-    if (hero) for (const o of chunks) { const s = o.geometry.boundingSphere, d = above ? 0 : Math.hypot(s.center.x - px, s.center.z - pz) - s.radius * 0.75, n = o.geometry.index.count; o.geometry.setDrawRange(0, Math.ceil(n / 3 * (d > 34 ? 0.10 : d > 20 ? 0.24 : d > 9 ? 0.42 : d > 2 ? 0.72 : 1)) * 3); o.visible = d < 70; } for (const o of sky) o.visible = !above;
+    if (hero) for (const o of chunks) { const s = o.geometry.boundingSphere, d = above ? 0 : Math.hypot(s.center.x - px, s.center.z - pz) - s.radius * 0.75, n = o.geometry.index.count; o.geometry.setDrawRange(0, Math.ceil(n / 3 * (above ? 0.86 : d > 34 ? 0.10 : d > 20 ? 0.24 : d > 9 ? 0.42 : d > 2 ? 0.72 : 1)) * 3); o.visible = d < 70; } for (const o of sky) o.visible = !above;
     if (hero) for (const o of solids) { const c = o.geometry.boundingSphere; o.castShadow = Math.hypot(c.center.x - hero.x, c.center.z - hero.z) - c.radius < 7; }      // a shadow far off is not worth drawing everything twice
     // the stage is only there when one can see it
     const far = hero ? Math.hypot(hero.x - boss.cx, hero.z - boss.cz) : 0, on = above ? far < boss.r + 22 : far < 60; for (const o of [sign, glow, dot, ringA, ringLow]) o.visible = on; if (!above) ringHigh.visible = crown.visible = far < 45; leaf.visible = hole.visible = doors.length > 0;
+    for (const { o, q, i } of afloats) { o.rotation.set(Math.sin(time * 0.31 + i) * 0.045, q.rot + Math.sin(time * 0.12 + i * 2) * 0.16, Math.cos(time * 0.27 + i) * 0.05); o.position.y = q.y + Math.sin(time * 0.42 + i) * 0.16; }
     if (ctx.far) ctx.far.position.y = Math.sin(time * 0.12) * 0.8; crown.rotation.y = -time * 0.13;
     if (hero) { const d = Math.atan2(hero.x - ax, hero.z - az) - face0, w = face0 + clamp(Math.atan2(Math.sin(d), Math.cos(d)), -0.9, 0.9); sign.rotation.y += (w - sign.rotation.y) * Math.min(1, dt * 1.5); sign.rotation.z = Math.sin(time * 0.6) * 0.035; sign.position.y = -0.1 + Math.sin(time * 0.45) * 0.12; }      // the question is always for you
-    pl.forEach((p, i) => { const a = p.a + time * p.v, d = Math.sign(p.v), x = p.n.cx + Math.cos(a) * p.R, z = p.n.cz + Math.sin(a) * p.R * p.e, vx = -Math.sin(a) * p.R * d, vz = Math.cos(a) * p.R * p.e * d; planes.setMatrixAt(i, M.compose(V.set(x, p.y + Math.sin(a * 3 + i) * 0.45, z), Q.setFromEuler(E.set(-Math.cos(a * 3 + i) * 0.25 * d, Math.atan2(vx, vz), d * -0.45, 'YXZ')), S.setScalar(0.62))); }); planes.instanceMatrix.needsUpdate = true;
+    pl.forEach((p, i) => { const a = p.a + time * p.v, d = Math.sign(p.v), x = p.n.cx + Math.cos(a) * p.R, z = p.n.cz + Math.sin(a) * p.R * p.e, vx = -Math.sin(a) * p.R * d, vz = Math.cos(a) * p.R * p.e * d; planes.setMatrixAt(i, M.compose(V.set(x, p.y + Math.sin(a * 3 + i) * 0.45, z), Q.setFromEuler(E.set(-Math.cos(a * 3 + i) * 0.25 * d, Math.atan2(vx, vz), d * -0.45, 'YXZ')), S.setScalar(0.62 * (above ? 1 : step(1.6, 4.2, Math.hypot(x - px, z - pz)))))); }); planes.instanceMatrix.needsUpdate = true;
     if (hero) { let moved = false; doors.forEach((d, i) => { const want = 0.35 + 1.25 * step(4.5, 1.6, Math.hypot(d.x - hero.x, d.z - hero.z)), n = d.open + (want - d.open) * Math.min(1, dt * 2.4); if (Math.abs(n - d.open) < 1e-4) return; d.open = n; leaf.setMatrixAt(i, swing(d)); moved = true; }); if (moved) leaf.instanceMatrix.needsUpdate = true; }
     if (faller && hero) { let near = null; falls.forEach((f, i) => { f.t += dt; if (f.t > 0 && !f.e) { near ||= edges.filter(e => Math.hypot(e[0] - hero.x, e[1] - hero.z) < 15); if (!near.length) { f.t = -1; return; } f.e = near[Math.floor(r() * near.length)]; } if (!f.e) return; const t = f.t, y = 0.35 - Math.max(0, t - 0.7) ** 1.7 * 0.42; fall[i].set(f.e[0] - f.e[2] * (Math.min(t, 0.9) * 0.6 + t * 0.12), y, f.e[1] - f.e[3] * (Math.min(t, 0.9) * 0.6 + t * 0.12), t); if (y < -10) { f.e = null; f.t = -r() * 4; fall[i].set(0, -90, 0, 0); } }); }
   } };
@@ -486,8 +496,6 @@ function boardBit(s) { s.of('wood').box(0, 0, 0, 0.24, 0.05, 1.5, '#ffffff', { t
 /** An umbrella upside down on the nothing, with a light in it. */
 function lanternBoat(s) { s.at(mat(0, 1.1, 0, Math.PI, 0, 0, 1.25), s => dyeing(s, C.rose, s => K.umbrella(s, 8, { stripe: true, glow: 0.25 }))); s.at(mat(0, -0.15, 0, 0, 0, 0, 1.9), s => K.lantern(s)); }
 function whiteTint(ctx, g) { const q = g.clone(), a = q.attributes.aM; for (let i = 0; i < a.count; i++) a.setW(i, 1); return ctx.keep(q); }
-function board(s) { s.box(0, 0, -0.1, 0.72, 0.06, 0.62, '#ffffff', { tint: true, b: 0.012 }); }
-function upright(s) { s.box(0, 0.5, 0.17, 0.09, 1.02, 0.08, '#ffffff', { tint: true, b: 0.015 }); }
 function bunny(s) { s.ball(0, 0.14, 0, 0.13, '#ffffff', { tint: true, n: 8, rough: 1 }); for (let i = 0; i < 9; i++) { const a = i * 2.4, y = 0.05 + (i % 3) * 0.08; s.ball(Math.cos(a) * 0.1, y, Math.sin(a) * 0.1, 0.075, i % 2 ? '#ffffff' : '#d8cfe6', { tint: true, n: 5, rough: 1 }); } for (const k of [-1, 1]) s.ball(k * 0.05, 0.19, 0.115, 0.022, '#fff4d8', { n: 5, glow: 0.6 }).ball(k * 0.05, 0.19, 0.133, 0.011, C.night, { n: 4 }); }
 function rugMat(ctx) { return ctx.material({ surface: 'srfw_cloth', key: 'laf-rug', pars: 'varying vec2 vRug, vRs;', vertex: 'vRs = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz)); vRug = position.xz * vRs;',
   fragment: `vec3 cf = caveField(vCave.xz); vec3 bc = diffuseColor.rgb; vec2 hs = vRs * 0.5, q = abs(vRug), e = hs - q; float fr = e.y < 0.14 ? step(0.45, fract(vRug.x * 13.0)) : 1.0; if (fr < 0.5) discard; float ed = min(e.x, e.y - 0.14); vec3 k = bc * 0.42; float mo = max(q.x / (hs.x - 0.5), q.y / (hs.y - 0.7));
@@ -511,5 +519,5 @@ function doorStack(S, r) { bank(S, r, 6, 0.5); [[-1.5, 0.35, -0.6, 0.15], [0.05,
 /** The boss's mountain: things so big that they must have been lost by giants. */
 function lanternPeak(S, r) {
   put(S, -5.6, 0.6, -2.3, 5.2, 0.45, '#b98a96', s => K.teddy(s, 18, { eye: false }), 0.05, 0.10); put(S, 5.2, -0.4, -2.2, 3.0, -0.35, '#7d5f92', s => K.tallClock(s), -0.05, -0.12); put(S, 8.2, 0.3, -1.6, 2.3, -0.55, '#6a4a52', K.wardrobe, 0, 0.16); put(S, 2.6, 3.4, -3.0, 2.5, -0.2, '#4c4468', K.piano, 0.05, 0.14); put(S, -2.2, 4.2, -3.2, 2.2, 0.3, C.rose, K.bed, 0.3, -0.12); put(S, -8.8, 0.2, -1.4, 2.6, 0.6, '#8a6450', K.trunk, 0, 0.1);
-  put(S, 0.4, 5.6, -3.4, 4.2, 0.1, C.coral, s => K.umbrella(s, 10, { stripe: true, glow: 0.05 }), 0.25, 0.1); put(S, -3.6, 1.0, -1.5, 2.4, 0.2, C.teal, s => K.suitcase(s)); put(S, 2.6, 0.4, -1.5, 2.7, -0.3, C.mauve, s => K.suitcase(s)); put(S, 7.0, 6.2, -2.4, 2.4, -0.4, C.gold, s => K.clock(s, { glow: 0.5 })); put(S, -6.8, 6.2, -2.5, 2.8, 0.4, C.indigo, K.hat, 0.1, 0.2);
+  put(S, 0.4, 5.6, -3.4, 4.2, 0.1, C.coral, s => K.umbrella(s, 10, { stripe: true, glow: 0.05 }), 0.25, 0.1); put(S, -3.6, 1.0, -1.5, 2.4, 0.2, C.teal, s => K.suitcase(s)); put(S, 2.6, 0.4, -1.5, 2.7, -0.3, C.mauve, s => K.suitcase(s)); put(S, 7.0, 6.2, -2.4, 2.4, -0.4, C.gold, s => K.clock(s, { glow: 0.5 })); put(S, 11.2, 0.2, -1.6, 3.6, -0.6, C.rose, K.shoe, 0, 0.1); put(S, 10.6, 3.6, -2.6, 2.6, -0.5, C.teal, K.trunk, 0.1, -0.15); put(S, -11.4, 0.2, -1.5, 3.0, 0.75, C.coral, K.radio, 0, -0.08); put(S, -10.6, 3.2, -2.6, 2.6, 0.5, C.lilac, s => K.suitcase(s), 0.1, 0.2); put(S, -4.0, 8.4, -3.6, 2.4, 0.6, C.blush, K.horse, 0.1, 0.1); put(S, 4.6, 8.0, -3.6, 1.9, -0.4, C.mauve, K.armchair, 0.15, -0.2); put(S, -6.8, 6.2, -2.5, 2.8, 0.4, C.indigo, K.hat, 0.1, 0.2);
 }
