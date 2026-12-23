@@ -80,7 +80,7 @@ export default {
       // or, where there is no way for it over the floor: one that arches along the wall, on the side where there is rock to hold its far end
       const wallRoot = p => { if (!p) return null; const c = Math.cos(p.rot), q = Math.sin(p.rot), in0 = (s, X, Z) => rockAt(floor, p.x - s * X * c + Z * q, p.z + s * X * q + Z * c) < -0.35, v = [1, -1].findIndex(s => in0(s, 2.4, -1.3) && in0(s, 3.1, -2.6)); return put('wallroot', p, 0.75, { v: v < 0 ? 2 : v }); };
       let lead = null;
-      if (n.type === 'den' && n.act < 2) lead = put(['press', 'column'][n.act], openSpot(floor, r, free, n, 1.3) || openSpot(floor, r, free, n, 1.3, 0.8) || at(1.3), 1.3);
+      if (n.type === 'den' && n.act < 2) lead = put(['press', 'column'][n.act], openSpot(floor, r, free, n, 1.3) || openSpot(floor, r, free, n, 1.3, 0.8) || at(1.3), 1.3) || put(['press', 'column'][n.act], openSpot(floor, r, free, n, 0.95, 0.7) || at(0.95, { away: 0.5, tall: false }), 0.95, { s: 0.72 });
       // (the great potato is as big as a cart: where there is no room for it out in the open it has come up by the wall, or it is a smaller one)
       if (n.type === 'den' && n.act > 1) { const big = openSpot(floor, r, free, n, 1.75) || openSpot(floor, r, free, n, 1.75, 0.7) || at(1.75, { back: 1.9 }); lead = put('mound', big || openSpot(floor, r, free, n, 1.3, 0.8) || at(1.3), big ? 1.75 : 1.3, big ? null : { s: 0.75 }); if (lead) lead.rot = Math.PI / 4 + (r() - 0.5) * 0.5; }
       if (n.type === 'den' && n.act === 0) { put('tun', at(1.5), 1.5); put('tun', at(1.5), 1.5); shelves(3); racks(2); }
