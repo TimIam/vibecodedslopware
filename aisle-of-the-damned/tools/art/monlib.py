@@ -1237,6 +1237,7 @@ def _ground(m, verts, wts, fps=30):
             Z, R = zrows(poses[f])
             dz = {}                                                   # world z shift per bone (carries its subtree)
             low = low_of(Z)
+            pf = floor if cname != 'death' or getattr(m, 'death_floor', None) is None else floor + (m.death_floor - floor) * seg(f / (nfr - 1), 0.25, 0.6)      # m.death_floor: how high its remains lie, for a model that asks
             worst = min(worst, low - floor)
             if plant and low > stand:
                 dz['root'] = stand - low; Z[3, :] += dz['root']
@@ -1245,8 +1246,8 @@ def _ground(m, verts, wts, fps=30):
                     continue
                 lb = low_of(Z, own[b])
                 d = 0.0
-                if lb < floor:
-                    d = floor - lb
+                if lb < pf:
+                    d = pf - lb
                 elif b in passive and lb > rest_b[b] + 0.002:
                     d = -min(lb - rest_b[b], 0.6 * max(0.05, m.bones[b][0].z - rest_low))
                 if d:
