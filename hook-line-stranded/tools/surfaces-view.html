@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>Surfaces studio</title>
+<style>body{margin:0;background:#222;overflow:hidden}canvas{display:block}#l span{position:absolute;color:#fff;font:600 13px system-ui;text-shadow:0 1px 3px #000}</style>
+<canvas id="c"></canvas><div id="l"></div>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type="module">
+// ?set=a,b,c swatches (sphere + slab)   ?one=name close-up floor   ?terrain=a,b,c,d   ?tri=1 (triplanar)   ?warm=ms
+import * as THREE from 'three';
+import { createSurfaces } from '../js/world/surfaces.js';
+window.__ready = false;
+const q = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = .75; r.shadowMap.enabled = true;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, .05, 2000), dir = new THREE.Vector3(-.55, .62, .5).normalize();
+const env = new THREE.Scene(); env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: 1, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){vec3 d=normalize(p);vec3 c=d.y>0.?mix(vec3(.75,.85,1.),vec3(.16,.32,.75),pow(d.y,.5)):vec3(.3,.27,.22);gl_FragColor=vec4(c,1.);}' })));
+scene.environment = new THREE.PMREMGenerator(r).fromScene(env).texture; scene.background = new THREE.Color(0x8fa7bd);
+const sun = new THREE.DirectionalLight(0xfff0dc, 3.4); sun.position.copy(dir).multiplyScalar(40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; scene.add(sun);
+const t0 = performance.now(), S = createSurfaces({ renderer: r }); const tCreate = performance.now() - t0;
+if (q.get('warm')) await new Promise(f => setTimeout(f, +q.get('warm')));
+const label = (s, x, y) => { const e = document.createElement('span'); e.textContent = s; e.style.left = x + 'px'; e.style.top = y + 'px'; document.getElementById('l').append(e); };
+const uvScale = (g, u, v) => { const a = g.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * u, a.getY(i) * v); return g; };
+const opt = { wet: false, ...(q.get('tri') ? { triplanar: true } : {}), ...(q.get('opts') ? JSON.parse(q.get('opts')) : {}) };
+const t1 = performance.now();
+if (q.get('terrain')) {
+  const layers = q.get('terrain').split(','), g = new THREE.PlaneGeometry(90, 90, 300, 300).rotateX(-Math.PI / 2), p = g.attributes.position, sp = new Float32Array(p.count * 4);
+  const { fbm } = await import('../js/core/util.js');
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), hill = Math.max(0, fbm(x * .06 + 9, z * .06, 5) - .5) * 26 * THREE.MathUtils.smoothstep(-z, -12, 25), h = 2 - (z + 30) * .045 + hill + fbm(x * .2, z * .2, 3) * .5 - .5; p.setY(i, h);
+    const a = THREE.MathUtils.smoothstep(h, .7, 1.3), b = THREE.MathUtils.smoothstep(h, 3.2, 4.4), c = THREE.MathUtils.smoothstep(fbm(x * .1, z * .1 + 50, 4), .5, .62) * a; sp.set([(1 - a), a * (1 - b) * (1 - c), c * (1 - b), b], i * 4); }
+  g.computeVertexNormals(); g.setAttribute('splat', new THREE.BufferAttribute(sp, 4));
+  const m = new THREE.Mesh(g, S.terrain({ layers, steep: q.get('steep') ? { layer: +q.get('steep') } : null })); m.receiveShadow = m.castShadow = true; scene.add(m);
+  cam.fov = 62; const cz = +(q.get('z') || 20); cam.position.set(0, 1.7 + Math.max(.4, 2 - (cz + 30) * .045), cz); cam.lookAt(0, .5 + +(q.get('ly') || 0), cz - 12);
+} else if (q.get('tide')) {
+  // posts and boulders standing in the sea at y = 0; right half are clone()s, the balls are triplanar without UVs
+  const names = q.get('tide').split(','); delete opt.wet;
+  names.forEach((n, i) => { const x = (i - (names.length - 1) / 2) * 1.1, m = S.get(n, opt), post = new THREE.Mesh(uvScale(new THREE.CylinderGeometry(.17, .19, 2.6, 40, 1), 1.1, 2.6), i * 2 >= names.length ? m.clone() : m); post.position.set(x, .4, 0); post.castShadow = post.receiveShadow = true;
+    const g = new THREE.SphereGeometry(.36, 64, 40); g.deleteAttribute('uv'); const b = new THREE.Mesh(g, S.get(n, { ...opt, triplanar: true })); b.position.set(x, .05, 1); b.castShadow = b.receiveShadow = true; scene.add(post, b); });
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(30, 30).rotateX(-Math.PI / 2), S.terrain({ layers: ['sand'] })); f.position.y = -.25; f.receiveShadow = true; scene.add(f); cam.position.set(0, 1.5, 5.2); cam.lookAt(0, .5, 0);
+} else if (q.get('one')) {
+  const n = q.get('one'), m = new THREE.Mesh(new THREE.PlaneGeometry(24, 24).rotateX(-Math.PI / 2), S.get(n, opt)); uvScale(m.geometry, 24, 24); m.receiveShadow = true; scene.add(m);
+  const b = new THREE.Mesh(uvScale(new THREE.BoxGeometry(1.2, 1.2, 1.2), 1.2, 1.2), S.get(n, opt)); b.position.set(1.3, .6, -.6); b.rotation.y = .5; b.castShadow = b.receiveShadow = true; scene.add(b);
+  cam.position.set(0, 1.7, 3); cam.lookAt(0, .3, 0); label(n, 12, 12);
+} else {
+  const names = (q.get('set') || S.names.join()).split(','), cols = +(q.get('cols') || Math.ceil(Math.sqrt(names.length * 1.9))), rows = Math.ceil(names.length / cols), sx = 2.15, sy = 1.75;
+  names.forEach((n, i) => { const x = (i % cols - (cols - 1) / 2) * sx, y = ((rows - 1) / 2 - Math.floor(i / cols)) * sy, mat = S.get(n, opt);
+    const slab = new THREE.Mesh(uvScale(new THREE.PlaneGeometry(2.05, 1.65), 2.05, 1.65), mat); slab.position.set(x, y, 0); slab.receiveShadow = true;
+    const ball = new THREE.Mesh(uvScale(new THREE.SphereGeometry(.4, 64, 32), 2.5, 1.25), mat); ball.position.set(x + .5, y - .3, .5); ball.castShadow = ball.receiveShadow = true; scene.add(slab, ball); });
+  const H = rows * sy; cam.position.z = Math.max(H, cols * sx / cam.aspect) / 2 / Math.tan(cam.fov * Math.PI / 360) + .25; cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  names.forEach((n, i) => { const v = new THREE.Vector3((i % cols - (cols - 1) / 2) * sx - 1, ((rows - 1) / 2 - Math.floor(i / cols)) * sy + .8, 0).project(cam); label(n, (v.x + 1) / 2 * innerWidth + 2, (1 - v.y) / 2 * innerHeight + 2); });
+}
+cam.updateProjectionMatrix(); r.render(scene, cam); r.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4));
+window.__stats = { create: Math.round(tCreate), cookSync: Math.round(S.stats.ms), untilPixels: Math.round(performance.now() - t1), made: S.stats.made, errors: r.info.programs.filter(p => p.diagnostics).map(p => p.name) };
+window.__S = S; let n = 0; const loop = () => { r.render(scene, cam); if (++n < 3) requestAnimationFrame(loop); else { window.__ready = true; if (q.has('loop')) requestAnimationFrame(loop); } }; requestAnimationFrame(loop);
+</script>

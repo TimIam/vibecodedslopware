@@ -1,7 +1,7 @@
 // dun_freezer_aisle: how its random layouts are shaped and dressed (docs/DUNGEONS-2.md). Pure data: no DOM, no three.
 // A glacier has swallowed a supermarket's frozen section. Every kind of room gets one set piece of its own from place(),
 // always against a wall that faces the classic camera, so it is seen in every view; the tables below fill in the rest.
-import { CELL, rockAt, pitAt, gradient, segDist, clearLine } from '../cave.js';
+import { CELL, rockAt, pitAt, gradient, segDist, clearLine, doorOf, connected, redistance } from '../cave.js';
 
 const CAMX = Math.SQRT1_2, CAMZ = Math.SQRT1_2;       // where the classic camera stands, seen from the hero
 // The spot `d` metres off the rock, going out from (x, z) at angle a. Null when there is none, or a pit lies there.
@@ -38,7 +38,9 @@ function relay(floor, r) {
     }
     if (!best) continue; for (const [p, q] of [[b.a, best.A.e], [b.b, best.B.e]]) { const w = floor.busy.find(o => o[0] === p[0] && o[1] === p[1]); if (w) { w[0] = q[0]; w[1] = q[1]; } } b.a = best.A.e; b.b = best.B.e; moved = true;
   }
-  if (!moved) return;
+  if (moved) rewalk(floor);
+}
+function rewalk(floor) {
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) { const q = j * floor.w + i; let v = floor.pit[q]; if (v < 4) for (const b of floor.bridges) v = Math.max(v, b.w / 2 - segDist(floor.ox + i * CELL, floor.oz + j * CELL, b.a, b.b)); floor.walk[q] = Math.min(floor.rock[q], v); }
   floor._open = floor._reach = null;
 }
@@ -51,8 +53,26 @@ function dim(floor) {
     l.power = n.d < 1.5 ? LEAD[n.q.type] ?? 2 : n.d < 5 ? 3.2 : 1.5;
   }
 }
+// Ice does not break along a ruler: each lip of a chasm wanders a metre or two, has two bites out of it and one shelf that juts out.
+// The bridges are laid after it. Should a bank come out too narrow to walk, it is tried again gentler, and at last left as it was.
+function fray(floor, r) {
+  const gulfs = floor.rooms.filter(n => n.gulf); if (!gulfs.length) return relay(floor, r);
+  const pit0 = floor.pit, walk0 = floor.walk, bridges = floor.bridges.map(b => [b.a, b.b]), busy = floor.busy.map(b => [...b]), smooth = t => t * t * (3 - 2 * t);
+  const sides = gulfs.map(n => [0, 1].map(() => { const v = Array.from({ length: 40 }, r), line = t => { t += 16; const i = Math.floor(t), a = v[((i % 40) + 40) % 40], b = v[(((i + 1) % 40) + 40) % 40]; return a + (b - a) * smooth(t - i); }, spots = [-0.62, -0.05, 0.5].map(k => (k + (r() - 0.5) * 0.3) * n.r), jut = r() < 0.5 ? 0 : r() < 0.5 ? 1 : 2;
+    return t => (line(t / 2.7) - 0.5) * 2.3 + (line(t / 1.1 + 7) - 0.5) * 0.7 + spots.reduce((a, c, i) => a + (i === jut ? -1.7 : 1.15) * Math.exp(-(((t - c) / (i === jut ? 1.5 : 0.85)) ** 4)), 0); }));      // how much further the hole reaches at t along the lip
+  const doors = () => floor.links.filter(l => ['boss', 'lair'].includes(floor.rooms[l.b]?.type) && doorOf(floor, l, floor.rooms[l.b])).length, had = doors();
+  for (const k of [1, 0.65, 0.35]) {
+    const raw = pit0.slice();
+    gulfs.forEach((n, g) => { const c = Math.cos(n.gulf.dir), s = Math.sin(n.gulf.dir); for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) { const q = j * floor.w + i, x = floor.ox + i * CELL - n.cx, z = floor.oz + j * CELL - n.cz; if (raw[q] > 4 || Math.hypot(x, z) > n.r + 4) continue; const u = x * c + z * s, t = -x * s + z * c, off = sides[g][u < 0 ? 0 : 1](t) * k * Math.max(0, Math.min(1, (n.r + 2 - Math.hypot(x, z)) / 2.5));      // (nothing beyond the room: a neighbour's door stands there)
+       if (Math.abs(u) > 1.6) raw[q] -= off; } });
+    floor.pit = redistance(raw, floor.w, floor.h); floor.walk = new Float32Array(walk0.length); rewalk(floor); relay(floor, r);
+    if (connected(floor) && doors() === had && floor.bridges.every(b => [b.a, b.b].every(e => pitAt(floor, ...e) > 0.5 && rockAt(floor, ...e) > 0.5))) return;
+    floor.bridges.forEach((b, i) => { [b.a, b.b] = bridges[i]; }); floor.busy.forEach((b, i) => { b.splice(0, b.length, ...busy[i]); });
+  }
+  floor.pit = pit0; floor.walk = walk0; floor._open = floor._reach = null; relay(floor, r);
+}
 function place(floor, r, free, put) {
-  relay(floor, r); dim(floor);
+  fray(floor, r); dim(floor);
   const boss = floor.rooms.at(-1);
   // the boss fights on a frozen lake: black ice from the middle out, snow round the shore
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) {
@@ -60,13 +80,18 @@ function place(floor, r, free, put) {
     const a = Math.atan2(z, x); floor.surf[k] = Math.max(floor.surf[k], Math.min(boss.r * 0.66 + Math.sin(a * 3 + floor.seed) * 0.9 + Math.sin(a * 7 + 2) * 0.35 - d, floor.pit[k] - 0.4));
   }
   const throne = stage(floor, boss, r, 2.15, { keep: 3.8, off: 4.8 }); if (throne) { put('throne', throne.x, throne.z, { r: 2.1, rot: throne.rot }); for (const k of [-1, 1]) put('block', throne.x + Math.cos(throne.rot) * 2.3 * k, throne.z - Math.sin(throne.rot) * 2.3 * k, { r: 1.05 }); }
+  // On the far shore, inside what the classic camera sees from the lake: five broad feet of ice that go up out of the picture
+  const far = (x, z, R) => rockAt(floor, x, z) > R + 0.9 && pitAt(floor, x, z) > R + 0.4 && !(throne && Math.hypot(x - throne.x, z - throne.z) < 4 + R) && !floor.links.some(l => l.pts.some((q, k) => k && segDist(x, z, l.pts[k - 1], q) < 2.4 + R)) && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R + 1);
+  for (let i = 0; i < 6; i++) { const a = -2.356 + (i - 2.5) * 0.42 + (r() - 0.5) * 0.16; for (const k of [0.80, 0.87, 0.74]) { const x = boss.cx + Math.cos(a) * boss.r * k, z = boss.cz + Math.sin(a) * boss.r * k, s0 = 0.72 + r() * 0.34; if (far(x, z, 1.2 * s0)) { put('titan', x, z, { r: 1.2 * s0, rot: r() * 6.283, s: s0 }); break; } } }
   // the ring: titans in twos and threes, a great one with its young, their backs to the wall
   const clear = (x, z, R) => rockAt(floor, x, z) > 0.45 && pitAt(floor, x, z) > R + 0.4 && !(throne && Math.hypot(x - throne.x, z - throne.z) < 4.2 + R) && !floor.links.some(l => l.pts.some((q, k) => k && segDist(x, z, l.pts[k - 1], q) < 3 + R * 0.8)) && !floor.busy.some(b => Math.hypot(b[0] - x, b[1] - z) < b[2] + R * 0.8);
   for (let i = 0; i < 9; i++) {
-    const a = i / 9 * 6.283 + r() * 0.35, s0 = 0.8 + r() * 0.35, p = toWall(floor, boss.cx, boss.cz, a, 1.2 * s0, boss.r + 5); if (!p || p.t < boss.r * 0.62 || !clear(p.x, p.z, 1.3 * s0)) continue;
+    const a = i / 9 * 6.283 + r() * 0.35, s0 = 0.8 + r() * 0.35, near = Math.cos(a - Math.PI / 4) > 0.45, p = toWall(floor, boss.cx, boss.cz, a, 1.2 * s0, boss.r + 5); if (!p || p.t < boss.r * 0.62 || !clear(p.x, p.z, 1.3 * s0)) continue;
+    if (near) { put('shard', p.x, p.z, { r: 0.45, rot: r() * 6.283, s: 1.25 }); for (const k of [-1, 1]) put('boxes', p.x + k * (0.9 + r() * 0.5), p.z - k * (0.7 + r() * 0.5), { rot: r() * 6.283, s: 1.15 }); continue; }      // (on the camera's side a titan is only ever seen as its stump: there lies what was thrown out of the way)
     put('titan', p.x, p.z, { r: 1.3 * s0, rot: r() * 6.283, s: s0 });
     for (const k of r() < 0.6 ? [-1, 1] : [r() < 0.5 ? -1 : 1]) { const s1 = 0.36 + r() * 0.24, d = 1.25 * (s0 + s1) + 0.1, q = toWall(floor, boss.cx, boss.cz, Math.atan2(p.z - boss.cz, p.x - boss.cx) + k * d / Math.max(4, p.t), 1.15 * s1, boss.r + 5); if (q && clear(q.x, q.z, 1.2 * s1 * 0.7)) put('titan', q.x, q.z, { r: 1.2 * s1, rot: r() * 6.283, s: s1 }); }
   }
+  for (const l of floor.links) for (const i of [l.a, l.b]) if (/boss|lair/.test(floor.rooms[i].type)) { const d = doorOf(floor, l, floor.rooms[i]); if (d) floor.busy.push([d.x, d.z, 2.6]); }      // nothing, and no hidden wall, right beside the great doors
   for (const n of floor.rooms) {
     if (n.type === 'start') { const p = stage(floor, n, r, 0.25, { keep: 2.2, off: 1.6 }); if (p) put('coldstore', p.x, p.z, { rot: p.rot, space: 1.6 }); }
     if (n.type === 'lair') { const p = stage(floor, n, r, 2.05); if (p) { put('monolith', p.x, p.z, { r: 1.75, rot: p.rot }); for (const k of [-1, 1]) put('block', p.x + Math.cos(p.rot) * 2.35 * k - Math.sin(p.rot) * 0.5, p.z - Math.sin(p.rot) * 2.35 * k - Math.cos(p.rot) * 0.5, { r: 1.1 }); } }
@@ -89,6 +114,7 @@ export default {
   surface: { kind: 'ice', share: 0.4 },
   tunnel: [1.8, 3.1],
   wobble: 1.3,
+  wide: 1.25,                                                 // white things on white ground: closer together they are one heap
   place,
   lights: { name: 'lamp', every: 10.5, y: 2.3, colors: ['#ffc48c', '#ffb878'] },
   props: [

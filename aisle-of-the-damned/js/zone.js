@@ -936,7 +936,7 @@ function furnish(D, spec, seed, overtime) {
   const floor = Cave.generateCave(seed, spec, DUNGEON_PLAN(D)), r = rng((seed * 31 + 7) | 0), spawns = [];
   const room = (type, act) => floor.rooms.find(n => n.type === type && n.act === act);
   const pack = (ids, x, z, spread, name, extra) => ids.forEach((id, j) => {
-    const def = W.MONSTER[id], lvl = def.levels[0] + Math.floor(r() * (def.levels[1] - def.levels[0] + 1)), a = j / ids.length * Math.PI * 2 + r() * 0.6, d = ids.length > 1 ? spread * (0.75 + r() * 0.5) : 0;
+    const def = W.MONSTER[id], lvl = def.levels[0] + Math.floor(r() * (def.levels[1] - def.levels[0] + 1)), wide = spec.wide || 1, a = j / ids.length * Math.PI * 2 + r() * 0.6 / wide / wide, d = ids.length > 1 ? spread * wide * (0.75 + r() * 0.5) : 0;      // (spec.wide: a pack that stands looser)
     const [sx, sz] = Cave.nearest(floor, x + Math.cos(a) * d, z + Math.sin(a) * d, 0.7) || [x, z];
     spawns.push({ def: id, level: overtime ? Math.max(lvl, OVERTIME.level) : lvl, x: sx, z: sz, pack: name, ...extra });
   });
@@ -959,6 +959,7 @@ function furnish(D, spec, seed, overtime) {
   for (const n of floor.rooms) if (n.type === 'side' || (n.type === 'den' && r() < 0.5)) { const [p] = Cave.pickSpots(floor, 1, { rooms: q => q === n, clear: 1.2, off: 0.35, seed: 70 + n.i }); if (p) floor.chests.push({ x: p.x, z: p.z }); }
   for (const s of spawns) floor.busy.push([s.x, s.z, 1.1]);
   if (!Cave.dressCave(floor, spec)) return null;
+  if (floor.bossAt) { const s = spawns.findLast(s => s.boss), [x, z] = Cave.nearest(floor, ...floor.bossAt, 0.9) || [s.x, s.z]; s.x = x; s.z = z; }      // (a stage may have its own mark for him: js/dungeons/bone_pantry.js)
   spawns.forEach((s, i) => { s.nid = i; });
   floor.spawns = [];
   const inst = { id: D.id, name: D.name, level: overtime ? OVERTIME.level : D.level, overtime: !!overtime, floor, spawns, finalBoss: D.rooms.at(-1).boss, exit: floor.exit, lore: D.lore, recommended: D.recommended };

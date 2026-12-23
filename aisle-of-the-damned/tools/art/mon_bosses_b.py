@@ -608,6 +608,19 @@ def boss_lich(m):
 
 
 # ------------------------------------------------------------------ boss_lost_and_found
+def _hard(pc, colf, tone=None):
+    """One flat colour a face, so a stripe ends where it ends. colf(u, v) for a sheet, colf(middle of the face) for anything else;
+    tone(point) -> a factor that still runs smoothly over it."""
+    out = []
+    for i, f in enumerate(pc['f']):
+        c = colf(*pc['fuv'][i]) if pc.get('fuv') else colf(sum((pc['v'][q] for q in f), V((0, 0, 0))) / len(f)); out.append([tuple(min(1.0, x * (tone(pc['v'][q]) if tone else 1.0)) for x in c) for q in f])
+    pc['lc'] = out; return pc
+
+
+def _faded(c, k=1.0):                                                               # years in a box: less colour, less light
+    g = sum(c) / 3; return tuple((x + (g - x) * 0.30 * k) * (1 - 0.30 * k) for x in c)
+
+
 @boss('boss_lost_and_found', tris=27000, size=5.0)
 def boss_lost_and_found(m):
     """Madam Claimtag. Everything anybody ever lost in the market went into one box, and nobody came for any of it, so the box got hungry
@@ -615,11 +628,14 @@ def boss_lost_and_found(m):
     scarf, its teeth are what was in the pockets; she wears the rest."""
     BOXC = C('#ffb52e'); BOXD = C('#b5641c'); TRIM = C('#7e2f2c'); GOLDC = C('#f5c542'); PLUSH = C('#a3243c'); PLUSHD = C('#3a0c1e'); FACE = C('#e9efe0'); FACED = C('#a7bcae'); ROUGE = C('#e88a86'); LIPS = C('#d21f3c'); SHADOW = C('#2fa79c'); HAIR = C('#ff94b8'); HAIRD = C('#a8326c'); CREAM = C('#fbf0d4'); INK = C('#33182c')
     RED_ = C('#e0382f'); TEAL = C('#1f9c94'); MUST = C('#f2b72e'); PINK = C('#ff8fa6'); ORNG = C('#f0792b'); BLUE = C('#3a6fc4'); LEA = C('#a8602c'); LEAD = C('#5e2f1c'); CHROME = C('#ccd2cf'); RUB = C('#ffd62b'); CARD = C('#c93a55'); MANILA = C('#f0cd85'); GLOW = C('#43ffbe')
+    RED2, TEAL2, MUST2, PINK2, ORNG2, BLUE2, CREAM2, LEA2, CARD2, MAN2 = (_faded(c, 1.35) for c in (RED_, TEAL, MUST, PINK, ORNG, BLUE, CREAM, LEA, CARD, MANILA))       # everything that is not her face or the sign
     m.dirt = C('#4a3040'); m.dirt_h = 0.30; m.hue = 0.06; m.edge = 0.4; m.ao = 0.46; m.cool = (0.78, 0.70, 0.88); m.voxel = {'a': 0.042, 'fc': 0.022, 'hr': 0.034, 'gl': 0.026, 'mt': 0.030, 'sh': 0.030}
     HG = V((0, 0.92, 0.82)); HD = V((0, -0.10, 3.36)); S = Blob(HD, V((0.45, 0.46, 0.59)), (-30, 0, 0))
     # ---- skeleton
-    m.bone('box', (0, 0, 0.5)); m.bone('lid', HG, 'box'); m.bone('body', (0, 0.22, 1.45), 'lid'); m.bone('chest', (0, 0.22, 2.02), 'body'); m.bone('neck', (0, 0.18, 2.68), 'chest'); m.bone('head', (0, 0.10, 2.98), 'neck'); m.bone('hair', (0, 0.10, 3.74), 'head'); m.bone('rfL', (0.10, 0.24, 2.70), 'chest'); m.bone('rfC', (0, 0.28, 2.70), 'chest'); m.bone('rfR', (-0.10, 0.24, 2.70), 'chest'); m.bone('hair2', (0, 0.26, 4.25), 'hair')
+    m.bone('box', (0, 0, 0.5)); m.bone('lid', HG, 'box'); m.bone('body', (0, 0.22, 1.45), 'lid'); m.bone('chest', (0, 0.22, 2.02), 'body'); m.bone('neck', (0, 0.18, 2.68), 'chest'); m.bone('head', (0, 0.10, 2.98), 'neck'); m.bone('hair', (0, 0.10, 3.74), 'head'); m.bone('hair2', (0, 0.26, 4.25), 'hair')
     m.bone('mouth', S.at(0, -40, 0.0)[0], 'head')
+    for g in range(5):
+        m.bone('rf%d' % g, (0.05 * (g - 2), 0.28 - 0.02 * abs(g - 2), 2.70), 'chest')
     for sx, nm in ((1, 'L'), (-1, 'R')):
         m.bone('eye' + nm, S.at(sx * 27, 8, -0.05)[0], 'head'); m.bone('lid' + nm, S.at(sx * 27, 20)[0], 'head')
     SHD = {'UL': V((0.42, 0.20, 2.52)), 'UR': V((-0.42, 0.20, 2.52)), 'LL': V((0.40, 0.10, 2.10)), 'LR': V((-0.40, 0.10, 2.10))}
@@ -629,7 +645,7 @@ def boss_lost_and_found(m):
         m.bone('arm' + k, SHD[k], 'chest'); m.bone('fore' + k, ELB[k], 'arm' + k); m.bone('hand' + k, WRI[k], 'fore' + k)
     m.bone('brol', WRI['UL'] + V((0.02, -0.12, 0.16)), 'handUL'); m.bone('tkt', WRI['UR'] + V((-0.02, -0.30, 0.10)), 'handUR'); m.bone('keys', WRI['LR'] + V((0.0, -0.32, -0.06)), 'handLR')
     m.bone('t1', (0.12, -0.80, 0.86), 'box'); m.bone('t2', (0.14, -1.18, 0.72), 't1'); m.bone('t3', (0.18, -1.32, 0.22), 't2'); m.bone('t4', (-0.06, -2.34, 0.08), 't3')
-    FT = {'FL': V((1.12, -0.88, 0.22)), 'FR': V((-1.12, -0.88, 0.22)), 'BL': V((1.08, 0.60, 0.22)), 'BR': V((-1.08, 0.60, 0.22))}
+    FT = {'FL': V((1.12, -0.88, 0.22)), 'FR': V((-1.12, -0.88, 0.22)), 'BL': V((1.00, 0.84, 0.22)), 'BR': V((-1.00, 0.84, 0.22))}
     for k, p in FT.items():
         m.bone('foot' + k, p, 'box')
     m.bone('glo', (0, -0.05, 0.50), 'box'); m.bone('orb', (0, 0, 1.6), 'box'); m.bone('puff', (0, -1.15, 0.05)); m.bone('cl0', (1.50, 0.2, 1.70), 'lid'); m.bone('cl1', (0, 1.05, 1.70), 'lid'); m.bone('cl2', (-1.50, 0.2, 1.70), 'lid')
@@ -640,8 +656,8 @@ def boss_lost_and_found(m):
     def bounce(f, k=0.7):                                                                                     # the light in the box on whatever looks into it
         return lambda p: mix(f(p), LIT, k * smooth(0.86, 0.70, max(abs(p.x) / 1.32, (abs(p.y) + 0.10) / 0.80)) * smooth(1.45, 0.80, p.z))
     for q in m._each([m.part('claim_low', B_, 'box', thr=35, sub=0.6), m.part('claim_up', B_, 'lid', thr=35, sub=0.6)]):
-        m.shade(q, bounce(lambda p, c=q['col']: c))
-    m.slab((0, 0, 0.36), (2.64, 1.54, 0.08), PLUSHD, 'box', bevel=0, sub=0, mat='cloth')
+        m.shade(q, (lambda f_: lambda p: tuple(x * (0.22 + 0.78 * smooth(0.14, 0.60, p.z)) for x in f_(p)))(bounce(lambda p, c=q['col']: c)))          # dark toward the floor: it is heavy
+    m.slab((0, 0, 0.36), (2.64, 1.54, 0.08), PLUSHD, 'box', bevel=0, sub=0, mat='cloth'); m.shade(m.slab((0, 0, 0.15), (1.74, 1.16, 0.20), C('#120812'), 'box', bevel=0, sub=0, mat='cloth'), lambda p: C('#120812'))          # its belly hangs between the shoes, so there is no daylight under it
     for z, b, c in ((0.60, 'box', PLUSH), (0.98, 'lid', PLUSH)):                    # quilted gums, front and sides
         m.sheet(lambda u, v, z=z: V(((u * 2 - 1) * 1.29, -0.755 - 0.05 * abs(math.sin(u * math.pi * 7)), z + (v - 0.5) * 0.44)), 14, 2, 0.05, lambda u, v, c=c: mix(c, PLUSHD, 0.45 * (1 - abs(math.sin(u * math.pi * 7)))), mat='cloth', bone=b)
     # what is in there: a dark bowl, a ring of light on its sides, a small hot heart, and the last things that went in, black against it
@@ -699,7 +715,7 @@ def boss_lost_and_found(m):
         k = 2 * u - 1; wd = 0.33 * (1 - 0.26 * smooth(0.15, 1.0, v)) + 0.030 * math.sin(v * 9 + 1); X_ = V((1, 0, 0)) + V((0, 0, 0.10 * math.sin(v * 13)))
         return q + X_ * (k * wd * (1 - 0.08 * k * k)) + N_ * (0.085 * k * k * smooth(0.10, 0.35, v) + 0.012 * math.sin(k * 7 + v * 5) + 0.014 * math.sin(v * 31) * abs(k))                 # cupped like a tongue, the edges curl up and never run quite straight
     TW = chain([(tp[0], 'box'), (m.bones['t1'][0], 't1'), (m.bones['t2'][0], 't2'), (m.bones['t3'][0], 't3'), (tp[-4], 't3'), (tp[-1], 't4')])
-    m.skin(m.sheet(tong, 6, 23, 0.05, lambda u, v: mix((RED_, CREAM, PINK, MUST)[int(v * 17) % 4], PLUSHD, 0.42 * (1 - abs(2 * u - 1)) ** 2 * (v < 0.97)), mat='cloth', bone='t1'), TW)
+    m.skin(_hard(m.sheet(tong, 6, 24, 0.05, CREAM, mat='cloth', bone='t1'), lambda u, v: mix((RED_, CREAM, PINK, MUST)[int(v * 17) % 4], PLUSHD, 0.42 * (1 - abs(2 * u - 1)) ** 2 * (v < 0.97))), TW)
     for i in range(11):                                                                                   # the fringe: thin yarn that hangs, no two ends alike, and it comes along late
         k = (i + 0.5) / 11; b = V(tong(k, 1.0)); L = 0.15 + 0.07 * abs(math.sin(i * 2.1)); sw = 0.035 * math.sin(i * 2.4) + 0.03 * (k - 0.5); pts = [b + V((0, 0.03, 0)), b + V((sw * 0.5, -L * 0.45, -0.010)), b + V((sw * 0.8, -L * 0.80, -0.050)), b + V((sw * 0.6, -L * 0.92, -0.115))]
         m.skin(m.tube(pts, [0.020, 0.023, 0.021, 0.013], (CREAM, PINK, C('#e9d8ae'), MUST)[i % 4 if i % 3 else 0], 't4', fuse=None, mat='cloth', n=3, sub=1), lambda p, b=b, L=L: {'t3': max(0.0, 0.6 - (b - p).length / L), 't4': 1 - max(0.0, 0.6 - (b - p).length / L)})
@@ -716,82 +732,166 @@ def boss_lost_and_found(m):
         if kind == 'heel':
             m.ball(p + d * 0.32 + V((0, 0, 0.08)), (0.09, 0.05, 0.06), GOLDC, b, mat='paint_worn', sub=1)
     shoe('FL', FT['FL'], RED_, INK, 'heel'); shoe('FR', FT['FR'], LEA, LEAD, 'boot'); shoe('BL', FT['BL'], BLUE, CREAM, 'sneaker'); shoe('BR', FT['BR'], TEAL, CREAM, 'sneaker')
-    m.share['sh'] = 1080
+    m.share['sh'] = 860
 
     # ---- what would not fit
-    lost = lambda x, y, z: V((x, y, z))
-    m.ball(lost(0.98, -0.52, 1.78), 0.27, RED_, 'lid', mat='leather', sub=2); m.torus(lost(0.98, -0.52, 1.78), 0.265, 0.022, CREAM, 'lid', rot=(60, 20, 0), mat='leather', n=14, m=4); m.torus(lost(0.98, -0.52, 1.78), 0.265, 0.022, CREAM, 'lid', rot=(-20, 50, 0), mat='leather', n=14, m=4)
-    b0 = lost(-0.92, -0.50, 1.70); BB = [m.tube([b0 + V((0.02, 0.06, 0.52)), b0 + V((0, 0.02, 0.22)), b0], [0.15, 0.15, 0.17], LEA, 'lid', fuse='sh', mat='leather'), m.ell(b0 + V((-0.02, -0.20, 0.05)), (0.15, 0.27, 0.13), LEA, 'lid', fuse='sh', mat='leather')]; m.shade(BB, lambda p: mix(LEA, LEAD, 0.4 * smooth(0, 0.6, nz(p, 4))))
+    lost = lambda x, y, z: V((x, y, z)); n_lost = len(m.pieces)
+    m.lathe([(0, 0.27)] + [(0.27 * math.sin(math.pi * q / 7), 0.27 * math.cos(math.pi * q / 7)) for q in range(1, 7)] + [(0, -0.27)], RED2, 'lid', base=lost(0.98, -0.52, 1.78), axis=(0.3, -0.2, 1), n=11, thr=180, mat='leather'); m.torus(lost(0.98, -0.52, 1.78), 0.265, 0.022, CREAM2, 'lid', rot=(60, 20, 0), mat='leather', n=12, m=3); m.torus(lost(0.98, -0.52, 1.78), 0.265, 0.022, CREAM2, 'lid', rot=(-20, 50, 0), mat='leather', n=12, m=3)
+    b0 = lost(-0.92, -0.50, 1.70); BB = [m.tube([b0 + V((0.02, 0.06, 0.52)), b0 + V((0, 0.02, 0.22)), b0], [0.15, 0.15, 0.17], LEA2, 'lid', fuse='sh', mat='leather'), m.ell(b0 + V((-0.02, -0.20, 0.05)), (0.15, 0.27, 0.13), LEA2, 'lid', fuse='sh', mat='leather')]; m.shade(BB, lambda p: mix(LEA2, LEAD, 0.4 * smooth(0, 0.6, nz(p, 4))))
     m.torus(b0 + V((0.02, 0.06, 0.52)), 0.135, 0.035, LEAD, 'lid', mat='leather', n=10, m=4); m.slab(b0 + V((-0.02, -0.16, -0.08)), (0.30, 0.58, 0.06), LEAD, 'lid', bevel=0.01, sub=0, mat='leather')
-    for x, y, r, c in ((0.42, -0.50, 0.24, TEAL), (-0.36, -0.54, 0.22, ORNG), (0.05, -0.56, 0.20, PINK), (1.02, 0.12, 0.30, MUST), (-1.02, 0.15, 0.30, BLUE), (-0.60, 0.55, 0.32, PINK), (0.6, 0.55, 0.32, RED_), (0, 0.6, 0.30, TEAL)):      # jumble
-        m.shade(m.ball((x, y, 1.68), (r * 1.25, r, r * 0.75), c, 'lid', mat='cloth', sub=2 if y < 0 else 1, rot=(20 * x, 30 * y, 40 * x)), lambda p, c=c: mix(c, CREAM, 0.8 * (math.sin(p.x * 34 + p.z * 20) > 0.45)))
-    m.slab((0.30, -0.42, 1.90), (0.34, 0.26, 0.40), BLUE, 'lid', rot=(-24, 12, 14), bevel=0.02, sub=0, mat='paper'); m.slab((0.30, -0.43, 1.90), (0.35, 0.20, 0.36), CREAM, 'lid', rot=(-24, 12, 14), bevel=0, sub=0, mat='paper')      # a library book, 80 years late
+    for i, (x, y, r, c, c2) in enumerate(((0.40, -0.50, 0.25, TEAL2, BLUE2), (-0.24, -0.52, 0.23, RED2, ORNG2), (1.02, 0.12, 0.30, MUST2, TEAL2), (-1.02, 0.15, 0.30, BLUE2, CREAM2), (-0.60, 0.55, 0.32, PINK2, CREAM2), (0.6, 0.55, 0.32, RED2, MUST2), (0, 0.6, 0.30, TEAL2, CREAM2))):      # jumpers, rolled up; the ones behind her lie in the dark
+        ax = V((1, 0.35 * math.sin(i * 2.4), 0.45 * math.sin(i * 1.7))).normalized(); L = r * 1.25; dk = 0.62 * smooth(-0.35, 0.35, y); a_, b_ = mix(c, PLUSHD, dk), mix(c2, PLUSHD, dk); q0 = V((x, y, 1.70))
+        prof = [(0, L), (r * 0.42, L * 0.98), (r * 0.74, L * 0.80)] + [(r * (0.90 if j % 2 else 0.80), L * (0.56 - 1.12 * j / 6)) for j in range(7)] + [(r * 0.74, -L * 0.80), (r * 0.42, -L * 0.98), (0, -L)]
+        _hard(m.lathe(prof, a_, 'lid', base=q0, axis=tuple(ax), n=8, thr=180, mat='cloth'), lambda p, a_=a_, b_=b_, q0=q0, ax=ax, L=L: b_ if int((((p - q0).dot(ax) / L) + 1) * 5.36) % 3 == 1 else a_)
+    for q in m.pieces[n_lost:]:                                                                      # it all lies in the dark of the box, one murmur of colour under her, and sinks into black where it goes in
+        dusk = lambda c, p: mix(tuple((x + (sum(c) / 3 - x) * 0.42) * 0.66 for x in c), PLUSHD, 0.78 * smooth(1.86, 1.52, p.z))
+        if q.get('lc'):
+            q['lc'] = [[dusk(c, q['v'][i]) for c, i in zip(cs, f_)] for cs, f_ in zip(q['lc'], q['f'])]
+        else:
+            m.shade(q, lambda p, f_=q.get('cf'), c=q['col']: dusk(f_(p) if f_ else c, p))
 
     # ---- claim tags on strings
     def tagx(p, L, bone, s=1.0, n=(0, -1, 0.25), col=MANILA, word=None):
         p = V(p); n = V(n).normalized(); q = p + V((0, 0, -L)); m.cone(p, q, 0.012, 0.012, CREAM, bone, n=3, mat='cloth'); X = V((0, 0, 1)).cross(n).normalized() * -1; Y = n.cross(X); Y = Y if Y.z > 0 else -Y; X = Y.cross(n); M = Matrix((X, Y, n)).transposed(); c = q - Y * 0.20 * s
         w, h, k = 0.15 * s, 0.22 * s, 0.08 * s; m.fin([c + M @ V((x, y, 0)) for x, y in ((-w, -h), (w, -h), (w, h - k), (w - k, h), (-w + k, h), (-w, h - k))], 0.02 * max(1, s * 0.7), col, bone, mat='paper'); m.slab(c + M @ V((0, h - 0.045 * s, 0.012 * s)), (0.07 * s, 0.07 * s, 0.012), RED_, bone, rot=M, bevel=0, sub=0, mat='paper')
         if word:
-            m.text(word, c + M @ V((0, -0.05 * s, 0.022)), M, 0.076 * s, INK, bone, mat='paper', font_w=2.6)
+            m.text(word, c + M @ V((0, -0.05 * s, 0.022)), M, 0.076 * s * min(1.0, 4.1 / len(word)), INK, bone, mat='paper', font_w=2.6)
         else:
             for i in range(2):
                 m.slab(c + M @ V((0, 0.03 * s - 0.08 * i * s, 0.014)), (0.18 * s, 0.022 * s, 0.01), INK, bone, rot=M, bevel=0, sub=0, mat='paper')
-    for x, L, b, c in ((-1.46, 0.10, 'lid', MANILA), (1.46, 0.16, 'lid', PINK), (-0.84, 0.06, 'box', CREAM), (0.86, 0.04, 'box', MANILA)):
+    for x, L, b, c in ((-1.46, 0.10, 'lid', MAN2), (1.46, 0.16, 'lid', PINK2), (-0.84, 0.06, 'box', CREAM2), (0.86, 0.04, 'box', MAN2)):
         tagx((x, -1.06, 1.60 if b == 'lid' else 0.76), L, b, 1.0, col=c)
 
     # ---- a hundred hands, she says, and will count them for you: claim tags cut into hands
-    def hand(p, u, n, s, col, bone, curl=0.35, flip=1, string=None, plain=False):
+    def hand(p, u, n, s, col, bone, curl=0.35, flip=1, string=None, plain=False, pose='open', num=None):
         p = V(p); u = V(u).normalized(); n = V(n); n = (n - u * n.dot(u)).normalized(); x = u.cross(n) * flip; q = lambda a, b_: p + (x * a + u * b_ + n * (curl * max(0.0, b_ - 0.45) ** 2)) * s
         vs = [q(*o) for o in ((-.26, -.30), (.26, -.30), (.50, -.04), (.56, .50), (-.56, .50), (-.50, -.04))]; fs = [(0, 1, 2, 5), (5, 2, 3, 4)]
-        for i, L in enumerate((0.58, 0.76, 0.80, 0.62)):
+        for i, L in enumerate({'open': (0.58, 0.76, 0.80, 0.62), 'point': (0.20, 0.22, 0.24, 0.98), 'two': (0.20, 0.22, 0.88, 0.78), 'fist': (0.22, 0.25, 0.25, 0.22), 'grab': (0.62, 0.80, 0.84, 0.66)}[pose]):
             a = -0.55 + 0.283 * i; sp = (i - 1.5) * 0.13; k = len(vs); vs += [q(a, .50), q(a + .25, .50), q(a + .25 + sp, .50 + L * 0.8), q(a + .125 + sp * 1.1, .50 + L), q(a + sp, .50 + L * 0.8)]; fs.append(tuple(range(k, k + 5)))
         k = len(vs); vs += [q(.50, -.02), q(.98, .30), q(.96, .46), q(.86, .48), q(.54, .30)]; fs.append(tuple(range(k, k + 5)))
         k = len(vs); vs += [q(-.12, -.10) + n * .02 * s, q(0, -.22) + n * .02 * s, q(.12, -.10) + n * .02 * s, q(0, .02) + n * .02 * s, q(-.30, .22) + n * .02 * s, q(.30, .22) + n * .02 * s, q(.30, .30) + n * .02 * s, q(-.30, .30) + n * .02 * s]; ink = [(k, k + 1, k + 2, k + 3), (k + 4, k + 5, k + 6, k + 7)]
         if plain:
             vs = vs[:k + 4]; ink = ink[:1]
+        if num:                                                                                        # a tag first and a hand second: a hole with a red ring, and a number, printed on both sides
+            vs = vs[:k]; ink = []; wide = flip * (1 if u.z >= 0 else -1)
+            for sd_ in (1, -1):
+                lift_ = lambda o_: n * (o_ if sd_ > 0 else -0.012 / s - o_) * s
+                for r_, o_ in ((0.17, 0.02), (0.095, 0.035)):
+                    b_ = len(vs); vs += [q(r_ * math.cos(math.tau * h / 6), -.08 + r_ * math.sin(math.tau * h / 6)) + lift_(o_) for h in range(6)]; ink.append((tuple(range(b_, b_ + 6)), sd_ * flip))
+                for d_, ch in enumerate(num):
+                    for sg in {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'gfabcd'}[ch]:
+                        x0, y0, x1, y1 = {'a': (0, .32, .19, .38), 'g': (0, .16, .19, .22), 'd': (0, 0, .19, .06), 'f': (0, .19, .055, .38), 'b': (.135, .19, .19, .38), 'e': (0, 0, .055, .19), 'c': (.135, 0, .19, .19)}[sg]; b_ = len(vs); X_ = lambda a_: (-0.24 + 0.26 * d_ + a_) * wide * sd_
+                        vs += [q(X_(x), 0.14 + y) + lift_(0.025) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]; ink.append(((b_, b_ + 1, b_ + 2, b_ + 3), 1))
+            w0 = lambda f_: (vs[f_[1]] - vs[f_[0]]).cross(vs[f_[2]] - vs[f_[0]]).dot(n); ink = [(f_ if w0(f_) * (1 if (vs[f_[0]] - p).dot(n) > -0.004 * s and i_ < len(ink) / 2 else -1) > 0 else f_[::-1]) for i_, (f_, _) in enumerate(ink)]
         if (vs[1] - vs[0]).cross(vs[2] - vs[0]).dot(n) < 0:
-            fs = [f_[::-1] for f_ in fs]; ink = [f_[::-1] for f_ in ink]
-        N = len(vs); vc = [mix(col, C('#a9743c'), 0.35) if i < 3 else col for i in range(k)] + ([RED_] * 4 + [INK] * 4)[:len(vs) - k]; back = [v - n * 0.012 for v in vs[:k]]
-        m.pieces.append(dict(v=vs + back, f=fs + ink + [tuple(N + i for i in f_[::-1]) for f_ in fs], col=col, bone=bone, mat='paper', fuse=None, thr=60, tint=0.0, vc=vc + [mix(col, INK, 0.25)] * k))
+            fs = [f_[::-1] for f_ in fs]; ink = ink if num else [f_[::-1] for f_ in ink]
+        N = len(vs); nh = (N - k) // 2; vc = [mix(col, C('#a9743c'), 0.35) if i < 3 else col for i in range(k)] + (([RED_] * 6 + [INK] * (nh - 6)) * 2 if num else [RED_] * 4 + [INK] * 4)[:len(vs) - k]; back = [v - n * 0.012 for v in vs[:k]]
+        m.pieces.append(dict(v=vs + back, f=fs + ink + [tuple(N + i for i in f_[::-1]) for f_ in fs], col=col, bone=bone, mat='paper', fuse=None, thr=60, tint=0.0, vc=vc + [mix(col, INK, 0.10 if num else 0.25)] * k))
         if string is not None:
-            m.cone(V(string), q(0, -.12), 0.012, 0.012, CREAM, bone, n=3, mat='cloth')
-    HC_ = (MANILA, CREAM, PINK, MANILA, C('#e9b45c'), CREAM)
-    for row, cnt, a0, r0, s0 in ((0, 13, 104, 0.84, 0.56), (1, 8, 94, 0.62, 0.40)):                                               # spread behind her like a peacock's tail
-        for i in range(cnt):
-            a = rad(-a0 + 2 * a0 * i / (cnt - 1)); d = V((math.sin(a), 0.16 + 0.10 * math.cos(a), math.cos(a) * 1.06)); s_ = s0 * (1.05 if i % 2 else 0.92); u = d + V((0.06 * math.sin(i * 2.3), 0, 0.05)); p_ = V((0, 0.42 - 0.10 * row, 2.92)) + d * r0
-            hand(p_, u, (0, -1, 0.30), s_, HC_[(i * 5 + row * 2) % 6], 'rf' + ('R' if a < -0.6 else 'L' if a > 0.6 else 'C'), curl=0.35, flip=1 if i % 2 else -1, string=V((0, 0.40 - 0.10 * row, 2.86)) + d * 0.22, plain=True)
-    for i, (x, s_) in enumerate(((-1.16, 0.30), (-0.62, 0.26), (0.60, 0.27), (1.20, 0.31))):                                        # some are trying to get out
-        hand((x, -1.00, 1.90), (0.10 * (-1) ** i, -0.42, 0.9), (0.15 * (-1) ** i, -1, -0.35), s_, HC_[i], 'lid', curl=0.9, flip=(-1) ** i)
+            m.cone(V(string), q(0, -.10) + n * 0.02, 0.020 if num else 0.012, 0.020 if num else 0.012, CREAM, bone, n=3, mat='cloth')
+        return q, n, x, u
+    HC_ = tuple(_faded(c, 1.5) for c in (MANILA, CREAM, PINK, MANILA, C('#e9b45c'), CREAM))
+    # eight big ones spread behind her with the dark between them, each about its own business, and the number on both sides
+    for i, (ad, r0, ps, nm, tl) in enumerate(((-119, 1.36, 'fist', '13', 'stamp'), (-90, 1.62, 'open', '47', 0), (-60, 1.42, 'point', '08', 0), (-30, 1.66, 'open', '99', 0), (30, 1.60, 'two', '26', 0), (60, 1.46, 'grab', '71', 'pen'), (90, 1.66, 'open', '52', 0), (119, 1.36, 'point', '35', 0))):
+        a = rad(ad); s_ = 0.62; d = V((math.sin(a), 0.14 + 0.08 * math.cos(a), math.cos(a) * 1.02)); u = d + V((0.14 * math.sin(i * 2.3), 0, 0.05)); p_ = V((0, 0.50 + 0.05 * (i % 2), 2.92)) + d * r0; bn = 'rf%d' % max(0, min(4, int(round(ad / 42)) + 2)); col = (C('#fff3da'), C('#ffcb74'), C('#ffa9b6'))[(0, 1, 2, 0, 1, 0, 2, 1)[i]]
+        q, n_, x_, u_ = hand(p_, u, (0.10 * math.sin(i * 1.9), -1, 0.30), s_, col, bn, curl={'grab': 1.05, 'fist': 0.9}.get(ps, 0.30), flip=1 if i % 2 else -1, string=V((0, 0.50, 2.86)) + d * 0.22, plain=True, pose=ps, num=nm)
+        if tl == 'pen':
+            c_ = q(0.05, 0.62) + n_ * 0.10 * s_; e_ = (x_ * 0.75 + u_ * 0.65).normalized(); m.cyl(c_ - e_ * 0.24, c_ + e_ * 0.26, 0.030, BLUE, bn, n=5, mat='paint_worn'); m.cone(c_ - e_ * 0.24, c_ - e_ * 0.33, 0.030, 0.004, INK, bn, n=5, mat='paint_worn')
+        elif tl == 'stamp':
+            c_ = q(0.0, 0.66) + n_ * 0.12 * s_; m.cyl(c_ - x_ * 0.13, c_ + x_ * 0.13, 0.045, LEA, bn, n=6, mat='paint_worn'); m.cyl(c_ + x_ * 0.13, c_ + x_ * 0.20, 0.10, RED_, bn, n=7, mat='paint_worn')
     for i, (sx, y, L) in enumerate(((1, -0.72, 0.16), (1, -0.10, 0.34), (1, 0.52, 0.18), (-1, -0.70, 0.30), (-1, -0.05, 0.14), (-1, 0.55, 0.30))):      # the rest hang off the rim, open
         hand((sx * 1.50, y, 1.52 - L), (sx * 0.12, 0, -1), (sx, -0.25, 0.1), 0.27, HC_[(i * 5 + 1) % 6], 'lid', curl=0.4, flip=(-1) ** i, string=(sx * 1.47, y, 1.62))
 
+    # a collar like a stage villain's stands up behind her head: velvet, and as good as black, so the face is the lightest thing there is
+    CN, CV = 16, 4; vs, vc = [], []; hem_ = []
+    for o in (0, 1):
+        for j in range(CV + 1):
+            for i in range(CN + 1):
+                a = rad(-112 + 224 * i / CN); v = j / CV; r = 0.40 + (0.66 + 0.16 * math.cos(a)) * v + (0.085 if i % 2 else -0.075) * smooth(0.0, 0.5, v) * v ** 0.4; pk_ = 0.10 * (1 - abs((i % 4) / 2 - 1)) * (j == CV); up_ = (0.62 + 0.42 * max(0.0, math.cos(a))) * (v ** 0.9 + pk_); vs.append(V((math.sin(a) * r, 0.20 + math.cos(a) * r * 0.62 + (0.03 if o else 0), 2.58 + up_)))
+                vc.append(C('#d9a53c') if v > 0.99 and o else mix(C('#4a1030'), C('#d8406c'), 0.88 * (i % 2) + 0.12 * v) if o else mix(C('#1a0812'), C('#7a2042'), 0.9 * (v > 0.99)))
+    g = [(j * (CN + 1) + i, j * (CN + 1) + i + 1, (j + 1) * (CN + 1) + i + 1, (j + 1) * (CN + 1) + i) for j in range(CV) for i in range(CN)]; q0 = g[CN * 2 + CN // 2]
+    g = g if (vs[q0[1]] - vs[q0[0]]).cross(vs[q0[3]] - vs[q0[0]]).y < 0 else [f_[::-1] for f_ in g]; no = len(vs) // 2
+    m.pieces.append(dict(v=vs, f=g + [tuple(no + x for x in f_[::-1]) for f_ in g], col=PLUSHD, bone='chest', mat='cloth', fuse=None, thr=24, tint=0.0, vc=vc))                      # box pleats, pressed: eight of them, sharp
+    m.rope([vs[no + CV * (CN + 1) + i] + V((0, 0.0, 0.01)) for i in range(CN + 1)], 0.040, GOLDC, w='chest', mat='cloth', n=4, sub=1)
+    for i in range(CN):                                                                                             # and a row of tacking stitches a hand below the hem that nobody ever pulled out
+        a_, b_ = (vs[no + (CV - 1) * (CN + 1) + i + e_].lerp(vs[no + CV * (CN + 1) + i + e_], 0.35) for e_ in (0, 1)); o_ = V((a_.x, a_.y - 0.2, 0)).normalized() * 0.018; m.cone(a_.lerp(b_, 0.22) + o_, a_.lerp(b_, 0.78) + o_, 0.015, 0.015, CREAM, 'chest', n=3, mat='cloth')
+    tagx((0.10, 0.20 + 0.92 * 0.62 + 0.10, 3.36), 0.05, 'chest', 1.75, n=(0.05, 1, 0.10), col=C('#fff3da'), word='STAFF')
+
     # ---- the cloak: nine lost scarves, the longest at the back
     PAL = ((RED_, CREAM), (MUST, TEAL), (ORNG, CREAM), (TEAL, PINK), (MUST, RED_), (BLUE, CREAM), (PINK, MUST), (CREAM, ORNG), (TEAL, MUST))
+    NU_, NV_ = 8, 16; SCARF = []
     for i in range(9):
-        a0 = -108 + 27 * i; ln = (0.86, 0.72, 0.96, 0.80, 1.0, 0.78, 0.94, 0.70, 0.88)[i]; pa, pb = PAL[i]
-        def scarf(u, v, a0=a0, ln=ln, i=i):
-            a = rad(a0 + (u - 0.5) * (26 + 6 * v)); sx, cy = math.sin(a), math.cos(a); k = 1 / max(abs(sx) / 1.68, abs(cy) / 1.14, 0.62); v_ = v * ln
+        a0 = -108 + 27 * i; ln = (0.80, 0.68, 1.0, 0.80, 0.90, 1.0, 0.84, 0.64, 0.90)[i]; pa, pb = (mix(c, _faded(c), 0.55) for c in PAL[i]); tie = {3: 1, 5: -1}.get(i, 0)
+        def scarf(u, v, o=0.0, a0=a0, ln=ln, i=i, tie=tie):
+            a = rad(a0 + (u - 0.5) * (28 + 6 * v) + tie * (27 * smooth(0.05, 0.50, v) + 22 * smooth(0.52, 1.0, v))); sx, cy = math.sin(a), math.cos(a); k = 1 / max(abs(sx) / 1.68, abs(cy) / 1.14, 0.62); v_ = v * ln; h = 1 - (2 * u - 1) ** 2
             p0 = V((0.40 * sx, 0.18 + 0.30 * cy, 2.74)); p1 = V((0.80 * sx, 0.20 + 0.52 * cy, 2.42)); p2 = V((k * sx, k * cy, 1.80)); p3 = V((k * sx * 1.07, k * cy * 1.08, 0.72)); w = [(1 - v_) ** 3, 3 * v_ * (1 - v_) ** 2, 3 * v_ * v_ * (1 - v_), v_ ** 3]
-            o = p0 * w[0] + p1 * w[1] + p2 * w[2] + p3 * w[3]; return o + V((sx, cy, 0.3)) * (0.05 * math.sin(u * math.pi) + 0.035 * math.sin(v * 9 + i) + 0.03 * (i % 2))
-        CWT = chain([((0, 0, 2.74), 'chest'), ((0, 0, 2.3), 'chest'), ((0, 0, 1.70), 'cl%d' % (0 if a0 > 40 else 2 if a0 < -40 else 1)), ((0, 0, 0.7), 'cl%d' % (0 if a0 > 40 else 2 if a0 < -40 else 1))])
-        m.skin(m.sheet(scarf, 4, 16, 0.05, lambda u, v, pa=pa, pb=pb: pb if int(v * 16 + 0.01) % 4 > 1 else pa, mat='cloth', bone='chest'), lambda p, W=CWT: W(V((0, 0, p.z))))
-        for q in range(4):
-            b = V(scarf((q + 0.5) / 4, 1.0)); m.skin(m.cone(b, b + V((0, 0.0, -0.15)), 0.045, 0.012, pb, 'chest', n=4, mat='cloth'), lambda p, W=CWT: W(V((0, 0, p.z))))
+            sag = (0.060, 0.085, 0.072)[i % 3] * math.sin(v * (15, 11, 18)[i % 3] + i * 1.7 - 1.5 * h) * smooth(0.02, 0.25, v)                                              # two or three folds that hang, lowest in the middle
+            return p0 * w[0] + p1 * w[1] + p2 * w[2] + p3 * w[3] + V((sx, cy, 0.3)) * (0.05 * math.sin(u * math.pi) + sag + (0.07 if tie > 0 else 0.15 if tie else 0.03 * (i % 2)) + o)
+        if i == 6:                                                                                                       # this one has turned over near the end and shows its other side
+            flat_ = scarf
+
+            def scarf(u, v, o=0.0, F_=flat_, ot=V((math.sin(rad(a0)), math.cos(rad(a0)), 0.0))):
+                w_ = math.pi * smooth(0.55, 0.84, v); c = F_(0.5, v); e = F_(u, v) - c; return c + e * math.cos(w_) + ot * ((2 * u - 1) * 0.17 * math.sin(w_) + 0.11 * math.sin(w_) + 0.05 * smooth(0, 1, w_) + o * math.cos(w_))
+        SCARF.append(scarf); b_ = 'cl%d' % (0 if a0 > 40 else 2 if a0 < -40 else 1); CWT = chain([((0, 0, 2.74), 'chest'), ((0, 0, 2.3), 'chest'), ((0, 0, 1.70), b_), ((0, 0, 0.7), b_)]); wz = lambda p, W=CWT: W(V((0, 0, p.z)))
+        def rel(x, y):                                                                                                 # how it was knitted: ribs, moss stitch, or one fat cable up the middle
+            if x in (0, NU_):
+                return -0.045
+            if x in (1, NU_ - 1):
+                return 0.034                                                                                       # and the edge rolls over
+            return (0.026 if x % 2 else -0.012) if i % 3 == 0 else (0.024 if (x + y) % 2 else -0.010) if i % 3 == 1 else (0.050 * abs(math.sin(math.pi * (y / 4 + (x - 3) * 0.25))) if 3 <= x <= 5 else -0.012)
+        vs = [V(scarf(x / NU_, y / NV_, rel(x, y))) for y in range(NV_ + 1) for x in range(NU_ + 1)]; tn = [0.66 + 0.50 * smooth(-0.03, 0.03, rel(x, y)) for y in range(NV_ + 1) for x in range(NU_ + 1)]; fs, cc = [], []
+        for y in range(NV_):
+            for x in range(NU_):
+                f_ = (y * (NU_ + 1) + x, y * (NU_ + 1) + x + 1, (y + 1) * (NU_ + 1) + x + 1, (y + 1) * (NU_ + 1) + x); c = (pb if y % 5 > 2 else pa, pb if y % 4 == 1 or y % 8 == 3 else pa, pb if y % 6 > 2 else pa)[i % 3]; fs.append(f_); cc.append([tuple(min(1, z * tn[q]) for z in c) for q in f_])
+        out_ = V((math.sin(rad(a0)), math.cos(rad(a0)), 0)); k0 = len(vs)
+        if (vs[fs[NU_ * 9 + 3][1]] - vs[fs[NU_ * 9 + 3][0]]).cross(vs[fs[NU_ * 9 + 3][3]] - vs[fs[NU_ * 9 + 3][0]]).dot(out_) < 0:
+            fs = [f_[::-1] for f_ in fs]; cc = [c[::-1] for c in cc]
+        NL, ML = (16, 4) if i == 6 else (8, 1); vs += [V(scarf(x / ML, y / NL, -0.045)) for y in range(NL + 1) for x in range(ML + 1)]; g_ = [(k0 + y * (ML + 1) + x, k0 + y * (ML + 1) + x + 1, k0 + (y + 1) * (ML + 1) + x + 1, k0 + (y + 1) * (ML + 1) + x) for y in range(NL) for x in range(ML)]                        # the lining, plain
+        if (vs[g_[4][1]] - vs[g_[4][0]]).cross(vs[g_[4][3]] - vs[g_[4][0]]).dot(out_) > 0:
+            g_ = [f_[::-1] for f_ in g_]
+        dk = mix(pa, CREAM, 0.45) if i == 6 else mix(pa, PLUSHD, 0.55); m.pieces.append(dict(v=vs, f=fs + g_, col=pa, bone='chest', mat='cloth', fuse=None, thr=180, tint=0.0, vc=[pa] * k0 + [dk] * (len(vs) - k0), lc=cc + [[tuple(z * (0.80, 1.0)[(q // ML) % 2] for z in dk)] * 4 for q in range(len(g_))])); m.skin(m.pieces[-1], wz)
+        for q in range(6):                                                                                                # the fringe: yarn in two tufts, no two ends alike
+            u_ = (0.10, 0.20, 0.32, 0.62, 0.75, 0.88)[q]; b = V(scarf(u_, 0.985)); L = 0.17 + 0.13 * abs(math.sin(q * 2.3 + i)); sd = V((out_.y, -out_.x, 0)) * (0.06 * math.sin(q * 3.1 + i * 1.3)); pts = [b, b + V((0, 0, -L * 0.5)) + sd + out_ * 0.02, b + V((0, 0, -L)) + sd * 0.5 + out_ * (0.05 * math.sin(q + i))]
+            m.skin(m.tube(pts, [0.026, 0.022, 0.012], (pb, pa)[q % 3 == 1], 'chest', fuse=None, mat='cloth', n=3, sub=1), wz)
+        if i in (1, 2, 4, 7):                                                                                               # and somebody has pinned a claim to them
+            n0 = len(m.pieces); tagx(V(scarf(0.5, (0, 0.40, 0.44, 0, 0.80, 0, 0, 0.36)[i], 0.19)), 0.07, 'chest', 1.5, n=tuple(out_ + V((0.12 * math.sin(i), 0, 0.16))), col=(MANILA, CREAM, PINK)[i % 3]); tw_ = wz(V(scarf(0.5, (0, 0.40, 0.44, 0, 0.80, 0, 0, 0.36)[i]))); [m.skin(z, lambda p, tw_=tw_: tw_) for z in m.pieces[n0:]]
+    kn = (V(SCARF[3](0.5, 0.50)) + V(SCARF[5](0.5, 0.50))) * 0.5; kw = lambda p: {'chest': 0.35, 'cl1': 0.65}; ka, kb = (mix(PAL[q][0], _faded(PAL[q][0]), 0.55) for q in (3, 5))              # two of them are tied together, or she would have lost those as well
+    for dg, bulge, wd, c, c2 in ((40, 0.27, 0.19, C('#1fa39a'), C('#ff9db4')), (-36, 0.37, 0.165, C('#f2b72e'), C('#d8402f'))):                               # two bands, one over the other, pulled tight: ribs along them, a crease up the middle, the ends tucked in
+        KU, KV = 6, 10; vs, fs, cc = [], [], []; e1, e2 = V((math.cos(rad(dg)), 0, math.sin(rad(dg)))), V((-math.sin(rad(dg)), 0, math.cos(rad(dg)))); tn = []
+        for y in range(KV + 1):
+            for x in range(KU + 1):
+                s_, k_ = 2 * y / KV - 1, 2 * x / KU - 1; rib = (0.012 if x % 2 else -0.010); vs.append(kn + e1 * (0.34 * math.sin(s_ * 1.45)) + e2 * (k_ * wd * (0.80 + 0.30 * s_ * s_)) + V((0, 1, 0)) * (bulge * math.cos(s_ * 1.45) + rib - 0.055 * math.exp(-((k_ - 0.12 * math.sin(3 * s_)) / 0.22) ** 2) - 0.055 * k_ * k_)); tn.append((1.10 if x % 2 else 0.78) * (0.55 + 0.45 * smooth(1.0, 0.6, abs(s_))) * (0.62 if x == KU // 2 else 1))
+        for y in range(KV):
+            for x in range(KU):
+                f_ = (y * (KU + 1) + x, y * (KU + 1) + x + 1, (y + 1) * (KU + 1) + x + 1, (y + 1) * (KU + 1) + x); fs.append(f_); cc.append([tuple(min(1, z * tn[q]) for z in (c2 if y % 4 == 1 else c)) for q in f_])
+        if (vs[fs[33][1]] - vs[fs[33][0]]).cross(vs[fs[33][3]] - vs[fs[33][0]]).y < 0:
+            fs = [f_[::-1] for f_ in fs]; cc = [q[::-1] for q in cc]
+        m.pieces.append(dict(v=vs, f=fs, col=c, bone='chest', mat='cloth', fuse=None, thr=180, tint=0.0, vc=[c] * len(vs), lc=cc)); m.skin(m.pieces[-1], kw)
 
     # ---- the clerk: a long pale woman in a cardigan
     cd = [m.ell((0, 0.22, 1.72), (0.42, 0.32, 0.42), CARD, 'body', mat='cloth'), m.ell((0, 0.20, 2.22), (0.40, 0.29, 0.44), CARD, 'chest', mat='cloth'), m.ell((0, 0.20, 2.54), (0.46, 0.24, 0.20), CARD, 'chest', mat='cloth')]
-    SLV = {'UL': (TEAL, CREAM), 'UR': (MUST, RED_), 'LL': (CARD, CARD), 'LR': (CARD, CARD)}
-    for k in SHD:
-        sl = [m.tube([SHD[k], SHD[k].lerp(ELB[k], 0.5) + V((0, 0, 0.03)), ELB[k], ELB[k].lerp(WRI[k], 0.5), ELB[k].lerp(WRI[k], 0.92)], [0.17, 0.125, 0.12, 0.115, 0.15], SLV[k][0], bones=['arm' + k, 'arm' + k, 'fore' + k, 'fore' + k], mat='cloth')]
-        m.shade(sl, lambda p, k=k: SLV[k][1] if math.sin(((p - SHD[k]).length + (0.0 if (p - ELB[k]).length > 0.2 else 0.0)) * 26) > 0.25 else SLV[k][0])
-    m.shade(cd, lambda p: mix(CARD, C('#7a1838'), 0.5 * smooth(0, 0.6, nz(p, 3))))
-    m.disp('a', lambda p, n: 0.012 * math.sin(p.x * 46) * math.sin(p.z * 40) + 0.012 * nz(p, 5)); m.share['a'] = 2100
+    for sx in (1, -1):                                                                                                # puffed shoulders, the fashion the year she was hired
+        cd += [m.ell((sx * 0.52, 0.18, 2.58), (0.25, 0.23, 0.23), CARD, 'chest', mat='cloth', rot=(0, sx * 24, 0)), m.ell((sx * 0.40, 0.16, 2.10), (0.15, 0.20, 0.42), CARD, 'chest', mat='cloth')]
+    for k in ('LL', 'LR'):
+        m.tube([SHD[k], SHD[k].lerp(ELB[k], 0.5) + V((0, 0, 0.03)), ELB[k], ELB[k].lerp(WRI[k], 0.5), ELB[k].lerp(WRI[k], 0.92)], [0.17, 0.125, 0.12, 0.115, 0.15], CARD2, bones=['arm' + k, 'arm' + k, 'fore' + k, 'fore' + k], mat='cloth')
+    for k, ca_, cb_ in (('UL', C('#2c6f78'), C('#4c98a0')), ('UR', C('#7c2636'), C('#a3414a'))):                                              # knitted ones, round after round, each round one colour
+        sp_ = crpath([SHD[k], SHD[k].lerp(ELB[k], 0.5) + V((0, 0, 0.03)), ELB[k], ELB[k].lerp(WRI[k], 0.5), ELB[k].lerp(WRI[k], 0.92)], 4); nr = len(sp_); vs, lc_, fs = [], [], []; N8 = 8
+        for j, c in enumerate(sp_):
+            tg_ = (sp_[min(nr - 1, j + 1)] - sp_[max(0, j - 1)]).normalized(); X = tg_.cross(V((0, 1, 0.2))).normalized(); Y = tg_.cross(X); r = (0.175 - 0.05 * smooth(0, 0.35, j / nr) + 0.05 * smooth(0.85, 1, j / nr)) * (1.07 if j % 2 else 0.95); vs += [c + X * r * math.cos(math.tau * q / N8) + Y * r * math.sin(math.tau * q / N8) for q in range(N8)]
+        for j in range(nr - 1):
+            for q in range(N8):
+                fs.append((j * N8 + q, j * N8 + (q + 1) % N8, (j + 1) * N8 + (q + 1) % N8, (j + 1) * N8 + q)); lc_.append([tuple(z * (1.08 if (j + d) % 2 else 0.80) for z in (cb_ if j % 5 > 2 else ca_)) for d in (0, 0, 1, 1)])
+        if (vs[fs[0][1]] - vs[fs[0][0]]).cross(vs[fs[0][3]] - vs[fs[0][0]]).dot(vs[0] - sp_[0]) < 0:
+            fs = [f_[::-1] for f_ in fs]; lc_ = [c[::-1] for c in lc_]
+        m.pieces.append(dict(v=vs, f=fs, col=ca_, bone='arm' + k, mat='cloth', fuse=None, thr=180, tint=0.0, vc=[ca_] * len(vs), lc=lc_)); m.skin(m.pieces[-1], chain([(SHD[k], 'arm' + k), (SHD[k].lerp(ELB[k], 0.75), 'arm' + k), (ELB[k].lerp(WRI[k], 0.25), 'fore' + k), (WRI[k], 'fore' + k)]))
+    m.shade(cd, lambda p: mix(mix(CARD, C('#7a1838'), 0.35 * smooth(0, 0.6, nz(p, 3)) + 0.40 * smooth(0.2, 1.0, math.sin(math.atan2(p.x, 0.25 - p.y) * 9)) * smooth(2.36, 2.60, p.z)), PLUSHD, 0.85 * smooth(2.10, 1.72, p.z)))
+    m.disp('a', lambda p, n: 0.012 * math.sin(p.x * 46) * math.sin(p.z * 40) + 0.012 * nz(p, 5)); m.share['a'] = 1410
     m.fin([V((-0.20, -0.075, 2.66)), V((0.20, -0.075, 2.66)), V((0.10, -0.135, 2.30)), V((0, -0.145, 2.10)), V((-0.10, -0.135, 2.30))], 0.05, CREAM, 'chest', mat='cloth')
     for i in range(3):
         m.ball((0, -0.15 + 0.01 * i, 2.02 - 0.15 * i), 0.042, GOLDC, 'chest' if i == 0 else 'body', mat='paint_worn', sub=1)
     m.ball((0, -0.12, 2.62), (0.10, 0.05, 0.075), TEAL, 'chest', mat='paint_worn', sub=2); m.torus((0, -0.115, 2.62), 0.10, 0.02, GOLDC, 'chest', rot=(90, 0, 0), mat='paint_worn', n=12, m=4)      # brooch
     # neck and face
-    skin = lambda p: mix(mix(FACE, FACED, 0.55 * smooth(0.1, -0.5, p.z - HD.z) + 0.3 * smooth(0.1, 0.6, nz(p, 3))), ROUGE, 0.75 * max(1 - smooth(0.02, 0.17, (p - S.at(sx * 48, -14)[0]).length) for sx in (1, -1)))
+    skin = lambda p: mix(mix(mix(FACE, FACED, 0.25 * smooth(0.1, 0.6, nz(p, 3))), C('#7fe3cb'), 0.62 * smooth(-0.02, -0.52, p.z - HD.z)), ROUGE, 0.75 * max(1 - smooth(0.02, 0.17, (p - S.at(sx * 48, -14)[0]).length) for sx in (1, -1)))
     fc = [m.tube([(0, 0.18, 2.56), (0, 0.16, 2.80), (0, 0.06, 3.06)], [0.15, 0.115, 0.14], FACE, bones=['neck', 'neck'], fuse='fc', mat='skin'), m.ell(HD, S.r, FACE, 'head', rot=S.rot, sub=3, fuse='fc', mat='skin')]
     fc += [m.ell(S.at(0, -66, -0.06)[0], (0.15, 0.13, 0.11), FACE, 'head', fuse='fc', mat='skin'), m.tube([S.at(0, 14, 0.0)[0], S.at(0, -4, 0.12)[0], S.at(0, -14, 0.17)[0]], [0.05, 0.065, 0.085], FACE, 'head', fuse='fc', mat='skin')]
     for sx in (1, -1):
@@ -821,8 +921,8 @@ def boss_lost_and_found(m):
         m.rope([S.at(sx * 9, 32, 0.05)[0], S.at(sx * 28, 46, 0.06)[0], S.at(sx * 50, 31, 0.05)[0]], [0.018, 0.022, 0.008], HAIRD, w='head', mat='skin', n=4, sub=2)     # pencilled eyebrows
         # her earrings are tickets; the spectacle chain
         e = S.at(sx * 90, -14, 0.05)[0]; tagx(e, 0.08, 'head', 0.95, n=(sx * 0.25, -1, 0.2), col=(MANILA, PINK)[sx < 0])
-        for i in range(7):
-            u = (i + 0.5) / 7; q = S.at(sx * 86, 2, 0.05)[0].lerp(V((sx * 0.30, 0.05, 2.72)), u) + V((sx * 0.20 * math.sin(math.pi * u), 0, -0.06 * math.sin(math.pi * u))); m.skin(m.ball(q, 0.028, GOLDC, 'head', mat='paint_worn', sub=1), chain([(S.at(0, 2)[0], 'head'), ((0, 0, 2.72), 'chest')]))
+        for i in range(5):
+            u = (i + 0.5) / 5; q = S.at(sx * 86, 2, 0.05)[0].lerp(V((sx * 0.30, 0.05, 2.72)), u) + V((sx * 0.20 * math.sin(math.pi * u), 0, -0.06 * math.sin(math.pi * u))); m.skin(m.ball(q, 0.028, GOLDC, 'head', mat='paint_worn', sub=1), chain([(S.at(0, 2)[0], 'head'), ((0, 0, 2.72), 'chest')]))
     m.rope([S.at(-9, 9, 0.16)[0], S.at(0, 12, 0.17)[0], S.at(9, 9, 0.16)[0]], 0.022, RED_, w='head', mat='paint_worn', n=4, sub=1)
 
     # ---- the beehive, and what lives in it
@@ -836,7 +936,7 @@ def boss_lost_and_found(m):
         m.tube([S.at(sx * 30, 62, 0.02)[0], S.at(sx * 74, 34, 0.05)[0], S.at(sx * 96, 2, 0.05)[0], S.at(sx * 100, -20, 0.07)[0]], [0.10, 0.11, 0.09, 0.05], HAIR, 'head', fuse='hr', mat='cloth')
     def hcol(p):
         s = 0.5 + 0.5 * math.sin(math.atan2(p.x, -(p.y - 0.2)) * 9 + p.z * 26); c = mix(HAIR, HAIRD, 0.35 * (1 - s)); g_ = abs((((p.z - 3.62) / 1.18) * 4 - math.atan2(p.y - 0.12 - 0.30 * max(0, (p.z - 3.62) / 1.18) ** 2, p.x) / math.tau + 0.5) % 1 - 0.5) * 2; c = mix(c, HAIRD, 0.85 * smooth(0.45, 0.95, g_)) if p.z > 3.55 else c; a = math.atan2(p.x - 0.0, -(p.y - 0.2)); return mix(c, CREAM, 0.9 * (1 - smooth(0.10, 0.22, abs(a - 0.55 - 0.9 * (p.z - 3.9)))) if p.z > 3.6 else 0)
-    m.shade([q for q in m.pieces if q.get('fuse') == 'hr'], hcol); m.disp('hr', lambda p, n: 0.012 * math.sin(math.atan2(p.x, -(p.y - 0.2)) * 9 + p.z * 26)); m.share['hr'] = 1600
+    m.shade([q for q in m.pieces if q.get('fuse') == 'hr'], hcol); m.disp('hr', lambda p, n: 0.012 * math.sin(math.atan2(p.x, -(p.y - 0.2)) * 9 + p.z * 26)); m.share['hr'] = 1360
     at = lambda deg, u, o=0.0: HC(u) + V((math.sin(rad(deg)), -math.cos(rad(deg)), 0)) * (HR(u) + 0.10 + o)
     hb = lambda u: 'hair' if u < 0.45 else 'hair2'
     d = at(-24, 0.60); m.ball(d + V((0, 0, 0.0)), (0.15, 0.18, 0.11), RUB, 'hair2', mat='paint_worn', sub=2); m.ball(d + V((0, -0.10, 0.14)), 0.095, RUB, 'hair2', mat='paint_worn', sub=2); m.cone(d + V((0, -0.17, 0.13)), d + V((0, -0.27, 0.11)), 0.045, 0.02, ORNG, 'hair2', n=6, mat='paint_worn')      # bath duck
@@ -845,8 +945,8 @@ def boss_lost_and_found(m):
     a, b = at(74, 0.34, -0.30), at(74, 0.34, 0.42) + V((0, 0, 0.30)); m.cyl(a, b, 0.032, TEAL, 'hair', n=6, mat='paint_worn'); m.box(b + V((0.0, 0, 0.05)), (0.06, 0.05, 0.10), CREAM, 'hair', mat='paint_worn')           # toothbrush
     a, b = at(-84, 0.42, -0.30), at(-84, 0.42, 0.34) + V((0, 0, 0.28)); m.cyl(a, b, 0.035, MUST, 'hair', n=6, mat='paint_worn'); m.cone(b, b + (b - a).normalized() * 0.13, 0.035, 0.004, CREAM, 'hair', n=6, mat='paint_worn')      # pencil
     for i in range(6):                                                                   # comb
-        m.box(at(38, 0.28, 0.02) + V((-0.10 + 0.045 * i, 0.012 * i, -0.02)), (0.026, 0.05, 0.20), BLUE, 'hair', mat='paint_worn')
-    m.box(at(38, 0.28, 0.02) + V((0.01, 0.03, 0.10)), (0.30, 0.06, 0.07), BLUE, 'hair', rot=(0, 0, 15), mat='paint_worn')
+        m.box(at(38, 0.28, 0.02) + V((-0.10 + 0.045 * i, 0.012 * i, -0.02)), (0.026, 0.05, 0.20), BLUE2, 'hair', mat='paint_worn')
+    m.box(at(38, 0.28, 0.02) + V((0.01, 0.03, 0.10)), (0.30, 0.06, 0.07), BLUE2, 'hair', rot=(0, 0, 15), mat='paint_worn')
     dq = at(6, 0.20, 0.03)                                                                  # somebody's teeth
     for z, s_ in ((0.045, 1), (-0.035, -1)):
         m.rope([dq + V((-0.12, 0.09, z)), dq + V((-0.08, -0.02, z)), dq + V((0, -0.06, z)), dq + V((0.08, -0.02, z)), dq + V((0.12, 0.09, z))], 0.036, PINK, w='hair', mat='skin', n=5, sub=1)
@@ -862,14 +962,14 @@ def boss_lost_and_found(m):
                 a_ += curl[q]; p = p + (dr * math.cos(rad(a_)) - up * math.sin(rad(a_))) * (0.15, 0.13)[q] * s; pts.append(p)
             out.append(m.tube(pts, [fat * s, fat * s, fat * 0.85 * s], col, b, fuse=g, mat=mat, n=6, sub=2))
         m.shade(out, lambda p: mix(col, INK, 0.22 * smooth(0, 0.6, nz(p, 5)))); m.torus(w - d * 0.13 * s, 0.115 * s, 0.035 * s, cuff or col, b, rot=_align(d), mat=mat, n=10, m=5); return R
-    glove('UL', (0.10, -0.55, 0.85), (0.75, -0.2, -0.2), C('#8a3fa8'), 1.25, (62, 80), cuff=CREAM)                     # evening glove round the umbrella
-    glove('UR', (-0.10, -1.0, 0.25), (-0.2, 0.25, 1), RED_, 1.35, (34, 40), fat=0.07, n=2, cuff=CREAM)                     # mitten
-    glove('LR', (0.0, -1.0, -0.05), (0, 0.05, 1), RUB, 1.30, (40, 62), g='gl', mat='leather', cuff=RUB)                                   # washing-up glove
-    m.share['gl'] = 1550
+    glove('UL', (0.10, -0.55, 0.85), (0.75, -0.2, -0.2), _faded(C('#8a3fa8'), 0.8), 1.25, (62, 80), cuff=CREAM)                     # evening glove round the umbrella
+    glove('UR', (-0.10, -1.0, 0.25), (-0.2, 0.25, 1), _faded(RED_), 1.35, (34, 40), fat=0.07, n=2, cuff=CREAM)                     # mitten
+    glove('LR', (0.0, -1.0, -0.05), (0, 0.05, 1), _faded(RUB, 0.75), 1.30, (40, 62), g='gl', mat='leather', cuff=_faded(RUB, 0.75))                                   # washing-up glove
+    m.share['gl'] = 1100
     w = WRI['LL']; mt = [m.ell(w + V((0.02, -0.24, 0.04)), (0.34, 0.34, 0.13), LEA, 'handLL', rot=(-18, 0, 0), fuse='mt', mat='leather')]              # baseball mitt: give
     for i in range(5):
         a = rad(-74 + 37 * i + (0 if i else -14)); e = w + V((0.02 + 0.46 * math.sin(a), -0.24 - 0.46 * math.cos(a), 0.20)); mt.append(m.tube([w + V((0.02 + 0.22 * math.sin(a), -0.24 - 0.22 * math.cos(a), 0.05)), w + V((0.02 + 0.38 * math.sin(a), -0.24 - 0.38 * math.cos(a), 0.09)), e + V((0, 0, 0.06))], [0.10, 0.10, 0.085], LEA, 'handLL', fuse='mt', mat='leather'))
-    m.shade(mt, lambda p: mix(LEA, LEAD, 0.5 * smooth(0, 0.6, nz(p, 4)))); m.disp('mt', lambda p, n: -0.09 * (1 - smooth(0.10, 0.30, (p - w - V((0.02, -0.26, 0.16))).length))); m.share['mt'] = 800
+    m.shade(mt, lambda p: mix(LEA, LEAD, 0.5 * smooth(0, 0.6, nz(p, 4)))); m.disp('mt', lambda p, n: -0.09 * (1 - smooth(0.10, 0.30, (p - w - V((0.02, -0.26, 0.16))).length))); m.share['mt'] = 700
     m.torus(w + V((0, 0.03, 0)), 0.16, 0.05, LEAD, 'handLL', rot=(90, 0, 0), mat='leather', n=10, m=5); m.ball(w + V((0.02, -0.27, 0.17)), 0.12, CREAM, 'handLL', mat='leather', sub=2); m.torus(w + V((0.02, -0.27, 0.17)), 0.118, 0.012, RED_, 'handLL', rot=(30, 20, 0), mat='leather', n=12, m=3)
     # MINE
     tk = m.bones['tkt'][0]; tagx(tk, 0.12, 'tkt', 2.15, n=(0.12, -1, 0.45), word='MINE')
@@ -887,7 +987,7 @@ def boss_lost_and_found(m):
     for i in range(8):
         if i == 5:
             continue                                                                              # the hole
-        torn = i == 2; m.sheet(lambda u, v, i=i, torn=torn: can((i + u) * math.tau / 8, 0.04 + 0.96 * v * (1 - (0.42 * abs(math.sin(u * 7)) if torn else 0))), 4, 5, 0.026, lambda u, v, i=i: mix(TEAL if i % 2 else CREAM, INK, 0.0) if v < 0.9 else RED_, mat='cloth', bone='brol')
+        torn = i == 2; _hard(m.sheet(lambda u, v, i=i, torn=torn: can((i + u) * math.tau / 8, 0.04 + 0.96 * (v / 0.8 * 0.93 if v < 0.81 else 1.0) * (1 - (0.42 * abs(math.sin(u * 7)) if torn else 0))), 4, 5, 0.026, CREAM, mat='cloth', bone='brol'), lambda u, v, i=i: (TEAL2 if i % 2 else CREAM2) if v < 0.8 else RED2)
     for i in range(8):
         a = i * math.tau / 8; bent = i == 5; m.rope([can(a, 0.05) - UB @ V((0, 0, 0.02)), can(a, 0.55) - UB @ V((0, 0, 0.03)), can(a, 1.0) - UB @ V((0, 0, 0.02)), can(a, 1.0) + UB @ V((0.12 * math.cos(a), 0.12 * math.sin(a), 0.22 if bent else -0.05))], 0.013, CHROME, w='brol', mat='paint_worn', n=3, sub=1)
     for i, a in enumerate((3.9, 5.5)):
@@ -905,7 +1005,7 @@ def boss_lost_and_found(m):
             tagx(c + tg * 0.12 + V((0, 0, 0.3)), 0.05, 'orb', 1.3, col=PINK)
     pf = m.bones['puff'][0]
     for i in range(9):                                                                                              # the bite, in the air: curved cuts, thin at both ends, the edge that leads is the bright one
-        a = math.pi + math.pi * (i + 0.5) / 9; sd = 1 if i > 4 else -1; o = V((math.cos(a) * 1.70, math.sin(a) * 0.95, 0)); on = V((math.cos(a), math.sin(a) * 0.8, 0)).normalized(); tn = V((-on.y, on.x, 0)) * sd; L = (0.95, 0.66)[i % 2] * (1.15 if i == 4 else 1); vs, vc = [], []; ns = 7
+        a = math.pi + math.pi * (i + 0.5) / 9; sd = 1 if i > 4 else -1; o = V((math.cos(a) * 1.70, math.sin(a) * 0.95, 0)); on = V((math.cos(a), math.sin(a) * 0.8, 0)).normalized(); tn = V((-on.y, on.x, 0)) * sd; L = (0.95, 0.66)[i % 2] * (1.15 if i == 4 else 1); vs, vc = [], []; ns = 4
         for j in range(ns + 1):
             s_ = j / ns; c = pf + o + on * (0.80 * L * math.sin(s_ * 1.9)) + V((0, 0, L * (0.04 + 0.62 * s_))) + tn * (0.24 * L * math.sin(math.pi * s_)); wd = 0.22 * L * math.sin(math.pi * s_) ** 0.9 * (1.15 - 0.4 * s_)
             for e_, al in ((-1.0, 0.0), (0.25, 0.20), (0.78, 1.42), (1.0, 0.7)):
@@ -918,8 +1018,8 @@ def boss_lost_and_found(m):
     def cloak(s, ph=0.0, f=1.0):
         return {'cl0': P(rot=(0, -s * (1 + sn(ph)) * 0.5, 0)), 'cl1': P(rot=(s * (1 + sn(ph, 0.3)) * 0.5, 0, 0)), 'cl2': P(rot=(0, s * (1 + sn(ph, 0.6)) * 0.5, 0))}
 
-    def ruff(t, amp=3.0, open_=0.0, f=1):                                                  # the hands on her collar open and close like a fan
-        return {'rfL': P(rot=(0.4 * amp * sn(t * f, 0.1), open_ + amp * sn(t * f), 0)), 'rfC': P(rot=(-0.4 * open_ + 0.6 * amp * sn(t * f, 0.35), 0, 0)), 'rfR': P(rot=(0.4 * amp * sn(t * f, 0.6), -open_ + amp * sn(t * f, 0.5), 0))}
+    def ruff(t, amp=3.0, open_=0.0, f=1, lean=0.0, wrap=0.0):                                                  # the hands on her collar open and close like a fan
+        return {'rf%d' % g: P(rot=(lean + 0.6 * amp * sn(t * f, 0.13 * g), 0.5 * (g - 2) * open_ + amp * sn(t * f, 0.17 * g), -0.5 * (g - 2) * wrap)) for g in range(5)}            # a ripple that runs from one side to the other
     def twirl(deg):                                                                        # the umbrella round its own stick
         e = Matrix.Rotation(rad(deg), 3, ud).to_euler('XYZ'); return P(rot=(math.degrees(e.x), math.degrees(e.y), math.degrees(e.z)))
 
@@ -929,7 +1029,7 @@ def boss_lost_and_found(m):
                       'lidL': P(rot=(-12 + 3 * sn(t, 0.2) - 10 * look, 0, 0)), 'lidR': P(rot=(-9 + 3 * sn(t, 0.2) + 14 * look, 0, 0)), 'mouth': P(s=(1 + 0.10 * br, 1, 1 + 0.10 * br)), 't4': P(rot=(7 * sn(t, 0.05), 0, 16 * sn(t, 0.08))), 'pupL': P(loc=(0.016 * look, 0, 0.004 * look)), 'pupR': P(loc=(0.016 * look, 0, 0.004 * look)),
                       'armUL': P(rot=(2 * br, -3 * sw, 0)), 'foreUL': P(rot=(0, 2 * sw, 0)), 'brol': twirl(24 * sn(t, 0.1)), 'armUR': P(rot=(3 * sn(t, 0.4), 3 * br, 0)), 'handUR': P(rot=(4 * sn(t, 0.3), 0, 5 * sn(t, 0.1))), 'tkt': P(rot=(7 * sn(t * 2, 0.1), 8 * sn(t, 0.3), 0)),
                       'armLL': P(rot=(3 * sn(t, 0.3), -2 * br, 0)), 'foreLL': P(rot=(-5 * bump(t, 0.44, 0.52, 0.60) - 5 * bump(t, 0.56, 0.64, 0.72) + 2 * br, 0, 0)), 'armLR': P(rot=(2 * sn(t, 0.55), 2 * br, 0)), 'handLR': P(rot=(4 * sn(t, 0.5), 0, 0)), 'keys': P(rot=(9 * sn(t * 2, 0.2), 6 * sn(t * 2, 0.45), 0)),
-                      't1': P(rot=(3 * sn(t, 0.1) - 8 * gulp, 0, 0)), 't2': P(rot=(2 * sn(t, 0.2), 0, 5 * sw)), 't3': P(rot=(0, 0, 9 * sn(t, 0.25))), 'glo': P(loc=(0, -0.10, 0.02), s=1.0 + 0.12 * br)}, ruff(t, 3.5), cloak(5, t), off)
+                      't1': P(rot=(3 * sn(t, 0.1) - 8 * gulp, 0, 0)), 't2': P(rot=(2 * sn(t, 0.2), 0, 5 * sw)), 't3': P(rot=(0, 0, 9 * sn(t, 0.25))), 'glo': P(loc=(0, -0.10, 0.02), s=1.0 + 0.12 * br)}, ruff(t, 6.0), cloak(5, t), off)
 
     HOP = 14                                                                             # frames from one landing to the next
     def move(t):
@@ -951,16 +1051,16 @@ def boss_lost_and_found(m):
             else:
                 u = min(1.0, (q - 3) / (nx - 3)); pt = 16 * math.sin(math.tau * u) * (1 - 0.4 * u); goals[k] = (0, half - 2 * half * ease(u) + 0.10 * math.sin(math.pi * u) * (1 - u), 0.21 * 4 * u * (1 - u) + (0.52 if pt > 0 else -0.24) * math.sin(rad(pt)), pt)
         p.update(follow_feet(p, goals))
-        rf = lambda x: vel(x); return merge(p, {'rfL': P(rot=(-6 * rf(2.4), 5 - 6 * rf(2.4), 0)), 'rfC': P(rot=(-9 * rf(3), 0, 0)), 'rfR': P(rot=(-6 * rf(2.8), -5 + 6 * rf(2.8), 0))}, cloak(12, t * 2), off)
+        rf = lambda x: vel(x); return merge(p, {'rf%d' % g: P(rot=(-9 * rf(2.4 + 0.5 * g), 0.5 * (g - 2) * (6 - 7 * rf(2.4 + 0.5 * g)), 0)) for g in range(5)}, cloak(12, t * 2), off)
 
     def attack(t):                                                                        # she rears, the box gapes; then both of them come down on you
-        w = seg(t, 0.0, 0.26) * (1 - seg(t, 0.32, 0.43)); k = seg(t, 0.32, 0.43) * (1 - seg(t, 0.62, 1.0)); j = bump(t, 0.42, 0.47, 0.66); lk = bump(t, 0.52, 0.66, 0.92); tg = seg(t, 0.0, 0.20) * (1 - seg(t, 0.44, 0.58))                                              # the tongue goes out of the side, so you can read the sign and see the teeth
-        p = {'box': P(loc=(0, 0.16 * w - 0.55 * k, 0.05 * w), rot=(-7 * w + 9 * k - 3 * j, 0, 0)), 'lid': P(rot=(-14 - 22 * w + 16 * k - 6 * lk, 0, 0)), 'body': P(rot=(8 + 3 * w + 4 * k, 0, 6 * w)), 'chest': P(rot=(3 - 6 * w + 13 * k, 0, 8 * w - 6 * k)), 'neck': P(rot=(-8 * w + 6 * k, 0, 0)), 'head': P(rot=(-3 + 12 * w - 24 * k, 0, 0)), 'mouth': P(s=(1 + 0.2 * w + 0.4 * k, 1, 1 + 0.8 * w + 2.4 * k)), 'hair': P(rot=(-6 * w + 14 * j, 0, 0)), 'hair2': P(rot=(-9 * w + 20 * j, 0, 0)), 'lidL': P(rot=(-26 * (w + k), 0, 0)), 'lidR': P(rot=(-26 * (w + k), 0, 0)), 'eyeL': P(s=1 + 0.45 * (w + k)), 'eyeR': P(s=1 + 0.45 * (w + k)),
+        w = seg(t, 0.0, 0.26) * (1 - seg(t, 0.32, 0.43)); k = seg(t, 0.32, 0.43) * (1 - seg(t, 0.62, 1.0)); j = bump(t, 0.42, 0.47, 0.66); lk = bump(t, 0.52, 0.66, 0.92); sn_ = seg(t, 0.36, 0.44) * (1 - seg(t, 0.60, 0.92)); tg = seg(t, 0.0, 0.20) * (1 - seg(t, 0.44, 0.58))                                              # the tongue goes out of the side, so you can read the sign and see the teeth
+        p = {'box': P(loc=(0, 0.16 * w - 0.55 * k, 0.05 * w), rot=(-7 * w + 9 * k - 3 * j, 0, 0)), 'lid': P(rot=(-14 - 22 * w + 16 * k - 6 * lk, 0, 0)), 'body': P(rot=(8 + 3 * w + 4 * k, 0, 6 * w)), 'chest': P(rot=(3 - 6 * w + 13 * k, 0, 8 * w - 6 * k)), 'neck': P(rot=(-8 * w - 10 * k, 0, 0)), 'head': P(rot=(-3 + 12 * w - 43 * k, 0, 0)), 'mouth': P(s=(1 + 0.2 * w + 0.4 * k, 1, 1 + 0.8 * w + 2.4 * k)), 'hair': P(rot=(-6 * w + 14 * j, 0, 0)), 'hair2': P(rot=(-9 * w + 20 * j, 0, 0)), 'lidL': P(rot=(-26 * (w + k), 0, 0)), 'lidR': P(rot=(-26 * (w + k), 0, 0)), 'eyeL': P(s=1 + 0.45 * (w + k)), 'eyeR': P(s=1 + 0.45 * (w + k)),
              'armUL': P(rot=(4 * w - 16 * k, 10 * w + 12 * k, 0)), 'foreUL': P(rot=(-8 * w - 34 * k, 10 * k, 0)), 'brol': P(rot=(-12 * w - 22 * k, 6 * w + 14 * k, 0)), 'armUR': P(rot=(-4 * w + 14 * k, 20 * w + 8 * k, 0)), 'foreUR': P(rot=(-6 * w + 40 * k, 12 * w, 0)), 'tkt': P(rot=(-24 * w + 60 * j, 0, 0)), 'armLL': P(rot=(-8 * w + 8 * k, -26 * w + 8 * k, 14 * w)), 'foreLL': P(rot=(-34 * w + 30 * k, 0, 34 * w)), 'handLL': P(rot=(-20 * w + 40 * k, 0, 0)), 'armLR': P(rot=(-8 * w + 8 * k, 22 * w - 8 * k, -14 * w)), 'foreLR': P(rot=(-34 * w + 30 * k, 0, -34 * w)), 'keys': P(rot=(-40 * w + 70 * j, 0, 0)),
              't1': P(rot=(-6 * tg - 12 * lk, -40 * tg - 10 * lk, 10 * tg)), 't2': P(loc=(0, -0.10 * lk, 0), rot=(-14 * tg - 18 * lk, -26 * tg, 16 * tg)), 't3': P(rot=(-20 * tg - 16 * lk, -8 * tg, 22 * tg + 20 * sn(t * 4) * lk)), 't4': P(rot=(-26 * bump(t, 0.06, 0.18, 0.30) + 40 * bump(t, 0.24, 0.35, 0.44) - 40 * bump(t, 0.42, 0.50, 0.66), 0, -34 * bump(t, 0.05, 0.18, 0.34) + 40 * bump(t, 0.38, 0.48, 0.66))), 'pupL': P(s=1 - 0.52 * (w + k)), 'pupR': P(s=1 - 0.52 * (w + k)), 'glo': P(loc=(0, -0.15 * w, 0.10 * w), s=0.85 + 0.55 * w), 'orb': P(s=TINY), 'puff': P(loc=(0, -0.5, 0), s=max(TINY, 1.15 * bump(t, 0.41, 0.50, 0.72)))}
         for f in FT:
             p['foot' + f] = P(loc=(0, 0, 0))
-        return merge(p, ruff(t, 0, 16 * w + 26 * k - 10 * j), follow_feet(p), cloak(16 * w + 26 * j, 0.25))
+        return merge(p, ruff(t, 0, 22 * w - 20 * sn_, lean=-16 * w - 4 * sn_, wrap=-10 * w + 34 * sn_), follow_feet(p), cloak(16 * w + 26 * j, 0.25))
 
     def follow_feet(p, goals={}):                                                                   # shoes stay flat on the floor under a tipping box
         bp, br = world_of(m, p, 'box'); inv = br.inverted(); e = inv.to_euler('XYZ'); out = {}
@@ -977,7 +1077,7 @@ def boss_lost_and_found(m):
         """Lost property: the box opens as far as it goes and the room starts to circle it."""
         sh = sn(t * 5); q = sn(t)
         return merge({'box': P(rot=(-2, 1.2 * sn(t * 2), 0)), 'lid': P(rot=(-33 + 2.5 * sh, 0, 0)), 'body': P(rot=(15, 0, 0)), 'chest': P(rot=(10, 2 * q, 0)), 'neck': P(rot=(2, 0, 0)), 'head': P(rot=(4 + 1.5 * sh, 6 * q, 0)), 'mouth': P(s=(1.25, 1, 2.4 + 0.5 * sh)), 'lidL': P(rot=(-30, 0, 0)), 'lidR': P(rot=(-30, 0, 0)), 'eyeL': P(s=1.4 + 0.08 * sh), 'eyeR': P(s=1.4 + 0.08 * sh), 'hair': P(rot=(2 * sh, 5 * q, 0)), 'hair2': P(rot=(3 * sh, 7 * q, 0)), 'armUL': P(rot=(4, 14, 0)), 'brol': twirl(360 * t), 'armUR': P(rot=(-10 + 4 * q, 14, 0)), 'tkt': P(rot=(-30 + 10 * sh, 0, 0)), 'armLL': P(rot=(-8, -20 + 7 * sn(t * 2), 16)), 'foreLL': P(rot=(-30, 0, 34)), 'armLR': P(rot=(-8, 16 + 7 * sn(t * 2, 0.5), -16)), 'foreLR': P(rot=(-30, 0, -34)), 'keys': P(rot=(-24 + 12 * sh, 0, 0)),
-                      't1': P(rot=(-16 + 4 * sn(t * 2), 0, 0)), 't2': P(rot=(-26 + 8 * sn(t * 2, 0.2), 0, 8 * q)), 't3': P(rot=(-14 + 10 * sn(t * 2, 0.4), 0, 18 * sn(t * 2, 0.1))), 't4': P(rot=(26 + 16 * sn(t * 2, 0.55), 0, 24 * sn(t * 2, -0.1))), 'pupL': P(s=0.62), 'pupR': P(s=0.62), 'glo': P(loc=(0, -0.12, 0.08), s=1.35 + 0.08 * sh), 'orb': P(loc=(0, 0, 0.12 * sn(t * 2)), rot=(0, 0, 360 * t)), 'puff': P(s=TINY)}, ruff(t, 9, 18, 4), cloak(24, t * 2))
+                      't1': P(rot=(-16 + 4 * sn(t * 2), 0, 0)), 't2': P(rot=(-26 + 8 * sn(t * 2, 0.2), 0, 8 * q)), 't3': P(rot=(-14 + 10 * sn(t * 2, 0.4), 0, 18 * sn(t * 2, 0.1))), 't4': P(rot=(26 + 16 * sn(t * 2, 0.55), 0, 24 * sn(t * 2, -0.1))), 'pupL': P(s=0.62), 'pupR': P(s=0.62), 'glo': P(loc=(0, -0.12, 0.08), s=1.35 + 0.08 * sh), 'orb': P(loc=(0, 0, 0.12 * sn(t * 2)), rot=(0, 0, 360 * t)), 'puff': P(s=TINY)}, ruff(t, 9, 26, 4, lean=-8), cloak(24, t * 2))
 
     def rage(t):                                                                              # it has not been fed today
         sh = sn(t * 5); c = abs(sn(t * 2))
@@ -990,7 +1090,7 @@ def boss_lost_and_found(m):
         p = {'box': P(loc=(0, 0, -0.17 * sag - 0.03 * j), rot=(2 * j, 3 * sh * op + 4 * sag, 0)), 'lid': P(rot=(-14 - 18 * op + 14 * seg(t, 0.44, 0.50) - 13 * burp, 0, 0)), 'body': P(loc=(0, 0, -1.55 * g), rot=(6 * fl_ * sh, 0, 0), s=(1 - 0.35 * g, 1 - 0.35 * g, 1 - 0.45 * g)), 'chest': P(rot=(-10 * fl_, 8 * fl_ * sh, 0), s=(1 - 0.35 * g, 1 - 0.35 * g, 1 - 0.55 * g)), 'neck': P(rot=(-8 * fl_, 0, 0)), 'head': P(rot=(-6 * fl_, 8 * fl_ * sh, 0), s=1 - 0.25 * g), 'hair': P(rot=(0, 10 * fl_ * sh, 0), s=(1, 1, 1 - 0.80 * g)), 'hair2': P(s=1 - 0.72 * g), 'mouth': P(s=(1.2, 1, 1 + 2.0 * fl_)), 'lidL': P(rot=(-28 * up, 0, 0)), 'lidR': P(rot=(-28 * up, 0, 0)), 'eyeL': P(s=max(TINY, 1.4 - 1.4 * g)), 'eyeR': P(s=max(TINY, 1.4 - 1.4 * g)),
              'armLL': P(rot=(-8 * up, -30 * up + 14 * sh * fl_, 16 * up), s=1 - 0.6 * g), 'foreLL': P(rot=(-44 * up, 0, 30 * up)), 'armLR': P(rot=(-8 * up, 26 * up + 14 * sh * fl_, -16 * up), s=1 - 0.6 * g), 'foreLR': P(rot=(-44 * up, 0, -30 * up)), 'armUL': P(rot=(-10 * up, 30 * up, 0), s=1 - 0.6 * g), 'keys': P(rot=(40 * sh * fl_, 0, 0)), 't1': P(loc=(0, 0.10 * sag, 0), rot=(-26 * op, 0, 0)), 't2': P(rot=(-24 * op, 0, 6 * sag)), 't3': P(rot=(-8 * op, 0, 14 * sag)), 'glo': P(s=max(TINY, 0.85 + 0.6 * op - 1.5 * seg(t, 0.44, 0.56))), 'orb': P(s=TINY), 'puff': P(s=max(TINY, 0.7 * bump(t, 0.49, 0.54, 0.66)))}
         c = 1 - 0.0 * g; p.update({'cl0': P(rot=(0, -10 * fl_, 0)), 'cl1': P(rot=(10 * fl_, 0, 0)), 'cl2': P(rot=(0, 10 * fl_, 0))})
-        for b_ in ('rfL', 'rfC', 'rfR'):
+        for b_ in ('rf0', 'rf1', 'rf2', 'rf3', 'rf4'):
             p[b_] = P(s=1 - 0.55 * g)
         for f, (sx, sy) in (('FL', (1, -1)), ('FR', (-1, -1)), ('BL', (1, 1)), ('BR', (-1, 1))):
             p['foot' + f] = P(loc=(sx * 0.22 * sag, sy * 0.16 * sag, 0.17 * sag), rot=(0, 0, sx * -38 * sag))

@@ -816,6 +816,7 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     area = {g: sk.diag ** 2 for g, sk in skins.items() if g not in m.gtri}; tot = sum(area.values()) or 1
     verts, faces, cols, wts, fmat, fthr, vglow, vfix, vtint, vaok, ffk, fsoft = [], [], [], [], [], [], [], [], [], [], [], []
     matnames, valpha = [], {}                   # valpha: paint alpha below 1, only in flames
+    fcrisp = {}                                 # face -> a colour for each of its corners (pc['lc']): a stripe with a hard edge
 
     def mat_index(mat, col):
         mat = m.alias.get(mat, mat)
@@ -834,6 +835,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     for g, ps in groups.items():
         t = m.gtri.get(g) or max(200, int(share * area[g] / tot))
         V_, F_, C_, W_, N_, T_ = _decimate(skins[g], t)
+        if g in getattr(m, 'under', {}):                      # fn(face centre, normal) -> True: a face that lies on the floor and is never seen
+            F_ = [f for f in F_ if not m.under[g](sum((V(V_[i]) for i in f), Vector((0, 0, 0))) / len(f), (V(V_[f[1]]) - V(V_[f[0]])).cross(V(V_[f[2]]) - V(V_[f[0]])).normalized())]
         o = len(verts); gk = GLOW_BASE.get(ps[0]['mat'])
         if gk is not None:
             C_ = [[x * gk for x in c] for c in C_]
@@ -855,6 +858,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
         mi = mat_index(pc['mat'], pc['col']); fk = pc.get('fk') or [1.0] * len(pc['f'])
         for f, k, so in zip(pc['f'], fk, pc.get('soft') or [False] * len(fk)):
             faces.append([i + o for i in f]); fmat.append(mi); fthr.append(pc['thr']); ffk.append(k); fsoft.append(so)
+        if pc.get('lc'):
+            fcrisp.update({len(faces) - len(pc['f']) + i: c for i, c in enumerate(pc['lc'])})
 
     me = bpy.data.meshes.new(m.name); me.from_pydata([tuple(v) for v in verts], [], faces); me.update()
     if len(me.polygons) != len(faces):
@@ -908,6 +913,9 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     cool = np.stack([1 - m.cool * oc, 1 - m.cool * 0.35 * oc, 1 + m.cool * 0.9 * oc], 1)
     Cn = np.where(gl[:, None], Cn, Cn * shade[:, None] * cool)
     buf[:, :3] = np.clip(Cn[lv] * np.where(gl[lv], 1.0, np.array(ffk)[loopf])[:, None], 0, 1)
+    for fi, cs in fcrisp.items():
+        for lp, c in zip(me.polygons[fi].loop_indices, cs):
+            i = lv[lp]; c = np.array(c, float); c = c + (np.array(m.dirt[0]) - c) * k[i] if m.dirt else c; buf[lp, :3] = np.clip(c * shade[i] * cool[i] * ffk[fi], 0, 1)
     if valpha:
         al = np.ones(len(verts), np.float32); al[list(valpha)] = list(valpha.values()); buf[:, 3] = al[lv]
     ca.data.foreach_set('color', buf.ravel())

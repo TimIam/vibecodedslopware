@@ -206,7 +206,7 @@ function noise(seed) {
   return (x, z) => one(x, z) * 0.62 + one(x * 2.13 + 17.3, z * 2.13 + 5.1) * 0.28 + one(x * 4.31 + 3.7, z * 4.31 + 31.9) * 0.1;
 }
 // Turn any field with the right zero line into true distances (fast sweeping), keeping the zero line smooth.
-function redistance(f, w, h) {
+export function redistance(f, w, h) {
   const d = new Float32Array(w * h).fill(FAR), fixed = new Uint8Array(w * h);
   for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
     const k = j * w + i, v = f[k], up = v >= 0;
@@ -329,7 +329,7 @@ function attempt(seed, k, spec, plan) {
     }
     if (pit.pools) for (const n of nodes) {
       if (n.type === 'gulf' || n.type === 'start' || r() > pit.pools) continue;
-      const a = r() * TAU, q = n.r * (0.16 + r() * 0.12), e = n.r * (n.type === 'boss' ? 0.72 : 0.62); pools.push({ x: n.cx + Math.cos(a) * e, z: n.cz + Math.sin(a) * e, r: q });
+      let a = r() * TAU; if (n.type === 'boss' && pit.away != null && Math.cos(a - pit.away) > -0.1) a += Math.PI; /* (pit.away: the side of the boss room that has none) */ const q = n.r * (0.16 + r() * 0.12), e = n.r * (n.type === 'boss' ? 0.72 : 0.62); pools.push({ x: n.cx + Math.cos(a) * e, z: n.cz + Math.sin(a) * e, r: q });
       const p = pools.at(-1); paint(pitRaw, p.x - q - 3, p.z - q - 3, p.x + q + 3, p.z + q + 3, (x, z) => Math.hypot(x - p.x, z - p.z) - q - nz(x / 3, z / 3) * 0.9, 1);
     }
     // a ring of it along the boss room's walls (pit.moat: how wide, in metres; the doors stay dry)
@@ -441,7 +441,8 @@ export function dressCave(floor, spec) {
   // spec.place(floor, r, free, put): free(x, z, R) asks for room, and it stands them there with put(name, x, z, { r, rot, s, space })
   // or returns them as [{ name, x, z, rot, s, r, space }]. Called once: it may move the ground about.
   const put = (name, x, z, { r: R = 0, rot = 0, s = 1, space = 0 } = {}) => { floor.props.push({ name, x, z, rot, s, r: R * s, v: r.int(0, 999) }); if (R) addSolid(floor, { x, z, r: R * s, prop: floor.props.length - 1 }); if (R || space) floor.busy.push([x, z, Math.max(R * s, space)]); };
-  for (const p of spec.place?.(floor, r, free, put) || []) {
+  const more = spec.place?.(floor, r, free, put) || []; if (floor.moved) Object.assign(bare, floor.moved);      // (place moved the ground: what unseal goes back to is the new one)
+  for (const p of more) {
     floor.props.push({ rot: 0, s: 1, r: 0, v: 0, ...p }); if (p.r > 0) addSolid(floor, { x: p.x, z: p.z, r: p.r, prop: floor.props.length - 1 });
     floor.busy.push([p.x, p.z, p.space ?? p.r ?? 0.3]);
   }
@@ -480,6 +481,7 @@ export function dressCave(floor, spec) {
       if (!P.tries || floor.props.length > had) want--;
     }
   }
+  floor.busy = floor.busy.filter(b => !b[3]);      // [x, z, r, true]: kept free of props only, for what a quest puts there later (js/dungeons/ember_warehouse.js)
   // the test: everything that could be walked to before must still be (a square metre here or there behind a prop is fine)
   floor._reach = null; floor._open = null; unseal(floor, seenBefore, bare);
   const now = reach(floor), goals = [...floor.rooms.map(n => [n.px ?? n.cx, n.pz ?? n.cz]), floor.exit, floor.portal];

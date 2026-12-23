@@ -72,34 +72,29 @@ def tongue(m, base, d, L, r, bone, side=(1, 0, 0), curl=0.22, n=5, st=5, flat=0.
     return raw(m, v, f, vc, bone, mat, va, w)
 
 
-SMOKE = [C('#ffa030'), C('#f0540e'), C('#5a1a0d'), C('#2c2426'), C('#2a262c'), C('#3a3438'), C('#5c5352'), C('#9d9089'), C('#c2b6a8')]
-
-
-def wisp(m, pts, r, bones, seed=1, up=(0, 0, 1), flat=(1.2, 0.7), n=8, st=11, root=0.0, end=1.0, lump=0.12, mat='smoke', soft=0.4):
-    """One plume of smoke swept through pts: it swells a third of the way along, billows, and thins to a point. js/ember-mat.js
-    does the rest from paint alpha = 1 - how far along (root .. end): fire in the first quarter, charcoal, ash, nothing.
-    bones = one per point. root=0.35 starts it already burnt out."""
-    rnd = random.Random(seed); pts = [V(p) for p in pts]; N = len(pts); up = V(up).normalized(); ph = rnd.uniform(0, 6)
+def wisp(m, pts, r, bones, n=9, root=0.0, end=1.0, k=1.0):
+    """A plume of smoke through pts: n soft puffs that drift from one place to the next (js/ember-mat.js 'smoke' turns each of
+    these 2 mm quads into a billboard of up to r metres). root=0.3 starts it already burnt out. bones = one per point; k = the
+    scale the model is given afterwards."""
+    pts = [V(p) for p in pts]; N = len(pts)
 
     def at(u):
-        x = min(N - 1 - 1e-6, max(0.0, u * (N - 1))); i = int(x); t = x - i; a, b, c, d = (pts[max(0, min(N - 1, i + k))] for k in (-1, 0, 1, 2))
+        x = min(N - 1 - 1e-6, max(0.0, u * (N - 1))); i = int(x); t = x - i; a, b, c, d = (pts[max(0, min(N - 1, i + q))] for q in (-1, 0, 1, 2))
         return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3), i, t
-    rad_ = lambda u: r * (0.42 + 0.58 * s01(u, 0.0, 0.32)) * (0.25 + 0.75 * s01(u, -0.03, 0.09)) * (1 - 0.72 * s01(u, soft, 1.0)) * (1 + lump * math.sin(u * 15 + ph))
-    v, vc, va, w, f, side = [], [], [], [], [], None
-    for j in range(st + 1):
-        u = j / st; p, i, t = at(u); tan = (at(min(1, u + 0.02))[0] - at(max(0, u - 0.02))[0]).normalized(); q = tan.cross(up) if side is None else side - tan * side.dot(tan); side = q.normalized(); nn = side.cross(tan); rr = rad_(u); bw = {}
-        for b_, k in ((bones[i], 1 - t), (bones[min(N - 1, i + 1)], t)):
-            bw[b_] = bw.get(b_, 0) + k
-        for k in range(n if j < st else 1):
-            a = math.tau * k / n + 0.35 * j; e = (side * (math.cos(a) * flat[0]) + nn * (math.sin(a) * flat[1])) * (rr * (1 + lump * 1.2 * math.sin(2 * a + ph + u * 7))) if j < st else tan * rr * 0.4
-            g = root + (end - root) * u; v.append(p + e); vc.append(ramp(SMOKE, g)); va.append(1 - 0.02 - 0.97 * g); w.append(dict(bw))
-    for j in range(st - 1):
-        f += [[j * n + k, j * n + (k + 1) % n, (j + 1) * n + (k + 1) % n, (j + 1) * n + k] for k in range(n)]
-    f += [[(st - 1) * n + k, (st - 1) * n + (k + 1) % n, len(v) - 1] for k in range(n)]
-    q = f[0]
-    if (v[q[1]] - v[q[0]]).cross(v[q[2]] - v[q[0]]).dot(v[q[0]] - pts[0]) < 0:
-        f = [x[::-1] for x in f]
-    return raw(m, v, f, vc, bones[0], mat, va, w)
+    du = (end - root) / n
+    for j in range(n):
+        p, i, t = at(j / n); q = at((j + 1) / n)[0]; w = {}
+        for b_, x in ((bones[i], 1 - t), (bones[min(N - 1, i + 1)], t)):
+            w[b_] = w.get(b_, 0) + x
+        puff(m, p, q - p, r, bones[i], 1 - 0.001 - root - du * j, du, w, k)
+
+
+def puff(m, p, d, r, bone, a, du, w=None, k=1.0):
+    """One of them: d = the way to the next. du > 0.8 makes it a spark of radius r."""
+    d = V(d); L = d.length * k; e = d.normalized(); x = e.orthogonal().normalized() * 0.001; y = e.cross(x)
+    v = [V(p) + x * a_ + y * b_ for a_, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    vc = [(0.5 + a_ * min(0.499, max(0.004, L * 2)), 0.5 + b_ * min(0.499, r * k), du) for a_, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    return raw(m, v, [[0, 1, 2, 3]], vc, bone, 'smoke', [max(0.002, min(0.999, a))] * 4, [dict(w)] * 4 if w else None)
 
 
 class Skinned:

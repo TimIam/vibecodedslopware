@@ -1,6 +1,7 @@
 # The Bone Pantry's bones (docs/DUNGEONS-2.md): every model is a signed distance field (numpy), meshed with surface nets,
 # thinned by Blender's decimate, then painted per vertex from the field itself (colour, hollows). Writes one GLB.
 #   blender --background --factory-startup --python tools/art/dungeons/bone_pantry.py -- models assets/blockout/dun_bone_pantry.glb [only,these]
+#   ... -- models assets/blockout/dun_bone_pantry_giants.glb titan,fist,ghand,skull_xs,jaw_lo,torso_xs,femur_xs,longbone_xs,candle_xs      the giants, and the thin copies
 #   ... -- tiles assets/tex [samples]         the two relief pictures (the ossuary wall, the bone litter), from the same models
 # Coordinates are the game's: y up, +z the face, metres. Nothing here is random without a seed.
 import bpy, sys, json, struct, math, os
@@ -236,6 +237,68 @@ def candles(n):
         for j in range(4): a = j * 1.7 + i; L = 0.35 + 0.5 * abs(math.sin(j * 3.1 + i * 2)); s.add(s.cap((x + math.cos(a) * r * 0.95, h - 0.015, z + math.sin(a) * r * 0.95), (x + math.cos(a) * r * 1.08, h * (1 - L), z + math.sin(a) * r * 1.08), 0.010, 0.017), WAX, 0.012, 5)
         s.add(s.cap((x, h - 0.02, z), (x, h + 0.03, z), 0.006), DARK, 0, 5)
     return s
+def onhead(u, v, r=0.0):                          # a point on the crown of a skull: u sideways, v from the back (-1) over the top to the brow (1.2), r metres off it
+    a, b = u * 1.25, v * 1.15; x, y, z = math.sin(a) * math.cos(b), math.cos(a) * math.cos(b), math.sin(b); return (x * (0.355 + r), 0.63 + y * (0.345 + r), -0.09 + z * (0.445 + r))
+def titan():                                     # the great skull: it was hit once, on the left, and has been a candlestick since
+    s = skull(True, 0.0098, 0.98); T = lambda x, y, z: (x, y, z); rnd = lambda i, k=0: (math.sin(i * 127.1 + k * 311.7) * 43758.5453) % 1.0
+    for x in (-1, 1): s.cut(s.ball((0.138 * x, 0.415, 0.27), (0.098, 0.108, 0.22)), 0.02, (0.012, 0.008, 0.016)).cut(s.ball((0.25 * x, 0.19, 0.27), (0.075, 0.07, 0.11)), 0.04, OLD)      # deeper sockets
+    def crack(pts, r, col=(0.045, 0.03, 0.03), k=0.008, j=0.012):
+        q = []
+        for i in range(len(pts) - 1):
+            for t in range(4): f = t / 4; q.append([pts[i][m] + (pts[i + 1][m] - pts[i][m]) * f + (rnd(i * 4 + t, m + len(pts)) - 0.5) * j * 2 for m in range(3)])
+        q.append(pts[-1])
+        for i in range(len(q) - 1): f = i / len(q); s.cut(s.cap(q[i], q[i + 1], r * (1 - 0.6 * f), r * (1 - 0.6 * (f + 1 / len(q)))), k, col)
+    crack([onhead(u / 8, 0.42 + 0.06 * abs(u / 8)) for u in range(-9, 10)], 0.0105, j=0.016)        # the seams a skull grows along
+    crack([onhead(0.02, 0.42 - i * 0.12) for i in range(12)], 0.0105, j=0.016)
+    crack([onhead(-0.62, 0.62), onhead(-0.50, 0.80), onhead(-0.36, 0.86), onhead(-0.30, 1.02), onhead(-0.14, 1.06), onhead(-0.10, 1.20)], 0.017); crack([onhead(-0.50, 0.80), onhead(-0.44, 0.98), onhead(-0.50, 1.10)], 0.012); crack([onhead(-0.62, 0.40), onhead(-0.42, 0.30), onhead(-0.34, 0.12), onhead(-0.14, 0.05)], 0.014)
+    for i, (u, v, q) in enumerate(((-0.70, 0.52, 0.085), (-0.62, 0.66, 0.06), (-0.80, 0.34, 0.07), (-0.58, 0.46, 0.05))): c = onhead(u, v, -0.01); s.cut(s.box(c, (q, q * 0.8, q), 0.004, ry=0.6 + i, rx=0.5 * i, rz=0.9 * i), 0.006, (0.02, 0.013, 0.022))      # and the hole
+    for i, (x, hh) in enumerate(((-0.055, 0.5), (0.088, 0.75), (0.022, 0.3))): s.cut(s.box((x, 0.05 - 0.02 * i, 0.36), (0.016, 0.055 * hh, 0.05), 0.004, rz=0.5 - 0.6 * i), 0.003, DARK)      # teeth it has lost corners of
+    for i in range(26):                                                                                     # pits and nicks
+        c = onhead(-1 + 2 * rnd(i, 5), -0.2 + 1.35 * rnd(i, 6), 0.004); s.cut(s.ball(c, 0.007 + 0.011 * rnd(i, 7)), 0.008, OLD)
+    n = np.sin(s.X * 23 + 2.1 * np.sin(s.Z * 17)) * np.sin(s.Y * 19 + 1.7 * np.sin(s.X * 13)) * 0.5 + 0.5; low = np.clip((0.36 - s.Y) * 2.4, 0, 1); streak = np.clip(np.sin(s.X * 95 + 3 * np.sin(s.Y * 9)) * 1.6 - 0.5, 0, 1) * np.clip((0.44 - s.Y) * 5, 0, 1) * np.clip((s.Y - 0.02) * 9, 0, 1)
+    k = np.clip(n * 0.26 + low * 0.42 + streak * 0.45, 0, 0.72)[..., None]; s.c += (np.array((0.30, 0.215, 0.135), F) - s.c) * k                                      # old ivory, dirt from below, what ran out of the sockets
+    for (u, v, r, runs) in ((-0.16, 0.30, 0.085, ((-0.20, 1.02), (-0.06, 0.86))), (0.14, 0.44, 0.095, ((0.12, 1.16), (0.25, 0.95), (0.40, 0.75))), (0.42, 0.28, 0.07, ((0.50, 0.86), (0.60, 0.60))), (-0.02, 0.08, 0.08, ((-0.30, 0.16),)), (0.24, 0.04, 0.07, ((0.55, 0.10),))):
+        c = onhead(u, v, 0.0); s.add(s.ball(c, (r, 0.026, r)), WAX, 0.022, 5)
+        for j, (a, b) in enumerate(runs):
+            q = [onhead(u + (a - u) * t / 7 + 0.018 * math.sin(t * 1.9 + j), v + (b - v) * t / 7, 0.006) for t in range(8)]
+            for t in range(7): s.add(s.cap(q[t], q[t + 1], 0.020 - 0.0012 * t, 0.019 - 0.0012 * t), WAX, 0.012, 5)
+            s.add(s.ball(q[-1], 0.021), WAX, 0.012, 5)
+    return s
+def fist():                                      # an arm through the floor, metres: wrist at 2.7, fingers closing over what stands in front of its palm (+z)
+    s = Sdf((-1.75, -0.7, -1.15), (1.85, 5.45, 2.45), 0.037); g = (0.60, 0.50, 0.37); rnd = lambda i, k=0: (math.sin(i * 91.7 + k * 47.3) * 43758.5453) % 1.0
+    s.path([(-0.42, -0.7, -0.62), (-0.40, 0.7, -0.52), (-0.30, 1.8, -0.30), (-0.27, 2.45, -0.14)], 0.27, 0.235, IV, 0.05).add(s.ball((-0.27, 2.48, -0.12), (0.36, 0.26, 0.30)), IV2, 0.10)
+    s.path([(0.46, -0.7, -0.68), (0.50, 0.7, -0.60), (0.40, 1.8, -0.38), (0.32, 2.42, -0.18)], 0.225, 0.185, IV2, 0.05).add(s.ball((0.33, 2.44, -0.16), (0.27, 0.22, 0.25)), IV, 0.10)
+    for i, (x, y, z, r) in enumerate(((-0.46, 2.80, 0.0, 0.21), (-0.16, 2.86, -0.04, 0.23), (0.16, 2.84, -0.05, 0.22), (0.44, 2.76, 0.0, 0.20), (-0.36, 3.10, 0.02, 0.19), (-0.06, 3.15, -0.02, 0.20), (0.25, 3.12, -0.01, 0.19), (0.52, 3.02, 0.04, 0.17))): s.add(s.ball((x, y, z), (r * 1.05, r * 0.86, r)), IV2 if i % 2 else IV, 0.03)
+    def ray(P, r, cap=OLD):                       # one finger: shafts with thick ends, a claw at the tip
+        for j in range(len(P) - 1):
+            a, b = np.array(P[j]), np.array(P[j + 1]); q = r * (1 - 0.11 * j); m = (a + b) / 2
+            if j == len(P) - 2: s.add(s.cap(P[j], P[j + 1], q * 0.92, q * 0.34), cap, 0.03)
+            else: s.add(s.cap(P[j], tuple(m), q * 0.95, q * 0.70), IV, 0.03).add(s.cap(tuple(m), P[j + 1], q * 0.70, q * 0.95), IV, 0.03)
+            s.add(s.ball(P[j], q * 1.30), IV2, 0.05).cut(s.ball((P[j][0], P[j][1] + 0.0, P[j][2] - q * 1.5), q * 0.55), 0.05)
+    ray([(-0.44, 3.25, 0.02), (-0.80, 4.02, 0.02), (-0.92, 4.62, 0.62), (-0.90, 4.42, 1.42), (-0.80, 3.62, 1.80)], 0.185)
+    ray([(-0.14, 3.32, -0.02), (-0.28, 4.22, 0.0), (-0.34, 4.98, 0.62), (-0.36, 4.82, 1.58), (-0.32, 3.86, 2.04)], 0.195)
+    ray([(0.16, 3.30, -0.02), (0.26, 4.18, 0.0), (0.27, 4.94, 0.60), (0.24, 4.82, 1.54), (0.20, 3.90, 2.02)], 0.19)
+    ray([(0.44, 3.18, 0.02), (0.76, 3.92, 0.02), (0.86, 4.50, 0.58), (0.82, 4.36, 1.34), (0.74, 3.62, 1.76)], 0.165)
+    ray([(0.60, 2.98, 0.12), (1.18, 3.20, 0.46), (1.38, 3.42, 1.10), (1.02, 3.44, 1.72)], 0.20)
+    for i in range(16): y = 0.2 + 2.0 * rnd(i, 1); x = -0.36 if i % 2 else 0.46; s.cut(s.ball((x + (rnd(i, 2) - 0.5) * 0.5, y, -0.25 + 0.12 * rnd(i, 3) + (0.1 * y - 0.1)), 0.035 + 0.05 * rnd(i, 4)), 0.03, OLD)
+    for a, b in (((-0.62, 1.55, -0.18), (-0.22, 1.95, 0.0)), ((0.28, 1.0, -0.36), (0.66, 1.28, -0.40)), ((-0.45, 0.6, -0.26), (-0.28, 1.35, -0.12))): s.cut(s.cap(a, b, 0.022, 0.008), 0.012, DARK)
+    n = (np.sin(s.X * 7 + 2 * np.sin(s.Y * 5)) * np.sin(s.Y * 6 + s.Z * 5) * 0.5 + 0.5); low = np.clip((1.3 - s.Y) * 0.7, 0, 1); s.c += (np.array((0.27, 0.19, 0.12), F) - s.c) * np.clip(n * 0.22 + low * 0.6, 0, 0.75)[..., None]; return s
+def ghand():                                     # the great skull's hand, flat on the floor and pushing: metres, wrist at -z, a right one
+    s = Sdf((-1.12, -0.06, -1.10), (1.16, 1.02, 1.55), 0.0255)
+    s.path([(-0.20, 0.25, -1.1), (-0.17, 0.52, -0.62), (-0.14, 0.62, -0.32)], 0.15, 0.17, IV, 0.04).path([(0.22, 0.20, -1.1), (0.21, 0.47, -0.62), (0.18, 0.58, -0.32)], 0.125, 0.14, IV2, 0.04)
+    for i, (x, y, z, r) in enumerate(((-0.30, 0.60, -0.16, 0.155), (-0.06, 0.66, -0.14, 0.165), (0.18, 0.62, -0.14, 0.155), (-0.24, 0.58, 0.06, 0.14), (0.02, 0.63, 0.08, 0.15), (0.26, 0.56, 0.05, 0.135))): s.add(s.ball((x, y, z), (r * 1.05, r * 0.85, r)), IV2 if i % 2 else IV, 0.025)
+    def ray(P, r):
+        for j in range(len(P) - 1):
+            a, b = np.array(P[j]), np.array(P[j + 1]); q = r * (1 - 0.10 * j); m = tuple((a + b) / 2)
+            if j == len(P) - 2: s.add(s.cap(P[j], P[j + 1], q * 0.92, q * 0.30), OLD, 0.02)
+            else: s.add(s.cap(P[j], m, q * 0.95, q * 0.68), IV, 0.02).add(s.cap(m, P[j + 1], q * 0.68, q * 0.95), IV, 0.02)
+            s.add(s.ball(P[j], q * 1.28), IV2, 0.035)
+    ray([(-0.28, 0.58, 0.12), (-0.52, 0.66, 0.52), (-0.74, 0.62, 0.92), (-0.84, 0.32, 1.12), (-0.88, 0.03, 1.22)], 0.115)
+    ray([(-0.08, 0.63, 0.14), (-0.17, 0.76, 0.62), (-0.25, 0.72, 1.10), (-0.28, 0.36, 1.34), (-0.29, 0.03, 1.44)], 0.125)
+    ray([(0.12, 0.62, 0.14), (0.20, 0.74, 0.60), (0.26, 0.70, 1.05), (0.29, 0.35, 1.28), (0.31, 0.03, 1.38)], 0.12)
+    ray([(0.28, 0.54, 0.10), (0.50, 0.60, 0.48), (0.70, 0.54, 0.82), (0.79, 0.28, 1.0), (0.83, 0.03, 1.08)], 0.105)
+    ray([(-0.36, 0.52, -0.10), (-0.72, 0.42, 0.08), (-0.96, 0.26, 0.34), (-1.02, 0.04, 0.52)], 0.125)
+    n = (np.sin(s.X * 13 + 2 * np.sin(s.Z * 9)) * np.sin(s.Z * 11 + s.Y * 9) * 0.5 + 0.5); low = np.clip((0.40 - s.Y) * 2.0, 0, 1); s.c += (np.array((0.28, 0.20, 0.13), F) - s.c) * np.clip(n * 0.22 + low * 0.5, 0, 0.7)[..., None]; return s
 def pelvis():
     s = Sdf((-0.42, -0.02, -0.24), (0.42, 0.52, 0.24), 0.0135)
     for x in (-1, 1): s.add(s.ball((0.21 * x, 0.33, -0.02), (0.19, 0.17, 0.07)), IV, 0.03).add(s.ball((0.16 * x, 0.12, 0.05), (0.09, 0.10, 0.08)), IV2, 0.08)
@@ -245,7 +308,8 @@ def pelvis():
 
 FACE = lambda V: 0.12 + 0.88 * np.clip((0.10 - V[:, 2]) * 4, 0, 1) + 0.6 * np.clip((V[:, 1] - 0.62) * 6, 0, 1)      # spend the triangles on the face
 MODELS = {
-    'skull': lambda: bake('skull', skull(False, 0.0145, 1.12), 900, 1.0, ground=0.15, focus=FACE), 'skull_lo': lambda: bake('skull_lo', skull(False, 0.018, 1.2), 420, 1.0, ground=0.15, focus=FACE), 'skull_jaw': lambda: bake('skull_jaw', skull(True, 0.0145, 1.08), 1500, 1.1, ground=0.1, focus=FACE), 'titan': lambda: bake('titan', skull(True, 0.0115), 5200, 1.1, ground=0.25),
+    'skull': lambda: bake('skull', skull(False, 0.0145, 1.12), 900, 1.0, ground=0.15, focus=FACE), 'skull_lo': lambda: bake('skull_lo', skull(False, 0.018, 1.2), 420, 1.0, ground=0.15, focus=FACE), 'skull_jaw': lambda: bake('skull_jaw', skull(True, 0.0145, 1.08), 1500, 1.1, ground=0.1, focus=FACE), 'titan': lambda: bake('titan', titan(), 9000, 1.1, 0.8, ground=0.2), 'fist': lambda: bake('fist', fist(), 6500, 1.6, 0.8), 'ghand': lambda: bake('ghand', ghand(), 3000, 1.2, 0.8),
+    'skull_xs': lambda: bake('skull_xs', skull(False, 0.020, 1.25), 170, 1.0, ground=0.15, focus=FACE), 'jaw_lo': lambda: bake('jaw_lo', skull(True, 0.018, 1.2), 560, 1.1, ground=0.1, focus=FACE), 'torso_xs': lambda: bake('torso_xs', torso(), 760, 0.7), 'femur_xs': lambda: bake('femur_xs', femur(), 72, 0.5), 'longbone_xs': lambda: bake('longbone_xs', longbone(), 52, 0.5), 'candle_xs': lambda: bake('candle_xs', candles(1), 80, 0.5, 0.2),      # (the same again for what is small, far or many)
     'femur': lambda: bake('femur', femur(), 220, 0.5), 'longbone': lambda: bake('longbone', longbone(), 170, 0.5), 'vertebra': lambda: bake('vertebra', vertebra(), 620, 1.1), 'hand': lambda: bake('hand', hand(), 900, 0.6), 'torso': lambda: bake('torso', torso(), 2300, 0.7), 'pelvis': lambda: bake('pelvis', pelvis(), 420, 0.7),
     'dragon': lambda: bake('dragon', dragon(), 7000, 2.6), 'djaw': lambda: bake('djaw', djaw(), 2600, 2.4), 'claw': lambda: bake('claw', claw(), 1500, 1.6), 'coffin': lambda: bake('coffin', coffin(False), 700, 1.0, ground=0.4), 'coffin_lid': lambda: bake('coffin_lid', coffin(True), 420, 1.0),
     'sarcophagus': lambda: bake('sarcophagus', sarcophagus(), 3200, 1.6, ground=0.5), 'tomb': lambda: bake('tomb', tomb(), 900, 1.0, ground=0.5), 'till': lambda: bake('till', till('body'), 2200, 0.8), 'till_drawer': lambda: bake('till_drawer', till('drawer'), 420, 0.8),

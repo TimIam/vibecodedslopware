@@ -242,7 +242,7 @@ export function createQuestView({ scene, G, spawn, release, camera, mode, sees =
     const { q, o } = it, s = q.state;
     if (s.on[o.i] && !o.pocket) for (const m of it.glow) m.visible = false;
     if (o.pocket && s.open) {
-      if (!it.fell) { it.fell = true; const f = (n, s2, dx, a) => { const m = atlas(n, s2); m.position.set(o.wx + o.nx * 0.5 - o.nz * dx, 0, o.wz + o.nz * 0.5 + o.nx * dx); m.rotation.y = a; root.add(m); }; f('d_rubble', 1.1, 1.35, 0.4); f('d_rubble', 0.9, -1.4, 2.2); for (const y of [0.4, 1.2, 2]) burst(o.wx, y, o.wz, '#b8a894', 26, { add: false, up: 1.6, out: 2.4, size: 0.9, life: 1.8 });
+      if (!it.fell) { it.fell = true; const f = (n, s2, dx, a) => { const m = atlas(n, s2, run.inst.id === 'dun_freezer_aisle' ? { color: '#a6dcff' } : {}); m.position.set(o.wx + o.nx * 0.5 - o.nz * dx, 0, o.wz + o.nz * 0.5 + o.nx * dx); m.rotation.y = a; root.add(m); }; f('d_rubble', 1.1, 1.35, 0.4); f('d_rubble', 0.9, -1.4, 2.2); for (const y of [0.4, 1.2, 2]) burst(o.wx, y, o.wz, '#b8a894', 26, { add: false, up: 1.6, out: 2.4, size: 0.9, life: 1.8 });
         const p = o.pocket, b = it.den = kit('q_breakroom'), a = Math.atan2(o.wx - p.x, o.wz - p.z); b.position.set(p.table[0], 0, p.table[1]); b.rotation.y = a; root.add(b); const lamp = flat(art().soft, '#ffd9a0', 8); lamp.position.set(p.x, 0.06, p.z); lamp.material.opacity = 0.4; root.add(lamp); Warm.add(b); }
       it.open = Math.min(1, it.open + dt * 1.6); it.body.position.y = -2.7 * it.open * it.open; it.body.rotation.x = 0.25 * it.open; it.body.visible = it.open < 1;
     }

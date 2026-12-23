@@ -5,6 +5,7 @@
 //   - "always mouse look" (settings) takes the pointer in third and first person: a click in the world starts it, Escape
 //     or any open window gives the pointer back
 //   - a double tap of Alt puts the classic camera back where it started
+//   - the browser's own menu stays shut over the game and its panels, wherever a drag ends; text fields and links keep theirs
 // It holds no game rules: createLook({ canvas, rig, prefs: { get }, busy, tap, note }).
 //   busy()        a window, a menu or the chat has the pointer
 //   tap(ev)       a right button came up that turned nothing (ev: { clientX, clientY, button })
@@ -13,7 +14,7 @@ const DRAG = 5;                        // pixels the pointer may wander in a cli
 const DOUBLE = 330;                    // ms between two taps of Alt
 
 export function createLook({ canvas, rig, prefs, busy = () => false, tap = () => {}, doc = globalThis.document, win = globalThis, now = () => performance.now() }) {
-  let alt = false, altAt = -1e9, altMoved = 0, drag = null, locked = false, relock = false, px = 0, py = 0, used = 0;
+  let alt = false, altAt = -1e9, altMoved = 0, drag = null, locked = false, relock = false, upAt = -1e9, dragged = false, px = 0, py = 0, used = 0;
   const from3 = () => rig.lens !== 'classic';
   const turn = (dx, dy) => {
     if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;           // a browser hiccup, not a hand
@@ -36,7 +37,7 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
   });
   win.addEventListener('mouseup', ev => {
     if (!drag || ev.button !== drag.b) return;
-    const d = drag; drag = null; cursor();
+    const d = drag; drag = null; cursor(); if (d.b === 2) { upAt = now(); dragged = d.on; }
     if (!d.on && d.b === 2) tap({ clientX: d.x, clientY: d.y, button: 2 });
   });
   win.addEventListener('keydown', ev => {
@@ -51,6 +52,9 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
     const t = now(); if (altMoved > 12) { altAt = -1e9; return; }
     if (t - altAt < DOUBLE) { altAt = -1e9; rig.north(); } else altAt = t;
   });
+  // (the menu comes with the button's way up, over whatever the pointer has got to by then: that may be the chat's text field.
+  // Nor is the end of a drag a right click on a bag slot or a pet's button it happens to end on: they never hear of it)
+  win.addEventListener('contextmenu', ev => { if (drag?.b === 2 || now() - upAt < 300 || !ev.target?.closest?.('input, textarea, select, a[href]')) ev.preventDefault(); if (dragged && now() - upAt < 300) ev.stopPropagation?.(); }, true);
   win.addEventListener('blur', () => { alt = false; drag = null; cursor(); });
   doc.addEventListener('pointerlockchange', () => { locked = doc.pointerLockElement === canvas; cursor(); });
 

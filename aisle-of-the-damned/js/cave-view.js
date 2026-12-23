@@ -18,6 +18,7 @@ import { CELL, sample, ceilingAt, gradient } from './cave.js';
 import { rng } from './rng.js';
 import { caveU, CAVE_GLSL, caveMaterial, bakeField, bakeLights, createLamps, SHADE, TRAIL } from './cave-light.js';
 import * as Bits from './cave-bits.js';
+import { solidOf } from './cam-solid.js';
 import { groundLook } from './ground-look.js';
 export { caveU, CAVE_GLSL, caveMaterial };
 
@@ -170,7 +171,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     const rest = m.tri.length, { w, h, ox, oz } = floor, y = 0.02 /* (nothing for the cut to lower: rows of tiles would come apart) */, tile = (x0, z0, x1, z1) => { const b = P.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { P.push(x, y, z); A.push(0, 0); C.push(dark.r, dark.g, dark.b); } m.tri.push(b, b + 3, b + 2, b, b + 2, b + 1); };
     for (let j = 0; j < h - 1; j += 2) { let from = -1; for (let i = 0; i <= w + 1; i += 2) { let solid = i < w - 1; for (let b = 0; solid && b <= 2; b++) for (let a = 0; a <= 2; a++) if (rock[Math.min(h - 1, j + b) * w + Math.min(w - 1, i + a)] > -4.6) { solid = false; break; } if (solid && from < 0) from = i; if (!solid && from >= 0) { tile(ox + from * CELL, oz + j * CELL, ox + Math.min(w - 1, i) * CELL, oz + Math.min(h - 1, j + 2) * CELL); from = -1; } } }
     { const x0 = ox + 0.5, z0 = oz + 0.5, x1 = ox + (w - 1) * CELL - 0.5, z1 = oz + (h - 1) * CELL - 0.5, B = 70; tile(x0 - B, z0 - B, x1 + B, z0); tile(x0 - B, z1, x1 + B, z1 + B); tile(x0 - B, z0, x0, z1); tile(x1, z0, x1 + B, z1); }
-    ctx.parts.cap = mesh(P, m.tri, C, { aN: [A, 2] }, S.cap.material?.(ctx) || std({ surface: 'srfw_' + (S.cap.surface || S.wall.surface || 'stone_rubble'), cut: true, cap: true, key: 'cap' + id, fragment: `float capD = caveField(vCave.xz).r; diffuseColor.rgb *= smoothstep(-5.0, -0.6, capD) * 0.95 + 0.05;\n${S.cap.fragment || ''}`,
+    ctx.parts.cap = mesh(P, m.tri, C, { aN: [A, 2] }, S.cap.material?.(ctx) || std({ surface: 'srfw_' + (S.cap.surface || S.wall.surface || 'stone_rubble'), cut: true, cap: true, key: 'cap' + id, uniforms: S.cap.uniforms, pars: S.cap.pars, fragment: `float capD = caveField(vCave.xz).r; diffuseColor.rgb *= smoothstep(-5.0, -0.6, capD) * 0.95 + 0.05;\n${S.cap.fragment || ''}`,
       light: `{ float cd = smoothstep(-4.6, -1.0, caveField(vCave.xz).r); reflectedLight.indirectDiffuse *= cd; reflectedLight.directDiffuse *= cd; reflectedLight.directSpecular *= cd; reflectedLight.indirectSpecular *= cd; }\n${S.cap.light || ''}` }, S.cap.params), { name: 'cave-cap', chunk: CHUNK, rest });
   }
   // ---- overhead: only there for the cameras that stand on the ground
@@ -240,6 +241,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       if (gone !== !!o.userData.gone) { o.userData.gone = gone; o.visible = !gone; } }
     if (!S.cap.below) for (const c of ctx.parts.cap.chunks || [ctx.parts.cap]) c.visible = false;      // the top of the rock lies above the roof
   };
+  let solid = null;
   const view = {
     ctx, lamps, look, rig, ms: { light: Math.round(tLight - t0), all: Math.round(performance.now() - t0) },
     /** The way out lights up (main.js, when the last boss is down). */
@@ -250,6 +252,8 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     get shot() { return own2?.shot || null; },
     /** (x, y, z) => metres of room there between the rock and the roof as they are drawn, for the camera (main.js: RIG.clear), or null. */
     get free() { return own2?.free || null; },
+    /** (x, y, z) => is the wall there, as it is drawn (cam-solid.js)? Made when the camera first comes down to the ground. */
+    get solid() { if (!solid) { const t = performance.now(); solid = solidOf([ctx.parts.wall, ...made0], { w: floor.w, h: floor.h, cell: CELL, ox: floor.ox, oz: floor.oz }); this.ms.solid = Math.round(performance.now() - t); } return solid; },
     foe: null,      // the boss near the hero, if any (main.js): a look may light it
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {

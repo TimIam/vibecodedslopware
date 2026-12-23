@@ -725,6 +725,7 @@ def build_a(m, out_dir):
         A = np.array([tuple(v) for p in groups[g] for v in p['v']]); size[g] = float(np.linalg.norm(A.max(0) - A.min(0))) ** 2
     tot = sum(size.values()) or 1
 
+    weld = []                                                     # pairs of vertices that share a normal: a crisp stripe on a round thing (piece['weld'])
     X = dict(v=[], c=[], w=[], t=[], a=[], g=[], n=[])            # per vertex: colour, weights, tint, alpha, glow, fixed normal
     faces, fmat, fthr, fuv, fnb = [], [], [], [], []
     skins = {}
@@ -754,7 +755,7 @@ def build_a(m, out_dir):
     wear = []
     for pc in [p for p in m.pieces if not p['fuse']]:
         o = len(X['v']); n = len(pc['v'])
-        glow = pc['mat'] in GLOW_PEAK; gk = GLOW_BASE.get(pc['mat'], 1.0)
+        glow = pc['mat'] in GLOW_PEAK; gk = GLOW_BASE.get(pc['mat'], 1.0); weld += [(o + a, o + b) for a, b in pc.get('weld') or ()]
         X['v'] += pc['v']
         X['c'] += [[x * gk for x in c] for c in (pc.get('vc') or [pc['col']] * n)]
         X['t'] += pc.get('vt') or [m._tint_of(pc['col'], pc.get('tint'), pc['mat'], False)] * n
@@ -779,6 +780,8 @@ def build_a(m, out_dir):
         fa.append(nn.length * 0.5); fn.append(nn.normalized() if nn.length > 1e-14 else Vector((0, 0, 1)))
         for v in f:
             link[v].append(i)
+    for a, b in weld:
+        link[a] = link[b] = link[a] + link[b]
     loopn = []
     vacc = [Vector((0, 0, 0)) for _ in verts]
     for i, f in enumerate(faces):
