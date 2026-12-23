@@ -1,5 +1,6 @@
 // Two skins no texture tile can do, for the bosses of the Root Cellar (tools/art/mon_bosses_cellar.py). A model names the
 // material, js/models.js hands every loaded model to dressSkins, and anything else goes through untouched.
+//   aotd_lint    dryer lint: matted fibres, stray threads, a loose fringe round the outline (two more skins, drawn from the same geometry)
 //   aotd_foil    crumpled kitchen foil: creases from a tile drawn here once, and a room to mirror that is not there, lit by the
 //                light that is. UV0 in metres (u round the sheet, v from the waist to the rim); u < -4 is polished steel instead.
 //   aotd_spud    the skin of an old russet potato: netting, pores, peeling, soil in the creases, green where the sun got in, all from
@@ -49,6 +50,12 @@ const VERT = ['varying vec2 vSk; varying vec3 vSkP; varying float vSkF;', `vSk =
     vSkF = clamp((length((skinMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz) - 1.0) * 5.0, -0.5, 1.0);
   #endif`];
 
+const LINT = /* glsl */`vec4 skLint(vec3 p, out vec3 w) {        // x a pale fibre, y the dark between them, z how matted, w a stray thread of colour w
+    vec3 q = p + 0.05 * vec3(skN(p * 9.0), skN(p * 9.0 + 17.0), skN(p * 9.0 + 41.0)); float a = abs(skN(q * vec3(52.0, 30.0, 46.0)) - 0.5), b = abs(skN(q * vec3(34.0, 62.0, 38.0) + 23.0) - 0.5), c = skN(q * 26.0 + 7.0);
+    float t = abs(skN(q * vec3(13.0, 11.0, 14.0) + 61.0) - 0.5); w = mix(vec3(0.75, 0.10, 0.08), vec3(0.06, 0.42, 0.44), step(0.5, skN(p * 5.0 + 3.0))); w = mix(w, vec3(0.85, 0.55, 0.10), step(0.62, skN(p * 5.0 + 29.0)));
+    return vec4(max(smoothstep(0.075, 0.0, a), smoothstep(0.06, 0.0, b)), smoothstep(0.55, 0.2, c), 0.6 * skN(p * 14.0) + 0.4 * skN(p * 31.0), smoothstep(0.022, 0.006, t) * smoothstep(0.52, 0.66, skN(p * 7.0 + 90.0)));
+  }`;
+const LINT_H = globalThis.matchMedia?.('(pointer: coarse)').matches ? [0.012] : [0.008, 0.019];      // how far out the loose fringe stands, metres
 const SKINS = {
   aotd_foil: {
     uniforms: () => ({ uSkTile: { value: creases() } }),
@@ -75,6 +82,16 @@ const SKINS = {
         skE = mix(skE, vec3(0.62, 0.61, 0.60), 0.25) * (0.80 + 0.30 * skN(vSkP * 9.0)) + vec3(0.30) * min(sc, 1.0) + vec3(0.22) * pow(1.0 - max(dot(normal, -skV), 0.0), 2.0);
       }
       outgoingLight = diffuseColor.rgb * skL * min(skE * 1.22, vec3(1.5)) + totalSpecular * 0.34 + totalEmissiveRadiance;`,
+  },
+  aotd_lint: {                                                 // dryer lint (the Dust Bunnies): matted fibres over soft lumps, no shine, and a loose fringe (LINT_FUZZ, a second skin)
+    pars: NOISE + LINT,
+    colour: /* glsl */`
+      { vec3 w; vec4 k = skLint(vSkP, w); float far = smoothstep(0.004, 0.014, fwidth(vSkP.x) + fwidth(vSkP.y) + fwidth(vSkP.z));
+        diffuseColor.rgb *= 0.80 + 0.42 * k.z; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + 0.07, 0.70 * k.x * (1.0 - 0.7 * far)); diffuseColor.rgb *= 1.0 - 0.45 * k.y * (1.0 - 0.7 * far);
+        diffuseColor.rgb = mix(diffuseColor.rgb, w, 0.85 * k.w); }`,
+    rough: 'roughnessFactor = 1.0;',
+    normal: /* glsl */`{ vec3 e = vec3(0.012, 0.0, 0.0), q = vSkP * 11.0; float h0 = skN(q); vec3 g = vec3(skN(q + vec3(0.2, 0, 0)) - h0, skN(q + vec3(0, 0.2, 0)) - h0, skN(q + vec3(0, 0, 0.2)) - h0); normal = normalize(normal - 1.1 * normalize(vec3(1e-4) + g) * length(g) * 1.6); }`,
+    out: `{ float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 1.8); outgoingLight += (diffuseColor.rgb * 0.55 + 0.05) * rim * (0.35 + dot(totalDiffuse, vec3(0.5))); }`,
   },
   aotd_spud: {
     pars: NOISE + /* glsl */`float skH1 = 0.0, skFl = 0.0, skPor = 0.0;
@@ -154,8 +171,21 @@ const SKINS = {
 };
 const after = (s, chunk, add) => add ? s.replace(`#include <${chunk}>`, `#include <${chunk}>\n${add}`) : s;
 const done = new WeakSet();
+function lintFuzz(o, h, i) {            // the same skin a little further out, with most of it missing: only loose fibres, thickest where it turns away from you
+  const m = o.material.clone(); m.name = 'aotd_lintfuzz'; m.side = THREE.FrontSide;
+  m.onBeforeCompile = s => {
+    s.vertexShader = after(after(after(s.vertexShader, 'common', VERT[0]), 'begin_vertex', `transformed += normal * ${h.toFixed(4)};`), 'skinning_vertex', VERT[1]);
+    s.fragmentShader = after(after(s.fragmentShader, 'common', VERT[0] + NOISE + LINT), 'color_fragment', `
+      { vec3 w; vec4 k = skLint(vSkP * ${(1 + 0.13 * i).toFixed(2)} + ${(i * 3.7).toFixed(1)}, w); float g = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+        if (max(k.x * 0.75, 0.9 * skN(vSkP * 60.0)) < ${(0.70 + 0.10 * i).toFixed(2)} - 0.30 * smoothstep(0.25, 0.95, g)) discard;
+        diffuseColor.rgb = diffuseColor.rgb * (1.05 + 0.35 * k.z) + ${(0.03 + 0.03 * i).toFixed(2)}; }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0;');
+  };
+  m.customProgramCacheKey = () => 'lintfuzz' + i;
+  const f = o.clone(); f.material = m; f.name = o.name + '_fuzz'; f.castShadow = false; f.receiveShadow = true; f.userData.noPortrait = false; if (o.isSkinnedMesh) f.bind(o.skeleton, o.bindMatrix); o.parent.add(f);
+}
 
 export function dressSkins(root) {
+  const lint = []; root.traverse(o => { if (o.isMesh && o.material?.name === 'aotd_lint' && !done.has(o.material)) lint.push(o); }); for (const o of lint) LINT_H.forEach((h, i) => lintFuzz(o, h, i));
   root.traverse(o => {
     const m = o.isMesh && !Array.isArray(o.material) ? o.material : null, k = m && SKINS[m.name];
     if (!k || done.has(m) || !m.isMeshStandardMaterial ) return;
