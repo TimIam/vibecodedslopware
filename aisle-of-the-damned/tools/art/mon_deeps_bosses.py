@@ -146,13 +146,13 @@ def oneside(pc, seen):
     pc['f'] = out; return pc
 
 
-def drops(m, names, col, n, c, r0, r1, z0, z1, s=0.03, seed=1):
+def drops(m, names, col, n, c, r0, r1, z0, z1, s=0.03, seed=1, seg_=9):
     """Rings of drifting lit spores, one bone each."""
     rnd = random.Random(seed)
     for k, nm in enumerate(names):
         for i in range(n):
             a = math.tau * (i + k / len(names)) / n + k; r = rnd.uniform(r0, r1); z = z0 + (z1 - z0) * ((i * 5 + k * 2) % n) / (n - 1)
-            q = s * rnd.uniform(0.75, 1.3); m.lathe([(0, -1.0 * q), (0.72 * q, -0.70 * q), (1.0 * q, 0.0), (0.72 * q, 0.70 * q), (0, 1.0 * q)], col, nm, base=V(c) + V((r * math.sin(a), -r * math.cos(a), z)), n=9, thr=180, mat='glow')
+            q = s * rnd.uniform(0.75, 1.3); m.lathe([(0, -1.0 * q), (0.72 * q, -0.70 * q), (1.0 * q, 0.0), (0.72 * q, 0.70 * q), (0, 1.0 * q)], col, nm, base=V(c) + V((r * math.sin(a), -r * math.cos(a), z)), n=seg_, thr=180, mat='glow')
 
 
 def unwring(m, p, nm, part=0.55):
@@ -170,7 +170,7 @@ def boss_gillmaster_fenn(m):
     The damp got into him: he has swollen out of his waistcoat (red tape holds it) and his hat was not a hat to begin with."""
     CAP = C('#7a3cc0'); CAPD = C('#3c1a72'); CAPL = C('#b888f0'); RIM = C('#e6d2f4'); WART = C('#f2e4c4'); GILL = C('#d8d098'); GILLD = C('#7c6a58')
     UG = C('#5c3850'); UGD = C('#26122a'); FL = C('#f2cda2'); FLP = C('#e2867a'); FLD = C('#8c5648'); DARK = C('#1d0f1c'); TOOTH_ = C('#e8d48e')
-    VEST = C('#e0a01c'); VESTL = C('#f8cc50'); VESTD = C('#a0600e'); SHIRT = C('#fbf2dc'); SHIRTD = C('#a88a70'); TROU = C('#1c2a38'); SHOE = C('#5e3220'); TIE = C('#b81c34')
+    VEST = C('#e0a01c'); VESTL = C('#f8cc50'); VESTD = C('#a0600e'); SHIRT = C('#fbf2dc'); SHIRTD = C('#a88a70'); TROU = C('#30475e'); SHOE = C('#5e3220'); TIE = C('#b81c34')
     TAPE = C('#d8202c'); PAPER = C('#f6eed8'); INK = C('#3a1a5e'); BRASS = C('#e8ac34'); WOOD = C('#8e4a24'); WOODL = C('#d08a4c'); RUB = C('#c4183c'); GLOW = C('#b6ff2e'); MOSS = C('#6d8a3a')
     m.dirt = C('#33402a'); m.dirt_h = 0.4; m.hue = 0.08; m.edge = 0.4; m.ao = 0.46; m.cool = (0.76, 0.74, 0.90)
     HC = V((0, -0.21, 1.80)); H = Blob(HC, (0.36, 0.34, 0.38), (-18, 0, 0))
@@ -189,7 +189,7 @@ def boss_gillmaster_fenn(m):
     for nm, az in BR:
         m.bone('br' + nm, CC + CR @ (dirz(az) * 0.50), 'cap')
     HD = {1: V((0.87, -0.49, 0.0)).normalized(), -1: V((0, -1, 0))}; HL = WR[1] + HD[1] * 0.09; LC = HL + V((0, 0, -0.60)); HRr = WR[-1] + V((0, -0.09, 0.0))
-    m.bone('lantern', HL + V((0, 0, -0.04)), 'handL'); m.bone('flame', LC, 'lantern'); m.bone('stamp', HRr, 'handR')
+    m.bone('lantern', HL + V((0, 0, -0.04)), 'handL'); m.bone('flame', LC, 'lantern'); m.bone('lsp', LC, 'lantern'); m.bone('stamp', HRr, 'handR')
     for nm in ('spA', 'spB', 'spC'):
         m.bone(nm, (0, 0.05, 1.3))
     m.bone('mark', (-0.30, -1.10, 0.0)); m.patch = unlit
@@ -225,7 +225,7 @@ def boss_gillmaster_fenn(m):
         k = (v - VB) / (1 - VB); s = math.sin(u * math.tau * 26 + 2 * math.sin(k * 5))
         c = mix(CAPD, CAP, smooth(0.0, 0.35, k)); c = mix(c, CAPL, 0.55 * smooth(0.45, 0.95, k) * (0.6 + 0.4 * s)); return mix(c, RIM, 0.9) if v > 0.975 else c
     AXW = [CC + CR @ spine(i / 12) for i in range(13)]
-    m.skin(oneside(m.sheet(lambda u, v: cp(u * math.tau, 0.004 + 0.996 * v), 44, 19, 0.045, capcol, mat='mushroom_cap', bone='cap', closed=True), lambda c, n: n.dot(c - min(AXW, key=lambda q: (q - c).length)) > 0 if (CR.transposed() @ (c - CC)).z > 0.12 else (CR.transposed() @ n).z > 0), capw)
+    m.skin(oneside(m.sheet(lambda u, v: cp(u * math.tau, 0.004 + 0.996 * v), 38, 19, 0.045, capcol, mat='mushroom_cap', bone='cap', closed=True), lambda c, n: n.dot(c - min(AXW, key=lambda q: (q - c).length)) > 0 if (CR.transposed() @ (c - CC)).z > 0.12 else (CR.transposed() @ n).z > 0), capw)
     def unn(a, v):                                                           # straight out of the underside
         e = 0.012; n = (capl(a + 0.03, v) - capl(a - 0.03, v)).cross(capl(a, min(1, v + e)) - capl(a, max(VB, v - e))).normalized(); return n if n.z < 0 else -n
     def under(a, w):                                                         # w 0 at the head, 1 at the rim
@@ -268,7 +268,7 @@ def boss_gillmaster_fenn(m):
         a = u * math.tau; t = 0.100 + 0.115 * v; c = spine(t); r = bandr(a, c) + 0.022 + o; return CC + CR @ (c + V((r * math.sin(a), -r * math.cos(a), 0)))
     oneside(m.sheet(bandp, 36, 1, 0.022, PAPER, mat='paper', bone='cap', closed=True), lambda c, n: n.dot(c - CC - CR @ spine(0.12)) > 0)
     for ln in (0.0, 1.0):
-        m.rope([bandp(i / 24, ln, 0.012) for i in range(25)], 0.014, TAPE, w='cap', mat='paper', n=4, sub=1)
+        m.rope([bandp(i / 19, ln, 0.012) for i in range(20)], 0.014, TAPE, w='cap', mat='paper', n=4, sub=1)
     for g in (0, 1, 2):
         for i, ch in enumerate('RETURNS'):
             u = g / 3 + (i - 3) * 0.040; p = bandp(u, 0.5, 0.030); p = p + (p - bandp(u, 0.5, 0.0)).normalized() * max(0, max((bandp(u, w_, 0.030) - bandp(u, 0.5, 0.0)).dot((p - bandp(u, 0.5, 0.0)).normalized()) for w_ in (0.1, 0.9)) - 0.020); dx = (bandp(u + 0.01, 0.5) - bandp(u - 0.01, 0.5)).normalized(); up = (bandp(u, 1) - bandp(u, 0)).normalized()
@@ -316,7 +316,7 @@ def boss_gillmaster_fenn(m):
         for sx in (1, -1):                                                    # forehead and eye wrinkles
             q = p - H.at(sx * 27, -7)[0]; d -= 0.014 * (1 - smooth(0.004, 0.02, abs(q.z + 0.25 * q.x * sx))) * (1 - smooth(0.08, 0.13, q.length))
         return d
-    m.disp('a', carve); m.voxel = {'a': 0.018}; m.share['a'] = 2860
+    m.disp('a', carve); m.voxel = {'a': 0.018}; m.share['a'] = 2500
     for c, r in MC:
         m.paint(c, r * 1.15, (DARK, 'a'), 1.0, hard=0.7)
     for sx in (1, -1):
@@ -348,7 +348,13 @@ def boss_gillmaster_fenn(m):
     wbody = lambda p: ({'chest': smooth(1.05, 1.28, p.z), 'body': 1 - smooth(1.05, 1.28, p.z)} if p.z > 1.28 or p.y > -0.1 else (lambda k, c: {'belly': k * (1 - c), 'chest': c, 'body': (1 - k) * (1 - c)})(smooth(-0.1, -0.4, p.y) * 0.9, smooth(1.05, 1.28, p.z)))
     body = [m.ell(bc(0.90) + V((0, -0.02, 0)), (0.60, 0.575, 0.38), FL, 'body', fuse='b', mat='skin', sub=3), m.cap((0, 0.0, 1.0), (0, 0.02, 1.36), 0.44, 0.30, FL, 'chest', fuse='b', mat='skin'), m.ell(bc(1.36), (0.44, 0.32, 0.20), FL, 'chest', fuse='b', mat='skin')]
     m.shade(body, lambda p: mix(mix(mix(FLP, FL, smooth(0.45, 0.95, p.z)), FLD, 0.5 * smooth(0.02, 0.0, abs(math.sin(p.z * 26)) * 0.05) + 0.25 * smooth(0.1, 0.6, nz(p, 5, 9))), dark(TROU, 0.8), smooth(0.66, 0.60, p.z))); m.skin(body, wbody)
-    m.disp('b', lambda p, n: 0.012 * math.sin(p.z * 52 + 2 * nz(p, 3)) * smooth(0.6, 0.8, p.z) * smooth(1.2, 1.05, p.z)); m.share['b'] = 1060; m.voxel['b'] = 0.03
+    EYZ = (1.11, 0.995, 0.88, 0.765); LACE = [((s_, a_), (-s_, a_ + 1)) for a_ in range(3) for s_ in (1, -1)]      # a cord through eyelets on both edges of the waistcoat: side, row
+    def corded(p):                                                             # how near the skin is to the cord
+        a = math.degrees(math.atan2(p.x, -p.y)); k = 9.0
+        for (s0, i0), (s1, i1) in LACE:
+            t_ = max(0.0, min(1.0, (EYZ[i0] - p.z) / (EYZ[i0] - EYZ[i1]))); k = min(k, abs(a - s0 * 24 * (1 - 2 * t_)) / 57 * 0.55) if abs(a) < 40 else k
+        return k
+    m.disp('b', lambda p, n: (0.016 - 0.034 * smooth(0.055, 0.0, corded(p))) * smooth(0.72, 0.80, p.z) * smooth(1.16, 1.06, p.z) * smooth(38, 26, abs(math.degrees(math.atan2(p.x, -p.y)))) + 0.012 * math.sin(p.z * 52 + 2 * nz(p, 3)) * smooth(0.6, 0.8, p.z) * smooth(1.2, 1.05, p.z)); m.share['b'] = 860; m.voxel['b'] = 0.03
     GAP = [(1.50, 44), (1.34, 25), (1.20, 4.5), (1.05, 15), (.90, 21), (.76, 14), (.665, 4.5), (.58, 17), (.50, 30)]
     def cloth(z0, z1, off, gap, frill=0.0):
         def fn(u, v):
@@ -372,7 +378,7 @@ def boss_gillmaster_fenn(m):
         return mix(c, BOUNCE, 0.55 * smooth(0.90, 0.45, (p - LC).length))    # his own lantern on his own belly
     CLO = cloth(1.47, 0.60, 0.045, lambda z: lerps(GAP, z), 1.0); hol = {(8, 15), (9, 15), (9, 14), (33, 15), (34, 15), (34, 14), (46, 15)}; seen = lambda c, n: n.x * c.x + n.y * (c.y + 0.02) > 0
     m.skin(oneside(m.sheet(CLO, 50, 16, 0.03, vestc, mat='cloth', bone='body', hole=lambda i, j: (i, j) in hol), seen), wbody)
-    m.skin(oneside(m.sheet(cloth(1.56, 1.16, 0.022, lambda z: lerps([(1.56, 16), (1.40, 10), (1.28, 5), (1.16, 12)], z)), 28, 5, 0.02, lambda u, v: mix(SHIRT, SHIRTD, 0.5 * v), mat='cloth', bone='chest'), seen), wbody)
+    m.skin(oneside(m.sheet(cloth(1.56, 1.16, 0.022, lambda z: lerps([(1.56, 16), (1.40, 10), (1.28, 5), (1.16, 12)], z)), 25, 4, 0.02, lambda u, v: mix(SHIRT, SHIRTD, 0.5 * v), mat='cloth', bone='chest'), seen), wbody)
     m.skin(oneside(m.sheet(cloth(0.68, 0.50, 0.016, None), 28, 2, 0.03, lambda u, v: TROU, mat='cloth', bone='body', closed=True), seen), wbody)
     vp = lambda a, z, o: bc(z) + V(((lerps(PX, z) + 0.045 + o - pull(a, z)) * math.sin(rad(a)), -(lerps(PY, z) + 0.045 + o - pull(a, z)) * math.cos(rad(a)), 0))
     vn = lambda a, z: (lambda x, u: x.cross(u).normalized())((vp(a + 2, z, 0) - vp(a - 2, z, 0)), (vp(a, z + 0.02, 0) - vp(a, z - 0.02, 0)))
@@ -397,11 +403,15 @@ def boss_gillmaster_fenn(m):
         shroomlet(m, vp(HA + da, HZ + dz_, 0.0), (vn(HA + da, HZ) + V((0, 0, 0.55))).normalized(), h_, s_, CAPL, WART, 'body')
     for z in (1.20, 0.665):                                                    # two buttons doing the work of six
         m.lathe([(0, 0.03), (0.035, 0.03), (0.05, 0.012), (0.05, -0.01), (0, -0.01)], BRASS, 'belly' if z < 1 else 'chest', base=vp(0, z, 0.02), axis=(0, -1, 0.1), n=10, thr=50, mat='gold')
-    for (a0, z0), (a1, z1) in (((-34, 1.05), (33, 0.80)), ((-33, 0.82), (34, 1.03))):            # red tape
-        P1 = [vp(a0 + (a1 - a0) * i / 6, z0 + (z1 - z0) * i / 6, 0.022 + 0.018 * math.sin(math.pi * i / 6)) for i in range(7)]
-        up = V((0, 0, 1)); m.skin(m.sheet(lambda u, v, P1=P1: P1[round(u * 6)] + up * (0.075 * (v - 0.5)), 6, 1, 0.012, lambda u, v: TAPE, mat='paper', bone='belly'), wbody)
-        for e in (P1[0], P1[-1]):
-            m.skin(m.box(e, (0.10, 0.02, 0.09), dark(TAPE, 0.8), 'belly', rot=(0, 0, math.degrees(math.atan2(e.x, -e.y))), mat='paper'), wbody)
+    eye_ = lambda s_, i: (s_ * (lerps(GAP, EYZ[i]) + 5.0), EYZ[i])
+    for s_ in (1, -1):
+        for i in range(4):
+            a_, z_ = eye_(s_, i); m.skin(m.lathe([(0.012, 0.004), (0.020, 0.013), (0.034, 0.010), (0.038, -0.006)], BRASS, 'body', base=vp(a_, z_, 0.018), axis=vn(a_, z_), n=7, thr=180, mat='gold'), wbody)
+    for j, ((s0, i0), (s1, i1)) in enumerate(LACE):
+        (a0, z0), (a1, z1) = eye_(s0, i0), eye_(s1, i1); up_ = 0.012 * (1 if s0 > 0 else 0)
+        m.skin(m.rope([vp(a0, z0, 0.016)] + [vp(a0 + (a1 - a0) * f, z0 + (z1 - z0) * f - 0.030 * math.sin(math.pi * f), -0.018 + up_ + 0.05 * abs(f - 0.5)) for f in (0.2, 0.5, 0.8)] + [vp(a1, z1, 0.016)], 0.0155, mix(TAPE, dark(TAPE, 0.3), 0.5 * (j % 2)), w='belly', mat='cloth', n=5, sub=2), wbody)
+    a_, z_ = eye_(1, 3); LE = [vp(a_, z_, 0.030), vp(a_ + 4, z_ - 0.03, 0.050), vp(a_ + 7, z_ - 0.11, 0.040), vp(a_ + 5, z_ - 0.19, 0.045), vp(a_ + 8, z_ - 0.25, 0.060)]      # one end he never tied
+    m.skin(m.rope(LE, [0.016, 0.0155, 0.0145, 0.014, 0.021], TAPE, w='belly', mat='cloth', n=5, sub=2), wbody); m.skin(m.ball(LE[0], 0.027, TAPE, 'belly', mat='cloth', sub=1), wbody)
     for i, (x, z) in enumerate(((0.0, 1.47), )):                               # collar and bow tie
         for sx in (1, -1):
             m.fin([(0.03 * sx, -0.31, 1.47), (0.24 * sx, -0.23, 1.55), (0.27 * sx, -0.25, 1.42), (0.13 * sx, -0.37, 1.36)], 0.022, SHIRT, 'chest', mat='cloth')
@@ -422,7 +432,7 @@ def boss_gillmaster_fenn(m):
         W = chain([(SH[sx], 'arm' + nm), (EL[sx], 'fore' + nm), (WR[sx], 'hand' + nm), (WR[sx] + V((0, -0.4, 0)), 'hand' + nm)]); cut = EL[sx].lerp(WR[sx], 0.42)
         sl = [m.tube([SH[sx] + V((-sx * 0.14, 0.0, 0.0)), SH[sx] + V((sx * 0.10, 0, 0.02)), SH[sx].lerp(EL[sx], 0.6) + V((0, 0, -0.02)), EL[sx] + V((0, 0.02, -0.03)), cut], [0.16, 0.20, 0.165, 0.19, 0.125], SHIRT, bones=['arm' + nm] * 2 + ['fore' + nm] * 2, fuse='s' + nm, mat='cloth', n=10)]
         m.shade(sl, lambda p, c=EL[sx]: mix(SHIRT, SHIRTD, 0.80 * smooth(0.25, -0.9, math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5))) + 0.35 * smooth(0.15, 0.0, (p - c).length))); m.skin(sl, W)
-        m.disp('s' + nm, lambda p, n, W=W: 0.020 * math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5)) + 0.01 * nz(p, 11)); m.share['s' + nm] = 620; m.voxel['s' + nm] = 0.022
+        m.disp('s' + nm, lambda p, n, W=W: 0.020 * math.sin((p.x * 1.0 + p.y * 1.3) * 44 + 2 * nz(p, 5)) + 0.01 * nz(p, 11)); m.share['s' + nm] = 500; m.voxel['s' + nm] = 0.022
         ax = (WR[sx] - EL[sx]).normalized()
         m.skin(m.torus(cut, 0.125, 0.036, SHIRT, 'fore' + nm, rot=_align(ax), mat='cloth', n=12, m=6), W)
         g = SH[sx].lerp(EL[sx], 0.52); m.torus(g, 0.178, 0.024, TIE, 'arm' + nm, rot=_align(EL[sx] - SH[sx]), mat='cloth', n=12, m=5)          # sleeve garters
@@ -432,14 +442,32 @@ def boss_gillmaster_fenn(m):
         dig = [(-0.100 + 0.092 * j, (165, 95, 20, -55 - 8 * j), (0.050, 0.053, 0.050, 0.034)) for j in range(3)] + [(0.140 if sx < 0 else -0.170, (170, 225, 285, 325), (0.050, 0.050, 0.047, 0.032))]
         for j, (o_, an, ra_) in enumerate(dig):
             c = hc + gx * (o_ * way); ro = r + (0.022 if j == 3 else 0); m.shade(m.rope([c + side @ V((ro * math.cos(rad(t)), way * ro * math.sin(rad(t)), 0)) for t in an], list(ra_), FL, w='hand' + nm, mat='skin', n=6, sub=2), lambda p, c=c, hc=hc, sx=sx: mix(mix(mix(FL, FLP, 0.30), INK, 0.70 * smooth(0.02, 0.10, (p - hc).dot(HD[sx])) if sx < 0 else 0), BOUNCE, 0.55 * smooth(0.0, -0.09, p.z - hc.z) if sx > 0 else 0))
-        m.skin(f, W); m.shade(f, lambda p, w=WR[sx], sx=sx: mix(mix(FL, FLP, 0.25 + 0.4 * smooth(0.0, 0.5, nz(p, 6))), BOUNCE, 0.45 * smooth(0.02, -0.08, p.z - w.z) * smooth(0.9, 1.15, p.x))); m.share['h' + nm] = 560; m.voxel['h' + nm] = 0.0135
+        m.skin(f, W); m.shade(f, lambda p, w=WR[sx], sx=sx: mix(mix(FL, FLP, 0.25 + 0.4 * smooth(0.0, 0.5, nz(p, 6))), BOUNCE, 0.45 * smooth(0.02, -0.08, p.z - w.z) * smooth(0.9, 1.15, p.x))); m.share['h' + nm] = 480; m.voxel['h' + nm] = 0.0135
     # legs and good brown shoes
     for sx, nm in ((1, 'L'), (-1, 'R')):
-        L = [m.cap((sx * 0.23, 0.03, 0.56), (sx * 0.28, 0.03, 0.15), 0.225, 0.150, TROU, 'leg' + nm, fuse='l' + nm, mat='cloth'), m.ell((sx * 0.265, -0.095, 0.34), (0.125, 0.09, 0.115), TROU, 'leg' + nm, fuse='l' + nm, mat='cloth')]
-        m.shade(L, lambda p, c=V((sx * 0.265, -0.19, 0.35)): mix(mix(light(TROU, 0.10), dark(TROU, 0.42), smooth(0.34, 0.12, p.z)), C('#7e94a4'), 0.8 * smooth(0.15, 0.03, (p - c).length)))      # worn pale at the knee; m.disp('l' + nm, lambda p, n: 0.014 * math.sin(p.z * 60 + 3 * p.x * 5)); m.share['l' + nm] = 330; m.voxel['l' + nm] = 0.03
+        L = [m.cap((sx * 0.23, 0.03, 0.56), (sx * 0.28, 0.03, 0.265), 0.225, 0.160, TROU, 'leg' + nm, fuse='l' + nm, mat='cloth'), m.ell((sx * 0.265, -0.095, 0.34), (0.130, 0.09, 0.100), TROU, 'leg' + nm, fuse='l' + nm, mat='cloth')]
+        fold = lambda p, sx=sx: math.sin(p.z * 54 + 5.5 * (p.x - sx * 0.265) * sx + 1.4 * nz(p, 5, 3)) * (0.35 + 0.65 * smooth(0.33, 0.22, p.z)) * (1 - 0.7 * smooth(0.13, 0.05, (p - V((sx * 0.265, -0.18, 0.36))).length))      # they are too long: the cloth stacks up over the shoe and breaks under the knee
+        def trou(p, sx=sx, fold=fold):
+            c = mix(mix(TROU, light(TROU, 0.52), 0.9 * smooth(0.0, 0.9, fold(p))), dark(TROU, 0.62), 0.9 * smooth(0.0, -0.8, fold(p))); c = mix(c, C('#8ba4b4'), 0.75 * smooth(0.13, 0.03, (p - V((sx * 0.265, -0.19, 0.36))).length))
+            r = p.z - 0.20 - 0.10 * nz(p, 9, 4) - 0.05 * sx                      # the damp climbs out of his shoes
+            c = mix(c, C('#c9cf9c'), 0.80 * smooth(0.045, 0.015, r)); return mix(c, C('#7f9c40'), 0.92 * smooth(0.015, -0.015, r) * (0.7 + 0.3 * smooth(-0.8, 0.8, fold(p))))
+        m.shade(L, trou); m.disp('l' + nm, lambda p, n, fold=fold: 0.028 * fold(p)); m.share['l' + nm] = 380; m.voxel['l' + nm] = 0.02
+        m.shade(m.torus((sx * 0.284, 0.022, 0.150), 0.160, 0.038, TROU, 'leg' + nm, rot=_rotm((0, 5 * sx, 0)), mat='cloth', n=13, m=4), lambda p: mix(mix(light(TROU, 0.35), C('#5f7c34'), 0.55 * smooth(-0.1, 0.4, nz(p, 9, 4))), dark(TROU, 0.5), smooth(0.142, 0.118, p.z)))      # turned up, once
+        kn = V((sx * 0.267, -0.184, 0.335)); KM = basis(V((0, -1, 0.10)), V((1, 0, 0))) @ _rotm((0, 0, 9 * sx))
+        if sx < 0:                                                             # one knee is patched with waistcoat
+            m.slab(kn + V((0, -0.004, 0)), (0.165, 0.150, 0.016), VEST, 'leg' + nm, rot=KM, bevel=0.006, sub=0, mat='cloth')
+            for q in range(8):
+                a_ = q * 45; e = KM @ V((0.078 * max(-1, min(1, 1.42 * math.cos(rad(a_)))), 0.070 * max(-1, min(1, 1.42 * math.sin(rad(a_)))), 0.006)); m.box(kn + e, (0.030, 0.009, 0.010), SHIRT, 'leg' + nm, rot=KM @ _rotm((0, 0, a_)), mat='cloth')
+        else:                                                                  # the other is through
+            m.shade(m.lathe([(0.066, -0.010), (0.046, 0.004), (0, -0.004)], DARK, 'leg' + nm, base=kn + V((0, -0.004, 0)), axis=(0, -1, 0.10), n=9, thr=180, mat='cloth'), lambda p, c=kn: mix(FL, C('#b9c8cc'), smooth(0.036, 0.060, (p - c).length)))
+            for q in range(5):
+                x_ = (q - 2) * 0.022; m.rope([kn + KM @ V((x_, 0.056, 0.004)), kn + KM @ V((x_ + 0.008 * (-1) ** q, 0.0, 0.016)), kn + KM @ V((x_ * 1.2, -0.060 - 0.012 * (q % 3), 0.010))], [0.004, 0.0055, 0.003], SHIRT, w='leg' + nm, mat='cloth', n=3, sub=1)
+        if sx < 0:                                                             # and something has moved in on the shin
+            for z_, r_, a_ in ((0.215, 0.080, -58), (0.275, 0.062, -50), (0.322, 0.044, -64)):
+                d_ = dirz(a_); c_ = V((-0.275, 0.03, z_)) + d_ * 0.150; m.shade(m.lathe([(0, -0.014), (r_ * 0.9, -0.004), (r_, 0.008), (r_ * 0.75, 0.020), (0, 0.026)], CAPL, 'leg' + nm, base=c_, axis=V((0, 0, 1)) - d_ * 0.12, n=10, thr=180, mat='mushroom_cap'), lambda p, c_=c_, r_=r_: mix(mix(CAPD, CAPL, smooth(0.35, 0.8, (p - c_).length / r_)), C('#fff0d0'), smooth(0.84, 0.98, (p - c_).length / r_)))
         o = V((sx * 0.30, 0, 0)); sh = [m.ell(o + V((0, 0.03, 0.09)), (0.125, 0.15, 0.095), SHOE, 'foot' + nm, fuse='o' + nm, mat='cloth'), m.ell(o + V((sx * 0.03, -0.19, 0.085)), (0.135, 0.17, 0.08), SHOE, 'foot' + nm, fuse='o' + nm, mat='cloth')]
-        m.shade(sh, lambda p: mix(dark(SHOE, 0.5), light(SHOE, 0.16), smooth(0.02, 0.16, p.z))); m.share['o' + nm] = 260; m.voxel['o' + nm] = 0.022
-        EY = ((V((0, 0.03, 0)), 0.125, 0.15), (V((sx * 0.03, -0.19, 0)), 0.135, 0.17)); oc = V((sx * 0.015, -0.085, 0)); NS = 20; ring_ = []      # a welted sole, cut to the boot
+        m.shade(sh, lambda p: mix(dark(SHOE, 0.5), light(SHOE, 0.16), smooth(0.02, 0.16, p.z))); m.share['o' + nm] = 230; m.voxel['o' + nm] = 0.022
+        EY = ((V((0, 0.03, 0)), 0.125, 0.15), (V((sx * 0.03, -0.19, 0)), 0.135, 0.17)); oc = V((sx * 0.015, -0.085, 0)); NS = 16; ring_ = []      # a welted sole, cut to the boot
         for q in range(NS):
             d = V((math.cos(math.tau * q / NS), math.sin(math.tau * q / NS), 0)); best = 0.0
             for c, ax_, ay in EY:
@@ -457,24 +485,33 @@ def boss_gillmaster_fenn(m):
     def roofp(u, v):                                                           # its roof is a cap of its own, scalloped where the gills end
         a = u * math.tau; r_ = lerps([(0, 0.040), (0.25, 0.12), (0.6, 0.235), (0.85, 0.300), (1.0, 0.318)], v); z = lerps([(0, -0.155), (0.25, -0.195), (0.6, -0.262), (0.85, -0.345), (1.0, -0.400)], v); s_ = abs(math.sin(a * 4)); r_ *= 1 + 0.10 * (s_ - 0.6) * smooth(0.55, 1, v); z += (0.055 * (1 - s_) ** 1.5) * smooth(0.7, 1, v)
         return LP + V((r_ * math.sin(a), -r_ * math.cos(a), z))
-    pc = m.sheet(roofp, 32, 5, 0.012, lambda u, v: mix(mix(CAP, CAPL, 0.55 * smooth(0.35, 0, v)), mix(CAPD, RIM, 0.75 if v > 0.95 else 0.0), smooth(0.45, 1.0, v)), mat='mushroom_cap', bone='lantern', closed=True); oneside(pc, lambda c, n: n.z > 0)
+    pc = m.sheet(roofp, 28, 5, 0.012, lambda u, v: mix(mix(CAP, CAPL, 0.55 * smooth(0.35, 0, v)), mix(CAPD, RIM, 0.75 if v > 0.95 else 0.0), smooth(0.45, 1.0, v)), mat='mushroom_cap', bone='lantern', closed=True); oneside(pc, lambda c, n: n.z > 0)
     ru_ = [LP + V((0, 0, -0.24))] + [roofp(i / 32, 0.96) - V((0, 0, 0.008)) for i in range(0, 32, 2)]      # and the dark of it underneath
     m.pieces.append(dict(v=ru_, f=[[0, 1 + i, 1 + (i + 1) % 16] for i in range(16)] if (ru_[1] - ru_[0]).cross(ru_[2] - ru_[0]).z < 0 else [[0, 1 + (i + 1) % 16, 1 + i] for i in range(16)], col=UGD, bone='lantern', mat='mushroom_cap', fuse=None, thr=180, tint=0.0, vc=[C('#6a8a30')] + [UG] * 16))
     for pc in m.pieces[np_:]:                                                 # everything that can see the light is lit by it
-        m.shade(pc, lambda p, c=pc['col']: (lambda k: mix(mix(c, dark(c, 0.55), 0.6 * smooth(0.30, 0.38, (p - LC).length) * smooth(0.0, -0.2, p.z - LC.z)), (0.72, 1.0, 0.20), k))(0.92 * smooth(0.345, 0.235, (p - LC).length)))
-    flare(m.lathe([(0.050, -0.215), (0.036, -0.12), (0.032, 0.02), (0.046, 0.14), (0.075, 0.20)], FLK, 'flame', base=LC, n=10, thr=180, mat='flare'), lambda p: mix((1.0, 1.0, 0.72), (0.70, 0.96, 0.24), smooth(0.06, 0.20, abs(p.z - LC.z))))      # a pale stem
-    for i in range(9):                                                        # and nine gills standing round it: dark at the root, alight along the edge
-        d = dirz(40 * i + 8); s_ = V((d.y, -d.x, 0)) * 0.0075; vs, fs, cs = [], [], []
-        for z, r1, e_ in ((-0.215, 0.085, 0.45), (-0.155, 0.165, 0.8), (-0.06, 0.205, 1.0), (0.05, 0.212, 1.0), (0.14, 0.200, 0.75), (0.205, 0.175, 0.35)):
-            b = LC + V((0, 0, z)); r0 = 0.030; rm = r0 + (r1 - r0) * 0.80; ce = mix((0.16, 0.42, 0.03), (0.84, 1.0, 0.30), e_); cm = mix((0.020, 0.09, 0.008), (0.10, 0.34, 0.022), e_); c0 = (0.008, 0.05, 0.006)
-            vs += [b + d * r0 + s_, b + d * rm + s_ * 0.9, b + d * r1, b + d * rm - s_ * 0.9, b + d * r0 - s_]; cs += [c0, cm, ce, cm, c0]
-        for j in range(5):
-            for q in range(4):
-                b = j * 5 + q; fs.append([b, b + 1, b + 6, b + 5])
-        m.pieces.append(dict(v=vs, f=fs, col=FLK, bone='flame', mat='flare', fuse=None, thr=180, tint=0.0, vc=cs))
+        m.shade(pc, lambda p, c=pc['col']: (lambda k: mix(mix(c, dark(c, 0.55), 0.6 * smooth(0.30, 0.38, (p - LC).length) * smooth(0.0, -0.2, p.z - LC.z)), (0.72, 1.0, 0.20), k))(0.42 * smooth(0.345, 0.235, (p - LC).length)))
+    # inside hangs a mushroom: a short pale stem, and gills that fan out of it to the edge of the roof, black between, the same as under his hat
+    flare(m.lathe([(0, -0.225), (0.062, -0.222), (0.058, -0.19), (0.040, -0.15), (0.044, -0.08)], FLK, 'flame', base=LC, n=10, thr=180, mat='flare'), lambda p: mix((0.62, 0.86, 0.22), (1.0, 1.0, 0.74), smooth(-0.20, -0.10, p.z - LC.z)))
+    TRUM = ((-0.135, 0.046), (-0.085, 0.066), (-0.015, 0.110), (0.065, 0.178), (0.145, 0.262)); NG = 18
+    pc = m.lathe([(r_, z_) for z_, r_ in TRUM], FLK, 'flame', base=LC, n=NG, thr=180, mat='flare'); flare(pc, lambda p: mix((0.030, 0.10, 0.012), (0.004, 0.022, 0.006), smooth(-0.12, 0.02, p.z - LC.z)))
+    for i in range(NG):
+        az = 360 / NG * (i + 0.5); d = dirz(az); s_ = V((d.y, -d.x, 0)); vs, fs, cs = [], [], []; long_ = i % 3 != 2
+        for j, (z_, r_) in enumerate(TRUM):
+            if j == 0 and not long_:
+                continue
+            f = j / 4; h_ = 0.014 + 0.030 * math.sin(math.pi * min(1, 0.15 + 0.75 * f)); w_ = 0.0060 + 0.0090 * f; o_ = V((0, 0, -0.55)) + d * 0.84; b = LC + V((0, 0, z_)) + d * (r_ * 0.985)
+            ce = mix((1.0, 1.0, 0.62), (0.52, 0.90, 0.13), smooth(0.05, 0.75, f)); cm = mix((0.05, 0.17, 0.02), (0.006, 0.03, 0.006), f)
+            vs += [b + s_ * w_ * 1.3, b + o_ * h_ + s_ * w_, b + o_ * h_ + s_ * w_, b + o_ * h_ - s_ * w_, b + o_ * h_ - s_ * w_, b - s_ * w_ * 1.3]; cs += [cm, cm, ce, ce, cm, cm]
+        for j in range(len(vs) // 6 - 1):
+            for q in (0, 2, 4):
+                b = j * 6 + q; fs.append([b, b + 1, b + 7, b + 6])
+        c0_ = (vs[fs[1][0]] + vs[fs[1][2]]) / 2; n_ = (vs[fs[1][1]] - vs[fs[1][0]]).cross(vs[fs[1][2]] - vs[fs[1][1]])
+        m.pieces.append(dict(v=vs, f=fs if n_.dot(d) > 0 else [q[::-1] for q in fs], col=FLK, bone='flame', mat='flare', fuse=None, thr=180, tint=0.0, vc=cs))
+    for q in range(6):                                                        # and it is dropping spores
+        a_ = q * 137; r_ = 0.10 + 0.035 * (q % 3); c_ = LC + dirz(a_) * r_ + V((0, 0, -0.10 - 0.045 * ((q * 2) % 5))); flare(m.ball(c_, 0.011 + 0.003 * (q % 2), FLK, 'lsp', mat='flare', sub=1), lambda p: (0.80, 1.0, 0.36))
     # ---- VOID
     gx = V((-0.24, -0.26, 0.93)).normalized(); SM = basis(gx, V((1, 0, 0)))
-    m.part('fenn_stamp', {'wood': (WOOD, 'paper'), 'brass': (BRASS, 'gold'), 'rubber': (RUB, 'paper')}, 'stamp', at=HRr, rot=SM, s=1.0, sub=0.17)
+    m.part('fenn_stamp', {'wood': (WOOD, 'paper'), 'brass': (BRASS, 'gold'), 'rubber': (RUB, 'paper')}, 'stamp', at=HRr, rot=SM, s=1.0, sub=0.13)
     m.text('VOID', HRr + SM @ V((0, 0, 0.888)), SM, 0.178, PAPER, 'stamp', mat='paper', font_w=3)
     for a, w in ((0, 0.252), (180, 0.252)):
         FM = SM @ _rotm((0, 0, a)) @ _rotm((90, 0, 0)); m.slab(HRr + SM @ _rotm((0, 0, a)) @ V((0, -0.268, 0.68)), (0.40, 0.13, 0.02), PAPER, 'stamp', rot=FM, bevel=0.01, sub=0, mat='paper'); m.text('NO RECEIPT', HRr + SM @ _rotm((0, 0, a)) @ V((0, -0.281, 0.68)), FM, 0.046, TAPE, 'stamp', mat='paper', font_w=2.2)
@@ -482,7 +519,7 @@ def boss_gillmaster_fenn(m):
     MF = lambda x, y: V((-0.30 + x, -1.10 + y, 0.012)); VC = (0.62, 1.0, 0.14); m.text('VOID', MF(0, 0), Matrix.Identity(3), 0.235, FLK, 'mark', mat='flare', font_w=3.2); flare(m.pieces[-1], lambda p: VC)
     for (x0, y0, x1, y1) in ((-0.42, 0.20, 0.42, 0.235), (-0.42, -0.235, 0.42, -0.20), (-0.42, -0.20, -0.385, 0.20), (0.385, -0.20, 0.42, 0.20)):
         m.pieces.append(dict(v=[MF(x0, y0), MF(x1, y0), MF(x1, y1), MF(x0, y1)], f=[[0, 1, 2, 3]], col=FLK, bone='mark', mat='flare', fuse=None, thr=40, tint=0.0, vc=[VC] * 4))
-    drops(m, ('spA', 'spB', 'spC'), GLOW, 5, (0, 0.05, -1.1 + 1.3), 0.85, 1.35, 0.0, 1.9, 0.026, 4)
+    drops(m, ('spA', 'spB', 'spC'), GLOW, 4, (0, 0.05, -1.1 + 1.3), 0.85, 1.35, 0.0, 1.9, 0.026, 4, seg_=7)
     for pc in m.pieces:                                                       # spores: bright side up
         if pc['mat'] == 'glow':
             c = sum((v for v in pc['v']), V((0, 0, 0))) / len(pc['v']); pc['mat'] = 'flare'; pc['col'] = FLK; flare(pc, lambda p, c=c: mix((0.22, 0.48, 0.04), GL0, smooth(-0.02, 0.03, p.z - c.z)))
@@ -493,10 +530,12 @@ def boss_gillmaster_fenn(m):
     FACE_ = SM @ V((0, 0, 0.888)); GRIP = HRr - WR[-1]
     def stamp(p, F, axis, x, k):                                              # puts the rubber face of the stamp at F, looking along axis, and the arm where that needs it
         R = basis(V(axis), V(x)) @ SM.transposed(); reach(m, p, 'R', V(F) - R @ (GRIP + FACE_), k, pole=(-1, 0.4, 0.2)); orient(m, p, 'handR', R, k); unwring(m, p, 'R')
+    def low(p, dx=0.0, dy=0.0, dz=0.0, lean=0.0, turn=0.0, k=1.0):            # at rest: out beside him, the head of it no higher than his shoulder, so that nothing stands before the hat
+        carry(p, (-1.12 + dx, -0.36 + dy, 0.82 + dz), V((-0.40, -0.16 + lean, 0.90)).normalized(), (1, turn, 0), k)
     def brim(amp, f=1, up=0.0, ph=0.0):
         return lambda t: {'br' + nm: P(rot=lift(az, up + amp * sn(t * f, ph + 0.15 * i))) for i, (nm, az) in enumerate(BR)}
     def spores(t, s=1.0, rise=0.0, spin=1.0):
-        return {nm: P(loc=(0, 0, 0.14 * sn(t, k / 3) + rise * (1, 0.7, 1.3)[k]), rot=(0, 0, (40, -40, 40)[k] * spin * t), s=s) for k, nm in enumerate(('spA', 'spB', 'spC'))}
+        return {**{nm: P(loc=(0, 0, 0.14 * sn(t, k / 3) + rise * (1, 0.7, 1.3)[k]), rot=(0, 0, (40, -40, 40)[k] * spin * t), s=s) for k, nm in enumerate(('spA', 'spB', 'spC'))}, 'lsp': P(loc=(0, 0, 0.09 - 0.16 * (t % 1.0)), rot=(0, 0, 50 * (t % 1.0)), s=max(0.001, math.sin(math.pi * (t % 1.0)) ** 0.5))}
     small = lambda f: lambda t: merge(f(t), {'mark': P(s=0.001)})             # the mark is only there when the stamp has been
     def hat(a, b, c=0.0):                                                      # the point of the hat always arrives late
         return {'cap': P(rot=(a, c, 0)), 'tip1': P(rot=(b, c * 1.4, 0)), 'tip2': P(rot=(b * 1.3, c * 1.8, 0)), 'ptag': P(rot=(b * 2.2, c * 3, 0))}
@@ -504,13 +543,12 @@ def boss_gillmaster_fenn(m):
     def hang(p, rx=0.0, ry=0.0, k=1.0):
         orient(m, p, 'lantern', _rotm((rx, ry, 0)), k); return p
 
-    def idle(t):                                                               # breathes, checks the stamp, sighs, looks for the queue
+    def idle(t, bang=0.0):                                                     # breathes, checks the stamp, sighs, looks for the queue
         br = sn(t); bl = bump(t, 0.20, 0.225, 0.26) + bump(t, 0.70, 0.725, 0.76); look = seg(t, 0.34, 0.42) * (1 - seg(t, 0.58, 0.66)); sigh = bump(t, 0.70, 0.80, 0.98)
         p = {'body': P(loc=(0.02 * sn(t, 0.2), 0, 0.008 * br), rot=(1.0 * br, 1.8 * sn(t, 0.2), 0)), 'belly': P(loc=(0, -0.012 * sn(t, -0.08), 0), s=(1 + 0.022 * sn(t, -0.05), 1 + 0.03 * sn(t, -0.05), 1)), 'chest': P(rot=(1.6 * sn(t, 0.05) + 4 * sigh, -1.2 * sn(t, 0.2), 3 * look), s=(1 + 0.014 * br, 1 + 0.014 * br, 1 + 0.010 * br)),
              'head': P(rot=(-5 + 2.5 * sn(t, 0.08) + 6 * sigh, 6 * look, -20 * look + 3 * sn(t, 0.4))), 'jaw': P(rot=(2 * sn(t, 0.15) + 9 * sigh, 0, 0)), 'tash': P(rot=(-7 * sigh, 3 * sn(t * 2), 0)), 'lidL': P(rot=(34 * bl, 0, 0)), 'lidR': P(rot=(52 * bl - 8 * look, 0, 0)), 'eyeR': P(s=1 + 0.08 * look),
-             'armL': P(rot=(3 * sn(t, 0.3), -2.5 * br, 0)), 'foreL': P(rot=(3 * sn(t, 0.35), 0, 0)), 'handL': P(rot=(-6 * sn(t, 0.32), 0, 0)), 'lantern': P(rot=(4 * sn(t, 0.1), 6 * sn(t, 0.4), 0)), 'flame': P(s=1 + 0.06 * sn(t * 2)),
-             'armR': P(rot=(2.5 * sn(t, 0.55), 2 * br, 0)), 'foreR': P(rot=(3 * sn(t, 0.6) - 7 * look, 0, 0)), 'handR': P(rot=(5 * look, 3 * sn(t, 0.7), 14 * look))}
-        hang(p, 3 * sn(t, 0.1), 5 * sn(t, 0.4))
+             'armL': P(rot=(3 * sn(t, 0.3), -2.5 * br, 0)), 'foreL': P(rot=(3 * sn(t, 0.35), 0, 0)), 'handL': P(rot=(-6 * sn(t, 0.32), 0, 0)), 'lantern': P(rot=(4 * sn(t, 0.1), 6 * sn(t, 0.4), 0)), 'flame': P(s=1 + 0.06 * sn(t * 2))}
+        low(p, 0.015 * sn(t, 0.55), -0.05 * look - 0.05 * bang, 0.012 * br + 0.05 * look + 0.13 * bang, 0.05 * sn(t, 0.6) - 0.16 * look - 0.25 * bang, 0.25 * look); hang(p, 3 * sn(t, 0.1), 5 * sn(t, 0.4))
         return merge(p, hat(1.2 * sn(t, -0.05), 4 * sn(t, -0.15) + 5 * sigh, 1.6 * sn(t, 0.1)), brim(2.4)(t), spores(t))
 
     WALK = 4.4 / 1.12; WF_ = 14                                               # metres a second over the floor in the model's own size; the clip is WF_ frames long
@@ -542,6 +580,7 @@ def boss_gillmaster_fenn(m):
              'armR': P(rot=(-96 * w, -26 * w, 0)), 'foreR': P(rot=(-34 * w, 0, 0)), 'handR': P(rot=(-22 * w, 0, 0)), 'armL': P(rot=(0, 10 * w - 26 * k, 26 * w + 10 * k)), 'foreL': P(rot=(0, -10 * k, 0)), 'flame': P(s=1 + 0.30 * f),
              'legL': P(rot=(-16 * k, 0, 0)), 'legR': P(rot=(14 * k, 0, 0)), 'mark': P(s=max(0.001, seg(t, 0.40, 0.445) * (1 + 0.25 * bump(t, 0.42, 0.46, 0.56)) * (1 - seg(t, 0.86, 1.0))))}
         hang(p, -16 * w + 10 * k * sn(t * 3), 14 * j)
+        low(p, k=max(1 - seg(t, 0.0, 0.16), seg(t, 0.86, 1.0)))
         stamp(p, (-0.30, -1.10, 0.03 + 0.05 * bump(t, 0.47, 0.50, 0.54)), (0, 0, -1), (0.94, 0.34, 0), st)
         stamp(p, (-0.62, -1.15, 1.30), (-0.05, -0.80, 0.60), (1, 0, 0), show * (1 - st))      # and up again so you can read it
         return merge(p, hat(-4 * w - 6 * k, -14 * w + 30 * j, 0), {'br' + nm: P(rot=lift(az, 10 * w - 12 * j + (10 * k if nm == 'F' else 0))) for nm, az in BR}, spores(0, 1 + 0.6 * j, 0.25 * j, 0))
@@ -550,30 +589,31 @@ def boss_gillmaster_fenn(m):
         k = bump(t, 0.0, 0.22, 1.0); r = sn(t * 3) * (1 - t)
         p = {'hips': P(loc=(0, 0.07 * k, -0.03 * k)), 'body': P(loc=(0, 0.08 * k, 0), rot=(-13 * k, 3 * r, 9 * k), s=(1 + 0.05 * k, 1 + 0.05 * k, 1 - 0.06 * k)), 'belly': P(loc=(0, 0.02 * r, 0.05 * r), s=(1 + 0.10 * k, 1 - 0.10 * k, 1 + 0.04 * r)), 'chest': P(rot=(-6 * k, 0, 0)), 'head': P(rot=(12 * k, 9 * k, 6 * r), s=(1 + 0.05 * k, 1, 1 - 0.07 * k)), 'jaw': P(rot=(22 * k, 0, 0)), 'tash': P(rot=(-34 * k, 0, 0), s=(1 + 0.30 * k, 1 + 0.15 * k, 1 + 0.05 * k)), 'lidL': P(rot=(34 * k, 0, 0)), 'lidR': P(rot=(-10 * k, 0, 0)), 'eyeR': P(s=1 + 0.25 * k),
              'legL': P(rot=(-20 * k, 0, 0)), 'footL': P(rot=(-16 * k, 0, 0)), 'armL': P(rot=(0, -26 * k, 10 * k)), 'armR': P(rot=(-14 * k, 20 * k, 0)), 'flame': P(s=1 - 0.4 * k), 'mark': P(s=0.001)}
-        hang(p, 24 * k, 16 * r)
+        low(p, -0.06 * k, 0.05 * k, 0.12 * k, 0.0, 0.0); hang(p, 24 * k, 16 * r)
         c = {'cap': P(loc=(0, -0.03 * k, -0.13 * k), rot=(6 * k, -7 * k, 0), s=(1 + 0.10 * k, 1 + 0.10 * k, 1 - 0.24 * k)), 'tip1': P(rot=(30 * k - 12 * r, -8 * k, 0)), 'tip2': P(rot=(30 * k - 16 * r, -10 * k, 0)), 'ptag': P(rot=(50 * r, -20 * k, 0))}
         return merge(p, c, {'br' + nm: P(rot=lift(az, -16 * k + 16 * r + (16 * k if nm == 'F' else 0))) for nm, az in BR}, spores(0, 1, 0.12 * k, 0))
 
     def cast(t):                                                               # the lantern goes up, the gills come on, everybody gets sleepy
         sh = sn(t * 4); q = sn(t)
         p = {'body': P(loc=(0, 0, 0.012 * q), rot=(-6 + 1.5 * q, -3, 6 + 3 * q)), 'belly': P(s=(1.04 + 0.03 * sn(t * 2), 1.04 + 0.03 * sn(t * 2), 1)), 'chest': P(rot=(-8 + 2 * q, -4, 8)), 'head': P(rot=(-13 + 3 * sn(t * 2), 6 * q, 8)), 'jaw': P(rot=(16 + 7 * sn(t * 3), 0, 0)), 'tash': P(rot=(-12 + 5 * sn(t * 3), 0, 0)), 'lidL': P(rot=(-30, 0, 0)), 'lidR': P(rot=(-16, 0, 0)), 'eyeL': P(s=1.22 + 0.06 * sh), 'eyeR': P(s=1.22 + 0.06 * sh),
-             'flame': P(s=1.32 + 0.09 * sh), 'armR': P(rot=(-8 - 4 * q, 16, 0)), 'foreR': P(rot=(-8 - 5 * q, 0, 0)), 'handR': P(rot=(0, -10, 10 * q))}
-        reach(m, p, 'L', V((0.92 + 0.05 * q, -0.86, 1.86 + 0.05 * sn(t * 2))), 1, pole=(1, 0.2, -0.6)); hang(p, 10 * sn(t * 2, 0.2), 12 * sn(t * 2))
+             'flame': P(s=1.32 + 0.09 * sh)}
+        low(p, -0.02, 0.02 * q, 0.03 * q, 0.06 * q); reach(m, p, 'L', V((0.92 + 0.05 * q, -0.86, 1.86 + 0.05 * sn(t * 2))), 1, pole=(1, 0.2, -0.6)); hang(p, 10 * sn(t * 2, 0.2), 12 * sn(t * 2))
         return merge(p, hat(2 * sn(t * 2), -10 + 8 * sn(t * 2, -0.15), 4 * q), brim(5, 2, 10)(t), spores(t, 1.45, 0.30, 1.0))
 
     def rage(t):
         sh = sn(t * 5)
-        return merge(idle(t), {'body': P(rot=(5, 1.4 * sh, 0)), 'chest': P(rot=(4, 0, 0)), 'jaw': P(rot=(12 + 6 * sh, 0, 0)), 'lidL': P(rot=(-34, 0, 0)), 'lidR': P(rot=(-14, 0, 0)), 'eyeL': P(s=1.3), 'eyeR': P(s=1.15), 'flame': P(s=1.25 + 0.08 * sh), 'handR': P(rot=(14 * abs(sn(t * 2)), 0, 0)), 'foreR': P(rot=(16 * abs(sn(t * 2)), 0, 0))}, brim(3, 5, 6)(t), spores(0, 1.5, 0.12, 0))
+        return merge(idle(t, abs(sn(t * 2))), {'body': P(rot=(5, 1.4 * sh, 0)), 'chest': P(rot=(4, 0, 0)), 'jaw': P(rot=(12 + 6 * sh, 0, 0)), 'lidL': P(rot=(-34, 0, 0)), 'lidR': P(rot=(-14, 0, 0)), 'eyeL': P(s=1.3), 'eyeR': P(s=1.15), 'flame': P(s=1.25 + 0.08 * sh)}, brim(3, 5, 6)(t), spores(0, 1.5, 0.12, 0))
 
     def death(t):                                                              # his legs give up first. He sits down, leans back against his own hat, and the stamp comes to rest face up on whoever is next
         g = bump(t, 0.0, 0.09, 0.24); d = seg(t, 0.14, 0.36) ** 1.6; a = seg(t, 0.32, 0.58); j = bump(t, 0.35, 0.40, 0.50); j2 = bump(t, 0.56, 0.61, 0.72); jj = sn(t * 6) * smooth(0.36, 0.42, t) * (1 - smooth(0.45, 0.80, t)); out = seg(t, 0.45, 0.88); up = seg(t, 0.1, 0.95); lt = seg(t, 0.55, 0.76)
         p = {'hips': P(loc=(0, 0.06 * d + 0.12 * a, -0.18 * d - 0.04 * a), rot=(8 * g - 8 * d - 44 * a, 13 * a, -6 * a)), 'body': P(rot=(-8 * g + 6 * d * (1 - a) + 3 * a, 0, 0), s=(1 + 0.08 * j + 0.03 * a, 1 + 0.04 * j, 1 - 0.12 * j)), 'belly': P(loc=(0, -0.02 * a, 0.06 * jj), s=(1 + 0.09 * a + 0.05 * jj, 1 + 0.08 * a, 1 + 0.05 * jj)), 'chest': P(rot=(-8 * g + 8 * d + 6 * a, 0, 0)), 'head': P(rot=(-6 * g + 10 * j - 6 * j2, 0, 0)), 'jaw': P(rot=(26 * g + 16 * a, 0, 0)), 'tash': P(rot=(-20 * g - 10 * a, 0, 0)),
              'lidL': P(rot=(-30 * g + 62 * out, 0, 0)), 'lidR': P(rot=(-20 * g + 44 * out, 0, 0)), 'eyeL': P(s=1 + 0.3 * g - 0.1 * out), 'eyeR': P(s=1 + 0.3 * g - 0.1 * out),
-             'armL': P(rot=(-50 * g, -30 * g, 0)), 'foreL': P(rot=(-20 * g, 0, 0)), 'armR': P(rot=(-60 * g, 30 * g, 0)), 'foreR': P(rot=(-20 * g, 0, 0)), 'flame': P(s=max(0.03, 1 + 0.4 * g - 0.94 * out + 0.25 * bump(t, 0.72, 0.76, 0.80))), 'mark': P(s=0.001),
+             'armL': P(rot=(-50 * g, -30 * g, 0)), 'foreL': P(rot=(-20 * g, 0, 0)), 'armR': P(rot=(-60 * g, 30 * g, 0)), 'foreR': P(rot=(-20 * g, 0, 0)), 'flame': P(s=max(0.03, 1 + 0.4 * g - 0.36 * out + 0.25 * bump(t, 0.72, 0.76, 0.80))), 'mark': P(s=0.001),
              'spA': P(loc=(0, 0.2 * up, 1.2 * up), rot=(0, 0, 60 * up), s=max(0.01, (1 + 1.6 * g) * (1 - seg(t, 0.55, 1.0)))), 'spB': P(loc=(0, 0.2 * up, 1.6 * up), rot=(0, 0, -50 * up), s=max(0.01, (1 + 1.6 * g) * (1 - seg(t, 0.5, 0.9)))), 'spC': P(loc=(0, 0.2 * up, 0.8 * up), rot=(0, 0, 40 * up), s=max(0.01, (1 + 1.6 * g) * (1 - seg(t, 0.6, 1.0))))}
         for nm, z in (('L', 16), ('R', -22)):                                 # legs straight out in front, toes up
             orient(m, p, 'leg' + nm, _rotm((-80, 0, z)), d); orient(m, p, 'foot' + nm, _rotm((-70 - 8 * jj, 0, z * 1.8)), d)
         orient(m, p, 'head', _rotm((-16, 16, 10)), a)
+        low(p, k=1 - seg(t, 0.0, 0.12))
         stamp(p, (-1.16, -0.92, 0.36), (-0.10, -0.92, 0.40), (1, 0.05, 0), a)
         reach(m, p, 'L', V((1.02, -0.05, 0.42)), a, pole=(1, 0.5, -0.4)); orient(m, p, 'handL', _rotm((0, 40, 20)), a); orient(m, p, 'lantern', basis(V((-0.35, 0.90, 0.22)), V((1, 0.4, 0))), a)
         c = {'cap': P(loc=(0, -0.05 * lt, -0.06 * lt + 0.14 * bump(t, 0.40, 0.52, 0.64)), rot=(-8 * g - 8 * d + 15 * lt, 0, 5 * lt), s=(1, 1, 1 - 0.10 * lt)), 'tip1': P(rot=(-20 * g + 26 * a + 10 * j2, 10 * a, 0)), 'tip2': P(rot=(-20 * g + 30 * a, 14 * a, 0)), 'ptag': P(rot=(30 * a, 0, 0))}
