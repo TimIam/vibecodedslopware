@@ -322,7 +322,7 @@ def boss_rimejaw(m):
     m.bone('ruffL', (0.55, -0.35, 1.7), 'ruff'); m.bone('ruffR', (-0.55, -0.35, 1.7), 'ruff'); m.bone('rtL', (0.92, -0.36, 1.36), 'ruffL'); m.bone('rtR', (-0.92, -0.36, 1.36), 'ruffR')      # each side's great locks, and their hanging ends
     m.bone('tong', V((0, -1.32, 0.99)) + FW, 'jaw')
     for sx, s_ in ((1, 'L'), (-1, 'R')): m.bone('wh' + s_, HD + V((sx * 0.24, -0.6, -0.07)), 'head')      # whiskers
-    m.bone('bibg', (0, -0.86, 1.3), 'neck')                                    # the light of the throat on his chest
+    m.bone('bibg', (0, -0.86, 1.3), 'chest')                                    # the light of the throat on his chest
     MT = V((0, -1.5, 1.1)) + FW; BD = V((0, -1, -0.5)).normalized()           # the mouth, and the way it breathes
     for k in range(6): m.bone('br%d' % k, MT, 'head')
     for k in range(2): m.bone('cn%d' % k, MT, 'head')
@@ -459,7 +459,7 @@ def boss_rimejaw(m):
         pc['v'] = vs_; pc['vc'] = vc_
         for u, L, r_ in ((0.62, 0.1, 0.026), (0.8, 0.2, 0.034), (0.95, 0.13, 0.026)): icicle(m, bw(u) + V((0, -0.03, -0.04)), (sx * 0.12, -0.1, -1), L, r_, 'brow' + s_, SNOW, C('#8fd0f2'), n=5, mat=I_)
         for u, L, dx in ((0.3, 0.09, -0.3), (0.52, 0.14, 0.3)): crystalish(m, bw(u) + V((0, 0.01, 0.035)), (sx * dx, -0.25, 1), L, 0.042, 'brow' + s_, C('#a9c4dc'), C('#e3eef6'), C('#ffffff'), I_, 4)      # two plates of it still stand up
-        for u, d in ((0.0, (-0.5, -0.5, 0.35)), (0.06, (-0.1, -0.5, 0.8)), (0.97, (1, 0.1, 0.35)), (1.0, (0.9, 0.35, -0.1)), (0.9, (0.6, 0.2, 0.8))): d = V((sx * d[0], d[1], d[2])).normalized(); c = bw(u); m.cone(c, c + d * rb.uniform(0.11, 0.16), 0.034, 0.0, C('#4a5262'), 'brow' + s_, n=4, mat=H_)
+        for u, d in ((0.0, (-0.5, -0.5, 0.35)), (0.06, (-0.1, -0.5, 0.8)), (0.97, (1, 0.1, 0.35)), (1.0, (0.9, 0.35, -0.1)), (0.9, (0.6, 0.2, 0.8))): d = V((sx * d[0], d[1], d[2])).normalized(); c = bw(u); m.cone(c, c + d * rb.uniform(0.11, 0.16), 0.034, 0.0, C('#98a3b2'), 'brow' + s_, n=4, mat=H_)
     rnd = random.Random(11)                                                    # icicles off the lip: a frozen walrus moustache
     for sx in (1, -1):
         for i in range(8):
@@ -490,7 +490,7 @@ def boss_rimejaw(m):
         sk = skins['hide']; vs_, f_ = [], []; nu, nv = 8, 6; al = {}; key = lambda c: (round(c[0], 4), round(c[1], 4), round(c[2], 4))
         for j in range(nv + 1):
             for i in range(nu + 1):
-                x, y = (i / nu - 0.5) * 0.84, -1.22 + 0.86 * j / nv; hit, n, _, _ = sk.cast((x, y, 0.1), (0, 0, 1)); q = hit + n * 0.02; vs_.append(q); al[key(q)] = 0.5 * max(0.0, 1 - (x / 0.42) ** 2) * max(0.0, 1 - (j / nv * 2 - 0.8) ** 2 / 1.44) ** 1.2 * (0 if i in (0, nu) or j in (0, nv) else 1)
+                x, y = (i / nu - 0.5) * 0.92, -1.22 + 1.12 * j / nv; hit, n, _, _ = sk.cast((x, y, 0.1), (0, 0, 1)); q = hit + n * 0.045; vs_.append(q); al[key(q)] = 0.36 * max(0.0, 1 - (x / 0.46) ** 2) ** 1.6 * max(0.0, 1 - (j / nv * 2 - 0.8) ** 2 / 1.44) ** 1.2 * (0 if i in (0, nu) or j in (0, nv) else 1)
         for j in range(nv):
             for i in range(nu): o = j * (nu + 1) + i; f_.append([o, o + nu + 1, o + nu + 2, o + 1])
         a, b_, c_ = (vs_[i] for i in f_[20][:3])
@@ -564,7 +564,7 @@ def boss_rimejaw(m):
         with m.st(aok=0.0): lolly(m, Fr(a.p(0, -0.02, 0.06), a.R), 1.5, C('#ff3f6a'), C('#ffe9f0'), nm) if sx > 0 else peas(m, Fr(a.p(0, 0.0, 0.08), a.R), 1.05, nm)
         slab(nm, *q_, 'chest', 40 + sx, -sx, 'gl%d' % (4 + (sx < 0)), 0.2, core=0.7)
     A = slab('slA', *SH['A'], 'chest', 3, -1, 'gl0', 0.14, core=0.85)
-    with m.st(aok=0.0): turkey(m, Fr(A.p(-0.04, -0.03, 0.04), A.R @ Euler((0.4, 0.3, 0.5)).to_matrix()), 1.28, 'slA', C('#ffa050'))
+    with m.st(aok=0.0): turkey(m, Fr(A.p(-0.02, -0.02, -0.03), A.R @ Euler((0.4, 0.3, 0.5)).to_matrix()), 1.08, 'slA', C('#ffa050'))
     # somebody's whole trolley, nose down in the biggest one, with the shopping still in it: plain steel, the ice alone makes it blue
     CZ = 0.1; m.bones['cart'] = (B.p(0.02, 0, CZ), 'slB'); cy = V((0.26, 0.1, 0.96)).normalized(); cz = V((0, -1, 0.1)); cz = (cz - cy * cz.dot(cy)).normalized(); cf = Fr(B.p(0.02, 0.04, CZ), B.R @ Matrix((cy.cross(cz), cy, cz)).transposed())      # the open top of it turned to the front
     with m.st(aok=0.0):
@@ -712,7 +712,7 @@ def boss_rimejaw(m):
     KN = {'body': T(0, -0.06, -0.06, 15, 0, 0), 'chest': R(12, 0, 0), 'neck': R(-6, 0, 0), 'head': R(-18, 10, 8), 'jaw': R(22, 0, 0), '@FL': T(0.16, 0.0, 0, 0, 0, 14), '@FR': T(-0.3, -0.1, 0, 0, 0, -22), 'tail': R(30, 0, 0)}
     # over he goes, right onto his side, belly and pads to the room: cheek on the floor, the upper arm limp across the chest
     # the head has come to rest on the tusks, tipped half over, so what one sees is a shut eye, a slack jaw and the tongue in the snow
-    FL_ = {'body': T(0.2, 0.0, -0.06, 2, 64, 5), 'chest': R(2, 3, -4), 'neck': P(loc=(0.06, 0, 0), rot=(15, -12, 12)), 'head': P(loc=(0.04, 0, 0), rot=(6, -14, 8)), 'jaw': R(15, 4, 8), 'tong': P(loc=(0.05, -0.26, 0.03), rot=(14, 0, 18), s=1.12), 'whL': R(0, 14, 62), 'whR': R(0, -14, -62), 'tail': R(-8, -34, 12), 'fluke': R(6, -26, 14), 'ruffL': P(rot=(0, 26, 0), s=(0.5, 1, 0.9)), 'ruffR': P(rot=(4, -26, 0), s=(0.95, 1, 1)), 'rtR': R(0, -46, 0), 'ruffn': R(4, -14, 0), 'belly': P(loc=(0.05, 0, -0.03), s=(1.06, 1, 1)), 'browL': R(-8, 0, 0), 'browR': R(-8, 0, 0), **{'cl' + nm: R(48, 0, 0) for nm in QUAD},
+    FL_ = {'body': T(0.2, 0.0, -0.06, 2, 64, 5), 'chest': R(2, 3, -4), 'neck': P(loc=(0.06, 0, 0), rot=(15, -12, 12)), 'head': P(loc=(0.04, 0, 0), rot=(6, -14, 8)), 'jaw': R(15, 4, 8), 'tong': P(loc=(0.05, -0.26, 0.03), rot=(14, 0, 18), s=1.12), 'whL': R(0, 14, 62), 'whR': R(0, -14, -62), 'tail': R(-8, -34, 12), 'fluke': R(6, -26, 14), 'ruffL': P(rot=(0, 26, 0), s=(0.5, 1, 0.9)), 'ruffR': P(rot=(4, -26, 0), s=(0.95, 1, 1)), 'rtR': R(0, -46, 0), 'ruffn': R(4, -14, 0), 'belly': P(loc=(0.05, 0, -0.03), s=(1.06, 1, 1)), 'browL': R(-8, 0, 0), 'browR': R(-8, 0, 0), **{'cl' + nm: R(72, 0, 0) for nm in QUAD},
            '@FL': T(0.35, -0.85, 0.02, -8, 88, 30), '@FR': T(0.05, -0.5, 0.0, 30, 84, 34), '@HL': T(0.2, -0.45, 0.0, -10, 88, 14), '@HR': T(-0.1, -0.35, 0.06, 24, 80, 12)}
     def death(t):
         p = seq(t, [(0, {}), (0.08, {'body': T(0, 0.08, 0.02, -5, 0, 0), 'neck': R(-16, 0, 0), 'head': R(-10, 0, 0), 'jaw': R(38, 0, 0)}, 'o'), (0.25, KN, 'I'), (0.31, {**KN, 'body': T(0, -0.06, -0.02, 13, 0, 0)}, 'o'), (0.49, FL_, 'I'), (0.545, {**FL_, 'body': T(0.2, 0, 0.0, 2, 58, 5), 'head': P(loc=(0.04, 0, 0), rot=(0, -10, 8))}, 'o'), (0.61, FL_, 'I'), (0.84, FL_), (0.9, {**FL_, 'belly': P(loc=(0.05, 0, -0.03), s=(0.98, 1, 0.93)), 'jaw': R(19, 4, 8)}, 's'), (1, {**FL_, 'belly': P(loc=(0.05, 0, -0.03), s=(1, 1, 0.95))})])
@@ -726,7 +726,7 @@ def boss_rimejaw(m):
         if u > 0:
             p['cart'] = P(); a = _wm(m, p, 'cart').translation; w = V((1.0, -3.3, 0.31)); q = a.lerp(w, u); put(m, p, 'cart', (q.x + 0.12 * v, q.y - 0.06 * v, a.z + (w.z - a.z) * u * u + 3.0 * u * (1 - u) + 0.1 * math.sin(math.pi * min(1, v * 1.4)) * (v < 0.72)), (-90 * u, -360 * u * u, 34 * u + 14 * v), 1.0)
         o = max(0.0, min(1.0, (t - 0.74) / 0.12)); a = _wm(m, p, 'slL'); g_ = V((2.35, -0.35, 0.27)); q = a.translation.lerp(g_, o ** 1.3)      # one last slab lets go, slides down him and lies there
-        if o > 0: put(m, p, 'slL', (q.x + 0.1 * seg(t, 0.86, 0.93), q.y, a.translation.z + (g_.z - a.translation.z) * o * o), (0, 90, 14), o ** 0.7)
+        if o > 0: put(m, p, 'slL', (q.x + 0.1 * seg(t, 0.86, 0.93), q.y, a.translation.z + (g_.z - a.translation.z) * o * o), (-80, 0, 194), o ** 0.7)      # face up, its foot turned away
         f = max(0.0, min(1.0, (t - 0.83) / 0.17))                               # and one last breath
         if 0 < f < 1:
             for i in range(3): p['br%d' % i] = P(loc=(0.05 * i, -0.16 - (0.5 + 0.22 * i) * f ** 0.6, 0.1 * i * f - 0.06), rot=(40 * f, 90 * i, 0), s=max(0.02, (3 + 9 * f) * math.sin(math.pi * f ** 0.7)))
@@ -927,7 +927,7 @@ def boss_sister_slush(m):
             for i in range(NC_ * 2 + 1):
                 u = (i % (NC_ * 2)) / (NC_ * 2); on = math.sin(math.tau * u * 7 + 2.1 * q) + 0.8 * math.sin(math.tau * u * 17 + q) > -0.75 and i < NC_ * 2
                 if on: a_ = layer(math.floor(u * NC_) / NC_, 0.98); b__ = layer(math.ceil(u * NC_) / NC_ % 1, 0.98); p_ = a_.lerp(b__, 0.5 if i % 2 else 0); run_.append(p_ + V((p_.x, p_.y, 0)).normalized() * 0.012 + V((0, 0, 0.012)))
-                elif len(run_) > 2: pc = m.tube(run_, [0.006] + [0.026 + 0.008 * math.sin(3 * k) for k in range(len(run_) - 2)] + [0.006], C('#dff4ff'), 'body', fuse=None, mat=GLASS, n=3, sub=1); pc['w'] = [w_hab(v) for v in pc['v']]; clear(m, pc, 0.95, 1.7); run_ = []
+                elif len(run_) > 2: pc = m.tube(run_, [0.006] + [0.034 + 0.01 * math.sin(3 * k) for k in range(len(run_) - 2)] + [0.006], C('#dff4ff'), 'body', fuse=None, mat=GLASS, n=3, sub=1); pc['w'] = [w_hab(v) for v in pc['v']]; clear(m, pc, 0.95, 2.2); run_ = []
                 else: run_ = []
         for j in range(n_): a = math.tau * (j + fk_[q][j][1] - ph) / n_; u = round(a / math.tau * NC_) / NC_ % 1; LB.append((layer(u, 0.98), a, q))
     for p, a_, q in LB[:17:2]: pc = icicle(m, p + V((-0.05 * math.cos(a_), -0.05 * math.sin(a_), 0.0)), (0.1 * math.cos(a_), 0.1 * math.sin(a_), -1), 0.22, 0.045, 'body', C('#3f9cf0'), ICEL, n=4); pc['w'] = [w_hab(p)] * len(pc['v'])
