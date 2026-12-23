@@ -3300,6 +3300,19 @@ window.SLOPWARE = {
      "note": "OBS-style camera overlay"
     }
    ]
+  },
+  "snowbodys-safe": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-22T18:40:00-07:00",
+     "note": "an online snowball war, eight against eight"
+    }
+   ]
   }
  }
 };
