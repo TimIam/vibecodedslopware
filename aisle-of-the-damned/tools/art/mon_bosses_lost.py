@@ -854,13 +854,13 @@ def trunk(m, c, size, rot, col, bone):
     return F
 
 
-def case(m, c, size, rot, col, bone, strap=None, trim=C('#e9b84a'), stick=(), handle=True, seam=True):
+def case(m, c, size, rot, col, bone, strap=None, trim=C('#e9b84a'), stick=(), handle=True, seam=True, ck=None):
     """A suitcase: w wide, d deep (thin), h high, the handle on top (+z), the face at -y."""
     F = Fr(c, rot); w, d, h = size; dk = dark(col, 0.45); bx = lambda p, s, cc, mat='srfw_leather', **k: m.bx(F.p(*p), s, cc, bone, rot=F.R, mat=mat, **k)
     bx((0, 0, 0), (w, d, h), col, bevel=min(w, d, h) * 0.12, edge=1.3, vc=lambda v: mix(dark(col, 0.68), light(col, 0.06), min(1, max(0, 0.5 + (F.R.transposed() @ (v - V(c))).z / h))))
     if seam:
         bx((0, d * 0.10, 0), (w + 0.022, 0.05, h + 0.022), dk, bevel=0)
-    X_, Y_, Z_ = F.d(1), F.d(0, 1), F.d(0, 0, 1); k = min(w, d, h) * 0.26
+    X_, Y_, Z_ = F.d(1), F.d(0, 1), F.d(0, 0, 1); k = ck or min(w, d, h) * 0.26
     for x in (-1, 1):
         for y in (-1, 1):
             for z in (-1, 1):
@@ -941,13 +941,13 @@ def boss_heap_of_unclaimed(m):
     m.bone('bear', (0.0, -0.40, 3.12), 'top'); m.bone('bhead', (0.0, -0.42, 3.62), 'bear'); m.bone('barmL', (0.2, -0.48, 3.48), 'bear'); m.bone('barmR', (-0.2, -0.48, 3.48), 'bear')
     m.bone('tree', (0.42, 0.95, 2.9), 'top'); m.bone('brol', (-0.95, 1.0, 2.7), 'top')
     m.bone('armL', (1.30, 0.25, 2.25), 'body'); m.bone('foreL', (2.02, -0.02, 1.72), 'armL'); m.bone('handL', (2.02, -0.72, 1.55), 'foreL'); m.bone('fg1', (1.86, -0.95, 1.52), 'handL'); m.bone('fg2', (2.24, -0.95, 1.52), 'handL')
-    m.bone('armR', (-1.30, 0.25, 2.25), 'body'); m.bone('foreR', (-2.06, 0.12, 1.66), 'armR'); GRIP = V((-2.16, -0.86, 0.95)); m.bone('fistR', GRIP, 'foreR'); m.bone('tag', (0.62, -1.42, 0.0 + 1.02), 'ward')
+    m.bone('armR', (-1.30, 0.25, 2.25), 'body'); m.bone('foreR', (-2.06, 0.12, 1.66), 'armR'); GRIP = V((-2.16, -0.86, 0.95)); m.bone('fistR', GRIP, 'foreR'); m.bone('flid', (-2.21, -0.55, 0.78), 'fistR'); m.bone('fcl', (-2.21, -1.28, 0.70), 'fistR'); DRC = V((0.42, 2.02, 0.465)); m.bone('drag', (0.42, 2.255, 0.0), 'body'); m.bone('tag', (0.62, -1.42, 0.0 + 1.02), 'ward')
 
     # ---- the clothes in the middle, and what they are stuffed into
     LUMP = [((0, 0.60, 1.55), (1.20, 0.95, 0.85), PLUM, 'body'), ((0.95, 0.35, 1.35), (0.62, 0.66, 0.55), NAVY, 'body'), ((-0.95, 0.40, 1.30), (0.62, 0.66, 0.55), TEAL, 'body'), ((0.15, 1.20, 1.20), (0.85, 0.55, 0.60), CORAL, 'body'),
             ((0.98, 0.35, 2.15), (0.58, 0.62, 0.50), MUST, 'body'), ((-1.00, 0.35, 2.10), (0.58, 0.60, 0.52), RED_, 'body'), ((0.1, 0.95, 2.20), (0.85, 0.62, 0.55), OLIVE, 'top'), ((0.55, 0.15, 2.72), (0.52, 0.52, 0.34), MINT, 'top'), ((-0.55, 0.15, 2.68), (0.55, 0.52, 0.36), PINK, 'top'),
             ((0.62, -0.15, 0.95), (0.45, 0.5, 0.34), RED_, 'body'), ((-0.62, -0.15, 0.95), (0.45, 0.5, 0.34), MUST, 'body')]
-    m.group('cl', voxel=0.05, tris=4300, smooth=2)
+    m.group('cl', voxel=0.05, tris=3250, smooth=2)
     for c, r, col, bn in LUMP:
         m.ell(c, r, col, bn, fuse='cl', mat='srfw_cloth', sub=3, rot=(c[0] * 12, c[1] * 20, c[0] * 25))
     for k, sx, c1, c2 in (('L', 1, OLIVE, NAVY), ('R', -1, COCOA, PLUM)):                                # trouser-leg legs
@@ -1128,7 +1128,12 @@ def boss_heap_of_unclaimed(m):
 
     # ---- luggage
     ST = lambda *c: tuple((x, z, 0.10, col, r) for x, z, col, r in c)
-    trunk(m, (-0.05, 1.42, 1.75), (1.85, 0.72, 1.22), (-10, 0, 184), light(COCOA, 0.10), 'body')
+    k0 = len(m.pieces); FTk = trunk(m, (-0.05, 1.42, 1.75), (1.85, 0.72, 1.22), (-10, 0, 184), C('#a8643a'), 'body')          # the one light, warm mass at the back: what lies behind it is dark
+    bigtag(m, FTk.p(-0.50, -0.47, 0.03), 'body', FTk.d(0, -1, 0.05), 0.56, 0.60, [('NO', 0.115, -0.02, RED), ('OWNER', 0.090, -0.19, INK)], string=0.05, side=FTk.d(1), col=C('#fff1cf')); lit = {id(pc) for pc in m.pieces[k0:]}
+    # and one more on a strap, that is towed: whatever the pile does, this one stays on the floor
+    k0 = len(m.pieces); FD = case(m, DRC, (0.92, 0.36, 0.96), (-48, 0, 172), C('#d9a441'), 'drag', None, BRS, ((0.24, 0.16, 0.13, RED_, 0.2), (-0.22, -0.20, 0.12, TEAL, -0.1)), handle=False)
+    bigtag(m, FD.p(-0.10, -0.20, 0.36), 'drag', FD.d(0, -1, 0), 0.34, 0.44, [('?', 0.17, -0.15, INK)], string=0.03, side=FD.d(1), col=C('#ffc7cf'))
+    m.tube([FD.p(-0.14, 0, 0.46), FD.p(-0.10, 0, 0.60), V((0.40, 1.28, 1.02)), V((0.38, 1.05, 1.25))], 0.034, TAN, 'drag', fuse=None, mat='srfw_leather', n=4, sub=1); m.tube([FD.p(0.14, 0, 0.46), FD.p(0.10, 0, 0.60), V((0.36, 1.28, 1.02)), V((0.38, 1.05, 1.25))], 0.034, TAN, 'drag', fuse=None, mat='srfw_leather', n=4, sub=1)
     case(m, (0.98, 1.10, 2.50), (1.05, 0.42, 0.76), (8, 24, 205), CORAL, 'top', None, STEEL, ST((0.1, 0.1, NAVY, 0.2), (-0.2, -0.15, MUST, -0.3)))
     case(m, (-0.72, 0.62, 2.86), (1.05, 0.80, 0.42), (4, -14, 18), TEAL, 'top', C('#f0dca8'), BRS, handle=False)
     case(m, (0.10, 0.55, 3.10), (1.30, 0.95, 0.40), (-3, 6, -10), TAN, 'top', COCOA, BRS, ST((-0.3, 0.0, RED_, 0.0), (0.02, 0.0, NAVY, 0.1)))
@@ -1149,7 +1154,7 @@ def boss_heap_of_unclaimed(m):
     EL = m.bones['foreR'][0]; R0_ = V((-1.08, 0.27, 2.42)); ud = (EL - R0_).normalized(); roll(R0_, EL - ud * 0.06, 0.34, C('#b8323c'), C('#f2c56a'), 'armR', swirl=False)
     d = (GRIP - EL).normalized(); a = EL - d * 0.16; L_ = (GRIP - a).length
     # the forearm: a canvas duffel, packed until it creased. Its elbow is the stuffed end of it, round the joint, so no edge ever shows
-    OLV = C('#5c8a3c'); OLVD = C('#26401f'); WEB = C('#e2b56a'); Fd = _frame(d, (0, 0, 1)); NS, N_ = 22, 14; v, vc = [], []
+    OLV = C('#5c8a3c'); OLVD = C('#26401f'); WEB = C('#e2b56a'); Fd = _frame(d, (0, 0, 1)); NS, N_ = 15, 12; v, vc = [], []
     for j_ in range(NS + 1):
         t = j_ / NS; z = 0.10 + (L_ - 0.12) * t; fold = max(math.exp(-((t - t0) / 0.045) ** 2) * h for t0, h in ((0.26, 0.8), (0.44, 1.0), (0.60, 0.7), (0.76, 1.0)))
         for k in range(N_):
@@ -1176,8 +1181,11 @@ def boss_heap_of_unclaimed(m):
     pc = m.ball(GRIP, (0.25, 0.25, 0.22), CREAM, 'foreR', mat='srfw_cloth', sub=2); pc['vc'] = [mix(CREAM, C('#a88a70'), 0.5 * max(0, math.sin(math.atan2(v.y - GRIP.y, v.x - GRIP.x) * 7))) for v in pc['v']]        # the wrist: a stuffed joint that sits in the lid, so the two never part
     for i, (x, z, L) in enumerate(((0.10, 0.10, 0.62), (-0.09, 0.12, 0.50), (0.0, 0.02, 0.74))):
         F = _frame(-d, (0, 0, 1)); o = a + F @ V((x, z, 0)); e = o - d * L + F @ V((x, z, 0)) * 0.6; m.cyl(o + d * 0.1, e, 0.022, STEEL, 'foreR', n=5, mat='gloss'); m.ball(e, (0.10, 0.07, 0.07), (WOODL, STEEL, RED_)[i], 'foreR', mat='gloss', sub=1)
-    case(m, (-2.21, -1.03, 0.51), (1.14, 0.98, 0.96), (0, 0, 5), C('#8f3f2a'), 'fistR', C('#e0a860'), BRS, ST((0.02, 0.24, MINT, 0.15), (-0.02, -0.26, MUST, -0.2)), handle=False)
-    m.tube([GRIP + V(q) for q in ((-0.37, -0.02, 0.02), (-0.33, -0.05, 0.20), (0, -0.07, 0.27), (0.33, -0.05, 0.20), (0.37, -0.02, 0.02))], 0.040, COCOA, 'fistR', fuse=None, mat='srfw_leather', n=6, sub=2)
+    case(m, (-2.21, -1.03, 0.39), (1.14, 0.98, 0.72), (0, 0, 5), C('#8f3f2a'), 'fistR', C('#e0a860'), BRS, ST((0.02, 0.18, MINT, 0.15), (-0.02, -0.26, MUST, -0.2)), handle=False, seam=False, ck=0.24); case(m, (-2.21, -1.03, 0.875), (1.15, 0.99, 0.23), (0, 0, 5), C('#8f3f2a'), 'flid', C('#e0a860'), BRS, handle=False, seam=False, ck=0.115)
+    m.bx((-2.21, -1.03, 0.735), (1.02, 0.86, 0.07), DARK, 'fistR', rot=(0, 0, 5), bevel=0, mat='srfw_cloth')                    # shut it is full; and when it lands the lid jumps and some of it nearly gets away
+    for x, wd, c1, c2, lg in ((-2.60, 0.24, PINK, CREAM, 0.15), (-2.24, 0.34, CREAM, RED_, 0.10), (-1.84, 0.26, TEAL, MUST, 0.18)):
+        pc = m.sheet(lambda u, v, x=x, wd=wd, lg=lg: V((x + (u - 0.5) * wd * (1 + 0.3 * v), -1.10 - 0.445 * min(1, v * 2) - 0.03 * math.sin(u * 7 + x) * v + 0.087 * (x + 2.21), 0.745 + 0.035 * math.sin(math.pi * min(1, v * 2)) - lg * max(0.0, v * 2 - 1) - 0.03 * math.sin(u * 6) * v)), 3, 4, 0.03, c1, 'fcl', mat='srfw_cloth', back=0.7); cells(pc, 3, 4, lambda i, j, c1=c1, c2=c2: c2 if j == 2 else c1)
+    m.tube([GRIP + V(q) for q in ((-0.37, -0.02, 0.02), (-0.33, -0.05, 0.20), (0, -0.07, 0.27), (0.33, -0.05, 0.20), (0.37, -0.02, 0.02))], 0.040, COCOA, 'flid', fuse=None, mat='srfw_leather', n=6, sub=2)
     # ---- the arm that grabs: a duffel bag, a case, and four umbrellas for fingers
     roll((1.12, 0.28, 2.36), (2.06, 0.0, 1.70), 0.31, NAVY, C('#f0e6cc'), 'armL', swirl=False)
     case(m, (2.03, -0.34, 1.62), (0.50, 0.92, 0.62), (6, 0, 4), MUST, 'foreL', COCOA, STEEL, handle=True)
@@ -1211,7 +1219,7 @@ def boss_heap_of_unclaimed(m):
         a = math.tau * i / 6 + 0.25; dx, dy = math.cos(a), math.sin(a); z = 4.40 - 0.32 * (i % 2); m.tube([(0.46, 0.98, z - 0.08), (0.46 + dx * 0.26, 0.98 + dy * 0.26, z - 0.10), (0.46 + dx * 0.46, 0.98 + dy * 0.46, z + 0.12), (0.46 + dx * 0.44, 0.98 + dy * 0.44, z + 0.30)], [0.04, 0.036, 0.032, 0.026], WOOD, 'tree', fuse=None, mat='srfw_timber', n=5, sub=2)
         if i in (0, 3, 4):                                                                                    # hats
             hc, hb = ((C('#3a3444'), RED_), (C('#d9b070'), TEAL), (PLUM, MUST))[(0, 3, 4).index(i)]; p = V((0.46 + dx * 0.44, 0.98 + dy * 0.44, z + 0.20)); ax = V((dx * 0.5, dy * 0.5, 1)).normalized()
-            m.lathe([(0, 0.0), (0.36, -0.02), (0.37, 0.01), (0.19, 0.035), (0.185, 0.12)], hc, 'tree', base=p, axis=ax, n=11, mat='srfw_cloth', thr=60); m.lathe([(0.192, 0.03), (0.19, 0.12)], hb, 'tree', base=p, axis=ax, n=11, mat='srfw_cloth', thr=60); m.lathe([(0.185, 0.12), (0.17, 0.26), (0.10, 0.30), (0, 0.27)], hc, 'tree', base=p, axis=ax, n=11, mat='srfw_cloth', thr=60)
+            m.lathe([(0, 0.0), (0.36, -0.02), (0.37, 0.01), (0.19, 0.035), (0.185, 0.12)], hc, 'tree', base=p, axis=ax, n=9, mat='srfw_cloth', thr=60); m.lathe([(0.192, 0.03), (0.19, 0.12)], hb, 'tree', base=p, axis=ax, n=9, mat='srfw_cloth', thr=60); m.lathe([(0.185, 0.12), (0.17, 0.26), (0.10, 0.30), (0, 0.27)], hc, 'tree', base=p, axis=ax, n=9, mat='srfw_cloth', thr=60)
     # a scarf left on it
     m.sheet(lambda u, v: V((0.70 + 0.35 * v + 0.05 * math.sin(v * 6), 1.10 + 0.5 * v, 4.30 - 1.25 * v + 0.25 * v * v)) + V((0.02, -0.12, 0.05)) * ((u - 0.5) * 2.2), 2, 14, 0.035, RED_, 'tree', mat='srfw_cloth'); cells(m.pieces[-1], 2, 14, lambda i, j: MUST if j % 4 < 2 else RED_)
 
@@ -1223,7 +1231,7 @@ def boss_heap_of_unclaimed(m):
     m.cyl(F.p(0, 0, -0.1), F.p(0, 0, tip + 0.18), 0.026, STEEL, 'brol', n=6, mat='gloss')
 
     # ---- the bear
-    B0 = V((0, -0.40, 3.12)); bb = lambda x, y, z: B0 + V((x, y, z)); m.group('br', voxel=0.028, tris=1500, smooth=3)
+    B0 = V((0, -0.40, 3.12)); bb = lambda x, y, z: B0 + V((x, y, z)); m.group('br', voxel=0.028, tris=1300, smooth=3)
     fz = lambda c, r, bn, col=BEAR: m.ell(c, r, col, bn, fuse='br', mat='srfw_cloth')
     fz(bb(0, 0, 0.26), (0.27, 0.23, 0.29), 'bear'); fz(bb(0, -0.03, 0.70), (0.26, 0.24, 0.23), 'bhead'); fz(bb(0, -0.23, 0.63), (0.12, 0.10, 0.09), 'bhead', light(BEAR, 0.45))
     for k, sx in (('L', 1), ('R', -1)):
@@ -1240,16 +1248,17 @@ def boss_heap_of_unclaimed(m):
     GAR = (RED_, NAVY, MUST, TEAL, PLUM, CORAL, OLIVE, PINK)
     m.skirt = None; k0 = len(m.pieces)
     skirt(m, (0, 0.52, 1.22), (1.28, 0.98), (1.42, 1.18), 0.74, PLUM, 'body', n=24, rows=3, k=11, amp=0.07, rag=0.5, a0=-42, a1=222, th=0.03, seed=8, vc=lambda u, v: tuple(x * (1.05 - 0.45 * v) * (1.2 if int(u * 60) % 2 else 0.85) for x in GAR[int(u * 11.99) % 8]))
-    for pc in m.pieces[k0:]:
+    SKP = m.pieces[k0:]
+    for pc in SKP:
         nr_ = lambda c: V(c).normalized(); flat(pc, lambda p, f, pc=pc: max(GAR, key=lambda g_: nr_(g_).dot(nr_(pc['vc'][min(f, key=lambda q: (pc['v'][q].x, q))]))), lambda p: 1.05 - 0.45 * min(1, max(0, (1.22 - p.z) / 0.74)))
     bigtag(m, m.bones['tag'][0], 'tag', (0.05, -1, 0.12), 0.40, 0.50, [('LOST', 0.105, 0.0, RED)], string=0.10)
-    bigtag(m, (-2.24, -1.59, 0.93), 'fistR', (0.02, -1, 0.10), 0.48, 0.66, [('NOT', 0.112, 0.0, INK), ('MINE', 0.112, -0.20, INK)], string=0.10)
+    bigtag(m, (-2.24, -1.60, 0.90), 'fistR', (0.02, -1, 0.10), 0.48, 0.66, [('NOT', 0.112, 0.0, INK), ('MINE', 0.112, -0.20, INK)], string=0.10)
     bigtag(m, (1.17, -1.04, 2.95), 'eyeL', (0, -1, 0.1), 0.34, 0.42, [('?', 0.2, -0.12, RED)], string=0.06, col=C('#ffc7cf'))
     # ---- the pile goes back into the dark behind the face: full colour is for the wardrobe, the eyes, the fists and one umbrella
     def dusk(c, v):
         k = 0.38 * max(0.30, ease((v.y + 0.1) / 1.3), ease((2.1 - v.z) / 1.3)); g = 0.3 * c[0] + 0.55 * c[1] + 0.15 * c[2]; q = mix(c, (g * 0.95, g * 0.88, g * 1.12), 0.9 * k); return tuple(x * (1 - k) for x in q)
     for pc in m.pieces:
-        if pc['mat'] not in ('glow', 'ember', 'lamp') and pc['bone'] in ('body', 'top', 'tree', 'armL', 'legL', 'legR') and pc['col'] != C('#ffd62b'):
+        if pc['mat'] not in ('glow', 'ember', 'lamp') and pc['bone'] in ('body', 'top', 'tree', 'armL', 'legL', 'legR') and pc['col'] != C('#ffd62b') and id(pc) not in lit:
             foot = pc['bone'].startswith('leg') and not pc['fuse']
             if not foot:
                 pc['vc'] = [dusk(c, v) for c, v in zip(pc.get('vc') or [pc['col']] * len(pc['v']), pc['v'])]
@@ -1263,6 +1272,17 @@ def boss_heap_of_unclaimed(m):
                 pc['lc'] = [[tuple(x * 0.76 for x in c) for c in cs] for cs in pc['lc']]
         if pc['bone'] == 'ward' and q.z > 2.7 and pc['mat'] == 'srfw_timber':                       # the lamps light the cornice they stand over
             WR = C('#ffb347'); pc['vc'] = [mix(c, tuple(min(1, x * 0.55 + y * 0.75) for x, y in zip(WR, c)), 0.92 * max(math.exp(-((v - EC[k]).length / 0.66) ** 2) for k in 'LR')) for c, v in zip(pc.get('vc') or [pc['col']] * len(pc['v']), pc['v'])]
+    sk = {}                                # one light edge to every garment that hangs down behind
+    for v_ in (v_ for pc in SKP for v_ in pc['v']):
+        a_ = round(((math.degrees(math.atan2((v_.y - 0.52) / 1.18, v_.x / 1.42)) + 90) % 360 - 48) / 11); sk[a_] = v_ if a_ not in sk or v_.z < sk[a_].z else sk[a_]
+    run = []
+    for a_ in range(0, 26):
+        v_ = sk.get(a_) or (V((0, -9, 0)) if a_ == 25 else None)
+        if v_ is None: continue
+        if v_.y < 0.4 or len(run) == 6:                # a new colour every few folds: another coat
+            if len(run) > 1: m.rope(run, 0.026, (CREAM, C('#f0bd4a'))[a_ % 2], 'body', n=3, sub=1)['mat'] = 'srfw_cloth'
+            run = run[-1:]
+        if v_.y >= 0.4: run.append(v_ + V((v_.x, v_.y - 0.52, 0)).normalized() * 0.02 + V((0, 0, 0.012)))
     _tally(m)
 
     # ---- motion
@@ -1281,12 +1301,14 @@ def boss_heap_of_unclaimed(m):
         return {'tree': R(a * sn(t * f, 0.1), a * 1.3 * sn(t * f, 0.35), 0), 'brol': R(a * sn(t * f, 0.5), a * sn(t * f, 0.2), a * 3 * sn(t * f, 0.4)), 'tag': R(5 * sn(t * f, 0.3), 7 * sn(t * f, 0.1), 0)}
     FT = {'legL': (0.46, -1.0), 'legR': (0.46, -1.04), 'fistR': (-0.54, -1.52)}                       # where a foot case rolls: its heel edge, its toe edge (y)
 
-    def stand(p, feet=None, fist=(0, 0, 0.005, 0)):
+    def stand(p, feet=None, fist=(0, 0, 0.005, 0), drag=0.0):
         """The feet stand where the floor says, whatever the body does: feet = {bone: (y, z, rx)}, rx + rolls onto the toe, - onto the heel.
         The trunk is put where fist = (x, y, z, rx) says (from its rest place on the floor) and the arm is worked out from there: carpet, golf bag, cuff in the lid."""
         for bn in ('legL', 'legR'):
             y, z, rx = (feet or {}).get(bn, (0, 0, 0)); hd, par = m.bones[bn]; M = _wm(m, p, par); Ri = M.to_3x3().inverted(); Rf = Euler((rad(rx), 0, 0)).to_matrix()
             piv = V((hd.x, FT[bn][1 if rx > 0 else 0], 0)); tgt = Rf @ (hd - piv) + piv + V((0, y, z)); lo = Ri @ (tgt - M.translation) - (hd - m.bones[par][0]); p[bn] = P(loc=tuple(lo), rot=_eul((Ri @ Rf).normalized()))
+        if 'body' in p:                                # the case on the strap: a little behind whatever pulls it, never off the floor
+            hd = m.bones['drag'][0]; M = _wm(m, p, 'body'); Ri = M.to_3x3().inverted(); q = M @ (hd - m.bones['body'][0]) - hd; Rf = Euler((rad(max(-14, min(14, 50 * q.y))), 0, rad(max(-14, min(14, 60 * q.x + drag))))).to_matrix(); lo = Ri @ (hd + V((0.5 * q.x, 0.6 * q.y, 0.004)) - M.translation) - (hd - m.bones['body'][0]); p['drag'] = P(loc=tuple(lo), rot=_eul((Ri @ Rf).normalized()))
         if fist:
             x, y, z, rx = fist; hd = GRIP; Rf = Euler((rad(rx), 0, 0)).to_matrix(); piv = V((hd.x, FT['fistR'][1 if rx > 0 else 0], 0)); reach(m, p, 'armR', 'foreR', 'fistR', Rf @ (hd - piv) + piv + V((x, y, z)), Rf, (-1, 0.75, 0.35))
         return p
@@ -1306,13 +1328,13 @@ def boss_heap_of_unclaimed(m):
         p = merge({'body': T(0.09 * s, 0, bz, 5 + 3 * land, 5.5 * s, 9 * sn(t, 0.25)), 'top': R(3.5 * late, -4.5 * sn(t, -0.05), 0), 'ward': R(-4 + 4 * late, 2 * sn(t, 0.1), 0),
                    'armL': R(20 * sn(t, 0.25), -4, 0), 'foreL': R(-8 + 6 * s, 0, 0), 't1': R(-6 + 8 * late, 0, 12 * sn(t, 0.1)), 't2': R(8 * sn(t * 2), 0, 16 * s), 't3': R(10 * sn(t * 2, 0.2), 0, 20 * sn(t, -0.1)), 'eyeL': R(-4 + 9 * late), 'eyeR': R(-4 + 9 * bump((u - 0.2) % 1.0, 0, 0.22, 0.86)), 'stL': R(-3 + 8 * late, 3 * s, 0), 'stR': R(-3 + 8 * bump((u - 0.2) % 1.0, 0, 0.22, 0.86), 3 * s, 0),
                    'bear': T(0, 0, 0.12 * (1 - land), 0, 4 * s, 0), 'barmL': R(-30 + 22 * sn(t * 2)), 'barmR': R(-30 + 22 * sn(t * 2)), 'bhead': R(5 * sn(t * 2, 0.2)), 'tree': R(-4 + 11 * late, 6 * sn(t, -0.1), 0), 'brol': R(-4 + 10 * bump((u - 0.22) % 1.0, 0, 0.22, 0.86), 6 * sn(t, -0.14), 5 * s), 'tag': R(12 * late, 9 * s, 0)}, doors(OL - 14 * land, OR - 16 * late), bulb(), lids(-24 + 6 * land, -18 + 6 * land, 8))
-        return stand(p, f, (0.02, o[1] + 0.42, o[2], o[3]))
+        return stand(p, f, (0.02, o[1] + 0.42, o[2], o[3]), 9 * sn(t, -0.1))
 
     def attack(t):                                         # trunk up, trunk down, and the doors go bang
-        w = bump(t, 0.0, 0.14, 0.32); k = seg(t, 0.15, 0.33) * (1 - seg(t, 0.55, 1.0)); shut = bump(t, 0.27, 0.36, 0.48); hit_ = bump(t, 0.32, 0.37, 0.55); sq = bump(t, 0.32, 0.37, 0.50); hop = bump(t, 0.37, 0.43, 0.51) + 0.4 * bump(t, 0.51, 0.55, 0.60)     # the trunk stays down and gives a little; what is loose on top jumps
+        w = bump(t, 0.0, 0.14, 0.32); k = seg(t, 0.15, 0.33) * (1 - seg(t, 0.55, 1.0)); shut = bump(t, 0.45, 0.54, 0.74); pop = bump(t, 0.33, 0.41, 0.60) + 0.35 * bump(t, 0.60, 0.65, 0.72); hit_ = bump(t, 0.32, 0.37, 0.55); sq = bump(t, 0.32, 0.37, 0.50); hop = 1.7 * bump(t, 0.41, 0.51, 0.64) + 0.5 * bump(t, 0.64, 0.69, 0.75)     # the trunk stays down and gives a little; what is loose on top jumps
         p = stand(merge({'body': T(0, 0.10 * w - 0.50 * k, 0.05 * w - 0.08 * k - 0.06 * hit_, -9 * w + 15 * k, 0, -10 * w + 12 * k), 'top': R(-6 * w + 9 * k), 'ward': R(-12 * w + 7 * k), 'armL': R(-62 * w + 10 * k, -16 * w, -14 * k), 'foreL': R(-20 * w, 0, -10 * k), 'fg1': R(0, 0, -16 * w + 14 * k), 'fg2': R(0, 0, 16 * w - 14 * k),
-                      't1': R(-20 * w - 16 * k), 't2': R(-26 * k), 't3': R(-30 * k), 'eyeL': R(6 * w - 20 * k), 'eyeR': R(6 * w - 20 * k), 'barmL': R(-80 * w), 'barmR': R(-80 * w), 'tree': P((0, 0, 0.13 * hop), (-8 * w + 12 * k + 6 * hit_ - 5 * hop, 0, 0)), 'brol': P((0, 0, 0.10 * hop), (-8 * w + 14 * k + 6 * hit_ - 6 * hop, 0, 0)), 'bear': P((0, 0, 0.10 * hop)), 'glim': P(s=(1, 1, 1 + 0.9 * w))}, doors(OL + 8 * w - 148 * shut, OR + 14 * w - 122 * shut), bulb(1.0, None, 1.0 if t > 0.03 and t < 0.50 and int(t * 60) not in (4, 7, 8, 11) else 0.0, 1.0 if t > 0.06 and t < 0.54 and int(t * 60) not in (5, 9, 10, 13) else 0.0), lids(-34 + 54 * max(w, k), -28 + 48 * max(w, k), 24 * max(w, k))), {'legL': (-0.42 * k, 0.10 * bump(t, 0.15, 0.24, 0.33), 0)}, (0.38 * w + 0.40 * k, 0.78 * w - 0.92 * k, 2.95 * w - 0.046 * sq + 0.004, -62 * w))
-        p['fistR'] = P(tuple(p['fistR'][:3]), tuple(p['fistR'][3:6]), (1 + 0.035 * sq, 1 + 0.035 * sq, 1 - 0.05 * sq)); return p
+                      't1': R(-20 * w - 16 * k), 't2': R(-26 * k), 't3': R(-30 * k), 'eyeL': R(6 * w - 20 * k), 'eyeR': R(6 * w - 20 * k), 'barmL': R(-80 * w), 'barmR': R(-80 * w), 'tree': P((0, 0, 0.13 * hop), (-8 * w + 12 * k + 6 * hit_ - 5 * hop, 0, 0)), 'brol': P((0, 0, 0.10 * hop), (-8 * w + 14 * k + 6 * hit_ - 6 * hop, 0, 0)), 'bear': P((0, 0, 0.10 * hop)), 'glim': P(s=(1, 1, 1 + 0.9 * w))}, doors(OL + 8 * w - 148 * shut, OR + 14 * w - 122 * shut), bulb(1.0, None, 1.0 if t > 0.03 and t < 0.50 and int(t * 60) not in (4, 7, 8, 11) else 0.0, 1.0 if t > 0.06 and t < 0.54 and int(t * 60) not in (5, 9, 10, 13) else 0.0), lids(-34 + 54 * max(w, k), -28 + 48 * max(w, k), 24 * max(w, k))), {'legL': (-0.42 * k, 0.10 * bump(t, 0.15, 0.24, 0.33), 0)}, (0.38 * w + 0.40 * k, 0.78 * w - 0.92 * k, 2.95 * w - 0.112 * sq + 0.004, -62 * w))
+        p['fistR'] = P(tuple(p['fistR'][:3]), tuple(p['fistR'][3:6]), (1 + 0.06 * sq, 1 + 0.06 * sq, 1 - 0.12 * sq)); p['flid'] = R(-13 * pop, 0, 3 * pop); p['fcl'] = P((0, -0.08 * pop, 0.10 * pop), (-16 * pop, 0, 0), (1, 1 + 0.25 * pop, 1 + 0.9 * pop)); return p
 
     def hit(t):
         k = bump(t, 0, 0.22, 1.0)
@@ -1332,7 +1354,7 @@ def boss_heap_of_unclaimed(m):
     def last(t):                                           # the lights go first
         fl = 1.0 if t < 0.05 else (0.15 if int(t * 60) % 2 else 1.0) if t < 0.22 else 0.001
         return merge({'body': R(-7 * bump(t, 0, 0.1, 0.24), 5 * sn(t * 7) * (1 - seg(t, 0, 0.25)), 0), 'doorL': R(0, 0, OL + 14 * seg(t, 0.1, 0.4)), 'doorR': R(0, 0, -(OR + 30 * seg(t, 0.12, 0.45))), 'lidL': R(-34 + 50 * bump(t, 0.02, 0.08, 0.14) + 80 * seg(t, 0.24, 0.5)), 'lidR': R(-28 + 74 * seg(t, 0.2, 0.42)), 'bulbL': P(s=fl), 'bulbR': P(s=fl), 'hotL': P(s=1.0 if t < 0.04 else 0.001), 'hotR': P(s=1.0 if 0.02 < t < 0.07 else 0.001), 'glim': P(s=max(0.001, 1 - seg(t, 0.2, 0.5))), 't1': R(-20 * bump(t, 0, 0.15, 0.5) + 14 * seg(t, 0.4, 0.7)), 't2': R(10 * seg(t, 0.4, 0.7)), 'barmL': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'barmR': R(-120 * bump(t, 0.05, 0.25, 0.62)), 'fg1': R(0, 0, -30 * seg(t, 0.3, 0.6)), 'fg2': R(0, 0, 34 * seg(t, 0.3, 0.6))})
-    scatter2(m, {'body': ((0, 0.45, 0.10), (4, -6, 8), 0.20, 0.50), 'top': ((0.15, 0.75, 1.10), (-12, 14, -18), 0.24, 0.56), 'ward': ((0.05, -1.15, 0.42), (-58, 6, -8), 0.18, 0.48, dict(hop=0.08)), 'legL': ((1.25, 0.1, 0.62), (0, 32, 26), 0.18, 0.40), 'legR': ((-1.25, 0.1, 0.62), (0, -30, -24), 0.18, 0.40),
+    scatter2(m, {'body': ((0, 0.45, 0.10), (4, -6, 8), 0.20, 0.50), 'top': ((0.15, 0.75, 1.10), (-12, 14, -18), 0.24, 0.56), 'ward': ((0.05, -1.15, 0.42), (-58, 6, -8), 0.18, 0.48, dict(hop=0.08)), 'drag': ((0.70, 3.05, 0.01), (42, 0, -14), 0.16, 0.40, dict(hop=0.0)), 'legL': ((1.25, 0.1, 0.62), (0, 32, 26), 0.18, 0.40), 'legR': ((-1.25, 0.1, 0.62), (0, -30, -24), 0.18, 0.40),
                  'armL': ((1.55, 0.35, 1.05), (10, 24, 20), 0.18, 0.48), 'foreL': ((2.35, 0.0, 0.42), (6, 10, 28), 0.18, 0.44), 'handL': ((2.55, -0.75, 0.30), (-4, 0, 30), 0.2, 0.46), 'armR': ((-1.55, 0.35, 1.0), (8, -26, -16), 0.16, 0.46), 'foreR': ((-2.45, 0.45, 0.32), (-34, -8, -20), 0.16, 0.42), 'fistR': ((-2.65, -0.85, 0.37), (-88, 0, -26), 0.14, 0.42, dict(hop=0.12)),
                  'stL': ((1.45, -0.5, 1.05), (38, 16, 14), 0.24, 0.60), 'stR': ((-1.4, -0.5, 1.0), (30, -18, -10), 0.22, 0.58), 'tree': ((0.75, 1.2, 1.0), (-52, 40, 0), 0.26, 0.62), 'brol': ((-1.5, 1.35, 0.8), (-10, -40, 0), 0.26, 0.66), 'bear': ((0.05, 0.05, 1.62), (-6, 5, 10), 0.34, 0.66, dict(arc=0.45, hop=0.10))}, 2.0, extra=last)
     LAMP_ = [(0.055, 0.014, 0.004), (0.42, 0.085, 0.008), (0.95, 0.34, 0.03), (1.10, 0.66, 0.12), (1.20, 0.95, 0.42), (1.45, 1.38, 1.15)]
