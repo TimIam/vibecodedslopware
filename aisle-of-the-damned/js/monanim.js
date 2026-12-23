@@ -104,12 +104,33 @@ function burn(o, a, e, st, dt) {
   for (const [m, k] of a.lit) m.material.color.setScalar(k * a.glow);
 }
 
+// Giants whose planted feet you can watch: they step round before they set off, and the body never outruns the legs.
+// Only what is drawn: the fight goes by the fighter's own place. Returns false for everything else.
+const HEAVY = new Set(['boss_kindling_foreman', 'boss_pallet_colossus']);
+export function heavyStep(o, it, dt) {
+  if (!HEAVY.has(it.model)) return false;
+  let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  const turn = 6.5 * dt; o.rotation.y += Math.max(-turn, Math.min(turn, dy * Math.min(1, dt * 10)));
+  const dx = it.x - o.position.x, dz = it.z - o.position.z, gap = Math.hypot(dx, dz);
+  if (gap > 4) o.position.set(it.x, o.position.y, it.z);                       // it was put somewhere else
+  else if (gap > 1e-5) {
+    const cap = (Math.abs(dy) > 0.6 ? 1.2 : 1.45 * STRIDE[it.model] * (it.scale || 1)) * dt, k = Math.min(1, dt * 20, cap / gap);
+    o.position.x += dx * k; o.position.z += dz * k;
+  }
+  return true;
+}
+
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
   if (!u.anim) blobFor(o);
   u.blob.visible = u.blob.userData.icy || !shadowsOn();
   const a = u.anim || (u.anim = { x, z, spd: 0, sw: 0, hp: e.hp, atk: 0, hurt: 0, drop: 0 });
   if (dt > 0) a.spd += (Math.hypot(x - a.x, z - a.z) / dt - a.spd) * Math.min(1, dt * 10);
+  const heavy = HEAVY.has(u.model); let yaw = 0;
+  if (heavy && dt > 0) {                                                       // its legs go by what is drawn, not by a smoothed guess
+    x = o.position.x; z = o.position.z; const v = Math.hypot(x - (a.x ?? x), z - (a.z ?? z)) / dt; a.spd = v > 12 ? 0 : v;
+    let d = o.rotation.y - (a.ry ?? o.rotation.y); d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 0.5) d = 0; a.yaw = (a.yaw || 0) + (Math.abs(d) / dt - (a.yaw || 0)) * Math.min(1, dt * 14); a.ry = o.rotation.y; yaw = a.yaw;
+  }
   a.x = x; a.z = z;
   let restart = false;
   if (e.swing > a.sw + 0.01) { a.atk = u.clips.attack ? u.clips.attack.getClip().duration : 0.5; a.hurt = 0; restart = true; }
@@ -121,13 +142,17 @@ export function driveAnim(o, e, x, z, dt) {
   // bosses also bring 'cast' and 'rage' loops; everything else falls through to the five shared clips
   const has = c => !!u.clips?.[c];
   if (a.st === 'wait' && has('drop') && !e.dead && !calm(e)) a.drop = u.clips.drop.getClip().duration;
-  const st = a.st = e.dead ? 'death' : a.drop > 0 ? 'drop' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
+  const was = a.st;
+  let st = e.dead ? 'death' : a.drop > 0 ? 'drop' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : has('wait') && calm(e) ? 'wait' : a.calm > 2.5 && has('lurk') ? 'lurk' : 'idle';      // lurk: an ambusher playing dead (the morel stalker)
+  if (heavy && has('turn') && yaw > (was === 'turn' ? 0.5 : 1.2) && (st === 'idle' || st === 'rage' || st === 'move' && a.spd < 1.6)) st = 'turn';      // steps round on the spot
+  a.st = st;
   u.lift = st === 'wait' ? 1.2 : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
   const pace = STRIDE[u.model] || (u.blob.userData.icy ? (/icebound/.test(u.model) ? 3 : 4.4) : 0);        // a snared one takes slower steps, not sliding ones
-  if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(0.4, a.spd / (pace * (o.scale.x || 1)))));
+  if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(heavy ? 0.1 : 0.4, a.spd / (pace * (o.scale.x || 1)))));
   burn(o, a, e, st, dt);
   if (HALO[u.model]) shine(o, a);
-  u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle');
+  u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle' && st !== 'turn');
+  if (heavy && st === 'move' && was !== 'move' && u.clips.move) { const c = u.clips.move; c.time = 0.225 * c.getClip().duration; c.fadeIn(0.1); }      // one foot is under it already: start from that one
   return st;
 }

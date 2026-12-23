@@ -2,7 +2,7 @@
 // the HUD and panels, and exposes window.__ad test hooks.
 import * as THREE from 'three';
 import { spawn, preload, heroFile, release, status as modelStatus } from './models.js';
-import { driveAnim } from './monanim.js';
+import { driveAnim, heavyStep } from './monanim.js';
 import { createGame, standingIn, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
 import { standing } from './clearance.js';
 import * as City from './city.js';
@@ -347,7 +347,7 @@ function syncEntities(dt) {
     let o = objs.get(it.key);
     if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
-    else {
+    else if (!heavyStep(o, it, dt)) {
       o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
       o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
       let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));

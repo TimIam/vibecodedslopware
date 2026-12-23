@@ -220,7 +220,7 @@ def boss_kindling_foreman(m):
 
     # ---- bones
     HF = Fr((0, -0.36, 3.72), (-6, 0, 0)); HT = Fr(HF.p(0, 0.09, 0.37), HF.r((-13, 4, 0))); SW = HF.p(0, 0.1, -0.42)         # the head is built small and swollen at the end
-    SH = {1: V((1.26, -0.12, 3.0)), -1: V((-1.26, -0.12, 3.0))}; EL = {1: V((1.94, -0.06, 2.26)), -1: V((-1.80, -0.06, 2.3))}; HA = {1: V((1.70, -1.00, 2.46)), -1: V((-1.14, -1.14, 2.58))}
+    SH = {1: V((1.26, -0.12, 3.0)), -1: V((-1.26, -0.12, 3.0))}; EL = {1: V((1.94, -0.06, 2.26)), -1: V((-1.80, -0.06, 2.3))}; HA = {1: V((1.70, -1.00, 2.46)), -1: V((-1.52, -1.02, 2.60))}
     m.bone('body', (0, 0.06, 1.5)); m.bone('chest', (0, 0.04, 2.1), 'body'); m.bone('head', HF.p(0, 0.2, -0.42), 'chest'); m.bone('hat', HT.o, 'head'); m.bone('core', HF.p(0, 0, -0.35), 'head')
     m.bone('jaw', HF.p(0, -0.02, -0.2), 'head'); m.bone('eyes', HF.p(0, -0.36, 0.06), 'head'); m.bone('brows', HF.p(0, -0.36, 0.2), 'head'); m.bone('tash', HF.p(0, -0.4, -0.08), 'head')
     HP, KN, AN = {}, {}, {}
@@ -304,33 +304,39 @@ def boss_kindling_foreman(m):
 
     # ---- the vest: 1.8 times as wide as the drum, clean enough to be seen across the hall, burnt only at the hem and the armholes
     PR = [(0.80, 0.62, 2.19), (0.85, 0.65, 2.30), (0.94, 0.70, 2.45), (1.05, 0.74, 2.62), (1.14, 0.76, 2.80), (1.17, 0.75, 2.96), (1.09, 0.67, 3.14), (0.84, 0.52, 3.28), (0.52, 0.38, 3.33)]; NR = len(PR) - 1
-    A0, A1, NA = 13, 347, 48; g = []
+    A0, A1, NA = 13, 347, 56; g = []; FOLD = {}
+    BOX = lambda c: math.copysign(abs(c) ** 0.74, c)                         # flat in front and behind, square at the sides: cloth over slabs of coal, not a balloon
+
+    def fold(a, j):                                                          # broad folds, dragged from the armholes down to the zip and to the hem at the back
+        f = min(a, 360 - a); w = _sm(1.2, 2.6, j) * _sm(7.4, 5.6, j) * 0.45 + 0.55; q = (j - 5.2) * 0.62 + (95 - f) * 0.030 if f < 95 else (j - 5.0) * 0.55 - (f - 95) * 0.038
+        s_ = math.sin(q * 2.9 + 0.5); return w * (s_ if s_ < 0 else s_ ** 0.6) * (_sm(8, 26, f) if f < 95 else 0.55 * _sm(178, 130, f))
+
     for i in range(NA + 1):
         a = rad(A0 + (A1 - A0) * i / NA); ad = math.degrees(a); row = []
         bite = min(1.65, max(0, 0.30 + 0.16 * math.sin(a * 5.3 + 1) + 0.13 * math.sin(a * 11.7) + 1.25 * math.exp(-((ad - 232) / 15) ** 4) + 0.9 * math.exp(-((ad - 118) / 11) ** 4) + 0.45 * math.exp(-((ad - 60) / 8) ** 2) + 0.35 * math.exp(-((ad - 300) / 10) ** 2)))      # rows burnt off the hem, never as far as the tape
         for j in range(NR + 1):
             jj = min(NR, j + bite * max(0, 1 - j / 2.6)); q0 = int(min(NR - 0.001, jj)); w_ = jj - q0; rx, ry, z = (PR[q0][k] * (1 - w_) + PR[q0 + 1][k] * w_ for k in range(3))
-            w = 1 + 0.03 * math.sin(a * 6 + j) * max(0, 1 - j / 3) + 0.05 * (j == 0); row.append(V((rx * w * math.sin(a), cy(z) - ry * w * math.cos(a), z)))
+            w = 1 + 0.03 * math.sin(a * 6 + j) * max(0, 1 - j / 3) + 0.05 * (j == 0); fo = fold(ad, jj); FOLD[(i, j)] = fo; w *= 0.985 + 0.052 * fo; row.append(V((rx * w * BOX(math.sin(a)), cy(z) - ry * w * BOX(math.cos(a)), z - 0.02 * fo)))
         g.append(row)
 
     def vs_(a, j, off=0.0):                                                  # a point on the vest: a in degrees, j a row (fractions welcome)
         u = max(0.0, min(NA - 1e-6, (a - A0) / (A1 - A0) * NA)); i = int(u); w = max(0.0, min(NR - 0.001, j)); q = int(w)
         p = g[i][q].lerp(g[i + 1][q], u - i).lerp(g[i][q + 1].lerp(g[i + 1][q + 1], u - i), w - q); n = V((math.sin(rad(a)), -math.cos(rad(a)), 0.25 + 0.5 * (j > 5.5))).normalized(); return p + n * off
 
-    HOLES = ((72, 4.5, 0.12, 1), (262, 4.6, 0.14, 2), (292, 1.7, 0.11, 3), (150, 1.7, 0.12, 4))
+    HOLES = ((52, 1.55, 0.15, 5), (304, 4.9, 0.17, 6), (72, 4.5, 0.12, 1), (262, 4.6, 0.14, 2), (292, 1.7, 0.11, 3), (150, 1.7, 0.12, 4))
 
     def scorch(a, j):
         b = noise.noise(Vector((a * 0.05, j * 0.8, 3.3))); hole = max(math.exp(-((a - h[0]) / 10) ** 2 - ((j - h[1]) / 0.8) ** 2) for h in HOLES); arm = max(math.exp(-((a - q) / 13) ** 2) for q in (92, 268)) * _sm(5.2, 6.4, j)
-        return max(0, min(0.97, _sm(2.0, 0.0, j + 0.7 * b) + 0.9 * hole + 0.7 * arm + 0.3 * _sm(7, 8, j)))
+        return max(0, min(0.97, _sm(2.7, 0.6, j + 1.9 * b) + 0.9 * hole + 0.8 * arm + 0.85 * _sm(5.9, 7.7, j + 1.5 * b)))
     burnt = lambda c, q: mix(mix(c, C('#8a4a14'), _sm(0.05, 0.45, q)), CHAR, _sm(0.28, 0.72, q))      # it browns before it blackens
     pc = sheet(m, g, 0.05, LIME, 'chest', mat=CL); pc.pop('fc', None); nr = len(g[0]); no = (NA + 1) * nr; pc['shade'] = 0.55
-    pc['vc'] = [tuple(x * (0.45 if k >= no else 1) for x in burnt(mix(LIME, LIMED, 0.45 + 0.8 * noise.noise(pc['v'][k] * 2.3)), scorch(A0 + (A1 - A0) * (k % no // nr) / NA, k % nr) + 0.12 * noise.noise(pc['v'][k] * 5.1) - 0.05)) for k in range(len(pc['v']))]
+    pc['vc'] = [tuple(x * (0.45 if k >= no else 1) for x in burnt(mix(LIME, LIMED, 0.45 + 0.8 * noise.noise(pc['v'][k] * 2.3)), scorch(A0 + (A1 - A0) * (k % no // nr) / NA, k % nr) + 0.16 * max(0, -FOLD[(k % no // nr, k % nr)]) + 0.12 * noise.noise(pc['v'][k] * 5.1) - 0.05)) for k in range(len(pc['v']))]
     hot(m.tube([g[i][0] + V((0, 0, -0.005)) for i in range(0, NA + 1)], [0.022 + 0.012 * math.sin(i * 2.1) for i in range(NA + 1)], ORA, 'chest', fuse=None, mat='fire', n=3, sub=1), lambda v: ramp([DEEP, REDF, C('#ff8a1c')], 0.5 + 1.1 * noise.noise(v * 3.3)))      # the hem still smoulders
 
     def tape(pts, wfn):
         """A strip of its own with straight edges: orange webbing and the bright band on it, dulled evenly, never in steps."""
         for wd, off, c_ in ((1.0, 0.030, C('#ff7a1e')), (0.66, 0.046, SILV)):
-            pc = sheet(m, [[vs_(*wfn(p, -wd), off), vs_(*wfn(p, wd), off)] for p in pts], 0.026, c_, 'chest', mat=CL, grime=0.2); pc.pop('fc', None); pc['shade'] = 0.35; pc['vc'] = [mix(c_, CHAR, 0.16 + 0.22 * noise.noise(v * 1.7) + 0.55 * _sm(2.35, 2.22, v.z)) for v in pc['v']]
+            pc = sheet(m, [[vs_(*wfn(p, -wd), off), vs_(*wfn(p, wd), off)] for p in pts], 0.026, c_, 'chest', mat=CL, grime=0.2); pc.pop('fc', None); pc['shade'] = 0.35; pc['vc'] = [mix(c_, CHAR, 0.10 + 0.16 * noise.noise(v * 1.7) + 0.72 * _sm(0.08, 0.42, noise.noise(v * 1.35 + V((3.1, 0, 1.7)))) + 0.55 * _sm(2.35, 2.22, v.z)) for v in pc['v']]
     tape([(A0 + 1 + (A1 - A0 - 2) * k / 36, 3.2) for k in range(37)], lambda p, s: (p[0], p[1] + 0.62 * s))
     for a in (33, 327, 134, 226):
         tape([(a, 3.7 + 3.9 * k / 7) for k in range(8)], lambda p, s: (p[0] + 6.4 * s * (1 + 0.14 * max(0, p[1] - 5)), p[1]))
@@ -353,11 +359,17 @@ def boss_kindling_foreman(m):
         for k, (o, r) in enumerate((((0.10, 0, 0.04), (0.38, 0.40, 0.33)), ((0.22, -0.16, -0.16), (0.27, 0.29, 0.27)), ((0.10, 0.22, -0.12), (0.29, 0.28, 0.27)))):
             ashen(lump(m, S0 + V((o[0] * s, o[1], o[2])), r, COAL, 'arm' + L, seed=20 + 5 * k + s, rot=(0, 25 * s, 0)), S0 + V((o[0] * s, o[1], o[2])))
         so = V((0.72 * s, -0.05, 0.70)).normalized(); pc = rings(m, S0 + V((0.09 * s, 0, 0.0)) + so * 0.02, so, [(q_ * (1 if s > 0 else 0.9), z_ * (1 if s > 0 else 0.86)) for q_, z_ in ((0.47, -0.10), (0.49, -0.02), (0.47, 0.13), (0.42, 0.24), (0.27, 0.39), (0.0, 0.45))], None, LIME, 'arm' + L, n=20, mat=CL, thr=80, cap=False); pc['shade'] = 0.5      # what is left of the sleeves
-        pc['v'] = [v + so * (0.07 * math.sin(i * 2.4 + s)) if i < 20 else v for i, v in enumerate(pc['v'])]; soot = lambda c, v, S0=S0, so=so, s=s: burnt(c, 0.9 * _sm(0.05, -0.14, (v - S0).dot(so)) + 0.30 * noise.noise(v * 2.6 + Vector((s, 0, 0))) - 0.03)
+        cb = basis(so)
+
+        def wob(v, s=s, S0=S0, cb=cb):                                       # cloth over coal: flat on top, dragged in three folds, never a ball
+            q = cb.transposed() @ (v - S0); a = math.atan2(q.y, q.x); r = math.hypot(q.x, q.y); f = math.sin(3 * a + s + 3.2 * q.z); return S0 + cb @ Vector((q.x * (1 + 0.055 * f), q.y * (1 + 0.055 * f), min(q.z, 0.41 + 0.10 * q.z) - 0.035 * f * _sm(0.1, 0.4, r)))
+        pc['v'] = [wob(v + so * (0.10 * math.sin(i * 2.4 + s) + 0.05 * math.sin(i * 5.1)) if i < 20 else v) for i, v in enumerate(pc['v'])]; rim_ = pc['v'][:20]
+        push(m, [S0 + (v - S0) * 0.93 for v in pc['v']], [f[::-1] for f in pc['f']], CHAR, 'arm' + L, CL, 80)      # it has a lining, and a hem that still burns
+        hot(m.tube(rim_ + rim_[:1], [0.018 + 0.012 * math.sin(i * 1.9) for i in range(21)], ORA, 'arm' + L, fuse=None, mat='fire', n=3, sub=1), lambda v: ramp([DEEP, REDF, C('#ff8a1c')], 0.5 + 1.1 * noise.noise(v * 3.3))); soot = lambda c, v, S0=S0, so=so, s=s: burnt(c, 0.95 * _sm(0.13, -0.10, (v - S0).dot(so) + 0.10 * noise.noise(v * 3.0)) + 0.55 * noise.noise(v * 2.1 + Vector((s, 0, 0))) + 0.05)
         hot(pc, lambda v: soot(LIME, v)); k_ = 1 if s > 0 else 0.9               # soot in patches, up from the torn edge; the reflective band is its own strip
         for q0, q1, e_, c_ in ((0.03, 0.20, 0.022, C('#ff7a1e')), (0.06, 0.17, 0.036, SILV)):
             rr_ = lambda z: 0.47 - 0.05 * _sm(0.13, 0.24, z) if z > 0.13 else 0.49 - 0.02 * _sm(-0.02, 0.13, z)
-            pc = rings(m, S0 + V((0.09 * s, 0, 0.0)) + so * 0.02, so, [((rr_(q) + e_) * k_, q * k_) for q in (q0, (q0 + q1) / 2, q1)], None, c_, 'arm' + L, n=20, mat=CL, thr=80, cap=False); pc['shade'] = 0.4; hot(pc, lambda v, c_=c_: mix(c_, CHAR, 0.14 + 0.2 * noise.noise(v * 1.7)))
+            pc = rings(m, S0 + V((0.09 * s, 0, 0.0)) + so * 0.02, so, [((rr_(q) + e_) * k_, q * k_) for q in (q0, (q0 + q1) / 2, q1)], None, c_, 'arm' + L, n=20, mat=CL, thr=80, cap=False); pc['shade'] = 0.4; pc['v'] = [wob(v) for v in pc['v']]; hot(pc, lambda v, c_=c_: mix(c_, CHAR, 0.10 + 0.70 * _sm(0.05, 0.4, noise.noise(v * 1.7 + V((s, 2, 0))))))
         log(S0, E0 + d1 * 0.06, lambda u: 0.26 - 0.03 * u, 'arm' + L, 7.7 + s, None, rows=5)
         log(E0 - d2 * 0.16, H0 - d2 * 0.16, lambda u: 0.24 + 0.09 * math.sin(math.pi * min(1, u * 1.15)) ** 1.0, 'fore' + L, 9.1 + 3 * s, lambda u: bump(u, -0.05, 0.22, 0.62), rows=8, ck=0.36)
         ashen(lump(m, E0, 0.27, COAL, 'fore' + L, seed=70 + s, cut=0.8), E0)
@@ -369,8 +381,8 @@ def boss_kindling_foreman(m):
     tongue(m, [SH[-1] + V(o) for o in ((-0.12, 0.2, 0.12), (-0.34, 0.36, 0.34), (-0.36, 0.48, 0.62), (-0.55, 0.6, 0.85))], 0.2, fb('sfR', SH[-1] + V((-0.1, 0.2, 0.15)), 'armR', 0.7))
 
     # ---- crowbar, white hot at the business end, carried on the shoulder
-    h = HA[-1]; ax = V((-0.22, 0.60, 0.77)).normalized(); B0, B1 = h - ax * 0.62, h + ax * 1.95
-    fw = V((-0.80, -0.62, 0.2)); fw = (fw - ax * fw.dot(ax)).normalized(); wd = ax.cross(fw)
+    h = HA[-1]; ax = V((-0.26, 0.88, 0.38)).normalized(); B0, B1 = h - ax * 0.62, h + ax * 1.95
+    fw = V((-0.40, 0.0, 0.92)); fw = (fw - ax * fw.dot(ax)).normalized(); wd = ax.cross(fw)
     IRN = C('#2c2a30'); heat = lambda v: ramp([IRN, IRN, IRN, C('#4a1a12'), DEEP, REDF, C('#ff8a1c'), C('#ffd868'), WHITEHOT, WHITEHOT, WHITEHOT, WHITEHOT], ((v - B0).dot(ax) - 0.3) / 2.75)
     path = [B0, h, h + ax * 1.0, B1, B1 + ax * 0.32 + fw * 0.06, B1 + ax * 0.50 + fw * 0.32, B1 + ax * 0.40 + fw * 0.66]
     hot(m.tube(path, [0.09, 0.09, 0.09, 0.095, 0.10, 0.10, 0.095], IRN, 'bar', fuse=None, mat='fire', n=7, sub=4, thr=50), heat)
@@ -401,9 +413,9 @@ def boss_kindling_foreman(m):
 
     # ---- head: a face of embers with charcoal brows
     pc = rings(m, HF.p(0, 0.02, -0.46), HF.d(0, 0, 1), [(0.22, -0.05), (0.33, 0.06), (0.43, 0.25), (0.455, 0.45), (0.42, 0.65), (0.36, 0.86), (0.0, 0.95)], None, ORA, 'core', n=18, mat='fire', x=HF.d(1, 0, 0), sq=0.95, thr=180)
-    coals(hot(pc, lambda v: ramp([REDF, C('#ff7614'), C('#ff8a1e'), C('#f2560e'), DEEP], (HF.R.transposed() @ (v - HF.o)).z + 0.5)), soft=True)
+    coals(hot(pc, lambda v: ramp([REDF, C('#ff7614'), C('#ff8a1e'), C('#ff7614'), C('#ff7614'), C('#3a130a'), C('#1a0d0a'), C('#1a0d0a')], ((HF.R.transposed() @ (v - HF.o)).z + 0.5) / 1.05)), soft=True)
     def lid(u):                                                              # the eye between its corners: (low, high)
-        return -0.045 - 0.075 * math.sin(math.pi * min(1, u * 1.15) ** 0.8) + 0.13 * _sm(0.55, 1, u), 0.02 + 0.125 * u ** 0.8 - 0.035 * _sm(0.75, 1, u)
+        return -0.045 - 0.075 * math.sin(math.pi * min(1, u * 1.15) ** 0.8) + 0.13 * _sm(0.55, 1, u), 0.065 + 0.135 * u ** 0.8 - 0.045 * _sm(0.75, 1, u)
 
     def onhead(s, th, z, r):
         a = rad(th); return HF.p(r * math.sin(a) * s, 0.02 - 0.96 * r * math.cos(a), z)
@@ -420,12 +432,17 @@ def boss_kindling_foreman(m):
         u = 0.36; lo, hi = lid(u); sl = [(0.0, lo + 0.012), (1.5, lo * 0.45 + hi * 0.55), (0.0, hi - 0.004), (-1.5, lo * 0.45 + hi * 0.55)]; q = [0, 1, 2, 3]      # a slit, no more
         hot(push(m, [onhead(s, 7 + 60 * u + a, z, 0.462 + (0.044 if a else 0.012)) for a, z in sl], [q if s > 0 else q[::-1]], DEEP, 'eyes', 'fire', 180), lambda v: C('#7a1204'))
         m.tube([onhead(s, 7 + 60 * u, lid(u)[0] - 0.012, 0.475) for u in (0, 0.22, 0.45, 0.7, 0.96)], [0.018, 0.024, 0.026, 0.022, 0.012], COALD, 'head', fuse=None, mat=BK, n=5, sub=2, thr=60)
-        pb = [HF.p(0.0, -0.50, 0.075), HF.p(0.17 * s, -0.51, 0.165), HF.p(0.36 * s, -0.44, 0.275), HF.p(0.53 * s, -0.27, 0.40)]      # brows down to the nose
-        m.tube(pb, [0.07, 0.085, 0.075, 0.025], COALD, 'brows', fuse=None, mat=BK, n=6, sub=2, thr=40)
+        pb = [HF.p(0.015 * s, -0.475, 0.135), HF.p(0.17 * s, -0.48, 0.215), HF.p(0.35 * s, -0.405, 0.305), HF.p(0.50 * s, -0.25, 0.385)]      # brows down to the nose
+        m.tube(pb, [0.040, 0.058, 0.052, 0.018], COALD, 'brows', fuse=None, mat=BK, n=6, sub=2, thr=40)
         for k in range(2):                                                   # walrus moustache, singed at the ends, clear of the beard
-            z = -0.125 - 0.035 * k; pts = [HF.p(0.0, -0.49, z), HF.p(0.15 * s, -0.55, z - 0.035), HF.p((0.33 + 0.02 * k) * s, -0.47, z - 0.10), HF.p((0.50 - 0.05 * k) * s, -0.35, z - 0.04 - 0.04 * k), HF.p((0.60 - 0.1 * k) * s, -0.28, z + (0.13, -0.06)[k])]
-            pc = m.tube(pts, [0.05, 0.07, 0.062, 0.042, 0.014], COALD, 'tash', fuse=None, mat='fire', n=6, sub=3, thr=60); tp = pts[-1]
-            hot(pc, lambda v, tp=tp: ramp([C('#ff8a1c'), DEEP, C('#2a1a16'), C('#1c1413'), C('#1c1413'), C('#1c1413')], (v - tp).length / 0.45))
+            z = -0.105 - 0.026 * k; pts = [HF.p(0.0, -0.49, z), HF.p(0.15 * s, -0.54, z - 0.035), HF.p((0.33 + 0.02 * k) * s, -0.47, z - 0.085), HF.p((0.50 - 0.05 * k) * s, -0.35, z - 0.04 - 0.04 * k), HF.p((0.60 - 0.1 * k) * s, -0.28, z + (0.13, -0.06)[k])]
+            pc = m.tube(pts, [0.026, 0.052, 0.056, 0.040, 0.014], COALD, 'tash', fuse=None, mat='fire', n=6, sub=3, thr=60); tp = pts[-1]
+            ql = [HF.R.transposed() @ (p - HF.o) for p in pts]
+
+            def lit(v, tp=tp, ql=ql, k=k):                                   # singed at the ends, and lit along the top by what is behind it
+                q = HF.R.transposed() @ (v - HF.o); i = min(range(len(ql) - 1), key=lambda i: abs(abs(q.x) - (abs(ql[i].x) + abs(ql[i + 1].x)) / 2)); u = max(0, min(1, (abs(q.x) - abs(ql[i].x)) / max(1e-4, abs(ql[i + 1].x) - abs(ql[i].x)))); up_ = q.z - (ql[i].z * (1 - u) + ql[i + 1].z * u)
+                return mix(ramp([C('#ff8a1c'), DEEP, C('#2a1a16'), C('#1c1413'), C('#1c1413'), C('#1c1413')], (v - tp).length / 0.45), C('#ff7a18'), 0.95 * _sm(0.012, 0.034, up_) if k == 0 else 0)
+            hot(pc, lit)
         lump(m, HF.p(0.33 * s, -0.16, -0.40), (0.14, 0.23, 0.15), COAL, 'jaw', seed=53 + s, rot=HF.R)
     lump(m, HF.p(0, -0.50, 0.0), (0.085, 0.12, 0.09), COAL, 'head', seed=50, rot=HF.R)
     coals(hot(rings(m, HF.p(0, -0.30, -0.31), HF.d(0, -1, 0), [(0.0, 0.0), (0.30, 0.0), (0.285, 0.10), (0.18, 0.15), (0, 0.16)], None, YEL, 'head', n=12, mat='fire', x=HF.d(1, 0, 0), sq=0.62), lambda v: ramp([WHITEHOT, YEL, ORA], (HF.p(0, -0.42, -0.28) - v).length / 0.36)), soft=True)      # the furnace behind the teeth
@@ -440,8 +457,8 @@ def boss_kindling_foreman(m):
     for s in (1, -1):
         L = 'L' if s > 0 else 'R'
         n0 = fb('hs' + L, HF.p(0.38 * s, 0.05, -0.2), 'head', 0.4); n1 = fb('ht' + L, HF.p(0.95 * s, 0.1, 0.3), n0, 0.8)
-        tongue(m, [HF.p(0.30 * s, 0.17, -0.20), HF.p(0.70 * s, 0.20, -0.08), HF.p(1.00 * s, 0.24, 0.28), HF.p(0.98 * s, 0.28, 0.72), HF.p(1.26 * s, 0.32, 1.22)], 0.31, n0, tip=n1, side=(0, 1, 0), forks=((0.42, (0.75 * s, 0.05, 0.35), 0.55, 0.62), (0.62, (-0.12 * s, 0, 0.7), 0.45, 0.6)))
-        tongue(m, [HF.p(0.36 * s, -0.02, 0.14), HF.p(0.62 * s, -0.12, 0.17), HF.p(0.80 * s, -0.12, 0.46), HF.p(0.74 * s, -0.04, 0.84), HF.p(0.98 * s, 0.04, 1.26)], 0.20, fb('tm' + L, HF.p(0.42 * s, -0.04, 0.15), 'head', 0.7), side=(0, 1, 0), forks=((0.45, (0.8 * s, 0, 0.35), 0.40, 0.6),))      # it licks out from under the brim, on both sides of his face
+        tongue(m, [HF.p(0.30 * s, 0.32, -0.20), HF.p(0.70 * s, 0.38, -0.08), HF.p(1.00 * s, 0.44, 0.28), HF.p(0.98 * s, 0.46, 0.72), HF.p(1.26 * s, 0.54, 1.22)], 0.31, n0, tip=n1, side=(0, 1, 0), forks=((0.42, (0.75 * s, 0.05, 0.35), 0.55, 0.62), (0.62, (-0.12 * s, 0, 0.7), 0.45, 0.6)))
+        tongue(m, [HF.p(0.36 * s, 0.14, 0.14), HF.p(0.62 * s, 0.14, 0.17), HF.p(0.80 * s, 0.18, 0.46), HF.p(0.74 * s, 0.26, 0.80), HF.p(0.96 * s, 0.36, 1.14)], 0.17, fb('tm' + L, HF.p(0.42 * s, -0.04, 0.15), 'head', 0.7), side=(0, 1, 0), forks=((0.45, (0.8 * s, 0, 0.35), 0.40, 0.6),))      # it licks out from under the brim, on both sides of his face
         tongue(m, [HF.p(0.24 * s, 0.22, -0.34), HF.p(0.62 * s, 0.32, -0.28), HF.p(0.90 * s, 0.42, -0.02), HF.p(1.18 * s, 0.50, 0.10)], 0.18, n0, side=(0, 1, 0))
         tongue(m, [HF.p(0.20 * s, 0.26, -0.24), HF.p(0.50 * s, 0.66, -0.10), HF.p(0.72 * s, 0.92, 0.16), HF.p(0.80 * s, 1.14, 0.42)], 0.25, fb('hn' + L, HF.p(0.3 * s, 0.3, -0.2), 'head', 0.4), side=(0, 0, 1), forks=((0.5, (0.35 * s, 0.4, 0.3), 0.4, 0.6),))
     tongue(m, [HF.p(0, 0.26, -0.16), HF.p(0.05, 0.66, -0.06), HF.p(-0.05, 0.90, 0.14), HF.p(0.06, 1.16, 0.34)], 0.22, fb('hnM', HF.p(0, 0.3, -0.2), 'head', 0.4), side=(1, 0, 0))
@@ -485,8 +502,11 @@ def boss_kindling_foreman(m):
 
     pc = rings(m, HT.o, d, [(0.48, 0.0), (0.535, -0.028), (0.578, -0.026), (0.590, 0.0), (0.575, 0.022), (0.505, 0.042)], [HB, HB, WHT, WHT, WHT], WHT, 'hat', n=NH, mat=HM, x=xh, sq=1.17, thr=60, cap=False); pc['grime'] = 0.15; pc['shade'] = 0.4
     pc['v'] = [pk(v) if i >= NH else v for i, v in enumerate(pc['v'])]
-    pc = rings(m, HT.p(0, 0, -0.035), d, [(0.40, 0.0), (0.47, -0.008), (0.572, -0.016)], None, ORA, 'hat', n=NH, mat='fire', x=xh, sq=1.17, cap=False); pc['v'] = [pk(v) if i >= NH else v for i, v in enumerate(pc['v'])]
-    hot(pc, lambda v: ramp([C('#e8641a'), C('#a43c10'), C('#5e2410')], ((v - HT.p(0, 0, -0.03)).length - 0.40) / 0.30))      # the brim's underside, lit by his face
+    pc = rings(m, HT.p(0, 0, -0.035), d, [(0.40, 0.0), (0.545, -0.010), (0.576, -0.012)], None, ORA, 'hat', n=NH, mat='fire', x=xh, sq=1.17, cap=False); pc['v'] = [pk(v) if i >= NH else v for i, v in enumerate(pc['v'])]
+    pc.pop('fc', None); pc['vc'] = [C('#22120d') if i < 2 * NH else C('#a8481a') for i in range(len(pc['v']))]; hot(rings(m, HT.p(0, 0, 0.17), d, [(0.0, 0.0), (0.47, 0.0), (0.47, 0.01)], None, CHAR, 'hat', n=16, mat='fire', x=xh, sq=1.15, cap=False), lambda v: C('#1a100d'))      # the brim's underside: brown, with the fire only on its lip
+    pc = rings(m, HT.p(0, 0, -0.10), d, [(0.462, 0.0), (0.478, 0.02), (0.478, 0.085), (0.462, 0.105)], None, C('#c39a5e'), 'hat', n=24, mat=CL, x=xh, sq=1.10, thr=80, cap=False); pc['shade'] = 0.5      # the headband, sweated through
+    for k in range(6):                                                       # and the webbing that goes up from it
+        a = math.tau * (k + 0.5) / 6; p0, p1 = (Vector((0.462 * math.sin(a), -0.51 * math.cos(a), -0.02)), Vector((0.36 * math.sin(a), -0.42 * math.cos(a), 0.28))); beam(m, HT.o + HT.R @ p0, HT.o + HT.R @ p1, 0.085, 0.014, C('#d8b67c'), 'hat', side=HT.R @ Vector((math.cos(a), math.sin(a), 0)), bevel=0.004, mat=CL)
     bf = Fr(HT.p(0, -0.585, 0.20), HT.r((-24, 0, 0))); K = 1.12
     for k_, th_, c_, y_ in ((1.16, 0.02, WHT, 0.012), (1.0, 0.03, RED, 0.0)):
         plate(m, Fr(bf.p(0, y_, 0), bf.R), [(x * K * k_, z * K * k_) for x, z in [(-0.17, -0.10), (0, -0.17), (0.17, -0.10), (0.17, 0.12), (-0.17, 0.12)]], th_, c_, 'hat', 0.008, mat=HM, wear=0)
@@ -519,7 +539,7 @@ def boss_kindling_foreman(m):
     ARM = {s: Reach(m, 'arm' + L, 'fore' + L, 'hand' + L, pole=(0.8 * s, 0.35, -0.75)) for s, L in ((1, 'L'), (-1, 'R'))}
     hold = lambda ax1, fw1: frame2(V(ax1), V(fw1)) @ frame2(ax, fw).transposed()
     RB = ARM[-1].rest
-    WIND = (V((-1.28, 0.06, 4.18)), hold((-0.46, -0.30, 0.84), (-0.55, -0.80, 0.0))); BLOW = (V((-0.42, -1.10, 2.36)), hold((0.16, -0.90, -0.42), (0.0, -0.42, -0.9)))
+    WIND = (V((-1.28, 0.06, 4.18)), hold((-0.46, -0.30, 0.84), (-0.55, -0.80, 0.0))); BLOW = (V((-0.42, -1.36, 2.36)), hold((0.16, -0.90, -0.42), (0.0, -0.42, -0.9)))
     nofx = {'hitfx': P(s=0.02)}
     orb = lambda t, k=1, z=0.0: {'orb0': P(loc=(0, 0, 0.12 * sn(t) + z), rot=(0, 0, 72 * k * t)), 'orb1': P(loc=(0, 0, 0.12 * sn(t, 0.5) + z), rot=(0, 0, 72 * k * t))}
     def grow(k):                                                             # the crown is tall already: it swells half as much
@@ -535,13 +555,15 @@ def boss_kindling_foreman(m):
         L_ = ARM[1](V((-0.05, -0.16, 0.07)) * jab + V((0, 0, 0.02 * br)), Euler((rad(-7 * jab), 0, 0)).to_matrix())
         R_ = ARM[-1](V((0, 0, 0.05 * abs(sn(t)))), Euler((rad(-5 * abs(sn(t))), 0, 0)).to_matrix())
         return merge(nofx, orb(t), L_, R_, {'body': P(loc=(-0.13 + 0.02 * sn(t), 0, -0.03 + 0.02 * br), rot=(1.0 * br, -4 + 0.8 * sn(t), -6)), 'chest': P(loc=(0, 0, 0.02 * sn(2 * t, 0.2)), rot=(3 + 1.6 * sn(2 * t, 0.15) + 3 * jab, 8 + 1.0 * sn(t, 0.1), 4 + 2 * sn(t, 0.05))),
-                                    'head': P(rot=(3 + 2 * sn(2 * t, 0.4) + 6 * jab, -7 + 5 * bump(t, 0.38, 0.5, 0.85), 5 * sn(t, 0.2) + 6)), 'hat': P(loc=(0, 0, 0.006 + 0.006 * sn(4 * t)), rot=(0, 1.2 * sn(2 * t), 0)), 'jaw': P(rot=(4 + 3 * sn(3 * t) + 16 * jab, 0, 0)), 'brows': P(loc=(0, 0, -0.025 * jab)), 'tash': P(rot=(0, 3 * sn(2 * t, 0.2), 0))})
+                                    'head': P(rot=(-4 + 2 * sn(2 * t, 0.4) + 6 * jab, -7 + 5 * bump(t, 0.38, 0.5, 0.85), 5 * sn(t, 0.2) + 6)), 'hat': P(loc=(0, 0, 0.006 + 0.006 * sn(4 * t)), rot=(0, 1.2 * sn(2 * t), 0)), 'jaw': P(rot=(4 + 3 * sn(3 * t) + 16 * jab, 0, 0)), 'brows': P(loc=(0, 0, -0.025 * jab)), 'tash': P(rot=(0, 3 * sn(2 * t, 0.2), 0))})
     m.clip('idle', 3.0, idle, True)
 
     MD, MF, MS = 0.64, 0.45, 4.4 * 0.64 * 0.45                               # clip, share of it a foot is down, stride: 4.4 m/s with the planted foot still (js/monanim.js STRIDE)
 
     def foot(ph):
         def mv(c, t):
+            if c == 'turn':                                                  # steps in its own prints, one foot and then the other
+                k = max(0.0, math.sin(math.tau * (t + ph))); return V((0, 0, 0.26 * k)), (0, 0, 0)
             if c != 'move':
                 return None
             u = (t + ph) % 1.0
@@ -557,12 +579,13 @@ def boss_kindling_foreman(m):
         return merge(nofx, orb(t), R_, L_, {'body': P(loc=(0.07 * sn(t, 0.05), 0, 0.06 * b - 0.10), rot=(9, 4 * sn(t, 0.05), 8 * sn(t, 0.3))), 'chest': P(rot=(8 + 2 * b, -4 * sn(t, 0.05), -12 * sn(t, 0.3))), 'head': P(rot=(-13 - 3 * b, 0, 5 * sn(t, 0.3))), 'hat': P(loc=(0, 0, 0.02 + 0.02 * sn(2 * t, 0.3)), rot=(-2, 0, 0)),
                                     'jaw': P(rot=(12 + 6 * b, 0, 0)), **{b_: P(rot=(-16, 0, 0)) for b_ in ('mn0', 'mn1', 'mn2', 'mn3', 'mn4', 'hsL', 'hsR', 'tmL', 'tmR', 'sfL', 'sfR')}})
     m.clip('move', MD, move, True)
+    m.clip('turn', 0.52, lambda t: merge(idle(0.0), {'body': P(loc=(-0.09 * sn(t), 0, 0.05 * abs(sn(t)) - 0.08), rot=(3, -4 * sn(t), 0)), 'chest': P(rot=(4, 3 * sn(t), 0))}), True)      # js/monanim.js: when it has to face somebody else
 
     def attack(t):
         w = seg(t, 0.0, 0.18) * (1 - seg(t, 0.36, 0.45)); k = seg(t, 0.36, 0.45) * (1 - seg(t, 0.62, 1.0)); im = bump(t, 0.445, 0.47, 0.59); q = math.sin(t * 80) * bump(t, 0.43, 0.47, 0.62); st_ = bump(t, 0.16, 0.26, 0.36)
         a = ARM[-1].between(RB, WIND, seg(t, 0.0, 0.18)); a = ARM[-1].between(a, BLOW, seg(t, 0.36, 0.45)); a = ARM[-1].between(a, RB, seg(t, 0.62, 1.0))
         return merge(orb(t), grow(1 + 0.35 * w + 0.2 * k), ARM[-1].at(a), {'hitfx': P(s=max(0.02, 1.1 * im), rot=(0, 0, 60 * t)), 'body': P(loc=(0, 0.20 * w - 0.40 * k, 0.03 * w - 0.14 * k + 0.02 * q), rot=(-6 * w + 11 * k, 0, -12 * w + 9 * k)), 'chest': P(rot=(-13 * w - 3 * st_ + 20 * k + q, 0, -15 * w + 14 * k)),
-                                                        'head': P(rot=(10 * w - 18 * k, 0, 20 * w - 12 * k)), 'jaw': P(rot=(26 * w + 34 * k, 0, 0)), 'brows': P(loc=(0, 0, -0.03 * k)), 'eyes': P(s=1 + 0.2 * k), 'hat': P(loc=(0, 0, 0.10 * im), rot=(-7 * im, 0, 0)),
+                                                        'head': P(rot=(17 * w - 18 * k, 0, 20 * w - 12 * k)), 'jaw': P(rot=(26 * w + 34 * k, 0, 0)), 'brows': P(loc=(0, 0, -0.03 * k)), 'eyes': P(s=1 + 0.2 * k), 'hat': P(loc=(0, 0, 0.10 * im), rot=(-7 * im, 0, 0)),
                                                         'armL': P(rot=(16 * w - 6 * k, -14 * w - 8 * k, 0)), 'foreL': P(rot=(8 * w, 0, 0))})
     best = None
     for i in range(24):                                                      # the angle of the bar that brings the claw down on the floor, not through it
@@ -573,7 +596,7 @@ def boss_kindling_foreman(m):
 
     def hit(t):
         k = bump(t, 0.0, 0.24, 1.0); j = math.sin(t * 42) * (1 - t) * k
-        return merge(nofx, orb(t), grow(1 - 0.45 * k), ARM[-1](V((-0.1, -0.12, 0.1)) * k, Euler((rad(-14 * k), 0, 0)).to_matrix()), {'body': P(loc=(0, 0.10 * k, 0), rot=(-5 * k, 3 * j, 5 * k)), 'chest': P(rot=(-10 * k, 3 * j, 8 * k)), 'head': P(rot=(-12 * k, 8 * j, -10 * k)), 'hat': P(loc=(0, 0, 0.13 * k), rot=(-8 * k, 10 * k, 0)), 'jaw': P(rot=(24 * k, 0, 0)), 'eyes': P(s=(1, 1, 1 - 0.6 * k)), 'armL': P(rot=(-10 * k, -10 * k, 0))})
+        return merge(nofx, orb(t), grow(1 - 0.45 * k), ARM[-1](V((-0.1, -0.12, 0.1)) * k, Euler((rad(-14 * k), 0, 0)).to_matrix()), {'body': P(loc=(0, 0.10 * k, 0), rot=(-5 * k, 3 * j, 5 * k)), 'chest': P(rot=(-10 * k, 3 * j, 8 * k)), 'head': P(rot=(-2 * k, 8 * j, -10 * k)), 'hat': P(loc=(0, 0, 0.13 * k), rot=(-8 * k, 10 * k, 0)), 'jaw': P(rot=(24 * k, 0, 0)), 'eyes': P(s=(1, 1, 1 - 0.6 * k)), 'armL': P(rot=(-10 * k, -10 * k, 0))})
     m.clip('hit', 0.36, hit, False)
 
     def rage(t):
@@ -585,7 +608,7 @@ def boss_kindling_foreman(m):
         """Safety meeting: arms wide, everything in him goes up."""
         b = sn(2 * t); j = math.sin(math.tau * 8 * t)
         aR = ARM[-1].at((V((-2.0, -0.62, 3.95 + 0.1 * b)), hold((-0.34, -0.10, 0.93), (0.25, -0.95, 0)))); aL = ARM[1].at((V((2.02, -0.74, 3.55 - 0.1 * b)), Euler((rad(-6), rad(12), rad(6))).to_matrix()))
-        return merge(nofx, orb(t, 2, 0.35), grow(1.45 + 0.15 * b), aR, aL, {'body': P(loc=(0, 0.06, 0.02 * b), rot=(-5 + 2 * b, 0, 0)), 'chest': P(rot=(-10 + 3 * b, 0, 3 * sn(t))), 'head': P(rot=(2 + 4 * b, 1.5 * j, 5 * sn(t, 0.1))), 'hat': P(loc=(0, 0, 0.07 + 0.03 * b), rot=(-4, 2 * j, 0)), 'jaw': P(rot=(40 + 5 * j, 0, 0)), 'eyes': P(s=1.15 + 0.06 * b), 'tash': P(rot=(-8, 2 * j, 0))})
+        return merge(nofx, orb(t, 2, 0.35), grow(1.45 + 0.15 * b), aR, aL, {'body': P(loc=(0, 0.06, 0.02 * b), rot=(-5 + 2 * b, 0, 0)), 'chest': P(rot=(-10 + 3 * b, 0, 3 * sn(t))), 'head': P(rot=(9 + 4 * b, 1.5 * j, 5 * sn(t, 0.1))), 'hat': P(loc=(0, 0, 0.07 + 0.03 * b), rot=(-4, 2 * j, 0)), 'jaw': P(rot=(40 + 5 * j, 0, 0)), 'eyes': P(s=1.15 + 0.06 * b), 'tash': P(rot=(-8, 2 * j, 0))})
     m.clip('cast', 1.6, cast, True)
     flicker(m, FL)
     rise(m, LK, 1.0, 1.1)
@@ -953,6 +976,8 @@ def boss_pallet_colossus(m):
 
     def foot(ph):
         def mv(c, t):
+            if c == 'turn':                                                  # steps in its own prints, one foot and then the other
+                k = max(0.0, math.sin(math.tau * (t + ph))); return V((0, 0, 0.26 * k)), (0, 0, 0)
             if c != 'move':
                 return None
             u = (t + ph) % 1.0
@@ -968,6 +993,7 @@ def boss_pallet_colossus(m):
         return merge(nofx, feed(0), beac(t, 1), stack(t, 1.8), {'body': P(loc=(0.1 * sn(t, 0.05), 0, 0.07 * b - 0.17), rot=(7, 5 * sn(t, 0.05), 5 * sn(t, 0.3))), 'chest': P(rot=(7 + 2 * b, -3 * sn(t, 0.05), -9 * sn(t, 0.3))), 'head': P(rot=(-8 - 3 * b, 0, 5 * sn(t, 0.3))), 'jaw': P(rot=(12 + 8 * b, 0, 0)), 'lid': P(rot=(-8 - 8 * b, 0, 0)), 'door': P(rot=(0, 0, 14 * sn(t, 0.2))),
                                                      'wingL': P(rot=(3 * b, 0, 0)), 'wingR': P(rot=(-3 * b, 0, 0)), 'armR': P(rot=(14 * sn(t, 0.3), 0, 0)), 'foreR': P(rot=(6 * sn(t, 0.35), 0, 0)), 'armL': P(rot=(-14 * sn(t, 0.3), 0, 0)), 'foreL': P(rot=(-6 * sn(t, 0.35), 0, 0)), **{b_: P(rot=(-12, 0, 0)) for b_ in FL if b_[:2] in ('bz', 'bs', 'kf')}})
     m.clip('move', MD, move, True)
+    m.clip('turn', 0.52, lambda t: merge(idle(0.0), {'body': P(loc=(-0.09 * sn(t), 0, 0.05 * abs(sn(t)) - 0.08), rot=(3, -4 * sn(t), 0)), 'chest': P(rot=(4, 3 * sn(t), 0))}), True)      # js/monanim.js: when it has to face somebody else
 
     def attack(t):
         w = seg(t, 0.0, 0.3) * (1 - seg(t, 0.31, 0.42)); k = seg(t, 0.31, 0.42) * (1 - seg(t, 0.6, 1.0)); im = bump(t, 0.4, 0.46, 0.7); fx = bump(t, 0.41, 0.44, 0.57); q = math.sin(t * 75) * bump(t, 0.41, 0.45, 0.62)
