@@ -47,29 +47,34 @@ if 'wall' not in os.environ.get('BP_SKIP', ''):
     for i in range(9): v = U(0.8, 1.15); put(ST, (i * W / 9 + 0.1, 0.20, -0.03 + U(-0.02, 0.015)), (0.94, 1.0, 1), (0, 0, U(-0.01, 0.01)), (v, v, v), W)
     for i in range(6): v = U(0.8, 1.15); put(ST2, (i * W / 6 + 0.2, 4.10, 0.0), (0.96, 1.0, 1), (0, 0, 0), (v, v, v), W)
     for i in range(20): put(VE, (i * W / 20, 3.92, -0.02), 0.20, (0, 0, U(-0.1, 0.1)), age(), W)
-    def ends(y0, y1, skip=None):                 # long bones stacked like bottles, seen end on
-        dy, dx = 0.122, W / 23; rows = int(round((y1 - y0) / dy)); dy = (y1 - y0) / rows
+    # Four shelves, each with one kind of stock, a solid pale edge and a dark gap over what stands on it: it has to read from across a room.
+    RL = slab('rl2', (0.72, 0.050, 0.014), (0.60, 0.50, 0.33), 0.008, 0.012)
+    def ends(y0, rows, dy=0.17, n=17):            # long bones stacked like bottles, seen end on
         for j in range(rows):
-            for i in range(23):
-                x, y = (i + 0.5 * (j % 2) + 0.25) * dx + U(-0.012, 0.012), y0 + (j + 0.5) * dy + U(-0.008, 0.008)
-                if skip and skip(x, y): continue
-                z = -0.10 + U(-0.045, 0.035); flip = R.random() < 0.35; k = U(0.64, 0.76); put(FE, (x, y, z - (k * 0.45 if flip else 0)), (k, k * 0.45, k), (PI / 2 if flip else -PI / 2, U(-0.5, 0.5), 0), age(0.24), W)
-    def heads(y, n, s, jaw=0.0, z=-0.10):
-        for i in range(n): j = R.random() < jaw; k = s * U(0.94, 1.05); put(SJ if j else SK, ((i + 0.5) * W / n + U(-0.012, 0.012), y + (0.05 if j else 0) * s, z + U(-0.025, 0.02)), k, (U(-0.06, 0.16), U(-0.26, 0.26), U(-0.09, 0.09)), age(), W)
+            for i in range(n):
+                x, y = (i + 0.5 * (j % 2) + 0.25) * W / n + U(-0.012, 0.012), y0 + (j + 0.5) * dy + U(-0.006, 0.006); z = -0.10 + U(-0.04, 0.03); flip = R.random() < 0.3; k = U(0.90, 1.02); put(FE, (x, y, z - (k * 0.32 if flip else 0)), (k, k * 0.32, k), (PI / 2 if flip else -PI / 2, U(-0.4, 0.4), 0), age(0.24), W)
+    def heads(y, n, s, jaw=0.0, z=-0.13):
+        for i in range(n): j = R.random() < jaw; k = s * U(0.95, 1.04); put(SJ if j else SK, ((i + 0.5) * W / n + U(-0.012, 0.012), y + (0.05 if j else 0) * s, z + U(-0.02, 0.015)), k, (U(-0.04, 0.12), U(-0.22, 0.22), U(-0.07, 0.07)), age(), W)
     def board(y):
-        for i in range(3): put(BD, (i * W / 3 + 0.3, y, -0.06), (0.985, 1, 1), (0, 0, 0), (1, 1, 1), W); put(RL, (i * W / 3 + 0.3, y, 0.118), (0.985, 1, 1), (0, 0, 0), (1, 1, 1), W)
-        for i in range(8):
-            red = R.random() < 0.2; x = (i + 0.5) * W / 8 + U(-0.08, 0.08); a = U(-0.08, 0.08); put(TR if red else TG, (x, y - 0.012, 0.136), 1.0, (0, 0, a), (1, 1, 1), W)
-            cu = bpy.data.curves.new('t', 'FONT'); cu.body = 'SALE' if red else R.choice(['6.66', '9.99', '4.99', '0.13', '2 for 1', '13.00', '3.33', 'bogo']); cu.size = 0.075; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.offset = 0.0016
-            to = bpy.data.objects.new('t', cu); sc.collection.objects.link(to); dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(to.evaluated_get(dg)); bpy.data.objects.remove(to); a2 = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); ink = (0.9, 0.85, 0.7, 1) if red else (0.05, 0.02, 0.09, 1); a2.data.foreach_set('color', np.tile(np.array(ink, F), len(me.vertices))); me.materials.clear(); me.materials.append(MAT); put(me, (x, y - 0.012, 0.1435), 1.0, (0, 0, a), (1, 1, 1), W)
-    ends(0.42, 0.98); heads(1.00, 19, 0.300)
-    board(1.40); heads(1.455, 15, 0.355, 0.5, -0.12); ends(1.84, 2.33); heads(2.35, 19, 0.300)
-    board(2.74)
-    cx = lambda x, y: min(abs((x % 1.4) - 0.7) + abs(y - 3.13) * 1.0, 9)      # diamonds of skulls let into the long bones
-    ends(2.80, 3.46, lambda x, y: cx(x, y) < 0.24)
-    for i in range(3):
-        for a, b in ((0, 0.16), (-0.12, 0), (0.12, 0), (0, -0.16)): put(SK, (0.7 + i * 1.4 + a, 2.99 + b, -0.09), 0.235, (0.06, U(-0.15, 0.15), 0), age(), W)
-    heads(3.48, 19, 0.300)
+        for i in range(3): put(BD, (i * W / 3 + 0.3, y, -0.06), (0.985, 1, 1), (0, 0, 0), (1, 1, 1), W); put(RL, (i * W / 3 + 0.3, y, 0.118), (0.985, 1, 1), (0, 0, 0), (U(0.88, 1.08),) * 3, W)
+    def tin():                                    # half a metre across and high: a label with a face on it
+        t = Sdf((-0.6, -0.05, -0.6), (0.6, 1.05, 0.6), 0.022); t.add(t.cyl((0, 0.5, 0), 0.47, 0.5, 0.02), (0.50, 0.48, 0.54)).cut(t.ring((0, 0.09, 0), 0.475, 0.02), 0.01).cut(t.ring((0, 0.91, 0), 0.475, 0.02), 0.01)
+        m = (np.abs(t.Y - 0.5) < 0.37) & (np.abs(t.X) < 9); t.c[np.broadcast_to(m, t.n)] = (0.86, 0.78, 0.60); d = np.broadcast_to((t.X ** 2 + (t.Y - 0.5) ** 2 < 0.29 ** 2) & (t.Z > 0), t.n); t.c[d] = (0.10, 0.035, 0.17); f = np.broadcast_to(((t.X ** 2 + (t.Y - 0.55) ** 2 < 0.15 ** 2) | ((np.abs(t.X) < 0.08) & (np.abs(t.Y - 0.38) < 0.06))) & (t.Z > 0), t.n); t.c[f] = (0.90, 0.82, 0.62)
+        for x in (-1, 1): e = np.broadcast_to(((t.X - 0.062 * x) ** 2 + (t.Y - 0.54) ** 2 < 0.04 ** 2) & (t.Z > 0), t.n); t.c[e] = (0.10, 0.035, 0.17)
+        return t
+    def crock():                                  # a jar of teeth under a tied cloth
+        t = Sdf((-0.6, -0.05, -0.6), (0.6, 1.22, 0.6), 0.022); t.add(t.cyl((0, 0.45, 0), 0.45, 0.45, 0.10), (0.30, 0.34, 0.33))
+        for i in range(120): a, y = R.uniform(-1.7, 1.7), R.uniform(0.08, 0.72); t.add(t.ball((0.42 * math.sin(a), y, 0.42 * math.cos(a)), (0.045, 0.065, 0.05)), (0.90, 0.84, 0.66), 0.006)
+        return t.add(t.cyl((0, 0.95, 0), 0.47, 0.10, 0.08), (0.26, 0.11, 0.30), 0.02).cut(t.ring((0, 0.86, 0), 0.50, 0.05), 0.03).add(t.ball((0, 1.04, 0), (0.36, 0.10, 0.36)), (0.30, 0.13, 0.35), 0.05)
+    TN, CR = mesh('tin', tin(), 2600, 1.0), mesh('crock', crock(), 5200, 1.0)
+    board(0.47); ends(0.52, 4); board(1.30); heads(1.36, 9, 0.55, 0.35); board(2.10)
+    x = 0.1; i = 0
+    while x < W - 0.1:                            # threes and fours of tins and jars, some on top of each other
+        jar = (i // 3) % 2; w = 0.36 if jar else 0.33; k = 0.34 if jar else 0.31
+        if R.random() > 0.08: put(CR if jar else TN, (x + w / 2, 2.15, -0.12 + U(-0.02, 0.02)), k, (0, U(-0.5, 0.5), 0), age(0.12) if jar else R.choice([(1, 1, 1), (0.95, 0.72, 0.62), (0.80, 0.72, 1.0)]), W)
+        if not jar and R.random() < 0.55: put(TN, (x + w / 2 + U(-0.03, 0.03), 2.15 + 0.31, -0.14), 0.31 * 0.96, (0, U(-0.6, 0.6), 0), R.choice([(1, 1, 1), (1.0, 0.84, 0.55), (0.80, 0.72, 1.0)]), W)
+        x += w * 1.03; i += 1
+    board(2.86); ends(2.91, 3, 0.165); heads(3.47, 13, 0.41)
     shoot('bone_pantry_wall', W, H, 1024, 1024, -0.30, 0.15)
 if 'litter' not in os.environ.get('BP_SKIP', ''):
     W = H = 3.2; BK = slab('bk2', (0.6, 0.6, 0.03), (0.055, 0.042, 0.050))

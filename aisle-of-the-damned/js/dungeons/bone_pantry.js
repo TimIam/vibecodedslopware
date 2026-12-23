@@ -33,31 +33,43 @@ function dress(floor, { r, free }) {
   for (const n of floor.rooms) {
     if (n.type === 'start') { const [px, pz] = floor.portal, a = Math.atan2(n.cx - px, n.cz - pz); if (rockAt(floor, px, pz) > 0.85) put('gate', n.i, px - Math.sin(a) * 0.2, pz - Math.cos(a) * 0.2, a, [[-1.75, 0, 0.35], [1.75, 0, 0.35]]); }
     else if (n.type === 'lair') {
-      const HEAD = [[0, 1.9, 1.75], [-0.95, 2.4, 0.95], [0.95, 2.4, 0.95], [-0.9, 0.5, 0.9], [0.9, 0.5, 0.9]], HANDS = [-1, 1].flatMap(k => [[3.05 * k, 1.1, 0.55], [3.05 * k, 2.1, 0.7], [3.05 * k, 3.0, 0.75]]), FIST = [[0, 2.1, 1.5], [0, 1.0, 1.2]];
-      atWall(n, lairs++ % 2 ? [['fist', FIST, 1.4], ['fist', FIST, 0.7], ['fist', FIST, 0.1]] : [['titan', [...HEAD, ...HANDS], 0.8, { hands: 1 }], ['titan', [...HEAD, ...HANDS], 0.3, { hands: 1 }], ['titan', HEAD, 0.6], ['titan', HEAD, 0.1]]);
+      const HEAD = [[0, 1.9, 1.75], [-0.95, 2.6, 1.15], [0.95, 2.6, 1.15], [0, 2.95, 1.2], [-0.9, 0.5, 0.9], [0.9, 0.5, 0.9]], HANDS = [-1, 1].flatMap(k => [[2.95 * k, 1.5, 0.65], [3.0 * k, 2.4, 0.95], [3.0 * k, 3.15, 0.95]]), FIST = [[0, 2.5, 2.0], [-1.25, 2.6, 1.35], [1.25, 2.6, 1.35], [0, 3.35, 1.45], [0, 1.0, 1.5]], FIST1 = [[0, 2.3, 1.75], [0, 1.0, 1.4]];
+      atWall(n, lairs++ % 2 ? [['fist', FIST, 1.3], ['fist', FIST, 0.6], ['fist', FIST1, 0.7, { k: 0.8 }], ['fist', FIST1, 0.1, { k: 0.8 }]] : [['titan', [...HEAD, ...HANDS], 0.8, { hands: 1 }], ['titan', [...HEAD, ...HANDS], 0.3, { hands: 1 }], ['titan', HEAD, 0.6], ['titan', HEAD, 0.1]]);
     }
     else if (n.type === 'den') {
       const k = dens++ % 3; const s = atWall(n, k === 0 ? [['till', LANE, 1.2], ['till', LANE, 0.7], ['till_s', LANE1, 0.8], ['till_s', LANE1, 0.3], ['endcap', [[0, 0.75, 0.8]], 0.4]] : k === 1 ? [['pyramid', [[0, 1.75, 1.6]], 1.1], ['pyramid', [[0, 1.6, 1.5]], 0.5, { k: 0.92 }], ['pyramid', [[0, 1.0, 1.05]], 0.4, { k: 0.66 }]] : [['endcap', [[-0.95, 1.0, 0.95], [0, 1.0, 1.0], [0.95, 1.0, 0.95]], 1.1], ['endcap', [[-0.95, 0.95, 0.9], [0, 0.95, 0.95], [0.95, 0.95, 0.9]], 0.5], ['endcap', [[0, 0.75, 0.8]], 0.4, { k: 0.6 }]]);
       if (s?.kind === 'till') { s.queue = []; for (let i = 0; i < 4; i++) { const lx = (r() - 0.5) * 0.35, lz = 3.75 + i * 0.95, [X, Z] = turn(s.x, s.z, s.rot, lx, lz); if (rockAt(floor, X, Z) < 0.9 || pitAt(floor, X, Z) < 0.7 || way(X, Z) < 1.25 || floor.busy.some(b => Math.hypot(b[0] - X, b[1] - Z) < b[2] - 0.05)) break; s.queue.push([lx, lz]); } for (const [lx, lz] of s.queue) { const [X, Z] = turn(s.x, s.z, s.rot, lx, lz); addSolid(floor, { x: X, z: Z, r: 0.28 }); floor.busy.push([X, Z, 0.5]); } }      // who has been waiting
-    } else if (n.type === 'side') { const ab = 'ab'[sides++ % 2]; atWall(n, [['tomb_' + ab, DAIS, 1.1], ['tomb_' + ab, DAIS, 0.5], ['grave_' + ab, NICHE, 0.7], ['grave_' + ab, NICHE, 0.2]]); }
+    } else if (n.type === 'gulf') goal(n);
+    else if (n.type === 'side') { const ab = 'ab'[sides++ % 2]; atWall(n, [['tomb_' + ab, DAIS, 1.1], ['tomb_' + ab, DAIS, 0.5], ['grave_' + ab, NICHE, 0.7], ['grave_' + ab, NICHE, 0.2]]); }
+  }
+  // Beyond the bridge of the trench the way on is lit: two tall fires at the mouth of the hall that leads there.
+  function goal(n) {
+    const l = links.find(l => l.a === n.i && !l.loop) || links.find(l => l.a === n.i || l.b === n.i); if (!l) return; const P = l.a === n.i ? l.pts : [...l.pts].reverse(); let from = 0, got = 0;
+    for (let i = 1; i < P.length && !got; i++) for (let u = 0; u < 1 && !got; u += 0.1) {
+      const x = P[i - 1][0] + (P[i][0] - P[i - 1][0]) * u, z = P[i - 1][1] + (P[i][1] - P[i - 1][1]) * u; if (Math.hypot(x - n.cx, z - n.cz) < n.r * 0.55 || pitAt(floor, x, z) < 1.2) continue; if (rockAt(floor, x, z) > 2.9 && from++ < 60) continue;      // where the room closes in to the hall
+      const dx = P[i][0] - P[i - 1][0], dz = P[i][1] - P[i - 1][1], q = Math.hypot(dx, dz) || 1; got = 1;
+      for (const k of [-1, 1]) for (let back = 0.4, ok = 0; back < 4 && !ok; back += 0.4) for (let out = 3.1; out > 1.5 && !ok; out -= 0.3) { const X = x - dx / q * back - dz / q * out * k, Z = z - dz / q * back + dx / q * out * k; if (rockAt(floor, X, Z) < 0.75 || pitAt(floor, X, Z) < 0.9 || way(X, Z) < 1.55 || floor.busy.some(b => Math.hypot(b[0] - X, b[1] - Z) < b[2] + 0.5)) continue; ok = 1; put('brazier', n.i, X, Z, Math.atan2(-dx, -dz), [[0, 0, 0.42]]); }
+    }
   }
   // The boss's nave. The dragon has come through a screen of bones that stands across it: from the wall of the room at z = 0,
   // the screen (floor.nave.sz), the skull on the counter (az), the middle of the room (len).
   function nave(n) {
     let best = null, bs = -1e9;
     for (const w of wallOf(n)) {
-      const L = w.q; if (L < 14) continue; const rot = Math.atan2(n.cx - w.x, n.cz - w.z), az = L - 5.2, sz = L - 9.8; let s = Math.cos(w.a - CAM) * 9;
-      for (let lz = 0.5; lz <= az + 1; lz += 1.1) for (let lx = -5.4; lx <= 5.5; lx += 1.35) { if (lz < sz - 0.5 && Math.abs(lx) > 3.4) continue; const [X, Z] = turn(w.x, w.z, rot, lx, lz); s -= Math.max(0, 1.7 - way(X, Z)) * 2 + Math.max(0, 0.8 - pitAt(floor, X, Z)) * 3 + (Math.hypot(X - floor.exit[0], Z - floor.exit[1]) < 2.8 ? 6 : 0) + (rockAt(floor, X, Z) < 0 ? 0.8 : 0); }
+      const L = w.q; if (L < 14) continue; const rot = Math.atan2(n.cx - w.x, n.cz - w.z), az = L - 4.5, sz = L - 8.9; let s = Math.cos(w.a - CAM) * 9;
+      for (let lz = 0.5; lz <= az + 1; lz += 1.1) for (let lx = -5.4; lx <= 5.5; lx += 1.35) { if (lz < sz - 0.5 && Math.abs(lx) > 3.4) continue; const [X, Z] = turn(w.x, w.z, rot, lx, lz); s -= Math.max(0, 1.7 - way(X, Z)) * 2 + Math.max(0, 0.8 - pitAt(floor, X, Z)) * 3 + (Math.hypot(X - floor.exit[0], Z - floor.exit[1]) < 3.6 ? 6 : 0) + (rockAt(floor, X, Z) < 0 ? 0.8 : 0); }
       if (s > bs) { bs = s; best = { x: w.x, z: w.z, rot, len: L, az, sz }; }
     }
     if (!best) return; const { x, z, rot, az, sz, len } = best, solids = []; floor.nave = best; best.score = bs;
+    // the great wheel keeps clear of the way out, and whoever is in the room from above sees up to the window (main.js frames it)
+    best.R = Math.max(4.4, Math.min(6.0, Math.hypot(floor.exit[0] - n.cx, floor.exit[1] - n.cz) - 2.4)); { const [X, Z] = turn(x, z, rot, 0, sz); floor.landmark = { room: n, x: X, z: Z, y: 5.4 }; }
     for (const q of [-2.1, -1.4, -0.7, 0, 0.7, 1.4, 2.1]) solids.push([q, az, 0.62]); for (let q = -4.5; q <= 4.55; q += 0.9) solids.push([q, sz, 0.6]);
     for (let q = sz - 1.6; q > 0; q -= 1.7) solids.push([-1.5, q, 1.2], [1.5, q, 1.2]); for (let q = sz + 1.2; q < az - 1; q += 1.1) solids.push([-1.9, q, 1.0], [0, q, 1.0], [1.9, q, 1.0]); for (const k of [-1, 1]) solids.push([4.15 * k, az - 1.5, 0.8], [4.2 * k, az - 0.6, 0.85], [2.75 * k, az + 0.35, 0.4]);
     // the wings come down to the floor beside it, as far as the room lets them
-    best.tips = [-1, 1].map(k => [[11.2, sz + 3.0], [9.1, sz + 2.7], [6.9, sz + 2.0]].map(([X, Z]) => { let q = 1; for (; q > 0.62; q -= 0.04) { const [a, b] = turn(x, z, rot, X * q * k, Z); if (rockAt(floor, a, b) > 0.8 && pitAt(floor, a, b) > 0.7) break; } const p = [X * q * k, Z], [a, b] = turn(x, z, rot, ...p); if (way(a, b) > 1.1 && pitAt(floor, a, b) > 0.3) solids.push([...p, 0.24]); return p; }));
+    best.tips = [-1, 1].map(k => [[11.8, sz + 3.3], [9.4, sz + 3.0], [7.0, sz + 2.2]].map(([X, Z]) => { let q = 1; for (; q > 0.62; q -= 0.04) { const [a, b] = turn(x, z, rot, X * q * k, Z); if (rockAt(floor, a, b) > 0.8 && pitAt(floor, a, b) > 0.7) break; } const p = [X * q * k, Z], [a, b] = turn(x, z, rot, ...p); if (way(a, b) > 1.1 && pitAt(floor, a, b) > 0.3) solids.push([...p, 0.24]); return p; }));
     put('dragon', n.i, x, z, rot, solids);
     // no loose bones on the great wheel in the middle: it is the stage, and what happens on it has to be read
-    for (let j = 0, k = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++, k++) { const d = Math.hypot(floor.ox + i * floor.cell - n.cx, floor.oz + j * floor.cell - n.cz) - 7.4; if (d < 3 && floor.surf[k] > d) floor.surf[k] = d; }
+    for (let j = 0, k = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++, k++) { const d = Math.hypot(floor.ox + i * floor.cell - n.cx, floor.oz + j * floor.cell - n.cz) - best.R - 0.8; if (d < 3 && floor.surf[k] > d) floor.surf[k] = d; }
     // tall lights round the arena
     for (let i = 0; i < 9; i++) { const a = rot + (i + 0.5) / 9 * TAU, R = n.r * 0.7, X = n.cx + Math.sin(a) * R, Z = n.cz + Math.cos(a) * R; if (rockAt(floor, X, Z) < 1.4 || pitAt(floor, X, Z) < 0.9 || way(X, Z) < 1.6 || !free(X, Z, 0.8)) continue; put('candela', n.i, X, Z, a + Math.PI, [[0, 0, 0.36]]); }
   }
@@ -71,6 +83,13 @@ function dress(floor, { r, free }) {
       if (!ok) continue; put(kind, n.i, x, z, Math.atan2(gx, gz), solids); want--;
     }
   };
+  // One light leads in every room: that of its set piece. So the lamps on its walls are fewer and of one colour, with a single one of the other.
+  const HUE = { start: 'warm', titan: 'warm', fist: 'violet', till: 'warm', till_s: 'warm', pyramid: 'warm', endcap: 'violet', tomb_a: 'warm', grave_a: 'warm', tomb_b: 'violet', grave_b: 'violet' }, kept = [], odd = new Set();
+  floor.lights.forEach((l, i) => {
+    const n = floor.rooms.find(n => Math.hypot(l.x - n.cx, l.z - n.cz) < n.r + 1.2), S = n && sets.find(s => s.room === n.i && HUE[s.kind]), hue = n ? S ? HUE[S.kind] : n.type === 'start' || n.type === 'boss' ? 'warm' : 'violet' : 'hall', near = S ? Math.hypot(l.x - S.x, l.z - S.z) : 9;
+    if (S && (near < 3.4 || (near < 99 && kept.filter(k => k.n === n).length >= (n.r > 9 ? 3 : 2)))) return; let warm = hue === 'warm' || (hue === 'hall' && links.reduce((a, L, j) => { const d = Math.min(...L.pts.map(p => Math.hypot(p[0] - l.x, p[1] - l.z))); return d < a[0] ? [d, j] : a; }, [99, 0])[1] % 3 !== 1);
+    if (n && !odd.has(n.i) && near > 7) { odd.add(n.i); warm = !warm; } l.color = warm ? CANDLE : VIOLET; l.power = n ? 0.62 : 0.85; kept.push({ l, n });
+  }); floor.lights.length = 0; floor.lights.push(...kept.map(k => k.l));
   stand('shelf', 1.05, 0.55, 1.5, [[-0.72, 0.3, 0.36], [-0.24, 0.3, 0.36], [0.24, 0.3, 0.36], [0.72, 0.3, 0.36]]);
   stand('coffin', 0.5, 0.45, 0.9, [[-0.2, 0.25, 0.3], [0.2, 0.25, 0.3]]);
 }
