@@ -810,7 +810,7 @@ def mon_feral_cart(m):
         m.bone('leg' + nm, h, 'body'); m.bone('shin' + nm, k, 'leg' + nm); m.bone('w' + nm, a, 'shin' + nm)
         top = a + V((0, 0, 0.22))
         m.tube([h + V((0, 0, 0.02)), h.lerp(k, 0.5) + V((sx * 0.03, 0, 0.02)), k], [0.044, 0.05, 0.038], RED_ if 'F' in nm else CHR, 'leg' + nm, fuse=None, mat=IR if 'B' in nm else PW, n=6, sub=2)
-        m.ball(k, 0.052, CHD, 'shin' + nm, mat=IR, sub=1); m.tube([k, k.lerp(top, 0.6) + V((0, 0, 0.01)), top], [0.034, 0.032, 0.032], CHR, 'shin' + nm, fuse=None, mat=IR, n=6, sub=2)
+        m.ball(k, 0.052, CHD, 'shin' + nm, mat=IR, sub=1); m.tube([k, k.lerp(top, 0.6) + V((0, 0, 0.01)), top], [0.034, 0.032, 0.032], CHR, 'shin' + nm, fuse=None, mat=IR, n=6, sub=1)
         tw = 24 if nm == 'FR' else 0
         sc(m, 'caster', Fr(a, (0, 0, tw)), {'': 'shin' + nm, 'wheel': 'w' + nm, 'hub': 'w' + nm}, {'': CHR, 'wheel': BLK, 'hub': RED_ if nm != 'FR' else STICK}, {'': IR, 'wheel': PW, 'hub': PW})
     wire(m, [(0.25, -0.5, 0.585), (0.31, 0.34, 0.555), (-0.31, 0.34, 0.555), (-0.25, -0.5, 0.585), (0.25, -0.5, 0.585)], 0.026, RED_, 'body', n=6, mat=PW)
