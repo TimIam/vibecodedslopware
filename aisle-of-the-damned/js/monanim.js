@@ -33,7 +33,7 @@ const STRIDE = {      // the art scripts print them
   boss_gillmaster_fenn: 4.4, boss_puffball_choir: 4.4,
   boss_gristle: 3.83, boss_shelf_sentinel: 4.05,
   boss_kindling_foreman: 4.4, boss_pallet_colossus: 4.4,
-  mon_freezer_frostling: 3.79, mon_freezer_yeti: 4.30, mon_icebound_cultist: 2.87, mon_glacial_skitterer: 4.13,
+  mon_freezer_frostling: 2.56, mon_freezer_yeti: 4.30, mon_icebound_cultist: 2.87, mon_glacial_skitterer: 4.13,
   mon_ember_hound: 4.35, mon_warehouse_imp: 4.0, mon_night_crew: 4.45, mon_slag_golem: 2.8,
 };
 // Light with a gradient in it (materials named *_flare, tools/art/mon_deeps.py) burns with what the monster is doing.

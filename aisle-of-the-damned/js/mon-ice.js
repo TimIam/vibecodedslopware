@@ -11,6 +11,7 @@
 // The paint says how thick clear ice is: pale = a window, blue = you look through a hand's breadth of it, white = frost.
 // Every edge of the deep and the clear ice is worn round and chipped here: the corner normals say where the edges are.
 // material.iceHang (js/monanim.js) 0..1: it hangs from the roof and is as dark as the stalactites round it.
+// material.iceDim 0..1: it is dead, and the light in its legs and its eyes goes out.
 // material.iceCut: ice above that height fades away, for the camera that looks through where the roof would be.
 import * as THREE from 'three';
 
@@ -19,7 +20,7 @@ const after = (src, chunk, add) => src.replace(`#include <${chunk}>`, `#include 
 const VERT = 'varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN;';
 const PLACE = 'vIceP = position; vIceS = fract(modelMatrix[3].x * 0.37 + modelMatrix[3].z * 0.73) * 6.283; vIceUp = 0.0;';
 const TALL = 'vIceUp = transformed.y;', HIGH = 'vIceUp = smoothstep(1.4, 1.65, transformed.y);';
-const NOISE = `varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN; uniform float uIceT; uniform float uIceHang; uniform float uIceCut; float iEdge = 0.0;
+const NOISE = `varying vec3 vIceP; varying float vIceS; varying float vIceUp; varying vec3 vIceN; uniform float uIceT; uniform float uIceHang; uniform float uIceDim; uniform float uIceCut; float iEdge = 0.0;
 float iceH(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float iceN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(iceH(i), iceH(i + vec3(1,0,0)), f.x), mix(iceH(i + vec3(0,1,0)), iceH(i + vec3(1,1,0)), f.x), f.y),
@@ -28,7 +29,7 @@ float iceN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f
 const BEVEL = `{
   vec3 iNs = normalize(vIceN) * faceDirection; float iD = 1.0 - dot(normal, iNs), iR = iceN(vIceP * 17.0);
   iEdge = smoothstep(0.03 + 0.07 * iR, 0.12 + 0.09 * iR, iD);
-  normal = normalize(mix(normal, iNs, 0.75 * iEdge));
+  normal = normalize(mix(normal, iNs, max(0.75 * iEdge, 0.92 * uIceHang)));      // while it hangs it is as smooth as the stalactites
   vec3 iG = vec3(iceN(vIceP * 38.0), iceN(vIceP * 38.0 + 19.0), iceN(vIceP * 38.0 + 41.0)) - 0.5, iB2 = vec3(iceN(vIceP * 9.0 + 5.0), iceN(vIceP * 9.0 + 23.0), iceN(vIceP * 9.0 + 47.0)) - 0.5;
   normal = normalize(normal + 0.16 * iG + 0.34 * iB2);       // not glass out of a mould: it was hacked, it melted and it froze again
 }`;
@@ -64,11 +65,11 @@ const DEEP = `{
   outgoingLight = mix(outgoingLight, outgoingLight * vec3(0.3, 0.46, 0.56), uIceHang);
   if (iceN(vIceP * 90.0 + 2.0) < smoothstep(uIceCut - 0.7, uIceCut, vIceUp)) discard;
 }`;
-const RUN = `{ totalEmissiveRadiance *= 1.0 - 0.7 * uIceHang; float iR = length(vIceP.xz), iS = fract(iR * 0.62 - uIceT * 0.75 + atan(vIceP.z, vIceP.x) * 0.9 + vIceS);
+const RUN = `{ totalEmissiveRadiance *= (1.0 - 0.7 * uIceHang) * (1.0 - 0.9 * uIceDim); float iR = length(vIceP.xz), iS = fract(iR * 0.62 - uIceT * 0.75 + atan(vIceP.z, vIceP.x) * 0.9 + vIceS);
   float iK = smoothstep(0.0, 0.2, iS) * (1.0 - smoothstep(0.24, 0.3, iS)), iT = fract(uIceT * 0.28 + vIceS);
   float iBeat = exp(-pow((iT - 0.12) * 14.0, 2.0)) + 0.6 * exp(-pow((iT - 0.3) * 12.0, 2.0));
   totalEmissiveRadiance *= mix(0.25 + 1.9 * iK, 0.12 + 0.28 * iBeat, vIceUp); }`;
-const LIT = 'totalEmissiveRadiance += diffuseColor.rgb * 0.36;';
+const LIT = 'diffuseColor.rgb *= (1.0 - 0.78 * uIceDim) * (1.0 - 0.8 * uIceHang); totalEmissiveRadiance += diffuseColor.rgb * 0.36;';
 const RIME = `{ float iG = iceN(vIceP * 70.0), iG2 = iceN(vIceP * 24.0 + 9.0), iV2 = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
   diffuseColor.rgb *= 0.72 + 0.5 * iG2; totalEmissiveRadiance += diffuseColor.rgb * vec3(0.30, 0.36, 0.40) + vec3(0.5, 0.75, 0.95) * (0.22 * iV2 * iV2 + 0.9 * smoothstep(0.86, 0.97, iG) * iV2); }`;
 const FLICK = `{ float iG = fract(sin(floor(uIceT * 15.0 + vIceS * 9.0) * 12.9898) * 43758.5453), iFit = step(0.62, 0.5 + 0.5 * sin(uIceT * 1.1 + vIceS) * cos(uIceT * 0.37 + vIceS * 2.0));
@@ -82,9 +83,9 @@ function dress(m) {
   if (deep) { m.roughness = 0.24; m.flatShading = true; }
   if (rime) m.roughness = 0.95;
   if (clear) { m.flatShading = true; m.transparent = true; m.depthWrite = true; m.roughness = 0.12; m.forceSinglePass = true; }
-  const uIceA = { value: 0.12 }, uIceHang = { value: 0 }, uIceCut = { value: 1e3 }; m.iceHang = uIceHang; m.iceCut = uIceCut;
+  const uIceA = { value: 0.12 }, uIceHang = { value: 0 }, uIceDim = { value: 0 }, uIceCut = { value: 1e3 }; m.iceHang = uIceHang; m.iceDim = uIceDim; m.iceCut = uIceCut;
   m.onBeforeCompile = sh => {
-    sh.uniforms.uIceT = uIceT; sh.uniforms.uIceA = uIceA; sh.uniforms.uIceHang = uIceHang; sh.uniforms.uIceCut = uIceCut;
+    sh.uniforms.uIceT = uIceT; sh.uniforms.uIceA = uIceA; sh.uniforms.uIceHang = uIceHang; sh.uniforms.uIceDim = uIceDim; sh.uniforms.uIceCut = uIceCut;
     sh.vertexShader = after(after(sh.vertexShader, 'common', VERT), 'begin_vertex', PLACE); sh.vertexShader = after(sh.vertexShader, 'normal_vertex', 'vIceN = normalize(transformedNormal);'); if (run || deep) sh.vertexShader = after(sh.vertexShader, 'skinning_vertex', run ? HIGH : TALL);
     let f = after(sh.fragmentShader, 'common', NOISE + (clear ? '\nuniform float uIceA;' : ''));
     if (clear || deep) f = after(f, 'normal_fragment_maps', BEVEL);
@@ -140,5 +141,5 @@ export function iceTick(o, blob, st, dt) {
     u.hangs = { k: st === 'wait' ? 1 : 0, m: [] };
     o.traverse(m => { if (m.isMesh && m.material?.iceHang) { const mat = m.material = m.material.clone(); u.hangs.m.push(mat); if (mat.name === 'aotd_deep') m.onBeforeRender = (r, s, cam) => { mat.iceCut.value = cam.isOrthographicCamera ? 4.5 : 1e3; }; } });
   }
-  const H = u.hangs, w = u.clips.wait, up = w.isRunning() && w.getEffectiveWeight() > 0.6 ? 1 : 0; H.k += (up - H.k) * Math.min(1, dt * (up ? 3 : 22)); for (const m of H.m) m.iceHang.value = H.k;
+  const H = u.hangs, w = u.clips.wait, up = w.isRunning() && w.getEffectiveWeight() > 0.6 ? 1 : 0; H.k += (up - H.k) * Math.min(1, dt * (up ? 3 : 22)); H.dim = Math.max(0, Math.min(1, (H.dim || 0) + (st === 'death' ? dt * 0.9 : -dt * 4))); for (const m of H.m) { m.iceHang.value = H.k; if (m.name === 'aotd_deep') m.roughness = 0.24 + 0.4 * H.k; m.iceDim.value = H.dim; }
 }

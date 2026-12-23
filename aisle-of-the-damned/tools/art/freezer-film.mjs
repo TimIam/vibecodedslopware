@@ -1,5 +1,5 @@
 // The Freezer Aisle's monsters alive: each is stood some way off and left to its own devices. A strip of pictures, and how far a planted foot slides.
-//   node tools/art/freezer-film.mjs --out <dir> [--mons a,b] [--over <dir>] (as in freezer-shots.mjs) [--mode third|classic|first] [--dist 7] [--secs 3] [--every 0.25] [--scale 0.5] [--at boss|den|...] [--lead 4.4 (its speed; the game pulls it home meanwhile, see what is printed)] [--walk 1.2 (first led past at 4.4 m/s for so long)]
+//   node tools/art/freezer-film.mjs --out <dir> [--mons a,b] [--over <dir>] (as in freezer-shots.mjs) [--mode third|classic|first] [--dist 7] [--secs 3] [--every 0.25] [--scale 0.5] [--at boss|den|...] [--lead 4.4 (its true speed over the floor while it is led)] [--walk 1.2 (first led past at 4.4 m/s for so long)]
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1] === undefined || a[i + 1].startsWith('--') ? true : a[i + 1]; };
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'), out = path.resolve(opt('out', 'freezer-film')), over = opt('over', null) && path.resolve(opt('over')); fs.mkdirSync(out, { recursive: true });
@@ -23,7 +23,7 @@ for (const mon of String(opt('mons', 'glacial_skitterer,freezer_frostling,icebou
   const pics = [], every = +opt('every', 0.25), log = [];
   for (let t = 0; t < +opt('secs', 3); t += every) {
     const s = await p.evaluate(({ id, every, t, walk, lead }) => {
-      const A = window.__ad, G = A.G, m = G.world.ents.find(e => e.id === id), o = A.objOf('e' + id); if (t >= walk && t >= every) { m.team = m.__t; m.aggroR = 40; m.hp = Math.min(m.hp, m.maxHp - 1); m.target = m.target || G.hero.id; } A.heal(); const S = [];
+      const A = window.__ad, G = A.G, m = G.world.ents.find(e => e.id === id), o = A.objOf('e' + id); if (t >= walk && t >= every) { m.team = m.__t; m.aggroR = 40; m.hp = Math.min(m.hp, m.maxHp - 1); m.target = m.target || G.hero.id; if (m.__s) { m.speed = m.__s; m.ai = m.__ai; m.__s = 0; } } else if (t < walk && !m.__s) { m.__s = m.speed; m.__ai = m.ai; m.speed = 0; m.ai = 'scripted'; } A.heal(); const S = [];
       let R = o; while (R.parent) R = R.parent; R.onBeforeRender = () => { const h = A.heroObj?.(); if (h) h.visible = false; };
       for (let i = 0; i < Math.round(every * 60); i++) { if (t < walk) { m.x += Math.sin(m.face = Math.PI / 4) * lead / 60; m.z += Math.cos(m.face) * lead / 60; } A.step(1000 / 60); o.updateMatrixWorld(true); const q = {}; o.traverse(b => { if (b.isBone && /^foot/.test(b.name)) { const e = b.matrixWorld.elements; q[b.name] = [e[12], e[13], e[14]]; } }); S.push({ clip: o.userData.anim?.st || '', spd: o.userData.anim?.spd, x: m.x, z: m.z, q }); }
       return S;
