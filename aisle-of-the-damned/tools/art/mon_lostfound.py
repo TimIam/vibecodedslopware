@@ -619,7 +619,7 @@ def mon_dust_bunnies(m):
             if lead and sx > 0:          # sewn on by one long thread; it comes out with it
                 EB, EN = at(0.108, -0.288, 0.43), n.normalized(); m.bone('btn', EB, h); eb = 'btn'; tc = m.ctube([EB - EN * 0.03, EB - EN * 0.02, EB - EN * 0.01, EB], 0.009, C('#ffe27a'), h, n=4, sub=2, mat='cloth', caps=False); hh = len(tc['v']); tc['w'] = [{h: 1 - i / (hh - 1), 'btn': i / (hh - 1)} for i in range(hh)]; disc(m, EB - EN * 0.012, EN, 0.07 * s, MAW, h, k=9)
             button(m, at(sx * 0.108, -0.288, 0.43), n, r_ * s, C(c), eb, thread=INK_ if C(c)[1] > 0.3 else C('#ffe27a'), k=14 if lead else 9)
-            zb = 0.0 if sx > 0 else -0.018; m.ctube([at(sx * bx_, by_, bz_ + zb) for bx_, by_, bz_ in ((0.204, -0.2, 0.503), (0.158, -0.262, 0.514), (0.088, -0.306, 0.499), (0.018, -0.312, 0.462))], [0.014 * s, 0.031 * s, 0.035 * s, 0.018 * s], [light(dark(t, 0.5), 0.05), dark(t, 0.42), dark(t, 0.38), dark(t, 0.36)], h, n=6, sub=2, mat='cloth', tint=None, squash=(0.6, 1.0))      # it lies along the button's rim and runs back into the forehead
+            zb = 0.0 if sx > 0 else -0.018; m.ctube([at(sx * bx_, by_, bz_ + zb) for bx_, by_, bz_ in ((0.206, -0.232, 0.503), (0.16, -0.298, 0.517), (0.088, -0.33, 0.501), (0.016, -0.342, 0.463))], [0.014 * s, 0.031 * s, 0.035 * s, 0.018 * s], [light(dark(t, 0.5), 0.05), dark(t, 0.42), dark(t, 0.38), dark(t, 0.36)], h, n=6, sub=2, mat='cloth', tint=None, squash=(0.6, 1.0))      # it lies along the button's rim and runs back into the forehead
         m.ell(at(0, -0.352 if lead else -0.325, 0.352 if lead else 0.345), (0.036 * s, 0.026 * s, 0.026 * s), HOT, h, mat='lint', fuse=None, sub=1)
         for sx in (1, -1):
             m.box(at(sx * 0.031, -0.352 if lead else -0.338, 0.262), (0.056 * s, 0.026 * s, 0.1 * s), IVORY, h, rot=(7, 0, yaw + sx * 3), bevel=0.008 * s, mat='gloss')
@@ -835,13 +835,13 @@ def mon_forgotten_coat(m):
         g = 27 + 28 * v ** 1.1; a = rad(-90 + g + u * (360 - 2 * g)); h = 0.2 + 0.08 * math.sin(math.pi * u); return V((math.cos(a) * (0.135 + 0.1 * v + 0.01 * math.sin(a * 3)), math.sin(a) * (0.125 + 0.085 * v) + 0.015 + 0.03 * v, NZ - 0.04 + h * v))
     surf(m, NC, 18, [(0, dark(CO, 0.55)), (0.3, dark(CO, 0.9)), (0.65, CO), (0.93, COL), (0.98, light(COL, 0.35)), (1.0, light(COL, 0.35))], 'head', back=lambda u, v: mix(mix(VOID, C('#25103c'), smooth01(v / 0.4)), LIN, smooth01((v - 0.35) / 0.6)), thick=0.028, out=lambda p: V((0, 0.015, p.z)))
     for sx, n in ((1, 'L'), (-1, 'R')):
-        m.bone('lap' + n, (sx * 0.055, -0.225, 1.22), 'flap' + n)      # opened wide, the lapel folds out flat and shows its face
+        m.bone('lap' + n, (sx * 0.29, -0.03, 1.0), 'chest')      # moves as the panel does; opened wide, it is tucked away under the collar
         OE = [(0.0, 0.17, -0.15, 0.005), (0.2, 0.262, -0.2, -0.105), (0.225, 0.206, -0.222, -0.128), (0.4, 0.196, -0.24, -0.215), (0.6, 0.162, -0.25, -0.32), (0.82, 0.108, -0.252, -0.425), (1.0, 0.052, -0.248, -0.505)]
 
         def lapel(u, v, sx=sx):          # turned over, not folded flat: it swells off the chest and rolls under at the edge
             _, x1, y1, z1 = min(OE, key=lambda o: abs(o[0] - v)); x0, y0, z0 = 0.06 - 0.01 * v, lerp(-0.165, -0.248, v ** 0.6), -0.49 * v; e = (0, 0.42, 0.86, 1.0)[int(round(u * 3))]; b = (0, 0.03, 0.026, 0.0)[int(round(u * 3))] * (1 - 0.6 * v)
             return V((sx * lerp(x0, x1, e), lerp(y0, y1, e) - b - 0.012 * math.sin(v * 7), NZ + lerp(z0, z1, e)))
-        surf(m, lapel, 3, [(o[0], COL) for o in OE], 'chest', back=0.35, thick=0.022, out=lambda p: p + V((0, 1, 0)), thr=70, w=lambda u, v, sx=sx, n=n: (lambda w: {('lap' + n if b == 'flap' + n else b): x for b, x in w.items()})((lambda p: cws(uof(p.x), p.x, p.z))(lapel(u, v))), shade=lambda u, v, c: light(c, 0.35) if u > 0.6 and u < 0.9 else dark(c, 0.7) if u > 0.9 else mix(dark(c, 0.72), c, smooth01(u * 2.6)))
+        surf(m, lapel, 3, [(o[0], COL) for o in OE], 'chest', back=0.35, thick=0.022, out=lambda p: p + V((0, 1, 0)), thr=70, w=lambda u, v, n=n: {'lap' + n: 1.0}, shade=lambda u, v, c: light(c, 0.35) if u > 0.6 and u < 0.9 else dark(c, 0.7) if u > 0.9 else mix(dark(c, 0.72), c, smooth01(u * 2.6)))
     # ---- the hanger, and the dark where a head should be: two slits a long way back in it
     m.ctube([(-0.24, 0.02, 1.395), (-0.12, 0.02, 1.46), (0, 0.02, 1.49), (0.12, 0.02, 1.46), (0.24, 0.02, 1.395)], 0.024, WOOD_, 'chest', n=6, sub=2, mat='leather')
     m.ctube([(0, 0.13, 1.5), (0, 0.14, 1.74), (0.0, 0.13, 1.81), (0.11, 0.12, 1.87), (0.125, 0.12, 2.0), (0.0, 0.12, 2.08), (-0.125, 0.12, 2.0), (-0.13, 0.12, 1.91)], [0.024, 0.024, 0.024, 0.026, 0.027, 0.027, 0.025, 0.018], [dark(BRASS_, 0.6), BRASS_, BRASS_, BRASS_, light(BRASS_, 0.1), light(BRASS_, 0.2), BRASS_, BRASS_], 'hook', n=6, sub=3, mat='gloss', tint=0.0); m.ball((-0.13, 0.12, 1.905), 0.034, BRASS_, 'hook', mat='gloss', sub=1)
@@ -880,12 +880,12 @@ def mon_forgotten_coat(m):
     m.bone('tix', (0, 0.14, 1.24), 'chest')
     # and the ones it keeps inside: two rows pinned to the lining, and the rest in a heap a long way down
     for k, (x, z, tl, sz) in enumerate(((-0.2, 1.235, 12, 1.0), (0.005, 1.25, -5, 1.36), (0.2, 1.24, -14, 1.12), (-0.165, 1.0, -9, 1.3), (0.02, 0.985, 11, 0.95), (0.175, 1.02, 6, 1.16), (0.02, 0.6, 14, 1.0), (-0.085, 0.545, 47, 1.15), (0.115, 0.545, -38, 1.2), (-0.13, 0.45, 78, 0.95), (0.16, 0.45, -72, 1.0), (0.02, 0.47, -9, 1.4))):
-        v_ = min((j / 40 for j in range(41)), key=lambda v: abs(ZT(v) - z)); u_ = min((0.3 + 0.4 * j / 40 for j in range(41)), key=lambda u: abs(coat(u, v_).x - x)); p = coat(u_, v_, -0.04); y = p.y - 0.012 - (0.013 * (k - 5) if k > 5 else 0.0); AMB = C('#a8480a'); wt = cw(u_, v_) if k > 5 else {'tix': 1.0}; q = rad(tl); R2 = lambda a, b, y=y, x=x, z=z, q=q, sz=sz, k=k: V((x + (a * math.cos(q) - b * math.sin(q)) * sz, y - (3.2 * min(0.0, b + 0.01) ** 2 + (2.5 if k % 2 else -2.0) * a * abs(a)) * sz - 0.004, z + (a * math.sin(q) + b * math.cos(q)) * sz))
+        v_ = min((j / 40 for j in range(41)), key=lambda v: abs(ZT(v) - z)); u_ = min((0.3 + 0.4 * j / 40 for j in range(41)), key=lambda u: abs(coat(u, v_).x - x)); p = coat(u_, v_, -0.04); y = p.y - 0.012 - (0.013 * (k - 5) if k > 5 else 0.0); AMB = C('#a8480a'); wt = cw(u_, v_) if k > 5 else {'tix': 1.0}; q = rad(tl); R2 = lambda a, b, y=y, x=x, z=z, q=q, sz=sz, k=k: V((x + (a * math.cos(q) - b * math.sin(q)) * sz, y - (1.5 * min(0.0, b + 0.01) ** 2 + (1.6 if k % 2 else -1.4) * a * abs(a)) * sz, z + (a * math.sin(q) + b * math.cos(q)) * sz))
         def flat(pts, col, mat, dy=0.0):
             pc = m.mesh([R2(a, b) - V((0, dy, 0)) for a, b in pts], [tuple(range(len(pts)))], col, 'chest', mat, w=[wt] * len(pts))
             if (pc['v'][1] - pc['v'][0]).cross(pc['v'][2] - pc['v'][0]).y > 0:
                 pc['f'] = [list(reversed(pc['f'][0]))]
-        SH = ((-0.052, -0.085), (0.052, -0.085), (0.052, 0.045), (0.024, 0.08), (-0.024, 0.08), (-0.052, 0.045)); flat([(a * 1.16, b * 1.1 - 0.001) for a, b in SH], AMB, 'cloth'); pts = [(a * g, b * g - 0.004 * (g < 1)) for g in (1.0, 0.7) for a, b in SH] + [(0.0, -0.02)]; fs = [t for i in range(6) for t in ((i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i), (6 + i, 6 + (i + 1) % 6, 12))]; vs = [R2(a, b) - V((0, 0.006, 0)) for a, b in pts]; fs = fs if (vs[1] - vs[0]).cross(vs[12] - vs[0]).y < 0 else [tuple(reversed(t)) for t in fs]
+        SH = ((-0.052, -0.085), (0.052, -0.085), (0.052, 0.045), (0.024, 0.08), (-0.024, 0.08), (-0.052, 0.045)); flat([(a * 1.16, b * 1.1 - 0.001) for a, b in SH], AMB, 'cloth', -0.007); pts = [(a * g, b * g - 0.004 * (g < 1)) for g in (1.0, 0.7) for a, b in SH] + [(0.0, -0.02)]; fs = [t for i in range(6) for t in ((i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i), (6 + i, 6 + (i + 1) % 6, 12))]; vs = [R2(a, b) - V((0, 0.007, 0)) for a, b in pts]; fs = fs if (vs[1] - vs[0]).cross(vs[12] - vs[0]).y < 0 else [tuple(reversed(t)) for t in fs]
         m.mesh(vs, fs, [C('#a83c08')] * 6 + [C('#ffa81e')] * 6 + [C('#ffe88a')], 'chest', 'fire', 180, w=[wt] * 13)      # brightest in the middle, burnt amber at the edge
         flat([(0.014 * math.cos(math.tau * i / 5), 0.05 + 0.014 * math.sin(math.tau * i / 5)) for i in range(5)], AMB, 'cloth', 0.012)
         if k < 6 or k == 11:
@@ -896,7 +896,7 @@ def mon_forgotten_coat(m):
     m.airborne = {'cast', 'death'}
     blink = lambda t, *a: {'eyes': P(s=(1, 1, 1 - 0.94 * max([0.0] + [bump(t, x - 0.03, x, x + 0.03) for x in a])))}
     slit = lambda k: {'eyes': P(s=(1 + 0.12 * (k > 1) * (k - 1), 1, max(0.05, k)))}
-    op = lambda k: {'lapL': P(rot=(0, 0, -165 * smooth01((k - 0.4) / 0.6))), 'lapR': P(rot=(0, 0, 165 * smooth01((k - 0.4) / 0.6))), 'flapL': P(loc=(0.03 * k, 0.0, 0), rot=(0, 0, 100 * k)), 'flapR': P(loc=(-0.03 * k, 0.0, 0), rot=(0, 0, -100 * k))}
+    op = lambda k: {**{'lap' + n: (lambda g: P(loc=(sx * lerp(0.03 * k, -0.2, g), -0.03 * g, 0.42 * g), rot=(0, 0, sx * 100 * k * (1 - g)), s=1 - 0.98 * g))(smooth01((k - 0.35) / 0.4)) for n, sx in (('L', 1), ('R', -1))}, 'flapL': P(loc=(0.03 * k, 0.0, 0), rot=(0, 0, 100 * k)), 'flapR': P(loc=(-0.03 * k, 0.0, 0), rot=(0, 0, -100 * k))}
     front = lambda p: {**p, **{b + n: list(p[a + n]) for a, b in (('leg', 'sk'), ('hem', 'skh')) for n in 'LR' if a + n in p}}      # the front skirts do what the legs do
     hem = lambda t, a: {'hemL': P(rot=(a * sn(t), 0, 0)), 'hemR': P(rot=(a * sn(t, 0.5), 0, 0))}
 
@@ -1072,8 +1072,8 @@ def mon_sock_serpent(m):
         u = 0.02 + 0.46 * (k + 0.15 * math.sin(k * 5)) / 8; hq(u, SEAM, 0.045, 0.16, 0.008, 0.3 * math.sin(k * 7)); hq(u, HEEL, 0.04, 0.13, 0.008, 0.25 * math.sin(k * 3 + 1), C('#e9b44a') if k % 4 else CRE)
     for k in range(6):              # a seam from the toe to the brow
         v = 0.36 + 0.29 * (k + 0.5) / 6; hq(0.25 + 0.006 * math.sin(k * 4), v, 0.17, 0.035, 0.007, 0.35 * math.sin(k * 2.7), dark(CRE, 0.92)); hq(0.25, v + 0.024, 0.02, 0.1, 0.004, 0.0, dark(HEA, 0.35))
-    for k in range(5):              # the darn on the toe
-        hq(0.17 + 0.008 * k, 0.8 + 0.014 * math.sin(k * 2), 0.02, 0.2, 0.005, 0.0, C('#ffb040') if k % 2 else C('#8a1418'))
+    for k in range(8):              # the darn on the toe: mustard one way, teal over it the other
+        hq(0.15 + 0.022 * k, 0.86 + 0.008 * math.sin(k * 2), 0.03, 0.22, 0.005, 0.0, C('#ffb040')) if k < 4 else hq(0.183, 0.822 + 0.026 * (k - 4), 0.26, 0.028, 0.008, 0.06, C('#2fb0a4'))
     for k in range(12):             # pilling
         u, v = (0.06 + 0.38 * ((k * 0.618) % 1)), 0.3 + 0.34 * ((k * 0.37 + 0.1) % 1); p = hd(u, v); o = V((p.x, 0, p.z - 1.2)).normalized(); m.cone(p - o * 0.004, p + o * 0.013, 0.013 + 0.005 * math.sin(k), 0.0, WOR, 'head', n=4, mat='cloth', cap=False, thr=180)
     JT = track([0, 0.12, 0.5, 0.85, 1.0], [0.0, 0.05, 0.03, 0.03, 0.0]); JB = track([0, 0.1, 0.3, 0.7, 0.9, 1.0], [0.0, 0.05, 0.075, 0.06, 0.045, 0.0]); JW = track([0, 0.08, 0.3, 0.6, 0.86, 0.95, 1.0], [0.0, 0.09, 0.15, 0.168, 0.14, 0.09, 0.0])
