@@ -118,28 +118,36 @@ export const ICE_GLSL = /* glsl */`
   // something dark, held in a cell of the sheet of shapes: q in -0.5 .. 0.5 (y down), k which. x: the shape, y: its shade, z: warm
   vec3 iceHeld(vec2 q, float k) { return max(abs(q.x), abs(q.y)) < 0.494 ? texture2D(uShapes, (vec2(mod(k, 4.0), floor(k / 4.0)) + q + 0.5) / vec2(4.0, 2.0)).rgb : vec3(0.0); }
   float iceSpark(vec3 p, vec3 e) { vec2 g = p.xz * 13.0 + p.y * 5.0, i = floor(g); float h = caveHash(i); return step(0.93, h) * smoothstep(0.17, 0.05, length(fract(g) - vec2(0.3 + 0.4 * fract(h * 91.0), 0.3 + 0.4 * fract(h * 57.0)))) * 2.0 * pow(max(0.0, sin(h * 7000.0 + dot(e.xz, vec2(31.0, 47.0)) + p.y + uTimeC * 0.9)), 14.0); }
-  // Snow, in three clear scales: drifts some metres across (light and shade, not colour), ripples a hand's breadth apart that
-  // bend with them, only here and there, and grain close to the eye. n: the way it faces. packed: 0 powder .. 1 worn hard.
-  float gRip = 1.0, gSnow = 0.0;                                     // how much of this point is snow: SNOW_LIGHT reads it
+  // Snow, in three clear scales: drifts some metres across (light and shade, not colour), ripples the wind has left in patches
+  // (gRip: only where the caller asks for them), and grain close to the eye. n: the way it faces. packed: 0 powder .. 1 worn hard.
+  float gRip = 0.0, gSnow = 0.0;                                     // gSnow: how much of this point is snow: SNOW_LIGHT reads it
   float snowDrift(vec2 p) { return caveNoise(p * 0.26 + 2.0) * 0.80 + caveNoise(p * 0.66 + 9.0) * 0.26; }
   vec3 snowAt(vec2 p, float near, float packed, out vec3 n) {
-    float h = snowDrift(p); vec2 g = vec2(snowDrift(p + vec2(0.35, 0.0)) - h, snowDrift(p + vec2(0.0, 0.35)) - h) / 0.35, w = vec2(caveNoise(p * 0.36 + 3.0), caveNoise(p * 0.36 + 23.0)) - 0.5, dir = vec2(0.87, 0.49);
-    float th = dot(p + w * 2.6, dir) * 19.0, m = gRip * smoothstep(0.56, 0.76, caveNoise(p * 0.24 + 40.0) + (caveNoise(p * 1.4) - 0.5) * 0.20) * (1.0 - packed) * (0.4 + 0.6 * caveNoise(p * 1.9 + 7.0)); g += dir * cos(th + 0.9 * sin(th)) * 0.17 * m;
-    if (near > 0.01) { vec2 q = p * 34.0; float a = caveNoise(q); g += (vec2(caveNoise(q + vec2(0.7, 0.0)), caveNoise(q + vec2(0.0, 0.7))) - a) * 0.75 * near; q = p * 9.0; a = caveNoise(q); g += (vec2(caveNoise(q + vec2(0.6, 0.0)), caveNoise(q + vec2(0.0, 0.6))) - a) * 0.35 * near; }
+    float h = snowDrift(p); vec2 g = vec2(snowDrift(p + vec2(0.35, 0.0)) - h, snowDrift(p + vec2(0.0, 0.35)) - h) / 0.35, dir = vec2(0.87, 0.49);
+    // a ripple: a long soft slope to the wind and a short dark one behind it. They wander, crowd and spread, and every one of them ends somewhere
+    float m = gRip * smoothstep(0.54, 0.72, caveNoise(p * 0.33 + 40.0) + (caveNoise(p * 1.4) - 0.5) * 0.24) * (1.0 - packed);
+    if (m > 0.01) { vec2 w = vec2(caveNoise(p * 0.42 + 3.0), caveNoise(p * 0.42 + 23.0)) - 0.5; float a = dot(p, vec2(-dir.y, dir.x)), th = dot(p + w * 2.4, dir) * 2.3 + (caveNoise(p * vec2(1.1, 0.9) + 17.0) - 0.5) * 1.3, f = fract(th), id = th - f; m *= smoothstep(0.36, 0.62, caveNoise(vec2(a * 0.95 + id * 5.3, id * 3.7))) * (0.6 + 0.8 * caveNoise(p * 2.3));
+      g += dir * m * (0.030 * smoothstep(0.0, 0.25, f) * smoothstep(0.66, 0.4, f) - 0.17 * smoothstep(0.58, 0.76, f) * smoothstep(1.0, 0.84, f)); }
+    if (near > 0.01) { vec2 q = mat2(0.80, 0.60, -0.60, 0.80) * p * 31.0 + caveNoise(p * 6.0) * 3.0; float a = caveNoise(q); g += (vec2(caveNoise(q + vec2(0.7, 0.0)), caveNoise(q + vec2(0.0, 0.7))) - a) * 0.30 * near; q = p * 9.0; a = caveNoise(q); g += (vec2(caveNoise(q + vec2(0.6, 0.0)), caveNoise(q + vec2(0.0, 0.6))) - a) * 0.35 * near; }
     n = normalize(vec3(-g.x, 1.0, -g.y)); float sh = smoothstep(0.66, 0.97, dot(n, vec3(-0.47, 0.83, -0.30)));
     vec3 c = vec3(0.30, 0.405, 0.50) * (0.80 + 0.30 * h) * (0.52 + 0.62 * sh);
     return mix(c, vec3(0.13, 0.235, 0.31) * (0.8 + 0.4 * caveNoise(p * 5.0)), packed); }
   vec3 snowCol(vec2 p, float k) { vec3 n; return snowAt(p, 0.0, 0.0, n) * clamp(1.0 + k * 1.2, 0.4, 1.5); }
-  // Lamplight on snow. Blue shade and a yellow flame mix to mauve if one lets them: here they meet in a pale straw instead.
-  vec3 snowHue(vec3 c) { float l = iceLum(c), x = (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = x < 0.14 ? mix(vec3(0.60, 1.05, 1.48), vec3(1.10, 1.00, 0.80), smoothstep(-0.24, 0.14, x)) : mix(vec3(1.10, 1.00, 0.80), vec3(1.72, 0.89, 0.30), smoothstep(0.14, 0.50, x)); return mix(c, t * l, smoothstep(-0.36, -0.14, x)); }`;
-export const SNOW_LIGHT = 'if (gSnow > 0.01) { vec3 sD = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse; reflectedLight.indirectDiffuse += (snowHue(sD) - sD) * gSnow; } reflectedLight.directSpecular = clamp(reflectedLight.directSpecular, vec3(0.0), vec3(4.0)); reflectedLight.directDiffuse = clamp(reflectedLight.directDiffuse, vec3(0.0), vec3(8.0)); reflectedLight.indirectDiffuse = clamp(reflectedLight.indirectDiffuse, vec3(-4.0), vec3(8.0)); reflectedLight.indirectSpecular = clamp(reflectedLight.indirectSpecular, vec3(0.0), vec3(4.0));';
+  // Lamplight on snow. Snow takes little of a flame's colour: right under a lamp it is a pale peach, near white; a step
+  // further it is white with blue in it already, and in the shade it is blue. It is never tan: that would be sand.
+  vec3 snowHue(vec3 c) { float l = iceLum(c), x = (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = mix(vec3(0.42, 1.02, 1.72), vec3(0.70, 1.03, 1.30), smoothstep(0.010, 0.10, l)); t = mix(t, vec3(1.24, 0.97, 0.72), smoothstep(0.15, 0.42, l) * smoothstep(-0.05, 0.40, x)); return mix(c, t * l, smoothstep(-0.42, -0.06, x)); }
+  // The light in the ice is never still: slow waves of it go through the glacier, all of one mind, some 14 m from crest to crest
+  float iceWave(vec2 p) { return 1.0 + 0.27 * sin(dot(p, vec2(0.36, 0.27)) - uTimeC * 1.08 + caveNoise(p * 0.12) * 2.2); }
+  // caveCut, eased along the wall: no spikes and no folds where its height changes. A thin rib between two ways is one low ridge.
+  float iceCut(vec2 n, vec2 p) { if (uCut < 0.004) return 1.0; vec2 t = vec2(-n.y, n.x) * 1.15; float c = caveCut(n, p) * 0.34 + (caveCut(n, p + t) + caveCut(n, p - t)) * 0.22 + (caveCut(n, p + t * 2.1) + caveCut(n, p - t * 2.1)) * 0.11; return mix(1.0, mix(c, min(c, 0.27), smoothstep(-1.55, -0.95, caveField(p - n * 1.8).r)), uCut); }`;
+export const SNOW_LIGHT = '{ float sl = iceLum(reflectedLight.directSpecular); reflectedLight.directSpecular = mix(reflectedLight.directSpecular, sl * vec3(1.02, 1.0, 0.97), 0.62); } if (gSnow > 0.01) { vec3 sD = reflectedLight.indirectDiffuse + reflectedLight.directDiffuse; reflectedLight.indirectDiffuse += (snowHue(sD) - sD) * gSnow; } reflectedLight.directSpecular = clamp(reflectedLight.directSpecular, vec3(0.0), vec3(4.0)); reflectedLight.directDiffuse = clamp(reflectedLight.directDiffuse, vec3(0.0), vec3(8.0)); reflectedLight.indirectDiffuse = clamp(reflectedLight.indirectDiffuse, vec3(-4.0), vec3(8.0)); reflectedLight.indirectSpecular = clamp(reflectedLight.indirectSpecular, vec3(0.0), vec3(4.0));';
 // Things that stand in front of the hero are lowered like the walls are: those with a wall behind them by the way it faces,
 // those in the open by where the hero is. Vertex GLSL: iceLow() is how much of the height stays.
 export const LOW_GLSL = /* glsl */`
   varying float vStump;
   float iceLow(vec2 q) {
     vec3 f = caveField(q); vec2 g = vec2(caveField(q + vec2(0.6, 0.0)).r - caveField(q - vec2(0.6, 0.0)).r, caveField(q + vec2(0.0, 0.6)).r - caveField(q - vec2(0.0, 0.6)).r);
-    float w = f.r < 2.4 && dot(g, g) > 0.01 ? caveCut(normalize(g), q - normalize(g) * max(0.0, f.r - 0.1)) : 1.0; vec2 h = q - uHero.xy; float a = dot(h, uCam), s = abs(dot(h, vec2(-uCam.y, uCam.x)));
+    float w = f.r < 2.4 && dot(g, g) > 0.01 ? iceCut(normalize(g), q - normalize(g) * max(0.0, f.r - 0.1)) : 1.0; vec2 h = q - uHero.xy; float a = dot(h, uCam), s = abs(dot(h, vec2(-uCam.y, uCam.x)));
     return min(max(w, 0.16), mix(1.0, 0.24, uCut * smoothstep(0.2, 1.0, a) * smoothstep(7.5, 5.5, a) * smoothstep(2.2, 1.3, s)));
   }`;
 // A spike in the way is cut down to a stump with snow on it (squeezed, it would be a tent); anything else is lowered.
@@ -155,4 +163,4 @@ export const NEARV = /* glsl */`
 export const TOP_GLSL = /* glsl */`
   vec2 iceUp(vec2 q) { vec2 g = vec2(0.0); for (int i = 1; i < 4; i++) { float s = float(i) * 0.9; g += vec2(caveField(q + vec2(s, 0.0)).r - caveField(q - vec2(s, 0.0)).r, caveField(q + vec2(0.0, s)).r - caveField(q - vec2(0.0, s)).r) / (6.0 * s); } return g; }
   float iceSwell(vec2 q, float d) { return 0.78 + (caveNoise(q * 0.3) * 0.9 + caveNoise(q * 0.8) * 0.3 - 0.35) * smoothstep(6.2, 4.4, d); }
-  float iceTop(vec2 q) { float d = -caveField(q).r; vec2 g = iceUp(q); float c = caveCut(g, q + g * d); return mix(c * uWallH * 1.03, iceSwell(q, d), smoothstep(0.4, mix(2.2, 4.2, c), d)); }`;
+  float iceTop(vec2 q) { float d = -caveField(q).r; vec2 g = iceUp(q); float c = iceCut(g, q + g * d); return mix(c * uWallH * 1.03, iceSwell(q, d), smoothstep(0.4, mix(2.2, 4.2, c), d)); }`;
