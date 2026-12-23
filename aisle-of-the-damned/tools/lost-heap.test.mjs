@@ -1,9 +1,9 @@
 // The heaps of the Lost & Found must not reach out over ground one can walk on: builds many layouts in the browser and counts the corners of
 // heap and wall between knee and eye (0.5 to 1.7 m) over places the hero's body reaches
-// with 0.3 m to spare (heaps are ragged: a corner that brushes his shoulder is no wall).    node tools/lost-heap.test.mjs [--n 20] [--seed 7,26] [--max 40]
+// with 0.3 m to spare (heaps are ragged: a corner that brushes his shoulder is no wall).    node tools/lost-heap.test.mjs [--n 20] [--seed 7,26] [--max 70]
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const a = process.argv, opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), { chromium } = createRequire(path.join(root, 'package.json'))('playwright-core');
-const seeds = opt('seed', '') ? opt('seed', '').split(',').map(Number) : Array.from({ length: +opt('n', 20) }, (_, i) => (i + 1) * 7919 % 100003), max = +opt('max', 40);
+const seeds = opt('seed', '') ? opt('seed', '').split(',').map(Number) : Array.from({ length: +opt('n', 20) }, (_, i) => (i + 1) * 7919 % 100003), max = +opt('max', 70);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg' };
 const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith(path.sep)) f += 'index.html'; if (!f.startsWith(root) || !types[path.extname(f)] || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] }); fs.createReadStream(f).pipe(r); });
 await new Promise(r => server.listen(0, '127.0.0.1', r)); const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] }), p = await b.newPage({ viewport: { width: 320, height: 180 } }); let bad = 0;
