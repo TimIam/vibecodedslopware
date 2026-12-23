@@ -31,7 +31,7 @@ const STRIDE = {      // the art scripts print them
   boss_gillmaster_fenn: 4.4, boss_puffball_choir: 4.4,
   boss_gristle: 3.83, boss_shelf_sentinel: 4.05,
   boss_kindling_foreman: 4.4, boss_pallet_colossus: 4.4,
-  mon_clearance_mannequin: 3.3, mon_shutter_guard: 4.04, mon_bargain_fiend: 4.14,
+  mon_clearance_mannequin: 3.3, mon_shutter_guard: 4.04, mon_bargain_fiend: 4.5,
   mon_ember_hound: 4.35, mon_warehouse_imp: 4.0, mon_night_crew: 4.45, mon_slag_golem: 2.8,
 };
 // Light with a gradient in it (materials named *_flare, tools/art/mon_deeps.py) burns with what the monster is doing.
@@ -41,7 +41,7 @@ const STRIDE = {      // the art scripts print them
 // pool: the same light on the floor, [radius, strength].
 const HALO = {
   boss_gillmaster_fenn: { pool: [1.5, 0.5], lamps: [['flame', 0x7fd61e, 0.66, 0.3]] },
-  mon_shadow_shopper: { pool: [1.1, 0.2], lamps: [['lampF', 0x2fc4e8, 0.5, 0.25, [0, -0.1, 1], 0.05]] },      // the closing-time packs: faces that light what is round them (tools/art/mon_closing.py glow_clips)
+  mon_shadow_shopper: { pool: [1.1, 0.2], lamps: [['lampF', 0x2fc4e8, 0.35, 0.25, [0, -0.1, 1], 0.05]] },      // the closing-time packs: faces that light what is round them (tools/art/mon_closing.py glow_clips)
   mon_clearance_mannequin: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa52a, 0.4, 0.2, [-0.2, 0, 1], 0.03]] },
   mon_bargain_fiend: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa020, 0.4, 0.2, [0, -0.2, 1], 0.05]] },
   mon_feral_cart: { pool: [0.9, 0.16], lamps: [['lampF', 0xff7a24, 0.46, 0.25, [0, -1, 0.3], 0.05]] },
