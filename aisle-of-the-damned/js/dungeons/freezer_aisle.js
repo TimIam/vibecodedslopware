@@ -42,8 +42,17 @@ function relay(floor, r) {
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) { const q = j * floor.w + i; let v = floor.pit[q]; if (v < 4) for (const b of floor.bridges) v = Math.max(v, b.w / 2 - segDist(floor.ox + i * CELL, floor.oz + j * CELL, b.a, b.b)); floor.walk[q] = Math.min(floor.rock[q], v); }
   floor._open = floor._reach = null;
 }
+// One light leads in every room and the lamps give way to it: the cabinets in a den, the beast's glacier, the far side of a
+// chasm, the throne. In a hall the lamps by its middle burn low, so what is bright is where one is going.
+const LEAD = { start: 2.6, den: 1.15, lair: 1.2, gulf: 1.9, side: 1.7, boss: 1.7 };
+function dim(floor) {
+  for (const l of floor.lights) {
+    const n = floor.rooms.reduce((b, q) => { const d = Math.hypot(l.x - q.cx, l.z - q.cz) - q.r; return !b || d < b.d ? { q, d } : b; }, null);
+    l.power = n.d < 1.5 ? LEAD[n.q.type] ?? 2 : n.d < 5 ? 3.2 : 1.5;
+  }
+}
 function place(floor, r, free, put) {
-  relay(floor, r);
+  relay(floor, r); dim(floor);
   const boss = floor.rooms.at(-1);
   // the boss fights on a frozen lake: black ice from the middle out, snow round the shore
   for (let j = 0; j < floor.h; j++) for (let i = 0; i < floor.w; i++) {
