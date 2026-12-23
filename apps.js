@@ -52,7 +52,7 @@ window.SLOPWARE = {
     }
    ]
   },
-  "banhammer": {
+  "cask-of-amontillado": {
    "visits": 0,
    "prompts": null,
    "tokens": null,
@@ -60,17 +60,30 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
+     "date": "2026-12-23T13:19:48-07:00",
+     "note": "Claude Sonnet 5.6 vs Opus 5.6 anime shorts, voiced with ElevenLabs"
+    }
+   ]
+  },
+  "banhammer": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 443019,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
      "date": "2026-12-23T07:43:18-07:00",
-     "note": "catch the cheaters without banning the lucky",
-     "prompts": null,
-     "tokens": null
+     "note": "catch the cheaters on a voxel server without banning the lucky",
+     "prompts": 4,
+     "tokens": 443019
     }
    ]
   },
   "hook-line-stranded": {
    "visits": 0,
-   "prompts": 7,
-   "tokens": 51021074,
+   "prompts": 8,
+   "tokens": 51161140,
    "sharedWith": null,
    "versions": [
     {
@@ -84,15 +97,15 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-23T03:16:28-07:00",
      "note": "share card and search tags; count cards that have a clip",
-     "prompts": 1,
-     "tokens": 1051466
+     "prompts": 2,
+     "tokens": 1191532
     }
    ]
   },
   "snowbodys-safe": {
    "visits": 0,
-   "prompts": 4,
-   "tokens": 41317723,
+   "prompts": 5,
+   "tokens": 41538103,
    "sharedWith": null,
    "versions": [
     {
@@ -121,7 +134,14 @@ window.SLOPWARE = {
      "date": "2026-12-22T19:16:34-07:00",
      "note": "keep the usual line endings in anim.js",
      "prompts": 0,
-     "tokens": 43305
+     "tokens": 34706
+    },
+    {
+     "n": 5,
+     "date": "2026-12-23T07:58:22-07:00",
+     "note": "a soft packing sound, and bots check the way is clear before they throw",
+     "prompts": 1,
+     "tokens": 228979
     }
    ]
   },
@@ -326,9 +346,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 587,
-     "date": "2026-12-22T23:20:05-07:00",
-     "note": "Give the camera a fifth of a second after a jump before the door check looks"
+     "n": 599,
+     "date": "2026-12-23T12:43:25-07:00",
+     "note": "coastlines and natural borders, near-fullscreen resizable chat, steady music, livestock"
     }
    ]
   },
