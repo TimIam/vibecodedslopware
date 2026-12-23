@@ -625,13 +625,13 @@ def wisp(m, bone, at, seed, col, a, H=0.9, W=0.17, k=0.05):
         pc = dict(v=vs_, f=f_, col=col, bone=bone, mat=GLASS, fuse=None, thr=180, tint=m.tint, aok=0.0, vn=[V((0, -0.5, 0.86))] * len(vs_)); m.pieces.append(pc); clear(m, pc, lambda c, tab=tab: tab.get(key(c), 0.0), 2.0)
 
 
-@model('boss_sister_slush', tris=27900, size=3.1)
+@model('boss_sister_slush', tris=27700, size=3.1)
 def boss_sister_slush(m):
     """The last sister of the Slush Chapel. Above the knee her habit is black ice in seven great folds, with what people left in the
     cooler frozen between them; below it is blue raspberry, running. A starched cornette, a crown of ice standing round it, the big
     cup, and a slush machine for a censer. Her mouth is a thin prim line until she has something to say."""
     b(m); m.seethru = {GLASS: 0.24}; m.floor = False; m.gmat = {}
-    NAVY = C('#1a2a5c'); NAVD = C('#070b20'); INK = C('#060a20'); MID = C('#2a58b4'); WET = C('#1a4aa6'); SLUSH = C('#2aa0f2'); SLUL = C('#a6e8ff'); CHER = C('#c3122f'); CHED = C('#6a0620'); CHEL = C('#ff6a72'); WHITE_ = C('#f2f7fc'); SHD = C('#9db9d8'); FACE = C('#a3cde6'); FACEL = C('#eefaff'); RED = C('#e2203c'); GLOW = C('#6fe6ff'); ICE = C('#86cdf2'); ICEL = C('#e2f7ff'); FROST = C('#a9c8ea'); DEEP = C('#0c1f5c')
+    NAVY = C('#1a2a5c'); NAVD = C('#070b20'); INK = C('#060a20'); MID = C('#2a58b4'); WET = C('#1a4aa6'); SLUSH = C('#2aa0f2'); SLUL = C('#a6e8ff'); CHER = C('#c3122f'); CHED = C('#6a0620'); CHEL = C('#ff6a72'); WHITE_ = C('#f2f7fc'); SHD = C('#9db9d8'); FACE = C('#84b4d6'); FACEL = C('#eefaff'); RED = C('#e2203c'); GLOW = C('#6fe6ff'); ICE = C('#86cdf2'); ICEL = C('#e2f7ff'); FROST = C('#a9c8ea'); DEEP = C('#0c1f5c')
     m.keep_col(WHITE_, FACE, RED); m.wsmooth = 40; m.cavity = 0.55; m.hue = 0.06; m.ao = 0.45; m.cool = 0.14; I_ = 'srfw_ice'; S_ = 'srfw_snow'; W_ = 'satin'
     NS = 6; ang = [rad(-90 + 60 * i) for i in range(NS)]                    # 0 = the front
     HC = V((0, -0.12, 2.78)); K = 1.17; hq = lambda x, y, z: HC + V((x, y, z)) * K; hr = lambda *r: tuple(x * K for x in r)                      # the head, drawn big: it has to be read from the ceiling
@@ -834,29 +834,29 @@ def boss_sister_slush(m):
     # ---- The jaw is its own piece: the split runs right round under the cheekbones, and behind it hang the icicles
     g = m.group('face', voxel=0.0125, tris=2300, smooth=4, cavity=0.8); BLU = C('#123a9a'); BLUD = C('#0a1c5a')
     m.ell(hq(0, 0, 0.07), hr(0.19, 0.18, 0.265), FACE, 'head', fuse=g, mat=I_); m.tube([hq(-0.13, -0.1, 0.085), hq(-0.06, -0.158, 0.106), hq(0, -0.15, 0.115), hq(0.06, -0.158, 0.106), hq(0.13, -0.1, 0.085)], [0.024 * K, 0.034 * K, 0.028 * K, 0.034 * K, 0.024 * K], FACE, 'head', fuse=g, mat=I_)
-    m.tube([hq(0, -0.165, 0.12), hq(0, -0.205, 0.04), hq(0, -0.245, -0.045)], [0.022 * K, 0.021 * K, 0.027 * K], FACE, 'head', fuse=g, mat=I_, n=8); m.ell(hq(0, -0.095, -0.1), hr(0.1, 0.1, 0.066), FACE, 'head', fuse=g, mat=I_)
-    m.tube([hq(x, -0.196 + 4.2 * x * x, -0.143 - 1.6 * x * x) for x in (-0.1, -0.055, 0, 0.055, 0.1)], [0.012 * K, 0.017 * K, 0.019 * K, 0.017 * K, 0.012 * K], FACE, 'head', fuse=g, mat=I_, n=8)
-    m.sculpt(g, s_planes(13, 0.006, seed=9)); m.paint(hq(0, -0.18, 0.17), hr(0.19, 0.14, 0.1), FACEL, 0.95, group=g); m.paint(hq(0, -0.24, 0.02), hr(0.03, 0.08, 0.13), WHITE_, 0.95, group=g)
+    m.tube([hq(0, -0.14, 0.13), hq(0, -0.198, 0.035), hq(0, -0.236, -0.05), hq(0, -0.21, -0.082)], [0.014 * K, 0.017 * K, 0.019 * K, 0.012 * K], FACE, 'head', fuse=g, mat=I_, n=8); m.ell(hq(0, -0.095, -0.1), hr(0.1, 0.1, 0.066), FACE, 'head', fuse=g, mat=I_)
+    m.tube([hq(x, -0.196 + 4.2 * x * x, -0.143 - 1.6 * x * x) for x in (-0.1, -0.055, 0, 0.055, 0.1)], [0.009 * K, 0.012 * K, 0.013 * K, 0.012 * K, 0.009 * K], FACE, 'head', fuse=g, mat=I_, n=8)
+    m.sculpt(g, s_planes(13, 0.006, seed=9)); m.paint(hq(0, -0.18, 0.17), hr(0.19, 0.14, 0.1), FACEL, 0.95, group=g); m.paint(hq(0, -0.25, 0.0), hr(0.026, 0.07, 0.09), FACEL, 0.9, group=g)
     for sx in (1, -1):
-        m.tube([hq(sx * 0.055, -0.165, -0.03), hq(sx * 0.105, -0.152, -0.034), hq(sx * 0.15, -0.095, -0.016), hq(sx * 0.18, -0.02, 0.01)], [0.018 * K, 0.031 * K, 0.031 * K, 0.026 * K], FACE, 'head', fuse=g, mat=I_, n=8); m.sculpt(g, s_bulge(hq(sx * 0.082, -0.185, 0.038), hr(0.058, 0.08, 0.052), -0.085)); m.sculpt(g, s_bulge(hq(sx * 0.13, -0.12, -0.105), hr(0.05, 0.08, 0.045), -0.05))
-        m.paint(hq(sx * 0.115, -0.17, -0.012), hr(0.075, 0.1, 0.028), FACEL, 0.75, group=g); m.paint(hq(sx * 0.082, -0.16, 0.038), hr(0.074, 0.1, 0.058), BLUD, 1.0, hard=0.62, group=g)
-        m.paint(hq(sx * 0.135, -0.11, -0.105), hr(0.06, 0.12, 0.055), BLU, 0.95, hard=0.35, group=g); m.paint(hq(sx * 0.21, -0.04, 0.05), hr(0.05, 0.2, 0.3), BLUD, 0.9, group=g)
+        m.tube([hq(sx * 0.06, -0.15, -0.052), hq(sx * 0.11, -0.148, -0.03), hq(sx * 0.152, -0.09, 0.0), hq(sx * 0.18, -0.02, 0.03)], [0.012 * K, 0.023 * K, 0.027 * K, 0.024 * K], FACE, 'head', fuse=g, mat=I_, n=8); m.sculpt(g, s_bulge(hq(sx * 0.082, -0.185, 0.038), hr(0.06, 0.085, 0.056), -0.11)); m.sculpt(g, s_bulge(hq(sx * 0.13, -0.12, -0.105), hr(0.055, 0.09, 0.055), -0.085))
+        m.paint(hq(sx * 0.118, -0.17, -0.014), hr(0.07, 0.1, 0.02), FACEL, 0.8, group=g); m.paint(hq(sx * 0.082, -0.16, 0.038), hr(0.078, 0.14, 0.062), BLUD, 1.0, hard=0.72, group=g)
+        m.paint(hq(sx * 0.135, -0.11, -0.105), hr(0.068, 0.14, 0.066), BLU, 1.0, hard=0.45, group=g); m.paint(hq(sx * 0.21, -0.04, 0.05), hr(0.05, 0.2, 0.3), BLUD, 0.9, group=g)
         m.paint(hq(sx * 0.03, -0.24, -0.06), hr(0.018, 0.05, 0.02), BLU, 0.8, group=g)
     m.paint(hq(0, -0.19, -0.163), hr(0.12, 0.07, 0.013), BLUD, 1.0, hard=0.5, group=g)
     m.ball(hq(0, -0.02, -0.17), hr(0.112, 0.105, 0.13), C('#050817'), 'head', mat=S_, sub=2)                                                          # the dark behind it
     g = m.group('jaw', voxel=0.0125, tris=620, smooth=3, cavity=0.8)
-    m.ell(hq(0, -0.09, -0.225), hr(0.096, 0.112, 0.07), FACE, 'jaw', fuse=g, mat=I_); m.tube([hq(x, -0.196 + 4.2 * x * x, -0.182 - 1.4 * x * x) for x in (-0.1, -0.055, 0, 0.055, 0.1)], [0.016 * K, 0.021 * K, 0.022 * K, 0.021 * K, 0.016 * K], FACE, 'jaw', fuse=g, mat=I_, n=8); m.ell(hq(0, -0.145, -0.305), hr(0.04, 0.052, 0.055), FACE, 'jaw', fuse=g, mat=I_)
-    for sx in (1, -1): m.cap(hq(sx * 0.118, -0.03, -0.1), hq(sx * 0.055, -0.1, -0.265), 0.03 * K, 0.028 * K, FACE, 'jaw', fuse=g, mat=I_); m.paint(hq(sx * 0.1, -0.14, -0.2), hr(0.04, 0.07, 0.07), BLU, 0.75, hard=0.3, group=g)
+    m.ell(hq(0, -0.09, -0.225), hr(0.096, 0.112, 0.07), FACE, 'jaw', fuse=g, mat=I_); m.tube([hq(x, -0.196 + 4.2 * x * x, -0.182 - 1.4 * x * x) for x in (-0.1, -0.055, 0, 0.055, 0.1)], [0.011 * K, 0.014 * K, 0.016 * K, 0.014 * K, 0.011 * K], FACE, 'jaw', fuse=g, mat=I_, n=8); m.ell(hq(0, -0.118, -0.292), hr(0.05, 0.045, 0.052), FACE, 'jaw', fuse=g, mat=I_)
+    for sx in (1, -1): m.cap(hq(sx * 0.118, -0.03, -0.1), hq(sx * 0.055, -0.1, -0.265), 0.022 * K, 0.026 * K, FACE, 'jaw', fuse=g, mat=I_); m.paint(hq(sx * 0.1, -0.14, -0.2), hr(0.05, 0.09, 0.085), BLU, 0.95, hard=0.4, group=g)
     m.sculpt(g, s_planes(13, 0.005, seed=4)); m.paint(hq(0, -0.17, -0.3), hr(0.05, 0.07, 0.05), FACEL, 0.55, group=g); m.paint(hq(0, -0.22, -0.186), hr(0.08, 0.04, 0.02), C('#4f86cc'), 0.8, group=g); m.paint(hq(0, -0.17, -0.158), hr(0.12, 0.1, 0.01), BLUD, 0.95, hard=0.5, group=g)
     for i in range(8):
         x = -0.063 + 0.018 * i; icicle(m, hq(x, -0.13 + 5 * x * x, -0.128 + 1.2 * x * x), (0, -0.06, -1), (0.085 + 0.035 * ((i * 2) % 3) / 2 + 0.04 * (i in (2, 6))) * K, 0.0145 * K, 'head', WHITE_, C('#cfefff'), n=4, mat=S_)
     for i in range(7): x = -0.057 + 0.019 * i; icicle(m, hq(x, -0.13 + 5 * x * x, -0.21 + 0.8 * x * x), (0, -0.03, 1), (0.055 + 0.02 * (i % 2)) * K, 0.013 * K, 'jaw', WHITE_, C('#cfefff'), n=4, mat=S_)
     KT = 0.05; to = hq(0.03, -0.13, -0.17); m.tube([to, to + V((0.005, -0.09, -0.01)) * KT, to + V((0.01, -0.13, -0.07)) * KT, to + V((0.013, -0.12, -0.14)) * KT], [0.036 * KT, 0.04 * KT, 0.034 * KT, 0.016 * KT], C('#2f6cf0'), 'tongue', fuse=None, mat=W_, n=6, sub=2)      # blue raspberry; out only when she means it
     for sx, s_ in ((1, 'L'), (-1, 'R')):
-        ec = EY[sx]; ed = V((sx * 0.16, -1, 0.06)).normalized(); up = (V((0, 0, 1)) - ed * ed.z).normalized(); m.ball(ec, hr(0.04, 0.03, 0.034), GLOW, 'eyes', mat='glow', sub=2); m.ball(ec + ed * 0.031 * K - up * 0.008, hr(0.0075, 0.006, 0.014), C('#06102a'), 'eyes', mat=S_, sub=1)
-        for sgn, e_, bn in ((1, 80, 'lid' + s_),):
-            n = Matrix.Rotation(rad(sx * 11), 3, ed) @ ((up * (1 if sgn > 0 else -1) + ed * 0.22).normalized()); R2 = 0.052 * K; pc = m.lathe([(R2 * 0.88 * math.sin(rad(e_)), R2 * 0.88 * math.cos(rad(e_)))] + [(R2 * math.sin(rad(e_ * f)), R2 * math.cos(rad(e_ * f))) for f in (1.0, 0.75, 0.4)] + [(0.0, R2 * 1.0 + 0.004)], FACE, bn, base=ec + ed * -0.004, axis=n, n=12, mat=I_, thr=60)
-            pc['vc'] = [mix(C('#4f86c4'), C('#c4e2f2'), seg((v - ec).dot(ed) / R2, 0.45, 0.9)) if sgn > 0 else C('#3f78c4') for v in pc['v']]
+        ec = EY[sx]; ed = V((sx * 0.16, -1, 0.06)).normalized(); up = (V((0, 0, 1)) - ed * ed.z).normalized(); m.ball(ec, hr(0.034, 0.026, 0.028), GLOW, 'eyes', mat='glow', sub=2); m.ball(ec + ed * 0.026 * K - up * 0.01, hr(0.006, 0.005, 0.012), C('#06102a'), 'eyes', mat=S_, sub=1)
+        for sgn, e_, bn in ((1, 97, 'lid' + s_),):
+            n = Matrix.Rotation(rad(sx * 15), 3, ed) @ ((up * (1 if sgn > 0 else -1) + ed * 0.22).normalized()); R2 = 0.0395 * K; pc = m.lathe([(R2 * 0.88 * math.sin(rad(e_)), R2 * 0.88 * math.cos(rad(e_)))] + [(R2 * math.sin(rad(e_ * f)), R2 * math.cos(rad(e_ * f))) for f in (1.0, 0.75, 0.4)] + [(0.0, R2 * 1.0 + 0.004)], FACE, bn, base=ec + ed * -0.004, axis=n, n=12, mat=I_, thr=60)
+            pc['vc'] = [mix(C('#2c5fa8'), C('#8fc0de'), seg((v - ec).dot(ed) / R2, 0.45, 0.9)) for v in pc['v']]; m.lathe([(R2 * 1.012 * math.sin(rad(a_)), R2 * 1.012 * math.cos(rad(a_))) for a_ in (e_ + 1, e_ - 7)], GLOW, bn, base=ec + ed * -0.004, axis=n, n=12, mat='glow', thr=60)      # the light leaks out under them
     tk = [hq(0.088, -0.178, 0.002), hq(0.098, -0.195, -0.045), hq(0.094, -0.163, -0.1), hq(0.088, -0.17, -0.142)]; m.tube(tk, [0.007 * K, 0.011 * K, 0.009 * K, 0.012 * K], C('#5fe4ff'), 'head', fuse=None, mat=I_, n=5, sub=2); m.ball(tk[-1], 0.0175 * K, C('#b8f6ff'), 'head', mat=I_, sub=1)       # one tear, years old
     # ---- a folded white band round the dark, a flat blue collar
     g = m.group('coif', voxel=0.026, tris=420, smooth=4); m.ell(hq(0, 0.12, 0.03), hr(0.24, 0.17, 0.31), INK, 'head', fuse=g, mat=S_)
