@@ -168,7 +168,7 @@ export const ICE_GLSL = /* glsl */`
   // further it is white with blue in it already, and in the shade it is blue. It is never tan: that would be sand.
   // (on the roof of it all there is no lamp, only what leaks up: gCold keeps that blue)
   float gCold = 0.0;
-  vec3 snowHue(vec3 c) { float l = iceLum(c), x = (1.0 - gCold) * (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = mix(vec3(0.42, 1.02, 1.72), vec3(0.68, 1.03, 1.34), smoothstep(0.010, 0.13, l)); t = mix(t, vec3(1.24, 0.97, 0.72), smoothstep(0.20, 0.50, l) * smoothstep(0.05, 0.45, x)); return mix(mix(c, t * l, smoothstep(-0.42, -0.06, x)), l * vec3(0.46, 1.04, 1.62), gCold); }
+  vec3 snowHue(vec3 c) { float l = iceLum(c), x = (1.0 - gCold) * (c.r - c.b) / max(c.r + c.b, 1e-4); vec3 t = mix(vec3(0.42, 1.02, 1.72), vec3(0.68, 1.03, 1.34), smoothstep(0.010, 0.13, l)); t = mix(t, vec3(1.24, 0.97, 0.72), smoothstep(0.34, 0.80, l) * smoothstep(0.10, 0.50, x)); return mix(mix(c, t * l, smoothstep(-0.42, -0.06, x)), l * vec3(0.46, 1.04, 1.62), gCold); }
   // how much of that light and of its own white the snow keeps, r metres in from the edge: it is night there within three steps
   float iceNight(float r) { return mix(0.075, 1.0, exp(-pow(max(r - 0.15, 0.0) * 0.62, 1.35))); }
   // a band of the lights overhead that wanders over the ground of the rooms, a good metre a second (p: where, r: metres to the rock)
@@ -192,7 +192,7 @@ export const LOW_GLSL = /* glsl */`
     return min(max(w, 0.16), mix(1.0, 0.24, uCut * smoothstep(0.2, 1.0, a) * smoothstep(7.5, 5.5, a) * smoothstep(2.2, 1.3, s)));
   }`;
 // A spike in the way is cut down to a stump with snow on it (squeezed, it would be a tent); anything else is lowered.
-export const LOWV = 'transformed.y *= iceLow(instanceMatrix[3].xz); vStump = 0.0;', CLIPV = '{ float k = iceLow(instanceMatrix[3].xz), top = 0.42 + k * k * 11.0, y = transformed.y; vStump = 0.0; if (k < 0.98 && y > top) { transformed.y = top + min(0.3, (y - top) * 0.10); vStump = 1.0; } }';
+export const LOWV = 'transformed.y *= iceLow(instanceMatrix[3].xz); vStump = 0.0;', CLIPV = '{ float k = iceLow(instanceMatrix[3].xz), top = 0.42 + k * k * 11.0, y = transformed.y; vStump = 0.0; if (k < 0.98 && y > top) { float fa = floor(atan(transformed.z, transformed.x) * 1.4 + instanceMatrix[3].x); transformed.y = top + min(0.3, (y - top) * 0.10) + 0.34 * fract(fa * 0.37 + instanceMatrix[3].z) * step(0.12, length(transformed.xz)); vStump = 1.0; } }';
 // Whatever stands between the eye and the hero, or right before the eye, goes away as a whole. aR: how wide the thing is.
 export const NEARV = /* glsl */`
   vAway = 1.0;
