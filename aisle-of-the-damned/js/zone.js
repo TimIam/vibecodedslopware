@@ -35,10 +35,11 @@ export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 export { PLAZA_R, CAPITAL_R };
 export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x and z
 // How much of everything a field holds, per km² of field outside the plaza or city (champions: per zone).
-// How near a monster lets you come (as fight.js makeMonster has it).
-const aggroOf = def => { const ks = (def.abilities || []).map(id => W.ABILITIES[id]?.kind); return def.aggro || (ks.includes('ranged') && !ks.includes('melee') ? 12 : 9); };
+// How near the packs between the camps let you come [m] (a camp's own monsters: 9, or 12 for one that shoots): seen from above
+// the screen ends 10 to 12 m from the hero, so these are on it well before they mind. By a road they mind least.
+export const EYES = { road: 5.5, wild: 7.5 };
 // fill: packs added last of all between the camps and along the roads (Tim, 2026-12-23: the world feels a little empty).
-export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8, fill: 560 };
+export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8, fill: 1050 };
 // Rare spawns (game.js spawnRare): how many spots each rare can turn up at, and the shelf-talk its name is built from.
 export const RARE_SPOTS = 3;
 export const RARE_EPITHETS = ['Family-Size', 'Clearance', 'Expired', 'Bulk-Bin', 'Two-for-One', 'Price-Gouging', 'Shrink-Wrapped', 'Limited-Edition',
@@ -579,30 +580,30 @@ export function buildZone(zoneId) {
     addCamp(nCamps, at[0], at[1], [{ def, level: 1, x: at[0], z: at[1] }], { starter: true });
   }
   // ---- more of the zone's own monsters, in the gaps between the camps and in sight of the roads. On their own random
-  // stream and last of all, so nothing above moves. A pack by a road stands past its aggro range from it (9 m, 12 for one
-  // that shoots): seen from the road, met only by who walks up. fill: they are not on the map and wear no bare ground.
+  // stream and last of all, so nothing above moves. A pack by a road stands farther from it than it looks (EYES): on the
+  // screen of whoever walks the road, met only by who walks up. fill: they are not on the map and wear no bare ground.
   if (normals.length) {
     const rf = sub('fill'), nFill = Math.round(DENSITY.fill * area), far = out.camps.filter(c => c.champion), start = out.camps.find(c => c.starter);
     const off = (list, x, zz, d) => !list.some(p => Math.hypot(p.x - x, p.z - zz) < d);
     const spots = out.pois.filter(p => p.spot).map(p => ({ x: p.spot[0], z: p.spot[1] })), rare = out.rares.flatMap(r => r.spots.map(([x, z]) => ({ x, z })));
     let fid = 20000;
-    const put = (x, zz, gap) => {
-      if (!campOk(x, zz, 11) || campGrid.nearest(x, zz, gap) < gap || start && !off([start], x, zz, 26) || !off(far, x, zz, 22) || !off(out.worldBosses, x, zz, 34) || !off(rare, x, zz, 18) || !off(spots, x, zz, 15) || !off(out.npcs, x, zz, 16)) return false;
-      const u = band(x, zz), [def, lv] = pickDef(u, null, rf), room = aggroOf(def) + 1, n = 1 + Math.floor(rf() * (lo < 4 ? 1.7 : 2.5 + 0.8 * u)), a0 = rf() * 6.28;
+    const put = (x, zz, gap, eye = EYES.wild) => {
+      if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, gap) < gap || start && !off([start], x, zz, 26) || !off(far, x, zz, 22) || !off(out.worldBosses, x, zz, 34) || !off(rare, x, zz, 18) || !off(spots, x, zz, 15) || !off(out.npcs, x, zz, 16)) return false;
+      const u = band(x, zz), [def, lv] = pickDef(u, null, rf), room = eye + 0.7, n = 1 + Math.floor(rf() * (lo < 4 ? 1.7 : 2.5 + 0.8 * u)), a0 = rf() * 6.28;
       const at = Array.from({ length: n }, (_, k) => ({ def: def.id, level: lv, x: x + (n > 1 ? Math.cos(a0 + k * 2.1) * 2.1 : 0), z: zz + (n > 1 ? Math.sin(a0 + k * 2.1) * 2.1 : 0) }))
         .filter(m => fieldFree(out, m.x, m.z, 0.8) && dry(m.x, m.z, 2) && !roads.on(m.x, m.z, room) && nodeGrid.nearest(m.x, m.z, 6) >= 6);
       if (!at.length) return false;
-      addCamp(fid++, x, zz, at, { fill: true });
+      addCamp(fid++, x, zz, at, { fill: true, eye });
       return true;
     };
-    // beside the roads: a pack every 30 m or so, now on one side, now on the other
+    // beside the roads: a pack every 20 m or so, now on one side, now on the other
     for (const road of out.roads) for (let i = 1, run = rf() * 30; i < road.pts.length; i++) {
       const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az) || 1;
-      if ((run += l) < 30) continue;
-      for (let k = 0; k < 6; k++) { const s = (rf() < 0.5 ? -1 : 1) * (road.w / 2 + 11.5 + rf() * 5), t = rf(); if (put(ax + (bx - ax) * t - (bz - az) / l * s, az + (bz - az) * t + (bx - ax) / l * s, 15)) { run = rf() * 8; break; } }
+      if ((run += l) < 20) continue;
+      for (let k = 0; k < 6; k++) { const s = (rf() < 0.5 ? -1 : 1) * (road.w / 2 + 7.2 + rf() * 1.6 + k * 0.3), t = rf(); if (put(ax + (bx - ax) * t - (bz - az) / l * s, az + (bz - az) * t + (bx - ax) / l * s, 13, EYES.road)) { run = rf() * 5; break; } }
     }
     // then the widest gaps first
-    for (const gap of [30, 25, 21, 18]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap);
+    for (const gap of [30, 25, 21, 18, 15.5, 13.5]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap);
   }
   // ---- cows and sheep (world.js LIVESTOCK), in herds on open grass: same rules, a stream of their own. They hurt nobody
   // who leaves them alone, so they may stand by a road and nearer the town than anything that bites.

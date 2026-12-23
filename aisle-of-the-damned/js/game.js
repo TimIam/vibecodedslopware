@@ -519,7 +519,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function spawnCampMonster(camp, m) {
     const def = W.creature(m.def);
     const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
-    e.spawn = { camp, m };
+    e.spawn = { camp, m }; if (camp.eye) e.aggroR = camp.eye;      // the packs between the camps mind you later (zone.js EYES)
     G.stream?.track(camp, m, e);
     return e;
   }

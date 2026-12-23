@@ -4,28 +4,29 @@ import assert from 'node:assert/strict';
 import * as W from '../js/world.js';
 import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
-import { buildZone, fieldFree } from '../js/zone.js';
+import { buildZone, fieldFree, EYES } from '../js/zone.js';
 import { createGame } from '../js/game.js';
 
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const aggro = d => { const k = (d.abilities || []).map(id => W.ABILITIES[id]?.kind); return d.aggro || (k.includes('ranged') && !k.includes('melee') ? 12 : 9); };
+// what the default view from above shows round the hero: 11.5 m to either side, 10 m up and down the screen
+const onScreen = (m, x, z) => Math.abs(m.x - x - m.z + z) / 1.414 < 11.5 && Math.abs(m.x - x + m.z - z) / 1.414 < 10;
 const roadGap = (f, m) => { let best = 1e9; for (const r of f.roads) for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((m.x - ax) * dx + (m.z - az) * dz) / (dx * dx + dz * dz || 1))); best = Math.min(best, Math.hypot(m.x - ax - dx * t, m.z - az - dz * t) - r.w / 2); } return best; };
 
-test('every zone: monsters in sight nearly everywhere, by the roads too, and only the zone\'s own', () => {
+test('every zone: monsters on most screens, by the roads too, and only the zone\'s own', () => {
   for (const z of W.ZONES) {
     const f = buildZone(z.id), H = f.half, inner = (f.cityR || 20) + 80, mobs = f.camps.filter(c => !c.herd).flatMap(c => c.members), cells = new Map();
     for (const m of mobs) { const k = `${Math.floor(m.x / 20)},${Math.floor(m.z / 20)}`; (cells.get(k) || cells.set(k, []).get(k)).push(m); }
-    const near = (x, zz) => { const i = Math.floor(x / 20), j = Math.floor(zz / 20); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const m of cells.get(`${a},${b}`) || []) if (Math.hypot(m.x - x, m.z - zz) < 20) return true; return false; };
+    const near = (x, zz) => { const i = Math.floor(x / 20), j = Math.floor(zz / 20); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const m of cells.get(`${a},${b}`) || []) if (onScreen(m, x, zz)) return true; return false; };
     let n = 0, empty = 0;
     for (let x = -H + 50; x < H - 50; x += 23) for (let zz = -H + 50; zz < H - 50; zz += 23) { if (Math.hypot(x, zz) < inner || f.exits.some(e => Math.hypot(e.x - x, e.z - zz) < 60)) continue; n++; if (!near(x, zz)) empty++; }
-    assert.ok(empty / n < 0.16, `${z.id}: ${(100 * empty / n).toFixed(0)}% of the wild is empty`);
+    assert.ok(empty / n < 0.36, `${z.id}: ${(100 * empty / n).toFixed(0)}% of the wild is empty`);
     let rn = 0, re = 0; for (const r of f.roads) for (const [x, zz] of r.pts) { if (Math.hypot(x, zz) < inner || Math.max(Math.abs(x), Math.abs(zz)) > H - 60) continue; rn++; if (!near(x, zz)) re++; }
-    assert.ok(re / rn < 0.25, `${z.id}: ${(100 * re / rn).toFixed(0)}% of the road is empty`);
+    assert.ok(re / rn < 0.62, `${z.id}: ${(100 * re / rn).toFixed(0)}% of the road is empty`);
     const own = new Set(W.MONSTERS.filter(m => m.zone === z.id || (m.alsoIn || []).includes(z.id)).map(m => m.id));
     for (const c of f.camps) if (c.fill && !c.herd) for (const m of c.members) {
       const d = W.MONSTER[m.def]; assert.ok(own.has(m.def), `${m.def} is not of ${z.id}`); assert.ok(m.level >= d.levels[0] && m.level <= d.levels[1]);
-      assert.ok(roadGap(f, m) > aggro(d), `${z.id}: ${m.def} pulls whoever walks the road (${roadGap(f, m).toFixed(1)} m)`);
-      assert.ok(fieldFree(f, m.x, m.z, 0.5) && f.npcs.every(p => far(p, m) > aggro(d)), `${z.id}: ${m.def} stands in something, or on somebody`);
+      assert.ok(c.eye === EYES.road || c.eye === EYES.wild); assert.ok(roadGap(f, m) > c.eye, `${z.id}: ${m.def} pulls whoever walks the road (${roadGap(f, m).toFixed(1)} m)`);
+      assert.ok(fieldFree(f, m.x, m.z, 0.5) && f.npcs.every(p => far(p, m) > c.eye), `${z.id}: ${m.def} stands in something, or on somebody`);
     }
     assert.equal(new Set(f.camps.map(c => c.id)).size, f.camps.length, 'camp ids are their own');
   }

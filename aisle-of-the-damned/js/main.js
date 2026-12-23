@@ -921,7 +921,7 @@ function drawCompass() {
     };
     for (const e of G.world.ents) {
       const c = e.spawn?.camp;
-      if (!e.alive || !c || c.herd || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
+      if (!e.alive || !c || c.fill || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
       nearby.add(c);
       ring(c,5,'#ec8268');
     }
