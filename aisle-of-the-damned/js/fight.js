@@ -440,7 +440,7 @@ function stepStock(w, m, dt, move) {
   let tgt = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
   if (!tgt && by?.alive && by.team !== m.team) {
     tgt = by; if (K.nerve === 'run') away(by, 2.6);
-    for (const o of m.camp != null ? campMembers(w, m.camp) : []) if (o !== m && o.alive && o.autoTarget == null && !o.bolt && dist(o, m) < 16) o.bolt = { x: by.x, z: by.z, until: w.t + 1.4 + w.rng() * 1.6, turn: (w.rng() - 0.5) * 1.4 };
+    for (const o of m.camp != null ? campMembers(w, m.camp) : []) if (o !== m && o.alive && o.autoTarget == null && !o.bolt && dist(o, m) < 16) o.bolt = { x: by.x, z: by.z, until: w.t + 1.4 + w.rng() * 1.6, turn: (w.rng() - 0.5) * 1.4 }, o.graze = false, o.stroll = null;
   }
   if (tgt && (!tgt.alive || tgt.team === m.team || !C.canSee(m, tgt))) tgt = null;
   m.autoTarget = tgt ? tgt.id : null;
