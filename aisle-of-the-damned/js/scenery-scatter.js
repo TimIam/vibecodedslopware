@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clashes } from './clearance.js';
+import { reach, farOff } from './cull.js';
 import { leafSheet, CELL } from './scenery-foliage.js';
 import { dress, surfaceOf } from './surfaces.js';
 
@@ -29,8 +30,11 @@ function fadeShader(s, near = [1, 2.6]) {
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeV; uniform vec4 uFade; uniform vec2 uFadeR;')
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       if (uFade.w > 0.0) {
-        vec2 fd = vFadeV.xy - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;      // nothing below the feet can hide you: the floor in front stays whole
-        float fk = (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, vFadeV.z - uFade.z) * uFade.w;
+        // through a lens the window is a cone from the eye to the hero: what stands in it is measured where the hero is (uFade.w 2);
+        // and whatever is about to touch the eye opens too (from first person, 3, that is all)
+        vec2 fd = (uFade.w > 1.5 ? vFadeV.xy * (uFade.z / min(vFadeV.z, -0.05)) : vFadeV.xy) - uFade.xy; fd.y *= fd.y < 0.0 ? 2.0 : 0.8;      // nothing below the feet can hide you: the floor in front stays whole
+        float fk = (1.0 - smoothstep(uFadeR.x, uFadeR.y, length(fd))) * smoothstep(${near[0].toFixed(2)}, ${near[1].toFixed(2)}, vFadeV.z - uFade.z) * (uFade.w > 2.5 ? 0.0 : 1.0);
+        if (uFade.w > 1.5) fk = max(fk, 1.0 - (uFade.w > 2.5 ? smoothstep(0.35, 0.95, -vFadeV.z) : smoothstep(1.0, 3.2, -vFadeV.z)));
         if (fk > 0.004 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < fk * 1.08) discard;
       }`);
 }
@@ -197,6 +201,11 @@ const thin = (r, o, c, sc, g, dm, part) => {
   if ((part ? o.material[part.materialIndex] : o.material) !== MATS.leaf) return;
   const start = part ? part.start : 0, n = part ? part.count : g.index.count; g.setDrawRange(start, Math.floor(n / 3 * 0.35) * 3);
 }, whole = (r, o, c, sc, g) => { g.setDrawRange(0, Infinity); };
+// far off, seen from the ground, a crown does with half its cards (they come in no order: those left cover for the rest)
+const FEW = 75, few = function (r, sc, c, g, m, part) {
+  if (m !== MATS.leaf || farOff(this.boundingSphere.center) < FEW) return;
+  const start = part ? part.start : 0, n = part ? part.count : g.index.count; g.setDrawRange(start, Math.floor(n / 3 * 0.55) * 3);
+}, all = function (r, sc, c, g) { if (g.drawRange.count !== Infinity) g.setDrawRange(0, Infinity); };
 // items: [{ x, y, z, rot, s, sy, color, tilt }]. Returns a Group (filled when the atlas has loaded).
 export function scatter(name, items, { cast = true, receive = true, chunk = CHUNK, geometry = null, material = null, who = null } = {}) {
   const group = new THREE.Group(); group.name = 'scatter:' + name;
@@ -227,8 +236,10 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.castShadow = cast && !part.glow && !NO_CAST.test(name); im.receiveShadow = receive;
-      if ([].concat(part.material).includes(MATS.leaf)) { im.onBeforeShadow = thin; im.onAfterShadow = whole; if (part.material === MATS.leaf) im.customDepthMaterial = leafDepth; }
+      if ([].concat(part.material).includes(MATS.leaf)) { im.onBeforeShadow = thin; im.onAfterShadow = whole; im.onBeforeRender = few; im.onAfterRender = all; if (part.material === MATS.leaf) im.customDepthMaterial = leafDepth; }
       im.matrixAutoUpdate = false; im.computeBoundingSphere();         // it never moves
+      if (!part.geometry.boundingSphere) part.geometry.computeBoundingSphere();
+      const size = part.geometry.boundingSphere.radius; if (size < 2) reach(im, Math.max(48, size * 85));      // a barrel to 80 m, a tuft of grass to 50
       group.add(im);
     }
   };
@@ -305,6 +316,7 @@ export function particles(kind, color, count) {
         vA = mix(1.0, 0.5 + 0.5 * sin(t * (1.0 + aSeed.w * 3.0) + aSeed.x * 60.0), uTwinkle) * smoothstep(0.0, 0.12, p.y - uBase + 0.02) * (0.5 + aSeed.w * 0.5);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         gl_PointSize = uSize * uScale * (0.6 + aSeed.w * 0.8);
+        if (projectionMatrix[3][3] < 0.5) { gl_PointSize *= 11.0 * projectionMatrix[1][1] / max(1.0, gl_Position.w); vA *= smoothstep(0.6, 2.0, gl_Position.w); }      // through a lens: smaller far away
       }`,
     fragmentShader: /* glsl */`
       precision highp float; uniform vec3 uColor; uniform float uAlpha, uGain; varying float vA;

@@ -18,10 +18,11 @@
 //
 // Things to see and hear go to world.fx as { type: 'ground', what, x, z, ... } (js/hazards-view.js draws, js/audio.js plays).
 // Sharing a run: every client runs its own hero and its own companions; an entity with `puppet` set is someone else's, so
-// nothing here moves or hurts it (opts.remote(e, amount, ability) and opts.remoteWake(e) can pass a hit on to its owner).
+// nothing here moves or hurts it: a blow goes to its owner through combat.js, a wake-up through world.share (opts.remote(e, amount,
+// ability) and opts.remoteWake(e) replace that).
 // Everything is a function of time, never of frames: 30 and 144 steps a second end in the same place.
 import * as C from './combat.js';
-import { sample, surfaceAt, pitAt, rockAt, gradient, bridgeAt, slide, canStand, walkAt } from './cave.js';
+import { sample, surfaceAt, pitAt, rockAt, gradient, bridgeAt, slide, canStand, walkAt, sight } from './cave.js';
 import { rng } from './rng.js';
 
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
@@ -34,26 +35,29 @@ export const TUNE = {
   wax: { steer: 5.5, stop: 3.2, drag: 1.2, top: 1.08, auto: 8, bounce: 0.18, ally: 8, dash: 3, leap: 5, past: 7 },
   off: 13,                                      // coming off a slick floor: grip (1/s)
   edge: 1.7, edgeGrip: 5,                       // within this many metres of a drop the floor grips up to this much more
-  careful: 0.38,                                // the slow walk (hold the key)
+  careful: 0.38, carefulTop: 2.4,               // the slow walk (hold the key); its top speed is under bones.quiet, whatever makes you fast
   mud: { speed: 0.6, free: 1.6 },
   lint: { speed: 0.8, metres: 9, stacks: 5, keep: 12, jumps: 4, reach: 6.5, dmg: 0.12 },
   embers: { warn: 0.75, tick: 0.5, dmg: 0.012, after: 1.5, safe: 1.2, ally: 0.4 },
   spores: { near: 1.25, fuse: 0.95, chain: 0.4, r: 2.6, sting: 0.04, dmg: 0.14, grow: 14, slow: 0.85, monSlow: 0.65, weak: 1.15, dur: 4 },
   bones: { quiet: 2.7, full: 1.7, calm: 0.7, stir: 0.5, wakeR: 10, napR: 1.6, share: 0.7 },
-  cart: { r: 0.5, roll: 0.22, rough: 2.4, push: 1.55, min: 6.5, dmg: 0.22, stun: 1, hitAt: 3 },
+  cart: { r: 0.5, roll: 0.22, rough: 2.4, push: 1.55, min: 6.5, dmg: 0.22, stun: 1, hitAt: 3,
+    again: 0.6, rest: 3, bossRest: 8 },         // a new shove needs `again` seconds out of touch; one monster is hurt by carts (any of them) once in `rest`
   step: 0.56,                                   // metres between footprints on a clear bridge
 };
 export const SLICK = { ice: true, wax: true };
 
-/** What each ground is called on the buff row: name, words, picture (ui-icons.js glyph, palette). */
+/** Half the classes have no dash: their words name another way out. */
+export const hasDash = (abilities, level = 99) => (abilities || []).some(a => (a.dash || a.leapBack) && (a.unlock || 1) <= level);
+/** What each ground is called on the buff row: name, words (slowText: for somebody without a dash), picture (ui-icons.js glyph, palette). */
 export const WORDS = {
   ice: { name: 'Slippery', text: 'Ice. You keep sliding: turn early, let go early. Dashes carry you further.', glyph: 'boots', pal: 'frost' },
   wax: { name: 'Fresh wax', text: 'A polished floor. A short glide, and loose carts roll a long way: shove one into something.', glyph: 'cart', pal: 'amber' },
-  mud: { name: 'Stuck in the mud', text: 'You wade. A dash pulls you free.', glyph: 'boots', pal: 'rust' },
+  mud: { name: 'Stuck in the mud', text: 'You wade. A dash pulls you free.', slowText: 'You wade. Take the short way out, or go round it.', glyph: 'boots', pal: 'rust' },
   lint: { name: 'Knee-deep in lint', text: 'You wade through lint, and it builds up static.', glyph: 'spool', pal: 'violet' },
-  static: { name: 'Static', text: 'Walk through lint to charge up. At 5, your next hit jumps to nearby enemies.', glyph: 'bolt', pal: 'util' },
+  static: { name: 'Static', text: 'Walk through lint to charge up. At 5, your next hit jumps to nearby enemies. It passes over anything mezzed.', glyph: 'bolt', pal: 'util' },
   hot: { name: 'Hot soles', text: 'Embers underfoot. Move on, or you start to burn.', glyph: 'flame', pal: 'amber' },
-  burn: { name: 'Burning', text: 'Small burns while you stand in embers. A dash or a cleanse puts you out.', glyph: 'flame', pal: 'crimson' },
+  burn: { name: 'Burning', text: 'Small burns while you stand in embers. A dash or a cleanse puts you out.', slowText: 'Small burns while you stand in embers. Step off and the fire soon goes out; a cleanse puts it out at once.', glyph: 'flame', pal: 'crimson' },
   spores: { name: 'Glowing spores', text: 'You are covered in spores: a little slower for a moment.', glyph: 'mushroom', pal: 'teal' },
   noise: { name: 'Crunching bones', text: 'Running on bones wakes what sleeps nearby. Walk slowly, or stand still, and it stays asleep.', glyph: 'bell', pal: 'sand' },
 };
@@ -128,7 +132,7 @@ export function placeCarts(floor, seed = 1, max = 7) {
     for (let k = 0; k < 80; k++) {
       const a = r() * Math.PI * 2, d = Math.sqrt(r()) * n.r * 0.8, x = n.cx + Math.cos(a) * d, z = n.cz + Math.sin(a) * d;
       if (sample(floor, floor.surf, x, z) < 0.8 || walkAt(floor, x, z) < 1.1 || !roomy(floor, x, z)) continue;
-      out.push({ x, z, vx: 0, vz: 0, yaw: r() * Math.PI * 2, spin: 0, by: null, hit: new Set(), dist: 0 }); break;
+      out.push({ x, z, vx: 0, vz: 0, yaw: r() * Math.PI * 2, spin: 0, by: null, touch: -9, loud: -9, dist: 0 }); break;
     }
   }
   return out;
@@ -137,7 +141,9 @@ export function placeCarts(floor, seed = 1, max = 7) {
 // ------------------------------------------------------------------ the rules
 export function createGround(floor, w, o = {}) {
   const kind = floor.surface?.kind || null, seed = o.seed ?? floor.seed0 ?? floor.seed ?? 1, slick = SLICK[kind] ? TUNE[kind] : null;
-  const bodies = new Map(), fx = (what, x, z, more) => w.fx.push({ type: 'ground', what, x, z, ...more });
+  // a step starts by emptying world.fx, and a skill key is pressed between steps: what happens out there waits for G.step
+  const bodies = new Map(), rammed = new Map(), late = []; let live = false;
+  const fx = (what, x, z, more) => (live ? w.fx : late).push({ type: 'ground', what, x, z, ...more });
   const puffs = placePuffs(floor, seed), carts = placeCarts(floor, seed);
   floor.steps ||= [];                           // footprints on the clear bridges, newest last: { x, z, a, side, t } (the views may read them)
   // the ground's own hand in a fight: dealDamage wants somebody to have done it
@@ -153,7 +159,7 @@ export function createGround(floor, w, o = {}) {
   // ---- auras: a state of being, not a cast; they last while the ground says so
   function aura(e, key, what, mods, more) {
     let a = e.auras.find(q => q.key === key);
-    if (!a) { const d = WORDS[what]; e.auras.push(a = { key, src: e.id, until: Infinity, mods: mods || {}, group: null, radius: 0, name: d.name, text: d.text, glyph: d.glyph, pal: d.pal, ground: true }); }
+    if (!a) { const d = WORDS[what]; e.auras.push(a = { key, src: e.id, until: Infinity, mods: mods || {}, group: null, radius: 0, name: d.name, text: d.slowText && !hasDash(e.abilities, e.level) ? d.slowText : d.text, glyph: d.glyph, pal: d.pal, ground: true }); }
     if (more) Object.assign(a, more);
     return a;
   }
@@ -164,7 +170,12 @@ export function createGround(floor, w, o = {}) {
     const v = Math.min(amount, e.hp - Math.max(1, e.maxHp * 0.05)); if (v <= 0) return;
     hand.x = e.x; hand.y = e.z; C.dealDamage(w, hand, e, v, { fixed: true, direct: false, ability, school: 'magic' });
   }
-  function strike(src, m, amount, ability) { if (!mine(m)) o.remote?.(m, amount, ability); else C.dealDamage(w, src?.alive ? src : hand, m, amount, { fixed: true, direct: false, ability, school: 'magic' }); }
+  // somebody else's monster: combat.js sends the blow to its owner (only one of our own fighters can deal it)
+  function strike(src, m, amount, ability) {
+    if (!mine(m) && o.remote) return o.remote(m, amount, ability);
+    if (!mine(m) && !(src?.alive && mine(src))) return;
+    C.dealDamage(w, src?.alive ? src : hand, m, amount, { fixed: true, direct: false, ability, school: 'magic' });
+  }
 
   // ---- the hero's feet. ix, iz: a unit vector (or 0, 0); left: metres still to go when something else is steering
   G.walk = (h, ix, iz, speed, dt, { left = 0, held = false } = {}) => {
@@ -196,7 +207,7 @@ export function createGround(floor, w, o = {}) {
     return true;
   }
   /** The careful walk (the key is held): quiet on bones, sure-footed on ice. */
-  G.pace = speed => o.careful?.() ? speed * TUNE.careful : speed;
+  G.pace = speed => o.careful?.() ? Math.min(speed * TUNE.careful, TUNE.carefulTop) : speed;
   G.dashed = (h, x0, z0, ab) => {
     const b = body(h), dx = h.x - x0, dz = h.z - z0, d = Math.hypot(dx, dz);
     if (d < 0.5) return;
@@ -204,6 +215,7 @@ export function createGround(floor, w, o = {}) {
     freed(h, b, true);
   };
   function freed(h, b, dash) {
+    b.had = null;                                 // said once: the next step must not take the missing aura for a cleanse
     if (kind === 'mud' && (wears(h, 'ground_mud') || at(h))) { b.free = w.t + TUNE.mud.free; bare(h, 'ground_mud'); fx('free', h.x, h.z, { id: h.id, ground: 'mud' }); }
     if (b.heat > 0 || b.burn > 0) { const lit = b.burn > 0; b.heat = b.burn = 0; b.safe = w.t + TUNE.embers.safe; bare(h, 'ground_embers'); if (lit || dash) fx('douse', h.x, h.z, { id: h.id }); }
   }
@@ -220,7 +232,7 @@ export function createGround(floor, w, o = {}) {
 
   // ---- before the AI
   G.step = dt => {
-    dt0 = dt;
+    dt0 = dt; live = true; w.fx.push(...late.splice(0));
     for (const e of w.entities) {
       const own = (e.kind === 'player' || e.kind === 'ally') && mine(e);
       if (own) { if (e.kind === 'player') hero = e; feet(e, body(e), dt); }
@@ -295,7 +307,7 @@ export function createGround(floor, w, o = {}) {
     if (G.noise >= 1) {
       const up = sleepers(e, B.wakeR); G.noise = 0.35;
       fx('racket', e.x, e.z, { id: e.id, r: B.wakeR, n: up.length });
-      for (const m of up) if (mine(m)) wake(m, e); else o.remoteWake?.(m);
+      for (const m of up) if (mine(m)) wake(m, e); else o.remoteWake ? o.remoteWake(m) : w.share?.act('wake', e, m, {});
     }
     on || G.noise > 0.05 ? aura(e, 'ground_noise', 'noise', null, { stacks: G.noise > 0.05 ? Math.ceil(G.noise * 5) : 0 }) : bare(e, 'ground_noise');
   }
@@ -311,7 +323,7 @@ export function createGround(floor, w, o = {}) {
   if (kind === 'bones') {
     const naps = new Map(), r = rng((seed * 3571 + 5) | 0);
     for (const m of o.monsters || []) {
-      if (m.boss || m.dungeonBoss || m.rank !== 'normal') continue;
+      if (m.boss || m.dungeonBoss || m.rank !== 'normal' || m.ai === 'scripted') continue;      // scripted: a thing of a dungeon job
       if (!naps.has(m.camp)) naps.set(m.camp, r() < TUNE.bones.share);
       if (naps.get(m.camp)) { m.sleeping = true; m.wakeR = m.aggroR; m.aggroR = TUNE.bones.napR; }
     }
@@ -341,7 +353,7 @@ export function createGround(floor, w, o = {}) {
       if (!e.alive || Math.hypot(e.x - p.x, e.z - p.z) > r + (e.kind === 'monster' ? 0.4 : 0)) continue;
       if (e.kind === 'monster') {
         if (mine(e)) { bare(e, 'ground_spores'); aura(e, 'ground_spores', 'spores', { speed: S.monSlow, damageTaken: S.weak }, { until: w.t + S.dur, harmful: true, text: 'Choking on spores: slower, and every hit hurts more.' }); }
-        if (!src || mine(src)) strike(src, e, monHp(e.level || 1) * S.dmg, 'spore_burst');
+        if ((!src || mine(src)) && !held(e)) strike(src, e, monHp(e.level || 1) * S.dmg, 'spore_burst');
       } else if ((e.kind === 'player' || e.kind === 'ally') && mine(e)) {
         const b = body(e); if (w.t < b.stung) continue; b.stung = w.t + 1;                       // a chain of them stings once
         aura(e, 'ground_spores', 'spores', { speed: S.slow }, { until: w.t + S.dur, harmful: true }); sting(e, e.maxHp * S.sting * (e.kind === 'ally' ? 0.5 : 1), 'spore_burst');
@@ -358,30 +370,38 @@ export function createGround(floor, w, o = {}) {
         const b = body(h), dx = c.x - h.x, dz = c.z - h.z, d = Math.hypot(dx, dz) || 1e-3;
         if (d < K.r + 0.45 && b.speed > 1) {
           const nx = dx / d, nz = dz / d, vx = b.tick === w.t ? b.vx : 0, vz = b.tick === w.t ? b.vz : 0, into = vx * nx + vz * nz, rel = into - (c.vx * nx + c.vz * nz);
-          if (into > 0.5 && rel > 0) {
-            // it goes mostly the way you are going, a little off the side you caught it on
-            const s = Math.max(K.min, into * K.push), l = Math.hypot(vx, vz) || 1, ax = vx / l * 0.75 + nx * 0.25, az = vz / l * 0.75 + nz * 0.25, al = Math.hypot(ax, az) || 1;
-            c.vx = ax / al * s; c.vz = az / al * s; c.by = h.id; c.hit.clear(); fx('shove', c.x, c.z, { s: clamp(s / 11) });
+          if (into > 0.5) {
+            if (rel > 0 && w.t - (c.touch ?? -9) < K.again) { c.vx += nx * rel; c.vz += nz * rel; c.loud = w.t + 0.3; }      // still leaning on it: it only rolls along in front of you
+            else if (rel > 0) {
+              // it goes mostly the way you are going, a little off the side you caught it on
+              const s = Math.max(K.min, into * K.push), l = Math.hypot(vx, vz) || 1, ax = vx / l * 0.75 + nx * 0.25, az = vz / l * 0.75 + nz * 0.25, al = Math.hypot(ax, az) || 1;
+              c.vx = ax / al * s; c.vz = az / al * s; c.by = h.id; fx('shove', c.x, c.z, { s: clamp(s / 11) });
+            }
+            c.touch = w.t;
           }
         }
       }
       const v = Math.hypot(c.vx, c.vz); if (v < 1e-3) continue;
-      const wax = surfaceAt(floor, c.x, c.z) === 'wax', g = glide(floor, c.x, c.z, c.vx, c.vz, 0, 0, wax ? K.roll : K.rough, wax ? 0.5 : 2, 0.45, dt, K.r);
+      const wax = surfaceAt(floor, c.x, c.z) === 'wax', g = glide(floor, c.x, c.z, c.vx, c.vz, 0, 0, wax ? K.roll : K.rough, wax ? 0.5 : 2, w.t < (c.loud ?? -9) ? 0 : 0.45, dt, K.r);
       c.dist += Math.hypot(g.x - c.x, g.z - c.z); c.x = g.x; c.z = g.z; c.vx = g.vx; c.vz = g.vz;
-      if (g.bump > 1.5) { fx('clang', c.x, c.z, { s: clamp(g.bump / 9) }); c.spin += (c.x * 7.3 % 1 - 0.5) * g.bump; }
+      if (g.bump > 1.5 && w.t >= (c.loud ?? -9)) { c.loud = w.t + 0.3; fx('clang', c.x, c.z, { s: clamp(g.bump / 9) }); c.spin += (c.x * 7.3 % 1 - 0.5) * g.bump; }
       const to = Math.atan2(c.vx, c.vz), turn = Math.atan2(Math.sin(to - c.yaw), Math.cos(to - c.yaw)); c.yaw += turn * (1 - Math.exp(-4 * dt)) + c.spin * dt; c.spin *= Math.exp(-3 * dt);
       if (v > K.hitAt) for (const m of monsters()) {
-        const R = K.r + Math.min(1.6, 0.45 * (m.def?.scale || 1)); if (c.hit.has(m.id) || Math.hypot(m.x - c.x, m.z - c.z) > R) continue;
-        c.hit.add(m.id); const src = c.by != null ? C.byId(w, c.by) : null, f = clamp(v / 9, 0.4, 1.2);
+        const R = K.r + Math.min(1.6, 0.45 * (m.def?.scale || 1)), mx = m.x - c.x, mz = m.z - c.z, d = Math.hypot(mx, mz); if (d > R) continue;
+        const big = m.boss || m.dungeonBoss, into = d > 1e-3 ? (c.vx * mx + c.vz * mz) / d : 0;
+        if (big && into <= 0) continue;                                                       // it is on its way off the boss
+        if (w.t < (rammed.get(m.id) ?? -9)) { if (big) { c.vx -= mx / d * into; c.vz -= mz / d * into; } continue; }      // hurt a moment ago: a boss just stops it, others are rolled past
+        rammed.set(m.id, w.t + (big ? K.bossRest : K.rest)); const src = c.by != null ? C.byId(w, c.by) : null, f = clamp(v / 9, 0.4, 1.2);
         fx('crash', c.x, c.z, { id: m.id, s: f }); strike(src, m, monHp(m.level || 1) * K.dmg * f, 'loose_cart');
-        if (mine(m) && m.alive && !m.boss && src) C.applyCC(w, src, m, { kind: 'stun', duration: K.stun });
-        c.vx *= m.boss ? -0.35 : 0.62; c.vz *= m.boss ? -0.35 : 0.62; if (m.boss) break;
+        if (m.alive && !big && src?.alive && mine(src)) C.applyCC(w, src, m, { kind: 'stun', duration: K.stun });
+        c.vx *= big ? -0.35 : 0.62; c.vz *= big ? -0.35 : 0.62; if (big) break;
       }
     }
   }
 
   // ---- after the fight's own step: what the blows of this tick set off
   G.after = dt => {
+    live = true;
     const list = w.fx.slice();
     for (const ev of list) {
       if (kind === 'lint' && hero && ev.type === 'dmg' && ev.src === hero.id && ev.direct && ev.id !== hero.id) zap(ev);
@@ -403,12 +423,15 @@ export function createGround(floor, w, o = {}) {
         b.skid = clamp(Math.hypot(b.vx, b.vz) / 4);
       } else b.skid *= Math.exp(-6 * dt);
     }
+    live = false;
   };
   function skidPast(m, t) {
     const b = body(m); let dx = t.x - m.x, dz = t.z - m.z, d = Math.hypot(dx, dz); if (d < 0.05) { dx = Math.sin(m.face || 0); dz = Math.cos(m.face || 0); d = 1; }
     b.vx = dx / d * slick.past; b.vz = dz / d * slick.past; b.past = 0.6; m.holdStill = true;
     fx('past', m.x, m.z, { id: m.id, dx: dx / d, dz: dz / d, ground: kind });
   }
+  // damage nobody aimed must not undo the group's crowd control
+  const held = m => C.hasCC(w, m, 'mez');
   function zap(ev) {
     const b = body(hero), L = TUNE.lint; if (b.charge < L.stacks) return;
     const first = C.byId(w, ev.id); if (!first || first.kind !== 'monster') return;
@@ -416,7 +439,11 @@ export function createGround(floor, w, o = {}) {
     const hit = [first], pts = [[hero.x, hero.z], [first.x, first.z]];
     for (let from = first; hit.length <= L.jumps;) {
       let best = null, bd = L.reach;
-      for (const m of monsters()) { if (hit.includes(m) || m.team === hero.team) continue; const d = Math.hypot(m.x - from.x, m.z - from.z); if (d < bd) { bd = d; best = m; } }
+      for (const m of monsters()) {
+        // never a mezzed one, never through a wall, never a pack that has not noticed you
+        if (hit.includes(m) || m.team === hero.team || held(m) || m.sleeping || (m.autoTarget == null && m.camp !== first.camp) || !sight(floor, from.x, from.z, m.x, m.z)) continue;
+        const d = Math.hypot(m.x - from.x, m.z - from.z); if (d < bd) { bd = d; best = m; }
+      }
       if (!best) break; hit.push(best); pts.push([best.x, best.z]); from = best;
     }
     fx('zap', first.x, first.z, { id: hero.id, pts, ids: hit.map(m => m.id) });

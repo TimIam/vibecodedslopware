@@ -1,0 +1,4 @@
+# The baked slabs of the gingerbread house. The front is -Y; somebody has bitten the lower corner at +X.
+_low = box(2.30,1.90,1.74) | bevel(vertical,0.045,2) | move(0,0,0.85)
+body = _low | cut(sphere(0.17,at=[(1.21,-1.01,0.52),(1.25,-0.90,0.74),(1.09,-1.05,0.70),(1.20,-0.98,0.92),(1.03,-1.05,0.46),(1.25,-0.82,0.50),(1.23,-0.97,0.30)])) | decimate(faces=420) | mat("srf_plaster", color=(0.62,0.35,0.17))
+top = loft([(1.86,[(-0.80,-0.70),(0.80,-0.70),(0.80,0.70),(-0.80,0.70)]),(2.40,[(-0.70,-0.60),(0.70,-0.60),(0.70,0.60),(-0.70,0.60)])]) | mat("srf_plaster", color=(0.56,0.30,0.14))

@@ -39,6 +39,20 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
     react(r, ev, remote); run.targetT = 0;
     return r;
   };
+  // A shared run (js/dungeon-share-jobs.js): the job stands like this now, whatever we saw of it. What we missed happens here
+  // too. quiet: it stood like this before we came, so it is news to nobody and pays nothing.
+  dq.adopt = (q, next, { quiet = false } = {}) => {
+    if (!run || G.inst !== run.inst) return;
+    const s = q.state, was = { ...s }, had = mine(q);
+    for (const k of ['have', 'done', 'on', 'held', 'x', 'z', 'found', 'wave', 'dead', 'roused', 'open', 'late']) if (next[k] === undefined) delete s[k]; else s[k] = next[k];
+    if (s.open && !was.open) Q.openPocket(run.inst, q.objects.find(o => o.pocket));
+    for (let k = (was.wave || 0) + 1; k <= (s.wave || 0) && !s.done; k++) send(q, k);
+    for (const k of Object.keys(s.roused || {})) if (!was.roused?.[k]) send(q, k);
+    if (had && !mine(q) && !s.done) say(`You do not have the ${q.carry} any more.`, 'warn');
+    if (s.done && !was.done && !quiet) finish(q);
+    if (quiet) chest();
+    run.targetT = 0;
+  };
   const groupOf = (q, k) => run.inst.spawns.filter(s => s.hold === `${q.id}:${k}`);
   function send(q, k) { for (const s of groupOf(q, k)) if (!G.world.ents.some(e => e.nid === s.nid)) { const m = wake(s); m.aggroR = 26; m.quest = q.id; floaty('!', s.x, s.z); } }
   function react({ q, did, o, done }, ev, remote) {
@@ -63,10 +77,11 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
     if (done) finish(q);
   }
   const cap = s => s[0].toUpperCase() + s.slice(1);
+  const finalBoss = () => G.world.ents.find(e => e.dungeonBoss && e.alive && e.monId === run.inst.finalBoss);
   // Something set down before a boss that is still alive: it stops, for once.
   function answer(q, place) {
     if (q.kind !== 'return') return;
-    const b = G.world.ents.find(e => e.dungeonBoss && e.alive && e.monId === run.inst.finalBoss); if (!b) return;
+    const b = finalBoss(); if (!b) return;
     b.casting = null; b.cc.stun = { until: G.world.t + 6, src: G.hero.id, slow: 0, soaked: 0 };
     b.hp = Math.max(1, b.hp - Math.round(b.maxHp * 0.08));
     say(`${b.name} stops, and looks at it.`, 'loot'); floaty('...', b.x, b.z);
@@ -81,9 +96,12 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
   // ---------------------------------------------------------------- the pay: each player their own, once a run
   function finish(q) {
     if (run.hands?.q === q.id) run.hands = null;
-    say(`Quest complete: ${q.name}. ${q.done}`, 'quest');
-    const rw = Q.rewardOf(run.inst, G.char.level); pay(q.id, rw, 'champion');
-    if (Q.allDone(run.inst) && !run.bonus) {
+    say(`Quest complete: ${q.name}. ${Q.endOf(q)}`, 'quest');
+    const rw = Q.rewardOf(run.inst, G.char.level); pay(q.id, rw, 'champion'); chest();
+  }
+  // for whoever was there for all of them: not for somebody who came when the work was done
+  function chest() {
+    if (Q.allDone(run.inst) && !run.bonus && run.inst.quests.every(q => G.char.flags.dunPaid?.includes(key(q.id)))) {
       const [x, z] = Cave.nearest(run.inst.floor, G.hero.x + Math.sin(G.hero.face || 0) * 2.4, G.hero.z + Math.cos(G.hero.face || 0) * 2.4, 0.6) || [G.hero.x, G.hero.z];
       run.bonus = { x, z, opened: G.char.flags.dunPaid?.includes(key('all')) || false, t: G.time };
       say(`${SWEPT}: all ${run.inst.quests.length} jobs are done. A chest has been left for you.`, 'loot');
@@ -150,15 +168,15 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
     if (it.act === 'need') { say(`You need a ${q.carry} for that. There is one to be had from the ${q.objects.find(b => b.role === 'source').label.toLowerCase()}.`, 'warn'); return false; }
     if (it.act === 'read') { q.state.read = true; run.note = { q: q.id, title: o.label, text: q.hint, t: G.time }; say(`${o.label}: ${q.hint}`, 'quest'); run.targetT = 0; return true; }
     if (it.act === 'lift') return !!G.questEvent({ q: q.id, t: 'lift', by: me() });
-    if (it.act === 'place') return !!G.questEvent({ q: q.id, t: 'place' });
+    if (it.act === 'place') return !!G.questEvent({ q: q.id, t: 'place', ...(q.kind === 'return' && !finalBoss() ? { late: 1 } : {}) });
     if (o.channel) { if (run.chan) return false; run.chan = { q: q.id, o: o.i, from: G.time, secs: o.channel, x: G.hero.x, z: G.hero.z, taken: G.hero.stats.dmgTaken }; return true; }
     return !!G.questEvent({ q: q.id, t: 'use', o: o.i });
   };
-  // Put down what is carried, on purpose or not. Casting puts it down too (game.js G.cast).
-  dq.putDown = (why = '') => {
+  // Put down what is carried, on purpose or not. A skill or an attack puts it down too (game.js G.cast, G.attack); x, z: where a leap began.
+  dq.putDown = (why = '', x = G.hero.x, z = G.hero.z) => {
     const q = carried(); if (!q) return false;
     run.liftAt = G.time + 0.8;
-    G.questEvent({ q: q.id, t: 'drop', x: +G.hero.x.toFixed(2), z: +G.hero.z.toFixed(2) });
+    G.questEvent({ q: q.id, t: 'drop', x: +x.toFixed(2), z: +z.toFixed(2) });
     if (why) say(why.replace('{}', q.carry), 'warn');
     return true;
   };
@@ -224,11 +242,21 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
 
   // ---------------------------------------------------------------- for the panels and the view
   dq.quests = quests;
-  dq.rows = () => quests().map(q => ({ id: q.id, name: q.name, giver: q.giver, story: q.story, kind: q.kind, done: q.state.done, pinned: G.char.flags.dunPin === q.id, text: q.state.done ? 'Done' : Q.line(q, run.hands?.q), count: q.n > 1 && !q.state.done ? Q.progress(q).join('/') : '', end: q.done, hint: q.state.read && !q.state.done ? q.hint : '' }));
+  dq.rows = () => quests().map(q => ({ id: q.id, name: q.name, giver: q.giver, story: q.story, kind: q.kind, done: q.state.done, pinned: G.char.flags.dunPin === q.id, text: q.state.done ? 'Done' : Q.line(q, run.hands?.q), count: q.n > 1 && !q.state.done ? Q.progress(q).join('/') : '', end: Q.endOf(q), hint: q.state.read && !q.state.done ? q.hint : '' }));
   dq.pin = id => { if (!quests().some(q => q.id === id)) return false; if (G.char.flags.dunPin === id) delete G.char.flags.dunPin; else G.char.flags.dunPin = id; if (run) run.targetT = 0; return true; };
   dq.hands = () => run?.hands || null;
   dq.carried = carried;
   dq.bonus = () => run?.bonus || null;
   dq.seen = () => run?.seen || new Set();
   dq.mine = mine;
+  /** For the maps (js/ui-cave-map.js): the things of the jobs in rooms you have seen, what still wants doing and what is done. */
+  dq.marks = () => {
+    if (!run || G.inst !== run.inst) return [];
+    const out = [], add = (q, o, done, known) => { if (known || run.seen.has(o.room)) { const m = !done && o.nid != null && ent(o.nid); out.push({ x: m ? m.x : o.x, z: m ? m.z : o.z, done, quest: q.id }); } };
+    for (const q of quests()) {
+      const s = q.state; for (const o of Q.objectives(q, run.hands?.q)) add(q, o, false, (o.role === 'item' && s.found) || (o.pocket && s.open));      // (what was found and put down stays on the map, wherever it lies)
+      for (const o of q.objects) if (o.role === 'place' ? s.done : o.role === 'goal' && s.on[o.i] && (q.kind !== 'hidden' || o.pocket)) add(q, o.pocket ? { ...o, x: o.pocket.x, z: o.pocket.z } : o, true);
+    }
+    return out.filter((m, i) => !m.done || !out.some((b, j) => j !== i && !b.done && Math.hypot(b.x - m.x, b.z - m.z) < 1));
+  };
 }

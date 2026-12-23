@@ -228,7 +228,7 @@ class Player {
   async walkTo(x, z, { range = 1.2, timeout = 45000, why = '', keys = false } = {}) {
     const t0 = Date.now(); let lastD = 1e9, lastProg = Date.now(), nudges = 0; const trail = [];
     const here = () => this.ev(() => { const G = window.__ad.G, h = G.hero; return { x: h.x, z: h.z, alive: h.alive, mode: G.mode, zone: G.zoneId }; });
-    const s0 = await here();
+    const s0 = await here(); timeout = Math.max(timeout, Math.hypot(x - s0.x, z - s0.z) * 1000);      // a second a metre: a busy machine draws few pictures a second
     for (;;) {
       const s = await here();
       if (s.mode !== s0.mode || s.zone !== s0.zone) return 0;      // the walk took us through a door
@@ -263,7 +263,7 @@ class Player {
     const it = await this.thing(id);
     if (!it) throw new Error('nothing to use called ' + id);
     await this.walkTo(it.x, it.z, { range: Math.max(range, 2.4), why: 'to ' + it.label });
-    await this.walkTo(it.x, it.z, { range, timeout: 12000, why: 'up to ' + it.label, keys: true });
+    await this.walkTo(it.x, it.z, { range, timeout: 45000, why: 'up to ' + it.label, keys: true });
     await sleep(250);
     const n = await this.ev(() => window.__ad.nearest()?.id);
     if (n !== it.id) throw new Error(`stood ${(await this.thing(it.id))?.d.toFixed(1)} m from "${it.label}" but the E prompt offers ${n || 'nothing'}`);
@@ -986,7 +986,7 @@ async function segDungeon(browser, gfx) {
     if (cam.kind === 'two_rocks' && !cam.allOn) bug('med', 'camera', 'the Two Rocks are not all on screen', JSON.stringify(cam.points.filter(p => !p.on)));
     // hit Grubb with real keys for a while
     const gp = await P.ev(() => { const g = window.__ad.G.grubb(); return g && { x: g.x, z: g.z, id: g.id }; });
-    if (gp) { await P.clickWorld(gp.x, gp.z, { y: 2 }); for (let i = 0; i < 20; i++) { for (const k of ['1', '2', '3']) { await P.key(k, 30); await sleep(100); } } }
+    if (gp) { await P.clickWorld(gp.x, gp.z, { y: 2, button: 'right' }); for (let i = 0; i < 20; i++) { for (const k of ['1', '2', '3']) { await P.key(k, 30); await sleep(100); } } }
     await P.frames('grubb-fight', 5, 150); await P.audit('grubb fight');
     const g1 = (await P.st()).grubb;
     if (g0 && g1 && g1.hp >= g0.hp && g1.phase === g0.phase) bug('med', 'combat', 'clicking Grubb and pressing skills does no damage', `${g0.hp} -> ${g1.hp}`);
@@ -1026,7 +1026,7 @@ async function segPvp(browser, gfx) {
     while (Date.now() - t0 < 150000) {
       s = await P.st(); if (s.duel?.over || s.death || s.mode !== 'duel' || await page.isVisible('#death')) break;
       for (const k of ['1', '2', '3', '4', '5', '6']) { await P.key(k, 30); await sleep(110); }
-      const b = await P.ev(() => { const b = window.__ad.G.duel?.bot; return b && { x: b.x, z: b.z }; }); if (b) await P.clickWorld(b.x, b.z, { y: 0.9 });
+      const b = await P.ev(() => { const b = window.__ad.G.duel?.bot; return b && { x: b.x, z: b.z }; }); if (b) await P.clickWorld(b.x, b.z, { y: 0.9, button: 'right' });
       await sleep(250);
     }
     await sleep(600); await P.frames('duel-end', 4, 150); await P.audit('duel end');

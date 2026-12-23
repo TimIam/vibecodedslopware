@@ -71,6 +71,7 @@ export function attachCorpseRun(G, { say, addToBag, flushClaim }) {
     // back in ours too, before the sync lines the slots up
     const inBody = new Set((c?.items || []).map(row => row.id));
     for (const it of body.items) if (!it.netId || !inBody.has(it.netId)) if (!addToBag(it)) G.lostFound().push(it);
+    if (!c?.id) say('Nothing stayed behind after all: those stacks are back in your bag.');      // the line about a body came before the server's answer
     await G.syncServer({ flush: false, death: true });
     if (G.deathReport && G.deathReport.body === body) {      // the card shows what the server put in the body
       const nb = c?.id ? list().at(-1) : null;
