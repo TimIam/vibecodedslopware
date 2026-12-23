@@ -835,6 +835,8 @@ def build_b(m, out_dir=OUT, keep_scene=False):
     for g, ps in groups.items():
         t = m.gtri.get(g) or max(200, int(share * area[g] / tot))
         V_, F_, C_, W_, N_, T_ = _decimate(skins[g], t)
+        if g in getattr(m, 'under', {}):                      # fn(face centre, normal) -> True: a face that lies on the floor and is never seen
+            F_ = [f for f in F_ if not m.under[g](sum((V(V_[i]) for i in f), Vector((0, 0, 0))) / len(f), (V(V_[f[1]]) - V(V_[f[0]])).cross(V(V_[f[2]]) - V(V_[f[0]])).normalized())]
         o = len(verts); gk = GLOW_BASE.get(ps[0]['mat'])
         if gk is not None:
             C_ = [[x * gk for x in c] for c in C_]
