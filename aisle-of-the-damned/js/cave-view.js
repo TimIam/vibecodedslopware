@@ -18,6 +18,7 @@ import { CELL, sample, ceilingAt, gradient } from './cave.js';
 import { rng } from './rng.js';
 import { caveU, CAVE_GLSL, caveMaterial, bakeField, bakeLights, createLamps, SHADE, TRAIL } from './cave-light.js';
 import * as Bits from './cave-bits.js';
+import { solidOf } from './cam-solid.js';
 import { groundLook } from './ground-look.js';
 export { caveU, CAVE_GLSL, caveMaterial };
 
@@ -240,6 +241,7 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
       if (gone !== !!o.userData.gone) { o.userData.gone = gone; o.visible = !gone; } }
     if (!S.cap.below) for (const c of ctx.parts.cap.chunks || [ctx.parts.cap]) c.visible = false;      // the top of the rock lies above the roof
   };
+  let solid = null;
   const view = {
     ctx, lamps, look, rig, ms: { light: Math.round(tLight - t0), all: Math.round(performance.now() - t0) },
     /** The way out lights up (main.js, when the last boss is down). */
@@ -250,6 +252,8 @@ export function createCaveView({ floor, id, theme, add, own, trash, quality = 'h
     get shot() { return own2?.shot || null; },
     /** (x, y, z) => metres of room there between the rock and the roof as they are drawn, for the camera (main.js: RIG.clear), or null. */
     get free() { return own2?.free || null; },
+    /** (x, y, z) => is the wall there, as it is drawn (cam-solid.js)? Made when the camera first comes down to the ground. */
+    get solid() { return solid ||= solidOf(made0, { w: floor.w, h: floor.h, cell: CELL, ox: floor.ox, oz: floor.oz }); },
     foe: null,      // the boss near the hero, if any (main.js): a look may light it
     /** camera: any three camera. An orthographic one (from above) gets the cut walls and no ceiling. */
     update(dt, { hero: hr, camera, time = 0 }) {

@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { sample, gradient } from '../cave.js';
 import { rng } from '../rng.js';
+import { thinner } from '../cave-bits.js';
 import * as K from './lost_and_found-kit.js';
 const { mat, make, C, DYES, WARM } = K, TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, step = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const EDGE = 2.5;                                          // metres of heap behind a wall before the island ends
@@ -285,7 +286,8 @@ function archway(ctx, d) {
   for (let i = 1; i < n; i++) { const p = pts[i]; if (i % 2) put(T, p[0], p[1] - 0.55, (r() - 0.5) * 0.3, d.boss ? 1.15 : 0.95, r() * 6, [C.rose, C.gold, C.lilac, C.teal][(i + (d.boss ? 0 : 2)) % 4], q => K.umbrella(q, 8, { glow: 0.1 }), (r() - 0.5) * 0.4, (r() - 0.5) * 0.5); K.tag(T, p[0] + 0.1, p[1] - 0.05, 0.06, 1.7 + r() * 0.6, { glow: 0.25, rz: (r() - 0.5) * 0.3 }); }
   if (d.boss) T.of('wood').box(0, h + 0.55, 0.12, 2.3, 0.52, 0.08, C.ink, { b: 0.03 }).box(0, h + 0.55, 0.17, 2.0, 0.34, 0.02, '#ffcf78', { b: 0, glow: 0.7 }).box(-0.5, h + 0.55, 0.185, 0.7, 0.1, 0.01, C.ink, { b: 0 }).box(0.45, h + 0.55, 0.185, 0.8, 0.1, 0.01, C.ink, { b: 0 });
   const jm = new THREE.Mesh(ctx.keep(J.geometry()), still(ctx)), tm = lost(ctx, 'archtop', {}, { transparent: true }), top = new THREE.Mesh(ctx.keep(T.geometry()), tm); jm.castShadow = jm.receiveShadow = true; o.add(jm, top); o.name = 'cave-door'; ctx.add(o);
-  return { update(time, dt, hero, above) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, k = above ? clamp((near - 4.5) / 3, 0, 1) : 1; tm.opacity = k; tm.depthWrite = k > 0.98; top.visible = k > 0.01; } };
+  const thin = thinner(o, [w + 0.2, h - 0.4, h + 1.6, -0.6, 0.6], [tm]);
+  return { update(time, dt, hero, above, camera) { const near = hero ? Math.hypot(hero.x - d.x, hero.z - d.z) : 99, k = above ? clamp((near - 4.5) / 3, 0, 1) : thin(dt, hero, camera, false); tm.opacity = k; tm.depthWrite = k > 0.98; top.visible = k > 0.01; } };
 }
 
 // ---- what goes round: one mesh, every thing of it on its own course. Where there is ground or a wall in the way it dives under and comes up behind
