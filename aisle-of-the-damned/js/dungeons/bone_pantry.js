@@ -29,10 +29,13 @@ function dress(floor, { r, free }) {
   const atWall = (n, tries) => { let c = null; for (const [kind, solids, need, more] of tries) { const w = onWall(n, solids, need); if (w && (!c || w.s > c.w.s + 1.5)) { c = { w, kind, solids, more }; if (w.s > 1.5) break; } } return c && put(c.kind, n.i, c.w.x, c.w.z, c.w.rot, c.solids, c.more); };       // (a smaller one that can be seen beats a big one with its back to the camera)
   const LANE = [...[0.7, 1.4, 2.1, 2.8].flatMap(z => [[-1.2, z, 0.5], [1.2, z, 0.5]])], LANE1 = [0.6, 1.25, 1.9].map(z => [0, z, 0.5]), DAIS = [[-1.25, 1.65, 1.15], [0, 1.65, 1.25], [1.25, 1.65, 1.15]], NICHE = [[-0.75, 0.62, 0.62], [0, 0.62, 0.62], [0.75, 0.62, 0.62]];
   const boss = floor.rooms.at(-1); nave(boss);
-  let dens = 0, sides = 0;
+  let dens = 0, sides = 0, lairs = 0;
   for (const n of floor.rooms) {
     if (n.type === 'start') { const [px, pz] = floor.portal, a = Math.atan2(n.cx - px, n.cz - pz); if (rockAt(floor, px, pz) > 0.85) put('gate', n.i, px - Math.sin(a) * 0.2, pz - Math.cos(a) * 0.2, a, [[-1.75, 0, 0.35], [1.75, 0, 0.35]]); }
-    else if (n.type === 'lair') atWall(n, [1.2, 0.6, 0.1].map(need => ['titan', [[0, 1.9, 1.75], [-0.95, 2.4, 0.95], [0.95, 2.4, 0.95], [-0.9, 0.5, 0.9], [0.9, 0.5, 0.9]], need]));
+    else if (n.type === 'lair') {
+      const HEAD = [[0, 1.9, 1.75], [-0.95, 2.4, 0.95], [0.95, 2.4, 0.95], [-0.9, 0.5, 0.9], [0.9, 0.5, 0.9]], HANDS = [-1, 1].flatMap(k => [[3.05 * k, 1.1, 0.55], [3.05 * k, 2.1, 0.7], [3.05 * k, 3.0, 0.75]]), FIST = [[0, 2.1, 1.5], [0, 1.0, 1.2]];
+      atWall(n, lairs++ % 2 ? [['fist', FIST, 1.4], ['fist', FIST, 0.7], ['fist', FIST, 0.1]] : [['titan', [...HEAD, ...HANDS], 0.8, { hands: 1 }], ['titan', [...HEAD, ...HANDS], 0.3, { hands: 1 }], ['titan', HEAD, 0.6], ['titan', HEAD, 0.1]]);
+    }
     else if (n.type === 'den') {
       const k = dens++ % 3; const s = atWall(n, k === 0 ? [['till', LANE, 1.2], ['till', LANE, 0.7], ['till_s', LANE1, 0.8], ['till_s', LANE1, 0.3], ['endcap', [[0, 0.75, 0.8]], 0.4]] : k === 1 ? [['pyramid', [[0, 1.75, 1.6]], 1.1], ['pyramid', [[0, 1.6, 1.5]], 0.5, { k: 0.92 }], ['pyramid', [[0, 1.0, 1.05]], 0.4, { k: 0.66 }]] : [['endcap', [[-0.95, 1.0, 0.95], [0, 1.0, 1.0], [0.95, 1.0, 0.95]], 1.1], ['endcap', [[-0.95, 0.95, 0.9], [0, 0.95, 0.95], [0.95, 0.95, 0.9]], 0.5], ['endcap', [[0, 0.75, 0.8]], 0.4, { k: 0.6 }]]);
       if (s?.kind === 'till') { s.queue = []; for (let i = 0; i < 4; i++) { const lx = (r() - 0.5) * 0.35, lz = 3.75 + i * 0.95, [X, Z] = turn(s.x, s.z, s.rot, lx, lz); if (rockAt(floor, X, Z) < 0.9 || pitAt(floor, X, Z) < 0.7 || way(X, Z) < 1.25 || floor.busy.some(b => Math.hypot(b[0] - X, b[1] - Z) < b[2] - 0.05)) break; s.queue.push([lx, lz]); } for (const [lx, lz] of s.queue) { const [X, Z] = turn(s.x, s.z, s.rot, lx, lz); addSolid(floor, { x: X, z: Z, r: 0.28 }); floor.busy.push([X, Z, 0.5]); } }      // who has been waiting
