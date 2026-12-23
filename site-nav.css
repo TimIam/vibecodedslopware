@@ -26,10 +26,11 @@ body.embed .site-topbar{display:none}
 .site-topbar .site-crowd + .site-coffee{margin-left:0}
 .site-topbar .site-crowd[aria-current="page"]{background:#ffe397;color:#19221e;border-color:#ffe397}
 @media(max-width:600px){.site-topbar .site-crowd{padding:0 8px}}
-/* Training & consulting tab (added by site-nav.js) sits just left of Crowd Slop. */
+/* AI Training tab (added by site-nav.js) sits just left of Crowd Slop. */
 .site-topbar .site-hire{margin-left:auto;padding:0 10px;border:1px solid #8c9b80;border-radius:999px;background:#2b3326;font-weight:600}
 .site-topbar .site-hire + .site-crowd,.site-topbar .site-hire + .site-coffee{margin-left:0}
 @media(max-width:600px){.site-topbar .site-hire{padding:0 8px}}
+.site-topbar .site-hire[aria-current="page"]{background:#ffe397;color:#19221e;border-color:#ffe397}
 /* site-nav.js drops the label (.compact), then the tab, when a narrow bar runs out of room. */
 .site-topbar .site-hire.compact{gap:0}
 .site-topbar .site-hire.compact .site-hire-text,.site-topbar .site-hire[hidden]{display:none}
