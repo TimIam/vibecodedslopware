@@ -42,6 +42,9 @@ const HALO = {
   boss_gillmaster_fenn: { pool: [1.5, 0.5], lamps: [['flame', 0x7fd61e, 0.66, 0.3]] },
   mon_shadow_shopper: { pool: [1.1, 0.2], lamps: [['lampF', 0x2fc4e8, 0.5, 0.25, [0, -0.1, 1], 0.05]] },      // the closing-time packs: faces that light what is round them (tools/art/mon_closing.py glow_clips)
   mon_clearance_mannequin: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa52a, 0.42, 0.2, [0, 0, 1], 0.05]] },
+  mon_bargain_fiend: { pool: [0.9, 0.14], lamps: [['lampF', 0xffa020, 0.4, 0.2, [0, -0.2, 1], 0.05]] },
+  mon_feral_cart: { pool: [0.9, 0.16], lamps: [['lampF', 0xff7a24, 0.46, 0.25, [0, -1, 0.3], 0.05]] },
+  mon_shutter_guard: { pool: [1.0, 0.13], lamps: [['lampF', 0xff9428, 0.42, 0.1, [0, -0.3, 1]], ['lampB', 0xff8a20, 0.34, 0.12]] },
   boss_puffball_choir: { pool: [2.1, 0.34], shout: 0.44, lamps: [['g0', 0xff7a1e, 0.44, 0.2, [-0.02, 0.46, 0.89], 0.60], ['g1', 0xff6a2a, 0.48, 0.18, [0.44, 0.35, 0.82], 0.34], ['g2', 0xff8030, 0.42, 0.16, [-0.19, 0.31, 0.93], 0.30]] },
 };
 // shout: the moment of the attack clip (0..1) when a ring of sound leaves every lamp that faces somewhere.
