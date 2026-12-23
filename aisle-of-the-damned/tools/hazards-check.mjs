@@ -44,7 +44,7 @@ const play = async ({ kind, mode }) => {
   const mon = (def, x, z, more) => { const m = G.world.ents.find(e => e.kind === 'monster' && e.alive && !e.boss && !e.used); if (m) { m.used = true; m.x = x; m.z = z; m.home = [x, z]; m.sleeping = false; Object.assign(m, more); } return m; };
   const count = w => log.filter(e => e.what === w).length;
   let [x, z] = mid(), [dir, len] = way(x, z); const sx = x - Math.sin(dir) * 2, sz = z - Math.cos(dir) * 2;
-  if (Cave.walkAt(f, sx, sz) > 0.6 && (kind !== 'embers' || Cave.sample(f, f.surf, sx, sz) > 0.3)) {      // (who stands still to be burnt has to stand on the embers) x = sx; z = sz; len += 2; }
+  if (Cave.walkAt(f, sx, sz) > 0.6 && (kind !== 'embers' || Cave.sample(f, f.surf, sx, sz) > 0.3)) { x = sx; z = sz; len += 2; }
   num.patch = [+x.toFixed(1), +z.toFixed(1), +len.toFixed(1)];
   switch (kind) {
     case 'ice': case 'wax': {
