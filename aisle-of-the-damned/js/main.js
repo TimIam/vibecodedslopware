@@ -27,7 +27,8 @@ import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
-import { pickQuestTarget, resolvePin } from './questnav.js';
+import { resolvePin } from './questnav.js';
+import { attachAutoRun, pickFor, turnToward } from './autorun.js';   // a click on the quest arrow runs there
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
 import { localChart } from './ui-local-map.js';
@@ -496,6 +497,7 @@ function camFollow(dt, snap) {
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
+  autoTurn(dt);
   RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
   FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
@@ -1046,7 +1048,8 @@ function townMark(zone) {
 // Points to pickQuestTarget's pick (js/questnav.js): rotates with the camera (up is up the screen), turns green
 // when you are walking toward it and red when it is behind you, shows the name and the distance in metres.
 // The x and J (rebindable) hide it; Settings > Interface has the same switch.
-const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, on: true, h: '' };
+// A click on the card runs the hero there (js/autorun.js).
+const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, ctx: null, on: true, h: '' };
 function questCtx(pin) {
   const zone = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? G.zoneId : null;
   if (!zone || !G.char) return null;
@@ -1070,13 +1073,15 @@ function questCtx(pin) {
 function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
   const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
-  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(pin); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
+  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = QA.ctx = questCtx(pin); QA.target = pickFor(c, AUTO.goal || G.hero, AUTO.quest); } catch (e) { console.error(e); QA.target = QA.ctx = null; } }
   const jobs = G.mode === 'dungeon';                          // the jobs of a dungeon have their own way finding (js/dungeon-quests-run.js)
   const t = !QA.on ? null : jobs ? G.dq.target() : (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
   if (jobs) pin = null;
   QA.el.classList.toggle('pinned', !!pin);
   QA.el.dataset.quest = t?.questId || '';
+  QA.el.classList.toggle('running', AUTO.on);
+  QA.go.disabled = !t || t.kind === 'hint';
   if (t?.kind === 'hint') {
     QA.el.classList.remove('waiting');
     QA.h = '';
@@ -1095,7 +1100,7 @@ function questArrow(pin) {
   const what = t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
   const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
   QA.el.classList.toggle('waiting', !!wait);
-  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait].join('|');
+  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait,AUTO.on].join('|');
   if (QA.h === h) return;
   QA.h = h;
   QA.el.dataset.tone = tone; QA.el.dataset.kind = t.kind;
@@ -1103,10 +1108,43 @@ function questArrow(pin) {
   const route = t.via ? ' · road to '+(t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to) : '';
   QA.el.querySelector('.qa-sub').textContent = (pin ? 'Pinned · ' : '') + t.quest + (route || ' · '+what.toLowerCase());
   QA.el.querySelector('.qa-dist').textContent = wait || (d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here');
+  const tip = AUTO.on ? 'Running there. Click to stop.' : 'Click to run there';
+  if (QA.go.title !== tip) QA.go.title = tip;
+  QA.go.setAttribute('aria-label', (AUTO.on ? 'Stop running to ' : 'Run to ') + t.label);
+  QA.go.setAttribute('aria-pressed', AUTO.on);
 }
+// What the arrow points at for the auto-run; undefined until the card knows the place it is in.
+function autoTarget(from, quest) {
+  if (!QA.on || G.pvp?.active) return null;
+  if (G.mode === 'dungeon') { const t = G.dq.target(); return t && { ...t, x: t.gx, z: t.gz, spot: t.kind === 'explore' ? 'room' : 'job' }; }
+  if (G.mode !== 'field' && G.mode !== 'town') return null;
+  if (QA.ctx?.zone !== (G.mode === 'town' ? 'town' : G.zoneId)) return undefined;
+  return pickFor(QA.ctx, from, quest);
+}
+// From above: inside the picture with the hero in the middle of it, clear of the bars. The other cameras turn to it.
+function inPicture(x, z) {
+  if (RIG.lens !== 'classic') return true;
+  const [hx, hy] = toScreen(G.hero.x, 0, G.hero.z), [sx, sy] = toScreen(x, 0.6, z), dy = (sy - hy) / innerHeight;
+  return Math.abs(sx - hx) < innerWidth * 0.42 && dy > -0.36 && dy < 0.34;
+}
+const AUTO = attachAutoRun(G, { target: autoTarget, inPicture, face: (x, z) => { AIM.x = x; AIM.z = z; AIM.t = 0.9; } });
+// Through the hero's eyes the camera looks the way of the run (from behind it drifts there by itself, js/camrig.js); both
+// look at the goal when it is over. Not while the player turns it by hand, nor with the camera's own turning switched off.
+const AIM = { x: 0, z: 0, t: 0, used: 0, hand: 9 };
+function autoTurn(dt) {
+  AIM.hand = LOOK.used !== AIM.used || LOOK.turning ? 0 : AIM.hand + dt; AIM.used = LOOK.used; AIM.t -= dt;
+  if (RIG.lens === 'classic' || !RIG.turn || AIM.hand < 1.5) return;
+  const h = G.hero, over = AIM.t > 0 && !h.moving, on = AUTO.on && RIG.lens === 'first' && h.moving && h.move;
+  const yaw = over ? turnToward(RIG.yaw, AIM.x - h.x, AIM.z - h.z, dt) : on ? turnToward(RIG.yaw, h.move.x, h.move.y, dt, 0.15, 4) : RIG.yaw;
+  if (yaw !== RIG.yaw) RIG.face(yaw);
+}
+QA.go = QA.el.querySelector('.qa-go');
+QA.go.addEventListener('click', () => { AUTO.toggle(); QA.h = ''; questArrow(resolvePin(G.questLog(), G.char.flags.questPin)); });
+QA.go.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });      // the button's, not the chat's
 function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   UI.Prefs.set('questArrow', on);
   QA.at = -1e9; QA.h = '';
+  if (!on) AUTO.stop();
   G.say(on ? 'Quest arrow on.' : `Quest arrow hidden. ${UI.Keys.label('questArrow')} or Settings brings it back.`);
 }
 QA.el.querySelector('.qa-x').addEventListener('click', ev => { ev.stopPropagation(); toggleQuestArrow(false); });
@@ -1970,7 +2008,7 @@ addEventListener('keydown', ev => {
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = AUTO.stop() || panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
@@ -2099,6 +2137,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
+  auto: AUTO, arrow: () => QA.target,
   jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {
