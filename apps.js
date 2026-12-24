@@ -119,7 +119,7 @@ window.SLOPWARE = {
   "wrath-of-the-turtle": {
    "visits": 0,
    "prompts": 4,
-   "tokens": 1167964,
+   "tokens": 1176210,
    "sharedWith": null,
    "versions": [
     {
@@ -134,22 +134,29 @@ window.SLOPWARE = {
      "date": "2026-12-24T08:22:05-07:00",
      "note": "twelve turtles to play as, and a hitbox debug mode",
      "prompts": 3,
-     "tokens": 467382
+     "tokens": 475628
     }
    ]
   },
   "banhammer": {
    "visits": 0,
-   "prompts": 5,
-   "tokens": 667146,
+   "prompts": 6,
+   "tokens": 773363,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-23T07:43:18-07:00",
      "note": "catch the cheaters on a voxel server without banning the lucky",
-     "prompts": 5,
-     "tokens": 667146
+     "prompts": 4,
+     "tokens": 434927
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:39:32-07:00",
+     "note": "look inside any player's inventory and gear",
+     "prompts": 2,
+     "tokens": 338436
     }
    ]
   },
@@ -419,9 +426,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 601,
-     "date": "2026-12-24T06:13:51-07:00",
-     "note": "click the quest arrow to run until the objective is in sight"
+     "n": 602,
+     "date": "2026-12-24T08:09:55-07:00",
+     "note": "Keep the property window open on Show, Manage and Building"
     }
    ]
   },
