@@ -148,7 +148,7 @@ export function askName({ kind, name }, { title = `A name for the ${kind}`, yes 
     const m = modal(`<h2>${esc(title)}</h2><p>${esc(body)}</p><input maxlength="${FARM.nameMax}" autocomplete="off" spellcheck="false" aria-label="Name" value="${esc(name)}"><div class="btnrow"><button data-y class="primary">${esc(yes)}</button> <button data-n>Cancel</button></div>`), i = m.querySelector('input'), y = m.querySelector('[data-y]');
     const end = v => { shut(); done(v); }, ok = () => { const n = cleanName(i.value); if (n) end(n); };
     i.oninput = () => { y.disabled = !cleanName(i.value); }; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
-    y.onclick = ok; m.querySelector('[data-n]').onclick = () => end(null); i.focus(); i.select();
+    y.onclick = ok; m.querySelector('[data-n]').onclick = () => end(null); setTimeout(() => { i.focus(); i.select(); });      // not at once: the E that opened it would be typed into it
   });
 }
 const rename = (G, a) => askName(a, { title: 'A new name', yes: 'Rename', body: `${a.name || 'It'} has not been consulted.` }).then(n => (n && n !== a.name ? G.herd.rename(a.id, n) : null));

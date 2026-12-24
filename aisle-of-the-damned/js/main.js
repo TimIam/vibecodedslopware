@@ -1257,7 +1257,7 @@ function renderPanels(force) {
   UIProp.tick();
   if (G.ui === 'vendor') { G.ui = null; vendorPage = G.vendor && !G.vendor.plaza ? 'buy' : 'sell'; openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
-  if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(); if (w && G.nearest()?.kind === 'fish') craftPage = 'fishing'; openPanel('craft'); }
+  if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(), at = G.nearest()?.kind; if (w && at === 'fish') craftPage = 'fishing'; else if ((at === 'supplies' || at === 'smithy') && (craftPage === 'farming' || craftPage === 'fishing')) craftPage = 'craft'; openPanel('craft'); }      // a supplier shows what he sells, not the page you had open last
   if (G.ui === 'farm') { G.ui = null; craftPage = 'farming'; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
