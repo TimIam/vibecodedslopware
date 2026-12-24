@@ -123,10 +123,13 @@ function isSiteWide(sha) {
   }
   return siteWide.get(sha);
 }
+// Routine commits that are not releases, by subject line: the Kerch Bridge record is updated every day (tools/kerch-daily.md).
+const ROUTINE = { "kerch-bridge": /^Kerch Bridge daily record/ };
 function releases(slug, rev) {
   const log = git("log", rev, "--no-merges", "--reverse", "--format=%H %aI %s", "--", slug + "/", ...(MOVED[slug] ? [MOVED[slug] + "/"] : [])).split("\n").filter(Boolean);
   const versions = log.map((l, i) => {
     const [sha, date, ...s] = l.split(" ");
+    if (i > 0 && ROUTINE[slug]?.test(s.join(" "))) return null;
     if (i > 0 && isSiteWide(sha)) return null; // site-wide change, not a release of this game
     return { sha, date, note: s.join(" ") };
   }).filter(Boolean);
@@ -235,7 +238,7 @@ fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
     { source: `/v/${from}/(.*)`, destination: `/v/${to}/$1`, permanent: true },
   ]).concat([
     // Orbital Bear 1.x: its downloads and one page per avatar became one zip and one studio
-    { source: "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[01]\\.0|Mac-1\\.[\\d.]+).zip", destination: "/orbital-bear/", permanent: false },
+    { source: "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[012]\\.0|Mac-1\\.[\\d.]+).zip", destination: "/orbital-bear/", permanent: false },
     { source: "/orbital-bear/app/models/:id(puppet|toon|cutout|amanita|signal)/", destination: "/orbital-bear/app/?model=:id", permanent: false },
     { source: "/orbital-bear/app/flat.html", destination: "/orbital-bear/app/?model=puppet", permanent: false },
   ]),

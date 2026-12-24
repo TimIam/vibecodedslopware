@@ -26,6 +26,7 @@
 //   FX.setFeel({ shake, hitstop })   strength multipliers for the settings window (1 = as tuned, 0 = off, up to 1.5);
 //                       also exported as setFeel() and reachable as window.__vfx.setFeel / window.__ad.fxFeel
 // window.__vfx is the same object (tests and the screenshot tool use manual / advance / stats).
+import { NODE_LOOK } from './wild.js';
 import * as THREE from 'three';
 import { Pool, POOL_U, cR, cG, cB } from './vfx-pool.js';
 import { SP, DC, SP_COLS, SP_ROWS, DC_COLS, DC_ROWS, CELLS, DCELLS, paintSprites, paintDecals } from './vfx-atlas.js';
@@ -1139,8 +1140,8 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
         if (!N) { N = { ready: G.nodeReady(o) }; nodeRec.set(o, N); }
         else if (check) { const r = G.nodeReady(o); if (N.ready && !r && d2 < 25) gatherFx(o); N.ready = r; }
         if (!N.ready) continue;
-        const herb = o.kind === 'herb', mush = o.kind === 'mushroom' && MUSH[o.tier - 1]; PD.immFlat(DC.ring, o.x, 0.055, o.z, mush ? 2.3 : 1.7, mush ? 2.3 : 1.7, now * 0.3, mush || (herb ? 0x9cff7a : 0xc8e4ff), 0.42 + 0.14 * Math.sin(now * 2.2 + o.x), 0.3);
-        for (let k = 0; k < 2; k++) glint(o.x, 0.35, 1.2, o.z, 1.1, mush || (herb ? 0xe4ffb0 : 0xe8f6ff), 0.62, k, 0.85);
+        const K = NODE_LOOK[o.kind] || NODE_LOOK.ore, mush = o.kind === 'mushroom' && MUSH[o.tier - 1]; PD.immFlat(DC.ring, o.x, 0.055, o.z, K.wide, K.wide, now * 0.3, mush || K.ring, 0.42 + 0.14 * Math.sin(now * 2.2 + o.x), 0.3);
+        for (let k = 0; k < 2; k++) glint(o.x, 0.35, 1.2, o.z, 1.1, mush || K.glint, 0.62, k, 0.85);
       }
     }
     // skinnable corpses glint too
@@ -1184,7 +1185,8 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const HZN = new WeakMap();
   const MUSH = [0xffd8a0, 0xc8a0ff, 0x90ffc0, 0xff9a50, 0x90dcff];     // a mushroom patch glints by its tier
   function gatherFx(o) {
-    const mush = o.kind === 'mushroom' && MUSH[o.tier - 1], herb = o.kind === 'herb', c = mush || (herb ? 0x9cff7a : 0xc8e4ff); rel = 1;
+    const mush = o.kind === 'mushroom' && MUSH[o.tier - 1], herb = o.kind === 'herb' || o.kind === 'crop' || o.kind === 'fruit', c = mush || (NODE_LOOK[o.kind] || NODE_LOOK.ore).ring; rel = 1;
+    if (o.kind === 'tree') { flutter(o.x, 2.6, o.z, 16, SP.leaf, 0x8ab058, 4.2, 0.3, 1.8); puffs(o.x, 0.3, o.z, 5, 0xb09a78, 1.6, 0.6); return; }      // (the blows and the fall: G.fx 'chop' and 'fell')
     if (mush) { chunks(o.x, 0.3, o.z, 5, 0x6a4a30, 3, 0.1); puffs(o.x, 0.35, o.z, 7, c, 1.3, 0.6); }      // a breath of spores, not splinters of rock
     else if (herb) { flutter(o.x, 0.6, o.z, 12, SP.leaf, 0x8ee060, 3.4, 0.28, 1.4); chunks(o.x, 0.3, o.z, 5, 0x6a4a30, 3, 0.1); puffs(o.x, 0.2, o.z, 3, 0x9a8a60, 1, 0.5); }
     else { for (let k = 0; k < 9; k++) SD.throw(k % 3 ? 'chunk' : 'shard', SP.white, o.x, 0.7, o.z, rs(4), rnd(3, 6), rs(4), k % 3 ? 0.2 : 0.4, k % 3 ? 0x8a90a0 : 0xbfe4ff, rnd(1.2, 1.8)); sparks(o.x, 0.6, o.z, 10, 0xffffff, 0xffd070, 7, 0.1, 0.4); puffs(o.x, 0.3, o.z, 4, 0xb8b2a6, 1.2, 0.6, 0.5, 0.5, 0.9); }

@@ -4,6 +4,7 @@
 //
 // Online, load_character owns the inventory, gold, shelves and sales ledger. Movement and
 // shop notifications use the shared channel. Open-world PvP uses the field combat RPC.
+import { CHOP } from './wild.js';
 import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
@@ -109,7 +110,7 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
         if (!Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
         const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v;
-        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
+        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), chopAt: m.w === 1 ? was?.chopAt || Date.now() : 0, seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
       channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
@@ -222,7 +223,12 @@ export const _localBook = () => local();     // tests
 export const resetLocalProperty = () => { localBook = null; };
 // Who "me" is in a prop (owner_id / occupant_id): the server character, or 'me' with no backend.
 export const propertyMe = () => meKey();
-const mineOf = p => ({ ...p, mine: p.owner_id && p.owner_id === meKey() ? 'owner' : p.occupant_id && p.occupant_id === meKey() ? 'tenant' : null });
+// The server keeps rents a shop day and charges rent_per_day (dayMult of them) a real day; the client shows and asks for
+// real days, like the offline book.
+const perDay = p => p?.rent_per_day == null || p.per_day ? p : { ...p, per_day: true, rent: p.rent_per_day, asking_rent: p.asking_rent == null ? p.asking_rent : p.asking_rent * PROPERTY.dayMult };
+const shopRent = rent => rent != null && isOnline() ? Math.max(1, Math.round(rent / PROPERTY.dayMult)) : rent;
+const mineOf = q => mineIn(perDay(q));
+const mineIn = p => ({ ...p, mine: p.owner_id && p.owner_id === meKey() ? 'owner' : p.occupant_id && p.occupant_id === meKey() ? 'tenant' : null });
 // Every building of a city (null: every city) as the contract's props; null when the server could not be asked.
 export async function listProperties(city = null) {
   if (net && server && typeof net.listProperties === 'function') {
@@ -249,13 +255,20 @@ function trustPurse(gold) {
   const c = net._world().chars?.[charId]; if (c) c.gold = Math.max(0, Math.round(gold));
 }
 const cleanError = e => String(e || 'refused').replace(/^\d{3}\s*/, '');
+// An RPC's result as the client reads it: the server's store is the house (its fixtures and till), the client's is the
+// building it is in. When that is not the building of this RPC, G.refreshProperty, which always follows, brings it.
+function storeIn(data) {
+  const d = { ...data, ...(data?.property ? { property: perDay(data.property) } : {}) };
+  if (d.store && !d.store.tier) { if (d.property && d.property.occupant_id === charId) d.store = d.property; else delete d.store; }
+  return d;
+}
 // One property RPC. ctx: { gold, name, day } (the purse and the shop day; offline only). localFn plays it on the
 // client's own book when there is no backend. Returns { ok, reason?, gold?, property?, store?, ... }.
 async function propCall(fn, args, ctx, localFn) {
   if (net && charId && typeof net[fn] === 'function') {
     trustPurse(ctx.gold);
     const r = await rpc(fn, ...args);
-    return r.ok ? { ok: true, ...r.data } : { ok: false, reason: cleanError(r.error || r.skipped) };
+    return r.ok ? { ok: true, ...storeIn(r.data) } : { ok: false, reason: cleanError(r.error || r.skipped) };
   }
   const b = local(), who = Prop.whoOf(b, meKey(), ctx.name || 'You', ctx.gold ?? 0);
   const r = localFn(b, who);
@@ -276,8 +289,8 @@ export function buyProperty(prop, ctx = {}) {
 }
 export function sellProperty(id, ctx = {}) { const plot = P(id); return plot ? propCall('sellProperty', [id], ctx, (b, w) => Prop.sellToCity(b, plot, w)) : noPlot; }
 export function listPropertyForSale(id, price, ctx = {}) { const plot = P(id); return plot ? propCall('listPropertyForSale', [id, price ?? null], ctx, (b, w) => Prop.listForSale(b, plot, w, price ?? null)) : noPlot; }
-export function setPropertyMode(id, mode, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('setPropertyMode', [id, mode, rent], ctx, (b, w) => Prop.setMode(b, plot, w, mode, rent, ctx.now ?? Date.now(), meKey())) : noPlot; }
-export function rentProperty(id, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('rentProperty', [id, rent], ctx, (b, w) => Prop.rent(b, plot, w, ctx.now ?? Date.now(), meKey(), rent)) : noPlot; }
+export function setPropertyMode(id, mode, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('setPropertyMode', [id, mode, shopRent(rent)], ctx, (b, w) => Prop.setMode(b, plot, w, mode, rent, ctx.now ?? Date.now(), meKey())) : noPlot; }
+export function rentProperty(id, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('rentProperty', [id, shopRent(rent)], ctx, (b, w) => Prop.rent(b, plot, w, ctx.now ?? Date.now(), meKey(), rent)) : noPlot; }
 export function leaveProperty(ctx = {}) { return propCall('leaveProperty', [], ctx, (b, w) => Prop.leave(b, w)); }
 // Under the Floorboards: Auntie Brindle's corner stall, the first PROPERTY.starterDays real days paid.
 export function claimStarterStall(ctx = {}) {
@@ -722,7 +735,7 @@ export function sendPosition(p) {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, ld: p.led || undefined });
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, ld: p.led || undefined, w: p.chop ? 1 : undefined });      // w: at work felling a tree (js/wild.js)
     } catch { }
   }
 }
@@ -790,7 +803,7 @@ export function tickFake(dt, zone = 'town') {
     const cls = m.cls || who?.cls, race = m.race || who?.race;
     if (!Object.hasOwn(CLASSES, cls)) continue;
     real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
-      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, led: m.ld === 'cow' || m.ld === 'sheep' ? m.ld : null, zone, real: true });
+      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, led: m.ld === 'cow' || m.ld === 'sheep' ? m.ld : null, zone, real: true, chopping: m.chopAt ? { t: Math.min(CHOP.secs, (now - m.chopAt) / 1000), hits: CHOP.hits } : null });
   }
   const fakes = real.length ? [] : FAKE.slice(0, 3).map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;

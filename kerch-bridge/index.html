@@ -32,13 +32,17 @@
 </nav>
 <script src="/site-nav.js"></script>
 <main>
+  <div id="when"><label for="day">As known on</label><select id="day" aria-label="As known on, with the number of new sources"></select><span id="dayhelp" aria-hidden="true">+ new sources</span></div>
   <aside id="left">
-    <header><h1>Kerch Bridge damage inspection</h1><p id="asof"></p></header>
+    <header><h1>Kerch Bridge damage inspection</h1></header>
+    <p id="past" hidden>You are looking at the record as it stood on <b id="pastday"></b>. <button id="latest">Back to the latest</button></p>
+    <details id="new"><summary id="newsum"></summary><div id="newlist"></div></details>
     <div id="list"></div>
     <details><summary>Bridge status</summary><dl id="status"></dl></details>
     <details><summary>How this was made</summary>
       <p>The 227 m span, 45 m rise and 35 m clearance are published figures. The spacing between the bridges comes from OpenStreetMap. Panel layout and wreck outlines were read off published satellite images. Member sizes are estimates.</p>
       <p>Nearly all the close detail comes from Ukrainian open-source analysts working from hazy images and a few photos. No engineer's inspection is public. Treat torn shapes as illustrations of a reported break, never as measurements.</p>
+      <p>Pictures open from the publisher's own page or Telegram post and are not copied here. Opening one contacts that service.</p>
       <p>Map data © OpenStreetMap contributors.</p></details>
   </aside>
   <section id="stage" aria-label="3D view">
@@ -54,6 +58,12 @@
     <p id="keys">Drag to orbit, right-drag to look around, scroll to zoom. Fly with W A S D, Q down, E up, Shift for speed.</p>
   </section>
   <aside id="sheets" aria-label="Structural drawings"></aside>
+  <section id="pics" aria-label="Imagery" hidden>
+    <header><h2 id="picname"></h2><button id="picclose">Close</button></header>
+    <div id="pictabs" role="group" aria-label="Pictures"></div>
+    <p id="piccap"></p><div id="picview"></div>
+    <footer><a id="picsrc" target="_blank" rel="noopener noreferrer"></a></footer>
+  </section>
 </main>
 <div id="tabs"><button data-tab="list">Findings</button><button data-tab="view">Drone</button><button data-tab="sheets">Drawings</button></div>
 <dialog id="big"><header><h2 id="bigname"></h2><p id="bigsub"></p><button id="bigclose">Close</button></header><div class="sheet"><canvas id="bigdraw" class="draw"></canvas><canvas id="bigover" class="over"></canvas></div>

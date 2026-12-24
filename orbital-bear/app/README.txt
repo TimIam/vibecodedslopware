@@ -18,10 +18,11 @@ GO LIVE
 ADD HIM TO OBS
   1. Sources, +, Browser.
   2. URL: http://localhost:4848/overlay
-     Width 1080, height 1080. Tick "Use custom frame rate" and set 60.
+     Width 1080, height 1080 (any shape works; the studio previews in the same one). Tick "Use custom frame rate" and set 60.
   3. The background is see-through. Resize him like any other source.
-  Start Orbital Bear before OBS. If he is missing, right-click the source
-  and choose Refresh.
+  Start Orbital Bear before OBS. If he is missing, or hats and gear are not
+  showing, double-click the source and press "Refresh cache of current page".
+  After an update he refreshes himself, from version 2.2.1 on.
 
 KEYS (studio window in front)
   1 Happy   2 Angry   3 Shocked   4 Sad   5 Smug   0 none

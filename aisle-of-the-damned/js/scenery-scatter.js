@@ -110,7 +110,7 @@ export const MATS = {
   grass: windPatch(leafy({ roughness: 1 }), 0.02, 0.5, 0, 0.22),
   water: new THREE.MeshStandardMaterial({ color: '#3f9ab0', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 }),
 };
-const UNDER_TREE = [0.3, 1.2];
+export const UNDER_TREE = [0.3, 1.2];
 seeThrough(MATS.env); seeThrough(MATS.env_ds); seeThrough(MATS.leaf, UNDER_TREE);
 // the shadow of a crown is cut from the same leaves and moves with them
 const leafDepth = windPatch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), ...TREE_BEND, 0.05);

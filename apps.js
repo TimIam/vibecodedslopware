@@ -54,8 +54,8 @@ window.SLOPWARE = {
   },
   "kerch-bridge": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 1156025,
+   "prompts": 4,
+   "tokens": 1537744,
    "sharedWith": null,
    "versions": [
     {
@@ -63,7 +63,14 @@ window.SLOPWARE = {
      "date": "2026-12-24T06:36:18-07:00",
      "note": "a 3D drone inspection of the arch section, with four structural drawings and a source for every finding",
      "prompts": 2,
-     "tokens": 1156025
+     "tokens": 1143700
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:00:15-07:00",
+     "note": "pictures open beside each visible finding, and a date menu shows the record day by day",
+     "prompts": 2,
+     "tokens": 394044
     }
    ]
   },
@@ -111,31 +118,38 @@ window.SLOPWARE = {
   },
   "wrath-of-the-turtle": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 830233,
+   "prompts": 4,
+   "tokens": 1167964,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-23T15:47:57-07:00",
      "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
-     "prompts": 2,
-     "tokens": 830233
+     "prompts": 1,
+     "tokens": 700582
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:22:05-07:00",
+     "note": "twelve turtles to play as, and a hitbox debug mode",
+     "prompts": 3,
+     "tokens": 467382
     }
    ]
   },
   "banhammer": {
    "visits": 0,
-   "prompts": 4,
-   "tokens": 443019,
+   "prompts": 5,
+   "tokens": 667146,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-23T07:43:18-07:00",
      "note": "catch the cheaters on a voxel server without banning the lucky",
-     "prompts": 4,
-     "tokens": 443019
+     "prompts": 5,
+     "tokens": 667146
     }
    ]
   },
@@ -405,9 +419,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 600,
-     "date": "2026-12-24T03:32:01-07:00",
-     "note": "a deleted landlord's tenant stays and pays the city instead of being evicted"
+     "n": 601,
+     "date": "2026-12-24T06:13:51-07:00",
+     "note": "click the quest arrow to run until the objective is in sight"
     }
    ]
   },
@@ -727,6 +741,11 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2026-12-24T02:33:12-07:00",
      "note": "Amanita 2, with big eyes on the cap and a mouth that opens between the cap and the gills"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-24T07:51:00-07:00",
+     "note": "heads stay in frame, preview matches OBS, overlay updates itself"
     }
    ]
   },

@@ -23,7 +23,7 @@ export function createSpring(stiff, damp) {
 
 export function createAnimator(random = Math.random) {
   const target = { ...NEUTRAL, limbs: null };
-  const p = { ...NEUTRAL, limbs: null, t: 0, dt: 0, breath: 0, reaction: 'none', mix: 0, squash: 0, pop: 0, shake: 0,
+  const p = { ...NEUTRAL, limbs: null, t: 0, dt: 0, breath: 0, reaction: 'none', mix: 0, squash: 0, pop: 0, shake: 0, room: 1, // room: how far the stage has backed the camera off, feet staying where they are
     body: { roll: 0, x: 0, bob: 0, zoom: 1 }, ears: [{ x: 0, y: 0 }, { x: 0, y: 0 }] };
   const squash = createSpring(240, 15), pop = createSpring(300, 18);
   const ear = [0, 1].map(() => [createSpring(260, 12), createSpring(260, 12)]);

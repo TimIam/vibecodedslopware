@@ -21,6 +21,7 @@
 import * as W from './world.js';
 import { coastalSides } from './map-coast.js';
 import { MATERIALS, UNIDENTIFIED, tierOf } from './items.js';
+import { wildName } from './wild.js';
 import { NPCS as STORY_NPCS, ALL_QUESTLINES } from './story.js';
 import * as Cave from './cave.js';
 import { DUNGEON_SPECS } from './dungeons/index.js';
@@ -40,6 +41,12 @@ export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x 
 // the screen ends 10 to 12 m from the hero, so these are on it well before they mind. By a road, and in the first zones, they mind least.
 export const EYES = { road: 5.5, wild: 7.5 };
 // fill: packs added last of all between the camps and along the roads (Tim, 2026-12-23: the world feels a little empty).
+// What a gatherer finds besides (docs/FARMING.md), per km²: trees to fell, wild crops, wild fruit trees, and how much of each
+// a zone's kind of country grows (its ZONE_LAYOUT theme). They stand in little groups, so from one the next is in sight.
+export const WILD = { tree: 300, crop: 120, fruit: 75 };
+const GROWS = { farm: [0.9, 1.6, 1.3], downs: [1, 1.4, 1.2], ridge: [1, 1.2, 0.8], grey: [0.8, 1.3, 0.8], orchard: [1.1, 1, 2], wood: [1.6, 0.9, 1], glowwood: [1.5, 0.9, 1], thicket: [1.6, 0.9, 1], bog: [1.1, 1, 0.8], mire: [1, 1, 0.8],
+  terraces: [0.8, 0.9, 0.8], slag: [0.7, 0.7, 0.7], mines: [0.8, 0.7, 0.7], lots: [0.7, 0.8, 0.7], steppe: [0.7, 1.1, 0.8], barrows: [0.9, 1.1, 0.9], mesa: [0.7, 0.8, 0.7], isle: [0.9, 0.9, 1], moonisle: [0.9, 0.9, 1], reef: [0.7, 0.8, 0.8], tollroad: [1, 1, 1],
+  salt: [0.7, 0.7, 0.7], frost: [1.2, 0.8, 0.7], icebox: [0.8, 0.8, 0.7], glacier: [0.7, 0.7, 0.7], ruins: [0.8, 0.8, 0.8], ash: [0.7, 0.7, 0.7], shadow: [0.8, 0.8, 0.8], crater: [0.7, 0.7, 0.7], megastore: [0.7, 0.7, 0.7] };
 export const DENSITY = { camps: 400, nodes: 120, decor: 240, champions: 8, fill: 1050 };
 // Rare spawns (game.js spawnRare): how many spots each rare can turn up at, and the shelf-talk its name is built from.
 export const RARE_SPOTS = 3;
@@ -627,8 +634,74 @@ export function buildZone(zoneId) {
   }
   // a fourth in a ring of three used to stand inside the first: it takes the middle
   for (const c of out.camps) c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && Math.hypot(o.x - m.x, o.z - m.z) < 0.3) && fieldFree(out, c.x, c.z, 0.6) && !c.members.some(o => o !== m && Math.hypot(o.x - c.x, o.z - c.z) < 1)) { m.x = c.x; m.z = c.z; } });
+  growWild(out, z, { sub, band, tierAt: u => tierOf(lo + (hi - lo) * u), roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit });
   zoneCache.set(zoneId, out);
   return out;
+}
+// Lumberjacking and wild Farming: trees to fell (z.gather.wood), root and crop patches (z.gather.crops) and wild fruit trees
+// (z.gather.fruit), after everything else and each on its own random stream, so nothing above moves (the terrain the server
+// mirrors, the herbs, the ore). Nobody bumps into them: like every node, and every tree of the scenery, they are no blocker.
+// Trees gather where the zone's own trees are, crops by farms and their hay, fruit by both. The farther out, the higher the
+// tier: by the ground's level, and every tier the zone has gets a tenth of them at least, out at its own end of the zone.
+const FARMYARD = /^(haystack|hay_bale|scarecrow|well|cart|fence)$/, WALK_IN = { burnt_frame: 4.5, ruin_arch: 4, ice_arch: 4 };
+function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit }) {
+  const H = out.half, km2 = ((2 * H) ** 2 - Math.PI * (innerR + 14) ** 2) / 1e6, much = GROWS[out.theme] || [1, 1, 1];
+  const trees = circleGrid(16), farm = circleGrid(16), stuff = circleGrid(16);
+  for (const d of out.decor) (d.type === 'tree' ? trees : stuff).add(d.x, d.z);
+  for (const p of out.props) { stuff.add(p.x, p.z, WALK_IN[p.name] || 1); if (FARMYARD.test(p.name)) farm.add(p.x, p.z); }
+  for (const l of out.landmarks) stuff.add(l.x, l.z, /warehouse|capital|store/.test(l.model) ? 11 : 7);
+  for (const p of out.ponds) stuff.add(p.x, p.z, p.r * 1.25);
+  for (const n of out.npcs) stuff.add(n.x, n.z, 4);
+  for (const p of out.pois) if (p.spot) stuff.add(p.spot[0], p.spot[1], 5);
+  for (const b of out.worldBosses) stuff.add(b.x, b.z, 12);
+  for (const q of out.rares) for (const [x, zz] of q.spots) stuff.add(x, zz, 5);
+  const count = (grid, x, zz, reach) => { let n = 0; grid.hit(x, zz, 0, (it, d) => { if (d < reach) n++; return false; }, reach); return n; };
+  const near = (list, x, zz, d) => list.some(p => Math.hypot(p.x - x, p.z - zz) < d);
+  const KIND = {
+    tree: { list: z.gather.wood, road: 3.4, wet: 2.8, solid: 2, stuff: 1.8, own: 4.2, stand: [2, 3], step: [6.5, 12], places: /grove|barrow|shrine|camp/, at: 8, prof: 'lumberjacking', like: (x, zz) => 0.35 * Math.min(4, count(trees, x, zz, 16)) },
+    crop: { list: z.gather.crops, road: 2.4, wet: 1.8, solid: 1.3, stuff: 1.2, own: 2.4, stand: [2, 3], step: [4.5, 9], places: /farmstead|mill|pond/, at: 6, prof: 'farming', like: (x, zz) => 0.6 * Math.min(3, count(farm, x, zz, 20)) },
+    fruit: { list: z.gather.fruit, road: 3.2, wet: 2.6, solid: 2, stuff: 1.8, own: 4.2, stand: [2, 3], step: [6, 11], places: /grove|farmstead|mill/, at: 4, prof: 'farming', like: (x, zz) => 0.2 * Math.min(4, count(trees, x, zz, 16)) + 0.4 * Math.min(2, count(farm, x, zz, 20)) },
+  };
+  Object.entries(KIND).forEach(([kind, K], ki) => {
+    if (!K.list?.length) return;
+    const r = sub('wild-' + kind), want = Math.round(WILD[kind] * much[ki] * km2), made = [], stands = circleGrid(32);
+    const ok = (x, zz) => Math.abs(x) < H - 12 && Math.abs(zz) < H - 12 && Math.hypot(x, zz) >= innerR + 14 && memberGrid.nearest(x, zz, 7) >= 7 && nodeGrid.nearest(x, zz, 5) >= 5 && !roads.on(x, zz, K.road) && !nearExit(x, zz, 14) && !near(out.dungeons, x, zz, 14)
+      && !inRocks(x, zz, 5) && !nearGate(x, zz, 18) && !trees.hit(x, zz, K.own) && !stuff.hit(x, zz, K.stuff) && dry(x, zz, K.wet) && fieldFree(out, x, zz, K.solid);
+    // a stand: one and its neighbours a few steps on. One that would stand alone is not planted.
+    const plant = (x, zz) => {
+      const at = [[x, zz]], n = K.stand[0] + Math.floor(r() * (K.stand[1] - K.stand[0] + 1)), pick = r();
+      for (let k = 0; k < 24 && at.length < n; k++) {
+        const [ax, az] = at[Math.floor(r() * at.length)], a = r() * Math.PI * 2, d = K.step[0] + r() * (K.step[1] - K.step[0]), nx = ax + Math.cos(a) * d, nz = az + Math.sin(a) * d;
+        if (ok(nx, nz) && at.every(([px, pz]) => Math.hypot(px - nx, pz - nz) >= K.step[0])) at.push([nx, nz]);
+      }
+      if (at.length < 2) return false;
+      stands.add(x, zz);
+      for (const [px, pz] of at) { made.push({ x: px, z: pz, u: band(px, pz), pick }); nodeGrid.add(px, pz); }
+      return true;
+    };
+    for (const p of out.pois) if (K.places.test(p.kind)) for (let k = 0, n0 = made.length; k < 60 && made.length < n0 + K.at; k++) { const a = r() * Math.PI * 2, d = 6 + r() * (p.r + 12), x = p.x + Math.cos(a) * d, zz = p.z + Math.sin(a) * d; if (ok(x, zz)) plant(x, zz); }
+    for (let i = 0; made.length < want && i < want * 2; i++) {
+      let best = null, bs = -1;
+      for (let k = 0, got = 0; k < 60 && got < 7; k++) {
+        const x = (r() * 2 - 1) * (H - 14), zz = (r() * 2 - 1) * (H - 14);
+        if (!ok(x, zz)) continue;
+        got++;
+        const s = stands.nearest(x, zz, 120) * (1 + K.like(x, zz)); if (s > bs) { bs = s; best = [x, zz]; }
+      }
+      if (best) plant(best[0], best[1]);
+    }
+    // the tier: where the ground's level says, the zone's lowest nearest its easy end
+    const tiers = [...new Set(K.list.map(id => MATERIALS[id].tier))].sort((a, b) => a - b), least = Math.floor(made.length / 10), byU = [...made].sort((a, b) => a.u - b.u);
+    tiers.forEach((t, i) => {
+      let to = i === tiers.length - 1 ? byU.length : byU.findIndex(m => tierAt(m.u) > t); if (to < 0) to = byU.length;
+      to = Math.min(Math.max(to, (i + 1) * least), byU.length - (tiers.length - 1 - i) * least);
+      for (let k = i * least; k < to; k++) byU[k].tier ??= t;
+    });
+    for (const m of made) {
+      const ids = K.list.filter(id => MATERIALS[id].tier === m.tier), mat = ids[Math.floor(m.pick * ids.length)];
+      out.nodes.push({ id: 'node:' + out.nodes.length, kind, mat, tier: m.tier, x: m.x, z: m.z, name: wildName(kind, mat), prof: K.prof });
+    }
+  });
 }
 // The monster level around (x, z): the level of the nearest ordinary camp (for tools and the map).
 export function zoneLevelAt(zone, x, zz) {

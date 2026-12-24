@@ -4,12 +4,9 @@
 import { clamp } from '../../core/state.js';
 import { through } from '../../core/santa.js';
 // the figure is drawn in a 1280 x 972 space, standing at y 840
-function view(frame, w, h, capFace, hats) {
-  const fill = hats ? Math.min : Math.max; // Close may crop her sides, but not her Santa hat
-  if (frame === 2 && capFace) { const k = fill(w / 800, h / 800) * 0.98; return { k, x: w / 2 - 640 * k, y: h / 2 - 320 * k }; }
-  if (frame === 2 && hats) { const k = Math.min(w / 720, h / 780); return { k, x: w / 2 - 640 * k, y: h - 858 * k }; } // her cap has to be in it to wear one
-  if (frame === 2) { const k = Math.max(w / 640, h / 640) * 0.98; return { k, x: w / 2 - 640 * k, y: h / 2 - 520 * k }; }
-  const k = Math.min(w / (frame === 0 ? 980 : 860), h / (frame === 0 ? 940 : 840)); return { k, x: w / 2 - 640 * k, y: h - 858 * k };
+function view({ frame, room }, w, h, capFace) {
+  if (frame === 2) { const k = Math.min(w / 760, h / (capFace ? 640 : 770)) / room; return { k, x: w / 2 - 640 * k, y: h - (capFace ? 600 : 760) * k }; } // Close crops her foot, never her cap
+  const k = Math.min(w / (frame === 0 ? 980 : 860), h / (frame === 0 ? 940 : 840)) / room; return { k, x: w / 2 - 640 * k, y: h - 858 * k };
 }
 export async function create(canvas, { capFace = false } = {}) {
   const c = canvas.getContext('2d'); let cur, capAt = null;
@@ -143,10 +140,10 @@ export async function create(canvas, { capFace = false } = {}) {
     }
   }
   function render(p, w, h) {
-    cur = p; const v = view(p.frame, w, h, capFace, p.santa);
+    cur = p; const v = view(p, w, h, capFace);
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(v.k, 0, 0, v.k, v.x, v.y); draw();
   }
   const mid = capFace ? 330 : 430, reach = capFace ? 290 : 262; // where reactions pop up
-  return { render, anchor(p, w, h) { const v = view(p.frame, w, h, capFace, p.santa); return { x: (v.x + (640 + p.body.x * 500) * v.k) / w, y: (v.y + mid * v.k) / h, r: reach * v.k / h }; },
+  return { render, anchor(p, w, h) { const v = view(p, w, h, capFace); return { x: (v.x + (640 + p.body.x * 500) * v.k) / w, y: (v.y + mid * v.k) / h, r: reach * v.k / h }; },
     crown(p) { const up = capFace ? clamp((p.mouth - .03) / .9, 0, 1) * 24 : 0; return capAt && through(capAt, 640 + (capFace ? p.yaw * 30 : 0), (capFace ? 112 : 130) - up, capFace ? 118 : 150, { yaw: p.yaw, pitch: p.pitch * .5, ink: '#5b2529' }); } };
 }

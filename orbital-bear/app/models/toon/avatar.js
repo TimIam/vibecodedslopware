@@ -44,11 +44,11 @@ export async function create(canvas) {
       [p.blinkL, p.blinkR].forEach((b, i) => { lid[i] = b > (lid[i] ? 0.45 : 0.6) ? 1 : 0; });
       const k = 1 - 0.3 * Math.max(p.helmet, p.afk), row = ROW[p.reaction] ?? 3;
       gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      prog.set({ ...bustUniforms(p, bustView(p.frame, w, h)), uYaw: p.yaw * k, uPitch: p.pitch * k, uRoll: p.roll * k, uTalk: level === 1 ? 1 : 0, uShout: level === 2 ? 1 : 0,
+      prog.set({ ...bustUniforms(p, bustView(p, w, h)), uYaw: p.yaw * k, uPitch: p.pitch * k, uRoll: p.roll * k, uTalk: level === 1 ? 1 : 0, uShout: level === 2 ? 1 : 0,
         uBlinkL: lid[0] * ok, uBlinkR: lid[1] * ok, uEx: [row, row, p.mix > 0.5 ? 1 : p.mix * 2], uEarL: [p.ears[0].x, p.ears[0].y], uEarR: [p.ears[1].x, p.ears[1].y] });
       draw();
     },
-    anchor: (p, w, h) => bustAnchor(p, bustView(p.frame, w, h), A, [0.5, 0.34], 0.4),
+    anchor: (p, w, h) => bustAnchor(p, bustView(p, w, h), A, [0.5, 0.34], 0.4),
     crown: (p, w, h) => ({ ...bustCrown(p, w, h, { A, neck: RIG.uNeck, seat: pt(0.5, 0.085), half: 0.2, depth: [0.045, 0.03], dome: RIG.uDome, domeR: RIG.uDomeR, k: 1 - 0.3 * Math.max(p.helmet, p.afk) }), ink: '#2a180e' }),
     dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };

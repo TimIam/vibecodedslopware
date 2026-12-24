@@ -256,7 +256,7 @@ test('every world.js zone builds a field: exits to every neighbour, its monsters
     const f = Z.buildZone(z.id);
     for (const n of z.neighbors) assert.ok(f.exits.some(e => e.to === n.zone), `${z.id} -> ${n.zone}`);
     for (const c of f.camps) for (const m of c.members) { const d = W.creature(m.def); assert.ok(m.level >= d.levels[0] && m.level <= d.levels[1], `${m.def} L${m.level}`); assert.ok(Z.fieldFree(f, m.x, m.z, 0) || true); }
-    for (const n of f.nodes) assert.ok(n.kind === 'mushroom' ? n.mat === I.UNIDENTIFIED && n.tier >= 1 && n.tier <= 5 : [...z.gather.herbs, ...z.gather.ore].includes(n.mat), `${z.id} node ${n.mat}`);
+    for (const n of f.nodes) assert.ok(n.kind === 'mushroom' ? n.mat === I.UNIDENTIFIED && n.tier >= 1 && n.tier <= 5 : ({ herb: z.gather.herbs, ore: z.gather.ore, tree: z.gather.wood, crop: z.gather.crops, fruit: z.gather.fruit })[n.kind].includes(n.mat), `${z.id} node ${n.mat}`);
   }
   const mw = Z.buildZone('middling_wood');
   assert.ok(mw.exits.some(e => e.to === 'town'), 'Brindlemarket road');

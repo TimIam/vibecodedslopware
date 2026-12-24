@@ -1152,7 +1152,7 @@ class Char {
       loose = env * 0.92;
     }
     // ---- felling a tree: the axe in both hands (js/chop-act.js puts them there once the bones are written)
-    const chop = dead ? null : f?.chopping ?? e?.chopping;
+    const chop = dead ? null : f?.chopping ?? e?.chopping ?? g.userData.chopping;
     if (chop) { this.chopAct ||= createChopAct(this); this.chopK = chopFrame(chop.t, chop.hits); }
     this.chopW = clamp(this.chopW + (chop ? dt * 7 : dt * -5), 0, 1);
     if (this.chopW > 0) this.pose(P, S => this.chopAct.body(S, this.chopK, add, guardLegs, DZ, this.legLen / 0.88), t, sstep(0, 1, this.chopW));

@@ -84,7 +84,7 @@ export async function create(canvas) {
     neck: [0, .715, 0], neckS: .8, neckHalf: [.375, .325], badge: [-.125, .56, chest(-.125, .56) + .012], badgeTurn: -.4, bodyS: .74, back: [0, .50, -.24], packX: .36,
     harness: [[.14, .73, -.18], [.15, .755, .06], ...[[.155, .69], [.17, .60], [.19, .50], [.215, .41]].map(([x, y]) => [x, y, chest(x, y) + .02]), [.30, .36, .02]], poncho: { w: .46, d: .41, drop: .40 } } });
 
-  const v = new THREE.Vector3(); let height = 0, low = 0, last = 0, hatted = 0;
+  const v = new THREE.Vector3(); let height = 0, seen = 1, low = 0, last = 0, hatted = 0;
   function render(p, w, h) {
     const k = (r) => 1 - Math.exp(-p.dt * r), glass = Math.max(p.helmet, p.afk), f = p.frame, mood = p.smile - p.frown;
     head.position.y = HEAD_Y + p.squash * .8; head.rotation.set(p.pitch * .8, p.yaw, -p.roll, 'YXZ'); head.scale.set(1 + p.pop - p.squash * .5, 1 + p.pop + p.squash, 1 + p.pop);
@@ -101,14 +101,14 @@ export async function create(canvas) {
 
     if (last !== w + 'x' + h) { renderer.setSize(w, h, false); last = w + 'x' + h; }
     const top = HEAD_Y + B - .02 + .27 * glass + (gear.tall ? gear.tall - .13 + .16 * glass + .05 : 0), base = [-.06, .28, .62][f], roomy = glass > .5 ? 1.85 : p.hat ? 1.75 : 1.68; camera.aspect = w / h;
-    const need = Math.max([2.0, 1.52, 1.12][f], (top + .14 - base) * (f === 0 ? 1.06 : 1), (f === 2 ? Math.max(1.3, roomy - .28) : roomy) / camera.aspect), c = height ? k(6) : 1; height += (need - height) * c; low += (base - low) * c;
-    camera.position.set(0, low + height / 2, height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix(); renderer.render(scene, camera);
+    const need = Math.max([2.0, 1.52, 1.12][f], (top + [.14, .22, .3][f] - base) * (f === 0 ? 1.06 : 1), (f === 2 ? Math.max(1.3, roomy - .28) : roomy) / camera.aspect), c = height ? k(6) : 1; height += (need - height) * c; low += (base - low) * c;
+    seen = height * p.room; camera.position.set(0, low + seen / 2, seen / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix(); renderer.render(scene, camera);
   }
   const lift = (p) => Math.max(0, p.brow);
-  return { render, anchor() { head.getWorldPosition(v).project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .56 / height }; },
+  return { render, anchor() { head.getWorldPosition(v).project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .56 / seen }; },
     crown(p, w, h) { // on his head, on the glass, or on whatever hat he already has
       const g = gear.crown, on = Math.max(p.helmet, p.afk), px = (c) => (x) => { v.set(c.x + x, c.y, 0).applyMatrix4(head.matrixWorld).project(camera); return [(v.x / 2 + .5) * w, (.5 - v.y / 2) * h]; }, spot = (c) => { const f = px(c); return between(f(-c.half), f(c.half), { yaw: p.yaw + (c.turn || 0), pitch: p.pitch * .8 }); };
-      return g ? spot(g) : mixCrown(spot({ x: 0, y: .45, half: .31 }), spot({ x: 0, y: .69, half: .36 }), on);
+      return { ...(g ? spot(g) : mixCrown(spot({ x: 0, y: .45, half: .31 }), spot({ x: 0, y: .69, half: .36 }), on)), rise: p.hat ? .47 : .34 };
     },
     dispose() { lights.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } };
 }
