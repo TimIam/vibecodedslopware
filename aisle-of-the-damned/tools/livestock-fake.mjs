@@ -32,6 +32,7 @@ export function fakeFarm(G, { grid = [20, 18], start = 1.8e12, delay = 0 } = {})
   };
   G.farmCall = async (name, ...args) => { F.calls.push([name, ...args]); if (delay) await new Promise(r => setTimeout(r, delay)); return calls[name](...args); };
   F.house = (kind, name) => { const cap = yardCap(F.grid), slot = freeSlot(cap, F, 'animal'), a = { id: 'an' + ++n, kind, name, state: 'yard', slot }; Object.assign(a, fedAt(a, G.farmNow())); F.animals.push(a); publish(); return a.id; };
+  G.farmStep?.(0); G.farmLoad = async () => publish();      // js/farm-play.js drops the farm when the character is new, then asks: it gets this one
   F.publish = publish; publish();
   return F;
 }
