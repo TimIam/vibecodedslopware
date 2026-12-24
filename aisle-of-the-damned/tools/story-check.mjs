@@ -139,7 +139,7 @@ function checkStep(q, s, where) {
       if (!itemIds.has(s.item)) fail(`${at}: item ${s.item}`);
       { const own = S.STORY_ITEMS[s.item]?.profession || itemsMats?.[s.item]?.source;
         const src = own === 'salvage' ? 'salvaging' : own;
-        if (src && ['herbalism', 'mining', 'skinning', 'salvaging'].includes(src) && src !== s.profession) fail(`${at}: ${s.item} comes from ${src}, not ${s.profession}`); }
+        if (src && ['herbalism', 'mining', 'skinning', 'lumberjacking', 'farming', 'salvaging'].includes(src) && src !== s.profession) fail(`${at}: ${s.item} comes from ${src}, not ${s.profession}`); }
       break;
     case 'sell_in_shop':
       if (!(s.item || s.gold || s.customers || s.profitWeek)) fail(`${at}: sell step needs item, gold, customers or profitWeek`);

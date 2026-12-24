@@ -12,6 +12,7 @@ import { slide, findPath, walker } from './dungeon.js';
 import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
+import { createChop, nodeLabel, didWhat, beyondYou } from './wild.js';
 import { createStream, streamPoints } from './stream.js';
 import { SLEEP_R } from './scale.js';
 import * as F from './fight.js';
@@ -1668,16 +1669,27 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const n = G.zone?.nodes.find(x => x.id === nodeId);
     if (!n || !G.nodeReady(n)) return { ok: false, reason: 'nothing to gather' };
     if (n.kind === 'mushroom') return G.pickMushroom(n);
-    const r = Craft.gatherWith(G.char.prof, n.prof, n.tier, G.r, { mat: n.mat, bonusChance: G.char.race === 'tuskling' && n.prof === 'herbalism' ? 0.03 : 0 });
-    if (!r.ok) { say(r.reason, 'warn'); return r; }
+    if (n.kind === 'tree') return chop.start(n);       // a few swings first (js/wild.js)
+    return gatherNode(n);
+  };
+  const chop = createChop(G, { say, stunned: () => C.isHardCC(G.world, G.hero), finish: n => gatherNode(n) });
+  G.stopChop = chop.stop;
+  function gatherNode(n) {
+    const r = Craft.gatherWith(G.char.prof, n.prof, n.tier, G.r, { mat: n.mat, bonusChance: G.char.race === 'tuskling' && (n.prof === 'herbalism' || n.kind === 'crop') ? 0.03 : 0 });
+    if (!r.ok) { say(beyondYou(n, G.char.prof) || r.reason, 'warn'); return r; }
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
-    for (const m of r.mats) { m.lootedBy = G.char.name; addToBag(m); storyEvt({ type: 'gather', id: m.id, qty: m.qty }); }
-    queueClaim(r.mats);
+    const kept = [], got = r.mats.map(m => `${m.qty} ${m.name}`).join(', ');
+    for (const m of r.mats) {
+      m.lootedBy = G.char.name; const all = m.qty, fits = addToBag(m), n = fits ? all : all - m.qty;      // (addItem leaves in m what did not fit)
+      if (n) { kept.push(fits ? m : { ...m, qty: n }); storyEvt({ type: 'gather', id: m.id, qty: n }); }
+      if (!fits) { dropAt([m], G.hero.x, G.hero.z); say(`Your bag is full: ${m.name} is on the ground.`, 'warn'); }      // claimed when it is picked up
+    }
+    queueClaim(kept);
     workXp('gather', W.TIER_LEVEL(n.tier));
     storyFind(n.prof);
-    say(`${n.prof === 'herbalism' ? 'Picked' : 'Mined'} ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}${r.skillUp ? ` (${n.prof} ${G.char.prof.secondary[n.prof]})` : ''}.`, 'loot');
+    say(`${didWhat(n)} ${got}${r.skillUp ? ` (${n.prof} ${G.char.prof.secondary[n.prof]})` : ''}.`, 'loot');
     return r;
-  };
+  }
   // ---------- fishing (items.js "Fishing and Cooking"): cast by any water, wait, and reel in while the bite lasts
   const waters = new WeakMap();      // a zone or the town -> its water as one field (js/water.js fishingWater)
   const waterHere = () => {
@@ -1917,7 +1929,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         if (kind === 'story' && LATE_CAST.has(n.id) && !storyNeeds(n.id)) continue;
         out.push({ id: 'npc:' + n.id, kind, npc: n.id, label: n.name + (kind === 'giver' || kind === 'story' ? questMark(n.id) : ''), x: n.x, z: n.z, model: kind === 'store' ? 'fix_sign_price' : kind === 'vendor' ? 'staff_janitor' : kind === 'supplies' ? 'staff_stocker' : kind === 'story' ? 'customer_adventurer' : 'customer_villager' });
       }
-      for (const n of G.zone.nodes) if (G.nodeReady(n)) out.push({ id: n.id, kind: 'node', node: n.id, label: n.kind === 'mushroom' ? `${n.name} (anyone can pick)` : `${n.name} (${n.prof}${I.gatherSkill(n.tier) ? ' ' + I.gatherSkill(n.tier) : ''})`, x: n.x, z: n.z });
+      for (const n of G.zone.nodes) if ((n.prof !== 'lumberjacking' && n.prof !== 'farming' || !G.hero || Math.abs(n.x - G.hero.x) + Math.abs(n.z - G.hero.z) < 90) && G.nodeReady(n)) out.push(nodeEntry(n));      // (hundreds of trees and crops: the near ones)
       for (const c of G.corpses) out.push({ id: c.id, kind: 'skin', label: `Skin ${c.name} (${I.MATERIALS[c.skin]?.name || c.skin})`, x: c.x, z: c.z });
       // Grubb is a story NPC too (Other Rock): talk to it, or hand it Other Rock, while it walks its path
       const g = G.grubb();
@@ -1950,6 +1962,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     for (const p of G.nearMarket()) out.push(p);
     return out;
   };
+  // A field has hundreds of nodes and this list is asked for several times a frame: each keeps its entry until what it says changes.
+  const nodeEntries = new WeakMap();
+  function nodeEntry(n) {
+    const knows = G.char.prof.known.includes(n.prof); let e = nodeEntries.get(n);
+    if (!e || e.knows !== knows) nodeEntries.set(n, e = { knows, it: { id: n.id, kind: 'node', node: n.id, of: n.kind, label: nodeLabel(n, G.char.prof), x: n.x, z: n.z } });
+    return e.it;
+  }
   G.nearMarket = (radius = 32) => (G.market || []).filter(p => (p.x-G.hero.x)**2 + (p.z-G.hero.z)**2 <= radius*radius);
   // The Act 2-5 cast only stands in the world while the story wants them (Nox on Rock is the ending, not a greeter).
   const LATE_CAST = new Set(['npc_prosper_vane', 'npc_clerk_osric', 'npc_nox']);
@@ -2403,6 +2422,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.mode === 'dungeon') G.dq.step(dt);
     if (G.hero !== h) return;                         // the path took you somewhere else
     if (G.fishing) stepFishing();
+    chop.step();
     if (G.eating) stepEating();
     if (G.pending?.interact === 'fish') { G.moveTo = null; G.pending = null; G.interact('fish'); }      // a click on the water: you cast from where you stand
     if (G.char.buffs?.length && (G.time % 1) < dt && G.char.buffs.some(b => b.until <= G.time)) { G.char.buffs = liveBuffs(); G.rebuildHero(); }
@@ -2566,7 +2586,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
-    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, hidden: G.pvp?.hidden });
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
   // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source

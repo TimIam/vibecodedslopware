@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>Orchard</title><style>body{margin:0;background:#222}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js","three/addons/":"/the-endgame-is-3d/vendor/three/examples/jsm/"}}</script>
+<script type="module">
+// js/orchard-models.js on one sheet. ?ids=a,b&mode=stages|fruit|wild|small|close&night&cell=300&angle=38
+import * as THREE from 'three';
+const O = await import('/aisle-of-the-damned/js/orchard-models.js'), S = await import('/aisle-of-the-damned/js/surfaces.js'), { PLANT_OF } = await import('/aisle-of-the-damned/js/farming.js'), { uTime } = await import('/aisle-of-the-damned/js/scenery-scatter.js');
+const q = new URLSearchParams(location.search), ids = q.get('ids')?.split(',').map(i => Object.keys(O.ORCHARD)[+i]) || Object.keys(O.ORCHARD), mode = q.get('mode') || 'stages', cell = +q.get('cell') || 300, night = q.has('night');
+const T = (id, s, f, seed = 2) => () => O.buildFruitTree(id, s, f, seed);
+const row = { stages: id => [0, 1, 2, 3, 4].map(s => [T(id, s, { fruit: 1 }), s < 2 ? 1.5 : 4.6]), fruit: id => [0, 0.3, 0.5, 0.8, 1].map(f => [T(id, 4, { fruit: f, grown: true }, 3), 4.6]), wild: id => [1, 2, 3].map(s => [() => O.buildWildFruitTree(id, s), 5.6]), small: id => [[() => O.buildFruit(id), 0.62], [() => O.buildSapling(PLANT_OF[id].item), 1.1], [T(id, 0, {}), 1.3], [T(id, 1, {}), 1.5]], close: id => [[T(id, 4, { fruit: 1 }), 2.6, 2.4]] }[mode];
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), cols = row(ids[0]).length; r.setSize(cols * cell, ids.length * cell); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.setScissorTest(true); document.body.append(r.domElement); uTime.value = 7.3;
+const draw = () => { const info = {}; ids.forEach((id, j) => row(id).forEach(([make, span, at], i) => {
+  const s = new THREE.Scene(); s.background = new THREE.Color('#5d7a4c'); s.add(new THREE.HemisphereLight(night ? '#5a78c0' : '#dcecff', '#4a5038', night ? 0.5 : 1.6));
+  const sun = new THREE.DirectionalLight(night ? '#90a8ff' : '#fff0d0', night ? 0.35 : 3); sun.position.set(-3, 6, 2.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.03; s.add(sun);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: '#56703a', roughness: 1 })); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; s.add(f);
+  const g = make(); s.add(g); let calls = 0, n = 0; g.traverse(o => { if (o.isMesh) { calls++; n += o.geometry.index.count / 3; } }); info[id + ' ' + i] = [n, calls];
+  const box = new THREE.Box3(); g.traverse(o => { if (o.isMesh && !o.geometry.attributes.aMote) box.expandByObject(o); }); info[id + ' ' + i].push([box.max.x - box.min.x, box.max.y, box.max.z - box.min.z].map(v => +v.toFixed(2)).join('x'));
+  const h = span / 2, c = new THREE.OrthographicCamera(-h, h, h, -h, 0.1, 60), a = (+q.get('angle') || 38) * Math.PI / 180, y = at ?? span * 0.4; c.position.set(0, Math.sin(a) * 20 + y, Math.cos(a) * 20); c.lookAt(0, y, 0);
+  const x = i * cell, yy = (ids.length - 1 - j) * cell; r.setViewport(x, yy, cell, cell); r.setScissor(x, yy, cell, cell); r.render(s, c); })); return info; };
+draw(); await S.preloadSurfaces(); window.info = draw(); window.done = true;
+</script>

@@ -65,7 +65,7 @@ function mapSvg(f) {
   for (const b of f.boxes) if (!b.low) o.push(`<rect x="${R(-b.hw)}" y="${R(-b.hd)}" width="${R(2 * b.hw)}" height="${R(2 * b.hd)}" fill="#8a6a4a" transform="translate(${P(b.x)},${P(b.z)}) rotate(${(-(b.rot || 0) * 180 / Math.PI).toFixed(1)})"/>`);
   for (const b of f.blockers) if (!b.low) o.push(`<circle cx="${P(b.x)}" cy="${P(b.z)}" r="${Math.max(0.6, b.r * S).toFixed(2)}" fill="#3a3530" opacity="0.8"/>`);
   for (const l of f.landmarks) o.push(`<rect x="${(+P(l.x) - 4)}" y="${(+P(l.z) - 4)}" width="8" height="8" fill="#a05030" stroke="#000" stroke-width="0.5"/>`);
-  for (const n of f.nodes) o.push(`<rect x="${(+P(n.x) - 1.6).toFixed(1)}" y="${(+P(n.z) - 1.6).toFixed(1)}" width="3.2" height="3.2" fill="${n.kind === 'herb' ? '#9f6' : '#fc6'}" stroke="#000" stroke-width="0.4"/>`);
+  for (const n of f.nodes) o.push(`<rect x="${(+P(n.x) - 1.6).toFixed(1)}" y="${(+P(n.z) - 1.6).toFixed(1)}" width="3.2" height="3.2" fill="${({ herb: '#9f6', ore: '#cde', mushroom: '#c8f', tree: '#a62', crop: '#fe4', fruit: '#f64' })[n.kind]}" stroke="#000" stroke-width="0.4"/>`);
   for (const c of f.camps) {
     const L = Math.max(...c.members.map(m => m.level));
     if (c.champion) o.push(`<polygon points="${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => { const rr = k % 2 ? 3 : 7, a = k * Math.PI / 5 - Math.PI / 2; return (+P(c.x) + Math.cos(a) * rr).toFixed(1) + ',' + (+P(c.z) + Math.sin(a) * rr).toFixed(1); }).join(' ')}" fill="${lvColor(L)}" stroke="#000"/>`);

@@ -14,6 +14,7 @@ import { buildShell, deptSigns, styleOf, SCHEMES, WALL_H, canvasTex, texRug, tex
 import { Batch, Tags } from './shop-batch.js';                 // shelves, stock and price tags, drawn together
 import { dressAll } from './shop-labels.js';                   // preload + the printed labels
 import { buildCatch } from './fish-models.js';
+import { buildGood, hasGood } from './farm-goods.js';
 import { buildDish } from './dish-models.js';
 import { castersOf } from './cull.js';
 import { holding } from './warm.js';
@@ -28,7 +29,7 @@ const BG = '#0c0a11';
 const GEN = { dry: ['good_gen_box', 'good_gen_sack', 'good_gen_can', 'good_gen_jar'], chilled: ['good_gen_bottle', 'good_gen_carton', 'good_gen_jar'], produce: ['good_gen_crate'] };
 const MAT_LOOK = [[/^myco_|mushroom/, 'shroom'], [/pine|wood$|bark$|_oak/, 'wood'], [/_ore$|coil|rebar|scrap$(?<!linen_scrap|burlap_scrap|velvet_scrap)/, 'ore'], [/ingot|_bar$/, 'bar'], [/quartz|amber|opal|garnet|sapphire|crystal|enamel/, 'gem'], [/hide|sinew|membrane/, 'hide'], [/_scrap|silk|weave|thread/, 'cloth'],
   [/thyme|sage|bloom|leaf|mint/, 'herb'], [/dust|essence|powder|salt|flux/, 'dust'], [/oil|varnish|vial|gel/, 'bottle'], [/stock$|^trade_/, 'crate'], [/flour/, 'sack']];
-const GOOD_TINT = [[/honey|cider|oil|nectar|amber/, '#f0a418'], [/thyme|sage|bark|gill/, '#7fb04c'], [/pine|wood|oak/, '#c08850'], [/copper|garnet|ember|phoenix|cinder/, '#e8602c'], [/tin|iron|silver|quartz|enamel|bone/, '#c8d0dc'], [/frost|sapphire|snow|mint/, '#78c4f0'], [/grave|velvet|puff|indigo/, '#9a6ad0'], [/salt/, '#5fa0e0'], [/flour|linen|sinew|burlap/, '#e8cf8a'], [/moon|silk|gossamer|glimmer/, '#d0a8f4'], [/slime/, '#8ad84a'], [/spore/, '#b06ad8'], [/ecto/, '#58e0c8'], [/pepper/, '#e03a20'], [/truffle|button|morel|bracket/, '#a8703c'], [/chanterelle/, '#f0a030']];
+const GOOD_TINT = [[/^boneash_wood$/, '#ddd2bc'], [/^ember_oak$/, '#9a3414'], [/^lanternwood$/, '#f0c040'], [/honey|cider|oil|nectar|amber/, '#f0a418'], [/thyme|sage|bark|gill/, '#7fb04c'], [/pine|wood|oak/, '#c08850'], [/copper|garnet|ember|phoenix|cinder/, '#e8602c'], [/tin|iron|silver|quartz|enamel|bone/, '#c8d0dc'], [/frost|sapphire|snow|mint/, '#78c4f0'], [/grave|velvet|puff|indigo/, '#9a6ad0'], [/salt/, '#5fa0e0'], [/flour|linen|sinew|burlap/, '#e8cf8a'], [/moon|silk|gossamer|glimmer/, '#d0a8f4'], [/slime/, '#8ad84a'], [/spore/, '#b06ad8'], [/ecto/, '#58e0c8'], [/pepper/, '#e03a20'], [/truffle|button|morel|bracket/, '#a8703c'], [/chanterelle/, '#f0a030']];
 const ARMOR_TINT = { cloth: '#8468c8', leather: '#a06c38', mail: '#8ea2bc', plate: '#d6dce6' };
 const ROOM_MODELS = ['shop_wainscot', 'shop_crown', 'shop_post_hearthfolk', 'shop_window', 'shop_cabinet', 'shop_wallshelf', 'shop_barrel', 'shop_sacks', 'shop_crates', 'shop_baskets', 'shop_plant', 'shop_gumball', 'shop_clock', 'shop_menu', 'shop_poster_a', 'shop_poster_b', 'shop_poster_c', 'shop_poster_d', 'shop_pendant', 'shop_cauldron', 'shop_streetlamp', 'shop_planter', 'shop_sandwich', 'shop_corral', 'fix_cart', 'fix_door'];
 
@@ -196,10 +197,10 @@ export function buildLoft({ scene, zone, hemi, sun, renderer, room, owner, race,
 
 // ---------------------------------------------------------------- what stands on a slot
 const sceneCache = new Map();     // model name -> loaded scene (so stock can be cloned in the same frame)
-const isFood = name => name.startsWith('fish_') || name.startsWith('dish_');
-// a catch or a cooked dish: the models the fishing game shows (js/fish-models.js, js/dish-models.js), laid down at shelf size
+const isFood = name => name.startsWith('fish_') || name.startsWith('dish_') || hasGood(name);
+// a catch, a cooked dish or something off the farm: the models of js/fish-models.js, js/dish-models.js and js/farm-goods.js, laid down at shelf size
 function foodScene(id) {
-  const o = id.startsWith('dish_') ? buildDish(id) : buildCatch(id), g = new THREE.Group(), box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()), k = 0.34 / Math.max(size.x, size.z, size.y * 1.3, 0.01), c = box.getCenter(new THREE.Vector3());
+  const o = hasGood(id) ? buildGood(id) : id.startsWith('dish_') ? buildDish(id) : buildCatch(id), g = new THREE.Group(), box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()), k = 0.34 / Math.max(size.x, size.z, size.y * 1.3, 0.01), c = box.getCenter(new THREE.Vector3());
   o.position.set(-c.x * k, -box.min.y * k, -c.z * k); o.scale.setScalar(k); g.add(o); g.traverse(m => { if (m.isMesh) { keep(m.geometry); m.castShadow = true; } });
   return g;
 }

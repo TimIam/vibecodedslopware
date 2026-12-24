@@ -207,7 +207,7 @@ console.log('\n== Gathering and salvage feed every craft ==');
 {
   const r = rng(31337);
   const seen = new Set();
-  for (const p of ['herbalism', 'mining', 'skinning']) for (let t = 1; t <= 5; t++) for (let i = 0; i < 400; i++) {
+  for (const p of I.GATHERING) for (let t = 1; t <= 5; t++) for (let i = 0; i < 400; i++) {
     const g = I.gather(p, { tier: t, skill: I.gatherSkill(t), rng: r });
     if (!g.ok) fail(`gather ${p} t${t}`); else g.mats.forEach(m => seen.add(m.id));
   }
@@ -218,6 +218,9 @@ console.log('\n== Gathering and salvage feed every craft ==');
   }
   for (const id of Object.keys(I.GOOD_REAGENTS)) I.salvage({ type: 'good', id, qty: 3 }, { skill: I.MAX_GATHER_SKILL, rng: r }).mats.forEach(m => seen.add(m.id));
   for (let i = 0; i < 4000; i++) I.rollLoot({ monsterLevel: 1 + (i % 25), monsterRank: 'champion', ruleset: 'pve', rng: r }).mats.forEach(m => seen.add(m.id));
+  // the farm's: every wild plant, and what a cow and a sheep make
+  for (const m of Object.values(I.MATERIALS)) if (m.source === 'livestock') seen.add(m.id);
+    else if (m.source === 'farming') for (let i = 0; i < 60; i++) I.gather('farming', { tier: m.tier, skill: I.MAX_GATHER_SKILL, rng: r, mat: m.id }).mats.forEach(x => seen.add(x.id));
   // the kitchen's: a line in every water, and mushrooms picked and identified
   for (let t = 1; t <= 5; t++) for (let i = 0; i < 600; i++) {
     const c = I.catchFish({ tier: t, water: i % 2 ? 'river' : 'lake', skill: I.gatherSkill(t), rng: r });
@@ -235,7 +238,7 @@ console.log('\n== Fishing and Cooking ==');
 {
   const r = rng(4242);
   ok(I.FISH.length === 25 && I.FISH.every((id, k) => I.fishOf(1 + Math.floor(k / 5), I.FISH_CLASS_IDS[k % 5]) === id && I.isFish(id) && I.MATERIALS[id].tier === 1 + Math.floor(k / 5)), '25 fish: five catches a tier');
-  ok(new Set([...I.FISH, ...Object.keys(I.DISHES)]).size === 55 && new Set([...I.FISH.map(id => I.MATERIALS[id].name), ...Object.values(I.DISHES).map(d => d.name)]).size === 55, 'every fish and dish has its own id and name');
+  ok(new Set([...I.FISH, ...Object.keys(I.DISHES)]).size === 65 && new Set([...I.FISH.map(id => I.MATERIALS[id].name), ...Object.values(I.DISHES).map(d => d.name)]).size === 65, 'every fish and dish has its own id and name');
   let odd = '';
   for (let t = 1; t <= 5; t++) for (const water of ['river', 'lake']) {
     const poor = I.fishOdds(t, water, I.gatherSkill(t)), good = I.fishOdds(t, water, I.gatherSkill(t) + 60), far = I.fishOdds(t, water, 300);
@@ -247,7 +250,7 @@ console.log('\n== Fishing and Cooking ==');
   ok(!odd, `skill means less junk and more prizes, each water has its own fish, and catches land at their odds ${odd}`);
   const dishes = I.RECIPES.filter(x => x.output.kind === 'dish'), cook = I.newCrafter('Cook');
   cook.secondary.cooking = I.MAX_GATHER_SKILL;
-  ok(dishes.length === 30 && dishes.every(x => x.reqSkill < I.MAX_GATHER_SKILL), '30 dishes, all within Cooking\'s 300');
+  ok(dishes.length === 40 && dishes.every(x => x.reqSkill < I.MAX_GATHER_SKILL), '40 dishes, all within Cooking\'s 300');
   ok(dishes.every(x => { const o = I.craft(x, cook, r); return o.ok && !o.quality && !o.item.quality && o.item.id === x.output.id && o.item.potency === I.DISHES[x.output.id].base && I.fairPrice(o.item) === I.DISHES[x.output.id].fair; }), 'a dish has no quality: every one is the same');
   ok(cook.primary === null && cook.secondary.cooking === I.MAX_GATHER_SKILL, 'cooking takes no primary, and stops at 300');
   const steps = dishes.map(x => x.reqSkill).concat(I.RECIPES.filter(x => x.trade && I.isCooking(x)).map(x => x.reqSkill)).sort((a, b) => a - b);

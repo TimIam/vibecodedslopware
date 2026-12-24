@@ -447,6 +447,11 @@ table.list .shelf { color: var(--dim); font-size: 11.5px; }
 .qroll { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; margin-top: 10px; padding: 8px; border-radius: 7px; background: radial-gradient(circle at 20% 50%, color-mix(in srgb, currentColor 22%, #0000), #0000 70%), #0b0806; box-shadow: inset 0 0 0 1px currentColor; }
 .qroll b { display: block; font: 600 20px/1.1 var(--f-title); } .qroll.mw b { text-shadow: 0 0 12px #ffd100aa; }
 .qroll span { font: 600 12.5px/1.2 var(--f-ui); }
+.supgroup + .supgroup { margin-top: 9px; }
+.supgroup p { margin: 0 0 4px; font-size: 12px; opacity: .85; }
+.market-stock table.list .suphead td:only-child { padding: 9px 6px 4px; font-size: 12px; font-style: normal; text-align: left !important; color: var(--body, #e8dcc0); background: none; box-shadow: none; border: 0; } .market-stock .list .suphead:hover { background: none; }
+.dishkind { margin: 8px 0 3px 3px; font: 700 11.5px/1 var(--f-cond); letter-spacing: 1.2px; color: var(--head2, #d8b878); }
+.dishkind:first-child { margin-top: 0; }
 .supplies { display: flex; flex-wrap: wrap; gap: 5px; }
 .supplies button { display: flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; font-size: 12px; }
 .supplies button > i { width: 24px; height: 24px; margin: 0; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px #000; }

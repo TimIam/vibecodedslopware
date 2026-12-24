@@ -54,10 +54,14 @@ import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on 
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
+import * as UIGoods from './ui-goods.js';   // the words on farm goods and wood, supplies and dishes in groups
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
+import { initWildView, WILD_KINDS } from './wild-view.js';
+import { NODE_LOOK } from './wild.js';
+import { hasGood, groundGood } from './farm-goods.js';
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
 import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
@@ -384,7 +388,7 @@ function syncEntities(dt) {
       o.userData.look = G.char.equip;
       o.userData.legendBag = G.hasLegendary('leg_bag_holding_on');
     }
-    else if (it.o) o.userData.look = it.o.look || null;      // another player: the look they sent (none from an old client = the class kit)
+    else if (it.o) { o.userData.look = it.o.look || null; o.userData.chopping = it.o.chopping || null; }      // another player: the look they sent (none from an old client = the class kit)
     else if (e?.kind === 'rival') o.userData.look = e.look || null;
     else if (e && (e.kind === 'ally' || e.kind === 'bot')) o.userData.look = wornBy(e);   // a group member's real kit, the duel bot's for its level
     if (e) {
@@ -411,11 +415,12 @@ function syncEntities(dt) {
   for (const g of G.ground) keep('g' + g.id, () => {
     const grp = new THREE.Group();
     const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
-    grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom lies there as itself, not in a sack
+    grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : g.item.type === 'mat' && hasGood(g.item.id) ? warmed(groundGood(g.item.id)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom or a potato lies there as itself, not in a sack
     grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
+    if (WILD_KINDS.has(n.kind)) continue;      // trees, crops and fruit: js/wild-view.js
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
@@ -479,7 +484,7 @@ function fightFrame() {
 // From first person the camera steps out behind the hero for what it cannot show through its eyes: a rod and its line, a
 // meal, the trolley, and its own death. Then it goes back in.
 let stepOut = false;
-const outside = h => G.fishing || G.eating || G.riding?.() || !h.alive;
+const outside = h => G.fishing || h.chopping || G.eating || G.riding?.() || !h.alive;
 let camFrame = null;
 function camFollow(dt, snap) {
   if (!G.hero) return;
@@ -506,7 +511,7 @@ const inEyes = () => RIG.lens === 'first';
 // Seen from the ground, the hero faces where the player looks: always in first person, in third while the mouse turns it.
 // A blow or a cast at somebody turns it to them (js/fight.js), and a walk to a click goes its own way.
 function faceAhead() {
-  const h = G.hero; if (!h?.alive || !inPlace() || G.fishing) return;
+  const h = G.hero; if (!h?.alive || !inPlace() || G.fishing || h.chopping) return;
   if (!(inEyes() || LOOK.locked || (LOOK.turning && !LOOK.alt)) || h.swing > 0 || h.casting || (G.moveTo && !inEyes())) return;
   const [x, z] = RIG.heading; h.face = Math.atan2(x, z);
 }
@@ -531,6 +536,7 @@ function label(key, html, x, y, z, cls = '') {
   return d;
 }
 const EMO = { cheap: '😍', fair: '🙂', pricey: '😐', robbery: '😡', notill: '❓', paid: '💰' };
+const WILDV = initWildView({ scene, G, toScreen, layer: labelLayer, warm: o => Warm.add(o) });
 function syncLabels() {
   for (const d of labels.values()) d._seen = false;
   if (G.world) for (const e of G.world.ents) {
@@ -548,6 +554,7 @@ function syncLabels() {
     const by = G.mode === 'dungeon' && G.nearest()?.id;
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (WILD_KINDS.has(it.of)) { if (!G.hero.chopping && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 11) label('p' + it.id, esc(it.label), it.x, it.of === 'crop' ? 1.1 : 2, it.z, 'place'); continue; }      // (there are many: named from close by)
       if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
       if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
       if (it.figure) {
@@ -988,7 +995,7 @@ function drawCompass() {
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
     for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : e.def?.livestock && e.autoTarget == null ? '#f2d24a' : '#ff4a4a', e.rare ? 4 : 2.5);
     for (const e of G.world.ents) if (e.rare && e.alive && e.rareSeen && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 30) arrow(e.x, e.z, '#f2f6ff', 'rare');   // a rare you spotted stays pointed at
-    for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
+    for (const n of G.zone.nodes) if (Math.abs(n.x - G.hero.x) < 31 && Math.abs(n.z - G.hero.z) < 31 && G.nodeReady(n)) dot(n.x, n.z, (NODE_LOOK[n.kind] || NODE_LOOK.ore).dot, 2);
     for (const e of G.zone.exits) dot(e.x, e.z, '#ffffff', 3);
   }
   const bd = G.bodyHere?.();      // corpse runs: your body (js/corpse-run.js)
@@ -1174,6 +1181,7 @@ function itemLines(it, card = false) {
   if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
   if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
   if (it.type === 'mat' && I.isFish(it.id)) lines = UIFish.fishLines(it);
+  if (it.type === 'mat') lines ||= UIGoods.goodsLines(it);
   if (!lines) {
     lines = [{ text: it.name + ((it.qty || 1) > 1 ? ` x${it.qty}` : ''), color: D.RARITY[it.rarity]?.color || '#fff' }];
     if (it.type === 'good') lines.push({ text: `Shop good · ${D.GOODS[it.id]?.kind || ''}`, color: '#ccc' });
@@ -1480,17 +1488,17 @@ function renderVendor() {
     }
     dest.append(list);
   } else if (v && vendorPage === 'buy') {
-    const rows = v.stock.map(({key,item,price}) => {
+    const stock = UIGoods.vendorGroups(v.stock), rows = stock.map(({key,item,price,head}) => {
       const compatible = item.type !== 'gear' || D.canEquip(G.char.cls,item);
       const detail = item.type === 'gear' ? (compatible ? item.slot.replaceAll('_',' ') : 'Other classes') :
-        item.type === 'consumable' ? `${item.effect} +${item.potency}` : item.type === 'good' ? 'Shop goods' : 'Crafting material';
-      return `<tr data-product="${key}">${itemRowIcon(item)}<td><span class="r-${item.rarity}">${esc(item.name)}</span>
+        item.type === 'consumable' ? `${item.effect} +${item.potency}` : item.type === 'good' ? 'Shop goods' : UIGoods.supplyText(item.id);
+      return `${head ? `<tr class="suphead"><td colspan="4"><b>${head.name}</b> ${head.text}</td></tr>` : ''}<tr data-product="${key}">${itemRowIcon(item)}<td><span class="r-${item.rarity}">${esc(item.name)}</span>
         <div class="shelf${compatible ? '' : ' other-class'}">${item.level ? 'Lv '+item.level+' &middot; ' : ''}${esc(detail)}</div></td>
         <td class="num">${UI.coins(price)}</td><td><button data-purchase="${key}" ${G.buying || G.char.gold < price ? 'disabled' : ''}>Buy</button></td></tr>`;
     });
     dest.innerHTML = `<div class="market-stock"><table class="list">${rows.join('')}</table></div>`;
     dest.querySelectorAll('[data-product]').forEach((tr,i) => {
-      const row = v.stock[i];
+      const row = stock[i];
       tr.onmouseenter = ev => itemTip(ev,row.item);
       tr.onmousemove = moveTip; tr.onmouseleave = hideTip;
       tr.querySelector('button').onclick = async () => {
@@ -1697,19 +1705,18 @@ function renderCraft() {
   const sec = I.SECONDARY.map(id => pb(id, 'sec', p.known.includes(id), p.known.includes(id) ? ` <em>${p.secondary[id] || 0}</em>` : '')).join('');
   const cooking = craftPage === 'cooking', prof = cooking ? 'cooking' : p.primary;      // the recipe list and its detail serve both
   let recipes = Craft.recipesFor(p, prof);
-  if (cooking) recipes = [...recipes.filter(r => !r.trade), ...recipes.filter(r => r.trade)];      // dinner first, the errands under it
   if (recipeFilter === 'can') recipes = recipes.filter(r => I.craftSkill(p, prof) >= r.reqSkill);
-  const rows = recipes.map(r => { const st = Craft.recipeState(p, r, counts); return `<div class="recipe ${selRecipe === r.id ? 'sel' : ''} ${st.skillOk ? '' : 'dim'} ${st.matsOk && st.skillOk ? 'can' : ''}" data-r="${r.id}"><i>${recipeIcon(r)}</i><b>${esc(r.name)}</b><small>L${r.level} · skill ${r.reqSkill}</small></div>`; }).join('');
+  const recipeRow = r => { const st = Craft.recipeState(p, r, counts); return `<div class="recipe ${selRecipe === r.id ? 'sel' : ''} ${st.skillOk ? '' : 'dim'} ${st.matsOk && st.skillOk ? 'can' : ''}" data-r="${r.id}"><i>${recipeIcon(r)}</i><b>${esc(r.name)}</b><small>L${r.level} · skill ${r.reqSkill}</small></div>`; }, rows = cooking ? UIGoods.dishHeads(recipes, recipeRow) : recipes.map(recipeRow).join('');
   const sel = selRecipe && I.RECIPE[selRecipe]?.profession === prof && Craft.recipeState(p, I.RECIPE[selRecipe], counts);
   const res = G.craftResult?.ok && (!G.craftResult.recipe || G.craftResult.recipe.profession === prof) ? G.craftResult : null;
-  const supplies = Craft.SUPPLIES.map(m => `<button data-buy="${m.id}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: 'vendor' })}</i>${esc(m.name)} ${UI.coins(m.fair)}</button>`).join('');
+  const supplies = UIGoods.suppliesHtml(Craft.SUPPLIES, UI, cooking ? 'kitchen' : null);
   const salv = p.known.includes('salvaging') ? G.char.bag.slots.map((it, i) => it && (it.type === 'gear' || (it.type === 'good' && I.GOOD_REAGENTS[it.id])) ? `<button data-salv="${i}" class="r-${it.rarity}"><i>${UI.itemIcon(it, itemMeta(it))}</i>${esc(it.name)}${(it.qty || 1) > 1 ? ' x' + it.qty : ''}</button>` : '').join('') : '<small>Learn Salvaging to break gear and monster goods into parts.</small>';
   const myco = p.known.includes('mycology') ? G.char.bag.slots.map((it, i) => I.isUnidentified(it) ? `<button data-ident="${i}"><i>${UI.itemIcon(it, itemMeta(it))}</i>Identify (slot ${i + 1})</button>` : '').join('') || '<small>No unidentified mushrooms in your bag. Anyone can pick them in the wild; Sporewood is full of them.</small>' : '<small>Learn Mycology to identify the mushrooms anyone picks, and to see what the ones on other shelves really are.</small>';
   const top = sel?.odds ? Math.max(...Object.values(sel.odds), 0.0001) : 1;      // cooking has no odds: a dish has no quality
   const detail = sel ? `<div class="rd-head"><i>${recipeIcon(sel.recipe)}</i><div><b>${esc(sel.recipe.name)}</b><small>item level ${sel.recipe.level} · needs skill ${sel.recipe.reqSkill}</small></div></div>
     <h4>Materials</h4><div class="mats">${sel.mats.map(m => `<div class="${m.have >= m.qty ? 'have' : 'miss'}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: I.MATERIALS[m.id]?.source })}</i><span>${esc(m.name)}${m.vendor ? ' <small>(supplies)</small>' : ''}</span><b>${m.have}/${m.qty}</b></div>`).join('')}</div>
-    ${!sel.odds ? UIFish.dishDetail(sel.recipe, G, UI) : `${sel.recipe.trade ? `<p class="trade-note">Trade Order: any vendor buys the crate back for <b>${I.MATERIALS[sel.recipe.output.id].fair}g</b>, ${I.tradeProfit(sel.recipe)}g more than its supplies cost. Buy the supplies from any supplier; each order takes ${I.TRADE.secs} s and pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>` : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
-    <h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>`}
+    ${!sel.odds ? UIFish.dishDetail(sel.recipe, G, UI) : `${sel.recipe.trade ? UIGoods.tradeNote(sel.recipe, W.xpForWork('craft', sel.recipe.level, G.char.level)) : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
+    ${sel.recipe.trade ? "" : `<h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>`}`}
     <button id="docraft" ${sel.matsOk && sel.skillOk ? '' : 'disabled'}>${cooking ? 'Cook' : 'Craft'}</button>` : '<p>Pick a recipe.</p>';
   const rolled = res && res.quality == null ? `<div class="qroll" style="color:#7dff6a"><div class="itag has">${slotHtml(res.item)}</div><div><b>${cooking ? 'Cooked' : 'Made'}</b><span>${esc(res.item.name)}</span></div></div>` : res ? `<div class="qroll ${res.masterwork ? 'mw' : ''}" style="color:${Craft.qualityColor(res.quality)}"><div class="itag has${UI.rarityClass(res.item)}">${slotHtml(res.item)}</div><div><b>Quality ${res.quality}${res.masterwork ? ' - MASTERWORK' : ''}</b><span class="r-${res.item.rarity}">${esc(res.item.name)}</span></div></div>` : '';
   const orders = G.craftOrders().map(o => `<div class="qline story"><b>${esc(o.title)}</b><small>Commission · ${esc(o.professionName)}, quality ${o.minQuality} or better</small><div class="obj">${esc(o.text)}</div><div class="pay"><span>${o.self ? 'By your own hands' : `${o.fee}g an attempt`} · ${(o.chance * 100).toFixed(0)}% each try</span><button data-order="${o.line}">${o.self ? 'Make it' : 'Commission'}</button></div></div>`).join('');
@@ -1718,12 +1725,12 @@ function renderCraft() {
   const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI);
   const listAt = $('#craft .recipes')?.scrollTop || 0;
   $('#craft').innerHTML = craftPage === 'fishing' ? tabs + UIFish.fishingPage(G, UI) + others
-    : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4><div class="supplies">${supplies}</div>${others}`
+    : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4>${supplies}${others}`
     : `${tabs}${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
   ${p.primary ? `<div class="skillline"><span>${esc(I.PROFESSIONS[p.primary].name)} skill</span><div class="bar"><i style="width:${(100 * p.primarySkill / I.MAX_CRAFT_SKILL).toFixed(1)}%"></i><span>${p.primarySkill} / ${I.MAX_CRAFT_SKILL}</span></div></div>` : ''}
   ${others}
   ${p.primary ? cols : '<p>Primary crafts: armorsmith (plate, mail), weaponsmith, tailor (cloth), leatherworker, alchemist (potions, poisons), jeweler (rings, necks, trinkets, relics), luthier (instruments, bows, staves). Crafted gear rolls quality 94 to 101; 100 and 101 are yellow masterwork, and only a maxed crafter can roll 101.</p>'}
-  <h4>Supplies</h4><div class="supplies">${supplies}</div><h4>Salvage</h4><div class="supplies">${salv}</div><h4>Mycology${p.known.includes('mycology') ? ` <em>${p.secondary.mycology || 0}</em>` : ''}</h4><div class="supplies">${myco}</div>`;
+  <h4>Supplies</h4>${supplies}<h4>Salvage</h4><div class="supplies">${salv}</div><h4>Mycology${p.known.includes('mycology') ? ` <em>${p.secondary.mycology || 0}</em>` : ''}</h4><div class="supplies">${myco}</div>`;
   // the list stays where you scrolled it, and moves only if the recipe you picked would be out of sight
   const list = $('#craft .recipes'), row = list?.querySelector('.sel');
   if (list) { list.scrollTop = listAt; if (row) { const a = row.offsetTop - list.offsetTop, b = a + row.offsetHeight; if (a < list.scrollTop || b > list.scrollTop + list.clientHeight) list.scrollTop = a - list.clientHeight / 3; } }
@@ -1824,13 +1831,13 @@ function pickBody(cx, cy, friendly) {
   return under(list, cx, cy, { ...seenFrom, bodies: e => [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0) }] });
 }
 // How big the things are that E works on: the lid of a chest, the frame of a door [metres high, half its width]. Everybody else is a person.
-const SIZE = { node: [0.9, 0.5], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 0.6], fish: [0.5, 0.8], auction: [2.2, 0.8], duel: [2.2, 0.8], cellar: [1.1, 1], home: [2.7, 0.8] }, DOOR = [2.7, 0.85];
+const SIZE = { node: [0.9, 0.5], tree: [2.8, 0.7], fruit: [2.6, 0.7], crop: [0.6, 0.7], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 0.6], fish: [0.5, 0.8], auction: [2.2, 0.8], duel: [2.2, 0.8], cellar: [1.1, 1], home: [2.7, 0.8] }, DOOR = [2.7, 0.85];
 const PEOPLE = new Set(['vendor', 'lettings', 'story', 'giver', 'supplies', 'dock']);
 function useBodies(it) {
   if (it.hide) return [];
   if (it.figure) { const o = extras.get(it.id); return standsAt(o && { position: o.position, userData: o.children[0].userData }, it.x, it.z, 1.9); }      // (the figure stands in a group with its stall)
   const o = npcObjs.get(it.id); if (o?.userData.char || PEOPLE.has(it.kind) || it.live) return standsAt(o, it.x, it.z, 1.8);
-  const [top, wide] = SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
+  const [top, wide] = SIZE[it.of] || SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
   // where you stand to use it is not always where it is: the hatch and the post are behind that spot
   const s = G.mode === 'town' && !it.plot && TOWN.spots.find(s => s.id === it.id && !s.w && s.kind !== 'gate'); if (s) at.push({ x: s.x, z: s.z, top, wide }); else if (o) at.push({ x: o.position.x, z: o.position.z, top, wide });
   return at;
@@ -2008,7 +2015,7 @@ addEventListener('keydown', ev => {
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = [AUTO.stop(), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = [AUTO.stop(), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing || G.hero?.chopping; G.stopChop?.(); if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
@@ -2059,6 +2066,7 @@ function render(dt, live = false) {
   if (G.folk && (render.nightT = (render.nightT || 0) - dt) <= 0) { render.nightT = 1; G.folk.night = env.S?.dayNight || 0; }   // most townsfolk go in at night
   if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
+  WILDV.sync(dt, inPlace() ? 120 : 48);
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
   JOBSV.sync(dt);
   const shk = UI.Prefs.get('shake');
@@ -2094,7 +2102,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   G, ready: true, env,
   ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
-  models: modelStatus, net: Net,
+  models: modelStatus, net: Net, wild: WILDV,
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
   // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)

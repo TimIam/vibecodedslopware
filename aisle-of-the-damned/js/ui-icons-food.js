@@ -20,10 +20,15 @@ FISH_LOOK.fish_bog_eel && Object.assign(FISH_LOOK.fish_bog_eel, { long: 1.25, de
 export const dishKind = id => DISHES[id]?.dish || null;
 export const fishClassOk = c => FISH_CLASS_IDS.includes(c);
 
-// The portraits (tools/art/food-portraits.mjs), 5 fish and 6 dishes across. Where a picture sits, for an <image> in an icon.
-const SHEET = { fish: [new URL('../assets/food/fish.webp', import.meta.url).href, 5, 5, FISH], dish: [new URL('../assets/food/dishes.webp', import.meta.url).href, 6, 5, Object.keys(DISHES)] };
+// The portraits (tools/art/food-portraits.mjs), 5 fish, 8 dishes and 8 farm goods across. Where a picture sits, for an <image> in an icon.
+// What js/farm-goods.js has a model of (this file must not load three.js, so it keeps its own list; tools/goods.test.mjs compares)
+export const FARM_PICTURES = [...Object.keys(MATERIALS).filter(id => /^(crop|seed|sapling|farm)_/.test(id)), 'hay_bale', 'livestock_lead', 'trade_wool_blanket', 'badge_lumberjacking', 'badge_farming'];
+// the tile behind one: what it is and how good (tier), so a row of seed packets still sorts at a glance
+export const FARM_TILE = m => (m.use === 'seed' || m.use === 'herbseed' ? 'slate' : m.use === 'sapling' ? 'navy' : m.source === 'farming' ? ['forest', 'plum', 'crate', 'slate', 'navy'][m.tier - 1] : m.use === 'milk' || m.use === 'trade' ? 'navy' : m.use === 'wool' ? 'plum' : 'forest');
+const SHEET = { fish: [new URL('../assets/food/fish.webp', import.meta.url).href, 5, 5, FISH], dish: [new URL('../assets/food/dishes.webp', import.meta.url).href, 8, 5, Object.keys(DISHES)],
+  farm: [new URL('../assets/food/farm.webp', import.meta.url).href, 8, 5, FARM_PICTURES] };
 export function foodPicture(id) {
-  const s = MATERIALS[id]?.fish ? SHEET.fish : DISHES[id] ? SHEET.dish : null, i = s ? s[3].indexOf(id) : -1; if (i < 0) return null;
+  const s = MATERIALS[id]?.fish ? SHEET.fish : DISHES[id] ? SHEET.dish : FARM_PICTURES.includes(id) ? SHEET.farm : null, i = s ? s[3].indexOf(id) : -1; if (i < 0) return null;
   const [src, w, h] = s; return `<svg x="1" y="1" width="46" height="46" viewBox="${i % w * 256} ${Math.floor(i / w) * 256} 256 256"><image href="${src}" width="${w * 256}" height="${h * 256}"/></svg>`;
 }
 const TIER_TILE = ['crate', 'forest', 'void', 'blood', 'frost'];                  // the tile behind a fish: its water's tier
@@ -56,6 +61,8 @@ export function foodArt({ P, C, E, L, T, HL, SH, NS, at, txt, STAR5, INK, TIER_F
     soup: t => steam + bowl('blue', BROTH[t - 1]) + leaf(-4, 0, 70) + leaf(4, 1.4, -40) + L('#d8dde6', 'M9 0L16-12', 2),
     pie: t => steam + P('wood', 'M-15 3H15L11 13H-11Z') + P('tan', 'M-16 3Q-12-9 0-9Q12-9 16 3Q12 6 8 3Q4 6 0 3Q-4 6-8 3Q-12 6-16 3Z') + T('M-6-3L-2-6M0-2V-6M6-3L2-6', 1.8, '#7a3c10', 0.9) + at(0, 9, 0.34, 0, P(TIER_FILL[t - 1], 'M-12 0Q-12-13 0-13Q12-13 12 0Q6 3 0 3Q-6 3-12 0Z') + P('bone', 'M-4 2H4L5 12H-5Z')),
     supper: t => E('paper', 0, 4, 17, 9.6) + `<ellipse cx="0" cy="3.4" rx="12" ry="6" fill="#d8cdb4" stroke="none"/>` + little(lookOf('prize', t), -1, 1, 0.86, -10) + leaf(8, 7, 80) + leaf(-9, 7, 110) + E('yellow', 2, 8.4, 3.6, 2),
+    roast: t => steam + P('iron', 'M-17 0H17L13 13H-13Z') + C('orange', -8, -2, 5) + C('tan', 1, -4, 6) + C('orange', 9, -1, 4.6) + `<ellipse cx="0" cy="2" rx="12" ry="3" fill="${BROTH[t - 1]}" stroke="none"/>` + leaf(4, -4, 60),
+    crumble: t => steam + P('paper', 'M-15 1H15L12 14H-12Z') + P('tan', 'M-16 2Q-13-6-7-5Q-3-11 2-7Q8-10 10-4Q15-4 16 2Z') + at(5, 7, 0.4, 0, P(TIER_FILL[t - 1], 'M-12 0Q-12-13 0-13Q12-13 12 0Q6 10 0 10Q-6 10-12 0Z')),
     feast: t => E('gold', 0, 7, 17.6, 8) + `<ellipse cx="0" cy="6" rx="13.6" ry="5" fill="#7a4a18" stroke="none"/>` + little(lookOf('trophy', t), -1, 0, 1, -12) + leaf(-11, 8, 100) + leaf(11, 9, 70) + C('red', -4, 9, 2.4) + C('red', 5, 9.6, 2.4) + at(11, -11, 0.8, 0, P('yellow', STAR5)),
   };
   return {

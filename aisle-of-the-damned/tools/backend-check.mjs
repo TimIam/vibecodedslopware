@@ -52,6 +52,7 @@ import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
+import { checkFarm } from './backend-farming.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
 
@@ -920,6 +921,13 @@ else {
   const before = pass + failed;
   await checkMarket({ ok, eq, PGlite });
   console.log(`town merchants: ${pass + failed - before} checks${PGlite ? "" : " (static only: no PGlite)"}`);
+}
+
+// ---- 14. lumberjacking, farming and the yard (tools/backend-farming.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkFarm({ ok, eq, PGlite });
+  console.log(`farming: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 await checkCharacters({ ok, eq, PGlite });

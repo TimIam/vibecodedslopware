@@ -92,7 +92,7 @@ export function dishDetail(r, G, UI) {
   const m = I.CONSUMABLE_USE.meal;
   return `<h4>On the plate</h4><p class="dishtext">${esc(I.dishText(r.output.id))}</p><p class="trade-note">One meal at a time, and none in a fight. Being Well Fed lasts ${Math.round(m.duration / 60)} minutes; a new dish replaces it. ${xpOf('cook', r.level, G)} A dish is a dish: no quality roll. Or sell it: shoppers pay about <b>${I.DISHES[r.output.id].fair}g</b>.</p>`;
 }
-export const cookingIntro = UI => learnBox('cooking', UI.profIcon('cooking'), 'Cooking turns fish, herbs and mushrooms into meals. A meal gives back a good part of your health over a few seconds and leaves you <b>Well Fed</b>: fifteen minutes of extra power or stamina. It sits beside your primary craft and costs you nothing to learn.');
+export const cookingIntro = UI => learnBox('cooking', UI.profIcon('cooking'), 'Cooking turns fish, herbs, mushrooms and what your yard grows into meals. A meal gives back a good part of your health over a few seconds and leaves you <b>Well Fed</b>: fifteen minutes of extra power or stamina. It sits beside your primary craft and costs you nothing to learn.');
 
 export function fishingPage(G, UI) {
   const p = G.char.prof, known = Craft.knows(p, 'fishing'), skill = p.secondary.fishing || 0, w = G.waterNear?.(), key = `<kbd>${esc(UI.Keys.label('interact'))}</kbd>`;

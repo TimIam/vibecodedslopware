@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as I from '../js/items.js';
 import * as N from '../js/net.js';
+import { farmingRows, isFarming } from './gen-farming.mjs';
 import { checkFishing, fishingRows, FISHING_MIGRATION } from './gen-fishing-cooking.mjs';
 
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
@@ -38,7 +39,7 @@ export async function checkFishingCooking({ ok, eq, PGlite }) {
   ok(/alter table aotd\.fishing_clock enable row level security/.test(code) && /revoke all on aotd\.fishing_clock from public, anon, authenticated/.test(code) && !/create policy|grant (select|insert|update|delete|all)/.test(code), 'fishing_clock has RLS, no policy and no grants');
   // no loop: a vendor pays less for a dish than its ingredients cost, and less for the pantry goods than they do
   const dishes = I.RECIPES.filter(r => r.output.kind === 'dish'), orders = I.RECIPES.filter(r => r.trade && I.isCooking(r));
-  eq([I.FISH.length, dishes.length, Object.keys(I.DISHES).length], [25, 30, 30], '25 fish, 30 dishes, a recipe each');
+  eq([I.FISH.length, dishes.length, Object.keys(I.DISHES).length, Object.values(I.DISHES).filter(d => !isFarming(d)).length], [25, 40, 40, 30], '25 fish, 40 dishes (ten of them the farming migration\'s), a recipe each');
   ok(dishes.every(r => vendorPays(I.DISHES[r.output.id].fair) < costOf(r)), 'a vendor pays less for every dish than its ingredients cost: no buy, cook and pawn loop');
   ok(dishes.every(r => r.mats.some(m => I.MATERIALS[m.id].source !== 'vendor')), 'every dish needs something caught, gathered or picked');
   ok(orders.length > 0 && orders.every(r => I.tradeProfit(r) >= 1 && r.reqSkill <= I.MAX_GATHER_SKILL && r.mats.every(m => I.MATERIALS[m.id].source === 'vendor')), 'cooking Trade Orders: all vendor stock, at least 1g over it, within the 300 cap');
@@ -57,10 +58,10 @@ export async function checkFishingCooking({ ok, eq, PGlite }) {
   eq(sorted(await one(`select value from aotd.config where key = 'consumable_use'`)), sorted(useBefore), 'pg: a second run leaves the consumable rules alone');
   for (const [eff, rule] of Object.entries(I.CONSUMABLE_USE)) eq(sorted(useBefore[eff]), sorted(rule), `pg: the ${eff} rule is items.js CONSUMABLE_USE`);
   // the rows, as the database holds them
-  const want = fishingRows();
+  const want = fishingRows(), farm = farmingRows();      // the farming migration's dishes are in the same tables
   const defs = (await db.query(`select id, name, kind, fair::int, tier, source, use, effect, stat, potency_base::float8 b, potency_per::float8 p, max_qty from aotd.item_defs where source = 'fishing' or use in ('pantry', 'dish') or id like 'trade_cooking_%'`)).rows.map(r => Object.values(r));
-  eq(defs.sort(), [...want.defs].sort(), 'pg: item_defs are items.js fish, pantry goods, dishes and crates');
-  eq(await one(`select count(*)::int from aotd.recipes where profession = 'cooking'`), want.recipes.length, 'pg: a row per cooking recipe');
+  eq(defs.sort(), [...want.defs, ...farm.defs.filter(d => d[6] === 'dish')].sort(), 'pg: item_defs are items.js fish, pantry goods, dishes and crates');
+  eq(await one(`select count(*)::int from aotd.recipes where profession = 'cooking'`), want.recipes.length + farm.recipes.filter(r => r[1] === 'cooking').length, 'pg: a row per cooking recipe');
   // a dish is worth its own fair price, everything else what it was
   let off = [];
   for (const d of Object.values(I.DISHES)) for (const n of [1, 7]) {
@@ -201,7 +202,7 @@ export async function checkFishingCooking({ ok, eq, PGlite }) {
     const k = await as(U[0], `select aotd.craft_item($1, $2)`, [A, rec.id]), d = I.DISHES[rec.output.id], [r, ...rest] = await bag(A);
     if (k.ERR || rest.length || [r.def_id, r.ilvl, r.qty, r.potency, r.quality, r.value].join() !== [d.id, d.level, 1, d.base, '', d.fair].join()) off.push([rec.id, k.ERR, r]);
   }
-  eq(off, [], 'pg: all 30 dishes cook from exactly their recipe');
+  eq(off, [], 'pg: all 40 dishes cook from exactly their recipe');
   // a full bag gives the food back
   await wipe(A); await stock(A, stew, 2);
   for (let k = 0; ; k++) { const s = await one(`select aotd.free_bag_slot($1)`, [A]); if (s == null || k > 60) break; await db.query(`insert into aotd.items (kind, def_id, name, qty, owner_id, container, slot) values ('material', 'flour', 'Sack of Flour', 10, $1, 'bag', $2)`, [A, s]); }

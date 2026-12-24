@@ -4,11 +4,13 @@
 //
 // Online, load_character owns the inventory, gold, shelves and sales ledger. Movement and
 // shop notifications use the shared channel. Open-world PvP uses the field combat RPC.
+import { CHOP } from './wild.js';
 import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
 import { LEGENDARIES } from './story.js';
 import { hashStr } from './rng.js';
+import { MATERIALS } from './items.js';
 import * as Prop from './property.js';
 import { PROPERTY } from './economy.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
@@ -108,7 +110,7 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
         if (!Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
         const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v;
-        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
+        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), chopAt: m.w === 1 ? was?.chopAt || Date.now() : 0, seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
       channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
@@ -380,7 +382,8 @@ export function announceShop(house = netHouse?.id) {
 // id. Before the offline world is asked to move gold and an item (a purchase), give it the client's purse and
 // clear the bag rows the client no longer holds, so a stale copy can never refuse a real sale. Online: no-op.
 // skills: { profession: skill } the client has reached (before the offline world is asked to fish or cook).
-export function trustClient({ gold, netIds = null, skills = null } = {}) {
+// has: material ids the client is about to use one of (a seed, a lead, hay): the world is given one when its bag has none.
+export function trustClient({ gold, netIds = null, skills = null, has = null } = {}) {
   if (!net || net.mode !== 'offline' || !charId || typeof net._world !== 'function') return false;
   const Wd = net._world(), c = Wd.chars?.[charId];
   if (!c) return false;
@@ -388,6 +391,13 @@ export function trustClient({ gold, netIds = null, skills = null } = {}) {
   if (skills) Object.assign(((Wd.profs ||= {})[charId] ||= {}), skills);
   const keep = netIds && new Set(netIds);
   if (keep) for (const i of Object.values(Wd.items)) if (i.owner_id === charId && i.container === 'bag' && !keep.has(i.id)) delete Wd.items[i.id];
+  for (const def of has || []) {
+    const bag = Object.values(Wd.items).filter(i => i.owner_id === charId && i.container === 'bag');
+    if (!MATERIALS[def] || bag.some(i => i.def === def)) continue;
+    let slot = 0; while (bag.some(i => i.slot === slot)) slot++;
+    const id = ++Wd.seq;
+    Wd.items[id] = { id, kind: 'material', def, name: MATERIALS[def].name, level: 1, rarity: 'common', qty: 1, stats: {}, owner_id: charId, container: 'bag', slot };
+  }
   return true;
 }
 
@@ -427,7 +437,7 @@ function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, 
 const noStore = new Set();
 // What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
 // that ran beside one may show the bag from before it (game.js syncServer asks again).
-const READS = new Set(['loadCharacter', 'myBodies', 'inspectMushroom']);
+const READS = new Set(['loadCharacter', 'myBodies', 'inspectMushroom', 'farmState']);
 // A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
 const STUCK = 5000, openWrites = new Set();
 export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
@@ -598,6 +608,28 @@ export async function catchFish(tier, water) {
   if (r.ok && r.data?.item) { r.item = itemFromNet(r.data.item); r.slot = r.data.item.slot; }
   return r;
 }
+// Farming (docs/FARMING.md). Each answers { ok, farm, got, took, skill, skillUp } or { ok: false, reason, status }:
+//   farm   { now, yard, plots, animals } as the server has it now (all times ms by its clock, now included)
+//   got    [{ def, qty, item, slot }] what a harvest, milking or shearing gave: item is the whole stack it landed on, as catchFish
+//   took   { def, qty, item, left } what was used up: item is the netId of the bag row, left what is still on it (0: gone)
+async function farm(fn, ...args) {
+  const r = await rpc(fn, ...args), d = r.data;
+  if (!r.ok) return { ...r, reason: r.skipped ? 'the farm needs the server' : r.status === 404 && /could not find the function|no such call/i.test(r.error || '') ? 'this server has no farms yet: try again in a moment' : String(r.error || '').replace(/^\d+ /, '') };
+  return { ...r, farm: { now: d.now, yard: d.yard, plots: d.plots, animals: d.animals }, took: d.took || null, skill: d.skill ?? null, skillUp: !!d.skill_up,
+    got: (d.got || []).map(g => ({ def: g.def, qty: g.qty, item: itemFromNet(g.item), slot: g.item?.slot })) };
+}
+export const farmState = () => farm('farmState');
+export const farmPlant = (kind, slot, item) => farm('farmPlant', kind, slot, item);
+export const farmWater = (kind, slot) => farm('farmWater', kind, slot);
+export const farmCompost = (kind, slot) => farm('farmCompost', kind, slot);
+export const farmHarvest = (kind, slot) => farm('farmHarvest', kind, slot);
+export const farmUproot = (kind, slot) => farm('farmUproot', kind, slot);
+export const farmCatch = animal => farm('farmCatch', animal);
+export const farmHouse = (id, name = null) => farm('farmHouse', id, name);
+export const farmFeed = (id, item) => farm('farmFeed', id, item);
+export const farmCollect = id => farm('farmCollect', id);
+export const farmRename = (id, name) => farm('farmRename', id, name);
+export const farmRelease = id => farm('farmRelease', id);
 export async function identifyMushroom(it) {
   if (!it?.netId) return note('identifyMushroom', { ok: false, skipped: 'item has no server id' });
   const r = await rpc('identifyMushroom', it.netId);
@@ -703,7 +735,7 @@ export function sendPosition(p) {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined });
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, w: p.chop ? 1 : undefined });      // w: at work felling a tree (js/wild.js)
     } catch { }
   }
 }
@@ -771,7 +803,7 @@ export function tickFake(dt, zone = 'town') {
     const cls = m.cls || who?.cls, race = m.race || who?.race;
     if (!Object.hasOwn(CLASSES, cls)) continue;
     real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
-      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true });
+      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true, chopping: m.chopAt ? { t: Math.min(CHOP.secs, (now - m.chopAt) / 1000), hits: CHOP.hits } : null });
   }
   const fakes = real.length ? [] : FAKE.slice(0, 3).map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;

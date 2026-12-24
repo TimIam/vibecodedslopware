@@ -241,7 +241,7 @@ water's own skill to the second at 60 or more over it. Rivers never give lake fi
 | prize | 20 → 29 | 2.5 × tier fair | supper | Coupon Trout … Lantern Cod |
 | trophy | 4 → 7 | 8 × tier fair | feast | Golden Guppy (24g) … Last-Aisle Leviathan (224g) |
 
-**Cooking.** Six dishes a tier (`DISHES`, 30 in all, recipes `cooking:<dish>:<level>`), at levels 3, 8, 13, 18 and 23.
+**Cooking.** Six dishes a tier from the water and the wild (`DISHES`; two more from the farm are below, recipes `cooking:<dish>:<level>`), at levels 3, 8, 13, 18 and 23.
 A dish has no quality roll, so `craft` returns `quality: null` and dishes stack to 10. Skill needed is 60 × (t − 1) plus
 the extra below. Skill-ups follow the gathering rule. Salt, oil and flour come from any supplier.
 
@@ -266,7 +266,40 @@ vendor, on the 10 s clock every craft shares.
 
 XP is `W.xpForWork`: `fish` for every catch, junk included, `cook` for a dish, `craft` for a boxed-lunch order.
 
+## Farming and Lumberjacking
 
+Two more secondaries (0 to 300). Rules: `farming.js` and docs/FARMING.md. Items: `items.js`. Words, supply groups and dish
+headings: `ui-goods.js`. Models: `farm-goods.js`, `farm-parts.js` and `dish-models.js`; the icons are photographs of those models
+(`assets/food/farm.webp` and `dishes.webp`, made by `tools/art/food-portraits.mjs --only farm` or `dish`).
+
+**Lumberjacking** fells trees for the five woods the weaponsmith and the luthier use, at skill 60 × (tier − 1).
+
+| Material | Ids | Fair | For | Shelf kind |
+|---|---|---|---|---|
+| root | `crop_lumpy_potato` … `crop_frost_radish` | tier fair (3, 6, 11, 18, 28) | plant it as it is, eat, feed | produce |
+| crop | `crop_crooked_carrot` … `crop_snow_pea` | tier fair | roasts, feed | produce |
+| fruit | `crop_bruised_apple` … `crop_glacier_peach` | 1.3 × | crumbles | produce |
+| seed, herb seed | `seed_*` | see `items.js` | a bed at home | produce |
+| sapling | `sapling_*` | 8 × | a tree hole at home | produce |
+| milk, wool, compost | `farm_milk`, `farm_wool`, `farm_compost` | 8g, 10g, 6g | crumbles; the tailor; 2 more from a harvest | chilled, dry, dry |
+| hay, lead | `hay_bale`, `livestock_lead` | 2g, 10g, any supplier | feeds an animal a day; brings one home | dry |
+
+Shelf kinds are the client's own (`data.js` `itemKind`); the server only tells goods from gear.
+
+**Two more dishes a tier** (40 in all). Selling and eating are as above.
+
+| Dish | Extra skill | Made of | Heals |
+|---|---|---|---|
+| roast | 15 | 2 roots, crop, oil | 45% |
+| crumble | 35 | 2 fruit, milk, flour | 50% |
+
+**Wool Blanket** (`tailor:wool_blanket:4`): 3 wool and 1 thread; any vendor pays its full 36g, on the clock Trade Orders share.
+
+**Shops.** `shop.js` `farmStock(tier)` gives every neighbour, and the offline bots, up to three things off a farm in free slots.
+
+**What a yard earns:** `node tools/farm-econ.mjs`, a real day at two visits, everything sold at fair, against an hour of level-25 play.
+
+## Crafted quality
 
 Every crafted item rolls a quality from 94 to 101 (`qualityOdds(skill, reqSkill)` gives the
 exact odds). The lean is min(1, (skill − requirement) / 200): the further you are over a
