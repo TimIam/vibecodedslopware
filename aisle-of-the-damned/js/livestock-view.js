@@ -9,7 +9,7 @@
 // Parts are made on first use and kept; nothing is allocated in a frame while nothing changes. No lights are added.
 import * as THREE from 'three';
 import { FARM } from './farming.js';
-import { BODY, moodOf, WORK_SECS, cleanName, defaultName } from './livestock.js';
+import { BODY, moodOf, WORK_SECS, cleanName, givenName, defaultName } from './livestock.js';
 import { spawn, release, keep } from './models.js';
 import { driveAnim } from './monanim.js';
 
@@ -154,7 +154,7 @@ export function askName({ kind, name }, { title = `A name for the ${kind}`, yes 
 const rename = (G, a) => askName(a, { title: 'A new name', yes: 'Rename', body: `${a.name || 'It'} has not been consulted.` }).then(n => (n && n !== a.name ? G.herd.rename(a.id, n) : null));
 let confirm = null;
 function letGo(G, a, after) {
-  const K = FARM.animals[a.kind].name.toLowerCase(), n = a.name || `the ${K}`;
+  const K = FARM.animals[a.kind].name.toLowerCase(), n = givenName(a) || `the ${K}`;
   confirm?.(`Let ${n} go?`, `The ${K} goes back to the fields for good, and the lead goes with it. This cannot be undone.`, () => G.herd.release(a.id).then(r => after?.(r)), 'Let it go');
 }
 export function openCard(G, a) {
@@ -173,7 +173,7 @@ export const farmSection = {
     return `<div class="farmrows">${A.map(a => { const m = moodOf(a, now), K = FARM.animals[a.kind]; return `<div${m.key === 'ready' ? ' class="ripe"' : ''}><span><b>${esc(a.name || K.name)}</b><small>${K.name} · ${esc(m.text)}</small></span><div class="stockbtns">${a.state === 'yard' ? `<button data-stockname="${esc(a.id)}">Rename</button>` : ''}<button data-stockgo="${esc(a.id)}">Let go</button></div></div>`; }).join('')}</div>${Number.isFinite(cap) ? `<p class="trade-note">Pasture: ${housed} of ${cap}. Milk, wool and feeding are done in the yard, by hand.</p>` : ''}`;
   },
   wire(el, G, UI, again) {
-    const of = id => (G.farm?.animals || []).find(a => a.id === id);
+    const of = id => (G.farm?.animals || []).find(a => String(a.id) === id);
     el.querySelectorAll('[data-stockname]').forEach(b => { b.onclick = () => { const a = of(b.dataset.stockname); if (a) rename(G, a).then(() => again?.()); }; });
     el.querySelectorAll('[data-stockgo]').forEach(b => { b.onclick = () => { const a = of(b.dataset.stockgo); if (a) letGo(G, a, () => again?.()); }; });
   },

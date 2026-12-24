@@ -1,5 +1,6 @@
-// Livestock (js/livestock.js): the lead, the walk home, the pasture.
-import test from 'node:test';
+// Livestock (js/livestock.js): the lead, the walk home, the pasture. The farm is the real one: G.farmCall (js/farm-play.js)
+// against the offline world (js/net.js), with a clock that is moved by hand.
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/livestock.js';
 import * as C from '../js/combat.js';
@@ -8,12 +9,23 @@ import { FARM, yardLayout } from '../js/farming.js';
 import { buildZone } from '../js/zone.js';
 import { createGame, CITY } from '../js/game.js';
 import { rng } from '../js/rng.js';
-import { fakeFarm } from './livestock-fake.mjs';
+import * as Net from '../js/online.js';
+import { yardPlan } from '../js/yard.js';
 
-const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), tick = () => new Promise(r => setImmediate(r));
-async function game(cls = 'butcher', o = {}) {
-  const G = createGame({ seed: 21 }); await G.start({ name: 'Drover', race: 'hearthfolk', cls, ruleset: 'pve' }); G.popup = null;
-  G.char.prof.secondary.farming = 1; const farm = fakeFarm(G, o);
+const HOUR = 36e5, far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+globalThis.BroadcastChannel = undefined; const SI = globalThis.setInterval; globalThis.setInterval = (...a) => { const t = SI(...a); t.unref?.(); return t; };
+const D0 = Date.now; let ahead = 0; Date.now = () => D0() + ahead; after(() => { Date.now = D0; Net.closeChannel(); });
+const OPS = ['farmCatch', 'farmHouse', 'farmFeed', 'farmCollect', 'farmRename', 'farmRelease'];
+let nth = 0;
+async function game(cls = 'butcher') {
+  await Net.init(); const G = createGame({ seed: 21 }); await G.start({ name: 'Drover' + String.fromCharCode(97 + nth++), race: 'hearthfolk', cls, ruleset: 'pve' }); G.popup = null; assert.ok(Net.hasServerCharacter());
+  const n = Net._net(), id = Net.selfId(), W = n._world(), calls = []; assert.equal(n.mode, 'offline');
+  G.farmNet = { ...Net }; for (const op of OPS) G.farmNet[op] = (...a) => { calls.push([op.slice(4).toLowerCase(), ...a]); return Net[op](...a); };
+  G.learnSecondary('farming'); G.step(1 / 60);
+  const settle = async () => { for (let i = 0; i < 60; i++) await new Promise(r => setImmediate(r)); };
+  const skip = async ms => { ahead += ms; await n.heartbeat(id, [0, 0, 0]); };
+  const farm = { calls, get animals() { return W.farms[id].animals; }, refuseCatch() { (W.farmCatchAt ||= {})[id] = Date.now(); }, allowCatch() { (W.farmCatchAt ||= {})[id] = 0; }, load: async () => { await settle(); await G.farmLoad(); } };
+  await farm.load(); assert.ok(G.farm);
   const give = (id, n = 1) => { const i = G.char.bag.slots.indexOf(null); G.char.bag.slots[i] = I.makeMat(id, n); };
   const run = s => { for (let i = 0; i < s * 60; i++) G.step(1 / 60); };
   const beside = kind => {      // by a herd of that kind, two metres from one of it
@@ -26,39 +38,42 @@ async function game(cls = 'butcher', o = {}) {
     assert.fail('no herd');
   };
   const prompt = () => { const n = G.nearest(); return n?.kind === 'stock' ? n : null; };
-  return { G, farm, give, run, beside, prompt };
+  return { G, farm, give, run, beside, prompt, settle, skip };
 }
-const lead = async (g, kind) => { g.farm.animals.push({ id: 'led1', kind, name: null, state: 'led', slot: null, fed_until: 0, ready_at: null }); g.farm.publish(); g.run(0.05); };
+// an animal put on the lead by the real call, without the field
+const lead = async (g, kind) => { g.farm.allowCatch(); g.give('livestock_lead'); const r = await g.G.farmCall('catch', kind); assert.ok(r.ok, r.reason); g.farm.calls.length = 0; g.run(0.05); };
+// and one that lives in the yard already
+const house = async (g, kind, name) => { await lead(g, kind); const id = g.G.farm.animals.find(a => a.state === 'led').id, r = await g.G.farmCall('house', id, name); assert.ok(r.ok, r.reason); g.farm.calls.length = 0; return id; };
 
 test('the prompt: Farming, a calm animal in reach, nothing on the lead yet', async () => {
   const g = await game(), { G } = g, e = g.beside('cow'); g.run(0.2);
   assert.match(g.prompt().label, /Livestock Lead would/); G.interact(g.prompt().id); assert.equal(G.herd.catching, null);
   g.give('livestock_lead'); assert.match(g.prompt().label, /Put the lead on/);
-  G.char.prof.secondary.farming = undefined; assert.equal(g.prompt(), null); G.char.prof.secondary.farming = 1;
+  const known = G.char.prof.known; G.char.prof.known = []; assert.equal(g.prompt(), null); G.char.prof.known = known;
   C.dealDamage(G.world, G.hero, e, 1, { school: 'physical', direct: true }); assert.ok(!L.isCalm(G.world, e)); assert.ok(g.prompt()?.ent !== e);
 });
 test('caught: it leaves the herd without a kill, is on the lead where it stood, and one like it comes back', async () => {
   const g = await game(), { G } = g, e = g.beside('cow'); g.give('livestock_lead'); G.r = () => 0.99; g.run(0.3);
   const xp = G.char.xp, kills = G.char.kills, it = g.prompt(), c = it.ent, at = [c.x, c.z]; G.interact(it.id); assert.ok(G.herd.catching);
-  assert.equal(g.farm.calls.length, 0); g.run(1.4); await tick(); assert.deepEqual(g.farm.calls, [['catch', 'cow']]);
+  assert.equal(g.farm.calls.length, 0); g.run(1.4); await g.settle(); assert.deepEqual(g.farm.calls, [['catch', 'cow']]);
   g.run(0.05); assert.ok(G.herd.led); assert.ok(Math.hypot(G.herd.led.x - at[0], G.herd.led.z - at[1]) < 0.5, 'where it stood: ' + [G.herd.led.x, G.herd.led.z, ...at, G.hero.x, G.hero.z]);
   assert.ok(!G.world.ents.includes(c)); assert.equal(G.char.xp, xp); assert.equal(G.char.kills, kills); assert.equal(G.corpses.length, 0);
-  assert.ok(!G.char.bag.slots.some(s => s?.id === 'livestock_lead')); assert.equal(g.prompt(), null, 'one at a time');
+  assert.ok(!G.char.bag.slots.some(s => s?.id === 'livestock_lead')); assert.ok(G.log.some(l => /on the lead and walks behind you/.test(l.msg))); assert.equal(G.log.filter(l => /lead/i.test(l.msg) && l.kind === 'warn').length, 0); assert.equal(g.prompt(), null, 'one at a time');
   assert.ok(!G.world.ents.some(o => o.id === G.herd.led.id), 'no fighter, no target');
   G.hero.x += 40; G.herd.led = null; g.run(1); const back = () => G.world.ents.some(o => o.alive && o.spawn?.m === c.spawn.m); assert.ok(!back()); g.run(50); G.hero.x -= 20; g.run(2); assert.ok(back(), 'back after a while');
 });
 test('a refusal leaves the animal where it was; stepping away or a fight breaks it off', async () => {
-  const g = await game(), { G } = g; g.beside('cow'); g.give('livestock_lead', 2); G.r = () => 0.99; g.run(0.3); g.farm.last = G.farmNow();
-  let it = g.prompt(); G.interact(it.id); g.run(1.5); await tick(); assert.ok(it.ent.alive && G.world.ents.includes(it.ent)); g.run(0.1); assert.equal(G.herd.led, null); assert.equal(G.herd.catching, null);
-  g.farm.last = -1e15; g.run(1); it = g.prompt(); G.interact(it.id); g.run(0.5); G.hero.x += 0.6; g.run(1.5); await tick(); assert.equal(g.farm.calls.length, 1); assert.equal(G.herd.catching, null);
-  it = g.prompt(); if (it) { G.interact(it.id); g.run(0.3); C.dealDamage(G.world, G.hero, it.ent, 1, { school: 'physical', direct: true }); g.run(2); await tick(); assert.equal(g.farm.calls.length, 1); }
+  const g = await game(), { G } = g; g.beside('cow'); g.give('livestock_lead', 2); G.r = () => 0.99; g.run(0.3); g.farm.refuseCatch(); let warned = 0; const len = () => G.log.filter(l => /wary of you/.test(l.msg)).length;
+  let it = g.prompt(); G.interact(it.id); g.run(1.5); await g.settle(); warned = len(); assert.equal(warned, 1, 'said why, once'); assert.ok(it.ent.alive && G.world.ents.includes(it.ent)); g.run(0.1); assert.equal(G.herd.led, null); assert.equal(G.herd.catching, null);
+  g.farm.allowCatch(); g.run(1); it = g.prompt(); G.interact(it.id); g.run(0.5); G.hero.x += 0.6; g.run(1.5); await g.settle(); assert.equal(g.farm.calls.length, 1); assert.equal(G.herd.catching, null);
+  it = g.prompt(); if (it) { G.interact(it.id); g.run(0.3); C.dealDamage(G.world, G.hero, it.ent, 1, { school: 'physical', direct: true }); g.run(2); await g.settle(); assert.equal(g.farm.calls.length, 1); }
 });
 test('a sheep may shy once, never twice; going slowly or hay in the bag makes it rarer', async () => {
   assert.ok(L.shyChance('sheep', { pace: 6 }) > L.shyChance('sheep', { pace: 0 })); assert.ok(L.shyChance('sheep', { pace: 6, hay: true }) < L.shyChance('sheep', { pace: 6 }));
   assert.equal(L.shyChance('sheep', { pace: 0, hay: true }), 0); assert.equal(L.shyChance('cow', { pace: 6, shied: true }), 0); assert.ok(L.shyChance('sheep', { pace: 6 }) < 0.5);
   const g = await game(), { G } = g; g.beside('sheep'); g.give('livestock_lead'); G.r = () => 0; G.herd.pace = 6; const it = g.prompt(), e = it.ent; G.interact(it.id); g.run(1.9);
   assert.equal(g.farm.calls.length, 0); assert.ok(e.shied); const d = far(e, G.hero); assert.ok(d > 3 && d < 9, 'a few steps: ' + d); g.run(1); assert.ok(L.isCalm(G.world, e));
-  G.hero.x = e.x + 1.5; G.hero.z = e.z; g.run(0.1); const again = G.interactables().find(o => o.ent === e); assert.ok(again); G.interact(again.id); g.run(1.5); await tick(); assert.equal(g.farm.calls.length, 1);
+  G.hero.x = e.x + 1.5; G.hero.z = e.z; g.run(0.1); const again = G.interactables().find(o => o.ent === e); assert.ok(again); G.interact(again.id); g.run(1.5); await g.settle(); assert.equal(g.farm.calls.length, 1);
 });
 
 // Walk a hero round on a map; the animal must stay out of the walls, go nose first, and keep up.
@@ -91,13 +106,13 @@ test('it grazes on grass when you stop, not on stone, and moves off you when you
 test('through every door: fields, towns, shops, the studio; it waits outside a dungeon and a duel; the Cart Golem comes too', async () => {
   const g = await game('wrangler'), { G } = g; await lead(g, 'cow'); assert.ok(G.herd.led);
   const cart = () => { const w = G.world; if (!G.pet()) { G.hero.resource = G.hero.maxResource; G.hero.res.cur = G.hero.res.max; C.summon(w, G.hero, 'cart_golem', true); } return G.pet(); };
-  const here = why => { g.run(0.1); assert.ok(G.herd.led, why); assert.equal(G.herd.led.id, 'led1'); assert.ok(far(G.herd.led, G.hero) < 4, `${why}: ${far(G.herd.led, G.hero).toFixed(1)} m`); assert.ok(G.world.canStand(G.herd.led.x, G.herd.led.z), why + ': stands free'); };
+  const here = why => { g.run(0.1); assert.ok(G.herd.led, why); assert.equal(G.herd.led.id, G.farm.animals[0].id); assert.ok(far(G.herd.led, G.hero) < 4, `${why}: ${far(G.herd.led, G.hero).toFixed(1)} m`); assert.ok(G.world.canStand(G.herd.led.x, G.herd.led.z), why + ': stands free'); };
   G.enter('field', { zone: 'furrowfield' }); here('the field'); G.enter('field', { zone: 'millbrook_downs' }); here('the next field'); G.enter('town', { from: 'field' }); here('town'); if (G.store) { G.enter('shop'); here('the shop'); }
   G.home ||= { id: 'x', city: 'brindlemarket' }; G.enter('loft'); here('the studio'); G.enter('town'); here('town again');
-  g.farm.publish(); G.enter('dungeon', { dungeon: 'dun_root_cellar' }); g.run(0.1); assert.equal(G.herd.led, null); assert.ok(G.herd.away); G.leaveDungeon(); here('out of the dungeon');
+  G.enter('dungeon', { dungeon: 'dun_root_cellar' }); g.run(0.1); assert.equal(G.herd.led, null); assert.ok(G.herd.away); G.leaveDungeon(); here('out of the dungeon');
   G.enter('duel'); g.run(0.1); assert.equal(G.herd.led, null); G.enter('town', { from: 'duel' }); here('after the duel');
   let p = null; try { p = cart(); } catch { } if (p) { G.enter('field', { zone: 'furrowfield' }); here('with the cart'); assert.ok(G.pet(), 'the pet is still there'); }
-  G.farm = undefined; g.run(0.1); assert.equal(G.herd.led, null); g.farm.publish(); here('after a login');
+  G.farm = null; g.run(0.1); assert.equal(G.herd.led, null); await g.farm.load(); here('after a login');
 });
 test('in town it follows a walk through the streets without entering a wall; if you die it is still yours', async () => {
   const g = await game(), { G } = g; await lead(g, 'sheep'); G.enter('town', { from: 'field' }); g.run(0.2);
@@ -148,19 +163,37 @@ test('through the gate, over to somebody with feed, and out of the way of somebo
   }
 });
 
-// the yard mode itself is js/yard.js; here its name and an open floor are enough
-const inYard = g => { const { G } = g, lay = yardLayout(g.farm.grid); G.mode = 'yard'; G.stream = null; G.zone = null; G.world.entities.length = 0; G.world.entities.push(G.hero); G.world.canStand = (x, z) => Math.abs(x) < lay.w / 2 && Math.abs(z) < lay.d / 2; [G.hero.x, G.hero.z] = lay.spawn; g.run(0.1); return lay; };
+// the yard itself: its plan from js/yard.js, entered as the game does
+const inYard = g => { const { G } = g; if (G.mode !== 'yard') G.enter('yard'); assert.equal(G.mode, 'yard'); g.run(0.1); assert.deepEqual(G.yard.grid, G.farm.yard.grid); return G.yard.layout; };
 test('housing: a name in the box or a default one, in through the gate; a full pasture says so', async () => {
-  const g = await game('butcher', { grid: [12, 12] }), { G } = g; await lead(g, 'cow'); const lay = inYard(g); assert.ok(G.herd.led); [G.hero.x, G.hero.z] = [lay.gate[0] - 1.2, lay.gate[1]]; g.run(0.5);
-  assert.equal(g.prompt()?.what, 'house'); let asked; G.herd.ask = a => { asked = a; return Promise.resolve('  Sir <b>Loin</b>  of the Whole Long Name '); }; G.interact('stock:gate'); await tick(); await tick();
-  assert.ok(L.NAMES.cow.includes(asked.name)); const a = G.farm.animals[0]; assert.equal(a.state, 'yard'); assert.ok(a.name.startsWith('Sir bLoin/b') && a.name.length <= FARM.nameMax && !/[<>]/.test(a.name), a.name); g.run(0.1); assert.equal(G.herd.led, null); assert.equal(G.herd.pen.agents.length, 1); g.run(12); assert.ok(!G.herd.pen.agents[0].entering);
-  g.farm.house('sheep', 'Lint'); g.farm.animals.push({ id: 'x9', kind: 'sheep', name: null, state: 'led' }); g.farm.publish(); g.run(0.1); assert.equal(G.interactables().find(o => o.id === 'stock:gate').what, 'full'); assert.equal(G.farm.animals.length, 3);
-  assert.equal(L.defaultName({ id: 'q', kind: 'sheep' }), L.defaultName({ id: 'q', kind: 'sheep' })); assert.notEqual(L.defaultName({ id: 'q', kind: 'sheep' }, [L.defaultName({ id: 'q', kind: 'sheep' })]), L.defaultName({ id: 'q', kind: 'sheep' })); for (const n of [...L.NAMES.cow, ...L.NAMES.sheep]) assert.ok(n.length <= FARM.nameMax, n);
+  const g = await game(), { G } = g; await lead(g, 'cow'); const lay = inYard(g); assert.ok(G.herd.led); assert.equal(lay.cap.animals, 1, 'the studio has room for one'); [G.hero.x, G.hero.z] = [lay.gate[0] - 1.2, lay.gate[1]]; g.run(0.5);
+  assert.equal(g.prompt()?.what, 'house'); assert.equal(g.prompt().label, 'Let the cow into the pasture'); let asked; G.herd.ask = a => { asked = a; return Promise.resolve('  Sir <b>Loïn</b>, of the Whole Long Name '); }; G.interact('stock:gate'); await g.settle();
+  assert.ok(L.NAMES.cow.includes(asked.name), 'a fun name is offered: ' + asked.name); const a = G.farm.animals[0]; assert.equal(a.state, 'yard'); assert.ok(a.name.startsWith('Sir bLoinb of') && a.name.length <= FARM.nameMax, a.name); g.run(0.1); assert.equal(G.herd.led, null); assert.equal(G.herd.pen.agents.length, 1); g.run(12); assert.ok(!G.herd.pen.agents[0].entering);
+  await lead(g, 'sheep'); g.run(0.1); const gate = G.interactables().find(o => o.id === 'stock:gate'); assert.equal(gate.what, 'full'); G.herd.use(gate); assert.ok(G.log.some(l => /pasture is full/.test(l.msg)));
+  assert.equal((await G.herd.release(G.farm.animals.find(a => a.state === 'led').id)).ok, true); g.run(0.1); assert.equal(G.herd.led, null);
+});
+test('every name it can offer is one the server takes', async () => {
+  for (const k of ['cow', 'sheep']) for (const n of L.NAMES[k]) { assert.ok(n.length <= FARM.nameMax, n); assert.equal(L.cleanName(n), n); assert.match(n, /^[A-Za-z0-9 '.!-]+$/); }
+  assert.equal(L.defaultName({ id: 7, kind: 'sheep' }), L.defaultName({ id: 7, kind: 'sheep' })); assert.notEqual(L.defaultName({ id: 7, kind: 'sheep' }, [L.defaultName({ id: 7, kind: 'sheep' })]), L.defaultName({ id: 7, kind: 'sheep' }));
+  const g = await game(), id = await house(g, 'cow', 'Clover'); for (const n of L.NAMES.cow) { await g.skip(2000); const r = await g.G.herd.rename(id, n); assert.ok(r.ok, n + ': ' + r.reason); assert.equal(g.G.farm.animals[0].name, n); } assert.equal((await g.G.herd.rename(id, '!!<>')).ok, true); assert.equal((await g.G.herd.rename(id, '<>')).ok, false);
 });
 test('hungry, ready, content: by the clock, with the prompt and the work that go with each', async () => {
-  const g = await game('butcher', { grid: [12, 12] }), { G } = g; const cow = g.farm.house('cow', 'Clover'), HOUR = 36e5; inYard(g); g.run(0.2); const me = () => { const p = G.herd.pen.agents[0]; [G.hero.x, G.hero.z] = [p.x, p.z + 1]; return G.interactables().find(o => o.animal === cow); }, mood = () => L.moodOf(G.farm.animals[0], G.farmNow());
+  const g = await game(), { G } = g, cow = await house(g, 'cow', 'Clover'); inYard(g); g.run(0.2);
+  const me = () => { g.run(0.05); const p = G.herd.pen.agents[0], c = Math.cos(p.face), s = Math.sin(p.face), k = [1, -1].find(k => G.world.canStand(p.x + c * k, p.z - s * k)) || 1; [G.hero.x, G.hero.z] = [p.x + c * k, p.z - s * k]; return G.interactables().find(o => o.animal === cow); }, mood = () => L.moodOf(G.farm.animals[0], G.farmNow()), has = id => G.char.bag.slots.reduce((n, s) => n + (s?.id === id ? s.qty || 1 : 0), 0);
   assert.equal(mood().key, 'content'); assert.match(mood().text, /milk in 4 h/); assert.equal(me().what, 'card'); let carded = 0; G.herd.card = () => carded++; G.interact(me().id); assert.equal(carded, 1);
-  g.farm.t += 4 * HOUR; assert.equal(mood().key, 'ready'); assert.match(me().label, /Milk Clover/); G.interact(me().id); assert.ok(G.herd.work); G.hero.x += 1; g.run(0.1); assert.equal(G.herd.work, null, 'walking off stops it'); G.interact(me().id); g.run(2); await tick(); assert.equal(g.farm.calls.at(-1)[0], 'collect'); assert.equal(mood().key, 'content'); assert.ok(G.fx.some(f => f.type === 'stock' && f.phase === 'milk'));
-  g.farm.t += 30 * HOUR; assert.equal(mood().key, 'ready', 'what it made before it went hungry is kept'); G.interact(me().id); g.run(2); await tick(); assert.equal(mood().key, 'hungry'); assert.equal(me().what, 'card'); g.give(I.matOf('root', 1)); assert.equal(me().what, 'feed'); g.give('hay_bale'); G.interact(me().id); g.run(1.2); await tick(); assert.deepEqual(g.farm.calls.at(-1), ['feed', cow, 'hay_bale']); assert.equal(mood().key, 'content');
-  await G.herd.rename(cow, 'Colby'); assert.equal(G.farm.animals[0].name, 'Colby'); g.farm.grid = [8, 8]; g.farm.animals[0].slot = 1; g.farm.publish(); g.run(0.1); assert.equal(mood().key, 'resting'); assert.equal(G.herd.pen.agents.length, 0); await G.herd.release(cow); assert.equal(G.farm.animals.length, 0);
+  await g.skip(4 * HOUR); assert.equal(mood().key, 'ready'); assert.match(me().label, /Milk Clover/); G.interact(me().id); assert.ok(G.herd.work); G.hero.x += 1; g.run(0.1); assert.equal(G.herd.work, null, 'walking off stops it');
+  G.interact(me().id); g.run(2); await g.settle(); assert.deepEqual(g.farm.calls.at(-1), ['collect', cow]); assert.equal(mood().key, 'content'); const milk = has('farm_milk'); assert.ok(milk >= 1 && milk <= 2, 'milk in the bag: ' + milk); assert.ok(G.log.some(l => /^\d Fresh Milk|^\d .*Milk/.test(l.msg)), 'and a line about it'); assert.ok(G.fx.some(f => f.type === 'stock' && f.phase === 'milk'));
+  await g.skip(30 * HOUR); assert.equal(mood().key, 'ready', 'what it made before it went hungry is kept'); G.interact(me().id); g.run(2); await g.settle(); assert.equal(mood().key, 'hungry'); assert.equal(me().what, 'card'); assert.equal(G.herd.begin(cow, 'feed'), false);
+  g.give('hay_bale'); assert.equal(me().what, 'feed'); G.interact(me().id); g.run(1.2); await g.settle(); assert.deepEqual(g.farm.calls.at(-1), ['feed', cow, 'hay_bale']); assert.equal(has('hay_bale'), 0); assert.equal(mood().key, 'content'); assert.ok(G.log.some(l => /Clover eats/.test(l.msg)));
+  G.char.bag.slots.forEach((s, i, b) => { b[i] ||= I.makeMat('iron_rebar', 20); }); await g.skip(5 * HOUR); const before = has('farm_milk'); G.interact(me().id); g.run(2); await g.settle(); assert.ok(has('farm_milk') >= before);
+  await G.herd.release(cow); assert.equal(G.farm.animals.length, 0); g.run(0.1); assert.equal(G.herd.pen.agents.length, 0);
+});
+test('shearing: the wool comes in, the sheep looks shorn until it is back', async () => {
+  const g = await game(), { G } = g, id = await house(g, 'sheep', 'Lint'); inYard(g); g.run(0.2); assert.equal(typeof id, 'number'); assert.equal(G.herd.isShorn(G.farm.animals[0]), false);
+  await g.skip(6 * HOUR); assert.ok(G.herd.begin(id, 'collect')); g.run(2); await g.settle(); assert.ok(G.char.bag.slots.some(s => s?.id === 'farm_wool')); assert.ok(G.herd.isShorn(G.farm.animals[0]));
+  await g.skip(6 * HOUR); g.run(0.1); assert.equal(G.herd.isShorn(G.farm.animals[0]), false);
+});
+test('a smaller yard: the one without room rests and is not in the pasture', async () => {
+  const g = await game(), { G } = g; await house(g, 'cow', 'Colby'); g.farm.animals.push({ ...g.farm.animals[0], id: 99999, name: 'Pat', slot: 1 }); inYard(g); await g.farm.load(); g.run(0.1);
+  const pat = G.farm.animals.find(a => a.name === 'Pat'); assert.ok(pat.resting); assert.equal(L.moodOf(pat, G.farmNow()).key, 'resting'); assert.equal(G.herd.pen.agents.length, 1);
 });

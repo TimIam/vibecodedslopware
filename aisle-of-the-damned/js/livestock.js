@@ -20,6 +20,7 @@ import { FARM, animalState, isFeed, freeSlot, yardCap, yardLayout, inYard } from
 import { LIVESTOCK } from './world.js';
 import { PLAZA_R } from './scale.js';
 import { RESPAWN } from './camps.js';
+import { knows as knowsProf } from './crafting.js';
 import * as F from './fight.js';
 
 // metres from where it stands to its nose and its tail, half its width; gap: how far behind you it stops
@@ -28,7 +29,7 @@ export const BODY = {
   sheep: { nose: 0.65, tail: 0.55, r: 0.32, gap: 1.8, walk: 1.1 },
 };
 export const NAMES = {
-  cow: ['Buttercup', 'Two Percent', 'Clover', 'Marge', 'Skim', 'Gouda', 'Moolissa', 'Half-and-Half', 'Brisket, No Relation', 'Bessmer', 'Pat', 'Curdella', 'Dairy Godmother', 'Checkout', 'Colby', 'Full Fat'],
+  cow: ['Buttercup', 'Two Percent', 'Clover', 'Marge', 'Skim', 'Gouda', 'Moolissa', 'Half-and-Half', 'Brisket No Relation', 'Bessmer', 'Pat', 'Curdella', 'Dairy Godmother', 'Checkout', 'Colby', 'Full Fat'],
   sheep: ['Receipt', 'Baa-rcode', 'Fleece Navidad', 'Lint', 'Dolly Two', 'Ramsay', 'Coupon', 'Mutton Jeff', 'Tumble Dry', 'Woolma', 'Itemised', 'Cardigan', 'Shear Khan', 'Ewegene', 'Loose Change', 'Void Slip'],
 };
 export const CATCH = { secs: 1.3, step: 0.35, shy: { cow: 0.15, sheep: 0.45 }, calmPace: 2.2, slowed: 0.35, hay: 0.2, skitter: { cow: 0.7, sheep: 1.0 } };
@@ -44,7 +45,10 @@ export function defaultName(animal, taken = []) {
   for (let i = 0; i < L.length; i++) { const n = L[(at + i) % L.length]; if (n.length <= FARM.nameMax && !used.has(n)) return n; }
   return FARM.animals[animal.kind].name.slice(0, FARM.nameMax);
 }
-export const cleanName = s => String(s ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, FARM.nameMax);
+// what the server takes for a name (farm_house, farm_rename): letters without their accents, numbers, ' . ! - and spaces
+export const cleanName = s => String(s ?? '').normalize('NFD').replace(/\u2019/g, "'").replace(/[^A-Za-z0-9 '.!-]/g, '').replace(/\s+/g, ' ').trim().slice(0, FARM.nameMax);
+/** The name somebody gave it, or null: until then the server calls it by its kind ('Dairy Cow'). */
+export const givenName = a => (a.name && a.name !== FARM.animals[a.kind].name ? a.name : null);
 /** A cow or a sheep that would let you: unhurt, minding nobody, not running. */
 export const isCalm = (w, e) => !!(e?.alive && e.def?.livestock && e.autoTarget == null && !e.bolt && !e.evading && !e.casting && e.hp >= e.maxHp && !F.isCCd(w, e));
 /** The chance it skips away first. pace: how fast you have been moving, m/s. One that has shied once will not again. */
@@ -189,7 +193,7 @@ export function createPen(layout, r = Math.random, posts = []) {
     if (!a.entering && !inside(E1, B.r, margin < 0.05 ? 0.03 : 0.12)) return false;
     if (capGap(...E1, tx - TROUGH.half, tz, tx + TROUGH.half, tz) < B.r + TROUGH.r) return false;
     for (const p of posts) if (capGap(...E1, p.x, p.z, p.x, p.z) < B.r + p.r + 0.03) return false;
-    for (const o of agents) { if (o === a) continue; ends(o.kind, o.x, o.z, o.face, E2); if (capGap(...E1, ...E2) < B.r + BODY[o.kind].r + margin) return false; }
+    for (const o of agents) { if (o === a) continue; ends(o.kind, o.x, o.z, o.face, E2); if (capGap(...E1, ...E2) < B.r + BODY[o.kind].r + margin + (margin > 0.05 ? 0.15 : 0)) return false; }      // room for a head to swing
     return true;
   }
   pen.valid = valid;
@@ -199,7 +203,7 @@ export function createPen(layout, r = Math.random, posts = []) {
     for (let i = 0; i < tries; i++) {
       const x = P.x + (r() * 2 - 1) * (P.hw - 0.9), z = P.z + (r() * 2 - 1) * (P.hd - 0.9), d = Math.hypot(x - a.x, z - a.z), f = d > 0.5 ? Math.atan2(x - a.x, z - a.z) : r() * 6.28;
       if (off && (Math.hypot(x - off.x, z - off.z) < BODY[a.kind].nose + 1 || i < tries / 2 && (x - a.x) * (off.x - a.x) + (z - a.z) * (off.z - a.z) > 0)) continue;
-      if (d > 1 && (i > tries / 2 || !byGate(x, z)) && valid(a, x, z, f, 0.2)) return [x, z];
+      if (d > 1 && (i > tries / 2 || !byGate(x, z)) && valid(a, x, z, f, i < tries / 2 ? 0.45 : 0.15)) return [x, z];
     }
     return null;
   }
@@ -244,7 +248,7 @@ export function createPen(layout, r = Math.random, posts = []) {
     const want = a.entering ? straight : heading(a, straight, (x, z, f) => valid(a, x, z, f) && (a.state === 'come' || offHero(a, x, z, f))), off = wrap(want - a.face), k = 1.9 * dt;
     const face = wrap(a.face + clamp(off, -k, k)), v = Math.abs(off) > 0.8 ? (d < 1.6 ? 0.06 : 0.4) : Math.min(top, 0.35 + d);
     a.v += clamp(v - a.v, -4 * dt, 2.2 * dt);
-    const m = a.blocked > 0.25 || a.back > 0 ? 0.015 : 0.08;               // in a tight place it squeezes by
+    const m = a.blocked > 0.25 || a.back > 0 || (a.squeeze || 0) > 0 ? 0.015 : 0.08;               // in a tight place it squeezes by
     if (a.back > 0) {                                                      // its nose against the fence: a few steps backward, coming round
       a.back -= dt; const s = 0.45 * dt, x = a.x - Math.sin(a.face) * s, z = a.z - Math.cos(a.face) * s;
       if (valid(a, x, z, a.face, m)) { a.x = x; a.z = z; a.blocked = 0; } else a.back = 0;
@@ -263,7 +267,7 @@ export function createPen(layout, r = Math.random, posts = []) {
   }
   function trough(a) {
     const B = BODY[a.kind];
-    for (const s of r() < 0.5 ? [0.45, -0.45] : [-0.45, 0.45]) {            // from the front, one at each end
+    for (const s of r() < 0.5 ? [0.58, -0.58] : [-0.58, 0.58]) {            // from the front, one at each end
       const x = tx + s, z = tz + TROUGH.r + B.nose + 0.02;
       if (!agents.some(o => o !== a && o.state === 'drink' && Math.hypot(o.goal?.[0] - x, o.goal?.[1] - z) < 0.6) && valid(a, x, z, Math.PI, 0.1)) return [x, z];
     }
@@ -284,6 +288,7 @@ export function createPen(layout, r = Math.random, posts = []) {
     const atFence = hero && Math.abs(hero.x - P.x) < P.hw + 3.2 && Math.abs(hero.z - P.z) < P.hd + 3.2, entering = agents.some(a => a.entering);
     let comers = 0; for (const a of agents) if (a.state === 'come') comers++;
     for (const a of agents) {
+      if (a.squeeze > 0) a.squeeze -= dt;
       const st = a.data && animalState(a.data, now), wants = !!st?.hungry;
       a.drink += ((a.state === 'drink' && !a.goal ? 1 : 0) - a.drink) * Math.min(1, dt * 3);
       const lying = a.state === 'sleep' && !a.goal && !a.hold; a.down = clamp(a.down + (lying ? dt / 1.6 : -dt / 1.1), 0, 1);
@@ -298,7 +303,7 @@ export function createPen(layout, r = Math.random, posts = []) {
       if (entering && !a.goal && byGate(a.x, a.z)) { a.goal = spot(a); a.state = 'walk'; }
       // somebody stands in its way: it gives way
       if (hero && a.state !== 'come' && !a.goal && !(a.down > 0)) {
-        ends(a.kind, a.x, a.z, a.face, E1); if (capGap(...E1, hero.x, hero.z, hero.x, hero.z) < BODY[a.kind].r + 0.18) { a.crowd = (a.crowd || 0) + dt; if (a.crowd > 0.4) { a.crowd = 0; a.goal = away(a, hero); a.state = 'walk'; } } else a.crowd = 0;
+        ends(a.kind, a.x, a.z, a.face, E1); if (capGap(...E1, hero.x, hero.z, hero.x, hero.z) < BODY[a.kind].r + 0.18) { a.crowd = (a.crowd || 0) + dt; if (a.crowd > 0.4) { a.crowd = 0; a.goal = away(a, hero); a.state = 'walk'; a.squeeze = 4; } } else a.crowd = 0;
       }
       if (feed && atFence && a.state !== 'come' && comers < 4 && (wants || pen.t - a.seen > 45) && (a.askT = (a.askT || 0) - dt) <= 0) {
         a.askT = 0.6 + r() * 0.5; const g = toHero(a, hero); if (g) { a.goal = g; a.state = 'come'; a.t = 9 + r() * 5; a.graze = false; a.at = [hero.x, hero.z]; comers++; }
@@ -340,7 +345,7 @@ export function createHerd(G, { say = () => {} } = {}) {
   const call = (...a) => (G.farmCall ? Promise.resolve(G.farmCall(...a)).catch(() => ({ ok: false })) : Promise.resolve({ ok: false }));
   const now = () => (G.farmNow ? G.farmNow() : Date.now());
   const fx = (phase, o) => { G.fx?.push({ type: 'stock', phase, x: o.x, z: o.z, kind: o.kind, id: o.id, t: G.time }); };
-  const knows = () => G.char?.prof?.secondary?.farming != null;
+  const knows = () => !!G.char && knowsProf(G.char.prof, 'farming');
   const owned = () => G.farm?.animals || [];
   const ledOne = () => owned().find(a => a.state === 'led') || null;
   const has = id => (G.char?.bag?.slots || []).some(s => s?.id === id);
@@ -351,7 +356,7 @@ export function createHerd(G, { say = () => {} } = {}) {
   let shorn = {}; try { shorn = JSON.parse(localStorage.getItem('aotd_shorn')) || {}; } catch { }
   const keepShorn = () => { try { localStorage.setItem('aotd_shorn', JSON.stringify(shorn)); } catch { } };
   herd.isShorn = a => a.kind === 'sheep' && a.state === 'yard' && a.ready_at > now() && (!!shorn[a.id] || a.ready_at - FARM.animals.sheep.hours * 36e5 > a.fed_until - FARM.feedHours * 36e5 + 2000);
-  const nameOf = a => a.name || (a.kind === 'cow' ? 'the cow' : 'the sheep');
+  const nameOf = a => givenName(a) || (a.kind === 'cow' ? 'the cow' : 'the sheep');
   Object.assign(herd, { ledOne, now, nameOf, feed: () => feedIn(G.char?.bag) });
   /** Is somebody standing within r of here? */
   function busy(x, z, r) {
@@ -466,14 +471,14 @@ export function createHerd(G, { say = () => {} } = {}) {
     if ((k.t += dt) < (k.what === 'feed' ? 0.8 : WORK_SECS)) return;
     k.sent = true; const mine = owned().find(a => a.id === k.id);
     (k.what === 'feed' ? call('feed', k.id, k.item) : call('collect', k.id)).then(r => { if (herd.work === k) herd.work = null; if (!r?.ok) return;
-      if (k.what === 'feed') say(`${nameOf(mine)} eats, and approves.`, 'loot'); else if (k.kind === 'sheep') { shorn = Object.fromEntries(Object.entries(shorn).filter(([id]) => owned().some(a => a.id === id))); shorn[k.id] = 1; keepShorn(); }
+      if (k.what === 'feed') say(`${nameOf(mine)} eats, and approves.`, 'loot'); else if (k.kind === 'sheep') { shorn = Object.fromEntries(Object.entries(shorn).filter(([id]) => owned().some(a => String(a.id) === id))); shorn[k.id] = 1; keepShorn(); }
       fx(k.what === 'feed' ? 'fed' : 'got', { ...(herd.pen?.agents.find(o => o.id === k.id) || h), kind: k.kind, id: k.id }); });
   }
   /** Let the one on the lead into the pasture. name: null for a default. */
   herd.house = async name => {
     const a = ledOne(); if (!a || waiting) return { ok: false };
     waiting = true; const f = herd.led;
-    const r = await call('house', a.id, cleanName(name) || a.name || defaultName(a, owned().map(o => o.name)));
+    const r = await call('house', a.id, cleanName(name) || givenName(a) || defaultName(a, owned().map(o => o.name)));
     waiting = false;
     if (r?.ok && f) { from = { [a.id]: { x: f.x, z: f.z, face: f.face } }; fx('home', { ...f }); say(`${nameOf(owned().find(o => o.id === a.id) || a)} is home.`, 'loot'); }
     return r || { ok: false };
@@ -507,7 +512,7 @@ export function createHerd(G, { say = () => {} } = {}) {
     if (it.what === 'full') { say('The pasture is full. A bigger building has a bigger yard; or let one go on the farm page.', 'warn'); return true; }
     if (it.what === 'house') {
       const a = ledOne(); if (!a) return false;
-      if (herd.ask) Promise.resolve(herd.ask({ ...a, name: a.name || defaultName(a, owned().map(o => o.name)) })).then(n => { if (n != null) herd.house(n); }); else herd.house(null);
+      if (herd.ask) Promise.resolve(herd.ask({ ...a, name: givenName(a) || defaultName(a, owned().map(o => o.name)) })).then(n => { if (n != null) herd.house(n); }); else herd.house(null);
       return true;
     }
     if (it.what === 'collect' || it.what === 'feed') return herd.begin(it.animal, it.what);
