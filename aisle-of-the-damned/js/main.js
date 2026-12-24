@@ -54,6 +54,7 @@ import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
+import { createStockView } from './livestock-view.js';
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
@@ -149,12 +150,13 @@ const extras = new Map();    // ground loot, chests, nodes, corpses ...
 const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
 const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
-const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
+const FOLKV = createFolkView({ scene });
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
 const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
+const STOCKV = createStockView({ scene, G, objs, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective), confirm: (...a) => confirmBox(...a) });   // cows and sheep on leads and in the yard (js/livestock.js)
 const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
 Net.setTagSource(() => SOC.syndicate?.tag);
 UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
@@ -547,6 +549,7 @@ function syncLabels() {
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
       if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
+      if (it.quiet) continue;      // the prompt says it
       if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
       if (it.figure) {
         const near = Math.hypot(it.x-G.hero.x, it.z-G.hero.z);
@@ -2022,6 +2025,7 @@ function render(dt, live = false) {
   if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
+  STOCKV.sync(dt);
   JOBSV.sync(dt);
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
