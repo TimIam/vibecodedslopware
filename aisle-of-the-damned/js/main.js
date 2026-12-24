@@ -27,7 +27,8 @@ import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
-import { pickQuestTarget, resolvePin } from './questnav.js';
+import { resolvePin } from './questnav.js';
+import { attachAutoRun, pickFor, turnToward } from './autorun.js';   // a click on the quest arrow runs there
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
 import { localChart } from './ui-local-map.js';
@@ -53,12 +54,14 @@ import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on 
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
+import * as UIGoods from './ui-goods.js';   // the words on farm goods and wood, supplies and dishes in groups
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import { initWildView, WILD_KINDS } from './wild-view.js';
 import { NODE_LOOK } from './wild.js';
+import { hasGood, groundGood } from './farm-goods.js';
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
 import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
@@ -385,7 +388,7 @@ function syncEntities(dt) {
       o.userData.look = G.char.equip;
       o.userData.legendBag = G.hasLegendary('leg_bag_holding_on');
     }
-    else if (it.o) o.userData.look = it.o.look || null;      // another player: the look they sent (none from an old client = the class kit)
+    else if (it.o) { o.userData.look = it.o.look || null; o.userData.chopping = it.o.chopping || null; }      // another player: the look they sent (none from an old client = the class kit)
     else if (e?.kind === 'rival') o.userData.look = e.look || null;
     else if (e && (e.kind === 'ally' || e.kind === 'bot')) o.userData.look = wornBy(e);   // a group member's real kit, the duel bot's for its level
     if (e) {
@@ -412,7 +415,7 @@ function syncEntities(dt) {
   for (const g of G.ground) keep('g' + g.id, () => {
     const grp = new THREE.Group();
     const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
-    grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom lies there as itself, not in a sack
+    grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : g.item.type === 'mat' && hasGood(g.item.id) ? warmed(groundGood(g.item.id)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom or a potato lies there as itself, not in a sack
     grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
@@ -499,6 +502,7 @@ function camFollow(dt, snap) {
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
+  autoTurn(dt);
   RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
   FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
@@ -1051,7 +1055,8 @@ function townMark(zone) {
 // Points to pickQuestTarget's pick (js/questnav.js): rotates with the camera (up is up the screen), turns green
 // when you are walking toward it and red when it is behind you, shows the name and the distance in metres.
 // The x and J (rebindable) hide it; Settings > Interface has the same switch.
-const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, on: true, h: '' };
+// A click on the card runs the hero there (js/autorun.js).
+const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, ctx: null, on: true, h: '' };
 function questCtx(pin) {
   const zone = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? G.zoneId : null;
   if (!zone || !G.char) return null;
@@ -1075,13 +1080,15 @@ function questCtx(pin) {
 function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
   const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
-  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(pin); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
+  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = QA.ctx = questCtx(pin); QA.target = pickFor(c, AUTO.goal || G.hero, AUTO.quest); } catch (e) { console.error(e); QA.target = QA.ctx = null; } }
   const jobs = G.mode === 'dungeon';                          // the jobs of a dungeon have their own way finding (js/dungeon-quests-run.js)
   const t = !QA.on ? null : jobs ? G.dq.target() : (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
   if (jobs) pin = null;
   QA.el.classList.toggle('pinned', !!pin);
   QA.el.dataset.quest = t?.questId || '';
+  QA.el.classList.toggle('running', AUTO.on);
+  QA.go.disabled = !t || t.kind === 'hint';
   if (t?.kind === 'hint') {
     QA.el.classList.remove('waiting');
     QA.h = '';
@@ -1100,7 +1107,7 @@ function questArrow(pin) {
   const what = t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
   const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
   QA.el.classList.toggle('waiting', !!wait);
-  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait].join('|');
+  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait,AUTO.on].join('|');
   if (QA.h === h) return;
   QA.h = h;
   QA.el.dataset.tone = tone; QA.el.dataset.kind = t.kind;
@@ -1108,10 +1115,43 @@ function questArrow(pin) {
   const route = t.via ? ' · road to '+(t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to) : '';
   QA.el.querySelector('.qa-sub').textContent = (pin ? 'Pinned · ' : '') + t.quest + (route || ' · '+what.toLowerCase());
   QA.el.querySelector('.qa-dist').textContent = wait || (d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here');
+  const tip = AUTO.on ? 'Running there. Click to stop.' : 'Click to run there';
+  if (QA.go.title !== tip) QA.go.title = tip;
+  QA.go.setAttribute('aria-label', (AUTO.on ? 'Stop running to ' : 'Run to ') + t.label);
+  QA.go.setAttribute('aria-pressed', AUTO.on);
 }
+// What the arrow points at for the auto-run; undefined until the card knows the place it is in.
+function autoTarget(from, quest) {
+  if (!QA.on || G.pvp?.active) return null;
+  if (G.mode === 'dungeon') { const t = G.dq.target(); return t && { ...t, x: t.gx, z: t.gz, spot: t.kind === 'explore' ? 'room' : 'job' }; }
+  if (G.mode !== 'field' && G.mode !== 'town') return null;
+  if (QA.ctx?.zone !== (G.mode === 'town' ? 'town' : G.zoneId)) return undefined;
+  return pickFor(QA.ctx, from, quest);
+}
+// From above: inside the picture with the hero in the middle of it, clear of the bars. The other cameras turn to it.
+function inPicture(x, z) {
+  if (RIG.lens !== 'classic') return true;
+  const [hx, hy] = toScreen(G.hero.x, 0, G.hero.z), [sx, sy] = toScreen(x, 0.6, z), dy = (sy - hy) / innerHeight;
+  return Math.abs(sx - hx) < innerWidth * 0.42 && dy > -0.36 && dy < 0.34;
+}
+const AUTO = attachAutoRun(G, { target: autoTarget, inPicture, face: (x, z) => { AIM.x = x; AIM.z = z; AIM.t = 0.9; } });
+// Through the hero's eyes the camera looks the way of the run (from behind it drifts there by itself, js/camrig.js); both
+// look at the goal when it is over. Not while the player turns it by hand, nor with the camera's own turning switched off.
+const AIM = { x: 0, z: 0, t: 0, used: 0, hand: 9 };
+function autoTurn(dt) {
+  AIM.hand = LOOK.used !== AIM.used || LOOK.turning ? 0 : AIM.hand + dt; AIM.used = LOOK.used; AIM.t -= dt;
+  if (RIG.lens === 'classic' || !RIG.turn || AIM.hand < 1.5) return;
+  const h = G.hero, over = AIM.t > 0 && !h.moving, on = AUTO.on && RIG.lens === 'first' && h.moving && h.move;
+  const yaw = over ? turnToward(RIG.yaw, AIM.x - h.x, AIM.z - h.z, dt) : on ? turnToward(RIG.yaw, h.move.x, h.move.y, dt, 0.15, 4) : RIG.yaw;
+  if (yaw !== RIG.yaw) RIG.face(yaw);
+}
+QA.go = QA.el.querySelector('.qa-go');
+QA.go.addEventListener('click', () => { AUTO.toggle(); QA.h = ''; questArrow(resolvePin(G.questLog(), G.char.flags.questPin)); });
+QA.go.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });      // the button's, not the chat's
 function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   UI.Prefs.set('questArrow', on);
   QA.at = -1e9; QA.h = '';
+  if (!on) AUTO.stop();
   G.say(on ? 'Quest arrow on.' : `Quest arrow hidden. ${UI.Keys.label('questArrow')} or Settings brings it back.`);
 }
 QA.el.querySelector('.qa-x').addEventListener('click', ev => { ev.stopPropagation(); toggleQuestArrow(false); });
@@ -1141,6 +1181,7 @@ function itemLines(it, card = false) {
   if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
   if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
   if (it.type === 'mat' && I.isFish(it.id)) lines = UIFish.fishLines(it);
+  if (it.type === 'mat') lines ||= UIGoods.goodsLines(it);
   if (!lines) {
     lines = [{ text: it.name + ((it.qty || 1) > 1 ? ` x${it.qty}` : ''), color: D.RARITY[it.rarity]?.color || '#fff' }];
     if (it.type === 'good') lines.push({ text: `Shop good · ${D.GOODS[it.id]?.kind || ''}`, color: '#ccc' });
@@ -1447,17 +1488,17 @@ function renderVendor() {
     }
     dest.append(list);
   } else if (v && vendorPage === 'buy') {
-    const rows = v.stock.map(({key,item,price}) => {
+    const stock = UIGoods.vendorGroups(v.stock), rows = stock.map(({key,item,price,head}) => {
       const compatible = item.type !== 'gear' || D.canEquip(G.char.cls,item);
       const detail = item.type === 'gear' ? (compatible ? item.slot.replaceAll('_',' ') : 'Other classes') :
-        item.type === 'consumable' ? `${item.effect} +${item.potency}` : item.type === 'good' ? 'Shop goods' : 'Crafting material';
-      return `<tr data-product="${key}">${itemRowIcon(item)}<td><span class="r-${item.rarity}">${esc(item.name)}</span>
+        item.type === 'consumable' ? `${item.effect} +${item.potency}` : item.type === 'good' ? 'Shop goods' : UIGoods.supplyText(item.id);
+      return `${head ? `<tr class="suphead"><td colspan="4"><b>${head.name}</b> ${head.text}</td></tr>` : ''}<tr data-product="${key}">${itemRowIcon(item)}<td><span class="r-${item.rarity}">${esc(item.name)}</span>
         <div class="shelf${compatible ? '' : ' other-class'}">${item.level ? 'Lv '+item.level+' &middot; ' : ''}${esc(detail)}</div></td>
         <td class="num">${UI.coins(price)}</td><td><button data-purchase="${key}" ${G.buying || G.char.gold < price ? 'disabled' : ''}>Buy</button></td></tr>`;
     });
     dest.innerHTML = `<div class="market-stock"><table class="list">${rows.join('')}</table></div>`;
     dest.querySelectorAll('[data-product]').forEach((tr,i) => {
-      const row = v.stock[i];
+      const row = stock[i];
       tr.onmouseenter = ev => itemTip(ev,row.item);
       tr.onmousemove = moveTip; tr.onmouseleave = hideTip;
       tr.querySelector('button').onclick = async () => {
@@ -1664,19 +1705,18 @@ function renderCraft() {
   const sec = I.SECONDARY.map(id => pb(id, 'sec', p.known.includes(id), p.known.includes(id) ? ` <em>${p.secondary[id] || 0}</em>` : '')).join('');
   const cooking = craftPage === 'cooking', prof = cooking ? 'cooking' : p.primary;      // the recipe list and its detail serve both
   let recipes = Craft.recipesFor(p, prof);
-  if (cooking) recipes = [...recipes.filter(r => !r.trade), ...recipes.filter(r => r.trade)];      // dinner first, the errands under it
   if (recipeFilter === 'can') recipes = recipes.filter(r => I.craftSkill(p, prof) >= r.reqSkill);
-  const rows = recipes.map(r => { const st = Craft.recipeState(p, r, counts); return `<div class="recipe ${selRecipe === r.id ? 'sel' : ''} ${st.skillOk ? '' : 'dim'} ${st.matsOk && st.skillOk ? 'can' : ''}" data-r="${r.id}"><i>${recipeIcon(r)}</i><b>${esc(r.name)}</b><small>L${r.level} · skill ${r.reqSkill}</small></div>`; }).join('');
+  const recipeRow = r => { const st = Craft.recipeState(p, r, counts); return `<div class="recipe ${selRecipe === r.id ? 'sel' : ''} ${st.skillOk ? '' : 'dim'} ${st.matsOk && st.skillOk ? 'can' : ''}" data-r="${r.id}"><i>${recipeIcon(r)}</i><b>${esc(r.name)}</b><small>L${r.level} · skill ${r.reqSkill}</small></div>`; }, rows = cooking ? UIGoods.dishHeads(recipes, recipeRow) : recipes.map(recipeRow).join('');
   const sel = selRecipe && I.RECIPE[selRecipe]?.profession === prof && Craft.recipeState(p, I.RECIPE[selRecipe], counts);
   const res = G.craftResult?.ok && (!G.craftResult.recipe || G.craftResult.recipe.profession === prof) ? G.craftResult : null;
-  const supplies = Craft.SUPPLIES.map(m => `<button data-buy="${m.id}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: 'vendor' })}</i>${esc(m.name)} ${UI.coins(m.fair)}</button>`).join('');
+  const supplies = UIGoods.suppliesHtml(Craft.SUPPLIES, UI, cooking ? 'kitchen' : null);
   const salv = p.known.includes('salvaging') ? G.char.bag.slots.map((it, i) => it && (it.type === 'gear' || (it.type === 'good' && I.GOOD_REAGENTS[it.id])) ? `<button data-salv="${i}" class="r-${it.rarity}"><i>${UI.itemIcon(it, itemMeta(it))}</i>${esc(it.name)}${(it.qty || 1) > 1 ? ' x' + it.qty : ''}</button>` : '').join('') : '<small>Learn Salvaging to break gear and monster goods into parts.</small>';
   const myco = p.known.includes('mycology') ? G.char.bag.slots.map((it, i) => I.isUnidentified(it) ? `<button data-ident="${i}"><i>${UI.itemIcon(it, itemMeta(it))}</i>Identify (slot ${i + 1})</button>` : '').join('') || '<small>No unidentified mushrooms in your bag. Anyone can pick them in the wild; Sporewood is full of them.</small>' : '<small>Learn Mycology to identify the mushrooms anyone picks, and to see what the ones on other shelves really are.</small>';
   const top = sel?.odds ? Math.max(...Object.values(sel.odds), 0.0001) : 1;      // cooking has no odds: a dish has no quality
   const detail = sel ? `<div class="rd-head"><i>${recipeIcon(sel.recipe)}</i><div><b>${esc(sel.recipe.name)}</b><small>item level ${sel.recipe.level} · needs skill ${sel.recipe.reqSkill}</small></div></div>
     <h4>Materials</h4><div class="mats">${sel.mats.map(m => `<div class="${m.have >= m.qty ? 'have' : 'miss'}"><i>${UI.itemIcon({ type: 'mat', id: m.id }, { source: I.MATERIALS[m.id]?.source })}</i><span>${esc(m.name)}${m.vendor ? ' <small>(supplies)</small>' : ''}</span><b>${m.have}/${m.qty}</b></div>`).join('')}</div>
-    ${!sel.odds ? UIFish.dishDetail(sel.recipe, G, UI) : `${sel.recipe.trade ? `<p class="trade-note">Trade Order: any vendor buys the crate back for <b>${I.MATERIALS[sel.recipe.output.id].fair}g</b>, ${I.tradeProfit(sel.recipe)}g more than its supplies cost. Buy the supplies from any supplier; each order takes ${I.TRADE.secs} s and pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>` : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
-    <h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>`}
+    ${!sel.odds ? UIFish.dishDetail(sel.recipe, G, UI) : `${sel.recipe.trade ? UIGoods.tradeNote(sel.recipe, W.xpForWork('craft', sel.recipe.level, G.char.level)) : `<p class="trade-note">Pays ${W.xpForWork('craft', sel.recipe.level, G.char.level)} XP.</p>`}
+    ${sel.recipe.trade ? "" : `<h4>Quality odds</h4><div class="odds">${Object.entries(sel.odds).map(([q, v]) => `<span style="color:${Craft.qualityColor(+q)}" title="quality ${q}"><em>${(v * 100).toFixed(v < 0.01 ? 1 : 0)}%</em><i style="height:${Math.max(3, 70 * v / top).toFixed(0)}%"></i><b>${q}</b></span>`).join('')}</div>`}`}
     <button id="docraft" ${sel.matsOk && sel.skillOk ? '' : 'disabled'}>${cooking ? 'Cook' : 'Craft'}</button>` : '<p>Pick a recipe.</p>';
   const rolled = res && res.quality == null ? `<div class="qroll" style="color:#7dff6a"><div class="itag has">${slotHtml(res.item)}</div><div><b>${cooking ? 'Cooked' : 'Made'}</b><span>${esc(res.item.name)}</span></div></div>` : res ? `<div class="qroll ${res.masterwork ? 'mw' : ''}" style="color:${Craft.qualityColor(res.quality)}"><div class="itag has${UI.rarityClass(res.item)}">${slotHtml(res.item)}</div><div><b>Quality ${res.quality}${res.masterwork ? ' - MASTERWORK' : ''}</b><span class="r-${res.item.rarity}">${esc(res.item.name)}</span></div></div>` : '';
   const orders = G.craftOrders().map(o => `<div class="qline story"><b>${esc(o.title)}</b><small>Commission · ${esc(o.professionName)}, quality ${o.minQuality} or better</small><div class="obj">${esc(o.text)}</div><div class="pay"><span>${o.self ? 'By your own hands' : `${o.fee}g an attempt`} · ${(o.chance * 100).toFixed(0)}% each try</span><button data-order="${o.line}">${o.self ? 'Make it' : 'Commission'}</button></div></div>`).join('');
@@ -1685,12 +1725,12 @@ function renderCraft() {
   const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI);
   const listAt = $('#craft .recipes')?.scrollTop || 0;
   $('#craft').innerHTML = craftPage === 'fishing' ? tabs + UIFish.fishingPage(G, UI) + others
-    : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4><div class="supplies">${supplies}</div>${others}`
+    : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4>${supplies}${others}`
     : `${tabs}${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
   ${p.primary ? `<div class="skillline"><span>${esc(I.PROFESSIONS[p.primary].name)} skill</span><div class="bar"><i style="width:${(100 * p.primarySkill / I.MAX_CRAFT_SKILL).toFixed(1)}%"></i><span>${p.primarySkill} / ${I.MAX_CRAFT_SKILL}</span></div></div>` : ''}
   ${others}
   ${p.primary ? cols : '<p>Primary crafts: armorsmith (plate, mail), weaponsmith, tailor (cloth), leatherworker, alchemist (potions, poisons), jeweler (rings, necks, trinkets, relics), luthier (instruments, bows, staves). Crafted gear rolls quality 94 to 101; 100 and 101 are yellow masterwork, and only a maxed crafter can roll 101.</p>'}
-  <h4>Supplies</h4><div class="supplies">${supplies}</div><h4>Salvage</h4><div class="supplies">${salv}</div><h4>Mycology${p.known.includes('mycology') ? ` <em>${p.secondary.mycology || 0}</em>` : ''}</h4><div class="supplies">${myco}</div>`;
+  <h4>Supplies</h4>${supplies}<h4>Salvage</h4><div class="supplies">${salv}</div><h4>Mycology${p.known.includes('mycology') ? ` <em>${p.secondary.mycology || 0}</em>` : ''}</h4><div class="supplies">${myco}</div>`;
   // the list stays where you scrolled it, and moves only if the recipe you picked would be out of sight
   const list = $('#craft .recipes'), row = list?.querySelector('.sel');
   if (list) { list.scrollTop = listAt; if (row) { const a = row.offsetTop - list.offsetTop, b = a + row.offsetHeight; if (a < list.scrollTop || b > list.scrollTop + list.clientHeight) list.scrollTop = a - list.clientHeight / 3; } }
@@ -1975,7 +2015,7 @@ addEventListener('keydown', ev => {
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing || G.hero?.chopping; G.stopChop?.(); if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = AUTO.stop() || panels.some(isOpen) || build.type || G.target || G.fishing || G.hero?.chopping; G.stopChop?.(); if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
@@ -2105,6 +2145,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
+  auto: AUTO, arrow: () => QA.target,
   jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {

@@ -24,7 +24,8 @@ export async function checkMarket({ ok, eq, PGlite }) {
   for (const f of allFiles()) await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   const rows = async (q, p = []) => (await db.query(q, p)).rows, one = async (q, p = []) => Object.values((await rows(q, p))[0] || {})[0];
   const count = () => one(`select (select count(*) from aotd.market_stands)::int || '/' || (select count(*) from aotd.market_goods)::int`);
-  const n = await count(); await db.exec(text); eq(await count(), n, 'market: a second run changes nothing');
+  const n = await count(); await db.exec(text); await db.exec(fs.readFileSync(path.join(dir, '20261224180000_aotd_farming.sql'), 'utf8'));      // it added the hay and the leads
+  eq(await count(), n, 'market: a second run changes nothing');
   eq(await one(`select count(*)::int from aotd.market_stands s where not exists (select from aotd.market_goods g where g.rank = s.rank and g.trade = s.trade)`), 0, 'every counter has stock');
   eq((await rows(`select id from aotd.market_stands where aotd.in_bounds(zone, x, z) is not true limit 5`)).length, 0, 'every counter is inside its zone');
 

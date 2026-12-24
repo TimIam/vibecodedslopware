@@ -2586,7 +2586,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
-    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, hidden: G.pvp?.hidden });
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
   // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source

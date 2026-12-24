@@ -547,6 +547,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
         knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
       spec.bare = [];
       for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
+      for (const n of Zn.nodes) if (n.kind === 'crop') { spec.patches.push({ x: n.x, z: n.z, r: 1.7, color: T.path, a: 0.45 }); spec.bare.push({ x: n.x, z: n.z, r: 1.45 }); }      // a wild crop is not lost in tall grass
       if (city) cityPaint(spec, T, city);
       spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
       // props: the zone's own, the trodden-earth plaza's ring of stones, dungeon doors, what stands by each exit

@@ -116,6 +116,16 @@ test('felling: learn first, four swings, wood in the bag, a stump for a minute',
   assert.equal(G.gather(n.id).ok, false); G.time += 60.1; assert.ok(G.nodeReady(n), 'grown back');
 });
 
+test('from three metres you walk up to the trunk first, and off it when you stand in it', async () => {
+  const G = await start(), n = G.zone.nodes.filter(x => x.kind === 'tree')[2]; G.learnSecondary('lumberjacking');
+  for (const d of [3, 0.1]) {
+    by(G, n); G.hero.x = n.x + d; G.hero.z = n.z;
+    assert.ok(G.gather(n.id).walking); assert.ok(!G.hero.chopping); const from = G.time;
+    while (!G.hero.chopping && G.time - from < 4) G.step(1 / 60);
+    const off = Math.hypot(G.hero.x - n.x, G.hero.z - n.z); assert.ok(G.hero.chopping && off > 0.85 && off < 1.75, d + ' m: swings from ' + off); G.stopChop();
+  }
+});
+
 test('felling stops when you walk, are hit, are stunned, die or leave; the tree stands', async () => {
   const G = await start(); G.learnSecondary('lumberjacking'); const trees = of(G.zone, 'tree');
   const cut = (why, f) => { const n = trees.find(x => G.nodeReady(x)); by(G, n); assert.ok(G.gather(n.id).ok, why); const h = G.hero; run(G, 0.6); assert.ok(h.chopping, why + ': under way'); f(n); G.step(1 / 60); G.step(1 / 60); assert.equal(h.chopping, null, why); assert.ok(G.nodeReady(n), why); G.input.dx = G.input.dz = 0; };

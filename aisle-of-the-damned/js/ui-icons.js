@@ -7,7 +7,7 @@
 
 import { MATERIALS } from './items.js';
 import * as Art from './ui-icons-art.js';   // the painted pictures (second art pass)
-import { foodArt, foodPicture } from './ui-icons-food.js';   // fish, dishes, the pantry and the Fishing and Cooking badges
+import { foodArt, foodPicture, FARM_PICTURES, FARM_TILE } from './ui-icons-food.js';   // fish, dishes, the pantry and the Fishing and Cooking badges
 import { legendaryDefs, legendaryIcon } from './ui-legendary.js';
 export { legendaryIcon };
 
@@ -394,6 +394,7 @@ function matPal(id, source) {
   return m?.myco ? MYCO_CAP[m.myco][0] : id === 'unidentified_mushroom' ? 'dark' : WOODS[id] ? 'sand' : GEMS.has(id) ? 'dark' : CLOTH_FILL[id] ? 'slate' : HIDE_FILL[id] ? 'forest' : HERB_PAL[id] ? 'sand' : ORE_FILL[id] ? 'slate' : /^trade_/.test(id) ? ['crate', 'slate', 'forest', 'navy', 'violet'][(m?.tier || 1) - 1] : MAT_PAL[source] || 'slate';
 }
 function matIcon(id, source) {
+  if (FARM_PICTURES.includes(id)) return foodTile(id, FARM_TILE(MATERIALS[id]));
   const food = FOOD.fish(id) || FOOD.pantry[id] || (/^trade_cooking_/.test(id) ? FOOD.lunchbox(MATERIALS[id]?.tier) : null);
   if (food) return foodTile(id, food[0], MATERIALS[id]?.fish === 'trophy') || tile(food[0], food[1]);
   const pic = Art.onTile(matPal(id, source), 'item', /^trade_/.test(id) ? id.replace(/\d+$/, MATERIALS[id]?.tier || 1) : id); if (pic) return pic;
@@ -452,8 +453,9 @@ const PROF = {
   jeweler: ['dark', g.ring], luthier: ['amber', at(0, 1, 0.95, 32, g.lute)], herbalism: ['forest', g.herb], mining: ['slate', at(0, 0, 1, 35, g.pick)], skinning: ['crate', at(-3, 2, 0.8, 0, g.hide('tan')) + at(7, -4, 0.8, 35, g.dagger)], salvaging: ['rust', g.gear('steel')],
   mycology: ['plum', at(-2, 1, 0.9, 0, g.mushroom('purple')) + txt('?', 9, -6, 12, '#fff')],
   ...FOOD.prof,
+  lumberjacking: ['forest', at(0, 0, 1, 32, g.axe)], farming: ['sand', g.leaf],
 };
-export function profIcon(id) { const p = PROF[id] || ['slate', g.gear('gold')]; return Art.onTile(p[0], 'mark', Art.PROF_MARK[id] || id) || tile(p[0], p[1]); }
+export function profIcon(id) { if (FARM_PICTURES.includes('badge_' + id)) return foodTile('badge_' + id, id === 'farming' ? 'sand' : 'forest'); const p = PROF[id] || ['slate', g.gear('gold')]; return Art.onTile(p[0], 'mark', Art.PROF_MARK[id] || id) || tile(p[0], p[1]); }
 const FIX = { fix_shelf: ['crate', g.shelf], fix_fridge: ['frost', g.fridge], fix_bin: ['forest', g.bin], fix_armor_rack: ['slate', g.rack], fix_checkout: ['amber', g.register] };
 export function fixtureIcon(type) { const p = FIX[type] || ['crate', g.crate]; return Art.onTile(p[0], 'mark', Art.FIX_MARK[type] || 'crate') || tile(p[0], p[1]); }
 const MENU = { bag: g.backpack, char: g.helm('steel'), quests: g.scroll + txt('!', 0, 7, 17, '#c8323a'), map: g.map, craft: g.anvil, help: g.keycap, settings: g.gear('gold'), hire: g.person, party: g.person, ledger: g.receipt, open: g.sign, coin: g.coin, lock: g.lock, pve: g.shield, pvp: g.swords, skull: g.skull, heart: g.heart, scroll: g.scroll, cart: g.cart, pricetag: g.pricetag };

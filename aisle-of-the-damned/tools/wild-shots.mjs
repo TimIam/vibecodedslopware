@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Felling a tree, digging up a wild crop and picking a wild fruit tree in the real client, with the E key, headless; and
 // what the wild nodes cost to draw. Serves the repo root itself and drives the game through window.__ad (tools/smoke.mjs).
-//   node aisle-of-the-damned/tools/wild-shots.mjs --scene fell|pick|night|third|zones|above|perf [--shots <dir>] [--js <another js folder>]
+//   node aisle-of-the-damned/tools/wild-shots.mjs --scene fell|pick|night|third|zones|above|perf|tour [--shots <dir>] [--js <another js folder>]
 // One scene a run, small, and never longer than three minutes (--stop <seconds>).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -57,7 +57,19 @@ try {
   // the rules run in full, and the picture catches up in a few frames
   const step = ms => ev(ms => { const A = window.__ad; for (const e of A.G.world.ents) if (e.kind === 'monster') e.despawn = true; for (let t = 0; t < ms - 60; t += 1000 / 60) { A.G.step(1 / 60); A.wild?.sync(1 / 60, 48); } for (let k = 0; k < 4; k++) A.step(17); }, ms);
   const clock = c => ev(c => { window.__ad.env.S.clock = c; }, c);
-  if (scene === 'perf') {
+  if (scene === 'tour') {      // --spots zone/material[/how],...   how: cut (a tree half way through, then as it falls), third, or the nth one
+    await ev(() => { const P = window.__ad.G; for (const k of ['farming', 'lumberjacking']) { P.learnSecondary(k); P.char.prof.secondary[k] = 300; } });
+    let last = '';
+    for (const spot of String(opt('spots', 'furrowfield/crate_pine/cut')).split(',')) {
+      const [zone, mat, how = '0'] = spot.split('/'); if (zone !== last) { await go(zone); await clock(+opt('clock', 0.4)); last = zone; }
+      await ev(([mat, nth]) => { const A = window.__ad, G = A.G, n = G.zone.nodes.filter(x => x.mat === mat && G.nodeReady(x))[nth * 7]; A.camMode('classic'); A.teleport({ x: n.x + (n.kind === 'crop' ? 1.6 : 1.1), z: n.z + (n.kind === 'crop' ? 1.2 : 0.8) }); G.hero.face = Math.atan2(n.x - G.hero.x, n.z - G.hero.z); A.step(60); A.render(); window.spot = n.id; }, [mat, +how || 0]);
+      if (how === 'third') await ev(() => window.__ad.camMode('third', 0.6, 0.2));
+      await page.waitForTimeout(1500);
+      if (how !== 'cut') { await step(200); await shot('20-' + spot.replaceAll('/', '-')); continue; }
+      await ev(() => window.__ad.G.gather(window.spot)); await step(1150); check(mat + ' under the axe', await ev(() => window.__ad.G.hero.chopping?.swing >= 1)); await shot('20-' + mat + '-cut');
+      await step(1500); check(mat + ' felled', await ev(m => (window.__ad.G.counts()[m] || 0) > 0, mat)); await step(650); await shot('20-' + mat + '-falls');
+    }
+  } else if (scene === 'perf') {
     for (const zone of [opt('zone', 'middling_wood')]) {
       await go(zone); await clock(0.4); await page.waitForTimeout(4000);
       const r = await ev(async () => { const A = window.__ad, G = A.G, out = []; const R = A.renderer; R.info.autoReset = false;

@@ -11,7 +11,7 @@
 //             { type: 'chopstop', id, x, z }        you let it be
 import { MATERIALS, PROFESSIONS, gatherSkill } from './items.js';
 
-export const CHOP = { secs: 2.5, hits: [0.45, 1.1, 1.75, 2.4], reach: 3.2, slip: 0.35 };      // slip: metres you may be pushed before you lose your place
+export const CHOP = { secs: 2.5, hits: [0.45, 1.1, 1.75, 2.4], reach: 3.2, near: 0.9, stand: 1.6, slip: 0.35 };      // reach: E works from here; near..stand: how far from the trunk the axe is swung; slip: metres you may be pushed before you lose your place
 
 export function wildName(kind, mat) {
   const name = MATERIALS[mat]?.name || mat;
@@ -57,17 +57,32 @@ export function createChop(G, { say, stunned, finish }) {
     if (word) say(word, 'warn');
     return true;
   }
+  const tooFar = (n, h) => Math.hypot(n.x - h.x, n.z - h.z) > CHOP.reach;
+  // Up to the trunk (or a step back off it) by the ordinary walk, and then the swing: G.pending asks again on arrival.
+  let walked = null;
+  function stepUp(n, h, d) {
+    if (d >= CHOP.near && d <= CHOP.stand + 0.1) return false;
+    if (walked?.n === n && G.time - walked.at < 3 && !G.moveTo) return false;      // been there, and something is in the way: swing from here
+    if (G.pending?.interact === n.id && G.moveTo) return true;                     // on the way (the key held down)
+    const a = d > 0.05 ? Math.atan2(h.x - n.x, h.z - n.z) : h.face + Math.PI, r = (CHOP.near + CHOP.stand) / 2, to = { x: n.x + Math.sin(a) * r, z: n.z + Math.cos(a) * r };
+    if (G.world.canStand && !G.world.canStand(to.x, to.z)) return false;
+    walked = { n, at: G.time }; G.moveTo = { ...to, range: 0.2 }; G.pending = { interact: n.id };
+    return true;
+  }
   function start(n) {
     const h = G.hero, no = (reason, msg) => { if (msg) say(msg, 'warn'); return { ok: false, reason }; };
     if (!h?.alive) return no('dead');
     if (c && h.chopping?.node === n) return { ok: true, chopping: true };      // the key held down
     const why = beyondYou(n, G.char.prof); if (why) return no(why, why);
-    if (Math.hypot(n.x - h.x, n.z - h.z) > CHOP.reach) return no('range', 'Stand by the tree to fell it.');
+    if (tooFar(n, h)) return no('range', 'Stand by the tree to fell it.');
+    const d = Math.hypot(n.x - h.x, n.z - h.z);
     if (G.input.dx || G.input.dz) return no('moving', 'Stand still to fell a tree.');
     G.leaveTrolley?.();
     G.stopFishing?.(null); G.stopEating?.('felling');
     if (!free(h)) return no('busy', 'You can\'t do that right now.');
-    stop(); G.moveTo = null; G.pending = null;
+    stop();
+    if (stepUp(n, h, d)) return { ok: true, walking: true };
+    walked = null; G.moveTo = null; G.pending = null;
     c = { hero: h, zone: G.zone, x: h.x, z: h.z, taken: h.stats.dmgTaken, swing: h.swing || 0, at: G.time };
     h.chopping = { node: n, t: 0, swing: 0, k: 0, secs: CHOP.secs, hits: CHOP.hits };
     h.face = Math.atan2(n.x - h.x, n.z - h.z);
