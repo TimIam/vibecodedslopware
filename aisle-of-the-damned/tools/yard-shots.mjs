@@ -35,17 +35,19 @@ LIST.push(['cam-first-day', 'hearthfolk', 'medium', 0.3, 'first', 0, 0, [0, -1.6
 for (const s of ['studio', 'stall', 'medium', 'grand']) LIST.push([`door-shop-${s}`, 'hearthfolk', s, 0.3, 'shop']); LIST.push(['door-loft', 'hearthfolk', 'loft', 0.3, 'loft']);
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
 const errors = []; let code = 0;
+setTimeout(async () => { console.error('stopped: three minutes are up'); await browser.close().catch(() => {}); process.exit(2); }, +opt('stop', 175) * 1000).unref();      // never a job that hangs on to the machine
 try {
-  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-  page.on('pageerror', e => errors.push(String(e.stack || e))); page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text()) && !/favicon|ERR_/.test(m.text())) errors.push(m.text().slice(0, 300)); });
-  page.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) errors.push(r.status() + ' ' + r.url()); });
-  await page.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?seed=4242&frozen&notutorial&offline&gfx=${opt('gfx', 'high')}`, { waitUntil: 'load', timeout: 300000 });
-  await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 420000 });
-  await page.evaluate(() => window.__ad.newChar({ name: 'Tilly', race: 'hearthfolk', cls: 'hexer', ruleset: 'pve' }));
-  await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 240000 });
-  await page.addStyleTag({ content: '#hud, .toast, .modal, #tips { }' });
+  const context = await browser.newContext({ viewport: { width: 960, height: 540 } });
   for (const [name, race, size, hour, cam, yaw = 0, pitch = 0.3, at = [0, -3]] of LIST) {
+    if (fs.existsSync(path.join(shots, name + '.png')) && opt('missing', '')) continue;
     if (only && !only.split(',').some(o => name.includes(o))) continue;
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(String(e.stack || e))); page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text()) && !/favicon|ERR_/.test(m.text())) errors.push(m.text().slice(0, 300)); });
+    page.on('response', r => { if (r.status() >= 400 && !/favicon|api\/track/.test(r.url())) errors.push(r.status() + ' ' + r.url()); });
+    await page.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?seed=4242&frozen&notutorial&offline&gfx=${opt('gfx', 'high')}`, { waitUntil: 'load', timeout: 300000 });
+    await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 420000 });
+    await page.evaluate(() => window.__ad.newChar({ name: 'Tilly', race: 'hearthfolk', cls: 'hexer', ruleset: 'pve' }));
+    await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 240000 });
     const info = await page.evaluate(async ([race, size, hour, cam, yaw, pitch, at]) => {
       const A = window.__ad, G = A.G, City = await import('./js/city.js'), Home = await import('./js/home.js'), Shop = await import('./js/shop.js');
       A.closeModals(); G.char.race = race; if (G.mode !== 'field' && G.mode !== 'town') G.enter('field', { zone: G.zoneId });
@@ -53,13 +55,14 @@ try {
       if (size === 'studio' || size === 'loft') { G.store = size === 'loft' ? null : window.__was.store; G.shop = window.__was.shop; }
       else { const p = City.buildCity(city).plots.find(q => q.tier === size) || City.buildCity('brindlemarket').plots.find(q => q.tier === size); G.store = { ...window.__was.store, id: p.id, grid: p.grid, city: p.city || city, tier: size }; if (cam === 'shop') G.shop = Shop.newShop(7, 'Tilly', p.grid); }
       if (cam === 'shop' || cam === 'loft') { G.enter(cam); A.render(); return { mode: G.mode, size: [G.shop?.w, G.shop?.d] }; }
-      G.enter('yard'); A.env.setClock(hour); A.camMode(cam, cam === 'classic' ? undefined : yaw, pitch);
+      G.enter('yard'); A.render(); A.env.setClock(hour); A.camMode(cam, cam === 'classic' ? undefined : yaw, pitch);
       const Y = G.yard; A.teleport({ x: Y.door[0] + at[0], z: Y.half[1] + at[1] }); A.render();
       return { mode: G.mode, grid: Y.grid, half: Y.half.map(v => +v.toFixed(1)) };
     }, [race, size, hour, cam, yaw, pitch, at]).catch(e => ({ err: String(e.message).slice(0, 400) }));
     for (let i = 0; i < 4; i++) { await page.waitForTimeout(500); await page.evaluate(() => { window.__ad.step(50); }); }
     await page.evaluate(() => window.__ad.render());
     await page.screenshot({ path: path.join(shots, name + '.png'), timeout: 120000 }); console.log(name, JSON.stringify(info));
+    await page.close();
   }
 } catch (e) { console.error(e); code = 1; }
 finally { await browser.close(); server.close(); }

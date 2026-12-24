@@ -198,7 +198,7 @@ function house(plan, cut) {
     b.box('planks', w - 0.2, 0.06, dz - 0.2, H.x, -0.01, zm, dim(st.wood, 1.12)); b.box('cloth', 1.5, 0.02, 2.9, H.door, 0.05, z0 + 2.3, dim(st.cloth[1], 0.42)); b.box('cloth', 1.26, 0.03, 2.66, H.door, 0.05, z0 + 2.3, dim(st.cloth[3], 0.5)); b.box('cloth', 1.1, 0.04, 2.5, H.door, 0.05, z0 + 2.3, dim(st.cloth[1], 0.34));
     const spot = [];
     for (let x = H.x0 + 0.85; x < H.x1 - 0.7; x += 1.35) if (Math.abs(x - H.door) > 1.7) spot.push([x, z0 + 0.95 + r() * 0.2], [x + 0.2, z1 - 0.95]);
-    spot.forEach(([x, z], i) => [crate, cask, sack][i % 3](b, st, x, z, r));
+    for (const [x, z] of spot) { const q = r(); if (q < 0.3) crate(b, st, x, z, r, 0.55 + r() * 0.2); else if (q < 0.42) { crate(b, st, x, z, r, 0.7); crate(b, st, x + 0.05, z, r, 0.45, 0.63); } else if (q < 0.6) cask(b, st, x, z, r, 0.85 + r() * 0.3); else if (q < 0.76) { sack(b, st, x - 0.2, z, r); sack(b, st, x + 0.28, z + 0.12, r); } }
     return b;
   }
   // timbers, windows between them, flowers under the windows
@@ -240,6 +240,12 @@ function cask(b, st, x, z, r, s = 1) { b.rod('planks', 0.27 * s, 0.33 * s, 0.42 
 function sack(b, st, x, z, r) { const c = dim('#c9ac7c', 0.85 + r() * 0.25); b.ball('canvas', 0.3, x, 0.26, z, c, { sy: 1.05, seg: 10, shade: foot(0, 0.3, 0.7) }); b.ball('canvas', 0.13, x, 0.58, z, c, { sy: 0.9, seg: 8 }); b.ring('leather', 0.09, 0.02, x, 0.53, z, '#7a5636', { rx: Math.PI / 2, seg: 8 }); }
 function hay(b, x, y, z, w, h, d, r) { for (let i = 0; i < Math.round(w * d * 16); i++) b.ball('thatch', 0.16 + r() * 0.1, x + (r() - 0.5) * w, y + r() * h * (1 - 0.5 * r()), z + (r() - 0.5) * d, dim('#dcb95c', 0.8 + r() * 0.35), { sy: 0.55, seg: 6, ry: r() * 6 }); }
 const PIECE = {
+  arbor(b, st, it, r) {
+    for (const x of [-1, 1]) { for (const z of [-1, 1]) b.box('timber', 0.13, 2.35, 0.13, x * 1.28, -0.04, z * 0.95, st.wood, { shade: foot(0, 0.7) }); for (let i = 0; i < 4; i++) b.box('timber', 0.04, 0.05, 1.9, x * 1.28, 0.5 + i * 0.45, 0, st.wood); b.box('timber', 0.1, 0.14, 2.6, x * 1.28, 2.3, 0, st.dark); }
+    for (let i = 0; i < 6; i++) b.box('timber', 3.2, 0.11, 0.08, 0, 2.42, -1.1 + i * 0.44, st.wood);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) b.tube('bark', [[x * 1.36, 0, z * 0.95], [x * 1.2, 0.8, z * 0.85], [x * 1.38, 1.6, z * 0.98], [x * 1.1, 2.4, z * 0.7], [x * 0.3, 2.56, z * 0.4]], 0.03, '#6a5138');
+    for (let i = 0; i < 230; i++) { const s = r() < 0.5 ? -1 : 1, top = r() < 0.55, x = top ? (r() - 0.5) * 3 : s * (1.28 + (r() - 0.5) * 0.24), y = top ? 2.55 + r() * 0.16 : 0.25 + r() * 2.2, z = (r() - 0.5) * 2.3; if (!top && r() < 0.4 - y * 0.15) continue; if (i % 4) b.ball('leaf', 0.1 + r() * 0.08, x, y, z, i % 3 ? '#5b8c42' : '#7aa850', { seg: 5, sy: 0.7 }); else b.ball('leaf', 0.075 + r() * 0.03, x + (top ? 0 : -s * 0.05), y + 0.05, z, st.cloth[1 + (i >> 2) % 3], { seg: 6 }); }
+  },
   trough(b, st, it, r) {
     for (const s of [-1, 1]) { b.box('planks', 1.7, 0.36, 0.07, 0, 0.18, s * 0.27, st.wood, { rx: s * -0.12, shade: foot(0.1, 0.4) }); b.box('planks', 0.07, 0.36, 0.5, s * 0.8, 0.18, 0, st.dark); for (const q of [-1, 1]) b.box('timber', 0.1, 0.3, 0.1, s * 0.62, -0.03, q * 0.2, st.dark); }
     b.box('planks', 1.6, 0.05, 0.5, 0, 0.18, 0, st.dark); b.box('water', 1.54, 0.03, 0.48, 0, 0.44, 0, '#ffffff', { b: 0.004 });

@@ -63,6 +63,8 @@ export function yardPlan({ grid, race = 'hearthfolk', city = null }) {
   const lx = -W + 0.9, len = Math.min(5.4, mid - 2.7 - lx);
   items.push({ kind: 'line', x: lx, z: D - 1.25, rot: 0, len }); post(lx, D - 1.25, 0.12, 'line'); post(lx + len, D - 1.25, 0.12, 'line');
   if (mid - 2.4 - (lx + len) > 2.6) { const x = (lx + len + mid - 2.2) / 2; items.push({ kind: 'seat', x, z: wall + 0.1, rot: Math.PI }); solid(x, wall + 0.1, 0.8, 0.32, 'seat'); }
+  // a bigger building's yard has rose arbors over the middle way
+  if (grid[0] * grid[1] >= 500) for (const z of D * 2 > 30 ? [D - 8.2, D - 17.6] : [D - 8.2]) { items.push({ kind: 'arbor', x: mid, z, rot: 0 }); for (const a of [-1, 1]) for (const b of [-1, 1]) post(mid + a * 1.28, z + b * 0.95, 0.1, 'arbor'); }
   // lamps where they light a way and stand in nobody's
   const lamps = [], bedTop = Math.min(...L.beds.map(b => b.z)) - BED.d / 2, far = Math.max(...L.trees.map(t => t.z));
   const clear = (x, z, r) => Math.abs(x) < W - 0.2 && Math.abs(z) < D - 0.2
