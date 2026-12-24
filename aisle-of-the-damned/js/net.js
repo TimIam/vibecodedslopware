@@ -32,6 +32,7 @@ import { MAX_FIXTURES, starterLayout, layoutShift } from './shop.js';
 import { CART_SLOTS, CART_CLASSES } from './cart.js';
 import { CORPSE } from './corpse.js';
 import { HOME, studioId, isStudio, atHome } from './home.js';
+import * as Farm from './farming.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -180,6 +181,7 @@ export function fromServer(si) {
       ...(si.rarity === 'legendary' ? legendaryOf(si.name) : {}),
       name: si.name, fair: si.fair, tradable: true, bound: false, container: si.container, slot_index: si.slot, gear_slot: si.gear_slot };
   }
+  if (si.kind === 'material' && !I.MATERIALS[si.def]) return null;      // a thing newer than this client: every caller skips it
   if (si.kind === 'material') return { ...I.makeMat(si.def, si.qty), db: si.id, fair: si.fair, container: si.container, slot_index: si.slot };
   if (si.kind === 'goods') return { type: 'good', id: si.def, name: si.name, qty: si.qty, fair: si.fair, rarity: si.rarity, db: si.id, container: si.container, slot_index: si.slot };
   if (I.DISHES[si.def]) return { ...I.makeDish(si.def, si.qty), db: si.id, fair: si.fair, container: si.container, slot_index: si.slot };   // no quality, no crafter: every one alike
@@ -252,6 +254,19 @@ function api(call, extra) {
     setProtectedSlots: (c, slots) => call('set_protected_slots', { p_character: c, p_slots: slots }),
     setGoodsSlot: (c, slot = null) => call('set_goods_slot', { p_character: c, p_slot: slot }),
     catchFish: (c, tier, water) => call('catch_fish', { p_character: c, p_tier: tier, p_water: water }),
+    // Farming (docs/FARMING.md): all answer farm_state's shape. kind 'bed' | 'tree', animal 'cow' | 'sheep', id a farm animal's
+    farmState: c => call('farm_state', { p_character: c }),
+    farmPlant: (c, kind, slot, item) => call('farm_plant', { p_character: c, p_kind: kind, p_slot: slot, p_item: item }),
+    farmWater: (c, kind, slot) => call('farm_water', { p_character: c, p_kind: kind, p_slot: slot }),
+    farmCompost: (c, kind, slot) => call('farm_compost', { p_character: c, p_kind: kind, p_slot: slot }),
+    farmHarvest: (c, kind, slot) => call('farm_harvest', { p_character: c, p_kind: kind, p_slot: slot }),
+    farmUproot: (c, kind, slot) => call('farm_uproot', { p_character: c, p_kind: kind, p_slot: slot }),
+    farmCatch: (c, animal) => call('farm_catch', { p_character: c, p_animal: animal }),
+    farmHouse: (c, id, name = null) => call('farm_house', { p_character: c, p_id: id, p_name: name }),
+    farmFeed: (c, id, item) => call('farm_feed', { p_character: c, p_id: id, p_item: item }),
+    farmCollect: (c, id) => call('farm_collect', { p_character: c, p_id: id }),
+    farmRename: (c, id, name) => call('farm_rename', { p_character: c, p_id: id, p_name: name }),
+    farmRelease: (c, id) => call('farm_release', { p_character: c, p_id: id }),
     useConsumable: (c, item) => call('use_consumable', { p_character: c, p_item: item }),
     giveItem: (c, item, to) => call('give_item', { p_character: c, p_item: item, p_to: to }),
     sellToVendor: (c, item) => call('sell_to_vendor', { p_character: c, p_item: item }),
@@ -476,6 +491,8 @@ export function offlineNet(storage) {
   let W;
   try { W = JSON.parse(store.getItem(KEY)); } catch { W = null; }
   if (!W || W.v !== 2) W = freshWorld();
+  // Wood used to come with Herbalism: once, whoever has it is a lumberjack of the same skill (as the farming migration does).
+  if (!W.woodcut) { for (const p of Object.values(W.profs || {})) if (p.herbalism != null && p.lumberjacking == null) p.lumberjacking = p.herbalism; W.woodcut = true; }
   const save = () => store.setItem(KEY, JSON.stringify(W));
   const now = () => Date.now();
   const fail = (status, msg) => { throw new NetError(status, msg, 'PT' + status); };
@@ -623,9 +640,72 @@ export function offlineNet(storage) {
     }
     return null;
   };
+  // ---- farming (js/farming.js): W.farms[character] = { plots, animals }, times in ms. rested_at: past the yard's room since then.
+  const farmOf = c => ((W.farms ||= {})[c.id] ||= Farm.newFarm());
+  const yardOf = c => { const id = who(c).home, plot = id && plotById(id), grid = plot ? plot.grid : HOME.grid; return { property: plot ? id : studioId(c.race, c.id), grid: [...grid], ...Farm.yardCap(grid) }; };
+  // aotd.farm_settle: what is past the room rests, what rests moves into free room and its clocks go on. tx runs it
+  // after every call that moved a store (the server's deferred trigger), so no time in a small yard is counted.
+  const settleFarm = c => {
+    const f = W.farms?.[c.id]; if (!f || !(f.plots.length || f.animals.length)) return;
+    const y = yardOf(c), t = now(), inside = x => Farm.inYard(y, x.kind === 'bed' || x.kind === 'tree' ? x.kind : 'animal', x.slot);
+    const kept = [...f.plots, ...f.animals.filter(a => a.state === 'yard')];
+    for (const x of kept.filter(x => !inside(x)).sort((a, b) => a.slot - b.slot)) { const s = Farm.freeSlot(y, f, x.state ? 'animal' : x.kind); if (s >= 0) x.slot = s; }
+    for (const x of kept) {
+      if (!inside(x)) { x.rested_at ??= t; continue; }
+      if (x.rested_at == null) continue;
+      const gone = Math.max(0, t - x.rested_at); x.rested_at = null;
+      for (const k of ['planted_at', 'ready_at', 'fed_until']) if (x[k] != null) x[k] += gone;
+    }
+  };
+  const farmJson = c => {
+    const t = now(), f = farmOf(c), gone = x => (x.rested_at == null ? 0 : Math.max(0, t - x.rested_at)), at = (x, k) => (x[k] == null ? null : x[k] + gone(x));
+    return { now: t, yard: yardOf(c),
+      plots: [...f.plots].sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.slot - b.slot)).map(p => ({ kind: p.kind, slot: p.slot, crop: p.crop, planted_at: at(p, 'planted_at'), ready_at: at(p, 'ready_at'), grown: p.grown, watered: p.watered, compost: p.compost, resting: p.rested_at != null })),
+      animals: [...f.animals].sort((a, b) => a.id - b.id).map(a => ({ id: a.id, kind: a.kind, name: a.name, state: a.state, slot: a.slot, fed_until: at(a, 'fed_until'), ready_at: at(a, 'ready_at'), resting: a.rested_at != null })) };
+  };
+  const farmBegin = (cid, any = false) => {
+    const c = mine(cid);
+    if (!present(c.id)) fail(409, 'join the server first');
+    if (!any && skill(c.id, 'farming') == null) fail(409, 'learn farming first');
+    settleFarm(c); return c;
+  };
+  const farmPlace = (c, kind, slot) => {
+    if (kind !== 'bed' && kind !== 'tree') fail(400, 'plants grow in a bed or a tree hole');
+    if (!Number.isInteger(slot) || slot < 0 || !Farm.inYard(yardOf(c), kind, slot)) fail(404, `your yard has no such ${kind === 'bed' ? 'bed' : 'tree hole'}`);
+  };
+  const farmPlot = (c, kind, slot) => { farmPlace(c, kind, slot); return farmOf(c).plots.find(p => p.kind === kind && p.slot === slot) || fail(404, 'nothing grows there'); };
+  const farmAnimal = (c, id, state) => {
+    const a = farmOf(c).animals.find(a => a.id === id) || fail(404, 'you have no such animal');
+    if (state === 'led' && a.state !== 'led') fail(409, `${a.name} is not on your lead`);
+    if (state === 'yard' && a.state !== 'yard') fail(409, `put ${a.name} in your pasture first`);
+    if (state === 'yard' && a.rested_at != null) fail(409, `${a.name} is waiting until your yard has the room`);
+    return a;
+  };
+  const farmTake = (c, def) => {      // one out of the bag, off the smallest stack
+    const i = items().filter(i => i.owner_id === c.id && i.container === 'bag' && i.def === def).sort((a, b) => a.qty - b.qty || a.slot - b.slot)[0] || fail(409, `you need a ${I.MATERIALS[def].name} in your bag`);
+    if (i.qty <= 1) delete W.items[i.id]; else i.qty--;
+    return { def, qty: 1, item: i.id, left: W.items[i.id] ? i.qty : 0 };
+  };
+  const farmRoom = (c, n) => {        // asked before the roll, whatever it would stack onto (see the SQL for why)
+    const used = new Set(items().filter(i => i.owner_id === c.id && i.container === 'bag').map(i => i.slot)); let free = 0;
+    for (let s = 0; s < bagSize(c.id); s++) if (!used.has(s)) free++;
+    if (!free) fail(409, 'your bag is full');
+    if (free < n) fail(409, `you need ${n} free bag slots`);
+  };
+  const farmName = (name, kind) => {
+    const n = String(name ?? '').trim(); if (!n) return Farm.FARM.animals[kind].name;
+    if (n.length > Farm.FARM.nameMax || !/^[A-Za-z0-9 '.!-]+$/.test(n)) fail(400, `names are 1 to ${Farm.FARM.nameMax} letters or numbers`);
+    return n;
+  };
+  const farmDone = (c, req, things) => {
+    const got = []; looter = c.id;
+    try { for (const { id, qty } of things) got.push({ def: id, qty, item: itemJson(giveStack(c.id, id, qty)) }); } finally { looter = null; }
+    const was = skill(c.id, 'farming'); gatherUp(c.id, 'farming', req); settleFarm(c);
+    return { ...farmJson(c), got, skill: skill(c.id, 'farming'), skill_up: skill(c.id, 'farming') > was };
+  };
   // Roll back in place on error, so references handed out earlier stay valid.
   const restore = back => { for (const k of Object.keys(W)) delete W[k]; Object.assign(W, back); };
-  const tx = f => args => { const snapshot = JSON.stringify(W); try { const r = f(args); save(); return Promise.resolve(r); } catch (e) { restore(JSON.parse(snapshot)); return Promise.reject(e); } };
+  const tx = f => args => { const snapshot = JSON.stringify(W); try { const r = f(args); for (const id of Object.keys(W.farms || {})) if (W.chars[id]) settleFarm(W.chars[id]); save(); return Promise.resolve(r); } catch (e) { restore(JSON.parse(snapshot)); return Promise.reject(e); } };
   const ser = id => W.servers.find(s => s.id === id);
   const twoHanded = base => I.BASE[base]?.kind === 'weapon' && I.WEAPON_TYPES[I.BASE[base].weaponType].hands === 2 && I.BASE[base].slot === 'main_hand';
 
@@ -794,11 +874,12 @@ export function offlineNet(storage) {
             else if (m && (['vendor', 'craft'].includes(m.source) || m.use === 'reagent')) why = 'that does not drop';
             else if (m && ['forage', 'mycology'].includes(m.source)) why = 'mushrooms are picked (pick_mushroom), not looted';
             else if (m && m.source === 'fishing') why = 'fish are caught (catch_fish), not looted';
+            else if (m && m.source === 'livestock') why = 'that comes from the animals in your yard (farm_collect), not looted';
             else if (m && (m.tier || 0) > I.tierOf(c.level) + 1) why = 'too high a tier';
-            else if (m && ['herbalism', 'mining', 'skinning'].includes(m.source) && (skill(c.id, m.source) ?? -1) < I.gatherSkill(Math.max(1, m.tier))) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
+            else if (m && I.GATHERING.includes(m.source) && (skill(c.id, m.source) ?? -1) < I.gatherSkill(Math.max(1, m.tier))) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
             if (!why) {
               giveStack(c.id, id, qty);
-              if (m && ['herbalism', 'mining', 'skinning'].includes(m.source)) gatherUp(c.id, m.source, I.gatherSkill(Math.max(1, m.tier)));
+              if (m && I.GATHERING.includes(m.source)) gatherUp(c.id, m.source, I.gatherSkill(Math.max(1, m.tier)));
               granted.push({ kind: d.kind, id, qty });
             }
           } else if (!why) why = 'unknown kind';
@@ -878,6 +959,77 @@ export function offlineNet(storage) {
       if (out.skillUp) W.profs[c.id].fishing = Math.min(RULES.gatherSkillMax, s + 1);
       return { item: itemJson(i), def: out.mat.id, cls: out.cls, skill: W.profs[c.id].fishing, skill_up: W.profs[c.id].fishing > s };
     },
+    // ---- farming (js/farming.js; the contract is docs/FARMING.md): the farm_* of the farming migration, reason for reason
+    farm_state: ({ p_character }) => farmJson(farmBegin(p_character, true)),
+    farm_plant({ p_character, p_kind, p_slot, p_item }) {
+      const c = farmBegin(p_character), p = Object.hasOwn(Farm.PLANTS, p_item) ? Farm.PLANTS[p_item] : fail(400, 'that does not grow');
+      farmPlace(c, p_kind, p_slot);
+      if (Farm.plotKind(p) !== p_kind) fail(409, p.kind === 'tree' ? 'a sapling goes in a tree hole' : 'that goes in a bed');
+      if (skill(c.id, 'farming') < p.req) fail(409, `needs farming ${p.req}`);
+      const f = farmOf(c); if (f.plots.some(x => x.kind === p_kind && x.slot === p_slot)) fail(409, 'something is already growing there');
+      const took = farmTake(c, p.item);
+      f.plots.push({ kind: p_kind, slot: p_slot, crop: p.crop, planted_at: now(), ready_at: now() + Farm.growMs(p), grown: false, watered: false, compost: false, rested_at: null });
+      return { ...farmJson(c), took };
+    },
+    farm_water({ p_character, p_kind, p_slot }) {
+      const c = farmBegin(p_character), p = farmPlot(c, p_kind, p_slot);
+      if (p.ready_at <= now()) fail(409, 'it is ripe: there is nothing left to water');
+      if (p.watered) fail(409, 'you have watered it already');
+      p.watered = true; p.ready_at = Farm.wateredReady(p, now());
+      return farmJson(c);
+    },
+    farm_compost({ p_character, p_kind, p_slot }) {
+      const c = farmBegin(p_character), p = farmPlot(c, p_kind, p_slot);
+      if (p.compost) fail(409, 'there is compost dug in already');
+      const took = farmTake(c, 'farm_compost'); p.compost = true;
+      return { ...farmJson(c), took };
+    },
+    farm_harvest({ p_character, p_kind, p_slot }) {
+      const c = farmBegin(p_character), p = farmPlot(c, p_kind, p_slot), k = Farm.PLANT_OF[p.crop], f = farmOf(c);
+      if (p.ready_at > now()) fail(409, 'it is not ripe yet');
+      farmRoom(c, Farm.FARM.seedBack[k.kind] ? 2 : 1);
+      const got = Farm.harvestOf(p, Math.random);
+      if (k.kind === 'tree') Object.assign(p, { grown: true, watered: false, compost: false, planted_at: now(), ready_at: now() + Farm.regrowMs(k) });
+      else f.plots.splice(f.plots.indexOf(p), 1);
+      return farmDone(c, k.req, got);
+    },
+    farm_uproot({ p_character, p_kind, p_slot }) {
+      const c = farmBegin(p_character), p = farmPlot(c, p_kind, p_slot), f = farmOf(c);
+      f.plots.splice(f.plots.indexOf(p), 1); settleFarm(c);
+      return farmJson(c);
+    },
+    farm_catch({ p_character, p_animal }) {
+      const c = farmBegin(p_character), f = farmOf(c), K = Object.hasOwn(Farm.FARM.animals, p_animal) ? Farm.FARM.animals[p_animal] : fail(400, 'nobody keeps those');
+      if (f.animals.some(a => a.state === 'led')) fail(409, 'you already lead an animal');
+      if (now() - ((W.farmCatchAt ||= {})[c.id] || 0) < Farm.FARM.catchSecs * 1000) fail(429, 'the herd is still wary of you');
+      const took = farmTake(c, 'livestock_lead');
+      f.animals.push({ id: ++W.seq, kind: p_animal, name: K.name, state: 'led', slot: null, fed_until: null, ready_at: null, rested_at: null });
+      W.farmCatchAt[c.id] = now();
+      return { ...farmJson(c), took };
+    },
+    farm_house({ p_character, p_id, p_name }) {
+      const c = farmBegin(p_character), a = farmAnimal(c, p_id, 'led'), slot = Farm.freeSlot(yardOf(c), farmOf(c), 'animal');
+      if (slot < 0) fail(409, 'your pasture is full');
+      Object.assign(a, { state: 'yard', slot, name: String(p_name ?? '').trim() ? farmName(p_name, a.kind) : a.name }, Farm.fedAt({ kind: a.kind, fed_until: 0, ready_at: null }, now()));
+      return farmJson(c);
+    },
+    farm_feed({ p_character, p_id, p_item }) {
+      const c = farmBegin(p_character), a = farmAnimal(c, p_id, 'yard');
+      if (!Farm.isFeed(p_item)) fail(409, `${a.name} will not eat that`);
+      const took = farmTake(c, p_item); Object.assign(a, Farm.fedAt(a, now()));
+      return { ...farmJson(c), took };
+    },
+    farm_collect({ p_character, p_id }) {
+      const c = farmBegin(p_character), a = farmAnimal(c, p_id, 'yard'), K = Farm.FARM.animals[a.kind];
+      if (!Farm.animalState(a, now()).ready) fail(409, a.fed_until > now() ? `${a.name} has nothing for you yet` : `${a.name} is hungry`);
+      farmRoom(c, 2);
+      Object.assign(a, Farm.collectedAt(a, now()));
+      const got = [{ id: K.makes, qty: K.qty[0] + Math.floor(Math.random() * (K.qty[1] - K.qty[0] + 1)) }];
+      if (Math.random() < Farm.FARM.compostChance) got.push({ id: 'farm_compost', qty: 1 });
+      return farmDone(c, 0, got);
+    },
+    farm_rename({ p_character, p_id, p_name }) { const c = farmBegin(p_character), a = farmAnimal(c, p_id); a.name = farmName(p_name, a.kind); return farmJson(c); },
+    farm_release({ p_character, p_id }) { const c = farmBegin(p_character), a = farmAnimal(c, p_id), f = farmOf(c); f.animals.splice(f.animals.indexOf(a), 1); settleFarm(c); return farmJson(c); },
     // Anyone picks: the kind is rolled here and kept in the secrets, the item is the same for everyone.
     pick_mushroom({ p_character, p_tier }) {
       const c = mine(p_character);
