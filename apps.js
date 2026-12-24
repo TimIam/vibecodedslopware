@@ -68,7 +68,7 @@ window.SLOPWARE = {
   "legacy-of-galileo": {
    "visits": 0,
    "prompts": 5,
-   "tokens": 4154634,
+   "tokens": 5296186,
    "sharedWith": null,
    "versions": [
     {
@@ -82,8 +82,15 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-23T17:56:04-07:00",
      "note": "no film grain; radiation streaks only during a storm; card clip re-recorded",
-     "prompts": 4,
-     "tokens": 1020129
+     "prompts": 1,
+     "tokens": 29901
+    },
+    {
+     "n": 3,
+     "date": "2026-12-23T19:30:00-07:00",
+     "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
+     "prompts": 3,
+     "tokens": 2131780
     }
    ]
   },
