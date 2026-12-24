@@ -18,6 +18,7 @@
 //          where there is nothing to point at), x, z (the hero),
 //          npcs: [{ id, x, z, name? }], mobs: [{ mon, x, z }], nodes: [{ mat, x, z }], exits: [{ to, x, z, label? }],
 //          dungeons: [{ dungeon, x, z }], store: { x, z } | null, now? }
+//   spot: what stands there ('npc', 'mon', 'node', 'store', 'dungeon', 'profession'), name: its name (js/autorun.js)
 //   via is set when the spot is an exit on the way: { to, zone } (the next zone and the zone the target is in).
 import * as W from './world.js';
 import * as Q from './quests.js';
@@ -132,6 +133,7 @@ export function questCandidates(ctx) {
   const out = [];
   const add = (tier, spot, base) => {
     if (!spot) return;
+    base = { ...base, spot: spot.type, name: spot.name };
     const here = findHere(spot, ctx);
     if (here) { out.push({ ...base, tier, x: here.x, z: here.z, rank: here.dist, label: base.label || spot.name, zone: ctx.zone,
       ...(here.respawn && { respawn:here.respawn }) }); return; }
@@ -149,8 +151,8 @@ export function questCandidates(ctx) {
       const npc = Q.turnInNpc(q);
       const spot = { type: 'npc', id: npc, name: npcName(npc), home: npcHome(npc) };
       const here = findHere(spot, ctx);
-      if (here) out.push({ kind: 'turnin', tier: 2, quest: q.title, questId: id, x: here.x, z: here.z, rank: here.dist, label: `Hand in to ${spot.name}`, zone: ctx.zone });
-      else if (spot.home && spot.home !== ctx.zone) { const ex = exitToward(spot.home, ctx); if (ex) out.push({ kind: 'turnin', tier: 2, quest: q.title, questId: id, x: ex.x, z: ex.z, rank: ex.hops * HOP + ex.dist, label: `Hand in to ${spot.name} (${placeName(spot.home)})`, zone: spot.home, via: ex.via }); }
+      if (here) out.push({ kind: 'turnin', spot: 'npc', name: spot.name, tier: 2, quest: q.title, questId: id, x: here.x, z: here.z, rank: here.dist, label: `Hand in to ${spot.name}`, zone: ctx.zone });
+      else if (spot.home && spot.home !== ctx.zone) { const ex = exitToward(spot.home, ctx); if (ex) out.push({ kind: 'turnin', spot: 'npc', name: spot.name, tier: 2, quest: q.title, questId: id, x: ex.x, z: ex.z, rank: ex.hops * HOP + ex.dist, label: `Hand in to ${spot.name} (${placeName(spot.home)})`, zone: spot.home, via: ex.via }); }
       continue;
     }
     const spot = objectiveSpot(q);

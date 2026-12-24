@@ -1545,3 +1545,19 @@ body.shot #objectives { opacity:.12; }      /* the camera shows something for a 
 @media (max-width: 1080px) { #dunjobs { width:min(480px, calc(100% - 24px)); min-width:0; } }
 @media (max-width: 760px) { #dunjobs { top:70px; max-height:calc(100vh / var(--ui) - 200px); overflow-y:auto; } #dunjobs[data-kind=note] { width:calc(100% - 24px); } }
 @media (prefers-reduced-motion: reduce) { #dunjobs { animation:none; } }
+
+/* the quest arrow's card is a button: click it and the hero runs there (js/autorun.js) */
+#questarrow .qa-go { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; transform: none; filter: none; cursor: var(--cur-act); }
+#questarrow .qa-go::before, #questarrow .qa-go::after { content: none; }
+#questarrow .qa-go:disabled { pointer-events: none; }
+#questarrow .qa-go:focus-visible { outline: 3px solid #ffe07a; outline-offset: 2px; }
+#questarrow .qa-dial, #questarrow .qa-txt { position: relative; pointer-events: none; }
+#questarrow .qa-x { z-index: 1; }
+#questarrow:has(.qa-go:hover) { filter: brightness(1.16); }
+#questarrow:has(.qa-go:hover) .qa-ring { stroke: #ffd36b; }
+#questarrow:has(.qa-go:active) { transform: translateY(1px); }
+#questarrow:not(.running, .waiting):has(.qa-go:is(:hover, :focus-visible)) .qa-dist::after { content: ' · Click to run'; color: #ffd36b; }
+#questarrow.running .qa-dist::after { content: ' · Running'; color: #9effa0; }
+#questarrow.running .qa-ring { stroke: #9effa0; stroke-width: 3; stroke-dasharray: 12 5; animation: qa-run 1.1s linear infinite; }
+@keyframes qa-run { to { stroke-dashoffset: -34; } }
+@media (prefers-reduced-motion: reduce) { #questarrow.running .qa-ring { animation: none; } }

@@ -52,6 +52,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "kerch-bridge": {
+   "visits": 0,
+   "prompts": 2,
+   "tokens": 1156025,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-24T06:36:18-07:00",
+     "note": "a 3D drone inspection of the arch section, with four structural drawings and a source for every finding",
+     "prompts": 2,
+     "tokens": 1156025
+    }
+   ]
+  },
   "slop-files": {
    "visits": 0,
    "prompts": null,
