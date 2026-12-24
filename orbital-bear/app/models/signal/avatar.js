@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { clamp } from '../../core/state.js';
 import { studioLight } from '../../core/light.js';
+import { armDriver, createHelmet } from '../../core/toy.js';
+import { createGear } from '../../core/gear.js';
+import { between, mixCrown } from '../../core/santa.js';
 
 export async function create(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
@@ -35,8 +38,8 @@ export async function create(canvas) {
     const upper = new THREE.Group(), lower = new THREE.Group(); upper.position.set(sx * .30, .45, 0); root.add(upper); lower.position.y = -.17; upper.add(lower);
     sphere(.062, charcoal, 0, 0, 0, upper); rod(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -.17, 0), .05, charcoal, upper);
     sphere(.052, charcoal, 0, 0, 0, lower); rod(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -.13, 0), .046, charcoal, lower); sphere(.083, cream, 0, -.17, 0, lower);
-    return { upper, lower, side: sx, a: new THREE.Quaternion(), b: new THREE.Quaternion() };
-  });
+    return { upper, lower, side: sx };
+  }), moveArms = armDriver(arms);
   const head = new THREE.Group(); head.position.y=1.07; root.add(head);
   box(1.32,.92,.58,.18,cream,0,0,0,head);
   box(1.18,.78,.10,.16,charcoal,0,0,.30,head);
@@ -72,24 +75,35 @@ export async function create(canvas) {
   const pts=[]; for(let i=0;i<=72;i++){const t=i/72; pts.push(new THREE.Vector3(Math.cos(t*Math.PI*8)*.045,t*.38,Math.sin(t*Math.PI*8)*.045));}
   aerial.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),100,.013,8,false),charcoal));
   sphere(.075,amber,0,.41,0,aerial);
-  const q = new THREE.Quaternion(), down = new THREE.Vector3(0, -1, 0), v = new THREE.Vector3(), NAMES = { '-1': ['RightArm', 'RightForeArm'], 1: ['LeftArm', 'LeftForeArm'] };
-  let height = 0, last = 0;
+  // the helmet is wide enough for the monitor; hats sit on top of it, or on him
+  const HALF = [.99, .83, .74], helmet = createHelmet(head, { half: HALF, at: [0, .02, 0], cut: -.72, metal: new THREE.MeshStandardMaterial({ color: 0xc3ccd2, roughness: .3, metalness: 1 }) });
+  const gear = createGear({ head, body: root, fit: {
+    hat: { at: [0, .505, .02], s: [.86, .84, .66], lift: .305, lean: .02 },
+    eye: [-.228, .082, .445], eyeR: .12, eyeBulge: .22, eyeFront: .02, mouth: [0, -.17, .46], lip: [0, -.095, .465], faceS: .92, edge: [.60, -.30, .37],
+    strap: [[-.70, .03, .1], [-.68, .04, .30], [-.60, .045, .415], [-.36, .07, .45], [-.1, .15, .445], [.3, .29, .435], [.52, .36, .40], [.62, .42, .30], [.60, .47, .1]],
+    neck: [0, .545, .0], neckS: .86, neckHalf: [.36, .285], badge: [-.19, .475, .215], bodyS: .72, back: [0, .40, -.17], packX: .43,
+    harness: [[.24, .60, -.12], [.23, .60, .12], [.21, .54, .205], [.21, .30, .21], [.27, .14, .17]], poncho: { w: .47, d: .34, drop: .36 } } });
+  const v = new THREE.Vector3();
+  let height = 0, last = 0, hatted = 0, low = 0;
   function render(p, w, h) {
     face(p); const f = p.frame;
     head.rotation.set(p.pitch * .8, p.yaw, -p.roll); head.position.y = 1.07 + p.squash * 1.2; head.scale.setScalar(1 + p.pop);
     root.position.set((p.body.x + p.shake) * 1.6, p.breath * .008 + p.body.bob * .8, 0); root.rotation.z = -p.body.roll;
     aerial.rotation.set(-p.pitch * .2 + p.ears[0].y * 6, 0, p.roll * .25 + p.ears[0].x * 8); root.scale.setScalar(p.body.zoom);
-    for (const a of arms) {
-      const [n0, n1] = NAMES[a.side], d0 = p.limbs?.[n0], d1 = p.limbs?.[n1], k = 1 - Math.exp(-p.dt * 13);
-      v.set(...(d0 || [a.side * (.55 + .04 * p.breath), -1, .12])).normalize(); a.a.slerp(q.setFromUnitVectors(down, v), k); a.upper.quaternion.copy(a.a);
-      v.set(...(d1 || d0 || [a.side * .25, -1, .3])).normalize(); a.b.slerp(q.setFromUnitVectors(down, v), k); a.lower.quaternion.copy(a.a).invert().multiply(a.b);
-    }
-    if (canvas.width !== last || renderer.domElement.height !== h) { renderer.setSize(w, h, false); last = w; }
-    camera.aspect = w / h; const need = f === 2 ? Math.max(1.35, 1.5 / camera.aspect) : Math.max(f === 0 ? 2.5 : 2.15, 1.95 / camera.aspect), k = height ? 1 - Math.exp(-p.dt * 6) : 1;
-    height += (need - height) * k; const cy = f === 2 ? 1.1 : height / 2 - .06;
-    camera.position.set(0, height ? camera.position.y + (cy - camera.position.y) * k : cy, height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix();
+    moveArms(p); helmet(p.helmet); gear.update(p, p.helmet);
+    hatted += ((p.hat || p.santa ? 1 : 0) - hatted) * (1 - Math.exp(-p.dt * 14)); aerial.visible = hatted < .97; aerial.scale.set(1, 1 - .45 * p.helmet - (1 - .45 * p.helmet) * hatted + .001, 1); // the spring folds away under a hat
+    if (last !== w + 'x' + h) { renderer.setSize(w, h, false); last = w + 'x' + h; }
+    // whatever he has on his head has to stay in the picture
+    const top = 1.55 + .335 * p.helmet + (gear.tall ? gear.tall + .07 : 0), base = f === 2 ? .425 : -.06, wide = p.helmet > .5 ? 2.2 : 1.95;
+    camera.aspect = w / h; const need = Math.max(f === 2 ? 1.35 : f === 0 ? 2.5 : 2.15, (gear.tall || p.helmet > .5 ? top + .1 - base : 0) * (f === 0 ? 1.12 : 1), (f === 2 ? (p.helmet > .5 ? 2.1 : gear.tall ? 1.7 : 1.5) : wide) / camera.aspect), k = height ? 1 - Math.exp(-p.dt * 6) : 1;
+    height += (need - height) * k; low += (base - low) * k; const cy = low + height / 2;
+    camera.position.set(0, cy, height / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
   return { render, anchor(p, w, h) { v.set(0, 0, 0); head.getWorldPosition(v); const y = v.y; v.project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .62 / height }; },
+    crown(p, w, h) { // on his head, on the glass, or on whatever hat he already has
+      const g = gear.crown, on = p.helmet, px = (c) => (x) => { v.set(c.x + x, c.y, 0).applyMatrix4(head.matrixWorld).project(camera); return [(v.x / 2 + .5) * w, (.5 - v.y / 2) * h]; }, spot = (c) => { const f = px(c); return between(f(-c.half), f(c.half), { yaw: p.yaw + (c.turn || 0), pitch: p.pitch * .8 }); };
+      return g ? spot(g) : mixCrown(spot({ x: 0, y: .50, half: .35 }), spot({ x: 0, y: .78, half: .40 }), on);
+    },
     dispose() { lights.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } };
 }

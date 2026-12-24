@@ -1,5 +1,5 @@
 // The bold cartoon bust. Same quad idea as the painted bear, but each reaction is a full drawn face.
-import { context, program, image, texture, bind, quad, QUAD_VERT, BUST_GLSL, bustView, bustUniforms, bustAnchor, afkTexture } from '../../core/gl.js';
+import { context, program, image, texture, bind, quad, QUAD_VERT, BUST_GLSL, bustView, bustUniforms, bustAnchor, bustCrown, afkTexture } from '../../core/gl.js';
 const ART = new URL('./art/', import.meta.url).href, A = 1280 / 720, pt = (x, y) => [x * A, y];
 const RIG = { uNose: pt(0.5, 0.417), uNeck: pt(0.5, 0.66), uRing: pt(0.5, 0.685), uRingRad: [0.44, 0.1], uDome: pt(0.5, 0.33), uDomeR: 0.573,
   uEyeL: pt(0.415, 0.3125), uEyeR: pt(0.584, 0.3125), uEyeRad: [0.11, 0.1], uMouthC: pt(0.5, 0.56), uMouthRad: [0.19, 0.13], uFaceC: pt(0.5, 0.4), uFaceRad: [0.36, 0.3], uEarLC: pt(0.3125, 0.13), uEarRC: pt(0.674, 0.13) };
@@ -49,6 +49,7 @@ export async function create(canvas) {
       draw();
     },
     anchor: (p, w, h) => bustAnchor(p, bustView(p.frame, w, h), A, [0.5, 0.34], 0.4),
+    crown: (p, w, h) => ({ ...bustCrown(p, w, h, { A, neck: RIG.uNeck, seat: pt(0.5, 0.085), half: 0.2, depth: [0.045, 0.03], dome: RIG.uDome, domeR: RIG.uDomeR, k: 1 - 0.3 * Math.max(p.helmet, p.afk) }), ink: '#2a180e' }),
     dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

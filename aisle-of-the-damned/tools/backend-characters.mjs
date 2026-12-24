@@ -52,5 +52,37 @@ export async function checkCharacters({ eq, ok, PGlite }) {
     ok(await create('Swipe'), 'create Swipe after freeing a slot');
     for (const sibling of others) ok(await one('select 1 from aotd.characters where id=$1', [sibling]), 'sibling retained');
     await refused(() => create('Fifth'), 'PT409', 'cap still applies after replacement');
+
+    // a deleted landlord's tenant stays and pays the city
+    await signIn(other);
+    await one("select aotd.join_server('pve')");
+    const tenant = await create('Tenant'), landlord = others[0];
+    await db.exec('reset role');
+    await db.query('update aotd.characters set gold = 1000000000 where id = any($1)', [[tenant, landlord]]);
+    const shop = (await db.query("select prop_id, rent_day::int rent from aotd.city_plots where city = 'brindlemarket' and tier = 'stall' order by prop_id limit 1")).rows[0];
+    await signIn(owner);
+    await one('select aotd.claim_home($1)', [landlord]);   // or the buyer's own store would move in
+    await one('select aotd.buy_property($1,$2)', [landlord, shop.prop_id]);
+    await one("select aotd.set_property_mode($1,$2,'player_rent',5)", [landlord, shop.prop_id]);
+    await signIn(other);
+    await one('select aotd.rent_property($1,$2,5)', [tenant, shop.prop_id]);
+    await signIn(owner);
+    await remove('One', landlord);
+    const building = async () => (await db.query('select * from aotd.properties where prop_id = $1 and server_id = $2', [shop.prop_id, sid])).rows[0];
+    let p = await building();
+    eq([p.owner_id, p.occupant_id, p.mode].join(), [null, tenant, 'city'].join(), 'the city takes over a deleted landlord\'s building');
+    const credit = p.rent_credit, days = 5, mult = Number(await one("select aotd.prop_rule('day_mult')"));
+    const gold = async () => Number(await one('select gold from aotd.characters where id = $1', [tenant]));
+    const before = await gold();
+    await db.query("update aotd.properties set settled_at = now() - make_interval(secs => aotd.prop_rule('property_day') * $2 + 1) where prop_id = $1 and server_id = $3", [shop.prop_id, days, sid]);
+    const bill = await one('select aotd.settle_property($1,$2)', [sid, shop.prop_id]);
+    p = await building();
+    eq(bill.evicted, null, 'a tenant who can pay is not evicted');
+    eq(p.occupant_id, tenant, 'the tenant still has the building');
+    eq(p.unpaid_days, 0, 'no unpaid days');
+    eq(before - await gold(), (days - credit) * shop.rent * mult, 'the tenant pays the city rent');
+    await db.query("update aotd.characters set gold = 0 where id = $1", [tenant]);
+    await db.query("update aotd.properties set settled_at = now() - make_interval(secs => aotd.prop_rule('property_day') * $2 + 1) where prop_id = $1 and server_id = $3", [shop.prop_id, days, sid]);
+    eq((await one('select aotd.settle_property($1,$2)', [sid, shop.prop_id])).evicted, tenant, 'a tenant who cannot pay is still evicted');
   } finally { await db.close(); }
 }

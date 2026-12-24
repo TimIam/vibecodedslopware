@@ -11,6 +11,8 @@ import { oneEuro } from '../app/core/filter.js';
 import { merge, pack, NEUTRAL } from '../app/core/state.js';
 import { pickMouth, pickEye } from '../app/core/faces.js';
 import { MODELS } from '../app/models/index.js';
+import { SLOTS, findGear } from '../app/core/gear-list.js';
+import { SANTA, tall } from '../app/core/santa.js';
 
 const T = JSON.parse(readFileSync(new URL('./fixtures/tracked.json', import.meta.url)));
 function perform(name, { settings = {}, flip = '' } = {}) { // sit neutral for a second, then hold the pose
@@ -83,5 +85,14 @@ test('a noisy room does not hold his mouth open, a voice does', () => {
   const l = createLevel(); let v; for (let i = 0; i < 900; i++) v = l(0.012 + 0.002 * Math.sin(i), 1, 1 / 30); assert.equal(v, 0, 'fan noise'); for (let i = 0; i < 8; i++) v = l(0.09, 1, 1 / 30); assert.ok(v > 0.5, 'speech ' + v); for (let i = 0; i < 15; i++) v = l(0.012, 1, 1 / 30); assert.equal(v, 0, 'closes');
   const spec = (f1, f2) => Float32Array.from({ length: 512 }, (_, i) => { const f = i * 47; return 10 * Math.log10(1e-9 + Math.exp(-(((f - f1) / 130) ** 2)) + 0.5 * Math.exp(-(((f - f2) / 200) ** 2))); });
   assert.ok(shapeOf(spec(320, 800), 47).round >= 0 && shapeOf(spec(300, 2300), 47).wide > 0.6, 'ee'); assert.ok(shapeOf(spec(330, 420), 47).round > 0.6, 'oo'); assert.ok(shapeOf(spec(750, 1200), 47).round < 0.1 && shapeOf(spec(750, 1200), 47).wide < 0.1, 'ah');
+});
+test('gear: every piece has a button address, and names never clash', () => {
+  const server = readFileSync(new URL('../app/server.cjs', import.meta.url), 'utf8'), actions = [.../ACTIONS = new Set\(\[([\s\S]*?)\]\)/.exec(server)[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]), ids = SLOTS.flatMap((s) => s.items.map(([id]) => id));
+  for (const id of [...ids, ...SLOTS.map((s) => s.id), 'bare', 'santa']) assert.ok(actions.includes(id), id); assert.equal(new Set([...actions, ...MODELS.map((m) => m.id)]).size, actions.length + MODELS.length);
+  for (const s of SLOTS) { assert.ok(s.id in NEUTRAL && s.items.length <= 10); s.items.forEach(([id], i) => assert.deepEqual(findGear(id), { slot: s.id, n: i + 1 })); }
+});
+test('Santa hats: every avatar can wear them, and a taller pile asks for more room', () => {
+  for (const m of MODELS.filter((x) => x.id !== 'amanita2')) assert.match(readFileSync(new URL(`../app/models/${m.id}/avatar.js`, import.meta.url), 'utf8'), /\bcrown(\(|:)/, m.id);
+  const heights = SANTA.map(([, n]) => tall(n)); assert.equal(heights[0], 0); for (let i = 1; i < heights.length; i++) assert.ok(heights[i] > heights[i - 1] && heights[i] < 3); assert.equal(NEUTRAL.santa, 0);
 });
 test('every avatar in the list exists, with a picture', () => { for (const m of MODELS) for (const f of ['avatar.js', 'thumb.webp']) assert.ok(readFileSync(new URL(`../app/models/${m.id}/${f}`, import.meta.url)).length > 100, m.id + '/' + f); assert.equal(new Set(MODELS.map((m) => m.id)).size, MODELS.length); });

@@ -2,14 +2,17 @@
 // Two avatars share this drawing: the original wears her face on the stalk, and with `capFace`
 // (models/amanita2) big eyes sit on the cap and the cap itself lifts off the gills as her mouth.
 import { clamp } from '../../core/state.js';
+import { through } from '../../core/santa.js';
 // the figure is drawn in a 1280 x 972 space, standing at y 840
-function view(frame, w, h, capFace) {
-  if (frame === 2 && capFace) { const k = Math.max(w / 800, h / 800) * 0.98; return { k, x: w / 2 - 640 * k, y: h / 2 - 320 * k }; }
+function view(frame, w, h, capFace, hats) {
+  const fill = hats ? Math.min : Math.max; // Close may crop her sides, but not her Santa hat
+  if (frame === 2 && capFace) { const k = fill(w / 800, h / 800) * 0.98; return { k, x: w / 2 - 640 * k, y: h / 2 - 320 * k }; }
+  if (frame === 2 && hats) { const k = Math.min(w / 720, h / 780); return { k, x: w / 2 - 640 * k, y: h - 858 * k }; } // her cap has to be in it to wear one
   if (frame === 2) { const k = Math.max(w / 640, h / 640) * 0.98; return { k, x: w / 2 - 640 * k, y: h / 2 - 520 * k }; }
   const k = Math.min(w / (frame === 0 ? 980 : 860), h / (frame === 0 ? 940 : 840)); return { k, x: w / 2 - 640 * k, y: h - 858 * k };
 }
 export async function create(canvas, { capFace = false } = {}) {
-  const c = canvas.getContext('2d'); let cur;
+  const c = canvas.getContext('2d'); let cur, capAt = null;
   const path = (d, fill, stroke, width = 7) => {
     const p = new Path2D(d); if (fill) { c.fillStyle = fill; c.fill(p); }
     if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(p); }
@@ -93,7 +96,7 @@ export async function create(canvas, { capFace = false } = {}) {
     path('M 493 458 Q 530 443 558 452 Q 598 463 640 452 Q 683 463 723 452 Q 755 443 787 458 L 800 489 Q 774 502 746 489 Q 715 507 682 491 Q 642 510 602 491 Q 568 507 536 490 Q 510 502 481 489 Z', '#f6dfb7', '#8c634b', 6);
     path('M 507 475 Q 529 484 548 473 M 581 480 Q 601 486 621 477 M 658 478 Q 680 487 700 479 M 733 473 Q 753 484 773 474', null, '#d0aa82', 4);
     // The cap tips a little further than the stalk and bobs on it.
-    c.save(); c.translate(640 + cur.yaw * 22, 400 + cur.pitch * 16); c.rotate(cur.roll * .16 - cur.ears[0].x * 1.6); c.scale(1 + cur.pop * .6, 1 + cur.pop); c.translate(-640, -400);
+    c.save(); c.translate(640 + cur.yaw * 22, 400 + cur.pitch * 16); c.rotate(cur.roll * .16 - cur.ears[0].x * 1.6); c.scale(1 + cur.pop * .6, 1 + cur.pop); c.translate(-640, -400); capAt = c.getTransform();
     if (capFace) { bigCap(); c.restore(); } else {
     // Cap underside and gills, behind the red dome.
     path('M 299 370 Q 347 300 640 298 Q 933 300 981 370 Q 961 446 640 456 Q 319 446 299 370 Z', '#e6c799', '#694539', 9);
@@ -140,9 +143,10 @@ export async function create(canvas, { capFace = false } = {}) {
     }
   }
   function render(p, w, h) {
-    cur = p; const v = view(p.frame, w, h, capFace);
+    cur = p; const v = view(p.frame, w, h, capFace, p.santa);
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h); c.setTransform(v.k, 0, 0, v.k, v.x, v.y); draw();
   }
   const mid = capFace ? 330 : 430, reach = capFace ? 290 : 262; // where reactions pop up
-  return { render, anchor(p, w, h) { const v = view(p.frame, w, h, capFace); return { x: (v.x + (640 + p.body.x * 500) * v.k) / w, y: (v.y + mid * v.k) / h, r: reach * v.k / h }; } };
+  return { render, anchor(p, w, h) { const v = view(p.frame, w, h, capFace, p.santa); return { x: (v.x + (640 + p.body.x * 500) * v.k) / w, y: (v.y + mid * v.k) / h, r: reach * v.k / h }; },
+    crown(p) { const up = capFace ? clamp((p.mouth - .03) / .9, 0, 1) * 24 : 0; return capAt && through(capAt, 640 + (capFace ? p.yaw * 30 : 0), (capFace ? 112 : 130) - up, capFace ? 118 : 150, { yaw: p.yaw, pitch: p.pitch * .5, ink: '#5b2529' }); } };
 }
