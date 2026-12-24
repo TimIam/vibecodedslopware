@@ -234,7 +234,7 @@ fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
     { source: `/v/${from}/(.*)`, destination: `/v/${to}/$1`, permanent: true },
   ]).concat([
     // Orbital Bear 1.x: its downloads and one page per avatar became one zip and one studio
-    { source: "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[01]\\.0|Mac-1\\.[\\d.]+).zip", destination: "/orbital-bear/", permanent: false },
+    { source: "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[012]\\.0|Mac-1\\.[\\d.]+).zip", destination: "/orbital-bear/", permanent: false },
     { source: "/orbital-bear/app/models/:id(puppet|toon|cutout|amanita|signal)/", destination: "/orbital-bear/app/?model=:id", permanent: false },
     { source: "/orbital-bear/app/flat.html", destination: "/orbital-bear/app/?model=puppet", permanent: false },
   ]),

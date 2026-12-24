@@ -23,9 +23,9 @@ const load = async (f) => {
   c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0); return c;
 };
 // fit the drawing to any canvas, standing on the bottom edge
-function view(frame, w, h, hats) {
-  if (frame === 2) { const k = (hats ? Math.min : Math.max)(w / 1000, h / 1000) * 0.98; return { k, x: w / 2 - 640 * k, y: h / 2 - 620 * k }; }
-  const k = Math.min(w / 1260, h / (frame === 0 ? 1160 : 1010)); return { k, x: w / 2 - 640 * k, y: h - H * k };
+function view({ frame, room }, w, h) {
+  if (frame === 2) { const k = Math.min(w / 900, h / 820) / room; return { k, x: w / 2 - 640 * k, y: h - 1032 * k }; }
+  const k = Math.min(w / 1260, h / (frame === 0 ? 1160 : 1010)) / room; return { k, x: w / 2 - 640 * k, y: h - H * k };
 }
 
 export async function create(canvas) {
@@ -190,7 +190,7 @@ export async function create(canvas) {
   function render(p, w, h) {
     cur = p;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
-    const v = view(cur.frame, w, h, cur.santa); ctx.setTransform(v.k, 0, 0, v.k, v.x, v.y);
+    const v = view(cur, w, h); ctx.setTransform(v.k, 0, 0, v.k, v.x, v.y);
     // whole figure: zoom and breathe from the bottom edge, lean about a point under the frame
     const breathe = 1 + 0.006 * cur.breath + cur.body.bob + cur.squash;
     ctx.translate(W / 2, H); ctx.scale(1.02 * cur.body.zoom * (1 - 0.45 * cur.squash), 1.02 * cur.body.zoom * breathe); ctx.translate(-W / 2, -H);
@@ -233,6 +233,6 @@ export async function create(canvas) {
     ctx.drawImage(body, RIG.body.x, RIG.body.y);
     ctx.restore();
   }
-  return { render, anchor(p, w, h) { const v = view(p.frame, w, h, p.santa); return { x: (v.x + (640 + p.body.x * 420 + p.yaw * 46) * v.k) / w, y: (v.y + 640 * v.k) / h, r: 330 * v.k / h }; },
+  return { render, anchor(p, w, h) { const v = view(p, w, h); return { x: (v.x + (640 + p.body.x * 420 + p.yaw * 46) * v.k) / w, y: (v.y + 640 * v.k) / h, r: 330 * v.k / h }; },
     crown(p) { if (!headAt) return null; const d = RIG.dome, glass = Math.max(p.helmet, p.afk), k = 1 - 0.3 * glass; return { ...mixCrown(through(headAt, 637 + p.yaw * 20, 120, 215, { yaw: p.yaw * k, pitch: p.pitch * k }), through(bodyAt, d.x, d.y - d.r * 0.9, d.r * 0.44), glass), ink: INK }; } };
 }
