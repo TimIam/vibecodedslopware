@@ -52,7 +52,7 @@ export function seeThrough(mat, near) {
 
 // ---------------------------------------------------------------- materials
 // Add a shader patch on top of whatever the material already does (a dressed surface, the fade window).
-function chain(mat, key, fn) {
+export function chain(mat, key, fn) {
   const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey;
   mat.onBeforeCompile = (s, r) => { prev?.call(mat, s, r); fn(s); };
   mat.customProgramCacheKey = () => (k0 ? k0.call(mat) : '') + '|' + key;
@@ -81,7 +81,7 @@ function windPatch(mat, a, b, mass = 0, sheen = 0) {
 // Leaf cards: paint x the sheet, alpha held up as the card gets small, the same light on both sides of a leaf and a
 // little sun through it. petal: only the pale parts (petals) take the instance colour, stems stay green.
 const LEAFY = [];
-function leafy(o, petal = false) {
+export function leafy(o, petal = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, ...o });
   LEAFY.push(m);
   return chain(m, 'leaf' + petal, s => {
