@@ -390,9 +390,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 599,
-     "date": "2026-12-23T12:43:25-07:00",
-     "note": "coastlines and natural borders, near-fullscreen resizable chat, steady music, livestock"
+     "n": 600,
+     "date": "2026-12-24T03:32:01-07:00",
+     "note": "a deleted landlord's tenant stays and pays the city instead of being evicted"
     }
    ]
   },
@@ -705,6 +705,11 @@ window.SLOPWARE = {
     },
     {
      "n": 2,
+     "date": "2026-12-23T19:30:31-07:00",
+     "note": "hats, face pieces and body gear, a helmet for Signal, and Fizz"
+    },
+    {
+     "n": 3,
      "date": "2026-12-24T02:33:12-07:00",
      "note": "Amanita 2, with big eyes on the cap and a mouth that opens between the cap and the gills"
     }

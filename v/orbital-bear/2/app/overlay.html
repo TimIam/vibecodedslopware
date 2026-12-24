@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Orbital Bear overlay</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #stage { position: absolute; inset: 0; } #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+</style>
+<div id="stage"></div>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+<script type="module">
+  // The OBS Browser Source: draws whatever the studio sends. On the web site it just idles.
+  //   ?model=toon   always show one avatar, whatever the studio has selected
+  //   &gear=drover,mustache   on the web site, what Signal or Fizz idles in
+  import { createStage } from './core/stage.js';
+  import { known, DEFAULT } from './models/index.js';
+  import { findGear } from './core/gear-list.js';
+  const q = new URLSearchParams(location.search), pinned = known(q.get('model')) ? q.get('model') : null;
+  let heard = 0, tries = 0;
+  const stage = createStage(document.getElementById('stage'), {
+    // a file that failed to load usually means the server is restarting, so keep trying
+    onError(err, id) { console.error(`${id}: ${err.message}`); if (tries++ < 40) setTimeout(() => stage.load(stage.wanted), 1500); }, onReady() { tries = 0; },
+  });
+  const show = (id) => { const want = pinned || (known(id) ? id : DEFAULT); if (want !== stage.wanted) stage.load(want); };
+  window.__overlay = { stage };
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const relay = local && await fetch('./api/hello').then((r) => r.ok && r.json()).then((d) => d?.app === 'orbital-bear').catch(() => false);
+  if (relay) {
+    const link = new EventSource('./api/events?as=overlay');
+    link.addEventListener('hello', (e) => show(JSON.parse(e.data).model));
+    link.addEventListener('model', (e) => show(JSON.parse(e.data).id));
+    link.addEventListener('state', (e) => { heard = performance.now(); stage.set(JSON.parse(e.data)); });
+    // if the studio goes quiet, drift back to idling rather than freezing mid-word
+    setInterval(() => { if (heard && performance.now() - heard > 1200) { heard = 0; stage.rest(); } }, 300);
+  } else {
+    for (const id of (q.get('gear') || '').split(',')) { const g = findGear(id); if (g) stage.set({ [g.slot]: g.n }); }
+    show(pinned);
+  }
+</script>
+</html>
