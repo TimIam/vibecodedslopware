@@ -5,7 +5,7 @@
 //   - inside a theme, layers fade with what is happening: `combat` layers come in on aggro and the calm lead steps
 //     back, `night` and `day` layers follow the scenery clock, `tension` layers play in contested zones, `p2` is a
 //     boss's second phase. They share the theme's tempo and key, so the hand-over is in time and in tune;
-//   - the shop's muzak is cursed: its tape drifts, and every so often it sags and plays the tune in the wrong scale.
+//   - the shop and the Endcap share a melody. The Endcap changes the harmony while the pitch stays steady.
 // Phrases are written as scale degrees: "4:2 7:1 _:1" = degree 4 for 2 steps, degree 7 for 1, a rest for 1.
 import { INSTR, sampleFor, rng } from './audio-dsp.js';
 
@@ -101,21 +101,20 @@ TH.lastaisle = { name: 'The Last Aisle', bpm: 64, root: 60, scale: 'phrygian', p
   layers: [drone('strings', [0, 4], 0.3, { oct: -2, every: 2 }), pad('choir', 0.22, { oct: -1 }), lead('horn', 'A..B', 0.36, { oct: -1, when: CALM }),
     perc([['bdrum', 'x...............', 1], ['anvil', '........................o.......', 0.4]], 0.3), twinkle('musicbox', 0.04, 0.12, { oct: 1 }), ...tension(),
     ...fight({ drums: [['taiko', 'x..x..x.x..x.x..', 1], ['anvil', '....x.......x...', 0.3], ['snare', '............x.xx', 0.5]], ost: ['strings', '0.00.0.0'], stab: ['brass'] })] };
-// ---- your store: cosy bossa muzak on the main motif, on a tape that is not well
-TH.shop = { name: 'Your store (cursed muzak)', bpm: 96, root: 60, scale: 'major', sev: 1, prog: [0, 5, 1, 4, 0, 5, 1, 4], warble: 5, sag: 110, rev: 0.16,
-  curse: bar => Math.floor(bar / 8) % 3 === 2 && bar % 8 >= 4,
+// ---- your store: cosy bossa muzak on the main motif
+TH.shop = { name: 'Your store', bpm: 96, root: 60, scale: 'major', sev: 1, prog: [0, 5, 1, 4, 0, 5, 1, 4], rev: 0.16,
   phrases: { A: '4:2 7:1 8:1 9:3 8:1 7:2 5:2 4:4 3:2 6:1 7:1 8:3 7:1 6:2 4:2 8:4', B: '9:2 8:1 7:1 9:2 11:2 12:3 11:1 9:4 10:2 8:2 7:2 5:2 6:2 8:2 4:4' },
   layers: [chord('epiano', 'x..x..x...x.x...', 0.24, { len: 1.6, voices: 4 }), bass('bass', 'R..5R..5', 0.4), pad('organ', 0.1),
-    lead('vibes', 'AB..', 0.4), lead('flute', '..AB', 0.24), drone('choir', [0], 0.3, { oct: -1, tr: 6, curse: 1 }),
+    lead('vibes', 'AB..', 0.34), lead('flute', '..AB', 0.2),
     perc([['hat', 'o.o.o.o.', 0.5], ['rim', '..x..x..x...x.x.', 0.6], ['brush', '....o.......o...', 0.5], ['shaker', '.o.o.o.o', 0.3]], 0.2)] };
 // ---- the Endcap: the same tune in the wrong scale, slow, under a drone. The cursed supermarket.
-TH.megastore = { ...TH.shop, name: 'The Endcap (the cursed supermarket)', bpm: 70, root: 57, scale: 'cursed', warble: 14, sag: 170, rev: 0.4, curse: bar => bar % 8 >= 6,
+TH.megastore = { ...TH.shop, name: 'The Endcap (the cursed supermarket)', bpm: 70, root: 57, scale: 'cursed', rev: 0.4, curse: bar => bar % 8 >= 6,
   layers: [chord('epiano', 'x..x..x...x.x...', 0.2, { len: 1.6, voices: 4, when: CALM }), bass('bass', 'R..5R..5', 0.34), pad('organ', 0.2), drone('strings', [0, 4], 0.26, { oct: -2, every: 2 }),
     lead('vibes', 'AB..', 0.34, { when: CALM }), lead('organ', '..AB', 0.2, { when: CALM }), drone('choir', [0], 0.3, { oct: -1, tr: 6, curse: 1 }),
     perc([['hat', 'o.o.o.o.', 0.4], ['rim', '..x..x..x...x.x.', 0.5]], 0.16, { when: CALM }), ...tension(),
     ...fight({ drums: [['taiko', 'x..x..x.x..x.x..', 1], ['anvil', '....x.......x...', 0.3], ['snare', '....x.......x.xx', 0.5]], ost: ['strings', '0.00.0.0'], stab: ['brass'] })] };
 // ---- dungeons: mostly air, a drone and a lonely phrase; the fight brings the drums
-const dun = o => ({ name: o.name, bpm: 56, root: o.root, scale: o.scale, prog: [0, 0, 5, 4, 0, 0, 3, 0], rev: 0.45, warble: o.warble || 0, sag: 60, curse: o.warble ? bar => bar % 8 === 7 : null,
+const dun = o => ({ name: o.name, bpm: 56, root: o.root, scale: o.scale, prog: [0, 0, 5, 4, 0, 0, 3, 0], rev: 0.45,
   phrases: { A: '4:6 5:2 4:4 2:4 0:8 _:8', B: '7:4 6:2 5:2 4:8 3:4 2:4 0:8' },
   layers: [drone(o.pad || 'strings', [0, 4], 0.3, { oct: -2, every: 2 }), pad('choir', 0.14, { oct: -1, bars: [8, 16] }), lead(o.lead, 'A..B', 0.34, { oct: o.oct ?? 0, when: CALM }),
     twinkle(o.arp, 0.05, 0.2, { oct: 1 }), perc([['bdrum', 'x...............................', 1]], 0.3),
@@ -127,7 +126,7 @@ const DUN = {
   dun_ember_warehouse: { name: 'The Ember Warehouse', root: 57, scale: 'harm', lead: 'horn', oct: 0, arp: 'bell' },
   dun_freezer_aisle: { name: 'The Freezer Aisle', root: 59, scale: 'minor', lead: 'celesta', oct: 1, arp: 'celesta', pad: 'glass' },
   dun_lost_and_found: { name: 'The Lost & Found', root: 60, scale: 'whole', lead: 'vibes', arp: 'musicbox', pad: 'warmpad' },
-  dun_grand_closing: { name: 'The Grand Closing', root: 57, scale: 'cursed', lead: 'organ', arp: 'musicbox', pad: 'choir', warble: 12 },
+  dun_grand_closing: { name: 'The Grand Closing', root: 57, scale: 'cursed', lead: 'organ', arp: 'musicbox', pad: 'choir' },
 };
 for (const [id, o] of Object.entries(DUN)) TH['dun:' + id] = dun(o);
 TH.dungeon = dun({ name: 'Dungeon', root: 62, scale: 'minor', lead: 'reed', oct: -1, arp: 'pizz' });
@@ -219,7 +218,6 @@ export function createMusic(E) {
     const I = INSTR[inst]; if (!I) return;
     const s = sampleFor(inst, midi), b = E.buffer('i', inst, s.midi); if (!b) return;
     const ctx = E.ctx, src = ctx.createBufferSource(); src.buffer = b; src.playbackRate.value = s.rate;
-    if (P.detune && src.detune && !I.drum) P.detune.connect(src.detune);
     const g = ctx.createGain(), life = b.duration / s.rate;
     let [a, r] = envOf(L, I); vel *= TRIM[inst] ?? 1;
     dur = Math.min(dur, life - 0.03); a = Math.min(a, dur * 0.5);
@@ -233,7 +231,6 @@ export function createMusic(E) {
   }
   function scheduleBar(P, bar, t0, only, after = -1) {
     const T = P.T, S = (T.beats || 4) * (T.div || 2), step = 60 / T.bpm / (T.div || 2), sw = (T.swing || 0) * step, jit = T.tight ? 0 : T.loose ? 0.02 : 0.008;
-    if (T.curse && P.sag && !only) { const c = T.curse(bar), was = P.cursed; if (c !== was) { P.cursed = c; P.sag.offset.setTargetAtTime(c ? -(T.sag || 100) : 0, t0, c ? 0.5 : 0.25); } }
     for (const pl of P.layers) {
       if (only && !only.includes(pl)) continue;
       if (!only && !P.all && pl.f < 0.02) { pl.skipped = bar; continue; }
@@ -250,14 +247,8 @@ export function createMusic(E) {
     out.gain.setValueAtTime(0, t0); out.gain.setTargetAtTime(T.gain ?? 0.9, t0, Math.max(0.02, fadeIn / 3.5));
     out.connect(E.buses.music.in);
     E.buses.music.send.gain.setTargetAtTime(T.rev ?? 0.22, t0, 0.6);   // how much room this theme sits in
-    const P = { id, T, out, bar: 0, barTime: t0 + 0.06, r: rng(id.length * 977 + 5), layers: [], detune: null, sag: null, cursed: false, recent: [], all: !!E.offline };
+    const P = { id, T, out, bar: 0, barTime: t0 + 0.06, r: rng(id.length * 977 + 5), layers: [], recent: [], all: !!E.offline };
     for (const L of T.layers) { const node = ctx.createGain(), f = whenOf(L.when, M.mix); node.gain.value = L.g * f; node.connect(out); P.layers.push({ L, node, f, skipped: -1 }); }
-    if (T.warble) {
-      // tape wow: a slow LFO on every pitched note's detune, plus a sag that the cursed bars pull down
-      const sum = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain(), sag = ctx.createConstantSource();
-      lfo.frequency.value = 0.37; lg.gain.value = T.warble; lfo.connect(lg); lg.connect(sum); sag.offset.value = 0; sag.connect(sum); lfo.start(t0); sag.start(t0);
-      P.detune = sum; P.sag = sag; P.lfo = lfo;
-    }
     return P;
   }
   function retire(P, fade) {
@@ -293,7 +284,7 @@ export function createMusic(E) {
     if (M.want && (!M.cur || M.cur.id !== M.want) && M.loading !== M.want) begin(M.want);
     for (let i = M.players.length - 1; i >= 0; i--) {
       const P = M.players[i];
-      if (P.deadAt) { if (now > P.deadAt) { try { P.out.disconnect(); P.lfo?.stop(); P.sag?.stop(); } catch { } M.players.splice(i, 1); } continue; }
+      if (P.deadAt) { if (now > P.deadAt) { P.out.disconnect(); M.players.splice(i, 1); } continue; }
       const woke = [];
       for (const pl of P.layers) { const f = whenOf(pl.L.when, M.mix); if (Math.abs(f - pl.f) > 0.004) { if (pl.f < 0.02 && f >= 0.02) woke.push(pl); pl.f = f; pl.node.gain.setTargetAtTime(pl.L.g * f, now, 0.12); } }
       if (P.barTime < now - 0.2) P.barTime = now + 0.05;        // the tab slept: pick the beat up from here

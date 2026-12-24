@@ -1459,10 +1459,10 @@ export const ccMultFor = (monster, kind) => CC_MONSTER_MULT * CC_RESIST_MULT[mon
 // only once they are hurt (fight.js stepStock). hp, hit, xp: shares of an ordinary monster of their level. They carry no
 // coins and no gear: a hide to skin, and at times what drops says.
 export const LIVESTOCK = {
-  cow: { id: 'cow', name: 'Dairy Cow', model: 'mon_cow', voice: 'cow', hp: 1.1, hit: 0.6, xp: 0.5, walk: 1.2, run: 4.6, nerve: 'fight', herd: [2, 4], drops: ['cloth', 0.35] },
-  sheep: { id: 'sheep', name: 'Till-Roll Sheep', model: 'mon_sheep', voice: 'sheep', hp: 0.6, hit: 0.35, xp: 0.35, walk: 1.1, run: 5.2, nerve: 'run', herd: [3, 6], drops: ['cloth', 0.6] },
+  cow: { id: 'cow', name: 'Dairy Cow', model: 'mon_cow', voice: 'cow', hp: 1.1, hit: 0.6, walk: 1.2, run: 4.6, nerve: 'fight', herd: [2, 4], drops: ['cloth', 0.35] },
+  sheep: { id: 'sheep', name: 'Till-Roll Sheep', model: 'mon_sheep', voice: 'sheep', hp: 0.6, hit: 0.35, walk: 1.1, run: 5.2, nerve: 'run', herd: [3, 6], drops: ['cloth', 0.6] },
 };
-for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 9], abilities: [], goods: [], livestock: true, dungeon: false, cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
+for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 1], abilities: [], goods: [], livestock: true, dungeon: false, cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
 export const creature = id => MONSTER[id] || LIVESTOCK[id];
 // what grazes where, and how many herds a zone holds
 export const HERDS = { furrowfield: { cow: 26, sheep: 20 }, millbrook_downs: { sheep: 34, cow: 8 } };

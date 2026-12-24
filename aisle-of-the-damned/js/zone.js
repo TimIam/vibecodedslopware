@@ -19,6 +19,7 @@
 // Boxes use the three.js rotation.y sense (js/nav.js, js/city.js): local (lx, lz) is at world
 // (x + lx cos rot + lz sin rot, z - lx sin rot + lz cos rot); hw is half the width on local x, hd half the depth on local z.
 import * as W from './world.js';
+import { coastalSides } from './map-coast.js';
 import { MATERIALS, UNIDENTIFIED, tierOf } from './items.js';
 import { NPCS as STORY_NPCS, ALL_QUESTLINES } from './story.js';
 import * as Cave from './cave.js';
@@ -579,6 +580,7 @@ export function buildZone(zoneId) {
     if (!at) { const d = innerR + (capital ? 25 : 35); at = [Math.cos(a0) * d, Math.sin(a0) * d]; }
     addCamp(nCamps, at[0], at[1], [{ def, level: 1, x: at[0], z: at[1] }], { starter: true });
   }
+  out.coasts = coastalSides(z);      // N, S, W, E: which edges meet the sea (map-coast.js)
   // ---- more of the zone's own monsters, in the gaps between the camps and in sight of the roads. On their own random
   // stream and last of all, so nothing above moves. A pack by a road stands farther from it than it looks (EYES): on the
   // screen of whoever walks the road, met only by who walks up. fill: they are not on the map and wear no bare ground.
@@ -613,11 +615,11 @@ export function buildZone(zoneId) {
       const kind = W.LIVESTOCK[id], x = (rl() * 2 - 1) * (H - 30), zz = (rl() * 2 - 1) * (H - 30), n = kind.herd[0] + Math.floor(rl() * (kind.herd[1] - kind.herd[0] + 1));
       if (Math.hypot(x, zz) < innerR + 24 || i < many * 0.3 && Math.hypot(x, zz) > innerR + 170 || nearExit(x, zz, 22) || inRocks(x, zz, 20) || !dry(x, zz, 5) || roads.on(x, zz, 5) || campGrid.nearest(x, zz, 13) < 13 || out.camps.some(c => c.herd && Math.hypot(c.x - x, c.z - zz) < 34)
         || out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 16) || out.npcs.some(p => Math.hypot(p.x - x, p.z - zz) < 9) || !fieldFree(out, x, zz, 3)) continue;
-      const lv = Math.max(lo, Math.min(hi, Math.round(lo + (hi - lo) * band(x, zz)))), a0 = rl() * 6.28, at = [];
+      const a0 = rl() * 6.28, at = [];
       for (let j = 0, t = 0; j < n && t < 30; t++) {
         const a = a0 + t * 2.4, d = 1.2 + Math.sqrt(t) * 1.7, mx = x + Math.cos(a) * d, mz = zz + Math.sin(a) * d;
         if (!fieldFree(out, mx, mz, 1.1) || !dry(mx, mz, 2) || roads.on(mx, mz, 2) || nodeGrid.nearest(mx, mz, 2) < 2 || at.some(o => Math.hypot(o.x - mx, o.z - mz) < 2)) continue;
-        at.push({ def: id, level: lv, x: mx, z: mz }); j++;
+        at.push({ def: id, level: 1, x: mx, z: mz }); j++;
       }
       if (at.length < 2) continue;
       addCamp(hid++, x, zz, at, { herd: true, fill: true }); i++;

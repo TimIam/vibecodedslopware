@@ -1,0 +1,12 @@
+// The bot plays one chapter in the real page, through the flourish, to the next page.  node wrath-of-the-turtle/tools/playthrough.mjs <0-5> [outDir]
+import { chromium } from "playwright-core"; import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), from = +process.argv[2] || 0, out = process.argv[3], types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+const srv = http.createServer((q, r) => { let f = path.join(root, new URL(q.url, "http://x").pathname); if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, "index.html"); if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": types[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r); }); await new Promise((r) => srv.listen(0, "localhost", r));
+const b = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--mute-audio"] }), p = await b.newPage({ viewport: { width: 1280, height: 760 } }), errs = [], shot = (n) => out && p.screenshot({ path: `${out}/${n}.png` });
+p.on("pageerror", (e) => errs.push(e.stack.slice(0, 300))); await p.goto(`http://localhost:${srv.address().port}/wrath-of-the-turtle/`); await p.waitForFunction(() => window.__wt);
+await p.evaluate((i) => __wt.page(i, true), from); await p.waitForTimeout(300); await p.click("#turn"); await p.evaluate(() => __wt.bot(true));
+const t0 = Date.now(); let n = 0, k = 0, ok = false;
+while (Date.now() - t0 < 110000) { const s = await p.evaluate(() => { if (__wt.mode === "play") __wt.ff(1.2); return { mode: __wt.mode, id: __wt.w.level.id, T: document.querySelector("#pageT").textContent }; }); n++;
+  if (s.mode === "play" && n % 5 === 0 && k < 6) await shot(`pl${from}-${k++}`); if (from === 5 && s.mode === "script" && n % 14 === 0) await shot(`end-${n}`);
+  if (s.mode === "page") { console.log(from, "->", s.T, `(${s.id})`, Math.round((Date.now() - t0) / 1000), "s"); ok = true; break; } await p.waitForTimeout(250); }
+console.log(from, ok ? "ok" : "STUCK", await p.evaluate(() => [__wt.mode, JSON.stringify(__wt.save.best), __wt.w.tasks.filter((t) => !t.done).map((t) => t.id).join()]), errs[0] || "no errors"); await p.waitForTimeout(500); await shot(`after${from}`); await b.close(); srv.close(); process.exit(ok && !errs.length ? 0 : 1);

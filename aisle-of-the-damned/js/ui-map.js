@@ -19,17 +19,7 @@ const REGION_INK = Object.fromEntries(Object.entries(REGION_COL).map(([k, v]) =>
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const rng = seed => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
 const f1 = n => n.toFixed(1);
-const isle = z => z.region === 'lanternmere';
-
-// ---------------------------------------------------------------- geometry
-function hullOf(pts) {
-  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo = [], up = [];
-  for (const q of p) { while (lo.length > 1 && cross(lo.at(-2), lo.at(-1), q) <= 0) lo.pop(); lo.push(q); }
-  for (const q of p.reverse()) { while (up.length > 1 && cross(up.at(-2), up.at(-1), q) <= 0) up.pop(); up.push(q); }
-  return lo.slice(0, -1).concat(up.slice(0, -1));
-}
-const inPoly = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+import { isle, mainland, inPoly } from './map-coast.js';
 const segDist = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
 const bend = (a, b) => ((hash(a + b) % 5) - 2) * 7;                       // every road bows a little, always the same way
 function roadPath(a, b) {
@@ -109,7 +99,7 @@ function layout() {
     zl[z.id] = best; boxes.push(best.name, best.lv);
   }
   boxes.push(town);
-  const land = hullOf(W.ZONES.filter(z => !isle(z)).map(z => z.pos));
+  const land = mainland;
   const regions = [];
   for (const r of W.REGIONS) {
     const zs = W.ZONES.filter(z => z.region === r.id); if (!zs.length) continue;

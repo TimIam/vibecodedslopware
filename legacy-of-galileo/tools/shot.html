@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script type="module">
+import * as S from "../js/gfx/stage.js"; import { Flight, transportAt, baseAngle } from "../js/flight.js"; import * as P from "../js/phys.js"; import * as W from "../js/world.js"; import * as N from "../js/nav.js"; import { Deep } from "../js/gfx/deep.js"; import { Dive } from "../js/dive.js";
+Object.assign(window, S, P, W, N, { Flight, transportAt, baseAngle }); window.st = new S.Stage(document.getElementById("c")); const t0 = performance.now(); await st.load(); window.ms = Math.round(performance.now() - t0);
+// time of day: find a time when the sun stands at angle `el` (radians) over base k
+window.at = (k, want, t = 3e5) => { let b = t, bs = 9; for (let i = 0; i < 4000; i++) { const q = t + i * 600, e = Math.abs(P.wrap(baseAngle(k, q) + want - S.SUN)); if (e < bs) { bs = e; b = q; } } return b; };
+window.fly = (id, k, t, h = 0, o = {}) => { const f = new Flight(W.buildSpec(id, {}), { moon: k, t, prop: 2e4, cargo: 5000, env: o.env || {} }); if (h) { const m = P.MOONS[k], a = baseAngle(k, t) + (o.d || 0) / m.R, r = m.R + h, v = o.v ?? Math.sqrt(m.mu / r); Object.assign(f.s, { x: r * Math.cos(a), y: r * Math.sin(a), u: -v * Math.sin(a), v: v * Math.cos(a) }); f.status = "flying"; f.att = a + (o.tilt ?? 0); f.legs = o.legs ?? 0; } Object.assign(f, o.set || {}); return f; };
+window.view = (az, el, d) => Object.assign(st.view, { az, taz: az, el, tel: el, dist: d, tdist: d, mode: "chase" });
+window.snap = (f, o = {}) => { for (let i = 0; i < 3; i++) st.draw(f, 0.03, { cut: true, still: true, ...o }); return { calls: st.r.info.render.calls, tris: st.r.info.render.triangles }; };
+// put the ship between us and direction (x east, y up, z south)
+window.toward = (x, y, z, d) => { const l = Math.hypot(x, y, z); view(Math.atan2(-x, -z), Math.asin(-y / l), d); }; window.deep = new Deep(st); window.dive = (bar, stage, o = {}, view = {}) => { const D = new Dive({}); Object.assign(D, { z: P.ATM.depthOf(bar), bar, T: P.ATM.T(P.ATM.depthOf(bar)), stage, phase: ['entry', 'chute', 'chute', 'sphere'][stage], signal: 20, strain: bar / 300 }, o); deep.start(st.probe); for (let i = 0; i < 3; i++) deep.draw(D, 0.03, { cut: true, ...view }); return { z: D.z / 1e3, T: D.T }; }; // Inside a ship: inside(f, yaw, pitch, zoom). Radians from the seat's own forward look (yaw + = left); zoom 2 = twice as close.
+window.inside = (f, yaw = 0, pitch = 0, zoom = 1, o = {}) => { st.view.mode = "cabin"; Object.assign(st.inside, { yaw, tyaw: yaw, pitch, tpitch: pitch, fov: 1 / zoom, tfov: 1 / zoom }); st.cab.fresh = true; return snap(f, o); };
+// Inside the probe: probeIn(bar, stage 0..3, yaw, pitch, zoom, {dive overrides})
+window.probeIn = (bar, stage, yaw = 0, pitch = 0, zoom = 1, o = {}) => { dive(bar, stage, o); deep.look(true); Object.assign(st.inside, { yaw, tyaw: yaw, pitch, tpitch: pitch, fov: 1 / zoom, tfov: 1 / zoom }); const D = new Dive({}); Object.assign(D, { z: P.ATM.depthOf(bar), bar, T: P.ATM.T(P.ATM.depthOf(bar)), stage, phase: ["entry", "chute", "chute", "sphere"][stage], signal: 20, strain: bar / 300 }, o); for (let i = 0; i < 4; i++) deep.draw(D, 0.03, { cut: true }); return { calls: st.r.info.render.calls, tris: st.r.info.render.triangles }; };
+window.ready = true;
+</script>

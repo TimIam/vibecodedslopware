@@ -71,13 +71,20 @@ test('a rooted cow stays put; leaping back minds the monster and not the cow; a 
   const { w, h, run } = world(), sheep = F.makeMonster(w, W.LIVESTOCK.sheep, { x: 1.8, z: 0, level: 3, camp: 2 });
   C.dealDamage(w, h, sheep, 1, { school: 'physical', direct: true }); run([sheep], 1.5); assert.equal(h.hp, h.maxHp);
 });
-test('in the game: a herd wakes, a kill pays a little XP, no coins, a hide to skin, and it comes back', async () => {
+test('in the game: a herd wakes, a kill pays XP at level 1, no coins, a hide to skin, and it comes back', async () => {
   const G = createGame({ seed: 11 }); await G.start({ name: 'Herder', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' }); G.popup = null;
   const c = buildZone('furrowfield').camps.find(c => c.herd && c.members[0].def === 'cow'), h = G.hero; h.x = c.x + 3; h.z = c.z; G.stream.update([[h.x, h.z]]);
   const cow = G.world.ents.find(e => e.spawn?.camp === c); assert.ok(cow, 'the herd is out'); assert.equal(cow.model, 'mon_cow');
   assert.notEqual(G.world.ents.find(e => e.def?.livestock && e.autoTarget != null)?.id, cow.id);
   const gold = G.char.gold, xp0 = G.char.xp; cow.hp = 1; C.dealDamage(G.world, h, cow, 9, { school: 'physical', direct: true }); G.step(0.05);
-  const xp = G.char.xp - xp0, full = W.xpForKill(cow.level, 1); assert.ok(!cow.alive && xp > 0 && xp < full, `xp ${xp} of ${full}`); assert.equal(G.char.gold, gold);
+  const xp = G.char.xp - xp0, full = W.xpForKill(cow.level, 1); assert.equal(cow.level, 1); assert.ok(!cow.alive); assert.equal(xp, full); assert.equal(G.char.gold, gold);
   assert.ok(G.corpses.some(o => o.skin === 'scrappy_hide' && far(o, cow) < 1)); assert.ok(G.ground.every(g => g.item.type === 'mat'));
   h.x += 60; const again = () => G.world.ents.some(e => e.alive && e.spawn?.m === cow.spawn.m); assert.ok(!again()); for (let i = 0; i < 50 * 20 && !again(); i++) G.step(0.05); assert.ok(again(), 'back after a while');
+});
+test('cows and sheep are level 1, and pay a level 1 character only (Tim)', async () => {
+  for (const id of Object.keys(W.HERDS)) for (const c of buildZone(id).camps) if (c.herd) for (const m of c.members) assert.equal(m.level, 1, id);
+  const G = createGame({ seed: 12 }); await G.start({ name: 'Drover', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' }); G.popup = null;
+  const kill = kind => { const c = buildZone('furrowfield').camps.find(c => c.herd && c.members[0].def === kind && G.world.ents.every(e => e.spawn?.camp !== c || e.alive)), h = G.hero; h.x = c.x + 3; h.z = c.z; G.stream.update([[h.x, h.z]]); const e = G.world.ents.find(e => e.alive && e.spawn?.camp === c); e.hp = 1; C.dealDamage(G.world, h, e, 9, { school: 'physical', direct: true }); G.step(0.05); assert.ok(!e.alive); };
+  G.char.xp = W.xpToLevel(1) - 1; kill('cow'); assert.equal(G.char.level, 2, 'the last one it learns from');
+  const xp = G.char.xp, owed = G.netPending.xp; assert.ok(owed > 0); kill('cow'); kill('sheep'); assert.equal(G.char.xp, xp); assert.equal(G.netPending.xp, owed);
 });

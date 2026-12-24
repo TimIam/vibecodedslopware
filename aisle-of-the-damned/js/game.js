@@ -2220,12 +2220,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.refreshProperty().catch(() => {});
   });
   G.nearest = (maxD = 2.6) => {
-    let best = null, bd = maxD, water = null;
+    let best = null, bd = maxD, water = null, gate = null;
     for (const o of G.interactables()) {
       if (o.kind === 'fish') { water = o; continue; }    // the water is farther off than anything you would press E at: it comes last, unless your line is in it
-      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; }
+      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z);
+      // Most gates sit four metres inside the field, six for Brindlemarket.
+      // Keep the prompt available when a player walks through the arch.
+      if (o.kind === 'exit' && maxD === 2.6 && d <= 6.5) gate = o;
+      if (o.kind === 'gate' && maxD === 2.6 && G.mode === 'town' && Math.abs(o.x - G.hero.x) < 6 && G.hero.z >= o.z - 2.6) gate = o;
+      if (d < bd) { bd = d; best = o; }
     }
-    return (G.fishing && water) || best || water;
+    return (G.fishing && water) || best || gate || water;
   };
 
   // ---------- combat input ----------
@@ -2598,7 +2603,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
     const nothing = e.noLoot || stolen;
-    const xp = nothing ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : e.def?.livestock ? e.def.xp : 1));
+    // Tim: cows and sheep are level 1, and give XP to a level 1 character only.
+    const xp = nothing || e.def?.livestock && G.char.level > 1 ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
     const coins = nothing || e.def?.livestock ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
     if (coins) G.char.gold += coins;

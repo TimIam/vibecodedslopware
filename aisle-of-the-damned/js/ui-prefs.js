@@ -9,7 +9,7 @@ const KEY = 'aotd.prefs.v1', WIN_KEY = 'aotd.windows.v1';
 // 74 degrees), always mouse look, how much the head bobs in first person, and whether it may turn by itself.
 // gfx, gfxCustom, gfxAuto, fpsLimit, fpsShow: the Graphics page (js/ui-gfx.js); js/gfx.js migrate() puts an older or a
 // damaged save right and leaves a saved auto / low / medium / high alone.
-export const DEFAULTS = { gfx: 'auto', gfxCustom: null, gfxAuto: null, fpsLimit: 0, fpsShow: false, uiScale: 1, volume: 0.8, music: 0.6, musicMute: false, sfx: 0.8, ambience: 0.7, uiVol: 0.7, camMode: 'classic', camSens: 1, camInvert: false, camFov: 0.74, camLook: false, camBob: 1, camDrift: true, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true, questArrow: true };
+export const DEFAULTS = { gfx: 'auto', gfxCustom: null, gfxAuto: null, fpsLimit: 0, fpsShow: false, uiScale: 1, volume: 0.8, music: 0.35, musicMute: true, sfx: 0.8, ambience: 0.7, uiVol: 0.7, camMode: 'classic', camSens: 1, camInvert: false, camFov: 0.74, camLook: false, camBob: 1, camDrift: true, shake: true, shakeAmt: 1, hitstop: 1, fade: true, plates: 'smart', tips: true, questArrow: true };
 
 export const ui = { scale: 1 };   // the current --ui zoom, set by ui.js applyScale
 const mem = {};
