@@ -141,7 +141,7 @@ function modal(html) {
   box.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}</div>`; box.classList.remove('hidden');
   return box;
 }
-const shut = () => box?.classList.add('hidden');
+const shut = () => { if (box?.contains(document.activeElement)) document.activeElement.blur(); box?.classList.add('hidden'); };      // the keys are the game's again
 /** Asks for a name. Resolves to it, or null when it was called off. */
 export function askName({ kind, name }, { title = `A name for the ${kind}`, yes = 'Let it in', body = 'It will answer to this, or to hay.' } = {}) {
   return new Promise(done => {

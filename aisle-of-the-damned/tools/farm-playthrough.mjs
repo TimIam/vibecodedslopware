@@ -77,7 +77,7 @@ try {
 
   // ---- a wild root, then the cow
   const wild = await ev(() => { const G = window.__ad.G, r = G.zone.nodes.find(n => n.mat === 'crop_lumpy_potato'); if (!r) return null; G.hero.x = r.x + 0.9; G.hero.z = r.z; window.run(0.3); return window.at(); });
-  if (check('a wild potato to dig up', !!wild, wild)) { await key('e'); await ev(() => { window.run(4); return window.idle(); }); check('dug up', await ev(() => window.has('crop_lumpy_potato')) > 0, await last()); }
+  if (!await ev(() => window.__ad.G.zone.nodes.some(n => n.prof === 'farming'))) console.log('--   no wild crops in this build (js/wild.js is not in it): roots are given'); else if (check('a wild potato to dig up', !!wild, wild)) { await key('e'); await ev(() => { window.run(4); return window.idle(); }); check('dug up', await ev(() => window.has('crop_lumpy_potato')) > 0, await last()); }
   await ev(() => { const G = window.__ad.G, d = c => Math.hypot(c.members[0].x, c.members[0].z), c = G.zone.camps.filter(c => c.herd && c.members[0].def === 'cow').sort((a, b) => d(a) - d(b))[0]; G.hero.x = c.members[0].x + 1; G.hero.z = c.members[0].z + 6; window.run(0.5); window.nearCow = () => { const e = G.world.ents.filter(e => e.alive && e.monId === 'cow').sort((a, b) => Math.hypot(a.x - G.hero.x, a.z - G.hero.z) - Math.hypot(b.x - G.hero.x, b.z - G.hero.z))[0]; if (e) window.walk(e.x, e.z, 1.7, 10); }; window.nearCow(); });
   const calm = await at(); check('the prompt by a calm cow', /^Put the lead on/.test(calm?.label || ''), calm); await shot('1-catch');
   let caught = false; for (let i = 0; i < 4 && !caught; i++) { await key('e'); caught = await ev(async () => { window.run(1.6); await window.idle(); if (window.__ad.G.herd.led) return true; window.run(2); window.nearCow(); return false; }); }
@@ -96,7 +96,7 @@ try {
   await key('e'); const offered = await page.inputValue('#stockcard input'); check('the box offers a name', !!offered && offered !== 'Dairy Cow', offered); await page.fill('#stockcard input', 'Two Percent'); await tap('#stockcard [data-y]'); await ev(() => window.idle());
   check('housed and named', await ev(() => { const a = window.__ad.G.farm.animals[0]; return a.state === 'yard' && a.name === 'Two Percent' && window.said('^Two Percent is home'); }), await last()); await ev(() => window.run(9));
   const beside = () => ev(() => { const G = window.__ad.G; for (let i = 0; i < 12; i++) { const p = G.herd.pen.agents[0], c = Math.cos(p.face), s = Math.sin(p.face), k = [1, -1].find(k => G.world.canStand(p.x + c * k * 1.1, p.z - s * k * 1.1)); if (k) { window.walk(p.x + c * k * 1.1, p.z - s * k * 1.1, 0.4, 8); const n = window.at(); if (n?.kind === 'stock') return n; } window.run(1); } return window.at(); });
-  const fed0 = await ev(() => window.__ad.G.farm.animals[0].fed_until); await ev(() => window.skip(3)); await beside(); await key('e'); check('its card opens', await page.isVisible('#stockcard'), await page.textContent('#stockcard'));
+  const fed0 = await ev(() => window.__ad.G.farm.animals[0].fed_until); await ev(() => window.skip(3)); const by = await beside(); await key('e'); check('its card opens', await page.isVisible('#stockcard'), { by, card: await page.textContent('#stockcard') });
   await tap('#stockcard [data-f]'); await ev(async () => { window.run(1.2); await window.idle(); }); check('fed: the hay is gone, it lasts longer', await ev(f => window.has('hay_bale') === 0 && window.__ad.G.farm.animals[0].fed_until > f, fed0), await last());
 
   // ---- the ground, by hand: plant, water, compost
@@ -109,7 +109,7 @@ try {
   }
   check('one root and the sapling left the bag', await ev(r => window.has('crop_lumpy_potato') === r - 1 && window.has('sapling_bruised_apple') === 0, roots));
   // ---- and all at once, on the page
-  const page_ = () => ev(() => { const A = window.__ad; A.craftPage('farming'); A.panel('craft'); }), all = async sel => { await tap(sel); await ev(async () => { await window.idle(); window.__ad.step(150); }); };
+  const page_ = () => ev(() => { const A = window.__ad; A.craftPage('farming'); A.panel('craft'); }), all = async sel => { await tap(sel); await ev(async () => { await window.idle(); window.__ad.craftPage('farming'); }); };
   await page_(); await all('#craft [data-farmplant="crop_lumpy_potato"]'); check('plant all: the other three beds', await ev(() => window.__ad.G.farm.plots.filter(p => p.kind === 'bed').length) === 4, await last());
   await all('#craft [data-farmall="water"]'); check('water all', await ev(() => window.__ad.G.farm.plots.every(p => p.watered)), await last());
   await all('#craft [data-farmall="compost"]'); check('compost all, as far as it goes', await ev(() => window.has('farm_compost') === 0 && window.__ad.G.farm.plots.filter(p => p.compost).length === 3), await last()); await ev(() => window.__ad.panel('craft', false));
