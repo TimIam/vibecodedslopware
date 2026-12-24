@@ -54,8 +54,8 @@ window.SLOPWARE = {
   },
   "kerch-bridge": {
    "visits": 0,
-   "prompts": 3,
-   "tokens": 1527176,
+   "prompts": 4,
+   "tokens": 1537744,
    "sharedWith": null,
    "versions": [
     {
@@ -69,8 +69,8 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-24T08:00:15-07:00",
      "note": "pictures open beside each visible finding, and a date menu shows the record day by day",
-     "prompts": 1,
-     "tokens": 383476
+     "prompts": 2,
+     "tokens": 394044
     }
    ]
   },
@@ -118,16 +118,23 @@ window.SLOPWARE = {
   },
   "wrath-of-the-turtle": {
    "visits": 0,
-   "prompts": 3,
-   "tokens": 1145270,
+   "prompts": 4,
+   "tokens": 1167964,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-23T15:47:57-07:00",
      "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
+     "prompts": 1,
+     "tokens": 700582
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:22:05-07:00",
+     "note": "twelve turtles to play as, and a hitbox debug mode",
      "prompts": 3,
-     "tokens": 1145270
+     "tokens": 467382
     }
    ]
   },
