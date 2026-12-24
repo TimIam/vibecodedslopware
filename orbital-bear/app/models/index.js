@@ -7,6 +7,7 @@ export const MODELS = [
   { id: 'toon', name: 'Toon Bear', blurb: 'Bold cartoon bust with a full drawing for every reaction.', does: ['helmet', 'afk', 'frame'] },
   { id: 'cutout', name: 'Paper Bear', blurb: 'Full-body cutout puppet. Arms and legs follow you.', does: ['helmet', 'afk', 'body', 'frame'] },
   { id: 'amanita', name: 'Amanita', blurb: 'A friendly red-capped mushroom.', does: ['afk', 'frame'] },
+  { id: 'amanita2', name: 'Amanita 2', blurb: 'Big eyes on the cap, and the whole cap lifts off the gills when she talks.', does: ['afk', 'frame'] },
   { id: 'signal', name: 'Signal', blurb: 'A little robot with a glowing screen for a face.', does: ['afk', 'body', 'frame'] },
 ];
 export const known = (id) => MODELS.some((m) => m.id === id);

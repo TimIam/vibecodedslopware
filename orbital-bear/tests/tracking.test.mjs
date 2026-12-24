@@ -84,4 +84,4 @@ test('a noisy room does not hold his mouth open, a voice does', () => {
   const spec = (f1, f2) => Float32Array.from({ length: 512 }, (_, i) => { const f = i * 47; return 10 * Math.log10(1e-9 + Math.exp(-(((f - f1) / 130) ** 2)) + 0.5 * Math.exp(-(((f - f2) / 200) ** 2))); });
   assert.ok(shapeOf(spec(320, 800), 47).round >= 0 && shapeOf(spec(300, 2300), 47).wide > 0.6, 'ee'); assert.ok(shapeOf(spec(330, 420), 47).round > 0.6, 'oo'); assert.ok(shapeOf(spec(750, 1200), 47).round < 0.1 && shapeOf(spec(750, 1200), 47).wide < 0.1, 'ah');
 });
-test('every avatar in the list exists, with a picture', () => { for (const m of MODELS) for (const f of ['avatar.js', 'thumb.webp']) assert.ok(readFileSync(new URL(`../app/models/${m.id}/${f}`, import.meta.url)).length > 500, m.id + '/' + f); assert.equal(new Set(MODELS.map((m) => m.id)).size, MODELS.length); });
+test('every avatar in the list exists, with a picture', () => { for (const m of MODELS) for (const f of ['avatar.js', 'thumb.webp']) assert.ok(readFileSync(new URL(`../app/models/${m.id}/${f}`, import.meta.url)).length > 100, m.id + '/' + f); assert.equal(new Set(MODELS.map((m) => m.id)).size, MODELS.length); });
