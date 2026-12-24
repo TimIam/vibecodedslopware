@@ -464,6 +464,7 @@ mat('sinew', 'Sinew String', 0, 'skinning', 4, 'string');
 // Farming (Tim, 2026-12-23; docs/FARMING.md, rules in js/farming.js). Five things to grow a tier: a root you plant as it
 // is (plant a potato, dig up potatoes), a crop grown from its seed, that tier's herb from its seed, and a fruit tree from
 // its sapling. Everything 'farming' is found wild; herb seeds turn up when you pick the wild herb.
+export const isFarmGood = id => /^(crop|seed|sapling|farm)_/.test(id || '');
 export const FARM_NAMES = [   // per tier: root, crop, crop's seed, fruit, sapling
   ['Lumpy Potato', 'Crooked Carrot', 'Carrot Seeds', 'Bruised Apple', 'Apple Sapling'],
   ['Bog Onion', 'Moss Cabbage', 'Cabbage Seeds', 'Puddle Pear', 'Pear Sapling'],

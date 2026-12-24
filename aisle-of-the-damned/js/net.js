@@ -28,7 +28,7 @@ import { LEGENDARIES } from './story.js';
 import { ECON, PROPERTY } from './economy.js';
 import * as Prop from './property.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
-import { MAX_FIXTURES, starterLayout, layoutShift } from './shop.js';
+import { MAX_FIXTURES, starterLayout, layoutShift, farmStock } from './shop.js';
 import { CART_SLOTS, CART_CLASSES } from './cart.js';
 import { CORPSE } from './corpse.js';
 import { HOME, studioId, isStudio, atHome } from './home.js';
@@ -1440,7 +1440,7 @@ export function offlineNet(storage) {
   // one thing that has stood on its shelf for over a week (the Best Before chain buys the oldest stock).
   const BOTS = [['Grizelda', 'tuskling', 'butcher', 14], ['Pip', 'glimmerfae', 'greeter', 6], ['Cogsworth', 'brassborn', 'stocker', 22], ['Sella', 'mosskin', 'hexer', 9]];
   const OLD_STOCK_DAYS = 9;
-  const BOT_STOCK = { goods: ['bat_wings', 'mushroom_caps', 'slime_jelly'], consumable: 4, cloth: 2, gear: 1, mushrooms: 2, fish: 2, dishes: 1, level: 7, skill: 250 };
+  const BOT_STOCK = { goods: ['bat_wings', 'mushroom_caps', 'slime_jelly'], consumable: 4, cloth: 2, gear: 1, mushrooms: 2, fish: 2, dishes: 1, farm: 3, level: 7, skill: 250 };
   // The bots' buildings in Brindlemarket: each keeps its store on Merchant Row; Grizelda also has a small shop
   // listed for sale to players and Cogsworth a market stall to let (so both player-to-player deals exist offline).
   const BOT_PLOTS = (() => {
@@ -1519,6 +1519,7 @@ export function offlineNet(storage) {
         const d = dishes[Math.floor(Math.random() * dishes.length)];
         if (!shelve({ kind: 'consumable', def: d.id, name: d.name, ...defOf(d.id).row }, 'goods')) break;
       }
+      for (const it of farmStock(tier, Math.random).slice(listed().filter(x => I.isFarmGood(x.i.def)).length, BOT_STOCK.farm)) if (!shelve({ kind: 'material', def: it.id, name: it.name, qty: it.qty, looted_by: c.id }, 'goods')) break;      // off the farms
       if (!listed().some(x => x.l.price >= fairValue(x.i) * 1.5)) {       // the tourist shelf: one thing well over fair
         const x = listed().find(y => y.i.kind === 'goods');
         if (x) x.l.price = Math.max(2, Math.ceil(fairValue(x.i) * 1.7));
