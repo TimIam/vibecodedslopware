@@ -78,6 +78,11 @@ a.card:has(.sig){padding-bottom:32px}
 .star[aria-pressed="true"] svg{fill:#f2b01e;opacity:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
 a.card:hover~.star,.star:hover{transform:translateY(-2px)}
 .app:has(.star:hover) a.card{transform:translateY(-2px);border-color:var(--accent)}
+.idea{position:absolute;top:3px;left:38px;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;color:var(--fg);transition:transform .15s}
+.idea svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.3;transition:opacity .15s,color .15s,fill .15s}
+.idea:hover svg,.idea:focus-visible svg{color:#d99a0b;fill:rgba(242,176,30,.35);opacity:1}
+a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
+.app:has(.idea:hover) a.card:not(.soon){transform:translateY(-2px);border-color:var(--accent)}
 .favs{grid-column:1;grid-row:1/span 6;justify-self:end;align-self:start;position:sticky;top:68px;width:260px;max-height:calc(100vh - 84px);display:flex;flex-direction:column;padding:12px;border:1px solid var(--line);border-radius:14px}
 .favs h2{margin:0 0 10px;font-size:15px}
 .favs-hint{display:none;margin:0;color:var(--dim);font-size:13.5px}
@@ -106,8 +111,11 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
 .tip.news li span{color:var(--fg)}
 .tip.news .news-more{margin-top:7px;font-size:11.5px}
 @media (max-width:1000px){main{display:block;max-width:940px;margin:0 auto}.favs{position:static;justify-self:stretch;width:auto;max-height:none;margin:0 0 16px}.favs.is-empty{display:none}.favs-list{max-height:45vh}}
-.enter{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;min-height:230px;margin:6px 0 20px;padding:22px 24px;border:1px solid #6b3fd0;border-radius:18px;overflow:hidden;color:#fff;text-decoration:none;background:linear-gradient(0deg,rgba(8,4,20,.94),rgba(8,4,20,.35) 55%,rgba(8,4,20,.1)),#150b2e url(/the-arcade/share.jpg) center 52%/cover;box-shadow:0 14px 40px -18px rgba(150,60,255,.7);transition:transform .2s,box-shadow .2s}
+.enter{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);grid-template-areas:"text clip" "btn clip";grid-template-rows:1fr auto;gap:16px 20px;min-height:230px;margin:6px 0 20px;padding:22px 24px;border:1px solid #6b3fd0;border-radius:18px;overflow:hidden;color:#fff;text-decoration:none;background:linear-gradient(0deg,rgba(8,4,20,.94),rgba(8,4,20,.35) 55%,rgba(8,4,20,.1)),#150b2e url(/the-arcade/share.jpg) center 52%/cover;box-shadow:0 14px 40px -18px rgba(150,60,255,.7);transition:transform .2s,box-shadow .2s}
 .enter:hover,.enter:focus-visible{transform:translateY(-3px);box-shadow:0 18px 48px -14px rgba(255,45,149,.75)}
+.enter-text{grid-area:text;align-self:end}
+.enter-btn{grid-area:btn;justify-self:start;align-self:end}
+.enter .clip{grid-area:clip;align-self:end;border:1px solid rgba(255,255,255,.28);box-shadow:0 10px 30px -10px #000}
 .enter-text b{display:block;font-size:22px;line-height:1.2;text-shadow:0 2px 10px #000}
 .enter-text small{display:block;color:#d9d2f0;font-size:14.5px;text-shadow:0 2px 8px #000}
 .enter-btn{padding:13px 28px;border-radius:12px;background:linear-gradient(100deg,#ff2d95,#ff7a3d 55%,#ffe66d);color:#1a0610;font-size:19px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;box-shadow:0 0 28px rgba(255,45,149,.65);animation:enter-glow 2.4s ease-in-out infinite}
@@ -116,7 +124,7 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
 .site-topbar .site-arcade{margin-left:auto;padding:0 14px;border-radius:999px;background:linear-gradient(100deg,#ff2d95,#ff7a3d 55%,#ffe66d);color:#1a0610;font-weight:800}
 .site-topbar .site-arcade:hover{color:#000;filter:brightness(1.1)}
 .site-topbar .site-arcade + .site-hire{margin-left:0}
-@media (max-width:760px){.site-topbar .site-arcade{display:none}.enter{min-height:200px;padding:18px}.enter-btn{width:100%;text-align:center}}
+@media (max-width:760px){.site-topbar .site-arcade{display:none}.enter{grid-template-columns:minmax(0,1fr);grid-template-areas:"text" "clip" "btn";grid-template-rows:auto;gap:12px;min-height:200px;padding:18px}.enter-btn{justify-self:stretch;text-align:center}}
 @media (max-width:640px){.app{grid-template-columns:1fr;gap:6px}.vers{display:flex;flex-wrap:wrap}.vers:empty{display:none}.more-list{left:0;right:auto;width:min(260px,calc(100vw - 32px))}}
 @media (max-width:520px){a.card{grid-template-columns:48px 1fr}.tag{display:none}.icon{font-size:32px}.icon img{width:44px;height:44px}.card .sig{left:80px}}
 @media (max-width:760px){a.card.has-clip{grid-template-columns:64px 1fr;padding-bottom:34px}.has-clip .clip{grid-column:1/-1}}
@@ -133,9 +141,9 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
 <meta property="og:image" content="https://vibecodedslopware.com/og/home.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Vibe Coded Slopware: 82 small, weird browser games and toys">
+<meta property="og:image:alt" content="Vibe Coded Slopware: 85 small, weird browser games and toys">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://vibecodedslopware.com/#site","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","description":"Small, weird, lovingly vibe-coded things. No warranty. Some assembly required.","publisher":{"@id":"https://vibecodedslopware.com/#org"}},{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"],"@id":"https://vibecodedslopware.com/#org","logo":"https://vibecodedslopware.com/og/home.png"},{"@type":"ItemList","name":"Projects on Vibe Coded Slopware","numberOfItems":82,"itemListElement":[{"@type":"ListItem","position":1,"name":"Banhammer","url":"https://vibecodedslopware.com/banhammer/"},{"@type":"ListItem","position":2,"name":"Hook, Line & Stranded","url":"https://vibecodedslopware.com/hook-line-stranded/"},{"@type":"ListItem","position":3,"name":"Snowbody's Safe","url":"https://vibecodedslopware.com/snowbodys-safe/"},{"@type":"ListItem","position":4,"name":"The Endgame is We","url":"https://vibecodedslopware.com/the-endgame-is-we/"},{"@type":"ListItem","position":5,"name":"Nun of Your Business","url":"https://vibecodedslopware.com/dreidel/"},{"@type":"ListItem","position":6,"name":"Aisle of the Damned","url":"https://vibecodedslopware.com/aisle-of-the-damned/"},{"@type":"ListItem","position":7,"name":"Flight Risk","url":"https://vibecodedslopware.com/flight-risk/"},{"@type":"ListItem","position":8,"name":"Wake Race","url":"https://vibecodedslopware.com/wake-race/"},{"@type":"ListItem","position":9,"name":"Gilded Cue · Snooker Club","url":"https://vibecodedslopware.com/gilded-cue/"},{"@type":"ListItem","position":10,"name":"Late Stage Capitalism","url":"https://vibecodedslopware.com/late-stage-capitalism/"},{"@type":"ListItem","position":11,"name":"BLUE · Plate Umpire","url":"https://vibecodedslopware.com/blue/"},{"@type":"ListItem","position":12,"name":"Mostly Sword","url":"https://vibecodedslopware.com/mostly-sword/"},{"@type":"ListItem","position":13,"name":"Taiwan Simulator","url":"https://vibecodedslopware.com/taiwan-simulator/"},{"@type":"ListItem","position":14,"name":"Giantfall","url":"https://vibecodedslopware.com/giantfall/"},{"@type":"ListItem","position":15,"name":"Desk Bonsai","url":"https://vibecodedslopware.com/bonsai/"},{"@type":"ListItem","position":16,"name":"Bonsai Idle","url":"https://vibecodedslopware.com/bonsai-idle/"},{"@type":"ListItem","position":17,"name":"Strange Weather","url":"https://vibecodedslopware.com/strange-weather/"},{"@type":"ListItem","position":18,"name":"Orbital Bear","url":"https://vibecodedslopware.com/orbital-bear/"},{"@type":"ListItem","position":19,"name":"Desktop Bag","url":"https://vibecodedslopware.com/desktop-bag/"},{"@type":"ListItem","position":20,"name":"Heal Pie","url":"https://vibecodedslopware.com/party-health-pie/"},{"@type":"ListItem","position":21,"name":"Olympus Auto Invite","url":"https://vibecodedslopware.com/olympus-auto-invite/"},{"@type":"ListItem","position":22,"name":"The Endgame is Me: WoW Addon","url":"https://vibecodedslopware.com/the-endgame-is-me-wow/"},{"@type":"ListItem","position":23,"name":"Whelp","url":"https://vibecodedslopware.com/whelp/"},{"@type":"ListItem","position":24,"name":"Madame Haiku","url":"https://vibecodedslopware.com/psychic/"},{"@type":"ListItem","position":25,"name":"Ant Farm","url":"https://vibecodedslopware.com/antfarm/"},{"@type":"ListItem","position":26,"name":"Snow Globe","url":"https://vibecodedslopware.com/snowglobe/"},{"@type":"ListItem","position":27,"name":"Terrarium","url":"https://vibecodedslopware.com/terrarium/"},{"@type":"ListItem","position":28,"name":"Rain Window","url":"https://vibecodedslopware.com/rainwindow/"},{"@type":"ListItem","position":29,"name":"Koi Pond","url":"https://vibecodedslopware.com/koipond/"},{"@type":"ListItem","position":30,"name":"Aurora","url":"https://vibecodedslopware.com/aurora/"},{"@type":"ListItem","position":31,"name":"Desert Chase","url":"https://vibecodedslopware.com/desert-chase/"},{"@type":"ListItem","position":32,"name":"Across the Street (DEMO)","url":"https://vibecodedslopware.com/voyeur/"},{"@type":"ListItem","position":33,"name":"Windows Across the Street","url":"https://vibecodedslopware.com/windows-across/"},{"@type":"ListItem","position":34,"name":"Across the Courtyard","url":"https://vibecodedslopware.com/across-the-courtyard/"},{"@type":"ListItem","position":35,"name":"Matrix Rain","url":"https://vibecodedslopware.com/matrix/"},{"@type":"ListItem","position":36,"name":"Caseodle","url":"https://vibecodedslopware.com/caseodle/"},{"@type":"ListItem","position":37,"name":"Agent Office 3D","url":"https://vibecodedslopware.com/Claude3d/"},{"@type":"ListItem","position":38,"name":"Mycelium","url":"https://vibecodedslopware.com/mycelium/"},{"@type":"ListItem","position":39,"name":"Hot Cell","url":"https://vibecodedslopware.com/hot-cell/"},{"@type":"ListItem","position":40,"name":"Quarterly Rollout","url":"https://vibecodedslopware.com/quarterly-rollout/"},{"@type":"ListItem","position":41,"name":"Bear Run","url":"https://vibecodedslopware.com/bear-run/"},{"@type":"ListItem","position":42,"name":"Roughing It","url":"https://vibecodedslopware.com/roughing-it/"},{"@type":"ListItem","position":43,"name":"Rack & Ruin","url":"https://vibecodedslopware.com/demolition/"},{"@type":"ListItem","position":44,"name":"Pour Decisions","url":"https://vibecodedslopware.com/pour-decisions/"},{"@type":"ListItem","position":45,"name":"Swivel Shift","url":"https://vibecodedslopware.com/swivel-shift/"},{"@type":"ListItem","position":46,"name":"Timberline","url":"https://vibecodedslopware.com/timberline/"},{"@type":"ListItem","position":47,"name":"UPTIME","url":"https://vibecodedslopware.com/datacenter/"},{"@type":"ListItem","position":48,"name":"Fell Swoop","url":"https://vibecodedslopware.com/fell-swoop/"},{"@type":"ListItem","position":49,"name":"Peel Out","url":"https://vibecodedslopware.com/peel-out/"},{"@type":"ListItem","position":50,"name":"Craps (DEMO)","url":"https://vibecodedslopware.com/craps/"},{"@type":"ListItem","position":51,"name":"Safe Water","url":"https://vibecodedslopware.com/safe-water/"},{"@type":"ListItem","position":52,"name":"Wasteland Planning Commission","url":"https://vibecodedslopware.com/wasteland/"},{"@type":"ListItem","position":53,"name":"Park Inspector","url":"https://vibecodedslopware.com/park-inspector/"},{"@type":"ListItem","position":54,"name":"Dit Happens","url":"https://vibecodedslopware.com/dit-happens/"},{"@type":"ListItem","position":55,"name":"VibeArcade","url":"https://vibecodedslopware.com/arcade/"},{"@type":"ListItem","position":56,"name":"Augmented Treality","url":"https://vibecodedslopware.com/augmented-treality/"},{"@type":"ListItem","position":57,"name":"Toil & Trouble","url":"https://vibecodedslopware.com/toil-and-trouble/"},{"@type":"ListItem","position":58,"name":"36 Chambers","url":"https://vibecodedslopware.com/36-chambers/"},{"@type":"ListItem","position":59,"name":"3030","url":"https://vibecodedslopware.com/3030/"},{"@type":"ListItem","position":60,"name":"American Idiot: A 16-Bit Rock Opera","url":"https://vibecodedslopware.com/american-idiot/"},{"@type":"ListItem","position":61,"name":"American Idiot RPG","url":"https://vibecodedslopware.com/american-idiot-rpg/"},{"@type":"ListItem","position":62,"name":"Dead Air Astra","url":"https://vibecodedslopware.com/dead-air-astra/"},{"@type":"ListItem","position":63,"name":"Dead Air: A Public Access RPG","url":"https://vibecodedslopware.com/dead-air-opus56/"},{"@type":"ListItem","position":64,"name":"Ceasefire","url":"https://vibecodedslopware.com/ceasefire/"},{"@type":"ListItem","position":65,"name":"Pit Crew '27","url":"https://vibecodedslopware.com/pit-crew-2027/"},{"@type":"ListItem","position":66,"name":"Pit Crew '26","url":"https://vibecodedslopware.com/pit-crew/"},{"@type":"ListItem","position":67,"name":"Par for the Curse 2 — Full Swing","url":"https://vibecodedslopware.com/par-for-the-curse-v2/"},{"@type":"ListItem","position":68,"name":"Par for the Curse","url":"https://vibecodedslopware.com/par-for-the-curse/"},{"@type":"ListItem","position":69,"name":"Puck Around & Find Out","url":"https://vibecodedslopware.com/puck-around/"},{"@type":"ListItem","position":70,"name":"Reviewbomb the Slop","url":"https://vibecodedslopware.com/reviewbomb/"},{"@type":"ListItem","position":71,"name":"Midnight Snack","url":"https://vibecodedslopware.com/midnight-snack/"},{"@type":"ListItem","position":72,"name":"Wear the Slop","url":"https://vibecodedslopware.com/shop/"},{"@type":"ListItem","position":73,"name":"Christmas Tree Planner","url":"https://vibecodedslopware.com/tree-planner/"},{"@type":"ListItem","position":74,"name":"Binding Order","url":"https://vibecodedslopware.com/binding-order/"},{"@type":"ListItem","position":75,"name":"Projection Mayhem","url":"https://vibecodedslopware.com/projection-mayhem/"},{"@type":"ListItem","position":76,"name":"The Endgame is Me","url":"https://vibecodedslopware.com/the-endgame-is-me/"},{"@type":"ListItem","position":77,"name":"The Endgame is 3D","url":"https://vibecodedslopware.com/the-endgame-is-3d/"},{"@type":"ListItem","position":78,"name":"The Endgame is Me: 16-bit Soundtrack","url":"https://vibecodedslopware.com/the-endgame-is-me-soundtrack/"},{"@type":"ListItem","position":79,"name":"Boss Hours 2: The Sequel","url":"https://vibecodedslopware.com/boss-hours-2/"},{"@type":"ListItem","position":80,"name":"Hostile Fauna","url":"https://vibecodedslopware.com/hostile-fauna/"},{"@type":"ListItem","position":81,"name":"Stay With Me","url":"https://vibecodedslopware.com/stay-with-me/"},{"@type":"ListItem","position":82,"name":"Slop TV","url":"https://vibecodedslopware.com/live/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://vibecodedslopware.com/#site","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","description":"Small, weird, lovingly vibe-coded things. No warranty. Some assembly required.","publisher":{"@id":"https://vibecodedslopware.com/#org"}},{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"],"@id":"https://vibecodedslopware.com/#org","logo":"https://vibecodedslopware.com/og/home.png"},{"@type":"ItemList","name":"Projects on Vibe Coded Slopware","numberOfItems":85,"itemListElement":[{"@type":"ListItem","position":1,"name":"Kerch Bridge Damage Inspection","url":"https://vibecodedslopware.com/kerch-bridge/"},{"@type":"ListItem","position":2,"name":"The Slop Files","url":"https://vibecodedslopware.com/slop-files/"},{"@type":"ListItem","position":3,"name":"Legacy of Galileo","url":"https://vibecodedslopware.com/legacy-of-galileo/"},{"@type":"ListItem","position":4,"name":"Wrath of the Turtle","url":"https://vibecodedslopware.com/wrath-of-the-turtle/"},{"@type":"ListItem","position":5,"name":"Banhammer","url":"https://vibecodedslopware.com/banhammer/"},{"@type":"ListItem","position":6,"name":"Hook, Line & Stranded","url":"https://vibecodedslopware.com/hook-line-stranded/"},{"@type":"ListItem","position":7,"name":"Snowbody's Safe","url":"https://vibecodedslopware.com/snowbodys-safe/"},{"@type":"ListItem","position":8,"name":"The Endgame is We","url":"https://vibecodedslopware.com/the-endgame-is-we/"},{"@type":"ListItem","position":9,"name":"Nun of Your Business","url":"https://vibecodedslopware.com/dreidel/"},{"@type":"ListItem","position":10,"name":"Aisle of the Damned","url":"https://vibecodedslopware.com/aisle-of-the-damned/"},{"@type":"ListItem","position":11,"name":"Flight Risk","url":"https://vibecodedslopware.com/flight-risk/"},{"@type":"ListItem","position":12,"name":"Wake Race","url":"https://vibecodedslopware.com/wake-race/"},{"@type":"ListItem","position":13,"name":"Gilded Cue · Snooker Club","url":"https://vibecodedslopware.com/gilded-cue/"},{"@type":"ListItem","position":14,"name":"Late Stage Capitalism","url":"https://vibecodedslopware.com/late-stage-capitalism/"},{"@type":"ListItem","position":15,"name":"BLUE · Plate Umpire","url":"https://vibecodedslopware.com/blue/"},{"@type":"ListItem","position":16,"name":"Mostly Sword","url":"https://vibecodedslopware.com/mostly-sword/"},{"@type":"ListItem","position":17,"name":"Taiwan Simulator","url":"https://vibecodedslopware.com/taiwan-simulator/"},{"@type":"ListItem","position":18,"name":"Giantfall","url":"https://vibecodedslopware.com/giantfall/"},{"@type":"ListItem","position":19,"name":"Desk Bonsai","url":"https://vibecodedslopware.com/bonsai/"},{"@type":"ListItem","position":20,"name":"Bonsai Idle","url":"https://vibecodedslopware.com/bonsai-idle/"},{"@type":"ListItem","position":21,"name":"Strange Weather","url":"https://vibecodedslopware.com/strange-weather/"},{"@type":"ListItem","position":22,"name":"Orbital Bear","url":"https://vibecodedslopware.com/orbital-bear/"},{"@type":"ListItem","position":23,"name":"Desktop Bag","url":"https://vibecodedslopware.com/desktop-bag/"},{"@type":"ListItem","position":24,"name":"Heal Pie","url":"https://vibecodedslopware.com/party-health-pie/"},{"@type":"ListItem","position":25,"name":"The Endgame is Me: WoW Addon","url":"https://vibecodedslopware.com/the-endgame-is-me-wow/"},{"@type":"ListItem","position":26,"name":"Whelp","url":"https://vibecodedslopware.com/whelp/"},{"@type":"ListItem","position":27,"name":"Madame Haiku","url":"https://vibecodedslopware.com/psychic/"},{"@type":"ListItem","position":28,"name":"Ant Farm","url":"https://vibecodedslopware.com/antfarm/"},{"@type":"ListItem","position":29,"name":"Snow Globe","url":"https://vibecodedslopware.com/snowglobe/"},{"@type":"ListItem","position":30,"name":"Terrarium","url":"https://vibecodedslopware.com/terrarium/"},{"@type":"ListItem","position":31,"name":"Rain Window","url":"https://vibecodedslopware.com/rainwindow/"},{"@type":"ListItem","position":32,"name":"Koi Pond","url":"https://vibecodedslopware.com/koipond/"},{"@type":"ListItem","position":33,"name":"Aurora","url":"https://vibecodedslopware.com/aurora/"},{"@type":"ListItem","position":34,"name":"Desert Chase","url":"https://vibecodedslopware.com/desert-chase/"},{"@type":"ListItem","position":35,"name":"Across the Street (DEMO)","url":"https://vibecodedslopware.com/voyeur/"},{"@type":"ListItem","position":36,"name":"Windows Across the Street","url":"https://vibecodedslopware.com/windows-across/"},{"@type":"ListItem","position":37,"name":"Across the Courtyard","url":"https://vibecodedslopware.com/across-the-courtyard/"},{"@type":"ListItem","position":38,"name":"Matrix Rain","url":"https://vibecodedslopware.com/matrix/"},{"@type":"ListItem","position":39,"name":"Caseodle","url":"https://vibecodedslopware.com/caseodle/"},{"@type":"ListItem","position":40,"name":"Agent Office 3D","url":"https://vibecodedslopware.com/Claude3d/"},{"@type":"ListItem","position":41,"name":"Mycelium","url":"https://vibecodedslopware.com/mycelium/"},{"@type":"ListItem","position":42,"name":"Hot Cell","url":"https://vibecodedslopware.com/hot-cell/"},{"@type":"ListItem","position":43,"name":"Quarterly Rollout","url":"https://vibecodedslopware.com/quarterly-rollout/"},{"@type":"ListItem","position":44,"name":"Bear Run","url":"https://vibecodedslopware.com/bear-run/"},{"@type":"ListItem","position":45,"name":"Roughing It","url":"https://vibecodedslopware.com/roughing-it/"},{"@type":"ListItem","position":46,"name":"Rack & Ruin","url":"https://vibecodedslopware.com/demolition/"},{"@type":"ListItem","position":47,"name":"Pour Decisions","url":"https://vibecodedslopware.com/pour-decisions/"},{"@type":"ListItem","position":48,"name":"Swivel Shift","url":"https://vibecodedslopware.com/swivel-shift/"},{"@type":"ListItem","position":49,"name":"Timberline","url":"https://vibecodedslopware.com/timberline/"},{"@type":"ListItem","position":50,"name":"UPTIME","url":"https://vibecodedslopware.com/datacenter/"},{"@type":"ListItem","position":51,"name":"Fell Swoop","url":"https://vibecodedslopware.com/fell-swoop/"},{"@type":"ListItem","position":52,"name":"Peel Out","url":"https://vibecodedslopware.com/peel-out/"},{"@type":"ListItem","position":53,"name":"Craps (DEMO)","url":"https://vibecodedslopware.com/craps/"},{"@type":"ListItem","position":54,"name":"Safe Water","url":"https://vibecodedslopware.com/safe-water/"},{"@type":"ListItem","position":55,"name":"Wasteland Planning Commission","url":"https://vibecodedslopware.com/wasteland/"},{"@type":"ListItem","position":56,"name":"Park Inspector","url":"https://vibecodedslopware.com/park-inspector/"},{"@type":"ListItem","position":57,"name":"Dit Happens","url":"https://vibecodedslopware.com/dit-happens/"},{"@type":"ListItem","position":58,"name":"VibeArcade","url":"https://vibecodedslopware.com/arcade/"},{"@type":"ListItem","position":59,"name":"Augmented Treality","url":"https://vibecodedslopware.com/augmented-treality/"},{"@type":"ListItem","position":60,"name":"Toil & Trouble","url":"https://vibecodedslopware.com/toil-and-trouble/"},{"@type":"ListItem","position":61,"name":"36 Chambers","url":"https://vibecodedslopware.com/36-chambers/"},{"@type":"ListItem","position":62,"name":"3030","url":"https://vibecodedslopware.com/3030/"},{"@type":"ListItem","position":63,"name":"American Idiot: A 16-Bit Rock Opera","url":"https://vibecodedslopware.com/american-idiot/"},{"@type":"ListItem","position":64,"name":"American Idiot RPG","url":"https://vibecodedslopware.com/american-idiot-rpg/"},{"@type":"ListItem","position":65,"name":"Dead Air Astra","url":"https://vibecodedslopware.com/dead-air-astra/"},{"@type":"ListItem","position":66,"name":"Dead Air: A Public Access RPG","url":"https://vibecodedslopware.com/dead-air-opus56/"},{"@type":"ListItem","position":67,"name":"Ceasefire","url":"https://vibecodedslopware.com/ceasefire/"},{"@type":"ListItem","position":68,"name":"Pit Crew '27","url":"https://vibecodedslopware.com/pit-crew-2027/"},{"@type":"ListItem","position":69,"name":"Pit Crew '26","url":"https://vibecodedslopware.com/pit-crew/"},{"@type":"ListItem","position":70,"name":"Par for the Curse 2 — Full Swing","url":"https://vibecodedslopware.com/par-for-the-curse-v2/"},{"@type":"ListItem","position":71,"name":"Par for the Curse","url":"https://vibecodedslopware.com/par-for-the-curse/"},{"@type":"ListItem","position":72,"name":"Puck Around & Find Out","url":"https://vibecodedslopware.com/puck-around/"},{"@type":"ListItem","position":73,"name":"Reviewbomb the Slop","url":"https://vibecodedslopware.com/reviewbomb/"},{"@type":"ListItem","position":74,"name":"Midnight Snack","url":"https://vibecodedslopware.com/midnight-snack/"},{"@type":"ListItem","position":75,"name":"Wear the Slop","url":"https://vibecodedslopware.com/shop/"},{"@type":"ListItem","position":76,"name":"Christmas Tree Planner","url":"https://vibecodedslopware.com/tree-planner/"},{"@type":"ListItem","position":77,"name":"Binding Order","url":"https://vibecodedslopware.com/binding-order/"},{"@type":"ListItem","position":78,"name":"Projection Mayhem","url":"https://vibecodedslopware.com/projection-mayhem/"},{"@type":"ListItem","position":79,"name":"The Endgame is Me","url":"https://vibecodedslopware.com/the-endgame-is-me/"},{"@type":"ListItem","position":80,"name":"The Endgame is 3D","url":"https://vibecodedslopware.com/the-endgame-is-3d/"},{"@type":"ListItem","position":81,"name":"The Endgame is Me: 16-bit Soundtrack","url":"https://vibecodedslopware.com/the-endgame-is-me-soundtrack/"},{"@type":"ListItem","position":82,"name":"Boss Hours 2: The Sequel","url":"https://vibecodedslopware.com/boss-hours-2/"},{"@type":"ListItem","position":83,"name":"Hostile Fauna","url":"https://vibecodedslopware.com/hostile-fauna/"},{"@type":"ListItem","position":84,"name":"Stay With Me","url":"https://vibecodedslopware.com/stay-with-me/"},{"@type":"ListItem","position":85,"name":"Slop TV","url":"https://vibecodedslopware.com/live/"}]}]}</script>
 <!-- /seo -->
 </head>
 <body>
@@ -151,6 +159,7 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
   <a class="enter" href="/the-arcade/">
     <span class="enter-text"><b>Walk the whole floor</b><small>Every game on its own cabinet, in 3D.</small></span>
     <span class="enter-btn"><span aria-hidden="true">🕹️</span> Enter Arcade</span>
+    <video class="clip" src="/cards/the-arcade.mp4" data-poster="/cards/the-arcade.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
   </a>
   <div class="outlinks">
     <a class="bucket" href="https://github.com/TimIam/vibecodedslopware" target="_blank" rel="noopener" aria-label="The Slop Bucket: all of the source code, on GitHub (opens in a new tab)">
@@ -177,9 +186,34 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
     <ol class="favs-list"></ol>
   </aside>
   <div class="grid">
-    <a class="card" href="/banhammer/" data-cats="games reverse sim">
+    <a class="card has-clip" href="/kerch-bridge/" data-cats="toys">
+      <div class="icon">🌉</div>
+      <div><h2>Kerch Bridge Damage Inspection</h2><p>Fly a drone around a 3D model of the bridge's arch section and look at each publicly known point of damage, with four structural drawings alongside and a source for every finding.</p></div>
+      <video class="clip" src="/cards/kerch-bridge.mp4" data-poster="/cards/kerch-bridge.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+      <span class="tag">inspection · open sources · 3D</span>
+    </a>
+    <a class="card has-clip" href="/slop-files/" data-cats="toys">
+      <div class="icon">🛸</div>
+      <div><h2>The Slop Files</h2><p>Sloppiest of Slop. Leftover videos to drop onto screens in other games, starting with two anime takes on Poe, voiced by ElevenLabs.</p></div>
+      <video class="clip" src="/cards/slop-files.mp4" data-poster="/cards/slop-files.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+      <span class="tag">archive · video</span>
+    </a>
+    <a class="card has-clip" href="/legacy-of-galileo/" data-cats="games sim">
+      <div class="icon">🪐</div>
+      <div><h2>Legacy of Galileo</h2><p>Haul fuel, uranium, passengers and singing eels between Jupiter's four big moons with real orbital mechanics, and meet the ship from Earth that comes once in twenty-two years. Your last flight goes down.</p></div>
+      <video class="clip" src="/cards/legacy-of-galileo.mp4" data-poster="/cards/legacy-of-galileo.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+      <span class="tag">orbital freight sim · hard physics · 3D</span>
+    </a>
+    <a class="card has-clip" href="/wrath-of-the-turtle/" data-cats="games adventure">
+      <div class="icon">🐢</div>
+      <div><h2>Wrath of the Turtle</h2><p>He won the race. They built the statue of the Hare. Work through a turtle's list of grievances, from the village green to God's office, with your head.</p></div>
+      <video class="clip" src="/cards/wrath-of-the-turtle.mp4" data-poster="/cards/wrath-of-the-turtle.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
+      <span class="tag">storybook mischief · checklist · 3D</span>
+    </a>
+    <a class="card has-clip" href="/banhammer/" data-cats="games reverse sim">
       <div class="icon">🔨</div>
       <div><h2>Banhammer</h2><p>You are the unpaid moderator of a blocky survival server. Go invisible, follow the suspects, bury bait and save clips, then ban the cheaters without banning the ones who are merely lucky.</p></div>
+      <video class="clip" src="/cards/banhammer.mp4" data-poster="/cards/banhammer.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">detective · reverse · 3D</span>
     </a>
     <a class="card has-clip" href="/hook-line-stranded/" data-cats="games sim adventure">
@@ -224,9 +258,10 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <video class="clip" src="/cards/wake-race.mp4" data-poster="/cards/wake-race.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">jet skis · multiplayer · 3D</span>
     </a>
-    <a class="card" href="/gilded-cue/" data-cats="games sim multiplayer">
+    <a class="card has-clip" href="/gilded-cue/" data-cats="games sim multiplayer">
       <div class="icon"><img src="/gilded-cue/mark.svg" width="40" height="40" alt=""></div>
       <div><h2>Gilded Cue · Snooker Club</h2><p>Pick a record, chalk your cue and play a frame with up to three friends. The 20-second clock starts before you walk to the table.</p></div>
+      <video class="clip" src="/cards/gilded-cue.mp4" data-poster="/cards/gilded-cue.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">snooker · multiplayer · 3D</span>
     </a>
     <a class="card has-clip" href="/late-stage-capitalism/" data-cats="games sim strategy">
@@ -271,14 +306,15 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <video class="clip" src="/cards/bonsai-idle.mp4" data-poster="/cards/bonsai-idle.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">idle</span>
     </a>
-    <a class="card" href="/strange-weather/" data-cats="games adventure">
+    <a class="card has-clip" href="/strange-weather/" data-cats="games adventure">
       <div class="icon">⛈️</div>
       <div><h2>Strange Weather</h2><p>An EarthBound-ish RPG where the weather takes things personally. Seven towns, three friends, one very lonely sky.</p></div>
+      <video class="clip" src="/cards/strange-weather.mp4" data-poster="/cards/strange-weather.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">rpg</span>
     </a>
     <a class="card has-clip" href="/orbital-bear/" data-cats="toys">
       <div class="icon">🐻</div>
-      <div><h2>Orbital Bear</h2><p>A bear-astronaut VTuber avatar. Your webcam moves him, your voice opens his mouth, and OBS puts him over your stream. Seven avatars, from a cartoon cub to a furry full-body 3D bear.</p></div>
+      <div><h2>Orbital Bear</h2><p>A bear-astronaut VTuber avatar. Your webcam moves him, your voice opens his mouth, and OBS puts him over your stream. Nine avatars, from a furry full-body 3D bear to a robot in a cowboy hat.</p></div>
       <video class="clip" src="/cards/orbital-bear.mp4" data-poster="/cards/orbital-bear.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">vtuber</span>
     </a>
@@ -288,24 +324,22 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <video class="clip" src="/cards/desktop-bag.mp4" data-poster="/cards/desktop-bag.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">windows</span>
     </a>
-    <a class="card" href="/party-health-pie/" data-cats="wow">
+    <a class="card has-clip" href="/party-health-pie/" data-cats="wow">
       <div class="icon">🥧</div>
       <div><h2>Heal Pie</h2><p>A World of Warcraft addon for Classic Forever and retail Midnight: your 5-man party as one radial meter, with health, resources, pets, shields, incoming heals, role symbols, dispel timers and mouseover healing.</p></div>
+      <video class="clip" src="/cards/party-health-pie.mp4" data-poster="/cards/party-health-pie.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">wow addon</span>
     </a>
-    <a class="card" href="/olympus-auto-invite/" data-cats="wow">
-      <div class="icon">🏛️</div>
-      <div><h2>Olympus Auto Invite</h2><p>A tiny World of Warcraft addon for Classic Forever: pick a keyword, and anyone who whispers it to you gets a guild invite.</p></div>
-      <span class="tag">wow addon</span>
-    </a>
-    <a class="card" href="/the-endgame-is-me-wow/" data-cats="wow games reverse">
+    <a class="card has-clip" href="/the-endgame-is-me-wow/" data-cats="wow games reverse">
       <div class="icon">🧩</div>
       <div><h2>The Endgame is Me: WoW Addon</h2><p>The reverse boss fight, playable in a window inside World of Warcraft: Classic Forever and retail. Be the raid boss while your real raid does a ready check. Type /endgame.</p></div>
+      <video class="clip" src="/cards/the-endgame-is-me-wow.mp4" data-poster="/cards/the-endgame-is-me-wow.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">wow addon</span>
     </a>
-    <a class="card" href="/whelp/" data-cats="wow">
+    <a class="card has-clip" href="/whelp/" data-cats="wow">
       <div class="icon">⭐</div>
       <div><h2>Whelp</h2><p>A World of Warcraft addon for Classic Forever: five-star reviews for your tanks, healers and DPS. Ratings on tooltips, Consumer Alerts, and a nudge to review the party after every dungeon. Type /whelp.</p></div>
+      <video class="clip" src="/cards/whelp.mp4" data-poster="/cards/whelp.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">wow addon</span>
     </a>
     <a class="card has-clip" href="/psychic/" data-cats="toys">
@@ -436,29 +470,34 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <video class="clip" src="/cards/pour-decisions.mp4" data-poster="/cards/pour-decisions.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">bartending</span>
     </a>
-    <a class="card" href="/swivel-shift/" data-cats="games action">
+    <a class="card has-clip" href="/swivel-shift/" data-cats="games action">
       <div class="icon">🌀</div>
       <div><h2>Swivel Shift</h2><p>Kick off the walls and scoot your office chair through fifteen floors of a very strange company. A re-skin of the classic fan web port with all-new art, sound, music and story, published with the original author's permission.</p></div>
+      <video class="clip" src="/cards/swivel-shift.mp4" data-poster="/cards/swivel-shift.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">chair action</span>
     </a>
-    <a class="card" href="/timberline/" data-cats="games sim">
+    <a class="card has-clip" href="/timberline/" data-cats="games sim">
       <div class="icon">🌲</div>
       <div><h2>Timberline</h2><p>Size up the tree, cut the notch, set the hinge and walk your escape route. Start with an axe behind a cabin, then chainsaws, old-growth fir on a 28° slope, and a harvester. Get the hinge wrong and it barber-chairs.</p></div>
+      <video class="clip" src="/cards/timberline.mp4" data-poster="/cards/timberline.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">felling sim · 3D</span>
     </a>
-    <a class="card" href="/datacenter/" data-cats="games idle strategy">
+    <a class="card has-clip" href="/datacenter/" data-cats="games idle strategy">
       <div class="icon">🖥️</div>
       <div><h2>UPTIME</h2><p>Garage to hyperscale. One Craigslist rack and your mother's electricity, then a glowing campus. The 3D hall filling with lit racks is the progress bar; power, cooling and network take turns being the problem.</p></div>
+      <video class="clip" src="/cards/datacenter.mp4" data-poster="/cards/datacenter.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">idle · 3D</span>
     </a>
-    <a class="card" href="/fell-swoop/" data-cats="games sim idle">
+    <a class="card has-clip" href="/fell-swoop/" data-cats="games sim idle">
       <div class="icon">🪓</div>
       <div><h2>Fell Swoop</h2><p>Fell a 1,250-foot sequoia. Swing with your mouse, carve a notch and work up from bare fists to a mega harvester. Or take a heavy axe into the six-pine clearing.</p></div>
+      <video class="clip" src="/cards/fell-swoop.mp4" data-poster="/cards/fell-swoop.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">physics chopping · incremental · 3D</span>
     </a>
-    <a class="card" href="/peel-out/" data-cats="games sim">
+    <a class="card has-clip" href="/peel-out/" data-cats="games sim">
       <div class="icon">🍕</div>
       <div><h2>Peel Out</h2><p>Work a pizza line with one physical hand. Hang the ticket, pound and spin the dough (toss it if you dare), top it by the handful, then peel it into the oven and yank it back. Pull it before it burns. Hire help later.</p></div>
+      <video class="clip" src="/cards/peel-out.mp4" data-poster="/cards/peel-out.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">hand sim · 3D</span>
     </a>
     <a class="card has-clip" href="/craps/" data-cats="games demo">
@@ -467,9 +506,10 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <video class="clip" src="/cards/craps.mp4" data-poster="/cards/craps.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">dice · 3D</span>
     </a>
-    <a class="card" href="/safe-water/" data-cats="games puzzle adventure">
+    <a class="card has-clip" href="/safe-water/" data-cats="games puzzle adventure">
       <div class="icon">☄️</div>
       <div><h2>Safe Water</h2><p>A Myst-style puzzle in Mark Twain's country. From his eight-sided study on the night of the comet, step through a stereoscope to steer a steamboat across Hat Island at night, follow a candle through McDougal's Cave, and set Merlin's brass orrery to put out the sun over Camelot.</p></div>
+      <video class="clip" src="/cards/safe-water.mp4" data-poster="/cards/safe-water.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">puzzle adventure · 3D</span>
     </a>
     <a class="card has-clip" href="/wasteland/" data-cats="games strategy">
@@ -628,9 +668,10 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <video class="clip" src="/cards/the-endgame-is-3d.mp4" data-poster="/cards/the-endgame-is-3d.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">reverse boss fight · 3D</span>
     </a>
-    <a class="card" href="/the-endgame-is-me-soundtrack/" data-cats="toys">
+    <a class="card has-clip" href="/the-endgame-is-me-soundtrack/" data-cats="toys">
       <div class="icon">🎶</div>
       <div><h2>The Endgame is Me: 16-bit Soundtrack</h2><p>Eleven pieces for the reverse boss fight (ten originals and a cover of the cello level 6), played live in your browser by a 16-bit console sound chip. Rated for intensity, epicness, creepiness and calm, with a combat layer to switch on and 47 sound effects to poke.</p></div>
+      <video class="clip" src="/cards/the-endgame-is-me-soundtrack.mp4" data-poster="/cards/the-endgame-is-me-soundtrack.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">soundtrack · 16-bit</span>
     </a>
     <a class="card has-clip" href="/boss-hours-2/" data-cats="games reverse">
@@ -645,14 +686,16 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
       <video class="clip" src="/cards/hostile-fauna.mp4" data-poster="/cards/hostile-fauna.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">reverse FPS RPG · 3D</span>
     </a>
-    <a class="card" href="/stay-with-me/" data-cats="games sim">
+    <a class="card has-clip" href="/stay-with-me/" data-cats="games sim">
       <div class="icon">🚑</div>
       <div><h2>Stay With Me</h2><p>A paramedic simulation that does not hold your hand. Drive Medic 14 through a rain-soaked town, read the monitor yourself, draw up the right volume of the right strength, and steer the needle over the rib, never under it, through anatomy modelled to the millimetre. Seven shifts, fifteen calls, one partner. People live or die on what you do.</p></div>
+      <video class="clip" src="/cards/stay-with-me.mp4" data-poster="/cards/stay-with-me.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">paramedic sim · 3D</span>
     </a>
-    <a class="card" href="/live/" data-cats="toys">
+    <a class="card has-clip" href="/live/" data-cats="toys">
       <div class="icon">📺</div>
       <div><h2>Slop TV</h2><p>Live streams of people vibe coding games and other slop, straight from their browsers. Streamers share one monitor or up to four; you switch between them, keep one big with the rest in the corner, or watch them all at once.</p></div>
+      <video class="clip" src="/cards/live.mp4" data-poster="/cards/live.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
       <span class="tag">live streaming</span>
     </a>
     <a class="card soon" aria-disabled="true">
@@ -1085,6 +1128,27 @@ a.card:hover~.star,.star:hover{transform:translateY(-2px)}
     a.card.after(a.star);
   }
   paintFavs();
+
+  // The lightbulb: off to the Crowd Slop idea form, already filled in with this card's name.
+  // "Next thing" has no name to fill in, so its form starts empty.
+  const showIdea = (a) => {
+    tip.replaceChildren(el("b", "", "Submit Idea"));
+    tip.hidden = false;
+    const r = a.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2)) + "px";
+    tip.style.top = (r.top - t.height - 6 < 8 ? r.bottom + 6 : r.top - t.height - 6) + "px";
+  };
+  for (const a of apps) {
+    const idea = el("a", "idea");
+    idea.href = "/crowd/?for=" + (a.soon ? "" : encodeURIComponent(a.name));
+    idea.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5c0-2-3.5-3.7-3.5-8a6.5 6.5 0 0 1 13 0c0 4.3-3.5 6-3.5 8zM9.5 21h5"/></svg>';
+    idea.setAttribute("aria-label", a.soon ? "Submit an idea for the next thing" : "Submit an idea for " + a.name);
+    idea.addEventListener("mouseenter", () => showIdea(idea));
+    idea.addEventListener("focus", () => showIdea(idea));
+    idea.addEventListener("mouseleave", hideTip);
+    idea.addEventListener("blur", hideTip);
+    (a.star || a.card).after(idea);
+  }
 })();
 </script>
 <script>

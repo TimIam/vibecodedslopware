@@ -148,8 +148,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     netPending: { items: [], gold: 0, xp: 0, t: 0 }, soldListings: [], dungeonCleared: false, craftResult: null, wbDown: {}, rareDown: {}, storyLevel: 0,
     itemCd: {}, channel: null, lastPlayerDmg: -999, rocksReadyAt: 0, fishing: null, eating: null,
   };
-  const say = (msg, kind = 'info') => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind }); if (G.log.length > 80) G.log.shift(); };
+  const say = (msg, kind = 'info', pressed = false) => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind, pressed }); if (G.log.length > 80) G.log.shift(); };
   G.say = say;
+  // A skill, bottle or pet button that did nothing this time: the line says why, and it sounds like any other press
+  // (js/audio.js counts these), never like an error.
+  G.refusals = 0;
+  const refuse = G.refuse = msg => { G.refusals++; say(msg, 'warn', true); };
   G.xpToNext = L => (L >= W.MAX_LEVEL ? Infinity : W.xpToLevel(L));
 
   // ---------- character ----------
@@ -517,9 +521,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   G.hireParty = () => G.party.filter(p => !p.me && !p.real).forEach((p, i) => makeAlly(p, G.hero.x + 1.2 + i * 0.6, G.hero.z + 1.2));
   function spawnCampMonster(camp, m) {
-    const def = W.MONSTER[m.def];
+    const def = W.creature(m.def);
     const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
-    e.spawn = { camp, m };
+    e.spawn = { camp, m }; if (camp.eye) e.aggroR = camp.eye;      // the packs between the camps mind you later (zone.js EYES)
     G.stream?.track(camp, m, e);
     return e;
   }
@@ -632,7 +636,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function rollDrops(m) {
     const pvp = G.char.ruleset === 'pvp', mult = pvp ? I.PVP.dropMult : 1, r = G.r;
     const rank = m.boss || m.rare ? 'boss' : m.champion ? 'champion' : 'normal';     // a rare drops like a boss
-    const out = [];
+    const out = [], L = m.def;
+    if (L.livestock) { const [use, p] = L.drops; return r() < p * mult ? [I.makeMat(I.matOf(use, I.tierOf(m.level)), 1 + (r() < 0.3 ? 1 : 0))] : []; }
     const goods = (m.def.goods || []).filter(g => D.GOODS[g]);
     if (goods.length && r() < Math.min(1, (m.boss ? 1 : 0.55) * mult)) out.push(D.makeGood(goods[Math.floor(r() * goods.length)], 1 + (r() < 0.35 ? 1 : 0) + (m.boss ? 2 : 0)));
     const res = I.rollLoot({ monsterLevel: m.level, monsterRank: m.dungeon && rank === 'normal' ? (r() < 0.3 ? 'champion' : 'normal') : rank, ruleset: G.char.ruleset, rng: r, forClass: r() < 0.6 ? G.char.cls : undefined });
@@ -1114,7 +1119,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const q = G.quickSlots()[i];
     if (!q) return { ok: false, reason: 'no such slot' };
     const idx = consumableIdx(q.id);
-    if (idx < 0) { say(`No ${q.name} in your bag.`, 'warn'); return { ok: false, reason: 'none' }; }
+    if (idx < 0) { refuse(`No ${q.name} in your bag.`); return { ok: false, reason: 'none' }; }
     return G.useConsumable(idx);
   };
   G.useConsumable = (bagIdx, quiet = false) => {
@@ -1124,9 +1129,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const rule = I.consumableUse(it);
     if (!rule) return { ok: false, reason: 'not a consumable' };
     const left = (G.itemCd[rule.category] || 0) - G.time;
-    if (left > 0) { if (!quiet) say(`${it.name} is not ready (${Math.ceil(left)} s).`, 'warn'); return { ok: false, reason: 'cooldown', left }; }
+    if (left > 0) { if (!quiet) refuse(`${it.name} is not ready (${Math.ceil(left)} s).`); return { ok: false, reason: 'cooldown', left }; }
     let tgt = null;
-    if (rule.category === 'flask') { tgt = G.target && G.target.alive && G.target.team !== h.team ? G.target : autoTarget(); if (!tgt) { if (!quiet) say('Nothing to throw it at.', 'warn'); return { ok: false, reason: 'bad target' }; } }
+    if (rule.category === 'flask') { tgt = G.target && G.target.alive && G.target.team !== h.team ? G.target : autoTarget(); if (!tgt) { if (!quiet) refuse('Nothing to throw it at.'); return { ok: false, reason: 'bad target' }; } }
     if (rule.category === 'meal') {
       const no = (reason, msg) => { if (!quiet) say(msg, 'warn'); return { ok: false, reason }; };
       if (rule.peace && G.inCombat()) return no('combat', 'You cannot sit down to eat in the middle of a fight.');
@@ -1199,7 +1204,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!ab || !h || !h.alive) return { ok: false, reason: 'no legendary skill' };
     const ally = ab.target === 'ally' ? (G.target && G.target.alive && G.target.team === h.team ? G.target : h) : null;
     const r = F.cast(G.world, h, ab.id, ally ? ally.id : G.target?.id);
-    if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) say(r.reason === 'cooldown' ? `${ab.name}: ${Math.ceil(F.cooldownLeft(G.world, h, ab.id))} s.` : msg, 'warn'); }
+    if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) refuse(r.reason === 'cooldown' ? `${ab.name}: ${Math.ceil(F.cooldownLeft(G.world, h, ab.id))} s.` : msg); }
     else if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); say(`${ab.name}!`, 'loot'); }
     return r;
   };
@@ -1227,7 +1232,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!P) return { ok: false, reason: 'you are not wearing the pocket rocks' };
     const from = nearRock(0) ? 0 : nearRock(1) ? 1 : -1, to = G.char.rocks?.[1 - from];
     if (from < 0 || !to) { say('Stand by one of your pocket rocks, with the other set down somewhere.', 'warn'); return { ok: false, reason: 'stand by one rock with the other set' }; }
-    if (G.rocksReadyAt > G.time) { say(`The path is not ready (${Math.ceil((G.rocksReadyAt - G.time) / 60)} min).`, 'warn'); return { ok: false, reason: 'cooldown', left: G.rocksReadyAt - G.time }; }
+    if (G.rocksReadyAt > G.time) { refuse(`The path is not ready (${Math.ceil((G.rocksReadyAt - G.time) / 60)} min).`); return { ok: false, reason: 'cooldown', left: G.rocksReadyAt - G.time }; }
     if (G.time - G.lastPlayerDmg < P.pvpDamageLock) { say('Not while a player is on you.', 'warn'); return { ok: false, reason: 'player damage' }; }
     const point = { zone: hereKey(), x: G.hero.x, z: G.hero.z };
     G.moveTo = null;
@@ -2153,12 +2158,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.property = {
     view: id => { const p = City.plotById(id), pr = P(id); return p && pr ? Prop.describe(p, pr) : null; },
     buy: id => { const pr = P(id), fromStudio = !!G.home && G.store?.id === G.home.id; return Net.buyProperty(pr, propCtx()).then(async r => { const d = await propDone(r, x => `You bought ${pr.name} for ${x.paid ?? x.cost ?? pr.sale_price}g.${G.store?.id === id ? ' Your store has moved in.' : ''}`); if (d?.ok && fromStudio && G.store?.id !== id) await G.property.setMode(id, 'owner'); return d; }); },     // a store in the studio moves to the building you buy
-    rent: id => { const pr = P(id); return Net.rentProperty(id, pr?.rent ?? null, propCtx()).then(r => propDone(r, () => `You rent ${pr.name} for ${pr.rent}g a shop day (the first day paid). Your store has moved in: press E at its door.`)); },
+    rent: id => { const pr = P(id); return Net.rentProperty(id, pr?.rent ?? null, propCtx()).then(r => propDone(r, () => `You rent ${pr.name} for ${pr.rent}g a day (the first day paid). Your store has moved in: press E at its door.`)); },
     sell: id => { const name = P(id)?.name; return Net.sellProperty(id, propCtx()).then(r => propDone(r, x => `Sold ${name} back to the city for ${x.refund ?? x.gain}g.`)); },
     listForSale: (id, price) => Net.listPropertyForSale(id, price == null ? null : Math.round(price), propCtx()).then(r => propDone(r, price == null ? 'Taken off the market.' : `Listed for sale at ${Math.round(price)}g.`)),
-    setMode: (id, mode, rent = null) => Net.setPropertyMode(id, mode, rent == null ? null : Math.round(rent), propCtx()).then(r => propDone(r, { owner: 'Your store has moved in.', empty: 'It stands empty now.', npc: 'A wandering merchant has moved in.', player_rent: `To let to players at ${rent ?? P(id)?.rent_day}g a day.` }[mode])),
+    setMode: (id, mode, rent = null) => Net.setPropertyMode(id, mode, rent == null ? null : Math.round(rent), propCtx()).then(r => propDone(r, x => ({ owner: 'Your store has moved in.', empty: 'It stands empty now.', npc: 'A wandering merchant has moved in.', player_rent: `For rent to players at ${x.property?.rent ?? rent}g a day.` })[mode])),
     moveHere: id => G.property.setMode(id, 'owner'),
-    giveNotice: id => Net.giveNotice(id, propCtx()).then(r => propDone(r, 'Notice given: your tenant is out after one shop day.')),
+    giveNotice: id => Net.giveNotice(id, propCtx()).then(r => propDone(r, 'Notice given: your tenant is out at their first rent day at least 24 hours from now.')),
     leave: () => Net.leaveProperty(propCtx()).then(r => propDone(r, 'You gave up the building. Your store is packed up until you rent or buy again.')),
     visit: async id => {
       let n = G.neighbors.find(x => x.plotId === id);
@@ -2215,12 +2220,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.refreshProperty().catch(() => {});
   });
   G.nearest = (maxD = 2.6) => {
-    let best = null, bd = maxD, water = null;
+    let best = null, bd = maxD, water = null, gate = null;
     for (const o of G.interactables()) {
       if (o.kind === 'fish') { water = o; continue; }    // the water is farther off than anything you would press E at: it comes last, unless your line is in it
-      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; }
+      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z);
+      // Most gates sit four metres inside the field, six for Brindlemarket.
+      // Keep the prompt available when a player walks through the arch.
+      if (o.kind === 'exit' && maxD === 2.6 && d <= 6.5) gate = o;
+      if (o.kind === 'gate' && maxD === 2.6 && G.mode === 'town' && Math.abs(o.x - G.hero.x) < 6 && G.hero.z >= o.z - 2.6) gate = o;
+      if (d < bd) { bd = d; best = o; }
     }
-    return (G.fishing && water) || best || water;
+    return (G.fishing && water) || best || gate || water;
   };
 
   // ---------- combat input ----------
@@ -2240,13 +2250,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!h?.alive) return { ok: false };
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
-    if (ab.unlock > G.char.level) { if (!quiet) say(`${ab.name} is learned at level ${ab.unlock}.`, 'warn'); return { ok: false, reason: 'locked' }; }
+    if (ab.unlock > G.char.level) { if (!quiet) refuse(`${ab.name} is learned at level ${ab.unlock}.`); return { ok: false, reason: 'locked' }; }
     if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
     if (ab.rearOnly && G.pvp?.aim) return { ok: G.pvp.attack(G.pvp.aim) };
     let tgt = G.target && G.target.alive ? G.target : null;
     if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(ab === SOLO_CHIME ? ab.range : 16); if (tgt) G.target = tgt; }
     if (ab === SOLO_CHIME && tgt?.kind !== 'monster') {
-      if (!quiet) say('Choose a monster for Door Chime.', 'warn');
+      if (!quiet) refuse('Choose a monster for Door Chime.');
       return {ok:false, reason:'target'};
     }
     const { clearLine } = G.world.canStand || {};
@@ -2254,7 +2264,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (clearLine && ab.dash && tgt && F.dist(h, tgt) <= ab.range) {
       const k = Math.max(0, 1 - 1.5 / F.dist(h, tgt));
       if (!clearLine(x, z, x + (tgt.x - x) * k, z + (tgt.z - z) * k)) {
-        if (!quiet) say('Move around the obstacle before charging.', 'warn');
+        if (!quiet) refuse('Move around the obstacle before charging.');
         return { ok: false, reason: 'blocked' };
       }
     }
@@ -2282,8 +2292,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     else if (!r.ok && !quiet) {
       const msg = F.REASONS[r.reason];
       if (r.reason === 'resource' && h.res.type === 'rage')
-        say(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`, 'warn');
-      else if (msg) say(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg, 'warn');
+        refuse(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`);
+      else if (msg) refuse(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg);
     }
     if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
     if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.', x, z); }      // only a skill that went off
@@ -2292,7 +2302,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function autoTarget(range = 16) {
     const aimed = G.sight?.(range); if (aimed) return aimed;      // from behind the hero or through its eyes: what the camera looks at (main.js)
     let best = null, bd = range;
-    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc') continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
+    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null) continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
   // Selecting is not attacking: G.looking is the enemy that is only selected (left-click, Tab), so the hero, the pet and
@@ -2311,17 +2321,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.pet = () => (G.hero && G.world && !G.pvp?.active ? C.petOf(G.world, G.hero) : null);
   G.petCommand = (cmd, quiet = false) => {
     const h = G.hero, p = G.pet();
-    if (!p) { if (!quiet) say('You have no pet out.', 'warn'); return { ok: false, reason: 'no pet' }; }
+    if (!p) { if (!quiet) refuse('You have no pet out.'); return { ok: false, reason: 'no pet' }; }
     const t = G.target && G.target.alive && G.target.team !== h.team ? G.target : null;
-    if (cmd === 'attack' && !t) { if (!quiet) say('Pick a target for your pet first.', 'warn'); return { ok: false, reason: 'bad target' }; }
+    if (cmd === 'attack' && !t) { if (!quiet) refuse('Pick a target for your pet first.'); return { ok: false, reason: 'bad target' }; }
     const r = C.petCommand(G.world, h, cmd, t?.id);
-    if (!r.ok && !quiet) say(F.REASONS[r.reason] || 'Your pet can\'t do that.', 'warn');
+    if (!r.ok && !quiet) refuse(F.REASONS[r.reason] || 'Your pet can\'t do that.');
     return r;
   };
   G.petSkill = (id, quiet = false) => {
     if (!G.pet()) return { ok: false, reason: 'no pet' };
     const r = C.petSkill(G.world, G.hero, id);
-    if (!r.ok && !quiet) { const m = r.reason === 'bad target' ? 'Your pet has nothing to use that on.' : F.REASONS[r.reason]; if (m) say(m, 'warn'); }
+    if (!r.ok && !quiet) { const m = r.reason === 'bad target' ? 'Your pet has nothing to use that on.' : F.REASONS[r.reason]; if (m) refuse(m); }
     return r;
   };
   G.petAutocast = (id, on) => C.petAutocast(G.world, G.hero, id, on);
@@ -2476,7 +2486,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       return;
     }
     // ---- AI
-    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !(o.def?.livestock && o.bolt) && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
@@ -2593,15 +2603,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
     const nothing = e.noLoot || stolen;
-    const xp = nothing ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
+    // Tim: cows and sheep are level 1, and give XP to a level 1 character only.
+    const xp = nothing || e.def?.livestock && G.char.level > 1 ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
-    const coins = nothing ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
+    const coins = nothing || e.def?.livestock ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
     if (coins) G.char.gold += coins;
     if (!stolen) queueClaim([], coins, xp);
     if (!nothing) dropAt(rollDrops(e), e.x, e.z);
     if (!stolen) for (const qid of Q.onKill(G.char.quests, e.monId)) reportProgress(qid);
     if (!repo && !stolen) storyEvt({ type: 'kill', id: e.monId });
-    if (e.def.skin && G.mode === 'field' && !stolen) G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin: e.def.skin, tier: I.MATERIALS[e.def.skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
+    const skin = e.def.livestock ? I.matOf('hide', I.tierOf(e.level)) : e.def.skin;
+    if (skin && G.mode === 'field' && !stolen) G.corpses.push({ id: 'corpse:' + e.id, name: e.name, skin, tier: I.MATERIALS[skin]?.tier || 1, x: e.x, z: e.z, until: G.time + 60 });
     // on-death specials
     if (!e.puppet) for (const s of e.specials || []) {
       if (s.special === 'onDeath' && s.id === 'burst') { for (const o of G.world.ents) if (o.alive && o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < (s.radius || 4)) C.dealDamage(G.world, e, o, e.hit * 1.5, { school: 'physical', direct: false, ability: 'burst' }); G.fx.push({ type: 'text', id: e.id, text: 'EXPIRED! (explodes)', x: e.x, z: e.z, t: G.time }); }

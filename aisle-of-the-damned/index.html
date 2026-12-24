@@ -105,6 +105,7 @@
   </div>
   <div id="topcenter">
     <div id="questarrow" class="hidden" role="status" aria-live="off">
+      <button class="qa-go" type="button" title="Click to run there" aria-label="Run there"></button>
       <button class="qa-x" type="button" title="Hide the quest arrow (J)" aria-label="Hide the quest arrow">&times;</button>
       <svg class="qa-dial" viewBox="-30 -30 60 60" aria-hidden="true"><circle class="qa-ring" r="27"/><g class="qa-rot"><path class="qa-head" d="M0 -23 L15 13 L0 5 L-15 13 Z"/><path class="qa-shine" d="M0 -23 L0 5 L-15 13 Z"/></g></svg>
       <div class="qa-txt"><b class="qa-name"></b><small class="qa-sub"></small><span class="qa-dist"></span></div>
@@ -145,8 +146,9 @@
     </div>
   </div>
   <div id="chat" data-f="all">
+    <button id="chat-grip" type="button" title="Drag to resize chat · Double-click for full height" aria-label="Resize chat. Use the arrow keys to resize or Enter for full height."></button>
     <div class="tabs"><b data-f="all" class="on">All</b><b data-f="loot">Loot</b><b data-f="quest">Quests</b><b data-f="warn">Alerts</b><b data-f="chat">Chat</b></div>
-    <div id="log"></div>
+    <div id="log" tabindex="-1" aria-label="Chat history"></div>
     <div id="chatbar"><span class="chan say" title="Click or press Tab to switch channel">Say</span><input id="chatin" maxlength="200" placeholder="Press Enter to chat, / for commands" autocomplete="off" spellcheck="false"></div>
   </div>
   <div id="prompt" class="hidden"></div>

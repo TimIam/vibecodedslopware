@@ -1,4 +1,4 @@
-ORBITAL BEAR 2.0
+ORBITAL BEAR 2.2
 A bear who does what your face does, live in OBS.
 
 START
@@ -18,21 +18,30 @@ GO LIVE
 ADD HIM TO OBS
   1. Sources, +, Browser.
   2. URL: http://localhost:4848/overlay
-     Width 1080, height 1080. Tick "Use custom frame rate" and set 60.
+     Width 1080, height 1080 (any shape works; the studio previews in the same one). Tick "Use custom frame rate" and set 60.
   3. The background is see-through. Resize him like any other source.
-  Start Orbital Bear before OBS. If he is missing, right-click the source
-  and choose Refresh.
+  Start Orbital Bear before OBS. If he is missing, or hats and gear are not
+  showing, double-click the source and press "Refresh cache of current page".
+  After an update he refreshes himself, from version 2.2.1 on.
 
 KEYS (studio window in front)
   1 Happy   2 Angry   3 Shocked   4 Sad   5 Smug   0 none
   H helmet   S shades (Layered Cub)   A away   C recenter   F framing
+  X Santa hat, then a hat on the hat, then too many hats (every avatar)
+  Signal and Fizz:  T hat   G face   B body
 
 BUTTONS WHILE YOU GAME
   Anything that can open a URL in the background works, such as a Stream
   Deck "Website" key with "GET request in background" ticked:
      http://localhost:4848/do/happy
-  Also: angry shocked sad smug none helmet shades afk recenter next, or an
-  avatar: 3d puppet cub toon cutout amanita signal
+  Also: angry shocked sad smug none helmet shades afk santa recenter next, or an
+  avatar: 3d puppet cub toon cutout amanita amanita2
+  signal fizz
+  Dress-up for Signal and Fizz: hat, prop or wear steps through that slot and
+  bare takes everything off. Or name a piece to put it on or take it off:
+     hats   drover outlaw prospector propeller nosecone dish
+     face   mustache wheat eyepatch monocle
+     body   bandana badge poncho jetpack
 
 IF SOMETHING IS WRONG
   Camera blocked    Click the icon beside the address bar and allow it. On a

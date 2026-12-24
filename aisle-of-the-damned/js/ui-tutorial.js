@@ -29,7 +29,7 @@ const panelOpen = id => { const p = document.querySelector('#panel-' + id); retu
 const count = o => Object.keys(o || {}).length;
 const stocked = shop => (shop?.fixtures || []).reduce((n, f) => n + f.slots.filter(s => s.item).length, 0);
 const canDash = c => hasDash(CLASSES[c.G?.char?.cls]?.abilities, c.G?.char?.level);
-const hostile = (G, e) => e && e.alive && !e.dead && e.kind === 'monster' && e.team !== G.hero.team;
+const hostile = (G, e) => e && e.alive && !e.dead && e.kind === 'monster' && e.team !== G.hero.team && !e.def?.livestock;
 
 // body text: {action} becomes that action's keycap, {move} the four walk keys
 const kbd = id => `<kbd>${esc(Keys.label(id))}</kbd>`;
@@ -47,7 +47,7 @@ export const TOPICS = [
     body: () => 'Outside safe towns, anyone can attack you. Right-click a nearby player or choose <b>Attack</b>. Your field skills appear when combat starts. See the PvP page in the Handbook {help}. Lock your valuables first. You start with <b>6 locks</b>. In exchange you find about 30% more loot, and better loot.',
     when: c => c.pvp && c.mode === 'field', hold: 26 },
   { id: 'quest', cat: 'basics', title: 'Work for hire', icon: ['scroll', 'amber'],
-    body: () => 'Walk up to a gold <b class="qm">!</b> and press {interact}. Select an objective in the tracker or press {quests} and choose <b>Pin</b> to aim the arrow. Unpin to resume automatic guidance.',
+    body: () => 'Walk up to a gold <b class="qm">!</b> and press {interact}. Select an objective in the tracker or press {quests} and choose <b>Pin</b> to aim the arrow. Click the arrow to run there. Unpin to resume automatic guidance.',
     when: c => (c.mode === 'field' || c.mode === 'town') && c.G.interactables().some(i => /\[!\]/.test(i.label || '') && c.dist(i) < 16), start: c => ({ n: count(c.ch.quests.active) }), done: (c, s) => count(c.ch.quests.active) > s.n },
   { id: 'target', cat: 'combat', title: 'Pick a fight', icon: ['sword', 'crimson'],
     body: () => '<b>Right-click a monster to attack it.</b> Left-click only selects it, and {target} selects the nearest one; any skill starts the fight too. Its level is on its nameplate: a few levels above yours is a bad idea. {esc} lets go of a target.',

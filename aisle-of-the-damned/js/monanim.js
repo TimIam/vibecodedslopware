@@ -36,8 +36,10 @@ const STRIDE = {      // the art scripts print them
   mon_spore_hulk: 4.37, mon_morel_stalker: 4.47, mon_deep_sporeling: 3.94,
   mon_freezer_frostling: 2.56, mon_freezer_yeti: 4.30, mon_icebound_cultist: 2.87, mon_glacial_skitterer: 4.13,
   mon_clearance_mannequin: 3.3, mon_shutter_guard: 4.04, mon_bargain_fiend: 4.5,
+  mon_cow: 1.2, mon_sheep: 1.1,
   mon_ember_hound: 4.35, mon_warehouse_imp: 4.0, mon_night_crew: 4.45, mon_slag_golem: 2.8,
 };
+const RUN = { mon_cow: 4.6, mon_sheep: 5.2 };      // the same for the gallop of those that have one
 // Light with a gradient in it (materials named *_flare, tools/art/mon_deeps.py) burns with what the monster is doing.
 // The light round it: one soft additive sprite a lamp, riding on a bone, so it grows and dies with what the clip does to that bone.
 // [bone, colour, radius in metres, how far it is drawn toward the camera, the way the lamp faces (model space, +z = front; none = all round),
@@ -211,17 +213,19 @@ export function driveAnim(o, e, x, z, dt) {
   const was = a.st;
   let st = e.dead ? 'death' : a.drop > 0 ? 'drop' : a.atk > 0 ? 'attack' : e.casting && has('cast') ? 'cast' : a.hurt > 0 ? 'hit' : a.spd > 0.5 ? 'move'
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : has('wait') && calm(e) ? 'wait' : a.calm > 2.5 && has('lurk') ? 'lurk' : 'idle';      // lurk: an ambusher playing dead (the morel stalker)
+  if (st === 'move' && has('run') && a.spd > 2.4) st = 'run'; else if (st === 'idle' && e.graze && has('graze')) st = 'graze';      // farm animals (fight.js stepStock)
   if (heavy && has('turn') && a.dy > (was === 'turn' ? 0.12 : 0.5) && (st === 'idle' || st === 'rage' || st === 'move')) st = 'turn';      // steps round on the spot
   a.st = st;
   if (u.blob.userData.icy) iceTick(o, u.blob, st, dt);
   u.lift = st === 'wait' ? (u.model === 'mon_glacial_skitterer' ? 2.5 : 1.2) : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
   const pace = STRIDE[u.model] || 0;        // a snared one takes slower steps, not sliding ones
+  if (st === 'run') u.clips.run.setEffectiveTimeScale(Math.min(1.5, a.spd / (RUN[u.model] * (o.scale.x || 1))));
   if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(heavy ? 0.1 : 0.4, a.spd / (pace * (o.scale.x || 1)))));
   if (st === 'death') heat(o, a, Math.max(0.16, 1 - (u.clips.death?.time || 0) * 0.7));                 // and dead, it sets for good
   burn(o, a, e, st, dt);
   if (HALO[u.model]) shine(o, a);
   if (a.over) overlay(o, a, e);
-  u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'idle' && st !== 'turn');
+  u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'run' && st !== 'graze' && st !== 'idle' && st !== 'turn');
   if (heavy && st === 'move' && was !== 'move' && u.clips.move) { const c = u.clips.move; c.time = (was === 'turn' && a.down ? 0.725 : 0.225) * c.getClip().duration; c.fadeIn(0.1); }      // one foot is under it already: start from that one
   return st;
 }

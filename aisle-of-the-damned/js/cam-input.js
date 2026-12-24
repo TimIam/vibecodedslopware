@@ -5,7 +5,8 @@
 //   - "always mouse look" (settings) takes the pointer in third and first person: a click in the world starts it, Escape
 //     or any open window gives the pointer back
 //   - a double tap of Alt puts the classic camera back where it started
-//   - the browser's own menu stays shut over the game and its panels, wherever a drag ends; text fields and links keep theirs
+//   - the browser's own menu stays shut over the game and its panels, and wherever a right press that began on the world ends, in every
+//     mode; a right click that begins in a text field or on a link keeps it
 // It holds no game rules: createLook({ canvas, rig, prefs: { get }, busy, tap, note }).
 //   busy()        a window, a menu or the chat has the pointer
 //   tap(ev)       a right button came up that turned nothing (ev: { clientX, clientY, button })
@@ -14,7 +15,7 @@ const DRAG = 5;                        // pixels the pointer may wander in a cli
 const DOUBLE = 330;                    // ms between two taps of Alt
 
 export function createLook({ canvas, rig, prefs, busy = () => false, tap = () => {}, doc = globalThis.document, win = globalThis, now = () => performance.now() }) {
-  let alt = false, altAt = -1e9, altMoved = 0, drag = null, locked = false, relock = false, upAt = -1e9, dragged = false, px = 0, py = 0, used = 0;
+  let alt = false, altAt = -1e9, altMoved = 0, drag = null, locked = false, relock = false, mine = false, px = 0, py = 0, used = 0;
   const from3 = () => rig.lens !== 'classic';
   const turn = (dx, dy) => {
     if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;           // a browser hiccup, not a hand
@@ -37,10 +38,11 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
   });
   win.addEventListener('mouseup', ev => {
     if (!drag || ev.button !== drag.b) return;
-    const d = drag; drag = null; cursor(); if (d.b === 2) { upAt = now(); dragged = d.on; }
+    const d = drag; drag = null; cursor();
     if (!d.on && d.b === 2) tap({ clientX: d.x, clientY: d.y, button: 2 });
   });
   win.addEventListener('keydown', ev => {
+    if (ev.key === 'ContextMenu' || ev.key === 'F10') mine = false;      // a menu asked for with the keyboard is no press on the world
     if (ev.key !== 'Alt') return;
     ev.preventDefault();                              // or the browser's own menu takes the keyboard
     if (ev.repeat || alt) return;
@@ -53,8 +55,10 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
     if (t - altAt < DOUBLE) { altAt = -1e9; rig.north(); } else altAt = t;
   });
   // (the menu comes with the button's way up, over whatever the pointer has got to by then: that may be the chat's text field.
-  // Nor is the end of a drag a right click on a bag slot or a pet's button it happens to end on: they never hear of it)
-  win.addEventListener('contextmenu', ev => { if (drag?.b === 2 || now() - upAt < 300 || !ev.target?.closest?.('input, textarea, select, a[href]')) ev.preventDefault(); if (dragged && now() - upAt < 300) ev.stopPropagation?.(); }, true);
+  // Nor is it a right click on a bag slot or a pet's button that the press happens to end on: they never hear of it.
+  // mine: the last right press began on the world, and its menu is still to come)
+  win.addEventListener('mousedown', ev => { mine = ev.button === 2 && ev.target === canvas; }, true);
+  win.addEventListener('contextmenu', ev => { if (mine || !ev.target?.closest?.('input, textarea, select, a[href]')) ev.preventDefault(); if (mine && ev.target !== canvas) ev.stopPropagation?.(); if (drag?.b !== 2) mine = false; }, true);
   win.addEventListener('blur', () => { alt = false; drag = null; cursor(); });
   doc.addEventListener('pointerlockchange', () => { locked = doc.pointerLockElement === canvas; cursor(); });
 
@@ -62,6 +66,7 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
     get locked() { return locked; }, get alt() { return alt; }, get turning() { return !!drag?.on || locked || (alt && altMoved > 0); }, get used() { return used; },
     /** A button went down on the world. True: it is the camera's now. */
     down(ev) {
+      if (ev.button === 2) mine = true;
       if (ev.button === 1) { ev.preventDefault?.(); if (!locked) drag = { b: 1, x: ev.clientX, y: ev.clientY, d: 0, on: false }; return true; }
       if (!locked && wantLock()) { lock(); return true; }
       if (ev.button === 2 && from3() && !locked) { drag = { b: 2, x: ev.clientX, y: ev.clientY, d: 0, on: false }; return true; }

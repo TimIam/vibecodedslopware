@@ -33,7 +33,7 @@ export function createStream(camps, { spawn, sleep, busy = () => false, pending 
   const ck = (ix, iz) => (ix + 0x8000) * 0x10000 + (iz + 0x8000);
   const add = camp => {
     if (states.has(camp)) return states.get(camp);
-    const st = { camp, awake: false, ents: new Map(), always: !!always(camp) };
+    const st = { camp, awake: false, ents: new Map(), always: !!always(camp), k: camp.fill ? 0.52 : 1 };      // k: its own radii, squared. The packs between the camps are many, and few are big: 108 m will do
     states.set(camp, st);
     const k = ck(Math.floor(camp.x / cell), Math.floor(camp.z / cell));
     let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(st);
@@ -73,15 +73,15 @@ export function createStream(camps, { spawn, sleep, busy = () => false, pending 
         const z0 = Math.floor((pz - activeR) / cell), z1 = Math.floor((pz + activeR) / cell);
         for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
           const a = grid.get(ck(ix, iz));
-          if (a) for (const st of a) if (!st.awake && (st.camp.x - px) ** 2 + (st.camp.z - pz) ** 2 <= r2) { wake(st); woke++; }
+          if (a) for (const st of a) if (!st.awake && (st.camp.x - px) ** 2 + (st.camp.z - pz) ** 2 <= r2 * st.k) { wake(st); woke++; }
         }
       }
       for (const st of [...awakeSet]) {
         if (st.always) continue;
         let near = false;
         for (const [px, pz] of points) {
-          if ((st.camp.x - px) ** 2 + (st.camp.z - pz) ** 2 <= s2) { near = true; break; }
-          for (const e of st.ents.values()) if (e.alive && (e.x - px) ** 2 + (e.z - pz) ** 2 <= s2) { near = true; break; }
+          if ((st.camp.x - px) ** 2 + (st.camp.z - pz) ** 2 <= s2 * st.k) { near = true; break; }
+          for (const e of st.ents.values()) if (e.alive && (e.x - px) ** 2 + (e.z - pz) ** 2 <= s2 * st.k) { near = true; break; }
           if (near) break;
         }
         if (near) continue;

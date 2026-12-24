@@ -396,29 +396,6 @@
     }
    ]
   },
-  "olympus-auto-invite": {
-   "title": "Olympus Auto Invite",
-   "listings": [
-    {
-     "platform": "site",
-     "kind": "site_page",
-     "id": "/olympus-auto-invite/",
-     "label": "/olympus-auto-invite/"
-    },
-    {
-     "platform": "site",
-     "kind": "site_asset",
-     "id": "/olympus-auto-invite/OlympusAutoInvite-1.0.0.zip",
-     "label": "OlympusAutoInvite-1.0.0.zip"
-    },
-    {
-     "platform": "site",
-     "kind": "site_asset",
-     "id": "/olympus-auto-invite/OlympusAutoInvite-1.1.0.zip",
-     "label": "OlympusAutoInvite-1.1.0.zip"
-    }
-   ]
-  },
   "par-for-the-curse": {
    "title": "Par for the Curse",
    "listings": [

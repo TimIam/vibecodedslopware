@@ -36,6 +36,7 @@ import { buildBridges } from './bridges.js';
 import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
+import { directions } from './map-coast.js';
 import { createCaveView } from './cave-view.js';
 import { dungeonView } from './dungeons/views.js';
 import { scatter, grassGeometry, MATS, particles, lightPools, poolMaterial, cloudShadows, loadAtlas, glowMats, uTime, uWind, uFade, seeThrough } from './scenery-scatter.js';
@@ -284,8 +285,49 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     const ringArea = t => areaOf(clipTo(t, ex - 2, ez - 2)) - areaOf(clipTo(t, hx + 0.8, hz + 0.8));
     const ringPoint = (t, r) => { const c = clipTo(t, ex - 2, ez - 2); if (!c) return null; for (let k = 0; k < 24; k++) { const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]), e = ringE(x, z); if (e > 0.8) return [x, z, e]; } return null; };
     const nearSide = (x, z) => (x > hx && near[0]) || (z > hz && near[1]);
+    // Frame the actual walking boundary, including on low graphics. The
+    // decorative ring may extend much farther, especially around Brindlemarket.
+    function rim(t, st) {
+      const city = o.extra?.city, zone = o.extra?.zone;
+      if (!city && !zone) return;
+      const [w,d] = city ? cityHalf(city) : [hx,hz];
+      const gates = city ? city.gates : zone.exits;
+      for (const [side,[dx,dz]] of directions.entries()) {
+        const coast = zone?.coasts[side], r = rng(tileSeed(seed, 17 + side, t));
+        const normal = dx ? t.x0 : t.z0, edge = dx ? dx*(w+1) : dz*(d+1);
+        if (edge < normal || edge >= normal + CHUNK) continue;
+        const limit = dx ? d : w, start = dx ? t.z0 : t.x0;
+        const nearCamera = dx + dz > 0;
+        for (let p = Math.max(start,-limit); p < Math.min(start+CHUNK,limit); p += 1.8 + r()*.8) {
+          const inset = .72 + r()*.8;
+          const x = dx ? dx*(w+inset) : p, z = dz ? dz*(d+inset) : p;
+          if (gates.some(g => Math.hypot(x-g.x,z-g.z) < (city ? 10 : 8))) continue;
+          if (coast) {
+            if (r() < .19) {
+              const size = .7 + r()*.75;
+              push(t,st,'rock_m',{ x,z,rot:r()*6.28,s:size,sy:.68,y:heightAt(x,z)-.05 });
+              push(t,st,'rock_s',{ x:x+dz*.9,z:z+dx*.9,rot:r()*6.28,s:size,y:WATER_Y-.18 });
+            }
+            if (r() < .28) {
+              const off = inset + 3.2 + r()*1.8;
+              const px = x-dx*off, pz = z-dz*off;
+              if (heightAt(px,pz) >= -.1) push(t,st,'pebbles',{ x:px,z:pz,rot:r()*6.28,s:.65+r()*.65 });
+            }
+            continue;
+          }
+          if (heightAt(x-dx*inset,z-dz*inset) < -.16) continue; // a river outlet
+          const green = city || T.border === 'forest' || T.border === 'hills';
+          const stone = T.border === 'ice' ? 'rock_snow' : green ? 'rock_mossy' : 'rock_m';
+          const size = .92 + r()*.48, rot = r()*6.28;
+          push(t,st,stone,{ x,z,y:heightAt(x,z)-.15,rot,s:size,sy:nearCamera ? .8 : 1.15,color:shade(r,rockTint,.83,1.11) });
+          if (green && r() < .61) push(t,st,'bush',{ x:x-.55*dx+dz,z:z-.55*dz+dx,y:0,rot,s:.8+r()*.5 });
+          else if (!nearCamera && r() < .32) push(t,st,stone,{ x:x+dx,z:z+dz,y:.3,rot:rot+1,s:size*1.55 });
+        }
+      }
+    }
     function* big(t) {
       const st = begin(t);
+      rim(t, st);
       for (const d of decorBy.get(t.key) || []) { push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
       for (const p of propsBy.get(t.key) || []) push(t, st, p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y });
       yield;
@@ -345,7 +387,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       if (T.dressing?.length) {
         const roll = rng(tileSeed(seed, 3, t)), c = clipTo(t, hx - 4, hz - 4), len = T.dressing.length;
         const radii = { billboard: 2.5, fallen_tree: 2.4, tusk_arch: 2.6, scaffold: 2.2, wagon_wreck: 2, rowboat: 2, ribcage: 2, obelisk: 1.6 };
-        const animal = /^(sheep|chicken|crab|gull|snail)$/;
+        const animal = /^(chicken|crab|gull|snail)$/;
         const total = howMany(roll, 5 * len / (2 * (REF - 4)) ** 2 * areaOf(c)), off = Math.floor(roll() * len);
         for (let k = 0; c && k < total; k++) {
           const name = T.dressing[(k + off) % len], herd = animal.test(name), radius = radii[name] || (herd ? 0.55 : 1.25);
@@ -500,8 +542,8 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
           for (let i = 0; i < l.r * 0.6; i++) { const a = rb() * 6.28, R = lakeRadius(l, a) - 2 - rb() * 5; banks.push({ name: 'lilypad', x: l.x + Math.cos(a) * R, z: l.z + Math.sin(a) * R, rot: rb() * 6.28, s: 0.8 + rb() * 0.6, y: WATER_Y + 0.02 }); }
         }
       }
-      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
-        sea: T.border === 'sea', border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
+      const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.filter(c => !c.fill).map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
+        sea: Zn.coasts.some(Boolean), coasts: Zn.coasts, border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
         knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
       spec.bare = [];
       for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
@@ -523,6 +565,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
         ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
       const roads = [...(T.road !== 'dirt' ? Zn.roads.map(rd => ({ kind: T.road, pts: rd.pts, w: rd.w - 0.5 })) : []), ...(city ? cityPave(city, T) : [])];
+      for (const c of Zn.camps) if (c.fill) for (const m of c.members) free.add(m.x, m.z, 1.6);      // zone.js dress() kept the camps clear, but these came after it
       return makeCtx({ T, spec, seed, free, vital, who: () => whoIn(Zn), decor: Zn.decor, props, roads, extra: { zone: Zn } });
     });
   }

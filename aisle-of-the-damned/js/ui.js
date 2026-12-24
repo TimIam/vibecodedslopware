@@ -181,7 +181,7 @@ export function receipt(lines, o = {}) {
     if (l.row) return `<div class="rc-row ${l.cls || ''}"><span>${esc(l.row[0])}</span><i></i><b>${esc(l.row[1])}</b></div>`;
     return `<div class="rc-l ${l.cls || INK[l.color] || ''}">${esc(l.text)}</div>`;
   }).join('');
-  return `<div class="rc"><div class="rc-head" style="--q:${esc(head.color || '#fff')}">${o.icon ? `<i class="rc-ic">${o.icon}</i>` : ''}<div class="rc-t"><b>${esc(head.text)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div><div class="rc-body">${body}</div><div class="rc-foot"><i class="barcode"></i><span>${esc(o.foot || 'thank you for delving')}</span></div></div>`;
+  return `<div class="rc${o.tab ? ' worn' : ''}">${o.tab ? `<div class="rc-tab">${esc(o.tab)}</div>` : ''}<div class="rc-head" style="--q:${esc(head.color || '#fff')}">${o.icon ? `<i class="rc-ic">${o.icon}</i>` : ''}<div class="rc-t"><b>${esc(head.text)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div><div class="rc-body">${body}</div><div class="rc-foot"><i class="barcode"></i><span>${esc(o.foot || 'thank you for delving')}</span></div></div>`;
 }
 // put the tooltip beside the pointer, inside the window (the tooltip element is zoomed by --ui)
 export function placeTip(tip, ev) {
@@ -202,23 +202,27 @@ export function refreshTip(lines, o) { const t = tipEl(); if (!t || t.classList.
 export function hideTip() { tipEl()?.classList.add('hidden'); }
 
 // ---------------------------------------------------------------- comparing gear with what you wear
-// Extra tooltip lines for a piece of gear you are not wearing: the change in every number if you put it on.
-// names: stat id -> label. Two-slot items (rings) compare against the weaker ring, as equipping would replace it.
-export function compareLines(it, equip = {}, names = {}) {
-  if (!it || it.type !== 'gear') return [];
-  const slots = it.slot === 'ring' || /^ring/.test(it.slot || '') ? ['ring_1', 'ring_2'] : [it.slot];
-  const worn = slots.map(s => equip[s]).filter(Boolean);
-  if (worn.some(w => w === it || (w.uid && w.uid === it.uid))) return [];
-  const score = g => (g.armor || 0) + (g.dps || 0) * 4 + Object.values(g.stats || {}).reduce((a, b) => a + b, 0);
-  const cur = slots.some(s => !equip[s]) ? null : worn.slice().sort((a, b) => score(a) - score(b))[0];
-  const out = [{ rule: true }];
-  if (!cur) { out.push({ text: 'Nothing in that slot: all of it is a gain.', cls: 'ok' }); return out; }
-  out.push({ text: `If you swap out ${cur.name}:`, cls: 'fine' });
-  const d = [];
+// What you wear in the places a piece could go. fits: the slots this class can put it in (items.js fitsSlots).
+// It goes where a double-click puts it (game.js G.equip): the first empty place, else the first. off: comes off when
+// it goes on, which for a two-handed weapon is the off hand as well. null: it is on already, or it is not for you.
+export function wornFor(it, equip = {}, fits = []) {
+  if (!it || it.type !== 'gear' || !fits.length) return null;
+  if (Object.values(equip).some(w => w && (w === it || (w.uid && w.uid === it.uid)))) return null;
+  const to = fits.find(s => !equip[s]) || fits[0], both = to === 'main_hand' && it.hands === 2;
+  const seen = both ? ['main_hand', 'off_hand'] : fits;
+  return seen.filter(s => equip[s]).map(s => ({ slot: s, item: equip[s], off: both || s === to }));
+}
+// Extra tooltip lines for it: the change in every number if you put it on. names: stat id -> label.
+export function compareLines(it, worn, names = {}) {
+  if (!worn) return [];
+  const off = worn.filter(w => w.off).map(w => w.item), out = [{ rule: true }];
+  if (!off.length) { out.push({ text: 'Nothing in that slot: all of it is a gain.', cls: 'ok' }); return out; }
+  out.push({ text: `If you swap out ${off.map(w => w.name).join(' and ')}:`, cls: 'fine' });
+  const d = [], sum = f => off.reduce((n, w) => n + (f(w) || 0), 0);
   const num = (label, a, b, digits = 0) => { const v = +(a - b).toFixed(digits); if (v) d.push([label, v]); };
-  num('Armor', it.armor || 0, cur.armor || 0);
-  num('Damage per second', it.dps || 0, cur.dps || 0, 1);
-  for (const k of new Set([...Object.keys(it.stats || {}), ...Object.keys(cur.stats || {})])) num(names[k] || k, it.stats?.[k] || 0, cur.stats?.[k] || 0);
+  num('Armor', it.armor || 0, sum(w => w.armor));
+  num('Damage per second', it.dps || 0, sum(w => w.dps), 1);
+  for (const k of new Set([it, ...off].flatMap(w => Object.keys(w.stats || {})))) num(names[k] || k, it.stats?.[k] || 0, sum(w => w.stats?.[k]));
   if (!d.length) out.push({ text: 'No change.', cls: 'fine' });
   for (const [label, v] of d) out.push({ row: [label, (v > 0 ? '+' : '') + v], cls: v > 0 ? 'up' : 'down' });
   return out;

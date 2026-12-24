@@ -14,7 +14,7 @@ import { dressSoul } from './soul-light.js';          // the see-through ghosts 
 import { dress as dressLabels } from './shop-labels.js';
 import { dressIce } from './mon-ice.js';           // clear ice, and light that runs through it (the Freezer Aisle's monsters)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { watch, isOut, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
+import { watch, pace, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
 import * as Warm from './warm.js';                          // shaders ready before they are drawn
 
 const BASE = new URL('../assets/blockout/', import.meta.url).href;
@@ -216,8 +216,8 @@ export function spawn(name, opts = {}) {
     a.reset().fadeIn(current === clip ? 0 : 0.2).play();
     current = clip;
   };
-  let owed = 0;      // out of the picture, it moves ten times a second instead of every frame
-  g.userData.update = dt => { if (!mixer) return; owed += dt; if (owed < 0.1 && isOut(g)) return; mixer.update(owed); owed = 0; };
+  let owed = 0;      // out of the picture it moves ten times a second instead of every frame, and far off not many more (cull.js pace)
+  g.userData.update = dt => { if (!mixer) return; owed += dt; if (owed < pace(g)) return; mixer.update(owed); owed = 0; };
   const file = heroFile(name, opts.race);
   Warm.loads(1);
   load(file).then(({ scene, animations, ok }) => {

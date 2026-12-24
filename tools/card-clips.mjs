@@ -100,6 +100,15 @@ function clockScript() {
   };
 }
 
+// Games that lock the mouse get a pretend lock: a real one, even in a hidden browser, could take hold of this PC's own mouse.
+function mouseScript() {
+  let locked = null;
+  const change = (el) => { locked = el; document.dispatchEvent(new Event("pointerlockchange")); };
+  Object.defineProperty(Document.prototype, "pointerLockElement", { configurable: true, get: () => locked });
+  Element.prototype.requestPointerLock = function () { return Promise.resolve().then(() => change(this)); };
+  Document.prototype.exitPointerLock = function () { if (locked) Promise.resolve().then(() => change(null)); };
+}
+
 const exe = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome", "/usr/bin/chromium"].find((p) => fs.existsSync(p));
 
@@ -119,6 +128,7 @@ async function record(slug) {
       return ok ? route.continue() : route.abort();
     });
     await context.routeWebSocket(/.*/, (ws) => ws.close()).catch(() => {});
+    await context.addInitScript(mouseScript);
     if (step) await context.addInitScript(clockScript);
     const page = await context.newPage();
     page.on("dialog", (x) => x.accept().catch(() => {}));

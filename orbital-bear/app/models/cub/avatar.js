@@ -3,6 +3,7 @@
 // Suit and blank head are painted (art/). Everything on the face is drawn here, so it can take any
 // shape the streamer's face asks for. Pieces nearer the nose slide further on a turn, which is what
 // makes a flat drawing read as round.
+import { through, mixCrown } from '../../core/santa.js';
 const ART = new URL('./art/', import.meta.url).href, W = 1280, H = 1160;
 const RIG = {
   body: { x: 0, y: 500 },                               // where the body art sits on the stage
@@ -22,13 +23,13 @@ const load = async (f) => {
   c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0); return c;
 };
 // fit the drawing to any canvas, standing on the bottom edge
-function view(frame, w, h) {
-  if (frame === 2) { const k = Math.max(w / 1000, h / 1000) * 0.98; return { k, x: w / 2 - 640 * k, y: h / 2 - 620 * k }; }
-  const k = Math.min(w / 1260, h / (frame === 0 ? 1160 : 1010)); return { k, x: w / 2 - 640 * k, y: h - H * k };
+function view({ frame, room }, w, h) {
+  if (frame === 2) { const k = Math.min(w / 900, h / 820) / room; return { k, x: w / 2 - 640 * k, y: h - 1032 * k }; }
+  const k = Math.min(w / 1260, h / (frame === 0 ? 1160 : 1010)) / room; return { k, x: w / 2 - 640 * k, y: h - H * k };
 }
 
 export async function create(canvas) {
-  const ctx = canvas.getContext('2d'); let cur;
+  const ctx = canvas.getContext('2d'); let cur, headAt = null, bodyAt = null;
   const [body, head] = await Promise.all([load('body.webp'), load('head.webp')]);
 
   // fur colour for the eyelids, read off the forehead
@@ -189,7 +190,7 @@ export async function create(canvas) {
   function render(p, w, h) {
     cur = p;
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
-    const v = view(cur.frame, w, h); ctx.setTransform(v.k, 0, 0, v.k, v.x, v.y);
+    const v = view(cur, w, h); ctx.setTransform(v.k, 0, 0, v.k, v.x, v.y);
     // whole figure: zoom and breathe from the bottom edge, lean about a point under the frame
     const breathe = 1 + 0.006 * cur.breath + cur.body.bob + cur.squash;
     ctx.translate(W / 2, H); ctx.scale(1.02 * cur.body.zoom * (1 - 0.45 * cur.squash), 1.02 * cur.body.zoom * breathe); ctx.translate(-W / 2, -H);
@@ -198,7 +199,7 @@ export async function create(canvas) {
     ctx.transform(1, 0, -lean / 900, 1, lean * (H / 900), 0); // lean: shoulders travel, the bottom edge stays put
 
     const glass = Math.max(cur.helmet, cur.afk), k = 1 - 0.3 * glass; // the bubble leaves his ears less room
-    if (glass > 0.01) domeBack(glass);
+    bodyAt = ctx.getTransform(); if (glass > 0.01) domeBack(glass);
     ctx.drawImage(body, RIG.body.x, RIG.body.y);
 
     // head group
@@ -208,7 +209,7 @@ export async function create(canvas) {
     ctx.translate(yaw * 46, pitch * 34);
     ctx.translate(RIG.head.x, RIG.head.y); ctx.scale(RIG.head.scale, RIG.head.scale);
     ctx.translate(637, 0); ctx.scale(1 - 0.07 * Math.abs(yaw), 1 - 0.04 * Math.abs(pitch)); ctx.translate(-637, 0);
-    ctx.drawImage(head, 0, 0);
+    headAt = ctx.getTransform(); ctx.drawImage(head, 0, 0);
     const ex = yaw * 52, ey = pitch * 40, mx = yaw * 84, my = pitch * 62;
     ctx.drawImage(muzzle, mx, my);
     ctx.save(); ctx.translate(ex, ey);
@@ -232,5 +233,6 @@ export async function create(canvas) {
     ctx.drawImage(body, RIG.body.x, RIG.body.y);
     ctx.restore();
   }
-  return { render, anchor(p, w, h) { const v = view(p.frame, w, h); return { x: (v.x + (640 + p.body.x * 420 + p.yaw * 46) * v.k) / w, y: (v.y + 640 * v.k) / h, r: 330 * v.k / h }; } };
+  return { render, anchor(p, w, h) { const v = view(p, w, h); return { x: (v.x + (640 + p.body.x * 420 + p.yaw * 46) * v.k) / w, y: (v.y + 640 * v.k) / h, r: 330 * v.k / h }; },
+    crown(p) { if (!headAt) return null; const d = RIG.dome, glass = Math.max(p.helmet, p.afk), k = 1 - 0.3 * glass; return { ...mixCrown(through(headAt, 637 + p.yaw * 20, 120, 215, { yaw: p.yaw * k, pitch: p.pitch * k }), through(bodyAt, d.x, d.y - d.r * 0.9, d.r * 0.44), glass), ink: INK }; } };
 }

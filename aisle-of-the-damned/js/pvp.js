@@ -201,6 +201,7 @@ export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
     if (el) { text(el, message); noticeUntil = performance.now() + 4000; }
     else if (message) G.say(message, 'warn');
   }
+  const refuse = message => ($('.duel-notice') || !G.refuse ? notice(message) : G.refuse(message));      // an attack that cannot be made from here
   function fighter(p, side) {
     return `<div class="duel-fighter ${side}">
       <i>${classCrest(p.cls)}</i>
@@ -348,10 +349,10 @@ export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
     if (!id || G.mode !== 'field' || G.char?.ruleset !== 'pvp' || id === selfId() || busy) return false;
     const target = stage?.positions.get(id) || peer;
     if (concealed(target)) return false;
-    if (controller.hidden && controller.strikeCooldown) { notice('Backstab shares Garrote’s cooldown.'); return false; }
-    if (F.dist(G.hero, target) > controller.range) { notice(`Move within ${controller.range} m to attack.`); return false; }
-    if (!hasSight(G.zone, G.hero, target)) { notice('Move around cover for a clear shot.'); return false; }
-    if (controller.hidden && !F.C.behind(G.hero, target)) { notice('Move behind the player for Backstab.'); return false; }
+    if (controller.hidden && controller.strikeCooldown) { refuse('Backstab shares Garrote’s cooldown.'); return false; }
+    if (F.dist(G.hero, target) > controller.range) { refuse(`Move within ${controller.range} m to attack.`); return false; }
+    if (!hasSight(G.zone, G.hero, target)) { refuse('Move around cover for a clear shot.'); return false; }
+    if (controller.hidden && !F.C.behind(G.hero, target)) { refuse('Move behind the player for Backstab.'); return false; }
     request(controller.hidden ? 'ambush' : 'attack', { target: id });
     return true;
   }

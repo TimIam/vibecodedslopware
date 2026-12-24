@@ -27,7 +27,8 @@ import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
-import { pickQuestTarget, resolvePin } from './questnav.js';
+import { resolvePin } from './questnav.js';
+import { attachAutoRun, pickFor, turnToward } from './autorun.js';   // a click on the quest arrow runs there
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
 import { localChart } from './ui-local-map.js';
@@ -37,11 +38,12 @@ import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
+import { directions } from './map-coast.js';
 import { dressCity, houseModel, cityFloor } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import * as Cave from './cave.js';
-import { wayOut } from './cam-solid.js';
+import { wayOut, wayOff, touches } from './cam-solid.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
@@ -81,7 +83,7 @@ window.addEventListener('pagehide', G.saveLocal);
 document.addEventListener('visibilitychange', () => { if (document.hidden) G.saveLocal(); G.share.hide(document.hidden); });      // a shared dungeon does not wait for a page nobody looks at
 window.addEventListener('pagehide', () => G.share.quit());
 G.ui = null;
-UIProp.init({ G, num: UI.num });
+UIProp.init({ G, num: UI.num, confirm: confirmBox });
 
 // ---------------------------------------------------------------- three setup
 const canvas = $('#view');
@@ -96,23 +98,34 @@ const RIG = createRig({ camera, view: VIEW });   // js/camrig.js. RIG.zoom = the
 const CAM_DIR = RIG.dir;
 // How much of the straight way between two points is open, 0..1: the rock and the roof of a cave, the buildings outdoors
 // (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
-const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.3, { boxes: (zone.boxes || []).filter(b => !b.low) })); return f; };
+// (housesOf: is this spot clear of them by a hand's breadth?; .wide: by a head's)
+const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) { const boxes = (zone.boxes || []).filter(b => !b.low); houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.2, { boxes })); f.wide = outdoorSurface([], 1e5, 1e5, 0.32, { boxes }); } return f; };
 RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && (G.mode === 'field' || G.mode === 'town') ? housesOf(G.mode === 'town' ? CITY : G.zone) : null;
   if (!cave && !out) return 1;
   if (out && out.clearLine(x0, z0, x1, z1)) return 1;
-  const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 0.3));
+  const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / (out ? 0.1 : 0.3)));
   // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
   const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
   // rock may lean over the way: a look can say how much room there really is at a spot, metres (free() in its build), and the camera stays on this side of it
   const room = cave && !plan && env.S.cave?.free, tight = room ? Math.min(0.5, Math.max(0.12, room(x0, y0, z0) - 0.15)) : 0;
     const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0), flat = cave?.screens?.filter(p => Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < 9) || [];      // shelves in rows are, too, but never nearer than over the shoulder
-  const far = cave && !plan && env.S.cave?.solid ? wayOut(env.S.cave.solid, x0, y0, z0, x1, y1, z1) : 1;      // the walls as they are drawn, not as the plan has them (cam-solid.js)
+  const solid = cave && !plan && env.S.cave?.solid, far = solid ? wayOut(solid, x0, y0, z0, x1, y1, z1) : 1, edge = solid ? 0.1 : 0.35;      // the walls as they are drawn, not as the plan has them (cam-solid.js)
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-    if (cave ? Cave.rockAt(cave, x, z) < 0.35 || Cave.ceilingAt(cave, x, z) - 0.35 < y || (room && t * len > 0.8 && room(x, y, z) < tight) || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H && !out(x, z)) return Math.min(far, (i - 1) / n);
+    if (cave ? Cave.rockAt(cave, x, z) < edge || Cave.ceilingAt(cave, x, z) - 0.35 < y || (room && t * len > 0.8 && room(x, y, z) < tight) || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H && !out(x, z)) return Math.min(far, (i - 1) / n);
   }
   return far;
+};
+RIG.inside = (x, y, z) => {
+  if (G.mode === 'dungeon' && G.floor?.cave) { const solid = env.S.cave?.solid; return Cave.rockAt(G.floor, x, z) < 0.1 || Cave.ceilingAt(G.floor, x, z) - 0.2 < y || (!!solid && touches(solid, x, y, z)); }
+  return (G.mode === 'field' || G.mode === 'town') && y < HOUSE_H && !housesOf(G.mode === 'town' ? CITY : G.zone)(x, z);
+};
+RIG.off = (x, y, z) => {
+  if (G.mode === 'dungeon') { const solid = G.floor?.cave && env.S.cave?.solid; return solid ? wayOff(solid, x, y, z, Cave.gradient(G.floor, G.floor.rock, x, z)) : null; }
+  const out = (G.mode === 'field' || G.mode === 'town') && housesOf(G.mode === 'town' ? CITY : G.zone).wide; if (!out || out(x, z)) return null;
+  for (let t = 0.1; t <= 0.6; t += 0.05) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, dx = Math.sin(a) * t, dz = Math.cos(a) * t; if (out(x + dx, z + dz)) return [dx, dz]; }      // (in town one can stand with his nose on a house)
+  return null;
 };
 RIG.ground = (x, z) => (G.mode === 'field' || G.mode === 'town' ? env.heightAt?.(x, z) || 0 : 0);
 const inPlace = () => RIG.lens !== 'classic';      // seen from the ground, not from above
@@ -150,6 +163,13 @@ let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
 Net.setLookSource(() => G.char ? { ...G.char.equip, legendBag: G.hasLegendary('leg_bag_holding_on') } : null);
+// In a fight, or about to swing at something: chars.js stands them in their combat stance.
+function onGuard(e) {
+  if (!e?.alive || e.kind === 'monster' || e.isPet) return false;
+  if (G.world.t - (e.lastCombatAt ?? -99) < 4 || (e === G.hero && G.pvp?.active)) return true;
+  const foe = e.autoTarget != null ? G.world.byId(e.autoTarget) : null;
+  return !!foe?.alive && foe.team !== e.team && Math.hypot(foe.x - e.x, foe.z - e.z) < 16;
+}
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
   if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
@@ -358,6 +378,7 @@ function syncEntities(dt) {
     }
     o.scale.setScalar(it.scale);
     const e = it.e;
+    o.userData.guard = onGuard(e); o.userData.eyes = e === G.hero && RIG.mode === 'first';      // through its own eyes a raised shield is in the way
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
     if (e && e === G.hero) {
       o.userData.look = G.char.equip;
@@ -476,9 +497,10 @@ function camFollow(dt, snap) {
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
+  autoTurn(dt);
   RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
-  const eyes = inEyes(), near = inPlace() && RIG.reach < 0.95;            // backed against a wall the camera is as good as inside the hero's head
-  FP.update(dt, ho, { gone: (eyes && !RIG.swooping) || near, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
+  const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
+  FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
 const inEyes = () => RIG.lens === 'first';
 // Seen from the ground, the hero faces where the player looks: always in first person, in third while the mouse turns it.
@@ -515,7 +537,7 @@ function syncLabels() {
     if (e === G.hero || e.dead || e.despawn) continue;
     if (Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 34) continue;
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
-    const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : '#ffdede';
+    const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
     label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
@@ -787,7 +809,7 @@ function renderHud(force) {
     tcb.classList.toggle('hidden', !t.casting);
     if (t.casting) { const tot = t.casting.ab.cast, left = t.casting.endsAt - w.t; setBar(tcb, tot - left, tot, `${t.casting.ab.name} (interrupt!)`); }
     $('#targetframe .ccline').textContent = t.grubb && G.enc ? `lap ${G.enc.laps} (+${Math.round(G.enc.laps * 5)}% damage)${G.enc.evading ? ' EVADING' : ''}` : '';   // crowd control now shows as icons in the aura row
-    $('#targetframe .thought').textContent = t.thought?.text || '';
+    $('#targetframe .thought').textContent = t.def?.livestock ? 'Livestock · XP at level 1 only' : t.thought?.text || '';
   }
   // the Two Rocks encounter frame
   const enc = G.enc, g = enc && G.grubb();
@@ -921,7 +943,7 @@ function drawCompass() {
     };
     for (const e of G.world.ents) {
       const c = e.spawn?.camp;
-      if (!e.alive || !c || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
+      if (!e.alive || !c || c.fill || nearby.has(c) || distanceToSpawn(G.hero,c)>30) continue;
       nearby.add(c);
       ring(c,5,'#ec8268');
     }
@@ -929,7 +951,7 @@ function drawCompass() {
       const color = best < RESPAWN.clearance ? '#ffbe55' : '#9ee790';
       ring(waiting.m,RESPAWN.clearance,color);
       ring(waiting.m,1.9,color);
-      const name = W.MONSTER[waiting.m.def]?.name || 'Monster';
+      const name = W.creature(waiting.m.def)?.name || 'Monster';
       info = name+' · '+Math.round(best)+' m\n'+spawnHint(waiting,G.hero,G.time);
     } else if (nearby.size) {
       info = 'Monster camp'+(nearby.size>1?'s':'')+' nearby · Red rings on map';
@@ -959,12 +981,12 @@ function drawCompass() {
   };
   if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
-    if (G.zone.water) compassWater(cx, G.zone.water, dirOf, scale, R);
+    if (G.zone.water || Math.max(Math.abs(G.hero.x), Math.abs(G.hero.z)) > G.zone.half - 32) compassWater(cx, G.zone.water, dirOf, scale, R);
     for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
-    for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : '#ff4a4a', e.rare ? 4 : 2.5);
+    for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : e.def?.livestock && e.autoTarget == null ? '#f2d24a' : '#ff4a4a', e.rare ? 4 : 2.5);
     for (const e of G.world.ents) if (e.rare && e.alive && e.rareSeen && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 30) arrow(e.x, e.z, '#f2f6ff', 'rare');   // a rare you spotted stays pointed at
     for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
     for (const e of G.zone.exits) dot(e.x, e.z, '#ffffff', 3);
@@ -991,6 +1013,17 @@ function drawCompass() {
 function compassWater(cx, w, dirOf, scale, R) {
   const hx = G.hero.x, hz = G.hero.z, [ax, ay] = dirOf(1, 0), [bx, by] = dirOf(0, 1), P = (x, z) => [((x - hx) * ax + (z - hz) * bx) * scale, ((x - hx) * ay + (z - hz) * by) * scale];
   cx.save(); cx.beginPath(); cx.arc(0, 0, R - 1, 0, 7); cx.clip();
+  for (const [side,[dx,dz]] of directions.entries()) {
+    const d = G.zone.half - dx*hx - dz*hz;
+    if (d > 32) continue;
+    const x = hx+dx*d, z = hz+dz*d;
+    const sea = G.zone.coasts[side];
+    cx.beginPath();
+    for (const [u,v] of [[-44,0],[44,0],[44,44],[-44,44]]) cx.lineTo(...P(x+dx*v-dz*u,z+dz*v+dx*u));
+    cx.fillStyle = sea ? '#31758c' : '#564837';
+    cx.fill(); cx.lineWidth = 1.8; cx.strokeStyle = sea ? '#bcece4' : '#ae9669'; cx.stroke();
+  }
+  if (!w) { cx.restore(); return; }
   cx.strokeStyle = cx.fillStyle = '#3f7fb4'; cx.lineCap = 'butt'; cx.lineJoin = 'round';
   for (const rv of w.rivers) {
     let on = false; cx.beginPath();
@@ -1015,7 +1048,8 @@ function townMark(zone) {
 // Points to pickQuestTarget's pick (js/questnav.js): rotates with the camera (up is up the screen), turns green
 // when you are walking toward it and red when it is behind you, shows the name and the distance in metres.
 // The x and J (rebindable) hide it; Settings > Interface has the same switch.
-const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, on: true, h: '' };
+// A click on the card runs the hero there (js/autorun.js).
+const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, ctx: null, on: true, h: '' };
 function questCtx(pin) {
   const zone = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? G.zoneId : null;
   if (!zone || !G.char) return null;
@@ -1039,13 +1073,15 @@ function questCtx(pin) {
 function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
   const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
-  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = questCtx(pin); QA.target = c ? pickQuestTarget(c) : null; } catch (e) { console.error(e); QA.target = null; } }
+  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = QA.ctx = questCtx(pin); QA.target = pickFor(c, AUTO.goal || G.hero, AUTO.quest); } catch (e) { console.error(e); QA.target = QA.ctx = null; } }
   const jobs = G.mode === 'dungeon';                          // the jobs of a dungeon have their own way finding (js/dungeon-quests-run.js)
   const t = !QA.on ? null : jobs ? G.dq.target() : (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
   if (jobs) pin = null;
   QA.el.classList.toggle('pinned', !!pin);
   QA.el.dataset.quest = t?.questId || '';
+  QA.el.classList.toggle('running', AUTO.on);
+  QA.go.disabled = !t || t.kind === 'hint';
   if (t?.kind === 'hint') {
     QA.el.classList.remove('waiting');
     QA.h = '';
@@ -1064,7 +1100,7 @@ function questArrow(pin) {
   const what = t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
   const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
   QA.el.classList.toggle('waiting', !!wait);
-  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait].join('|');
+  const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait,AUTO.on].join('|');
   if (QA.h === h) return;
   QA.h = h;
   QA.el.dataset.tone = tone; QA.el.dataset.kind = t.kind;
@@ -1072,10 +1108,43 @@ function questArrow(pin) {
   const route = t.via ? ' · road to '+(t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to) : '';
   QA.el.querySelector('.qa-sub').textContent = (pin ? 'Pinned · ' : '') + t.quest + (route || ' · '+what.toLowerCase());
   QA.el.querySelector('.qa-dist').textContent = wait || (d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here');
+  const tip = AUTO.on ? 'Running there. Click to stop.' : 'Click to run there';
+  if (QA.go.title !== tip) QA.go.title = tip;
+  QA.go.setAttribute('aria-label', (AUTO.on ? 'Stop running to ' : 'Run to ') + t.label);
+  QA.go.setAttribute('aria-pressed', AUTO.on);
 }
+// What the arrow points at for the auto-run; undefined until the card knows the place it is in.
+function autoTarget(from, quest) {
+  if (!QA.on || G.pvp?.active) return null;
+  if (G.mode === 'dungeon') { const t = G.dq.target(); return t && { ...t, x: t.gx, z: t.gz, spot: t.kind === 'explore' ? 'room' : 'job' }; }
+  if (G.mode !== 'field' && G.mode !== 'town') return null;
+  if (QA.ctx?.zone !== (G.mode === 'town' ? 'town' : G.zoneId)) return undefined;
+  return pickFor(QA.ctx, from, quest);
+}
+// From above: inside the picture with the hero in the middle of it, clear of the bars. The other cameras turn to it.
+function inPicture(x, z) {
+  if (RIG.lens !== 'classic') return true;
+  const [hx, hy] = toScreen(G.hero.x, 0, G.hero.z), [sx, sy] = toScreen(x, 0.6, z), dy = (sy - hy) / innerHeight;
+  return Math.abs(sx - hx) < innerWidth * 0.42 && dy > -0.36 && dy < 0.34;
+}
+const AUTO = attachAutoRun(G, { target: autoTarget, inPicture, face: (x, z) => { AIM.x = x; AIM.z = z; AIM.t = 0.9; } });
+// Through the hero's eyes the camera looks the way of the run (from behind it drifts there by itself, js/camrig.js); both
+// look at the goal when it is over. Not while the player turns it by hand, nor with the camera's own turning switched off.
+const AIM = { x: 0, z: 0, t: 0, used: 0, hand: 9 };
+function autoTurn(dt) {
+  AIM.hand = LOOK.used !== AIM.used || LOOK.turning ? 0 : AIM.hand + dt; AIM.used = LOOK.used; AIM.t -= dt;
+  if (RIG.lens === 'classic' || !RIG.turn || AIM.hand < 1.5) return;
+  const h = G.hero, over = AIM.t > 0 && !h.moving, on = AUTO.on && RIG.lens === 'first' && h.moving && h.move;
+  const yaw = over ? turnToward(RIG.yaw, AIM.x - h.x, AIM.z - h.z, dt) : on ? turnToward(RIG.yaw, h.move.x, h.move.y, dt, 0.15, 4) : RIG.yaw;
+  if (yaw !== RIG.yaw) RIG.face(yaw);
+}
+QA.go = QA.el.querySelector('.qa-go');
+QA.go.addEventListener('click', () => { AUTO.toggle(); QA.h = ''; questArrow(resolvePin(G.questLog(), G.char.flags.questPin)); });
+QA.go.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });      // the button's, not the chat's
 function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   UI.Prefs.set('questArrow', on);
   QA.at = -1e9; QA.h = '';
+  if (!on) AUTO.stop();
   G.say(on ? 'Quest arrow on.' : `Quest arrow hidden. ${UI.Keys.label('questArrow')} or Settings brings it back.`);
 }
 QA.el.querySelector('.qa-x').addEventListener('click', ev => { ev.stopPropagation(); toggleQuestArrow(false); });
@@ -1097,7 +1166,10 @@ function mushroomLines(it) {
   if (Craft.knows(G.char.prof, 'mycology') && G.char.bag.slots.includes(it)) lines.push({ text: 'Double-click to identify', color: '#9eff9e' });
   return lines;
 }
-function itemLines(it) {
+// The slots this character could wear it in (none: not theirs), and what is there now.
+const wornNow = it => (it.type !== 'gear' ? null : UI.wornFor(it, G.char.equip, (it.base ? I.fitsSlots(it) : it.slot === 'ring' ? ['ring_1', 'ring_2'] : [it.slot]).filter(s => D.canEquip(G.char.cls, it, s))));
+// card: only what the piece itself is, for the one you wear beside the one you look at
+function itemLines(it, card = false) {
   let lines;
   if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
   if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
@@ -1109,8 +1181,9 @@ function itemLines(it) {
     else if (it.type === 'gear') { lines.push({ text: `${it.armorType || ''} ${it.slot || ''} · item level ${it.level || 1}`.trim(), color: '#ccc' }); for (const [s, v] of Object.entries(it.stats || {})) lines.push({ text: `+${v} ${I.STAT_NAMES[s] || s}`, color: '#1eff00' }); }
   }
   if (lines[1] && lines[1].color === '#ccc') lines[1] = { ...lines[1], text: `${D.RARITY[it.rarity]?.name || ''} · ${lines[1].text}` };
+  if (card) return lines;
   if (it.type === 'gear') lines.push({ text: D.canEquip(G.char.cls, it) ? 'You can wear this (double-click)' : `${G.clsDef().name} can't use this`, color: D.canEquip(G.char.cls, it) ? '#9eff9e' : '#ff6a5a' });
-  if (it.type === 'gear') lines.push(...UI.compareLines(it, G.char.equip, I.STAT_NAMES));   // green / red deltas against the equipped piece
+  if (it.type === 'gear') lines.push(...UI.compareLines(it, wornNow(it), I.STAT_NAMES));   // green / red deltas against the equipped piece
   if (it.type === 'consumable') {
     const binding = G.quickSlots().find(q => q.id === it.id);
     lines.push({ text: (I.isDish(it) ? 'Eat: click' : 'Double-click to use') + (binding ? ' · ' + UI.Keys.label('quick' + binding.slot) : ''), color: '#9eff9e' });
@@ -1123,14 +1196,17 @@ function itemLines(it) {
   else lines.push({ row: ['On a shop shelf', `~${UI.num(Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1)))}g`], cls: 'total' });
   return lines;
 }
-function showTip(ev, lines, o) {
-  tip.innerHTML = UI.receipt(lines, o);
+function showTip(ev, lines, o, beside = '') {
+  tip.innerHTML = UI.receipt(lines, o) + beside;
   tip.classList.remove('hidden');
   UI.placeTip(tip, ev);
 }
 function itemTip(ev, it) {
   if (dragging || (lastDrop && ev.clientX === lastDrop.x && ev.clientY === lastDrop.y)) return;
-  showTip(ev, itemLines(it), { icon: UI.itemIcon(it, itemMeta(it)), foot: 'no returns · never binds' });
+  // gear you could put on: what you wear there now stands beside it, whole
+  const worn = wornNow(it) || [];
+  const beside = worn.map(w => UI.receipt(itemLines(w.item, true), { icon: UI.itemIcon(w.item, itemMeta(w.item)), tab: 'You are wearing' + (worn.length < 2 ? '' : w.off ? ' · comes off' : ' · stays on'), foot: w.slot.replace('_', ' ') })).join('');
+  showTip(ev, itemLines(it), { icon: UI.itemIcon(it, itemMeta(it)), foot: 'no returns · never binds' }, beside);
 }
 const moveTip = ev => UI.placeTip(tip, ev);
 function hideTip() { tip.classList.add('hidden'); }
@@ -1789,7 +1865,7 @@ G.sight = range => {
   const e = pickBody(...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 }))?.it; if (e && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < Math.max(range, 25)) return e;
   const [fx, fz] = RIG.heading; let best = null, bs = 1e9;
   for (const o of G.world.ents) {
-    if (!o.alive || o.team === G.hero.team || o.kind === 'npc' || !F.C.canSee(G.hero, o)) continue;
+    if (!o.alive || o.team === G.hero.team || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null || !F.C.canSee(G.hero, o)) continue;
     const dx = o.x - G.hero.x, dz = o.z - G.hero.z, d = Math.hypot(dx, dz) || 1e-6, ahead = (dx * fx + dz * fz) / d; if (d > range || (ahead < 0.55 && d > 2.5) || walled(o.x, 1, o.z)) continue;
     const s = d * (1 + (1 - ahead) * 3); if (s < bs) { bs = s; best = o; }
   }
@@ -1932,11 +2008,11 @@ addEventListener('keydown', ev => {
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = [AUTO.stop(), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
-function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
+function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team || e.def?.livestock && e.autoTarget == null) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
     keys.clear(); G.input.dx = G.input.dz = 0; G.input.careful = false; return;
@@ -2061,6 +2137,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
+  auto: AUTO, arrow: () => QA.target,
   jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {

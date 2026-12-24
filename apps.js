@@ -52,7 +52,29 @@ window.SLOPWARE = {
     }
    ]
   },
-  "banhammer": {
+  "kerch-bridge": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 1537744,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-24T06:36:18-07:00",
+     "note": "a 3D drone inspection of the arch section, with four structural drawings and a source for every finding",
+     "prompts": 2,
+     "tokens": 1143700
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:00:15-07:00",
+     "note": "pictures open beside each visible finding, and a date menu shows the record day by day",
+     "prompts": 2,
+     "tokens": 394044
+    }
+   ]
+  },
+  "slop-files": {
    "visits": 0,
    "prompts": null,
    "tokens": null,
@@ -60,17 +82,81 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
+     "date": "2026-12-23T18:33:45-07:00",
+     "note": "leftover videos to reuse in other games"
+    }
+   ]
+  },
+  "legacy-of-galileo": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 5312185,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T16:53:32-07:00",
+     "note": "orbital freight sim among Jupiter's moons, ending in a probe dive, with its home card clip",
+     "prompts": 1,
+     "tokens": 3134505
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T17:56:04-07:00",
+     "note": "no film grain; radiation streaks only during a storm; card clip re-recorded",
+     "prompts": 1,
+     "tokens": 29901
+    },
+    {
+     "n": 3,
+     "date": "2026-12-23T19:30:00-07:00",
+     "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
+     "prompts": 3,
+     "tokens": 2147779
+    }
+   ]
+  },
+  "wrath-of-the-turtle": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 1167964,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T15:47:57-07:00",
+     "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
+     "prompts": 1,
+     "tokens": 700582
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:22:05-07:00",
+     "note": "twelve turtles to play as, and a hitbox debug mode",
+     "prompts": 3,
+     "tokens": 467382
+    }
+   ]
+  },
+  "banhammer": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 667146,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
      "date": "2026-12-23T07:43:18-07:00",
-     "note": "catch the cheaters without banning the lucky",
-     "prompts": null,
-     "tokens": null
+     "note": "catch the cheaters on a voxel server without banning the lucky",
+     "prompts": 5,
+     "tokens": 667146
     }
    ]
   },
   "hook-line-stranded": {
    "visits": 0,
-   "prompts": 7,
-   "tokens": 50996294,
+   "prompts": 8,
+   "tokens": 51161140,
    "sharedWith": null,
    "versions": [
     {
@@ -84,28 +170,80 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-23T03:16:28-07:00",
      "note": "share card and search tags; count cards that have a clip",
+     "prompts": 2,
+     "tokens": 1191532
+    }
+   ]
+  },
+  "snowbodys-safe": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 41538103,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-22T18:33:46-07:00",
+     "note": "an online snowball war, eight against eight",
+     "prompts": 3,
+     "tokens": 40932558
+    },
+    {
+     "n": 2,
+     "date": "2026-12-22T18:38:09-07:00",
+     "note": "move the online library out of a folder the site upload skips",
+     "prompts": 0,
+     "tokens": 15646
+    },
+    {
+     "n": 3,
+     "date": "2026-12-22T19:12:52-07:00",
+     "note": "a proper cocked arm, and a gameplay clip on the home page card",
      "prompts": 1,
-     "tokens": 1026686
+     "tokens": 326214
+    },
+    {
+     "n": 4,
+     "date": "2026-12-22T19:16:34-07:00",
+     "note": "keep the usual line endings in anim.js",
+     "prompts": 0,
+     "tokens": 34706
+    },
+    {
+     "n": 5,
+     "date": "2026-12-23T07:58:22-07:00",
+     "note": "a soft packing sound, and bots check the way is clear before they throw",
+     "prompts": 1,
+     "tokens": 228979
     }
    ]
   },
   "the-endgame-is-we": {
    "visits": 0,
-   "prompts": null,
-   "tokens": null,
+   "prompts": 2,
+   "tokens": 2319022,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-21T16:08:30-07:00",
-     "note": "online co-op love story for two raid bosses, ten levels, each player in their own graphics style"
+     "note": "online co-op love story for two raid bosses, ten levels, each player in their own graphics style",
+     "prompts": 1,
+     "tokens": 2057287
+    },
+    {
+     "n": 2,
+     "date": "2026-12-22T03:43:24-07:00",
+     "note": "aim follows the mouse, a full Esc menu, and steadier reconnects",
+     "prompts": 1,
+     "tokens": 261735
     }
    ]
   },
   "dreidel": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 1239650,
+   "prompts": 3,
+   "tokens": 1631279,
    "sharedWith": null,
    "versions": [
     {
@@ -119,8 +257,8 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-19T12:55:30-07:00",
      "note": "Versions, share card and SEO tags for Nun of Your Business",
-     "prompts": 1,
-     "tokens": 750534
+     "prompts": 2,
+     "tokens": 1142163
     }
    ]
   },
@@ -281,14 +419,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 31,
-     "date": "2026-12-21T14:39:27-07:00",
-     "note": "Add fishing and cooking, new water, popup cards, and keep looted gear"
-    },
-    {
-     "n": 32,
-     "date": "2026-12-21T14:41:38-07:00",
-     "note": "Write the style guide for the second art pass"
+     "n": 601,
+     "date": "2026-12-24T06:13:51-07:00",
+     "note": "click the quest arrow to run until the objective is in sight"
     }
    ]
   },
@@ -598,6 +731,21 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-21T14:08:12-07:00",
      "note": "one studio, offline tracking, fur, real reactions"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T19:30:31-07:00",
+     "note": "hats, face pieces and body gear, a helmet for Signal, and Fizz"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-24T02:33:12-07:00",
+     "note": "Amanita 2, with big eyes on the cap and a mouth that opens between the cap and the gills"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-24T07:51:00-07:00",
+     "note": "heads stay in frame, preview matches OBS, overlay updates itself"
     }
    ]
   },
@@ -686,24 +834,6 @@ window.SLOPWARE = {
      "n": 13,
      "date": "2026-12-04T07:04:33-07:00",
      "note": "Prayer of Mending icon shows in combat"
-    }
-   ]
-  },
-  "olympus-auto-invite": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-11-09T20:04:14-07:00",
-     "note": "a free Classic Forever addon, /ginv guild-invites whoever whispered you"
-    },
-    {
-     "n": 2,
-     "date": "2026-11-09T23:28:34-07:00",
-     "note": "a settings panel and keyword auto invite"
     }
    ]
   },
@@ -3184,8 +3314,15 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2026-12-17T07:12:39-07:00",
      "note": "Homecoming, with an illustrated ending for every look",
-     "prompts": 7,
-     "tokens": 3318279
+     "prompts": 1,
+     "tokens": 912483
+    },
+    {
+     "n": 16,
+     "date": "2026-12-22T04:20:30-07:00",
+     "note": "Clean up the eyes on every Endgame 3D model",
+     "prompts": 6,
+     "tokens": 2405796
     }
    ]
   },
@@ -3310,19 +3447,6 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-16T13:43:25-07:00",
      "note": "OBS-style camera overlay"
-    }
-   ]
-  },
-  "snowbodys-safe": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-22T18:40:00-07:00",
-     "note": "an online snowball war, eight against eight"
     }
    ]
   }

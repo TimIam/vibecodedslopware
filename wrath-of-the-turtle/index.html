@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Wrath of the Turtle</title>
+<meta name="description" content="A storybook about a turtle with a list of grievances. Bonk, bite and hide in your shell across a village, a wedding, a space centre and the moon, then take the complaint to God.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐢</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Caveat+Brush&family=VT323&display=swap">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/wrath-of-the-turtle/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/wrath-of-the-turtle/">
+<meta property="og:title" content="Wrath of the Turtle">
+<meta property="og:description" content="A storybook about a turtle with a list of grievances. Bonk, bite and hide in your shell across a village, a wedding, a space centre and the moon, then take the complaint to God.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/wrath-of-the-turtle.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Wrath of the Turtle: storybook mischief · checklist · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Wrath of the Turtle","url":"https://vibecodedslopware.com/wrath-of-the-turtle/","description":"A storybook about a turtle with a list of grievances. Bonk, bite and hide in your shell across a village, a wedding, a space centre and the moon, then take the complaint to God.","image":"https://vibecodedslopware.com/og/wrath-of-the-turtle.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"storybook mischief · checklist · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main id="app">
+  <canvas id="game" tabindex="0" aria-label="A painted storybook scene with a small angry turtle in it"></canvas>
+  <div id="over" aria-hidden="true"></div>
+  <div id="hud" hidden>
+    <section id="list" aria-label="The list"><button id="listTab" type="button" aria-expanded="true"><b id="place"></b><span id="count"></span></button><ol id="tasks"></ol></section>
+    <button id="menuBtn" type="button">Menu</button>
+    <div id="lives" aria-label="Lettuce left" hidden></div>
+    <p id="tip" role="status"></p>
+  </div>
+  <p id="god" role="status"></p>
+  <p id="program" aria-hidden="true"></p>
+  <section id="logomo" aria-label="Logomo: every move as LOGO" hidden><b>LOGOMO</b><pre></pre></section>
+  <div id="touch" hidden><div id="stick"><i></i></div><div id="btns"><button data-k="bite" type="button">Bite</button><button data-k="shell" type="button">Shell</button><button data-k="bash" type="button">Bash</button></div></div>
+
+  <section id="title" class="screen"><h1><span>Wrath</span> <small>of the</small> <span>Turtle</span></h1><p>He won the race. They built the statue of the Hare.</p><div class="row"><button id="start" class="big" type="button">Begin</button><button id="chaptersBtn" type="button">Chapters</button><button id="turtlesBtn" type="button">Turtles</button><button id="settingsBtn" type="button">Settings</button></div></section>
+  <section id="page" class="screen" hidden><div class="leaf"><h2 id="pageT"></h2><p id="pageV"></p><p id="pageS"></p><div class="row"><button id="turn" class="big" type="button">Turn the page</button></div></div></section>
+  <section id="menu" class="screen" hidden><div class="leaf">
+    <h2 id="menuT">Paused</h2><div class="row" id="menuRow"><button id="resume" class="big" type="button">Carry on</button><button id="turtlesBtn2" type="button">Turtles</button><button id="restart" type="button">Start chapter again</button><button id="quit" type="button">Title page</button></div>
+    <div id="chapters"><h3>Chapters</h3><ol id="chapterList"></ol></div>
+    <div id="turtles" hidden><p>Twelve ways to be Seymour. They all play the same.</p><ol id="turtleList"></ol></div>
+    <div id="settings"><h3>Settings</h3>
+      <label class="sw"><input id="setLogomo" type="checkbox"><span><b>Logomo</b> (Logo mode): write every move in the corner as LOGO</span></label>
+      <label class="sw"><input id="setCalm" type="checkbox"><span><b>Calm</b>: less shaking and flashing</span></label>
+      <label class="sl">Music <input id="setMusic" type="range" min="0" max="1" step="0.05"></label><label class="sl">Sound <input id="setSound" type="range" min="0" max="1" step="0.05"></label>
+      <p><button id="copyLogo" type="button">Copy this chapter's LOGO</button></p></div>
+    <div id="controls"><h3>Controls</h3><dl><dt>Walk</dt><dd>WASD, arrows or left stick</dd><dt>Bash</dt><dd>Space, J, click or A</dd><dt>Bite, carry, drop</dt><dd>E, K, right click or X</dd><dt>Shell (hold)</dt><dd>Shift, L or B</dd><dt>The list</dt><dd>Tab</dd></dl></div>
+    <div class="row"><button id="back" class="big" type="button" hidden>Back</button></div>
+  </div></section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

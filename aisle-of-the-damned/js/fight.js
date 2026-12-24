@@ -29,7 +29,7 @@ export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn'
   'staff_janitor', 'staff_stocker', 'reuse_endgame_boss', 'loot_crate', 'fix_cart',
   'boss_odd_sock', 'boss_heap_of_unclaimed',      // tools/art/mon_bosses_lost.py
   // the finished monster pass (tools/art/monsters.py) covers every family model, so none of these need a stand-in now
-  'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
+  'mon_cow', 'mon_sheep', 'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
   'mon_deep_sporeling', 'mon_spore_hulk', 'mon_deep_glowbat', 'mon_morel_stalker',      // the Fungal Deeps (tools/art/mon_deeps.py)
   'mon_lost_umbrella', 'boss_lost_and_found', 'boss_doorbuster', 'boss_loss_leader', 'boss_liquidator', 'mon_pantry_skeleton', 'mon_pantry_ghoul', 'mon_ecto_spill', 'mon_marrow_hound', 'mon_warehouse_imp', 'mon_slag_golem', 'mon_ember_hound', 'mon_night_crew', 'mon_umbrella', 'mon_suitcase', 'mon_dust_bunnies', 'mon_forgotten_coat', 'mon_sock_serpent', 'mon_shutter_guard', 'mon_bargain_fiend', 'mon_shadow_shopper', 'mon_clearance_mannequin', 'mon_feral_cart', 'mon_hollow_tater', 'mon_spud_brute', 'mon_sproutling_guard', 'mon_brine_slime', 'old_spudsworth', 'mama_brine', 'boss_gillmaster_fenn', 'boss_puffball_choir', 'boss_shelf_sentinel', 'boss_gristle', 'boss_kindling_foreman', 'boss_pallet_colossus', 'boss_rimejaw', 'boss_sister_slush']);
@@ -292,7 +292,7 @@ export function monsterStats(def, level, opts = {}) {
   const trash = opts.dungeon && rank === 'normal' ? DUNGEON_TRASH : { hp: 1, dmg: 1 };
   const hp = Math.round(opts.hp ?? MON.hp(level) * R.hp * trash.hp);
   const hit = MON.hit(level) * R.dmg * trash.dmg * (opts.dmgMult || 1);
-  return { hp, hit };
+  return def.livestock ? { hp: Math.round(hp * def.hp), hit: hit * def.hit } : { hp, hit };
 }
 export function makeMonster(w, def, { x = 0, z = 0, level, team = TEAM.monsters, rank, dungeon = false, hp, dmgMult, champion = false, camp = null } = {}) {
   const L = level ?? def.levels?.[0] ?? 1;
@@ -366,6 +366,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
     return;
   }
   if (fleeStep(w, m, dt, move)) return;
+  if (m.def?.livestock) return stepStock(w, m, dt, move);
   if (m.holdStill) { m.holdStill = false; return; }      // a world boss winding up (js/worldboss.js)
   const attacker = m.provokedBy != null ? C.byId(w, m.provokedBy) : null;
   m.provokedBy = null;
@@ -430,6 +431,50 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   // No way through for STUCK_EVADE seconds: it gives up and goes home (an evade, as on a leash).
   const blind = m.ranged && d <= want && !sees(w, m, tgt);
   if ((d > want || blind) && steer(w, m, tgt.x, tgt.z, C.moveSpeed(w, m) * dt, move, blind ? 1 : want) > STUCK_EVADE && !m.dungeonBoss && !m.boss) evade(w, m);
+}
+// Cows and sheep (world.js LIVESTOCK): graze about their spot, and leave everybody alone who leaves them alone. A hurt cow
+// turns on whoever did it; a sheep bolts first, and butts only when it is caught up with. The rest of the herd scatters.
+function stepStock(w, m, dt, move) {
+  const K = m.def, by = m.provokedBy != null ? C.byId(w, m.provokedBy) : null; m.provokedBy = null;
+  const away = (o, secs) => { m.bolt = { x: o.x, z: o.z, until: w.t + secs, turn: (w.rng() - 0.5) * 1.1 }; m.graze = false; m.swingAt = Math.max(m.swingAt || 0, w.t + secs); };      // no butting while it runs
+  let tgt = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
+  if (!tgt && by?.alive && by.team !== m.team) {
+    tgt = by; if (K.nerve === 'run') away(by, 2.6);
+    for (const o of m.camp != null ? campMembers(w, m.camp) : []) if (o !== m && o.alive && o.autoTarget == null && !o.bolt && dist(o, m) < 16) o.bolt = { x: by.x, z: by.z, until: w.t + 1.4 + w.rng() * 1.6, turn: (w.rng() - 0.5) * 1.4 }, o.graze = false, o.stroll = null;
+  }
+  if (tgt && (!tgt.alive || tgt.team === m.team || !C.canSee(m, tgt))) tgt = null;
+  m.autoTarget = tgt ? tgt.id : null;
+  const far = Math.hypot(m.x - m.home[0], m.z - m.home[1]);
+  if (tgt && far > 38) { evade(w, m); return; }
+  if (C.isHardCC(w, m) || m.casting) return;
+  if (m.bolt) {
+    if (w.t >= m.bolt.until || far > 30) m.bolt = null;
+    else {
+      const a = Math.atan2(m.x - m.bolt.x, m.z - m.bolt.z) + m.bolt.turn, x0 = m.x, z0 = m.z, s = Math.min(K.run, C.moveSpeed(w, m) * K.run / (m.speed || 4)) * dt;
+      m.face = a; move(m, Math.sin(a) * s, Math.cos(a) * s);
+      if (Math.hypot(m.x - x0, m.z - z0) < s * 0.3) m.bolt.turn += (m.bolt.turn < 0 ? -1 : 1) * 3 * dt;      // against a fence: along it
+      return;
+    }
+  }
+  if (tgt) {
+    const d = dist(tgt, m), want = Math.max(1.2, m.basic.range - 0.4);
+    m.graze = false; m.face = Math.atan2(tgt.x - m.x, tgt.z - m.z);
+    if (d > want && steer(w, m, tgt.x, tgt.z, C.moveSpeed(w, m) * dt, move, want) > STUCK_EVADE) evade(w, m);
+    return;
+  }
+  if (w.t - m.lastCombatAt > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.1 * dt);
+  // nobody about: a mouthful here, a few steps, another there
+  if (!m.stroll && w.t >= (m.strollAt ??= w.t + w.rng() * 9)) {
+    const a = w.rng() * 6.28, d = 1 + w.rng() * 3; m.stroll = far > 7 ? [...m.home] : [m.home[0] + Math.sin(a) * d, m.home[1] + Math.cos(a) * d]; m.strollEnd = w.t + 14; m.graze = false;
+  }
+  if (!m.stroll) return;
+  const [x, z] = m.stroll, d = Math.hypot(x - m.x, z - m.z);
+  if (d < 0.25 || w.t > m.strollEnd) { m.stroll = null; m.strollAt = w.t + 5 + w.rng() * 11; m.graze = w.rng() < 0.75; navReset(m); return; }
+  if (C.isImmobile(w, m)) return;
+  const want = Math.atan2(x - m.x, z - m.z), turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face)), k = 2.2 * dt;
+  m.face += Math.max(-k, Math.min(k, turn)); if (Math.abs(turn) > 0.7) return;      // an animal that size comes round first
+  const s = Math.min(d, K.walk * C.moveSpeed(w, m) / (m.speed || 4) * dt), x0 = m.x, z0 = m.z; move(m, (x - m.x) / d * s, (z - m.z) / d * s);
+  if (Math.hypot(m.x - x0, m.z - z0) < s * 0.3) m.strollEnd = Math.min(m.strollEnd, w.t + 0.5);
 }
 // Drop the fight and walk home at full health, untouchable (the leash, and a chase that cannot get through).
 function evade(w, m) {
