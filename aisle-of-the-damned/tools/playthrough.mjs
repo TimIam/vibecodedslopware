@@ -294,6 +294,9 @@ async function installBot(cfg) {
   // A new character has no store (docs/MASSIVE-WORLD.md section 5): rent the cheapest market stall in Brindlemarket
   // once there is gold for a few days, and buy a small shop (moving the store in) once there is plenty.
   async function ensureStore() {
+    // Auntie Brindle's stall is a server call: a player walks for seconds before needing it, the bot asks in the same tick
+    const rc = G.char.quests.story.main_a1_root_cellar;
+    if (rc && !rc.done && rc.step === 1) for (let k = 0; k < 100 && G.store?.tier === 'studio'; k++) await new Promise(r => setTimeout(r, 20));
     if (G.store && G.store.tier !== 'stall') return true;
     const props = async () => { await G.loadProps('brindlemarket'); return [...G.props.values()].filter(p => p.city === 'brindlemarket' && p.mode === 'city'); };
     if (!G.store && G.char.gold >= 150) {
