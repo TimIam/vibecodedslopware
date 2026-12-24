@@ -8,7 +8,9 @@ const T = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javasc
 const srv = http.createServer((q, s) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html'); if (!f.startsWith(root) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'content-type': T[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(s); });
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const out = path.resolve(arg('out', path.join(root, 'aisle-of-the-damned/docs/shots/orchard'))); fs.mkdirSync(out, { recursive: true });
-const b = await pw.chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] }), p = await b.newPage({ viewport: { width: 1600, height: 900 } }), errors = []; p.setDefaultTimeout(240000);
+let b;
+setTimeout(() => { console.error('stopped after 3 minutes'); b?.close().finally(() => process.exit(2)); }, 170000).unref();
+b = await pw.chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] }); const p = await b.newPage({ viewport: { width: 960, height: 540 } }), errors = []; p.setDefaultTimeout(240000);
 p.on('pageerror', e => errors.push(e.stack || String(e))); p.on('console', m => /shader|THREE|WebGL/i.test(m.text()) && ['error', 'warning'].includes(m.type()) && errors.push(m.text().slice(0, 900)));
 await p.goto(`http://127.0.0.1:${srv.address().port}/aisle-of-the-damned/?seed=4242&frozen&notutorial&offline&gfx=${arg('gfx', 'high')}`); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 240000 });
 await p.evaluate(() => window.__ad.newChar({ name: 'Pip', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' })); await p.waitForFunction(() => window.__ad.G.mode === 'field'); await p.addStyleTag({ content: '#zone-title,.zone-title,#banner{display:none!important}' });
