@@ -61,8 +61,8 @@ test('a streamer goes live and OBS shows the same bear', { skip, timeout: 60000 
 
   // swapping avatars must not touch the camera, and OBS must follow
   const before = await studio.evaluate(() => window.__studio.tracker.label && document.getElementById('cam').srcObject.id);
-  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Signal', 'Orbital Bear 3D']) {
-    await studio.click(`#models button:has-text("${name}")`); const id = await studio.evaluate(() => window.__studio.opt.model);
+  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Orbital Bear 3D']) {
+    await studio.click(`#models button:text-is("${name}"), #models button:has(span:text-is("${name}"))`); const id = await studio.evaluate(() => window.__studio.opt.model);
     await obs.waitForFunction((want) => window.__overlay.stage.id === want, id, { timeout: 8000 });
   }
   assert.equal(await studio.evaluate(() => document.getElementById('cam').srcObject.id), before, 'same camera session');

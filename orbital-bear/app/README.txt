@@ -1,4 +1,4 @@
-ORBITAL BEAR 2.0
+ORBITAL BEAR 2.1
 A bear who does what your face does, live in OBS.
 
 START
@@ -32,7 +32,7 @@ BUTTONS WHILE YOU GAME
   Deck "Website" key with "GET request in background" ticked:
      http://localhost:4848/do/happy
   Also: angry shocked sad smug none helmet shades afk recenter next, or an
-  avatar: 3d puppet cub toon cutout amanita signal
+  avatar: 3d puppet cub toon cutout amanita amanita2 signal
 
 IF SOMETHING IS WRONG
   Camera blocked    Click the icon beside the address bar and allow it. On a
