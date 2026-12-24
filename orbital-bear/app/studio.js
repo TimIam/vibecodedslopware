@@ -68,7 +68,7 @@ function santa(n) { opt.santa = clamp(Math.round(n) || 0, 0, SANTA.length - 1); 
 $('santa').append(...SANTA.map(([name], i) => new Option(name, i))); $('santa').onchange = () => santa(+$('santa').value); const nextSanta = () => santa((opt.santa + 1) % SANTA.length);
 const frame = (v) => { opt.framing = clamp(+v, 0, 2); save(); mark($('framing'), opt.framing); };
 const BACK = [['Studio', ''], ['Checks', 'check'], ['Green', 'green'], ['Light', 'light']];
-const back = (i) => { opt.backdrop = clamp(+i, 0, 3); save(); mark($('backdrop'), opt.backdrop); $('stage').className = 'stage ' + BACK[opt.backdrop][1]; };
+const back = (i) => { opt.backdrop = clamp(+i, 0, 3); save(); mark($('backdrop'), opt.backdrop); const s = $('stage'); BACK.forEach(([, c]) => c && s.classList.toggle(c, c === BACK[opt.backdrop][1])); };
 group($('framing'), FRAMINGS.map((f, i) => [f, i]), frame); group($('backdrop'), BACK.map(([l], i) => [l, i]), back);
 
 // ---- tuning ---------------------------------------------------------------------------------
@@ -141,6 +141,8 @@ navigator.mediaDevices?.addEventListener?.('devicechange', listDevices);
 
 // ---- link to the overlay --------------------------------------------------------------------
 let relay = false, myId = null, blocked = false, overlays = 0, posting = false, lastPost = 0;
+// the preview takes the shape of the OBS source, so what is cut off here is what is cut off there
+function shape(view) { $('stage').classList.toggle('framed', !!view); if (view) $('stage').style.setProperty('--shape', view[0] / view[1]); }
 function takeOver() { fetch(`./api/lead?id=${myId}`, { method: 'POST' }).catch(() => {}); }
 function setBlocked(on) { // two studio windows would fight over the bear, so only one drives
   if (on === blocked) return; blocked = on;
@@ -157,9 +159,9 @@ async function connect() {
   const link = new EventSource('./api/events?as=studio'); let up = false;
   link.addEventListener('hello', (e) => { myId = JSON.parse(e.data).id; if (up === null) note('Reconnected.'); up = true; });
   link.addEventListener('model', (e) => { const { id } = JSON.parse(e.data); if (id !== opt.model) pick(id, false); });
-  link.addEventListener('status', (e) => { const s = JSON.parse(e.data); overlays = s.overlays; setBlocked(s.lead !== null && myId !== null && s.lead !== myId); });
+  link.addEventListener('status', (e) => { const s = JSON.parse(e.data); overlays = s.overlays; shape(s.view); $('stale').hidden = !s.old; setBlocked(s.lead !== null && myId !== null && s.lead !== myId); });
   link.addEventListener('action', (e) => act(JSON.parse(e.data).do));
-  link.onerror = () => { overlays = 0; if (up) { up = null; note('Lost the Orbital Bear window. Start it again to reconnect.', { bad: true, hold: true }); } };
+  link.onerror = () => { overlays = 0; $('stale').hidden = true; if (up) { up = null; note('Lost the Orbital Bear window. Start it again to reconnect.', { bad: true, hold: true }); } };
 }
 function act(a) {
   const n = REACTIONS.indexOf(a);

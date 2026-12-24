@@ -18,7 +18,7 @@ const PATCHES = [ // centre, out of the cloth, up the arm, half width and height
 ];
 const GLASS = { ring: [0, 1.402, 0.018], tilt: 0.28, seat: 0.236, r: 0.322 };
 const CROWN = { y: 1.722, z: 0.06, half: 0.106 }; // where a Santa hat sits, between his ears
-const VIEWS = [{ y: 0.86, h: 1.92, w: 1.1 }, { y: 1.3, h: 1.14, w: 0.98 }, { y: 1.545, h: 0.6, w: 0.56 }]; // full, waist up, close
+const VIEWS = [{ y: 0.86, h: 1.92, w: 1.1 }, { y: 1.3, h: 1.14, w: 0.98 }, { y: 1.54, h: 0.66, w: 0.56 }]; // full, waist up, close
 const CHILD = { LeftArm: 'LeftForeArm', LeftForeArm: 'LeftHand', RightArm: 'RightForeArm', RightForeArm: 'RightHand', LeftUpLeg: 'LeftLeg', LeftLeg: 'LeftFoot', RightUpLeg: 'RightLeg', RightLeg: 'RightFoot' };
 const ORDER = ['Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
 
@@ -199,16 +199,17 @@ export async function create(canvas) {
     if (cam.w !== w || cam.px !== h) { renderer.setSize(w, h, false); cam.w = w; cam.px = h; } // the stage has already resized the canvas, so ask what we last drew at
     camera.aspect = w / h; const V = VIEWS[p.frame], room = p.frame === 2 ? 0.1 : p.frame === 1 ? 0.17 : 0.08, tall = V.h + room * glassOn, need = Math.max(tall, V.w / camera.aspect), c = cam.h ? k(6) : 1, y = p.frame === 2 ? V.y + 0.02 * glassOn : V.y - V.h / 2 + need / 2;
     cam.h += (need - cam.h) * c; cam.y += (y - cam.y) * c;
-    camera.position.set(0, cam.y, cam.h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 0.12); camera.lookAt(0, cam.y, 0); camera.updateProjectionMatrix();
+    cam.tall = cam.h * p.room; const cy = cam.y + (cam.tall - cam.h) / 2;
+    camera.position.set(0, cy, cam.tall / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 0.12); camera.lookAt(0, cy, 0); camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
   return {
     render,
-    anchor() { bones.Head.getWorldPosition(v); v.y += 0.15; v.project(camera); return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2, r: 0.2 / cam.h }; },
+    anchor() { bones.Head.getWorldPosition(v); v.y += 0.15; v.project(camera); return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2, r: 0.2 / cam.tall }; },
     crown(p, w, h) {
       const px = (o) => { o.project(camera); return [(o.x / 2 + 0.5) * w, (0.5 - o.y / 2) * h]; }, z = p.body.zoom, glass = Math.max(p.helmet, p.afk), base = bones.Head.getWorldPosition(new THREE.Vector3()), top = CROWN.y - at.Head.y;
       const head = (x) => px(new THREE.Vector3(x, top, CROWN.z - at.Head.z).applyQuaternion(D.Head).multiplyScalar(z).add(base)), dome = (x) => px(new THREE.Vector3(x, GLASS.r * 0.9, 0).applyMatrix4(bowl.matrixWorld));
-      return mixCrown(between(head(-CROWN.half), head(CROWN.half), { yaw: p.yaw, pitch: p.pitch * 0.85 }), between(dome(-GLASS.r * 0.44), dome(GLASS.r * 0.44)), glass);
+      return { rise: 0.08 + 0.17 * glass, ...mixCrown(between(head(-CROWN.half), head(CROWN.half), { yaw: p.yaw, pitch: p.pitch * 0.85 }), between(dome(-GLASS.r * 0.44), dome(GLASS.r * 0.44)), glass) };
     },
     dispose() { lights.dispose(); scene.traverse((o) => { o.geometry?.dispose?.(); }); for (const t of [bust, eyes, mouths, moods, patches, signTex]) t.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); },
     debug: { scene, camera, bones, uni, mesh },

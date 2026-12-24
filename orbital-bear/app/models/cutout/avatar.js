@@ -263,7 +263,8 @@ export async function create(canvas) {
   function render(p, w, h) {
     frameNow = p.frame; const v = view(w, h), kf = pose.vc ? 1 - Math.exp(-p.dt * 6) : 1; pose.vc ||= [...v.f.c];
     // standing on the bottom edge when cropped at the waist, centred otherwise
-    pose.vc[0] += (v.f.c[0] - pose.vc[0]) * kf; pose.vh += (v.need - pose.vh) * kf; pose.vc[1] += ((frameNow === 1 ? 930 - v.need : v.f.c[1]) - pose.vc[1]) * kf;
+    pose.vc[0] += (v.f.c[0] - pose.vc[0]) * kf; const z = (pose.zoom ||= { h: v.need, y: v.f.c[1] }); z.h += (v.need - z.h) * kf; z.y += ((frameNow === 1 ? 930 - v.need : v.f.c[1]) - z.y) * kf;
+    pose.vh = z.h * p.room; pose.vc[1] = z.y + z.h - pose.vh;
     pose.lean = p.body.roll / DEG * 1.1 + p.tRoll / DEG * 0.35;
     const base = { lu: pose.lean, ru: pose.lean, lt: 0, rt: 0 };
     for (const n of LIMBS) {

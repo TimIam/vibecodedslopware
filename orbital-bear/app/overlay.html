@@ -26,12 +26,18 @@
   const show = (id) => { const want = pinned || (known(id) ? id : DEFAULT); if (want !== stage.wanted) stage.load(want); };
   window.__overlay = { stage };
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-  const relay = local && await fetch('./api/hello').then((r) => r.ok && r.json()).then((d) => d?.app === 'orbital-bear').catch(() => false);
+  const relay = local && await fetch('./api/hello').then((r) => r.ok && r.json()).then((d) => d?.app === 'orbital-bear' && d).catch(() => false);
   if (relay) {
-    const link = new EventSource('./api/events?as=overlay');
-    link.addEventListener('hello', (e) => show(JSON.parse(e.data).model));
-    link.addEventListener('model', (e) => show(JSON.parse(e.data).id));
-    link.addEventListener('state', (e) => { heard = performance.now(); stage.set(JSON.parse(e.data)); });
+    // OBS keeps this page open for days. When Orbital Bear is updated under it, load the new page,
+    // or it would go on drawing with the old code and leave out whatever is new.
+    let link, version = relay.version, resized = 0;
+    const connect = () => {
+      link?.close(); link = new EventSource(`./api/events?as=overlay&v=${version}&w=${innerWidth}&h=${innerHeight}`); // the studio previews in this shape
+      link.addEventListener('hello', (e) => { const d = JSON.parse(e.data); if (d.version !== version) return location.reload(); show(d.model); });
+      link.addEventListener('model', (e) => show(JSON.parse(e.data).id));
+      link.addEventListener('state', (e) => { heard = performance.now(); stage.set(JSON.parse(e.data)); });
+    };
+    connect(); addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(connect, 300); });
     // if the studio goes quiet, drift back to idling rather than freezing mid-word
     setInterval(() => { if (heard && performance.now() - heard > 1200) { heard = 0; stage.rest(); } }, 300);
   } else {

@@ -83,6 +83,20 @@ test('a streamer goes live and OBS shows the same bear', { skip, timeout: 60000 
   await obs.close(); assert.deepEqual(errors, []);
 });
 
+test('OBS never cuts the top of a head off, wears the gear, and the preview has its shape', { skip, timeout: 60000 }, async () => {
+  errors = []; const obs = await open('/overlay'), studio = await open('/'); await obs.setViewportSize({ width: 1600, height: 900 }); await studio.waitForFunction(() => window.__studio?.stage.id);
+  await studio.waitForFunction(() => { const r = document.getElementById('stage').getBoundingClientRect(); return Math.abs(r.width / r.height - 16 / 9) < 0.02; }); assert.ok(await studio.evaluate(() => document.getElementById('stale').hidden)); await studio.close();
+  const cut = await obs.evaluate(async () => {
+    const st = window.__overlay.stage, t = document.createElement('canvas'), g = t.getContext('2d', { willReadFrequently: true }), bad = []; t.width = 320; t.height = 180;
+    const top = () => { g.clearRect(0, 0, 320, 180); g.drawImage(document.querySelector('#stage canvas'), 0, 0, 320, 180); const d = g.getImageData(0, 0, 320, 180).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) return Math.floor(i / 1280); return 180; };
+    for (const id of ['3d', 'amanita', 'amanita2', 'cub', 'cutout', 'fizz', 'puppet', 'signal', 'toon']) { await st.load(id);
+      for (const frame of [0, 1, 2]) for (const hat of ['fizz', 'signal'].includes(id) ? [0, 5] : [0]) { const calm = { frame, hat, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: 0 };
+        st.set(calm); st.advance(1); for (let i = 0; i < 90; i++) st.advance(1 / 60); const rest = top(); if (rest < 6) bad.push(`${id} ${frame} hat ${hat} at rest ${rest}`);
+        st.set({ pitch: -0.5, y: 0.05, z: 0.07, mouth: 1 }); let least = 180; for (let i = 0; i < 24; i++) { st.advance(1 / 60); least = Math.min(least, top()); } if (least < 1) bad.push(`${id} ${frame} hat ${hat} jumping`); } }
+    return bad; });
+  assert.deepEqual(cut, []); await obs.close(); assert.deepEqual(errors, []);
+});
+
 test('the voice alone moves his mouth, and stops when it stops', { skip, timeout: 40000 }, async () => {
   errors = []; const page = await open('/'); await page.waitForFunction(() => window.__studio?.stage.id); await page.click('#micBtn'); await page.waitForFunction(() => window.__studio.voice.running);
   const m = await page.evaluate(async () => { const out = []; for (let i = 0; i < 120; i++) { out.push(window.__studio.state.mouth); await new Promise((r) => setTimeout(r, 40)); } return out; });
