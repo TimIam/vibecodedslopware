@@ -15,8 +15,9 @@ const TAU = Math.PI * 2, hash = n => { const x = Math.sin(n * 127.1 + 11.7) * 43
 
 // ---------------------------------------------------------------- the models, or plain stand-ins until they are there
 let crops = null, trees = null, asked = null, ready = false;
+const none = e => { console.warn('[aotd] farm models', e.message); return null; };
 export function loadModels() {
-  return (asked ||= Promise.all([import('./crop-models.js').catch(() => null), import('./orchard-models.js').catch(() => null)]).then(([c, t]) => { crops = c; trees = t; ready = true; }));
+  return (asked ||= Promise.all([import('./crop-models.js').catch(none), import('./orchard-models.js').catch(none)]).then(([c, t]) => { crops = c; trees = t; ready = true; }));
 }
 const plain = (c, r = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 const box = (g, w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = b.receiveShadow = true; g.add(b); return b; };
@@ -132,11 +133,11 @@ export function pictureOf(farm, layout, now) {
 }
 export function syncFarm({ group, farm, layout, now, at = null, did = null, dt = 1 / 60 }) {
   let S = states.get(group);
-  if (!S) states.set(group, S = { t: 0, next: 0, farm: null, live: new Map(), glint: null, glintKey: '', mark: null, puff: null, did: did?.n || 0 });
+  if (!S) states.set(group, S = { t: 0, seen: 0, farm: null, live: new Map(), glint: null, glintKey: '', mark: null, puff: null, did: did?.n || 0 });
   S.t += dt; glintMat.uniforms.t.value = S.t;
   if (!ready || !farm || !layout) { loadModels(); return S; }
-  if (S.farm !== farm || S.layout !== layout || S.t >= S.next) {       // looked at when the farm changes and a few times a second: a stage passes by itself
-    S.farm = farm; S.layout = layout; S.next = S.t + 0.4;
+  if (S.farm !== farm || S.layout !== layout || Math.abs(now - S.seen) >= 400) {       // looked at when the farm changes and a few times a second: a stage passes by itself
+    S.farm = farm; S.layout = layout; S.seen = now;
     const { want, glints } = pictureOf(farm, layout, now);
     for (const [k, l] of S.live) if (l.sig !== want.get(k)?.join(';')) { group.remove(l.g); for (const m of l.g.children) m.dispose(); S.live.delete(k); }
     for (const [k, spots] of want) if (!S.live.has(k)) S.live.set(k, { sig: spots.join(';'), g: lay(group, k, spots) });

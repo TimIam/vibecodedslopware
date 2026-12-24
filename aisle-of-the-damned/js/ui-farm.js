@@ -55,7 +55,7 @@ export function init({ G, UI, confirm }) {
     else if (ev.key === 'Escape') { ev.stopPropagation(); G.farmPick = null; tick(); }
     else if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation();      // the button's own
   });
-  const marks = p => `<span class="fc-marks">${p.watered ? `<em class="w" title="Watered">${DROP}Watered</em>` : `<em class="off" title="Not watered yet">${DROP}Dry</em>`}${p.compost ? `<em class="c" title="${FARM.compostBonus} more when you pick it">${SACK}Compost</em>` : ''}</span>`;
+  const marks = (p, ripe) => `<span class="fc-marks">${p.watered ? `<em class="w" title="Watered">${DROP}Watered</em>` : ripe ? '' : `<em class="off" title="Not watered yet">${DROP}Dry</em>`}${p.compost ? `<em class="c" title="${FARM.compostBonus} more when you pick it">${SACK}Compost</em>` : ''}</span>`;
   function body(P, key) {
     const { plot, st, plant } = P, act = P.act, btn = (k, words, cls = '', off = false) => `<button type="button" data-k="${k}" class="${cls}"${off ? ' disabled' : ''}>${words}</button>`;
     const place = P.kind === 'tree' ? 'Tree hole' : 'Bed', doing = P.busy ? 'One moment' : null, tree = P.kind === 'tree';
@@ -63,8 +63,8 @@ export function init({ G, UI, confirm }) {
     if (!plot) { title = `Empty ${place.toLowerCase()}`; sub = act === 'learn' ? 'Farming is free to learn.' : tree ? 'A sapling goes in here.' : 'Roots, seeds and herb seeds go in here.'; }
     else {
       title = esc(P.name);
-      sub = st.ready ? `<b class="ripe">Ripe</b>${tree ? '. It bears again after you pick it' : ''}` : `${tree && plot.grown ? 'Fruit' : tree ? 'First fruit' : 'Ripe'} in <b>${waitWords(st.left)}</b>`;
-      extra = marks(plot) + btn('uproot', 'Uproot', 'quiet', P.busy);
+      sub = st.ready ? `<b class="ripe">Ripe</b>${tree ? '. More will follow' : ''}` : `${tree && plot.grown ? 'Fruit' : tree ? 'First fruit' : 'Ripe'} in <b>${waitWords(st.left)}</b>`;
+      extra = marks(plot, st.ready) + btn('uproot', 'Uproot', 'quiet', P.busy);
     }
     const mainAct = act === 'wait' ? '' : btn('do:' + act, `${doing || (tree && act === 'harvest' ? 'Pick' : VERB[act])}${doing ? '' : ` ${key}`}`, 'primary', P.busy);
     return `<i class="fc-ico">${plot ? matIcon(UI, plant.crop) : UI.profIcon('farming')}</i><div class="fc-t"><strong>${title}</strong><small>${sub}</small></div><div class="fc-do">${mainAct}${btn('page', 'Farm', 'quiet', false)}</div>${plot ? `<div class="fc-foot"><div class="fc-bar${st.ready ? ' full' : ''}" role="presentation"><i style="width:${(st.t * 100).toFixed(0)}%"></i></div>${extra}</div>` : ''}`;
