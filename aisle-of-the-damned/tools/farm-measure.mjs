@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// A grand yard, empty and with every bed, tree hole and pasture place taken: what a frame costs, and one night picture.
-//   node aisle-of-the-damned/tools/farm-measure.mjs [--gfx medium] [--shots <dir>] [--no-shots] [--night]      --night: the picture only
+// A grand yard, empty and with every bed, tree hole and pasture place taken: what a frame costs.
+//   node aisle-of-the-damned/tools/farm-measure.mjs [--gfx medium] [--shots <dir>] [--no-shots] [--spots beds] [--frames 7]
+//   ... --night      one picture, nothing measured
 // Draw calls and triangles are counted at the GL calls, shadows and passes included. The milliseconds are this machine's
 // software renderer: compare them with each other only. 'script' is the same frame with the GL draws left out.
 import http from 'node:http';
@@ -53,21 +54,22 @@ try {
     window.settle = async n => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 30)); A.render(); } };
     window.stand = (x, z) => { G.hero.x = x; G.hero.z = z; G.step(1 / 60); };
     // the middle one of seven frames
-    window.cost = async () => {
+    window.cost = async frames => {
       const c = window.gl_, px = new Uint8Array(4), gl = document.querySelector('canvas').getContext('webgl2') || null, once = off => { c.off = off; c.draws = c.tris = 0; const t = performance.now(); G.step(1 / 60); A.render(); if (!off && gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const ms = performance.now() - t; c.off = false; return [ms, c.draws, Math.round(c.tris)]; };
-      const mid = (off, n) => Array.from({ length: n }, () => once(off)).sort((a, b) => a[0] - b[0])[n >> 1]; await window.settle(4); const f = mid(false, 7), s = mid(true, 15); return { draws: f[1], triangles: f[2], ms: +f[0].toFixed(1), script: +s[0].toFixed(1) };
+      const mid = (off, n) => Array.from({ length: n }, () => once(off)).sort((a, b) => a[0] - b[0])[n >> 1]; await window.settle(frames > 3 ? 4 : 2); const f = mid(false, frames), s = mid(true, 15); return { draws: f[1], triangles: f[2], ms: +f[0].toFixed(1), script: +s[0].toFixed(1) };
     };
   });
   const cap = await ev(() => window.cap); console.log('grand yard:', JSON.stringify(cap), 'gfx', opt('gfx', 'low'));
   const spots = await ev(() => { const L = window.__ad.G.yard.layout, P = L.pasture, b = L.beds[L.beds.length >> 1], t = L.trees[L.trees.length >> 1]; return { beds: [b.x, b.z + 1.35], trees: [t.x, t.z + 1.6], pasture: [P.x, P.z + P.hd * 0.4] }; });
   if (!args.includes('--night')) {
-    const out = {}; for (const full of [false, true]) { if (full) await ev(() => window.fill()); for (const [k, at] of Object.entries(spots)) { await ev(([x, z]) => window.stand(x, z), at); out[k] = { ...out[k], [full ? 'full' : 'empty']: await ev(() => window.cost()) }; } }
+    const out = {}; for (const full of [false, true]) { if (full) await ev(() => window.fill()); for (const [k, at] of Object.entries(spots).filter(([k]) => opt('spots', k).includes(k))) { await ev(([x, z]) => window.stand(x, z), at); out[k] = { ...out[k], [full ? 'full' : 'empty']: await ev(n => window.cost(n), +opt('frames', 7)) }; } }
     for (const [k, v] of Object.entries(out)) { console.log(k.padEnd(8), 'empty', JSON.stringify(v.empty)); console.log(''.padEnd(8), 'full ', JSON.stringify(v.full)); }
     if (shots) { await ev(at => window.stand(...at), spots.beds); await ev(() => window.settle(3)); await page.screenshot({ path: path.join(shots, 'full-day.png'), timeout: 60000 }); }
   } else {
     // Grave Beet, Gravebloom and the rest side by side: ripe, half grown, just up
     const at = await ev(async () => { await window.fill(); const S = window.S, L = window.__ad.G.yard.layout; S.plots.splice(0, S.plots.length, ...S.plots.filter(p => p.kind === 'tree')); const near = L.beds.map((b, i) => ({ i, b })).sort((a, b) => Math.hypot(a.b.x - L.beds[22].x, a.b.z - L.beds[22].z) - Math.hypot(b.b.x - L.beds[22].x, b.b.z - L.beds[22].z)); const C = ['crop_grave_beet', 'gravebloom', 'crop_lumpy_potato']; near.forEach((o, k) => S.grow('bed', o.i, C[k % 3], [1, 0.5, 0.75, 0.3][(k / 3 | 0) % 4])); await window.__ad.G.farmLoad(); const b = L.beds[22]; return [b.x, b.z + 1.35]; });
-    await ev(async at => { window.stand(...at); window.__ad.env.setClock(0.8); await window.settle(8); }, at); console.log('night', await ev(() => +window.__ad.env.S.dayNight.toFixed(2)), 'by the hero:', JSON.stringify(await ev(() => { const G = window.__ad.G, L = G.yard.layout; return S.plots.filter(p => p.kind === 'bed').map(p => ({ c: p.crop, x: +(L.beds[p.slot].x - G.hero.x).toFixed(1), z: +(L.beds[p.slot].z - G.hero.z).toFixed(1), t: +(1 - (p.ready_at - S.now) / Math.max(1, p.ready_at - p.planted_at)).toFixed(2) })).filter(o => Math.hypot(o.x, o.z) < 6); }))); n = 1;
+    await ev(async at => { window.stand(...at); await window.settle(1); window.__ad.env.setClock(0.8); await window.settle(6);      // the first picture builds the yard and sets its clock
+     }, at); console.log('night', await ev(() => +window.__ad.env.S.dayNight.toFixed(2)), 'by the hero:', JSON.stringify(await ev(() => { const G = window.__ad.G, L = G.yard.layout; return S.plots.filter(p => p.kind === 'bed').map(p => ({ c: p.crop, x: +(L.beds[p.slot].x - G.hero.x).toFixed(1), z: +(L.beds[p.slot].z - G.hero.z).toFixed(1), t: +(1 - (p.ready_at - S.now) / Math.max(1, p.ready_at - p.planted_at)).toFixed(2) })).filter(o => Math.hypot(o.x, o.z) < 6); }))); n = 1;
     if (shots) await page.screenshot({ path: path.join(shots, 'planted-night.png'), timeout: 60000 });
   }
 } catch (e) { bad++; console.error(String(e.stack || e).slice(0, 900)); }

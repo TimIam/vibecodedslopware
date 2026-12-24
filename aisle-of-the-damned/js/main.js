@@ -451,7 +451,7 @@ function syncEntities(dt) {
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
-  if (G.mode === 'yard') YardView.yardTick(dt, { classic: !inPlace(), night: env.S?.dayNight ?? 0 });
+  if (G.mode === 'yard') YardView.yardTick(dt, { classic: !inPlace(), night: env.S?.dayNight ?? 0, hero: G.hero });
   if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
   const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
 }

@@ -15,7 +15,7 @@ import { waitWords, plantName } from './farm-play.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const n = (k, one, many = one + 's') => `${k} ${k === 1 ? one : many}`;
-const matIcon = (UI, id) => UI.itemIcon({ type: 'mat', id }, { source: I.MATERIALS[id]?.source });
+export const matIcon = (UI, id) => UI.itemIcon({ type: 'mat', id }, { source: I.MATERIALS[id]?.source });
 const DROP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5C11 6 12.6 8 12.6 10.4A4.6 4.6 0 0 1 3.4 10.4C3.4 8 5 6 8 1.5Z" fill="#6cc4ee" stroke="#0c2a38" stroke-width="1"/><path d="M5.6 10.4A2.6 2.6 0 0 0 7.6 12.8" stroke="#fff" stroke-width="1.2" fill="none" stroke-linecap="round"/></svg>';
 const SACK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.4 4.4H10.6C13.4 7 14 13.6 12.4 14.4H3.6C2 13.6 2.6 7 5.4 4.4Z" fill="#b08a55" stroke="#2b1c0e" stroke-width="1"/><path d="M5 2.2L6.2 4.4H9.8L11 2.2L8 3Z" fill="#8a6638" stroke="#2b1c0e" stroke-width="1" stroke-linejoin="round"/><path d="M8 7V12M8 9L6 7.6M8 10.4L10.2 9" stroke="#3c7a2a" stroke-width="1.3" stroke-linecap="round"/></svg>';
 const DOING = { harvest: 'Harvesting', water: 'Watering', compost: 'Digging in compost', plant: 'Planting' };

@@ -12,6 +12,7 @@ import { FARM } from './farming.js';
 import { BODY, moodOf, WORK_SECS, cleanName, givenName, defaultName } from './livestock.js';
 import { spawn, release, keep } from './models.js';
 import { driveAnim } from './monanim.js';
+import { matIcon } from './ui-farm.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const SINK = { cow: 0.56, sheep: 0.2 }, TOP = { cow: 1.95, sheep: 1.25 }, PEERS = 12;
@@ -135,7 +136,7 @@ function modal(html) {
   if (!box) {
     box = document.createElement('div'); box.id = 'stockcard'; box.className = 'modal hidden'; document.body.append(box);
     const css = document.createElement('style');
-    css.textContent = '#stockcard input{display:block;width:min(260px,100%);box-sizing:border-box;margin:12px auto 4px;padding:9px 12px;font:600 17px/1.2 var(--f-body,inherit);text-align:center;color:#ffe9c4;background:#120b08;border:2px solid #8a6a3c;border-radius:6px}#stockcard input:focus{outline:2px solid #ffd27a;outline-offset:1px}#stockcard button{min-width:96px;margin:12px 3px 0;padding:9px 14px}#stockcard .stat{font-size:17px;color:#ffe2ae}#farm-animals .stockbtns{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}';
+    css.textContent = '#stockcard input{display:block;width:min(260px,100%);box-sizing:border-box;margin:12px auto 4px;padding:9px 12px;font:600 17px/1.2 var(--f-body,inherit);text-align:center;color:#ffe9c4;background:#120b08;border:2px solid #8a6a3c;border-radius:6px}#stockcard input:focus{outline:2px solid #ffd27a;outline-offset:1px}#stockcard button{min-width:96px;margin:12px 3px 0;padding:9px 14px}#stockcard .stat{font-size:17px;color:#ffe2ae}#farm-animals .stockbtns{grid-column:2;display:flex;gap:6px;flex-wrap:wrap}';
     document.head.append(css);
   }
   box.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}</div>`; box.classList.remove('hidden');
@@ -166,11 +167,11 @@ export function openCard(G, a) {
 
 // ---------------------------------------------------------------- the farm page's part
 export const farmSection = {
-  html(G) {
+  html(G, UI) {
     const now = G.farmNow(), A = G.farm?.animals || [], cap = G.farm?.yard?.animals;
     if (!A.length) return '<p class="trade-note">None yet. Buy a Livestock Lead from any supplier, walk up slowly to a calm cow or sheep in Furrowfield or Millbrook Downs, and bring it home. Hay in the bag helps your case.</p>';
     const housed = A.filter(a => a.state === 'yard').length;
-    return `<div class="farmrows">${A.map(a => { const m = moodOf(a, now), K = FARM.animals[a.kind]; return `<div${m.key === 'ready' ? ' class="ripe"' : ''}><span><b>${esc(a.name || K.name)}</b><small>${K.name} · ${esc(m.text)}</small></span><div class="stockbtns">${a.state === 'yard' ? `<button data-stockname="${esc(a.id)}">Rename</button>` : ''}<button data-stockgo="${esc(a.id)}">Let go</button></div></div>`; }).join('')}</div>${Number.isFinite(cap) ? `<p class="trade-note">Pasture: ${housed} of ${cap}. Milk, wool and feeding are done in the yard, by hand.</p>` : ''}`;
+    return `<div class="farmrows">${A.map(a => { const m = moodOf(a, now), K = FARM.animals[a.kind]; return `<div${m.key === 'ready' ? ' class="ripe"' : ''}><i>${matIcon(UI, K.makes)}</i><span><b>${esc(a.name || K.name)}</b><small>${K.name} · ${esc(m.text)}</small></span><div class="stockbtns">${a.state === 'yard' ? `<button data-stockname="${esc(a.id)}">Rename</button>` : ''}<button data-stockgo="${esc(a.id)}">Let go</button></div></div>`; }).join('')}</div>${Number.isFinite(cap) ? `<p class="trade-note">Pasture: ${housed} of ${cap}. Milk, wool and feeding are done in the yard, by hand.</p>` : ''}`;
   },
   wire(el, G, UI, again) {
     const of = id => (G.farm?.animals || []).find(a => String(a.id) === id);

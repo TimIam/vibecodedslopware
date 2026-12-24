@@ -252,13 +252,16 @@ const PIECE = {
     b.rod('timber', 0.035, 0.03, 0.02, 0, 0.55, 0, st.dark);
   },
   shelter(b, st, it, r) {
-    const { w, d } = it, h0 = 1.75, h1 = 2.25, [rm, rc] = st.roof;
+    const { w, d } = it, h0 = 1.75, h1 = 2.25;
     for (const x of [-1, 1]) { b.box('timber', 0.15, h1, 0.15, x * (w / 2 - 0.08), -0.03, d / 2 - 0.08, st.dark, { shade: foot(0, 0.6) }); b.box('timber', 0.15, h0, 0.15, x * (w / 2 - 0.08), -0.03, -d / 2 + 0.08, st.dark); }
     const n = Math.round(w / 0.24); for (let i = 0; i < n; i++) b.box('planks', w / n - 0.012, h0 - 0.1 + (r() - 0.5) * 0.05, 0.045, -w / 2 + (i + 0.5) * w / n, 0.04, -d / 2 + 0.04, dim(st.wood, 0.85 + r() * 0.3), { shade: foot(0, 0.7, 0.65) });
     for (const x of [-1, 1]) for (let i = 0; i < 3; i++) b.box('planks', 0.045, 0.2, d - 0.2, x * (w / 2 - 0.06), 0.25 + i * 0.36, 0, dim(st.wood, 0.85 + r() * 0.3));
     b.box('timber', w + 0.1, 0.13, 0.13, 0, h1 - 0.02, d / 2 - 0.08, st.dark);
-    const ang = Math.atan2(h1 - h0, d), rows = 4; for (let i = 0; i < rows; i++) for (let p = 0, m = Math.max(2, Math.round(w / 0.9)); p < m; p++) b.box(rm, (w + 0.5) / m + 0.01, rm === 'thatch' ? 0.2 : 0.08, (d + 0.6) / rows + 0.12, -(w + 0.5) / 2 + (p + 0.5) * (w + 0.5) / m, h0 + 0.1 + (h1 - h0) * (i + 0.5) / rows, -(d + 0.6) / 2 + (i + 0.5) * (d + 0.6) / rows, dim(rc, 0.85 + r() * 0.28), { rx: -ang + 0.08 });
     hay(b, 0, 0.06, -d / 2 + 0.42, w - 0.5, 0.42, 0.55, r);
+  },
+  canopy(b, st, it, r) {      // the shelter's roof, on its own: from above it goes while you stand under it
+    const { w, d } = it, h0 = 1.75, h1 = 2.25, [rm, rc] = st.roof;
+    const ang = Math.atan2(h1 - h0, d), rows = 4; for (let i = 0; i < rows; i++) for (let p = 0, m = Math.max(2, Math.round(w / 0.9)); p < m; p++) b.box(rm, (w + 0.5) / m + 0.01, rm === 'thatch' ? 0.2 : 0.08, (d + 0.6) / rows + 0.12, -(w + 0.5) / 2 + (p + 0.5) * (w + 0.5) / m, h0 + 0.1 + (h1 - h0) * (i + 0.5) / rows, -(d + 0.6) / 2 + (i + 0.5) * (d + 0.6) / rows, dim(rc, 0.85 + r() * 0.28), { rx: -ang + 0.08 });
   },
   pump(b, st) {
     const metal = st.fence === 'pipe' ? ['brass', '#d2a04c'] : ['iron', '#5c6a66'];
@@ -347,12 +350,13 @@ export function buildYard({ zone, env, plan, G = null }) {
   const ground = env.yard(backdrop(plan)), y = (x, z) => Math.max(0, ground.heightAt(x, z)), st = styleOf(plan.race), root = new THREE.Group(); root.name = 'yard'; root.userData.own = true; zone.add(root);
   buildFences(root, plan, y);
   const whole = house(plan, false).mesh(root), low = house(plan, true).mesh(root); low.visible = false;
-  let cloths = [];
+  let cloths = [], roof = null;
   const rest = bricks();
-  for (const it of plan.items) {
+  for (const it of plan.items.flatMap(it => (it.kind === 'shelter' ? [it, { ...it, kind: 'canopy' }] : [it]))) {
     const key = [it.kind, plan.race, it.w, it.d, it.len].join(), r = rng(hashStr(key));
     let parts = made.get(key); if (!parts) { const b = bricks(); PIECE[it.kind](b, st, it, r); parts = b.parts(); parts.forEach(p => keep(p.geometry)); made.set(key, parts); }
     const g = new THREE.Group(); g.position.set(it.x, y(it.x, it.z), it.z); g.rotation.y = it.rot; for (const p of parts) { const m = new THREE.Mesh(p.geometry, p.material); m.castShadow = !p.glow; m.receiveShadow = true; g.add(m); } root.add(g);
+    if (it.kind === 'canopy') roof = { g, x0: it.x - it.w / 2 - 1.7, x1: it.x + it.w / 2 + 0.3, z0: it.z - it.d / 2 - 1.7, z1: it.z + it.d / 2 + 0.3 };      // the ground it hides, seen from the classic camera
     if (it.kind === 'line') cloths = washing(root, st, it, g.position.y);
   }
   // stepping stones up the middle way
@@ -364,13 +368,14 @@ export function buildYard({ zone, env, plan, G = null }) {
     for (const t of plan.layout.trees) rest.rod('env', 0.62, 0.45, 0.09, t.x, -0.02, t.z, '#5a4030', { seg: 14 });
   }
   rest.mesh(root);
-  Y = { root, whole, low, cloths, classic: null, t: 0, light: null };
+  Y = { root, whole, low, cloths, roof, classic: null, t: 0, light: null };
   return root;
 }
 /** Every frame in the yard. classic: seen from above, so the house is cut down to look into. */
-export function yardTick(dt, { classic, night = 0 }) {
+export function yardTick(dt, { classic, night = 0, hero = null }) {
   if (!Y?.root.parent) { Y = null; return; }
   glass.emissiveIntensity = 0.28 + Math.min(1, night * 1.4) * 2.1;
   if (classic !== Y.classic) { Y.classic = classic; Y.whole.visible = !classic; Y.low.visible = classic; }
+  const R = Y.roof; if (R) R.g.visible = !(classic && hero && hero.x > R.x0 && hero.x < R.x1 && hero.z > R.z0 && hero.z < R.z1);
   Y.t += dt; for (const m of Y.cloths) m.rotation.x = Math.sin(Y.t * 1.3 + m.userData.ph) * 0.13 + Math.sin(Y.t * 2.9 + m.userData.ph * 2) * 0.05 - 0.04;
 }

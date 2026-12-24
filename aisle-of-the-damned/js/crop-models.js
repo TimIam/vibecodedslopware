@@ -294,13 +294,13 @@ const PLANT = {
     bed: [4, 3, 4], plant: (B, at, s, stage, r) => { bush(B, at, s, r, 9, 0.4, 0.3, { el: 0.85, droop: 0.75, spread: 0.06 }); if (stage > 2) for (let i = 0, n = stage === 4 ? 3 : 1; i < n; i++) { const a = i * 2.1 + r() * 2, q = polar(at, a, (n > 1 ? 0.13 : 0) * s, 0.4 * s + r() * 0.07); B.shade(WHITE, 0.05, r).tube(polar(at, a, 0.03, 0.1), q, 0.009, 0.007, 'stem', 3, 1); B.flower(q, V(Math.cos(a) * 0.5, 1.5, Math.sin(a) * 0.5), stage === 4 ? 0.21 : 0.12); } } }),
 
   // ---- tier 3
-  crop_grave_beet: { bed: [4, 4, 4], wild: 5,
+  crop_grave_beet: { bed: [4, 4, 4], wild: 5, sprout: 1.45,
     paint: P => {
-      const o = { col: ['#1a3824', '#34643a', '#74a050'], vein: '#f0408a', veins: 5, veinW: 0.075, teeth: [6, 0.07], edge: '#5c1c3c', edgeW: 0.05 };
-      oneLeaf(P, 'leaf', o, 0.78, 0.2); oneLeaf(P, 'leaf2', { ...o, col: ['#24282a', '#48503a', '#8a7a4c'] }, 0.72, 0.2);
+      const o = { col: ['#2c6038', '#549a4c', '#a4d070'], vein: '#f0408a', veins: 5, veinW: 0.075, teeth: [6, 0.07], edge: '#5c1c3c', edgeW: 0.05 };
+      oneLeaf(P, 'leaf', o, 0.78, 0.2); oneLeaf(P, 'leaf2', { ...o, col: ['#4a4a34', '#7c8448', '#bca860'] }, 0.72, 0.2);
       skin(P, 'skin', [[0, '#5a0c2c'], [0.1, '#8a1240'], [0.35, '#b81c58'], [0.7, '#8a1244'], [1, '#4a0a26']], { rough: 100, specks: 50, rings: 40, spot: ['#4a0420', '#f07aa4'], more: (w, h) => { for (const [y, a] of [[0.17, 0.8], [0.25, 0.6], [0.34, 0.35]]) { P.g.strokeStyle = `rgba(250,190,214,${a})`; P.q.strokeStyle = br(190, 100); for (const c of [P.g, P.q]) { c.lineWidth = 3.5; c.beginPath(); for (let x = 0; x <= w; x += 8) c.lineTo(x, h * y + 2.5 * Math.sin(x / w * TAU * 5)); c.stroke(); } } } });
     },
-    plant: (B, at, s, stage, r) => globe(B, at, s, stage, r, { R: 0.16, sink: 0.36, taper: 1.75, leaves: 5, len: stage === 4 ? 0.36 : 0.4, wid: 0.2, el: 1, droop: 1.15, seg: 10 }),
+    plant: (B, at, s, stage, r) => globe(B, at, s, stage, r, { R: 0.16, sink: 0.36, taper: 1.75, leaves: 5, len: stage === 4 ? 0.36 : 0.52, wid: stage === 4 ? 0.2 : 0.29, el: stage === 4 ? 1 : 0.7, droop: 1.15, seg: 10 }),
     one(B, r) { root(B, r, { R: 0.17, taper: 1.9, leaves: 6, len: 0.34, wid: 0.17 }); } },
   crop_pale_pumpkin: { bed: [3, 2, 3], wild: 3, sprout: 1.3,
     paint: P => {
@@ -318,7 +318,7 @@ const PLANT = {
     extras(B, stage, r, y) { if (stage < 3) return; const k = stage === 4 ? 1 : 0.42; for (const [x, z, R] of [[-0.68, 0.24, 0.27], [0.05, 0.3, 0.25], [0.7, 0.2, 0.28], [-0.36, -0.3, 0.24], [0.4, -0.32, 0.22]]) { const q = V(x + (r() - 0.5) * 0.08, 0, z + (r() - 0.5) * 0.06); q.y = 0.13 + R * k * 0.6; this.fruit(B, q, R * k * (0.94 + r() * 0.12), r, stage === 4 ? 18 : 9, stage === 4 ? 6 : 4); } },
     strew(B, r, y) { for (const [x, z, R] of [[0.2, 0.2, 0.27], [-0.36, 0.12, 0.21], [0.08, -0.38, 0.19]]) this.fruit(B, V(x, y + R * 0.66, z), R, r); },
     one(B, r) { this.fruit(B, V(0, 0.185, 0), 0.26, r, 54, 16); B.leaf(V(0.02, 0.32, 0.04), 0.7, 0.3, 0.2, 0.2, 'leaf', { sway: 0, droop: 0.9 }); } },
-  gravebloom: herb({ glow: 0.25, paint: P => { const o = { col: ['#14262a', '#2c4a46', '#6a9488'], vein: '#a8ccc0', veins: 4, prof: LANCE, edge: '#7a9c98', edgeW: 0.05 }; sprig(P, 'leaf', o, { n: 4, len: 104, wid: 25, stem: '#1c2a24' }); oneLeaf(P, 'leaf2', o, 0.5, 0.05); bloom(P, 'flower', { n: 6, col: ['#a89cc8', '#eceaf6', '#ffffff'], eye: '#6a34a8', wid: 0.44, glow: '#8a80b8', eyeR: 0.26 }); skin(P, 'stem', [[0, '#34483a'], [1, '#1a2820']]); },
+  gravebloom: herb({ glow: 0.25, paint: P => { const o = { col: ['#24464a', '#4a7c74', '#98c8b8'], vein: '#c4e4d8', veins: 4, prof: LANCE, edge: '#7a9c98', edgeW: 0.05 }; sprig(P, 'leaf', o, { n: 4, len: 104, wid: 25, stem: '#1c2a24' }); oneLeaf(P, 'leaf2', o, 0.5, 0.05); bloom(P, 'flower', { n: 6, col: ['#a89cc8', '#eceaf6', '#ffffff'], eye: '#6a34a8', wid: 0.44, glow: '#8a80b8', eyeR: 0.26 }); skin(P, 'stem', [[0, '#34483a'], [1, '#1a2820']]); },
     bed: [4, 3, 4], sprout: 1.2, plant: (B, at, s, stage, r) => { bush(B, at, s, r, 7, stage === 2 ? 0.5 : 0.38, stage === 2 ? 0.36 : 0.27, { el: 0.85, droop: 0.7, spread: 0.05 }); if (stage > 2) for (let i = 0, n = stage === 4 ? 3 : 1; i < n; i++) { const a = i * 2.1 + r() * 2, q = polar(at, a, (n > 1 ? 0.15 : 0) * s, (0.4 + r() * 0.12) * s); B.shade(WHITE).tube(polar(at, a, 0.02, 0.05), q, 0.011, 0.009, 'stem', 3, 1); B.shade(WHITE, 0.03, r).flower(q, V(Math.cos(a) * 0.6, 1.4, Math.sin(a) * 0.6), stage === 4 ? 0.29 : 0.13, { cup: 0.4 }); } } }),
 
   // ---- tier 4
