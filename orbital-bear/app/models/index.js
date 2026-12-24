@@ -7,7 +7,8 @@ export const MODELS = [
   { id: 'toon', name: 'Toon Bear', blurb: 'Bold cartoon bust with a full drawing for every reaction.', does: ['helmet', 'afk', 'frame'] },
   { id: 'cutout', name: 'Paper Bear', blurb: 'Full-body cutout puppet. Arms and legs follow you.', does: ['helmet', 'afk', 'body', 'frame'] },
   { id: 'amanita', name: 'Amanita', blurb: 'A friendly red-capped mushroom.', does: ['afk', 'frame'] },
-  { id: 'signal', name: 'Signal', blurb: 'A little robot with a glowing screen for a face.', does: ['afk', 'body', 'frame'] },
+  { id: 'signal', name: 'Signal', blurb: 'A little robot with a glowing screen for a face. Dress him up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
+  { id: 'fizz', name: 'Fizz', blurb: 'A backyard rocketeer with ear fins and one good tooth. Dress him up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
 ];
 export const known = (id) => MODELS.some((m) => m.id === id);
 export const DEFAULT = '3d';

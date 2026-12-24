@@ -1,4 +1,4 @@
-ORBITAL BEAR 2.0
+ORBITAL BEAR 2.1
 A bear who does what your face does, live in OBS.
 
 START
@@ -26,6 +26,7 @@ ADD HIM TO OBS
 KEYS (studio window in front)
   1 Happy   2 Angry   3 Shocked   4 Sad   5 Smug   0 none
   H helmet   S shades (Layered Cub)   A away   C recenter   F framing
+  Signal and Fizz:  T hat   G face   B body
 
 BUTTONS WHILE YOU GAME
   Anything that can open a URL in the background works, such as a Stream
@@ -33,6 +34,12 @@ BUTTONS WHILE YOU GAME
      http://localhost:4848/do/happy
   Also: angry shocked sad smug none helmet shades afk recenter next, or an
   avatar: 3d puppet cub toon cutout amanita signal
+  fizz
+  Dress-up for Signal and Fizz: hat, prop or wear steps through that slot and
+  bare takes everything off. Or name a piece to put it on or take it off:
+     hats   drover outlaw prospector propeller nosecone dish
+     face   mustache wheat eyepatch monocle
+     body   bandana badge poncho jetpack
 
 IF SOMETHING IS WRONG
   Camera blocked    Click the icon beside the address bar and allow it. On a

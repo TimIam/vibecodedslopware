@@ -3,6 +3,7 @@
 // projected onto the front of his head, shells of fur grow out of it, and the suit gets cloth and metal.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { glassMaterial } from '../../core/toy.js';
 import { studioLight } from '../../core/light.js';
 import { FACE, FACE_GLSL, faceConstants, createFrames, url } from '../../core/faces.js';
 import { clamp } from '../../core/state.js';
@@ -145,17 +146,7 @@ export async function create(canvas) {
   const rig = new THREE.Group(); rig.matrixAutoUpdate = false; scene.add(rig);
   const up = new THREE.Vector3(0, Math.cos(GLASS.tilt), Math.sin(GLASS.tilt)), lift = Math.sqrt(GLASS.r ** 2 - GLASS.seat ** 2), bowl = new THREE.Group();
   bowl.position.set(...GLASS.ring).addScaledVector(up, lift); bowl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up); rig.add(bowl);
-  const glass = (side, order) => { const m = new THREE.Mesh(new THREE.SphereGeometry(GLASS.r, 64, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uOp: { value: 0 }, uCut: { value: -lift }, uFront: { value: side === THREE.FrontSide ? 1 : 0 } },
-    vertexShader: 'varying vec3 vN, vV, vP; void main(){ vP = position; vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-    fragmentShader: `varying vec3 vN, vV, vP; uniform float uOp, uCut, uFront;
-      float soft(vec2 p, vec2 c, vec2 h, float r){ vec2 d = abs(p-c)-h; return 1.0 - smoothstep(0.0, r, length(max(d,0.0))); }
-      void main(){ if(vP.y < uCut) discard; vec3 N = normalize(vN), V = normalize(vV); float f = pow(1.0 - abs(dot(N,V)), 3.2);
-        vec4 c;
-        if(uFront < 0.5){ c = vec4(vec3(0.03,0.05,0.09), 1.0)*0.16 + vec4(0.55,0.70,0.90,1.0)*0.18*f; }
-        else { vec3 R = reflect(-V, N); vec2 q = R.xy/(1.0+max(R.z,0.0));
-          float key = soft(vec2(q.x + 0.16*q.y, q.y), vec2(-0.56,0.52), vec2(0.07,0.17), 0.05), key2 = soft(vec2(q.x + 0.16*q.y, q.y), vec2(-0.40,0.60), vec2(0.018,0.13), 0.04), fill = soft(q, vec2(0.62,0.10), vec2(0.035,0.26), 0.07);
-          float a = clamp(0.025 + 0.62*f + 0.62*key + 0.42*key2 + 0.22*fill, 0.0, 1.0); c = vec4(vec3(0.88,0.94,1.0)*a, a); }
-        gl_FragColor = c*uOp; }` })); m.renderOrder = order; bowl.add(m); return m; };
+  const glass = (side, order) => { const m = new THREE.Mesh(new THREE.SphereGeometry(GLASS.r, 64, 48), glassMaterial(side, -lift)); m.renderOrder = order; bowl.add(m); return m; };
   const bowlBack = glass(THREE.BackSide, -5), bowlFront = glass(THREE.FrontSide, 60);
   const sign = document.createElement('canvas'); sign.width = 2048; sign.height = 1024; const sg = sign.getContext('2d'); sg.fillStyle = '#fff'; sg.fillRect(0, 0, 2048, 1024); sg.font = '900 250px system-ui, "Segoe UI", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillStyle = '#3a1a02'; sg.fillText('AFK', 1024, 500);
   const signTex = new THREE.CanvasTexture(sign); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 8;
