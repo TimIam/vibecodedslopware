@@ -37,6 +37,7 @@ import * as Prop from './property.js';
 import { attachTravel, dockPoint } from './travel.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
+import { attachFarm } from './farm-play.js';   // beds and fruit trees in your yard (docs/FARMING.md)
 import { standing } from './clearance.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
@@ -1967,6 +1968,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }
     if ((G.mode === 'field' || G.mode === 'town') && G.hero) { const w = fishEntry(); if (w) out.push(w); }
     for (const p of G.nearMarket()) out.push(p);
+    if (G.mode === 'yard') G.farmThings(out);
     return out;
   };
   G.nearMarket = (radius = 32) => (G.market || []).filter(p => (p.x-G.hero.x)**2 + (p.z-G.hero.z)**2 <= radius*radius);
@@ -2025,6 +2027,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       case 'node': G.gather(it.node); break;
       case 'skin': G.skin(it.id); break;
       case 'fish': if (G.fishing) G.reelIn(); else if (Craft.knows(G.char.prof, 'fishing')) G.castLine(); else G.ui = 'craft'; break;
+      case 'farmplot': G.farmAct(it.plot, it.slot); break;
       case 'portal': case 'dexit': leaveDungeon(); break;    // (js/dungeon-share.js: a group's run goes on without you)
       case 'chest': G.openChest(it.chest); break;
       case 'dq': return G.dq.use(it);
@@ -2425,6 +2428,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.hero !== h) return;                         // the path took you somewhere else
     if (G.fishing) stepFishing();
     if (G.eating) stepEating();
+    G.farmStep(dt);
     if (G.pending?.interact === 'fish') { G.moveTo = null; G.pending = null; G.interact('fish'); }      // a click on the water: you cast from where you stand
     if (G.char.buffs?.length && (G.time % 1) < dt && G.char.buffs.some(b => b.until <= G.time)) { G.char.buffs = liveBuffs(); G.rebuildHero(); }
     // the pocket rocks: standing still by either one mends you
@@ -2746,6 +2750,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachTravel(G, { say, online: () => Net.isOnline(), townSpawn: () => CITY.spawn });   // the trolley mount and the loading docks (js/travel.js)
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
+  attachFarm(G, { say, addToBag, dropAt, putAway, flushClaim, workXp, storyEvt, heldRoom, settled: () => supplyBusy });   // G.farm, G.farmCall ... (js/farm-play.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   return G;
 }

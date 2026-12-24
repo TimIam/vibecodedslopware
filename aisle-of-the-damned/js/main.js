@@ -59,6 +59,8 @@ import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate gu
 import * as UIGoods from './ui-goods.js';   // the words on farm goods and wood, supplies and dishes in groups
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
+import * as UIFarm from './ui-farm.js';       // the card at a bed, the seed picker, the Farming page (js/ui-farm.js)
+import { createFarmView } from './farm-view.js';   // what grows in the yard (js/farm-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import { hasGood, groundGood } from './farm-goods.js';
@@ -159,6 +161,7 @@ const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) |
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
 const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
+const FARMV = createFarmView({ G }), FARMUI = UIFarm.init({ G, UI, confirm: (...a) => confirmBox(...a) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
 const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
@@ -859,6 +862,7 @@ function renderHud(force) {
   const pr = $('#prompt');
   pr.classList.toggle('hidden', !nr); pr.classList.toggle('fish', nr?.kind === 'fish');
   if (nr) { const ph = `<kbd>${esc(UI.Keys.label('interact'))}</kbd>${esc(nr.label)}`; if (pr._h !== ph) { pr.innerHTML = ph; pr._h = ph; } }
+  FARMUI.tick();
   // shop bar
   const inShop = G.mode === 'shop';
   $('#shopbar').classList.toggle('hidden', !inShop);
@@ -1250,6 +1254,7 @@ function renderPanels(force) {
   if (G.ui === 'vendor') { G.ui = null; vendorPage = G.vendor && !G.vendor.plaza ? 'buy' : 'sell'; openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
   if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(); if (w && G.nearest()?.kind === 'fish') craftPage = 'fishing'; openPanel('craft'); }
+  if (G.ui === 'farm') { G.ui = null; craftPage = 'farming'; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
   if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
@@ -1279,7 +1284,7 @@ function renderPanels(force) {
     if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }
-  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
+  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : craftPage === 'farming' ? UIFarm.sig(G) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
 }
 function renderBag() {
   const box = $('#bag'); box.innerHTML = '';
@@ -1725,7 +1730,9 @@ function renderCraft() {
   <div class="rdetail">${detail}${rolled}</div></div>`;
   const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI);
   const listAt = $('#craft .recipes')?.scrollTop || 0;
+  UIFarm.hold();
   $('#craft').innerHTML = craftPage === 'fishing' ? tabs + UIFish.fishingPage(G, UI) + others
+    : craftPage === 'farming' ? tabs + UIFarm.farmPage(G, UI) + others
     : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4>${supplies}${others}`
     : `${tabs}${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
   ${p.primary ? `<div class="skillline"><span>${esc(I.PROFESSIONS[p.primary].name)} skill</span><div class="bar"><i style="width:${(100 * p.primarySkill / I.MAX_CRAFT_SKILL).toFixed(1)}%"></i><span>${p.primarySkill} / ${I.MAX_CRAFT_SKILL}</span></div></div>` : ''}
@@ -1744,7 +1751,8 @@ function renderCraft() {
     else doIt();
   });
   // Fishing and Cooking have a page of their own: learning one opens it, and a click on a known one goes there
-  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const id = b.dataset.sec; if (!Craft.knows(p, id)) G.learnSecondary(id); if (UIFish.PAGES.includes(id)) craftPage = id; renderPanels(true); });
+  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const id = b.dataset.sec; if (!Craft.knows(p, id)) G.learnSecondary(id); if (UIFish.PAGES.includes(id)) craftPage = id; else if (id === 'lumberjacking') craftPage = 'farming'; renderPanels(true); });
+  UIFarm.wire($('#craft'), G, UI, () => renderPanels(true));
   $('#craft').querySelectorAll('[data-page]').forEach(b => b.onclick = () => { craftPage = b.dataset.page; renderPanels(true); });
   $('#craft').querySelectorAll('[data-fish]').forEach(b => { b.onmouseenter = ev => itemTip(ev, { type: 'mat', id: b.dataset.fish, name: I.MATERIALS[b.dataset.fish].name, qty: 1, rarity: 'common', fair: I.MATERIALS[b.dataset.fish].fair }); b.onmousemove = moveTip; b.onmouseleave = hideTip; });
   $('#craft').querySelectorAll('[data-order]').forEach(b => b.onclick = () => { G.craftOrder(b.dataset.order); renderPanels(true); });
@@ -2069,6 +2077,7 @@ function render(dt, live = false) {
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
   JOBSV.sync(dt);
+  FARMV.sync(zone, dt);
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
@@ -2184,7 +2193,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   rating: () => G.storeRating(), setRock: i => G.setRock(i), walkThePath: () => G.walkThePath(),
   buy: id => G.buy(id), sell: i => G.sellToVendor(i), protect: i => G.toggleProtect(i), equip: (i, s) => G.equip(i, s), invite: o => G.invite(o || G.others[0]),
   panel(p, on = true) { if (on) openPanel(p); else closePanels([p]); if (p === 'fixture') { selFix = G.shop.fixtures.find(f => D.FIXTURES[f.type].slots)?.id; openPanel('fixture'); } renderPanels(true); },
-  selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(),
+  selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(), farmView: () => FARMV.stats(),
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
   setLevel: l => debugSetLevel(l),
   mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
