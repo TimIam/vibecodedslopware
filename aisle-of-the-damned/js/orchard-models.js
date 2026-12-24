@@ -33,33 +33,33 @@ const wob = (x, y, z, s) => Math.sin(x * 2.1 + s) * 0.4 + Math.sin(y * 2.7 + s *
 const ring = (n, r, y, m, turn = 0, wave = 0.12) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU + turn; return [Math.cos(a) * r, y + Math.sin(i * 2.6 + turn) * wave, Math.sin(a) * r, ...m]; });
 export const ORCHARD = {
   crop_bruised_apple: {
-    k: 0, label: 'APPLE', price: '1g 50', fork: 1.25, trunk: 0.2, lean: 0.2, wander: 0.16, bark: ['#54402f', '#a07c58'], moss: 0.5,
+    k: 0, label: 'APPLE', fork: 1.25, trunk: 0.2, lean: 0.2, wander: 0.16, bark: ['#54402f', '#a07c58'], moss: 0.5,
     leaf: ['#1f4a20', '#3f7f2c', '#7fb93e'], size: 0.62, dense: 1, tilt: 0.55, flower: ['#fff2ee', '#f3a3b4'],
     form: n => [[0.05, 2.78, 0, 0.98, 0.6, 0.98], ...ring(n, 0.88, 2.24, [0.68, 0.5, 0.68], 0.4)],
     fruit: { n: 15, r: 0.16, green: '#9cc04a', turn: '#e0a440' },
   },
   crop_puddle_pear: {
-    k: 1, label: 'PEAR', price: '4g', fork: 1.3, trunk: 0.17, lean: 0.06, wander: 0.07, bark: ['#39423c', '#7d8a72'], moss: 1,
+    k: 1, label: 'PEAR', fork: 1.3, trunk: 0.17, lean: 0.06, wander: 0.07, bark: ['#39423c', '#7d8a72'], moss: 1,
     leaf: ['#0f4644', '#1f7a68', '#5fbf94'], size: 0.52, dense: 0.8, tilt: 0.4, weep: 17, flower: ['#ffffff', '#cfe8d8'],
     form: n => [[0.03, 3.22, 0, 0.42, 0.52, 0.42], [0, 2.62, 0, 0.72, 0.55, 0.72], ...ring(n, 0.66, 1.98, [0.6, 0.58, 0.6], 0.9, 0.06)],
     fruit: { n: 14, r: 0.145, green: '#7fb86a', turn: '#c9cf55' },
   },
   crop_coffin_plum: {
-    k: 2, label: 'PLUM', price: '9g', fork: 1.0, trunk: 0.17, lean: 0.02, wander: 0.05, bark: ['#1f1a22', '#5d5360'], moss: 0.15,
+    k: 2, label: 'PLUM', fork: 1.0, trunk: 0.17, lean: 0.02, wander: 0.05, bark: ['#1f1a22', '#5d5360'], moss: 0.15,
     leaf: ['#2a1a2c', '#53304a', '#8a5a72'], size: 0.56, dense: 1.15, tilt: 0.24, flat: 0.8, flower: ['#efe6f4', '#b9a2cf'],
     // three shelves and a lid: it stands like a family vault
     form: n => [[0, 3.36, 0, 0.4, 0.2, 0.4], ...ring(3, 0.5, 2.6, [0.52, 0.13, 0.52], 0.2, 0.02), ...ring(n, 0.92, 1.55, [0.6, 0.14, 0.6], 0.5, 0.03)],
     trunkTop: 3.2, fruit: { n: 16, r: 0.14, green: '#8fa86a', turn: '#a86a8c' },
   },
   crop_ember_cherry: {
-    k: 3, label: 'CHERRY', price: '22g', fork: 0.75, trunk: 0.19, lean: -0.1, wander: 0.12, bark: ['#171214', '#4c3b38'], moss: 0, embers: true,
+    k: 3, label: 'CHERRY', fork: 0.75, trunk: 0.19, lean: -0.1, wander: 0.12, bark: ['#171214', '#4c3b38'], moss: 0, embers: true,
     leaf: ['#15191c', '#282f33', '#474d4e'], size: 0.55, dense: 0.95, tilt: 0.5, flower: ['#ffe9b8', '#ff9a4a'],
     // tongues of flame, the tallest off centre
     form: n => [[0.12, 2.72, -0.08, 0.5, 0.88, 0.5], ...Array.from({ length: n }, (_, i) => { const a = i / n * TAU + 0.3, t = [0.1, 0.45, -0.12, 0.3, -0.2, 0.2][i % 6]; return [Math.cos(a) * 0.95, 2.05 + t, Math.sin(a) * 0.95, 0.46, 0.7 + t * 0.35, 0.46]; })],
     fruit: { n: 14, r: 0.112, pair: true, green: '#8a8f4a', turn: '#c4562c' },
   },
   crop_glacier_peach: {
-    k: 4, label: 'PEACH', price: '60g', fork: 1.7, trunk: 0.16, lean: 0.12, wander: 0.1, bark: ['#76838f', '#e3e9ea'], moss: 0, snow: true,
+    k: 4, label: 'PEACH', fork: 1.7, trunk: 0.16, lean: 0.12, wander: 0.1, bark: ['#76838f', '#e3e9ea'], moss: 0, snow: true,
     leaf: ['#2a5558', '#51898a', '#95c2ba'], size: 0.55, dense: 0.85, tilt: 0.42, flower: ['#ffe4ee', '#ff9dbb'],
     // a parasol under snow
     form: n => [[0, 3.0, 0, 0.86, 0.4, 0.86], ...ring(n + 1, 1.0, 2.62, [0.6, 0.36, 0.6], 0.2, 0.09)],
@@ -67,6 +67,7 @@ export const ORCHARD = {
   },
 };
 const spOf = id => ORCHARD[id] || ORCHARD.crop_bruised_apple;
+for (const id of Object.keys(ORCHARD)) ORCHARD[id].price = MATERIALS[id.replace('crop_', 'sapling_')].fair + 'g';     // the tag shows what a sapling is worth
 
 // ------------------------------------------------------------------ the leaf sheet: 5 species across, 5 kinds down
 const CELL = 256, COLS = 5, KIND = { cluster: 0, spray: 1, mass: 2, flower: 3, one: 4 };
