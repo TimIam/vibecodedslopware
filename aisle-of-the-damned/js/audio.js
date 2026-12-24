@@ -15,6 +15,7 @@ import * as VS from './vfx-styles.js';       // which effect an ability shows de
 import * as VA from './vfx-atlas.js';
 import { waterSource, deckDistance } from './water.js';
 import { MATERIALS } from './items.js';      // what was on the line
+import { FELL } from './chop-time.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const NONE = { k: 'none' }, SP = VA.SP || {};
@@ -147,6 +148,12 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
       case 'cast': { const e = ent(ev.id), ab = findAb(e, ev.ability); if (e) play(ab?.heal ? 'cast_heal_charge' : 'cast_charge', { ...at(e, e === G.hero ? 1 : 0.7), tag: 'cast' + ev.id, rate: clamp(1.7 / (ab?.cast || 1.7), 0.7, 1.7) }); break; }
       case 'heal': { const t = ent(ev.id); if (t && ev.amount >= (t.maxHp || 100) * 0.03) play('heal', { ...at(t, 0.55) }); break; }
       case 'cc': { const t = ent(ev.id); if (t && CC[ev.kind]) play(CC[ev.kind], { ...at(t, t === G.hero ? 1.15 : 0.9), pri: t === G.hero ? 3 : 2 }); break; }
+      case 'chop': case 'fell': {      // the axe and the tree (js/wild.js; the clock of the fall is js/chop-time.js)
+        const n = { x: ev.x ?? G.hero?.x ?? 0, z: ev.z ?? G.hero?.z ?? 0 }, tier = ev.tier || 1, rate = [1, 0.94, 1.22, 0.86, 1.1][tier - 1] || 1;
+        if (ev.type === 'chop') { play('axe_bite', { ...at(n, 1), rate: rate * (1 + 0.03 * (ev.k || 0)) }); if (ev.k >= 2) play('tree_creak', { ...at(n, 0.45), rate: rate * 1.15, delay: 0.08 }); }
+        else { play('tree_creak', { ...at(n, 1), rate, force: true }); play('swing_heavy', { ...at(n, 0.8), rate: 0.6, delay: FELL.secs * FELL.hit - 0.34 }); play('tree_crash', { ...at(n, 1.1), rate, delay: FELL.secs * FELL.hit }); }
+        break;
+      }
       case 'ccEnd': { const t = ent(ev.id); if (t && (t === G.hero || t === G.target)) play('cc_end', at(t)); break; }
       case 'death': {
         const e = ent(ev.id); stopCast(ev.id);

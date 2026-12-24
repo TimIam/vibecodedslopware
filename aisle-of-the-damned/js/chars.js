@@ -34,6 +34,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
 import { isOut } from './cull.js';
+import { chopFrame, createChopAct } from './chop-act.js';
+import { buildAxe } from './tree-models.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -814,7 +816,7 @@ class Char {
     this.atk = 1; this.atkAlt = 0; this.atkStyle = null; this.atkDur = 0.46; this.lastSwing = 0; this.useAt = -9;
     this.castW = 0; this.castT = 0; this.castStyle = null;
     this.hit = 1; this.hitSide = 1; this.hitAmp = 1; this.lastHp = null; this.deadW = 0; this.deadT = 0; this.deadDir = Math.random() < 0.5 ? -1 : 1;
-    this.guardW = 0; this.fightT = -1e9; this.carryW = 0; this.stealthW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
+    this.guardW = 0; this.fightT = -1e9; this.carryW = 0; this.stealthW = 0; this.chopW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
     this.glow = []; this.kitGlow = []; this.parts = {}; this.unis = []; this.kitOn = {}; this.lookSig = null; this.glowSlots = [];
     this.skF = 0; this.skB = 0; this.carried = null;
     this.partVis = {}; this.skillOn = null; this.tops = {};
@@ -1149,6 +1151,12 @@ class Char {
       P[SPIN] = Math.abs(B[SPIN]) >= 359 ? (x < at ? A[SPIN] * sstep(0, at, x) : A[SPIN] + (B[SPIN] - A[SPIN]) * sstep(at, 0.9, x)) : spin * env;
       loose = env * 0.92;
     }
+    // ---- felling a tree: the axe in both hands (js/chop-act.js puts them there once the bones are written)
+    const chop = dead ? null : f?.chopping ?? e?.chopping;
+    if (chop) { this.chopAct ||= createChopAct(this); this.chopK = chopFrame(chop.t, chop.hits); }
+    this.chopW = clamp(this.chopW + (chop ? dt * 7 : dt * -5), 0, 1);
+    if (this.chopW > 0) this.pose(P, S => this.chopAct.body(S, this.chopK, add, guardLegs, DZ, this.legLen / 0.88), t, sstep(0, 1, this.chopW));
+
     // ---- a skill's own prop: in the hand from the wind-up until the attack lets go of it (or while its cast is held)
     if (this.cls) {
       const a = this.atk < 1 ? this.atkStyle : null;
@@ -1207,7 +1215,7 @@ class Char {
     }
     if (P[SPIN]) Q[0].premultiply(_q.setFromAxisAngle(_v2.set(0, 0, 1), P[SPIN] * D2R));     // a whole-body turn (spin attacks)
     // held things keep their attitude: aim the hand in the character's frame, not the forearm's
-    const slack = (1 - loose) * (1 - this.deadW) * (1 - this.carryW) * (1 - 0.55 * this.castW) * (1 - 0.6 * Math.max(this.stunW, this.mezW));
+    const slack = (1 - loose) * (1 - this.deadW) * (1 - this.carryW) * (1 - 0.55 * this.castW) * (1 - 0.6 * Math.max(this.stunW, this.mezW)) * (1 - this.chopW);
     for (let k = 0; k < 2; k++) {
       const side = k ? 'R' : 'L', lk = LOCK[st[side]];
       if (!lk || slack < 0.01) continue;
@@ -1219,6 +1227,7 @@ class Char {
     }
     for (let i = 0; i < bones.length; i++) if (bones[i]) bones[i].quaternion.copy(rest[i]).multiply(Q[i]);
     this.hips.position.set(this.hipRest.x + P[DX], this.hipRest.y + P[DY], this.hipRest.z + P[DZ]);
+    if (this.chopW > 0) this.chopAct.hands(this.chopK, sstep(0, 1, this.chopW), buildAxe); else if (this.chopAct) this.chopAct.off();
     this.secondary(dt, P, t, walk, run, ph);
     // the game bobs / tips the whole group for models with no animation: undo that, we animate it ourselves
     const holder = this.inst.parent;
