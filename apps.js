@@ -54,8 +54,8 @@ window.SLOPWARE = {
   },
   "legacy-of-galileo": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 3164406,
+   "prompts": 5,
+   "tokens": 3518751,
    "sharedWith": null,
    "versions": [
     {
@@ -69,8 +69,8 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-23T17:56:04-07:00",
      "note": "no film grain; radiation streaks only during a storm; card clip re-recorded",
-     "prompts": 1,
-     "tokens": 29901
+     "prompts": 4,
+     "tokens": 384246
     }
    ]
   },
@@ -86,19 +86,6 @@ window.SLOPWARE = {
      "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
      "prompts": 2,
      "tokens": 830233
-    }
-   ]
-  },
-  "cask-of-amontillado": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-23T13:19:48-07:00",
-     "note": "Claude Sonnet 5.6 vs Opus 5.6 anime shorts, voiced with ElevenLabs"
     }
    ]
   },
