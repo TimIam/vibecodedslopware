@@ -38,7 +38,7 @@ const errors = [], scene = opt('scene', 'fell'); setTimeout(() => { console.log(
 let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (more ? '  ' + more : '')); };
 try {
-  const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
+  const page = await (await browser.newContext({ viewport: scene === 'perf' ? { width: 320, height: 180 } : { width: 960, height: 540 } })).newPage();
   await page.addInitScript(() => { Object.defineProperty(navigator, 'doNotTrack', { value: '1' }); window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 1200); });      // the script asks for its own pictures: a slow machine need not draw the rest
   page.on('pageerror', e => { errors.push(String(e.stack || e).slice(0, 700)); console.log('page error', errors.at(-1)); });
   page.on('console', m => { if (/wild model|stump model|Shader Error|INVALID_/.test(m.text())) errors.push(m.text().slice(0, 300)); });
@@ -73,9 +73,10 @@ try {
     for (const zone of [opt('zone', 'middling_wood')]) {
       await go(zone); await clock(0.4); await page.waitForTimeout(4000);
       const r = await ev(async () => { const A = window.__ad, G = A.G, out = []; const R = A.renderer; R.info.autoReset = false;
-        for (const mode of ['classic', 'third']) { A.camMode(mode, 0.6, 0.12); let calls = 0, tris = 0, inter = 0, n = 0, ms = 0;
-          for (const [x, z] of [[180, 60], [-200, 140], [90, -260]]) { A.teleport({ x, z }); A.render(); await new Promise(r => setTimeout(r, 1200)); A.render(); R.info.reset(); A.step(17); calls += R.info.render.calls; tris += R.info.render.triangles; n++; let t = performance.now(); for (let k = 0; k < 300; k++) G.interactables(); inter += (performance.now() - t) / 300; if (A.wild) { const h = [G.hero.x, G.hero.z]; t = performance.now(); for (let k = 0; k < 300; k++) A.wild.sync(0, mode === 'classic' ? 48 : 120); ms += (performance.now() - t) / 300; } }
-          out.push({ mode, calls: Math.round(calls / n), ktris: Math.round(tris / n / 1000), interactablesMs: +(inter / n).toFixed(3), wildSyncMs: +(ms / n).toFixed(3) }); }
+        for (const mode of ['classic', 'third']) { A.camMode(mode, 0.6, 0.12); let bare = 0, bareTris = 0, calls = 0, tris = 0, inter = 0, n = 0, ms = 0;
+          for (const [x, z] of [[180, 60], [-200, 140], [90, -260]]) { A.teleport({ x, z }); A.render(); await new Promise(r => setTimeout(r, 1200)); A.render(); const many = () => { R.info.reset(); for (let k = 0; k < 6; k++) A.step(17); return [R.info.render.calls / 6, R.info.render.triangles / 6]; };      // shadows are not drawn anew every frame: a mean
+            const a = many(); calls += a[0]; tris += a[1]; n++; if (A.wild) A.wild.root.visible = false; const b = many(); if (A.wild) A.wild.root.visible = true; bare += b[0]; bareTris += b[1]; let t = performance.now(); for (let k = 0; k < 300; k++) G.interactables(); inter += (performance.now() - t) / 300; if (A.wild) { const h = [G.hero.x, G.hero.z]; t = performance.now(); for (let k = 0; k < 300; k++) A.wild.sync(0, mode === 'classic' ? 48 : 120); ms += (performance.now() - t) / 300; } }
+          out.push({ mode, withoutWild: [Math.round(bare / n), Math.round(bareTris / n / 1000)], calls: Math.round(calls / n), ktris: Math.round(tris / n / 1000), interactablesMs: +(inter / n).toFixed(3), wildSyncMs: +(ms / n).toFixed(3) }); }
         return { nodes: G.zone.nodes.length, wild: A.wild?.stats(), out }; });
       console.log(zone, JSON.stringify(r));
     }
