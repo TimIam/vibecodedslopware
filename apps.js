@@ -68,7 +68,7 @@ window.SLOPWARE = {
   "legacy-of-galileo": {
    "visits": 0,
    "prompts": 5,
-   "tokens": 5296186,
+   "tokens": 5312185,
    "sharedWith": null,
    "versions": [
     {
@@ -90,7 +90,7 @@ window.SLOPWARE = {
      "date": "2026-12-23T19:30:00-07:00",
      "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
      "prompts": 3,
-     "tokens": 2131780
+     "tokens": 2147779
     }
    ]
   },
@@ -213,8 +213,8 @@ window.SLOPWARE = {
   },
   "dreidel": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 1239650,
+   "prompts": 3,
+   "tokens": 1631279,
    "sharedWith": null,
    "versions": [
     {
@@ -228,8 +228,8 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-19T12:55:30-07:00",
      "note": "Versions, share card and SEO tags for Nun of Your Business",
-     "prompts": 1,
-     "tokens": 750534
+     "prompts": 2,
+     "tokens": 1142163
     }
    ]
   },
@@ -702,6 +702,11 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-21T14:08:12-07:00",
      "note": "one studio, offline tracking, fur, real reactions"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T02:33:12-07:00",
+     "note": "Amanita 2, with big eyes on the cap and a mouth that opens between the cap and the gills"
     }
    ]
   },

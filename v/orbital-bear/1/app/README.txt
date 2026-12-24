@@ -1,0 +1,51 @@
+ORBITAL BEAR 2.0
+A bear who does what your face does, live in OBS.
+
+START
+  Windows   Unzip the whole folder, then double-click start.cmd.
+            If Node.js is missing it offers to install it for you.
+  Mac       Install Node.js 22 or newer from nodejs.org, then double-click
+            start.command. Use Google Chrome.
+  The studio opens in your browser. Keep the small text window open: closing
+  it stops the bear.
+
+GO LIVE
+  1. Press "Start camera and mic" and allow both.
+  2. Look at your screen for a second while he finds your center.
+     Press C any time to center again.
+  3. Pick an avatar on the right. You can switch while live.
+
+ADD HIM TO OBS
+  1. Sources, +, Browser.
+  2. URL: http://localhost:4848/overlay
+     Width 1080, height 1080. Tick "Use custom frame rate" and set 60.
+  3. The background is see-through. Resize him like any other source.
+  Start Orbital Bear before OBS. If he is missing, right-click the source
+  and choose Refresh.
+
+KEYS (studio window in front)
+  1 Happy   2 Angry   3 Shocked   4 Sad   5 Smug   0 none
+  H helmet   S shades (Layered Cub)   A away   C recenter   F framing
+
+BUTTONS WHILE YOU GAME
+  Anything that can open a URL in the background works, such as a Stream
+  Deck "Website" key with "GET request in background" ticked:
+     http://localhost:4848/do/happy
+  Also: angry shocked sad smug none helmet shades afk recenter next, or an
+  avatar: 3d puppet cub toon cutout amanita signal
+
+IF SOMETHING IS WRONG
+  Camera blocked    Click the icon beside the address bar and allow it. On a
+                    Mac also check System Settings, Privacy & Security, Camera.
+  Camera busy       Another app has it. OBS counts: remove your webcam from OBS
+                    or let only one program use it.
+  Turns wrong way   Tuning, "Mirror me".
+  Mouth too small   Tuning, "Mouth, from face" or "from mic".
+  Port in use       An older Orbital Bear window is still open. Close it.
+
+PRIVACY
+  Camera and mic are used on this computer only. Nothing is recorded or sent.
+  The app works without internet once Node.js is installed.
+
+Tracking by Google MediaPipe (Apache 2.0). 3D by three.js (MIT).
+vibecodedslopware.com/orbital-bear
