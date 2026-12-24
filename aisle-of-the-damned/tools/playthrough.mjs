@@ -430,12 +430,14 @@ async function installBot(cfg) {
         if (prof === 'skinning') for (const cp of [...G.corpses]) { if (!same()) break; if (G.skin(cp.id).ok) B.stats.gathered++; }
         if (same() && !G.world.ents.some(e => e.alive && drops(e))) { sim(50, () => { fight(); loot(); }); regroup(); }
       } else {
-        const nodes = G.zone.nodes.filter(n => n.prof === prof && G.nodeReady(n) && (story ? n.tier === 1 || (G.char.prof.secondary[prof] || 0) >= I.gatherSkill(n.tier) : n.mat === step.item || I.MATERIALS[step.item]?.use === 'wood'))
+        const nodes = G.zone.nodes.filter(n => n.prof === prof && G.nodeReady(n) && (story ? n.tier === 1 || (G.char.prof.secondary[prof] || 0) >= I.gatherSkill(n.tier) : n.mat === step.item))
           .sort((a, b) => (b.mat === step.item) - (a.mat === step.item) || dist(a, hero()) - dist(b, hero()));
         if (!nodes.length) { sim(30, () => { fight(); loot(); }); continue; }
         const n = nodes[0]; moveGroup(n.x, n.z, 1);
         sim(1.5, () => fight());
-        if (G.gather(n.id).ok) B.stats.gathered++;
+        const got = G.gather(n.id);
+        if (got.chopping) sim(3, () => { if (!G.hero.chopping) fight(); });      // a tree takes a few swings
+        if (got.ok && !G.nodeReady(n)) B.stats.gathered++;
         sim(1, () => { fight(); loot(); });
       }
       if (B.outOfTime()) return false;

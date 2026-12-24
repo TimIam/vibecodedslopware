@@ -57,6 +57,8 @@ import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, 
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
+import { initWildView, WILD_KINDS } from './wild-view.js';
+import { NODE_LOOK } from './wild.js';
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
 import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
@@ -415,6 +417,7 @@ function syncEntities(dt) {
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
+    if (WILD_KINDS.has(n.kind)) continue;      // trees, crops and fruit: js/wild-view.js
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
@@ -478,7 +481,7 @@ function fightFrame() {
 // From first person the camera steps out behind the hero for what it cannot show through its eyes: a rod and its line, a
 // meal, the trolley, and its own death. Then it goes back in.
 let stepOut = false;
-const outside = h => G.fishing || G.eating || G.riding?.() || !h.alive;
+const outside = h => G.fishing || h.chopping || G.eating || G.riding?.() || !h.alive;
 let camFrame = null;
 function camFollow(dt, snap) {
   if (!G.hero) return;
@@ -504,7 +507,7 @@ const inEyes = () => RIG.lens === 'first';
 // Seen from the ground, the hero faces where the player looks: always in first person, in third while the mouse turns it.
 // A blow or a cast at somebody turns it to them (js/fight.js), and a walk to a click goes its own way.
 function faceAhead() {
-  const h = G.hero; if (!h?.alive || !inPlace() || G.fishing) return;
+  const h = G.hero; if (!h?.alive || !inPlace() || G.fishing || h.chopping) return;
   if (!(inEyes() || LOOK.locked || (LOOK.turning && !LOOK.alt)) || h.swing > 0 || h.casting || (G.moveTo && !inEyes())) return;
   const [x, z] = RIG.heading; h.face = Math.atan2(x, z);
 }
@@ -529,6 +532,7 @@ function label(key, html, x, y, z, cls = '') {
   return d;
 }
 const EMO = { cheap: '😍', fair: '🙂', pricey: '😐', robbery: '😡', notill: '❓', paid: '💰' };
+const WILDV = initWildView({ scene, G, toScreen, layer: labelLayer, warm: o => Warm.add(o) });
 function syncLabels() {
   for (const d of labels.values()) d._seen = false;
   if (G.world) for (const e of G.world.ents) {
@@ -546,6 +550,7 @@ function syncLabels() {
     const by = G.mode === 'dungeon' && G.nearest()?.id;
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (WILD_KINDS.has(it.of)) { if (!G.hero.chopping && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 11) label('p' + it.id, esc(it.label), it.x, it.of === 'crop' ? 1.1 : 2, it.z, 'place'); continue; }      // (there are many: named from close by)
       if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
       if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
       if (it.figure) {
@@ -986,7 +991,7 @@ function drawCompass() {
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
     for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : e.def?.livestock && e.autoTarget == null ? '#f2d24a' : '#ff4a4a', e.rare ? 4 : 2.5);
     for (const e of G.world.ents) if (e.rare && e.alive && e.rareSeen && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 30) arrow(e.x, e.z, '#f2f6ff', 'rare');   // a rare you spotted stays pointed at
-    for (const n of G.zone.nodes) if (G.nodeReady(n)) dot(n.x, n.z, n.kind === 'herb' ? '#5fd06a' : n.kind === 'mushroom' ? '#c890ff' : '#c0c8d8', 2);
+    for (const n of G.zone.nodes) if (Math.abs(n.x - G.hero.x) < 31 && Math.abs(n.z - G.hero.z) < 31 && G.nodeReady(n)) dot(n.x, n.z, (NODE_LOOK[n.kind] || NODE_LOOK.ore).dot, 2);
     for (const e of G.zone.exits) dot(e.x, e.z, '#ffffff', 3);
   }
   const bd = G.bodyHere?.();      // corpse runs: your body (js/corpse-run.js)
@@ -1786,13 +1791,13 @@ function pickBody(cx, cy, friendly) {
   return under(list, cx, cy, { ...seenFrom, bodies: e => [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0) }] });
 }
 // How big the things are that E works on: the lid of a chest, the frame of a door [metres high, half its width]. Everybody else is a person.
-const SIZE = { node: [0.9, 0.5], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 0.6], fish: [0.5, 0.8], auction: [2.2, 0.8], duel: [2.2, 0.8], cellar: [1.1, 1], home: [2.7, 0.8] }, DOOR = [2.7, 0.85];
+const SIZE = { node: [0.9, 0.5], tree: [2.8, 0.7], fruit: [2.6, 0.7], crop: [0.6, 0.7], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 0.6], fish: [0.5, 0.8], auction: [2.2, 0.8], duel: [2.2, 0.8], cellar: [1.1, 1], home: [2.7, 0.8] }, DOOR = [2.7, 0.85];
 const PEOPLE = new Set(['vendor', 'lettings', 'story', 'giver', 'supplies', 'dock']);
 function useBodies(it) {
   if (it.hide) return [];
   if (it.figure) { const o = extras.get(it.id); return standsAt(o && { position: o.position, userData: o.children[0].userData }, it.x, it.z, 1.9); }      // (the figure stands in a group with its stall)
   const o = npcObjs.get(it.id); if (o?.userData.char || PEOPLE.has(it.kind) || it.live) return standsAt(o, it.x, it.z, 1.8);
-  const [top, wide] = SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
+  const [top, wide] = SIZE[it.of] || SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
   // where you stand to use it is not always where it is: the hatch and the post are behind that spot
   const s = G.mode === 'town' && !it.plot && TOWN.spots.find(s => s.id === it.id && !s.w && s.kind !== 'gate'); if (s) at.push({ x: s.x, z: s.z, top, wide }); else if (o) at.push({ x: o.position.x, z: o.position.z, top, wide });
   return at;
@@ -1970,7 +1975,7 @@ addEventListener('keydown', ev => {
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = panels.some(isOpen) || build.type || G.target || G.fishing || G.hero?.chopping; G.stopChop?.(); if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
@@ -2021,6 +2026,7 @@ function render(dt, live = false) {
   if (G.folk && (render.nightT = (render.nightT || 0) - dt) <= 0) { render.nightT = 1; G.folk.night = env.S?.dayNight || 0; }   // most townsfolk go in at night
   if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
+  WILDV.sync(dt, inPlace() ? 120 : 48);
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
   JOBSV.sync(dt);
   const shk = UI.Prefs.get('shake');
@@ -2056,7 +2062,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   G, ready: true, env,
   ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
-  models: modelStatus, net: Net,
+  models: modelStatus, net: Net, wild: WILDV,
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
   // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)

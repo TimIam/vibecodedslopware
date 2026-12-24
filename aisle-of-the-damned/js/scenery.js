@@ -565,6 +565,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
         ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
       const roads = [...(T.road !== 'dirt' ? Zn.roads.map(rd => ({ kind: T.road, pts: rd.pts, w: rd.w - 0.5 })) : []), ...(city ? cityPave(city, T) : [])];
+      for (const n of Zn.nodes) if (n.kind === 'tree' || n.kind === 'fruit') free.add(n.x, n.z, 2.4); else if (n.kind === 'crop') free.add(n.x, n.z, 1.3);      // a tree to fell is not lost among the others
       for (const c of Zn.camps) if (c.fill) for (const m of c.members) free.add(m.x, m.z, 1.6);      // zone.js dress() kept the camps clear, but these came after it
       return makeCtx({ T, spec, seed, free, vital, who: () => whoIn(Zn), decor: Zn.decor, props, roads, extra: { zone: Zn } });
     });

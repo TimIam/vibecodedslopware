@@ -192,7 +192,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     [/^Cooked /, () => { play('cook_sizzle'); play('craft_done', { delay: 1.5, gain: 0.7 }); }], [/: eating\.\.\.$/, () => {}], [/^Well Fed/, 'buff'],
     [/^Crafted /, m => { play(CRAFT[G.char?.prof?.primary] || 'craft_hammer'); play(/MASTERWORK/.test(m) ? 'loot_masterwork' : 'craft_done', { delay: 1.1 }); }],
     [/works? the piece/, m => { play('craft_hammer'); play(/that will do/.test(m) ? 'craft_done' : 'ui_error', { delay: 1.1 }); }],
-    [/^Salvaged |pick the grey lint/, 'salvage'], [/^Picked /, 'gather_herb'], [/^Mined /, 'gather_ore'], [/^Skinned /, 'gather_skin'], [/^Found \d+ .*\(story\)/, 'gather_herb'],
+    [/^Salvaged |pick the grey lint/, 'salvage'], [/^(Picked|Dug up) /, 'gather_herb'], [/^Mined /, 'gather_ore'], [/^Skinned /, 'gather_skin'], [/^Found \d+ .*\(story\)/, 'gather_herb'],
     [/^You are now a |^Learned /, 'learn'], [/^Duel! /, 'duel_start'],
     [/^You beat /, () => { play('pvp_win'); E.duck(0.35, 1.6, 1.4); }],
     [/killed you and took/, () => { play('pvp_death'); E.duck(0.2, 2.6, 2); }], [/^You died to /, () => { play('hero_death'); E.duck(0.25, 2.2, 1.8); }],
