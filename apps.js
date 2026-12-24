@@ -54,8 +54,8 @@ window.SLOPWARE = {
   },
   "kerch-bridge": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 1167575,
+   "prompts": 3,
+   "tokens": 1527176,
    "sharedWith": null,
    "versions": [
     {
@@ -63,7 +63,14 @@ window.SLOPWARE = {
      "date": "2026-12-24T06:36:18-07:00",
      "note": "a 3D drone inspection of the arch section, with four structural drawings and a source for every finding",
      "prompts": 2,
-     "tokens": 1167575
+     "tokens": 1143700
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:00:15-07:00",
+     "note": "pictures open beside each visible finding, and a date menu shows the record day by day",
+     "prompts": 1,
+     "tokens": 383476
     }
    ]
   },
