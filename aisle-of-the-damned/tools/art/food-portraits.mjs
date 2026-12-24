@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Photographs js/fish-models.js and js/dish-models.js for the bag, the tooltips and the craft window.
-//   node tools/art/food-portraits.mjs                    writes assets/food/fish.webp and dishes.webp (5 across, 256 px)
-//   node tools/art/food-portraits.mjs --sheet out.png [fish|dish] [id...]   a contact sheet to look at
+// Photographs js/fish-models.js, js/dish-models.js and js/farm-goods.js for the bag, the tooltips and the craft window.
+//   node tools/art/food-portraits.mjs                    writes assets/food/fish.webp (5 across), dishes.webp (8) and farm.webp (8), 256 px
+//   node tools/art/food-portraits.mjs --only dish farm    just those sheets
+//   node tools/art/food-portraits.mjs --sheet out.png [fish|dish|farm] [id...]   a contact sheet to look at
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const game = fileURLToPath(new URL('../../', import.meta.url)), root = path.resolve(game, '..'), { chromium } = createRequire(import.meta.url)('playwright-core');
-const I = await import('../../js/items.js');
+const I = await import('../../js/items.js'), { FARM_PICTURES } = await import('../../js/ui-icons-food.js');
 const TY = { '.html': 'text/html', '.js': 'text/javascript' };
 const server = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TY[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -18,7 +19,7 @@ try {
     return c.toDataURL(bg ? 'image/png' : 'image/webp', 0.9);
   }, [kind, ids, S, bg, cols]);
   const save = (f, u) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(u.split(',')[1], 'base64')); console.log(f, (fs.statSync(f).size / 1024).toFixed(0) + ' KB'); };
-  const FISH = I.FISH.map(x => x.slice(5)), DISH = Object.keys(I.DISHES).map(x => x.slice(5)), at = process.argv.indexOf('--sheet');
-  if (at > 0) { const [out, kind = 'fish', ...ids] = process.argv.slice(at + 1), list = ids.length ? ids : kind === 'fish' ? FISH : DISH; save(path.resolve(out), await sheet(kind, list, list.length > 6 ? 320 : 512, true, Math.min(list.length, kind === 'fish' ? 5 : 6))); }
-  else { save(path.join(game, 'assets/food/fish.webp'), await sheet('fish', FISH, 256, false)); save(path.join(game, 'assets/food/dishes.webp'), await sheet('dish', DISH, 256, false, 6)); }
+  const FISH = I.FISH.map(x => x.slice(5)), DISH = Object.keys(I.DISHES).map(x => x.slice(5)), FARM = FARM_PICTURES, at = process.argv.indexOf('--sheet'), only = process.argv.indexOf('--only') > 0 ? process.argv.slice(process.argv.indexOf('--only') + 1) : ['fish', 'dish', 'farm'];
+  if (at > 0) { const [out, kind = 'fish', ...ids] = process.argv.slice(at + 1), list = ids.length ? ids : kind === 'fish' ? FISH : kind === 'farm' ? FARM : DISH; save(path.resolve(out), await sheet(kind, list, list.length > 6 ? 320 : 512, true, Math.min(list.length, kind === 'fish' ? 5 : 6))); }
+  else { if (only.includes('fish')) save(path.join(game, 'assets/food/fish.webp'), await sheet('fish', FISH, 256, false)); if (only.includes('dish')) save(path.join(game, 'assets/food/dishes.webp'), await sheet('dish', DISH, 256, false, 8)); if (only.includes('farm')) save(path.join(game, 'assets/food/farm.webp'), await sheet('farm', FARM, 256, false, 8)); }
 } finally { await b.close(); server.close(); }
