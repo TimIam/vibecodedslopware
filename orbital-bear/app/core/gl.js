@@ -44,9 +44,9 @@ export const QUAD_VERT = `attribute vec2 aPos; varying vec2 vUv; void main(){ vU
 
 // Busts are 1.78 art-heights wide and stand on the bottom edge. Fit the shoulders in, whatever
 // shape the OBS source is; Close is allowed to crop them.
-export function bustView(frame, w, h) {
+export function bustView({ frame, room }, w, h) {
   const a = w / h;
-  return frame === 2 ? { h: Math.max(0.92, 0.95 / a), bottom: 0.86, a, px: h } : { h: Math.max(frame === 0 ? 1.62 : 1.34, 1.74 / a), bottom: 1, a, px: h };
+  return frame === 2 ? { h: Math.max(1.04, 0.95 / a) * room, bottom: 0.9, a, px: h } : { h: Math.max(frame === 0 ? 1.62 : 1.34, 1.74 / a) * room, bottom: 1, a, px: h };
 }
 // Shared by the bust shaders: whole-body motion, and the glass bowl with its gold sun visor.
 export const BUST_GLSL = `
@@ -105,7 +105,7 @@ export function bustPoint(p, view, A, [x, y], w, h) {
 }
 // Where a hat goes on a bust: on his head, or on top of the glass. seat: the spot between his ears, in art heights.
 export function bustCrown(p, w, h, { A, neck, seat, half, depth, dome, domeR, k }) {
-  const view = bustView(p.frame, w, h), yaw = p.yaw * k, pitch = p.pitch * k, c = Math.cos(p.roll * k), s = Math.sin(p.roll * k);
+  const view = bustView(p, w, h), yaw = p.yaw * k, pitch = p.pitch * k, c = Math.cos(p.roll * k), s = Math.sin(p.roll * k);
   const head = (x) => { const rx = x - neck[0], ry = seat[1] - neck[1]; return bustPoint(p, view, A, [neck[0] + (c * rx - s * ry) * (1 + p.pop) + yaw * depth[0], neck[1] + (s * rx + c * ry) * (1 + p.pop) + pitch * depth[1]], w, h); };
   const glass = (x) => bustPoint(p, view, A, [x, dome[1] - domeR * 0.9], w, h);
   return mixCrown(between(head(seat[0] - half), head(seat[0] + half), { yaw, pitch }), between(glass(dome[0] - domeR * 0.44), glass(dome[0] + domeR * 0.44)), Math.max(p.helmet, p.afk));

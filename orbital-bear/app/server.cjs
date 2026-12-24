@@ -6,7 +6,7 @@
 // It listens on this computer only, and refuses requests that come from other web sites.
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 
-const VERSION = '2.2.0', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
+const VERSION = '2.2.1', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.task': 'application/octet-stream' };
 const PUBLIC = /^(index\.html|overlay\.html|studio\.(js|css)|(core|models|art|vendor)\/[\w./-]+)$/;
 const ACTIONS = new Set(['happy', 'angry', 'shocked', 'sad', 'smug', 'none', 'helmet', 'afk', 'shades', 'recenter', 'next',
@@ -23,7 +23,8 @@ const clients = new Set(); // { res, as: 'overlay' | 'studio', id }
 let lead = null, state = null, nextId = 1;
 const send = (c, event, data) => { try { c.res.write(`event: ${event}\ndata: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`); } catch {} };
 const all = (as, event, data) => { for (const c of clients) if (!as || c.as === as) send(c, event, data); };
-const status = () => ({ overlays: [...clients].filter((c) => c.as === 'overlay').length, lead });
+// view: the shape of the newest OBS source. old: overlays still running an earlier version's page.
+const status = () => { const o = [...clients].filter((c) => c.as === 'overlay'); return { overlays: o.length, old: o.filter((c) => c.v !== VERSION).length, view: o.filter((c) => c.view).pop()?.view ?? null, lead }; };
 function select(id) { model = id; fs.writeFile(SAVE, id, () => {}); all(null, 'model', { id }); }
 
 function body(req, limit) {
@@ -63,7 +64,8 @@ async function handle(req, res) {
 
   if (p === '/api/hello') return reply(res, 200, JSON.stringify({ app: 'orbital-bear', version: VERSION, model, models: MODELS, ...status() }), 'application/json');
   if (p === '/api/events') {
-    const c = { res, as: url.searchParams.get('as') === 'studio' ? 'studio' : 'overlay', id: nextId++ };
+    const c = { res, as: url.searchParams.get('as') === 'studio' ? 'studio' : 'overlay', id: nextId++, v: url.searchParams.get('v'), view: null };
+    const [w, h] = ['w', 'h'].map((k) => Number(url.searchParams.get(k))); if (w >= 16 && h >= 16 && w <= 16384 && h <= 16384) c.view = [w, h];
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
     clients.add(c); if (c.as === 'studio') lead = c.id; // the newest studio window drives
     send(c, 'hello', { id: c.id, model, version: VERSION });

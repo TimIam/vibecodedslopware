@@ -40,10 +40,10 @@ export async function create(canvas) {
     render(p, w, h) {
       gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       const k = 1 - 0.35 * Math.max(p.helmet, p.afk); // the glass leaves his ears less room
-      prog.set({ ...bustUniforms(p, bustView(p.frame, w, h)), ...frames(p), uYaw: p.yaw * k, uPitch: p.pitch * k, uRoll: p.roll * k, uEarL: [p.ears[0].x, p.ears[0].y], uEarR: [p.ears[1].x, p.ears[1].y] });
+      prog.set({ ...bustUniforms(p, bustView(p, w, h)), ...frames(p), uYaw: p.yaw * k, uPitch: p.pitch * k, uRoll: p.roll * k, uEarL: [p.ears[0].x, p.ears[0].y], uEarR: [p.ears[1].x, p.ears[1].y] });
       draw();
     },
-    anchor: (p, w, h) => bustAnchor(p, bustView(p.frame, w, h), A, [0.5, 0.32], 0.36),
+    anchor: (p, w, h) => bustAnchor(p, bustView(p, w, h), A, [0.5, 0.32], 0.36),
     crown: (p, w, h) => bustCrown(p, w, h, { A, neck: RIG.uNeck, seat: pt(0.5, 0.085), half: 0.17, depth: [0.045, 0.03], dome: RIG.uDome, domeR: RIG.uDomeR, k: 1 - 0.35 * Math.max(p.helmet, p.afk) }),
     dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
