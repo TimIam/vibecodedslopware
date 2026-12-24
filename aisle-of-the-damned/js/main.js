@@ -13,6 +13,8 @@ import * as D from './data.js';
 import * as Shop from './shop.js';
 import { ECON, hireFee, rentPerDay, wagesPerDay, PROPERTY } from './economy.js';
 import * as ShopView from './shop-view.js';
+import * as YardView from './yard-view.js';      // the yard behind your building (js/yard.js: its rules)
+import { backDoor } from './yard.js';
 import * as Bag from './bag.js';
 import * as Cart from './cart.js';
 import * as Corpse from './corpse.js';
@@ -99,8 +101,9 @@ const CAM_DIR = RIG.dir;
 // (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
 // (housesOf: is this spot clear of them by a hand's breadth?; .wide: by a head's)
 const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) { const boxes = (zone.boxes || []).filter(b => !b.low); houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.2, { boxes })); f.wide = outdoorSurface([], 1e5, 1e5, 0.32, { boxes }); } return f; };
+const inOpen = () => G.mode === 'field' || G.mode === 'town' || (G.mode === 'yard' && !!G.yard), solidZone = () => (G.mode === 'town' ? CITY : G.mode === 'yard' ? G.yard.zone : G.zone);      // the yard's own house is a building like any other
 RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
-  const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && (G.mode === 'field' || G.mode === 'town') ? housesOf(G.mode === 'town' ? CITY : G.zone) : null;
+  const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && inOpen() ? housesOf(solidZone()) : null;
   if (!cave && !out) return 1;
   if (out && out.clearLine(x0, z0, x1, z1)) return 1;
   const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / (out ? 0.1 : 0.3)));
@@ -118,15 +121,15 @@ RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
 };
 RIG.inside = (x, y, z) => {
   if (G.mode === 'dungeon' && G.floor?.cave) { const solid = env.S.cave?.solid; return Cave.rockAt(G.floor, x, z) < 0.1 || Cave.ceilingAt(G.floor, x, z) - 0.2 < y || (!!solid && touches(solid, x, y, z)); }
-  return (G.mode === 'field' || G.mode === 'town') && y < HOUSE_H && !housesOf(G.mode === 'town' ? CITY : G.zone)(x, z);
+  return inOpen() && y < HOUSE_H && !housesOf(solidZone())(x, z);
 };
 RIG.off = (x, y, z) => {
   if (G.mode === 'dungeon') { const solid = G.floor?.cave && env.S.cave?.solid; return solid ? wayOff(solid, x, y, z, Cave.gradient(G.floor, G.floor.rock, x, z)) : null; }
-  const out = (G.mode === 'field' || G.mode === 'town') && housesOf(G.mode === 'town' ? CITY : G.zone).wide; if (!out || out(x, z)) return null;
+  const out = inOpen() && housesOf(solidZone()).wide; if (!out || out(x, z)) return null;
   for (let t = 0.1; t <= 0.6; t += 0.05) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, dx = Math.sin(a) * t, dz = Math.cos(a) * t; if (out(x + dx, z + dz)) return [dx, dz]; }      // (in town one can stand with his nose on a house)
   return null;
 };
-RIG.ground = (x, z) => (G.mode === 'field' || G.mode === 'town' ? env.heightAt?.(x, z) || 0 : 0);
+RIG.ground = (x, z) => (inOpen() ? env.heightAt?.(x, z) || 0 : 0);
 const inPlace = () => RIG.lens !== 'classic';      // seen from the ground, not from above
 /** Is this point behind a wall, seen from the camera? (Only from the ground: from above the rock is cut away.) */
 const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y, z, true) < 0.97;
@@ -285,7 +288,7 @@ function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
 const havenMaterial = new THREE.MeshBasicMaterial({ color: 0x71ffd4, transparent: true, opacity: .7, depthWrite: false });
 function ensureZone(entering = false) {
-  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + '.' + (G.floor?.rev || 0) + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
+  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + '.' + (G.floor?.rev || 0) + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + (G.mode === 'shop' ? 'd' + Object.values(backDoor(G.shop) || {}).join() : '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
   if (G.mode === zoneMode && G.world === ensureZone.world && key === zoneKey) {
     if (G.mode === 'town') syncHouses();
     // Online, G.start awaits a save after entering the world, so the frame loop can build the zone before join()
@@ -304,6 +307,7 @@ function ensureZone(entering = false) {
   else if (G.mode === 'dungeon' || G.mode === 'duel') buildDungeon(G.floor);
   else if (G.mode === 'shop') buildShopRoom(G.shop, true);
   else if (G.mode === 'visit') buildShopRoom(G.visit.shop, false);
+  else if (G.mode === 'yard') YardView.buildYard({ zone, env, plan: G.yard, G });
   else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, day: daylight(), room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
@@ -438,6 +442,7 @@ function syncEntities(dt) {
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
+  if (G.mode === 'yard') YardView.yardTick(dt, { classic: !inPlace(), night: env.S?.dayNight ?? 0 });
   if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
   const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
 }
@@ -746,6 +751,7 @@ function zoneTitle() {
   if (G.mode === 'dungeon') return `${G.inst?.name} (dungeon, level ${G.inst?.level})`;
   if (G.mode === 'shop') return G.home && G.store?.id === G.home.id ? 'Your studio flat (the shop)' : 'Your store';
   if (G.mode === 'loft') return 'Your studio flat (upstairs)';
+  if (G.mode === 'yard') return 'Your yard';
   if (G.mode === 'visit') return `${G.visit?.name}'s shop`;
   if (G.mode === 'duel') return 'Duel arena (PvP rules)';
   return '';

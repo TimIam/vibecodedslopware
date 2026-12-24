@@ -730,6 +730,24 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     return { heightAt: ctx.heightAt };
   }
 
+  // ------------------------------------------------------------ the yard behind your building
+  // What stands round a yard is worked out in js/yard-view.js (backdrop: half, keep, props, roads, rects, houses); here it
+  // becomes an outdoor scene like any other: streamed ground, grass, sky, sun, weather and the clock.
+  function yard(b) {
+    const make = () => tiles.context(groundKey() + ':yard:' + b.id, () => {
+      const T = tuned({ ...(b.theme === 'town' ? TOWN_THEME : THEMES[b.theme] || THEMES.farm), ...b.look });
+      const spec = { half: b.half, theme: T, seed: b.seed, roads: b.roads, ponds: [], bays: [], plaza: null, camps: [], rows: [], border: T.border, relief: { amp: 0.5 }, flat: [], patches: b.patches.map(p => ({ color: T.path, ...p })), rects: b.rects.map(q => ({ color: T.path, ...q })), bare: [] };
+      spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
+      return makeCtx({ T, spec, seed: b.seed, free: occupancy(b.keep), vital: null, decor: [], props: b.props.map(p => ({ ...p })), roads: [], extraTrees: false });
+    });
+    const ctx = make(), T = ctx.T;
+    setLook(T, true); S.clock = T.tod ? null : -1;
+    S.remake = make; showCtx(ctx, 'yard');
+    for (const h of b.houses) put(landmarkModel(h, b.houses), h.x, h.z, h.rot, h.s || 1, Math.max(0, ctx.heightAt(h.x, h.z)) - 0.05);
+    atmosphere(T, b.pools || []);
+    return { heightAt: ctx.heightAt, theme: T };
+  }
+
   // ------------------------------------------------------------ a dungeon instance
   // (js/cave-view.js draws it; the dungeon's own look is js/dungeons/<id>-view.js, fetched the first time it is needed)
   function dungeon(floor, dungeonId) {
@@ -941,7 +959,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render, prepareTerrain, tiles, groundReady,
+    begin, field, town, yard, dungeon, render, prepareTerrain, tiles, groundReady,
     heightAt: (x, z) => tiles.heightAt(x, z),
     // The settings (js/ui-gfx.js) use applyGfx. setQuality(name) puts a preset on by hand (the debug menu, tools) and
     // holds it: Auto keeps its hands off until the player chooses something in the settings.
