@@ -1,16 +1,20 @@
 // Physics. SI units, double precision, planar (the Galilean orbits are within half a degree of one plane).
 // The ship feels Jupiter and all four moons at once; its state is kept relative to the body it is nearest, so a landing keeps micrometre precision.
+import { skyAt, julian } from "./sky.js";
 export const G0 = 9.80665, DAY = 86400, AU_NOTE = "Values: JPL SSD / NASA fact sheets";
 export const JUP = { name: "Jupiter", mu: 1.26686534e17, R: 7.1492e7, spin: 2 * Math.PI / 35729.7 };
 const moon = (id, name, mu, R, periodDays, th0, extra) => { const n = 2 * Math.PI / (periodDays * DAY), a = Math.cbrt((JUP.mu + mu) / (n * n)); return { id, name, mu, R, n, a, th0, g: mu / (R * R), soi: a * (mu / JUP.mu) ** 0.4, period: periodDays * DAY, ...extra }; };
-// Phases obey the Laplace relation: Io - 3 Europa + 2 Ganymede = 180 degrees, so the three never line up on one side.
-const PH = { eu: 1.1, ga: 4.0 };
+// Starting phases are the real ones for the date (setEpoch below). They obey the Laplace relation: Io - 3 Europa + 2 Ganymede = 180 degrees.
 export const MOONS = [
-  moon(0, "Io", 5.959916e12, 1.8216e6, 1.769137786, 3 * PH.eu - 2 * PH.ga + Math.PI, { dose: 36 }),
-  moon(1, "Europa", 3.202739e12, 1.5608e6, 3.551181041, PH.eu, { dose: 5.4 }),
-  moon(2, "Ganymede", 9.887834e12, 2.6341e6, 7.15455296, PH.ga, { dose: 0.08 }),
-  moon(3, "Callisto", 7.179289e12, 2.4103e6, 16.6890184, 0.4, { dose: 1e-4 }),
+  moon(0, "Io", 5.959916e12, 1.8216e6, 1.769137786, 0, { dose: 36 }),
+  moon(1, "Europa", 3.202739e12, 1.5608e6, 3.551181041, 0, { dose: 5.4 }),
+  moon(2, "Ganymede", 9.887834e12, 2.6341e6, 7.15455296, 0, { dose: 0.08 }),
+  moon(3, "Callisto", 7.179289e12, 2.4103e6, 16.6890184, 0, { dose: 1e-4 }),
 ];
+export const SUN = 2.2; // the game keeps its Sun in this direction; the real sky is turned to match
+export const EPOCH = { year: 0 };
+export function setEpoch(year) { if (EPOCH.year === year) return; Object.assign(EPOCH, skyAt(julian(year, 1, 7), SUN), { year }); MOONS.forEach((m, k) => { m.th0 = ((EPOCH.moons[k] % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); }); }
+setEpoch(2210);
 export const moonAngle = (k, t) => MOONS[k].th0 + MOONS[k].n * t;
 export function moonPos(k, t) { const m = MOONS[k], a = m.th0 + m.n * t; return [m.a * Math.cos(a), m.a * Math.sin(a)]; }
 export function moonVel(k, t) { const m = MOONS[k], a = m.th0 + m.n * t, v = m.a * m.n; return [-v * Math.sin(a), v * Math.cos(a)]; }

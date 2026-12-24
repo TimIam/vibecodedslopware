@@ -88,3 +88,6 @@ kbd{font:inherit;font-size:12px;opacity:.7;margin-left:5px}
 @media (max-height:620px) and (min-width:700px){#stick{bottom:62px;left:calc(50% - 40px)}#keys{left:auto;width:300px;justify-content:flex-end}#pad{bottom:170px}#mapBox{width:130px;top:8px;right:8px}#mapBox canvas{height:88px}#now{width:44%;top:8px}#bars{top:8px;right:146px}#touch{bottom:8px}#log{top:104px;width:36%}#book header{display:none}#book footer{padding:7px 14px;gap:6px}#book.title .scroll{padding:4px 22px}#book.title h1{font-size:38px;margin:2px 0}#book.title .strip{display:none}#book.title .menu{display:grid;grid-template-columns:auto auto;margin-top:10px}#book.title .menu .btn{min-width:230px}}
 @media (hover:hover) and (min-width:901px){#touch{display:none!important}}
 @media (prefers-reduced-motion:reduce){.alarm{animation:none;border-color:var(--bad)}}
+/* In the pilot's seat the cockpit displays carry the dial, map and gauges. Look away from them and these come back. */
+#stick,#mapBox,#bars{transition:opacity .25s}@media (min-width:900px) and (min-height:621px){#hud.seat #stick,#hud.seat #mapBox:not(.big),#hud.seat #bars{opacity:0;pointer-events:none}#hud.seat #mapBox:not(.big) canvas{pointer-events:none}}
+#dcam{position:absolute;right:14px;bottom:30px}

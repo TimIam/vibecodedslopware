@@ -1,5 +1,5 @@
 // The company, the calendar and the cargo. Money is in thousands of scudi, cargo in tonnes, time in seconds from the start of a generation.
-import { DAY, MOONS, rng, clamp, wrap, moonAngle, radiation } from "./phys.js";
+import { DAY, MOONS, rng, clamp, wrap, moonAngle, radiation, setEpoch } from "./phys.js";
 import { PARK } from "./nav.js";
 export const SHIPS = {
   starling: { id: "starling", name: "Starling", kind: "Light tender", dry: 13000, propMax: 34000, hold: 14000, thrust: 300e3, ve: 8830, rcs: 0.22, price: 0, blurb: "One nuclear thermal engine, four legs, no manners. Every tender family starts with one." },
@@ -37,7 +37,7 @@ export const ARRIVE = 16 * DAY, LEAVE = 46 * DAY, FROM = { propellant: [1, 2, 3]
 export const callOf = (gen) => { const c = CALLS[Math.min(gen, 2)]; return gen < 3 ? c : { ...c, year: 2210 + 22 * gen, pilot: ["Benedetto", "Livia", "Cosima", "Vincenzo", "Celeste"][(gen - 3) % 5] + " Sagredo" }; };
 
 export function newGame() { return start({ v: 1, gen: 0, money: 260, up: {}, ship: "starling", lost: 0, legacy: [], pop: [900, 6200, 41000, 5300], best: {}, seed: (Math.random() * 1e9) | 0 }); }
-export function start(g) { const c = callOf(g.gen); Object.assign(g, { t: 0.4 * DAY, at: 2, prop: 0, hull: 100, dose: 0, hold: [], sent: { propellant: 0, metals: 0, livestock: 0, crew: 0 }, given: { uranium: { 0: 0, 1: 0, 2: 0, 3: 0 }, amenities: { 0: 0, 1: 0, 2: 0, 3: 0 } }, aboard: { uranium: { ...c.down.uranium }, amenities: { ...c.down.amenities } }, taken: {}, trips: 0, earned: 0, diary: [], phase: "ops" }); g.weather = makeWeather(g.seed + g.gen * 977); return g; }
+export function start(g) { const c = callOf(g.gen); setEpoch(c.year); Object.assign(g, { t: 0.4 * DAY, at: 2, prop: 0, hull: 100, dose: 0, hold: [], sent: { propellant: 0, metals: 0, livestock: 0, crew: 0 }, given: { uranium: { 0: 0, 1: 0, 2: 0, 3: 0 }, amenities: { 0: 0, 1: 0, 2: 0, 3: 0 } }, aboard: { uranium: { ...c.down.uranium }, amenities: { ...c.down.amenities } }, taken: {}, trips: 0, earned: 0, diary: [], phase: "ops" }); g.weather = makeWeather(g.seed + g.gen * 977); return g; }
 export const spec = (g) => buildSpec(g.ship, g.up);
 export const transportHere = (g, t = g.t) => t > ARRIVE && t < LEAVE;
 
@@ -93,4 +93,4 @@ export function loseShip(g) { g.lost++; g.hold = []; g.ship = "starling"; g.hull
 export function score(g) { const c = callOf(g.gen), W = { propellant: 1, metals: 1, livestock: 1.2, crew: 0.8 }; let a = 0, w = 0; for (const k in c.out) { a += Math.min(1, g.sent[k] / c.out[k]) * W[k]; w += W[k]; } let d = 0, n = 0; const moons = [0, 1, 2, 3].map((m) => { let s = 0, q = 0; for (const k of ["uranium", "amenities"]) { const need = c.down[k][m] || 0; if (!need) continue; const f = Math.min(1, g.given[k][m] / need); s += f; q++; d += f; n++; } return q ? s / q : 1; }); return { out: a / w, down: d / n, moons, total: (a / w + d / n) / 2 }; }
 // Twenty-two years go by.
 export function nextGeneration(g, dive) { const s = score(g), rec = { gen: g.gen, year: callOf(g.gen).year, pilot: callOf(g.gen).pilot, out: s.out, down: s.down, total: s.total, bar: dive?.bar || 0, trips: g.trips, earned: Math.round(g.earned), lost: g.lost }; g.legacy.push(rec); g.pop = g.pop.map((p, i) => Math.round(p * (0.82 + s.moons[i] * 0.75 + s.total * 0.35))); const old = SHIPS[g.ship].price * 0.5; g.money = Math.round(old + g.money * 0.7 + 150 + s.total * 350 + (dive?.data || 0) * 0.6); g.gen++; g.ship = "starling"; g.lost = 0; return start(g); }
-export const save = (g) => { try { localStorage.setItem("legacy-of-galileo", JSON.stringify(g)); } catch {} }, load = () => { try { const g = JSON.parse(localStorage.getItem("legacy-of-galileo")); return g?.v === 1 ? g : null; } catch { return null; } }, wipe = () => { try { localStorage.removeItem("legacy-of-galileo"); } catch {} };
+export const save = (g) => { try { localStorage.setItem("legacy-of-galileo", JSON.stringify(g)); } catch {} }, load = () => { try { const g = JSON.parse(localStorage.getItem("legacy-of-galileo")); if (g?.v !== 1) return null; setEpoch(callOf(g.gen).year); return g; } catch { return null; } }, wipe = () => { try { localStorage.removeItem("legacy-of-galileo"); } catch {} };
