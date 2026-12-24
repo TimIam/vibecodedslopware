@@ -14,7 +14,7 @@ export const uTime = { value: 0 };
 export const uWind = { value: 1 };
 // people who ask their system for less motion get a breath of wind instead of a breeze
 const calmMq = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-const uCalm = { value: calmMq?.matches ? 0.12 : 1 };
+export const uCalm = { value: calmMq?.matches ? 0.12 : 1 };
 calmMq?.addEventListener?.('change', () => { uCalm.value = calmMq.matches ? 0.12 : 1; });
 
 // ---------------------------------------------------------------- see-through near the hero
