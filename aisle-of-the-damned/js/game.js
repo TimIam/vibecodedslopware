@@ -1678,12 +1678,16 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const r = Craft.gatherWith(G.char.prof, n.prof, n.tier, G.r, { mat: n.mat, bonusChance: G.char.race === 'tuskling' && (n.prof === 'herbalism' || n.kind === 'crop') ? 0.03 : 0 });
     if (!r.ok) { say(beyondYou(n, G.char.prof) || r.reason, 'warn'); return r; }
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
-    const kept = [];
-    for (const m of r.mats) { m.lootedBy = G.char.name; if (addToBag(m)) { kept.push(m); storyEvt({ type: 'gather', id: m.id, qty: m.qty }); } else { dropAt([m], G.hero.x, G.hero.z); say(`Your bag is full: ${m.name} is on the ground.`, 'warn'); } }      // claimed when it is picked up
+    const kept = [], got = r.mats.map(m => `${m.qty} ${m.name}`).join(', ');
+    for (const m of r.mats) {
+      m.lootedBy = G.char.name; const all = m.qty, fits = addToBag(m), n = fits ? all : all - m.qty;      // (addItem leaves in m what did not fit)
+      if (n) { kept.push(fits ? m : { ...m, qty: n }); storyEvt({ type: 'gather', id: m.id, qty: n }); }
+      if (!fits) { dropAt([m], G.hero.x, G.hero.z); say(`Your bag is full: ${m.name} is on the ground.`, 'warn'); }      // claimed when it is picked up
+    }
     queueClaim(kept);
     workXp('gather', W.TIER_LEVEL(n.tier));
     storyFind(n.prof);
-    say(`${didWhat(n)} ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}${r.skillUp ? ` (${n.prof} ${G.char.prof.secondary[n.prof]})` : ''}.`, 'loot');
+    say(`${didWhat(n)} ${got}${r.skillUp ? ` (${n.prof} ${G.char.prof.secondary[n.prof]})` : ''}.`, 'loot');
     return r;
   }
   // ---------- fishing (items.js "Fishing and Cooking"): cast by any water, wait, and reel in while the bite lasts
