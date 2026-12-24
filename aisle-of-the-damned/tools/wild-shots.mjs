@@ -34,25 +34,28 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?seed=4242&frozen&notutorial&offline&gfx=${opt('gfx', 'soft')}`;
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
-const errors = [], scene = opt('scene', 'fell'); setTimeout(() => { console.log('stopped: out of time'); browser.close().finally(() => process.exit(2)); }, 1000 * opt('stop', 180));
+const errors = [], scene = opt('scene', 'fell'); setTimeout(() => { console.log('stopped: out of time', errors.slice(0, 6).join('\n')); browser.close().finally(() => process.exit(2)); }, 1000 * opt('stop', 180));
 let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (more ? '  ' + more : '')); };
 try {
   const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
-  await page.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' }));
-  page.on('pageerror', e => errors.push(String(e.message || e)));
-  page.on('console', m => { if (/wild model|stump model|shader|WebGL/i.test(m.text()) && m.type() !== 'log') errors.push(m.text().slice(0, 300)); });
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'doNotTrack', { value: '1' }); window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 1200); });      // the script asks for its own pictures: a slow machine need not draw the rest
+  page.on('pageerror', e => { errors.push(String(e.stack || e).slice(0, 700)); console.log('page error', errors.at(-1)); });
+  page.on('console', m => { if (/wild model|stump model|Shader Error|INVALID_/.test(m.text())) errors.push(m.text().slice(0, 300)); });
   page.setDefaultTimeout(0);
   const ev = (fn, a) => page.evaluate(fn, a);
-  const shot = async name => { await ev(() => window.__ad.render()); await page.screenshot({ path: path.join(shots, name + '.png') }); console.log('shot', name); };
+  const shot = async name => { await ev(() => window.__ad.render()); await page.screenshot({ path: path.join(shots, name + '.png') }); console.log('shot', name, Math.round(performance.now() / 1000) + ' s'); };
   await page.goto(url, { waitUntil: 'load', timeout: 0 });
-  await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 0 });
-  await ev(() => window.__ad.newChar({ name: 'Woody', race: 'tuskling', cls: 'meatshield', ruleset: 'pve' }));
-  await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 0 });
+  await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 0, polling: 250 });
+  console.log('loaded after', Math.round(performance.now() / 1000), 's');
+  await ev(() => window.__ad.newChar({ name: 'Woody', race: 'tuskling', cls: 'bouncer', ruleset: 'pve' }));
+  await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 0, polling: 250 });
+  console.log('in a field after', Math.round(performance.now() / 1000), 's');
   const go = zone => ev(z => { const A = window.__ad; A.closeModals(); A.teleport('field', { zone: z }); A.closeModals(); for (const e of A.G.world.ents) if (e.kind === 'monster') e.despawn = true; A.freeze(true); }, zone);
   // stand by the nth node of a kind that has a neighbour (its stand)
   const by = (kind, tier = 0, nth = 0) => ev(([kind, tier, nth]) => { const A = window.__ad, G = A.G, n = G.zone.nodes.filter(x => x.kind === kind && G.nodeReady(x) && (!tier || x.tier === tier)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[nth]; for (const e of G.world.ents) if (e.kind === 'monster') e.despawn = true; A.teleport({ x: n.x + 1.3, z: n.z + 0.9 }); G.hero.face = Math.atan2(-1.3, -0.9); A.step(100); A.render(); return { id: n.id, mat: n.mat, name: n.name, near: G.nearest()?.id }; }, [kind, tier, nth]);
-  const step = ms => ev(ms => { const A = window.__ad; for (let t = 0; t < ms; t += 50) { for (const e of A.G.world.ents) if (e.kind === 'monster') e.despawn = true; A.step(50); } }, ms);
+  // the rules run in full, and the picture catches up in a few frames
+  const step = ms => ev(ms => { const A = window.__ad; for (const e of A.G.world.ents) if (e.kind === 'monster') e.despawn = true; for (let t = 0; t < ms - 60; t += 1000 / 60) { A.G.step(1 / 60); A.wild?.sync(1 / 60, 48); } for (let k = 0; k < 4; k++) A.step(17); }, ms);
   const clock = c => ev(c => { window.__ad.env.S.clock = c; }, c);
   if (scene === 'perf') {
     for (const zone of [opt('zone', 'middling_wood')]) {
@@ -67,6 +70,8 @@ try {
   } else {
     await go(scene === 'zones' ? opt('zone', 'wilted_orchard') : 'furrowfield'); await clock(scene === 'night' ? 0.95 : 0.4); let n;
     await ev(() => { window.__ad.G.learnSecondary('farming'); });
+    // what the model of a node shows: { all, fruit, stump }
+    const seen = id => ev(id => { const A = window.__ad, w = A.wild.live.get(A.G.zone.nodes.find(x => x.id === id)); return { all: w.o.visible, fruit: w.o.userData.fruit?.visible, stump: !!w.stump?.visible }; }, id);
     const bag = m => ev(m => window.__ad.G.counts()[m] || 0, m);
     if (scene === 'fell') {
       n = await by('tree'); await page.waitForTimeout(1500);
@@ -74,11 +79,12 @@ try {
       await ev(() => { window.__ad.G.learnSecondary('lumberjacking'); }); await shot('01-tree');
       await page.keyboard.press('e'); await step(1150); check('E starts to fell', await ev(() => window.__ad.G.hero.chopping?.swing === 2)); await shot('02-felling');
       await step(1450); check('the tree is down and the wood is in the bag', await bag(n.mat) > 0 && await ev(() => !window.__ad.G.hero.chopping), n.mat);
-      await step(700); await shot('03-falls'); await step(3000); await shot('04-stump');
+      await step(850); await shot('03-falls'); await step(3000); let v = await seen(n.id); check('a stump is left', !v.all && v.stump); await ev(() => { window.__ad.G.hero.x += 2.5; }); await shot('04-stump');
+      await ev(() => { window.__ad.G.time += 60; }); await step(100); v = await seen(n.id); check('and it grows back', v.all && !v.stump);
       n = await by('tree', 0, 3); await page.keyboard.press('e'); await step(600); await page.keyboard.press('Escape'); check('Escape stops it', await ev(id => !window.__ad.G.hero.chopping && window.__ad.G.nodeReady(window.__ad.G.zone.nodes.find(x => x.id === id)), n.id));
     } else if (scene === 'pick') {
-      n = await by('crop'); await page.waitForTimeout(1500); await shot('05-crop'); await page.keyboard.press('e'); await step(100); check('one act digs up a crop', await bag(n.mat) > 0, n.name);
-      n = await by('fruit'); await page.waitForTimeout(800); await shot('07-fruit'); await page.keyboard.press('e'); await step(100); check('one act picks a fruit tree', await bag(n.mat) > 0, n.name); await step(700); await shot('08-fruit-picked');
+      n = await by('crop'); await page.waitForTimeout(1500); await shot('05-crop'); await page.keyboard.press('e'); await step(100); check('one act digs up a crop', await bag(n.mat) > 0 && !(await seen(n.id)).all, n.name);
+      n = await by('fruit'); await page.waitForTimeout(800); await shot('07-fruit'); await page.keyboard.press('e'); await step(100); { const v = await seen(n.id); check('one act picks a fruit tree, which stays and is bare', await bag(n.mat) > 0 && v.all && v.fruit === false, n.name); } await step(700); await shot('08-fruit-picked');
     } else if (scene === 'night') { await by('tree', 0, 6); await page.waitForTimeout(1500); await shot('09-tree-night'); await by('crop', 0, 4); await shot('10-crop-night'); }
     else if (scene === 'third') {
       await ev(() => { const A = window.__ad, G = A.G, n = G.zone.nodes.filter(x => x.kind === 'tree')[8]; A.teleport({ x: n.x - 0.9, z: n.z - 1.3 }); A.render(); }); await page.waitForTimeout(1500); await shot('12-behind-the-crown');
@@ -89,5 +95,5 @@ try {
   }
 } catch (e) { bad++; console.error(e); }
 if (errors.length) { bad++; console.log('page errors:', [...new Set(errors)].slice(0, 6).join('\n')); }
-await browser.close(); server.close();
+await Promise.race([browser.close(), new Promise(r => setTimeout(r, 5000))]);
 process.exit(bad ? 1 : 0);

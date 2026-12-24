@@ -87,7 +87,11 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     const up = G.nodeReady(n), h = G.hero;
     if (up !== w.ready) {
       w.ready = up;
-      if (!up && n.kind === 'tree') { w.t = 0; w.dir = Math.atan2(n.x - h.x, n.z - h.z); if (w.stump) w.stump.visible = false; if (!w.o.userData.fell) { stump(n, w); w.stump.visible = true; } }      // (the real tree falls off a stump of its own) else { w.t = 1e9; show(n, w); }
+      if (!up && n.kind === 'tree') {      // the real tree falls off a stump of its own
+        w.t = 0; w.dir = Math.atan2(n.x - h.x, n.z - h.z);
+        if (w.stump) w.stump.visible = false;
+        if (!w.o.userData.fell) { stump(n, w); w.stump.visible = true; }
+      } else { w.t = 1e9; show(n, w); }
     }
     if (n.kind !== 'tree') return;
     if (w.t < 2 * fallSecs) {
