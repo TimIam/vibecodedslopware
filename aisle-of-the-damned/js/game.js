@@ -2158,12 +2158,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.property = {
     view: id => { const p = City.plotById(id), pr = P(id); return p && pr ? Prop.describe(p, pr) : null; },
     buy: id => { const pr = P(id), fromStudio = !!G.home && G.store?.id === G.home.id; return Net.buyProperty(pr, propCtx()).then(async r => { const d = await propDone(r, x => `You bought ${pr.name} for ${x.paid ?? x.cost ?? pr.sale_price}g.${G.store?.id === id ? ' Your store has moved in.' : ''}`); if (d?.ok && fromStudio && G.store?.id !== id) await G.property.setMode(id, 'owner'); return d; }); },     // a store in the studio moves to the building you buy
-    rent: id => { const pr = P(id); return Net.rentProperty(id, pr?.rent ?? null, propCtx()).then(r => propDone(r, () => `You rent ${pr.name} for ${pr.rent}g a shop day (the first day paid). Your store has moved in: press E at its door.`)); },
+    rent: id => { const pr = P(id); return Net.rentProperty(id, pr?.rent ?? null, propCtx()).then(r => propDone(r, () => `You rent ${pr.name} for ${pr.rent}g a day (the first day paid). Your store has moved in: press E at its door.`)); },
     sell: id => { const name = P(id)?.name; return Net.sellProperty(id, propCtx()).then(r => propDone(r, x => `Sold ${name} back to the city for ${x.refund ?? x.gain}g.`)); },
     listForSale: (id, price) => Net.listPropertyForSale(id, price == null ? null : Math.round(price), propCtx()).then(r => propDone(r, price == null ? 'Taken off the market.' : `Listed for sale at ${Math.round(price)}g.`)),
-    setMode: (id, mode, rent = null) => Net.setPropertyMode(id, mode, rent == null ? null : Math.round(rent), propCtx()).then(r => propDone(r, { owner: 'Your store has moved in.', empty: 'It stands empty now.', npc: 'A wandering merchant has moved in.', player_rent: `To let to players at ${rent ?? P(id)?.rent_day}g a day.` }[mode])),
+    setMode: (id, mode, rent = null) => Net.setPropertyMode(id, mode, rent == null ? null : Math.round(rent), propCtx()).then(r => propDone(r, x => ({ owner: 'Your store has moved in.', empty: 'It stands empty now.', npc: 'A wandering merchant has moved in.', player_rent: `For rent to players at ${x.property?.rent ?? rent}g a day.` })[mode])),
     moveHere: id => G.property.setMode(id, 'owner'),
-    giveNotice: id => Net.giveNotice(id, propCtx()).then(r => propDone(r, 'Notice given: your tenant is out after one shop day.')),
+    giveNotice: id => Net.giveNotice(id, propCtx()).then(r => propDone(r, 'Notice given: your tenant is out at their first rent day at least 24 hours from now.')),
     leave: () => Net.leaveProperty(propCtx()).then(r => propDone(r, 'You gave up the building. Your store is packed up until you rent or buy again.')),
     visit: async id => {
       let n = G.neighbors.find(x => x.plotId === id);

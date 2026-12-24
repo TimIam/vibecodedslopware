@@ -71,10 +71,10 @@ export function propJson(plot, row, meId = null) {
 export function describe(plot, prop) {
   const T = TIERS[plot.tier], mode = prop.mode;
   const who = prop.occupant === 'npc' ? prop.npc_name : prop.occupant_name;
-  const status = mode === 'city' ? (prop.occupant ? `Let by the city to ${who}` : 'The city: for sale or to let')
+  const status = mode === 'city' ? (prop.occupant ? `Owned by the city, rented to ${who}` : 'Owned by the city: for sale or for rent')
     : mode === 'owner' ? `${prop.owner_name}'s store`
-    : mode === 'npc' ? `Owned by ${prop.owner_name}, let to ${who} (NPC merchant)`
-    : mode === 'player_rent' ? (prop.occupant ? `Owned by ${prop.owner_name}, let to ${who}` : `To let by ${prop.owner_name}`)
+    : mode === 'npc' ? `Owned by ${prop.owner_name}, rented to ${who} (a merchant)`
+    : mode === 'player_rent' ? (prop.occupant ? `Owned by ${prop.owner_name}, rented to ${who}` : `For rent from ${prop.owner_name}`)
     : `Owned by ${prop.owner_name} (empty)`;
   return { ...prop, address: plot.address, tierLabel: T.label, status, occupantShown: who || null, cityRent: cityRentPerDay(plot.rentDay),
     tax: propertyTax(plot.price), npcRent: npcRentOf(plot.rentDay), sellBack: sellBackOf(plot.price), hasShop: !!prop.occupant };

@@ -221,7 +221,12 @@ export const _localBook = () => local();     // tests
 export const resetLocalProperty = () => { localBook = null; };
 // Who "me" is in a prop (owner_id / occupant_id): the server character, or 'me' with no backend.
 export const propertyMe = () => meKey();
-const mineOf = p => ({ ...p, mine: p.owner_id && p.owner_id === meKey() ? 'owner' : p.occupant_id && p.occupant_id === meKey() ? 'tenant' : null });
+// The server keeps rents a shop day and charges rent_per_day (dayMult of them) a real day; the client shows and asks for
+// real days, like the offline book.
+const perDay = p => p?.rent_per_day == null || p.per_day ? p : { ...p, per_day: true, rent: p.rent_per_day, asking_rent: p.asking_rent == null ? p.asking_rent : p.asking_rent * PROPERTY.dayMult };
+const shopRent = rent => rent != null && isOnline() ? Math.max(1, Math.round(rent / PROPERTY.dayMult)) : rent;
+const mineOf = q => mineIn(perDay(q));
+const mineIn = p => ({ ...p, mine: p.owner_id && p.owner_id === meKey() ? 'owner' : p.occupant_id && p.occupant_id === meKey() ? 'tenant' : null });
 // Every building of a city (null: every city) as the contract's props; null when the server could not be asked.
 export async function listProperties(city = null) {
   if (net && server && typeof net.listProperties === 'function') {
@@ -248,13 +253,20 @@ function trustPurse(gold) {
   const c = net._world().chars?.[charId]; if (c) c.gold = Math.max(0, Math.round(gold));
 }
 const cleanError = e => String(e || 'refused').replace(/^\d{3}\s*/, '');
+// An RPC's result as the client reads it: the server's store is the house (its fixtures and till), the client's is the
+// building it is in. When that is not the building of this RPC, G.refreshProperty, which always follows, brings it.
+function storeIn(data) {
+  const d = { ...data, ...(data?.property ? { property: perDay(data.property) } : {}) };
+  if (d.store && !d.store.tier) { if (d.property && d.property.occupant_id === charId) d.store = d.property; else delete d.store; }
+  return d;
+}
 // One property RPC. ctx: { gold, name, day } (the purse and the shop day; offline only). localFn plays it on the
 // client's own book when there is no backend. Returns { ok, reason?, gold?, property?, store?, ... }.
 async function propCall(fn, args, ctx, localFn) {
   if (net && charId && typeof net[fn] === 'function') {
     trustPurse(ctx.gold);
     const r = await rpc(fn, ...args);
-    return r.ok ? { ok: true, ...r.data } : { ok: false, reason: cleanError(r.error || r.skipped) };
+    return r.ok ? { ok: true, ...storeIn(r.data) } : { ok: false, reason: cleanError(r.error || r.skipped) };
   }
   const b = local(), who = Prop.whoOf(b, meKey(), ctx.name || 'You', ctx.gold ?? 0);
   const r = localFn(b, who);
@@ -275,8 +287,8 @@ export function buyProperty(prop, ctx = {}) {
 }
 export function sellProperty(id, ctx = {}) { const plot = P(id); return plot ? propCall('sellProperty', [id], ctx, (b, w) => Prop.sellToCity(b, plot, w)) : noPlot; }
 export function listPropertyForSale(id, price, ctx = {}) { const plot = P(id); return plot ? propCall('listPropertyForSale', [id, price ?? null], ctx, (b, w) => Prop.listForSale(b, plot, w, price ?? null)) : noPlot; }
-export function setPropertyMode(id, mode, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('setPropertyMode', [id, mode, rent], ctx, (b, w) => Prop.setMode(b, plot, w, mode, rent, ctx.now ?? Date.now(), meKey())) : noPlot; }
-export function rentProperty(id, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('rentProperty', [id, rent], ctx, (b, w) => Prop.rent(b, plot, w, ctx.now ?? Date.now(), meKey(), rent)) : noPlot; }
+export function setPropertyMode(id, mode, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('setPropertyMode', [id, mode, shopRent(rent)], ctx, (b, w) => Prop.setMode(b, plot, w, mode, rent, ctx.now ?? Date.now(), meKey())) : noPlot; }
+export function rentProperty(id, rent = null, ctx = {}) { const plot = P(id); return plot ? propCall('rentProperty', [id, shopRent(rent)], ctx, (b, w) => Prop.rent(b, plot, w, ctx.now ?? Date.now(), meKey(), rent)) : noPlot; }
 export function leaveProperty(ctx = {}) { return propCall('leaveProperty', [], ctx, (b, w) => Prop.leave(b, w)); }
 // Under the Floorboards: Auntie Brindle's corner stall, the first PROPERTY.starterDays real days paid.
 export function claimStarterStall(ctx = {}) {
