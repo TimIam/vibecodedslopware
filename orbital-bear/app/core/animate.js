@@ -23,7 +23,7 @@ export function createSpring(stiff, damp) {
 
 export function createAnimator(random = Math.random) {
   const target = { ...NEUTRAL, limbs: null };
-  const p = { ...NEUTRAL, limbs: null, t: 0, dt: 0, breath: 0, reaction: 'none', mix: 0, squash: 0, pop: 0, shake: 0,
+  const p = { ...NEUTRAL, limbs: null, t: 0, dt: 0, breath: 0, reaction: 'none', mix: 0, squash: 0, pop: 0, shake: 0, room: 1, // room: how far the stage has backed the camera off, feet staying where they are
     body: { roll: 0, x: 0, bob: 0, zoom: 1 }, ears: [{ x: 0, y: 0 }, { x: 0, y: 0 }] };
   const squash = createSpring(240, 15), pop = createSpring(300, 18);
   const ear = [0, 1].map(() => [createSpring(260, 12), createSpring(260, 12)]);
@@ -54,7 +54,7 @@ export function createAnimator(random = Math.random) {
       if (face.gazeX) w.gazeX += face.gazeX * m;
     }
     for (const key in RATE) if (key !== 'live') p[key] += (w[key] - p[key]) * k(RATE[key]);
-    p.frame = clamp(Math.round(target.frame), 0, 2); p.limbs = target.limbs;
+    p.frame = clamp(Math.round(target.frame), 0, 2); p.limbs = target.limbs; p.hat = target.hat; p.prop = target.prop; p.wear = target.wear; p.santa = target.santa;
     p.breath = Math.sin(t * 1.6);
     // the body trails the head, so a turn or a lean carries through the shoulders a beat later
     const follow = (key, to, r) => { p.body[key] += (to - p.body[key]) * k(r); };
@@ -70,5 +70,5 @@ export function createAnimator(random = Math.random) {
     return p;
   }
   return { pose: p, target, step, set: (s) => merge(target, s),
-    rest() { for (const k in NEUTRAL) if (!['helmet', 'afk', 'shades', 'frame'].includes(k)) target[k] = 0; target.limbs = null; } };
+    rest() { for (const k in NEUTRAL) if (!['helmet', 'afk', 'shades', 'frame', 'hat', 'prop', 'wear', 'santa'].includes(k)) target[k] = 0; target.limbs = null; } };
 }

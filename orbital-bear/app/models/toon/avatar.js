@@ -1,5 +1,5 @@
 // The bold cartoon bust. Same quad idea as the painted bear, but each reaction is a full drawn face.
-import { context, program, image, texture, bind, quad, QUAD_VERT, BUST_GLSL, bustView, bustUniforms, bustAnchor, afkTexture } from '../../core/gl.js';
+import { context, program, image, texture, bind, quad, QUAD_VERT, BUST_GLSL, bustView, bustUniforms, bustAnchor, bustCrown, afkTexture } from '../../core/gl.js';
 const ART = new URL('./art/', import.meta.url).href, A = 1280 / 720, pt = (x, y) => [x * A, y];
 const RIG = { uNose: pt(0.5, 0.417), uNeck: pt(0.5, 0.66), uRing: pt(0.5, 0.685), uRingRad: [0.44, 0.1], uDome: pt(0.5, 0.33), uDomeR: 0.573,
   uEyeL: pt(0.415, 0.3125), uEyeR: pt(0.584, 0.3125), uEyeRad: [0.11, 0.1], uMouthC: pt(0.5, 0.56), uMouthRad: [0.19, 0.13], uFaceC: pt(0.5, 0.4), uFaceRad: [0.36, 0.3], uEarLC: pt(0.3125, 0.13), uEarRC: pt(0.674, 0.13) };
@@ -44,11 +44,12 @@ export async function create(canvas) {
       [p.blinkL, p.blinkR].forEach((b, i) => { lid[i] = b > (lid[i] ? 0.45 : 0.6) ? 1 : 0; });
       const k = 1 - 0.3 * Math.max(p.helmet, p.afk), row = ROW[p.reaction] ?? 3;
       gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      prog.set({ ...bustUniforms(p, bustView(p.frame, w, h)), uYaw: p.yaw * k, uPitch: p.pitch * k, uRoll: p.roll * k, uTalk: level === 1 ? 1 : 0, uShout: level === 2 ? 1 : 0,
+      prog.set({ ...bustUniforms(p, bustView(p, w, h)), uYaw: p.yaw * k, uPitch: p.pitch * k, uRoll: p.roll * k, uTalk: level === 1 ? 1 : 0, uShout: level === 2 ? 1 : 0,
         uBlinkL: lid[0] * ok, uBlinkR: lid[1] * ok, uEx: [row, row, p.mix > 0.5 ? 1 : p.mix * 2], uEarL: [p.ears[0].x, p.ears[0].y], uEarR: [p.ears[1].x, p.ears[1].y] });
       draw();
     },
-    anchor: (p, w, h) => bustAnchor(p, bustView(p.frame, w, h), A, [0.5, 0.34], 0.4),
+    anchor: (p, w, h) => bustAnchor(p, bustView(p, w, h), A, [0.5, 0.34], 0.4),
+    crown: (p, w, h) => ({ ...bustCrown(p, w, h, { A, neck: RIG.uNeck, seat: pt(0.5, 0.085), half: 0.2, depth: [0.045, 0.03], dome: RIG.uDome, domeR: RIG.uDomeR, k: 1 - 0.3 * Math.max(p.helmet, p.afk) }), ink: '#2a180e' }),
     dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

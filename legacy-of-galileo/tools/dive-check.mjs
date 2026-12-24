@@ -1,0 +1,6 @@
+// Fly probes at each entry angle and upgrade: node tools/dive-check.mjs
+import { Dive } from "../js/dive.js";
+const fly = (o, cutBar = 8, steady = true) => { const d = new Dive(o); let real = 0; while (!d.over && real < 2000) { d.step(1 / 30); real += 1 / 30; if (d.phase === "entry" && d.v < 3000 && d.mach < 1.2) d.act(); else if (d.stage === 1 && d.t > d.tc + 20) d.act(); else if (d.stage === 2 && d.bar > cutBar) d.act(); if (steady) d.push = d.aim.map((a, i) => (a * 1.0 + d.aimV[i] * 0.6 > 3 ? -1 : a + d.aimV[i] * 0.6 < -3 ? 1 : 0)); } return { ...d.over, real: Math.round(real) }; };
+let bad = 0; const row = (n, r) => console.log(n.padEnd(26), (r.how || "none").padEnd(8), `${r.bar?.toFixed(1)} bar  ${Math.round(r.T)} K  ${Math.round(r.depth)} km  data ${r.data}  peak ${r.peak} g  ${Math.round(r.t / 60)} min, ${r.real}s played heat ${r.heat?.toFixed(2)}`);
+for (const g of [-4.5, -6, -7, -8.5, -10, -11, -12.5]) { const r = fly({ gamma: g }); row(`angle ${g}`, r); if (g <= -7 && g >= -10 && r.bar < 20) bad++; if ((g === -4.5 || g === -11 || g === -12.5) && r.bar > 5) bad++; }
+for (const [h, a] of [[0, 0], [1, 0], [1, 1], [2, 1], [2, 2]]) for (const c of [4, 25]) row(`hull ${h} dish ${a} cut ${c}`, fly({ hull: h, antenna: a }, c)); row("never cut", fly({}, 1e9)); row("hands off", fly({}, 8, false)); process.exitCode = bad ? 1 : 0;

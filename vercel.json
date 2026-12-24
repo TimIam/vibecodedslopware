@@ -46,7 +46,7 @@
       "permanent": true
     },
     {
-      "source": "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|Mac-1\\.[\\d.]+).zip",
+      "source": "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[012]\\.0|Mac-1\\.[\\d.]+).zip",
       "destination": "/orbital-bear/",
       "permanent": false
     },

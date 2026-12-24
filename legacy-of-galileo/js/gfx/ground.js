@@ -1,0 +1,41 @@
+// The moon we are at: an exact ray-traced sphere from orbit to touchdown, and real hills around the settlement.
+import * as THREE from "three"; import { LIGHT, NOISE } from "./planets.js"; import { rng } from "./kit.js";
+export const GROUND = /* glsl */`
+uniform samplerCube uMap;uniform sampler2D uTile;uniform mat3 uBody;uniform float uOff,uNight,uRelief,uBright;uniform vec2 uBlast;
+vec4 tileAt(vec2 p,float s,float a){float c=cos(a),d=sin(a);mat2 m=mat2(c,-d,d,c);vec4 t=texture2D(uTile,m*p/s);t.xy=t.xy*m;return t;}
+// p: metres east/north of the pad (x wrapped by the CPU so floats stay fine), r: metres to the eye
+vec3 ground(vec3 nb,vec2 p,float r,vec3 up,vec3 e,vec3 f,vec3 v,vec3 hill,out vec3 nn){
+ vec4 t=textureCube(uMap,nb);vec3 a=t.rgb*t.rgb;vec2 g=vec2(0.);float br=0.,w=0.;
+ vec4 q;q=tileAt(p,65536.,.0);g+=q.xy*.085*uRelief;br+=(q.a-.5)*.55;q=tileAt(p,16384.,1.1);float k=smoothstep(900000.,120000.,r);g+=q.xy*.085*k*uRelief;br+=(q.a-.5)*.5*k;
+ q=tileAt(p,4096.,2.3);k=smoothstep(260000.,30000.,r);g+=q.xy*.075*k*uRelief;br+=(q.a-.5)*.4*k;q=tileAt(p,1024.,.7);k=smoothstep(60000.,7000.,r);g+=q.xy*.06*k;br+=(q.a-.5)*.34*k;
+ q=tileAt(p,256.,1.9);k=smoothstep(15000.,1800.,r);g+=q.xy*.05*k;br+=(q.a-.5)*.30*k;q=tileAt(p,64.,.3);k=smoothstep(3500.,400.,r);g+=q.xy*.045*k;br+=(q.a-.5)*.26*k;q=tileAt(p,8.,2.7);k=smoothstep(500.,40.,r);g+=q.xy*.035*k;br+=(q.a-.5)*.22*k;
+ nn=normalize(hill-e*g.x-f*g.y);a*=max(.25,1.+br*uBright);return a;}`;
+const shared = (o) => ({ uMap: { value: null }, uTile: { value: null }, uBody: { value: new THREE.Matrix3() }, uOff: { value: 0 }, uNight: { value: 0 }, uRelief: { value: 1 }, uBright: { value: 1 }, uBlast: { value: new THREE.Vector2() }, ...o });
+export class Ground {
+  constructor(light) {
+    this.u = shared({ ...light, uR: { value: 1 }, uH: { value: 1 }, uCam: { value: new THREE.Matrix4() }, uTan: { value: new THREE.Vector2() }, uShift: { value: new THREE.Vector2() } });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: "varying vec2 q;void main(){q=position.xy;gl_Position=vec4(position.xy,0.,1.);}",
+      fragmentShader: `precision highp float;varying vec2 q;uniform float uR,uH;uniform mat4 uCam;uniform vec2 uTan;uniform vec2 uShift;${LIGHT}${GROUND}
+      void main(){vec3 d=normalize((uCam*vec4((q+uShift)*uTan,-1.,0.)).xyz);float C=uR+uH,b=C*d.y,c=uH*(2.*uR+uH),D=b*b-c;float px=max(fwidth(D),1e-6);if(b>=0.||D<-px)discard;float s=sqrt(max(D,0.)),t=c/(-b+s);vec3 p=t*d,n=normalize(vec3(p.x/C,1.+p.y/C,p.z/C));
+       vec3 e=normalize(vec3(n.y,-n.x,0.)),f=normalize(cross(n,e));vec2 m=vec2(atan(p.x,C+p.y)*uR+uOff,-asin(clamp(n.z,-1.,1.))*uR);vec3 nn;vec3 a=ground(uBody*n,m,t,n,e,f,-d,n,nn);vec3 c3=shine(a,nn,-d,n);
+       gl_FragColor=vec4(c3,smoothstep(-px,px,D));}` }));
+    this.quad.frustumCulled = false; this.quad.renderOrder = -5;
+  }
+}
+// Hills. Flat at the pad, gentle along the approach, mountains to the sides.
+const AMP = [2600, 420, 700, 560], SHAPE = [1, 0, 0.35, 0.2];
+export function makeTerrain(k, u, light, R) {
+  const r = rng(k * 77 + 5), P = new Uint16Array(512).map((_, i) => i & 255), perm = [...Array(256).keys()].sort(() => r() - 0.5); for (let i = 0; i < 512; i++) P[i] = perm[i & 255]; const G = Array.from({ length: 256 }, () => { const a = r() * 6.283; return [Math.cos(a), Math.sin(a)]; });
+  const pn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * f * (f * (f * 6 - 15) + 10), v = g * g * g * (g * (g * 6 - 15) + 10), d = (a, b) => { const q = G[P[P[(i + a) & 255] + ((j + b) & 255)]]; return q[0] * (f - a) + q[1] * (g - b); }; return ((d(0, 0) * (1 - u) + d(1, 0) * u) * (1 - v) + (d(0, 1) * (1 - u) + d(1, 1) * u) * v) * 1.5; };
+  const fb = (x, y, n) => { let a = 0.5, s = 0; for (let i = 0; i < n; i++) { s += a * pn(x, y); x = x * 2.03 + 7.3; y = y * 2.03 + 3.1; a *= 0.5; } return s; }, rd = (x, y, n) => { let a = 0.5, s = 0, w = 1; for (let i = 0; i < n; i++) { const q = (1 - Math.abs(pn(x, y))) ** 2; s += a * q * w; w = Math.min(1, q * 1.3); x = x * 2.07 + 1.7; y = y * 2.07 + 9.2; a *= 0.5; } return s; };
+  const craters = Array.from({ length: k === 0 ? 5 : k === 1 ? 3 : 46 }, () => { const a = r() * 6.283, d = 1500 + r() ** 0.7 * 26000, s = 180 + r() ** 3 * 3200; return [Math.cos(a) * d, Math.sin(a) * d, s]; }).filter(([x, z, s]) => Math.hypot(x, z) > s * 1.6 + 1100);
+  const height = (x, z) => { const d = Math.hypot(x, z), ss = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; const far = ss(900, 9000, d), lane = 0.12 + 0.88 * ss(600, 6500, Math.abs(z)), W = 1 - ss(30000, 52000, d), wx = x + fb(x / 9000, z / 9000, 3) * 3000, wz = z + fb(x / 9000 + 9, z / 9000, 3) * 3000; let h = 0;
+    if (k === 1) { const l = Math.abs(pn(wx / 5200 + 3, wz / 5200)), m = Math.abs(pn(wx / 2300 + 8, wz / 2300 + 4)); h = 0.5 * Math.max(0, 1 - Math.abs(l - 0.05) / 0.05) + 0.22 * Math.max(0, 1 - Math.abs(m - 0.07) / 0.07) + 0.3 * fb(wx / 2600, wz / 2600, 6) + 0.15 * Math.max(0, fb(wx / 700, wz / 700, 5)); } else h = SHAPE[k] * Math.max(0, rd(wx / 15000 + k, wz / 15000, 7) - 0.42) * 2.2 + (1 - SHAPE[k]) * (rd(wx / 7000, wz / 7000 + k, 7) - 0.35) + 0.25 * fb(wx / 1800, wz / 1800, 6);
+    let y = h * AMP[k] * far * lane; for (const [cx, cz, s] of craters) { const e = Math.hypot(x - cx, z - cz) / s; if (e < 3) y += ss(750, 1900, d) * s * 0.17 * (e < 1 ? -0.85 * (1 - e * e) + 0.3 * ss(0.7, 1, e) : 0.3 * Math.exp(-(e - 1) * 3.6)) * (AMP[k] > 1000 ? 0.7 : 1); } y += fb(x / 160, z / 160, 5) * 14 * ss(750, 2200, d); return (y - 0.55) * W - 0.0 * d; };
+  const rings = 230, seg = 300, pos = new Float32Array((rings * (seg + 1)) * 3), fade = new Float32Array(rings * (seg + 1)), idx = []; let q = 0; for (let i = 0; i < rings; i++) { const d = i === 0 ? 0 : 30 * Math.exp((i - 1) / (rings - 2) * Math.log(54000 / 30)); for (let j = 0; j <= seg; j++) { const a = j / seg * 6.2831853, x = Math.cos(a) * d, z = Math.sin(a) * d; pos[q * 3] = x; pos[q * 3 + 1] = height(x, z) - d * d / (2 * R); pos[q * 3 + 2] = z; fade[q] = 1 - Math.min(1, Math.max(0, (d - 30000) / 20000)); q++; if (i < rings - 1 && j < seg) { const A = i * (seg + 1) + j, B = A + seg + 1; idx.push(A, A + 1, B, A + 1, B + 1, B); } } }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("fade", new THREE.BufferAttribute(fade, 1)); geo.setIndex(idx); geo.computeVertexNormals();
+  const mat = new THREE.ShaderMaterial({ transparent: true, uniforms: { ...u, uTurn: { value: new THREE.Matrix3() }, uPadLight: { value: 0 } }, vertexShader: `attribute float fade;varying vec3 vP,vW,vN;varying float vF;varying vec3 vL;uniform mat3 uTurn;\n#include <common>\n#include <logdepthbuf_pars_vertex>\nvoid main(){vL=position;vN=uTurn*normal;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vF=fade;gl_Position=projectionMatrix*viewMatrix*w;\n#include <logdepthbuf_vertex>\n}`,
+    fragmentShader: `precision highp float;varying vec3 vP,vW,vN,vL;varying float vF;uniform float uR,uPadLight;uniform mat3 uTurn;${LIGHT}${GROUND}\n#include <common>\n#include <logdepthbuf_pars_fragment>\nvoid main(){\n#include <logdepthbuf_fragment>\nvec3 d=vW-cameraPosition;float r=length(d);d/=r;vec3 up=uTurn*normalize(vec3(vL.x/uR,1.,vL.z/uR));vec3 e=normalize(vec3(up.y,-up.x,0.)),f=normalize(cross(up,e));vec3 nn;vec3 a=ground(uBody*up,vec2(vL.x,-vL.z),r,up,e,f,-d,normalize(vN),nn);
+     float road=length(vL.xz);a=mix(a,a*.62+.02,smoothstep(75.,44.,road)*.8);vec3 c=shine(a,nn,-d,up);c+=a*uPadLight*vec3(1.,.86,.66)*(.9*exp(-road*road/9000.)+.25*exp(-road/330.))*(.4+.6*max(nn.y,0.));c+=a*vec3(1.,.8,.75)*uBlast.x*exp(-road*road/uBlast.y);gl_FragColor=vec4(c,vF);}` });
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = -3; const g2 = geo; const shadow = new THREE.Mesh(g2, new THREE.ShadowMaterial({ opacity: 0.88, transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); shadow.receiveShadow = true; shadow.renderOrder = -2; shadow.frustumCulled = false; mesh.add(shadow); mesh.userData = { height, shadow }; return mesh;
+}

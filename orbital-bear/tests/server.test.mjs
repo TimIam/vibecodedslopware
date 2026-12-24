@@ -39,6 +39,11 @@ test('the newest studio drives, the overlay hears it, buttons reach it', async (
   const late = await listen('overlay'); assert.ok(await soon(() => late.last('state')?.yaw === 0.5), 'a refreshed overlay catches up'); b.req.destroy(); assert.ok(await soon(() => a.last('status')?.lead === ida)); assert.equal((await say(ida, { yaw: 0 })).code, 204); for (const c of [obs, a, late]) c.req.destroy();
   assert.ok(await soon(() => true)); await new Promise((r) => setTimeout(r, 60)); assert.equal((await ask('/do/happy')).code, 503);
 });
+test('the studio learns the shape of the OBS source, and when OBS runs an old page', async () => {
+  const s = await listen('studio'), old = await listen('overlay'); assert.ok(await soon(() => s.last('status')?.old === 1 && s.last('status').view === null));
+  const { version } = JSON.parse((await ask('/api/hello')).text), now = await listen(`overlay&v=${version}&w=1920&h=1080`); assert.ok(await soon(() => s.last('status')?.view?.join() === '1920,1080' && s.last('status').old === 1));
+  old.req.destroy(); assert.ok(await soon(() => s.last('status')?.old === 0)); const odd = await listen(`overlay&v=${version}&w=x&h=-4`); assert.ok(await soon(() => s.last('status')?.overlays === 2)); assert.deepEqual(s.last('status').view, [1920, 1080]); for (const c of [s, now, odd]) c.req.destroy();
+});
 test('starting it twice says so instead of crashing, and a busy port is explained', async () => {
   const again = await start(PORT, dir, false); assert.equal(again.code, 0, again.text); assert.match(again.text, /already running/);
   const other = http.createServer((q, r) => r.end('hi')).listen(4894, '127.0.0.1'); await new Promise((r) => other.once('listening', r)); const busy = await start(4894, dir, false); other.close(); assert.equal(busy.code, 1); assert.match(busy.text, /port 4894/);

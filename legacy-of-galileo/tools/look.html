@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+const q = new URLSearchParams(location.search), mod = await import(`../js/gfx/${q.get("m")}.js`);
+const t0 = performance.now(), g = mod[q.get("f") || "build"](), ms = performance.now() - t0;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 20000); s.background = new THREE.Color(0x05060a);
+const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: "varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}", fragmentShader: "varying vec3 p;void main(){vec3 d=normalize(p);float j=smoothstep(.8,.86,dot(d,normalize(vec3(.8,.3,-.5))));vec3 c=mix(vec3(.10,.10,.11),vec3(.02,.025,.04),smoothstep(-.1,.1,d.y));gl_FragColor=vec4(c+j*vec3(1.2,.95,.7),1.);}" }))); s.environment = new THREE.PMREMGenerator(r).fromScene(es).texture;
+s.add(g); const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2;
+const sun = new THREE.DirectionalLight(0xfff4e6, 3.6); sun.position.copy(c).add(new THREE.Vector3(1, 0.9, 0.7).multiplyScalar(R * 2)); sun.target.position.copy(c); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 0.1, far: R * 6 }); sun.shadow.normalBias = 0.02 * Math.max(1, R / 15); s.add(sun, sun.target);
+if (q.has("ground")) { const f = new THREE.Mesh(new THREE.CircleGeometry(R * 6, 64), new THREE.MeshStandardMaterial({ color: 0x77736c, roughness: 1 })); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; s.add(f); }
+window.look = (az, el, zoom = 1, dy = 0, legs) => { if (legs != null) g.userData.setLegs?.(legs); g.userData.update?.(3, 0.016); const d = R / Math.sin(16 * Math.PI / 180) / zoom; cam.near = d / 500; cam.far = d * 20; cam.updateProjectionMatrix(); const t = c.clone(); t.y += dy * R; cam.position.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(d).add(t); cam.lookAt(t); r.render(s, cam); return { ms: Math.round(ms), size: box.getSize(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)), min: box.min.toArray().map((v) => +v.toFixed(2)), calls: r.info.render.calls, tris: r.info.render.triangles, userData: Object.keys(g.userData) }; };
+window.ready = true;
+</script>

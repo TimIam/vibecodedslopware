@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Legacy of Galileo</title>
+<meta name="description" content="Fly fuel, uranium and Europan livestock between Jupiter's moons with real orbital mechanics. Dodge plumes and radiation storms, meet the ship from Earth, and drop a probe into Jupiter until it goes quiet.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='14' fill='%2310141c'/><circle cx='50' cy='50' r='19' fill='%23d9a777'/><path d='M14 38v24M2 50h24M86 38v24M74 50h24' stroke='%23fff' stroke-width='5'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=IM+Fell+English:ital@0;1&display=swap">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/legacy-of-galileo/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/legacy-of-galileo/">
+<meta property="og:title" content="Legacy of Galileo">
+<meta property="og:description" content="Fly fuel, uranium and Europan livestock between Jupiter's moons with real orbital mechanics. Dodge plumes and radiation storms, meet the ship from Earth, and drop a probe into Jupiter until it goes quiet.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/legacy-of-galileo.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Legacy of Galileo: orbital freight sim · hard physics · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Legacy of Galileo","url":"https://vibecodedslopware.com/legacy-of-galileo/","description":"Fly fuel, uranium and Europan livestock between Jupiter's moons with real orbital mechanics. Dodge plumes and radiation storms, meet the ship from Earth, and drop a probe into Jupiter until it goes quiet.","image":"https://vibecodedslopware.com/og/legacy-of-galileo.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"orbital freight sim · hard physics · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main id="app">
+  <canvas id="game" tabindex="0" aria-label="View of the ship, the moon beneath it and Jupiter"></canvas>
+  <div id="hud" hidden></div>
+  <div id="dive" hidden></div>
+  <section id="book" hidden aria-live="off"></section>
+  <div id="load"><b>Legacy of Galileo</b><i id="loadText">Grinding lenses</i><progress id="loadBar" max="1" value="0"></progress></div>
+  <p id="toast" role="status"></p>
+</main>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

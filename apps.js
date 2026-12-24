@@ -52,22 +52,29 @@ window.SLOPWARE = {
     }
    ]
   },
-  "wrath-of-the-turtle": {
+  "kerch-bridge": {
    "visits": 0,
-   "prompts": 1,
-   "tokens": 715596,
+   "prompts": 3,
+   "tokens": 1527176,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
-     "date": "2026-12-23T15:47:57-07:00",
-     "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
+     "date": "2026-12-24T06:36:18-07:00",
+     "note": "a 3D drone inspection of the arch section, with four structural drawings and a source for every finding",
+     "prompts": 2,
+     "tokens": 1143700
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:00:15-07:00",
+     "note": "pictures open beside each visible finding, and a date menu shows the record day by day",
      "prompts": 1,
-     "tokens": 715596
+     "tokens": 383476
     }
    ]
   },
-  "cask-of-amontillado": {
+  "slop-files": {
    "visits": 0,
    "prompts": null,
    "tokens": null,
@@ -75,23 +82,67 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-12-23T13:19:48-07:00",
-     "note": "Claude Sonnet 5.6 vs Opus 5.6 anime shorts, voiced with ElevenLabs"
+     "date": "2026-12-23T18:33:45-07:00",
+     "note": "leftover videos to reuse in other games"
+    }
+   ]
+  },
+  "legacy-of-galileo": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 5312185,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T16:53:32-07:00",
+     "note": "orbital freight sim among Jupiter's moons, ending in a probe dive, with its home card clip",
+     "prompts": 1,
+     "tokens": 3134505
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T17:56:04-07:00",
+     "note": "no film grain; radiation streaks only during a storm; card clip re-recorded",
+     "prompts": 1,
+     "tokens": 29901
+    },
+    {
+     "n": 3,
+     "date": "2026-12-23T19:30:00-07:00",
+     "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
+     "prompts": 3,
+     "tokens": 2147779
+    }
+   ]
+  },
+  "wrath-of-the-turtle": {
+   "visits": 0,
+   "prompts": 3,
+   "tokens": 1145270,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T15:47:57-07:00",
+     "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
+     "prompts": 3,
+     "tokens": 1145270
     }
    ]
   },
   "banhammer": {
    "visits": 0,
-   "prompts": 4,
-   "tokens": 443019,
+   "prompts": 5,
+   "tokens": 667146,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-23T07:43:18-07:00",
      "note": "catch the cheaters on a voxel server without banning the lucky",
-     "prompts": 4,
-     "tokens": 443019
+     "prompts": 5,
+     "tokens": 667146
     }
    ]
   },
@@ -184,8 +235,8 @@ window.SLOPWARE = {
   },
   "dreidel": {
    "visits": 0,
-   "prompts": 2,
-   "tokens": 1239650,
+   "prompts": 3,
+   "tokens": 1631279,
    "sharedWith": null,
    "versions": [
     {
@@ -199,8 +250,8 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-19T12:55:30-07:00",
      "note": "Versions, share card and SEO tags for Nun of Your Business",
-     "prompts": 1,
-     "tokens": 750534
+     "prompts": 2,
+     "tokens": 1142163
     }
    ]
   },
@@ -361,9 +412,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 599,
-     "date": "2026-12-23T12:43:25-07:00",
-     "note": "coastlines and natural borders, near-fullscreen resizable chat, steady music, livestock"
+     "n": 601,
+     "date": "2026-12-24T06:13:51-07:00",
+     "note": "click the quest arrow to run until the objective is in sight"
     }
    ]
   },
@@ -673,6 +724,21 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-21T14:08:12-07:00",
      "note": "one studio, offline tracking, fur, real reactions"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T19:30:31-07:00",
+     "note": "hats, face pieces and body gear, a helmet for Signal, and Fizz"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-24T02:33:12-07:00",
+     "note": "Amanita 2, with big eyes on the cap and a mouth that opens between the cap and the gills"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-24T07:51:00-07:00",
+     "note": "heads stay in frame, preview matches OBS, overlay updates itself"
     }
    ]
   },
@@ -761,24 +827,6 @@ window.SLOPWARE = {
      "n": 13,
      "date": "2026-12-04T07:04:33-07:00",
      "note": "Prayer of Mending icon shows in combat"
-    }
-   ]
-  },
-  "olympus-auto-invite": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-11-09T20:04:14-07:00",
-     "note": "a free Classic Forever addon, /ginv guild-invites whoever whispered you"
-    },
-    {
-     "n": 2,
-     "date": "2026-11-09T23:28:34-07:00",
-     "note": "a settings panel and keyword auto invite"
     }
    ]
   },

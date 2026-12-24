@@ -1,0 +1,14 @@
+// Every avatar the studio can show. The folder name is the id.
+// `does` lists which extra controls apply, so the studio only offers what works.
+export const MODELS = [
+  { id: '3d', name: 'Orbital Bear 3D', blurb: 'Full 3D bear. Head, face, arms, shoulders and legs follow you.', does: ['helmet', 'afk', 'body', 'frame'] },
+  { id: 'puppet', name: 'Painted Bear', blurb: 'The realistic bust, with drawn mouth shapes, glances and springy ears.', does: ['helmet', 'afk', 'frame'] },
+  { id: 'cub', name: 'Layered Cub', blurb: 'Clean cartoon built from separate layers. The most expressive face here.', does: ['helmet', 'afk', 'shades', 'frame'] },
+  { id: 'toon', name: 'Toon Bear', blurb: 'Bold cartoon bust with a full drawing for every reaction.', does: ['helmet', 'afk', 'frame'] },
+  { id: 'cutout', name: 'Paper Bear', blurb: 'Full-body cutout puppet. Arms and legs follow you.', does: ['helmet', 'afk', 'body', 'frame'] },
+  { id: 'amanita', name: 'Amanita', blurb: 'A friendly red-capped mushroom.', does: ['afk', 'frame'] },
+  { id: 'amanita2', name: 'Amanita 2', blurb: 'Big eyes on the cap, and the whole cap lifts off the gills when she talks.', does: ['afk', 'frame'] },
+  { id: 'signal', name: 'Signal', blurb: 'A little robot with a glowing screen for a face.', does: ['afk', 'body', 'frame'] },
+];
+export const known = (id) => MODELS.some((m) => m.id === id);
+export const DEFAULT = '3d';

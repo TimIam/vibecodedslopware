@@ -5,9 +5,11 @@ import { createMotion, SETTINGS } from './core/motion.js';
 import { createVoice } from './core/voice.js';
 import { NEUTRAL, REACTIONS, FRAMINGS, clamp, merge, pack } from './core/state.js';
 import { MODELS, known, DEFAULT } from './models/index.js';
+import { SLOTS, findGear } from './core/gear-list.js';
+import { SANTA } from './core/santa.js';
 
 const $ = (id) => document.getElementById(id), KEY = 'orbitalBear2';
-const DEFAULTS = { ...SETTINGS, mic: 1, showCam: true, helmet: false, shades: false, framing: 1, backdrop: 0, model: DEFAULT, camId: '', micId: '', centre: null };
+const DEFAULTS = { ...SETTINGS, mic: 1, showCam: true, helmet: false, shades: false, hat: 0, prop: 0, wear: 0, santa: 0, framing: 1, backdrop: 0, model: DEFAULT, camId: '', micId: '', centre: null };
 const opt = { ...DEFAULTS };
 try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in DEFAULTS) if (k === 'centre' ? s[k] && typeof s[k] === 'object' : typeof s[k] === typeof DEFAULTS[k]) opt[k] = s[k]; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch {} };
@@ -54,9 +56,19 @@ function look(name, on) {
   press($('helmet'), opt.helmet); press($('shades'), opt.shades); press($('afk'), afk);
 }
 for (const n of ['helmet', 'shades', 'afk']) $(n).onclick = () => look(n);
+// one menu per slot; the key, or /do/hat, steps through it, and /do/<piece> puts one on or takes it off
+for (const s of SLOTS) {
+  const label = document.createElement('label'), sel = document.createElement('select'); sel.id = s.id; sel.append(new Option('None', '0'), ...s.items.map(([, name], i) => new Option(name, i + 1)));
+  const text = document.createElement('span'); text.innerHTML = `${s.name} <kbd>${s.key}</kbd>`; label.append(text, sel); $('gear').append(label); sel.onchange = () => dress(s.id, +sel.value);
+}
+function dress(slot, n) { const s = SLOTS.find((x) => x.id === slot); n = Math.round(n) || 0; opt[slot] = n >= 0 && n <= s.items.length ? n : 0; save(); $(slot).value = String(opt[slot]); }
+const nextGear = (s) => dress(s.id, (opt[s.id] + 1) % (s.items.length + 1));
+// Santa hats fit every avatar, over whatever else is on
+function santa(n) { opt.santa = clamp(Math.round(n) || 0, 0, SANTA.length - 1); save(); $('santa').value = String(opt.santa); document.body.classList.toggle('is-santa', !!opt.santa); }
+$('santa').append(...SANTA.map(([name], i) => new Option(name, i))); $('santa').onchange = () => santa(+$('santa').value); const nextSanta = () => santa((opt.santa + 1) % SANTA.length);
 const frame = (v) => { opt.framing = clamp(+v, 0, 2); save(); mark($('framing'), opt.framing); };
 const BACK = [['Studio', ''], ['Checks', 'check'], ['Green', 'green'], ['Light', 'light']];
-const back = (i) => { opt.backdrop = clamp(+i, 0, 3); save(); mark($('backdrop'), opt.backdrop); $('stage').className = 'stage ' + BACK[opt.backdrop][1]; };
+const back = (i) => { opt.backdrop = clamp(+i, 0, 3); save(); mark($('backdrop'), opt.backdrop); const s = $('stage'); BACK.forEach(([, c]) => c && s.classList.toggle(c, c === BACK[opt.backdrop][1])); };
 group($('framing'), FRAMINGS.map((f, i) => [f, i]), frame); group($('backdrop'), BACK.map(([l], i) => [l, i]), back);
 
 // ---- tuning ---------------------------------------------------------------------------------
@@ -129,6 +141,8 @@ navigator.mediaDevices?.addEventListener?.('devicechange', listDevices);
 
 // ---- link to the overlay --------------------------------------------------------------------
 let relay = false, myId = null, blocked = false, overlays = 0, posting = false, lastPost = 0;
+// the preview takes the shape of the OBS source, so what is cut off here is what is cut off there
+function shape(view) { $('stage').classList.toggle('framed', !!view); if (view) $('stage').style.setProperty('--shape', view[0] / view[1]); }
 function takeOver() { fetch(`./api/lead?id=${myId}`, { method: 'POST' }).catch(() => {}); }
 function setBlocked(on) { // two studio windows would fight over the bear, so only one drives
   if (on === blocked) return; blocked = on;
@@ -145,21 +159,24 @@ async function connect() {
   const link = new EventSource('./api/events?as=studio'); let up = false;
   link.addEventListener('hello', (e) => { myId = JSON.parse(e.data).id; if (up === null) note('Reconnected.'); up = true; });
   link.addEventListener('model', (e) => { const { id } = JSON.parse(e.data); if (id !== opt.model) pick(id, false); });
-  link.addEventListener('status', (e) => { const s = JSON.parse(e.data); overlays = s.overlays; setBlocked(s.lead !== null && myId !== null && s.lead !== myId); });
+  link.addEventListener('status', (e) => { const s = JSON.parse(e.data); overlays = s.overlays; shape(s.view); $('stale').hidden = !s.old; setBlocked(s.lead !== null && myId !== null && s.lead !== myId); });
   link.addEventListener('action', (e) => act(JSON.parse(e.data).do));
-  link.onerror = () => { overlays = 0; if (up) { up = null; note('Lost the Orbital Bear window. Start it again to reconnect.', { bad: true, hold: true }); } };
+  link.onerror = () => { overlays = 0; $('stale').hidden = true; if (up) { up = null; note('Lost the Orbital Bear window. Start it again to reconnect.', { bad: true, hold: true }); } };
 }
 function act(a) {
   const n = REACTIONS.indexOf(a);
   if (n >= 0) react(n, n > 0); else if (['helmet', 'shades', 'afk'].includes(a)) look(a); else if (a === 'recenter') recenter();
+  else if (a === 'bare') { SLOTS.forEach((s) => dress(s.id, 0)); santa(0); } else if (a === 'santa') nextSanta();
+  else if (SLOTS.some((s) => s.id === a)) nextGear(SLOTS.find((s) => s.id === a));
+  else if (findGear(a)) { const { slot, n } = findGear(a); dress(slot, opt[slot] === n ? 0 : n); }
   else if (a === 'next') pick(MODELS[(MODELS.findIndex((m) => m.id === opt.model) + 1) % MODELS.length].id);
 }
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('url').textContent); $('copy').textContent = 'Copied'; } catch { getSelection().selectAllChildren($('url')); $('copy').textContent = 'Press Ctrl+C'; } setTimeout(() => { $('copy').textContent = 'Copy'; }, 1800); };
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('select, input:not([type=checkbox]), textarea')) return;
-  const k = e.key.toLowerCase();
+  const k = e.key.toLowerCase(), slot = does('gear') && SLOTS.find((s) => s.key.toLowerCase() === k); if (slot) return nextGear(slot);
   if (k >= '1' && k <= '5') react(+k); else if (k === '0' || k === 'escape') react(0, false);
-  else if (k === 'h' && does('helmet')) look('helmet'); else if (k === 's' && does('shades')) look('shades'); else if (k === 'a') look('afk'); else if (k === 'c') recenter(); else if (k === 'f') frame((opt.framing + 1) % 3);
+  else if (k === 'h' && does('helmet')) look('helmet'); else if (k === 's' && does('shades')) look('shades'); else if (k === 'x') nextSanta(); else if (k === 'a') look('afk'); else if (k === 'c') recenter(); else if (k === 'f') frame((opt.framing + 1) % 3);
 });
 
 // ---- thirty times a second ------------------------------------------------------------------
@@ -182,6 +199,8 @@ function tick() {
   if (v.mouth > 0) { s.mouth = Math.max(s.mouth, v.mouth); s.pucker = Math.max(s.pucker, v.pucker * (1 - s.smile)); s.smile = Math.max(s.smile, v.wide * 0.35); }
   if (held) s.expr = held;
   s.helmet = opt.helmet && does('helmet') ? 1 : 0; s.shades = opt.shades && does('shades') ? 1 : 0; s.afk = afk ? 1 : 0; s.frame = opt.framing;
+  s.santa = opt.santa;
+  for (const g of SLOTS) s[g.id] = does('gear') ? opt[g.id] : 0;
   if (demo) merge(s, demo);
   state = s; stage.set(s);
   $('meter').style.transform = `scaleX(${s.mouth.toFixed(3)})`;
@@ -197,7 +216,7 @@ function tick() {
 const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' })));
 ticker.onmessage = tick;
 
-look('helmet', opt.helmet); look('afk', false); frame(opt.framing); back(opt.backdrop); react(0, false); paintDevices(); listDevices();
+look('helmet', opt.helmet); for (const s of SLOTS) dress(s.id, opt[s.id]); santa(opt.santa); look('afk', false); frame(opt.framing); back(opt.backdrop); react(0, false); paintDevices(); listDevices();
 addEventListener('pagehide', () => { tracker.stop(); voice.stop(); });
 connect();
 window.__studio = { stage, motion, tracker, voice, pose: (p) => { demo = p; }, get state() { return state; }, opt };
