@@ -798,24 +798,6 @@ window.SLOPWARE = {
     }
    ]
   },
-  "olympus-auto-invite": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-11-09T20:04:14-07:00",
-     "note": "a free Classic Forever addon, /ginv guild-invites whoever whispered you"
-    },
-    {
-     "n": 2,
-     "date": "2026-11-09T23:28:34-07:00",
-     "note": "a settings panel and keyword auto invite"
-    }
-   ]
-  },
   "the-endgame-is-me-wow": {
    "visits": 0,
    "prompts": null,
