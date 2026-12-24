@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Turtles</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Caveat+Brush&display=block">
+<style>body{margin:0}#c{position:fixed;left:-3000px;width:600px;height:420px}</style><canvas id="c"></canvas><canvas id="sheet"></canvas>
+<script type="module">
+// Contact sheet of js/turtles.js, drawn with the game's own camera, light and ink. tools/turtles.mjs saves it.
+import { THREE } from "../js/kit.js"; import { View } from "../js/render.js"; import { World } from "../js/sim.js"; import { LEVELS } from "../js/levels.js"; import { TURTLES } from "../js/turtles.js";
+await document.fonts.load('40px "Caveat Brush"'); await document.fonts.load("20px Andika");
+const cv = document.getElementById("c"), view = new View(cv); view.load(new World(LEVELS[0], { seed: 7 })); view.sync = () => {}; view.post.uniforms.margin.value = 0;
+for (const o of [...view.scene.children]) if (!o.isLight && o !== view.sun.target) view.scene.remove(o);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshLambertMaterial({ color: "#c6cf86" })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; view.scene.add(floor);
+const draw = (g, x, y, w, h, m, rot, size, tuck, up = 0.55, side = 0) => { cv.style.width = w + "px"; cv.style.height = h + "px"; view.resize(1); const d = m.userData; m.rotation.y = rot; d.head.visible = !tuck; d.tail.visible = !tuck; d.legs.forEach((l, i) => { l.scale.setScalar(tuck ? 0.12 : 1); l.rotation.x = tuck ? 0 : (i === 0 || i === 3 ? 0.22 : -0.22); }); d.body.position.y = tuck ? -0.13 : 0; view.shot = { at: [side, up, -side], size }; view.snap(); view.scene.add(m); view.frame(1, 0); view.scene.remove(m); g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(cv, x - w * 0.03, y - h * 0.03, w * 1.06, h * 1.06); g.restore(); };
+const W = 560, H = 560, C = 4, pad = 28, top = 130, R = Math.ceil(TURTLES.length / C), sheet = document.getElementById("sheet"), suit = new URLSearchParams(location.search).get("suit"); sheet.width = C * W + pad * (C + 1); sheet.height = top + R * (H + pad); const g = sheet.getContext("2d");
+g.fillStyle = "#f6ecd6"; g.fillRect(0, 0, sheet.width, sheet.height); g.fillStyle = "#b8432f"; g.font = '76px "Caveat Brush"'; g.fillText("Other Seymours", pad + 4, 86); g.fillStyle = "#6b5847"; g.font = "25px Andika"; g.textAlign = "right"; g.fillText("Large: front.  Small: from behind, in his shell, and from the side.", sheet.width - pad - 4, 80); g.textAlign = "left";
+TURTLES.forEach((T, i) => { const x = pad + (i % C) * (W + pad), y = top + Math.floor(i / C) * (H + pad), m = T.make(!!suit); g.save(); g.beginPath(); g.roundRect(x, y, W, H, 14); g.clip(); g.fillStyle = "#fbf4e2"; g.fillRect(x, y, W, H);
+  draw(g, x, y, 390, 420, m, 0.22, 2.65, false, 0.42, 0.03); const s = 140, X = x + 390; draw(g, X, y, 170, s, m, Math.PI + 0.35, 2.75, false, 0.78, 0.08); draw(g, X, y + s, 170, s, m, 0.22, 2.3, true, 0.4); draw(g, X, y + 2 * s, 170, s, m, -0.6, 2.9, false, 0.42);
+  g.fillStyle = "#33262b"; for (const [a, b, w, h] of [[x + 389, y, 2, 420], [X, y + s - 1, 170, 2], [X, y + 2 * s - 1, 170, 2], [x, y + 419, W, 2]]) g.fillRect(a, b, w, h);
+  const n = i ? String(i) : "First"; g.fillStyle = i ? "#4d6b35" : "#b8432f"; g.beginPath(); g.roundRect(x + 14, y + 436, i ? 58 : 84, 52, 12); g.fill(); g.fillStyle = "#fffbee"; g.font = '40px "Caveat Brush"'; g.textAlign = "center"; g.fillText(n, x + 14 + (i ? 29 : 42), y + 475); g.textAlign = "left"; g.fillStyle = "#33262b"; g.font = '44px "Caveat Brush"'; g.fillText(T.name, x + (i ? 86 : 112), y + 476); g.fillStyle = "#6b5847"; g.font = "21px Andika"; g.fillText(T.note, x + 16, y + 526, W - 32); g.restore(); g.strokeStyle = "#33262b"; g.lineWidth = 3; g.beginPath(); g.roundRect(x, y, W, H, 14); g.stroke(); });
+// the small pictures for the game's own list
+window.__cards = TURTLES.map((T) => { const c = document.createElement("canvas"); c.width = 360; c.height = 285; draw(c.getContext("2d"), 0, 0, 360, 285, T.make(false), 0.22, 2.35, false, 0.44, 0.03); return [T.id, c.toDataURL("image/webp", 0.82)]; });
+window.__done = true;
+</script>
