@@ -1,6 +1,8 @@
 import { Sim, NP, TPS, DT, SHIFT, LEGAL, PHANTOM, CHEATS } from './sim.js';
 import { B, GROUND, TOWN, ARENA, POSTS } from './world.js';
-import { View, BLOCK_COLOR } from './render.js';
+import { View, BLOCK_COLOR, FACE } from './render.js';
+import { itemName, ITEMS, GEAR, SLOTS } from './bags.js';
+import { icon } from './icons.js';
 import { sfx, wake, setMute, muted } from './audio.js';
 
 const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -11,11 +13,11 @@ await Promise.allSettled([document.fonts.load('600 20px "Barlow Condensed"'), do
 const view = new View($('game'));
 let sim, mode = 'title', sel = 0, follow = true, ores = false, acc = 0, evN = 0, review = null, clean = '', banning = false, sure = 0, shown = null, final = null, chatN = [];
 const cam = { x: TOWN.x, y: GROUND + 16, z: TOWN.z + 26, yaw: 0, pitch: -.4, oy: .6, op: .42, dist: 7, fx: TOWN.x, fy: GROUND + 2, fz: TOWN.z };
-const keys = new Set();
+const keys = new Set(); let bag = false, tip = -1; const mouse = { x: innerWidth / 2, y: innerHeight / 2 };
 
 function load(seed) {
   sim = new Sim(seed); view.load(sim); evN = 0; acc = 0; review = null; banning = false; sure = 0; shown = final = null; chatN = []; clean = '';
-  $('chat').innerHTML = $('reports').innerHTML = ''; $('reports').innerHTML = '<li class="none">Quiet so far.</li>'; $('end').textContent = 'End shift'; $('end').classList.remove('sure'); $('toast').className = ''; ores = false; follow = true;
+  $('chat').innerHTML = $('reports').innerHTML = ''; $('reports').innerHTML = '<li class="none">Quiet so far.</li>'; $('end').textContent = 'End shift'; $('end').classList.remove('sure'); $('toast').className = ''; ores = false; follow = true; openBag(false);
 }
 function setMode(m) {
   mode = m; $('title').hidden = m !== 'title'; $('hud').hidden = !(m === 'play' || m === 'paused'); $('verdict').hidden = m !== 'verdict'; $('paused').hidden = m !== 'paused'; keys.clear();
@@ -32,12 +34,13 @@ const act = {
   bait() { const e = sim.bait(sel); if (e) toast(e, true); else toast(`Bait buried near ${me().name}. You'll hear an alarm if anyone digs it up.`); },
   haunt() { const e = sim.haunt(sel); if (e) toast(e, true); else toast(`A phantom is standing behind ${me().name} for 12 seconds.`); },
   freeze() { const p = me(); if (!p.online) return; p.frozen ? sim.unfreeze(sel) : sim.freeze(sel); },
+  bags() { openBag(!bag); },
   ask(q) { sim.ask(sel, q); },
   clear() { sim.judge(sel, 'clear'); }, warn() { sim.judge(sel, 'warn'); }, kick() { sim.judge(sel, 'kick'); },
   ban() { banning = !banning; }, cancel() { banning = false; },
   reason(c) { banning = false; if (!me().online && !me().back) return; const id = sel; review = null; follow = true; if (me().online && view.chars[id].g.visible) { sfx.drop(); view.ban(id, () => sfx.slam()); } else sfx.slam(); sim.judge(id, 'ban', c); },
 };
-function doAct(a, v) { if (mode !== 'play') return; if (me().verdict === 'ban' && a !== 'review') return; sfx.click(); act[a](v); clean = ''; panel(); }
+function doAct(a, v) { if (mode !== 'play') return; if (me().verdict === 'ban' && a !== 'review' && a !== 'bags') return; sfx.click(); act[a](v); clean = ''; panel(); }
 
 // ---- panels
 function where(p) {
@@ -50,21 +53,45 @@ function live() {
   const h = sim.players.map((p, k) => `<li class="${k === sel ? 'sel' : ''}"><button type="button" data-p="${k}" class="${p.online ? '' : 'off'}"><span class="n">${k + 1}</span><i style="background:${p.look.shirt}"></i><span>${esc(p.name)}</span>${p.verdict ? `<span class="mk ${p.verdict}">${{ ban: 'Banned', kick: 'Kicked', warn: 'Warned', clear: 'Cleared' }[p.verdict]}</span>` : sim.reports.some(r => r.about === k) ? '<span class="mk rep">Reported</span>' : '<span></span>'}<span class="ping">${p.online ? p.ping : ''}</span></button></li>`).join('');
   if (h !== live.h) { live.h = h; const f = document.activeElement?.dataset?.p; $('players').innerHTML = h; if (f !== undefined) $('players').querySelector(`[data-p="${f}"]`)?.focus(); }
   $('cam').classList.toggle('on', follow); $('cam').lastElementChild.textContent = follow ? 'Following' : 'Free camera'; $('ore').classList.toggle('on', ores); $('replay').hidden = !review;
-  panel(); graph();
+  panel(); graph(); bagUi();
 }
 function panel() {
   const p = me(), s = p.stats, n = sim.clips.filter(c => c.pid === sel).length, banned = p.verdict === 'ban';
   const st = p.role === 'miner' ? [['Stone', s.stone], ['Coal', s.coal], ['Iron', s.iron], ['Diamond', s.diamond]] : p.role === 'fighter' ? [['Kills', s.kills], ['Deaths', s.deaths], ['Swings', s.swings], ['Hits', s.hits]] : [['Metres', Math.floor(s.metres / 10) * 10], ['Ping', p.ping]];
-  const sig = [sel, p.name, where(p), p.verdict, banning, n, sim.baits, sim.phantoms, p.frozen, Object.keys(p.asked).length, !!review].join('|');
+  const sig = [sel, p.name, where(p), p.verdict, banning, n, sim.baits, sim.phantoms, p.frozen, Object.keys(p.asked).length, !!review, bag].join('|');
   if (sig !== clean) {
     clean = sig; const b = (a, t, x = '') => `<button type="button" data-a="${a}" ${x}>${t}</button>`, q = { work: 'What have you been doing?', cheat: 'Are you cheating?', how: 'Explain yourself.' }, focus = document.activeElement?.dataset?.a;
     $('case').innerHTML = `<h2>${esc(p.name)}</h2><p class="where">${where(p)}</p><dl class="stats"></dl><canvas id="graph" width="532" height="140" aria-label="Speed over the last 12 seconds"></canvas><div class="cap"><span>Speed, last 12 seconds</span><span id="spd"></span></div>`
-      + (banned ? `<p>Banned for ${CHEATS[p.reason].toLowerCase()}.</p>` : `<div class="tools">${b('clip', '<kbd>C</kbd> Save clip')}${b('review', `<kbd>R</kbd> ${review ? 'Back to live' : 'Replay 10 s'}`)}${b('bait', `<kbd>B</kbd> Bury bait (${sim.baits})`)}${b('haunt', `<kbd>G</kbd> Phantom (${sim.phantoms})`)}${b('freeze', `<kbd>Z</kbd> ${p.frozen ? 'Unfreeze' : 'Freeze and question'}`, 'style="grid-column:1/3"')}</div>`
+      + `<div class="tools">${b('bags', `<kbd>I</kbd> ${bag ? 'Close inventory' : 'Look in inventory'}`, 'style="grid-column:1/3"')}</div>` + (banned ? `<p>Banned for ${CHEATS[p.reason].toLowerCase()}.</p>` : `<div class="tools">${b('clip', '<kbd>C</kbd> Save clip')}${b('review', `<kbd>R</kbd> ${review ? 'Back to live' : 'Replay 10 s'}`)}${b('bait', `<kbd>B</kbd> Bury bait (${sim.baits})`)}${b('haunt', `<kbd>G</kbd> Phantom (${sim.phantoms})`)}${b('freeze', `<kbd>Z</kbd> ${p.frozen ? 'Unfreeze' : 'Freeze and question'}`, 'style="grid-column:1/3"')}</div>`
       + (p.frozen ? `<div class="ask">${Object.entries(q).map(([k, t]) => p.asked[k] ? `<div><p class="sub">${t}</p><p class="qa">${esc(p.asked[k])}</p></div>` : `<button type="button" data-a="ask" data-v="${k}">${t}</button>`).join('')}</div>` : '')
       + (banning ? `<p class="sub">Ban for what?</p><div class="v r">${Object.entries(CHEATS).map(([k, t]) => `<button type="button" class="ban" data-a="reason" data-v="${k}">${t}</button>`).join('')}${b('cancel', 'Cancel')}</div>` : `<p class="sub">Your call <span>${n ? `${n} clip${n > 1 ? 's' : ''} on file` : ''}</span></p><div class="v">${b('clear', 'Clear')}${b('warn', 'Warn')}${b('kick', 'Kick')}${b('ban', 'Ban', 'class="ban"')}</div>`));
     if (focus) $('case').querySelector(`[data-a="${focus}"]`)?.focus();
   }
   const h = st.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''), d = $('case').querySelector('.stats'); if (d.innerHTML !== h) d.innerHTML = h;
+}
+// ---- the inventory, laid out the way its owner sees it. They get no hint that you are looking.
+const slotEl = k => `<button type="button" class="slot" data-s="${k}" disabled></button>`, range = (a, b) => Array.from({ length: b - a }, (_, k) => slotEl(a + k)).join('');
+$('gear').innerHTML = range(GEAR, SLOTS); $('packed').innerHTML = range(9, GEAR); $('hotbar').innerHTML = range(0, 9);
+const slots = [...document.querySelectorAll('#bag .slot')].sort((a, b) => a.dataset.s - b.dataset.s), bagT = () => review ? review.t : sim.t;
+function openBag(on) { bag = on; tip = -1; $('bag').hidden = !on; $('hud').classList.toggle('bagged', on); if (on) bagUi(); }
+function bagUi() {
+  if (!bag) return; const p = me(), { s, sel: held } = p.bag.at(bagT()), hp = sim.hpAt(sel, bagT());
+  if (bagUi.pid !== sel) { bagUi.pid = sel; tip = -1; }
+  $('bagName').textContent = p.name; $('bagNote').textContent = review ? `As it was ${Math.max(0, Math.round(sim.t - review.t))} s ago` : p.online ? '' : 'When they left';
+  const hearts = Array.from({ length: 10 }, (_, k) => `<i class="${hp >= k * 2 + 2 ? 'full' : hp > k * 2 ? 'half' : ''}"></i>`).join(''); if (bagUi.hearts !== hearts) { bagUi.hearts = hearts; $('hearts').innerHTML = hearts; $('hearts').setAttribute('aria-label', `Health ${Math.ceil(hp)} of 20`); }
+  $('holding').textContent = s[held] ? named(s[held]) : 'Nothing';
+  slots.forEach((el, k) => {
+    const i = s[k], w = i && i.max && i.left < i.max ? Math.round(i.left / i.max * 100) : 0, key = i ? `${i.id}${i.tier}${i.hat}${p.look.shirt}${i.n}${i.label}${w}` : ''; el.classList.toggle('held', k === held); if (el.key === key) return; el.key = key; el.disabled = !i;
+    el.innerHTML = i ? `<img src="${icon(i, p.look, view.mat.map.image, b => FACE[b])}" alt="">${i.n > 1 ? `<b>${i.n}</b>` : ''}${w ? `<u><s style="width:${w}%;background:hsl(${w * 1.2} 75% 52%)"></s></u>` : ''}` : ''; if (i) el.setAttribute('aria-label', about(i)); else el.setAttribute('aria-label', 'Empty');
+  });
+  $('tip').textContent = tip >= 0 && s[tip] ? about(s[tip]) : 'Point at or tap an item for details.';
+}
+const named = i => i.label ? `"${i.label}" (${itemName(i).toLowerCase()})` : itemName(i), about = i => `${named(i)}${i.n > 1 ? `, ${i.n}` : ''}${i.max ? `. Durability ${i.left} of ${i.max}` : ''}`;
+for (const ev of ['pointerover', 'focusin', 'click']) $('bag').addEventListener(ev, e => { const b = e.target.closest('.slot'); if (b) { tip = +b.dataset.s; bagUi(); } });
+$('bagClose').onclick = () => doAct('bags'); addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+function doll() {
+  if (!bag || mode !== 'play') return null; const c = $('doll'), r = c.getBoundingClientRect(), k = (v, m) => Math.max(-1, Math.min(1, v / m));
+  return { k: sel, canvas: c, yaw: k(mouse.x - r.left - r.width / 2, 420) * 1.1, pitch: k(mouse.y - r.top - r.height * .3, 420) * .55, held: me().bag.heldAt(bagT()) };
 }
 function graph() {
   const c = $('graph'); if (!c) return; const g = c.getContext('2d'), v = sim.speeds(sel, review ? review.t : sim.t), w = c.width, h = c.height, y = s => h - 6 - Math.min(s, 24) / 24 * (h - 12); g.clearRect(0, 0, w, h);
@@ -123,7 +150,7 @@ function camera(dt) {
   }
   C.position.set(cam.x, cam.y, cam.z); const cp = Math.cos(cam.pitch); C.lookAt(cam.x + Math.sin(cam.yaw) * cp, cam.y + Math.sin(cam.pitch), cam.z + Math.cos(cam.yaw) * cp);
   // keep the subject clear of the side panels
-  const wide = innerWidth > 820, W = innerWidth, H = innerHeight - 52, ox = shown && wide ? -235 : 0, oy = wide ? 0 : shown ? H * .31 : H * .18; ox || oy ? C.setViewOffset(W, H, ox, oy, W, H) : C.clearViewOffset(); return tf;
+  const wide = innerWidth > 820, W = innerWidth, H = innerHeight - 52, ox = shown && wide ? -235 : bag && mode !== 'verdict' && W >= 1100 ? 249 : 0, oy = wide ? 0 : shown ? H * .31 : H * .18; ox || oy ? C.setViewOffset(W, H, ox, oy, W, H) : C.clearViewOffset(); return tf;
 }
 function free() { if (follow) { follow = false; clean = ''; } }
 
@@ -136,7 +163,7 @@ function tickFrame(dt) {
   else if (mode === 'title') { acc += dt; while (acc >= DT) { acc -= DT; if (sim.t < SHIFT - 1) sim.step(); } evN = sim.events.length; }
   if (shown) { shown.t += dt * (shown.role === 'fighter' ? .45 : .8); if (shown.t > shown.t1 + .4) { shown.t = shown.t0; cam.snap = true; } }
   const tf = camera(dt), paused = mode === 'paused';
-  view.draw(Math.max(0, tf), paused ? 0 : dt, { sel: mode === 'title' ? -1 : sel, ores: ores && mode !== 'title', focus: { x: cam.fx, z: cam.fz }, clean: mode === 'title', still: false, proof: shown });
+  view.draw(Math.max(0, tf), paused ? 0 : dt, { sel: mode === 'title' ? -1 : sel, ores: ores && mode !== 'title', focus: { x: cam.fx, z: cam.fz }, clean: mode === 'title', still: false, proof: shown, doll: doll() });
   if ((ui -= dt) <= 0 && mode === 'play') { ui = .12; live(); }
 }
 
@@ -161,11 +188,11 @@ const muteUi = () => $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('guide').hidden) { if (e.code === 'Escape') guide(false); return; }
-  if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'paused') pause(false); else if (review) review = null; else if (banning) { banning = false; panel(); } else pause(true); return; }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'paused') pause(false); else if (review) review = null; else if (bag) doAct('bags'); else if (banning) { banning = false; panel(); } else pause(true); return; }
   if (mode !== 'play') return;
   if (/^(Key[WASDQE]|Space|ShiftLeft)$/.test(e.code)) { if (e.code === 'Space' && e.target.closest?.('button')) return; if (/Key[WASDQE]|Space/.test(e.code)) free(); keys.add(e.code); e.preventDefault(); return; }
   if (e.repeat) return; const d = /^Digit([1-8])$/.exec(e.code); if (d) { sfx.click(); pick(+d[1] - 1); live(); return; }
-  const k = { KeyC: 'clip', KeyR: 'review', KeyB: 'bait', KeyG: 'haunt', KeyZ: 'freeze' }[e.code]; if (k) doAct(k); else if (e.code === 'KeyF') toggleFollow(); else if (e.code === 'KeyX') toggleOre();
+  const k = { KeyC: 'clip', KeyR: 'review', KeyB: 'bait', KeyG: 'haunt', KeyZ: 'freeze', KeyI: 'bags' }[e.code]; if (k) doAct(k); else if (e.code === 'KeyF') toggleFollow(); else if (e.code === 'KeyX') toggleOre();
 });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear()); addEventListener('resize', () => view.resize());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); });

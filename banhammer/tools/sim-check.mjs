@@ -26,6 +26,13 @@ for (let seed = 1; seed <= N; seed++) {
     if (E.some(e => e.type === 'bait')) { if (p.cheat === 'xray') baitTook++; else fail(`${seed} honest ${p.name} took bait`); }
     if (E.some(e => e.type === 'phantom')) { if (p.cheat !== 'aura') fail(`${seed} honest ${p.name} hit phantom`); }
     ghostHit += E.filter(e => e.type === 'phantom').length;
+    // bags: they add up, tools survive the shift, and the log replays to what is really there
+    const bagD = p.bag.count('diamond'), baits = E.filter(e => e.type === 'bait').length;
+    if (p.role === 'miner' && (bagD !== p.stats.diamond + baits || p.bag.count('coal') !== p.stats.coal || p.bag.count('iron') !== p.stats.iron)) fail(`${seed} ${p.name} bag does not match what they dug`);
+    if (p.role === 'miner' && p.bag.count('torch') < 1) fail(`${seed} ${p.name} ran out of torches`);
+    if (p.role === 'runner' && !p.bag.count('crate')) fail(`${seed} ${p.name} has no parcels`);
+    if (p.bag.s.some(i => i && (i.n < 1 || i.n > 64 || (i.max && i.left < 2)))) fail(`${seed} ${p.name} has a broken slot`);
+    s.t += 1; const now = JSON.stringify(p.bag.at(s.t - .5)); s.t -= 1; if (now !== JSON.stringify({ s: p.bag.s, sel: p.bag.sel })) fail(`${seed} ${p.name} bag log does not replay`);
     const med = slow[p.id].sort((a, b) => a - b), fastShare = med.filter(v => v > 6.6).length;
     if (p.cheat) {
       if (M.length < 5) fail(`${seed} ${p.name} ${p.cheat} only ${M.length} moments`); else first[p.cheat].push(M[0].t0);
