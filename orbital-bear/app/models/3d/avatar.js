@@ -3,9 +3,11 @@
 // projected onto the front of his head, shells of fur grow out of it, and the suit gets cloth and metal.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { glassMaterial } from '../../core/toy.js';
 import { studioLight } from '../../core/light.js';
 import { FACE, FACE_GLSL, faceConstants, createFrames, url } from '../../core/faces.js';
 import { clamp } from '../../core/state.js';
+import { between, mixCrown } from '../../core/santa.js';
 
 const HERE = new URL('./', import.meta.url).href, SHELLS = 22;
 // Rest space is metres: x to his left (screen right), y up, z toward the viewer.
@@ -15,6 +17,7 @@ const PATCHES = [ // centre, out of the cloth, up the arm, half width and height
   { c: [0.310, 1.330, 0.055], n: [0.12, 0.42, 0.90], up: [-1, 0.02, 0.1], half: [0.068, 0.047] },
 ];
 const GLASS = { ring: [0, 1.402, 0.018], tilt: 0.28, seat: 0.236, r: 0.322 };
+const CROWN = { y: 1.722, z: 0.06, half: 0.106 }; // where a Santa hat sits, between his ears
 const VIEWS = [{ y: 0.86, h: 1.92, w: 1.1 }, { y: 1.3, h: 1.14, w: 0.98 }, { y: 1.545, h: 0.6, w: 0.56 }]; // full, waist up, close
 const CHILD = { LeftArm: 'LeftForeArm', LeftForeArm: 'LeftHand', RightArm: 'RightForeArm', RightForeArm: 'RightHand', LeftUpLeg: 'LeftLeg', LeftLeg: 'LeftFoot', RightUpLeg: 'RightLeg', RightLeg: 'RightFoot' };
 const ORDER = ['Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
@@ -145,17 +148,7 @@ export async function create(canvas) {
   const rig = new THREE.Group(); rig.matrixAutoUpdate = false; scene.add(rig);
   const up = new THREE.Vector3(0, Math.cos(GLASS.tilt), Math.sin(GLASS.tilt)), lift = Math.sqrt(GLASS.r ** 2 - GLASS.seat ** 2), bowl = new THREE.Group();
   bowl.position.set(...GLASS.ring).addScaledVector(up, lift); bowl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up); rig.add(bowl);
-  const glass = (side, order) => { const m = new THREE.Mesh(new THREE.SphereGeometry(GLASS.r, 64, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uOp: { value: 0 }, uCut: { value: -lift }, uFront: { value: side === THREE.FrontSide ? 1 : 0 } },
-    vertexShader: 'varying vec3 vN, vV, vP; void main(){ vP = position; vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-    fragmentShader: `varying vec3 vN, vV, vP; uniform float uOp, uCut, uFront;
-      float soft(vec2 p, vec2 c, vec2 h, float r){ vec2 d = abs(p-c)-h; return 1.0 - smoothstep(0.0, r, length(max(d,0.0))); }
-      void main(){ if(vP.y < uCut) discard; vec3 N = normalize(vN), V = normalize(vV); float f = pow(1.0 - abs(dot(N,V)), 3.2);
-        vec4 c;
-        if(uFront < 0.5){ c = vec4(vec3(0.03,0.05,0.09), 1.0)*0.16 + vec4(0.55,0.70,0.90,1.0)*0.18*f; }
-        else { vec3 R = reflect(-V, N); vec2 q = R.xy/(1.0+max(R.z,0.0));
-          float key = soft(vec2(q.x + 0.16*q.y, q.y), vec2(-0.56,0.52), vec2(0.07,0.17), 0.05), key2 = soft(vec2(q.x + 0.16*q.y, q.y), vec2(-0.40,0.60), vec2(0.018,0.13), 0.04), fill = soft(q, vec2(0.62,0.10), vec2(0.035,0.26), 0.07);
-          float a = clamp(0.025 + 0.62*f + 0.62*key + 0.42*key2 + 0.22*fill, 0.0, 1.0); c = vec4(vec3(0.88,0.94,1.0)*a, a); }
-        gl_FragColor = c*uOp; }` })); m.renderOrder = order; bowl.add(m); return m; };
+  const glass = (side, order) => { const m = new THREE.Mesh(new THREE.SphereGeometry(GLASS.r, 64, 48), glassMaterial(side, -lift)); m.renderOrder = order; bowl.add(m); return m; };
   const bowlBack = glass(THREE.BackSide, -5), bowlFront = glass(THREE.FrontSide, 60);
   const sign = document.createElement('canvas'); sign.width = 2048; sign.height = 1024; const sg = sign.getContext('2d'); sg.fillStyle = '#fff'; sg.fillRect(0, 0, 2048, 1024); sg.font = '900 250px system-ui, "Segoe UI", sans-serif'; sg.textAlign = 'center'; sg.textBaseline = 'middle'; sg.fillStyle = '#3a1a02'; sg.fillText('AFK', 1024, 500);
   const signTex = new THREE.CanvasTexture(sign); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 8;
@@ -203,7 +196,7 @@ export async function create(canvas) {
     // the fur trails quick head moves
     const dt = Math.max(p.dt, 1e-3); lag.value.lerp(v.set(clamp(-(p.yaw - was.yaw) / dt * 0.22, -1, 1), clamp((p.pitch - was.pitch) / dt * 0.22, -1, 1) + 0.04 * p.breath, 0), k(12)); was.yaw = p.yaw; was.pitch = p.pitch;
 
-    if (renderer.domElement.width !== w || renderer.domElement.height !== h || !cam.h) renderer.setSize(w, h, false);
+    if (cam.w !== w || cam.px !== h) { renderer.setSize(w, h, false); cam.w = w; cam.px = h; } // the stage has already resized the canvas, so ask what we last drew at
     camera.aspect = w / h; const V = VIEWS[p.frame], room = p.frame === 2 ? 0.1 : p.frame === 1 ? 0.17 : 0.08, tall = V.h + room * glassOn, need = Math.max(tall, V.w / camera.aspect), c = cam.h ? k(6) : 1, y = p.frame === 2 ? V.y + 0.02 * glassOn : V.y - V.h / 2 + need / 2;
     cam.h += (need - cam.h) * c; cam.y += (y - cam.y) * c;
     camera.position.set(0, cam.y, cam.h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + 0.12); camera.lookAt(0, cam.y, 0); camera.updateProjectionMatrix();
@@ -212,6 +205,11 @@ export async function create(canvas) {
   return {
     render,
     anchor() { bones.Head.getWorldPosition(v); v.y += 0.15; v.project(camera); return { x: v.x / 2 + 0.5, y: 0.5 - v.y / 2, r: 0.2 / cam.h }; },
+    crown(p, w, h) {
+      const px = (o) => { o.project(camera); return [(o.x / 2 + 0.5) * w, (0.5 - o.y / 2) * h]; }, z = p.body.zoom, glass = Math.max(p.helmet, p.afk), base = bones.Head.getWorldPosition(new THREE.Vector3()), top = CROWN.y - at.Head.y;
+      const head = (x) => px(new THREE.Vector3(x, top, CROWN.z - at.Head.z).applyQuaternion(D.Head).multiplyScalar(z).add(base)), dome = (x) => px(new THREE.Vector3(x, GLASS.r * 0.9, 0).applyMatrix4(bowl.matrixWorld));
+      return mixCrown(between(head(-CROWN.half), head(CROWN.half), { yaw: p.yaw, pitch: p.pitch * 0.85 }), between(dome(-GLASS.r * 0.44), dome(GLASS.r * 0.44)), glass);
+    },
     dispose() { lights.dispose(); scene.traverse((o) => { o.geometry?.dispose?.(); }); for (const t of [bust, eyes, mouths, moods, patches, signTex]) t.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); },
     debug: { scene, camera, bones, uni, mesh },
   };

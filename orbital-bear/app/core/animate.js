@@ -54,7 +54,7 @@ export function createAnimator(random = Math.random) {
       if (face.gazeX) w.gazeX += face.gazeX * m;
     }
     for (const key in RATE) if (key !== 'live') p[key] += (w[key] - p[key]) * k(RATE[key]);
-    p.frame = clamp(Math.round(target.frame), 0, 2); p.limbs = target.limbs;
+    p.frame = clamp(Math.round(target.frame), 0, 2); p.limbs = target.limbs; p.hat = target.hat; p.prop = target.prop; p.wear = target.wear; p.santa = target.santa;
     p.breath = Math.sin(t * 1.6);
     // the body trails the head, so a turn or a lean carries through the shoulders a beat later
     const follow = (key, to, r) => { p.body[key] += (to - p.body[key]) * k(r); };
@@ -70,5 +70,5 @@ export function createAnimator(random = Math.random) {
     return p;
   }
   return { pose: p, target, step, set: (s) => merge(target, s),
-    rest() { for (const k in NEUTRAL) if (!['helmet', 'afk', 'shades', 'frame'].includes(k)) target[k] = 0; target.limbs = null; } };
+    rest() { for (const k in NEUTRAL) if (!['helmet', 'afk', 'shades', 'frame', 'hat', 'prop', 'wear', 'santa'].includes(k)) target[k] = 0; target.limbs = null; } };
 }

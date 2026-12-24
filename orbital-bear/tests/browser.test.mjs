@@ -61,7 +61,7 @@ test('a streamer goes live and OBS shows the same bear', { skip, timeout: 60000 
 
   // swapping avatars must not touch the camera, and OBS must follow
   const before = await studio.evaluate(() => window.__studio.tracker.label && document.getElementById('cam').srcObject.id);
-  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Orbital Bear 3D']) {
+  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Fizz', 'Orbital Bear 3D']) {
     await studio.click(`#models button:text-is("${name}"), #models button:has(span:text-is("${name}"))`); const id = await studio.evaluate(() => window.__studio.opt.model);
     await obs.waitForFunction((want) => window.__overlay.stage.id === want, id, { timeout: 8000 });
   }
@@ -70,6 +70,15 @@ test('a streamer goes live and OBS shows the same bear', { skip, timeout: 60000 
   // a Stream Deck button, pressed while the studio is in the background
   assert.equal((await fetch(SITE + '/do/angry')).status, 200); await obs.waitForFunction(() => window.__overlay.stage.target.expr === 2);
   assert.equal((await fetch(SITE + '/do/none')).status, 200);
+  // dress-up: a named button, the menu and a key all reach OBS; the bear himself wears none of it
+  const wears = (f, v) => obs.waitForFunction(([k, n]) => window.__overlay.stage.target[k] === n, [f, v], { timeout: 5000 });
+  await studio.click('#models button:has-text("Signal")'); await fetch(SITE + '/do/outlaw'); await wears('hat', 2); await fetch(SITE + '/do/outlaw'); await wears('hat', 0);
+  await studio.selectOption('#wear', '4'); await wears('wear', 4); await studio.focus('#go').catch(() => {}); await studio.evaluate(() => document.activeElement.blur()); await studio.keyboard.press('g'); await wears('prop', 1); await studio.keyboard.press('h'); await wears('helmet', 1); await studio.keyboard.press('h');
+  await studio.click('#models button:has-text("Orbital Bear 3D")'); await wears('wear', 0); await fetch(SITE + '/do/bare');
+  // Santa hats reach OBS on a realistic avatar and on a cartoon, and come off again
+  const hatted = () => obs.waitForFunction(() => { const c = document.querySelector('canvas.santa'); return c && c.style.display !== 'none' && c.nextElementSibling?.className === 'fx'; }, null, { timeout: 8000 });
+  await fetch(SITE + '/do/santa'); await wears('santa', 1); await hatted(); await studio.click('#models button:has(span:text-is("Layered Cub"))'); await obs.waitForFunction(() => window.__overlay.stage.id === 'cub'); await hatted();
+  await studio.selectOption('#santa', '3'); await wears('santa', 3); await studio.evaluate(() => document.activeElement.blur()); await studio.keyboard.press('x'); await wears('santa', 0); await obs.waitForFunction(() => document.querySelector('canvas.santa')?.style.display === 'none');
   await studio.close(); await obs.waitForFunction(() => window.__overlay.stage.target.live === 0, null, { timeout: 5000 }); // idles, not frozen
   await obs.close(); assert.deepEqual(errors, []);
 });

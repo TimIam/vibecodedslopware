@@ -1,4 +1,5 @@
 // Small WebGL2 helpers shared by the painted avatars.
+import { between, mixCrown } from './santa.js';
 export function context(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' });
   if (!gl) throw new Error('this browser has graphics acceleration (WebGL) turned off');
@@ -95,6 +96,20 @@ export function afkTexture(gl) {
   return texture(gl, c.transferToImageBitmap());
 }
 export const bustUniforms = (p, view) => ({ uView: [view.a, view.h, view.bottom], uPx: view.h / view.px, uBodyRoll: p.body.roll, uBodyX: p.body.x, uBob: p.body.bob, uZoom: p.body.zoom, uBreath: p.breath, uSquash: p.squash, uShake: p.shake, uPop: p.pop, uHelmet: p.helmet, uAfk: p.afk, uTime: p.t % 1000 });
+// The same journey as bodySpace in the shader, the other way: a point on the art to canvas pixels.
+export function bustPoint(p, view, A, [x, y], w, h) {
+  const up = Math.max(0, Math.min(1.4, 1 - y)); y = 1 - (1 - y) * (1 + 0.006 * p.breath + p.body.bob + p.squash); x += p.body.x * up;
+  const fx = 0.5 * A, z = 1.06 * p.body.zoom, Py = 1.35; x = fx + (x + p.shake - fx) * (1 - 0.45 * p.squash) ; y += 0.07;
+  x = fx + (x - fx) * z; y = 1 + (y - 1) * z; const c = Math.cos(p.body.roll), s = Math.sin(p.body.roll), dx = x - fx, dy = y - Py;
+  x = fx + c * dx - s * dy; y = Py + s * dx + c * dy; return [(0.5 + (x - fx) / (view.h * view.a)) * w, (1 - (view.bottom - y) / view.h) * h];
+}
+// Where a hat goes on a bust: on his head, or on top of the glass. seat: the spot between his ears, in art heights.
+export function bustCrown(p, w, h, { A, neck, seat, half, depth, dome, domeR, k }) {
+  const view = bustView(p.frame, w, h), yaw = p.yaw * k, pitch = p.pitch * k, c = Math.cos(p.roll * k), s = Math.sin(p.roll * k);
+  const head = (x) => { const rx = x - neck[0], ry = seat[1] - neck[1]; return bustPoint(p, view, A, [neck[0] + (c * rx - s * ry) * (1 + p.pop) + yaw * depth[0], neck[1] + (s * rx + c * ry) * (1 + p.pop) + pitch * depth[1]], w, h); };
+  const glass = (x) => bustPoint(p, view, A, [x, dome[1] - domeR * 0.9], w, h);
+  return mixCrown(between(head(seat[0] - half), head(seat[0] + half), { yaw, pitch }), between(glass(dome[0] - domeR * 0.44), glass(dome[0] + domeR * 0.44)), Math.max(p.helmet, p.afk));
+}
 // Where the head is on the canvas (0..1, and radius in canvas heights), for reaction stickers.
 export function bustAnchor(p, view, A, centre, r) {
   const z = 1.06 * p.body.zoom, x = (centre[0] - 0.5) * A * z + p.body.x * (1 - centre[1]) + p.yaw * 0.06, y = 1 - (1 - centre[1] - 0.07) * z + p.pitch * 0.04;

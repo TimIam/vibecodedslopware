@@ -6,6 +6,7 @@
 import { context, program, image, texture, bind } from '../../core/gl.js';
 import { FACE_GLSL, faceConstants, loadFaces, createFrames, url } from '../../core/faces.js';
 import { clamp } from '../../core/state.js';
+import { between, mixCrown } from '../../core/santa.js';
 const ART = new URL('./art/', import.meta.url).href;
 
 const SKEL = {
@@ -304,6 +305,11 @@ export async function create(canvas) {
   return {
     render,
     anchor(p, w, h) { if (!pose.vc) return null; const a = w / h, q = apply(M[B.head], [510, 170]); return { x: 0.5 + (q[0] - pose.vc[0]) / (2 * pose.vh * a), y: 0.5 + (q[1] - pose.vc[1]) / (2 * pose.vh), r: 160 / (2 * pose.vh) }; },
+    crown(p, w, h) {
+      if (!pose.vc) return null; const a = w / h, glass = Math.max(p.helmet, p.afk), lim = 1 - 0.45 * glass, px = (m, x, y) => { const q = apply(m, [x, y]); return [(0.5 + (q[0] - pose.vc[0]) / (2 * pose.vh * a)) * w, (0.5 + (q[1] - pose.vc[1]) / (2 * pose.vh)) * h]; };
+      const x = 510 + p.yaw * lim * 20, y = HEAD.offset[1] + k * 61 + p.pitch * lim * 14, d = SKEL.dome, r = SKEL.domeR;
+      return mixCrown(between(px(M[B.head], x - 81, y), px(M[B.head], x + 81, y), { yaw: p.yaw * lim, pitch: p.pitch * lim }), between(px(M[B.chest], d[0] - r * 0.44, d[1] - r * 0.9), px(M[B.chest], d[0] + r * 0.44, d[1] - r * 0.9)), glass);
+    },
     dispose() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }
