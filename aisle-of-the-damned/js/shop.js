@@ -644,7 +644,12 @@ export function makeNeighborShop(name, seed, opts = {}) {
 // tourists (over 150% of fair). Made by items.js (crafted at a journeyman's skill), put in free shelf slots.
 // Called when the shop is built and each time the street is looked at again.
 export const OLD_STOCK_DAYS = 7;
-export const NEIGHBOR_STOCK = { consumable: 4, cloth: 2, gear: 1, goods: 3, mushrooms: 2, fish: 2, dishes: 1, level: 7, skill: 250 };
+// What a shopkeeper has off the farms round about: two of what grows at their level, and seed, milk or wool. A sapling is rare.
+export function farmStock(tier, r) {
+  const one = (use, qty) => I.makeMat(I.matOf(use, tier), qty), pick = l => l[Math.floor(r() * l.length)];
+  return [one(pick(['root', 'crop']), 3), one('fruit', 2), r() < 0.12 ? one('sapling', 1) : pick([() => one('seed', 2), () => one('herbseed', 2), () => I.makeMat('farm_milk', 2), () => I.makeMat('farm_wool', 2)])()];
+}
+export const NEIGHBOR_STOCK = { consumable: 4, cloth: 2, gear: 1, goods: 3, mushrooms: 2, fish: 2, dishes: 1, farm: 3, level: 7, skill: 250 };
 export function restockNeighbor(shop) {
   const r = shop.rs || rng(hashStr(shop.owner || 'n'));
   const all = () => shop.fixtures.flatMap(f => f.slots.map(sl => ({ f, sl })));
@@ -684,5 +689,6 @@ export function restockNeighbor(shop) {
   const side = item => { const x = all().find(y => !y.sl.item && fixtureAccepts(y.f.type, item)); if (!x) return false; x.sl.item = item; x.sl.price = Math.max(1, Math.round(fairPriceOf(item) * (0.9 + r() * 0.4))); delete x.sl.netListing; made++; return true; };
   for (let k = count(i => I.isFish(i.id)); k < NEIGHBOR_STOCK.fish; k++) if (!side(I.makeMat(I.fishOf(tier, k % 2 ? 'lake' : 'river'), 2))) break;
   for (let k = count(i => I.isDish(i)); k < NEIGHBOR_STOCK.dishes; k++) if (!side(I.makeDish(dishes[Math.floor(r() * dishes.length)].id))) break;
+  for (const it of farmStock(tier, r).slice(count(i => I.isFarmGood(i.id)), NEIGHBOR_STOCK.farm)) if (!side(it)) break;       // and something off a farm
   return made;
 }

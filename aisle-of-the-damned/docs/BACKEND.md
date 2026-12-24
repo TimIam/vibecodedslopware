@@ -102,8 +102,9 @@ servers (PvE-1, PvP-1, PvP-2 ...)            capacity 128
     unlocks       story items and the legendaries that are not gear (the register, the bag)
     consumable_cooldowns   when each category (potion, flask ...) is ready again
     equipment     15 gear slots -> item
-    professions   one primary (skill 0..500, resets on switch) + any secondaries (gathering, mycology, fishing, cooking; 0..300)
+    professions   one primary (skill 0..500, resets on switch) + any secondaries (gathering, lumberjacking, farming, mycology, fishing, cooking; 0..300)
     fishing_clock when each character last landed a catch (20261221200000_aotd_fishing_cooking.sql; no grants)
+    farm_plots, farm_animals, farm_clock, farm_plants   the yard behind the store (20261224180000_aotd_farming.sql; no grants): what grows, who grazes, the last catch, what can be planted
     quest_progress
     houses        one per character: plot number, store grid size, settle clocks, the Register's tips today
       fixtures    kind, x, y, rot on the store grid (trigger: inside the grid, no overlaps)
@@ -178,6 +179,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `identify_mushroom(p_character, p_item)` | A mycologist at `identify_skill(kind)` turns it into the real mushroom (topping up a bag stack), skill-up as gathering; below that, PT409 "beyond your knowledge (needs mycology N)" |
 | `inspect_mushroom(p_character, p_item)` | A mycologist's eye on an unknown mushroom in their bag or bank or on any shelf of their server: `{known, def, name, fair, req}`, or `{known: false, req}` below the requirement. The kind never appears in `item_json`, `list_shop` or `load_character`. A guard trigger stops any other path (claim_loot, give_stack, a stack top-up) from minting a mushroom |
 | `catch_fish(p_character, p_tier, p_water)` | Fishing (20261221200000): one cast reeled in on the bite. The server rolls the catch at items.js `fishOdds` (config `fish_weights`; `'river'`, any other water is a lake) and answers `{item, def, cls, skill, skill_up}`, `item` being the whole stack it landed on. Needs the server joined, Fishing at `gatherSkill(tier)`, tier <= `tier_of(level) + 1`, a free bag slot (asked for before the roll, even when the catch would stack) and `fish_cast_secs` (3.5 s) since the last catch (PT429). Where the angler stands is not checked (see the migration's header) |
+| `farm_state`, `farm_plant`, `farm_water`, `farm_compost`, `farm_harvest`, `farm_uproot`, `farm_catch`, `farm_house`, `farm_feed`, `farm_collect`, `farm_rename`, `farm_release` | Farming (20261224180000): arguments and answers in FARMING.md, rules in `js/farming.js`. All need the server joined and (but for `farm_state`) Farming learned; things are used up from the bag, never the bank (`took` says which row). A harvest of something that may leave a seed, and any milking, asks for 2 free bag slots before the roll, roots and fruit for 1. The yard is the building the store is in (`properties.occupant_id`), else the studio: `farm_settle`, run by every call and by a deferred trigger on each move, rests what is past `yard_cap` with its clocks stopped. The client's place in the world is not checked |
 | `invite_to_group`, `my_invites`, `accept_invite`, `leave_group` | Groups of 6 on one server |
 | `accept_quest`, `quest_progress_save`, `turn_in_quest` | Below |
 | `list_houses(p_server)`, `list_shop(p_house)` | The street (each house with `owner_level`), and one store's fixtures, listings (each with `listed_at` and whole `listed_days`), staff, `owner_level` and `register` (the Register of First Sale stands in it) |
@@ -298,9 +300,10 @@ something items.js could have made, then clamps quantity per window since the la
 - at most `secs / 5` drops, x1.3 on PvP servers (`PVP.dropMult`), 12 per call; one epic-or-legendary
   plus one per 5 minutes of window;
 - gear: the gear check above, item level <= character level + 3, never masterwork, a sane name;
-- materials: gathered ones (herbalism, mining, skinning) need that profession at items.js
+- materials: gathered ones (herbalism, mining, skinning, lumberjacking, farming; wood on Herbalism too until config
+  `wood_grace_until`, a week after the farming migration, for tabs still open) need that profession at items.js
   `gatherSkill(tier)` and roll its skill-up; salvage reagents, supplier materials, crafted things, mushrooms and
-  fish never drop (fish come from `catch_fish`); tier
+  fish never drop (fish come from `catch_fish`), nor milk, wool or compost (`farm_collect`); tier
   at most one above the character's level band; at most 4 per drop (goods 10);
 - gold `<= level x secs / 2`, xp `<= level x secs x 4`.
 
