@@ -714,7 +714,7 @@ export function sendPosition(p) {
   sentAt = Date.now();
   if (charId && sentAt - beatAt > 30000) {
     beatAt = sentAt;
-    const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel', 'loft'].includes(p.zone);
+    const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel', 'loft', 'yard'].includes(p.zone);
     tryNet('heartbeat', charId, shared ? [p.x, 0, p.z] : [null, null, null], shared ? p.zone : null);
   }
   if (channel && me) {

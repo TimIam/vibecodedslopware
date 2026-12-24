@@ -10,6 +10,7 @@ import * as D from './data.js';
 import * as Shop from './shop.js';
 import { rng, hashStr } from './rng.js';
 import { LOFT } from './home.js';
+import { doorOf } from './yard.js';                             // where the door to the yard is
 import { buildShell, deptSigns, styleOf, SCHEMES, WALL_H, canvasTex, texRug, texBlob, texSoftRect, texGlow, texFeet, texSign, decal, prop, tick } from './shop-room.js';   // the room itself: walls, windows, decor, street
 import { Batch, Tags } from './shop-batch.js';                 // shelves, stock and price tags, drawn together
 import { dressAll } from './shop-labels.js';                   // preload + the printed labels
@@ -107,9 +108,11 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   }
   const rim = new THREE.DirectionalLight(day > 0.5 ? 0xd4e0ff : 0x8fa6ff, 1.2 + 0.7 * day); rim.position.set((x0 + x1) / 2 + 9, 7, (z0 + z1) / 2 - 6); rim.target.position.copy(key.target.position); root.add(rim, rim.target);
 
-  // ---- the room and the street (js/shop-room.js)
+  // ---- the room and the street (js/shop-room.js), and the way out to the yard (js/yard.js)
+  const back = mine ? doorOf(shop, loft) : null;
   const [dx] = shopToWorld(shop.door + 0.5, 0), stall = shop.w * shop.d < 200;
-  const { hot } = buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, loft, weather: wx, day });
+  const { hot } = buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, loft, weather: wx, day, back });
+  if (back) yardDoor(root, back, { xW, zN, x0, z0 }, day);
 
   // ---- door, sign, the street (the loft upstairs has none: buildLoft puts the stairs there)
   if (!loft) {
@@ -173,6 +176,15 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   return root;
 }
 
+// The back door, on the wall between the bays: the staff door's own model, with a sign and the light of the yard under it.
+function yardDoor(root, back, { xW, zN, x0, z0 }, day) {
+  const g = new THREE.Group(), n = back.wall === 'n'; g.position.set(n ? x0 + back.at : xW, 0, n ? zN : z0 + back.at); g.rotation.y = n ? 0 : Math.PI / 2; root.add(g);
+  prop(g, 'shop_staffdoor', 0, 0, 0.02); dressAll(['shop_staffdoor']);
+  const t = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.32), new THREE.MeshBasicMaterial({ map: texSign(['THE YARD'], { w: 256, h: 84, bg: '#2f4a24', fg: '#f0ecc4' }) })); t.position.set(0, 2.5, 0.1); g.add(t);
+  decal(root, texRug({ rug: '#5a7a3c', rug2: '#d9c27a' }), 1.1, 0.7, ...(n ? [x0 + back.at, zN + 0.95] : [xW + 0.95, z0 + back.at]), 0.013, { order: 2 });
+  decal(root, texGlow(), 2.2, 2.2, ...(n ? [x0 + back.at, zN + 0.7] : [xW + 0.7, z0 + back.at]), 0.014, { color: day > 0.5 ? 0xffefc0 : 0x8fa6e0, opacity: 0.2, add: true });
+}
+
 // ---------------------------------------------------------------- the loft upstairs in a studio flat (js/home.js)
 // The shop room's walls, floor and lamps on the loft's small floor (no door or street: the stairs come up at the front),
 // with a bed against the back wall, a desk and the bank chest. 
@@ -185,7 +197,7 @@ export function buildLoft({ scene, zone, hemi, sun, renderer, room, owner, race,
   const [cx, cz] = at(LOFT.chest[0] + 0.5, LOFT.chest[1] + 0.5);
   prop(root, 'shop_bank_chest', cx, 0, cz - 0.05, 0, 1.05); dressAll(['shop_bank_chest']);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.34), new THREE.MeshBasicMaterial({ map: texSign(['BANK', 'CHEST'], { w: 256, h: 78, bg: '#3a2416', fg: '#f4dc98' }) }));
-  const [, zN] = at(0, 0); tag.position.set(cx, 1.42, zN - STRIP + 0.1); root.add(tag);
+  const [, zN] = at(0, 0); tag.scale.setScalar(0.86); tag.position.set(cx + 0.2, 1.42, zN - STRIP + 0.1); root.add(tag);
   const [dx, dz] = at(LOFT.desk[0] + 0.5, LOFT.desk[1] + 0.5);
   prop(root, 'shop_desk', dx, 0, dz - 0.1, 0);
   const [px, pz] = at(LOFT.plant[0] + 0.5, LOFT.plant[1] + 0.5); prop(root, 'shop_plant', px, 0, pz, 0, 0.9);

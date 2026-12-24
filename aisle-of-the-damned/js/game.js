@@ -11,6 +11,7 @@ import * as Shop from './shop.js';
 import { slide, findPath, walker } from './dungeon.js';
 import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
+import * as Yard from './yard.js';                      // the yard behind your building and its back door
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
 import { createStream, streamPoints } from './stream.js';
 import { SLEEP_R } from './scale.js';
@@ -356,9 +357,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.pvp?.active) return G.mode;
     const homeCity = Home.homeCityOf(G.char?.race);
     if (mode === 'loft' && !G.home) { say('You have no studio flat yet.', 'warn'); return G.mode; }
-    if ((mode === 'shop' || mode === 'loft') && Net.isOnline() && G.hero && G.mode === 'field' && G.zone?.city?.id === homeCity && Home.atHome(G.char.race, { zone: G.zoneId, x: G.hero.x, z: G.hero.z }))
+    if ((mode === 'shop' || mode === 'loft' || mode === 'yard') && Net.isOnline() && G.hero && G.mode === 'field' && G.zone?.city?.id === homeCity && Home.atHome(G.char.race, { zone: G.zoneId, x: G.hero.x, z: G.hero.z }))
       Net.beatNow({ x: G.hero.x, z: G.hero.z, face: G.hero.face, zone: G.zoneId });     // the server sees you at the Studio Flats door (the bank chest's rule)
     if (mode === 'shop' && (!G.store || G.shop?.packed)) { say('You have no store yet: rent a stall or buy a building first (press E at any door in a city, or ask at the Lettings office on the Market Square).', 'warn'); G.ui = 'properties'; return G.mode; }
+    if (mode === 'yard' && !G.home && (!G.store || G.shop?.packed)) { say('You have no yard yet: it is behind the building your store is in.', 'warn'); return G.mode; }
     const prev = G.mode, prevZone = G.zoneId;
     if (prev === 'dungeon') G.dq.end();
     if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
@@ -371,7 +373,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
     { const w = G.world; w.walkPet = (p, tx, tz, s, range) => steer(w, p, tx, tz, s, move, range); w.besideOwner = o => besideHero(o); }
     G.haz?.leave(G.hero); G.haz = null;             // what the ground did to you stays there (js/hazards.js)
-    G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false; G.loft = null;
+    G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false; G.loft = null; G.yard = null;
     if (mode !== 'field') { G.zone = null; }
     let x = 0, z = 0;
     if (mode === 'town') {
@@ -421,7 +423,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     } else if (mode === 'shop') {
       setShopRoom(G.shop);
       if (prev === 'field' || prev === 'town') G.returnTo = { mode: prev, zone: prevZone, at: G.hero ? [G.hero.x, G.hero.z] : null };
-      const [dx, dz] = prev === 'loft' ? shopToWorld(STUDIO_STAIRS[0] + 0.5, STUDIO_STAIRS[1] + 1.5) : shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);
+      const back = prev === 'yard' && Yard.backDoor(G.shop);      // in from the yard: you stand just inside the back door
+      const [dx, dz] = back ? shopToWorld(back.x + 0.5, back.z + 0.5) : prev === 'loft' ? shopToWorld(STUDIO_STAIRS[0] + 0.5, STUDIO_STAIRS[1] + 1.5) : shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);
       x = dx; z = dz;
       G.world.canStand = (px, pz) => shopFree(G.shop, px, pz);
       if (!G.world.canStand(x, z)) [x, z] = shopToWorld(G.shop.door + 0.5, G.shop.d - 1.6);     // a fixture at the foot of the stairs
@@ -430,9 +433,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (prev === 'field' || prev === 'town') G.returnTo = { mode: prev, zone: prevZone, at: G.hero ? [G.hero.x, G.hero.z] : null };
       G.loft = { w: Home.LOFT.w, d: Home.LOFT.d, door: Home.LOFT.door, fixtures: [], blocked: Home.loftBlocked() };
       setShopRoom(G.loft);
-      [x, z] = shopToWorld(G.loft.door + 0.5, G.loft.d - 1.2);
+      [x, z] = prev === 'yard' ? shopToWorld(Yard.loftDoor().at, Yard.loftDoor().z + 0.6) : shopToWorld(G.loft.door + 0.5, G.loft.d - 1.2);
       G.world.canStand = (px, pz) => loftFree(G.loft, px, pz);
-      if (prev !== 'shop') say(G.store?.id === G.home?.id ? 'Your studio flat: the shop is downstairs, this is where you live. The chest is your bank.' : 'Up the stairs to your room above the studio (your store is elsewhere). The chest is your bank.');
+      if (prev !== 'shop' && prev !== 'yard') say(G.store?.id === G.home?.id ? 'Your studio flat: the shop is downstairs, this is where you live. The chest is your bank.' : 'Up the stairs to your room above the studio (your store is elsewhere). The chest is your bank.');
+    } else if (mode === 'yard') {
+      // behind the building the store is in, else behind the studio (js/yard.js; js/yard-view.js draws it)
+      if (prev === 'field' || prev === 'town') G.returnTo = { mode: prev, zone: prevZone, at: G.hero ? [G.hero.x, G.hero.z] : null };
+      const plan = Yard.yardPlan({ grid: Yard.yardGrid(G), race: G.char.race, city: Yard.yardCity(G) });
+      // things: the farm's and the animals' parts add what can be used here: each is out => void, pushing interactables
+      G.yard = { ...plan, from: prev === 'loft' || !G.store || G.shop?.packed ? 'loft' : 'shop', things: [] };
+      [x, z] = G.yard.spawn;
+      G.world.canStand = G.yard.canStand;
     } else if (mode === 'visit' && opts.counter) {
       // The public shop fills the unleased floor. No player ledger or stock is
       // involved, and leaving the room returns to this exact city and door.
@@ -505,7 +516,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (mode === 'field' || (mode === 'dungeon' && !opts.run)) G.hireParty();        // in a run somebody else opened, only their help comes along
     G.share.entered(mode, opts);
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
-    Net.setRoomGate?.(mode === 'loft' || (mode === 'shop' && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
+    Net.setRoomGate?.(mode === 'loft' || (mode === 'yard' && G.yard.from === 'loft') || ((mode === 'shop' || mode === 'yard') && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' || mode === 'yard' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
     if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
     if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode });
     if (G.char && prev !== 'title') G.save();
@@ -1934,12 +1945,20 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       const [x, z] = shopToWorld(shop.door + 0.5, shop.d + 0.8);
       out.push({ id: 'exit', kind: 'exit-shop', label: 'Back outside', x, z });
       if (G.mode === 'shop' && G.home && G.store?.id === G.home.id) { const [sx, sz] = shopToWorld(STUDIO_STAIRS[0] + 0.5, STUDIO_STAIRS[1] + 0.5); out.push({ id: 'stairs-up', kind: 'stairs-up', label: 'Up the stairs to your room (the bank chest)', x: sx, z: sz }); }
+      const back = G.mode === 'shop' && Yard.backDoor(G.shop);
+      if (back) { const [bx, bz] = shopToWorld(back.x + (back.wall === 'w' ? 0.2 : 0.5), back.z + (back.wall === 'w' ? 0.5 : 0.2)); out.push({ id: 'yard-door', kind: 'yard-door', label: 'Out the back to your yard', x: bx, z: bz }); }
+      else if (G.mode === 'shop') out.push({ id: 'yard-door', kind: 'yard-door', label: 'Round the side to your yard (the back wall is full)', x: x + 1.2, z });
+    } else if (G.mode === 'yard' && G.yard) {
+      const [bx, bz] = G.yard.door;
+      out.push({ id: 'house-door', kind: 'house-door', label: G.yard.from === 'loft' ? 'Up the back steps to your room' : 'Back into the shop', x: bx, z: bz });
+      for (const add of G.yard.things) add(out);
     } else if (G.mode === 'loft' && G.loft) {
       const at = c => shopToWorld(c[0] + 0.5, c[1] + 0.5);
       const [sx, sz] = shopToWorld(G.loft.door + 0.5, G.loft.d - 0.5), [cx, cz] = at(Home.LOFT.chest), [bx, bz] = at(Home.LOFT.bed);
       out.push({ id: 'stairs-down', kind: 'stairs-down', label: G.store?.id === G.home?.id ? 'Down to your shop' : 'Down the stairs and out', x: sx, z: sz });
       out.push({ id: 'homebank', kind: 'homebank', label: `Your bank chest (${Home.bankUsed(G.char.bank)} of ${Home.HOME.bankSlots} slots used)`, x: cx, z: cz });
       out.push({ id: 'bed', kind: 'bed', label: 'Your bed (rest)', x: bx + 0.5, z: bz + 0.5 });
+      if (G.store?.id !== G.home?.id || G.shop?.packed) { const [yx, yz] = shopToWorld(Yard.loftDoor().at, 0.2); out.push({ id: 'yard-door', kind: 'yard-door', label: 'Down the back steps to your yard', x: yx, z: yz }); }
     } else if (G.mode === 'duel' && G.duel?.over) out.push({ id: 'leave', kind: 'leave', label: 'Leave the arena', x: G.hero.x, z: G.hero.z });
     if (G.mode === 'field' || G.mode === 'town') for (const b of G.bodiesShown()) {
       const mine = G.bodies().includes(b), n = b.items.length;
@@ -2024,6 +2043,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       case 'leave': G.enter('town', { from: 'duel' }); break;
       case 'home': G.enter(G.store && G.store.id === G.home?.id && !G.shop?.packed ? 'shop' : 'loft'); break;
       case 'stairs-up': G.enter('loft'); break;
+      case 'yard-door': G.enter('yard'); break;
+      case 'house-door': G.enter(G.yard?.from === 'loft' ? 'loft' : 'shop'); break;
       case 'stairs-down': {
         if (G.store && G.store.id === G.home?.id && !G.shop?.packed) { G.enter('shop'); break; }
         const rt = G.returnTo;
@@ -2350,7 +2371,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, ...(G.haz?.carry(e, dx, dz) || [dx, dz]), 0.4); e.x = x; e.z = z; }
     else if (e === G.hero && G.world.canStand?.step) {
       const [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
-      if (G.fieldStep?.(e, x, z) === false) return false;
+      if (G.mode !== 'yard' && G.fieldStep?.(e, x, z) === false) return false;      // (the yard is indoors to the server: no steps are sent from it)
       e.x = x; e.z = z;
     }
     else if (G.world.canStand) { if (G.world.canStand(e.x + dx, e.z + dz)) { e.x += dx; e.z += dz; } else if (G.world.canStand(e.x + dx, e.z)) e.x += dx; else if (G.world.canStand(e.x, e.z + dz)) e.z += dz; }
@@ -2428,7 +2449,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
             [wx, wz] = G.moveTo.path[0];
           } else if (!G.floor && Wd.canStand && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
             const m = G.moveTo;
-            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
+            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' || G.mode === 'yard' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
             if (m.path?.length) {
               while (m.path.length > 1 && Math.hypot(m.path[0][0] - h.x, m.path[0][1] - h.z) < 0.35) m.path.shift();
               const [px, pz] = m.path[0];
@@ -2661,6 +2682,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       const d = Z.buildZone(z).dungeons.find(x => x.dungeon === did);
       return { zone: z, x: d ? d.x - 1.5 : 0, z: d ? d.z - 1.5 : 0 };
     }
+    const out = G.mode === 'yard' && G.returnTo;      // a yard's metres mean nothing out there: the body lies at the door you came in by
+    if (out) return { zone: out.mode === 'field' ? out.zone : 'town', x: out.at?.[0] ?? CITY.spawn[0], z: out.at?.[1] ?? CITY.spawn[1] };
     return { zone: 'town', x: h.x, z: h.z };
   }
   G.zoneName = z => (z === 'town' ? 'Brindlemarket' : W.ZONE[z]?.name || z);
