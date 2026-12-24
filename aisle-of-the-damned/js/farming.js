@@ -15,7 +15,7 @@ export const FARM = {
   growMin: { root: [20, 40, 80, 150, 240], crop: [30, 60, 120, 210, 330], herb: [30, 60, 120, 210, 330] },     // minutes to ripe, by tier
   treeHours: [4, 8, 12, 18, 24],         // a sapling to a tree that bears
   fruitHours: [2, 3, 4, 6, 8],           // then fruit again this long after each picking
-  yield: { root: [3, 5], crop: [3, 4], herb: [2, 4], fruit: [3, 5] },       // least and most from one harvest
+  yield: { root: [3, 5], crop: [2, 3], herb: [2, 4], fruit: [2, 4] },       // least and most from one harvest
   seedBack: { crop: 0.75, herb: 0.6 },   // a harvest leaves you a seed again (a root is its own seed)
   waterCut: 0.25,                        // watering takes this share off what is left to wait (once a growing, once a fruiting)
   compostBonus: 2,                       // compost dug in: this many more from the next harvest (once a growing, once a fruiting)

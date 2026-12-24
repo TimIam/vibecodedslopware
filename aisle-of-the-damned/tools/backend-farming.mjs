@@ -173,15 +173,15 @@ async function play(w, { ok, eq }) {
   const size = 25, stuff = async n => { await w.wipe(C); for (let s = 0; s < n; s++) await w.put(C, POT, 1, s); };
   await stuff(size); await no(409, 'your bag is full', 'harvest', 'bed', 0); await stuff(size - 1); await no(409, 'you need 2 free bag slots', 'harvest', 'bed', 1);
   const h0 = await call('harvest', 'bed', 0), y = (r, d) => r.got?.find(g => g.def === d);
-  ok(y(h0, POT)?.qty >= 3 && y(h0, POT)?.qty <= 5 && h0.got.length === 1 && !plot(h0, 'bed', 0), 'three to five potatoes, no seed, the bed cleared: ' + (h0.ERR || ''));
+  ok(y(h0, POT)?.qty >= F.FARM.yield.root[0] && y(h0, POT)?.qty <= F.FARM.yield.root[1] && h0.got.length === 1 && !plot(h0, 'bed', 0), 'three to five potatoes, no seed, the bed cleared: ' + (h0.ERR || ''));
   eq([h0.skill, h0.skill_up], [1, true], 'at the requirement Farming goes up');
   await no(404, 'nothing grows there', 'harvest', 'bed', 0);
   await w.wipe(C); const h1 = await call('harvest', 'bed', 1), carrots = y(h1, 'crop_crooked_carrot');
-  ok(carrots?.qty >= 5 && carrots?.qty <= 6 && h1.got.length <= 2 && (h1.got.length === 1 || y(h1, CARROT)?.qty === 1), 'composted carrots: three or four and two more, perhaps a seed: ' + (h1.ERR || ''));
+  ok(carrots?.qty >= F.FARM.yield.crop[0] + F.FARM.compostBonus && carrots?.qty <= F.FARM.yield.crop[1] + F.FARM.compostBonus && h1.got.length <= 2 && (h1.got.length === 1 || y(h1, CARROT)?.qty === 1), 'composted carrots: a harvest and two more, perhaps a seed: ' + (h1.ERR || ''));
   const inBag = (await w.bag(C)).find(i => i.def === 'crop_crooked_carrot'); eq([inBag?.id, inBag?.qty, inBag?.by], [carrots?.item?.id, carrots?.item?.qty, C], 'got names the row it went into, the farmer\'s own loot');
   // a tree bears again and again
   await w.wait(C, 4 * HOUR); await w.wipe(C); const t1 = await call('harvest', 'tree', 0), tr = plot(t1, 'tree', 0);
-  ok(y(t1, 'crop_bruised_apple')?.qty >= 3 && t1.got.length === 1, 'apples and nothing else'); eq([tr?.grown, gap(tr?.ready_at, t1.now)], [true, 2 * HOUR], 'fruit again in two hours');
+  ok(y(t1, 'crop_bruised_apple')?.qty >= F.FARM.yield.fruit[0] && y(t1, 'crop_bruised_apple')?.qty <= F.FARM.yield.fruit[1] && t1.got.length === 1, 'apples and nothing else'); eq([tr?.grown, gap(tr?.ready_at, t1.now)], [true, 2 * HOUR], 'fruit again in two hours');
   await no(409, 'it is not ripe yet', 'harvest', 'tree', 0);
   await w.wait(C, 2 * HOUR); await call('harvest', 'tree', 0);
   // animals

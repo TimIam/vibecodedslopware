@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes the data block of supabase/migrations/20261224180000_aotd_farming.sql from js/items.js and js/farming.js: wood
 // (now Lumberjacking's), what grows and what animals give, the two new supplies, the ten dishes made of them and the wool
-// blanket with their recipes, what can be planted (aotd.farm_plants) and config 'farm'. tools/backend-farming.mjs fails
+// blanket with their recipes, what can be planted (aotd.farm_plants), the supplier's two rows a rank and config 'farm'. tools/backend-farming.mjs fails
 // when the block is stale. The older generators leave all of this out (isFarming): their migrations are applied.
 //   node aisle-of-the-damned/tools/gen-farming.mjs          rewrite the block
 //   node aisle-of-the-damned/tools/gen-farming.mjs --check  exit 1 if it differs
@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as I from '../js/items.js';
 import { FARM, PLANTS, growMs, regrowMs } from '../js/farming.js';
+import { ZONES, ZONE } from '../js/world.js';
+import { stock } from '../js/market.js';
 
 export const FARMING_MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261224180000_aotd_farming.sql', import.meta.url));
 const BEGIN = '-- BEGIN GENERATED FARMING', END = '-- END GENERATED FARMING';
@@ -38,11 +40,18 @@ export function farmingRows() {
     animals: Object.fromEntries(Object.entries(FARM.animals).map(([k, a]) => [k, { name: a.name, makes: a.makes, secs: a.hours * 3600, min: a.qty[0], max: a.qty[1] }])) };
   return { defs, recipes, plants, config };
 }
+/** The supplier's hay and leads in every rank, spelled as tools/market-data.mjs spells its rows (tools/market.test.mjs compares). */
+export function marketRows() {
+  const ranks = new Map([ZONE.middling_wood, ...ZONES].map(z => [z.levels.join('-'), z.levels]));
+  return [...ranks].flatMap(([rank, levels]) => stock('supplier', levels).filter(o => I.MATERIALS[o.item.id] && isFarming(I.MATERIALS[o.item.id])).map(({ key, price, item: { type, id, base, name, level, rarity, profile, stats, potency } }) =>
+    `(${[q(rank), q('supplier'), q(key), price, q(JSON.stringify({ type, id, base, name, level, rarity, profile, stats, potency }))].join(',')})`));
+}
 export function farmingBlock() {
   const { defs, recipes, plants, config } = farmingRows();
   const table = (name, cols, rows, json) => [`insert into aotd.${name} (${cols.join(', ')}) values`,
     rows.map(r => row(r.map((v, i) => q(v) + (cols[i] === json ? '::jsonb' : '')))).join(',\n'), `on conflict (${cols[0]}) do update set ${update(cols)};`];
   return [BEGIN, ...table('item_defs', DEF_COLS, defs), ...table('recipes', RECIPE_COLS, recipes, 'mats'), ...table('farm_plants', PLANT_COLS, plants),
+    'insert into aotd.market_goods (rank,trade,sku,price,item) values', marketRows().join(',\n'), 'on conflict (rank, trade, sku) do update set price = excluded.price, item = excluded.item;',
     `insert into aotd.config (key, value) values ('farm', ${q(JSON.stringify(config))}::jsonb)`, 'on conflict (key) do update set value = excluded.value;', END].join('\n');
 }
 export function checkFarming(write = false) {
@@ -58,5 +67,5 @@ export function checkFarming(write = false) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const wrote = checkFarming(!process.argv.includes('--check'));
   const { defs, recipes, plants } = farmingRows();
-  console.log(`${wrote ? 'Wrote' : 'Matches'}: ${defs.length} item defs, ${recipes.length} recipes, ${plants.length} plants`);
+  console.log(`${wrote ? 'Wrote' : 'Matches'}: ${defs.length} item defs, ${recipes.length} recipes, ${plants.length} plants, ${marketRows().length} market rows`);
 }
