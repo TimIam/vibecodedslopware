@@ -1,7 +1,8 @@
 // Draws a World as a storybook page: dimetric camera, toon light, then a watercolour pass (ink lines from depth, washes, paper).
 import { THREE, Kit, toon, model, label } from "./kit.js";
 import { draw, signs, rocket, cloudIsle } from "./scenery.js";
-import { turtle, poseTurtle, person, posePerson, build, alien, boat, god, turtleStatue } from "./actors.js";
+import { makeTurtle } from "./turtles.js";
+import { poseTurtle, person, posePerson, build, alien, boat, god, turtleStatue } from "./actors.js";
 import { ground, SPAN, PAPER } from "./paint.js";
 import { dirOf } from "./sim.js";
 const PI = Math.PI, ELEV = PI / 6; // 30 degrees up, 45 round: the two-to-one dimetric view
@@ -52,8 +53,10 @@ export class View {
     this.scene?.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material?.map) o.material.map.dispose(); }); this.w = w; const S = this.scene = new THREE.Scene(), L = w.level, sky = SKY[L.sky || "paper"], u = this.post.uniforms; u.bgA.value.copy(this.col(sky[0])); u.bgB.value.copy(this.col(sky[1])); u.stars.value = sky[2];
     const warm = L.sky === "space"; S.add(new THREE.HemisphereLight(warm ? "#c9cdf2" : "#fdf3e2", warm ? "#6a6590" : "#b9a9c4", 1.45)); const sun = this.sun = new THREE.DirectionalLight(warm ? "#fff6e6" : "#fff2d8", 1.95); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const c = sun.shadow.camera; c.left = c.bottom = -21; c.right = c.top = 21; c.near = 1; c.far = 90; sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.04; sun.shadow.radius = 2; S.add(sun, sun.target);
     this.fx = new Fx(S); this.trail.clear(); this.world(S, w, L);
-    this.turtle = turtle(false); this.suited = turtle(true); S.add(this.turtle, this.suited); this.people = w.npcs.map((n) => { const m = person(n); S.add(m); return m; }); this.things = new Map(); this.cursor = 0; this.snap();
+    this.turtle = this.suited = null; this.wear(this.who); this.people = w.npcs.map((n) => { const m = person(n); S.add(m); return m; }); this.things = new Map(); this.cursor = 0; this.snap();
   }
+  // which of the twelve Seymours he is; works in the middle of a chapter too
+  wear(id) { this.who = id; if (!this.scene) return; for (const m of [this.turtle, this.suited]) if (m) { this.scene.remove(m); m.traverse((o) => o.geometry?.dispose()); } this.turtle = makeTurtle(id, false); this.suited = makeTurtle(id, true); this.scene.add(this.turtle, this.suited); }
   world(S, w, L) {
     if (!w.isles) { const tex = ground(L, w), moon = L.id === "moon", geo = moon ? new THREE.CircleGeometry(20.3, 96) : new THREE.PlaneGeometry(SPAN, SPAN);
       if (moon) { const g = new THREE.PlaneGeometry(SPAN, SPAN, 260, 260); g.rotateX(-PI / 2); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), d = Math.hypot(x, z); p.setY(i, d < 19.6 ? w.groundAt(x, z) : -Math.pow(d - 19.6, 1.5) * 1.6); if (d > 25) p.setXYZ(i, x * 25 / d, -20, z * 25 / d); } g.computeVertexNormals(); const m = new THREE.Mesh(g, toon({ map: tex, vertexColors: false })); m.receiveShadow = true; S.add(m); }
@@ -79,6 +82,7 @@ export class View {
   }
   poseThing(m, p, t, dt, w) {
     const d = m.userData; m.visible = !p.gone; if (p.gone) return; const y0 = p.fixed && w.level.slope && p.y === p.y0 ? w.groundAt(p.x, p.z) : p.y; m.position.set(p.x, y0, p.z); if (p.kind !== "gate" && p.kind !== "portal") m.rotation.y = yaw(p.h);
+    if (w.turtle.carry === p) { const b = this.turtle.userData.base, [dx, dz] = dirOf(w.turtle.h), out = b.mouthZ - 0.94; m.position.x += dx * out; m.position.z += dz * out; m.position.y += b.mouthY - 0.51; } // things are held in his mouth, wherever that is
     if (d.inner) {
       if (p.fall && !m.userData.tiers) { p.fallT = (p.fallT || 0) + dt; const k = Math.min(1, p.fallT * p.fallT * 2.4), over = k >= 1 ? Math.sin(Math.min(PI, (p.fallT - 0.65) * 9)) * 0.06 : 0; if (p.kind !== "statue" || p.broken) { m.rotation.set(0, 0, 0); m.quaternion.setFromAxisAngle(new THREE.Vector3(p.fall[1], 0, -p.fall[0]).normalize(), (k - over) * PI / 2); if (k >= 1 && !p.thumped) { p.thumped = true; w.emit("crash", { x: p.x + p.fall[0] * 2, z: p.z + p.fall[1] * 2 }); } } else p.fall = null, p.fallT = 0; }
       const roll = d.round || p.kind === "rover" ? p.roll : 0; if (d.round) { d.inner.rotation.set(p.roll * 1, 0, 0); m.rotation.y = yaw(p.rollH || 0); } else if (p.kind === "rover") m.rotation.y = 0.6 + Math.sin(roll) * 0.1; else if (!p.fixed && !p.on && !p.asleep && w.turtle.carry !== p) { d.inner.rotation.x += dt * (p.spinV || 4) * Math.min(1, Math.hypot(p.vx, p.vz) * 0.3 + (y0 > 0.1 ? 0.5 : 0)); } else if (p.asleep && !p.fixed && ["can", "cone", "crate", "bucket", "mug", "chair2"].includes(p.kind) && d.inner.rotation.x) { const q = Math.round(d.inner.rotation.x / (PI / 2)) * PI / 2; d.inner.rotation.x += (q - d.inner.rotation.x) * Math.min(1, dt * 12); d.inner.position.y = Math.abs(Math.sin(q)) * p.r * 0.9; } else if (p.on || w.turtle.carry === p || p.ghost) { d.inner.rotation.x = 0; d.inner.position.y = 0; }

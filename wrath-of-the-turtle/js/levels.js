@@ -1,7 +1,7 @@
 // The six chapters: where everything stands, what counts for the list, and what God does about it.
 import { headingOf, dirOf, dist, pick, wrap } from "./sim.js";
 const face = (dx, dz) => headingOf(dx, dz), PI = Math.PI, TAU = PI * 2;
-const decor = (w, kind, x, z, o = {}) => { (w.decor ||= []).push({ kind, x, z, rot: 0, s: 1, ...o }); if (o.r) w.round(x, z, o.r, o.h ?? 3); if (o.w) w.box(x, z, o.w, o.d, o.h ?? 3); };
+const decor = (w, kind, x, z, o = {}) => { (w.decor ||= []).push({ kind, x, z, rot: 0, s: 1, ...o }); const e = { tag: kind, art: w.decor.at(-1) }; if (o.r) w.round(x, z, o.r, o.h ?? 3, e); if (o.w) w.box(x, z, o.w, o.d, o.h ?? 3, e); };
 const seeded = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 const near = (a, x, z, r) => Math.hypot(a.x - x, a.z - z) < r;
 
@@ -40,7 +40,8 @@ const village = {
     decor(w, "bench", -4.4, 4.6, { rot: 0.4, r: 0.7, h: 0.8 }); decor(w, "lamp", 4.6, -5.4, { r: 0.16 }); decor(w, "lamp", -5.6, 2, { r: 0.16 });
     // the garden
     for (let i = 0; i < 7; i++) { decor(w, i === 3 ? "fencehole" : "fence", -17.6 + i * 1.5, 4.2, {}); if (i < 5) decor(w, "fence", -7.8, 5.6 + i * 1.5 + 1.6, { rot: PI / 2 }); }
-    w.box(-16.1, 4.2, 4.4, 0.25, 0.9); w.box(-10, 4.2, 4.6, 0.25, 0.9); w.box(-13.1, 4.2, 1.6, 0.25, 0.9, { only: (e) => e !== w.turtle }); // a loose board, turtle-sized w.box(-7.8, 10.2, 0.25, 7.4, 0.9);
+    w.box(-16.1, 4.2, 4.4, 0.25, 0.9, { tag: "garden fence" }); w.box(-10, 4.2, 4.6, 0.25, 0.9, { tag: "garden fence" }); w.box(-13.1, 4.2, 1.6, 0.25, 0.9, { tag: "loose board", only: (e) => e !== w.turtle }); // a loose board, turtle-sized
+    w.box(-7.8, 10.2, 0.25, 7.4, 0.9, { tag: "garden fence" });
     for (let i = 0; i < 12; i++) decor(w, i % 4 === 3 ? "marrow" : "cabbage", -16.6 + (i % 6) * 1.35, 9.4 + Math.floor(i / 6) * 1.7, { s: 0.8 + r() * 0.3, rot: r() * 6 });
     decor(w, "rocks", 3.2, 9.6, { s: 1 }); decor(w, "rocks", -2.6, 12.6, { s: 0.8 });
     for (let i = 0; i < 60; i++) { const x = -18 + r() * 36, z = -10 + r() * 24; if (!this.water(x, z) && !(x < -7 && z > 3) && Math.hypot(x, z + 1) > 3) decor(w, i % 3 ? "tuft" : "flowers", x, z, { s: 0.7 + r() * 0.6, rot: r() * 6, c: i % 4 }); }
@@ -79,6 +80,7 @@ const village = {
     if (e.type === "break" && e.prop.kind === "statue") for (const n of w.npcs) { n.state = "routine"; n.anger = 0; w.speak(n, pick(w, ["Gosh.", "The Hare!", "Somebody fetch glue.", "That was the roof fund!"]), 4); }
   },
   poses: [[-13, 9], [14, -7], [0, 1]],
+  zones: () => [["Scarecrow", -16.4, 12.4, 2.2, "Drop the vicar's hat here."]], // rings for debug mode; the rules above do the work
 };
 
 // 2 -----------------------------------------------------------------------------------------------------------------
@@ -95,7 +97,7 @@ const wedding = {
     for (let i = 0; i < 6; i++) decor(w, "beachhut", -14 + i * 4.1, -16, { c: i, w: 2.8, d: 2.6, h: 4 });
     for (const [z, c] of [[-10, 2], [-2.8, 0], [4.6, 3], [11.6, 1]]) decor(w, "townhouse", -21, z, { rot: PI / 2, c, w: 4, d: 6.4, h: 8 });
     decor(w, "pier", 14, 0, {}); for (const [x, z] of [[11, 8], [15.5, -9], [18, 9.5], [13.5, 13.5], [19, -5]]) decor(w, "buoy", x, z, { s: 0.7 + r() * 0.5, c: Math.floor(r() * 2) });
-    decor(w, "icecream", -14, -9.6, { rot: 0.2, w: 4.6, d: 2.4, h: 3 }); decor(w, "arch", 4.4, -9, { rot: 0 }); w.round(2.7, -9, 0.3); w.round(6.1, -9, 0.3);
+    decor(w, "icecream", -14, -9.6, { rot: 0.2, w: 4.6, d: 2.4, h: 3 }); decor(w, "arch", 4.4, -9, { rot: 0 }); for (const x of [2.7, 6.1]) w.round(x, -9, 0.3, 3, { tag: "wedding arch post" });
     for (let i = 0; i < 12; i++) decor(w, "chair", 1.2 + (i % 4) * 1.6 + (i % 4 > 1 ? 0.9 : 0), -4.8 + Math.floor(i / 4) * 1.5, { rot: PI, r: 0.3, h: 0.7 });
     decor(w, "carpet", 4.4, -5, {});
     decor(w, "bandstand", -11.5, 3.6, {}); decor(w, "palm", -8, 10.6, { r: 0.3, s: 1.1 }); decor(w, "palm", -16.6, -5, { r: 0.3 }); decor(w, "palm", 7, 12.6, { r: 0.3, s: 0.9 }); decor(w, "sandcastle", 2.4, 11, { r: 0.8, h: 0.8 }); decor(w, "parasol", -1.6, 7.6, { r: 0.12, c: 0 }); decor(w, "parasol", 5.6, 8.4, { r: 0.12, c: 1 }); decor(w, "towel", -0.8, 8.4, { rot: 0.5 }); decor(w, "towel", 6.4, 9.4, { rot: -0.3, c: 1 });
@@ -129,6 +131,7 @@ const wedding = {
     w.task("boat", "Set the best man adrift", { hint: "BITE the mooring rope at the end of the pier." });
     w.task("groom", "Bonk the Hare into the sea", { final: true, hint: "He dodges if he sees you. Wait until he takes his mirror out." });
   },
+  zones: (w) => [["Photograph", ...w.flags.photo, 1.5, "Stand here when the camera flashes."]],
   onFinal(w) { const n = w.flags.groom; n.home = [7.9, 6.4]; n.face = face(1, 0.1); w.speak(n, "A few words. By the water. About me.", 4); },
   update(w, dt) {
     const f = w.flags, b = f.boat, rope = w.props.find((p) => p.kind === "rope"); if (rope.cut) { b.out += dt; b.x = Math.min(20.6, b.x + dt * 0.5); b.z += dt * 0.55; if (b.z > 10) b.z = 10; }
@@ -147,14 +150,14 @@ const space = {
   verse: ["The Hare, being soggy, had made a decision:", "he'd be the first hare on a lunar mission.", "The turtle looked up at the moon, cold and high,", "and thought, very slowly: well, why shouldn't I?"],
   bounds: { x0: -20, x1: 20, z0: -14.5, z1: 14.5 }, start: [15, 12.6], startH: -0.7, spare: 1, exit: [16, 12],
   build(w) {
-    const wall = (x, z, wd, d, tall) => { (w.decor ||= []).push({ kind: "wall", x, z, rot: 0, s: 1, wd, d, tall }); w.box(x, z, wd, d, tall ? 5 : 1.6); };
+    const wall = (x, z, wd, d, tall) => { (w.decor ||= []).push({ kind: "wall", x, z, rot: 0, s: 1, wd, d, tall }); w.box(x, z, wd, d, tall ? 5 : 1.6, { tag: "wall", art: w.decor.at(-1) }); };
     wall(-13, -15, 15, 0.5, 1); wall(-20.6, 0, 0.5, 30, 1); wall(-5.4, -11.5, 0.5, 6.5); wall(-5.4, -2.2, 0.5, 5); wall(-5.4, 5, 0.5, 3); wall(-5.4, 12.6, 0.5, 4); wall(-16.5, 0, 8, 0.5); wall(-8, 0, 4.8, 0.5); wall(-13, 14.8, 15, 0.5);
     for (let i = 0; i < 6; i++) decor(w, "locker", -18.6 + i * 1.7 + (i > 2 ? 1.9 : 0), -14, { c: i, w: 1.6, d: 1.1, h: 3.4 });
     decor(w, "bench2", -15.5, -9.2, { w: 4, d: 0.8, h: 0.6 }); decor(w, "mirror", -19.9, -6.4, { rot: PI / 2 }); decor(w, "shower", -18.6, -2, { w: 2, d: 2, h: 3 });
     decor(w, "bigscreen", -20.2, 7.4, { rot: PI / 2 }); decor(w, "console", -14.6, 4.6, { rot: PI / 2, w: 1.4, d: 4.2, h: 1.4 }); decor(w, "console", -14.6, 11, { rot: PI / 2, w: 1.4, d: 4.2, h: 1.4, c: 1 }); decor(w, "console", -10.4, 11.6, { rot: PI / 2, w: 1.4, d: 3, h: 1.4, c: 2 });
-    decor(w, "launchpad", 11.5, -7, {}); decor(w, "rocket", 11.5, -7, {}); w.round(11.5, -7, 1.7, 9); decor(w, "gantry", 15.6, -10.4, { w: 2, d: 2, h: 9 }); decor(w, "tank", 2.6, -13, { r: 1.5 }); decor(w, "tank", 6.4, -13.2, { r: 1.5, c: 1 }); decor(w, "radar", -1.6, -12.6, { r: 1.2 });
+    decor(w, "launchpad", 11.5, -7, {}); decor(w, "rocket", 11.5, -7, {}); w.round(11.5, -7, 1.7, 9, { tag: "rocket" }); decor(w, "gantry", 15.6, -10.4, { w: 2, d: 2, h: 9 }); decor(w, "tank", 2.6, -13, { r: 1.5 }); decor(w, "tank", 6.4, -13.2, { r: 1.5, c: 1 }); decor(w, "radar", -1.6, -12.6, { r: 1.2 });
     decor(w, "gate", 18.6, 9, { r: 0.4 }); decor(w, "hut", 18.8, 5.6, { w: 2.2, d: 2.4, h: 3 }); for (const [x, z] of [[17.4, 0], [6, 13.8], [-1.6, 13.6]]) decor(w, "cone", x, z, { r: 0.25, h: 0.7 }); decor(w, "lamp", 2.6, 2.6, { r: 0.16 }); decor(w, "palm", 19, -13.4, { r: 0.3, s: 1.2 }); decor(w, "palm", 19, 13.6, { r: 0.3 });
-    decor(w, "lavatory", 5.5, 9.6, { rot: 0 }); w.box(5.5, 8.7, 2.3, 0.3); w.box(4.4, 9.6, 0.3, 2); w.box(6.6, 9.6, 0.3, 2); w.flags.loo = { x: 5.5, z: 9.6, shut: 0 }; w.flags.looDoor = w.box(5.5, 10.6, 2.3, 0.3, 3, { off: true });
+    decor(w, "lavatory", 5.5, 9.6, { rot: 0 }); for (const [x, z, a, b] of [[5.5, 8.7, 2.3, 0.3], [4.4, 9.6, 0.3, 2], [6.6, 9.6, 0.3, 2]]) w.box(x, z, a, b, 3, { tag: "lavatory wall" }); w.flags.loo = { x: 5.5, z: 9.6, shut: 0 }; w.flags.looDoor = w.box(5.5, 10.6, 2.3, 0.3, 3, { tag: "lavatory door", off: true });
     decor(w, "queue", 5.5, 12.6, {});
 
     w.prop("mylocker", -13.5, -14, { name: "locker", fixed: true, r: 0.75, ht: 1.6, onBonk(w, p) { if (p.open) return; p.open = true; w.emit("open", { x: p.x, z: p.z }); w.prop("suit", -13.5, -12.5, { name: "spacesuit", fixed: true, solid: false, r: 0.6, bite: "wear", onBite(w, p) { p.gone = true; w.turtle.suit = true; w.emit("dress", {}); w.tick("suit"); } }); } });
@@ -179,6 +182,7 @@ const space = {
     w.task("loo", "Lock the Hare in the lavatory", { hint: "He is waiting for it. BASH him in while he looks in his mirror." });
     w.task("rocket", "Borrow the rocket", { final: true, hint: "Walk up to the ramp. You are dressed for it.", test: (w) => w.turtle.suit && near(w.turtle, 11.5, -4.2, 1.3) && w.turtle.state !== "held" });
   },
+  zones: () => [["Rocket ramp", 11.5, -4.2, 1.3, "Walk here in the suit to borrow the rocket."], ["Lavatory", 5.5, 9.6, 1.1, "Bash the Hare in here."], ["Shredder", -8, 3, 1.35, "Drop the lucky carrot here."], ...[[-14.6, 4.6], [-14.6, 11], [-10.4, 11.6]].map(([x, z]) => ["Console", x, z, 3.1, "Get the coffee here."])],
   update(w, dt) {
     const h = w.flags.hare, L = w.flags.loo;
     if (h.locked && !L.shut && near(h, L.x, L.z, 1.1)) { L.shut = w.t; h.gone = true; w.flags.looDoor.off = false; w.tick("loo"); w.emit("slam", { x: L.x, z: L.z }); }
@@ -221,6 +225,7 @@ const moon = {
     w.task("alien", "Wake the landlord", { hint: "There is a round front door in a crater. Knock three times." });
     w.task("portal", "Step through the peculiar doorway", { final: true, hint: "It was not there a minute ago.", test: (w) => near(w.turtle, 0, 1, 1.1) && w.turtle.state !== "held" });
   },
+  zones: () => [["Doorway", 0, 1, 1.1, "Step through here, once it has risen."], ["Golf hole", 14.5, -1.5, 0.75, "The ball goes in here."]],
   onFinal(w) { w.flags.portal = w.t; w.emit("portal", {}); },
   update(w) {
     const g = w.props.find((p) => p.kind === "golf"), r = w.props.find((p) => p.kind === "rover");
@@ -244,7 +249,7 @@ const clouds = {
     decor(w, "queuesign", 11.6, 9.8, { r: 0.2 }); decor(w, "shelmetsign", 4.2, 5.8, { r: 0.2 });
     decor(w, "column", -9.6, -12.6, { r: 0.6 }); decor(w, "column", -3, -13.4, { r: 0.6 }); decor(w, "column", -10.6, -8, { r: 0.6 }); decor(w, "stairs", -6.4, -14.4, {}); decor(w, "vase", 7.4, -10.4, { r: 0.4, h: 1 }); decor(w, "lectern", 0.4, 1.6, { r: 0.5, h: 1.4 }); decor(w, "sofa", -11.2, 11.4, { r: 1, h: 0.9 });
     for (let i = 0; i < 16; i++) { const a = r() * TAU, d = 12 + r() * 9; decor(w, "farcloud", Math.cos(a) * d * 1.3, Math.sin(a) * d * 1.3, { s: 0.6 + r(), y: -5 - r() * 4 }); }
-    w.flags.gate = w.prop("gate", -0.9, -8.8, { name: "pearly gates", fixed: true, r: 1.5, ht: 4, hp: 3, onBonk(w, p) { if (p.broken) { p.solid = false; p.open = w.t; for (const s of w.flags.gateWalls) s.off = true; w.tick("gates"); } else w.emit("knock", {}); } }); w.flags.gateWalls = [w.box(-0.9, -8.8, 0.5, 3.6, 9)];
+    w.flags.gate = w.prop("gate", -0.9, -8.8, { name: "pearly gates", fixed: true, r: 1.5, ht: 4, hp: 3, onBonk(w, p) { if (p.broken) { p.solid = false; p.open = w.t; for (const s of w.flags.gateWalls) s.off = true; w.tick("gates"); } else w.emit("knock", {}); } }); w.flags.gateWalls = [w.box(-0.9, -8.8, 0.5, 3.6, 9, { tag: "pearly gates, shut" })];
     w.prop("list", 0.4, 1.6, { name: "list", fixed: true, solid: false, r: 0.7, y: 0, bite: "tear", onBite(w, p) { p.torn = true; p.bite = null; w.emit("tear", {}); w.tick("list"); w.speak(w.flags.keeper, "That was ALPHABETICAL!", 4); } });
     const angel = (x, z, o) => { const n = w.npc("angel", x, z, { name: "angel", temper: 0.7, fly: 6, chaseLines: ["Gently! GENTLY!", "Forgive you. Forgive you. Forgive... right."], bonkLines: ["Oh, mercy!", "Heavens!", "My halo!"], ...o }); own(n, w.prop("halo", 0, 0, { name: "halo", slot: "head", bite: "eat", small: true, r: 0.34, mass: 0.2, bounce: 0.6, onBite(w, p) { p.gone = true; w.turtle.halos++; w.emit("halo", {}); w.tick("halos"); } })); return n; };
     angel(-9, 8, { route: [{ x: -8, z: 7.4, t: 5, act: "play", say: "Mm-mm-mm, hallelu..." }, { x: -10.6, z: 9, t: 4 }] }); angel(-10, -1, { face: face(1, 0.4), act: "play", route: null }); angel(6, -7, { route: [{ x: 5.6, z: -9, t: 4, say: "Lovely up here. No animals." }, { x: 3.6, z: -5.6, t: 4 }] }); angel(11, 1, { route: [{ x: 11.6, z: 0, t: 5 }, { x: 10.4, z: 2.6, t: 4 }] });
@@ -261,6 +266,7 @@ const clouds = {
     w.task("gates", "Knock at the Pearly Gates", { must: true, hint: "Three times. With your head." });
     w.task("stairs", "Speak to whoever is responsible", { final: true, hint: "Through the gates and up the stairs.", test: (w) => near(w.turtle, -6.4, -12.3, 1.5) });
   },
+  zones: (w) => [["Stairs", -6.4, -12.3, 1.5, "Go up to finish the chapter."], ["Gatekeeper", w.flags.keeper.x, w.flags.keeper.z, 4.2, "Come this close and the gatekeeper asks about the shelmet."]],
   update(w, dt) {
     const k = w.flags.keeper, u = w.turtle, f = w.flags; if (!f.asked && dist(k, u) < 4.2 && u.y < 1) { f.asked = w.t; w.speak(k, "Shelmet off at the gate, if you'd be so kind.", 3.4); u.refuse = w.t + 1.6; }
     if (f.asked && !f.refused && w.t > f.asked + 3.2) { f.refused = true; const q = w.tasks.find((q) => q.id === "shelmet"); q.no = true; w.tick("shelmet"); w.speak(k, "No? ...I'll put “declined”.", 3); }
