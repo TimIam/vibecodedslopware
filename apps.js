@@ -54,8 +54,8 @@ window.SLOPWARE = {
   },
   "legacy-of-galileo": {
    "visits": 0,
-   "prompts": 1,
-   "tokens": 3136685,
+   "prompts": 2,
+   "tokens": 3164406,
    "sharedWith": null,
    "versions": [
     {
@@ -63,7 +63,14 @@ window.SLOPWARE = {
      "date": "2026-12-23T16:53:32-07:00",
      "note": "orbital freight sim among Jupiter's moons, ending in a probe dive, with its home card clip",
      "prompts": 1,
-     "tokens": 3136685
+     "tokens": 3134505
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T17:56:04-07:00",
+     "note": "no film grain; radiation streaks only during a storm; card clip re-recorded",
+     "prompts": 1,
+     "tokens": 29901
     }
    ]
   },
