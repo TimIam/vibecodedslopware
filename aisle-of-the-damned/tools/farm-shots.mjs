@@ -2,7 +2,7 @@
 // Farming screenshots (js/farm-view.js, js/ui-farm.js): every state of the card, the seed picker, a run through a grand
 // yard, the Farming page, the toast and the tips, by day and by night, on a desk and on a phone. The farm behind it is
 // tools/farm-fake.mjs. Until js/yard-view.js is there the yard is a lawn drawn here.
-//   node aisle-of-the-damned/tools/farm-shots.mjs [--shots <dir>] [--with <game folder>,...] [--only card,yard,page,grand,tips,phone]
+//   node aisle-of-the-damned/tools/farm-shots.mjs [--shots <dir>] [--with <game folder>,...] [--only card,yard,night,page,grand,tips,phone]
 // Each part is its own small browser run; one part must be done in three minutes.
 // --with: more game folders to look in for files this one has not got (the models, while others are making them)
 import http from 'node:http';
@@ -55,21 +55,21 @@ async function session(tag, viewport, work) {
   await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
   await ev(() => window.__ad.newChar({ name: 'Tull', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' }));
   await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 40000 });
-  await ev(async () => {
+  await ev(async real => {
     const A = window.__ad, G = A.G, { createFake } = await import('./tools/farm-fake.mjs'); A.closeModals(); document.querySelectorAll('#intro, .intro').forEach(x => x.remove());
-    window.__hold = true; window.S = createFake({ G, Net: A.net, grid: [18, 14], now: Date.now() }).plug();
+    window.__hold = true; window.S = createFake({ G, Net: A.net, grid: [18, 14], now: Date.now() }).plug(); window.__grid = real ? (await import('./js/yard.js')).yardGrid(G) : null; if (window.__grid) window.S.grid = [...window.__grid];
     window.toYard = async (kind = 'bed', slot = 0, clock = 0.3) => {
-      await G.farmLoad(); if (G.mode !== 'yard') { if (G.yard) G.enter('yard'); else { G.mode = 'yard'; G.world.ents = G.world.ents.filter(e => e === G.hero); G.world.canStand = () => true; if (G.world.colliders) G.world.colliders = []; } }
-      const p = G.farmLayout()[kind + 's'][slot]; G.hero.x = p.x + 0.3; G.hero.z = p.z + (kind === 'tree' ? 1.5 : 1.3); G.hero.face = Math.PI; A.env.setClock(clock); A.closeModals(); A.render();
+      await G.farmLoad(); if (G.mode !== 'yard') { if (real) { G.enter('yard'); for (let i = 0; i < 40 && G.mode !== 'yard'; i++) await new Promise(r => { setTimeout(r, 50); }); } else { G.mode = 'yard'; G.world.ents = G.world.ents.filter(e => e === G.hero); G.world.canStand = () => true; if (G.world.colliders) G.world.colliders = []; } }
+      const all = G.farmLayout()[kind + 's'], p = all[slot % all.length]; G.hero.x = p.x + 0.3; G.hero.z = p.z + (kind === 'tree' ? 1.5 : 1.05); G.hero.face = Math.PI; A.env.setClock(clock); A.closeModals(); A.render();
     };
     window.settle = async (ms = 60) => { for (let i = 0; i < 6; i++) { await new Promise(r => { setTimeout(r, ms / 6); }); A.render(); } };
-  });
+  }, YARD);
   try { await work({ page, ev, shot }); } finally { await page.context().close(); }
 }
-const fill = grand => { const S = window.S, C = ['crop_lumpy_potato', 'crop_crooked_carrot', 'crop_moss_cabbage', 'crop_pale_pumpkin', 'crop_scorched_corn', 'crop_snow_pea', 'crop_bog_onion', 'crop_grave_beet', 'crop_cinder_yam', 'crop_frost_radish'], F = ['crop_bruised_apple', 'crop_puddle_pear', 'crop_coffin_plum', 'crop_ember_cherry', 'crop_glacier_peach'];
-  S.grid = grand ? [48, 34] : [27, 19]; S.plots.length = 0; const L = window.__cap = grand ? [50, 14] : [16, 5];
+const fill = async grand => { const S = window.S, C = ['crop_lumpy_potato', 'crop_crooked_carrot', 'crop_moss_cabbage', 'crop_pale_pumpkin', 'crop_scorched_corn', 'crop_snow_pea', 'crop_bog_onion', 'crop_grave_beet', 'crop_cinder_yam', 'crop_frost_radish'], F = ['crop_bruised_apple', 'crop_puddle_pear', 'crop_coffin_plum', 'crop_ember_cherry', 'crop_glacier_peach'];
+  S.grid = window.__grid ? [...window.__grid] : grand ? [48, 34] : [27, 19]; S.plots.length = 0; await window.__ad.G.farmLoad(); const L = [window.__ad.G.farm.yard.beds, window.__ad.G.farm.yard.trees];
   for (let i = 0; i < L[0]; i++) if (i % 9 !== 8) S.grow('bed', i, C[i % C.length], [0.1, 0.35, 0.6, 0.85, 1][(i * 3) % 5], { watered: i % 3 === 0, compost: i % 4 === 0 });
-  for (let i = 0; i < Math.min(L[1], 9); i++) if (i % 5 !== (grand ? 4 : 3)) S.grow('tree', i, F[i % 5], [1, 0.5, 0.75, 1][i % 4], { grown: i % 4 !== 1 }); };
+  for (let i = 0; i < L[1]; i++) if (i % 5 !== (grand ? 4 : L[1] < 3 ? 1 : 3)) S.grow('tree', i, F[i % 5], [1, 0.5, 0.75, 1][i % 4], { grown: i % 4 !== 1 }); };
 try {
   const only = opt('only', '').split(',').filter(Boolean), DESK = { width: 960, height: 540 }, PHONE = { width: 390, height: 844 };
   const kit = async () => { window.S.learn(12); for (const [id, n] of [['crop_lumpy_potato', 7], ['seed_crooked_carrot', 3], ['crop_bog_onion', 2], ['sapling_bruised_apple', 1], ['farm_compost', 2]]) await window.S.give(id, n); };
@@ -83,13 +83,13 @@ try {
     }],
     yard: [DESK, async ({ page, ev, shot }) => {
       await ev(kit); await ev(fill, false); await ev(async () => { await window.toYard('bed', 6); await window.settle(700); }); await shot('1-day');
-      await ev(async () => { await window.toYard('tree', 0); await window.settle(500); }); await shot('2-tree-ripe'); await ev(async () => { await window.toYard('tree', 3); await window.settle(300); }); await page.keyboard.press('e'); await ev(() => window.settle()); await shot('3-tree-picker'); await page.keyboard.press('Escape');
-      await ev(async () => { await window.toYard('bed', 6, 0.92); await window.settle(700); }); await shot('4-night');
+      await ev(async () => { await window.toYard('tree', 0); await window.settle(500); }); await shot('2-tree-ripe'); await ev(async () => { await window.toYard('tree', window.__grid ? 1 : 3); await window.settle(300); }); await page.keyboard.press('e'); await ev(() => window.settle()); await shot('3-tree-picker'); await page.keyboard.press('Escape');
     }],
+    night: [DESK, async ({ ev, shot }) => { await ev(kit); await ev(fill, false); await ev(async () => { await window.toYard('bed', 6, 0.92); await new Promise(r => { setTimeout(r, 900); }); }); await shot('1-yard'); }],
     page: [DESK, async ({ page, ev, shot }) => {
       await ev(async () => { const A = window.__ad; await A.G.farmLoad(); A.craftPage('farming'); A.panel('craft'); }); await shot('1-not-learned'); await page.click('#craft .learnbox [data-sec="farming"]'); await page.click('#craft .learnbox [data-sec="lumberjacking"]');
       await ev(kit); await ev(fill, false); await ev(async () => { window.S.beast('cow'); window.S.beast('sheep', { ready_at: window.S.now - 1 }); await window.toYard('bed', 6); window.__ad.G.ui = 'farm'; await window.settle(); }); await shot('2-learned');
-      await ev(async () => { const G = window.__ad.G; window.S.delay = 60; G.farmPause = 60; window.__p = G.farmAll('harvest'); await window.settle(420); }); await shot('3-running'); await ev(async () => { window.__ad.G.farmStop(); await window.__p; window.S.delay = 0; });
+      await ev(async () => { const G = window.__ad.G; window.S.delay = 60; G.farmPause = 200; window.__p = G.farmAll('water'); await window.settle(900); }); await shot('3-running'); await ev(async () => { window.__ad.G.farmStop(); await window.__p; window.S.delay = 0; });
       await ev(async () => { const G = window.__ad.G; G.mode = 'field'; window.S.dead = true; await G.farmLoad(); G.ui = 'farm'; await window.settle(); }); await shot('4-no-word');
     }],
     grand: [DESK, async ({ ev, shot }) => {
@@ -97,7 +97,8 @@ try {
       await ev(async () => { const L = window.__ad.G.farmLayout(); window.__ad.overview(0, L.d / 2, L.d * 0.8); await window.settle(300); }); await shot('2-above');
     }],
     tips: [DESK, async ({ page, ev, shot }) => {
-      await ev(async () => { const G = window.__ad.G; await G.farmLoad(); G.farmNews = { n: 3, names: ['Lumpy Potato', 'Crooked Carrot'], crop: 'crop_lumpy_potato', id: 99 }; await window.settle(500); }); await shot('1-toast');
+      await ev(async () => { const G = window.__ad.G; await window.toYard(); G.farmNews = { n: 3, names: ['Lumpy Potato', 'Crooked Carrot'], crop: 'crop_lumpy_potato', id: 99 }; const st = window.setTimeout; window.setTimeout = () => 0; window.__ad.render(); window.setTimeout = st; });      // held: it lives shorter than a shot takes here
+      console.log('toast:', await ev(() => document.querySelector('.toast.t-farm')?.textContent || 'NONE')); await shot('1-toast');
       for (const id of ['wildcrop', 'seed', 'yard']) { await ev(id => { window.__ad.ui.UI.Tips.force?.(id); }, id); await page.waitForTimeout(300); await shot('2-' + id); }
     }],
     phone: [PHONE, async ({ page, ev, shot }) => {

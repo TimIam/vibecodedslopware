@@ -300,7 +300,7 @@ export function attachFarm(G, { say, addToBag, dropAt, putAway, flushClaim, work
     if (G.char !== owner) { owner = G.char; Object.assign(G, { farm: null, farmPick: null, farmError: null }); if (G.farmRun) G.farmRun.stopped = true; ripe = new Set(); watched = new Map(); news = []; newsAt = Infinity; where = ''; off = null; askT = 0; last.bed = last.tree = null; }
     if ((checkT -= dt) > 0) return; checkT = 0.5; askT -= 0.5;
     const at = `${G.mode === 'yard'}:${G.store?.id}:${G.home?.id}`;          // into the yard, or another building: it may be another size
-    if (at !== where || (!G.farm && askT <= 0)) { where = at; askT = 15; G.farmLoad(); }
+    if (at !== where || ((!G.farm || G.farmError) && askT <= 0)) { where = at; askT = 15; G.farmLoad(); }
     if (G.farmPick && (G.mode !== 'yard' || (h => !h || h.kind !== G.farmPick.kind || h.slot !== G.farmPick.slot)(G.farmHere()))) G.farmPick = null;
     if (!G.farm) return;
     const now = G.farmNow();

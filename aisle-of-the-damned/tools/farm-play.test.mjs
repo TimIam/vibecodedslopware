@@ -128,7 +128,8 @@ test('lost on the way back: it was done, and it counts once', async () => {
 test('no line at all: said so, the farm stays as last seen, and it comes back', async () => {
   const { G, S } = await farmer(); await S.give(POTATO, 1); S.dead = true;
   assert.equal((await G.farmCall('plant', 'bed', 0, POTATO)).lost, true); assert.ok(said(G, /^No word from your yard\./)); assert.ok(G.farmError); assert.ok(G.farm);
-  S.dead = false; await G.farmLoad(); assert.equal(G.farmError, null);
+  S.dead = false; for (let i = 0; i < 40; i++) G.farmStep(0.5);      // it asks again by itself
+  await wait(); await wait(); assert.equal(G.farmError, null);
 });
 
 test('one call at a time per plot, others go on', async () => {
