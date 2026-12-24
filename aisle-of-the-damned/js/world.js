@@ -1,5 +1,5 @@
 // The world of the Long Counter: races, regions, zones, monsters, dungeons, the Two Rocks, quest data and the
-// XP curve. Pure data plus small helpers. No DOM, no imports: loads in the browser and in node.
+// XP curve. Pure data plus small helpers (item names from items.js). No DOM: loads in the browser and in node.
 //
 // Binding numbers come from docs/SHARED-IDS.md (max level 25, groups of 6, dungeons at 5/10/15/20/25,
 // CC lasts 2.5x on monsters). The story (acts, gods, Grubb, Vane, Nox) is js/story.js + docs/STORY.md; this
@@ -11,6 +11,7 @@
 // - Every dungeon boss has mechanics that need a tank, a healer and crowd control, and its HP is set so a
 //   solo player of its level cannot beat the enrage timer.
 
+import { MATERIALS, FARM_NAMES } from './items.js';
 export const MAX_LEVEL = 25;
 export const GROUP_SIZE = 6;
 export const RAID_SIZE = 12;          // the raid is two groups of 6
@@ -84,14 +85,25 @@ export const CITIES = [
 // Gathering nodes. Ids are js/items.js MATERIALS (world-check cross-checks them). Tiers run with level bands:
 // tier 1 for levels 1-5, 2 for 6-10, 3 for 11-15, 4 for 16-20, 5 for 21-25.
 export const tierForLevel = L => Math.min(5, Math.max(1, Math.ceil(L / 5)));
+const matNamed = name => Object.values(MATERIALS).find(m => m.name === name).id;
 export const GATHER = {
-  herbs: [ // herbalism: herbs and wood
-    { id: 'cellar_thyme', name: 'Cellar Thyme', tier: 1 }, { id: 'crate_pine', name: 'Crate Pine', tier: 1, wood: true },
-    { id: 'sporecap_sage', name: 'Sporecap Sage', tier: 2 }, { id: 'mossbark', name: 'Mossbark', tier: 2, wood: true },
-    { id: 'gravebloom', name: 'Gravebloom', tier: 3 }, { id: 'boneash_wood', name: 'Bone-Ash Wood', tier: 3, wood: true },
-    { id: 'emberleaf', name: 'Emberleaf', tier: 4 }, { id: 'ember_oak', name: 'Ember Oak', tier: 4, wood: true },
-    { id: 'frostmint', name: 'Frostmint', tier: 5 }, { id: 'lanternwood', name: 'Lanternwood', tier: 5, wood: true },
+  herbs: [ // herbalism
+    { id: 'cellar_thyme', name: 'Cellar Thyme', tier: 1 },
+    { id: 'sporecap_sage', name: 'Sporecap Sage', tier: 2 },
+    { id: 'gravebloom', name: 'Gravebloom', tier: 3 },
+    { id: 'emberleaf', name: 'Emberleaf', tier: 4 },
+    { id: 'frostmint', name: 'Frostmint', tier: 5 },
   ],
+  wood: [ // lumberjacking: trees you fell
+    { id: 'crate_pine', name: 'Crate Pine', tier: 1 },
+    { id: 'mossbark', name: 'Mossbark', tier: 2 },
+    { id: 'boneash_wood', name: 'Bone-Ash Wood', tier: 3 },
+    { id: 'ember_oak', name: 'Ember Oak', tier: 4 },
+    { id: 'lanternwood', name: 'Lanternwood', tier: 5 },
+  ],
+  // farming: what grows wild. crops are dug up or picked, fruit comes off wild fruit trees
+  crops: FARM_NAMES.flatMap(([root, crop], i) => [root, crop].map(name => ({ id: matNamed(name), name, tier: i + 1 }))),
+  fruit: FARM_NAMES.map(([, , , fruit], i) => ({ id: matNamed(fruit), name: fruit, tier: i + 1 })),
   ore: [ // mining: ore and gems
     { id: 'tin_scrap', name: 'Tin Scrap', tier: 1 }, { id: 'cloudy_quartz', name: 'Cloudy Quartz', tier: 1, gem: true },
     { id: 'copper_coil', name: 'Copper Coil', tier: 2 }, { id: 'spore_amber', name: 'Spore Amber', tier: 2, gem: true },
@@ -265,7 +277,7 @@ export const CONNECTIONS = [
 const GATHER_OVERRIDES = {
   dewdrop_isle: { ore: ['cloudy_quartz'] },
   coldstore_peaks: { herbs: ['frostmint', 'emberleaf'] },
-  the_endcap: { herbs: ['lanternwood'], ore: ['frostsilver_ore'] },
+  the_endcap: { herbs: ['frostmint'], ore: ['frostsilver_ore'] },
 };
 
 // Where the story's world bosses (js/story.js WORLD_BOSSES) stand on this map.
@@ -1431,7 +1443,7 @@ export const MONSTER = Object.fromEntries(MONSTERS.map(m => [m.id, m]));
 export const DUNGEON = Object.fromEntries(DUNGEONS.map(d => [d.id, d]));
 export const RACE = Object.fromEntries(RACES.map(r => [r.id, r]));
 export const NPC = Object.fromEntries(NPCS.map(n => [n.id, n]));
-export const ALL_NODES = [...GATHER.herbs, ...GATHER.ore, ...GATHER.skins];
+export const ALL_NODES = [...GATHER.herbs, ...GATHER.wood, ...GATHER.crops, ...GATHER.fruit, ...GATHER.ore, ...GATHER.skins];
 // Look up a monster by its id here or by a story id (mon_ + id).
 export const monsterById = id => MONSTER[id] || MONSTER[STORY_MONSTERS[id]] || null;
 
@@ -1476,6 +1488,9 @@ for (const z of ZONES) {
   const mons = MONSTERS.filter(m => m.zone === z.id || (m.alsoIn || []).includes(z.id));
   z.gather = {
     herbs: GATHER_OVERRIDES[z.id]?.herbs || pick(GATHER.herbs),
+    wood: pick(GATHER.wood),
+    crops: pick(GATHER.crops),
+    fruit: pick(GATHER.fruit),
     ore: GATHER_OVERRIDES[z.id]?.ore || pick(GATHER.ore),
     skins: [...new Set(mons.filter(m => m.skin).map(m => m.skin))],
   };

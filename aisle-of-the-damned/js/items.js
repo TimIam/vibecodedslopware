@@ -451,7 +451,7 @@ const TIER_FAIR = [3, 6, 11, 18, 28];
 [['cellar_thyme', 'Cellar Thyme'], ['sporecap_sage', 'Sporecap Sage'], ['gravebloom', 'Gravebloom'], ['emberleaf', 'Emberleaf'], ['frostmint', 'Frostmint']]
   .forEach(([id, n], i) => mat(id, n, i + 1, 'herbalism', TIER_FAIR[i], 'herb'));
 [['crate_pine', 'Crate Pine'], ['mossbark', 'Mossbark'], ['boneash_wood', 'Bone-Ash Wood'], ['ember_oak', 'Ember Oak'], ['lanternwood', 'Lanternwood']]
-  .forEach(([id, n], i) => mat(id, n, i + 1, 'herbalism', TIER_FAIR[i], 'wood'));
+  .forEach(([id, n], i) => mat(id, n, i + 1, 'lumberjacking', TIER_FAIR[i], 'wood'));
 [['tin_scrap', 'Tin Scrap'], ['copper_coil', 'Copper Coil'], ['iron_rebar', 'Iron Rebar'], ['emberite_ore', 'Emberite Ore'], ['frostsilver_ore', 'Frostsilver Ore']]
   .forEach(([id, n], i) => mat(id, n, i + 1, 'mining', TIER_FAIR[i], 'ore'));
 [['cloudy_quartz', 'Cloudy Quartz'], ['spore_amber', 'Spore Amber'], ['bone_opal', 'Bone Opal'], ['fire_garnet', 'Fire Garnet'], ['frost_sapphire', 'Frost Sapphire']]
@@ -461,6 +461,28 @@ const TIER_FAIR = [3, 6, 11, 18, 28];
 [['burlap_scrap', 'Burlap Scrap'], ['linen_scrap', 'Linen Scrap'], ['velvet_scrap', 'Velvet Scrap'], ['spidersilk', 'Spidersilk'], ['moonweave', 'Moonweave']]
   .forEach(([id, n], i) => mat(id, n, i + 1, 'drop', TIER_FAIR[i], 'cloth'));
 mat('sinew', 'Sinew String', 0, 'skinning', 4, 'string');
+// Farming (Tim, 2026-12-23; docs/FARMING.md, rules in js/farming.js). Five things to grow a tier: a root you plant as it
+// is (plant a potato, dig up potatoes), a crop grown from its seed, that tier's herb from its seed, and a fruit tree from
+// its sapling. Everything 'farming' is found wild; herb seeds turn up when you pick the wild herb.
+export const FARM_NAMES = [   // per tier: root, crop, crop's seed, fruit, sapling
+  ['Lumpy Potato', 'Crooked Carrot', 'Carrot Seeds', 'Bruised Apple', 'Apple Sapling'],
+  ['Bog Onion', 'Moss Cabbage', 'Cabbage Seeds', 'Puddle Pear', 'Pear Sapling'],
+  ['Grave Beet', 'Pale Pumpkin', 'Pumpkin Seeds', 'Coffin Plum', 'Plum Sapling'],
+  ['Cinder Yam', 'Scorched Corn', 'Corn Seeds', 'Ember Cherry', 'Cherry Sapling'],
+  ['Frost Radish', 'Snow Pea', 'Pea Seeds', 'Glacier Peach', 'Peach Sapling'],
+];
+const farmId = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+FARM_NAMES.forEach(([root, crop, seed, fruit, sapling], i) => {
+  mat('crop_' + farmId(root), root, i + 1, 'farming', TIER_FAIR[i], 'root');
+  mat('crop_' + farmId(crop), crop, i + 1, 'farming', TIER_FAIR[i], 'crop');
+  mat('seed_' + farmId(crop), seed, i + 1, 'farming', TIER_FAIR[i], 'seed');
+  mat('crop_' + farmId(fruit), fruit, i + 1, 'farming', Math.round(TIER_FAIR[i] * 1.3), 'fruit');
+  mat('sapling_' + farmId(fruit), sapling, i + 1, 'farming', TIER_FAIR[i] * 8, 'sapling');
+});
+['cellar_thyme', 'sporecap_sage', 'gravebloom', 'emberleaf', 'frostmint'].forEach((h, i) => mat('seed_' + h, MATERIALS[h].name + ' Seeds', i + 1, 'herbalism', TIER_FAIR[i], 'herbseed'));
+mat('farm_milk', 'Bottle of Milk', 1, 'livestock', 8, 'milk');
+mat('farm_wool', 'Till-Roll Wool', 1, 'livestock', 10, 'wool');
+mat('farm_compost', 'Sack of Compost', 1, 'livestock', 6, 'compost');
 mat('glimmer_dust', 'Glimmer Dust', 0, 'salvage', 8, 'dust');
 mat('markdown_essence', 'Essence of Markdown', 0, 'salvage', 25, 'essence');
 mat('clearance_crystal', 'Clearance Crystal', 0, 'salvage', 70, 'crystal');
@@ -482,6 +504,8 @@ mat('varnish', 'Luthier Varnish', 0, 'vendor', 2, 'varnish');
 mat('cooking_salt', 'Cooking Salt', 0, 'vendor', 1, 'pantry');
 mat('cooking_oil', 'Cooking Oil', 0, 'vendor', 2, 'pantry');
 mat('flour', 'Sack of Flour', 0, 'vendor', 1, 'pantry');
+mat('hay_bale', 'Hay Bale', 0, 'vendor', 2, 'feed');
+mat('livestock_lead', 'Livestock Lead', 0, 'vendor', 10, 'lead');
 // Trade Stock (Trade Orders below): cheap goods every supplier sells, one grade a tier.
 export const TRADE_STOCK = [['bargain_stock', 'Bargain Stock', 2], ['bulk_stock', 'Bulk Stock', 5], ['wholesale_stock', 'Wholesale Stock', 9], ['premium_stock', 'Premium Stock', 15], ['import_stock', 'Import Stock', 24]];
 TRADE_STOCK.forEach(([id, n, f], i) => mat(id, n, i + 1, 'vendor', f, 'stock'));
@@ -663,12 +687,14 @@ export const PROFESSIONS = {
   alchemist: { kind: 'primary', name: 'Alchemist', makes: 'potions, elixirs and poisons' },
   jeweler: { kind: 'primary', name: 'Jeweler', makes: 'necks, rings, trinkets and relics' },
   luthier: { kind: 'primary', name: 'Luthier', makes: 'instruments, bows, thrown, staves and wands' },
-  herbalism: { kind: 'secondary', name: 'Herbalism', gathers: 'herbs and wood' },
+  herbalism: { kind: 'secondary', name: 'Herbalism', gathers: 'herbs and their seeds' },
+  lumberjacking: { kind: 'secondary', name: 'Lumberjacking', gathers: 'wood from trees you fell' },
   mining: { kind: 'secondary', name: 'Mining', gathers: 'ore and gems' },
   skinning: { kind: 'secondary', name: 'Skinning', gathers: 'hides and sinew' },
   salvaging: { kind: 'secondary', name: 'Salvaging', gathers: 'parts from gear and monster goods' },
   mycology: { kind: 'secondary', name: 'Mycology', gathers: 'knowledge of mushrooms: identifies what anyone picks' },
   fishing: { kind: 'secondary', name: 'Fishing', gathers: 'fish from any lake, river or pond' },
+  farming: { kind: 'secondary', name: 'Farming', gathers: 'wild crops, fruit and seeds, your yard at home, cows and sheep' },
   cooking: { kind: 'secondary', name: 'Cooking', gathers: 'meals from fish, herbs and mushrooms', makes: 'meals that heal you and leave you well fed' },
 };
 export const PRIMARY = Object.keys(PROFESSIONS).filter(p => PROFESSIONS[p].kind === 'primary');
@@ -782,6 +808,10 @@ for (const [prof, [supply, noun]] of Object.entries(TRADE_GOODS)) RECIPE_LEVELS.
   RECIPES.push({ id: `${prof}:trade:${level}`, profession: prof, name: `Trade Order: ${TRADE_GRADE[k]} ${noun}`, level, reqSkill: recipeSkill(level),
     output: { kind: 'trade', id }, mats, yields: 1, trade: true });
 });
+// Wool from your own sheep: a tailor's blanket, sold like a Trade Order's crate (any vendor, full price).
+mat('trade_wool_blanket', 'Till-Roll Wool Blanket', 1, 'craft', 36, 'trade');
+RECIPES.push({ id: 'tailor:wool_blanket:4', profession: 'tailor', name: 'Till-Roll Wool Blanket', level: 4, reqSkill: recipeSkill(4),
+  output: { kind: 'trade', id: 'trade_wool_blanket' }, mats: [{ id: 'farm_wool', qty: 3 }, { id: 'thread', qty: 1 }], yields: 1, trade: true });
 export const tradeProfit = recipe => MATERIALS[recipe.output.id].fair - recipe.mats.reduce((s, m) => s + MATERIALS[m.id].fair * m.qty, 0);
 
 // ---------------------------------------------------------------------------------------------
@@ -842,6 +872,8 @@ export const DISH_KINDS = {        // extra: cooking skill over the tier's own
   soup: { extra: 10, heal: 0.4, stats: L => ({ healing_power: MEAL_STATS.power(L) }), mats: t => [[matOf('herb', t), 2], ['cooking_salt', 1]] },
   pie: { extra: 20, heal: 0.4, stats: L => ({ spell_power: MEAL_STATS.power(L) }), mats: t => [[MUSHROOMS[(t - 1) * MYCO_CLASS_IDS.length + 1], 1], ['flour', 1], ['cooking_oil', 1]] },
   supper: { extra: 30, heal: 0.5, stats: L => ({ resist_cc: MEAL_STATS.resist_cc(L), sta: MEAL_STATS.sta(L) }), mats: t => [[fishOf(t, 'prize'), 1], [matOf('herb', t), 1], ['cooking_oil', 1]] },
+  roast: { extra: 15, heal: 0.45, stats: L => ({ healing_power: MEAL_STATS.power(L), sta: MEAL_STATS.sta(L) }), mats: t => [[matOf('root', t), 2], [matOf('crop', t), 1], ['cooking_oil', 1]] },
+  crumble: { extra: 35, heal: 0.5, stats: L => ({ spell_power: MEAL_STATS.power(L), resist_cc: MEAL_STATS.resist_cc(L) }), mats: t => [[matOf('fruit', t), 2], ['farm_milk', 1], ['flour', 1]] },
   feast: { extra: 45, heal: 0.6, stats: L => ({ attack_power: MEAL_STATS.power(L), sta: MEAL_STATS.sta(L), resist_cc: MEAL_STATS.resist_cc(L) }), mats: t => [[fishOf(t, 'trophy'), 1], [fishOf(t, 'lake'), 1], [fishOf(t, 'river'), 1], [matOf('herb', t), 2], ['cooking_salt', 1]] },
 };
 const DISH_NAMES = {
@@ -850,6 +882,8 @@ const DISH_NAMES = {
   soup: ['Cellar Thyme Soup', 'Sage Dumpling Soup', 'Gravebloom Broth', 'Emberleaf Bisque', 'Frostmint Soup'],
   pie: ['Button Mushroom Pie', 'Thicket Oyster Pasty', 'Bog Shiitake Skewers', 'Ember Chanterelle Tart', 'Snowcap Hot Pot'],
   supper: ['Coupon Trout Supper', 'Bargain Bass Bake', 'Pallbearer Pike Pie', 'Cinder Salmon Fillet', 'Lantern Cod and Chips'],
+  roast: ['Lumpy Potato Roast', 'Bubble and Moss', 'Beet and Pumpkin Bake', 'Fire-Roast Corn and Yam', 'Snow Pea Gratin'],
+  crumble: ['Bruised Apple Crumble', 'Puddle Pear Cobbler', 'Coffin Plum Clafoutis', 'Ember Cherry Pie', 'Glacier Peach Melba'],
   feast: ['Golden Guppy Platter', 'Blue-Ribbon Fish Fry', 'Ghost Koi Banquet', 'Phoenix Sturgeon Feast', 'Leviathan Last Supper'],
 };
 const DISH_LEVEL = [3, 8, 13, 18, 23];     // world.js TIER_LEVEL
@@ -953,15 +987,24 @@ export function craft(recipe, crafter, r, opts = {}) {
 // Gathering and salvage (secondary professions).
 export const gatherSkillUpChance = (skill, req) => skill >= MAX_GATHER_SKILL ? 0 : skillUpChance('gather', skill, req);
 
-// gather(prof, { tier, skill, rng }) -> { ok, mats, skillUp, reason? }
-export function gather(prof, { tier = 1, skill = 0, rng: r } = {}) {
+// What claim_loot takes from a gatherer, held to that profession's skill (the server's list is the same).
+export const GATHERING = ['herbalism', 'mining', 'skinning', 'lumberjacking', 'farming'];
+export const SEED_CHANCE = { herbseed: 0.25, seed: 0.5, sapling: 0.2 };      // finding one with what you pick in the wild
+// gather(prof, { tier, skill, rng, mat }) -> { ok, mats, skillUp, reason? }      mat: the node's own (farming needs it)
+export function gather(prof, { tier = 1, skill = 0, rng: r, mat: own = null } = {}) {
   const req = gatherSkill(tier);
-  if (!['herbalism', 'mining', 'skinning'].includes(prof)) return { ok: false, reason: 'not a gathering profession' };
+  if (!GATHERING.includes(prof)) return { ok: false, reason: 'not a gathering profession' };
   if (skill < req) return { ok: false, reason: `needs ${prof} ${req}` };
   const bonus = Math.min(1, (skill - req) / 100);
   const mats = [];
   const qty = () => 1 + (r() < 0.5 + 0.4 * bonus ? 1 : 0) + (r() < 0.2 * bonus ? 1 : 0);
-  if (prof === 'herbalism') { mats.push(makeMat(matOf('herb', tier), qty())); if (r() < 0.35) mats.push(makeMat(matOf('wood', tier), intBetween(r, 1, 2))); }
+  if (prof === 'herbalism') { mats.push(makeMat(matOf('herb', tier), qty())); if (r() < SEED_CHANCE.herbseed) mats.push(makeMat(matOf('herbseed', tier), 1)); }
+  if (prof === 'lumberjacking') mats.push(makeMat(matOf('wood', tier), 1 + qty()));
+  if (prof === 'farming') {
+    const use = MATERIALS[own]?.source === 'farming' ? MATERIALS[own].use : 'root', find = { crop: 'seed', fruit: 'sapling' }[use];
+    mats.push(makeMat(matOf(use, tier), qty()));
+    if (find && r() < SEED_CHANCE[find]) mats.push(makeMat(matOf(find, tier), 1));
+  }
   if (prof === 'mining') { mats.push(makeMat(matOf('ore', tier), qty())); if (r() < 0.12 + 0.08 * bonus) mats.push(makeMat(matOf('gem', tier), 1)); }
   if (prof === 'skinning') { mats.push(makeMat(matOf('hide', tier), qty())); if (r() < 0.30) mats.push(makeMat('sinew', 1)); }
   const skillUp = r() < gatherSkillUpChance(skill, req);

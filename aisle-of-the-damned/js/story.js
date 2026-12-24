@@ -18,7 +18,7 @@ export const RACES = {
 };
 export const CLASSES = ['bouncer', 'butcher', 'shift_lead', 'shoplifter', 'stocker', 'greeter', 'mender', 'wrangler', 'hexer', 'auditor'];
 export const PRIMARY_PROFESSIONS = ['armorsmith', 'weaponsmith', 'tailor', 'leatherworker', 'alchemist', 'jeweler', 'luthier'];
-export const GATHERING_PROFESSIONS = ['herbalism', 'mining', 'skinning', 'salvaging'];
+export const GATHERING_PROFESSIONS = ['herbalism', 'mining', 'skinning', 'lumberjacking', 'farming', 'salvaging'];
 export const STEP_TYPES = ['kill', 'dungeon', 'world_boss', 'craft_order', 'gather', 'sell_in_shop', 'buy_from_player', 'pvp_kills', 'deliver', 'talk'];
 
 // ---- the gods: the five Proprietors (and the one who stayed) ----
@@ -215,7 +215,7 @@ export const QUESTLINES = [
     steps: [
       S('s1', 'talk', 'Wickwarden Ise: the Isles\' lanterns go out one by one each dusk, earlier every night. Like a shop closing.', { npc: 'npc_wickwarden_ise' }),
       S('s2', 'kill', 'Shoo the wick moths gorging on the dying flames.', { target: 'mon_wick_moth', count: 10 }),
-      S('s3', 'gather', 'Cut crate pine to rebuild the harbor lamp posts.', { profession: 'herbalism', item: 'crate_pine', count: 5 }),
+      S('s3', 'gather', 'Cut crate pine to rebuild the harbor lamp posts.', { profession: 'lumberjacking', item: 'crate_pine', count: 5 }),
       S('s4', 'sell_in_shop', 'Sell five goods, from a stall of your own or to the pawnbroker if you have none yet. Light is the Isles\' oldest trade.', { item: 'goods_any', count: 5, orVendor: true }),
       S('s5', 'kill', 'Something is pinching out the lamps. Catch it.', { target: 'mon_shrunken_scavenger', count: 6 }),
       S('s6', 'talk', 'Lumen the moth flies one direction only, toward the one lantern the Lamplighter left lit: over two rocks in the Middling Wood.', { npc: 'npc_lantern_moth' }),
