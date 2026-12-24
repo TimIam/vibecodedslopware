@@ -103,14 +103,16 @@ function crack(P, x, y, a, len, w, core, halo) {
 }
 
 // ------------------------------------------------------------------ the picture on tags and packets, in a -1..1 box
-function shape(g, fill, line, pts, w = 0.06) { g.beginPath(); pts(g); g.fillStyle = fill; g.fill(); g.strokeStyle = line; g.lineWidth = w; g.lineJoin = 'round'; g.stroke(); }
+function shape(g, fill, line, pts, w = 0.06) { g.beginPath(); pts(g); g.fillStyle = fill; g.fill(); g.strokeStyle = line; g.lineWidth = w * (g.thin || 1); g.lineJoin = 'round'; g.stroke(); }
 const oval = (x, y, a, b, r = 0) => g => g.ellipse(x, y, a, b, r, 0, TAU);
 const petal = (g, x, y, a, l, w, c, ink) => { g.save(); g.translate(x, y); g.rotate(a); shape(g, c, ink, q => { q.moveTo(0, 0); q.bezierCurveTo(l * 0.25, -w, l * 0.75, -w, l, 0); q.bezierCurveTo(l * 0.75, w, l * 0.25, w, 0, 0); }, 0.045); g.restore(); };
 const shine = (g, x, y, a, b, r) => { g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(x, y, a, b, r, 0, TAU); g.fill(); };
 const tops = (g, c, ink, y, n = 5, l = 0.7, w = 0.16) => { for (let i = 0; i < n; i++) petal(g, 0, y, -Math.PI / 2 + (i - (n - 1) / 2) * 0.42, l, w, c, ink); };
 const herbPic = (leaf, ink, bl, eye, big) => g => {
+  g.thin = 0.4;
   for (const s of [-0.42, 0, 0.42]) { g.strokeStyle = ink; g.lineWidth = 0.08; g.beginPath(); g.moveTo(0, 0.95); g.quadraticCurveTo(s * 0.4, 0.3, s, -0.35); g.stroke(); for (let k = 0; k < 4; k++) { const t = 0.25 + k * 0.2, x = s * t * t, y = 0.95 - 1.3 * t; for (const d of [-1, 1]) petal(g, x, y, -Math.PI / 2 + d * 1.1, big ? 0.5 : 0.3, big ? 0.17 : 0.1, leaf, ink); } }
   if (bl) for (const [x, y] of [[-0.44, -0.4], [0, -0.55], [0.44, -0.4]]) { for (let i = 0; i < 6; i++) petal(g, x, y, i / 6 * TAU, big ? 0.36 : 0.29, 0.11, bl, ink); shape(g, eye, ink, oval(x, y, 0.09, 0.09), 0.03); }
+  g.thin = 1;
 };
 const PICTURE = {
   crop_lumpy_potato: g => { shape(g, '#d9a35a', '#5a3010', q => { q.moveTo(-0.8, 0.1); q.bezierCurveTo(-0.9, -0.6, -0.3, -0.7, 0, -0.55); q.bezierCurveTo(0.4, -0.85, 0.95, -0.3, 0.82, 0.2); q.bezierCurveTo(0.8, 0.75, 0.2, 0.75, -0.1, 0.6); q.bezierCurveTo(-0.5, 0.8, -0.8, 0.5, -0.8, 0.1); }); for (const [x, y] of [[-0.4, 0], [0.1, -0.2], [0.45, 0.25], [0, 0.35]]) shape(g, '#8a5420', '#5a3010', oval(x, y, 0.09, 0.05), 0.02); shine(g, -0.35, -0.35, 0.2, 0.08, -0.4); },
@@ -245,10 +247,10 @@ const PLANT = {
       bloom(P, 'flower', { n: 5, col: ['#b8a0d8', '#f2eafa', '#ffffff'], eye: '#f4b81c', wid: 0.42 });
     },
     plant: (B, at, s, stage, r) => { const ripe = stage === 4; bush(B, at, s, r, ripe ? 6 : 8, ripe ? 0.36 : 0.42, ripe ? 0.3 : 0.34, { el: ripe ? 0.55 : 0.95, droop: ripe ? 0.7 : 1, cell2: ripe ? 'leaf2' : 'leaf', across: 2 }); if (stage === 3) for (let i = 0; i < 3; i++) B.shade(WHITE).flower(polar(at, i * 2.1 + r(), 0.1 * s, 0.34 * s), V(r() - 0.5, 1.6, r() - 0.5), 0.13); },
-    fruit: (B, p, r, k = 1, nu = 8, nv = 5) => { const a = r() * TAU, L = (0.15 + r() * 0.05) * k, d = V(Math.cos(a), (r() - 0.5) * 0.4, Math.sin(a)), sd = r() * 20; B.shade(WHITE, 0.09, r).body(v => p.clone().addScaledVector(d, (v - 0.5) * 2 * L), ellR(L * 0.78), nu, nv, 'skin', { mod: lump(sd, 0.16) }); },
+    fruit: (B, p, r, k = 1, nu = 8, nv = 5) => { const a = r() * TAU, L = (0.15 + r() * 0.05) * k, d = V(Math.cos(a), (r() - 0.5) * 0.4, Math.sin(a)), sd = r() * 20; B.shade(WHITE, 0.09, r).body(v => p.clone().addScaledVector(d, (v - 0.5) * 2 * L), v => L * 0.8 * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.7), nu, nv, 'skin', { mod: lump(sd, 0.13) }); },
     extras(B, stage, r, y) { if (stage < 4) return; for (const z of [-0.215, 0.215, 0.56]) for (let i = 0; i < 4; i++) { const x = -0.8 + i * 0.52 + (r() - 0.5) * 0.14, q = z + (r() - 0.5) * 0.08; this.fruit(B, V(x, y(x, q) + 0.1, q), r); } },
     strew(B, r, y) { for (let i = 0; i < 8; i++) { const a = i * GOLD + 0.4, d = 0.18 + 0.36 * Math.sqrt(i / 8); this.fruit(B, V(Math.cos(a) * d, y + 0.08, Math.sin(a) * d), r, 1.05); } },
-    one(B, r) { this.fruit(B, V(0, 0.17, 0), r, 1.75, 20, 14); } },
+    one(B) { B.body(v => V((v - 0.5) * 0.5, 0.15 + 0.02 * Math.sin(v * 5), 0.03 * Math.sin(v * 6)), v => 0.165 * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.55), 22, 18, 'skin', { mod: (a, v) => 1 + 0.1 * wob(a, 2 + v * 4) + 0.05 * Math.sin(v * 7) }); } },
   crop_crooked_carrot: { bed: [6, 5, 6], wild: 6,
     paint: P => {
       const [dk, md, lt] = GREEN.carrot;
@@ -267,12 +269,12 @@ const PLANT = {
     bed: [5, 4, 5], plant: (B, at, s, stage, r) => { bush(B, at, s, r, 9, 0.36, 0.26, { el: 0.9, droop: 0.5, across: 1, spread: 0.07 }); if (stage > 2) for (let i = 0, n = stage === 4 ? 6 : 2; i < n; i++) B.shade(WHITE, 0.06, r).flower(polar(at, i * GOLD + r(), (i ? 0.13 + r() * 0.09 : 0) * s, (0.33 - (i ? 0.06 : 0) + r() * 0.05) * s), V(Math.cos(i * GOLD) * 0.6, 1.5, Math.sin(i * GOLD) * 0.6), stage === 4 ? 0.13 : 0.08, { flat: i > 0 }); } }),
 
   // ---- tier 2
-  crop_bog_onion: { bed: [5, 4, 5], wild: 5,
+  crop_bog_onion: { bed: [5, 4, 5], wild: 5, sprout: 1.45,
     paint: P => {
       for (const c of ['leaf', 'leaf2']) P.inside(CELL[c], (w, h) => { const n = c === 'leaf' ? 1 : 2; for (let i = 0; i < n; i++) leafAt(P, w / 2 + (i - (n - 1) / 2) * 40, h, -Math.PI / 2 + (i - (n - 1) / 2) * 0.3, h - 8 - i * 30, n === 1 ? 52 : 38, { col: ['#1e5040', '#3f8a62', '#8ccc8c'], vein: '#c0ecb0', veins: 0, prof: t => Math.pow(1 - t, 0.45) * (0.8 + 0.2 * t), tip: '#c8b858' }); });
       skin(P, 'skin', [[0, '#7a9a4a'], [0.1, '#b0a03a'], [0.26, '#eaa23a'], [0.72, '#d8842a'], [0.92, '#8a5a30'], [1, '#4a3020']], { rough: 80, specks: 50, long: 34, spot: ['#7a5a14', '#ffe89a'] });
     },
-    plant: (B, at, s, stage, r) => globe(B, at, s, stage, r, { R: 0.145, sink: 0.24, taper: 1.8, leaves: stage === 4 ? 3 : 4, len: stage === 4 ? 0.36 : 0.5, wid: 0.11, el: stage === 4 ? 0.8 : 1.25, droop: stage === 4 ? 1.5 : 0.8, seg: 10 }),
+    plant: (B, at, s, stage, r) => globe(B, at, s, stage, r, { R: 0.145, sink: 0.24, taper: 1.8, leaves: stage === 4 ? 3 : 4, len: stage === 4 ? 0.36 : 0.5, wid: stage === 4 ? 0.12 : 0.17, el: stage === 4 ? 0.8 : 1.25, droop: stage === 4 ? 1.5 : 0.8, seg: 10 }),
     one(B, r) { onion(B, r); } },
   crop_moss_cabbage: { bed: [3, 2, 3], wild: 3, sprout: 1.25,
     paint: P => {
@@ -282,10 +284,10 @@ const PLANT = {
       skin(P, 'skin', [[0, '#e6f4a8'], [0.35, '#c2e07c'], [0.7, '#8ebc50'], [1, '#4c7c30']], { rough: 130, specks: 90, spot: ['#6a9a38', '#f8ffd0'], more: (w, h) => { for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) { const x = (i + 0.5) / 9 * w; P.each((g, q) => { if (q === 2) return; g.strokeStyle = q ? br(220, 120) : 'rgba(250,255,220,0.75)'; g.lineWidth = 5 - k * 1.5; g.beginPath(); g.moveTo(x, h); g.quadraticCurveTo(x + (k - 1) * 24, h * 0.5, x + (k - 1) * 13, 0); g.stroke(); }); } } });
     },
     plant: (B, at, s, stage, r, i, q = 1) => {
-      const k = s * [0, 0, 0.62, 0.86, 1][stage] / [1, 1, 0.55, 0.84, 1][stage], a0 = r() * TAU, n = 7;
+      const k = s * [0, 0, 1.1, 0.92, 1][stage], a0 = r() * TAU, n = 7;
       for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU; B.shade(WHITE, 0.1, r).leaf(polar(at, a, 0.05 * k, 0.02), a, 0.55 + r() * 0.15, 0.33 * k, 0.33 * k, 'leaf', { droop: 0.55, segs: 2 * q, across: 2 * q, fold: 0.24, sway: 0.4 }); }
       if (stage > 2) for (let i = 0; i < 4; i++) { const a = a0 + 0.4 + i / 4 * TAU; B.shade(WHITE, 0.07, r).leaf(polar(at, a, 0.09 * k, 0.05 * k), a, 1.12, 0.29 * k, 0.3 * k, 'leaf2', { droop: 0.2, segs: 2 * q, across: 2 * q, fold: 0.34, sway: 0.2 }); }
-      const R = [0, 0, 0.07, 0.125, 0.175][stage] * s, y = at.y + R * 0.9; B.shade(WHITE, 0.05, r).body(v => V(at.x, y + R * (1 - 2 * v), at.z), ellR(R * 1.05), 9 * q, 5 * q, 'skin', { mod: (a, v) => 1 + 0.05 * Math.sin(a * 3 + v * 4 + a0), up: 0.15 });
+      const R = [0, 0, 0.09, 0.115, 0.175][stage] * s, y = at.y + R * 0.9; B.shade(WHITE, 0.05, r).body(v => V(at.x, y + R * (1 - 2 * v), at.z), ellR(R * 1.05), 9 * q, 5 * q, 'skin', { mod: (a, v) => 1 + 0.05 * Math.sin(a * 3 + v * 4 + a0), up: 0.15 });
     },
     one(B, r) { this.plant(B, V(0, 0, 0), 1.05, 4, r, 0, 2); } },
   sporecap_sage: herb({ paint: P => { const o = { col: ['#3c5a50', '#7a9a88', '#c4d8bc'], vein: '#dceccc', veins: 6, prof: LANCE, rough: 215, edge: '#a8c0ae', edgeW: 0.05 }; sprig(P, 'leaf', o, { n: 3, len: 132, wid: 36, spread: 0.95, stem: '#7a8a6a' }); oneLeaf(P, 'leaf2', o, 0.62, 0.06); bloom(P, 'flower', { n: 6, col: ['#8a1c9a', '#cc48cc', '#f8a4f0'], eye: '#f4c430', wid: 0.38 }); skin(P, 'skin', [[0, '#a84ab4'], [1, '#d890dc']], { specks: 80, spot: ['#fff0ff', '#fff0ff'], size: 6 }); skin(P, 'stem', [[0, '#8a9a7a'], [1, '#5a6a50']]); },
@@ -316,15 +318,15 @@ const PLANT = {
     extras(B, stage, r, y) { if (stage < 3) return; const k = stage === 4 ? 1 : 0.42; for (const [x, z, R] of [[-0.68, 0.24, 0.27], [0.05, 0.3, 0.25], [0.7, 0.2, 0.28], [-0.36, -0.3, 0.24], [0.4, -0.32, 0.22]]) { const q = V(x + (r() - 0.5) * 0.08, 0, z + (r() - 0.5) * 0.06); q.y = 0.13 + R * k * 0.6; this.fruit(B, q, R * k * (0.94 + r() * 0.12), r, stage === 4 ? 18 : 9, stage === 4 ? 6 : 4); } },
     strew(B, r, y) { for (const [x, z, R] of [[0.2, 0.2, 0.27], [-0.36, 0.12, 0.21], [0.08, -0.38, 0.19]]) this.fruit(B, V(x, y + R * 0.66, z), R, r); },
     one(B, r) { this.fruit(B, V(0, 0.185, 0), 0.26, r, 54, 16); B.leaf(V(0.02, 0.32, 0.04), 0.7, 0.3, 0.2, 0.2, 'leaf', { sway: 0, droop: 0.9 }); } },
-  gravebloom: herb({ glow: 0.25, paint: P => { const o = { col: ['#101c1c', '#24382e', '#4c6a50'], vein: '#6a8a70', veins: 4, prof: LANCE }; sprig(P, 'leaf', o, { n: 4, len: 104, wid: 25, stem: '#1c2a24' }); oneLeaf(P, 'leaf2', o, 0.5, 0.05); bloom(P, 'flower', { n: 6, col: ['#a89cc8', '#eceaf6', '#ffffff'], eye: '#6a34a8', wid: 0.44, glow: '#8a80b8', eyeR: 0.26 }); skin(P, 'stem', [[0, '#34483a'], [1, '#1a2820']]); },
-    bed: [4, 3, 4], plant: (B, at, s, stage, r) => { bush(B, at, s, r, 7, 0.38, 0.27, { el: 0.85, droop: 0.7, spread: 0.05 }); if (stage > 2) for (let i = 0, n = stage === 4 ? 3 : 1; i < n; i++) { const a = i * 2.1 + r() * 2, q = polar(at, a, (n > 1 ? 0.15 : 0) * s, (0.4 + r() * 0.12) * s); B.shade(WHITE).tube(polar(at, a, 0.02, 0.05), q, 0.011, 0.009, 'stem', 3, 1); B.shade(WHITE, 0.03, r).flower(q, V(Math.cos(a) * 0.6, 1.4, Math.sin(a) * 0.6), stage === 4 ? 0.29 : 0.13, { cup: 0.4 }); } } }),
+  gravebloom: herb({ glow: 0.25, paint: P => { const o = { col: ['#14262a', '#2c4a46', '#6a9488'], vein: '#a8ccc0', veins: 4, prof: LANCE, edge: '#7a9c98', edgeW: 0.05 }; sprig(P, 'leaf', o, { n: 4, len: 104, wid: 25, stem: '#1c2a24' }); oneLeaf(P, 'leaf2', o, 0.5, 0.05); bloom(P, 'flower', { n: 6, col: ['#a89cc8', '#eceaf6', '#ffffff'], eye: '#6a34a8', wid: 0.44, glow: '#8a80b8', eyeR: 0.26 }); skin(P, 'stem', [[0, '#34483a'], [1, '#1a2820']]); },
+    bed: [4, 3, 4], sprout: 1.2, plant: (B, at, s, stage, r) => { bush(B, at, s, r, 7, stage === 2 ? 0.5 : 0.38, stage === 2 ? 0.36 : 0.27, { el: 0.85, droop: 0.7, spread: 0.05 }); if (stage > 2) for (let i = 0, n = stage === 4 ? 3 : 1; i < n; i++) { const a = i * 2.1 + r() * 2, q = polar(at, a, (n > 1 ? 0.15 : 0) * s, (0.4 + r() * 0.12) * s); B.shade(WHITE).tube(polar(at, a, 0.02, 0.05), q, 0.011, 0.009, 'stem', 3, 1); B.shade(WHITE, 0.03, r).flower(q, V(Math.cos(a) * 0.6, 1.4, Math.sin(a) * 0.6), stage === 4 ? 0.29 : 0.13, { cup: 0.4 }); } } }),
 
   // ---- tier 4
-  crop_cinder_yam: { bed: [4, 3, 4], wild: 4, glow: 1.5,
+  crop_cinder_yam: { bed: [4, 3, 4], wild: 4, sprout: 1.2, glow: 1.5,
     paint: P => {
-      const o = { col: ['#1c2a1c', '#3c5432', '#7a8a48'], vein: '#e87a34', veins: 4, prof: HEART, glow: '#200a02', edge: '#a8481c', edgeW: 0.05 };
-      oneLeaf(P, 'leaf', o, 0.92, 0.08); oneLeaf(P, 'leaf2', { ...o, col: ['#2c2820', '#5c5434', '#a08c4c'] }, 0.92, 0.08);
-      skin(P, 'skin', [[0, '#3a1c18'], [0.3, '#6e3426'], [0.7, '#7c3a28'], [1, '#2e1614']], { rough: 170, specks: 200, rings: 50, spot: ['#1c0a08', '#c07a54'], more: (w, h) => { for (let i = 0; i < 15; i++) crack(P, P.r() * w, h * (0.1 + 0.8 * P.r()), P.r() < 0.5 ? 0.2 : 2.6, 60 + P.r() * 70, 5 + P.r() * 4, '#fff0a0', '#ff6a14'); } });
+      const o = { col: ['#28421e', '#567a36', '#a0b654'], vein: '#e87a34', veins: 4, prof: HEART, glow: '#200a02', edge: '#a8481c', edgeW: 0.05 };
+      oneLeaf(P, 'leaf', o, 0.92, 0.08); oneLeaf(P, 'leaf2', { ...o, col: ['#444022', '#847a3a', '#c8b05c'] }, 0.92, 0.08);
+      skin(P, 'skin', [[0, '#3a1c18'], [0.3, '#6e3426'], [0.7, '#7c3a28'], [1, '#2e1614']], { rough: 170, specks: 200, rings: 50, spot: ['#1c0a08', '#c07a54'], more: (w, h) => { for (let i = 0; i < 15; i++) crack(P, P.r() * w, h * (0.1 + 0.8 * P.r()), P.r() < 0.5 ? 0.2 : 2.6, 50 + P.r() * 60, 3.6 + P.r() * 3, '#fff0a0', '#ff6a14'); } });
       skin(P, 'stem', [[0, '#5a3428'], [1, '#2c1814']]);
     },
     fruit(B, p, r, k = 1, nu = 8, nv = 6, a = r() * TAU, t = 0.15) { const L = (0.23 + r() * 0.05) * k, d = V(Math.cos(a), t, Math.sin(a)), s = V(-d.z, 0, d.x), sd = r() * 9, b = (r() - 0.5) * 0.14 * k; B.shade(WHITE, 0.06, r).body(v => p.clone().addScaledVector(d, (v - 0.5) * 2 * L).addScaledVector(s, b * Math.sin(v * Math.PI)), v => k * 0.12 * Math.pow(Math.max(0, Math.sin(Math.PI * clamp(Math.pow(v, 0.85), 0, 1))), 0.8) + 0.002, nu, nv, 'skin', { mod: lump(sd, 0.1), lit: 1 }); },
@@ -332,12 +334,12 @@ const PLANT = {
     extras(B, stage, r, y) { if (stage < 3) return; const ripe = stage === 4; for (const z of [-0.215, 0.215, 0.55]) for (let i = 0; i < (ripe ? 4 : 2); i++) { const x = -0.74 + i * (ripe ? 0.5 : 0.98) + (r() - 0.5) * 0.12; this.fruit(B, V(x, y(x, z) + (ripe ? 0.085 : 0.02), z), r, ripe ? 1 : 0.7, ripe ? 7 : 6, ripe ? 6 : 4, (r() - 0.5) * 0.9); } },
     strew(B, r, y) { for (let i = 0; i < 6; i++) { const a = i * GOLD, d = 0.16 + 0.34 * Math.sqrt(i / 6); this.fruit(B, V(Math.cos(a) * d, y + 0.09, Math.sin(a) * d), r, 1.05); } },
     one(B, r) { this.fruit(B, V(0, 0.15, 0), r, 1.4, 18, 16, 0.4, 0); } },
-  crop_scorched_corn: { bed: [4, 3, 4], wild: 3, glow: 1.3, sprout: 1.3, tall: true,
+  crop_scorched_corn: { bed: [4, 3, 4], wild: 5, glow: 1.3, sprout: 1.3, tall: true,
     paint: P => {
       const o = { col: ['#24501e', '#4e8a30', '#9cbc4c'], vein: '#d8e088', veins: 0, prof: t => Math.pow(Math.sin(Math.PI * (0.16 + 0.84 * Math.pow(t, 0.9))), 0.8) };
       const char = c => P.inside(CELL[c], (w, h) => { const g = P.g; g.globalCompositeOperation = 'source-atop'; const l = g.createLinearGradient(0, 0, 0, h * 0.36); l.addColorStop(0, 'rgba(18,10,10,0.95)'); l.addColorStop(0.45, 'rgba(34,16,12,0.85)'); l.addColorStop(0.62, 'rgba(230,96,20,0.75)'); l.addColorStop(1, 'rgba(230,140,40,0)'); g.fillStyle = l; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'source-over'; });
-      oneLeaf(P, 'leaf', o, 0.36); char('leaf'); oneLeaf(P, 'leaf2', { ...o, col: ['#587028', '#a0ac48', '#e4e090'], veins: 0 }, 0.6); char('leaf2');
-      skin(P, 'skin', [[0, '#ffb428'], [1, '#e87a10']], { rough: 70, specks: 0, more: (w, h) => { const nx = 12, ny = 15, cw = w / nx, ch = h / ny; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const burnt = P.r() < 0.1 + 0.5 * smooth(0.3, 0, j / ny), x = (i + 0.5) * cw, y = (j + 0.5 + (i % 2) * 0.5) * ch, c = burnt ? '#2c120c' : ['#ffc83a', '#ff9e1c', '#ffe27a'][Math.floor(P.r() * 3)]; P.g.fillStyle = '#8a3a08'; P.g.fillRect(x - cw / 2, y - ch / 2, cw, ch); const l = P.g.createRadialGradient(x - 3, y - 3, 1, x, y, cw * 0.55); l.addColorStop(0, mix(c, '#ffffff', burnt ? 0.2 : 0.55)); l.addColorStop(1, c); P.g.fillStyle = l; P.q.fillStyle = br(230, burnt ? 170 : 70); for (const q of [P.g, P.q]) { q.beginPath(); q.ellipse(x, y, cw * 0.46, ch * 0.46, 0, 0, TAU); q.fill(); } if (!burnt) { P.l.fillStyle = 'rgba(255,120,16,0.42)'; P.l.beginPath(); P.l.ellipse(x, y, cw * 0.46, ch * 0.46, 0, 0, TAU); P.l.fill(); } } } });
+      oneLeaf(P, 'leaf', o, 0.36); char('leaf'); oneLeaf(P, 'leaf2', { ...o, col: ['#3c6424', '#7c9c38', '#c8d070'], veins: 0 }, 0.6); char('leaf2');
+      skin(P, 'skin', [[0, '#ffb010'], [1, '#f08408']], { rough: 70, specks: 0, more: (w, h) => { const nx = 12, ny = 15, cw = w / nx, ch = h / ny; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const burnt = P.r() < 0.1 + 0.5 * smooth(0.3, 0, j / ny), x = (i + 0.5) * cw, y = (j + 0.5 + (i % 2) * 0.5) * ch, c = burnt ? '#2c120c' : ['#ffbe1e', '#ff9a10', '#ffd64a'][Math.floor(P.r() * 3)]; P.g.fillStyle = '#b05408'; P.g.fillRect(x - cw / 2, y - ch / 2, cw, ch); const l = P.g.createRadialGradient(x - 3, y - 3, 1, x, y, cw * 0.55); l.addColorStop(0, mix(c, '#ffffff', burnt ? 0.2 : 0.55)); l.addColorStop(1, c); P.g.fillStyle = l; P.q.fillStyle = br(230, burnt ? 170 : 70); for (const q of [P.g, P.q]) { q.beginPath(); q.ellipse(x, y, cw * 0.46, ch * 0.46, 0, 0, TAU); q.fill(); } if (!burnt) { P.l.fillStyle = 'rgba(255,120,16,0.42)'; P.l.beginPath(); P.l.ellipse(x, y, cw * 0.46, ch * 0.46, 0, 0, TAU); P.l.fill(); } } } });
       P.inside(CELL.flower, (w, h) => { for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.24, L = h * (0.92 - Math.abs(i - 4) * 0.05); for (let k = 0; k < 11; k++) { const t = 0.25 + k * 0.07; for (const s of [-1, 1]) leafAt(P, w / 2 + Math.cos(a) * L * t, h + Math.sin(a) * L * t, a + s * 0.6, 14, 4, { col: ['#5a3414', '#b87a30', '#f0c468'], veins: 0 }); } line(P, w / 2, h, w / 2 + Math.cos(a) * L * 0.95, h + Math.sin(a) * L * 0.95, 2.5, '#8a5a24'); } });
       skin(P, 'stem', [[0, '#a0a048'], [0.6, '#7c8a38'], [1, '#4a4420']], { long: 10, rings: 8 });
     },
@@ -402,7 +404,7 @@ function bunch(B, id, r) {
   for (let i = 0; i < 17; i++) { const a = i * GOLD, t = Math.sqrt(i / 17); B.shade(WHITE, 0.12, r).leaf(V(Math.cos(a) * 0.02, 0.17, Math.sin(a) * 0.02), a, 1.5 - t * 0.85, 0.34, id === 'cellar_thyme' ? 0.2 : 0.22, i % 3 ? 'leaf' : 'leaf2', { droop: 0.35, segs: 3, sway: 0 }); }
   for (let i = 0; i < 7; i++) { const a = i * GOLD, t = Math.sqrt(i / 7); B.shade(WHITE).tube(V(-Math.cos(a) * 0.05 * t, 0, -Math.sin(a) * 0.05 * t), V(Math.cos(a) * 0.02, 0.2, Math.sin(a) * 0.02), 0.012, 0.011, 'stem', 5); }
   B.body(v => V(0, 0.185 - v * 0.05, 0), v => 0.052 + 0.012 * Math.sin(v * Math.PI), 10, 3, 'wood', { lit: 1.25 });
-  if (bl) for (let i = 0; i < bl[0]; i++) { const a = i / bl[0] * TAU + 0.5; B.flower(V(Math.cos(a) * 0.15, 0.5 + (i % 2) * 0.05, Math.sin(a) * 0.15), V(Math.cos(a), 1, Math.sin(a)), bl[1], { sway: 0, cup: 0.4 }); }
+  if (bl) for (let i = 0; i < bl[0]; i++) { const a = i / bl[0] * TAU + 0.5; B.flower(V(Math.cos(a) * 0.12, 0.45 + (i % 2) * 0.04, Math.sin(a) * 0.12), V(Math.cos(a) * 0.6, 1, Math.sin(a) * 0.6), bl[1], { sway: 0, cup: 0.4 }); }
 }
 const PICTURE_BLOOM = { cellar_thyme: [6, 0.12], sporecap_sage: [4, 0.17], gravebloom: [4, 0.23], frostmint: [6, 0.13] };
 export const CROP_IDS = Object.keys(PLANT);
@@ -420,7 +422,6 @@ function tag(B, ripe, r) {
   B.shade(WHITE); B.body(v => V(p.x - n.x * 0.02, lerp(0.5, y0 - 0.05, v), p.z - n.z * 0.02), () => 0.018, 4, 1, 'wood', { lit: 0.9 });
   for (const [s, cell] of [[1, ripe ? 'ripe' : 'tag'], [-1, 'wood']]) B.surf(1, 1, (u, v) => c.clone().addScaledVector(x, (u - 0.5) * 0.34 * k).addScaledVector(y, (0.5 - v) * 0.265 * k).addScaledVector(n, s * 0.008), cell, { lit: 1.05, out: () => c.clone().addScaledVector(n, -s) });
 }
-const SPROUT = { crop_scorched_corn: 1, crop_bog_onion: 1 };      // one blade first, not a pair
 function sprout(B, at, r, k = 1) { const a = r() * TAU, n = 4; for (let i = 0; i < n; i++) B.shade([1.12, 1.15, 1.05], 0.1, r).leaf(at, a + i / n * TAU, i % 2 ? 1.1 : 0.7, (0.15 + r() * 0.03) * k, 0.115 * k, i % 2 ? 'leaf2' : 'leaf', { droop: 0.5, segs: 1, sway: 0.6, across: 2, fold: 0.25 }); }
 function sites(S, r, jitter = 1) {
   const out = []; S.bed.forEach((n, row) => { const span = 1.96 / Math.max(...S.bed), w = (n - 1) * span; for (let i = 0; i < n; i++) { const x = -w / 2 + i * span + (r() - 0.5) * 0.05 * jitter, z = ROWS[row] + (r() - 0.5) * 0.04 * jitter; out.push(V(x, soilY(x, z), z)); } }); return out;
@@ -524,7 +525,7 @@ function packetMat(id) {
   g.fillStyle = dk; g.fillRect(12, 40, 232, 86); g.fillStyle = '#fff6dc'; g.textAlign = 'center'; const fit = (t, x, y, s, m) => { g.font = `900 ${s}px Georgia, serif`; const w = g.measureText(t).width; if (w > m) g.font = `900 ${Math.floor(s * m / w)}px Georgia, serif`; g.fillText(t, x, y); };
   if (name.length > 1) { fit(name[0], 128, 72, 30, 210); fit(name.slice(1).join(' '), 128, 114, 44, 214); } else fit(name[0], 128, 98, 44, 214);
   g.save(); g.shadowColor = 'rgba(40,16,0,0.4)'; g.shadowBlur = 8; g.shadowOffsetY = 5; picture(g, crop, 128, 226, 82); g.restore();
-  g.fillStyle = dk; g.fillRect(12, 326, 232, 46); g.fillStyle = '#ffd84a'; g.font = '900 34px Arial, sans-serif'; g.fillText('SEEDS', 104, 361); g.save(); g.translate(208, 322); g.rotate(0.2); g.fillStyle = '#ffd21c'; g.strokeStyle = '#a01c10'; g.lineWidth = 4; g.beginPath(); for (let i = 0; i < 24; i++) g.lineTo(Math.cos(i / 24 * TAU) * (i % 2 ? 26 : 35), Math.sin(i / 24 * TAU) * (i % 2 ? 26 : 35)); g.closePath(); g.stroke(); g.fill(); g.fillStyle = '#a01c10'; g.font = '900 20px Arial, sans-serif'; g.fillText('GROW', 0, -1); g.fillText('ME', 0, 17); g.restore();
+  g.fillStyle = dk; g.fillRect(12, 326, 232, 46); g.fillStyle = '#ffd84a'; g.font = '900 34px Arial, sans-serif'; g.fillText('SEEDS', 92, 361); g.save(); g.translate(208, 322); g.rotate(0.2); g.fillStyle = '#ffd21c'; g.strokeStyle = '#a01c10'; g.lineWidth = 4; g.beginPath(); for (let i = 0; i < 24; i++) g.lineTo(Math.cos(i / 24 * TAU) * (i % 2 ? 26 : 35), Math.sin(i / 24 * TAU) * (i % 2 ? 26 : 35)); g.closePath(); g.stroke(); g.fill(); g.fillStyle = '#a01c10'; g.font = '900 20px Arial, sans-serif'; g.fillText('GROW', 0, -1); g.fillText('ME', 0, 17); g.restore();
   // the crimped top, and the back: how to, and a barcode
   for (const x of [0, 256]) { g.fillStyle = '#d8c08c'; g.fillRect(x, 0, 256, 30); g.fillStyle = 'rgba(90,60,20,0.35)'; for (let i = 0; i < 32; i++) g.fillRect(x + i * 8, 0, 3, 30); }
   g.fillStyle = dk; g.fillRect(276, 52, 216, 34); g.fillStyle = '#fff6dc'; g.font = '900 20px Arial, sans-serif'; g.fillText('PLANT. WATER. WAIT.', 384, 76); g.fillStyle = '#6a5230'; for (let i = 0; i < 7; i++) g.fillRect(280, 106 + i * 18, 200 - (i * 53 % 70), 6); g.fillStyle = '#2a1c10'; for (let i = 0, x = 300; x < 468; i++) { const b = 2 + (i * 5 % 5); g.fillRect(x, 270, b, 70); x += b + 3; }
