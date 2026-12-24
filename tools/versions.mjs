@@ -123,10 +123,13 @@ function isSiteWide(sha) {
   }
   return siteWide.get(sha);
 }
+// Routine commits that are not releases, by subject line: the Kerch Bridge record is updated every day (tools/kerch-daily.md).
+const ROUTINE = { "kerch-bridge": /^Kerch Bridge daily record/ };
 function releases(slug, rev) {
   const log = git("log", rev, "--no-merges", "--reverse", "--format=%H %aI %s", "--", slug + "/", ...(MOVED[slug] ? [MOVED[slug] + "/"] : [])).split("\n").filter(Boolean);
   const versions = log.map((l, i) => {
     const [sha, date, ...s] = l.split(" ");
+    if (i > 0 && ROUTINE[slug]?.test(s.join(" "))) return null;
     if (i > 0 && isSiteWide(sha)) return null; // site-wide change, not a release of this game
     return { sha, date, note: s.join(" ") };
   }).filter(Boolean);
