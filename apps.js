@@ -52,10 +52,23 @@ window.SLOPWARE = {
     }
    ]
   },
+  "slop-files": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T18:33:45-07:00",
+     "note": "leftover videos to reuse in other games"
+    }
+   ]
+  },
   "legacy-of-galileo": {
    "visits": 0,
    "prompts": 5,
-   "tokens": 3518751,
+   "tokens": 4154634,
    "sharedWith": null,
    "versions": [
     {
@@ -70,7 +83,7 @@ window.SLOPWARE = {
      "date": "2026-12-23T17:56:04-07:00",
      "note": "no film grain; radiation streaks only during a storm; card clip re-recorded",
      "prompts": 4,
-     "tokens": 384246
+     "tokens": 1020129
     }
    ]
   },
