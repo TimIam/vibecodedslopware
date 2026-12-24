@@ -163,6 +163,12 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         S.aggro.delete(e.id);
         break;
       }
+      case 'stock': {      // cows and sheep (js/livestock.js)
+        const o = ev.x != null ? at({ x: ev.x, z: ev.z }) : {}, cry = 'voc_' + ev.kind;
+        if (ev.phase === 'milk') play('stock_milk', o); else if (ev.phase === 'shear') play('stock_shear', o); else if (ev.phase === 'feed') play('stock_munch', o);
+        else if (ev.phase === 'lead') { play('stock_lead', o); play(cry, { ...o, delay: 0.45 }); } else if (ev.phase !== 'got') play(cry, o);
+        break;
+      }
       case 'fish': {
         const o = ev.x != null ? at({ x: ev.x, z: ev.z }) : {}, cls = MATERIALS[ev.item?.id || ev.item]?.fish;
         if (ev.phase === 'cast') play('fish_cast', o); else if (ev.phase === 'bite') play('fish_bite', o); else if (ev.phase === 'miss') play('fish_miss', o);

@@ -39,6 +39,7 @@ import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
 import { attachFarm } from './farm-play.js';   // beds and fruit trees in your yard (docs/FARMING.md)
 import { standing } from './clearance.js';
+import { createHerd } from './livestock.js';   // the cow or sheep on your lead, and the pasture in your yard
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
 import { attachDungeonQuests } from './dungeon-quests-run.js';
@@ -152,6 +153,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
   const say = (msg, kind = 'info', pressed = false) => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind, pressed }); if (G.log.length > 80) G.log.shift(); };
   G.say = say;
+  G.herd = createHerd(G, { say });
   // A skill, bottle or pet button that did nothing this time: the line says why, and it sounds like any other press
   // (js/audio.js counts these), never like an error.
   G.refusals = 0;
@@ -1969,6 +1971,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if ((G.mode === 'field' || G.mode === 'town') && G.hero) { const w = fishEntry(); if (w) out.push(w); }
     for (const p of G.nearMarket()) out.push(p);
     if (G.mode === 'yard') G.farmThings(out);
+    G.herd.interactables(out);
     return out;
   };
   G.nearMarket = (radius = 32) => (G.market || []).filter(p => (p.x-G.hero.x)**2 + (p.z-G.hero.z)**2 <= radius*radius);
@@ -2026,6 +2029,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       case 'overtime': G.enter('dungeon', { dungeon: it.dungeon, overtime: true }); break;
       case 'node': G.gather(it.node); break;
       case 'skin': G.skin(it.id); break;
+      case 'stock': return G.herd.use(it);
       case 'fish': if (G.fishing) G.reelIn(); else if (Craft.knows(G.char.prof, 'fishing')) G.castLine(); else G.ui = 'craft'; break;
       case 'farmplot': G.farmAct(it.plot, it.slot); break;
       case 'portal': case 'dexit': leaveDungeon(); break;    // (js/dungeon-share.js: a group's run goes on without you)
@@ -2247,7 +2251,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     let best = null, bd = maxD, water = null, gate = null;
     for (const o of G.interactables()) {
       if (o.kind === 'fish') { water = o; continue; }    // the water is farther off than anything you would press E at: it comes last, unless your line is in it
-      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z);
+      const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z) - (o.reach || 0);      // reach: something big, met at its side and not in its middle
       // Most gates sit four metres inside the field, six for Brindlemarket.
       // Keep the prompt available when a player walks through the arch.
       if (o.kind === 'exit' && maxD === 2.6 && d <= 6.5) gate = o;
@@ -2502,6 +2506,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       else if (G.target) h.autoTarget = G.mode === 'dungeon' && G.dq.heavy() ? null : G.fightTarget()?.id ?? null;      // both arms full: no swinging
     }
     stepFolk(dt, Wd, h);
+    G.herd.step(dt);
     // PvP uses ordinary field movement and collision. Hold the local PvE
     // simulation so only server damage can resolve a live player fight.
     if (G.pvp?.active) {
@@ -2591,7 +2596,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
-    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, hidden: G.pvp?.hidden });
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, hidden: G.pvp?.hidden, led: G.herd.led?.kind });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
   // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source
