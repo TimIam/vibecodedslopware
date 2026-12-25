@@ -4,6 +4,9 @@
 # Mac screensaver source, signing scripts and guide (names the Apple ID, team and home network)
 matrix/mac/
 
+# Claude's notes, at the top and in every game folder
+CLAUDE.md
+
 # Local secrets and tool scratch
 .env*
 .claude/
