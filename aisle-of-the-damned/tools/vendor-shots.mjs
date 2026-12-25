@@ -2,7 +2,7 @@
 // Shops in a real page, offline and headless: gear beside what you wear (js/ui-compare.js) at every counter, and
 // buying back what you sold (js/buyback.js). Checks that the tip is on screen, clear of the row and its button, that
 // its rows line up and that it does not blink; saves pictures.
-//   node aisle-of-the-damned/tools/vendor-shots.mjs [--out <dir>] [--only compare,buyback]
+//   node aisle-of-the-damned/tools/vendor-shots.mjs [--out <dir>] [--only compare,still,hands,buyback]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -110,14 +110,18 @@ try {
     await ev(() => { const A = window.__ad, G = A.G; A.teleport('visit'); let n = 0; const m = window.mk; for (const f of G.visit.shop.fixtures) for (const sl of f.slots) { if (n >= 5) break; const it = [m(31, { base: 'plate_chest', level: 9, rarity: 'legendary', profile: 'bouncer' }), m(32, { base: 'shield', level: 12, rarity: 'rare', profile: 'bouncer' }), m(33, { base: 'ring', level: 8, rarity: 'epic', profile: 'bouncer' }), m(34, { base: 'cloth_head', level: 9, rarity: 'rare' }), null][n++]; if (it) { sl.item = it; sl.price = 120 + n * 7; } } A.panel('visit'); A.panel('bag'); });
     for (const [w, h] of [[1280, 720], [1920, 1080]]) { await size(w, h); await hover('#visit tr:has(.r-legendary)'); await good(`another shop ${w}`, '#visit tr:has(.r-legendary)', { cards: 2 }); await shot(`compare-visit-${w}`); }
     await hover('#visit tr:nth-child(2)'); await good('level too low', '#visit tr:nth-child(2)', { text: /You need level 12/ }); await shot('compare-level');
+    }
+    if (part('compare') || part('hands')) {
+    const rowOf = base => ev(b => { const G = window.__ad.G, r = G.vendor.stock.filter(x => x.item.base === b).at(-1); return `#vendor [data-product="${r.key}"]`; }, base);
     // a caster: the staff takes the tome with it, a tome cannot join a staff
     await start('hexer', 12, 'Vesper');
     await ev(() => { const e = window.__ad.G.char.equip, m = window.mk; for (const k in e) delete e[k]; e.main_hand = m(41, { base: 'wand', level: 9, rarity: 'rare', profile: 'hexer' }); e.off_hand = m(42, { base: 'tome', level: 10, rarity: 'uncommon', profile: 'hexer' }); window.__ad.G.rebuildHero(); });
-    for (const [w, h] of [[1280, 720], [1920, 1080]]) { await size(w, h); await counter('arcanist'); const q = await rowOf('staff'); await hover(q); await good(`staff for wand and tome ${w}`, q, { cards: 3, text: /both of these come off/ }); await shot(`compare-twohand-${w}`); }
+    for (const [w, h] of [[1280, 720], [1920, 1080]]) { await ev(() => document.querySelectorAll('.panel').forEach(x => x.classList.add('hidden'))); await size(w, h); await wait(600); await counter('arcanist'); const q = await rowOf('staff');      // windows closed first: they are placed when they open
+      await hover(q); await good(`staff for wand and tome ${w}`, q, { cards: 3, text: /both of these come off/ }); await shot(`compare-twohand-${w}`); }
     await ev(() => { const e = window.__ad.G.char.equip; delete e.off_hand; e.main_hand = window.mk(43, { base: 'staff', level: 9, rarity: 'rare', profile: 'hexer' }); window.__ad.G.rebuildHero(); });
     await counter('arcanist'); const q = await rowOf('tome'); await hover(q); await good('a tome against a staff', q, { cards: 2, text: /needs both hands/ });
     // a phone: a tap
-    await size(390, 844); await counter('arcanist'); const p = await rowOf('wand'); await hover(p); await good('a phone', p, {}); await shot('compare-phone');
+    await ev(() => document.querySelectorAll('.panel').forEach(x => x.classList.add('hidden'))); await size(390, 844); await wait(600); await counter('arcanist'); const p = await rowOf('wand'); await hover(p); await good('a phone', p, {}); await shot('compare-phone');
     await size(1280, 720);
   }
   if (part('buyback')) {
