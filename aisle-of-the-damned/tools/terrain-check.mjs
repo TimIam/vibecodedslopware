@@ -47,8 +47,8 @@ try {
   assert.equal(Number(await one('select count(*) from aotd.terrain')), rows.rocks.length);
   assert.equal(Number(await one('select count(*) from aotd.terrain_box')), rows.boxes.length);
   assert.equal(Number(await one('select count(*) from aotd.room_gates')), rows.gates.length);
-  assert.equal(Number(await one('select count(*) from aotd.terrain where aotd.walk_clear(zone,x,z,x,z) or (not low and aotd.field_clear(zone,x,z,x,z))')), 0);
-  assert.equal(Number(await one('select count(*) from aotd.terrain_box where aotd.walk_clear(zone,x,z,x,z) or (not low and aotd.field_clear(zone,x,z,x,z))')), 0);
+  assert.equal(Number(await one('select count(*) from aotd.terrain where not low and (aotd.walk_clear(zone,x,z,x,z) or aotd.field_clear(zone,x,z,x,z))')), 0);
+  assert.equal(Number(await one('select count(*) from aotd.terrain_box where not low and (aotd.walk_clear(zone,x,z,x,z) or aotd.field_clear(zone,x,z,x,z))')), 0);
   assert.equal(await one("select aotd.walk_clear('unknown',0,0,1,1)"), false);
   assert.deepEqual((await one("select aotd.zone_bounds('town')")), TOWN_HALF);
   assert.deepEqual((await one("select aotd.zone_bounds('furrowfield')")), [FIELD_HALF, FIELD_HALF]);
@@ -186,6 +186,52 @@ try {
     assert.deepEqual([correction.ok, correction.zone, correction.x, correction.z], [false, zone, ...sp]);
     assert.ok((await move(zone, ...sp)).ok);
     console.log(`PASS endpoint, sweep, invalid bends, detour budget, recovery and dash clipping around the r ${pick.r.toFixed(2)} obstacle at ${pick.x.toFixed(1)},${pick.z.toFixed(1)}`);
+  }
+
+  // ---- swimming (20261225140000_aotd_swimming.sql): a river and a lake can be crossed at a swimmer's pace, a house in the
+  // same zone cannot, nor can the edge of the world, not even where a river runs out of it
+  {
+    const { buildZone } = await import('../js/zone.js'), hero = home[0], hop = 2.4;
+    await db.exec('reset role'); await one("select set_config('request.jwt.claim.sub',$1,false)", user); id = hero; await db.exec('set role authenticated');
+    let rivers = 0, lakes = 0;
+    for (const zone of ['furrowfield', 'mycelmere_bog', 'middling_wood', 'tidewick_reef', 'markdown_mire']) {
+      const f = buildZone(zone), w = f.water, s = S(zone);
+      const cross = async (a, b) => {
+        const l = hyp(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / hop);
+        if (!s.dry(...a, ...a) || !s.dry(...b, ...b) || !s.walk(...a, ...b) || s.dry(...a, ...b)) return false;
+        await place(zone, ...a);
+        for (let i = 1; i <= n; i++) {
+          await db.exec("reset role; update aotd.field_motion set at_time = at_time - interval '1 second'; set role authenticated");
+          const r = await move(zone, a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n);
+          assert.ok(r.ok, `swim ${zone} ${a} to ${b}, stroke ${i}: ${JSON.stringify(r)}`);
+        }
+        return true;
+      };
+      let done = 0;
+      for (const rv of w.rivers) for (let i = 6; i < rv.pts.length - 6 && done < 2; i += 5) {
+        const [x, z, hw] = rv.pts[i], [px, pz] = rv.pts[i - 1], l = hyp(x - px, z - pz) || 1, d = hw + 3, ux = -(z - pz) / l * d, uz = (x - px) / l * d;
+        if (await cross([x + ux, z + uz], [x - ux, z - uz])) { done++; rivers++; }
+      }
+      for (const k of w.lakes) for (let a = 0; a < 3.1; a += 0.3) { const r = k.r * 1.24 + 2; if (await cross([k.x + Math.cos(a) * r, k.z + Math.sin(a) * r], [k.x - Math.cos(a) * r, k.z - Math.sin(a) * r])) { lakes++; break; } }
+      // a building, hedge or rock box of the zone: straight through is refused
+      for (const b of rows.boxes.filter(q => q[0] === zone && !q[6]).slice(0, 3)) {
+        const [, x, z, hw, hd, rot] = b, c = Math.cos(rot), t = Math.sin(rot), r = hd + 0.8, a = [x + t * r, z + c * r], e = [x - t * r, z - c * r];
+        if (!s.walk(...a, ...a) || 2 * r > 7) continue;
+        await place(zone, ...a); assert.equal((await move(zone, ...e)).reason, 'terrain', 'through a house in ' + zone); void hw;
+      }
+      // where the river leaves the map, nobody swims on
+      const out = w.rivers[0].pts.find(p => Math.max(Math.abs(p[0]), Math.abs(p[1])) < FIELD_HALF - 0.5 && Math.max(Math.abs(p[0]), Math.abs(p[1])) > FIELD_HALF - 6);
+      if (out && s.walk(out[0], out[1], out[0], out[1])) {
+        const k = Math.abs(out[0]) > Math.abs(out[1]) ? 0 : 1, to = [out[0], out[1]]; to[k] = Math.sign(to[k]) * (FIELD_HALF + 1);
+        await place(zone, out[0], out[1]); const r = await move(zone, ...to); assert.equal(r.ok, false, 'swam off the map in ' + zone);
+      }
+    }
+    assert.ok(rivers >= 8 && lakes >= 4, rivers + ' rivers and ' + lakes + ' lakes swum');
+    // swimming buys no speed: the same stretch in one go is still too fast
+    const w = buildZone('furrowfield').water, rv = w.rivers[0], m = rv.pts.find(p => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 500 && S('furrowfield').walk(p[0], p[1], p[0], p[1]));
+    const n = rv.pts[rv.pts.indexOf(m) + 3];
+    await place('furrowfield', m[0], m[1], 3); assert.equal((await move('furrowfield', n[0], n[1])).ok, false, 'a sprint down the river');
+    console.log('PASS', rivers, 'rivers and', lakes, 'lakes swum; houses, the edge of the world and the speed limit still hold');
   }
 
   // ---- every door: in, and back out to its exit point -------------------------------------------------
