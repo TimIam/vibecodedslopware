@@ -1543,7 +1543,7 @@ test('pet bar keys: Shift chords by default, rebindable, never on the walking ke
   K.reset();
 });
 // js/travel.js: the Runaway Trolley and Overnight Shipping
-test('travel: trolley speed stays under the server walk limit; docks stamp, charge by roads and land you at the next dock', async () => {
+test('travel: trolley speed stays under the server walk limit; every zone has a road (stables, rides and the recall: tools/horses.test.mjs)', async () => {
   const T = await import('../js/travel.js');
   assert.ok(T.mountSpeed(6.1) > 6.1 && T.mountSpeed(6.1) <= 9.2 && T.MOUNT.cap < 9.5, 'faster than walking, under 9.5 m/s');
   assert.equal(T.mountSpeed(2), 3.2 * 1, 'a snared rider still gains');
@@ -1551,27 +1551,9 @@ test('travel: trolley speed stays under the server walk limit; docks stamp, char
   assert.equal(T.hops('furrowfield', 'furrowfield'), 0);
   assert.equal(T.hops('middling_wood', 'town'), 1);
   for (const z of W.ZONES) assert.ok(Number.isFinite(T.hops('town', z.id)), `${z.id} can be reached by road`);
-  assert.equal(T.fare(0, 10), 0);
-  assert.ok(T.fare(3, 25) > T.fare(3, 1) && T.fare(4, 10) > T.fare(2, 10), 'fare grows with level and roads');
   const G = createGame({ seed: 91 });
   await G.start({ name: 'Shipper', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
   G.enter('field', { zone: 'furrowfield' });
-  const d = G.dockHere();
-  assert.ok(d && G.world.canStand(d.x, d.z), 'a dock on open ground in Crumbton');
-  assert.ok(G.interactables().some(o => o.id === d.id && o.kind === 'dock'));
-  G.hero.x = d.x + 1; G.hero.z = d.z + 1;
-  assert.ok(G.interact(d.id)); assert.equal(G.ui, 'dock'); G.ui = null;
-  assert.deepEqual(G.dockList(), [], 'only this dock is stamped');
-  G.enter('town', { from: 'field' });
-  const td = G.dockHere(); G.hero.x = td.x + 1; G.hero.z = td.z + 1; G.interact(td.id); G.ui = null;
-  const opt = G.dockList().find(o => o.to === 'furrowfield');
-  assert.ok(opt && opt.roads === T.hops('town', 'furrowfield'));
-  G.char.gold = opt.fare - 1;
-  assert.equal(G.shipTo('furrowfield').ok, false, 'cannot pay');
-  G.char.gold = opt.fare + 5;
-  const r = G.shipTo('furrowfield');
-  assert.ok(r.ok, r.reason); assert.equal(G.mode, 'field'); assert.equal(G.zoneId, 'furrowfield'); assert.equal(G.char.gold, 5);
-  assert.ok(Math.hypot(G.hero.x - d.x, G.hero.z - d.z) < 4, 'landed at the dock');
   // the trolley: 1.5 s still, then faster; a hit knocks you off
   G.mountUp(); for (let i = 0; i < 100; i++) G.step(1 / 60);
   assert.ok(G.riding(), 'mounted');

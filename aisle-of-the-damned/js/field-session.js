@@ -72,10 +72,13 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     return accepted && live() && hero === G.hero && !current;
   };
 
+  // js/travel.js: the server knows our last step before it is asked for a horse or a recall.
+  G.fieldSettle = async () => { await heartbeat(true); while (moving) await moving; };
+
   // Serialize position writes. On crossing a boundary queue the new location
   // immediately behind the previous request, never behind an old movement sample.
   async function heartbeat(force = false) {
-    if (!live() || !G.hero) return;
+    if (!live() || !G.hero || G.fieldHold) return;      // fieldHold: on a stable's horse, the server has us at the other end (js/travel.js)
     const outside = exposed(G);
     if (outside && !ready()) return;
     const zone = G.mode === 'field' ? G.zoneId : null;
@@ -306,6 +309,6 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   return {
     get dangerous() { return dangerous; },
     tick() { void heartbeat(); ui.tick(); },
-    stop() { disposed = true; delete G.fieldStep; delete G.fieldRock; clearTimeout(timer); clearInterval(background); unsubscribe(); },
+    stop() { disposed = true; delete G.fieldStep; delete G.fieldRock; delete G.fieldSettle; G.fieldHold = false; clearTimeout(timer); clearInterval(background); unsubscribe(); },
   };
 }
