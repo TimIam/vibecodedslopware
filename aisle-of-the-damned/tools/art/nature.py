@@ -76,135 +76,179 @@ def limb(m, pts, t, a, elev, length, r, color, paint, n=4, seg=5, up=0.3, wander
     return tips
 
 
-def tag(m, p, color='#f2e2b0', s=0.16, ink='#b8402f'):
-    """A price tag on a string: somebody has been round with the stickers."""
-    p = Vector(p); a = m.rnd.random() * TAU; x = Vector((math.cos(a), math.sin(a), 0)); n = Vector((-math.sin(a), math.cos(a), 0.25)).normalized()
-    m.tube([p + UP * 0.28, p + UP * s * 0.62], (0.007, 0.007), '#e8dcc0', seg=3, mat='env_ds', cap=False)
-    for off, sg in ((0.006, 1), (-0.006, -1)):
-        q = [p + x * (s * 0.42) + UP * (s * 0.3), p + UP * (s * 0.62), p - x * (s * 0.42) + UP * (s * 0.3), p - x * (s * 0.42) - UP * (s * 0.75), p + x * (s * 0.42) - UP * (s * 0.75)]
-        ids = [m.vert('env_ds', v + n * off, n * sg, mul(color, 1.0 if i < 3 else 0.9)) for i, v in enumerate(q)]
-        for t in ((0, 1, 2), (0, 2, 3), (0, 3, 4)):
-            m.tri('env_ds', *(t if sg > 0 else t[::-1]))
-        for z, w in ((0.02, 0.5), (-0.3, 0.62), (-0.48, 0.4)):
-            r = [p + x * (s * w * 0.42) + UP * (s * (z + 0.05)), p - x * (s * w * 0.42) + UP * (s * (z + 0.05)), p - x * (s * w * 0.42) + UP * (s * (z - 0.05)), p + x * (s * w * 0.42) + UP * (s * (z - 0.05))]
-            ids = [m.vert('env_ds', v + n * off * 1.8, n * sg, ink) for v in r]
-            m.quad('env_ds', *(ids if sg > 0 else ids[::-1]))
-
-
 # ---------------------------------------------------------------- broadleaf trees
+# One species, one leaf: a crown uses one cell of the sheet and one family of colour. The habit of each is set down by
+# hand (where the limbs go, which clump sits on which limb), after photographs of the real thing; only the detail is random.
+def bough(m, p, q, r, color, paint, bow=(0, 0, 0), tip=0.36, n=4, seg=5, wob=0.07, mat='srf_bark'):
+    """A limb from p to q, bent through bow at its middle, with a crook or two. Returns its points."""
+    p, q = Vector(p), Vector(q); mid = (p + q) / 2 + Vector(bow) * 2; L = (q - p).length; way = []
+    for i in range(n + 1):
+        t = i / n; w = p * (1 - t) ** 2 + mid * (2 * t * (1 - t)) + q * t * t
+        if 0 < i < n:
+            w = w + Vector((m.rnd.uniform(-1, 1), m.rnd.uniform(-1, 1), m.rnd.uniform(-0.7, 0.7))) * wob * L
+        way.append(w)
+    m.tube(way, (r, r * tip), color, seg=seg, paint=paint, mat=mat, cap=False)
+    return way
+
+
+def along(pts, t):
+    f = max(0.0, min(0.9999, t)) * (len(pts) - 1); i = int(f)
+    return pts[i].lerp(pts[i + 1], f - i)
+
+
 @prop('tree_oak')
 def _(m):
-    c = '#7a5a40'; pts, pt = trunk(m, 2.9, 0.33, c, lean=(0.06, 0.03), mossy=0.7)
-    top = pts[-1]
-    for a, t, L in ((0.3, 0.72, 1.7), (2.3, 0.8, 1.6), (4.2, 0.7, 1.75), (5.4, 0.92, 1.5), (1.3, 0.96, 1.5)):
-        limb(m, pts, t, a, 38, L, 0.15, c, pt, forks=1)
-    m.crown([(top + Vector((0.1, 0, 1.75)), (1.65, 1.6, 1.15)), ((1.55, 0.55, 3.65), (1.25, 1.15, 0.85)), ((-1.35, 1.0, 3.75), (1.2, 1.15, 0.85)), ((-0.8, -1.5, 3.55), (1.25, 1.1, 0.82)), ((1.05, -1.25, 3.95), (1.05, 1.0, 0.78)), ((0.55, 1.75, 4.05), (0.9, 0.9, 0.7))],
-            'oak', '#23491f', '#4f8a34', '#a9c957', size=1.12, density=1.4, accent=('#d8c04a', 0.05))
+    # a field oak: a stout trunk, limbs from head height that run out level and crook upward, a crown wider than it is
+    # tall, made of separate billows with sky and wood showing between them
+    c = '#75593f'; pts, pt = trunk(m, 2.7, 0.36, c, lean=(0.05, 0.03), wander=0.09, mossy=0.5, taper=0.62, n=5, root_len=0.8)
+    clumps = [((2.05, 0.5, 3.15), (1.0, 0.95, 0.68)), ((0.85, 1.95, 3.35), (0.98, 0.92, 0.66)), ((-1.35, 1.55, 3.1), (1.0, 0.95, 0.68)), ((-2.05, -0.45, 3.5), (0.95, 0.95, 0.68)), ((-0.75, -1.95, 3.15), (1.02, 0.92, 0.66)), ((1.35, -1.5, 3.45), (0.98, 0.95, 0.68)),
+              ((0.95, 0.35, 4.55), (1.1, 1.05, 0.78)), ((-0.7, 0.75, 4.6), (1.05, 1.0, 0.76)), ((-0.25, -0.85, 4.65), (1.08, 1.0, 0.78)), ((0.05, 0.05, 5.2), (0.95, 0.9, 0.66))]
+    for k, t in enumerate((0.62, 0.78, 0.66, 0.86, 0.6, 0.8)):
+        e = Vector(clumps[k][0]); s = along(pts, t); w = bough(m, s, e - UP * 0.25, 0.155, c, pt, bow=(0, 0, -0.16), wob=0.06)
+        bough(m, w[2], e.lerp(Vector(clumps[6 + k % 3][0]), 0.55), 0.075, c, pt, n=2, seg=4)
+    for k in (6, 7, 8):
+        bough(m, along(pts, 0.97), Vector(clumps[k][0]) - UP * 0.2, 0.15, c, pt, n=3, wob=0.05)
+    m.crown(clumps, 'oak', '#23471f', '#4d8234', '#a4c257', size=1.0, density=1.08, core=0.58, below=-0.8, stray=0.12, tilt=0.55, heart=0.85)
 
 
 @prop('tree_oak_b')
 def _(m):
-    c = '#694c38'; pts, pt = trunk(m, 3.5, 0.5, c, lean=(-0.08, 0.05), roots=6, seg=9, mossy=0.95, lobe=0.5)
-    top = pts[-1]
-    for a, t, L in ((0.2, 0.6, 2.3), (2.0, 0.72, 2.1), (3.6, 0.64, 2.4), (5.0, 0.8, 2.0), (1.1, 0.95, 1.8)):
-        limb(m, pts, t, a, 34, L, 0.22, c, pt, forks=1, up=0.4)
-    m.crown([(top + Vector((0, 0, 2.3)), (2.05, 2.0, 1.4)), ((2.15, 0.6, 4.6), (1.6, 1.5, 1.05)), ((-1.2, 2.0, 4.8), (1.5, 1.45, 1.0)), ((-2.2, -0.9, 4.45), (1.55, 1.45, 1.0)), ((0.7, -2.05, 4.7), (1.5, 1.4, 1.0)), ((1.1, 1.9, 5.3), (1.1, 1.1, 0.85)), ((-1.3, -0.6, 6.6), (1.1, 1.1, 0.85))],
-            'oak', '#1b3f25', '#3c7834', '#8fb84c', size=1.36, density=1.3, core=0.76, stray=0.13)
-    # a string bag somebody lost to the tree, years ago
-    p = Vector((1.75, -0.9, 3.1)); m.tube([p + UP * 1.0, p + UP * 0.3], (0.012, 0.012), '#e8dcc0', seg=3, cap=False)
-    m.lump(p, (0.2, 0.2, 0.25), '#c8503a', mat='env_ds', top='#e88a5a', amp=0.1)
-    for k in range(5):
-        a = TAU * k / 5; m.tube([p + Vector((math.cos(a) * 0.17, math.sin(a) * 0.17, 0.2)), p + UP * 0.36], (0.008, 0.008), '#e8dcc0', seg=3, mat='env_ds', cap=False)
+    # the veteran: a squat bole, great arms that leave it low and level, the crown broken into islands, and a dead antler
+    # or two at the top where it has begun to go back
+    c = '#69503b'; pts, pt = trunk(m, 3.0, 0.56, c, lean=(-0.07, 0.04), wander=0.09, roots=6, seg=9, mossy=0.8, lobe=0.5, n=4, taper=0.6)
+    clumps = [((3.0, 0.7, 3.9), (1.2, 1.15, 0.78)), ((0.9, 2.75, 4.1), (1.2, 1.15, 0.78)), ((-2.35, 1.9, 3.8), (1.2, 1.15, 0.78)), ((-2.95, -1.05, 4.2), (1.2, 1.1, 0.8)), ((-0.5, -2.85, 3.85), (1.25, 1.15, 0.78)), ((2.1, -2.05, 4.15), (1.2, 1.15, 0.8)),
+              ((1.5, 0.75, 5.5), (1.35, 1.3, 0.92)), ((-1.05, 1.2, 5.6), (1.35, 1.3, 0.92)), ((-0.25, -1.3, 5.55), (1.4, 1.3, 0.95)), ((0.1, 0.1, 6.45), (1.2, 1.15, 0.8))]
+    for k, t in enumerate((0.55, 0.72, 0.6, 0.78, 0.52, 0.7)):
+        e = Vector(clumps[k][0]); s = along(pts, t); w = bough(m, s, e - UP * 0.3, 0.25, c, pt, bow=(0, 0, -0.26), wob=0.06)
+        bough(m, w[3], e.lerp(Vector(clumps[6 + k % 3][0]), 0.6), 0.1, c, pt, n=2, seg=4)
+    for k in (6, 7, 8):
+        bough(m, along(pts, 0.95), Vector(clumps[k][0]) - UP * 0.25, 0.23, c, pt, n=3, wob=0.05)
+    for a, L in ((0.5, 1.0), (2.7, 0.8)):                                        # the stag's head
+        o = Vector((math.cos(a), math.sin(a), 0)); b = Vector((0.1, 0.1, 6.55)) + o * 0.3
+        w = bough(m, b, b + o * 0.55 * L + UP * 1.1 * L, 0.06, '#a89a86', None, bow=(0.05, 0.05, 0), n=3, seg=4, tip=0.25); bough(m, w[1], w[1] + o * 0.5 * L + UP * 0.35 * L, 0.035, '#a89a86', None, n=2, seg=3, tip=0.3)
+    m.crown(clumps, 'oak', '#1d3f22', '#3f7533', '#8fb250', size=1.22, density=1.2, core=0.52, below=-0.8, stray=0.12, tilt=0.55, heart=0.85, sub=1)
 
 
 @prop('tree_birch')
 def _(m):
-    # the marks on a birch really are a barcode: long, short, short, long
-    marks = [(0.5, 0.07, 1.0), (0.66, 0.03, 0.7), (0.74, 0.03, 0.9), (0.9, 0.1, 0.8), (1.25, 0.03, 1.0), (1.33, 0.08, 0.6), (1.52, 0.03, 0.9), (1.9, 0.05, 1.0), (2.0, 0.03, 0.7), (2.12, 0.09, 0.9), (2.5, 0.03, 0.8), (2.6, 0.06, 1.0), (3.1, 0.04, 0.9), (3.2, 0.08, 0.7)]
+    # a silver birch: one slim white stem with black lozenges and a rough dark foot, steep limbs, a tall narrow crown you
+    # can see through, and the ends of it hanging in tassels
+    marks = [(0.62, 0.07, 1.0), (0.82, 0.04, 0.7), (1.02, 0.1, 0.8), (1.36, 0.04, 1.0), (1.5, 0.08, 0.6), (1.95, 0.05, 1.0), (2.14, 0.09, 0.8), (2.6, 0.05, 0.9), (3.1, 0.06, 0.8), (3.6, 0.05, 0.7)]
 
     def paint(p, n, t, c):
-        k = 0.72 + 0.28 * smooth(0, 1.2, p.z) + 0.1 * n.z; q = mix(c, '#4a4038', 0.75 * (1 - smooth(0.05, 0.75, p.z + 0.25 * n3(p, 4, 2)))); q = mix(q, '#d8b48a', 0.35 * max(0, n3(p, 1.7, 7)))
+        k = 0.74 + 0.28 * smooth(0, 1.2, p.z) + 0.1 * n.z; q = mix(c, '#3e3732', 0.85 * (1 - smooth(0.05, 0.72, p.z + 0.35 * n3(p, 4, 2)))); q = mix(q, '#d8b48a', 0.25 * max(0, n3(p, 1.7, 7)))
         return mul(q, k)
-    pts, pt = trunk(m, 4.4, 0.17, '#ece6d8', lean=(0.09, 0.02), n=9, seg=7, wander=0.05, roots=4, root_len=0.9, paint=paint, taper=0.45, lobe=0.3, mat='srf_bark_birch')
-
-    def at(z):
-        for a, b in zip(pts, pts[1:]):
-            if a.z <= z <= b.z:
-                return a.lerp(b, (z - a.z) / (b.z - a.z))
-        return pts[-1]
+    pts, pt = trunk(m, 5.3, 0.16, '#efeadf', lean=(0.05, 0.02), n=7, seg=7, wander=0.035, roots=4, root_len=0.9, paint=paint, taper=0.2, lobe=0.3, mat='srf_bark_birch')
     for z, w, span in marks:
-        a0 = m.rnd.random() * TAU; r = 0.172 * (1 - 0.5 * z / 4.4) + 0.006; c0 = at(z); arc = 2.6 * span; prev = None
-        for k in range(5):
-            a = a0 + arc * k / 4; n = Vector((math.cos(a), math.sin(a), 0)); hh = w * (0.35 if k in (0, 4) else 1) / 2
+        a0 = m.rnd.random() * TAU; c0 = along(pts, (z + 0.12) / 5.42); r = 0.16 * (1 - 0.8 * z / 5.4) + 0.012; arc = 2.4 * span; prev = None
+        for k in range(4):
+            a = a0 + arc * k / 3; n = Vector((math.cos(a), math.sin(a), 0)); hh = w * (0.3 if k in (0, 3) else 1) / 2
             cur = (m.vert('srf_bark_birch', c0 + n * r - UP * hh, n, '#2e2a28'), m.vert('srf_bark_birch', c0 + n * r + UP * hh, n, '#4a423c'))
             if prev:
                 m.quad('srf_bark_birch', prev[0], cur[0], cur[1], prev[1])
             prev = cur
-    for a, t, L in ((0.4, 0.62, 1.1), (2.6, 0.7, 1.1), (4.3, 0.78, 1.0), (1.5, 0.86, 0.9)):
-        limb(m, pts, t, a, 48, L, 0.06, '#c8bca8', paint, seg=4, n=3, mat='srf_bark_birch')
-    m.crown([((0.5, 0.05, 5.25), (1.0, 0.95, 0.95)), ((1.15, 0.45, 4.3), (0.85, 0.8, 0.7)), ((-0.4, 0.45, 4.45), (0.8, 0.8, 0.7)), ((0.2, -0.8, 4.1), (0.8, 0.75, 0.65)), ((0.8, -0.35, 3.5), (0.55, 0.55, 0.45))],
-            'round', '#4a6f28', '#86ab3a', '#e2dc6a', size=0.92, density=1.0, core=0.72, tilt=0.7, stray=0.2, accent=('#f0c040', 0.14))
+    clumps = [((0.95, 0.25, 3.05), (0.66, 0.62, 0.55)), ((-0.6, 0.8, 3.25), (0.66, 0.62, 0.55)), ((-0.25, -0.95, 3.0), (0.66, 0.6, 0.55)), ((0.95, -0.35, 4.0), (0.72, 0.68, 0.62)), ((-0.45, 0.35, 4.3), (0.74, 0.7, 0.66)), ((0.4, 0.5, 5.0), (0.66, 0.62, 0.66)), ((0.25, -0.2, 5.65), (0.5, 0.48, 0.62))]
+    for k, t in enumerate((0.36, 0.42, 0.38, 0.52, 0.6)):
+        bough(m, along(pts, t), Vector(clumps[k][0]) + UP * 0.1, 0.05, '#d6cdbd', paint, n=3, seg=4, wob=0.04, bow=(0, 0, -0.05), mat='srf_bark_birch')
+    pal = ('#44692b', '#76a03c', '#b6c962')
+    m.crown(clumps, 'round', *pal, size=0.86, density=1.5, core=0, below=-0.7, tilt=0.6, stray=0.2)
+    for c, r in clumps[:6]:                                                       # tassels, off the outer side of every clump
+        c, r = Vector(c), Vector(r); a0 = math.atan2(c.y, c.x)
+        for k in range(5):
+            a = a0 + (k - 2) * 0.62 + m.rnd.uniform(-0.2, 0.2); o = Vector((math.cos(a), math.sin(a), 0)); L = m.rnd.uniform(0.75, 1.15); p = c + Vector((o.x * r.x, o.y * r.y, 0)) * m.rnd.uniform(0.85, 1.05) - UP * (L * 0.42)
+            tone = m.rnd.uniform(0.82, 1.05); m.card(p, o + Vector((m.rnd.uniform(-0.5, 0.5), m.rnd.uniform(-0.5, 0.5), 0.15)), UP, 0.5, L, 'round', lambda u, v, q=tone: mul(mix(pal[0], mix(pal[1], pal[2], 0.25), 0.35 + 0.65 * v), q * 0.86), norm=(o * 0.7 + UP * 0.5).normalized(), flip=k % 2 == 0)
 
 
 @prop('tree_apple')
 def _(m):
-    c = '#6a5040'; pts, pt = trunk(m, 1.9, 0.24, c, lean=(0.16, 0.05), wander=0.2, mossy=0.5, roots=5)
-    tips = []
-    for a, t, L in ((0.3, 0.72, 1.35), (1.7, 0.85, 1.3), (3.0, 0.75, 1.35), (4.5, 0.85, 1.3), (5.5, 0.97, 1.1)):
-        tips += limb(m, pts, t, a, 30, L, 0.11, c, pt, forks=1, wander=0.3, up=0.35)
-    m.crown([((0.2, 0, 3.35), (1.15, 1.1, 0.72)), ((1.15, 0.4, 2.85), (0.85, 0.8, 0.6)), ((-0.85, 0.75, 2.85), (0.8, 0.8, 0.58)), ((-0.6, -0.95, 2.75), (0.8, 0.75, 0.56)), ((0.75, -0.95, 2.95), (0.7, 0.7, 0.52))],
-            'apple', '#4c4a22', '#8f8038', '#d8b65a', size=0.86, core=0.74, stray=0.18, tilt=0.6, accent=('#b8562a', 0.16))
-    for x, y, z in ((1.5, -0.45, 2.55), (0.55, -1.55, 2.6), (-1.1, -1.25, 2.4), (-1.45, 0.6, 2.55), (0.35, 1.3, 2.75), (1.75, 0.75, 2.5), (-0.15, -1.45, 3.05), (1.35, -0.2, 3.2), (-0.6, 0.2, 3.95), (0.5, 0.65, 3.98)):
-        m.lump((x, y, z), 0.125, '#8e2a22', mat='env', top='#e0603a', amp=0.03)
-        m.tube([(x, y, z + 0.1), (x + 0.02, y, z + 0.2)], (0.012, 0.008), '#4a3626', seg=3, mat='env', cap=False)
-    tag(m, (1.3, -0.95, 2.35)); tag(m, (-1.55, -0.35, 2.4), color='#f0b83a')
+    # an old orchard tree: a short crooked trunk that leans, limbs that part at chest height like an open hand, a low round crown
+    # kept thin in the middle, and the crop hanging in twos and threes from the lower outside
+    c = '#6d5646'; pts, pt = trunk(m, 1.45, 0.24, c, lean=(0.16, 0.05), wander=0.16, mossy=0.5, roots=5, n=4, taper=0.72)
+    clumps = [((1.5, 0.35, 2.5), (0.82, 0.78, 0.6)), ((0.45, 1.35, 2.65), (0.8, 0.76, 0.58)), ((-0.95, 0.95, 2.45), (0.8, 0.76, 0.58)), ((-1.05, -0.6, 2.6), (0.8, 0.78, 0.6)), ((0.0, -1.4, 2.45), (0.82, 0.76, 0.58)), ((1.2, -0.95, 2.7), (0.78, 0.74, 0.58)), ((0.25, 0.0, 3.4), (1.0, 0.95, 0.66))]
+    for k, t in enumerate((0.8, 0.95, 0.86, 0.98, 0.82, 0.92)):
+        e = Vector(clumps[k][0]); w = bough(m, along(pts, t), e - UP * 0.15, 0.115, c, pt, bow=(0, 0, -0.1), wob=0.1)
+        if k % 2 == 0:
+            bough(m, w[2], Vector(clumps[6][0]) + Vector((math.cos(k), math.sin(k), 0)) * 0.4 - UP * 0.15, 0.06, c, pt, n=3, seg=4, wob=0.09)
+    m.crown(clumps, 'apple', '#33501f', '#64893a', '#b9c862', size=0.87, density=0.74, core=0.52, below=-0.75, stray=0.14, tilt=0.6, heart=0.9)
+    n = 0
+    for k, (cc, r) in enumerate(clumps):
+        cc, r = Vector(cc), Vector(r); a0 = math.atan2(cc.y, cc.x - 0.2)
+        for a, z in ((a0 - 0.35, -0.35), (a0 + 0.75, -0.05), (a0 - 1.0, 0.25)):
+            a += m.rnd.uniform(-0.25, 0.25); q = math.sqrt(1 - z * z); p = cc + Vector((math.cos(a) * q * r.x, math.sin(a) * q * r.y, z * r.z)) * 1.02
+            if any(j != k and ((p - Vector(o)).x / s[0]) ** 2 + ((p - Vector(o)).y / s[1]) ** 2 + ((p - Vector(o)).z / s[2]) ** 2 < 1.0 for j, (o, s) in enumerate(clumps)):
+                continue
+            for i in range(1 + (n % 3 == 0)):
+                m.lump(p + Vector((0.1, -0.08, -0.07)) * i, 0.098, '#8e2a22', mat='env', top='#dd5a38' if n % 4 else '#e08a42', amp=0.03)
+            n += 1
+
+
+def fall(m, c, r, a, s0, w, drop, col, tone=1.0, out=1.0, flip=False, lie=0.0):
+    """One tress of a weeping tree: up from s0 (0 the crest .. 1 the rim) over the dome (c, r), then straight down by drop."""
+    o = Vector((math.cos(a), math.sin(a), 0)); sd = (Vector((-o.y, o.x, 0)) + o * lie).normalized(); rows = []
+    way = [(s0, 0.0), (s0 + (0.86 - s0) * 0.55, 0.0), (0.86, 0.0), (0.93, 1.0)]; run = 0.0; pp = []
+    for s, d in way:
+        e = s * math.pi / 2; pp.append(c + Vector((o.x * r.x, o.y * r.y, 0)) * (math.sin(e) * out) + UP * (math.cos(e) * r.z * out - d * drop))
+    L = [0.0]
+    for i in range(1, 4):
+        L.append(L[-1] + (pp[i] - pp[i - 1]).length)
+    for i, p in enumerate(pp):
+        t = L[i] / L[-1]; nn = (o * (0.3 + 0.55 * t) + UP * (0.95 - 0.6 * t)).normalized(); row = []
+        for u in (0.0, 1.0):
+            uu = 1 - u if flip else u
+            row.append(m.vert('fol', p + sd * ((u - 0.5) * w * (0.42 + 0.58 * min(1.0, t * 2.2))), nn, mul(col(t), tone), (0.75 + 0.004 + uu * 0.242, 0.004 + t * 0.242)))
+        rows.append(row)
+    for i in range(3):
+        m.quad('fol', rows[i + 1][0], rows[i + 1][1], rows[i][1], rows[i][0])
 
 
 @prop('tree_willow')
 def _(m):
-    # a drowned willow: knees out of the water, till roll caught in its hair
-    c = '#5e5240'; pts, pt = trunk(m, 2.9, 0.38, c, lean=(0.2, 0.0), wander=0.12, mossy=1.0, roots=7, root_len=1.25, lobe=0.55, seg=9)
-    top = pts[-1]
-    for a, t, L in ((0.2, 0.8, 1.7), (1.5, 0.9, 1.6), (2.8, 0.82, 1.7), (4.1, 0.95, 1.6), (5.3, 0.86, 1.7)):
-        limb(m, pts, t, a, 52, L, 0.17, c, pt, up=0.1, droop=1.3, forks=0, n=5)
-    ctr = Vector((top.x, top.y, 0))
-    m.crown([(ctr + Vector((0, 0, 4.35)), (1.15, 1.1, 0.7)), (ctr + Vector((0.95, 0.6, 3.85)), (0.85, 0.8, 0.5)), (ctr + Vector((-0.85, 0.7, 3.75)), (0.8, 0.8, 0.48)), (ctr + Vector((-0.1, -1.05, 3.8)), (0.9, 0.8, 0.5))],
-            'round', '#33502a', '#64883a', '#b4c464', size=0.95, density=1.35, core=0.76, below=-0.2, tilt=0.45, stray=0.05)
-    rnd = m.rnd
-    # curtains that pour over the crown: each starts on top of it, runs out to the rim and falls, no two alike
-    for ring, (r0, r1, n, z0, hh) in enumerate(((1.15, 2.1, 13, 4.62, 3.2), (0.65, 1.55, 11, 4.95, 2.5), (0.2, 1.0, 6, 5.08, 1.7), (1.3, 1.65, 8, 4.0, 2.6))):
-        for k in range(n):
-            a = TAU * (k + 0.5 * (ring % 2)) / n + rnd.uniform(-0.2, 0.2); o = Vector((math.cos(a), math.sin(a), 0)); lump = 1 + 0.16 * math.sin(a * 3 + 0.8); R = r1 * lump * rnd.uniform(0.9, 1.1); h = hh * rnd.uniform(0.55, 1.08); w = rnd.uniform(0.8, 1.15) * (0.75 + 0.25 * R / 2.1)
-            sd = (Vector((-o.y, o.x, 0)) + o * rnd.uniform(-0.45, 0.45)).normalized(); z = z0 + rnd.uniform(-0.15, 0.12); k2 = rnd.uniform(0.82, 1.1) * (0.86 if ring == 3 else 1); flip = rnd.random() < 0.5; sag = rnd.uniform(-0.12, 0.12)
-            way = [ctr + o * r0 * lump + UP * z, ctr + o * (r0 + (R - r0) * 0.72) * 1.0 + UP * (z - h * 0.13), ctr + o * R + UP * (z - h * 0.42), ctr + o * (R + sag) + UP * (z - h)]; rows = []
-            for j, (p, t) in enumerate(zip(way, (0.0, 0.2, 0.5, 1.0))):
-                nn = (o * (0.35 + 0.5 * t) + UP * (1.0 - 0.55 * t)).normalized(); c = mul(mix('#8c9e50', '#455e32', smooth(0.1, 1.0, t)), k2 * (1.0 - 0.24 * t)); row = []
-                for u in (0.0, 1.0):
-                    uu = 1 - u if flip else u; row.append(m.vert('fol', p + sd * ((u - 0.5) * w * (0.3 + 0.7 * min(1.0, t * 2.4))), nn, c, (0.75 + 0.004 + uu * 0.242, 0.004 + t * 0.242)))
-                rows.append(row)
-            for j in range(3):
-                m.quad('fol', rows[j + 1][0], rows[j + 1][1], rows[j][1], rows[j][0])
-    for a, h in ((0.9, 1.5), (3.7, 1.9)):                                       # the receipts
-        o = Vector((math.cos(a), math.sin(a), 0)); s = Vector((-o.y, o.x, 0)); prev = None
-        for i in range(9):
-            t = i / 8; p = ctr + o * (2.12 + 0.1 * math.sin(t * 9)) + UP * (3.8 - h * t) + s * 0.05 * math.sin(t * 6)
-            cc = '#f4eedc' if i % 3 else '#cfc6b0'; cur = (m.vert('env_ds', p - s * 0.075, o, cc), m.vert('env_ds', p + s * 0.075, o, cc))
-            if prev:
-                m.quad('env_ds', prev[0], cur[0], cur[1], prev[1])
-            prev = cur
+    # a weeping willow: a short thick trunk that parts low into arching limbs; over every limb end a fountain of long thin
+    # shoots, each fountain a tier of its own, the outermost almost to the ground, the trunk in the shade behind them
+    c = '#5a4b3a'; pts, pt = trunk(m, 1.75, 0.38, c, lean=(0.1, 0.0), wander=0.08, mossy=0.6, roots=6, root_len=0.8, lobe=0.5, seg=8, n=4, taper=0.75)
+    domes = [((0.05, 0.05, 4.2), (1.3, 1.25, 1.0), 2.3), ((1.3, 0.5, 3.4), (1.08, 1.02, 0.86), 2.4), ((-0.05, 1.4, 3.6), (1.05, 1.02, 0.86), 2.5), ((-1.35, 0.3, 3.35), (1.08, 1.02, 0.86), 2.3), ((-0.6, -1.25, 3.65), (1.08, 1.02, 0.86), 2.6), ((0.9, -1.05, 3.2), (1.02, 1.0, 0.8), 2.1)]
+    for k, t in enumerate((0.98, 0.86, 0.94, 0.8, 0.9, 0.84)):
+        e = Vector(domes[k][0]); bough(m, along(pts, t), e + UP * 0.25, 0.17 if k else 0.2, c, pt, bow=(0, 0, 0.12 if k else 0), wob=0.05, tip=0.3)
+    D = [(Vector(a), Vector(b), d) for a, b, d in domes]; made = [m.core(a, Vector(b) * 0.36, '#3b5029', '#59763a', sub=1) for a, b, d in D]
+    for q in made:
+        m.paint_core(q)
+    rnd = m.rnd; axis = Vector((0.0, 0.05, 0))
+
+    def green(shade):
+        return lambda t: mul(mix('#98ad58', '#6c8d40', smooth(0.0, 0.45, t)) if t < 0.5 else mix('#6c8d40', '#86a550', smooth(0.5, 1.0, t)), shade * (1.0 - 0.3 * math.sin(math.pi * min(1.0, t * 1.15)) ** 2))
+    for k, (cc, r, drop) in enumerate(D):
+        a0 = rnd.random() * TAU; tone = rnd.uniform(0.94, 1.05)
+        # (tresses, start on the dome, how far out, length, light): the under-layer hangs longest and darkest, the crest is short and bright
+        for n, s0, out, h, light in ((8, 0.3, 0.78, 1.05, 0.68), (12, 0.12, 1.0, 0.95, 0.88), (8, 0.02, 1.07, 0.45, 1.04)):
+            for i in range(n):
+                a = a0 + TAU * (i + 0.5 * (n % 2)) / n + rnd.uniform(-0.17, 0.17); o = Vector((math.cos(a), math.sin(a), 0)); rim = cc + Vector((o.x * r.x, o.y * r.y, 0)) * out - UP * 0.25
+                if any(j != k and ((rim.x - q.x) / s.x) ** 2 + ((rim.y - q.y) / s.y) ** 2 < 0.52 and rim.z < q.z + 0.25 for j, (q, s, _) in enumerate(D)):
+                    continue
+                shade = 0.62 + 0.4 * m.open(rim + o * 0.1, o, 2.2, 12)
+                fall(m, cc + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(-0.1, 0.06))), r * rnd.uniform(0.9, 1.1), a, s0 + rnd.uniform(0, 0.12), rnd.uniform(0.72, 0.98), drop * h * rnd.uniform(0.62, 1.1), green(light * shade), tone * rnd.uniform(0.92, 1.08), out * rnd.uniform(0.96, 1.05), rnd.random() < 0.5, rnd.uniform(-0.4, 0.4))
 
 
 @prop('tree_thorn')
 def _(m):
-    # a flat-topped thorn tree of the steppe: forked trunk, umbrella crowns in tiers, thorns you can see
-    c = '#8a6a4a'; pts, pt = trunk(m, 1.7, 0.2, c, lean=(0.28, 0.1), wander=0.16, roots=4, taper=0.7)
-    for a, L, z in ((0.1, 2.0, 0.98), (2.4, 1.7, 0.98), (4.4, 1.6, 0.9), (5.6, 1.4, 0.8)):
-        way = limb(m, pts, z, a, 42, L, 0.12, c, pt, forks=2, up=0.25)
-        for _ in range(4):
-            b = pts[-1].lerp(way[0], m.rnd.uniform(0.3, 0.95)); q = m.rnd.random() * TAU; d = Vector((math.cos(q), math.sin(q), m.rnd.uniform(-0.1, 0.8))).normalized()
-            m.tube([b, b + d * 0.2], (0.018, 0.002), '#f0e4c4', seg=3, mat='env', cap=False)
-    m.crown([((0.75, 0.15, 3.45), (1.75, 1.6, 0.3)), ((-1.0, 1.05, 3.0), (1.15, 1.05, 0.24)), ((0.0, -1.4, 2.8), (1.15, 1.05, 0.24)), ((2.15, -0.7, 2.65), (1.0, 0.9, 0.22))],
-            'thorn', '#4a4f20', '#87883a', '#d6c65c', size=0.95, density=1.25, core=0.74, below=-0.3, tilt=0.2, stray=0.14, flat=1.0, accent=('#e8b04a', 0.08))
+    # an umbrella thorn: a bare trunk that parts at a man's height into a fan of clean rising limbs, and one wide flat roof of fine leaf
+    # on the ends of them, level underneath, a little domed on top, with a smaller shelf out to one side
+    c = '#7d6248'; pts, pt = trunk(m, 1.35, 0.19, c, lean=(0.14, 0.05), wander=0.1, roots=4, taper=0.8, n=4)
+    pads = [((0.2, 0.1, 3.62), (1.35, 1.25, 0.3)), ((1.7, 0.55, 3.42), (1.1, 1.05, 0.25)), ((0.45, 1.65, 3.45), (1.1, 1.0, 0.25)), ((-1.25, 1.05, 3.4), (1.1, 1.0, 0.25)), ((-1.35, -0.75, 3.46), (1.1, 1.0, 0.25)), ((0.15, -1.6, 3.4), (1.1, 1.0, 0.25)), ((2.3, -1.15, 2.92), (0.85, 0.75, 0.2))]
+    for k, t in enumerate((0.99, 0.97, 0.9, 0.97, 0.88, 0.95, 0.84)):
+        e = Vector(pads[k][0]); s = along(pts, t); w = bough(m, s, e - UP * 0.16, 0.12 if k else 0.1, c, pt, bow=(e.x * -0.06, e.y * -0.06, 0.04), wob=0.05, tip=0.3)
+        o = Vector((-(e.y - s.y), e.x - s.x, 0)).normalized()
+        for sg in (-1, 1):
+            if k:
+                bough(m, w[2], e + o * 0.6 * sg - UP * 0.12, 0.05, c, pt, n=2, seg=3, wob=0.05)
+        for _ in range(2):
+            b = along(w, m.rnd.uniform(0.3, 0.9)); q = m.rnd.random() * TAU; d = Vector((math.cos(q), math.sin(q), m.rnd.uniform(0.0, 0.8))).normalized(); m.tube([b, b + d * 0.2], (0.016, 0.002), '#eadfc4', seg=3, mat='env', cap=False)
+    pal = ('#3c4a22', '#6f8038', '#b3b95c')
+    m.crown(pads, 'thorn', *pal, size=0.72, density=1.0, core=0.78, below=-0.35, tilt=0.3, stray=0.08, flat=0.75, sub=1, heart=0.85)
+    for k, (cc, r) in enumerate(pads[1:]):                                          # the edge of the roof, seen from the ground
+        cc = Vector(cc); a0 = math.atan2(cc.y, cc.x)
+        for i in range(5):
+            a = a0 + (i - 2) * 0.5; o = Vector((math.cos(a), math.sin(a), 0)); p = cc + Vector((o.x * r[0], o.y * r[1], 0.02))
+            m.card(p, (o + UP * 0.45).normalized(), UP, 0.9, 0.55, 'thorn', lambda u, v: mul(mix(pal[0], pal[1], 0.3 + 0.8 * v), 0.92), norm=(o * 0.5 + UP * 0.7).normalized(), flip=i % 2 == 0)
 
 
 # ---------------------------------------------------------------- pines
