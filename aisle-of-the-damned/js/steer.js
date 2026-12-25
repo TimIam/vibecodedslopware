@@ -7,6 +7,7 @@
 //   steer(w, e, tx, tz, s, move, range = 0)  ->  seconds e has been stuck (0 while it makes progress)
 //     Walk e a distance s toward (tx, tz) with the caller's collision-aware move(e, dx, dz), the same mover as before.
 //     range: how close it means to get (a monster's reach): the straight-line test stops that far short.
+//     w.swim (js/swim.js createSwim) where a place has water: each kind of body has its own ground, and its own cache
 //   sees(w, e, t)  ->  is the straight line from e to t clear (cached a quarter of a second): ranged monsters close in
 //     until it is, instead of shooting into a pillar.
 //   navReset(e)    forget e's route (after a teleport).
@@ -54,6 +55,9 @@ function ration(w) {
 function plan(w, e, n, cs, tx, tz, range) {
   const d = Math.hypot(tx - e.x, tz - e.z);
   n.forced = false;
+  // the rail of a bridge in between (js/swim.js): round its end first
+  const via = w.swim && cs !== w.canWalk && !cs.water && e.def?.water !== 'fly' ? w.swim.detour(e, tx, tz, standing(w, e, tx, tz)) : null;
+  if (via) { n.path = [via]; n.gx = tx; n.gz = tz; n.next = w.t + REPLAN + 0.3 * jitter(e); return; }
   // straight there (as far as it means to go)? Then no route at all.
   const k = d > range ? (d - range) / d : 0;
   if (lineClear(cs, e.x, e.z, e.x + (tx - e.x) * k, e.z + (tz - e.z) * k)) {
@@ -68,8 +72,16 @@ function plan(w, e, n, cs, tx, tz, range) {
   n.next = w.t + REPLAN + 0.3 * jitter(e);
   if (p === null) n.path = null;
   else if (!p.length) { n.path = null; n.next = w.t + 1.2 + 0.3 * jitter(e); }   // no route within the budget: try straight, the stuck rule decides
-  else n.path = p;
+  else { const v = w.swim && cs !== w.canWalk && !cs.water && e.def?.water !== 'fly' ? w.swim.detour(e, ...p[0]) : null; n.path = v ? [v, ...p] : p; }
 }
+
+// whoever e is after, if that is who stands at (x, z): somebody under a deck is not on it
+function standing(w, e, x, z) {
+  const o = w.byId?.(e.autoTarget ?? e.ownerId);
+  return o && Math.abs(o.x - x) + Math.abs(o.z - z) < 0.5 ? o : null;
+}
+// what this one walks, or swims, on: the ground differs by who asks (js/swim.js)
+const groundOf = (w, e) => (w.swim ? w.swim.surface(e, e.def?.water) : w.canStand);
 
 // The nearest standable spot within 3 m (for a walker inside a blocker), or null.
 function wayOut(cs, x, z) {
@@ -81,7 +93,7 @@ function wayOut(cs, x, z) {
 }
 
 export function steer(w, e, tx, tz, s, move, range = 0) {
-  const cs = w.canStand;
+  const cs = groundOf(w, e);
   if (!(s > 0)) return e.nav?.stuck || 0;
   const n = state(w, e);
   if (w.t - n.last > 0.25) { n.wt = w.t; n.wx = e.x; n.wz = e.z; n.win = 0; n.bad = 0; n.stuck = 0; }   // it stood still on purpose: a new window
