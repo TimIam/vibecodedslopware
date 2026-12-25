@@ -123,10 +123,13 @@ function isSiteWide(sha) {
   }
   return siteWide.get(sha);
 }
+// Claude's notes in a game folder are not part of the game: a commit that only edits them is not a version, and
+// they are never copied under v/.
+const NOTES = "CLAUDE.md";
 // Routine commits that are not releases, by subject line: the Kerch Bridge record is updated every day (tools/kerch-daily.md).
 const ROUTINE = { "kerch-bridge": /^Kerch Bridge daily record/ };
 function releases(slug, rev) {
-  const log = git("log", rev, "--no-merges", "--reverse", "--format=%H %aI %s", "--", slug + "/", ...(MOVED[slug] ? [MOVED[slug] + "/"] : [])).split("\n").filter(Boolean);
+  const log = git("log", rev, "--no-merges", "--reverse", "--format=%H %aI %s", "--", slug + "/", ...(MOVED[slug] ? [MOVED[slug] + "/"] : []), `:(exclude)${slug}/${NOTES}`).split("\n").filter(Boolean);
   const versions = log.map((l, i) => {
     const [sha, date, ...s] = l.split(" ");
     if (i > 0 && ROUTINE[slug]?.test(s.join(" "))) return null;
@@ -169,6 +172,7 @@ for (const slug of slugs) {
     const old = here.size ? null : MOVED[slug];
     for (const [p, blob] of old ? treeOf(v.sha, old) : here) {
       const rel = p.slice((old || slug).length + 1);
+      if (rel === NOTES) continue;
       if (live.get(slug + "/" + rel) === blob) continue;
       if (SINCE[slug] && rel.endsWith(".zip")) continue; // the page links only the newest download
       const name = `v/${slug}/${v.n}/${rel}`;
