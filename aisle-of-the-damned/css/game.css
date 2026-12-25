@@ -359,6 +359,10 @@ body:has(#title[data-screen="title"]:not(.hidden)) .site-topbar { display: flex;
 #bagnote .pvpwarn { color: #ff8a7a; }
 .bag-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
 .bag-quick button { padding: 5px 3px; font: 600 11px/1.15 var(--f-ui); text-transform: none; }
+.bag-quick .bag-bin { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: 0.8; }
+.bag-bin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bag-bin:hover, .bag-bin:focus-visible { opacity: 1; }
+.bag-quick .bag-bin.over { opacity: 1; background: #a32a22; color: #fff; }
 .bag-quick kbd { color: var(--gold); }
 .bag-quick b { color: var(--dim); }
 /* character sheet */
@@ -1224,7 +1228,8 @@ body.cine #hud * { pointer-events: none !important; }
 #questarrow .qa-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font: 600 11px/1.2 var(--f-cond); letter-spacing: .3px; }
 #questarrow .qa-dist { color: #eadfc8; font: 700 12px/1.2 var(--f-cond); letter-spacing: .6px; }
 #questarrow[data-kind="turnin"] .qa-name { color: #9effa0; }
-#questarrow .qa-x { position: absolute; right: 5px; top: 5px; width: 17px; height: 17px; padding: 0; border-radius: 50%; font: 700 12px/15px var(--f-ui); text-align: center; opacity: .7; }
+#questarrow .qa-x { position: absolute; right: 5px; top: 5px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border-radius: 50%; opacity: .8; }
+#questarrow .qa-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s; }
 #questarrow .qa-x:hover { opacity: 1; }
 
 /* >>> second art pass: begin (one block; everything above is the frame it dresses) */
@@ -1557,6 +1562,15 @@ body.shot #objectives { opacity:.12; }      /* the camera shows something for a 
 #questarrow .qa-go:focus-visible { outline: 3px solid #ffe07a; outline-offset: 2px; }
 #questarrow .qa-dial, #questarrow .qa-txt { position: relative; pointer-events: none; }
 #questarrow .qa-x { z-index: 1; }
+/* folded by its caret: the arrow and the distance (or, with nothing to point at, the name) */
+#questarrow.small { gap: 6px; padding: 3px 32px 3px 4px; }
+#questarrow.small .qa-dial { width: 34px; height: 34px; }
+#questarrow.small .qa-sub, #questarrow.small:not([data-kind=hint]) .qa-name, #questarrow.small[data-kind=hint] .qa-dist { display: none; }
+#questarrow.small .qa-dist { font-size: 14px; }
+#questarrow.small .qa-dist::after { content: none !important; }
+#questarrow.small .qa-x { top: 50%; margin-top: -11px; }
+#questarrow.small .qa-x svg { transform: rotate(180deg); }
+#questarrow.small:is(.waiting, [data-kind=hint]) { min-height: 34px; padding-left: 14px; }
 #questarrow:has(.qa-go:hover) { filter: brightness(1.16); }
 #questarrow:has(.qa-go:hover) .qa-ring { stroke: #ffd36b; }
 #questarrow:has(.qa-go:active) { transform: translateY(1px); }

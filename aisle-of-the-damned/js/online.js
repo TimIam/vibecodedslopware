@@ -427,7 +427,7 @@ function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, 
 const noStore = new Set();
 // What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
 // that ran beside one may show the bag from before it (game.js syncServer asks again).
-const READS = new Set(['loadCharacter', 'myBodies', 'inspectMushroom']);
+const READS = new Set(['buybackList', 'loadCharacter', 'myBodies', 'inspectMushroom']);
 // A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
 const STUCK = 5000, openWrites = new Set();
 export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
@@ -580,6 +580,15 @@ export const _net = () => net;   // tests: the net.js instance (offline world vi
 // Supplies from any supplier NPC (thread, flux, Trade Stock...): the server sells them too, so a craft finds them.
 export const buySupplies = (def, qty = 1) => rpc('buySupplies', def, qty);
 export const sellToVendor = it => it?.netId ? rpc('sellToVendor', it.netId) : note('sellToVendor', { ok: false, skipped: 'item has no server id' });
+export const destroyItem = it => it?.netId ? rpc('destroyItem', it.netId) : note('destroyItem', { ok: false, skipped: 'item has no server id' });
+// Buying back what was sold (js/buyback.js). missing: this server's database does not have it yet.
+export async function buybackList() {
+  const r = await rpc('buybackList');
+  if (r.ok) r.rows = (r.data?.items || []).map(x => ({ id: x.item.id, item: itemFromNet(x.item), price: x.price, slot: x.item.slot, at: Date.parse(x.sold_at) })).filter(x => x.item);
+  else if (r.status === 404) r.missing = true;
+  return r;
+}
+export const buyBack = id => rpc('buyBack', id);
 export const learnProfession = prof => rpc('learnProfession', prof);
 export const unlearnProfession = prof => rpc('unlearnProfession', prof);
 export const salvageItem = it => it?.netId ? rpc('salvageItem', it.netId) : note('salvageItem', { ok: false, skipped: 'item has no server id' });

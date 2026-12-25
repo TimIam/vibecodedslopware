@@ -2,28 +2,18 @@
 // draws it, adds the input line, and runs slash commands. Say, emotes, zone and trade chat go out on the server's Realtime
 // channel (js/online.js sendChat / onChat): say and emotes carry NEAR metres, zone chat the zone, trade the whole server.
 // Whispers, party and syndicate chat go through the server (js/social.js), which signs them and gives them to nobody else.
-// The commands are in HELP below. A click on a name in the log opens the player's menu (js/ui-social.js).
+// The commands, their names and the emotes are in js/commands.js. A click on a name in the log opens the player's menu (js/ui-social.js).
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 import { splitName } from './social.js';
+import { HELP, parse, closest, complete, emoteText, gestureOf, rollRange, howLong, unquote } from './commands.js';
 const NEAR = 45, KEEP = 80;
 const CHAN = { say: { label: 'Say', kind: 'say' }, party: { label: 'Party', kind: 'party' }, syndicate: { label: 'Syndicate', kind: 'syndicate' },
   zone: { label: 'Zone', kind: 'zone' }, trade: { label: 'Trade', kind: 'trade' }, whisper: { label: 'Whisper', kind: 'whisper' } };
-const HELP = [
-  'Chat commands',
-  '/say (/s)  ·  Talk to nearby players.   /zone (/z)  ·  Your zone.   /trade (/t)  ·  The whole server.',
-  '/party (/p)  ·  Your group.   /syndicate (/sy)  ·  Your syndicate. Type your text after the command.',
-  '/w <name> <text>  ·  Whisper to one player.   /r <text>  ·  Answer the last whisper.',
-  '/invite <name>, /accept, /decline, /leave, /kick <name>, /lead <name>  ·  Your group.',
-  '/friend <name>, /unfriend <name>, /ignore <name>, /unignore <name>, /friends  ·  Your lists.',
-  '/who  ·  Who is on this server. Click any name for more. U opens the social window.',
-  '/emote <text>  ·  Act something out. Also /e or /me.   /roll [max]  ·  Roll a die.',
-  '/loc  ·  Where you are.   /clear  ·  Empty the chat box.   /help  ·  Show this list.',
-  'Enter starts typing. Tab changes channel. ↑ and ↓ recall messages. PageUp and PageDown scroll. Esc closes chat.',
-];
 
 let ctx = null, box = null, input = null, chanEl = null, logEl = null;
 let chan = 'say', history = [], hIdx = -1, sig = '', bubble = null, cleared = new WeakSet(), wipes = 0;      // cleared: the lines /clear put away
 let filterBeforeHelp = null;                     // the tab to go back to once the help is read
+let away = null, answered = new Map(), born = Date.now(), tabbed = null;      // /afk or /dnd: { kind, text }; who has been told, and when; Tab's place in a list of commands
 let to = null, lastFrom = null, talk = [];       // who a whisper goes to; who whispered last; what was said (a fight does not push it out of the Chat tab)
 const heard = new Map();                         // player id -> what they just said nearby, for the bubble over their head
 const S = () => ctx.S;
@@ -49,14 +39,41 @@ async function tellServer(c, body, name = null) {
   else line(`[${CHAN[c].label}] ${me()}: ${r.text}`, CHAN[c].kind);
 }
 
+function back() { if (away) { away = null; answered.clear(); sys('You are back.'); } }
+// Whoever whispers to somebody away or busy is told once in a while. An answer like that never gets one itself.
+const AUTO = /^\[(Away|Busy)\]/;
+function answerFor(from, text) {
+  if (!away || AUTO.test(text) || Date.now() - (answered.get(from) || 0) < 120e3) return;
+  answered.set(from, Date.now()); S().send('whisper', `[${away.kind === 'afk' ? 'Away' : 'Busy'}] ${away.text}`.slice(0, 200), from);
+}
+// Somebody near by a name, or by its beginning when only one fits: players first, then whoever else stands here
+function near(name) {
+  const l = [...ctx.peers(), ...ctx.folk()], low = unquote(name).toLowerCase(); if (!low) return null;
+  const starts = l.filter(o => o.name.toLowerCase().startsWith(low));
+  return l.find(o => o.name.toLowerCase() === low) || (new Set(starts.map(o => o.name)).size === 1 ? starts[0] : null) || l.find(o => o.name.toLowerCase().split(' ').includes(low)) || null;
+}
+// The player picked with a click or /target, while they are still in view
+const picked = () => { const p = G().picked; return p && ctx.peers().find(o => o.id === p.id) || null; };
+function act(id, rest) {
+  const g = G(), h = g.hero, name = unquote(rest);
+  let at = null;
+  if (name) { if (name.toLowerCase() !== me().toLowerCase()) { at = near(name); if (!at) { sys(`Nobody called ${name} is near you.`); return 'who?'; } } }
+  else at = picked() || (g.target?.alive && g.target !== h ? g.target : null);
+  const text = emoteText(id, at?.name);
+  if (at && h?.alive && !h.moving && !g.pvp?.active) h.face = Math.atan2(at.x - h.x, at.z - h.z);
+  say2(text); ctx.gesture?.(null, gestureOf(text));
+  return 'emote';
+}
+function say2(text) { line(`${me()} ${text}`, 'emote'); try { ctx.Net?.sendChat?.(text, 'emote', zoneKey(), G().hero); } catch { } }
+
 export function run(text) {
   text = String(text || '').trim();
   if (!text) return null;
-  let cmd = null, rest = text;
-  if (text[0] === '/') { const m = /^\/(\S*)\s*([\s\S]*)$/.exec(text); cmd = m[1].toLowerCase(); rest = m[2].trim(); }
+  const p = parse(text), cmd = p?.cmd ?? null, rest = p ? p.rest : text;
   const g = G();
   const speak = (c, body) => {
     if (!body) { setChan(c); return 'chan:' + c; }
+    if (away?.kind === 'afk') back();
     const s = S();
     if (c === 'party' && (g.party?.length || 0) < 2) { sys('You are not in a group. Press U to find one, or type /invite and a name.'); return 'noparty'; }
     if (c === 'syndicate' && !s?.syndicate) { sys('You are not in a syndicate. Press U to found or join one.'); return 'nosyndicate'; }
@@ -75,33 +92,93 @@ export function run(text) {
   const about = (what, f) => { if (!rest) { sys(`Whom? /${cmd} and a name.`); return 'who?'; } f(rest.replace(/^"|"$/g, '').trim()); return what; };
   const here = f => name => { const p = s.find(name); if (p) f(p); else sys(`Nobody called ${name} is online.`); };
   const asked = () => s.data.invites[0] || s.data.offers[0];
-  switch (cmd) {
-    case 's': case 'say': return speak('say', rest);
-    case 'p': case 'party': case 'g': case 'group': return speak('party', rest);
-    case 'sy': case 'syn': case 'gu': case 'guild': return speak('syndicate', rest);
-    case 'z': case 'zone': case '1': return speak('zone', rest);
-    case 't': case 'trade': case '2': return speak('trade', rest);
-    case 'w': case 'whisper': case 'tell': case 'pm': case 'msg': {
+  const asks = asked(), id = p.id;
+  if (id == null) {
+    const m = closest(cmd);
+    sys(`There is no command "/${cmd.slice(0, 24)}". ${m ? `Did you mean /${m}?` : 'Type /help for the list.'} Nothing was sent.`); return 'unknown';
+  }
+  if (id.startsWith('emote:')) {
+    if (asks && !rest && (id === 'emote:yes' || id === 'emote:no')) { s.answer(asks, id === 'emote:yes'); return id === 'emote:yes' ? 'accept' : 'decline'; }
+    return act(id.slice(6), rest);
+  }
+  if (g.pvp?.active && ['target', 'targetnearest', 'cleartarget', 'assist'].includes(id)) { sys('Not while you fight a player: whoever is in it is your target.'); return id; }
+  switch (id) {
+    case 'say': return speak('say', rest);
+    case 'party': return speak('party', rest);
+    case 'syndicate': return speak('syndicate', rest);
+    case 'zone': return speak('zone', rest);
+    case 'trade': return speak('trade', rest);
+    case 'whisper': {
       const [name, body] = splitName(rest, s?.known());
       if (!name) { sys('Whom? /w and a name, then your text.'); return 'who?'; }
       const p = s?.find(name); setChan('whisper', p?.name || name);
       if (body) tellServer('whisper', body, to);
       return 'whisper';
     }
-    case 'r': case 'reply':
+    case 'reply':
       if (!lastFrom) { sys('Nobody has whispered to you yet.'); return 'noreply'; }
       setChan('whisper', lastFrom); if (rest) tellServer('whisper', rest, to); return 'whisper';
-    case 'inv': case 'invite': return about('invite', here(p => s.invite(p)));
-    case 'accept': case 'yes': { const i = asked(); if (i) s.answer(i, true); else sys('Nobody has invited you.'); return 'accept'; }
-    case 'decline': case 'no': { const i = asked(); if (i) s.answer(i, false); else sys('Nobody has invited you.'); return 'decline'; }
-    case 'leave': case 'leaveparty': if (s?.group) s.leave(); else sys('You are not in a group with other players.'); return 'leave';
-    case 'kick': case 'remove': return about('kick', here(p => s.kick(p)));
-    case 'lead': case 'promote': return about('lead', here(p => s.lead(p)));
-    case 'friend': case 'addfriend': return about('friend', n => s.contact(n, 'friend'));
-    case 'ignore': case 'block': case 'mute': return about('ignore', n => s.contact(n, 'ignore'));
-    case 'unfriend': case 'removefriend': case 'unignore': case 'unblock': case 'unmute': return about('drop', n => s.contact(n, null));
-    case 'friends': case 'social': case 'syndicate': case 'syndicates': ctx.social?.(cmd === 'syndicate' || cmd === 'syndicates' ? 'syndicate' : cmd === 'friends' ? 'friends' : null); return 'social';
-    case 'e': case 'em': case 'me': case 'emote': if (rest) { line(`${me()} ${rest}`, 'emote'); try { ctx.Net?.sendChat?.(rest, 'emote', zoneKey(), g.hero); } catch { } } return 'emote';
+    case 'invite': return about('invite', here(p => s.invite(p)));
+    case 'accept': { const i = asks; if (i) s.answer(i, true); else sys('Nobody has invited you.'); return 'accept'; }
+    case 'decline': { const i = asks; if (i) s.answer(i, false); else sys('Nobody has invited you.'); return 'decline'; }
+    case 'leave': if (s?.group) s.leave(); else sys('You are not in a group with other players.'); return 'leave';
+    case 'kick': return about('kick', here(p => s.kick(p)));
+    case 'lead': return about('lead', here(p => s.lead(p)));
+    case 'friend': return about('friend', n => s.contact(n, 'friend'));
+    case 'ignore': return about('ignore', n => s.contact(n, 'ignore'));
+    case 'unfriend': return about('drop', n => s.contact(n, null));
+    case 'friends': ctx.social?.(cmd === 'syndicates' ? 'syndicate' : cmd === 'friends' ? 'friends' : null); return 'social';
+    case 'emote': if (rest) { say2(rest); ctx.gesture?.(null, gestureOf(rest)); } else sys('Say what you do: /me looks at the sky.'); return 'emote';
+    case 'emotes': sys(HELP.find(l => l.startsWith('EMOTES'))); sys('Add a name to do it to somebody: /wave Bob.'); return 'emotes';
+    case 'follow': {
+      const F = ctx.follow, name = unquote(rest);
+      if (!name) {
+        const p = picked() || (g.target?.real ? ctx.peers().find(o => o.id === g.target.partyId) : null);
+        if (p) F.start(p); else if (F.on) sys(`You are following ${F.name}. /unfollow stops it.`); else sys('Follow whom? Click a player first, or type /follow and a name.');
+        return 'follow';
+      }
+      if (name.toLowerCase() === me().toLowerCase()) { sys('You are already very close to yourself.'); return 'follow'; }
+      const o = near(name);
+      if (o && ctx.peers().some(p => p.id === o.id)) F.start(o);
+      else if (o?.partyId && !o.real) sys(`${o.name} is following you already.`);
+      else if (o) sys(`You can only follow players. ${o.name} is not one.`);
+      else sys(`Nobody called ${name} is close enough to follow.`);      // hidden, indoors, far off, not there: all the same answer
+      return 'follow';
+    }
+    case 'unfollow': if (!ctx.follow.on) sys('You are not following anybody.'); else ctx.follow.stop(`You stopped following ${ctx.follow.name}.`); return 'unfollow';
+    case 'target': {
+      if (!rest) { sys('Target whom? /target and a name.'); return 'who?'; }
+      const o = near(rest);
+      if (!o) { sys(`Nobody called ${unquote(rest)} is near you.`); return 'target'; }
+      if (ctx.peers().some(p => p.id === o.id)) { g.selectTarget(null); g.picked = { id: o.id, name: o.name }; sys(`You picked ${o.name}. Now /follow, /wave and the like go to them.`); }
+      else { g.selectTarget(o); sys(`Your target is ${o.name}.`); }
+      return 'target';
+    }
+    case 'cleartarget': g.selectTarget(null); return 'cleartarget';
+    case 'targetnearest': { const e = ctx.nearestFoe(); if (e) { g.selectTarget(e, { keep: true }); sys(`Your target is ${e.name}.`); } else sys('There is no enemy near you.'); return 'targetnearest'; }
+    case 'startattack': {
+      if (g.pvp?.active || (picked() && !g.target)) { sys('Right-click a player to attack them.'); return 'startattack'; }
+      const e = g.target?.alive && g.target.team !== g.hero.team ? g.target : ctx.nearestFoe();
+      if (e) g.attack(e); else sys('There is no enemy near you.');
+      return 'startattack';
+    }
+    case 'stopattack': sys(g.pvp?.active ? 'A fight with a player ends when one of you gets away.' : g.stopAttack() ? 'You stop attacking.' : 'You are not attacking anything.'); return 'stopattack';
+    case 'assist': {
+      const t = g.target?.alive && g.target.kind === 'ally' ? g.target : null, p = rest ? near(rest) : t || picked();
+      if (!p) { sys(rest ? `Nobody called ${unquote(rest)} is near you.` : 'Assist whom? Click a group member first, or type /assist and a name.'); return 'assist'; }
+      const e = p.kind === 'ally' ? g.world.byId(p.autoTarget) : null;
+      if (p.kind !== 'ally') sys(ctx.peers().some(o => o.id === p.id) ? `Out here the game is not told what ${p.name} is fighting. It works for companions, and for players in a dungeon you share.` : `${p.name} is not in your group.`);
+      else if (!e?.alive || e.team === g.hero.team) sys(`${p.name} is not fighting anything.`);
+      else { g.selectTarget(e, { keep: true }); sys(`Your target is ${e.name}, like ${p.name}'s.`); }
+      return 'assist';
+    }
+    case 'time': sys(`It is ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} where you are.`); return 'time';
+    case 'played': sys(`You have been playing for ${howLong((Date.now() - born) / 1000)} since you opened the game. ${me()} is level ${g.char.level}.`); return 'played';
+    case 'afk': case 'dnd':
+      if (away?.kind === id && !rest) { back(); return id; }
+      if (!s?.live) { sys('You are playing offline: nobody can whisper to you.'); return 'offline'; }
+      away = { kind: id, text: rest.slice(0, 150) || (id === 'afk' ? 'I am away from the keyboard.' : 'I am busy right now.') }; answered.clear();
+      sys(id === 'afk' ? 'You are away. Whoever whispers to you is told. Walk or talk and you are back.' : 'You are busy. Whoever whispers to you is told. Type /dnd again when you are done.'); return id;
     case 'who': {
       const cls = id => g.classes?.[id]?.name || id || '';
       const near = (g.others || []).map(o => `${o.name} (${cls(o.cls)})`);
@@ -114,11 +191,15 @@ export function run(text) {
       if (grp.length) sys(`Your group: ${grp.join(', ')}.`);
       return 'who';
     }
-    case 'roll': case 'random': { const max = Math.max(2, Math.min(1e6, parseInt(rest, 10) || 100)); g.say(`${me()} rolls ${1 + Math.floor(Math.random() * max)} (1-${max}).`, 'emote'); return 'roll'; }
-    case 'loc': case 'where': { const h = g.hero; sys(`${ctx.where?.() || g.mode}${h ? ` at ${h.x.toFixed(0)}, ${h.z.toFixed(0)}` : ''}.`); return 'loc'; }
+    case 'roll': {
+      const r = rollRange(rest); if (!r) { sys('Roll like this: /roll, /roll 20 or /roll 5-10.'); return 'roll'; }
+      const said = `rolls ${r[0] + Math.floor(Math.random() * (r[1] - r[0] + 1))} (${r[0]}-${r[1]}).`;
+      if (s?.live && s.members().length) tellServer('party', said); else say2(said);      // to your group, or to whoever is near
+      return 'roll';
+    }
+    case 'loc': { const h = g.hero; sys(`${ctx.where?.() || g.mode}${h ? ` at ${h.x.toFixed(0)}, ${h.z.toFixed(0)}` : ''}.`); return 'loc'; }
     case 'clear': for (const l of [...g.log, ...talk]) cleared.add(l); wipes++; return 'clear';
-    case 'help': case 'h': case '?': case '': for (const l of HELP) sys(l); return 'help';
-    default: sys(`Unknown command "/${cmd}". Type /help for the list.`); return 'unknown';
+    case 'help': for (const l of HELP) sys(l); return 'help';
   }
 }
 
@@ -154,6 +235,7 @@ export function receive({ from, text, chan: c }) {
   if (!CHAN[c] || !text) return;
   if (c === 'whisper') { lastFrom = from; if (!to) to = from; }
   line(`[${CHAN[c].label}] ${from}: ${text}`, CHAN[c].kind);
+  if (c === 'whisper') answerFor(from, text);
   if (c === 'whisper' && !['all', 'chat'].includes(box.dataset.f)) box.querySelector('.tabs b[data-f="chat"]').classList.add('unread');
 }
 
@@ -172,7 +254,15 @@ export function init(c) {
     }
     else if (ev.key === 'ArrowUp' && history.length) { ev.preventDefault(); hIdx = hIdx < 0 ? history.length - 1 : Math.max(0, hIdx - 1); input.value = history[hIdx]; }
     else if (ev.key === 'ArrowDown' && hIdx >= 0) { ev.preventDefault(); hIdx++; if (hIdx >= history.length) { hIdx = -1; input.value = ''; } else input.value = history[hIdx]; }
-    else if (ev.key === 'Tab') { ev.preventDefault(); nextChan(); }
+    else if (ev.key === 'Tab') {
+      ev.preventDefault();
+      const half = /^\/(\S+)$/.exec(input.value);
+      if (tabbed && input.value === tabbed.shown) tabbed.i++;                       // again: the next one that fits
+      else if (half) tabbed = { list: complete(half[1]), i: 0 };
+      else { tabbed = null; nextChan(); return; }
+      if (!tabbed.list.length) { tabbed = null; return; }
+      input.value = tabbed.shown = '/' + tabbed.list[tabbed.i % tabbed.list.length] + ' ';
+    }
   });
   input.addEventListener('keyup', ev => ev.stopPropagation());
   const grip = document.querySelector('#chat-grip');
@@ -227,12 +317,13 @@ export function init(c) {
   });
   try { ctx.Net?.onChat?.(m => { if (!G().char || (m.zone != null && m.zone !== zoneKey()) || m.chan === 'party' || m.chan === 'whisper' || m.chan === 'syndicate' || S()?.ignores(m.id)) return;
     const h = G().hero, near = m.chan === 'say' || m.chan === 'emote'; if (near && h && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.hypot(m.x - h.x, m.z - h.z) > NEAR) return;
-    if (m.chan === 'say' && m.id) { if (heard.size > 60) heard.clear(); heard.set(m.id, { text: short(String(m.text || '')), until: performance.now() + 4500 }); } const from = String(m.from || 'Someone').slice(0, 20), text = String(m.text || '').slice(0, 200); if (m.chan === 'emote') line(`${from} ${text}`, 'emote'); else line(`[${CHAN[m.chan]?.label || 'Say'}] ${from}: ${text}`, CHAN[m.chan]?.kind || 'say'); }); } catch { }
+    if (m.chan === 'say' && m.id) { if (heard.size > 60) heard.clear(); heard.set(m.id, { text: short(String(m.text || '')), until: performance.now() + 4500 }); } const from = String(m.from || 'Someone').slice(0, 20), text = String(m.text || '').slice(0, 200); if (m.chan === 'emote') { line(`${from} ${text}`, 'emote'); const act = gestureOf(text); if (act) ctx.gesture?.(m.id, act); } else line(`[${CHAN[m.chan]?.label || 'Say'}] ${from}: ${text}`, CHAN[m.chan]?.kind || 'say'); }); } catch { }
 }
 
 // Draw the scrollback. Called from the HUD tick; only touches the DOM when the log changed.
 const NAME = /^(\[(?:Say|Party|Syndicate|Zone|Trade|Whisper|To)\] )([^:]{1,24})(:)/;
 export function render(log) {
+  if (away?.kind === 'afk' && G().hero?.moving && !ctx.follow?.on) back();
   if (!logEl) logEl = document.querySelector('#log');
   if (!logEl) return;
   const only = box?.dataset.f === 'chat';

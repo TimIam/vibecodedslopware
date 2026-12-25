@@ -467,30 +467,30 @@ in js/story.js):
 
 | Level | XP to next | XP per same-level kill | Kills to level | One-off quests | Quest XP on offer |
 |---|---|---|---|---|---|
-| 1 | 150 | 15 | 10 | 5 | 15 |
-| 2 | 280 | 20 | 14 | 5 | 30 |
-| 3 | 450 | 25 | 18 | 8 | 66 |
-| 4 | 690 | 30 | 23 | 5 | 70 |
-| 5 | 980 | 35 | 28 | 12 | 335 |
-| 6 | 1320 | 40 | 33 | 7 | 170 |
-| 7 | 1710 | 45 | 38 | 9 | 274 |
-| 8 | 2150 | 50 | 43 | 6 | 258 |
-| 9 | 2640 | 55 | 48 | 10 | 795 |
-| 10 | 3240 | 60 | 54 | 7 | 439 |
-| 11 | 3900 | 65 | 60 | 6 | 468 |
-| 12 | 4620 | 70 | 66 | 8 | 1201 |
-| 13 | 5400 | 75 | 72 | 4 | 432 |
-| 14 | 6320 | 80 | 79 | 4 | 631 |
-| 15 | 7310 | 85 | 86 | 4 | 730 |
-| 16 | 8370 | 90 | 93 | 4 | 836 |
-| 17 | 9500 | 95 | 100 | 6 | 1330 |
-| 18 | 10700 | 100 | 107 | 4 | 856 |
-| 19 | 11970 | 105 | 114 | 5 | 1675 |
-| 20 | 13420 | 110 | 122 | 4 | 1072 |
-| 21 | 14950 | 115 | 130 | 5 | 2392 |
-| 22 | 16560 | 120 | 138 | 4 | 1324 |
-| 23 | 18250 | 125 | 146 | 5 | 2190 |
-| 24 | 20150 | 130 | 155 | 3 | 1612 |
+| 1 | 150 | 18 | 9 | 5 | 60 |
+| 2 | 280 | 24 | 12 | 5 | 110 |
+| 3 | 450 | 30 | 15 | 8 | 276 |
+| 4 | 690 | 36 | 20 | 5 | 275 |
+| 5 | 980 | 42 | 24 | 12 | 1231 |
+| 6 | 1320 | 48 | 28 | 7 | 714 |
+| 7 | 1710 | 54 | 32 | 9 | 1165 |
+| 8 | 2150 | 60 | 36 | 6 | 1032 |
+| 9 | 2640 | 66 | 40 | 10 | 2905 |
+| 10 | 3240 | 72 | 45 | 7 | 1781 |
+| 11 | 3900 | 78 | 50 | 6 | 1872 |
+| 12 | 4620 | 84 | 55 | 8 | 4345 |
+| 13 | 5400 | 90 | 60 | 4 | 1728 |
+| 14 | 6320 | 96 | 66 | 4 | 2403 |
+| 15 | 7310 | 102 | 72 | 4 | 2778 |
+| 16 | 8370 | 108 | 78 | 4 | 3182 |
+| 17 | 9500 | 114 | 84 | 6 | 5130 |
+| 18 | 10700 | 120 | 90 | 4 | 3424 |
+| 19 | 11970 | 126 | 95 | 5 | 6226 |
+| 20 | 13420 | 132 | 102 | 4 | 4296 |
+| 21 | 14950 | 138 | 109 | 5 | 8671 |
+| 22 | 16560 | 144 | 115 | 4 | 5300 |
+| 23 | 18250 | 150 | 122 | 5 | 8395 |
+| 24 | 20150 | 156 | 130 | 3 | 6045 |
 
 **Kills to level, by band** (same-level normal kills, solo): levels 1-5: 93 kills; 6-10: 216; 11-15: 363;
 16-20: 536; 21-25: 569. About 1,780 kills from 1 to 25, roughly 15 hours at 30 s a kill, less in groups and
@@ -500,10 +500,11 @@ dungeons. Total XP from 1 to 25: 165,030.
 
 | | Quest XP | Share of 1-25 |
 |---|---|---|
-| Every one-off quest in the world (upper bound; nobody does them all) | 19,201 | 11.6% |
-| One race's path: its home quests + all neutral-zone quests + its js/story.js questlines | | 11.1% (Brassborn 12.1%) |
+| Every one-off quest in the world (upper bound; nobody does them all) | 73,344 | 44% |
+| One race's path: its home quests + all neutral-zone quests + its js/story.js questlines | | about 34% (Brassborn 38%) |
 
-That's well under the 20% cap; the other ~89% comes from kills.
+World quests pay a percent of the level the player is in (`QUEST_XP_PCT`), fading once outgrown (`QUEST_FADE`), so the
+table is for a player of the quest's own level. Before the 20% XP bonus. Killing is still about two thirds of the way.
 
 ## Gathering and goods
 

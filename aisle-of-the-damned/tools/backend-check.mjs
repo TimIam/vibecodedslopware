@@ -27,6 +27,7 @@
 // 12. Fishing and Cooking (tools/backend-fishing.mjs): the data against items.js, catch_fish, cooking, dishes, and what a cheater would try, on PGlite.
 // 13. Town merchants (tools/backend-market.mjs): every offer of every counter bought once, and what must be refused, on PGlite.
 // 14. Playing together (tools/backend-social.mjs): groups, private chat, friends, syndicates and what a cheater would try, on PGlite.
+// 15. Buying back (tools/backend-buyback.mjs): what was sold to a shopkeeper comes back whole, and what a cheater would try, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -52,6 +53,8 @@ import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
+import { checkBuyBack } from './backend-buyback.mjs';
+import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
 
@@ -145,8 +148,8 @@ eq(current(sql2), await generate(), 'generated seed block is current (run tools/
   const row = rows.find(r => r.id === wq.id);
   eq([row.gold, row.reward_goods, row.repeat], [wq.rewards.gold, wq.rewards.goods, 'once'], `world quest ${wq.id} row carries its gold and goods`);
   ok(rows.filter(r => r.repeat !== 'once').every(r => r.xp_pct === 0 && r.xp === 0), 'repeatable and daily work pays no XP');
-  ok(WQ.QUESTS.filter(q => !q.repeatable && !q.daily).every(q => { const r = rows.find(x => x.id === q.id); return r.xp === q.rewards.xp && r.xp_pct === 0 && r.xp > 0 && r.xp <= 0.05 * WQ.xpToLevel(Math.min(q.level, WQ.MAX_LEVEL - 1)); }),
-    'world quests pay their own world.js XP, a small share of a level');
+  ok(WQ.QUESTS.filter(q => !q.repeatable && !q.daily).every(q => { const r = rows.find(x => x.id === q.id); return r.xp === 0 && r.xp_pct === q.rewards.xpPct && r.xp_pct >= 5 && r.xp_pct <= 15; }),
+    'world quests pay a percent of the player\'s level');
   ok(rows.filter(r => S.ALL_QUESTLINES.some(l => l.id === r.id)).every(r => r.xp === 0 && r.xp_pct <= 10), 'story questlines pay a percent of the level (at most 10)');
   // levels, stacks, reward names and legendaries are the modules' own numbers
   const cfg = k => { const m = seedBlock.match(new RegExp(`\\('${k}', '([^']*)'::jsonb\\)`)); return m ? JSON.parse(m[1]) : undefined; };
@@ -723,7 +726,7 @@ else {
     eq((await as(U[0], `select aotd.accept_quest($1, $2)`, [A, wq.id])).state, 'active', `pg: world quest ${wq.id} accepted`);
     await db.exec(`update aotd.quest_progress set accepted_at = now() - interval '1 hour'`);
     const t = await as(U[0], `select aotd.turn_in_quest($1, $2)`, [A, wq.id]);
-    eq([t.gold, t.goods, t.xp], [wq.rewards.gold, wq.rewards.goods, wq.rewards.xp], 'pg: world quest pays its world.js gold and XP and lists its goods');
+    eq([t.gold, t.goods, t.xp > 0], [wq.rewards.gold, wq.rewards.goods, true], 'pg: world quest pays its world.js gold and lists its goods');     // its XP today: tools/backend-xp.mjs
     for (const [id, n] of wq.rewards.goods) eq(Number(await one(`select coalesce(sum(qty), 0) from aotd.items where owner_id = $1 and def_id = $2 and container = 'bag'`, [A, id])), n, `pg: the quest's ${id} are in the bag`);
     eq((await as(U[0], `select aotd.accept_quest($1, $2)`, [A, WQ.QUESTS.find(q => q.daily).id])).code, 'PT409', 'pg: dailies need level 25');
   }
@@ -922,6 +925,14 @@ else {
   console.log(`town merchants: ${pass + failed - before} checks${PGlite ? "" : " (static only: no PGlite)"}`);
 }
 
+// ---- 15. buying back what was sold (tools/backend-buyback.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkBuyBack({ ok, eq, PGlite });
+  console.log(`buying back: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+await checkDestroy({ ok, eq, PGlite });
 await checkCharacters({ ok, eq, PGlite });
 await checkSocial({ ok, eq, PGlite });
 console.log(`${pass} passed, ${failed} failed`);

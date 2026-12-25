@@ -13,6 +13,7 @@ export * as Map from './ui-map.js';
 export * as Settings from './ui-settings.js';
 export * as Gfx from './ui-gfx.js';
 export * as Pet from './ui-pet.js';
+export * as Compare from './ui-compare.js';   // gear beside what you wear
 export { Loading } from './ui-settings.js';
 // round 3: the front end and game menu, the opening, the handbook tips, toasts and the level-up card, key
 // bindings, number formatting, and an event bus other systems can listen on (UI.on('click' | 'open' | 'close' ...))
@@ -200,33 +201,6 @@ export function showTip(ev, lines, o) { const t = tipEl(); if (!t) return; t.inn
 export function moveTip(ev) { const t = tipEl(); if (t) { tipAt = ev; placeTip(t, ev); } }
 export function refreshTip(lines, o) { const t = tipEl(); if (!t || t.classList.contains('hidden')) return; const h = receipt(lines, o); if (t._rh !== h) { t._rh = h; t.innerHTML = h; if (tipAt) placeTip(t, tipAt); } }
 export function hideTip() { tipEl()?.classList.add('hidden'); }
-
-// ---------------------------------------------------------------- comparing gear with what you wear
-// What you wear in the places a piece could go. fits: the slots this class can put it in (items.js fitsSlots).
-// It goes where a double-click puts it (game.js G.equip): the first empty place, else the first. off: comes off when
-// it goes on, which for a two-handed weapon is the off hand as well. null: it is on already, or it is not for you.
-export function wornFor(it, equip = {}, fits = []) {
-  if (!it || it.type !== 'gear' || !fits.length) return null;
-  if (Object.values(equip).some(w => w && (w === it || (w.uid && w.uid === it.uid)))) return null;
-  const to = fits.find(s => !equip[s]) || fits[0], both = to === 'main_hand' && it.hands === 2;
-  const seen = both ? ['main_hand', 'off_hand'] : fits;
-  return seen.filter(s => equip[s]).map(s => ({ slot: s, item: equip[s], off: both || s === to }));
-}
-// Extra tooltip lines for it: the change in every number if you put it on. names: stat id -> label.
-export function compareLines(it, worn, names = {}) {
-  if (!worn) return [];
-  const off = worn.filter(w => w.off).map(w => w.item), out = [{ rule: true }];
-  if (!off.length) { out.push({ text: 'Nothing in that slot: all of it is a gain.', cls: 'ok' }); return out; }
-  out.push({ text: `If you swap out ${off.map(w => w.name).join(' and ')}:`, cls: 'fine' });
-  const d = [], sum = f => off.reduce((n, w) => n + (f(w) || 0), 0);
-  const num = (label, a, b, digits = 0) => { const v = +(a - b).toFixed(digits); if (v) d.push([label, v]); };
-  num('Armor', it.armor || 0, sum(w => w.armor));
-  num('Damage per second', it.dps || 0, sum(w => w.dps), 1);
-  for (const k of new Set([it, ...off].flatMap(w => Object.keys(w.stats || {})))) num(names[k] || k, it.stats?.[k] || 0, sum(w => w.stats?.[k]));
-  if (!d.length) out.push({ text: 'No change.', cls: 'fine' });
-  for (const [label, v] of d) out.push({ row: [label, (v > 0 ? '+' : '') + v], cls: v > 0 ? 'up' : 'down' });
-  return out;
-}
 
 // ---------------------------------------------------------------- small pieces of markup
 export const kbd = k => `<kbd>${esc(k)}</kbd>`;
