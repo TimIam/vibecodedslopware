@@ -10,6 +10,7 @@ const cls = arg.cls || 'butcher', race = arg.race || 'hearthfolk', zone = arg.zo
 const T = await open({ size: arg.size || '1280x720', cls, race, gfx: arg.gfx || null });
 const save = async (name, clip) => { const url = await T.p.evaluate(({ clip }) => { const A = window.__ad; A.renderer.getContext().finish(); return window.__shot || null; }, { clip }); void url; await T.p.screenshot({ path: path.join(out, name + '.png'), clip }); console.log('shot', path.join(out, name + '.png')); };
 await T.go(zone); if (!arg.hud) await T.p.addStyleTag({ content: 'body > *:not(canvas):not(#labels):not(#sheet) { display: none !important }' });
+await T.p.evaluate(() => { window.requestAnimationFrame = () => 0; });      // the page's own loop stands still, or it treads water while the picture is taken
 const info = await T.p.evaluate(() => {
   const A = window.__ad, G = A.G, w = G.zone.water; let best = null; const score = (d, m) => -Math.abs(d - 4) - Math.hypot(m[0], m[1]) * 0.01;
   for (const r of w.rivers) for (let i = 1; i + 1 < r.pts.length; i++) { const p = r.pts[i], q = r.pts[i + 1], d = Math.hypot(q[0] - p[0], q[1] - p[1]), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], far = (w.bridges || []).every(b => Math.hypot(b.x - m[0], b.z - m[1]) > 14), dep = w.depth(m[0], m[1]); if (far && dep > 1.8 && (!best || score(dep, m) > score(best.dep, best.p))) best = { p: m, dir: Math.atan2(q[0] - p[0], q[1] - p[1]), dep, d }; }
@@ -29,23 +30,25 @@ const info = await T.p.evaluate(() => {
 console.log(JSON.stringify(info));
 const run = (n, o) => T.p.evaluate(({ n, o }) => { if (o?.js) (0, eval)(o.js); return window.__run(n, o); }, { n, o });
 const cam = (m, yaw, pitch) => T.p.evaluate(({ m, yaw, pitch, phase }) => { const A = window.__ad; A.camMode(m, yaw, pitch); A.env.setClock?.(phase); }, { m, yaw, pitch, phase });
-const back = () => T.p.evaluate(b => { const s = window.__swim; s.x = b.p[0] - Math.sin(b.dir) * 5; s.z = b.p[1] - Math.cos(b.dir) * 5; s.dir = b.dir; s.v = 0; s.each = null; window.__ad.G.hero.dead = false; window.__ad.G.hero.casting = null; }, info);
-const V = { classic: () => cam('classic'), third: () => cam('third', info.dir, 0.3), first: () => cam('first', info.dir, 0.05), side: () => cam('third', info.dir + 1.5, 0.12), front: () => cam('third', info.dir + 2.6, 0.2) };
+const back = () => T.p.evaluate(b => { const s = window.__swim; s.x = b.p[0] - Math.sin(b.dir) * 5; s.z = b.p[1] - Math.cos(b.dir) * 5; s.dir = b.dir; s.v = 0; s.each = null; window.__ad.G.hero.dead = false; window.__ad.G.hero.casting = null; window.__ad.heroObj().userData.char.force = null; }, info);
+const V = { classic: () => cam('classic'), third: () => cam('third', info.dir + Math.PI, 0.3), first: () => cam('first', info.dir + Math.PI, 0.05), side: () => cam('third', info.dir + 1.5, 0.12), front: () => cam('third', info.dir - 0.5, 0.2) };
 const DO = {
   crawl: async () => { await run(90, { v: 3.6 }); }, tread: async () => { await run(100, { v: 0 }); },
   fight: async () => { await run(60, { v: 0 }); await T.p.evaluate(() => { const h = window.__ad.heroObj().userData.char; h.startAttack(h.style.attack); }); await run(+(arg.at || 13)); },
-  cast: async () => { await run(50, { v: 0 }); await T.p.evaluate(() => { window.__ad.G.hero.casting = { t: 0, dur: 3, ab: { id: 'x' } }; }); await run(40); },
+  cast: async () => { await run(50, { v: 0 }); await T.p.evaluate(() => { const h = window.__ad.heroObj().userData.char; h.force = { cast: true }; }); await run(40); },
+  pet: async () => { await run(60, { v: 3 }); },
   dead: async () => { await run(40, { v: 0 }); await T.p.evaluate(() => { window.__ad.G.hero.dead = true; }); await run(130); },
 };
 const name = `${cls}-${race}`;
+if (arg.pet) console.log('pet', JSON.stringify(await T.p.evaluate(async () => { const { G } = window.__ad, F = await import('/aisle-of-the-damned/js/combat.js'); const h = G.hero; h.resource && (h.resource.value = h.resource.max); const o = F.useAbility(G.world, h, 'call_the_cart'); for (let i = 0; i < 200 && !G.pet(); i++) G.step(1 / 60); return { o, pet: G.pet()?.model || null }; })));
 if (arg.sheet) {
   const [W, H] = [440, 330];
   for (const view of (typeof arg.sheet === 'string' ? arg.sheet : 'side,classic').split(',')) {
     await V[view](); await back(); await run(100, { v: 3.6 });
     await T.p.evaluate(({ W, H }) => { const c = document.createElement('canvas'); c.width = W * 4; c.height = H * 3; c.id = 'sheet'; c.style.cssText = 'position:fixed;left:0;top:0;z-index:99999'; document.body.appendChild(c); }, { W, H });
     for (let i = 0; i < 12; i++) await T.p.evaluate(async ({ i, W, H, view }) => {
-      const A = window.__ad, c = A.heroObj().userData.char; c.force = { stroke: 4 + i / 12 }; await window.__run(2, { v: 3.6 }); 
-      const src = A.renderer.domElement, x = document.getElementById('sheet').getContext('2d'), k = view === 'classic' ? 0.42 : 0.62, w = src.width * k, h = w * H / W; A.render(1e-4);
+      const A = window.__ad, c = A.heroObj().userData.char; c.force = { stroke: 4 + i / 12, swimW: 1, crawl: 1, speed: 3.6 }; await window.__run(i ? 5 : 30, { v: 3.6 }); 
+      const src = A.renderer.domElement, x = document.getElementById('sheet').getContext('2d'), k = view === 'classic' ? 0.26 : 0.36, w = src.width * k, h = w * H / W; A.render(1e-4);
       x.drawImage(src, (src.width - w) / 2, (src.height - h) / 2 + (view === 'classic' ? 0 : src.height * 0.06), w, h, (i % 4) * W, Math.floor(i / 4) * H, W, H); x.fillStyle = '#fff'; x.font = '16px sans-serif'; x.fillText(`${i + 1}`, (i % 4) * W + 8, Math.floor(i / 4) * H + 20);
     }, { i, W, H, view });
     const url = await T.p.evaluate(() => { const c = document.getElementById('sheet'), u = c.toDataURL('image/png'); c.remove(); window.__ad.heroObj().userData.char.force = null; return u; });

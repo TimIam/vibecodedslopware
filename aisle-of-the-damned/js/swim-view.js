@@ -45,8 +45,8 @@ void main(){
     a = smoothstep(0.80, 0.90, d) * smoothstep(1.0, 0.92, d) + 0.4 * smoothstep(0.54, 0.62, d) * smoothstep(0.72, 0.64, d);
     a *= 0.55 + 0.6 * n(vec2(an * 1.7 + 40.0, vSeed * 5.0 + vT));
   } else if (vKind < 1.5) {               // a crest: a soft line, sharp in front, running out at both ends
-    float bend = vUv.y - 0.25 * vUv.x * vUv.x, end = 1.0 - vUv.x * vUv.x;
-    a = smoothstep(0.55, 0.12, bend) * smoothstep(-0.9, 0.12, bend) * end * end * (0.55 + 0.6 * n(vec2(vUv.x * 3.0 + vSeed * 30.0, vUv.y * 2.0)));
+    float bend = (vSeed < 0.0 ? 1.0 : -1.0) * vUv.y, end = 1.0 - vUv.x * vUv.x;
+    a = smoothstep(0.7, 0.2, bend) * smoothstep(-0.95, 0.2, bend) * end * end * (0.4 + 0.45 * n(vec2(vUv.x * 3.0 + vSeed * 30.0, vUv.y * 2.0)));
   } else if (vKind < 2.5) {               // a patch of foam that breaks up into bubbles
     float q = n(vUv * 3.4 + vSeed * 40.0) * 0.6 + n(vUv * 8.0 - vSeed * 17.0) * 0.4;
     a = smoothstep(1.0, 0.25, r) * smoothstep(0.26 + 0.5 * vT, 0.62 + 0.4 * vT, q);
@@ -121,6 +121,7 @@ export const surfaceOf = (o, y) => { const s = o?.userData.swim; return s ? s.to
 const live = new Set();
 // how far below the usual ground a mark on the ground here has to lie: on the water, if somebody is in it here
 export function dip(x, z) { for (const s of live) if (s.W > 0.3 && (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + 2.2) ** 2) return WATER_Y * s.W; return 0; }
+export function inWater(x, z) { for (const s of live) if ((s.W > 0 || s.wet > 0.15) && (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + 1) ** 2) return true; return false; }
 // a swimmer's height over the usual ground, for effects that aim at a body: what of it is out of the water
 export const swimTall = (o, h) => { const s = o?.userData.swim; return s && s.top != null ? h + (Math.max(0.12, s.top) - h) * s.W : h; };
 export function createSwimView({ scene, env, G, objOf, sound = null }) {
@@ -174,10 +175,12 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
     if (near) stir(s, o, c, size, dt); else s.step = 0;
     if (!wet && !on && s.W <= 0 && s.base === 0 && s.drip <= 0) { o.position.y = 0; delete u.swim; live.delete(s); }
   }
-  const crest = (s, side, size, a) => {      // one side of the V: a short line leaning back from the bow, sliding outward
-    const fx = Math.sin(s.dir), fz = Math.cos(s.dir), lx = fz * side, lz = -fx * side, w = s.r * 0.7;
-    const i = pool.add(CREST, s.x + fx * s.r * 0.3 + lx * w, W, s.z + fz * s.r * 0.3 + lz * w, s.dir - side * 1.15 + Math.PI, 0.62 * size, 1.5 * size, 0.16 * size, 0.42 * size, 1.55, a);
-    const out = 0.34 * Math.min(s.v, 4) * 0.62; F.vx[i] = lx * out + fx * 0.25; F.vz[i] = lz * out + fz * 0.25;
+  // One side of the V: a long soft line lying along the arm of the wake, sliding outward. Each overlaps the next, so they
+  // read as one line that bends when the swimmer turns.
+  const crest = (s, side, size, a) => {
+    const fx = Math.sin(s.dir), fz = Math.cos(s.dir), lx = fz * side, lz = -fx * side, w = s.r * 0.62, out = clamp(s.v * 0.3, 0.35, 1.1), k = out / Math.max(1, s.v) * 1.25;
+    const ax = -fx + lx * k, az = -fz + lz * k, i = pool.add(CREST, s.x + fx * s.r * 0.2 + lx * w, W, s.z + fz * s.r * 0.2 + lz * w, Math.atan2(-az, ax), 0.75 * size, 1.9 * size, 0.13 * size, 0.42 * size, 1.7, a);
+    F.vx[i] = lx * out; F.vz[i] = lz * out; F.seed[i] = side > 0 ? F.seed[i] : -F.seed[i] - 0.001;      // (its sharp edge is the outer one)
   };
   function stir(s, o, c, size, dt) {
     const { x, z } = s;
@@ -189,7 +192,7 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
           if (few > 0.5 || Math.random() < 0.5) { const b = s.r * 2.1; pool.add(FOAM, x - Math.sin(s.dir) * b + rnd(-0.1, 0.1), W - 0.005, z - Math.cos(s.dir) * b + rnd(-0.1, 0.1), rnd(0, 6.28), 0.35 * size, 1.05 * size, 0.35 * size, 1.05 * size, 1.5, 0.6); }
         }
         s.still = 0.3;
-      } else if ((s.still -= dt) <= 0) { s.still = rnd(0.75, 1.05) / Math.max(0.5, few); ring(x + rnd(-0.06, 0.06), z + rnd(-0.06, 0.06), s.r * 0.75, s.r * 2.7, 1.9, 0.5); }
+      } else if ((s.still -= dt) <= 0) { s.still = rnd(0.75, 1.05) / Math.max(0.5, few); ring(x + rnd(-0.06, 0.06), z + rnd(-0.06, 0.06), s.r * 0.95, s.r * 3.1, 2.1, 0.45); }
       // a hand going in, feet at the surface
       const S = c?.sw;
       if (S && S.C * (1 - S.F) > 0.5 && !s.dead) {

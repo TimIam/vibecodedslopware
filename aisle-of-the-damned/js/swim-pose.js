@@ -60,7 +60,7 @@ export function feel(c, dt, water, dead, still) {
   if (f?.stroke != null) s.ph = f.stroke; else s.ph += dt * s.rate;
   s.turn += (clamp(c.yawV * 0.35, -0.6, 0.6) - s.turn) * Math.min(1, dt * 5);
   if (f?.swimW != null) { s.W = f.swimW; s.C = f.crawl ?? s.C; s.F = f.fight ?? 0; }
-  s.stowW = clamp(s.stowW + ((on && !dead && s.F < 0.5) ? dt / 0.28 : -dt / 0.14), 0, 1);
+  s.stowW = clamp(s.stowW + ((on && s.F < 0.5) ? dt / 0.28 : -dt / 0.14), 0, 1);
   if (f?.swimW != null) s.stowW = s.W * (1 - s.F);
   s.drip = s.W > 0.5 ? 1 : Math.max(0, s.drip - dt / 3);
   if (s.W <= 0 && s.D < 0.004 && !(wet > 0) && s.stowW <= 0 && s.drip <= 0) { unstow(c); s.wet = 0; c.sw = null; return null; }
@@ -90,7 +90,7 @@ export function body(c, P) {
   add(B.head, -(lean * 0.45 + 4) * up - 27 * C, 0, -(roll * 0.75) * C + breathe * 52 * C);
   // the hips: under the shoulders when upright, brought up level behind them for the crawl, the body's middle on the spot
   const flat = s.line - 0.075 * k * Math.sqrt(c.weight) - c.hipRest.z;
-  P[DZ] += W * (up * (bob + 0.12 * k * F - 0.1 * k * go + breath * 0.008) + C * (flat + Math.sin(a * 2 + 0.6) * 0.012));
+  P[DZ] += W * (up * (bob + 0.21 * k * F - 0.1 * k * go * (1 - F) + breath * 0.008) + C * (flat + Math.sin(a * 2 + 0.6) * 0.012));
   P[DY] += W * (C * s.torso * 0.72 + up * lean * D2R * s.torso * 0.8);
   // --- the legs are only ever swimming: an eggbeater under an upright body, a flutter behind a level one
   const kick = s.ph * TAU * 3, kf = t * 5.2;
@@ -166,8 +166,8 @@ function sideOf(mesh, c) {      // which hand is this mesh skinned to?
 }
 function restOf(c, side, hold, slot) {      // where it hangs, in the chest's frame: _pb, _qb
   const sg = side === 'R' ? 1 : -1, h = c.h, back = (0.155 + 0.05 * clamp(c.weight - 1, 0, 0.6)) * h;
-  if (hold === 'shield' || hold === 'clipboard' || hold === 'basket') { _pb.set(0, back + 0.05 * h, 0.13 * h); _qb.setFromRotationMatrix(_m.makeBasis(_x.set(-1, 0, 0), _y.set(0, 0, -1), _z.set(0, -1, 0))); return; }
-  const long = hold === 'staff' || hold === 'shoulder' || hold === 'bow' || hold === 'lute', small = !long && hold !== 'weapon';
+  if (hold === 'shield' || hold === 'clipboard' || hold === 'basket') { _pb.set(0, back + 0.01 * h, 0.07 * h); _qb.setFromRotationMatrix(_m.makeBasis(_x.set(-1, 0, 0), _y.set(0, 0, -1), _z.set(0, -1, 0))); return; }
+  const long = hold === 'staff' || hold === 'bow' || hold === 'lute', small = !long && hold !== 'weapon' && hold !== 'shoulder';
   _d.set(sg * (long ? 0.5 : small ? 0.12 : 0.42), 0, long ? 0.87 : -0.9).normalize();      // the way its length goes; its flat side on the back
   _pb.set(-sg * (long ? 0.06 : small ? 0.13 : 0.17) * h, back + (long ? 0.03 : 0.0) * h, (long ? -0.02 : small ? 0.1 : 0.3) * h);
   if (long) _d.x *= -1;
