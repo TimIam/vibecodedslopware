@@ -6,6 +6,12 @@
 //                           clutter,               [{ name, x, z, rot, s, r }]  r: how much room it takes
 //                           free(x, z, rad),       clear of all of the above, of the roads, camps, houses and water
 //                           vital }                clear of whoever and whatever has to be seen
+//   wallsOf(zone)     ->  everything a body cannot walk through, for js/nav.js: the zone's own blockers (the server knows
+//                         those: tools/gen-field-terrain.mjs), then solidsOf(zone): trunks, dressing and loose carts, which only
+//                         the client knows. It is the stricter of the two, so whatever way it allows, the server does too.
+//
+// What a wall carries: thin (it stops a body, never a look, a shot or a charge's aim: a trunk is no cover, as before),
+// up and lift when it may be jumped onto (js/perch.js). Sizes are measured on the models: js/solid-data.js.
 //
 // Man-made things belong to a place (RULES): hives stand by a farm or an orchard, wood by a house, a camp or a mill, a
 // trough by a farm, the hub or the herd that drinks from it. A few more stand out in the wilds where somebody would have
@@ -14,6 +20,7 @@
 import { THEMES } from './scenery-themes.js';
 import { rng, hashStr } from './rng.js';
 import { fbm } from './noise.js';
+import { SOLID } from './solid-data.js';
 import { PLAZA_R, CAPITAL_R, CHUNK } from './scale.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -92,8 +99,9 @@ export const RULES = {
 const WILD_DEFAULT = { wild: 40, near: 'open', apart: 75 };
 export const HERD = /^(chicken|crab|gull|snail)$/;
 // how much room each takes
+const SOLID_DRESSING = name => !HERD.test(name) && !/^(ox|spore_pod|bedroll)$/.test(name);      // animals, plants and a blanket on the ground stop nobody
 const ROOM = { billboard: 2.5, fallen_tree: 2.4, tusk_arch: 2.6, scaffold: 2.2, wagon_wreck: 2, rowboat: 2, ribcage: 2, obelisk: 1.6, beehive: 0.95, wheat_sheaf: 0.75 };
-const roomOf = name => ROOM[name] || (HERD.test(name) ? 0.55 : 1.25);
+const roomOf = name => { const d = SOLID[name], ext = d && SOLID_DRESSING(name) ? Math.max(d.r || 0, Math.abs(d.x || 0) + (d.hw || 0), Math.abs(d.z || 0) + (d.hd || 0)) * 1.09 + 0.3 : 0; return name === 'beehive' || name === 'wheat_sheaf' ? ROOM[name] : Math.max(ROOM[name] || (HERD.test(name) ? 0.55 : 1.25), ext); };
 
 const PLANS = new WeakMap();
 /** people: everybody who stands about in the zone (game.js standingIn), the same list from every caller: nothing here grows into one. */
@@ -125,7 +133,7 @@ function plan(Zn, people) {
   // is dropped), each with its own random look
   (Zn.decor || []).forEach((d, i) => {
     const q = rng(seed * 7 + 3 + i * 7919);
-    if (d.type === 'rock') { const name = q.pick(T.rocks), big = name === 'rock_l' ? 1.75 : name === 'rock_spire' ? 1.7 : 1.15; rocks.push({ name, x: d.x, z: d.z, rot: q() * 6.28, s: 1.1 * d.s / big * 1.15, v: [q(), q(), q()] }); free.add(d.x, d.z, 1.1 * d.s + 0.4); }
+    if (d.type === 'rock') { const name = q.pick(T.rocks), big = SOLID[name].r || (SOLID[name].hw + SOLID[name].hd) / 2; rocks.push({ name, x: d.x, z: d.z, rot: q() * 6.28, s: 1.1 * d.s / big, v: [q(), q(), q()] }); free.add(d.x, d.z, 1.1 * d.s + 0.4); }
     else { if (!free(d.x, d.z, 0.9) || !openView(d.x, d.z)) return; trees.push({ name: pickW(q, T.trees), x: d.x, z: d.z, rot: q() * 6.28, s: lerp(T.treeS[0], T.treeS[1], (d.s - 0.8) / 0.9), v: [q(), q(), q()] }); free.add(d.x, d.z, 0.9); }
   });
   for (let tx = Math.floor(-half / CHUNK); tx * CHUNK < half; tx++) for (let tz = Math.floor(-half / CHUNK); tz * CHUNK < half; tz++) moreTrees(G, { tx, tz, x0: tx * CHUNK, z0: tz * CHUNK }, trees);
@@ -203,4 +211,39 @@ function dressing({ Zn, T, half, seed, free, vital, openView, rows }, trees, roc
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- walls
+export const KNOLL = 0.12;                             // the ground swells this much under a rock, times its size (js/scenery.js draws it)
+const TRUNK = [0.28, 0.6];                              // a trunk is never thinner or thicker than this to a body, metres
+// what stands on legs with room to walk between them: [x, z, r] of each, in the model's own space
+const LEGS = { cty_mon_mosskin: [[0, 0, 0.4]], tusk_arch: [[-2, 0, 0.5], [2, 0, 0.5]], ruin_arch: [[-1.5, 0.3, 0.6], [1.6, 0.1, 0.6]], billboard: [[-1.45, -0.55, 0.25], [1.45, -0.55, 0.25]] };
+/** The walls of one model where it stands: trunks and round things are circles, long ones boxes. */
+export function wallsFor(name, x, z, rot = 0, s = 1) {
+  const d = SOLID[name], c = Math.cos(rot), n = Math.sin(rot), at = (lx, lz) => ({ x: x + (lx * c + lz * n) * s, z: z + (lz * c - lx * n) * s });
+  if (LEGS[name]) return LEGS[name].map(([lx, lz, r]) => ({ ...at(lx, lz), r: r * s, thin: true }));
+  if (!d) return [];
+  if (d.trunk) return [{ x, z, r: Math.min(TRUNK[1], Math.max(TRUNK[0], d.trunk * s)), thin: true, tree: true }];
+  const w = d.hw ? { ...at(d.x, d.z), hw: d.hw * s, hd: d.hd * s, rot, thin: true } : { x, z, r: d.r * s, thin: true };
+  return [climb(w, name, x, z, rot, s)];
+}
+const climb = (w, name, x, z, rot, s, y = 0) => { const d = SOLID[name]; if (d?.top) { w.up = d.up * s + y; w.lift = { name, x, z, rot, s, y }; } return w; };      // y: what it stands on
+
+const WALLS = new WeakMap();
+export function solidsOf(zone, people) { return wallsAll(zone, people).solids; }
+export function wallsOf(zone, people) { return wallsAll(zone, people).walls; }
+function wallsAll(zone, people) {
+  let q = WALLS.get(zone); if (q) return q;
+  const P = groundPlan(zone, people), solids = [], add = o => solids.push(...wallsFor(o.name, o.x, o.z, o.rot, o.s));
+  P.trees.forEach(add);
+  for (const c of P.clutter) if (SOLID_DRESSING(c.name)) add(c);
+  // the zone's props: the ones it left open (a loose trolley, an arch) get theirs here, the others get their upper side
+  const stood = new Map(); for (const p of [...P.rocks, ...zone.props]) stood.set(p.x + ',' + p.z, p);
+  const known = zone.blockers.map(b => { const p = stood.get(b.x + ',' + b.z); return p && SOLID[p.name]?.top ? climb({ ...b }, p.name, p.x, p.z, p.rot || 0, p.s || 1, p.v ? KNOLL * b.r / 1.1 : 0) : b; });
+  const shut = new Set(zone.blockers.map(b => b.x + ',' + b.z));
+  for (const p of zone.props) if (/^(shop_cart|ruin_arch)$/.test(p.name) && !shut.has(p.x + ',' + p.z)) add(p);
+  // a tree somebody can fell (zone.nodes, kind 'tree' or 'fruit') is as solid as any other
+  for (const n of zone.nodes) if (n.kind === 'tree' || n.kind === 'fruit') solids.push(...wallsFor(SOLID[n.model]?.trunk ? n.model : 'tree_oak', n.x, n.z, n.rot || 0, n.s || 1));
+  WALLS.set(zone, q = { solids, walls: [...known, ...solids] });
+  return q;
 }

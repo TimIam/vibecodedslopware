@@ -52,6 +52,18 @@ function ration(w) {
   return w._navN < PLAN_PER_TICK && w._navMs < PLAN_MS;
 }
 
+// Only a trunk in the way, with room beside it and open ground behind: one way point next to it, and no search. In a wood
+// that is nearly every time (js/solids.js marks trunks and dressing thin).
+function round(e, n, cs, tx, tz, d) {
+  const b = d > 1e-6 && cs.bump?.(e.x, e.z, tx, tz); if (!b || !b.thin || b.r == null) return false;
+  const ux = (tx - e.x) / d, uz = (tz - e.z) / d, off = b.r + 0.6, near = (b.x - e.x) * uz - (b.z - e.z) * ux > 0 ? -1 : 1;
+  for (const side of [near, -near]) {
+    const x = b.x + uz * side * off, z = b.z - ux * side * off, on = Math.min(2.5, Math.max(0, d - Math.hypot(x - e.x, z - e.z)));
+    if (cs(x, z) && cs.clearLine(e.x, e.z, x, z) && cs.clearLine(x, z, x + ux * on, z + uz * on)) { n.path = [[x, z]]; return true; }
+  }
+  return false;
+}
+
 function plan(w, e, n, cs, tx, tz, range) {
   const d = Math.hypot(tx - e.x, tz - e.z);
   n.forced = false;
@@ -64,6 +76,7 @@ function plan(w, e, n, cs, tx, tz, range) {
     n.path = null; n.gx = tx; n.gz = tz; n.next = w.t + REPLAN + 0.3 * jitter(e);
     return;
   }
+  if (round(e, n, cs, tx, tz, d)) { n.gx = tx; n.gz = tz; n.next = w.t + REPLAN + 0.3 * jitter(e); return; }
   if (!ration(w)) { n.next = w.t + 0.05 + 0.05 * jitter(e); return; }   // keep the old route, ask again in a few ticks
   const t0 = now();
   const p = pathTo(cs, e.x, e.z, tx, tz, range, cs._steerCache ||= navCache(60000), MAX_NODES);

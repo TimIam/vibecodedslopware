@@ -5,6 +5,7 @@ import { spawn, preload, heroFile, release, status as modelStatus } from './mode
 import { driveAnim, heavyStep } from './monanim.js';
 import { createGame, standingIn, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
 import { standing } from './clearance.js';
+import { topOf as rockTop } from './perch.js';
 import * as City from './city.js';
 import { TRADES } from './market.js';
 import { marketFigure } from './market-view.js';
@@ -42,7 +43,7 @@ import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
 import { directions } from './map-coast.js';
-import { dressCity, houseModel, cityFloor } from './scenery-city.js';
+import { dressCity, houseModel, cityFloor, cityWalls } from './scenery-city.js';
 import { createPortraits } from './ui-portraits.js';   // live unit-frame portraits (render-to-texture head shots)
 import * as Chars from './chars.js';        // the fight's events pose the characters (which skill, which blow)
 import * as Cave from './cave.js';
@@ -372,6 +373,7 @@ function headroom(x, z, move, speed = 5) {
 function syncJump(o, it, dt) {
   const U = o.userData, e = it.e, c = U.char; if (!c) return;
   if (e && e === G.hero) {
+    U.stand = G.perch.lift(G.hop);
     if (!G.hop.live) { U.hop = null; return; }
     if (U.hop?.n !== G.hop.n) { G.hop.high = headroom(e.x, e.z, e.moving ? e.move : null); U.hop = { n: G.hop.n, t: 0, high: G.hop.high }; }
     U.hop.t = G.hop.t + acc;                    // (between two steps of the game too)
@@ -385,6 +387,12 @@ function syncJump(o, it, dt) {
       const first = U.herd === undefined; U.herd = G.hop.n; U.herdT = !first && G.hop.live && !e.casting && e.autoTarget == null && Math.random() < 0.45 ? 0.12 + Math.random() * 0.4 : 0;
     }
     if (U.herdT > 0 && (U.herdT -= dt) <= 0 && e.alive && !U.hop) U.hop = { n: (herdN = herdN % 999 + 1), t: 0, high: headroom(it.x, it.z) };
+  }
+  // somebody else up on a rock: drawn on top of it
+  if (e !== G.hero && (it.o || e?.kind === 'rival') && G.world?.canStand?.within) {
+    const on = G.world.canStand.within(o.position.x, o.position.z), want = on.length ? rockTop(on, o.position.x, o.position.z) : 0, air = U.hop && Jump.inAir(U.hop.t);
+    U.stand = air ? Math.max(U.stand || 0, want - Jump.height(U.hop.t, U.hop.high)) : (U.stand || 0) + (want - (U.stand || 0)) * Math.min(1, dt * 12);
+    if (U.stand < 0.01) U.stand = 0;
   }
   // down again: a little dust
   const up = !!U.hop && Jump.inAir(U.hop.t); if (U.inAir && !up && U.hop && !(e?.stealthed) && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 30) FX.landed(it.x, it.z, (G.zone?.ponds || []).some(p => Math.hypot(it.x - p.x, it.z - p.z) < p.r * 0.9) && G.mode === 'field'); U.inAir = up;
@@ -539,7 +547,7 @@ let camFrame = null, camUp = 0;
 // dips with him as far as the head bob setting lets it. Somebody who asks for less motion gets none of it.
 function camLift(dt, ho, snap) {
   const hop = ho?.userData.hop, still = calmMq?.matches || !hop, first = inEyes();
-  const want = still ? 0 : first ? Jump.eyeSway(hop.t, hop.high) * Math.min(1, RIG.bob) : 0.36 * Jump.height(hop.t, hop.high);
+  const want = (ho?.userData.stand || 0) + (still ? 0 : first ? Jump.eyeSway(hop.t, hop.high) * Math.min(1, RIG.bob) : 0.36 * Jump.height(hop.t, hop.high));
   camUp = snap || first && hop ? want : camUp + (want - camUp) * (1 - Math.exp(-dt * 9)); return Math.abs(camUp) < 1e-4 ? camUp = 0 : camUp;
 }
 function camFollow(dt, snap) {
@@ -2220,6 +2228,7 @@ function render(dt, live = false) {
   syncEntities(dt);
   if (G.folk && (render.nightT = (render.nightT || 0) - dt) <= 0) { render.nightT = 1; G.folk.night = env.S?.dayNight || 0; }   // most townsfolk go in at night
   if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
+  { const c = G.mode === 'town' ? CITY : G.mode === 'field' ? G.zone?.cityLayout : null, walls = c && cityWalls(c); if (walls && G.world.furnished !== walls) { G.world.furnished = walls; G.furnish(walls); } }      // and so does everybody else
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
   SWIMV.sync(dt, G.world?.ents, G.others, id => objs.get('o' + id));
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture

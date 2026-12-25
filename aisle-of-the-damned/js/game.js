@@ -41,6 +41,8 @@ import { attachCorpseRun, retryable } from './corpse-run.js';
 import { attachCrossing } from './crossing.js';   // walking from one zone into the next
 import * as Corpse from './corpse.js';
 import { standing } from './clearance.js';
+import { wallsOf, solidsOf } from './solids.js';
+import { Perch } from './perch.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
 import { attachDungeonQuests } from './dungeon-quests-run.js';
@@ -103,16 +105,23 @@ export function marketFor(zone, canStand) {
   if (!zone) return buildMarket(null, CITY, townFree, townNpcs());
   return buildMarket(zone, zone.cityLayout, canStand || outdoorSurface(zone.blockers,zone.half,zone.half,{radius:.4,boxes:zone.boxes}), zone.npcs);
 }
-// What a body walks on in a field that keeps out of the water; and the same ground with the rivers and lakes open, for
-// whoever swims (js/swim.js).
-const fieldSurface = zone => outdoorSurface(zone.blockers, zone.half, zone.half, { radius: .4, boxes: [...zone.boxes, ...stableSolids(zone.id)], portals: zone.water?.bridges.map(bridgeEnds) });
-const openSurface = zone => outdoorSurface(zone.blockers.filter(b => !b.low), zone.half, zone.half, { radius: .4, boxes: [...zone.boxes.filter(b => !b.low), ...stableSolids(zone.id)] });
+// A field's ground with what the zone itself puts there (the server knows it as well), for who stands where; and what
+// bodies walk on: trees and dressing are in the way too (js/solids.js). more: a city's furniture, once it is there.
+// fieldSurface keeps out of the water; openSurface is the same with the rivers and lakes open, for whoever swims (js/swim.js).
+const boxesOf = zone => [...zone.boxes, ...stableSolids(zone.id)];
+const openGround = zone => outdoorSurface(zone.blockers, zone.half, zone.half, { radius: .4, boxes: boxesOf(zone), portals: zone.water?.bridges.map(bridgeEnds) });
+export const fieldSurface = (zone, more = []) => outdoorSurface([...wallsOf(zone, standingIn(zone)), ...more], zone.half, zone.half, { radius: .4, boxes: boxesOf(zone), portals: zone.water?.bridges.map(bridgeEnds) });
+const openSurface = (zone, more = []) => outdoorSurface([...wallsOf(zone, standingIn(zone)).filter(b => !b.low), ...more], zone.half, zone.half, { radius: .4, boxes: boxesOf(zone).filter(b => !b.low) });
+function layGround(w, zone, more) {
+  w.canStand = w.canWalk = fieldSurface(zone, more);   // boxes: a capital's city buildings and walls (zone.js)
+  if (zone.water) { w.canStand = openSurface(zone, more); w.swim = createSwim(zone, w.canStand, w.canWalk); }
+}
 // Everybody who stands somewhere in a field zone, or (null) in Brindlemarket, as [{ x, z, rot, trade }]: the scenery keeps
 // out of them (js/clearance.js). It can be asked before the zone is entered: the ground ahead is dressed early.
 const stood = new Map();
 export function standingIn(zone) {
   const key = zone?.id || 'town'; if (stood.has(key)) return stood.get(key);
-  const canStand = zone ? fieldSurface(zone) : townFree, npcs = zone ? zone.npcs : townNpcs();
+  const canStand = zone ? openGround(zone) : townFree, npcs = zone ? zone.npcs : townNpcs();
   const place = Folk.placeOfGame(zone ? 'field' : 'town', zone, CITY, npcs.map(n => [n.x, n.z]));
   const all = [...npcs, ...marketFor(zone, canStand), ...(place ? Folk.guardPosts(place) : []), ...stableGround(key), ...(zone ? [] : TOWN.spots.filter(s => !s.w && !/^(fountain|gate|cellar)$/.test(s.kind)))];
   stood.set(key, all);
@@ -373,7 +382,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     opts = G.share.door(mode, opts);                // out of a shared run, or into the one your group has open
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
-    G.hop.stop();
+    G.hop.stop(); G.perch.clear();
     // the pet comes through every door with you, except into a duel: there it waits outside, basket and all
     const pack = G.hero && G.world ? C.packPet(G.world, G.hero) : null;
     if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
@@ -395,8 +404,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
       G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
-      G.world.canStand = G.world.canWalk = fieldSurface(G.zone);   // boxes: a capital's city buildings and walls (zone.js)
-      if (G.zone.water) { G.world.canStand = openSurface(G.zone); G.world.swim = createSwim(G.zone, G.world.canStand, G.world.canWalk); }
+      layGround(G.world, G.zone);
+      [x, z] = roomNear(G.world.canStand, x, z);      // a save from before the trees were solid
       // camps stream in and out around the players (js/stream.js); a zone no bigger than SLEEP_R corner to corner spawns them all
       const camps = [...G.zone.camps];
       if (G.zone.twoRocks) {
@@ -503,7 +512,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       say(`Duel! ${bot.name} (${G.classes[botCls].name}) wants your stuff. PvP rules: base CC durations, the loser drops everything outside the protected slots.`, 'warn');
     }
     G.vendor = null;
-    G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canWalk || G.world.canStand) : G.visit?.crew || [];
+    G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone, mode === 'town' ? townFree : openGround(G.zone)) : G.visit?.crew || [];
     const h = spawnHero(x, z);
     if (mode === 'dungeon') G.dq.begin(G.inst);
     G.survey?.save();
@@ -2300,7 +2309,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (!quiet) refuse('Choose a monster for Door Chime.');
       return {ok:false, reason:'target'};
     }
-    const { clearLine } = G.world.canStand || {};
+    const line = G.world.canStand?.clearLine, clearLine = line && ((...a) => line(...a, G.perch.up ? G.perch.pass : null));      // up on a rock he charges over its edge
     const x = h.x, z = h.z;
     if (clearLine && ab.slip && tgt && F.dist(h, tgt) <= ab.range) {
       const spot = C.slipSpot(tgt, ab.slip);
@@ -2406,7 +2415,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
     if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, ...(G.haz?.carry(e, dx, dz) || [dx, dz]), 0.4); e.x = x; e.z = z; }
     else if (e === G.hero && G.world.canStand?.step) {
-      let [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
+      let [x, z] = G.perch.walk(G.world.canStand, e.x, e.z, dx, dz);
       if (e.deck) [x, z] = G.world.swim.rail(e, x, z);
       if (G.fieldStep?.(e, x, z) === false) return false;
       e.x = x; e.z = z;
@@ -2450,6 +2459,29 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
   // ---- jumping (js/jump.js): for the eye only. Nothing in the fight or the world asks how high he is.
   G.hop = new Hop(Math.floor(Math.random() * 900));
+  // ---- standing on rocks, crates and carts (js/perch.js). A PvP server checks every step against the zone's own
+  // blockers: there those stay walls, and only what the client alone knows can be climbed.
+  G.perch = new Perch();
+  function stepPerch(dt) {
+    const free = G.world.canStand, h = G.hero; if (!free?.within) return;
+    G.perch.fixed = G.char.ruleset === 'pvp' && Net.isOnline();
+    const to = G.perch.step(dt, G.hop, h.x, h.z, free);
+    if (to && G.fieldStep?.(h, ...to) !== false) [h.x, h.z] = to;
+    free.under = G.perch.up ? G.perch.on : null;
+  }
+  // The nearest spot a body fits, from (x, z) outwards.
+  function roomNear(free, x, z) {
+    if (!free || free(x, z)) return [x, z];
+    for (let r = 0.5; r <= 24; r += 0.5) for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (free(px, pz)) return [px, pz]; }
+    return [x, z];
+  }
+  /** What a city's dressing put down that is solid (js/main.js, once it is there), as walls. */
+  G.furnish = walls => {
+    const h = G.hero, w = G.world; if (!h || !walls.length || G.mode !== 'town' && G.mode !== 'field') return;
+    if (G.mode === 'town') w.canStand = outdoorSurface([...CITY.blockers, ...walls], ...CITY.half, 0.4, { boxes: [...CITY.boxes, ...stableSolids('town')] }); else layGround(w, G.zone, walls);
+    w.navCache = null;
+    if (!G.perch.up) [h.x, h.z] = roomNear(w.canStand, h.x, h.z);
+  };
   // null: he may. Otherwise why not ('' = nothing worth saying)
   function jumpBlock() {
     const h = G.hero, w = G.world;
@@ -2536,7 +2568,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
             if (!G.moveTo.path || (G.moveTo.repath -= dt) <= 0) { G.moveTo.path = findPath(G.floor, h.x, h.z, G.moveTo.x, G.moveTo.z); G.moveTo.repath = 0.4; }
             while (G.moveTo.path.length > 1 && Math.hypot(G.moveTo.path[0][0] - h.x, G.moveTo.path[0][1] - h.z) < 0.3) G.moveTo.path.shift();
             [wx, wz] = G.moveTo.path[0];
-          } else if (!G.floor && Wd.canStand && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
+          } else if (!G.floor && Wd.canStand && !G.perch.up && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
             const m = G.moveTo;
             if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = Wd.swim ? Wd.swim.route(h, m, m.range ?? 0.15) : pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
             if (m.path?.length) {
@@ -2586,6 +2618,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
       else if (G.target) h.autoTarget = G.mode === 'dungeon' && G.dq.heavy() ? null : G.fightTarget()?.id ?? null;      // both arms full: no swinging
     }
+    stepPerch(dt);
     stepFolk(dt, Wd, h);
     // PvP uses ordinary field movement and collision. Hold the local PvE
     // simulation so only server damage can resolve a live player fight.
@@ -2699,7 +2732,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.folkKey = key;
       const pl = key && Folk.placeOfGame(G.mode, G.zone, CITY, G.mode === 'town' ? townNpcs().map(n => [n.x, n.z]) : []);
       G.folk = pl ? Folk.createFolk(pl) : null; G.folkWho = pl && standing(standingIn(G.mode === 'field' ? G.zone : null));
-      G.folk?.avoid({ who: G.folkWho });      // main.js adds what the scenery put down, once it is there (js/scenery-city.js cityFloor)
+      if (G.folk && G.mode === 'field' && !pl.city) { const free = outdoorSurface(solidsOf(G.zone, standingIn(G.zone)).filter(w => Math.hypot(w.x, w.z) < 130), 1e5, 1e5, 0.3); G.folk.floor = { hit: (x, z) => !free(x, z) }; }
+      G.folk?.avoid({ things: G.folk.floor || null, who: G.folkWho });      // main.js adds what the scenery put down, once it is there (js/scenery-city.js cityFloor)
     }
     if (G.folk) G.folk.step(dt, { hero: h, ents: G.mode === 'field' ? Wd.ents : null, canStand: Wd.canWalk || Wd.canStand, strike: G.mode === 'field' && !G.pvp?.active ? guardStrike : null });
   }
