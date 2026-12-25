@@ -8,6 +8,7 @@ The MMO's persistent state lives in Supabase (Postgres + Auth + Realtime), in it
 | `supabase/migrations/20261218120000_aotd_mmo.sql` | Schema, rules, RPCs, RLS, realtime policies. **Applied and frozen**: never edited again (the check pins its hash) |
 | `supabase/migrations/20261220120000_aotd_mmo_fixes.sql` | The follow-up, run after it: world.js levels, items.js stack sizes and skill-ups, minted quest rewards, legendaries and unlocks, consumables, the Bag of Holding On, the Register of First Sale, item provenance, and the current generated seed |
 | `supabase/migrations/20261221210000_aotd_town_merchants.sql` | Town merchants: `market_stands` (where each counter stands), `market_goods` (every offer with its exact stats and price) and `buy_market`. **Applied.** The catalogue mirrors `js/market.js` and the zone layout: when either changes, `tools/market.test.mjs` fails, and a new migration must replace both tables with the output of `tools/market-data.mjs` |
+| `supabase/migrations/20261225120000_aotd_buy_back.sql` | Buying back: the `buyback` table, `buyback_list`, `buy_back`, and `sell_to_vendor` that fills the list. **Not applied yet**; without it the game hides the Buy back page. Checked by `tools/backend-buyback.mjs`. |
 | `aisle-of-the-damned/tools/gen-backend-seed.mjs` | Writes the reference data from the game modules into the newest migration (the follow-up) |
 | `aisle-of-the-damned/js/net.js` | Browser client: RPCs, realtime channels, offline mode, and the adapter `js/online.js` calls |
 | `aisle-of-the-damned/tools/backend-check.mjs` | `node aisle-of-the-damned/tools/backend-check.mjs`: static SQL checks over both migrations, seed freshness, the server's gear check against everything items.js makes, an offline playthrough, and (with PGlite) both migrations run on real Postgres and compared with items.js and world.js |
@@ -169,6 +170,8 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `use_consumable(p_character, p_item)` | Drink, apply or throw one consumable from the bag (below). Returns `{def, effect, stat, potency, category, cooldown_secs, duration_secs, ready_at, left}` |
 | `give_item(p_character, p_item, p_to)` | Hand a bag item to another present player |
 | `sell_to_vendor(p_character, p_item)` | Pays `max(1, round(fair x 0.15))` (items.js `vendorPrice`) |
+| `buyback_list(p_character)` | What a shopkeeper still has of yours: the last 12 sales to an NPC, for 7 days, each with the price paid. Not what was sold in a fight with another player |
+| `buy_back(p_character, p_item)` | The same item row back in the bag for exactly what was paid; the sale is undone (its `sales` line goes). PT404 gone, PT402 gold, PT409 bag full or fighting |
 | `buy_supplies(p_character, p_def, p_qty)` | Supplier materials (thread, vial, flux, varnish) at fair price |
 | `claim_loot(p_character, p_drops, p_gold, p_xp)` | Dungeon drops and gathering, checked and clamped (below) |
 | `learn_profession` / `unlearn_profession` | One primary; switching deletes the old primary's skill |

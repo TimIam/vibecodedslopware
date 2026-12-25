@@ -27,6 +27,7 @@
 // 12. Fishing and Cooking (tools/backend-fishing.mjs): the data against items.js, catch_fish, cooking, dishes, and what a cheater would try, on PGlite.
 // 13. Town merchants (tools/backend-market.mjs): every offer of every counter bought once, and what must be refused, on PGlite.
 // 14. Playing together (tools/backend-social.mjs): groups, private chat, friends, syndicates and what a cheater would try, on PGlite.
+// 15. Buying back (tools/backend-buyback.mjs): what was sold to a shopkeeper comes back whole, and what a cheater would try, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -52,6 +53,7 @@ import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
+import { checkBuyBack } from './backend-buyback.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
 
@@ -920,6 +922,13 @@ else {
   const before = pass + failed;
   await checkMarket({ ok, eq, PGlite });
   console.log(`town merchants: ${pass + failed - before} checks${PGlite ? "" : " (static only: no PGlite)"}`);
+}
+
+// ---- 15. buying back what was sold (tools/backend-buyback.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkBuyBack({ ok, eq, PGlite });
+  console.log(`buying back: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 await checkCharacters({ ok, eq, PGlite });

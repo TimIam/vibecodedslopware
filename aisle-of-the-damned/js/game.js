@@ -34,6 +34,7 @@ import { ECON, repairCost, PROPERTY } from './economy.js';
 import * as City from './city.js';
 import * as Prop from './property.js';
 import { attachTravel, dockPoint } from './travel.js';
+import { attachBuyback } from './buyback.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
 import { standing } from './clearance.js';
@@ -261,6 +262,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     ch.rocks = Array.isArray(c.rocks) ? c.rocks : [null, null];
     ch.bodies = Array.isArray(c.bodies) ? c.bodies.filter(b => b && Array.isArray(b.items) && !b.pending) : [];   // corpse runs (js/corpse.js); online the server's replace these
     ch.lostFound = Array.isArray(c.lostFound) ? c.lostFound : [];
+    ch.buyback = Array.isArray(c.buyback) ? c.buyback.map(r => ({ ...r })) : [];      // js/buyback.js
     ch.buffs = (c.buffs || []).filter(b => b?.item && b.left > 0).map(b => ({ item: b.item, until: G.time + b.left }));   // saved as time left
     return ch;
   }
@@ -987,9 +989,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const p = G.vendorPrice(it);
     G.char.bag.slots[bagIdx] = null;
     G.char.gold += p;
-    Promise.resolve(Net.sellToVendor(it)).then(r => { if (!r.ok && !r.skipped && Net.isOnline()) G.syncServer({ flush: false }); });
+    const sent = Promise.resolve(Net.sellToVendor(it));
+    sent.then(r => { if (!r.ok && !r.skipped && Net.isOnline()) G.syncServer({ flush: false }); });
     say(`The pawnbroker paid ${p}g for ${it.name}. (A shop shelf would fetch about ${Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1))}g.)`, 'gold');
-    storyEvt({ type: 'vendor_sell', id: it.id, itemType: it.type, qty: it.qty || 1, price: p });   // the race intros' first sale (quests.js orVendor)
+    G.buyback.sold(it, p, bagIdx, sent);   // it can be bought back; also the race intros' first sale (quests.js orVendor)
     return p;
   };
   G.toggleProtect = i => {
@@ -2724,6 +2727,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachTravel(G, { say, online: () => Net.isOnline(), townSpawn: () => CITY.spawn });   // the trolley mount and the loading docks (js/travel.js)
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
+  attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   return G;
 }

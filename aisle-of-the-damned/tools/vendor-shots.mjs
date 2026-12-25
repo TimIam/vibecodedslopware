@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Shops in a real page, offline and headless: gear beside what you wear (js/ui-compare.js) at every counter. Checks that the tip is on screen, clear of the row and its button, that
+// Shops in a real page, offline and headless: gear beside what you wear (js/ui-compare.js) at every counter, and
+// buying back what you sold (js/buyback.js). Checks that the tip is on screen, clear of the row and its button, that
 // its rows line up and that it does not blink; saves pictures.
-//   node aisle-of-the-damned/tools/vendor-shots.mjs [--out <dir>] [--only compare,still]
+//   node aisle-of-the-damned/tools/vendor-shots.mjs [--out <dir>] [--only compare,buyback]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -99,7 +100,7 @@ try {
     await ev(() => document.querySelector('#panel-vendor .x').click()); await wait(200); await ev(() => window.__ad.render()); await wait(100);
     { const t = await tip('#panel-vendor'); t.panel = await ev(() => document.querySelector('#panel-vendor').className); check('closing the window takes the tip with it', !t.shown, JSON.stringify(t)); }
     // the keyboard
-    await counter('armorsmith'); await page.mouse.move(5, 300); await ev(() => document.querySelector('#vendor .market-tabs button').focus()); for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+    await counter('armorsmith'); await page.mouse.move(5, 300); await ev(() => document.querySelector('#vendor .market-tabs button').focus()); for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
     await wait(200); const k = await ev(() => ({ on: document.activeElement?.dataset?.purchase, by: document.activeElement?.getAttribute('aria-describedby') }));
     check('Tab to a Buy button shows its comparison', !!k.on && k.by === 'tooltip' && (await tip(`#vendor [data-product="${k.on}"]`)).shown, JSON.stringify(k));
     }
@@ -118,6 +119,30 @@ try {
     // a phone: a tap
     await size(390, 844); await counter('arcanist'); const p = await rowOf('wand'); await hover(p); await good('a phone', p, {}); await shot('compare-phone');
     await size(1280, 720);
+  }
+  if (part('buyback')) {
+    await size(1280, 720); await start('bouncer', 9, 'Dorrit');
+    await ev(() => { const A = window.__ad, m = window.mk, e = A.G.char.equip; e.chest = m(13, { base: 'plate_chest', level: 8, rarity: 'uncommon', profile: 'bouncer' }); A.G.rebuildHero();
+      for (const [s, b, l, r] of [[21, 'plate_chest', 9, 'epic'], [22, 'plate_legs', 7, 'uncommon'], [24, 'ring', 8, 'rare']]) A.give(m(s, { base: b, level: l, rarity: r, profile: 'bouncer' })); A.give('slime_jelly', 6); });
+    await counter('quill', 'sell');
+    const book = () => ev(() => { const c = window.__ad.G.char; return JSON.stringify([c.gold, c.xp, c.bag.slots.filter(Boolean).map(i => [i.name, i.qty || 1, i.uid])]); }), before = await book();
+    await shot('buyback-sell-tab');
+    const n = await ev(() => document.querySelectorAll('#vendor tr[data-i] button').length);
+    for (let i = 0; i < n; i++) { await page.locator('#vendor tr[data-i] button').first().click(); await wait(120); }
+    await page.locator('#vendor [data-page="back"]').click(); await wait(150);
+    check('everything sold is on the Buy back page, newest first', (await ev(() => document.querySelectorAll('#vendor [data-buyback]').length)) === n && /Loyalty/.test(await ev(() => document.querySelector('#vendor [data-buyback]').innerText)), String(n));
+    for (const [w, h] of [[1280, 720], [1920, 1080]]) { await size(w, h); await hover('#vendor [data-buyback]:has(.r-epic)'); await wait(300); await good(`buy back ${w}`, '#vendor [data-buyback]:has(.r-epic)', { cards: 2, text: /Buy back for/i }); await shot(`buyback-${w}`); }
+    await size(1280, 720);
+    const tabs = await ev(() => [...document.querySelectorAll('#vendor .market-tabs button')].map(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height)); check('the four pages fit in one row', tabs.every(Boolean) && new Set(tabs).size === 1, JSON.stringify(tabs));
+    // two quick clicks buy once
+    await ev(() => { const b = document.querySelector('#vendor [data-buyback]:has(.r-epic) button'); b.click(); b.click(); }); await wait(200);
+    check('a double click buys once', (await ev(() => window.__ad.G.char.bag.slots.filter(i => i?.rarity === 'epic').length)) === 1);
+    const gold = await ev(() => { const g = window.__ad.G.char.gold; window.__ad.G.char.gold = 0; window.__ad.render(); return g; }); await wait(100); await page.mouse.move(5, 300);
+    await ev(() => document.querySelector('#vendor [data-buyback] button').click()); await wait(200);
+    check('no gold: it says so', /You need \d+g to buy that back/.test(await ev(() => window.__ad.G.log.at(-1).msg))); await shot('buyback-nogold');
+    await ev(g => { window.__ad.G.char.gold = g; window.__ad.render(); }, gold);
+    for (let i = 1; i < n; i++) { await page.locator('#vendor [data-buyback] button').first().click(); await wait(150); }
+    check('all back: gold, XP, bag slots and items as before', (await book()) === before, before + ' / ' + (await book())); await page.mouse.move(5, 300); await wait(200); await shot('buyback-empty');
   }
   check('no page errors', !errors.length, errors.join('\n'));
 } catch (e) { failed++; console.error(e); } finally { await browser.close(); server.close(); }

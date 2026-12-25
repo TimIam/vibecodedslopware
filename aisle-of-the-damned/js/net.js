@@ -255,6 +255,8 @@ function api(call, extra) {
     useConsumable: (c, item) => call('use_consumable', { p_character: c, p_item: item }),
     giveItem: (c, item, to) => call('give_item', { p_character: c, p_item: item, p_to: to }),
     sellToVendor: (c, item) => call('sell_to_vendor', { p_character: c, p_item: item }),
+    buybackList: c => call('buyback_list', { p_character: c }),
+    buyBack: (c, item) => call('buy_back', { p_character: c, p_item: item }),
     buySupplies: (c, def, qty) => call('buy_supplies', { p_character: c, p_def: def, p_qty: qty }),
     buyMarket: (c, stand, key) => call('buy_market', { p_character: c, p_stand: stand, p_key: key }),
     // drops: items.js / data.js items (converted here) or claim_loot drops
@@ -754,8 +756,25 @@ export function offlineNet(storage) {
       const c = mine(p_character); const i = W.items[p_item];
       if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
       const pay = vendorValue(i, c.race); delete W.items[i.id]; c.gold = Math.min(c.gold + pay, RULES.goldCap);
+      const kept = (W.buyback ||= {})[c.id] = [{ item: { ...i }, secret: spores()[i.id], price: pay, sale: W.seq + 1, at: now() }, ...(W.buyback?.[c.id] || [])].filter(b => now() - b.at < 7 * 864e5).slice(0, 12);
+      delete spores()[i.id]; if (!kept.length) delete W.buyback[c.id];
       W.sales.push({ id: ++W.seq, kind: 'vendor', seller_id: c.id, item: i.name, qty: i.qty, value: fairValue(i), price: pay, paid: pay, at: now() });
-      return { paid: pay, gold: c.gold };
+      return { paid: pay, gold: c.gold, buyback: true };
+    },
+    buyback_list({ p_character }) {
+      const c = mine(p_character);
+      return { items: (W.buyback?.[c.id] || []).filter(b => now() - b.at < 7 * 864e5).map(b => ({ price: b.price, sold_at: new Date(b.at).toISOString(), item: itemJson(b.item) })) };
+    },
+    buy_back({ p_character, p_item }) {
+      const c = mine(p_character), list = W.buyback?.[c.id] || [], b = list.find(x => x.item.id === p_item);
+      if (!b || now() - b.at >= 7 * 864e5) fail(404, 'The shopkeeper no longer has that.');
+      if (c.gold < b.price) fail(402, 'Not enough gold.');
+      const held = items().some(i => i.owner_id === c.id && i.container === 'bag' && i.slot === b.item.slot), slot = !held && b.item.slot < bagSize(c) ? b.item.slot : freeSlot(c.id);
+      if (slot == null) fail(409, 'Your bag is full.');
+      W.buyback[c.id] = list.filter(x => x !== b); W.sales = W.sales.filter(s => s.id !== b.sale);
+      const i = W.items[b.item.id] = { ...b.item, slot };
+      if (b.secret) spores()[i.id] = b.secret;
+      c.gold -= b.price; return { item: itemJson(i), paid: b.price, gold: c.gold };
     },
     buy_supplies({ p_character, p_def, p_qty }) {
       const c = mine(p_character); const m = I.MATERIALS[p_def];

@@ -8,6 +8,7 @@ import { standing } from './clearance.js';
 import * as City from './city.js';
 import { TRADES } from './market.js';
 import { marketFigure } from './market-view.js';
+import * as UIBack from './ui-buyback.js';     // the Buy back page of a shop counter (js/buyback.js)
 import * as UIProp from './ui-property.js';   // the property panel and the Property page (js/ui-property.js)
 import * as D from './data.js';
 import * as Shop from './shop.js';
@@ -1273,7 +1274,7 @@ function slotHtml(it) { return it ? UI.itemTile(it, itemMeta(it)) : ''; }
 function renderPanels(force) {
   if (dragging && !force) return;
   UIProp.tick();
-  if (G.ui === 'vendor') { G.ui = null; vendorPage = G.vendor && !G.vendor.plaza ? 'buy' : 'sell'; openPanel('vendor'); openPanel('bag'); }
+  if (G.ui === 'vendor') { G.ui = null; vendorPage = G.vendor && !G.vendor.plaza ? 'buy' : 'sell'; G.buyback.refresh(); openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
   if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(); if (w && G.nearest()?.kind === 'fish') craftPage = 'fishing'; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
@@ -1284,7 +1285,7 @@ function renderPanels(force) {
   if (isOpen('bag') && (force || panelSig.bag !== bagSig)) { panelSig.bag = bagSig; renderBag(); }
   if (isOpen('char')) { const s = JSON.stringify(G.char.equip) + G.char.level + ':' + G.char.wear + ':' + !!(G.nearVendor() || G.nearSmith()); if (force || panelSig.char !== s) { panelSig.char = s; renderChar(); } }
   if (isOpen('vendor')) {
-    const v = G.vendor, sig = bagSig + G.char.gold + (v?.id || '') + G.buying;
+    const v = G.vendor, sig = bagSig + G.char.gold + (v?.id || '') + G.buying + G.buyback.rev;
     if (G.pvp?.active || !G.hero.alive || (v ? Math.hypot(G.hero.x-v.x,G.hero.z-v.z) >= 4 : !G.nearVendor())) closePanels(['vendor']);
     else if (force || panelSig.vendor !== sig) { panelSig.vendor = sig; renderVendor(); }
   }
@@ -1485,11 +1486,13 @@ function renderVendor() {
   hint.innerHTML = (v ? `<strong>${esc(v.name)}</strong> &middot; ${esc(town)}` : 'Pawnbroker Quill') +
     `<span class="purse">${UI.coins(G.char.gold)}</span>`;
   const tabs = el('div','market-tabs');
-  for (const [key,name] of [['buy','Buy'],['sell','Sell'],['find','Find a trade']]) {
+  for (const [key,name] of [['buy','Buy'],['sell','Sell'],['back','Buy back'],['find','Find a trade']]) {
+    if (key === 'back' && !G.buyback.on()) continue;
     if (!v && key === 'buy') continue;
     if (v?.inside && key === 'find') continue;
     const b = el('button',vendorPage === key ? 'on' : '',name);
     b.dataset.page = key;
+    if (key === 'back' && G.buyback.list().length) b.innerHTML = `${name}<b>${G.buyback.list().length}</b>`;
     b.onclick = () => { vendorPage = key; hideTip(); renderVendor(); };
     tabs.append(b);
   }
@@ -1539,7 +1542,8 @@ function renderVendor() {
       };
     });
     if (G.char.wear > 0) repairControl(dest);
-  } else renderVendorSell();
+  } else if (vendorPage === 'back' && G.buyback.on()) UIBack.render(dest, { G, UI, esc, iconCell: itemRowIcon, tipRow, done: () => { if (isOpen('vendor')) renderPanels(true); } });
+  else renderVendorSell();
   dest.prepend(tabs);
 }
 function renderVendorSell() {
