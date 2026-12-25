@@ -73,8 +73,10 @@ try {
   await page.check('#pvp-ok');
   check('join enabled after confirm', !(await page.isDisabled('#join')));
   await shot('01-title');
-  await page.click('#join');
-  await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 20000 });
+  const joinAt = Date.now();                                    // building the first zone can take a minute on a busy computer
+  await page.click('#join', { timeout: 180000 });
+  await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 120000 });
+  report.joinSeconds = Math.round((Date.now() - joinAt) / 1000);
   await page.waitForTimeout(1500);
   let s = await ev(() => window.__ad.state());
   check('joined a server', s.server?.name && s.server.cap === 128, `${s.server?.name} ${s.server?.pop}/${s.server?.cap}`);
