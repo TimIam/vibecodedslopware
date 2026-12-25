@@ -1196,11 +1196,16 @@ export function xpForKill(monsterLevel, playerLevel, opts = {}) {
   return Math.max(1, Math.round(xp * XP_MULT));
 }
 
-// Quest rewards. XP is a small fraction of a level; repeatable and daily quests give no XP (gold and goods only).
-export const QUEST_XP_FRACTION = { kill: 0.02, collect: 0.02, deliver: 0.015, gather: 0.015, bounty: 0.04, shop_order: 0.01 };
+// Quest rewards. XP goes by the level of whoever does the quest (Tim, 2026-12-25: "quests need to give exp relational to
+// the players level"): so many percent of the level they are in. Repeatable and daily quests give gold and goods only.
+export const QUEST_XP_PCT = { kill: 8, collect: 8, deliver: 7, gather: 7, bounty: 14, shop_order: 6 };
+// A quest you have outgrown by more than five levels pays a tenth less a level, down to a quarter (never nothing).
+export const QUEST_FADE = { after: 5, step: 10, floor: 25 };
+export const questFade = (minLevel, level) => Math.max(QUEST_FADE.floor, 100 - QUEST_FADE.step * Math.max(0, level - minLevel - QUEST_FADE.after));
+// Whole numbers until the last division, so aotd.turn_in_quest rounds to the same XP. Before questPay.
+export const worldQuestXp = (q, level) => (level >= MAX_LEVEL || level < 1 ? 0 : Math.round(xpToLevel(level) * (q.rewards.xpPct || 0) * questFade(q.minLevel, level) / 10000));
 export const QUEST_GOLD_MULT = { kill: 1, collect: 1, deliver: 0.9, gather: 1, bounty: 2, shop_order: 1.4 };
 export const goldForQuest = (level, type, repeat) => Math.round((6 + 3 * level + 0.25 * level * level) * (QUEST_GOLD_MULT[type] || 1) * (repeat === 'daily' ? 1.5 : 1));
-export const xpForQuest = (level, type, repeat) => (repeat ? 0 : Math.round(xpToLevel(Math.min(level, MAX_LEVEL - 1)) * (QUEST_XP_FRACTION[type] || 0.02)));
 
 // ---------------------------------------------------------------------------------------------
 // Quests. Leveling, economy and repeatables only (the story and the epic endgame chains live in js/story.js).
@@ -1213,7 +1218,7 @@ const Q = (zone, giver, type, level, title, obj, extra = {}) => {
   QUESTS.push({
     id, title, zone, giver, type, level, objective: obj, text: extra.text || '',
     repeatable: !!extra.repeatable || !!extra.daily, daily: !!extra.daily, minLevel: extra.minLevel || Math.max(1, level - 2),
-    rewards: { gold: goldForQuest(level, type, repeat), goods: extra.goods || [], xp: xpForQuest(level, type, repeat) },
+    rewards: { gold: goldForQuest(level, type, repeat), goods: extra.goods || [], xpPct: repeat ? 0 : QUEST_XP_PCT[type] },
   });
 };
 const R = { repeatable: true }, DAILY = { daily: true, minLevel: 25 };
@@ -1544,7 +1549,7 @@ export function xpTable() {
   const rows = [];
   for (let n = 1; n < MAX_LEVEL; n++) {
     const quests = QUESTS.filter(q => !q.repeatable && q.level === n);
-    rows.push({ level: n, xp: xpToLevel(n), killXp: xpForKill(n, n), kills: Math.ceil(xpToLevel(n) / xpForKill(n, n)), quests: quests.length, questXp: quests.reduce((s, q) => s + q.rewards.xp, 0) });
+    rows.push({ level: n, xp: xpToLevel(n), killXp: xpForKill(n, n), kills: Math.ceil(xpToLevel(n) / xpForKill(n, n)), quests: quests.length, questXp: quests.reduce((s, q) => s + worldQuestXp(q, n), 0) });
   }
   return rows;
 }
@@ -1557,6 +1562,6 @@ export function questXpShare(raceId = null) {
     const home = RACE[raceId].region;
     qs = qs.filter(q => { const r = ZONE[q.zone].region; return r === home || !REGIONS.find(x => x.id === r).home; });
   }
-  const q = qs.reduce((s, x) => s + x.rewards.xp, 0);
+  const q = qs.reduce((s, x) => s + worldQuestXp(x, x.level), 0);
   return { questXp: q, totalXp: total, share: q / total, quests: qs.length };
 }

@@ -100,7 +100,7 @@ export function turnIn(state, qid, npcId, counts, now) {
   delete state.active[qid];
   const d = state.done[qid] || { n: 0 };
   state.done[qid] = { n: d.n + 1, day: today(now) };
-  return { ok: true, quest: q, gold: q.rewards.gold, xp: q.rewards.xp, goods: q.rewards.goods, consume: ['collect', 'deliver', 'gather'].includes(o.type) ? [{ id: o.target, qty: o.n }] : [] };
+  return { ok: true, quest: q, gold: q.rewards.gold, goods: q.rewards.goods, consume: ['collect', 'deliver', 'gather'].includes(o.type) ? [{ id: o.target, qty: o.n }] : [] };
 }
 // Everything an NPC has for you: new quests, ones that wait for a skill you lack (locked), ones in progress, ones to hand in here.
 export function npcBoard(state, npcId, level, counts, now, prof) {

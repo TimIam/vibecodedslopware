@@ -145,8 +145,8 @@ eq(current(sql2), await generate(), 'generated seed block is current (run tools/
   const row = rows.find(r => r.id === wq.id);
   eq([row.gold, row.reward_goods, row.repeat], [wq.rewards.gold, wq.rewards.goods, 'once'], `world quest ${wq.id} row carries its gold and goods`);
   ok(rows.filter(r => r.repeat !== 'once').every(r => r.xp_pct === 0 && r.xp === 0), 'repeatable and daily work pays no XP');
-  ok(WQ.QUESTS.filter(q => !q.repeatable && !q.daily).every(q => { const r = rows.find(x => x.id === q.id); return r.xp === q.rewards.xp && r.xp_pct === 0 && r.xp > 0 && r.xp <= 0.05 * WQ.xpToLevel(Math.min(q.level, WQ.MAX_LEVEL - 1)); }),
-    'world quests pay their own world.js XP, a small share of a level');
+  ok(WQ.QUESTS.filter(q => !q.repeatable && !q.daily).every(q => { const r = rows.find(x => x.id === q.id); return r.xp === 0 && r.xp_pct === q.rewards.xpPct && r.xp_pct >= 5 && r.xp_pct <= 15; }),
+    'world quests pay a percent of the player\'s level');
   ok(rows.filter(r => S.ALL_QUESTLINES.some(l => l.id === r.id)).every(r => r.xp === 0 && r.xp_pct <= 10), 'story questlines pay a percent of the level (at most 10)');
   // levels, stacks, reward names and legendaries are the modules' own numbers
   const cfg = k => { const m = seedBlock.match(new RegExp(`\\('${k}', '([^']*)'::jsonb\\)`)); return m ? JSON.parse(m[1]) : undefined; };
@@ -723,7 +723,7 @@ else {
     eq((await as(U[0], `select aotd.accept_quest($1, $2)`, [A, wq.id])).state, 'active', `pg: world quest ${wq.id} accepted`);
     await db.exec(`update aotd.quest_progress set accepted_at = now() - interval '1 hour'`);
     const t = await as(U[0], `select aotd.turn_in_quest($1, $2)`, [A, wq.id]);
-    eq([t.gold, t.goods, t.xp], [wq.rewards.gold, wq.rewards.goods, wq.rewards.xp], 'pg: world quest pays its world.js gold and XP and lists its goods');
+    eq([t.gold, t.goods, t.xp > 0], [wq.rewards.gold, wq.rewards.goods, true], 'pg: world quest pays its world.js gold and lists its goods');     // its XP today: tools/backend-xp.mjs
     for (const [id, n] of wq.rewards.goods) eq(Number(await one(`select coalesce(sum(qty), 0) from aotd.items where owner_id = $1 and def_id = $2 and container = 'bag'`, [A, id])), n, `pg: the quest's ${id} are in the bag`);
     eq((await as(U[0], `select aotd.accept_quest($1, $2)`, [A, WQ.QUESTS.find(q => q.daily).id])).code, 'PT409', 'pg: dailies need level 25');
   }

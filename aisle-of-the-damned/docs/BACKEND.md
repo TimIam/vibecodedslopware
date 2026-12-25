@@ -58,7 +58,7 @@ migration keeps the block it was applied with) from:
 | `js/story.js` | `legendaries` (id, name, class, the items.js base of a gear legendary, slot, effect text) |
 | `js/classes.js` | class names and roles |
 | `js/story.js` | `races`, `quests` (every questline in `ALL_QUESTLINES`: level, race/class, prerequisites, gold, xp percent, reward items and title) |
-| `js/world.js` | `quests` too: every world quest in `QUESTS` (leveling, economy, repeatables, the level-25 dailies): `min_level` from `minLevel`, gold, `xp_pct` = its `QUEST_XP_FRACTION` of a level (0 for repeatable and daily work), goods as `reward_goods` `[[id, qty]]`, `repeat` once/repeatable/daily. Both tables of rows come from net.js `questRows()`, which offline mode plays too |
+| `js/world.js` | `quests` too: every world quest in `QUESTS` (leveling, economy, repeatables, the level-25 dailies): `min_level` from `minLevel`, gold, `xp_pct` = its `QUEST_XP_PCT` of the player's level (0 for repeatable and daily work), goods as `reward_goods` `[[id, qty]]`, `repeat` once/repeatable/daily. Both tables of rows come from net.js `questRows()`, which offline mode plays too |
 | `js/data.js` | shop goods (`GOODS`) and their fair prices |
 
 `STAT_COST`, `SLOT_WEIGHT` and the `Q_LOW`/`Q_HIGH` odds are private in items.js; the generator reads
@@ -314,7 +314,8 @@ chains), that every prerequisite was completed and one of `prereqs_any`, and tha
 only and once per UTC day; repeatables (shop orders, gathering runs) open at their own `min_level` and can
 be taken again once turned in. `turn_in_quest` refuses before `min_secs` (60 s per story step, 60 s for a
 world quest) and pays the row's gold plus its XP: a story questline's `xp_pct` percent of world.js
-`xpToLevel(level)`, a world quest's own flat world.js `xp` (quests are not the main XP source). The client
+`xpToLevel(level)`, a world quest (`leveling`) the same less 10% a level past `min_level` + 5, never under a quarter
+(world.js `worldQuestXp`, 20261225090000_aotd_quest_xp.sql). The client
 starts a story line on the server when it starts it locally (`accept_quest`, same level and prerequisite
 rules as quests.js `storyRefresh` and `storyOffers`) and turns it in when its last step is done.
 

@@ -30,6 +30,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 export const MIGRATION = path.resolve(root, '../supabase/migrations/20261218120000_aotd_mmo.sql');            // applied, frozen
 export const SEED_MIGRATION = path.resolve(root, '../supabase/migrations/20261220120000_aotd_mmo_fixes.sql');   // carries the current seed
+const FLAT = { kill: 0.02, collect: 0.02, deliver: 0.015, gather: 0.015, bounty: 0.04, shop_order: 0.01 };
+const flatXp = (r, W) => { const x = W.QUESTS.find(x => x.id === r.id); return r.xp_pct && x ? { xp: Math.round(W.xpToLevel(Math.min(x.level, W.MAX_LEVEL - 1)) * FLAT[x.type]), xp_pct: 0 } : null; };
 export const MIGRATIONS = [MIGRATION, SEED_MIGRATION];                                                         // in the order they run
 const BEGIN = '-- BEGIN GENERATED SEED (tools/gen-backend-seed.mjs; do not edit by hand)';
 const END = '-- END GENERATED SEED';
@@ -110,7 +112,8 @@ export async function generate() {
     I.RECIPES.filter(r => !r.trade && !I.isCooking(r)).map(r => [q(r.id), q(r.profession), q(r.name), r.level, r.reqSkill, q(r.output.kind), q(r.output.base || null), q(r.output.id || null),
       js(r.mats), r.yields || 1, r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0)])));
   out.push(rows('quests', ['id', 'title', 'line_kind', 'min_level', 'race', 'class', 'prereqs', 'prereqs_any', 'gold', 'xp', 'xp_pct', 'reward_items', 'reward_goods', 'reward_title', 'repeat', 'min_secs'],
-    N.questRows(S, W).map(r => [q(r.id), q(r.title), q(r.line_kind), r.min_level, q(r.race), q(r.class), arr(r.prereqs), arr(r.prereqs_any), r.gold, r.xp, r.xp_pct,
+    // the notice-board quests' XP was flat then; 20261225090000_aotd_quest_xp.sql made it a percent of the player's level (tools/backend-xp.mjs)
+    N.questRows(S, W).map(r => ({ ...r, ...flatXp(r, W) })).map(r => [q(r.id), q(r.title), q(r.line_kind), r.min_level, q(r.race), q(r.class), arr(r.prereqs), arr(r.prereqs_any), r.gold, r.xp, r.xp_pct,
       arr(r.reward_items), js(r.reward_goods), q(r.reward_title), q(r.repeat), r.min_secs])));
   out.push(rows('legendaries', ['id', 'name', 'class', 'base', 'slot', 'effect'],
     Object.entries(S.LEGENDARIES).map(([id, l]) => {

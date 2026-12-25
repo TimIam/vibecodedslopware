@@ -1596,7 +1596,7 @@ function renderLedger() {
   const rows = Object.entries(G.shop.ledger).map(([k, e]) => { const good = k.startsWith('good:') ? k.slice(5) : null; const name = good ? D.GOODS[good]?.name : k.startsWith('gear:') ? 'a piece of gear' : k; return `<tr>${good ? itemRowIcon({ type: 'good', id: good, rarity: 'common' }) : '<td class="ic"></td>'}<td>${esc(name || k)}</td><td class="num"><span class="pricelabel">${e.lo ? Math.ceil(e.lo) : '?'} - ${e.hi === Infinity || e.hi == null ? '?' : Math.floor(e.hi)}g</span></td><td>${e.seen} looks</td></tr>`; }).join('');
   $('#ledger').innerHTML = `<table class="list">${rows || '<tr><td>No customer has looked at anything yet.</td></tr>'}</table>`;
 }
-const payLine = q => `Pays ${UI.coins(q.rewards.gold)}${q.rewards.goods.length ? ' + ' + q.rewards.goods.map(([g, n]) => `${n} ${esc(D.GOODS[g]?.name || g)}`).join(', ') : ''}${q.rewards.xp ? ` · ${UI.short(q.rewards.xp)} XP` : ''}`;
+const payLine = q => `Pays ${UI.coins(q.rewards.gold)}${q.rewards.goods.length ? ' + ' + q.rewards.goods.map(([g, n]) => `${n} ${esc(D.GOODS[g]?.name || g)}`).join(', ') : ''}${W.worldQuestXp(q, G.char.level) ? ` · ${UI.short(W.questPay(W.worldQuestXp(q, G.char.level)))} XP` : ''}`;
 function pinButton(id,title,content = '') {
   const active = G.char.flags.questPin === id;
   const action = active ? 'Unpin' : 'Pin';

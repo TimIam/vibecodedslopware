@@ -1464,7 +1464,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.turnInQuest = (qid, npcId) => {
     const r = Q.turnIn(G.char.quests, qid, npcId, G.counts());
     if (!r.ok) { say(r.reason, 'warn'); return r; }
-    r.xp = W.questPay(r.xp);
+    r.xp = W.questPay(W.worldQuestXp(r.quest, G.char.level));
     for (const c of r.consume) Craft.takeFromBag(G.char.bag, c.id, c.qty);
     G.char.gold += r.gold;
     for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n));

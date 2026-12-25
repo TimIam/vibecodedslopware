@@ -287,7 +287,7 @@ test('quests: accept, kill, collect against the bag, turn in pays mostly gold', 
   for (let i = 0; i < 8; i++) Q.onKill(s, 'weevil_rat');
   assert.ok(Q.canTurnIn(s, 'q_weevils_in_the_rye', 'farmer_wendt', {}));
   const r = Q.turnIn(s, 'q_weevils_in_the_rye', 'farmer_wendt', {});
-  assert.ok(r.ok && r.gold > 0 && r.xp < W.xpToLevel(1) * 0.05);
+  assert.ok(r.ok && r.gold > 0 && W.worldQuestXp(r.quest, 1) === Math.round(W.xpToLevel(1) * 0.08));
   Q.accept(s, 'q_eggs_for_the_ovens');
   assert.equal(Q.canTurnIn(s, 'q_eggs_for_the_ovens', 'baker_crumley', { crow_eggs: 2 }), false);
   const t = Q.turnIn(s, 'q_eggs_for_the_ovens', 'baker_crumley', { crow_eggs: 6 });
@@ -1718,8 +1718,13 @@ test('xp: kills and quests pay 20% more; groups and tougher monsters pay better;
   // the offline server pays quest XP x1.2, as aotd.turn_in_quest does
   const G = createGame({ seed: 34 });
   await G.start({ name: 'Quester', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' });
-  const q = Q.QUESTS ? Object.values(Q.QUESTS).find(x => x.rewards?.xp > 0) : null;
-  if (q) assert.ok(W.questPay(q.rewards.xp) > q.rewards.xp);
+  // XP goes by the level of whoever does it, and fades for work long outgrown
+  const q = W.QUESTS.find(x => x.id === 'q_weevils_in_the_rye'), xp = L => W.worldQuestXp(q, L);
+  for (const L of [1, 2, 4, 6]) assert.equal(xp(L), Math.round(W.xpToLevel(L) * 0.08), 'level ' + L);
+  assert.equal(xp(8), Math.round(W.xpToLevel(8) * 0.08 * 0.8)); assert.equal(xp(20), Math.round(W.xpToLevel(20) * 0.02)); assert.equal(xp(25), 0);
+  G.char.level = 4; G.char.quests.active[q.id] = { count: 8 };
+  const xp0 = G.char.xp, r = G.turnInQuest(q.id, Q.turnInNpc(q)); assert.ok(r.ok, r.reason);
+  assert.equal(r.xp, W.questPay(xp(4))); assert.equal(G.char.xp - xp0, r.xp);
 });
 
 // Tim, 2026-12-21: XP from crafting, gathering and PvP kills; Trade Orders: buy, craft, vendor back at a profit
