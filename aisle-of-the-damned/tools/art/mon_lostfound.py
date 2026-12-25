@@ -499,7 +499,7 @@ def mon_suitcase(m):
     # ---- eyes: a pair of frog's eyes on the front edge of the lid, latches for brows
     for sx, r_ in ((1, 0.135), (-1, 0.108)):
         c = V((sx * 0.155 - 0.0, -hy + 0.075, Z2 + 0.055 + (0.01 if sx > 0 else -0.01))); m.ell(c + V((0, 0.03, -0.035)), (r_ * 1.18, r_ * 1.12, r_ * 0.95), LED, 'lid', mat='leather', fuse=None, sub=2)
-        a0 = len(m.pieces); m.orb(c, r_, (sx * 0.08, -1, 0.06), 'eyes', iris='#ffcf2a', white=C('#fff3d2'), pupil=0.42, iris_r=0.82, glow=True, slit=0.45, lid=LE, lid_open=30 if sx > 0 else 42, lid_tilt=20, lidbone='lids', n=16, lid_mat='leather', low=-50)
+        a0 = len(m.pieces); m.orb(c, r_, (sx * 0.08, -1, 0.06), 'eyes', iris='#ffcf2a', white=C('#fff3d2'), pupil=0.42, iris_r=0.82, glow=True, slit=0.45, lid=LE, lid_open=30 if sx > 0 else 42, lid_tilt=20, lidbone='lids', n=16, lid_mat='leather', low=-50, hood=True)
         for pc in m.pieces[a0:]:         # the edge of the lid stands a centimetre in front of the eye; sunk into it, the facets chip the iris
             if pc['bone'] == 'lids':
                 pc['v'] = [c + (p - c).normalized() * (r_ + 0.012) if (p - c).length < r_ else p for p in pc['v']]
