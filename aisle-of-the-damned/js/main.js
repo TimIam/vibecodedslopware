@@ -56,7 +56,7 @@ import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
-import { createSwimView, surfaceOf } from './swim-view.js';
+import { createSwimView, surfaceOf, dip } from './swim-view.js';
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
@@ -153,7 +153,7 @@ const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), qualit
 const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
-const SWIMV = createSwimView({ scene, env, G, objOf: id => objs.get('e' + id) });      // bodies in the water: how deep they sit, wakes, rings, splashes
+const SWIMV = createSwimView({ scene, env, G, objOf: id => objs.get('e' + id), sound: (id, x, z, gain) => AUD.play(id, { x, z, gain }) });      // bodies in the water: how deep they sit, wakes, rings, splashes
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
 const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
@@ -358,7 +358,7 @@ function syncEntities(dt) {
   const t = G.pvp?.aim || G.target, h = G.hero;
   facingGuide.visible = !!(h?.alive && h.stealthed && h.classId === 'shoplifter' && (t?.real || t?.alive && t.team !== h.team));
   if (facingGuide.visible) {
-    facingGuide.position.set(t.x, .12, t.z);
+    facingGuide.position.set(t.x, .12 + dip(t.x, t.z), t.z);
     facingGuide.rotation.y = t.face || 0;
     rearArc.material.color.setHex(F.C.behind(h, t) ? 0x48ffaf : 0xe2c0ff);
   }

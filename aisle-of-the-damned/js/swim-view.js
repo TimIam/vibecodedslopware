@@ -118,9 +118,14 @@ function lineOf(o, e) {
 }
 export const surfaceOf = (o, y) => { const s = o?.userData.swim; return s ? s.top != null && s.W > 0 ? y + (s.top - y) * s.W + s.base * (1 - s.W) : y + s.base : y; };
 
+const live = new Set();
+// how far below the usual ground a mark on the ground here has to lie: on the water, if somebody is in it here
+export function dip(x, z) { for (const s of live) if (s.W > 0.3 && (s.x - x) ** 2 + (s.z - z) ** 2 < (s.r + 2.2) ** 2) return WATER_Y * s.W; return 0; }
+// a swimmer's height over the usual ground, for effects that aim at a body: what of it is out of the water
+export const swimTall = (o, h) => { const s = o?.userData.swim; return s && s.top != null ? h + (Math.max(0.12, s.top) - h) * s.W : h; };
 export function createSwimView({ scene, env, G, objOf, sound = null }) {
   const pool = createPool(scene), F = pool.F, calmMq = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const live = new Set(); let t = 0, few = 1, seenFx = -1, hx = 0, hz = 0;
+  let t = 0, few = 1, seenFx = -1, hx = 0, hz = 0;
   const rnd = (a, b) => a + Math.random() * (b - a), W = WATER_Y + 0.025;
   const ring = (x, z, r0, r1, life, a) => pool.add(RING, x, W, z, rnd(0, 6.28), r0 * 2, r1 * 2, r0 * 2, r1 * 2, life, a);
   function drops(x, z, n, r, up, out, s = 1) {
@@ -165,7 +170,7 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
     if (dt <= 0) return;
     // ---- what it stirs up
     const near = (x - hx) ** 2 + (z - hz) ** 2 < FAR * FAR;
-    if (on !== s.was) { s.was = on; if (near) { splash(x + Math.sin(s.dir) * 0.3, z + Math.cos(s.dir) * 0.3, on ? clamp(0.55 + s.v * 0.09, 0.55, 1) : 0.45, size); sound?.(on ? 'swim_in' : 'swim_out', x, z, size, o); } if (!on) s.drip = 2.6; }
+    if (on !== s.was) { s.was = on; if (near) { splash(x + Math.sin(s.dir) * 0.3, z + Math.cos(s.dir) * 0.3, on ? clamp(0.55 + s.v * 0.09, 0.55, 1) : 0.45, size); sound?.(on ? 'swim_in' : 'swim_out', x, z, clamp(0.45 + 0.35 * size, 0.6, 1.2) * (e?.stealthed ? 0.4 : 1)); } if (!on) s.drip = 2.6; }
     if (near) stir(s, o, c, size, dt); else s.step = 0;
     if (!wet && !on && s.W <= 0 && s.base === 0 && s.drip <= 0) { o.position.y = 0; delete u.swim; live.delete(s); }
   }
@@ -191,7 +196,7 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
         const q = Math.floor((S.ph + 0.25 - HAND_IN) * 2);
         if (q !== s.strokes) {
           s.strokes = q; const left = q % 2 === 0 ? 1 : -1, yaw = o.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), hx = x + fx * 0.72 * size + fz * 0.17 * left * size, hz = z + fz * 0.72 * size - fx * 0.17 * left * size;
-          ring(hx, hz, 0.08, 0.42 * size, 0.6, 0.55); drops(hx, hz, 3, 0.1, 1.2, 0.6, 0.7); sound?.('swim_stroke', x, z, size, o);
+          ring(hx, hz, 0.08, 0.42 * size, 0.6, 0.55); drops(hx, hz, 3, 0.1, 1.2, 0.6, 0.7); sound?.('swim_stroke', x, z, o.userData.ent?.stealthed ? 0.4 : 0.9);
         }
         s.foot -= dt; if (s.foot <= 0) { s.foot = few > 0.5 ? 0.12 : 0.3; const b = 1.05 * size * (c.legLen / 0.88), yaw = o.rotation.y, fx = -Math.sin(yaw) * b, fz = -Math.cos(yaw) * b; pool.add(FOAM, x + fx + rnd(-0.12, 0.12), W, z + fz + rnd(-0.12, 0.12), rnd(0, 6.28), 0.22, 0.6, 0.22, 0.6, 0.55, 0.8); drops(x + fx, z + fz, 1.6, 0.14, 1.5, 0.5, 0.75); }
       }

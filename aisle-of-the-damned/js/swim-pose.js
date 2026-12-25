@@ -186,7 +186,7 @@ export function stow(c) {
       items.skins.push({ m, was, now: new THREE.Skeleton(bones, was.boneInverses) });
     }
   }
-  for (const k of items.skins) if (k.m.skeleton !== k.now) k.m.skeleton = k.now;
+  for (const k of items.skins) { if (k.m.skeleton !== k.now) k.m.skeleton = k.now; k.m.userData.stowed = s.stowW > 0.5; }
   for (const slot in c.kitOn) { const nd = c.kitOn[slot].node; if (nd.parent === c.bones[7]) items.L.add(nd); else if (nd.parent === c.bones[10]) items.R.add(nd); }
   const w = sstep(0, 1, s.stowW);
   for (const side of ['L', 'R']) {
@@ -197,7 +197,16 @@ export function stow(c) {
 }
 export function unstow(c) {
   const s = c.sw, it = s?.items; if (!it) return;
-  for (const k of it.skins || []) { k.m.skeleton = k.was; k.now.dispose(); }
+  for (const k of it.skins || []) { k.m.skeleton = k.was; k.m.userData.stowed = false; k.now.dispose(); }
   for (const side of ['L', 'R']) { const hand = c.bones[side === 'L' ? 7 : 10]; while (it[side].children.length) hand.add(it[side].children[0]); it[side].parent?.remove(it[side]); }
   s.items = null;
+}
+
+// ---- through the hero's own eyes (js/fp-body.js): the hand, in metres right of, above and in front of the eye. The crawl
+// reaches into the middle of the picture from the side and pulls down out of it; treading, both hands sweep on the water.
+export function fpHand(c, side, hand) {
+  const s = c.sw, w = s.W * (1 - s.F) * (1 - c.deadW); if (w < 0.01) return;
+  const sg = side ? 1 : -1, C = s.C * (1 - s.F), q = strokeAt(s.ph + (side ? 0.5 : 0) + 0.25), d = Math.cos(c.t * 2.3 + (side ? 0 : 0.5)), r = Math.sin(c.t * 2.3 + (side ? 0 : 0.5));
+  const x = mix(0.36 + 0.15 * d, 0.2 + 0.75 * Math.max(0, q[0]), C), y = mix(-0.36 + 0.02 * r, -0.27 + (q[1] > 0 ? q[1] * 0.5 : q[1] * 0.62) - 0.5 * Math.max(0, 0.3 - q[2]), C), z = mix(-0.74 - 0.08 * d, -0.42 - 0.62 * Math.max(0, q[2]), C);
+  hand.x += w * (sg * x - hand.x); hand.y += w * (y - hand.y); hand.z += w * (z - hand.z);
 }

@@ -11,8 +11,8 @@ const T = await open({ size: arg.size || '1280x720', cls, race, gfx: arg.gfx || 
 const save = async (name, clip) => { const url = await T.p.evaluate(({ clip }) => { const A = window.__ad; A.renderer.getContext().finish(); return window.__shot || null; }, { clip }); void url; await T.p.screenshot({ path: path.join(out, name + '.png'), clip }); console.log('shot', path.join(out, name + '.png')); };
 await T.go(zone); if (!arg.hud) await T.p.addStyleTag({ content: 'body > *:not(canvas):not(#labels):not(#sheet) { display: none !important }' });
 const info = await T.p.evaluate(() => {
-  const A = window.__ad, G = A.G, w = G.zone.water; let best = null;
-  for (const r of w.rivers) for (let i = 1; i + 1 < r.pts.length; i++) { const p = r.pts[i], q = r.pts[i + 1], d = Math.hypot(q[0] - p[0], q[1] - p[1]), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], far = (w.bridges || []).every(b => Math.hypot(b.x - m[0], b.z - m[1]) > 14), dep = w.depth(m[0], m[1]); if (far && dep > 1.8 && dep < 4.5 && Math.hypot(m[0], m[1]) < 260 && (!best || dep > best.dep)) best = { p: m, dir: Math.atan2(q[0] - p[0], q[1] - p[1]), dep, d }; }
+  const A = window.__ad, G = A.G, w = G.zone.water; let best = null; const score = (d, m) => -Math.abs(d - 4) - Math.hypot(m[0], m[1]) * 0.01;
+  for (const r of w.rivers) for (let i = 1; i + 1 < r.pts.length; i++) { const p = r.pts[i], q = r.pts[i + 1], d = Math.hypot(q[0] - p[0], q[1] - p[1]), m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], far = (w.bridges || []).every(b => Math.hypot(b.x - m[0], b.z - m[1]) > 14), dep = w.depth(m[0], m[1]); if (far && dep > 1.8 && (!best || score(dep, m) > score(best.dep, best.p))) best = { p: m, dir: Math.atan2(q[0] - p[0], q[1] - p[1]), dep, d }; }
   // the driver: where the hero is, frame by frame, with the fields the rules would set
   window.__swim = { x: best.p[0], z: best.p[1], dir: best.dir, v: 0, move: 0 };
   window.__run = async (n, o = {}) => {
@@ -40,7 +40,7 @@ const DO = {
 const name = `${cls}-${race}`;
 if (arg.sheet) {
   const [W, H] = [440, 330];
-  for (const view of (arg.mode || 'side,classic').split(',')) {
+  for (const view of (typeof arg.sheet === 'string' ? arg.sheet : 'side,classic').split(',')) {
     await V[view](); await back(); await run(100, { v: 3.6 });
     await T.p.evaluate(({ W, H }) => { const c = document.createElement('canvas'); c.width = W * 4; c.height = H * 3; c.id = 'sheet'; c.style.cssText = 'position:fixed;left:0;top:0;z-index:99999'; document.body.appendChild(c); }, { W, H });
     for (let i = 0; i < 12; i++) await T.p.evaluate(async ({ i, W, H, view }) => {
@@ -51,7 +51,8 @@ if (arg.sheet) {
     const url = await T.p.evaluate(() => { const c = document.getElementById('sheet'), u = c.toDataURL('image/png'); c.remove(); window.__ad.heroObj().userData.char.force = null; return u; });
     const f = path.join(out, `sheet-${name}-${view}.png`); fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64')); console.log('shot', f);
   }
-} else for (const view of (arg.mode || 'classic,third,first').split(',')) for (const act of (arg.do || 'crawl,tread').split(',')) {
+}
+if (arg.do) for (const view of (arg.mode || 'classic,third,first').split(',')) for (const act of (arg.do || 'crawl,tread').split(',')) {
   await V[view](); await back();
   if (DO[act]) await DO[act]();
   else {      // over the bank: in or out

@@ -27,6 +27,7 @@
 //                       also exported as setFeel() and reachable as window.__vfx.setFeel / window.__ad.fxFeel
 // window.__vfx is the same object (tests and the screenshot tool use manual / advance / stats).
 import * as THREE from 'three';
+import { dip, swimTall } from './swim-view.js';
 import { Pool, POOL_U, cR, cG, cB } from './vfx-pool.js';
 import { SP, DC, SP_COLS, SP_ROWS, DC_COLS, DC_ROWS, CELLS, DCELLS, paintSprites, paintDecals } from './vfx-atlas.js';
 import { ABILITY, BASIC, PET_TURRET, PET_MELEE, MON_MELEE, MON_RANGED, AURA, CC, COL, derive } from './vfx-styles.js';
@@ -93,6 +94,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3 });
   const PS = new Pool({ cap: 3800, imm: 900, map: atlas, cols: SP_COLS, rows: SP_ROWS, cells: CELLS, order: 9, bias: 0.9, onLand: (x, z, i) => { if (PD.n < 230) spot(x, z, PS.s1[i] * 2.4, PS.r0[i], PS.g0[i], PS.b0[i]); } });
   const RB = createRibbons({ order: 8 }), SD = createSolids({ map: atlas, scene }), ZN = createZones({ order: 7 });
+  { const flat = PD.immFlat; PD.immFlat = function (cell, x, y, z, a, b, c, d, e, f) { flat.call(this, cell, x, y < 0.1 ? y + dip(x, z) : y, z, a, b, c, d, e, f); }; }      // round somebody in the water a mark lies on it
   scene.add(PD.mesh, ZN.mesh, RB.mesh, PS.mesh);
   const hemi = scene.children.find(o => o.isHemisphereLight), sun = scene.children.find(o => o.isDirectionalLight);
   const lowGfx = () => { const q = quality ? quality() : null; return q === 'low' || q === 'soft' || (!q && sun && !sun.castShadow); };
@@ -156,7 +158,8 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const recOf = id => recs.get(id);
   const mine = e => !!e && !!hero && (e === hero || (e.isPet && e.ownerId === hero.id));
   const humanoid = e => !e.model || /^(hero|customer|staff)_/.test(e.model);
-  const tall = e => { const R = recs.get(e.id); if (R && R.h > 0) return R.h; return e.grubb ? 4.2 : e.boss ? 3.6 : (humanoid(e) ? 1.85 : 1.1) * clamp(e.scale || 1, 0.5, 3); };
+  const tall = e => { if (e.swimming) return swimTall(objOf(e.id), tall0(e)); return tall0(e); };
+  const tall0 = e => { const R = recs.get(e.id); if (R && R.h > 0) return R.h; return e.grubb ? 4.2 : e.boss ? 3.6 : (humanoid(e) ? 1.85 : 1.1) * clamp(e.scale || 1, 0.5, 3); };
   const chestY = e => tall(e) * 0.56;
   const headY = e => tall(e) + 0.3;
   const bodyR = e => { const R = recs.get(e.id); if (R && R.r > 0) return R.r; return e.grubb ? 2.2 : e.boss ? 1.6 : (humanoid(e) ? 0.5 : 0.6) * clamp(e.scale || 1, 0.6, 3); };
@@ -181,7 +184,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
 
   // ---------------------------------------------------------------- primitives
   const spr = (cell, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, add) => PS.spawn(cell, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, add);
-  const dec = (cell, x, z, life, d0, d1, c0, c1, a, add) => { const i = PD.spawn(cell, x, 0.06, z, 0, 0, 0, life, d0, d1, c0, c1, a, add); PD.mode[i] = 2; return i; };
+  const dec = (cell, x, z, life, d0, d1, c0, c1, a, add) => { const i = PD.spawn(cell, x, 0.06 + dip(x, z), z, 0, 0, 0, life, d0, d1, c0, c1, a, add); PD.mode[i] = 2; return i; };
   // a droplet's mark where it lands
   function spot(x, z, d, r, g, b) { const i = dec(Math.random() < 0.5 ? DC.splat : DC.splatB, x, z, rnd(1.6, 3), d * 0.5, d, 0, 0, 0.9, 0); PD.r0[i] = PD.r1[i] = r * 0.8; PD.g0[i] = PD.g1[i] = g * 0.8; PD.b0[i] = PD.b1[i] = b * 0.8; PD.rot[i] = rnd(TAU); PD.grow[i] = 9; PD.fin[i] = 0; PD.fout[i] = 0.4; }
   const stain = (cell, x, z, d, c, life = 3, rot = rnd(TAU), a = 0.95) => { const i = dec(cell, x, z, life, d * 0.45, d, c, c, a, 0); PD.rot[i] = rot; PD.grow[i] = 9; PD.fin[i] = 0; PD.fout[i] = 0.45; return i; };

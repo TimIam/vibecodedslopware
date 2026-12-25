@@ -10,6 +10,7 @@
 // They are drawn in the nearest sliver of the depth range, so no wall ever cuts them, and as through one lens whatever the field of view is.
 import * as THREE from 'three';
 import { inWorld } from './cull.js';
+import { fpHand } from './swim-pose.js';
 import { JOINTS, WRIST, bend, unbend, shape, tube } from './fp-hands.js';
 
 const ARM = /^(forearm|hand|finger|thumb|grip)/i;
@@ -177,7 +178,7 @@ export function createFpBody({ scene, camera, renderer }) {
 
   // one arm: the hand where the animation has it, about its own place; what it holds with it; and from there down to the elbow
   function lay(S, c, first) {
-    const { bone, s } = S, st = c.style?.[S.name] || 'free', free = st === 'free', b0 = S.i * RIG, B = rigged().bones, slow = Math.min(1, first ? 1 : S.dt * 6);
+    const { bone, s } = S, st = c.sw?.stowW > 0.5 ? 'free' : c.style?.[S.name] || 'free', free = st === 'free', b0 = S.i * RIG, B = rigged().bones, slow = Math.min(1, first ? 1 : S.dt * 6);
     m4.multiplyMatrices(K, bone.matrixWorld); const sc = Math.hypot(m4.elements[0], m4.elements[1], m4.elements[2]) || 1;
     p.set(0, 0, -0.05 * c.h).applyMatrix4(m4); const h = HOLD[st] || HOLD.other; X.set(h[0] * s, h[1] + UP * c.guardW, h[2]);
     if (first) { S.rest.copy(p); S.base.copy(X); } else { S.base.lerp(X, slow); if (!S.busy) S.rest.lerp(p, Math.min(1, S.dt * 2.2)); }
@@ -190,6 +191,7 @@ export function createFpBody({ scene, camera, renderer }) {
     const still = act * (1 - k); S.hand.y = Math.max(-0.52 + 0.08 * still, Math.min(free ? -0.06 : 0.16, S.hand.y - (st === 'shield' ? 0.10 * still : 0))); const high = Math.max(0, S.hand.y + 0.2);
     S.hand.z = Math.max(-1.35, Math.min(-0.62 - 0.75 * high, S.hand.z)); S.hand.x = s * Math.min(0.75, Math.max((st === 'shield' ? 0.5 : 0.36) * (1 - k), high * 0.75, S.hand.x * s));
     S.hand.x += lagX + Math.sin(ph) * 0.010 * walk; S.hand.y += lagY + Math.sin(sway * 1.6 + S.i * 0.7) * 0.004 - Math.abs(Math.cos(ph)) * 0.014 * walk; S.hand.x *= Math.min(1, camera.projectionMatrix.elements[5] / camera.projectionMatrix.elements[0] / 1.35);
+    if (c.sw) fpHand(c, S.i, S.hand);      // swimming: the stroke has the hands
     // the elbow, and the way from the hand to it
     X.set(s * Math.max(ELBOW.x + (S.hand.x - S.base.x) * s * 0.35, S.hand.x * s + 0.03), Math.min(ELBOW.y, S.hand.y - 0.32), Math.min(S.hand.z + 0.58, Math.max(ELBOW.z, S.hand.z + 0.24))); d.copy(X).sub(S.hand).normalize();
     // how the thing in it stands: over the shoulder it is laid down, and it never lies along the arm
@@ -230,7 +232,7 @@ export function createFpBody({ scene, camera, renderer }) {
       const race = e?.race || 'hearthfolk', seen = new Set();
       if (!worn) { const body = []; o.traverse(m => { if (m.isSkinnedMesh && m.name !== 'shadow' && m.material && !Array.isArray(m.material) && !partOf(m)) body.push(m); }); worn = sleeves(body); } const extra = worn;
       o.traverse(m => {
-        if (!m.isMesh || m.name === 'shadow' || !m.material || Array.isArray(m.material) || !shown(m, o)) return;
+        if (!m.isMesh || m.name === 'shadow' || !m.material || Array.isArray(m.material) || m.userData.stowed || !shown(m, o)) return;
         if (!m.isSkinnedMesh && !inHand(m)) return;
         const t = twin(m, race, extra); if (!t) return; seen.add(m); t.material = m.material; t.visible = true;
       });
