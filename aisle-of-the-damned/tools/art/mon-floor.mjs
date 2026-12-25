@@ -115,7 +115,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const d = r.clips.death; line += d ? cm(d.endAbs) + cm(d.torsoEnd) + ' ' + r.torso : '';
     const flags = [], notes = [];
     for (const c of ['idle', 'attack', 'hit']) if (r.clips[c] && r.clips[c].air > 0.02 && r.rest < 0.05) (JUMPS[n]?.includes(c) ? notes : flags).push(c + ' hop');
-    for (const c of Object.keys(r.clips)) if (r.clips[c].dip < Math.min(-0.04, r.rest - 0.01)) flags.push(c + ' dip');
+    for (const c of Object.keys(r.clips)) if (!/^swim/.test(c) && r.clips[c].dip < Math.min(-0.04, r.rest - 0.01)) flags.push(c + ' dip');
     if (d && r.rest < 0.05 && d.endAbs > 0.025 && d.endAbs < 0.5) flags.push('corpse floats');
     if (flags.length) { line += '  !! ' + flags.join(', '); bad++; }
     if (notes.length) line += '  (meant: ' + notes.join(', ') + ')';

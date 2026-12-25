@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8"><title>Swimming folk</title><style>body{margin:0;background:#10222a}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js","three/addons/":"/the-endgame-is-3d/vendor/three/examples/jsm/"}}</script>
+<script type="module">
+// Clips of monsters in the water, frame by frame, with the waterline drawn on them (tools/art/swim_folk_sheet.mjs).
+// ?models=a,b&clips=swim&frames=6&views=game,side,front&cell=260&zoom=1&face=30&lines=mon_x:1.1 (try another waterline)
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const { SWIM_LINES } = await import('/aisle-of-the-damned/js/swim-lines.js');
+const q = new URLSearchParams(location.search), models = q.get('models').split(','), clips = (q.get('clips') || 'swim').split(','), F = +q.get('frames') || 6, views = (q.get('views') || 'game').split(','), cell = +q.get('cell') || 260, zoom = +q.get('zoom') || 1, face = (+(q.get('face') ?? 30)) * Math.PI / 180, wrap = +q.get('wrap') || 1;
+const lines = { ...SWIM_LINES, ...Object.fromEntries((q.get('lines') || '').split(',').filter(Boolean).map(s => { const [k, v] = s.split(':'); return [k, +v]; })) };
+const rows = [], loader = new GLTFLoader();
+const foam = { value: 0 }, mats = new Set();
+const wet = m => { if (mats.has(m)) return; mats.add(m); m.onBeforeCompile = s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vWy;').replace('#include <project_vertex>', '#include <project_vertex>\nvWy = (modelMatrix * vec4(transformed, 1.0)).y;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vWy;').replace('#include <dithering_fragment>', '#include <dithering_fragment>\nif (abs(vWy) < 0.014) gl_FragColor.rgb = vec3(0.92, 1.0, 1.0);'); }; };
+const dir = '/aisle-of-the-damned/assets/blockout/';
+for (const m of models) {
+  const g = await loader.loadAsync(dir + m + '.glb'), box = new THREE.Box3().setFromObject(g.scene);
+  g.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; wet(o.material); } });
+  for (const c of clips) for (const v of views) { const a = g.animations.find(x => x.name === c); if (a) rows.push({ m, g, a, v, h: Math.max(box.max.y, 1.2), line: lines[m] ?? 0.55 * box.max.y }); }
+}
+const cols = F * wrap, R = Math.ceil(rows.length / wrap), cv = document.createElement('canvas'); cv.width = cols * cell; cv.height = R * cell; document.body.append(cv); const g2 = cv.getContext('2d');
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(cell, cell); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color('#2e6472'); s.add(new THREE.HemisphereLight('#dcecff', '#4a5a58', 1.8));
+const sun = new THREE.DirectionalLight('#fff0d0', 3); sun.position.set(-3, 6, 3.5); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); s.add(sun);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: '#2f7f93', transparent: true, opacity: 0.66, roughness: 0.35, depthWrite: false })); water.rotation.x = -Math.PI / 2; water.renderOrder = 9; s.add(water);
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: '#3b5a55', roughness: 1 })); bed.rotation.x = -Math.PI / 2; bed.position.y = -1.7; s.add(bed);
+rows.forEach((w, i) => {
+  const mix = new THREE.AnimationMixer(w.g.scene), act = mix.clipAction(w.a); act.play();
+  const top = new THREE.Group(); top.add(w.g.scene); s.add(top); top.position.y = -w.line; top.rotation.y = w.v === 'game' ? face : w.v === 'side' ? Math.PI / 2 : 0;
+  const L = w.h * 0.85 / zoom, c = new THREE.OrthographicCamera(-L, L, L, -L, 0.1, 60), el = (w.v === 'game' ? 38 : 4) * Math.PI / 180; c.position.set(0, Math.sin(el) * 20, Math.cos(el) * 20); c.lookAt(0, w.v === 'game' ? 0 : 0, 0);
+  for (let k = 0; k < F; k++) {
+    mix.setTime(w.a.duration * (w.a.name.startsWith('swim') ? k / F : k / (F - 1) * 0.999)); r.render(s, c);
+    const x = ((i % wrap) * F + k) * cell, y = Math.floor(i / wrap) * cell; g2.drawImage(r.domElement, x, y, cell, cell);
+    if (!k) { g2.font = '600 15px sans-serif'; g2.fillStyle = '#fff'; g2.shadowColor = '#000'; g2.shadowBlur = 4; g2.fillText(`${w.m.replace('mon_', '')} · ${w.a.name} ${w.a.duration.toFixed(2)} s`, x + 8, y + 20); g2.shadowBlur = 0; }
+  }
+  s.remove(top); mix.stopAllAction(); mix.uncacheRoot(w.g.scene);
+});
+window.done = true;
+</script>
