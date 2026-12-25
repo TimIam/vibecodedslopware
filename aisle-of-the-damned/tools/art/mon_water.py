@@ -654,7 +654,7 @@ def mon_w_frog(m):
         # webbed hands and feet
         o = V((sx * 0.86, -0.68, 0.28)); n = 4; finfan(m, [o + V((sx * 0.02 * (k - 1.5), 0, 0)) for k in range(n)], [o + V((sx * (math.sin(math.radians(-34 + 34 * k)) * 0.24), -math.cos(math.radians(-34 + 34 * k)) * 0.24, 0.0)) for k in range(n)], (SKIN, LIP, light(LIP, 0.2)), 'a' + s + '2', ray=0.022, notch=0.2)
         o = V((sx * 0.98, 1.12, 0.36)); n = 5; finfan(m, [o + V((sx * 0.02 * (k - 2), -0.01 * k, 0)) for k in range(n)], [o + V((sx * math.cos(math.radians(100 - 32 * k)) * 0.42, math.sin(math.radians(100 - 32 * k)) * 0.42, 0.01)) for k in range(n)], (SKIN, LIP, light(LIP, 0.2)), 'h' + s + '3', ray=0.028, notch=0.14)
-    m.fuse_tris = {'a': 3600, 'j': 700}; m.voxels = {'a': 0.02, 'j': 0.02}
+    m.fuse_tris = {'a': 3250, 'j': 560}; m.voxels = {'a': 0.02, 'j': 0.02}
     def tone(p, n, c):
         if c == BELLY or c == LIP:
             return c
@@ -791,7 +791,7 @@ def mon_w_eel(m):
     with m.keep():
         m.ell((0, -1.17, Z0 - 0.045), (0.13, 0.2, 0.022), MOUTH, 'jaw', fuse=None, mat='gloss', sub=2); m.ell((0, -1.17, Z0 - 0.02), (0.13, 0.19, 0.02), dark(MOUTH, 0.5), 'head', fuse=None, mat='gloss', sub=2)
     for sx in (1, -1):
-        m.orb((sx * 0.13, -1.17, Z0 + 0.145), 0.052, (sx * 0.65, -1, 0.65), 'head', iris='#fff06a', white=C('#1a1420'), pupil=0.34, iris_r=1.05, glow=True, lid=HIDE, lid_open=32, lid_tilt=24, lidbone='lids', n=10, lid_mat='scales')
+        m.orb((sx * 0.13, -1.17, Z0 + 0.145), 0.052, (sx * 0.65, -1, 0.65), 'head', iris='#ffe34a', white=C('#1a1420'), pupil=0.34, iris_r=1.05, glow=True, lid=HIDE, lid_open=32, lid_tilt=24, lidbone='lids', n=10, lid_mat='scales')
         for k in range(5):
             a = math.radians(10 + 20 * k); x, y = math.sin(a) * 0.15, -1.18 - math.cos(a) * 0.17; m.claw((sx * x, y, Z0 - 0.01), (sx * 0.1, -0.15, -1), 0.09 if k % 2 == 0 else 0.055, 0.016, 'head', curve=-0.1, n=4, up=(0, -1, 0)); m.claw((sx * x * 0.95, y + 0.01, Z0 - 0.06), (sx * 0.15, -0.2, 1), 0.1 if k % 2 else 0.06, 0.016, 'jaw', curve=-0.1, n=4, up=(0, 1, 0))
         # bits of till lead for whiskers, stripped at the ends

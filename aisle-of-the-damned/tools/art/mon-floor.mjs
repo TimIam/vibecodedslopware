@@ -23,7 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
 const src = path.resolve(opt('src', path.join(here, '..', '..', 'assets', 'blockout')));
-const names = opt('names', '') ? String(opt('names')).split(',') : fs.readdirSync(src).filter(f => /^(mon_|boss_).*\.glb$/.test(f)).map(f => f.slice(0, -4)).sort();
+const names = opt('names', '') ? String(opt('names')).split(',') : fs.readdirSync(src).filter(f => /^(mon_(?!w_)|boss_).*\.glb$/.test(f)).map(f => f.slice(0, -4)).sort();      // mon_w_: they live in the water and never touch a floor
 
 // clips in which a model is meant to leave the floor (m.airborne in its definition)
 const JUMPS = { mon_dustling: ['attack'] };
