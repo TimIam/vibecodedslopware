@@ -61,7 +61,10 @@ export const ZONE_LINE = {};
 for (const q of W.QUESTS) if (!q.repeatable && !q.crumb && solo(q)) (ZONE_LINE[q.zone] ||= []).push(q);
 export const lineDone = (state, zone) => (ZONE_LINE[zone] || []).every(q => state.done[q.id]);
 // Is there a next zone left for you to be sent to? Its people have something for you until you reach its top level.
-const usefulRoad = (q, level) => level < W.ZONE[q.crumb].levels[1];
+// Quests pay about a level each (world.js QUEST_XP_MULT), so you can outgrow every zone a hub knows: then its roads all
+// stay open, and the people at the end of them send you on in turn. Nobody is ever left without a way on before 25.
+const ROADS = W.QUESTS.filter(q => q.crumb), below = (q, level) => level < W.ZONE[q.crumb].levels[1];
+const usefulRoad = (q, level) => level < W.MAX_LEVEL && (below(q, level) || !ROADS.some(r => r.zone === q.zone && below(r, level)));
 // The way on (crumb) opens when the hub has nothing left for you, or when you have outgrown it with quests still open.
 const roadOpen = (state, q, level) => usefulRoad(q, level) && (level >= q.at || lineDone(state, q.zone));
 /** Could this character take this quest from its giver now? */

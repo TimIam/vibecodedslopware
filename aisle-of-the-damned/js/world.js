@@ -1176,13 +1176,14 @@ export function levelForXp(total) {
 export const questlineXp = (xpPct, level) => (level >= MAX_LEVEL || level < 1 ? 0 : Math.round(xpToLevel(level) * (xpPct || 0) / 100));
 export const RANK_XP = { normal: 1, champion: 3, boss: 10 };
 // Tim, 2026-12-21: kill and quest XP 20% higher, a real bonus for grouping and for fighting above your level.
-// Quest XP is paid x XP_MULT where it is paid (game.js, net.js turn_in_quest, aotd.turn_in_quest with config
-// xp_mult), so the quest rows themselves keep their base values.
+// Quest XP is paid x XP_MULT x QUEST_XP_MULT where it is paid (questPay: game.js, net.js turn_in_quest; aotd.turn_in_quest
+// with config xp_mult, which is the two multiplied), so the quest rows themselves keep their base values.
 export const XP_MULT = 1.2;
+export const QUEST_XP_MULT = 10;                            // Tim, 2026-12-25: "quests need to give like 10 times as much experience": about a level a quest
 export const XP_UP = { perLevel: 0.15, maxLevels: 5 };     // +15% a level above you, up to +75%
 export const XP_GRAY = { at: 0.1, step: 0.8, floor: 0.05 };   // gray kills: Tim wants much less XP, not none
 export const XP_GROUP = 0.5;                                // a group shares (1 + 0.5 per extra member) x a solo kill
-export const questPay = xp => Math.round((xp || 0) * XP_MULT);
+export const questPay = xp => Math.round((xp || 0) * XP_MULT * QUEST_XP_MULT);
 export const DUNGEON_XP_MULT = 2;   // dungeon trash is elite
 // XP one player gets for a kill. opts: rank, groupSize (XP is split with a group bonus), dungeon.
 // How a kill's (or a job's) level against yours scales its XP: +15% a level above you up to +75%, less below,

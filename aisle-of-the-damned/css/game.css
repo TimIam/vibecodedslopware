@@ -542,8 +542,10 @@ table.list .shelf { color: var(--dim); font-size: 11.5px; }
 @keyframes ftcrit { 0% { scale: .3; rotate: -10deg; } 55% { scale: 1.5; rotate: 4deg; } 100% { scale: 1; rotate: 0deg; } }
 
 /* ================================================================ round 2 */
-/* top-centre column: the target frame with the boss encounter under it, however tall the target frame gets */
-#topcenter { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* your target's frame stands beside your own (Tim, 2026-12-25); the quest arrow and the boss encounter keep the top centre, moved
+   right where the window is too narrow for all three */
+#targetbox { position: absolute; left: 308px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+#topcenter { position: absolute; left: max(50%, 796px); top: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
 #targetframe, #encounter { position: relative; left: auto; top: auto; transform: none; margin: 0; }
 #target-auras { width: 316px; margin: -3px 0 -7px; }
 #unitframes { display: flex; flex-direction: column; align-items: flex-start; }
@@ -1050,7 +1052,7 @@ body.cine #hud * { pointer-events: none !important; }
 /* <<< round 3 UI: end */
 
 /* Field PvP keeps navigation, the minimap and player nameplates in place. */
-.pvp-active :is(#actionbar,#topcenter,#tipcard,#tooltip,#me-auras) { display: none !important; }
+.pvp-active :is(#actionbar,#targetbox,#topcenter,#tipcard,#tooltip,#me-auras) { display: none !important; }
 .pvp-active #chat { width: min(410px, calc(50% - 260px)); }
 #pvp-live { position: fixed; inset: 0; z-index: 12; zoom: var(--ui); pointer-events: none; color: #ffedc0; text-align: center; font: 500 16px/1.3 var(--f-ui); }
 #pvp-live button { font-size: 16px; min-height: 40px; pointer-events: auto; }
@@ -1485,7 +1487,7 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
   #title { overflow: hidden auto; justify-content: flex-start; } .title-card { width: auto; max-width: 100%; box-sizing: border-box; } .steps { grid-template-columns: minmax(0, 1fr); } .srv-grid { grid-template-columns: 1fr; } .cslots { grid-template-columns: 1fr 1fr; }
   .panel { max-width: calc(100vw / var(--ui) - 10px); box-sizing: border-box; } #panel-char, #panel-craft, #panel-map { left: 50%; right: auto; transform: translateX(-50%); } .craftcols { grid-template-columns: minmax(0, 1fr); } .recipes { max-height: 210px; }
   #menubar { left: 8px; right: 8px; flex-direction: row-reverse; justify-content: space-between; align-items: center; } #actionbar { bottom: 74px; } #castbar { bottom: 184px; } #prompt { bottom: 212px; } #hud.haspet #castbar { bottom: 234px; } #hud.haspet #prompt { bottom: 262px; } #hud #fishbox, #hud #eatbar { bottom: 182px; }
-  #chat { bottom: 246px; width: min(410px, calc(100% - 24px)); } #log { height: 84px; } #hud.haspet #chat { bottom: 296px; } #tracker { width: 230px; } #topcenter { left: 12px; top: 232px; transform: none; align-items: flex-start; } #questarrow { max-width: 262px; } #targetframe.frame.unit { width: 262px; } #hud:has(#shopbar:not(.hidden)) #topcenter { left: 226px; top: 350px; }
+  #chat { bottom: 246px; width: min(410px, calc(100% - 24px)); } #log { height: 84px; } #hud.haspet #chat { bottom: 296px; } #tracker { width: 230px; } #topcenter { left: 12px; top: 232px; transform: none; align-items: flex-start; } #targetbox { left: 12px; top: 232px; } #hud:has(#targetframe:not(.hidden)) #topcenter { top: 330px; } #questarrow { max-width: 262px; } #targetframe.frame.unit { width: 262px; } #hud:has(#shopbar:not(.hidden)) #topcenter { left: 226px; top: 350px; }
   #banner { top: 400px; }
 }
 :focus-visible { outline: 3px solid #ffe07a; outline-offset: 2px; } :is(.panel:is(#panel-quests, #panel-npc, #panel-ledger, #panel-hire, #panel-party, #panel-help, #panel-stable, .prop-panel), #title .step, .srv, .cslot, #tipcard, #levelcard, #confirm .card, #popup .card, #death .card) :focus-visible { outline-color: #1557b4; }
