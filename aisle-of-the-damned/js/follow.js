@@ -12,7 +12,8 @@
 // No DOM, no three.
 import { hasCC, isHardCC } from './combat.js';
 
-export const FOLLOW = { start: 40, lose: 55, gap: 2.2, near: 1.5, again: 3, lead: 0.4, still: 0.45, think: 0.1, stall: 5, tries: 3, gone: 1.5 };
+// gap: how far behind it stops; run, near: the same behind a runner (go again, ease off); again: a standing one has moved off
+export const FOLLOW = { start: 40, lose: 55, gap: 2.2, run: 3, near: 2.6, close: 1.6, again: 3.4, lead: 0.3, still: 0.45, think: 0.1, stall: 5, tries: 3, gone: 1.5 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function attachFollow(G, { others, zoneOf = () => null, before = () => {} }) {
@@ -79,7 +80,8 @@ export function attachFollow(G, { others, zoneOf = () => null, before = () => {}
       if (d > FOLLOW.again + 1 && (mine.path?.length === 0 || mine.stuck > 0.5) && ++tries >= FOLLOW.tries) return off('there is no way to them');
       mine = null; think = tries ? 0.6 : 0;
     }
-    if (!mine && d <= (moving ? FOLLOW.gap : FOLLOW.again)) { mark(); tries = 0; h.face = Math.atan2(o.x - h.x, o.z - h.z); return; }
+    if (dist(h, o) <= FOLLOW.close) drop();                                                   // they pulled up short: do not run into them
+    if (!mine && (dist(h, o) <= FOLLOW.close || d <= (moving ? FOLLOW.run : FOLLOW.again))) { mark(); tries = 0; h.face = Math.atan2(o.x - h.x, o.z - h.z); return; }
     if ((think -= dt) > 0) return;
     think = FOLLOW.think;
     if (hasCC(G.world, h, 'root')) mark();

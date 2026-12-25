@@ -65,7 +65,7 @@ try {
     await B.evaluate(s => { window.__ad.G.moveTo = { x: s.x, z: s.z }; }, spot);
     await A.waitForTimeout(9000); await shot(A, 'following');
     await until(B, () => !window.__ad.G.moveTo, null, `Bob got there (${spot.bends} corners)`, 180000);
-    await until(A, () => { const G = window.__ad.G, o = G.others.find(o => o.name === 'Bob'); return o && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) < 3.4 && window.__ad.follow.on; }, null, 'and Ann is right behind him', 120000); console.log('       ' + (await gap()).toFixed(1) + ' m'); await shot(A, 'followed');
+    await until(A, () => { const G = window.__ad.G, o = G.others.find(o => o.name === 'Bob'); return o && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) < 3.7 && window.__ad.follow.on; }, null, 'and Ann is right behind him', 120000); console.log('       ' + (await gap()).toFixed(1) + ' m'); await shot(A, 'followed');
     await say(B, '/wave Ann'); await said(A, 'Bob waves at Ann Lee.', 'Ann reads that Bob waves at her');
     check(await A.evaluate(() => { const o = window.__ad.G.others.find(o => o.name === 'Bob'); return !!window.__ad.objOf('o' + o.id)?.userData.char.em; }), 'and sees him do it'); await shot(A, 'bob-waves');
     await say(A, '/sit'); await said(B, 'Ann Lee sits down', 'Bob reads that Ann sits down'); await B.waitForTimeout(1500); await shot(B, 'ann-sits');

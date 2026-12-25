@@ -36,15 +36,18 @@ test('stops a couple of metres behind, keeps pace, never runs faster than you ca
   const v = speed(); L.move = toward(L, 100, 0, v); let top = 0, px = h.x, pz = h.z, stood = 0, n = 0;
   run(100 / v - 2, () => { top = Math.max(top, dist(h, { x: px, z: pz })); px = h.x; pz = h.z; n++; if (!h.moving) stood++; });
   assert.ok(top <= v * DT + 1e-6, 'your own pace'); assert.ok(A.on && dist(h, L) < 6, `kept up: ${dist(h, L)}`); assert.ok(stood < n * 0.15, `no hopping: stood ${stood} of ${n}`);
-  L.move = null; run(4); assert.ok(dist(h, L) < 3.2); L.move = toward(L, L.x, 20, v); run(2); assert.ok(h.z > 2, 'off again'); assert.equal(G.mode, 'field');
+  L.move = null; run(4); assert.ok(dist(h, L) < 3.6); L.move = toward(L, L.x, 20, v); run(2); assert.ok(h.z > 2, 'off again'); assert.equal(G.mode, 'field');
 });
 test('a slow leader is not run over', async () => {
   const { h, A, L, run, start } = await game(); start(); run(3); L.move = toward(L, 40, 0, 1.5); let near = 9; run(12, () => { near = Math.min(near, dist(h, L)); }); assert.ok(A.on && near > 0.8, `${near}`);
 });
+test('a leader who runs and pulls up is not run into', async () => {
+  for (const turn of [false, true]) { const { h, A, L, run, start, speed } = await game(); start(); run(3); L.move = toward(L, 40, 0, speed()); run(3.33); const at = L.x; L.move = turn ? toward(L, at, 30, speed()) : null; let near = 9; run(3, () => { near = Math.min(near, dist(h, L)); }); assert.ok(A.on && near > 1.3, `turn ${turn}: ${near} m`); }
+});
 test('goes round a wall and over a bridge', async () => {
   const wall = { x: 20, z: 0, hw: 1, hd: 14 }, R = await game([wall]); R.start(); R.run(2); R.put(28, 0);
-  R.run(12, () => assert.ok(Math.abs(R.h.x - 20) > 1 - 1e-3 || Math.abs(R.h.z) > 14 - 1e-3, 'never in the wall')); assert.ok(R.A.on && dist(R.h, R.L) < 3.3, `${dist(R.h, R.L)}`);
-  const W = await game([{ x: 20, z: -152, hw: 6, hd: 148, low: true }, { x: 20, z: 156, hw: 6, hd: 144, low: true }]); W.h.z = -10; W.put(30, -10); W.start(); W.run(14); assert.ok(W.A.on && dist(W.h, W.L) < 3.3, `${dist(W.h, W.L)}`);
+  R.run(12, () => assert.ok(Math.abs(R.h.x - 20) > 1 - 1e-3 || Math.abs(R.h.z) > 14 - 1e-3, 'never in the wall')); assert.ok(R.A.on && dist(R.h, R.L) < 3.6, `${dist(R.h, R.L)}`);
+  const W = await game([{ x: 20, z: -152, hw: 6, hd: 148, low: true }, { x: 20, z: 156, hw: 6, hd: 144, low: true }]); W.h.z = -10; W.put(30, -10); W.start(); W.run(14); assert.ok(W.A.on && dist(W.h, W.L) < 3.6, `${dist(W.h, W.L)}`);
 });
 test('no way to them: says so and stands still', async () => {
   const { G, h, A, run, put, start, said } = await game([{ x: 20, z: 0, hw: 1, hd: 299 }]); start(); run(1); put(26, 0); run(20);
