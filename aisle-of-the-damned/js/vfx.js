@@ -157,8 +157,9 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const mine = e => !!e && !!hero && (e === hero || (e.isPet && e.ownerId === hero.id));
   const humanoid = e => !e.model || /^(hero|customer|staff)_/.test(e.model);
   const tall = e => { const R = recs.get(e.id); if (R && R.h > 0) return R.h; return e.grubb ? 4.2 : e.boss ? 3.6 : (humanoid(e) ? 1.85 : 1.1) * clamp(e.scale || 1, 0.5, 3); };
-  const chestY = e => tall(e) * 0.56;
-  const headY = e => tall(e) + 0.3;
+  const liftOf = e => objOf(e.id)?.userData.char?.lift || 0;       // in the middle of a jump: effects go up with the body
+  const chestY = e => tall(e) * 0.56 + liftOf(e);
+  const headY = e => tall(e) + 0.3 + liftOf(e);
   const bodyR = e => { const R = recs.get(e.id); if (R && R.r > 0) return R.r; return e.grubb ? 2.2 : e.boss ? 1.6 : (humanoid(e) ? 0.5 : 0.6) * clamp(e.scale || 1, 0.6, 3); };
   const nearHero = (x, z, r = 46) => { if (!hero) return false; const dx = x - hero.x, dz = z - hero.z; return dx * dx + dz * dz < r * r; };
   const findAb = (e, id) => { const a = e && e.abilities; if (a) for (let i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
@@ -966,7 +967,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       if (d2 < 30 * 30) {
         const x = e.x, z = e.z;
         if (e.alive) {
-          const h = tall(e), hy = h + 0.3, cy = h * 0.56, br = bodyR(e), cc = e.cc, bk = clamp(0.85 + br * 0.25, 0.95, 1.7);
+          const h = tall(e), up = liftOf(e), hy = h + 0.3 + up, cy = h * 0.56 + up, br = bodyR(e), cc = e.cc, bk = clamp(0.85 + br * 0.25, 0.95, 1.7);
           slN = 0; tickK = (e === hero ? 1 : 0.7) * qk;
           if (cc) {
             if (visibleEffect(cc.stun)) {
@@ -1179,7 +1180,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     const mv = G.moveTo;
     if (mv !== lastMove) { lastMove = mv; if (mv && !mv.follow && !G.pending && worldAge > 0.2) { const i = ringG(mv.x, mv.z, 1.7, 0.4, 0xc8ffa8, 0.32, 0.95, DC.ring); PD.grow[i] = 1; const j = dec(DC.arrows, mv.x, mv.z, 0.32, 2.2, 0.9, 0xc8ffa8, 0xc8ffa8, 0.9, 0.15); PD.grow[j] = 1; } }
     // running dust under the hero
-    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
+    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under && !G.hop?.air) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
   }
   const HZN = new WeakMap();
   const MUSH = [0xffd8a0, 0xc8a0ff, 0x90ffc0, 0xff9a50, 0x90dcff];     // a mushroom patch glints by its tier
@@ -1212,6 +1213,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     advance(s) { queued += s; },
     screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },
+    // somebody came down from a jump at (x, z): a low ring of dust off the soles, or drops where it is wet
+    landed(x, z, wet = false, k = 1) {
+      if (wet) { splash(x, 0.12, z, 0.9 * k, 0xdff2ff, 0.3); spray(x, 0.1, z, 0, 0, Math.round(6 * k), 0xdff2ff, 2.4, 0.08); return; }
+      const n = amt(7 * k); for (let i = 0; i < n; i++) { const a = rnd(TAU), c = Math.cos(a), s = Math.sin(a), j = spr(i & 1 ? SP.smoke : SP.smokeB, x + c * 0.22, 0.1, z + s * 0.22, c * rnd(1.1, 2), rnd(0.15, 0.45), s * rnd(1.1, 2), rnd(0.35, 0.55), 0.2, rnd(0.5, 0.75), COL.dust, dim(COL.dust, 0.75), 0.5 * k, 0); PS.rot[j] = rnd(TAU); PS.drag[j] = 4; PS.fin[j] = 0.05; PS.fout[j] = 0.7; }
+    },
     // true while the simulation should hold for a hit (the renderer and the effects keep running)
     hitstop(dt) { return feel.hold(dt); },
     // strength multipliers for the settings window: 1 = as tuned, 0 = off, up to 1.5

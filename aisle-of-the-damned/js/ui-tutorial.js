@@ -38,7 +38,7 @@ const fill = s => s.replace(/\{(\w+)\}/g, (m, id) => (id === 'move' ? `<span cla
 // when(c): the moment has come. done(c, s): the player did it (s: what start(c) returned). hold: seconds before it leaves by itself.
 export const TOPICS = [
   { id: 'move', cat: 'basics', title: 'Getting around', icon: ['map', 'forest'],
-    body: () => 'Click the ground to walk there, or hold {move}. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
+    body: () => 'Click the ground to walk there, or hold {move}. {jump} jumps. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
     when: c => c.mode === 'field' || c.mode === 'town', start: c => ({ x: c.h.x, z: c.h.z }), done: (c, s) => Math.hypot(c.h.x - s.x, c.h.z - s.z) > 6 },
   { id: 'camera', cat: 'basics', title: 'Look around you', icon: ['map', 'forest'],
     body: () => 'Press {camera} to change the camera: from above, behind you, or through your own eyes. Hold <kbd>Alt</kbd> or the middle button and move the mouse to turn it; behind you and in first person a right drag does too. Tap Alt twice for the usual view. Settings has more.',
@@ -84,6 +84,9 @@ export const TOPICS = [
   { id: 'town', cat: 'store', title: 'Brindlemarket', icon: ['sign', 'amber'],
     body: () => 'The trade city, and nobody can be attacked inside it. Every building here can be rented or bought: walk up to any door and press {interact}. The Market Square has the pawnbroker (15% of an item\'s worth), the Lettings office and the stalls; the Guild Hall forms groups. <kbd>P</kbd> opens the Property page.',
     when: c => c.mode === 'town', hold: 26 },
+  { id: 'chat', cat: 'basics', title: 'Good company', icon: ['person', 'navy'],
+    body: () => 'Press <kbd>Enter</kbd> to talk to people near you. Type <b>/follow</b> and a name to run along behind somebody, <b>/wave</b> or <b>/dance</b> to show some manners, and <b>/help</b> for every command.',
+    when: c => c.mode === 'town' && c.G.others.some(o => c.dist(o) < 14), hold: 26 },
   { id: 'homeless', cat: 'store', title: 'No roof yet', icon: ['sign', 'amber'],
     body: () => 'You start with no store. Sell what you loot to the pawnbroker for now, then rent a market stall for about 75 gold a day (press {interact} at a stall\'s door, or <kbd>P</kbd> for the list), or wait for Auntie Brindle in Brindlemarket: at level 5 she rents you a corner stall with the first week paid. Your store opens there; save up and buy a building of your own later: owners pay a small tax instead of rent, and can let what they own to NPC merchants or to other players.',
     when: c => (c.mode === 'town' || c.mode === 'field') && !c.G.store && (c.G.char?.gold || 0) >= 30 && c.ch.level >= 2, done: c => !!c.G.store, hold: 45 },

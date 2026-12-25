@@ -287,7 +287,7 @@ test('quests: accept, kill, collect against the bag, turn in pays mostly gold', 
   for (let i = 0; i < 8; i++) Q.onKill(s, 'weevil_rat');
   assert.ok(Q.canTurnIn(s, 'q_weevils_in_the_rye', 'farmer_wendt', {}));
   const r = Q.turnIn(s, 'q_weevils_in_the_rye', 'farmer_wendt', {});
-  assert.ok(r.ok && r.gold > 0 && r.xp < W.xpToLevel(1) * 0.05);
+  assert.ok(r.ok && r.gold > 0 && W.worldQuestXp(r.quest, 1) === Math.round(W.xpToLevel(1) * 0.08));
   Q.accept(s, 'q_eggs_for_the_ovens');
   assert.equal(Q.canTurnIn(s, 'q_eggs_for_the_ovens', 'baker_crumley', { crow_eggs: 2 }), false);
   const t = Q.turnIn(s, 'q_eggs_for_the_ovens', 'baker_crumley', { crow_eggs: 6 });
@@ -447,6 +447,7 @@ test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, Pv
   assert.equal(G.char.bag.slots.filter(Boolean).length, 0, 'nothing was protected: it all stayed in the body');
   const body = G.bodies()[0];
   assert.ok(body && body.zone === 'truffle_barrows' && body.items.length === n && G.deathReport.body === body, 'one body, where you fell, with the bag in it');
+  assert.ok(body.look.cls === G.char.cls && body.look.race === G.char.race && body.look.gear.main_hand.base === G.char.equip.main_hand.base && Number.isFinite(body.face), 'the body looks like you did');
   assert.ok(G.deathReport.dist > 0 && !G.deathReport.pvp, 'the card says how far it is');
   G.hero.x = body.x; G.hero.z = body.z;
   const spot = G.interactables().find(o => o.kind === 'body');
@@ -1526,6 +1527,8 @@ test('pet bar: Rattle taunts on autocast, not when switched off, and on a click'
 });
 test('pet bar keys: Shift chords by default, rebindable, never on the walking keys', async () => {
   const K = await import('../js/ui-keys.js');
+  for (const key of ['`', '~', 'Dead']) assert.equal(K.actionOf(K.norm({ key, code: 'Backquote' })), 'autorun', 'the key left of the 1');
+  assert.equal(K.label('autorun'), '~');
   K.reset();
   assert.deepEqual(['petAttack', 'petFollow', 'petStay', 'petSkill1', 'petAggressive', 'petDefensive', 'petPassive'].map(K.keysOf).flat(), ['shift+1', 'shift+2', 'shift+3', 'shift+4', 'shift+5', 'shift+6', 'shift+7']);
   assert.equal(K.report().dupes, 0);
@@ -1749,8 +1752,13 @@ test('xp: kills and quests pay 20% more; groups and tougher monsters pay better;
   // the offline server pays quest XP x1.2, as aotd.turn_in_quest does
   const G = createGame({ seed: 34 });
   await G.start({ name: 'Quester', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' });
-  const q = Q.QUESTS ? Object.values(Q.QUESTS).find(x => x.rewards?.xp > 0) : null;
-  if (q) assert.ok(W.questPay(q.rewards.xp) > q.rewards.xp);
+  // XP goes by the level of whoever does it, and fades for work long outgrown
+  const q = W.QUESTS.find(x => x.id === 'q_weevils_in_the_rye'), xp = L => W.worldQuestXp(q, L);
+  for (const L of [1, 2, 4, 6]) assert.equal(xp(L), Math.round(W.xpToLevel(L) * 0.08), 'level ' + L);
+  assert.equal(xp(8), Math.round(W.xpToLevel(8) * 0.08 * 0.8)); assert.equal(xp(20), Math.round(W.xpToLevel(20) * 0.02)); assert.equal(xp(25), 0);
+  G.char.level = 4; G.char.quests.active[q.id] = { count: 8 };
+  const xp0 = G.char.xp, r = G.turnInQuest(q.id, Q.turnInNpc(q)); assert.ok(r.ok, r.reason);
+  assert.equal(r.xp, W.questPay(xp(4))); assert.equal(G.char.xp - xp0, r.xp);
 });
 
 // Tim, 2026-12-21: XP from crafting, gathering and PvP kills; Trade Orders: buy, craft, vendor back at a profit
@@ -2027,6 +2035,8 @@ test('townsfolk: every city and hub has people on its streets, guards at every g
     const solid = c ? [...c.boxes.map(b => ['box', b]), ...c.blockers.map(b => ['ring', b])] : [];
     const inSolid = (x, z) => solid.some(([k, b]) => k === 'box' ? City.inBox(b, x, z, 0.2) : Math.hypot(x - b.x, z - b.z) < b.r + 0.2);
     assert.ok(sim.walkers.length >= (p.kind === 'hub' ? 6 : 60), `${p.id}: ${sim.walkers.length} townsfolk`);
+    const looks = sim.walkers.map(w => { const o = T.outfit(w.outfit); return [w.model, w.race, o.clothes, o.hat].join('|'); });
+    assert.equal(new Set(looks).size, looks.length, `${p.id}: no two townsfolk look the same`);
     for (let i = 0; i < plan.nodes.length; i++) for (const j of plan.adj[i]) if (j > i) assert.ok(T.lineFree(p, plan.nodes[i].x, plan.nodes[i].z, plan.nodes[j].x, plan.nodes[j].z), `${p.id}: edge ${i}-${j} is clear`);
     if (c) {
       const onStreets = plan.nodes.filter(n => n.street).length;
@@ -2162,7 +2172,7 @@ test('quest arrow: an unfinished objective here beats a ready hand-in and new qu
 });
 
 test('quest arrow: with nothing accepted it picks a giver here with a quest for your level', () => {
-  const st = Q.newQuestState();
+  const st = Q.newQuestState(); st.done.q_past_its_rest_date = { n: 1, day: 1 };      // the grocer's own level-1 quest
   const npcs = [{ id: 'grocer_lichen', x: -3, z: 2 }, { id: 'nurse_chanterelle', x: 7, z: 5 }];
   const t = QN.pickQuestTarget(qnCtx(st, { npcs }));
   assert.equal(t.kind, 'offer');
@@ -2378,4 +2388,32 @@ test('a legendary chain is taken once you have the skill it takes', () => {
   assert.ok(Q.storyOffers(s, who([])).some(l => l.id === 'leg_chain_greeter'), 'shown, so you know what it needs');
   assert.match(Q.storyAccept(s, 'leg_chain_greeter', who([])).reason, /Herbalism/); assert.ok(!s.story.leg_chain_greeter);
   assert.ok(Q.storyAccept(s, 'leg_chain_greeter', who(['herbalism'])).ok);
+});
+
+test('a monster that runs away, gives up or goes home faces the way it runs', () => {
+  for (const how of ['flee', 'fear', 'lost', 'evade']) {
+    const w = F.newWorld(7), h = F.makeHero(w, 'butcher', { x: 6, z: 0 }), m = F.makeMonster(w, W.MONSTER.weevil_rat, { x: 4, z: 0, level: 5 });
+    m.home = how === 'evade' ? [-40, 3] : [-12, 3]; m.autoTarget = h.id; m.specials = how === 'flee' ? [{ special: 'flee' }] : []; m.abilities = [];
+    if (how === 'flee') m.hp = m.maxHp * 0.1;
+    if (how === 'lost') h.alive = false;
+    if (how === 'fear') m.cc.fear = { until: w.t + 3, from: h.id, src: h.id };
+    let far = 0, back = 0;
+    for (let k = 0; k < 120; k++) {
+      const x = m.x, z = m.z; F.stepMonster(w, m, 1 / 60, (e, dx, dz) => { e.x += dx; e.z += dz; }); w.t += 1 / 60;
+      const dx = m.x - x, dz = m.z - z, l = Math.hypot(dx, dz); if (l < 1e-4) continue;
+      far += l; if ((dx * Math.sin(m.face) + dz * Math.cos(m.face)) / l < 0.7) back++;
+    }
+    assert.ok(far > 2, `${how}: it ran ${far.toFixed(1)} m`); assert.equal(back, 0, `${how}: never backwards`);
+  }
+});
+
+test('the auto-run key keeps the hero running until it is told otherwise', async () => {
+  const { createForward } = await import('../js/forward.js');
+  const G = { hero: { alive: true, face: Math.PI / 2 }, world: {}, moveTo: { x: 1, z: 1 } }, A = createForward(G), near = (a, b) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9, `${a} is not ${b}`);
+  const above = { lens: 'classic', step: (x, y) => [x, y] }, behind = { lens: 'third', step: (x, y) => [x, y] };
+  near(A.keys(1, 0, above), [1, 0]); assert.ok(A.toggle()); assert.equal(G.moveTo, null);
+  near(A.keys(0, 0, above), [1, 0]); near(A.keys(0, -1, above), [0, -1]); near(A.keys(0, 0, above), [0, -1]);      // the way it faces; a key points it elsewhere
+  assert.equal(A.toggle(), false); near(A.keys(0, 0, above), [0, 0]);
+  A.toggle(); near(A.keys(0, -1, behind), [0, -1]); near(A.keys(1, 0, behind), [1, -1]); assert.ok(A.on); A.press('left', behind); A.press('down', above); assert.ok(A.on); A.press('down', behind); assert.ok(!A.on, 'back ends it');
+  for (const end of [() => { G.moveTo = {}; }, () => { G.world = {}; }, () => { G.hero.alive = false; }]) { G.moveTo = null; G.hero.alive = true; A.toggle(); assert.ok(A.on); end(); A.keys(0, 0, above); assert.ok(!A.on); }
 });

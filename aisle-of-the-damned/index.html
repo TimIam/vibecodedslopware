@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/fishing.css">
 <link rel="stylesheet" href="css/cards.css">
 <link rel="stylesheet" href="css/social.css">
+<link rel="stylesheet" href="css/compare.css">
 <script type="importmap">
 { "imports": {
   "three": "/the-endgame-is-3d/vendor/three/build/three.module.js",
@@ -106,7 +107,7 @@
   <div id="topcenter">
     <div id="questarrow" class="hidden" role="status" aria-live="off">
       <button class="qa-go" type="button" title="Click to run there" aria-label="Run there"></button>
-      <button class="qa-x" type="button" title="Hide the quest arrow (J)" aria-label="Hide the quest arrow">&times;</button>
+      <button class="qa-x" type="button" title="Make it small" aria-label="Quest arrow details" aria-expanded="true"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.8 L6 4.2 L9.5 7.8"/></svg></button>
       <svg class="qa-dial" viewBox="-30 -30 60 60" aria-hidden="true"><circle class="qa-ring" r="27"/><g class="qa-rot"><path class="qa-head" d="M0 -23 L15 13 L0 5 L-15 13 Z"/><path class="qa-shine" d="M0 -23 L0 5 L-15 13 Z"/></g></svg>
       <div class="qa-txt"><b class="qa-name"></b><small class="qa-sub"></small><span class="qa-dist"></span></div>
     </div>
@@ -163,7 +164,7 @@
 <div id="panel-hire" class="panel hidden"><header><h3>Job board</h3><b class="x" title="Close">&times;</b></header><div id="hire"></div></div>
 <div id="panel-ledger" class="panel hidden"><header><h3>Ledger</h3><b class="x" title="Close">&times;</b></header><p class="hint">What customers' faces taught you.</p><div id="ledger"></div></div>
 <div id="panel-party" class="panel hidden"><header><h3>Social</h3><b class="x" title="Close">&times;</b></header><div id="partyboard"></div></div>
-<div id="panel-quests" class="panel hidden"><header><h3>Quest log</h3><b class="x" title="Close">&times;</b></header><p class="hint">Quests pay gold and goods; killing monsters is how you level.</p><div id="questlog"></div></div>
+<div id="panel-quests" class="panel hidden"><header><h3>Quest log</h3><b class="x" title="Close">&times;</b></header><p class="hint">The quests of a hub, and the monsters they send you to, take you through its zone. When a hub runs dry, somebody there sends you on to the next.</p><div id="questlog"></div></div>
 <div id="panel-npc" class="panel hidden"><header><h3 id="npcname">Townsperson</h3><b class="x" title="Close">&times;</b></header><div id="npc"></div></div>
 <div id="panel-map" class="panel hidden">
   <header><h3>The Long Counter</h3><b class="x" title="Close">&times;</b></header>
@@ -195,9 +196,9 @@
 <div id="panel-debug" class="panel hidden"><header><h3>Debug</h3><b class="x" title="Close">&times;</b></header><div id="debugbody"></div></div>
 <div id="panel-settings" class="panel hidden"><header><h3>Settings</h3><b class="x" title="Close">&times;</b></header><div id="settings"></div></div>
 <div id="panel-help" class="panel hidden"><header><h3>Keys</h3><b class="x" title="Close">&times;</b></header><div class="help">
-  <p><kbd>Click</kbd> ground to walk, a monster to select it, a door or NPC to use it. <kbd>Right-click</kbd> a monster to attack it. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walks too.</p>
+  <p><kbd>Click</kbd> ground to walk, a monster to select it, a door or NPC to use it. <kbd>Right-click</kbd> a monster to attack it. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walks too, <kbd>Space</kbd> jumps.</p>
   <p><kbd>1</kbd>-<kbd>6</kbd> skills (grey = learned at a later level). <kbd>Tab</kbd> nearest enemy. <kbd>E</kbd> use what you're next to. <kbd>X</kbd> rides a shopping trolley (faster; you fall off when hit).</p>
-  <p><kbd>B</kbd> bag, <kbd>C</kbd> character, <kbd>L</kbd> quests, <kbd>M</kbd> map and travel, <kbd>K</kbd> professions and crafting, <kbd>O</kbd> settings, <kbd>Esc</kbd> close. <kbd>Enter</kbd> chats; <kbd>/</kbd> starts a command (try /help). Drag windows by their title bars. Walk up to herbs, ore and skinnable corpses and press <kbd>E</kbd> to gather.</p>
+  <p><kbd>B</kbd> bag, <kbd>C</kbd> character, <kbd>L</kbd> quests, <kbd>M</kbd> map and travel, <kbd>K</kbd> professions and crafting, <kbd>O</kbd> settings, <kbd>Esc</kbd> close. <kbd>Enter</kbd> chats; <kbd>/</kbd> starts a command: /follow and a name runs behind a player, /wave and /dance are for manners, /help lists them all. Drag windows by their title bars. Walk up to herbs, ore and skinnable corpses and press <kbd>E</kbd> to gather.</p>
   <p>In your store: <kbd>R</kbd> rotates a fixture you're placing, right-click a fixture to sell it back.</p>
   <p>Customers react to price: <i class="em" data-emo="cheap"></i> cheap, <i class="em" data-emo="fair"></i> fair, <i class="em" data-emo="pricey"></i> pricey, <i class="em" data-emo="robbery"></i> robbery. The ledger remembers.</p></div></div>
 <div id="death" class="modal hidden"><div class="card"><i class="mico" data-ico="skull"></i><h2 id="death-title"></h2><div id="death-body"></div><button id="death-ok">Continue</button></div></div>

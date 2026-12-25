@@ -14,7 +14,7 @@ export const DAYS = [
   { d: "2026-11-17", rebuilt: 1 }, { d: "2026-11-19", rebuilt: 1 }, { d: "2026-11-25", rebuilt: 1 }, { d: "2026-12-15", rebuilt: 1 },
   { d: "2026-12-18", rebuilt: 1 }, { d: "2026-12-19", rebuilt: 1 }, { d: "2026-12-20", rebuilt: 1 }, { d: "2026-12-21", rebuilt: 1 },
   { d: "2026-12-22", rebuilt: 1 }, { d: "2026-12-23", rebuilt: 1 },
-  { d: "2026-12-24" },
+  { d: "2026-12-24" }, { d: "2026-12-25" },
 ];
 
 export const CONF = {
@@ -51,6 +51,12 @@ const S = {
   windTrain: { on: "2026-12-24", t: "Krymsky Veter subscriber on a train crossing the arch, 21 Dec", u: "https://t.me/Crimeanwind/114695" },
   minister: { on: "2026-12-24", t: "Komsomolskaya Pravda on the transport minister's visit, 23 Dec", u: "https://news.mail.ru/society/73578914/" },
   cranes: { on: "2026-12-24", t: "PolitNavigator on the floating cranes a full repair needs, 23 Dec", u: "https://politnavigator.news/peremirie-na-chjornom-more-nuzhno-dlya-vosstanovleniya-mosta-trukhan.html" },
+  ar355: { on: "2026-12-25", t: "Absolutely Reliable Source, clear image by Dnipro Osint with cars on the rail bridge, 25 Dec", u: "https://t.me/absolutely_reliable/355" },
+  links: { on: "2026-12-25", t: "RIA Novosti: Khusnullin on the two link bridges and the shared rail bridge, 25 Dec", u: "https://ria.ru/20261225/most-2141322765.html" },
+  reopen: { on: "2026-12-25", t: "TASS on cars being let back on after a stop for repairs, 25 Dec", u: "https://tass.ru/obschestvo/28454577" },
+  windCars: { on: "2026-12-25", t: "Krymsky Veter on cars crossing one direction at a time, 25 Dec", u: "https://t.me/Crimeanwind/114846" },
+  rules: { on: "2026-12-25", t: "Novaya Gazeta Europe: which vehicles the transport ministry lets onto the bridge, 25 Dec", u: "https://novayagazeta.eu/articles/2026/12/25/na-krymskom-mostu-zapustili-dvizhenie-avto-po-vremennoi-skheme-news" },
+  trains14: { on: "2026-12-25", t: "RIA Novosti Crimea: state of the crossing, with 14 suburban trains, 25 Dec", u: "https://crimea.ria.ru/20261225/krymskiy-most-seychas-chto-proiskhodit-na-obekte-posle-otkrytiya-proezda--1162261379.html" },
 };
 
 // Pictures. post: a public Telegram post, shown through Telegram's own embed. No post: the publisher's page is linked instead.
@@ -69,6 +75,7 @@ const P = {
   close20: { src: "ar347", post: "absolutely_reliable/348", taken: "20 Dec 2026", cap: "Kerch arch base enlarged. The large outline marks where the ties between the ribs are broken." },
   marked21: { src: "ar351", post: "absolutely_reliable/351", taken: "Published 21 Dec 2026", cap: "The whole rail arch through haze, Kerch to the right. Blue boxes mark the damage. The inset shows the arch before." },
   vantorDec: { src: "twzDec", taken: "Published 21 Dec 2026", cap: "Vantor's satellite images of the arch section after the December strikes." },
+  cars25: { src: "ar355", post: "absolutely_reliable/355", taken: "Published 25 Dec 2026", cap: "The clearest view since the December strikes. Kerch is to the right, where the arch steel is dark and tangled. Vehicles are on the rail bridge near both ends of the arch." },
 };
 
 // p: where the number sits. cam/look: where the drone parks to inspect it. pics: only for findings that are `seen`.
@@ -92,7 +99,8 @@ const LOG = [
   { id: 5, from: "2026-12-21", group: "Rail arch, Kerch end", title: "Portal bracing torn apart", conf: "seen", when: "20 Dec",
     p: [-98, 50, -4], cam: [-140, 63, -8], look: [-99, 46, 0], views: "RTE",
     text: "The first cross-members tying the two ribs together above the tracks are ripped and bent. They keep the ribs from moving sideways.",
-    limit: "The break is clear in several images. The exact shape of the torn steel is approximate.", src: "ar347 ar351 kb1 mezha", pics: "close20 marked21" },
+    limit: "The break is clear in several images. The exact shape of the torn steel is approximate.", src: "ar347 ar351 kb1 mezha ar355", pics: "close20 marked21 cars25",
+    rev: { "2026-12-25": { text: "The first cross-members tying the two ribs together above the tracks are ripped and bent. They keep the ribs from moving sideways. A clear picture published on 25 December shows the steel at this end dark and tangled.", limit: "The exact shape of the torn steel is approximate. Some of the dark shapes in the newest picture could be repair equipment." } } },
   { id: 6, from: "2026-12-20", group: "Rail arch, Kerch end", title: "Arch deformed at this end", conf: "reported", when: "20 Dec",
     p: [-82, 60, 8], cam: [-118, 78, 58], look: [-84, 50, 0], views: "L",
     text: "Satellite images show the arch end blackened. Analysts and Maritime Executive also call it deformed.",
@@ -127,19 +135,19 @@ const LOG = [
   { id: 13, from: "2026-11-17", group: "Road span", title: "Road arch and its deck are in the water", conf: "reported", when: "Fell 17 Nov",
     p: [0, 3, -54], cam: [-22, 76, -148], look: [0, 6, -48], views: "RTE",
     text: "The road arch and the span under it are reported down in the water after two nights of strikes.",
-    limit: "No satellite image had been published yet, so the length lost was not known.", src: "bi twzNov krymr ar273 ar279 ar300", pics: "nov25 nov19 vantorNov vantorBI",
+    limit: "No satellite image had been published yet, so the length lost was not known.", src: "bi twzNov krymr ar273 ar279 ar300 ar355", pics: "nov25 nov19 vantorNov vantorBI cars25",
     rev: {
       "2026-11-19": { conf: "seen", text: "The arch and the span under it came down after two nights of strikes. Vantor measured about 225 m of bridge gone. The debris lies across the shipping channel.", limit: "Some reports say 270 m, which is roughly the distance between supports." },
       "2026-12-15": { text: "The arch and the span under it came down after two nights of strikes. Vantor measured about 225 m of bridge gone. The steel weighed more than 5,000 t and lies across the shipping channel." } } },
   { id: 14, from: "2026-11-25", group: "Road span", title: "Kerch-side wreck: arch base and a deck slab", conf: "seen", when: "Imaged 25 Nov",
     p: [-84, 8, -50], cam: [-46, 34, -100], look: [-90, 4, -51], views: "RTE",
     text: "The feet of both ribs and the strut between them stand clear of the water beside the road support, with a slab of roadway inside the frame.",
-    limit: "The outline comes from imagery. Heights above water are estimated.", src: "twzDec ar351 ar300 ar347", pics: "nov25 wide20 marked21 vantorDec",
+    limit: "The outline comes from imagery. Heights above water are estimated.", src: "twzDec ar351 ar300 ar347 ar355", pics: "nov25 wide20 marked21 vantorDec cars25",
     rev: { "2026-12-21": { when: "Imaged 20 and 21 Dec", text: "The feet of both ribs and the strut between them stand clear of the water beside the road support. A tilted slab of roadway, lane lines still visible, lies inside the frame." } } },
   { id: 15, from: "2026-11-25", group: "Road span", title: "Taman-side wreck: twisted arch base", conf: "seen", when: "Imaged 25 Nov",
     p: [86, 6, -58], cam: [46, 32, -106], look: [94, 2, -56], views: "RT",
     text: "A twisted frame of arch steel stands in the water beside the road support at the other end.",
-    limit: "The outline comes from imagery. Heights above water are estimated.", src: "twzDec ar351 ar300", pics: "nov25 marked21 vantorDec",
+    limit: "The outline comes from imagery. Heights above water are estimated.", src: "twzDec ar351 ar300 ar355", pics: "nov25 marked21 vantorDec cars25",
     rev: { "2026-12-21": { when: "Imaged 20 and 21 Dec", text: "A matching frame at the other end. Its outer rib lies almost flat at the waterline." } } },
   { id: 16, from: "2026-11-19", group: "Road span", title: "The rest of the span, underwater", conf: "inferred", when: "No public survey",
     p: [12, -3, -56], cam: [12, 66, -118], look: [8, -4, -56], views: "RT",
@@ -154,8 +162,9 @@ const LOG = [
   { id: 18, from: "2026-12-19", group: "Repair work", kind: "work", title: "One rail track removed for a bypass road", conf: "seen", when: "Imaged 19 Dec",
     p: [253, 38, -23], cam: [196, 88, -92], look: [240, 36, -22], views: "",
     text: "About 500 m of one track was lifted to make a road lane through the rail arch. Slabs about 140 m beyond each end link it to the road bridge.",
-    limit: "Which track was lifted is assumed to be the one nearer the road.", src: "emp ar340", pics: "bypassK bypassT",
-    rev: { "2026-12-20": { when: "Imaged 17 to 20 Dec", limit: "Whether any vehicle can use it after 20 December is unknown. Which track was lifted is assumed to be the one nearer the road." } } },
+    limit: "Which track was lifted is assumed to be the one nearer the road.", src: "emp ar340 ar355 links reopen windCars", pics: "bypassK bypassT cars25",
+    rev: { "2026-12-20": { when: "Imaged 17 to 20 Dec", limit: "Whether any vehicle can use it after 20 December is unknown. Which track was lifted is assumed to be the one nearer the road." },
+      "2026-12-25": { title: "Cars use a road lane in place of one rail track", when: "Opened 25 Dec", text: "About 500 m of one track was lifted to make a road lane through the rail arch, and two short link bridges join it to the road bridge. Cars were let onto it on 25 December. A satellite picture shows vehicles on the side nearer the road bridge, at both ends of the arch.", limit: "The channel does not say when the picture was taken. That cars cross slowly and one direction at a time comes from eyewitnesses quoted by Krymsky Veter." } } },
 ];
 
 // Each line holds until a later one with the same name replaces it.
@@ -175,6 +184,8 @@ const STATUS_LOG = [
   ["2026-12-23", "Shipping channel", "Obstructed by the fallen span. A tug and barges were seen beside the wreck on 23 December. What they are doing is not known."],
   ["2026-12-24", "Trains", "Disputed. Russian officials say suburban trains have run since 21 December. A Krymsky Veter subscriber says one slowed to 3 to 4 km/h at the arch. Ukraine's General Staff called the line unfit for transport. Long-distance trains stop short until repairs are done, with no date given."],
   ["2026-12-24", "Repairs", "Russia's transport minister, who visited the bridge, says crews work around the clock. A retired Russian defence ministry colonel said on state TV that a full repair needs a truce and a special floating crane, and that Russia has only three or four."],
+  ["2026-12-25", "Road", "The road arch is still down. Russia opened a temporary lane for cars over the rail arch on the morning of 25 December, closed it at 13:56 Moscow time for repairs, and reopened it more than two hours later. Cars, motorcycles and passenger minibuses are allowed. Trucks, electric cars and hybrids are not."],
+  ["2026-12-25", "Trains", "Disputed. Russian state media says 14 suburban trains have been in service between Crimea and the mainland since 24 December. Ukraine's General Staff called the line unfit for transport after the 20 December strike. Long-distance trains still stop short of the bridge."],
 ];
 
 // ---------- the record as it stood on one day ----------

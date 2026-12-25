@@ -242,6 +242,9 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   function feet(dt) {
     const h = G.hero;
     const d = Math.hypot(h.x - S.hx, h.z - S.hz); S.hx = h.x; S.hz = h.z;
+    // a jump: a light scuff off the ground, no steps in the air, both soles coming down (no louder than a step or two)
+    const hop = G.hop, up = !!hop?.air; if (up !== !!S.inAir) { S.inAir = up; if (h.alive && (up || hop.live)) { const soft = h.stealthed ? 0.35 : 1; play('step_' + surface(h), { gain: (up ? 0.3 : 0.62) * soft, rate: up ? 1.12 : 0.86 }); S.stepAcc = 0; } }
+    if (up) return;
     if (d > 3 || !h.alive) { S.stepAcc = 0; return; }                  // a teleport is not a stride
     if (d < 1e-4) { S.stepAcc = Math.min(S.stepAcc, 1.2); return; }
     if (G.haz && h.skid > 0.3) {                                       // sliding: the feet do not step, they scrape

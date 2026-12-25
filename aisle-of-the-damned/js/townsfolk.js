@@ -47,7 +47,13 @@ export const FOLK = {
 // (game.js onMonsterDeath, from combat.js's per-monster dmgBy).
 export const GUARD_STEAL = 0.3;
 // Townsfolk models: the customers and the off-duty staff (the villager carries a basket, the stocker a box).
-const MODELS = [['customer_villager', 46], ['customer_adventurer', 18], ['staff_stocker', 12], ['staff_cashier', 10], ['staff_janitor', 7], ['staff_barker', 7]];
+const MODELS = [['customer_villager', 28], ['customer_adventurer', 24], ['staff_stocker', 13], ['staff_cashier', 13], ['staff_janitor', 11], ['staff_barker', 11]];
+// What each wears (js/chars.js wardrobe): an outfit number, dealt out so that no two of one model and race in a place
+// look the same (Tim, 2026-12-25), and the next dozen dealt never repeat a colour of clothes. They differ in height too.
+export const FOLK_SIZE = [0.93, 1.07];
+const CLOTHES = 12, HATS = 8, HAIRS = 6;
+export const outfit = n => { const c = n % CLOTHES, round = Math.floor(n / CLOTHES); return { clothes: c, hat: (c * 5 + round) % HATS, hair: (c + round * 5) % HAIRS }; };
+export const OUTFITS = CLOTHES * HATS;
 const BARKS = [
   'Two for one? Two for ONE?', 'I came in for milk.', 'They moved the cereal again.', 'Is that price in gold or in tears?',
   'Paper or sack-of-bones?', 'My receipt is longer than my arm.', 'Clean-up on aisle nowhere.', 'I only browse.',
@@ -310,13 +316,15 @@ export function createFolk(place, { seed = 0 } = {}) {
   const weights = N.map(n => n.w * (place.kind === 'trade' ? Math.exp(-Math.hypot(n.x, n.z) / 190) * 3 + 0.25 : 1));
   const total = weights.reduce((a, b) => a + b, 0);
   const pickNode = () => { let t = r() * total; for (let i = 0; i < N.length; i++) if ((t -= weights[i]) <= 0) return i; return N.length - 1; };
-  const walkers = [], guards = [];
+  const walkers = [], guards = [], dealt = {}, first = hashStr('clothes:' + place.id);
   for (let k = 0; k < count; k++) {
     const lead = k > 0 && r() < FOLK.pairs && !walkers[k - 1].lead && !walkers[k - 1].mate ? walkers[k - 1] : null;
     const node = lead ? lead.node : pickNode(), n = N[node];
     const w = { id: 'w' + k, kind: 'folk', model: pickModel(), race: npcRace(`folk:${place.id}:${k}`, place.home, place.share), x: n.x, z: n.z, face: r() * 6.28,
       node, prev: -1, next: -1, speed: FOLK.walk[0] + r() * (FOLK.walk[1] - FOLK.walk[0]), state: 'pause', until: r() * 6, look: null,
       home: node, owl: r() < FOLK.owls, hidden: false, lead, mate: null, crumbs: [], say: null };
+    const kin = w.model + '|' + w.race; w.outfit = (first + hashStr(kin) + (dealt[kin] = (dealt[kin] ?? -1) + 1)) % OUTFITS;
+    w.size = FOLK_SIZE[0] + (hashStr(`size:${place.id}:${k}`) % 1000) / 999 * (FOLK_SIZE[1] - FOLK_SIZE[0]);
     if (lead) { lead.mate = w; w.owl = lead.owl; w.speed = lead.speed; w.x += 0.6; }
     walkers.push(w);
   }
