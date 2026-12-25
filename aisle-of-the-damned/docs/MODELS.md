@@ -276,6 +276,12 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 | mon_spider | Low eight-legged crawler: flour mites and spore ticks (tiny), weavers, the Mulch Crawler |
 | mon_wasp | Flying insect with a stinger: wasps, wick moths and moonpetal moths (wing swap if cheap), the Brass Hornet |
 | mon_crab | Wide crab with one oversized claw: Dewdrop Crab, Barnacle Brute, Saltflat Scuttler, Captain Pinchley (with a little hat) |
+| mon_w_pike | Water: a pike whose bars are a barcode, in a scanned collar with a yellow REDUCED sticker (tools/art/mon_water.py, all six; their monsters are js/world-water.js) |
+| mon_w_snapper | Water: a snapping turtle under an upturned red shopping basket |
+| mon_w_bagjelly | Water: a knotted carrier bag, trailing till receipts |
+| mon_w_lobster | Water: a lobster half raw, half cooked, with its price flag, lemon and one rubber band left |
+| mon_w_frog | Water: a bullfrog under a yellow wet-floor sign |
+| mon_w_eel | Water: an electric eel wound in a checkout belt, with the next-customer bar |
 | mon_eel | Long eel with a glowing lure: Lantern Eel, Mire Eel; scaled up, the Brinewyrm Calf |
 | mon_wisp | Floating light with a soft face and trailing wisps: bog wisps, thornsprites, shades, the Odd Sock (tinted pink) |
 | mon_scarecrow | Sackcloth scarecrow on a pole-leg, stitched grin, crows on its arms |
