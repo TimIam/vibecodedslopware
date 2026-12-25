@@ -389,7 +389,10 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   m.autoTarget = tgt ? tgt.id : null;
   if (!tgt) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
-    if (d > 1.5 && !m.dungeonBoss && steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 0.6 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
+    if (d > 1.5 && !m.dungeonBoss) {
+      m.face = Math.atan2(hx - m.x, hz - m.z);      // it goes home forwards
+      if (steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 0.6 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
+    }
     if (w.t - m.lastCombatAt > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.1 * dt);
     return;
   }
@@ -409,7 +412,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   if (m.enrageAt && w.t > m.enrageAt && !m.hardEnraged) { m.hardEnraged = true; m.auras.push({ key: 'hard_enrage', src: m.id, until: Infinity, mods: { damageDealt: 5 }, group: null, radius: 0 }); w.fx.push({ type: 'text', id: m.id, text: 'ENRAGE TIMER: x5 DAMAGE', x: m.x, z: m.z }); }
   if (m.fleeT > 0) {
     m.fleeT -= dt;
-    const s = C.moveSpeed(w, m) * dt; if (d > 0.01) move(m, (m.x - tgt.x) / d * s, (m.z - tgt.z) / d * s);
+    const s = C.moveSpeed(w, m) * dt; if (d > 0.01) { move(m, (m.x - tgt.x) / d * s, (m.z - tgt.z) / d * s); if (s > 0) m.face = Math.atan2(m.x - tgt.x, m.z - tgt.z); }      // it turns tail
     return;
   }
   // skills: heal the weakest ally, else the first ready skill on the target

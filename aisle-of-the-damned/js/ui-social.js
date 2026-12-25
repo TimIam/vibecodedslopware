@@ -176,6 +176,7 @@ export function menu(p, at) {
     add(friend ? 'Remove friend' : 'Add friend', run(() => s.contact(p.name, friend ? null : 'friend')));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
   }
+  if (ctx.follow?.near(p.id)) add(ctx.follow.id === p.id ? 'Stop following' : 'Follow', () => ctx.follow.toggle(p));
   add('Open the social window', () => show());
   menuEl._do = items.map(i => i[1]);
   menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');

@@ -139,16 +139,16 @@ for (const q of QUESTS) {
   if (o.deliver && (!WORLD_GOODS[o.deliver[0]] || !NPC[o.deliver[2]])) fail(`${q.id} deliver ${o.deliver}`);
   if (o.gather && !nodeIds.has(o.gather[0])) fail(`${q.id} gather ${o.gather[0]}`);
   if (o.shop_order && !WORLD_GOODS[o.shop_order[0]]) fail(`${q.id} shop_order ${o.shop_order[0]}`);
-  if (isRepeat(q) && q.rewards.xp) fail(`${q.id} repeatable but gives XP`);
+  if (isRepeat(q) && q.rewards.xpPct) fail(`${q.id} repeatable but gives XP`);
   if (q.daily && q.minLevel < W.MAX_LEVEL) fail(`${q.id} daily below max level`);
   if (q.rewards.gold <= 0) fail(`${q.id} pays no gold`);
 }
 if (!QUESTS.some(q => q.daily)) fail('no level-25 dailies');
 for (const t of ['kill', 'collect', 'deliver', 'gather', 'bounty', 'shop_order']) if (!QUESTS.some(q => q.type === t)) fail(`no ${t} quests`);
 
-// ---- XP: killing is the path; quests under 20% ----
+// ---- XP: killing is still most of the way; quests under half (Tim, 2026-12-25: quests must be worth doing) ----
 const worldShare = W.questXpShare();
-if (worldShare.share >= 0.2) fail(`quest XP share (all quests) ${(worldShare.share * 100).toFixed(1)}% >= 20%`);
+if (worldShare.share >= 0.6) fail(`quest XP share (all quests) ${(worldShare.share * 100).toFixed(1)}% >= 60%`);
 let S = null;
 const storyPath = path.join(root, 'js/story.js');
 if (existsSync(storyPath)) S = await import(pathToFileURL(storyPath).href);
@@ -162,7 +162,7 @@ const raceShares = {};
 for (const r of RACES) {
   const s = W.questXpShare(r.id), st = storyXp(r.id);
   raceShares[r.id] = { quests: s.share, story: st / s.totalXp, total: (s.questXp + st) / s.totalXp };
-  if (raceShares[r.id].total >= 0.2) fail(`${r.id}: quest + story XP ${(raceShares[r.id].total * 100).toFixed(1)}% >= 20%`);
+  if (raceShares[r.id].total >= 0.5) fail(`${r.id}: quest + story XP ${(raceShares[r.id].total * 100).toFixed(1)}% >= 50%`);
 }
 for (let n = 1; n < W.MAX_LEVEL; n++) if (W.xpToLevel(n + 1) && W.xpToLevel(n + 1) <= W.xpToLevel(n)) fail(`xpToLevel not increasing at ${n}`);
 if (W.xpForKill(10, 10) <= W.xpForKill(5, 10) || W.xpForKill(1, 10) < 1 || W.xpForKill(1, 10) > W.xpForKill(10, 10) * 0.1) fail('xpForKill level scaling wrong (gray kills pay a little, not nothing)');

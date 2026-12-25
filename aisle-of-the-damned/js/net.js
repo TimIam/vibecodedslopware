@@ -998,7 +998,7 @@ export function offlineNet(storage) {
       const c = mine(p_character); const q = questDefs()[p_quest]; const p = (W.quests[c.id] || {})[p_quest];
       if (!q || p?.state !== 'active') fail(404, 'that quest is not active');
       if (now() - p.accepted_at < q.min_secs * 1000) fail(429, 'not done yet');
-      const xp = WX.questPay((q.xp || 0) + questXp(q.xp_pct, c.level));     // x xp_mult, as aotd.turn_in_quest
+      const xp = WX.questPay((q.xp || 0) + (q.line_kind === 'leveling' ? WX.worldQuestXp({ minLevel: q.min_level, rewards: { xpPct: q.xp_pct } }, c.level) : questXp(q.xp_pct, c.level)));     // x xp_mult, as aotd.turn_in_quest
       // The rewards are minted here by items.js's rules (questReward, makeLegendary), as aotd.turn_in_quest does:
       // gear into the bag, story items and the legendaries that are not gear as unlocks, goods as stacks. A full
       // bag refuses the whole turn-in (the call rolls back), so nothing is half paid.
@@ -1448,7 +1448,7 @@ export function offlineNet(storage) {
 // The server's quest rows (aotd.quests), built from story.js (questlines: chapters, legendary chains) and
 // world.js (QUESTS: leveling, economy, repeatables and level-25 dailies). tools/gen-backend-seed.mjs writes
 // exactly these rows into the migration, and offline mode plays them, so the two can never disagree.
-// World quests pay xp_pct = their QUEST_XP_FRACTION of a level (0 for repeatable/daily work) and carry their
+// World quests pay xp_pct = their QUEST_XP_PCT of the player's level (0 for repeatable/daily work) and carry their
 // goods as reward_goods [[id, qty]]; they have no race/class limits or prerequisites in world.js.
 export function questRows(S, W) {
   const rows = [];
@@ -1460,7 +1460,7 @@ export function questRows(S, W) {
     const repeat = q.daily ? 'daily' : q.repeatable ? 'repeatable' : 'once';
     rows.push({ id: q.id, title: q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
       race: null, class: null, prereqs: q.prereqs || [], prereqs_any: [], gold: q.rewards.gold || 0,
-      xp: repeat === 'once' ? q.rewards.xp || 0 : 0, xp_pct: 0,
+      xp: 0, xp_pct: q.rewards.xpPct || 0,
       reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: 60 });
   }
   const seen = new Set();
