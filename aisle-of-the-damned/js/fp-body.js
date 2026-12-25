@@ -140,7 +140,7 @@ function createFade({ scene, renderer }) {
 export function createFpBody({ scene, camera, renderer }) {
   const hands = new THREE.Group(); hands.name = 'hands'; hands.matrixAutoUpdate = false; scene.add(hands);
   const twins = new Map(), hidden = new Set(), lens = new THREE.Matrix4(), K = new THREE.Matrix4(), HALF = new THREE.Matrix4().makeRotationY(Math.PI), m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), tilt = new THREE.Euler();
-  const p = new THREE.Vector3(), p2 = new THREE.Vector3(), d = new THREE.Vector3(), up = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+  const turned = new THREE.Matrix4(); const p = new THREE.Vector3(), p2 = new THREE.Vector3(), d = new THREE.Vector3(), up = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   // a side: 0 left, 1 right. rest: what its hand keeps coming back to; at: where it is in the picture; move: from the hero to there
   const sides = ['L', 'R'].map((name, i) => ({ name, i, s: i ? 1 : -1, bone: null, fore: null, rest: new THREE.Vector3(), delta: new THREE.Vector3(), base: new THREE.Vector3(), move: new THREE.Matrix4(), hand: new THREE.Vector3(), wrist: new THREE.Vector3(), elbow: new THREE.Vector3(), w: [1, 0, 0], k: 1, fingers: 4, on: false }));
   let settled = false, hero = null, act = 0, sway = 0, bob = 0, lagX = 0, lagY = 0, yaw0 = 0, pitch0 = 0, rig = null, worn = null;
@@ -227,7 +227,7 @@ export function createFpBody({ scene, camera, renderer }) {
       if (look) [yaw0, pitch0] = look;
       sway += dt; bob += ((moving ? 1 : 0) - bob) * Math.min(1, dt * 6);
       o.updateMatrix(); o.updateMatrixWorld(true); camera.updateMatrixWorld();
-      K.copy(o.matrixWorld).invert(); K.elements[13] -= (c.lift || 0) / S0; K.premultiply(m4.makeScale(S0, S0, S0)).premultiply(HALF);      // the hero as the camera would have him, his feet where the eye is
+      K.copy(o.matrixWorld).invert(); K.elements[13] -= (c.lift || 0) / S0; if (c.stf?.on) K.premultiply(turned.makeRotationY(-c.twist)); K.premultiply(m4.makeScale(S0, S0, S0)).premultiply(HALF);      // the hero as the camera would have him, his feet where the eye is
       const wide = Math.tan(camera.fov * Math.PI / 360) / LENS; lens.copy(camera.matrixWorld).multiply(m4.makeScale(wide, wide, 1));
       const race = e?.race || 'hearthfolk', seen = new Set();
       if (!worn) { const body = []; o.traverse(m => { if (m.isSkinnedMesh && m.name !== 'shadow' && m.material && !Array.isArray(m.material) && !partOf(m)) body.push(m); }); worn = sleeves(body); } const extra = worn;

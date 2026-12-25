@@ -62,6 +62,7 @@ import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIGoods from './ui-goods.js';   // the words on farm goods and wood, supplies and dishes in groups
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
+import { Track, legsFor, wrap as wrapAngle } from './strafe.js';
 import { createSwimView, surfaceOf, dip } from './swim-view.js';
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
@@ -165,7 +166,7 @@ const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) |
 const SWIMV = createSwimView({ scene, env, G, objOf: id => objs.get('e' + id), sound: (id, x, z, gain) => AUD.play(id, { x, z, gain }) });      // bodies in the water: how deep they sit, wakes, rings, splashes
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
 const CROSSV = createCrossingView({ G, env, RIG, renderer, scene, camera, spawn, release, town: TOWN });      // over a border on foot (js/crossing-view.js)
-const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
+const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, twist: () => objs.get('e' + G.hero?.id)?.userData.char?.twist || 0, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
@@ -433,6 +434,8 @@ function syncEntities(dt) {
     let o = objs.get(it.key);
     if (!o && CROSSV.later(it.x, it.z)) continue;
     if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
+    if (it.e && it.e === h) [it.face, o.userData.strafe] = bearing(h, o);
+    else if (it.o?.real || it.e?.kind === 'rival' || (it.e?.kind === 'ally' && it.e.puppet)) o.userData.strafe = (o.userData.track ||= new Track()).see(dt, it.x, it.z, it.face);
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
     else if (!heavyStep(o, it, dt)) {
       o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
@@ -581,8 +584,18 @@ const inEyes = () => RIG.lens === 'first';
 // A blow or a cast at somebody turns it to them (js/fight.js), and a walk to a click goes its own way.
 function faceAhead() {
   const h = G.hero; if (!h?.alive || !inPlace() || G.fishing || h.chopping) return;
-  if (!(inEyes() || LOOK.locked || (LOOK.turning && !LOOK.alt)) || h.swing > 0 || h.casting || (G.moveTo && !inEyes())) return;
+  if (!looksAhead() || h.swing > 0 || h.casting || (G.moveTo && !inEyes())) return;
   const [x, z] = RIG.heading; h.face = Math.atan2(x, z);
+}
+const looksAhead = () => inEyes() || LOOK.locked || (LOOK.turning && !LOOK.alt);
+// How the hero is drawn while he runs another way than he faces (js/strafe.js): [the model's facing, how far off that he runs].
+// A blow on the run leaves h.face to the keys (js/game.js); in the picture his chest goes to whoever he strikes, or stays where he looks.
+function bearing(h, o) {
+  let f = h.face; if (!h.alive || !h.moving || !h.move || !inPlace()) return [f, 0];
+  const way = Math.atan2(h.move.x, h.move.y);
+  if (h.swing > 0 && looksAhead() && !(G.moveTo && !inEyes())) { const t = G.target || (h.autoTarget != null && G.world.byId(h.autoTarget)), [x, z] = RIG.heading; f = t && t !== h && t.alive !== false && Math.hypot(t.x - h.x, t.z - h.z) < 30 ? Math.atan2(t.x - h.x, t.z - h.z) : Math.atan2(x, z); }
+  const off = wrapAngle(way - f); if (!G.riding?.()) return [f, off];
+  const [turn, rear] = legsFor(off, o?.userData.char?.stf.rear); return [f + turn, rear ? Math.PI : 0];      // the trolley goes where he goes: he turns with it, and pulls it when he backs off
 }
 function toScreen(x, y, z) {
   tmp.set(x, y, z).project(camera);
