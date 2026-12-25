@@ -51,7 +51,17 @@ try {
     for (const rv of w.rivers) for (let i = 8; i < rv.pts.length - 8; i++) { const [x, z] = rv.pts[i]; if (Math.max(Math.abs(x), Math.abs(z)) < 500 && w.depth(x, z) > 2 && !w.bridges.some(b => Math.hypot(b.x - x, b.z - z) < 45)) return { x, z }; }
   });
   check(!!at, 'deep water: ' + JSON.stringify(at));
-  const into = (p, dx) => p.page.evaluate(({ at, dx }) => { const A = window.__ad, G = A.G; if (G.mode !== 'field' || G.zoneId !== 'furrowfield') A.teleport('field', { zone: 'furrowfield' }); A.teleport({ x: at.x + dx, z: at.z }); for (const e of G.world.ents) if (e.kind === 'monster') e.alive = false; if (G.stream) G.stream.update = () => {}; A.closeModals(); }, { at, dx });
+  // on PvP the server holds everyone to the way they walk: there it is told first where they are
+  const into = async (p, dx) => {
+    if (rules === 'pvp') {
+      const row = [p.id, at.x + dx, at.z];
+      for (let i = 0; i < 40 && !(await sim.db.query('select 1 from aotd.field_motion where id = $1', [p.id])).rows.length; i++) await p.page.waitForTimeout(250);
+      await sim.db.query("update aotd.field_motion set zone = 'furrowfield', x = $2, z = $3, at_time = clock_timestamp() where id = $1", row);
+      await sim.db.query("update aotd.characters set zone = 'furrowfield', pos_x = $2, pos_z = $3 where id = $1", row);
+    }
+    await p.page.evaluate(() => { const A = window.__ad, G = A.G; if (G.mode !== 'field' || G.zoneId !== 'furrowfield') A.teleport('field', { zone: 'furrowfield' }); });
+    await p.page.evaluate(({ at, dx }) => { const A = window.__ad, G = A.G; A.teleport({ x: at.x + dx, z: at.z }); for (const e of G.world.ents) if (e.kind === 'monster') e.alive = false; if (G.stream) G.stream.update = () => {}; A.closeModals(); }, { at, dx });
+  };
   await into(A, -1.3); await into(B, 1.3);
   for (const [p, o] of [[A, B], [B, A]]) {
     await until(p, () => window.__ad.G.hero.swimming, null, p.name + ' swims');
