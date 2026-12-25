@@ -26,7 +26,7 @@ for (const [k, mode] of ['classic', 'third', 'first'].entries()) {
   await place(k * 1.9); await p.evaluate(m => __ad.camMode(m), mode); await p.mouse.move(640, 500); await sleep(900);
   const s0 = await state(), c = await card(), clip = { x: c.b.x - 30, y: Math.max(0, c.b.y - 12), width: c.b.width + 60, height: c.b.height + 30 };
   ok(/Weevil/.test(s0.t?.label), `${mode}: the arrow points at a rat`, `${s0.t?.label} ${s0.d?.toFixed(0)} m`);
-  if (!k) { await shot('card-idle', clip); await p.mouse.move(c.x, c.y); await sleep(250); await shot('card-hover', clip); ok(s0.title === 'Click to run there (~)', 'tooltip', s0.title); }
+  if (!k) { await shot('card-idle', clip); await p.mouse.move(c.x, c.y); await sleep(250); await shot('card-hover', clip); ok(s0.title === 'Click to run there', 'tooltip', s0.title); }
   await click(); const s1 = await state(); ok(s1.on && s1.running, `${mode}: running after a click`, s1.dist);
   await sleep(1200); await shot(`${mode}-running`); if (!k) { await p.mouse.move(640, 500); await sleep(200); await shot('card-running', clip); }
   const s2 = await until(s => !s.on, 40000); await sleep(1300); const s3 = await state();
@@ -36,7 +36,14 @@ for (const [k, mode] of ['classic', 'third', 'first'].entries()) {
 await p.evaluate(() => __ad.camMode('classic'));
 const go = async () => { await place(0); await sleep(700); await click(); await sleep(500); return (await state()).on; };
 ok(await go(), 'runs again'); await click(); ok(!(await state()).on, 'a second click stops it');
-await p.mouse.move(640, 500); await place(0); await sleep(700); await p.keyboard.press('Backquote'); await sleep(400); ok((await state()).on, 'the ~ key runs'); await p.keyboard.press('Shift+Backquote'); await sleep(200); ok(!(await state()).on, 'and with Shift held it stops again');
+// the ~ key: keeps running (js/forward.js), in each camera
+for (const mode of ['classic', 'third', 'first']) {
+  await p.mouse.move(640, 500); await place(0); await p.evaluate(m => __ad.camMode(m), mode); await sleep(700); const f0 = await state();
+  await p.keyboard.press('Backquote'); await sleep(1200); const f1 = await state(); ok(Math.hypot(f1.x - f0.x, f1.z - f0.z) > 3 && !f1.on, mode + ': ~ keeps running', Math.hypot(f1.x - f0.x, f1.z - f0.z).toFixed(1) + ' m');
+  await p.keyboard.press('1'); await sleep(500); const f2 = await state(); ok(Math.hypot(f2.x - f1.x, f2.z - f1.z) > 1, mode + ': a skill does not stop it');
+  await p.keyboard.press(mode === 'third' ? 's' : mode === 'first' ? 'Escape' : 'Shift+Backquote'); await sleep(250); const f3 = await state(); await sleep(400); const f4 = await state(); ok(Math.hypot(f4.x - f3.x, f4.z - f3.z) < 0.2, mode + ': and stops');
+}
+await p.evaluate(() => { __ad.camMode('classic'); __ad.closeModals(); });
 ok(await go(), 'runs again'); await p.keyboard.press('Escape'); await sleep(150); ok(!(await state()).on && !await p.evaluate(() => __ad.ui.UI.Menu.sysOpen()), 'Escape stops it, no menu');
 ok(await go(), 'runs again'); await p.keyboard.down('w'); await sleep(200); await p.keyboard.up('w'); ok(!(await state()).on, 'a walking key stops it');
 ok(await go(), 'runs again'); await p.mouse.click(500, 420); await sleep(200); ok(!(await state()).on, 'a click on the ground stops it');

@@ -28,6 +28,7 @@ import { connectField, exposed } from './field-session.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
 import { resolvePin } from './questnav.js';
+import { createForward } from './forward.js';   // the auto-run key (~): keep running
 import { attachAutoRun, pickFor, turnToward } from './autorun.js';   // a click on the quest arrow runs there
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
@@ -1109,7 +1110,7 @@ function questArrow(pin) {
   const route = t.via ? ' · road to '+(t.via.to === 'town' ? 'Brindlemarket' : W.ZONE[t.via.to]?.name || t.via.to) : '';
   QA.el.querySelector('.qa-sub').textContent = (pin ? 'Pinned · ' : '') + t.quest + (route || ' · '+what.toLowerCase());
   QA.el.querySelector('.qa-dist').textContent = wait || (d >= 4 ? `${Math.round(d)} m` : t.via ? 'Take the road' : 'You are here');
-  const tip = (AUTO.on ? 'Running there. Click to stop' : 'Click to run there') + (UI.Keys.keysOf('autorun').length ? ` (${UI.Keys.label('autorun')})` : '');
+  const tip = AUTO.on ? 'Running there. Click to stop.' : 'Click to run there';
   if (QA.go.title !== tip) QA.go.title = tip;
   QA.go.setAttribute('aria-label', (AUTO.on ? 'Stop running to ' : 'Run to ') + t.label);
   QA.go.setAttribute('aria-pressed', AUTO.on);
@@ -1140,8 +1141,7 @@ function autoTurn(dt) {
   if (yaw !== RIG.yaw) RIG.face(yaw);
 }
 QA.go = QA.el.querySelector('.qa-go');
-const autoRun = () => { const arrow = () => { QA.h = ''; questArrow(resolvePin(G.questLog(), G.char.flags.questPin)); }; if (!QA.on) arrow(); AUTO.toggle(); arrow(); };      // the card's click and its key (~)
-QA.go.addEventListener('click', autoRun);
+QA.go.addEventListener('click', () => { AUTO.toggle(); QA.h = ''; questArrow(resolvePin(G.questLog(), G.char.flags.questPin)); });
 QA.go.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });      // the button's, not the chat's
 function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   UI.Prefs.set('questArrow', on);
@@ -2004,6 +2004,7 @@ addEventListener('keydown', ev => {
   if (ev.altKey && ev.key !== 'Alt') ev.preventDefault();      // Alt holds the camera: walking and skills go on under it, the browser's Alt keys do not
   const k = ev.altKey ? UI.Keys.plain(ev) : UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
   if (cact) ev.preventDefault(); else keys.add(k);
+  if (act === 'autorun') { ev.preventDefault(); if (!ev.repeat) { AUTO.stop(); FORWARD.toggle(); } return; }
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
@@ -2017,19 +2018,19 @@ addEventListener('keydown', ev => {
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
   else if (act === 'questArrow' && !ev.repeat) toggleQuestArrow();
-  else if (act === 'autorun') { if (!ev.repeat) { ev.preventDefault(); if (!QA.on) toggleQuestArrow(true); autoRun(); } }
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = [AUTO.stop(), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = [AUTO.stop(), FORWARD.stop(), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
 function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team || e.def?.livestock && e.autoTarget == null) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
+const FORWARD = createForward(G);
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
-    keys.clear(); G.input.dx = G.input.dz = 0; G.input.careful = false; return;
+    keys.clear(); [G.input.dx, G.input.dz] = FORWARD.on && !UI.Menu.sysOpen() ? FORWARD.keys(0, 0, RIG) : [0, 0]; G.input.careful = false; return;      // typing does not stop the auto-run
   }
   let sx = 0, sy = 0;
   if (UI.Keys.held('up', keys)) sy -= 1;
@@ -2038,7 +2039,7 @@ function readKeys() {
   if (UI.Keys.held('right', keys)) sx += 1;
   G.input.careful = UI.Keys.held('careful', keys);
   // forward is away from the camera, whichever way it looks (camrig.js)
-  [G.input.dx, G.input.dz] = RIG.step(sx, sy);
+  [G.input.dx, G.input.dz] = FORWARD.keys(sx, sy, RIG);
 }
 
 // ---------------------------------------------------------------- loop

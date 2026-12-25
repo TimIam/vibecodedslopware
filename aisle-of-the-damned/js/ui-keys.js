@@ -18,7 +18,7 @@ export const ACTIONS = [
   { id: 'left', label: 'Walk left', group: 'Movement', keys: ['a', 'arrowleft'] },
   { id: 'right', label: 'Walk right', group: 'Movement', keys: ['d', 'arrowright'] },
   { id: 'careful', label: 'Tread carefully (hold, in dungeons)', group: 'Movement', keys: ['z'] },
-  { id: 'autorun', label: 'Auto-run to the quest objective', group: 'Movement', keys: ['`'] },
+  { id: 'autorun', label: 'Auto-run (keep running)', group: 'Movement', keys: ['`'] },
   { id: 'mount', label: 'Ride the trolley', group: 'Movement', keys: ['x'] },
   { id: 'camera', label: 'Camera: above / behind / first person', group: 'Movement', keys: ['v'] },
   { id: 'skill1', label: 'Skill 1', group: 'Combat', keys: ['1'] },

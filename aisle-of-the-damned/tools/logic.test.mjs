@@ -2374,3 +2374,14 @@ test('a monster that runs away, gives up or goes home faces the way it runs', ()
     assert.ok(far > 2, `${how}: it ran ${far.toFixed(1)} m`); assert.equal(back, 0, `${how}: never backwards`);
   }
 });
+
+test('the auto-run key keeps the hero running until it is told otherwise', async () => {
+  const { createForward } = await import('../js/forward.js');
+  const G = { hero: { alive: true, face: Math.PI / 2 }, world: {}, moveTo: { x: 1, z: 1 } }, A = createForward(G), near = (a, b) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9, `${a} is not ${b}`);
+  const above = { lens: 'classic', step: (x, y) => [x, y] }, behind = { lens: 'third', step: (x, y) => [x, y] };
+  near(A.keys(1, 0, above), [1, 0]); assert.ok(A.toggle()); assert.equal(G.moveTo, null);
+  near(A.keys(0, 0, above), [1, 0]); near(A.keys(0, -1, above), [0, -1]); near(A.keys(0, 0, above), [0, -1]);      // the way it faces; a key points it elsewhere
+  assert.equal(A.toggle(), false); near(A.keys(0, 0, above), [0, 0]);
+  A.toggle(); near(A.keys(0, -1, behind), [0, -1]); near(A.keys(1, 0, behind), [1, -1]); assert.ok(A.on); A.keys(0, 1, behind); assert.ok(!A.on, 'back ends it');
+  for (const end of [() => { G.moveTo = {}; }, () => { G.world = {}; }, () => { G.hero.alive = false; }]) { G.moveTo = null; G.hero.alive = true; A.toggle(); assert.ok(A.on); end(); A.keys(0, 0, above); assert.ok(!A.on); }
+});
