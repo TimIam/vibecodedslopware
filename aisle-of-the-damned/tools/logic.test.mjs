@@ -2001,6 +2001,8 @@ test('townsfolk: every city and hub has people on its streets, guards at every g
     const solid = c ? [...c.boxes.map(b => ['box', b]), ...c.blockers.map(b => ['ring', b])] : [];
     const inSolid = (x, z) => solid.some(([k, b]) => k === 'box' ? City.inBox(b, x, z, 0.2) : Math.hypot(x - b.x, z - b.z) < b.r + 0.2);
     assert.ok(sim.walkers.length >= (p.kind === 'hub' ? 6 : 60), `${p.id}: ${sim.walkers.length} townsfolk`);
+    const looks = sim.walkers.map(w => { const o = T.outfit(w.outfit); return [w.model, w.race, o.clothes, o.hat].join('|'); });
+    assert.equal(new Set(looks).size, looks.length, `${p.id}: no two townsfolk look the same`);
     for (let i = 0; i < plan.nodes.length; i++) for (const j of plan.adj[i]) if (j > i) assert.ok(T.lineFree(p, plan.nodes[i].x, plan.nodes[i].z, plan.nodes[j].x, plan.nodes[j].z), `${p.id}: edge ${i}-${j} is clear`);
     if (c) {
       const onStreets = plan.nodes.filter(n => n.street).length;

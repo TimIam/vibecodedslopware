@@ -34,6 +34,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
 import { isOut } from './cull.js';
+import { outfit, OUTFITS } from './townsfolk.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -587,18 +588,20 @@ function styleSlot(uni, region, rarity) {
   if (L[2] != null) { _c.setHex(L[2]); a.set(_c.r, _c.g, _c.b, L[3]); } else a.set(1, 1, 1, 0);
   b.set(L[0], L[1], L[4], 0);
 }
-// Townsfolk: one model, many wardrobes. A few shared dye lots turn the hue of what is worn on the chest, legs and head
-// (cloth) and lighten, darken or grey the hair; who gets which follows from where they first stand, so the woman by the
-// well keeps her dress. [hue turn of the clothes (degrees), of the headgear, saturation, brightness; hair brightness, saturation]
-const DYES = [[0, 0, 1, 1, 1, 1], [-68, 170, 0.8, 0.9, 1.9, 1.1], [142, -140, 0.78, 0.95, 0.5, 0.8], [172, 40, 0.72, 1.05, 2.4, 0.1], [84, 100, 0.62, 0.8, 1.2, 1.5], [-30, -60, 0.45, 1.2, 0.75, 0.9]];
+// Townsfolk: one model, many wardrobes. An outfit (js/townsfolk.js) turns the hue of what is worn on the chest and legs
+// and of the headgear (cloth), and lightens, darkens or greys the hair. Walkers bring their own; somebody who stands
+// about gets one by where they stand (so the woman by the well keeps her dress), or the next that nobody like them wears.
+const CLOTHES = [[0, 1, 1], [-68, 0.8, 0.9], [142, 0.78, 0.95], [172, 0.72, 1.05], [84, 0.62, 0.8], [-30, 0.45, 1.2], [112, 0.85, 1.05], [-110, 0.7, 0.85], [40, 0.75, 0.7], [205, 0.9, 1.1], [20, 0.12, 1.25], [160, 0.3, 0.55]];      // [hue turn (degrees), saturation, brightness]
+const HATS = [[0, 1, 1], [170, 0.66, 0.86], [-140, 0.66, 0.86], [40, 0.66, 0.86], [100, 0.7, 0.9], [-60, 0.6, 1.05], [0, 0.1, 1.2], [200, 0.3, 0.6]];
+const HAIR = [[1, 1], [1.9, 1.1], [0.5, 0.8], [2.4, 0.1], [1.2, 1.5], [0.75, 0.9]];      // [brightness, saturation]
 const DYED = new Set(['customer_villager', 'customer_adventurer']), lots = new Map();
-function dyeLot(mat, i) {
-  const hair = /fur$/.test(mat.name);
-  if (!i || !(hair || /cloth$/.test(mat.name))) return mat;
-  const key = mat.uuid + i;
+function dyeLot(mat, n) {
+  const fur = /fur$/.test(mat.name), o = outfit(n), id = fur ? 'h' + o.hair : `c${o.clothes}.${o.hat}`;
+  if (id === 'h0' || id === 'c0.0' || !(fur || /cloth$/.test(mat.name))) return mat;
+  const key = mat.uuid + id;
   if (!lots.has(key)) {
-    const [w, hw, s, b, hb, hs] = DYES[i], uni = newUni();
-    REGIONS.forEach((r, k) => { if (hair) uni.b.value[k].set(hb, hs, 0, 0); else if (r === 'chest' || r === 'legs') uni.b.value[k].set(b, s, 0, w * D2R); else if (r === 'head') uni.b.value[k].set(0.86, 0.66, 0, hw * D2R); });
+    const uni = newUni(), set = (k, [h, s, b]) => uni.b.value[k].set(b, s, 0, h * D2R);
+    REGIONS.forEach((r, k) => { if (fur) uni.b.value[k].set(...HAIR[o.hair], 0, 0); else if (r === 'chest' || r === 'legs') set(k, CLOTHES[o.clothes]); else if (r === 'head') set(k, HATS[o.hat]); });
     lots.set(key, ownMat(mat, uni));
   }
   return lots.get(key);
@@ -817,7 +820,7 @@ class Char {
     this.guardW = 0; this.fightT = -1e9; this.carryW = 0; this.stealthW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
     this.glow = []; this.kitGlow = []; this.parts = {}; this.unis = []; this.kitOn = {}; this.lookSig = null; this.glowSlots = [];
     this.skF = 0; this.skB = 0; this.carried = null;
-    this.partVis = {}; this.skillOn = null; this.tops = {};
+    this.partVis = {}; this.skillOn = null; this.tops = {}; this.outfit = null; this.undyed = new Map();
     const hero = !!this.cls;
     const uni = hero ? newUni() : null;
     if (uni) this.unis.push(uni);
@@ -987,10 +990,16 @@ class Char {
 
     const fly = this.parts.p_flyers;      // the greeter's flyers go away with the megaphone (js/fishing-view.js needs both hands)
     if (fly) { const horn = this.parts.p_prop_instrument?.[0], out = this.partVis.p_prop_instrument && horn && !horn.visible; for (const m of fly) m.visible = !out; }
-    if (DYED.has(this.name) && !this.dyed && t > this.seed + 0.12) {      // (once it stands where it belongs)
-      this.dyed = true;
-      const i = Math.abs(Math.round(g.position.x * 7) * 31 + Math.round(g.position.z * 7) * 17) % DYES.length;
-      this.inst.traverse(m => { if (m.isMesh) m.material = dyeLot(m.material, i); });
+    const own = g.userData.outfit;      // a walker's, given when it is taken out of the pool; else (once it stands where it belongs) by the place
+    if (own != null ? own !== this.outfit : DYED.has(this.name) && this.outfit == null && t > this.seed + 0.12) {
+      let n = own;
+      if (n == null) {
+        n = Math.abs(Math.round(g.position.x * 7) * 31 + Math.round(g.position.z * 7) * 17) % OUTFITS;
+        const worn = new Set(); for (const o of live) if (o !== this && o.name === this.name && o.g.userData.race === g.userData.race && o.outfit != null) worn.add(o.outfit % CLOTHES.length);
+        for (let i = 0; i < CLOTHES.length && worn.has(n % CLOTHES.length); i++) n = (n + 1) % OUTFITS;
+      }
+      this.outfit = n;
+      this.inst.traverse(m => { if (m.isMesh && m.name !== 'shadow') m.material = dyeLot(this.undyed.get(m) || (this.undyed.set(m, m.material), m.material), n); });
     }
 
     // ---- what it wears (a hero only; the equip map is edited in place, so compare what is in it)
