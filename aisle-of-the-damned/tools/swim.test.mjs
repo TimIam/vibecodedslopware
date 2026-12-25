@@ -52,7 +52,7 @@ test('the test has a river to swim', () => assert.ok(spots.length >= 2 && wet.le
 test('every zone is built as it always was, apart from what lives in the water', () => {
   let n = 0;
   for (const z of zones) {
-    const strip = ({ camps, ...rest }) => JSON.stringify([rest, camps.filter(c => !c.water)]);
+    const strip = ({ camps, rares, ...rest }) => JSON.stringify([rest, camps.filter(c => !c.water), rares.filter(r => !r.water)]);
     assert.equal(strip(z), strip(before.get(z.id)), z.id);
     assert.ok(before.get(z.id).camps.every(c => !c.water));
     n += z.camps.filter(c => c.water).length;

@@ -22,6 +22,7 @@ import mon_ember_hound    # noqa: E402,F401
 
 import mon_stock          # noqa: E402,F401  the farm's cow and sheep
 import mon_bosses_lost     # noqa: F401  the Lost & Found's own: The Odd Sock, The Heap of Unclaimed Things
+import mon_water          # noqa: E402,F401  what lives in the rivers and lakes
 
 if __name__ == "__main__":
     monlib.run()

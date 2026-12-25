@@ -11,6 +11,7 @@
 // - Every dungeon boss has mechanics that need a tank, a healer and crowd control, and its HP is set so a
 //   solo player of its level cannot beat the enrage timer.
 
+import { WATER_MONSTERS } from './world-water.js';
 import { waterKind } from './swim.js';
 
 export const MAX_LEVEL = 25;
@@ -620,6 +621,9 @@ M('the_doorbuster', 'The Doorbuster', 'construct', 'raid_grand_closing', [28, 28
 M('loss_leader', 'The Loss Leader', 'spirit', 'raid_grand_closing', [28, 28], B, ['shrink', 'drain', 'ambush', 'fear_caw'], { model: 'boss_loss_leader' });
 M('the_liquidator', 'The Liquidator', 'construct', 'raid_grand_closing', [28, 28], B, ['cleave', 'markdown', 'roar', 'summon', 'stomp'], { model: 'boss_liquidator', goods: ['golden_coupon', 'crater_glass'],
   text: 'Vane Consolidated\'s liquidation engine: a walking cash register the size of a house, built to sell off the world.' });
+
+// What lives in the rivers and lakes (js/world-water.js).
+MONSTERS.push(...WATER_MONSTERS);
 
 // Story monster ids (js/story.js EXTERNAL_IDS.monsters) -> monster ids here.
 export const STORY_MONSTERS = Object.fromEntries(['weevil_rat', 'flour_mite', 'crumb_slime', 'shrunken_scavenger', 'unrotting_husk',

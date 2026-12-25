@@ -31,6 +31,7 @@ import { FIELD_HALF, PLAZA_R, CAPITAL_R } from './scale.js';
 import { buildCity } from './city.js';
 import { layoutWater, waterField, deckDistance } from './water.js';
 import { FISH_DEPTH } from './swim.js';
+import { WATER_RARES } from './world-water.js';
 // Wild mushroom nodes as a share of a zone's herb and ore nodes (Mycology): Sporewood is thick with them.
 export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 
@@ -643,6 +644,12 @@ export function buildZone(zoneId) {
     };
     for (const l of lakes) for (let k = 0; k < 40; k++) { const a = rw() * 6.283, d = Math.sqrt(rw()) * l.r; settle(l.x + Math.cos(a) * d, l.z + Math.sin(a) * d, 17); }
     for (const rv of rivers) for (let i = 1 + Math.floor(rw() * 4); i < rv.pts.length; i += 2) { const [x, zz, hw] = rv.pts[i], a = rw() * 6.283, d = rw() * Math.max(0, hw - FISH_DEPTH - 0.8); settle(x + Math.cos(a) * d, zz + Math.sin(a) * d, 30 + rw() * 14); }
+    // a rare of the water in a few zones (js/world-water.js), like the two of the land above
+    if (WATER_RARES[zoneId]) {
+      const [id, name] = WATER_RARES[zoneId], def = W.MONSTER[id], spots = [], pts = [...lakes.map(l => [l.x, l.z]), ...rivers.flatMap(r => r.pts)];
+      for (let k = 0; k < 600 && spots.length < RARE_SPOTS; k++) { const [x, zz] = pts[Math.floor(rw() * pts.length)]; if (deep(x, zz) && !nearExit(x, zz, 60) && mine.every(c => Math.hypot(c.x - x, c.z - zz) >= 12) && spots.every(([sx, sz]) => Math.hypot(sx - x, sz - zz) > 90)) spots.push([x, zz]); }
+      if (spots.length) out.rares.push({ id: `${zoneId}:rarewater`, def: id, name, level: Math.min(W.MAX_LEVEL, def.levels[1] + 1), spots, water: true });
+    }
   }
   // a fourth in a ring of three used to stand inside the first: it takes the middle
   for (const c of out.camps) c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && Math.hypot(o.x - m.x, o.z - m.z) < 0.3) && fieldFree(out, c.x, c.z, 0.6) && !c.members.some(o => o !== m && Math.hypot(o.x - c.x, o.z - c.z) < 1)) { m.x = c.x; m.z = c.z; } });
