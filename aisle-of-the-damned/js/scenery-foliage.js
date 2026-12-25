@@ -62,9 +62,9 @@ const PAINT = {
   apple: (g, S, r) => cluster(g, S, r, { layers: 4, n: 30, spread: 0.38, len: 0.18, wid: 0.31, hue: 36, wob: 0.4 }),
   pine: (g, S, r) => {                                          // a bough from the bottom middle: side twigs, each a feather of needles
     const feather = (x, y, a, L, v0) => {
-      const n = Math.max(5, Math.round(L / (S * 0.0125))), bend = (r() - 0.5) * 0.3;
+      const n = Math.max(5, Math.round(L / (S * 0.0145))), bend = (r() - 0.5) * 0.3;
       stalk(g, x, y, x + Math.cos(a) * L * 0.9, y + Math.sin(a) * L * 0.9, S * 0.009, 78, 20);
-      for (let i = 0; i <= n; i++) { const t = i / n, b = a + bend * t, px = x + Math.cos(b) * L * t, py = y + Math.sin(b) * L * t; for (const s of [-1, 1]) { const na = b + s * (0.75 - 0.4 * t + (r() - 0.5) * 0.3), nl = S * (0.05 + r() * 0.026) * (1 - t * 0.3), v = v0 + r() * 46 + t * 34; g.strokeStyle = rgb(v, (r() - 0.45) * 20); g.lineWidth = S * 0.0115; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); g.stroke(); } }
+      for (let i = 0; i <= n; i++) { const t = i / n, b = a + bend * t, px = x + Math.cos(b) * L * t, py = y + Math.sin(b) * L * t; for (const s of [-1, 1]) { const na = b + s * (0.75 - 0.4 * t + (r() - 0.5) * 0.3), nl = S * (0.04 + r() * 0.024) * (1 - t * 0.35), v = v0 + r() * 46 + t * 34; g.strokeStyle = rgb(v, (r() - 0.45) * 20); g.lineWidth = S * 0.0095; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); g.stroke(); } }
     };
     g.lineCap = 'round';
     for (let i = 0; i < 9; i++) { const t = i / 9, y = S * (0.95 - t * 0.74), L = S * (0.1 + 0.33 * Math.sin(Math.PI * Math.pow(0.16 + t * 0.8, 0.7))) * (0.82 + r() * 0.3); for (const s of [-1, 1]) feather(S / 2, y + (r() - 0.5) * S * 0.03, -Math.PI / 2 + s * (1.02 - t * 0.5 + (r() - 0.5) * 0.14), L, 74 + (i % 3) * 14); }
