@@ -359,6 +359,10 @@ body:has(#title[data-screen="title"]:not(.hidden)) .site-topbar { display: flex;
 #bagnote .pvpwarn { color: #ff8a7a; }
 .bag-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
 .bag-quick button { padding: 5px 3px; font: 600 11px/1.15 var(--f-ui); text-transform: none; }
+.bag-quick .bag-bin { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: 0.8; }
+.bag-bin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bag-bin:hover, .bag-bin:focus-visible { opacity: 1; }
+.bag-quick .bag-bin.over { opacity: 1; background: #a32a22; color: #fff; }
 .bag-quick kbd { color: var(--gold); }
 .bag-quick b { color: var(--dim); }
 /* character sheet */

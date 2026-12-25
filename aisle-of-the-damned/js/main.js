@@ -1309,6 +1309,23 @@ function renderPanels(force) {
   if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
   keepTip();
 }
+// Destroying: drop a stack from the bag on the bin, or out on the world. A shop floor takes it as stock instead (canvas 'drop').
+const PRECIOUS = new Set(['rare', 'epic', 'legendary']);
+function askDestroy(i) {
+  const it = G.char.bag.slots[i]; if (!it) return;
+  hideTip();
+  const many = (it.qty || 1) > 1, dear = PRECIOUS.has(it.rarity);
+  confirmBox(`Destroy ${it.name}${many ? ' ×' + it.qty : ''}?`, `${many ? 'The whole stack is' : 'It is'} gone for good, and you get nothing for it.${Bag.isProtected(G.char.bag, i) ? ' It lies in a locked slot.' : ''}`,
+    () => G.destroyItem(it).then(() => { panelSig.bag = ''; renderPanels(true); }), 'Destroy', dear ? 'DESTROY' : null);
+}
+function binButton() {
+  const b = el('button', 'bag-bin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6V3.8h5V6M6 6.5l1 14h10l1-14M10 10.5v6M14 10.5v6"/></svg><span>Drag here to destroy</span>'); b.id = 'bag-bin'; b.type = 'button';
+  b.title = 'Drag an item here to destroy it'; b.onclick = () => G.say('Drag an item from your bag onto the bin to destroy it.');
+  b.ondragover = ev => { if (dragging) { ev.preventDefault(); b.classList.add('over'); } };
+  b.ondragleave = () => b.classList.remove('over');
+  b.ondrop = ev => { ev.preventDefault(); b.classList.remove('over'); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) askDestroy(+src.slice(4)); else if (/^(cart|bank):/.test(src)) G.say('Take it into your bag first.', 'warn'); };
+  return b;
+}
 function renderBag() {
   const box = $('#bag'); box.innerHTML = '';
   const bag = G.char.bag, holding = Bag.hasHoldingOn(bag);
@@ -1360,6 +1377,7 @@ function renderBag() {
   }
   $('#bag-quick')?.remove();
   quick.id = 'bag-quick';
+  quick.append(binButton());
   ($('#bag-bank') || $('#bag-cart') || box).after(quick);
   $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: a winning rival takes everything in your ' + (bag.slots.length - prot) + ' unlocked slots.</span>' : 'PvE: you never lose your bag.'} Alt-click salvages (needs Salvaging).`;
 }
@@ -2009,10 +2027,11 @@ function crosshair(dt) {
   const mid = [innerWidth / 2, innerHeight / 2], at = whatIsAt(...mid), foe = !!(at?.foe || rivalAt(...mid));      // the very questions a click asks
   CROSS.classList.toggle('foe', foe); CROSS.classList.toggle('use', !!at && !foe);
 }
-canvas.addEventListener('dragover', ev => { if (G.mode === 'shop') ev.preventDefault(); });
+canvas.addEventListener('dragover', ev => { if (G.mode === 'shop' || dragging?.bag != null) ev.preventDefault(); });
 canvas.addEventListener('drop', async ev => {
   ev.preventDefault(); dragging = null;
-  const src = ev.dataTransfer.getData('text/plain'); if (!src.startsWith('bag:') || G.mode !== 'shop') return;
+  const src = ev.dataTransfer.getData('text/plain'); if (!src.startsWith('bag:')) return;
+  if (G.mode !== 'shop') { askDestroy(+src.slice(4)); return; }
   const p = groundAt(ev.clientX, ev.clientY); if (!p) return;
   const [cx, cz] = worldToShop(p.x, p.z), f = fixtureAtCell(G.shop, cx, cz);
   if (!f) return;

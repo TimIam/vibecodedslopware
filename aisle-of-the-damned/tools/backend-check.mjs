@@ -54,6 +54,7 @@ import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
 import { checkBuyBack } from './backend-buyback.mjs';
+import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
 
@@ -931,6 +932,7 @@ else {
   console.log(`buying back: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
+await checkDestroy({ ok, eq, PGlite });
 await checkCharacters({ ok, eq, PGlite });
 await checkSocial({ ok, eq, PGlite });
 console.log(`${pass} passed, ${failed} failed`);

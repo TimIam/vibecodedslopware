@@ -995,6 +995,21 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.buyback.sold(it, p, bagIdx, sent);   // it can be bought back; also the race intros' first sale (quests.js orVendor)
     return p;
   };
+  // Gone for good and for nothing. `it`: the very stack the player said yes to, wherever it lies by now. Online the server goes
+  // first, so a refusal (a fight with another player, a lost connection) leaves the bag as it was.
+  G.destroyItem = async it => {
+    const at = () => G.char.bag.slots.findIndex(x => x && (x === it || (it.netId && x.netId === it.netId))), no = reason => { say(reason, 'warn'); return { ok: false, reason }; };
+    const char = G.char, qty = it?.qty || 1;
+    if (!it || at() < 0) return no('That is no longer in your bag.');
+    if (G.pvp?.active || !G.hero?.alive) return no('Finish the fight first.');
+    if (isFresh(it)) { putAway([it]); return { ok: false, reason: 'being put away' }; }
+    const r = await Net.destroyItem(it);
+    if (Net.isOnline() && !r.ok) { G.syncServer({ flush: false }); return no(r.status === 409 && r.error ? r.error : 'The item could not be destroyed. Try again.'); }
+    if (char !== G.char) return r;
+    const i = at(); if (i >= 0) char.bag.slots[i] = null;
+    say(`You destroyed ${it.name}${qty > 1 ? ' ×' + qty : ''}.`);
+    return { ok: true };
+  };
   G.toggleProtect = i => {
     if (hasLegendary('leg_bag_holding_on')) Bag.upgradeToHoldingOn(G.char.bag);
     const r = Bag.toggleProtect(G.char.bag, i);

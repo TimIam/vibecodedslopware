@@ -580,6 +580,7 @@ export const _net = () => net;   // tests: the net.js instance (offline world vi
 // Supplies from any supplier NPC (thread, flux, Trade Stock...): the server sells them too, so a craft finds them.
 export const buySupplies = (def, qty = 1) => rpc('buySupplies', def, qty);
 export const sellToVendor = it => it?.netId ? rpc('sellToVendor', it.netId) : note('sellToVendor', { ok: false, skipped: 'item has no server id' });
+export const destroyItem = it => it?.netId ? rpc('destroyItem', it.netId) : note('destroyItem', { ok: false, skipped: 'item has no server id' });
 // Buying back what was sold (js/buyback.js). missing: this server's database does not have it yet.
 export async function buybackList() {
   const r = await rpc('buybackList');

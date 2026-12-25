@@ -255,6 +255,7 @@ function api(call, extra) {
     useConsumable: (c, item) => call('use_consumable', { p_character: c, p_item: item }),
     giveItem: (c, item, to) => call('give_item', { p_character: c, p_item: item, p_to: to }),
     sellToVendor: (c, item) => call('sell_to_vendor', { p_character: c, p_item: item }),
+    destroyItem: (c, item) => call('destroy_item', { p_character: c, p_item: item }),
     buybackList: c => call('buyback_list', { p_character: c }),
     buyBack: (c, item) => call('buy_back', { p_character: c, p_item: item }),
     buySupplies: (c, def, qty) => call('buy_supplies', { p_character: c, p_def: def, p_qty: qty }),
@@ -760,6 +761,12 @@ export function offlineNet(storage) {
       delete spores()[i.id]; if (!kept.length) delete W.buyback[c.id];
       W.sales.push({ id: ++W.seq, kind: 'vendor', seller_id: c.id, item: i.name, qty: i.qty, value: fairValue(i), price: pay, paid: pay, at: now() });
       return { paid: pay, gold: c.gold, buyback: true };
+    },
+    destroy_item({ p_character, p_item }) {
+      const c = mine(p_character), i = W.items[p_item];
+      if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
+      delete W.items[i.id]; delete spores()[i.id];
+      return { destroyed: i.id, name: i.name, qty: i.qty };
     },
     buyback_list({ p_character }) {
       const c = mine(p_character);
