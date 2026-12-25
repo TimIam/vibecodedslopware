@@ -303,7 +303,7 @@ export function attachTravel(G, { say, online = () => false, net = null, clock =
     if (!h?.alive) return 'You are in no state to go anywhere.';
     if (T.ride) return 'You are riding.';
     if (T.recall) return 'You are already on your way home.';
-    if (!['field', 'town', 'dungeon'].includes(G.mode)) return G.mode === 'duel' ? 'Not in a duel.' : 'Step outside first.';
+    if (!['field', 'town', 'dungeon'].includes(G.mode)) return G.mode === 'duel' ? 'Not in a duel.' : G.mode === 'yard' ? 'You are home already.' : 'Step outside first.';
     if (G.pvp?.active || G.inCombat()) return 'Not in the middle of a fight.';
     if (G.recallLeft() > 0) { const s = Math.ceil(G.recallLeft()); return `You can go home again in ${s > 90 ? Math.ceil(s / 60) + ' minutes' : s + ' seconds'}.`; }
     if (h.moving || G.input.dx || G.input.dz) return 'Stand still for it.';
