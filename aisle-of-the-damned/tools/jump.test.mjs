@@ -28,17 +28,17 @@ test('one jump at a time; a press just before landing is kept, an early one is n
   while (h.live) h.step(DT); assert.ok(h.press());
   h.t = DOWN - 0.05; h.press(); const m = h.n; for (let i = 0; i < 40; i++) h.step(DT, () => false); assert.equal(h.n, m, 'a kept press asks again whether he may');
 });
-test('not while dead, stunned, asleep, afraid, rooted, fishing, eating or on the trolley', async () => {
+test('not while dead, stunned, asleep, afraid, rooted, fishing, eating, swimming or on the trolley', async () => {
   const G = await game(), h = G.hero; assert.ok(G.jump()); G.hop.stop();
   for (const kind of ['stun', 'mez', 'root', 'fear']) { h.cc[kind] = { until: G.world.t + 5, src: h.id }; assert.equal(G.jump(), false, kind); delete h.cc[kind]; }
   G.fishing = { phase: 'wait' }; assert.equal(G.jump(), false); G.fishing = null; G.eating = {}; assert.equal(G.jump(), false); G.eating = null;
-  const r = G.riding; G.riding = () => true; assert.equal(G.jump(), false); G.riding = r; h.alive = false; assert.equal(G.jump(), false); h.alive = true; assert.ok(G.jump());
+  const r = G.riding; G.riding = () => true; assert.equal(G.jump(), false); G.riding = r; h.swimming = true; assert.equal(G.jump(), false, 'swimming'); h.swimming = false; h.alive = false; assert.equal(G.jump(), false); h.alive = true; assert.ok(G.jump());
 });
 test('a jump breaks off a cast, as a step does, and leaves the auto-attack alone', async () => {
   const G = await game('hexer'), h = G.hero; h.casting = { ab: h.abilities[0], ends: G.world.t + 2, target: null }; h.autoTarget = 77; assert.ok(G.jump()); assert.ok(!h.casting); assert.equal(h.autoTarget, 77);
 });
 test('the ground knows nothing of it: the same way, the same speed, the same wall', async () => {
-  const run = async (hop, wall) => { const G = await game(), h = G.hero, x0 = h.x, z0 = h.z, trail = []; G.world.canStand = (x, z) => !wall || x < x0 + 2; G.input.dx = 1; for (let i = 0; i < 240; i++) { if (hop) G.jump(); G.step(DT); trail.push(+(h.x - x0).toFixed(6), +(h.z - z0).toFixed(6)); } return { trail, n: G.hop.n, h }; };
+  const run = async (hop, wall) => { const G = await game(), h = G.hero, x0 = h.x, z0 = h.z, trail = []; G.world.canStand = G.world.canWalk = (x, z) => !wall || x < x0 + 2; G.world.swim = null; G.input.dx = 1; for (let i = 0; i < 240; i++) { if (hop) G.jump(); G.step(DT); trail.push(+(h.x - x0).toFixed(6), +(h.z - z0).toFixed(6)); } return { trail, n: G.hop.n, h }; };
   const a = await run(false), b = await run(true); assert.deepEqual(b.trail, a.trail, 'hopping all the way is no faster'); assert.ok(a.trail.at(-2) > 5, 'he did run');
   const w = await run(true, true); assert.ok(Math.max(...w.trail.filter((_, i) => i % 2 === 0)) < 2, 'a wall stops him in the air');
   assert.equal(b.h.y, a.h.y, 'the fighter has no height');

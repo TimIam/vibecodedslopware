@@ -12,6 +12,7 @@ import { slide, findPath, walker } from './dungeon.js';
 import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
+import { createSwim, WADE } from './swim.js';
 import { createStream, streamPoints } from './stream.js';
 import { SLEEP_R } from './scale.js';
 import * as F from './fight.js';
@@ -101,8 +102,10 @@ export function marketFor(zone, canStand) {
   if (!zone) return buildMarket(null, CITY, townFree, townNpcs());
   return buildMarket(zone, zone.cityLayout, canStand || outdoorSurface(zone.blockers,zone.half,zone.half,{radius:.4,boxes:zone.boxes}), zone.npcs);
 }
-// What the hero walks on in a field.
+// What a body walks on in a field that keeps out of the water; and the same ground with the rivers and lakes open, for
+// whoever swims (js/swim.js).
 const fieldSurface = zone => outdoorSurface(zone.blockers, zone.half, zone.half, { radius: .4, boxes: zone.boxes, portals: zone.water?.bridges.map(bridgeEnds) });
+const openSurface = zone => outdoorSurface(zone.blockers.filter(b => !b.low), zone.half, zone.half, { radius: .4, boxes: zone.boxes.filter(b => !b.low) });
 // Everybody who stands somewhere in a field zone, or (null) in Brindlemarket, as [{ x, z, rot, trade }]: the scenery keeps
 // out of them (js/clearance.js). It can be asked before the zone is entered: the ground ahead is dressed early.
 const stood = new Map();
@@ -205,7 +208,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (Number.isFinite(left) && left > 0) G.itemCd[category] = G.time + left;
     }
     G.party = [{ id: 'me', name: G.char.name, cls: G.char.cls, level: G.char.level, me: true }];
-    stopPositions = Net.onPositions(list => { G.others = list; });
+    stopPositions = Net.onPositions(list => { G.others = list; wetPeers(); });
     if (!saved && !Net.isOnline()) { addToBag(D.makeGood('slime_jelly', 4)); addToBag(D.makeGood('mushroom_caps', 3)); addToBag(D.makeGood('bone_meal', 2)); }
     if (Net.hasServerCharacter()) {
       const loaded = await G.syncServer({ flush: false, initial: true });
@@ -391,7 +394,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
       G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
-      G.world.canStand = fieldSurface(G.zone);   // boxes: a capital's city buildings and walls (zone.js)
+      G.world.canStand = G.world.canWalk = fieldSurface(G.zone);   // boxes: a capital's city buildings and walls (zone.js)
+      if (G.zone.water) { G.world.canStand = openSurface(G.zone); G.world.swim = createSwim(G.zone, G.world.canStand, G.world.canWalk); }
       // camps stream in and out around the players (js/stream.js); a zone no bigger than SLEEP_R corner to corner spawns them all
       const camps = [...G.zone.camps];
       if (G.zone.twoRocks) {
@@ -498,7 +502,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       say(`Duel! ${bot.name} (${G.classes[botCls].name}) wants your stuff. PvP rules: base CC durations, the loser drops everything outside the protected slots.`, 'warn');
     }
     G.vendor = null;
-    G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canStand) : G.visit?.crew || [];
+    G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canWalk || G.world.canStand) : G.visit?.crew || [];
     const h = spawnHero(x, z);
     if (mode === 'dungeon') G.dq.begin(G.inst);
     G.survey?.save();
@@ -508,6 +512,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode !== 'duel' && G.petPack) { C.unpackPet(G.world, h, G.petPack, ...besideHero(h)); F.dressPets(G.world); G.petPack = null; }
     if (mode === 'field' || (mode === 'dungeon' && !opts.run)) G.hireParty();        // in a run somebody else opened, only their help comes along
+    wetAll();
     G.share.entered(mode, opts);
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'shop' && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
@@ -520,7 +525,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function besideHero(h) {
     for (const r of [1.8, 2.4, 1.2]) for (const a of [Math.PI, 2.4, -2.4, 1.6, -1.6, 0.8, -0.8, 0]) {
       const x = h.x + Math.sin(h.face + a) * r, z = h.z + Math.cos(h.face + a) * r;
-      if (G.world.canStand?.(x, z) !== false && G.world.canStand?.((x + h.x) / 2, (z + h.z) / 2) !== false) return [x, z];
+      const free = !(h.wet > 0) && G.world.canWalk || G.world.canStand;      // whoever is on land, or on a bridge, gets it on the land
+      if (free?.(x, z) !== false && free?.((x + h.x) / 2, (z + h.z) / 2) !== false) return [x, z];
     }
     return [h.x, h.z];
   }
@@ -1731,7 +1737,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function fishEntry() {
     const f = G.fishing;
     if (f) return { id: 'fish', kind: 'fish', label: f.phase === 'bite' ? 'Reel in!' : 'Reel in', x: f.x, z: f.z };
-    if (G.pvp?.active) return null;
+    if (G.pvp?.active || G.hero.wet >= WADE) return null;
     const w = G.waterNear(), knows = Craft.knows(G.char.prof, 'fishing');
     if (!w || (!knows && w.d > 4)) return null;
     return { id: 'fish', kind: 'fish', label: !knows ? 'Water: learn Fishing to cast a line' : beyond(w.tier) || 'Cast a line (Fishing)', x: w.x, z: w.z };
@@ -1745,6 +1751,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.inCombat()) return no('combat', 'You cannot fish in the middle of a fight.');
     if (h.casting || C.isHardCC(G.world, h)) return no('busy', 'You can\'t do that right now.');
     if (G.input.dx || G.input.dz) return no('moving', 'Stand still to fish.');      // or the next step would pull the line in again
+    if (h.wet >= WADE) return no('wet', 'You need dry feet to fish.');
     const w = G.waterNear();
     if (!w) return no('no water', 'There is no water within reach of a line.');
     if (!Craft.knows(G.char.prof, 'fishing')) return no('learn Fishing first', 'Learn Fishing first (the craft window teaches it).');
@@ -2403,17 +2410,24 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
     if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, ...(G.haz?.carry(e, dx, dz) || [dx, dz]), 0.4); e.x = x; e.z = z; }
     else if (e === G.hero && G.world.canStand?.step) {
-      const [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
+      let [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
+      if (e.deck) [x, z] = G.world.swim.rail(e, x, z);
       if (G.fieldStep?.(e, x, z) === false) return false;
       e.x = x; e.z = z;
     }
-    else if (G.world.canStand) { if (G.world.canStand(e.x + dx, e.z + dz)) { e.x += dx; e.z += dz; } else if (G.world.canStand(e.x + dx, e.z)) e.x += dx; else if (G.world.canStand(e.x, e.z + dz)) e.z += dz; }
+    else if (G.world.canStand) {
+      const sw = G.world.swim, free = sw ? sw.surface(e, e.def?.water) : G.world.canStand;
+      let x = e.x, z = e.z;
+      if (free(x + dx, z + dz)) { x += dx; z += dz; } else if (free(x + dx, z)) x += dx; else if (free(x, z + dz)) z += dz;
+      if (e.deck && e.def?.water !== 'avoid') [x, z] = sw.rail(e, x, z);
+      e.x = x; e.z = z;
+    }
     else { e.x += dx; e.z += dz; }
   };
   G.move = move;
   const AI_HOOKS = {
     summon: m => {
-      const kin = W.MONSTERS.find(x => (x.zone === m.def.zone || x.id === m.def.id) && x.rank === 'normal') || m.def;
+      const kin = W.MONSTERS.find(x => (x.zone === m.def.zone || x.id === m.def.id) && x.rank === 'normal' && (x.water === 'fish') === (m.def.water === 'fish')) || m.def;
       for (let k = 0; k < 2; k++) { const e = F.makeMonster(G.world, kin, { x: m.x + (k ? 1.5 : -1.5), z: m.z + 1, level: Math.max(1, m.level - 2), dungeon: m.dungeon, dmgMult: 0.6, camp: m.camp }); e.autoTarget = m.autoTarget; e.summoned = true; e.noLoot = true; }
       G.world.fx.push({ type: 'text', id: m.id, text: 'CALLS FOR HELP', x: m.x, z: m.z });
     },
@@ -2443,7 +2457,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // null: he may. Otherwise why not ('' = nothing worth saying)
   function jumpBlock() {
     const h = G.hero, w = G.world;
-    if (!h?.alive || G.mode === 'title' || G.fishing || G.eating || G.riding?.()) return '';
+    if (!h?.alive || G.mode === 'title' || G.fishing || G.eating || G.riding?.() || h.swimming) return '';
     if (C.isHardCC(w, h) || C.hasCC(w, h, 'root') || C.fleeDir(w, h)) return '';
     if (G.mode === 'dungeon' && G.dq.heavy()) return 'Too heavy to jump with. Put it down first.';
     return null;
@@ -2460,6 +2474,28 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.hop.press()) { leap(); return true; }
     return G.hop.wait;
   };
+  // ---- who is in the water (js/swim.js): e.wet, e.swimming on everybody, the other players too (from where they are:
+  // each game works it out for itself)
+  const peersWet = new Map();
+  function wetPeers() {
+    const sw = G.world?.swim;
+    for (const o of G.pvp?.active ? G.pvp.fieldPeers() : G.others) {
+      if (!sw || o.zone !== G.zoneId) { if (o.wet) o.wet = 0; if (o.swimming) o.swimming = false; o.wet ??= 0; o.swimming ??= false; peersWet.delete(o.id); continue; }
+      let s = peersWet.get(o.id); if (!s) peersWet.set(o.id, s = {});
+      s.x = o.x; s.z = o.z; sw.touch(s); o.wet = s.wet; o.swimming = s.swimming; o.deck = s.deck; o.under = s.under;
+    }
+    if (peersWet.size > 200) peersWet.clear();
+  }
+  function wetAll() {
+    const sw = G.world?.swim;
+    if (sw) for (const e of G.world.ents) {
+      if (!e.alive) continue;
+      const kind = e.def?.water || 'swim';
+      sw.touch(e, kind);
+      if (sw.settle(e, kind)) sw.touch(e, kind);
+    }
+    wetPeers();
+  }
   G.step = dt => {
     G.time += dt;
     if (G.mode === 'title' || !G.hero) return;
@@ -2506,7 +2542,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
             [wx, wz] = G.moveTo.path[0];
           } else if (!G.floor && Wd.canStand && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
             const m = G.moveTo;
-            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
+            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = Wd.swim ? Wd.swim.route(h, m, m.range ?? 0.15) : pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
             if (m.path?.length) {
               while (m.path.length > 1 && Math.hypot(m.path[0][0] - h.x, m.path[0][1] - h.z) < 0.35) m.path.shift();
               const [px, pz] = m.path[0];
@@ -2560,6 +2596,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.pvp?.active) {
       Net.tickFake(dt, G.zoneId);
       G.pvp.animate(dt);
+      wetAll();
       if ((G.time % .2) < dt) Net.sendPosition(G.pvp.origin);
       return;
     }
@@ -2576,6 +2613,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
     if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
     F.stepWorld(Wd, dt);
+    wetAll();
     G.haz?.after(dt);
     G.share.after();
     if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
@@ -2667,7 +2705,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.folk = pl ? Folk.createFolk(pl) : null; G.folkWho = pl && standing(standingIn(G.mode === 'field' ? G.zone : null));
       G.folk?.avoid({ who: G.folkWho });      // main.js adds what the scenery put down, once it is there (js/scenery-city.js cityFloor)
     }
-    if (G.folk) G.folk.step(dt, { hero: h, ents: G.mode === 'field' ? Wd.ents : null, canStand: Wd.canStand, strike: G.mode === 'field' && !G.pvp?.active ? guardStrike : null });
+    if (G.folk) G.folk.step(dt, { hero: h, ents: G.mode === 'field' ? Wd.ents : null, canStand: Wd.canWalk || Wd.canStand, strike: G.mode === 'field' && !G.pvp?.active ? guardStrike : null });
   }
   function onMonsterDeath(e, killerId, repo = false) {
     e.diedAt = G.world.t;

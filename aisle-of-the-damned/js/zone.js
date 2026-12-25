@@ -30,6 +30,8 @@ import { rng, hashStr } from './rng.js';
 import { FIELD_HALF, PLAZA_R, CAPITAL_R } from './scale.js';
 import { buildCity } from './city.js';
 import { layoutWater, waterField, deckDistance } from './water.js';
+import { FISH_DEPTH } from './swim.js';
+import { WATER_RARES } from './world-water.js';
 // Wild mushroom nodes as a share of a zone's herb and ore nodes (Mycology): Sporewood is thick with them.
 export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 
@@ -375,7 +377,7 @@ export function buildZone(zoneId) {
   };
 
   // ---- monster camps
-  const mons = W.MONSTERS.filter(m => (m.zone === zoneId || (m.alsoIn || []).includes(zoneId)) && m.id !== 'boss_grubb' && m.id !== 'repossessor');
+  const mons = W.MONSTERS.filter(m => (m.zone === zoneId || (m.alsoIn || []).includes(zoneId)) && m.id !== 'boss_grubb' && m.id !== 'repossessor' && m.water !== 'fish');      // fish: at the very end, in the water
   const normals = mons.filter(m => m.rank === 'normal');
   const champs = mons.filter(m => m.rank === 'champion');
   const used = new Map();
@@ -625,6 +627,30 @@ export function buildZone(zoneId) {
       addCamp(hid++, x, zz, at, { herd: true, fill: true }); i++;
     }
   }
+  // ---- what lives in the water (world.js defs with water: 'fish'): in the deep of the rivers and lakes, spread along them
+  // and clear of the bridges. A stream of their own, after everything else, so nothing on the land moves.
+  const fish = out.water ? W.MONSTERS.filter(m => m.water === 'fish' && m.rank === 'normal' && (m.zone === zoneId || (m.alsoIn || []).includes(zoneId))) : [];
+  if (fish.length) {
+    const rw = sub('fish'), { rivers, lakes, bridges, depth } = out.water, seen = new Map(), mine = [];
+    const deep = (x, zz) => Math.abs(x) < H - 24 && Math.abs(zz) < H - 24 && depth(x, zz) >= FISH_DEPTH + 0.5 && fieldFreeOfLand(out, x, zz) && !bridges.some(b => deckDistance(b, x, zz) < 7);
+    const settle = (x, zz, gap) => {
+      if (!deep(x, zz) || mine.some(c => Math.hypot(c.x - x, c.z - zz) < gap) || nearExit(x, zz, 40)) return;
+      const L = lo + (hi - lo) * band(x, zz), near = m => Math.max(m.levels[0] - L, L - m.levels[1], 0);      // the kind for this depth of the zone, else the one met least
+      const def = fish.map(m => [near(m) + (seen.get(m.id) || 0) * 0.35 + rw() * 0.3, m]).sort((a, b) => a[0] - b[0])[0][1];
+      for (const m of fish) seen.set(m.id, (seen.get(m.id) || 0) * 0.8 + (m === def ? 1 : 0));
+      const lv = Math.max(def.levels[0], Math.min(def.levels[1], Math.round(L + (rw() - 0.5) * 1.2))), a = rw() * 6.283, at = [{ def: def.id, level: lv, x, z: zz }];
+      if (rw() < 0.45) for (let k = 0; k < 8 && at.length < 2; k++) { const mx = x + Math.cos(a + k * 0.785) * 2.6, mz = zz + Math.sin(a + k * 0.785) * 2.6; if (deep(mx, mz)) at.push({ def: def.id, level: lv, x: mx, z: mz }); }
+      mine.push(addCamp(40000 + mine.length, x, zz, at, { fill: true, water: true, eye: EYES.wild }));
+    };
+    for (const l of lakes) for (let k = 0; k < 40; k++) { const a = rw() * 6.283, d = Math.sqrt(rw()) * l.r; settle(l.x + Math.cos(a) * d, l.z + Math.sin(a) * d, 17); }
+    for (const rv of rivers) for (let i = 1 + Math.floor(rw() * 4); i < rv.pts.length; i += 2) { const [x, zz, hw] = rv.pts[i], a = rw() * 6.283, d = rw() * Math.max(0, hw - FISH_DEPTH - 0.8); settle(x + Math.cos(a) * d, zz + Math.sin(a) * d, 30 + rw() * 14); }
+    // a rare of the water in a few zones (js/world-water.js), like the two of the land above
+    if (WATER_RARES[zoneId]) {
+      const [id, name] = WATER_RARES[zoneId], def = W.MONSTER[id], spots = [], pts = [...lakes.map(l => [l.x, l.z]), ...rivers.flatMap(r => r.pts)];
+      for (let k = 0; k < 600 && spots.length < RARE_SPOTS; k++) { const [x, zz] = pts[Math.floor(rw() * pts.length)]; if (deep(x, zz) && !nearExit(x, zz, 60) && mine.every(c => Math.hypot(c.x - x, c.z - zz) >= 12) && spots.every(([sx, sz]) => Math.hypot(sx - x, sz - zz) > 90)) spots.push([x, zz]); }
+      if (spots.length) out.rares.push({ id: `${zoneId}:rarewater`, def: id, name, level: Math.min(W.MAX_LEVEL, def.levels[1] + 1), spots, water: true });
+    }
+  }
   // a fourth in a ring of three used to stand inside the first: it takes the middle
   for (const c of out.camps) c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && Math.hypot(o.x - m.x, o.z - m.z) < 0.3) && fieldFree(out, c.x, c.z, 0.6) && !c.members.some(o => o !== m && Math.hypot(o.x - c.x, o.z - c.z) < 1)) { m.x = c.x; m.z = c.z; } });
   zoneCache.set(zoneId, out);
@@ -632,7 +658,7 @@ export function buildZone(zoneId) {
 }
 // The monster level around (x, z): the level of the nearest ordinary camp (for tools and the map).
 export function zoneLevelAt(zone, x, zz) {
-  const camps = zone.camps.filter(c => !c.champion && !c.starter && !c.herd);
+  const camps = zone.camps.filter(c => !c.champion && !c.starter && !c.herd && !c.water);
   let best = null, bd = Infinity;
   for (const c of camps) { const d = Math.hypot(c.x - x, c.z - zz); if (d < bd) { bd = d; best = c; } }
   return best ? best.members[0].level : zone.levels[0];
@@ -940,6 +966,8 @@ function freeIndex(zone) {
   for (const b of boxes) { const c = Math.abs(Math.cos(b.rot || 0)), s = Math.abs(Math.sin(b.rot || 0)); put(b, c * b.hw + s * b.hd, s * b.hw + c * b.hd); }
   return { n: zone.blockers.length + boxes.length, m, cell };
 }
+// Nothing but water in the way of (x, z)? (what stands in the water: a landing stage, a rock)
+const fieldFreeOfLand = (zone, x, z) => !zone.blockers.some(b => !b.low && Math.hypot(b.x - x, b.z - z) < b.r + 0.8) && !zone.boxes.some(b => !b.low && boxDistance(b, x, z) < 0.8);
 export function fieldFree(zone, x, z, rad = 0.4) {
   if (Math.abs(x) > zone.half - rad || Math.abs(z) > zone.half - rad) return false;
   let g = FREE.get(zone);

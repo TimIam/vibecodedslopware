@@ -1,6 +1,6 @@
 // The world of the Long Counter: races, regions, zones, monsters, dungeons, the Two Rocks, quest data and the
-// XP curve. Pure data plus small helpers. No DOM, one import (the zones' quest lines, js/quest-lines.js): loads in the
-// browser and in node.
+// XP curve. Pure data plus small helpers. No DOM; imports the zones' quest lines (js/quest-lines.js) and the water's
+// monsters (js/world-water.js, js/swim.js): loads in the browser and in node.
 //
 // Binding numbers come from docs/SHARED-IDS.md (max level 25, groups of 6, dungeons at 5/10/15/20/25,
 // CC lasts 2.5x on monsters). The story (acts, gods, Grubb, Vane, Nox) is js/story.js + docs/STORY.md; this
@@ -13,6 +13,8 @@
 // - Every dungeon boss has mechanics that need a tank, a healer and crowd control, and its HP is set so a
 //   solo player of its level cannot beat the enrage timer.
 
+import { WATER_MONSTERS } from './world-water.js';
+import { waterKind } from './swim.js';
 import { GIVERS, LINES, ROADS_ON, TEXTS } from './quest-lines.js';
 
 export const MAX_LEVEL = 25;
@@ -622,6 +624,9 @@ M('the_doorbuster', 'The Doorbuster', 'construct', 'raid_grand_closing', [28, 28
 M('loss_leader', 'The Loss Leader', 'spirit', 'raid_grand_closing', [28, 28], B, ['shrink', 'drain', 'ambush', 'fear_caw'], { model: 'boss_loss_leader' });
 M('the_liquidator', 'The Liquidator', 'construct', 'raid_grand_closing', [28, 28], B, ['cleave', 'markdown', 'roar', 'summon', 'stomp'], { model: 'boss_liquidator', goods: ['golden_coupon', 'crater_glass'],
   text: 'Vane Consolidated\'s liquidation engine: a walking cash register the size of a house, built to sell off the world.' });
+
+// What lives in the rivers and lakes (js/world-water.js).
+MONSTERS.push(...WATER_MONSTERS);
 
 // Story monster ids (js/story.js EXTERNAL_IDS.monsters) -> monster ids here.
 export const STORY_MONSTERS = Object.fromEntries(['weevil_rat', 'flour_mite', 'crumb_slime', 'shrunken_scavenger', 'unrotting_husk',
@@ -1485,6 +1490,7 @@ for (const m of MONSTERS) {
   if (!m.model) m.model = fam ? fam.model : 'mon_bandit';
   if (m.skin === undefined && fam && fam.skin) m.skin = GATHER.skins[tierForLevel(m.levels[1]) - 1].id;
   m.dungeon = m.zone.startsWith('dun_') || m.zone.startsWith('raid_');
+  m.water = waterKind(m);      // 'swim' | 'fly' | 'avoid' | 'fish' (js/swim.js, docs/SWIMMING.md)
 }
 // How long a CC lasts on this monster as a multiple of the base duration (before diminishing returns).
 export const ccMultFor = (monster, kind) => CC_MONSTER_MULT * CC_RESIST_MULT[monster.cc[kind] || 'normal'];
@@ -1497,7 +1503,7 @@ export const LIVESTOCK = {
   cow: { id: 'cow', name: 'Dairy Cow', model: 'mon_cow', voice: 'cow', hp: 1.1, hit: 0.6, walk: 1.2, run: 4.6, nerve: 'fight', herd: [2, 4], drops: ['cloth', 0.35] },
   sheep: { id: 'sheep', name: 'Till-Roll Sheep', model: 'mon_sheep', voice: 'sheep', hp: 0.6, hit: 0.35, walk: 1.1, run: 5.2, nerve: 'run', herd: [3, 6], drops: ['cloth', 0.6] },
 };
-for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 1], abilities: [], goods: [], livestock: true, dungeon: false, cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
+for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 1], abilities: [], goods: [], livestock: true, dungeon: false, water: 'swim', cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
 export const creature = id => MONSTER[id] || LIVESTOCK[id];
 // what grazes where, and how many herds a zone holds
 export const HERDS = { furrowfield: { cow: 26, sheep: 20 }, millbrook_downs: { sheep: 34, cow: 8 } };
@@ -1553,7 +1559,7 @@ for (const m of Object.values(WORLD_BOSS_MONSTERS)) {
   const fam = FAMILIES[m.family], cc = {};
   for (const k of CC_KINDS) cc[k] = fam.cc[k] || 'normal';
   Object.assign(cc, { stun: 'immune', mez: 'immune', fear: 'immune', root: atLeast(cc.root, 'resist'), snare: atLeast(cc.snare, 'resist') });
-  m.cc = cc; m.dungeon = false;
+  m.cc = cc; m.dungeon = false; m.water = waterKind(m);
   m.hp = Math.round(playerDps(MAX_LEVEL) * GROUP_DPS_FACTOR * m.enrageSec * BOSS_HP_FRACTION);
 }
 

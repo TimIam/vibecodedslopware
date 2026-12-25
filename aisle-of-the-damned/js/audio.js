@@ -228,6 +228,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   // ---------------------------------------------------------------- feet
   function surface(h) {
     const m = G.mode;
+    if (h.wet > 0.15) return 'wet';
     if (m === 'shop' || m === 'visit') return 'wood';
     if (G.haz?.under) return G.haz.under === 'bridge' ? 'ice' : G.haz.under;       // ice, mud, bones ... (js/hazards.js)
     if (m === 'dungeon' || m === 'duel') return G.inst?.id === 'dun_grand_closing' ? 'tile' : 'stone';
@@ -245,6 +246,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     // a jump: a light scuff off the ground, no steps in the air, both soles coming down (no louder than a step or two)
     const hop = G.hop, up = !!hop?.air; if (up !== !!S.inAir) { S.inAir = up; if (h.alive && (up || hop.live)) { const soft = h.stealthed ? 0.35 : 1; play('step_' + surface(h), { gain: (up ? 0.3 : 0.62) * soft, rate: up ? 1.12 : 0.86 }); S.stepAcc = 0; } }
     if (up) return;
+    if (h.swimming) { S.stepAcc = 1.4; return; }                       // no floor under them: strokes and splashes come from js/swim-view.js
     if (d > 3 || !h.alive) { S.stepAcc = 0; return; }                  // a teleport is not a stride
     if (d < 1e-4) { S.stepAcc = Math.min(S.stepAcc, 1.2); return; }
     if (G.haz && h.skid > 0.3) {                                       // sliding: the feet do not step, they scrape

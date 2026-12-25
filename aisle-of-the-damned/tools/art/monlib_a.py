@@ -967,6 +967,9 @@ def _write(m, path, X, faces, fmat, fuv, loopn, fps=30):
     if slim:
         share.append(None)
     for cname, (dur, fn, loop) in m.clips.items():
+        twin = next((a for a in anims if m.clips[a['name']] is m.clips[cname]), None)          # m.clips['move'] = m.clips['swim']: a second name for the same keys
+        if twin:
+            anims.append(dict(twin, name=cname)); continue
         nfr = _clip_frames(dur, m.rates[cname] if cname in getattr(m, 'rates', {}) else fps if not slim or dur <= 0.8 or cname == 'death' else 12 if cname == 'idle' else 20); lf = getattr(m, '_lift', {}).get(cname)
         tacc = acc(np.array([[dur * i / (nfr - 1)] for i in range(nfr)], np.float32), 5126, 'SCALAR', mm=True)
         poses = [m.pose_at(cname, i / (nfr - 1)) for i in range(nfr)]

@@ -1701,11 +1701,11 @@ test('rares: two named rares a zone at open spots; one drops like a boss and com
   for (const z of W.ZONES) {
     const f = Z.buildZone(z.id);
     if (!f.camps.length) continue;
-    assert.equal(f.rares.length, 2, `${z.id} has two rares`);
+    assert.equal(f.rares.filter(r => !r.water).length, 2, `${z.id} has two rares`);
     for (const r of f.rares) {
       assert.ok(W.MONSTER[r.def] && r.spots.length >= 2 && /\S+ \S+/.test(r.name), `${r.id}: ${r.name}`);
       assert.ok(r.level >= f.levels[0] && r.level <= f.levels[1] + 1, `${r.id} L${r.level} fits ${f.levels}`);
-      for (const [x, zz] of r.spots) assert.ok(Z.fieldFree(f, x, zz, 1), `${r.id} spot is open ground`);
+      for (const [x, zz] of r.spots) assert.ok(r.water ? f.water.depth(x, zz) > 1.2 : Z.fieldFree(f, x, zz, 1), `${r.id} spot is open ground, or water`);
     }
   }
   const { RARE } = await import('../js/game.js');

@@ -59,6 +59,7 @@ import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
+import { createSwimView, surfaceOf, dip } from './swim-view.js';
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
@@ -155,6 +156,7 @@ const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), qualit
 const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
+const SWIMV = createSwimView({ scene, env, G, objOf: id => objs.get('e' + id), sound: (id, x, z, gain) => AUD.play(id, { x, z, gain }) });      // bodies in the water: how deep they sit, wakes, rings, splashes
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
 const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
@@ -185,7 +187,7 @@ function wornBy(e) {
 function homeRace() { const z = W.ZONE[G.zoneId], c = z?.city; return (c && W.RACES.find(r => r.city === c)?.id) || null; }
 function folkRace(key) { const home = homeRace(); return home ? Chars.npcRace(key, home) : Chars.npcRace(key, W.RACES.find(r => r.region === W.ZONE[G.zoneId]?.region)?.id, 0.4); }
 // A name sits on its owner's own head: the model's measured height (short glimmerfae, tall tusklings, hats, helmets).
-const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return c ? c.height() + (c.lift || 0) + gap : fallback; };
+const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return surfaceOf(o, c ? c.height() + (c.lift || 0) + gap : fallback) + (o?.userData.swim ? gap * o.userData.swim.W : 0); };
 
 function clearZone() {
   // free what this file put in the zone (models, rings, the shop room); scenery.js frees its own in env.begin()
@@ -400,7 +402,7 @@ function syncEntities(dt) {
   const t = G.pvp?.aim || G.target, h = G.hero;
   facingGuide.visible = !!(h?.alive && h.stealthed && h.classId === 'shoplifter' && (t?.real || t?.alive && t.team !== h.team));
   if (facingGuide.visible) {
-    facingGuide.position.set(t.x, .12, t.z);
+    facingGuide.position.set(t.x, .12 + dip(t.x, t.z), t.z);
     facingGuide.rotation.y = t.face || 0;
     rearArc.material.color.setHex(F.C.behind(h, t) ? 0x48ffaf : 0xe2c0ff);
   }
@@ -551,7 +553,7 @@ function camFollow(dt, snap) {
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
   autoTurn(dt);
-  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
+  RIG.follow(dt, { hero: from, eye: SWIMV.eye(ho, inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), inEyes()), travel: step, y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
   FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
@@ -2211,6 +2213,7 @@ function render(dt, live = false) {
   if (G.folk && (render.nightT = (render.nightT || 0) - dt) <= 0) { render.nightT = 1; G.folk.night = env.S?.dayNight || 0; }   // most townsfolk go in at night
   if (G.folk?.place.city) { const things = cityFloor(G.folk.place.city); if (things && G.folk.floor !== things) { G.folk.floor = things; G.folk.avoid({ things, who: G.folkWho }); } }      // they walk round what stands in the streets
   FOLKV.sync(G.mode === 'town' || G.mode === 'field' ? G.folk : null, G.hero, dt);
+  SWIMV.sync(dt, G.world?.ents, G.others, id => objs.get('o' + id));
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
   JOBSV.sync(dt);
   const shk = UI.Prefs.get('shake');
