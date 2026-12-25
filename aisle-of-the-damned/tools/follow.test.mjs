@@ -17,7 +17,7 @@ async function game(blockers = [], opts = {}) {
   G.enter('field', { zone: 'furrowfield' });
   for (const e of G.world.ents) if (e !== G.hero) e.alive = false;
   if (G.stream) G.stream.update = () => {}; G.respawns = [];
-  G.world.canStand = outdoorSurface(blockers, 300, 300, 0, opts);
+  G.world.canStand = G.world.canWalk = outdoorSurface(blockers, 300, 300, 0, opts); G.world.swim = null;      // its own ground, without the zone's rivers
   const h = G.hero; h.maxHp = h.hp = 1e6; h.x = h.z = 0;
   // the leader: at walks where it says; the wire tells of it five times a second, as online
   const L = { id: 'b', name: 'Bob', x: 8, z: 0, here: true, zone: 'furrowfield', move: null }, wire = { id: 'b', name: 'Bob', x: 8, z: 0 }; let clock = 0;

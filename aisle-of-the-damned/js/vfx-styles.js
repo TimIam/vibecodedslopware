@@ -44,6 +44,11 @@ export const ABILITY = {
   expired_goods: { k: 'slash', c: C.poison, goo: 1 },
   dodge_the_clerk: { k: 'buff', c: 0x60f0ff, icon: SP.chevron },
   lost_in_the_crowd: { k: 'smoke', c: C.smoke, big: 1.7 },
+  // the stealth and the open versions that are skills of their own (classes.js `look`). snd: [cue, gain, rate], one or more
+  express_jab: { k: 'blunt', c: 0xff5a4a, c2: C.white, big: 1, shake: 0.08, snd: [['swing_light', 0.9, 1.15], ['beep', 0.55, 1.1]] },
+  reverse_shoplifting: { k: 'slash', c: C.poison, goo: 1, snd: [['dodge', 0.45, 0.8], ['bloop', 0.5, 0.8]] },
+  just_looking: { k: 'buff', c: 0xb8a0ff, icon: SP.chevron, snd: [['stealth', 0.4, 1.35], ['buff_speed', 0.4, 0.8]] },
+  cut_in_line: { k: 'smoke', c: C.smoke, snd: [['dash', 0.5, 1.25], ['stealth', 0.5, 1.15]] },
   // ---- Stocker
   case_throw: { k: 'proj', head: SP.crate, c: 0xc89058, glow: 0, size: 0.8, spin: 9, arc: 1.3, speed: 26, imp: 'wood', trail: 0xe0d0b0, shake: 0.15 },
   wet_floor: { k: 'proj', head: SP.sign, c: 0xffd820, glow: 0, size: 0.75, spin: 7, arc: 1.6, speed: STATUS_SPEED.wet_floor, imp: 'splash', c2: 0x7ac8ff, trail: 0xffe890 },
@@ -148,6 +153,7 @@ export const AURA = {
   cc_immune: { k: 'bubble', c: 0xf4fbff }, store_credit: { k: 'bubble', c: C.gold },
   called_out: { k: 'mark', c: 0xff3828, icon: SP.bang }, shrinkflation: { k: 'mark', c: 0xb070ff, icon: SP.arrow, down: 1 }, price_gouge: { k: 'mark', c: 0xffc030, icon: SP.tag },
   buddy_system: { k: 'link', c: 0xffb040 },
+  just_looking: { k: 'up', c: 0xb8a0ff },
   expired_goods: { k: 'dot', c: C.poison }, tenderize: { k: 'dot', c: C.blood }, gnaw: { k: 'dot', c: C.blood },
   late_fee: { k: 'dot', c: 0xc060ff, cell: SP.coin }, compound_interest: { k: 'dot', c: 0x30d8a0, cell: SP.pct },
   sting: { k: 'dot', c: C.poison }, poison_spit: { k: 'dot', c: C.poison }, spore_puff: { k: 'dot', c: 0xc8d850 }, drain: { k: 'dot', c: 0x9a48e0 },

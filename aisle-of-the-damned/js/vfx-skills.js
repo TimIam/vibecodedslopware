@@ -139,6 +139,28 @@ export function createSkills(K) {
   const gas = (x, z, r, n) => { for (let k = 0; k < amt(n); k++) { const a = rnd(TAU), i = spr(k & 1 ? SP.smoke : SP.smokeB, x + Math.cos(a) * r, rnd(0.4, 1.2), z + Math.sin(a) * r, rs(0.5), rnd(0.4, 1), rs(0.5), rnd(0.9, 1.5), 0.6, 1.7, 0xb4d83a, 0x5a7a20, 0.7, 0); PS.rot[i] = rnd(TAU); PS.vr[i] = rs(0.8); PS.fin[i] = 0.15; } };
   useS.dodge_the_clerk = u => { for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const i = spr(SP.wisp, u.x, 0.95, u.z, K.right().x * s * (5 + k * 3), 0, K.right().z * s * (5 + k * 3), 0.42, 1.9, 1.7, 0xc8fbff, CYAN, 0.75 - k * 0.15, 0.3); PS.drag[i] = 5; PS.fin[i] = 0; } RB.arc({ e: u.src, f: 0, y: 0.5, r0: 0.8, r1: 1.4, a0: 0, a1: 6, c: CYAN, c2: 0xffffff, st: RS.smear, life: 0.5, sw: 0.5, rise: 1.2 }); RB.arc({ e: u.src, f: 3, y: 0.3, r0: 0.9, r1: 1.4, a0: 0, a1: 6, c: CYAN, c2: 0xffffff, st: RS.smear, life: 0.55, sw: 0.5, rise: 1.6, delay: 0.06 }); ringG(u.x, u.z, 0.6, 4, CYAN, 0.4, 0.8); };
 
+  // the other half of the kit: what the same keys do on the other side of stealth
+  useT.express_jab = u => {   // one straight punch, and the red line of a checkout scanner across the face
+    const i = spr(SP.fist, u.x + u.dx * 0.6, u.ty + 0.25, u.z + u.dz * 0.6, u.dx * 13, 0, u.dz * 13, 0.2, 0.75, 1, 0xffffff, 0xffd8c8, 1, 0); PS.drag[i] = 4; PS.fin[i] = 0; PS.fout[i] = 0.3;
+    cut(u.tx, u.ty + 0.35, u.tz, 2.6, 0, 0xff3a2a, 0.05, 0.24, 0.6); burst(u.tx, u.ty + 0.35, u.tz, 1.5, 0xffffff, 0.16, SP.pow, 0.05); sparks(u.tx, u.ty + 0.35, u.tz, 5, 0xffffff, 0xff5a4a, 7, 0.09, 0.26, u.dx, u.dz);
+    card(SP.barcode, u.tx, u.ty + 0.6, u.tz, 1, 1.6, 2.6, 0.4, 0.9);
+  };
+  useT.reverse_shoplifting = u => {   // the carton drops into their bag. No flash and no noise: nobody saw anything
+    const i = spr(SP.milk, u.tx - u.dx * 0.5, u.ty + 0.15, u.tz - u.dz * 0.5, u.dx * 0.5, 1.8, u.dz * 0.5, 0.6, 0.62, 0.5, 0xffffff, 0xd8f0a0, 1, 0); PS.grav[i] = -8; PS.vr[i] = 3; PS.fin[i] = 0.05; PS.fout[i] = 0.35;
+    gas(u.tgt.x, u.tgt.z, 0.45, 5); spray(u.tx, u.ty - 0.2, u.tz, u.dx, u.dz, 4, 0xb8d84a, 2, 0.12); stain(DC.splatB, u.tgt.x, u.tgt.z, 1.2, 0x9ab83a, 3);
+  };
+  useS.just_looking = u => {   // whistling past: a few notes, a soft trail to both sides
+    for (let k = 0; k < 3; k++) { const i = spr(SP.note, u.x + rs(0.3), headY(u.src) + 0.1, u.z + rs(0.3), rs(0.9), 0.9, rs(0.9), 1, 0.34, 0.46, 0xe8dcff, 0xa088f0, 0.9, 0); PS.age[i] = -k * 0.16; PS.fin[i] = 0.1; PS.fout[i] = 0.5; }
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const i = spr(SP.wisp, u.x, 0.6, u.z, K.right().x * s * (3 + k * 2), 0, K.right().z * s * (3 + k * 2), 0.5, 1.4, 1.2, 0xc8b8ff, 0x6a58b0, 0.55 - k * 0.15, 0.2); PS.drag[i] = 4; PS.fin[i] = 0; }
+    ringG(u.x, u.z, 0.6, 2.6, 0xb8a0ff, 0.45, 0.6);
+  };
+  useT.cut_in_line = u => {   // a smear of smoke all the way round to the spot behind them
+    const R = u.R, x0 = R ? R.px : u.x, z0 = R ? R.pz : u.z, dx = u.x - x0, dz = u.z - z0, d = Math.hypot(dx, dz) || 1, nx = -dz / d, nz = dx / d;
+    for (let k = 0, n = amt(10); k < n; k++) { const q = (k + 0.5) / n, side = Math.sin(q * Math.PI) * 1.3, i = spr(k & 1 ? SP.smoke : SP.smokeB, x0 + dx * q + nx * side, 0.7 + rs(0.2), z0 + dz * q + nz * side, 0, 0.3, 0, 0.6, 0.7, 1.4, 0x8a74b0, 0x3a2e58, 0.65, 0); PS.age[i] = -q * 0.14; PS.rot[i] = rnd(TAU); PS.fin[i] = 0.05; PS.fout[i] = 0.7; }
+    for (let k = 0; k < 4; k++) { const q = (k + 1) / 4, i = spr(SP.wisp, x0 + dx * q, 1, z0 + dz * q, dx / d * 3, 0, dz / d * 3, 0.36, 1.7, 1.3, 0xa890d8, 0x4a3870, 0.7, 0); PS.age[i] = -q * 0.12; PS.drag[i] = 3; }
+    ringG(u.x, u.z, 0.4, 2.2, 0xa080d0, 0.35, 0.6, DC.dust, 0); card(SP.ptag, u.x, 1, u.z, 1, 1.4, 2.4, 0.4, 1);
+  };
+
   // ================================================================ STOCKER: cans, cases, a wet floor and a pallet of regret
   head.basic_stocker = (p) => SD.imm('can', SP.canlabel, p.x, p.y, p.z, 0.34, 0.42, 0.34, p.rot, p.seed, p.rot * 0.7, 0xffffff);
   hit.basic_stocker = (x, y, z, dx, dz) => { burst(x, y, z, 1.05, 0xfff0d0, 0.15); sparks(x, y, z, 4, 0xffffff, 0xd8e4f0, 6, 0.08, 0.24, -dx * 0.4, -dz * 0.4); SD.throw('can', SP.canlabel, x, y, z, -dx * 2.4 + rs(1), 4, -dz * 2.4 + rs(1), 0.33, 0xffffff, 1.1, { sy: 0.4 }); spray(x, y, z, dx, dz, 3, 0xb8481e, 3.5, 0.13); };

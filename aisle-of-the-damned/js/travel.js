@@ -22,6 +22,7 @@ import { SITES } from './horse-sites.js';
 import { pathTo } from './nav.js';
 import { buildCity, plotById } from './city.js';
 import { FLATS_DOOR, isStudio, homeZoneOf } from './home.js';
+import { WADE } from './swim.js';
 
 export const MOUNT = { name: 'Runaway Trolley', mult: 1.6, cap: 9.2, summon: 1.5 };
 // a speed while riding: faster, never past the cap, never slower than walking (a snare still bites: base is snared)
@@ -185,9 +186,10 @@ export function attachTravel(G, { say, online = () => false, net = null, clock =
     G.hero.x = hx; G.hero.z = hz; G.hero.face = s.site[2]; G.hero.stealthed = false;
     legsOf(T.ride, [hx, hz]);
   }
-  const canStand = (x, z) => G.world.canStand ? G.world.canStand(x, z) : true;
+  const dry = () => G.world.canWalk || G.world.canStand;      // a horse keeps to the land and the bridges
+  const canStand = (x, z) => dry() ? dry()(x, z) : true;
   // from a stable to the road: round whatever stands in between
-  function link(a, b) { const p = pathTo(G.world.canStand, a[0], a[1], b[0], b[1], 1.5) || []; return [a, ...p.slice(0, -1), b]; }
+  function link(a, b) { const p = pathTo(dry(), a[0], a[1], b[0], b[1], 1.5) || []; return [a, ...p.slice(0, -1), b]; }
   // The stretches of the ride through this place: one when it is short, else its two ends with a cut between them.
   function legsOf(R, start) {
     const k = R.places[R.i], last = R.i === R.places.length - 1, zone = k === 'town' ? null : G.zone, site = stableOf(k).site;
@@ -364,6 +366,7 @@ export function attachTravel(G, { say, online = () => false, net = null, clock =
     if (T.ride) return { ok: false, reason: 'riding' };
     if (G.mode !== 'field' && G.mode !== 'town') { say('No trolleys indoors or underground. Store policy.', 'warn'); return { ok: false, reason: 'indoors' }; }
     if (G.pvp?.active || G.inCombat()) { say('You cannot fetch a trolley in the middle of a fight.', 'warn'); return { ok: false, reason: 'combat' }; }
+    if (h.wet >= WADE) { say('A trolley sinks. Get out of the water first.', 'warn'); return { ok: false, reason: 'in the water' }; }
     if (T.summon) return { ok: false, reason: 'already fetching' };
     stopRecall(null);
     T.summon = { until: G.time + MOUNT.summon, x: h.x, z: h.z, taken: h.stats.dmgTaken };
@@ -394,10 +397,12 @@ export function attachTravel(G, { say, online = () => false, net = null, clock =
     if (G.mode !== 'field' && G.mode !== 'town') return dismount(null);
     if (!h.alive) return dismount(null);
     if (G.pvp?.active) return dismount('The trolley rolls off without you.');
+    if (h.wet >= WADE) return dismount('You leave the trolley on the bank.');
     if (T.summon) {
       if (h.stats.dmgTaken > T.summon.taken || G.inCombat()) return dismount('Something hits you and the trolley rolls away.');
       if (Math.hypot(h.x - T.summon.x, h.z - T.summon.z) > 0.3 && h.moving) { T.summon = null; return; }   // walking off cancels it quietly
-      if (G.time >= T.summon.until) { T.summon = null; T.riding = true; T.taken = h.stats.dmgTaken; T.heroRef = h; say(`You hop on the back of a ${MOUNT.name}. One wheel squeaks. (X again to get off.)`); }
+      if (G.time >= T.summon.until) { T.summon = null; T.riding = true; if (h.stealthed) { h.stealthed = false; G.pvp?.reveal(); }      // nobody sneaks on that wheel
+        T.taken = h.stats.dmgTaken; T.heroRef = h; say(`You hop on the back of a ${MOUNT.name}. One wheel squeaks. (X again to get off.)`); }
       return;
     }
     if (h !== T.heroRef) { T.heroRef = h; T.taken = h.stats.dmgTaken; }    // a new zone: a new hero, same trolley

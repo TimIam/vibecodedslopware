@@ -290,7 +290,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     try {
       if (moving) await moving;
       if (!live() || !dangerous || epoch !== at || retryAfter) throw new Error('Position sync unavailable. Try again.');
-      if (action === 'ambush' || Date.now() - lastBeat > 180) await heartbeat(true);
+      if (action === 'ambush' || ui.hidden || Date.now() - lastBeat > 180) await heartbeat(true);
       if (retryAfter) throw new Error('Position sync unavailable. Try again.');
       if (!live() || !dangerous || epoch !== at || !exposed(G)) throw new Error('You left the field.');
       const order = ++serial;

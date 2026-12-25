@@ -27,6 +27,7 @@
 // 12. Fishing and Cooking (tools/backend-fishing.mjs): the data against items.js, catch_fish, cooking, dishes, and what a cheater would try, on PGlite.
 // 13. Town merchants (tools/backend-market.mjs): every offer of every counter bought once, and what must be refused, on PGlite.
 // 14. Playing together (tools/backend-social.mjs): groups, private chat, friends, syndicates and what a cheater would try, on PGlite.
+// 15. Buying back (tools/backend-buyback.mjs): what was sold to a shopkeeper comes back whole, and what a cheater would try, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -52,6 +53,8 @@ import { checkCorpseRun, CORPSE_MIGRATION } from './backend-corpse.mjs';
 import { checkHome } from './backend-home.mjs';
 import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
+import { checkBuyBack } from './backend-buyback.mjs';
+import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
 
@@ -134,10 +137,11 @@ eq(current(sql2), await generate(), 'generated seed block is current (run tools/
   ok(qIns, 'seed has the quests insert');
   const seeded = new Map([...(qIns?.[2] || '').matchAll(/^  \('([^']+)', '((?:[^']|'')*)', '(\w+)', (\d+),/gm)].map(m => [m[1], { kind: m[3], min: +m[4] }]));
   const missingStory = S.ALL_QUESTLINES.filter(l => !seeded.has(l.id)).map(l => l.id);
-  const missingWorld = WQ.QUESTS.filter(q => !seeded.has(q.id)).map(q => q.id);
+  const first = WQ.QUESTS.filter(q => !q.added);      // the zones' lines came later: tools/quest-db.test.mjs
+  const missingWorld = first.filter(q => !seeded.has(q.id)).map(q => q.id);
   eq(missingStory, [], 'every story.js questline is seeded');
   eq(missingWorld, [], 'every world.js quest is seeded');
-  eq(seeded.size, S.ALL_QUESTLINES.length + WQ.QUESTS.length, 'quest seed has no extra or duplicate rows');
+  eq(seeded.size, S.ALL_QUESTLINES.length + first.length, 'quest seed has no extra or duplicate rows');
   ok(WQ.QUESTS.filter(q => q.daily).every(q => seeded.get(q.id)?.kind === 'daily' && seeded.get(q.id)?.min === 25), 'world.js dailies seeded as level-25 dailies');
   ok(WQ.QUESTS.filter(q => q.repeatable && !q.daily).every(q => seeded.get(q.id)?.kind === 'repeatable'), 'world.js repeatables seeded as repeatable');
   ok(!/daily_restock_freezer|daily_root_king_bounty|rep_supply_run/.test(sql), 'placeholder dailies are gone (world.js provides level-25 dailies)');
@@ -922,6 +926,14 @@ else {
   console.log(`town merchants: ${pass + failed - before} checks${PGlite ? "" : " (static only: no PGlite)"}`);
 }
 
+// ---- 15. buying back what was sold (tools/backend-buyback.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkBuyBack({ ok, eq, PGlite });
+  console.log(`buying back: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+await checkDestroy({ ok, eq, PGlite });
 await checkCharacters({ ok, eq, PGlite });
 await checkSocial({ ok, eq, PGlite });
 console.log(`${pass} passed, ${failed} failed`);

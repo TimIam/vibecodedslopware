@@ -133,26 +133,28 @@ export async function worldRows() {
 }
 
 // ---- the collision rule: js/nav.js outdoorSurface, which the server's segment_clear copies -----------
-// surface(rows, zone): { walk(x, z, tx, tz), shot(x, z, tx, tz) } for one zone of the generated rows.
+// surface(rows, zone): { walk(x, z, tx, tz), shot(x, z, tx, tz), dry(x, z, tx, tz) } for one zone of the generated rows.
+// walk: what the server lets a body do (it may swim: 20261225140000_aotd_swimming.sql); dry: the same with its feet dry.
 export function surface(rows, zone) {
   const half = bounds(zone);
-  if (!half) return { walk: () => false, shot: () => false };
+  if (!half) return { walk: () => false, shot: () => false, dry: () => false };
   const circles = rows.rocks.filter(r => r[0] === zone).map(([, x, z, r, low]) => ({ x, z, r, low }));
   const boxes = rows.boxes.filter(r => r[0] === zone).map(([, x, z, hw, hd, rot, low]) => ({ x, z, hw, hd, rot, low }));
-  const high = l => l.filter(b => !b.low);      // water stops a body, not a shot
-  const body = outdoorSurface(circles, half[0], half[1], zone === 'town' ? 0 : BODY_PAD, { boxes });
+  const high = l => l.filter(b => !b.low);      // water stops neither a body nor a shot
+  const pad = zone === 'town' ? 0 : BODY_PAD, body = outdoorSurface(high(circles), half[0], half[1], pad, { boxes: high(boxes) });
+  const land = outdoorSurface(circles, half[0], half[1], pad, { boxes });
   const bare = outdoorSurface(high(circles), half[0], half[1], 0, { boxes: high(boxes) });
   const line = f => (x, z, tx, tz) => f(x, z) && f.clearLine(x, z, tx, tz);
-  return { walk: line(body), shot: line(bare) };
+  return { walk: line(body), shot: line(bare), dry: line(land) };
 }
 
 // Every spawn, road arrival and door exit must be standable, or a player could be stuck there.
 export function checkRows(rows) {
   const s = {}, at = zone => (s[zone] ||= surface(rows, zone));
   const bad = [];
-  for (const [zone, x, z] of rows.spawns) if (!at(zone).walk(x, z, x, z)) bad.push(`spawn ${zone} ${x},${z}`);
-  for (const [, to, , , x, z] of rows.roads) if (!at(to).walk(x, z, x, z)) bad.push(`road arrival ${to} ${x},${z}`);
-  for (const [zone, kind, id, , , ex, ez] of rows.gates) if (!at(zone).walk(ex, ez, ex, ez)) bad.push(`${kind} door ${id} in ${zone} exits at ${ex},${ez}`);
+  for (const [zone, x, z] of rows.spawns) if (!at(zone).dry(x, z, x, z)) bad.push(`spawn ${zone} ${x},${z}`);
+  for (const [, to, , , x, z] of rows.roads) if (!at(to).dry(x, z, x, z)) bad.push(`road arrival ${to} ${x},${z}`);
+  for (const [zone, kind, id, , , ex, ez] of rows.gates) if (!at(zone).dry(ex, ez, ex, ez)) bad.push(`${kind} door ${id} in ${zone} exits at ${ex},${ez}`);
   return bad;
 }
 

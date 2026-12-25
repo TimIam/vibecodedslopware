@@ -246,6 +246,7 @@ body:has(#title[data-screen="title"]:not(.hidden)) .site-topbar { display: flex;
 #skillbar .slot.locked .lk { position: absolute; left: 50%; top: 9px; z-index: 3; width: 22px; height: 22px; margin-left: -11px; opacity: .75; }
 #skillbar .slot:not(.locked) .lk { display: none; }
 #skillbar .slot.kind-heal { --kc: #4ad86a; } #skillbar .slot.kind-root, #skillbar .slot.kind-mez, #skillbar .slot.kind-stun, #skillbar .slot.kind-silence, #skillbar .slot.kind-fear { --kc: #c87aff; } #skillbar .slot.kind-snare { --kc: #4ac8ff; } #skillbar .slot.kind-buff { --kc: #f0c030; }
+#skillbar .slot.from-stealth { --kc: #a184ff; }      /* the version a skill has while you are hidden */
 #xpbar { height: 7px; margin: 7px -12px 0; } #xpbar span { display: none; }
 /* micro menu and the register */
 #menubar { position: absolute; right: 12px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -359,6 +360,10 @@ body:has(#title[data-screen="title"]:not(.hidden)) .site-topbar { display: flex;
 #bagnote .pvpwarn { color: #ff8a7a; }
 .bag-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; }
 .bag-quick button { padding: 5px 3px; font: 600 11px/1.15 var(--f-ui); text-transform: none; }
+.bag-quick .bag-bin { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: 0.8; }
+.bag-bin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bag-bin:hover, .bag-bin:focus-visible { opacity: 1; }
+.bag-quick .bag-bin.over { opacity: 1; background: #a32a22; color: #fff; }
 .bag-quick kbd { color: var(--gold); }
 .bag-quick b { color: var(--dim); }
 /* character sheet */

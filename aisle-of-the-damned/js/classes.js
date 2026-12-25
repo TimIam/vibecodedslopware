@@ -24,9 +24,30 @@
 //   bonusVsCC  damage multiplier when the target is stunned or mezzed
 //   summon { pet stats, petSkills }   petCommand { dash, damage, cc }   resurrect { hpPct }
 //   usableWhileCC  can be used while stunned/mezzed/silenced (escapes)
+//   look  the effect, animation and sound this version plays (default: the id)
+//   stealthed { ... }  what the skill turns into while its user is hidden: the fields that differ. Same id, key and
+//          cooldown slot; each version sets its own cooldown. Read it through versionFor(), never directly.
+//   quiet  using it does not break stealth. oncePerStealth: one use each time you hide
+//   slip   meters behind the target the user ends up (fails when rooted). The game checks the way is clear
 //   spell  blocked by silence and interrupt lockout (default: true when cast > 0 or school magic)
 
 export const MAX_LEVEL = 25;
+
+// The two versions of a skill. hiddenVersion: what it is in stealth (the same skill when it has only one version);
+// each hidden version keeps the open one as `open`. The objects are made once, so they can be compared with ===.
+const HIDDEN = new WeakMap();
+export function hiddenVersion(ab) {
+  if (!ab?.stealthed) return ab;
+  let v = HIDDEN.get(ab);
+  if (!v) HIDDEN.set(ab, v = { ...ab, ...ab.stealthed, requires: 'stealth', stealthed: undefined, open: ab });
+  return v;
+}
+export const versionFor = (f, ab) => f?.stealthed ? hiddenVersion(ab) : ab;
+/** One line on what the same key does on the other side of stealth ('' for a skill with one version). */
+export function otherVersion(ab) {
+  const o = ab?.open || (ab?.stealthed && hiddenVersion(ab));
+  return o ? `${ab.open ? 'Out of' : 'In'} stealth: ${o.name}. ${o.description} Shared cooldown.` : '';
+}
 
 export const RESOURCES = {
   mana:    { label: 'Mana',    note: 'Regenerates steadily. Casters, healers, pet handlers.' },
@@ -73,7 +94,7 @@ export const COMBAT = {
   meleeRange: 5,
   lockout: 3,               // seconds of cast lockout after an interrupt skill lands
   stealthDetect: 2.2,       // enemies see a stealthed fighter inside this range
-  stealthSpeed: 0.85,
+  stealthSpeed: 0.8,        // of the normal pace, before any other bonus
   outOfCombat: 5,           // seconds without damage to count as out of combat
   rageFromDealt: 0.22,
   rageFromTaken: 0.12,
@@ -261,43 +282,56 @@ export const CLASSES = {
     abilities: [
       { id: 'backstab', name: 'Garrote', icon: 'garrote', unlock: 1, type: 'attack', target: 'enemy', range: 3, cooldown: 3, cost: 40,
         damage: 110, school: 'physical', bonusVsCC: 1.5,
-        description: 'Strike from any angle. Deals 50% more damage to stunned or mesmerized targets. Becomes Backstab in stealth.' },
+        description: 'Strike from any angle. Deals 50% more damage to stunned or mesmerized targets.',
+        stealthed: { name: 'Backstab', icon: 'backstab', rearOnly: true, damage: 165, bonusVsCC: 1,
+          description: 'Strike from behind for 50% more damage than Garrote. Reveals you.' } },
       { id: 'five_finger_discount', name: 'Five-Finger Discount', unlock: 3, type: 'stealth', target: 'self', range: 0, cooldown: 6, cost: 0, gcd: false,
         stealth: true, requires: 'outOfCombat',
-        description: 'Enter stealth out of combat. Move at 85% speed. Approach from behind to use Backstab in place of Garrote.' },
-      { id: 'sucker_punch', name: 'Sucker Punch', unlock: 6, type: 'attack', target: 'enemy', range: 4, cooldown: 0, cost: 30,
-        damage: 35, school: 'physical', cc: { kind: 'stun', duration: 4 }, requires: 'stealth',
-        description: 'Opener from stealth: damage and a 4 s stun.' },
+        description: 'Enter stealth as soon as a fight is over: at once when no monster is after you, 5 s after blows with a player. Move 20% slower. Your other skills change into their stealth versions while you are hidden. Gathering or casting a line reveals you.' },
+      { id: 'sucker_punch', name: 'Express Jab', icon: 'express_jab', look: 'express_jab', unlock: 6, type: 'attack', target: 'enemy', range: 3, cooldown: 16, cost: 25,
+        damage: 30, school: 'physical', cc: { kind: 'stun', duration: 1.5 },
+        description: 'One item or fewer: a quick jab that stuns for 1.5 s and stops a cast.',
+        stealthed: { name: 'Sucker Punch', icon: 'sucker_punch', look: null, range: 4, cooldown: 10, cost: 30, damage: 35, cc: { kind: 'stun', duration: 4 },
+          description: 'The opener: damage and a 4 s stun. Reveals you.' } },
       { id: 'expired_goods', name: 'Expired Goods', unlock: 10, type: 'attack', target: 'enemy', range: 3, cooldown: 10, cost: 25,
-        damage: 15, school: 'magic', dot: { damage: 15, duration: 12, interval: 1 },
+        damage: 15, school: 'magic', dot: { damage: 5, duration: 12, interval: 1 },
         debuff: { key: 'expired_goods', duration: 12, mods: { healTaken: 0.6 } },
-        description: 'Poison (magic): 15 damage a second for 12 s, and the target receives 40% less healing.' },
+        description: 'A hit, then poison (magic): 5 damage a second for 12 s, and the target receives 40% less healing.',
+        stealthed: { name: 'Reverse Shoplifting', icon: 'reverse_shoplifting', look: 'reverse_shoplifting', quiet: true, oncePerStealth: true,
+          damage: 0, dot: { damage: 8, duration: 12, interval: 1 },
+          description: 'Slip something spoiled into their bag and stay hidden: 8 damage a second for 12 s and 40% less healing. Once per stealth.' } },
       { id: 'dodge_the_clerk', name: 'Dodge the Clerk', unlock: 15, type: 'buff', target: 'self', range: 0, cooldown: 40, cost: 0, gcd: false,
         buff: { key: 'evasion', duration: 8, mods: { dodge: 0.6 } },
-        description: 'Evasion: 60% chance to dodge physical hits for 8 s.' },
+        description: 'Evasion: 60% chance to dodge physical hits for 8 s.',
+        stealthed: { name: 'Just Looking', icon: 'just_looking', look: 'just_looking', quiet: true, cooldown: 20,
+          buff: { key: 'just_looking', duration: 6, mods: { speed: 1.4, detect: 0.4, whileHidden: true } },
+          description: 'Stay hidden, move 40% faster and be noticed only from under 1 m away for 6 s. Ends with your stealth.' } },
       { id: 'lost_in_the_crowd', name: 'Lost in the Crowd', unlock: 20, type: 'stealth', target: 'self', range: 0, cooldown: 50, cost: 0, gcd: false,
         vanish: true, stealth: true, cleanse: { kinds: ['root', 'snare'], dots: true },
-        description: "Vanish: drop into stealth mid-fight, shed roots, snares and DoTs, and lose every pursuer's target." },
+        description: "Vanish: drop into stealth mid-fight, shed roots, snares and DoTs, and lose every pursuer's target.",
+        stealthed: { name: 'Cut in Line', icon: 'cut_in_line', look: 'cut_in_line', type: 'utility', target: 'enemy', range: 12, cooldown: 15,
+          vanish: false, stealth: false, cleanse: null, quiet: true, slip: 1.6,
+          description: 'Slip straight to the spot behind your target, up to 12 m away, and stay hidden.' } },
     ],
     talents: {
       'Sticky Fingers': [
         ['Light Step', 'Stealth speed 95%.'],
         ['Blind Spot', 'Stealth detection range against you -0.5 m.'],
-        ['Inside Job', 'Sucker Punch stun +0.5 s.'],
-        ['Grab and Go', 'Lost in the Crowd cooldown -10 s.'],
+        ['Inside Job', 'Sucker Punch stun +0.5 s, Express Jab stun +0.2 s.'],
+        ['Grab and Go', 'Lost in the Crowd cooldown -10 s, Cut in Line -3 s.'],
         ['Heist', 'Capstone: Lost in the Crowd also drops the target\'s DR on your stun by one step.'],
       ],
       'Tampered Stock': [
-        ['Past Due', 'Expired Goods +2 damage per tick.'],
-        ['Mold', 'Expired Goods healing reduction 50%.'],
-        ['Cross-Contamination', 'Garrote refreshes Expired Goods.'],
+        ['Past Due', 'Expired Goods and Reverse Shoplifting +2 damage per tick.'],
+        ['Mold', 'Expired Goods and Reverse Shoplifting healing reduction 50%.'],
+        ['Cross-Contamination', 'Garrote and Backstab refresh your poison.'],
         ['Recall Notice', 'Poisoned targets move 10% slower.'],
-        ['Food Poisoning', 'Capstone: Expired Goods spreads to one nearby enemy when it ends.'],
+        ['Food Poisoning', 'Capstone: your poison spreads to one nearby enemy when it ends.'],
       ],
       'Street Smarts': [
         ['Quick Hands', 'Box Cutters attack interval -0.1 s.'],
-        ['Slip Away', 'Dodge the Clerk also breaks snares.'],
-        ['Ankle Breaker', 'Garrote energy cost -5.'],
+        ['Slip Away', 'Dodge the Clerk and Just Looking also break snares.'],
+        ['Ankle Breaker', 'Garrote and Backstab energy cost -5.'],
         ['Hard Target', '+5% max HP.'],
         ['Untouchable', 'Capstone: Dodge the Clerk also dodges 30% of spells.'],
       ],

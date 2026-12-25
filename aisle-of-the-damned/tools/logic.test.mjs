@@ -447,6 +447,7 @@ test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, Pv
   assert.equal(G.char.bag.slots.filter(Boolean).length, 0, 'nothing was protected: it all stayed in the body');
   const body = G.bodies()[0];
   assert.ok(body && body.zone === 'truffle_barrows' && body.items.length === n && G.deathReport.body === body, 'one body, where you fell, with the bag in it');
+  assert.ok(body.look.cls === G.char.cls && body.look.race === G.char.race && body.look.gear.main_hand.base === G.char.equip.main_hand.base && Number.isFinite(body.face), 'the body looks like you did');
   assert.ok(G.deathReport.dist > 0 && !G.deathReport.pvp, 'the card says how far it is');
   G.hero.x = body.x; G.hero.z = body.z;
   const spot = G.interactables().find(o => o.kind === 'body');
@@ -1562,6 +1563,37 @@ test('travel: trolley speed stays under the server walk limit; every zone has a 
   assert.ok(!G.riding(), 'knocked off');
 });
 
+test('gathering of every kind ends stealth as it starts, and a line in the water keeps you out of it', async () => {
+  const G = createGame({ seed: 92 }), h = () => G.hero;
+  await G.start({ name: 'Sneak', race: 'hearthfolk', cls: 'shoplifter', ruleset: 'pve' });
+  G.setLevel?.(25); G.char.level = 25; G.rebuildHero();
+  G.enter('field', { zone: 'middling_wood', from: 'town' });
+  for (const p of ['herbalism', 'mining', 'skinning', 'fishing']) { G.learnSecondary(p); G.char.prof.secondary[p] = 300; }
+  const calm = () => { h().lastCombatAt = -999; h().cooldowns = {}; h().gcdUntil = 0; h().stealthed = false; };
+  const hide = () => { calm(); assert.ok(G.cast(1).ok); assert.ok(h().stealthed); };
+  const tells = [];
+  G.pvp = { reveal: () => tells.push(h().stealthed) };             // what the server hears online, once it is over
+  const kinds = [...new Set(G.zone.nodes.map(n => n.kind))];
+  assert.ok(['herb', 'ore', 'mushroom'].every(k => kinds.includes(k)), kinds.join());
+  for (const kind of kinds) {
+    hide(); const r = G.gather(G.zone.nodes.find(n => n.kind === kind && G.nodeReady(n)).id);
+    assert.ok(r.ok, kind + ': ' + r.reason); assert.equal(h().stealthed, false, kind);
+  }
+  G.corpses.push({ id: 'corpse:x', name: 'Wolf', skin: true, tier: 1, x: h().x, z: h().z, until: G.time + 60 });
+  hide(); assert.ok(G.skin('corpse:x').ok); assert.equal(h().stealthed, false, 'skinning');
+  assert.equal(tells.length, kinds.length + 1 + 1, 'each told once, the mushroom by both its names'); assert.ok(tells.every(x => !x));
+  // nothing begun: nothing given away
+  hide(); assert.equal(G.gather('node:none').ok, false); assert.equal(G.skin('corpse:x').ok, false); assert.equal(h().stealthed, true);
+  // a line: over at the cast, not at the catch; and no hiding while it is out, by any skill
+  const l = G.zone.water.lakes[0], v = G.zone.water.rivers[0]?.pts;
+  [h().x, h().z] = v ? [v[v.length >> 1][0], v[v.length >> 1][1] + v[v.length >> 1][2] + 2] : [l.x + l.r + 2, l.z];
+  hide(); assert.ok(G.castLine().ok, G.log.at(-1)?.msg); assert.equal(h().stealthed, false); assert.ok(G.fishing);
+  calm(); const said = G.log.length;
+  for (const i of [1, 5]) assert.deepEqual(G.cast(i), { ok: false, reason: 'casting' });
+  assert.equal(h().stealthed, false); assert.ok(G.fishing, 'the line stays out'); assert.equal(G.log.length, said, 'and quietly');
+  G.stopFishing(null); calm(); assert.ok(G.cast(1).ok, 'free again');
+});
+
 test('mycology: anyone picks an unidentified mushroom; it never stacks, looks the same to all and sells at a flat price', async () => {
   const G = createGame({ seed: 91 });
   await G.start({ name: 'Picker', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
@@ -1651,11 +1683,11 @@ test('rares: two named rares a zone at open spots; one drops like a boss and com
   for (const z of W.ZONES) {
     const f = Z.buildZone(z.id);
     if (!f.camps.length) continue;
-    assert.equal(f.rares.length, 2, `${z.id} has two rares`);
+    assert.equal(f.rares.filter(r => !r.water).length, 2, `${z.id} has two rares`);
     for (const r of f.rares) {
       assert.ok(W.MONSTER[r.def] && r.spots.length >= 2 && /\S+ \S+/.test(r.name), `${r.id}: ${r.name}`);
       assert.ok(r.level >= f.levels[0] && r.level <= f.levels[1] + 1, `${r.id} L${r.level} fits ${f.levels}`);
-      for (const [x, zz] of r.spots) assert.ok(Z.fieldFree(f, x, zz, 1), `${r.id} spot is open ground`);
+      for (const [x, zz] of r.spots) assert.ok(r.water ? f.water.depth(x, zz) > 1.2 : Z.fieldFree(f, x, zz, 1), `${r.id} spot is open ground, or water`);
     }
   }
   const { RARE } = await import('../js/game.js');
@@ -2122,7 +2154,7 @@ test('quest arrow: an unfinished objective here beats a ready hand-in and new qu
 });
 
 test('quest arrow: with nothing accepted it picks a giver here with a quest for your level', () => {
-  const st = Q.newQuestState();
+  const st = Q.newQuestState(); st.done.q_past_its_rest_date = { n: 1, day: 1 };      // the grocer's own level-1 quest
   const npcs = [{ id: 'grocer_lichen', x: -3, z: 2 }, { id: 'nurse_chanterelle', x: 7, z: 5 }];
   const t = QN.pickQuestTarget(qnCtx(st, { npcs }));
   assert.equal(t.kind, 'offer');

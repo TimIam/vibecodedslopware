@@ -107,8 +107,8 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
         if (m.hidden) { remote.delete(m.c); return; }
         if (!Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
-        const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v;
-        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
+        const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v, hop = was && Number.isInteger(m.j) && m.j !== was.j ? Date.now() : was?.hop;      // (a new number: they have just jumped)
+        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), hop, seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
       channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
@@ -427,7 +427,7 @@ function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, 
 const noStore = new Set();
 // What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
 // that ran beside one may show the bag from before it (game.js syncServer asks again).
-const READS = new Set(['loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom']);
+const READS = new Set(['buybackList', 'loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom']);
 // A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
 const STUCK = 5000, openWrites = new Set();
 export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
@@ -592,6 +592,15 @@ export const _net = () => net;   // tests: the net.js instance (offline world vi
 // Supplies from any supplier NPC (thread, flux, Trade Stock...): the server sells them too, so a craft finds them.
 export const buySupplies = (def, qty = 1) => rpc('buySupplies', def, qty);
 export const sellToVendor = it => it?.netId ? rpc('sellToVendor', it.netId) : note('sellToVendor', { ok: false, skipped: 'item has no server id' });
+export const destroyItem = it => it?.netId ? rpc('destroyItem', it.netId) : note('destroyItem', { ok: false, skipped: 'item has no server id' });
+// Buying back what was sold (js/buyback.js). missing: this server's database does not have it yet.
+export async function buybackList() {
+  const r = await rpc('buybackList');
+  if (r.ok) r.rows = (r.data?.items || []).map(x => ({ id: x.item.id, item: itemFromNet(x.item), price: x.price, slot: x.item.slot, at: Date.parse(x.sold_at) })).filter(x => x.item);
+  else if (r.status === 404) r.missing = true;
+  return r;
+}
+export const buyBack = id => rpc('buyBack', id);
 export const learnProfession = prof => rpc('learnProfession', prof);
 export const unlearnProfession = prof => rpc('unlearnProfession', prof);
 export const salvageItem = it => it?.netId ? rpc('salvageItem', it.netId) : note('salvageItem', { ok: false, skipped: 'item has no server id' });
@@ -621,17 +630,30 @@ export const inspectMushroom = it => it?.netId ? rpc('inspectMushroom', it.netId
 // Acceptance must land before the first kill, and an older counter must never
 // arrive after a newer one. Serialize just the writes for this character and quest.
 const questWrites = new Map();
-function questWrite(op, id, ...args) {
+function questWrite(op, id, args = [], after = []) {
   if (!isOnline()) return rpc(op, id, ...args);
-  const who = charId, key = who + ':' + id, previous = questWrites.get(key);
-  const send = () => who === charId ? rpc(op, id, ...args) : { ok: false, skipped: 'character changed' };
-  const result = previous ? previous.then(send) : send();
+  const who = charId, key = who + ':' + id, waits = [id, ...after].map(q => questWrites.get(who + ':' + q)).filter(Boolean);
+  const send = () => who !== charId ? { ok: false, skipped: 'character changed' } : op === 'turnInQuest' && id.startsWith('q_') ? handIn(id, who) : rpc(op, id, ...args);
+  const result = waits.length ? Promise.all(waits).then(send) : Promise.resolve(send());
   questWrites.set(key, result);
   result.then(() => { if (questWrites.get(key) === result) questWrites.delete(key); });
   return result;
 }
-export const acceptQuest = id => questWrite('acceptQuest', id);
-export const saveQuestProgress = (id, progress) => questWrite('saveQuestProgress', id, progress);
+// A board quest is paid here at once, and the next one of its chain waits for the server to have it. The server may say
+// "too soon" (429), or that it never heard of the acceptance (404: the line was down): ask again instead of losing it.
+export const HAND_IN = { soon: 15e3, again: 62e3, tries: 5 };
+async function handIn(id, who) {
+  for (let i = 1; ; i++) {
+    const r = await rpc('turnInQuest', id);
+    if (r.ok || i >= HAND_IN.tries || who !== charId || (r.status !== 429 && r.status !== 404)) return r;
+    if (r.status === 404 && !(await rpc('acceptQuest', id)).ok) return r;
+    await new Promise(f => setTimeout(f, r.status === 404 ? HAND_IN.again : HAND_IN.soon));
+    if (who !== charId) return r;
+  }
+}
+// after: the quests of its chain that must be handed in first.
+export const acceptQuest = (id, after) => questWrite('acceptQuest', id, [], after);
+export const saveQuestProgress = (id, progress) => questWrite('saveQuestProgress', id, [progress]);
 export const turnInQuest = id => questWrite('turnInQuest', id);
 // Crafting: craft_item(recipe id, for class) takes the materials from the server's bag and rolls everything
 // itself (quality 94-101 on the server's 0-500 skill). When it answers, its item and skill win (game.js).
@@ -715,7 +737,7 @@ export function sendPosition(p) {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, h: mounted || undefined });
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, h: mounted || undefined, j: jumpSource?.() || undefined });
     } catch { }
   }
 }
@@ -764,7 +786,12 @@ export function encodeLegends(equip) {
   return ids.join(',');
 }
 const LEGEND_SLOTS = [...LOOK_WEAPON, 'trinket'];
-let lookSource = null, tagSource = null;
+let lookSource = null, tagSource = null, jumpSource = null;
+// The jump on the wire (js/jump.js): j, a number that changes with every jump, sent for a second after one. A client that
+// has never heard of it reads the rest as before; nothing depends on it.
+export function setJumpSource(fn) { jumpSource = typeof fn === 'function' ? fn : null; }
+/** When somebody last jumped: { n, at (ms, Date.now) } or null. */
+export function jumpOf(id) { const m = remote.get(id); return m?.hop ? { n: m.j, at: m.hop } : null; }
 export function setTagSource(fn) { tagSource = typeof fn === 'function' ? fn : null; }      // js/social.js: () => your syndicate's tag
 export function setLookSource(fn) { lookSource = typeof fn === 'function' ? fn : null; }   // main.js: () => the hero's equip map
 const roster = new Map();      // character id -> presence meta ({ n, cls, race, lvl })

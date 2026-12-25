@@ -12,6 +12,7 @@ import { slide, findPath, walker } from './dungeon.js';
 import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
+import { createSwim, WADE } from './swim.js';
 import { createStream, streamPoints } from './stream.js';
 import { SLEEP_R } from './scale.js';
 import * as F from './fight.js';
@@ -24,7 +25,8 @@ import * as Q from './quests.js';
 import * as Z from './zone.js';
 import * as Craft from './crafting.js';
 import { createTwoRocks, stepTwoRocks, noteEvents, grubbOf, repossessors, encounterStatus } from './grubb.js';
-import { CLASSES, SOLO_CHIME } from './classes.js';
+import { CLASSES, SOLO_CHIME, hiddenVersion } from './classes.js';
+import { sneakMove } from './field-kits.js';
 import { RESPAWN, canRespawn } from './camps.js';
 import { explore } from './exploration.js';
 import { LEGENDARIES } from './story.js';
@@ -34,6 +36,7 @@ import { ECON, repairCost, PROPERTY } from './economy.js';
 import * as City from './city.js';
 import * as Prop from './property.js';
 import { attachTravel, stableGround, stableSolids } from './travel.js';
+import { attachBuyback } from './buyback.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
 import { standing } from './clearance.js';
@@ -41,6 +44,7 @@ import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards
 import { buildMarket, stock } from './market.js';
 import { attachDungeonQuests } from './dungeon-quests-run.js';
 import { THINGS } from './dungeon-quests.js';
+import { Hop } from './jump.js';
 import { createShare } from './dungeon-share.js';   // a group in one dungeon: the same monsters for all of them
 
 const C = F.C;
@@ -98,8 +102,10 @@ export function marketFor(zone, canStand) {
   if (!zone) return buildMarket(null, CITY, townFree, townNpcs());
   return buildMarket(zone, zone.cityLayout, canStand || outdoorSurface(zone.blockers,zone.half,zone.half,{radius:.4,boxes:zone.boxes}), zone.npcs);
 }
-// What the hero walks on in a field.
+// What a body walks on in a field that keeps out of the water; and the same ground with the rivers and lakes open, for
+// whoever swims (js/swim.js).
 const fieldSurface = zone => outdoorSurface(zone.blockers, zone.half, zone.half, { radius: .4, boxes: [...zone.boxes, ...stableSolids(zone.id)], portals: zone.water?.bridges.map(bridgeEnds) });
+const openSurface = zone => outdoorSurface(zone.blockers.filter(b => !b.low), zone.half, zone.half, { radius: .4, boxes: [...zone.boxes.filter(b => !b.low), ...stableSolids(zone.id)] });
 // Everybody who stands somewhere in a field zone, or (null) in Brindlemarket, as [{ x, z, rot, trade }]: the scenery keeps
 // out of them (js/clearance.js). It can be asked before the zone is entered: the ground ahead is dressed early.
 const stood = new Map();
@@ -202,7 +208,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (Number.isFinite(left) && left > 0) G.itemCd[category] = G.time + left;
     }
     G.party = [{ id: 'me', name: G.char.name, cls: G.char.cls, level: G.char.level, me: true }];
-    stopPositions = Net.onPositions(list => { G.others = list; });
+    stopPositions = Net.onPositions(list => { G.others = list; wetPeers(); });
     if (!saved && !Net.isOnline()) { addToBag(D.makeGood('slime_jelly', 4)); addToBag(D.makeGood('mushroom_caps', 3)); addToBag(D.makeGood('bone_meal', 2)); }
     if (Net.hasServerCharacter()) {
       const loaded = await G.syncServer({ flush: false, initial: true });
@@ -261,6 +267,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     ch.rocks = Array.isArray(c.rocks) ? c.rocks : [null, null];
     ch.bodies = Array.isArray(c.bodies) ? c.bodies.filter(b => b && Array.isArray(b.items) && !b.pending) : [];   // corpse runs (js/corpse.js); online the server's replace these
     ch.lostFound = Array.isArray(c.lostFound) ? c.lostFound : [];
+    ch.buyback = Array.isArray(c.buyback) ? c.buyback.map(r => ({ ...r })) : [];      // js/buyback.js
     ch.buffs = (c.buffs || []).filter(b => b?.item && b.left > 0).map(b => ({ item: b.item, until: G.time + b.left }));   // saved as time left
     return ch;
   }
@@ -365,6 +372,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     opts = G.share.door(mode, opts);                // out of a shared run, or into the one your group has open
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
+    G.hop.stop();
     // the pet comes through every door with you, except into a duel: there it waits outside, basket and all
     const pack = G.hero && G.world ? C.packPet(G.world, G.hero) : null;
     if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
@@ -386,7 +394,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       const zid = opts.zone || G.char.zone || W.RACE[G.char.race].startZone;
       G.zoneId = zid; G.zone = Z.buildZone(zid); G.char.zone = zid;
       [x, z] = opts.at || Z.arrivalPoint(G.zone, opts.from);
-      G.world.canStand = fieldSurface(G.zone);   // boxes: a capital's city buildings and walls (zone.js)
+      G.world.canStand = G.world.canWalk = fieldSurface(G.zone);   // boxes: a capital's city buildings and walls (zone.js)
+      if (G.zone.water) { G.world.canStand = openSurface(G.zone); G.world.swim = createSwim(G.zone, G.world.canStand, G.world.canWalk); }
       // camps stream in and out around the players (js/stream.js); a zone no bigger than SLEEP_R corner to corner spawns them all
       const camps = [...G.zone.camps];
       if (G.zone.twoRocks) {
@@ -493,7 +502,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       say(`Duel! ${bot.name} (${G.classes[botCls].name}) wants your stuff. PvP rules: base CC durations, the loser drops everything outside the protected slots.`, 'warn');
     }
     G.vendor = null;
-    G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canStand) : G.visit?.crew || [];
+    G.market = mode === 'town' || mode === 'field' ? marketFor(G.zone,G.world.canWalk || G.world.canStand) : G.visit?.crew || [];
     const h = spawnHero(x, z);
     if (mode === 'dungeon') G.dq.begin(G.inst);
     G.survey?.save();
@@ -503,6 +512,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (opts.fullHp) h.hp = h.maxHp;
     if (mode !== 'duel' && G.petPack) { C.unpackPet(G.world, h, G.petPack, ...besideHero(h)); F.dressPets(G.world); G.petPack = null; }
     if (mode === 'field' || (mode === 'dungeon' && !opts.run)) G.hireParty();        // in a run somebody else opened, only their help comes along
+    wetAll();
     G.share.entered(mode, opts);
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'shop' && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
@@ -515,7 +525,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function besideHero(h) {
     for (const r of [1.8, 2.4, 1.2]) for (const a of [Math.PI, 2.4, -2.4, 1.6, -1.6, 0.8, -0.8, 0]) {
       const x = h.x + Math.sin(h.face + a) * r, z = h.z + Math.cos(h.face + a) * r;
-      if (G.world.canStand?.(x, z) !== false && G.world.canStand?.((x + h.x) / 2, (z + h.z) / 2) !== false) return [x, z];
+      const free = !(h.wet > 0) && G.world.canWalk || G.world.canStand;      // whoever is on land, or on a bridge, gets it on the land
+      if (free?.(x, z) !== false && free?.((x + h.x) / 2, (z + h.z) / 2) !== false) return [x, z];
     }
     return [h.x, h.z];
   }
@@ -638,7 +649,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const rank = m.boss || m.rare ? 'boss' : m.champion ? 'champion' : 'normal';     // a rare drops like a boss
     const out = [], L = m.def;
     if (L.livestock) { const [use, p] = L.drops; return r() < p * mult ? [I.makeMat(I.matOf(use, I.tierOf(m.level)), 1 + (r() < 0.3 ? 1 : 0))] : []; }
-    const goods = (m.def.goods || []).filter(g => D.GOODS[g]);
+    let goods = (m.def.goods || []).filter(g => D.GOODS[g]);
+    const have = G.counts(), asked = goods.filter(g => Q.wants(G.char.quests, m.monId, g, have));      // what a quest sent you to this monster for comes first
+    if (asked.length) goods = asked;
     if (goods.length && r() < Math.min(1, (m.boss ? 1 : 0.55) * mult)) out.push(D.makeGood(goods[Math.floor(r() * goods.length)], 1 + (r() < 0.35 ? 1 : 0) + (m.boss ? 2 : 0)));
     const res = I.rollLoot({ monsterLevel: m.level, monsterRank: m.dungeon && rank === 'normal' ? (r() < 0.3 ? 'champion' : 'normal') : rank, ruleset: G.char.ruleset, rng: r, forClass: r() < 0.6 ? G.char.cls : undefined });
     out.push(...res.drops);
@@ -933,6 +946,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!slot && it.base) { const fits = I.fitsSlots(it); s = fits.find(x => !G.char.equip[x] && D.canEquip(G.char.cls, it, x)) || fits.find(x => D.canEquip(G.char.cls, it, x)) || s; }
     if (!D.canEquip(G.char.cls, it, s)) return { ok: false, reason: `${G.clsDef().name} can't use that` };
     if ((it.reqLevel || 1) > G.char.level) return { ok: false, reason: `requires level ${it.reqLevel}` };
+    if (s === 'off_hand' && G.char.equip.main_hand?.hands === 2) return { ok: false, reason: `${G.char.equip.main_hand.name} needs both hands` };      // as the server's equip_item
     wear(bagIdx, s);
     G.rebuildHero();
     if (isFresh(it) && unclaimed().some(i => i.uid === it.uid)) dress.set(it.uid, s); else Net.equipItem(it, s);
@@ -986,10 +1000,26 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const p = G.vendorPrice(it);
     G.char.bag.slots[bagIdx] = null;
     G.char.gold += p;
-    Promise.resolve(Net.sellToVendor(it)).then(r => { if (!r.ok && !r.skipped && Net.isOnline()) G.syncServer({ flush: false }); });
+    const sent = Promise.resolve(Net.sellToVendor(it));
+    sent.then(r => { if (!r.ok && !r.skipped && Net.isOnline()) G.syncServer({ flush: false }); });
     say(`The pawnbroker paid ${p}g for ${it.name}. (A shop shelf would fetch about ${Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1))}g.)`, 'gold');
-    storyEvt({ type: 'vendor_sell', id: it.id, itemType: it.type, qty: it.qty || 1, price: p });   // the race intros' first sale (quests.js orVendor)
+    G.buyback.sold(it, p, bagIdx, sent);   // it can be bought back; also the race intros' first sale (quests.js orVendor)
     return p;
+  };
+  // Gone for good and for nothing. `it`: the very stack the player said yes to, wherever it lies by now. Online the server goes
+  // first, so a refusal (a fight with another player, a lost connection) leaves the bag as it was.
+  G.destroyItem = async it => {
+    const at = () => G.char.bag.slots.findIndex(x => x && (x === it || (it.netId && x.netId === it.netId))), no = reason => { say(reason, 'warn'); return { ok: false, reason }; };
+    const char = G.char, qty = it?.qty || 1;
+    if (!it || at() < 0) return no('That is no longer in your bag.');
+    if (G.pvp?.active || !G.hero?.alive) return no('Finish the fight first.');
+    if (isFresh(it)) { putAway([it]); return { ok: false, reason: 'being put away' }; }
+    const r = await Net.destroyItem(it);
+    if (Net.isOnline() && !r.ok) { G.syncServer({ flush: false }); return no(r.status === 409 && r.error ? r.error : 'The item could not be destroyed. Try again.'); }
+    if (char !== G.char) return r;
+    const i = at(); if (i >= 0) char.bag.slots[i] = null;
+    say(`You destroyed ${it.name}${qty > 1 ? ' ×' + qty : ''}.`);
+    return { ok: true };
   };
   G.toggleProtect = i => {
     if (hasLegendary('leg_bag_holding_on')) Bag.upgradeToHoldingOn(G.char.bag);
@@ -1303,7 +1333,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // ---------- quests and story ----------
   function reportProgress(id) {
     const p = Q.progress(G.char.quests, id);
-    say(`${Q.quest(id).title}: ${p.have}/${p.n}`, 'quest');
+    say(p.n > 1 ? `${Q.quest(id).title}: ${p.have}/${p.n}` : `${Q.quest(id).title}: done. ${W.NPC[Q.turnInNpc(Q.quest(id))]?.name || "The giver"} will want to hear.`, 'quest');
     saveQuest(id);
   }
   function storyEvt(ev) {
@@ -1455,7 +1485,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const r = Q.accept(G.char.quests, qid, undefined, G.char.prof);
     if (r.ok) {
       say(`Quest accepted: ${r.quest.title} - ${Q.describe(r.quest)}.`, 'quest');
-      Net.acceptQuest(qid);
+      Net.acceptQuest(qid, r.quest.prereqs);
       if (abandoned) saveQuest(qid); else checkpoint();
     } else say(r.reason, 'warn');
     return r;
@@ -1480,7 +1510,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       count: s.state.count, n: Q.stepCount(s.step), stepNo: s.state.step + 1, steps: s.line.steps.length })),
       // the next chapter, when it waits for your level
       ...Q.storyWaiting(G.char.quests, G.char.race, G.char.level).map(w => ({ id: w.line.id, title: w.line.title, waiting: true, count: G.char.level, n: w.level, stepNo: 0, steps: w.line.steps.length,
-        step: { id: 'level', type: 'level', text: `Reach level ${w.level} to go on with the story (killing monsters is how you level).` } }))],
+        step: { id: 'level', type: 'level', text: `Reach level ${w.level} to go on with the story (the quests of the towns get you there).` } }))],
     items: [...G.char.quests.storyItems, ...(G.char.flags.legendaries || []).map(id => LEGENDARIES[id]?.name || id)],
   });
 
@@ -1707,7 +1737,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function fishEntry() {
     const f = G.fishing;
     if (f) return { id: 'fish', kind: 'fish', label: f.phase === 'bite' ? 'Reel in!' : 'Reel in', x: f.x, z: f.z };
-    if (G.pvp?.active) return null;
+    if (G.pvp?.active || G.hero.wet >= WADE) return null;
     const w = G.waterNear(), knows = Craft.knows(G.char.prof, 'fishing');
     if (!w || (!knows && w.d > 4)) return null;
     return { id: 'fish', kind: 'fish', label: !knows ? 'Water: learn Fishing to cast a line' : beyond(w.tier) || 'Cast a line (Fishing)', x: w.x, z: w.z };
@@ -1721,6 +1751,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.inCombat()) return no('combat', 'You cannot fish in the middle of a fight.');
     if (h.casting || C.isHardCC(G.world, h)) return no('busy', 'You can\'t do that right now.');
     if (G.input.dx || G.input.dz) return no('moving', 'Stand still to fish.');      // or the next step would pull the line in again
+    if (h.wet >= WADE) return no('wet', 'You need dry feet to fish.');
     const w = G.waterNear();
     if (!w) return no('no water', 'There is no water within reach of a line.');
     if (!Craft.knows(G.char.prof, 'fishing')) return no('learn Fishing first', 'Learn Fishing first (the craft window teaches it).');
@@ -1896,6 +1927,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     say(`Skinned ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}.`, 'loot');
     return r;
   };
+
+  // Working in the open: every gather that starts ends stealth, whoever hides and whatever is gathered. A new kind of node
+  // goes through G.gather and gets this for free; a new way to gather is one more name in the list. A refusal starts nothing.
+  for (const work of ['gather', 'pickMushroom', 'skin', 'castLine']) {
+    const start = G[work];
+    G[work] = (...a) => { const r = start(...a); if (r?.ok) { G.hero.stealthed = false; G.pvp?.reveal(); } return r; };
+  }
+  // both hands taken: a line is out, a skill is being cast or the Two Rocks are being worked, so nobody slips into stealth
+  G.handsFull = () => !!(G.fishing || G.channel || G.hero?.casting);
+  G.hunted = () => !!G.hero && C.hunted(G.world, G.hero);      // a monster is after you: no hiding from it but by a vanish
+  G.noHiding = () => (G.pvp?.canHide ? G.hunted() : !!C.noHiding(G.world, G.hero));      // PvP Stealth has the server's rules: before or in a fight, on a long cooldown
 
   // ---------- interact ----------
   G.interactables = () => {
@@ -2238,11 +2280,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // ---------- combat input ----------
   const soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME];
   G.canChime = () => G.char.cls === 'greeter' && G.mode === 'field' && !G.party.some(p => !p.me && !p.real) && !G.pvp?.active;
-  const hiddenKit = [C.BACKSTAB, ...CLASSES.shoplifter.abilities.slice(1)];
+  const hiddenKit = CLASSES.shoplifter.abilities.map(hiddenVersion);       // every skill in its stealth version (classes.js)
   const fieldKit = [...CLASSES.shoplifter.abilities];
   fieldKit[1] = { ...fieldKit[1], name: 'PvP Stealth', unlock: 1, cooldown: 20,
-    description: 'Hide from players for 5s. Garrote becomes Backstab. Strike from behind within 3 m to open PvP for 24 damage. Attacking reveals you.' };
-  const hiddenFieldKit = [C.BACKSTAB, ...fieldKit.slice(1)];
+    description: 'Hide from players for 5s, 20% slower, unless a monster is after you. Your other skills change into their stealth versions. Strike from behind within 3 m to open PvP for 24 damage. Attacking or gathering reveals you.' };
+  const hiddenFieldKit = fieldKit.map(hiddenVersion);
   G.abilityList = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
     G.char.cls === 'shoplifter' && G.hero?.stealthed ? hiddenKit :
     G.canChime() ? soloGreeter : CLASSES[G.char.cls].abilities;
@@ -2252,9 +2294,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!h?.alive) return { ok: false };
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
+    if (G.pvp?.aim && sneakMove(ab.id)) return { ok: G.pvp.attack(G.pvp.aim, ab.id) };      // hidden, with a player in reach: this key opens PvP, at any level
     if (ab.unlock > G.char.level) { if (!quiet) refuse(`${ab.name} is learned at level ${ab.unlock}.`); return { ok: false, reason: 'locked' }; }
+    if (ab.stealth && G.handsFull()) return { ok: false, reason: 'casting' };
     if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
-    if (ab.rearOnly && G.pvp?.aim) return { ok: G.pvp.attack(G.pvp.aim) };
     let tgt = G.target && G.target.alive ? G.target : null;
     if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(ab === SOLO_CHIME ? ab.range : 16); if (tgt) G.target = tgt; }
     if (ab === SOLO_CHIME && tgt?.kind !== 'monster') {
@@ -2263,6 +2306,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }
     const { clearLine } = G.world.canStand || {};
     const x = h.x, z = h.z;
+    if (clearLine && ab.slip && tgt && F.dist(h, tgt) <= ab.range) {
+      const spot = C.slipSpot(tgt, ab.slip);
+      if (!clearLine(x, z, spot.x, spot.y)) {
+        if (!quiet) refuse('No way through to the spot behind that target.');
+        return { ok: false, reason: 'blocked' };
+      }
+    }
     if (clearLine && ab.dash && tgt && F.dist(h, tgt) <= ab.range) {
       const k = Math.max(0, 1 - 1.5 / F.dist(h, tgt));
       if (!clearLine(x, z, x + (tgt.x - x) * k, z + (tgt.z - z) * k)) {
@@ -2274,7 +2324,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // Vanish still cleanses PvE effects and spends its own cooldown. Only a
     // server-approved cloak can also hide the character from other players.
     if (r.ok && ab.vanish && G.pvp?.canHide && !G.pvp.hidden) G.pvp.hide();
-    if (r.ok && clearLine && (ab.dash || ab.leapBack)) {
+    if (r.ok && clearLine && (ab.dash || ab.leapBack || ab.slip)) {
       // PvE leaps are instantaneous. Stop at the first wall, even if the
       // intended landing point beyond that wall is clear.
       if (!clearLine(x, z, h.x, h.z)) {
@@ -2290,14 +2340,15 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.fieldStep?.(h, h.x, h.z, ab.id);
       G.haz?.dashed(h, x, z, ab);
     }
-    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, rearOnly: ab.rearOnly }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
+    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, ab }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) {
       const msg = F.REASONS[r.reason];
       if (r.reason === 'resource' && h.res.type === 'rage')
         refuse(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`);
       else if (msg) refuse(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg);
     }
-    if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
+    if (r.ok && ab.quiet && tgt && G.target === tgt && h.autoTarget !== tgt.id) G.looking = tgt;      // nothing has started: pets and party stay out of it
+    else if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
     if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.', x, z); }      // only a skill that went off
     return r;
   };
@@ -2359,17 +2410,24 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
     if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, ...(G.haz?.carry(e, dx, dz) || [dx, dz]), 0.4); e.x = x; e.z = z; }
     else if (e === G.hero && G.world.canStand?.step) {
-      const [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
+      let [x, z] = G.world.canStand.step(e.x, e.z, dx, dz);
+      if (e.deck) [x, z] = G.world.swim.rail(e, x, z);
       if (G.fieldStep?.(e, x, z) === false) return false;
       e.x = x; e.z = z;
     }
-    else if (G.world.canStand) { if (G.world.canStand(e.x + dx, e.z + dz)) { e.x += dx; e.z += dz; } else if (G.world.canStand(e.x + dx, e.z)) e.x += dx; else if (G.world.canStand(e.x, e.z + dz)) e.z += dz; }
+    else if (G.world.canStand) {
+      const sw = G.world.swim, free = sw ? sw.surface(e, e.def?.water) : G.world.canStand;
+      let x = e.x, z = e.z;
+      if (free(x + dx, z + dz)) { x += dx; z += dz; } else if (free(x + dx, z)) x += dx; else if (free(x, z + dz)) z += dz;
+      if (e.deck && e.def?.water !== 'avoid') [x, z] = sw.rail(e, x, z);
+      e.x = x; e.z = z;
+    }
     else { e.x += dx; e.z += dz; }
   };
   G.move = move;
   const AI_HOOKS = {
     summon: m => {
-      const kin = W.MONSTERS.find(x => (x.zone === m.def.zone || x.id === m.def.id) && x.rank === 'normal') || m.def;
+      const kin = W.MONSTERS.find(x => (x.zone === m.def.zone || x.id === m.def.id) && x.rank === 'normal' && (x.water === 'fish') === (m.def.water === 'fish')) || m.def;
       for (let k = 0; k < 2; k++) { const e = F.makeMonster(G.world, kin, { x: m.x + (k ? 1.5 : -1.5), z: m.z + 1, level: Math.max(1, m.level - 2), dungeon: m.dungeon, dmgMult: 0.6, camp: m.camp }); e.autoTarget = m.autoTarget; e.summoned = true; e.noLoot = true; }
       G.world.fx.push({ type: 'text', id: m.id, text: 'CALLS FOR HELP', x: m.x, z: m.z });
     },
@@ -2394,12 +2452,58 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.popup = { title: 'A Pebble Grubb Stepped Around', text: 'Grubb went around you. It means something.', kind: 'reward' };
     },
   };
+  // ---- jumping (js/jump.js): for the eye only. Nothing in the fight or the world asks how high he is.
+  G.hop = new Hop(Math.floor(Math.random() * 900));
+  // null: he may. Otherwise why not ('' = nothing worth saying)
+  function jumpBlock() {
+    const h = G.hero, w = G.world;
+    if (!h?.alive || G.mode === 'title' || G.fishing || G.eating || G.riding?.() || G.rideState?.() || h.swimming) return '';
+    if (C.isHardCC(w, h) || C.hasCC(w, h, 'root') || C.fleeDir(w, h)) return '';
+    if (G.mode === 'dungeon' && G.dq.heavy()) return 'Too heavy to jump with. Put it down first.';
+    return null;
+  }
+  // a jump is a step for whatever a step breaks off: a cast, the path between the rocks
+  function leap() {
+    if (G.hero.casting) C.cancelCast(G.world, G.hero, 'moved');
+    if (G.channel?.kind === 'rocks') { G.channel = null; say('The path slips away.', 'warn'); }
+  }
+  /** The jump key. True if he left the ground (or will, the moment he lands). */
+  G.jump = () => {
+    const no = jumpBlock();
+    if (no !== null) { if (no) refuse(no); return false; }
+    if (G.hop.press()) { leap(); return true; }
+    return G.hop.wait;
+  };
+  // ---- who is in the water (js/swim.js): e.wet, e.swimming on everybody, the other players too (from where they are:
+  // each game works it out for itself)
+  const peersWet = new Map();
+  function wetPeers() {
+    const sw = G.world?.swim;
+    for (const o of G.pvp?.active ? G.pvp.fieldPeers() : G.others) {
+      if (!sw || o.zone !== G.zoneId) { if (o.wet) o.wet = 0; if (o.swimming) o.swimming = false; o.wet ??= 0; o.swimming ??= false; peersWet.delete(o.id); continue; }
+      let s = peersWet.get(o.id); if (!s) peersWet.set(o.id, s = {});
+      s.x = o.x; s.z = o.z; sw.touch(s); o.wet = s.wet; o.swimming = s.swimming; o.deck = s.deck; o.under = s.under;
+    }
+    if (peersWet.size > 200) peersWet.clear();
+  }
+  function wetAll() {
+    const sw = G.world?.swim;
+    if (sw) for (const e of G.world.ents) {
+      if (!e.alive) continue;
+      const kind = e.def?.water || 'swim';
+      sw.touch(e, kind);
+      if (sw.settle(e, kind)) sw.touch(e, kind);
+    }
+    wetPeers();
+  }
   G.step = dt => {
     G.time += dt;
     if (G.mode === 'title' || !G.hero) return;
     G.survey?.reveal(G.hero.x,G.hero.z);
+    if (G.mode === 'field' && G.zone && (G.time % 0.3) < dt) for (const id of Q.onVisit(G.char.quests, G.zone.pois, G.hero.x, G.hero.z)) reportProgress(id);
     const Wd = G.world, h = G.hero;
     Wd.fx.length = 0;
+    if (h.alive || G.hop.live) { if (G.hop.step(dt, () => jumpBlock() === null)) leap(); }
     // ---- the story: a level gained can open the next chapter; owed rewards wait for bag room / the server
     if (G.char.level !== G.storyLevel) {
       const started = refreshStory();
@@ -2438,7 +2542,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
             [wx, wz] = G.moveTo.path[0];
           } else if (!G.floor && Wd.canStand && d > (G.moveTo.range ?? 0.15)) {   // fields, the town, shops: walk round what is in the way (js/nav.js)
             const m = G.moveTo;
-            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
+            if ((m.repath = (m.repath ?? 0) - dt) <= 0) { m.repath = 0.5; m.path = Wd.swim ? Wd.swim.route(h, m, m.range ?? 0.15) : pathTo(Wd.canStand, h.x, h.z, m.x, m.z, m.range ?? 0.15, G.mode === 'field' || G.mode === 'town' ? (Wd.navCache ||= navCache()) : null); }   // null: the straight line is clear
             if (m.path?.length) {
               while (m.path.length > 1 && Math.hypot(m.path[0][0] - h.x, m.path[0][1] - h.z) < 0.35) m.path.shift();
               const [px, pz] = m.path[0];
@@ -2455,8 +2559,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
           } else if (d <= (G.moveTo.range ?? 0.15)) {
             G.moveTo = null;
             if (G.pending?.cast != null) {
-              const { cast, rearOnly } = G.pending; G.pending = null;
-              if (!rearOnly || h.stealthed) G.cast(cast);
+              const { cast, ab } = G.pending; G.pending = null;
+              if (!ab || ab === G.abilityList()[cast]) G.cast(cast);      // stealth came or went on the way: that key is another skill now
             }
             else if (G.pending?.interact) { const id = G.pending.interact; G.pending = null; G.interact(id); return; }
             else if (G.pending?.pickup) { G.pickup(G.pending.pickup); G.pending = null; }
@@ -2492,6 +2596,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.pvp?.active) {
       Net.tickFake(dt, G.zoneId);
       G.pvp.animate(dt);
+      wetAll();
       if ((G.time % .2) < dt) Net.sendPosition(G.pvp.origin);
       return;
     }
@@ -2508,6 +2613,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
     if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
     F.stepWorld(Wd, dt);
+    wetAll();
     G.haz?.after(dt);
     G.share.after();
     if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
@@ -2599,7 +2705,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.folk = pl ? Folk.createFolk(pl) : null; G.folkWho = pl && standing(standingIn(G.mode === 'field' ? G.zone : null));
       G.folk?.avoid({ who: G.folkWho });      // main.js adds what the scenery put down, once it is there (js/scenery-city.js cityFloor)
     }
-    if (G.folk) G.folk.step(dt, { hero: h, ents: G.mode === 'field' ? Wd.ents : null, canStand: Wd.canStand, strike: G.mode === 'field' && !G.pvp?.active ? guardStrike : null });
+    if (G.folk) G.folk.step(dt, { hero: h, ents: G.mode === 'field' ? Wd.ents : null, canStand: Wd.canWalk || Wd.canStand, strike: G.mode === 'field' && !G.pvp?.active ? guardStrike : null });
   }
   function onMonsterDeath(e, killerId, repo = false) {
     e.diedAt = G.world.t;
@@ -2733,6 +2839,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
+  attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   return G;
 }

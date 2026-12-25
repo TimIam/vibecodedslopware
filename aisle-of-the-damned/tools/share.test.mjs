@@ -65,6 +65,16 @@ test('damage lands once: from guests, from the host and from the monsters, over 
   assert.ok(B.hero.hp > 1000 && B.hero.hp < 1000 + 100 * A.hero.power * 1.3, `healed to ${B.hero.hp}`);
 });
 
+test('whose target a monster has is known on every screen: nobody hides from one that another game is running', async () => {
+  const { L, G: [A, B] } = await party({}, 2);
+  const m = mon(A, A.inst.spawns.find(s => !s.boss).nid), bob = A.world.ents.find(e => e.name === 'Bob');
+  for (const e of A.world.ents) if (e.kind === 'monster') { e.ai = 'scripted'; e.autoTarget = null; }
+  L.run(0.6); assert.ok(!C.hunted(A.world, A.hero) && !C.hunted(B.world, B.hero));
+  m.autoTarget = bob.id; L.run(0.6); assert.ok(mon(B, m.nid).puppet); assert.ok(C.hunted(B.world, B.hero), 'it is after Bob'); assert.ok(!C.hunted(A.world, A.hero), 'not after Ann');
+  m.autoTarget = A.hero.id; L.run(0.6); assert.ok(!C.hunted(B.world, B.hero) && C.hunted(A.world, A.hero));
+  m.autoTarget = bob.id; m.evading = true; L.run(0.6); assert.ok(!C.hunted(B.world, B.hero), 'walking home');
+});
+
 test('a kill pays everyone near once, their own loot, and nobody far away', async () => {
   const { L, P, G: [A, B, C3] } = await party({ loss: 0.15 }, 3);
   const s = A.inst.spawns.find(s => !s.boss), m = mon(A, s.nid);

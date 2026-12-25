@@ -13,7 +13,7 @@ sections in this file are generated from `js/classes.js`, so the two match.
 | Bouncer | shield tank | plate | str, sta | stun, **snare** | Guards an ally, taunts, bashes casters |
 | Butcher | two-hand warrior | plate | str, sta | **snare** | Highest melee damage, charge, bleeds |
 | Shift Lead | heavy hybrid | plate | str, wis | **snare** | Chants for the group, small off-heal, yanks casters in |
-| Shoplifter | stealth rogue | leather | agi | stun | Stealth opener, Garrote, poison, vanish, evasion |
+| Shoplifter | stealth rogue | leather | agi | stun | Every skill has an open and a stealth version |
 | Stocker | ranged physical | leather | agi | snare | Throws cans and cases, crate turret, leaps back |
 | Hexer | caster nuker | cloth | int | snare | Curses, DoTs, a big 2 s bill |
 | Auditor | crowd control | cloth | int | **mez**, AoE mez, silence | Mez, AoE mez, interrupt |
@@ -37,9 +37,16 @@ follow `docs/SHARED-IDS.md`; the Greeter's songs need something in the **instrum
 - **Casting:** moving cancels a cast. A **melee** hit (within 5 m) has a 35% chance to interrupt
   a cast, so casters must root, mez, snare or leap before they cast. Interrupt skills (Shield
   Bash, Mandatory Meeting, Objection!) cancel the cast and lock out cast-time skills for 3 s.
-- **Stealth:** a stealthed Shoplifter cannot be seen or targeted beyond 2.2 m and moves at 85%
-  speed. Any damage dealt or taken breaks stealth. Openers need stealth; vanish puts you back in
-  stealth mid-fight and drops everyone's target.
+- **Stealth:** a stealthed Shoplifter cannot be seen or targeted beyond 2.2 m and moves at 80%
+  speed. Attacks and damage taken break stealth; skills marked quiet and the ticks of a poison do
+  not. Starting to gather (any node, skinning, casting a line) breaks it too, and nobody enters stealth
+  while a cast or a line is out, or while a living monster has them as its target (`hunted()` in
+  `js/combat.js`; one walking home, or after the pet or a friend, does not count). A fight with monsters is over
+  for stealth when none of them is fighting you, your pet or a friend beside you (`noHiding()`); one with players
+  5 s after the last damage. The last ticks of a dead monster's poison neither hold you nor give you away. Vanish is the exception: it puts you back in stealth mid-fight and drops everyone's target.
+- **Two versions:** a skill with a `stealthed` block in `js/classes.js` turns into that version
+  while its user is hidden. Same key, same id, one cooldown, as long as the version used says.
+  `versionFor()` picks the version for the fight, the action bar and the bots alike.
 - **Dodge and guard:** a dodged or guard-blocked hit does no damage and carries none of its
   riders (no stun, no snare).
 - **Pets** fight whatever their owner fights; Buddy System passes part of the owner's damage to
@@ -138,9 +145,16 @@ level gating).
 ### Shoplifter (`shoplifter`)
 
 In open-world PvP, slot 2 hides you for 5 seconds on a 20-second cooldown, even during a fight.
-Slot 1 switches from Garrote (16 damage from any angle) to Backstab (24 damage within 3 m in
-the 120° rear arc). Both share a 6-second cooldown. A failed attempt leaves you hidden.
-Slot 5 uses Box Cutters. These field abilities are available from level 1 outside safe areas.
+While you are hidden the other field skills are their stealth versions. Each pair shares a key
+and a cooldown, a failed attempt leaves you hidden, and each stealth version can start a fight:
+
+| Slot | In the open | From stealth | CD |
+|---:|---|---|---:|
+| 1 | Garrote: 16 damage, 24 on a stunned target, 8 m | Backstab: 24 damage within 3 m in the 120° rear arc. Reveals you | 6 s |
+| 3 | Express Jab: 10 damage, 1.5 s stun, 8 m | Sucker Punch: 12 damage, 2.2 s stun, 4 m. Reveals you | 8 s |
+| 4 | Expired Goods: 14 damage, 45% less healing for 5 s, 8 m | Reverse Shoplifting: 8 damage, 45% less healing for 6 s, 4 m. You stay hidden | 7 s |
+
+The server decides which version it is. Slot 5 is Box Cutters, the basic attack, and reveals you. These field abilities are available from level 1 outside safe areas.
 
 *Hoodie up, cameras dodged. Strikes from stealth, poisons the stock, and is gone before security turns around.*
 
@@ -151,19 +165,23 @@ Slot 5 uses Box Cutters. These field abilities are available from level 1 outsid
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Garrote** | 40 | 3 s | instant | 3 m | Strike from any angle. Deals 50% more damage to stunned or mesmerized targets. Becomes Backstab in stealth. |
-| Stealth | **Backstab** | 40 | 3 s | instant | 3 m | Uses Garrote’s key and cooldown. Strike inside the 120° rear arc for 50% extra damage and leave stealth. A failed approach costs nothing. |
-| 3 | **Five-Finger Discount** | — | 6 s | instant | self | Enter stealth (out of combat only). Move at 85% speed, unseen beyond 2 m. |
-| 6 | **Sucker Punch** | 30 | — | instant | 4 m | Opener from stealth: damage and a 4 s stun. |
-| 10 | **Expired Goods** | 25 | 10 s | instant | 3 m | Poison (magic): 15 damage a second for 12 s, and the target receives 40% less healing. |
+| 1 | **Garrote** | 40 | 3 s | instant | 3 m | Strike from any angle. Deals 50% more damage to stunned or mesmerized targets. |
+| Stealth | **Backstab** | 40 | 3 s | instant | 3 m | Strike inside the 120° rear arc for 50% more damage than Garrote. Reveals you. A failed approach costs nothing. |
+| 3 | **Five-Finger Discount** | — | 6 s | instant | self | Enter stealth as soon as a fight is over: against monsters at once, with its own cooldown cleared, when none is after you; against players 5 s after the last damage. Move 20% slower, unseen beyond 2 m. Gathering or casting a line ends it. |
+| 6 | **Express Jab** | 25 | 16 s | instant | 3 m | A quick jab: 30 damage and a 1.5 s stun that stops a cast. |
+| Stealth | **Sucker Punch** | 30 | 10 s | instant | 4 m | The opener: 35 damage and a 4 s stun. Reveals you. |
+| 10 | **Expired Goods** | 25 | 10 s | instant | 3 m | A hit of 15, then poison (magic): 5 damage a second for 12 s, and the target receives 40% less healing. |
+| Stealth | **Reverse Shoplifting** | 25 | 10 s | instant | 3 m | Quiet. 8 damage a second for 12 s and 40% less healing. Once per stealth; replaces the open poison and is replaced by it. |
 | 15 | **Dodge the Clerk** | — | 40 s | instant | self | Evasion: 60% chance to dodge physical hits for 8 s. |
+| Stealth | **Just Looking** | — | 20 s | instant | self | Quiet. 40% faster and noticed only from under 1 m away for 6 s. Ends with your stealth. |
 | 20 | **Lost in the Crowd** | — | 50 s | instant | self | Vanish: drop into stealth mid-fight, shed roots, snares and DoTs, and lose every pursuer's target. |
+| Stealth | **Cut in Line** | — | 15 s | instant | 12 m | Quiet. Slip to the spot 1.6 m behind the target. Needs a clear way there; not while rooted. |
 
 **Talents** (3 branches):
 
-- **Sticky Fingers:** *Light Step* — Stealth speed 95%. · *Blind Spot* — Stealth detection range against you -0.5 m. · *Inside Job* — Sucker Punch stun +0.5 s. · *Grab and Go* — Lost in the Crowd cooldown -10 s. · *Heist* — Capstone: Lost in the Crowd also drops the target's DR on your stun by one step.
-- **Tampered Stock:** *Past Due* — Expired Goods +2 damage per tick. · *Mold* — Expired Goods healing reduction 50%. · *Cross-Contamination* — Garrote refreshes Expired Goods. · *Recall Notice* — Poisoned targets move 10% slower. · *Food Poisoning* — Capstone: Expired Goods spreads to one nearby enemy when it ends.
-- **Street Smarts:** *Quick Hands* — Box Cutters attack interval -0.1 s. · *Slip Away* — Dodge the Clerk also breaks snares. · *Ankle Breaker* — Garrote energy cost -5. · *Hard Target* — +5% max HP. · *Untouchable* — Capstone: Dodge the Clerk also dodges 30% of spells.
+- **Sticky Fingers:** *Light Step* — Stealth speed 95%. · *Blind Spot* — Stealth detection range against you -0.5 m. · *Inside Job* — Sucker Punch stun +0.5 s, Express Jab stun +0.2 s. · *Grab and Go* — Lost in the Crowd cooldown -10 s, Cut in Line -3 s. · *Heist* — Capstone: Lost in the Crowd also drops the target's DR on your stun by one step.
+- **Tampered Stock:** *Past Due* — Expired Goods and Reverse Shoplifting +2 damage per tick. · *Mold* — Expired Goods and Reverse Shoplifting healing reduction 50%. · *Cross-Contamination* — Garrote and Backstab refresh your poison. · *Recall Notice* — Poisoned targets move 10% slower. · *Food Poisoning* — Capstone: your poison spreads to one nearby enemy when it ends.
+- **Street Smarts:** *Quick Hands* — Box Cutters attack interval -0.1 s. · *Slip Away* — Dodge the Clerk and Just Looking also break snares. · *Ankle Breaker* — Garrote and Backstab energy cost -5. · *Hard Target* — +5% max HP. · *Untouchable* — Capstone: Dodge the Clerk also dodges 30% of spells.
 
 ### Stocker (`stocker`)
 
@@ -342,48 +360,48 @@ node aisle-of-the-damned/tools/duel-sim.mjs --trace butcher,mender,3   # one due
 
 | row beats col | BOU | BUT | SHL | SHP | STK | HEX | AUD | MEN | GRE | WRA | avg |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Bouncer | 52 | 14 | 13 | 19 | 76 | 75 | 90 | 0 | 0 | 73 | 40 |
-| Butcher | 87 | 50 | 56 | 33 | 43 | 36 | 19 | 0 | 0 | 73 | 38 |
-| Shift Lead | 88 | 44 | 53 | 42 | 56 | 42 | 48 | 0 | 0 | 70 | 43 |
-| Shoplifter | 82 | 68 | 59 | 45 | 60 | 37 | 38 | 0 | 0 | 13 | 39 |
-| Stocker | 21 | 57 | 20 | 41 | 48 | 70 | 56 | 0 | 51 | 38 | 39 |
-| Hexer | 26 | 64 | 59 | 63 | 30 | 53 | 13 | 0 | 83 | 19 | 39 |
-| Auditor | 10 | 81 | 33 | 61 | 44 | 87 | 47 | 9 | 78 | 37 | 49 |
+| Bouncer | 52 | 14 | 13 | 18 | 66 | 75 | 90 | 0 | 0 | 73 | 39 |
+| Butcher | 87 | 50 | 56 | 31 | 44 | 36 | 19 | 0 | 0 | 73 | 38 |
+| Shift Lead | 88 | 44 | 53 | 41 | 49 | 42 | 48 | 0 | 0 | 70 | 42 |
+| Shoplifter | 83 | 70 | 60 | 48 | 57 | 61 | 29 | 0 | 0 | 18 | 42 |
+| Stocker | 24 | 56 | 29 | 43 | 48 | 70 | 56 | 0 | 51 | 38 | 41 |
+| Hexer | 26 | 64 | 59 | 40 | 30 | 53 | 13 | 0 | 87 | 19 | 37 |
+| Auditor | 10 | 81 | 33 | 71 | 44 | 87 | 47 | 9 | 80 | 37 | 50 |
 | Mender | 0 | 0 | 0 | 1 | 12 | 56 | 56 | 0 | 0 | 1 | 14 |
-| Greeter | 0 | 3 | 0 | 63 | 46 | 17 | 22 | 0 | 0 | 53 | 23 |
-| Wrangler | 26 | 27 | 31 | 88 | 61 | 82 | 63 | 0 | 18 | 46 | 44 |
+| Greeter | 0 | 6 | 0 | 71 | 46 | 14 | 20 | 0 | 0 | 56 | 24 |
+| Wrangler | 26 | 27 | 31 | 82 | 61 | 82 | 63 | 0 | 18 | 46 | 43 |
 
 
 **Draw % (timeouts):**
 
 | draws % | BOU | BUT | SHL | SHP | STK | HEX | AUD | MEN | GRE | WRA |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Bouncer | 0 | 0 | 0 | 0 | 4 | 0 | 1 | 100 | 100 | 1 |
-| Butcher | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 100 | 97 | 0 |
-| Shift Lead | 0 | 0 | 0 | 0 | 24 | 0 | 20 | 100 | 100 | 0 |
-| Shoplifter | 0 | 0 | 0 | 7 | 0 | 0 | 2 | 99 | 38 | 0 |
-| Stocker | 4 | 0 | 24 | 0 | 1 | 0 | 0 | 88 | 4 | 1 |
+| Bouncer | 0 | 0 | 0 | 0 | 11 | 0 | 1 | 100 | 100 | 1 |
+| Butcher | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 100 | 95 | 0 |
+| Shift Lead | 0 | 0 | 0 | 0 | 23 | 0 | 20 | 100 | 100 | 0 |
+| Shoplifter | 0 | 0 | 0 | 7 | 0 | 0 | 0 | 100 | 30 | 0 |
+| Stocker | 11 | 1 | 23 | 0 | 1 | 0 | 0 | 88 | 4 | 1 |
 | Hexer | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 44 | 0 | 0 |
-| Auditor | 1 | 0 | 20 | 2 | 0 | 0 | 0 | 36 | 0 | 0 |
-| Mender | 100 | 100 | 100 | 99 | 88 | 44 | 36 | 100 | 100 | 100 |
-| Greeter | 100 | 97 | 100 | 38 | 4 | 0 | 0 | 100 | 100 | 29 |
-| Wrangler | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 100 | 29 | 0 |
+| Auditor | 1 | 0 | 20 | 0 | 0 | 0 | 0 | 36 | 0 | 0 |
+| Mender | 100 | 100 | 100 | 100 | 88 | 44 | 36 | 100 | 100 | 100 |
+| Greeter | 100 | 95 | 100 | 30 | 4 | 0 | 0 | 100 | 100 | 26 |
+| Wrangler | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 100 | 26 | 0 |
 
 
 **Mean time-to-kill of decisive duels (s):**
 
 | TTK s | BOU | BUT | SHL | SHP | STK | HEX | AUD | MEN | GRE | WRA |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Bouncer | 85 | 51 | 63 | 52 | 90 | 63 | 77 | - | - | 74 |
-| Butcher | 51 | 35 | 42 | 37 | 65 | 49 | 73 | - | 114 | 50 |
-| Shift Lead | 63 | 42 | 51 | 42 | 84 | 63 | 86 | - | - | 64 |
-| Shoplifter | 52 | 37 | 42 | 31 | 58 | 58 | 79 | 112 | 102 | 50 |
-| Stocker | 90 | 65 | 84 | 58 | 19 | 15 | 17 | 109 | 78 | 29 |
-| Hexer | 63 | 49 | 63 | 58 | 15 | 15 | 17 | 101 | 48 | 22 |
-| Auditor | 77 | 73 | 86 | 79 | 17 | 17 | 21 | 96 | 54 | 24 |
-| Mender | - | - | - | 112 | 109 | 101 | 96 | - | - | 120 |
-| Greeter | - | 114 | - | 102 | 78 | 48 | 54 | - | - | 97 |
-| Wrangler | 74 | 50 | 64 | 50 | 29 | 22 | 24 | 120 | 97 | 36 |
+| Bouncer | 85 | 51 | 63 | 46 | 92 | 63 | 77 | - | - | 74 |
+| Butcher | 51 | 35 | 42 | 33 | 64 | 49 | 73 | - | 115 | 50 |
+| Shift Lead | 63 | 42 | 51 | 37 | 86 | 63 | 86 | - | - | 64 |
+| Shoplifter | 46 | 33 | 37 | 29 | 55 | 52 | 72 | 113 | 99 | 46 |
+| Stocker | 92 | 64 | 86 | 55 | 19 | 15 | 17 | 109 | 75 | 29 |
+| Hexer | 63 | 49 | 63 | 52 | 15 | 15 | 17 | 101 | 45 | 22 |
+| Auditor | 77 | 73 | 86 | 72 | 17 | 17 | 21 | 96 | 51 | 24 |
+| Mender | - | - | - | 113 | 109 | 101 | 96 | - | - | 120 |
+| Greeter | - | 115 | - | 99 | 75 | 45 | 51 | - | - | 98 |
+| Wrangler | 74 | 50 | 64 | 46 | 29 | 22 | 24 | 120 | 98 | 36 |
 
 
 ### What the sim asserts

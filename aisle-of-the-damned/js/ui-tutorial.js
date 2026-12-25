@@ -38,7 +38,7 @@ const fill = s => s.replace(/\{(\w+)\}/g, (m, id) => (id === 'move' ? `<span cla
 // when(c): the moment has come. done(c, s): the player did it (s: what start(c) returned). hold: seconds before it leaves by itself.
 export const TOPICS = [
   { id: 'move', cat: 'basics', title: 'Getting around', icon: ['map', 'forest'],
-    body: () => 'Click the ground to walk there, or hold {move}. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
+    body: () => 'Click the ground to walk there, or hold {move}. {jump} jumps. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
     when: c => c.mode === 'field' || c.mode === 'town', start: c => ({ x: c.h.x, z: c.h.z }), done: (c, s) => Math.hypot(c.h.x - s.x, c.h.z - s.z) > 6 },
   { id: 'camera', cat: 'basics', title: 'Look around you', icon: ['map', 'forest'],
     body: () => 'Press {camera} to change the camera: from above, behind you, or through your own eyes. Hold <kbd>Alt</kbd> or the middle button and move the mouse to turn it; behind you and in first person a right drag does too. Tap Alt twice for the usual view. Settings has more.',
@@ -318,7 +318,7 @@ export function renderCodex() {
     const mine = G?.char?.cls;
     body = `<div class="cx-rule"><b>Open PvP</b>
       <p>In a live PvP field, right-click another player or choose Attack to open with your basic attack. Attacks start a one-second cooldown on your field skills.</p>
-      <p>Shoplifters can use ${kbd('skill2')} Stealth before or during combat. For five seconds, ${kbd('skill1')} Garrote becomes Backstab. Approach within 3 m and stand inside the green rear arc to hit for 24 damage. Attacking reveals you. Both strikes share a six-second cooldown.</p>
+      <p>Shoplifters can use ${kbd('skill2')} Stealth before or during combat. For five seconds every other field skill is its stealth version, on the same key and the same cooldown. ${kbd('skill1')} Garrote becomes Backstab: approach within 3 m and stand inside the green rear arc to hit for 24 damage. ${kbd('skill3')} Express Jab becomes Sucker Punch, a longer stun from 4 m. ${kbd('skill4')} Expired Goods becomes Reverse Shoplifting, a poison that does not reveal you. Every other attack does.</p>
       <p>When you see <b>Cover</b>, move around the obstacle to land a hit. You can still heal or defend yourself behind cover. Bouncers, Butchers, Shift Leads and Shoplifters move 1.2 m/s faster while closing on a target more than 5 m away.</p>
       <p>Stuns stop actions but you can still move. A stun grants four seconds of Ward from the moment it hits. Wait for Ward to end before trying another stun.</p>
       <p>Escape by moving more than 15 m from every opponent, returning to a safe town or going 12 seconds without dealing or taking damage. A defeat costs you your unlocked items.</p></div>` +
@@ -326,6 +326,8 @@ export function renderCodex() {
         <details class="cx-kit"${cls === mine ? ' open' : ''}><summary><i>${classCrest(cls)}</i>${esc(CLASSES[cls].name)}</summary>
           ${fieldBar(cls).map((m, i) => `<div class="cx-tip"><i>${moveIcon(cls, m)}</i>
             <div><b>${kbd('skill' + (i + 1))} ${esc(m.title)} <em>${moveStats(m)}</em></b><p>${esc(moveHint(m))}</p></div>
+          </div>`).join('')}${cls !== 'shoplifter' ? '' : '<h4>From stealth</h4>' + fieldBar(cls, true).filter(m => m.hidden).map(m => `<div class="cx-tip"><i>${moveIcon(cls, m)}</i>
+            <div><b>${esc(m.title)} <em>${moveStats(m)}</em></b><p>${esc(moveHint(m))}</p></div>
           </div>`).join('')}
         </details>`).join('');
   } else if (tab === 'keys') {
