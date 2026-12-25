@@ -48,7 +48,7 @@ const base = `http://localhost:${server.address().port}`;
 const url = base + '/aisle-of-the-damned/' + (opt('gfx', '') ? '?gfx=' + opt('gfx', '') : '');
 const errors = [];
 const WIDE = { w: 800, h: 560 };   // ranged classes stand 8.5 m off: a wider crop, scaled into the same cell
-const browser = await chromium.launch({ channel: 'chrome', headless: !opt('headed', false), args: opt('gpu', false) ? ['--use-gl=angle', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio']
+const browser = await chromium.launch({ channel: 'chrome', headless: !opt('headed', false), args: opt('gpu', false) ? ['--use-gl=angle', process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio']
   : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 const W = 520, H = 400;

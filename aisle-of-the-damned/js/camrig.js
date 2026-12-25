@@ -189,11 +189,15 @@ export function createRig({ camera, view }) {
       else { focus.x = smoothDamp(focus.x, aim.x, vx, time, dt); focus.z = smoothDamp(focus.z, aim.z, vz, time, dt); }
       const want3 = inShop ? shopDir : dir;
       if (s.snap) nowDir.copy(want3); else nowDir.lerp(want3, Math.min(1, dt * 4)).normalize();
+      focus.y = settle(dt, s);
       camera.position.copy(focus).addScaledVector(nowDir, DIST);
-      camera.lookAt(focus);
+      camera.lookAt(focus); focus.y = 0;
     },
   };
   // third and first: round the hero's eyes
+  // the ground the hero stands on (s.land, metres above the plain): followed softly, so that a bump moves nothing
+  let base = 0;
+  const settle = (dt, s) => { const to = s.land || 0; base = s.snap || !(dt > 0) && !started || Math.abs(to - base) > 4 ? to : base + (to - base) * (1 - Math.exp(-dt * 14)); return base; };
   function orbit(dt, s) {
     const h = s.hero, first = mode === 'first'; still += dt; over += (rig.shoulder - over) * (s.snap ? 1 : Math.min(1, dt * 7));
     if (s.eye) eye = s.snap || !started ? s.eye : eye + (s.eye - eye) * Math.min(1, dt * 8);
@@ -215,7 +219,7 @@ export function createRig({ camera, view }) {
     // a stride is about 2.4 m: two steps, down and up with each, a little to the side with every other
     let by = 0, bx = 0;
     if (first && rig.bob > 0) { stride += moved / 2.4 * Math.PI * 2; const on = dt > 0 ? clamp(moved / dt / 4, 0, 1.2) : step; step += (on - step) * Math.min(1, dt * 8); by = -Math.abs(Math.sin(stride)) * 0.045 * step * rig.bob; bx = Math.cos(stride) * 0.022 * step * rig.bob; }
-    let sx = Math.sin(yaw), cz = Math.cos(yaw); const y0 = eye + (s.y || 0), now = s.snap || !(dt > 0), sp0 = Math.sin(p), cp0 = Math.cos(p);
+    let sx = Math.sin(yaw), cz = Math.cos(yaw); const y0 = eye + (s.y || 0) + settle(dt, s), now = s.snap || !(dt > 0), sp0 = Math.sin(p), cp0 = Math.cos(p);
     if (D < 0.02) { lift = tilt = side = tight = veer = vLift.v = vTilt.v = vSide.v = 0; faced = null; near = 0; push.set(0, 0, 0); camera.position.set(eyeAt.x + cz * bx, y0 + by, eyeAt.z - sx * bx); d.set(camera.position.x - sx * cp0, camera.position.y - sp0, camera.position.z - cz * cp0); camera.lookAt(d); room = 1; return; }
     // a wall that leans over the hero has his eyes in it: the camera turns round a point beside them, in the open
     const [ax, az] = rig.off?.(eyeAt.x, y0, eyeAt.z) || [0, 0], kp = now ? 1 : 1 - Math.exp(-dt * (Math.hypot(ax, az) > Math.hypot(push.x, push.z) ? 18 : 5)); push.x += (ax - push.x) * kp; push.z += (az - push.z) * kp;

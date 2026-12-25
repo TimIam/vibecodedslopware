@@ -1,0 +1,121 @@
+// Shapes the land of the field zones into js/land-data.js (docs/TERRAIN.md; js/land.js reads it).
+//
+//   node aisle-of-the-damned/tools/gen-land.mjs [zone ...]      make these zones' land again (all in PLANS when none is named)
+//
+// Everything a zone has stands where it stood: the land is fitted round it. A cliff may only run where nobody and nothing
+// is within reach of it; a slope may lie under anything but water, a city, an exit or the edge of the map.
+// After a change to a zone's layout run this again, then tools/land.test.mjs, then a new migration (tools/gen-field-terrain.mjs --land).
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { RAYS, CELL, build } from '../js/land.js';
+import { LAND } from '../js/land-data.js';
+import { rng, hashStr } from '../js/rng.js';
+import { fbm } from '../js/noise.js';
+
+const FILE = fileURLToPath(new URL('../js/land-data.js', import.meta.url));
+// What each zone's land is like. roll: metres of the slow hills, long: how long they are. hills: [how many, radius, height],
+// front: which way the cliffs look (radians, 45 degrees = at the camera), wide: how far round they go. at: hills with a place.
+export const PLANS = {
+  // Wheat country: broad farm hills with a pale stone scarp on their sunny side, grass banks up the back, hollow ways up
+  // through the scarp, a few with a second step on top; and Crowtop Hill, which has always been called a hill.
+  furrowfield: { roll: 5, long: 0.0115, hills: [30, [36, 78], [5, 8.5]], front: Math.PI / 4, turn: 0.7, wide: [2.3, 4.0], upper: 7,
+    at: [{ poi: 'Crowtop Hill', r: 66, h: 9.5, wide: 4.4, seed: 5 }] },
+};
+const BUILDING = /mill|house|barn|shed|tent|shrine|stall|tower|ruin|frame|crypt/;
+const TAU = Math.PI * 2, DA = TAU / RAYS, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
+
+export async function shape(id, P) {
+  delete LAND[id];
+  const { buildZone, PLAZA_R } = await import('../js/zone.js'), { stableSolids, stableGround } = await import('../js/travel.js');
+  const Z = buildZone(id), H = Z.half, S = 1, N = 2 * H / S, FAR = 14, r0 = rng(hashStr(id) + 77);
+  // how much room there is at every metre: to whatever a cliff must keep away from (near), and to what no land may touch (hard)
+  const near = new Float32Array(N * N).fill(FAR), hard = new Float32Array(N * N).fill(FAR * 4);
+  const stamp = (f, x, z, r, far = f === near ? FAR : FAR * 4) => { const R = r + far; for (let i = Math.max(0, Math.floor((x - R + H) / S)); i <= Math.min(N - 1, (x + R + H) / S); i++) for (let j = Math.max(0, Math.floor((z - R + H) / S)); j <= Math.min(N - 1, (z + R + H) / S); j++) { const d = Math.hypot(i * S - H - x, j * S - H - z) - r, q = j * N + i; if (d < f[q]) f[q] = d; } };
+  const line = (f, a, b, r, step = 2) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k <= n; k++) stamp(f, lerp(a[0], b[0], k / n), lerp(a[1], b[1], k / n), r); };
+  const get = (f, x, z) => { const i = Math.round((x + H) / S), j = Math.round((z + H) / S); return i < 0 || j < 0 || i >= N || j >= N ? -1 : f[j * N + i]; };
+  const boxy = (f, b, pad = 0) => { const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), t = Math.min(b.hw, b.hd), l = Math.max(b.hw, b.hd), along = b.hw >= b.hd, n = Math.max(1, Math.ceil(l / Math.max(0.5, t))); for (let k = -n; k <= n; k++) { const u = k / n * Math.max(0, l - t), [lx, lz] = along ? [u, 0] : [0, u]; stamp(f, b.x + lx * c + lz * s, b.z - lx * s + lz * c, t * 1.2 + pad); } };
+  if (Z.water) { for (const rv of Z.water.rivers) for (const [x, z, w] of rv.pts) stamp(hard, x, z, w + 4); for (const l of Z.water.lakes) stamp(hard, l.x, l.z, l.r * 1.25 + 4); }
+  for (const p of [...Z.ponds]) stamp(hard, p.x, p.z, p.r * 1.6 + 3); for (const p of Z.bays) stamp(hard, p.x, p.z, p.r + 8);
+  stamp(hard, 0, 0, Z.cityR ? Z.cityR + 14 : PLAZA_R + 14);
+  for (const e of Z.exits) stamp(hard, e.x, e.z, 26);
+  if (Z.twoRocks) stamp(hard, ...Z.twoRocks.center, 34);
+  for (const b of Z.worldBosses) stamp(hard, b.x, b.z, 22);
+  const things = [...Z.camps.flatMap(c => c.members.map(m => [m.x, m.z, 1.3])), ...Z.nodes.map(n => [n.x, n.z, 1.3]), ...Z.npcs.map(n => [n.x, n.z, 3]), ...Z.props.map(p => [p.x, p.z, BUILDING.test(p.name) ? 9 : 1.6 * (p.s || 1)]), ...Z.landmarks.map(l => [l.x, l.z, 15]),
+    ...Z.dungeons.map(d => [d.x, d.z, 9]), ...Z.rares.flatMap(r => r.spots.map(s => [s[0], s[1], 4])), ...Z.pois.filter(p => p.spot).map(p => [p.spot[0], p.spot[1], 3]), ...Z.decor.map(d => [d.x, d.z, d.type === 'rock' ? 1.1 * d.s : 0.7]), ...Z.blockers.filter(b => !b.low).map(b => [b.x, b.z, b.r])];
+  for (const t of things) stamp(near, ...t);
+  for (const b of Z.boxes) if (!b.low) boxy(near, b);
+  for (const b of stableSolids(id)) if (b.hw) boxy(near, b, 4); else stamp(near, b.x, b.z, b.r + 4);
+  for (const rd of Z.roads) for (let i = 1; i < rd.pts.length; i++) line(near, rd.pts[i - 1], rd.pts[i], rd.w / 2 + 2);
+  const stable = stableGround(id), yard = stable.length ? [stable.reduce((a, p) => a + p.x, 0) / stable.length, stable.reduce((a, p) => a + p.z, 0) / stable.length] : null;
+  if (yard) stamp(near, ...yard, 18);
+  // the hills
+  const mesas = [];
+  const road = (x, z) => Z.roads.some(rd => rd.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < rd.w / 2 + 8));
+  function fit(m, r) {      // round (m.x, m.z): which parts are cliff, then the outline of least trouble
+    const seed = m.seed, want = i => m.r * (1 + 0.34 * (fbm(Math.cos(i * DA) * 1.3 + 7, Math.sin(i * DA) * 1.3 + 7, seed, 3) - 0.5) * 2), c = [];
+    const front = m.front, half = m.wide / 2, gaps = [];
+    for (let i = 0; i < RAYS; i++) for (let q = 0.78; q < 1.25; q += 0.06) if (road(m.x + Math.cos(i * DA) * want(i) * q, m.z + Math.sin(i * DA) * want(i) * q)) { gaps.push(i * DA); break; }
+    if (!gaps.some(g => Math.abs(wrap(g - front)) < half) && m.r * m.wide > 95) gaps.push(front + (r() - 0.5) * m.wide * 0.55);      // a way up through a long scarp
+    const taper = 12 / m.r, gap = 6 / m.r;
+    for (let i = 0; i < RAYS; i++) { const a = i * DA; let k = 1 - smooth((Math.abs(wrap(a - front)) - half) / taper); for (const g of gaps) k = Math.min(k, smooth((Math.abs(wrap(a - g)) - gap) / taper)); c.push(Math.round(k * 9)); }
+    if (c.filter(v => v > 4).length < RAYS / 6) return null;
+    const lo = Math.round(m.r * 0.68), hi = Math.round(m.r * 1.32), W = hi - lo + 1, slack = 2.6, turn = Math.max(2, Math.round(m.r * 0.055));
+    const ok = (i, a, b) => { const j = (i + 1) % RAYS, x0 = Math.cos(i * DA) * a, z0 = Math.sin(i * DA) * a, x1 = Math.cos(j * DA) * b, z1 = Math.sin(j * DA) * b, n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0))), rock = c[i] || c[j];
+      for (let k = 0; k <= n; k++) { const x = m.x + lerp(x0, x1, k / n), z = m.z + lerp(z0, z1, k / n); if (get(hard, x, z) < (rock ? 5 : 1)) return false; if (rock && get(near, x, z) < slack) return false; } return true; };
+    let best = null;
+    for (let s0 = lo; s0 <= hi; s0 += 4) {
+      let cost = new Float64Array(W).fill(1e9); cost[s0 - lo] = 0; const back = [];
+      for (let i = 0; i < RAYS; i++) {
+        const next = new Float64Array(W).fill(1e9), from = new Int16Array(W), t = want((i + 1) % RAYS);
+        for (let a = 0; a < W; a++) if (cost[a] < 1e8) for (let b = Math.max(0, a - turn); b <= Math.min(W - 1, a + turn); b++) { const q = cost[a] + ((b + lo - t) / m.r) ** 2 * 8 + ((b - a) / m.r) ** 2 * 60; if (q < next[b] && ok(i, a + lo, b + lo)) { next[b] = q; from[b] = a; } }
+        back.push(from); cost = next;
+      }
+      const q = cost[s0 - lo]; if (q < 1e8 && (!best || q < best.q)) { const R = new Array(RAYS); let b = s0 - lo; for (let i = RAYS - 1; i >= 0; i--) { b = back[i][b]; R[i] = b + lo; } best = { q, r: R }; }
+    }
+    if (!best) return null;
+    return { x: m.x, z: m.z, h: m.h, w: Math.round(Math.min(Math.min(...best.r) * 0.62, m.h * 4.4)), r: best.r, c: c.join('') };
+  }
+  const apart = (x, z, R) => mesas.every(m => Math.hypot(m.x - x, m.z - z) > R + Math.max(...m.r) + 12);
+  const claim = m => { mesas.push(m); const L = build({ mesas: [m] }); for (const e of L.edges) line(near, [e.ax, e.az], [e.bx, e.bz], 4); };
+  const mk = (x, z, R, h, seed, o = {}) => ({ x: Math.round(x), z: Math.round(z), r: R, h, seed, front: (o.front ?? P.front) + (r0() - 0.5) * 2 * P.turn, wide: o.wide || r0.range?.(...P.wide) || lerp(...P.wide, r0()) });
+  for (const a of P.at || []) {
+    const p = Z.pois.find(q => q.name === a.poi) || a; let m = null;
+    for (let k = 0; k < 60 && !m; k++) m = fit(mk(p.x + (r0() - 0.5) * k * 0.6, p.z + (r0() - 0.5) * k * 0.6, a.r + (r0() - 0.5) * 8, a.h, a.seed + k, a), r0);
+    if (m) claim(m); else console.log('  no room for', a.poi);
+  }
+  const [count, [ra, rb], [ha, hb]] = P.hills;
+  for (let k = 0; k < 2600 && mesas.length < count; k++) {
+    const R = lerp(ra, rb, r0() ** 1.3), x = (r0() * 2 - 1) * (H - R - 30), z = (r0() * 2 - 1) * (H - R - 30); if (!apart(x, z, R * 1.2)) continue;
+    let clear = true; for (let i = 0; i < 24 && clear; i++) clear = get(hard, x + Math.cos(i * TAU / 24) * R * 0.75, z + Math.sin(i * TAU / 24) * R * 0.75) > 2 && get(hard, x + Math.cos(i * TAU / 24) * R * 0.35, z + Math.sin(i * TAU / 24) * R * 0.35) > 2; if (!clear) continue;
+    const m = fit(mk(x, z, R, Math.round(lerp(ha, hb, (R - ra) / (rb - ra) * 0.6 + r0() * 0.4) * 10) / 10, 100 + k), r0); if (m) claim(m);
+  }
+  // a second step on the biggest
+  const big = [...mesas].sort((a, b) => Math.min(...b.r) - Math.min(...a.r)); let up = 0;
+  for (const b of big) { if (up >= P.upper) break; const Rb = Math.min(...b.r), R = Rb * 0.5; if (R < 24) continue;
+    for (let k = 0; k < 12; k++) { const a = P.front + Math.PI + (r0() - 0.5) * 1.6, d = r0() * Rb * 0.14, m = fit(mk(b.x + Math.cos(a) * d, b.z + Math.sin(a) * d, R * lerp(0.85, 1.1, r0()), Math.round(lerp(3.5, 5, r0()) * 10) / 10, 5000 + k + up * 50, { wide: lerp(1.8, 2.8, r0()) }), r0); if (m && Math.max(...m.r) + d < Rb - 7) { claim(m); up++; break; } } }
+  // the slow hills between
+  const n = Math.floor((H - 10) / CELL) * 2 + 1, o = -(n - 1) / 2 * CELL, v = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = o + i * CELL, z = o + j * CELL, e = H - Math.max(Math.abs(x), Math.abs(z)), k = get(hard, x, z) < CELL * 2.05 || e < CELL * 2.5 ? 0 : 1, q = Math.max(0, fbm(x * P.long, z * P.long, hashStr(id) % 1000 + 31, 3) - 0.34) / 0.42;
+    v.push(Math.round(35 * k * Math.min(1, q ** 1.2)).toString(36));
+  }
+  const D = { grid: { n, top: P.roll, v: v.join('') }, mesas, pads: [] };
+  // level ground under buildings
+  const L = build(D), pads = [];
+  for (const l of Z.landmarks) pads.push([l.x, l.z, /house/.test(l.model) ? 8 : 6]);
+  for (const p of Z.props) if (BUILDING.test(p.name)) pads.push([p.x, p.z, 3.5]);
+  if (yard) pads.push([...yard, 9]);
+  for (let again = true; again;) { again = false; for (let i = 0; i < pads.length && !again; i++) for (let j = i + 1; j < pads.length; j++) { const [ax, az, ar] = pads[i], [bx, bz, br] = pads[j], d = Math.hypot(ax - bx, az - bz); if (d < ar + br + 8) { const R = Math.max(ar, br, (d + ar + br) / 2), t = d ? Math.max(0, Math.min(1, (R - ar) / d)) : 0; pads.splice(j, 1); pads[i] = [ax + (bx - ax) * t, az + (bz - az) * t, R]; again = true; break; } } }
+  const bad = [];
+  for (const [x, z, r] of pads) { const y = L.at(x, z); if (y < 0.05) continue; if (L.edgeNear(x, z, r + 7.5)) bad.push([x | 0, z | 0, r | 0]); else D.pads.push([+x.toFixed(1), +z.toFixed(1), Math.ceil(r), +y.toFixed(2)]); }
+  const M = build(D); console.log(`${id}: ${mesas.length} hills (${up} on top of another), ${M.walls.length} walls, ${Math.round(M.edges.reduce((s, e) => s + (e.ha + e.hb > 0.5 ? Math.hypot(e.bx - e.ax, e.bz - e.az) : 0), 0))} m of cliff, ${D.pads.length} pads`, bad.length ? 'building too near a cliff for level ground: ' + JSON.stringify(bad) : '');
+  return D;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(PLANS), kept = { ...LAND };
+  for (const id of ids) kept[id] = await shape(id, PLANS[id]);
+  const row = m => `      { x: ${m.x}, z: ${m.z}, h: ${m.h}, w: ${m.w}, c: '${m.c}',\n        r: [${m.r.join(',')}] },`;
+  fs.writeFileSync(FILE, `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const LAND = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n  },`; }).join('\n')}\n};\n`);
+}

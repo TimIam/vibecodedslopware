@@ -20,7 +20,7 @@ const server = http.createServer((req, res) => { const u = decodeURIComponent(ne
 await new Promise(r => server.listen(0, r));
 const gfx = opt('gfx', null), laps = Number(opt('laps', 8)), slack = Number(opt('slack', 4)), verbose = !!opt('verbose', false);
 const url = `http://localhost:${server.address().port}/aisle-of-the-damned/?seed=7&frozen${gfx ? '&gfx=' + gfx : ''}`;
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(opt('gpu', false) ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']), '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(opt('gpu', false) ? [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']), '--mute-audio'] });
 let code = 0;
 try {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();

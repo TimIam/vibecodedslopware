@@ -40,7 +40,7 @@ if (gfx) q.set('gfx', gfx);
 if (half) q.set('half', String(half));
 const url = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?` + q.toString().replace(/=(&|$)/g, '$1');
 const gpu = !!opt('gpu', false);
-const browser = await chromium.launch({ channel: 'chrome', headless: !opt('headed', false), args: [...(gpu ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']), '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: !opt('headed', false), args: [...(gpu ? [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']), '--mute-audio'] });
 
 // zone -> spots. At the old size (HALF 60) the tile seams of a 128 m CHUNK run along x = 0 and z = 0, right through
 // the plaza; at --half 640 they run every 128 m, so the seam walk crosses x = 128.

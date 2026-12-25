@@ -7,7 +7,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 export async function open({ size = '1280x720', cls = 'butcher', race = 'hearthfolk', gfx = null, query = '', level = 30 } = {}) {
   const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith(path.sep)) f += 'index.html'; if (!f.startsWith(root) || !types[path.extname(f)] || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] }); fs.createReadStream(f).pipe(r); });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
+  const b = await chromium.launch({ channel: 'chrome', headless: true, args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
   const [width, height] = size.split('x').map(Number), p = await b.newPage({ viewport: { width, height } }), log = []; let bad = 0;
   p.on('pageerror', e => { bad++; log.push(e.message); console.log('ERROR', e.message, (e.stack || '').split('\n')[1] || ''); }); p.on('console', m => { const t = m.text(); if (/error|warn/.test(m.type()) && !/404|willReadFrequently|glGetProgramiv/.test(t)) { bad++; if (log.includes(t)) return; log.push(t); console.log(m.type(), t.slice(0, 900)); } });
   await p.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?offline&seed=5&nointro=1${query}`); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 240000 });
