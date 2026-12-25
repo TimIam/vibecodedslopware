@@ -1526,6 +1526,8 @@ test('pet bar: Rattle taunts on autocast, not when switched off, and on a click'
 });
 test('pet bar keys: Shift chords by default, rebindable, never on the walking keys', async () => {
   const K = await import('../js/ui-keys.js');
+  for (const key of ['`', '~', 'Dead']) assert.equal(K.actionOf(K.norm({ key, code: 'Backquote' })), 'autorun', 'the key left of the 1');
+  assert.equal(K.label('autorun'), '~');
   K.reset();
   assert.deepEqual(['petAttack', 'petFollow', 'petStay', 'petSkill1', 'petAggressive', 'petDefensive', 'petPassive'].map(K.keysOf).flat(), ['shift+1', 'shift+2', 'shift+3', 'shift+4', 'shift+5', 'shift+6', 'shift+7']);
   assert.equal(K.report().dupes, 0);

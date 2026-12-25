@@ -26,7 +26,7 @@ for (const [k, mode] of ['classic', 'third', 'first'].entries()) {
   await place(k * 1.9); await p.evaluate(m => __ad.camMode(m), mode); await p.mouse.move(640, 500); await sleep(900);
   const s0 = await state(), c = await card(), clip = { x: c.b.x - 30, y: Math.max(0, c.b.y - 12), width: c.b.width + 60, height: c.b.height + 30 };
   ok(/Weevil/.test(s0.t?.label), `${mode}: the arrow points at a rat`, `${s0.t?.label} ${s0.d?.toFixed(0)} m`);
-  if (!k) { await shot('card-idle', clip); await p.mouse.move(c.x, c.y); await sleep(250); await shot('card-hover', clip); ok(s0.title === 'Click to run there', 'tooltip', s0.title); }
+  if (!k) { await shot('card-idle', clip); await p.mouse.move(c.x, c.y); await sleep(250); await shot('card-hover', clip); ok(s0.title === 'Click to run there (~)', 'tooltip', s0.title); }
   await click(); const s1 = await state(); ok(s1.on && s1.running, `${mode}: running after a click`, s1.dist);
   await sleep(1200); await shot(`${mode}-running`); if (!k) { await p.mouse.move(640, 500); await sleep(200); await shot('card-running', clip); }
   const s2 = await until(s => !s.on, 40000); await sleep(1300); const s3 = await state();
@@ -36,6 +36,7 @@ for (const [k, mode] of ['classic', 'third', 'first'].entries()) {
 await p.evaluate(() => __ad.camMode('classic'));
 const go = async () => { await place(0); await sleep(700); await click(); await sleep(500); return (await state()).on; };
 ok(await go(), 'runs again'); await click(); ok(!(await state()).on, 'a second click stops it');
+await p.mouse.move(640, 500); await place(0); await sleep(700); await p.keyboard.press('Backquote'); await sleep(400); ok((await state()).on, 'the ~ key runs'); await p.keyboard.press('Shift+Backquote'); await sleep(200); ok(!(await state()).on, 'and with Shift held it stops again');
 ok(await go(), 'runs again'); await p.keyboard.press('Escape'); await sleep(150); ok(!(await state()).on && !await p.evaluate(() => __ad.ui.UI.Menu.sysOpen()), 'Escape stops it, no menu');
 ok(await go(), 'runs again'); await p.keyboard.down('w'); await sleep(200); await p.keyboard.up('w'); ok(!(await state()).on, 'a walking key stops it');
 ok(await go(), 'runs again'); await p.mouse.click(500, 420); await sleep(200); ok(!(await state()).on, 'a click on the ground stops it');
