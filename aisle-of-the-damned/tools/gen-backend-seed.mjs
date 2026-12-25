@@ -113,7 +113,8 @@ export async function generate() {
       js(r.mats), r.yields || 1, r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0)])));
   out.push(rows('quests', ['id', 'title', 'line_kind', 'min_level', 'race', 'class', 'prereqs', 'prereqs_any', 'gold', 'xp', 'xp_pct', 'reward_items', 'reward_goods', 'reward_title', 'repeat', 'min_secs'],
     // the notice-board quests' XP was flat then; 20261225090000_aotd_quest_xp.sql made it a percent of the player's level (tools/backend-xp.mjs)
-    N.questRows(S, W).map(r => ({ ...r, ...flatXp(r, W) })).map(r => [q(r.id), q(r.title), q(r.line_kind), r.min_level, q(r.race), q(r.class), arr(r.prereqs), arr(r.prereqs_any), r.gold, r.xp, r.xp_pct,
+    // and 20261225170000_aotd_zone_quests.sql brought the zones' own lines (added: tools/gen-zone-quests.mjs)
+    N.questRows(S, { ...W, QUESTS: W.QUESTS.filter(x => !x.added) }).map(r => ({ ...r, ...flatXp(r, W) })).map(r => [q(r.id), q(r.title), q(r.line_kind), r.min_level, q(r.race), q(r.class), arr(r.prereqs), arr(r.prereqs_any), r.gold, r.xp, r.xp_pct,
       arr(r.reward_items), js(r.reward_goods), q(r.reward_title), q(r.repeat), r.min_secs])));
   out.push(rows('legendaries', ['id', 'name', 'class', 'base', 'slot', 'effect'],
     Object.entries(S.LEGENDARIES).map(([id, l]) => {

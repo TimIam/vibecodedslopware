@@ -273,7 +273,7 @@ function buildField(Zn) {
   for (const n of Zn.npcs) {
     if (n.kind === 'story' && G.LATE_CAST.has(n.id) && !G.storyNeeds(n.id)) continue;
     const model = n.kind === 'store' ? 'fix_sign_price' : n.kind === 'vendor' ? 'staff_janitor' : n.kind === 'supplies' ? 'staff_stocker' : n.kind === 'story' ? 'customer_adventurer' : 'customer_villager';
-    npcObjs.set('npc:' + n.id, put(model, n.x, n.z, { race: folkRace('npc:' + n.id) })); npcRing(n.x, n.z, n.kind === 'story' ? '#ffcf4a' : n.kind === 'giver' ? '#9ecbff' : '#cccccc');
+    const o = put(model, n.x, n.z, { race: folkRace('npc:' + n.id) }); npcObjs.set('npc:' + n.id, o); if (W.NPC[n.id]?.outfit != null) o.userData.outfit = W.NPC[n.id].outfit; npcRing(n.x, n.z, n.kind === 'story' ? '#ffcf4a' : n.kind === 'giver' ? '#9ecbff' : '#cccccc');
   }
   for (const it of G.interactables()) if (it.kind === 'home') { npcObjs.set(it.id, put(it.model, it.x, it.z, { rot: Math.PI })); npcRing(it.x, it.z, '#ffd27a'); }   // the Studio Flats door (js/home.js)
   for (const it of G.interactables()) if (it.kind === 'dock') { npcObjs.set(it.id, put(it.model, it.x, it.z, { race: folkRace(it.id) })); npcRing(it.x, it.z, '#ffb347'); }   // the Loading Dock clerk (js/travel.js)
@@ -1081,7 +1081,7 @@ function questCtx(pin) {
     for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat:n.mat, prof:n.prof, x:n.x, z:n.z });
   }
   const mobs = G.zone ? questMobs(G.zone,G.world.ents,G.respawns) : [];
-  return { pin, level: G.char.level, quests: G.char.quests, prof: G.char.prof, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store, storeZone };
+  return { pin, level: G.char.level, quests: G.char.quests, prof: G.char.prof, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, pois: G.mode === 'field' ? G.zone.pois : null, store, storeZone };
 }
 function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
@@ -1625,12 +1625,13 @@ function pinButton(id,title,content = '') {
   const label = esc(action+' '+title+(active ? ' and resume automatic navigation' : ' to the quest arrow'));
   return `<button type="button" class="quest-pin" data-pin="${esc(id)}" aria-pressed="${active}" aria-label="${label}"><span class="pin-tag">${content && active ? 'Pinned' : action}</span>${content}</button>`;
 }
+const tally = q => q.n > 1 ? ` ${q.have}/${q.n}` : '';      // one place, one person, one boss: nothing to count
 function trackerRows(log,pin) {
   // A pinned side quest stays visible even if it was below the five-quest cutoff.
   const rows = [...log.story.map(s=>({id:s.id,title:s.title,heading:s.title+' ('+s.stepNo+'/'+s.steps+')',
     text:s.step.text+(s.n>1 ? ' '+s.count+'/'+s.n : '')})),
     ...log.quests.map(q=>({id:q.quest.id,title:q.quest.title,heading:q.quest.title,done:q.done,
-      text:q.text+' '+q.have+'/'+q.n+(q.done ? ' · Return to '+q.turnIn : '')}))];
+      text:q.text+tally(q)+(q.done && !q.quest.objective.talk ? ' · Return to '+q.turnIn : '')}))];
   if (pin) rows.sort((a,b)=>Number(b.id===pin.id)-Number(a.id===pin.id));
   return rows.slice(0,log.story.length+5).map(row=>pinButton(row.id,row.title,
     `<span class="t">${esc(row.heading)}</span><span class="s${row.done ? ' done' : ''}">${esc(row.text)}</span>`)).join('');
@@ -1654,7 +1655,7 @@ for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('clic
 function renderQuests() {
   const ql = G.questLog();
   $('#questlog').innerHTML = `${UIJobs.log()}${ql.story.map(s => `<div class="qline story">${pinButton(s.id,s.title)}<b>${esc(s.title)}</b><small>Story · step ${s.stepNo} of ${s.steps}</small><div class="obj">${esc(s.step.text)}${s.n > 1 ? ` <b>${s.count}/${s.n}</b>` : ''}</div></div>`).join('')}
-  ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}">${pinButton(q.quest.id,q.quest.title)}<b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}: ${q.have}/${q.n}${q.done ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
+  ${ql.quests.map(q => `<div class="qline${q.done ? ' ready' : ''}">${pinButton(q.quest.id,q.quest.title)}<b>${esc(q.quest.title)}</b><small>${esc(W.ZONE[q.quest.zone]?.name || '')} · level ${q.quest.level}</small><div class="obj ${q.done ? 'ok' : ''}">${esc(q.text)}${tally(q)}${q.done && !q.quest.objective.talk ? ` - turn in to ${esc(q.turnIn)}` : ''}</div><div class="pay"><span>${payLine(q.quest)}</span><button data-ab="${q.quest.id}">Abandon</button></div></div>`).join('') || '<p>No quests. Townsfolk with a gold <b>!</b> over their heads have work; finishing it makes them customers of your store.</p>'}
   ${ql.items.length ? `<p style="color:var(--dim)">Story items: ${ql.items.map(id => esc(id.replace(/^qi_/, '').replace(/_/g, ' '))).join(', ')}</p>` : ''}`;
   $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { G.abandonQuest(b.dataset.ab); renderHud(true); });
 }
@@ -1668,8 +1669,8 @@ function renderNpc() {
   const legOffers = G.storyOffers(id).map(l => `<div class="qline story"><i class="legend-offer">${UI.legendaryIcon(l.legendary)}</i><b>${esc(l.title)}</b><small>Legendary chain · ${esc(G.legendaryName(l))} · ${l.steps.length} steps</small><div class="obj">${esc(l.steps[0].text)}</div><div class="pay"><span>Level 25</span>${needsLine(G.storyNeedsSkill(l)) || `<button data-accs="${l.id}">Accept</button>`}</div></div>`).join('');
   const story = (G.dialog.story || []).map(x => x.finishedStep ? `<div class="qline story"><b>${esc(x.line.title)}</b><div class="obj">${esc(x.finishedStep.text)}</div></div>` : '').join('');
   const nextStory = G.questLog().story.filter(s => s.step.npc === id || s.step.to === id).map(s => `<div class="qline story"><b>${esc(s.title)}</b><div class="obj">${esc(s.step.text)}</div></div>`).join('');
-  $('#npc').innerHTML = `${W.NPC[id]?.role ? `<p class="hint">${esc(W.NPC[id].role)}</p>` : ''}${story}${nextStory}${legOffers}${b.active.map(a => `<div class="qline${a.ready ? ' ready' : ''}"><b>${esc(a.quest.title)}</b><div class="obj ${a.ready ? 'ok' : ''}">${a.have}/${a.n} ${a.ready ? '' : '(not done yet)'}</div>${a.ready ? `<div class="pay"><span>${payLine(a.quest)}</span><button data-ti="${a.quest.id}">Hand in (+${a.quest.rewards.gold}g)</button></div>` : ''}</div>`).join('')}
-  ${b.offers.map(q => `<div class="qline"><b>${esc(q.title)}</b>${q.repeatable ? ' <small style="display:inline">(repeatable' + (q.daily ? ', daily' : '') + ')</small>' : ''}<small>${esc(q.text)}</small><div class="obj">${esc(describe(q))}</div><div class="pay"><span>${payLine(q)}</span><button data-acc="${q.id}">Accept</button></div></div>`).join('')}
+  $('#npc').innerHTML = `${W.NPC[id]?.role ? `<p class="hint">${esc(W.NPC[id].role)}</p>` : ''}${story}${nextStory}${legOffers}${b.active.map(a => `<div class="qline${a.ready ? ' ready' : ''}"><b>${esc(a.quest.title)}</b><div class="obj ${a.ready ? 'ok' : ''}">${a.quest.objective.talk ? `Sent by ${esc(W.NPC[a.quest.giver]?.name || '')}` : esc(describe(a.quest)) + tally(a)}${a.ready ? '' : ' (not done yet)'}</div>${a.ready ? `<div class="pay"><span>${payLine(a.quest)}</span><button data-ti="${a.quest.id}">Hand in (+${a.quest.rewards.gold}g)</button></div>` : ''}</div>`).join('')}
+  ${b.offers.map(q => `<div class="qline"><b>${esc(q.title)}</b> <small style="display:inline">level ${q.level}</small>${q.repeatable ? ' <small style="display:inline">(repeatable' + (q.daily ? ', daily' : '') + ')</small>' : ''}<small>${esc(q.text)}</small><div class="obj">${esc(describe(q))}</div><div class="pay"><span>${payLine(q)}</span><button data-acc="${q.id}">Accept</button></div></div>`).join('')}
   ${b.locked.map(({ quest: q, needs }) => `<div class="qline" style="opacity:.65"><b>${esc(q.title)}</b><small>${esc(q.text)}</small><div class="obj">${esc(describe(q))}</div><div class="pay">${needsLine(needs)}</div></div>`).join('')}
   ${!story && !nextStory && !legOffers && !b.active.length && !b.offers.length && !b.locked.length ? '<p class="say">"Nothing for you today. Come by the shop sometime."</p>' : ''}
   <p style="color:var(--dim)">${W.NPC[id] ? 'Finish their work and they shop at your store.' : ''}</p>`;

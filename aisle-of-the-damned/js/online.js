@@ -609,17 +609,30 @@ export const inspectMushroom = it => it?.netId ? rpc('inspectMushroom', it.netId
 // Acceptance must land before the first kill, and an older counter must never
 // arrive after a newer one. Serialize just the writes for this character and quest.
 const questWrites = new Map();
-function questWrite(op, id, ...args) {
+function questWrite(op, id, args = [], after = []) {
   if (!isOnline()) return rpc(op, id, ...args);
-  const who = charId, key = who + ':' + id, previous = questWrites.get(key);
-  const send = () => who === charId ? rpc(op, id, ...args) : { ok: false, skipped: 'character changed' };
-  const result = previous ? previous.then(send) : send();
+  const who = charId, key = who + ':' + id, waits = [id, ...after].map(q => questWrites.get(who + ':' + q)).filter(Boolean);
+  const send = () => who !== charId ? { ok: false, skipped: 'character changed' } : op === 'turnInQuest' && id.startsWith('q_') ? handIn(id, who) : rpc(op, id, ...args);
+  const result = waits.length ? Promise.all(waits).then(send) : Promise.resolve(send());
   questWrites.set(key, result);
   result.then(() => { if (questWrites.get(key) === result) questWrites.delete(key); });
   return result;
 }
-export const acceptQuest = id => questWrite('acceptQuest', id);
-export const saveQuestProgress = (id, progress) => questWrite('saveQuestProgress', id, progress);
+// A board quest is paid here at once, and the next one of its chain waits for the server to have it. The server may say
+// "too soon" (429), or that it never heard of the acceptance (404: the line was down): ask again instead of losing it.
+export const HAND_IN = { soon: 15e3, again: 62e3, tries: 5 };
+async function handIn(id, who) {
+  for (let i = 1; ; i++) {
+    const r = await rpc('turnInQuest', id);
+    if (r.ok || i >= HAND_IN.tries || who !== charId || (r.status !== 429 && r.status !== 404)) return r;
+    if (r.status === 404 && !(await rpc('acceptQuest', id)).ok) return r;
+    await new Promise(f => setTimeout(f, r.status === 404 ? HAND_IN.again : HAND_IN.soon));
+    if (who !== charId) return r;
+  }
+}
+// after: the quests of its chain that must be handed in first.
+export const acceptQuest = (id, after) => questWrite('acceptQuest', id, [], after);
+export const saveQuestProgress = (id, progress) => questWrite('saveQuestProgress', id, [progress]);
 export const turnInQuest = id => questWrite('turnInQuest', id);
 // Crafting: craft_item(recipe id, for class) takes the materials from the server's bag and rolls everything
 // itself (quality 94-101 on the server's 0-500 skill). When it answers, its item and skill win (game.js).

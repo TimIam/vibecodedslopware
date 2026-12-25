@@ -1423,7 +1423,8 @@ export function offlineNet(storage) {
 // world.js (QUESTS: leveling, economy, repeatables and level-25 dailies). tools/gen-backend-seed.mjs writes
 // exactly these rows into the migration, and offline mode plays them, so the two can never disagree.
 // World quests pay xp_pct = their QUEST_XP_PCT of the player's level (0 for repeatable/daily work) and carry their
-// goods as reward_goods [[id, qty]]; they have no race/class limits or prerequisites in world.js.
+// goods as reward_goods [[id, qty]]; they have no race/class limits; the next quest of a hub's chain
+// names the one before it. A walk or a message (visit, talk) may be over sooner than a minute.
 export function questRows(S, W) {
   const rows = [];
   for (const l of S.ALL_QUESTLINES) rows.push({ id: l.id, title: l.title, line_kind: l.kind, min_level: Array.isArray(l.level) ? l.level[0] : (l.level || 1),
@@ -1435,7 +1436,7 @@ export function questRows(S, W) {
     rows.push({ id: q.id, title: q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
       race: null, class: null, prereqs: q.prereqs || [], prereqs_any: [], gold: q.rewards.gold || 0,
       xp: 0, xp_pct: q.rewards.xpPct || 0,
-      reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: 60 });
+      reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: q.type === 'visit' || q.type === 'talk' ? 10 : 60 });
   }
   const seen = new Set();
   for (const r of rows) { if (seen.has(r.id)) throw new Error(`quest id ${r.id} is used twice (story.js and world.js)`); seen.add(r.id); }

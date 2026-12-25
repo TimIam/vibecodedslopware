@@ -2140,7 +2140,7 @@ test('quest arrow: an unfinished objective here beats a ready hand-in and new qu
 });
 
 test('quest arrow: with nothing accepted it picks a giver here with a quest for your level', () => {
-  const st = Q.newQuestState();
+  const st = Q.newQuestState(); st.done.q_past_its_rest_date = { n: 1, day: 1 };      // the grocer's own level-1 quest
   const npcs = [{ id: 'grocer_lichen', x: -3, z: 2 }, { id: 'nurse_chanterelle', x: 7, z: 5 }];
   const t = QN.pickQuestTarget(qnCtx(st, { npcs }));
   assert.equal(t.kind, 'offer');

@@ -429,18 +429,63 @@ Vane Consolidated's flagship, where the Liquidator has been running a closing-do
 
 ## Quests
 
-Quests are **not** how you level. They pay **gold and goods** and they drive the economy; the XP on them is
-a sweetener of 1-4% of a level. 173 quests in world.js (the story and the epic legendary chains are separate,
-in js/story.js):
+**A hub levels you out of its zone** (Tim, 2026-12-25). Doing every one-off quest a zone offers, with only the kills
+those quests ask for, takes a solo character from the zone's bottom level (or the level the zones before leave it at) to
+its top, and then somebody in the hub sends you on to a named person in the next zone. 507 quests: 173 written in
+world.js and 334 in `js/quest-lines.js` (the story and the epic legendary chains are separate, in js/story.js):
 
 | Type | What you do | Pays | XP |
 |---|---|---|---|
-| `kill` | kill N of a monster | gold | 2% of a level |
-| `collect` | bring N goods that a monster drops | gold + some goods back | 2% |
-| `deliver` | carry goods to an NPC in another zone (often across a border, which teaches trade routes) | gold | 1.5% |
-| `gather` | bring N herbs, ore or wood | gold | 1.5% |
-| `bounty` | kill a zone champion | double gold | 4% |
-| `shop_order` | stock and **sell N of a good in your own shop** | 1.4x gold | 1% |
+| `kill` | kill N of a monster | gold | 8% of a level; 5% to 15% in the zones' lines, more the higher the level |
+| `collect` | bring N goods that a monster drops | gold + some goods back | the same |
+| `deliver` | carry goods to an NPC in another zone (often across a border, which teaches trade routes), or to somebody else in the hub | gold | 7%, in the lines as `kill` |
+| `gather` | bring N herbs, ore or wood (never part of a line: it needs a profession) | gold | 7% |
+| `visit` | walk to a named place of the zone | some gold | 5% to 8% |
+| `talk` | the way on: speak to somebody in the next zone | some gold | 5% |
+| `bounty` | kill a zone champion | double gold | 14% |
+| `shop_order` | stock and **sell N of a good in your own shop** | 1.4x gold | 6% (none when repeatable, as they all are now) |
+
+- **Lines.** Every hub has two or more givers. A giver's line is a chain: the next quest opens when the one before it is
+  handed in (`prereqs`), and most open two levels below their own, so there is always something and never everything.
+  `js/quests.js` ZONE_LINE says which quests count.
+- **The way on** (`crumb`, ROADS_ON in js/quest-lines.js) is offered when the hub's line is done or you reach the zone's
+  top level, for as long as the next zone still has something to teach you. Several hubs offer a choice.
+- A good that a quest sent you to a monster for is what that monster drops first, until you have enough.
+- A new quest goes into js/quest-lines.js; then `node tools/gen-zone-quests.mjs` (into a **new** migration once
+  20261225170000 is applied) and `node --test tools/quest-lines.test.mjs tools/quest-db.test.mjs`.
+
+| Zone (`node tools/quest-sim.mjs`) | In at | Top | Out at | Of the XP needed | Quests | Kills | Quests' share of the XP |
+|---|---|---|---|---|---|---|---|
+| furrowfield | 1 | 5 | 5.3 | 119% | 10 | 47 | 26% |
+| millbrook_downs | 5 | 9 | 9.4 | 117% | 14 | 77 | 43% |
+| scarecrow_ridge | 9 | 12 | 12.1 | 106% | 12 | 64 | 51% |
+| gillshade_glen | 1 | 5 | 5.4 | 125% | 10 | 49 | 26% |
+| puffcap_thicket | 5 | 9 | 9.4 | 116% | 13 | 74 | 40% |
+| mycelmere_bog | 9 | 12 | 12.5 | 126% | 14 | 74 | 51% |
+| tinker_terraces | 1 | 5 | 5.4 | 124% | 10 | 49 | 26% |
+| slagstep_pass | 5 | 9 | 9.2 | 108% | 13 | 71 | 40% |
+| whistling_shafts | 9 | 12 | 12.5 | 123% | 13 | 77 | 50% |
+| foothill_lots | 16 | 21 | 21.1 | 103% | 21 | 153 | 60% |
+| tuskgrass_plains | 1 | 5 | 5.3 | 117% | 10 | 44 | 25% |
+| truffle_barrows | 5 | 9 | 9.2 | 111% | 13 | 74 | 40% |
+| thornback_mesa | 9 | 12 | 12.4 | 117% | 12 | 74 | 47% |
+| dewdrop_isle | 1 | 5 | 5.3 | 117% | 10 | 44 | 25% |
+| moonpetal_isle | 5 | 9 | 9.4 | 116% | 14 | 73 | 42% |
+| tidewick_reef | 9 | 12 | 12.6 | 127% | 13 | 77 | 49% |
+| middling_wood | 5 | 9 | 9.5 | 121% | 15 | 79 | 41% |
+| greying_fields | 12 | 14 | 14.4 | 127% | 11 | 64 | 58% |
+| the_tollroad | 12 | 15 | 15.3 | 113% | 14 | 77 | 57% |
+| haggler_flats | 12 | 16 | 16.4 | 116% | 17 | 114 | 55% |
+| wilted_orchard | 14 | 17 | 17.1 | 104% | 14 | 80 | 59% |
+| rimefrost_hollows | 15 | 19 | 19.5 | 115% | 19 | 124 | 61% |
+| icebox_steppe | 19 | 21 | 21.1 | 104% | 11 | 67 | 66% |
+| coldstore_peaks | 21 | 24 | 24.5 | 122% | 18 | 113 | 70% |
+| dustmarket_ruins | 16 | 19 | 19.1 | 103% | 14 | 90 | 60% |
+| markdown_mire | 17 | 21 | 21.3 | 110% | 18 | 134 | 60% |
+| ashen_outlet | 19 | 23 | 23.2 | 107% | 19 | 123 | 65% |
+| vanishing_quarter | 21 | 25 | 25.0 | 100% | 21 | 159 | 64% |
+| grimstock_crater | 23 | 25 | 25.0 | 100% | 13 | 94 | 69% |
+| the_endcap | 24 | 25 | 25.0 | 116% | 6 | 31 | 78% |
 
 - **Givers are your customers.** Every quest giver is a townsperson flagged `becomesCustomer`: finish their
   quest and they start shopping at your store.
@@ -455,7 +500,7 @@ in js/story.js):
 - Gold per quest: `(6 + 3L + L^2/4) x type multiplier` (x1.5 for dailies). A level-10 kill quest pays 61
   gold; a level-25 daily bounty pays 712.
 
-## XP: killing is the path
+## XP
 
 - `xpForKill(monsterLevel, playerLevel, { rank, groupSize, dungeon })`: a same-level normal kill is worth
   `10 + 5L`. Monsters above you give +10% per level (up to +40%); below you, -18% per level, and nothing at
@@ -467,44 +512,39 @@ in js/story.js):
 
 | Level | XP to next | XP per same-level kill | Kills to level | One-off quests | Quest XP on offer |
 |---|---|---|---|---|---|
-| 1 | 150 | 18 | 9 | 5 | 60 |
-| 2 | 280 | 24 | 12 | 5 | 110 |
-| 3 | 450 | 30 | 15 | 8 | 276 |
-| 4 | 690 | 36 | 20 | 5 | 275 |
-| 5 | 980 | 42 | 24 | 12 | 1231 |
-| 6 | 1320 | 48 | 28 | 7 | 714 |
-| 7 | 1710 | 54 | 32 | 9 | 1165 |
-| 8 | 2150 | 60 | 36 | 6 | 1032 |
-| 9 | 2640 | 66 | 40 | 10 | 2905 |
-| 10 | 3240 | 72 | 45 | 7 | 1781 |
-| 11 | 3900 | 78 | 50 | 6 | 1872 |
-| 12 | 4620 | 84 | 55 | 8 | 4345 |
-| 13 | 5400 | 90 | 60 | 4 | 1728 |
-| 14 | 6320 | 96 | 66 | 4 | 2403 |
-| 15 | 7310 | 102 | 72 | 4 | 2778 |
-| 16 | 8370 | 108 | 78 | 4 | 3182 |
-| 17 | 9500 | 114 | 84 | 6 | 5130 |
-| 18 | 10700 | 120 | 90 | 4 | 3424 |
-| 19 | 11970 | 126 | 95 | 5 | 6226 |
-| 20 | 13420 | 132 | 102 | 4 | 4296 |
-| 21 | 14950 | 138 | 109 | 5 | 8671 |
-| 22 | 16560 | 144 | 115 | 4 | 5300 |
-| 23 | 18250 | 150 | 122 | 5 | 8395 |
-| 24 | 20150 | 156 | 130 | 3 | 6045 |
+| 1 | 150 | 18 | 9 | 10 | 100 |
+| 2 | 280 | 24 | 12 | 10 | 180 |
+| 3 | 450 | 30 | 15 | 13 | 391 |
+| 4 | 690 | 36 | 20 | 15 | 625 |
+| 5 | 980 | 42 | 24 | 30 | 2385 |
+| 6 | 1320 | 48 | 28 | 20 | 2560 |
+| 7 | 1710 | 54 | 32 | 26 | 4174 |
+| 8 | 2150 | 60 | 36 | 21 | 4800 |
+| 9 | 2640 | 66 | 40 | 32 | 7075 |
+| 10 | 3240 | 72 | 45 | 17 | 6321 |
+| 11 | 3900 | 78 | 50 | 25 | 9984 |
+| 12 | 4620 | 84 | 55 | 24 | 11369 |
+| 13 | 5400 | 90 | 60 | 11 | 6264 |
+| 14 | 6320 | 96 | 66 | 16 | 10305 |
+| 15 | 7310 | 102 | 72 | 16 | 12944 |
+| 16 | 8370 | 108 | 78 | 15 | 12980 |
+| 17 | 9500 | 114 | 84 | 18 | 16340 |
+| 18 | 10700 | 120 | 90 | 20 | 23861 |
+| 19 | 11970 | 126 | 95 | 22 | 29815 |
+| 20 | 13420 | 132 | 102 | 17 | 25770 |
+| 21 | 14950 | 138 | 109 | 23 | 35288 |
+| 22 | 16560 | 144 | 115 | 13 | 25338 |
+| 23 | 18250 | 150 | 122 | 24 | 47821 |
+| 24 | 20150 | 156 | 130 | 27 | 67914 |
 
 **Kills to level, by band** (same-level normal kills, solo): levels 1-5: 93 kills; 6-10: 216; 11-15: 363;
 16-20: 536; 21-25: 569. About 1,780 kills from 1 to 25, roughly 15 hours at 30 s a kill, less in groups and
 dungeons. Total XP from 1 to 25: 165,030.
 
-**Quest XP share** (from `questXpShare()` and world-check):
-
-| | Quest XP | Share of 1-25 |
-|---|---|---|
-| Every one-off quest in the world (upper bound; nobody does them all) | 73,344 | 44% |
-| One race's path: its home quests + all neutral-zone quests + its js/story.js questlines | | about 34% (Brassborn 38%) |
-
-World quests pay a percent of the level the player is in (`QUEST_XP_PCT`), fading once outgrown (`QUEST_FADE`), so the
-table is for a player of the quest's own level. Before the 20% XP bonus. Killing is still about two thirds of the way.
+World quests pay a percent of the level the player is in (`QUEST_XP_PCT`, `lineXpPct`), fading once outgrown
+(`QUEST_FADE`). The last two columns count every zone, and nobody does every zone: what one path gives is in the table
+under Quests. From about a quarter of the XP in the first zones it grows to two thirds in the last, where ten kills are a
+smaller part of a level.
 
 ## Gathering and goods
 
