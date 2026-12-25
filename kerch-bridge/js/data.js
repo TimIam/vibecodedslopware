@@ -1,0 +1,200 @@
+// What is known about the damage, who says so, how sure anyone can be, and since when.
+// Axes used everywhere: x runs along the bridge, Kerch end negative, Taman end positive.
+// y is height above water. z is across: positive = southwest (Black Sea side), negative = northeast
+// (Azov side). The rail arch is centred on z = 0, the road bridge on z = -54. Units are metres.
+//
+// This file is a dated record. A day's picture is everything dated on or before it, so:
+//   * a new finding gets `from`, and changed facts go in `rev` under the day they changed;
+//   * a new source gets `on`, the day it was added here (before 24 Dec 2026: the day it was published);
+//   * nothing already dated in the past is rewritten. `node tools/kerch-check.mjs` fails if it is.
+// Daily routine: tools/kerch-daily.md
+
+// Every day the record was checked, oldest first. Days marked rebuilt were put together later from dated sources.
+export const DAYS = [
+  { d: "2026-11-17", rebuilt: 1 }, { d: "2026-11-19", rebuilt: 1 }, { d: "2026-11-25", rebuilt: 1 }, { d: "2026-12-15", rebuilt: 1 },
+  { d: "2026-12-18", rebuilt: 1 }, { d: "2026-12-19", rebuilt: 1 }, { d: "2026-12-20", rebuilt: 1 }, { d: "2026-12-21", rebuilt: 1 },
+  { d: "2026-12-22", rebuilt: 1 }, { d: "2026-12-23", rebuilt: 1 },
+  { d: "2026-12-24" },
+];
+
+export const CONF = {
+  seen: { name: "Visible in imagery", note: "Shows in satellite pictures and is described by more than one source." },
+  reported: { name: "Reported by analysts", note: "Described by open-source analysts from pictures. Not independently confirmed." },
+  inferred: { name: "Inferred here", note: "Not visible to anyone in public imagery. Drawn so the picture is complete." },
+};
+
+const S = {
+  ar273: { on: "2026-11-17", t: "Absolutely Reliable Source on the road span falling, 17 Nov", u: "https://t.me/absolutely_reliable/273" },
+  ar279: { on: "2026-11-19", t: "Absolutely Reliable Source, 19 Nov image by Dnipro Osint", u: "https://t.me/absolutely_reliable/279" },
+  twzNov: { on: "2026-11-19", t: "TWZ with Vantor imagery, 19 Nov", u: "https://www.twz.com/news-features/impacts-of-latest-neptune-missile-strike-on-kerch-bridge-seen-in-satellite-imagery" },
+  bi: { on: "2026-11-19", t: "Business Insider with Vantor imagery, 19 Nov", u: "https://www.yahoo.com/news/world/articles/satellite-images-show-damage-ukraine-161546120.html" },
+  ar300: { on: "2026-11-25", t: "Absolutely Reliable Source, clear image by Dnipro Osint, 25 Nov", u: "https://t.me/absolutely_reliable/300" },
+  krymr: { on: "2026-12-15", t: "Krym.Realii on salvaging the arch, 15 Dec", u: "https://ru.krymr.com/a/krym-kerchenskiy-most-nepod-yemnaya-arka-rossiya-remont/33920465.html" },
+  ar337: { on: "2026-12-18", t: "Absolutely Reliable Source, 18 Dec", u: "https://t.me/absolutely_reliable/337" },
+  twz18: { on: "2026-12-18", t: "TWZ on the 18 Dec strike", u: "https://www.twz.com/news-features/ukraine-makes-another-run-at-dropping-russias-kerch-bridge-rail-span" },
+  ar340: { on: "2026-12-19", t: "Absolutely Reliable Source, 19 Dec images", u: "https://t.me/absolutely_reliable/340" },
+  ar347: { on: "2026-12-20", t: "Absolutely Reliable Source, 20 Dec image", u: "https://t.me/absolutely_reliable/347" },
+  ar350: { on: "2026-12-20", t: "Absolutely Reliable Source, support before and after", u: "https://t.me/absolutely_reliable/350" },
+  marex: { on: "2026-12-20", t: "Maritime Executive, 20 Dec", u: "https://maritime-executive.com/article/this-could-be-curtains-for-the-kerch-bridge" },
+  mil: { on: "2026-12-20", t: "Militarnyi on the deformed arch, 20 Dec", u: "https://militarnyi.com/en/news/crimea-kerch-bridge-railway-arch-deformed-after-overnight-attack/" },
+  emp: { on: "2026-12-20", t: "Euromaidan Press on the bypass road, 20 Dec", u: "https://euromaidanpress.com/2026/12/20/russia-carves-a-road-out-of-the-kerch-bridges-rail-span-a-month-after-losing-the-road-arch-and-the-bridge-is-attacked-again/" },
+  ar351: { on: "2026-12-21", t: "Absolutely Reliable Source, marked-up image, 21 Dec", u: "https://t.me/absolutely_reliable/351" },
+  kb1: { on: "2026-12-21", t: "КіберБорошно damage model, 21 Dec", u: "https://t.me/kiber_boroshno/13878" },
+  mezha: { on: "2026-12-21", t: "Oboronka: the model's renders, 21 Dec", u: "https://oboronka.mezha.ua/osint-analitiki-vizualizuvali-udar-po-kerchenskomu-mostu-318476/" },
+  twzDec: { on: "2026-12-21", t: "TWZ with Vantor imagery, 21 Dec", u: "https://www.twz.com/news-features/ukraine-has-kamikaze-drones-with-warheads-designed-specifically-to-sever-the-kerch-bridge" },
+  ap: { on: "2026-12-21", t: "AP via PBS on trains restarting, 21 Dec", u: "https://www.pbs.org/newshour/world/rail-traffic-resumes-on-crimeas-kerch-bridge-a-day-after-ukrainian-attack-russian-official-says" },
+  kb2: { on: "2026-12-22", t: "КіберБорошно update on the missing rib heel, 22 Dec", u: "https://t.me/kiber_boroshno/13883" },
+  wind: { on: "2026-12-22", t: "Krymsky Veter photo of the repair, 22 Dec", u: "https://t.me/Crimeanwind/114724" },
+  oboz: { on: "2026-12-22", t: "OBOZ.UA on the 22 Dec photo", u: "https://war.obozrevatel.com/ukr/section-war/news-tymchasovo-zhyvyy-zyavylosya-svizhe-foto-kerchenskoho-mostu-z-vyrizanoyu-arkoyu-22-12-2026.html" },
+  unn: { on: "2026-12-23", t: "UNN on barges at the fallen arch, 23 Dec", u: "https://unn.ua/ru/news/okkupanti-vzyalis-za-raboti-vozle-razrushennoi-arki-krimskogo-mosta-i-prignali-tekhniku" },
+  focus: { on: "2026-12-23", t: "Focus.ua on the 23 Dec video", u: "https://focus.ua/voennye-novosti/779276-udar-po-krymskomu-mostu-rf-podognala-barzhi-k-ruinam-arki-video" },
+  windTrain: { on: "2026-12-24", t: "Krymsky Veter subscriber on a train crossing the arch, 21 Dec", u: "https://t.me/Crimeanwind/114695" },
+  minister: { on: "2026-12-24", t: "Komsomolskaya Pravda on the transport minister's visit, 23 Dec", u: "https://news.mail.ru/society/73578914/" },
+  cranes: { on: "2026-12-24", t: "PolitNavigator on the floating cranes a full repair needs, 23 Dec", u: "https://politnavigator.news/peremirie-na-chjornom-more-nuzhno-dlya-vosstanovleniya-mosta-trukhan.html" },
+};
+
+// Pictures. post: a public Telegram post, shown through Telegram's own embed. No post: the publisher's page is linked instead.
+// Never copy a picture into this repository; they belong to the people who published them.
+const P = {
+  nov19: { src: "ar279", post: "absolutely_reliable/279", taken: "19 Nov 2026", cap: "The whole arch section from above, with the road span gone." },
+  nov25: { src: "ar300", post: "absolutely_reliable/300", taken: "Published 25 Nov 2026", cap: "The clearest wide view. Kerch is to the right. Wreckage stands in the water beside both road supports." },
+  vantorNov: { src: "twzNov", taken: "19 Nov 2026", cap: "Vantor's satellite image of the rail track and the missing road span." },
+  vantorBI: { src: "bi", taken: "19 Nov 2026", cap: "Vantor's satellite images of the road gap." },
+  taman18: { src: "ar337", post: "absolutely_reliable/337", taken: "18 Dec 2026", cap: "Close view of the Taman arch base. The outline marks the broken ties." },
+  kerch19: { src: "ar340", post: "absolutely_reliable/341", taken: "19 Dec 2026", cap: "The whole rail arch. Green marks the earlier hit at the Kerch end, red the 18 December hit at the Taman end." },
+  taman19: { src: "ar340", post: "absolutely_reliable/342", taken: "19 Dec 2026", cap: "Close view of the Taman arch base, with the 18 December damage outlined in red." },
+  bypassK: { src: "ar340", post: "absolutely_reliable/343", taken: "19 Dec 2026", cap: "Kerch side. Green marks the earlier hit on the track and arch base. Purple marks the slab linking the road to the lifted track." },
+  bypassT: { src: "ar340", post: "absolutely_reliable/344", taken: "19 Dec 2026", cap: "Taman side. Purple marks the slab linking road and rail, with construction vehicles queued on the road bridge." },
+  wide20: { src: "ar347", post: "absolutely_reliable/347", taken: "20 Dec 2026", cap: "Kerch end through a gap in the cloud, with the fallen road arch's frame in the water." },
+  close20: { src: "ar347", post: "absolutely_reliable/348", taken: "20 Dec 2026", cap: "Kerch arch base enlarged. The large outline marks where the ties between the ribs are broken." },
+  marked21: { src: "ar351", post: "absolutely_reliable/351", taken: "Published 21 Dec 2026", cap: "The whole rail arch through haze, Kerch to the right. Blue boxes mark the damage. The inset shows the arch before." },
+  vantorDec: { src: "twzDec", taken: "Published 21 Dec 2026", cap: "Vantor's satellite images of the arch section after the December strikes." },
+};
+
+// p: where the number sits. cam/look: where the drone parks to inspect it. pics: only for findings that are `seen`.
+const LOG = [
+  { id: 1, from: "2026-12-22", group: "Rail arch, Kerch end", title: "Heel of the southwest rib is gone", conf: "reported", when: "Reported 22 Dec",
+    p: [-105, 43, 9], cam: [-133, 57, 39], look: [-101, 41, 6], views: "LTE",
+    text: "The lowest stretch of the main rib, where it meets the support, is missing. A hazy photo of the repair shows a gap there. Krymsky Veter says crews cut the damaged piece out.",
+    limit: "No length has been published. The 17 m gap here is scaled from that one photo, so allow several metres either way.", src: "kb2 wind oboz" },
+  { id: 2, from: "2026-12-21", group: "Rail arch, Kerch end", title: "Hole about 3 × 4 m in the support crossbeam", conf: "reported", when: "20 Dec",
+    p: [-115.5, 31.5, 15.4], cam: [-130, 34, 40], look: [-115, 31, 12], views: "LE",
+    text: "A through-hole in the outer end of the crossbeam, the heavy beam that passes the arch's load down to the support columns.",
+    limit: "Size and shape are the analysts' estimate. Another channel marks the struck column on the other side, facing the road bridge.", src: "kb1 mezha ar350" },
+  { id: 3, from: "2026-12-21", group: "Rail arch, Kerch end", title: "Second hole, about 1.5 × 1.5 m", conf: "reported", when: "20 Dec",
+    p: [-120, 32, 11.5], cam: [-145, 37, 29], look: [-117, 31.5, 10], views: "TE",
+    text: "A smaller through-hole in the same crossbeam, on the face toward Kerch.",
+    limit: "Size and shape are the analysts' estimate.", src: "kb1 mezha" },
+  { id: 4, from: "2026-12-20", group: "Rail arch, Kerch end", title: "Support blackened, base peppered by fragments", conf: "reported", when: "20 Dec",
+    p: [-112, 14, -8], cam: [-77, 21, -31], look: [-114, 14, -6], views: "RE",
+    text: "Before-and-after satellite crops show the support darkened, with black specks across the concrete at its base.",
+    limit: "The crop is hazy and low resolution. How deep the damage goes is unknown.", src: "ar350" },
+  { id: 5, from: "2026-12-21", group: "Rail arch, Kerch end", title: "Portal bracing torn apart", conf: "seen", when: "20 Dec",
+    p: [-98, 50, -4], cam: [-140, 63, -8], look: [-99, 46, 0], views: "RTE",
+    text: "The first cross-members tying the two ribs together above the tracks are ripped and bent. They keep the ribs from moving sideways.",
+    limit: "The break is clear in several images. The exact shape of the torn steel is approximate.", src: "ar347 ar351 kb1 mezha", pics: "close20 marked21" },
+  { id: 6, from: "2026-12-20", group: "Rail arch, Kerch end", title: "Arch deformed at this end", conf: "reported", when: "20 Dec",
+    p: [-82, 60, 8], cam: [-118, 78, 58], look: [-84, 50, 0], views: "L",
+    text: "Satellite images show the arch end blackened. Analysts and Maritime Executive also call it deformed.",
+    limit: "Nobody has published a measured displacement, so the remaining ribs are drawn at their design shape. The zone is flagged, not bent.", src: "ar347 marex mil" },
+  { id: 7, from: "2026-12-21", group: "Rail arch, Kerch end", title: "Inspection walkway destroyed", conf: "reported", when: "20 Dec",
+    p: [-94, 53, -10], cam: [-107, 66, -31], look: [-95, 50, -7], views: "RT",
+    text: "Handrails, brackets and decking on the arch's inspection walkway are wrecked.",
+    limit: "Shape approximate.", src: "kb1 mezha" },
+  { id: 8, from: "2026-11-19", group: "Rail arch, Kerch end", title: "Rails, sleepers and ballast damaged", conf: "seen", when: "Imaged 19 Nov",
+    p: [-122, 37.5, 0], cam: [-148, 57, 22], look: [-118, 37, 0], views: "T",
+    text: "The track where the arch meets the approach was burned in the November strikes. Vantor's image also shows two or three impact points further along this approach.",
+    limit: "Vantor's image shows damage on only one of the two tracks. Track is quick to repair.", src: "kb1 twzNov ar340", pics: "bypassK kerch19 vantorNov",
+    rev: { "2026-12-21": { when: "17 Nov to 20 Dec", text: "The track where the arch meets the approach was burned in November and hit again in December. Vantor's November image also shows two or three impact points further along this approach.", limit: "Track is quick to repair, so its condition may already have changed." } } },
+  { id: 9, from: "2026-12-21", group: "Rail arch, middle", title: "Cross-member torn between the ribs", conf: "reported", when: "20 Dec",
+    p: [17.9, 80, 0], cam: [-6, 97, 24], look: [18, 77, 0], views: "T",
+    text: "One of the struts joining the ribs in the central part of the arch is broken through.",
+    limit: "Analysts say only 'central part'. This strut was picked because it is next to a marked hit.", src: "kb1 ar351 mezha" },
+  { id: 10, from: "2026-12-20", group: "Rail arch, middle", title: "Hit marks on deck and hangers", conf: "reported", when: "20 Dec",
+    p: [18.5, 44, -8], cam: [32, 58, -40], look: [15, 44, -4], views: "RT",
+    text: "Damage to the deck and to the steel that hangs it from the arch is described near the middle of the span.",
+    limit: "Cloud covers much of the image. Positions are approximate and which hangers are hit cannot be made out.", src: "ar351 ar347 mil",
+    rev: { "2026-12-21": { text: "Three marked hits between the arch ends: about 95 m from the Taman support, and about 80 m and 42 m from the Kerch support. Damage to the deck and to the steel that hangs it from the arch is described.", limit: "Positions are scaled from the marked-up image, to within about 8 m. Which hangers are hit cannot be made out." } } },
+  { id: 11, from: "2026-12-18", group: "Rail arch, Taman end", title: "Arch-base bracing broken", conf: "seen", when: "18 Dec",
+    p: [98, 49, 0], cam: [134, 63, 24], look: [97, 46, 0], views: "LTR",
+    text: "The ties joining the two ribs at the Taman end are broken inside the area analysts outlined.",
+    limit: "Seen through haze. TWZ could not verify the image.", src: "ar351 kb1 ar337 ar340", pics: "taman18 taman19 marked21",
+    rev: { "2026-12-21": { when: "18 to 20 Dec", text: "At least one tie between the ribs is broken at this end too. Two hit marks sit on the arch base, one on each rib side.", limit: "Seen through haze. There may be more damage than is drawn." } } },
+  { id: 12, from: "2026-12-18", group: "Rail arch, Taman end", title: "More than 100 m of track damaged", conf: "reported", when: "18 Dec",
+    p: [128, 37.5, 0], cam: [160, 57, 28], look: [122, 37, 0], views: "LT",
+    text: "Reported after the 18 December strike along with damage to the arch. Trains were running again that afternoon, according to Russia's transport ministry.",
+    limit: "The exact stretch was not given. Some of it has probably been repaired.", src: "ar337 ar340 twz18" },
+  { id: 13, from: "2026-11-17", group: "Road span", title: "Road arch and its deck are in the water", conf: "reported", when: "Fell 17 Nov",
+    p: [0, 3, -54], cam: [-22, 76, -148], look: [0, 6, -48], views: "RTE",
+    text: "The road arch and the span under it are reported down in the water after two nights of strikes.",
+    limit: "No satellite image had been published yet, so the length lost was not known.", src: "bi twzNov krymr ar273 ar279 ar300", pics: "nov25 nov19 vantorNov vantorBI",
+    rev: {
+      "2026-11-19": { conf: "seen", text: "The arch and the span under it came down after two nights of strikes. Vantor measured about 225 m of bridge gone. The debris lies across the shipping channel.", limit: "Some reports say 270 m, which is roughly the distance between supports." },
+      "2026-12-15": { text: "The arch and the span under it came down after two nights of strikes. Vantor measured about 225 m of bridge gone. The steel weighed more than 5,000 t and lies across the shipping channel." } } },
+  { id: 14, from: "2026-11-25", group: "Road span", title: "Kerch-side wreck: arch base and a deck slab", conf: "seen", when: "Imaged 25 Nov",
+    p: [-84, 8, -50], cam: [-46, 34, -100], look: [-90, 4, -51], views: "RTE",
+    text: "The feet of both ribs and the strut between them stand clear of the water beside the road support, with a slab of roadway inside the frame.",
+    limit: "The outline comes from imagery. Heights above water are estimated.", src: "twzDec ar351 ar300 ar347", pics: "nov25 wide20 marked21 vantorDec",
+    rev: { "2026-12-21": { when: "Imaged 20 and 21 Dec", text: "The feet of both ribs and the strut between them stand clear of the water beside the road support. A tilted slab of roadway, lane lines still visible, lies inside the frame." } } },
+  { id: 15, from: "2026-11-25", group: "Road span", title: "Taman-side wreck: twisted arch base", conf: "seen", when: "Imaged 25 Nov",
+    p: [86, 6, -58], cam: [46, 32, -106], look: [94, 2, -56], views: "RT",
+    text: "A twisted frame of arch steel stands in the water beside the road support at the other end.",
+    limit: "The outline comes from imagery. Heights above water are estimated.", src: "twzDec ar351 ar300", pics: "nov25 marked21 vantorDec",
+    rev: { "2026-12-21": { when: "Imaged 20 and 21 Dec", text: "A matching frame at the other end. Its outer rib lies almost flat at the waterline." } } },
+  { id: 16, from: "2026-11-19", group: "Road span", title: "The rest of the span, underwater", conf: "inferred", when: "No public survey",
+    p: [12, -3, -56], cam: [12, 66, -118], look: [8, -4, -56], views: "RT",
+    text: "The middle of the arch and roadway cannot be seen from above, so it must have broken up or folded to lie hidden.",
+    limit: "How the pieces lie is a guess. Turn off the water to see it.", src: "krymr twzNov",
+    rev: { "2026-12-15": { text: "The middle of the arch and roadway cannot be seen from above. The water is 3 to 9 m deep here, depending on the source, so it must have broken up or folded to lie hidden." } } },
+  { id: 17, from: "2026-12-22", group: "Repair work", kind: "work", title: "Temporary steel towers at the Kerch end", conf: "reported", when: "Photographed by 22 Dec",
+    p: [-93, 27, 16], cam: [-58, 35, 56], look: [-96, 29, 9], views: "LTE",
+    text: "Lattice steelwork stands beside the missing rib heel, with more supports built under the span.",
+    limit: "Known from one photo and one channel. TWZ could not verify it. Tower position and form are simplified.", src: "wind oboz twzDec unn focus",
+    rev: { "2026-12-23": { text: "Lattice steelwork stands beside the missing rib heel, with more supports built under the span. A tug and barges were also seen beside the bridge on 23 December." } } },
+  { id: 18, from: "2026-12-19", group: "Repair work", kind: "work", title: "One rail track removed for a bypass road", conf: "seen", when: "Imaged 19 Dec",
+    p: [253, 38, -23], cam: [196, 88, -92], look: [240, 36, -22], views: "",
+    text: "About 500 m of one track was lifted to make a road lane through the rail arch. Slabs about 140 m beyond each end link it to the road bridge.",
+    limit: "Which track was lifted is assumed to be the one nearer the road.", src: "emp ar340", pics: "bypassK bypassT",
+    rev: { "2026-12-20": { when: "Imaged 17 to 20 Dec", limit: "Whether any vehicle can use it after 20 December is unknown. Which track was lifted is assumed to be the one nearer the road." } } },
+];
+
+// Each line holds until a later one with the same name replaces it.
+const STATUS_LOG = [
+  ["2026-11-17", "Road", "Cut since 17 November"],
+  ["2026-11-17", "Shipping channel", "Obstructed by the fallen span"],
+  ["2026-11-19", "Rail arch", "Standing. Track hit near the Kerch end."],
+  ["2026-11-19", "Trains", "Running on one of the two tracks, according to reports"],
+  ["2026-12-18", "Rail arch", "Standing, damaged at the Taman end"],
+  ["2026-12-18", "Trains", "Halted by the strike, then running again that afternoon according to Russia's transport ministry"],
+  ["2026-12-19", "Rail arch", "Standing, with damage visible at both ends"],
+  ["2026-12-19", "Trains", "Running, apparently with light loads"],
+  ["2026-12-20", "Rail arch", "Standing. Kerch end described as heavily deformed."],
+  ["2026-12-20", "Trains", "Suspended after the overnight strike"],
+  ["2026-12-21", "Rail arch", "Standing, damaged at both ends and in the middle"],
+  ["2026-12-21", "Trains", "Disputed. Crimea's Russian-installed head says suburban trains restarted on 21 December. Ukraine's General Staff calls the line unfit for transport. Long-distance trains stop short."],
+  ["2026-12-23", "Shipping channel", "Obstructed by the fallen span. A tug and barges were seen beside the wreck on 23 December. What they are doing is not known."],
+  ["2026-12-24", "Trains", "Disputed. Russian officials say suburban trains have run since 21 December. A Krymsky Veter subscriber says one slowed to 3 to 4 km/h at the arch. Ukraine's General Staff called the line unfit for transport. Long-distance trains stop short until repairs are done, with no date given."],
+  ["2026-12-24", "Repairs", "Russia's transport minister, who visited the bridge, says crews work around the clock. A retired Russian defence ministry colonel said on state TV that a full repair needs a truce and a special floating crane, and that Russia has only three or four."],
+];
+
+// ---------- the record as it stood on one day ----------
+export const LATEST = DAYS[DAYS.length - 1].d;
+export let DAY = "", FINDINGS = [], STATUS = [], NEW = { sources: [], findings: [], changed: [] };
+export const since = (day) => DAY >= day;                              // for shapes that change on a date
+export const has = (id) => FINDINGS.some((f) => f.id === id);          // for shapes that belong to a finding
+export const newSources = (day) => { const i = DAYS.findIndex((x) => x.d === day), prev = DAYS[i - 1]?.d || ""; return Object.values(S).filter((s) => s.on <= day && s.on > prev); };
+export function setDay(day) {
+  DAY = day;
+  const i = DAYS.findIndex((x) => x.d === day), prev = DAYS[i - 1]?.d || "", list = (t) => t.split(" ").filter(Boolean);
+  FINDINGS = LOG.filter((f) => f.from <= day && !(f.until && f.until <= day)).map(({ rev = {}, from, until, src, pics = "", ...f }) => {
+    const o = { ...f, src, pics }; for (const d of Object.keys(rev).sort()) if (d <= day) Object.assign(o, rev[d]);
+    o.src = list(o.src).map((k) => S[k]).filter((s) => s.on <= day);
+    o.pics = list(o.pics).map((k) => ({ ...P[k], ...{ link: P[k].post ? `https://t.me/${P[k].post}?single` : S[P[k].src].u, from: S[P[k].src].t, on: S[P[k].src].on } })).filter((q) => q.on <= day);
+    return o;
+  });
+  const st = new Map(); for (const [d, k, v] of STATUS_LOG) if (d <= day) st.set(k, v); STATUS = [...st];
+  const fresh = (f) => f.from <= day && f.from > prev, moved = (f) => !fresh(f) && Object.keys(f.rev || {}).some((d) => d <= day && d > prev);
+  NEW = { sources: newSources(day), findings: LOG.filter(fresh).map((f) => f.id), changed: LOG.filter(moved).map((f) => f.id) };
+}
+setDay(LATEST);
+export const RAW = { S, P, LOG, STATUS_LOG };

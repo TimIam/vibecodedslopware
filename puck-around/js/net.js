@@ -43,7 +43,7 @@ export async function openRoom(code, name, pub) {
   const cbs = {};
   const on = (k, f) => { (cbs[k] || (cbs[k] = [])).push(f); };
   const emit = (k, ...a) => { for (const f of cbs[k] || []) { try { f(...a); } catch (e) { console.error(e); } } };
-  const members = new Map(), links = new Map(), relayAt = {};
+  const members = new Map(), links = new Map(), retried = new Set(), relayAt = {};
   let hostId = null, left = false, tracked = false;
 
   const send = (k, d, to) => { if (!left) ch.send({ type: 'broadcast', event: 'm', payload: { k, f: me, to, d } }).catch(() => {}); };
@@ -53,17 +53,19 @@ export async function openRoom(code, name, pub) {
   const fast = (k, d, to) => { if (!direct(to, JSON.stringify({ k, d }))) relay(k + to, 66, k, d, to); };
   const fastAll = (k, d) => {
     const str = JSON.stringify({ k, d });
-    let need = false;
-    for (const id of members.keys()) if (id !== me && !direct(id, str)) need = true;
-    if (need) relay(k, 85, k, d);
+    const need = [];
+    for (const id of members.keys()) if (id !== me && !direct(id, str)) need.push(id);
+    if (need.length === 1) relay(k, 85, k, d, need[0]);
+    else if (need.length > 1) relay(k, 85, k, d);
   };
 
-  function handle(m) {
+  function handle(m, fromDirect = false) {
     if (!m || typeof m.k !== 'string' || (m.to && m.to !== me)) return;
     if (m.k === 'rtc') return onRtc(m.f, m.d);
+    if (!fromDirect && (m.k === 'sn' || m.k === 'in') && links.get(m.f)?.open) return;
     emit('msg', m.k, m.d, m.f);
   }
-  ch.on('broadcast', { event: 'm' }, ({ payload }) => handle(payload));
+  ch.on('broadcast', { event: 'm' }, ({ payload }) => handle(payload, false));
 
   // ---- direct lines: every guest calls the host
   function closeLink(id) {
@@ -86,7 +88,7 @@ export async function openRoom(code, name, pub) {
       l.dc = dc;
       dc.onopen = () => { l.open = true; clearTimeout(l.timer); emit('link', id, true); };
       dc.onclose = () => { if (l.open) { l.open = false; emit('link', id, false); } };
-      dc.onmessage = e => { try { const m = JSON.parse(e.data); m.f = id; m.to = me; handle(m); } catch (err) {} };
+      dc.onmessage = e => { try { const m = JSON.parse(e.data); m.f = id; m.to = me; handle(m, true); } catch (err) {} };
     };
     pc.onconnectionstatechange = () => {
       if (pc.connectionState !== 'failed' || links.get(id) !== l) return;
@@ -99,7 +101,7 @@ export async function openRoom(code, name, pub) {
       await pc.setLocalDescription(offer);
       send('rtc', { sdp: pc.localDescription.toJSON() }, id);
       // no answer or no route: try once more from scratch, then leave it to the relay
-      l.timer = setTimeout(() => { if (!l.open && links.get(id) === l) { closeLink(id); if (!left && hostId === id && members.has(id) && !makeLink.retried) { makeLink.retried = true; makeLink(id, true); } } }, 12000);
+      l.timer = setTimeout(() => { if (!l.open && links.get(id) === l) { closeLink(id); if (!left && hostId === id && members.has(id) && !retried.has(id)) { retried.add(id); makeLink(id, true); } } }, 12000);
     } else pc.ondatachannel = e => wire(e.channel);
     return l;
   }
@@ -136,7 +138,7 @@ export async function openRoom(code, name, pub) {
     }
     if (!tracked || !members.has(me)) return;      // not on the roll ourselves yet
     const first = [...members.values()].sort((a, b) => a.jt - b.jt || (a.id < b.id ? -1 : 1))[0];
-    if (first.id !== hostId) { hostId = first.id; for (const id of [...links.keys()]) closeLink(id); emit('host', hostId); }
+    if (first.id !== hostId) { hostId = first.id; retried.clear(); for (const id of [...links.keys()]) closeLink(id); emit('host', hostId); }
     for (const id of [...links.keys()]) if (!members.has(id)) closeLink(id);
     if (hostId !== me && !links.has(hostId)) makeLink(hostId, true).catch(e => { console.warn('direct link', e); closeLink(hostId); });
     emit('members');

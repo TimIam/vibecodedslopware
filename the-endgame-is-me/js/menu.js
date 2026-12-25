@@ -33,13 +33,13 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
 
   function hint(go) {
     const info = saves.info();
-    if (go === 'style' && graphics) return 'Choose pixel art or one of eight 3D looks.';
+    if (go === 'style' && graphics) return 'Choose pixel art or one of nine 3D looks.';
     if (armed === go) return 'This replaces your save. Press again to go ahead.';
     if (go === 'new') return 'Start a new shift. The rocks are waiting.';
     if (go === 'continue') return info ? `Level ${info.level}, ${fmt(info.score)} points${info.ng ? `, New Game +${info.ng > 1 ? info.ng : ''}` : ''}.` : 'Nothing saved yet.';
     if (go === 'plus') return 'Every ability you own, back at the rocks. The heroes have been practising.';
     if (go === 'quit') return 'Back to the desktop. Your save stays where it is.';
-    if (go === 'mode') return window.slopDesktop?.is3d ? 'The original pixels. Same game, same save.' : 'The Remastered add-on: the whole game in 3D. Same game, same save.';
+    if (go === 'mode') return window.slopDesktop?.is3d ? 'The original pixels. Same game, same save.' : 'Return to 3D with the same save.';
     if (go === 'controls') return 'What goes on which key and button, sound, music and the rest.';
     return 'Your name, your colour, and which horns.';
   }
@@ -263,7 +263,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
   // on, so the very press that opened it is not taken as the answer)
   let capture = null;
   const ACT = { space: 'Roar / shake', up: 'Walk up', down: 'Walk down', left: 'Walk left', right: 'Walk right', pause: 'Pause' };
-  const slotTitle = i => `Slot ${i + 1}<small>${slots()[i] || 'empty'}</small>`;
+  const slotTitle = i => i === 0 ? 'Swipe<small>Locked</small>' : `Slot ${i + 1}<small>${slots()[i] || 'empty'}</small>`;
   function drawControls() {
     if (panel !== 'controls') return;
     const keep = nav.keyOf(document.activeElement);
@@ -271,6 +271,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     $('padStatus').textContent = gp ? `Found ${gp.id.replace(/\s*\(.*$/, '').slice(0, 32) || 'a controller'}.` : 'No controller yet. Press a button on one.';
     $('padStatus').textContent += ' Keyboard, mouse and controller all work at once.';
     const row = (kind, a, label, val) => {
+      if (a === 'slot0') return `<button type="button" class="setRow bind" disabled><span class="lbl">${label}</span><span class="val">${val}</span></button>`;
       const wait = capture?.kind === kind && capture.action === a;
       return `<button type="button" class="setRow bind ${wait ? 'wait' : ''}" data-bind="${kind}:${a}"><span class="lbl">${label}</span><span class="val">${wait ? (kind === 'kb' ? 'Press a key' : 'Press a button') : val}</span></button>`;
     };
@@ -409,6 +410,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
     if (capture) {   // binding: the next key is the answer, Esc gives up
       e.preventDefault();
       if (e.code === 'Escape') endCapture(false);
+      else if (capture.kind === 'kb' && e.code === controls.kb.slot0) notice('J is locked to Swipe. Choose another key.');
       else if (capture.kind === 'kb' && !e.repeat && bindKey(capture.action, e.code)) endCapture(true);
       return true;
     }
@@ -452,6 +454,7 @@ export function createMenu({ audio, title, actions, saves, appearance, clearBest
       if (controls.gamepad.frame <= capture.frame) return true;
       for (let i = 0; i < 17; i++) if (hit(i)) {
         if (i === PAD_SELECT || i === 16) endCapture(false);
+        else if (i === controls.pad.slot0) notice('LT is locked to Swipe. Choose another button.');
         else if (bindPad(capture.action, i)) endCapture(true);
         return true;
       }

@@ -7,6 +7,7 @@
 }
 #playControls[hidden],#playControls.touch .keyGuide,#playControls:not(.touch) .touchGuide {display:none}
 html[data-style=dust] #playControls {--key:#abff92;--glass:#06190edb;--edge:#9ef18575}
+html[data-style=brass] #playControls {--key:#ffcd78;--glass:#22130ddb;--edge:#c98d45}
 html[data-style=sugar] #playControls {--key:#ffdbfa;--glass:#402063db;--edge:#ff99d5}
 html[data-style=storm] #playControls {--key:#87ebff;--glass:#092043db;--edge:#ecc97a}
 html[data-style=choir] #playControls {--key:#d4ff84;--glass:#171a13de;--edge:#b59a6f}
@@ -24,10 +25,7 @@ html[data-style=storybook] #playControls {--glass:#211a12d9}
   padding:.21em .5em; background:#ffffff0a; border:1px solid var(--edge);
   border-bottom-width:2px; border-radius:.33em;
 }
-#playControls.jumping [data-action=hop] {color:var(--key)}
-#playControls.walking [data-action=walk] kbd,
-#playControls.jumping [data-action=hop] kbd,
-#playControls.jumping button[data-action=hop] {background:var(--key);color:var(--glass);text-shadow:none}
+#playControls.walking [data-action=walk] kbd {background:var(--key);color:var(--glass);text-shadow:none}
 #playControls .walkPad,#playControls button {
   pointer-events:auto; touch-action:none; user-select:none;
   box-sizing:border-box; border:1px solid var(--edge); background:var(--glass);
@@ -54,7 +52,6 @@ html[data-style=storybook] #playControls {--glass:#211a12d9}
   font:700 1.06em system-ui,sans-serif; text-transform:uppercase;
 }
 #playControls button svg {width:1.8em;height:1.8em;stroke:currentColor;stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#playControls button[data-action=hop] {grid-column:span 2;gap:.35em;font-size:1.35em;letter-spacing:.06em}
 #playControls button:active {background:var(--key);color:var(--glass)}
 @media(max-width:600px),(max-height:410px){
   #playControls .keyGuide {gap:.21em;padding:.45em .55em}
@@ -69,6 +66,6 @@ html[data-style=storybook] #playControls {--glass:#211a12d9}
     height:clamp(92px,26vw,150px); font-size:clamp(12px,3vw,17px);
   }
   #playControls .walkPad {width:auto;height:100%;bottom:0}
-  #playControls .actions3d {width:clamp(108px,30vw,164px);bottom:0;height:100%;grid-template-rows:1fr 1fr}
+  #playControls .actions3d {width:clamp(108px,30vw,164px);bottom:0;height:100%;grid-template:1fr 1fr / 1fr}
   #playControls button {height:100%}
 }

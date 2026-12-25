@@ -1,0 +1,29 @@
+/* Base layout. The UI module owns everything inside #ui (css/ui.css). */
+@import url('./css/ui.css');
+html,body{margin:0;height:100%;overflow:hidden;background:#04141f;color:#fff;font:15px/1.4 system-ui,"Segoe UI",sans-serif}
+/* clip, not hidden: the hidden catch card waits a little below the edge, and a focus or scrollIntoView must not be able
+   to scroll the whole game view up to meet it */
+#game{position:absolute;inset:52px 0 0;overflow:hidden;overflow:clip;user-select:none;touch-action:none}
+#view{display:block;width:100%;height:100%}
+#ui{position:absolute;inset:0;pointer-events:none}
+#boot{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;background:radial-gradient(#0b3a52,#04141f);z-index:50;transition:opacity .6s}
+#boot b{font:700 34px Georgia,serif}#boot span{opacity:.7}
+#boot.done{opacity:0;pointer-events:none}
+:fullscreen #game{inset:0}
+
+/* the title card shown while the game loads (js/boot-title.js): laid out like #ui .title so the hand-over is quiet */
+#boot.title-card{display:block;background:radial-gradient(120% 100% at 72% 42%,#12536e,#04141f 75%)}
+#boot .boot-col{position:absolute;left:clamp(20px,6vw,120px);top:0;bottom:0;width:min(38rem,88%);display:flex;flex-direction:column;justify-content:center;align-items:flex-start;font:500 1rem/1.35 Barlow,system-ui,sans-serif;color:var(--foam)}
+#boot .boot-logo{width:100%}
+#boot .boot-logo .logo{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 2px 14px #0217)}
+#boot p{font-size:1.22rem;margin:1.3rem 0 1.9rem 1.1rem;max-width:32rem}
+#boot button{font:inherit;color:inherit;background:none;border:0;margin-left:.2rem;padding:.42rem .9rem;border-radius:6px;text-align:left;cursor:pointer}
+#boot button b{display:block;font:700 2.5rem/1.1 var(--head);color:var(--float)}
+#boot button small{font-size:1rem;opacity:.85}
+#boot button:disabled{cursor:progress}
+#boot .boot-col span{margin:1.8rem 0 8px 1.1rem}
+#boot.title-card .boot-bar{margin-left:1.1rem;margin-bottom:24px}
+@media (max-width:760px){ /* the same split as the real title on a phone: lettering high, menu low */
+  #boot .boot-col{left:20px;width:calc(100% - 40px);justify-content:flex-start;padding:9vh 0 24px}
+  #boot button{margin-top:auto}
+}

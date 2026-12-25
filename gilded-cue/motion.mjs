@@ -24,7 +24,7 @@ export function motion(){
   time=Math.min(latest.now,Math.max(time+dt*1000,latest.now-180,frames[0].now))
   while(frames.length>1&&frames[1].now<=time)frames.shift()
   const [a,b]=frames
-  if(!b)return latest
+  if(!b||b.now<=a.now)return latest
   const t=(time-a.now)/(b.now-a.now)
   const mix=(x,y)=>x+(y-x)*t
   const players=latest.players.map(p=>{

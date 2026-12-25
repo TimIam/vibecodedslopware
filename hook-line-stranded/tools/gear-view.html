@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Gear view</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#333}canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="c"></canvas>
+<script type="importmap">{ "imports": { "three": "../vendor/three/build/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<script type="module">
+// Studio for rods, reels, hands, lures.  ?view=fp&rod=carbon&reel=baitcaster[&bend=.6&dir=.5&t=1]  ?view=reel&reel=titan&a=40&e=20
+// ?view=rods  ?view=rod&rod=ID  ?view=lures  ?view=lure&id=jig  ?view=icons  ?view=hand&pose=0
+window.__ready = false;
+import * as THREE from 'three';
+const q = new URLSearchParams(location.search), g = (k, d) => q.get(k) ?? d, n = (k, d) => +(q.get(k) ?? d);
+const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(innerWidth, innerHeight, false);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = n('exp', 0.9);
+const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(n('fov', 62), innerWidth / innerHeight, 0.02, 100); cam.layers.enable(1);
+{ // outdoor light: a sky gradient with a sun and a sea, as an environment
+  const e = new THREE.Scene(), m = new THREE.ShaderMaterial({ side: 1, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 d;void main(){vec3 v=normalize(d);float h=v.y;vec3 c=mix(vec3(.75,.86,.95),vec3(.13,.34,.75),pow(clamp(h,0.,1.),.55))*1.2;float cl=smoothstep(.15,.6,sin(v.x*7.+sin(v.z*5.))*.5+sin(v.z*9.+v.x*3.)*.4)*smoothstep(.05,.3,h);c=mix(c,vec3(1.6),cl*.7);if(h<0.)c=mix(vec3(.35,.55,.6),vec3(.42,.36,.25),smoothstep(-.1,-.5,h));c+=vec3(30.,26.,20.)*smoothstep(.992,.998,dot(v,normalize(vec3(-.45,.75,-.25))));gl_FragColor=vec4(c,1.);}` });
+  e.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), m)); const p = new THREE.PMREMGenerator(r); s.environment = p.fromScene(e, 0.01).texture; s.environmentIntensity = 0.75; s.background = s.environment; s.backgroundBlurriness = 0.35; }
+const sun = new THREE.DirectionalLight(0xfff0d8, 3.2); sun.position.set(-4.5, 7.5, -2.5); s.add(sun); if (q.has('back')) sun.position.set(4, 5, -6);
+const G = await import('../js/fishing/gearModels.js'), D = await import('../js/data/gear.js');
+const put = (o, x, y, z, rx = 0, ry = 0, rz = 0) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); s.add(o); return o; };
+const orbit = (R, t = [0, 0, 0]) => { const a = n('a', 35) * Math.PI / 180, e = n('e', 22) * Math.PI / 180; cam.position.set(t[0] + R * Math.sin(a) * Math.cos(e), t[1] + R * Math.sin(e), t[2] + R * Math.cos(a) * Math.cos(e)); cam.lookAt(...t); };
+const view = g('view', 'fp'); let up = () => {};
+const run = (rod) => { const dt = 1 / 60, N = n('t', 0.6) * 60; rod.setBend(n('bend', 0), n('dir', 0)); rod.spinReel(n('spin', 0)); for (let i = 0; i < N; i++) rod.update(dt, i * dt); };
+if (view === 'fp') { const o = G.createRod(g('rod', 'carbon'), g('reel', 'baitcaster')); put(o.object, n('x', 0.3), n('y', -0.38), n('z', -0.5), n('rx', 0.42), n('ry', 0.16), n('rz', 0)); cam.position.set(0, 0, 0); run(o); window.__rod = o; }
+if (view === 'rods') { D.RODS.forEach((d, i) => { const o = G.createRod(d.id, d.id === 'driftwood' ? 'handline' : D.REELS[i].id, { hands: false }); put(o.object, 0.85, 1.05 - i * 0.21, 0, 0, Math.PI / 2, 0); run(o); }); cam.fov = n('fov', 50); cam.position.set(n('cx', 0), n('cy', 0), 2.7); cam.updateProjectionMatrix(); }
+if (view === 'rod') { const o = G.createRod(g('rod', 'carbon'), g('reel', 'baitcaster'), { hands: q.has('hands') }); put(o.object, 0, 0, 0); run(o); cam.fov = n('fov', 40); cam.updateProjectionMatrix(); orbit(n('R', 0.7), [0, n('ty', 0), n('tz', -0.05)]); }
+if (view === 'reels') { const R = await import('../js/fishing/gearModels-reels.js'); D.REELS.forEach((d, i) => { const o = R.buildReel(d.id), S = R.REELS[d.id], h = new THREE.Group(); o.group.position.y = -(S.c ? S.c[1] : -0.05); h.add(o.group); put(h, (i % 4 - 1.5) * 0.2, 0.19 - Math.floor(i / 4) * 0.19, 0, n('rx', 0.35), n('ry', -0.75)); }); cam.fov = 30; cam.updateProjectionMatrix(); cam.position.set(0, 0, 1.12); }
+if (view === 'reel') { const o = G.createRod(g('rod', 'carbon'), g('reel', 'titan'), { hands: q.has('hands') }); put(o.object, 0, 0, 0); run(o); cam.fov = 30; cam.updateProjectionMatrix(); const p = o.reelCenter || [0, 0.04, -0.118]; orbit(n('R', 0.42), p); }
+if (view === 'lures' || view === 'lure') { const L = view === 'lure' ? [{ id: g('id', 'jig') }] : D.BAITS; L.forEach((d, i) => { const o = G.createLure(d.id); put(o.object, view === 'lure' ? 0 : (i % 7 - 3) * 0.17, view === 'lure' ? 0 : 0.27 - Math.floor(i / 7) * 0.32, 0, 0, n('ry', view === 'lure' ? 0 : 1.2)); for (let k = 0; k < 30; k++) o.update?.(1 / 60, k / 60); }); cam.fov = 35; cam.updateProjectionMatrix(); if (view === 'lure') orbit(n('R', 0.3)); else cam.position.set(0, 0, 1.15); }
+if (view === 'icons') { document.body.style.overflow = 'auto'; const ctx = { renderer: r }; const box = document.createElement('div'); box.style.cssText = 'position:absolute;inset:0;display:grid;grid-template-columns:repeat(9,1fr);background:#1b2a33'; for (const d of D.GEAR) { const i = new Image(); i.src = await G.gearIcon(ctx, d.id); i.style.width = '100%'; box.append(i); } document.body.append(box); }
+if (view !== 'icons') r.render(s, cam);
+if (q.has('live')) { const T0 = performance.now(); let l = T0; const f = t => { window.__rod?.update((t - l) / 1000, t / 1000); l = t; r.render(s, cam); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+window.__info = r.info.render.calls + ' calls ' + r.info.render.triangles + ' tris'; window.__ready = true;
+</script>

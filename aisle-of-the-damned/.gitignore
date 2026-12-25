@@ -1,0 +1,6 @@
+# Blender script bytecode
+__pycache__/
+
+# Review captures from the art/QA tools (~380 MB, regenerable with tools/*-shots.mjs).
+# A few key screenshots are committed with `git add -f`.
+docs/art/

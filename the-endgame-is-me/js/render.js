@@ -104,6 +104,10 @@ export function createRenderer() {
     // y-sorted: adventurers, loose horses, adds, the boss
     const list = [];
     for (const u of g.units) {
+      if (u.wallEntry) {
+        list.push({ y: u.y + u.wallEntry.z, f: () => drawWallEntry(ctx, u, g) });
+        continue;
+      }
       if (u.role === 'rider') {
         if (!u.mounted) list.push({ y: u.horse.y, f: () => drawHorse(ctx, u.horse.x, u.horse.y, u.horse.face, u.horse.walk, false, g.t) });
         if (u.state !== 'climb') list.push({ y: u.y, f: () => drawRider(ctx, u, g) });
@@ -966,6 +970,27 @@ function wardSprite(glow) {
   });
 }
 
+// In the overhead view the outside face is just offscreen. Project climbers
+// onto the outer stones, leaving a shadow on the paving as they drop.
+function drawWallEntry(ctx, u, g) {
+  const a = u.wallEntry;
+  const lift = Math.round(a.z * 0.61);
+  const grip = !u.mounted && a.t > 0 && a.t < 1.24;
+  const inset = grip ? Math.round(4 * Math.min(1, a.t * 6, (1.24 - a.t) / 0.4)) * a.dir : 0;
+  if (a.t >= 1.24) {
+    ctx.fillStyle = 'rgba(8,10,6,.45)';
+    ctx.fillRect(Math.round(u.x) - 1, Math.round(u.y) + 1, 3, 1);
+  }
+  ctx.save();
+  ctx.translate(inset, -lift);
+  if (u.mounted) drawRider(ctx, u, g);
+  else drawUnit(ctx, u, g);
+  if (grip && !CLASS[u.cls].pet) {
+    const x = Math.round(u.x), y = Math.round(u.y);
+    px(ctx, x + a.dir * 2, y - 4 - (Math.floor(u.walk) % 2), PAL.tan);
+  }
+  ctx.restore();
+}
 function drawUnit(ctx, u, g) {
   if (u.zapT > g.t && !u.dead) { zapped(ctx, k => drawUnitBody(k, u, g), Math.round(u.x), Math.round(u.y), g.t + u.id * 0.03, u.fx || 1); return; }
   drawUnitBody(ctx, u, g);
@@ -985,7 +1010,7 @@ function drawUnitBody(ctx, u, g) {
     px(ctx, x - 1 + (f % 3), y - 4 - (f % 2), f % 2 ? PAL.fire3 : PAL.fire2);
     px(ctx, x + ((f >> 1) % 2 ? -1 : 1), y - 3, PAL.fire1);
   }
-  ctx.fillStyle = 'rgba(8,10,6,.4)'; ctx.fillRect(x - 1, Math.round(u.y) + 1, 3, 1);
+  if (!u.wallEntry) { ctx.fillStyle = 'rgba(8,10,6,.4)'; ctx.fillRect(x - 1, Math.round(u.y) + 1, 3, 1); }
   if (u.cls === 'voidwalker') {
     // a warlock's voidwalker: a legless blue-black blob with two pale eyes and a ragged hem
     const wob = Math.floor(g.t * 4 + u.id) % 2;

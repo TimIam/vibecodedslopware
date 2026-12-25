@@ -1,15 +1,16 @@
 // Keep visual settings independent of run saves and the desktop's Classic button.
 import { realms } from './realms3d.js';
+import { canPlay, storeBuild } from '/the-endgame-is-me/js/edition.js';
 import { REAL } from './look3d.js';
 const key = 'bosshours.style3d';
-export const styles = { ashen: 'Ashen Crown', moonrise: 'Moonrise', storybook: 'Storybook', sugar: 'Sugarbell', storm: realms.storm.name, choir: realms.choir.name, dust: realms.dust.name };
-const names = Object.keys(styles);
+export const styles = { ashen: 'Ashen Crown', moonrise: 'Moonrise', storybook: 'Storybook', sugar: 'Sugarbell', storm: realms.storm.name, choir: realms.choir.name, dust: realms.dust.name, brass: realms.brass.name };
+const names = Object.keys(styles).filter(canPlay);
 // The stylized-realism look (js/look3d.js) is one more choice in the Graphics chooser, `real`. It is not a style: it
 // swaps the models and the whole render chain, so it is fixed for a page load, and while it is on the style stays
 // Storybook, which it is drawn on. `graphics()` is what the chooser shows as the current choice.
 export const graphicsNames = { ...styles, real: 'Realism' };
 export const graphics = () => REAL ? 'real' : style;
-export let style = 'ashen';
+export let style = storeBuild ? 'storybook' : 'ashen';
 const requested = new URLSearchParams(location.search).get('graphics');
 if (REAL) style = 'storybook';
 else {

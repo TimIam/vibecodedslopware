@@ -1,0 +1,12 @@
+# deck winch, drum along x
+sk = box(0.09,0.62,0.06,at=(0.33,0,0.03)) | bevel(all,0.008) | mirror(x) | mat("green",color=(0.18,0.36,0.26))
+cheek = extrude2d([(-0.24,0.05),(0.24,0.05),(0.20,0.22),(0.12,0.50),(-0.06,0.54),(-0.16,0.42),(-0.22,0.2)],-0.018,0.018) | bevel(all,0.004) | rot(90,0,0) | rot(0,0,90) | move(0.33,0,0) | mirror(x) | mat("green",color=(0.18,0.36,0.26))
+drum = revolve([(0,-0.30),(0.21,-0.30),(0.21,-0.275),(0.085,-0.265),(0.085,0.265),(0.21,0.275),(0.21,0.30),(0,0.30)],segs=28) | rot(0,90,0) | move(0,0,0.33) | mat("steel",color=(0.55,0.57,0.6),metallic=1)
+wire = cyl(0.118,0.50,axis=x,at=(0,0,0.33),segs=24) | mat("iron",color=(0.2,0.2,0.22),metallic=1)
+gear1 = gear(z=30,m=0.013,h=0.03,bore=0.05) | rot(0,90,0) | move(0.37,0,0.33) | mat("iron",color=(0.2,0.2,0.22),metallic=1)
+pin = gear(z=10,m=0.013,h=0.04,bore=0.02) | rot(0,90,0) | move(0.37,-0.262,0.33) | mat("iron",color=(0.2,0.2,0.22),metallic=1)
+motor = cyl(0.095,0.34,axis=x,at=(0.10,-0.30,0.30),segs=20) | bevel(outer_rim,0.012) | mat("green",color=(0.18,0.36,0.26))
+fins = pipe(0.104,0.09,0.010) | rot(0,90,0) | move(0.0,-0.30,0.30) | array(6,(0.034,0,0)) | mat("green",color=(0.18,0.36,0.26))
+head = revolve([(0,0.33),(0.05,0.36),(0.10,0.40),(0.062,0.44),(0.062,0.50),(0.11,0.545),(0.11,0.56),(0,0.56)],segs=22) | rot(0,-90,0) | move(0,0,0.33) | smooth(35) | mat("steel",color=(0.55,0.57,0.6),metallic=1)
+handle = tube([(-0.36,0.13,0.52),(-0.38,0.13,0.72)],r=0.012) | mat("steel",color=(0.55,0.57,0.6),metallic=1)
+knob = sphere(0.028,at=(-0.381,0.13,0.735)) | smooth(80) | mat("red",color=(0.7,0.15,0.1))

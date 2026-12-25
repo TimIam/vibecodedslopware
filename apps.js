@@ -52,6 +52,471 @@ window.SLOPWARE = {
     }
    ]
   },
+  "kerch-bridge": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 1537744,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-24T06:36:18-07:00",
+     "note": "a 3D drone inspection of the arch section, with four structural drawings and a source for every finding",
+     "prompts": 2,
+     "tokens": 1143700
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:00:15-07:00",
+     "note": "pictures open beside each visible finding, and a date menu shows the record day by day",
+     "prompts": 2,
+     "tokens": 394044
+    }
+   ]
+  },
+  "slop-files": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T18:33:45-07:00",
+     "note": "leftover videos to reuse in other games"
+    }
+   ]
+  },
+  "legacy-of-galileo": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 5312185,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T16:53:32-07:00",
+     "note": "orbital freight sim among Jupiter's moons, ending in a probe dive, with its home card clip",
+     "prompts": 1,
+     "tokens": 3134505
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T17:56:04-07:00",
+     "note": "no film grain; radiation streaks only during a storm; card clip re-recorded",
+     "prompts": 1,
+     "tokens": 29901
+    },
+    {
+     "n": 3,
+     "date": "2026-12-23T19:30:00-07:00",
+     "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
+     "prompts": 3,
+     "tokens": 2147779
+    }
+   ]
+  },
+  "wrath-of-the-turtle": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 1176210,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T15:47:57-07:00",
+     "note": "a storybook checklist game about a slighted turtle, with LOGO escapes, and its home card clip",
+     "prompts": 1,
+     "tokens": 700582
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:22:05-07:00",
+     "note": "twelve turtles to play as, and a hitbox debug mode",
+     "prompts": 3,
+     "tokens": 475628
+    }
+   ]
+  },
+  "banhammer": {
+   "visits": 0,
+   "prompts": 6,
+   "tokens": 773363,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T07:43:18-07:00",
+     "note": "catch the cheaters on a voxel server without banning the lucky",
+     "prompts": 4,
+     "tokens": 434927
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:39:32-07:00",
+     "note": "look inside any player's inventory and gear",
+     "prompts": 2,
+     "tokens": 338436
+    }
+   ]
+  },
+  "hook-line-stranded": {
+   "visits": 0,
+   "prompts": 8,
+   "tokens": 51161140,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-23T03:12:08-07:00",
+     "note": "a 3D fishing and survival game",
+     "prompts": 6,
+     "tokens": 49969608
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T03:16:28-07:00",
+     "note": "share card and search tags; count cards that have a clip",
+     "prompts": 2,
+     "tokens": 1191532
+    }
+   ]
+  },
+  "snowbodys-safe": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 41538103,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-22T18:33:46-07:00",
+     "note": "an online snowball war, eight against eight",
+     "prompts": 3,
+     "tokens": 40932558
+    },
+    {
+     "n": 2,
+     "date": "2026-12-22T18:38:09-07:00",
+     "note": "move the online library out of a folder the site upload skips",
+     "prompts": 0,
+     "tokens": 15646
+    },
+    {
+     "n": 3,
+     "date": "2026-12-22T19:12:52-07:00",
+     "note": "a proper cocked arm, and a gameplay clip on the home page card",
+     "prompts": 1,
+     "tokens": 326214
+    },
+    {
+     "n": 4,
+     "date": "2026-12-22T19:16:34-07:00",
+     "note": "keep the usual line endings in anim.js",
+     "prompts": 0,
+     "tokens": 34706
+    },
+    {
+     "n": 5,
+     "date": "2026-12-23T07:58:22-07:00",
+     "note": "a soft packing sound, and bots check the way is clear before they throw",
+     "prompts": 1,
+     "tokens": 228979
+    }
+   ]
+  },
+  "the-endgame-is-we": {
+   "visits": 0,
+   "prompts": 2,
+   "tokens": 2319022,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T16:08:30-07:00",
+     "note": "online co-op love story for two raid bosses, ten levels, each player in their own graphics style",
+     "prompts": 1,
+     "tokens": 2057287
+    },
+    {
+     "n": 2,
+     "date": "2026-12-22T03:43:24-07:00",
+     "note": "aim follows the mouse, a full Esc menu, and steadier reconnects",
+     "prompts": 1,
+     "tokens": 261735
+    }
+   ]
+  },
+  "dreidel": {
+   "visits": 0,
+   "prompts": 3,
+   "tokens": 1631279,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-18T17:02:27-07:00",
+     "note": "online dreidel with gelt, bots, a spin meter and a menorah shop",
+     "prompts": 1,
+     "tokens": 489116
+    },
+    {
+     "n": 2,
+     "date": "2026-12-19T12:55:30-07:00",
+     "note": "Versions, share card and SEO tags for Nun of Your Business",
+     "prompts": 2,
+     "tokens": 1142163
+    }
+   ]
+  },
+  "aisle-of-the-damned": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-20T15:37:38-07:00",
+     "note": "Launch Aisle of the Damned with multiplayer shops and faster travel"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-20T15:38:08-07:00",
+     "note": "Register the game in the site catalog and sitemap"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-20T15:43:51-07:00",
+     "note": "Redesign the title screen around the midnight checkout and simplify the main menu"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-20T16:06:34-07:00",
+     "note": "Enable open-world PvP with town protection and shared multiplayer combat"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-20T16:20:32-07:00",
+     "note": "Give ten classes distinct PvP loadouts and validate field movement on the server"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-20T16:22:43-07:00",
+     "note": "Exercise validated shop travel and stop QA movement before logout"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-20T16:43:38-07:00",
+     "note": "Validate terrain paths and cover on the server and balance moving PvP across ten classes"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-20T16:56:06-07:00",
+     "note": "Fix PvE joins stuck on \"Finding a server\" and add a music mute"
+    },
+    {
+     "n": 9,
+     "date": "2026-12-20T19:11:50-07:00",
+     "note": "Make Aisle of the Damned's world WoW-sized with buyable city buildings"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-20T19:22:47-07:00",
+     "note": "Show rent and tax due times from the live server's ISO timestamps"
+    },
+    {
+     "n": 11,
+     "date": "2026-12-20T20:13:21-07:00",
+     "note": "Make W walk up the screen and S down"
+    },
+    {
+     "n": 12,
+     "date": "2026-12-20T20:13:21-07:00",
+     "note": "Make shop interiors about four times bigger"
+    },
+    {
+     "n": 13,
+     "date": "2026-12-21T02:19:09-07:00",
+     "note": "Size shop floors by price and make fixtures bought"
+    },
+    {
+     "n": 14,
+     "date": "2026-12-21T02:43:53-07:00",
+     "note": "Give online shelves, fridges and bins the game's slot counts"
+    },
+    {
+     "n": 15,
+     "date": "2026-12-21T07:59:42-07:00",
+     "note": "Add a debug menu, a trolley mount and loading-dock fast travel"
+    },
+    {
+     "n": 16,
+     "date": "2026-12-21T08:13:26-07:00",
+     "note": "unidentified mushrooms anyone picks, mycologists identify"
+    },
+    {
+     "n": 17,
+     "date": "2026-12-21T08:20:16-07:00",
+     "note": "Make the fields about four times as dense with monsters"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-21T08:39:43-07:00",
+     "note": "Add a WoW-style pet bar for the Wrangler's Cart Golem"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-21T08:47:14-07:00",
+     "note": "Add rare spawns and raise kill and quest XP"
+    },
+    {
+     "n": 20,
+     "date": "2026-12-21T08:47:19-07:00",
+     "note": "monsters path round pillars, walls and corners"
+    },
+    {
+     "n": 21,
+     "date": "2026-12-21T08:53:37-07:00",
+     "note": "Make the Cart Golem extra bag space that spills when it dies"
+    },
+    {
+     "n": 22,
+     "date": "2026-12-21T09:00:31-07:00",
+     "note": "Give XP for crafting, gathering and PvP kills; add Trade Orders"
+    },
+    {
+     "n": 23,
+     "date": "2026-12-21T09:11:14-07:00",
+     "note": "Keep city street lamps off the streets"
+    },
+    {
+     "n": 24,
+     "date": "2026-12-21T09:31:29-07:00",
+     "note": "Add townsfolk to every city and hub, and gate guards that cut down monsters"
+    },
+    {
+     "n": 25,
+     "date": "2026-12-21T09:37:19-07:00",
+     "note": "Guards defend a zone round each town; no reward when guards did 30% or more"
+    },
+    {
+     "n": 26,
+     "date": "2026-12-21T09:38:05-07:00",
+     "note": "death is a corpse run on both rulesets"
+    },
+    {
+     "n": 27,
+     "date": "2026-12-21T11:19:04-07:00",
+     "note": "quest arrow, and a minimap town arrow instead of the town line"
+    },
+    {
+     "n": 28,
+     "date": "2026-12-21T11:35:12-07:00",
+     "note": "Give every character a studio flat with a shop and a bank chest"
+    },
+    {
+     "n": 29,
+     "date": "2026-12-21T13:07:37-07:00",
+     "note": "Add lakes, rivers and bridges throughout the lands"
+    },
+    {
+     "n": 30,
+     "date": "2026-12-21T13:22:03-07:00",
+     "note": "Add the fishing and cooking rules"
+    },
+    {
+     "n": 602,
+     "date": "2026-12-24T08:09:55-07:00",
+     "note": "Keep the property window open on Show, Manage and Building"
+    }
+   ]
+  },
+  "flight-risk": {
+   "visits": 0,
+   "prompts": 4,
+   "tokens": 1365073,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-16T20:59:58-07:00",
+     "note": "a budget flight academy",
+     "prompts": 1,
+     "tokens": 479908
+    },
+    {
+     "n": 2,
+     "date": "2026-12-17T09:16:55-07:00",
+     "note": "new aircraft, painted skies, island scenery and flight instruments",
+     "prompts": 1,
+     "tokens": 118017
+    },
+    {
+     "n": 3,
+     "date": "2026-12-17T09:24:20-07:00",
+     "note": "Gull FM with three lo-fi tracks for Free Flight and corrected rocket belt lean",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 4,
+     "date": "2026-12-17T09:29:57-07:00",
+     "note": "Cannon ES flight physics, skydiver control and mouse free-look",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 5,
+     "date": "2026-12-17T09:58:51-07:00",
+     "note": "hold four-way freefall tilt and glide with the wind",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 6,
+     "date": "2026-12-17T14:57:00-07:00",
+     "note": "angle-of-attack flight physics and a camera that follows the path",
+     "prompts": 2,
+     "tokens": 726291
+    },
+    {
+     "n": 7,
+     "date": "2026-12-18T06:45:28-07:00",
+     "note": "springy three-wheel landing gear and a skydive you can actually fly",
+     "prompts": 0,
+     "tokens": 40857
+    }
+   ]
+  },
+  "wake-race": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-16T05:04:21-07:00",
+     "note": "take the Pit Crew '27 summer break racing on ten 3D courses, solo or with up to three friends"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-16T05:54:34-07:00",
+     "note": "ride moving swells, spin off ramps and recover from wipeouts on shared Calm, Swell and Storm seas"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-16T06:48:50-07:00",
+     "note": "new name, title screen and finish banner"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-18T06:22:15-07:00",
+     "note": "ride crossing wakes, battle rivals and land stunts on ten rebuilt Storm courses, with controller support and solo practice"
+    }
+   ]
+  },
   "gilded-cue": {
    "visits": 0,
    "prompts": null,
@@ -263,6 +728,34 @@ window.SLOPWARE = {
     }
    ]
   },
+  "orbital-bear": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T14:08:12-07:00",
+     "note": "one studio, offline tracking, fur, real reactions"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-23T19:30:31-07:00",
+     "note": "hats, face pieces and body gear, a helmet for Signal, and Fizz"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-24T02:33:12-07:00",
+     "note": "Amanita 2, with big eyes on the cap and a mouth that opens between the cap and the gills"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-24T07:51:00-07:00",
+     "note": "heads stay in frame, preview matches OBS, overlay updates itself"
+    }
+   ]
+  },
   "desktop-bag": {
    "visits": 66,
    "prompts": 9,
@@ -348,24 +841,6 @@ window.SLOPWARE = {
      "n": 13,
      "date": "2026-12-04T07:04:33-07:00",
      "note": "Prayer of Mending icon shows in combat"
-    }
-   ]
-  },
-  "olympus-auto-invite": {
-   "visits": 0,
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-11-09T20:04:14-07:00",
-     "note": "a free Classic Forever addon, /ginv guild-invites whoever whispered you"
-    },
-    {
-     "n": 2,
-     "date": "2026-11-09T23:28:34-07:00",
-     "note": "a settings panel and keyword auto invite"
     }
    ]
   },
@@ -1618,6 +2093,56 @@ window.SLOPWARE = {
     }
    ]
   },
+  "dead-air-astra": {
+   "visits": 0,
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T14:01:12-07:00",
+     "note": "Dead Air Astra - a pirate radio JRPG with four endings and a playable final track"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-21T14:03:39-07:00",
+     "note": "Register Astra version 1, metadata and share cards"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-21T14:22:49-07:00",
+     "note": "switch between illustrated Neon and Classic pixel graphics with G or the pause menu"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-21T14:38:08-07:00",
+     "note": "animate the Neon cast and choreograph combat, counters and the Remix finisher"
+    }
+   ]
+  },
+  "dead-air-opus56": {
+   "visits": 0,
+   "prompts": 5,
+   "tokens": 601393,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-21T13:17:56-07:00",
+     "note": "an original 16-bit public access TV JRPG with five endings",
+     "prompts": 2,
+     "tokens": 542674
+    },
+    {
+     "n": 2,
+     "date": "2026-12-21T14:12:14-07:00",
+     "note": "Move Dead Air to /dead-air-opus56/",
+     "prompts": 3,
+     "tokens": 58719
+    }
+   ]
+  },
   "ceasefire": {
    "visits": 0,
    "prompts": 5,
@@ -1730,6 +2255,16 @@ window.SLOPWARE = {
      "n": 17,
      "date": "2026-12-13T16:59:02-07:00",
      "note": "relax idle crews, widen pit lanes and keep cooldown laps on camera"
+    },
+    {
+     "n": 18,
+     "date": "2026-12-15T19:02:18-07:00",
+     "note": "race six new layouts, catch and correct stops, warm tyres and revisit five Summer Shutdown games"
+    },
+    {
+     "n": 19,
+     "date": "2026-12-16T03:48:12-07:00",
+     "note": "replay season stops, refresh race audio, ride dynamic wakes and reboot Claw & Order"
     }
    ]
   },
@@ -2654,13 +3189,34 @@ window.SLOPWARE = {
      "note": "Realism in the Graphics chooser",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 46,
+     "date": "2026-12-16T06:46:05-07:00",
+     "note": "Brasswick, a steampunk look with a boiler-backed mammoth",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 47,
+     "date": "2026-12-16T13:38:09-07:00",
+     "note": "take out the hop",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 48,
+     "date": "2026-12-17T07:12:39-07:00",
+     "note": "Homecoming, with an illustrated ending for every look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
   "the-endgame-is-3d": {
    "visits": 0,
-   "prompts": 22,
-   "tokens": 44740987,
+   "prompts": 37,
+   "tokens": 49537372,
    "sharedWith": null,
    "versions": [
     {
@@ -2745,7 +3301,35 @@ window.SLOPWARE = {
      "date": "2026-12-14T11:24:59-07:00",
      "note": "Realism, a stylized-realism look for the whole game",
      "prompts": 8,
-     "tokens": 13527968
+     "tokens": 13502748
+    },
+    {
+     "n": 13,
+     "date": "2026-12-16T06:46:05-07:00",
+     "note": "Brasswick, a steampunk look with a boiler-backed mammoth",
+     "prompts": 6,
+     "tokens": 814542
+    },
+    {
+     "n": 14,
+     "date": "2026-12-16T13:38:09-07:00",
+     "note": "take out the hop",
+     "prompts": 2,
+     "tokens": 688784
+    },
+    {
+     "n": 15,
+     "date": "2026-12-17T07:12:39-07:00",
+     "note": "Homecoming, with an illustrated ending for every look",
+     "prompts": 1,
+     "tokens": 912483
+    },
+    {
+     "n": 16,
+     "date": "2026-12-22T04:20:30-07:00",
+     "note": "Clean up the eyes on every Endgame 3D model",
+     "prompts": 6,
+     "tokens": 2405796
     }
    ]
   },
@@ -2855,6 +3439,21 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-14T06:26:03-07:00",
      "note": "live streaming with multi-monitor streams and a home page window"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-16T13:05:42-07:00",
+     "note": "say when an email already has an account"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-16T13:30:03-07:00",
+     "note": "remove a monitor or screen before going live"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-16T13:43:25-07:00",
+     "note": "OBS-style camera overlay"
     }
    ]
   }

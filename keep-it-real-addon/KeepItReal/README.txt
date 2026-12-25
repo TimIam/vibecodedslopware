@@ -1,4 +1,4 @@
-Keep It Real v1.2.0 - a Tarnished Undermine Real tracker for WoW Forever.
+Keep It Real v1.3.0 - a Tarnished Undermine Real tracker for WoW Forever.
 
 Dungeon bosses pay Tarnished Undermine Reals once per day, and it is easy to
 forget which ones you already did. Keep It Real writes down every boss that
@@ -11,6 +11,9 @@ pays you (per character), and shows:
     with how many Reals the rest still owe you.
   - Dungeons: the same checklist for every dungeon that drops Reals.
   - Characters: Reals held and today's and yesterday's runs for each alt.
+  - Records: Reals and bosses since you started, your best day, average day,
+    streak of days in a row, favourite dungeons, and the best day across all
+    your characters. Kept for good, not just the 35 days of history.
 
 On login it says in chat where you went yesterday and how long until the
 reset, and on entering a dungeon what is already looted there.
@@ -29,6 +32,7 @@ coin), or in Options > AddOns > Keep It Real.
 Commands
   /reals                      open or close the window (or click the minimap coin)
   /reals today | yesterday    where your Reals came from, in chat
+  /reals stats                your records, in chat
   /reals here                 what is looted in the dungeon you are in
   /reals mode daily | 24h     lockout ends at the daily reset (default), or
                               24 hours after each loot

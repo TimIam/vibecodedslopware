@@ -261,6 +261,51 @@ function build.alts(specs)
   end
 end
 
+function build.stats(specs)
+  local db, me, today = ns.DB(), ns.Me(), ns.Today()
+  local rec = ns.Records()
+  local function row(text, right, tip) specs[#specs + 1] = { indent = 1, text = text, right = right, tip = tip } end
+  specs[#specs + 1] = { header = true, text = "Records", right = GREY .. "since " .. ns.DayName(rec.since) .. "|r" }
+  if rec.reals == 0 then
+    row(GREY .. "No Reals yet. Your records start with the first one.|r", "")
+    return
+  end
+  row("Reals picked up", GOLD .. rec.reals .. "|r")
+  row("Bosses that paid", WHITE .. rec.bosses .. "|r")
+  row("Days out", WHITE .. rec.days .. "|r", { "Days out", "Reset-to-reset days you picked up any Reals." })
+  row("Average day", ("%s%.1f|r"):format(GOLD, rec.reals / math.max(1, rec.days)))
+  row("Best day", ("%s%d|r  %s"):format(GOLD, rec.best.n, GREY .. ns.DayName(rec.best.from) .. "|r"))
+  local streak = ns.Streak(rec, today)
+  row("Streak", WHITE .. ns.Plural(streak, "day") .. "|r", { "Streak",
+    "Days in a row with Reals. It keeps going if you pick some up before the next reset.",
+    ("Best: %s."):format(ns.Plural(rec.bestStreak, "day")) })
+  row("Best streak", WHITE .. ns.Plural(rec.bestStreak, "day") .. "|r")
+  local top = ns.TopPlaces(rec, 5)
+  if #top > 0 then
+    specs[#specs + 1] = { text = "" }
+    specs[#specs + 1] = { header = true, text = "Favourite dungeons" }
+    for i, p in ipairs(top) do row(("%d. %s"):format(i, p.name), GOLD .. "+" .. p.reals .. "|r") end
+  end
+  -- every character together, and who holds the best day
+  local n, total, holder, best = 0, 0, nil, nil
+  for key, c in pairs(db.chars) do
+    local r = ns.Records(key)
+    n, total = n + 1, total + r.reals
+    if r.best.n > 0 and (not best or r.best.n > best.n) then holder, best = key, r.best end
+  end
+  if n > 1 then
+    specs[#specs + 1] = { text = "" }
+    specs[#specs + 1] = { header = true, text = "All characters", right = GOLD .. total .. "|r" }
+    if holder then
+      row("Best day: " .. classColor(db.chars[holder].class) .. (db.chars[holder].name or holder) .. "|r",
+        ("%s%d|r  %s"):format(GOLD, best.n, GREY .. ns.DayName(best.from) .. "|r"))
+    end
+  end
+  specs[#specs + 1] = { text = "" }
+  specs[#specs + 1] = { text = GREY .. "Counted from your first Real with the addon, by the daily reset.|r" }
+  if me then specs[#specs + 1] = { text = GREY .. "/reals stats puts them in chat.|r" } end
+end
+
 ---------------------------------------------------------------------------
 -- the "announce my pickups" checkbox: one in the window, one in the game's settings, always in step
 ---------------------------------------------------------------------------
@@ -377,12 +422,13 @@ local function buildWindow()
 
   tabButtons = {}
   local x = 12
-  for _, t in ipairs({ { "today", "Today" }, { "dungeons", "Dungeons" }, { "alts", "Characters" } }) do
+  for _, t in ipairs({ { "today", "Today", 72 }, { "dungeons", "Dungeons", 84 }, { "alts", "Characters", 94 },
+    { "stats", "Records", 80 } }) do
     local b = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-    b:SetSize(t[1] == "alts" and 96 or 86, 22)
+    b:SetSize(t[3], 22)
     b:SetText(t[2])
     b:SetPoint("TOPLEFT", x, -74)
-    x = x + (t[1] == "alts" and 100 or 90)
+    x = x + t[3] + 4
     b:SetScript("OnClick", function() tab = t[1]; ns.Redraw() end)
     tabButtons[t[1]] = b
   end

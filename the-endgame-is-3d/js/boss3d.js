@@ -68,7 +68,7 @@ export function bossHook(b, g, st = {}) {
   if (b.dead) return { clip: 'death', loop: false, fade: 0.3 };
   const a = b.act;
   // dropping in from the sky, or pulled down a cutscene's vortex: paddling in the air
-  if ((b.z > 0 && !(b.hopT && a)) || (b.scale ?? 1) < 0.999) return { clip: 'fall', loop: true, alt: ['idle'], fade: 0.1 };
+  if (b.z > 0 || (b.scale ?? 1) < 0.999) return { clip: 'fall', loop: true, alt: ['idle'], fade: 0.1 };
   if (a) {
     const k = a.kind, d = g?.abil?.[k] || {};
     // (an upgraded ability with a shorter wind-up plays its clip faster, so the strike still lands on time)
@@ -217,6 +217,7 @@ function infoOf(rec, look, scene) {
   info = { key, grid: new Map(), reach: 0, top: 0, geo: new Map() };
   const p = new THREE.Vector3();
   info.belfry = artStyle === 'choir' && !look.cow && !look.back;
+  info.boiler = artStyle === 'brass' && !look.cow && !look.back;   // (Brasswick's back: a boiler to climb, and stacks that smoke)
   const longNeck = (look?.neck | 0) === 3;
   scene.traverse(o => {
     if (!o.isSkinnedMesh || o.userData.outline) return;
@@ -316,6 +317,16 @@ function buildBoss(look = {}, { outline = 0.3 } = {}) {
     const tip = mouthTip.getWorldPosition(new THREE.Vector3());
     tip.y += 2;
     mouthTip.position.copy(mouthTip.parent.worldToLocal(tip));
+  }
+  // Brasswick's mammoth breathes out of its trunk: the end of the nozzle tools/brass.mjs sculpts, in bind space.
+  if (artStyle === 'brass' && mouthTip && !(look.head | 0)) {
+    const hb = scene.getObjectByName('head');
+    if (hb) {
+      scene.updateMatrixWorld(true);
+      let sk = null; scene.traverse(o => { if (o.isSkinnedMesh && !sk) sk = o; });
+      const ix = sk ? sk.skeleton.bones.indexOf(hb) : -1;
+      if (ix >= 0) { hb.add(mouthTip); mouthTip.rotation.set(0, 0, 0); mouthTip.scale.setScalar(1); mouthTip.position.set(23.4, 7.4, 0).applyMatrix4(sk.skeleton.boneInverses[ix]); }
+    }
   }
   const bone = n => scene.getObjectByName(n) || null;
   return { root, inst, mats: inst.mats, mouthTip, k: BOSS_K, info, shells, coat, bones: { body: bone('body'), spine: bone('spine'), neck: bone('neck'), head: bone('head') } };
@@ -478,6 +489,11 @@ export function createBoss3D(ctx) {
     let h = 0;
     if (grid) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) h = Math.max(h, grid.get(Math.round(lx) + dx + ',' + (Math.round(ly) + dz)) || 0);
     const coat = Math.min(h || 12.8, SEAT_MAX);
+    if (bossV?.info?.boiler) {
+      // up over the side of the boiler, and along the top of it
+      const off = Math.hypot(Math.max(0, Math.abs(lx + 2.75) - 4.3), Math.max(0, Math.abs(ly) - 1));
+      return coat + (17.7 - coat) * clamp((3 - off) / 2.2, 0, 1);
+    }
     if (!bossV?.info?.belfry) return coat;
     // Ease the rider up to the platform as he scrambles over the flank.
     const d = Math.hypot(lx+3.2,ly);
@@ -521,12 +537,22 @@ export function createBoss3D(ctx) {
     outQ.copy(_q).slerp(_qB, k).multiply(_qy.setFromAxisAngle(_up, -localYaw));
   }
 
+  // the tops of the boiler's two smokestacks in the world (Brasswick; fx3d puffs steam out of them), or null
+  const _st = [new THREE.Vector3(), new THREE.Vector3()];
+  function stacks() {
+    const bb = bossV?.info?.boiler ? backBones() : null;
+    if (!bb) return null;
+    _mA.multiplyMatrices(bb.sk.bones[bb.body].matrixWorld, bb.sk.boneInverses[bb.body]);
+    _st.forEach((p, i) => p.set(-6.5, 22.6, (i ? 1 : -1) * 1.85).applyMatrix4(_mA));
+    return _st;
+  }
+
   function reset() {
     if (bossV) actors.remove(bossV.root);
     bossV = null; bossKeyNow = '';
   }
 
-  return { sync, view: () => bossV, object: () => bossV?.root || null, mouth, onBack, backTop, reset };
+  return { sync, view: () => bossV, object: () => bossV?.root || null, mouth, onBack, backTop, stacks, reset };
 }
 
 // ------------------------------------------------------------------------------------------------ the portrait

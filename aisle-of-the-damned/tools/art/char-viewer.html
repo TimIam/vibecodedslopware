@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aisle of the Damned: character viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #20242c; overflow: hidden; font: 600 13px/1.2 system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .lbl { position: fixed; transform: translate(-50%, 0); color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap; pointer-events: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "/the-endgame-is-3d/vendor/three/build/three.module.js",
+  "three/addons/": "/the-endgame-is-3d/vendor/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<script type="module">
+// The real pipeline (js/models.js + js/chars.js) under the game's own camera and lights, so what this shows is
+// what the game shows.  ?mode=sheet (all 18, idle) | anim&name=hero_x (one character, every state) |
+// game (in-game scale on grass) | turn&name=hero_x.  Add &tint=%238fb860 for a race skin, &bg=dark for a dungeon.
+// Round 2:  races (every class x every race; &names=hero_a,hero_b for a few) | gear&name=hero_x (one hero bare, in
+// its starter kit, then a full set of each rarity) | skills&name=hero_x (the strike of each class skill) |
+// run&names=... (mid-run: skirts, capes, the balloon).  &race=mosskin and &look=epic|bare|starter apply to any mode;
+// a name can carry its own race: hero_hexer@tuskling (staff and customers too: staff_guard@mosskin).
+// Round 3:  races&names=staff_cashier,customer_villager ... works for staff and customers; skills takes &at=0.4.
+import * as THREE from 'three';
+import { spawn } from '/aisle-of-the-damned/js/models.js';
+import { classLook } from '/aisle-of-the-damned/js/chars.js';
+import { surfaceState } from '/aisle-of-the-damned/js/surfaces.js';
+import * as I from '/aisle-of-the-damned/js/items.js';
+import { CLASSES } from '/aisle-of-the-damned/js/classes.js';
+
+const q = new URLSearchParams(location.search);
+const mode = q.get('mode') || 'sheet';
+const NAMES = ['hero_bouncer', 'hero_butcher', 'hero_shift_lead', 'hero_shoplifter', 'hero_stocker', 'hero_hexer', 'hero_auditor', 'hero_mender', 'hero_greeter', 'hero_wrangler',
+  'staff_cashier', 'staff_stocker', 'staff_janitor', 'staff_guard', 'staff_barker', 'customer_villager', 'customer_adventurer', 'customer_disguised'];
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const dark = q.get('bg') === 'dark';
+scene.background = new THREE.Color(dark ? '#0d0b10' : '#8fb7d8');
+const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, dark ? 0.9 : 1.6);
+const sun = new THREE.DirectionalLight(0xffffff, dark ? 0.9 : 1.7);
+sun.position.set(20, 40, 10);
+scene.add(hemi, sun, sun.target);
+const CAM_DIR = new THREE.Vector3(1, q.has('pitch') ? +q.get('pitch') : 1.12, 1).normalize();   // &pitch=0.2 looks at faces     // the game's pitch (js/camrig.js)
+const RACES = ['hearthfolk', 'mosskin', 'brassborn', 'tuskling', 'glimmerfae'];
+// An equip map like the game's, for a look: 'bare' (nothing), 'starter' (weapons + chest, common), or a rarity (every slot).
+function lookOf(name, what, alt) {
+  const cls = name.replace(/^hero_/, ''), cg = I.CLASS_GEAR[cls];
+  if (!cg || !what || what === 'kit') return undefined;
+  const out = {};
+  if (what === 'bare') return out;
+  if (what === 'starter') return classLook(cls, 0);      // what a new character wears (game.js starterKit)
+  for (const s of I.slotsForClass(cls)) {
+    const armor = I.ARMOR_SLOTS.includes(s), weapon = !!cg[s];
+    if (!armor && !weapon) continue;
+    if (what === 'starter' && armor && s !== 'chest') continue;
+    const base = weapon ? cg[s][alt ? cg[s].length - 1 : 0] : cg.armor + '_' + s;
+    out[s] = { base, rarity: what === 'starter' ? 'common' : what };
+  }
+  return out;
+}
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+const RIGHT = new THREE.Vector3().crossVectors(CAM_DIR.clone().negate(), new THREE.Vector3(0, 1, 0)).normalize();
+const AWAY = new THREE.Vector3(-1, 0, -1).normalize();        // "up the screen" along the ground
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: dark ? '#4a4450' : mode === 'game' ? '#6f9a4a' : '#9aa890', roughness: 0.9 }));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+const FACE = Math.atan2(1, 1);                                  // toward the camera
+
+const items = [];   // { g, label, force }
+function place(name, col, row, force, label, face = FACE, dx = 1.6, dz = 3.2, tint, race) {
+  if (name.includes('@')) [name, race] = name.split('@');
+  race = race || q.get('race') || undefined;
+  if (name.startsWith('hero_') && q.get('look') && force && force.look === undefined) force = { ...force, look: lookOf(name, q.get('look')) };
+  const g = spawn(name, { tint: tint ?? q.get('tint') ?? (name.startsWith('hero_') ? '#e0b080' : null), race });
+  g.position.copy(RIGHT).multiplyScalar(col * dx).addScaledVector(AWAY, row * dz);
+  g.rotation.y = face;
+  scene.add(g);
+  items.push({ g, label, force });
+  return g;
+}
+let view = 8, center = new THREE.Vector3();
+if (mode === 'sheet') {
+  const list = q.get('names') ? q.get('names').split(',') : NAMES, cols = +q.get('cols') || (q.get('names') ? list.length : 6), rows = Math.ceil(list.length / cols);
+  list.forEach((n, i) => place(n, (i % cols) - (cols - 1) / 2, -Math.floor(i / cols) * 1.0, { speed: 0 }, n.replace(/^(hero|staff|customer)_/, ''), FACE - 0.25 + (+q.get('yaw') || 0), 1.75, 3.3));
+  view = +q.get('view') || (rows === 1 ? 3.1 : 8.3); center.copy(AWAY).multiplyScalar(-3.3 * (rows - 1) / 2).add(new THREE.Vector3(0, +q.get('cy') || (rows === 1 ? 0.95 : 0.75), 0));
+} else if (mode === 'anim') {
+  const n = q.get('name') || 'hero_bouncer';
+  const states = [
+    ['idle', { speed: 0 }], ['walk a', { speed: 2, phase: 0.6 }], ['walk b', { speed: 2, phase: 2.2 }], ['run a', { speed: 6, phase: 1.3 }], ['run b', { speed: 6, phase: 4.4 }],
+    ['wind-up', { speed: 0, atk: 0.24 }], ['strike', { speed: 0, atk: 0.5 }], ['cast', { speed: 0, cast: true }],
+    ['hit', { speed: 0, hit: 0.3 }], ['stun', { speed: 0, stun: true }], ['mez', { speed: 0, mez: true }], ['stealth', { speed: 1.5, phase: 1, stealth: true }],
+    ['dying', { speed: 0, dead: true, deadT: 0.4 }], ['dead (back)', { speed: 0, dead: true, deadT: 3, dir: -1 }], ['dead (front)', { speed: 0, dead: true, deadT: 3, dir: 1 }],
+    ['back', { speed: 0, face: FACE + Math.PI }], ['left', { speed: 0, face: FACE + Math.PI / 2 }], ['right', { speed: 0, face: FACE - Math.PI / 2 }],
+  ];
+  states.forEach(([label, f], i) => place(n, (i % 6) - 2.5, -Math.floor(i / 6), f, label, f.face ?? FACE - 0.25, 2.1, 3.4));
+  view = 9.2; center.copy(AWAY).multiplyScalar(-3.4 * 1.0).add(new THREE.Vector3(0, 0.6, 0));
+} else if (mode === 'turn') {
+  const n = q.get('name') || 'hero_bouncer';
+  for (let i = 0; i < 8; i++) place(n, (i % 4) - 1.5, -Math.floor(i / 4), { speed: 0 }, i * 45 + '\u00b0', FACE + i * Math.PI / 4, 1.9, 3.2);
+  view = 6.8; center.copy(AWAY).multiplyScalar(-1.2).add(new THREE.Vector3(0, 0.9, 0));
+} else if (mode === 'races') {
+  const list = q.get('names') ? q.get('names').split(',') : NAMES.filter(n => n.startsWith('hero_'));
+  list.forEach((n, r) => RACES.forEach((rc, c) => place(n, c - 2, -r, { speed: 0 }, r === 0 || list.length < 3 ? rc : '', FACE - 0.25 + (+q.get('yaw') || 0), 1.9, 3.3, null, rc)));
+  view = +q.get('view') || Math.max(3.3, 2.75 * list.length); center.copy(AWAY).multiplyScalar(-3.3 * (list.length - 1) / 2).add(new THREE.Vector3(0, +q.get('cy') || 0.85, 0));
+} else if (mode === 'gear') {
+  const n = q.get('name') || 'hero_bouncer';
+  const looks = [['bare', 'bare'], ['starter', 'starter'], ['poor', 'poor'], ['uncommon', 'uncommon'], ['rare', 'rare'], ['epic', 'epic'], ['legendary', 'legendary'], ['masterwork', 'masterwork'], ['other weapons (rare)', 'rare', true], ['full class kit (no look)', 'kit']];
+  looks.forEach(([label, what, alt], i) => place(n, (i % 5) - 2, -Math.floor(i / 5), { speed: 0, look: what === 'kit' ? null : lookOf(n, what, alt) }, label, FACE - 0.25 + (+q.get('yaw') || 0), 2.0, 3.4));
+  view = +q.get('view') || 5.9; center.copy(AWAY).multiplyScalar(-1.7).add(new THREE.Vector3(0, 0.8, 0));
+} else if (mode === 'skills') {
+  const n = q.get('name') || 'hero_bouncer', cls = n.replace(/^hero_/, '');
+  const ab = (CLASSES[cls]?.abilities || []);
+  const states = [['basic: wind-up', { speed: 0, atk: 0.22 }], ['basic: strike', { speed: 0, atk: 0.48 }]];
+  for (const a of ab) { if (a.cast) states.push([a.name + ' (cast)', { speed: 0, cast: true, castAbility: a.id }]); states.push([a.name, { speed: 0, atk: +q.get('at') || 0.42, ability: a.id }]); }
+  const cols = Math.ceil(states.length / 2);
+  states.forEach(([label, f], i) => place(n, (i % cols) - (cols - 1) / 2, -Math.floor(i / cols), f, label, FACE - 0.25 + (+q.get('yaw') || 0), 2.3, 3.5));
+  view = +q.get('view') || 6.3; center.copy(AWAY).multiplyScalar(-1.75).add(new THREE.Vector3(0, 0.8, 0));
+} else if (mode === 'guard') {      // the combat stance: standing about, on guard, mid-strike and walking, class by class
+  const list = q.get('names').split(','), look = n => (n.startsWith('hero_') ? lookOf(n, q.get('look') || 'rare') : undefined);
+  const rows = [['at rest', { guard: 0 }], ['on guard', { guard: 1 }], ['strike', { guard: 1, atk: 0.46 }], ['walking', { guard: 1, speed: 3, phase: 1.2 }]];
+  rows.forEach(([label, f], r) => list.forEach((n, c) => place(n, c - (list.length - 1) / 2, -r, { speed: 0, look: look(n), ...f }, r ? label : n.replace(/^(hero|staff)_/, '') + ' ' + label, FACE - 0.25 + (+q.get('yaw') || 0), 2.0, 3.0)));
+  view = +q.get('view') || 9.6; center.copy(AWAY).multiplyScalar(-4.5).add(new THREE.Vector3(0, 0.8, 0));
+} else if (mode === 'run') {
+  const list = q.get('names') ? q.get('names').split(',') : ['hero_hexer', 'hero_wrangler', 'hero_mender', 'hero_shift_lead', 'hero_greeter', 'customer_disguised'];
+  list.forEach((n, i) => { place(n, i - (list.length - 1) / 2, 0, { speed: 6, phase: 1.3, look: n.startsWith('hero_') ? lookOf(n, 'rare') : undefined }, n.replace(/^(hero|staff|customer)_/, ''), FACE - 1.1, 2.3, 3.4); place(n, i - (list.length - 1) / 2, -1, { speed: 6, phase: 4.4, look: n.startsWith('hero_') ? lookOf(n, 'rare') : undefined }, '', FACE + 0.9, 2.3, 3.4); });
+  view = +q.get('view') || 6.3; center.copy(AWAY).multiplyScalar(-1.75).add(new THREE.Vector3(0, 0.8, 0));
+} else if (mode === 'game') {
+  // the in-game framing: VIEW = 24 m tall, a crowd on grass around a plaza
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(9, 40), new THREE.MeshStandardMaterial({ color: '#b9a27a', roughness: 0.9 }));
+  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.01; scene.add(disc);
+  const tints = ['#e0b080', '#8fb860', '#c9a040', '#a07060', '#c0a0ff'];
+  NAMES.forEach((n, i) => {
+    const a = i / NAMES.length * Math.PI * 2, r = i % 2 ? 5.2 : 7.6;
+    const g = place(n, 0, 0, i % 3 === 0 ? { speed: 5, phase: i } : i % 3 === 1 ? { speed: 0 } : { speed: 0, atk: 0.48 }, n.replace(/^(hero|staff|customer)_/, ''), a + (i % 2 ? Math.PI : 0.6), 1, 1, n.startsWith('hero_') ? tints[i % 5] : null);
+    g.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+  });
+  view = 24; center.set(0, 0, 0);
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  const a = w / h;
+  camera.left = -view * a / 2; camera.right = view * a / 2; camera.top = view / 2; camera.bottom = -view / 2;
+  camera.updateProjectionMatrix();
+  camera.position.copy(center).addScaledVector(CAM_DIR, 60); camera.lookAt(center);
+}
+addEventListener('resize', resize); resize();
+
+const labels = items.map(it => { const d = document.createElement('div'); d.className = 'lbl'; d.textContent = it.label || ''; document.body.appendChild(d); return d; });
+const v = new THREE.Vector3();
+let frames = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  let ready = true;
+  items.forEach((it, i) => {
+    const c = it.g.userData.char;
+    if (!c) { ready = false; return; }
+    if (it.force && !c.force) { c.force = it.force; if (it.force.dir) c.deadDir = it.force.dir; }
+    if (it.force && it.force.speed) { it.g.position.addScaledVector(v.set(Math.sin(it.g.rotation.y), 0, Math.cos(it.g.rotation.y)), 0); c.vF = it.force.speed; }   // springs and skirts see the run
+    v.copy(it.g.position); v.y = -0.12; v.project(camera);
+    labels[i].style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; labels[i].style.top = ((1 - v.y) / 2 * innerHeight) + 'px';
+    if (mode === 'game') labels[i].style.display = 'none';
+  });
+  renderer.render(scene, camera);
+  if (ready) frames++;
+  window.__cv = { ready: ready && frames > 40 && !surfaceState().waiting, frames, items };
+}
+frame();
+</script>
+</body>
+</html>

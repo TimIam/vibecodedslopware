@@ -1,19 +1,19 @@
-// Both web games use the same picker. Only crossing the 2D/3D boundary
-// navigates to another page. A failed save must leave the paused run intact.
+// Classic and Realism each use a different renderer and reload the page. A failed save must leave the paused run intact.
+import { canPlay, remastered } from './edition.js';
 const options = {
-  pixel: ['Classic', '2D pixel art'],
   storybook: ['Storybook', '3D daylight'],
+  pixel: ['Classic', '2D pixel art'],
   moonrise: ['Moonrise', '3D woodcut'],
   sugar: ['Sugarbell', '3D pony cartoon'],
   ashen: ['Ashen Crown', '3D dark fantasy'],
   storm: ['Stormvale', '3D high fantasy'],
   choir: ['Iron Choir', '3D grimdark'],
   dust: ['Dustwave', '3D wasteland'],
+  brass: ['Brasswick', '3D steampunk'],
   real: ['Realism', '3D stylized realism'],
 };
-// Classic and Realism are not styles of one renderer: going to or from either loads its page.
 const reloads = id => id === 'pixel' || id === 'real';
-const images = window.slopDesktop ? '/the-endgame-is-3d/graphics/' : '/the-endgame-is-me/graphics/';
+const images = '/the-endgame-is-me/graphics/';
 
 export function createGraphics({ current, apply, saveNow, camera }, audio) {
   const url = new URL(location.href);
@@ -35,9 +35,9 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
     <h2 id="graphicsTitle">Graphics</h2>
     <div class="styles">
       ${Object.entries(options).map(([id, [name, caption]]) => `
-        <button type="button" data-graphics="${id}">
+        <button type="button" data-graphics="${id}" ${canPlay(id) ? '' : 'aria-disabled="true"'}>
           <img src="${images}${id}.webp" alt="" width="480" height="280" loading="lazy">
-          <strong>${name}</strong><small>${caption}</small>
+          <strong>${name}</strong><small>${canPlay(id) ? caption : '<span class="keyhole"></span>Remastered DLC'}</small>
         </button>`).join('')}
     </div>
     <div class="cameraModes" role="group" aria-label="3D camera" hidden></div>
@@ -73,7 +73,7 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
     paused = fromPause;
     const selected = current();
     for (const el of choices) el.setAttribute('aria-pressed', String(el.dataset.graphics === selected));
-    status.textContent = paused ? 'Switch graphics and stay paused.' : 'All nine looks share your save. Choose a 3D style for camera controls.';
+    status.textContent = paused ? 'Switch graphics and stay paused.' : remastered ? 'All ten looks share your save. Choose a 3D style for camera controls.' : 'Storybook and Classic are free. Remastered unlocks eight more looks.';
     showCamera();
     dialog.showModal();
     choices.find(el => el.dataset.graphics === selected).focus({ preventScroll: true });
@@ -87,6 +87,10 @@ export function createGraphics({ current, apply, saveNow, camera }, audio) {
   dialog.addEventListener('click', async e => {
     const target = e.target.closest('[data-graphics]')?.dataset.graphics;
     if (!target || busy) return;
+    if (!canPlay(target)) {
+      status.textContent = options[target][0] + ' unlocks with the Remastered DLC. Storybook and Classic are free.';
+      return;
+    }
     if (target === current()) { close(); return; }
     audio.play('menuGo');
     if (reloads(target) || reloads(current())) {

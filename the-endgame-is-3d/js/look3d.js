@@ -13,10 +13,11 @@
 // any other id: toon, and style3d.js keeps it), else `window.__EG_LOOK`, else the kept choice, else toon.
 // The real look is drawn on the Storybook style: while it is on, style3d.js holds the style at `storybook`.
 //
-// No imports: style3d.js, assets3d.js, render3d.js and the rest read LOOK / REAL from here.
+import { canPlay } from '/the-endgame-is-me/js/edition.js';
 
 export const STYLE_KEY = 'bosshours.style3d';
 function pick() {
+  if (!canPlay('real')) return 'toon';
   try {
     const q = new URLSearchParams(location.search);
     const look = q.get('look');

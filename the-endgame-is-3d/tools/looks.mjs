@@ -61,7 +61,7 @@ try {
     L.look = l => { B.g.look = { ...DEF, marker: 0, ...l }; };
     // A cow must be a spotted, unarmoured model on every toggle.
     const edition = document.documentElement.dataset.style;
-    if (['ashen','storm','choir'].includes(edition)) {
+    if (['ashen','storm','choir','brass'].includes(edition)) {
       for (const cow of [true, false, true, false]) {
         L.look({ cow }); B.shot();
         const roles = new Set();

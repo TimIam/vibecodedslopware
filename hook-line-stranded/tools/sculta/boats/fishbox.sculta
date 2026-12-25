@@ -1,0 +1,7 @@
+wallL = box(0.018,0.50,0.20,at=(0.40,0,0.10)) | bevel(all,0.004) | mirror(x) | mat("blue",color=(0.12,0.29,0.45))
+wallF = box(0.80,0.018,0.20,at=(0,0.245,0.10)) | bevel(all,0.004) | mirror(y) | mat("blue",color=(0.12,0.29,0.45))
+rim = box(0.86,0.030,0.025,at=(0,0.262,0.195)) | bevel(all,0.005) | mirror(y) | mat("blue",color=(0.12,0.29,0.45))
+rimS = box(0.030,0.54,0.025,at=(0.418,0,0.195)) | bevel(all,0.005) | mirror(x) | mat("blue",color=(0.12,0.29,0.45))
+floor = box(0.80,0.48,0.015,at=(0,0,0.0175)) | mat("blue",color=(0.12,0.29,0.45))
+ribs = box(0.022,0.024,0.16,at=(-0.32,0.262,0.095)) | array(5,(0.16,0,0)) | mirror(y) | mat("blue",color=(0.12,0.29,0.45))
+grip = box(0.012,0.15,0.035,at=(0.411,0,0.14)) | bevel(all,0.004) | mirror(x) | mat("black",color=(0.05,0.05,0.06))

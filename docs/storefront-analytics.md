@@ -320,3 +320,27 @@ and revenue split by currency.
 **Not tested:** anything against the live Supabase project, real store APIs or real keys. The
 cron schedule and Vercel's handling of the new headers and host rewrite are also untested, because
 none of it is deployed.
+
+## Studio workspace
+
+The live dashboard entry is `https://vibecodedslopware.com/admin/`. Overview, Steam, Mycology, All stores
+and Sources separate the main tasks; metric cards expand to show their scope and coverage.
+The Mycology section and API are owner-only and do not inherit the admin collaborator's reporting
+access. The existing store tools, membership, session, and permissions are unchanged.
+
+- The Steam catalog maps the verified Endgame base app (5629950) separately from Remastered
+  (5866470, standalone package 2016194). The finance API reports paid package units and key
+  activations, not site installs or license claims. No app total comes from a partner-level
+  refresh alone. Tailwind stays unverified until its publisher App ID is confirmed and mapped.
+- The web subscriber card uses each Stripe customer's first positive paid recurring invoice
+  on an allowlisted Mycology subscription price. It counts the actual first payment date in
+  America/Denver. It excludes zero-dollar invoices, explicit out-of-band payments, adjustments
+  and later renewals. Native stores and current active paid entitlements are not reported.
+  A capped or incomplete provider history, missing credentials or a rejected read results
+  in no number, not zero. This request-time integration is designed for an early pilot:
+  move to a provider-side aggregate or reconciled reporting ledger before history exceeds the cap.
+- Production-only setup requires a dedicated restricted live Stripe key with read access to
+  invoices (`MYCOLOGY_STRIPE_REPORTING_KEY`) and comma-separated confirmed recurring plan price
+  IDs (`MYCOLOGY_STRIPE_PRICE_IDS`). No billing key should be pasted into chat, committed, or
+  reused from checkout. The payload is processed in memory; no invoice data, credentials, or
+  customer IDs are emitted. Steam needs its separately approved finance credentials and sync.

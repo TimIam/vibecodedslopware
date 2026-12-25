@@ -283,8 +283,8 @@ henge glow, key that on the level, not the name.
 <!-- critter:begin (written by blender/critters_wall.py) -->
 ## critter_evil_cow.glb
 
-`blender/critters_wall.py` (add `-- --preview <dir>` for pose sheets). **854 triangles, 9 bones, one skinned mesh**
-(`evil_cow_mesh` on armature `evil_cow`), 119772 bytes. Faces +X, origin on the ground under her middle.
+`blender/critters_wall.py` (add `-- --preview <dir>` for pose sheets). **1090 triangles, 9 bones, one skinned mesh**
+(`evil_cow_mesh` on armature `evil_cow`), 128084 bytes. Faces +X, origin on the ground under her middle.
 Size: x -6.7..8.5 (15.3 long), y -2.7..2.7, 9.6 tall at the horn tips, about 7.9 at the back. The rules' critter is
 `evil_cow` (`r 3.5`): draw her at scale 1.
 

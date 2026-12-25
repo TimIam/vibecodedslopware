@@ -10,7 +10,7 @@ import * as A from './audio.js';
 
 const GAMES = [['fishing', 'FLY FISHING: CREW CHIEF'], ['arcade', 'ARCADE: TYRES, JACK, FUEL'], ['bar', 'SNOOKER: TEAM PRINCIPAL'], ['jetski', 'JETSKIS: BOTH DRIVERS'], ['hiking', 'HIKING: CHIEF ENGINEER'], ['splash', 'MIDSEASON SPLASH'], ['laurels', 'REST ON YOUR LAURELS'], ['season', 'SEASON REVIEW SCREEN']];
 const COLS = [['LIVERY', 'c1'], ['ACCENT', 'c2'], ['HELMET', 'helmet']];
-const CAR_ROWS = ['car', 'fuel', 'compound', 'tw1', 'tw3', 'tw0', 'tw2', 'puncture', 'damage', 'cold', 'fresh', 'back'];
+const CAR_ROWS = ['car', 'fuel', 'compound', 'tw1', 'tw3', 'tw0', 'tw2', 'puncture', 'damage', 'fresh', 'back'];
 const TYRE_NAME = { tw1: 'FRONT LEFT', tw3: 'FRONT RIGHT', tw0: 'REAR LEFT', tw2: 'REAR RIGHT' };
 
 export function makeDebug(h) {
@@ -211,8 +211,8 @@ export function makeDebug(h) {
             ui.push({ x, y, w: 46, h: 15, fn: () => { row = r; c.compound = cp; } });
           });
         }
-        else if (key === 'puncture' || key === 'damage' || key === 'cold') {
-          const name = { puncture: 'PUNCTURE', damage: 'WING DAMAGE', cold: 'COLD TYRES' }[key];
+        else if (key === 'puncture' || key === 'damage') {
+          const name = { puncture: 'PUNCTURE', damage: 'WING DAMAGE' }[key];
           label(r, name);
           const on = !!c[key];
           button(SL.x, y, 60, 15, on ? 'YES' : 'NO', () => { row = r; toggle(c, key); }, { hot: row === r, color: on ? '#b03a2a' : '#5c6a8a' });
@@ -251,10 +251,9 @@ export function makeDebug(h) {
   function toggle(c, key) {
     if (key === 'puncture') { c.puncture = !c.puncture; if (c.puncture) c.box = true; else if (c.wear > 1) { c.tw = c.tw.map(v => Math.min(1, v)); c.wear = Math.max(...c.tw); } }
     else if (key === 'damage') c.damage = c.damage ? 0 : 1;
-    else c.cold = c.cold ? 0 : 1;
     A.sfx('select');
   }
-  function fresh(c) { c.fuel = TANK; c.outOfFuel = false; c.tw = [0, 0, 0, 0]; c.wear = 0; c.puncture = false; c.damage = 0; c.cold = 0; A.sfx('good'); }
+  function fresh(c) { c.fuel = TANK; c.outOfFuel = false; c.tw = [0, 0, 0, 0]; c.wear = 0; c.puncture = false; c.damage = 0; A.sfx('good'); }
 
   function startEdit(key) {
     editing = key; before = C.rivalGet(teamId, key);
@@ -312,7 +311,7 @@ export function makeDebug(h) {
           A.sfx('move');
         }
         if (k === 'enter' || k === 'space') {
-          if (key === 'puncture' || key === 'damage' || key === 'cold') toggle(c, key);
+          if (key === 'puncture' || key === 'damage') toggle(c, key);
           else if (key === 'fresh') fresh(c);
           else if (key === 'back') open('main');
         }

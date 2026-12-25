@@ -396,29 +396,6 @@
     }
    ]
   },
-  "olympus-auto-invite": {
-   "title": "Olympus Auto Invite",
-   "listings": [
-    {
-     "platform": "site",
-     "kind": "site_page",
-     "id": "/olympus-auto-invite/",
-     "label": "/olympus-auto-invite/"
-    },
-    {
-     "platform": "site",
-     "kind": "site_asset",
-     "id": "/olympus-auto-invite/OlympusAutoInvite-1.0.0.zip",
-     "label": "OlympusAutoInvite-1.0.0.zip"
-    },
-    {
-     "platform": "site",
-     "kind": "site_asset",
-     "id": "/olympus-auto-invite/OlympusAutoInvite-1.1.0.zip",
-     "label": "OlympusAutoInvite-1.1.0.zip"
-    }
-   ]
-  },
   "par-for-the-curse": {
    "title": "Par for the Curse",
    "listings": [
@@ -747,10 +724,31 @@
    "title": "The Endgame is Me",
    "listings": [
     {
+     "platform": "steam",
+     "kind": "steam_app",
+     "id": "5629950",
+     "url": "https://store.steampowered.com/app/5629950/",
+     "label": "Steam base game",
+     "manual": true
+    },
+    {
      "platform": "site",
      "kind": "site_page",
      "id": "/the-endgame-is-me/",
      "label": "/the-endgame-is-me/"
+    }
+   ]
+  },
+  "the-endgame-is-me-remastered": {
+   "title": "The Endgame is ME – Remastered",
+   "listings": [
+    {
+     "platform": "steam",
+     "kind": "steam_app",
+     "id": "5866470",
+     "url": "https://store.steampowered.com/app/5866470/",
+     "label": "Steam Remastered DLC",
+     "manual": true
     }
    ]
   },

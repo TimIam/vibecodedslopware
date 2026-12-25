@@ -1,0 +1,13 @@
+# Fan snow gun: the sled and the cradle. The barrel is spun in Python.
+def side(p,w)=extrude2d(p,-w/2,w/2)|rot(90,0,90)
+_skid = side([(-0.88,0.22),(-0.86,0.28),(-0.72,0.16),(0.92,0.16),(0.92,0.00),(-0.78,0.00)],0.14)
+skids = _skid | move(0.80,0,0) | add(_skid, at=(-0.80,0,0)) | mat("srf_paint", color=(0.30,0.32,0.36))
+deck = box(1.76,1.78,0.16) | move(0,0,0.20) | mat("srf_paint", color=(0.24,0.26,0.30))
+housing = bb(1.80,1.02,0.54,0.05) | move(0,0.40,0.53) | mat("srf_paint", color=(0.20,0.42,0.62))
+_vent = box(0.62,0.03,0.035) | rot(-25,0,0)
+vents = _vent | array(5,(0,0,0.07)) | move(-0.42,0.915,0.40) | mat("srf_paint", color=(0.10,0.14,0.20))
+door = bb(0.70,0.03,0.40,0.012) | move(0.42,0.915,0.53) | mat("srf_paint", color=(0.24,0.48,0.70))
+cheeks = bb(0.07,0.88,0.60,0.02) | move(0.72,-0.48,0.44) | add(bb(0.07,0.88,0.60,0.02), at=(-0.72,-0.48,0.44)) | mat("srf_paint", color=(0.94,0.66,0.10))
+turn = cyl(0.50,0.24,segs=12) | move(0,0.14,0.90) | mat("srf_paint", color=(0.28,0.30,0.34))
+_arm = extrude2d([(-0.26,0.86),(0.30,0.86),(0.12,1.62),(-0.12,1.62)],-0.03,0.03) | rot(90,0,90)
+arms = _arm | move(0.585,0.12,0) | add(_arm, at=(-0.585,0.12,0)) | add(box(1.2,0.34,0.07), at=(0,0.14,0.91)) | mat("srf_paint", color=(0.28,0.30,0.34))

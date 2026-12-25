@@ -18,6 +18,7 @@ import { AuthError, authorize, supabaseBackend } from "../lib/storefront/auth.js
 import { loadCatalog } from "../lib/storefront/catalog.js";
 import { postgrest, serviceDb, storefrontEnv } from "../lib/storefront/db.js";
 import { ImportError, validateImport } from "../lib/storefront/importer.js";
+import { mycologySummary } from "../lib/storefront/mycology.js";
 import { buildDashboard } from "../lib/storefront/report.js";
 import { devMode, json, PRIVATE_HEADERS, windowFrom } from "../lib/storefront/http.js";
 import { steamEnabled } from "../lib/storefront/adapters.js";
@@ -65,6 +66,12 @@ export async function GET(request) {
     }
     const win = windowFrom(url);
     if (!win) return json({ error: "bad date window" }, 400);
+    if (url.searchParams.get("view") === "mycology") {
+      if (role !== "owner") return json({ error: "Owner access required" }, 403);
+      // PGlite UI validation does not touch the real Stripe account.
+      if (be.mode === "dev") return json({ state: "value", value: 7, source: "Fixture · Stripe web", asOf: new Date().toISOString(), reason: "Synthetic example only." });
+      return json(await mycologySummary(win));
+    }
     const [rows, games, listings, sourceState, runs, imports] = await Promise.all([
       db.rpc("report", { p_from: win.from, p_to: win.to }),
       db.select("games", "select=slug,title"),

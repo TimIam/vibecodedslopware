@@ -7,7 +7,6 @@
 <title>The Endgame is 3D</title>
 <meta name="description" content="The Endgame is Me, the whole game, rebuilt in 3D. A reverse boss fight: you are the boss: pace between a rock and another rock for points, eat the 5-mans, raids and the quiet man on a horse who keep interrupting, and spend the points on new abilities.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐾</text></svg>">
-<link rel="preload" href="./moonrise.webp" as="image">
 <link rel="preload" href="./crest.svg" as="image">
 <link rel="stylesheet" href="/site-nav.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -655,6 +654,12 @@ body {background:#281943}
 #navCursor {border-color:#fff281}
 </style>
 <style id="realmCss" media="not all">
+html[data-style=brass]{--card:#3a2318;--well:#150d0a;--trim:#d39a45;--spark:#ffb648;--vellum:#ffe6b3;--focus:#74172a;--frame:#6b4325;--coat:#824c34;--poster:url(./assets/brass/cover.webp);--shine:#6b3f26;--cut:5px}
+html[data-style=brass] :is(.mi,#soundGo)::before{background:radial-gradient(circle at .62em 50%,#ffe9ac 0 .07em,#5b3013 .08em .13em,transparent .14em),radial-gradient(circle at calc(100% - .62em) 50%,#ffe9ac 0 .07em,#5b3013 .08em .13em,transparent .14em),linear-gradient(#8a5a35,#4a2a1a 34%,#22130d 72%,#3d2316)}
+html[data-style=brass] :is(.mi:focus,#soundGo)::before{background:radial-gradient(circle at .62em 50%,#fff6d0 0 .1em,#ffb03a .11em .2em,transparent .21em),radial-gradient(circle at calc(100% - .62em) 50%,#fff6d0 0 .1em,#ffb03a .11em .2em,transparent .21em),linear-gradient(#e0984a,#9c4f22 32%,#5b1f12 78%,#8c4420);box-shadow:0 0 .5em #ff9a3a8c,inset 0 0 .16em #ffd08a}
+html[data-style=brass] :is(.mi,#soundGo)::after{display:none}
+html[data-style=brass] .card{background:radial-gradient(circle at 14px 14px,#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),radial-gradient(circle at calc(100% - 14px) 14px,#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),radial-gradient(circle at 14px calc(100% - 14px),#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),radial-gradient(circle at calc(100% - 14px) calc(100% - 14px),#ffdf9a 0 2px,#5a3216 2.5px 4px,transparent 4.5px),linear-gradient(158deg,var(--card),var(--well) 67%)}
+html[data-style=brass] .card :is(h2,h1)::before,html[data-style=brass] .card :is(h2,h1)::after{content:'⚙\FE0E'}
 html[data-style=dust]{--card:#192d20;--well:#08150c;--trim:#96b470;--spark:#94ff72;--vellum:#baf8a1;--focus:#2c6534;--frame:#3c513b;--coat:#684030;--poster:url(./assets/dust/cover.webp);--shine:#35432c;--cut:2px}
 html[data-style=dust] :is(.mi,#titleStyle,#soundGo,#menuHint,#paused button,.panelBody h3){font-family:Consolas,'Courier New',monospace;letter-spacing:.035em}
 html[data-style=dust] :is(.mi,#soundGo)::before{border:1px solid #6c975f;background:repeating-linear-gradient(0deg,#0e1c0eed 0 2px,#172818ed 2px 4px)}
@@ -703,6 +708,20 @@ html[data-style=choir] .mi{letter-spacing:.135em}
 </script>
 <script type="module" src="./js/main3d.js"></script>
 <link rel="stylesheet" href="./playControls.css">
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/the-endgame-is-3d/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/the-endgame-is-3d/">
+<meta property="og:title" content="The Endgame is 3D">
+<meta property="og:description" content="The Endgame is Me, the whole game, rebuilt in 3D. A reverse boss fight: you are the boss: pace between a rock and another rock for points, eat the 5-mans, raids and the quiet man on a horse who keep interrupting, and spend the points on new abilities.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/the-endgame-is-3d.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Endgame is 3D: reverse boss fight · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"The Endgame is 3D","url":"https://vibecodedslopware.com/the-endgame-is-3d/","description":"The Endgame is Me, the whole game, rebuilt in 3D. A reverse boss fight: you are the boss: pace between a rock and another rock for points, eat the 5-mans, raids and the quiet man on a horse who keep interrupting, and spend the points on new abilities.","image":"https://vibecodedslopware.com/og/the-endgame-is-3d.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"reverse boss fight · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
 </head>
 <body>
 <nav class="site-topbar" aria-label="Site">
@@ -783,7 +802,7 @@ html[data-style=choir] .mi{letter-spacing:.135em}
       </div>
     </div>
     <div class="panelBody" data-panel="controls" hidden>
-      <p class="note">Walk with WASD and hop with Shift. On a controller, use the left stick and A. Press T or V to switch views. In first or third person, click to look around with the mouse, use ← → to turn or aim with the right stick. Esc releases the mouse.</p>
+      <p class="note">Walk with WASD, or the left stick on a controller. Press T or V to switch views. In first or third person, click to look around with the mouse, use ← → to turn or aim with the right stick. Esc releases the mouse.</p>
       <div class="ctlMode"><span id="padStatus" class="note"></span></div>
       <div class="ctlCols">
         <div>
@@ -873,7 +892,7 @@ html[data-style=choir] .mi{letter-spacing:.135em}
     <h2 style="color:#ffcb74">The kingdom is rubble</h2>
     <p>The castle is down, the heroes have logged off, and the boss is home with Rock and Other Rock.</p>
     <dl id="wonStats"></dl>
-    <div class="wonBtns"><button id="wonPlus" type="button">New Game +</button><button id="wonAgain" type="button" class="quiet">Start fresh</button><button id="wonTitle" type="button" class="quiet">Title screen</button></div>
+    <div class="wonBtns"><button id="wonPlus" type="button">New Game +</button><button id="wonAgain" type="button" class="quiet">Start fresh</button><button id="replayEnding" type="button" class="quiet">Replay ending</button><button id="wonTitle" type="button" class="quiet">Title screen</button></div>
     <p class="note">New Game +: back to the rocks with every ability you own. The heroes have been practising.</p>
   </div>
 </div>

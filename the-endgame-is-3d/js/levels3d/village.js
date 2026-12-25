@@ -1,4 +1,4 @@
-import { stormSky, choirSky, dustSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky, brassSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 4: The Villages. A dirt road through five crossroads villages: cobbled squares with a
@@ -41,6 +41,7 @@ const YARD_COLS = {
   sugar: ['#f4a599', '#ffd7a1', '#cd8a9c', '#badd80', '#d3b4dc', '#9277c4', '#994e78', '#703d70', '#ffda5b', '#e1badf', '#f3978c', '#76cd8b'],
   storm: ['#bf6826', '#f3b34c', '#9b5a28', '#bfb64a', '#7d7a87', '#455874', '#7a3323', '#4d2622', '#ffa922', '#9b9c9d', '#a56740', '#4a6c27'],
   choir: ['#634939', '#8c704c', '#513735', '#676345', '#484847', '#393d45', '#452421', '#352629', '#8a6a37', '#727060', '#63412c', '#484530'],
+  brass: ['#6d665f', '#8f877a', '#4b4644', '#707259', '#5f666c', '#363d45', '#5c3527', '#33241f', '#c08d3e', '#7f8587', '#6a5a4b', '#4d5f52'],
   dust: ['#825336', '#ae8055', '#684432', '#7a694b', '#605f52', '#3c514c', '#943d2b', '#584435', '#b1833f', '#797864', '#6b4d38', '#786043'],
 };
 const VILLAGE_COLS = {
@@ -50,6 +51,7 @@ const VILLAGE_COLS = {
   sugar: ['#57b582', '#79cf78', '#9bdd7b', '#ccee86', '#e59aac', '#f7bfa2', '#ffd6ae', '#ffe8c9', '#64bb9e', '#ffffff', '#ffe850', '#ff80bc'],
   storm: ['#29534b', '#72a035', '#9eba31', '#e7c73d', '#77361f', '#b15f28', '#dd9143', '#ffc95c', '#18483c', '#ffeeb1', '#ffca16', '#ff5060'],
   choir: ['#22252d', '#373f40', '#58564e', '#726e56', '#1f171a', '#563e35', '#827053', '#b09766', '#273134', '#bfcd76', '#9dbc52', '#922024'],
+  brass: ['#2a3138', '#424b51', '#5d6567', '#7d8381', '#33251f', '#6d4a37', '#a5764a', '#d9b077', '#293137', '#f1e2bd', '#dba23c', '#c4633c'],
   dust: ['#342d26', '#575648', '#8a7964', '#a99978', '#322921', '#745040', '#b18f5f', '#e2c395', '#396053', '#f7ac41', '#95c955', '#a54425'],
 };
 
@@ -384,7 +386,7 @@ function roofFire(g, ctx, t) {
 // ------------------------------------------------------------------------------------------------ the module
 
 const lighting = {
-  storm: stormSky, choir: choirSky, dust: dustSky,
+  storm: stormSky, choir: choirSky, dust: dustSky, brass: brassSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#673325' },
   storybook: {

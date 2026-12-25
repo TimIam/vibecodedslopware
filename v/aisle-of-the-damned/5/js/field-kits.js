@@ -1,0 +1,94 @@
+// Equal-level field loadouts. Names come from the PvE catalogue, but the
+// numbers here are tuned for 100 HP and a 1 s global cooldown. PostgreSQL
+// resolves the action from its own copy. Run tools/field-balance.mjs --sql
+// to generate rows for a migration, and field-check.mjs to verify parity.
+import { CLASSES } from './classes.js';
+
+const basic = (damage, range = 8) => move('basic', damage, range, 0);
+function move(id, damage, range, cd, effect = null, power = 0, seconds = 0, heal = 0) {
+  return { id, damage, range, cd, effect, power, seconds, heal };
+}
+const heal = (id, amount, cd) => move(id, 0, 0, cd, null, 0, 0, amount);
+export const KITS = {
+  bouncer: [
+    basic(14),
+    move('shield_bash', 15, 8, 8, 'stun', 0, 1.5),
+    move('not_on_the_list', 11, 12, 8, 'weaken', 20, 3),
+    move('hold_the_line', 0, 0, 10, 'shield', 50, 3.5),
+  ],
+  butcher: [
+    basic(14),
+    move('prime_cut', 24, 8, 6),
+    move('tenderize', 10, 8, 8, 'expose', 15, 4),
+    move('overtime_frenzy', 0, 0, 10, 'fury', 25, 5),
+  ],
+  shift_lead: [
+    basic(14),
+    move('lead_by_example', 21, 8, 5),
+    move('chant_pep_talk', 0, 0, 10, 'fury', 25, 5.5),
+    heal('pep_rally', 21, 9),
+  ],
+  shoplifter: [
+    basic(13),
+    move('backstab', 16, 8, 6),
+    move('sucker_punch', 10, 8, 8, 'stun', 0, 1.5),
+    move('expired_goods', 14, 8, 7, 'wound', 45, 5),
+  ],
+  stocker: [
+    basic(12, 10),
+    move('case_throw', 20, 12, 5),
+    move('pallet_drop', 23, 9, 7),
+    move('restock', 0, 0, 10, 'fury', 30, 5),
+  ],
+  hexer: [
+    basic(12, 10),
+    move('final_notice', 25, 12, 7),
+    move('shrinkflation', 13, 11, 8, 'weaken', 20, 3),
+    move('price_gouge', 13, 11, 8, 'expose', 15, 4),
+  ],
+  auditor: [
+    basic(13, 10),
+    move('itemized_bill', 22, 12, 6),
+    move('objection', 12, 11, 8, 'stun', 0, 1.32),
+    move('glazed_over', 0, 11, 12, 'stun', 0, 2.2),
+  ],
+  mender: [
+    basic(15, 10),
+    heal('quick_bite', 16, 9),
+    heal('snack_break', 22, 14),
+    move('sanitize', 0, 0, 9, 'ward', 0, 4, 13),
+  ],
+  greeter: [
+    basic(15, 10),
+    heal('have_a_nice_day', 20, 10),
+    move('hold_music', 0, 11, 9, 'stun', 0, 2),
+    move('store_credit', 0, 0, 13, 'ward', 0, 5, 16),
+  ],
+  wrangler: [
+    basic(12, 10),
+    move('sic_em', 20, 11, 8, 'stun', 0, 1.4),
+    move('buddy_system', 0, 0, 10, 'shield', 45, 4),
+    move('cart_frenzy', 0, 0, 10, 'fury', 35, 5.5),
+  ],
+};
+
+function summary({ id, damage, effect, power, seconds, heal }) {
+  const parts = [];
+  if (damage) parts.push(id === 'backstab' ? damage + ' / ' + Math.round(damage * 1.5) + ' stunned' : String(damage) + (effect ? '' : ' damage'));
+  if (heal) parts.push('+' + heal + ' HP');
+  if (effect) {
+    const desc = {
+      shield: 'Block ' + power + '%', expose: 'Expose ' + power + '%', fury: '+' + power + '% dmg',
+      weaken: 'Weaken ' + power + '%', stun: 'Stun', wound: '−' + power + '% heal', ward: 'Cleanse',
+    };
+    parts.push(desc[effect] + ' ' + seconds + 's');
+  }
+  return parts.join(' · ');
+}
+for (const [cls, moves] of Object.entries(KITS)) {
+  const c = CLASSES[cls];
+  for (const m of moves) {
+    m.title = (m.id === 'basic' ? c.basic : c.abilities.find(a => a.id === m.id)).name;
+    m.note = summary(m);
+  }
+}

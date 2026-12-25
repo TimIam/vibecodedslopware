@@ -10,6 +10,7 @@
     "dev": "node tools/dev.mjs",
     "test:storefront": "node --test tools/storefront.test.mjs",
     "test:levels": "node --test tools/levels-publish.test.mjs",
+    "test:crowd": "node --test tools/crowd.test.mjs",
     "test:stream": "node --test tools/stream.test.mjs tools/stream-whip.test.mjs"
   },
   "dependencies": {

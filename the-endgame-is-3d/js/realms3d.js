@@ -21,7 +21,24 @@ export const dustSky = {
   leaves:['#ab7b3c','#b5985d','#62452a','#826b43','#dbc086'],
   dust:['#aa784f','#d3bd7a','#a1834f'],foot:'#93693f',clod:'#644327',crack:['#423521','#846734'],
 };
+export const brassSky = {
+  hemi:['#cbdcdf','#84604a',1.2], sun:['#ffcf8c',3.02], fill:['#6fc3c6',.84],
+  background:'#84725a', fog:'#b0976f', sky:['#213c48','#9a7f5b','#ffd08a'],
+  beyond:'#353c42', hills:true, clouds:false, cloudShadows:.78,
+  leaves:['#dba23c','#c06a3a','#4c9a86','#8b929c','#f1e2bd'],
+  dust:['#7b7671','#aaa297','#d9d0c0'],foot:'#a39a8e',clod:'#3f3a38',crack:['#1d1c20','#b8622c'],
+};
 export const realms = {
+  brass:{
+    name:'Brasswick', sky:brassSky, hills:['#3c4852','#57534c','#6b5a48','#47605f'],
+    grass:['#3f4a40','#a9954e'], shade:'#1c1512', accent:'#ffb648', bright:'#ffe9b8',
+    parts:{
+      head:['Woolly mammoth','Porthole','Boiler croc','Iron snapper','Clockwork crow','Calf'],
+      horns:['Tusks','Ram coils','Antlers','No tusks','Short horns'],
+      back:['Steam boiler','Radiator fins','Riveted shell','Valve caps','Ornithopter wings'],
+      tail:['Flywheel','Wrecking ball','Stinger','Cable','Brush','Switch'],
+    },
+  },
   dust:{
     name:'Dustwave', sky:dustSky, hills:['#655134','#7c683e','#846c44','#86754c'],
     grass:['#7f6135','#dbb760'], shade:'#0c2015', accent:'#88f882', bright:'#c2ffa4',
@@ -60,7 +77,28 @@ export const painted = /* glsl */`
   vec2 uv = (vHammer.xy + vec2(.51,-.31)*vHammer.z);
   vec3 N = normalize(normal);
   float rim = 1. - clamp(dot(N,normalize(vViewPosition)),0.,1.);
-  if (uDust) {
+  if (uBrass) {
+    // Brasswick's metals are the only strongly yellow or orange paints it has (brass, copper, gilt), so the colour
+    // itself says what is polished: those get a soft studio reflection, everything else a little soot.
+    vec3 base = diffuseColor.rgb;
+    float polish = smoothstep(.135,.095,base.b/max(base.r,.001)) * smoothstep(.2,.27,base.g/max(base.r,.001)) * smoothstep(.03,.1,base.r);
+    // (lamps, dials and fires shine by themselves, and what flashes white when it is hit has to)
+    float lamp = smoothstep(.04,.2,max(totalEmissiveRadiance.r,max(totalEmissiveRadiance.g,totalEmissiveRadiance.b)));
+    polish *= 1.-lamp;
+    float soot = eg_noise(uv*2.3), brushed = eg_noise(uv*vec2(1.6,17.));
+    vec3 V = normalize(vViewPosition), R = reflect(-V,N);
+    float sky = smoothstep(-.1,.9,R.y), strip = smoothstep(.3,.42,R.y)*(1.-smoothstep(.56,.72,R.y));
+    vec3 metal = base*(.34+.95*sky+.16*brushed) + (base*.75+vec3(.16,.13,.08))*(strip*.85+pow(max(dot(R,normalize(vec3(.42,.8,.43))),0.),22.)*1.5);
+    metal += vec3(.05,.13,.14)*rim*rim;
+    metal = mix(metal,vec3(.1,.27,.22)*(.5+.6*sky),.38*smoothstep(.68,.86,eg_noise(uv*1.15+4.)));
+    vec3 plain = outgoingLight*mix(vec3(.74,.8,.92),vec3(1.16,1.06,.95),soot) + (vec3(.05,.1,.115)+base*.2)*rim*rim*(1.-lamp);
+    #ifdef EG_ACTOR
+      // hair, wool and tweed: strands that run down the body
+      float strand = eg_noise(uv*vec2(5.5,.8)+vec2(0.,soot*2.)), fine = eg_noise(uv*vec2(13.,1.7));
+      plain *= mix(1.,(.62+.5*strand+.34*fine),1.-lamp);
+    #endif
+    outgoingLight = mix(plain,metal*(.42+.58*clamp(dot(outgoingLight,vec3(.6))/max(dot(base,vec3(.6)),.02),0.,1.)),polish);
+  } else if (uDust) {
     float wear = eg_noise(uv*7.3);
     float rust = smoothstep(.55,.87,eg_noise(uv*vec2(2.1,.52))+.15*wear);
     outgoingLight *= mix(vec3(.74,.78,.65),vec3(1.25,1.14,.98),wear);
@@ -82,7 +120,37 @@ export const painted = /* glsl */`
 `;
 export const terrain = /* glsl */`
   vec2 q = vEgWorld.xz;
-  if (uDust) {
+  if (uBrass) {
+    // wet setts in staggered courses, every stone its own blue or brown, with puddled gaslight in the joints…
+    vec2 sett = q/vec2(3.3,2.15); float px = length(fwidth(q))/2.6; sett.x += .5*mod(floor(sett.y),2.) + .16*eg_noise(q*.4);
+    vec2 cell = floor(sett), f = abs(fract(sett)-.5);
+    float away = smoothstep(.1,.5,px);
+    float joint = smoothstep(.36,.49,max(f.x,f.y*1.06)), id = eg_hash(cell+3.1);
+    float grime = eg_noise(q*.13)*.6+eg_noise(q*.47)*.4;
+    vec3 lit = outgoingLight;
+    // (how much of the map is cobbled depends on the map: all of the city, a lane or two of the farms, none of the fen)
+    float spread = eg_noise(q*.021+9.)*.62+eg_noise(q*.083)*.28+eg_noise(q*.9)*.1;
+    float paved = uSetts <= 0. ? 0. : 1.-smoothstep(-.03,.06,spread-mix(.14,.95,uSetts));
+    vec3 stone = mix(lit,dot(lit,vec3(.3,.55,.15))*vec3(.82,1.,1.18),.42);
+    stone *= mix((.8+.42*id)*(1.-.6*joint),.92,away)*(.78+.5*grime);
+    stone += vec3(.12,.1,.065)*(1.-joint)*smoothstep(.56,.8,grime)*(1.-away)*id;
+    vec3 earth = lit*(.8+.34*grime)*(1.+.16*(eg_noise(q*vec2(2.1,3.4))-.5))*vec3(1.1,1.02,.9);
+    outgoingLight = mix(earth,stone,paved);
+    // …and here and there a big gear let into the street
+    vec2 plot = q/58.; vec2 pc = floor(plot); float seed = eg_hash(pc+17.3);
+    if (seed > .52 && uSetts > 0.) {
+      vec2 c = (fract(plot)-.5-.22*(vec2(eg_hash(pc+2.),eg_hash(pc+9.))-.5))*58.;
+      float r = length(c), a = atan(c.y,c.x)+seed*6.+uTime*.05*(seed>.76?1.:-1.), R0 = 6.+6.*eg_hash(pc+5.);
+      float teeth = floor(R0*1.5), tooth = smoothstep(-.25,.25,sin(a*teeth))*R0*.14;
+      float aa = fwidth(r)+.05;
+      float body = 1.-smoothstep(R0+tooth-aa,R0+tooth+aa,r);
+      float well = smoothstep(R0*.28-aa,R0*.28+aa,r)*(1.-smoothstep(R0*.74-aa,R0*.74+aa,r))*smoothstep(.16,.24,abs(sin(a*2.5)));
+      float edge = smoothstep(R0*.74,R0*.78,r)*(1.-smoothstep(R0*.8,R0*.84,r));
+      float lum = dot(lit,vec3(.33));
+      vec3 plate = vec3(1.3,.82,.36)*lum*(.8+.45*eg_noise(q*vec2(1.1,6.)))*(1.-.35*edge);
+      outgoingLight = mix(outgoingLight,mix(plate,outgoingLight*.42,well),body*(.35+.4*paved));
+    }
+  } else if (uDust) {
     float sand = eg_noise(q*.092);
     float cracks = abs(eg_noise(q*.35+.4*sand)-.53);
     float grit = eg_noise(q*vec2(3.2,5.));

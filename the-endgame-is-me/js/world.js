@@ -291,7 +291,7 @@ export function createGame(seed = (Math.random() * 2 ** 32) >>> 0, look) {
       cd: Object.fromEntries(Object.keys(ABIL).map(k => [k, 0])), walk: 0, moving: false, evade: null, taunt: null,
       flash: 0, dead: false, deadT: 0, calmT: 99, haste: 0, name: BOSS_NAMES[Math.floor(rng() * BOSS_NAMES.length)],
       // arrows: stuck in the hide; pinned: a ballista bolt holding it down; stunT/slowT: the Minotaur's charge and roar;
-      // carry: a lump of rubble in its mouth; z: height off the ground during a hop or a level entrance
+      // carry: a lump of rubble in its mouth; z: height off the ground (dropping into a level)
       arrows: [], pinned: 0, stunT: 0, slowT: 0, carry: null, z: 0,
     },
     units: [], parties: [], corpses: [], ghosts: [], fires: [], ice: [], bolts: [], parts: [], texts: [], barks: [], rings: [], adds: [],
@@ -318,7 +318,7 @@ export function createGame(seed = (Math.random() * 2 ** 32) >>> 0, look) {
 function placeBoss(g) {
   const m = g.map;
   const p = m.mode === 'patrol' ? pathAt(m, Math.min(26, m.len * 0.15)) : m.start;
-  Object.assign(g.boss, { x: p.x, y: p.y, face: p.face || 0, hopT: 0, z: 0 });
+  Object.assign(g.boss, { x: p.x, y: p.y, face: p.face || 0 });
 }
 
 const ARRAYS = ['units', 'parties', 'corpses', 'ghosts', 'fires', 'ice', 'bolts', 'parts', 'texts', 'barks', 'rings', 'adds', 'balls', 'steam', 'props', 'critters', 'ashes', 'drains', 'shots', 'stuck', 'craters', 'loot'];
@@ -332,9 +332,18 @@ export function migrate(g) {
   g.shots = g.shots.filter(o => o.z != null);   // (shots from before they flew in arcs)
   for (const c of g.critters) if (c.kind === 'wl_cow') c.kind = 'evil_cow';
   g.boss.arrows ||= [];
+  if (g.boss.hopT != null) { if (g.boss.hopT) g.boss.z = 0; delete g.boss.hopT; }   // (saved in mid-hop, from when it could)
   if (g.steps) delete g.steps;
   g.owned.add('roar');
   for (let i = 0; i < g.slots.length; i++) if (g.slots[i] === 'roar') g.slots[i] = null;
+  // Old saves may have moved or unequipped Swipe. Keep the displaced ability
+  // on the bar when possible, without counting migration as a loadout edit.
+  g.owned.add('swipe');
+  const displaced = g.slots[0], former = g.slots.indexOf('swipe', 1);
+  g.slots[0] = 'swipe';
+  const spare = former >= 0 ? former : g.slots.indexOf(null);
+  if (spare >= 0 && displaced && displaced !== 'swipe') g.slots[spare] = displaced;
+  for (let i = 1; i < g.slots.length; i++) if (g.slots[i] === 'swipe') g.slots[i] = null;
   if (g.boss.cd.roar == null) g.boss.cd.roar = 0;
   if (g.abil && g.abil.swipe.hits == null) applyLevels(g);   // numbers from before the last levels did anything new
   return g;
@@ -406,7 +415,7 @@ export function jumpToLevel(g, n) {
 
 // ---------------------------------------------------------------------------------------------- the step
 
-// input: { mx, my (aim, arena px), ax, ay (move, -1..1), press: {slot0..slot4, space, shake, hop} (edges), hold: {slot0} }
+// input: { mx, my (aim, arena px), ax, ay (move, -1..1), press: {slot0..slot4, space, shake} (edges), hold: {slot0} }
 // press.space is the Space key: Roar, or Shake while somebody is in your fur. press.shake is always a shake.
 export function step(g, inp, dt) {
   if (g.store) return;
@@ -414,7 +423,6 @@ export function step(g, inp, dt) {
   syncView(g);
   g.t += dt;
   g.shake = Math.max(0, g.shake - dt);
-  stepHop(g, inp.press?.hop, dt);
   if (g.scene) sceneStep(g, dt);
   else updateBoss(g, inp, dt);
   wrapWorld(g);
@@ -514,29 +522,6 @@ const LAPI = {
 
 // ---------------------------------------------------------------------------------------------- boss
 
-// Keep the feet off the ground for a short, steerable arc. Scripted drops own z separately.
-const HOP_TIME = .55, HOP_HEIGHT = 7.5;
-function stepHop(g, pressed, dt) {
-  const b = g.boss;
-  if (g.entering || (!pressed && !b.hopT)) return;
-  if (b.dead || b.evade || b.pinned > 0 || b.stunT > 0 || g.walkoff || g.scene || g.won) {
-    if (b.hopT) b.z = b.hopT = 0;
-    return;
-  }
-  if (!b.hopT && (b.act?.kind === 'charge' || b.act?.kind === 'stomp')) return;
-  b.hopT = (b.hopT || 0) + dt;
-  if (b.hopT + 1e-8 >= HOP_TIME) {
-    b.z = b.hopT = 0;
-    for (let i = 0; i < 8; i++) {
-      const a = i * Math.PI / 4, x = Math.cos(a), y = Math.sin(a);
-      part(g, b.x + x * 7, b.y + y * 5, x * 17, y * 12 - 3, .26, 'dust');
-    }
-  } else {
-    const t = b.hopT / HOP_TIME;
-    b.z = 4 * HOP_HEIGHT * t * (1 - t);
-  }
-}
-
 function updateBoss(g, inp, dt) {
   const b = g.boss, m = g.map;
   if (b.dead) return;
@@ -607,7 +592,7 @@ function updateBoss(g, inp, dt) {
   moveBoss(g, b.x + mx * sp * dt, b.y + my * sp * dt);
   if (g.props.length || g.water) mouth(g, inp);
   if (g.props.length || g.critters.length) P.bossTouch(g, ox, oy, dt);
-  if (!(b.z > 2)) trample(g, ox, oy);
+  trample(g, ox, oy);
   if (b.haste > 0 && (mx || my) && g.rng() < 0.5) part(g, b.x - mx * 10, b.y - my * 10 + 3, -mx * 20, -my * 20, 0.3, 'dust');
   if (b.act) advanceAct(g, dt);
   const moved = Math.hypot(b.x - ox, b.y - oy);
@@ -999,7 +984,6 @@ function tryCast(g, k) {
   const b = g.boss;
   // (once a level is cleared you can keep wrecking things until the Hoard opens; only a walk-off takes control away)
   if (b.act || b.evade || b.dead || b.cd[k] > 0 || g.walkoff || g.store || g.scene || (b.pinned > 0 && k !== 'roar') || b.stunT > 0 || g.entering) return false;
-  if (b.hopT && (k === 'charge' || k === 'stomp')) return false;
   if (k !== 'shake' && k !== 'roar' && !g.owned.has(k)) return false;
   const d = g.abil[k];
   // n counts the strikes of an ability that hits more than once; balls and ballT are the last Fire Breath's fireballs
@@ -1166,7 +1150,7 @@ function fire0(g, k) {
     g.shake = 0.25;
     g.rings.push({ x: b.x, y: b.y, r: 6, max: d.range, t: 0, col: 'roar' });
     for (const u of g.units) {
-      if (u.role === 'rider' && u.state === 'climb') continue;
+      if (!hittable(u)) continue;
       if (Math.hypot(u.x - b.x, u.y - b.y) > d.range) continue;
       u.fear = d.fear * (0.8 + g.rng() * 0.4);
       u.cast = 0;
@@ -1632,6 +1616,7 @@ function spawnDungeon(g, quiet) {
   });
   const afk = alive(p).filter(u => (u.role === 'ranged' || u.role === 'melee') && !isPet(u));
   if (g.rng() < 0.55) { const u = pick(g, afk); u.state = 'afk'; u.afk = 7 + g.rng() * 6; }
+  g.map.level.enterParty?.(g, p, e);
   if (!quiet) banner(g, 'A 5-MAN HAS ZONED IN', 'TANK, HEALER, THREE DPS. ONE IS AFK.');
   g.events.push('horn');
 }
@@ -1666,6 +1651,7 @@ function spawnRaid(g, size, final) {
     if (cls === 'warlock') { const pet = spawnPet(g, p, u, base); pet.stage = { x: u.stage.x + 2, y: u.stage.y + 1 }; }
   });
   p.leader = p.units[0];
+  g.map.level.enterParty?.(g, p, e);
   if (final) banner(g, 'A 40-MAN RAID HAS ENTERED', 'THE BIG ONE. NOTHING ELSE IS COMING.', 4);
   else banner(g, `A ${size}-MAN RAID HAS ENTERED`, 'THEY HAVE WATCHED A GUIDE.');
   g.events.push('raidhorn');
@@ -1677,6 +1663,7 @@ function spawnRider(g) {
   const u = mkUnit(g, p, 'rider', e.x, e.y);
   u.state = 'arrive'; u.mounted = true; u.grip = 100; u.hface = 0;
   u.horse = { x: e.x, y: e.y, face: 0, walk: 0 };
+  g.map.level.enterParty?.(g, p, e);
   p.engaged = true;
   banner(g, 'A QUIET MAN ON A HORSE', 'HE WANTS TO CLIMB YOUR FUR.');
   g.events.push('neigh');
@@ -1779,7 +1766,7 @@ function updateParty(g, p, dt) {
   }
   if (!p.engaged && !g.clear) {
     // anyone wandering too close, or a pet with ideas, starts the fight
-    const near = live.find(u => u.state !== 'afk' && Math.hypot(u.x - b.x, u.y - b.y) < (p.type === 'raid' ? 52 : ENGAGE_R));
+    const near = live.find(u => !u.wallEntry && u.state !== 'afk' && Math.hypot(u.x - b.x, u.y - b.y) < (p.type === 'raid' ? 52 : ENGAGE_R));
     if (near) engage(g, p, near.role === 'pet' ? 'pet' : p.type === 'raid' ? 'early' : 'near');
     else if (p.type === 'raid') {
       const staged = (live.every(u => u.state === 'stage') && p.t > 5) || p.t > 10;
@@ -1936,7 +1923,7 @@ function clampArena(u) {
   u.x = clamp(u.x, AR.x0, AR.x1);
   u.y = clamp(u.y, AR.y0 - 6, AR.y1 + 8);
 }
-const hittable = u => !u.dead && !u.gone && !(u.role === 'rider' && u.state === 'climb');
+const hittable = u => !u.dead && !u.gone && !u.wallEntry && !(u.role === 'rider' && u.state === 'climb');
 
 function knock(u, b, kb) {
   const dx = u.x - b.x, dy = u.y - b.y, d = Math.hypot(dx, dy) || 1;
@@ -1981,6 +1968,7 @@ function fightSpot(g, u) {
 }
 
 function updateUnit(g, u, dt) {
+  if (u.wallEntry) return g.map.level.stepEntry(u, dt);
   const b = g.boss, p = u.party;
   u.hit = Math.max(0, u.hit - dt);
   u.x += u.kx * dt; u.y += u.ky * dt;
@@ -2512,10 +2500,10 @@ function separate(g) {
   const us = g.units;
   for (let i = 0; i < us.length; i++) {
     const a = us[i];
-    if (a.dead || (a.role === 'rider')) continue;
+    if (a.dead || a.wallEntry || a.role === 'rider') continue;
     for (let j = i + 1; j < us.length; j++) {
       const c = us[j];
-      if (c.dead || c.role === 'rider') continue;
+      if (c.dead || c.wallEntry || c.role === 'rider') continue;
       const dx = c.x - a.x, dy = c.y - a.y, d2 = dx * dx + dy * dy;
       if (d2 < 9 && d2 > 0.0001) { const d = Math.sqrt(d2), push = (3 - d) * 0.5; a.x -= dx / d * push; a.y -= dy / d * push; c.x += dx / d * push; c.y += dy / d * push; }
     }
@@ -2528,7 +2516,7 @@ function separate(g) {
     }
   }
   if (g.props.length || g.water) {
-    for (const u of us) if (!u.dead && !(u.role === 'rider' && u.state === 'climb')) P.solidPush(g, u, 2);
+    for (const u of us) if (hittable(u)) P.solidPush(g, u, 2);
     for (const m of g.adds) P.solidPush(g, m, m.r);
   }
   const b = g.boss;
@@ -2989,11 +2977,9 @@ export function unmutateAbility(g, id) {
   return true;
 }
 
-// puts an owned ability in slot i; if it was already in another slot, the two swap
-// a slot can be given something or swapped, never emptied: moving an ability onto an empty key only swaps the empty
-// slot round, so everything you own stays on a key
+// Only slots 2–5 are editable. Swipe stays on the first, Roar has Space.
 export function setSlot(g, i, id) {
-  if (!id || !g.owned.has(id) || id === 'roar') return;   // Roar has Space; it takes no slot
+  if (!Number.isInteger(i) || i < 1 || i >= g.slots.length || !id || !g.owned.has(id) || id === 'roar' || id === 'swipe') return;
   // moving an ability off another slot leaves that slot empty (it used to swap the two)
   const j = g.slots.indexOf(id);
   if (j >= 0 && j !== i) g.slots[j] = null;

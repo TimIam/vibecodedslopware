@@ -20,6 +20,7 @@ from mathutils import Vector, Quaternion, Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common as C  # noqa: E402
+import eyecap  # noqa: E402
 import env_village as V  # noqa: E402
 from env_village import TR, shade  # noqa: E402
 
@@ -37,14 +38,14 @@ ONLY = set((arg('--only') or 'villager,cart').split(','))
 
 V.ROLES.update({
     'skin': ('#f0c29c', {}), 'hair': ('#6e4a2a', {}), 'cloth_main': ('#b89a68', {}), 'cloth_dark': ('#5a4a3c', {}),
-    'cloth_trim': ('#efe6cc', {}), 'leather': ('#7a4e2c', {}), 'eye': ('#1d1712', {}),
+    'cloth_trim': ('#efe6cc', {}), 'leather': ('#7a4e2c', {}), 'eye': ('#1d1712', {}), 'mouth': ('#7a3a2e', {}),
     'eye_hi': ('#ffffff', {'emit': '#ffffff', 'emit_strength': 0.6}), 'hat': ('#d8b866', {}),
     'basket': ('#c8a064', {}), 'tool': ('#8a5a36', {}),
     'fur': ('#7c5236', {}), 'mane': ('#2a1c12', {}), 'sock': ('#efe3c8', {}), 'hoof': ('#3a2a20', {}),
     'muzzle': ('#5a3a26', {}),
     'load_sacks': ('#d6c496', {}), 'load_hay': ('#d8c068', {}), 'load_barrels': ('#835233', {}),
 })
-V.EXACT.update({'eye', 'eye_hi'})
+V.EXACT.update({'eye', 'eye_hi', 'mouth'})
 
 
 # ------------------------------------------------------------------------------------------------ skinned builder
@@ -68,13 +69,19 @@ class Skin(V.Bld):
         self.bone = bone
         return self
 
-    def ball(self, at, radii, role, c=None, seg=(8, 5), cut=None, M=None, rot=(0, 0, 0)):
-        """uv sphere; cut(unit centroid) -> True drops that face (hair caps)."""
+    def ball(self, at, radii, role, c=None, seg=(8, 5), cut=None, M=None, rot=(0, 0, 0), on=None):
+        """uv sphere; cut(unit centroid) -> True drops that face (hair caps); on: only a cap of it (eyecap.unit)."""
         u, vv = seg
         rx, ry, rz = (radii, radii, radii) if isinstance(radii, (int, float)) else radii
         T = Matrix.Translation(at) @ TR(0, 0, 0, rot[2], rot[0], rot[1]) @ Matrix.Diagonal((rx, ry, rz, 1.0))
         if M is not None:
             T = M @ T
+        if on:
+            vs, fs = eyecap.cap(on[0], on[1], 10, 2, 1.05)
+            vs = [self.v(p, T) for p in vs]
+            for f in fs:
+                self.f([vs[i] for i in f], role, c, True)
+            return
         rings = []
         for j in range(1, vv):
             a = -math.pi / 2 + j / vv * math.pi
@@ -374,10 +381,10 @@ def build_villager():
         return hc.x + hr.x * math.sqrt(max(0.0, k))
     for s in (1, -1):
         y = 0.52 * s
-        b.ball((hx(y, 4.5) - 0.07, y, 4.5), (0.12, 0.2, 0.3), 'eye', seg=(6, 4))
-        b.ball((hx(y - 0.05 * s, 4.6) + 0.03, y - 0.05 * s + 0.04, 4.6), (0.05, 0.065, 0.08), 'eye_hi', seg=(4, 2))
+        b.ball((hx(y, 4.5) - 0.07, y, 4.5), (0.12, 0.2, 0.3), 'eye', seg=(10, 7))
+        b.ball((hx(y, 4.5) - 0.07, y, 4.5), (0.12, 0.2, 0.3), 'eye_hi', on=((0.85, 0.16, 0.42), 19))
     b.ball((hx(0, 4.3) - 0.03, 0, 4.3), (0.11, 0.12, 0.09), 'skin', '#e8b090', seg=(4, 3))
-    b.ball((hx(0, 4.02) - 0.02, 0, 4.02), (0.05, 0.14, 0.05), 'eye', '#7a3a2e', seg=(4, 2))
+    b.ball((hx(0, 4.02) - 0.02, 0, 4.02), (0.05, 0.14, 0.05), 'mouth', seg=(6, 4))
     # hair: a cap opened over the face, a little knot behind
     b.ball((-0.1, 0, 4.78), (1.46, 1.54, 1.4), 'hair', seg=(10, 7),
            cut=lambda p: (p.x > 0.38 and p.z < 0.36) or p.z < -0.62 or (p.z < -0.3 and p.x > -0.2))

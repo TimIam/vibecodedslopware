@@ -1,8 +1,0 @@
-## Interface: 16001
-## Title: Olympus Auto Invite
-## Notes: Guild-invites anyone who whispers your keyword. /ginv invites the last person who whispered you.
-## Author: timiam
-## Version: 1.1.0
-## SavedVariables: OlympusAutoInviteDB
-
-OlympusAutoInvite.lua

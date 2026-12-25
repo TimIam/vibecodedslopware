@@ -100,6 +100,8 @@ export function pony(piece,{sweep, lump, pointy, surface, point}) {
     for(const f of i===1?[0]:sides){
       const yaw=f?f*.96:Math.PI/2;
       const layer=(role,du,dv,depth,w,h,d)=>{
+        // The mirrored cheek faces local -Z. Stack iris and glints outwards on both sides.
+        if(f<0) depth=-depth;
         const x=(f?13.92:15.18)+Math.sin(yaw)*depth+Math.cos(yaw)*du;
         const z=f?(f*3.32+Math.cos(yaw)*depth-Math.sin(yaw)*du):0;
         oval(role,H,x,(i===1?13.8:13.72)+dv,z,w*(i===1?1.37:1),h,d,yaw,22);

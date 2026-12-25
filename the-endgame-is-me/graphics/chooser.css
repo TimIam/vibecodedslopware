@@ -1,7 +1,7 @@
 /* The same in-game camera gives all choices a common point of reference. */
 #graphics {
   --accent:#ffd75a; --rim:#75543b; --surface:#221910; --inset:#120f0d;
-  width:min(1210px,94vw); max-height:92dvh; margin:auto; padding:clamp(12px,2vw,30px);
+  width:min(1060px,94vw); max-height:92dvh; margin:auto; padding:clamp(12px,2vw,30px);
   background:linear-gradient(180deg,var(--surface),var(--inset)); color:#f7e9d0;
   border:1px solid var(--accent); box-shadow:inset 0 0 0 4px var(--inset), inset 0 0 0 5px var(--rim),0 16px 64px #0009;
   text-align:center; overscroll-behavior:contain;
@@ -13,6 +13,7 @@ html[data-style=sugar] #graphics button {border-radius:14px;overflow:hidden;font
 html[data-style=sugar] #graphics h2::before,html[data-style=sugar] #graphics h2::after,html[data-style=sugar] #graphics :is(small,p) {color:#ffcfed}
 html[data-style=storm] #graphics {--accent:#ffe385;--rim:#c89435;--surface:#1a4773;--inset:#081b33}
 html[data-style=choir] #graphics {--accent:#def787;--rim:#aa8351;--surface:#3b3831;--inset:#101714}
+html[data-style=brass] #graphics {--accent:#ffc868;--rim:#a8672f;--surface:#42281a;--inset:#170e0a}
 html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f3628;--inset:#0b1710}
 #graphics .cameraModes:not([hidden]) {display:flex;justify-content:center;gap:6px;margin-top:clamp(9px,2.3vh,24px)}
 #graphics .cameraModes button {padding:clamp(5px,1.2vh,12px) clamp(6px,2vw,24px);font:600 clamp(12px,1.7vw,16px)/1.2 system-ui}
@@ -20,7 +21,7 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
 #graphics::backdrop {background:#050507cd}
 #graphics h2 {color:var(--accent);font:700 clamp(20px,3.8vw,34px)/1.15 Georgia,serif;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 2px #080709}
 #graphics h2::before,#graphics h2::after {content:'◆';font-size:.45em;vertical-align:middle;margin:0 1em;color:#bd6335}
-#graphics .styles {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:clamp(6px,1vw,14px);margin:clamp(12px,2.2vw,26px) 0 0}
+#graphics .styles {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(6px,1vw,14px);margin:clamp(12px,2.2vw,26px) 0 0}
 #graphics button {
   position:relative; margin:0; padding:0 0 12px; background:var(--inset);
   color:inherit; box-shadow:none; border:1px solid var(--rim); letter-spacing:normal;
@@ -48,6 +49,7 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
 }
 @media(max-width:680px) and (orientation:portrait) {
   #graphics .styles button {grid-column:auto}
+  #graphics .styles button:last-child:nth-child(3n+1) {grid-column:2}
   #graphics img {max-height:clamp(40px,calc(23dvh - 104px),105px)}
   #graphics .styles {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   #graphics {width:min(94vw,540px);max-height:96dvh;padding:13px}
@@ -61,8 +63,8 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
 @media(max-height:510px) {
   #graphics {padding:12px;max-height:97dvh}
   #graphics h2 {font-size:18px}
-  #graphics img {max-height:34dvh}
-  #graphics .styles {margin-top:9px}
+  #graphics img {max-height:15dvh}
+  #graphics .styles {gap:7px;margin-top:9px}
   #graphics button {padding-bottom:6px}
   #graphics strong {margin:6px 0 2px;font-size:clamp(11px,1.82vw,15px)}
   #graphics small,#graphics p {font-size:clamp(10px,1.4vw,12px)}
@@ -74,3 +76,9 @@ html[data-style=dust] #graphics {--accent:#9afa86;--rim:#638d60;--surface:#1f362
   #graphics .styles strong {font-size:clamp(11px,12.8cqi,21px)}
   #graphics .styles small {font-size:clamp(10px,11.3cqi,14px)}
 }
+
+#graphics [aria-disabled=true] {opacity:1}
+#graphics [aria-disabled=true] img {filter:saturate(.72) brightness(.72)}
+#graphics [aria-disabled=true] small {display:block;color:var(--accent);font:600 clamp(9px,10.4cqi,13px)/1.55 system-ui,sans-serif}
+#graphics .keyhole {display:inline-block;position:relative;vertical-align:baseline;background:currentColor;border-radius:2px;width:.82em;height:.65em;margin-right:.35em}
+#graphics .keyhole::before {content:'';position:absolute;left:14%;bottom:85%;width:72%;height:85%;border:.13em solid currentColor;border-bottom:0;border-radius:1em 1em 0 0;box-sizing:border-box}

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1a0f1c">
+<title>The Endgame is We</title>
+<meta name="description" content="The sequel to The Endgame is Me. Two raid bosses, one double-booked clearing, and a love story. Online co-op for two: ten new levels, seven new hero classes, and each of you plays in your own graphics style while your partner turns up in theirs.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💞</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="./we.css">
+<script src="./js/maps.js"></script>
+<script src="/splash.js" data-manual></script>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/the-endgame-is-we/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/the-endgame-is-we/">
+<meta property="og:title" content="The Endgame is We">
+<meta property="og:description" content="The sequel to The Endgame is Me. Two raid bosses, one double-booked clearing, and a love story. Online co-op for two: ten new levels, seven new hero classes, and each of you plays in your own graphics style while your partner turns up in theirs.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/the-endgame-is-we.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Endgame is We: co-op love story · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"The Endgame is We","url":"https://vibecodedslopware.com/the-endgame-is-we/","description":"The sequel to The Endgame is Me. Two raid bosses, one double-booked clearing, and a love story. Online co-op for two: ten new levels, seven new hero classes, and each of you plays in your own graphics style while your partner turns up in theirs.","image":"https://vibecodedslopware.com/og/the-endgame-is-we.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"co-op love story · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<h1 class="sr">The Endgame is We: a two-player co-op love story about raid bosses</h1>
+<main>
+  <div id="stage">
+    <canvas id="view" tabindex="0" aria-label="The Endgame is We"></canvas>
+    <canvas id="film" aria-hidden="true"></canvas>
+    <canvas id="hud" aria-hidden="true"></canvas>
+    <aside id="mate" hidden>
+      <canvas id="mateFace" width="160" height="160"></canvas>
+      <div class="who"><b id="mateName"></b><span id="mateState"></span></div>
+      <div class="bar hp"><i id="mateHp"></i></div>
+      <div class="bar bond" id="bondBar"><i id="bond"></i><span id="bondText"></span></div>
+    </aside>
+    <div id="touch" hidden><div id="pad"><i></i></div><button id="tDuo" type="button">WE</button><button id="tPause" type="button" aria-label="Pause">II</button></div>
+    <button id="skip" type="button" hidden>Skip episode</button>
+    <div id="lines" hidden></div>
+
+    <section id="menu" class="panel bare" hidden>
+      <p class="tag">Two raid bosses. One clearing. Nobody checked the calendar.</p>
+      <div class="go">
+        <button id="host" type="button">Host a game</button>
+        <button id="join" type="button">Join a friend</button>
+        <button id="quick" type="button">Meet a stranger</button>
+        <button id="solo" type="button">Blind date <small>play with a bot</small></button>
+      </div>
+      <div class="go small"><button id="openLook" type="button" class="quiet">Your boss &amp; graphics</button><button id="openHow" type="button" class="quiet">How to play</button><button id="openKeys" type="button" class="quiet">Controls</button><button id="openSound" type="button" class="quiet">Sound</button></div>
+    </section>
+
+    <section id="look" class="panel" hidden>
+      <div class="card wide">
+        <h2>Your boss</h2>
+        <div class="cols">
+          <div class="preview"><canvas id="lookView" width="520" height="520"></canvas><label>Name <input id="name" maxlength="26" autocomplete="off" spellcheck="false"></label></div>
+          <div>
+            <h3>Graphics on this computer</h3><div id="styles" class="chips" role="radiogroup" aria-label="Graphics"></div>
+            <p class="note">Everything you see is in this style, except your partner, who turns up in the style they picked on theirs.</p>
+            <h3>Parts</h3><div id="parts"></div>
+            <div class="fur"><span>Fur</span><input id="fur" type="color" value="#8a5a34" aria-label="Fur colour"><button id="furOff" type="button" class="quiet">Natural</button></div>
+          </div>
+        </div>
+        <button id="lookDone" type="button">Done</button>
+      </div>
+    </section>
+
+    <section id="how" class="panel" hidden>
+      <div class="card">
+        <h2>How to play</h2>
+        <ul class="how">
+          <li><b id="kMove"></b> to walk, the mouse to look. <b id="kAct"></b> for your abilities, <b id="kRoar"></b> to roar.</li>
+          <li><b>Stay close.</b> Fighting side by side fills the heart. When it is full and you are together, <b>F</b> is the WE attack.</li>
+          <li><b>If your partner goes down,</b> stand next to them for three seconds. You lose only if you are both down.</li>
+          <li><b>Points are your own.</b> Between levels you can hand some over. It is called a gift.</li>
+          <li><b>1 2 3 4</b> say something. <b>Esc</b> pauses for both of you.</li>
+        </ul>
+        <button data-back type="button">Back</button>
+      </div>
+    </section>
+
+    <section id="sound" class="panel" hidden>
+      <div class="card"><h2>Sound</h2><label class="row">Music <input id="vMusic" type="range" min="0" max="10"></label><label class="row">Effects <input id="vSfx" type="range" min="0" max="10"></label><label class="row"><input id="calm" type="checkbox"> Less shaking and flashing</label><button data-back type="button">Back</button></div>
+    </section>
+
+    <section id="keys" class="panel" hidden>
+      <div class="card"><h2>Controls</h2><p class="note">The mouse aims. Left click swipes, <b>F</b> is the WE attack.</p><div id="keyList"></div><p id="keyNote" class="note" role="status"></p><div class="go"><button data-back type="button">Back</button><button id="keysReset" type="button" class="quiet">Usual keys</button></div></div>
+    </section>
+
+    <section id="gfx" class="panel" hidden>
+      <div class="card"><h2>Graphics on this computer</h2><div id="styles2" class="chips" role="radiogroup" aria-label="Graphics"></div><p id="gfxNote" class="note"></p><button data-back type="button">Back</button></div>
+    </section>
+
+    <section id="joinBox" class="panel" hidden>
+      <form class="card" id="joinForm"><h2>Join a friend</h2><p>Type the five letters they gave you.</p><input id="code" maxlength="8" autocomplete="off" spellcheck="false" aria-label="Code"><p id="joinErr" class="err" role="alert"></p><div class="go"><button type="submit">Join</button><button data-back type="button" class="quiet">Back</button></div></form>
+    </section>
+
+    <section id="lobby" class="panel" hidden>
+      <div class="card wide">
+        <h2 id="lobbyHead"></h2>
+        <div class="pair">
+          <figure><canvas id="faceMe" width="420" height="420"></canvas><figcaption><b id="nameMe"></b><small id="styleMe"></small></figcaption></figure>
+          <div class="heart" id="lobbyHeart">&#9829;</div>
+          <figure><canvas id="faceYou" width="420" height="420"></canvas><figcaption><b id="nameYou"></b><small id="styleYou"></small></figcaption></figure>
+        </div>
+        <div id="invite"><span>Code</span><b id="roomCode"></b><button id="copy" type="button" class="quiet">Copy invite link</button></div>
+        <p id="lobbyNote" role="status"></p>
+        <div class="go"><button id="begin" type="button">Begin</button><button id="resume" type="button" hidden></button><button id="leave" type="button" class="quiet">Leave</button></div>
+      </div>
+    </section>
+
+    <section id="store" class="panel" hidden>
+      <div class="card wide">
+        <h2>The Hoard</h2>
+        <p class="loot"><b id="points"></b> points <span id="mateLoot"></span></p>
+        <div id="abils"></div>
+        <div id="slots"></div>
+        <div class="go"><button id="heal" type="button" class="quiet"></button><button id="gift" type="button" class="quiet">Give 2,000 to your partner</button><button id="ready" type="button">Next level</button></div>
+        <p id="storeNote" role="status"></p>
+      </div>
+    </section>
+
+    <section id="over" class="panel" hidden><div class="card"><h2>You both went down</h2><p id="overBy"></p><div class="go"><button id="again" type="button">Try that level again</button><button data-quit type="button" class="quiet">Quit to title</button></div><p id="overNote" role="status"></p></div></section>
+    <section id="paused" class="panel" hidden><div class="card"><h2>Taking a moment</h2><p id="pauseNote"></p><div class="go"><button id="unpause" type="button">Back to it</button><button id="pauseGfx" type="button" class="quiet">Graphics</button><button id="pauseKeys" type="button" class="quiet">Controls</button><button id="pauseSound" type="button" class="quiet">Sound</button><button id="pauseHow" type="button" class="quiet">How to play</button><button data-quit type="button" class="quiet">Quit to title</button></div></div></section>
+    <section id="gone" class="panel" hidden><div class="card"><h2 id="goneHead"></h2><p id="goneNote"></p><div class="go"><button id="goneBot" type="button">Carry on with a bot</button><button data-quit type="button" class="quiet">Quit to title</button></div></div></section>
+    <section id="credits" class="panel" hidden><div class="card"><h2>The end is We</h2><p id="credNote"></p><dl id="stats"></dl><p class="note">Original game, story, models and music by vibecodedslopware. The cows were not harmed permanently.</p><div class="go"><button id="plus" type="button">Renew your vows <small>New Game +</small></button><button data-quit type="button" class="quiet">Title</button></div></div></section>
+
+    <div id="load"><b>Loading</b><span><i></i></span></div>
+    <button id="gate" type="button" hidden>Click to start</button>
+  </div>
+</main>
+<div id="nogl" hidden><div class="card"><h2>No 3D here</h2><p>This browser could not start WebGL, which this game needs. The first game plays without it.</p><a href="/the-endgame-is-me/">Play The Endgame is Me</a></div></div>
+<script type="module" src="./js/we.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kerch Bridge Damage Inspection</title>
+<meta name="description" content="Fly a drone around a 3D model of the Kerch Bridge arch section and inspect every publicly known point of damage, with four structural drawings and a source for each finding.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='14' fill='%23f7f5ee'/><path d='M10 66Q50 6 90 66M10 66H90M30 66V44M50 66V36M70 66V44' fill='none' stroke='%231d2f3a' stroke-width='6'/><circle cx='20' cy='56' r='11' fill='%23c62d17'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="view">
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main>
+  <aside id="left">
+    <header><h1>Kerch Bridge damage inspection</h1><p id="asof"></p></header>
+    <div id="list"></div>
+    <details><summary>Bridge status</summary><dl id="status"></dl></details>
+    <details><summary>How this was made</summary>
+      <p>The 227 m span, 45 m rise and 35 m clearance are published figures. The spacing between the bridges comes from OpenStreetMap. Panel layout and wreck outlines were read off published satellite images. Member sizes are estimates.</p>
+      <p>Nearly all the close detail comes from Ukrainian open-source analysts working from hazy images and a few photos. No engineer's inspection is public. Treat torn shapes as illustrations of a reported break, never as measurements.</p>
+      <p>Map data © OpenStreetMap contributors.</p></details>
+  </aside>
+  <section id="stage" aria-label="3D view">
+    <canvas id="view" tabindex="0" aria-label="3D model of the bridge. Drag to orbit, scroll to zoom, W A S D to fly, Q and E for height."></canvas>
+    <div id="tags"></div>
+    <p id="fail" hidden>This browser could not start 3D graphics. The findings list still works.</p>
+    <div id="bar">
+      <button id="tour" aria-pressed="false">Start tour</button><button id="home">Whole bridge</button>
+      <button data-toggle="mark" aria-pressed="true">Mark damage</button><button data-toggle="built" aria-pressed="false">Show missing parts</button><button data-toggle="water" aria-pressed="true">Water</button>
+    </div>
+    <dl id="hud"><div><dt>Height</dt><dd id="alt"></dd></div><div><dt>Heading</dt><dd id="head"></dd></div><div><dt>Tilt</dt><dd id="tilt"></dd></div></dl>
+    <article id="card" aria-live="polite" hidden></article>
+    <p id="keys">Drag to orbit, right-drag to look around, scroll to zoom. Fly with W A S D, Q down, E up, Shift for speed.</p>
+  </section>
+  <aside id="sheets" aria-label="Structural drawings"></aside>
+</main>
+<div id="tabs"><button data-tab="list">Findings</button><button data-tab="view">Drone</button><button data-tab="sheets">Drawings</button></div>
+<dialog id="big"><header><h2 id="bigname"></h2><p id="bigsub"></p><button id="bigclose">Close</button></header><div class="sheet"><canvas id="bigdraw" class="draw"></canvas><canvas id="bigover" class="over"></canvas></div>
+  <p class="legend"><i class="dmg"></i>Damaged or broken <i class="work"></i>Repair work <i class="sea"></i>Inferred, not seen <i class="drone"></i>Drone position</p></dialog>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

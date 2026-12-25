@@ -37,7 +37,40 @@ function pitConcepts(el) {
   const link=document.createElement('a');link.href=root+'prompts.txt';link.textContent='Image generation prompts';el.append(link);
 }
 
+const CROWD_PROMPT = `I think it should be like a Kanban board, but you're creative — figure out if that's a good one, or make two others you recommend that might be better.`;
+const CROWD_FULL = `Can you spin up an agent to show me what kind of visual design you plan on going with? Have it orchestrate that part, and then I'll approve one of the three recommendations. ${CROWD_PROMPT}
+
+Can you do some sort of slopification, where the design of the page should be AI slop, like the homepage or the slop, the ball mascot that we have.
+
+(Spoken on a voice call, so this is a transcription. Crowd Slop: a public idea board where people sign in with Google, post game ideas and upvote them; Tim approves, rejects or bans; approved ideas go to Claude Code to build.)`;
+
+const CROWD_LOOKS = [
+  ['a', 'A · The slop line (the Kanban board)', 'Tim’s idea, slopified. Four tin vats with goo pouring over the rims, one per stage: Open (the hopper), Approved (ladled out), Building (on the stove) and Shipped (served), with Down the drain folded away at the end. Every vote button is the home page’s slop bucket, and it fills up as votes come in. Good for seeing everything at once. Weaker for voting: the ranking lives in one column, and on a phone you can only see one stage at a time (tabs).'],
+  ['b', 'B · High slop scores (an arcade leaderboard)', 'An arcade high-score table on a green CRT. The default tab is a ranked list of open ideas (1ST, 2ND, 3RD), each with a ladle button (a bucket that fills with votes) and a Slop-o-meter that measures votes in litres. A strip of four bucket counters and a scrolling marquee show what is queued, bubbling and served. Recommended: voting and ranking are the whole point, a list works best on a phone, and the pipeline is still one glance away.'],
+  ['c', 'C · The vat (ideas float in slop)', 'Open ideas are blobs floating in one big vat of goo. Each vote is a bubble of air, so the most-voted idea floats up to the surface, where Tim skims it off. The kitchen beside the vat follows it along: the ladle (queued for Claude), the stove (being built), served bowls (shipped) and the drain. The most charming of the three and very clear about which idea is on top, but the blob shapes give up some room for text.'],
+];
+function crowdBody(el) {
+  const dir = './crowd-slop/';
+  el.insertAdjacentHTML('beforeend', `<p class="sub">Three looks for Crowd Slop, the idea board coming at /crowd/. Each one is slopified: it borrows the home page’s slop bucket (same pixels, same goo palette) and makes the slop part of how you vote. Each mockup works: click the vote buttons, and use the <b>Preview as</b> switch in the corner to see it signed out, signed in, or as admin with the Approve, Reject and Ban buttons. The ideas and names are made up.</p>` +
+    CROWD_LOOKS.map(([k, t, pitch]) => `<div class="pair"><h3>${t}</h3><div class="two">
+      <figure><a href="${dir}shots/${k}-desktop.png"><img loading="lazy" src="${dir}shots/${k}-desktop.png" alt="${t}, desktop"></a><figcaption>Desktop, signed in · <a href="${dir}shots/${k}-desktop-admin.png">admin view</a></figcaption></figure>
+      <figure><a href="${dir}shots/${k}-phone.png"><img loading="lazy" src="${dir}shots/${k}-phone.png" alt="${t}, phone" style="max-height:640px;object-fit:cover;object-position:top"></a><figcaption>Phone (390 wide)</figcaption></figure></div>
+      <p class="note">${pitch} <a href="${dir}${k}.html">Open the live mockup →</a></p></div>`).join('') +
+    `<p class="choice on">To pick one, tell Claude: <code>Use look A</code>, <code>B</code> or <code>C</code> for Crowd Slop. Mixing is fine too, for example “B, but with C’s vat for the open ideas”.</p>`);
+}
+
 const ENTRIES = [
+  {
+    id: 'crowd-slop-looks',
+    title: 'Crowd Slop: three looks',
+    created: '2026-12-17 07:08', zone: 'MST (Mountain Standard Time, UTC−7)',
+    projects: 'Website',
+    version: 'Crowd Slop is not built yet (the page at /crowd/ was being built alongside)',
+    outcome: 'Tim picked B, High slop scores, on 2026-12-17. It became the real page at /crowd/.',
+    prompt: CROWD_PROMPT,
+    full: CROWD_FULL,
+    body: crowdBody,
+  },
   {
     id:'pit-crew-2027',title:'Pit Crew 2027 · Faces and days off',
     created:'2026-12-11 17:48',zone:'MST (Mountain Standard Time, UTC−7)',

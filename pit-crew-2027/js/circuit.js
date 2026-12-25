@@ -1,27 +1,11 @@
-import { T, pi, v, white, black, steel, ease } from './stage.js';
-import { racingLine, TRACK_WIDTH } from './scene.js';
+import { T, pi, v, white, black, steel } from './stage.js';
+import { courseFor, gridLane, gridX, TRACK_WIDTH } from './track.js';
 import { TEAMS } from './data.js';
 
 // Extrude the minimap spline into a road, with the timing point in front
 // of garage zero. The whole field uses this same lap coordinate.
 export function buildCircuit(track) {
-  const P = racingLine(track),
-    [cx, cy] = P(0);
-  const sample = (t) => {
-    const [x, y] = P(t);
-    const flat = ease((Math.abs(t - Math.round(t)) - 0.073) / 0.043);
-    return [(x - cx) * TRACK_WIDTH, -13 + Math.min(0, y - cy) * 118 * flat];
-  };
-  const N = 512;
-  const nodes = Array.from({ length: N }, (_, i) => sample(i / N));
-  const point = (t) => {
-    const k = (t - Math.floor(t)) * N,
-      i = Math.floor(k) % N,
-      p = nodes[i],
-      q = nodes[(i + 1) % N],
-      f = k - Math.floor(k);
-    return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
-  };
+  const {nodes,point} = courseFor(track), N = nodes.length;
   function pose(t, offset = 0) {
     const [x, z] = point(t),
       a = point(t - 0.002),
@@ -78,12 +62,17 @@ export function buildCircuit(track) {
       neon: '#34415c',
       sunset: '#76884a',
     }[track.theme];
-    G.box(turf, 0, -0.17, -69, TRACK_WIDTH + 100, 0.28, 123);
+    G.box(turf, 0, -0.23, -52, TRACK_WIDTH + 100, 0.28, 174);
     for (const side of [-1, 1]) {
       G.link(v(0, 0.037, -13 + side * 4.17), v(0, 0.037, -13 + side * 0.1), 0.094, white, 'satin', 'block');
       for (let j = 0; j < 2; j++)
         for (let k = 0; k < 11; k++)
           G.box((j + k) % 2 ? black : white, j * 0.39, 0.045, -13 + side * (k + 0.5) * 0.38, 0.39, 0.026, 0.38);
+    }
+    for (let i=0; i<10; i++) {
+      const x=gridX(i)+2.85, z=-13+gridLane(i);
+      G.box(white,x,0.039,z,0.13,0.026,2.8);
+      for (const side of [-1,1]) G.box(white,x-.65,0.039,z+side*1.35,1.4,0.025,.1);
     }
     for (const [x, z, i] of structures) {
       const color = TEAMS[Math.abs(i) % 5].c1,
@@ -125,14 +114,38 @@ export function buildCircuit(track) {
     for (const sign of [-1, 1]) {
       const x = sign * 12;
       if (!safe(x, -23, 8, 3)) continue;
-      G.soft(white, x, 1.63, -23, 6.2, 2.65, 2.5);
-      G.box('#3261b3', x, 1.64, -21.725, 6.24, 0.61, 0.08);
-      G.text('VCS     TV', white, x, 1.64, -21.67, 4.26, 0.54);
-      G.soft('#e7e7dd', x + sign * 3.74, 1.31, -23, 1.68, 1.97, 2.46);
-      G.box('#1c2a47', x + sign * 3.79, 1.81, -23, 1.45, 0.68, 2.49);
-      for (const a of [-2.12, 3.65]) G.part('disk', black, x + sign * a, 0.54, -23, 1.09, 2.73, 1.09, pi / 2);
-      G.ball(steel, x, 3.52, -23, 2.72, 0.59, 2.67, 0.88, 0.1, 0.44);
-      G.link(v(x, 3.42, -23), v(x + 0.48, 4.32, -22.05), 0.091, black);
+      const X = u=>x+u*sign, blue='#153e82', glass='#244463';
+      G.box(black,x,.61,-23,8.3,.32,2.31);
+      G.soft('#e1e5e8',X(-.58),1.91,-23,6.2,2.53,2.44);
+      G.box(blue,X(-.58),1.81,-21.76,6.21,.88,.06);
+      G.text('VCS   MEDIA',white,X(-.45),1.82,-21.716,3.8,.6);
+      G.box('#fe5926',X(-.58),1.31,-21.75,6.18,.09,.06);
+      for (const a of [-3.51,-2.61,1.75,2.36]) G.box(steel,X(a),1.91,-21.72,.045,2.4,.05);
+      for(let j=0;j<7;j++) G.box('#415772',X(-3.08),2.4+j*.078,-21.685,.72,.041,.05);
+      for(const a of [-.68,1.08]) G.soft('#a7b5c3',X(a),3.29,-23,1.36,.31,1.56);
+      G.soft(white,X(3.47),1.5,-23,1.85,2.2,2.35);
+      G.soft(blue,X(3.55),.75,-23,2.02,.37,2.48);
+      G.soft(white,X(3.28),2.62,-23,1.4,.38,2.25,0,0,-sign*.19);
+      G.box(glass,X(3.54),2.05,-21.81,1.4,.83,.06);
+      G.box(glass,X(4.392),2.05,-23,.055,.84,2.27);
+      G.box('#89b8ca',X(3.72),2.09,-21.768,.19,.8,.025,0,0,-.31);
+      G.box(steel,X(3.11),1.44,-21.77,.29,.08,.05);
+      G.box(black,X(4.42),1.26,-23,.11,.5,1.35);
+      for(const side of [-1,1]){
+        G.box('#ffebb1',X(4.47),.95,-23+side*.97,.15,.23,.39,0,0,0,'glow');
+        G.box(black,X(4.15),1.96,-23+side*1.33,.22,.43,.16);
+      }
+      for(const a of [-2.84,-1.66,3.55]){
+        G.part('disk',black,X(a),.55,-23,1.09,2.61,1.09,pi/2);
+        G.part('disk',steel,X(a),.55,-23,.66,2.65,.66,pi/2);
+        G.part('disk','#3b4352',X(a),.55,-23,.32,2.69,.32,pi/2);
+      }
+      G.box(steel,X(-1.98),3.58,-23,.2,1,.2);
+      G.ball('#e8eee9',X(-1.98),4,-23,2.35,.32,2.35,.76,0,.32);
+      G.part('hoop',steel,X(-1.98),4,-23,2.38,2.38,2.38,.76+pi/2,0,.32);
+      for (const u of [-.76,.76]) G.link(v(X(-1.98)+u,4,-23),v(X(-1.98)-.4,4.9,-22.15),.045,black);
+      G.ball(black,X(-1.98)-.4,4.9,-22.15,.2,.25,.23);
+      G.link(v(X(2),3.1,-23),v(X(2),5.1,-23),.046,black);
     }
     for (let j = -6; j <= 6; j++) {
       const x = j * 4.52;
@@ -163,8 +176,21 @@ export function buildCircuit(track) {
           G.box('#fcc57b', x, j, -52.46, 3.65, 0.47, 0.19, 0, 0, 0, night ? 'glow' : 'satin');
         G.box('#a7bfd9', x, h * 1.32, -55, 4, 0.28, 5.1);
       } else {
-        G.box('#544533', x, h * 0.4, -55, 0.48, h * 0.78, 0.48);
-        G.ball('#2d6341', x, h * 0.78, -55, 4, h * 0.94, 3.7);
+        const z=-55, fir=track.theme==='alpine'||track.theme==='forest'&&i%3;
+        G.part('rod','#674932',x,h*.33,z,.31,h*.66,.31);
+        if(fir) {
+          for(let j=0;j<4;j++){
+            const d=(.59-j*.107)*h;
+            G.part('cone',['#153e39','#205549','#337056','#498462'][j],x,h*(.43+j*.15),z,d,h*.52,d,0,i+j*.4,.034*Math.sin(i+j));
+          }
+        } else {
+          for(let j=0;j<6;j++){
+            const a=i*3.7+j*2.4, u=x+Math.cos(a)*1.13, w=z+Math.sin(a)*1.04;
+            const y=h*(.57+j*.065);
+            G.link(v(x,h*.32,z),v(u,y,w),.15,'#70533b');
+            G.part('gem',['#284b34','#275637','#336a42','#467942','#588747','#789948'][j],u,y,w,2.9,h*.39,2.69,a,.3,i);
+          }
+        }
       }
     }
   }

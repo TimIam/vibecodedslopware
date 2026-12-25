@@ -87,9 +87,8 @@ def build():
     ez = 4.72
     for s in (1, -1):
         y = 0.5 * s
-        B.sphere((hx(y, ez) - 0.07, y, ez), (0.12, 0.17, 0.22), 'eye', 'head', seg=(8, 6))
-        B.sphere((hx(y, ez + 0.08) - 0.01, y - 0.03 * s + 0.03, ez + 0.08), (0.05, 0.055, 0.07), 'eye_hi', 'head',
-                 seg=(6, 4))
+        B.sphere((hx(y, ez) - 0.07, y, ez), (0.12, 0.17, 0.22), 'eye', 'head', seg=(12, 8))
+        B.sphere((hx(y, ez) - 0.07, y, ez), (0.12, 0.17, 0.22), 'eye_hi', 'head', on=((0.85, 0.16, 0.42), 19))
         B.box((hx(y, 5.16) - 0.0, y, 5.16), (0.16, 0.6, 0.16), 'hair', 'head', rot=(-22 * s, 0, 0), smooth=True)
         B.sphere((hx(0.92 * s, 4.25) - 0.04, 0.92 * s, 4.25), (0.07, 0.24, 0.13), 'blush', 'head', seg=(8, 5))
         # the moustache: two fat sweeps that curl up past the cheeks

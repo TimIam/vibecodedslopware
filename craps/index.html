@@ -8,6 +8,20 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
 <link rel="stylesheet" href="/site-nav.css">
 <style>body{margin:0}img{max-width:100%}</style>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/craps/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/craps/">
+<meta property="og:title" content="Craps (DEMO)">
+<meta property="og:description" content="A multiplayer 3D casino craps table. Bet on the felt, set the dice, then pick them up with a physical hand and flick them at the back wall.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/craps.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Craps (DEMO): dice · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Craps (DEMO)","url":"https://vibecodedslopware.com/craps/","description":"A multiplayer 3D casino craps table. Bet on the felt, set the dice, then pick them up with a physical hand and flick them at the back wall.","image":"https://vibecodedslopware.com/og/craps.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"dice · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
 </head>
 <body>
 <nav class="site-topbar" aria-label="Site">
@@ -877,8 +891,17 @@ function publishMe() {
 const SUPABASE_URL = 'https://dgpfngeqozrbwmjgnzuw.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_IEQdSVT6rLr4hyEmQYuHmQ_lTPZruXC';
 const FAST_KEYS = new Set(['h', 'd', 'k', 'st']);
+const SUPABASE_LIBS = [
+  'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm',
+  'https://esm.sh/@supabase/supabase-js@2.45.4?bundle'
+];
+async function loadSupabase() {
+  let err = null;
+  for (const u of SUPABASE_LIBS) { try { return await import(u); } catch (e) { err = e; } }
+  throw err;
+}
 async function supabaseRoom(tableName) {
-  const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
+  const { createClient } = await loadSupabase();
   const client = createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 30 } } });
   const me = 'p' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-3);
   const ch = client.channel('craps:' + tableName, { config: { presence: { key: me }, broadcast: { self: false } } });
@@ -902,12 +925,24 @@ async function supabaseRoom(tableName) {
     const change = { peers: snapshot, joined, left, updated: list };
     for (const cb of peersCbs) { try { cb(change); } catch (e) { console.error(e); } }
   }
-  // Throttle: presence about 4 times a second, the hand and dice stream about 15 times a second
+  // Throttle: presence at most once a second (with diffing to stay well inside Realtime rations),
+  // hand and dice stream about 15 times a second (skipped when alone at the table).
   let slowTimer = 0, fastTimer = 0, slowDirty = false, fastDirty = false, lastSlow = 0, lastFast = 0;
-  function flushSlow() { slowTimer = 0; if (!slowDirty || !isConnected) return; slowDirty = false; lastSlow = performance.now(); ch.track(split(mine)[0]).catch(() => {}); }
+  let lastSlowJson = '', lastFastJson = '';
+  function flushSlow(force = false) {
+    slowTimer = 0; if (!slowDirty || !isConnected) return; slowDirty = false;
+    const slow = split(mine)[0], js = JSON.stringify(slow);
+    if (!force && js === lastSlowJson) return;
+    lastSlowJson = js; lastSlow = performance.now();
+    ch.track(slow).catch(() => {});
+  }
   function flushFast() {
-    fastTimer = 0; if (!fastDirty || !isConnected) return; fastDirty = false; lastFast = performance.now();
-    ch.send({ type: 'broadcast', event: 'pose', payload: { p: me, f: split(mine)[1] } }).catch(() => {});
+    fastTimer = 0; if (!fastDirty || !isConnected) return; fastDirty = false;
+    if (snapshot.length <= 1) return;
+    const f = split(mine)[1], js = JSON.stringify(f);
+    if (js === lastFastJson) return;
+    lastFastJson = js; lastFast = performance.now();
+    ch.send({ type: 'broadcast', event: 'pose', payload: { p: me, f } }).catch(() => {});
   }
   ch.on('presence', { event: 'sync' }, rebuild);
   ch.on('broadcast', { event: 'pose' }, ({ payload }) => {
@@ -919,7 +954,7 @@ async function supabaseRoom(tableName) {
   ch.subscribe(status => {
     const was = isConnected;
     isConnected = status === 'SUBSCRIBED';
-    if (isConnected) { slowDirty = true; flushSlow(); }
+    if (isConnected) { slowDirty = true; flushSlow(true); }
     if (was !== isConnected) for (const cb of connCbs) cb(isConnected);
   });
   window.addEventListener('pagehide', () => { try { ch.untrack(); client.removeChannel(ch); } catch (e) {} });
@@ -934,7 +969,7 @@ async function supabaseRoom(tableName) {
         if (v === null) delete mine[k]; else mine[k] = v;
         if (FAST_KEYS.has(k)) f = true; else s = true;
       }
-      if (s) { slowDirty = true; if (!slowTimer) slowTimer = setTimeout(flushSlow, Math.max(0, 250 - (performance.now() - lastSlow))); }
+      if (s) { slowDirty = true; if (!slowTimer) slowTimer = setTimeout(flushSlow, Math.max(0, 1000 - (performance.now() - lastSlow))); }
       if (f) { fastDirty = true; if (!fastTimer) fastTimer = setTimeout(flushFast, Math.max(0, 66 - (performance.now() - lastFast))); }
       if (s) rebuild();
       return Promise.resolve();

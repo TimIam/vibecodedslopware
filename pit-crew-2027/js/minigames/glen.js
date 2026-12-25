@@ -83,7 +83,47 @@ function dev(G, s, speed) {
     });
   });
 }
+function stag(G,a,t){
+  const coat='#a7572a', mane='#5d321f',cream='#f1ca95',bone='#dfbb89';
+  const run=a.s==='flee', phase=t*11+a.origin;
+  const nod=run ? .13+.04*sin(phase) : .72+.25*sin(t*.97+a.origin);
+  G.local(a.x,land(a.x,a.p),-a.p,a.flip?pi:0,0,()=>{
+    G.ao(0,0,30,13);
+    const high=15+(run?.9*sin(phase*2):0);
+    gem(G,coat,0,high,0,22,10,8);
+    gem(G,'#c77b42',-7,high+.4,0,10,11,8.4);
+    gem(G,cream,-11,high+1,0,3,6,5);
+    gem(G,mane,7,high,0,9,12,8);
+    for(const side of [-1,1])for(const end of [-1,1]){
+      const z=side*2.5, swing=run?sin(phase+side*.9)*end:side*.12;
+      const hip=v(end*7,high,z),knee=v(end*7+end*1.3+swing*3,8,z);
+      const foot=v(end*7+swing*6,1+(run?3*Math.max(0,cos(phase+side*.9)*end):0),z);
+      G.link(hip,knee,end<0?3.7:2.55,coat,'facet');
+      G.link(knee,foot,1.3,mane,'facet');
+      gem(G,black,foot.x+.4,foot.y,foot.z,2.4,2,1.7);
+    }
+    const head=v(8+9*sin(nod*2.2),high+10*cos(nod*2.55),0);
+    G.link(v(6,high+2,0),head,5.5,mane,'facet');
+    G.local(head.x,head.y,0,0,-nod*.8,()=>{
+      gem(G,coat,0,0,0,7,6,5);
+      gem(G,'#c18852',3,-1,0,5,3.8,3.6);
+      gem(G,black,5.1,-1,0,1.9,1.8,3);
+      for(const s of [-1,1]){
+        gem(G,mane,-2,2,s*3,4.4,1.7,3.5,.3*s);
+        gem(G,black,1,.4,s*2.3,1,1.1,.74);
+        let last=v(-1,2,s);
+        for(let k=1;k<=4;k++){
+          const q=v(-1-k*1.2,2+2.15*k,s*(1+1.25*k));
+          G.link(last,q,1.22-.16*k,bone,'facet');
+          if(k<4)G.link(q,v(q.x+2.6,q.y+3.2,q.z+s*.84),.64,cream,'facet');
+          last=q;
+        }
+      }
+    });
+  });
+}
 function animal(G, a, t, sheep) {
+  if(!sheep)return stag(G,a,t);
   const fur = sheep ? '#f4e4bb' : '#ae6331',
     step = a.s === 'graze' ? 0 : sin(t * 14);
   G.local(a.x, land(a.x, a.p), -a.p, a.flip ? pi : 0, 0, () => {
@@ -93,10 +133,6 @@ function animal(G, a, t, sheep) {
     G.link(v(5, 10, 0), v(10, h, 0), 4.6, fur, 'facet');
     gem(G, sheep ? black : '#84421d', 11, h, 0, 6, 5, 4.3);
     for (const side of [-1, 1]) {
-      if (!sheep) {
-        G.link(v(10, h + 2, side), v(7, h + 8, side * 4), 0.83, '#e4c18f');
-        G.link(v(8, h + 6, side * 3), v(10, h + 8, side * 4), 0.6, '#f2d4a0');
-      }
       gem(G, sheep ? white : '#dab177', 9, h + 2, side * 2, 3, 1.42, 2);
       gem(G, black, 10, h + 1, side * 2.37, 1.76, 1.75, 1.09);
       for (const end of [-1, 1])
@@ -133,15 +169,6 @@ function bridge(G, s) {
       const a = ((u * 300 + 14 * s.clock) % 300) - 150;
       G.box('#ceffff', a, 4.6, w * 96 - 48, 2 + u * 11, 0.22, 0.69, 0, 0.065, 0, 'glow');
     }
-  });
-}
-function waymark(G, x, p, word) {
-  G.local(x, land(x, p), -p, -0.16, 0, () => {
-    G.box(wood, 0, 13, 0, 3, 27, 3);
-    G.box('#482924', 0, 21, 0, 32, 9, 1.8);
-    G.box('#115248', 0, 21, 1, 31, 8, 0.6);
-    G.text(word, white, 0, 21, 1.43, 27, 4.2);
-    for (let i = 0; i < 3; i++) G.box(i === 1 ? '#d22f2a' : '#ffefd1', 0, 11 + i * 2, 0, 3.15, 2, 3.15);
   });
 }
 function keep(G, x, h, p, k) {
@@ -355,12 +382,12 @@ export function glen(view) {
     const frame = s.focus;
     const top = ease((p - summit + 163) / 150);
     const groundY = ground(x, p),
-      pitch = 0.126 + 0.026 * top - 0.063 * frame + 0.07 * frame * top + s.tilt;
+      pitch = Math.tan(Math.atan(0.126 + 0.026 * top - 0.063 * frame + 0.07 * frame * top + s.tilt) + (1-frame)*pi/18);
     const d = 106 + top * 51 - 33 * frame;
     const pan = (trail(p + 126) - trail(p)) * 0.29 * (1 - top) + s.pan;
     const offset = 14 + 8 * cos(p * 0.004);
     const eyeX = x + offset - pan * 0.11;
-    const eyeY = groundY + 21 + pitch * d + top * 29 + frame * 3;
+    const eyeY = groundY + 21 + 16*(1-frame) + pitch * d + top * 29 + frame * 3;
     cam.fov = 49 - 12 * frame;
     cam.updateProjectionMatrix();
     cam.position.set(eyeX, eyeY, d - p);
@@ -392,26 +419,6 @@ export function glen(view) {
       const h = land(b, a);
       gem(G, '#5c5460', b, h, -a, r * 1.62, r * 1.36, r * 1.78, 0.34, i);
       gem(G, '#828838', b - 1, h + r * 0.43, -a, 1.44 * r, 0.53 * r, 1.36 * r, 0.21, i);
-    }
-    for (const [a, w, d] of [
-      [60, 'LOCHVIEW', 1],
-      [533, 'ROWAN', 1],
-      [1100, 'BURN', -1],
-      [1670, 'STAGS', 1],
-      [2170, 'KEEP', -1],
-      [2780, 'RIDGE', 1],
-      [3380, 'LOCH', -1],
-    ]) {
-      if (a > p - 8 && frame < 0.8 && visible(trail(a), a)) waymark(G, trail(a) + 28 * d, a, w);
-    }
-    for (let i = 0; i < 42; i++) {
-      const a = i * 83 + 94;
-      if (!visible(trail(a), a) || channel(a)) continue;
-      const b = trail(a) + (i % 2 ? -18 : 18),
-        h = land(b, a);
-      G.box(wood, b, h + 5, -a, 2, 12, 2);
-      G.box(white, b, h + 10, -a, 2.12, 2.23, 2.1);
-      G.box('#dc3c1e', b, h + 8, -a, 2.16, 1.56, 2.16);
     }
     wildflowers(G, s);
     for (const a of s.animals) if (visible(a.x, a.p)) animal(G, a, clock, a.sheep);

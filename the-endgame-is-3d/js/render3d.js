@@ -65,6 +65,7 @@ export const hooks = {
   boss: bossHook,        // (boss3d.js; add and critter hooks may be put here by world3d.js)
   hero(u, g, st = {}) {
     if (u.dead) return { clip: 'death', loop: false };
+    if (u.wallEntry) return { clip: 'walk', loop: true, alt: ['run'], speed: 1.55 };
     if (u.stun > 0 || u.root > 0 || u.zapT > (g?.t ?? 0)) return { clip: 'stunned', loop: true, alt: ['idle'] };
     if (u.burn || u.fear > 0 || u.state === 'flee') return { clip: 'run', loop: true, alt: ['walk'], speed: paced(st.pace, PACE.run, 1, 2.2) };
     if (u.dance) return { clip: 'heal', loop: true, alt: ['idle'], speed: 1.6 };   // the boss is down: they cheer
@@ -502,9 +503,9 @@ function grassGeo() {
 function skyDome() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { dust: { value:false }, top: { value: col('#6aa6d8') }, mid: { value: col('#9ec9e2') }, hor: { value: col('#e9f0e2') } },
+    uniforms: { dust: { value:false }, brass: { value:false }, uTime: SHARED.uTime, top: { value: col('#6aa6d8') }, mid: { value: col('#9ec9e2') }, hor: { value: col('#e9f0e2') } },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform bool dust; uniform vec3 top, mid, hor; varying vec3 vP; void main(){ float h = vP.y; vec3 c = mix(hor, mid, smoothstep(-0.02, 0.12, h)); c = mix(c, top, smoothstep(0.12, 0.6, h));
+    fragmentShader: `uniform bool dust, brass; uniform float uTime; uniform vec3 top, mid, hor; varying vec3 vP; void main(){ float h = vP.y; vec3 c = mix(hor, mid, smoothstep(-0.02, 0.12, h)); c = mix(c, top, smoothstep(0.12, 0.6, h));
       if (dust) {
         vec3 dir = normalize(vP);
         float angle = atan(dir.z, dir.x);
@@ -520,6 +521,35 @@ function skyDome() {
         c = mix(c,vec3(1.,.93,.59),1.-smoothstep(.063,.066,sunDist));
         c = mix(c,vec3(.36,.29,.15),.74*(1.-smoothstep(skyline-.002,skyline+.001,h)));
         c = mix(vec3(.56,.46,.233),c,smoothstep(-.02,.05,h));
+      }
+      if (brass) {
+        // Brasswick: banked coal smoke, a low sun, two rows of chimneys with lit windows, and the airship mail
+        vec3 dir = normalize(vP);
+        float angle = atan(dir.z, dir.x), t = uTime*.004;
+        float smog = .5+.22*sin(angle*5.+h*9.+t*7.)+.16*sin(angle*11.-h*23.-t*9.)+.1*sin(angle*27.+h*41.);
+        c *= .72+.46*smog;
+        float sunDist = distance(dir,normalize(vec3(-.55,.16,-.8)));
+        c += vec3(.95,.48,.14)*exp(-5.2*sunDist);
+        c = mix(c,vec3(1.,.83,.5),1.-smoothstep(.052,.056,sunDist));
+        for (int i=0;i<3;i++) {
+          float f = float(i), a0 = mod(f*2.2+1.2+t*(1.4+.5*f)+3.14159,6.28318)-3.14159;
+          vec2 q = vec2(mod(angle-a0+3.14159,6.28318)-3.14159, h-.17-.055*f)*(1.+.4*f);
+          float hull = length(q/vec2(.105,.026)), fin = max(abs(q.x+.098)/.018,abs(q.y)/.03), car = max(abs(q.x)/.03,abs(q.y+.03)/.007);
+          float ship = 1.-smoothstep(.95,1.04,min(hull,min(fin,car)));
+          vec3 skin = mix(vec3(.16,.09,.06),vec3(.72,.4,.2),smoothstep(-.012,.026,q.y))*(.8+.2*step(.3,fract(q.x*60.)));
+          c = mix(c,mix(skin,c,.18*f),ship);
+        }
+        for (int i=0;i<2;i++) {
+          float f = float(i), n = 13.+6.*f, b = floor(angle*n+f*.5), u = fract(angle*n+f*.5);
+          float r = fract(sin(b*51.74+f*7.)*15971.32), r2 = fract(r*91.7);
+          float roof = .018+.034*r+.014*(1.-f)+.012*step(.5,fract(u*3.+r));
+          float tall = step(.45,r2)*step(abs(u-.2-.6*r),.07-.022*smoothstep(0.,.14,h))*(.07+.085*fract(r*37.));
+          float line = max(roof,tall);
+          vec3 wall = mix(vec3(.2,.19,.2),vec3(.075,.08,.095),f);
+          wall += vec3(1.,.55,.16)*step(.8,fract(sin(floor(u*11.)*12.9+floor(h*120.)*78.2+b)*437.5))*step(.45,fract(u*11.))*step(.45,fract(h*120.))*step(h,roof-.004)*.5;
+          c = mix(c,wall,1.-smoothstep(line-.001,line+.0015,h));
+        }
+        c = mix(vec3(.5,.4,.27),c,smoothstep(-.02,.06,h));
       }
       gl_FragColor = vec4(c, 1.0);
 #include <colorspace_fragment>
@@ -906,7 +936,7 @@ export function createRenderer3D(canvas, opts = {}) {
     palNow = p;
     const P = { ...(realm ? realm.sky : sugar ? sugarSky : ashen ? ashSky : moonrise ? NIGHT : DAY), ...(p || {}) };
     scene.background.set(P.background); scene.fog.color.set(P.fog);
-    const su = sky.material.uniforms; su.dust.value = artStyle === 'dust' && P.hills !== false; su.top.value.set(P.sky[0]); su.mid.value.set(P.sky[1]); su.hor.value.set(P.sky[2]);
+    const su = sky.material.uniforms; su.dust.value = artStyle === 'dust' && P.hills !== false; su.brass.value = artStyle === 'brass' && P.hills !== false; su.top.value.set(P.sky[0]); su.mid.value.set(P.sky[1]); su.hor.value.set(P.sky[2]);
     hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2];
     sun.color.set(P.sun[0]); sun.intensity = P.sun[1];
     fill.color.set(P.fill[0]); fill.intensity = P.fill[1];
@@ -935,7 +965,7 @@ export function createRenderer3D(canvas, opts = {}) {
   const levelCache = new Map(), mapIds = new WeakMap();
   let mapSeq = 0, useTick = 0;
   const tallOf = new WeakMap(), cardSway = new Map();   // (real look: leaf-card materials → their swaying copies)
-  const swayByStyle = { dust: new Map(), storm: new Map(), choir: new Map(), sugar: new Map(), ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
+  const swayByStyle = { brass: new Map(), dust: new Map(), storm: new Map(), choir: new Map(), sugar: new Map(), ashen: new Map(), moonrise: new Map(), storybook: new Map() };      // a model's material → its copy that bends in the wind
   const tuftGeo = {};
   let tuftMat = null;
   const levelKey = (m, L3) => {
@@ -1009,7 +1039,7 @@ export function createRenderer3D(canvas, opts = {}) {
     splitList(sorted.slice(0, h), tris, out); splitList(sorted.slice(h), tris, out);
     return out;
   }
-  const bakedByStyle = { dust: new WeakMap(), storm: new WeakMap(), choir: new WeakMap(), sugar: new WeakMap(), ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() }, bakedMats = new Map();
+  const bakedByStyle = { brass: new WeakMap(), dust: new WeakMap(), storm: new WeakMap(), choir: new WeakMap(), sugar: new WeakMap(), ashen: new WeakMap(), moonrise: new WeakMap(), storybook: new WeakMap() }, bakedMats = new Map();
   const _m4 = new THREE.Matrix4(), _n3 = new THREE.Matrix3(), _v3 = new THREE.Vector3();
   function bakedScenery(root) {
     const bakedOf = bakedByStyle[artStyle];
@@ -1160,6 +1190,7 @@ export function createRenderer3D(canvas, opts = {}) {
           // (programKey: for a shader text shared by several levels, so it is compiled once for all of them)
           key: (spec?.programKey || 'ground-' + L3.id + '-' + (spec?.key || '')) + (spec?.fade === false ? '-nofade' : ''),
           paving: ({ fen: 0, forest: .23, clearing: .94 })[L3.id],
+          setts: ({ fen: 0, forest: .3, farms: .28, village: .56, wall: .66, clearing: .86, castle: .86, city: 1 })[L3.id],
           uniforms: { ...(spec?.uniforms || {}), uEgMap: { value: new THREE.Vector4(m.w, m.h, e.wrapW ? 0 : 1, e.wrapH ? 0 : 1) }, uEgBeyond: { value: col(P.beyond) } },
           vertexHead: spec?.vertexHead, vertexBegin: spec?.vertexBegin, light: spec?.light,
           fragmentHead: `uniform vec4 uEgMap; uniform vec3 uEgBeyond;\n${spec?.fragmentHead || ''}`,
@@ -1570,10 +1601,11 @@ export function createRenderer3D(canvas, opts = {}) {
         const shade = !((crowd > LOD_BIG || tight) && far > LOD_FAR * post) && dist <= castR;
         lod(v, T.outline > 0 && far < LOD_NEAR * post && dist <= inkR, shade);
         if (!shade && nBlob < BLOB_CAP && !v.placeholder && !u.dead) { const r = pet ? 1.7 : 2.3; blobs.setMatrixAt(nBlob++, _bm.makeScale(r, 1, r).setPosition(u.x + 0.5, 0.07, u.y + 0.4)); }
-        const yaw = heading(v, u.x, u.y, b.x, b.y, dt);
+        const entry = u.wallEntry;
+        const yaw = entry ? (entry.dir > 0 ? 0 : Math.PI) : heading(v, u.x, u.y, b.x, b.y, dt);
         const hop = u.dance ? Math.abs(Math.sin(u.dance * 22)) * 1.2 : 0;
-        v.root.position.set(u.x, hop, u.y);
-        v.root.rotation.set(0, -yaw, 0);
+        v.root.position.set(u.x, entry?.z ?? hop, u.y);
+        v.root.rotation.set(0, -yaw, entry?.z > 0 ? -0.14 : 0);
         const st = v.st;
         if (v.placeholder) {
           const ph = (u.walk || 0) * 1.6, mv = u.moving ? 1 : 0, fast = u.fear > 0 || u.state === 'flee' ? 1.5 : 1;
@@ -1587,7 +1619,20 @@ export function createRenderer3D(canvas, opts = {}) {
           if (u.stun > 0) v.body.rotation.x = Math.sin(t * 8) * 0.12;
         } else {
           const st = track(v, u.x, u.y, g, u.role === 'ranged' || u.role === 'healer' ? -u.cast : u.atk);
+          // Restore the last unmodified mixer pose even on a paused frame.
+          if (v.grip) for (const hand of v.grip) hand.arm.quaternion.copy(hand.base);
           animate(v, (pet ? hooks.pet : hooks.hero)(u, g, st), dt);
+          if (!pet && entry?.t > 0 && entry.t < 1.24) {
+            // Alternate hands up the stonework while the legs keep stepping.
+            v.grip ||= ['arm_L', 'arm_R'].map(name => v.inst.scene.getObjectByName(name)).filter(Boolean)
+              .map(arm => ({ arm, base: arm.quaternion.clone(), turn: new THREE.Quaternion() }));
+            const reach = Math.min(1, entry.t * 6, (1.24 - entry.t) / 0.4);
+            for (const [i, hand] of v.grip.entries()) {
+              hand.base.copy(hand.arm.quaternion);
+              const angle = reach * (1.45 + 0.54 * Math.cos(entry.t * TAU / 0.42 + i * Math.PI));
+              hand.arm.quaternion.premultiply(hand.turn.set(0, 0, Math.sin(angle / 2), Math.cos(angle / 2)));
+            }
+          } else v.grip = null;
         }
         const ch = u.burn ? Math.min(1, u.burn.t / 3.2) * 0.9 : 0;
         tintView(v, { flash: u.hit > 0 && !ch ? 0.4 : 0, char: ch });
@@ -1623,7 +1668,7 @@ export function createRenderer3D(canvas, opts = {}) {
       st.state = u.state;
       let h = 0, yaw, pitch = 0, roll = 0, x = u.x, y = u.y, placed = false;
       if (u.mounted) {
-        yaw = u.horse.face; h = real ? 4.81 : 5.6;
+        yaw = u.horse.face; h = (real ? 4.81 : 5.6) + (u.wallEntry?.z || 0);
         // (the real horse has a seat empty on its saddle: he sits in it and rides its bob and pitch)
         const seat = hv?.inst?.scene.getObjectByName('seat');
         if (real && seat) {
@@ -1673,7 +1718,7 @@ export function createRenderer3D(canvas, opts = {}) {
       const st = track(v, x, y, curG);
       const moving = st.pace > 3;
       st.speed = paced(st.pace, PACE.horse, 0.8, 2.5);
-      v.root.position.set(x, 0, y);
+      v.root.position.set(x, owner?.wallEntry?.z || 0, y);
       v.root.rotation.set(0, -face, 0);
       if (v.placeholder) {
         const ph = (walk || 0) / 1.6 * (TAU / 4);
@@ -2133,6 +2178,7 @@ export function createRenderer3D(canvas, opts = {}) {
       at: (x, h, y) => new THREE.Vector3(x, h, y),
       mouth: g => boss.mouth(g),
       bossObject: () => boss.object(),
+      stacks: () => boss.stacks(),
     });
     const H_ = name => fx.handles?.has?.(name);
     const world3d = S.world = createWorld3D({
@@ -2285,9 +2331,8 @@ export function createRenderer3D(canvas, opts = {}) {
       cam.fov = pv.first ? 72 : 62;
       scene.fog.near = 95; scene.fog.far = 325;
       const offset = pv.first ? 6 : -54;
-      const rise = b.hopT ? b.z * (pv.first ? (view.calm ? .35 : .88) : .24) : b.z || 0;
-      const lift = rise + (b.act?.kind === 'charge' ? b.act.z || 0 : 0);
-      const bob = !view.calm && b.moving && !b.hopT ? .18 * Math.sin(b.walk * 2) : 0;
+      const lift = (b.z || 0) + (b.act?.kind === 'charge' ? b.act.z || 0 : 0);
+      const bob = !view.calm && b.moving ? .18 * Math.sin(b.walk * 2) : 0;
       const height = pv.first ? 10.5 + bob : 21 + 54 * Math.tan(pv.pitch);
       const pos = camera.position.set(x + offset * dx, height + lift, z + offset * dz);
       camera.lookAt(pos.x + dx, pos.y - Math.tan(pv.pitch), pos.z + dz);

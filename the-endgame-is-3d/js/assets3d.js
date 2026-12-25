@@ -1,3 +1,4 @@
+import { canPlay, remastered } from '/the-endgame-is-me/js/edition.js';
 import { forged, pave } from './ash3d.js';
 import { painted, terrain } from './realms3d.js';
 import { realm, style, sugar, ashen, moonrise, onStyleChange } from './style3d.js';
@@ -64,7 +65,7 @@ const library = path => ({ path, loaded: new Set(), failed: new Set(), pending: 
 } });
 const standard = library(BASE), crown = library(BASE + 'ashen/');
 const candy = library(BASE + 'sugar/');
-const banks = { sugar:candy, ashen:crown, storm:library(BASE+'storm/'), dust:library(BASE+'dust/'), choir:library(BASE+'choir/') };
+const banks = { sugar:candy, ashen:crown, storm:library(BASE+'storm/'), dust:library(BASE+'dust/'), choir:library(BASE+'choir/'), brass:library(BASE+'brass/') };
 const bankFor = name => banks[name] || standard;
 let active = bankFor(style);
 export const models = { ...active.models };
@@ -79,6 +80,7 @@ onStyleChange(() => {
 // Warm the replacement library without dropping the current scene. Include
 // levels that finished loading while the user's switch was in progress.
 export async function prepareStyle(name) {
+  if (!canPlay(name)) throw new Error('Remastered DLC required');
   const target = bankFor(name);
   if (target === active) return;
   for (;;) {
@@ -106,7 +108,7 @@ function paving() {
 }
 
 // Project grain onto the bind pose so it follows the moving limbs.
-const iron = new THREE.TextureLoader().load(new URL('../assets/ashen/iron.webp',import.meta.url).href);
+const iron = remastered ? new THREE.TextureLoader().load(new URL('../assets/ashen/iron.webp',import.meta.url).href) : new THREE.Texture();
 iron.wrapS = iron.wrapT = THREE.MirroredRepeatWrapping;
 export const SHARED = {
   uIron: { value: iron },
@@ -114,6 +116,7 @@ export const SHARED = {
   uStorm: { value: style==='storm' },
   uDust: { value: style==='dust' },
   uChoir: { value: style==='choir' },
+  uBrass: { value: style==='brass' },
   uSugar: { value: sugar },
   uAshen: { value: ashen },
   uTime: { value: 0 },
@@ -145,8 +148,8 @@ float eg_noise(vec2 p) {
   return mix(mix(eg_hash(i), eg_hash(i + vec2(1, 0)), u.x), mix(eg_hash(i + vec2(0, 1)), eg_hash(i + vec2(1, 1)), u.x), u.y);
 }
 float eg_fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * eg_noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
-uniform float uTime; uniform vec2 uWind; uniform float uCloud; uniform bool uMoonrise; uniform bool uAshen; uniform bool uSugar; uniform bool uStorm; uniform bool uChoir; uniform bool uDust; uniform sampler2D uIron;
-uniform sampler2D uBasalt; uniform float uPaving;
+uniform float uTime; uniform vec2 uWind; uniform float uCloud; uniform bool uMoonrise; uniform bool uAshen; uniform bool uSugar; uniform bool uStorm; uniform bool uChoir; uniform bool uDust; uniform bool uBrass; uniform sampler2D uIron;
+uniform sampler2D uBasalt; uniform float uPaving; uniform float uSetts;
 // a few big, soft cumulus shadows sliding over the meadow: two broad octaves, a wide soft edge, and a cool tint
 // rather than plain darkening, so the sunlit meadow stays bright and even between them
 vec3 eg_cloud(vec2 xz) {
@@ -163,6 +166,16 @@ vec3 eg_cloud(vec2 xz) {
     q.y *= 1.45;
     float r = length(q) / (82.0 + 30.0 * eg_noise(xz / 46.0 + fi * 9.3 - drift / 46.0));
     k = max(k, 1.0 - smoothstep(0.45, 1.0, r));
+  }
+  // (Brasswick: an airship's shadow crosses the map every so often, tail fins and all)
+  if (uBrass) {
+    vec2 q = xz - vec2(160.0, 98.0) - vec2(uTime * 7.0 - 120.0, uTime * 1.6);
+    q = mod(q + vec2(260.0, 190.0), vec2(520.0, 380.0)) - vec2(260.0, 190.0);
+    q = mat2(.974, -.225, .225, .974) * q;
+    float hull = length(q / vec2(34.0, 10.5));
+    float fin = max(abs(q.x + 33.0) / 8.0, abs(q.y) / (12.0 - .5 * (q.x + 33.0)));
+    float car = max(abs(q.x - 2.0) / 9.0, abs(q.y - 11.0) / 3.0);
+    k = max(k, 1.0 - smoothstep(.86, 1.1, min(hull, min(fin, car))));
   }
   k *= uCloud;
   if (uAshen) return mix(vec3(1.), vec3(.48,.52,.64), k);
@@ -279,13 +292,14 @@ export function patchWorld(m, extra = {}) {
   const print = extra.ground ? groundPrint : m.isMeshToonMaterial ? figurePrint : '';
   m.customProgramCacheKey = () => key;
   m.onBeforeCompile = sh => {
-    sh.uniforms.uStorm = SHARED.uStorm; sh.uniforms.uDust = SHARED.uDust; sh.uniforms.uChoir = SHARED.uChoir;
+    sh.uniforms.uStorm = SHARED.uStorm; sh.uniforms.uDust = SHARED.uDust; sh.uniforms.uChoir = SHARED.uChoir; sh.uniforms.uBrass = SHARED.uBrass;
     sh.uniforms.uSugar = SHARED.uSugar;
     sh.uniforms.uAshen = SHARED.uAshen;
     sh.uniforms.uIron = SHARED.uIron;
     if (extra.ground) {
       sh.uniforms.uBasalt = { value: paving() };
       sh.uniforms.uPaving = { value: extra.paving ?? .76 };
+      sh.uniforms.uSetts = { value: extra.setts ?? .8 };   // (Brasswick: how much of this map is cobbled)
     }
     sh.uniforms.uMoonrise = SHARED.uMoonrise;
     sh.uniforms.uTime = SHARED.uTime; sh.uniforms.uWind = SHARED.uWind; sh.uniforms.uCloud = SHARED.uCloud;
@@ -304,7 +318,7 @@ export function patchWorld(m, extra = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>\n${extra.color || ''}`)
       .replace('#include <opaque_fragment>', `outgoingLight *= eg_cloud(vEgWorld.xz);\n${extra.light || ''}
         ${sh.skinning ? '#define EG_ACTOR' : ''}
-        if (uStorm || uChoir || uDust) {
+        if (uStorm || uChoir || uDust || uBrass) {
           ${extra.ground ? terrain : m.isMeshToonMaterial ? painted : ''}
         } else if (uSugar) {
           // Keep the cel colours bright and tint only the shadows violet.
@@ -387,7 +401,7 @@ export function addOutline(root, thick = 0.22, color = moonrise ? '#090b1d' : '#
 const toonByName = new Map();
 const inks = new Map();
 onStyleChange(() => {
-  SHARED.uStorm.value = style === 'storm'; SHARED.uDust.value = style === 'dust'; SHARED.uChoir.value = style === 'choir';
+  SHARED.uStorm.value = style === 'storm'; SHARED.uDust.value = style === 'dust'; SHARED.uChoir.value = style === 'choir'; SHARED.uBrass.value = style === 'brass';
   SHARED.uSugar.value = sugar;
   SHARED.uAshen.value = ashen;
   SHARED.uMoonrise.value = moonrise;

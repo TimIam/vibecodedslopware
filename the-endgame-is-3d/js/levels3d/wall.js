@@ -1,4 +1,4 @@
-import { stormSky, choirSky, dustSky } from '../realms3d.js';
+import { stormSky, choirSky, dustSky, brassSky } from '../realms3d.js';
 import { sugarSky } from '../sugar3d.js';
 import { ashSky } from '../ash3d.js';
 // The Endgame is 3D, Level 5: The City Wall. The outskirts under a great round city: the wall along the north with the
@@ -70,6 +70,7 @@ const WC = {
   sugar: ['#e39487', '#ffa893', '#ffda83', '#9270b4', '#b18fd4', '#e0caed', '#8d6db2', '#eccfed', '#984583', '#b46f96', '#784278', '#40527c', '#a16a96', '#fcb655', '#9edfff', '#ffe17b'],
   storm: ['#a45127', '#c07434', '#e89c4d', '#364661', '#696e82', '#ada99c', '#39364a', '#f5ca8b', '#5a312a', '#8a4323', '#463844', '#104b64', '#5d2c2c', '#ef972d', '#1d9aa6', '#fdc546'],
   choir: ['#514337', '#665947', '#857462', '#2c3136', '#4d504c', '#72715f', '#272432', '#908873', '#3b2722', '#62422c', '#5c4839', '#162024', '#34221c', '#b9a22d', '#626838', '#c98d3c'],
+  brass: ['#655a50', '#7f7264', '#a8957a', '#39414b', '#5d6670', '#969895', '#2a2e36', '#b3ab9a', '#4b2f25', '#8b5a38', '#5a4436', '#16292f', '#3a2a26', '#dba23c', '#4c9a86', '#ffca76'],
   dust: ['#665544', '#796749', '#ae935d', '#4d5149', '#797367', '#bbae8b', '#3e3229', '#b3ab91', '#543429', '#956140', '#8b6546', '#2c3734', '#593b27', '#c19335', '#737240', '#eabd73'],
 };
 
@@ -625,7 +626,7 @@ function hidesSomeone(p, g) {
 }
 
 const lighting = {
-  storm: stormSky, choir: choirSky, dust: dustSky,
+  storm: stormSky, choir: choirSky, dust: dustSky, brass: brassSky,
   sugar: sugarSky,
   ashen: { ...ashSky, fog: '#4c3641' },
   storybook: {
@@ -660,7 +661,7 @@ export default {
   ground(m, ctx) {
     const mat = ctx.toon({ color: col('#ffffff') });
     return ctx.patchWorld(mat, {
-      key: 'ground-wall', ground: true,
+      key: 'ground-wall', ground: true, setts: .66,
       uniforms: {
         uMask: { value: buildMask(m, ctx) }, uSeed: { value: ((m.key ?? 0) % 1000) / 37 },
         uGC: { value: MEADOW_COLS[style].map(c => col(c)) }, uWC: { value: WC[style].map(c => col(c)) },

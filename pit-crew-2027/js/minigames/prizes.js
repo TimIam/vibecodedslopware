@@ -1,5 +1,5 @@
 import { pi, v, gem, cone, sin, cos, white, black, gold } from './holiday.js';
-import { FLOOR, CHUTE } from './crane.js';
+import { FLOOR, CHUTE, segments } from './crane.js';
 
 const steel = '#b5bfd4',
   pink = '#ff7799';
@@ -71,21 +71,26 @@ export function prize(G, p, x = p.x, y = p.y, z = p.z, scale = 0.445) {
 }
 
 export function machine(G, c, session, cutaway) {
-  const light = (col, ...args) => G.box(col, ...args, 0, 0, 0, 'glow');
+  const lit=!c.powerOff;
+  const light = (col, ...args) => G.box(lit?col:'#21182e', ...args, 0, 0, 0, lit?'glow':'satin');
   const violet = '#4c1a84',
     neon = '#ff4cac',
     cyan = '#54eaff';
+  // Rear service panel and recessed rocker on the prize-wall side.
+  G.box('#151120',74.5,85,-27,2,28,18);
+  G.box('#bd363c',76,85,-27,4,13,9,0,0,lit ? .28 : -.28);
+  light('#7cff60',77,95,-27,2,2,4);
   G.box(violet, 0, 20, 0, 147, 40, 88);
   G.box('#321a56', -17, FLOOR - 1, 0, 107, 2, 85);
   G.box('#131235', CHUTE, FLOOR - 3, 0, 33, 2, 83);
   G.box('#9755c9', 36, FLOOR + 9, 0, 2, 19, 85);
   light(cyan, 36, FLOOR + 19, 0, 2, 1, 85);
   G.box('#0a0823', 49, 19, 44, 36, 19, 3);
-  G.text('PRIZE', gold, 49, 20, 46, 25, 8);
+  G.text('PRIZE', lit ? gold : '#514236', 49, 20, 46, 25, 8);
   if (!cutaway)
     for (let i = 0; i < 3; i++)
-      for (const d of [-1, 1]) G.box(gold, 53 + d * 3, 56 + i * 9, -40, 8, 2, 2, 0, 0, d * 0.5, 'glow');
-  G.text('DROP', gold, 53, FLOOR + 0.1, 0, 26, 10, -pi / 2);
+      for (const d of [-1, 1]) G.box(lit?gold:'#291922', 53 + d * 3, 56 + i * 9, -40, 8, 2, 2, 0, 0, d * 0.5, lit ? 'glow' : 'satin');
+  G.text('DROP', lit ? gold : '#514236', 53, FLOOR + 0.1, 0, 26, 10, -pi / 2);
   for (const s of [-1, 1]) {
     G.box('#321244', s * 72, 96, 0, 4, 114, 87);
     for (const side of [-1, 1]) {
@@ -99,11 +104,29 @@ export function machine(G, c, session, cutaway) {
     G.box(violet, 0, 163, 0, 150, 23, 90);
     light(neon, 0, 174, 46, 149, 2, 2);
     light(cyan, 0, 151, 46, 149, 2, 2);
-    G.text('CLAW & ORDER', white, 0, 163, 46, 117, 15);
-    G.text('CLAW & ORDER', pink, -22, 20, 45, 77, 12);
-    G.box('#341550', -20, 34, 48, 95, 7, 16);
-    G.ball('#ff2144', -42, 41, 50, 7, 7, 7);
-    G.part('disk', gold, 9, 38.5, 50, 11, 3, 11);
+    G.text('CLAW & ORDER',lit?white:'#38273d', 0, 163, 46, 117, 15);
+    G.text('CLAW & ORDER',lit?pink:'#372344',-20,15,45,78,10);
+  }
+  {
+    G.soft('#351852',-20,30,55,98,8,30);
+    G.box('#7350a1',-20,34,55,97,1.2,29);
+    light(neon,-20,31,70,96,1.6,1);
+    // Raised, tilted display moulded into the control shelf.
+    G.local(-18,42,59,0,0,()=>{
+      G.soft('#100c23',0,0,0,21,21,6,-.48);
+      const digit=Math.ceil(c.seconds),bars=segments(digit);
+      for(let i=0;i<7;i++){
+        const x=[0,-4.6,4.6][i%3], y=[7,3.5,3.5,0,-3.5,-3.5,-7][i];
+        G.box(lit && bars&(1<<i)?(digit<4?'#ff5837':cyan):'#351a37',x,y*.887+1.52,2.93-y*.462,x?1.55:8,x?5.8:1.6,.45,-.48,0,0,lit?'glow':'satin');
+      }
+    });
+    G.part('disk',black,-47,35,56,16,3,16);
+    G.part('rod',steel,-47,41,56,3,13,3);
+    G.ball('#ff2144',-47,48,56,12,12,12);
+    G.part('disk',black,10,35,59,20,3,20);
+    G.part('disk',lit?gold:'#514236',10,c.phase==='lower'?36:38,59,16,4,16,0,0,0,lit?'glow':'satin');
+  }
+  if (!cutaway) {
     G.box(steel, 0, 146, c.z, 138, 3, 4);
     G.box('#563e86', c.x, 146, c.z, 12, 7, 9);
   }
@@ -120,7 +143,7 @@ export function machine(G, c, session, cutaway) {
       G.part('rod', i % 2 ? steel : black, x, head + (146 - head) * (i / 9), z, 3.8, 1.3, 3.8);
     G.part('rod', steel, x, head, z, 12, 10, 12, 0, 0, 0, 'paint');
     G.part('rod', '#362251', x, head - 3, z, 13, 2, 13);
-    G.ball(neon, x, head + 1, z + 6, 2, 2, 2, 0, 0, 0, 'glow');
+    G.ball(lit ? neon : '#401732', x, head + 1, z + 6, 2, 2, 2, 0, 0, 0, lit ? 'glow' : 'satin');
   }
   if (!cutaway || c.phase !== 'aim') {
     for (let i = 0; i < 3; i++) {
@@ -134,7 +157,7 @@ export function machine(G, c, session, cutaway) {
       G.ball(white, elbow.x, elbow.y, elbow.z, 3.5, 3.5, 3.5);
     }
   }
-  if (c.phase === 'aim') {
+  if (lit && c.phase === 'aim') {
     const h = FLOOR + 31;
 
     if (!cutaway) G.link(v(x, y - 9, z), v(x, h, z), 0.43, '#ff7282', 'glow');

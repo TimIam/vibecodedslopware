@@ -213,6 +213,69 @@ function build(g, rng, P) {
 
 // ---------------------------------------------------------------------------------------------- heroes and canals
 
+// The east and west walls are six wide. Form files outside them, lining up
+// with clear pavement so nobody drops onto a roof or into a canal. Keep
+// their actual AI state (AFK, pulling, staging, mounted) for after landing.
+function enterParty(g, party, e) {
+  if (!e.nx) return;
+  const edge = e.nx > 0 ? 0 : MW, land = edge + e.nx * 13;
+  const lanes = [];
+  const north = Math.max(FRONT.bot + 14, Math.round(g.cam.y) + 16);
+  const south = Math.min(MH - 24, Math.round(g.cam.y) + 178);
+  for (let y = north; y <= south; y++) {
+    if (g.map.canals.some(c => y > c.y0 - 5 && y < c.y1 + 5)) continue;
+    if (g.map.foots.some(f => land > f.x0 - 2 && land < f.x1 + 2 && y > f.y0 - 2 && y < f.y1 + 2)) continue;
+    lanes.push({ y, ready: 0 });
+    y += 4;
+  }
+  if (!lanes.length) lanes.push({ y: Math.round(e.y), ready: 0 });
+  for (const u of party.units) {
+    const approach = u.mounted ? 0 : Math.max(0, ((edge - u.x) * e.nx - 2.5) / 32);
+    // Trade a small detour for a shorter queue, spacing successive climbers
+    // out so a whole raid can get in through a narrow stretch of street.
+    const cost = lane => Math.abs(lane.y - u.y) + 65 * Math.max(0, lane.ready - approach);
+    const lane = lanes.reduce((a, b) => cost(a) <= cost(b) ? a : b);
+    const wait = Math.max(approach, lane.ready);
+    lane.ready = wait + 0.24;
+    u.y = lane.y;
+    if (u.home) u.home = { x: land, y: u.y };
+    u.wallEntry = { edge, dir: e.nx, t: -wait, z: 0 };
+  }
+}
+
+function stepEntry(u, dt) {
+  const a = u.wallEntry, t = a.t += dt;
+  let x;
+  if (u.mounted && t < 1.24) {
+    // The horse takes the wall in one bound.
+    const f = t / 1.24;
+    x = -12 + f * 16;
+    a.z = f * (88 - 67.5 * f);
+  } else if (t < 0) x = -2.5 + t * 32;
+  else if (t < 0.84) {
+    // Four handholds up the outside, high enough to clear the 23.2px merlons.
+    const f = t / 0.84;
+    x = -2.5 + 0.24 * Math.sin(f * TAU * 4);
+    a.z = 24 * f - 0.8 * Math.sin(f * TAU * 4);
+  } else if (t < 1.24) {
+    const f = (t - 0.84) / 0.4;
+    x = -2.5 + 6.5 * f;
+    a.z = 24 + 10 * f - 13.5 * f * f;   // over the teeth, onto the wall walk
+  } else {
+    const f = Math.min(1, (t - 1.24) / 0.55);
+    x = 4 + 9 * f;
+    a.z = 20.5 + 12 * f - 32.5 * f * f;   // vault the inner lip and drop
+    if (f >= 1) delete u.wallEntry;
+  }
+  u.x = a.edge + a.dir * x;
+  u.moving = true; u.fx = a.dir; u.walk += dt * 10;
+  if (u.horse) {
+    u.horse.x = u.x; u.horse.y = u.y;
+    u.horse.face = a.dir > 0 ? 0 : Math.PI;
+    u.horse.walk += dt * 16;
+  }
+}
+
 // Heroes walk straight at what they want. When a canal is in the way, they slide along the bank to the nearest
 // crossing (a bridge, or a run of filled cells) instead of standing in a puddle of their own confusion.
 export function crossings(g, c) {
@@ -231,7 +294,7 @@ export function steerHeroes(g, dt, barriers) {
   if (!g.crossT || g.t - g.crossT > 0.5) { g.crossT = g.t; for (const c of barriers) c.open = crossings(g, c); }
   const b = g.boss;
   for (const u of g.units) {
-    if (u.dead || u.gone || u.role === 'rider' || u.stun > 0) continue;
+    if (u.dead || u.gone || u.wallEntry || u.role === 'rider' || u.stun > 0) continue;
     const t = (u.state === 'flee' || u.state === 'leave') && u.exit ? u.exit : !u.party?.engaged && (u.post || u.stage) ? (u.post || u.stage) : b;
     for (const c of barriers) {
       const mid = (c.y0 + c.y1) / 2;
@@ -1108,7 +1171,7 @@ export default {
   n: 6, id: 'city', name: 'INSIDE THE WALLS', sub: 'GO NORTH TO THE CASTLE. BREAK YOUR WAY IN.', mode: 'timed',
   kinds, critters,
   build(g, rng, P) { return build(g, rng, P); },
-  update, hud, shooters, surface,
+  update, hud, shooters, surface, enterParty, stepEntry,
   // Ice Floor turns up the castle front's face where a standing piece of it is (render.js drawIce)
   iceWall(g, x) { for (const p of g.props) if (LABEL[p.kind] && p.state === 'up' && Math.abs(x - p.x) <= p.w / 2) return { foot: FRONT.bot, top: FRONT.face }; return null; },
   art: { ground, under, props, critters: { city_folk: drawFolk, rat: drawRat }, corpses: { city_folk: drawFolkBody, rat: drawRatCorpse }, canopy: false, theme: { leash: false } },

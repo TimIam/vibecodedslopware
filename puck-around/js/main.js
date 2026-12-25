@@ -363,7 +363,7 @@ async function enterRoom(code, mm = false) {
     room.on('link', () => renderLobby());
     room.on('down', () => leaveRoom('Lost the connection to the room.'));
     room.on('msg', onMsg);
-    lobTimer = setInterval(() => { if (isHost()) pushLob(); else if (G.room && !G.lob) G.room.send('hi', 0, G.room.hostId); }, 2000);
+    lobTimer = setInterval(() => { if (isHost()) { if (G.mode !== 'host') pushLob(); } else if (G.room && !G.lob) G.room.send('hi', 0, G.room.hostId); }, 2000);
     history.replaceState(null, '', location.pathname + '?room=' + room.code);
     if (mm) {
       history.replaceState(null, '', location.pathname);
@@ -445,8 +445,9 @@ function localToSim() {
 function guestTick() {
   const room = G.room, last = G.buf[G.buf.length - 1];
   if (G.me >= 0) {
-    const sig = `${inp.mx.toFixed(1)},${inp.my.toFixed(1)},${inp.a},${inp.b},${ca},${cb}`;
-    if (G.n % 2 === 0 || sig !== lastSent) { lastSent = sig; room.fast('in', { q: ++seq, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: inp.a ? 1 : 0, b: inp.b ? 1 : 0, ca, cb, pt: tgt, mu: mouseMode ? 1 : 0, ax: Math.round(aimX), ay: Math.round(aimY) }, room.hostId); }
+    const sig = `${inp.mx.toFixed(2)},${inp.my.toFixed(2)},${inp.a},${inp.b},${ca},${cb}`;
+    const idle = !inp.mx && !inp.my && !inp.a && !inp.b;
+    if (sig !== lastSent || G.n % (idle ? 12 : 2) === 0) { lastSent = sig; room.fast('in', { q: ++seq, mx: +inp.mx.toFixed(2), my: +inp.my.toFixed(2), a: inp.a ? 1 : 0, b: inp.b ? 1 : 0, ca, cb, pt: tgt, mu: mouseMode ? 1 : 0, ax: Math.round(aimX), ay: Math.round(aimY) }, room.hostId); }
   }
   if (performance.now() - G.lastSnap > 8000) { G.lastSnap = performance.now(); return toLobby('Lost touch with the host.'); }
   // move our own skater straight away, easing back toward where the host says it is

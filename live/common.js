@@ -71,12 +71,16 @@ export async function signIn(email, password) {
   store(await auth("POST", "token?grant_type=password", { email, password }), email);
 }
 
-// True when the account is ready at once; false when a confirmation email is on its way.
+// "ready" when the account works at once, "sent" when a confirmation email is on its way, and
+// "exists" when the address already has an account: Supabase then answers 200 with a stand-in user
+// whose identities list is empty and sends no email at all.
 export async function signUp(email, password) {
   const back = encodeURIComponent(`${location.origin}/live/studio/`);
   const d = await auth("POST", `signup?redirect_to=${back}`, { email, password });
-  if (d.access_token) { store(d, email); return true; }
-  return false;
+  if (d.access_token) { store(d, email); return "ready"; }
+  const user = d.user ?? d;
+  if (Array.isArray(user.identities) && user.identities.length === 0) return "exists";
+  return "sent";
 }
 
 export async function recover(email) {

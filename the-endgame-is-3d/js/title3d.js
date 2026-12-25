@@ -5,9 +5,10 @@ import { W, H } from '/the-endgame-is-me/js/world.js';
 import { hash } from '/the-endgame-is-me/js/art.js';
 export { bakeLine } from '/the-endgame-is-me/js/title.js';
 
+import { remastered } from '/the-endgame-is-me/js/edition.js';
 function artwork(path) {
   const img = new Image();
-  img.src = new URL(path, import.meta.url);
+  if (remastered) img.src = new URL(path, import.meta.url);
   return img;
 }
 const night = [artwork('../moonrise.webp'), artwork('../crest.svg')];

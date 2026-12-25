@@ -57,6 +57,17 @@ try {
       const speaker = () => page.evaluate(() => __pc.scene.scene.speaker);
       const player = await page.evaluate(() => __pc.scene.scene.player);
       assert.ok(['TOBY','BIG LOU','PIP'].includes(player));
+      await button('d',83);
+      await button('w',116);
+      assert.equal(await select(), 'POWER SWITCH');
+      await button('Space',1);
+      assert.ok(await page.evaluate(() => __pc.scene.scene.crane.powerOff));
+      assert.equal(await speaker(), player);
+      await step(104);
+      assert.ok(await page.evaluate(async () => !__pc.scene.scene.crane.powerOff &&
+        (await import('./js/minigames/arcade.js')).__session.rebooted));
+      await button('s',116);
+      await button('a',83);
       await button('d',98);
       await button('w',50);
       assert.equal(await speaker(),'LOCAL KID','approaching the kid starts the conversation');
@@ -96,8 +107,12 @@ try {
         await page.evaluate(async () => (await import('./js/minigames/arcade.js')).__session.tokens),
         4,
       );
-      await step(260);
       await button('Escape', 42);
+      await step(260);
+      assert.deepEqual(await page.evaluate(() => {
+        const {phase,x,z,open} = __pc.scene.scene.crane;
+        return [phase,x,z,open];
+      }), ['idle',53,0,1], 'finish at chute even when leaving the cabinet');
       assert.ok(await room());
       await tap(262,100);
       await step(1);
@@ -150,6 +165,16 @@ try {
       assert.ok((await cue()).tip.x<0 && (await cue()).tip.y<0);
       assert.equal((await cue()).aim,lower.aim);
       await button('c', 1);
+      await hover(435,169);
+      await page.mouse.down();
+      await step(2);
+      await hover(466,169);
+      await page.mouse.up();
+      await step(2);
+      const preset=await cue();
+      assert.ok(!preset.moving && Math.abs(preset.power-.5)<.025,'drag sets power without shooting');
+      await button('Escape',1);
+      assert.equal((await cue()).power,0);
       const trim = (await cue()).aim;
       await page.keyboard.down('Space');
       await step(34);
@@ -213,6 +238,10 @@ try {
     } else if (id === 'hike') {
       const hike = () => page.evaluate(() => __pc.scene.scene.hiking);
       assert.equal((await hike()).zone, 0);
+      await button('w', 65); // clear the rocks at the trailhead
+      await button('a', 175);
+      assert.ok((await hike()).x < -110, 'hike beyond former trail boundary');
+      await button('d', 175);
       await button('d', 38);
       await tap(68, 270);
       await step(1210);
@@ -250,6 +279,10 @@ try {
     } else if (id === 'jetski') {
       await page.keyboard.down('w');
       await step(110);
+      assert.ok(await page.evaluate(() => {
+        const {p,f,boats,sails} = __pc.scene.scene.ride;
+        return [p,f,...boats,...sails].every(c => c.wake.length);
+      }), 'all watercraft contribute wakes');
       await button('d', 26);
       const bank = () => page.evaluate(async () => {
         const {bankAngle} = await import('./js/minigames/lagoon.js');
@@ -261,6 +294,9 @@ try {
       await page.keyboard.up('w');
       const stats = await page.evaluate(async () => {
         const {default:make} = await import('./js/minigames/jetski.js');
+        const {wakeAt}=await import('./js/minigames/lagoon.js');
+        const jump=sp=>wakeAt({x:21,y:0,vx:180,vy:0},[{wake:[{x:0,y:0,nx:1,ny:0,age:1,sp}]}]);
+        if(!(jump(160).lift>jump(60).lift && jump(60).height>0 && jump(0).lift===0))throw Error('wake lift');
         const {hulls, WW, S0} = await import('./js/minigames/lagoon.js');
         const drivers = [];
         const random = Math.random;

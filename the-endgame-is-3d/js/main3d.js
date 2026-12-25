@@ -57,6 +57,8 @@ showBest();
 let g = createGame(undefined, currentLook());
 let mode = 'title';   // title | play | store | paused | ending | won | over
 const camera = createCamera(canvas, () => mode === 'play' && !g.scene && !g.boss.dead && !debug.on, pause);
+import { homecoming, duration } from '/the-endgame-is-me/js/homecoming.js';
+let film = null;
 let ending = null;    // the walk home after the castle falls
 const DT = 1 / 60;
 let acc = 0, last = performance.now();
@@ -313,7 +315,7 @@ function refreshAim() {
   if (p) aim = p;
 }
 const press = {};
-const playControls = createPlayControls(canvas, camera, press, pause);
+const playControls = createPlayControls(canvas, camera, pause);
 // which key does what lives in controls.js (rebindable); 'space' roars, or shakes while somebody is in the fur (world.js decides)
 const WALK = new Set(['up', 'down', 'left', 'right']);
 
@@ -559,25 +561,34 @@ function gameWon() {
   audio.setCombat(false);
   setScene('ending');   // the walk home and the card after it get their own lullaby, whatever the jukebox says
   audio.setStage(1);   // back in the Clearing, so its tune is next once the lullaby hands back
+  playEnding();
+}
+
+function playEnding() {
+  $('won').hidden = true;
   mode = 'ending';
+  canvas.focus();
+  film?.remove();
+  film = homecoming(graphics(), g.look, g.boss.name, calm, endingDone);
+  camera.sync();
+  playControls.update(false, g);
   ending = createEnding(g.look);
   R.reset(ending);
   acc = 0;
 }
-// The ending never moves on by itself: it takes a key, a click or a tap, and only once its last part (the boss patting
-// its rocks) is looping. A press before that skips ahead to the last part instead. Behind the card the loop carries on.
-const ENDING_PROMPT = 5, ENDING_HOLD = 0.5;   // seconds into the loop: when "any key" fades up, and when a press first counts
+$('replayEnding').addEventListener('click', playEnding);
+
+// A press carried out of the fight must not skip the opening shot.
 function endingDone() {
-  if (mode !== 'ending') return;
+  if (mode !== 'ending' || ending.end.t < 1) return;
+  film.remove();
+  film = null;
   const en = ending.end;
   if (en.phase !== 'home') {
-    if (en.t < 1) return;
     const { A, B } = ending.map;
     Object.assign(ending.boss, { x: (A.x + B.x) / 2, y: A.y + 3, face: Math.PI / 2, act: null, queue: null });
     Object.assign(en, { phase: 'home', at: en.t, caption: 'TOGETHER AGAIN. AS IT SHOULD BE.', capT: 0 });
-    return;
   }
-  if (en.t - en.at < ENDING_HOLD) return;   // a press meant as a skip must not also dismiss the scene
   showWon();
 }
 function showWon() {
@@ -647,7 +658,7 @@ function openStore(opts = {}) {
   $('storeGo').innerHTML = storeDebug ? 'Back to the level' : storeDead ? 'Back' : $('storeGo').dataset.label;
   $('store').hidden = false;
   drawHeal();   // (again, now it can be measured)
-  ((storeDead ? $('tabSlots').querySelector('.slotBtn') : $('abilList').querySelector('.item.sel')) || $('storeGo')).focus({ preventScroll: true });
+  ((storeDead ? $('tabSlots').querySelector('.slotBtn:enabled') : $('abilList').querySelector('.item.sel')) || $('storeGo')).focus({ preventScroll: true });
   if (!storeDebug && !storeDead) writeSave(g, 'store');
   cancelAnimationFrame(demoRaf);
   let then = performance.now(), acc = 0;
@@ -797,14 +808,15 @@ function sizeDemo() {
 }
 
 function drawSlots() {
-  const owned = ABILITIES.filter(a => !a.passive && !a.space && g.owned.has(a.id));
-  // each slot is a button that opens the Hoard's own list beside the slots (openSlotPick): ">" shut, "<" open. In
+  const owned = loadoutOptions();
+  // Each editable slot opens the Hoard's own list beside the slots (openSlotPick): ">" shut, "<" open. In
   // the list each choice shows the key it is already on; moving an ability from another slot leaves that one (EMPTY)
   const name = id => ABILITIES.find(a => a.id === id)?.name || '(EMPTY)';
-  $('tabSlots').innerHTML = `<p class="hint">Five slots. Pick what goes where; the key each ability is already on shows beside it, and taking one off another key leaves that key empty. Roar needs no slot: it is always on <kbd>${spaceLabel(true)}</kbd>, which shakes your fur instead while somebody is in it.</p>` +
+  $('tabSlots').innerHTML = `<p class="hint">Swipe is locked to slot 1. Pick abilities for slots 2–5. Moving an ability leaves its old slot empty. Use <kbd>${spaceLabel(true)}</kbd> to roar or shake somebody out of your fur.</p>` +
     '<div class="slotCols"><div class="slotRows">' +
     g.slots.map((id, i) => `<div class="slot"><kbd>${slotLabel(i, true)}</kbd>${art.icon(id || 'empty')}
-      <button type="button" class="slotBtn" data-slot="${i}" aria-haspopup="listbox" aria-expanded="false" ${owned.length ? '' : 'disabled'}><i aria-hidden="true">&gt;</i><span>${name(id)}</span></button></div>`).join('') +
+      ${i === 0 ? '<button type="button" class="slotBtn" disabled>Swipe (locked)</button>' :
+        `<button type="button" class="slotBtn" data-slot="${i}" aria-haspopup="listbox" aria-expanded="false" ${owned.length ? '' : 'disabled'}><i aria-hidden="true">&gt;</i><span>${name(id)}</span></button>`}</div>`).join('') +
     '</div></div>';
   $('tabSlots').querySelector('.slotCols').appendChild(slotPickEl);   // (the list lives beside the slots, so the tab grows to fit it)
   slotPickEl.hidden = true; slotPickFor = null;
@@ -833,7 +845,7 @@ const LEAVE_LINES = [
   'A boss with unspent points is just a large, angry savings account.',
   'Ready? The healers say they are. The healers are lying.',
   'The way out is that way. So is the fire.',
-  'Did you check the Loadout? A Swipe on the wrong button makes for a long day.',
+  'Hold Swipe to keep swinging. Your other attacks still get a turn.',
   'One more look at the shelves would not hurt anyone. The next level will.',
   'Out there it is all walls, wizards and people typing GG. In here it is quiet.',
 ];
@@ -876,10 +888,11 @@ function markSlot(i, open) {
   b.setAttribute('aria-expanded', open);
   b.querySelector('i').textContent = open ? '<' : '>';
 }
+const loadoutOptions = () => ABILITIES.filter(a => a.id !== 'swipe' && !a.passive && !a.space && g.owned.has(a.id));
 function openSlotPick(s) {
   const i = +s.dataset.slot, list = slotPickEl;
-  const owned = ABILITIES.filter(a => !a.passive && !a.space && g.owned.has(a.id));
-  if (!owned.length) return;
+  const owned = loadoutOptions();
+  if (!i || !owned.length) return;
   if (slotPickFor != null) markSlot(slotPickFor, false);
   slotPickFor = i;
   list.innerHTML = owned.map(a => {
@@ -1011,7 +1024,7 @@ function world(run, view) {
 }
 // 3D: the picture is the renderer's (R.render(ending, { bare })); the hearts, the bars, the caption and the wash are
 // the 2D ones, drawn on the overlay. A heart is a point over the boss that rises: in 3D it rises straight up.
-function paintEnding(card = false) {
+function paintReunion() {
   world(ending, { bare: true });
   const c = out, en = ending.end;
   for (const h of en.hearts) {
@@ -1025,18 +1038,10 @@ function paintEnding(card = false) {
   }
   c.globalAlpha = 1;
   const warm = Math.min(0.32, en.t * 0.012);
-  if (card) { c.globalAlpha = warm; c.fillStyle = '#ff9a4a'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; return; }
-  // letterbox bars, the caption typed out, and a warm wash that deepens toward the end
-  const k = Math.min(1, en.t / 1.2);
-  c.fillStyle = '#0a0806'; c.fillRect(0, 0, W, Math.round(16 * k)); c.fillRect(0, H - Math.round(22 * k), W, 22);
-  c.globalAlpha = warm; c.fillStyle = '#ff9a4a'; c.fillRect(0, 16, W, H - 38); c.globalAlpha = 1;
-  if (en.caption) drawText(c, en.caption.slice(0, Math.floor(en.capT * 28)), W / 2, H - 15, PAL.cream, { align: 'center' });
-  if (en.phase !== 'home') { if (en.t > 2) drawText(c, 'CLICK TO SKIP', W - 4, 5, '#6b665c', { align: 'right', shadow: false }); }
-  else {
-    // the last part loops until the player moves on: the prompt fades up in the lower right corner 5 s into the loop
-    const a = Math.min(1, (en.t - en.at - ENDING_PROMPT) / 1.5);
-    if (a > 0) drawText(c, 'ANY KEY TO CONTINUE...', W - 4, H - 8, PAL.cream, { align: 'right', alpha: a });
-  }
+  c.globalAlpha = warm;
+  c.fillStyle = '#ff9a4a';
+  c.fillRect(0, 0, W, H);
+  c.globalAlpha = 1;
 }
 
 function paint() {
@@ -1185,17 +1190,20 @@ function frame(now) {
   if (mode === 'won' && ending) {
     endingStep(ending, Math.min(dt, 0.05));
     ending.events.length = 0;
-    paintEnding(true); requestAnimationFrame(frame); return;
+    paintReunion(); requestAnimationFrame(frame); return;
   }
   if (mode === 'ending') {
     acc += dt;
     while (acc >= DT && mode === 'ending') {
-      endingStep(ending, DT);   // (it never ends by itself: see endingDone)
+      endingStep(ending, DT);
       for (const e of ending.events) audio.play(e);
       ending.events.length = 0;
       acc -= DT;
     }
-    if (mode === 'ending') { paintEnding(); requestAnimationFrame(frame); return; }
+    if (ending.end.t >= duration) endingDone();
+    else film.paint(ending.end.t);
+    requestAnimationFrame(frame);
+    return;
   }
   paint();
   requestAnimationFrame(frame);

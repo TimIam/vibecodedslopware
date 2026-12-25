@@ -400,6 +400,7 @@ const LAND = {
   sugar: ['#464179', '#555591', '#6974a6', '#8b98bd'],
   storm: ['#142b37', '#1e4241', '#225847', '#468254'],
   choir: ['#19151d', '#242522', '#40412d', '#545539'],
+  brass: ['#15191d', '#252c30', '#3d4543', '#5a5a48'],
   dust: ['#241f19', '#30322a', '#4c4c31', '#62623e'],
 };       // peat-dark moss up to pale sedge
 const WATER = {
@@ -409,6 +410,7 @@ const WATER = {
   sugar: ['#27225f', '#483179', '#7161b8', '#3fbfce'],
   storm: ['#0e2341', '#163969', '#1d7089', '#4c9f9f'],
   choir: ['#142014', '#223718', '#365816', '#5f7b31'],
+  brass: ['#0c1c22', '#153a40', '#1f6863', '#d08a3a'],
   dust: ['#152714', '#3c561e', '#658c25', '#add733'],
 };      // deep to shallow
 const REAL_LIGHT = { env: 1.0, hemiReal: 0.8, sunReal: 1.5, exposure: 1.2 };
@@ -454,7 +456,7 @@ export default {
   } : {
     // night: a cold moon for a sun, almost no sky; the boss stands in a pool of light, everything else sinks into
     // the dark (the sheet in darkMesh). No hills, no clouds: none could be seen
-    background: DARK, fog: style==='dust' ? '#342f14' : style==='choir' ? '#151d0e' : style==='storm' ? '#0c2432' : '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
+    background: DARK, fog: style==='brass' ? '#1d2526' : style==='dust' ? '#342f14' : style==='choir' ? '#151d0e' : style==='storm' ? '#0c2432' : '#060b14', sky: ['#02040a', '#050912', '#0a1320'],
     hemi: ['#9fc4d6', '#2c3a2a', 1.05], sun: ['#d4e6ff', 1.9], fill: ['#3d7a8a', 0.5],
     // (real look only: the night sky gives its environment map almost nothing, so the moon and the sky light carry
     // the marsh; see docs/real-look.md)

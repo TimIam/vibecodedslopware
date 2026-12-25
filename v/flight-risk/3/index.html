@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Flight Risk · Vibe Coded Slopware</title>
+  <meta name="description" content="A budget flight academy on a small island. Earn three licenses flying a hang glider, a rocket belt, a light plane and a parachute through rings, thermals and onto very small targets.">
+  <meta property="og:title" content="Flight Risk">
+  <meta property="og:description" content="A budget flight academy. Glider, rocket belt, light plane, parachute. Twelve tests, three licenses, one instructor.">
+  <link rel="preload" as="image" href="./gull-key.webp">
+  <link rel="icon" href="./mark.svg">
+  <link rel="stylesheet" href="/site-nav.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="/site-nav.js"></script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site navigation">
+ <a class="site-home" href="/">← <span class="site-long">vibe coded </span>slopware</a>
+ <div id="tools"><button id="sound" aria-pressed="true" title="Sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg><span>Sound</span></button><button id="music" aria-pressed="true" title="Music"><svg viewBox="0 0 24 24"><path d="M9 17V6l11-3v12M9 9l11-3"/><g fill="currentColor"><ellipse cx="6" cy="18" rx="3" ry="2.4"/><ellipse cx="17" cy="15" rx="3" ry="2.4"/></g></svg><span>Music</span></button><button id="full" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M9 3H3V9 M15 3H21V9 M3 15V21H9 M15 21H21V15"/></svg></button></div>
+ <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener">☕ Support<span class="site-long"> my streams</span></a>
+</nav>
+<main id="game">
+ <canvas id="view" aria-label="Flight view"></canvas>
+
+ <div id="hud" hidden>
+  <div class="hud-top">
+   <div class="tag"><b id="hTitle"></b><span id="hCraft"></span></div>
+   <div class="tag clock" id="hTime">0:00.0</div>
+   <div class="tag" id="objective">
+    <svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16"/><path id="bearing" d="M18 5 28 28 18 23 8 28Z"/></svg>
+    <div><b id="hGoal"></b><span id="distance"></span></div>
+   </div>
+   <div id="flightRadio"></div>
+  </div>
+  <div id="hMsg" aria-live="polite"></div>
+  <div id="hWarn"></div>
+  <div class="gauges">
+   <div class="gauge"><small>ALT</small><b id="gAlt">0</b><i>m</i></div>
+   <div class="gauge"><small>SPD</small><b id="gSpd">0</b><i>km/h</i></div>
+   <div class="gauge"><small>V/S</small><b id="gVs">0</b><i>m/s</i></div>
+   <div class="gauge bar" id="gBarBox"><small id="gBarLabel">FUEL</small><div class="meter"><div id="gBar"></div></div></div>
+  </div>
+  <canvas id="mini" width="200" height="200" aria-label="Map"></canvas>
+  <div id="hKeys"></div>
+ </div>
+
+ <section id="title" class="screen">
+  <div class="splash">
+   <div class="brand">
+    <div class="academy">Gull Key Flight Academy</div>
+    <h1><img src="./wordmark.svg" alt="Flight Risk" width="548" height="311"></h1>
+   </div>
+   <div class="menu">
+    <button class="big hot" id="goLicenses">
+     <svg viewBox="0 0 36 28"><path d="M1 6H11L13 10H4ZM5 12H12L14 16H8ZM35 6H25L23 10H32ZM31 12H24L22 16H28Z"/><path d="m18 3 3.3 7 7.7 1-5.7 5.3L25 24l-7-3.8-7 3.8 1.7-7.7L7 11l7.7-1Z" stroke="var(--button)" stroke-width="1.3"/></svg>
+     Earn your wings
+    </button>
+    <button class="big" id="goFree">
+     <svg viewBox="0 0 32 32"><path transform="rotate(40 16 16)" d="M16 1q2.5 0 2.5 6v5l12 7v3l-12-3v7l4 3v2l-6.5-1-6.5 1v-2l4-3v-7l-12 3v-3l12-7V7q0-6 2.5-6"/></svg>
+     Free flight
+    </button>
+    <button class="big" id="goHelp">
+     <svg viewBox="0 0 32 32"><path d="M2 6Q10 4 15 8V27Q9 23 2 25ZM30 6Q22 4 17 8V27Q23 23 30 25Z"/><path stroke="var(--button)" stroke-width="2" fill="none" d="M5 11q4-1 7 1m-7 4q4-1 7 1m8-5q3-2 7-1m-7 6q3-2 7-1"/></svg>
+     How to fly
+    </button>
+   </div>
+  </div>
+ </section>
+
+ <section id="board" class="screen panel" hidden>
+  <div class="sheet wide">
+   <button class="back" data-go="title">← Main menu</button>
+   <div class="board-head"><h2>Course board</h2><p>Pass all four tests to be issued a license. Marv grades on a curve, and the curve is mostly downhill.</p></div>
+   <div id="licenses"></div>
+  </div>
+ </section>
+
+ <section id="brief" class="screen panel" hidden>
+  <div class="sheet">
+   <button class="back" data-go="board">← Course board</button>
+   <div class="kicker" id="bLic"></div>
+   <h2 id="bTitle"></h2>
+   <div class="craftline" id="bCraft"></div>
+   <p id="bText"></p>
+   <div class="keys" id="bKeys"></div>
+   <div class="best" id="bBest"></div>
+   <button class="big hot" id="bFly">Take off <span>»</span></button>
+  </div>
+ </section>
+
+ <section id="result" class="screen panel" hidden>
+  <div class="sheet">
+   <div class="kicker" id="rTitle"></div>
+   <h2 id="rHead"></h2>
+   <div id="rWings"></div>
+   <table id="rTable"></table>
+   <blockquote id="rQuip"></blockquote>
+   <div class="row">
+    <button class="big" id="rRetry">Retry <small>R</small></button>
+    <button class="big hot" id="rNext">Next test <span>»</span></button>
+   </div>
+   <button class="back" data-go="board">Course board</button>
+  </div>
+ </section>
+
+ <section id="issued" class="screen panel" hidden>
+  <div class="card-wrap">
+   <div class="idcard">
+    <div class="idtop"><span>FLIGHT RISK ACADEMY</span><span>GULL KEY</span></div>
+    <div class="idbody">
+     <div class="photo"><svg viewBox="0 0 60 70"><circle cx="30" cy="24" r="13"/><path d="M6 70Q8 44 30 42Q52 44 54 70Z"/><path d="M15 21Q16 9 30 9Q44 9 45 21Z" fill="#f26a1b"/></svg></div>
+     <div>
+      <small>LICENSE CLASS</small><b id="iName"></b>
+      <small>HOLDER</small><b>Student Pilot</b>
+      <small>ISSUED</small><b id="iDate"></b>
+      <small>VALID UNTIL</small><b>Questionable</b>
+     </div>
+    </div>
+    <div class="idfoot"><span id="iScore"></span><span class="sig">M. Pettibone</span></div>
+   </div>
+   <p id="iText"></p>
+   <button class="big hot" data-go="board">Back to the board <span>»</span></button>
+  </div>
+ </section>
+
+ <section id="free" class="screen panel" hidden>
+  <div class="sheet">
+   <button class="back" data-go="title">← Main menu</button>
+   <h2>Free flight</h2>
+   <p>No rings, no clock, no Marv. Helmets sold separately. Pick a craft and go look at the island. Press R to respawn.</p>
+   <div id="pickerRadio">
+    <div id="radio" role="group" aria-label="Gull FM, Free Flight radio" hidden>
+     <button id="radioPower" aria-label="Music" aria-pressed="true" title="Toggle music">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.4 6.5a8 8 0 1 0 11.2 0"/></svg>
+     </button>
+     <div class="tuner">
+      <small>Gull FM <span id="tuning"></span></small>
+      <b id="track" aria-live="polite"></b>
+     </div>
+     <button id="previousTrack" aria-label="Previous track" aria-keyshortcuts="[" title="Previous track ["><svg viewBox="0 0 24 24"><path d="M6 5v14m12-14L8 12l10 7Z"/></svg></button>
+     <button id="nextTrack" aria-label="Next track" aria-keyshortcuts="]" title="Next track ]"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l10 7-10 7Z"/></svg></button>
+    </div>
+   </div>
+   <div class="crafts" id="freeCrafts"></div>
+  </div>
+ </section>
+
+ <section id="help" class="screen panel" hidden>
+  <div class="sheet">
+   <button class="back" data-go="title">← Main menu</button>
+   <h2>How to fly</h2>
+   <label class="toggle"><input type="checkbox" id="invert"> Up arrow pulls the nose up (glider &amp; plane)</label>
+   <dl class="help">
+    <dt>Steer</dt><dd>Arrow keys or WASD. Left and right turn or bank. By default, Up pushes forward (nose down, lean in, track); Down pulls back (nose up, brake, flare).</dd>
+    <dt>Hang glider</dt><dd>No engine. Dive to go faster, pull to slow down. Circle inside a shimmering thermal to climb. Just before touchdown, pull back to flare.</dd>
+    <dt>Rocket belt</dt><dd>Space burns hard, Shift burns gently (a slow sink), nothing at all means falling. Lean with Up/Down. Touch down softly.</dd>
+    <dt>Gull 150</dt><dd>Space opens the throttle, Shift closes it. Line up with the runway, idle the engine, hold the nose up gently as the wheels arrive.</dd>
+    <dt>Parachute</dt><dd>Push forward to track across the sky, pull back to slow your fall. Space opens the chute. Under canopy, Down is brakes: flare a moment before your feet touch.</dd>
+    <dt>Gull FM</dt><dd>Use [ and ] or the radio arrows to switch tracks in Free Flight. Your choice is saved on this device.</dd>
+    <dt>Other keys</dt><dd>C changes the camera. R retries. Esc pauses. Gamepads work too (left stick, A burns, B eases).</dd>
+    <dt>Scoring</dt><dd>Rings, landing accuracy, a soft touchdown and time, out of 100. 55 passes, 75 is solid, 90 is an Ace. Crashing scores nothing, but Marv will still invoice you.</dd>
+   </dl>
+  </div>
+ </section>
+
+ <section id="pause" class="screen panel" hidden>
+  <div class="sheet narrow">
+   <h2>Paused</h2>
+   <div id="pauseRadio"></div>
+   <button class="big hot" id="pResume">Resume <span>»</span></button>
+   <button class="big" id="pRetry">Retry</button>
+   <button class="big" id="pQuit">Quit to board</button>
+  </div>
+ </section>
+
+ <div id="touch" hidden>
+  <div id="stick"><div id="knob"></div></div>
+  <div class="tbtns"><button id="tBurn">BURN</button><button id="tEase">EASE</button></div>
+  <button id="tPause" aria-label="Pause">II</button>
+ </div>
+</main>
+<script type="module" src="./js/game.js"></script>
+</body>
+</html>

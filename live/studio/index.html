@@ -139,6 +139,12 @@
         <label class="check"><input type="checkbox" id="mic"> Microphone</label>
       </div>
     </div>
+    <div class="row field" id="cam-row">
+      <button type="button" id="cam-add">+ Add camera</button>
+      <select id="cam-where" aria-label="Which monitor the camera sits on" hidden></select>
+      <button type="button" id="cam-remove" class="danger" hidden>Remove camera</button>
+      <span class="dim small">Drag the camera box in the preview to move it; drag its corner to resize.</span>
+    </div>
     <div class="row">
       <button type="button" id="go" class="golive">Go live</button>
       <button type="button" id="end" class="danger" hidden>End stream</button>
