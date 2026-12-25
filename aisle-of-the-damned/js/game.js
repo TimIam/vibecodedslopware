@@ -11,6 +11,7 @@ import * as Shop from './shop.js';
 import { slide, findPath, walker } from './dungeon.js';
 import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
+import { cliffLine } from './land.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
 import { createChop, nodeLabel, didWhat, beyondYou } from './wild.js';
 import { createSwim, WADE } from './swim.js';
@@ -115,7 +116,9 @@ export const fieldSurface = (zone, more = []) => outdoorSurface([...wallsOf(zone
 const openSurface = (zone, more = []) => outdoorSurface([...wallsOf(zone, standingIn(zone)).filter(b => !b.low), ...more], zone.half, zone.half, { radius: .4, boxes: boxesOf(zone).filter(b => !b.low) });
 function layGround(w, zone, more) {
   w.canStand = w.canWalk = fieldSurface(zone, more);   // boxes: a capital's city buildings and walls (zone.js)
-  if (zone.water) { w.canStand = openSurface(zone, more); w.swim = createSwim(zone, w.canStand, w.canWalk); }
+  if (zone.water) w.canStand = openSurface(zone, more);
+  w.cliff = w.canStand.cliff = w.canWalk.cliff = cliffLine(zone);      // for the way round one, and who does not notice you across it
+  if (zone.water) w.swim = createSwim(zone, w.canStand, w.canWalk);
 }
 // Everybody who stands somewhere in a field zone, or (null) in Brindlemarket, as [{ x, z, rot, trade }]: the scenery keeps
 // out of them (js/clearance.js). It can be asked before the zone is entered: the ground ahead is dressed early.

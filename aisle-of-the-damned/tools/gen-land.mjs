@@ -1,6 +1,7 @@
 // Shapes the land of the field zones into js/land-data.js (docs/TERRAIN.md; js/land.js reads it).
 //
 //   node aisle-of-the-damned/tools/gen-land.mjs [zone ...]      make these zones' land again (all in PLANS when none is named)
+//   node aisle-of-the-damned/tools/gen-land.mjs --check         does js/land-data.js still fit the world? (tools/land.test.mjs)
 //
 // Everything a zone has stands where it stood: the land is fitted round it. A cliff may only run where nobody and nothing
 // is within reach of it; a slope may lie under anything but water, a city, an exit or the edge of the map.
@@ -97,7 +98,7 @@ export async function shape(id, P) {
   // the slow hills between
   const n = Math.floor((H - 10) / CELL) * 2 + 1, o = -(n - 1) / 2 * CELL, v = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = o + i * CELL, z = o + j * CELL, e = H - Math.max(Math.abs(x), Math.abs(z)), k = get(hard, x, z) < CELL * 2.05 || e < CELL * 2.5 ? 0 : 1, q = Math.max(0, fbm(x * P.long, z * P.long, hashStr(id) % 1000 + 31, 3) - 0.34) / 0.42;
+    const x = o + i * CELL, z = o + j * CELL, e = H - Math.max(Math.abs(x), Math.abs(z)), k = get(hard, x, z) < CELL * 2.05 || e < CELL * 3.7 ? 0 : 1, q = Math.max(0, fbm(x * P.long, z * P.long, hashStr(id) % 1000 + 31, 3) - 0.34) / 0.42;
     v.push(Math.round(35 * k * Math.min(1, q ** 1.2)).toString(36));
   }
   const D = { grid: { n, top: P.roll, v: v.join('') }, mesas, pads: [] };
@@ -114,8 +115,10 @@ export async function shape(id, P) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(PLANS), kept = { ...LAND };
+  const named = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = named.length ? named : Object.keys(PLANS), kept = { ...LAND };
   for (const id of ids) kept[id] = await shape(id, PLANS[id]);
   const row = m => `      { x: ${m.x}, z: ${m.z}, h: ${m.h}, w: ${m.w}, c: '${m.c}',\n        r: [${m.r.join(',')}] },`;
-  fs.writeFileSync(FILE, `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const LAND = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n  },`; }).join('\n')}\n};\n`);
+  const text = `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const LAND = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n  },`; }).join('\n')}\n};\n`;
+  if (!process.argv.includes('--check')) fs.writeFileSync(FILE, text);
+  else if (text !== fs.readFileSync(FILE, 'utf8').replaceAll('\r\n', '\n')) { console.error('js/land-data.js is not what tools/gen-land.mjs makes: run it, look at the land, then tools/gen-field-terrain.mjs --write'); process.exit(1); }
 }

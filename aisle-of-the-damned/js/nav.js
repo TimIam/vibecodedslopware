@@ -264,7 +264,8 @@ export function pathTo(canStand, x0, z0, x1, z1, range = 0.15, cache = null, max
   const k = Math.max(0, d - range) / d;
   if (clearLine(canStand, x0, z0, x0 + (x1 - x0) * k, z0 + (z1 - z0) * k)) return null;
   const memo = cache || new Map();
-  if (d > COARSE_MIN) {
+  // (canStand.cliff, js/land.js: a cliff in between is long, and the way round it farther than the fine grid looks)
+  if (d > COARSE_MIN || canStand.cliff?.(x0, z0, x1, z1)) {
     const far = coarsePath(canStand, x0, z0, x1, z1, memo, maxNodes * 2);
     if (far) return far;
   }

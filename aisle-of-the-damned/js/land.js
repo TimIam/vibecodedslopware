@@ -120,6 +120,23 @@ function wallsOf(P, out) {
   }
 }
 
+/** cliffLine(zone)(x0, z0, x1, z1): does a cliff stand between two points? null in a flat zone. */
+export function cliffLine(zone) {
+  const L = zone.land; if (!L) return null;
+  return L.between ||= (() => {
+    const g = new Map(); for (const w of L.walls) { const r = Math.hypot(w.hw, w.hd), c = Math.cos(w.rot), s = Math.sin(w.rot), q = { w, c, s }; for (let i = Math.floor((w.x - r) / B); i <= Math.floor((w.x + r) / B); i++) for (let j = Math.floor((w.z - r) / B); j <= Math.floor((w.z + r) / B); j++) { const k = i * 4096 + j; let a = g.get(k); if (!a) g.set(k, a = []); a.push(q); } }
+    const cuts = ({ w, c, s }, x0, z0, x1, z1) => {      // the line in the wall's own frame, clipped to it
+      const X = x0 - w.x, Z = z0 - w.z, U = x1 - x0, V = z1 - z0, p = [X * c - Z * s, X * s + Z * c], d = [U * c - V * s, U * s + V * c], h = [w.hw, w.hd]; let a = 0, b = 1;
+      for (let i = 0; i < 2; i++) { if (Math.abs(d[i]) < 1e-9) { if (Math.abs(p[i]) > h[i]) return false; continue; } let t = (-h[i] - p[i]) / d[i], u = (h[i] - p[i]) / d[i]; if (t > u) [t, u] = [u, t]; a = Math.max(a, t); b = Math.min(b, u); if (a > b) return false; }
+      return true;
+    };
+    return (x0, z0, x1, z1) => {
+      for (let i = Math.floor(Math.min(x0, x1) / B); i <= Math.floor(Math.max(x0, x1) / B); i++) for (let j = Math.floor(Math.min(z0, z1) / B); j <= Math.floor(Math.max(z0, z1) / B); j++) for (const q of g.get(i * 4096 + j) || []) if (cuts(q, x0, z0, x1, z1)) return true;
+      return false;
+    };
+  })();
+}
+
 /** The land of a zone, put into the zone once everything else stands in it (js/zone.js buildZone): its walls, and room kept clear along them. */
 export function raise(zone) {
   const L = landOf(zone.id); zone.land = L; if (!L) return;
