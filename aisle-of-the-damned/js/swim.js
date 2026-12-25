@@ -32,12 +32,12 @@ const RAIL = 0.4;                         // a body on a deck stays this far fro
 const BY_ID = {
   outlet_imp: 'avoid',                    // a furnace imp would go out
   overstock_heap: 'avoid',                // wet cardboard
-  boss_grubb: 'avoid', sackcloth_scarecrow: 'avoid', hollow_scarecrow: 'avoid', straw_magistrate: 'avoid',
+  boss_grubb: 'avoid',
 };
 const BY_MODEL = {
   mon_wasp: 'fly', mon_bat: 'fly', mon_crow: 'fly', mon_wisp: 'fly', mon_drake: 'fly', mon_deep_glowbat: 'fly', mon_lost_umbrella: 'fly', mon_umbrella: 'fly',
-  mon_imp: 'swim', mon_frostling: 'swim', mon_eel: 'swim', mon_gremlin: 'swim',
-  mon_golem: 'avoid', mon_clockwork: 'avoid', mon_scarecrow: 'avoid', mon_dustling: 'avoid', mon_dust_bunnies: 'avoid', mon_ember_hound: 'avoid',
+  mon_imp: 'swim', mon_frostling: 'swim', mon_eel: 'swim', mon_gremlin: 'swim', mon_scarecrow: 'swim',      // straw floats, on its back
+  mon_golem: 'avoid', mon_clockwork: 'avoid', mon_dustling: 'avoid', mon_dust_bunnies: 'avoid', mon_ember_hound: 'avoid',
 };
 const BY_FAMILY = {
   vermin: 'swim', spider: 'swim', ooze: 'swim', insect: 'swim', beast: 'swim', humanoid: 'swim', shrunken: 'swim', undead: 'swim', fungal: 'swim', plant: 'swim',

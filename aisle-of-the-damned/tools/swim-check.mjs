@@ -17,7 +17,7 @@ const way = await p.evaluate(() => {      // straight over a river with nothing 
 ok(!!way, 'a river to cross'); console.log(JSON.stringify(way));
 for (const cam of ['classic', 'third']) {
   await S.go('furrowfield', way.a.join(','));
-  await p.evaluate(({ cam, a, b }) => { const A = __ad, G = A.G; for (const e of G.world.ents) if (e.kind === 'monster') e.alive = false; if (G.stream) G.stream.update = () => {}; A.camMode(cam, Math.atan2(b[0] - a[0], b[1] - a[1]), 0.3); G.moveTo = null; A.freeze(false); }, { cam, ...way });
+  await p.evaluate(({ cam, a, b }) => { const A = __ad, G = A.G; for (const e of G.world.ents) if (e.kind === 'monster') e.alive = false; if (G.stream) G.stream.update = () => {}; A.camMode(cam, Math.atan2(a[0] - b[0], a[1] - b[1]), 0.3); G.moveTo = null; A.freeze(false); }, { cam, ...way });
   await sleep(600);
   const far = () => p.evaluate(b => { const h = __ad.G.hero; return { d: Math.hypot(h.x - b[0], h.z - b[1]), wet: +(h.wet || 0).toFixed(2), swimming: !!h.swimming, x: +h.x.toFixed(1), z: +h.z.toFixed(1) }; }, way.b);
   if (cam === 'classic') await p.evaluate(b => { __ad.G.moveTo = { x: b[0], z: b[1] }; }, way.b); else await p.keyboard.down('w');
