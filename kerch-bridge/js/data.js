@@ -55,6 +55,8 @@ const S = {
   links: { on: "2026-12-25", t: "RIA Novosti: Khusnullin on the two link bridges and the shared rail bridge, 25 Dec", u: "https://ria.ru/20261225/most-2141322765.html" },
   reopen: { on: "2026-12-25", t: "TASS on cars being let back on after a stop for repairs, 25 Dec", u: "https://tass.ru/obschestvo/28454577" },
   windCars: { on: "2026-12-25", t: "Krymsky Veter on cars crossing one direction at a time, 25 Dec", u: "https://t.me/Crimeanwind/114846" },
+  rules: { on: "2026-12-25", t: "Novaya Gazeta Europe: which vehicles the transport ministry lets onto the bridge, 25 Dec", u: "https://novayagazeta.eu/articles/2026/12/25/na-krymskom-mostu-zapustili-dvizhenie-avto-po-vremennoi-skheme-news" },
+  trains14: { on: "2026-12-25", t: "RIA Novosti Crimea: state of the crossing, with 14 suburban trains, 25 Dec", u: "https://crimea.ria.ru/20261225/krymskiy-most-seychas-chto-proiskhodit-na-obekte-posle-otkrytiya-proezda--1162261379.html" },
 };
 
 // Pictures. post: a public Telegram post, shown through Telegram's own embed. No post: the publisher's page is linked instead.
@@ -182,7 +184,8 @@ const STATUS_LOG = [
   ["2026-12-23", "Shipping channel", "Obstructed by the fallen span. A tug and barges were seen beside the wreck on 23 December. What they are doing is not known."],
   ["2026-12-24", "Trains", "Disputed. Russian officials say suburban trains have run since 21 December. A Krymsky Veter subscriber says one slowed to 3 to 4 km/h at the arch. Ukraine's General Staff called the line unfit for transport. Long-distance trains stop short until repairs are done, with no date given."],
   ["2026-12-24", "Repairs", "Russia's transport minister, who visited the bridge, says crews work around the clock. A retired Russian defence ministry colonel said on state TV that a full repair needs a truce and a special floating crane, and that Russia has only three or four."],
-  ["2026-12-25", "Road", "The road arch is still down. Russia opened a temporary lane for cars over the rail arch on the morning of 25 December, closed it at 13:56 Moscow time for repairs, and reopened it more than two hours later."],
+  ["2026-12-25", "Road", "The road arch is still down. Russia opened a temporary lane for cars over the rail arch on the morning of 25 December, closed it at 13:56 Moscow time for repairs, and reopened it more than two hours later. Cars, motorcycles and passenger minibuses are allowed. Trucks, electric cars and hybrids are not."],
+  ["2026-12-25", "Trains", "Disputed. Russian state media says 14 suburban trains have been in service between Crimea and the mainland since 24 December. Ukraine's General Staff called the line unfit for transport after the 20 December strike. Long-distance trains still stop short of the bridge."],
 ];
 
 // ---------- the record as it stood on one day ----------
