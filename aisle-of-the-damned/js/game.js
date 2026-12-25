@@ -38,6 +38,7 @@ import * as Prop from './property.js';
 import { attachTravel, stableGround, stableSolids } from './travel.js';
 import { attachBuyback } from './buyback.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
+import { attachCrossing } from './crossing.js';   // walking from one zone into the next
 import * as Corpse from './corpse.js';
 import { standing } from './clearance.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
@@ -628,12 +629,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.travel = (to, { walk = false } = {}) => {
     if (!G.travelOptions().some(o => o.to === to)) return { ok: false, reason: 'not a neighbouring zone' };
     if (!walk && G.inCombat()) return { ok: false, reason: 'You are in combat' };
-    if (walk && G.pvp?.active) G.pvp.update({ status: 'idle' });
-    const from = G.mode === 'town' ? 'town' : G.zoneId;
-    if (to === 'town') G.enter('town', { from: 'field' });
-    else G.enter('field', { zone: to, from });
-    say(`You travel to ${to === 'town' ? 'Brindlemarket' : W.ZONE[to].name}.`);
-    return { ok: true };
+    return G.cross(to, { walk });      // js/crossing.js
   };
 
   // ---------- loot ----------
@@ -2009,7 +2005,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!it || (G.pvp?.active && it.kind !== 'exit')) return false;
     switch (it.kind) {
       case 'store': G.enter('shop'); break;
-      case 'gate': G.enter('field', { zone: 'middling_wood', from: 'town' }); break;
+      case 'gate': G.cross('middling_wood'); break;
       case 'cellar': G.enter('dungeon', { dungeon: 'dun_root_cellar' }); break;
       case 'worker': {
         if (!nearby(it)) return false;
@@ -2841,5 +2837,6 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
   attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
+  attachCrossing(G);
   return G;
 }

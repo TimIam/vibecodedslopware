@@ -98,7 +98,11 @@ export function attachAutoRun(G, { target, inPicture = () => true, face = () => 
     crossing = true;
     try { if (road) G.interact(road.id); } finally { crossing = false; }
     if (G.world === world) { stop(`You have reached the road: ${nameOf(t)}.`); return; }
-    place(); if (A.goal) A.goal = { ...A.goal, x: G.hero.x, z: G.hero.z, via: null, crossed: true };
+    over();
+  }
+  // in the next zone, still walking (js/crossing.js): the same quest from here
+  function over() {
+    place(); mine = G.moveTo; if (A.goal) A.goal = { ...A.goal, x: G.hero.x, z: G.hero.z, via: null, crossed: true };
   }
   const reach = t => (t.via ? takeRoad(t) : done(t));
 
@@ -140,6 +144,7 @@ export function attachAutoRun(G, { target, inPicture = () => true, face = () => 
     if (A.on && (G.input.dx || G.input.dz)) stop();
     base.step(dt);
     if (!A.on) return;
+    if (G.world !== world && A.goal?.via && G.crossed?.(world)) return over();      // over the line before it got to the sign
     if (G.world !== world || !G.hero?.alive || G.mode === 'title') stop();  // a door, a fall
     else look(dt);
   };

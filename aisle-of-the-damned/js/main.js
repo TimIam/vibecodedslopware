@@ -54,6 +54,7 @@ import * as Jump from './jump.js';               // the jump: its height, its mo
 import { under } from './pick.js';                // what is under the pointer, seen from the ground
 import { outdoorSurface } from './nav.js';
 import { createQuestView } from './dungeon-quests-view.js';      // the jobs of a dungeon: their things in the world
+import { createCrossingView } from './crossing-view.js';      // walking over a border, as it looks
 import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on the screen
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
@@ -158,6 +159,7 @@ const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: 
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
 const SWIMV = createSwimView({ scene, env, G, objOf: id => objs.get('e' + id), sound: (id, x, z, gain) => AUD.play(id, { x, z, gain }) });      // bodies in the water: how deep they sit, wakes, rings, splashes
 const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective) });
+const CROSSV = createCrossingView({ G, env, RIG, renderer, scene, camera, spawn, release, town: TOWN });      // over a border on foot (js/crossing-view.js)
 const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
@@ -302,7 +304,9 @@ function ensureZone(entering = false) {
   }
   ensureZone.world = G.world;
   zoneMode = G.mode; zoneKey = key;
+  const came = CROSSV.leaving(objs);              // walked over a border: whoever came along keeps their model
   clearZone();
+  came?.(objs);
   env.begin(G.mode, zone);
   if (G.mode === 'town' || G.mode === 'field') ShopView.prepareRoom({ renderer, camera, shop: G.shop,
     race: homeRace(), owner: G.char?.name, customerRace: id => folkRace('cust' + id), target: () => env.post.rt });
@@ -314,7 +318,7 @@ function ensureZone(entering = false) {
   else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, day: daylight(), room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
-  Warm.place();
+  Warm.place(!!came); CROSSV.arrive(!!came);
   build.type = null; ghost.visible = false;
   closePanels(['fixture', 'visit', 'vendor', 'hire', 'ledger', 'party', 'npc']);
   if (G.mode === 'visit' && !G.visit.merchant) openPanel('visit');
@@ -415,6 +419,7 @@ function syncEntities(dt) {
   for (const it of list) {
     seen.add(it.key);
     let o = objs.get(it.key);
+    if (!o && CROSSV.later(it.x, it.z)) continue;
     if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
     else if (!heavyStep(o, it, dt)) {
@@ -464,6 +469,7 @@ function syncEntities(dt) {
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
+    if (!extras.has('n' + n.id) && CROSSV.later(n.x, n.z)) continue;
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
@@ -2224,6 +2230,7 @@ function render(dt, live = false) {
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
   env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
+  CROSSV.frame(dt);
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick();   // the stable, the horse, the recall button, the trolley; the debug menu's place list
   syncLabels(); FISHUI.frame(); crosshair(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
@@ -2295,7 +2302,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
-  auto: AUTO, follow: FOLLOW, arrow: () => QA.target,
+  auto: AUTO, follow: FOLLOW, crossing: CROSSV, forward: FORWARD, arrow: () => QA.target,
   jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {

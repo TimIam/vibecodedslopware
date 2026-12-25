@@ -10,7 +10,7 @@
 // --perf: also the time of a frame.
 import { open, sleep } from './cam-page.mjs';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1] === undefined || a[i + 1].startsWith('--') ? true : a[i + 1]; };
-const S = await open({ size: '1280x720' }), { p } = S; let bad = 0, n = 0; const ok = (c, name, more = '') => { n++; if (!c) { bad++; console.log('FAIL', name, more); } };
+const S = await open({ size: '1280x720' }), { p } = S; let bad = 0, n = 0; p.on('console', m => { if (m.text().startsWith('(kept in')) console.log(m.text()); }); const ok = (c, name, more = '') => { n++; if (!c) { bad++; console.log('FAIL', name, more); } };
 const turnBy = async px => { const y0 = await p.evaluate(() => __ad.rig.yaw); await p.mouse.move(560, 300); await p.keyboard.down('Alt'); await p.mouse.move(560 + px / 2, 300); await p.mouse.move(560 + px, 300); await p.keyboard.up('Alt'); return p.evaluate(y0 => Math.atan2(Math.sin(__ad.rig.yaw - y0), Math.cos(__ad.rig.yaw - y0)), y0); };
 for (const where of opt('at', 'town,furrowfield,dungeon,shop,doors,walls').split(',')) {
   if (where === 'doors') {      // drawn once with the hero and once without: what differs is what one sees of him
@@ -33,6 +33,7 @@ for (const where of opt('at', 'town,furrowfield,dungeon,shop,doors,walls').split
           for (let i = 0; i < 24; i++) { const c = i * Math.PI / 12; if (!can(x + Math.sin(c) * 0.5, z + Math.cos(c) * 0.5)) { nx += Math.sin(c); nz += Math.cos(c); } } const n = Math.atan2(nx, nz); if (Math.hypot(nx, nz) < 2 || rig.clear(x, 1.7, z, x + Math.sin(n) * 2.5, 1.7, z + Math.cos(n) * 2.5) > 0.6) continue; spots.push({ x, z, n });      // n: the way into the wall
         }
         const seen = () => { const draw = to => { A.env.render(0, h); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, to); }; draw(a); o.visible = false; draw(b); o.visible = true; let px = 0; for (let i = 0; i < a.length; i += 16) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) px++; return px; };
+        const cross = G.cross, tried = new Set(); G.cross = to => { tried.add(to); return { ok: false }; };      // along the wall of a gate it would walk out of the place (js/crossing.js)
         for (const lock of [false, true]) {
           __lk.v = lock ? document.querySelector('#view') : null; document.dispatchEvent(new Event('pointerlockchange')); const r = out[lock ? 'mouse look' : 'free'] = { spots: spots.length, frames: 0, lost: [], off: [], inWall: 0, tilt: 0, spin: 0 };
           for (const [j, w] of spots.entries()) for (const [run, len] of [['stand', 40], ['turn', 180], ['strafe', 120], ['along', 160]]) {
@@ -45,7 +46,7 @@ for (const where of opt('at', 'town,furrowfield,dungeon,shop,doors,walls').split
             }
           }
         }
-        G.input.dx = G.input.dz = 0; __lk.v = null; document.dispatchEvent(new Event('pointerlockchange')); return out;
+        G.input.dx = G.input.dz = 0; __lk.v = null; document.dispatchEvent(new Event('pointerlockchange')); G.cross = cross; if (tried.size) console.info('(kept in: a run along the wall came to the road to ' + [...tried] + ')'); return out;
       });
       for (const [k, r] of Object.entries(all)) {
         const at = `${place} ${k}:`; if (opt('say', false)) console.log(at, JSON.stringify({ ...r, lost: r.lost.length, off: r.off })); ok(r.spots > 5, at, 'walls found: ' + r.spots);

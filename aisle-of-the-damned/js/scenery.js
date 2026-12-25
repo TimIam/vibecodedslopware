@@ -517,6 +517,15 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     }, { timeout: 2000 });
   }
 
+  // js/crossing-view.js: the zone at the end of the road, with its ground round the spot where you will come in, kept until
+  // you do. Ask again now and then; true when it is all there.
+  function approach(id, from, townData) {
+    if (software || E.soft) return true;
+    const ctx = id === 'town' ? townCtx(townData, townData?.city || null) : fieldCtx(id), e = id === 'town' ? { x: townData.arrival[0], z: townData.arrival[1] } : ctx.extra.zone?.exits.find(x => x.to === from) || { x: 0, z: 0 };
+    tiles.hold(ctx); tiles.prepare(ctx, e.x, e.z);
+    return tiles.has(ctx, e.x, e.z);
+  }
+
   // ------------------------------------------------------------ a zone field
   function fieldCtx(idOrZone) {
     const id = typeof idOrZone === 'string' ? idOrZone : idOrZone.id;
@@ -941,7 +950,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render, prepareTerrain, tiles, groundReady,
+    begin, field, town, dungeon, render, prepareTerrain, approach, tiles, groundReady,
     heightAt: (x, z) => tiles.heightAt(x, z),
     // The settings (js/ui-gfx.js) use applyGfx. setQuality(name) puts a preset on by hand (the debug menu, tools) and
     // holds it: Auto keeps its hands off until the player chooses something in the settings.
