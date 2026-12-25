@@ -198,10 +198,10 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
       if (S && S.C * (1 - S.F) > 0.5 && !s.dead) {
         const q = Math.floor((S.ph + 0.25 - HAND_IN) * 2);
         if (q !== s.strokes) {
-          s.strokes = q; const left = q % 2 === 0 ? 1 : -1, yaw = o.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw), hx = x + fx * 0.72 * size + fz * 0.17 * left * size, hz = z + fz * 0.72 * size - fx * 0.17 * left * size;
+          s.strokes = q; const left = q % 2 === 0 ? 1 : -1, yaw = o.rotation.y + (c.stf?.hips || 0), fx = Math.sin(yaw), fz = Math.cos(yaw), hx = x + fx * 0.72 * size + fz * 0.17 * left * size, hz = z + fz * 0.72 * size - fx * 0.17 * left * size;
           ring(hx, hz, 0.08, 0.42 * size, 0.6, 0.55); drops(hx, hz, 3, 0.1, 1.2, 0.6, 0.7); sound?.('swim_stroke', x, z, o.userData.ent?.stealthed ? 0.4 : 0.9);
         }
-        s.foot -= dt; if (s.foot <= 0) { s.foot = few > 0.5 ? 0.12 : 0.3; const b = 1.05 * size * (c.legLen / 0.88), yaw = o.rotation.y, fx = -Math.sin(yaw) * b, fz = -Math.cos(yaw) * b; pool.add(FOAM, x + fx + rnd(-0.12, 0.12), W, z + fz + rnd(-0.12, 0.12), rnd(0, 6.28), 0.22, 0.6, 0.22, 0.6, 0.55, 0.8); drops(x + fx, z + fz, 1.6, 0.14, 1.5, 0.5, 0.75); }
+        s.foot -= dt; if (s.foot <= 0) { s.foot = few > 0.5 ? 0.12 : 0.3; const b = 1.05 * size * (c.legLen / 0.88), yaw = o.rotation.y + (c.stf?.hips || 0), fx = -Math.sin(yaw) * b, fz = -Math.cos(yaw) * b; pool.add(FOAM, x + fx + rnd(-0.12, 0.12), W, z + fz + rnd(-0.12, 0.12), rnd(0, 6.28), 0.22, 0.6, 0.22, 0.6, 0.55, 0.8); drops(x + fx, z + fz, 1.6, 0.14, 1.5, 0.5, 0.75); }
       }
     } else if (s.wet > 0.12 && s.v > 0.5) {      // wading: a ring and a kick of water at every step
       s.step += s.v * dt; if (s.step > 0.72) { s.step %= 0.72; s.foot ^= 1; const side = s.foot ? 0.13 : -0.13, fx = Math.sin(s.dir), fz = Math.cos(s.dir), px = x + fz * side + fx * 0.2, pz = z - fx * side + fz * 0.2; ring(px, pz, 0.12 * size, 0.62 * size, 0.85, 0.6); if (s.wet > 0.35) { crest(s, 1, size * 0.62, 0.35); crest(s, -1, size * 0.62, 0.35); } drops(px, pz, 3, 0.12, 1.5, 0.8, 0.8); }

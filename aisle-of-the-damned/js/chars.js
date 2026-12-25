@@ -37,6 +37,7 @@ import { isOut } from './cull.js';
 import * as Swim from './swim-pose.js';
 import { outfit, OUTFITS } from './townsfolk.js';
 import * as Jump from './jump.js';
+import * as Strafe from './strafe.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -879,6 +880,7 @@ class Char {
     this.P = new Float32Array(SIZE); this.A = new Float32Array(SIZE); this.B = new Float32Array(SIZE);
     this.seed = Math.random() * 100; this.t = this.seed; this.weight = WEIGHT[name] || 1;
     this.phase = Math.random() * 6.28; this.speed = 0; this.walk = 0; this.run = 0;
+    this.stf = Strafe.fresh(); this.yaw0 = inst.rotation.y;                // running another way than he faces (js/strafe.js)
     this.last = null; this.lastYaw = null; this.vF = 0; this.vS = 0; this.yawV = 0;
     this.atk = 1; this.atkAlt = 0; this.atkStyle = null; this.atkDur = 0.46; this.lastSwing = 0; this.useAt = -9;
     this.castW = 0; this.castT = 0; this.castStyle = null;
@@ -1094,18 +1096,25 @@ class Char {
     }
     const st = this.style;
 
+    // ---- running another way than it faces (the hero and other players only): the body turns under it. In a blow or a cast the chest stays where it was
+    const sf = this.stf;
+    if (g.userData.strafe != null || sf.on) {
+      const E = g.userData.ent, still = !!E?.dead || !!g.userData.ride || !!this.riding;
+      if (!E?.dead) Strafe.step(sf, dt, still ? 0 : (g.userData.strafe || 0) * (1 - (this.skidW || 0)), this.sw?.on ? 0 : Math.max(this.atk < 1 ? 1 : 0, this.castW, 0.3 * this.guardW));
+    }
+
     // ---- how fast is it really moving (and which way, in its own frame: the springs trail behind)
     g.getWorldPosition(_v); g.getWorldScale(_s);
     const sc = _s.x || 1;
     let sp = 0, vf = 0, vs = 0;
     if (this.last) {
       const dx = (_v.x - this.last.x) / sc, dz = (_v.z - this.last.z) / sc, d = Math.hypot(dx, dz);
-      if (d <= 2.5) { sp = d / dt; const ry = g.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry); vf = (dx * fx + dz * fz) / dt; vs = (dx * fz - dz * fx) / dt; }
+      if (d <= 2.5) { sp = d / dt; const ry = g.rotation.y + sf.hips, fx = Math.sin(ry), fz = Math.cos(ry); vf = (dx * fx + dz * fz) / dt; vs = (dx * fz - dz * fx) / dt; }
       this.last.copy(_v);
     } else this.last = _v.clone();
     let yawV = 0;
-    if (this.lastYaw != null) { let dy = g.rotation.y - this.lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); yawV = dy / dt; }
-    this.lastYaw = g.rotation.y;
+    if (this.lastYaw != null) { let dy = g.rotation.y + sf.hips - this.lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); yawV = dy / dt; }
+    this.lastYaw = g.rotation.y + sf.hips;
     if (f && f.speed != null) { sp = f.speed; vf = f.speed; vs = 0; }
     const ride = g.userData.ride || null; if (ride) { sp = vf = vs = 0; this.walk = this.run = 0; }      // in a saddle (js/ui-travel.js): the horse does the walking
     this.speed += (sp - this.speed) * Math.min(1, dt * 12);
@@ -1115,8 +1124,9 @@ class Char {
     const skid = this.skidW = (this.skidW || 0) + ((dead ? 0 : e?.skid || 0) - (this.skidW || 0)) * Math.min(1, dt * 12);     // sliding on ice (js/hazards.js): the feet stop walking
     const walk = this.walk += ((dead ? 0 : sstep(0.25, 1.4, this.speed) * (1 - 0.88 * skid) * (sw?.on ? 0 : 1)) - this.walk) * Math.min(1, dt * 10);
     const run = this.run += ((dead || sw?.on ? 0 : sstep(2.6, 5.6, this.speed)) - this.run) * Math.min(1, dt * 8);
-    const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88);
-    this.phase += this.speed * dt / stride * Math.PI * 2;
+    const back = sf.back;                                     // stepping backward: shorter, quicker steps, and the stride runs the other way
+    const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88) * (1 - 0.2 * back);
+    this.phase += this.speed * dt / stride * Math.PI * 2 * (1 - 2 * back);
     if (f && f.phase != null) this.phase = f.phase;
     this.stand = g.userData.stand || 0;                       // up on a rock (js/perch.js): metres, part of lift
     const hop = this.hopping(f && f.hop !== undefined ? f.hop : g.userData.hop, dt, dead);      // in a jump the stride goes to its next footfall and waits there
@@ -1177,16 +1187,16 @@ class Char {
 
     // ---- walk / run
     if (walk > 0.01) {
-      const A = (24 + 20 * run) * walk, s = Math.sin(ph), c = Math.cos(ph);
+      const A = (24 + 20 * run) * walk * (1 - 0.1 * back), up = 1 - 1.25 * back, s = Math.sin(ph), c = Math.cos(ph);
       const lift = (x, pw) => Math.pow(Math.max(0, x), pw);
       add(P, 'thigh_L', -A * s - 6 * run * walk); add(P, 'thigh_R', A * s - 6 * run * walk);
       add(P, 'shin_L', (6 + (46 + 34 * run) * lift(c, 1.4)) * walk); add(P, 'shin_R', (6 + (46 + 34 * run) * lift(-c, 1.4)) * walk);
       add(P, 'foot_L', (-10 * s + 14 * lift(c, 2)) * walk); add(P, 'foot_R', (10 * s + 14 * lift(-c, 2)) * walk);
-      add(P, 'hips', (3 + 7 * run) * walk, 0, 7 * s * walk); add(P, 'spine', (2 + 4 * run) * walk, 0, -5 * s * walk);
-      add(P, 'chest', (2 + 5 * run) * walk, 0, -8 * s * walk); add(P, 'head', -(4 + 8 * run) * walk, 0, 6 * s * walk);
+      add(P, 'hips', (3 + 7 * run) * walk * up, 0, 7 * s * walk); add(P, 'spine', (2 + 4 * run) * walk * up, 0, -5 * s * walk);
+      add(P, 'chest', (2 + 5 * run) * walk * up, 0, -8 * s * walk); add(P, 'head', -(4 + 8 * run) * walk * up, 0, 6 * s * walk);
       P[DZ] += (-0.02 - 0.02 * run + (0.022 + 0.028 * run) * Math.cos(ph * 2)) * walk;
       P[DX] += 0.012 * s * walk;
-      const sw = (26 + 26 * run) * walk;
+      const sw = (26 + 26 * run) * walk * (1 - 0.35 * back);
       add(P, 'upperarm_L', -sw * s * hl[5]); add(P, 'forearm_L', -(10 + 22 * run + 14 * s) * walk * hl[5]);
       add(P, 'upperarm_R', sw * s * hr[5]); add(P, 'forearm_R', -(10 + 22 * run - 14 * s) * walk * hr[5]);
       // held things bounce a touch even when the arm does not swing
@@ -1316,6 +1326,14 @@ class Char {
       if (sw) Swim.dead(this, P);
     }
 
+    // ---- turned to the way it runs: the head looks after where it faces, and in a blow the chest stays square to it
+    const tw = sf.on ? (1 - this.deadW) / D2R : 0;
+    if (tw) {
+      const dryW = sw ? 1 - sw.W : 1;
+      add(P, 'spine', 0, 0, sf.chest * 0.42 * tw * dryW); add(P, 'chest', 0, 0, sf.chest * 0.58 * tw * dryW);
+      add(P, 'neck', 0, 0, sf.head * 0.35 * tw * dryW); add(P, 'head', 0, 0, sf.head * 0.65 * tw * dryW);
+    }
+
     // ---- write the bones
     const bones = this.bones, rest = this.rest, Q = this.Q;
     for (let i = 0; i < bones.length; i++) {
@@ -1324,6 +1342,7 @@ class Char {
       Q[i].setFromEuler(_e);
     }
     if (P[SPIN]) Q[0].premultiply(_q.setFromAxisAngle(_v2.set(0, 0, 1), P[SPIN] * D2R));     // a whole-body turn (spin attacks)
+    if (sf.legs) { _q.setFromAxisAngle(_v2.set(0, 0, 1), sf.legs); Q[IDX.thigh_L / 3].premultiply(_q); Q[IDX.thigh_R / 3].premultiply(_q); }      // the legs stride where he runs, however little the hips turn
     // held things keep their attitude: aim the hand in the character's frame, not the forearm's
     const slack = (1 - loose) * (1 - this.deadW) * (1 - this.carryW) * (1 - 0.55 * this.castW) * (1 - 0.6 * Math.max(this.stunW, this.mezW)) * (this.stowed ? 0 : 1);
     for (let k = 0; k < 2; k++) {
@@ -1333,6 +1352,7 @@ class Char {
       _qp.copy(Q[0]).multiply(Q[1]).multiply(Q[2]).multiply(Q[ua]).multiply(Q[ua + 1]);      // hips .. forearm
       _e.set((lk[0] - 90) * D2R, -lk[1] * s * D2R, -lk[2] * s * D2R, 'ZYX');
       _qt.setFromEuler(_e); _e.order = 'XYZ';
+      if (tw) _qt.premultiply(_q.setFromAxisAngle(_v2.set(0, 0, 1), sf.chest));
       Q[ua + 2].slerp(_qp.invert().multiply(_qt), lk[3] * slack);
     }
     if (sw) Swim.arms(this, Q);
@@ -1344,7 +1364,7 @@ class Char {
     const holder = this.inst.parent;
     if (ride) this.lift = (ride.y / sc + 0.07 * this.h - this.hipRest.z) * (holder?.scale.y || 1) * sc;      // the saddle carries him: metres, like a jump
     this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1) + this.lift / ((holder?.scale.y || 1) * sc);
-    this.inst.rotation.z = -g.rotation.z;
+    this.inst.rotation.z = -g.rotation.z; this.inst.rotation.y = this.yaw0 + sf.hips;
     if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035 + this.stand / ((holder?.scale.y || 1) * sc), -P[DY]); const up = Math.min(1, this.lift - this.stand); this.blob.scale.set(1 + 0.25 * lie - 0.36 * up, 1 + 0.7 * lie - 0.36 * up, 1); this.blob.material.opacity = ride ? 0 : 0.75 * (1 - 0.6 * this.stealthW) * (1 - 0.5 * up) * (sw ? dry * (1 - Math.min(1, sw.wet * 2)) : 1); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
@@ -1354,16 +1374,19 @@ class Char {
     if (this.carried) this.holdCarried();
   }
 
+  // radians the chest is turned from where the group faces (js/strafe.js): 0 but for somebody running another way than he faces
+  get twist() { return this.stf.hips + this.stf.chest; }
+
   // ---- jumping (js/jump.js has the curves). hop: { n, t, high } from main.js, or null
   hopping(hop, dt, dead) {
     const J = this.jump, was = J.air; J.v = 0;
     if (!hop || !hop.n) { this.lift = this.stand; J.n = 0; J.air = false; return null; }
     if (J.n !== hop.n) {
       const again = J.n && J.t > Jump.DOWN;                       // straight off the last landing: from however low that had him, arms and all
-      J.old = again ? J.arms : null; J.from = again ? J.down : 0; J.n = hop.n; J.run = this.walk; J.p0 = this.phase; J.p1 = Jump.nextContact(this.phase); this.kick(0.35);
+      J.old = again ? J.arms : null; J.from = again ? J.down : 0; J.n = hop.n; J.run = this.walk * (1 - 0.7 * this.stf.back); J.p0 = this.phase; J.p1 = this.stf.back > 0.5 ? -Jump.nextContact(-this.phase) : Jump.nextContact(this.phase); this.kick(0.35);
     }
     J.t = hop.t; J.high = hop.high ?? 1; J.air = Jump.inAir(hop.t);
-    J.run += (this.walk - J.run) * Math.min(1, dt * 5);
+    J.run += (this.walk * (1 - 0.7 * this.stf.back) - J.run) * Math.min(1, dt * 5);
     if (hop.t < Jump.DOWN) this.phase = Jump.strideAt(hop.t, J.p0, J.p1); else if (was) this.phase = J.p1;
     J.lead = Math.sin(J.p1) > 0 ? 'L' : 'R';
     this.lift = this.stand + Jump.height(hop.t, J.high); J.v = Jump.rising(hop.t, J.high);
@@ -1520,7 +1543,9 @@ class Char {
     _v.setFromMatrixPosition(L.matrixWorld); _v2.setFromMatrixPosition(R.matrixWorld);
     _v.add(_v2).multiplyScalar(0.5);
     holder.worldToLocal(_v);
-    o.position.set(_v.x, _v.y + this.carryLift * this.h, _v.z + 0.07 * this.h);
+    const a = this.stf.on || this.held ? this.twist : 0; this.held = a !== 0;                 // in front of the chest, whichever way that is turned
+    o.position.set(_v.x + Math.sin(a) * 0.07 * this.h, _v.y + this.carryLift * this.h, _v.z + Math.cos(a) * 0.07 * this.h);
+    if (this.held || o.userData.turned) { o.rotation.y = (o.userData.turn0 ??= o.rotation.y) + a; o.userData.turned = this.held; }
   }
   // Floor to the top of the head as it stands (its hat or helmet included), in metres at the group's scale: measured
   // from the model, so a glimmerfae's name sits lower than a tuskling's.

@@ -91,7 +91,7 @@ export function createGroundFx(K, { scene, G, SP, DC }) {
     if (hz.slick) slides(dt);
     if (h.alive && moved < 2) {
       stepD += moved;
-      if (stepD > 0.8) { stepD = 0; side = -side; const a = h.face || 0, x = h.x + Math.cos(a) * 0.16 * side, z = h.z - Math.sin(a) * 0.16 * side; foot(on, x, z, v); }
+      if (stepD > 0.8) { stepD = 0; side = -side; const a = h.moving && h.move ? Math.atan2(h.move.x, h.move.y) : h.face || 0, x = h.x + Math.cos(a) * 0.16 * side, z = h.z - Math.sin(a) * 0.16 * side; foot(on, x, z, v); }
       if (b.heat > 0.05 || b.burn > 0) heat(b, h, dt);
       if (b.charge) charge(b, h, dt);
     }
