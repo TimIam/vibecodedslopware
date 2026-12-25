@@ -191,7 +191,7 @@ export function heavyStep(o, it, dt) {
 // In the water (e.swimming, js/swim.js) a monster has one clip for being there, 'swim', slow while it stays where it is and faster
 // the faster it goes: 1 is a stroke at SWIM_STROKE metres a second for a body of its size. One without the clip treads water with its walk.
 // 'swim_attack': for those whose land blow is made standing or would go under; hurt, they thrash instead of flinching on their feet.
-const SWIM_TALL = { mon_eel: 1.3, mon_slime: 0.95, mon_w_bagjelly: 1.55, mon_w_eel: 0.95, mon_w_frog: 1.25, mon_w_lobster: 1.3, mon_w_pike: 0.9, mon_w_snapper: 1.05 };      // how high they stand while they swim, for the name over them (js/swim-view.js goes by the waterline)
+const SWIM_TALL = { mon_crab: 1.15, mon_eel: 1.3, mon_rat: 1.05, mon_sheep: 0.95, mon_slime: 0.95, mon_spider: 0.7, mon_treant: 2.4, mon_turnip: 1.95, mon_w_bagjelly: 1.55, mon_w_eel: 0.95, mon_w_frog: 1.25, mon_w_lobster: 1.3, mon_w_pike: 0.9, mon_w_snapper: 1.05 };      // how high they stand while they swim, for the name over them (js/swim-view.js goes by the waterline)
 const SWIM_STROKE = 2.8, SWIM_STILL = 0.45, SWIM_BARE = 0.6;
 export const swimRate = (spd, scale = 1) => Math.min(1.6, SWIM_STILL + (1 - SWIM_STILL) * spd / (SWIM_STROKE * scale));
 // what it plays afloat instead of what it would play on land
