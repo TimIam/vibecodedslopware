@@ -8,7 +8,7 @@ root = pathlib.Path(__file__).resolve().parents[2]
 files = root / "slop-files" / "files"
 FPS, SIZE = 24, (640, 360)
 # (file, seconds)
-CUTS = [("001", 34.4), ("002", 29.4), ("001", 83.6), ("002", 63.0), ("001", 152.4), ("002", 104.9)]
+CUTS = [("001", 34.4), ("015", 37.2), ("002", 29.4), ("001", 83.6), ("015", 158.6), ("002", 63.0)]
 
 def frames(name, start, count):
     with av.open(str(files / f"slop-{name}.mp4")) as box:

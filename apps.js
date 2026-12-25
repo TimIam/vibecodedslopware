@@ -89,6 +89,16 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-25T10:59:29-07:00",
      "note": "twelve Christmas songs, categories and a music player"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-25T11:02:48-07:00",
+     "note": "Version history and share tags for The Slop Files"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-25T11:30:28-07:00",
+     "note": "The Boss of Camelot, an anime of Mark Twain's Connecticut Yankee"
     }
    ]
   },
@@ -431,9 +441,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 648,
-     "date": "2026-12-25T09:57:00-07:00",
-     "note": "Test the Shoplifter migration with the others"
+     "n": 654,
+     "date": "2026-12-25T11:22:58-07:00",
+     "note": "Close the back of the crab's and the suitcase's eyes, so a blink shows no white behind"
     }
    ]
   },
