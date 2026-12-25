@@ -447,6 +447,7 @@ test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, Pv
   assert.equal(G.char.bag.slots.filter(Boolean).length, 0, 'nothing was protected: it all stayed in the body');
   const body = G.bodies()[0];
   assert.ok(body && body.zone === 'truffle_barrows' && body.items.length === n && G.deathReport.body === body, 'one body, where you fell, with the bag in it');
+  assert.ok(body.look.cls === G.char.cls && body.look.race === G.char.race && body.look.gear.main_hand.base === G.char.equip.main_hand.base && Number.isFinite(body.face), 'the body looks like you did');
   assert.ok(G.deathReport.dist > 0 && !G.deathReport.pvp, 'the card says how far it is');
   G.hero.x = body.x; G.hero.z = body.z;
   const spot = G.interactables().find(o => o.kind === 'body');
