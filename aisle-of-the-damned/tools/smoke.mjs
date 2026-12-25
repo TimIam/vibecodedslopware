@@ -57,7 +57,7 @@ try {
   // net.js and world.js are optional modules written by other work; until they exist the game runs without them
   const OPTIONAL = /\/js\/(net|world|classes|items|combat)\.js$/;
   page.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) { if (OPTIONAL.test(r.url())) { report.warnings.push('optional module missing: ' + r.url()); } else report.errors.push(`HTTP ${r.status()} ${r.url()}`); } });
-  const shot = async name => { const f = path.join(shots, name + '.png'); await page.screenshot({ path: f }); report.shots.push(f); };
+  const shot = async name => { const f = path.join(shots, name + '.png'); await page.screenshot({ path: f, timeout: 120000 }); report.shots.push(f); };
   const ev = (fn, a) => page.evaluate(fn, a);
   const settle = async (ms = 400) => { await ev(() => window.__ad.render()); await page.waitForTimeout(ms); };
 
