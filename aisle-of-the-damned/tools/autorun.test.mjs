@@ -17,7 +17,7 @@ async function game({ blockers = null, opts = {} } = {}) {
   G.enter('field', { zone: 'furrowfield' });
   for (const e of G.world.ents) if (e !== G.hero) e.alive = false;      // the test's own monsters only
   if (G.stream) G.stream.update = () => {}; G.respawns = [];
-  if (blockers) G.world.canStand = outdoorSurface(blockers, 300, 300, 0, opts);
+  if (blockers) { G.world.canStand = G.world.canWalk = outdoorSurface(blockers, 300, 300, 0, opts); G.world.swim = null; }      // its own ground, without the zone's rivers
   const h = G.hero; h.maxHp = h.hp = 1e6; if (blockers) { h.x = 0; h.z = 0; }
   const s = { target: null, faced: null };
   const A = attachAutoRun(G, { target: (from, q) => (typeof s.target === 'function' ? s.target(from, q) : s.target), inPicture: (x, z) => !s.hidden, face: (x, z) => { s.faced = [x, z]; } });
