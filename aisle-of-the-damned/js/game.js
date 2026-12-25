@@ -648,7 +648,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const rank = m.boss || m.rare ? 'boss' : m.champion ? 'champion' : 'normal';     // a rare drops like a boss
     const out = [], L = m.def;
     if (L.livestock) { const [use, p] = L.drops; return r() < p * mult ? [I.makeMat(I.matOf(use, I.tierOf(m.level)), 1 + (r() < 0.3 ? 1 : 0))] : []; }
-    const goods = (m.def.goods || []).filter(g => D.GOODS[g]);
+    let goods = (m.def.goods || []).filter(g => D.GOODS[g]);
+    const have = G.counts(), asked = goods.filter(g => Q.wants(G.char.quests, m.monId, g, have));      // what a quest sent you to this monster for comes first
+    if (asked.length) goods = asked;
     if (goods.length && r() < Math.min(1, (m.boss ? 1 : 0.55) * mult)) out.push(D.makeGood(goods[Math.floor(r() * goods.length)], 1 + (r() < 0.35 ? 1 : 0) + (m.boss ? 2 : 0)));
     const res = I.rollLoot({ monsterLevel: m.level, monsterRank: m.dungeon && rank === 'normal' ? (r() < 0.3 ? 'champion' : 'normal') : rank, ruleset: G.char.ruleset, rng: r, forClass: r() < 0.6 ? G.char.cls : undefined });
     out.push(...res.drops);
@@ -1330,7 +1332,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // ---------- quests and story ----------
   function reportProgress(id) {
     const p = Q.progress(G.char.quests, id);
-    say(`${Q.quest(id).title}: ${p.have}/${p.n}`, 'quest');
+    say(p.n > 1 ? `${Q.quest(id).title}: ${p.have}/${p.n}` : `${Q.quest(id).title}: done. ${W.NPC[Q.turnInNpc(Q.quest(id))]?.name || "The giver"} will want to hear.`, 'quest');
     saveQuest(id);
   }
   function storyEvt(ev) {
@@ -1482,7 +1484,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const r = Q.accept(G.char.quests, qid, undefined, G.char.prof);
     if (r.ok) {
       say(`Quest accepted: ${r.quest.title} - ${Q.describe(r.quest)}.`, 'quest');
-      Net.acceptQuest(qid);
+      Net.acceptQuest(qid, r.quest.prereqs);
       if (abandoned) saveQuest(qid); else checkpoint();
     } else say(r.reason, 'warn');
     return r;
@@ -1507,7 +1509,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       count: s.state.count, n: Q.stepCount(s.step), stepNo: s.state.step + 1, steps: s.line.steps.length })),
       // the next chapter, when it waits for your level
       ...Q.storyWaiting(G.char.quests, G.char.race, G.char.level).map(w => ({ id: w.line.id, title: w.line.title, waiting: true, count: G.char.level, n: w.level, stepNo: 0, steps: w.line.steps.length,
-        step: { id: 'level', type: 'level', text: `Reach level ${w.level} to go on with the story (killing monsters is how you level).` } }))],
+        step: { id: 'level', type: 'level', text: `Reach level ${w.level} to go on with the story (the quests of the towns get you there).` } }))],
     items: [...G.char.quests.storyItems, ...(G.char.flags.legendaries || []).map(id => LEGENDARIES[id]?.name || id)],
   });
 
@@ -2477,6 +2479,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.time += dt;
     if (G.mode === 'title' || !G.hero) return;
     G.survey?.reveal(G.hero.x,G.hero.z);
+    if (G.mode === 'field' && G.zone && (G.time % 0.3) < dt) for (const id of Q.onVisit(G.char.quests, G.zone.pois, G.hero.x, G.hero.z)) reportProgress(id);
     const Wd = G.world, h = G.hero;
     Wd.fx.length = 0;
     if (h.alive || G.hop.live) { if (G.hop.step(dt, () => jumpBlock() === null)) leap(); }

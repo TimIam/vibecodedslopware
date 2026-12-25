@@ -137,10 +137,11 @@ eq(current(sql2), await generate(), 'generated seed block is current (run tools/
   ok(qIns, 'seed has the quests insert');
   const seeded = new Map([...(qIns?.[2] || '').matchAll(/^  \('([^']+)', '((?:[^']|'')*)', '(\w+)', (\d+),/gm)].map(m => [m[1], { kind: m[3], min: +m[4] }]));
   const missingStory = S.ALL_QUESTLINES.filter(l => !seeded.has(l.id)).map(l => l.id);
-  const missingWorld = WQ.QUESTS.filter(q => !seeded.has(q.id)).map(q => q.id);
+  const first = WQ.QUESTS.filter(q => !q.added);      // the zones' lines came later: tools/quest-db.test.mjs
+  const missingWorld = first.filter(q => !seeded.has(q.id)).map(q => q.id);
   eq(missingStory, [], 'every story.js questline is seeded');
   eq(missingWorld, [], 'every world.js quest is seeded');
-  eq(seeded.size, S.ALL_QUESTLINES.length + WQ.QUESTS.length, 'quest seed has no extra or duplicate rows');
+  eq(seeded.size, S.ALL_QUESTLINES.length + first.length, 'quest seed has no extra or duplicate rows');
   ok(WQ.QUESTS.filter(q => q.daily).every(q => seeded.get(q.id)?.kind === 'daily' && seeded.get(q.id)?.min === 25), 'world.js dailies seeded as level-25 dailies');
   ok(WQ.QUESTS.filter(q => q.repeatable && !q.daily).every(q => seeded.get(q.id)?.kind === 'repeatable'), 'world.js repeatables seeded as repeatable');
   ok(!/daily_restock_freezer|daily_root_king_bounty|rep_supply_run/.test(sql), 'placeholder dailies are gone (world.js provides level-25 dailies)');
