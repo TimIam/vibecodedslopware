@@ -36,7 +36,7 @@ import { buildBridges } from './bridges.js';
 import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
-import { groundPlan, occupancy, cityKeep, tileSeed, clipTo, areaOf, howMany, inTile } from './solids.js';
+import { groundPlan, occupancy, cityKeep, tileSeed, clipTo, areaOf, howMany, inTile, KNOLL } from './solids.js';
 import { directions } from './map-coast.js';
 import { createCaveView } from './cave-view.js';
 import { dungeonView } from './dungeons/views.js';
@@ -482,7 +482,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       }
       const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.filter(c => !c.fill).map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
         sea: Zn.coasts.some(Boolean), coasts: Zn.coasts, border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
-        knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
+        knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: KNOLL * d.s })) };
       spec.bare = [];
       for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
       if (city) cityPaint(spec, T, city);

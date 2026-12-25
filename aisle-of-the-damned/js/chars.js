@@ -1093,6 +1093,7 @@ class Char {
     const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88);
     this.phase += this.speed * dt / stride * Math.PI * 2;
     if (f && f.phase != null) this.phase = f.phase;
+    this.stand = g.userData.stand || 0;                       // up on a rock (js/perch.js): metres, part of lift
     const hop = this.hopping(f && f.hop !== undefined ? f.hop : g.userData.hop, dt, dead);      // in a jump the stride goes to its next footfall and waits there
     const ph = this.phase;
 
@@ -1304,7 +1305,7 @@ class Char {
     const holder = this.inst.parent;
     this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1) + this.lift / ((holder?.scale.y || 1) * sc);
     this.inst.rotation.z = -g.rotation.z;
-    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); const up = Math.min(1, this.lift); this.blob.scale.set(1 + 0.25 * lie - 0.36 * up, 1 + 0.7 * lie - 0.36 * up, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW) * (1 - 0.5 * up); }
+    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035 + this.stand / ((holder?.scale.y || 1) * sc), -P[DY]); const up = Math.min(1, this.lift - this.stand); this.blob.scale.set(1 + 0.25 * lie - 0.36 * up, 1 + 0.7 * lie - 0.36 * up, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW) * (1 - 0.5 * up); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
@@ -1316,7 +1317,7 @@ class Char {
   // ---- jumping (js/jump.js has the curves). hop: { n, t, high } from main.js, or null
   hopping(hop, dt, dead) {
     const J = this.jump, was = J.air; J.v = 0;
-    if (!hop || !hop.n) { this.lift = 0; J.n = 0; J.air = false; return null; }
+    if (!hop || !hop.n) { this.lift = this.stand; J.n = 0; J.air = false; return null; }
     if (J.n !== hop.n) {
       const again = J.n && J.t > Jump.DOWN;                       // straight off the last landing: from however low that had him, arms and all
       J.old = again ? J.arms : null; J.from = again ? J.down : 0; J.n = hop.n; J.run = this.walk; J.p0 = this.phase; J.p1 = Jump.nextContact(this.phase); this.kick(0.35);
@@ -1325,7 +1326,7 @@ class Char {
     J.run += (this.walk - J.run) * Math.min(1, dt * 5);
     if (hop.t < Jump.DOWN) this.phase = Jump.strideAt(hop.t, J.p0, J.p1); else if (was) this.phase = J.p1;
     J.lead = Math.sin(J.p1) > 0 ? 'L' : 'R';
-    this.lift = Jump.height(hop.t, J.high); J.v = Jump.rising(hop.t, J.high);
+    this.lift = this.stand + Jump.height(hop.t, J.high); J.v = Jump.rising(hop.t, J.high);
     if (was && !J.air && !dead) for (const s of this.springs) s.vx -= 2.2 * (s.k[7] ? -1 : 1);      // what hung in the air drops
     return hop;
   }
@@ -1422,7 +1423,7 @@ class Char {
     }
     // glimmerfae wings: a slow fan at rest, a blur when it moves or acts
     if (this.wings.length) {
-      const act = Math.max(walk, this.castW, this.atk < 1 || this.lift > 0 ? 1 : 0) * alive;
+      const act = Math.max(walk, this.castW, this.atk < 1 || this.lift > this.stand ? 1 : 0) * alive;
       const a = (Math.sin(t * 2.6) * 9 * (1 - act) + Math.sin(t * 34) * 20 * act + 8 - 30 * this.deadW) * D2R;
       for (const w of this.wings) { _e.set(0.1 * act, 0, w.name === 'wing_L' ? a : -a); w.quaternion.setFromEuler(_e); }
     }
