@@ -294,6 +294,12 @@ function api(call, extra) {
     // corpse runs (20261221170000_aotd_corpse_run.sql): the client died; where its bodies are and the Lost and Found
     reportDeath: (c, zone, x, z) => call('report_death', { p_character: c, p_zone: zone, p_x: x, p_z: z }),
     myBodies: c => call('my_bodies', { p_character: c }),
+    // horse paths and the recall (js/travel.js, 20261225190000_aotd_horses.sql)
+    horseBook: c => call('horse_book', { p_character: c }),
+    discoverPlace: (c, place) => call('discover_place', { p_character: c, p_place: place }),
+    rideHorse: (c, from, to) => call('ride_horse', { p_character: c, p_from: from, p_to: to }),
+    recallBegin: c => call('recall_begin', { p_character: c }),
+    recallFinish: c => call('recall_finish', { p_character: c }),
     // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
     listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
     buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),

@@ -33,7 +33,7 @@ import * as WBoss from './worldboss.js';
 import { ECON, repairCost, PROPERTY } from './economy.js';
 import * as City from './city.js';
 import * as Prop from './property.js';
-import { attachTravel, dockPoint } from './travel.js';
+import { attachTravel, stableGround, stableSolids } from './travel.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import * as Corpse from './corpse.js';
 import { standing } from './clearance.js';
@@ -60,7 +60,7 @@ export const TOWN = {
 };
 const townSpot = id => TOWN.spots.find(s => s.id === id);
 const STUDIO_STAIRS = Home.HOME.stairs;      // the foot of the stairs in a studio flat's shop (js/home.js)
-const townFree = outdoorSurface(CITY.blockers, ...CITY.half, 0, { boxes: CITY.boxes });   // every building a box (js/nav.js)
+const townFree = outdoorSurface(CITY.blockers, ...CITY.half, 0, { boxes: [...CITY.boxes, ...stableSolids('town')] });   // every building a box (js/nav.js)
 // The shop room is centred on the origin; its size is the building's grid (main.js and shop-view.js read these).
 let SHOP_OFF = [Shop.SHOP_W / 2, Shop.SHOP_D / 2];
 export const setShopRoom = shop => { SHOP_OFF = [shop.w / 2, shop.d / 2]; };
@@ -99,15 +99,15 @@ export function marketFor(zone, canStand) {
   return buildMarket(zone, zone.cityLayout, canStand || outdoorSurface(zone.blockers,zone.half,zone.half,{radius:.4,boxes:zone.boxes}), zone.npcs);
 }
 // What the hero walks on in a field.
-const fieldSurface = zone => outdoorSurface(zone.blockers, zone.half, zone.half, { radius: .4, boxes: zone.boxes, portals: zone.water?.bridges.map(bridgeEnds) });
+const fieldSurface = zone => outdoorSurface(zone.blockers, zone.half, zone.half, { radius: .4, boxes: [...zone.boxes, ...stableSolids(zone.id)], portals: zone.water?.bridges.map(bridgeEnds) });
 // Everybody who stands somewhere in a field zone, or (null) in Brindlemarket, as [{ x, z, rot, trade }]: the scenery keeps
 // out of them (js/clearance.js). It can be asked before the zone is entered: the ground ahead is dressed early.
 const stood = new Map();
 export function standingIn(zone) {
   const key = zone?.id || 'town'; if (stood.has(key)) return stood.get(key);
-  const canStand = zone ? fieldSurface(zone) : townFree, npcs = zone ? zone.npcs : townNpcs(), at = ([x, z]) => ({ x, z });
-  const dock = dockPoint(canStand, zone ? (zone.city ? [0, 4] : [0, 0]) : CITY.spawn), place = Folk.placeOfGame(zone ? 'field' : 'town', zone, CITY, npcs.map(n => [n.x, n.z]));
-  const all = [...npcs, ...marketFor(zone, canStand), ...(place ? Folk.guardPosts(place) : []), ...(dock ? [at(dock)] : []), ...(zone ? [] : TOWN.spots.filter(s => !s.w && !/^(fountain|gate|cellar)$/.test(s.kind)))];
+  const canStand = zone ? fieldSurface(zone) : townFree, npcs = zone ? zone.npcs : townNpcs();
+  const place = Folk.placeOfGame(zone ? 'field' : 'town', zone, CITY, npcs.map(n => [n.x, n.z]));
+  const all = [...npcs, ...marketFor(zone, canStand), ...(place ? Folk.guardPosts(place) : []), ...stableGround(key), ...(zone ? [] : TOWN.spots.filter(s => !s.w && !/^(fountain|gate|cellar)$/.test(s.kind)))];
   stood.set(key, all);
   return all;
 }
@@ -2730,7 +2730,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.grubb = () => (G.enc ? grubbOf(G.world, G.enc) : null);
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
-  attachTravel(G, { say, online: () => Net.isOnline(), townSpawn: () => CITY.spawn });   // the trolley mount and the loading docks (js/travel.js)
+  attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)

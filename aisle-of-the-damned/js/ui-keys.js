@@ -20,6 +20,7 @@ export const ACTIONS = [
   { id: 'careful', label: 'Tread carefully (hold, in dungeons)', group: 'Movement', keys: ['z'] },
   { id: 'autorun', label: 'Auto-run (keep running)', group: 'Movement', keys: ['`'] },
   { id: 'mount', label: 'Ride the trolley', group: 'Movement', keys: ['x'] },
+  { id: 'recall', label: 'Recall to your shop', group: 'Movement', keys: ['t'] },
   { id: 'camera', label: 'Camera: above / behind / first person', group: 'Movement', keys: ['v'] },
   { id: 'skill1', label: 'Skill 1', group: 'Combat', keys: ['1'] },
   { id: 'skill2', label: 'Skill 2', group: 'Combat', keys: ['2'] },

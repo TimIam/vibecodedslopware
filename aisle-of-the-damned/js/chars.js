@@ -1060,6 +1060,7 @@ class Char {
     if (this.lastYaw != null) { let dy = g.rotation.y - this.lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); yawV = dy / dt; }
     this.lastYaw = g.rotation.y;
     if (f && f.speed != null) { sp = f.speed; vf = f.speed; vs = 0; }
+    const ride = g.userData.ride || null; if (ride) { sp = vf = vs = 0; this.walk = this.run = 0; }      // in a saddle (js/ui-travel.js): the horse does the walking
     this.speed += (sp - this.speed) * Math.min(1, dt * 12);
     this.vF += (vf - this.vF) * Math.min(1, dt * 10); this.vS += (vs - this.vS) * Math.min(1, dt * 10); this.yawV += (yawV - this.yawV) * Math.min(1, dt * 10);
     const dead = f?.dead ?? (e ? !!e.dead : g.rotation.z > 0.02);
@@ -1184,6 +1185,17 @@ class Char {
       else { const h = this.legLen / 0.88, f = this.em.f; this.pose(P, (S, tt) => { if (this.stowed) { const q = HOLD.free; arm(S, 'L', ...q); arm(S, 'R', ...q); } f(S, tt, h); }, this.emT, this.emW); }
     }
 
+    // ---- on a horse: astride, the reins in both hands, giving with its back; short legs go out wider
+    if (ride || this.riding) {
+      if (!!ride !== this.riding) { this.riding = !!ride; this.stow(!!ride); }
+      if (ride) this.pose(P, S => {
+        const give = (ride.y - ride.rest) * 60, k = clamp(this.legLen / 0.88, 0.5, 1.1), out = 40 + (1 - k) * 34;
+        leg(S, 'L', 66 + give, out, 74 + give, -14); leg(S, 'R', 66 + give, out, 74 + give, -14);
+        arm(S, 'L', 40 - give, 4, 26, 58, 12); arm(S, 'R', 40 - give, 4, 26, 58, 12);
+        add(S, 'hips', ride.pitch * 40); add(S, 'spine', 5 + ride.go * 7 - ride.pitch * 25); add(S, 'chest', 3 + ride.go * 5); add(S, 'head', -4 - ride.go * 8);
+      }, t, 1);
+    }
+
     // ---- channelled cast
     let castName = f?.castStyle || CASTING[f?.castAbility] || this.castStyle;
     if (!CASTS[castName]) castName = CASTS[st.cast] ? st.cast : 'hands';
@@ -1274,9 +1286,9 @@ class Char {
     this.secondary(dt, P, t, walk, run, ph);
     // the game bobs / tips the whole group for models with no animation: undo that, we animate it ourselves
     const holder = this.inst.parent;
-    this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1);
+    this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1) + (this.lift = ride ? ride.y / sc + 0.07 * this.h - this.hipRest.z : 0);
     this.inst.rotation.z = -g.rotation.z;
-    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW); }
+    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = ride ? 0 : 0.75 * (1 - 0.6 * this.stealthW); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
@@ -1393,7 +1405,7 @@ class Char {
   height() {
     const t = this.tops, hat = this.parts.p_hat?.[0]?.visible ? t.p_hat || 0 : 0, helm = this.parts.p_helm?.[0]?.visible ? t.p_helm || 0 : 0;
     const top = Math.max(t.body || 0, Math.min(Math.max(hat, helm), (t.body || 0) + 0.12 * this.h)) || this.tall;      // a feather, a crest or a tall hat counts for 12 cm at most
-    return top * (this.inst.parent?.scale.y || 1) * (this.g.scale.y || 1);
+    return (top + (this.lift || 0)) * (this.inst.parent?.scale.y || 1) * (this.g.scale.y || 1);
   }
 }
 

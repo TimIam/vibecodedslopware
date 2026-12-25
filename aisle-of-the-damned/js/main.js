@@ -276,7 +276,7 @@ function buildField(Zn) {
     npcObjs.set('npc:' + n.id, put(model, n.x, n.z, { race: folkRace('npc:' + n.id) })); npcRing(n.x, n.z, n.kind === 'story' ? '#ffcf4a' : n.kind === 'giver' ? '#9ecbff' : '#cccccc');
   }
   for (const it of G.interactables()) if (it.kind === 'home') { npcObjs.set(it.id, put(it.model, it.x, it.z, { rot: Math.PI })); npcRing(it.x, it.z, '#ffd27a'); }   // the Studio Flats door (js/home.js)
-  for (const it of G.interactables()) if (it.kind === 'dock') { npcObjs.set(it.id, put(it.model, it.x, it.z, { race: folkRace(it.id) })); npcRing(it.x, it.z, '#ffb347'); }   // the Loading Dock clerk (js/travel.js)
+  for (const it of G.interactables()) if (it.kind === 'stable') { npcObjs.set(it.id, put(it.model, it.x, it.z, { rot: it.rot, race: folkRace(it.id) })); npcRing(it.x, it.z, '#ffb347'); }   // the stablehand (js/travel.js)
   otherRockMesh = sc.otherRock;                    // the Two Rocks: Other Rock is the one that gets dragged
 }
 function buildDungeon(floor) { env.dungeon(floor, G.mode === 'dungeon' ? G.inst?.id : null); }   // tiles, walls, rock, props, torches (scenery.js)
@@ -1234,7 +1234,7 @@ const moveTip = ev => UI.placeTip(tip, ev);
 function hideTip() { tip.classList.add('hidden'); }
 
 // ---------------------------------------------------------------- panels
-const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'dock', 'debug'];
+const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'stable', 'debug'];
 const panelSig = {};
 function openPanel(p) { $('#panel-' + p).classList.remove('hidden'); panelSig[p] = ''; renderPanels(true); }
 function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); if (list.includes('fixture')) selFix = null; }
@@ -1704,8 +1704,8 @@ function renderMap() {
   $('#localmap').classList.toggle('hidden',!local);
   $('#panel-map h3').textContent = local ? G.zone?.name || CITY.name : 'The Long Counter';
   if (local) { chart.update(G,QA.on && QA.target,true); return; }
-  $('#map-note').textContent = 'Click a neighbouring zone to travel out of combat.';
-  UI.Map.render($('#worldmap'), { G, onTravel: z => { const r = G.travel(z); if (!r.ok) G.say(r.reason, 'warn'); else closePanels(['map']); renderPanels(true); } });
+  $('#map-note').textContent = TRAVEL.mapNote() || 'Click a neighbouring zone to travel out of combat.';
+  UI.Map.render($('#worldmap'), { G, onTravel: z => { if (TRAVEL.pick(z)) return; const r = G.travel(z); if (!r.ok) G.say(r.reason, 'warn'); else closePanels(['map']); renderPanels(true); } });
 }
 function recipeIcon(r) {
   const o = r.output || {};
@@ -1850,7 +1850,7 @@ function pickBody(cx, cy, friendly) {
 }
 // How big the things are that E works on: the lid of a chest, the frame of a door [metres high, half its width]. Everybody else is a person.
 const SIZE = { node: [0.9, 0.5], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 0.6], fish: [0.5, 0.8], auction: [2.2, 0.8], duel: [2.2, 0.8], cellar: [1.1, 1], home: [2.7, 0.8] }, DOOR = [2.7, 0.85];
-const PEOPLE = new Set(['vendor', 'lettings', 'story', 'giver', 'supplies', 'dock']);
+const PEOPLE = new Set(['vendor', 'lettings', 'story', 'giver', 'supplies', 'stable']);
 function useBodies(it) {
   if (it.hide) return [];
   if (it.figure) { const o = extras.get(it.id); return standsAt(o && { position: o.position, userData: o.children[0].userData }, it.x, it.z, 1.9); }      // (the figure stands in a group with its stall)
@@ -2018,6 +2018,7 @@ addEventListener('keydown', ev => {
   if (cact) ev.preventDefault(); else keys.add(k);
   if (!ev.repeat) FORWARD.press(act, RIG);
   if (act === 'autorun') { ev.preventDefault(); if (!ev.repeat) { AUTO.stop(); FOLLOW.stop(); FORWARD.toggle(); } return; }
+  if (G.rideState?.()) { if (TRAVEL.key(act, k, ev.repeat)) { ev.preventDefault(); return; } }      // on a horse: a key skips to the end, the rest of you holds the reins
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
@@ -2031,6 +2032,7 @@ addEventListener('keydown', ev => {
   else if (act === 'mutemusic' && !ev.repeat) { const m = UI.Prefs.get('musicMute') !== true; UI.Prefs.set('musicMute', m); G.say(m ? 'Music muted. N turns it back on.' : 'Music on.'); }
   else if (act?.startsWith('quick') && !ev.repeat) G.useQuick(+act.slice(5));
   else if (act === 'questArrow' && !ev.repeat) toggleQuestArrow();
+  else if (act === 'recall' && !ev.repeat) TRAVEL.recall();
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
@@ -2095,13 +2097,14 @@ function render(dt, live = false) {
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
   env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
-  TRAVEL.sync(G.hero && objs.get('e' + G.hero.id)); DEBUG?.tick();   // the dock window, the trolley; the debug menu's place list
+  TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick();   // the stable, the horse, the recall button, the trolley; the debug menu's place list
   syncLabels(); FISHUI.frame(); crosshair(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
 // a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
 function debugSetLevel(l) { G.char.level = Math.max(1, Math.min(D.MAX_LEVEL, l)); G.rebuildHero(); G.hero.hp = G.hero.maxHp; lastLevel = G.char.level; buildSkillbar(); }
-const TRAVEL = UITravel.init({ G, Net, openPanel: () => openPanel('dock'), coins: UI.coins });
+const TRAVEL = UITravel.init({ G, Net, openPanel, closePanels, coins: UI.coins, root: () => zone, heightAt: (x, z) => env.heightAt?.(x, z) ?? 0, night: () => env.S?.night || 0,
+  objOf: key => objs.get(key), play: id => AUD.play(id), keyOf: id => UI.Keys.label(id), warm: Warm.add, covered: () => UI.Loading.visible() || Warm.holding() });
 const DEBUG = UIDebug.init({ G, env, Net, TOWN, setLevel: debugSetLevel, openPanel: () => openPanel('debug'), snap: () => { render(1 / 60); camFollow(0, true); render(0); renderHud(); } });
 buildTitle();
 // round 3: title -> servers -> characters -> create, the Esc menu, handbook tips, toasts (js/ui-menu.js, ui-tutorial.js, ui-toasts.js)
@@ -2207,7 +2210,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(),
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
   setLevel: l => debugSetLevel(l),
-  mount: () => G.mountUp(), mountState: () => G.mountState(), docks: () => G.dockList(), dock: () => G.dockHere(), ship: to => G.shipTo(to), debug: () => DEBUG,
+  mount: () => G.mountUp(), mountState: () => G.mountState(), stable: () => G.stableHere(), board: () => G.horseBoard(), ride: to => G.rideTo(to), rideState: () => G.rideState(), skipRide: () => G.skipRide(), recall: () => G.recall(), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
   project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, whatIsAt, useBodies, session: v => (fieldSession = v), groundAt, walled, scene, cam: camera, renderer,

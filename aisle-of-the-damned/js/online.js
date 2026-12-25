@@ -427,7 +427,7 @@ function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, 
 const noStore = new Set();
 // What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
 // that ran beside one may show the bag from before it (game.js syncServer asks again).
-const READS = new Set(['loadCharacter', 'myBodies', 'inspectMushroom']);
+const READS = new Set(['loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom']);
 // A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
 const STUCK = 5000, openWrites = new Set();
 export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
@@ -466,6 +466,18 @@ export async function buyMarket(stand, key, hero, zone) {
   }
   return rpc('buyMarket', stand, key);
 }
+// Horse paths and the recall (js/travel.js). A PvE server knows where you stand by the heartbeat: a fresh one goes first.
+export async function horse(fn, ...args) {
+  const p = lastPosition;
+  if (server?.ruleset !== 'pvp' && fn !== 'horseBook' && p && (p.zone === 'town' || /^[a-z_]+$/.test(p.zone || '')) && !['shop', 'visit', 'dungeon', 'duel', 'loft'].includes(p.zone)) {
+    const beat = await rpc('heartbeat', [p.x, 0, p.z], p.zone);
+    if (!beat.ok) return beat;
+    beatAt = Date.now();
+  }
+  return rpc(fn, ...args);
+}
+let mounted = false;                              // on a stable's horse: the others see it, and a PvE server is not told of the way
+export const setRiding = on => { mounted = !!on; };
 // A client item in net.js's item shape (BACKEND.md "Items").
 export function itemToNet(it) {
   if (!it) return null;
@@ -693,7 +705,7 @@ export function beatNow(p) { beatAt = 0; sendPosition(p); }
 export function sendPosition(p) {
   lastPosition = p;
   sentAt = Date.now();
-  if (charId && sentAt - beatAt > 30000) {
+  if (charId && !mounted && sentAt - beatAt > 30000) {
     beatAt = sentAt;
     const shared = /^[a-z_]+$/.test(p.zone || '') && !['shop', 'visit', 'dungeon', 'duel', 'loft'].includes(p.zone);
     tryNet('heartbeat', charId, shared ? [p.x, 0, p.z] : [null, null, null], shared ? p.zone : null);
@@ -703,7 +715,7 @@ export function sendPosition(p) {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined });
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, h: mounted || undefined });
     } catch { }
   }
 }
@@ -771,7 +783,7 @@ export function tickFake(dt, zone = 'town') {
     const cls = m.cls || who?.cls, race = m.race || who?.race;
     if (!Object.hasOwn(CLASSES, cls)) continue;
     real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
-      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, real: true });
+      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, ride: m.h === true, real: true });
   }
   const fakes = real.length ? [] : FAKE.slice(0, 3).map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;
