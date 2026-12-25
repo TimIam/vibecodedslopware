@@ -620,6 +620,7 @@ test('game: a legendary chain is accepted, commissioned and paid out; Overtime a
   assert.ok(G.storyNeeds('npc_nox'), 'Nox stands at the Two Rocks while he has a chain for you');
   G.enter('field', { zone: 'middling_wood' });
   assert.ok(G.interactables().some(o => o.npc === 'npc_nox' && /\[!\]/.test(o.label)));
+  G.learnSecondary('salvaging'); G.learnSecondary('mining');       // the chain asks for salvaged brass
   G.talkTo('npc_nox');
   assert.ok(G.acceptStory('leg_chain_bouncer').ok);
   assert.equal(G.char.quests.story.leg_chain_bouncer.step, 1, 'accepting while talking to the giver does the first step');
@@ -2303,4 +2304,47 @@ test('home: the bank chest opens only at home and keeps what it holds (net.js of
   G.interact('stairs-down'); assert.equal(G.mode, 'shop');
   assert.ok(!G.bankOpen() && !G.toBank(0).ok, 'downstairs the chest is shut');
   G.interact('exit'); assert.equal(G.mode, 'field', 'back out on the plaza');
+});
+
+// ---- quests that take a gathering skill -----------------------------------------------------------------------------
+test('gathering quests are only taken with the skill they need', () => {
+  const s = Q.newQuestState(), prof = { known: [], secondary: {} }, has = (b, id) => b.offers.some(q => q.id === id);
+  let b = Q.npcBoard(s, 'baker_crumley', 5, {}, 0, prof);
+  assert.ok(!has(b, 'q_thyme_for_the_herb_loaf') && has(b, 'q_eggs_for_the_ovens'));
+  assert.equal(b.locked.find(l => l.quest.id === 'q_thyme_for_the_herb_loaf').needs.text, 'Herbalism');
+  assert.equal(Q.accept(s, 'q_thyme_for_the_herb_loaf', 0, prof).ok, false); assert.ok(!s.active.q_thyme_for_the_herb_loaf);
+  prof.known.push('herbalism');
+  b = Q.npcBoard(s, 'baker_crumley', 5, {}, 0, prof); assert.ok(has(b, 'q_thyme_for_the_herb_loaf') && !b.locked.length);
+  assert.ok(Q.accept(s, 'q_thyme_for_the_herb_loaf', 0, prof).ok);
+  // the higher ones ask for the skill their herb takes
+  assert.equal(Q.npcBoard(s, 'reeve_marrowby', 12, {}, 0, prof).locked[0].needs.text, 'Herbalism 60');
+  prof.secondary.herbalism = 60; assert.equal(Q.npcBoard(s, 'reeve_marrowby', 12, {}, 0, prof).locked.length, 0);
+  for (const q of W.QUESTS) assert.equal(!!Q.questNeeds(q, { known: [], secondary: {} }), Q.objectiveOf(q).type === 'gather' && !W.WORLD_GOODS[Q.objectiveOf(q).target], q.id);
+});
+test('the story never stops at a gathering step you have no skill for', () => {
+  for (const [race, skilled] of W.RACES.flatMap(r => [[r.id, false], [r.id, true]])) {
+    const prof = { known: skilled ? ['herbalism', 'mining', 'skinning', 'salvaging', 'lumberjacking', 'farming'] : [], secondary: {} }, s = Q.newQuestState(), met = [];
+    Q.storyRefresh(s, race, 'pve');
+    for (let guard = 0; guard < 400; guard++) {
+      const act = Q.storyActive(s, prof); if (!act.length) break;
+      const { step } = act[0]; if (step.type === 'gather') met.push(step.item);
+      if (step.type === 'sell_in_shop' && !skilled) assert.notEqual(step.item, 'scrappy_hide', 'nothing to sell that only a skinner has');
+      const ev = eventFor(s, step), was = JSON.stringify(s.story);
+      for (const r of Q.storyEvent(s, ev, prof)) if (r.finishedLine) Q.storyRefresh(s, race, 'pve');
+      assert.notEqual(JSON.stringify(s.story), was, `${race} is stuck at ${act[0].line.id} ${step.id}`);
+    }
+    assert.ok(s.story.main_a5_spare_key?.done, `${race} reaches the end`);
+    assert.deepEqual(met.filter(i => skilled ? false : !W.WORLD_GOODS[i]), [], race); if (skilled) assert.ok(met.length >= 3, race);
+  }
+  // already standing at one: moved on, once
+  const s = Q.newQuestState(); Q.storyRefresh(s, 'hearthfolk', 'pve'); s.story.intro_hearthfolk = { step: 2, count: 1, done: false };
+  assert.deepEqual(Q.storyPass(s, { known: ['herbalism'], secondary: {} }), []);
+  assert.deepEqual(Q.storyPass(s, { known: [], secondary: {} }), ['intro_hearthfolk']); assert.deepEqual(s.story.intro_hearthfolk, { step: 3, count: 0, done: false });
+});
+test('a legendary chain is taken once you have the skill it takes', () => {
+  const s = Q.newQuestState(); s.story.main_a5_spare_key = { step: 1, count: 0, done: true };
+  const who = known => ({ cls: 'greeter', level: 25, prof: { known, secondary: {} } });
+  assert.ok(Q.storyOffers(s, who([])).some(l => l.id === 'leg_chain_greeter'), 'shown, so you know what it needs');
+  assert.match(Q.storyAccept(s, 'leg_chain_greeter', who([])).reason, /Herbalism/); assert.ok(!s.story.leg_chain_greeter);
+  assert.ok(Q.storyAccept(s, 'leg_chain_greeter', who(['herbalism'])).ok);
 });

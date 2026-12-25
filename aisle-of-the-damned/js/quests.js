@@ -4,6 +4,7 @@
 // the character.
 import * as W from './world.js';
 import { QUESTLINES, ALL_QUESTLINES, STORY_ITEMS } from './story.js';
+import { MATERIALS, PROFESSIONS, gatherSkill } from './items.js';
 
 export function newQuestState() { return { active: {}, done: {}, story: {}, storyItems: [] }; }
 const today = now => Math.floor((now ?? Date.now()) / 86400000);
@@ -33,6 +34,18 @@ export function describe(q) {
   }
 }
 
+// ---- the skill a quest takes. prof is the character's professions ({ known, secondary }); without one nothing is asked.
+const needOf = (item, profession, prof) => {
+  if (!prof || !profession || W.WORLD_GOODS[item]) return null;            // monsters drop it (mushroom caps): anybody can bring it
+  const skill = MATERIALS[item]?.tier ? gatherSkill(MATERIALS[item].tier) : 0, name = PROFESSIONS[profession]?.name || profession;
+  if (prof.known.includes(profession) && (prof.secondary?.[profession] || 0) >= skill) return null;
+  return { profession, skill, name, text: skill ? `${name} ${skill}` : name };
+};
+// What this character still lacks to do a quest from the board: { profession, skill, name, text } or null.
+export function questNeeds(q, prof) { const o = objectiveOf(q); return o.type === 'gather' ? needOf(o.target, MATERIALS[o.target]?.source, prof) : null; }
+// The same for a whole line (the legendary chains): the first gathering step it has no skill for.
+export function lineNeeds(l, prof) { for (const s of l.steps) { const n = s.type === 'gather' && needOf(s.item, s.profession, prof); if (n) return n; } return null; }
+
 // Quests an NPC offers you now.
 export function offered(state, npcId, level, now) {
   return W.QUESTS.filter(q => q.giver === npcId && level >= q.minLevel && !state.active[q.id] && (() => {
@@ -42,9 +55,10 @@ export function offered(state, npcId, level, now) {
     return q.repeatable;
   })());
 }
-export function accept(state, qid, now) {
+export function accept(state, qid, now, prof) {
   const q = quest(qid);
   if (!q || state.active[qid]) return { ok: false, reason: 'not available' };
+  const needs = questNeeds(q, prof); if (needs) return { ok: false, reason: `That work needs ${needs.text}.` };
   state.active[qid] = { count: 0, at: now ?? Date.now() };
   if (state.abandoned) delete state.abandoned[qid];
   return { ok: true, quest: q };
@@ -88,10 +102,11 @@ export function turnIn(state, qid, npcId, counts, now) {
   state.done[qid] = { n: d.n + 1, day: today(now) };
   return { ok: true, quest: q, gold: q.rewards.gold, xp: q.rewards.xp, goods: q.rewards.goods, consume: ['collect', 'deliver', 'gather'].includes(o.type) ? [{ id: o.target, qty: o.n }] : [] };
 }
-// Everything an NPC has for you: new quests, ones in progress, ones to hand in here.
-export function npcBoard(state, npcId, level, counts, now) {
+// Everything an NPC has for you: new quests, ones that wait for a skill you lack (locked), ones in progress, ones to hand in here.
+export function npcBoard(state, npcId, level, counts, now, prof) {
   const turnIns = Object.keys(state.active).filter(id => turnInNpc(quest(id)) === npcId);
-  return { offers: offered(state, npcId, level, now), active: turnIns.map(id => ({ quest: quest(id), ...progress(state, id, counts), ready: canTurnIn(state, id, npcId, counts) })) };
+  const all = offered(state, npcId, level, now).map(q => ({ quest: q, needs: questNeeds(q, prof) }));
+  return { offers: all.filter(o => !o.needs).map(o => o.quest), locked: all.filter(o => o.needs), active: turnIns.map(id => ({ quest: quest(id), ...progress(state, id, counts), ready: canTurnIn(state, id, npcId, counts) })) };
 }
 
 // ------------------------------------------------------------------ story questlines
@@ -110,7 +125,21 @@ export const WIRED_STEPS = ['talk', 'kill', 'dungeon', 'deliver', 'world_boss', 
 // A "week of profit" shop step (profitWeek) is this much gold taken in over what the till paid out in wages.
 export const PROFIT_WEEK_GOLD = 1000;
 // A PvP step on a PvE server is its pveAlt.
-export const effectiveStep = (step, ruleset) => (step?.type === 'pvp_kills' && ruleset !== 'pvp' && step.pveAlt ? { ...step.pveAlt, id: step.id, text: step.pveAlt.text || step.text } : step);
+// A step that needs what an earlier gathering step brought in (noSkill) is its other self for a character without that skill.
+export const effectiveStep = (step, ruleset, prof) => (step?.type === 'pvp_kills' && ruleset !== 'pvp' && step.pveAlt ? { ...step.pveAlt, id: step.id, text: step.pveAlt.text || step.text }
+  : step?.noSkill && prof && !prof.known.includes(step.noSkill.profession) ? { ...step, ...step.noSkill } : step);
+// The story starts by itself and must never stop for a skill nobody has to learn: a gathering step the character has no
+// skill for is passed over. Returns the ids of the lines that moved. (A legendary chain is not taken without its skill instead: lineNeeds.)
+export function storyPass(state, prof) {
+  const out = [];
+  if (prof) for (const [id, s] of Object.entries(state.story)) {
+    const l = line(id); if (s.done || !l || !STORY_KINDS.includes(l.kind)) continue;
+    const from = s.step;
+    while (s.step < l.steps.length - 1 && l.steps[s.step].type === 'gather' && needOf(l.steps[s.step].item, l.steps[s.step].profession, prof)) { s.step++; s.count = 0; }
+    if (s.step !== from) out.push(id);
+  }
+  return out;
+}
 export const lineLevel = l => (Array.isArray(l.level) ? l.level[0] : l.level || 1);
 const prereqsDone = (state, l) => (l.prereqs || []).every(p => state.story[p]?.done) && (!l.prereqsAny || l.prereqsAny.some(p => state.story[p]?.done));
 // Start the lines a character can start: its race intro at once; the rest when their prereqs are done and
@@ -134,16 +163,17 @@ export function storyWaiting(state, race, level) {
 }
 // The legendary chains this character can take now (not started, right class, level and prerequisites).
 export function storyOffers(state, { cls, level } = {}) {
-  return ALL_QUESTLINES.filter(l => OFFERED_KINDS.includes(l.kind) && !state.story[l.id] && (!l.class || l.class === cls) && (level == null || level >= lineLevel(l)) && prereqsDone(state, l));
+  return ALL_QUESTLINES.filter(l => OFFERED_KINDS.includes(l.kind) && !state.story[l.id] && (!l.class || l.class === cls) && (level == null || level >= lineLevel(l)) && prereqsDone(state, l)); 
 }
 export const offerNpc = l => l?.steps?.[0]?.npc || null;
 export function storyAccept(state, id, who = {}) {
   const l = storyOffers(state, who).find(x => x.id === id);
   if (!l) return { ok: false, reason: 'not on offer' };
+  const needs = lineNeeds(l, who.prof); if (needs) return { ok: false, reason: `That work needs ${needs.text}.` };
   state.story[id] = { step: 0, count: 0, done: false };
   return { ok: true, line: l };
 }
-export function storyActive(state) { return Object.entries(state.story).filter(([, s]) => !s.done).map(([id, s]) => ({ line: line(id), state: s, step: effectiveStep(line(id)?.steps[s.step], state.ruleset) })).filter(x => x.line && x.step); }
+export function storyActive(state, prof) { return Object.entries(state.story).filter(([, s]) => !s.done).map(([id, s]) => ({ line: line(id), state: s, step: effectiveStep(line(id)?.steps[s.step], state.ruleset, prof) })).filter(x => x.line && x.step); }
 export const stepCount = step => step.count || step.gold || step.customers || (step.profitWeek ? PROFIT_WEEK_GOLD : 0) || 1;
 
 // Only counters travel through quest_progress_save. Inventory objectives always use the live bag.
@@ -236,9 +266,9 @@ export function storyFindFor(state, profession) {
 //   buy_from_player  overFairPct against fair; listedDays (on that shelf for more than that many days);
 //                  sellerMaxLevel (the shop's owner is that level or lower)
 // Sell events carry { guard, staff, returned, selfLooted, day }, buy events { listedDays, sellerLevel }.
-export function storyEvent(state, ev) {
+export function storyEvent(state, ev, prof) {
   const out = [];
-  for (const { line: l, state: s, step } of storyActive(state)) {
+  for (const { line: l, state: s, step } of storyActive(state, prof)) {
     let hit = 0;
     switch (step.type) {
       case 'talk': hit = ev.type === 'talk' && ev.id === step.npc ? 1 : 0; break;
@@ -289,6 +319,7 @@ export function storyEvent(state, ev) {
     if (step.grants && !state.storyItems.includes(step.grants)) state.storyItems.push(step.grants);
     if (step.type === 'deliver') state.storyItems = state.storyItems.filter(i => i !== step.item);
     s.step++; s.count = 0; delete s.sellers; delete s.day;
+    storyPass(state, prof);
     const next = l.steps[s.step];
     if (next?.type === 'deliver' && next.item && !state.storyItems.includes(next.item)) state.storyItems.push(next.item);   // the step hands you the item to carry
     const done = s.step >= l.steps.length;

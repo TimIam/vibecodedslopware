@@ -1068,7 +1068,7 @@ function questCtx(pin) {
     for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat:n.mat, prof:n.prof, x:n.x, z:n.z });
   }
   const mobs = G.zone ? questMobs(G.zone,G.world.ents,G.respawns) : [];
-  return { pin, level: G.char.level, quests: G.char.quests, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store, storeZone };
+  return { pin, level: G.char.level, quests: G.char.quests, prof: G.char.prof, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, store, storeZone };
 }
 function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
@@ -1636,17 +1636,20 @@ function renderQuests() {
   ${ql.items.length ? `<p style="color:var(--dim)">Story items: ${ql.items.map(id => esc(id.replace(/^qi_/, '').replace(/_/g, ' '))).join(', ')}</p>` : ''}`;
   $('#questlog').querySelectorAll('[data-ab]').forEach(b => b.onclick = () => { G.abandonQuest(b.dataset.ab); renderHud(true); });
 }
+// what a quest wants you to have learned before you can take it
+const needsLine = n => n ? `<span>Needs ${esc(n.text)}${G.char.prof.known.includes(n.profession) ? '' : ': learn it free under Professions'}</span>` : '';
 function renderNpc() {
   const id = G.dialog.npc;
   const name = W.NPC[id]?.name || id.replace(/^npc_/, '').replace(/_/g, ' ');
   $('#npcname').textContent = name;
   const b = G.npcBoard(id);
-  const legOffers = G.storyOffers(id).map(l => `<div class="qline story"><i class="legend-offer">${UI.legendaryIcon(l.legendary)}</i><b>${esc(l.title)}</b><small>Legendary chain · ${esc(G.legendaryName(l))} · ${l.steps.length} steps</small><div class="obj">${esc(l.steps[0].text)}</div><div class="pay"><span>Level 25</span><button data-accs="${l.id}">Accept</button></div></div>`).join('');
+  const legOffers = G.storyOffers(id).map(l => `<div class="qline story"><i class="legend-offer">${UI.legendaryIcon(l.legendary)}</i><b>${esc(l.title)}</b><small>Legendary chain · ${esc(G.legendaryName(l))} · ${l.steps.length} steps</small><div class="obj">${esc(l.steps[0].text)}</div><div class="pay"><span>Level 25</span>${needsLine(G.storyNeedsSkill(l)) || `<button data-accs="${l.id}">Accept</button>`}</div></div>`).join('');
   const story = (G.dialog.story || []).map(x => x.finishedStep ? `<div class="qline story"><b>${esc(x.line.title)}</b><div class="obj">${esc(x.finishedStep.text)}</div></div>` : '').join('');
   const nextStory = G.questLog().story.filter(s => s.step.npc === id || s.step.to === id).map(s => `<div class="qline story"><b>${esc(s.title)}</b><div class="obj">${esc(s.step.text)}</div></div>`).join('');
   $('#npc').innerHTML = `${W.NPC[id]?.role ? `<p class="hint">${esc(W.NPC[id].role)}</p>` : ''}${story}${nextStory}${legOffers}${b.active.map(a => `<div class="qline${a.ready ? ' ready' : ''}"><b>${esc(a.quest.title)}</b><div class="obj ${a.ready ? 'ok' : ''}">${a.have}/${a.n} ${a.ready ? '' : '(not done yet)'}</div>${a.ready ? `<div class="pay"><span>${payLine(a.quest)}</span><button data-ti="${a.quest.id}">Hand in (+${a.quest.rewards.gold}g)</button></div>` : ''}</div>`).join('')}
   ${b.offers.map(q => `<div class="qline"><b>${esc(q.title)}</b>${q.repeatable ? ' <small style="display:inline">(repeatable' + (q.daily ? ', daily' : '') + ')</small>' : ''}<small>${esc(q.text)}</small><div class="obj">${esc(describe(q))}</div><div class="pay"><span>${payLine(q)}</span><button data-acc="${q.id}">Accept</button></div></div>`).join('')}
-  ${!story && !nextStory && !legOffers && !b.active.length && !b.offers.length ? '<p class="say">"Nothing for you today. Come by the shop sometime."</p>' : ''}
+  ${b.locked.map(({ quest: q, needs }) => `<div class="qline" style="opacity:.65"><b>${esc(q.title)}</b><small>${esc(q.text)}</small><div class="obj">${esc(describe(q))}</div><div class="pay">${needsLine(needs)}</div></div>`).join('')}
+  ${!story && !nextStory && !legOffers && !b.active.length && !b.offers.length && !b.locked.length ? '<p class="say">"Nothing for you today. Come by the shop sometime."</p>' : ''}
   <p style="color:var(--dim)">${W.NPC[id] ? 'Finish their work and they shop at your store.' : ''}</p>`;
   $('#npc').querySelectorAll('[data-acc]').forEach(x => x.onclick = () => { G.acceptQuest(x.dataset.acc); renderPanels(true); });
   $('#npc').querySelectorAll('[data-accs]').forEach(x => x.onclick = () => { G.acceptStory(x.dataset.accs); renderPanels(true); });

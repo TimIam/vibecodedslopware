@@ -159,7 +159,7 @@ export function questCandidates(ctx) {
     if (spot) add(1, spot, { kind: 'objective', quest: q.title, questId: id, label: `${spot.name}${p.n > 1 ? ` ${p.have}/${p.n}` : ''}` });
   }
   // the story: the step you are on
-  for (const s of Q.storyActive(st)) {
+  for (const s of Q.storyActive(st, ctx.prof)) {
     const spot = storySpot(s.step,ctx);
     if (spot) add(1, spot, { kind: 'objective', quest: s.line.title, questId: s.line.id, label: spot.type === 'npc' ? `Talk to ${spot.name}` : spot.name });
   }

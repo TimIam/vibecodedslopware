@@ -577,7 +577,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // Level-25 Repossessors on the road by the Two Rocks, while a legendary chain asks you to turn them back
   // (the ones in Grubb's encounter belong to the encounter). Camps like any other: they respawn.
   function repoPatrols() {
-    if (!Q.storyActive(G.char.quests).some(s => s.step.type === 'kill' && s.step.target === 'mon_repossessor' && !s.step.phase)) return [];
+    if (!Q.storyActive(G.char.quests, G.char.prof).some(s => s.step.type === 'kill' && s.step.target === 'mon_repossessor' && !s.step.phase)) return [];
     const out = [];
     const ring = (G.zone.cityR || Z.PLAZA_R) + 70;   // outside the town: 70 m past a capital's wall or the plaza
     for (const [i, [cx, cz]] of [[36, 46], [-36, 46], [40, 26], [-40, 26]].map(([x, z]) => { const m = Math.hypot(x, z); return [x / m * ring, z / m * ring]; }).entries()) {
@@ -1307,13 +1307,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     saveQuest(id);
   }
   function storyEvt(ev) {
-    const res = Q.storyEvent(G.char.quests, ev);
+    const res = Q.storyEvent(G.char.quests, ev, G.char.prof);
     for (const x of res) {
       saveQuest(x.line.id);
-      if (x.progress != null) { say(`${x.line.title}: ${x.progress}/${Q.stepCount(Q.effectiveStep(x.line.steps[G.char.quests.story[x.line.id].step], G.char.ruleset))}`, 'quest'); continue; }
+      if (x.progress != null) { say(`${x.line.title}: ${x.progress}/${Q.stepCount(Q.effectiveStep(x.line.steps[G.char.quests.story[x.line.id].step], G.char.ruleset, G.char.prof))}`, 'quest'); continue; }
       say(`${x.line.title}: done - ${x.finishedStep.text.split('.')[0]}.`, 'quest');
       if (x.finishedLine) grantStoryRewards(x.line);
-      else { const nx = Q.effectiveStep(x.line.steps[G.char.quests.story[x.line.id].step], G.char.ruleset); G.popup = { title: x.line.title, text: nx.text, kind: 'story' }; }
+      else { const nx = Q.effectiveStep(x.line.steps[G.char.quests.story[x.line.id].step], G.char.ruleset, G.char.prof); G.popup = { title: x.line.title, text: nx.text, kind: 'story' }; }
     }
     return res;
   }
@@ -1322,6 +1322,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function refreshStory() {
     const started = Q.storyRefresh(G.char.quests, G.char.race, G.char.ruleset, G.char.level);
     for (const id of started) Net.acceptQuest(id);
+    for (const id of Q.storyPass(G.char.quests, G.char.prof)) saveQuest(id);      // a gathering step you have no skill for
     if (started.length) checkpoint();
     G.storyLevel = G.char.level;
     return started;
@@ -1409,9 +1410,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   // ---- the legendary chains: offered by the NPC of their first step once you hold the Spare Key (level 25)
   G.legendaryName = l => LEGENDARIES[l?.legendary]?.name || 'a legendary';
-  G.storyOffers = npcId => Q.storyOffers(G.char.quests, { cls: G.char.cls, level: G.char.level }).filter(l => !npcId || Q.offerNpc(l) === npcId);
+  G.storyOffers = npcId => Q.storyOffers(G.char.quests, { cls: G.char.cls, level: G.char.level, prof: G.char.prof }).filter(l => !npcId || Q.offerNpc(l) === npcId);
+  G.storyNeedsSkill = l => Q.lineNeeds(l, G.char.prof);
   G.acceptStory = id => {
-    const r = Q.storyAccept(G.char.quests, id, { cls: G.char.cls, level: G.char.level });
+    const r = Q.storyAccept(G.char.quests, id, { cls: G.char.cls, level: G.char.level, prof: G.char.prof });
     if (!r.ok) { say(r.reason, 'warn'); return r; }
     Net.acceptQuest(id);
     checkpoint();
@@ -1421,7 +1423,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   // ---- commissions (craft_order steps)
-  G.craftOrders = () => Q.storyActive(G.char.quests).filter(s => s.step.type === 'craft_order').map(s => {
+  G.craftOrders = () => Q.storyActive(G.char.quests, G.char.prof).filter(s => s.step.type === 'craft_order').map(s => {
     const req = I.recipeSkill(CRAFT_ORDER.level), self = G.char.prof.primary === s.step.profession && G.char.prof.primarySkill >= req;
     const odds = I.qualityOdds(self ? G.char.prof.primarySkill : I.MAX_CRAFT_SKILL, req);
     const chance = Object.entries(odds).reduce((a, [q, p]) => a + (+q >= s.step.minQuality ? p : 0), 0);
@@ -1440,22 +1442,22 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return { ok: true, quality, done, fee: o.fee, self: o.self };
   };
   G.describeQuest = q => Q.describe(q);
-  G.npcBoard = npcId => Q.npcBoard(G.char.quests, npcId, G.char.level, G.counts());
+  G.npcBoard = npcId => Q.npcBoard(G.char.quests, npcId, G.char.level, G.counts(), undefined, G.char.prof);
   G.talkTo = npcId => {
-    const starter = Q.storyActive(G.char.quests).some(s => s.line.id === 'main_a1_root_cellar' && s.state.step === 0 && s.step.npc === npcId);
+    const starter = Q.storyActive(G.char.quests, G.char.prof).some(s => s.line.id === 'main_a1_root_cellar' && s.state.step === 0 && s.step.npc === npcId);
     const res = storyEvt({ type: 'talk', id: npcId });
-    if (starter && !Q.storyActive(G.char.quests).some(s => s.line.id === 'main_a1_root_cellar' && s.state.step === 0)) G.claimStarterStall().catch(() => {});   // Under the Floorboards: the corner stall
+    if (starter && !Q.storyActive(G.char.quests, G.char.prof).some(s => s.line.id === 'main_a1_root_cellar' && s.state.step === 0)) G.claimStarterStall().catch(() => {});   // Under the Floorboards: the corner stall
     G.dialog = { npc: npcId, story: res };
     return G.dialog;
   };
   G.acceptQuest = qid => {
     const abandoned = G.char.quests.abandoned?.[qid];
-    const r = Q.accept(G.char.quests, qid);
+    const r = Q.accept(G.char.quests, qid, undefined, G.char.prof);
     if (r.ok) {
       say(`Quest accepted: ${r.quest.title} - ${Q.describe(r.quest)}.`, 'quest');
       Net.acceptQuest(qid);
       if (abandoned) saveQuest(qid); else checkpoint();
-    }
+    } else say(r.reason, 'warn');
     return r;
   };
   G.abandonQuest = id => { Q.abandon(G.char.quests, id); saveQuest(id); };
@@ -1474,7 +1476,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
   G.questLog = () => ({
     quests: Object.keys(G.char.quests.active).map(id => ({ quest: Q.quest(id), text: Q.describe(Q.quest(id)), ...Q.progress(G.char.quests, id, G.counts()), turnIn: W.NPC[Q.turnInNpc(Q.quest(id))]?.name })),
-    story: [...Q.storyActive(G.char.quests).map(s => ({ id: s.line.id, title: s.line.title, step: STEP_HINT[s.step.type === 'dungeon' && s.step.mode === 'overtime' ? 'overtime' : s.step.type] ? { ...s.step, text: `${s.step.text} ${STEP_HINT[s.step.type === 'dungeon' ? 'overtime' : s.step.type]}` } : s.step,
+    story: [...Q.storyActive(G.char.quests, G.char.prof).map(s => ({ id: s.line.id, title: s.line.title, step: STEP_HINT[s.step.type === 'dungeon' && s.step.mode === 'overtime' ? 'overtime' : s.step.type] ? { ...s.step, text: `${s.step.text} ${STEP_HINT[s.step.type === 'dungeon' ? 'overtime' : s.step.type]}` } : s.step,
       count: s.state.count, n: Q.stepCount(s.step), stepNo: s.state.step + 1, steps: s.line.steps.length })),
       // the next chapter, when it waits for your level
       ...Q.storyWaiting(G.char.quests, G.char.race, G.char.level).map(w => ({ id: w.line.id, title: w.line.title, waiting: true, count: G.char.level, n: w.level, stepNo: 0, steps: w.line.steps.length,
@@ -1953,7 +1955,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.nearMarket = (radius = 32) => (G.market || []).filter(p => (p.x-G.hero.x)**2 + (p.z-G.hero.z)**2 <= radius*radius);
   // The Act 2-5 cast only stands in the world while the story wants them (Nox on Rock is the ending, not a greeter).
   const LATE_CAST = new Set(['npc_prosper_vane', 'npc_clerk_osric', 'npc_nox']);
-  const storyNeeds = npcId => Q.storyActive(G.char.quests).some(s => s.step.npc === npcId || s.step.to === npcId) || G.storyOffers(npcId).length > 0;
+  const storyNeeds = npcId => Q.storyActive(G.char.quests, G.char.prof).some(s => s.step.npc === npcId || s.step.to === npcId) || G.storyOffers(npcId).length > 0;
   G.storyNeeds = storyNeeds; G.LATE_CAST = LATE_CAST;
   function questMark(npcId) {
     const b = G.npcBoard(npcId);
