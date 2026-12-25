@@ -71,16 +71,16 @@ export async function exercise(a,b,mark) {
   mark('stealth','Picking a mushroom while hidden brought its picker back on the other player’s screen');
   await wait(a,()=>!window.__ad.G.pvp.cooldown,null,40000);
   await a.page.keyboard.press('2');
-  await wait(a,id => window.__ad.G.pvp.aim?.id===id && document.querySelector('#skillbar [data-skill="Reverse Shoplifting"]:not(.locked)'),b.id);
+  await wait(a,id => window.__ad.G.pvp.aim?.id===id && document.querySelector('#skillbar [data-skill="Sweet Dreams"]:not(.locked)'),b.id);
   await a.page.keyboard.press('4');
-  await wait(b,()=>window.__ad.G.pvp.active && window.__ad.G.hero.hp===92 && document.querySelector('.duel-feed')?.textContent.includes('in your bag'));
+  await wait(b,()=>window.__ad.G.pvp.active && window.__ad.G.hero.hp===100 && document.querySelector('.duel-feed')?.textContent.includes('Something sweet'));
   await wait(a,()=>window.__ad.G.pvp.hidden && document.querySelector('[data-pvp="sucker_punch"] b')?.textContent==='Sucker Punch');
   await invisible(b,a);
-  await wait(a,()=>!document.querySelector('[data-pvp="sucker_punch"]').disabled);
-  await a.page.keyboard.press('3');
-  await Promise.all([hp(a,100,80),hp(b,80,100)]);
+  await wait(a,()=>!document.querySelector('[data-pvp="basic"]').disabled);
+  await a.page.keyboard.press('5');      // the ward after a stun keeps Sucker Punch off a sleeper
+  await Promise.all([hp(a,100,87),hp(b,87,100)]);
   await wait(a,()=>document.querySelector('[data-pvp="sucker_punch"] b').textContent==='Express Jab' && document.querySelector('[data-pvp="expired_goods"] b').textContent==='Expired Goods');
-  mark('stealth','Reverse Shoplifting opened the fight without revealing its user, Sucker Punch then did. Both see 100 vs 80 HP and the open versions are back on their keys');
+  mark('stealth','Sweet Dreams opened the fight without revealing its user, Box Cutters then did. Both see 100 vs 87 HP and the open versions are back on their keys');
 }
 
 export async function removeTestCharacter(p, simulated) {

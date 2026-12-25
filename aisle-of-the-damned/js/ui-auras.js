@@ -71,7 +71,7 @@ export function list(w, e) {
     const info = CC[kind];
     if (active) {
       const left = c.until - t;
-      out.push({ id: 'cc:' + kind, type: 'cc', name: info.name, glyph: info.glyph, left, total: total(c, left), badge: DR_BADGE[Math.min(3, Math.max(0, drLive - 1))] || '',
+      out.push({ id: 'cc:' + kind, type: 'cc', name: c.sleep ? 'Asleep' : info.name, glyph: info.glyph, left, total: total(c, left), badge: DR_BADGE[Math.min(3, Math.max(0, drLive - 1))] || '',
         lines: [kind === 'snare' && c.slow ? `Movement slowed by ${Math.round(c.slow * 100)}%.` : info.text, nameOf(c.src) && `From ${nameOf(c.src)}.`], dr: drLive ? `Diminishing returns: ${drText(kind, drLive)}.` : '' });
     } else if (drLive > 0) {
       const left = CC_RULES.drReset - (t - d.lastAt);

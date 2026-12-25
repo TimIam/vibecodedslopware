@@ -189,7 +189,7 @@ export function applyCC(w, src, tgt, cc) {
   if (kind === 'snare' && cur && cur.until > w.t) {
     tgt.cc[kind] = { until: Math.max(cur.until, w.t + dur), src: src.id, slow: Math.max(cur.slow, cc.slow || 0.4), soaked: 0 };
   } else {
-    tgt.cc[kind] = { until: w.t + dur, src: src.id, slow: cc.slow || 0, soaked: 0, ...(kind === 'fear' ? { angle: w.rng() * Math.PI * 2 } : {}) };
+    tgt.cc[kind] = { until: w.t + dur, src: src.id, slow: cc.slow || 0, soaked: 0, ...(cc.sleep ? { sleep: true } : {}), ...(kind === 'fear' ? { angle: w.rng() * Math.PI * 2 } : {}) };
   }
   if (kind === 'stun' || kind === 'mez' || kind === 'fear') cancelCast(w, tgt, kind);
   if (kind === 'silence' && tgt.casting && isSpell(tgt.casting.ab)) cancelCast(w, tgt, kind);

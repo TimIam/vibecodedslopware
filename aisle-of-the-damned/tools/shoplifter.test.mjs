@@ -176,26 +176,34 @@ test('Express Jab stops a cast and stuns briefly; Sucker Punch stuns for long', 
   assert.ok(short <= 1.5 && foe.cc.stun.until - w.t === 4);
 });
 
-test('the poison ticks, cuts healing, never doubles, and is one use for each time you hide', async () => {
-  const s = await scene(), { g, h, t, wait, hide } = s, i = at('expired_goods');
-  const mine = () => t.auras.filter(a => a.src === h.id);
-  hide();
-  assert.ok(g.cast(i).ok);
-  assert.equal(g.looking, t, 'slipping it in does not start the fight');
-  assert.equal(h.autoTarget, null);
-  assert.deepEqual(mine().map(a => [a.dot.damage, a.mods.healTaken]), [[hiddenVersion(KIT[i]).dot.damage, 0.6]]);
-  wait(20);
-  assert.equal(h.stealthed, true);
-  assert.equal(g.cast(i).reason, 'once');
-  h.stealthed = false;
-  assert.ok(g.cast(i).ok);
-  assert.deepEqual(mine().filter(a => a.until > g.world.t).map(a => [a.dot.damage, a.mods.healTaken]), [[KIT[i].dot.damage, 0.6]]);
+test('Expired Goods is strong poison in the open: a hit, 16 a second, less healing', async () => {
+  const s = await scene(), { g, h, t, wait } = s, i = at('expired_goods'), ab = KIT[i];
+  assert.ok(ab.damage + ab.dot.damage * ab.dot.duration >= 3 * (15 + 5 * 12), 'three times what it was');
+  h.stealthed = false; assert.ok(g.cast(i).ok);
+  const mine = t.auras.filter(a => a.src === h.id); assert.deepEqual(mine.map(a => [a.dot.damage, a.mods.healTaken]), [[16, 0.6]]);
+});
+
+test('Sweet Dreams puts the target to sleep, starts nothing, stays hidden, and any damage wakes it', async () => {
+  const s = await scene(), { g, h, t, wait, hide } = s, i = at('expired_goods'), hp = t.hp;
+  hide(); assert.ok(g.cast(i).ok);
+  assert.equal(g.looking, t, 'the fight has not started'); assert.equal(h.autoTarget, null);
+  assert.ok(Math.abs(t.cc.mez.until - g.world.t - 20) < 0.01, 'a monster sleeps 20 s'); assert.equal(t.auras.length, 0, 'no poison, which would wake it');
+  assert.ok(t.hp === hp && h.stealthed);
   const w = newWorld(5), a = makeHero(w, 'shoplifter', { level: 25 }), b = makeHero(w, 'butcher', { team: 2, level: 25, x: 2 });
-  a.stealthed = true; a.autoTarget = null;
-  assert.ok(C.useAbility(w, a, 'expired_goods', b.id).ok);
-  const hp = b.hp;
+  a.stealthed = true; a.autoTarget = null; assert.ok(C.useAbility(w, a, 'expired_goods', b.id).ok);
+  assert.ok(Math.abs(b.cc.mez.until - w.t - 8) < 0.01, 'a player 8 s');
   for (let k = 0; k < 40; k++) C.step(w, 0.1);
-  assert.ok(b.hp < hp && a.stealthed, 'it hurts, and nobody is caught');
+  assert.ok(C.hasCC(w, b, 'mez') && a.stealthed, 'left alone it sleeps on, and nobody is caught');
+  a.gcdUntil = 0; a.res.cur = 100; b.face = Math.PI / 2; assert.ok(C.useAbility(w, a, 'sucker_punch', b.id).ok); assert.ok(!C.hasCC(w, b, 'mez'), 'a blow wakes it');
+});
+
+test('a monster put to sleep in the field stays asleep, notices nobody and goes for nobody when it wakes', async () => {
+  const s = await scene(3), { g, h, t, hide } = s, i = at('expired_goods');
+  h.x = t.x += 170; g.world.ents = g.world.ents.filter(e => e === h || e === t || !e.isMonster);      // out of the guards' reach, who hit anything near a town
+  hide(); assert.ok(g.cast(i).ok);
+  const until = t.cc.mez.until, x = t.x, z = t.z; let woke = 0;
+  h.x -= 30; for (let k = 0; k < 230; k++) { g.step(0.1); if (g.world.t < until - 0.2) assert.ok(C.hasCC(g.world, t, 'mez') && Math.hypot(t.x - x, t.z - z) < 0.01, `asleep at ${k}: ${JSON.stringify(t.cc)} ${t.x - x} ${t.z - z} ${t.hp}`); else woke++; }
+  assert.ok(woke > 10 && !C.hasCC(g.world, t, 'mez') && !t.casting && t.hp === t.maxHp && h.hp === h.maxHp);
 });
 
 test('Just Looking: faster, noticed from less far, and gone with the stealth', () => {
@@ -259,7 +267,7 @@ test('the field kit follows the same rule: same ids and keys, both versions name
     const o = open[i], h = hidden[i];
     assert.ok(h.id === o.id && h.cd === o.cd && h !== o && h.title !== o.title && sneakMove(o.id) === h && moveOf('shoplifter', h.action) === h);
     assert.ok(moveHint(o).includes(h.title) && moveHint(h).includes(o.title));
-    assert.ok(moveHint(o).includes(h.damage + ' damage') && moveHint(h).includes(o.damage + ' damage'), 'the numbers in the texts are the real ones');
+    assert.ok((h.damage ? moveHint(o).includes(h.damage + ' damage') : moveHint(o).includes('no damage')) && moveHint(h).includes(o.damage + ' damage'), 'the numbers in the texts are the real ones');
     const ab = KIT[at(o.id)];
     assert.ok(o.title === ab.name && h.title === hiddenVersion(ab).name);
   }

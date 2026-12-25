@@ -1732,7 +1732,7 @@ test('xp: kills and quests pay 20% more; groups and tougher monsters pay better;
   assert.ok(gray >= 1 && gray <= white * 0.12, `gray pays a little (${gray} vs ${white})`);
   assert.ok(W.xpForKill(1, 20) >= 1, 'even far below you');
   assert.equal(W.xpForKill(25, 25), 0, 'nothing past the cap');
-  assert.equal(W.questPay(100), 120);
+  assert.equal(W.questPay(100), 1200);
   // the offline server pays quest XP x1.2, as aotd.turn_in_quest does
   const G = createGame({ seed: 34 });
   await G.start({ name: 'Quester', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' });

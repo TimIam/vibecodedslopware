@@ -337,10 +337,10 @@ const ATTACKS = {
     strike(P) { arm(P, 'L', 92, -8, 10, 2); arm(P, 'R', 34, 8, 0, 120); add(P, 'chest', 10, 0, -30); add(P, 'head', -6, 0, 22); P[DY] -= 0.14; lunge(P, 'R', 24); },
     dur: 0.3,
   },
-  plantgoods: { // Reverse Shoplifting: low, the hand slides something in, the face looks elsewhere
-    wind(P) { arm(P, 'R', 14, 14, 0, 96); add(P, 'chest', 14, 0, 14); add(P, 'head', -4, 0, -30); P[DZ] -= 0.12; add(P, 'thigh_L', -30); add(P, 'shin_L', 52); add(P, 'thigh_R', -30); add(P, 'shin_R', 52); add(P, 'foot_L', -20); add(P, 'foot_R', -20); },
-    strike(P) { arm(P, 'R', 58, -10, 30, 14, -24); add(P, 'chest', 22, 0, -14); add(P, 'head', -12, 0, 44); P[DZ] -= 0.17; P[DY] -= 0.08; add(P, 'thigh_L', -40); add(P, 'shin_L', 70); add(P, 'thigh_R', -40); add(P, 'shin_R', 70); add(P, 'foot_L', -28); add(P, 'foot_R', -28); },
-    dur: 0.56, hold: 0.7,
+  sandbag: { // Sweet Dreams: up on the toes, a heavy little sack swung over the shoulder and down on the back of a head
+    wind(P) { arm(P, 'R', 168, 14, 0, 62); arm(P, 'L', 26, 12, 0, 80); add(P, 'chest', -14, 0, 24); add(P, 'head', 6, 0, -14); P[DZ] += 0.05; add(P, 'foot_L', 18); add(P, 'foot_R', 18); },
+    strike(P) { arm(P, 'R', 66, -10, 0, 12, -20); arm(P, 'L', 10, 16, 0, 60); add(P, 'chest', 26, 0, -20); add(P, 'head', -10, 0, 10); P[DZ] -= 0.1; P[DY] -= 0.12; lunge(P, 'R', 18); },
+    dur: 0.46, hold: 0.35,
   },
   browse: {    // Just Looking: hands behind the back, an innocent look one way and the other
     wind(P) { arm(P, 'L', -28, 12, 0, 58); arm(P, 'R', -28, 12, 0, 58); add(P, 'chest', -6); add(P, 'head', -12, 0, 40); },
@@ -458,7 +458,7 @@ const ABILITY = {
   lead_by_example: 'slam', write_up: 'stamp', chant_pep_talk: 'wave', pep_rally: 'scatter', chant_safety_first: 'ward', mandatory_meeting: 'objection',
   // shoplifter
   backstab: 'stab', five_finger_discount: 'snatch', sucker_punch: 'uppercut', expired_goods: 'toss', dodge_the_clerk: 'dodge', lost_in_the_crowd: 'vanish',
-  express_jab: 'quickjab', reverse_shoplifting: 'plantgoods', just_looking: 'browse', cut_in_line: 'queuejump',
+  express_jab: 'quickjab', sweet_dreams: 'sandbag', just_looking: 'browse', cut_in_line: 'queuejump',
   // stocker
   case_throw: 'heave', wet_floor: 'toss', back_stock: 'squeeze', crate_turret: 'plant', pallet_drop: 'slam', restock: 'scatter',
   // hexer

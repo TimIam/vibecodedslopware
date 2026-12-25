@@ -36,8 +36,8 @@ h3{font-size:14px;letter-spacing:2px;text-transform:uppercase;color:var(--accent
 .t{flex:1;min-width:0}
 .t b,.t small{display:block}
 .t small,.len{color:var(--dim);font-size:13px}
-.play,#player button{flex:none;width:44px;height:44px;padding:0;border:1px solid var(--accent);border-radius:50%;background:none;color:var(--accent);font:16px/1 system-ui,sans-serif;cursor:pointer}
-.play:hover,#player button:hover{background:var(--accent);color:#030504}
+.play,.mute,#player button{flex:none;width:44px;height:44px;padding:0;border:1px solid var(--accent);border-radius:50%;background:none;color:var(--accent);font:16px/1 system-ui,sans-serif;cursor:pointer}
+.play:hover,.mute:hover,#player button:hover{background:var(--accent);color:#030504}
 .tracks a{padding:12px 4px}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
 #player{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#0c1410;border-top:1px solid var(--accent);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
@@ -45,8 +45,15 @@ h3{font-size:14px;letter-spacing:2px;text-transform:uppercase;color:var(--accent
 #now{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
 #time{color:var(--dim);font-size:13px}
 #seek{width:100%;margin:0;accent-color:var(--accent)}
+.vol{display:flex;align-items:center;gap:10px}
+.level{width:110px;height:44px;margin:0;accent-color:var(--accent);cursor:pointer}
+.pct{width:4ch;color:var(--dim);font-size:13px;text-align:right}
+main .vol{justify-content:center;margin:16px 0 0}
+main .level{width:min(220px,45vw)}
+/* iPhones and iPads let only their own buttons change the volume; mute still works there. */
+.fixed-volume .level,.fixed-volume .pct{display:none}
 body.playing main{padding-bottom:180px}
-@media (max-width:520px){#now{order:-1;flex:1 0 100%}#time{margin-left:auto}}
+@media (max-width:520px){#now{order:-1;flex:1 0 100%}#time{margin-left:auto}#player .vol{flex:1 0 100%}#player .level{flex:1;width:auto}body.playing main{padding-bottom:240px}}
 </style>
 <!-- seo -->
 <link rel="canonical" href="https://vibecodedslopware.com/slop-files/">
@@ -83,6 +90,7 @@ body.playing main{padding-bottom:180px}
     <button type="button" data-show="folk" aria-pressed="false">Ballads, folk &amp; country</button>
     <button type="button" data-show="instrumental" aria-pressed="false">Instrumental</button>
   </div>
+  <div class="vol" role="group" aria-label="Volume"><span>Volume</span><button type="button" class="mute" aria-label="Mute">🔊</button><input class="level" type="range" min="0" max="100" value="100" aria-label="Volume"><span class="pct" aria-hidden="true">100%</span></div>
 
   <section data-cat="video">
     <h2><span>Video · File #001</span>The Cask of Amontillado, in English</h2>
@@ -149,6 +157,7 @@ body.playing main{padding-bottom:180px}
   <button type="button" id="toggle" aria-label="Pause">⏸</button>
   <button type="button" id="next" aria-label="Next song">⏭</button>
   <span id="now"></span><span id="time">0:00</span>
+  <div class="vol" role="group" aria-label="Volume"><button type="button" class="mute" aria-label="Mute">🔊</button><input class="level" type="range" min="0" max="100" value="100" aria-label="Volume"><span class="pct" aria-hidden="true">100%</span></div>
   <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the song">
 </div></div>
 <audio id="audio" preload="none"></audio>
@@ -219,6 +228,30 @@ body.playing main{padding-bottom:180px}
     seek.value = audio.currentTime / audio.duration * 1000;
     $('#time').textContent = mmss(audio.currentTime) + ' / ' + mmss(audio.duration);
   });
+
+  // One volume for the songs and the videos: the two sliders and every video's own control follow each other,
+  // and the browser remembers it.
+  const media = [audio, ...videos], KEY = 'slopfiles.volume';
+  let volume = 1, muted = false;
+  try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.volume >= 0 && v.volume <= 1) { volume = v.volume; muted = v.muted === true; } } catch {}
+  const probe = document.createElement('audio'); probe.volume = 0.5;
+  const fixed = probe.volume !== 0.5;
+  document.body.classList.toggle('fixed-volume', fixed);
+  function setVolume(v, m) {
+    volume = v; muted = m;
+    for (const x of media) { if (!fixed && x.volume !== v) x.volume = v; if (x.muted !== m) x.muted = m; }
+    const heard = m ? 0 : Math.round(v * 100);
+    all('.level').forEach((l) => { l.value = heard; l.setAttribute('aria-valuetext', m ? 'Muted' : heard + '%'); });
+    all('.pct').forEach((p) => { p.textContent = heard + '%'; });
+    all('.mute').forEach((b) => { b.textContent = !heard ? '🔇' : heard < 50 ? '🔉' : '🔊'; b.setAttribute('aria-label', heard ? 'Mute' : 'Unmute'); });
+    try { localStorage.setItem(KEY, JSON.stringify({ volume, muted })); } catch {}
+  }
+  all('.level').forEach((l) => l.addEventListener('input', () => setVolume(l.value / 100, false)));
+  // Unmuting from a slider dragged to nothing has to be heard.
+  all('.mute').forEach((b) => b.addEventListener('click', () => muted || !volume ? setVolume(volume || 0.5, false) : setVolume(volume, true)));
+  videos.forEach((v) => v.addEventListener('volumechange', () => { if (v.volume !== volume && !fixed || v.muted !== muted) setVolume(fixed ? volume : v.volume, v.muted); }));
+  setVolume(volume, muted);
+
   seek.addEventListener('input', () => { if (audio.duration) audio.currentTime = seek.value / 1000 * audio.duration; });
 })();
 </script>

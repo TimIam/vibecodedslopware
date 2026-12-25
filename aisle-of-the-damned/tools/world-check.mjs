@@ -148,12 +148,9 @@ for (const q of QUESTS) {
 if (!QUESTS.some(q => q.daily)) fail('no level-25 dailies');
 for (const t of ['kill', 'collect', 'deliver', 'gather', 'bounty', 'shop_order', 'visit', 'talk']) if (!QUESTS.some(q => q.type === t)) fail(`no ${t} quests`);
 
-// ---- XP: a zone's quests take you through it (Tim, 2026-12-25), and killing stays a real part of it: the quests' own XP is
-// under four fifths of what the zone's line gives in all. No character does every zone, so the sums over the whole world
-// below are only shown. (How far each zone's line takes you: tools/quest-lines.test.mjs.)
+// ---- XP: a zone's quests take you through it, and since Tim asked for ten times the quest XP (2026-12-25) they are most of
+// it. No character does every zone, so the sums over the whole world below are only shown. (How far each zone's line takes you: tools/quest-lines.test.mjs.)
 const worldShare = W.questXpShare();
-const { nominal } = await import('./quest-sim.mjs');
-for (const z of ZONES) { const n = nominal(z.id); if (n.share >= 0.8) fail(`${z.id}: quest XP ${(n.share * 100).toFixed(1)}% of its line >= 80%`); }
 let S = null;
 const storyPath = path.join(root, 'js/story.js');
 if (existsSync(storyPath)) S = await import(pathToFileURL(storyPath).href);

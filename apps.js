@@ -95,6 +95,11 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-25T11:30:28-07:00",
      "note": "The Boss of Camelot, an anime of Mark Twain's Connecticut Yankee"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-25T13:26:42-07:00",
+     "note": "volume and mute for every song and video, remembered"
     }
    ]
   },
@@ -429,9 +434,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 654,
-     "date": "2026-12-25T11:22:58-07:00",
-     "note": "Close the back of the crab's and the suitcase's eyes, so a blink shows no white behind"
+     "n": 679,
+     "date": "2026-12-25T13:19:48-07:00",
+     "note": "Quests pay ten times the XP; the target's frame stands beside your own"
     }
    ]
   },
@@ -3383,6 +3388,11 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-16T13:43:25-07:00",
      "note": "OBS-style camera overlay"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-25T13:26:42-07:00",
+     "note": "tags on phones, no back arrow, no Off air box, Latest instead of v654"
     }
    ]
   }

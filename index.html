@@ -31,8 +31,8 @@ h1 span{color:var(--accent)}
 a.card{position:relative;display:grid;grid-template-columns:64px 1fr auto;gap:16px;align-items:center;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;text-decoration:none;transition:transform .15s,border-color .15s}
 a.card:hover{transform:translateY(-2px);border-color:var(--accent)}
 /* A card with a gameplay clip: the clip takes the right side, the tag drops under the text. */
-a.card.has-clip{grid-template-columns:64px 1fr 264px;grid-template-rows:1fr auto;row-gap:8px}
-.has-clip .clip{grid-area:1/3/3/4;align-self:center}
+a.card.has-clip{grid-template-columns:64px 1fr 240px;grid-template-rows:1fr auto;row-gap:8px}
+.has-clip .clip{grid-area:1/3/3/4;align-self:start}
 .has-clip .icon{grid-row:1/3}
 .clip{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:9px;object-fit:cover;background:#1b2a44}
 .has-clip .tag{grid-column:2;justify-self:start}
@@ -65,23 +65,24 @@ footer{margin-top:48px;color:var(--dim);font-size:13px}
 .catpick select:hover,.catpick select:focus-visible{border-color:var(--accent)}
 .catpick select.on{border-color:var(--accent);color:var(--accent)}
 .app[hidden]{display:none}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 154px;gap:12px;align-items:start}
-.vers{display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding-top:4px}
-.vers a{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--dim);font-size:11.5px;font-weight:600;text-decoration:none;transition:border-color .15s,color .15s}
-.vers a:hover,.vers a:focus-visible{border-color:var(--accent);color:var(--fg)}
-.more{grid-column:1/-1;position:relative}
-.more summary{display:flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--dim);font-size:11.5px;font-weight:600;list-style:none;cursor:pointer;user-select:none;transition:border-color .15s,color .15s}
+/* Bottom right of a card: today's version, and one button that lists the older ones. It lies over the card, not in its link. */
+.vers{position:absolute;right:14px;bottom:9px;display:flex;align-items:center;gap:10px;transition:bottom .15s}
+.vers:empty{display:none}
+a.card.has-clip{min-height:194px}
+a.card:hover~.vers{bottom:11px}
+.more{position:relative}
+.more summary{display:flex;align-items:center;gap:5px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--dim);font-size:12px;font-weight:600;white-space:nowrap;list-style:none;cursor:pointer;user-select:none;transition:border-color .15s,color .15s}
 .more summary::-webkit-details-marker{display:none}
 .more summary:hover,.more summary:focus-visible,.more[open] summary{border-color:var(--accent);color:var(--fg)}
-.more-list{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;width:260px;max-height:320px;overflow-y:auto;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 10px 28px rgba(0,0,0,.22)}
-.vers .more-list a{display:block;place-items:normal;width:auto;height:auto;padding:6px 9px;border:0;border-radius:8px;background:none;color:var(--fg);font-weight:400;text-align:left}
-.vers .more-list a:hover,.vers .more-list a:focus-visible{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.more-list{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;width:min(300px,calc(100vw - 60px));scroll-margin:12px;max-height:320px;overflow-y:auto;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 10px 28px rgba(0,0,0,.22)}
+.more-list a{display:block;padding:6px 9px;border-radius:8px;color:var(--fg);text-decoration:none}
+.more-list a:hover,.more-list a:focus-visible{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.more-gap{margin:0;padding:6px 9px;color:var(--dim);font-size:12px}
 .more-list b{display:block;font-size:12.5px;font-weight:600}
 .more-list span{display:block;overflow:hidden;color:var(--dim);font-size:12px;white-space:nowrap;text-overflow:ellipsis}
 .card .meta{margin-top:6px;font-size:12.5px;color:var(--dim);opacity:.85}
-.card .ver{position:absolute;right:12px;bottom:7px;font-size:11px;color:var(--dim);opacity:.8}
-a.card:has(.sig){padding-bottom:32px}
-.card .sig{position:absolute;left:98px;bottom:7px;font-family:"Segoe Script","Snell Roundhand","Brush Script MT",Georgia,serif;font-style:italic;font-size:13px;font-weight:600;letter-spacing:.02em;color:#15803d;opacity:.92}
+.ver{font-size:12px;color:var(--dim);white-space:nowrap}
+.card .sig{position:absolute;left:98px;bottom:12px;font-family:"Segoe Script","Snell Roundhand","Brush Script MT",Georgia,serif;font-style:italic;font-size:13px;font-weight:600;letter-spacing:.02em;color:#15803d;opacity:.92}
 @media (prefers-color-scheme:dark){.card .sig{color:#4ade80;text-shadow:0 0 10px rgba(74,222,128,.28)}}
 .tip{position:fixed;z-index:10;max-width:260px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font-size:12.5px;line-height:1.45;box-shadow:0 6px 20px rgba(0,0,0,.18);pointer-events:none}
 .app{position:relative}
@@ -115,8 +116,8 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
 .fav-name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tip b{display:block}
 .tip span{display:block;color:var(--dim)}
-.card .ver.has-news{padding:4px 6px;margin:-4px -6px;border-radius:6px;cursor:help;text-decoration:underline dotted;text-underline-offset:3px;transition:color .15s,background .15s}
-.card .ver.has-news:hover{color:var(--fg);opacity:1;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.ver.has-news{padding:4px 6px;margin:-4px -6px;border-radius:6px;cursor:help;text-decoration:underline dotted;text-underline-offset:3px;transition:color .15s,background .15s}
+.ver.has-news:hover{color:var(--fg);background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .tip.news{max-width:320px}
 .tip.news .news-h{margin-bottom:6px;color:var(--accent);font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .tip.news ul{margin:0;padding:0;list-style:none;display:grid;gap:7px}
@@ -135,20 +136,22 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
 .site-topbar .site-arcade:hover{color:#000;filter:brightness(1.1)}
 .site-topbar .site-arcade + .site-hire{margin-left:0}
 @media (max-width:760px){.site-topbar .site-arcade{display:none}.enter{min-height:0;padding:14px 16px}.enter-text b{font-size:18px}.enter-text small{font-size:13px}.enter-btn{padding:11px 14px;font-size:14px}}
-@media (max-width:640px){.app{grid-template-columns:1fr;gap:6px}.vers{display:flex;flex-wrap:wrap}.vers:empty{display:none}.more-list{left:0;right:auto;width:min(260px,calc(100vw - 32px))}}
-@media (max-width:520px){a.card{grid-template-columns:48px 1fr}.tag{display:none}.icon{font-size:32px}.icon img{width:44px;height:44px}.card .sig{left:80px}}
-@media (max-width:760px){a.card.has-clip{grid-template-columns:64px 1fr;padding-bottom:34px}.has-clip .clip{grid-area:auto/1/auto/-1}.has-clip .icon{grid-row:auto}}
+@media (max-width:520px){a.card{grid-template-columns:48px 1fr}.icon{font-size:32px}.icon img{width:44px;height:44px}.card .sig{left:80px}}
+@media (max-width:760px){a.card.has-clip{grid-template-columns:64px 1fr;padding-bottom:46px}.has-clip .clip{grid-area:auto/1/auto/-1}.has-clip .icon{grid-row:auto}}
 /* Phones: the picture is a thumbnail in place of the icon, with the star and the lightbulb under it. */
 @media (max-width:520px){
-a.card.has-clip{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto;gap:12px;align-items:start;min-height:138px;padding:12px 12px 30px}
+a.card.has-clip{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto;gap:12px;align-items:start;min-height:138px;padding:12px 12px 50px}
 .has-clip .icon{display:none}
 .has-clip .clip{grid-area:1/1;align-self:start}
 .has-clip>div:not(.icon){grid-area:1/2}
+.has-clip .tag{grid-area:2/2;max-width:100%;margin-top:-8px;padding:0;border:0;overflow:hidden;text-overflow:ellipsis}
 .card h2{font-size:17px;line-height:1.25}
 .card p:not(.meta){-webkit-line-clamp:2;line-clamp:2}
 .has-clip~.star{top:80px;left:14px}
 .has-clip~.idea{top:80px;left:56px}
-.has-clip .sig{left:136px}
+.has-clip .sig{left:14px;top:114px;bottom:auto}
+.vers{right:12px}
+.more summary{height:32px}
 main{padding-top:16px}
 .lede{margin-bottom:12px;font-size:15px;line-height:1.4}
 .enter{padding:12px 14px}
@@ -180,7 +183,7 @@ main{padding-top:16px}
 </head>
 <body>
 <nav class="site-topbar" aria-label="Site">
-  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home" aria-current="page"><span class="site-long">vibe coded </span>slopware</a>
   <a class="site-arcade" href="/the-arcade/"><span aria-hidden="true">🕹️</span> Enter Arcade</a>
   <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
 </nav>
@@ -739,7 +742,7 @@ main{padding-top:16px}
       <span><b>The Slop Channel</b><small>Trailers, devlogs and footage of things working when they were prompted. Over on YouTube. Bring your own popcorn.</small></span>
     </a>
   </div>
-  <footer>Made with questionable judgment and an AI pair programmer. The small squares are older versions you can still play. Prompts are the messages typed to Claude Code to build each thing; tokens are what went in and out, not counting cached re-reads. Things built in Claude Code on the web left no transcript, so they show dates only. Visits count each visitor once a day per page, over the last 30 days; pages that are not counted yet show none.</footer>
+  <footer>Made with questionable judgment and an AI pair programmer. Older versions are still playable. Prompts are the messages typed to Claude Code to build each thing; tokens are what went in and out, not counting cached re-reads. Things built in Claude Code on the web left no transcript, so they show dates only. Visits count each visitor once a day per page, over the last 30 days; pages that are not counted yet show none.</footer>
 </main>
 <script>
 // The Slop Bucket: the splash's goo, left out in the sun. Same palette and dither, drawn at 56x52 and doubled.
@@ -872,26 +875,18 @@ main{padding-top:16px}
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
   const tip = el("div", "tip"); tip.hidden = true; document.body.append(tip);
-  const showTip = (a, v) => {
-    tip.replaceChildren(el("b", "", a.textContent + " · " + when(v.date)), el("span", "", v.n === 1 ? "First release" : v.note));
-    if (v.prompts != null) tip.append(el("span", "", plural(v.prompts, "prompt") + " · " + tok(v.tokens) + " tokens"));
-    tip.hidden = false;
-    const r = a.getBoundingClientRect(), t = tip.getBoundingClientRect();
-    tip.style.left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2)) + "px";
-    tip.style.top = (r.top - t.height - 8 < 8 ? r.bottom + 8 : r.top - t.height - 8) + "px";
-  };
   // The newest version label on a card: a summary of the latest few updates.
   const NEWS = 4;
-  const showNews = (span, vs, edition) => {
+  const showNews = (span, vs, label) => {
     tip.classList.add("news");
     const list = el("ul");
     for (const v of vs.slice(-NEWS).reverse()) {
       const li = el("li");
-      li.append(el("b", "", "v" + edition(v.n) + " · " + day(v.date, true) + (v.n === 1 ? " · first release" : "")), el("span", "", v.note || "First release"));
+      li.append(el("b", "", label(v) + " · " + day(v.date, true) + (v.n === 1 ? " · first release" : "")), el("span", "", v.note || "First release"));
       list.append(li);
     }
     tip.replaceChildren(el("div", "news-h", vs.length > 1 ? "Recent updates" : "First release"), list);
-    if (vs.length > NEWS) tip.append(el("span", "news-more", "+ " + plural(vs.length - NEWS, "older version") + " in the squares beside the card"));
+    if (vs.length > NEWS) tip.append(el("span", "news-more", "+ " + plural(vs.length - NEWS, "older version") + " under Older versions"));
     tip.hidden = false;
     const r = span.getBoundingClientRect(), t = tip.getBoundingClientRect();
     tip.style.left = Math.max(8, Math.min(innerWidth - t.width - 8, r.right - t.width)) + "px";
@@ -914,38 +909,30 @@ main{padding-top:16px}
     const meta = el("p", "meta", bits.join(" · "));
     card.querySelector("h2").parentElement.append(meta);
     const edition = n => slug === "par-for-the-curse-v2" ? "2." + (n - 1) : n;
-    const ver = el("span", "ver has-news", "v" + edition(last.n) + " · " + day(last.date));
-    ver.addEventListener("mouseenter", () => showNews(ver, vs, edition));
+    // A game whose copies stopped being kept (CLOSED in tools/versions.mjs) jumps from v30 to v654: call today's "Latest".
+    const kept = vs.length > 1 ? vs[vs.length - 2].n : last.n, gap = last.n - kept > 1;
+    const label = (v) => gap && v === last ? "Latest" : "v" + edition(v.n);
+    const ver = el("span", "ver has-news", label(last) + " · " + day(last.date));
+    ver.addEventListener("mouseenter", () => showNews(ver, vs, label));
     ver.addEventListener("mouseleave", hideTip);
-    card.append(ver);
-    // The newest 16 older versions are squares; anything older goes in a dropdown.
-    const older = vs.slice(0, -1).reverse(), rest = older.slice(16);
-    const label = (v) => "Version " + edition(v.n) + " from " + day(v.date, true) + (v.n === 1 ? ", first release" : ": " + v.note);
-    for (const v of older.slice(0, 16)) {
-      const a = el("a", "", "v" + edition(v.n));
-      a.href = "/v/" + slug + "/" + v.n + "/";
-      a.setAttribute("aria-label", label(v));
-      a.addEventListener("mouseenter", () => showTip(a, v));
-      a.addEventListener("focus", () => showTip(a, v));
-      a.addEventListener("mouseleave", hideTip);
-      a.addEventListener("blur", hideTip);
-      vers.append(a);
-    }
-    if (rest.length) {
-      const more = el("details", "more"), sum = el("summary", "", "Older (" + rest.length + ") "), list = el("div", "more-list");
+    vers.append(ver);
+    const older = vs.slice(0, -1).reverse();
+    if (older.length) {
+      const more = el("details", "more"), sum = el("summary", "", "Older versions (" + older.length + ") "), list = el("div", "more-list");
       const arrow = el("span", "", "▾");
       arrow.setAttribute("aria-hidden", "true");
       sum.append(arrow);
-      sum.setAttribute("aria-label", "Older versions, v" + edition(rest[0].n) + " to v" + edition(rest[rest.length - 1].n));
-      for (const v of rest) {
-        const a = el("a");
+      sum.setAttribute("aria-label", "Older versions of " + name + " (" + older.length + ")");
+      if (gap) list.append(el("p", "more-gap", "Copies were kept up to v" + edition(kept) + ". The updates after that are only in the latest one."));
+      for (const v of older) {
+        const a = el("a"), note = v.n === 1 ? "First release" : v.note;
         a.href = "/v/" + slug + "/" + v.n + "/";
-        a.setAttribute("aria-label", label(v));
-        a.title = v.n === 1 ? "First release" : v.note;
-        a.append(el("b", "", "v" + edition(v.n) + " · " + day(v.date, true)), el("span", "", v.n === 1 ? "First release" : v.note));
+        a.title = note + (v.prompts != null ? " (" + plural(v.prompts, "prompt") + ", " + tok(v.tokens) + " tokens)" : "");
+        a.append(el("b", "", "v" + edition(v.n) + " · " + day(v.date, true)), el("span", "", note));
         list.append(a);
       }
       more.append(sum, list);
+      more.addEventListener("toggle", () => { if (more.open) list.scrollIntoView({ block: "nearest" }); });
       vers.append(more);
     }
     return { wrap, card, slug, name, first: first.date, latest: last.date, meta };
