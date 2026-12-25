@@ -34,6 +34,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
 import { isOut } from './cull.js';
+import * as Swim from './swim-pose.js';
 import { outfit, OUTFITS } from './townsfolk.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
@@ -820,6 +821,7 @@ class Char {
     this.guardW = 0; this.fightT = -1e9; this.carryW = 0; this.stealthW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
     this.glow = []; this.kitGlow = []; this.parts = {}; this.unis = []; this.kitOn = {}; this.lookSig = null; this.glowSlots = [];
     this.skF = 0; this.skB = 0; this.carried = null;
+    this.sw = null;                                                        // set while it is in the water (js/swim-pose.js)
     this.partVis = {}; this.skillOn = null; this.tops = {}; this.outfit = null; this.undyed = new Map();
     const hero = !!this.cls;
     const uni = hero ? newUni() : null;
@@ -1030,9 +1032,10 @@ class Char {
     this.speed += (sp - this.speed) * Math.min(1, dt * 12);
     this.vF += (vf - this.vF) * Math.min(1, dt * 10); this.vS += (vs - this.vS) * Math.min(1, dt * 10); this.yawV += (yawV - this.yawV) * Math.min(1, dt * 10);
     const dead = f?.dead ?? (e ? !!e.dead : g.rotation.z > 0.02);
+    const sw = Swim.feel(this, dt, f?.swim || g.userData.swim, dead), dry = sw ? 1 - sw.W : 1;      // in the water no foot walks
     const skid = this.skidW = (this.skidW || 0) + ((dead ? 0 : e?.skid || 0) - (this.skidW || 0)) * Math.min(1, dt * 12);     // sliding on ice (js/hazards.js): the feet stop walking
-    const walk = this.walk += ((dead ? 0 : sstep(0.25, 1.4, this.speed) * (1 - 0.88 * skid)) - this.walk) * Math.min(1, dt * 10);
-    const run = this.run += ((dead ? 0 : sstep(2.6, 5.6, this.speed)) - this.run) * Math.min(1, dt * 8);
+    const walk = this.walk += ((dead ? 0 : sstep(0.25, 1.4, this.speed) * (1 - 0.88 * skid) * (sw?.on ? 0 : 1)) - this.walk) * Math.min(1, dt * 10);
+    const run = this.run += ((dead || sw?.on ? 0 : sstep(2.6, 5.6, this.speed)) - this.run) * Math.min(1, dt * 8);
     const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88);
     this.phase += this.speed * dt / stride * Math.PI * 2;
     if (f && f.phase != null) this.phase = f.phase;
@@ -1077,7 +1080,7 @@ class Char {
     if (st.hunch) { add(P, 'chest', st.hunch); add(P, 'head', -st.hunch * 0.6); }
 
     // ---- idle: breathing, weight shifts, a wandering look
-    const still = 1 - walk;
+    const still = (1 - walk) * dry;
     const br = Math.sin(t * 1.7);
     add(P, 'chest', br * 1.6 * still - 1); add(P, 'spine', br * 0.8 * still);
     add(P, 'upperarm_L', 0, -br * 1.2 * still); add(P, 'upperarm_R', 0, br * 1.2 * still);
@@ -1123,7 +1126,7 @@ class Char {
 
     // ---- stealth / a sneaky class posture
     const gw = guard ? this.guardW * (1 - this.stealthW) * (1 - this.carryW) * (1 - skid) : 0, planted = gw * still;
-    const cr = Math.max(this.stealthW, (st.crouch || 0) * (1 - 0.5 * run) * (1 - planted), gw * walk * 0.42 * guard?.deep * (1 - 0.35 * run) || 0);
+    const cr = Math.max(this.stealthW, (st.crouch || 0) * (1 - 0.5 * run) * (1 - planted), gw * walk * 0.42 * guard?.deep * (1 - 0.35 * run) || 0) * dry;
     if (cr > 0.01) {
       add(P, 'thigh_L', -34 * cr); add(P, 'thigh_R', -34 * cr); add(P, 'shin_L', 62 * cr); add(P, 'shin_R', 62 * cr);
       add(P, 'foot_L', -28 * cr); add(P, 'foot_R', -28 * cr);
@@ -1183,6 +1186,7 @@ class Char {
       add(S, 'chest', 20 + Math.sin(tt * 1.4) * 3); add(S, 'spine', 8); set(S, 'head', 34 + Math.sin(tt * 1.4) * 4, 8, 0); S[DZ] -= 0.02;
     }, t, this.mezW);
 
+    if (sw) Swim.body(this, P);
     // ---- death: knees go, then the whole body tips over and settles
     if (this.deadW > 0.001) {
       const T = this.deadT, dir = this.deadDir, H = this.legLen;
@@ -1205,6 +1209,7 @@ class Char {
           leg(S, 'L', buckle - 4 * settle, 8, buckle * 1.5 + 8 * settle, 30 * settle); leg(S, 'R', buckle * 0.5, 12, buckle + 26 * settle, 40 * settle);
         }
       }, T, this.deadW);
+      if (sw) Swim.dead(this, P);
     }
 
     // ---- write the bones
@@ -1226,14 +1231,16 @@ class Char {
       _qt.setFromEuler(_e); _e.order = 'XYZ';
       Q[ua + 2].slerp(_qp.invert().multiply(_qt), lk[3] * slack);
     }
+    if (sw) Swim.arms(this, Q);
     for (let i = 0; i < bones.length; i++) if (bones[i]) bones[i].quaternion.copy(rest[i]).multiply(Q[i]);
+    if (sw) Swim.stow(this);
     this.hips.position.set(this.hipRest.x + P[DX], this.hipRest.y + P[DY], this.hipRest.z + P[DZ]);
     this.secondary(dt, P, t, walk, run, ph);
     // the game bobs / tips the whole group for models with no animation: undo that, we animate it ourselves
     const holder = this.inst.parent;
     this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1);
     this.inst.rotation.z = -g.rotation.z;
-    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW); }
+    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW) * (sw ? dry * (1 - Math.min(1, sw.wet * 2)) : 1); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
