@@ -326,6 +326,26 @@ const ATTACKS = {
     strike(P) { arm(P, 'L', 84, -14, 76, 128); arm(P, 'R', -10, 20, 0, 70); add(P, 'chest', 18, 0, -14); add(P, 'head', 14); P[DZ] -= 0.26; add(P, 'thigh_L', -50); add(P, 'shin_L', 86); add(P, 'thigh_R', -50); add(P, 'shin_R', 86); add(P, 'foot_L', -30); add(P, 'foot_R', -30); },
     dur: 0.6, hold: 0.8,
   },
+  quickjab: {  // Express Jab: straight from the shoulder, gone before the clerk looks up
+    wind(P) { arm(P, 'L', 58, 14, 0, 128); arm(P, 'R', 40, 10, 0, 110); add(P, 'chest', 4, 0, 24); P[DZ] -= 0.04; },
+    strike(P) { arm(P, 'L', 92, -8, 10, 2); arm(P, 'R', 34, 8, 0, 120); add(P, 'chest', 10, 0, -30); add(P, 'head', -6, 0, 22); P[DY] -= 0.14; lunge(P, 'R', 24); },
+    dur: 0.3,
+  },
+  plantgoods: { // Reverse Shoplifting: low, the hand slides something in, the face looks elsewhere
+    wind(P) { arm(P, 'R', 14, 14, 0, 96); add(P, 'chest', 14, 0, 14); add(P, 'head', -4, 0, -30); P[DZ] -= 0.12; add(P, 'thigh_L', -30); add(P, 'shin_L', 52); add(P, 'thigh_R', -30); add(P, 'shin_R', 52); add(P, 'foot_L', -20); add(P, 'foot_R', -20); },
+    strike(P) { arm(P, 'R', 58, -10, 30, 14, -24); add(P, 'chest', 22, 0, -14); add(P, 'head', -12, 0, 44); P[DZ] -= 0.17; P[DY] -= 0.08; add(P, 'thigh_L', -40); add(P, 'shin_L', 70); add(P, 'thigh_R', -40); add(P, 'shin_R', 70); add(P, 'foot_L', -28); add(P, 'foot_R', -28); },
+    dur: 0.56, hold: 0.7,
+  },
+  browse: {    // Just Looking: hands behind the back, an innocent look one way and the other
+    wind(P) { arm(P, 'L', -28, 12, 0, 58); arm(P, 'R', -28, 12, 0, 58); add(P, 'chest', -6); add(P, 'head', -12, 0, 40); },
+    strike(P) { arm(P, 'L', -34, 10, 0, 66); arm(P, 'R', -34, 10, 0, 66); add(P, 'chest', -8, 0, -6); add(P, 'head', -14, 0, -44); P[DZ] += 0.02; },
+    dur: 0.8, hold: 0.8,
+  },
+  queuejump: { // Cut in Line: shoulder first through a gap that was not there
+    wind(P) { arm(P, 'L', 30, 6, 0, 96); arm(P, 'R', 20, 6, 0, 100); add(P, 'chest', 20, 0, 50); add(P, 'head', -10, 0, -44); P[DZ] -= 0.18; add(P, 'thigh_L', -46); add(P, 'shin_L', 60); add(P, 'thigh_R', -20); add(P, 'shin_R', 60); },
+    strike(P) { arm(P, 'L', 10, 16, 0, 60); arm(P, 'R', 10, 16, 0, 60); add(P, 'chest', 12, 0, -18); add(P, 'head', -6, 0, 12); P[DZ] -= 0.14; add(P, 'thigh_L', -30); add(P, 'shin_L', 56); add(P, 'thigh_R', -34); add(P, 'shin_R', 60); add(P, 'foot_L', -24); add(P, 'foot_R', -24); },
+    dur: 0.44, hold: 0.75,
+  },
   shoot: {     // draw and loose (the bow is in the left hand)
     wind(P) { arm(P, 'L', 86, 14, 0, 6); arm(P, 'R', 84, 6, 50, 126); add(P, 'chest', -2, 0, 40); add(P, 'spine', 0, 0, 14); add(P, 'head', 0, 0, -44); add(P, 'thigh_L', 0, 8); },
     strike(P) { arm(P, 'L', 88, 14, 0, 2); arm(P, 'R', 70, 40, 20, 150); add(P, 'chest', -6, 0, 50); add(P, 'spine', 0, 0, 14); add(P, 'head', -4, 0, -52); P[DY] += 0.03; },
@@ -432,6 +452,7 @@ const ABILITY = {
   lead_by_example: 'slam', write_up: 'stamp', chant_pep_talk: 'wave', pep_rally: 'scatter', chant_safety_first: 'ward', mandatory_meeting: 'objection',
   // shoplifter
   backstab: 'stab', five_finger_discount: 'snatch', sucker_punch: 'uppercut', expired_goods: 'toss', dodge_the_clerk: 'dodge', lost_in_the_crowd: 'vanish',
+  express_jab: 'quickjab', reverse_shoplifting: 'plantgoods', just_looking: 'browse', cut_in_line: 'queuejump',
   // stocker
   case_throw: 'heave', wet_floor: 'toss', back_stock: 'squeeze', crate_turret: 'plant', pallet_drop: 'slam', restock: 'scatter',
   // hexer
@@ -1387,7 +1408,7 @@ export function events(fx, objOf) {
   while (i > 0 && fx[i - 1].t > seenT) i--;
   for (; i < fx.length; i++) {
     const ev = fx[i];
-    if (ev.type === 'use') objOf(ev.id)?.userData.char?.onUse(ev.ability);
+    if (ev.type === 'use') objOf(ev.id)?.userData.char?.onUse(ev.look || ev.ability);
     else if (ev.type === 'cast') objOf(ev.id)?.userData.char?.onCast(ev.ability);
     else if (ev.type === 'dmg' && ev.direct !== false && ev.amount > 0) {
       const o = objOf(ev.id), c = o?.userData.char;

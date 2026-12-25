@@ -349,7 +349,7 @@ export function cast(w, e, abilityId, targetId) {
 }
 export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not enough ', cc: 'You can\'t do that right now', silenced: 'Silenced',
   behind: 'Move behind the target to use Backstab.',
-  lockout: 'Locked out', rooted: 'Rooted', 'needs stealth': 'Needs stealth', 'in combat': 'Only out of combat', 'no pet': 'No pet', 'pet out': 'Pet already out',
+  lockout: 'Locked out', rooted: 'Rooted', 'needs stealth': 'Needs stealth', once: 'Once per stealth. Hide again first.', 'in combat': 'Only out of combat', hunted: 'Something is after you', 'no pet': 'No pet', 'pet out': 'Pet already out',
   'bad target': 'Invalid target', 'not visible': 'Can\'t see the target', range: 'Out of range', 'too close': 'Too close', casting: null, unknown: null, 'not learned': 'Not learned yet' };
 
 // ------------------------------------------------------------------ AI
@@ -571,7 +571,8 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {
     a.thinkT = 0.3 + w.rng() * 0.3;
     const allies = nearby(w, a.x, a.z, 30).filter(o => o.alive && o.team === a.team && !o.isPet && dist(o, a) < 30);
     const hurt = allies.sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
-    for (const ab of a.abilities) {
+    for (const base of a.abilities) {
+      const ab = C.findAbility(a, base.id);         // the version it has right now, hidden or in the open
       if (ab.stealth || ab.leapBack || ab.resurrect || ab.target === 'deadAlly' || ab.requires === 'outOfCombat') continue;
       let tid = null;
       if (ab.rope) { if (!tgt || dist(tgt, a) > 12) continue; }                    // Guest List: with something coming at us
@@ -652,7 +653,7 @@ export function stepWorld(w, dt) {
       case 'guard': w.fx.push({ type: 'text', id: ev.tgt, text: 'GUARDED', ...p }); break;
       case 'castStart': w.fx.push({ type: 'cast', id: ev.src, ability: ev.ability, ...p }); break;
       case 'castCancel': if (ev.why === 'interrupt' || ev.why === 'stun' || ev.why === 'mez' || ev.why === 'silence') w.fx.push({ type: 'text', id: ev.src, text: 'INTERRUPTED', ...p }); break;
-      case 'use': if (s) s.swing = Math.max(s.swing, 0.35); w.fx.push({ type: 'use', id: ev.src, tgt: ev.tgt, ability: ev.ability, flight: ev.flight, ...p }); break;
+      case 'use': if (s) s.swing = Math.max(s.swing, 0.35); w.fx.push({ type: 'use', id: ev.src, tgt: ev.tgt, ability: ev.ability, ...(ev.look ? { look: ev.look } : {}), flight: ev.flight, ...p }); break;
       // view-only events for js/vfx.js (no text of their own)
       case 'summon': w.fx.push({ type: 'summon', id: ev.pet, src: ev.src, ...p }); break;
       case 'petSkill': w.fx.push({ type: 'text', id: ev.src, text: ev.name.toUpperCase(), ...p }); break;

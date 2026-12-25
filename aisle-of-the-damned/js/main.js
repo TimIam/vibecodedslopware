@@ -30,11 +30,11 @@ import { lakeRadius } from './water.js';
 import { resolvePin } from './questnav.js';
 import { attachAutoRun, pickFor, turnToward } from './autorun.js';   // a click on the quest arrow runs there
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
-import { COMBAT } from './classes.js';
+import { COMBAT, otherVersion } from './classes.js';
 import { localChart } from './ui-local-map.js';
 import { caveMap } from './ui-cave-map.js';
 import { init as initPvP } from './pvp.js';
-import { fieldBar, hasSight, AMBUSH } from './field-kits.js';
+import { fieldBar, hasSight, sneakMove } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
 import * as UI from './ui.js';
 import * as Env from './scenery.js';
@@ -603,7 +603,7 @@ function buildTitle() {
 function showPick() {
   const c = pick.cls && G.classes[pick.cls], r = W.RACE[pick.race];
   $('#pick-detail').innerHTML = c
-    ? `<div class="pd-top"><b>${esc(r?.name || '')} ${esc(c.name)}</b><span class="pd-meta">${esc(c.armorType || '')} · ${esc(c.resource || '')}</span></div><p>${esc(c.desc || '')}</p><div class="pd-abil">${(c.abilities || []).map(a => `<span title="${esc(a.name)} (level ${a.unlock}): ${esc(a.description || '')}">${UI.abilityIcon(a, pick.cls)}</span>`).join('')}<em>six skills by level 20</em></div>`
+    ? `<div class="pd-top"><b>${esc(r?.name || '')} ${esc(c.name)}</b><span class="pd-meta">${esc(c.armorType || '')} · ${esc(c.resource || '')}</span></div><p>${esc(c.desc || '')}</p><div class="pd-abil">${(c.abilities || []).map(a => `<span title="${esc(a.name)} (level ${a.unlock}): ${esc(a.description || '')}${a.stealthed ? esc(' ' + otherVersion(a)) : ''}">${UI.abilityIcon(a, pick.cls)}</span>`).join('')}<em>six skills by level 20</em></div>`
     : `<div class="pd-top"><b>${esc(r?.name || '')}</b><span class="pd-meta">${esc(W.REGIONS.find(x => x.id === r?.region)?.name || '')}</span></div><p>${esc(r?.lore || '')}</p><div class="pd-abil"><em>Pick a class to see its skills.</em></div>`;
   if (c && pick.ruleset === 'pvp' && Net.isOnline()) {
     $('#pick-detail .pd-abil').innerHTML = fieldBar(pick.cls).map(m => `<span title="${esc(m.title + ' · ' + moveStats(m) + ' — ' + moveHint(m))}">${moveIcon(pick.cls, m)}</span>`).join('') + '<em>Field PvP skills · available immediately</em>';
@@ -711,17 +711,22 @@ nearby.onclick = ev => {
   else G.say(`Move within ${G.pvp.range} m of the player outside town.`, 'warn');
 };
 function abilityLines(a) {
-  if (a.rearOnly && G.pvp?.aim) return [
-    { text: 'Backstab · PvP', color: '#ffd36b' }, { text: moveHint(AMBUSH), cls: 'desc' },
-    { row: ['Range', AMBUSH.range + ' m'] }, { row: ['Cooldown', AMBUSH.cd + 's'] },
+  const m = G.pvp?.aim && sneakMove(a.id);
+  if (m) return [
+    { text: m.title + ' · PvP', color: '#ffd36b' }, { text: moveHint(m), cls: 'desc' },
+    { row: ['Range', m.range + ' m'] }, { row: ['Cooldown', m.cd + 's'] },
   ];
+  const other = otherVersion(a);
   const ccTxt = a.cc ? `${a.cc.kind}: ${a.cc.duration}s on players, ${a.cc.duration * F.CC_PVE_MULT}s on monsters` : '';
-  return [{ text: a.name, color: '#ffd36b' }, { text: `${a.type}${a.cast ? ` · ${a.cast}s cast` : ' · instant'}`, color: '#ccc' }, { text: a.description || '', cls: 'desc' }, ccTxt && { text: ccTxt, cls: 'gold' }, { rule: true },
+  return [{ text: a.name, color: '#ffd36b' }, { text: `${a.type}${a.cast ? ` · ${a.cast}s cast` : ' · instant'}`, color: '#ccc' }, { text: a.description || '', cls: 'desc' }, ccTxt && { text: ccTxt, cls: 'gold' }, other && { text: other, color: a.open ? '#ffcf8a' : '#c3a6ff' }, { rule: true },
     { row: ['Cost', `${a.cost || 0} ${G.hero?.resName || ''}`.trim()] }, { row: ['Cooldown', `${a.cooldown || 0}s`] }, { row: ['Learned at', `level ${a.unlock}`], cls: 'dim' }].filter(Boolean);
 }
 function paintSkill(s, a, i) {
   s.innerHTML = `<span class="k">${esc(UI.Keys.label('skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`;
   s.dataset.skill = a.name;
+  if (s.dataset.kind) s.classList.remove(s.dataset.kind);
+  s.classList.add(s.dataset.kind = 'kind-' + abilityKind(a));
+  s.classList.toggle('from-stealth', !!a.open);
   s.setAttribute('aria-label', a.name + '. ' + a.description);
   s.onmouseenter = ev => {
     s.hoverEvent = ev;
@@ -732,7 +737,7 @@ function paintSkill(s, a, i) {
 function buildSkillbar() {
   const bar = $('#skillbar'); bar.innerHTML = '';
   G.abilityList().forEach((a, i) => {
-    const s = el('div', 'slot kind-' + abilityKind(a));
+    const s = el('div', 'slot');
     paintSkill(s, a, i);
     s.dataset.lv = 'Lv ' + a.unlock;
     s.onclick = () => G.cast(i);
@@ -781,14 +786,14 @@ function renderHud(force) {
   G.abilityList().forEach((a, i) => {
     const s = slots[i]; if (!s) return;
     if (s.dataset.skill !== a.name) paintSkill(s, a, i);
-    const peer = a.rearOnly && G.pvp?.aim;
+    const peer = G.pvp?.aim, move = peer && sneakMove(a.id);
     s.classList.toggle('rear-ready', !!a.rearOnly && (peer ? !G.pvp.backstabIssue(peer) : F.C.canUse(w, h, a.id, G.target?.id).ok));
-    const locked = c.level < a.unlock;
+    const locked = c.level < a.unlock && !move;
     s.classList.toggle('locked', locked);
-    const cd = locked ? 0 : G.pvp?.canHide && a.stealth && !a.vanish ? G.pvp.cooldown : peer ? G.pvp.strikeCooldown : F.cooldownLeft(w, h, a.id);
-    s.querySelector('.cd').style.setProperty('--p', locked ? '0' : Math.min(1, cd / Math.max(0.01, peer ? AMBUSH.cd : a.cooldown || 1)).toFixed(3));
+    const cd = locked ? 0 : G.pvp?.canHide && a.stealth && !a.vanish ? G.pvp.cooldown : move ? G.pvp.moveCooldown(a.id) : F.cooldownLeft(w, h, a.id);
+    s.querySelector('.cd').style.setProperty('--p', locked ? '0' : Math.min(1, cd / Math.max(0.01, move ? move.cd : a.cooldown || 1)).toFixed(3));
     s.querySelector('.cdn').textContent = cd > 0.5 && !locked ? Math.ceil(cd) : '';
-    s.classList.toggle('oom', !peer && !locked && h.res.cur < (a.cost || 0));
+    s.classList.toggle('oom', !move && !locked && (h.res.cur < (a.cost || 0) || !!(a.oncePerStealth && h.sneaked?.[a.id]) || !!(a.stealth && !a.vanish && !h.stealthed && G.noHiding())));
   });
   UI.Pet.sync();
   // cast bar
@@ -894,7 +899,7 @@ function combatInfo(w,h) {
     const enemy = G.target?.kind === 'monster' && G.target.alive;
     if (h.stealthed && h.classId === 'shoplifter') {
       const peer = G.pvp?.aim, t = peer || G.target, key = UI.Keys.label('skill1');
-      const reason = peer ? G.pvp.backstabIssue(peer) : F.C.canUse(w, h, F.C.BACKSTAB.id, t?.id).reason;
+      const reason = peer ? G.pvp.backstabIssue(peer) : F.C.canUse(w, h, 'backstab', t?.id).reason;
       if (G.pvp?.hidden) lines.push(`Hidden · ${G.pvp.remaining}s${peer ? ' · ' + peer.name : ''}`);
       lines.push(`[${key}] Backstab · ${!reason ? 'Ready' : reason === 'range' ? 'Move within 3 m' : reason === 'cover' ? 'Move around cover' :
         reason === 'behind' ? 'Move behind the target' : reason === 'bad target' ? 'Select an enemy' :

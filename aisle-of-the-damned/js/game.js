@@ -24,7 +24,8 @@ import * as Q from './quests.js';
 import * as Z from './zone.js';
 import * as Craft from './crafting.js';
 import { createTwoRocks, stepTwoRocks, noteEvents, grubbOf, repossessors, encounterStatus } from './grubb.js';
-import { CLASSES, SOLO_CHIME } from './classes.js';
+import { CLASSES, SOLO_CHIME, hiddenVersion } from './classes.js';
+import { sneakMove } from './field-kits.js';
 import { RESPAWN, canRespawn } from './camps.js';
 import { explore } from './exploration.js';
 import { LEGENDARIES } from './story.js';
@@ -1897,6 +1898,17 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
 
+  // Working in the open: every gather that starts ends stealth, whoever hides and whatever is gathered. A new kind of node
+  // goes through G.gather and gets this for free; a new way to gather is one more name in the list. A refusal starts nothing.
+  for (const work of ['gather', 'pickMushroom', 'skin', 'castLine']) {
+    const start = G[work];
+    G[work] = (...a) => { const r = start(...a); if (r?.ok) { G.hero.stealthed = false; G.pvp?.reveal(); } return r; };
+  }
+  // both hands taken: a line is out, a skill is being cast or the Two Rocks are being worked, so nobody slips into stealth
+  G.handsFull = () => !!(G.fishing || G.channel || G.hero?.casting);
+  G.hunted = () => !!G.hero && C.hunted(G.world, G.hero);      // a monster is after you: no hiding from it but by a vanish
+  G.noHiding = () => (G.pvp?.canHide ? G.hunted() : !!C.noHiding(G.world, G.hero));      // PvP Stealth has the server's rules: before or in a fight, on a long cooldown
+
   // ---------- interact ----------
   G.interactables = () => {
     const out = [];
@@ -2238,11 +2250,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // ---------- combat input ----------
   const soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME];
   G.canChime = () => G.char.cls === 'greeter' && G.mode === 'field' && !G.party.some(p => !p.me && !p.real) && !G.pvp?.active;
-  const hiddenKit = [C.BACKSTAB, ...CLASSES.shoplifter.abilities.slice(1)];
+  const hiddenKit = CLASSES.shoplifter.abilities.map(hiddenVersion);       // every skill in its stealth version (classes.js)
   const fieldKit = [...CLASSES.shoplifter.abilities];
   fieldKit[1] = { ...fieldKit[1], name: 'PvP Stealth', unlock: 1, cooldown: 20,
-    description: 'Hide from players for 5s. Garrote becomes Backstab. Strike from behind within 3 m to open PvP for 24 damage. Attacking reveals you.' };
-  const hiddenFieldKit = [C.BACKSTAB, ...fieldKit.slice(1)];
+    description: 'Hide from players for 5s, 20% slower, unless a monster is after you. Your other skills change into their stealth versions. Strike from behind within 3 m to open PvP for 24 damage. Attacking or gathering reveals you.' };
+  const hiddenFieldKit = fieldKit.map(hiddenVersion);
   G.abilityList = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
     G.char.cls === 'shoplifter' && G.hero?.stealthed ? hiddenKit :
     G.canChime() ? soloGreeter : CLASSES[G.char.cls].abilities;
@@ -2252,9 +2264,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!h?.alive) return { ok: false };
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
+    if (G.pvp?.aim && sneakMove(ab.id)) return { ok: G.pvp.attack(G.pvp.aim, ab.id) };      // hidden, with a player in reach: this key opens PvP, at any level
     if (ab.unlock > G.char.level) { if (!quiet) refuse(`${ab.name} is learned at level ${ab.unlock}.`); return { ok: false, reason: 'locked' }; }
+    if (ab.stealth && G.handsFull()) return { ok: false, reason: 'casting' };
     if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
-    if (ab.rearOnly && G.pvp?.aim) return { ok: G.pvp.attack(G.pvp.aim) };
     let tgt = G.target && G.target.alive ? G.target : null;
     if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(ab === SOLO_CHIME ? ab.range : 16); if (tgt) G.target = tgt; }
     if (ab === SOLO_CHIME && tgt?.kind !== 'monster') {
@@ -2263,6 +2276,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }
     const { clearLine } = G.world.canStand || {};
     const x = h.x, z = h.z;
+    if (clearLine && ab.slip && tgt && F.dist(h, tgt) <= ab.range) {
+      const spot = C.slipSpot(tgt, ab.slip);
+      if (!clearLine(x, z, spot.x, spot.y)) {
+        if (!quiet) refuse('No way through to the spot behind that target.');
+        return { ok: false, reason: 'blocked' };
+      }
+    }
     if (clearLine && ab.dash && tgt && F.dist(h, tgt) <= ab.range) {
       const k = Math.max(0, 1 - 1.5 / F.dist(h, tgt));
       if (!clearLine(x, z, x + (tgt.x - x) * k, z + (tgt.z - z) * k)) {
@@ -2274,7 +2294,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // Vanish still cleanses PvE effects and spends its own cooldown. Only a
     // server-approved cloak can also hide the character from other players.
     if (r.ok && ab.vanish && G.pvp?.canHide && !G.pvp.hidden) G.pvp.hide();
-    if (r.ok && clearLine && (ab.dash || ab.leapBack)) {
+    if (r.ok && clearLine && (ab.dash || ab.leapBack || ab.slip)) {
       // PvE leaps are instantaneous. Stop at the first wall, even if the
       // intended landing point beyond that wall is clear.
       if (!clearLine(x, z, h.x, h.z)) {
@@ -2290,14 +2310,15 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.fieldStep?.(h, h.x, h.z, ab.id);
       G.haz?.dashed(h, x, z, ab);
     }
-    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, rearOnly: ab.rearOnly }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
+    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, ab }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) {
       const msg = F.REASONS[r.reason];
       if (r.reason === 'resource' && h.res.type === 'rage')
         refuse(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`);
       else if (msg) refuse(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg);
     }
-    if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
+    if (r.ok && ab.quiet && tgt && G.target === tgt && h.autoTarget !== tgt.id) G.looking = tgt;      // nothing has started: pets and party stay out of it
+    else if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
     if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.', x, z); }      // only a skill that went off
     return r;
   };
@@ -2447,8 +2468,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
           } else if (d <= (G.moveTo.range ?? 0.15)) {
             G.moveTo = null;
             if (G.pending?.cast != null) {
-              const { cast, rearOnly } = G.pending; G.pending = null;
-              if (!rearOnly || h.stealthed) G.cast(cast);
+              const { cast, ab } = G.pending; G.pending = null;
+              if (!ab || ab === G.abilityList()[cast]) G.cast(cast);      // stealth came or went on the way: that key is another skill now
             }
             else if (G.pending?.interact) { const id = G.pending.interact; G.pending = null; G.interact(id); return; }
             else if (G.pending?.pickup) { G.pickup(G.pending.pickup); G.pending = null; }

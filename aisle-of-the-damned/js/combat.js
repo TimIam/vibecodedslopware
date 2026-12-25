@@ -10,7 +10,7 @@
 //
 // Fighters are plain objects. Players and monsters share the shape; `isMonster` makes CC on
 // them last CC_RULES.pveMultiplier times longer. Pets are fighters with ownerId.
-import { CLASSES, CC_RULES, COMBAT, ARMOR, MAX_LEVEL } from './classes.js';
+import { CLASSES, CC_RULES, COMBAT, ARMOR, MAX_LEVEL, versionFor } from './classes.js';
 import { rng as makeRng } from './rng.js';
 import { STATUS_SPEED, flightTime } from './projectiles.js';
 
@@ -213,6 +213,16 @@ function roll(w, amount, canCrit) {
 
 function touchCombat(w, ...es) { for (const e of es) if (e) e.lastCombatAt = w.t; }
 
+// Who fights whom, for those who would hide afterwards (noHiding). A pet's fight is its owner's.
+function noteFight(w, src, tgt) {
+  if (src === tgt) return;
+  const a = src.isPet ? byId(w, src.ownerId) : src, b = tgt.isPet ? byId(w, tgt.ownerId) : tgt;
+  if (!a || !b || a === b) return;
+  if (b.isMonster) { b.hitBy = a.id; b.hitAt = w.t; a.mobFight = true; }
+  else if (a.isMonster) b.mobFight = true;
+  else a.pvpAt = b.pvpAt = w.t;
+}
+
 /**
  * Deal damage. opts: { school, direct (can interrupt/crit/be dodged), ability, fixed }. Returns damage dealt.
  * fixed: the amount is final (a potion flask, a poison, a legendary's burst): no power, roll, armor or resist;
@@ -224,7 +234,9 @@ export function dealDamage(w, src, tgt, amount, opts = {}) {
   const school = opts.school || 'physical';
   const sm = modsOf(w, src), tm = modsOf(w, tgt);
   touchCombat(w, src, tgt);
-  tgt.stealthed = false;
+  noteFight(w, src, tgt);
+  // the last ticks of a poison whose maker is dead, gone or on its way home hurt, but they give nobody away
+  if (opts.direct || (src !== tgt && !(src.isMonster && (!src.alive || src.evading)))) tgt.stealthed = false;
   if (opts.fixed) {
     const fv = amount * tm.damageTaken;
     if (fv <= 0) return 0;
@@ -336,15 +348,8 @@ function kill(w, f, by) {
 
 const isSpell = ab => ab.spell ?? ((ab.cast || 0) > 0 || ab.school === 'magic');
 
-// A single key, energy cost and cooldown. The saved ID predates the Garrote name.
-const garrote = CLASSES.shoplifter.abilities[0];
-export const BACKSTAB = { ...garrote, icon: 'backstab', name: 'Backstab', requires: 'stealth', rearOnly: true,
-  damage: garrote.damage * 1.5, bonusVsCC: 1,
-  description: 'Strike from behind within 3 m for 50% more damage than Garrote. Reveals you. Shares Garrote’s cooldown.' };
-export function findAbility(f, id) {
-  const ab = f.abilities.find(a => a.id === id) || null;
-  return ab && f.stealthed && f.classId === 'shoplifter' && id === garrote.id ? BACKSTAB : ab;
-}
+/** f's skill by id, in the version it has right now: hidden or in the open (classes.js `stealthed`). */
+export const findAbility = (f, id) => versionFor(f, f.abilities.find(a => a.id === id) || null);
 // face = 0 looks down +z (combat's y). The rear arc spans 60 degrees either side of directly behind.
 export function behind(attacker, target) {
   const dx = attacker.x - target.x, dz = (attacker.z ?? attacker.y) - (target.z ?? target.y), d = Math.hypot(dx, dz);
@@ -357,10 +362,48 @@ export function canSee(f, tgt) {
   if (!tgt || !tgt.alive) return false;
   if (!tgt.stealthed || tgt.team === f.team) return true;
   if (tgt.classId === 'shoplifter' && behind(tgt, f)) return false;
-  return dist(f, tgt) <= COMBAT.stealthDetect;
+  let r = COMBAT.stealthDetect;
+  for (const a of tgt.auras) if (a.mods.detect) r *= a.mods.detect;
+  return dist(f, tgt) <= r;
 }
 
 export function cooldownLeft(w, f, id) { return Math.max(0, (f.cooldowns[id] || 0) - w.t); }
+
+/** The spot `gap` meters behind target, where a slip lands. */
+export function slipSpot(target, gap) {
+  const face = target.face || 0;
+  return { x: target.x - Math.sin(face) * gap, y: target.y - Math.cos(face) * gap };
+}
+
+/** Is a living monster after f: f is its target, or a taunt binds it to f? One walking home, or after f's pet or a friend, is not. */
+export function hunted(w, f) {
+  for (const e of w.entities) if (e.isMonster && e.alive && !e.evading && isEnemy(e, f) && (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id))) return true;
+  return false;
+}
+
+// Is a living monster still fighting f, f's pet or a friend at f's side? One that f hit a moment ago is, though it may
+// not have turned round yet (another player's game may be running it). One that died, went home or lost them is not.
+const JUST_HIT = 1.2, BESIDE = 40;
+export function mobFight(w, f) {
+  for (const e of w.entities) {
+    if (!e.isMonster || !e.alive || e.evading || !isEnemy(e, f)) continue;
+    if (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id) || (e.hitBy === f.id && w.t - e.hitAt < JUST_HIT)) return true;
+    const o = e.autoTarget == null ? null : byId(w, e.autoTarget);
+    if (o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && (o.ownerId === f.id || dist(o, f) < BESIDE)) return true;
+  }
+  return false;
+}
+
+/**
+ * Why f cannot slip into stealth now ('hunted' | 'in combat'), or null. Against monsters a fight is over the moment none
+ * of them is in it any more; against players COMBAT.outOfCombat seconds after the last blow, or people would hide mid-duel.
+ */
+export function noHiding(w, f) {
+  if (hunted(w, f)) return 'hunted';
+  if (w.t - (f.pvpAt ?? -999) < COMBAT.outOfCombat) return 'in combat';
+  return w.t - f.lastCombatAt < COMBAT.outOfCombat && mobFight(w, f) ? 'in combat' : null;
+}
+const hideSkill = f => { for (const a of f.abilities) if (a.stealth && !a.vanish) return a; return null; };
 
 /** Check whether f could use ability id on targetId right now. Returns { ok, reason, target }. */
 export function canUse(w, f, id, targetId) {
@@ -374,9 +417,13 @@ export function canUse(w, f, id, targetId) {
   if (isHardCC(w, f) && !ab.usableWhileCC) return { ok: false, reason: 'cc' };
   if (hasCC(w, f, 'silence') && isSpell(ab) && !ab.usableWhileCC) return { ok: false, reason: 'silenced' };
   if ((ab.cast || 0) > 0 && f.lockoutUntil > w.t) return { ok: false, reason: 'lockout' };
-  if (ab.dash && hasCC(w, f, 'root')) return { ok: false, reason: 'rooted' };
+  if ((ab.dash || ab.slip) && hasCC(w, f, 'root')) return { ok: false, reason: 'rooted' };
   if (ab.requires === 'stealth' && !f.stealthed) return { ok: false, reason: 'needs stealth' };
-  if (ab.requires === 'outOfCombat' && w.t - f.lastCombatAt < COMBAT.outOfCombat) return { ok: false, reason: 'in combat' };
+  if (ab.oncePerStealth && f.sneaked?.[id]) return { ok: false, reason: 'once' };
+  if (ab.requires === 'outOfCombat') {
+    const why = ab.stealth ? noHiding(w, f) : w.t - f.lastCombatAt < COMBAT.outOfCombat ? 'in combat' : null;
+    if (why) return { ok: false, reason: why };
+  }
   const pet = f.petId ? byId(w, f.petId) : null;
   if (ab.requires === 'pet' && !(pet && pet.alive)) return { ok: false, reason: 'no pet' };
   if (ab.requires === 'noPet' && pet && pet.alive) return { ok: false, reason: 'pet out' };
@@ -419,7 +466,7 @@ export function useAbility(w, f, id, targetId) {
   if ((ab.cast || 0) > 0) {
     f.casting = { ab, targetId: target ? target.id : null, endsAt: w.t + ab.cast };
     f.move = null;
-    if (!ab.stealth) f.stealthed = false;
+    if (!ab.stealth && !ab.quiet) f.stealthed = false;
     emit(w, 'castStart', { src: f.id, ability: ab.id });
   } else {
     f.cooldowns[ab.id] = w.t + (ab.cooldownPvp && pvpNow(w, f) ? ab.cooldownPvp : ab.cooldown || 0);
@@ -435,10 +482,11 @@ export function cancelCast(w, f, why) {
 }
 
 function resolve(w, f, ab, tgt) {
-  if (!ab.stealth) f.stealthed = false;
+  if (!ab.stealth && !ab.quiet) f.stealthed = false;
+  if (ab.oncePerStealth) (f.sneaked ||= {})[ab.id] = true;
   const speed = ab.target === 'enemy' && tgt && STATUS_SPEED[ab.id];
   const flight = speed ? flightTime(dist(f, tgt), speed) : 0;
-  emit(w, 'use', { src: f.id, ability: ab.id, tgt: tgt && tgt.id, flight });
+  emit(w, 'use', { src: f.id, ability: ab.id, tgt: tgt && tgt.id, flight, ...(ab.look ? { look: ab.look } : {}) });
   if (flight) {
     // Pay once at launch. Damage, avoidance, immunity and DR resolve together on
     // arrival. A moving target stays locked, a removed or friendly target does not.
@@ -456,6 +504,7 @@ function deliver(w, f, ab, tgt) {
     const d = dist(f, tgt);
     if (d > 1.5) { const k = (d - 1.5) / d, nx = f.x + (tgt.x - f.x) * k, ny = f.y + (tgt.y - f.y) * k; if (!barrierStep(w, f, nx, ny).blocked) { f.x = nx; f.y = ny; } }
   }
+  if (ab.slip && tgt) { const p = slipSpot(tgt, ab.slip); if (!barrierStep(w, f, p.x, p.y).blocked) { f.x = p.x; f.y = p.y; clampArena(w, f); } }
   if (ab.rope) plantRope(w, f, ab.rope);
   if (ab.resetCooldown) { if (tgt?.puppet) away(w, 'cooldown', f, tgt); else overrideCooldown(w, f, tgt || f); }
   const wb = f.powers?.welcomeBack;    // The Door Chime: a song opens the window (when the long cooldown is ready)
@@ -473,6 +522,7 @@ function deliver(w, f, ab, tgt) {
     if (ab.ccImmune) addAura(w, who, f, { key: 'cc_immune', duration: ab.ccImmune, mods: { ccImmune: true } });
   }
   if (ab.stealth) {
+    if (!f.stealthed) f.sneaked = null;
     f.stealthed = true;
     if (ab.vanish) {
       lose(w, f);
@@ -503,11 +553,12 @@ function deliver(w, f, ab, tgt) {
       if (w.avoided) { w.avoided = false; continue; } // dodged or guarded: no rider effects
     }
     if (ab.heal && ab.radius) heal(w, f, t, ab.heal, { ability: ab.id });
+    const rot = ab.dot && ab.debuff?.key === ab.id;       // a poison and its weakness under one name are one aura
     if (ab.dot && t.alive) {
-      addAura(w, t, f, { key: ab.id, duration: ab.dot.duration },
-        { dot: { damage: ab.dot.damage, interval: ab.dot.interval || 1, school: ab.school || 'physical' }, nextTick: w.t + (ab.dot.interval || 1), harmful: true });
+      addAura(w, t, f, { key: ab.id, duration: ab.dot.duration, mods: rot ? ab.debuff.mods : undefined },
+        { dot: { damage: ab.dot.damage, interval: ab.dot.interval || 1, school: ab.school || 'physical' }, nextTick: w.t + (ab.dot.interval || 1), harmful: true, ...(ab.open ? { name: ab.name } : {}) });
     }
-    if (ab.debuff && t.alive) addAura(w, t, f, ab.debuff, { harmful: true });
+    if (ab.debuff && !rot && t.alive) addAura(w, t, f, ab.debuff, { harmful: true });
     if (ab.interrupt && t.alive) {
       if (t.casting) cancelCast(w, t, 'interrupt');
       const dz = f.powers?.discrepancy;    // The Great Ledger (Abridged): the school stays locked longer
@@ -516,7 +567,7 @@ function deliver(w, f, ab, tgt) {
       if (t.puppet) away(w, 'interrupt', f, t, { lock });
     }
     if (ab.cc && t.alive) applyCC(w, f, t, ab.cc);
-    if (ab.requires === 'stealth' && f.powers?.lift && t.alive) liftBuff(w, f, t);
+    if (ab.requires === 'stealth' && !ab.quiet && f.powers?.lift && t.alive) liftBuff(w, f, t);
     const tg = f.powers?.tag;            // Tagwell's Price Gun: the named skill lands twice on a tagged monster
     if (tg?.doubleHit && ab.id === tg.doubleHit.ability && ab.damage && t.alive && t.isMonster && t.auras.some(a => a.key === 'tagged' && a.src === f.id)) {
       dealDamage(w, f, t, ab.damage * tg.doubleHit.share, { school: ab.school, direct: true, ability: ab.id });
@@ -633,7 +684,13 @@ export function step(w, dt) {
       }
     }
     if (!f.alive) continue;
-    f.auras = f.auras.filter(a => a.until > t);
+    f.auras = f.auras.filter(a => a.until > t && !(a.mods.whileHidden && !f.stealthed));
+    if (f.sneaked && !f.stealthed) f.sneaked = null;
+    if (f.mobFight && !mobFight(w, f)) {      // the last of them is dead, gone or lost: ready to hide again at once
+      f.mobFight = false;
+      const hide = hideSkill(f);
+      if (hide && w.t - (f.pvpAt ?? -999) >= COMBAT.outOfCombat) delete f.cooldowns[hide.id];
+    }
     if (f.powers) stepPowers(w, f);
     const m = modsOf(w, f);
     // Regen.

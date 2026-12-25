@@ -700,12 +700,12 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   }
   function onUse(ev) {
     const src = ent(ev.id); if (!src) return;
-    const ab = findAb(src, ev.ability), st = styleOf(ev.ability, ab), tgt = ev.tgt != null ? ent(ev.tgt) : null; rel = relOf(src, tgt);
+    const look = ev.look || ev.ability, ab = findAb(src, ev.ability), st = styleOf(look, ab), tgt = ev.tgt != null ? ent(ev.tgt) : null; rel = relOf(src, tgt);
     if (!nearHero(src.x, src.z, 55)) { noteUse(ev.id, ev.t, ev.ability, 0); return; }
     const R = recs.get(src.id), sx = src.x, sz = src.z, sy = chestY(src), c = st.c, cls = !!(src.classId || src.cls);
     let delay = 0, dx = 0, dz = 0, dist = 0;
     if (tgt && tgt !== src) { dist = Math.hypot(tgt.x - sx, tgt.z - sz) || 1; dx = (tgt.x - sx) / dist; dz = (tgt.z - sz) / dist; }
-    const own = tgt && tgt !== src ? SK.useT[ev.ability] || (ab && ab.target !== 'enemy' ? SK.useS[ev.ability] : null) : SK.useS[ev.ability];
+    const own = tgt && tgt !== src ? SK.useT[look] || (ab && ab.target !== 'enemy' ? SK.useS[look] : null) : SK.useS[look];
     if (own) { delay = own(useCtx(src, tgt, ab, st)) || 0; if (st.shake && cls) shake(st.shake * 0.7, sx, sz); }
     else switch (st.k) {
       case 'slash': case 'stab': case 'claw': case 'blunt':

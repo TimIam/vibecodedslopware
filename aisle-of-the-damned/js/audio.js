@@ -65,7 +65,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   function onUse(ev) {
     const e = ent(ev.id); if (!e) return;
     stopCast(ev.id);
-    const st = styleOf(e, ev.ability), o = at(e, e === G.hero ? 1 : 0.8);
+    const st = styleOf(e, ev.look || ev.ability), o = at(e, e === G.hero ? 1 : 0.8);
+    if (st.snd) { for (const [cue, gain, rate] of st.snd) play(cue, { ...o, gain: o.gain * gain, rate }); return; }
     switch (st.k) {
       case 'slash': play(st.big >= 1.3 ? 'swing_heavy' : 'swing_med', o); break;
       case 'stab': play('swing_light', o); break;

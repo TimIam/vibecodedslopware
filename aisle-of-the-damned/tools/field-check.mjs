@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { KITS, hasSight } from '../js/field-kits.js';
+import { KITS, SNEAK, hasSight } from '../js/field-kits.js';
 import { buildZone } from '../js/zone.js';
 
 const { PGlite } = await import(process.env.AOTD_PGLITE
@@ -46,7 +46,10 @@ try {
   for (const file of fs.readdirSync(dir).filter(f => /^\d+_aotd_.*\.sql$/.test(f)).sort())
     await db.exec(fs.readFileSync(path.join(dir, file), 'utf8'));
   const moves = (await db.query('select * from aotd.field_moves')).rows;
-  assert.equal(moves.length, 40);
+  assert.equal(moves.length, 40 + SNEAK.length);
+  for (const m of SNEAK) assert.deepEqual({ ...moves.find(x => x.action === m.action), duration: m.seconds }, {
+    cls: 'shoplifter', action: m.action, damage: m.damage, reach: m.range, cd: m.cd, effect: m.effect,
+    power: m.power, duration: m.seconds, heal: m.heal });
   for (const [cls, kit] of Object.entries(KITS)) for (const m of kit) {
     const row = moves.find(x => x.cls === cls && x.action === m.id);
     assert.deepEqual({ ...row, duration: Number(row.duration) }, {
@@ -253,6 +256,36 @@ try {
   await place(0,20);
   assert.equal((await fight(0)).veil.ms,0);
   await deny(fight(0,'stealth'),'PT409');
+  // the stealth versions of the other two: same id, picked by the server, one cooldown
+  const apart = () => fixture('delete from aotd.field_pairs; update aotd.field_players set combat_at=null, hp=100');
+  for (const m of SNEAK) {
+    await scene('shoplifter');
+    await deny(fight(0,m.action,B),'PT400');                 // a version cannot be claimed
+    await apart();
+    await assert.rejects(fight(0,m.id,B),/attack again/);    // in the open it does not start a fight
+    await fight(0,'stealth');
+    await deny(fight(0,m.action,B),'PT400');
+    await pos(1,37);
+    await assert.rejects(fight(0,m.id,B),/within 4 m/);
+    await fixture("update aotd.field_motion set at_time=now()-interval '1 second'");
+    await pos(1,34);
+    const s = await fight(0,m.id,B);                          // from stealth it does, from any angle
+    assert.equal(s.last.action,m.action);
+    assert.equal(s.b.hp,100-m.damage);
+    const fx = s.b.effects.find(e => e.kind===m.effect);
+    assert.ok(fx.id===m.id && fx.power===m.power && fx.ms<=m.seconds*1000 && fx.ms>m.seconds*1000-500);
+    assert.equal(s.veil.ms>0,!!m.quiet);                      // only the poison leaves its user hidden
+    assert.ok(s.veil.cds[m.id]>0 && s.a.cooldowns[m.id]>0 && !(m.action in s.a.cooldowns));
+    if (m.quiet) {
+      const seen = await fight(1), foe = seen.a.id===A ? seen.a : seen.b;
+      assert.ok(foe.hidden_ms>0 && foe.x===null && seen.last.action===m.action);
+    }
+    await gcd();
+    await deny(fight(0,m.id,B),'PT429');                      // hidden or not, the other version waits as well
+    await fixture('update aotd.field_players set stealth_until=null');
+    await deny(fight(0,m.id,B),'PT429');
+  }
+  console.log('PASS both versions of Sucker Punch and Expired Goods: openers, reach, reveal, shared cooldown');
   console.log('PASS stealth visibility, class, front, side, distance, rear, opener, shared cooldown, expiry and town');
   await scene('shoplifter');
   await fight(0,'sucker_punch',B);

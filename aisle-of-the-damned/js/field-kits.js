@@ -2,7 +2,7 @@
 // numbers here are tuned for 100 HP and a 1 s global cooldown. PostgreSQL
 // resolves the action from its own copy. Run tools/field-balance.mjs --sql
 // to generate rows for a migration, and field-check.mjs to verify parity.
-import { CLASSES } from './classes.js';
+import { CLASSES, hiddenVersion } from './classes.js';
 
 // A shot uses the visible obstacle radius. Walkers additionally need room
 // for their body. PostgreSQL checks the same segment at cast time.
@@ -107,17 +107,33 @@ function summary({ id, damage, effect, power, seconds, heal }) {
 for (const [cls, moves] of Object.entries(KITS)) {
   const c = CLASSES[cls];
   for (const m of moves) {
-    m.title = (m.id === 'basic' ? c.basic : c.abilities.find(a => a.id === m.id)).name;
+    const a = m.id === 'basic' ? c.basic : c.abilities.find(a => a.id === m.id);
+    m.title = a.name;
+    if (a.look) m.look = a.look;
     m.note = summary(m);
   }
 }
 
 // Keep the Shoplifter's strike and cloak on the same keys before and during PvP.
-// The server treats Backstab as a conditional use of Garrote's cooldown.
-export const AMBUSH = { id: 'ambush', title: 'Backstab', cd: 6, range: 3, damage: 24, note: '24 · Behind' };
+// Every move but Stealth itself has two versions, as in PvE: same key, same id, same cooldown. The server picks the
+// version from its own record of who is hidden. `action` names the hidden one in its rows and in the fight's events.
+// quiet: does not reveal you.
+export const AMBUSH = { id: 'ambush', title: 'Backstab', hidden: 'backstab', cd: 6, range: 3, damage: 24, note: '24 · Behind' };
 export const STEALTH = { id: 'stealth', title: 'Stealth', cd: 20, range: 0, note: 'Hide for 5s' };
+export const SNEAK = [
+  { ...move('sucker_punch', 12, 4, 8, 'stun', 0, 2.2), action: 'sucker_punch_hidden' },
+  { ...move('expired_goods', 8, 4, 7, 'wound', 45, 6), action: 'expired_goods_hidden', quiet: true },
+];
+for (const m of SNEAK) {
+  const a = hiddenVersion(CLASSES.shoplifter.abilities.find(a => a.id === m.id));
+  Object.assign(m, { hidden: m.id, title: a.name, note: summary(m) }, a.look && { look: a.look });
+}
+/** The hidden PvP move behind a skill id: null for a skill that has none in the field kit. */
+export const sneakMove = id => id === 'backstab' ? AMBUSH : SNEAK.find(m => m.id === id) || null;
+/** A move by the name the server's events use. */
+export const moveOf = (cls, action) => action === 'ambush' ? AMBUSH : KITS[cls]?.find(m => m.id === action) || SNEAK.find(m => m.action === action);
 export function fieldBar(cls, hidden = false) {
   if (cls !== 'shoplifter') return KITS[cls];
   const [basic, garrote, stun, poison] = KITS.shoplifter;
-  return [hidden ? AMBUSH : garrote, STEALTH, stun, poison, basic];
+  return hidden ? [AMBUSH, STEALTH, ...SNEAK, basic] : [garrote, STEALTH, stun, poison, basic];
 }

@@ -149,7 +149,8 @@ export function attachTravel(G, { say, online = () => false, townSpawn = () => [
     if (T.summon) {
       if (h.stats.dmgTaken > T.summon.taken || G.inCombat()) return dismount('Something hits you and the trolley rolls away.');
       if (Math.hypot(h.x - T.summon.x, h.z - T.summon.z) > 0.3 && h.moving) { T.summon = null; return; }   // walking off cancels it quietly
-      if (G.time >= T.summon.until) { T.summon = null; T.riding = true; T.taken = h.stats.dmgTaken; T.heroRef = h; say(`You hop on the back of a ${MOUNT.name}. One wheel squeaks. (X again to get off.)`); }
+      if (G.time >= T.summon.until) { T.summon = null; T.riding = true; if (h.stealthed) { h.stealthed = false; G.pvp?.reveal(); }      // nobody sneaks on that wheel
+        T.taken = h.stats.dmgTaken; T.heroRef = h; say(`You hop on the back of a ${MOUNT.name}. One wheel squeaks. (X again to get off.)`); }
       return;
     }
     if (h !== T.heroRef) { T.heroRef = h; T.taken = h.stats.dmgTaken; }    // a new zone: a new hero, same trolley

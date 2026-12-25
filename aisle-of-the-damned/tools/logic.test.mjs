@@ -1578,6 +1578,37 @@ test('travel: trolley speed stays under the server walk limit; docks stamp, char
   assert.ok(!G.riding(), 'knocked off');
 });
 
+test('gathering of every kind ends stealth as it starts, and a line in the water keeps you out of it', async () => {
+  const G = createGame({ seed: 92 }), h = () => G.hero;
+  await G.start({ name: 'Sneak', race: 'hearthfolk', cls: 'shoplifter', ruleset: 'pve' });
+  G.setLevel?.(25); G.char.level = 25; G.rebuildHero();
+  G.enter('field', { zone: 'middling_wood', from: 'town' });
+  for (const p of ['herbalism', 'mining', 'skinning', 'fishing']) { G.learnSecondary(p); G.char.prof.secondary[p] = 300; }
+  const calm = () => { h().lastCombatAt = -999; h().cooldowns = {}; h().gcdUntil = 0; h().stealthed = false; };
+  const hide = () => { calm(); assert.ok(G.cast(1).ok); assert.ok(h().stealthed); };
+  const tells = [];
+  G.pvp = { reveal: () => tells.push(h().stealthed) };             // what the server hears online, once it is over
+  const kinds = [...new Set(G.zone.nodes.map(n => n.kind))];
+  assert.ok(['herb', 'ore', 'mushroom'].every(k => kinds.includes(k)), kinds.join());
+  for (const kind of kinds) {
+    hide(); const r = G.gather(G.zone.nodes.find(n => n.kind === kind && G.nodeReady(n)).id);
+    assert.ok(r.ok, kind + ': ' + r.reason); assert.equal(h().stealthed, false, kind);
+  }
+  G.corpses.push({ id: 'corpse:x', name: 'Wolf', skin: true, tier: 1, x: h().x, z: h().z, until: G.time + 60 });
+  hide(); assert.ok(G.skin('corpse:x').ok); assert.equal(h().stealthed, false, 'skinning');
+  assert.equal(tells.length, kinds.length + 1 + 1, 'each told once, the mushroom by both its names'); assert.ok(tells.every(x => !x));
+  // nothing begun: nothing given away
+  hide(); assert.equal(G.gather('node:none').ok, false); assert.equal(G.skin('corpse:x').ok, false); assert.equal(h().stealthed, true);
+  // a line: over at the cast, not at the catch; and no hiding while it is out, by any skill
+  const l = G.zone.water.lakes[0], v = G.zone.water.rivers[0]?.pts;
+  [h().x, h().z] = v ? [v[v.length >> 1][0], v[v.length >> 1][1] + v[v.length >> 1][2] + 2] : [l.x + l.r + 2, l.z];
+  hide(); assert.ok(G.castLine().ok, G.log.at(-1)?.msg); assert.equal(h().stealthed, false); assert.ok(G.fishing);
+  calm(); const said = G.log.length;
+  for (const i of [1, 5]) assert.deepEqual(G.cast(i), { ok: false, reason: 'casting' });
+  assert.equal(h().stealthed, false); assert.ok(G.fishing, 'the line stays out'); assert.equal(G.log.length, said, 'and quietly');
+  G.stopFishing(null); calm(); assert.ok(G.cast(1).ok, 'free again');
+});
+
 test('mycology: anyone picks an unidentified mushroom; it never stacks, looks the same to all and sells at a flat price', async () => {
   const G = createGame({ seed: 91 });
   await G.start({ name: 'Picker', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' });
