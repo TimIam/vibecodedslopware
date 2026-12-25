@@ -94,6 +94,10 @@ test('every monster has a way with water', () => {
   for (const m of W.MONSTERS) assert.ok(['swim', 'fly', 'avoid', 'fish'].includes(m.water), m.id);
   for (const m of Object.values(W.LIVESTOCK)) assert.equal(m.water, 'swim');
   assert.equal(W.MONSTER.weevil_rat.water, 'swim');
+  // as the models were given their clips: straw floats, golems, clockwork, dust and wet cardboard do not
+  for (const id of ['sackcloth_scarecrow', 'hollow_scarecrow', 'straw_magistrate', 'caravan_mimic', 'rimefrost_frostling']) assert.equal(W.MONSTER[id].water, 'swim', id);
+  for (const id of ['crate_golem', 'rust_mite', 'red_dustling', 'boss_grubb', 'overstock_heap']) assert.equal(W.MONSTER[id].water, 'avoid', id);
+  assert.equal(W.MONSTER.bog_wisp.water, 'fly');
   for (const m of W.MONSTERS) if (/wasp|hornet/.test(m.id) || m.model === 'mon_wasp') assert.equal(m.water, 'fly', m.id);
   assert.equal(waterKind({ family: 'construct' }), 'avoid'); assert.equal(waterKind({ water: 'fish', family: 'beast' }), 'fish');
 });
@@ -150,12 +154,13 @@ test('on the deck and under it', () => {
 const SEEN = process.env.SWIM_LOG ? console.log : () => {};
 function chase(def, spot, secs = 25) {
   const { a, b } = spot; enter('furrowfield', ...a);
-  const m = spawn(def, ...b), log = { swam: false, wet: 0, evaded: false, near: Infinity, wrong: 0 };
+  const m = spawn(def, ...b), log = { swam: false, wet: 0, evaded: false, near: Infinity, wrong: 0, ranged: !!m.ranged, hurt: 0 }, taken = G.hero.stats.dmgTaken;
   m.autoTarget = G.hero.id; m.lastCombatAt = G.world.t;
   steps(secs, () => {
     if (!m.evading && m.autoTarget == null) { log.evaded = true; return false; }
     log.swam ||= m.swimming; log.wet = Math.max(log.wet, m.wet); log.evaded ||= m.evading; log.near = Math.min(log.near, hyp(m.x - G.hero.x, m.z - G.hero.z));
     if (G.zone.water.depth(m.x, m.z) > 0 && !m.deck) log.wrong++;
+    log.hurt = G.hero.stats.dmgTaken - taken;
   });
   SEEN(def.id, def.water, JSON.stringify(log)); return log;
 }
@@ -164,7 +169,7 @@ const rank = (kind, n) => W.MONSTERS.filter(m => m.water === kind && m.rank === 
 test('a walker swims after you, a flyer flies, whoever keeps out of the water never gets in', () => {
   for (const def of rank('swim', 5)) { const r = chase(def, spots[0]); assert.ok(r.swam && r.near < 14, `${def.id} did not come: ${JSON.stringify(r)}`); }
   for (const def of rank('fly', 5)) { const r = chase(def, spots[0], 14); assert.equal(r.swam, false, def.id); assert.equal(r.wet, 0, def.id); assert.ok(r.near < 14, `${def.id} did not come`); }
-  for (const def of rank('avoid', 5)) for (const s of spots) { const r = chase(def, s); assert.equal(r.swam, false, def.id); assert.equal(r.wrong, 0, `${def.id} in the water`); assert.ok(r.evaded || r.near < 14, `${def.id} neither came nor gave up`); }
+  for (const def of rank('avoid', 5)) for (const s of spots) { const r = chase(def, s); assert.equal(r.swam, false, def.id); assert.equal(r.wrong, 0, `${def.id} in the water`); assert.ok(r.evaded || r.near < 3 || r.ranged && r.hurt > 0, `${def.id} neither came, nor gave up, nor shot across: ${JSON.stringify(r)}`); }
 });
 
 test('thrown into the river, a golem gets out again and is never swimming', () => {
@@ -252,4 +257,12 @@ test('the Cart Golem swims along and loses nothing', async () => {
   for (const to of [m, b]) { P.moveTo = { x: to[0], z: to[1] }; for (let t = 0; t < 30 && P.moveTo; t += DT) { P.step(DT); swam ||= pet.swimming; } for (let t = 0; t < 5; t += DT) { P.step(DT); swam ||= pet.swimming; } }
   assert.ok(swam && pet.alive && P.world.ents.includes(pet), 'it swam'); assert.ok(hyp(pet.x - h.x, pet.z - h.z) < 6, 'and came out beside its owner');
   assert.equal(h.wet, 0); assert.equal(P.char.cart.slots[2], leek);
+});
+
+test('cattle keep their feet dry, and one that bolted into the river comes out again', () => {
+  const { a, b, m } = spots[0]; enter('furrowfield', b[0] + 60, b[1] + 60);
+  const cow = spawn(Object.values(W.LIVESTOCK)[0], ...a);
+  steps(40, () => { assert.equal(cow.wet, 0, 'grazing in the river'); });
+  cow.x = m[0]; cow.z = m[1]; G.step(DT); assert.ok(cow.swimming);
+  const t = steps(40, () => cow.wet > 0); assert.ok(t < 40, 'still in the water'); steps(5); assert.equal(cow.wet, 0);
 });

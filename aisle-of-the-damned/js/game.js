@@ -2405,7 +2405,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   const peersWet = new Map();
   function wetPeers() {
     const sw = G.world?.swim;
-    for (const o of G.others) {
+    for (const o of G.pvp?.active ? G.pvp.fieldPeers() : G.others) {
       if (!sw || o.zone !== G.zoneId) { if (o.wet) o.wet = 0; if (o.swimming) o.swimming = false; o.wet ??= 0; o.swimming ??= false; peersWet.delete(o.id); continue; }
       let s = peersWet.get(o.id); if (!s) peersWet.set(o.id, s = {});
       s.x = o.x; s.z = o.z; sw.touch(s); o.wet = s.wet; o.swimming = s.swimming; o.deck = s.deck; o.under = s.under;
@@ -2518,9 +2518,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // PvP uses ordinary field movement and collision. Hold the local PvE
     // simulation so only server damage can resolve a live player fight.
     if (G.pvp?.active) {
-      if (Wd.swim) Wd.swim.touch(h); wetPeers();
       Net.tickFake(dt, G.zoneId);
       G.pvp.animate(dt);
+      wetAll();
       if ((G.time % .2) < dt) Net.sendPosition(G.pvp.origin);
       return;
     }
