@@ -2355,3 +2355,20 @@ test('a legendary chain is taken once you have the skill it takes', () => {
   assert.match(Q.storyAccept(s, 'leg_chain_greeter', who([])).reason, /Herbalism/); assert.ok(!s.story.leg_chain_greeter);
   assert.ok(Q.storyAccept(s, 'leg_chain_greeter', who(['herbalism'])).ok);
 });
+
+test('a monster that runs away, gives up or goes home faces the way it runs', () => {
+  for (const how of ['flee', 'fear', 'lost', 'evade']) {
+    const w = F.newWorld(7), h = F.makeHero(w, 'butcher', { x: 6, z: 0 }), m = F.makeMonster(w, W.MONSTER.weevil_rat, { x: 4, z: 0, level: 5 });
+    m.home = how === 'evade' ? [-40, 3] : [-12, 3]; m.autoTarget = h.id; m.specials = how === 'flee' ? [{ special: 'flee' }] : []; m.abilities = [];
+    if (how === 'flee') m.hp = m.maxHp * 0.1;
+    if (how === 'lost') h.alive = false;
+    if (how === 'fear') m.cc.fear = { until: w.t + 3, from: h.id, src: h.id };
+    let far = 0, back = 0;
+    for (let k = 0; k < 120; k++) {
+      const x = m.x, z = m.z; F.stepMonster(w, m, 1 / 60, (e, dx, dz) => { e.x += dx; e.z += dz; }); w.t += 1 / 60;
+      const dx = m.x - x, dz = m.z - z, l = Math.hypot(dx, dz); if (l < 1e-4) continue;
+      far += l; if ((dx * Math.sin(m.face) + dz * Math.cos(m.face)) / l < 0.7) back++;
+    }
+    assert.ok(far > 2, `${how}: it ran ${far.toFixed(1)} m`); assert.equal(back, 0, `${how}: never backwards`);
+  }
+});
