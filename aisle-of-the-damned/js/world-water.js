@@ -51,8 +51,8 @@ W('unscannable_pike', 'Unscannable Pike', PIKE, 'greying_fields', [10, 12], ['bi
 W('greyed_out_bag', 'Greyed-Out Bag', JELLY, 'greying_fields', [11, 14], ['sting', 'drain'], ['grey_lint', 'slime_jelly'], 'This option is not available.', { tint: '#808088' });
 W('exact_change_eel', 'Exact Change Eel', EEL, 'the_tollroad', [11, 13], ['bite', 'pickpocket'], ['mire_eels'], 'The toll under the bridge. It gives none.', { tint: '#c09a30' });
 W('express_lane_snapper', 'Express Lane Snapper', SNAPPER, 'the_tollroad', [12, 15], ['bite', 'gore'], ['contraband_candy', 'sea_salt'], 'You would not think so to look at it.', { tint: '#e8b020' });
-W('brine_haggler', 'Brine Haggler', LOBSTER, 'haggler_flats', [12, 14], ['pinch', 'harden'], ['sea_salt', 'kelp_crisps'], 'Asks for the arm. Will settle for the hand.', { tint: '#3a8a6a' });
-W('five_cent_jelly', 'Five-Cent Jelly', JELLY, 'haggler_flats', [13, 16], ['sting', 'slow_spit'], ['slime_jelly', 'sea_salt'], 'They used to be free. They used to be calmer.', { scale: 1.1, tint: '#f0a0a0' });
+W('brine_haggler', 'Brine Haggler', LOBSTER, 'haggler_flats', [12, 16], ['pinch', 'harden'], ['sea_salt', 'kelp_crisps'], 'Asks for the arm. Will settle for the hand.', { tint: '#3a8a6a' });
+W('five_cent_jelly', 'Five-Cent Jelly', JELLY, 'haggler_flats', [12, 16], ['sting', 'slow_spit'], ['slime_jelly', 'sea_salt'], 'They used to be free. They used to be calmer.', { scale: 1.1, tint: '#f0a0a0' });
 W('cider_croaker', 'Cider Croaker', FROG, 'wilted_orchard', [13, 15], ['slam', 'slow_spit'], ['orchard_cider'], 'Fell in the vat, drank its way out, came back.', { scale: 1.1, tint: '#c87028' });
 W('press_house_eel', 'Press-House Eel', EEL, 'wilted_orchard', [14, 17], ['bite', 'drain'], ['orchard_cider', 'mire_eels'], 'Went down the drain of the old press. The press went after it.', { tint: '#8a5a80' });
 // The Cold Chain
@@ -63,8 +63,8 @@ W('compressor_eel', 'Compressor Eel', EEL, 'icebox_steppe', [18, 21], ['bite', '
 W('freezer_bag', 'Freezer Bag', JELLY, 'coldstore_peaks', [20, 22], ['sting', 'freeze'], ['ice_cubes', 'frost_cream'], 'Write the date on it. It would rather write yours.', { scale: 1.2, tint: '#80d0f0' });
 W('best_before_pike', 'Best-Before Pike', PIKE, 'coldstore_peaks', [21, 24], ['bite', 'gnaw', 'enrage'], ['ice_cubes', 'mire_eels'], 'Three hundred years past it, and never fitter.', { scale: 1.2, tint: '#7068a8' });
 // The Clearance and the Last Aisle
-W('cistern_crier', 'Cistern Crier', FROG, 'dustmarket_ruins', [15, 17], ['slam', 'screech'], ['dust_fluff', 'slime_jelly'], 'Still calls out the offers of a market that shut an age ago.', { scale: 1.1, tint: '#c0a878' });
-W('checkout_ancient', 'Checkout Ancient', SNAPPER, 'dustmarket_ruins', [16, 19], ['bite', 'harden'], ['dust_fluff', 'mimic_teeth'], 'First in the queue. It has been first since the market fell.', { scale: 1.2, tint: '#907860' });
+W('cistern_crier', 'Cistern Crier', FROG, 'dustmarket_ruins', [15, 19], ['slam', 'screech'], ['dust_fluff', 'slime_jelly'], 'Still calls out the offers of a market that shut an age ago.', { scale: 1.1, tint: '#c0a878' });
+W('checkout_ancient', 'Checkout Ancient', SNAPPER, 'dustmarket_ruins', [15, 19], ['bite', 'harden'], ['dust_fluff', 'mimic_teeth'], 'First in the queue. It has been first since the market fell.', { scale: 1.2, tint: '#907860' });
 W('final_reduction', 'Final Reduction', PIKE, 'markdown_mire', [17, 19], ['bite', 'markdown'], ['mire_eels'], 'Stickers on stickers. Under them, a pike.', { scale: 1.1, tint: '#c04030' });
 W('clearance_croaker', 'Clearance Croaker', FROG, 'markdown_mire', [18, 21], ['slam', 'slow_spit'], ['mire_eels', 'slime_jelly'], 'Everything must go. It means you.', { scale: 1.2, tint: '#386858' });
 W('last_in_line', 'Last in Line', EEL, 'vanishing_quarter', [21, 25], ['bite', 'drain', 'shrink'], ['vanishing_crumbs', 'mire_eels'], 'Nobody has ever seen the end of it.', { scale: 1.25, tint: '#6a50a0' });
