@@ -31,8 +31,8 @@ export function moveHint(move) {
   if (move.id === 'sucker_punch') lines.push(move.hidden ? 'Reveals you. Out of stealth: Express Jab, 10 damage and a 1.5s stun from 8 m. Both share one cooldown.'
     : 'In stealth: Sucker Punch, 12 damage and a 2.2s stun within 4 m.');
   if (move.id === 'expired_goods') lines.push(move.hidden ? 'You stay hidden. Out of stealth: Expired Goods, 14 damage from 8 m. Both share one cooldown.'
-    : 'In stealth: Reverse Shoplifting, 8 damage within 4 m that does not reveal you.');
-  if (move.id === 'stealth') lines.push('Hide from players for 5 seconds and move 20% slower. Your other skills change into their stealth versions. Attacks reveal you, Reverse Shoplifting does not.');
+    : 'In stealth: Sweet Dreams, no damage but a 2.5s sleep within 4 m that does not reveal you.');
+  if (move.id === 'stealth') lines.push('Hide from players for 5 seconds and move 20% slower. Your other skills change into their stealth versions. Attacks reveal you, Sweet Dreams does not.');
   return lines.join(' ') || move.note;
 }
 export function moveStats(move) {

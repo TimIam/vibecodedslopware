@@ -389,6 +389,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
     else if (m.dryT != null && w.t - (m.dryShot ?? -9) > FISH_GRACE * 1.5) m.dryT = null;
     if (m.dryT != null && w.t - m.dryT >= FISH_GRACE) { m.dryT = null; evade(w, m); return; }
   }
+  if (!tgt && !attacker && C.isHardCC(w, m)) { m.autoTarget = null; return; }      // stunned or asleep: it notices nobody and goes nowhere
   if (!tgt) {
     if (attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
     let bd = m.aggroR || 9;
@@ -405,7 +406,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   m.autoTarget = tgt ? tgt.id : null;
   if (!tgt) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
-    if (d > (fish && w.swim ? ROAM + 2 : 1.5) && !m.dungeonBoss) {
+    if (d > (fish && w.swim ? ROAM + 2 : 1.5) && !m.dungeonBoss && !C.isImmobile(w, m)) {
       m.roam = null;
       m.face = Math.atan2(hx - m.x, hz - m.z);      // it goes home forwards
       if (steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 0.6 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }

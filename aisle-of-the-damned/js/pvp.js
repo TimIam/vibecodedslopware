@@ -100,7 +100,7 @@ function fieldFight(G) {
       return feed.join(' · ');
     }
     if (last?.target === me.id && moveOf('shoplifter', last.action)?.quiet)      // whoever did it is still hidden
-      return 'Something spoiled turned up in your bag' + (last.damage ? ' · −' + last.damage + ' HP' : '');
+      return 'Something sweet hit the back of your head. Asleep';
   }
   function restore() {
     F.prune(world, e => !e.peerId);
