@@ -627,6 +627,27 @@ const FIDGETS = {
   hero_hexer: ['study', 'roll'], hero_auditor: ['tick', 'tick', 'glance'], hero_mender: ['heft', 'stretch'], hero_greeter: ['wave', 'shrug'], hero_wrangler: ['study', 'stretch'],
   staff_guard: ['roll', 'glance'], staff_janitor: ['stretch'], customer_villager: ['shrug', 'wave'], customer_adventurer: ['stretch', 'roll'], customer_disguised: ['glance'],
 };
+// Emotes (js/commands.js): what a body does when its player types /wave, /dance ... f gets a copy of the pose and the
+// seconds it has run; free: with empty hands; hold: until it moves, else dur seconds. Moving, a blow, a cast or a fall ends one.
+const legsDown = (P, down, h) => { P[DZ] -= down * h; };
+const EMOTES = {
+  wave: { free: true, dur: 2.4, f(P, t) { const w = Math.sin(t * 11); arm(P, 'L', 158, 22 + 12 * w, 0, 26 + 22 * w); add(P, 'head', -4, -6); add(P, 'chest', -4, 4); } },
+  bow: { free: true, dur: 2.2, f(P, t) { const k = sstep(0.1, 0.7, t) * (1 - sstep(1.5, 2.1, t)); arm(P, 'L', 34, -6, 40, 84); add(P, 'hips', 16 * k); add(P, 'spine', 22 * k); add(P, 'chest', 24 * k); add(P, 'head', 14 * k); add(P, 'thigh_L', -16 * k); add(P, 'thigh_R', -16 * k); P[DY] += 0.1 * k; } },
+  salute: { free: true, dur: 2.2, f(P) { arm(P, 'L', 104, 44, 26, 136, -12); add(P, 'chest', -7); add(P, 'head', -3); leg(P, 'L', 0, 0, 0); leg(P, 'R', 0, 0, 0); } },
+  dance: { free: true, dur: 9, f(P, t, h) { const b = t * 7.4, s = Math.sin(b / 2), u = Math.abs(Math.sin(b / 2)); arm(P, 'L', 96 + 42 * s, 26, 0, 74 + 20 * s); arm(P, 'R', 96 - 42 * s, 26, 0, 74 - 20 * s); add(P, 'hips', 0, 9 * s, 20 * s); add(P, 'spine', 0, -8 * s, -12 * s); add(P, 'chest', 0, -6 * s, -14 * s); add(P, 'head', 6 * Math.cos(b), 8 * s);
+    const k = 14 + 14 * u; add(P, 'thigh_L', -k - 14 * Math.max(0, s), -5); add(P, 'shin_L', 2 * k + 22 * Math.max(0, s)); add(P, 'foot_L', -k); add(P, 'thigh_R', -k - 14 * Math.max(0, -s), 5); add(P, 'shin_R', 2 * k + 22 * Math.max(0, -s)); add(P, 'foot_R', -k); legsDown(P, 0.02 + 0.07 * u, h); P[DX] += 0.07 * s; } },
+  cheer: { free: true, dur: 2.6, f(P, t, h) { const j = Math.abs(Math.sin(t * 6)); arm(P, 'L', 164, 26, 0, 14 + 26 * j); arm(P, 'R', 164, 26, 0, 14 + 26 * j); add(P, 'chest', -9); add(P, 'head', -14); add(P, 'foot_L', 24 * j); add(P, 'foot_R', 24 * j); P[DZ] += 0.09 * j * h; } },
+  clap: { free: true, dur: 2.6, f(P, t) { const c = 0.5 + 0.5 * Math.sin(t * 17); arm(P, 'L', 58, -2 + 20 * c, 34, 62); arm(P, 'R', 58, -2 + 20 * c, 34, 62); add(P, 'head', -3, 0, 5 * Math.sin(t * 3)); } },
+  laugh: { free: true, dur: 2.8, f(P, t) { const j = Math.sin(t * 19); arm(P, 'L', 30, -4, 44, 92); arm(P, 'R', 30, -4, 44, 92); add(P, 'spine', -5 + 2 * j); add(P, 'chest', -10 + 4 * j); add(P, 'head', -16 + 4 * j); P[DZ] += 0.006 * j; } },
+  cry: { free: true, dur: 3.4, f(P, t) { const j = Math.sin(t * 9); arm(P, 'L', 92, -4, 40, 134); arm(P, 'R', 92, -4, 40, 134); add(P, 'spine', 10 + j); add(P, 'chest', 16 + 3 * j); add(P, 'head', 26 + 3 * j, 0, 6 * Math.sin(t * 2.4)); } },
+  point: { free: true, dur: 2.0, f(P) { arm(P, 'L', 90, 2, 0, 2); add(P, 'chest', 2, 0, -12); add(P, 'head', -3, 0, 10); } },
+  yes: { dur: 1.7, f(P, t) { add(P, 'head', 7 + 17 * Math.sin(t * 9)); add(P, 'neck', 5 * Math.sin(t * 9)); } },
+  no: { dur: 1.9, f(P, t) { add(P, 'head', 2, 0, 32 * Math.sin(t * 8.5)); add(P, 'chest', 0, 0, 4 * Math.sin(t * 8.5)); } },
+  shrug: { free: true, dur: 1.7, f(P, t) { const k = sstep(0, 0.25, t); arm(P, 'L', 22, 26, -46, 88, -40); arm(P, 'R', 22, 26, -46, 88, -40); add(P, 'chest', -4 * k); add(P, 'head', 4, 14 * k); P[DZ] += 0.012 * k; } },
+  flex: { free: true, dur: 3.0, f(P, t) { const p = 6 * Math.sin(t * 6); arm(P, 'L', 88, 82, 0, 116 + p); arm(P, 'R', 88, 82, 0, 116 + p); add(P, 'chest', -10, 0, 12 * Math.sin(t * 1.9)); add(P, 'head', -4, 0, 28 * Math.sin(t * 1.9)); leg(P, 'L', 4, 12, 6); leg(P, 'R', 4, 12, 6); } },
+  stretch: { free: true, dur: 3.0, f(P, t) { const k = Math.sin(Math.PI * Math.min(1, t / 3)); arm(P, 'L', 172, 12, 0, 20 * (1 - k)); arm(P, 'R', 172, 12, 0, 20 * (1 - k)); add(P, 'chest', -16 * k, 6 * Math.sin(t * 2)); add(P, 'head', -14 * k); add(P, 'foot_L', 14 * k); add(P, 'foot_R', 14 * k); P[DZ] += 0.03 * k; } },
+  sit: { free: true, hold: true, f(P, t, h) { leg(P, 'L', 128, 10, 104, 14); leg(P, 'R', 128, 10, 104, 14); arm(P, 'L', 58, 2, 14, 34); arm(P, 'R', 58, 2, 14, 34); add(P, 'hips', 6); add(P, 'spine', 12); add(P, 'chest', 10); add(P, 'head', -10); legsDown(P, 0.74, h); } },
+};
 // Standing: the weight goes over to one leg, the other knee gives; now and then a bit of business.
 function lifeIdle(c, P, dt, t, still, busy) {
   const L = c.life ||= { next: 2 + (c.seed % 1) * 6, f: null, x: 0, i: Math.floor(c.seed * 7) }, w = c.weight;
@@ -819,7 +840,7 @@ class Char {
     this.hit = 1; this.hitSide = 1; this.hitAmp = 1; this.lastHp = null; this.deadW = 0; this.deadT = 0; this.deadDir = Math.random() < 0.5 ? -1 : 1;
     this.guardW = 0; this.fightT = -1e9; this.carryW = 0; this.stealthW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
     this.glow = []; this.kitGlow = []; this.parts = {}; this.unis = []; this.kitOn = {}; this.lookSig = null; this.glowSlots = [];
-    this.skF = 0; this.skB = 0; this.carried = null;
+    this.skF = 0; this.skB = 0; this.carried = null; this.em = null; this.emT = 0; this.emW = 0;
     this.partVis = {}; this.skillOn = null; this.tops = {}; this.outfit = null; this.undyed = new Map();
     const hero = !!this.cls;
     const uni = hero ? newUni() : null;
@@ -894,6 +915,7 @@ class Char {
     const show = (p, on) => { this.partVis[p] = on; for (const m of this.parts[p] || []) m.visible = on; };
     const rar = s => equip ? (equip[s] ? equip[s].rarity || 'common' : 'empty') : 'common';
     if (this.skillOn) this.setSkillProp(null);
+    this.stowed = false;
     for (const r of REGIONS) if (r !== 'none' && r !== 'glow') styleSlot(uni, SLOT_REGION[r], rar(r));
     show('p_hat', !(equip && equip.head)); show('p_helm', !!(equip && equip.head)); show('p_shoulders', equip ? !!equip.shoulders || OWN_SHOULDERS.has(this.cls) : true);
     // weapons: the signature part, or a plain one from the kit in the hand / on the hip / on the back
@@ -974,6 +996,17 @@ class Char {
   startAttack(s) { this.fightT = this.t; const a = ATTACKS[s] || ATTACKS[this.style.attack] || ATTACKS.punch; this.atk = 0; this.atkAlt ^= 1; this.atkStyle = a; this.atkDur = a.dur || 0.46; this.kick(0.5); }
   // A blow landed (not a DoT tick). side: -1 / 1 where it came from, amp: 1 normal, more for a crit.
   flinch(side, amp = 1) { this.fightT = this.t; if (this.hit > 0.4 || amp > this.hitAmp) { this.hit = 0; this.hitSide = side || (Math.random() < 0.5 ? -1 : 1); this.hitAmp = amp; this.kick(0.8 * amp); } }
+  /** /wave, /dance ...: false for one this body does not know. */
+  emote(name) { if (!Object.hasOwn(EMOTES, name)) return false; this.em = EMOTES[name]; this.emT = 0; this.emOn = true; return true; }
+  // empty hands for an emote: what is held is put away and comes back after (dress() shows it all again, update() then sees to it)
+  stow(on) {
+    this.stowed = on; if (!this.cls) return;
+    const gear = GEAR[this.cls] || {};
+    for (const [slot, part] of Object.entries(PART_OF)) if (gear[slot]?.hand) {
+      for (const m of this.parts[part] || []) m.visible = !on && !!this.partVis[part];
+      const k = this.kitOn[slot]; if (k) k.node.visible = !on;
+    }
+  }
   // give every spring a shove (a swing, a hit)
   kick(a) { for (const s of this.springs) { s.vx += (Math.random() - 0.3) * a * 3 * (s.k[7] ? -1 : 1); s.vy += (Math.random() - 0.5) * a * 3; } }
 
@@ -1088,7 +1121,7 @@ class Char {
     const look = Math.sin(t * 0.37 + this.seed * 3) * Math.sin(t * 0.21 + this.seed);
     add(P, 'head', Math.sin(t * 0.9) * 1.5, 0, look * (st.idle === 'look' ? 38 : 16) * still); add(P, 'neck', 0, 0, look * 6 * still);
     this.idle(P, t, still, e);
-    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW) * (1 - this.guardW), casting || this.atk < 1 || this.carried || g.userData.sv);
+    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW) * (1 - this.guardW), casting || this.atk < 1 || this.carried || g.userData.sv || this.em);
     lifeMove(this, P, dt, walk, run, ph);
 
     // ---- walk / run
@@ -1139,6 +1172,16 @@ class Char {
       add(P, 'spine', 6 * lean, 0, -turn * 0.35); add(P, 'chest', (7 + bob * 0.9) * lean, 0, -turn * 0.65);
       add(P, 'neck', -3 * lean, 0, turn * 0.35); add(P, 'head', -8 * lean, 0, turn * 0.6);
       this.pose(P, S => { guard.arms(S); add(S, 'forearm_L', bob * 2.5); add(S, 'forearm_R', bob * -2.5); }, t, gw * (1 - 0.45 * run));
+    }
+
+    // ---- an emote (/wave, /sit)
+    if (this.em) {
+      this.emT += dt;
+      if (walk > 0.3 || this.atk < 1 || casting || dead || stun || mez || this.hit < 1 || (!this.em.hold && this.emT > this.em.dur - 0.25)) this.emOn = false;
+      this.emW += ((this.emOn ? 1 : 0) - this.emW) * Math.min(1, dt * (walk > 0.3 ? 16 : 9));
+      if (this.stowed !== (this.emOn && !!this.em.free)) this.stow(!this.stowed);
+      if (!this.emOn && this.emW < 0.02) { this.em = null; this.emW = 0; }
+      else { const h = this.legLen / 0.88, f = this.em.f; this.pose(P, (S, tt) => { if (this.stowed) { const q = HOLD.free; arm(S, 'L', ...q); arm(S, 'R', ...q); } f(S, tt, h); }, this.emT, this.emW); }
     }
 
     // ---- channelled cast
@@ -1216,7 +1259,7 @@ class Char {
     }
     if (P[SPIN]) Q[0].premultiply(_q.setFromAxisAngle(_v2.set(0, 0, 1), P[SPIN] * D2R));     // a whole-body turn (spin attacks)
     // held things keep their attitude: aim the hand in the character's frame, not the forearm's
-    const slack = (1 - loose) * (1 - this.deadW) * (1 - this.carryW) * (1 - 0.55 * this.castW) * (1 - 0.6 * Math.max(this.stunW, this.mezW));
+    const slack = (1 - loose) * (1 - this.deadW) * (1 - this.carryW) * (1 - 0.55 * this.castW) * (1 - 0.6 * Math.max(this.stunW, this.mezW)) * (this.stowed ? 0 : 1);
     for (let k = 0; k < 2; k++) {
       const side = k ? 'R' : 'L', lk = LOCK[st[side]];
       if (!lk || slack < 0.01) continue;

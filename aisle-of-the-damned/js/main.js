@@ -29,6 +29,7 @@ import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
 import { resolvePin } from './questnav.js';
 import { createForward } from './forward.js';   // the auto-run key (~): keep running
+import { attachFollow, FOLLOW as FOLLOW_RULES } from './follow.js';
 import { attachAutoRun, pickFor, turnToward } from './autorun.js';   // a click on the quest arrow runs there
 import { questMobs, spawnHint, distanceToSpawn, RESPAWN } from './camps.js';
 import { COMBAT } from './classes.js';
@@ -159,7 +160,7 @@ const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // 
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
 const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
 Net.setTagSource(() => SOC.syndicate?.tag);
-UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
+UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), follow: { get on() { return FOLLOW.on; }, get name() { return FOLLOW.name; }, start: p => FOLLOW.start(p), stop: m => FOLLOW.stop(m) }, peers: () => peersHere(), folk: () => folkHere(), nearestFoe: () => pickTab(), gesture: (id, g) => gesture(id, g), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
 let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
@@ -326,6 +327,16 @@ function ensureZone(entering = false) {
 // ---------------------------------------------------------------- per-frame view sync
 const tmp = new THREE.Vector3();
 const chainMat = new THREE.LineBasicMaterial({ color: '#c0c0c8' });
+// The players a command can find by name, and whoever else stands near (js/ui-chat.js). Only what is drawn: a hidden player is
+// not in G.others, and anything else the hero cannot see (combat.js canSee) or that is further off than Tab reaches stays out.
+const peersHere = () => (G.mode === 'dungeon' ? G.world.ents.filter(e => e.kind === 'ally' && e.real && e.alive).map(e => ({ id: e.partyId, name: e.name, x: e.x, z: e.z })) : G.others.filter(o => visiblePeer(o)));
+const folkHere = () => (G.world?.ents || []).filter(e => e !== G.hero && e.alive && e.name && (e.kind === 'ally' || (F.C.canSee(G.hero, e) && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 25)))
+  .sort((a, b) => Math.hypot(a.x - G.hero.x, a.z - G.hero.z) - Math.hypot(b.x - G.hero.x, b.z - G.hero.z));
+// an emote's movement, on you (no id) or on the player who sent it
+function gesture(id, name) {
+  const e = id == null ? G.hero : G.world?.ents.find(e => e.real && e.partyId === id);
+  objs.get(e ? 'e' + e.id : 'o' + id)?.userData.char?.emote(name);
+}
 const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o.zone === G.zoneId && !G.pvp?.hasOpponent(o.id));
 // This marker follows the combat heading, independent of camera rotation and mesh easing.
 // Local +Z is the enemy's nose. The arc is centred on -Z and matches combat.behind.
@@ -565,7 +576,7 @@ function syncLabels() {
   }
   for (const o of G.others) if (visiblePeer(o)) {
     const pal = SOC.inGroup(o.id), foe = !pal && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3);
-    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z);
+    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z);
     const words = o.real && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
@@ -1130,13 +1141,14 @@ function inPicture(x, z) {
   return Math.abs(sx - hx) < innerWidth * 0.42 && dy > -0.36 && dy < 0.34;
 }
 const AUTO = attachAutoRun(G, { target: autoTarget, inPicture, face: (x, z) => { AIM.x = x; AIM.z = z; AIM.t = 0.9; } });
+const FOLLOW = attachFollow(G, { others: peersHere, before: () => { AUTO.stop(); FORWARD.stop(); }, zoneOf: id => Net.players().find(p => p.id === id)?.zone || null });      // /follow and the player menu (js/follow.js)
 // Through the hero's eyes the camera looks the way of the run (from behind it drifts there by itself, js/camrig.js); both
 // look at the goal when it is over. Not while the player turns it by hand, nor with the camera's own turning switched off.
 const AIM = { x: 0, z: 0, t: 0, used: 0, hand: 9 };
 function autoTurn(dt) {
   AIM.hand = LOOK.used !== AIM.used || LOOK.turning ? 0 : AIM.hand + dt; AIM.used = LOOK.used; AIM.t -= dt;
   if (RIG.lens === 'classic' || !RIG.turn || AIM.hand < 1.5) return;
-  const h = G.hero, over = AIM.t > 0 && !h.moving, on = AUTO.on && RIG.lens === 'first' && h.moving && h.move;
+  const h = G.hero, over = AIM.t > 0 && !h.moving, on = (AUTO.on || FOLLOW.on) && RIG.lens === 'first' && h.moving && h.move;
   const yaw = over ? turnToward(RIG.yaw, AIM.x - h.x, AIM.z - h.z, dt) : on ? turnToward(RIG.yaw, h.move.x, h.move.y, dt, 0.15, 4) : RIG.yaw;
   if (yaw !== RIG.yaw) RIG.face(yaw);
 }
@@ -1942,7 +1954,7 @@ async function press(ev) {
     }
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
-  if (o) { if (o.real) Social.menu(o, ev); else openPanel('party'); return; }
+  if (o) { if (o.real) { G.picked = { id: o.id, name: o.name }; Social.menu(o, ev); } else openPanel('party'); return; }
   if (p && !LOOK.locked) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }      // with the pointer taken a click is at the crosshair, and nobody means to walk there
 }
 canvas.addEventListener('mousemove', ev => {
@@ -2005,7 +2017,7 @@ addEventListener('keydown', ev => {
   const k = ev.altKey ? UI.Keys.plain(ev) : UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
   if (cact) ev.preventDefault(); else keys.add(k);
   if (!ev.repeat) FORWARD.press(act, RIG);
-  if (act === 'autorun') { ev.preventDefault(); if (!ev.repeat) { AUTO.stop(); FORWARD.toggle(); } return; }
+  if (act === 'autorun') { ev.preventDefault(); if (!ev.repeat) { AUTO.stop(); FOLLOW.stop(); FORWARD.toggle(); } return; }
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
@@ -2023,7 +2035,7 @@ addEventListener('keydown', ev => {
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = [AUTO.stop(), FORWARD.stop(), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = [AUTO.stop(), FORWARD.stop(), FOLLOW.stop(`You stopped following ${FOLLOW.name}.`), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing; if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
@@ -2098,7 +2110,7 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
-Social.init({ G, Net, S: SOC, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
+Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UIJobs.init({ G });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
@@ -2153,7 +2165,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
-  auto: AUTO, arrow: () => QA.target,
+  auto: AUTO, follow: FOLLOW, arrow: () => QA.target,
   jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {
