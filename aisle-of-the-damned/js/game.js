@@ -41,6 +41,7 @@ import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards
 import { buildMarket, stock } from './market.js';
 import { attachDungeonQuests } from './dungeon-quests-run.js';
 import { THINGS } from './dungeon-quests.js';
+import { Hop } from './jump.js';
 import { createShare } from './dungeon-share.js';   // a group in one dungeon: the same monsters for all of them
 
 const C = F.C;
@@ -365,6 +366,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     opts = G.share.door(mode, opts);                // out of a shared run, or into the one your group has open
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
+    G.hop.stop();
     // the pet comes through every door with you, except into a duel: there it waits outside, basket and all
     const pack = G.hero && G.world ? C.packPet(G.world, G.hero) : null;
     if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
@@ -2384,12 +2386,35 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.popup = { title: 'A Pebble Grubb Stepped Around', text: 'Grubb went around you. It means something.', kind: 'reward' };
     },
   };
+  // ---- jumping (js/jump.js): for the eye only. Nothing in the fight or the world asks how high he is.
+  G.hop = new Hop(Math.floor(Math.random() * 900));
+  // null: he may. Otherwise why not ('' = nothing worth saying)
+  function jumpBlock() {
+    const h = G.hero, w = G.world;
+    if (!h?.alive || G.mode === 'title' || G.fishing || G.eating || G.riding?.()) return '';
+    if (C.isHardCC(w, h) || C.hasCC(w, h, 'root') || C.fleeDir(w, h)) return '';
+    if (G.mode === 'dungeon' && G.dq.heavy()) return 'Too heavy to jump with. Put it down first.';
+    return null;
+  }
+  // a jump is a step for whatever a step breaks off: a cast, the path between the rocks
+  function leap() {
+    if (G.hero.casting) C.cancelCast(G.world, G.hero, 'moved');
+    if (G.channel?.kind === 'rocks') { G.channel = null; say('The path slips away.', 'warn'); }
+  }
+  /** The jump key. True if he left the ground (or will, the moment he lands). */
+  G.jump = () => {
+    const no = jumpBlock();
+    if (no !== null) { if (no) refuse(no); return false; }
+    if (G.hop.press()) { leap(); return true; }
+    return G.hop.wait;
+  };
   G.step = dt => {
     G.time += dt;
     if (G.mode === 'title' || !G.hero) return;
     G.survey?.reveal(G.hero.x,G.hero.z);
     const Wd = G.world, h = G.hero;
     Wd.fx.length = 0;
+    if (h.alive || G.hop.live) { if (G.hop.step(dt, () => jumpBlock() === null)) leap(); }
     // ---- the story: a level gained can open the next chapter; owed rewards wait for bag room / the server
     if (G.char.level !== G.storyLevel) {
       const started = refreshStory();

@@ -38,7 +38,7 @@ const fill = s => s.replace(/\{(\w+)\}/g, (m, id) => (id === 'move' ? `<span cla
 // when(c): the moment has come. done(c, s): the player did it (s: what start(c) returned). hold: seconds before it leaves by itself.
 export const TOPICS = [
   { id: 'move', cat: 'basics', title: 'Getting around', icon: ['map', 'forest'],
-    body: () => 'Click the ground to walk there, or hold {move}. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
+    body: () => 'Click the ground to walk there, or hold {move}. {jump} jumps. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
     when: c => c.mode === 'field' || c.mode === 'town', start: c => ({ x: c.h.x, z: c.h.z }), done: (c, s) => Math.hypot(c.h.x - s.x, c.h.z - s.z) > 6 },
   { id: 'camera', cat: 'basics', title: 'Look around you', icon: ['map', 'forest'],
     body: () => 'Press {camera} to change the camera: from above, behind you, or through your own eyes. Hold <kbd>Alt</kbd> or the middle button and move the mouse to turn it; behind you and in first person a right drag does too. Tap Alt twice for the usual view. Settings has more.',

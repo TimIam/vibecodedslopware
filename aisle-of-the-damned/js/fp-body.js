@@ -142,7 +142,7 @@ export function createFpBody({ scene, camera, renderer }) {
       if (look) [yaw0, pitch0] = look;
       sway += dt; bob += ((moving ? 1 : 0) - bob) * Math.min(1, dt * 6);
       o.updateMatrix(); o.updateMatrixWorld(true); camera.updateMatrixWorld();
-      inv.copy(o.matrixWorld).invert(); m4.makeScale(S, S, S);
+      inv.copy(o.matrixWorld).invert(); inv.elements[13] -= (c.lift || 0) / S; m4.makeScale(S, S, S);
       // the weapon hand seen from the hero, as the camera would have it; its rest is what it keeps coming back to
       const hand = c.style?.R === 'free' && c.style.L && c.style.L !== 'free' ? 'L' : 'R', bone = (bones.get(o) || bones.set(o, { R: o.getObjectByName('hand_R'), L: o.getObjectByName('hand_L') }).get(o))[hand];
       if (bone) {

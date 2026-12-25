@@ -107,8 +107,8 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
         if (m.hidden) { remote.delete(m.c); return; }
         if (!Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
         const was = remote.get(m.c);
-        const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v;
-        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), seen: Date.now() });
+        const same = !!was && was.l === m.l && was.lt === m.lt && was.v === m.v, hop = was && Number.isInteger(m.j) && m.j !== was.j ? Date.now() : was?.hop;      // (a new number: they have just jumped)
+        remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), hop, seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
       channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
@@ -703,7 +703,7 @@ export function sendPosition(p) {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined });
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, j: jumpSource?.() || undefined });
     } catch { }
   }
 }
@@ -752,7 +752,12 @@ export function encodeLegends(equip) {
   return ids.join(',');
 }
 const LEGEND_SLOTS = [...LOOK_WEAPON, 'trinket'];
-let lookSource = null, tagSource = null;
+let lookSource = null, tagSource = null, jumpSource = null;
+// The jump on the wire (js/jump.js): j, a number that changes with every jump, sent for a second after one. A client that
+// has never heard of it reads the rest as before; nothing depends on it.
+export function setJumpSource(fn) { jumpSource = typeof fn === 'function' ? fn : null; }
+/** When somebody last jumped: { n, at (ms, Date.now) } or null. */
+export function jumpOf(id) { const m = remote.get(id); return m?.hop ? { n: m.j, at: m.hop } : null; }
 export function setTagSource(fn) { tagSource = typeof fn === 'function' ? fn : null; }      // js/social.js: () => your syndicate's tag
 export function setLookSource(fn) { lookSource = typeof fn === 'function' ? fn : null; }   // main.js: () => the hero's equip map
 const roster = new Map();      // character id -> presence meta ({ n, cls, race, lvl })

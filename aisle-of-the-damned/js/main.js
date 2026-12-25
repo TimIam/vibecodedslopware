@@ -47,6 +47,7 @@ import { wayOut, wayOff, touches } from './cam-solid.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
+import * as Jump from './jump.js';               // the jump: its height, its moments (the game's rules for it: G.jump)
 import { under } from './pick.js';                // what is under the pointer, seen from the ground
 import { outdoorSurface } from './nav.js';
 import { createQuestView } from './dungeon-quests-view.js';      // the jobs of a dungeon: their things in the world
@@ -181,7 +182,7 @@ function wornBy(e) {
 function homeRace() { const z = W.ZONE[G.zoneId], c = z?.city; return (c && W.RACES.find(r => r.city === c)?.id) || null; }
 function folkRace(key) { const home = homeRace(); return home ? Chars.npcRace(key, home) : Chars.npcRace(key, W.RACES.find(r => r.region === W.ZONE[G.zoneId]?.region)?.id, 0.4); }
 // A name sits on its owner's own head: the model's measured height (short glimmerfae, tall tusklings, hats, helmets).
-const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return c ? c.height() + gap : fallback; };
+const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return c ? c.height() + (c.lift || 0) + gap : fallback; };
 
 function clearZone() {
   // free what this file put in the zone (models, rings, the shop room); scenery.js frees its own in env.begin()
@@ -338,6 +339,37 @@ function markerPart(geometry, color, order) {
   facingGuide.add(mesh);
   return mesh;
 }
+// ---- who is in the air (js/jump.js). The hero's jump is the game's; other players tell theirs (js/online.js) and run
+// on their own clock here; the hired computer companions hop along now and then, a moment after the hero.
+const calmMq = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+Net.setJumpSource(() => G.hop?.live && G.hop.t < 0.95 ? G.hop.n : undefined);
+let herdN = 0;
+// a low cave roof: no higher than leaves the head clear, here and where he is going
+function headroom(x, z, move, speed = 5) {
+  if (G.mode !== 'dungeon' || !G.floor?.cave) return 1;
+  let top = 9; for (const s of [0, 0.3, 0.6]) top = Math.min(top, Cave.ceilingAt(G.floor, x + (move?.x || 0) * speed * s, z + (move?.y || 0) * speed * s));
+  return Math.max(0.3, Math.min(1, (top - 2.45) / Jump.JUMP.high));
+}
+function syncJump(o, it, dt) {
+  const U = o.userData, e = it.e, c = U.char; if (!c) return;
+  if (e && e === G.hero) {
+    if (!G.hop.live) { U.hop = null; return; }
+    if (U.hop?.n !== G.hop.n) { G.hop.high = headroom(e.x, e.z, e.moving ? e.move : null); U.hop = { n: G.hop.n, t: 0, high: G.hop.high }; }
+    U.hop.t = G.hop.t + acc;                    // (between two steps of the game too)
+  } else {
+    const id = it.o ? it.o.id : e?.kind === 'rival' ? e.peerId : e?.kind === 'ally' ? e.partyId : null; if (id == null) return;
+    const told = Net.jumpOf(id), H = U.hop;
+    if (H) { H.t += dt; if (H.t >= Jump.END) U.hop = null; }
+    if (told && told.at !== U.jumpAt) {
+      U.jumpAt = told.at; const late = (Date.now() - told.at) / 1000; if (late < 0.5) U.hop = { n: (H?.n || 0) + 1, t: Math.min(late, Jump.JUMP.coil), high: headroom(it.x, it.z) };
+    } else if (!told && e?.kind === 'ally' && !e.puppet && G.hop.n !== U.herd) {
+      const first = U.herd === undefined; U.herd = G.hop.n; U.herdT = !first && G.hop.live && !e.casting && e.autoTarget == null && Math.random() < 0.45 ? 0.12 + Math.random() * 0.4 : 0;
+    }
+    if (U.herdT > 0 && (U.herdT -= dt) <= 0 && e.alive && !U.hop) U.hop = { n: (herdN = herdN % 999 + 1), t: 0, high: headroom(it.x, it.z) };
+  }
+  // down again: a little dust
+  const up = !!U.hop && Jump.inAir(U.hop.t); if (U.inAir && !up && U.hop && !(e?.stealthed) && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 30) FX.landed(it.x, it.z, (G.zone?.ponds || []).some(p => Math.hypot(it.x - p.x, it.z - p.z) < p.r * 0.9) && G.mode === 'field'); U.inAir = up;
+}
 const arrowShape = new THREE.Shape();
 arrowShape.moveTo(0, -2.15);
 arrowShape.lineTo(.56, -1.35);
@@ -398,6 +430,7 @@ function syncEntities(dt) {
       else if (clips) driveAnim(o, e, it.x, it.z, dt);
       else if (e.boss) o.userData.play?.(e.dead ? 'death' : e.swing > 0 ? 'swipe' : 'walk');
     }
+    syncJump(o, it, dt);
     o.userData.update?.(dt);
   }
   for (const [k, o] of objs) if (!seen.has(k)) { release(o); scene.remove(o); objs.delete(k); }   // release: its bone texture and blob (models.js)
@@ -480,7 +513,14 @@ function fightFrame() {
 // meal, the trolley, and its own death. Then it goes back in.
 let stepOut = false;
 const outside = h => G.fishing || G.eating || G.riding?.() || !h.alive;
-let camFrame = null;
+let camFrame = null, camUp = 0;
+// from above the camera stays level; behind him it goes along a third of the way, softly; through his eyes it lifts and
+// dips with him as far as the head bob setting lets it. Somebody who asks for less motion gets none of it.
+function camLift(dt, ho, snap) {
+  const hop = ho?.userData.hop, still = calmMq?.matches || !hop, first = inEyes();
+  const want = still ? 0 : first ? Jump.eyeSway(hop.t, hop.high) * Math.min(1, RIG.bob) : 0.36 * Jump.height(hop.t, hop.high);
+  camUp = snap || first && hop ? want : camUp + (want - camUp) * (1 - Math.exp(-dt * 9)); return Math.abs(camUp) < 1e-4 ? camUp = 0 : camUp;
+}
 function camFollow(dt, snap) {
   if (!G.hero) return;
   const cine = UI.Intro.cam(dt); if (cine) { RIG.follow(dt, { ...cine, flat: true }); return; }   // the opening fly-in (js/ui-intro.js)
@@ -498,7 +538,7 @@ function camFollow(dt, snap) {
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
   autoTurn(dt);
-  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
+  RIG.follow(dt, { hero: from, eye: inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), travel: step, y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
   FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
@@ -1818,7 +1858,7 @@ function groundAt(cx, cy) {
 }
 // Seen from the ground a click counts anywhere on the body, and the nearest one is meant (js/pick.js)
 const seenFrom = { project: (x, y, z) => toScreen(x, y, z), eye: camera.position, blocked: walled, get near() { return Math.hypot(camera.position.x - G.hero.x, camera.position.z - G.hero.z) * 0.45; } };      // (near: what stands right at a camera behind the hero is not what he looks at)
-const standsAt = (o, x, z, tall) => { const c = o?.userData.char; return [{ x: o?.position.x ?? x, y: o?.position.y || 0, z: o?.position.z ?? z, top: c ? c.height() : tall }]; };
+const standsAt = (o, x, z, tall) => { const c = o?.userData.char; return [{ x: o?.position.x ?? x, y: o?.position.y || 0, z: o?.position.z ?? z, top: c ? c.height() + (c.lift || 0) : tall }]; };      // (somebody in the air: his body, and the spot he stands on)
 function pickBody(cx, cy, friendly) {
   const list = (G.world?.ents || []).filter(e => e !== G.hero && e.alive && (friendly ? e.team === G.hero.team : e.team !== G.hero.team));
   return under(list, cx, cy, { ...seenFrom, bodies: e => [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0) }] });
@@ -1882,7 +1922,7 @@ function pickEntity(cx, cy, friendly = false) {
   return best;
 }
 // heights: where on the body a click counts (metres off the ground)
-function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd = r; for (const o of list) for (const y of heights) { const [sx, sy] = toScreen(o.x, y, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd && !walled(o.x, y, o.z)) { bd = d; best = o; } } return best; }
+function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd = r; for (const o of list) for (const y0 of heights) { const y = y0 + (o.real && objs.get('o' + o.id)?.userData.char?.lift || 0), [sx, sy] = toScreen(o.x, y, o.z), d = Math.hypot(sx - cx, sy - cy); if (d < bd && !walled(o.x, y, o.z)) { bd = d; best = o; } } return best; }
 function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cellsOf(f).some(([x, z]) => x === Math.floor(cx) && z === Math.floor(cz))); }
 
 // js/cam-input.js: Alt, the middle button and a right drag turn the camera; a right click it did not need comes back to press()
@@ -1982,6 +2022,17 @@ canvas.addEventListener('drop', async ev => {
   const r = await G.stock(f.id, free, +src.slice(4));
   if (r.ok && G.mode === 'shop') { selFix = f.id; openPanel('fixture'); }
 });
+// Tab, not the mouse, brought the focus to a button: the space bar then presses it
+let tab = false, tabbing = false;
+addEventListener('pointerdown', () => { tab = false; }, true);
+addEventListener('keydown', ev => { tab = ev.key === 'Tab'; }, true);
+addEventListener('focusin', () => { tabbing = tab; }, true);
+function jumpKey(ev) {
+  const at = document.activeElement;
+  if (ev.target.isContentEditable || ev.target.matches?.('textarea, select') || tabbing && at?.matches('button, a, summary, [role=button], [tabindex]') && at !== canvas) return;
+  ev.preventDefault(); if (at && at !== document.body && at !== canvas) at.blur();      // a button that was clicked must not be pressed again
+  if (!ev.repeat) G.jump();
+}
 addEventListener('keydown', ev => {
   if (ev.target.tagName === 'INPUT') return;
   if (UI.modalKeys(ev)) return;            // a modal, the game menu, the opening or a key being rebound has the keyboard (js/ui.js)
@@ -1991,6 +2042,7 @@ addEventListener('keydown', ev => {
   if (ev.altKey && ev.key !== 'Alt') ev.preventDefault();      // Alt holds the camera: walking and skills go on under it, the browser's Alt keys do not
   const k = ev.altKey ? UI.Keys.plain(ev) : UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
   if (cact) ev.preventDefault(); else keys.add(k);
+  if (act === 'jump') { jumpKey(ev); return; }
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);

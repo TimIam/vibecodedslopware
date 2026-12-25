@@ -34,6 +34,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
 import { isOut } from './cull.js';
+import * as Jump from './jump.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -732,6 +733,28 @@ function headTop(m) {
   return top;
 }
 
+// The sole under each foot bone: the toe end and the heel end of what is lowest there in the bind pose, in the foot
+// bone's own frame, so a jump can put the feet on the ground to the centimetre whatever boots a race wears.
+const soles = new Map();
+function soleOf(inst, bone) {
+  let mesh = null; inst.traverse(m => { if (m.isSkinnedMesh && m.skeleton.bones.includes(bone) && (!mesh || m.geometry.attributes.position.count > mesh.geometry.attributes.position.count)) mesh = m; });
+  if (!mesh) return [];
+  const key = mesh.geometry.uuid + bone.name; let out = soles.get(key); if (out) return out;
+  const pts = []; let low = 1e9;
+  inst.traverse(m => {
+    const at = m.isSkinnedMesh ? m.skeleton.bones.indexOf(bone) : -1; if (at < 0) return;
+    const { position: pos, skinIndex: si, skinWeight: sw } = m.geometry.attributes, inv = m.skeleton.boneInverses[at];
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0; if (si.getX(i) === at) w += sw.getX(i); if (si.getY(i) === at) w += sw.getY(i); if (si.getZ(i) === at) w += sw.getZ(i); if (si.getW(i) === at) w += sw.getW(i);
+      if (w < 0.6) continue;
+      _v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix); const y = _v.y, z = _v.z; low = Math.min(low, y); pts.push([y, z, _v.applyMatrix4(inv).clone()]);
+    }
+  });
+  let toe = null, heel = null;                                  // (the mesh looks along +z)
+  for (const p of pts) if (p[0] < low + 0.02) { if (!toe || p[1] > toe[1]) toe = p; if (!heel || p[1] < heel[1]) heel = p; }
+  soles.set(key, out = toe ? [toe[2], heel[2]] : []); return out;
+}
+
 // ---------------------------------------------------------------- a look for someone with no gear of their own
 // What a hero of that class would be wearing at a tier (0 common .. 4 legendary), as a look ({ slot: { base, rarity } }):
 // the class's signature weapons and every armour slot, most at the tier and a few a step below (by the seed) so it
@@ -772,7 +795,7 @@ export function npcRace(key, home, share = 0.72) {
 // ---------------------------------------------------------------- the controller
 const live = new Set();
 let ticking = false, lastTick = 0, sweep = 0, wired = false;
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XYZ'), _s = new THREE.Vector3();
+const _vs = new THREE.Vector3(), _qs = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XYZ'), _s = new THREE.Vector3();
 const HOLD_FRAME = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));   // kit mesh (y-up file) -> the fist's hold frame
 const LEGEND_HOLD = {
   leg_final_cut: { turn: -90 }, leg_override_key: { turn: -34 },
@@ -818,6 +841,7 @@ class Char {
     this.glow = []; this.kitGlow = []; this.parts = {}; this.unis = []; this.kitOn = {}; this.lookSig = null; this.glowSlots = [];
     this.skF = 0; this.skB = 0; this.carried = null;
     this.partVis = {}; this.skillOn = null; this.tops = {};
+    this.lift = 0; this.jump = { n: 0, t: 0, run: 0, v: 0, air: false, down: 0, high: 1, arms: null }; this.solePts = {};      // lift: metres off the ground right now
     const hero = !!this.cls;
     const uni = hero ? newUni() : null;
     if (uni) this.unis.push(uni);
@@ -1027,6 +1051,7 @@ class Char {
     const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88);
     this.phase += this.speed * dt / stride * Math.PI * 2;
     if (f && f.phase != null) this.phase = f.phase;
+    const hop = this.hopping(f && f.hop !== undefined ? f.hop : g.userData.hop, dt, dead);      // in a jump the stride goes to its next footfall and waits there
     const ph = this.phase;
 
     // ---- state from the fighter
@@ -1079,7 +1104,7 @@ class Char {
     const look = Math.sin(t * 0.37 + this.seed * 3) * Math.sin(t * 0.21 + this.seed);
     add(P, 'head', Math.sin(t * 0.9) * 1.5, 0, look * (st.idle === 'look' ? 38 : 16) * still); add(P, 'neck', 0, 0, look * 6 * still);
     this.idle(P, t, still, e);
-    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW) * (1 - this.guardW), casting || this.atk < 1 || this.carried || g.userData.sv);
+    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW) * (1 - this.guardW), casting || this.atk < 1 || this.carried || g.userData.sv || hop);
     lifeMove(this, P, dt, walk, run, ph);
 
     // ---- walk / run
@@ -1174,6 +1199,9 @@ class Char {
       add(S, 'chest', 20 + Math.sin(tt * 1.4) * 3); add(S, 'spine', 8); set(S, 'head', 34 + Math.sin(tt * 1.4) * 4, 8, 0); S[DZ] -= 0.02;
     }, t, this.mezW);
 
+    // ---- a jump goes over all of it: the legs are its own, the arms only as far as a blow or a cast leaves them
+    if (hop) this.jumpPose(P, hop, (1 - loose) * (1 - 0.8 * this.castW) * (1 - this.carryW) * (1 - Math.max(this.stunW, this.mezW)));
+
     // ---- death: knees go, then the whole body tips over and settles
     if (this.deadW > 0.001) {
       const T = this.deadT, dir = this.deadDir, H = this.legLen;
@@ -1222,15 +1250,80 @@ class Char {
     this.secondary(dt, P, t, walk, run, ph);
     // the game bobs / tips the whole group for models with no animation: undo that, we animate it ourselves
     const holder = this.inst.parent;
-    this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1);
+    this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1) + this.lift / ((holder?.scale.y || 1) * sc);
     this.inst.rotation.z = -g.rotation.z;
-    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW); }
+    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); const up = Math.min(1, this.lift); this.blob.scale.set(1 + 0.25 * lie - 0.36 * up, 1 + 0.7 * lie - 0.36 * up, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW) * (1 - 0.5 * up); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
     for (const m of this.kitGlow) m.emissiveIntensity = gi;
     if (this.legends?.length) for (const l of this.legends) l.animate(t, walk, this.atk, this.castW);
     if (this.carried) this.holdCarried();
+  }
+
+  // ---- jumping (js/jump.js has the curves). hop: { n, t, high } from main.js, or null
+  hopping(hop, dt, dead) {
+    const J = this.jump, was = J.air; J.v = 0;
+    if (!hop || !hop.n) { this.lift = 0; J.n = 0; J.air = false; return null; }
+    if (J.n !== hop.n) {
+      const again = J.n && J.t > Jump.DOWN;                       // straight off the last landing: from however low that had him, arms and all
+      J.old = again ? J.arms : null; J.from = again ? J.down : 0; J.n = hop.n; J.run = this.walk; J.p0 = this.phase; J.p1 = Jump.nextContact(this.phase); this.kick(0.35);
+    }
+    J.t = hop.t; J.high = hop.high ?? 1; J.air = Jump.inAir(hop.t);
+    J.run += (this.walk - J.run) * Math.min(1, dt * 5);
+    if (hop.t < Jump.DOWN) this.phase = Jump.strideAt(hop.t, J.p0, J.p1); else if (was) this.phase = J.p1;
+    J.lead = Math.sin(J.p1) > 0 ? 'L' : 'R';
+    this.lift = Jump.height(hop.t, J.high); J.v = Jump.rising(hop.t, J.high);
+    if (was && !J.air && !dead) for (const s of this.springs) s.vx -= 2.2 * (s.k[7] ? -1 : 1);      // what hung in the air drops
+    return hop;
+  }
+  jumpPose(P, hop, free) {
+    const J = this.jump, S = Jump.pose(hop.t, J.run, J.from, J.high), size = this.legLen / 0.88, alive = 1 - this.deadW, lead = J.lead, rear = lead === 'L' ? 'R' : 'L';
+    const low = this.sole(P), st = this.style;
+    // the legs: the jump's own in the air, and on the ground the stance (or the stride) with the knees given
+    const lean = Math.min(20, S.down * 105);
+    for (const [side, [fwd, knee, toes]] of [[lead, S.lead], [rear, S.rear]]) {
+      const T = IDX['thigh_' + side], K = IDX['shin_' + side], F = IDX['foot_' + side], h = P[IDX.hips];
+      P[T] += (-fwd - h * 0.6 - P[T]) * S.legs; P[K] += (knee - P[K]) * S.legs; P[F] += (fwd - knee + toes - P[F]) * S.legs;
+      P[T] -= lean; P[F] += S.toes;
+    }
+    add(P, 'hips', lean); add(P, 'spine', S.lean * 0.4); add(P, 'chest', S.lean * 0.6 + lean * 0.5); add(P, 'neck', -(S.lean + lean) * 0.4); add(P, 'head', -(S.lean + lean * 1.5) * 0.5);
+    // the arms: free ones swing wide, held things go along a little
+    const arms = J.arms = { L: lead === 'L' ? S.back : S.fwd, R: lead === 'L' ? S.fwd : S.back }, fade = J.old ? 1 - sstep(0, 0.1, hop.t) : 0;
+    for (const side of ['L', 'R']) {
+      const s = side === 'L' ? -1 : 1, hold = HOLD[st[side]] || HOLD.free, w = free * (0.34 + 0.66 * hold[5]);
+      if (fade) arms[side] = arms[side].map((v, i) => v + ((J.old[side]?.[i] ?? v) - v) * fade);
+      const [fwd, out, elbow] = arms[side];
+      add(P, 'upperarm_' + side, -fwd * w, out * w * s); add(P, 'forearm_' + side, -elbow * w * (0.4 + 0.6 * hold[5]));
+    }
+    // the hips: on the ground just so high that the lower sole stays where it was; in the air they fly, and the feet follow
+    // (a stride may dip a boot into the grass: not where he comes down)
+    const due = low + (Math.max(low, 0) - low) * sstep(Jump.DOWN * 0.4, Jump.DOWN * 0.7, hop.t) * (1 - sstep(Jump.DOWN + 0.1, Jump.END, hop.t));
+    // the knees give just as far as lets him down by S.down, however bent the stance has them already
+    const up = this.sole(P), give = S.down * size; let a = 0, step = 0;
+    for (let i = 0; give > 0.001 && i < 7; i++) {
+      const more = a - step; for (const s of ['L', 'R']) { P[IDX['thigh_' + s]] -= more; P[IDX['shin_' + s]] += 2 * more; P[IDX['foot_' + s]] -= more; } step = a;
+      const got = this.sole(P) - up; if (i && Math.abs(got - give) < 0.002) break;
+      if (!i) { J.lo = 0; J.hi = 62; } else if (got < give) J.lo = a; else J.hi = a;
+      a = i ? (J.lo + J.hi) / 2 : Math.min(60, Math.acos(clamp(1 - give / (0.76 * size), 0, 1)) / D2R);
+    }
+    const drop = due - this.sole(P); J.down = S.down;
+    P[DZ] += (drop * S.grip + 0.02 * size * (1 - S.grip)) * alive;
+  }
+  // how high the lower of the two soles would be with this pose (metres, bone axes)
+  sole(P) {
+    let low = 1e9;
+    for (const side of ['L', 'R']) {
+      const foot = this.bones[IDX['foot_' + side] / 3], pts = this.solePts[side] ||= foot ? soleOf(this.inst, foot) : [];
+      _qs.identity(); _vs.set(this.hipRest.x + P[DX], this.hipRest.y + P[DY], this.hipRest.z + P[DZ]);
+      for (const n of ['hips', 'thigh_' + side, 'shin_' + side, 'foot_' + side]) {
+        const j = IDX[n], b = this.bones[j / 3]; if (!b) return 0;
+        if (n !== 'hips') _vs.add(_v2.copy(b.position).applyQuaternion(_qs));
+        _e.set(P[j] * D2R, P[j + 1] * D2R, P[j + 2] * D2R); _qs.multiply(this.rest[j / 3]).multiply(_q.setFromEuler(_e));
+      }
+      for (const p of pts) low = Math.min(low, _vs.z + _v2.copy(p).applyQuaternion(_qs).z);
+    }
+    return low < 1e8 ? low : 0;
   }
 
   // ---- everything that is not the skeleton proper: the skirt pair, spring bones, wings, the wind-up key
@@ -1248,9 +1341,9 @@ class Char {
         F = Math.max(F, a, ank * 0.55); B = Math.min(B, a, ank * 0.5);
       }
       // (the cloth gives way: it follows about two thirds of the leg, so a long stride shows a boot rather than a bell)
-      const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive;
-      this.skF += (clamp(F * this.skK - hang - drag * 0.4 + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
-      this.skB += (clamp(B * 0.6 - hang - drag - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
+      const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive, puff = clamp(-this.jump.v * 2.6, -4, 13) * alive;      // (a skirt fills as he comes down)
+      this.skF += (clamp(F * this.skK - hang - drag * 0.4 + puff + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
+      this.skB += (clamp(B * 0.6 - hang - drag - puff - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
       const roll = -P[IDX.hips + 1] * 0.6 * D2R;
       _e.set(-this.skF * D2R, roll, 0); this.skirtF.quaternion.setFromEuler(_e);
       _e.set(-this.skB * D2R, roll, 0); this.skirtB.quaternion.setFromEuler(_e);
@@ -1258,13 +1351,13 @@ class Char {
     // springs
     if (this.springs.length) {
       const h = Math.min(dt, 0.034), n = dt > 0.034 ? 2 : 1;
-      const bounce = Math.cos(ph * 2) * walk;
+      const bounce = Math.cos(ph * 2) * walk, vF = this.vF + clamp(-this.jump.v * 1.1, -3, 6);      // coming down, hair and capes stream up behind as they do at a run
       for (const s of this.springs) {
         const k = s.k;
         let tiltX = 0, tiltY = 0;
         for (const i of s.chain) { tiltX += P[i * 3]; tiltY += P[i * 3 + 1]; }
         const up = k[7] ? -1 : 1, dr = k[2] * (1 + 0.35 * s.depth);
-        const tx = clamp((-k[3] * tiltX * D2R * (s.depth ? 0.25 : 1) + up * dr * this.vF) * alive + (k[8] * bounce + k[9] * Math.sin(t * 1.3 + s.seed)) * D2R, k[4] * D2R, k[5] * D2R);
+        const tx = clamp((-k[3] * tiltX * D2R * (s.depth ? 0.25 : 1) + up * dr * vF) * alive + (k[8] * bounce + k[9] * Math.sin(t * 1.3 + s.seed)) * D2R, k[4] * D2R, k[5] * D2R);
         const ty = clamp((-k[3] * tiltY * D2R * (s.depth ? 0.25 : 1) + up * dr * this.vS - up * this.yawV * 0.05) * alive + k[9] * Math.sin(t * 0.9 + s.seed * 2) * D2R, -k[6] * D2R, k[6] * D2R);
         for (let i = 0; i < n; i++) {
           s.vx += (k[0] * (tx - s.x) - k[1] * s.vx) * h; s.x += s.vx * h;
@@ -1277,7 +1370,7 @@ class Char {
     }
     // glimmerfae wings: a slow fan at rest, a blur when it moves or acts
     if (this.wings.length) {
-      const act = Math.max(walk, this.castW, this.atk < 1 ? 1 : 0) * alive;
+      const act = Math.max(walk, this.castW, this.atk < 1 || this.lift > 0 ? 1 : 0) * alive;
       const a = (Math.sin(t * 2.6) * 9 * (1 - act) + Math.sin(t * 34) * 20 * act + 8 - 30 * this.deadW) * D2R;
       for (const w of this.wings) { _e.set(0.1 * act, 0, w.name === 'wing_L' ? a : -a); w.quaternion.setFromEuler(_e); }
     }
