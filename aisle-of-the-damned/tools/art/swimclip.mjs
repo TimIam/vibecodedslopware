@@ -90,7 +90,8 @@ export class Pose {
   }
 }
 
-// clips: [{ name, seconds, keys, pose }]. Returns what it cost.
+// clips: [{ name, seconds, keys, pose, round }]; round: a joint may go right round (an arm that windmills), its last key is then the first
+// one with the other sign, which is the same turn. Returns what it cost.
 export function addClips(model, clips, dir = DIR) {
   const file = path.join(dir, model + '.glb'), was = readGlb(file), { json, bin } = strip(was), P = new Pose(json), parts = [bin]; let end = bin.length;
   for (const c of clips) {
@@ -111,7 +112,7 @@ export function addClips(model, clips, dir = DIR) {
       if (far('r', 1e-4)) {
         const q = new Int16Array(N * 4); let last = P.base[i].r;
         frames.forEach((f, k) => { let r = f[i].r; if (dot(r, last) + r[3] * last[3] < 0) r = r.map(v => -v); last = r; r.forEach((v, j) => { q[k * 4 + j] = Math.round(Math.max(-1, Math.min(1, v)) * 32767); }); });
-        if ([0, 1, 2, 3].some(j => Math.abs(q[j] - q[(N - 1) * 4 + j]) > 1)) throw new Error(`${model} ${c.name}: ${json.nodes[i].name} goes right round`);
+        if (!c.round && [0, 1, 2, 3].some(j => Math.abs(q[j] - q[(N - 1) * 4 + j]) > 1)) throw new Error(`${model} ${c.name}: ${json.nodes[i].name} goes right round`);
         track(i, 'rotation', put(q, 'VEC4', 5122, { normalized: true }));
       }
       if (far('t', 1e-4)) track(i, 'translation', put(Float32Array.from(frames.flatMap(f => f[i].t)), 'VEC3', 5126));
