@@ -26,8 +26,27 @@ const run = async (name, opts) => {
   console.log(name, box);
   if (shots) await page.screenshot({ path: `${shots}/${name}-top.png` });
   check(box.card < Math.max(430, opts.viewport.height * 0.5), `${name}: the first game starts near the top`, box);
-  const spill = await page.evaluate(() => Math.max(...[...document.querySelectorAll(".vers")].map((v) => v.getBoundingClientRect().right)) - document.querySelector(".browse").getBoundingClientRect().right);
-  check(spill < 1, `${name}: version squares stay in the column`, spill);
+  const old = await page.evaluate(() => {
+    const apps = Object.entries(SLOPWARE.apps), of = (slug) => document.querySelector(`a.card[href="/${slug}/"]`)?.parentElement;
+    return apps.filter(([slug, a]) => of(slug) && (of(slug).querySelectorAll("details").length !== (a.versions.length > 1 ? 1 : 0) || of(slug).querySelectorAll(".more-list a").length !== a.versions.length - 1)).map(([slug]) => slug);
+  });
+  check(!old.length, `${name}: one Older versions button per card, listing every one`, old);
+  const clash = await page.evaluate(() => [...document.querySelectorAll(".vers")].filter((v) => {
+    const a = v.getBoundingClientRect(), card = v.parentElement.querySelector("a.card");
+    const c = card.getBoundingClientRect();
+    if (!a.width) return false;
+    return a.right > c.right || a.left < c.left || [...card.querySelectorAll(".clip,.tag,.sig,p"), ...v.parentElement.querySelectorAll(":scope>.star,:scope>.idea")].some((e) => {
+      const b = e.getBoundingClientRect(); return b.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; });
+  }).map((v) => v.parentElement.querySelector("h2").textContent));
+  check(!clash.length, `${name}: the version row covers nothing on its card`, clash);
+  await page.locator('a.card[href="/bear-run/"] ~ .vers summary').click(); await page.waitForTimeout(300);
+  const list = await page.evaluate(() => { const l = document.querySelector("details[open] .more-list"), b = l.getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + 30);
+    return { left: b.left, right: innerWidth - b.right, bottom: innerHeight - b.bottom, onTop: l.contains(e), href: l.querySelector("a").getAttribute("href") }; });
+  check(list.left >= 0 && list.right >= 0 && list.bottom >= 0 && list.onTop && /^\/v\/bear-run\/\d+\/$/.test(list.href), `${name}: its list opens fully on screen`, list);
+  if (shots) await page.screenshot({ path: `${shots}/${name}-older.png` });
+  await page.keyboard.press("Escape");
+  check(!(await page.locator("details[open]").count()), `${name}: Escape closes it`, null);
+  await page.evaluate(() => scrollTo(0, 0));
   check(box.over <= 0, `${name}: no sideways scrolling`, box);
   const meta = await page.evaluate(() => Object.fromEntries(["craps", "bear-run", "matrix"].map((s) => [s, document.querySelector(`a.card[href="/${s}/"] .meta`).textContent.match(/\d+ visits?/)?.[0] ?? null])));
   check(meta.craps === "900 visits" && meta["bear-run"] === "1 visit" && meta.matrix === null, `${name}: counted pages show visits, others none`, meta);
