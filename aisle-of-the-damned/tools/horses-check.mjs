@@ -49,7 +49,7 @@ try {
     check('and says so on a card', await page.isVisible('#pathcard'), await page.textContent('#pathcard')); await shot('find-card');
     await ev(() => { window.__ad.G.char.quests.paths.push('the_tollroad', 'scarecrow_ridge'); window.__ad.G.char.gold = 60; });
     await toStable(); await ev(() => { const G = window.__ad.G, s = G.stableHere(), d = Math.hypot(G.hero.x - s.x, G.hero.z - s.z); G.hero.x = s.x + (G.hero.x - s.x) * 1.6 / d; G.hero.z = s.z + (G.hero.z - s.z) * 1.6 / d; }); await step(300); await page.keyboard.press('e'); await step(200); await wait(400);
-    check('E at the stablehand opens the window', await page.isVisible('#panel-stable .st-row')); await shot('window');
+    check('E at the stablehand opens the window', await page.isVisible('#panel-stable .st-row')); await wait(2000); await shot('window', 2500);
     await page.click('#panel-stable .st-map'); await wait(900); await ev(() => window.__ad.render()); check('the window makes way for the map', await ev(() => document.querySelector('#panel-stable').classList.contains('hidden'))); await page.mouse.move(640, 100); await wait(2500); await shot('map', 2500);
     check('the map says what a click does', /horseshoe/.test(await page.textContent('#map-note')));
     await page.click('#worldmap .z[data-z="scarecrow_ridge"] .hit', { force: true }); await wait(400);

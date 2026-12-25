@@ -214,7 +214,7 @@ export function attachTravel(G, { say, online = () => false, net = null, clock =
     const h = G.hero, R = T.ride;
     G.input.dx = 0; G.input.dz = 0; G.moveTo = null; G.pending = null; G.target = null;
     if (!h) return;
-    if (!h.calm) { h.calm = true; h.auras.push({ key: 'ride', src: h.id, until: Infinity, mods: { damageTaken: 0 }, group: null, radius: 0 }); }
+    if (!h.calm) { h.calm = true; if (!h.auras.some(a => a.key === 'ride')) h.auras.push({ key: 'ride', src: h.id, until: Infinity, mods: { damageTaken: 0 }, group: null, radius: 0 }); }
     R.hp = h.hp;
     for (const e of G.world.ents) if (e !== h && e.alive && !e.puppet && ((e.kind === 'pet' && e.ownerId === h.id && !e.stationary) || e.kind === 'ally') && !R.calm.has(e)) { R.calm.add(e); e.calm = true; e.autoTarget = null; }
   }
