@@ -1,5 +1,5 @@
 // The little Slop TV window: a small fixed window in the corner of a page showing who is live right
-// now (their latest snapshot, name, title and viewer count), or a quiet "off air" strip when nobody is.
+// now (their latest snapshot, name, title and viewer count). When nobody is live it stays hidden.
 // Add it to a page with <script src="/live/window.js" defer></script>. It asks /api/stream?view=live,
 // which the CDN caches, every 30 seconds while the tab is visible. Closing it lasts for the tab.
 (() => {
@@ -26,17 +26,14 @@
 .sloptv-info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sloptv-info small{display:block;color:#b9c4b4;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sloptv a:hover b{color:#ffe397}
-.sloptv.off{width:auto}
-.sloptv.off .sloptv-screen{display:none}
-.sloptv.off .sloptv-info{padding:6px 10px 8px}
 @keyframes sloptv-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.sloptv-live::before{animation:none}}
-@media (max-width:640px){.sloptv{right:8px;bottom:8px;width:200px}.sloptv.off{display:none}}
+@media (max-width:640px){.sloptv{right:8px;bottom:8px;width:200px}}
 @media print{.sloptv{display:none}}`;
 
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const style = el("style"); style.textContent = css;
-  const box = el("aside", "sloptv off"); box.hidden = true; box.setAttribute("aria-label", "Slop TV: who is live now");
+  const box = el("aside", "sloptv"); box.hidden = true; box.setAttribute("aria-label", "Slop TV: who is live now");
   const bar = el("div", "sloptv-bar"), close = el("button", "", "×");
   close.type = "button"; close.setAttribute("aria-label", "Close the Slop TV window");
   bar.append(el("span", "", "📺 Slop TV"), close);
@@ -46,16 +43,8 @@
 
   function show(list) {
     const l = list[0];
-    box.hidden = false;
-    box.classList.toggle("off", !l);
-    if (!l) {
-      link.href = "/live/";
-      link.setAttribute("aria-label", "Slop TV: nobody is live. See the channel list or start streaming.");
-      title.textContent = "Off air";
-      sub.textContent = "Nobody is streaming. Go live yourself →";
-      screen.replaceChildren();
-      return;
-    }
+    box.hidden = !l;
+    if (!l) { screen.replaceChildren(); return; }
     link.href = "/live/watch/?c=" + encodeURIComponent(l.handle);
     link.setAttribute("aria-label", l.display_name + " is live on Slop TV: " + l.title);
     title.textContent = l.title;

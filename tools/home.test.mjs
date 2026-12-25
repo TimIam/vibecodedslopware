@@ -16,6 +16,8 @@ const names = (p) => p.evaluate(() => [...document.querySelectorAll(".app:not([h
 const run = async (name, opts) => {
   const page = await (await browser.newContext(opts)).newPage(), errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  let live = [];
+  await page.route("**/api/stream?view=live", (r) => r.fulfill({ json: { live } }));
   await page.route("**/api/visits", (r) => r.fulfill({ json: { days: 30, visits: { "/craps/": 900, "/bear-run/": 1 } } }));
   await page.goto(url, { waitUntil: "load" });
   await page.waitForTimeout(700);
@@ -72,6 +74,21 @@ const run = async (name, opts) => {
   check((await names(page)).length === all.length && (await page.textContent(".found")) === "", `${name}: Escape clears it`, null);
   await page.click('a.card[href="/craps/"] ~ .star');
   check((await page.textContent(".favs-list")).includes("Craps"), `${name}: the star still works`, null);
+  const small = await page.evaluate(() => {
+    const aisle = document.querySelector('a.card[href="/aisle-of-the-damned/"]').parentElement;
+    return { home: document.querySelector(".site-home").innerText, ver: aisle.querySelector(".ver").textContent, gap: aisle.querySelectorAll(".more-gap").length, gaps: document.querySelectorAll(".more-gap").length,
+      tags: [...document.querySelectorAll(".app:not([hidden]) a.has-clip .tag")].filter((t) => t.getBoundingClientRect().height < 10).length };
+  });
+  check(!small.home.includes("←"), `${name}: no back arrow on the home page`, small);
+  check(/^Latest · /.test(small.ver) && small.gap === 1 && small.gaps === 1, `${name}: only the game with a gap says Latest`, small);
+  check(small.tags === 0, `${name}: every card shows its tag`, small);
+  check(!(await page.locator(".sloptv").isVisible()), `${name}: no Slop TV box while nobody streams`, null);
+  live = [{ id: 1, handle: "t", title: "Test stream", display_name: "Tester", monitors: [1], viewers: 2 }];
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForTimeout(400);
+  check((await page.locator(".sloptv").isVisible()) && /Test stream/.test(await page.textContent(".sloptv")), `${name}: it appears when someone goes live`, null);
+  live = []; await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await page.waitForTimeout(300);
+  check(!(await page.locator(".sloptv").isVisible()), `${name}: and leaves when they stop`, null);
   check(!errors.length, `${name}: no errors`, errors);
 };
 try {
