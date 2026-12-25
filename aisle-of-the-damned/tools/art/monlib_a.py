@@ -273,10 +273,11 @@ class ModelA(Model):
                           bone, n=n, sub=2, mat=mat, caps=False)
 
     def orb(self, c, r, d, bone, iris='#ffb81f', white=None, pupil=0.42, iris_r=0.8, slit=0.0, glow=False, lid=None, lid_open=38, lid_tilt=0,
-            low=-52, lidbone=None, n=10, shine=True, white_mat='gloss', lid_mat='fur', rim=None):
+            low=-52, lidbone=None, n=10, shine=True, white_mat='gloss', lid_mat='fur', rim=None, hood=False):
         """A living eye looking along d: white (or dark) ball, iris darker above than below, pupil (slit = how much
         it narrows), a highlight and two lids. glow lights the iris (so it is seen in the dark). lid=colour,
-        lid_open = where the upper lid stops (deg above d), lid_tilt = inner corner down (+ on either side)."""
+        lid_open = where the upper lid stops (deg above d), lid_tilt = inner corner down (+ on either side).
+        hood = an eye on a stalk: skin that stays put round the back, or a lid rolled shut leaves the white bare behind."""
         c, d = V(c), V(d).normalized()
         iris = C(iris) if isinstance(iris, str) else iris
         white = white or C('#f3ead6')
@@ -317,11 +318,11 @@ class ModelA(Model):
             lb = lidbone or bone
             sg = 1 if d.x >= 0 else -1                       # + tilt = inner corner lower, on both sides
 
-            def shell(R, a0, a1fn, col0, col1, nb=6, na=3):
+            def shell(R, a0, a1fn, col0, col1, nb=6, na=3, on=None, half=82):
                 v, vc, f = [], [], []
                 for i in range(na + 1):
                     for j in range(nb + 1):
-                        be = math.radians(-82 + 164 * j / nb)
+                        be = math.radians(half * (2 * j / nb - 1))
                         a = math.radians(lerp(a0, a1fn(math.sin(be)), i / na))
                         v.append(c + (s * math.sin(be) + (d * math.cos(a) + u * math.sin(a)) * math.cos(be)) * (r * R)); vc.append(mix(col0, col1, (i / na) ** 2))
                 base = na * (nb + 1)                          # turn the edge in to touch the ball
@@ -336,12 +337,14 @@ class ModelA(Model):
                         else:
                             ok = nn.dot(d) > 0
                         f.append(q if ok else tuple(reversed(q)))
-                self.mesh(v, f, vc, lb, lid_mat, 60, tint=1.0 if old is None else old)
+                self.mesh(v, f, vc, on or lb, lid_mat, 60, tint=1.0 if old is None else old)
             sx = 1 if s.x > 0 else -1                        # is +s the model's left?
             tilt = lambda sb: lid_open + lid_tilt * sb * sx * sg
             shell(1.2, 184, tilt, lid, dark(lid, 0.6), na=4)
             if low is not None:
                 shell(1.14, -140, lambda sb: low, lid, dark(rim or lid, 0.7), na=2)
+            if hood:                                         # from under the lower lid round the back to under the upper one
+                shell(1.06, 360 + (low if low is not None else -60) - 4, lambda sb: tilt(sb) + 5, lid, dark(lid, 0.85), nb=8, na=9, on=bone, half=88)
         self.tint = old
 
     def plank(self, c, size, col, bone, rot=None, bevel=0.008, cuts=2, rough=0.003, mat='timber', ends=0.72, grain=None, tint=None, warp=0.0):
