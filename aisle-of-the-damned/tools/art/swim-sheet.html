@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Aisle of the Damned: swim clips</title>
+<style>html, body { margin: 0; background: #20242c; } canvas { display: block; }</style>
+<script type="importmap">
+{ "imports": { "three": "/the-endgame-is-3d/vendor/three/build/three.module.js", "three/addons/": "/the-endgame-is-3d/vendor/three/examples/jsm/" } }
+</script></head><body><canvas id="out"></canvas>
+<script type="module">
+// Draws one clip of monster models as a strip of frames, twice: the game's own camera over the game's own water, and level with
+// the water from the side, where the waterline (js/swim-lines.js) is a drawn line. Used by swim-sheet.mjs.
+// ?mons=mon_wolf,mon_rat&frames=6&cell=230&clip=swim&views=game,side&line=0.6 (instead of the table's)&bare=1 (rest pose lines)&cols=2&yaw=30
+import * as THREE from 'three';
+import { spawn } from '/aisle-of-the-damned/js/models.js';
+import { waterMaterial } from '/aisle-of-the-damned/js/scenery-ground.js';
+import { SWIM_LINES } from '/aisle-of-the-damned/js/swim-lines.js';
+const q = new URLSearchParams(location.search), N = +(q.get('frames') || 6), C = +(q.get('cell') || 230), clip = q.get('clip') || 'swim', views = (q.get('views') || 'game,side').split(','), cols = +(q.get('cols') || 1), HEAD = 20;
+const mons = q.get('mons').split(','), yaw = +(q.get('yaw') || 0) * Math.PI / 180;
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(C, C, false); r.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#5f7f58'); scene.add(new THREE.HemisphereLight(0xfff2dd, 0x40304a, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.9); sun.position.set(20, 40, 10); scene.add(sun);
+const bed = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: '#53674f' })); bed.rotation.x = -Math.PI / 2; bed.position.y = -1.6; scene.add(bed);
+const geo = new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2); geo.setAttribute('aDepth', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(3), 1));
+const water = new THREE.Mesh(geo, waterMaterial(['#6fb8b0', '#2c6f86', '#dff4ee'])); water.renderOrder = 5; scene.add(water);
+const under = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshBasicMaterial({ color: '#3f8fb0', transparent: true, opacity: 0.38, depthWrite: false, depthTest: false })); under.position.y = -30; under.renderOrder = 9; scene.add(under);
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100), rows = Math.ceil(mons.length / cols), W = N * C + 6, H = views.length * C + HEAD;
+const out = document.getElementById('out'); out.width = cols * W; out.height = rows * H; const g = out.getContext('2d'); g.fillStyle = '#20242c'; g.fillRect(0, 0, out.width, out.height); g.font = '600 13px system-ui, sans-serif';
+const lines = {};
+for (const [i, spec] of mons.entries()) {
+  const name = spec.split('@')[0], o = await new Promise(ok => { const o = spawn(name, { onLoad: () => setTimeout(() => ok(o), 30), tint: q.get('tint') || null }); }); await new Promise(ok => setTimeout(ok, 60));
+  const box = new THREE.Box3(); o.traverse(m => { if (m.isMesh && m.geometry.boundingBox === null) m.geometry.computeBoundingBox(); if (m.isMesh) box.union(m.geometry.boundingBox); });
+  const h = box.max.y, line = q.has('line') ? +q.get('line') : SWIM_LINES[name] ?? h * 0.45, size = +(q.get("size") || 0) || (name === "mon_eel" ? 4.6 : 0) || Math.max(1.5, box.getSize(new THREE.Vector3()).length() * 1.02), a = o.userData.clips?.[clip]; lines[name] = [line, h];
+  scene.add(o); o.position.y = -line; if (a) { a.getMixer().stopAllAction(); a.reset().play(); a.setEffectiveWeight(1); }
+  const X = (i % cols) * W, Y = Math.floor(i / cols) * H; g.fillStyle = '#ffe9b8'; g.fillText(`${name.replace('mon_', '')}   ${a ? clip + ' ' + a.getClip().duration.toFixed(2) + ' s' : 'NO ' + clip}   line ${line.toFixed(2)} of ${h.toFixed(2)} m`, X + 6, Y + 15);
+  for (const [v, view] of views.entries()) for (let k = 0; k < N; k++) {
+    if (a) a.getMixer().setTime(k / N * a.getClip().duration); water.material.uniforms.uTime.value = 3 + k * 0.13; water.visible = view !== 'side' && view !== 'dry'; under.visible = view === 'side'; bed.visible = view !== 'side';
+    cam.left = cam.bottom = -size / 2; cam.right = cam.top = size / 2; cam.updateProjectionMatrix();
+    if (view === 'side') { o.rotation.y = 0; cam.position.set(20, 0.15, 0); cam.lookAt(0, 0.15, 0); under.rotation.y = Math.PI / 2; under.position.set(5, -30, 0); }      // it swims to the left of the picture
+    else { o.rotation.y = Math.PI / 4 + yaw + (view === 'back' ? Math.PI : view === 'left' ? Math.PI * 0.6 : 0); cam.position.set(20, 22.4, 20); cam.lookAt(0, 0.1, 0); }      // the pitch of js/camrig.js
+    o.updateMatrixWorld(true); r.render(scene, cam); g.drawImage(r.domElement, X + k * C, Y + HEAD + v * C);
+    if (view === 'side') { g.strokeStyle = '#bff3ff'; g.lineWidth = 1.5; const y = Y + HEAD + v * C + C / 2 + 0.15 / size * C; g.beginPath(); g.moveTo(X + k * C, y); g.lineTo(X + k * C + C, y); g.stroke(); }
+  }
+  scene.remove(o);
+}
+window.__done = { lines, w: out.width, h: out.height };
+</script></body></html>
