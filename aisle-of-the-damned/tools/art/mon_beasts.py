@@ -1038,7 +1038,7 @@ def mon_crab(m):
         e = 'eyeL' if sx > 0 else 'eyeR'; c = V((sx * 0.155, -0.33, 0.72 + 0.015 * sx))
         m.ctube([(sx * 0.12, -0.26, 0.46), (sx * 0.15, -0.31, 0.57), c - V((0, 0, 0.05))], [0.045, 0.036, 0.046], [SH, light(SH, 0.15), SH], e, n=8, sub=2, mat='chitin')
         m.bone('lid' + ('L' if sx > 0 else 'R'), c, e)
-        m.orb(c, 0.088, (sx * 0.1, -1, 0.42), e, iris='#3d2a18', white=C('#fbf3dc'), pupil=0.62, iris_r=0.66, lid=TOP, lid_open=50 if sx > 0 else 38, lid_tilt=16, low=-60, lidbone='lid' + ('L' if sx > 0 else 'R'), n=11, lid_mat='chitin')
+        m.orb(c, 0.088, (sx * 0.1, -1, 0.42), e, iris='#3d2a18', white=C('#fbf3dc'), pupil=0.62, iris_r=0.66, lid=TOP, lid_open=50 if sx > 0 else 38, lid_tilt=16, low=-60, lidbone='lid' + ('L' if sx > 0 else 'R'), n=11, lid_mat='chitin', hood=True)
         # ---- mouth: a pair of folding doors with whiskers
         m.ell((sx * 0.045, -0.345, 0.37), (0.045, 0.025, 0.07), PALE, 'mouth', fuse=None, mat='chitin', rot=(0, sx * 8, 0))
         m.ctube([(sx * 0.06, -0.35, 0.41), (sx * 0.1, -0.44, 0.44), (sx * 0.09, -0.5, 0.36)], [0.016, 0.012, 0.004], [SH, PALE, PALE], 'mouth', n=5, sub=2, mat='chitin')
