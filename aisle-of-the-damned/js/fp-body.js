@@ -225,7 +225,7 @@ export function createFpBody({ scene, camera, renderer }) {
       if (look) [yaw0, pitch0] = look;
       sway += dt; bob += ((moving ? 1 : 0) - bob) * Math.min(1, dt * 6);
       o.updateMatrix(); o.updateMatrixWorld(true); camera.updateMatrixWorld();
-      K.copy(o.matrixWorld).invert().premultiply(m4.makeScale(S0, S0, S0)).premultiply(HALF);      // the hero as the camera would have him, his feet where the eye is
+      K.copy(o.matrixWorld).invert(); K.elements[13] -= (c.lift || 0) / S0; K.premultiply(m4.makeScale(S0, S0, S0)).premultiply(HALF);      // the hero as the camera would have him, his feet where the eye is
       const wide = Math.tan(camera.fov * Math.PI / 360) / LENS; lens.copy(camera.matrixWorld).multiply(m4.makeScale(wide, wide, 1));
       const race = e?.race || 'hearthfolk', seen = new Set();
       if (!worn) { const body = []; o.traverse(m => { if (m.isSkinnedMesh && m.name !== 'shadow' && m.material && !Array.isArray(m.material) && !partOf(m)) body.push(m); }); worn = sleeves(body); } const extra = worn;

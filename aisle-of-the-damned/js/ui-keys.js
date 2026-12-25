@@ -17,6 +17,7 @@ export const ACTIONS = [
   { id: 'down', label: 'Walk down', group: 'Movement', keys: ['s', 'arrowdown'] },
   { id: 'left', label: 'Walk left', group: 'Movement', keys: ['a', 'arrowleft'] },
   { id: 'right', label: 'Walk right', group: 'Movement', keys: ['d', 'arrowright'] },
+  { id: 'jump', label: 'Jump', group: 'Movement', keys: ['space'] },
   { id: 'careful', label: 'Tread carefully (hold, in dungeons)', group: 'Movement', keys: ['z'] },
   { id: 'autorun', label: 'Auto-run (keep running)', group: 'Movement', keys: ['`'] },
   { id: 'mount', label: 'Ride the trolley', group: 'Movement', keys: ['x'] },
