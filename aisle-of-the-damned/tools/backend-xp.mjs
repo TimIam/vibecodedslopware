@@ -21,6 +21,7 @@ export async function checkXp({ ok, eq, PGlite }) {
   eq(Number(code.match(/\('xp_mult', '([^']*)'::jsonb\)/)?.[1]), WQ.XP_MULT, 'config xp_mult is js/world.js XP_MULT');
   ok(/create or replace function aotd\.turn_in_quest/.test(code) && /set search_path = ''/.test(code) && /security definer/.test(code), 'turn_in_quest is replaced in place, search_path pinned');
   ok(/aotd\.mine\(p_character, true\)/.test(code) && /cfg\('xp_mult'\)/.test(code), 'turn_in_quest still checks the caller and pays x xp_mult');
+  eq(Number(fs.readFileSync(path.join(dir, '20261225210000_aotd_quest_xp_x10.sql'), 'utf8').match(/\('xp_mult', '([^']*)'::jsonb\)/)?.[1]), WQ.XP_MULT * WQ.QUEST_XP_MULT, 'and then x QUEST_XP_MULT');
   const last = allFiles().filter(f => /function aotd\.turn_in_quest/.test(fs.readFileSync(path.join(dir, f), 'utf8'))).at(-1);
   eq(last, QUEST_XP_MIGRATION, 'the quest XP migration has the newest turn_in_quest');
   if (!PGlite) return;
