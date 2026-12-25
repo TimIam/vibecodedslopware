@@ -340,6 +340,9 @@ one model with a `tint` and `scale` from world.js, so each entry here covers a w
 
 Built by `tools/art/monsters.py` (kit: `tools/art/monlib.py`); all 40 GLBs were rebuilt. What changed:
 
+- **Swim clips are not in the Blender scripts.** `tools/art/swim_beasts.mjs` (through `swimclip.mjs`) adds `swim` and `swim_attack`
+  to the finished GLBs and leaves every other byte alone. Run it again after `monsters.py`; `build_all.mjs` does.
+  `tools/art/swim-sheet.mjs` draws them with the waterline, `tools/swim-clips.test.mjs` checks them.
 - **No more hop.** Round 2 kept clips above the floor by raising the root bone, widened and smoothed, so a bite
   that put a paw under the floor lifted the whole rat 11 cm. `monlib._ground` (it replaces `_floor_lift`) now
   moves the part that is in the way, exactly, per frame: a bone whose own vertices dip is raised by itself. In
