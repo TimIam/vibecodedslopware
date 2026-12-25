@@ -188,10 +188,24 @@ export function heavyStep(o, it, dt) {
   return true;
 }
 
+// In the water (e.swimming, js/swim.js) a monster has one clip for being there, 'swim', slow while it stays where it is and faster
+// the faster it goes: 1 is a stroke at SWIM_STROKE metres a second for a body of its size. One without the clip treads water with its walk.
+// 'swim_attack': for those whose land blow is made standing or would go under; hurt, they thrash instead of flinching on their feet.
+const SWIM_TALL = { mon_eel: 1.3, mon_slime: 0.95 };      // how high they stand while they swim, for the name over them (js/swim-view.js goes by the waterline)
+const SWIM_STROKE = 2.8, SWIM_STILL = 0.45, SWIM_BARE = 0.6;
+export const swimRate = (spd, scale = 1) => Math.min(1.6, SWIM_STILL + (1 - SWIM_STILL) * spd / (SWIM_STROKE * scale));
+// what it plays afloat instead of what it would play on land
+export function swimState(st, has) {
+  if (st === 'death' || st === 'cast') return st;
+  if (st === 'attack') return has('swim_attack') ? 'swim_attack' : st;
+  if (st === 'hit' && !has('swim_attack')) return st;
+  return has('swim') ? 'swim' : 'move';
+}
+
 export function driveAnim(o, e, x, z, dt) {
   const u = o.userData;
-  if (!u.anim) blobFor(o);
-  u.blob.visible = u.blob.userData.icy || !shadowsOn();
+  if (!u.anim) { blobFor(o); if (SWIM_TALL[u.model]) u.swimTall = SWIM_TALL[u.model]; }
+  u.blob.visible = u.blob.userData.icy || !shadowsOn() && !e.swimming;      // no shadow on the bed of a river
   const a = u.anim || (u.anim = { x, z, spd: 0, sw: 0, hp: e.hp, atk: 0, hurt: 0, drop: 0 });
   if (dt > 0) a.spd += (Math.hypot(x - a.x, z - a.z) / dt - a.spd) * Math.min(1, dt * 10);
   const heavy = HEAVY.has(u.model);
@@ -200,7 +214,10 @@ export function driveAnim(o, e, x, z, dt) {
   }
   a.x = x; a.z = z;
   let restart = false;
-  if (e.swing > a.sw + 0.01 && !buffing(o, a, e)) { a.atk = u.clips.attack ? u.clips.attack.getClip().duration : 0.5; a.hurt = 0; restart = true; }
+  if (e.swing > a.sw + 0.01 && !buffing(o, a, e)) {
+    const blow = e.swimming && u.clips.swim_attack || u.clips.attack; a.atk = blow ? blow.getClip().duration : 0.5; a.hurt = 0; restart = true;
+    if (blow && blow === u.clips.swim_attack) { blow.setLoop(THREE.LoopOnce, 1); blow.clampWhenFinished = true; }
+  }
   a.sw = e.swing;
   if (e.hp < a.hp - e.maxHp * 0.02 && a.atk <= 0 && a.hurt <= 0.1) { a.hurt = 0.34; restart = true; }
   a.hp = e.hp;
@@ -215,17 +232,21 @@ export function driveAnim(o, e, x, z, dt) {
     : (e.enraged || e.hardEnraged) && has('rage') ? 'rage' : has('wait') && calm(e) ? 'wait' : a.calm > 2.5 && has('lurk') ? 'lurk' : 'idle';      // lurk: an ambusher playing dead (the morel stalker)
   if (st === 'move' && has('run') && a.spd > 2.4) st = 'run'; else if (st === 'idle' && e.graze && has('graze')) st = 'graze';      // farm animals (fight.js stepStock)
   if (heavy && has('turn') && a.dy > (was === 'turn' ? 0.12 : 0.5) && (st === 'idle' || st === 'rage' || st === 'move')) st = 'turn';      // steps round on the spot
+  if (e.swimming) st = swimState(st, has);
   a.st = st;
   if (u.blob.userData.icy) iceTick(o, u.blob, st, dt);
   u.lift = st === 'wait' ? (u.model === 'mon_glacial_skitterer' ? 2.5 : 1.2) : 0;         // it hangs: the portrait looks higher (ui-portraits.js)
   const pace = STRIDE[u.model] || 0;        // a snared one takes slower steps, not sliding ones
+  if (st === 'swim') u.clips.swim.setEffectiveTimeScale(a.hurt > 0 ? 1.8 : swimRate(a.spd, o.scale.x || 1));      // hurt, it thrashes
+  if (!has('swim') && !pace && !heavy && u.clips?.move && !!e.swimming !== !!a.afloat) u.clips.move.setEffectiveTimeScale(e.swimming ? SWIM_BARE : 1);
+  a.afloat = !!e.swimming;
   if (st === 'run') u.clips.run.setEffectiveTimeScale(Math.min(1.5, a.spd / (RUN[u.model] * (o.scale.x || 1))));
-  if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(Math.min(1.8, Math.max(heavy ? 0.1 : 0.4, a.spd / (pace * (o.scale.x || 1)))));
+  if (st === 'move' && pace) u.clips.move?.setEffectiveTimeScale(e.swimming ? SWIM_BARE : Math.min(1.8, Math.max(heavy ? 0.1 : 0.4, a.spd / (pace * (o.scale.x || 1)))));
   if (st === 'death') heat(o, a, Math.max(0.16, 1 - (u.clips.death?.time || 0) * 0.7));                 // and dead, it sets for good
   burn(o, a, e, st, dt);
   if (HALO[u.model]) shine(o, a);
   if (a.over) overlay(o, a, e);
-  u.play(st, restart && st !== 'death' && st !== 'move' && st !== 'run' && st !== 'graze' && st !== 'idle' && st !== 'turn');
+  u.play(st, restart && st !== 'death' && st !== 'swim' && st !== 'move' && st !== 'run' && st !== 'graze' && st !== 'idle' && st !== 'turn');
   if (heavy && st === 'move' && was !== 'move' && u.clips.move) { const c = u.clips.move; c.time = (was === 'turn' && a.down ? 0.725 : 0.225) * c.getClip().duration; c.fadeIn(0.1); }      // one foot is under it already: start from that one
   return st;
 }
