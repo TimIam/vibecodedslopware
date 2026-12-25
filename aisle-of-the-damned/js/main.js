@@ -1166,24 +1166,26 @@ function mushroomLines(it) {
   if (Craft.knows(G.char.prof, 'mycology') && G.char.bag.slots.includes(it)) lines.push({ text: 'Double-click to identify', color: '#9eff9e' });
   return lines;
 }
-// The slots this character could wear it in (none: not theirs), and what is there now.
-const wornNow = it => (it.type !== 'gear' ? null : UI.wornFor(it, G.char.equip, (it.base ? I.fitsSlots(it) : it.slot === 'ring' ? ['ring_1', 'ring_2'] : [it.slot]).filter(s => D.canEquip(G.char.cls, it, s))));
-// card: only what the piece itself is, for the one you wear beside the one you look at
-function itemLines(it, card = false) {
+const goldText = n => `${UI.num(n)}g`;
+const shelfPrice = it => Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1));
+// The money at the foot of an item's tip: what it costs here (o.price, o.label), or what it would fetch.
+function priceRows(it, o = {}) {
+  if (o.price != null) return [['You have', goldText(G.char.gold), G.char.gold < o.price ? 'dim short' : 'dim'], [o.label || 'Price', goldText(o.price), 'total']];
+  return [['Vendor pays', goldText(G.vendorPrice(it)), 'dim'], ['On a shop shelf', '~' + goldText(shelfPrice(it)), 'total']];
+}
+// Everything but gear (js/ui-compare.js draws that beside what you wear).
+function itemLines(it, o = {}) {
   let lines;
-  if ((it.type === 'gear' && it.base) || it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
+  if (it.type === 'consumable') { try { lines = I.itemTooltip(it).filter(l => !/^Fair price /.test(l.text)); } catch { lines = null; } }
   if (it.type === 'mat' && (I.isUnidentified(it) || I.isMushroom(it.id))) lines = mushroomLines(it);
   if (it.type === 'mat' && I.isFish(it.id)) lines = UIFish.fishLines(it);
   if (!lines) {
     lines = [{ text: it.name + ((it.qty || 1) > 1 ? ` x${it.qty}` : ''), color: D.RARITY[it.rarity]?.color || '#fff' }];
     if (it.type === 'good') lines.push({ text: `Shop good · ${D.GOODS[it.id]?.kind || ''}`, color: '#ccc' });
     else if (it.type === 'mat') lines.push({ text: `Crafting material · tier ${I.MATERIALS[it.id]?.tier ?? '-'} · ${I.MATERIALS[it.id]?.source || ''}`, color: '#ccc' });
-    else if (it.type === 'gear') { lines.push({ text: `${it.armorType || ''} ${it.slot || ''} · item level ${it.level || 1}`.trim(), color: '#ccc' }); for (const [s, v] of Object.entries(it.stats || {})) lines.push({ text: `+${v} ${I.STAT_NAMES[s] || s}`, color: '#1eff00' }); }
   }
   if (lines[1] && lines[1].color === '#ccc') lines[1] = { ...lines[1], text: `${D.RARITY[it.rarity]?.name || ''} · ${lines[1].text}` };
-  if (card) return lines;
-  if (it.type === 'gear') lines.push({ text: D.canEquip(G.char.cls, it) ? 'You can wear this (double-click)' : `${G.clsDef().name} can't use this`, color: D.canEquip(G.char.cls, it) ? '#9eff9e' : '#ff6a5a' });
-  if (it.type === 'gear') lines.push(...UI.compareLines(it, wornNow(it), I.STAT_NAMES));   // green / red deltas against the equipped piece
+  if (o.price != null) { lines.push({ rule: true }, ...priceRows(it, o).map(([a, b, cls]) => ({ row: [a, b], cls }))); return lines; }
   if (it.type === 'consumable') {
     const binding = G.quickSlots().find(q => q.id === it.id);
     lines.push({ text: (I.isDish(it) ? 'Eat: click' : 'Double-click to use') + (binding ? ' · ' + UI.Keys.label('quick' + binding.slot) : ''), color: '#9eff9e' });
@@ -1193,31 +1195,64 @@ function itemLines(it, card = false) {
   lines.push({ rule: true }, { row: ['Vendor pays', `${UI.num(G.vendorPrice(it))}g`], cls: 'dim' });
   if (it.type === 'good') lines.push({ row: guess ? ['Your ledger', `~${guess}g ea`] : ['Label printer', `${D.stickerOf(it)}g ea`], cls: 'total' });
   else if (I.isUnidentified(it)) lines.push({ row: ['Really worth', 'nobody can say'], cls: 'total' });
-  else lines.push({ row: ['On a shop shelf', `~${UI.num(Math.round(D.fairPriceOf(it) * (it.type === 'gear' ? 1 : it.qty || 1)))}g`], cls: 'total' });
+  else lines.push({ row: ['On a shop shelf', '~' + goldText(shelfPrice(it))], cls: 'total' });
   return lines;
 }
-function showTip(ev, lines, o, beside = '') {
-  tip.innerHTML = UI.receipt(lines, o) + beside;
+function showTip(ev, lines, o) {
+  hideTip();
+  tip.innerHTML = UI.receipt(lines, o);
   tip.classList.remove('hidden');
   UI.placeTip(tip, ev);
 }
-function itemTip(ev, it) {
+// An item's tip stands still beside the window the item is in, clear of its row and the button on it (ui-compare.js
+// spot). o: { price, label } what it costs here, { tab } what it is called, { hint } a line of help.
+let tipGone = 0;
+let tipOn = null;      // { el, it, x, y }: what it belongs to, and where the pointer was
+function itemTip(ev, it, o = {}) {
   if (dragging || (lastDrop && ev.clientX === lastDrop.x && ev.clientY === lastDrop.y)) return;
-  // gear you could put on: what you wear there now stands beside it, whole
-  const worn = wornNow(it) || [];
-  const beside = worn.map(w => UI.receipt(itemLines(w.item, true), { icon: UI.itemIcon(w.item, itemMeta(w.item)), tab: 'You are wearing' + (worn.length < 2 ? '' : w.off ? ' · comes off' : ' · stays on'), foot: w.slot.replace('_', ' ') })).join('');
-  showTip(ev, itemLines(it), { icon: UI.itemIcon(it, itemMeta(it)), foot: 'no returns · never binds' }, beside);
+  const row = ev.currentTarget, icon = x => UI.itemIcon(x, itemMeta(x));
+  if (tipOn?.el === row && tipOn.it === it && !tip.classList.contains('hidden')) return;
+  tip.classList.toggle('next', !tip.classList.contains('hidden') || performance.now() - tipGone < 200);      // from one row to the next: no fade in between
+  hideTip();
+  tip.innerHTML = it.type === 'gear' ? UI.Compare.cardHtml(G.char, it, { icon, tab: o.tab, hint: o.hint, foot: priceRows(it, o) }) : UI.receipt(itemLines(it, o), { icon: icon(it), foot: 'never binds' });
+  tip.classList.remove('hidden');
+  tipOn = { el: row, it, x: ev.clientX, y: ev.clientY };
+  row.classList.add('tipped');
+  row.querySelector('button')?.setAttribute('aria-describedby', 'tooltip');
+  const s = UI.getScale(), [x, y] = UI.Compare.spot(row.getBoundingClientRect(), (row.closest('.panel') || row).getBoundingClientRect(), tip.getBoundingClientRect(), { w: innerWidth, h: innerHeight });
+  tip.style.left = x / s + 'px'; tip.style.top = y / s + 'px';
 }
-const moveTip = ev => UI.placeTip(tip, ev);
-function hideTip() { tip.classList.add('hidden'); }
+function moveTip(ev) { if (tipOn) { tipOn.x = ev.clientX; tipOn.y = ev.clientY; } else UI.placeTip(tip, ev); }
+function hideTip() {
+  if (!tip.classList.contains('hidden')) tipGone = performance.now();
+  tip.classList.add('hidden');
+  if (!tipOn) return;
+  tipOn.el.classList.remove('tipped'); tipOn.el.querySelector('button')?.removeAttribute('aria-describedby');
+  tipOn = null;
+}
+// A list was drawn again under the pointer: the tip goes to the row that is there now, or away.
+function keepTip() {
+  if (!tipOn) return;
+  if (tipOn.el.closest('.panel.hidden')) return hideTip();      // its window was closed
+  if (tipOn.el.isConnected && tipOn.el.offsetParent) return;
+  const { x, y } = tipOn, now = x == null ? null : document.elementFromPoint(x, y)?.closest('[data-tipped]');
+  if (now) now.onmouseenter({ currentTarget: now, clientX: x, clientY: y }); else hideTip();
+}
+// A row of a list with an item in it: the tip comes with the pointer, a tap, or the keyboard on its button.
+function tipRow(row, it, o) {
+  row.dataset.tipped = '';
+  row.onmouseenter = ev => itemTip(ev, it, typeof o === 'function' ? o() : o); row.onmousemove = moveTip; row.onmouseleave = hideTip;
+  row.addEventListener('focusin', ev => { if (ev.target.matches(':focus-visible')) row.onmouseenter({ currentTarget: row }); });
+  row.addEventListener('focusout', () => { if (tipOn?.el === row && tipOn.x == null) hideTip(); });
+}
 
 // ---------------------------------------------------------------- panels
 const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'dock', 'debug'];
 const panelSig = {};
 function openPanel(p) { $('#panel-' + p).classList.remove('hidden'); panelSig[p] = ''; renderPanels(true); }
-function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); if (list.includes('fixture')) selFix = null; }
-function togglePanel(p) { const e = $('#panel-' + p); if (e.classList.contains('hidden')) openPanel(p); else e.classList.add('hidden'); }
-document.querySelectorAll('.panel .x').forEach(x => x.onclick = () => { x.closest('.panel').classList.add('hidden'); if (x.closest('#panel-fixture')) selFix = null; });
+function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); keepTip(); if (list.includes('fixture')) selFix = null; }
+function togglePanel(p) { const e = $('#panel-' + p); if (e.classList.contains('hidden')) openPanel(p); else { e.classList.add('hidden'); keepTip(); } }
+document.querySelectorAll('.panel .x').forEach(x => x.onclick = () => { x.closest('.panel').classList.add('hidden'); keepTip(); if (x.closest('#panel-fixture')) selFix = null; });
 document.querySelectorAll('#menubar button').forEach(b => b.onclick = () => togglePanel(b.dataset.panel));
 const isOpen = p => !$('#panel-' + p).classList.contains('hidden');
 let selFix = null, dragging = null, selRecipe = null, recipeFilter = 'all', craftPage = 'craft', ateAt = -1e9;      // craftPage: craft | cooking | fishing (js/ui-fishing.js)
@@ -1271,6 +1306,7 @@ function renderPanels(force) {
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }
   if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
+  keepTip();
 }
 function renderBag() {
   const box = $('#bag'); box.innerHTML = '';
@@ -1293,8 +1329,9 @@ function renderBag() {
       d.ondragend = () => { dragging = null; hideTip(); renderPanels(true); };
       d.ondblclick = () => { if (it.type === 'gear') { const r = G.equip(i); if (!r.ok) G.say(r.reason, 'warn'); renderPanels(true); } else if (I.isDish(it)) eat(i); else if (it.type === 'consumable') { G.useConsumable(i); renderPanels(true); } else if (I.isUnidentified(it)) { Promise.resolve(G.identify(i)).then(() => { hideTip(); renderPanels(true); }); } };
       d.onclick = ev => { if (isOpen('vendor') && ev.shiftKey) { G.sellToVendor(i); renderPanels(true); } else if (ev.altKey) { G.salvage(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.bankOpen()) { G.toBank(i); renderPanels(true); } else if ((ev.ctrlKey || ev.metaKey) && G.cartOpen()) { G.toCart(i); renderPanels(true); } else if (I.isDish(it) && !(ev.shiftKey || ev.ctrlKey || ev.metaKey)) eat(i); };
-      d.onmouseenter = ev => { if (!dragging) itemTip(ev, it); };
-      d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it) : moveTip(ev);
+      const about = { tab: 'In your bag', ...(it.type === 'gear' && D.canEquip(G.char.cls, it) ? { hint: 'Double-click to wear it' } : {}) };
+      d.onmouseenter = ev => { if (!dragging) itemTip(ev, it, about); };
+      d.onmousemove = ev => tip.classList.contains('hidden') ? itemTip(ev, it, about) : moveTip(ev);
       d.onmouseleave = hideTip;
     }
     d.ondragover = ev => { ev.preventDefault(); };
@@ -1482,17 +1519,16 @@ function renderVendor() {
   } else if (v && vendorPage === 'buy') {
     const rows = v.stock.map(({key,item,price}) => {
       const compatible = item.type !== 'gear' || D.canEquip(G.char.cls,item);
-      const detail = item.type === 'gear' ? (compatible ? item.slot.replaceAll('_',' ') : 'Other classes') :
+      const detail = item.type === 'gear' ? (compatible ? UI.Compare.slotWord(item) : 'Other classes') :
         item.type === 'consumable' ? `${item.effect} +${item.potency}` : item.type === 'good' ? 'Shop goods' : 'Crafting material';
       return `<tr data-product="${key}">${itemRowIcon(item)}<td><span class="r-${item.rarity}">${esc(item.name)}</span>
-        <div class="shelf${compatible ? '' : ' other-class'}">${item.level ? 'Lv '+item.level+' &middot; ' : ''}${esc(detail)}</div></td>
+        <div class="shelf${compatible ? '' : ' other-class'}">${item.level ? 'Lv '+item.level+' &middot; ' : ''}${esc(detail)}${UI.Compare.chip(G.char, item)}</div></td>
         <td class="num">${UI.coins(price)}</td><td><button data-purchase="${key}" ${G.buying || G.char.gold < price ? 'disabled' : ''}>Buy</button></td></tr>`;
     });
     dest.innerHTML = `<div class="market-stock"><table class="list">${rows.join('')}</table></div>`;
     dest.querySelectorAll('[data-product]').forEach((tr,i) => {
       const row = v.stock[i];
-      tr.onmouseenter = ev => itemTip(ev,row.item);
-      tr.onmousemove = moveTip; tr.onmouseleave = hideTip;
+      tipRow(tr, row.item, { price: row.price, tab: 'For sale' });
       tr.querySelector('button').onclick = async () => {
         hideTip();
         const scroll = dest.querySelector('.market-stock')?.scrollTop;
@@ -1511,7 +1547,7 @@ function renderVendorSell() {
   $('#vendor').innerHTML = `<p class="say">"I pay ${G.char.race === 'hearthfolk' ? 'sixteen' : 'fifteen'} percent. Your own shelves will do better, if you can wait for customers."</p><table class="list">${rows || '<tr><td>Your bag is empty.</td></tr>'}</table>`;
   $('#vendor').querySelectorAll('button').forEach(b => b.onclick = () => { G.sellToVendor(+b.dataset.i); hideTip(); renderPanels(true); });
   if (G.char.wear > 0) repairControl($('#vendor'));
-  $('#vendor').querySelectorAll('tr[data-i]').forEach(tr => { const it = G.char.bag.slots[+tr.dataset.i]; if (it) { tr.onmouseenter = ev => itemTip(ev, it); tr.onmousemove = moveTip; tr.onmouseleave = hideTip; } });
+  $('#vendor').querySelectorAll('tr[data-i]').forEach(tr => { const it = G.char.bag.slots[+tr.dataset.i]; if (it) tipRow(tr, it, { tab: 'In your bag' }); });
 }
 function renderFixture() {
   const f = G.shop.fixtures.find(x => x.id === selFix);
@@ -1558,7 +1594,7 @@ function mycoTag(it) {
 function renderVisit() {
   const ls = Shop.listings(G.visit.shop);
   $('#visitname').textContent = `${G.visit.name}'s shop`;
-  $('#visit').innerHTML = `<table class="list">${ls.map(l => `<tr>${itemRowIcon({ ...l.item, qty: l.qty })}<td><span class="r-${l.item.rarity}">${esc(l.item.name)}</span>${mycoTag(l.item)}</td><td class="num"><span class="pricelabel">${UI.num(l.price)}g</span></td><td><button data-l="${l.listingId}" ${G.char.gold < l.price ? 'disabled' : ''}>${G.visit.remote ? 'Buy' : 'Buy 1'}</button></td></tr>`).join('') || '<tr><td>Shelves are bare.</td></tr>'}</table>`;
+  $('#visit').innerHTML = `<table class="list">${ls.map(l => `<tr>${itemRowIcon({ ...l.item, qty: l.qty })}<td><span class="r-${l.item.rarity}">${esc(l.item.name)}</span>${mycoTag(l.item)}${l.item.type === 'gear' ? `<div class="shelf">Lv ${l.item.level || 1} &middot; ${esc(UI.Compare.slotWord(l.item))}${UI.Compare.chip(G.char, l.item)}</div>` : ''}</td><td class="num"><span class="pricelabel">${UI.num(l.price)}g</span></td><td><button data-l="${l.listingId}" ${G.char.gold < l.price ? 'disabled' : ''}>${G.visit.remote ? 'Buy' : 'Buy 1'}</button></td></tr>`).join('') || '<tr><td>Shelves are bare.</td></tr>'}</table>`;
   $('#visit').querySelectorAll('button').forEach(b => {
     b.onclick = async () => {
       b.disabled = true;
@@ -1566,8 +1602,7 @@ function renderVisit() {
       finally { hideTip(); renderPanels(true); }
     };
     const l = ls.find(x => x.listingId === b.dataset.l);
-    const tr = b.closest('tr');
-    tr.onmouseenter = ev => itemTip(ev, l.item); tr.onmousemove = moveTip; tr.onmouseleave = hideTip;
+    tipRow(b.closest('tr'), l.item, { price: l.price, label: G.visit.remote || l.qty < 2 ? 'Price' : 'Price for one', tab: 'For sale' });
   });
 }
 function renderHire() {
