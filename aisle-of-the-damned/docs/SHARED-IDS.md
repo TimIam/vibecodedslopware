@@ -1,7 +1,7 @@
 # Shared ids (every module and the database use these exactly)
 
 ## Core numbers
-- Max level **25**. XP comes mainly from **killing monsters**; quests give gold/goods, little XP.
+- Max level **25**. XP comes mainly from **killing monsters**; quests give gold/goods and a share of the player's own level in XP.
 - Group size **6** (tank, healer, 3–4 DPS). Dungeons at levels **5, 10, 15, 20, 25**,
   each tuned so a solo player of that level cannot clear it.
 - Server capacity **128**; rulesets `pve` and `pvp`.

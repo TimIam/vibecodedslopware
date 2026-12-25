@@ -13,6 +13,7 @@ import { ABILITIES as MON_ABILITIES, CC_RESIST_MULT } from './world.js';
 import { CONSUMABLES, consumableUse, STAT_NAMES } from './items.js';
 import { wearFactor } from './economy.js';
 import { steer, sees, navReset, STUCK_EVADE, STUCK_HOME } from './steer.js';
+import { inWater, FISH_GRACE } from './swim.js';
 
 export { C };
 export const CC_PVE_MULT = CC_RULES.pveMultiplier;
@@ -28,6 +29,7 @@ export const BLOCKOUT_MODELS = new Set(['boss_forklift_wyrm', 'boss_freezerburn'
   'mon_turnip', 'customer_adventurer', 'customer_disguised', 'customer_villager', 'staff_barker', 'staff_cashier', 'staff_guard',
   'staff_janitor', 'staff_stocker', 'reuse_endgame_boss', 'loot_crate', 'fix_cart',
   'boss_odd_sock', 'boss_heap_of_unclaimed',      // tools/art/mon_bosses_lost.py
+  'mon_w_pike', 'mon_w_snapper', 'mon_w_bagjelly', 'mon_w_lobster', 'mon_w_frog', 'mon_w_eel',      // the rivers and lakes (tools/art/mon_water.py)
   // the finished monster pass (tools/art/monsters.py) covers every family model, so none of these need a stand-in now
   'mon_cow', 'mon_sheep', 'mon_wolf', 'mon_boar', 'mon_crow', 'mon_wasp', 'mon_spider', 'mon_crab', 'mon_scarecrow', 'mon_shrunken', 'mon_repossessor', 'mon_bandit',
   'mon_vane_enforcer', 'mon_clockwork', 'mon_gremlin', 'mon_dustling', 'mon_wisp', 'mon_eel', 'mon_treant', 'mon_yeti', 'mon_drake',
@@ -110,6 +112,7 @@ function decorate(e, extra = {}) {
   if (e.face == null) e.face = 0;
   if (e.swing == null) e.swing = 0;
   if (e.scale == null) e.scale = 1;
+  if (e.wet == null) { e.wet = 0; e.swimming = false; }      // js/swim.js: G.step keeps them where a place has water
   Object.assign(e, extra);
   return e;
 }
@@ -309,12 +312,14 @@ export function makeMonster(w, def, { x = 0, z = 0, level, team = TEAM.monsters,
   e.level = L;
   // the five story bosses have their own blockouts (world.js leaves their model to the family default)
   const cm = BLOCKOUT_MODELS.has(def.id) ? { model: def.id, scale: 1 / (def.scale || 1) } : clientModel(def.model);
-  return decorate(e, {
+  decorate(e, {
     kind: 'monster', def, monId: def.id, rank: champion ? 'champion' : (rank || def.rank || 'normal'), boss: (rank || def.rank) === 'boss', champion: champion || def.rank === 'champion',
     model: cm.model, scale: (def.scale || 1) * cm.scale, tint: def.tint || null, hit: st.hit, specials: abil.filter(a => a.special), cdx: {},
     ccResist: Object.fromEntries(Object.entries(def.cc || {}).map(([k, v]) => [k, CC_RESIST_MULT[v] ?? 1])),
     home: [x, z], camp, aggroR: def.aggro || (ranged ? 12 : 9), dungeon, ranged,
   });
+  w.swim?.touch(e, def.water);
+  return e;
 }
 
 // ------------------------------------------------------------------ queries for the client
@@ -349,7 +354,7 @@ export function cast(w, e, abilityId, targetId) {
 }
 export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not enough ', cc: 'You can\'t do that right now', silenced: 'Silenced',
   behind: 'Move behind the target to use Backstab.',
-  lockout: 'Locked out', rooted: 'Rooted', 'needs stealth': 'Needs stealth', 'in combat': 'Only out of combat', 'no pet': 'No pet', 'pet out': 'Pet already out',
+  lockout: 'Locked out', rooted: 'Rooted', 'needs stealth': 'Needs stealth', once: 'Once per stealth. Hide again first.', 'in combat': 'Only out of combat', hunted: 'Something is after you', 'no pet': 'No pet', 'pet out': 'Pet already out',
   'bad target': 'Invalid target', 'not visible': 'Can\'t see the target', range: 'Out of range', 'too close': 'Too close', casting: null, unknown: null, 'not learned': 'Not learned yet' };
 
 // ------------------------------------------------------------------ AI
@@ -359,7 +364,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   if (!m.alive || m.puppet || m.ai === 'scripted') return;      // puppet: another player's game runs it (js/dungeon-share.js)
   if (m.evading) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
-    if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; return; }
+    if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; m.dryT = null; return; }
     // round whatever is in the way (js/steer.js); wedged for good: home anyway, the way a WoW evade warps
     m.face = Math.atan2(hx - m.x, hz - m.z);
     if (steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 2 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
@@ -373,12 +378,23 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   let tgt = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
   if (m.tauntedUntil > w.t) { const by = C.byId(w, m.tauntedBy); if (by && by.alive) tgt = by; }     // it touched the Velvet Rope
   if (tgt && (!tgt.alive || !C.canSee(m, tgt) || tgt.team === m.team)) tgt = null;
+  // a fish fights only who is in the water with it: whoever climbs out of it, or shoots at it from the land, it leaves
+  // to it after a second's grace (docs/SWIMMING.md)
+  const fish = m.def?.water === 'fish';
+  if (fish && w.swim) {
+    const by = m.hurtBy != null ? C.byId(w, m.hurtBy) : null; m.hurtBy = null;
+    const shot = !!by && by.team !== m.team && !inWater(by);
+    if (shot) m.dryShot = w.t;
+    if (shot || tgt && !inWater(tgt)) m.dryT ??= w.t;
+    else if (m.dryT != null && w.t - (m.dryShot ?? -9) > FISH_GRACE * 1.5) m.dryT = null;
+    if (m.dryT != null && w.t - m.dryT >= FISH_GRACE) { m.dryT = null; evade(w, m); return; }
+  }
   if (!tgt) {
     if (attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
     let bd = m.aggroR || 9;
     if (!tgt) for (const o of nearby(w, m.x, m.z, bd)) {      // the spatial grid: only what is near
       if (!o.alive || o.team === m.team || o.isPet && !o.alive || o.kind === 'npc') continue;
-      if (o.calm) continue;
+      if (o.calm || fish && w.swim && !inWater(o)) continue;
       const d = dist(o, m);
       if (d < bd && C.canSee(m, o)) { bd = d; tgt = o; }
     }
@@ -389,10 +405,16 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   m.autoTarget = tgt ? tgt.id : null;
   if (!tgt) {
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
-    if (d > 1.5 && !m.dungeonBoss && steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 0.6 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
+    if (d > (fish && w.swim ? ROAM + 2 : 1.5) && !m.dungeonBoss) {
+      m.roam = null;
+      m.face = Math.atan2(hx - m.x, hz - m.z);      // it goes home forwards
+      if (steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 0.6 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
+    }
+    else if (fish && w.swim) roamFish(w, m, dt, move);
     if (w.t - m.lastCombatAt > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.1 * dt);
     return;
   }
+  m.roam = null;
   // leash: too far from home and out of the fight for a while -> evade back at full health
   if (!m.dungeon && Math.hypot(m.x - m.home[0], m.z - m.home[1]) > 38) { evade(w, m); return; }
   const d = dist(tgt, m);
@@ -409,7 +431,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   if (m.enrageAt && w.t > m.enrageAt && !m.hardEnraged) { m.hardEnraged = true; m.auras.push({ key: 'hard_enrage', src: m.id, until: Infinity, mods: { damageDealt: 5 }, group: null, radius: 0 }); w.fx.push({ type: 'text', id: m.id, text: 'ENRAGE TIMER: x5 DAMAGE', x: m.x, z: m.z }); }
   if (m.fleeT > 0) {
     m.fleeT -= dt;
-    const s = C.moveSpeed(w, m) * dt; if (d > 0.01) move(m, (m.x - tgt.x) / d * s, (m.z - tgt.z) / d * s);
+    const s = C.moveSpeed(w, m) * dt; if (d > 0.01) { move(m, (m.x - tgt.x) / d * s, (m.z - tgt.z) / d * s); if (s > 0) m.face = Math.atan2(m.x - tgt.x, m.z - tgt.z); }      // it turns tail
     return;
   }
   // skills: heal the weakest ally, else the first ready skill on the target
@@ -431,6 +453,27 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   // No way through for STUCK_EVADE seconds: it gives up and goes home (an evade, as on a leash).
   const blind = m.ranged && d <= want && !sees(w, m, tgt);
   if ((d > want || blind) && steer(w, m, tgt.x, tgt.z, C.moveSpeed(w, m) * dt, move, blind ? 1 : want) > STUCK_EVADE && !m.dungeonBoss && !m.boss) evade(w, m);
+}
+// A fish with nobody to fight: long slow turns about its spot, never still for long and never sideways.
+const ROAM = 7;
+function roamFish(w, m, dt, move) {
+  if (C.isImmobile(w, m)) return;
+  const deep = w.swim.surfaces.fish;
+  if (!m.roam && w.t >= (m.roamAt ??= w.t + w.rng() * 2)) {
+    for (let k = 0; k < 6 && !m.roam; k++) {
+      const a = w.rng() * 6.283, d = 2 + w.rng() * (ROAM - 2), x = m.home[0] + Math.sin(a) * d, z = m.home[1] + Math.cos(a) * d;
+      if (Math.hypot(x - m.x, z - m.z) > 2.5 && deep.clearLine(m.x, m.z, x, z)) m.roam = { x, z, until: w.t + 12 };
+    }
+    if (!m.roam) m.roamAt = w.t + 1 + w.rng();
+  }
+  if (!m.roam) return;
+  const { x, z, until } = m.roam, d = Math.hypot(x - m.x, z - m.z);
+  if (d < 0.6 || w.t > until) { m.roam = null; m.roamAt = w.t + (w.rng() < 0.6 ? 0 : 0.6 + w.rng() * 2.5); return; }
+  const want = Math.atan2(x - m.x, z - m.z), turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face)), k = 2.4 * dt;
+  m.face += Math.max(-k, Math.min(k, turn));
+  const s = Math.min(d, C.moveSpeed(w, m) * 0.35 * Math.max(0.15, Math.cos(turn)) * dt);      // it swims the way it looks, in a bend
+  const x0 = m.x, z0 = m.z; move(m, Math.sin(m.face) * s, Math.cos(m.face) * s);
+  if (Math.hypot(m.x - x0, m.z - z0) < s * 0.5) m.roam = null;
 }
 // Cows and sheep (world.js LIVESTOCK): graze about their spot, and leave everybody alone who leaves them alone. A hurt cow
 // turns on whoever did it; a sheep bolts first, and butts only when it is caught up with. The rest of the herd scatters.
@@ -463,6 +506,11 @@ function stepStock(w, m, dt, move) {
     return;
   }
   if (w.t - m.lastCombatAt > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.1 * dt);
+  if (m.wet > 0) {      // it bolted into the water: out again, and home
+    m.stroll = null; m.graze = false; m.face = Math.atan2(m.home[0] - m.x, m.home[1] - m.z);
+    steer(w, m, m.home[0], m.home[1], Math.min(far, C.moveSpeed(w, m) * 0.7 * dt), move);
+    return;
+  }
   // nobody about: a mouthful here, a few steps, another there
   if (!m.stroll && w.t >= (m.strollAt ??= w.t + w.rng() * 9)) {
     const a = w.rng() * 6.28, d = 1 + w.rng() * 3; m.stroll = far > 7 ? [...m.home] : [m.home[0] + Math.sin(a) * d, m.home[1] + Math.cos(a) * d]; m.strollEnd = w.t + 14; m.graze = false;
@@ -571,7 +619,8 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {
     a.thinkT = 0.3 + w.rng() * 0.3;
     const allies = nearby(w, a.x, a.z, 30).filter(o => o.alive && o.team === a.team && !o.isPet && dist(o, a) < 30);
     const hurt = allies.sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
-    for (const ab of a.abilities) {
+    for (const base of a.abilities) {
+      const ab = C.findAbility(a, base.id);         // the version it has right now, hidden or in the open
       if (ab.stealth || ab.leapBack || ab.resurrect || ab.target === 'deadAlly' || ab.requires === 'outOfCombat') continue;
       let tid = null;
       if (ab.rope) { if (!tgt || dist(tgt, a) > 12) continue; }                    // Guest List: with something coming at us
@@ -652,7 +701,7 @@ export function stepWorld(w, dt) {
       case 'guard': w.fx.push({ type: 'text', id: ev.tgt, text: 'GUARDED', ...p }); break;
       case 'castStart': w.fx.push({ type: 'cast', id: ev.src, ability: ev.ability, ...p }); break;
       case 'castCancel': if (ev.why === 'interrupt' || ev.why === 'stun' || ev.why === 'mez' || ev.why === 'silence') w.fx.push({ type: 'text', id: ev.src, text: 'INTERRUPTED', ...p }); break;
-      case 'use': if (s) s.swing = Math.max(s.swing, 0.35); w.fx.push({ type: 'use', id: ev.src, tgt: ev.tgt, ability: ev.ability, flight: ev.flight, ...p }); break;
+      case 'use': if (s) s.swing = Math.max(s.swing, 0.35); w.fx.push({ type: 'use', id: ev.src, tgt: ev.tgt, ability: ev.ability, ...(ev.look ? { look: ev.look } : {}), flight: ev.flight, ...p }); break;
       // view-only events for js/vfx.js (no text of their own)
       case 'summon': w.fx.push({ type: 'summon', id: ev.pet, src: ev.src, ...p }); break;
       case 'petSkill': w.fx.push({ type: 'text', id: ev.src, text: ev.name.toUpperCase(), ...p }); break;

@@ -4,10 +4,12 @@
 // the character.
 import * as W from './world.js';
 import { QUESTLINES, ALL_QUESTLINES, STORY_ITEMS } from './story.js';
+import { MATERIALS, PROFESSIONS, gatherSkill } from './items.js';
 
 export function newQuestState() { return { active: {}, done: {}, story: {}, storyItems: [] }; }
 const today = now => Math.floor((now ?? Date.now()) / 86400000);
-export const quest = id => W.QUESTS.find(q => q.id === id) || null;
+const QUEST = new Map(W.QUESTS.map(q => [q.id, q]));
+export const quest = id => QUEST.get(id) || null;
 
 // Objective as one shape: { type, target, n, from?, to? }
 export function objectiveOf(q) {
@@ -15,36 +17,68 @@ export function objectiveOf(q) {
   if (o.kill) return { type: 'kill', target: o.kill[0], n: o.kill[1] };
   if (o.bounty) return { type: 'kill', target: o.bounty, n: 1, bounty: true };
   if (o.collect) return { type: 'collect', target: o.collect[0], n: o.collect[1], from: o.collect[2] };
-  if (o.deliver) return { type: 'deliver', target: o.deliver[0], n: o.deliver[1], to: o.deliver[2] };
+  if (o.deliver) return { type: 'deliver', target: o.deliver[0], n: o.deliver[1], to: o.deliver[2], from: o.deliver[3] };
   if (o.gather) return { type: 'gather', target: o.gather[0], n: o.gather[1] };
+  if (o.visit) return { type: 'visit', target: o.visit, n: 1 };
+  if (o.talk) return { type: 'talk', target: o.talk, n: 1, to: o.talk };
   if (o.shop_order) return { type: 'shop_order', target: o.shop_order[0], n: o.shop_order[1] };
   return { type: 'unknown', target: null, n: 1 };
 }
+const POI = new Map(Object.values(W.ZONE_POIS).flat().map(p => [p.id, p]));
+export const poi = id => POI.get(id) || null;
 export function describe(q) {
   const o = objectiveOf(q);
   const mon = id => W.monsterById(id)?.name || id, good = id => W.WORLD_GOODS[id]?.name || id, npc = id => W.NPC[id]?.name || id;
   switch (o.type) {
     case 'kill': return o.bounty ? `Kill ${mon(o.target)} (bounty)` : `Kill ${o.n} ${mon(o.target)}`;
     case 'collect': return `Bring ${o.n} ${good(o.target)} (from ${mon(o.from)})`;
-    case 'deliver': return `Carry ${o.n} ${good(o.target)} to ${npc(o.to)}`;
+    case 'deliver': return `Carry ${o.n} ${good(o.target)}${o.from ? ` (from ${mon(o.from)})` : ''} to ${npc(o.to)}`;
+    case 'visit': return `Go to ${poi(o.target)?.name || o.target}`;
+    case 'talk': return `Talk to ${npc(o.to)} in ${W.NPC[o.to]?.city === 'brindlemarket' ? 'Brindlemarket' : W.ZONE[W.NPC[o.to]?.zone]?.name || 'the next zone'}`;
     case 'gather': return `Gather ${o.n} ${W.ALL_NODES.find(n => n.id === o.target)?.name || o.target}`;
     case 'shop_order': return `Sell ${o.n} ${good(o.target)} in your own shop`;
     default: return q.title;
   }
 }
 
-// Quests an NPC offers you now.
-export function offered(state, npcId, level, now) {
-  return W.QUESTS.filter(q => q.giver === npcId && level >= q.minLevel && !state.active[q.id] && (() => {
-    const d = state.done[q.id];
-    if (!d) return true;
-    if (q.daily) return d.day !== today(now);
-    return q.repeatable;
-  })());
+// ---- the skill a quest takes. prof is the character's professions ({ known, secondary }); without one nothing is asked.
+const needOf = (item, profession, prof) => {
+  if (!prof || !profession || W.WORLD_GOODS[item]) return null;            // monsters drop it (mushroom caps): anybody can bring it
+  const skill = MATERIALS[item]?.tier ? gatherSkill(MATERIALS[item].tier) : 0, name = PROFESSIONS[profession]?.name || profession;
+  if (prof.known.includes(profession) && (prof.secondary?.[profession] || 0) >= skill) return null;
+  return { profession, skill, name, text: skill ? `${name} ${skill}` : name };
+};
+// What this character still lacks to do a quest from the board: { profession, skill, name, text } or null.
+export function questNeeds(q, prof) { const o = objectiveOf(q); return o.type === 'gather' ? needOf(o.target, MATERIALS[o.target]?.source, prof) : null; }
+// The same for a whole line (the legendary chains): the first gathering step it has no skill for.
+export function lineNeeds(l, prof) { for (const s of l.steps) { const n = s.type === 'gather' && needOf(s.item, s.profession, prof); if (n) return n; } return null; }
+
+// ---- what is on offer
+// A zone's own line: the quests anybody can finish there alone. Not in it: work for a profession or a shop, deliveries that
+// begin with goods from nowhere in particular, bosses of a dungeon, repeatables and the way on itself.
+const solo = q => { const o = objectiveOf(q); return !['gather', 'shop_order', 'talk'].includes(o.type) && !(o.type === 'deliver' && !o.from) && !(o.type === 'kill' && W.DUNGEON[W.monsterById(o.target)?.zone]); };
+export const ZONE_LINE = {};
+for (const q of W.QUESTS) if (!q.repeatable && !q.crumb && solo(q)) (ZONE_LINE[q.zone] ||= []).push(q);
+export const lineDone = (state, zone) => (ZONE_LINE[zone] || []).every(q => state.done[q.id]);
+// Is there a next zone left for you to be sent to? Its people have something for you until you reach its top level.
+const usefulRoad = (q, level) => level < W.ZONE[q.crumb].levels[1];
+// The way on (crumb) opens when the hub has nothing left for you, or when you have outgrown it with quests still open.
+const roadOpen = (state, q, level) => usefulRoad(q, level) && (level >= q.at || lineDone(state, q.zone));
+/** Could this character take this quest from its giver now? */
+export function available(state, q, level, now) {
+  if (level < q.minLevel || state.active[q.id]) return false;
+  const d = state.done[q.id];
+  if (d && !(q.daily ? d.day !== today(now) : q.repeatable)) return false;
+  if (q.prereqs?.some(id => !state.done[id])) return false;
+  return !q.crumb || roadOpen(state, q, level);
 }
-export function accept(state, qid, now) {
+// Quests an NPC offers you now: the lowest first, then the way on, then what can be done over and over.
+const place = q => (q.repeatable ? 200 : q.crumb ? 100 : 0) + q.level;
+export const offered = (state, npcId, level, now) => W.QUESTS.filter(q => q.giver === npcId && available(state, q, level, now)).sort((a, b) => place(a) - place(b));
+export function accept(state, qid, now, prof) {
   const q = quest(qid);
   if (!q || state.active[qid]) return { ok: false, reason: 'not available' };
+  const needs = questNeeds(q, prof); if (needs) return { ok: false, reason: `That work needs ${needs.text}.` };
   state.active[qid] = { count: 0, at: now ?? Date.now() };
   if (state.abandoned) delete state.abandoned[qid];
   return { ok: true, quest: q };
@@ -61,10 +95,29 @@ export function onKill(state, monsterId) {
   for (const [id, a] of Object.entries(state.active)) { const o = objectiveOf(quest(id)); if (o.type === 'kill' && o.target === monsterId && a.count < o.n) { a.count++; moved.push(id); } }
   return moved;
 }
+// Places to walk to (visit quests). pois: a field's { id, x, z, r, spot }. Seeing it from its edge is enough.
+const VISIT = 20;
+export const atPlace = (p, x, z) => Math.hypot(p.x - x, p.z - z) <= Math.max(VISIT, p.r || 0) || !!p.spot && Math.hypot(p.spot[0] - x, p.spot[1] - z) <= VISIT;
+export function onVisit(state, pois, x, z) {
+  const moved = [];
+  for (const id in state.active) {
+    const a = state.active[id]; if (a.count) continue;
+    const o = objectiveOf(quest(id)); if (o.type !== 'visit') continue;
+    const p = pois.find(p => p.id === o.target);
+    if (p && atPlace(p, x, z)) { a.count = 1; moved.push(id); }
+  }
+  return moved;
+}
 export function onSale(state, goodId, qty = 1) {
   const moved = [];
   for (const [id, a] of Object.entries(state.active)) { const o = objectiveOf(quest(id)); if (o.type === 'shop_order' && o.target === goodId && a.count < o.n) { a.count = Math.min(o.n, a.count + qty); moved.push(id); } }
   return moved;
+}
+
+// Is this good what an unfinished quest sent you to that monster for?
+export function wants(state, monsterId, good, counts = {}) {
+  for (const id in state.active) { const o = objectiveOf(quest(id)); if (o.from === monsterId && o.target === good && (counts[good] || 0) < o.n) return true; }
+  return false;
 }
 
 // Progress against the bag (collect / deliver / gather count what you carry). counts: { id: qty }.
@@ -72,11 +125,11 @@ export function progress(state, qid, counts = {}) {
   const q = quest(qid), a = state.active[qid];
   if (!q || !a) return { have: 0, n: 0, done: false };
   const o = objectiveOf(q);
-  const have = ['collect', 'deliver', 'gather'].includes(o.type) ? Math.min(o.n, counts[o.target] || 0) : a.count;
+  const have = ['collect', 'deliver', 'gather'].includes(o.type) ? Math.min(o.n, counts[o.target] || 0) : o.type === 'talk' ? 1 : a.count;
   return { have, n: o.n, done: have >= o.n };
 }
-// Can it be handed in to this NPC? (deliveries go to their recipient, everything else back to the giver)
-export function turnInNpc(q) { const o = objectiveOf(q); return o.type === 'deliver' ? o.to : q.giver; }
+// Can it be handed in to this NPC? (deliveries and messages go to their recipient, everything else back to the giver)
+export function turnInNpc(q) { const o = objectiveOf(q); return o.to || q.giver; }
 export function canTurnIn(state, qid, npcId, counts) { const q = quest(qid); return !!q && turnInNpc(q) === npcId && progress(state, qid, counts).done; }
 // Hand it in: returns the rewards and the items to take from the bag; the caller pays and removes.
 export function turnIn(state, qid, npcId, counts, now) {
@@ -86,12 +139,13 @@ export function turnIn(state, qid, npcId, counts, now) {
   delete state.active[qid];
   const d = state.done[qid] || { n: 0 };
   state.done[qid] = { n: d.n + 1, day: today(now) };
-  return { ok: true, quest: q, gold: q.rewards.gold, xp: q.rewards.xp, goods: q.rewards.goods, consume: ['collect', 'deliver', 'gather'].includes(o.type) ? [{ id: o.target, qty: o.n }] : [] };
+  return { ok: true, quest: q, gold: q.rewards.gold, goods: q.rewards.goods, consume: ['collect', 'deliver', 'gather'].includes(o.type) ? [{ id: o.target, qty: o.n }] : [] };
 }
-// Everything an NPC has for you: new quests, ones in progress, ones to hand in here.
-export function npcBoard(state, npcId, level, counts, now) {
+// Everything an NPC has for you: new quests, ones that wait for a skill you lack (locked), ones in progress, ones to hand in here.
+export function npcBoard(state, npcId, level, counts, now, prof) {
   const turnIns = Object.keys(state.active).filter(id => turnInNpc(quest(id)) === npcId);
-  return { offers: offered(state, npcId, level, now), active: turnIns.map(id => ({ quest: quest(id), ...progress(state, id, counts), ready: canTurnIn(state, id, npcId, counts) })) };
+  const all = offered(state, npcId, level, now).map(q => ({ quest: q, needs: questNeeds(q, prof) }));
+  return { offers: all.filter(o => !o.needs).map(o => o.quest), locked: all.filter(o => o.needs), active: turnIns.map(id => ({ quest: quest(id), ...progress(state, id, counts), ready: canTurnIn(state, id, npcId, counts) })) };
 }
 
 // ------------------------------------------------------------------ story questlines
@@ -110,7 +164,21 @@ export const WIRED_STEPS = ['talk', 'kill', 'dungeon', 'deliver', 'world_boss', 
 // A "week of profit" shop step (profitWeek) is this much gold taken in over what the till paid out in wages.
 export const PROFIT_WEEK_GOLD = 1000;
 // A PvP step on a PvE server is its pveAlt.
-export const effectiveStep = (step, ruleset) => (step?.type === 'pvp_kills' && ruleset !== 'pvp' && step.pveAlt ? { ...step.pveAlt, id: step.id, text: step.pveAlt.text || step.text } : step);
+// A step that needs what an earlier gathering step brought in (noSkill) is its other self for a character without that skill.
+export const effectiveStep = (step, ruleset, prof) => (step?.type === 'pvp_kills' && ruleset !== 'pvp' && step.pveAlt ? { ...step.pveAlt, id: step.id, text: step.pveAlt.text || step.text }
+  : step?.noSkill && prof && !prof.known.includes(step.noSkill.profession) ? { ...step, ...step.noSkill } : step);
+// The story starts by itself and must never stop for a skill nobody has to learn: a gathering step the character has no
+// skill for is passed over. Returns the ids of the lines that moved. (A legendary chain is not taken without its skill instead: lineNeeds.)
+export function storyPass(state, prof) {
+  const out = [];
+  if (prof) for (const [id, s] of Object.entries(state.story)) {
+    const l = line(id); if (s.done || !l || !STORY_KINDS.includes(l.kind)) continue;
+    const from = s.step;
+    while (s.step < l.steps.length - 1 && l.steps[s.step].type === 'gather' && needOf(l.steps[s.step].item, l.steps[s.step].profession, prof)) { s.step++; s.count = 0; }
+    if (s.step !== from) out.push(id);
+  }
+  return out;
+}
 export const lineLevel = l => (Array.isArray(l.level) ? l.level[0] : l.level || 1);
 const prereqsDone = (state, l) => (l.prereqs || []).every(p => state.story[p]?.done) && (!l.prereqsAny || l.prereqsAny.some(p => state.story[p]?.done));
 // Start the lines a character can start: its race intro at once; the rest when their prereqs are done and
@@ -134,16 +202,17 @@ export function storyWaiting(state, race, level) {
 }
 // The legendary chains this character can take now (not started, right class, level and prerequisites).
 export function storyOffers(state, { cls, level } = {}) {
-  return ALL_QUESTLINES.filter(l => OFFERED_KINDS.includes(l.kind) && !state.story[l.id] && (!l.class || l.class === cls) && (level == null || level >= lineLevel(l)) && prereqsDone(state, l));
+  return ALL_QUESTLINES.filter(l => OFFERED_KINDS.includes(l.kind) && !state.story[l.id] && (!l.class || l.class === cls) && (level == null || level >= lineLevel(l)) && prereqsDone(state, l)); 
 }
 export const offerNpc = l => l?.steps?.[0]?.npc || null;
 export function storyAccept(state, id, who = {}) {
   const l = storyOffers(state, who).find(x => x.id === id);
   if (!l) return { ok: false, reason: 'not on offer' };
+  const needs = lineNeeds(l, who.prof); if (needs) return { ok: false, reason: `That work needs ${needs.text}.` };
   state.story[id] = { step: 0, count: 0, done: false };
   return { ok: true, line: l };
 }
-export function storyActive(state) { return Object.entries(state.story).filter(([, s]) => !s.done).map(([id, s]) => ({ line: line(id), state: s, step: effectiveStep(line(id)?.steps[s.step], state.ruleset) })).filter(x => x.line && x.step); }
+export function storyActive(state, prof) { return Object.entries(state.story).filter(([, s]) => !s.done).map(([id, s]) => ({ line: line(id), state: s, step: effectiveStep(line(id)?.steps[s.step], state.ruleset, prof) })).filter(x => x.line && x.step); }
 export const stepCount = step => step.count || step.gold || step.customers || (step.profitWeek ? PROFIT_WEEK_GOLD : 0) || 1;
 
 // Only counters travel through quest_progress_save. Inventory objectives always use the live bag.
@@ -236,9 +305,9 @@ export function storyFindFor(state, profession) {
 //   buy_from_player  overFairPct against fair; listedDays (on that shelf for more than that many days);
 //                  sellerMaxLevel (the shop's owner is that level or lower)
 // Sell events carry { guard, staff, returned, selfLooted, day }, buy events { listedDays, sellerLevel }.
-export function storyEvent(state, ev) {
+export function storyEvent(state, ev, prof) {
   const out = [];
-  for (const { line: l, state: s, step } of storyActive(state)) {
+  for (const { line: l, state: s, step } of storyActive(state, prof)) {
     let hit = 0;
     switch (step.type) {
       case 'talk': hit = ev.type === 'talk' && ev.id === step.npc ? 1 : 0; break;
@@ -289,6 +358,7 @@ export function storyEvent(state, ev) {
     if (step.grants && !state.storyItems.includes(step.grants)) state.storyItems.push(step.grants);
     if (step.type === 'deliver') state.storyItems = state.storyItems.filter(i => i !== step.item);
     s.step++; s.count = 0; delete s.sellers; delete s.day;
+    storyPass(state, prof);
     const next = l.steps[s.step];
     if (next?.type === 'deliver' && next.item && !state.storyItems.includes(next.item)) state.storyItems.push(next.item);   // the step hands you the item to carry
     const done = s.step >= l.steps.length;

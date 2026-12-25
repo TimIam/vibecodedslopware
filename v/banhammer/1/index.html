@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Banhammer</title>
+<meta name="description" content="You are the unpaid moderator of a blocky survival server. Go invisible, follow the suspects, get proof, and ban the cheaters without banning the merely lucky.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔨</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/banhammer/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/banhammer/">
+<meta property="og:title" content="Banhammer">
+<meta property="og:description" content="You are the unpaid moderator of a blocky survival server. Go invisible, follow the suspects, get proof, and ban the cheaters without banning the merely lucky.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/banhammer.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Banhammer: detective · reverse · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Banhammer","url":"https://vibecodedslopware.com/banhammer/","description":"You are the unpaid moderator of a blocky survival server. Go invisible, follow the suspects, get proof, and ban the cheaters without banning the merely lucky.","image":"https://vibecodedslopware.com/og/banhammer.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"detective · reverse · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <button id="mute" type="button">Sound on</button>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main id="app">
+  <canvas id="game" tabindex="0" aria-label="The server, seen by an invisible moderator. Drag to look around."></canvas>
+
+  <section id="title" class="screen">
+    <canvas id="logo" role="img" aria-label="Banhammer"></canvas>
+    <p class="pitch">Eight players. Some of them are cheating. You are the moderator, and nobody is paying you.</p>
+    <div class="row"><button class="big" id="start" type="button">Start shift</button><button class="ghost" id="openGuide" type="button">What cheating looks like</button></div>
+    <p class="small" id="record"></p>
+  </section>
+
+  <section id="guide" class="screen sheet" hidden>
+    <h2>What cheating looks like</h2>
+    <div class="cols">
+      <article><h3>X-ray</h3><p>They see ore through rock, so their tunnel turns toward diamonds for no reason, and they walk past coal.</p><p class="but">A lucky miner digs straight lines with even side branches, and takes everything.</p><p class="how">Turn on ore vision and look at the shape of the tunnel. Or bury bait: only x-ray can find it.</p></article>
+      <article><h3>Kill aura</h3><p>Their client hits anything nearby, even behind their back.</p><p class="but">A good player hits just as often, but always faces the target first.</p><p class="how">Follow them in the arena and watch their head. Or send a phantom, which only a cheat client can see.</p></article>
+      <article><h3>Speed</h3><p>They stay above the legal limit for a whole run.</p><p class="but">A laggy player stops dead, then jumps to catch up.</p><p class="how">Read the speed graph. A plateau over the line is cheating. Spikes with gaps are bad internet.</p></article>
+    </div>
+    <p>Save a clip when you see it happen. A clip covers the last ten seconds, and a ban without proof is worth less. Freezing, questioning or warning players puts cheaters on their best behavior for a while.</p>
+    <button class="big" id="closeGuide" type="button">Got it</button>
+  </section>
+
+  <div id="hud" hidden>
+    <header id="bar"><b>Cobblewick Survival</b><span id="clock">8:00</span><span id="online"></span><button id="help" type="button">Guide</button><button id="pause" type="button">Pause</button><button id="end" type="button">End shift</button></header>
+    <aside id="left"><ol id="players" aria-label="Players"></ol><h2>Reports</h2><ol id="reports" aria-live="polite"></ol></aside>
+    <aside id="case" aria-label="Case file"></aside>
+    <ol id="chat" aria-label="Server chat"></ol>
+    <div id="view"><button id="cam" type="button"><kbd>F</kbd> <span>Following</span></button><button id="ore" type="button"><kbd>X</kbd> Ore vision</button></div>
+    <div id="toast" role="status"></div>
+    <div id="replay" hidden><b>Replay, half speed</b><button id="unreplay" type="button"><kbd>R</kbd> Back to live</button></div>
+  </div>
+
+  <section id="verdict" hidden>
+    <div id="card"><div class="grade"><span id="grade"></span><div><h2 id="sum"></h2><p id="score"></p></div></div><ol id="rows"></ol><p id="owner"></p><div class="row"><button class="big" id="again" type="button">Next shift</button><button class="ghost" id="same" type="button">Replay this shift</button></div></div>
+    <div id="caption"></div>
+  </section>
+  <section id="paused" class="screen" hidden><h2>Paused</h2><button class="big" id="resume" type="button">Back to work</button></section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

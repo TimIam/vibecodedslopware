@@ -116,9 +116,10 @@ test('felling: learn first, four swings, wood in the bag, a stump for a minute',
   assert.equal(G.gather(n.id).ok, false); G.time += 60.1; assert.ok(G.nodeReady(n), 'grown back');
 });
 
-test('from three metres you walk up to the trunk first, and off it when you stand in it', async () => {
+test('from three metres you walk up to the trunk first, and off it when you stand right against it', async () => {
   const G = await start(), n = G.zone.nodes.filter(x => x.kind === 'tree')[2]; G.learnSecondary('lumberjacking');
-  for (const d of [3, 0.1]) {
+  const against = [0.68, 0.7, 0.72, 0.76, 0.8, 0.84, 0.88].find(d => G.world.canStand(n.x + d, n.z)); assert.ok(against && !G.world.canStand(n.x + 0.1, n.z), 'a trunk is solid');
+  for (const d of [3, against]) {
     by(G, n); G.hero.x = n.x + d; G.hero.z = n.z;
     assert.ok(G.gather(n.id).walking); assert.ok(!G.hero.chopping); const from = G.time;
     while (!G.hero.chopping && G.time - from < 4) G.step(1 / 60);

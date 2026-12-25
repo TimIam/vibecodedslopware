@@ -43,7 +43,7 @@
   <section id="guide" class="screen sheet" hidden>
     <h2>What cheating looks like</h2>
     <div class="cols">
-      <article><h3>X-ray</h3><p>They see ore through rock, so their tunnel turns toward diamonds for no reason, and they walk past coal.</p><p class="but">A lucky miner digs straight lines with even side branches, and takes everything.</p><p class="how">Turn on ore vision and look at the shape of the tunnel. Or bury bait: only x-ray can find it.</p></article>
+      <article><h3>X-ray</h3><p>They see ore through rock, so their tunnel turns toward diamonds for no reason, and they walk past coal.</p><p class="but">A lucky miner digs straight lines with even side branches, and takes everything.</p><p class="how">Turn on ore vision and look at the shape of the tunnel. Or bury bait: only x-ray can find it.</p><p class="how">Look in their inventory too. More diamonds than coal is worth a closer look, though a lucky miner can manage that too.</p></article>
       <article><h3>Kill aura</h3><p>Their client hits anything nearby, even behind their back.</p><p class="but">A good player hits just as often, but always faces the target first.</p><p class="how">Follow them in the arena and watch their head. Or send a phantom, which only a cheat client can see.</p></article>
       <article><h3>Speed</h3><p>They stay above the legal limit for a whole run.</p><p class="but">A laggy player stops dead, then jumps to catch up.</p><p class="how">Read the speed graph. A plateau over the line is cheating. Spikes with gaps are bad internet.</p></article>
     </div>
@@ -55,6 +55,11 @@
     <header id="bar"><b>Cobblewick Survival</b><span id="clock">8:00</span><span id="online"></span><button id="help" type="button">Guide</button><button id="pause" type="button">Pause</button><button id="end" type="button">End shift</button></header>
     <aside id="left"><ol id="players" aria-label="Players"></ol><h2>Reports</h2><ol id="reports" aria-live="polite"></ol></aside>
     <aside id="case" aria-label="Case file"></aside>
+    <section id="bag" aria-label="Inventory" hidden>
+      <header><h2 id="bagName"></h2><span id="bagNote"></span><button id="bagClose" type="button">Close</button></header>
+      <div id="worn"><div id="gear"></div><canvas id="doll" aria-hidden="true"></canvas><div id="vitals"><p>Health</p><div id="hearts" role="img"></div><p>In hand</p><b id="holding"></b></div></div>
+      <div id="packed"></div><div id="hotbar"></div><p id="tip"></p>
+    </section>
     <ol id="chat" aria-label="Server chat"></ol>
     <div id="view"><button id="cam" type="button"><kbd>F</kbd> <span>Following</span></button><button id="ore" type="button"><kbd>X</kbd> Ore vision</button></div>
     <div id="toast" role="status"></div>

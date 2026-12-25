@@ -1,17 +1,23 @@
 // The world of the Long Counter: races, regions, zones, monsters, dungeons, the Two Rocks, quest data and the
-// XP curve. Pure data plus small helpers (item names from items.js). No DOM: loads in the browser and in node.
+// XP curve. Pure data plus small helpers (item names from items.js). No DOM; imports the zones' quest lines (js/quest-lines.js) and the water's
+// monsters (js/world-water.js, js/swim.js): loads in the browser and in node.
 //
 // Binding numbers come from docs/SHARED-IDS.md (max level 25, groups of 6, dungeons at 5/10/15/20/25,
 // CC lasts 2.5x on monsters). The story (acts, gods, Grubb, Vane, Nox) is js/story.js + docs/STORY.md; this
 // file places it on the map. Human-readable guide: docs/WORLD.md. Checks: node tools/world-check.mjs
 //
 // Rules this file keeps (and world-check asserts):
-// - XP comes from killing monsters. Quests pay gold and goods; their XP is a small sweetener (< 20% of leveling).
+// - Every zone's own quests, with the kills they ask for, take you from its bottom level to its top, and then on to the
+//   next zone (js/quest-lines.js, checked by tools/quest-lines.test.mjs). About half of that XP is still the kills.
 // - Every zone is reachable from every race's start; every level 1-25 has a zone in safe reach for every race.
 // - Every dungeon boss has mechanics that need a tank, a healer and crowd control, and its HP is set so a
 //   solo player of its level cannot beat the enrage timer.
 
 import { MATERIALS, FARM_NAMES } from './items.js';
+import { WATER_MONSTERS } from './world-water.js';
+import { waterKind } from './swim.js';
+import { GIVERS, LINES, ROADS_ON, TEXTS } from './quest-lines.js';
+
 export const MAX_LEVEL = 25;
 export const GROUP_SIZE = 6;
 export const RAID_SIZE = 12;          // the raid is two groups of 6
@@ -631,6 +637,9 @@ M('loss_leader', 'The Loss Leader', 'spirit', 'raid_grand_closing', [28, 28], B,
 M('the_liquidator', 'The Liquidator', 'construct', 'raid_grand_closing', [28, 28], B, ['cleave', 'markdown', 'roar', 'summon', 'stomp'], { model: 'boss_liquidator', goods: ['golden_coupon', 'crater_glass'],
   text: 'Vane Consolidated\'s liquidation engine: a walking cash register the size of a house, built to sell off the world.' });
 
+// What lives in the rivers and lakes (js/world-water.js).
+MONSTERS.push(...WATER_MONSTERS);
+
 // Story monster ids (js/story.js EXTERNAL_IDS.monsters) -> monster ids here.
 export const STORY_MONSTERS = Object.fromEntries(['weevil_rat', 'flour_mite', 'crumb_slime', 'shrunken_scavenger', 'unrotting_husk',
   'spore_tick', 'mulch_crawler', 'tally_gremlin', 'rust_mite', 'cog_bat', 'bramble_boar', 'steppe_jackal', 'dust_vulture', 'wick_moth',
@@ -916,6 +925,7 @@ export const NPCS = [
   { id: 'claimkeeper_ebb', name: 'Claimkeeper Ebb', zone: 'vanishing_quarter', role: 'finder of things' },
   { id: 'glassblower_sefa', name: 'Glassblower Sefa', zone: 'grimstock_crater', role: 'glassblower' },
   { id: 'concierge_halloway', name: 'Concierge Halloway', zone: 'the_endcap', role: 'Vane employee with a conscience' },
+  ...GIVERS,                          // the second giver of a hub (js/quest-lines.js)
 ];
 for (const n of NPCS) n.becomesCustomer = true;
 
@@ -1208,24 +1218,35 @@ export function xpForKill(monsterLevel, playerLevel, opts = {}) {
   return Math.max(1, Math.round(xp * XP_MULT));
 }
 
-// Quest rewards. XP is a small fraction of a level; repeatable and daily quests give no XP (gold and goods only).
-export const QUEST_XP_FRACTION = { kill: 0.02, collect: 0.02, deliver: 0.015, gather: 0.015, bounty: 0.04, shop_order: 0.01 };
+// Quest rewards. XP goes by the level of whoever does the quest (Tim, 2026-12-25: "quests need to give exp relational to
+// the players level"): so many percent of the level they are in. Repeatable and daily quests give gold and goods only.
+export const QUEST_XP_PCT = { kill: 8, collect: 8, deliver: 7, gather: 7, bounty: 14, shop_order: 6 };
+// The zones' own lines (js/quest-lines.js). The higher the level, the smaller a part of it ten kills are, so the quest
+// pays a larger part.
+export const LINE_XP_PCT = { visit: 8, talk: 5, bounty: 14 };
+export const lineXpPct = (type, level) => (level < 5 ? 5 : LINE_XP_PCT[type] || Math.min(15, Math.round(9 + level * 0.5)));
+// A quest you have outgrown by more than five levels pays a tenth less a level, down to a quarter (never nothing).
+export const QUEST_FADE = { after: 5, step: 10, floor: 25 };
+export const questFade = (minLevel, level) => Math.max(QUEST_FADE.floor, 100 - QUEST_FADE.step * Math.max(0, level - minLevel - QUEST_FADE.after));
+// Whole numbers until the last division, so aotd.turn_in_quest rounds to the same XP. Before questPay.
+export const worldQuestXp = (q, level) => (level >= MAX_LEVEL || level < 1 ? 0 : Math.round(xpToLevel(level) * (q.rewards.xpPct || 0) * questFade(q.minLevel, level) / 10000));
 export const QUEST_GOLD_MULT = { kill: 1, collect: 1, deliver: 0.9, gather: 1, bounty: 2, shop_order: 1.4 };
 export const goldForQuest = (level, type, repeat) => Math.round((6 + 3 * level + 0.25 * level * level) * (QUEST_GOLD_MULT[type] || 1) * (repeat === 'daily' ? 1.5 : 1));
-export const xpForQuest = (level, type, repeat) => (repeat ? 0 : Math.round(xpToLevel(Math.min(level, MAX_LEVEL - 1)) * (QUEST_XP_FRACTION[type] || 0.02)));
 
 // ---------------------------------------------------------------------------------------------
 // Quests. Leveling, economy and repeatables only (the story and the epic endgame chains live in js/story.js).
 // Objective forms: { kill: [monster, n] } { collect: [good, n, fromMonster] } { deliver: [good, n, toNpc] }
-// { gather: [materialId, n] } { bounty: monster } { shop_order: [good, n] } (stock and sell N in your own shop).
+// { gather: [materialId, n] } { bounty: monster } { shop_order: [good, n] } (stock and sell N in your own shop)
+// { visit: poi } (walk to a place of ZONE_POIS) { talk: npc } (done when you get there); deliver may name the monster the
+// goods come off as a fourth word.
 export const QUESTS = [];
 const Q = (zone, giver, type, level, title, obj, extra = {}) => {
   const id = 'q_' + (extra.id || title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''));
   const repeat = extra.daily ? 'daily' : extra.repeatable ? 'repeatable' : null;
   QUESTS.push({
-    id, title, zone, giver, type, level, objective: obj, text: extra.text || '',
+    id, title, zone, giver, type, level, objective: obj, text: extra.text || TEXTS[id] || '',
     repeatable: !!extra.repeatable || !!extra.daily, daily: !!extra.daily, minLevel: extra.minLevel || Math.max(1, level - 2),
-    rewards: { gold: goldForQuest(level, type, repeat), goods: extra.goods || [], xp: xpForQuest(level, type, repeat) },
+    rewards: { gold: goldForQuest(level, type, repeat), goods: extra.goods || [], xpPct: repeat ? 0 : QUEST_XP_PCT[type] },
   });
 };
 const R = { repeatable: true }, DAILY = { daily: true, minLevel: 25 };
@@ -1436,6 +1457,25 @@ Q('markdown_mire', 'eelwife_brannagh', 'shop_order', 25, 'Daily: Clearance Rush'
 Q('vanishing_quarter', 'claimkeeper_ebb', 'kill', 25, 'Daily: Claim Check', { kill: ['madam_claimtag', 1] }, { ...DAILY, goods: [['vanishing_crumbs', 6]] });
 Q('foothill_lots', 'union_rep_hobb', 'kill', 25, 'Daily: Picket Line', { kill: ['vane_enforcer', 15] }, { ...DAILY, goods: [['clockwork_springs', 4]] });
 
+// The zones' own lines and the way on (js/quest-lines.js). added: not in the first seed of aotd.quests, which is applied
+// and stays as it is; tools/gen-zone-quests.mjs writes these. after / prereqs: opens when those are handed in.
+// crumb: sends you to the next zone, see js/quests.js.
+const slug = title => 'q_' + title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+const zoneQuest = (zone, q, more) => QUESTS.push({
+  id: slug(q.title), title: q.title, zone, giver: q.giver, type: q.type, level: q.level, objective: q.objective, text: q.text,
+  repeatable: false, daily: false, added: true, ...more,
+  rewards: { gold: q.type === 'visit' || q.type === 'talk' ? Math.round(goldForQuest(q.level, 'kill') * 0.6) : goldForQuest(q.level, q.type), goods: [], xpPct: lineXpPct(q.type, q.level) },
+});
+for (const [zone, chains] of Object.entries(LINES)) for (const chain of chains) {
+  let last = null, low = 1;
+  for (const q of chain) { low = Math.max(low, q.extra?.minLevel || q.level - 2); zoneQuest(zone, q, { prereqs: last ? [last] : [], minLevel: low }); last = slug(q.title); }
+}
+const levelsOf = zone => ZONES.find(z => z.id === zone).levels;
+for (const [giver, to, title, text, at] of ROADS_ON) {
+  const zone = NPCS.find(n => n.id === giver).zone, next = NPCS.find(n => n.id === to).zone, [low, top] = levelsOf(zone);
+  zoneQuest(zone, { giver, type: 'talk', level: top, title, objective: { talk: to }, text }, { minLevel: at || low, prereqs: [], crumb: next, at: at || top });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Derived data and lookups.
 export const ZONE = Object.fromEntries(ZONES.map(z => [z.id, z]));
@@ -1462,6 +1502,7 @@ for (const m of MONSTERS) {
   if (!m.model) m.model = fam ? fam.model : 'mon_bandit';
   if (m.skin === undefined && fam && fam.skin) m.skin = GATHER.skins[tierForLevel(m.levels[1]) - 1].id;
   m.dungeon = m.zone.startsWith('dun_') || m.zone.startsWith('raid_');
+  m.water = waterKind(m);      // 'swim' | 'fly' | 'avoid' | 'fish' (js/swim.js, docs/SWIMMING.md)
 }
 // How long a CC lasts on this monster as a multiple of the base duration (before diminishing returns).
 export const ccMultFor = (monster, kind) => CC_MONSTER_MULT * CC_RESIST_MULT[monster.cc[kind] || 'normal'];
@@ -1474,7 +1515,7 @@ export const LIVESTOCK = {
   cow: { id: 'cow', name: 'Dairy Cow', model: 'mon_cow', voice: 'cow', hp: 1.1, hit: 0.6, walk: 1.2, run: 4.6, nerve: 'fight', herd: [2, 4], drops: ['cloth', 0.35] },
   sheep: { id: 'sheep', name: 'Till-Roll Sheep', model: 'mon_sheep', voice: 'sheep', hp: 0.6, hit: 0.35, walk: 1.1, run: 5.2, nerve: 'run', herd: [3, 6], drops: ['cloth', 0.6] },
 };
-for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 1], abilities: [], goods: [], livestock: true, dungeon: false, cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
+for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 1], abilities: [], goods: [], livestock: true, dungeon: false, water: 'swim', cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
 export const creature = id => MONSTER[id] || LIVESTOCK[id];
 // what grazes where, and how many herds a zone holds
 export const HERDS = { furrowfield: { cow: 26, sheep: 20 }, millbrook_downs: { sheep: 34, cow: 8 } };
@@ -1533,7 +1574,7 @@ for (const m of Object.values(WORLD_BOSS_MONSTERS)) {
   const fam = FAMILIES[m.family], cc = {};
   for (const k of CC_KINDS) cc[k] = fam.cc[k] || 'normal';
   Object.assign(cc, { stun: 'immune', mez: 'immune', fear: 'immune', root: atLeast(cc.root, 'resist'), snare: atLeast(cc.snare, 'resist') });
-  m.cc = cc; m.dungeon = false;
+  m.cc = cc; m.dungeon = false; m.water = waterKind(m);
   m.hp = Math.round(playerDps(MAX_LEVEL) * GROUP_DPS_FACTOR * m.enrageSec * BOSS_HP_FRACTION);
 }
 
@@ -1559,7 +1600,7 @@ export function xpTable() {
   const rows = [];
   for (let n = 1; n < MAX_LEVEL; n++) {
     const quests = QUESTS.filter(q => !q.repeatable && q.level === n);
-    rows.push({ level: n, xp: xpToLevel(n), killXp: xpForKill(n, n), kills: Math.ceil(xpToLevel(n) / xpForKill(n, n)), quests: quests.length, questXp: quests.reduce((s, q) => s + q.rewards.xp, 0) });
+    rows.push({ level: n, xp: xpToLevel(n), killXp: xpForKill(n, n), kills: Math.ceil(xpToLevel(n) / xpForKill(n, n)), quests: quests.length, questXp: quests.reduce((s, q) => s + worldQuestXp(q, n), 0) });
   }
   return rows;
 }
@@ -1572,6 +1613,6 @@ export function questXpShare(raceId = null) {
     const home = RACE[raceId].region;
     qs = qs.filter(q => { const r = ZONE[q.zone].region; return r === home || !REGIONS.find(x => x.id === r).home; });
   }
-  const q = qs.reduce((s, x) => s + x.rewards.xp, 0);
+  const q = qs.reduce((s, x) => s + worldQuestXp(x, x.level), 0);
   return { questXp: q, totalXp: total, share: q / total, quests: qs.length };
 }

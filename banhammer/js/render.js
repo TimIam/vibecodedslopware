@@ -3,10 +3,12 @@ import * as THREE from '../vendor/three.module.js';
 import { W, H, B, GROUND, MINE_Y, isAir } from './world.js';
 import { NP, NM, NE, STRIDE, PHANTOM, TPS, SHIFT } from './sim.js';
 
+import { ITEMS, TIER } from './bags.js';
+
 const CH = 16, N = W / CH, TILE = 16, CELL = 32, COLS = 8;
 const T = { grassTop: 0, grassSide: 1, dirt: 2, stone: 3, coal: 4, iron: 5, diamond: 6, logSide: 7, logTop: 8, leaf: 9, plank: 10, cobble: 11, sand: 12, bedrock: 13, glass: 14, path: 15, brick: 16, red: 17, blue: 18, chest: 19, torch: 20 };
-const FACE = { [B.GRASS]: [T.grassTop, T.dirt, T.grassSide], [B.DIRT]: T.dirt, [B.STONE]: T.stone, [B.COAL]: T.coal, [B.IRON]: T.iron, [B.DIAMOND]: T.diamond, [B.LOG]: [T.logTop, T.logTop, T.logSide], [B.LEAF]: T.leaf, [B.PLANK]: T.plank, [B.COBBLE]: T.cobble, [B.SAND]: T.sand, [B.BEDROCK]: T.bedrock, [B.GLASS]: T.glass, [B.PATH]: T.path, [B.BRICK]: T.brick, [B.RED]: T.red, [B.BLUE]: T.blue, [B.CHEST]: T.chest };
-export const BLOCK_COLOR = { [B.GRASS]: '#6fae45', [B.STONE]: '#8b8f98', [B.COAL]: '#33363d', [B.IRON]: '#d8a37c', [B.DIAMOND]: '#5fe3e0', [B.DIRT]: '#8a6242', [B.PLANK]: '#c89a5c', [B.BRICK]: '#b0584a' };
+export const FACE = { [B.GRASS]: [T.grassTop, T.dirt, T.grassSide], [B.DIRT]: T.dirt, [B.STONE]: T.stone, [B.COAL]: T.coal, [B.IRON]: T.iron, [B.DIAMOND]: T.diamond, [B.LOG]: [T.logTop, T.logTop, T.logSide], [B.LEAF]: T.leaf, [B.PLANK]: T.plank, [B.COBBLE]: T.cobble, [B.SAND]: T.sand, [B.BEDROCK]: T.bedrock, [B.GLASS]: T.glass, [B.PATH]: T.path, [B.BRICK]: T.brick, [B.RED]: T.red, [B.BLUE]: T.blue, [B.CHEST]: T.chest };
+export const BLOCK_COLOR = { [B.GRASS]: '#6fae45', [B.STONE]: '#8b8f98', [B.COAL]: '#33363d', [B.IRON]: '#d8a37c', [B.DIAMOND]: '#5fe3e0', [B.DIRT]: '#8a6242', [B.PLANK]: '#c89a5c', [B.BRICK]: '#b0584a', [B.GLASS]: '#bfe6f2', [B.RED]: '#b8473a', [B.BLUE]: '#3f79ab' };
 
 function atlas() {
   const c = document.createElement('canvas'); c.width = COLS * CELL; c.height = 4 * CELL; const g = c.getContext('2d');
@@ -67,7 +69,7 @@ export class View {
     this.terrain.traverse(o => o.geometry && o.geometry.dispose()); this.terrain.clear();
     this.light(); this.chunks = []; this.dirty = new Set();
     for (let cz = 0; cz < N; cz++) for (let cx = 0; cx < N; cx++) { const m = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); m.castShadow = m.receiveShadow = true; this.terrain.add(m); this.chunks.push(m); this.mesh(cx, cz); }
-    for (const c of this.chars) { this.scene.remove(c.g); }
+    for (const c of this.chars) { this.scene.remove(c.g); } this.dolls = [];
     this.chars = [...sim.players.map(p => this.person(p)), ...Array.from({ length: NM }, () => this.moldy()), this.ghost()];
     this.chars.forEach(c => this.scene.add(c.g));
   }
@@ -155,11 +157,31 @@ export class View {
     if (k.hat === 'bucket') { A(.64, .3, .62, '#9aa3ad', 0, .62, 0); A(.72, .06, .7, '#7c858f', 0, .47, 0); }
     if (k.hat === 'top') { A(.74, .05, .72, '#23262e', 0, .57, 0); A(.5, .4, .48, '#23262e', 0, .78, 0); A(.52, .07, .5, '#e4574c', 0, .64, 0); }
     if (k.hat === 'band') A(.6, .1, .56, '#ff5a36', 0, .42, 0);
-    const it = new THREE.Group(); it.position.set(0, -.5, .06); it.rotation.x = 1.35; c.R.add(it); c.item = it;
-    if (p.role === 'miner') { this.cube(.06, .62, .06, '#8a5c33', 0, .2, 0, it); this.cube(.07, .1, .52, '#c4ccd6', 0, .5, 0, it); }
-    else if (p.role === 'fighter') { this.cube(.05, .24, .07, '#6b4326', 0, .02, 0, it); this.cube(.06, .06, .26, '#caa24a', 0, .15, 0, it); this.cube(.05, .62, .11, '#dfe7ee', 0, .48, 0, it); }
-    else this.cube(.36, .3, .36, '#b8793f', 0, .22, .05, it);
+    const it = new THREE.Group(); it.position.set(0, -.5, .06); it.rotation.x = 1.35; c.R.add(it); c.item = it; this.hold(c, p.bag.held[0]);
+    const [chest, legs, boots] = [37, 38, 39].map(n => p.bag.first[n] && TIER[p.bag.first[n].tier]);
+    if (chest) this.cube(.57, .4, .34, chest, 0, .97, 0, c.b);
+    if (legs) for (const a of [c.l, c.r]) this.cube(.25, .36, .28, legs, 0, -.18, 0, a);
+    if (boots) for (const a of [c.l, c.r]) this.cube(.255, .17, .3, boots, 0, -.52, .01, a);
     c.tag = this.tag(p.name); c.g.add(c.tag); return c;
+  }
+  // Whatever is in the selected slot is what they carry.
+  hold(c, h) {
+    const key = h.id + (h.tier || ''); if (c.held === key) return; c.held = key; const it = c.item; c.red = null;
+    it.traverse(o => o.material && o.material.dispose()); it.clear(); if (!h.id) return;
+    if (h.id === 'pick') { this.cube(.06, .62, .06, '#8a5c33', 0, .2, 0, it); this.cube(.07, .1, .52, TIER[h.tier], 0, .5, 0, it); }
+    else if (h.id === 'sword') { this.cube(.05, .24, .07, '#6b4326', 0, .02, 0, it); this.cube(.06, .06, .26, '#caa24a', 0, .15, 0, it); this.cube(.05, .62, .11, TIER[h.tier], 0, .48, 0, it); }
+    else if (h.id === 'crate') this.cube(.36, .3, .36, '#b8793f', 0, .22, .05, it);
+    else this.cube(.26, .26, .26, BLOCK_COLOR[ITEMS[h.id].block] || '#c9c9c9', 0, .16, .05, it);
+  }
+  // The little figure on the inventory screen, in the same clothes, looking at your mouse.
+  doll({ k, canvas, yaw, pitch, held }) {
+    const p = this.sim.players[k], c = this.dolls[k] ||= this.person(p); if (c.tag.parent) c.g.remove(c.tag); this.hold(c, held);
+    if (!this.booth) { this.booth = new THREE.Scene(); this.booth.background = new THREE.Color('#0f1522'); const s = new THREE.DirectionalLight('#fff', 2.6); s.position.set(2, 4, 5); this.booth.add(new THREE.HemisphereLight('#dfeaff', '#8a7a62', 2), s); this.boothCam = new THREE.PerspectiveCamera(24, 1, .1, 20); this.boothCam.position.set(0, 1.12, 6.1); this.boothCam.lookAt(0, 1.02, 0); }
+    c.b.rotation.y = yaw * .55; c.head.rotation.set(pitch, yaw * .5, 0); c.R.rotation.x = -.35; c.L.rotation.x = .06;
+    const g = this.gl, w = canvas.clientWidth, h = canvas.clientHeight, r = g.getPixelRatio(); if (!w || !h) return; const W2 = Math.round(w * r), H2 = Math.round(h * r); if (canvas.width !== W2 || canvas.height !== H2) { canvas.width = W2; canvas.height = H2; }
+    this.boothCam.aspect = w / h; this.boothCam.updateProjectionMatrix(); this.booth.add(c.g);
+    g.setViewport(0, 0, w, h); g.setScissor(0, 0, w, h); g.setScissorTest(true); g.render(this.booth, this.boothCam); g.setScissorTest(false); g.setViewport(0, 0, innerWidth, innerHeight - 52);
+    canvas.getContext('2d').drawImage(g.domElement, 0, g.domElement.height - H2, W2, H2, 0, 0, W2, H2); this.booth.remove(c.g);
   }
   moldy() { const c = this.body({ shirt: '#5c6f5a', pants: '#4c4660', skin: '#93b86c', hair: '#5a7a42' }); this.cube(.2, .14, .2, '#d65b7b', .12, .58, -.05, c.head); c.mob = true; return c; }
   ghost() { const c = this.body({ shirt: '#c58cff', pants: '#c58cff', skin: '#e6ccff', hair: '#a060ff' }); c.g.traverse(o => { if (o.material) { o.material.transparent = true; o.material.opacity = .45; o.castShadow = false; } }); c.mob = true; return c; }
@@ -170,6 +192,7 @@ export class View {
   pose(k, tf, dt) {
     const c = this.chars[k], R = this.sim.rec, a = Math.min(this.sim.tick, Math.floor(tf)), b = Math.min(this.sim.tick, a + 1), u = b === a ? 0 : tf - a, i = (a * NE + k) * STRIDE, j = (b * NE + k) * STRIDE;
     if (c.hold > 0) { c.hold -= dt; c.g.visible = true; return; }
+    if (k < NP) this.hold(c, this.sim.players[k].bag.heldAt(tf / TPS));
     c.squash = 0; const here = R[i + 7] > 0; c.g.visible = here; if (!here) return;
     const far = Math.hypot(R[j] - R[i], R[j + 2] - R[i + 2]) > 1.2, m = far ? (u < .5 ? 0 : 1) : u, L = o => R[i + o] + (R[j + o] - R[i + o]) * m;
     const x = L(0), y = L(1), z = L(2); let dy = R[j + 3] - R[i + 3]; if (dy > Math.PI) dy -= 2 * Math.PI; if (dy < -Math.PI) dy += 2 * Math.PI;
@@ -238,6 +261,7 @@ export class View {
       if (pr.role !== 'fighter') { const q = this.trail.geometry.attributes.position, R = this.sim.rec; let n = 0; for (let k = Math.floor(pr.t0 * TPS); k <= tf && n < 400; k++) { const i = (k * NE + pr.pid) * STRIDE; if (R[i + 7]) q.setXYZ(n++, R[i], R[i + 1] + .15, R[i + 2]); } q.needsUpdate = true; this.trail.geometry.setDrawRange(0, n); this.trail.visible = n > 1; }
     }
     if (this.shake) { this.cam.position.x += (Math.random() - .5) * this.shake * .7; this.cam.position.y += (Math.random() - .5) * this.shake * .7; }
+    if (o.doll) this.doll(o.doll);
     this.gl.render(this.scene, this.cam);
   }
   pick(nx, ny) { let best = -1, bd = .09; for (let k = 0; k < NP; k++) { if (!this.chars[k].g.visible) continue; for (const h of [.9, 1.5, this.chars[k].tag.position.y]) { V.copy(this.chars[k].g.position); V.y += h; V.project(this.cam); if (V.z > 1) continue; const d = Math.hypot((V.x - nx) * this.cam.aspect, V.y - ny); if (d < bd) { bd = d; best = k; } } } return best; }

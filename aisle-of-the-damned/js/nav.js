@@ -16,7 +16,9 @@
 //                                                    local (lx, lz) -> world (x + lx cos rot + lz sin rot,
 //                                                                             z - lx sin rot + lz cos rot))
 //       A blocker is a box when it has hw. Circles and boxes can be mixed in the one list.
-//     A blocker marked low (water) stops a body, not sight or a shot: free.seeLine ignores it.
+//     A blocker marked low (water) or thin (a trunk, a crate: js/solids.js) stops a body, not sight or a shot:
+//     free.seeLine ignores it.
+//     free.step and free.clearLine take a last argument pass(blocker) -> true: this walker goes over it (js/perch.js).
 //     opts.portals: [[[x, z], [x, z]], ...] narrow ways through (bridges, js/water.js): both ends standable, clear
 //       between. The far search uses them, since its 4 m grid can miss a gap that narrow.
 //     opts.boxes: more boxes, kept apart from the circle list (city code can pass its footprints here and leave the
@@ -71,7 +73,7 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
     ? { k: 1, i, src: b, x: b.x, z: b.z, c: Math.cos(b.rot || 0), s: Math.sin(b.rot || 0), hw: b.hw, hd: b.hd, r: radius, q: 0 }
     : { k: 0, i, src: b, x: b.x, z: b.z, r: b.r + radius, q: 0 });
   // the hash: integer cell (ix, iz) -> walls whose padded bounds touch it
-  const grid = new Map();
+  const grid = new Map(), tall = new Map();          // tall: only what stops a look too (a wood has fifty trunks to every rock)
   const ckey = key;
   for (const w of walls) {
     let ex, ez;
@@ -81,9 +83,10 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
     const z0 = Math.floor((w.z - ez - HASH_PAD) * inv), z1 = Math.floor((w.z + ez + HASH_PAD) * inv);
     for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
       const k = ckey(ix, iz); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(w);
+      if (!w.src.low && !w.src.thin) { a = tall.get(k); if (!a) tall.set(k, a = []); a.push(w); }
     }
   }
-  let stamp = 0;
+  let stamp = 0, pass = null;                         // pass(blocker): the walker is over it (js/perch.js)
   const inside = (x, z) => Math.abs(x) <= halfX - radius && Math.abs(z) <= halfZ - radius;
   // one wall against the segment (x, z) -> (tx, tz): inside it by more than the slack?
   const hits = (w, x, z, dx, dz, d2, slack) => {
@@ -119,11 +122,12 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
     let tmx = sx ? ((sx > 0 ? (ix + 1) * cell : ix * cell) - x) / dx : Infinity;
     let tmz = sz ? ((sz > 0 ? (iz + 1) * cell : iz * cell) - z) / dz : Infinity;
     for (let n = 0; n < 1e6; n++) {
-      const a = grid.get(ckey(ix, iz));
+      const a = (over ? tall : grid).get(ckey(ix, iz));
       if (a) for (const w of a) {
         if (w.q === q) continue;
         w.q = q;
-        if (over && w.src.low) continue;
+        if (over && free.under && free.under.includes(w.src)) continue;
+        if (pass && pass(w.src)) continue;
         if (best && w.i > best.i) continue;
         if (hits(w, x, z, dx, dz, d2, slack)) { if (first) return w; best = w; }
       }
@@ -133,12 +137,26 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
     }
     return best;
   };
-  const free = (x, z) => inside(x, z) && !hit(x, z, x, z);
-  free.clearLine = (x, z, tx, tz) => inside(tx, tz) && !hit(x, z, tx, tz);
+  // may a body stand here: one cell to look in, and most of a monster's questions
+  const free = (x, z) => {
+    if (!inside(x, z)) return false;
+    const a = grid.get(ckey(Math.floor(x * inv), Math.floor(z * inv))); if (!a) return true;
+    const slack = slackAt(x, z, x, z);
+    for (let i = 0; i < a.length; i++) if (hits(a[i], x, z, 0, 0, 0, slack)) return false;
+    return true;
+  };
+  const clear = (x, z, tx, tz) => inside(tx, tz) && !hit(x, z, tx, tz);
+  const over = (p, f) => { if (!p) return f(); pass = p; try { return f(); } finally { pass = null; } };
+  free.clearLine = (x, z, tx, tz, p = null) => inside(tx, tz) && !over(p, () => hit(x, z, tx, tz));
   free.seeLine = (x, z, tx, tz) => inside(tx, tz) && !hit(x, z, tx, tz, true, true);
   free.portals = opts.portals || null;
+  free.bump = (x, z, tx, tz) => hit(x, z, tx, tz)?.src;          // the first thing in the way, or near enough
   free.blockerAt = (x, z, tx, tz) => hit(x, z, tx, tz, false)?.src;
-  free.step = (x, z, dx, dz) => {
+  // the blockers a body at (x, z) is inside of; free.under: the ones the hero stands on (a look at him goes over them)
+  free.within = (x, z) => { const slack = slackAt(x, z), out = []; for (const w of grid.get(ckey(Math.floor(x * inv), Math.floor(z * inv))) || []) if (hits(w, x, z, 0, 0, 0, slack)) out.push(w.src); return out; };
+  free.under = null;
+  free.step = (x, z, dx, dz, p = null) => over(p, () => step(x, z, dx, dz));
+  const step = (x, z, dx, dz) => {
     const tx = Math.max(radius - halfX, Math.min(halfX - radius, x + dx));
     const tz = Math.max(radius - halfZ, Math.min(halfZ - radius, z + dz));
     const b = hit(x, z, tx, tz, false);
@@ -150,10 +168,10 @@ export function outdoorSurface(blockers, halfX, halfZ, radius = 0, opts = {}) {
     if (nn > 1e-18) {
       const tangent = (nx * dz - nz * dx) / nn;
       const sx = x - nz * tangent, sz = z + nx * tangent;
-      if (free.clearLine(x, z, sx, sz)) return [sx, sz];
+      if (clear(x, z, sx, sz)) return [sx, sz];
     }
-    if (dx && free.clearLine(x, z, tx, z)) return [tx, z];
-    if (dz && free.clearLine(x, z, x, tz)) return [x, tz];
+    if (dx && clear(x, z, tx, z)) return [tx, z];
+    if (dz && clear(x, z, x, tz)) return [x, tz];
     return [x, z];
   };
   free.blockers = list.length;

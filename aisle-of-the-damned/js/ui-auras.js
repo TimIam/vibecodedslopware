@@ -4,7 +4,7 @@
 // Each icon has a clockwise duration sweep, a countdown, and a receipt tooltip. Icons are keyed DOM nodes that
 // are updated in place, so hovering one while the row changes never flickers.
 import * as UI from './ui.js';
-import { CLASSES, CC_RULES } from './classes.js';
+import { CLASSES, CC_RULES, hiddenVersion } from './classes.js';
 import { aurasOn } from './combat.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -31,6 +31,7 @@ function abilityFor(key) {
     for (const [cid, c] of Object.entries(CLASSES)) for (const ab of c.abilities || []) {
       if (ab.buff?.key) byKey[ab.buff.key] = { ab, cid, harmful: false };
       if (ab.debuff?.key) byKey[ab.debuff.key] = { ab, cid, harmful: true };
+      const sly = ab.stealthed?.buff && hiddenVersion(ab); if (sly) byKey[sly.buff.key] = { ab: sly, cid, harmful: false };
       if (ab.dot) byKey[ab.id] ||= { ab, cid, harmful: true, dot: true };
     }
   }
@@ -43,6 +44,7 @@ function modLines(m = {}) {
   if (m.damageTaken != null) out.push(m.damageTaken === 0 ? 'Takes no damage' : `${pct(m.damageTaken)} damage taken`);
   if (m.attackSpeed != null) out.push(`${pct(m.attackSpeed)} attack speed`);
   if (m.speed != null) out.push(`${pct(m.speed)} movement speed`);
+  if (m.detect != null) out.push(`Noticed only from ${pct(m.detect).slice(1)} closer`);
   if (m.healTaken != null) out.push(`${pct(m.healTaken)} healing received`);
   if (m.damageVsOthers != null) out.push(`${pct(m.damageVsOthers)} damage to anyone but the one who called it out`);
   if (m.dodge) out.push(`${Math.round(m.dodge * 100)}% chance to dodge`);

@@ -1,6 +1,7 @@
 // The whole server, simulated at 20 ticks a second. It knows who is really cheating;
 // the page only ever shows what a moderator could see. Same seed, same players, same crimes.
 import { World, B, W, isAir, isOre, rng, TOWN, ARENA, SHAFTS, POSTS, GROUND, MINE_Y } from './world.js';
+import { Bag } from './bags.js';
 import { NAMES, LOOKS, REPORT, CHATTER, COMPLAIN, FREEZE, WARNED, RIOT } from './cast.js';
 
 export const TPS = 20, DT = 1 / TPS, SHIFT = 480, LEGAL = 5.6, REACH = 3;
@@ -15,7 +16,7 @@ export class Sim {
     this.tick = 0; this.t = 0; this.over = false;
     this.rec = new Float32Array((SHIFT + 5) * TPS * NE * STRIDE);
     this.events = []; this.moments = []; this.clips = []; this.edits = []; this.reports = [];
-    this.baits = 4; this.phantoms = 5;
+    this.baits = 4; this.phantoms = 5; this.hps = Array.from({ length: NP }, () => [[0, 20]]);
     this.cast(); this.mobs = [];
     for (let k = 0; k < NM; k++) this.mobs.push(this.ent(NP + k, ARENA.x + this.r.range(-4, 4), GROUND + 1, ARENA.z + this.r.range(-4, 4), { mob: true, hp: 12, wander: 0 }));
     this.phantom = this.ent(PHANTOM, 0, -50, 0, { mob: true, hp: 1, active: 0 });
@@ -49,6 +50,7 @@ export class Sim {
       if (p.cheat === 'speed' && r.chance(.6)) p.basePing = r.int(130, 210);
       p.main = this.main(p);
     }
+    const own = rng(this.seed ^ 0xba65); for (const p of this.players) p.bag = new Bag(p, own, this, this.world.plots[p.plot]);
     this.nephew = r.int(0, NP - 1);
     // The lucky miner's straight-line plan happens to cross a rich seam.
     const l = this.players.find(p => p.trait === 'lucky'), sh = SHAFTS[l.shaft];
@@ -127,12 +129,15 @@ export class Sim {
     p.sx = p.x; p.sy = p.y; p.sz = p.z;
   }
   record() {
+    for (const p of this.players) { const h = this.hps[p.id], v = Math.max(0, p.hp); if (h[h.length - 1][1] !== v) h.push([this.t, v]); }
     let o = this.tick * NE * STRIDE; const R = this.rec;
     for (const e of [...this.players, ...this.mobs, this.phantom]) {
       R[o] = e.sx; R[o + 1] = e.sy; R[o + 2] = e.sz; R[o + 3] = e.yaw; R[o + 4] = e.pitch; R[o + 5] = e.swing; R[o + 6] = e.hurt;
       R[o + 7] = e.id < NP ? (e.online && !(e.dead > 0) ? 1 : 0) : e.id === PHANTOM ? (e.active > 0 ? 1 : 0) : e.dead > 0 ? 0 : 1; o += STRIDE;
     }
   }
+  // Hearts as they were. Only fighters ever lose any.
+  hpAt(id, t) { const h = this.hps[id]; for (let k = h.length - 1; k >= 0; k--) if (h[k][0] <= t) return h[k][1]; return 20; }
   // Speeds seen over the last few seconds, oldest first, one per quarter second.
   speeds(id, t = this.t, secs = 12) {
     const out = [], end = Math.min(this.tick, Math.round(t * TPS));
@@ -186,11 +191,11 @@ export class Sim {
     yield* this.wait(p, r.range(6, 12));
   }
   *dig(p, x, y, z, slow = 1) {
-    const w = this.world, b = w.get(x, y, z); if (isAir(b)) { if (b === B.TORCH) this.setBlock(x, y, z, B.AIR); return; }
+    const w = this.world, b = w.get(x, y, z); if (isAir(b)) { if (b === B.TORCH) { this.setBlock(x, y, z, B.AIR); p.bag.add('torch'); } return; }
     const dx = x + .5 - p.x, dz = z + .5 - p.z, yaw = Math.atan2(dx, dz), pitch = Math.atan2(y + .5 - p.y - 1.5, Math.max(.4, Math.hypot(dx, dz)));
     for (let t = 0; t < .42 * slow || Math.abs(wrap(yaw - p.yaw)) > .3; t += DT) { this.face(p, yaw, 9); p.pitch += (pitch - p.pitch) * .3; if (p.swing <= 0) p.swing = 1; yield; }
     const now = w.get(x, y, z); if (isAir(now)) return;
-    this.setBlock(x, y, z, B.AIR, p.id); this.emit('break', { pid: p.id, x, y, z, b: now });
+    this.setBlock(x, y, z, B.AIR, p.id); this.emit('break', { pid: p.id, x, y, z, b: now }); p.bag.wear(0); p.bag.add({ [B.COAL]: 'coal', [B.IRON]: 'iron', [B.DIAMOND]: 'diamond' }[now] || 'cobble');
     const vein = now === B.DIAMOND && w.veins.find(v => v.cells.some(c => c[0] === x && c[1] === y && c[2] === z));
     if (vein) vein.cells = vein.cells.filter(c => !(c[0] === x && c[1] === y && c[2] === z));
     if (vein && vein.bait) { this.emit('bait', { pid: p.id }); this.alertClip(p, 'bait'); return; }
@@ -199,11 +204,11 @@ export class Sim {
   // Step into the next block of tunnel, digging it out if it is solid.
   *advance(p, x, z) {
     yield* this.dig(p, x, MINE_Y + 1, z); yield* this.dig(p, x, MINE_Y, z);
-    if (isAir(this.world.get(x, MINE_Y - 1, z))) this.setBlock(x, MINE_Y - 1, z, B.COBBLE);
+    if (isAir(this.world.get(x, MINE_Y - 1, z))) { this.setBlock(x, MINE_Y - 1, z, B.COBBLE); p.bag.take('cobble'); }
     yield* this.walk(p, [[x + .5, MINE_Y, z + .5]], 4);
     p.sinceTorch = (p.sinceTorch || 0) + 1;
     if (p.sinceTorch > 6) { p.sinceTorch = 0; p.torch = [x, z]; }
-    else if (p.torch && (p.torch[0] !== x || p.torch[1] !== z)) { if (this.world.get(p.torch[0], MINE_Y, p.torch[1]) === B.AIR) this.setBlock(p.torch[0], MINE_Y, p.torch[1], B.TORCH); p.torch = null; }
+    else if (p.torch && (p.torch[0] !== x || p.torch[1] !== z)) { if (this.world.get(p.torch[0], MINE_Y, p.torch[1]) === B.AIR && p.bag.take('torch')) this.setBlock(p.torch[0], MINE_Y, p.torch[1], B.TORCH); p.torch = null; }
   }
   // Take every ore an honest player could see from here.
   *grab(p, only) {
@@ -268,7 +273,7 @@ export class Sim {
     p.on = false;
     yield* this.walk(p, [[ARENA.x + .5, GROUND + 1, ARENA.z - 5.5]], 4.5);
     yield* this.walk(p, this.go(p, TOWN.x + r.int(-3, 3), TOWN.z + 4), 5.2);
-    p.hp = 20; yield* this.wait(p, r.range(5, 10));
+    if (p.hp < 20) p.bag.take('bread'); p.hp = 20; yield* this.wait(p, r.range(5, 10));
   }
   pen(p) { const dx = p.x - ARENA.x, dz = p.z - ARENA.z, d = Math.hypot(dx, dz); if (d > ARENA.r) { p.x = ARENA.x + dx / d * ARENA.r; p.z = ARENA.z + dz / d * ARENA.r; } }
   inPen(e) { return Math.hypot(e.x - ARENA.x, e.z - ARENA.z) < ARENA.r + .3 && e.y > GROUND; }
@@ -293,14 +298,16 @@ export class Sim {
   }
   hit(p, q) {
     const ang = Math.abs(wrap(Math.atan2(q.sx - p.sx, q.sz - p.sz) - p.yaw));
+    p.bag.wear(0); if (q.bag) this.scuff(q);
     p.stats.hits++; q.lastBy = p.id; q.lastT = this.t; q.hurt = 1;
     this.emit('hit', { pid: p.id, q: q.id, ang, x: q.x, y: q.y, z: q.z });
     if (p.on && ang > 1.25) this.moment(p, 'aura', this.t - .2, this.t + .2, { q: q.id, ang });
     if (q === this.phantom) { this.emit('phantom', { pid: p.id }); this.alertClip(p, 'phantom'); this.phantom.active = .01; return; }
     const d = Math.hypot(q.x - p.x, q.z - p.z) || 1; q.x += (q.x - p.x) / d * .35; q.z += (q.z - p.z) / d * .35; if (this.inPen(p)) this.pen(q);
     q.hp -= q.mob ? 4 : 2;
-    if (q.hp <= 0) { p.stats.kills++; q.dead = q.mob ? 2.5 : 3; q.on = false; if (!q.mob) { q.stats.deaths++; this.emit('kill', { pid: p.id, q: q.id }); if (this.r.chance(.4)) this.say(q, this.r.pick(['ow', 'HOW', 'reported', 'my controller died', 'i was lagging'])); } }
+    if (q.hp <= 0) { p.stats.kills++; if (q.mob) p.bag.add('mold'); q.dead = q.mob ? 2.5 : 3; q.on = false; if (!q.mob) { q.stats.deaths++; this.emit('kill', { pid: p.id, q: q.id }); if (this.r.chance(.4)) this.say(q, this.r.pick(['ow', 'HOW', 'reported', 'my controller died', 'i was lagging'])); } }
   }
+  scuff(q) { for (let k = 37; k < 40; k++) q.bag.wear(k); }
   mob(m) {
     m.swing = Math.max(0, m.swing - DT * 4); m.hurt = Math.max(0, m.hurt - DT * 3); m.cd -= DT;
     if (m.dead > 0) { m.dead -= DT; if (m.dead <= 0) { m.dead = 0; m.hp = 12; m.x = ARENA.x + this.r.range(-5, 5); m.z = ARENA.z + this.r.range(-1, 5); } }
@@ -308,7 +315,7 @@ export class Sim {
       const foes = this.players.filter(p => p.online && !(p.dead > 0) && !p.frozen && this.inPen(p)).sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z)), q = foes[0];
       if (q) {
         const dx = q.x - m.x, dz = q.z - m.z, d = Math.hypot(dx, dz) || 1; this.face(m, Math.atan2(dx, dz), 4);
-        if (d > 1.4) { m.x += dx / d * 1.7 * DT; m.z += dz / d * 1.7 * DT; } else if (m.cd <= 0) { m.cd = 1.6; m.swing = 1; q.hurt = 1; q.hp -= 1; if (q.hp <= 0) { q.dead = 3; q.on = false; q.stats.deaths++; } }
+        if (d > 1.4) { m.x += dx / d * 1.7 * DT; m.z += dz / d * 1.7 * DT; } else if (m.cd <= 0) { m.cd = 1.6; m.swing = 1; q.hurt = 1; q.hp -= 1; this.scuff(q); if (q.hp <= 0) { q.dead = 3; q.on = false; q.stats.deaths++; } }
       } else { m.wander -= DT; if (m.wander <= 0) { m.wander = this.r.range(1, 4); m.want = this.r.range(-3, 3); } this.face(m, m.want || 0, 2); m.x += Math.sin(m.yaw) * .6 * DT; m.z += Math.cos(m.yaw) * .6 * DT; }
       for (const o of this.mobs) if (o !== m && !(o.dead > 0)) { const dx = m.x - o.x, dz = m.z - o.z, d = Math.hypot(dx, dz) || 1; if (d < .9) { m.x += dx / d * .03; m.z += dz / d * .03; } }
       this.pen(m);
@@ -321,12 +328,13 @@ export class Sim {
     const r = this.r; yield* this.wait(p, r.range(0, 3)); let last = -1;
     for (let n = 0; ; n++) {
       let k; do k = r.int(0, POSTS.length - 1); while (k === last); last = k;
-      yield* this.leg(p, POSTS[k].x, POSTS[k].z); yield* this.poke(p, POSTS[k].x + 1.5, POSTS[k].z + 1.5, r.range(1, 2.4));
-      if (n % 2) { yield* this.leg(p, TOWN.x + 2, TOWN.z + 4); yield* this.poke(p, TOWN.x + 3.5, TOWN.z + 3.5, r.range(1.5, 3)); }
+      yield* this.leg(p, POSTS[k].x, POSTS[k].z); yield* this.poke(p, POSTS[k].x + 1.5, POSTS[k].z + 1.5, r.range(1, 2.4)); p.bag.take('crate');
+      if (n % 2) { yield* this.leg(p, TOWN.x + 2, TOWN.z + 4); yield* this.poke(p, TOWN.x + 3.5, TOWN.z + 3.5, r.range(1.5, 3)); while (p.bag.count('crate') < 4) p.bag.add('crate'); }
       else {
         const pl = this.world.plots[p.plot]; if (pl.next >= pl.list.length) continue;
         yield* this.leg(p, pl.x, pl.z + 4);
-        for (let j = 0; j < 9 && pl.next < pl.list.length; j++) { const [x, y, z, b] = pl.list[pl.next++]; yield* this.poke(p, x + .5, z + .5, .32); this.setBlock(x, y, z, b); this.emit('place', { pid: p.id, x, y, z, b }); }
+        for (let j = 0; j < 9 && pl.next < pl.list.length; j++) { const [x, y, z, b] = pl.list[pl.next++], id = p.bag.block(b); p.bag.pick(p.bag.s.findIndex(i => i && i.id === id)); yield* this.poke(p, x + .5, z + .5, .32); this.setBlock(x, y, z, b); p.bag.take(id); this.emit('place', { pid: p.id, x, y, z, b }); }
+        p.bag.pick(0);
       }
     }
   }

@@ -41,6 +41,28 @@
     }
    ]
   },
+  "ai-training": {
+   "title": "AI Training",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/ai-training/",
+     "label": "/ai-training/"
+    }
+   ]
+  },
+  "aisle-of-the-damned": {
+   "title": "Aisle of the Damned",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/aisle-of-the-damned/",
+     "label": "/aisle-of-the-damned/"
+    }
+   ]
+  },
   "american-idiot": {
    "title": "American Idiot: A 16-Bit Rock Opera",
    "listings": [
@@ -107,6 +129,17 @@
     }
    ]
   },
+  "banhammer": {
+   "title": "Banhammer",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/banhammer/",
+     "label": "/banhammer/"
+    }
+   ]
+  },
   "bear-run": {
    "title": "Bear Run",
    "listings": [
@@ -126,6 +159,17 @@
      "kind": "site_page",
      "id": "/binding-order/",
      "label": "/binding-order/"
+    }
+   ]
+  },
+  "blue": {
+   "title": "BLUE • Plate Umpire",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/blue/",
+     "label": "/blue/"
     }
    ]
   },
@@ -212,6 +256,17 @@
     }
    ]
   },
+  "crowd": {
+   "title": "Crowd Slop: pitch the next thing, ladle slop on the best",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/crowd/",
+     "label": "/crowd/"
+    }
+   ]
+  },
   "datacenter": {
    "title": "UPTIME",
    "listings": [
@@ -220,6 +275,28 @@
      "kind": "site_page",
      "id": "/datacenter/",
      "label": "/datacenter/"
+    }
+   ]
+  },
+  "dead-air-astra": {
+   "title": "Dead Air Astra • Pirate Radio RPG",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/dead-air-astra/",
+     "label": "/dead-air-astra/"
+    }
+   ]
+  },
+  "dead-air-opus56": {
+   "title": "Dead Air",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/dead-air-opus56/",
+     "label": "/dead-air-opus56/"
     }
    ]
   },
@@ -273,14 +350,58 @@
     }
    ]
   },
+  "dreidel": {
+   "title": "Nun of Your Business",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/dreidel/",
+     "label": "/dreidel/"
+    }
+   ]
+  },
   "fell-swoop": {
-   "title": "Fell Swoop (DEMO)",
+   "title": "Fell Swoop",
    "listings": [
     {
      "platform": "site",
      "kind": "site_page",
      "id": "/fell-swoop/",
      "label": "/fell-swoop/"
+    }
+   ]
+  },
+  "flight-risk": {
+   "title": "Flight Risk",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/flight-risk/",
+     "label": "/flight-risk/"
+    }
+   ]
+  },
+  "giantfall": {
+   "title": "Giantfall",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/giantfall/",
+     "label": "/giantfall/"
+    }
+   ]
+  },
+  "gilded-cue": {
+   "title": "Gilded Cue • Snooker Club",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/gilded-cue/",
+     "label": "/gilded-cue/"
     }
    ]
   },
@@ -292,6 +413,17 @@
      "kind": "site_page",
      "id": "/",
      "label": "vibecodedslopware.com"
+    }
+   ]
+  },
+  "hook-line-stranded": {
+   "title": "Hook, Line &amp; Stranded",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/hook-line-stranded/",
+     "label": "/hook-line-stranded/"
     }
    ]
   },
@@ -332,6 +464,47 @@
      "kind": "site_asset",
      "id": "/keep-it-real-addon/dist/KeepItReal-1.0.0.zip",
      "label": "KeepItReal-1.0.0.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/keep-it-real-addon/dist/KeepItReal-1.1.0.zip",
+     "label": "KeepItReal-1.1.0.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/keep-it-real-addon/dist/KeepItReal-1.1.1.zip",
+     "label": "KeepItReal-1.1.1.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/keep-it-real-addon/dist/KeepItReal-1.1.2.zip",
+     "label": "KeepItReal-1.1.2.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/keep-it-real-addon/dist/KeepItReal-1.2.0.zip",
+     "label": "KeepItReal-1.2.0.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/keep-it-real-addon/dist/KeepItReal-1.3.0.zip",
+     "label": "KeepItReal-1.3.0.zip"
+    }
+   ]
+  },
+  "kerch-bridge": {
+   "title": "Kerch Bridge Damage Inspection",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/kerch-bridge/",
+     "label": "/kerch-bridge/"
     }
    ]
   },
@@ -343,6 +516,39 @@
      "kind": "site_page",
      "id": "/koipond/",
      "label": "/koipond/"
+    }
+   ]
+  },
+  "late-stage-capitalism": {
+   "title": "Late Stage Capitalism",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/late-stage-capitalism/",
+     "label": "/late-stage-capitalism/"
+    }
+   ]
+  },
+  "legacy-of-galileo": {
+   "title": "Legacy of Galileo",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/legacy-of-galileo/",
+     "label": "/legacy-of-galileo/"
+    }
+   ]
+  },
+  "live": {
+   "title": "Slop TV",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/live/",
+     "label": "/live/"
     }
    ]
   },
@@ -374,6 +580,17 @@
     }
    ]
   },
+  "mockups": {
+   "title": "Mockups",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/mockups/",
+     "label": "/mockups/"
+    }
+   ]
+  },
   "mostly-sword": {
    "title": "Mostly Sword",
    "listings": [
@@ -396,6 +613,23 @@
     }
    ]
   },
+  "orbital-bear": {
+   "title": "Orbital Bear",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/orbital-bear/",
+     "label": "/orbital-bear/"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/orbital-bear/OrbitalBear-2.2.1.zip",
+     "label": "OrbitalBear-2.2.1.zip"
+    }
+   ]
+  },
   "par-for-the-curse": {
    "title": "Par for the Curse",
    "listings": [
@@ -404,6 +638,17 @@
      "kind": "site_page",
      "id": "/par-for-the-curse/",
      "label": "/par-for-the-curse/"
+    }
+   ]
+  },
+  "par-for-the-curse-v2": {
+   "title": "Par for the Curse 2",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/par-for-the-curse-v2/",
+     "label": "/par-for-the-curse-v2/"
     }
    ]
   },
@@ -479,6 +724,30 @@
     {
      "platform": "site",
      "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-1.3.1.zip",
+     "label": "PartyHealthPie-1.3.1.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-1.3.2.zip",
+     "label": "PartyHealthPie-1.3.2.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-1.3.3.zip",
+     "label": "PartyHealthPie-1.3.3.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-1.3.4.zip",
+     "label": "PartyHealthPie-1.3.4.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
      "id": "/party-health-pie/PartyHealthPie-Retail-1.0.0.zip",
      "label": "PartyHealthPie-Retail-1.0.0.zip"
     },
@@ -517,6 +786,30 @@
      "kind": "site_asset",
      "id": "/party-health-pie/PartyHealthPie-Retail-1.3.0.zip",
      "label": "PartyHealthPie-Retail-1.3.0.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-Retail-1.3.1.zip",
+     "label": "PartyHealthPie-Retail-1.3.1.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-Retail-1.3.2.zip",
+     "label": "PartyHealthPie-Retail-1.3.2.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-Retail-1.3.3.zip",
+     "label": "PartyHealthPie-Retail-1.3.3.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/party-health-pie/PartyHealthPie-Retail-1.3.4.zip",
+     "label": "PartyHealthPie-Retail-1.3.4.zip"
     }
    ]
   },
@@ -539,6 +832,17 @@
      "kind": "site_page",
      "id": "/pit-crew/",
      "label": "/pit-crew/"
+    }
+   ]
+  },
+  "pit-crew-2027": {
+   "title": "Pit Crew '27",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/pit-crew-2027/",
+     "label": "/pit-crew-2027/"
     }
    ]
   },
@@ -652,6 +956,28 @@
     }
    ]
   },
+  "slop-files": {
+   "title": "The Slop Files",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/slop-files/",
+     "label": "/slop-files/"
+    }
+   ]
+  },
+  "snowbodys-safe": {
+   "title": "Snowbody's Safe",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/snowbodys-safe/",
+     "label": "/snowbodys-safe/"
+    }
+   ]
+  },
   "snowglobe": {
    "title": "Snow Globe",
    "listings": [
@@ -709,6 +1035,17 @@
     }
    ]
   },
+  "taiwan-simulator": {
+   "title": "Taiwan Simulator",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/taiwan-simulator/",
+     "label": "/taiwan-simulator/"
+    }
+   ]
+  },
   "terrarium": {
    "title": "Terrarium",
    "listings": [
@@ -720,9 +1057,37 @@
     }
    ]
   },
+  "the-arcade": {
+   "title": "The Arcade",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/the-arcade/",
+     "label": "/the-arcade/"
+    }
+   ]
+  },
+  "the-endgame-is-3d": {
+   "title": "The Endgame is 3D",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/the-endgame-is-3d/",
+     "label": "/the-endgame-is-3d/"
+    }
+   ]
+  },
   "the-endgame-is-me": {
    "title": "The Endgame is Me",
    "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/the-endgame-is-me/",
+     "label": "/the-endgame-is-me/"
+    },
     {
      "platform": "steam",
      "kind": "steam_app",
@@ -730,12 +1095,6 @@
      "url": "https://store.steampowered.com/app/5629950/",
      "label": "Steam base game",
      "manual": true
-    },
-    {
-     "platform": "site",
-     "kind": "site_page",
-     "id": "/the-endgame-is-me/",
-     "label": "/the-endgame-is-me/"
     }
    ]
   },
@@ -749,6 +1108,17 @@
      "url": "https://store.steampowered.com/app/5866470/",
      "label": "Steam Remastered DLC",
      "manual": true
+    }
+   ]
+  },
+  "the-endgame-is-me-soundtrack": {
+   "title": "The Endgame is Me: the 16-bit soundtrack",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/the-endgame-is-me-soundtrack/",
+     "label": "/the-endgame-is-me-soundtrack/"
     }
    ]
   },
@@ -843,6 +1213,12 @@
     {
      "platform": "site",
      "kind": "site_asset",
+     "id": "/the-endgame-is-me-wow/TheEndgameIsMe-1.5.1.zip",
+     "label": "TheEndgameIsMe-1.5.1.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
      "id": "/the-endgame-is-me-wow/TheEndgameIsMe-Retail-1.0.0.zip",
      "label": "TheEndgameIsMe-Retail-1.0.0.zip"
     },
@@ -911,6 +1287,23 @@
      "kind": "site_asset",
      "id": "/the-endgame-is-me-wow/TheEndgameIsMe-Retail-1.5.0.zip",
      "label": "TheEndgameIsMe-Retail-1.5.0.zip"
+    },
+    {
+     "platform": "site",
+     "kind": "site_asset",
+     "id": "/the-endgame-is-me-wow/TheEndgameIsMe-Retail-1.5.1.zip",
+     "label": "TheEndgameIsMe-Retail-1.5.1.zip"
+    }
+   ]
+  },
+  "the-endgame-is-we": {
+   "title": "The Endgame is We",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/the-endgame-is-we/",
+     "label": "/the-endgame-is-we/"
     }
    ]
   },
@@ -955,6 +1348,17 @@
      "kind": "site_page",
      "id": "/voyeur/",
      "label": "/voyeur/"
+    }
+   ]
+  },
+  "wake-race": {
+   "title": "Wake Race",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/wake-race/",
+     "label": "/wake-race/"
     }
    ]
   },
@@ -1007,6 +1411,17 @@
      "kind": "site_asset",
      "id": "/windows-across/WindowsAcrossTheStreet.scr",
      "label": "WindowsAcrossTheStreet.scr"
+    }
+   ]
+  },
+  "wrath-of-the-turtle": {
+   "title": "Wrath of the Turtle",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/wrath-of-the-turtle/",
+     "label": "/wrath-of-the-turtle/"
     }
    ]
   }

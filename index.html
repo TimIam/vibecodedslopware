@@ -11,18 +11,18 @@
 @media (prefers-color-scheme:dark){:root{--bg:#15171a;--fg:#ece8df;--dim:#9a958a;--card:#1d2024;--line:#2e3238;--accent:#8fc46a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
-main{padding:64px 16px 48px;display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,908px) minmax(0,1fr);column-gap:24px}
+main{padding:28px 16px 48px;display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,908px) minmax(0,1fr);column-gap:24px}
 main>*{grid-column:2;min-width:0}
-h1{font-size:clamp(34px,7vw,56px);line-height:1.05;margin:0 0 12px;letter-spacing:-1px}
+h1{font-size:clamp(32px,6vw,46px);line-height:1.05;margin:0 0 8px;letter-spacing:-1px}
 h1 span{color:var(--accent)}
-.lede{color:var(--dim);font-size:18px;margin:0 0 14px;max-width:560px}
+.lede{color:var(--dim);font-size:17px;margin:0 0 14px}
 .bucket{justify-self:start;display:inline-flex;align-items:center;gap:14px;max-width:560px;margin:0 0 26px;padding:8px 20px 8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;text-decoration:none;transition:transform .15s,border-color .15s}
 .bucket:hover,.bucket:focus-visible{transform:translateY(-2px);border-color:var(--accent)}
 .bucket canvas{flex:none;width:112px;height:104px;image-rendering:pixelated;transition:transform .2s}
 .bucket:hover canvas{transform:rotate(-5deg) scale(1.06)}
 .bucket b{display:block;font-size:19px;line-height:1.2;color:var(--accent)}
 .bucket small{display:block;margin-top:2px;color:var(--dim);font-size:14.5px}
-.outlinks{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 26px}
+.outlinks{display:flex;flex-wrap:wrap;gap:12px;margin:32px 0 0}
 .outlinks .bucket{flex:1 1 380px;margin:0}
 .bucket img{flex:none;width:112px;height:76px;margin:14px 0;object-fit:contain;image-rendering:pixelated;transition:transform .2s}
 .bucket:hover img{transform:translateY(-3px) scale(1.06)}
@@ -31,28 +31,41 @@ h1 span{color:var(--accent)}
 a.card{position:relative;display:grid;grid-template-columns:64px 1fr auto;gap:16px;align-items:center;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;text-decoration:none;transition:transform .15s,border-color .15s}
 a.card:hover{transform:translateY(-2px);border-color:var(--accent)}
 /* A card with a gameplay clip: the clip takes the right side, the tag drops under the text. */
-a.card.has-clip{grid-template-columns:64px 1fr 264px;row-gap:10px}
+a.card.has-clip{grid-template-columns:64px 1fr 264px;grid-template-rows:1fr auto;row-gap:8px}
+.has-clip .clip{grid-area:1/3/3/4;align-self:center}
+.has-clip .icon{grid-row:1/3}
 .clip{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:9px;object-fit:cover;background:#1b2a44}
 .has-clip .tag{grid-column:2;justify-self:start}
 .icon{font-size:40px;text-align:center}
 .icon img{display:block;width:52px;height:52px;margin:0 auto}
 .card h2{margin:0;font-size:19px}
 .card p{margin:2px 0 0;color:var(--dim);font-size:14.5px}
+/* Long descriptions stop at three lines here (two on phones); search still reads all of it. */
+.card p:not(.meta){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
 .tag{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:3px 9px;white-space:nowrap}
 .soon{opacity:.55;pointer-events:none}
 footer{margin-top:48px;color:var(--dim);font-size:13px}
-.sortbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 16px;font-size:13px;color:var(--dim)}
+/* The bar stays under the top bar while the list scrolls. */
+.sortbar{position:sticky;top:52px;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 -8px 4px;padding:10px 8px;background:var(--bg);font-size:13px;color:var(--dim)}
+.browse{scroll-margin-top:52px}
+#find{flex:1 1 200px;min-width:0;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);font:inherit;font-size:14.5px}
+#find::placeholder{color:var(--dim);opacity:1}
+#find:hover,#find:focus-visible{border-color:var(--accent)}
+#find:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.found{margin:0 0 10px;color:var(--dim);font-size:14px}
+.found:empty{display:none}
+.found button{margin-left:6px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);font:inherit;cursor:pointer}
+.found button:hover{border-color:var(--accent)}
 .sortbar button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer}
 .sortbar button:hover{border-color:var(--accent)}
 .sortbar button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .sortgroup{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.catpick{display:flex;align-items:center;gap:6px;margin-left:auto}
+.catpick{display:flex;align-items:center;gap:6px}
 .catpick select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 30px 5px 12px;cursor:pointer;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:right 14px center,right 9px center;background-size:5px 5px;background-repeat:no-repeat}
 .catpick select:hover,.catpick select:focus-visible{border-color:var(--accent)}
 .catpick select.on{border-color:var(--accent);color:var(--accent)}
 .app[hidden]{display:none}
-.cat-empty{color:var(--dim);font-size:14px;margin:8px 0}
-.app{display:grid;grid-template-columns:1fr 154px;gap:12px;align-items:start}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 154px;gap:12px;align-items:start}
 .vers{display:grid;grid-template-columns:repeat(4,34px);gap:6px;padding-top:4px}
 .vers a{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--dim);font-size:11.5px;font-weight:600;text-decoration:none;transition:border-color .15s,color .15s}
 .vers a:hover,.vers a:focus-visible{border-color:var(--accent);color:var(--fg)}
@@ -111,11 +124,8 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
 .tip.news li span{color:var(--fg)}
 .tip.news .news-more{margin-top:7px;font-size:11.5px}
 @media (max-width:1000px){main{display:block;max-width:940px;margin:0 auto}.favs{position:static;justify-self:stretch;width:auto;max-height:none;margin:0 0 16px}.favs.is-empty{display:none}.favs-list{max-height:45vh}}
-.enter{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);grid-template-areas:"text clip" "btn clip";grid-template-rows:1fr auto;gap:16px 20px;min-height:230px;margin:6px 0 20px;padding:22px 24px;border:1px solid #6b3fd0;border-radius:18px;overflow:hidden;color:#fff;text-decoration:none;background:linear-gradient(0deg,rgba(8,4,20,.94),rgba(8,4,20,.35) 55%,rgba(8,4,20,.1)),#150b2e url(/the-arcade/share.jpg) center 52%/cover;box-shadow:0 14px 40px -18px rgba(150,60,255,.7);transition:transform .2s,box-shadow .2s}
+.enter{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 20px;min-height:112px;margin:0 0 10px;padding:16px 24px;border:1px solid #6b3fd0;border-radius:18px;overflow:hidden;color:#fff;text-decoration:none;background:linear-gradient(90deg,rgba(8,4,20,.9),rgba(8,4,20,.3) 60%,rgba(8,4,20,.1)),#150b2e url(/the-arcade/share.jpg) center 52%/cover;box-shadow:0 14px 40px -18px rgba(150,60,255,.7);transition:transform .2s,box-shadow .2s}
 .enter:hover,.enter:focus-visible{transform:translateY(-3px);box-shadow:0 18px 48px -14px rgba(255,45,149,.75)}
-.enter-text{grid-area:text;align-self:end}
-.enter-btn{grid-area:btn;justify-self:start;align-self:end}
-.enter .clip{grid-area:clip;align-self:end;border:1px solid rgba(255,255,255,.28);box-shadow:0 10px 30px -10px #000}
 .enter-text b{display:block;font-size:22px;line-height:1.2;text-shadow:0 2px 10px #000}
 .enter-text small{display:block;color:#d9d2f0;font-size:14.5px;text-shadow:0 2px 8px #000}
 .enter-btn{padding:13px 28px;border-radius:12px;background:linear-gradient(100deg,#ff2d95,#ff7a3d 55%,#ffe66d);color:#1a0610;font-size:19px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;box-shadow:0 0 28px rgba(255,45,149,.65);animation:enter-glow 2.4s ease-in-out infinite}
@@ -124,11 +134,33 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
 .site-topbar .site-arcade{margin-left:auto;padding:0 14px;border-radius:999px;background:linear-gradient(100deg,#ff2d95,#ff7a3d 55%,#ffe66d);color:#1a0610;font-weight:800}
 .site-topbar .site-arcade:hover{color:#000;filter:brightness(1.1)}
 .site-topbar .site-arcade + .site-hire{margin-left:0}
-@media (max-width:760px){.site-topbar .site-arcade{display:none}.enter{grid-template-columns:minmax(0,1fr);grid-template-areas:"text" "clip" "btn";grid-template-rows:auto;gap:12px;min-height:200px;padding:18px}.enter-btn{justify-self:stretch;text-align:center}}
+@media (max-width:760px){.site-topbar .site-arcade{display:none}.enter{min-height:0;padding:14px 16px}.enter-text b{font-size:18px}.enter-text small{font-size:13px}.enter-btn{padding:11px 14px;font-size:14px}}
 @media (max-width:640px){.app{grid-template-columns:1fr;gap:6px}.vers{display:flex;flex-wrap:wrap}.vers:empty{display:none}.more-list{left:0;right:auto;width:min(260px,calc(100vw - 32px))}}
 @media (max-width:520px){a.card{grid-template-columns:48px 1fr}.tag{display:none}.icon{font-size:32px}.icon img{width:44px;height:44px}.card .sig{left:80px}}
-@media (max-width:760px){a.card.has-clip{grid-template-columns:64px 1fr;padding-bottom:34px}.has-clip .clip{grid-column:1/-1}}
-@media (max-width:520px){a.card.has-clip{grid-template-columns:48px 1fr}}
+@media (max-width:760px){a.card.has-clip{grid-template-columns:64px 1fr;padding-bottom:34px}.has-clip .clip{grid-area:auto/1/auto/-1}.has-clip .icon{grid-row:auto}}
+/* Phones: the picture is a thumbnail in place of the icon, with the star and the lightbulb under it. */
+@media (max-width:520px){
+a.card.has-clip{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto;gap:12px;align-items:start;min-height:138px;padding:12px 12px 30px}
+.has-clip .icon{display:none}
+.has-clip .clip{grid-area:1/1;align-self:start}
+.has-clip>div:not(.icon){grid-area:1/2}
+.card h2{font-size:17px;line-height:1.25}
+.card p:not(.meta){-webkit-line-clamp:2;line-clamp:2}
+.has-clip~.star{top:80px;left:14px}
+.has-clip~.idea{top:80px;left:56px}
+.has-clip .sig{left:136px}
+main{padding-top:16px}
+.lede{margin-bottom:12px;font-size:15px;line-height:1.4}
+.enter{padding:12px 14px}
+.enter-text b{font-size:16px}
+.sortbar{gap:8px}
+#find{flex:1 1 0}
+.catpick{flex:0 1 150px;min-width:0}
+.catpick select{width:100%;height:36px;text-overflow:ellipsis}
+.catpick>span,.sortlabel{display:none}
+.sortgroup{flex:1 0 100%;flex-wrap:nowrap}
+.sortgroup button{flex:1 1 auto;padding:5px 6px;white-space:nowrap}
+}
 </style>
 <link rel="stylesheet" href="/site-nav.css">
 <!-- seo -->
@@ -159,32 +191,24 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
   <a class="enter" href="/the-arcade/">
     <span class="enter-text"><b>Walk the whole floor</b><small>Every game on its own cabinet, in 3D.</small></span>
     <span class="enter-btn"><span aria-hidden="true">🕹️</span> Enter Arcade</span>
-    <video class="clip" src="/cards/the-arcade.mp4" data-poster="/cards/the-arcade.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
   </a>
-  <div class="outlinks">
-    <a class="bucket" href="https://github.com/TimIam/vibecodedslopware" target="_blank" rel="noopener" aria-label="The Slop Bucket: all of the source code, on GitHub (opens in a new tab)">
-      <canvas id="slop-bucket" width="56" height="52" aria-hidden="true"></canvas>
-      <span><b>The Slop Bucket</b><small>Every line of code behind this site, still warm and a little lumpy. Reach in on GitHub. Wash your hands after.</small></span>
-    </a>
-    <a class="bucket" href="https://www.youtube.com/@vibecodedslopware" target="_blank" rel="noopener" aria-label="The Slop Channel: trailers and devlogs on YouTube (opens in a new tab)">
-      <img src="/slop-channel.png" width="59" height="38" alt="" aria-hidden="true">
-      <span><b>The Slop Channel</b><small>Trailers, devlogs and footage of things working when they were prompted. Over on YouTube. Bring your own popcorn.</small></span>
-    </a>
-  </div>
-  <div class="sortbar">
-    <span class="sortgroup" role="group" aria-label="Sort">Sort:
-      <button type="button" data-sort="latest">Latest update</button>
-      <button type="button" data-sort="first">First release</button>
-      <button type="button" data-sort="popular">Popular</button>
-      <button type="button" data-sort="az">A–Z</button>
-    </span>
-    <label class="catpick">Show <select id="cat"><option value="all">Everything</option></select></label>
-  </div>
   <aside class="favs is-empty" aria-label="Favorites">
     <h2>Favorites</h2>
     <p class="favs-hint">Click the star on any app to keep it here.</p>
     <ol class="favs-list"></ol>
   </aside>
+  <section class="browse" aria-label="All games and toys">
+  <div class="sortbar">
+    <input id="find" type="search" placeholder="Search games and toys" aria-label="Search games and toys" autocomplete="off" spellcheck="false" enterkeyhint="search">
+    <label class="catpick"><span>Show</span> <select id="cat"><option value="all">Everything</option></select></label>
+    <span class="sortgroup" role="group" aria-label="Sort"><span class="sortlabel">Sort:</span>
+      <button type="button" data-sort="latest">Latest update</button>
+      <button type="button" data-sort="first">First release</button>
+      <button type="button" data-sort="popular">Popular</button>
+      <button type="button" data-sort="az">A–Z</button>
+    </span>
+  </div>
+  <p class="found" role="status"></p>
   <div class="grid">
     <a class="card has-clip" href="/kerch-bridge/" data-cats="toys">
       <div class="icon">🌉</div>
@@ -194,9 +218,9 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
     </a>
     <a class="card has-clip" href="/slop-files/" data-cats="toys">
       <div class="icon">🛸</div>
-      <div><h2>The Slop Files</h2><p>Sloppiest of Slop. Leftover videos to drop onto screens in other games, starting with two anime takes on Poe, voiced by ElevenLabs.</p></div>
+      <div><h2>The Slop Files</h2><p>Sloppiest of Slop. Leftovers to drop into other games: two anime takes on Poe, all of Mark Twain's Camelot in three minutes, and twelve Christmas songs you can play right on the page.</p></div>
       <video class="clip" src="/cards/slop-files.mp4" data-poster="/cards/slop-files.jpg" width="640" height="360" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video>
-      <span class="tag">archive · video</span>
+      <span class="tag">archive · video · music</span>
     </a>
     <a class="card has-clip" href="/legacy-of-galileo/" data-cats="games sim">
       <div class="icon">🪐</div>
@@ -704,7 +728,18 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
       <span class="tag">soon</span>
     </a>
   </div>
-  <footer>Made with questionable judgment and an AI pair programmer. The small squares are older versions you can still play. Prompts are the messages typed to Claude Code to build each thing; tokens are what went in and out, not counting cached re-reads. Things built in Claude Code on the web left no transcript, so they show dates only. Popular counts visits to each page over 30 days.</footer>
+  </section>
+  <div class="outlinks">
+    <a class="bucket" href="https://github.com/TimIam/vibecodedslopware" target="_blank" rel="noopener" aria-label="The Slop Bucket: all of the source code, on GitHub (opens in a new tab)">
+      <canvas id="slop-bucket" width="56" height="52" aria-hidden="true"></canvas>
+      <span><b>The Slop Bucket</b><small>Every line of code behind this site, still warm and a little lumpy. Reach in on GitHub. Wash your hands after.</small></span>
+    </a>
+    <a class="bucket" href="https://www.youtube.com/@vibecodedslopware" target="_blank" rel="noopener" aria-label="The Slop Channel: trailers and devlogs on YouTube (opens in a new tab)">
+      <img src="/slop-channel.png" width="59" height="38" alt="" aria-hidden="true">
+      <span><b>The Slop Channel</b><small>Trailers, devlogs and footage of things working when they were prompted. Over on YouTube. Bring your own popcorn.</small></span>
+    </a>
+  </div>
+  <footer>Made with questionable judgment and an AI pair programmer. The small squares are older versions you can still play. Prompts are the messages typed to Claude Code to build each thing; tokens are what went in and out, not counting cached re-reads. Things built in Claude Code on the web left no transcript, so they show dates only. Visits count each visitor once a day per page, over the last 30 days; pages that are not counted yet show none.</footer>
 </main>
 <script>
 // The Slop Bucket: the splash's goo, left out in the sun. Same palette and dither, drawn at 56x52 and doubled.
@@ -876,8 +911,8 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
     const bits = ["First released " + day(first.date, true)];
     if (app.prompts != null) bits.push(plural(app.prompts, "prompt"), tok(app.tokens) + " tokens");
     else if (app.sharedWith) bits.push("prompts counted with " + nameOf(app.sharedWith));
-    bits.push(plural(app.visits, "visit"));
-    card.querySelector("h2").parentElement.append(el("p", "meta", bits.join(" · ")));
+    const meta = el("p", "meta", bits.join(" · "));
+    card.querySelector("h2").parentElement.append(meta);
     const edition = n => slug === "par-for-the-curse-v2" ? "2." + (n - 1) : n;
     const ver = el("span", "ver has-news", "v" + edition(last.n) + " · " + day(last.date));
     ver.addEventListener("mouseenter", () => showNews(ver, vs, edition));
@@ -913,7 +948,7 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
       more.append(sum, list);
       vers.append(more);
     }
-    return { wrap, card, slug, name, first: first.date, latest: last.date, visits: app.visits };
+    return { wrap, card, slug, name, first: first.date, latest: last.date, meta };
   });
 
   // One version dropdown open at a time; outside clicks and Escape close it.
@@ -932,7 +967,7 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
   const keys = {
     latest: (a, b) => time(b.latest) - time(a.latest),
     first: (a, b) => time(b.first) - time(a.first),
-    popular: (a, b) => (b.visits || 0) - (a.visits || 0) || a.name.localeCompare(b.name),
+    popular: (a, b) => (b.visits || 0) - (a.visits || 0) || time(b.latest) - time(a.latest),
     az: (a, b) => a.name.localeCompare(b.name),
   };
   const buttons = document.querySelectorAll(".sortbar button");
@@ -943,10 +978,22 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
     buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sort === by)));
     try { localStorage.setItem("slopware.sort", by); } catch {}
   };
-  buttons.forEach((b) => b.addEventListener("click", () => sort(b.dataset.sort)));
+  // Changing the list from far down the page goes back to the top of it.
+  const browse = document.querySelector(".browse");
+  const toTop = () => { if (browse.getBoundingClientRect().top < 0) browse.scrollIntoView(); };
+  buttons.forEach((b) => b.addEventListener("click", () => { sort(b.dataset.sort); toTop(); }));
   let saved = null;
   try { saved = localStorage.getItem("slopware.sort"); } catch {}
   sort(saved || "latest");
+
+  // Visits come from the site's own counter (api/visits.js). A page without a count shows none, not "0 visits".
+  fetch("/api/visits").then((r) => r.ok ? r.json() : Promise.reject(r.status)).then(({ visits }) => {
+    for (const a of apps) {
+      a.visits = visits["/" + a.slug + "/"];
+      if (a.visits && a.meta) a.meta.append(" · " + plural(a.visits, "visit"));
+    }
+    if (document.querySelector('.sortbar [data-sort="popular"]').getAttribute("aria-pressed") === "true") sort("popular");
+  }).catch(() => {});
 
   // Categories: each card lists its own in data-cats (space-separated keys below). A card with
   // none lands in "Other" until someone tags it, so a new card never disappears from a filter.
@@ -963,31 +1010,48 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
   };
   for (const a of apps) a.cats = catsOf(a);
   const picker = document.getElementById("cat");
-  const empty = el("p", "cat-empty", "Nothing in this category yet.");
-  empty.hidden = true; grid.after(empty);
   const count = (key) => key === "all" ? apps.filter((a) => !a.soon).length : apps.filter((a) => a.cats.includes(key)).length;
   picker.replaceChildren(...CATS.filter(([key]) => key === "all" || count(key) > 0).map(([key, label]) => {
     const o = el("option", "", label + " (" + count(key) + ")");
     o.value = key;
     return o;
   }));
+  // Search: every word has to be somewhere in the card's name, description, tag or categories.
+  const find = document.getElementById("find"), found = document.querySelector(".found");
+  const plain = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f'’]/g, "");
+  for (const a of apps) {
+    a.text = plain([a.name, a.slug, a.card.querySelector("p").textContent, a.card.querySelector(".tag")?.textContent,
+      ...CATS.filter(([k]) => a.cats.includes(k)).map(([, label]) => label)].join(" "));
+  }
+  const filter = () => {
+    const words = plain(find.value).split(/\s+/).filter(Boolean), key = picker.value;
+    let n = 0;
+    for (const a of apps) {
+      a.wrap.hidden = (key !== "all" && !a.cats.includes(key)) || (words.length > 0 && (a.soon || !words.every((w) => a.text.includes(w))));
+      if (!a.wrap.hidden) n++;
+    }
+    found.textContent = !words.length ? "" : n ? n + (n === 1 ? " match" : " matches") : "Nothing matches “" + find.value.trim() + "”" + (key === "all" ? "." : " in this category.");
+    if (words.length && key !== "all") {
+      const all = el("button", "", "Search everything");
+      all.type = "button";
+      all.addEventListener("click", () => { show("all"); find.focus(); });
+      found.append(" ", all);
+    }
+  };
+  find.addEventListener("input", () => { filter(); toTop(); });
+  find.addEventListener("keydown", (e) => { if (e.key === "Escape" && find.value) { e.preventDefault(); find.value = ""; filter(); } });
   const show = (key, remember = true) => {
     if (![...picker.options].some((o) => o.value === key)) key = "all";
     picker.value = key;
     picker.classList.toggle("on", key !== "all");
-    let n = 0;
-    for (const a of apps) {
-      a.wrap.hidden = key !== "all" && !a.cats.includes(key);
-      if (!a.wrap.hidden) n++;
-    }
-    empty.hidden = n > 0;
+    filter();
     if (!remember) return;
     try { localStorage.setItem("slopware.category", key); } catch {}
     const url = new URL(location.href);
     if (key === "all") url.searchParams.delete("show"); else url.searchParams.set("show", key);
     history.replaceState(history.state, "", url);
   };
-  picker.addEventListener("change", () => show(picker.value));
+  picker.addEventListener("change", () => { show(picker.value); toTop(); });
   // A shared link (?show=wow) wins over what this browser last picked.
   let pick = new URL(location.href).searchParams.get("show");
   if (!pick) { try { pick = localStorage.getItem("slopware.category"); } catch {} }

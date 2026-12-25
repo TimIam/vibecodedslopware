@@ -1,6 +1,6 @@
 // Nothing the scenery plants may stand in a person (Tim: a mushroom grew out of the Luthier's hat).
 //
-// Townspeople, merchants with their counters, guards and dock clerks are placed by the rules (market.js, zone.js,
+// Townspeople, merchants with their counters, guards and stables are placed by the rules (market.js, zone.js,
 // townsfolk.js, travel.js); trees, mushrooms, planters, barrels and the rest by the scenery, which does not know them
 // all. So the scenery asks here, thing by thing, at the moment it draws: does this model, where it is about to stand,
 // come into the space somebody takes up? If so that one thing is left out and nothing else moves. It is the real

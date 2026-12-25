@@ -87,6 +87,15 @@ export function createRig({ camera, view }) {
 
   const rig = {
     dir, fwd, right, up,
+    /** Over a border (js/crossing.js): the world has moved under the hero from (x0, z0) to (x, z) and turned by a. Nothing on the screen moves. */
+    shift(x0, z0, x, z, a = 0) {
+      const s = Math.sin(a), c = Math.cos(a), rot = v => { const vx = v.x, vz = v.z; v.x = vx * c + vz * s; v.z = vz * c - vx * s; };
+      for (const v of [focus, eyeAt, prev, last]) if (v) { v.x -= x0; v.z -= z0; rot(v); v.x += x; v.z += z; }
+      if (!a) return;
+      rot(lead); rot(push); const v = { x: vx.v, z: vz.v }; rot(v); vx.v = v.x; vz.v = v.z;
+      yaw = wrap(yaw + a); heldYaw = wrap(heldYaw + a); if (faced !== null) faced = wrap(faced + a); if (go?.out) { go.y0 += a; go.y1 += a; }
+      found = null; basis(); nowDir.copy(dir);
+    },
     // main.js: how much of the way from the eyes to the camera is open, 0..1 (cave walls, buildings), and how high the ground is
     clear: null, ground: null,
     // main.js: is there wall at this very spot?, and which way is out of one that is too near ([x, z] metres)

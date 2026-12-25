@@ -28,6 +28,7 @@
 // window.__vfx is the same object (tests and the screenshot tool use manual / advance / stats).
 import { NODE_LOOK } from './wild.js';
 import * as THREE from 'three';
+import { dip, inWater, swimTall } from './swim-view.js';
 import { Pool, POOL_U, cR, cG, cB } from './vfx-pool.js';
 import { SP, DC, SP_COLS, SP_ROWS, DC_COLS, DC_ROWS, CELLS, DCELLS, paintSprites, paintDecals } from './vfx-atlas.js';
 import { ABILITY, BASIC, PET_TURRET, PET_MELEE, MON_MELEE, MON_RANGED, AURA, CC, COL, derive } from './vfx-styles.js';
@@ -94,6 +95,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3 });
   const PS = new Pool({ cap: 3800, imm: 900, map: atlas, cols: SP_COLS, rows: SP_ROWS, cells: CELLS, order: 9, bias: 0.9, onLand: (x, z, i) => { if (PD.n < 230) spot(x, z, PS.s1[i] * 2.4, PS.r0[i], PS.g0[i], PS.b0[i]); } });
   const RB = createRibbons({ order: 8 }), SD = createSolids({ map: atlas, scene }), ZN = createZones({ order: 7 });
+  { const flat = PD.immFlat; PD.immFlat = function (cell, x, y, z, a, b, c, d, e, f) { flat.call(this, cell, x, y < 0.1 ? y + dip(x, z) : y, z, a, b, c, d, e, f); }; }      // round somebody in the water a mark lies on it
   scene.add(PD.mesh, ZN.mesh, RB.mesh, PS.mesh);
   const hemi = scene.children.find(o => o.isHemisphereLight), sun = scene.children.find(o => o.isDirectionalLight);
   const lowGfx = () => { const q = quality ? quality() : null; return q === 'low' || q === 'soft' || (!q && sun && !sun.castShadow); };
@@ -157,9 +159,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const recOf = id => recs.get(id);
   const mine = e => !!e && !!hero && (e === hero || (e.isPet && e.ownerId === hero.id));
   const humanoid = e => !e.model || /^(hero|customer|staff)_/.test(e.model);
-  const tall = e => { const R = recs.get(e.id); if (R && R.h > 0) return R.h; return e.grubb ? 4.2 : e.boss ? 3.6 : (humanoid(e) ? 1.85 : 1.1) * clamp(e.scale || 1, 0.5, 3); };
-  const chestY = e => tall(e) * 0.56;
-  const headY = e => tall(e) + 0.3;
+  const tall = e => { if (e.swimming) return swimTall(objOf(e.id), tall0(e)); return tall0(e); };
+  const tall0 = e => { const R = recs.get(e.id); if (R && R.h > 0) return R.h; return e.grubb ? 4.2 : e.boss ? 3.6 : (humanoid(e) ? 1.85 : 1.1) * clamp(e.scale || 1, 0.5, 3); };
+  const liftOf = e => objOf(e.id)?.userData.char?.lift || 0;       // in the middle of a jump: effects go up with the body
+  const chestY = e => tall(e) * 0.56 + liftOf(e);
+  const headY = e => tall(e) + 0.3 + liftOf(e);
   const bodyR = e => { const R = recs.get(e.id); if (R && R.r > 0) return R.r; return e.grubb ? 2.2 : e.boss ? 1.6 : (humanoid(e) ? 0.5 : 0.6) * clamp(e.scale || 1, 0.6, 3); };
   const nearHero = (x, z, r = 46) => { if (!hero) return false; const dx = x - hero.x, dz = z - hero.z; return dx * dx + dz * dz < r * r; };
   const findAb = (e, id) => { const a = e && e.abilities; if (a) for (let i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
@@ -182,7 +186,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
 
   // ---------------------------------------------------------------- primitives
   const spr = (cell, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, add) => PS.spawn(cell, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, add);
-  const dec = (cell, x, z, life, d0, d1, c0, c1, a, add) => { const i = PD.spawn(cell, x, 0.06, z, 0, 0, 0, life, d0, d1, c0, c1, a, add); PD.mode[i] = 2; return i; };
+  const dec = (cell, x, z, life, d0, d1, c0, c1, a, add) => { const i = PD.spawn(cell, x, 0.06 + dip(x, z), z, 0, 0, 0, life, d0, d1, c0, c1, a, add); PD.mode[i] = 2; return i; };
   // a droplet's mark where it lands
   function spot(x, z, d, r, g, b) { const i = dec(Math.random() < 0.5 ? DC.splat : DC.splatB, x, z, rnd(1.6, 3), d * 0.5, d, 0, 0, 0.9, 0); PD.r0[i] = PD.r1[i] = r * 0.8; PD.g0[i] = PD.g1[i] = g * 0.8; PD.b0[i] = PD.b1[i] = b * 0.8; PD.rot[i] = rnd(TAU); PD.grow[i] = 9; PD.fin[i] = 0; PD.fout[i] = 0.4; }
   const stain = (cell, x, z, d, c, life = 3, rot = rnd(TAU), a = 0.95) => { const i = dec(cell, x, z, life, d * 0.45, d, c, c, a, 0); PD.rot[i] = rot; PD.grow[i] = 9; PD.fin[i] = 0; PD.fout[i] = 0.45; return i; };
@@ -205,6 +209,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   }
   // lumps of smoke or dust: lit by the scene, they swell, slow down and tear apart
   function puffs(x, y, z, n, c, size, life, spread = 0.6, up = 0.6, a = 0.9, delay = 0) {
+    if (c === COL.dust && inWater(x, z)) return;      // no dust off the water
     n = amt(n); const c1 = dim(c, 0.72);
     for (let k = 0; k < n; k++) {
       const an = rnd(TAU), d = rnd(spread), cs = Math.cos(an), sn = Math.sin(an);
@@ -701,12 +706,12 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   }
   function onUse(ev) {
     const src = ent(ev.id); if (!src) return;
-    const ab = findAb(src, ev.ability), st = styleOf(ev.ability, ab), tgt = ev.tgt != null ? ent(ev.tgt) : null; rel = relOf(src, tgt);
+    const look = ev.look || ev.ability, ab = findAb(src, ev.ability), st = styleOf(look, ab), tgt = ev.tgt != null ? ent(ev.tgt) : null; rel = relOf(src, tgt);
     if (!nearHero(src.x, src.z, 55)) { noteUse(ev.id, ev.t, ev.ability, 0); return; }
     const R = recs.get(src.id), sx = src.x, sz = src.z, sy = chestY(src), c = st.c, cls = !!(src.classId || src.cls);
     let delay = 0, dx = 0, dz = 0, dist = 0;
     if (tgt && tgt !== src) { dist = Math.hypot(tgt.x - sx, tgt.z - sz) || 1; dx = (tgt.x - sx) / dist; dz = (tgt.z - sz) / dist; }
-    const own = tgt && tgt !== src ? SK.useT[ev.ability] || (ab && ab.target !== 'enemy' ? SK.useS[ev.ability] : null) : SK.useS[ev.ability];
+    const own = tgt && tgt !== src ? SK.useT[look] || (ab && ab.target !== 'enemy' ? SK.useS[look] : null) : SK.useS[look];
     if (own) { delay = own(useCtx(src, tgt, ab, st)) || 0; if (st.shake && cls) shake(st.shake * 0.7, sx, sz); }
     else switch (st.k) {
       case 'slash': case 'stab': case 'claw': case 'blunt':
@@ -967,7 +972,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       if (d2 < 30 * 30) {
         const x = e.x, z = e.z;
         if (e.alive) {
-          const h = tall(e), hy = h + 0.3, cy = h * 0.56, br = bodyR(e), cc = e.cc, bk = clamp(0.85 + br * 0.25, 0.95, 1.7);
+          const h = tall(e), up = liftOf(e), hy = h + 0.3 + up, cy = h * 0.56 + up, br = bodyR(e), cc = e.cc, bk = clamp(0.85 + br * 0.25, 0.95, 1.7);
           slN = 0; tickK = (e === hero ? 1 : 0.7) * qk;
           if (cc) {
             if (visibleEffect(cc.stun)) {
@@ -1180,7 +1185,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     const mv = G.moveTo;
     if (mv !== lastMove) { lastMove = mv; if (mv && !mv.follow && !G.pending && worldAge > 0.2) { const i = ringG(mv.x, mv.z, 1.7, 0.4, 0xc8ffa8, 0.32, 0.95, DC.ring); PD.grow[i] = 1; const j = dec(DC.arrows, mv.x, mv.z, 0.32, 2.2, 0.9, 0xc8ffa8, 0xc8ffa8, 0.9, 0.15); PD.grow[j] = 1; } }
     // running dust under the hero
-    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
+    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under && !G.hop?.air && !(hero.wet > 0)) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
   }
   const HZN = new WeakMap();
   const MUSH = [0xffd8a0, 0xc8a0ff, 0x90ffc0, 0xff9a50, 0x90dcff];     // a mushroom patch glints by its tier
@@ -1214,6 +1219,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     advance(s) { queued += s; },
     screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },
+    // somebody came down from a jump at (x, z): a low ring of dust off the soles, or drops where it is wet
+    landed(x, z, wet = false, k = 1) {
+      if (wet) { splash(x, 0.12, z, 0.9 * k, 0xdff2ff, 0.3); spray(x, 0.1, z, 0, 0, Math.round(6 * k), 0xdff2ff, 2.4, 0.08); return; }
+      const n = amt(7 * k); for (let i = 0; i < n; i++) { const a = rnd(TAU), c = Math.cos(a), s = Math.sin(a), j = spr(i & 1 ? SP.smoke : SP.smokeB, x + c * 0.22, 0.1, z + s * 0.22, c * rnd(1.1, 2), rnd(0.15, 0.45), s * rnd(1.1, 2), rnd(0.35, 0.55), 0.2, rnd(0.5, 0.75), COL.dust, dim(COL.dust, 0.75), 0.5 * k, 0); PS.rot[j] = rnd(TAU); PS.drag[j] = 4; PS.fin[j] = 0.05; PS.fout[j] = 0.7; }
+    },
     // true while the simulation should hold for a hit (the renderer and the effects keep running)
     hitstop(dt) { return feel.hold(dt); },
     // strength multipliers for the settings window: 1 = as tuned, 0 = off, up to 1.5

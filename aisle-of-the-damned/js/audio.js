@@ -66,7 +66,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   function onUse(ev) {
     const e = ent(ev.id); if (!e) return;
     stopCast(ev.id);
-    const st = styleOf(e, ev.ability), o = at(e, e === G.hero ? 1 : 0.8);
+    const st = styleOf(e, ev.look || ev.ability), o = at(e, e === G.hero ? 1 : 0.8);
+    if (st.snd) { for (const [cue, gain, rate] of st.snd) play(cue, { ...o, gain: o.gain * gain, rate }); return; }
     switch (st.k) {
       case 'slash': play(st.big >= 1.3 ? 'swing_heavy' : 'swing_med', o); break;
       case 'stab': play('swing_light', o); break;
@@ -240,6 +241,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   // ---------------------------------------------------------------- feet
   function surface(h) {
     const m = G.mode;
+    if (h.wet > 0.15) return 'wet';
     if (m === 'shop' || m === 'visit') return 'wood';
     if (m === 'yard') return Math.abs(h.x - (G.yard?.door[0] ?? 99)) < 0.9 ? 'dirt' : 'grass';
     if (G.haz?.under) return G.haz.under === 'bridge' ? 'ice' : G.haz.under;       // ice, mud, bones ... (js/hazards.js)
@@ -255,6 +257,10 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   function feet(dt) {
     const h = G.hero;
     const d = Math.hypot(h.x - S.hx, h.z - S.hz); S.hx = h.x; S.hz = h.z;
+    // a jump: a light scuff off the ground, no steps in the air, both soles coming down (no louder than a step or two)
+    const hop = G.hop, up = !!hop?.air; if (up !== !!S.inAir) { S.inAir = up; if (h.alive && (up || hop.live)) { const soft = h.stealthed ? 0.35 : 1; play('step_' + surface(h), { gain: (up ? 0.3 : 0.62) * soft, rate: up ? 1.12 : 0.86 }); S.stepAcc = 0; } }
+    if (up) return;
+    if (h.swimming) { S.stepAcc = 1.4; return; }                       // no floor under them: strokes and splashes come from js/swim-view.js
     if (d > 3 || !h.alive) { S.stepAcc = 0; return; }                  // a teleport is not a stride
     if (d < 1e-4) { S.stepAcc = Math.min(S.stepAcc, 1.2); return; }
     if (G.haz && h.skid > 0.3) {                                       // sliding: the feet do not step, they scrape
