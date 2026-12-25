@@ -1,7 +1,8 @@
 // /follow: the hero runs behind another player at their own ordinary pace.
 //
 // Like auto-run (js/autorun.js) it only sets G.moveTo, so the paths, the speed, the collision and the position reports are
-// the ones of any other walk. It never presses an exit or a door, so it cannot take you to another zone.
+// the ones of any other walk. It never presses a door. It does walk over a border after somebody who did
+// (js/crossing.js): when they are last seen on their way out by a road, and then in the zone it leads to.
 //
 //   attachFollow(G, { others, zoneOf, before })  ->  { on, name, id, start(who), stop(msg) }
 //     others()    the players this client may see right now: { id, name, x, z }. Whoever is not in it cannot be followed:
@@ -13,7 +14,7 @@
 import { hasCC, isHardCC } from './combat.js';
 
 // gap: how far behind it stops; run, near: the same behind a runner (go again, ease off); again: a standing one has moved off
-export const FOLLOW = { start: 40, lose: 55, gap: 2.2, run: 3, near: 2.6, close: 1.6, again: 3.4, lead: 0.3, still: 0.45, think: 0.1, stall: 5, tries: 3, gone: 1.5 };
+export const FOLLOW = { start: 40, lose: 55, gap: 2.2, run: 3, near: 2.6, close: 1.6, again: 3.4, lead: 0.3, still: 0.45, think: 0.1, stall: 5, tries: 3, gone: 1.5, road: 30 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function attachFollow(G, { others, zoneOf = () => null, before = () => {} }) {
@@ -62,7 +63,7 @@ export function attachFollow(G, { others, zoneOf = () => null, before = () => {}
     const o = find(A.id);
     if (!o) {
       const z = zoneOf(A.id);
-      if (z && z !== place) return off('they went somewhere else');
+      if (z && z !== place) return after(z) || off('they went somewhere else');
       if (G.time - seenAt > FOLLOW.gone) return off('you lost sight of them');                // one missed report is not a goodbye
       return;
     }
@@ -92,6 +93,15 @@ export function attachFollow(G, { others, zoneOf = () => null, before = () => {}
     else mine = G.moveTo = { x: to.x, z: to.z, range, auto: true };
   }
 
+  // they are in the next zone: by the road they took, if it was near enough
+  function after(z) {
+    const r = G.crossing?.near?.road; if (!r || r.to !== z || dist(last, r) > FOLLOW.road) return false;
+    if (!mine || G.moveTo !== mine) { if (mine && ++tries >= FOLLOW.tries) return false; mine = G.moveTo = { auto: true }; }
+    mine.x = r.x + r.out[0] * 2; mine.z = r.z + r.out[1] * 2; mine.range = 0.3; seenAt = G.time;
+    return true;
+  }
+  function over() { world = G.world; place = where(); hero = G.hero; taken = hero.stats.dmgTaken; fightAt = hero.lastCombatAt; mine = G.moveTo; last = { x: hero.x, z: hero.z }; vel = { x: 0, z: 0 }; movedAt = -9; seenAt = G.time + 2.5; think = tries = 0; mark(); }
+
   const base = { step: G.step, cast: G.cast, attack: G.attack, interact: G.interact };
   G.step = dt => {
     if (A.on && (G.input.dx || G.input.dz)) off();
@@ -99,6 +109,7 @@ export function attachFollow(G, { others, zoneOf = () => null, before = () => {}
     if (!A.on) return;
     if (!G.hero?.alive || G.deathReport) off('you died');
     else if (G.mode === 'title') stop();
+    else if (G.world !== world && zoneOf(A.id) === where() && G.crossed?.(world)) over();
     else if (G.world !== world) off('you went somewhere else');
     else look(dt);
   };

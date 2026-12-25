@@ -47,7 +47,7 @@ function squareOf(ctx) {
 }
 export function createTiles({ renderer, quality, surface }) {
   const ctxs = new Map();               // key -> ctx, least recently used first
-  let active = null, frame = 0, inflight = 0, taskSerial = 0;
+  let active = null, held = null, frame = 0, inflight = 0, taskSerial = 0;
   const tasks = [];                     // { tile, kind, pri, it }
   const stats = { maxKind: '', maxStep: 0, lastFrame: 0, maxFrame: 0, built: 0, evicted: 0, worker: 0, workerMs: 0, sync: 0, syncMs: 0, steps: 0 };
   const L = () => LIMITS[quality()] || LIMITS.high;
@@ -62,7 +62,7 @@ export function createTiles({ renderer, quality, surface }) {
     Object.assign(ctx, { key, tiles: new Map(), range: tileRange(ctx.spec), posted: false, rel: null });
     ctxs.set(key, ctx);
     while (ctxs.size > L().ctx) {
-      const old = [...ctxs.values()].find(c => c !== active && c !== ctx);
+      const old = [...ctxs.values()].find(c => c !== active && c !== ctx && c !== held);
       if (!old) break;
       dropContext(old);
     }
@@ -90,7 +90,7 @@ export function createTiles({ renderer, quality, surface }) {
   }
   function activate(ctx, group) {
     if (!ctx.spec.simple) setSquare(squareOf(ctx));
-    active = ctx; ctx.group = group; wantKey = ''; hx.on = false;
+    active = ctx; if (held === ctx) held = null; ctx.group = group; wantKey = ''; hx.on = false;
     ctxs.delete(ctx.key); ctxs.set(ctx.key, ctx);
   }
   function deactivate() {
@@ -299,14 +299,14 @@ export function createTiles({ renderer, quality, surface }) {
     for (const c of ctxs.values()) for (const t of c.tiles.values()) all.push(t);
     const lim = { ...L() }; lim.total = Math.max(lim.total, want.length + 4);       // never evict what the view needs
     const far = t => t.ctx !== active ? 1e9 + (frame - t.last) : (wantSet.has(t.key) ? 0 : 1e6) + rectDist(t, fx.x, fx.z);
-    let n = all.length;
+    let n = all.length; const kept = held ? held.tiles.size : 0; lim.total += kept; lim.lod0 += kept;
     if (n > lim.total) {
-      const cand = all.filter(t => t.ctx !== active || !wantSet.has(t.key)).sort((a, b) => far(b) - far(a));
+      const cand = all.filter(t => t.ctx !== held && (t.ctx !== active || !wantSet.has(t.key))).sort((a, b) => far(b) - far(a));
       for (const t of cand) { if (n <= lim.total) break; dispose(t); n--; }
     }
     const full = all.filter(t => !t.dead && (t.geoLod === 0 || t.paintLod === 0));
     if (full.length > lim.lod0) {
-      const cand = full.filter(t => t.ctx !== active || rectDist(t, fx.x, fx.z) > NEAR_R).sort((a, b) => far(b) - far(a));
+      const cand = full.filter(t => t.ctx !== held && t.ctx !== active || t.ctx === active && rectDist(t, fx.x, fx.z) > NEAR_R).sort((a, b) => far(b) - far(a));
       for (const t of cand.slice(0, full.length - lim.lod0)) dispose(t);
     }
   }
@@ -335,8 +335,19 @@ export function createTiles({ renderer, quality, surface }) {
     }
     return n;
   }
+  // the zone at the end of the road (scenery.js approach): not put away before you get there. has: is what prepare() makes all there?
+  function hold(ctx) { held = ctx; }
+  const heldRoots = { traverse(fn) { if (held) for (const t of held.tiles.values()) if (t.mesh) t.root.traverse(fn); } };
+  function has(ctx, x, z, r = 40) {
+    if (!bakeAvailable()) return true;
+    for (let tx = Math.floor((x - r) / CHUNK); tx <= Math.floor((x + r) / CHUNK); tx++) for (let tz = Math.floor((z - r) / CHUNK); tz <= Math.floor((z + r) / CHUNK); tz++) {
+      if (tx < ctx.range.x0 || tx > ctx.range.x1 || tz < ctx.range.z0 || tz > ctx.range.z1) continue;
+      const t = ctx.tiles.get(tx + ',' + tz); if (!t || busy(t) || t.geoLod !== 0 || t.paintLod !== 0 || !t.big || !t.small) return false;
+    }
+    return true;
+  }
   return {
-    context, activate, deactivate, update, prepare, redress, forget,
+    context, activate, deactivate, update, prepare, hold, has, heldRoots, redress, forget,
     get active() { return active; },
     heightAt: (x, z) => active ? active.heightAt(x, z) : 0,
     // tools: is everything the view wants built and nothing in flight?

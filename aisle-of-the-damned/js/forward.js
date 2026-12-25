@@ -7,6 +7,7 @@
 //
 //   createForward(G) -> { on, toggle(), stop(), press(action, rig), keys(sx, sy, rig) -> [dx, dz] }
 //     press: a key went down (js/ui-keys.js action). rig: js/camrig.js (lens, step)
+import { turned } from './crossing.js';
 export function createForward(G) {
   const F = { on: false, toggle, stop, press, keys };
   let dir = null, world = null;
@@ -22,6 +23,7 @@ export function createForward(G) {
   // W or S by hand (one already down when it began does not count)
   function press(act, rig) { if (F.on && rig.lens !== 'classic' && (act === 'up' || act === 'down')) stop(); }
   function keys(sx, sy, rig) {
+    const over = F.on && G.crossed?.(world); if (over) { world = G.world; dir = turned(dir[0], dir[1], over.turn); }      // over a border at a run: on it goes (js/crossing.js)
     if (F.on && (!G.hero?.alive || G.world !== world || G.moveTo)) stop();
     if (!F.on) return rig.step(sx, sy);
     if (rig.lens === 'classic') { if (sx || sy) dir = rig.step(sx, sy); return dir; }
