@@ -15,6 +15,7 @@
 // too, and a report that fails puts everything back in the bag.
 import * as Corpse from './corpse.js';
 import * as Net from './online.js';
+import { legendaryOf } from './net.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // A failed request worth sending again: no answer, a server error, a timeout or "slow down". A refusal (4xx) is final.
@@ -24,6 +25,7 @@ export function attachCorpseRun(G, { say, addToBag, flushClaim }) {
   const server = () => Net.hasServerCharacter();
   let seq = 0, lastAt = 0;
   G.otherBodies = [];
+  const faces = new Map();        // server body -> the way you stood when you fell (this session only; the server does not keep it)
   const list = () => (G.char.bodies ||= []);
   const owner = () => (server() ? Net.selfId() : G.char.name);
   const zoneName = z => G.zoneName?.(z) || z;
@@ -33,7 +35,8 @@ export function attachCorpseRun(G, { say, addToBag, flushClaim }) {
     const items = (c.items || []).map(row => { const it = known.get(row.id) || Net.itemFromNet(row); if (it) it.netId = row.id; return it; }).filter(Boolean);
     const at = Date.parse(c.created_at) || Date.now();
     return { id: c.id, net: true, owner: c.victim_id, ownerName: c.victim, ruleset: c.owner_only ? 'pve' : 'pvp', kind: c.kind || 'death',
-      zone: c.zone, x: c.pos?.[0] ?? 0, z: c.pos?.[2] ?? 0, items, at, until: Date.parse(c.expires_at) || at + Corpse.CORPSE.pvpSecs * 1000 };
+      zone: c.zone, x: c.pos?.[0] ?? 0, z: c.pos?.[2] ?? 0, items, at, until: Date.parse(c.expires_at) || at + Corpse.CORPSE.pvpSecs * 1000,
+      look: Corpse.lookFromNet(c.look, n => legendaryOf(n).legendary), face: faces.get(c.id) ?? null };
   }
   const mine = b => b.owner === owner();
   G.bodies = () => list().filter(b => mine(b) && b.items.length).sort((a, b) => b.at - a.at);
@@ -43,7 +46,8 @@ export function attachCorpseRun(G, { say, addToBag, flushClaim }) {
   G.leaveBody = (spot, items, killer = null) => {
     const ruleset = G.char.ruleset === 'pvp' ? 'pvp' : 'pve';
     const body = Corpse.makeBody({ id: 'b' + Date.now().toString(36) + (seq++), owner: owner(), ownerName: G.char.name, ruleset,
-      zone: spot.zone, x: spot.x, z: spot.z, items, killer: killer?.name || null, at: lastAt = Math.max(Date.now(), lastAt + 1) });
+      zone: spot.zone, x: spot.x, z: spot.z, items, killer: killer?.name || null, at: lastAt = Math.max(Date.now(), lastAt + 1),
+      look: Corpse.lookOf({ cls: G.char.cls, race: G.char.race, equip: G.char.equip, bag: G.hasLegendary?.('leg_bag_holding_on') }), face: G.hero?.face ?? null });
     if (!items.length) return null;
     list().push(body);
     if (server()) { body.pending = true; G.deathBusy = report(body).finally(() => { G.deathBusy = null; }); }
@@ -66,6 +70,7 @@ export function attachCorpseRun(G, { say, addToBag, flushClaim }) {
     }
     const c = r.data?.corpse === null ? null : r.data;
     if (i >= 0) list().splice(i, 1);
+    if (c?.id && body.face != null) faces.set(c.id, body.face);
     if (c?.id) list().push(fromNet(c, new Map(body.items.filter(x => x.netId).map(x => [x.netId, x]))));
     // what the server did not put in the body is still in its bag (a slot it protects, loot it never confirmed):
     // back in ours too, before the sync lines the slots up

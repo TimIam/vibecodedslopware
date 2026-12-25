@@ -432,7 +432,7 @@ function syncEntities(dt) {
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
-  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
+  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
   for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05, c.z); return m; });
   // burning ground (G.world.hazards) is drawn by js/vfx.js: scorch, a pulsing edge at the damage radius, flames
   if (G.enc) {
@@ -882,18 +882,26 @@ function renderHud(force) {
   if (G.popup && UI.Cards.story(G.popup)) { G.popup = UI.Cards.reading(); if (!G.popup) $('#popup').classList.add('hidden'); }   // in a fight a story page waits as a card (js/ui-cards.js)
   if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
 }
-// A body to run back to (js/corpse-run.js): a pale figure lying on a ring, under a tall beam seen from far off.
-// Yours is blue-white, another player's (PvP) is red.
-function bodyMarker(mine) {
+// A body to run back to (js/corpse-run.js): the character as it was when it fell (b.look: class, race, gear) lying on a ring,
+// under a tall beam seen from far off. Yours is blue-white, another player's (PvP) is red. A spilled cart lies on its side.
+function bodyFigure(b) {
+  const h = [...String(b.id)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7), turn = new THREE.Group();
+  turn.rotation.y = b.face ?? h % 628 / 100;
+  if (b.kind === 'cart') { const o = spawn('fix_cart'); o.rotation.z = Math.PI / 2; o.position.set(0.45, 0.35, 0); turn.add(o); return { turn, fig: null }; }
+  const l = b.look, cls = G.classes[l?.cls] ? l.cls : 'bouncer', onBack = h % 3 > 0;
+  const fig = spawn('hero_' + cls, { race: l?.race, tint: D.RACES[l?.race]?.tint, onLoad: () => { const c = fig.userData.char; if (c) { c.deadDir = onBack ? -1 : 1; c.deadT = 9; } } });      // long down: no falling over when you come into sight of it
+  fig.position.z = onBack ? 0.8 : -0.8;                                  // the middle of the body on the middle of the ring, not the feet
+  Object.assign(fig.userData, { ent: { dead: true, id: 0, hp: 0, maxHp: 1, classId: cls }, look: l?.gear || null, legendBag: !!l?.bag });
+  turn.add(fig); return { turn, fig };
+}
+function bodyMarker(b, mine) {
   const col = mine ? '#c8e8ff' : '#ff8a8a', g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: mine ? '#9aa4b4' : '#a08080', roughness: 0.9 });
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.75, 4, 10), mat); torso.rotation.z = Math.PI / 2; torso.position.set(0, 0.24, 0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), mat); head.position.set(0.68, 0.24, 0.05);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 28), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04;
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.5, 14, 14, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  beam.position.y = 7;
-  g.add(torso, head, ring, beam); g.userData.beam = beam;
+  beam.position.y = 8.1;      // from above the body up: it does not wash out what they wore
+  const { turn, fig } = bodyFigure(b);
+  g.add(turn, ring, beam); g.userData.beam = beam; g.userData.fig = fig;
   return g;
 }
 function hudPortrait(sel, key, make, lvl) {

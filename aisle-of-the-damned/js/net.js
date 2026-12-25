@@ -188,7 +188,7 @@ export function fromServer(si) {
     qty: si.qty, rarity: si.rarity, fair: si.fair, db: si.id, container: si.container, slot_index: si.slot };
 }
 // A story legendary is known by its name (story.js LEGENDARIES): give it back its id and effect text.
-function legendaryOf(name) {
+export function legendaryOf(name) {
   const e = Object.entries(LEGENDARIES).find(([, l]) => l.name === name);
   return e ? { legendary: e[0], effect: e[1].effect?.pve || e[1].effect?.shop || '', effectPvp: e[1].effect?.pvp || '' } : {};
 }
@@ -1206,7 +1206,7 @@ export function offlineNet(storage) {
       const why = canReportKill({ ruleset: ser(k.server_id).ruleset, killer: { ...k, present: present(k.id) }, victim: v && { ...v, present: present(v.id) } });
       if (why) fail(why.includes('PvP') ? 403 : why.includes('just') || why === 'slow down' ? 429 : why.includes('such') ? 404 : 409, why);
       const corpse = { id: ++W.seq, server_id: k.server_id, victim_id: v.id, killer_id: k.id, victim: v.name, pos: [...v.pos], zone: v.zone,
-        created_at: now(), killer_only_until: now() + RULES.killerOnlySecs * 1000, expires_at: now() + RULES.corpseSecs * 1000, kind: 'kill', owner_only: false };
+        created_at: now(), killer_only_until: now() + RULES.killerOnlySecs * 1000, expires_at: now() + RULES.corpseSecs * 1000, kind: 'kill', owner_only: false, look: corpseLook(v) };
       W.corpses[corpse.id] = corpse;
       // the Bag of Holding On: its goods slot keeps a stack of goods or materials, and the insurer pays the killer a bounty on it
       const { dropped, insured } = corpseSplit(items().filter(i => i.owner_id === v.id && i.container === 'bag'), v.protected_slots, hasUnlock(v.id, BAG_UNLOCK) ? v.goods_slot ?? null : null);
@@ -1220,7 +1220,7 @@ export function offlineNet(storage) {
       const inCart = items().filter(i => i.owner_id === c.id && i.container === 'cart');
       if (!inCart.length) return null;
       const corpse = { id: ++W.seq, server_id: c.server_id, victim_id: c.id, killer_id: null, victim: c.name, pos: [...c.pos], zone: c.zone,
-        created_at: now(), killer_only_until: now(), expires_at: now() + RULES.corpseSecs * 1000, cart: true, kind: 'cart', owner_only: false };
+        created_at: now(), killer_only_until: now(), expires_at: now() + RULES.corpseSecs * 1000, cart: true, kind: 'cart', owner_only: false, look: corpseLook(c) };
       W.corpses[corpse.id] = corpse;
       for (const i of inCart) Object.assign(i, { container: 'corpse', slot: null, corpse_id: corpse.id });
       return corpseJson(corpse);
@@ -1243,7 +1243,7 @@ export function offlineNet(storage) {
       const { dropped } = corpseSplit(items().filter(i => i.owner_id === c.id && i.container === 'bag'), c.protected_slots, hasUnlock(c.id, BAG_UNLOCK) ? c.goods_slot ?? null : null);
       if (!dropped.length) return { corpse: null };
       const corpse = { id: ++W.seq, server_id: c.server_id, victim_id: c.id, killer_id: null, victim: c.name, pos: [x, 0, z], zone: zone || '',
-        created_at: now(), killer_only_until: now(), expires_at: now() + (pvp ? RULES.corpseSecs : RULES.deathCorpseSecs) * 1000, kind: 'death', owner_only: !pvp };
+        created_at: now(), killer_only_until: now(), expires_at: now() + (pvp ? RULES.corpseSecs : RULES.deathCorpseSecs) * 1000, kind: 'death', owner_only: !pvp, look: corpseLook(c) };
       W.corpses[corpse.id] = corpse;
       for (const i of dropped) Object.assign(i, { container: 'corpse', slot: null, corpse_id: corpse.id });
       return corpseJson(corpse);
@@ -1272,6 +1272,12 @@ export function offlineNet(storage) {
   };
 
   function groupJson(g) { return { id: g.id, leader_id: g.leader_id, members: g.members.map(id => W.chars[id]).filter(Boolean).map(c => ({ id: c.id, name: c.name, class: c.class, level: c.level, online: present(c.id) })) }; }
+  // the SQL's trigger corpse_look: the class, the race and what was worn when the body was made
+  function corpseLook(c) {
+    const gear = {};
+    for (const [slot, id] of Object.entries(W.equip[c.id] || {})) { const i = W.items[id]; if (i) gear[slot] = { base: i.base, rarity: i.rarity, level: i.level, ...(i.rarity === 'legendary' ? { name: i.name } : {}) }; }
+    return { class: c.class, race: c.race, bag: hasUnlock(c.id, BAG_UNLOCK), gear };
+  }
   function corpseJson(c) { return { ...c, items: items().filter(i => i.corpse_id === c.id).map(itemJson) }; }
   // expired PvE bodies into the owner's bank (the SQL's corpses_to_bank): oldest first, what does not fit waits
   function corpsesToBank(victim) {

@@ -59,6 +59,7 @@ export async function checkCorpseRun({ ok, eq, PGlite }) {
   await db.exec(STUB);
   for (const f of allFiles()) await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   await db.exec(text);     // safe to run again
+  await db.exec(fs.readFileSync(path.join(dir, '20261225200000_aotd_body_look.sql'), 'utf8'));     // so is this one, and its corpse_json is the later
   const one = async (q, p = []) => Object.values((await db.query(q, p)).rows[0] || {})[0];
   const U = ['a1111111-1111-1111-1111-111111111111', 'b2222222-2222-2222-2222-222222222222', 'c3333333-3333-3333-3333-333333333333', 'd4444444-4444-4444-4444-444444444444'];
   for (const u of U) await db.query('insert into auth.users values ($1)', [u]);
@@ -83,6 +84,11 @@ export async function checkCorpseRun({ ok, eq, PGlite }) {
   const body = await as(U[0], `select aotd.report_death($1, 'furrowfield', 200, -150)`, [A]);
   eq([body.kind, body.owner_only, body.killer_id, body.items?.map(i => i.id)], ['death', true, null, [d1, d2]], 'pg: a PvE death: a body with the unprotected stacks, nobody\'s kill');
   eq([body.zone, body.pos?.[0], body.pos?.[2]], ['furrowfield', 200, -150], 'pg: where the client says it fell (PvE)');
+  const worn = (await db.query('select e.gear_slot, i.base, i.rarity from aotd.equipment e join aotd.items i on i.id = e.item_id where e.character_id = $1', [A])).rows;
+  eq([body.look?.class, body.look?.race, body.look?.bag, Object.keys(body.look?.gear || {}).sort()], ['bouncer', 'hearthfolk', false, worn.map(w => w.gear_slot).sort()], 'pg: the body carries the class, the race and what was worn');
+  ok(worn.length > 1 && worn.every(w => body.look.gear[w.gear_slot].base === w.base && body.look.gear[w.gear_slot].rarity === w.rarity), 'pg: piece by piece');
+  await db.query('delete from aotd.equipment where character_id = $1', [A]);
+  eq(Object.keys((await as(U[0], 'select aotd.my_bodies($1)', [A])).bodies[0].look.gear).sort(), worn.map(w => w.gear_slot).sort(), 'pg: undressing afterwards does not undress the body');
   eq((await where(keep)).container, 'bag', 'pg: the protected slot stays in the bag');
   eq((await as(U[0], `select aotd.report_death($1, 'furrowfield', 1, 1)`, [A])).code, 'PT429', 'pg: one death report per 10 s');
   eq((await as(U[1], 'select aotd.loot_corpse($1, $2, null)', [B, body.id])).ERR, 'only its owner can recover this body', 'pg: PvE: nobody else may loot it');
@@ -186,6 +192,7 @@ async function offlinePlay({ ok, eq }) {
   const body = await net.reportDeath(A, 'furrowfield', 40, -30);
   eq([body.kind, body.owner_only, body.items.length, bag().length], ['death', true, 2, before - 2], 'offline: report_death drops the unprotected stacks into a PvE body');
   eq([body.zone, body.pos[0], body.pos[2]], ['furrowfield', 40, -30], 'offline: where it fell');
+  eq([body.look?.class, body.look?.race, Object.keys(body.look?.gear || {}).sort()], ['bouncer', 'hearthfolk', Object.keys(W.equip[A]).sort()], 'offline: the body looks like who left it');
   eq(await err(net.reportDeath(A, 'furrowfield', 1, 1)), 'slow down', 'offline: one report per 10 s');
   eq(await err(net.lootCorpse(B, body.id)), 'only its owner can recover this body', 'offline: PvE bodies are the owner\'s');
   eq((await net.myBodies(A)).bodies.map(c => c.id), [body.id], 'offline: my_bodies');
