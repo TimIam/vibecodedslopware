@@ -48,6 +48,9 @@ const S = {
   oboz: { on: "2026-12-22", t: "OBOZ.UA on the 22 Dec photo", u: "https://war.obozrevatel.com/ukr/section-war/news-tymchasovo-zhyvyy-zyavylosya-svizhe-foto-kerchenskoho-mostu-z-vyrizanoyu-arkoyu-22-12-2026.html" },
   unn: { on: "2026-12-23", t: "UNN on barges at the fallen arch, 23 Dec", u: "https://unn.ua/ru/news/okkupanti-vzyalis-za-raboti-vozle-razrushennoi-arki-krimskogo-mosta-i-prignali-tekhniku" },
   focus: { on: "2026-12-23", t: "Focus.ua on the 23 Dec video", u: "https://focus.ua/voennye-novosti/779276-udar-po-krymskomu-mostu-rf-podognala-barzhi-k-ruinam-arki-video" },
+  windTrain: { on: "2026-12-24", t: "Krymsky Veter subscriber on a train crossing the arch, 21 Dec", u: "https://t.me/Crimeanwind/114695" },
+  minister: { on: "2026-12-24", t: "Komsomolskaya Pravda on the transport minister's visit, 23 Dec", u: "https://news.mail.ru/society/73578914/" },
+  cranes: { on: "2026-12-24", t: "PolitNavigator on the floating cranes a full repair needs, 23 Dec", u: "https://politnavigator.news/peremirie-na-chjornom-more-nuzhno-dlya-vosstanovleniya-mosta-trukhan.html" },
 };
 
 // Pictures. post: a public Telegram post, shown through Telegram's own embed. No post: the publisher's page is linked instead.
@@ -170,6 +173,8 @@ const STATUS_LOG = [
   ["2026-12-21", "Rail arch", "Standing, damaged at both ends and in the middle"],
   ["2026-12-21", "Trains", "Disputed. Crimea's Russian-installed head says suburban trains restarted on 21 December. Ukraine's General Staff calls the line unfit for transport. Long-distance trains stop short."],
   ["2026-12-23", "Shipping channel", "Obstructed by the fallen span. A tug and barges were seen beside the wreck on 23 December. What they are doing is not known."],
+  ["2026-12-24", "Trains", "Disputed. Russian officials say suburban trains have run since 21 December. A Krymsky Veter subscriber says one slowed to 3 to 4 km/h at the arch. Ukraine's General Staff called the line unfit for transport. Long-distance trains stop short until repairs are done, with no date given."],
+  ["2026-12-24", "Repairs", "Russia's transport minister, who visited the bridge, says crews work around the clock. A retired Russian defence ministry colonel said on state TV that a full repair needs a truce and a special floating crane, and that Russia has only three or four."],
 ];
 
 // ---------- the record as it stood on one day ----------
