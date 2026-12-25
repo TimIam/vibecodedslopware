@@ -100,7 +100,8 @@ try {
   await tap('#stockcard [data-f]'); await ev(async () => { window.run(1.2); await window.idle(); }); check('fed: the hay is gone, it lasts longer', await ev(f => window.has('hay_bale') === 0 && window.__ad.G.farm.animals[0].fed_until > f, fed0), await last());
 
   // ---- the ground, by hand: plant, water, compost
-  const roots = await ev(() => { const A = window.__ad; A.give('sapling_bruised_apple'); A.give('farm_compost', 3); A.give('crop_lumpy_potato', 4); window.run(0.1); return window.has('crop_lumpy_potato'); });
+  const roots = await ev(async () => { const A = window.__ad, G = A.G; A.give('sapling_bruised_apple'); A.give('farm_compost', 3); A.give('crop_lumpy_potato', 4); G.netPending.items.push((await import('./js/items.js')).makeMat('crop_lumpy_potato', 4)); window.ahead += 60e3; await G.flushClaim({ sync: false }); window.run(0.1);      // give() fills only the client's bag
+    return window.has('crop_lumpy_potato'); });
   for (const [kind, name] of [['bed', 'potatoes'], ['tree', 'an apple tree']]) {
     const where = await ev(k => window.toPlot(k, 0), kind); await key('e'); const pick = await ev(() => window.__ad.G.farmPick); await key('e'); check('planted ' + name, !!pick && await ev(k => !!window.plot(k, 0), kind), { where, last: await last() });
     const before = await ev(k => window.plot(k, 0).ready_at, kind); await key('e'); check('  watered, and it comes sooner', await ev(([k, b]) => window.plot(k, 0).watered && window.plot(k, 0).ready_at < b, [kind, before]), await last());
