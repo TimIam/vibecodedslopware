@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The Slop Files</title>
-<meta name="description" content="Sloppiest of Slop: leftover videos to drop onto screens in other games. Download them and put them on a TV, a billboard or a drive-in.">
+<meta name="description" content="Sloppiest of Slop: leftover videos and Christmas music to drop into other games. Watch and listen here, or download them for a TV, a radio or a drive-in.">
 <link rel="stylesheet" href="/site-nav.css">
 <style>
 :root{color-scheme:dark;--fg:#e8f4ea;--dim:#93a899;--line:#22362a;--card:#0c1410;--accent:#8dffb0}
@@ -23,6 +23,30 @@ p.meta{color:var(--dim);font-size:14px;margin:10px 0 0}
 a{color:var(--accent)}
 a.get{display:inline-block;margin-top:12px;padding:8px 16px;border:1px solid var(--accent);border-radius:999px;text-decoration:none;font-weight:700}
 a.get:hover{background:var(--accent);color:#030504}
+[hidden]{display:none!important}
+.cats{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:24px 0 0}
+.cats button{font:inherit;font-size:14px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg);cursor:pointer}
+.cats button:hover{border-color:var(--accent)}
+.cats button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#030504;font-weight:700}
+h3{font-size:14px;letter-spacing:2px;text-transform:uppercase;color:var(--accent);margin:24px 0 4px}
+.tracks{list-style:none;margin:0;padding:0}
+.tracks li{display:flex;align-items:center;gap:12px;padding:10px 6px;border-top:1px solid var(--line)}
+.tracks li.on{background:#13231a}
+.tracks li.on b{color:var(--accent)}
+.t{flex:1;min-width:0}
+.t b,.t small{display:block}
+.t small,.len{color:var(--dim);font-size:13px}
+.play,#player button{flex:none;width:44px;height:44px;padding:0;border:1px solid var(--accent);border-radius:50%;background:none;color:var(--accent);font:16px/1 system-ui,sans-serif;cursor:pointer}
+.play:hover,#player button:hover{background:var(--accent);color:#030504}
+.tracks a{padding:12px 4px}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#player{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#0c1410;border-top:1px solid var(--accent);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+#player>div{max-width:860px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#now{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+#time{color:var(--dim);font-size:13px}
+#seek{width:100%;margin:0;accent-color:var(--accent)}
+body.playing main{padding-bottom:180px}
+@media (max-width:520px){#now{order:-1;flex:1 0 100%}#time{margin-left:auto}}
 </style>
 <!-- seo -->
 <link rel="canonical" href="https://vibecodedslopware.com/slop-files/">
@@ -30,13 +54,13 @@ a.get:hover{background:var(--accent);color:#030504}
 <meta property="og:site_name" content="Vibe Coded Slopware">
 <meta property="og:url" content="https://vibecodedslopware.com/slop-files/">
 <meta property="og:title" content="The Slop Files">
-<meta property="og:description" content="Sloppiest of Slop: leftover videos to drop onto screens in other games. Download them and put them on a TV, a billboard or a drive-in.">
+<meta property="og:description" content="Sloppiest of Slop: leftover videos and Christmas music to drop into other games. Watch and listen here, or download them for a TV, a radio or a drive-in.">
 <meta property="og:image" content="https://vibecodedslopware.com/og/slop-files.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The Slop Files: archive · video">
+<meta property="og:image:alt" content="The Slop Files: archive · video · music">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"The Slop Files","url":"https://vibecodedslopware.com/slop-files/","description":"Sloppiest of Slop: leftover videos to drop onto screens in other games. Download them and put them on a TV, a billboard or a drive-in.","image":"https://vibecodedslopware.com/og/slop-files.png","applicationCategory":"EntertainmentApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"The Slop Files","url":"https://vibecodedslopware.com/slop-files/","description":"Sloppiest of Slop: leftover videos and Christmas music to drop into other games. Watch and listen here, or download them for a TV, a radio or a drive-in.","image":"https://vibecodedslopware.com/og/slop-files.png","applicationCategory":"EntertainmentApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
 <!-- /seo -->
 </head>
 <body>
@@ -48,21 +72,147 @@ a.get:hover{background:var(--accent);color:#030504}
 <main>
   <h1><img src="logo.jpg" width="1280" height="720" alt="The Slop Files"></h1>
   <p class="lede">Sloppiest of Slop</p>
-  <p class="sub">Leftovers to drop into other games: the TV in somebody's living room, the screen behind a bar, the drive-in a giant monster is about to step on.</p>
+  <p class="sub">Leftovers to drop into other games: the TV in somebody's living room, the screen behind a bar, the drive-in a giant monster is about to step on, the radio that has been playing Christmas songs since October.</p>
 
-  <section>
-    <h2><span>File #001</span>The Cask of Amontillado, in English</h2>
+  <div class="cats" role="group" aria-label="Show a category">
+    <button type="button" data-show="all" aria-pressed="true">Everything</button>
+    <button type="button" data-show="video" aria-pressed="false">Videos</button>
+    <button type="button" data-show="music" aria-pressed="false">Christmas music</button>
+    <button type="button" data-show="swing" aria-pressed="false">Swing &amp; rockabilly</button>
+    <button type="button" data-show="pop" aria-pressed="false">Pop, soul &amp; gospel</button>
+    <button type="button" data-show="folk" aria-pressed="false">Ballads, folk &amp; country</button>
+    <button type="button" data-show="instrumental" aria-pressed="false">Instrumental</button>
+  </div>
+
+  <section data-cat="video">
+    <h2><span>Video · File #001</span>The Cask of Amontillado, in English</h2>
     <video controls playsinline preload="none" poster="files/slop-001.jpg" src="files/slop-001.mp4"></video>
     <p class="meta">3:17 · 1280×720 · 24 fps · MP4, 26 MB. Made in code by Claude Sonnet 5.6, voices by <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>. Flashes quickly in places.</p>
     <a class="get" href="files/slop-001.mp4" download>Download file #001</a>
   </section>
 
-  <section>
-    <h2><span>File #002</span>The Cask of Amontillado, in Japanese</h2>
+  <section data-cat="video">
+    <h2><span>Video · File #002</span>The Cask of Amontillado, in Japanese</h2>
     <video controls playsinline preload="none" poster="files/slop-002.jpg" src="files/slop-002.mp4"></video>
     <p class="meta">2:48 · 1280×720 · 24 fps · MP4, 19 MB. Made in code by Claude Opus 5.6, voices by <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>. Flashes quickly in places.</p>
     <a class="get" href="files/slop-002.mp4" download>Download file #002</a>
   </section>
+
+  <section data-music>
+    <h2><span>Files #003 to #014</span>Christmas music</h2>
+    <div class="group" data-cat="swing">
+      <h3>Swing &amp; rockabilly</h3>
+      <ol class="tracks">
+        <li data-src="files/slop-003.mp3" data-title="Big Band Swing"><button class="play" type="button" aria-label="Play Big Band Swing">▶</button><div class="t"><b>Big Band Swing</b><small>#003 · 1950s big band, crooner vocal</small></div><span class="len">3:00</span><a href="files/slop-003.mp3" download="Big Band Swing.mp3" aria-label="Download Big Band Swing">MP3</a></li>
+        <li data-src="files/slop-010.mp3" data-title="Rockabilly"><button class="play" type="button" aria-label="Play Rockabilly">▶</button><div class="t"><b>Rockabilly</b><small>#010 · Twangy 1950s rock and roll</small></div><span class="len">3:00</span><a href="files/slop-010.mp3" download="Rockabilly.mp3" aria-label="Download Rockabilly">MP3</a></li>
+      </ol>
+    </div>
+    <div class="group" data-cat="pop">
+      <h3>Pop, soul &amp; gospel</h3>
+      <ol class="tracks">
+        <li data-src="files/slop-004.mp3" data-title="Modern Christmas Pop"><button class="play" type="button" aria-label="Play Modern Christmas Pop">▶</button><div class="t"><b>Modern Christmas Pop</b><small>#004 · Bright, fast, big chorus</small></div><span class="len">3:00</span><a href="files/slop-004.mp3" download="Modern Christmas Pop.mp3" aria-label="Download Modern Christmas Pop">MP3</a></li>
+        <li data-src="files/slop-007.mp3" data-title="Sixties Soul"><button class="play" type="button" aria-label="Play Sixties Soul">▶</button><div class="t"><b>Sixties Soul</b><small>#007 · Female lead with backing singers</small></div><span class="len">3:00</span><a href="files/slop-007.mp3" download="Sixties Soul.mp3" aria-label="Download Sixties Soul">MP3</a></li>
+        <li data-src="files/slop-011.mp3" data-title="Gospel Choir"><button class="play" type="button" aria-label="Play Gospel Choir">▶</button><div class="t"><b>Gospel Choir</b><small>#011 · Full choir, organ and handclaps</small></div><span class="len">2:40</span><a href="files/slop-011.mp3" download="Gospel Choir.mp3" aria-label="Download Gospel Choir">MP3</a></li>
+      </ol>
+    </div>
+    <div class="group" data-cat="folk">
+      <h3>Ballads, folk &amp; country</h3>
+      <ol class="tracks">
+        <li data-src="files/slop-005.mp3" data-title="Romantic Piano Ballad"><button class="play" type="button" aria-label="Play Romantic Piano Ballad">▶</button><div class="t"><b>Romantic Piano Ballad</b><small>#005 · Slow, piano and strings</small></div><span class="len">3:00</span><a href="files/slop-005.mp3" download="Romantic Piano Ballad.mp3" aria-label="Download Romantic Piano Ballad">MP3</a></li>
+        <li data-src="files/slop-008.mp3" data-title="Indie Folk Duet"><button class="play" type="button" aria-label="Play Indie Folk Duet">▶</button><div class="t"><b>Indie Folk Duet</b><small>#008 · Acoustic, two voices</small></div><span class="len">3:00</span><a href="files/slop-008.mp3" download="Indie Folk Duet.mp3" aria-label="Download Indie Folk Duet">MP3</a></li>
+        <li data-src="files/slop-013.mp3" data-title="Country Christmas"><button class="play" type="button" aria-label="Play Country Christmas">▶</button><div class="t"><b>Country Christmas</b><small>#013 · Pedal steel and fiddle</small></div><span class="len">3:00</span><a href="files/slop-013.mp3" download="Country Christmas.mp3" aria-label="Download Country Christmas">MP3</a></li>
+      </ol>
+    </div>
+    <div class="group" data-cat="instrumental">
+      <h3>Instrumental</h3>
+      <ol class="tracks">
+        <li data-src="files/slop-006.mp3" data-title="Cozy Lo-Fi"><button class="play" type="button" aria-label="Play Cozy Lo-Fi">▶</button><div class="t"><b>Cozy Lo-Fi</b><small>#006 · Sleigh bells and vinyl crackle</small></div><span class="len">3:00</span><a href="files/slop-006.mp3" download="Cozy Lo-Fi.mp3" aria-label="Download Cozy Lo-Fi">MP3</a></li>
+        <li data-src="files/slop-009.mp3" data-title="Sweeping Orchestral"><button class="play" type="button" aria-label="Play Sweeping Orchestral">▶</button><div class="t"><b>Sweeping Orchestral</b><small>#009 · Celesta to full brass</small></div><span class="len">3:00</span><a href="files/slop-009.mp3" download="Sweeping Orchestral.mp3" aria-label="Download Sweeping Orchestral">MP3</a></li>
+        <li data-src="files/slop-012.mp3" data-title="Late-Night Jazz Trio"><button class="play" type="button" aria-label="Play Late-Night Jazz Trio">▶</button><div class="t"><b>Late-Night Jazz Trio</b><small>#012 · Piano, bass and brushes</small></div><span class="len">3:00</span><a href="files/slop-012.mp3" download="Late-Night Jazz Trio.mp3" aria-label="Download Late-Night Jazz Trio">MP3</a></li>
+        <li data-src="files/slop-014.mp3" data-title="Music Box Lullaby"><button class="play" type="button" aria-label="Play Music Box Lullaby">▶</button><div class="t"><b>Music Box Lullaby</b><small>#014 · Music box, harp and strings</small></div><span class="len">3:00</span><a href="files/slop-014.mp3" download="Music Box Lullaby.mp3" aria-label="Download Music Box Lullaby">MP3</a></li>
+      </ol>
+    </div>
+    <p class="meta">Twelve songs, about three minutes each, MP3, 4 MB apiece. Music, words and voices generated with <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>.</p>
+  </section>
 </main>
+
+<div id="player" role="region" aria-label="Music player" hidden><div>
+  <button type="button" id="prev" aria-label="Previous song">⏮</button>
+  <button type="button" id="toggle" aria-label="Pause">⏸</button>
+  <button type="button" id="next" aria-label="Next song">⏭</button>
+  <span id="now"></span><span id="time">0:00</span>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the song">
+</div></div>
+<audio id="audio" preload="none"></audio>
+<script>
+(() => {
+  const $ = (q) => document.querySelector(q), all = (q) => [...document.querySelectorAll(q)];
+  const audio = $('#audio'), seek = $('#seek'), rows = all('.tracks li'), videos = all('video');
+  const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  let at = -1;
+
+  // Categories: "music" shows every song; a style shows only its own songs.
+  const shown = (li) => !li.closest('.group').hidden && !li.closest('section').hidden;
+  function show(cat) {
+    if (!all('[data-show]').some((b) => b.dataset.show === cat)) cat = 'all';
+    const style = !['all', 'video', 'music'].includes(cat);
+    all('section[data-cat=video]').forEach((s) => { s.hidden = cat !== 'all' && cat !== 'video'; if (s.hidden) s.querySelector('video').pause(); });
+    $('section[data-music]').hidden = cat === 'video';
+    all('.group').forEach((g) => { g.hidden = style && g.dataset.cat !== cat; });
+    all('[data-show]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.show === cat));
+  }
+  all('[data-show]').forEach((b) => b.addEventListener('click', () => { history.replaceState(null, '', b.dataset.show === 'all' ? location.pathname : '#' + b.dataset.show); show(b.dataset.show); }));
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+
+  function paint() {
+    const on = !audio.paused;
+    rows.forEach((li, i) => {
+      const live = i === at && on, b = li.querySelector('.play');
+      li.classList.toggle('on', i === at);
+      b.textContent = live ? '⏸' : '▶';
+      b.setAttribute('aria-label', (live ? 'Pause ' : 'Play ') + li.dataset.title);
+    });
+    $('#toggle').textContent = on ? '⏸' : '▶';
+    $('#toggle').setAttribute('aria-label', on ? 'Pause' : 'Play');
+  }
+  const start = () => audio.play().catch((e) => { if (e.name !== 'AbortError') $('#now').textContent = "Couldn't play this song. Try again."; });
+  function load(i) {
+    at = i;
+    audio.src = rows[i].dataset.src;
+    seek.value = 0;
+    $('#time').textContent = '0:00';
+    $('#now').textContent = rows[i].dataset.title;
+    $('#player').hidden = false;
+    document.body.classList.add('playing');
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: rows[i].dataset.title, artist: 'The Slop Files' });
+    start();
+  }
+  const toggle = () => audio.paused ? start() : audio.pause();
+  // Next and previous stay inside the category on screen.
+  function step(d) {
+    const list = rows.filter(shown), use = list.length ? list : rows, k = use.indexOf(rows[at]);
+    load(rows.indexOf(use[k < 0 ? 0 : (k + d + use.length) % use.length]));
+  }
+  rows.forEach((li, i) => li.querySelector('.play').addEventListener('click', () => i === at ? toggle() : load(i)));
+  $('#toggle').addEventListener('click', toggle);
+  $('#next').addEventListener('click', () => step(1));
+  $('#prev').addEventListener('click', () => { if (audio.currentTime > 3) audio.currentTime = 0; else step(-1); });
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.setActionHandler('nexttrack', () => step(1));
+    navigator.mediaSession.setActionHandler('previoustrack', () => step(-1));
+  }
+  audio.addEventListener('ended', () => step(1));
+  audio.addEventListener('play', () => { videos.forEach((v) => v.pause()); paint(); });
+  audio.addEventListener('pause', paint);
+  videos.forEach((v) => v.addEventListener('play', () => audio.pause()));
+  audio.addEventListener('timeupdate', () => {
+    if (!audio.duration) return;
+    seek.value = audio.currentTime / audio.duration * 1000;
+    $('#time').textContent = mmss(audio.currentTime) + ' / ' + mmss(audio.duration);
+  });
+  seek.addEventListener('input', () => { if (audio.duration) audio.currentTime = seek.value / 1000 * audio.duration; });
+})();
+</script>
 </body>
 </html>
