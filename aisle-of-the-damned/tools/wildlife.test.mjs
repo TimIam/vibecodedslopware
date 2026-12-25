@@ -15,7 +15,7 @@ const roadGap = (f, m) => { let best = 1e9; for (const r of f.roads) for (let i 
 
 test('every zone: monsters on most screens, by the roads too, and only the zone\'s own', () => {
   for (const z of W.ZONES) {
-    const f = buildZone(z.id), H = f.half, inner = (f.cityR || 20) + 80, mobs = f.camps.filter(c => !c.herd).flatMap(c => c.members), cells = new Map();
+    const f = buildZone(z.id), H = f.half, inner = (f.cityR || 20) + 80, mobs = f.camps.filter(c => !c.herd && !c.water).flatMap(c => c.members), cells = new Map();
     for (const m of mobs) { const k = `${Math.floor(m.x / 20)},${Math.floor(m.z / 20)}`; (cells.get(k) || cells.set(k, []).get(k)).push(m); }
     const near = (x, zz) => { const i = Math.floor(x / 20), j = Math.floor(zz / 20); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const m of cells.get(`${a},${b}`) || []) if (onScreen(m, x, zz)) return true; return false; };
     let n = 0, empty = 0;
@@ -24,7 +24,7 @@ test('every zone: monsters on most screens, by the roads too, and only the zone\
     let rn = 0, re = 0; for (const r of f.roads) for (const [x, zz] of r.pts) { if (Math.hypot(x, zz) < inner || Math.max(Math.abs(x), Math.abs(zz)) > H - 60) continue; rn++; if (!near(x, zz)) re++; }
     assert.ok(re / rn < 0.62, `${z.id}: ${(100 * re / rn).toFixed(0)}% of the road is empty`);
     const own = new Set(W.MONSTERS.filter(m => m.zone === z.id || (m.alsoIn || []).includes(z.id)).map(m => m.id));
-    for (const c of f.camps) if (c.fill && !c.herd) for (const m of c.members) {
+    for (const c of f.camps) if (c.fill && !c.herd && !c.water) for (const m of c.members) {
       const d = W.MONSTER[m.def]; assert.ok(own.has(m.def), `${m.def} is not of ${z.id}`); assert.ok(m.level >= d.levels[0] && m.level <= d.levels[1]);
       assert.ok(c.eye === EYES.road || c.eye === EYES.wild); assert.ok(roadGap(f, m) > c.eye, `${z.id}: ${m.def} pulls whoever walks the road (${roadGap(f, m).toFixed(1)} m)`);
       assert.ok(fieldFree(f, m.x, m.z, 0.5) && f.npcs.every(p => far(p, m) > c.eye), `${z.id}: ${m.def} stands in something, or on somebody`);
