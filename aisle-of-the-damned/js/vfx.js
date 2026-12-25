@@ -653,9 +653,9 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     }
     if (ev.effect && (tgt?.cc?.[ev.kind] !== ev.effect || ev.effect.until <= world.t)) return;
     if (!tgt || !nearHero(tgt.x, tgt.z)) return;
-    const s = CC[ev.kind] || { c: 0xe9a0ff, label: String(ev.kind).toUpperCase() }, eff = tgt.cc && tgt.cc[ev.kind];
+    const eff = tgt.cc && tgt.cc[ev.kind], s = CC[eff?.sleep ? 'sleep' : ev.kind] || { c: 0xe9a0ff, label: String(ev.kind).toUpperCase() };
     if (rel === 1) num(`${s.label} ${ev.dur}s${ev.dr ? ` (DR ${['', '\u00bd', '\u00bc'][ev.dr] || ''})` : ''}`, 'cc', tgt.x, headY(tgt) + 0.45, tgt.z, 1.2, 40, 1.5, 1, '#' + s.c.toString(16).padStart(6, '0'));
-    ccBurst(tgt, ev.kind, eff ? originOf(tgt, ev.kind, eff) : '');
+    if (!eff?.sleep) ccBurst(tgt, ev.kind, eff ? originOf(tgt, ev.kind, eff) : '');
     if (tgt === hero) shake(0.2);
   }
   function onCCEnd(ev) {
@@ -980,7 +980,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
               RB.coil(x, z, hy + 0.1, hy + 0.1, br * 0.8 + 0.15, 1, 0.05, RS.energy, 0xffd040, 0xffffff, 0.7, 1, now * 5.5, 0);
               const p = 0.07 + 0.05 * Math.sin(now * 14); tr += p; tg += p * 0.85; tb += p * 0.2;
             }
-            if (visibleEffect(cc.mez)) {
+            if (visibleEffect(cc.mez) && cc.mez.sleep) {      // asleep (Sweet Dreams): no spirals, just Zs, one after the other
+              PD.immFlat(DC.disc, x, 0.06, z, br * 4, br * 4, 0, 0xb890ff, 0.5, 0.2);
+              for (let k = 0; k < 3; k++) { const q = (now * 0.45 + k / 3) % 1, a = Math.min(1, q * 5) * Math.min(1, (1 - q) * 3); PS.imm(SP.zzz, x + 0.15 + q * 0.55 + Math.sin(now * 2 + k * 2) * 0.06, hy + 0.1 + q * 1.1, z, (0.4 + q * 0.5) * bk, (0.4 + q * 0.5) * bk, 0.12 * Math.sin(now * 1.6 + k), 0xf2e8ff, a, 0); }
+              tr += 0.05; tg += 0.03; tb += 0.12;
+            } else if (visibleEffect(cc.mez)) {
               PS.imm(SP.spiral, x, hy + 0.45, z, 1.15 * bk, 1.15 * bk, -now * 4.5, 0xff8ae8, 1, 0); slN += 0;
               PD.immFlat(DC.spiral, x, 0.06, z, br * 4, br * 4, now * 1.6, 0xe070ff, 0.75, 0.25);
               if (Math.random() < dt * 1.6) { const i = spr(SP.zzz, x + 0.3, hy + 0.7, z, 0.25, 0.7, 0, 1.2, 0.25, 0.62, 0xffffff, 0xf0a0ff, 1, 0); PS.fin[i] = 0.2; PS.fol[i] = e.id; }

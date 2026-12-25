@@ -152,7 +152,7 @@ and a cooldown, a failed attempt leaves you hidden, and each stealth version can
 |---:|---|---|---:|
 | 1 | Garrote: 16 damage, 24 on a stunned target, 8 m | Backstab: 24 damage within 3 m in the 120° rear arc. Reveals you | 6 s |
 | 3 | Express Jab: 10 damage, 1.5 s stun, 8 m | Sucker Punch: 12 damage, 2.2 s stun, 4 m. Reveals you | 8 s |
-| 4 | Expired Goods: 14 damage, 45% less healing for 5 s, 8 m | Reverse Shoplifting: 8 damage, 45% less healing for 6 s, 4 m. You stay hidden | 7 s |
+| 4 | Expired Goods: 14 damage, 45% less healing for 5 s, 8 m | Sweet Dreams: no damage, 2.5 s asleep, 4 m. You stay hidden | 7 s |
 
 The server decides which version it is. Slot 5 is Box Cutters, the basic attack, and reveals you. These field abilities are available from level 1 outside safe areas.
 
@@ -165,13 +165,13 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Garrote** | 40 | 3 s | instant | 3 m | Strike from any angle. Deals 50% more damage to stunned or mesmerized targets. |
+| 1 | **Garrote** | 40 | 3 s | instant | 3 m | Strike from any angle. Deals 50% more damage to stunned, mesmerized or sleeping targets. |
 | Stealth | **Backstab** | 40 | 3 s | instant | 3 m | Strike inside the 120° rear arc for 50% more damage than Garrote. Reveals you. A failed approach costs nothing. |
 | 3 | **Five-Finger Discount** | — | 6 s | instant | self | Enter stealth as soon as a fight is over: against monsters at once, with its own cooldown cleared, when none is after you; against players 5 s after the last damage. Move 20% slower, unseen beyond 2 m. Gathering or casting a line ends it. |
 | 6 | **Express Jab** | 25 | 16 s | instant | 3 m | A quick jab: 30 damage and a 1.5 s stun that stops a cast. |
 | Stealth | **Sucker Punch** | 30 | 10 s | instant | 4 m | The opener: 35 damage and a 4 s stun. Reveals you. |
-| 10 | **Expired Goods** | 25 | 10 s | instant | 3 m | A hit of 15, then poison (magic): 5 damage a second for 12 s, and the target receives 40% less healing. |
-| Stealth | **Reverse Shoplifting** | 25 | 10 s | instant | 3 m | Quiet. 8 damage a second for 12 s and 40% less healing. Once per stealth; replaces the open poison and is replaced by it. |
+| 10 | **Expired Goods** | 25 | 10 s | instant | 3 m | A hit of 45, then poison (magic): 16 damage a second for 12 s, and the target receives 40% less healing. |
+| Stealth | **Sweet Dreams** | 25 | 10 s | instant | 3 m | Quiet. Puts the target to sleep: 20 s for a monster, 8 s for a player. Any damage wakes it; bosses do not sleep. |
 | 15 | **Dodge the Clerk** | — | 40 s | instant | self | Evasion: 60% chance to dodge physical hits for 8 s. |
 | Stealth | **Just Looking** | — | 20 s | instant | self | Quiet. 40% faster and noticed only from under 1 m away for 6 s. Ends with your stealth. |
 | 20 | **Lost in the Crowd** | — | 50 s | instant | self | Vanish: drop into stealth mid-fight, shed roots, snares and DoTs, and lose every pursuer's target. |
@@ -180,7 +180,7 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 **Talents** (3 branches):
 
 - **Sticky Fingers:** *Light Step* — Stealth speed 95%. · *Blind Spot* — Stealth detection range against you -0.5 m. · *Inside Job* — Sucker Punch stun +0.5 s, Express Jab stun +0.2 s. · *Grab and Go* — Lost in the Crowd cooldown -10 s, Cut in Line -3 s. · *Heist* — Capstone: Lost in the Crowd also drops the target's DR on your stun by one step.
-- **Tampered Stock:** *Past Due* — Expired Goods and Reverse Shoplifting +2 damage per tick. · *Mold* — Expired Goods and Reverse Shoplifting healing reduction 50%. · *Cross-Contamination* — Garrote and Backstab refresh your poison. · *Recall Notice* — Poisoned targets move 10% slower. · *Food Poisoning* — Capstone: your poison spreads to one nearby enemy when it ends.
+- **Tampered Stock:** *Past Due* — Expired Goods +6 damage per tick. · *Mold* — Expired Goods healing reduction 50%. · *Cross-Contamination* — Garrote and Backstab refresh your poison. · *Recall Notice* — Poisoned targets move 10% slower. · *Food Poisoning* — Capstone: your poison spreads to one nearby enemy when it ends.
 - **Street Smarts:** *Quick Hands* — Box Cutters attack interval -0.1 s. · *Slip Away* — Dodge the Clerk and Just Looking also break snares. · *Ankle Breaker* — Garrote and Backstab energy cost -5. · *Hard Target* — +5% max HP. · *Untouchable* — Capstone: Dodge the Clerk also dodges 30% of spells.
 
 ### Stocker (`stocker`)

@@ -46,7 +46,7 @@ export const ABILITY = {
   lost_in_the_crowd: { k: 'smoke', c: C.smoke, big: 1.7 },
   // the stealth and the open versions that are skills of their own (classes.js `look`). snd: [cue, gain, rate], one or more
   express_jab: { k: 'blunt', c: 0xff5a4a, c2: C.white, big: 1, shake: 0.08, snd: [['swing_light', 0.9, 1.15], ['beep', 0.55, 1.1]] },
-  reverse_shoplifting: { k: 'slash', c: C.poison, goo: 1, snd: [['dodge', 0.45, 0.8], ['bloop', 0.5, 0.8]] },
+  sweet_dreams: { k: 'blunt', c: 0xf4d8ff, c2: C.white, big: 0.8, snd: [['swing_light', 0.5, 0.8], ['hit_blunt', 0.4, 0.75]] },
   just_looking: { k: 'buff', c: 0xb8a0ff, icon: SP.chevron, snd: [['stealth', 0.4, 1.35], ['buff_speed', 0.4, 0.8]] },
   cut_in_line: { k: 'smoke', c: C.smoke, snd: [['dash', 0.5, 1.25], ['stealth', 0.5, 1.15]] },
   // ---- Stocker
@@ -161,7 +161,7 @@ export const AURA = {
 
 export const CC = {
   stun: { c: 0xffe14a, label: 'STUNNED' }, root: { c: 0x74d455, label: 'ROOTED' }, snare: { c: 0x9fe4ff, label: 'SLOWED' },
-  mez: { c: 0xf08cff, label: 'MESMERIZED' }, silence: { c: 0xd0d6e2, label: 'SILENCED' }, fear: { c: 0xb58cff, label: 'FEARED' },
+  mez: { c: 0xf08cff, label: 'MESMERIZED' }, sleep: { c: 0xd8c0ff, label: 'ASLEEP' }, silence: { c: 0xd0d6e2, label: 'SILENCED' }, fear: { c: 0xb58cff, label: 'FEARED' },
 };
 
 const CC_PROJ = { root: 0x74d455, snare: 0x9fe4ff, mez: 0xf08cff, stun: 0xffe14a, fear: 0x9060e0, silence: 0xd0d6e2 };

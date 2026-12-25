@@ -122,7 +122,7 @@ export const AMBUSH = { id: 'ambush', title: 'Backstab', hidden: 'backstab', cd:
 export const STEALTH = { id: 'stealth', title: 'Stealth', cd: 20, range: 0, note: 'Hide for 5s' };
 export const SNEAK = [
   { ...move('sucker_punch', 12, 4, 8, 'stun', 0, 2.2), action: 'sucker_punch_hidden' },
-  { ...move('expired_goods', 8, 4, 7, 'wound', 45, 6), action: 'expired_goods_hidden', quiet: true },
+  { ...move('expired_goods', 0, 4, 7, 'stun', 0, 2.5), action: 'expired_goods_hidden', quiet: true },
 ];
 for (const m of SNEAK) {
   const a = hiddenVersion(CLASSES.shoplifter.abilities.find(a => a.id === m.id));
