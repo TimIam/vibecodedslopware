@@ -228,12 +228,13 @@ class Prop:
                 ids.append(self.vert(mat, vs[i], n, mul(mix(col0, col1, n.z * 0.5 + 0.5), o), (bx + 0.25 * (ou + (us[j] - min(us)) * k), by + 0.25 * (ov + (ws[j] - min(ws)) * k))))
             self.tri(mat, *ids)
 
-    def crown(self, masses, cell, dark, mid, light, size=1.15, density=1.0, core=0.8, below=-0.5, stray=0.1, tilt=0.5, sub=2, accent=None, centre=None, flat=0.0):
-        """masses: [(centre, (rx, ry, rz))]. Cards tile each mass where it is not inside another one."""
+    def crown(self, masses, cell, dark, mid, light, size=1.15, density=1.0, core=0.8, below=-0.5, stray=0.1, tilt=0.5, sub=2, accent=None, centre=None, flat=0.0, heart=0.5):
+        """masses: [(centre, (rx, ry, rz))]. Cards tile each mass where it is not inside another one. core 0: no dark inside
+        (a crown light falls through); heart: how light the inside is."""
         rnd = self.rnd; size *= 0.9; light = mul(mix(light, '#8a9a78', 0.22), (0.74, 0.78, 0.7)); mid = mix(mul(mid, 0.92), '#5a6a50', 0.12)
         ms = [(Vector(c), Vector(r)) for c, r in masses]
         mid_c = Vector(centre) if centre else sum((c for c, r in ms), Vector()) / len(ms)
-        made = [self.core(c, r * core, mul(dark, 0.5), mul(mix(dark, mid, 0.55), 0.8), sub=sub if r.x > 1.0 else 1) for c, r in ms]
+        made = [self.core(c, r * core, mul(dark, heart), mul(mix(dark, mid, 0.55), min(1.0, heart * 1.6)), sub=sub if r.x > 1.0 else 1) for c, r in ms] if core else []
         for m in made:
             self.paint_core(m)
         zs = [c.z - r.z for c, r in ms] + [c.z + r.z for c, r in ms]; z0, z1 = min(zs), max(zs)

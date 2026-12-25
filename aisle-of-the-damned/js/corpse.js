@@ -29,9 +29,24 @@ export const ownerOnly = ruleset => ruleset !== 'pvp';
 export const lifeSecs = ruleset => (ruleset === 'pvp' ? CORPSE.pvpSecs : CORPSE.pveSecs);
 
 // A new body. at: wall-clock ms (bodies outlive a logout). id: the server's, or a local one.
-export function makeBody({ id, owner, ownerName, ruleset, zone, x, z, items, at = Date.now(), killer = null }) {
+// look: what the character was when it fell (lookOf), face: which way it stood. main.js draws the body from them.
+export function makeBody({ id, owner, ownerName, ruleset, zone, x, z, items, at = Date.now(), killer = null, look = null, face = null }) {
   return { id, owner, ownerName: ownerName || owner, ruleset, zone, x, z, items: items.map(it => ({ ...it })),
-    at, until: at + lifeSecs(ruleset) * 1000, killer };
+    at, until: at + lifeSecs(ruleset) * 1000, killer, look, face };
+}
+
+// The class, the race and what is worn, as chars.js draws them; the numbers on the gear are nobody's business here.
+export function lookOf({ cls, race, equip = {}, bag = false }) {
+  const gear = {};
+  for (const [slot, it] of Object.entries(equip)) if (it) gear[slot] = { base: it.base, rarity: it.rarity, level: it.level, ...(it.legendary ? { legendary: it.legendary } : {}) };
+  return { cls, race, gear, bag: !!bag };
+}
+// The server's (corpse_json 'look'). No gear listed (a body from before it was written down): null = the class's kit.
+export function lookFromNet(l, legendaryId = () => null) {
+  if (!l?.class) return null;
+  const gear = l.gear && typeof l.gear === 'object' ? {} : null;
+  for (const [slot, it] of Object.entries(l.gear || {})) { const id = it.name && legendaryId(it.name); gear[slot] = { base: it.base, rarity: it.rarity, level: it.level, ...(id ? { legendary: id } : {}) }; }
+  return { cls: l.class, race: l.race, gear, bag: !!l.bag };
 }
 
 // Why `looter` may not loot `body` now, or null when they may.

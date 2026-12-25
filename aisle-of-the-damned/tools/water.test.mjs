@@ -20,7 +20,7 @@ test('most of the lands have water, every river has bridges', () => {
 test('nothing you walk to is in the water', () => {
   for (const z of wet) {
     const d = z.water.depth;
-    for (const [what, list] of Object.entries({ camp: z.camps, node: z.nodes, exit: z.exits, dungeon: z.dungeons, person: z.npcs, place: z.pois }))
+    for (const [what, list] of Object.entries({ camp: z.camps.filter(c => !c.water), node: z.nodes, exit: z.exits, dungeon: z.dungeons, person: z.npcs, place: z.pois }))
       for (const p of list) assert.ok(d(p.x, p.z) < 0, `${z.id}: ${what} in the water at ${p.x},${p.z}`);
     for (const r of z.roads) for (const [x, zz] of r.pts) if (Math.abs(x) < z.half && Math.abs(zz) < z.half)
       assert.ok(d(x, zz) < 0 || z.water.bridges.some(b => deckDistance(b, x, zz) <= 0), `${z.id}: road in the water at ${x},${zz}`);
@@ -45,7 +45,7 @@ test('camps, exits and dungeons are all reachable from the middle', () => {
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (Math.abs(a) > n || Math.abs(b) > n) continue; const t = id(a, b); if (!seen[t] && s(a, b)) { seen[t] = 1; q.push(t); } }
     }
     const near = (x, zz, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const i = Math.round(x) + a, j = Math.round(zz) + b; if (Math.abs(i) <= n && Math.abs(j) <= n && seen[id(i, j)]) return true; } return false; };
-    for (const [what, list, r] of [['camp', z.camps, 3], ['exit', z.exits, 4], ['dungeon', z.dungeons, 4], ['node', z.nodes, 3]])
+    for (const [what, list, r] of [['camp', z.camps.filter(c => !c.water), 3], ['exit', z.exits, 4], ['dungeon', z.dungeons, 4], ['node', z.nodes, 3]])
       for (const p of list) assert.ok(near(p.x, p.z, r), `${z.id}: ${what} at ${p.x},${p.z} is cut off`);
   }
 });

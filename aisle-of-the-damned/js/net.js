@@ -190,7 +190,7 @@ export function fromServer(si) {
     qty: si.qty, rarity: si.rarity, fair: si.fair, db: si.id, container: si.container, slot_index: si.slot };
 }
 // A story legendary is known by its name (story.js LEGENDARIES): give it back its id and effect text.
-function legendaryOf(name) {
+export function legendaryOf(name) {
   const e = Object.entries(LEGENDARIES).find(([, l]) => l.name === name);
   return e ? { legendary: e[0], effect: e[1].effect?.pve || e[1].effect?.shop || '', effectPvp: e[1].effect?.pvp || '' } : {};
 }
@@ -270,6 +270,9 @@ function api(call, extra) {
     useConsumable: (c, item) => call('use_consumable', { p_character: c, p_item: item }),
     giveItem: (c, item, to) => call('give_item', { p_character: c, p_item: item, p_to: to }),
     sellToVendor: (c, item) => call('sell_to_vendor', { p_character: c, p_item: item }),
+    destroyItem: (c, item) => call('destroy_item', { p_character: c, p_item: item }),
+    buybackList: c => call('buyback_list', { p_character: c }),
+    buyBack: (c, item) => call('buy_back', { p_character: c, p_item: item }),
     buySupplies: (c, def, qty) => call('buy_supplies', { p_character: c, p_def: def, p_qty: qty }),
     buyMarket: (c, stand, key) => call('buy_market', { p_character: c, p_stand: stand, p_key: key }),
     // drops: items.js / data.js items (converted here) or claim_loot drops
@@ -309,6 +312,12 @@ function api(call, extra) {
     // corpse runs (20261221170000_aotd_corpse_run.sql): the client died; where its bodies are and the Lost and Found
     reportDeath: (c, zone, x, z) => call('report_death', { p_character: c, p_zone: zone, p_x: x, p_z: z }),
     myBodies: c => call('my_bodies', { p_character: c }),
+    // horse paths and the recall (js/travel.js, 20261225190000_aotd_horses.sql)
+    horseBook: c => call('horse_book', { p_character: c }),
+    discoverPlace: (c, place) => call('discover_place', { p_character: c, p_place: place }),
+    rideHorse: (c, from, to) => call('ride_horse', { p_character: c, p_from: from, p_to: to }),
+    recallBegin: c => call('recall_begin', { p_character: c }),
+    recallFinish: c => call('recall_finish', { p_character: c }),
     // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
     listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
     buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),
@@ -834,8 +843,31 @@ export function offlineNet(storage) {
       const c = mine(p_character); const i = W.items[p_item];
       if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
       const pay = vendorValue(i, c.race); delete W.items[i.id]; c.gold = Math.min(c.gold + pay, RULES.goldCap);
+      const kept = (W.buyback ||= {})[c.id] = [{ item: { ...i }, secret: spores()[i.id], price: pay, sale: W.seq + 1, at: now() }, ...(W.buyback?.[c.id] || [])].filter(b => now() - b.at < 7 * 864e5).slice(0, 12);
+      delete spores()[i.id]; if (!kept.length) delete W.buyback[c.id];
       W.sales.push({ id: ++W.seq, kind: 'vendor', seller_id: c.id, item: i.name, qty: i.qty, value: fairValue(i), price: pay, paid: pay, at: now() });
-      return { paid: pay, gold: c.gold };
+      return { paid: pay, gold: c.gold, buyback: true };
+    },
+    destroy_item({ p_character, p_item }) {
+      const c = mine(p_character), i = W.items[p_item];
+      if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
+      delete W.items[i.id]; delete spores()[i.id];
+      return { destroyed: i.id, name: i.name, qty: i.qty };
+    },
+    buyback_list({ p_character }) {
+      const c = mine(p_character);
+      return { items: (W.buyback?.[c.id] || []).filter(b => now() - b.at < 7 * 864e5).map(b => ({ price: b.price, sold_at: new Date(b.at).toISOString(), item: itemJson(b.item) })) };
+    },
+    buy_back({ p_character, p_item }) {
+      const c = mine(p_character), list = W.buyback?.[c.id] || [], b = list.find(x => x.item.id === p_item);
+      if (!b || now() - b.at >= 7 * 864e5) fail(404, 'The shopkeeper no longer has that.');
+      if (c.gold < b.price) fail(402, 'Not enough gold.');
+      const held = items().some(i => i.owner_id === c.id && i.container === 'bag' && i.slot === b.item.slot), slot = !held && b.item.slot < bagSize(c) ? b.item.slot : freeSlot(c.id);
+      if (slot == null) fail(409, 'Your bag is full.');
+      W.buyback[c.id] = list.filter(x => x !== b); W.sales = W.sales.filter(s => s.id !== b.sale);
+      const i = W.items[b.item.id] = { ...b.item, slot };
+      if (b.secret) spores()[i.id] = b.secret;
+      c.gold -= b.price; return { item: itemJson(i), paid: b.price, gold: c.gold };
     },
     buy_supplies({ p_character, p_def, p_qty }) {
       const c = mine(p_character); const m = I.MATERIALS[p_def];
@@ -1124,7 +1156,7 @@ export function offlineNet(storage) {
       const c = mine(p_character); const q = questDefs()[p_quest]; const p = (W.quests[c.id] || {})[p_quest];
       if (!q || p?.state !== 'active') fail(404, 'that quest is not active');
       if (now() - p.accepted_at < q.min_secs * 1000) fail(429, 'not done yet');
-      const xp = WX.questPay((q.xp || 0) + questXp(q.xp_pct, c.level));     // x xp_mult, as aotd.turn_in_quest
+      const xp = WX.questPay((q.xp || 0) + (q.line_kind === 'leveling' ? WX.worldQuestXp({ minLevel: q.min_level, rewards: { xpPct: q.xp_pct } }, c.level) : questXp(q.xp_pct, c.level)));     // x xp_mult, as aotd.turn_in_quest
       // The rewards are minted here by items.js's rules (questReward, makeLegendary), as aotd.turn_in_quest does:
       // gear into the bag, story items and the legendaries that are not gear as unlocks, goods as stacks. A full
       // bag refuses the whole turn-in (the call rolls back), so nothing is half paid.
@@ -1332,7 +1364,7 @@ export function offlineNet(storage) {
       const why = canReportKill({ ruleset: ser(k.server_id).ruleset, killer: { ...k, present: present(k.id) }, victim: v && { ...v, present: present(v.id) } });
       if (why) fail(why.includes('PvP') ? 403 : why.includes('just') || why === 'slow down' ? 429 : why.includes('such') ? 404 : 409, why);
       const corpse = { id: ++W.seq, server_id: k.server_id, victim_id: v.id, killer_id: k.id, victim: v.name, pos: [...v.pos], zone: v.zone,
-        created_at: now(), killer_only_until: now() + RULES.killerOnlySecs * 1000, expires_at: now() + RULES.corpseSecs * 1000, kind: 'kill', owner_only: false };
+        created_at: now(), killer_only_until: now() + RULES.killerOnlySecs * 1000, expires_at: now() + RULES.corpseSecs * 1000, kind: 'kill', owner_only: false, look: corpseLook(v) };
       W.corpses[corpse.id] = corpse;
       // the Bag of Holding On: its goods slot keeps a stack of goods or materials, and the insurer pays the killer a bounty on it
       const { dropped, insured } = corpseSplit(items().filter(i => i.owner_id === v.id && i.container === 'bag'), v.protected_slots, hasUnlock(v.id, BAG_UNLOCK) ? v.goods_slot ?? null : null);
@@ -1346,7 +1378,7 @@ export function offlineNet(storage) {
       const inCart = items().filter(i => i.owner_id === c.id && i.container === 'cart');
       if (!inCart.length) return null;
       const corpse = { id: ++W.seq, server_id: c.server_id, victim_id: c.id, killer_id: null, victim: c.name, pos: [...c.pos], zone: c.zone,
-        created_at: now(), killer_only_until: now(), expires_at: now() + RULES.corpseSecs * 1000, cart: true, kind: 'cart', owner_only: false };
+        created_at: now(), killer_only_until: now(), expires_at: now() + RULES.corpseSecs * 1000, cart: true, kind: 'cart', owner_only: false, look: corpseLook(c) };
       W.corpses[corpse.id] = corpse;
       for (const i of inCart) Object.assign(i, { container: 'corpse', slot: null, corpse_id: corpse.id });
       return corpseJson(corpse);
@@ -1369,7 +1401,7 @@ export function offlineNet(storage) {
       const { dropped } = corpseSplit(items().filter(i => i.owner_id === c.id && i.container === 'bag'), c.protected_slots, hasUnlock(c.id, BAG_UNLOCK) ? c.goods_slot ?? null : null);
       if (!dropped.length) return { corpse: null };
       const corpse = { id: ++W.seq, server_id: c.server_id, victim_id: c.id, killer_id: null, victim: c.name, pos: [x, 0, z], zone: zone || '',
-        created_at: now(), killer_only_until: now(), expires_at: now() + (pvp ? RULES.corpseSecs : RULES.deathCorpseSecs) * 1000, kind: 'death', owner_only: !pvp };
+        created_at: now(), killer_only_until: now(), expires_at: now() + (pvp ? RULES.corpseSecs : RULES.deathCorpseSecs) * 1000, kind: 'death', owner_only: !pvp, look: corpseLook(c) };
       W.corpses[corpse.id] = corpse;
       for (const i of dropped) Object.assign(i, { container: 'corpse', slot: null, corpse_id: corpse.id });
       return corpseJson(corpse);
@@ -1398,6 +1430,12 @@ export function offlineNet(storage) {
   };
 
   function groupJson(g) { return { id: g.id, leader_id: g.leader_id, members: g.members.map(id => W.chars[id]).filter(Boolean).map(c => ({ id: c.id, name: c.name, class: c.class, level: c.level, online: present(c.id) })) }; }
+  // the SQL's trigger corpse_look: the class, the race and what was worn when the body was made
+  function corpseLook(c) {
+    const gear = {};
+    for (const [slot, id] of Object.entries(W.equip[c.id] || {})) { const i = W.items[id]; if (i) gear[slot] = { base: i.base, rarity: i.rarity, level: i.level, ...(i.rarity === 'legendary' ? { name: i.name } : {}) }; }
+    return { class: c.class, race: c.race, bag: hasUnlock(c.id, BAG_UNLOCK), gear };
+  }
   function corpseJson(c) { return { ...c, items: items().filter(i => i.corpse_id === c.id).map(itemJson) }; }
   // expired PvE bodies into the owner's bank (the SQL's corpses_to_bank): oldest first, what does not fit waits
   function corpsesToBank(victim) {
@@ -1575,8 +1613,9 @@ export function offlineNet(storage) {
 // The server's quest rows (aotd.quests), built from story.js (questlines: chapters, legendary chains) and
 // world.js (QUESTS: leveling, economy, repeatables and level-25 dailies). tools/gen-backend-seed.mjs writes
 // exactly these rows into the migration, and offline mode plays them, so the two can never disagree.
-// World quests pay xp_pct = their QUEST_XP_FRACTION of a level (0 for repeatable/daily work) and carry their
-// goods as reward_goods [[id, qty]]; they have no race/class limits or prerequisites in world.js.
+// World quests pay xp_pct = their QUEST_XP_PCT of the player's level (0 for repeatable/daily work) and carry their
+// goods as reward_goods [[id, qty]]; they have no race/class limits; the next quest of a hub's chain
+// names the one before it. A walk or a message (visit, talk) may be over sooner than a minute.
 export function questRows(S, W) {
   const rows = [];
   for (const l of S.ALL_QUESTLINES) rows.push({ id: l.id, title: l.title, line_kind: l.kind, min_level: Array.isArray(l.level) ? l.level[0] : (l.level || 1),
@@ -1587,8 +1626,8 @@ export function questRows(S, W) {
     const repeat = q.daily ? 'daily' : q.repeatable ? 'repeatable' : 'once';
     rows.push({ id: q.id, title: q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
       race: null, class: null, prereqs: q.prereqs || [], prereqs_any: [], gold: q.rewards.gold || 0,
-      xp: repeat === 'once' ? q.rewards.xp || 0 : 0, xp_pct: 0,
-      reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: 60 });
+      xp: 0, xp_pct: q.rewards.xpPct || 0,
+      reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: q.type === 'visit' || q.type === 'talk' ? 10 : 60 });
   }
   const seen = new Set();
   for (const r of rows) { if (seen.has(r.id)) throw new Error(`quest id ${r.id} is used twice (story.js and world.js)`); seen.add(r.id); }

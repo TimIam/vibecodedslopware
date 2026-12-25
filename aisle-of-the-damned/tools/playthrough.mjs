@@ -248,7 +248,7 @@ async function installBot(cfg) {
   function hopToCamp(want) {
     if (G.mode !== 'field' || !G.zone?.camps) return false;
     const h = hero();
-    const cp = G.zone.camps.filter(c => (G.time - (campHops.get(c.id) ?? -1e9)) > 120 && !(G.stream?.isAwake(c)) && c.members.some(m => want(asEnt(c, m))))
+    const cp = G.zone.camps.filter(c => !c.water && (G.time - (campHops.get(c.id) ?? -1e9)) > 120 && !(G.stream?.isAwake(c)) && c.members.some(m => want(asEnt(c, m))))
       .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     if (!cp) return false;
     campHops.set(cp.id, G.time);

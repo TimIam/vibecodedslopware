@@ -30,7 +30,9 @@ import { DUNGEON_THEMES } from './scenery-themes.js';
 import { rng, hashStr } from './rng.js';
 import { FIELD_HALF, PLAZA_R, CAPITAL_R } from './scale.js';
 import { buildCity } from './city.js';
-import { layoutWater, waterField, deckDistance } from './water.js';
+import { waterSteps, waterField, deckDistance } from './water.js';
+import { FISH_DEPTH } from './swim.js';
+import { WATER_RARES } from './world-water.js';
 // Wild mushroom nodes as a share of a zone's herb and ore nodes (Mycology): Sporewood is thick with them.
 export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 
@@ -222,9 +224,24 @@ function roadDistanceField(roads, cells = 128) {
 
 // ------------------------------------------------------------------ the field
 const zoneCache = new Map();
+const underway = new Map();
 export function buildZone(zoneId) {
   if (zoneCache.has(zoneId)) return zoneCache.get(zoneId);
-  const z = W.ZONE[zoneId];
+  while (!zoneAhead(zoneId, Infinity));
+  return zoneCache.get(zoneId);
+}
+// The same, a few milliseconds at a time (js/crossing.js: the zone down the road is laid out while you walk toward it).
+// True once it is there; buildZone finishes whatever is left.
+export function zoneAhead(zoneId, ms = 3) {
+  if (zoneCache.has(zoneId)) return true;
+  let it = underway.get(zoneId);
+  if (!it) underway.set(zoneId, it = layZone(zoneId));
+  const t0 = performance.now();
+  try { do { if (it.next().done) { underway.delete(zoneId); return true; } } while (performance.now() - t0 < ms); } catch (e) { underway.delete(zoneId); throw e; }
+  return false;
+}
+function* layZone(zoneId) {
+  const z = W.ZONE[zoneId]; let turn = 0;
   if (!z) throw new Error('unknown zone ' + zoneId);
   const H = HALF, r = rng(hashStr(zoneId) + 17);
   // each kind of thing has its own random stream, so tuning one never moves the others
@@ -234,7 +251,7 @@ export function buildZone(zoneId) {
     exits: [], npcs: [], camps: [], nodes: [], dungeons: [], decor: [], blockers: [], boxes: [], twoRocks: null, plaza: [0, 0],
     pois: [], roads: [], cityR: 0, cityLayout: null, cityGates: [] };
   const capital = !!out.city?.race;
-  const city = capital ? buildCity(out.city.id) : null;
+  const city = capital ? buildCity(out.city.id) : null; yield;
   if (capital) { out.cityR = CAPITAL_R; out.cityLayout = city; }
   const innerR = capital ? CAPITAL_R : PLAZA_R;       // where the wilds begin
   // exits
@@ -253,10 +270,12 @@ export function buildZone(zoneId) {
   const inRocks = (x, zz, pad) => TR && Math.hypot(x - TR.center[0], zz - TR.center[1]) < TR.radius + pad;
   const nearGate = (x, zz, d) => zoneId === 'middling_wood' && Math.hypot(x - BRINDLE_EXIT[0], zz - BRINDLE_EXIT[1]) < d;
 
+  yield;
   // ---- points of interest: spread from the plaza into the wilds, apart from each other and the exits
   const rp = sub('pois');
   const poiDefs = W.ZONE_POIS?.[zoneId] || [];
   for (const def of poiDefs) {
+    if (!(++turn & 7)) yield;
     let best = null, bestScore = -1;
     for (let k = 0; k < 60; k++) {
       const x = (rp() * 2 - 1) * (H - 70), zz = (rp() * 2 - 1) * (H - 70), d = Math.hypot(x, zz);
@@ -270,6 +289,7 @@ export function buildZone(zoneId) {
     const pr = def.kind === 'camp' || def.kind === 'market' || def.kind === 'shadow' ? 58 : 48;
     out.pois.push({ id: def.id, name: def.name, kind: def.kind, text: def.text, x: best[0], z: best[1], r: pr, mons: def.mons || [], dungeon: def.dungeon || null, level: null, spot: null });
   }
+  yield;
   // ---- plaza: quest givers, vendor, your stall (capitals and Brindlemarket's corner), story NPCs
   const givers = zoneQuestGivers(zoneId);
   givers.forEach((n, i) => { const a = (i / Math.max(1, givers.length)) * Math.PI * 2 + 0.6; out.npcs.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: Math.cos(a) * PLAZA_R * 0.42, z: Math.sin(a) * PLAZA_R * 0.42 }); });
@@ -278,6 +298,7 @@ export function buildZone(zoneId) {
     out.npcs.push({ id: 'stall', kind: 'store', name: 'Your stall (enter your store)', x: 0, z: -PLAZA_R * 0.8 });
     out.npcs.push({ id: 'supplies', kind: 'supplies', name: 'Crafting supplies and trainer', x: PLAZA_R * 0.72, z: PLAZA_R * 0.25 });
   }
+  yield;
   // ---- dungeon entrances (the Root Cellar's trapdoor is in Brindlemarket itself): at their place, else out in the wilds
   const rd = sub('dungeons');
   for (const did of z.dungeons) {
@@ -305,6 +326,7 @@ export function buildZone(zoneId) {
     out.npcs.push({ id, kind: 'story', name: STORY_NPC_NAMES[id] || id, x, z: zz });
   }
 
+  yield;
   // ---- roads: every exit, place and dungeon door is joined to the network where that is cheapest (metres along the
   // roads count a little less than new road, so exits the same way share a trunk and fork). A capital's roads leave
   // by its city gates (js/city.js). The Brindlemarket road swings round the Two Rocks clearing.
@@ -348,19 +370,22 @@ export function buildZone(zoneId) {
     const pts = [...spline([[Math.cos(g.a) * (CAPITAL_R - 2), Math.sin(g.a) * (CAPITAL_R - 2)], l]), ...wander(l, end, rr, 16).slice(1)];
     out.roads.push({ kind: 'road', w: 3.6, pts, to: g.id }); g.used = true;
   }
+  yield;
   // ---- lakes, rivers and their bridges (js/water.js), before anything stands on the land. `dry` keeps things off them.
-  const wtr = layoutWater({ zoneId, half: H, innerR, roads: out.roads, exits: out.exits, pois: out.pois, dungeons: out.dungeons, npcs: out.npcs.filter(n => Math.hypot(n.x, n.z) > innerR), twoRocks: TR, gate: zoneId === 'middling_wood' ? BRINDLE_EXIT : null, rng: sub });
-  out.water = null;
+  const wtr = yield* waterSteps({ zoneId, half: H, innerR, roads: out.roads, exits: out.exits, pois: out.pois, dungeons: out.dungeons, npcs: out.npcs.filter(n => Math.hypot(n.x, n.z) > innerR), twoRocks: TR, gate: zoneId === 'middling_wood' ? BRINDLE_EXIT : null, rng: sub });
+  yield; out.water = null;
   if (wtr) {
     out.water = { rivers: wtr.rivers, lakes: wtr.lakes, bridges: wtr.bridges, tries: wtr.tries, depth: waterField(wtr) };
     out.blockers.push(...wtr.blockers); out.boxes.push(...wtr.boxes);
   }
   const dry = (x, zz, pad) => !out.water || (out.water.depth(x, zz) < -pad && !out.water.bridges.some(b => deckDistance(b, x, zz, 7) < pad));
+  yield;
   const roads = roadIndex();
   for (const road of out.roads) if (road.pts.length > 2) roads.add(road);
   const roadDist = roadDistanceField(out.roads.filter(x => x.pts.length > 2));
 
   const [lo, hi] = z.levels;
+  yield;
   // ---- level bands (0 = the zone's bottom level, 1 = its top). As in WoW you walk in at a zone's easy end: levels
   // are low by the plaza and by every way in from an easier or equal zone (and Brindlemarket's gate), lowest along
   // the roads between them, and rise into the wilds and toward the exits to harder zones.
@@ -381,8 +406,9 @@ export function buildZone(zoneId) {
     return clamp01(u);
   };
 
+  yield;
   // ---- monster camps
-  const mons = W.MONSTERS.filter(m => (m.zone === zoneId || (m.alsoIn || []).includes(zoneId)) && m.id !== 'boss_grubb' && m.id !== 'repossessor');
+  const mons = W.MONSTERS.filter(m => (m.zone === zoneId || (m.alsoIn || []).includes(zoneId)) && m.id !== 'boss_grubb' && m.id !== 'repossessor' && m.water !== 'fish');      // fish: at the very end, in the water
   const normals = mons.filter(m => m.rank === 'normal');
   const champs = mons.filter(m => m.rank === 'champion');
   const used = new Map();
@@ -426,6 +452,7 @@ export function buildZone(zoneId) {
   // the wilds: best-candidate sampling keeps camps evenly spread (no clumps, no empty stretches)
   const inPoi = (x, zz, pad) => out.pois.some(p => Math.hypot(p.x - x, p.z - zz) < p.r + pad);
   while (cid < nCamps) {
+    if (!(++turn & 7)) yield;
     let best = null, bd = -1;
     for (let k = 0, got = 0; k < 80 && got < 10; k++) {
       const x = (rc() * 2 - 1) * (H - 22), zz = (rc() * 2 - 1) * (H - 22);
@@ -453,6 +480,7 @@ export function buildZone(zoneId) {
     addCamp(10000 + i, at[0], at[1], [{ def: def.id, level: def.levels[1], x: at[0], z: at[1] }], { champion: true });
   });
   for (let i = champs.length; i < DENSITY.champions && normals.length; i++) {
+    if (!(++turn & 7)) yield;
     let best = null, bd = -1;
     for (let k = 0, got = 0; k < 120 && got < 8; k++) {
       const x = (rc() * 2 - 1) * (H - 40), zz = (rc() * 2 - 1) * (H - 40);
@@ -471,6 +499,7 @@ export function buildZone(zoneId) {
     p.level = lv.length ? [Math.min(...lv), Math.max(...lv)] : [Math.round(lo + (hi - lo) * u), Math.round(lo + (hi - lo) * u)];
   }
 
+  yield;
   // ---- gathering nodes: evenly spread, a few more round mines (ore) and groves and farms (herbs)
   const rn = sub('nodes');
   const herbs = z.gather?.herbs || [], ore = z.gather?.ore || [];
@@ -492,6 +521,7 @@ export function buildZone(zoneId) {
     for (let j = 0, k = 0; j < 3 && k < 30; k++) { const a = rn() * Math.PI * 2, d = 6 + rn() * (p.r + 12), x = p.x + Math.cos(a) * d, zz = p.z + Math.sin(a) * d; if (nodeOk(x, zz) && nodeGrid.nearest(x, zz, 10) >= 10 && addNode(kind, x, zz)) j++; }
   }
   for (let i = 0; out.nodes.length < nNodes && i < nNodes * 2; i++) {
+    if (!(++turn & 7)) yield;
     let best = null, bd = -1;
     for (let k = 0, got = 0; k < 60 && got < 8; k++) {
       const x = (rn() * 2 - 1) * (H - 12), zz = (rn() * 2 - 1) * (H - 12);
@@ -504,6 +534,7 @@ export function buildZone(zoneId) {
     addNode(out.nodes.length % 2 ? 'ore' : 'herb', best[0], best[1]) || addNode(out.nodes.length % 2 ? 'herb' : 'ore', best[0], best[1]);
   }
 
+  yield;
   // ---- decor (trees block a little; rocks block): spread, thicker round groves
   const rt = sub('decor');
   const sparse = /glacier|frozen|salt|crater|megastore/.test(z.biome || '');
@@ -511,6 +542,7 @@ export function buildZone(zoneId) {
   const decorOk = (x, zz) => Math.hypot(x, zz) >= innerR + 3 && !nearExit(x, zz, 9) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 9) && !inRocks(x, zz, 0) && !nearGate(x, zz, 14) && dry(x, zz, 2.2);
   const groves = out.pois.filter(p => p.kind === 'grove');
   for (let i = 0, k = 0; i < nDecor && k < nDecor * 4; k++) {
+    if (!(k & 127)) yield;
     let x, zz;
     if (groves.length && rt() < 0.3) { const g = groves[Math.floor(rt() * groves.length)], a = rt() * Math.PI * 2, d = g.r * 0.5 + rt() * (g.r + 30); x = g.x + Math.cos(a) * d; zz = g.z + Math.sin(a) * d; }
     else { x = (rt() * 2 - 1) * (H - 6); zz = (rt() * 2 - 1) * (H - 6); }
@@ -518,7 +550,7 @@ export function buildZone(zoneId) {
     out.decor.push({ type: rt() < 0.82 ? 'tree' : 'rock', x, z: zz, s: 0.8 + rt() * 0.9 }); i++;
   }
 
-  const solid = dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub });       // roads, water, landmarks, set dressing (scenery layout, below)
+  const solid = yield* dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub });       // roads, water, landmarks, set dressing (scenery layout, below)
   for (const d of out.decor) if (d.type === 'rock') out.blockers.push({ x: d.x, z: d.z, r: 1.1 * d.s });
   out.blockers.push(...solid);
   if (city) { out.blockers.push(...city.blockers.map(b => ({ x: b.x, z: b.z, r: b.r }))); out.boxes.push(...city.boxes.map(b => ({ x: b.x, z: b.z, hw: b.hw, hd: b.hd, rot: b.rot || 0 }))); }
@@ -526,12 +558,14 @@ export function buildZone(zoneId) {
     for (let k = 0; k < 40 && !p.spot; k++) { const a = k * 2.4, d = 3 + k * 0.6, x = p.x + Math.cos(a) * d, zz = p.z + Math.sin(a) * d; if (fieldFree(out, x, zz, 0.8) && memberGrid.nearest(x, zz, 14) >= 14) p.spot = [x, zz]; }
     if (!p.spot) p.spot = [p.x, p.z];
   }
+  yield;
   // ---- wild mushrooms (Mycology, items.js): anyone picks one, unidentified. Thick in Sporewood, a few everywhere
   // else, on their own random stream and placed after the set dressing (on open ground, off the roads), so the herb
   // and ore nodes, the decor and the terrain the server mirrors never move. The tier is the ground's level band.
   const rm = sub('mushrooms');
   const nMush = Math.round(nNodes * (z.region === 'sporewood' ? MUSHROOM_SHARE.sporewood : MUSHROOM_SHARE.elsewhere));
   for (let i = 0, made = 0; made < nMush && i < nMush * 6; i++) {
+    if (!(i & 31)) yield;
     const x = (rm() * 2 - 1) * (H - 12), zz = (rm() * 2 - 1) * (H - 12);
     if (!nodeOk(x, zz) || nodeGrid.nearest(x, zz, 14) < 14 || !fieldFree(out, x, zz, 1.2)) continue;
     const tier = tierOf(lo + (hi - lo) * band(x, zz)), k = out.nodes.length;
@@ -542,6 +576,7 @@ export function buildZone(zoneId) {
   out.worldBosses = [];
   const rb = rng(hashStr(zoneId) + 4242);
   for (const id of z.worldBosses || []) {
+    if (!(++turn & 7)) yield;
     if (!W.WORLD_BOSS_MONSTERS[id]) continue;
     let at = null;
     for (let k = 0; k < 400 && !at; k++) {
@@ -588,6 +623,7 @@ export function buildZone(zoneId) {
     addCamp(nCamps, at[0], at[1], [{ def, level: 1, x: at[0], z: at[1] }], { starter: true });
   }
   out.coasts = coastalSides(z);      // N, S, W, E: which edges meet the sea (map-coast.js)
+  yield;
   // ---- more of the zone's own monsters, in the gaps between the camps and in sight of the roads. On their own random
   // stream and last of all, so nothing above moves. A pack by a road stands farther from it than it looks (EYES): on the
   // screen of whoever walks the road, met only by who walks up. fill: they are not on the map and wear no bare ground.
@@ -612,8 +648,9 @@ export function buildZone(zoneId) {
       for (let k = 0; k < 6; k++) { const s = (rf() < 0.5 ? -1 : 1) * (road.w / 2 + 7.2 + rf() * 1.6 + k * 0.3), t = rf(); if (put(ax + (bx - ax) * t - (bz - az) / l * s, az + (bz - az) * t + (bx - ax) / l * s, 13, EYES.road)) { run = rf() * 5; break; } }
     }
     // then the widest gaps first
-    for (const gap of [30, 25, 21, 18, 15.5, 13.5]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap);
+    for (const gap of [30, 25, 21, 18, 15.5, 13.5]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) { if (!(k & 63)) yield; put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap); }
   }
+  yield;
   // ---- cows and sheep (world.js LIVESTOCK), in herds on open grass: same rules, a stream of their own. They hurt nobody
   // who leaves them alone, so they may stand by a road and nearer the town than anything that bites.
   if (W.HERDS[zoneId]) {
@@ -630,6 +667,30 @@ export function buildZone(zoneId) {
       }
       if (at.length < 2) continue;
       addCamp(hid++, x, zz, at, { herd: true, fill: true }); i++;
+    }
+  }
+  // ---- what lives in the water (world.js defs with water: 'fish'): in the deep of the rivers and lakes, spread along them
+  // and clear of the bridges. A stream of their own, after everything else, so nothing on the land moves.
+  const fish = out.water ? W.MONSTERS.filter(m => m.water === 'fish' && m.rank === 'normal' && (m.zone === zoneId || (m.alsoIn || []).includes(zoneId))) : [];
+  if (fish.length) {
+    const rw = sub('fish'), { rivers, lakes, bridges, depth } = out.water, seen = new Map(), mine = [];
+    const deep = (x, zz) => Math.abs(x) < H - 24 && Math.abs(zz) < H - 24 && depth(x, zz) >= FISH_DEPTH + 0.5 && fieldFreeOfLand(out, x, zz) && !bridges.some(b => deckDistance(b, x, zz) < 7);
+    const settle = (x, zz, gap) => {
+      if (!deep(x, zz) || mine.some(c => Math.hypot(c.x - x, c.z - zz) < gap) || nearExit(x, zz, 40)) return;
+      const L = lo + (hi - lo) * band(x, zz), near = m => Math.max(m.levels[0] - L, L - m.levels[1], 0);      // the kind for this depth of the zone, else the one met least
+      const def = fish.map(m => [near(m) + (seen.get(m.id) || 0) * 0.35 + rw() * 0.3, m]).sort((a, b) => a[0] - b[0])[0][1];
+      for (const m of fish) seen.set(m.id, (seen.get(m.id) || 0) * 0.8 + (m === def ? 1 : 0));
+      const lv = Math.max(def.levels[0], Math.min(def.levels[1], Math.round(L + (rw() - 0.5) * 1.2))), a = rw() * 6.283, at = [{ def: def.id, level: lv, x, z: zz }];
+      if (rw() < 0.45) for (let k = 0; k < 8 && at.length < 2; k++) { const mx = x + Math.cos(a + k * 0.785) * 2.6, mz = zz + Math.sin(a + k * 0.785) * 2.6; if (deep(mx, mz)) at.push({ def: def.id, level: lv, x: mx, z: mz }); }
+      mine.push(addCamp(40000 + mine.length, x, zz, at, { fill: true, water: true, eye: EYES.wild }));
+    };
+    for (const l of lakes) for (let k = 0; k < 40; k++) { const a = rw() * 6.283, d = Math.sqrt(rw()) * l.r; settle(l.x + Math.cos(a) * d, l.z + Math.sin(a) * d, 17); }
+    for (const rv of rivers) for (let i = 1 + Math.floor(rw() * 4); i < rv.pts.length; i += 2) { const [x, zz, hw] = rv.pts[i], a = rw() * 6.283, d = rw() * Math.max(0, hw - FISH_DEPTH - 0.8); settle(x + Math.cos(a) * d, zz + Math.sin(a) * d, 30 + rw() * 14); }
+    // a rare of the water in a few zones (js/world-water.js), like the two of the land above
+    if (WATER_RARES[zoneId]) {
+      const [id, name] = WATER_RARES[zoneId], def = W.MONSTER[id], spots = [], pts = [...lakes.map(l => [l.x, l.z]), ...rivers.flatMap(r => r.pts)];
+      for (let k = 0; k < 600 && spots.length < RARE_SPOTS; k++) { const [x, zz] = pts[Math.floor(rw() * pts.length)]; if (deep(x, zz) && !nearExit(x, zz, 60) && mine.every(c => Math.hypot(c.x - x, c.z - zz) >= 12) && spots.every(([sx, sz]) => Math.hypot(sx - x, sz - zz) > 90)) spots.push([x, zz]); }
+      if (spots.length) out.rares.push({ id: `${zoneId}:rarewater`, def: id, name, level: Math.min(W.MAX_LEVEL, def.levels[1] + 1), spots, water: true });
     }
   }
   // a fourth in a ring of three used to stand inside the first: it takes the middle
@@ -705,7 +766,7 @@ function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid,
 }
 // The monster level around (x, z): the level of the nearest ordinary camp (for tools and the map).
 export function zoneLevelAt(zone, x, zz) {
-  const camps = zone.camps.filter(c => !c.champion && !c.starter && !c.herd);
+  const camps = zone.camps.filter(c => !c.champion && !c.starter && !c.herd && !c.water);
   let best = null, bd = Infinity;
   for (const c of camps) { const d = Math.hypot(c.x - x, c.z - zz); if (d < bd) { bd = d; best = c; } }
   return best ? best.members[0].level : zone.levels[0];
@@ -826,7 +887,7 @@ const POI_KIT = {
 // A quick-and-cheap match from a field theme to the region race whose house stands at its farms.
 const REGION_RACE = Object.fromEntries(W.REGIONS.filter(x => x.home).map(x => [x.id, x.home]));
 
-function dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub }) {
+function* dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub }) {
   const L = ZONE_LAYOUT[zoneId] || T('wood');
   const H = out.half, r = rng(hashStr(zoneId) * 3 + 991);
   out.theme = L.theme; out.ponds = []; out.props = []; out.landmarks = []; out.bays = [];
@@ -856,6 +917,7 @@ function dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub
   const onSpawn = (x, zz, rad) => memberGrid.nearest(x, zz, rad + 1) < rad + 1 || nodeGrid.nearest(x, zz, rad + 1) < rad + 1;
   out.decor = out.decor.filter(d => !(d.type === 'rock' && (roads.on(d.x, d.z, 1.1 * d.s) || onSpawn(d.x, d.z, 1.1 * d.s))));
 
+  yield;
   // ---- landmarks: the store behind the stall, dungeon doors, the road gate to Brindlemarket, houses and warehouses
   const place = (model, x, zz, rot, scale = 1, must = false) => {
     const fp = (FOOTPRINT[model] || []).map(([fx, fz, fr]) => { const [wx, wz] = rotXZ(fx * scale, fz * scale, rot); return [x + wx, zz + wz, fr * scale]; });
@@ -910,12 +972,14 @@ function dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub
   }
   if (L.theme === 'lots' || L.theme === 'megastore') for (let n = 0, k = 0; n < 4 && k < 120; k++) { const x = (r() * 2 - 1) * (H - 40), zz = (r() * 2 - 1) * (H - 40); if (free(x, zz, 9) && place('bld_vane_warehouse', x, zz, Math.floor(r() * 4) * Math.PI / 2)) n++; }
 
+  yield;
   // ---- ponds out in the wilds
   for (let i = 0; i < L.ponds * 3; i++) for (let k = 0; k < 50; k++) {
     const R = 4 + r() * 6, x = (r() * 2 - 1) * (H - 20), zz = (r() * 2 - 1) * (H - 20);
     if (!free(x, zz, R + 2.5)) continue;
     out.ponds.push({ x, z: zz, r: R, seed: r() * 100 }); block(x, zz, R * 0.8); break;
   }
+  yield;
   // ---- the plaza: lamps round the edge (not across a city street), market stalls and the hub's kit round it
   const lampName = RK ? RK.lamp : /isle|reef/.test(L.theme) ? 'lamp_post_fae' : L.theme === 'shadow' ? 'lamp_post_shadow' : /lots|megastore/.test(L.theme) ? 'lamp_lot' : 'lamp_post';
   const onStreet = (x, zz, pad) => !!city && city.streets.some(st => { for (let i = 1; i < st.pts.length; i++) if (segDist(x, zz, ...st.pts[i - 1], ...st.pts[i]) < st.w / 2 + pad) return true; return false; });
@@ -943,6 +1007,7 @@ function dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub
       out.props.push({ name, x, z: zz, rot: /tent|stall|cart|bench|shrine|house|frame|tower|stone/.test(name) ? face + (r() - 0.5) * 0.5 : r() * Math.PI * 2, s: 1 }); block(x, zz, pr); break;
     }
   });
+  yield;
   // ---- set pieces for the theme, out in the wilds
   for (const [name, count] of Object.entries(L.set)) {
     const pr = PIECE_R[name] ?? 0.8;
@@ -952,6 +1017,7 @@ function dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub
       out.props.push({ name, x, z: zz, rot: r() * Math.PI * 2, s }); block(x, zz, pr * s); break;
     }
   }
+  yield;
   // ---- fence runs
   function fenceRun(name, start) {
     for (let k = 0; k < 20; k++) {
@@ -1013,6 +1079,8 @@ function freeIndex(zone) {
   for (const b of boxes) { const c = Math.abs(Math.cos(b.rot || 0)), s = Math.abs(Math.sin(b.rot || 0)); put(b, c * b.hw + s * b.hd, s * b.hw + c * b.hd); }
   return { n: zone.blockers.length + boxes.length, m, cell };
 }
+// Nothing but water in the way of (x, z)? (what stands in the water: a landing stage, a rock)
+const fieldFreeOfLand = (zone, x, z) => !zone.blockers.some(b => !b.low && Math.hypot(b.x - x, b.z - z) < b.r + 0.8) && !zone.boxes.some(b => !b.low && boxDistance(b, x, z) < 0.8);
 export function fieldFree(zone, x, z, rad = 0.4) {
   if (Math.abs(x) > zone.half - rad || Math.abs(z) > zone.half - rad) return false;
   let g = FREE.get(zone);

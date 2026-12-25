@@ -48,7 +48,7 @@ export function beyondYou(n, prof) {
 export function createChop(G, { say, stunned, finish }) {
   let c = null;                      // { hero, zone, x, z, taken, swing, at }
   const tell = (type, n, more) => G.fx.push({ type, id: n.id, tier: n.tier, x: n.x, z: n.z, ...more, t: G.time });
-  const free = h => h.alive && !h.casting && !G.fishing && !G.eating && !G.pvp?.active && !G.riding?.() && !stunned();
+  const free = h => h.alive && !h.casting && !G.fishing && !G.eating && !G.pvp?.active && !G.riding?.() && !G.rideState?.() && !h.swimming && !stunned();
   function stop(word = null) {
     const h = c?.hero, job = h?.chopping;
     if (!c) return false;

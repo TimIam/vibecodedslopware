@@ -36,6 +36,9 @@ import { loadLegends, legendModel } from './legend-models.js';
 import { isOut } from './cull.js';
 import { chopFrame, createChopAct } from './chop-act.js';
 import { buildAxe } from './tree-models.js';
+import * as Swim from './swim-pose.js';
+import { outfit, OUTFITS } from './townsfolk.js';
+import * as Jump from './jump.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
 
@@ -328,6 +331,26 @@ const ATTACKS = {
     strike(P) { arm(P, 'L', 84, -14, 76, 128); arm(P, 'R', -10, 20, 0, 70); add(P, 'chest', 18, 0, -14); add(P, 'head', 14); P[DZ] -= 0.26; add(P, 'thigh_L', -50); add(P, 'shin_L', 86); add(P, 'thigh_R', -50); add(P, 'shin_R', 86); add(P, 'foot_L', -30); add(P, 'foot_R', -30); },
     dur: 0.6, hold: 0.8,
   },
+  quickjab: {  // Express Jab: straight from the shoulder, gone before the clerk looks up
+    wind(P) { arm(P, 'L', 58, 14, 0, 128); arm(P, 'R', 40, 10, 0, 110); add(P, 'chest', 4, 0, 24); P[DZ] -= 0.04; },
+    strike(P) { arm(P, 'L', 92, -8, 10, 2); arm(P, 'R', 34, 8, 0, 120); add(P, 'chest', 10, 0, -30); add(P, 'head', -6, 0, 22); P[DY] -= 0.14; lunge(P, 'R', 24); },
+    dur: 0.3,
+  },
+  plantgoods: { // Reverse Shoplifting: low, the hand slides something in, the face looks elsewhere
+    wind(P) { arm(P, 'R', 14, 14, 0, 96); add(P, 'chest', 14, 0, 14); add(P, 'head', -4, 0, -30); P[DZ] -= 0.12; add(P, 'thigh_L', -30); add(P, 'shin_L', 52); add(P, 'thigh_R', -30); add(P, 'shin_R', 52); add(P, 'foot_L', -20); add(P, 'foot_R', -20); },
+    strike(P) { arm(P, 'R', 58, -10, 30, 14, -24); add(P, 'chest', 22, 0, -14); add(P, 'head', -12, 0, 44); P[DZ] -= 0.17; P[DY] -= 0.08; add(P, 'thigh_L', -40); add(P, 'shin_L', 70); add(P, 'thigh_R', -40); add(P, 'shin_R', 70); add(P, 'foot_L', -28); add(P, 'foot_R', -28); },
+    dur: 0.56, hold: 0.7,
+  },
+  browse: {    // Just Looking: hands behind the back, an innocent look one way and the other
+    wind(P) { arm(P, 'L', -28, 12, 0, 58); arm(P, 'R', -28, 12, 0, 58); add(P, 'chest', -6); add(P, 'head', -12, 0, 40); },
+    strike(P) { arm(P, 'L', -34, 10, 0, 66); arm(P, 'R', -34, 10, 0, 66); add(P, 'chest', -8, 0, -6); add(P, 'head', -14, 0, -44); P[DZ] += 0.02; },
+    dur: 0.8, hold: 0.8,
+  },
+  queuejump: { // Cut in Line: shoulder first through a gap that was not there
+    wind(P) { arm(P, 'L', 30, 6, 0, 96); arm(P, 'R', 20, 6, 0, 100); add(P, 'chest', 20, 0, 50); add(P, 'head', -10, 0, -44); P[DZ] -= 0.18; add(P, 'thigh_L', -46); add(P, 'shin_L', 60); add(P, 'thigh_R', -20); add(P, 'shin_R', 60); },
+    strike(P) { arm(P, 'L', 10, 16, 0, 60); arm(P, 'R', 10, 16, 0, 60); add(P, 'chest', 12, 0, -18); add(P, 'head', -6, 0, 12); P[DZ] -= 0.14; add(P, 'thigh_L', -30); add(P, 'shin_L', 56); add(P, 'thigh_R', -34); add(P, 'shin_R', 60); add(P, 'foot_L', -24); add(P, 'foot_R', -24); },
+    dur: 0.44, hold: 0.75,
+  },
   shoot: {     // draw and loose (the bow is in the left hand)
     wind(P) { arm(P, 'L', 86, 14, 0, 6); arm(P, 'R', 84, 6, 50, 126); add(P, 'chest', -2, 0, 40); add(P, 'spine', 0, 0, 14); add(P, 'head', 0, 0, -44); add(P, 'thigh_L', 0, 8); },
     strike(P) { arm(P, 'L', 88, 14, 0, 2); arm(P, 'R', 70, 40, 20, 150); add(P, 'chest', -6, 0, 50); add(P, 'spine', 0, 0, 14); add(P, 'head', -4, 0, -52); P[DY] += 0.03; },
@@ -434,6 +457,7 @@ const ABILITY = {
   lead_by_example: 'slam', write_up: 'stamp', chant_pep_talk: 'wave', pep_rally: 'scatter', chant_safety_first: 'ward', mandatory_meeting: 'objection',
   // shoplifter
   backstab: 'stab', five_finger_discount: 'snatch', sucker_punch: 'uppercut', expired_goods: 'toss', dodge_the_clerk: 'dodge', lost_in_the_crowd: 'vanish',
+  express_jab: 'quickjab', reverse_shoplifting: 'plantgoods', just_looking: 'browse', cut_in_line: 'queuejump',
   // stocker
   case_throw: 'heave', wet_floor: 'toss', back_stock: 'squeeze', crate_turret: 'plant', pallet_drop: 'slam', restock: 'scatter',
   // hexer
@@ -589,18 +613,20 @@ function styleSlot(uni, region, rarity) {
   if (L[2] != null) { _c.setHex(L[2]); a.set(_c.r, _c.g, _c.b, L[3]); } else a.set(1, 1, 1, 0);
   b.set(L[0], L[1], L[4], 0);
 }
-// Townsfolk: one model, many wardrobes. A few shared dye lots turn the hue of what is worn on the chest, legs and head
-// (cloth) and lighten, darken or grey the hair; who gets which follows from where they first stand, so the woman by the
-// well keeps her dress. [hue turn of the clothes (degrees), of the headgear, saturation, brightness; hair brightness, saturation]
-const DYES = [[0, 0, 1, 1, 1, 1], [-68, 170, 0.8, 0.9, 1.9, 1.1], [142, -140, 0.78, 0.95, 0.5, 0.8], [172, 40, 0.72, 1.05, 2.4, 0.1], [84, 100, 0.62, 0.8, 1.2, 1.5], [-30, -60, 0.45, 1.2, 0.75, 0.9]];
+// Townsfolk: one model, many wardrobes. An outfit (js/townsfolk.js) turns the hue of what is worn on the chest and legs
+// and of the headgear (cloth), and lightens, darkens or greys the hair. Walkers bring their own; somebody who stands
+// about gets one by where they stand (so the woman by the well keeps her dress), or the next that nobody like them wears.
+const CLOTHES = [[0, 1, 1], [-68, 0.8, 0.9], [142, 0.78, 0.95], [172, 0.72, 1.05], [84, 0.62, 0.8], [-30, 0.45, 1.2], [112, 0.85, 1.05], [-110, 0.7, 0.85], [40, 0.75, 0.7], [205, 0.9, 1.1], [20, 0.12, 1.25], [160, 0.3, 0.55]];      // [hue turn (degrees), saturation, brightness]
+const HATS = [[0, 1, 1], [170, 0.66, 0.86], [-140, 0.66, 0.86], [40, 0.66, 0.86], [100, 0.7, 0.9], [-60, 0.6, 1.05], [0, 0.1, 1.2], [200, 0.3, 0.6]];
+const HAIR = [[1, 1], [1.9, 1.1], [0.5, 0.8], [2.4, 0.1], [1.2, 1.5], [0.75, 0.9]];      // [brightness, saturation]
 const DYED = new Set(['customer_villager', 'customer_adventurer']), lots = new Map();
-function dyeLot(mat, i) {
-  const hair = /fur$/.test(mat.name);
-  if (!i || !(hair || /cloth$/.test(mat.name))) return mat;
-  const key = mat.uuid + i;
+function dyeLot(mat, n) {
+  const fur = /fur$/.test(mat.name), o = outfit(n), id = fur ? 'h' + o.hair : `c${o.clothes}.${o.hat}`;
+  if (id === 'h0' || id === 'c0.0' || !(fur || /cloth$/.test(mat.name))) return mat;
+  const key = mat.uuid + id;
   if (!lots.has(key)) {
-    const [w, hw, s, b, hb, hs] = DYES[i], uni = newUni();
-    REGIONS.forEach((r, k) => { if (hair) uni.b.value[k].set(hb, hs, 0, 0); else if (r === 'chest' || r === 'legs') uni.b.value[k].set(b, s, 0, w * D2R); else if (r === 'head') uni.b.value[k].set(0.86, 0.66, 0, hw * D2R); });
+    const uni = newUni(), set = (k, [h, s, b]) => uni.b.value[k].set(b, s, 0, h * D2R);
+    REGIONS.forEach((r, k) => { if (fur) uni.b.value[k].set(...HAIR[o.hair], 0, 0); else if (r === 'chest' || r === 'legs') set(k, CLOTHES[o.clothes]); else if (r === 'head') set(k, HATS[o.hat]); });
     lots.set(key, ownMat(mat, uni));
   }
   return lots.get(key);
@@ -625,6 +651,27 @@ const FIDGETS = {
   hero_bouncer: ['roll', 'heft'], hero_butcher: ['heft', 'roll'], hero_shift_lead: ['glance', 'heft'], hero_shoplifter: ['glance', 'glance', 'shrug'], hero_stocker: ['stretch', 'heft'],
   hero_hexer: ['study', 'roll'], hero_auditor: ['tick', 'tick', 'glance'], hero_mender: ['heft', 'stretch'], hero_greeter: ['wave', 'shrug'], hero_wrangler: ['study', 'stretch'],
   staff_guard: ['roll', 'glance'], staff_janitor: ['stretch'], customer_villager: ['shrug', 'wave'], customer_adventurer: ['stretch', 'roll'], customer_disguised: ['glance'],
+};
+// Emotes (js/commands.js): what a body does when its player types /wave, /dance ... f gets a copy of the pose and the
+// seconds it has run; free: with empty hands; hold: until it moves, else dur seconds. Moving, a blow, a cast or a fall ends one.
+const legsDown = (P, down, h) => { P[DZ] -= down * h; };
+const EMOTES = {
+  wave: { free: true, dur: 2.4, f(P, t) { const w = Math.sin(t * 11); arm(P, 'L', 158, 22 + 12 * w, 0, 26 + 22 * w); add(P, 'head', -4, -6); add(P, 'chest', -4, 4); } },
+  bow: { free: true, dur: 2.2, f(P, t) { const k = sstep(0.1, 0.7, t) * (1 - sstep(1.5, 2.1, t)); arm(P, 'L', 34, -6, 40, 84); add(P, 'hips', 16 * k); add(P, 'spine', 22 * k); add(P, 'chest', 24 * k); add(P, 'head', 14 * k); add(P, 'thigh_L', -16 * k); add(P, 'thigh_R', -16 * k); P[DY] += 0.1 * k; } },
+  salute: { free: true, dur: 2.2, f(P) { arm(P, 'L', 104, 44, 26, 136, -12); add(P, 'chest', -7); add(P, 'head', -3); leg(P, 'L', 0, 0, 0); leg(P, 'R', 0, 0, 0); } },
+  dance: { free: true, dur: 9, f(P, t, h) { const b = t * 7.4, s = Math.sin(b / 2), u = Math.abs(Math.sin(b / 2)); arm(P, 'L', 96 + 42 * s, 26, 0, 74 + 20 * s); arm(P, 'R', 96 - 42 * s, 26, 0, 74 - 20 * s); add(P, 'hips', 0, 9 * s, 20 * s); add(P, 'spine', 0, -8 * s, -12 * s); add(P, 'chest', 0, -6 * s, -14 * s); add(P, 'head', 6 * Math.cos(b), 8 * s);
+    const k = 14 + 14 * u; add(P, 'thigh_L', -k - 14 * Math.max(0, s), -5); add(P, 'shin_L', 2 * k + 22 * Math.max(0, s)); add(P, 'foot_L', -k); add(P, 'thigh_R', -k - 14 * Math.max(0, -s), 5); add(P, 'shin_R', 2 * k + 22 * Math.max(0, -s)); add(P, 'foot_R', -k); legsDown(P, 0.02 + 0.07 * u, h); P[DX] += 0.07 * s; } },
+  cheer: { free: true, dur: 2.6, f(P, t, h) { const j = Math.abs(Math.sin(t * 6)); arm(P, 'L', 164, 26, 0, 14 + 26 * j); arm(P, 'R', 164, 26, 0, 14 + 26 * j); add(P, 'chest', -9); add(P, 'head', -14); add(P, 'foot_L', 24 * j); add(P, 'foot_R', 24 * j); P[DZ] += 0.09 * j * h; } },
+  clap: { free: true, dur: 2.6, f(P, t) { const c = 0.5 + 0.5 * Math.sin(t * 17); arm(P, 'L', 58, -2 + 20 * c, 34, 62); arm(P, 'R', 58, -2 + 20 * c, 34, 62); add(P, 'head', -3, 0, 5 * Math.sin(t * 3)); } },
+  laugh: { free: true, dur: 2.8, f(P, t) { const j = Math.sin(t * 19); arm(P, 'L', 30, -4, 44, 92); arm(P, 'R', 30, -4, 44, 92); add(P, 'spine', -5 + 2 * j); add(P, 'chest', -10 + 4 * j); add(P, 'head', -16 + 4 * j); P[DZ] += 0.006 * j; } },
+  cry: { free: true, dur: 3.4, f(P, t) { const j = Math.sin(t * 9); arm(P, 'L', 92, -4, 40, 134); arm(P, 'R', 92, -4, 40, 134); add(P, 'spine', 10 + j); add(P, 'chest', 16 + 3 * j); add(P, 'head', 26 + 3 * j, 0, 6 * Math.sin(t * 2.4)); } },
+  point: { free: true, dur: 2.0, f(P) { arm(P, 'L', 90, 2, 0, 2); add(P, 'chest', 2, 0, -12); add(P, 'head', -3, 0, 10); } },
+  yes: { dur: 1.7, f(P, t) { add(P, 'head', 7 + 17 * Math.sin(t * 9)); add(P, 'neck', 5 * Math.sin(t * 9)); } },
+  no: { dur: 1.9, f(P, t) { add(P, 'head', 2, 0, 32 * Math.sin(t * 8.5)); add(P, 'chest', 0, 0, 4 * Math.sin(t * 8.5)); } },
+  shrug: { free: true, dur: 1.7, f(P, t) { const k = sstep(0, 0.25, t); arm(P, 'L', 22, 26, -46, 88, -40); arm(P, 'R', 22, 26, -46, 88, -40); add(P, 'chest', -4 * k); add(P, 'head', 4, 14 * k); P[DZ] += 0.012 * k; } },
+  flex: { free: true, dur: 3.0, f(P, t) { const p = 6 * Math.sin(t * 6); arm(P, 'L', 88, 82, 0, 116 + p); arm(P, 'R', 88, 82, 0, 116 + p); add(P, 'chest', -10, 0, 12 * Math.sin(t * 1.9)); add(P, 'head', -4, 0, 28 * Math.sin(t * 1.9)); leg(P, 'L', 4, 12, 6); leg(P, 'R', 4, 12, 6); } },
+  stretch: { free: true, dur: 3.0, f(P, t) { const k = Math.sin(Math.PI * Math.min(1, t / 3)); arm(P, 'L', 172, 12, 0, 20 * (1 - k)); arm(P, 'R', 172, 12, 0, 20 * (1 - k)); add(P, 'chest', -16 * k, 6 * Math.sin(t * 2)); add(P, 'head', -14 * k); add(P, 'foot_L', 14 * k); add(P, 'foot_R', 14 * k); P[DZ] += 0.03 * k; } },
+  sit: { free: true, hold: true, f(P, t, h) { leg(P, 'L', 128, 10, 104, 14); leg(P, 'R', 128, 10, 104, 14); arm(P, 'L', 58, 2, 14, 34); arm(P, 'R', 58, 2, 14, 34); add(P, 'hips', 6); add(P, 'spine', 12); add(P, 'chest', 10); add(P, 'head', -10); legsDown(P, 0.74, h); } },
 };
 // Standing: the weight goes over to one leg, the other knee gives; now and then a bit of business.
 function lifeIdle(c, P, dt, t, still, busy) {
@@ -734,6 +781,28 @@ function headTop(m) {
   return top;
 }
 
+// The sole under each foot bone: the toe end and the heel end of what is lowest there in the bind pose, in the foot
+// bone's own frame, so a jump can put the feet on the ground to the centimetre whatever boots a race wears.
+const soles = new Map();
+function soleOf(inst, bone) {
+  let mesh = null; inst.traverse(m => { if (m.isSkinnedMesh && m.skeleton.bones.includes(bone) && (!mesh || m.geometry.attributes.position.count > mesh.geometry.attributes.position.count)) mesh = m; });
+  if (!mesh) return [];
+  const key = mesh.geometry.uuid + bone.name; let out = soles.get(key); if (out) return out;
+  const pts = []; let low = 1e9;
+  inst.traverse(m => {
+    const at = m.isSkinnedMesh ? m.skeleton.bones.indexOf(bone) : -1; if (at < 0) return;
+    const { position: pos, skinIndex: si, skinWeight: sw } = m.geometry.attributes, inv = m.skeleton.boneInverses[at];
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0; if (si.getX(i) === at) w += sw.getX(i); if (si.getY(i) === at) w += sw.getY(i); if (si.getZ(i) === at) w += sw.getZ(i); if (si.getW(i) === at) w += sw.getW(i);
+      if (w < 0.6) continue;
+      _v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix); const y = _v.y, z = _v.z; low = Math.min(low, y); pts.push([y, z, _v.applyMatrix4(inv).clone()]);
+    }
+  });
+  let toe = null, heel = null;                                  // (the mesh looks along +z)
+  for (const p of pts) if (p[0] < low + 0.02) { if (!toe || p[1] > toe[1]) toe = p; if (!heel || p[1] < heel[1]) heel = p; }
+  soles.set(key, out = toe ? [toe[2], heel[2]] : []); return out;
+}
+
 // ---------------------------------------------------------------- a look for someone with no gear of their own
 // What a hero of that class would be wearing at a tier (0 common .. 4 legendary), as a look ({ slot: { base, rarity } }):
 // the class's signature weapons and every armour slot, most at the tier and a few a step below (by the seed) so it
@@ -774,7 +843,7 @@ export function npcRace(key, home, share = 0.72) {
 // ---------------------------------------------------------------- the controller
 const live = new Set();
 let ticking = false, lastTick = 0, sweep = 0, wired = false;
-const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XYZ'), _s = new THREE.Vector3();
+const _vs = new THREE.Vector3(), _qs = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XYZ'), _s = new THREE.Vector3();
 const HOLD_FRAME = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));   // kit mesh (y-up file) -> the fist's hold frame
 const LEGEND_HOLD = {
   leg_final_cut: { turn: -90 }, leg_override_key: { turn: -34 },
@@ -818,8 +887,10 @@ class Char {
     this.hit = 1; this.hitSide = 1; this.hitAmp = 1; this.lastHp = null; this.deadW = 0; this.deadT = 0; this.deadDir = Math.random() < 0.5 ? -1 : 1;
     this.guardW = 0; this.fightT = -1e9; this.carryW = 0; this.stealthW = 0; this.chopW = 0; this.stunW = 0; this.mezW = 0; this.explicit = 0; this.force = null;
     this.glow = []; this.kitGlow = []; this.parts = {}; this.unis = []; this.kitOn = {}; this.lookSig = null; this.glowSlots = [];
-    this.skF = 0; this.skB = 0; this.carried = null;
-    this.partVis = {}; this.skillOn = null; this.tops = {};
+    this.skF = 0; this.skB = 0; this.carried = null; this.em = null; this.emT = 0; this.emW = 0;
+    this.sw = null;                                                        // set while it is in the water (js/swim-pose.js)
+    this.partVis = {}; this.skillOn = null; this.tops = {}; this.outfit = null; this.undyed = new Map();
+    this.lift = 0; this.jump = { n: 0, t: 0, run: 0, v: 0, air: false, down: 0, high: 1, arms: null }; this.solePts = {};      // lift: metres off the ground right now
     const hero = !!this.cls;
     const uni = hero ? newUni() : null;
     if (uni) this.unis.push(uni);
@@ -893,6 +964,7 @@ class Char {
     const show = (p, on) => { this.partVis[p] = on; for (const m of this.parts[p] || []) m.visible = on; };
     const rar = s => equip ? (equip[s] ? equip[s].rarity || 'common' : 'empty') : 'common';
     if (this.skillOn) this.setSkillProp(null);
+    this.stowed = false;
     for (const r of REGIONS) if (r !== 'none' && r !== 'glow') styleSlot(uni, SLOT_REGION[r], rar(r));
     show('p_hat', !(equip && equip.head)); show('p_helm', !!(equip && equip.head)); show('p_shoulders', equip ? !!equip.shoulders || OWN_SHOULDERS.has(this.cls) : true);
     // weapons: the signature part, or a plain one from the kit in the hand / on the hip / on the back
@@ -973,6 +1045,17 @@ class Char {
   startAttack(s) { this.fightT = this.t; const a = ATTACKS[s] || ATTACKS[this.style.attack] || ATTACKS.punch; this.atk = 0; this.atkAlt ^= 1; this.atkStyle = a; this.atkDur = a.dur || 0.46; this.kick(0.5); }
   // A blow landed (not a DoT tick). side: -1 / 1 where it came from, amp: 1 normal, more for a crit.
   flinch(side, amp = 1) { this.fightT = this.t; if (this.hit > 0.4 || amp > this.hitAmp) { this.hit = 0; this.hitSide = side || (Math.random() < 0.5 ? -1 : 1); this.hitAmp = amp; this.kick(0.8 * amp); } }
+  /** /wave, /dance ...: false for one this body does not know. */
+  emote(name) { if (!Object.hasOwn(EMOTES, name)) return false; this.em = EMOTES[name]; this.emT = 0; this.emOn = true; return true; }
+  // empty hands for an emote: what is held is put away and comes back after (dress() shows it all again, update() then sees to it)
+  stow(on) {
+    this.stowed = on; if (!this.cls) return;
+    const gear = GEAR[this.cls] || {};
+    for (const [slot, part] of Object.entries(PART_OF)) if (gear[slot]?.hand) {
+      for (const m of this.parts[part] || []) m.visible = !on && !!this.partVis[part];
+      const k = this.kitOn[slot]; if (k) k.node.visible = !on;
+    }
+  }
   // give every spring a shove (a swing, a hit)
   kick(a) { for (const s of this.springs) { s.vx += (Math.random() - 0.3) * a * 3 * (s.k[7] ? -1 : 1); s.vy += (Math.random() - 0.5) * a * 3; } }
 
@@ -989,10 +1072,16 @@ class Char {
 
     const fly = this.parts.p_flyers;      // the greeter's flyers go away with the megaphone (js/fishing-view.js needs both hands)
     if (fly) { const horn = this.parts.p_prop_instrument?.[0], out = this.partVis.p_prop_instrument && horn && !horn.visible; for (const m of fly) m.visible = !out; }
-    if (DYED.has(this.name) && !this.dyed && t > this.seed + 0.12) {      // (once it stands where it belongs)
-      this.dyed = true;
-      const i = Math.abs(Math.round(g.position.x * 7) * 31 + Math.round(g.position.z * 7) * 17) % DYES.length;
-      this.inst.traverse(m => { if (m.isMesh) m.material = dyeLot(m.material, i); });
+    const own = g.userData.outfit;      // a walker's, given when it is taken out of the pool; else (once it stands where it belongs) by the place
+    if (own != null ? own !== this.outfit : DYED.has(this.name) && this.outfit == null && t > this.seed + 0.12) {
+      let n = own;
+      if (n == null) {
+        n = Math.abs(Math.round(g.position.x * 7) * 31 + Math.round(g.position.z * 7) * 17) % OUTFITS;
+        const worn = new Set(); for (const o of live) if (o !== this && o.name === this.name && o.g.userData.race === g.userData.race && o.outfit != null) worn.add(o.outfit % CLOTHES.length);
+        for (let i = 0; i < CLOTHES.length && worn.has(n % CLOTHES.length); i++) n = (n + 1) % OUTFITS;
+      }
+      this.outfit = n;
+      this.inst.traverse(m => { if (m.isMesh && m.name !== 'shadow') m.material = dyeLot(this.undyed.get(m) || (this.undyed.set(m, m.material), m.material), n); });
     }
 
     // ---- what it wears (a hero only; the equip map is edited in place, so compare what is in it)
@@ -1020,15 +1109,19 @@ class Char {
     if (this.lastYaw != null) { let dy = g.rotation.y - this.lastYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); yawV = dy / dt; }
     this.lastYaw = g.rotation.y;
     if (f && f.speed != null) { sp = f.speed; vf = f.speed; vs = 0; }
+    const ride = g.userData.ride || null; if (ride) { sp = vf = vs = 0; this.walk = this.run = 0; }      // in a saddle (js/ui-travel.js): the horse does the walking
     this.speed += (sp - this.speed) * Math.min(1, dt * 12);
     this.vF += (vf - this.vF) * Math.min(1, dt * 10); this.vS += (vs - this.vS) * Math.min(1, dt * 10); this.yawV += (yawV - this.yawV) * Math.min(1, dt * 10);
     const dead = f?.dead ?? (e ? !!e.dead : g.rotation.z > 0.02);
+    const sw = Swim.feel(this, dt, f?.swim || g.userData.swim, dead), dry = sw ? 1 - sw.W : 1;      // in the water no foot walks
     const skid = this.skidW = (this.skidW || 0) + ((dead ? 0 : e?.skid || 0) - (this.skidW || 0)) * Math.min(1, dt * 12);     // sliding on ice (js/hazards.js): the feet stop walking
-    const walk = this.walk += ((dead ? 0 : sstep(0.25, 1.4, this.speed) * (1 - 0.88 * skid)) - this.walk) * Math.min(1, dt * 10);
-    const run = this.run += ((dead ? 0 : sstep(2.6, 5.6, this.speed)) - this.run) * Math.min(1, dt * 8);
+    const walk = this.walk += ((dead ? 0 : sstep(0.25, 1.4, this.speed) * (1 - 0.88 * skid) * (sw?.on ? 0 : 1)) - this.walk) * Math.min(1, dt * 10);
+    const run = this.run += ((dead || sw?.on ? 0 : sstep(2.6, 5.6, this.speed)) - this.run) * Math.min(1, dt * 8);
     const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88);
     this.phase += this.speed * dt / stride * Math.PI * 2;
     if (f && f.phase != null) this.phase = f.phase;
+    this.stand = g.userData.stand || 0;                       // up on a rock (js/perch.js): metres, part of lift
+    const hop = this.hopping(f && f.hop !== undefined ? f.hop : g.userData.hop, dt, dead);      // in a jump the stride goes to its next footfall and waits there
     const ph = this.phase;
 
     // ---- state from the fighter
@@ -1070,7 +1163,7 @@ class Char {
     if (st.hunch) { add(P, 'chest', st.hunch); add(P, 'head', -st.hunch * 0.6); }
 
     // ---- idle: breathing, weight shifts, a wandering look
-    const still = 1 - walk;
+    const still = (1 - walk) * dry;
     const br = Math.sin(t * 1.7);
     add(P, 'chest', br * 1.6 * still - 1); add(P, 'spine', br * 0.8 * still);
     add(P, 'upperarm_L', 0, -br * 1.2 * still); add(P, 'upperarm_R', 0, br * 1.2 * still);
@@ -1081,7 +1174,7 @@ class Char {
     const look = Math.sin(t * 0.37 + this.seed * 3) * Math.sin(t * 0.21 + this.seed);
     add(P, 'head', Math.sin(t * 0.9) * 1.5, 0, look * (st.idle === 'look' ? 38 : 16) * still); add(P, 'neck', 0, 0, look * 6 * still);
     this.idle(P, t, still, e);
-    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW) * (1 - this.guardW), casting || this.atk < 1 || this.carried || g.userData.sv);
+    lifeIdle(this, P, f?.speed != null || f?.atk != null ? 0 : dt, f && !f.life ? 0 : t, still * (1 - this.deadW) * (1 - this.guardW), casting || this.atk < 1 || this.carried || g.userData.sv || this.em || hop);
     lifeMove(this, P, dt, walk, run, ph);
 
     // ---- walk / run
@@ -1116,7 +1209,7 @@ class Char {
 
     // ---- stealth / a sneaky class posture
     const gw = guard ? this.guardW * (1 - this.stealthW) * (1 - this.carryW) * (1 - skid) : 0, planted = gw * still;
-    const cr = Math.max(this.stealthW, (st.crouch || 0) * (1 - 0.5 * run) * (1 - planted), gw * walk * 0.42 * guard?.deep * (1 - 0.35 * run) || 0);
+    const cr = Math.max(this.stealthW, (st.crouch || 0) * (1 - 0.5 * run) * (1 - planted), gw * walk * 0.42 * guard?.deep * (1 - 0.35 * run) || 0) * dry;
     if (cr > 0.01) {
       add(P, 'thigh_L', -34 * cr); add(P, 'thigh_R', -34 * cr); add(P, 'shin_L', 62 * cr); add(P, 'shin_R', 62 * cr);
       add(P, 'foot_L', -28 * cr); add(P, 'foot_R', -28 * cr);
@@ -1132,6 +1225,27 @@ class Char {
       add(P, 'spine', 6 * lean, 0, -turn * 0.35); add(P, 'chest', (7 + bob * 0.9) * lean, 0, -turn * 0.65);
       add(P, 'neck', -3 * lean, 0, turn * 0.35); add(P, 'head', -8 * lean, 0, turn * 0.6);
       this.pose(P, S => { guard.arms(S); add(S, 'forearm_L', bob * 2.5); add(S, 'forearm_R', bob * -2.5); }, t, gw * (1 - 0.45 * run));
+    }
+
+    // ---- an emote (/wave, /sit)
+    if (this.em) {
+      this.emT += dt;
+      if (walk > 0.3 || this.atk < 1 || casting || dead || stun || mez || this.hit < 1 || (!this.em.hold && this.emT > this.em.dur - 0.25)) this.emOn = false;
+      this.emW += ((this.emOn ? 1 : 0) - this.emW) * Math.min(1, dt * (walk > 0.3 ? 16 : 9));
+      if (this.stowed !== (this.emOn && !!this.em.free)) this.stow(!this.stowed);
+      if (!this.emOn && this.emW < 0.02) { this.em = null; this.emW = 0; }
+      else { const h = this.legLen / 0.88, f = this.em.f; this.pose(P, (S, tt) => { if (this.stowed) { const q = HOLD.free; arm(S, 'L', ...q); arm(S, 'R', ...q); } f(S, tt, h); }, this.emT, this.emW); }
+    }
+
+    // ---- on a horse: astride, the reins in both hands, giving with its back; short legs go out wider
+    if (ride || this.riding) {
+      if (!!ride !== this.riding) { this.riding = !!ride; this.stow(!!ride); }
+      if (ride) this.pose(P, S => {
+        const give = (ride.y - ride.rest) * 60, k = clamp(this.legLen / 0.88, 0.5, 1.1), out = 40 + (1 - k) * 34;
+        leg(S, 'L', 66 + give, out, 74 + give, -14); leg(S, 'R', 66 + give, out, 74 + give, -14);
+        arm(S, 'L', 40 - give, 4, 26, 58, 12); arm(S, 'R', 40 - give, 4, 26, 58, 12);
+        add(S, 'hips', ride.pitch * 40); add(S, 'spine', 5 + ride.go * 7 - ride.pitch * 25); add(S, 'chest', 3 + ride.go * 5); add(S, 'head', -4 - ride.go * 8);
+      }, t, 1);
     }
 
     // ---- channelled cast
@@ -1182,6 +1296,9 @@ class Char {
       add(S, 'chest', 20 + Math.sin(tt * 1.4) * 3); add(S, 'spine', 8); set(S, 'head', 34 + Math.sin(tt * 1.4) * 4, 8, 0); S[DZ] -= 0.02;
     }, t, this.mezW);
 
+    // ---- a jump goes over all of it: the legs are its own, the arms only as far as a blow or a cast leaves them
+    if (hop) this.jumpPose(P, hop, (1 - loose) * (1 - 0.8 * this.castW) * (1 - this.carryW) * (1 - Math.max(this.stunW, this.mezW)));
+    if (sw) Swim.body(this, P);
     // ---- death: knees go, then the whole body tips over and settles
     if (this.deadW > 0.001) {
       const T = this.deadT, dir = this.deadDir, H = this.legLen;
@@ -1204,6 +1321,7 @@ class Char {
           leg(S, 'L', buckle - 4 * settle, 8, buckle * 1.5 + 8 * settle, 30 * settle); leg(S, 'R', buckle * 0.5, 12, buckle + 26 * settle, 40 * settle);
         }
       }, T, this.deadW);
+      if (sw) Swim.dead(this, P);
     }
 
     // ---- write the bones
@@ -1215,7 +1333,7 @@ class Char {
     }
     if (P[SPIN]) Q[0].premultiply(_q.setFromAxisAngle(_v2.set(0, 0, 1), P[SPIN] * D2R));     // a whole-body turn (spin attacks)
     // held things keep their attitude: aim the hand in the character's frame, not the forearm's
-    const slack = (1 - loose) * (1 - this.deadW) * (1 - this.carryW) * (1 - 0.55 * this.castW) * (1 - 0.6 * Math.max(this.stunW, this.mezW)) * (1 - this.chopW);
+    const slack = (1 - loose) * (1 - this.deadW) * (1 - this.carryW) * (1 - 0.55 * this.castW) * (1 - 0.6 * Math.max(this.stunW, this.mezW)) * (this.stowed ? 0 : 1) * (1 - this.chopW);
     for (let k = 0; k < 2; k++) {
       const side = k ? 'R' : 'L', lk = LOCK[st[side]];
       if (!lk || slack < 0.01) continue;
@@ -1225,21 +1343,89 @@ class Char {
       _qt.setFromEuler(_e); _e.order = 'XYZ';
       Q[ua + 2].slerp(_qp.invert().multiply(_qt), lk[3] * slack);
     }
+    if (sw) Swim.arms(this, Q);
     for (let i = 0; i < bones.length; i++) if (bones[i]) bones[i].quaternion.copy(rest[i]).multiply(Q[i]);
+    if (sw) Swim.stow(this);
     this.hips.position.set(this.hipRest.x + P[DX], this.hipRest.y + P[DY], this.hipRest.z + P[DZ]);
     if (this.chopW > 0) this.chopAct.hands(this.chopK, sstep(0, 1, this.chopW), buildAxe); else if (this.chopAct) this.chopAct.off();
     this.secondary(dt, P, t, walk, run, ph);
     // the game bobs / tips the whole group for models with no animation: undo that, we animate it ourselves
     const holder = this.inst.parent;
-    this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1);
+    if (ride) this.lift = (ride.y / sc + 0.07 * this.h - this.hipRest.z) * (holder?.scale.y || 1) * sc;      // the saddle carries him: metres, like a jump
+    this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1) + this.lift / ((holder?.scale.y || 1) * sc);
     this.inst.rotation.z = -g.rotation.z;
-    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035, -P[DY]); this.blob.scale.set(1 + 0.25 * lie, 1 + 0.7 * lie, 1); this.blob.material.opacity = 0.75 * (1 - 0.6 * this.stealthW); }
+    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035 + this.stand / ((holder?.scale.y || 1) * sc), -P[DY]); const up = Math.min(1, this.lift - this.stand); this.blob.scale.set(1 + 0.25 * lie - 0.36 * up, 1 + 0.7 * lie - 0.36 * up, 1); this.blob.material.opacity = ride ? 0 : 0.75 * (1 - 0.6 * this.stealthW) * (1 - 0.5 * up) * (sw ? dry * (1 - Math.min(1, sw.wet * 2)) : 1); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
     for (const m of this.kitGlow) m.emissiveIntensity = gi;
     if (this.legends?.length) for (const l of this.legends) l.animate(t, walk, this.atk, this.castW);
     if (this.carried) this.holdCarried();
+  }
+
+  // ---- jumping (js/jump.js has the curves). hop: { n, t, high } from main.js, or null
+  hopping(hop, dt, dead) {
+    const J = this.jump, was = J.air; J.v = 0;
+    if (!hop || !hop.n) { this.lift = this.stand; J.n = 0; J.air = false; return null; }
+    if (J.n !== hop.n) {
+      const again = J.n && J.t > Jump.DOWN;                       // straight off the last landing: from however low that had him, arms and all
+      J.old = again ? J.arms : null; J.from = again ? J.down : 0; J.n = hop.n; J.run = this.walk; J.p0 = this.phase; J.p1 = Jump.nextContact(this.phase); this.kick(0.35);
+    }
+    J.t = hop.t; J.high = hop.high ?? 1; J.air = Jump.inAir(hop.t);
+    J.run += (this.walk - J.run) * Math.min(1, dt * 5);
+    if (hop.t < Jump.DOWN) this.phase = Jump.strideAt(hop.t, J.p0, J.p1); else if (was) this.phase = J.p1;
+    J.lead = Math.sin(J.p1) > 0 ? 'L' : 'R';
+    this.lift = this.stand + Jump.height(hop.t, J.high); J.v = Jump.rising(hop.t, J.high);
+    if (was && !J.air && !dead) for (const s of this.springs) s.vx -= 2.2 * (s.k[7] ? -1 : 1);      // what hung in the air drops
+    return hop;
+  }
+  jumpPose(P, hop, free) {
+    const J = this.jump, S = Jump.pose(hop.t, J.run, J.from, J.high), size = this.legLen / 0.88, alive = 1 - this.deadW, lead = J.lead, rear = lead === 'L' ? 'R' : 'L';
+    const low = this.sole(P), st = this.style;
+    // the legs: the jump's own in the air, and on the ground the stance (or the stride) with the knees given
+    const lean = Math.min(20, S.down * 105);
+    for (const [side, [fwd, knee, toes]] of [[lead, S.lead], [rear, S.rear]]) {
+      const T = IDX['thigh_' + side], K = IDX['shin_' + side], F = IDX['foot_' + side], h = P[IDX.hips];
+      P[T] += (-fwd - h * 0.6 - P[T]) * S.legs; P[K] += (knee - P[K]) * S.legs; P[F] += (fwd - knee + toes - P[F]) * S.legs;
+      P[T] -= lean; P[F] += S.toes;
+    }
+    add(P, 'hips', lean); add(P, 'spine', S.lean * 0.4); add(P, 'chest', S.lean * 0.6 + lean * 0.5); add(P, 'neck', -(S.lean + lean) * 0.4); add(P, 'head', -(S.lean + lean * 1.5) * 0.5);
+    // the arms: free ones swing wide, held things go along a little
+    const arms = J.arms = { L: lead === 'L' ? S.back : S.fwd, R: lead === 'L' ? S.fwd : S.back }, fade = J.old ? 1 - sstep(0, 0.1, hop.t) : 0;
+    for (const side of ['L', 'R']) {
+      const s = side === 'L' ? -1 : 1, hold = HOLD[st[side]] || HOLD.free, w = free * (0.34 + 0.66 * hold[5]);
+      if (fade) arms[side] = arms[side].map((v, i) => v + ((J.old[side]?.[i] ?? v) - v) * fade);
+      const [fwd, out, elbow] = arms[side];
+      add(P, 'upperarm_' + side, -fwd * w, out * w * s); add(P, 'forearm_' + side, -elbow * w * (0.4 + 0.6 * hold[5]));
+    }
+    // the hips: on the ground just so high that the lower sole stays where it was; in the air they fly, and the feet follow
+    // (a stride may dip a boot into the grass: not where he comes down)
+    const due = low + (Math.max(low, 0) - low) * sstep(Jump.DOWN * 0.4, Jump.DOWN * 0.7, hop.t) * (1 - sstep(Jump.DOWN + 0.1, Jump.END, hop.t));
+    // the knees give just as far as lets him down by S.down, however bent the stance has them already
+    const up = this.sole(P), give = S.down * size; let a = 0, step = 0;
+    for (let i = 0; give > 0.001 && i < 7; i++) {
+      const more = a - step; for (const s of ['L', 'R']) { P[IDX['thigh_' + s]] -= more; P[IDX['shin_' + s]] += 2 * more; P[IDX['foot_' + s]] -= more; } step = a;
+      const got = this.sole(P) - up; if (i && Math.abs(got - give) < 0.002) break;
+      if (!i) { J.lo = 0; J.hi = 62; } else if (got < give) J.lo = a; else J.hi = a;
+      a = i ? (J.lo + J.hi) / 2 : Math.min(60, Math.acos(clamp(1 - give / (0.76 * size), 0, 1)) / D2R);
+    }
+    const drop = due - this.sole(P); J.down = S.down;
+    P[DZ] += (drop * S.grip + 0.02 * size * (1 - S.grip)) * alive;
+  }
+  // how high the lower of the two soles would be with this pose (metres, bone axes)
+  sole(P) {
+    let low = 1e9;
+    for (const side of ['L', 'R']) {
+      const foot = this.bones[IDX['foot_' + side] / 3], pts = this.solePts[side] ||= foot ? soleOf(this.inst, foot) : [];
+      _qs.identity(); _vs.set(this.hipRest.x + P[DX], this.hipRest.y + P[DY], this.hipRest.z + P[DZ]);
+      for (const n of ['hips', 'thigh_' + side, 'shin_' + side, 'foot_' + side]) {
+        const j = IDX[n], b = this.bones[j / 3]; if (!b) return 0;
+        if (n !== 'hips') _vs.add(_v2.copy(b.position).applyQuaternion(_qs));
+        _e.set(P[j] * D2R, P[j + 1] * D2R, P[j + 2] * D2R); _qs.multiply(this.rest[j / 3]).multiply(_q.setFromEuler(_e));
+      }
+      for (const p of pts) low = Math.min(low, _vs.z + _v2.copy(p).applyQuaternion(_qs).z);
+    }
+    return low < 1e8 ? low : 0;
   }
 
   // ---- everything that is not the skeleton proper: the skirt pair, spring bones, wings, the wind-up key
@@ -1257,9 +1443,9 @@ class Char {
         F = Math.max(F, a, ank * 0.55); B = Math.min(B, a, ank * 0.5);
       }
       // (the cloth gives way: it follows about two thirds of the leg, so a long stride shows a boot rather than a bell)
-      const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive;
-      this.skF += (clamp(F * this.skK - hang - drag * 0.4 + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
-      this.skB += (clamp(B * 0.6 - hang - drag - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
+      const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive, puff = clamp(-this.jump.v * 2.6, -4, 13) * alive;      // (a skirt fills as he comes down)
+      this.skF += (clamp(F * this.skK - hang - drag * 0.4 + puff + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
+      this.skB += (clamp(B * 0.6 - hang - drag - puff - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
       const roll = -P[IDX.hips + 1] * 0.6 * D2R;
       _e.set(-this.skF * D2R, roll, 0); this.skirtF.quaternion.setFromEuler(_e);
       _e.set(-this.skB * D2R, roll, 0); this.skirtB.quaternion.setFromEuler(_e);
@@ -1267,13 +1453,13 @@ class Char {
     // springs
     if (this.springs.length) {
       const h = Math.min(dt, 0.034), n = dt > 0.034 ? 2 : 1;
-      const bounce = Math.cos(ph * 2) * walk;
+      const bounce = Math.cos(ph * 2) * walk, vF = this.vF + clamp(-this.jump.v * 1.1, -3, 6);      // coming down, hair and capes stream up behind as they do at a run
       for (const s of this.springs) {
         const k = s.k;
         let tiltX = 0, tiltY = 0;
         for (const i of s.chain) { tiltX += P[i * 3]; tiltY += P[i * 3 + 1]; }
         const up = k[7] ? -1 : 1, dr = k[2] * (1 + 0.35 * s.depth);
-        const tx = clamp((-k[3] * tiltX * D2R * (s.depth ? 0.25 : 1) + up * dr * this.vF) * alive + (k[8] * bounce + k[9] * Math.sin(t * 1.3 + s.seed)) * D2R, k[4] * D2R, k[5] * D2R);
+        const tx = clamp((-k[3] * tiltX * D2R * (s.depth ? 0.25 : 1) + up * dr * vF) * alive + (k[8] * bounce + k[9] * Math.sin(t * 1.3 + s.seed)) * D2R, k[4] * D2R, k[5] * D2R);
         const ty = clamp((-k[3] * tiltY * D2R * (s.depth ? 0.25 : 1) + up * dr * this.vS - up * this.yawV * 0.05) * alive + k[9] * Math.sin(t * 0.9 + s.seed * 2) * D2R, -k[6] * D2R, k[6] * D2R);
         for (let i = 0; i < n; i++) {
           s.vx += (k[0] * (tx - s.x) - k[1] * s.vx) * h; s.x += s.vx * h;
@@ -1286,7 +1472,7 @@ class Char {
     }
     // glimmerfae wings: a slow fan at rest, a blur when it moves or acts
     if (this.wings.length) {
-      const act = Math.max(walk, this.castW, this.atk < 1 ? 1 : 0) * alive;
+      const act = Math.max(walk, this.castW, this.atk < 1 || this.lift > this.stand ? 1 : 0) * alive;
       const a = (Math.sin(t * 2.6) * 9 * (1 - act) + Math.sin(t * 34) * 20 * act + 8 - 30 * this.deadW) * D2R;
       for (const w of this.wings) { _e.set(0.1 * act, 0, w.name === 'wing_L' ? a : -a); w.quaternion.setFromEuler(_e); }
     }
@@ -1396,7 +1582,7 @@ export function events(fx, objOf) {
   while (i > 0 && fx[i - 1].t > seenT) i--;
   for (; i < fx.length; i++) {
     const ev = fx[i];
-    if (ev.type === 'use') objOf(ev.id)?.userData.char?.onUse(ev.ability);
+    if (ev.type === 'use') objOf(ev.id)?.userData.char?.onUse(ev.look || ev.ability);
     else if (ev.type === 'cast') objOf(ev.id)?.userData.char?.onCast(ev.ability);
     else if (ev.type === 'dmg' && ev.direct !== false && ev.amount > 0) {
       const o = objOf(ev.id), c = o?.userData.char;

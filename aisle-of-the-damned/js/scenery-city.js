@@ -14,6 +14,8 @@
 import * as THREE from 'three';
 import { hashStr, rng } from './rng.js';
 import { clashes, floorPlan } from './clearance.js';
+import { wallsFor } from './solids.js';
+import { SOLID } from './solid-data.js';
 import { batcher, loadParts, partMaterial, propParts } from './scenery-kit.js';
 import { uTime, lightPools, poolMaterial } from './scenery-scatter.js';
 import { fountainWater } from './scenery-fountain.js';
@@ -92,6 +94,7 @@ export function houseGlow(mesh) {
 }
 
 // 'soft' (software GL): the walls, the monuments, the pitches and the signs, without the planting and the clutter.
+const SOFT = /^(bush|fern|flowers|grass|reeds|mushrooms|glowshrooms|coral|wheat|bones|pebbles|rail|traffic_cone|chicken|cow|crab|gull|sheep|snail|ox|spore_pod|bedroll|tidepool|snow_drift)/;      // nobody is stopped by these
 let soft = false;
 export function cityQuality(q) { soft = q === 'soft'; }
 const EXTRA = /^cty_street\/(cat|baskets|crates|barrels|sacks|bench|planter|bed|trolley|drain|hatch|laundry|lights)/;
@@ -118,6 +121,8 @@ function place(group, parts, items, cast) {
 
 // what the dressing of this city takes up on the ground, for whoever walks about in it; null until it is all there
 export const cityFloor = city => (cur?.city === city ? cur.floor || null : null);
+// the same for the hero, his company and the monsters: trees, lamps, benches, crates ... as walls (js/solids.js)
+export const cityWalls = city => (cur?.city === city ? cur.walls || null : null);
 
 // who: everybody who stands in this city (js/clearance.js standing): furniture and plants that would stand in one are left out
 export function dressCity(city, { zone, y = () => 0, people = [], lots = null, who = null }) {
@@ -298,13 +303,13 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null, w
     if (!alive()) return;
     const parts = new Map(list), out = batcher(group), [bx, bz] = trade ? city.half : [city.r + 4, city.r + 4], floor = floorPlan([-bx, -bz, bx, bz]);
     const elements = it => M.compose(P.set(it.x, it.y || 0, it.z), Q.setFromEuler(E.set(it.tilt || 0, it.rot || 0, it.roll || 0, 'YXZ')), Sc.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1)).elements;
-    const laid = [], lay = (model, it, cast) => { if (model) laid.push([model, it]); return out.add(model, it, cast); };
+    const laid = [], walls = [], lay = (model, it, cast, name) => { if (model) { laid.push([model, it]); if (SOLID[name] && !SOFT.test(name) && !it.tilt && !it.roll) walls.push(...wallsFor(name, it.x, it.z, it.rot || 0, it.sx ?? 1)); } return out.add(model, it, cast); };
     const inSomeone = (model, it) => !!model && clashes(who, model.map(p => p.geometry), elements(it), y(it.x, it.z));
     // a lamp is needed where it is: it steps aside instead
     const aside = (m, it) => { for (const d of [0.7, 1.1, 1.5]) for (let k = 0; k < 8; k++) { const x = it.x + Math.cos(k * Math.PI / 4) * d, z = it.z + Math.sin(k * Math.PI / 4) * d, to = { ...it, x, z, y: y(x, z) }; if (!inBuilding(x, z, 0.3) && !inSomeone(m, to)) return to; } return it; };
     const stays = /^(mon_|fountain|mast_|wall|tower|gate|wicket|post|gantry)/;                 // the town itself; market.js keeps off it
-    for (const [k, items] of kit) { const [file, name] = k.split('/'), m = parts.get(file).get(name); for (const it of items) if (!k.startsWith(S) || stays.test(name) || !inSomeone(m, it)) lay(m, it, !low.test(name)); }
-    for (const [name, items] of plants) for (const { s = 1, ...o } of items) { let it = { ...o, sx: s, sy: s, sz: s }; const m = props.get(name), hit = inSomeone(m, it); if (hit && name === L.lamp) it = aside(m, it); if (!hit || name === L.lamp) lay(m, it, !SMALL.test(name)); }
+    for (const [k, items] of kit) { const [file, name] = k.split('/'), m = parts.get(file).get(name); for (const it of items) if (!k.startsWith(S) || stays.test(name) || !inSomeone(m, it)) lay(m, it, !low.test(name), 'cty_' + name); }
+    for (const [name, items] of plants) for (const { s = 1, ...o } of items) { let it = { ...o, sx: s, sy: s, sz: s }; const m = props.get(name), hit = inSomeone(m, it); if (hit && name === L.lamp) it = aside(m, it); if (!hit || name === L.lamp) lay(m, it, !SMALL.test(name), name); }
     // a shop's sign stands clear of whoever works at its door: along the front until it does, and the goods there make room
     for (const l of lotItems) if (l.sale) {
       const { x, z, rot } = l.it, m = parts.get(S).get(l.name), at = d => ({ ...l.it, x: x - d * Math.cos(rot), z: z + d * Math.sin(rot) });
@@ -312,7 +317,7 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null, w
       l.it = at(d); for (const o of lotItems) if (o.id === l.id && !o.sale && Math.hypot(o.it.x - l.it.x, o.it.z - l.it.z) < 1.1) o.gone = true;
     }
     me.lots = lotItems.filter(l => !l.gone).filter(l => l.sale || !inSomeone(parts.get(S).get(l.name), l.it)).map(l => ({ ...l, on: true, part: lay(parts.get(S).get(l.name), l.it, !low.test(l.name)) }));
-    out.build(); me.batch = out; me.next = 0;
+    me.walls = walls; out.build(); me.batch = out; me.next = 0;
     // the floor plan of it all (cityFloor), a few milliseconds at a time: Brindlemarket has 35,000 things
     const survey = i => {
       if (!alive()) return;

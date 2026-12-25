@@ -54,8 +54,8 @@ window.SLOPWARE = {
   },
   "kerch-bridge": {
    "visits": 0,
-   "prompts": 4,
-   "tokens": 1537744,
+   "prompts": 6,
+   "tokens": 2054922,
    "sharedWith": null,
    "versions": [
     {
@@ -69,8 +69,8 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-24T08:00:15-07:00",
      "note": "pictures open beside each visible finding, and a date menu shows the record day by day",
-     "prompts": 2,
-     "tokens": 394044
+     "prompts": 4,
+     "tokens": 911222
     }
    ]
   },
@@ -84,6 +84,21 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-23T18:33:45-07:00",
      "note": "leftover videos to reuse in other games"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-25T10:59:29-07:00",
+     "note": "twelve Christmas songs, categories and a music player"
+    },
+    {
+     "n": 3,
+     "date": "2026-12-25T11:02:48-07:00",
+     "note": "Version history and share tags for The Slop Files"
+    },
+    {
+     "n": 4,
+     "date": "2026-12-25T11:30:28-07:00",
+     "note": "The Boss of Camelot, an anime of Mark Twain's Connecticut Yankee"
     }
    ]
   },
@@ -119,7 +134,7 @@ window.SLOPWARE = {
   "wrath-of-the-turtle": {
    "visits": 0,
    "prompts": 4,
-   "tokens": 1167964,
+   "tokens": 1176210,
    "sharedWith": null,
    "versions": [
     {
@@ -134,22 +149,29 @@ window.SLOPWARE = {
      "date": "2026-12-24T08:22:05-07:00",
      "note": "twelve turtles to play as, and a hitbox debug mode",
      "prompts": 3,
-     "tokens": 467382
+     "tokens": 475628
     }
    ]
   },
   "banhammer": {
    "visits": 0,
-   "prompts": 5,
-   "tokens": 667146,
+   "prompts": 6,
+   "tokens": 791252,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-23T07:43:18-07:00",
      "note": "catch the cheaters on a voxel server without banning the lucky",
-     "prompts": 5,
-     "tokens": 667146
+     "prompts": 4,
+     "tokens": 434927
+    },
+    {
+     "n": 2,
+     "date": "2026-12-24T08:39:32-07:00",
+     "note": "look inside any player's inventory and gear",
+     "prompts": 2,
+     "tokens": 356325
     }
    ]
   },
@@ -419,9 +441,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 601,
-     "date": "2026-12-24T06:13:51-07:00",
-     "note": "click the quest arrow to run until the objective is in sight"
+     "n": 654,
+     "date": "2026-12-25T11:22:58-07:00",
+     "note": "Close the back of the crab's and the suitcase's eyes, so a blink shows no white behind"
     }
    ]
   },

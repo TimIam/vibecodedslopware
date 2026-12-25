@@ -1,7 +1,14 @@
 # Kerch Bridge inspection: the daily update
 
-A scheduled task (`kerch-bridge-daily`) runs this once a day so that https://vibecodedslopware.com/kerch-bridge/ stays
+A scheduled task (`kerch-bridge-daily`) runs this four times a day (03:10, 09:10, 15:10, 21:10 Denver time) so that https://vibecodedslopware.com/kerch-bridge/ stays
 current. It changes only `kerch-bridge/js/data.js`, and `kerch-bridge/js/members.js` when a shape has to change.
+
+## Several runs a day
+- All runs on one date share that date's entry. The first one adds it to `DAYS`; later ones add to it, and +N grows.
+- **A later run that finds nothing new changes nothing:** no commit, no push, no deploy. Say so and stop.
+- Start from what is already recorded, including earlier today (`git log origin/main -5 --stat -- kerch-bridge`), so nothing is
+  counted twice. If today's `rev` or `STATUS_LOG` line needs changing, edit today's one instead of adding a second.
+- The commit's `+<n>` is the date's total so far, as the menu shows it.
 
 ## Rules
 - **Scope:** document damage and repairs that are already public, how sure anyone is, and who says so. Never add
@@ -19,7 +26,7 @@ current. It changes only `kerch-bridge/js/data.js`, and `kerch-bridge/js/members
 - Plain, short English. No drama, no taking sides, names of people only when they hold a public office and are the source.
 
 ## Where to look
-From the last day in `DAYS` to now: https://t.me/s/absolutely_reliable, https://t.me/s/kiber_boroshno,
+From a day before the last daily commit to now (things get posted late): https://t.me/s/absolutely_reliable, https://t.me/s/kiber_boroshno,
 https://t.me/s/Crimeanwind (read back with `?before=<id>`, and search with `?q=мост`), then web searches in English,
 Ukrainian and Russian for new satellite images, damage, repairs and train or ship traffic (TWZ, Militarnyi, Krym.Realii,
 Euromaidan Press, Maritime Executive, AP, Reuters, UNN). View the pictures before describing them.
@@ -50,6 +57,8 @@ The site is deployed by hand and other sessions have unreleased work on `main`, 
    ancestor of `origin/main`, do not deploy: push to `main` as below and report it.
 2. Make the edit on top of that live commit. If `git diff <live> origin/main -- kerch-bridge tools/kerch-check.mjs` is not
    empty, someone has unreleased changes to this app: do not deploy, push to `main` and report it.
+   Exception: if every commit in that difference is a `Kerch Bridge daily record` one, an earlier run failed to deploy.
+   Cherry-pick those onto the live commit first, then carry on, and deploy even if this run found nothing new.
 3. Commit with the subject `Kerch Bridge daily record, <date>: +<n>`. `tools/versions.mjs` skips commits with that start, and
    this job never runs it.
 4. Merge that commit into `origin/main` and push `main` (never force). If the push is refused because `main` moved, fetch, merge and

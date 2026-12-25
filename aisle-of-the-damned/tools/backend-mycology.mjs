@@ -35,8 +35,9 @@ export async function checkMycology({ ok, eq, PGlite }) {
   // the secrets are touched only where they must be
   const touch = fns.filter(f => /mushroom_secrets/.test(f.body)).map(f => f.name).sort();
   eq(touch, ['aotd.identify_mushroom', 'aotd.inspect_mushroom', 'aotd.pick_mushroom'], 'only pick, identify and inspect touch the secrets');
-  const others = allFiles().filter(f => f !== MYCOLOGY_MIGRATION).some(f => /mushroom_secrets/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
-  ok(!others, 'no other migration knows the secrets table');
+  // buying back a sold mushroom puts its secret back: tools/backend-buyback.mjs checks that nothing tells it
+  const others = allFiles().filter(f => f !== MYCOLOGY_MIGRATION && f !== '20261225120000_aotd_buy_back.sql').some(f => /mushroom_secrets/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  ok(!others, 'no other migration but buying back knows the secrets table');
   // the rows are items.js
   const rows = [...text.matchAll(/^\s*\('([a-z_]+)', '((?:[^']|'')+)', 'material', (\d+), (\d+), '(\w+)', '(\w+)', (\d+)\)/gm)]
     .map(m => [m[1], m[2].replace(/''/g, "'"), +m[3], +m[4], m[5], m[6], +m[7]]);
