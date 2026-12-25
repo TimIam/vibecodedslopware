@@ -12,6 +12,7 @@
 //   solo player of its level cannot beat the enrage timer.
 
 import { WATER_MONSTERS } from './world-water.js';
+import { waterKind } from './swim.js';
 
 export const MAX_LEVEL = 25;
 export const GROUP_SIZE = 6;
@@ -1460,6 +1461,7 @@ for (const m of MONSTERS) {
   if (!m.model) m.model = fam ? fam.model : 'mon_bandit';
   if (m.skin === undefined && fam && fam.skin) m.skin = GATHER.skins[tierForLevel(m.levels[1]) - 1].id;
   m.dungeon = m.zone.startsWith('dun_') || m.zone.startsWith('raid_');
+  m.water = waterKind(m);      // 'swim' | 'fly' | 'avoid' | 'fish' (js/swim.js, docs/SWIMMING.md)
 }
 // How long a CC lasts on this monster as a multiple of the base duration (before diminishing returns).
 export const ccMultFor = (monster, kind) => CC_MONSTER_MULT * CC_RESIST_MULT[monster.cc[kind] || 'normal'];
@@ -1472,7 +1474,7 @@ export const LIVESTOCK = {
   cow: { id: 'cow', name: 'Dairy Cow', model: 'mon_cow', voice: 'cow', hp: 1.1, hit: 0.6, walk: 1.2, run: 4.6, nerve: 'fight', herd: [2, 4], drops: ['cloth', 0.35] },
   sheep: { id: 'sheep', name: 'Till-Roll Sheep', model: 'mon_sheep', voice: 'sheep', hp: 0.6, hit: 0.35, walk: 1.1, run: 5.2, nerve: 'run', herd: [3, 6], drops: ['cloth', 0.6] },
 };
-for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 1], abilities: [], goods: [], livestock: true, dungeon: false, cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
+for (const m of Object.values(LIVESTOCK)) Object.assign(m, { family: 'beast', rank: 'normal', levels: [1, 1], abilities: [], goods: [], livestock: true, dungeon: false, water: 'swim', cc: Object.fromEntries(CC_KINDS.map(k => [k, 'normal'])) });
 export const creature = id => MONSTER[id] || LIVESTOCK[id];
 // what grazes where, and how many herds a zone holds
 export const HERDS = { furrowfield: { cow: 26, sheep: 20 }, millbrook_downs: { sheep: 34, cow: 8 } };
@@ -1528,7 +1530,7 @@ for (const m of Object.values(WORLD_BOSS_MONSTERS)) {
   const fam = FAMILIES[m.family], cc = {};
   for (const k of CC_KINDS) cc[k] = fam.cc[k] || 'normal';
   Object.assign(cc, { stun: 'immune', mez: 'immune', fear: 'immune', root: atLeast(cc.root, 'resist'), snare: atLeast(cc.snare, 'resist') });
-  m.cc = cc; m.dungeon = false;
+  m.cc = cc; m.dungeon = false; m.water = waterKind(m);
   m.hp = Math.round(playerDps(MAX_LEVEL) * GROUP_DPS_FACTOR * m.enrageSec * BOSS_HP_FRACTION);
 }
 

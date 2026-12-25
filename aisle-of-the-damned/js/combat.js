@@ -293,6 +293,7 @@ function applyHp(w, src, tgt, v, school) {
   // Idle monsters must notice a hit from outside their proximity radius. Let the
   // next AI tick validate the attacker and alert the camp, without stealing aggro.
   if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && !tgt.ai) tgt.provokedBy ??= src.id;
+  if (v > 0 && tgt.isMonster) tgt.hurtBy = src.id;      // who hit it last (a fish shot from the land swims off: js/fight.js)
   src.stats.dmgDone += v; tgt.stats.dmgTaken += v;
   // who hurt a monster: town guards (js/townsfolk.js) or players and their side. game.js pays no reward when the
   // guards did a big enough share (GUARD_STEAL).
@@ -609,6 +610,7 @@ export function moveSpeed(w, f) {
   let s = f.speed * modsOf(w, f).speed;
   if (hasCC(w, f, 'snare')) s *= 1 - f.cc.snare.slow;
   if (f.stealthed) s *= COMBAT.stealthSpeed;
+  if (f.waterPace) s *= f.waterPace;      // wading, swimming (js/swim.js)
   return s;
 }
 

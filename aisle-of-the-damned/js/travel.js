@@ -13,6 +13,7 @@
 //
 // The model of the trolley is a placeholder built from boxes in js/ui-travel.js; Codex owns the art.
 import * as W from './world.js';
+import { WADE } from './swim.js';
 
 export const MOUNT = { name: 'Runaway Trolley', mult: 1.6, cap: 9.2, summon: 1.5 };
 // a speed while riding: faster, never past the cap, never slower than walking (a snare still bites: base is snared)
@@ -63,7 +64,7 @@ export function attachTravel(G, { say, online = () => false, townSpawn = () => [
   function dockSpot() {
     const key = here(); if (!key || !G.world?.canStand) return null;
     if (T.docks.has(key)) return T.docks.get(key);
-    const at = dockPoint(G.world.canStand, G.mode === 'town' ? townSpawn() : (G.zone.city ? [0, 4] : [0, 0]));
+    const at = dockPoint(G.world.canWalk || G.world.canStand, G.mode === 'town' ? townSpawn() : (G.zone.city ? [0, 4] : [0, 0]));
     const name = CLERKS[[...key].reduce((s, c) => s + c.charCodeAt(0), 0) % CLERKS.length];
     const d = at && { id: 'dock:' + key, place: key, x: at[0], z: at[1], name };
     T.docks.set(key, d); return d;
@@ -122,6 +123,7 @@ export function attachTravel(G, { say, online = () => false, townSpawn = () => [
     if (!h?.alive) return { ok: false, reason: 'dead' };
     if (G.mode !== 'field' && G.mode !== 'town') { say('No trolleys indoors or underground. Store policy.', 'warn'); return { ok: false, reason: 'indoors' }; }
     if (G.pvp?.active || G.inCombat()) { say('You cannot fetch a trolley in the middle of a fight.', 'warn'); return { ok: false, reason: 'combat' }; }
+    if (h.wet >= WADE) { say('A trolley sinks. Get out of the water first.', 'warn'); return { ok: false, reason: 'in the water' }; }
     if (T.summon) return { ok: false, reason: 'already fetching' };
     T.summon = { until: G.time + MOUNT.summon, x: h.x, z: h.z, taken: h.stats.dmgTaken };
     return { ok: true, summoning: true };
@@ -146,6 +148,7 @@ export function attachTravel(G, { say, online = () => false, townSpawn = () => [
     if (G.mode !== 'field' && G.mode !== 'town') return dismount(null);
     if (!h.alive) return dismount(null);
     if (G.pvp?.active) return dismount('The trolley rolls off without you.');
+    if (h.wet >= WADE) return dismount('You leave the trolley on the bank.');
     if (T.summon) {
       if (h.stats.dmgTaken > T.summon.taken || G.inCombat()) return dismount('Something hits you and the trolley rolls away.');
       if (Math.hypot(h.x - T.summon.x, h.z - T.summon.z) > 0.3 && h.moving) { T.summon = null; return; }   // walking off cancels it quietly
