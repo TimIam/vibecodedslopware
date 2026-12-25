@@ -164,6 +164,7 @@ const objs = new Map();      // entity/customer id -> Object3D
 const extras = new Map();    // ground loot, chests, nodes, corpses ...
 // hills and cliffs: play is flat, the picture is not (js/land-view.js, docs/TERRAIN.md)
 const LANDV = createLandView({ scene, G, roots: () => [zone, scene.getObjectByName('wild')] }); camera.userData.grounded = true; env.landUnder = LANDV.at;
+{ const draw = env.render; env.render = (dt, hero, live) => { LANDV.up(hero); try { return draw.call(env, dt, hero, live); } finally { LANDV.down(); } }; }      // everything stands on its hill for the picture, whoever asks for it
 const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), landAt: LANDV.at, quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
 const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
@@ -2263,7 +2264,7 @@ function render(dt, live = false) {
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
-  LANDV.up(G.hero); env.render(dt, G.hero, live); LANDV.down();                       // everything stands on its hill for the picture (js/land-view.js); scene -> bloom -> tone map and grade (scenery.js)
+  env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   CROSSV.frame(dt);
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick();   // the stable, the horse, the recall button, the trolley; the debug menu's place list

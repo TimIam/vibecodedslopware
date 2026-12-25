@@ -64,9 +64,10 @@ void main() {
   }
   // decal batches use a bias of 0; the rest sit in front of the body they are on. Through a lens they come along the way
   // to the eye, so they keep their place and size in the picture; and what is right in the eye fades, or it would fill the screen
-  float clear = 1.0;
-  if (projectionMatrix[3][3] > 0.5) mv.z += uBias;
-  else if (mv.z < -0.01) { mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; clear = smoothstep(0.3, 1.1, -mv.z); }
+  // (a mark on a hillside too: the ground bends under it)
+  float clear = 1.0, bias = uBias + (mode > 1.5 && uLandO.w > 0.5 ? min(0.45, 0.08 * max(iSize.x, iSize.y)) : 0.0);
+  if (projectionMatrix[3][3] > 0.5) mv.z += bias;
+  else if (mv.z < -0.01) { mv.xyz *= 1.0 - min(bias, -mv.z * 0.5) / -mv.z; clear = smoothstep(0.3, 1.1, -mv.z); }
   gl_Position = projectionMatrix * mv;
   float big = step(999.5, iSize.z), id = iSize.z - big * 1000.0, w = 1.0 + big;
   float col = mod(id, uGrid.x), row = floor(id / uGrid.x + 0.001);

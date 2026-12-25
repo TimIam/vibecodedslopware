@@ -11,7 +11,7 @@ await g.p.evaluate(async () => {
   T.alone = () => { G.world.ents = G.world.ents.filter(e => e === G.hero); G.stream = null; };
   T.run = (n, dx, dz) => { const h = G.hero; for (let i = 0; i < n; i++) { G.input.dx = dx; G.input.dz = dz; G.step(1 / 60); } G.input.dx = G.input.dz = 0; return h; };
   // where a body is while the picture is made
-  T.seen = f => { const was = A.env.render; let r; A.env.render = function (...q) { r = f(); return was.apply(this, q); }; A.render(); A.env.render = was; return r; };
+  T.seen = f => { let s = A.env.S.group, r; while (s.parent) s = s.parent; const was = s.onBeforeRender; s.onBeforeRender = () => { r ||= f(); }; A.render(); s.onBeforeRender = was; return r; };
   T.walls = L.walls.filter(w => w.hw > 3).filter(w => { const s = Math.sin(w.rot), c = Math.cos(w.rot); return [2, 3, 4, 5].every(k => G.world.canStand(w.x + s * k, w.z + c * k) && G.world.canStand(w.x - s * k, w.z - c * k)); });
 });
 const E = (f, x) => g.p.evaluate(f, x);

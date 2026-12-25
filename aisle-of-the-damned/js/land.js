@@ -3,7 +3,7 @@
 // The game is still played on a flat map (x, z), here and on the server. Height is only drawn: whoever and whatever stands
 // at (x, z) is lifted by landOf(zone).at(x, z) when the picture is made (js/land-view.js). What the rules do know is where a
 // cliff is: walls() are boxes nobody walks, looks or shoots through, the same ones the server has (aotd.terrain_box,
-// tools/gen-field-terrain.mjs landRows()).
+// tools/gen-field-terrain.mjs generateLand()).
 //
 //   landOf(id) -> null (flat) or {
 //     at(x, z, lip = 0)   metres above the plain. lip: how far inside its edge a cliff's step is taken (the ground mesh steps

@@ -5,7 +5,7 @@
 //
 // Everything a zone has stands where it stood: the land is fitted round it. A cliff may only run where nobody and nothing
 // is within reach of it; a slope may lie under anything but water, a city, an exit or the edge of the map.
-// After a change to a zone's layout run this again, then tools/land.test.mjs, then a new migration (tools/gen-field-terrain.mjs --land).
+// After a change to a zone's layout run this again, then tools/land.test.mjs, then the server (tools/gen-field-terrain.mjs --write).
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RAYS, CELL, build } from '../js/land.js';

@@ -16,9 +16,9 @@ export function createLandView({ scene, G, roots }) {
   function lift(o) {
     if (o.userData.grounded) return;
     const p = o.position; if (!p.x && !p.z) return;
-    const h = land.at(p.x, p.z), blob = o.userData.char?.blob;
+    const mark = o.isMesh && FLAT.test(o.geometry.type), at = land.at(p.x, p.z), h = at && mark ? at + 0.06 : at, blob = o.userData.char?.blob;
     if (h) { p.y += h; moved.push(o, h); if (!o.matrixAutoUpdate) o.updateMatrix(); }
-    if (blob) lay(blob, p.x, p.z, o.rotation.y); else if (o.isMesh && FLAT.test(o.geometry.type)) lay(o, p.x, p.z, 0);
+    if (blob) lay(blob, p.x, p.z, o.rotation.y); else if (mark) lay(o, p.x, p.z, 0);
   }
   return {
     at, get land() { return now(); },
