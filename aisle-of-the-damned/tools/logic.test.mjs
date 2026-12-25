@@ -1568,7 +1568,7 @@ test('gathering of every kind ends stealth as it starts, and a line in the water
   await G.start({ name: 'Sneak', race: 'hearthfolk', cls: 'shoplifter', ruleset: 'pve' });
   G.setLevel?.(25); G.char.level = 25; G.rebuildHero();
   G.enter('field', { zone: 'middling_wood', from: 'town' });
-  for (const p of ['herbalism', 'mining', 'skinning', 'fishing']) { G.learnSecondary(p); G.char.prof.secondary[p] = 300; }
+  for (const p of ['herbalism', 'mining', 'skinning', 'fishing', 'lumberjacking', 'farming']) { G.learnSecondary(p); G.char.prof.secondary[p] = 300; }
   const calm = () => { h().lastCombatAt = -999; h().cooldowns = {}; h().gcdUntil = 0; h().stealthed = false; };
   const hide = () => { calm(); assert.ok(G.cast(1).ok); assert.ok(h().stealthed); };
   const tells = [];
@@ -1576,8 +1576,10 @@ test('gathering of every kind ends stealth as it starts, and a line in the water
   const kinds = [...new Set(G.zone.nodes.map(n => n.kind))];
   assert.ok(['herb', 'ore', 'mushroom'].every(k => kinds.includes(k)), kinds.join());
   for (const kind of kinds) {
-    hide(); const r = G.gather(G.zone.nodes.find(n => n.kind === kind && G.nodeReady(n)).id);
+    const n = G.zone.nodes.find(n => n.kind === kind && G.nodeReady(n) && G.world.canStand(n.x + 1.3, n.z)); h().x = n.x + 1.3; h().z = n.z;
+    hide(); const r = G.gather(n.id);
     assert.ok(r.ok, kind + ': ' + r.reason); assert.equal(h().stealthed, false, kind);
+    if (kind === 'tree') { assert.ok(G.hero.chopping && G.handsFull(), 'nor into hiding with the axe going'); G.stopChop(); }
   }
   G.corpses.push({ id: 'corpse:x', name: 'Wolf', skin: true, tier: 1, x: h().x, z: h().z, until: G.time + 60 });
   hide(); assert.ok(G.skin('corpse:x').ok); assert.equal(h().stealthed, false, 'skinning');
