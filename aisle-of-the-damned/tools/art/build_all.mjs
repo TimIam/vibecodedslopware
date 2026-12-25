@@ -37,6 +37,7 @@ const STEPS = [
   { id: 'characters', script: path.join(here, 'characters.py'), what: 'heroes, staff, customers' },
   { id: 'monsters', script: path.join(here, 'monsters.py'), what: 'monsters and bosses' },
   { id: 'swim_beasts', script: path.join(here, 'swim_beasts.mjs'), what: 'swim clips of the animals, insects, slimes and plants, into their finished GLBs' },
+  { id: 'swim_folk', script: path.join(here, 'swim_folk.mjs'), what: 'swim clips of the people, the undead and the small monsters, into their finished GLBs' },
   { id: 'environment', script: path.join(here, 'environment.py'), what: 'town, dungeon kit, rocks, nodes, loot, props atlas' },
   { id: 'buildings_a', script: path.join(here, 'bld_a.mjs'), what: 'Hearthfolk, Brassborn and Brindlemarket buildings (second edition)' },
   { id: 'buildings_b', script: path.join(here, 'bld_b.py'), what: 'Mosskin, Tuskling and Glimmerfae buildings, warehouses, hatch, dock (second edition)' },
@@ -44,7 +45,7 @@ const STEPS = [
   { id: 'gear', script: path.join(here, 'gear.py'), what: 'weapons in the hand and on the shelf (second edition)' },
 ];
 // Older scripts still write names a second-edition script owns now: running one of them always runs its successors after it.
-const THEN = { monsters: ['swim_beasts'], environment: ['buildings_a', 'buildings_b'], characters: ['gear'], shop: ['gear'] };
+const THEN = { monsters: ['swim_beasts', 'swim_folk'], environment: ['buildings_a', 'buildings_b'], characters: ['gear'], shop: ['gear'] };
 
 // The same test build_blockouts.py uses (is_blockout_glb): a blockout has only flat palette materials named m_<key>,
 // no painted vertex colours and no skin.
