@@ -112,10 +112,10 @@ def mon_w_pike(m):
     m.ell((0, -0.62, 0.42), (0.235, 0.3, 0.225), OLIVE, 'neck', mat='scales', sub=3)
     # the duck's bill of a pike, flat, long, and mostly hinge
     m.ell((0, -0.9, 0.44), (0.2, 0.3, 0.15), OLIVE, 'head', mat='scales', sub=3); m.ell((0, -1.2, 0.435), (0.15, 0.32, 0.075), OLIVE, 'head', mat='scales', sub=3); m.ell((0, -1.46, 0.435), (0.125, 0.12, 0.055), OLIVE, 'head', mat='scales')
-    m.ell((0, -1.13, 0.325), (0.14, 0.4, 0.06), OLIVE, 'jaw', mat='scales', sub=3); m.ell((0, -1.5, 0.35), (0.115, 0.1, 0.055), OLIVE, 'jaw', mat='scales')
+    m.ell((0, -1.13, 0.325), (0.14, 0.4, 0.06), OLIVE, 'jaw', fuse='j', mat='scales', sub=3); m.ell((0, -1.5, 0.35), (0.115, 0.1, 0.055), OLIVE, 'jaw', fuse='j', mat='scales')
     for sx in (1, -1):
         m.ell((sx * 0.105, -0.94, 0.53), (0.075, 0.13, 0.06), OLIVE, 'head', mat='scales'); m.ell((sx * 0.17, -0.78, 0.38), (0.07, 0.17, 0.13), OLIVE, 'head', mat='scales')
-    m.fuse_tris = {'a': 2300}; m.voxels = {'a': 0.016}
+    m.fuse_tris = {'a': 2300, 'j': 420}; m.voxels = {'a': 0.016, 'j': 0.014}
 
     def skin_(y, up, p):
         c = mix(GOLD_, OLIVE, smooth01((up - 0.55) / 0.5)); k = noise.noise(p * 9); c = mix(c, light(GOLD_, 0.3), 0.55 * smooth01((k - 0.08) / 0.18) * (1 - smooth01(up)))
@@ -232,7 +232,7 @@ def mon_w_snapper(m):
     m.cap((0, -0.55, 0.36), (0, -0.95, 0.44), 0.2, 0.17, HIDE, 'neck', mat='hide')
     for k in range(3):                             # a neck that has been folded away for a hundred years
         m.ell((0, -0.64 - 0.085 * k, 0.375 + 0.022 * k), (0.225 - 0.012 * k, 0.05, 0.19 - 0.01 * k), HIDE, 'neck', mat='hide')
-    m.ell((0, -1.06, 0.48), (0.25, 0.27, 0.17), HIDE, 'head', mat='hide', sub=3); m.ell((0, -1.27, 0.47), (0.16, 0.15, 0.11), HIDE, 'head', mat='hide', sub=3); m.ell((0, -1.12, 0.365), (0.2, 0.25, 0.07), HIDE, 'jaw', mat='hide', sub=3)
+    m.ell((0, -1.06, 0.48), (0.25, 0.27, 0.17), HIDE, 'head', mat='hide', sub=3); m.ell((0, -1.27, 0.47), (0.16, 0.15, 0.11), HIDE, 'head', mat='hide', sub=3); m.ell((0, -1.12, 0.365), (0.2, 0.25, 0.07), HIDE, 'jaw', fuse='j', mat='hide', sub=3)
     for sx in (1, -1):
         s = 'L' if sx > 0 else 'R'
         m.ell((sx * 0.13, -1.13, 0.585), (0.085, 0.11, 0.065), HIDE, 'head', mat='hide'); m.ell((sx * 0.2, -0.96, 0.44), (0.1, 0.14, 0.12), HIDE, 'head', mat='hide')
@@ -242,7 +242,7 @@ def mon_w_snapper(m):
             a = math.radians(-58 + 24 * k); d = V((sx * math.cos(a), math.sin(a), 0)); m.claw(V((sx * 1.0, -0.73, 0.33)) + d * 0.17, d, 0.11, 0.026, 'f' + s + '2', col=BEAK, curve=0.2, n=5)
             a = math.radians(14 + 24 * k); d = V((sx * math.cos(a), math.sin(a), 0)); m.claw(V((sx * 0.91, 0.81, 0.31)) + d * 0.14, d, 0.09, 0.024, 'h' + s + '2', col=BEAK, curve=0.2, n=5)
     m.tube([(0, 0.66, 0.32), (0, 0.95, 0.32), (0, 1.22, 0.32), (0, 1.56, 0.34)], [0.13, 0.09, 0.06, 0.02], HIDE, bones=['t1', 't1', 't2', 't3'], mat='hide')
-    m.fuse_tris = {'a': 3000}; m.voxels = {'a': 0.022}
+    m.fuse_tris = {'a': 3000, 'j': 300}; m.voxels = {'a': 0.022, 'j': 0.016}
 
     def tone(p, n, c):
         k = noise.noise(p * 6); c = mix(c, DARK, 0.75 * smooth01((n.z - 0.1) / 0.8) * smooth01((k + 0.35) / 0.5)); q = noise.noise(p * 15 + Vector((3, 0, 1)))
@@ -335,7 +335,7 @@ def mon_w_snapper(m):
 
     def attack(t):         # the head goes in under the rim, and then it is where you were
         w = pulse(t, 0.0, 0.2, 0.27, 0.35); k = snap(t, 0.28, 0.4) * (1 - seg(t, 0.56, 1.0)); sh = sn(t * 6) * pulse(t, 0.42, 0.46, 0.58, 0.7)
-        return merge(paddle(t, 0.5), {'body': P(loc=(0, 0.1 * w - 0.22 * k, 0.05 * k), rot=(4 * w - 9 * k, 5 * sh, 0)), 'neck': P(loc=(0, 0.22 * w - 0.26 * k, -0.04 * w + 0.08 * k), rot=(8 * w - 8 * k, 0, 6 * sh)), 'head': P(loc=(0, 0.05 * w - 0.16 * k, 0), rot=(-8 * w + 8 * k, 0, 12 * sh)), 'jaw': P(rot=(40 * bump(t, 0.2, 0.34, 0.42), 0, 0)), 'lids': P(rot=(34 * k, 0, 0)), 't1': P(rot=(12 * k, 0, 0))})
+        return merge(paddle(t, 0.5), {'body': P(loc=(0, 0.1 * w - 0.22 * k, 0.05 * k), rot=(4 * w - 9 * k, 5 * sh, 0)), 'neck': P(loc=(0, 0.24 * w - 0.4 * k, -0.04 * w + 0.1 * k), rot=(8 * w - 10 * k, 0, 8 * sh)), 'head': P(loc=(0, 0.05 * w - 0.22 * k, 0), rot=(-8 * w + 8 * k - 18 * bump(t, 0.2, 0.34, 0.43), 0, 14 * sh)), 'jaw': P(rot=(46 * bump(t, 0.2, 0.34, 0.43), 0, 0)), 'lids': P(rot=(34 * k, 0, 0)), 't1': P(rot=(12 * k, 0, 0))})
     m.clip('attack', 0.72, attack, False)
 
     def hit(t):            # ducks
@@ -469,8 +469,9 @@ def mon_w_bagjelly(m):
     def death(t):          # the air goes out of it: litter again
         a = seg(t, 0.12, 0.7); b = seg(t, 0.3, 1.0); fl = sn(t * 5) * pulse(t, 0.05, 0.12, 0.3, 0.6)
         p = merge(strips(t, 10 * (1 - a), 2, lift=-3 * a), {'body': P(loc=(0, 0.05 * a, -0.02 * b), rot=(-6 * a + 10 * fl, 102 * a, 24 * b)), 'bell': P(s=(1 - 0.5 * a, 1 + 0.12 * a + 0.06 * fl, 1 - 0.12 * a)), 'core': P(s=max(0.12, 1 - 0.88 * a)), 'earL': P(rot=(0, 30 * a, 0)), 'earR': P(rot=(0, 34 * a, 0)), 'lids': P(rot=(64 * a, 0, 0))})
-        for (b_, d, an, i) in ST:                 # the strips stay lying on the water while the bag goes over
-            r = V(spin((0, 1, 0), -102 * a)); q = p[b_[0]]; p[b_[0]] = P(loc=(0.1 * a * -d.x, 0, 0.42 * a * d.x), rot=(q[3] * (1 - a), r.y + q[4] * (1 - a), q[5]))
+        q = p['body']; Rb = _r3(q[3:6]).transposed(); t_ = V(q[:3]); piv = V((0, 0, 0.62))
+        for (b_, d, an, i) in ST:                 # the receipts stay lying on the water while the bag goes over among them
+            o = V(m.bones[b_[0]][0]) - piv; l = Rb @ (V((o.x * (1 - 0.3 * a), o.y * (1 - 0.1 * a), o.z)) - t_) - o; r = [math.degrees(x) for x in Rb.to_euler('XYZ')]; p[b_[0]] = P(loc=tuple(l), rot=tuple(r))
         return p
     m.clip('death', 1.7, death, False); same(m)
 
@@ -503,6 +504,7 @@ def mon_w_lobster(m):
         c = mix(c, mix(C('#ffb060'), C('#7ab8f0'), 1 - q), 0.6 * smooth01((k - 0.16) / 0.14)); s = abs(p.y - 0.1 + 0.5 * abs(p.x) ** 1.5) if n.z > 0 else 1
         c = mix(c, TIPC, 0.65 * (1 - smooth01(s / 0.02))); return mix(c, PALE, smooth01((-n.z - 0.2) / 0.35))
     m.tones.append(tone)
+    m.ctube([(0, 0.3, 0.3), (0, 0.5, 0.29), (0, 0.72, 0.28), (0, 0.94, 0.27), (0, 1.14, 0.27), (0, 1.26, 0.27)], [0.2, 0.2, 0.18, 0.155, 0.12, 0.05], [PALE, light(PALE, 0.2), PALE, light(PALE, 0.2), PALE, PALE], bones=['body', 's0', 's1', 's2', 's3', 'fan'], n=10, sub=3, squash=(1.12, 0.62), mat='chitin', up=(0, 0, 1), ridge=lambda u: 1 + 0.07 * math.sin(u * 34))      # the underside, for when it is the upper side
     SHL = lambda sx: (DONE, DONET) if sx > 0 else (RAW, RAWT)
     for sx in (1, -1):
         s = 'L' if sx > 0 else 'R'; A, T = SHL(sx); m.tint = 0.0 if sx > 0 else 1.0
@@ -643,7 +645,7 @@ def mon_w_frog(m):
         B('a' + s, (sx * 0.46, -0.28, 0.3), 'body'); B('a' + s + '2', (sx * 0.78, -0.42, 0.26), 'a' + s)
         B('h' + s, (sx * 0.4, 0.52, 0.36), 'body'); B('h' + s + '2', (sx * 0.88, 0.3, 0.42), 'h' + s); B('h' + s + '3', (sx * 0.78, 0.92, 0.36), 'h' + s + '2')
     m.ell((0, 0.14, 0.4), (0.56, 0.62, 0.36), SKIN, 'body', mat='skin', sub=3); m.ell((0, 0.5, 0.42), (0.4, 0.34, 0.26), SKIN, 'body', mat='skin', sub=3)
-    m.ell((0, -0.3, 0.5), (0.54, 0.42, 0.24), SKIN, 'head', mat='skin', sub=3); m.ell((0, -0.32, 0.29), (0.5, 0.4, 0.13), SKIN, 'jaw', mat='skin', sub=3); m.ell((0, -0.42, 0.24), (0.36, 0.26, 0.13), BELLY, 'throat', mat='skin', sub=3)
+    m.ell((0, -0.3, 0.5), (0.54, 0.42, 0.24), SKIN, 'head', mat='skin', sub=3); m.ell((0, -0.32, 0.29), (0.5, 0.4, 0.13), SKIN, 'jaw', fuse='j', mat='skin', sub=3); m.ell((0, -0.42, 0.24), (0.36, 0.26, 0.13), BELLY, 'throat', fuse='j', mat='skin', sub=3)
     for sx in (1, -1):
         s = 'L' if sx > 0 else 'R'
         m.ell((sx * 0.285, -0.38, 0.72), (0.155, 0.165, 0.15), SKIN, 'head', mat='skin', sub=3); m.cap((sx * 0.34, -0.15, 0.68), (sx * 0.36, 0.5, 0.6), 0.05, 0.035, LIP, 'body', mat='skin')
@@ -652,17 +654,11 @@ def mon_w_frog(m):
         # webbed hands and feet
         o = V((sx * 0.86, -0.68, 0.28)); n = 4; finfan(m, [o + V((sx * 0.02 * (k - 1.5), 0, 0)) for k in range(n)], [o + V((sx * (math.sin(math.radians(-34 + 34 * k)) * 0.24), -math.cos(math.radians(-34 + 34 * k)) * 0.24, 0.0)) for k in range(n)], (SKIN, LIP, light(LIP, 0.2)), 'a' + s + '2', ray=0.022, notch=0.2)
         o = V((sx * 0.98, 1.12, 0.36)); n = 5; finfan(m, [o + V((sx * 0.02 * (k - 2), -0.01 * k, 0)) for k in range(n)], [o + V((sx * math.cos(math.radians(100 - 32 * k)) * 0.42, math.sin(math.radians(100 - 32 * k)) * 0.42, 0.01)) for k in range(n)], (SKIN, LIP, light(LIP, 0.2)), 'h' + s + '3', ray=0.028, notch=0.14)
-    m.fuse_tris = {'a': 5400}; m.voxels = {'a': 0.02}
-    SP = [(0.1, 0.05, 0.13), (-0.2, 0.2, 0.15), (0.32, 0.3, 0.12), (-0.08, 0.55, 0.13), (0.24, 0.62, 0.1), (-0.4, -0.02, 0.1), (0.05, -0.32, 0.1), (-0.16, -0.5, 0.075), (0.2, -0.55, 0.06), (-0.7, 0.42, 0.1), (0.7, 0.4, 0.1), (0.84, 0.6, 0.08), (-0.84, 0.66, 0.08), (0.44, 0.02, 0.09), (-0.44, 0.42, 0.1), (0.8, 0.8, 0.05), (-0.6, -0.34, 0.06), (0.6, -0.34, 0.06)]
-
+    m.fuse_tris = {'a': 3600, 'j': 700}; m.voxels = {'a': 0.02, 'j': 0.02}
     def tone(p, n, c):
         if c == BELLY or c == LIP:
             return c
         up = smooth01((n.z + 0.1) / 0.8); c = mix(light(SKIN, 0.08), DEEP, 0.55 * up * smooth01((noise.noise(p * 4) + 0.3) / 0.7))
-        for (x, y, r) in SP:
-            d = math.hypot(p.x - x, p.y - y) / r + 0.18 * noise.noise(p * 14); k = smooth01((1.3 - d) / 0.12)
-            if n.z > 0.05 and k > 0:
-                c = mix(mix(c, LIP, 0.8 * k), SPOT, smooth01((1.0 - d) / 0.12))
         if p.y < -0.3 and abs(p.x) < 0.56 and abs(p.z - 0.37) < 0.04:
             c = mix(c, LIP, 0.9)                                     # the lip
         return mix(c, BELLY, smooth01((-n.z - 0.15) / 0.4))
@@ -675,6 +671,19 @@ def mon_w_frog(m):
     for sx in (1, -1):
         m.orb((sx * 0.31, -0.45, 0.755), 0.125, (sx * 0.62, -0.85, 0.42), 'head', iris='#ffb01e', white=C('#3a2c10'), pupil=0.5, iris_r=1.0, slit=0.0, lid=SKIN, lid_open=36, lid_tilt=10, low=-54, lidbone='lids', n=12, lid_mat='skin')
         m.ball((sx * 0.075, -0.68, 0.545), 0.018, SPOT, 'head', mat='gloss', sub=1)
+    ELL = (((0, 0.14, 0.4), (0.56, 0.62, 0.36)), ((0, -0.3, 0.5), (0.54, 0.42, 0.24)), ((0, 0.5, 0.42), (0.4, 0.34, 0.26)))
+    def skin_at(x, y):                             # the highest of the three big shapes here, and which way it faces
+        z, n = max(((c[2] + q[2] * math.sqrt(max(0.0, 1 - ((x - c[0]) / q[0]) ** 2 - ((y - c[1]) / q[1]) ** 2)), (c, q)) for c, q in ELL), key=lambda a: a[0]); c, q = n
+        return z, V(((x - c[0]) / q[0] ** 2, (y - c[1]) / q[1] ** 2, max(0.05, (z - c[2]) / q[2] ** 2))).normalized()
+    def spot(p, n, r, bone):                       # a leopard's: dark, in a pale ring
+        Q = _align(n); m.ell(V(p) - n * 0.012, (r * 1.22, r * 1.22, 0.026), light(LIP, 0.1), bone, rot=Q, fuse=None, mat='skin', sub=2); m.ell(V(p) - n * 0.004, (r, r, 0.026), SPOT, bone, rot=Q, fuse=None, mat='skin', sub=2)
+    for (x, y, r) in ((0.33, 0.02, 0.085), (-0.36, 0.1, 0.1), (0.4, 0.3, 0.075), (-0.33, 0.42, 0.08), (0.2, 0.66, 0.085), (-0.12, 0.74, 0.07), (0.02, -0.24, 0.08), (-0.14, -0.46, 0.055), (0.15, -0.5, 0.045)):
+        z, n = skin_at(x, y); spot((x, y, z), n, r, 'body' if y > -0.15 else 'head')
+    for sx in (1, -1):                             # and bars across the thighs and shins
+        s = 'L' if sx > 0 else 'R'
+        for (b, a, e, R0, R1, us) in (('h' + s, V((sx * 0.36, 0.52, 0.38)), V((sx * 0.88, 0.3, 0.44)), 0.21, 0.13, (0.45, 0.72)), ('h' + s + '2', V((sx * 0.88, 0.3, 0.44)), V((sx * 0.78, 0.92, 0.37)), 0.125, 0.07, (0.3, 0.6))):
+            for u in us:
+                p = a.lerp(e, u); spot(p + V((0, 0, lerp(R0, R1, u) * 0.98)), V((0, 0, 1)), 0.07 * (1.15 - 0.5 * u), b)
     for k in range(26):                            # warts, down both sides of the ridge
         sx = 1 if k % 2 else -1; a = rnd.random(); y = -0.1 + 0.85 * a; x = sx * (0.4 + 0.1 * rnd.random()) * math.sqrt(max(0.05, 1 - ((y - 0.14) / 0.68) ** 2)); z = 0.4 + 0.36 * math.sqrt(max(0, 1 - (x / 0.57) ** 2 - ((y - 0.14) / 0.64) ** 2)); m.ball((x, y, z), 0.022 + 0.018 * rnd.random(), light(LIP, 0.1) if k % 3 else light(SKIN, 0.3), 'body', mat='skin', sub=1)
     # ---- the sign, astride its back: two worn yellow boards on a hinge
@@ -718,7 +727,7 @@ def mon_w_frog(m):
 
     def attack(t):         # gape, tongue, gone
         w = pulse(t, 0.0, 0.18, 0.24, 0.34); op = bump(t, 0.12, 0.3, 0.72); k = snap(t, 0.26, 0.38) * (1 - seg(t, 0.44, 0.62)); g = bump(t, 0.6, 0.7, 0.9)
-        return merge(fold(0.03 + 1.05 * k), legs(0.15 + 0.6 * k), {'body': P(loc=(0, 0.1 * w - 0.2 * k, 0.03 * w), rot=(4 * w - 6 * k, 0, 0)), 'head': P(rot=(-26 * op, 0, 0)), 'jaw': P(rot=(15 * op, 0, 0)), 'throat': P(s=1 + 0.35 * w + 0.3 * g), 'lids': P(rot=(40 * k + 80 * g, 0, 0)), 'tong': P(rot=(-10 * op, 0, 0))})
+        return merge(fold(0.03 + 1.05 * k), legs(0.15 + 0.6 * k), {'body': P(loc=(0, 0.1 * w - 0.2 * k, 0.03 * w), rot=(4 * w - 6 * k, 0, 0)), 'head': P(rot=(-30 * op, 0, 0)), 'jaw': P(rot=(18 * op, 0, 0)), 'throat': P(s=1 + 0.35 * w + 0.3 * g), 'lids': P(rot=(40 * k + 80 * g, 0, 0)), 'tong': P(rot=(-10 * op, 0, 0))})
     m.clip('attack', 0.72, attack, False)
 
     def hit(t):
@@ -769,10 +778,10 @@ def mon_w_eel(m):
     finfan(m, bs, tp, (dark(FIN, 0.6), FIN, light(FIN, 0.35)), 'c0', w=ww, ray=0.012)
     finfan(m, [(0, 2.0 + 0.02 * k, Z0 - 0.04 + 0.02 * k) for k in range(5)], [(0, 2.3 + 0.04 * (2 - abs(k - 2)), Z0 - 0.2 + 0.1 * k) for k in range(5)], (dark(FIN, 0.6), FIN, light(FIN, 0.35)), 'c%d' % (NB - 1), ray=0.012)
     # ---- the head: a blunt shovel, small eyes, big teeth
-    m.ell((0, -0.95, Z0 + 0.03), (0.2, 0.24, 0.17), HIDE, 'head', mat='scales', sub=3); m.ell((0, -1.2, Z0 + 0.045), (0.185, 0.2, 0.11), HIDE, 'head', mat='scales', sub=3); m.ell((0, -1.12, Z0 - 0.09), (0.17, 0.27, 0.065), THROAT, 'jaw', mat='scales', sub=3); m.ell((0, -0.92, Z0 - 0.06), (0.17, 0.18, 0.12), THROAT, 'head', mat='scales')
+    m.ell((0, -0.95, Z0 + 0.03), (0.2, 0.24, 0.17), HIDE, 'head', mat='scales', sub=3); m.ell((0, -1.2, Z0 + 0.045), (0.185, 0.2, 0.11), HIDE, 'head', mat='scales', sub=3); m.ell((0, -1.12, Z0 - 0.09), (0.17, 0.27, 0.065), THROAT, 'jaw', fuse='j', mat='scales', sub=3); m.ell((0, -0.92, Z0 - 0.06), (0.17, 0.18, 0.12), THROAT, 'head', mat='scales')
     for sx in (1, -1):
         m.ell((sx * 0.105, -1.12, Z0 + 0.13), (0.075, 0.1, 0.055), HIDE, 'head', mat='scales'); m.ell((sx * 0.15, -0.94, Z0), (0.09, 0.14, 0.12), HIDE, 'head', mat='scales')
-    m.fuse_tris = {'a': 1700}; m.voxels = {'a': 0.016}
+    m.fuse_tris = {'a': 1700, 'j': 300}; m.voxels = {'a': 0.016, 'j': 0.014}
 
     def tone(p, n, c):
         if c == THROAT:
