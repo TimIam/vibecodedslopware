@@ -143,7 +143,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   const classes = Object.fromEntries(Object.entries(CLASSES).map(([id, c]) => [id, { id, name: c.name, roles: c.roles, desc: c.fantasy, armorType: c.armor, resource: c.resource.type, abilities: c.abilities }]));
   const G = {
     mode: 'title', classes, time: 0, seed, r: rng(seed), char: null, server: null, hero: null, world: null, floor: null, zone: null, zoneId: null, inst: null,
-    ground: [], chests: [], corpses: [], nodeCd: {}, target: null, looking: null, moveTo: null, pending: null, input: { dx: 0, dz: 0 }, log: [], shop: null, visit: null, neighbors: [],
+    ground: [], chests: [], corpses: [], nodeCd: {}, target: null, looking: null, picked: null /* { id, name }: the player last clicked or named in /target */, moveTo: null, pending: null, input: { dx: 0, dz: 0 }, log: [], shop: null, visit: null, neighbors: [],
     others: [], party: [], duel: null, deathReport: null, fx: [], built: 0, enc: null, dialog: null, popup: null, ui: null, returnTo: null, respawns: [],
     netPending: { items: [], gold: 0, xp: 0, t: 0 }, soldListings: [], dungeonCleared: false, craftResult: null, wbDown: {}, rareDown: {}, storyLevel: 0,
     itemCd: {}, channel: null, lastPlayerDmg: -999, rocksReadyAt: 0, fishing: null, eating: null,
@@ -2313,7 +2313,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const foe = ent?.alive && ent.team !== G.hero.team, fighting = G.fightTarget();
     if (foe && ent === fighting) return;                       // already fighting it: a click changes nothing
     if (!foe || G.pending || G.moveTo?.follow) { G.pending = null; G.moveTo = null; }   // a plain walk goes on
-    G.target = ent;
+    G.target = ent; G.picked = null;
     G.looking = foe && !(keep && fighting) ? ent : null;
     G.hero.autoTarget = G.fightTarget()?.id ?? null;
   };
@@ -2335,6 +2335,14 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   G.petAutocast = (id, on) => C.petAutocast(G.world, G.hero, id, on);
+  // /stopattack: the enemy stays selected, the fighting (and the run to it) ends. true when there was any.
+  G.stopAttack = () => {
+    const t = G.fightTarget();
+    if (G.pending?.cast != null || G.moveTo?.follow) { G.pending = null; G.moveTo = null; }
+    if (!t) return false;
+    G.looking = t; G.hero.autoTarget = null;
+    return true;
+  };
   G.attack = ent => {
     G.selectTarget(ent);
     if (!ent?.alive || ent.team === G.hero.team) return;
