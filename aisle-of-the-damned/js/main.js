@@ -1047,7 +1047,8 @@ function townMark(zone) {
 // ---------------------------------------------------------------- quest arrow (TomTom-style)
 // Points to pickQuestTarget's pick (js/questnav.js): rotates with the camera (up is up the screen), turns green
 // when you are walking toward it and red when it is behind you, shows the name and the distance in metres.
-// The x and J (rebindable) hide it; Settings > Interface has the same switch.
+// The caret folds it down to the arrow and the distance, and opens it again (remembered); it never goes away by a click.
+// J (rebindable) and Settings > Interface turn it off and on.
 // A click on the card runs the hero there (js/autorun.js).
 const QA = { el: $('#questarrow'), at: -1e9, key: '', target: null, ctx: null, on: true, h: '' };
 function questCtx(pin) {
@@ -1147,7 +1148,15 @@ function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   if (!on) AUTO.stop();
   G.say(on ? 'Quest arrow on.' : `Quest arrow hidden. ${UI.Keys.label('questArrow')} or Settings brings it back.`);
 }
-QA.el.querySelector('.qa-x').addEventListener('click', ev => { ev.stopPropagation(); toggleQuestArrow(false); });
+QA.fold = QA.el.querySelector('.qa-x');
+function foldQuestArrow(small) {
+  QA.el.classList.toggle('small', small);
+  QA.fold.title = small ? 'Show the details' : 'Make it small';
+  QA.fold.setAttribute('aria-expanded', !small);
+}
+foldQuestArrow(!!UI.Prefs.get('questArrowSmall'));
+QA.fold.addEventListener('click', ev => { ev.stopPropagation(); const small = !QA.el.classList.contains('small'); UI.Prefs.set('questArrowSmall', small); foldQuestArrow(small); });
+QA.fold.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });
 
 // ---------------------------------------------------------------- tooltips
 const tip = $('#tooltip');

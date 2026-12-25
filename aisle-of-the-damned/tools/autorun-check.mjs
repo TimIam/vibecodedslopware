@@ -2,7 +2,7 @@
 //   node tools/autorun-check.mjs [--shots <dir>]
 // In each camera: a click on the card runs the hero to the rats of a quest and stops with one in the picture. Also the
 // tooltip and the hover, a second click, Escape (which does not open the menu as well), a key, Enter on the focused
-// card (which does not open the chat), the small close button, the giver of a quest, the phone layout, a road to the next zone, and a dungeon.
+// card (which does not open the chat), the caret that folds it, the giver of a quest, the phone layout, a road to the next zone, and a dungeon.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { open, sleep } from './cam-page.mjs';
 const a = process.argv.slice(2), i = a.indexOf('--shots'), dir = path.resolve(i < 0 ? path.join(os.tmpdir(), 'aotd-autorun') : a[i + 1]); fs.mkdirSync(dir, { recursive: true });
@@ -44,7 +44,10 @@ await p.evaluate(() => { __ad.auto.stop(); document.activeElement.blur(); __ad.G
 await p.evaluate(() => { const A = __ad, G = A.G, n = G.interactables().find(o => o.npc); for (let k = 0; k < 40; k++) { const x = n.x + Math.cos(k * 0.4) * 24, z = n.z + Math.sin(k * 0.4) * 24; if (G.world.canStand(x, z)) { G.hero.x = x; G.hero.z = z; break; } } A.render(); });
 await sleep(800); const g0 = await state(); await click(); const g1 = await until(s => !s.on, 30000); ok(g0.t?.spot === 'npc' && /reached/.test(g1.log), 'a quest giver: up to them', `${g0.t?.label}: ${g1.log} ${await p.evaluate(() => __ad.nearest()?.label)}`); await shot('giver-arrived');
 await p.setViewportSize({ width: 390, height: 844 }); await place(0); await sleep(900); await click(); await sleep(300); ok((await state()).on, 'phone size: a tap runs'); await shot('phone-running'); await p.evaluate(() => __ad.auto.stop()); await p.setViewportSize({ width: 1280, height: 720 }); await sleep(500);
-await p.locator('#questarrow .qa-x').click(); await sleep(200); ok(!(await state()).on && await p.evaluate(() => document.querySelector('#questarrow').classList.contains('hidden')), 'the close button only hides it');
+{ const small = () => p.evaluate(() => { const q = document.querySelector('#questarrow'); return !q.classList.contains('hidden') && q.classList.contains('small') && q.offsetWidth; }), near = async name => { const { b } = await card(); await shot(name, { x: Math.max(0, b.x - 40), y: Math.max(0, b.y - 12), width: 420, height: 90 }); };
+  await place(0); await sleep(700); await near('card-open'); await p.locator('#questarrow .qa-x').click(); await sleep(400); const w = await small(); ok(w && w < 150 && !(await state()).on, 'the caret folds the card, and it stays', w); await near('card-small');
+  await click(); await sleep(400); ok((await state()).on, 'the folded card still runs'); await near('card-small-running'); await p.evaluate(() => __ad.auto.stop());
+  await p.locator('#questarrow .qa-x').click(); await sleep(300); ok(!(await small()) && await p.locator('#questarrow').isVisible(), 'and opens it again'); }
 await p.evaluate(() => { __ad.ui.prefs.set('questArrow', true); });
 // a quest in another zone: takes the road there and runs on
 const zones = await p.evaluate(async () => { const W = await import('/aisle-of-the-damned/js/world.js'); return W.ZONE.furrowfield.neighbors.map(n => n.zone); });
