@@ -2382,6 +2382,6 @@ test('the auto-run key keeps the hero running until it is told otherwise', async
   near(A.keys(1, 0, above), [1, 0]); assert.ok(A.toggle()); assert.equal(G.moveTo, null);
   near(A.keys(0, 0, above), [1, 0]); near(A.keys(0, -1, above), [0, -1]); near(A.keys(0, 0, above), [0, -1]);      // the way it faces; a key points it elsewhere
   assert.equal(A.toggle(), false); near(A.keys(0, 0, above), [0, 0]);
-  A.toggle(); near(A.keys(0, -1, behind), [0, -1]); near(A.keys(1, 0, behind), [1, -1]); assert.ok(A.on); A.keys(0, 1, behind); assert.ok(!A.on, 'back ends it');
+  A.toggle(); near(A.keys(0, -1, behind), [0, -1]); near(A.keys(1, 0, behind), [1, -1]); assert.ok(A.on); A.press('left', behind); A.press('down', above); assert.ok(A.on); A.press('down', behind); assert.ok(!A.on, 'back ends it');
   for (const end of [() => { G.moveTo = {}; }, () => { G.world = {}; }, () => { G.hero.alive = false; }]) { G.moveTo = null; G.hero.alive = true; A.toggle(); assert.ok(A.on); end(); A.keys(0, 0, above); assert.ok(!A.on); }
 });

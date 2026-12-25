@@ -2004,6 +2004,7 @@ addEventListener('keydown', ev => {
   if (ev.altKey && ev.key !== 'Alt') ev.preventDefault();      // Alt holds the camera: walking and skills go on under it, the browser's Alt keys do not
   const k = ev.altKey ? UI.Keys.plain(ev) : UI.Keys.norm(ev), act = cact || UI.Keys.actionOf(k);   // which action this key is bound to (js/ui-keys.js; the settings window rebinds)
   if (cact) ev.preventDefault(); else keys.add(k);
+  if (!ev.repeat) FORWARD.press(act, RIG);
   if (act === 'autorun') { ev.preventDefault(); if (!ev.repeat) { AUTO.stop(); FORWARD.toggle(); } return; }
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
