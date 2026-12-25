@@ -1320,7 +1320,7 @@ function askDestroy(i) {
 }
 function binButton() {
   const b = el('button', 'bag-bin', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9.5 6V3.8h5V6M6 6.5l1 14h10l1-14M10 10.5v6M14 10.5v6"/></svg><span>Drag here to destroy</span>'); b.id = 'bag-bin'; b.type = 'button';
-  b.title = 'Drag an item here to destroy it'; b.onclick = () => G.say('Drag an item from your bag onto the bin to destroy it.');
+  b.onclick = () => G.say('Drag an item from your bag onto the bin to destroy it.');
   b.ondragover = ev => { if (dragging) { ev.preventDefault(); b.classList.add('over'); } };
   b.ondragleave = () => b.classList.remove('over');
   b.ondrop = ev => { ev.preventDefault(); b.classList.remove('over'); const src = ev.dataTransfer.getData('text/plain'); if (src.startsWith('bag:')) askDestroy(+src.slice(4)); else if (/^(cart|bank):/.test(src)) G.say('Take it into your bag first.', 'warn'); };
