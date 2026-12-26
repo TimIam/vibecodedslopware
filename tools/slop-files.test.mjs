@@ -37,15 +37,17 @@ const run = async (name, opts) => {
   check(all(s, 0.8, false), `${name}: remembered after a reload`, s);
   const seen = () => page.evaluate(() => ({ songs: [...document.querySelectorAll(".tracks li")].filter((l) => l.offsetParent).length, heads: [...document.querySelectorAll("section[data-music] h2")].filter((h) => h.offsetParent).length, videos: [...document.querySelectorAll("video")].filter((v) => v.offsetParent).length }));
   const total = await page.locator(".tracks li").count();
-  for (const [cat, songs, heads, videos] of [["rumba", 10, 1, 0], ["swing", 2, 1, 0], ["music", total, 2, 0], ["video", 0, 0, 3], ["all", total, 2, 3]]) {
+  for (const [cat, songs, heads, videos] of [["kolyada", 10, 1, 0], ["rumba", 10, 1, 0], ["swing", 2, 1, 0], ["music", total, 3, 0], ["video", 0, 0, 3], ["all", total, 3, 3]]) {
     await page.locator(`[data-show=${cat}]`).click(); const g = await seen();
     check(g.songs === songs && g.heads === heads && g.videos === videos, `${name}: category ${cat}`, g);
   }
   // Previous from an album's first song wraps to its last, not into the other album.
-  await page.locator("[data-show=rumba]").click();
-  await page.locator("[data-cat=rumba] .play").first().click(); await page.waitForTimeout(300); await page.locator("#prev").click();
-  check(await page.locator("#now").textContent() === await page.locator("[data-cat=rumba] li b").last().textContent(), `${name}: skipping stays in the album`, await page.locator("#now").textContent());
-  if (shots) await page.waitForTimeout(500), await page.screenshot({ path: `${shots}/slop-${name}-rumba.png` });
+  for (const album of ["rumba", "kolyada"]) {
+    await page.locator(`[data-show=${album}]`).click();
+    await page.locator(`[data-cat=${album}] .play`).first().click(); await page.waitForTimeout(300); await page.locator("#prev").click();
+    check(await page.locator("#now").textContent() === await page.locator(`[data-cat=${album}] li b`).last().textContent(), `${name}: skipping stays in ${album}`, await page.locator("#now").textContent());
+    if (shots) await page.waitForTimeout(500), await page.screenshot({ path: `${shots}/slop-${name}-${album}.png` });
+  }
   check(!errors.length, `${name}: no errors`, errors);
 };
 try {
