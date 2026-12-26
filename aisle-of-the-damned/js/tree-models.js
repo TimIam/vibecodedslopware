@@ -10,18 +10,19 @@
 //   buildAxe()              -> held at the origin, haft up +y, edge to +z
 //
 //   1 Crate Pine     a plain pine with a good clear foot to its trunk: the one the crates are made from
-//   2 Mossbark       leans like somebody waiting to be served; shelf fungus in rows, lit and stocked
-//   3 Bone-Ash       a spine with ribs for branches, a tag on its toe
-//   4 Ember Oak      charcoal, still lit inside
-//   5 Lanternwood    frosted, and hung with paper lanterns that come on at night
+//   2 Mossbark       an old lime, its bark green with moss
+//   3 Bone-Ash       an ash with bark as pale as bone
+//   4 Ember Oak      a broad oak, always in its autumn red
+//   5 Lanternwood    a silver birch with golden leaves
+// Plain trees, all of them (Tim, 2026-12-25): nothing hangs on them, glows in them or grows on them but moss and leaves.
 //
-// A tree is three draws (bark, what grows on it, leaves) and from tier 3 a few drifting specks. Geometry is made once a
+// A tree is two draws (bark, leaves). Geometry is made once a
 // species and shape, materials once a species; nothing here allocates once a tree is built.
 import * as THREE from 'three';
 import { rng } from './rng.js';
 import { dress } from './surfaces.js';
 import { leafSheet, CELL } from './scenery-foliage.js';
-import { leafy, chain, uTime, uWind, uCalm, seeThrough, glowMats } from './scenery-scatter.js';
+import { leafy, chain, uTime, uWind, uCalm, seeThrough } from './scenery-scatter.js';
 import { FELL } from './chop-time.js';
 
 const TAU = Math.PI * 2, D2R = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0);
@@ -114,10 +115,10 @@ const yaw = a => new THREE.Quaternion().setFromAxisAngle(UP, a);
 const flare = (h, a, k, n, s) => k * Math.exp(-Math.max(0, h) * 4.2) * (0.55 + 0.75 * Math.max(0, Math.sin(a * n + s + Math.sin(a + s) * 0.6)));
 
 // ------------------------------------------------------------------ the species
-// make({ W bark, X what grows on it, L leaves, r, v }) lays a tree of shape v and returns { trunk (a limb), H its length up
+// make({ W bark, L leaves, r, v }) lays a tree of shape v and returns { trunk (a limb), H its length up
 // the trunk, foot: rings below the cut, seg, col, sup how high the crown holds the log off the ground, top }
 const SPECIES = [null,
-  { name: 'crate_pine', shapes: 3, bark: 'srfw_bark', grows: null, rings: ['#f0cf92', '#c08a4a', '#8a5a2c'], chip: '#e9c488', leaf: '#4f7a3c', bit: CELL.sprig, gust: 0.8,
+  { name: 'crate_pine', shapes: 3, bark: 'srfw_bark', rings: ['#f0cf92', '#c08a4a', '#8a5a2c'], chip: '#e9c488', leaf: '#4f7a3c', bit: CELL.sprig, gust: 0.8,
     // Built as the pines of the scenery are (tools/art/nature.py pine): boughs in whorls, the low ones sagging with their tips
     // turned up, the top ones reaching for the sky, twigs in the shade inside, a bare leader over all.
     make({ W, L, r, v }) {
@@ -144,106 +145,63 @@ const SPECIES = [null,
       for (let i = 0; i < 2; i++) { const a = i * TAU / 4 + 0.4, d = V(Math.cos(a), 0, Math.sin(a)), c = trunk.at(0.93).c; bough(L, [c.clone(), c.clone().add(V(0, H * 0.14, 0))], 0.15, V(-d.z, 0, d.x), CELL.pine, mid, light, { normal: d.clone().add(UP).normalize() }); }
       return { trunk, H, seg: 12, rows: 8, col, sup: 0.85, top: H * 1.07 };
     } },
-  { name: 'mossbark', shapes: 3, bark: 'srfw_bark', grows: 'srfw_mushroom_cap', rings: ['#d8c48a', '#9a8a4c', '#5f6a34'], chip: '#cdb878', leaf: '#8fa23a', bit: CELL.round, gust: 1, glow: 0.8,
-    make({ W, X, L, r, v }) {
-      const H = [4.3, 4.8, 3.9][v], R0 = [0.4, 0.37, 0.44][v], s = r() * 9, ln = [1.55, 1.9, 1.25][v], b = [0.25, -0.3, 0.45][v];
-      const trunk = limb([V(0, 0, 0), V(ln * 0.12, H * 0.22, b * 0.2), V(ln * 0.52, H * 0.55, b), V(ln * 0.92, H * 0.82, b * 0.5), V(ln * 1.25, H, 0)], (t, a) => R0 * (1 - t * 0.62) * (1 + 0.1 * wob(a, s + t * 3)) + flare(t * H, a, 0.3, 5, s));
-      const bk = C('#4a3a26'), lt = C('#7a6440'), moss = C('#5f7a22'), mossL = C('#93ad3a');
-      const col = (a, t, p, n) => { const up = n ? n.y : 0, m = sstep(-0.02, 0.5, up + 0.32 * wob(a * 1.5, s + t * 7) + (t < 0.12 ? 0.3 : 0)); return mixC(mixC(bk, lt, 0.4 + 0.5 * wob(a, s + t * 5)), mixC(moss, mossL, 0.4 + up), m); };
-      // pads of moss along its back
-      for (let i = 0; i < 7; i++) { const t = 0.16 + i * 0.115, p = trunk.on(Math.PI + (r() - 0.5) * 1.1, t, -0.04), k = 0.2 + r() * 0.1; W.blob(p, k * 1.05, k * 0.55, k * 1.05, (u, w, q, n) => mixC(C('#55741c'), mossL, 0.3 + n.y * 0.7), { seg: 7, rings: 4, seed: i, rough: 0.35 }); }
-      // the shelves: up both flanks, level as any shop's, lit from under the lip, with a price strip and a little stock
-      const cap = [C('#d98a3a'), C('#f0ac58'), C('#ffd08a')], n = 8;
-      for (let i = 0; i < n; i++) {
-        const side = i % 2 ? 1 : -1, t = 0.17 + i * 0.088 + r() * 0.02, a = side * (1.32 + r() * 0.45), d = trunk.dir(a, t); d.y = 0; d.normalize();
-        const R = lerp(0.52, 0.32, i / n) * (0.9 + r() * 0.2), th = 0.085, c = trunk.on(a, t, -0.1), q = Math.atan2(d.z, d.x), arc = 2.5, P = (u, rr, y) => { const g = q + (u - 0.5) * arc * (rr < 0.99 ? 1.12 : 1); return V(Math.cos(g) * R * rr * (1 + 0.05 * wob(g, i)), y, Math.sin(g) * R * rr).add(c); };
-        const prof = [[0.05, 0.05], [0.5, 0.045], [0.86, 0.02], [1, -0.035], [0.97, -th], [0.55, -th - 0.05], [0.05, -th - 0.13]], shade = [0.1, 0.35, 0.75, 1, 1, 0.7, 0.4], gl = [0, 0, 0.06, 0.65, 1, 0.85, 0.5];
-        X.surf(9, prof.length - 1, (u, w) => { const k = Math.round(w * (prof.length - 1)); return P(u, prof[k][0], prof[k][1]); }, (u, w) => { const k = Math.round(w * 6); return k < 3 ? mixC(cap[0], cap[1], shade[k]).multiplyScalar(k === 1 ? 0.86 : 1) : mixC(cap[1], cap[2], shade[k]); }, { wrap: false, glow: (u, w) => gl[Math.round(w * 6)] });
-        if (i < 6) for (let k = 0; k < 3; k++) {      // stock: button mushrooms, faced up
-          const p = P(0.25 + k * 0.25, 0.62, 0.05), z = 0.055 + r() * 0.03; const cc = [C('#d8402c'), C('#f6e6c8'), C('#7a4a9a')][(i + k * (i % 3 ? 1 : 0)) % 3];
-          X.blob(p.add(V(0, z * 1.35, 0)), z * 1.25, z, z * 1.25, (u, w) => w > 0.6 ? C('#f6e6c8') : cc, { seg: 6, rings: 4, rough: 0 }); X.surf(5, 1, (u, w) => V(Math.cos(-u * TAU) * z * 0.5, (w - 1) * z * 1.5, Math.sin(-u * TAU) * z * 0.5).add(p), () => C('#f0e0c0'));
-        }
+  { name: 'mossbark', shapes: 3, bark: 'srfw_bark', rings: ['#d8c48a', '#9a8a4c', '#5f6a34'], chip: '#cdb878', leaf: '#6f9434', bit: CELL.round, gust: 1,
+    make({ W, L, r, v }) {
+      const H = [3.6, 4.1, 3.3][v], R0 = [0.4, 0.36, 0.43][v], s = r() * 9, b = [0.35, -0.4, 0.25][v], bk = C('#4a3a26'), lt = C('#7a6440'), moss = C('#4f6a22'), mossL = C('#86a03a'), dark = C('#2f4a1a'), light = C('#93b04a');
+      const trunk = limb([V(0, 0, 0), V(b * 0.4, H * 0.35, 0.08), V(b * 0.3, H * 0.7, -0.1), V(b, H, 0)], (t, a) => R0 * (1 - t * 0.55) * (1 + 0.1 * wob(a, s + t * 3)) + flare(t * H, a, 0.32, 5, s));
+      const col = (a, t, p, n) => { const up = n ? n.y : 0, m = sstep(0.05, 0.6, up + 0.38 * wob(a * 1.5, s + t * 7) + (t < 0.14 ? 0.35 : 0) + 0.12); return mixC(mixC(bk, lt, 0.4 + 0.5 * wob(a, s + t * 5)), mixC(moss, mossL, 0.4 + up), m); };
+      const top = trunk.at(0.92).c;
+      for (const [x, y, z, k] of [[0, 1.45, 0, 0.98], [1.15, 0.75, 0.35, 0.88], [-1.1, 0.8, 0.55, 0.88], [0.25, 0.7, -1.15, 0.86], [-0.7, 0.55, -0.95, 0.72], [0.35, 0.5, 1.2, 0.8]]) {
+        const c = top.clone().add(V(x + (r() - 0.5) * 0.3, y * [1, 1.1, 0.88][v], z + (r() - 0.5) * 0.3));
+        limb([trunk.at(0.8).c.clone(), top.clone().lerp(c, 0.5).add(V(0, -0.12, 0)), c.clone()], t => 0.17 * (1 - t * 0.6)).skin(W, 6, 4, col);
+        clump(L, c, k, r, { cards: 26, cell: CELL.round, dark, light, flat: 0.76, size: 1, low: -0.6 });
       }
-      // crown: heavy cushions over the lean, moss hanging from them
-      const top = trunk.at(1).c, dark = C('#3a4c14'), light = C('#a9b83e');
-      for (const [x, y, z, k] of [[0.15, 0.3, 0, 1.02], [-0.75, 0.12, 0.72, 0.72], [-0.55, 0.05, -0.8, 0.76], [0.98, 0.02, 0.42, 0.74], [0.75, -0.05, -0.62, 0.66]]) {
-        const c = top.clone().add(V(x, y, z)); clump(L, c, k, r, { cards: 22, cell: CELL.round, dark, light, flat: 0.6, size: 1.15 });
-        for (let i = 0; i < 4; i++) { const a = r() * TAU, d = V(Math.cos(a), 0, Math.sin(a)), h = 0.75 + r() * 0.75, p = c.clone().addScaledVector(d, k * 0.78).add(V(0, -k * 0.12, 0)); bough(L, [p, p.clone().add(V(d.x * 0.05, -h * 0.5, d.z * 0.05)), p.clone().add(V(0, -h, 0))], 0.27, V(-d.z, 0, d.x), CELL.willow, mixC(dark, light, 0.55), light, { top: true, normal: d.clone().add(UP).normalize() }); }
-        const w = limb([trunk.at(0.8).c.clone(), top.clone().lerp(c, 0.5).add(V(0, -0.15, 0)), c.clone()], t => 0.14 * (1 - t * 0.6)); w.skin(W, 5, 3, col);
-      }
-      return { trunk, H, seg: 14, rows: 11, col, sup: 0.6, top: H + 1 };
+      return { trunk, H, seg: 14, rows: 10, col, sup: 0.8, top: H + 2.1 };
     } },
-  { name: 'boneash', shapes: 3, bark: 'srfw_bone', grows: null, rings: ['#efe6d2', '#c9bba2', '#6e5a5c'], chip: '#f2ead8', leaf: '#b9b2c6', bit: CELL.oak, gust: 0.7, hollow: true, motes: ['#e8e4f0', 16, -0.22, 0.05, false],
-    make({ W, X, L, r, v }) {
-      const H = [4.9, 5.5, 4.4][v], R0 = 0.27, s = r() * 9, vert = [15, 17, 14][v], bow = [0.55, -0.45, 0.7][v], ivory = C('#f1e8d2'), ash = C('#a99f98'), shade = C('#6f6370');
-      const trunk = limb([V(0, 0, 0), V(-bow * 0.35, H * 0.3, 0), V(bow * 0.1, H * 0.62, 0), V(bow, H, 0.05)], (t, a) => { const k = (t * vert) % 1; return R0 * (1 - t * 0.6) * (0.74 + 0.38 * Math.pow(Math.sin(k * Math.PI), 0.7) ) * (1 + 0.12 * Math.cos(a * 2)) + flare(t * H, a, 0.3, 4, s); });
-      const col = (a, t) => { const k = (t * vert) % 1, m = Math.sin(k * Math.PI); return mixC(mixC(shade, ash, 0.5), ivory, m * 0.95 + 0.12 - Math.max(0, 0.16 - t) * 2.4); };
-      // ribs, in pairs, wide at the heart and closing at the crown; knuckles where they join, a row of spines down its back
-      const pairs = [7, 8, 6][v], tips = [];
-      for (let i = 0; i < pairs; i++) {
-        const q = i / (pairs - 1), t = lerp(0.36, 0.93, q), w = (0.55 + 0.95 * Math.sin(Math.PI * Math.pow(q, 0.75) * 0.86 + 0.32)) * [1, 0.95, 1.1][v], up = lerp(0.62, 0.95, q);
-        for (const sd of [-1, 1]) {
-          const c = trunk.at(t).c, sw = 0.14 + r() * 0.12, rib = limb([c.clone(), c.clone().add(V(-0.12, 0.12, sd * w * 0.55)), c.clone().add(V(0.12 + sw, up * 0.52, sd * w)), c.clone().add(V(0.5 + sw, up * 1.0, sd * w * 0.82)), c.clone().add(V(0.78 + sw, up * 1.32, sd * w * 0.42))], (k) => 0.092 * (1 - q * 0.3) * (1.1 - k * 0.82) * (1 + 0.25 * Math.exp(-Math.pow((k - 0.02) * 12, 2))));
-          rib.skin(W, 5, 8, (a, k, p, n) => mixC(ash, ivory, 0.35 + (n ? n.y * 0.5 : 0) + k * 0.35)); tips.push([rib.at(1).c.clone(), rib.at(0.72).c.clone(), q, sd]);
-        }
+  { name: 'boneash', shapes: 3, bark: 'srfw_bark', rings: ['#f3ead6', '#cdbd9e', '#8a7862'], chip: '#f2ead8', leaf: '#8a9f58', bit: CELL.sprig, gust: 0.8,
+    make({ W, L, r, v }) {
+      const H = [4.7, 5.3, 4.3][v], R0 = [0.26, 0.24, 0.29][v], s = r() * 9, b = [0.25, -0.3, 0.15][v], dk = C('#8f8878'), lt = C('#e2dac6'), dark = C('#4c6230'), light = C('#a9bd6c');
+      const trunk = limb([V(0, 0, 0), V(b * 0.3, H * 0.3, 0.06), V(-b * 0.2, H * 0.65, -0.06), V(b * 0.5, H, 0)], (t, a) => R0 * (1 - t * 0.68) * (1 + 0.07 * wob(a, s + t * 4)) + flare(t * H, a, 0.24, 5, s));
+      const col = (a, t) => mixC(dk, lt, 0.55 + 0.4 * wob(a * 2, s + t * 9) - Math.max(0, 0.1 - t) * 3);
+      const nB = [9, 10, 8][v];
+      for (let i = 0; i < nB; i++) {      // boughs that climb, as an ash's do
+        const q = i / (nB - 1), a = i * 2.39996 + s, c = trunk.at(lerp(0.42, 0.92, q)).c, d = V(Math.cos(a), 0, Math.sin(a)), l = lerp(1.5, 0.75, q) * (0.9 + r() * 0.25), e = c.clone().addScaledVector(d, l).add(V(0, l * 0.85, 0));
+        limb([c.clone(), c.clone().addScaledVector(d, l * 0.55).add(V(0, l * 0.3, 0)), e.clone()], t => 0.1 * (1 - q * 0.35) * (1 - t * 0.7)).skin(W, 5, 4, col);
+        clump(L, e, lerp(0.74, 0.55, q) * (0.92 + r() * 0.16), r, { cards: 19, cell: CELL.oak, dark, light, flat: 0.72, size: 1.1 });
       }
-      for (let i = 1; i < vert - 1; i++) { const t = (i + 0.5) / vert, p = trunk.on(Math.PI, t, -0.03), l = 0.2 * (1 - t * 0.5); limb([p, p.clone().add(V(-l * 0.8, l * 0.1, 0)), p.clone().add(V(-l * 1.25, -l * 0.35, 0))], k => 0.05 * (1.05 - k)).skin(W, 4, 2, (a, k) => mixC(ash, ivory, 0.4 + k * 0.6)); }
-      // what foliage it has is the colour of a cold grate
-      const dark = C('#6c6480'), light = C('#e4deea');
-      for (const [p, m, q] of tips) { clump(L, p, 0.2 + 0.16 * q, r, { cards: 8, cell: CELL.oak, dark, light, flat: 0.8, size: 1.75, core: 0, low: -0.7 }); }
-      clump(L, trunk.at(1).c.clone().add(V(0.1, 0.2, 0)), 0.5, r, { cards: 15, cell: CELL.oak, dark, light, size: 1.3, core: 0.5 });
-      // a tag on its toe, two more where somebody lost count
-      for (const [p, m, q, sd] of [tips[0], tips[5], tips[8]]) { const z = 0.13, c = m.clone().add(V(0, -0.36, 0)); X.box(c.clone().add(V(0, 0.24, 0)), 0.007, 0.12, 0.007, yaw(0), C('#7a3a30')); X.box(c, z * 0.72, z, 0.008, yaw(r() * 0.8 + 0.3), C('#e6c98c'), { dark: 0.9 }); X.box(c.clone().add(V(0, 0.02, 0)), z * 0.5, 0.018, 0.014, yaw(0.4), C('#a8362a')); }
-      return { trunk, H, seg: 12, rows: vert * 2, col, sup: 1.05, top: H + 0.8 };
+      clump(L, trunk.at(1).c.clone().add(V(0, 0.35, 0)), 0.72, r, { cards: 20, cell: CELL.oak, dark, light, flat: 0.85, size: 1.05 });
+      return { trunk, H, seg: 13, rows: 9, col, sup: 0.8, top: H + 0.9 };
     } },
-  { name: 'ember_oak', shapes: 3, bark: 'srfw_bark', grows: null, rings: ['#5a3a2a', '#2a1a18', '#ff7a1c'], chip: '#ff9a3c', leaf: '#5c2c24', bit: CELL.oak, gust: 0.8, glow: 1.5, hot: true, motes: ['#ff9a3a', 20, 0.42, 0.055, true],
-    make({ W, X, L, r, v }) {
+  { name: 'ember_oak', shapes: 3, bark: 'srfw_bark', rings: ['#d9a878', '#9c6038', '#5c3420'], chip: '#dba06a', leaf: '#b8481e', bit: CELL.oak, gust: 0.8,
+    make({ W, L, r, v }) {
       const H = [2.7, 3.1, 2.4][v], R0 = [0.5, 0.46, 0.55][v], s = r() * 9, tw = [0.3, -0.35, 0.15][v];
       const trunk = limb([V(0, 0, 0), V(tw * 0.5, H * 0.35, 0.1), V(-tw * 0.3, H * 0.7, -0.08), V(tw * 0.3, H, 0)], (t, a) => R0 * (1 - 0.34 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.62)) * (1 + 0.13 * wob(a + t, s)) + flare(t * H, a, 0.42, 5, s));
-      const coal = C('#1d1717'), soot = C('#4a3f3e'), grey = C('#8d8482'), col = (a, t, p, n) => mixC(mixC(coal, soot, 0.45 + 0.7 * wob(a * 1.7, s + t * 6)), grey, n ? sstep(0.35, 0.95, n.y) * 0.55 : 0);
-      const hot = C('#ff5a10'), core = C('#ffc24a');
-      // a crack: a jagged seam of light with a brighter vein in it, thick in the middle
-      const crack = (lm, a0, t0, t1, w, n = 7) => { const pts = []; let a = a0; for (let i = 0; i <= n; i++) { pts.push([a, lerp(t0, t1, i / n)]); a += (r() - 0.5) * 0.55; } for (const [k, out, c, g] of [[1, 0.012, hot, 0.62], [0.42, 0.02, core, 1]]) { let last = null; pts.forEach(([q, t], i) => { const wd = w * k * Math.sin(Math.PI * (i + 0.35) / (n + 0.7)) / lm.radius(t, q), d = lm.dir(q, t), e = [X.vert(lm.on(q - wd, t, out), d, c, 0, 0, g), X.vert(lm.on(q + wd, t, out), d, c, 0, 0, g)]; if (last) X.i.push(last[0], e[1], last[1], last[0], e[0], e[1]); last = e; }); } };
-      for (let i = 0; i < 11; i++) crack(trunk, i * 2.39996 + s, 0.04 + r() * 0.28, 0.55 + r() * 0.42, 0.055 + r() * 0.03);
-      // limbs, and at the end of each a heap of coals: lit hearts showing between leaves burnt nearly black
-      const dark = C('#2a1512'), light = C('#7c3722'), top = trunk.at(0.96).c, heads = [[0, 1.5, 0, 0.98], [1.35, 0.85, 0.35, 0.86], [-1.2, 0.95, 0.65, 0.84], [0.35, 0.8, -1.25, 0.82], [-0.75, 0.75, -1.0, 0.7], [0.45, 0.65, 1.3, 0.76]];
+      const coal = C('#38281f'), soot = C('#6e5340'), grey = C('#8a7a64'), col = (a, t, p, n) => mixC(mixC(coal, soot, 0.45 + 0.7 * wob(a * 1.7, s + t * 6)), grey, n ? sstep(0.35, 0.95, n.y) * 0.55 : 0);
+      // limbs, and at the end of each a crown of its own
+      const dark = C('#7a2a14'), light = C('#e0782c'), top = trunk.at(0.96).c, heads = [[0, 1.5, 0, 0.98], [1.35, 0.85, 0.35, 0.86], [-1.2, 0.95, 0.65, 0.84], [0.35, 0.8, -1.25, 0.82], [-0.75, 0.75, -1.0, 0.7], [0.45, 0.65, 1.3, 0.76]];
       heads.forEach(([x, y, z, k], i) => {
         const c = top.clone().add(V(x + (r() - 0.5) * 0.25, y * [1, 1.1, 0.85][v], z + (r() - 0.5) * 0.25)), l = limb([top.clone().add(V(0, -0.35, 0)), top.clone().lerp(c, 0.45).add(V(0, -0.12, 0)), c], t => 0.2 * (1 - t * 0.55) * (1 + 0.1 * Math.sin(t * 14)));
-        l.skin(W, 6, 4, col); crack(l, r() * TAU, 0.2, 0.85, 0.035, 4); crack(l, 1.6 + r(), 0.15, 0.7, 0.035, 4);
-        X.blob(c, k * 0.8, k * 0.62, k * 0.8, (u, w) => mixC(hot, core, 0.25 + 0.4 * wob(u * TAU * 2, i + w * 5)), { seg: 9, rings: 6, seed: i, rough: 0.32, glow: (u, w) => (0.34 + 0.3 * Math.max(0, wob(u * TAU * 1.5, i * 3 + w * 7))) * (w < 0.12 ? 0.6 : 1) });
-        clump(L, c, k, r, { cards: 27, cell: CELL.oak, dark, light, flat: 0.74, size: 0.98, core: 0, low: -0.6 });
+        l.skin(W, 6, 4, col);
+        clump(L, c, k, r, { cards: 27, cell: CELL.oak, dark, light, flat: 0.74, size: 0.98, low: -0.6 });
       });
       return { trunk, H: H * 1.02, seg: 16, rows: 10, col, sup: 0.85, top: H + 2.4 };
     } },
-  { name: 'lanternwood', shapes: 3, bark: 'srfw_bark_birch', grows: 'srfw_paper', rings: ['#dcecf2', '#8fb4c8', '#ffb050'], chip: '#d6ecf4', leaf: '#cfeaf0', bit: CELL.round, gust: 0.9, glow: 0.95, motes: ['#dff6ff', 14, -0.12, 0.045, true],
-    make({ W, X, L, r, v }) {
-      const H = [4.7, 5.2, 4.2][v], R0 = [0.25, 0.23, 0.28][v], s = r() * 9, b = [0.35, -0.4, 0.2][v], ice = C('#e6f3f8'), blue = C('#6f93b4'), deep = C('#4a6488');
-      const trunk = limb([V(0, 0, 0), V(b * 0.8, H * 0.26, 0.1), V(-b * 0.4, H * 0.6, -0.1), V(b * 0.3, H, 0.05)], (t, a) => R0 * (1 - t * 0.68) * (1 + 0.16 * Math.sin(a * 3 + t * 9)) + flare(t * H, a, 0.24, 5, s));
-      const col = (a, t, p, n) => mixC(mixC(deep, blue, 0.5 + 0.5 * Math.sin(a * 3 + t * 9) + t * 0.3), ice, sstep(-0.1, 0.75, (n ? n.y : 0) + 0.35 * wob(a, s + t * 6) + t * 0.45));
-      const dark = C('#5f93ac'), light = C('#f4fcff'), nB = [7, 7, 6][v];
-      const paper = [C('#ff7a3c'), C('#ffb44a'), C('#ff5a4a')];
-      for (let i = 0; i < nB; i++) {
-        const q = i / nB, a = i * 2.39996 + s, t0 = 0.5 + 0.42 * q, d = V(Math.cos(a), 0, Math.sin(a)), l = lerp(1.95, 1.1, q) * (0.9 + r() * 0.2), c = trunk.at(t0).c, rise = 0.5 + r() * 0.25;
-        const br = limb([c.clone(), c.clone().addScaledVector(d, l * 0.42).add(V(0, rise, 0)), c.clone().addScaledVector(d, l * 0.85).add(V(0, rise * 0.75, 0)), c.clone().addScaledVector(d, l * 1.12).add(V(0, rise * 0.05, 0))], t => 0.085 * (1 - t * 0.75)); br.skin(W, 5, 6, col);
-        clump(L, br.at(0.52).c.clone().add(V(0, 0.06, 0)), 0.52 + r() * 0.12, r, { cards: 13, cell: CELL.round, dark, light, flat: 0.5, size: 1.2, core: 0.6 });
-        for (let k = 0; k < 5; k++) { const p = br.at(0.35 + k * 0.14).c.clone(), h = 0.4 + r() * 0.35, e = V(-d.z, 0, d.x); bough(L, [p, p.clone().add(V(0, -h, 0))], 0.2, k % 2 ? e : d, CELL.willow, mixC(dark, light, 0.5), light, { top: true, normal: d.clone().add(UP).normalize() }); }
-        lantern(X, br.at(1).c.clone(), 0.235 + r() * 0.06, paper[(i * 2 + v) % 3], 0.16 + r() * 0.18);
-        if (i % 3 === 0) lantern(X, br.at(0.66).c.clone(), 0.17, paper[(i + 1) % 3], 0.5);
+  { name: 'lanternwood', shapes: 3, bark: 'srfw_bark_birch', rings: ['#f4e6c4', '#d2b078', '#8a6638'], chip: '#f2dfb8', leaf: '#e6b83c', bit: CELL.round, gust: 0.9,
+    make({ W, L, r, v }) {
+      const H = [5.2, 5.7, 4.8][v], R0 = [0.2, 0.18, 0.22][v], s = r() * 9, b = [0.22, -0.25, 0.15][v], white = C('#f2ece0'), grey = C('#c2b8a8'), black = C('#4c423a'), dark = C('#a8661a'), light = C('#f2c842');
+      const trunk = limb([V(0, 0, 0), V(b * 0.5, H * 0.3, 0.05), V(-b * 0.2, H * 0.65, -0.05), V(b * 0.6, H, 0)], (t, a) => R0 * (1 - t * 0.75) * (1 + 0.05 * wob(a, s + t * 4)) + flare(t * H, a, 0.14, 5, s));
+      const col = (a, t) => mixC(mixC(white, grey, 0.35 + 0.4 * wob(a, s + t * 6)), black, Math.max(sstep(0.12, 0.02, t) * 0.75, sstep(0.6, 0.95, Math.sin(t * 46 + s) * (0.55 + 0.45 * wob(a, s + Math.floor(t * 7.3) * 2))) * 0.6));
+      const nB = [12, 13, 11][v];
+      for (let i = 0; i < nB; i++) {      // thin boughs, tight to the stem and shorter towards the tip
+        const q = i / (nB - 1), a = i * 2.39996 + s, c = trunk.at(lerp(0.4, 0.92, q)).c, d = V(Math.cos(a), 0, Math.sin(a)), l = lerp(1.05, 0.5, q) * (0.9 + r() * 0.25), e = c.clone().addScaledVector(d, l).add(V(0, l * 0.45, 0));
+        limb([c.clone(), c.clone().addScaledVector(d, l * 0.5).add(V(0, l * 0.4, 0)), e.clone()], t => 0.055 * (1 - q * 0.4) * (1 - t * 0.6)).skin(W, 5, 3, col);
+        clump(L, e, lerp(0.66, 0.46, q) * (0.92 + r() * 0.16), r, { cards: 16, cell: CELL.round, dark, light, flat: 0.88, size: 1.1 });
       }
-      clump(L, trunk.at(1).c.clone().add(V(0, 0.12, 0)), 0.62, r, { cards: 20, cell: CELL.round, dark, light, flat: 0.66, size: 1.1 });
-      return { trunk, H, seg: 12, rows: 13, col, sup: 0.7, top: H + 0.6 };
+      clump(L, trunk.at(1).c.clone().add(V(0, 0.15, 0)), 0.5, r, { cards: 16, cell: CELL.round, dark, light, flat: 1.15, size: 1.05 });
+      return { trunk, H, seg: 12, rows: 13, col, sup: 0.7, top: H + 0.7 };
     } },
-];
 
-// a paper lantern on its string: pleats, dark hoops top and bottom, a tassel
-function lantern(X, at, R, col, drop) {
-  const c = at.clone().add(V(0, -drop - R, 0)), hoop = C('#3a2a34'), pale = mixC(col, C('#ffd890'), 0.4), n = 6;
-  X.box(at.clone().add(V(0, -drop / 2, 0)), 0.009, drop / 2 + 0.03, 0.009, yaw(0.4), hoop);
-  X.surf(7, n, (u, w) => { const t = lerp(0.42, Math.PI - 0.42, w), k = 1 + (Math.round(w * n) % 2 ? 0.045 : -0.045); return V(Math.cos(u * TAU) * Math.sin(t) * R * k, Math.cos(t) * R * 0.98, Math.sin(u * TAU) * Math.sin(t) * R * k).add(c); },
-    (u, w) => mixC(col, pale, 0.75 * Math.sin(w * Math.PI) * (Math.round(w * n) % 2 ? 1 : 0.55)), { glow: (u, w) => 0.35 + 0.65 * Math.sin(w * Math.PI) });
-  for (const y of [-1, 1]) X.surf(6, 2, (u, w) => { const k = Math.round(w * 2), rr = y > 0 ? [0.46, 0.46, 0][k] : [0, 0.46, 0.46][k]; return V(Math.cos(-u * TAU) * R * rr, y * R * 0.9 + (y > 0 ? [-0.03, 0.05, 0.05] : [-0.05, -0.05, 0.03])[k], Math.sin(-u * TAU) * R * rr).add(c); }, () => hoop);
-  X.box(c.clone().add(V(0, -R - 0.09, 0)), 0.022, 0.1, 0.022, yaw(0.6), C('#ffd27a'), { glow: 0.25 });
-}
+];
 
 // ------------------------------------------------------------------ materials, once a species
 // The wind as the scenery's own trees have it (js/scenery-scatter.js windPatch), for a tree that is not one of many:
@@ -258,69 +216,44 @@ function sway(mat, drift = 0, gust = 1) {
         ${drift ? `float mp = ip.x * 1.7 + ip.z * 2.3 + dot(position, vec3(0.9, 1.3, 1.1)); transformed += vec3(sin(uTime * 1.6 + mp), sin(uTime * 2.1 + mp * 1.3) * 0.5, cos(uTime * 1.3 + mp)) * (${drift.toFixed(3)} * min(1.0, hgt) * w);` : ''} }`);
   });
 }
-// paint that lights up where aGlow says so, in its own colour
-function lit(mat, pulse) {
-  return chain(mat, 'chopglow' + (pulse || ''), s => {
-    s.uniforms.uTime = uTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow; varying float vGlow; varying vec3 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vGlow = aGlow; vGp = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vGlow; varying vec3 vGp; ${s.fragmentShader.includes('uniform float uTime') ? '' : 'uniform float uTime;'}`)
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= vColor.rgb * vGlow${pulse ? ' * (0.78 + 0.3 * sin(uTime * 1.3 + vGp.x * 2.3 + vGp.y * 1.7) * sin(uTime * 0.7 + vGp.z * 2.9))' : ''};`);
-  });
-}
 const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, ...o });
 const UNDER = [0.3, 1.2], mats = [], PAGE = typeof document !== 'undefined';      // (no pictures in a test)
 function materials(tier) {
   if (mats[tier]) return mats[tier];
   const S = SPECIES[tier], m = {};
   const bark = std(); bark.name = S.bark; m.bark = seeThrough(dress(sway(bark, 0, S.gust), { projected: true }), UNDER);
-  const grow = std({ emissive: S.glow ? '#ffffff' : '#000000', emissiveIntensity: S.glow || 0, roughness: S.grows ? 0.7 : 0.85, side: tier === 2 || tier === 4 ? THREE.DoubleSide : THREE.FrontSide }); sway(grow, 0, S.gust); if (S.glow) lit(grow, S.hot);
-  if (S.grows) { grow.name = S.grows; dress(grow, { projected: true }); }
-  m.grow = seeThrough(grow, UNDER);
-  if (S.glow) { grow.userData.base = S.glow; glowMats.set('glow_chop_' + S.name, grow); }                // scenery.js turns it up at night with the lamps
   m.leaf = leafy({}); m.leaf.map = PAGE ? leafSheet() : null; sway(m.leaf, 0.05, S.gust); seeThrough(m.leaf, UNDER);
-  const ring = PAGE ? rings(S) : {}; m.ring = std({ vertexColors: false, roughness: 0.8, bumpScale: 1.2, ...(PAGE ? { map: ring.map, bumpMap: ring.bump } : {}) }); if (S.hot || S.hollow === undefined && tier === 5) { m.ring.emissive.set('#ffffff'); m.ring.emissiveMap = ring.glow; m.ring.emissiveIntensity = 1.6; } seeThrough(m.ring);
-  m.chip = std({ color: S.chip, vertexColors: false, emissive: S.hot ? '#c03a08' : '#000000' });
-  if (S.motes) m.motes = motes(S.motes);
+  const ring = PAGE ? rings(S) : {}; m.ring = std({ vertexColors: false, roughness: 0.8, bumpScale: 1.2, ...(PAGE ? { map: ring.map, bumpMap: ring.bump } : {}) }); seeThrough(m.ring);
+  m.chip = std({ color: S.chip, vertexColors: false });
   return mats[tier] = m;
 }
 // the cut face: rings, rays, a check or two; bone has marrow, the oak is still alight in there
 function rings(S) {
-  const N = 256, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, c = mk(), b = mk(), e = mk(), g = c.getContext('2d'), gb = b.getContext('2d'), ge = e.getContext('2d'), r = rng(77), h = N / 2, [lt, md, dk] = S.rings;
-  g.fillStyle = md; g.fillRect(0, 0, N, N); gb.fillStyle = '#808080'; gb.fillRect(0, 0, N, N); ge.fillStyle = '#000'; ge.fillRect(0, 0, N, N);
+  const N = 256, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return c; }, c = mk(), b = mk(), g = c.getContext('2d'), gb = b.getContext('2d'), r = rng(77), h = N / 2, [lt, md, dk] = S.rings;
+  g.fillStyle = md; g.fillRect(0, 0, N, N); gb.fillStyle = '#808080'; gb.fillRect(0, 0, N, N);
   const loop = (q, R, k) => { q.beginPath(); for (let i = 0; i <= 60; i++) { const a = i / 60 * TAU, rr = R * (1 + 0.035 * wob(a, 2 + R * 0.01)); q.lineTo(h + 4 + Math.cos(a) * rr, h - 3 + Math.sin(a) * rr); } q.closePath(); };
   loop(g, h * 0.9); g.fillStyle = lt; g.fill();
-  for (let i = 9; i > 0; i--) { const R = h * 0.88 * Math.pow(i / 9, 0.85); loop(g, R); g.strokeStyle = md; g.lineWidth = 3 + r() * 3.5; g.stroke(); loop(gb, R); gb.strokeStyle = '#404040'; gb.lineWidth = 4; gb.stroke(); if (S.hot && i % 2) { loop(ge, R); ge.strokeStyle = i > 5 ? '#a02c06' : '#ff7a1c'; ge.lineWidth = 5; ge.stroke(); } }
-  for (let i = 0; i < 5; i++) { const a = i * 1.3 + r(), l = h * (0.4 + r() * 0.45); for (const [q, s] of [[g, S.hot ? '#120a08' : dk], [gb, '#101010'], ...(S.hot ? [[ge, '#ffb040']] : [])]) { q.strokeStyle = s; q.lineWidth = 3.5; q.beginPath(); q.moveTo(h, h); q.lineTo(h + Math.cos(a) * l, h + Math.sin(a) * l); q.stroke(); } }
-  g.fillStyle = dk; g.beginPath(); g.arc(h + 4, h - 3, S.hollow ? 34 : 9, 0, TAU); g.fill();
-  if (S.name === 'lanternwood') { const q = ge.createRadialGradient(h, h, 0, h, h, 60); q.addColorStop(0, '#ffb050'); q.addColorStop(1, '#000'); ge.fillStyle = q; ge.fillRect(0, 0, N, N); }
+  for (let i = 9; i > 0; i--) { const R = h * 0.88 * Math.pow(i / 9, 0.85); loop(g, R); g.strokeStyle = md; g.lineWidth = 3 + r() * 3.5; g.stroke(); loop(gb, R); gb.strokeStyle = '#404040'; gb.lineWidth = 4; gb.stroke(); }
+  for (let i = 0; i < 5; i++) { const a = i * 1.3 + r(), l = h * (0.4 + r() * 0.45); for (const [q, s] of [[g, dk], [gb, '#101010']]) { q.strokeStyle = s; q.lineWidth = 3.5; q.beginPath(); q.moveTo(h, h); q.lineTo(h + Math.cos(a) * l, h + Math.sin(a) * l); q.stroke(); } }
+  g.fillStyle = dk; g.beginPath(); g.arc(h + 4, h - 3, 9, 0, TAU); g.fill();
   const t = (k, s) => { const x = new THREE.CanvasTexture(k); if (s) x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; return x; };
-  return { map: t(c, true), bump: t(b), glow: t(e, true) };
+  return { map: t(c, true), bump: t(b) };
 }
-// ash, embers, frost: a few specks drifting through the crown, moved by the shader
-const moteH = { value: 1080 }, size2 = new THREE.Vector2();
-function motes([color, , rise, size, add]) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uTime, uH: moteH, uCol: { value: C(color) }, uSize: { value: size }, uRise: { value: rise } },
-    vertexShader: `uniform float uTime, uH, uSize, uRise; attribute float aSeed; varying float vA; void main(){ float k = fract(aSeed * 7.31 + uTime * abs(uRise) * (0.35 + 0.3 * aSeed)); vec3 p = position; p.y += (uRise > 0.0 ? k : 1.0 - k) * 2.6; p.x += sin(uTime * 0.9 + aSeed * 40.0) * 0.3; p.z += cos(uTime * 0.7 + aSeed * 60.0) * 0.3;
-      vA = sin(k * 3.1416) * (0.55 + 0.45 * sin(uTime * 3.0 + aSeed * 90.0)); vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.5, uSize * (0.7 + aSeed) * projectionMatrix[1][1] * uH / gl_Position.w); }`,
-    fragmentShader: 'uniform vec3 uCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(uCol * 1.4, vA * smoothstep(1.0, 0.25, d)); }' });
-}
-
 // ------------------------------------------------------------------ shapes, once a species and variant
 const shapes = new Map();
 export const variants = tier => SPECIES[tier].shapes;
 const pick = seed => (Math.abs(Math.floor(seed)) >>> 0);
 function shape(tier, v) {
   const key = tier * 10 + v; if (shapes.has(key)) return shapes.get(key);
-  const S = SPECIES[tier], r = rng(9100 + tier * 131 + v * 17), W = new Build(), X = new Build(), L = new Build(), F = new Build();
-  const T = S.make({ W, X, L, r, v }), t1 = CUT / T.H, i0 = W.i.length;
+  const S = SPECIES[tier], r = rng(9100 + tier * 131 + v * 17), W = new Build(), L = new Build(), F = new Build();
+  const T = S.make({ W, L, r, v }), t1 = CUT / T.H, i0 = W.i.length;
   T.trunk.skin(W, T.seg, T.rows, T.col, { from: t1 }); const i1 = W.i.length;
   T.trunk.skin(W, T.seg + 6, 5, (a, t, p, n) => T.col(a, t, p, n).multiplyScalar(0.62 + 0.38 * sstep(0, 0.3, p.y)), { to: t1 });
   // the two cut faces
   const face = (dir) => { const f = T.trunk.at(t1), c = f.c.clone().addScaledVector(f.d, 0.004 * dir), n = f.d.clone().multiplyScalar(dir), k = F.i.length, o = F.vert(c, n, C('#fff'), 0.5, 0.5); for (let i = 0; i <= 24; i++) { const a = i / 24 * TAU; F.vert(T.trunk.on(a, t1, 0).addScaledVector(f.d, 0.004 * dir), n, C('#fff'), 0.5 + Math.cos(a) * 0.49, 0.5 + Math.sin(a) * 0.49); } for (let i = 0; i < 24; i++) dir > 0 ? F.i.push(o, o + 1 + i, o + 2 + i) : F.i.push(o, o + 2 + i, o + 1 + i); return [k, F.i.length]; };
   const up = face(1), dn = face(-1), all = W.geo(), fg = F.geo(), f = T.trunk.at(t1);
-  const q = { tier, whole: all, log: W.geo(0, i1, all), foot: W.geo(i1, W.i.length, all), grow: X.i.length ? X.geo() : null, leaf: L.geo(), up: F.geo(...up, fg), dn: F.geo(...dn, fg),
-    cut: f.c.clone(), rc: T.trunk.radius(t1, 0), len: T.top - CUT, sup: T.sup, top: T.top, tris: W.tris + X.tris + L.tris };
-  if (S.motes) { const n = S.motes[1], P = [], A = []; for (let i = 0; i < n; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 1.7; P.push(Math.cos(a) * d + T.trunk.at(1).c.x * 0.6, T.top * 0.4 + r() * T.top * 0.3, Math.sin(a) * d); A.push(r()); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(A, 1)); g.boundingSphere = new THREE.Sphere(V(0, T.top * 0.7, 0), 3.5); g.userData.shared = true; q.motes = g; }
+  const q = { tier, whole: all, log: W.geo(0, i1, all), foot: W.geo(i1, W.i.length, all), leaf: L.geo(), up: F.geo(...up, fg), dn: F.geo(...dn, fg),
+    cut: f.c.clone(), rc: T.trunk.radius(t1, 0), len: T.top - CUT, sup: T.sup, top: T.top, tris: W.tris + L.tris };
   shapes.set(key, q); return q;
 }
 
@@ -336,11 +269,9 @@ export function buildChopTree(tier, seed = 0) {
   tier = tierOf(tier); const S = SPECIES[tier], v = pick(seed) % S.shapes, q = shape(tier, v), m = materials(tier), g = new THREE.Group(), pivot = new THREE.Group(); g.name = 'chop_' + S.name; g.add(pivot);
   const add = (to, geo, mat, cast = true) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = true; to.add(o); return o; };
   const bark = add(pivot, q.whole, m.bark), foot = add(g, q.foot, m.bark), face = add(g, q.up, m.ring, false), butt = add(pivot, q.dn, m.ring, false);
-  if (q.grow) add(pivot, q.grow, m.grow); add(pivot, q.leaf, m.leaf); foot.visible = face.visible = butt.visible = false;
-  let specks = null;
-  if (q.motes) { specks = new THREE.Points(q.motes, m.motes); specks.renderOrder = 6; specks.onBeforeRender = rd => { moteH.value = rd.getDrawingBufferSize(size2).y * 0.5; }; g.add(specks); }
+  add(pivot, q.leaf, m.leaf); foot.visible = face.visible = butt.visible = false;
   const bits = new THREE.InstancedMesh(chipG(), m.chip, BITS); bits.visible = false; bits.castShadow = false; bits.frustumCulled = false; g.add(bits);
-  for (let i = 0; i < BITS; i++) { bits.setMatrixAt(i, M4.makeScale(0, 0, 0)); bits.setColorAt(i, i < CHIPS ? COL.set('#ffffff').multiplyScalar(0.8 + rnd(i, 1) * 0.35) : COL.set(S.leaf).multiplyScalar(S.hot ? 0.5 + rnd(i, 2) : 0.8 + rnd(i, 2) * 0.7)); }
+  for (let i = 0; i < BITS; i++) { bits.setMatrixAt(i, M4.makeScale(0, 0, 0)); bits.setColorAt(i, i < CHIPS ? COL.set('#ffffff').multiplyScalar(0.8 + rnd(i, 1) * 0.35) : COL.set(S.leaf).multiplyScalar(0.8 + rnd(i, 2) * 0.7)); }
   let ang = rnd(pick(seed) % 997, 3) * TAU, state = 0;                         // the way it falls, in the tree's own frame
   const lay = (angle, x, y) => {                                   // tip the tree over the far edge of its cut
     AX.set(Math.sin(ang), 0, -Math.cos(ang)); Q.setFromAxisAngle(AX, angle); H3.set(q.cut.x + Math.cos(ang) * q.rc * 0.9, q.cut.y, q.cut.z + Math.sin(ang) * q.rc * 0.9);
@@ -364,14 +295,14 @@ export function buildChopTree(tier, seed = 0) {
     if (way != null) ang = Math.PI / 2 - way;
     t = clamp(t || 0, 0, 2); const on = t > 0; state = on ? 2 : 0;
     if (foot.visible !== on) { foot.visible = face.visible = butt.visible = on; bark.geometry = on ? q.log : q.whole; }
-    if (!on) { bits.visible = false; pivot.visible = true; if (specks) specks.visible = true; lay(0, 0, 0); return; }
+    if (!on) { bits.visible = false; pivot.visible = true; lay(0, 0, 0); return; }
     const hit = FELL.hit, a1 = Math.PI / 2 + Math.atan((q.cut.y - q.sup) / q.len), a2 = Math.PI / 2 - Math.atan((q.sup - q.rc) / q.len);
     if (t < hit) { const u = t / hit; lay(a1 * (0.045 * sstep(0, 0.2, u) + 0.955 * Math.pow(u, 3.3)), 0, 0); }      // it leans, thinks about it, and goes
     else {
       const b = clamp((t - hit) / (1 - hit), 0, 1), k = sstep(0.04, 0.42, b), hop = Math.abs(Math.sin(b * Math.PI * 2.4)) * Math.exp(-b * 4.2) * (1 - b);
       lay(lerp(a1, a2, k) - hop * 0.11, 0.42 * k, -(q.cut.y - 0.02) * k + hop * 0.16 * k - Math.max(0, t - 1) * 1.6);
     }
-    if (specks) specks.visible = t < hit; pivot.visible = t < 1.98;
+    pivot.visible = t < 1.98;
     const f = (t - hit) * FELL.secs; bits.visible = f > 0 && t < 1.9; if (!bits.visible) return;
     const cx = Math.cos(ang), cz = Math.sin(ang), fade = 1 - sstep(1.3, 1.9, t);
     for (let i = 0; i < BITS; i++) { const a = rnd(i, 21) * TAU, along = q.len * (i < CHIPS ? 0.1 + rnd(i, 22) * 0.5 : 0.55 + rnd(i, 22) * 0.45) + q.cut.x * cx, off = (rnd(i, 23) - 0.5) * 1.4; fly(i, f, cx * along - cz * off, 0.35, cz * along + cx * off, Math.cos(a), Math.sin(a), 0.8 + rnd(i, 24) * 1.7, 1.4 + rnd(i, 25) * 2.2, i < CHIPS ? 9 : 4.5, (0.9 + rnd(i, 26) * 0.8) * fade); }
