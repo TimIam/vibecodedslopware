@@ -38,7 +38,7 @@ but selling **Bat Wings (2 for $5)** does.
 ## Dungeon (the Diablo layer)
 
 - **Camera:** fixed isometric, 3/4 top-down, around 50° pitch.
-- **Control:** click or WASD to move, 1–6 skill bar, left-click selects an enemy, right-click attacks it, potion key.
+- **Control:** click or WASD to move, 1–6 skill bar, left-click selects an enemy, right-click attacks it, potion key. Your own attack never starts a fight, you do: it stops when the enemy evades or loses interest, when you hide, put it to sleep or are out of reach for 3 s, and Tab or a skill with no target takes only enemies already in the fight.
 - **Floors:** handmade room tiles stitched by a generator: entrance, 4–8 combat rooms,
   1 treasure room, 1 elite room, stairs down. Boss every 5th floor.
 - **Monsters** come in packs with one champion (affixes: *Fast*, *Bulk-Sized*,

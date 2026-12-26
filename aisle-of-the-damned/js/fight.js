@@ -527,7 +527,7 @@ function stepStock(w, m, dt, move) {
 }
 // Drop the fight and walk home at full health, untouchable (the leash, and a chase that cannot get through).
 function evade(w, m) {
-  m.evading = true; m.autoTarget = null; m.cc = {};
+  m.evading = true; m.autoTarget = null; m.cc = {}; m.hitBy = null;      // whoever hit it last is out of the fight too
   m.auras.push({ key: 'evade', src: m.id, until: Infinity, mods: { ccImmune: true, damageTaken: 0 }, group: null, radius: 0 });
   w.fx.push({ type: 'text', id: m.id, text: 'EVADE', x: m.x, z: m.z });
   navReset(m);
