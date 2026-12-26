@@ -51,8 +51,8 @@ window.SLOPWARE = {
    ]
   },
   "a-kerch-too-far": {
-   "prompts": 1,
-   "tokens": 589509,
+   "prompts": 2,
+   "tokens": 829804,
    "sharedWith": null,
    "versions": [
     {
@@ -60,7 +60,14 @@ window.SLOPWARE = {
      "date": "2026-12-25T19:17:29-07:00",
      "note": "a Kerch Bridge strike simulator with drones, missiles, sea drones and nets",
      "prompts": 1,
-     "tokens": 589509
+     "tokens": 576499
+    },
+    {
+     "n": 2,
+     "date": "2026-12-25T20:01:52-07:00",
+     "note": "new graphics, with reflections, shadows, clouds, real wakes and rebuilt models",
+     "prompts": 1,
+     "tokens": 253305
     }
    ]
   },
@@ -128,8 +135,8 @@ window.SLOPWARE = {
    ]
   },
   "legacy-of-galileo": {
-   "prompts": 5,
-   "tokens": 5312185,
+   "prompts": 6,
+   "tokens": 5978368,
    "sharedWith": null,
    "versions": [
     {
@@ -150,8 +157,8 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2026-12-23T19:30:00-07:00",
      "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
-     "prompts": 3,
-     "tokens": 2147779
+     "prompts": 4,
+     "tokens": 2813962
     }
    ]
   },
