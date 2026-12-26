@@ -34,6 +34,10 @@ import { waterSteps, waterField, deckDistance } from './water.js';
 import { FISH_DEPTH } from './swim.js';
 import { WATER_RARES } from './world-water.js';
 import { raise } from './land.js';
+import { SIEGE_ZONES, DEPTHS } from './siege/data.js';
+import * as Siege from './siege/zones.js';      // what is particular to the four siege zones (docs/SIEGE.md)
+import { layDepths } from './siege/depths.js';
+import { SIEGE_NPCS } from './siege/story.js';
 // Wild mushroom nodes as a share of a zone's herb and ore nodes (Mycology): Sporewood is thick with them.
 export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 
@@ -59,6 +63,8 @@ export const RARE_EPITHETS = ['Family-Size', 'Clearance', 'Expired', 'Bulk-Bin',
 // rocks stay pathLength apart (Grubb's laps are tuned on that walk); the clearing round them is wider than before.
 export const BRINDLE_EXIT = [0, HALF - 6];
 export const TWO_ROCKS_AT = { center: [0, HALF - 130], half: W.TWO_ROCKS.props.pathLength / 2, radius: 36 };
+// Where the way to the siege zones opens (docs/SIEGE.md): beside the Brindlemarket road, on ground nothing else uses. It faces its own +z.
+export const SIEGE_PORTAL = { x: -4, z: 588, rot: 0.747 };      // the same as SPOT in js/siege/siege.js (tools/siege-zones.test.mjs)
 const BIOME_GROUND = [['fung', '#4f6a52'], ['spore', '#55704c'], ['foundry', '#6a6258'], ['slag', '#5e5a55'], ['mine', '#5a5550'], ['paved', '#77736c'],
   ['steppe', '#9a9a5a'], ['tallgrass', '#8fa058'], ['mesa', '#b07a50'], ['burial', '#6f7a48'], ['tide', '#7ea88a'], ['isle', '#6fa070'], ['meadow', '#6fa860'],
   ['reef', '#6f9aa0'], ['grey', '#8a8a86'], ['salt', '#cfc8b0'], ['orchard', '#7a7048'], ['frozen', '#cfdbe6'], ['glacier', '#dfe8ef'], ['ruin', '#9a8f78'],
@@ -97,10 +103,10 @@ export function zoneQuestGivers(zoneId) { return W.NPCS.filter(n => n.zone === z
 export function townQuestGivers() { return W.NPCS.filter(n => n.city === 'brindlemarket'); }
 
 // Exit position on the field edge toward the neighbor's map position.
-function edgeToward(from, to) {
+function edgeToward(from, to, H = HALF) {
   const dx = to.pos[0] - from.pos[0], dz = to.pos[1] - from.pos[1];
   const m = Math.max(Math.abs(dx), Math.abs(dz)) || 1;
-  return [dx / m * (HALF - 4), dz / m * (HALF - 4)];
+  return [dx / m * (H - 4), dz / m * (H - 4)];
 }
 
 // A lone first quest target just off each capital's plaza (the direction is all that counts: it is placed at
@@ -204,8 +210,8 @@ function wander(a, b, r, amp) {
 const roadLength = rd => { let l = 0; for (let i = 1; i < rd.pts.length; i++) l += Math.hypot(rd.pts[i][0] - rd.pts[i - 1][0], rd.pts[i][1] - rd.pts[i - 1][1]); return l; };
 
 // Distance to the nearest road on a coarse raster (two-pass chamfer): the level bands read it.
-function roadDistanceField(roads, cells = 128) {
-  const cs = HALF * 2 / cells, D = new Float32Array(cells * cells).fill(1e9), at = (x, z) => [Math.floor((x + HALF) / cs), Math.floor((z + HALF) / cs)];
+function roadDistanceField(roads, H = HALF, cells = 128) {
+  const cs = H * 2 / cells, D = new Float32Array(cells * cells).fill(1e9), at = (x, z) => [Math.floor((x + H) / cs), Math.floor((z + H) / cs)];
   for (const rd of roads) for (const [x, z] of rd.pts) { const [i, j] = at(x, z); if (i >= 0 && j >= 0 && i < cells && j < cells) D[j * cells + i] = 0; }
   const d1 = cs, d2 = cs * Math.SQRT2;
   for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
@@ -236,15 +242,19 @@ export function buildZone(zoneId) {
 export function zoneAhead(zoneId, ms = 3) {
   if (zoneCache.has(zoneId)) return true;
   let it = underway.get(zoneId);
-  if (!it) underway.set(zoneId, it = layZone(zoneId));
+  if (!it) underway.set(zoneId, it = zoneId === DEPTHS.id ? goDown() : layZone(zoneId));
   const t0 = performance.now();
   try { do { if (it.next().done) { underway.delete(zoneId); return true; } } while (performance.now() - t0 < ms); } catch (e) { underway.delete(zoneId); throw e; }
   return false;
 }
+// The Understock is no field at all (js/siege/depths.js makes it whole), but it is kept and asked for like one.
+function* goDown() { yield; const made = layDepths(), out = made?.next ? yield* made : made; out.indoor = true; zoneCache.set(DEPTHS.id, out); return out; }
 function* layZone(zoneId) {
-  const z = W.ZONE[zoneId]; let turn = 0;
+  const z = W.ZONE[zoneId] || SIEGE_ZONES.find(s => s.id === zoneId); let turn = 0;
   if (!z) throw new Error('unknown zone ' + zoneId);
-  const H = HALF, r = rng(hashStr(zoneId) + 17);
+  const H = z.half || HALF, r = rng(hashStr(zoneId) + 17);
+  // a siege zone (docs/SIEGE.md) is laid out like any other, with its own numbers (DN) and its keep's ground kept clear (SG.shut)
+  const SG = z.siege ? Siege.grounds(zoneId) : null, DN = SG ? Siege.SIEGE_DENSITY : DENSITY, shut = SG ? SG.shut : () => false;
   // each kind of thing has its own random stream, so tuning one never moves the others
   const sub = k => rng(hashStr(zoneId + ':' + k));
   const out = { id: zoneId, name: z.name, levels: z.levels, region: z.region, contested: !!z.contested, biome: z.biome, text: z.text, ground: groundColor(z),
@@ -257,7 +267,7 @@ function* layZone(zoneId) {
   const innerR = capital ? CAPITAL_R : PLAZA_R;       // where the wilds begin
   // exits
   for (const n of z.neighbors) {
-    let [x, zz] = edgeToward(z, W.ZONE[n.zone]);
+    let [x, zz] = edgeToward(z, W.ZONE[n.zone], H);
     while (out.exits.some(e => Math.hypot(e.x - x, e.z - zz) < 40)) { if (Math.abs(x) >= Math.abs(zz)) zz += zz >= 0 ? -40 : 40; else x += x >= 0 ? -40 : 40; }
     out.exits.push({ id: 'exit:' + n.zone, to: n.zone, kind: n.kind, x, z: zz, label: `${n.kind === 'ferry' ? 'Ferry' : n.kind === 'rail lift' ? 'Rail lift' : n.kind === 'pass' ? 'Mountain pass' : 'Road'} to ${W.ZONE[n.zone].name} (${W.ZONE[n.zone].levels.join('-')})` });
   }
@@ -274,14 +284,14 @@ function* layZone(zoneId) {
   yield;
   // ---- points of interest: spread from the plaza into the wilds, apart from each other and the exits
   const rp = sub('pois');
-  const poiDefs = W.ZONE_POIS?.[zoneId] || [];
+  const poiDefs = SG ? Siege.SIEGE_POIS[zoneId] : W.ZONE_POIS?.[zoneId] || [];
   for (const def of poiDefs) {
     if (!(++turn & 7)) yield;
     let best = null, bestScore = -1;
     for (let k = 0; k < 60; k++) {
       const x = (rp() * 2 - 1) * (H - 70), zz = (rp() * 2 - 1) * (H - 70), d = Math.hypot(x, zz);
-      if (d < innerR + 110 || nearExit(x, zz, 90) || inRocks(x, zz, 80) || nearGate(x, zz, 110)) continue;
-      let s = Math.min(d - innerR, 260);
+      if (d < innerR + 110 || nearExit(x, zz, 90) || inRocks(x, zz, 80) || nearGate(x, zz, 110) || shut(x, zz, 90)) continue;
+      let s = Math.min(d - innerR, SG ? 420 : 260);
       for (const e of out.exits) s = Math.min(s, Math.hypot(e.x - x, e.z - zz) * 1.2);
       for (const p of out.pois) s = Math.min(s, Math.hypot(p.x - x, p.z - zz) * 0.8);
       if (s > bestScore) { bestScore = s; best = [x, zz]; }
@@ -292,7 +302,8 @@ function* layZone(zoneId) {
   }
   yield;
   // ---- plaza: quest givers, vendor, your stall (capitals and Brindlemarket's corner), story NPCs
-  const givers = zoneQuestGivers(zoneId);
+  const givers = SG ? [] : zoneQuestGivers(zoneId);
+  if (SG) for (const n of SIEGE_NPCS) if (n.zone === zoneId) out.npcs.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: n.x, z: n.z });
   givers.forEach((n, i) => { const a = (i / Math.max(1, givers.length)) * Math.PI * 2 + 0.6; out.npcs.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: Math.cos(a) * PLAZA_R * 0.42, z: Math.sin(a) * PLAZA_R * 0.42 }); });
   if (out.city) {
     out.npcs.push({ id: 'vendor', kind: 'vendor', name: 'Pawnbroker (vendor)', x: -PLAZA_R * 0.72, z: PLAZA_R * 0.25 });
@@ -344,8 +355,9 @@ function* layZone(zoneId) {
     for (const p of net) { const c = 0.85 * p.s + Math.hypot(p.x - x, p.z - zz); if (c < bc) { bc = c; best = p; } }
     if (Math.hypot(best.x - x, best.z - zz) < minJoin) return null;
     let pts;
+    const drawn = (a, b) => wander(a, b, rr, amp);
     if (best.gate) { const g = best.gate, l = lead(g); g.used = true; if (zoneTo) g.to.push(zoneTo); pts = [...spline([[best.x, best.z], l]), ...wander(l, [x, zz], rr, amp).slice(1)]; }
-    else pts = wander([best.x, best.z], [x, zz], rr, amp);
+    else pts = SG ? Siege.skirt(SG, [best.x, best.z], [x, zz], drawn) : drawn([best.x, best.z], [x, zz]);
     const road = { kind, w, pts, to };
     out.roads.push(road); addNet(pts, best.s);
     return road;
@@ -361,6 +373,10 @@ function* layZone(zoneId) {
     const [ox, oz] = e.out;
     if (e.kind !== 'ferry') out.roads.push({ kind: e.kind, w: e.kind === 'ferry' ? 2.8 : 4.2, pts: [[e.x, e.z], [e.x + ox * 60, e.z + oz * 60]], to: e.id });   // on off the map
   }
+  if (SG) {      // first of all the road to the keep's gate: the others may branch off it, but not on the keep's own ground
+    const pts = Siege.gateRoad(SG, [0, 0], (a, b) => wander(a, b, rr, 34)), own = pts.findIndex(p => Math.hypot(p[0] - SG.x, p[1] - SG.z) < SG.wide + 50);
+    out.roads.push(SG.road = { kind: 'road', w: 5, pts, to: 'keep' }); addNet(pts.slice(0, own), 0); Siege.muster(SG, SG.road);
+  }
   for (const p of [...out.pois].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))) route(p.x, p.z, 'path', 3, 'poi:' + p.id, 22, { minJoin: p.r * 0.6 });
   for (const d of out.dungeons) if (!d.poi) route(d.x, d.z, 'path', 2.6, d.id, 18, { minJoin: 12 });
   // a capital's gates that no road left by yet still open onto a road
@@ -373,7 +389,7 @@ function* layZone(zoneId) {
   }
   yield;
   // ---- lakes, rivers and their bridges (js/water.js), before anything stands on the land. `dry` keeps things off them.
-  const wtr = yield* waterSteps({ zoneId, half: H, innerR, roads: out.roads, exits: out.exits, pois: out.pois, dungeons: out.dungeons, npcs: out.npcs.filter(n => Math.hypot(n.x, n.z) > innerR), twoRocks: TR, gate: zoneId === 'middling_wood' ? BRINDLE_EXIT : null, rng: sub });
+  const wtr = yield* waterSteps({ zoneId, half: H, innerR, roads: out.roads, exits: out.exits, pois: SG ? [...out.pois, { x: SG.x, z: SG.z, r: (SG.wide + (SG.front ? 6 : -4)) / 0.8 }, { x: SG.spawn[0], z: SG.spawn[1], r: 30 }] : out.pois, moat: SG?.plan.moat && { ...SG.plan.moat, x: SG.x, z: SG.z }, dungeons: out.dungeons, npcs: out.npcs.filter(n => Math.hypot(n.x, n.z) > innerR), twoRocks: TR, gate: zoneId === 'middling_wood' ? BRINDLE_EXIT : null, rng: sub });
   yield; out.water = null;
   if (wtr) {
     out.water = { rivers: wtr.rivers, lakes: wtr.lakes, bridges: wtr.bridges, tries: wtr.tries, depth: waterField(wtr) };
@@ -383,7 +399,7 @@ function* layZone(zoneId) {
   yield;
   const roads = roadIndex();
   for (const road of out.roads) if (road.pts.length > 2) roads.add(road);
-  const roadDist = roadDistanceField(out.roads.filter(x => x.pts.length > 2));
+  const roadDist = roadDistanceField(out.roads.filter(x => x.pts.length > 2), H);
 
   const [lo, hi] = z.levels;
   yield;
@@ -409,11 +425,12 @@ function* layZone(zoneId) {
 
   yield;
   // ---- monster camps
-  const mons = W.MONSTERS.filter(m => (m.zone === zoneId || (m.alsoIn || []).includes(zoneId)) && m.id !== 'boss_grubb' && m.id !== 'repossessor' && m.water !== 'fish');      // fish: at the very end, in the water
+  const mons = SG ? Object.values(W.MONSTER).filter(m => m.zone === zoneId && !m.guard && !m.raider && !m.roams && !m.lord && !m.steward && (m.rank === 'normal' || m.rank === 'champion') && m.water !== 'fish') : W.MONSTERS.filter(m => (m.zone === zoneId || (m.alsoIn || []).includes(zoneId)) && m.id !== 'boss_grubb' && m.id !== 'repossessor' && m.water !== 'fish');      // fish: at the very end, in the water
   const normals = mons.filter(m => m.rank === 'normal');
   const champs = mons.filter(m => m.rank === 'champion');
-  const used = new Map();
+  const used = new Map(), who = SG ? sub('who') : null;      // who: a siege zone's monsters may come and go without moving its camps
   const pickDef = (u, favour, rc) => {
+    if (SG) rc = who;
     const L = lo + (hi - lo) * u;
     let pool = normals.filter(m => m.levels[0] <= L + 0.6 && m.levels[1] >= L - 0.6);
     const fav = normals.filter(m => favour?.includes(m.id));
@@ -428,7 +445,7 @@ function* layZone(zoneId) {
   const campGrid = circleGrid(32), memberGrid = circleGrid(16);
   const campInner = innerR + (capital ? 60 : 70);   // monsters keep well clear of towns: 60 m past a capital's wall, 70 m from a plaza
   const campOk = (x, zz, roadPad = 14) => Math.abs(x) < H - 20 && Math.abs(zz) < H - 20 && Math.hypot(x, zz) >= campInner && !roads.on(x, zz, roadPad)
-    && !nearExit(x, zz, 50) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 24) && !inRocks(x, zz, 45) && !nearGate(x, zz, 50) && dry(x, zz, 4.5);
+    && !nearExit(x, zz, 50) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 24) && !inRocks(x, zz, 45) && !nearGate(x, zz, 50) && !shut(x, zz, 6) && dry(x, zz, 4.5);
   const addCamp = (id, x, zz, members, extra = {}) => {
     const c = { id, x, z: zz, members, ...extra };
     out.camps.push(c); campGrid.add(x, zz, 0);
@@ -438,7 +455,7 @@ function* layZone(zoneId) {
   const pack = (x, zz, def, lv, n) => Array.from({ length: n }, (_, k) => ({ def: def.id, level: lv, x: x + (n > 1 ? Math.cos(k * 2.1) * 2 : 0), z: zz + (n > 1 ? Math.sin(k * 2.1) * 2 : 0) }));
   const rc = sub('camps');
   const area = ((2 * H) ** 2 - Math.PI * campInner ** 2) / 1e6;
-  const nCamps = normals.length ? Math.round(DENSITY.camps * area) : 0;
+  const nCamps = normals.length ? Math.round(DN.camps * area) : 0;
   let cid = 0;
   // the places first: each holds its own pack of camps
   if (normals.length) for (const p of out.pois) {
@@ -465,7 +482,7 @@ function* layZone(zoneId) {
     if (!best || bd < 16) break;
     const [x, zz] = best, u = band(x, zz);
     const [def, lv] = pickDef(u, null, rc);
-    addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * (2.8 + 1.2 * u))));   // 1-3 by the easy way in, up to 4 in the far wilds
+    addCamp(cid++, x, zz, pack(x, zz, def, lv, 1 + Math.floor(rc() * (SG ? DN.pack[0] + DN.pack[1] * u : 2.8 + 1.2 * u))));   // 1-3 by the easy way in, up to 4 in the far wilds
   }
   // champions: each named one in a lair at the far edge of the hardest place; elites (normals at the top of their
   // range, flagged champion) fill the rest of the zone's quota out in the far wilds
@@ -480,7 +497,7 @@ function* layZone(zoneId) {
     if (!at) at = [H - 60, H - 60];
     addCamp(10000 + i, at[0], at[1], [{ def: def.id, level: def.levels[1], x: at[0], z: at[1] }], { champion: true });
   });
-  for (let i = champs.length; i < DENSITY.champions && normals.length; i++) {
+  for (let i = champs.length; i < DN.champions && normals.length; i++) {
     if (!(++turn & 7)) yield;
     let best = null, bd = -1;
     for (let k = 0, got = 0; k < 120 && got < 8; k++) {
@@ -503,10 +520,10 @@ function* layZone(zoneId) {
   yield;
   // ---- gathering nodes: evenly spread, a few more round mines (ore) and groves and farms (herbs)
   const rn = sub('nodes');
-  const herbs = z.gather?.herbs || [], ore = z.gather?.ore || [];
+  const G = SG ? siegeGather(z) : z.gather, herbs = G?.herbs || [], ore = G?.ore || [];
   const nodeGrid = circleGrid(32);
   const nodeOk = (x, zz) => Math.abs(x) < H - 10 && Math.abs(zz) < H - 10 && Math.hypot(x, zz) >= innerR + 12 && !roads.on(x, zz, 2.2)
-    && memberGrid.nearest(x, zz, 7) >= 7 && !nearExit(x, zz, 10) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 10) && !inRocks(x, zz, 4) && !nearGate(x, zz, 16) && dry(x, zz, 1.6);
+    && memberGrid.nearest(x, zz, 7) >= 7 && !nearExit(x, zz, 10) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 10) && !inRocks(x, zz, 4) && !nearGate(x, zz, 16) && !shut(x, zz) && dry(x, zz, 1.6);
   const addNode = (kind, x, zz) => {
     const list = kind === 'herb' ? herbs : ore;
     if (!list.length) return false;
@@ -515,7 +532,7 @@ function* layZone(zoneId) {
     nodeGrid.add(x, zz, 0);
     return true;
   };
-  const nNodes = Math.round(DENSITY.nodes * ((2 * H) ** 2 - Math.PI * (innerR + 12) ** 2) / 1e6);
+  const nNodes = Math.round(DN.nodes * ((2 * H) ** 2 - Math.PI * (innerR + 12) ** 2) / 1e6);
   for (const p of out.pois) {
     const kind = /mine|works|spires|crystal|burnt|icefield/.test(p.kind) ? 'ore' : /grove|farmstead|mill|pond|barrow|shrine/.test(p.kind) ? 'herb' : null;
     if (!kind) continue;
@@ -539,8 +556,8 @@ function* layZone(zoneId) {
   // ---- decor (trees block a little; rocks block): spread, thicker round groves
   const rt = sub('decor');
   const sparse = /glacier|frozen|salt|crater|megastore/.test(z.biome || '');
-  const nDecor = Math.round(DENSITY.decor * area * (sparse ? 0.4 : 1));
-  const decorOk = (x, zz) => Math.hypot(x, zz) >= innerR + 3 && !nearExit(x, zz, 9) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 9) && !inRocks(x, zz, 0) && !nearGate(x, zz, 14) && dry(x, zz, 2.2);
+  const nDecor = Math.round(DN.decor * area * (sparse ? 0.4 : 1));
+  const decorOk = (x, zz) => Math.hypot(x, zz) >= innerR + 3 && !nearExit(x, zz, 9) && !out.dungeons.some(d => Math.hypot(d.x - x, d.z - zz) < 9) && !inRocks(x, zz, 0) && !nearGate(x, zz, 14) && !shut(x, zz) && dry(x, zz, 2.2);
   const groves = out.pois.filter(p => p.kind === 'grove');
   for (let i = 0, k = 0; i < nDecor && k < nDecor * 4; k++) {
     if (!(k & 127)) yield;
@@ -551,9 +568,10 @@ function* layZone(zoneId) {
     out.decor.push({ type: rt() < 0.82 ? 'tree' : 'rock', x, z: zz, s: 0.8 + rt() * 0.9 }); i++;
   }
 
-  const solid = yield* dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub });       // roads, water, landmarks, set dressing (scenery layout, below)
+  const solid = yield* dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub, SG });       // roads, water, landmarks, set dressing (scenery layout, below)
   for (const d of out.decor) if (d.type === 'rock') out.blockers.push({ x: d.x, z: d.z, r: 1.1 * d.s });
   out.blockers.push(...solid);
+  if (SG) out.boxes.push(...SG.plan.walls);
   if (city) { out.blockers.push(...city.blockers.map(b => ({ x: b.x, z: b.z, r: b.r }))); out.boxes.push(...city.boxes.map(b => ({ x: b.x, z: b.z, hw: b.hw, hd: b.hd, rot: b.rot || 0 }))); }
   for (const p of out.pois) {           // where a quest giver of this place would stand: open ground by its middle
     for (let k = 0; k < 40 && !p.spot; k++) { const a = k * 2.4, d = 3 + k * 0.6, x = p.x + Math.cos(a) * d, zz = p.z + Math.sin(a) * d; if (fieldFree(out, x, zz, 0.8) && memberGrid.nearest(x, zz, 14) >= 14) p.spot = [x, zz]; }
@@ -623,19 +641,19 @@ function* layZone(zoneId) {
     if (!at) { const d = innerR + (capital ? 25 : 35); at = [Math.cos(a0) * d, Math.sin(a0) * d]; }
     addCamp(nCamps, at[0], at[1], [{ def, level: 1, x: at[0], z: at[1] }], { starter: true });
   }
-  out.coasts = coastalSides(z);      // N, S, W, E: which edges meet the sea (map-coast.js)
+  out.coasts = SG ? [false, false, false, false] : coastalSides(z);      // N, S, W, E: which edges meet the sea (map-coast.js)
   yield;
   // ---- more of the zone's own monsters, in the gaps between the camps and in sight of the roads. On their own random
   // stream and last of all, so nothing above moves. A pack by a road stands farther from it than it looks (EYES): on the
   // screen of whoever walks the road, met only by who walks up. fill: they are not on the map and wear no bare ground.
   if (normals.length) {
-    const rf = sub('fill'), nFill = Math.round(DENSITY.fill * area), far = out.camps.filter(c => c.champion), start = out.camps.find(c => c.starter);
+    const rf = sub('fill'), nFill = Math.round(DN.fill * area), far = out.camps.filter(c => c.champion), start = out.camps.find(c => c.starter);
     const off = (list, x, zz, d) => !list.some(p => Math.hypot(p.x - x, p.z - zz) < d);
     const spots = out.pois.filter(p => p.spot).map(p => ({ x: p.spot[0], z: p.spot[1] })), rare = out.rares.flatMap(r => r.spots.map(([x, z]) => ({ x, z })));
     let fid = 20000;
     const put = (x, zz, gap, eye = lo < 4 ? EYES.road : EYES.wild) => {
       if (!campOk(x, zz, 9) || campGrid.nearest(x, zz, gap) < gap || start && !off([start], x, zz, 26) || !off(far, x, zz, 22) || !off(out.worldBosses, x, zz, 34) || !off(rare, x, zz, 18) || !off(spots, x, zz, 15) || !off(out.npcs, x, zz, 16)) return false;
-      const u = band(x, zz), [def, lv] = pickDef(u, null, rf), room = eye + 0.7, n = 1 + Math.floor(rf() * (lo < 4 ? 1.7 : 2.5 + 0.8 * u)), a0 = rf() * 6.28;
+      const u = band(x, zz), [def, lv] = pickDef(u, null, rf), room = eye + 0.7, n = 1 + Math.floor(rf() * (SG ? DN.pack[0] + DN.pack[1] * u : lo < 4 ? 1.7 : 2.5 + 0.8 * u)), a0 = rf() * 6.28;
       const at = Array.from({ length: n }, (_, k) => ({ def: def.id, level: lv, x: x + (n > 1 ? Math.cos(a0 + k * 6.283 / n) * 2.1 : 0), z: zz + (n > 1 ? Math.sin(a0 + k * 6.283 / n) * 2.1 : 0) }))
         .filter(m => fieldFree(out, m.x, m.z, 0.8) && dry(m.x, m.z, 2) && out.ponds.every(p => Math.hypot(p.x - m.x, p.z - m.z) > p.r * 1.25 + 0.5) && !roads.on(m.x, m.z, room) && nodeGrid.nearest(m.x, m.z, 6) >= 6);
       if (!at.length) return false;
@@ -645,11 +663,11 @@ function* layZone(zoneId) {
     // beside the roads: a pack every 20 m or so, now on one side, now on the other
     for (const road of out.roads) for (let i = 1, run = rf() * 30; i < road.pts.length; i++) {
       const [ax, az] = road.pts[i - 1], [bx, bz] = road.pts[i], l = Math.hypot(bx - ax, bz - az) || 1;
-      if ((run += l) < 20) continue;
-      for (let k = 0; k < 6; k++) { const s = (rf() < 0.5 ? -1 : 1) * (road.w / 2 + 7.2 + rf() * 1.6 + k * 0.3), t = rf(); if (put(ax + (bx - ax) * t - (bz - az) / l * s, az + (bz - az) * t + (bx - ax) / l * s, 13, EYES.road)) { run = rf() * 5; break; } }
+      if ((run += l) < (DN.road || 20)) continue;
+      for (let k = 0; k < 6; k++) { const s = (rf() < 0.5 ? -1 : 1) * (road.w / 2 + 7.2 + rf() * 1.6 + k * 0.3), t = rf(); if (put(ax + (bx - ax) * t - (bz - az) / l * s, az + (bz - az) * t + (bx - ax) / l * s, DN.roadGap || 13, EYES.road)) { run = rf() * 5; break; } }
     }
     // then the widest gaps first
-    for (const gap of [30, 25, 21, 18, 15.5, 13.5]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) { if (!(k & 63)) yield; put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap); }
+    for (const gap of DN.gaps || [30, 25, 21, 18, 15.5, 13.5]) for (let k = 0; k < 2600 && fid - 20000 < nFill; k++) { if (!(k & 63)) yield; put((rf() * 2 - 1) * (H - 22), (rf() * 2 - 1) * (H - 22), gap); }
   }
   yield;
   // ---- cows and sheep (world.js LIVESTOCK), in herds on open grass: same rules, a stream of their own. They hurt nobody
@@ -696,7 +714,19 @@ function* layZone(zoneId) {
   }
   // a fourth in a ring of three used to stand inside the first: it takes the middle
   for (const c of out.camps) c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && Math.hypot(o.x - m.x, o.z - m.z) < 0.3) && fieldFree(out, c.x, c.z, 0.6) && !c.members.some(o => o !== m && Math.hypot(o.x - c.x, o.z - c.z) < 1)) { m.x = c.x; m.z = c.z; } });
-  growWild(out, z, { sub, band, tierAt: u => tierOf(lo + (hi - lo) * u), roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit });
+  if (SG) {      // the keep, where the warbands gather and how they come, and the two that walk the roads (docs/SIEGE.md)
+    const of = f => Object.values(W.MONSTER).filter(m => m.zone === zoneId && f(m)), guards = of(m => m.guard), big = of(m => m.roams);
+    if (guards.length) SG.plan.guards.forEach((g, i) => { g.def = guards[i % guards.length].id; });
+    const path = Siege.warPath(SG, SG.road);
+    out.arrive = [...Siege.ARRIVE]; out.ground = Siege.SIEGE_LAYOUT[zoneId].ground;
+    out.siege = { portal: { ...Siege.PORTAL_AT }, keep: SG.plan, raid: { spawn: path[0], path }, lava: Siege.SIEGE_LAYOUT[zoneId].lava,
+      bosses: Siege.rounds(SG, out.roads, out.pois, Math.max(2, big.length)).map((p, i) => ({ def: big[i]?.id || null, x: p[0][0], z: p[0][1], path: p })) };
+  }
+  if (zoneId === 'middling_wood') {      // the great portal, and its clerk to the right of it
+    const p = out.siegePortal = { ...SIEGE_PORTAL }, s = Math.sin(p.rot), c = Math.cos(p.rot), n = SIEGE_NPCS.find(n => n.spot === 'portal');
+    out.npcs.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: p.x + s * 5 + c * 5.5, z: p.z + c * 5 - s * 5.5 });
+  }
+  growWild(out, z, { sub, band, tierAt: u => tierOf(lo + (hi - lo) * u), roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit, shut, SG });
   raise(out);      // the hills and cliffs, last of all: they are fitted round what stands here (js/land.js)
   zoneCache.set(zoneId, out);
   return out;
@@ -707,8 +737,10 @@ function* layZone(zoneId) {
 // Trees gather where the zone's own trees are, crops by farms and their hay, fruit by both. The farther out, the higher the
 // tier: by the ground's level, and every tier the zone has gets a tenth of them at least, out at its own end of the zone.
 const FARMYARD = /^(haystack|hay_bale|scarecrow|well|cart|fence)$/, WALK_IN = { burnt_frame: 4.5, ruin_arch: 4, ice_arch: 4 };
-function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit }) {
-  const H = out.half, km2 = ((2 * H) ** 2 - Math.PI * (innerR + 14) ** 2) / 1e6, much = GROWS[out.theme] || [1, 1, 1];
+// What grows and lies about in a siege zone: the best there is, unless js/world.js says otherwise.
+const siegeGather = z => z.gather || Object.fromEntries(['herbs', 'wood', 'crops', 'fruit', 'ore'].map(k => [k, W.GATHER[k].filter(m => m.tier === 5).map(m => m.id)]));
+function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit, shut, SG }) {
+  const H = out.half, km2 = ((2 * H) ** 2 - Math.PI * (innerR + 14) ** 2) / 1e6, much = (GROWS[out.theme] || [1, 1, 1]).map(v => SG ? v * Siege.SIEGE_DENSITY.wild : v), GA = SG ? siegeGather(z) : z.gather || {};
   const trees = circleGrid(16), farm = circleGrid(16), stuff = circleGrid(16);
   for (const d of out.decor) (d.type === 'tree' ? trees : stuff).add(d.x, d.z);
   for (const p of out.props) { stuff.add(p.x, p.z, WALK_IN[p.name] || 1); if (FARMYARD.test(p.name)) farm.add(p.x, p.z); }
@@ -721,15 +753,15 @@ function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid,
   const count = (grid, x, zz, reach) => { let n = 0; grid.hit(x, zz, 0, (it, d) => { if (d < reach) n++; return false; }, reach); return n; };
   const near = (list, x, zz, d) => list.some(p => Math.hypot(p.x - x, p.z - zz) < d);
   const KIND = {
-    tree: { list: z.gather.wood, road: 3.4, wet: 2.8, solid: 2, stuff: 1.8, own: 4.2, stand: [2, 3], step: [6.5, 12], places: /grove|barrow|shrine|camp/, at: 8, prof: 'lumberjacking', like: (x, zz) => 0.35 * Math.min(4, count(trees, x, zz, 16)) },
-    crop: { list: z.gather.crops, road: 2.4, wet: 1.8, solid: 1.3, stuff: 1.2, own: 2.4, stand: [2, 3], step: [4.5, 9], places: /farmstead|mill|pond/, at: 6, prof: 'farming', like: (x, zz) => 0.6 * Math.min(3, count(farm, x, zz, 20)) },
-    fruit: { list: z.gather.fruit, road: 3.2, wet: 2.6, solid: 2, stuff: 1.8, own: 4.2, stand: [2, 3], step: [6, 11], places: /grove|farmstead|mill/, at: 4, prof: 'farming', like: (x, zz) => 0.2 * Math.min(4, count(trees, x, zz, 16)) + 0.4 * Math.min(2, count(farm, x, zz, 20)) },
+    tree: { list: GA.wood, road: 3.4, wet: 2.8, solid: 2, stuff: 1.8, own: 4.2, stand: [2, 3], step: [6.5, 12], places: /grove|barrow|shrine|camp/, at: 8, prof: 'lumberjacking', like: (x, zz) => 0.35 * Math.min(4, count(trees, x, zz, 16)) },
+    crop: { list: GA.crops, road: 2.4, wet: 1.8, solid: 1.3, stuff: 1.2, own: 2.4, stand: [2, 3], step: [4.5, 9], places: /farmstead|mill|pond/, at: 6, prof: 'farming', like: (x, zz) => 0.6 * Math.min(3, count(farm, x, zz, 20)) },
+    fruit: { list: GA.fruit, road: 3.2, wet: 2.6, solid: 2, stuff: 1.8, own: 4.2, stand: [2, 3], step: [6, 11], places: /grove|farmstead|mill/, at: 4, prof: 'farming', like: (x, zz) => 0.2 * Math.min(4, count(trees, x, zz, 16)) + 0.4 * Math.min(2, count(farm, x, zz, 20)) },
   };
   Object.entries(KIND).forEach(([kind, K], ki) => {
     if (!K.list?.length) return;
     const r = sub('wild-' + kind), want = Math.round(WILD[kind] * much[ki] * km2), made = [], stands = circleGrid(32);
     const ok = (x, zz) => Math.abs(x) < H - 12 && Math.abs(zz) < H - 12 && Math.hypot(x, zz) >= innerR + 14 && memberGrid.nearest(x, zz, 7) >= 7 && nodeGrid.nearest(x, zz, 5) >= 5 && !roads.on(x, zz, K.road) && !nearExit(x, zz, 14) && !near(out.dungeons, x, zz, 14)
-      && !inRocks(x, zz, 5) && !nearGate(x, zz, 18) && !trees.hit(x, zz, K.own) && !stuff.hit(x, zz, K.stuff) && dry(x, zz, K.wet) && fieldFree(out, x, zz, K.solid);
+      && !inRocks(x, zz, 5) && !nearGate(x, zz, 18) && !shut(x, zz) && !trees.hit(x, zz, K.own) && !stuff.hit(x, zz, K.stuff) && dry(x, zz, K.wet) && fieldFree(out, x, zz, K.solid);
     // a stand: one and its neighbours a few steps on. One that would stand alone is not planted.
     const plant = (x, zz) => {
       const at = [[x, zz]], n = K.stand[0] + Math.floor(r() * (K.stand[1] - K.stand[0] + 1)), pick = r();
@@ -889,14 +921,15 @@ const POI_KIT = {
 // A quick-and-cheap match from a field theme to the region race whose house stands at its farms.
 const REGION_RACE = Object.fromEntries(W.REGIONS.filter(x => x.home).map(x => [x.id, x.home]));
 
-function* dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub }) {
-  const L = ZONE_LAYOUT[zoneId] || T('wood');
+function* dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, sub, SG }) {
+  const L = SG ? Siege.SIEGE_LAYOUT[zoneId] : ZONE_LAYOUT[zoneId] || T('wood');
   const H = out.half, r = rng(hashStr(zoneId) * 3 + 991);
   out.theme = L.theme; out.ponds = []; out.props = []; out.landmarks = []; out.bays = [];
   const keepGrid = circleGrid(16);                  // circles nothing solid may overlap
   const solid = [];                                 // blockers this pass adds
   const hold = (x, zz, rad) => keepGrid.add(x, zz, rad);
   hold(0, 0, PLAZA_R + 1);
+  if (SG) { hold(SG.x, SG.z, SG.R); if (SG.front) hold(SG.front.x, SG.front.z, SG.front.r); hold(...SG.spawn, 18); hold(Siege.PORTAL_AT.x, Siege.PORTAL_AT.z, 9); }
   if (capital) hold(0, 0, CAPITAL_R + 4);            // the city keeps its own ground (js/city.js)
   for (const e of out.exits) hold(e.x, e.z, 5.5);
   for (const d of out.dungeons) hold(d.x, d.z, 4);
@@ -1010,10 +1043,13 @@ function* dress(out, zoneId, z, { roads, memberGrid, nodeGrid, city, capital, su
     }
   });
   yield;
+  // ---- what only a siege zone has, and first, for it is big
+  if (SG) Siege.FEATURES[zoneId]((name, x, zz, rot, s) => { const pr = (PIECE_R[name] ?? 0.8) * s; if (!free(x, zz, Math.max(pr, 0.7) + 1.2)) return false; out.props.push({ name, x, z: zz, rot, s }); block(x, zz, pr); return true; }, sub('features'), H);
+  yield;
   // ---- set pieces for the theme, out in the wilds
   for (const [name, count] of Object.entries(L.set)) {
     const pr = PIECE_R[name] ?? 0.8;
-    for (let i = 0; i < count * WILD_SETS; i++) for (let k = 0; k < 30; k++) {
+    for (let i = 0; i < count * WILD_SETS * (SG ? Siege.SIEGE_DENSITY.sets : 1); i++) for (let k = 0; k < 30; k++) {
       const x = (r() * 2 - 1) * (H - 7), zz = (r() * 2 - 1) * (H - 7), s = 0.9 + r() * 0.25;
       if (!free(x, zz, Math.max(pr, 0.7) * s + 1.2)) continue;
       out.props.push({ name, x, z: zz, rot: r() * Math.PI * 2, s }); block(x, zz, pr * s); break;
@@ -1062,6 +1098,7 @@ export const TOWN_BLOCKERS = TOWN_SCENERY.blockers;
 export function arrivalPoint(zone, fromZone) {
   const e = zone.exits.find(x => x.to === fromZone);
   if (e) { const l = Math.hypot(e.x, e.z) || 1; return [e.x - e.x / l * 5, e.z - e.z / l * 5]; }
+  if (zone.arrive) return [...zone.arrive];
   if (zone.city) return [0, 4];
   if (zone.id === 'middling_wood') return [BRINDLE_EXIT[0], BRINDLE_EXIT[1] - 6];
   return [0, 0];

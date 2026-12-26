@@ -10,7 +10,8 @@ const { PGlite } = await import(process.env.AOTD_PGLITE ? pathToFileURL(path.joi
 const db = new PGlite(), dir = path.dirname(MIGRATION), all = async (sql, ...a) => (await db.query(sql, a)).rows, one = async (sql, ...a) => Object.values((await all(sql, ...a))[0] || {})[0];
 await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
-const files = fs.readdirSync(dir).filter(f => /^\d+_aotd_.*\.sql$/.test(f)).sort(), text = f => fs.readFileSync(path.join(dir, f), 'utf8').replaceAll('\r\n', '\n'), LEAPS = path.basename(LOWS_MIGRATION.file);
+// (not the siege ones: they come after these and bring zones of their own, tools/backend-siege.mjs)
+const files = fs.readdirSync(dir).filter(f => /^\d+_aotd_(?!siege).*\.sql$/.test(f)).sort(), text = f => fs.readFileSync(path.join(dir, f), 'utf8').replaceAll('\r\n', '\n'), LEAPS = path.basename(LOWS_MIGRATION.file);
 const pathFn = `aotd.field_path(uuid,text,float8,float8,boolean,text,jsonb,text)`, def = f => one(`select pg_get_functiondef('${f}'::regprocedure)`), acl = () => all(`select proname, proacl::text acl, prosecdef from pg_proc p join pg_namespace n on n.oid=pronamespace where nspname='aotd' order by 1,2`);
 let before, grants;
 for (const f of files) { if (f === LEAPS) { before = await def(pathFn); grants = (await acl()).find(r => r.proname === 'field_path'); } await db.exec(text(f)); }

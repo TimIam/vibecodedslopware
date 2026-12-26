@@ -40,8 +40,8 @@ function fadeShader(s, near = [1, 2.6]) {
 }
 // Give a material the window. Safe to call again; keeps whatever onBeforeCompile the material already has. near: how
 // far in front of the hero it starts and is fully open (a tree you stand under opens sooner than a wall beside you).
-export function seeThrough(mat, near) {
-  if (!mat || !mat.isMeshStandardMaterial || mat.userData.seeThrough) return mat;
+export function seeThrough(mat, near, any = false) {
+  if (!mat || !(mat.isMeshStandardMaterial || any && mat.isMeshLambertMaterial) || mat.userData.seeThrough) return mat;
   mat.userData.seeThrough = true;
   const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey;
   mat.onBeforeCompile = (s, r) => { prev?.call(mat, s, r); fadeShader(s, near); };

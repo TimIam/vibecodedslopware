@@ -1,6 +1,8 @@
 // North is always up. The chart draws from the outdoor layout, never from
 // the camera. Only the simulation can reveal new ground (exploration.js).
 import { directions } from './map-coast.js';
+import { KEEPS, WINGS, PORTAL } from './siege/data.js';
+import { flagCanvas, flagOf, newsOf } from './siege/flag-pic.js';
 const W = 740, H = 450, X = W/2, Y = H/2-12;
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 function sheet(w,h) {
@@ -49,8 +51,75 @@ function hills(c,land,s) {
   }
 }
 
+// ---------------------------------------------------------------- the siege zones (docs/SIEGE.md)
+// A box { x, z, hw, hd, rot } as the rules know it, a disc { x, z, r }, or an outline { pts } (a room of the Understock).
+function block(c,b,color,edge,width=1,grow=0) {
+  c.save(); c.beginPath();
+  if (b.pts) { for (const p of b.pts) c.lineTo(p[0],p[1]); c.closePath(); if (grow) { c.strokeStyle=color; c.lineWidth=2*grow; c.stroke(); } }
+  else {
+    c.translate(b.x,b.z); c.rotate(-(b.rot||0));
+    if (b.r && !b.hw) c.arc(0,0,b.r+grow,0,Math.PI*2); else c.rect(-b.hw-grow,-b.hd-grow,2*(b.hw+grow),2*(b.hd+grow));
+  }
+  c.fillStyle=color; c.fill();
+  if (edge) { c.strokeStyle=edge; c.lineWidth=width; c.stroke(); }
+  c.restore();
+}
+const LOOK = { dock:'#a89878', sun:'#ecd890', fungal:'#8f7aa6', astral:'#6a78b8', bone:'#cfc6ac', office:'#b0685c' };
+const lookOf = r => LOOK[WINGS[r.wing]?.look] || LOOK.dock;
+// The Understock has floors in the dark instead of land.
+function paintDepths(s,z) {
+  const k=Math.min(3,1920/(2*Math.max(s.hx,s.hz))), art=sheet(Math.round(2*s.hx*k),Math.round(2*s.hz*k)), c=art.getContext('2d');
+  c.scale(k,k); c.translate(s.hx,s.hz); c.lineJoin='round';
+  c.fillStyle='#231d1c'; c.fillRect(-s.hx,-s.hz,2*s.hx,2*s.hz);
+  for (let i=-s.hx-s.hz;i<s.hx+s.hz;i+=14) path(c,[[i,-s.hz],[i+2*s.hz,s.hz]],'#2e2624',2);
+  const {rooms=[],halls=[]}=z.siege;
+  // edges first, floors over them: where a hall meets a room the wall between them goes
+  c.lineCap='butt';
+  for (const h of halls) path(c,h.pts,'#120d0c',h.w+7);
+  for (const a of rooms) block(c,a,'#120d0c',null,0,3.4);
+  for (const h of halls) path(c,h.pts,'#8d8068',h.w);
+  for (const a of rooms) block(c,a,lookOf(a));
+  for (const b of z.boxes||[]) block(c,b,'#3b302a');
+  return art;
+}
+// What changes while you look: doors, flags, a warband's road. Drawn at the zoom of the moment, under the fog.
+function siegeLayer(c,G,cx,cz,zoom) {
+  const Z=G.zone?.siege; if (!Z) return;
+  const K=Z.keep, k=K && G.siege?.state?.keeps?.[K.id];
+  c.save(); c.translate(X-cx*zoom,Y-cz*zoom); c.scale(zoom,zoom); c.lineCap='round'; c.lineJoin='round';
+  if (K) {
+    if (K.moat) {
+      const m=K.moat, mid=(m.r0+m.r1)/2;
+      c.beginPath(); c.arc(K.x,K.z,mid,0,Math.PI*2); c.strokeStyle=Z.lava?'#8a2a10':'#417d82'; c.lineWidth=m.r1-m.r0+1.6; c.stroke();
+      c.strokeStyle=Z.lava?'#e2601e':'#76afb0'; c.lineWidth=m.r1-m.r0; c.stroke();
+      for (const b of m.bridges||[]) block(c,{x:b.x,z:b.z,hw:b.w/2,hd:b.len/2,rot:b.rot},'#dbac70','#714733',1);
+    }
+    const tint=KEEPS[K.id]?.color||'#8a7a68';
+    for (const w of K.walls) block(c,w,'#2b2320',null,0,1/zoom);
+    for (const w of K.walls) block(c,w,w.kind==='tower'?tint:w.kind==='inner'?'#b9a58c':'#8f8172');
+    for (const [id,d] of Object.entries(K.doors||{})) {
+      const hp=k?.doors?.[id], left=hp?hp.hp/hp.max:1, big=Math.max(0,1.4/zoom-d.hd);      // a door stays a mark you can see on the whole map
+      if (left>0) block(c,d,left>.5?'#e8b04a':'#e2602e','#3a2208',1/zoom,big); else block(c,d,'#0000','#ff8a6a',1.2/zoom,big);
+    }
+  }
+  if (newsOf(k).kind==='raid' || newsOf(k).kind==='warning') {
+    const pts=Z.raid?.path;
+    c.setLineDash([9/zoom,7/zoom]); path(c,pts,'#2a0806c0',5/zoom); path(c,pts,'#ff6a4a',2.6/zoom); c.setLineDash([]);
+  }
+  if (Z.portal) {
+    const r=Math.max(5,5/zoom); disc(c,Z.portal.x,Z.portal.z,r,'#3a0a2a','#ff7a4a',1.8/zoom); disc(c,Z.portal.x,Z.portal.z,r*.45,'#ffb45a');
+  }
+  c.restore();
+  if (K) {
+    const at=K.flag||K, x=X+(at.x-cx)*zoom, y=Y+(at.z-cz)*zoom, w=zoom>1?30:22, h=w*2/3;
+    path(c,[[x,y],[x,y-h-10]],'#2a1c10',2.4); c.drawImage(flagCanvas(flagOf(k),96,64),x,y-h-10,w,h); c.strokeStyle='#2a1c10'; c.lineWidth=1; c.strokeRect(x,y-h-10,w,h);
+  }
+}
+
 // Paint the static terrain once, on first opening the map for this visit.
 function paintTerrain(s,z,city) {
+  if (z?.siege?.rooms) return paintDepths(s,z);
+  const lava=z?.siege?.lava;
   const k=Math.min(3,1920/(2*Math.max(s.hx,s.hz)));
   const art=sheet(Math.round(2*s.hx*k),Math.round(2*s.hz*k)), c=art.getContext('2d');
   c.scale(k,k); c.translate(s.hx,s.hz);
@@ -97,9 +166,9 @@ function paintTerrain(s,z,city) {
   }
   for (const r of z?.water?.rivers || []) {
     const w=(r.pts[0]?.[2]||4)*2;
-    path(c,r.pts,'#417d82',w+1); path(c,r.pts,'#76afb0',w); path(c,r.pts,'#a0cebf',.8);
+    path(c,r.pts,lava?'#8a2a10':'#417d82',w+1); path(c,r.pts,lava?'#e2601e':'#76afb0',w); path(c,r.pts,lava?'#ffc25a':'#a0cebf',.8);
   }
-  for (const p of [...(z?.water?.lakes||[]),...(z?.ponds||[])]) disc(c,p.x,p.z,p.r,'#77b1b0','#477e81',1);
+  for (const p of [...(z?.water?.lakes||[]),...(z?.ponds||[])]) disc(c,p.x,p.z,p.r,lava?'#e2601e':'#77b1b0',lava?'#8a2a10':'#477e81',1);
   for (const b of z?.water?.bridges||[]) {
     const pts=[-1,1].map(sign=>[b.x+sign*b.ux*b.len,b.z+sign*b.uz*b.len]);
     path(c,pts,'#714733',b.w+1);path(c,pts,'#dbac70',b.w);
@@ -145,6 +214,11 @@ function places(G,city) {
   if (!city?.squares?.length && (z?.city || z?.hub)) add('place',{x:0,z:0},z.city?.name || z.hub);
   for (const p of city?.civic||[]) if (p.w) add('door',p,p.label.split(' (')[0]);
   for (const p of G.market) if (p.trade) add('trader',p,p.role+' · '+p.name);
+  const S=z?.siege;
+  if (S?.keep) add('place',{x:S.keep.x,z:S.keep.z+12},KEEPS[S.keep.id]?.name);
+  if (S?.portal) add('door',S.portal,'Portal');
+  if (z?.siegePortal) add('door',z.siegePortal,PORTAL.name);
+  if (S) for (const p of z.npcs||[]) if (p.kind==='siege_merchant') add('door',p,p.name);
   for (const p of z?.camps||[]) if (!p.fill) add('camp',p,'Monster camp · Lv '+p.members[0].level);
   return out;
 }
@@ -188,6 +262,7 @@ export function localChart(el,brindle) {
     c.save();
     c.drawImage(terrain,ox,oy,dw,dh);
     buildings(c,lots,cx,cz,zoom);
+    siegeLayer(c,g,cx,cz,zoom);
     c.globalCompositeOperation='destination-in';
     c.drawImage(mask,ox,oy,s.width*s.cell*zoom,s.height*s.cell*zoom);
     c.globalCompositeOperation='destination-over';
@@ -339,7 +414,7 @@ export function localChart(el,brindle) {
       focus=true;hover=drag=null;force=true;
     }
     const h=g.hero;
-    const frame=[s.count,h.x.toFixed(1),h.z.toFixed(1),h.face?.toFixed(2),target?.x,target?.z,!!s.waypoint].join('/');
+    const frame=[s.count,h.x.toFixed(1),h.z.toFixed(1),h.face?.toFixed(2),target?.x,target?.z,!!s.waypoint,g.zone?.siege?g.siege?.rev:''].join('/');
     if (!force && frame===lastFrame) return;
     lastFrame=frame; draw();
   }};

@@ -907,6 +907,46 @@ export function makeDish(id, qty = 1) {
 }
 export const dishText = id => { const d = DISHES[id]; return `Heals ${Math.round(d.heal * 100)}% of your health over ${CONSUMABLE_USE.meal.eatSecs} s, then Well Fed: ${Object.entries(d.stats).map(([s, v]) => `+${v} ${s === 'resist_cc' ? 'Composure' : STAT_NAMES[s]}`).join(', ')} for ${CONSUMABLE_USE.meal.duration / 60} min.`; };
 
+// ---------------------------------------------------------------------------------------------
+// The siege endgame (docs/SIEGE.md): what only the Understock gives, and what is made of it. All of it carries siege: true
+// (the seed generators leave those rows to the siege migrations), and it stands last here, so nothing before it moves.
+// The lanyard is money at the merchant below; a vendor pays next to nothing for it, a player may pay what he likes.
+export const SIEGE_CURRENCY = 'lost_lanyard';
+const siegeMat = (id, name, fair, use = 'understock') => { mat(id, name, 5, 'understock', fair, use); MATERIALS[id].siege = true; };
+siegeMat(SIEGE_CURRENCY, 'Lost Lanyard', 1, 'currency');
+[['understock_steel', 'Unstamped Steel', 110], ['understock_shelfwood', 'Wood From No Tree', 110],      // the Loading Dock
+  ['understock_skylight', 'Bottled Skylight', 140],                                                      // the Skylight
+  ['understock_sporesilk', 'Sporesilk', 130], ['understock_damphide', 'Damp Hide', 130],                 // the Damp Section
+  ['understock_stardust', 'Loose Stardust', 180],                                                        // the Astral Aisle
+  ['understock_bone', 'Catalogued Bone', 180],                                                           // the Bone Stacks
+  ['understock_goldleaf', 'Executive Gold Leaf', 260], ['understock_ink', "Founder's Ink", 2400],        // Head Office; the ink: its bosses
+].forEach(([id, name, fair]) => siegeMat(id, name, fair));
+
+// The best things anybody can make: level 25, and never less than masterwork. recipe.floor is the lowest quality they can come
+// out with (100: masterwork; 101, the Founder's own pieces: the best quality there is), so an item is one the usual rules could
+// have rolled, on the luckiest day. The server rolls the same: greatest(the rolled quality, floor).
+const SIEGE_NAMES = {   // the word before the noun, per material family; weapons and jewels have names of their own
+  plate: 'Unstamped', mail: 'Starlink', leather: 'Damp-Hide', cloth: 'Sporesilk',
+  neck: 'Skylight Pendant', ring: 'Skylight Band', trinket: 'Pocket Eclipse', relic: 'Catalogued Knuckle', sword: 'Stock-Taker', mace: 'Final Reminder', dagger: 'Paper Cut', great_weapon: 'Bulk Discount',
+  shield: 'Bay Door Shield', tome: 'Book of Everything Owed', lute: 'Hold-Music Lute', horn: 'Closing-Time Horn', drum: 'Hollow Shelf Drum', bow: 'Long Reach Bow', thrown: 'Falling Stars', staff: 'Staff of the Staff', wand: 'Laser Pointer',
+};
+const siegeName = b => (b.kind === 'armor' ? `${SIEGE_NAMES[b.armorType]} ${ARMOR_NOUN[b.armorType][b.slot]}` : SIEGE_NAMES[b.id]);
+function siegeMats(b) {
+  const n = Math.max(2, Math.round(slotWeight(b) * 5)), u = 'understock_';
+  const [main, side] = b.kind === 'armor' ? { plate: ['steel', 'bone'], mail: ['steel', 'stardust'], leather: ['damphide', 'bone'], cloth: ['sporesilk', 'stardust'] }[b.armorType]
+    : b.kind === 'jewel' ? ['skylight', 'stardust'] : { shield: ['steel', 'shelfwood'], tome: ['sporesilk', 'bone'], relic: ['bone', 'skylight'], staff: ['shelfwood', 'skylight'], wand: ['shelfwood', 'skylight'], bow: ['shelfwood', 'damphide'], thrown: ['steel', 'stardust'],
+      lute: ['shelfwood', 'sporesilk'], horn: ['bone', 'shelfwood'], drum: ['shelfwood', 'damphide'] }[b.weaponType] || ['steel', 'bone'];
+  return [{ id: u + main, qty: n }, { id: u + side, qty: Math.max(1, Math.round(n / 2)) }, { id: 'markdown_essence', qty: 2 }, { id: 'clearance_crystal', qty: 1 }];
+}
+export const SIEGE_CRAFT = { reqSkill: 400, signatureSkill: 450 };
+const SIGNATURES = { armorsmith: ['plate_chest', 'mail_chest'], weaponsmith: ['sword', 'mace', 'dagger', 'great_weapon'], tailor: ['cloth_chest'], leatherworker: ['leather_chest'], jeweler: ['neck', 'trinket'], luthier: ['lute', 'bow', 'staff', 'wand'] };
+for (const [prof, outs] of Object.entries(PROF_OUTPUTS)) {
+  for (const baseId of outs) RECIPES.push({ id: `${prof}:siege_${baseId}:${MAX_LEVEL}`, profession: prof, name: siegeName(BASE[baseId]), level: MAX_LEVEL, reqSkill: SIEGE_CRAFT.reqSkill,
+    output: { kind: 'gear', base: baseId }, mats: siegeMats(BASE[baseId]), floor: 100, siege: true });
+  for (const baseId of SIGNATURES[prof]) RECIPES.push({ id: `${prof}:founders_${baseId}:${MAX_LEVEL}`, profession: prof, name: `Founder's ${siegeName(BASE[baseId])}`, level: MAX_LEVEL, reqSkill: SIEGE_CRAFT.signatureSkill,
+    output: { kind: 'gear', base: baseId }, mats: [...siegeMats(BASE[baseId]), { id: 'understock_goldleaf', qty: 4 }, { id: 'understock_ink', qty: 1 }], floor: 101, siege: true });
+}
+
 export const RECIPE = Object.fromEntries(RECIPES.map(x => [x.id, x]));
 
 // Crafter state: one primary profession at a time, any number of secondaries.
@@ -924,7 +964,8 @@ export function setPrimary(crafter, prof) {
 // odds up, 100 is masterwork, 101 only for a crafter at max skill.
 const Q_LOW = [30, 25, 20, 13, 8, 4];      // 94..99 at no margin
 const Q_HIGH = [4, 9, 16, 24, 27, 20];     // 94..99 at full margin
-export function qualityOdds(skill, reqSkill) {
+// floor: a siege recipe's lowest quality (recipe.floor); everything under it counts as it.
+export function qualityOdds(skill, reqSkill, floor = 0) {
   const lean = Math.min(1, Math.max(0, skill - reqSkill) / 200);
   const p101 = skill >= MAX_CRAFT_SKILL ? 0.005 + 0.02 * lean : 0;
   const p100 = 0.004 + 0.036 * lean;
@@ -934,6 +975,7 @@ export function qualityOdds(skill, reqSkill) {
   const odds = {};
   w.forEach((x, i) => { odds[94 + i] = (x / sum) * rest; });
   odds[100] = p100; odds[101] = p101;
+  if (floor) for (let q = 94; q < floor; q++) { odds[floor] += odds[q]; odds[q] = 0; }
   return odds;
 }
 export function rollQuality(r, skill, reqSkill) {
@@ -965,7 +1007,7 @@ export function craft(recipe, crafter, r, opts = {}) {
   }
   if (crafter.primary !== recipe.profession) return { ok: false, reason: `needs ${recipe.profession}` };
   if (crafter.primarySkill < recipe.reqSkill) return { ok: false, reason: `needs skill ${recipe.reqSkill}` };
-  const quality = rollQuality(r, crafter.primarySkill, recipe.reqSkill);
+  const quality = Math.max(recipe.floor || 0, rollQuality(r, crafter.primarySkill, recipe.reqSkill));
   let skillUp = false;
   if (r() < craftSkillUpChance(crafter.primarySkill, recipe.reqSkill)) {
     crafter.primarySkill = Math.min(MAX_CRAFT_SKILL, crafter.primarySkill + 1); skillUp = true;
@@ -975,7 +1017,7 @@ export function craft(recipe, crafter, r, opts = {}) {
     item = makeMat(recipe.output.id, recipe.yields || 1);
   } else if (recipe.output.kind === 'gear') {
     item = makeItem(r, { base: recipe.output.base, level: recipe.level, rarity: QUALITY[quality].rarity,
-      profile: opts.forClass, quality, crafter: crafter.name });
+      profile: opts.forClass, quality, crafter: crafter.name, ...(recipe.siege ? { name: 'Masterwork ' + recipe.name } : {}) });
   } else {
     const c = CONSUMABLES[recipe.output.id];
     const potency = Math.round((c.base + c.per * recipe.level) * QUALITY[quality].mult);
@@ -1003,6 +1045,7 @@ export function gather(prof, { tier = 1, skill = 0, rng: r, mat: own = null } = 
   const bonus = Math.min(1, (skill - req) / 100);
   const mats = [];
   const qty = () => 1 + (r() < 0.5 + 0.4 * bonus ? 1 : 0) + (r() < 0.2 * bonus ? 1 : 0);
+  if (MATERIALS[own]?.source === 'understock') return { ok: true, mats: [makeMat(own, qty())], skillUp: r() < gatherSkillUpChance(skill, req) };      // the Understock's nodes give their own (js/siege/loot.js SIEGE_NODES)
   if (prof === 'herbalism') { mats.push(makeMat(matOf('herb', tier), qty())); if (r() < SEED_CHANCE.herbseed) mats.push(makeMat(matOf('herbseed', tier), 1)); }
   if (prof === 'lumberjacking') mats.push(makeMat(matOf('wood', tier), 1 + qty()));
   if (prof === 'farming') {

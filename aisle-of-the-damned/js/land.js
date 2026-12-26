@@ -23,6 +23,7 @@
 //   pads    [x, z, r, y]: level ground under a building
 //   roads   [half as wide as the road, x, z, y, x, z, y, ...]: where a road runs along a hillside it is cut level into it
 import { LAND } from './land-data.js';
+import { SIEGE_LAND } from './siege/land-data.js';      // the four siege zones, twice as wide (docs/SIEGE.md)
 import { CLIMB } from './leap.js';
 
 export const RAYS = 72, CELL = 24, WALL = 1.1;            // WALL: half as thick as a cliff's wall, metres
@@ -34,7 +35,7 @@ const cm = v => Math.round(v * 100) / 100;
 
 const made = new Map();
 export function landOf(id) {
-  if (!made.has(id)) made.set(id, LAND[id] ? build(LAND[id]) : null);
+  if (!made.has(id)) { const D = LAND[id] || SIEGE_LAND[id]; made.set(id, D ? build(D) : null); }
   return made.get(id);
 }
 

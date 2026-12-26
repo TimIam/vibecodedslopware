@@ -27,12 +27,12 @@ import { CHUNK, CAPITAL_R } from './scale.js';
 import { createTiles } from './scenery-tiles.js';
 import * as Gfx from './gfx.js';
 import { setSurfaceQuality } from './surfaces.js';
-import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
+import { THEMES, TOWN_THEME, DUNGEON_THEMES, WINGS } from './scenery-themes.js';
 import { createSky, createDome, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
 import { cliffMeshes, scree, stoneOf } from './scenery-cliffs.js';
-import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
+import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, lavaMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
 import { buildBridges } from './bridges.js';
 import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
@@ -160,13 +160,35 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const SHOP_LOOK = { sky: '#1a1820', fogTop: 0, fog: '#1a1820', hemi: ['#fff2dd', '#40304a', 1.5], sun: ['#ffffff', 1.2], sunEl: 62, exposure: 1.0, sat: 1.0, contrast: 1.0, tint: [1, 1, 1], vignette: 0.22, bloom: 0.3, aces: 0, tod: 0, night: 0, clouds: 0 };   // shops keep their own light: no tone map
 
   function setLook(T, managed) {
-    S.theme = T; S.managed = managed; S.look = T;
+    S.theme = T; S.managed = managed; S.look = T; S.moodTo = S.moodFrom = null; S.moodT = 0;
     scene.background = C(T.sky || T.bg);
     scene.fog = T.fogTop > 0 ? fog : null;
     fog.color.set(T.fog || T.sky);
     hemi.color.set(T.hemi[0]); hemi.groundColor.set(T.hemi[1]); hemi.intensity = T.hemi[2];
     sun.color.set(T.sun ? T.sun[0] : T.key[0]); sun.intensity = T.sun ? T.sun[1] : T.key[1];
     Object.assign(cur, { exposure: T.exposure, sat: T.sat, contrast: T.contrast, vignette: T.vignette, bloom: T.bloom, tint: [...T.tint], aces: T.aces ?? 1 });
+  }
+
+  // Another look for the place we are in, eased into (the wings of the Understock: js/siege/view.js). name: one of WINGS, or
+  // null for the zone's own look. What drifts in the air changes over halfway.
+  const LOOK_N = ['fogTop', 'sunEl', 'exposure', 'sat', 'contrast', 'vignette', 'bloom', 'night', 'clouds', 'fogNear', 'fogFar', 'stars'], LOOK_0 = { fogNear: 30, fogFar: 180 };
+  const MOOD_N = ['mist', 'mistH', 'shafts', 'clouds', 'night'], mixC = (a, b, t) => hexOf(tmpC.set(a).lerp(tmpC2.set(b), t)), mixL = (a, b, t) => [...a.map((v, i) => typeof v === 'number' ? lerp(v, b[i], t) : mixC(v, b[i], t))];
+  function mixLook(a, b, t) {
+    const ma = a.tint[3], mb = b.tint[3], m = { ...(t < 0.5 ? ma : mb) }, o = { ...b, sky: mixC(a.sky, b.sky, t), fog: mixC(a.fog, b.fog, t), hemi: mixL(a.hemi, b.hemi, t), sun: mixL(a.sun, b.sun, t), tint: [1, 1, 1, m] };
+    for (const k of LOOK_N) o[k] = lerp(a[k] ?? LOOK_0[k] ?? 0, b[k] ?? LOOK_0[k] ?? 0, t);
+    for (const k of MOOD_N) m[k] = lerp(ma[k] || 0, mb[k] || 0, t);
+    m.shade = mixC(ma.shade, mb.shade, t); m.glow = mixC(ma.glow, mb.glow, t); m.key = o.sun; m.mistColor = mixC(ma.mistColor || a.fog, mb.mistColor || b.fog, t);
+    return o;
+  }
+  function mood(name, secs = 3) {
+    const to = WINGS[name] || S.theme; if (S.mode !== 'field' || !S.look || to === (S.moodTo || S.theme)) return;
+    S.moodFrom = S.look; S.moodTo = to; S.moodT = 0; S.moodSecs = Math.max(0.01, secs);
+  }
+  function easeMood(dt) {
+    if (!S.moodTo || S.moodT >= 1) return;
+    S.moodT = Math.min(1, S.moodT + dt / S.moodSecs);
+    const L = S.look = S.moodT >= 1 ? S.moodTo : mixLook(S.moodFrom, S.moodTo, smooth(S.moodT));
+    hemi.groundColor.set(L.hemi[1]); Object.assign(cur, { exposure: L.exposure, sat: L.sat, contrast: L.contrast, vignette: L.vignette, bloom: L.bloom, tint: [...L.tint] });
   }
 
   // ------------------------------------------------------------ begin a scene
@@ -216,7 +238,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     const near = o.near || [1, 1], inner = o.inner || null, Q = q();
     const ground = C(T.ground[0]);
     const fallback = { paint: solidTex(ground.r * 255, ground.g * 255, ground.b * 255, true), splat: solidTex(0, 0, 0, false), nearSplat: solidTex(0, 255, 0, false) };
-    const ctx = { spec, T, heightAt, fallback, extra: o.extra || {}, waterMat: waterMaterial(T.water, T.frozen && !spec.river),
+    const ctx = { spec, T, heightAt, fallback, extra: o.extra || {}, waterMat: spec.lava ? lavaMaterial() : waterMaterial(T.water, T.frozen && !spec.river),
       poolMat: Q.soft ? null : poolMaterial(), blobMat: contactMaterial(blobShade()) };
     // the near layer: blades, flowers, pebbles in a box round the camera, fed the 2 x 2 tiles under it
     ctx.near = nearTiles(fallback.paint, fallback.nearSplat, [hx, hz], CHUNK);
@@ -269,11 +291,11 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // decorative ring may extend much farther, especially around Brindlemarket.
     function rim(t, st) {
       const city = o.extra?.city, zone = o.extra?.zone;
-      if (!city && !zone) return;
+      if (!city && !zone || T.indoor) return;
       const [w,d] = city ? cityHalf(city) : [hx,hz];
       const gates = city ? city.gates : zone.exits;
       for (const [side,[dx,dz]] of directions.entries()) {
-        const coast = zone?.coasts[side], r = rng(tileSeed(seed, 17 + side, t));
+        const coast = zone?.coasts?.[side], r = rng(tileSeed(seed, 17 + side, t));
         const normal = dx ? t.x0 : t.z0, edge = dx ? dx*(w+1) : dz*(d+1);
         if (edge < normal || edge >= normal + CHUNK) continue;
         const limit = dx ? d : w, start = dx ? t.z0 : t.x0;
@@ -409,7 +431,9 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   }
   // put a context on screen
   function showCtx(ctx, id) {
-    tiles.activate(ctx, S.group);
+    // the Understock has floors of its own (js/siege/art/depths.js) with pits in them: the plain under it is kept out of sight
+    let under = S.group; if (S.theme?.indoor) { under = new THREE.Group(); under.visible = false; under.name = 'under'; S.group.add(under); }
+    tiles.activate(ctx, under);
     S.ctx = ctx; S.ctxId = id; S.poolMat = ctx.poolMat; ctx.blobMat.opacity = blobShade();
     for (const m of ctx.nearMeshes) add(m);
     trackWater(ctx.waterMat);
@@ -433,7 +457,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   // The detail layer wraps a camera-sized patch in world space. The paint and splat maps of the tiles under it keep
   // the tufts off paths and out of water without CPU scattering.
   function nearMeshes(spec, tilesU, meshes) {
-    if (spec.simple) return;
+    if (spec.simple || spec.theme.indoor) return;
     const T = spec.theme, surface = T.surf?.[0] || 'grass';
     const layer = (kind, count, opts) => {
       const mesh = nearLayer({ kind, count: Math.round(count * (kind === 'grass' ? E.grass : E.clutter)), seed: spec.seed + count, tiles: tilesU, uTime, uWind, ...opts });
@@ -481,11 +505,11 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     const id = typeof idOrZone === 'string' ? idOrZone : idOrZone.id;
     return tiles.context(groundKey() + ':' + id + ':' + HALF_OVR, () => {
       const Zn = typeof idOrZone === 'string' ? buildZone(id) : idOrZone;
-      const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = HALF_OVR ? Math.max(Zn.half, HALF_OVR) : Zn.half, seed = hashStr(Zn.id) % 100000, plan = groundPlan(Zn, whoIn(Zn)), { free, rows, lots } = plan;
+      const T = tuned(Zn.indoor ? THEMES.understock : THEMES[Zn.theme] || THEMES.wood), half = HALF_OVR ? Math.max(Zn.half, HALF_OVR) : Zn.half, seed = hashStr(Zn.id) % 100000, plan = groundPlan(Zn, whoIn(Zn)), { free, rows, lots } = plan;
       const city = Zn.cityLayout || null;
       // reeds in clumps along the banks, lily pads on still water (not on ice, salt or slag)
       const banks = [], wet = Zn.water;
-      if (wet && !T.frozen && !/salt|slag|mines|lots|mesa|shadow/.test(Zn.theme)) {
+      if (wet && !T.frozen && !Zn.siege?.lava && !/salt|slag|mines|lots|mesa|shadow/.test(Zn.theme)) {
         const rb = rng(seed + 77), atBridge = (x, z) => wet.bridges.some(b => Math.hypot(b.x - x, b.z - z) < b.len / 2 + 4);
         const clump = (x, z, nx, nz) => { for (let k = 2 + Math.floor(rb() * 4); k > 0; k--) { const px = x + nx * (rb() * 1.2 - 0.1) - nz * (rb() - 0.5) * 3, pz = z + nz * (rb() * 1.2 - 0.1) + nx * (rb() - 0.5) * 3; if (!atBridge(px, pz) && Math.abs(wet.depth(px, pz) + 0.4) < 1) banks.push({ name: 'reeds', x: px, z: pz, rot: rb() * 6.28, s: 0.8 + rb() * 0.5 }); } };
         for (const rv of wet.rivers) for (let i = 1; i < rv.pts.length; i++) for (const e of [-1, 1]) { if (rb() > 0.3) continue; const [x, z, hw] = rv.pts[i], [ax, az] = rv.pts[i - 1], l = Math.hypot(x - ax, z - az) || 1, nx = -(z - az) / l * e, nz = (x - ax) / l * e; if (Math.max(Math.abs(x), Math.abs(z)) < half) clump(x + nx * hw, z + nz * hw, nx, nz); }
@@ -495,9 +519,10 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
         }
       }
       const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.filter(c => !c.fill).map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
-        sea: Zn.coasts.some(Boolean), coasts: Zn.coasts, border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
+        sea: !!Zn.coasts?.some(Boolean), coasts: Zn.coasts || null, border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
         land: Zn.land ? Zn.id : null, knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: KNOLL * d.s })) };
       spec.bare = [];
+      if (Zn.siege?.lava) spec.lava = true;      // docs/SIEGE.md
       for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
       for (const n of Zn.nodes) if (n.kind === 'crop') { spec.patches.push({ x: n.x, z: n.z, r: 1.7, color: T.path, a: 0.45 }); spec.bare.push({ x: n.x, z: n.z, r: 1.45 }); }      // a wild crop is not lost in tall grass
       // worn ground along the foot and the brow of every cliff: no grass grows through the rock
@@ -753,7 +778,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   }
   function update(dt, hero) {
     const under = hero && landUnder ? landUnder(hero.x, hero.z) : 0;      // how high the hero stands (js/land-view.js)
-    S.time += dt; uTime.value = S.time;
+    S.time += dt; uTime.value = S.time; easeMood(dt);
     if (hero && S.exits && S.tick % 30 === 0 && !S.pending) {
       const road = S.exits.find(e => e.to !== 'town' && Math.hypot(hero.x - e.x, hero.z - e.z) < 14);
       if (road) prepareTerrain(road.to);
@@ -806,7 +831,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       if (open) {
         dome.mesh.userData.grounded = true; if (dome.mesh.parent !== scene) scene.add(dome.mesh);
         const thick = 1 - Math.min(0.45, (T.fogTop || 0) * 0.5); fog.near = T.fogNear ?? 26 * thick; fog.far = T.fogFar ?? 190 * thick;
-        dome.set({ zenith: scene.background, horizon: fog.color, sun: sun.color.clone().multiplyScalar(sun.intensity * 0.2), sunDir, clouds: Math.min(1, 0.25 + (T.clouds || 0) * 0.6), night: day[8], dusk: day[9] || 0, time: S.time });
+        dome.set({ zenith: scene.background, horizon: fog.color, sun: sun.color.clone().multiplyScalar(sun.intensity * 0.2), sunDir, clouds: Math.min(1, 0.25 + (T.clouds || 0) * 0.6), night: Math.max(day[8], T.stars || 0), dusk: day[9] || 0, time: S.time });
       } else if (!flat) { fog.near = T.fogNear ?? 7; fog.far = T.fogFar ?? 46; }
       if (T.sun) waterLit(T, day, waterLight, waterSun);
       updateWater(S.time, waterLight, waterSun, sunDir, flat ? null : fog);
@@ -901,7 +926,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, yard, dungeon, render, prepareTerrain, approach, tiles, groundReady,
+    begin, field, town, yard, dungeon, render, mood, prepareTerrain, approach, tiles, groundReady,
     heightAt: (x, z) => tiles.plainAt(x, z),      // the plain everything is placed on; its hills and cliffs are js/land-view.js's
     // The settings (js/ui-gfx.js) use applyGfx. setQuality(name) puts a preset on by hand (the debug menu, tools) and
     // holds it: Auto keeps its hands off until the player chooses something in the settings.
