@@ -3,6 +3,7 @@
 //   buildChopTree(tier, seed) -> THREE.Group, 4 to 6.5 m tall, standing on y = 0
 //       userData.toward(x, z)   where the lumberjack stands (world): chips fly there, the tree falls the other way
 //       userData.shake(k)       a hit: call with k from 1 (the blow) down to 0 (still again), about 0.35 s
+//       userData.over(rise)     before it falls: rise(d) = how much higher the ground is d metres that way (null: level ground)
 //       userData.fell(t, way)   0 standing .. 1 at rest on the ground (js/chop-time.js FELL.secs long); 1 .. 2 the log sinks into it. It leaves
 //                               its own stump, the one buildStump(tier, seed) gives. way: which way it goes, if you would rather
 //                               say (radians from the tree's own +z towards its +x)
@@ -288,8 +289,11 @@ export function feller(g, pivot, q, { seed = 0, tier = 1, leaf = '#5f8f3c', down
     pivot.quaternion.copy(Q); pivot.position.copy(H3).sub(P3.copy(H3).applyQuaternion(Q)); pivot.position.x += Math.cos(ang) * x; pivot.position.z += Math.sin(ang) * x; pivot.position.y += y;
   };
   // a bit in flight: from a point, thrown, falling, lying where it lands (i picks everything about it)
-  const fly = (i, t, x, y, z, dx, dz, sp, up, G, s) => { const a = rnd(i, 5) * 6 - 3, ty = up + G * -0.5 * t, py = Math.max(0.03, y + ty * t), land = py <= 0.031 ? Math.max(0, (up + Math.sqrt(up * up + 2 * G * Math.max(0, y))) / G) : t, k = Math.min(t, land); E3.set(rnd(i, 6) * 6 + k * 9 * (rnd(i, 7) - 0.4), a + k * 5, py <= 0.031 ? 0 : k * 8 * (rnd(i, 8) - 0.5)); if (py <= 0.031) E3.x = 0; P3.set(x + dx * sp * k, py, z + dz * sp * k); M4.compose(P3, Q.setFromEuler(E3), S3.setScalar(s)); bits.setMatrixAt(i, M4); };
+  const fly = (i, t, x, y, z, dx, dz, sp, up, G, s, ground = 0) => { const a = rnd(i, 5) * 6 - 3, ty = up + G * -0.5 * t, py = Math.max(0.03, y + ty * t), land = py <= 0.031 ? Math.max(0, (up + Math.sqrt(up * up + 2 * G * Math.max(0, y))) / G) : t, k = Math.min(t, land); E3.set(rnd(i, 6) * 6 + k * 9 * (rnd(i, 7) - 0.4), a + k * 5, py <= 0.031 ? 0 : k * 8 * (rnd(i, 8) - 0.5)); if (py <= 0.031) E3.x = 0; P3.set(x + dx * sp * k, py + ground, z + dz * sp * k); M4.compose(P3, Q.setFromEuler(E3), S3.setScalar(s)); bits.setMatrixAt(i, M4); };
   const none = i => bits.setMatrixAt(i, M4.makeScale(0, 0, 0));
+  // the ground under the log: a straight line through what lies under its butt and under its crown (over a cliff it only dips so far)
+  const BUTT = q.rc + 0.42; let butt = 0, slope = 0;
+  g.userData.over = rise => { butt = slope = 0; if (!rise) return; butt = clamp(rise(BUTT), -0.6, 0.6); const far = q.len * 0.65; slope = clamp((rise(far) - butt) / (far - BUTT), -0.7, 0.7); };
   let sawn = false; g.userData.tier = tier; g.userData.top = q.top;
   g.userData.toward = (x, z) => { g.updateWorldMatrix(true, false); g.worldToLocal(P3.set(x, 0, z)); if (P3.x * P3.x + P3.z * P3.z > 1e-6) ang = Math.atan2(-P3.z, -P3.x); };
   g.userData.shake = k => {
@@ -306,16 +310,16 @@ export function feller(g, pivot, q, { seed = 0, tier = 1, leaf = '#5f8f3c', down
     t = clamp(t || 0, 0, 2); const on = t > 0; state = on ? 2 : 0;
     if (sawn !== on) down(sawn = on);
     if (!on) { bits.visible = false; pivot.visible = true; lay(0, 0, 0); return; }
-    const hit = FELL.hit, a1 = Math.PI / 2 + Math.atan((q.cut.y - q.sup) / q.len), a2 = Math.PI / 2 - Math.atan((q.sup - q.rc) / q.len);
+    const hit = FELL.hit, lie = Math.atan(slope), a1 = Math.PI / 2 - lie + Math.atan((q.cut.y - q.sup) / q.len), a2 = Math.PI / 2 - lie - Math.atan((q.sup - q.rc) / q.len);
     if (t < hit) { const u = t / hit; lay(a1 * (0.045 * sstep(0, 0.2, u) + 0.955 * Math.pow(u, 3.3)), 0, 0); }      // it leans, thinks about it, and goes
     else {
       const b = clamp((t - hit) / (1 - hit), 0, 1), k = sstep(0.04, 0.42, b), hop = Math.abs(Math.sin(b * Math.PI * 2.4)) * Math.exp(-b * 4.2) * (1 - b);
-      lay(lerp(a1, a2, k) - hop * 0.11, 0.42 * k, -(q.cut.y - 0.02) * k + hop * 0.16 * k - Math.max(0, t - 1) * 1.6);
+      lay(lerp(a1, a2, k) - hop * 0.11, 0.42 * k, (butt - q.cut.y + 0.02) * k + hop * 0.16 * k - Math.max(0, t - 1) * 1.6);
     }
     pivot.visible = t < 1.98;
     const f = (t - hit) * FELL.secs; bits.visible = f > 0 && t < 1.9; if (!bits.visible) return;
     const cx = Math.cos(ang), cz = Math.sin(ang), fade = 1 - sstep(1.3, 1.9, t);
-    for (let i = 0; i < BITS; i++) { const a = rnd(i, 21) * TAU, along = q.len * (i < CHIPS ? 0.1 + rnd(i, 22) * 0.5 : 0.55 + rnd(i, 22) * 0.45) + q.cut.x * cx, off = (rnd(i, 23) - 0.5) * 1.4; fly(i, f, cx * along - cz * off, 0.35, cz * along + cx * off, Math.cos(a), Math.sin(a), 0.8 + rnd(i, 24) * 1.7, 1.4 + rnd(i, 25) * 2.2, i < CHIPS ? 9 : 4.5, (0.9 + rnd(i, 26) * 0.8) * fade); }
+    for (let i = 0; i < BITS; i++) { const a = rnd(i, 21) * TAU, along = q.len * (i < CHIPS ? 0.1 + rnd(i, 22) * 0.5 : 0.55 + rnd(i, 22) * 0.45) + q.cut.x * cx, off = (rnd(i, 23) - 0.5) * 1.4; fly(i, f, cx * along - cz * off, 0.35, cz * along + cx * off, Math.cos(a), Math.sin(a), 0.8 + rnd(i, 24) * 1.7, 1.4 + rnd(i, 25) * 2.2, i < CHIPS ? 9 : 4.5, (0.9 + rnd(i, 26) * 0.8) * fade, butt + slope * (along - BUTT)); }
     bits.instanceMatrix.needsUpdate = true;
   };
   return bits;
