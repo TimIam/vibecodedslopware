@@ -26,12 +26,13 @@ ADD HIM TO OBS
 
 KEYS (studio window in front)
   1 Happy   2 Angry   3 Shocked   4 Sad   5 Smug   0 none
-  Boggs, Aggie, Biscuit, Ember, Puddle and Chum also do chat emotes:
+  Dill, Boggs, Aggie, Biscuit, Ember, Puddle and Chum also do chat emotes:
   6 Pog   7 Laugh   8 Cry   9 Nervous   D Dance   L Love   Z Sleepy
   Press the same key again to stop.
   H helmet   S shades (Layered Cub)   A away   C recenter   F framing
   X Santa hat, then a hat on the hat, then too many hats (every avatar)
-  Signal, Fizz, Biscuit, Ember, Puddle, Chum, Boggs and Aggie:
+  Dill lives in his helmet, so for him H takes it off.
+  Signal, Fizz, Biscuit, Ember, Puddle, Chum, Boggs, Aggie and Dill:
      T hat   G face   B body
 
 BUTTONS WHILE YOU GAME
@@ -41,8 +42,8 @@ BUTTONS WHILE YOU GAME
   Also: angry shocked sad smug none
   pog laugh cry nervous dance love sleepy helmet shades afk santa recenter next, or an
   avatar: 3d puppet cub toon cutout amanita amanita2
-  signal fizz biscuit ember puddle chum boggs aggie
-  Dress-up for those last eight: hat, prop or wear steps through that slot and
+  signal fizz biscuit ember puddle chum boggs aggie dill
+  Dress-up for those last nine: hat, prop or wear steps through that slot and
   bare takes everything off. Or name a piece to put it on or take it off:
      hats   drover outlaw prospector propeller nosecone dish
      face   mustache wheat eyepatch monocle
