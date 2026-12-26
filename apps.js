@@ -472,9 +472,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 730,
-     "date": "2026-12-26T09:59:38-07:00",
-     "note": "Open the Gilded Grocer with new customers, stocked fixtures and animated receipts"
+     "n": 731,
+     "date": "2026-12-26T15:53:38-07:00",
+     "note": "big crowds cost about half as much to draw"
     }
    ]
   },
