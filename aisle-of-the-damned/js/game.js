@@ -7,6 +7,7 @@
 import * as Bag from './bag.js';
 import * as Cart from './cart.js';
 import * as Home from './home.js';
+import { createOpening } from './opening.js';
 import * as Shop from './shop.js';
 import { slide, findPath, walker } from './dungeon.js';
 import { createGround } from './hazards.js';
@@ -175,6 +176,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   const say = (msg, kind = 'info', pressed = false) => { const last = G.log.at(-1); if (last && last.msg === msg && G.time - last.t < 1.5) return; G.log.push({ t: G.time, msg, kind, pressed }); if (G.log.length > 80) G.log.shift(); };
   G.say = say;
   G.herd = createHerd(G, { say });
+  G.opening = createOpening(G, { say, online: () => Net.isOnline(), send: () => Net.tradeOpening() });      // js/opening.js: the first sale of a new character
   // A skill, bottle or pet button that did nothing this time: the line says why, and it sounds like any other press
   // (js/audio.js counts these), never like an error.
   G.refusals = 0;
@@ -212,7 +214,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }).finally(() => { refreshing = null; });
     return refreshing;
   };
-  G.start = async ({ name, race, cls, ruleset, serverId, serverCharacterId }) => {
+  G.start = async ({ name, race, cls, ruleset, serverId, serverCharacterId, opening = false }) => {
+    G.opening.stage = null;
     stopPositions?.(); stopShop?.();
     const saved = await Net.loadCharacter(name);
     race ||= saved?.race || W.RACES[0].id;
@@ -265,8 +268,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!G.char.flags.introSeen) {
       const intro = started.map(id => Z.storyChainFor(G.char.race).find(l => l.id === id)).find(l => l?.kind === 'race_intro');
       const R = W.RACE[G.char.race];
-      G.popup = { title: intro ? `${R.name}: ${intro.title}` : R.name, text: `${R.lore}\n\n${intro ? intro.steps[0].text : ''}`, kind: 'story' };
-      G.char.flags.introSeen = true;
+      const page = { title: intro ? `${R.name}: ${intro.title}` : R.name, text: `${R.lore}\n\n${intro ? intro.steps[0].text : ''}`, kind: 'story' };
+      G.opening.tidy();
+      if (opening && G.opening.wanted() && G.enter('shop') === 'shop') G.opening.begin(page);      // the page waits until you step outside
+      else { G.popup = page; G.char.flags.introSeen = true; }
     }
     if (Net.isOnline()) await G.save();
     else G.saveLocal();
@@ -1094,6 +1099,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.removeFixture = id => {
     const fx = G.shop.fixtures.find(f => f.id === id);
     if (!fx) return false;
+    if (G.opening.running()) { say('Finish your first sale before you sell the furniture.', 'warn'); return false; }
     const may = G.canSellFixture(id); if (!may.ok) { say(may.reason, 'warn'); return false; }
     if (Net.isOnline()) return shopMutation(Net.removeFixture(fx.netId)).then(r => r.ok);
     const items = Shop.removeFixture(G.shop, id) || [];
@@ -1121,6 +1127,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   G.unstock = (fixId, slotIdx) => {
+    if (G.opening.has(fixId, slotIdx)) { say('Leave it on the shelf: somebody may want it.', 'warn'); return null; }
     const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
     if (Net.isOnline()) {
       if (!slot?.netListing) return null;
@@ -1132,6 +1139,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return it;
   };
   G.setPrice = (fixId, slotIdx, p) => {
+    if (G.opening.has(fixId, slotIdx)) return G.opening.setPrice(p);
     if (!Net.isOnline()) return Shop.setPrice(G.shop, fixId, slotIdx, p);
     const slot = G.shop.fixtures.find(f => f.id === fixId)?.slots[slotIdx];
     if (!slot?.netListing || !Number.isFinite(p)) return false;
@@ -2759,7 +2767,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.mode === 'dungeon' || G.mode === 'duel' || G.mode === 'field') for (const g of [...G.ground]) if (Math.hypot(g.x - h.x, g.z - h.z) < 1.1 && roomLeft() > 0) G.pickup(g.id);
     // ---- the store runs in every mode
     if (G.shop) {
-      Shop.stepShop(G.shop, dt, { playerAtTill: G.playerAtTill(), selfCheckout: hasLegendary('leg_register_first_sale'), onSale: onShopSale,
+      G.opening.tick();
+      (G.opening.running() ? G.opening.step : Shop.stepShop)(G.shop, dt, { playerAtTill: G.playerAtTill(), selfCheckout: hasLegendary('leg_register_first_sale'), onSale: onShopSale,
         playerCell: G.mode === 'shop' ? worldToShop(h.x, h.z) : null,
         onTheft: it => say(`A shoplifter walked out with ${it.name}. (A guard stops them; so do you, standing in their way.)`, 'warn'),
         onCatch: (it, by) => say(by === 'you' ? `You caught a shoplifter: ${it.name} is back on the shelf.` : `${by} stopped a shoplifter: ${it.name} is back on the shelf.`, 'loot'),

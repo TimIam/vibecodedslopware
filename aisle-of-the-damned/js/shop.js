@@ -322,14 +322,14 @@ function appetite(shop) {
   return townAppetite(shop, shop.npcSpent);
 }
 function doorCell(shop) { return [shop.door, shop.d - 1]; }
-function queueSpot(shop, co, n, lane = 'till') {
+export function queueSpot(shop, co, n, lane = 'till') {
   const a = accessCell(shop, co) || doorCell(shop);
   // the line runs back toward the door, one cell per customer; the Register's own line stands beside the till's
   const side = lane === 'reg' ? (a[0] + 1 < shop.w ? 1 : -1) : 0;
   return [a[0] + 0.5 + side, a[1] + 0.5 + n];
 }
 function goTo(shop, c, cell) { c.path = findPath(shop, [c.x, c.z], cell); }
-function stepWalk(c, dt) {
+export function stepWalk(c, dt) {
   if (!c.path || !c.path.length) return true;
   const [tx, tz] = c.path[0], dx = tx - c.x, dz = tz - c.z, l = Math.hypot(dx, dz), m = WALK * dt;
   if (l <= m) { c.x = tx; c.z = tz; c.path.shift(); return !c.path.length; }

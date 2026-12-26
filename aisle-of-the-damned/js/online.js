@@ -723,6 +723,7 @@ export const unlistItem = listing => rpc('unlistItem', listing);
 export const reprice = (listing, price) => rpc('reprice', listing, price);
 export const placeFixture = (type, x, z, rot) => rpc('placeFixture', NET_FIX[type], x, z, rot * 90);
 export const removeFixture = id => rpc('removeFixture', id);
+export const tradeOpening = () => rpc('tradeOpening');
 
 // Per-server position channel. When net.js is up, other players come from it; offline, a few wanderers.
 // Chat rides the same per-server channel (js/ui-chat.js). Returns false when there is no channel (offline: local echo only).
