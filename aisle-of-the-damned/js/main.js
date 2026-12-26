@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { spawn, preload, heroFile, release, status as modelStatus } from './models.js';
 import { driveAnim, heavyStep } from './monanim.js';
+import * as Opening from './ui-opening.js';
 import { createGame, standingIn, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
 import { standing } from './clearance.js';
 import { topOf as rockTop } from './perch.js';
@@ -464,7 +465,7 @@ function syncEntities(dt) {
     o.userData.guard = onGuard(e); o.userData.eyes = e === G.hero && RIG.mode === 'first';      // through its own eyes a raised shield is in the way
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
     if (e && e === G.hero) {
-      o.userData.look = G.char.equip;
+      o.userData.look = G.opening.armed() ? G.char.equip : { ...G.char.equip, main_hand: null, off_hand: null };
       o.userData.legendBag = G.hasLegendary('leg_bag_holding_on');
     }
     else if (it.o) { o.userData.look = it.o.look || null; o.userData.chopping = it.o.chopping || null; }      // another player: the look they sent (none from an old client = the class kit)
@@ -648,6 +649,7 @@ function syncLabels() {
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
+  Opening.frame(label);
   if (shop) for (const c of shop.customers) if (c.emote) { const [x, z] = shopToWorld(c.x, c.z); label('m' + c.id, UI.emoteIcon(c.emote.type) || EMO[c.emote.type] || '', x, topOf(objs.get('c' + c.id), 2.4, 0.5), z, 'emote'); }
   if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon' || G.visit?.merchant) {
     const by = G.mode === 'dungeon' && G.nearest()?.id;
@@ -741,7 +743,7 @@ async function join(opts) {
     if (window.AOTD_SUPABASE && !URLP.has('offline') && Net.netMode() !== 'online') {
       throw new Error('The server is unavailable. Reload to retry or open ?offline for local play.');
     }
-    await G.start(o);
+    await G.start({ ...o, opening: Opening.wanted() });
     fieldSession?.stop();
     fieldSession = Net.isOnline() && G.char.ruleset === 'pvp'
       ? connectField(G, Net, initPvP, {
@@ -982,6 +984,7 @@ function renderHud(force) {
   drawCompass();
   if (G.deathReport && ($('#death').classList.contains('hidden') || $('#death')._sig !== deathSig(G.deathReport))) showDeath(G.deathReport);   // again when the server's body comes back
   if (G.popup && UI.Cards.story(G.popup)) { G.popup = UI.Cards.reading(); if (!G.popup) $('#popup').classList.add('hidden'); }   // in a fight a story page waits as a card (js/ui-cards.js)
+  if (G.popup?.fly) { delete G.popup.fly; UI.Intro.play({ G }); }      // first time outside, after the first sale (js/opening.js)
   if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
 }
 // A body to run back to (js/corpse-run.js): the character as it was when it fell (b.look: class, race, gear) lying on a ring,
@@ -1719,6 +1722,7 @@ function renderFixture() {
   if (!f) { $('#panel-fixture').classList.add('hidden'); return; }
   const def = D.FIXTURES[f.type];
   $('#fixname').textContent = def.name;
+  if (def.slots) G.opening.saw('shelf');
   const box = $('#fixture'); box.innerHTML = `<p class="hint">Holds ${esc(def.accepts.join(', ') || 'nothing')}.${Net.isOnline() ? ' Set a price for the whole stack.' : ''}</p>`;
   if (!def.slots) { box.innerHTML = '<p>Stand at the till to ring customers up yourself, or hire a cashier.</p>'; }
   const grid = el('div', 'fslots'); box.appendChild(grid);
@@ -1746,9 +1750,16 @@ function renderFixture() {
     }
     grid.appendChild(d);
   });
-  const rm = el('button', '', `Sell fixture back (${Math.floor(def.cost / 2)}g)`);
-  rm.onclick = async () => { rm.disabled = true; if (await G.removeFixture(f.id)) closePanels(['fixture']); renderPanels(true); };
+  const only = G.canSellFixture(f.id).last, rm = el('button', '', only ? 'Your only register: cannot be sold' : `Sell fixture back (${Math.floor(def.cost / 2)}g)`);
+  rm.disabled = !!only; if (only) rm.title = 'Customers cannot pay without a register. Place another one first.';
+  rm.onclick = () => askSellFixture(f.id);
   box.appendChild(rm);
+}
+// Every sale of a fixture asks first, whichever way it was started (the button, a right-click on it).
+function askSellFixture(id) {
+  const may = G.canSellFixture(id); if (!may.ok) { G.say(may.reason, 'warn'); return; }
+  const def = D.FIXTURES[may.fixture.type], n = may.fixture.slots.filter(s => s.item).length;
+  confirmBox(`Sell the ${def.name}?`, `You get ${may.refund}g back. A new one costs ${def.cost}g.${n ? ` What is on it goes to your bag.` : ''}`, async () => { if (await G.removeFixture(id) && selFix === id) closePanels(['fixture']); renderPanels(true); }, `Sell for ${may.refund}g`);
 }
 // A mycologist reading the shelf: what an unidentified mushroom really is (nothing for anyone else).
 function mycoTag(it) {
@@ -2114,7 +2125,7 @@ async function press(ev) {
     return;
   }
   if (ev.button === 2) {
-    if (G.mode === 'shop' && p) { const [cx, cz] = worldToShop(p.x, p.z); const f = fixtureAtCell(G.shop, cx, cz); if (f) { await G.removeFixture(f.id); renderPanels(true); return; } }
+    if (G.mode === 'shop' && p) { const [cx, cz] = worldToShop(p.x, p.z); const f = fixtureAtCell(G.shop, cx, cz); if (f) { askSellFixture(f.id); return; } }
     const e = pickEntity(ev.clientX, ev.clientY); if (e) { G.attack(e); return; }
     return;
   }
@@ -2311,6 +2322,7 @@ buildTitle();
 UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm: confirmBox, openPanel, showSettings: t => UI.Settings.show(t), loading: (t, s) => UI.Loading.show(t, s),
   stopField: () => fieldSession?.stop(),
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
+Opening.init({ G, UI, tile: slotHtml, shopToWorld, clear: () => closePanels() });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
 Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });

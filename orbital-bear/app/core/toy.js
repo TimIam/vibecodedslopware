@@ -21,7 +21,7 @@ export function surface(fn, nu, nv) {
 // a tube along points whose thickness changes on the way: r(t)
 export function sweep(points, r, seg = 40, round = 12, closed = false) {
   const c = new THREE.CatmullRomCurve3(points, closed), f = c.computeFrenetFrames(seg, closed);
-  return surface((a, t) => { const i = Math.round(t * seg), p = c.getPointAt(t), th = -a * Math.PI * 2, w = typeof r === 'function' ? r(t) : r; return p.addScaledVector(f.normals[i], Math.cos(th) * w).addScaledVector(f.binormals[i], Math.sin(th) * w).toArray(); }, round, seg);
+  return surface((a, t) => { const i = Math.round(t * seg), p = c.getPointAt(t), th = a * Math.PI * 2, w = typeof r === 'function' ? r(t) : r; return p.addScaledVector(f.normals[i], Math.cos(th) * w).addScaledVector(f.binormals[i], Math.sin(th) * w).toArray(); }, round, seg);
 }
 export function picture(w, h, draw, { repeat } = {}) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } return t; }
 

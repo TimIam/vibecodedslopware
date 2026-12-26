@@ -549,7 +549,7 @@ smaller part of a level.
 ## Gathering and goods
 
 - Every zone's herb and ore nodes follow its level tier (tier = ceil(level / 5)), using the material ids in
-  `js/items.js` (Cellar Thyme ... Frostmint, Crate Pine ... Lanternwood, Tin Scrap ... Frostsilver, gems,
+  `js/items.js` (Cellar Thyme ... Frostmint, Cratewood ... Lanternwood, Tin Scrap ... Frostsilver, gems,
   hides). world-check cross-checks the ids and tiers against items.js.
 - 33 goods in `WORLD_GOODS`: the seven from `js/data.js` (same ids and fair prices) and 26 new ones, from
   Rat Tails (6) and Flour Sacks (8) up to Crater Glass (55) and the Gilded Coupon (120). Each zone's goods

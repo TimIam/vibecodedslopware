@@ -41,7 +41,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   try { auto = !!navigator.webdriver; forced = new URLSearchParams(location.search).has('audio'); } catch { }
   const E = createEngine({ silent: auto && !forced }), M = createMusic(E), A = createAmbience(E);
   const S = {
-    dead: false, fails: 0, seenT: -1, world: null, logRef: null, logT: -1, zoneKey: null, stepAcc: 0, hx: 0, hz: 0, ground: new Set(), aggro: new Set(), cust: new Map(), lastSale: null,
+    dead: false, fails: 0, seenT: -1, world: null, logRef: null, logT: -1, zoneKey: null, stepAcc: 0, hx: 0, hz: 0, ground: new Set(), aggro: new Set(), casts: new Map(), cust: new Map(), lastSale: null,
     want: null, wantT: 0, capIn: false, bossHold: 0, grubbIn: false, combatHold: 0, stateT: 0, beat: 0, songT: 0, chantT: 0, gx: 0, gz: 0, gAcc: 0, gState: '', chainT: 0, age: 0, lastLevel: 0, hover: null,
   };
   const play = (id, o) => E.play(id, o);
@@ -60,7 +60,10 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   }
   const styleOf = (e, id) => (id == null || id === 'basic' ? basicStyle(e) : VS.ABILITY?.[id] || VS.derive?.(findAb(e, id))) || NONE;
   const songCue = e => { const b = e === G.hero ? String(G.char?.equip?.instrument?.base || '') : ''; return /horn/.test(b) ? 'song_horn' : /drum/.test(b) ? 'song_drum' : 'song_lute'; };
-  const stopCast = id => E.stopTag('cast' + id, 0.06);
+  const stopCast = id => { S.casts.delete(id); E.stopTag('cast' + id, 0.06); };
+  // A charging spell is heard only while it is being cast. Moving, a blow, a stun, death, a door: whatever ended it,
+  // the caster is no longer casting that spell, so its sound ends too (no list of reasons to keep up to date).
+  const hushCasts = () => { for (const [id, ability] of S.casts) { const e = G.mode === 'title' ? null : ent(id); if (!e || !e.alive || e.casting?.ab?.id !== ability) stopCast(id); } };
 
   // ---------------------------------------------------------------- the fight (G.fx)
   function onUse(ev) {
@@ -146,7 +149,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
       case 'dmg': onDmg(ev); break;
       case 'use': onUse(ev); break;
       case 'text': onText(ev); break;
-      case 'cast': { const e = ent(ev.id), ab = findAb(e, ev.ability); if (e) play(ab?.heal ? 'cast_heal_charge' : 'cast_charge', { ...at(e, e === G.hero ? 1 : 0.7), tag: 'cast' + ev.id, rate: clamp(1.7 / (ab?.cast || 1.7), 0.7, 1.7) }); break; }
+      case 'cast': { const e = ent(ev.id), ab = findAb(e, ev.ability); stopCast(ev.id); if (e) S.casts.set(ev.id, ev.ability); if (e) play(ab?.heal ? 'cast_heal_charge' : 'cast_charge', { ...at(e, e === G.hero ? 1 : 0.7), tag: 'cast' + ev.id, force: e === G.hero, rate: clamp(1.7 / (ab?.cast || 1.7), 0.7, 1.7) }); break; }
       case 'heal': { const t = ent(ev.id); if (t && ev.amount >= (t.maxHp || 100) * 0.03) play('heal', { ...at(t, 0.55) }); break; }
       case 'cc': { const t = ent(ev.id); if (t && CC[ev.kind]) play(CC[ev.kind], { ...at(t, t === G.hero ? 1.15 : 0.9), pri: t === G.hero ? 3 : 2 }); break; }
       case 'chop': case 'fell': {      // the axe and the tree (js/wild.js; the clock of the fall is js/chop-time.js)
@@ -442,6 +445,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
       S.age += dt;
       events(); refused(); log(); feet(dt); world(dt); till(); hero(dt);
     }
+    hushCasts();
     score(dt);
     M.tick();
   }

@@ -8,6 +8,8 @@ const RATE = { yaw: 20, pitch: 20, roll: 20, x: 12, y: 14, z: 9, tYaw: 9, tRoll:
 const FACE = {
   happy: { smile: 1, brow: 0.35, frown: 0 }, angry: { brow: -1, frown: 0.55, smile: 0 },
   shocked: { brow: 1, mouth: 0.55, smile: 0 }, sad: { brow: 0.45, frown: 1, smile: 0, lid: 0.3 }, smug: { smile: 0.6, brow: -0.15, lid: 0.35, gazeX: 0.55 },
+  pog: { mouth: 1, brow: 1, smile: 0.25, frown: 0 }, laugh: { smile: 1, mouth: 0.75, brow: 0.4, frown: 0, lid: 1 }, cry: { frown: 1, smile: 0, mouth: 0.5, brow: 0.5, lid: 0.3 }, nervous: { frown: 0.35, smile: 0, brow: 0.9 },
+  dance: { smile: 1, brow: 0.3, mouth: 0.25, frown: 0, lid: 0.35 }, love: { smile: 1, brow: 0.6, mouth: 0.3, frown: 0 }, sleepy: { smile: 0, brow: 0.1, lid: 0.8, frown: 0 },
 };
 
 export function createSpring(stiff, damp) {

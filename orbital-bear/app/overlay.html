@@ -12,10 +12,12 @@
 <script type="module">
   // The OBS Browser Source: draws whatever the studio sends. On the web site it just idles.
   //   ?model=toon   always show one avatar, whatever the studio has selected
-  //   &gear=drover,mustache   on the web site, what Signal or Fizz idles in
+  //   &gear=drover,mustache   on the web site, what Signal, Fizz and the others who dress up idle in
+  //   &do=pog   on the web site, holding a reaction
   //   &santa=1   on the web site, in a Santa hat (2 and 3 for more)
   import { createStage } from './core/stage.js';
   import { known, DEFAULT } from './models/index.js';
+  import { REACTIONS } from './core/state.js';
   import { findGear } from './core/gear-list.js';
   const q = new URLSearchParams(location.search), pinned = known(q.get('model')) ? q.get('model') : null;
   let heard = 0, tries = 0;
@@ -42,6 +44,7 @@
     setInterval(() => { if (heard && performance.now() - heard > 1200) { heard = 0; stage.rest(); } }, 300);
   } else {
     for (const id of (q.get('gear') || '').split(',')) { const g = findGear(id); if (g) stage.set({ [g.slot]: g.n }); }
+    if (REACTIONS.includes(q.get('do'))) stage.set({ expr: REACTIONS.indexOf(q.get('do')) });
     if (q.has('santa')) stage.set({ santa: Math.max(0, Math.min(3, Math.round(+q.get('santa')) || 0)) }); show(pinned);
   }
 </script>

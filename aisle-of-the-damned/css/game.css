@@ -1598,3 +1598,28 @@ body.shot #objectives { opacity:.12; }      /* the camera shows something for a 
 #questarrow.running .qa-ring { stroke: #9effa0; stroke-width: 3; stroke-dasharray: 12 5; animation: qa-run 1.1s linear infinite; }
 @keyframes qa-run { to { stroke-dashoffset: -34; } }
 @media (prefers-reduced-motion: reduce) { #questarrow.running .qa-ring { animation: none; } }
+
+/* ---------------------------------------------------------------- the first sale (js/ui-opening.js) */
+#opencard { position: absolute; left: 50%; top: 14px; translate: -50% 0; width: 430px; max-width: 92vw; padding: 13px 18px 11px; text-align: center; pointer-events: auto; border: 2px solid transparent; border-radius: 12px;
+  background: var(--noise), linear-gradient(#2a2118f7, #15100cf7) padding-box, var(--brass) border-box; background-clip: padding-box, padding-box, border-box; box-shadow: 0 0 0 1px #000, 0 8px 22px #000c, inset 0 0 22px #0008; animation: cardin .3s cubic-bezier(.2, 1.3, .4, 1); }
+#opencard small { display: block; font: 700 10.5px/1 var(--f-cond); letter-spacing: 2px; text-transform: uppercase; color: #c99a45; }
+#opencard > b { display: block; margin: 5px 0 4px; font: 600 20px/1.15 var(--f-title); color: #ffe2a8; text-shadow: 0 1px 2px #000; }
+#opencard p { margin: 0; font: 500 14px/1.45 var(--f-ui); color: #e8dcc0; }
+#opencard p b { color: #fff3d0; }
+.oc-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; min-height: 26px; }
+.oc-foot i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #4a3826; box-shadow: 0 0 0 1px #000; }
+.oc-foot i.on { background: #ffc84a; }
+.oc-foot button { padding: 5px 14px; font-size: 12px; }
+.lbl.opening { padding: 3px 10px; border-radius: 9px; background: #ffc84a; color: #2a1606; font: 700 calc(13px * var(--ui)) / 1.2 var(--f-ui); text-shadow: none; box-shadow: 0 0 0 2px #2a1606, 0 3px 8px #000a; }
+.opening-doors #btn-open { box-shadow: 0 0 0 2px #ffc84a, 0 0 16px #ffc84acc; animation: opendoors 1s ease-in-out infinite alternate; }
+@keyframes opendoors { to { box-shadow: 0 0 0 3px #ffe2a8, 0 0 26px #ffc84a; } }
+#opentrade .card { background: var(--noise), radial-gradient(120% 80% at 50% 0, #3a2a14, #17100a 75%) padding-box, var(--brass) border-box; background-clip: padding-box, padding-box, border-box; padding-top: 22px; color: #e8dcc0; }
+#opentrade .say { font: italic 500 16px/1.5 Georgia, serif; color: #fff3d0; }
+.ot-swap { display: grid; grid-template-columns: 1fr 40px 1fr; align-items: start; margin: 14px 0 10px; }
+.ot-swap > i { margin-top: 36px; font: 700 30px/1 var(--f-ui); color: #ffc84a; }
+.ot-swap small { display: block; margin-bottom: 7px; font: 700 10.5px/1 var(--f-cond); letter-spacing: 2px; text-transform: uppercase; color: #c99a45; }
+.ot-swap .itag { position: relative; width: 64px; height: 64px; margin: 0 auto 7px; }
+.ot-swap b { display: block; color: #fff3d0; }
+.ot-swap em { display: block; margin-top: 3px; font: 700 15px/1.2 var(--f-ui); color: #7fe07a; }
+.ot-why b { color: #7fe07a; }
+@media (prefers-reduced-motion: reduce) { #opencard, .opening-doors #btn-open { animation: none; } }

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orbital Bear · Vibe Coded Slopware</title>
+<meta name="description" content="A free bear-astronaut VTuber avatar. Your webcam moves the bear, and OBS shows him over your stream. Nine avatars, one download for Windows and Mac.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐻</text></svg>">
+<style>
+:root{--bg:#14161a;--fg:#f1efe9;--dim:#a9aeb9;--card:#1c1f25;--line:#343a45;--accent:#f2b13c;--accent-fg:#241602}
+*{box-sizing:border-box}
+html,body{min-height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:36px 20px 110px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;align-items:center}
+h1{font-size:clamp(40px,6vw,66px);line-height:1.02;margin:0 0 16px;letter-spacing:-1px}
+h2{font-size:24px;line-height:1.25;margin:60px 0 14px}
+.lede{font-size:20px;line-height:1.5;margin:0 0 24px;max-width:32em}
+.hero{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:linear-gradient(#39414f,#22262e 70%,#1b1e24)}
+.hero iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 12px}
+.btn{display:inline-flex;flex-direction:column;padding:12px 20px;border-radius:10px;text-decoration:none;border:1px solid var(--line);color:inherit;background:var(--card);line-height:1.35}
+.btn:hover{border-color:var(--accent)}
+.btn small{color:var(--dim);font-size:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}.btn.primary small{color:#5b3a06}.btn.primary:hover{background:#ffc255}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note{color:var(--dim);font-size:15px;margin:0;max-width:44em}
+.models{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;padding:0;margin:0;list-style:none}
+.models button{width:100%;height:100%;padding:0 0 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);color:inherit;font:inherit;font-size:15px;cursor:pointer}
+.models button:hover{border-color:var(--accent)}.models [aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.models img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#39414f;margin-bottom:8px}
+#santa{font:inherit;font-size:15px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;position:absolute;left:12px;top:12px;cursor:pointer}#santa:hover{border-color:var(--accent)}
+#blurb{color:var(--dim);margin:12px 0 0;min-height:1.6em}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 40px}
+ol,ul.plain{padding-left:22px;margin:0;max-width:46em}li{margin-bottom:9px}
+code{font:14.5px Consolas,monospace;background:var(--card);border-radius:5px;padding:2px 6px;overflow-wrap:anywhere}
+kbd{font:13.5px Consolas,monospace;border:1px solid var(--line);border-radius:5px;padding:1px 6px;background:var(--card)}
+footer{margin-top:60px;color:var(--dim);font-size:15px}
+a{color:var(--accent)}
+@media (max-width:800px){.top,.cols{grid-template-columns:1fr;gap:24px}.hero{order:-1}}
+</style>
+<link rel="stylesheet" href="/site-nav.css">
+<script src="/track.js" defer></script>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/orbital-bear/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/orbital-bear/">
+<meta property="og:title" content="Orbital Bear">
+<meta property="og:description" content="A free bear-astronaut VTuber avatar. Your webcam moves the bear, and OBS shows him over your stream. Nine avatars, one download for Windows and Mac.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/orbital-bear.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Orbital Bear: vtuber">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Orbital Bear","url":"https://vibecodedslopware.com/orbital-bear/","description":"A free bear-astronaut VTuber avatar. Your webcam moves the bear, and OBS shows him over your stream. Nine avatars, one download for Windows and Mac.","image":"https://vibecodedslopware.com/og/orbital-bear.png","applicationCategory":"EntertainmentApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+</nav>
+<script src="/site-nav.js"></script>
+<main>
+  <div class="top">
+    <div>
+      <h1>Orbital Bear</h1>
+      <p class="lede">A bear in a spacesuit who does what your face does. Your webcam moves him, your voice opens his mouth, and OBS puts him over your stream.</p>
+      <div class="cta">
+        <a class="btn primary" href="OrbitalBear-2.2.1.zip" download><b>Download</b><small>Windows and Mac, 22 MB, free</small></a>
+        <a class="btn" href="app/" id="try"><b>Try it in your browser</b><small>Nothing to install</small></a>
+      </div>
+      <p class="note">Your camera and mic stay on your computer. Nothing is recorded or uploaded.</p>
+    </div>
+    <div class="hero"><iframe id="live" src="app/overlay.html?model=3d" title="The selected avatar, idling"></iframe><button type="button" id="santa">🎅 <span>Santa hat</span></button></div>
+  </div>
+
+  <h2>Nine avatars, and you can switch while live</h2>
+  <ul class="models" id="models">
+    <li><button type="button" data-model="3d" data-blurb="Full 3D bear. Head, face, arms, shoulders and legs follow you." aria-pressed="true"><img src="app/models/3d/thumb.webp" width="192" height="192" alt="">Orbital Bear 3D</button></li>
+    <li><button type="button" data-model="puppet" data-blurb="The realistic bust, with drawn mouth shapes, glances and springy ears." aria-pressed="false"><img src="app/models/puppet/thumb.webp" width="192" height="192" alt="">Painted Bear</button></li>
+    <li><button type="button" data-model="cub" data-blurb="Clean cartoon built from separate layers. The most expressive face here." aria-pressed="false"><img src="app/models/cub/thumb.webp" width="192" height="192" alt="">Layered Cub</button></li>
+    <li><button type="button" data-model="toon" data-blurb="Bold cartoon bust with a full drawing for every reaction." aria-pressed="false"><img src="app/models/toon/thumb.webp" width="192" height="192" alt="">Toon Bear</button></li>
+    <li><button type="button" data-model="cutout" data-blurb="Full-body cutout puppet. Arms and legs follow you." aria-pressed="false"><img src="app/models/cutout/thumb.webp" width="192" height="192" alt="">Paper Bear</button></li>
+    <li><button type="button" data-model="amanita" data-blurb="A friendly red-capped mushroom." aria-pressed="false"><img src="app/models/amanita/thumb.webp" width="192" height="192" alt="">Amanita</button></li>
+    <li><button type="button" data-model="amanita2" data-blurb="Big eyes on the cap, and the whole cap lifts off the gills when she talks." aria-pressed="false"><img src="app/models/amanita2/thumb.webp" width="192" height="192" alt="">Amanita 2</button></li>
+    <li><button type="button" data-model="signal" data-gear="drover,bandana" data-blurb="A little robot with a glowing screen for a face. Dress him up." aria-pressed="false"><img src="app/models/signal/thumb.webp" width="192" height="192" alt="">Signal</button></li>
+    <li><button type="button" data-model="fizz" data-gear="propeller,jetpack" data-blurb="A backyard rocketeer with ear fins and one good tooth. Dress him up." aria-pressed="false"><img src="app/models/fizz/thumb.webp" width="192" height="192" alt="">Fizz</button></li>
+  </ul>
+  <p id="blurb" aria-live="polite">Full 3D bear. Head, face, arms, shoulders and legs follow you.</p>
+
+  <h2>Set it up</h2>
+  <ol>
+    <li>Unzip the whole download. On Windows, open <code>start.cmd</code>. On a Mac, open <code>start.command</code>. It needs <a href="https://nodejs.org/en/download" target="_blank" rel="noopener">Node.js</a>, which is free; on Windows it offers to install it for you.</li>
+    <li>The studio opens in your browser. Press <b>Start camera and mic</b> and look at your screen for a second while he finds your center.</li>
+    <li>In OBS, add a <b>Browser</b> source with the URL <code>http://localhost:4848/overlay</code>, 1080 by 1080. The background is see-through.</li>
+    <li>Leave the studio open behind your game.</li>
+  </ol>
+
+  <div class="cols">
+    <div>
+      <h2>Reactions</h2>
+      <p>Smile, scowl or gasp and he reacts with you. Or press a key: <kbd>1</kbd> happy, <kbd>2</kbd> angry, <kbd>3</kbd> shocked, <kbd>4</kbd> sad, <kbd>5</kbd> smug. <kbd>H</kbd> puts the helmet on, and <kbd>A</kbd> drops a gold visor when you step away.</p>
+    </div>
+    <div>
+      <h2>Buttons while you game</h2>
+      <p>Point a Stream Deck key, or any hotkey tool that can open a URL in the background, at <code>http://localhost:4848/do/angry</code>. Every reaction, look and avatar has one.</p>
+    </div>
+  </div>
+
+  <h2>Hats, mustaches and a jetpack</h2>
+  <p class="note">Signal and Fizz dress up. Mix any hat, face piece and body piece: <kbd>T</kbd> changes the hat, <kbd>G</kbd> the face, <kbd>B</kbd> the body. There are trail, outlaw and prospector hats, a propeller cap that spins when you talk, a nose cone, a satellite dish, a handlebar mustache, a poncho and a soda-can jetpack that fires when you shout. The hat stays on over the helmet.</p>
+
+  <h2>Good to know</h2>
+  <ul class="plain">
+    <li>Chrome or Edge works best. The browser version tracks you too, but only the download can feed OBS.</li>
+    <li>If the camera won’t start, another program probably has it. Remove your webcam from OBS first.</li>
+    <li>Sit back a little so your shoulders and arms are in view and the full-body avatars can copy them.</li>
+    <li>If he turns the wrong way, change <b>Mirror me</b> under Tuning.</li>
+  </ul>
+
+  <footer>Face and body tracking by Google MediaPipe. 3D by three.js.</footer>
+</main>
+<script>
+  // Santa hats: on by himself from December 1 to January 6, and the button steps through none, one, two and too many
+  var day = new Date(), santa = day.getMonth() === 11 || (day.getMonth() === 0 && day.getDate() < 7) ? 1 : 0, live = document.getElementById('live');
+  function hats() {
+    document.querySelector('#santa span').textContent = ['Put on a Santa hat', 'Put a hat on the hat', 'Far too many hats', 'Take them all off'][santa];
+    try { live.contentWindow.__overlay.stage.set({ santa: santa }); } catch (e) {}
+  }
+  document.getElementById('santa').onclick = function () { santa = (santa + 1) % 4; hats(); };
+  live.addEventListener('load', hats); hats();
+  // pick an avatar here and it idles in the frame above, and opens first in the studio
+  document.getElementById('models').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+    document.getElementById('live').src = 'app/overlay.html?model=' + b.dataset.model + (b.dataset.gear ? '&gear=' + b.dataset.gear : '') + (santa ? '&santa=' + santa : '');
+    document.getElementById('try').href = 'app/?model=' + b.dataset.model;
+    document.getElementById('blurb').textContent = b.dataset.blurb;
+  });
+</script>
+</body>
+</html>

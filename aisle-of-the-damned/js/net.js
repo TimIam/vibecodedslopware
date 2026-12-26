@@ -29,6 +29,7 @@ import { ECON, PROPERTY } from './economy.js';
 import * as Prop from './property.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
 import { MAX_FIXTURES, starterLayout, layoutShift, farmStock } from './shop.js';
+import { STAT, weaponName, isWorn } from './opening.js';
 import { CART_SLOTS, CART_CLASSES } from './cart.js';
 import { CORPSE } from './corpse.js';
 import { HOME, studioId, isStudio, atHome } from './home.js';
@@ -332,6 +333,7 @@ function api(call, extra) {
     claimStarterStall: c => call('claim_starter_stall', { p_character: c }),
     // every character's studio flat in their capital (js/home.js; 20261221180000_aotd_starter_home.sql): given once, safe to ask again
     claimHome: c => call('claim_home', { p_character: c }),
+    tradeOpening: c => call('trade_opening', { p_character: c }),      // js/opening.js: the plain first weapon becomes the one you are paid with
     giveNotice: (c, prop) => call('give_notice', { p_character: c, p_property: prop }),
     ...extra,
   };
@@ -752,6 +754,12 @@ export function offlineNet(storage) {
       const c = makeChar(u, p_server, name, p_race, p_class);
       W.seat.character_id = c.id; W.seat.at = now();
       return impl.load_character({ p_character: c.id });
+    },
+    trade_opening({ p_character }) {
+      const c = mine(p_character), i = W.items[W.equip[c.id]?.main_hand];
+      if (!i || c.level > 3 || i.level !== 1 || !isWorn(i)) fail(409, 'nobody is waiting to trade');
+      i.name = weaponName(c.race, i.base); i.stats = { [STAT[c.class]]: 1 };
+      return { ok: true, item: itemJson(i) };
     },
     load_character({ p_character }) {
       const c = mine(p_character); const h = houseOf(c.id);
@@ -1624,7 +1632,7 @@ export function questRows(S, W) {
     repeat: 'once', min_secs: 60 * Math.max(1, (l.steps || []).length) });
   for (const q of W.QUESTS) {
     const repeat = q.daily ? 'daily' : q.repeatable ? 'repeatable' : 'once';
-    rows.push({ id: q.id, title: q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
+    rows.push({ id: q.id, title: q.was || q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
       race: null, class: null, prereqs: q.prereqs || [], prereqs_any: [], gold: q.rewards.gold || 0,
       xp: 0, xp_pct: q.rewards.xpPct || 0,
       reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: q.type === 'visit' || q.type === 'talk' ? 10 : 60 });

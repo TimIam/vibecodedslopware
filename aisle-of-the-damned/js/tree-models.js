@@ -3,17 +3,19 @@
 //   buildChopTree(tier, seed) -> THREE.Group, 4 to 6.5 m tall, standing on y = 0
 //       userData.toward(x, z)   where the lumberjack stands (world): chips fly there, the tree falls the other way
 //       userData.shake(k)       a hit: call with k from 1 (the blow) down to 0 (still again), about 0.35 s
+//       userData.over(rise)     before it falls: rise(d) = how much higher the ground is d metres that way (null: level ground)
 //       userData.fell(t, way)   0 standing .. 1 at rest on the ground (js/chop-time.js FELL.secs long); 1 .. 2 the log sinks into it. It leaves
 //                               its own stump, the one buildStump(tier, seed) gives. way: which way it goes, if you would rather
 //                               say (radians from the tree's own +z towards its +x)
 //   buildStump(tier, seed)  -> the same foot of the same tree, with the rings to count
 //   buildAxe()              -> held at the origin, haft up +y, edge to +z
 //
-//   1 Crate Pine     a plain pine with a good clear foot to its trunk: the one the crates are made from
-//   2 Mossbark       an old lime, its bark green with moss
-//   3 Bone-Ash       an ash with bark as pale as bone
-//   4 Ember Oak      a broad oak, always in its autumn red
-//   5 Lanternwood    a silver birch with golden leaves
+//   1 Scots Pine     a tall bare trunk, orange in its upper half, and flat tufts of needles at the top
+//   2 Mossy Linden   an old linden, its bark green with moss
+//   3 Ash            pale grey bark, boughs that climb, leaves made of small leaflets
+//   4 Red Oak        a broad oak, always in its autumn red
+//   5 Golden Birch   a silver birch with golden leaves
+// (their labels: js/wild.js LUMBER; the wood each gives has a name of its own, js/items.js)
 // Plain trees, all of them (Tim, 2026-12-25): nothing hangs on them, glows in them or grows on them but moss and leaves.
 //
 // A tree is two draws (bark, leaves). Geometry is made once a
@@ -118,32 +120,27 @@ const flare = (h, a, k, n, s) => k * Math.exp(-Math.max(0, h) * 4.2) * (0.55 + 0
 // make({ W bark, L leaves, r, v }) lays a tree of shape v and returns { trunk (a limb), H its length up
 // the trunk, foot: rings below the cut, seg, col, sup how high the crown holds the log off the ground, top }
 const SPECIES = [null,
-  { name: 'crate_pine', shapes: 3, bark: 'srfw_bark', rings: ['#f0cf92', '#c08a4a', '#8a5a2c'], chip: '#e9c488', leaf: '#4f7a3c', bit: CELL.sprig, gust: 0.8,
-    // Built as the pines of the scenery are (tools/art/nature.py pine): boughs in whorls, the low ones sagging with their tips
-    // turned up, the top ones reaching for the sky, twigs in the shade inside, a bare leader over all.
+  { name: 'crate_pine', shapes: 3, bark: 'srfw_bark', rings: ['#f0cf92', '#c08a4a', '#8a5a2c'], chip: '#e9c488', leaf: '#4f7a3c', bit: CELL.pine, gust: 0.8,
+    // A Scots pine: no boughs on the lower half, the bark grey and cracked at the foot and fox red above, and a few crooked limbs
+    // that each carry flat shelves of needle tufts. (The conifers of the scenery, boughs to the ground, are spruces.)
     make({ W, L, r, v }) {
-      const H = [5.7, 6.2, 5.1][v], R0 = [0.21, 0.2, 0.22][v], lean = (r() - 0.5) * 0.22, s = r() * 9, wide = [1.62, 1.45, 1.7][v], whorls = [[9, 9, 8, 8, 7, 6, 5, 4, 3], [8, 8, 8, 7, 7, 6, 6, 5, 4, 3], [9, 9, 9, 8, 7, 6, 4, 3]][v];
-      const trunk = limb([V(0, 0, 0), V(lean * 0.1, H * 0.3, 0), V(lean * 0.4, H * 0.65, lean * 0.2), V(lean, H, lean * 0.4)], (t, a) => R0 * (1 - t * 0.93) * (1 + 0.06 * wob(a, s + t * 5)) + flare(t * H, a, 0.17, 5, s));
-      const dark = C('#1b3a22'), mid = C('#3d6e38'), light = C('#94b45a'), dk = C('#4d3020'), md = C('#96643f'), col = (a, t) => mixC(mixC(dk, md, 0.45 + 0.42 * wob(a * 2, s + t * 11) + t * 0.5), mixC(dark, mid, 0.6), sstep(0.3, 0.55, t) * 0.8);
-      const N = whorls.length, z0 = H * 0.2, z1 = H * 0.95; let ph = s;
-      whorls.forEach((n, i) => {
-        const t = i / (N - 1), y = lerp(z0, z1, Math.pow(t, 0.94)), R = wide * Math.pow(1 - t, 0.85) + 0.2, c = trunk.at(y / H).c; ph += 1.2;
-        for (let k = 0; k < n; k++) {
-          const a = ph + TAU * k / n + (r() - 0.5) * 0.4, o = V(Math.cos(a), 0, Math.sin(a)), sd = V(-o.z, 0, o.x), l = R * (0.8 + r() * 0.34), w = Math.min(1.4, l * 0.78 + 0.18) * (0.9 + r() * 0.2), rise = lerp(-0.2, 0.75, sstep(0.25, 1, t)) + (r() - 0.5) * 0.14;
-          const zm = rise * 0.5 - 0.1 * (1 - t), ze = rise + 0.1 * (1 - t), roof = 0.3 - 0.12 * t, up = (r() - 0.5) * 0.14 * (1 - t), tone = (0.86 + r() * 0.26) * (0.8 + 0.3 * t), flip = r() < 0.5, row = [];
-          for (let j = 0; j < 3; j++) for (let q = 0; q < 3; q++) {
-            const f = j / 2, x = q - 1, p = c.clone().addScaledVector(o, 0.04 + l * f).addScaledVector(sd, x * w * 0.5); p.y += up + l * [0, zm, ze][j] - Math.abs(x) * roof * w * (0.6 + 0.4 * f);
-            row.push(L.vert(p, V(0, 0.9, 0).addScaledVector(o, 0.25 + 0.45 * f).addScaledVector(sd, x * 0.45).normalize(), mixC(mixC(dark, mid, f / 0.55), light, Math.max(0, f - 0.5) * 1.25 + 0.22 * Math.abs(x) * f).multiplyScalar(tone * (0.5 + 0.55 * f)), ...cellUv(CELL.pine, flip ? 1 - q / 2 : q / 2, 1 - f)));
-          }
-          for (const g of [0, 1, 3, 4]) { const [A, B, D, E] = [row[g], row[g + 1], row[g + 4], row[g + 3]]; L.i.push(A, D, B, A, E, D); }
+      const H = [5.5, 5.9, 5.0][v], R0 = [0.22, 0.21, 0.24][v], s = r() * 9, b = [0.3, -0.35, 0.25][v], dk = C('#4a3a30'), md = C('#86705c'), fox = C('#c8703a'), foxL = C('#e09a5c'), dark = C('#1f4232'), mid = C('#3f7048'), light = C('#8fb068');
+      const trunk = limb([V(0, 0, 0), V(b * 0.4, H * 0.3, 0.05), V(b * 0.2, H * 0.62, -0.08), V(b, H, 0.05)], (t, a) => R0 * (1 - t * 0.68) * (1 + 0.06 * wob(a, s + t * 5)) + flare(t * H, a, 0.17, 5, s));
+      const col = (a, t) => mixC(mixC(dk, md, 0.45 + 0.45 * wob(a * 2, s + t * 11)), mixC(fox, foxL, 0.4 + 0.5 * wob(a, s + t * 8)), sstep(0.3, 0.55, t + 0.06 * wob(a, s))), red = (a, t) => mixC(fox, dk, 0.15 + t * 0.55);
+      const shelf = (at, R, n) => {      // sprays of needles from one spot, up and out, the outer ones nearly level
+        for (let i = 0; i < n; i++) {
+          const q = (i + 0.5) / n, a = i * 2.39996 + s, el = lerp(1.35, -0.12, Math.pow(q, 0.75)), o = V(Math.cos(a), 0, Math.sin(a)), l = R * lerp(0.62, 1.05, q) * (0.88 + r() * 0.24), d = o.clone().multiplyScalar(Math.cos(el)).add(V(0, Math.sin(el), 0)), side = V(-o.z, 0, o.x);
+          const p = at.clone().addScaledVector(d, l * 0.08), tone = 0.82 + r() * 0.34; bough(L, [p, p.clone().addScaledVector(d, l * 0.55), p.clone().addScaledVector(d, l).add(V(0, l * 0.12, 0))], l * 0.42, side, CELL.pine, mixC(dark, mid, 0.35 + 0.3 * (1 - q)).multiplyScalar(tone), mixC(mid, light, 0.55 + 0.45 * (1 - q)).multiplyScalar(tone), { normal: d.clone().multiplyScalar(0.6).add(UP).normalize() });
         }
-        if (t < 0.8) for (let k = 0; k < 4; k++) {      // what hides the trunk
-          const a = ph + TAU * (k + 0.5) / 4, o = V(Math.cos(a), 0, Math.sin(a)), h = (z1 - z0) / N * (1.75 - 0.3 * t), p = c.clone().addScaledVector(o, 0.1 + 0.2 * R); p.y += h * 0.32;
-          bough(L, [p, p.clone().addScaledVector(o, h * 0.35).add(V(0, -h, 0))], 0.13 + 0.25 * R, V(-o.z, 0, o.x), CELL.pine, mixC(dark, mid, 0.3 * t).multiplyScalar(0.6 + 0.2 * t), mixC(dark, mid, 0.8 + 0.3 * t).multiplyScalar(0.9 + 0.2 * t), { normal: o.clone().add(V(0, 0.6, 0)).normalize() });
-        }
-      });
-      for (let i = 0; i < 2; i++) { const a = i * TAU / 4 + 0.4, d = V(Math.cos(a), 0, Math.sin(a)), c = trunk.at(0.93).c; bough(L, [c.clone(), c.clone().add(V(0, H * 0.14, 0))], 0.15, V(-d.z, 0, d.x), CELL.pine, mid, light, { normal: d.clone().add(UP).normalize() }); }
-      return { trunk, H, seg: 12, rows: 8, col, sup: 0.85, top: H * 1.07 };
+      };
+      const nB = [8, 9, 7][v];
+      for (let i = 0; i < nB; i++) {
+        const q = i / (nB - 1), a = i * 2.39996 + s, c = trunk.at(lerp(0.56, 0.95, q)).c, d = V(Math.cos(a), 0, Math.sin(a)), l = lerp(1.45, 0.6, q) * (0.85 + r() * 0.3), e = c.clone().addScaledVector(d, l).add(V(0, l * 0.32, 0)), m = c.clone().addScaledVector(d, l * 0.55).add(V(0, l * 0.04, 0));
+        limb([c.clone(), m, e.clone()], t => 0.085 * (1 - q * 0.35) * (1 - t * 0.6)).skin(W, 5, 4, red);
+        shelf(e, lerp(0.95, 0.75, q), 22); shelf(m.clone().add(V(0, 0.1, 0)), lerp(0.72, 0.5, q), 12);
+      }
+      shelf(trunk.at(1).c.clone().add(V(0, -0.05, 0)), 0.95, 26);
+      return { trunk, H, seg: 12, rows: 10, col, sup: 0.75, top: H + 0.85 };
     } },
   { name: 'mossbark', shapes: 3, bark: 'srfw_bark', rings: ['#d8c48a', '#9a8a4c', '#5f6a34'], chip: '#cdb878', leaf: '#6f9434', bit: CELL.round, gust: 1,
     make({ W, L, r, v }) {
@@ -167,9 +164,9 @@ const SPECIES = [null,
       for (let i = 0; i < nB; i++) {      // boughs that climb, as an ash's do
         const q = i / (nB - 1), a = i * 2.39996 + s, c = trunk.at(lerp(0.42, 0.92, q)).c, d = V(Math.cos(a), 0, Math.sin(a)), l = lerp(1.5, 0.75, q) * (0.9 + r() * 0.25), e = c.clone().addScaledVector(d, l).add(V(0, l * 0.85, 0));
         limb([c.clone(), c.clone().addScaledVector(d, l * 0.55).add(V(0, l * 0.3, 0)), e.clone()], t => 0.1 * (1 - q * 0.35) * (1 - t * 0.7)).skin(W, 5, 4, col);
-        clump(L, e, lerp(0.74, 0.55, q) * (0.92 + r() * 0.16), r, { cards: 19, cell: CELL.oak, dark, light, flat: 0.72, size: 1.1 });
+        clump(L, e, lerp(0.74, 0.55, q) * (0.92 + r() * 0.16), r, { cards: 26, cell: CELL.thorn, dark, light, flat: 0.72, size: 1.1 });
       }
-      clump(L, trunk.at(1).c.clone().add(V(0, 0.35, 0)), 0.72, r, { cards: 20, cell: CELL.oak, dark, light, flat: 0.85, size: 1.05 });
+      clump(L, trunk.at(1).c.clone().add(V(0, 0.35, 0)), 0.72, r, { cards: 28, cell: CELL.thorn, dark, light, flat: 0.85, size: 1.05 });
       return { trunk, H, seg: 13, rows: 9, col, sup: 0.8, top: H + 0.9 };
     } },
   { name: 'ember_oak', shapes: 3, bark: 'srfw_bark', rings: ['#d9a878', '#9c6038', '#5c3420'], chip: '#dba06a', leaf: '#b8481e', bit: CELL.oak, gust: 0.8,
@@ -288,8 +285,11 @@ export function feller(g, pivot, q, { seed = 0, tier = 1, leaf = '#5f8f3c', down
     pivot.quaternion.copy(Q); pivot.position.copy(H3).sub(P3.copy(H3).applyQuaternion(Q)); pivot.position.x += Math.cos(ang) * x; pivot.position.z += Math.sin(ang) * x; pivot.position.y += y;
   };
   // a bit in flight: from a point, thrown, falling, lying where it lands (i picks everything about it)
-  const fly = (i, t, x, y, z, dx, dz, sp, up, G, s) => { const a = rnd(i, 5) * 6 - 3, ty = up + G * -0.5 * t, py = Math.max(0.03, y + ty * t), land = py <= 0.031 ? Math.max(0, (up + Math.sqrt(up * up + 2 * G * Math.max(0, y))) / G) : t, k = Math.min(t, land); E3.set(rnd(i, 6) * 6 + k * 9 * (rnd(i, 7) - 0.4), a + k * 5, py <= 0.031 ? 0 : k * 8 * (rnd(i, 8) - 0.5)); if (py <= 0.031) E3.x = 0; P3.set(x + dx * sp * k, py, z + dz * sp * k); M4.compose(P3, Q.setFromEuler(E3), S3.setScalar(s)); bits.setMatrixAt(i, M4); };
+  const fly = (i, t, x, y, z, dx, dz, sp, up, G, s, ground = 0) => { const a = rnd(i, 5) * 6 - 3, ty = up + G * -0.5 * t, py = Math.max(0.03, y + ty * t), land = py <= 0.031 ? Math.max(0, (up + Math.sqrt(up * up + 2 * G * Math.max(0, y))) / G) : t, k = Math.min(t, land); E3.set(rnd(i, 6) * 6 + k * 9 * (rnd(i, 7) - 0.4), a + k * 5, py <= 0.031 ? 0 : k * 8 * (rnd(i, 8) - 0.5)); if (py <= 0.031) E3.x = 0; P3.set(x + dx * sp * k, py + ground, z + dz * sp * k); M4.compose(P3, Q.setFromEuler(E3), S3.setScalar(s)); bits.setMatrixAt(i, M4); };
   const none = i => bits.setMatrixAt(i, M4.makeScale(0, 0, 0));
+  // the ground under the log: a straight line through what lies under its butt and under its crown (over a cliff it only dips so far)
+  const BUTT = q.rc + 0.42; let butt = 0, slope = 0;
+  g.userData.over = rise => { butt = slope = 0; if (!rise) return; butt = clamp(rise(BUTT), -0.6, 0.6); const far = q.len * 0.65; slope = clamp((rise(far) - butt) / (far - BUTT), -0.7, 0.7); };
   let sawn = false; g.userData.tier = tier; g.userData.top = q.top;
   g.userData.toward = (x, z) => { g.updateWorldMatrix(true, false); g.worldToLocal(P3.set(x, 0, z)); if (P3.x * P3.x + P3.z * P3.z > 1e-6) ang = Math.atan2(-P3.z, -P3.x); };
   g.userData.shake = k => {
@@ -306,16 +306,16 @@ export function feller(g, pivot, q, { seed = 0, tier = 1, leaf = '#5f8f3c', down
     t = clamp(t || 0, 0, 2); const on = t > 0; state = on ? 2 : 0;
     if (sawn !== on) down(sawn = on);
     if (!on) { bits.visible = false; pivot.visible = true; lay(0, 0, 0); return; }
-    const hit = FELL.hit, a1 = Math.PI / 2 + Math.atan((q.cut.y - q.sup) / q.len), a2 = Math.PI / 2 - Math.atan((q.sup - q.rc) / q.len);
+    const hit = FELL.hit, lie = Math.atan(slope), a1 = Math.PI / 2 - lie + Math.atan((q.cut.y - q.sup) / q.len), a2 = Math.PI / 2 - lie - Math.atan((q.sup - q.rc) / q.len);
     if (t < hit) { const u = t / hit; lay(a1 * (0.045 * sstep(0, 0.2, u) + 0.955 * Math.pow(u, 3.3)), 0, 0); }      // it leans, thinks about it, and goes
     else {
       const b = clamp((t - hit) / (1 - hit), 0, 1), k = sstep(0.04, 0.42, b), hop = Math.abs(Math.sin(b * Math.PI * 2.4)) * Math.exp(-b * 4.2) * (1 - b);
-      lay(lerp(a1, a2, k) - hop * 0.11, 0.42 * k, -(q.cut.y - 0.02) * k + hop * 0.16 * k - Math.max(0, t - 1) * 1.6);
+      lay(lerp(a1, a2, k) - hop * 0.11, 0.42 * k, (butt - q.cut.y + 0.02) * k + hop * 0.16 * k - Math.max(0, t - 1) * 1.6);
     }
     pivot.visible = t < 1.98;
     const f = (t - hit) * FELL.secs; bits.visible = f > 0 && t < 1.9; if (!bits.visible) return;
     const cx = Math.cos(ang), cz = Math.sin(ang), fade = 1 - sstep(1.3, 1.9, t);
-    for (let i = 0; i < BITS; i++) { const a = rnd(i, 21) * TAU, along = q.len * (i < CHIPS ? 0.1 + rnd(i, 22) * 0.5 : 0.55 + rnd(i, 22) * 0.45) + q.cut.x * cx, off = (rnd(i, 23) - 0.5) * 1.4; fly(i, f, cx * along - cz * off, 0.35, cz * along + cx * off, Math.cos(a), Math.sin(a), 0.8 + rnd(i, 24) * 1.7, 1.4 + rnd(i, 25) * 2.2, i < CHIPS ? 9 : 4.5, (0.9 + rnd(i, 26) * 0.8) * fade); }
+    for (let i = 0; i < BITS; i++) { const a = rnd(i, 21) * TAU, along = q.len * (i < CHIPS ? 0.1 + rnd(i, 22) * 0.5 : 0.55 + rnd(i, 22) * 0.45) + q.cut.x * cx, off = (rnd(i, 23) - 0.5) * 1.4; fly(i, f, cx * along - cz * off, 0.35, cz * along + cx * off, Math.cos(a), Math.sin(a), 0.8 + rnd(i, 24) * 1.7, 1.4 + rnd(i, 25) * 2.2, i < CHIPS ? 9 : 4.5, (0.9 + rnd(i, 26) * 0.8) * fade, butt + slope * (along - BUTT)); }
     bits.instanceMatrix.needsUpdate = true;
   };
   return bits;

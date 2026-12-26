@@ -450,8 +450,12 @@ function mat(id, name, tier, source, fair, use) { MATERIALS[id] = { id, name, ti
 const TIER_FAIR = [3, 6, 11, 18, 28];
 [['cellar_thyme', 'Cellar Thyme'], ['sporecap_sage', 'Sporecap Sage'], ['gravebloom', 'Gravebloom'], ['emberleaf', 'Emberleaf'], ['frostmint', 'Frostmint']]
   .forEach(([id, n], i) => mat(id, n, i + 1, 'herbalism', TIER_FAIR[i], 'herb'));
-[['crate_pine', 'Crate Pine'], ['mossbark', 'Mossbark'], ['boneash_wood', 'Bone-Ash Wood'], ['ember_oak', 'Ember Oak'], ['lanternwood', 'Lanternwood']]
-  .forEach(([id, n], i) => mat(id, n, i + 1, 'lumberjacking', TIER_FAIR[i], 'wood'));
+// A wood is a grade of timber, not a species: any tree of a zone gives its zone's, so no name here may say pine or oak (Tim, 2026-12-26).
+// was: what the database still calls it (its rows were seeded with that; the tools that write or compare them ask for it)
+[['crate_pine', 'Cratewood', 'Crate Pine'], ['mossbark', 'Mossbark'], ['boneash_wood', 'Bonewood', 'Bone-Ash Wood'], ['ember_oak', 'Emberwood', 'Ember Oak'], ['lanternwood', 'Lanternwood']]
+  .forEach(([id, n, was], i) => { mat(id, n, i + 1, 'lumberjacking', TIER_FAIR[i], 'wood'); if (was) MATERIALS[id].was = was; });
+/** The name of today for one the server wrote down (a line in the shop's sales, say). */
+export const nameNow = name => Object.values(MATERIALS).find(m => m.was && m.was === name)?.name || name;
 [['tin_scrap', 'Tin Scrap'], ['copper_coil', 'Copper Coil'], ['iron_rebar', 'Iron Rebar'], ['emberite_ore', 'Emberite Ore'], ['frostsilver_ore', 'Frostsilver Ore']]
   .forEach(([id, n], i) => mat(id, n, i + 1, 'mining', TIER_FAIR[i], 'ore'));
 [['cloudy_quartz', 'Cloudy Quartz'], ['spore_amber', 'Spore Amber'], ['bone_opal', 'Bone Opal'], ['fire_garnet', 'Fire Garnet'], ['frost_sapphire', 'Frost Sapphire']]
