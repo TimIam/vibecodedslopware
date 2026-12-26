@@ -1,0 +1,14 @@
+{
+  "name": "slopcord",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A chat, voice and screen-share server you run yourself. Every perk is on for everyone.",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server/main.mjs",
+    "test": "node --test test/server.test.mjs test/markdown.test.mjs",
+    "test:browser": "node test/browser.mjs"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}
