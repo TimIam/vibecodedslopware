@@ -472,9 +472,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 709,
-     "date": "2026-12-25T22:15:40-07:00",
-     "note": "judge each cliff migration by its own zones"
+     "n": 710,
+     "date": "2026-12-26T06:47:44-07:00",
+     "note": "Selling a fixture asks first, the only register stays, and every question starts on Cancel"
     }
    ]
   },
@@ -792,6 +792,11 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-26T06:39:20-07:00",
      "note": "Biscuit the bear, Ember the fox, Puddle the frog and Chum the shark"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-26T06:54:43-07:00",
+     "note": "Boggs the emote frog, and seven chat emotes for him and the critters"
     }
    ]
   },
