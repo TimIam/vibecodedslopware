@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "a-kerch-too-far": {
+   "prompts": 1,
+   "tokens": 589509,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-25T19:17:29-07:00",
+     "note": "a Kerch Bridge strike simulator with drones, missiles, sea drones and nets",
+     "prompts": 1,
+     "tokens": 589509
+    }
+   ]
+  },
   "kerch-bridge": {
    "prompts": 6,
    "tokens": 2054922,
