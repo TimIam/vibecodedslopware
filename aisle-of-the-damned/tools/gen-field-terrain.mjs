@@ -22,7 +22,7 @@ const sql = f => fileURLToPath(new URL('../../supabase/migrations/' + f, import.
 export const LAND_MIGRATIONS = [
   { file: sql('20261225230000_aotd_cliffs.sql'), zones: ['furrowfield'], sent: true },
   { file: sql('20261226010000_aotd_cliffs_home_regions.sql'), zones: ['millbrook_downs', 'scarecrow_ridge', 'gillshade_glen', 'puffcap_thicket', 'mycelmere_bog', 'tinker_terraces', 'slagstep_pass', 'whistling_shafts',
-    'tuskgrass_plains', 'truffle_barrows', 'thornback_mesa', 'dewdrop_isle', 'moonpetal_isle', 'tidewick_reef', 'middling_wood'] },
+    'tuskgrass_plains', 'truffle_barrows', 'thornback_mesa', 'dewdrop_isle', 'moonpetal_isle', 'tidewick_reef', 'middling_wood'], sent: true },
 ];
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
