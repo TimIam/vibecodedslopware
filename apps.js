@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "a-kerch-too-far": {
    "prompts": 2,
-   "tokens": 829804,
+   "tokens": 832744,
    "sharedWith": null,
    "versions": [
     {
@@ -67,7 +67,7 @@ window.SLOPWARE = {
      "date": "2026-12-25T20:01:52-07:00",
      "note": "new graphics, with reflections, shadows, clouds, real wakes and rebuilt models",
      "prompts": 1,
-     "tokens": 253305
+     "tokens": 256245
     }
    ]
   },
@@ -136,7 +136,7 @@ window.SLOPWARE = {
   },
   "legacy-of-galileo": {
    "prompts": 6,
-   "tokens": 5978368,
+   "tokens": 6525777,
    "sharedWith": null,
    "versions": [
     {
@@ -157,8 +157,15 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2026-12-23T19:30:00-07:00",
      "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
-     "prompts": 4,
-     "tokens": 2813962
+     "prompts": 3,
+     "tokens": 2131780
+    },
+    {
+     "n": 4,
+     "date": "2026-12-25T20:22:48-07:00",
+     "note": "plan your own burns, a level camera in orbit, a safer time skip and a guide to the probe",
+     "prompts": 1,
+     "tokens": 1229591
     }
    ]
   },
@@ -465,9 +472,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 697,
-     "date": "2026-12-25T13:43:42-07:00",
-     "note": "The recall says you are home already when you are in your yard"
+     "n": 700,
+     "date": "2026-12-25T13:52:22-07:00",
+     "note": "Furrowfield has hills and cliffs"
     }
    ]
   },
