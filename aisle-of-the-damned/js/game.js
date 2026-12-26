@@ -801,7 +801,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         // Keep the shop object used by the current room, but rebuild shelves from the owner ledger.
         // the floor too: the server's house grid is the store's (open_store moved the layout and took down what did not fit)
         Object.assign(G.shop, { netId: s.shop.netId, fixtures: s.shop.fixtures, nextFix: s.shop.nextFix, w: s.shop.w, d: s.shop.d, door: s.shop.door });
-        G.shop.sales = s.sales.slice().reverse().map(row => ({ id: row.id, by: row.kind, name: row.item, qty: row.qty, price: row.price, paid: row.paid, t: row.at }));
+        G.shop.sales = s.sales.slice().reverse().map(row => ({ id: row.id, by: row.kind, name: I.nameNow(row.item), qty: row.qty, price: row.price, paid: row.paid, t: row.at }));
       }
       if (initial) {
         G.char.serverCharacterId = Net.selfId();

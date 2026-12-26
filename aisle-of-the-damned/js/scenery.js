@@ -195,7 +195,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const GLOW_OF = { lamp_post: ['#ffc070', 7], lamp_post_fae: ['#70e8ff', 6.5], lamp_post_shadow: ['#b890ff', 6.5], lamp_lot: ['#e8f0ff', 11], campfire: ['#ff9040', 6], signpost: ['#ffc070', 4.5], shrine: ['#ffd080', 5],
     stall_a: ['#ffc070', 4], stall_b: ['#ffc070', 4], stall_c: ['#ffc070', 4], slag_heap: ['#ff7a30', 4.5], burnt_frame: ['#ff7a30', 5], tree_crystal: ['#60ffd0', 5], glass_shards: ['#60ffb0', 2.6], standing_stone: ['#70e8ff', 3],
     tree_mush_teal: ['#60f0e0', 6], tree_mush_purple: ['#b890ff', 5], glowshrooms: ['#60f0ff', 2.2], gate_arch: ['#ffc070', 5], shadow_house: ['#b890ff', 5], crypt: ['#b890ff', 4], d_brazier: ['#ff9040', 6], mine_frame: ['#ffc070', 4],
-    coral_c: ['#60f0ff', 2.4], tree_burnt: ['#ff7a30', 2.5], buoy: ['#70e8ff', 3],
+    coral_c: ['#60f0ff', 2.4], buoy: ['#70e8ff', 3],
     lamp_post_moss: ['#8dff7a', 6.5], lamp_post_brass: ['#ffc070', 7], lamp_post_tusk: ['#ff9040', 6.5], stall_moss: ['#8dff7a', 4], stall_brass: ['#ffc070', 4], stall_tusk: ['#ff9040', 3.5], stall_fae: ['#70e8ff', 4],
     boiler: ['#ff7a30', 3.5], chimney_stack: ['#ff7a30', 4], freezer_chest: ['#a8e4ff', 3.5], frost_banner: ['#a8e4ff', 2.2] };
 

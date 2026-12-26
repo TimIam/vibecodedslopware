@@ -83,6 +83,8 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     w.o.position.y = -0.9 * Math.max(0, t - 1);
   }
   const AXIS = new THREE.Vector3();
+  // The log comes to rest along the slope it falls on, not level: how much higher the ground is d metres that way
+  function lieOfLand(n, w) { const L = G.zone.land, y = L?.at(n.x, n.z), s = Math.sin(w.dir), c = Math.cos(w.dir); w.o.userData.over?.(L ? d => L.at(n.x + s * d, n.z + c * d) - y : null); }
   const drop = (n, w) => { root.remove(w.out); live.delete(n); if (n.plain) { if (G.time >= (w.until || 0)) Wood.hide(n.tree, false); w.free(); } };      // geometry and materials are the model files' own, kept for the next
 
   function step(n, w, dt, job) {
@@ -90,7 +92,7 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     if (up !== w.ready) {
       w.ready = up;
       if (!up && n.kind === 'tree') {      // the real tree falls off a stump of its own
-        w.t = 0; w.dir = Math.atan2(n.x - h.x, n.z - h.z);
+        w.t = 0; w.dir = Math.atan2(n.x - h.x, n.z - h.z); lieOfLand(n, w);
         if (w.stump) w.stump.visible = false;
         if (!w.o.userData.fell) { stump(n, w); w.stump.visible = true; }
       } else { w.t = 1e9; show(n, w); }
@@ -113,6 +115,7 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
   function makePlain(n) {
     const c = Wood.takeOut(n.tree, hashStr(n.id), n.tier); if (!c) return;
     const out = new THREE.Group(), hold = new THREE.Group(), up = G.nodeReady(n); hold.add(c.tree, c.stump); out.add(hold); out.position.set(n.x, Wood.y(n.tree), n.z); hold.visible = false;
+    out.userData.grounded = true;      // the wood is built at its height on the hills: js/land-view.js must not lift the copy by them a second time (it hung in the air)
     root.add(out); warm(out);
     const w = { o: c.tree, out, hold, stump: c.stump, free: c.free, ready: up, t: 1e9, shake: 0, swing: 0, dir: 0 };
     c.stump.visible = false; live.set(n, w); show(n, w);
