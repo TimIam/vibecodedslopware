@@ -2429,22 +2429,25 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.', x, z); }      // only a skill that went off
     return r;
   };
+  // Your own attack never starts a fight: you do. In the middle of one, a skill with no target picks only from those already in it.
+  const inFight = (e, hit) => !!e && (e.kind !== 'monster' || C.fighting(G.world, e, G.hero, hit));
   function autoTarget(range = 16) {
-    const aimed = G.sight?.(range); if (aimed) return aimed;      // from behind the hero or through its eyes: what the camera looks at (main.js)
+    const busy = C.mobFight(G.world, G.hero);
+    const aimed = G.sight?.(range); if (aimed && (!busy || inFight(aimed))) return aimed;      // from behind the hero or through its eyes: what the camera looks at (main.js)
     let best = null, bd = range;
-    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null) continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
+    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null || busy && !inFight(o)) continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
   // Selecting is not attacking: G.looking is the enemy that is only selected (left-click, Tab), so the hero, the pet and
   // the party leave it alone until G.attack (right-click), a skill or the pet's Attack order. keep: a fight already going
-  // carries on against the new target (Tab in the middle of one).
+  // carries on against the new target (Tab in the middle of one), if that one is in the fight too.
   G.fightTarget = () => (G.target && G.target.alive && G.target.team !== G.hero.team && G.target !== G.looking ? G.target : null);
   G.selectTarget = (ent, { keep = false } = {}) => {
     const foe = ent?.alive && ent.team !== G.hero.team, fighting = G.fightTarget();
     if (foe && ent === fighting) return;                       // already fighting it: a click changes nothing
     if (!foe || G.pending || G.moveTo?.follow) { G.pending = null; G.moveTo = null; }   // a plain walk goes on
     G.target = ent; G.picked = null;
-    G.looking = foe && !(keep && fighting) ? ent : null;
+    G.looking = foe && !(keep && fighting && inFight(ent)) ? ent : null;
     G.hero.autoTarget = G.fightTarget()?.id ?? null;
   };
   // the pet bar (js/ui-pet.js): stances, orders and the pet's own skills, on the rules in combat.js (petCommand)
@@ -2473,6 +2476,25 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.looking = t; G.hero.autoTarget = null;
     return true;
   };
+  // The attack ends with the fight, however it ends: the enemy evades or loses interest, you hide, you put it to sleep, or
+  // it is out of reach for AWAY seconds (you ran). It stays selected: a right-click or a skill goes on.
+  // A boss that is only between two acts is still in the fight. Death is handled where the hero moves.
+  const AWAY = 3; let was = null, fought = false, away = 0, hid = false, slept = null;
+  function endFight(dt, w, h) {
+    const t = G.fightTarget(), hiding = !!h.stealthed && !hid; hid = !!h.stealthed;
+    if (t !== was) { was = t; fought = false; away = 0; }
+    if (!t) return;
+    if (hiding) { G.stopAttack(); return; }
+    const nap = Object.values(t.cc || {}).find(c => c.sleep && c.src === h.id && c.until > w.t);
+    if (nap && nap !== slept) { slept = nap; G.stopAttack(); return; }
+    if (t.kind !== 'monster') return;
+    if (t.evading) { G.stopAttack(); return; }
+    if (t.boss || t.dungeonBoss || t.ai === 'scripted') return;
+    const reach = h.basic?.range || 2.8;
+    if (inFight(t, Math.max(3, (h.basic?.interval || 2) + 1))) fought = true; else if (fought) { G.stopAttack(); return; }
+    away = G.moveTo?.follow === t || Math.hypot(t.x - h.x, t.z - h.z) <= reach ? 0 : away + dt;
+    if (away > AWAY) G.stopAttack();
+  }
   G.attack = ent => {
     G.selectTarget(ent);
     if (!ent?.alive || ent.team === G.hero.team) return;
@@ -2715,6 +2737,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }
+    endFight(dt, Wd, h);
     F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
     if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
     F.stepWorld(Wd, dt);

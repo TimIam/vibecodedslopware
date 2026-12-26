@@ -386,13 +386,15 @@ export function hunted(w, f) {
 // not have turned round yet (another player's game may be running it). One that died, went home or lost them is not.
 const JUST_HIT = 1.2, BESIDE = 40;
 export function mobFight(w, f) {
-  for (const e of w.entities) {
-    if (!e.isMonster || !e.alive || e.evading || !isEnemy(e, f)) continue;
-    if (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id) || (e.hitBy === f.id && w.t - e.hitAt < JUST_HIT)) return true;
-    const o = e.autoTarget == null ? null : byId(w, e.autoTarget);
-    if (o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && (o.ownerId === f.id || dist(o, f) < BESIDE)) return true;
-  }
+  for (const e of w.entities) if (fighting(w, e, f)) return true;
   return false;
+}
+/** Is this one monster in f's fight, by the same rule? hit: for how long a blow of f's keeps it in. */
+export function fighting(w, e, f, hit = JUST_HIT) {
+  if (!e.isMonster || !e.alive || e.evading || !isEnemy(e, f)) return false;
+  if (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id) || (e.hitBy === f.id && w.t - e.hitAt < hit)) return true;
+  const o = e.autoTarget == null ? null : byId(w, e.autoTarget);
+  return !!(o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && (o.ownerId === f.id || dist(o, f) < BESIDE));
 }
 
 /**
