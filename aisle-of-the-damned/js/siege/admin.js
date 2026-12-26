@@ -163,7 +163,7 @@ export function attachAdmin({ G, W, Net, RIG, env, setLevel = () => {}, snap = (
   const hero = () => G.hero, say = t => { const n = box?.querySelector('.adm-say'); if (n) n.textContent = t; last = t; }; let last = '';
   function again() {      // the place you are in once more, for a hero of another class
     const h = hero(), at = [h.x, h.z];
-    if (G.mode === 'field') G.enter('field', { zone: G.zoneId, at });
+    if (G.mode === 'field') { G.enter('field', { zone: G.zoneId, at }); stand(...at); }
     else if (G.mode === 'dungeon') G.enter('dungeon', { dungeon: G.inst.id, overtime: G.inst.overtime });
     else if (G.mode === 'town') G.enter('town', { at });
     else G.enter('town', {});
@@ -188,14 +188,15 @@ export function attachAdmin({ G, W, Net, RIG, env, setLevel = () => {}, snap = (
   function kill(e) {      // a door is no body: the siege's own book has its health
     if (e.siegeDoor) return !!(G.siege?.here && (G.siege.debug?.setDoor(G.siege.here.id, e.siegeDoor, 0), true));
     const k = e.siegeLord && !G.siege?.closed && G.siege?.state?.keeps?.[e.siegeLord];
-    if (k && G.siege.debug) { for (const d of DOORS) G.siege.debug.setDoor(e.siegeLord, d, 0); const s = G.siege.state.keeps[e.siegeLord]; s.lockUntil = 0; s.lord.hp = 1; e.hp = Math.max(1, e.hp - 50); return true; }      // the last blow goes the usual way, within a second
+    if (k && G.siege.debug) { for (const d of DOORS) G.siege.debug.setDoor(e.siegeLord, d, 0); const s = G.siege.state.keeps[e.siegeLord]; s.lockUntil = 0; s.lord.hp = 1; const t = G.siege.foes?.().lord; if (t) { t.lost = 1; t.hit = true; } return true; }      // the last blow goes the usual way, within a second
     if (e.hpFloor) e.hpFloor = 0; C.slay(G.world, e, hero()); return true;
   }
+  const stand = (x, z) => { const h = hero(); [h.x, h.z] = spot(x, z) || [x, z]; G.moveTo = G.pending = G.target = null; };
   function go(zone, x, z, name) {
     const at = x == null ? undefined : [x, z];
     if (zone === 'town') { T.goZone('town', say); if (at) T.jump(x, z, say); }
-    else if (G.mode === 'field' && G.zoneId === zone) { if (at) { const to = spot(x, z) || at; [hero().x, hero().z] = to; G.moveTo = G.pending = G.target = null; snap(); } }
-    else { if (!W.ZONE[zone]) return say(`${name || zone} is not in this build yet.`); G.enter('field', { zone, at }); snap(); }
+    else if (G.mode === 'field' && G.zoneId === zone) { if (at) stand(x, z); snap(); }
+    else { if (!W.ZONE[zone]) return say(`${name || zone} is not in this build yet.`); G.enter('field', { zone, at }); if (at) stand(x, z); snap(); }      // (a shut keep shows whoever arrives in it the door: js/siege/siege.js)
     say(`${name || W.ZONE[zone]?.name || zone}.`);
   }
   function keepSpot(id, what) {

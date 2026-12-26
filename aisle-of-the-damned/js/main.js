@@ -2384,6 +2384,7 @@ const TRAVEL = UITravel.init({ G, Net, openPanel, closePanels, coins: UI.coins, 
   objOf: key => objs.get(key), play: id => AUD.play(id), keyOf: id => UI.Keys.label(id), warm: Warm.add, covered: () => UI.Loading.visible() || Warm.holding() });
 const DEBUG = UIDebug.init({ G, env, Net, TOWN, setLevel: debugSetLevel, openPanel: () => openPanel('debug'), snap: () => { render(1 / 60); camFollow(0, true); render(0); renderHud(); } });
 const ADMIN = attachAdmin({ G, W, Net, RIG, env, TOWN, setLevel: debugSetLevel, snap: () => { render(1 / 60); camFollow(0, true); render(0); renderHud(); }, heroObj, landAt: (x, z) => LANDV.at(x, z) });
+G.noPages = () => ADMIN.used;      // no story pages over a look round
 const SIEGE = createSiegeUI({ G, W, D, I, itemCard: itemTip, hideCard: hideTip, online: () => Net.isOnline() });
 buildTitle();
 // round 3: title -> servers -> characters -> create, the Esc menu, handbook tips, toasts (js/ui-menu.js, ui-tutorial.js, ui-toasts.js)
@@ -2491,7 +2492,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(), farmView: () => FARMV.stats(),
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
   setLevel: l => debugSetLevel(l),
-  mount: () => G.mountUp(), mountState: () => G.mountState(), stable: () => G.stableHere(), board: () => G.horseBoard(), ride: to => G.rideTo(to), rideState: () => G.rideState(), skipRide: () => G.skipRide(), recall: () => G.recall(), debug: () => DEBUG,
+  mount: () => G.mountUp(), mountState: () => G.mountState(), stable: () => G.stableHere(), board: () => G.horseBoard(), ride: to => G.rideTo(to), rideState: () => G.rideState(), skipRide: () => G.skipRide(), recall: () => G.recall(), debug: () => DEBUG, admin: () => ADMIN,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
   groundAt, eye: () => camera.position, landAt: LANDV.at,      // hills (tools/land-check.mjs)

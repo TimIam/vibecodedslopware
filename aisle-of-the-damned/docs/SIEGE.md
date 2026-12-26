@@ -15,11 +15,11 @@ Art is a rough placeholder on purpose: each piece is one file in `js/siege/art/`
 - In the Understock a fall is like in any dungeon: no ghost, you wake outside by the portal and your body lies there.
 - Height is only drawn (docs/TERRAIN.md): walls, cliffs, moats and doors are flat boxes to the rules.
 
-## Files and owners (nobody edits another's file; ask the owner through the lead)
+## Files
 
-| Owner | Files |
+| Part | Files |
 |---|---|
-| lead | `docs/SIEGE.md`, `js/siege/data.js`, `js/game.js`, `js/main.js`, `index.html` |
+| shared | `docs/SIEGE.md`, `js/siege/data.js`, `js/siege/pages.js` (story pages, quest events), hooks in `js/game.js`, `js/main.js`, `index.html` |
 | ZONES | `js/siege/zones.js`, `js/siege/keep-plan.js`, `js/siege/land-data.js`, `js/zone.js`, `js/land.js`, `js/water.js`, `tools/gen-land.mjs`, `tools/siege-zones.test.mjs` |
 | DEPTHS | `js/siege/depths.js`, `tools/siege-depths.test.mjs` |
 | BESTIARY | `js/siege/monsters.js`, `js/siege/loot.js`, `js/world.js`, `js/items.js`, `js/data.js`, `tools/siege-loot.test.mjs` |
@@ -97,7 +97,6 @@ ground, metres, no textures from disk, no lights that cast shadows, few draw cal
 | `art/keep-wall.js` | `buildKeepWalls(THREE, { walls, element })` wall and tower boxes with battlements (coordinates as given; `wall.h` tall; one see-through-able material per wall: `object.userData.walls = [{ box, mesh }]`) |
 | `art/door.js` | `buildDoor(THREE, { hw, hd, h, element })` + `setHealth(0..1)` cracks, 0 = rubble; faces +z |
 | `art/flag.js` | `buildFlag(THREE, { flag, h })` + `setFlag(flag)`; pole and cloth; also `drawFlag(ctx, w, h, flag)` for the 2D designer |
-| `art/lava.js` | `buildLava(THREE, { shapes })` glowing moving surface for lakes, rivers and a moat ring |
 | `art/depths.js` | `buildDepths(THREE, { walls, rooms, halls })` floors, tall walls and wing dressing per `look` |
 | `art/raid-camp.js` | `buildRaidCamp(THREE, { element })` tents and banners where a warband gathers |
 
@@ -112,3 +111,42 @@ ground, metres, no textures from disk, no lights that cast shadows, few draw cal
 4. Bonuses count per keep held. Owners repair doors for gold. Untouched monster keeps heal after `resetSecs`.
 5. The Understock opens to whoever holds all four. Whoever is inside when a keep falls may stay until they leave or fall.
 6. Online the database decides all of it (`supabase/migrations/20261227*`): a client reports hits, the server caps them.
+
+## Changed while building it
+
+- Doors and lords have numbers for a server. Offline you are the whole army: `SOLO` in `js/siege/siege.js` makes your hits on them count for
+  more and lords hit softer. The offline world stands still while nobody plays.
+- `travel`, `repair`, `setFlag` and `buy` answer with a promise online: `await` them.
+- A door is an entity that slides along its own face to the point nearest the hero, so that "how far is it" is right for every skill. Draw doors
+  from `plan.doors`. A keep your side holds has no door entity: its health is in the state.
+- The Understock's lintels, pits, parapets and room outlines are in `siege.lintels`, `rooms[i].pit`, `walls` with `low`, `rooms[i].pts`.
+- Odile gives quests; the desk beside her is the shop (`kind: 'siege_merchant'`).
+- Rows for the seed generators are marked `siege: true`: those leave them out, so that older migrations stay as they were applied. After a change
+  to siege monsters, loot, quests or a zone's layout run `node tools/gen-siege-sql.mjs`; once the migrations are live, that needs a new one.
+
+## Checks
+
+`node --test tools/siege-*.test.mjs` (rules, loot, story, and that every objective in every zone and room can be walked to), and
+`node tools/siege-play.mjs --shots <dir>`: the whole thing played offline in Chrome, with pictures. Keep the pictures out of the repository.
+
+## Known rough edges
+
+- Online, every client plays its own copy of guards and warbands (as with all PvE monsters); the server decides doors, lords, owners and pay.
+- Lords and roaming bosses use ordinary monster skills, no mechanics of their own yet. No friendly guards stand in a keep you hold.
+- Lanyards stack to ten like any material, so a dear piece takes many bag slots.
+
+## Placeholder art to replace
+
+All in `js/siege/art/`, made of plain shapes in code, no textures. Keep each builder's name, options and result, and nothing else has to change.
+
+| File | What it is |
+|---|---|
+| `portal.js` | the Mouth of Receiving and its other sides in the zones |
+| `keep-wall.js` | walls, towers and battlements of all four keeps, coloured by element |
+| `door.js` | gate and inner door, with cracks and rubble |
+| `flag.js` | pole and cloth, and the flag's drawing (also used by the windows and maps) |
+| (lava) | no file: the water surface of `js/scenery*.js` in lava colours |
+| `raid-camp.js` | a warband's camp |
+| `depths.js` | floors, walls, lintels, pits and dressing of the Understock's six wings |
+
+The monsters are models of the existing world, larger and tinted (`model`, `scale`, `tint` in `js/siege/monsters.js`): candidates for their own.

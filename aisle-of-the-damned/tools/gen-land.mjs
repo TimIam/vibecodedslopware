@@ -102,6 +102,7 @@ export async function shape(id, P) {
   if (Z.twoRocks) stamp(hard, ...Z.twoRocks.center, 34);
   for (const b of Z.worldBosses) stamp(hard, b.x, b.z, 22);
   const KEEP = Z.siege?.keep, dry = KEEP && P.keep ? hard.slice() : null;      // the keep's own ground, and where the warband gathers: nothing of the hills there
+  if (KEEP) for (const b of Z.water?.bridges || []) for (const e of [-1, 1]) stamp(hard, b.x + b.ux * e * (b.len / 2 + 8), b.z + b.uz * e * (b.len / 2 + 8), 5);      // the way off a bridge
   if (KEEP) { stamp(hard, KEEP.x, KEEP.z, KEEP.r + (P.keep ? 46 : KEEP_CLEAR - 4)); stamp(hard, ...Z.siege.raid.spawn, 24); stamp(near, Z.siege.portal.x, Z.siege.portal.z, 12); }
   const things = [...Z.camps.flatMap(c => c.members.map(m => [m.x, m.z, 1.3])), ...Z.nodes.map(n => [n.x, n.z, 1.3]), ...Z.npcs.map(n => [n.x, n.z, 3]), ...Z.props.map(p => [p.x, p.z, BUILDING.test(p.name) ? P.room || 9 : 1.6 * (p.s || 1)]), ...Z.landmarks.map(l => [l.x, l.z, 15]),
     ...Z.dungeons.map(d => [d.x, d.z, 9]), ...Z.rares.flatMap(r => r.spots.map(s => [s[0], s[1], 4])), ...Z.pois.filter(p => p.spot).map(p => [p.spot[0], p.spot[1], 3]), ...Z.decor.map(d => [d.x, d.z, d.type === 'rock' ? 1.1 * d.s : 0.7]), ...Z.blockers.filter(b => !b.low).map(b => [b.x, b.z, b.r])];

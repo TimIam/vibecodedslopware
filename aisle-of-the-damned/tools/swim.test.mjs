@@ -18,7 +18,7 @@ const real = W.MONSTERS.filter(m => m.water === 'fish');
 for (const m of real) W.MONSTERS.splice(W.MONSTERS.indexOf(m), 1);
 const before = new Map(Object.keys(W.ZONE).map(id => [id, buildAgain(id)]));
 W.MONSTERS.push(PIKE); W.MONSTER[PIKE.id] = PIKE;
-const zones = Object.keys(W.ZONE).map(id => buildZone(id)), wet = zones.filter(z => z.water);
+const zones = W.ZONES.map(z => buildZone(z.id)), wet = zones.filter(z => z.water);      // the thirty zones: the siege zones' lava kills (tools/siege-zones.test.mjs has their bridges)
 
 const G = createGame({ seed: 11 });
 await G.start({ name: 'Swimmer', race: 'hearthfolk', cls: 'bouncer', ruleset: 'pve' }); G.popup = null;

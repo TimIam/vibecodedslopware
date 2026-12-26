@@ -11,7 +11,7 @@ export function attachSiegePages(G, { reportProgress }) {
   const S = G.siege; let wait = 0, open = null;
   const seen = () => (G.char.flags.siegePages ||= {});
   function page(id) {
-    const p = SIEGE_LORE[id]; if (!p || !G.char || seen()[id] || G.popup) return;      // one at a time: the next one waits its turn
+    const p = SIEGE_LORE[id]; if (!p || !G.char || seen()[id] || G.popup || G.noPages?.()) return;      // one at a time: the next one waits its turn
     seen()[id] = 1; G.popup = { ...p };
   }
   const count = ev => { for (const id of Q.onSiege(G.char.quests, ev)) reportProgress(id); };

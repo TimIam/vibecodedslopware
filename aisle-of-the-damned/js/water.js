@@ -24,7 +24,10 @@ export const ZONE_WATER = {
   tidewick_reef: [1, 2, 5.5], middling_wood: [1, 2, 5.5], greying_fields: [1, 1, 4.5], the_tollroad: [1, 1, 6], haggler_flats: [0, 1, 0],
   wilted_orchard: [1, 1, 4.5], rimefrost_hollows: [1, 2, 5], icebox_steppe: [1, 1, 5], coldstore_peaks: [1, 2, 4.5], dustmarket_ruins: [0, 1, 0],
   markdown_mire: [2, 3, 5.5], vanishing_quarter: [1, 0, 5],
-  // the siege zones (docs/SIEGE.md), four times as big; a fourth entry: how wide the lakes are, [from, how much more]. The first one's is lava
+};
+// The siege zones (docs/SIEGE.md), four times as big; a fourth entry: how wide the lakes are, [from, how much more]. The first one's is lava.
+// Apart from the others, for no fish of js/world-water.js live in them.
+export const SIEGE_WATER = {
   siege_broiler: [2, 11, 6.5, [26, 42]], siege_greens: [3, 12, 7, [30, 46]], siege_bestby: [1, 4, 5, [22, 24]], siege_freezer: [2, 9, 7, [34, 48]],
 };
 export const SHORE = 0.3;                 // the walls stand this far outside the waterline
@@ -133,7 +136,7 @@ function smoothLine(ctrl, step) {
 
 export function layoutWater(o) { const it = waterSteps(o); for (;;) { const r = it.next(); if (r.done) return r.value; } }
 export function* waterSteps(o) {      // one try at a time (zone.js zoneAhead)
-  const cfg = ZONE_WATER[o.zoneId];
+  const cfg = ZONE_WATER[o.zoneId] || SIEGE_WATER[o.zoneId];
   if (!cfg) return null;
   const roads = o.roads.filter(r => r.pts.length > 2);
   for (let k = 0; k < TRIES; k++) {
