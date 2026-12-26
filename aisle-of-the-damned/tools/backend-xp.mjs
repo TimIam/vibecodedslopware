@@ -2,7 +2,7 @@
 // Static: 20261221150000_aotd_xp_mult.sql sets config xp_mult to js/world.js XP_MULT and turn_in_quest pays x it.
 // With PGlite: every migration in order, then a real turn-in pays js/world.js questPay of the quest row's XP,
 // the same as js/net.js's offline turn_in_quest. And gathering (Tim, 2026-12-26: x4): 20261226040000_aotd_gather_xp.sql is the
-// newest claim_loot but for its XP budget, which is js/net.js lootBudget and takes every kind of gathering whole.
+// claim_loot before it but for its XP budget (which every later one keeps), which is js/net.js lootBudget and takes every kind of gathering whole.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,8 @@ export async function checkXp({ ok, eq, PGlite }) {
   eq(last, QUEST_XP_MIGRATION, 'the quest XP migration has the newest turn_in_quest');
   const fnOf = f => fs.readFileSync(path.join(dir, f), 'utf8').match(/create (?:or replace )?function aotd\.claim_loot\([\s\S]*?\n\$\$;/)?.[0].split('\n');
   const claims = allFiles().filter(fnOf), now = fnOf(GATHER_XP_MIGRATION), was = fnOf(claims.filter(f => f < GATHER_XP_MIGRATION).at(-1));
-  eq(claims.at(-1), GATHER_XP_MIGRATION, 'the gathering XP migration has the newest claim_loot');
+  const budget = f => fnOf(f).filter(l => /^\s*v_max_xp :=/.test(l));
+  eq([budget(claims.at(-1)).length, budget(claims.at(-1))], [1, budget(GATHER_XP_MIGRATION)], 'the newest claim_loot still has the gathering XP budget');
   eq([now.length, now.filter((l, i) => l !== was[i]).map(l => /^\s*v_max_xp :=/.test(l))], [was.length, [true]], 'and it is the one before, line for line, but for the XP budget');
   ok(!/^\s*(drop|delete|truncate|alter)\b/im.test(fs.readFileSync(path.join(dir, GATHER_XP_MIGRATION), 'utf8').replace(/--[^\n]*/g, '')), 'gathering XP: no DROP, no DELETE');
   // offline: a claim is granted by the same budget
