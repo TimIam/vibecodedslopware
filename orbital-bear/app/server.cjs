@@ -1,15 +1,15 @@
 // Orbital Bear's local server. No dependencies.
 //   /                 the studio            /overlay    the OBS Browser Source
-//   /do/<action>      a button for a Stream Deck or hotkey tool: happy, angry, shocked, sad, smug,
+//   /do/<action>      a button for a Stream Deck or hotkey tool: happy, angry, shocked, sad, smug, pog, dance,
 //                     helmet, afk, shades, recenter, next, a model id, or a piece of gear
 //   /api/*            the link between the studio and the overlay
 // It listens on this computer only, and refuses requests that come from other web sites.
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 
-const VERSION = '2.3.0', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
+const VERSION = '2.4.0', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.task': 'application/octet-stream' };
 const PUBLIC = /^(index\.html|overlay\.html|studio\.(js|css)|(core|models|art|vendor)\/[\w./-]+)$/;
-const ACTIONS = new Set(['happy', 'angry', 'shocked', 'sad', 'smug', 'none', 'helmet', 'afk', 'shades', 'recenter', 'next',
+const ACTIONS = new Set(['happy', 'angry', 'shocked', 'sad', 'smug', 'none', 'pog', 'laugh', 'cry', 'nervous', 'dance', 'love', 'sleepy', 'helmet', 'afk', 'shades', 'recenter', 'next',
   'hat', 'prop', 'wear', 'bare', 'santa', // dress-up: the next piece in a slot, or everything off; then each piece (as in core/gear-list.js)
   'drover', 'outlaw', 'prospector', 'propeller', 'nosecone', 'dish', 'mustache', 'wheat', 'eyepatch', 'monocle', 'bandana', 'badge', 'poncho', 'jetpack']);
 const MODELS = fs.readdirSync(path.join(HERE, 'models'), { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(HERE, 'models', d.name, 'avatar.js'))).map((d) => d.name);

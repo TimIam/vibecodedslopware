@@ -16,7 +16,10 @@ export const NEUTRAL = Object.freeze({
   santa: 0,                                  // how many Santa hats, see santa.js
 });
 export const LIMBS = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
-export const REACTIONS = ['none', 'happy', 'angry', 'shocked', 'sad', 'smug'];
+export const REACTIONS = ['none', 'happy', 'angry', 'shocked', 'sad', 'smug',
+  'pog', 'laugh', 'cry', 'nervous', 'dance', 'love', 'sleepy']; // from here on only the avatars that do 'emotes'; add new ones at the end
+// what an avatar without them does instead
+export const PLAIN = { pog: 'shocked', laugh: 'happy', cry: 'sad', nervous: 'shocked', dance: 'happy', love: 'happy', sleepy: 'none' };
 export const FRAMINGS = ['Full', 'Waist up', 'Close'];
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -25,7 +28,7 @@ export const ramp = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
 // Copy only known, finite values. Anything can post to a local port, so never trust the shape.
 export function merge(into, from) {
   if (!from || typeof from !== 'object') return into;
-  for (const k in NEUTRAL) if (typeof from[k] === 'number' && Number.isFinite(from[k])) into[k] = clamp(from[k], -10, 10);
+  for (const k in NEUTRAL) if (typeof from[k] === 'number' && Number.isFinite(from[k])) into[k] = clamp(from[k], -10, k === 'expr' ? REACTIONS.length - 1 : 10);
   if ('limbs' in from) {
     into.limbs = {};
     for (const n of LIMBS) {

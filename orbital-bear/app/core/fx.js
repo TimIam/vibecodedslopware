@@ -6,7 +6,7 @@ export function drawFx(g, w, h, p, at) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h);
   const m = p.mix * (1 - p.afk); if (m < 0.02 || !at) return;
   const R = at.r * h, cx = at.x * w, cy = at.y * h, t = p.t;
-  const put = (x, y, s, f) => { g.save(); g.translate(cx + x * R, cy + y * R); g.scale(s, s); f(); g.restore(); };
+  const put = (x, y, s, f) => { g.save(); g.translate(cx + x * R * (at.spread ?? 1), cy + y * R); g.scale(s, s); f(); g.restore(); };
   g.globalAlpha = Math.min(1, m * 1.4);
   if (p.reaction === 'happy') for (let i = 0; i < 5; i++) { const tw = 0.5 + 0.5 * Math.sin(t * 4.6 + i * 1.9), side = i % 2 ? 1 : -1; put(side * (1.12 + 0.12 * (i % 3)), -0.95 + 0.34 * i, m * (0.45 + 0.6 * tw), () => sticker(g, star(R * 0.17), '#ffe45c', R * 0.12)); }
   else if (p.reaction === 'angry') put(0.62, -0.72, m * (1 + 0.13 * Math.sin(t * 11)), () => {
