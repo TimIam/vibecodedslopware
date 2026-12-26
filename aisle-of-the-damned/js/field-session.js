@@ -2,7 +2,11 @@
 // server decides damage, protection, death, and whether a target is in range.
 import { PLAZA_R } from './scale.js';
 
+// A ghost (js/ghost.js) is out of everybody's reach: yours by G.char.ghost, another player's by what they sent.
 export function exposed(G, player = G.hero) {
+  return open(G, player) && !player.ghost && (!!player.real || !G.char?.ghost);
+}
+function open(G, player) {
   return !!(G.mode === 'field' && G.zone && player &&
     (!G.zone.city || Math.hypot(player.x, player.z) > PLAZA_R));
 }
@@ -16,6 +20,9 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   let serial = 0, applied = 0, failures = 0, nextHint = 0, sending = false;
   let locationKey, dangerous = false, lastBeat = 0, retryAfter = 0, moving, epoch = 0;
   let lastX, lastZ, lastHero, lastDeath, lastNotice = 0;
+  // The server lets nobody out of danger on open ground until 5 s after it last heard of them there. So a ghost that wakes on
+  // open ground reports that as itself, exposed, and then says nothing for that long (it can walk 8 m meanwhile, fieldStep).
+  let hush = 0;
   const settled = new Set(), settling = new Set();
 
   // Keep the bends actually walked between heartbeats. The server sweeps
@@ -81,6 +88,8 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   // Serialize position writes. On crossing a boundary queue the new location
   // immediately behind the previous request, never behind an old movement sample.
   async function heartbeat(force = false) {
+    if (G.char?.ghost && G.mode === 'field' && Date.now() < hush) return;
+    if (hush) { hush = 0; force = true; }      // time to say it is out of reach, also standing still
     if (!live() || !G.hero || G.fieldHold) return;      // fieldHold: on a stable's horse, the server has us at the other end (js/travel.js)
     const outside = exposed(G);
     if (outside && !ready()) return;
@@ -132,7 +141,8 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     lastX = x; lastZ = z;
     if (replay) move = replay.move;
     retry = null;
-    const destination = zone || (G.mode === 'loft' || G.mode === 'yard' ? 'shop' : G.mode), warned = exposed(G, { x, z });
+    const destination = zone || (G.mode === 'loft' || G.mode === 'yard' ? 'shop' : G.mode);
+    const waking = move === 'respawn' && !!G.char.ghost && G.char.ruleset === 'pvp' && open(G, { x, z }), warned = waking || exposed(G, { x, z });
     async function transmit() {
       if (door) {
         const step = await net.markField(door.zone, ...door.points.at(-1).slice(0, 2), door.warned, door.skill, bendsOf(door.points));
@@ -146,6 +156,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
         const recovering = !dangerous && outside;
         retryAfter = 0;
         dangerous = outside && result?.eligible === true;
+        if (waking && result?.ok !== false) hush = Date.now() + 5400;
         if (result?.ok === false) {
           if (landing) G.rocksReadyAt = 0;
           // Never forward combat after a failed move or apply an old reply

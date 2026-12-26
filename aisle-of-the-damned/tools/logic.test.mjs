@@ -450,8 +450,8 @@ test('game: starts in the race zone, travels to neighbours, vendor pays ~15%, Pv
   assert.ok(body.look.cls === G.char.cls && body.look.race === G.char.race && body.look.gear.main_hand.base === G.char.equip.main_hand.base && Number.isFinite(body.face), 'the body looks like you did');
   assert.ok(G.deathReport.dist > 0 && !G.deathReport.pvp, 'the card says how far it is');
   G.hero.x = body.x; G.hero.z = body.z;
-  const spot = G.interactables().find(o => o.kind === 'body');
-  assert.match(spot.label, /^Recover your body \(\d+ stacks?, (29|30):\d\d left\)$/);
+  const spot = G.interactables().find(o => o.id === 'ghost:body');
+  assert.match(spot.label, /^Come back to life \(and recover \d+ stacks?\)$/);
   await G.interact(spot.id);
   await new Promise(r => setTimeout(r, 0));
   assert.equal(G.char.bag.slots.filter(Boolean).length, n, 'recovered everything');
@@ -1889,6 +1889,7 @@ test('corpse run, PvE: a body waits, then goes to the Lost and Found; a second d
   assert.ok(Math.hypot(G.hero.x, G.hero.z) < 30, 'you wake at the zone\'s town');
   G.deathReport = null;
   G.give(D.makeGood('mushroom_caps', 2));
+  await G.comeAlive();
   G.hero.x = -120; G.hero.z = 90;
   G.char.lastDeathAt = 0; die();
   assert.equal(G.bodies().length, 2, 'a second body; the first keeps its items where it lies');
@@ -1900,6 +1901,7 @@ test('corpse run, PvE: a body waits, then goes to the Lost and Found; a second d
   G.bodyTick(Date.now() + 31 * 60 * 1000);
   assert.equal(G.bodies().length, 0);
   assert.equal(G.lostFound().length, 3, 'everything went to the Lost and Found');
+  await G.comeAlive();
   assert.ok(G.log.some(l => /Lost and Found/.test(l.msg)));
   G.enter('town');
   const bank = G.interactables().find(o => o.kind === 'bank');

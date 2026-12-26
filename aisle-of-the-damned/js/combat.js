@@ -173,7 +173,7 @@ export function drLevel(w, f, kind) {
  * Base durations are PvP; monsters get CC_RULES.pveMultiplier times as long.
  */
 export function applyCC(w, src, tgt, cc) {
-  if (!tgt.alive) return 0;
+  if (!tgt.alive || tgt.ghost) return 0;
   const kind = cc.kind;
   if (tgt.puppet) { away(w, 'cc', src, tgt, { kind, duration: cc.duration, slow: cc.slow || 0 }); src.stats.ccApplied++; return cc.duration; }   // resistances and diminishing returns are its owner's to know
   if (modsOf(w, tgt).ccImmune) { emit(w, 'immune', { src: src.id, tgt: tgt.id, kind, why: 'ccImmune' }); return 0; }
@@ -230,7 +230,7 @@ function noteFight(w, src, tgt) {
  * pre: the attacker's half is already in the amount (it came from another player's game), crit as it says.
  */
 export function dealDamage(w, src, tgt, amount, opts = {}) {
-  if (!tgt.alive || amount <= 0) return 0;
+  if (!tgt.alive || amount <= 0 || tgt.ghost) return 0;
   const school = opts.school || 'physical';
   const sm = modsOf(w, src), tm = modsOf(w, tgt);
   touchCombat(w, src, tgt);
@@ -361,6 +361,7 @@ export function behind(attacker, target) {
 /** Can f see target? Stealthed enemies are only visible inside COMBAT.stealthDetect. */
 export function canSee(f, tgt) {
   if (!tgt || !tgt.alive) return false;
+  if ((tgt.ghost || f.ghost) && tgt.team !== f.team) return false;      // the dead and the living do not see each other (js/ghost.js)
   if (!tgt.stealthed || tgt.team === f.team) return true;
   if (tgt.classId === 'shoplifter' && behind(tgt, f)) return false;
   let r = COMBAT.stealthDetect;

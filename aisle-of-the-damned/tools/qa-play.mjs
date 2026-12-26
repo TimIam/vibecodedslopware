@@ -338,7 +338,7 @@ class Player {
           died: !h.alive || !!(G.deathReport && !G.deathReport.won) };
       });
       // The death window persists after the hero has already respawned at full health.
-      if (s.died) return { died: true, casts };
+      if (s.died) { await this.ev(() => { window.__ad.G.comeAlive?.(); }); return { died: true, casts }; }      // (the ghost run has its own check: ghost.test.mjs)
       if (until && await until(s)) return { casts };
       if (Date.now() - t0 >= seconds * 1000) return { casts, timeout: true };
       if (s.popup) { await this.closeModals(); continue; }

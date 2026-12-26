@@ -30,6 +30,7 @@ import * as Craft from './crafting.js';
 import { TILE } from './dungeon.js';
 import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
+import { ghostFigure } from './ghost-view.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
 import { resolvePin } from './questnav.js';
@@ -481,8 +482,10 @@ function syncEntities(dt) {
   for (const it of list) {
     seen.add(it.key);
     let o = objs.get(it.key);
+    const spirit = !!it.o?.ghost || it.e === h && !!h?.ghost;      // a ghost (js/ghost.js) is another figure altogether (js/ghost-view.js)
+    if (o && !!o.userData.spirit !== spirit) { release(o); scene.remove(o); objs.delete(it.key); o = null; }
     if (!o && CROSSV.later(it.x, it.z)) continue;
-    if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
+    if (!o) { o = spirit ? ghostFigure() : spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); o.userData.spirit = spirit; scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
     if (it.e && it.e === h) [it.face, o.userData.strafe] = bearing(h, o);
     else if (it.o?.real || it.e?.kind === 'rival' || (it.e?.kind === 'ally' && it.e.puppet)) o.userData.strafe = (o.userData.track ||= new Track()).see(dt, it.x, it.z, it.face);
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
@@ -539,7 +542,7 @@ function syncEntities(dt) {
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
-  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
+  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, b.ghost || G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
   for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05, c.z); return m; });
   // burning ground (G.world.hazards) is drawn by js/vfx.js: scorch, a pulsing edge at the damage radius, flames
   if (G.enc) {
@@ -600,7 +603,7 @@ function fightFrame() {
 // From first person the camera steps out behind the hero for what it cannot show through its eyes: a rod and its line, a
 // meal, the trolley, and its own death. Then it goes back in.
 let stepOut = false;
-const outside = h => G.fishing || h.chopping || G.eating || G.riding?.() || !h.alive;
+const outside = h => G.fishing || h.chopping || G.eating || G.riding?.() || h.ghost || !h.alive;
 let camFrame = null, camUp = 0;
 // from above the camera stays level; behind him it goes along a third of the way, softly; through his eyes it lifts and
 // dips with him as far as the head bob setting lets it. Somebody who asks for less motion gets none of it.
@@ -835,6 +838,7 @@ function fieldWarning(danger, zone) {
   const inTown = G.mode === 'town' || !exposed(G);
   warning.innerHTML = danger
     ? '<b>⚔ Open PvP</b><span>Anyone can attack. Unlocked items drop on death.</span>'
+    : G.char?.ghost ? '<b>You are a ghost</b><span>Nobody can attack you. Run back to your body.</span>'
     : inTown ? '<b>Safe town</b><span>Outside town, anyone can attack you.</span>' : '<b>Entering PvP territory</b>';
   for (const animation of warning.getAnimations()) animation.currentTime = 0;
   if (danger) G.say(`Open PvP. Right-click a player within ${G.pvp.range} m to attack. Death drops unlocked items.`, 'warn');
@@ -999,7 +1003,7 @@ function renderHud(force) {
   if (!pin) delete c.flags.questPin;
   const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
-  const trB = bod ? `<div class="t body">Your body (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
+  const trB = bod ? `<div class="t body">${c.ghost ? 'You are a ghost: run to your body' : 'Your body'}${bod.items.length ? ` (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})` : ''}</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
   UIJobs.tick();
   const trEl = $('#tracker'), trH = trB + UIJobs.tracker() + tr; if (trEl._h !== trH) { trEl.innerHTML = trH; trEl._h = trH; }
   // prompt
@@ -2018,12 +2022,14 @@ function showDeath(r) {
 function deathBody(r) {
   const loot = list => list.map(i => `<span class="r-${i.rarity}">${esc(i.name)}${(i.qty || 1) > 1 ? ' x' + i.qty : ''}</span>`).join(', ');
   const kept = `<p>You kept ${r.kept} protected stack${r.kept === 1 ? '' : 's'} and everything you wear.</p>`;
+  const run = r.ghost ? `<p><b>You are a ghost.</b> Run back to your body${r.dist != null ? `, ${r.dist} m from here` : ` in ${esc(r.zoneName)}`}, and press ${esc(UI.Keys.label('interact'))} by it to come back to life. Monsters cannot see you on the way.</p>` : '';
+  if (r.ghost && !r.body) return `${run}<p>Your bag held nothing outside its protected slots, so nothing was dropped.</p>${kept}`;
   if (!r.body) return `<p>Your bag held nothing outside its protected slots, so there is nothing to go back for.</p>${kept}`;
   const where = r.dist != null ? `${r.dist} m from here, in ${esc(r.zoneName)}` : `in ${esc(r.zoneName)}`;
   const mins = Math.round(r.secs / 60);
   const rule = r.pvp ? `<p class="warn"><b>PvP:</b> anyone can loot it, you included. Whoever gets there first takes it. In ${mins} minutes it rots away with whatever is still in it.</p>`
     : `<p><b>PvE:</b> only you can recover it. It waits ${mins} minutes; after that the Counting House in Brindlemarket keeps it in its Lost and Found.</p>`;
-  return `<p>Your body lies ${where}, holding ${r.lost.length} stack${r.lost.length > 1 ? 's' : ''}:</p><p>${loot(r.lost)}</p>${rule}${kept}<p class="dim">Follow the <b style="color:#c8e8ff">body</b> arrow on the minimap; the map marks the zone. Press ${esc(UI.Keys.label('interact'))} by it to recover it.</p>`;
+  return `${run}<p>${r.ghost ? 'It holds' : `Your body lies ${where}, holding`} ${r.lost.length} stack${r.lost.length > 1 ? 's' : ''}:</p><p>${loot(r.lost)}</p>${rule}${kept}<p class="dim">Follow the <b style="color:#1f6d94">body</b> arrow on the minimap; the map marks the zone. ${r.ghost ? '' : `Press ${esc(UI.Keys.label('interact'))} by it to recover it.`}</p>`;
 }
 $('#death-ok').onclick = () => { $('#death').classList.add('hidden'); G.deathReport = null; };
 function showPopup(p) { $('#popup').classList.remove('hidden'); $('#popup-title').textContent = p.title; $('#popup-body').textContent = p.text; }

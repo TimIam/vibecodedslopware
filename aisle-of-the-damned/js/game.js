@@ -42,6 +42,7 @@ import * as Prop from './property.js';
 import { attachTravel, stableGround, stableSolids } from './travel.js';
 import { attachBuyback } from './buyback.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
+import { attachGhost } from './ghost.js';
 import { attachCrossing } from './crossing.js';   // walking from one zone into the next
 import * as Corpse from './corpse.js';
 import { attachFarm } from './farm-play.js';   // beds and fruit trees in your yard (docs/FARMING.md)
@@ -554,7 +555,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'yard' && G.yard.from === 'loft') || ((mode === 'shop' || mode === 'yard') && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' || mode === 'yard' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
     if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
-    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode });
+    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode, ghost: !!G.char?.ghost });
     if (G.char && prev !== 'title') G.save();
     return mode;
   };
@@ -2923,7 +2924,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
-    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden, led: G.herd.led?.kind });
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden, led: G.herd.led?.kind, ghost: !!G.char?.ghost });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
   // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source
@@ -3037,13 +3038,16 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!worn) wearGear(ECON.repair.perDeath);
     G.channel = null; G.stopFishing(null); G.stopEating(null);
     const kept = G.char.bag.slots.filter(Boolean).length;
+    const ghost = G.mode === 'field'; if (ghost) G.becomeGhost(spot);      // before the respawn: the server is told of it as a ghost's
     F.revive(G.hero, 1);
     respawn();
-    const here = G.mode === 'field' ? G.zoneId : G.mode;
-    G.deathReport = { killer: killer?.name || 'something', pvp: G.char.ruleset === 'pvp', killerIsPlayer, lost, kept, body, zoneName: body ? G.zoneName(body.zone) : null,
-      dist: body && body.zone === here ? Math.round(Math.hypot(body.x - G.hero.x, body.z - G.hero.z)) : null, secs: Corpse.lifeSecs(G.char.ruleset) };
+    if (ghost) G.ghostWoke();
+    const here = G.mode === 'field' ? G.zoneId : G.mode, lies = body || (ghost ? spot : null);
+    G.deathReport = { killer: killer?.name || 'something', pvp: G.char.ruleset === 'pvp', killerIsPlayer, lost, kept, body, ghost, zoneName: lies ? G.zoneName(lies.zone) : null,
+      dist: lies && lies.zone === here ? Math.round(Math.hypot(lies.x - G.hero.x, lies.z - G.hero.z)) : null, secs: Corpse.lifeSecs(G.char.ruleset) };
     say(body ? `You died to ${killer?.name || 'something'}. ${lost.length} stack${lost.length > 1 ? 's' : ''} stayed in your body in ${G.deathReport.zoneName}: ${G.char.ruleset === 'pvp' ? 'anyone can loot it, so hurry' : 'only you can recover it'} (${Corpse.lifeSecs(G.char.ruleset) / 60} minutes).`
       : `You died to ${killer?.name || 'something'}. Your bag held nothing to drop.`, 'warn');
+    if (ghost) say('You are a ghost: run back to your body to come alive.', 'warn');
   }
   function duelDeath(killer, killerIsPlayer) {
     // the Duel Post's practice rival plays by the old PvP rule: it takes what is not protected
@@ -3086,6 +3090,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachFarm(G, { say, addToBag, dropAt, putAway, flushClaim, workXp, storyEvt, heldRoom, settled: () => supplyBusy });   // G.farm, G.farmCall ... (js/farm-play.js)
   attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
+  attachGhost(G, { say, refuse, wear: () => wearGear(ECON.repair.perDeath) });   // and you run back to it as a ghost (js/ghost.js)
   attachCrossing(G);
   return G;
 }
