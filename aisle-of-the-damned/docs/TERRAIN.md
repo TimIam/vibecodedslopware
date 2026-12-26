@@ -5,7 +5,7 @@ Asked for by Tim on 25 December 2026: cliff sides and better terrain, because th
 ## How it works
 
 - **Play stays flat.** Every rule, here and on the server, works on (x, z). Height is only drawn: `landOf(zone).at(x, z)` in `js/land.js` says how high the ground is.
-- **A cliff is a wall.** Each one is a run of thin boxes in `zone.boxes` marked `cliff`, and the same boxes are in `aotd.terrain_box` on the server. They stop bodies, monsters, sight and spells from both sides. A slope stops nobody.
+- **A cliff is a wall.** Each one is a run of thin boxes in `zone.boxes` marked `cliff`, and the same boxes are in `aotd.terrain_box` on the server. They stop walking bodies, monsters, sight and spells from both sides. A slope stops nobody.
 - **Things are placed at height 0 as before.** Just before the picture is made `js/land-view.js` lifts every object by the land under it, and puts it back afterwards. New views need to do nothing, as long as their objects sit in the scene at their own x and z. Set `userData.grounded = true` on something that must not be lifted. The scenery's own trees are already built at their height, so a copy of one (`js/wild-view.js` makePlain, for felling) is `grounded`; `tools/tree-ground.test.mjs` checks it.
 - **What a shader places** (sparks, rings, danger zones, grass near the camera) adds `landLift(xz)` from `js/land-lift.js`.
 - **The ground, trees and props** are built at their height by `js/scenery.js`. `env.heightAt` leaves the hills out (water beds, knolls); `__ad.landAt` or `LANDV.at` gives the hill.
@@ -14,7 +14,8 @@ Asked for by Tim on 25 December 2026: cliff sides and better terrain, because th
 - **Roads** along a hillside are cut level into it (`roads` in `js/land-data.js`, worked out by `tools/gen-land.mjs`). Only the drawn height changes, so this needs no migration.
 - **Camera and clicks:** `LANDV.open` keeps the camera out of the hill and `LANDV.hit` finds the ground under the pointer.
 - **Monsters** take the long way round a cliff, or give up and walk home. They do not notice you across one (`w.cliff`).
-- There is no falling damage, and no way to jump down a cliff.
+- **Jumping** (`js/leap.js`, asked for by Tim on 26 December 2026): a hero who jumps into a cliff goes over it. Down off any edge, however tall; up only where the step is no higher than a jump (`CLIMB`, 1.2 m), so a cliff that tapers away can be climbed at its low end. There is no falling damage and no stun, ever. Walking into an edge still stops him. He flies from where he stood to a free spot beyond the wall, so nobody ever stands inside one; where there is no such spot, or only a pen he could not walk out of, the edge holds. Only the hero does this: monsters and companions go round.
+- **The server and jumps:** the rule at the top of `js/leap.js` is also `aotd.leap_clear`, word for word. Change both or neither. The places low enough to climb are `lows` in `js/land.js` and rows of `aotd.cliff_low`. A leap is one step of the walk the game sends, marked `[x, z, 1]`, and from the moment he sets off he is said to be where he will come down.
 - **Maps:** the local map shades the hills and draws each cliff with strokes on the side it falls to; the minimap shows the edge.
 
 ## Shaping a zone

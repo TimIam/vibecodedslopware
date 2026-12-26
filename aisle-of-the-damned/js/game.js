@@ -319,7 +319,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.survey?.save();
     return {
     ...G.char, bag: Bag.cloneBag(G.char.bag), server: G.server?.name, buffs: liveBuffs().map(b => ({ item: b.item, left: Math.round(b.until - G.time) })),
-    zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? standing() : G.char.pos,
+    zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? foothold() : G.char.pos,
     cooldowns: Object.fromEntries(Object.entries(G.itemCd).filter(([, until]) => until > G.time).map(([category, until]) => [category, until - G.time])),
     shop: { seed: G.shop.seed, grid: [G.shop.w, G.shop.d], open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, returnable: G.shop.returnable, earned: G.shop.earned, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
       wagesPaid: G.shop.wagesPaid, tipsDay: G.shop.tipsDay, tipsToday: G.shop.tipsToday, tipsTotal: G.shop.tipsTotal, npcDay: G.shop.npcDay, npcSpent: G.shop.npcSpent, caught: G.shop.caught, returned: G.shop.returned, fixtures: G.shop.fixtures.map(f => ({ type: f.type, x: f.x, z: f.z, rot: f.rot, slots: f.slots })) },
@@ -394,7 +394,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (mode === 'yard' && !G.home && (!G.store || G.shop?.packed)) { say('You have no yard yet: it is behind the building your store is in.', 'warn'); return G.mode; }
     const prev = G.mode, prevZone = G.zoneId;
     if (prev === 'dungeon') G.dq.end();
-    if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = standing();  }
+    if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = foothold(); }
     opts = G.share.door(mode, opts);                // out of a shared run, or into the one your group has open
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
@@ -2569,7 +2569,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   // ---- over the edge of a cliff (js/leap.js): he is in the air and what stops him is a cliff
   G.leap = new Leap();
-  const standing = () => { const p = G.leap.live ? G.leap.to : G.hero; return { x: p.x, z: p.z }; };      // where he is when it is written down
+  const foothold = () => { const p = G.leap.live ? G.leap.to : G.hero; return { x: p.x, z: p.z }; };      // where he is when it is written down
   function leapFrom(h, dx, dz) {
     if (h.swimming || h.deck || G.riding?.()) return false;
     const L = G.zone.land, free = G.world.canStand, y = L.at(h.x, h.z) + G.perch.y, to = landing(L, free, h.x, h.z, y, dx, dz); if (!to) return false;
