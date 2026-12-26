@@ -17,7 +17,7 @@ export class Ground {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: "varying vec2 q;void main(){q=position.xy;gl_Position=vec4(position.xy,0.,1.);}",
       fragmentShader: `precision highp float;varying vec2 q;uniform float uR,uH;uniform mat4 uCam;uniform vec2 uTan;uniform vec2 uShift;${LIGHT}${GROUND}
       void main(){vec3 d=normalize((uCam*vec4((q+uShift)*uTan,-1.,0.)).xyz);float C=uR+uH,b=C*d.y,c=uH*(2.*uR+uH),D=b*b-c;float px=max(fwidth(D),1e-6);if(b>=0.||D<-px)discard;float s=sqrt(max(D,0.)),t=c/(-b+s);vec3 p=t*d,n=normalize(vec3(p.x/C,1.+p.y/C,p.z/C));
-       vec3 e=normalize(vec3(n.y,-n.x,0.)),f=normalize(cross(n,e));vec2 m=vec2(atan(p.x,C+p.y)*uR+uOff,-asin(clamp(n.z,-1.,1.))*uR);vec3 nn;vec3 a=ground(uBody*n,m,t,n,e,f,-d,n,nn);vec3 c3=shine(a,nn,-d,n);
+       vec3 e=normalize(vec3(n.y,-n.x,0.)),f=normalize(cross(n,e));vec2 m=vec2(atan(p.x,C+p.y)*uR+uOff,-asin(clamp(n.z,-1.,1.))*uR);vec3 nn;vec3 a=ground(uBody*n,m,t,n,e,f,-d,n,nn);/* from orbit under a low sun, relief smaller than a pixel is part light, part shadow: flatten it */float far=smoothstep(3e3,3e4,t),low=(1.-smoothstep(.12,.75,dot(n,uSun)))*far;vec3 tl=nn/max(dot(nn,n),.05)-n;tl*=(1.-low*.8)/(1.+far*2.4*length(tl));nn=normalize(n+tl);vec3 c3=shine(a,nn,-d,n);
        gl_FragColor=vec4(c3,smoothstep(-px,px,D));}` }));
     this.quad.frustumCulled = false; this.quad.renderOrder = -5;
   }
