@@ -100,6 +100,11 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-25T13:26:42-07:00",
      "note": "volume and mute for every song and video, remembered"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-25T17:12:52-07:00",
+     "note": "Rumba Navideña, an album of ten flamenco Christmas songs"
     }
    ]
   },
@@ -434,9 +439,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 679,
-     "date": "2026-12-25T13:19:48-07:00",
-     "note": "Quests pay ten times the XP; the target's frame stands beside your own"
+     "n": 697,
+     "date": "2026-12-25T13:43:42-07:00",
+     "note": "The recall says you are home already when you are in your yard"
     }
    ]
   },
