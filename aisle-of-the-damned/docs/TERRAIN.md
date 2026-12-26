@@ -1,6 +1,6 @@
 # Hills and cliffs
 
-Asked for by Tim on 25 December 2026: cliff sides and better terrain, because the open world was flat. Finished so far: Furrowfield and the fifteen other zones round the home cities, the ones with a plan in `tools/gen-land.mjs`. The fourteen from level 10 up are flat until they get one.
+Asked for by Tim on 25 December 2026: cliff sides and better terrain, because the open world was flat. All thirty open-world zones have it: each has a plan in `tools/gen-land.mjs`. Dungeons, shops and yards are flat.
 
 ## How it works
 
@@ -9,7 +9,7 @@ Asked for by Tim on 25 December 2026: cliff sides and better terrain, because th
 - **Things are placed at height 0 as before.** Just before the picture is made `js/land-view.js` lifts every object by the land under it, and puts it back afterwards. New views need to do nothing, as long as their objects sit in the scene at their own x and z. Set `userData.grounded = true` on something that must not be lifted.
 - **What a shader places** (sparks, rings, danger zones, grass near the camera) adds `landLift(xz)` from `js/land-lift.js`.
 - **The ground, trees and props** are built at their height by `js/scenery.js`. `env.heightAt` leaves the hills out (water beds, knolls); `__ad.landAt` or `LANDV.at` gives the hill.
-- **The rock** is `js/scenery-cliffs.js`. What stone each kind of zone has is in `LOOK` (colours, how thick its beds are, how rough, how much grows over it). A plain wall inside the hill keeps a low sun from shining through at the foot.
+- **The rock** is `js/scenery-cliffs.js`. What stone each kind of zone has is in `LOOK` (colours, how thick its beds are, how rough, how much grows over it). A plain wall inside the hill keeps a low sun from shining through at the foot. Two things must stay true or holes show in it: two tiles build the very same points where they meet (`node tools/cliff-seams.mjs`), and the ground mesh takes its step behind the rock (`lip` in `js/scenery-ground.js`) but under the grass strip on the brow (`WIDE`).
 - **Camera and clicks:** `LANDV.open` keeps the camera out of the hill and `LANDV.hit` finds the ground under the pointer.
 - **Monsters** take the long way round a cliff, or give up and walk home. They do not notice you across one (`w.cliff`).
 - There is no falling damage, and no way to jump down a cliff.

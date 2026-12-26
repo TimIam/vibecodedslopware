@@ -23,6 +23,8 @@ export const LAND_MIGRATIONS = [
   { file: sql('20261225230000_aotd_cliffs.sql'), zones: ['furrowfield'], sent: true },
   { file: sql('20261226010000_aotd_cliffs_home_regions.sql'), zones: ['millbrook_downs', 'scarecrow_ridge', 'gillshade_glen', 'puffcap_thicket', 'mycelmere_bog', 'tinker_terraces', 'slagstep_pass', 'whistling_shafts',
     'tuskgrass_plains', 'truffle_barrows', 'thornback_mesa', 'dewdrop_isle', 'moonpetal_isle', 'tidewick_reef', 'middling_wood'], sent: true },
+  { file: sql('20261226020000_aotd_cliffs_far_regions.sql'), zones: ['foothill_lots', 'greying_fields', 'the_tollroad', 'haggler_flats', 'wilted_orchard', 'rimefrost_hollows', 'icebox_steppe', 'coldstore_peaks',
+    'dustmarket_ruins', 'markdown_mire', 'ashen_outlet', 'vanishing_quarter', 'grimstock_crater', 'the_endcap'], sent: true },
 ];
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
