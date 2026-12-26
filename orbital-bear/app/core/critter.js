@@ -1,6 +1,6 @@
 // Fizz's cousins: everything that makes him lively (eyes with real lids, a mouth that can take any shape,
 // ears on springs, arms that follow you, the whole wardrobe), for a head and a suit described in a `spec`.
-// models/biscuit, ember, puddle, chum and boggs are only specs. Units are the same as Fizz's: a head is about 1.2 wide.
+// models/biscuit, ember, puddle, chum, boggs and aggie are only specs. Units are the same as Fizz's: a head is about 1.2 wide.
 import * as THREE from 'three';
 import { clamp } from './state.js';
 import { studioLight } from './light.js';
@@ -22,20 +22,20 @@ export function fuzzy(color, more = {}) {
 export async function createCritter(canvas, spec) {
   nap = null; // textures belong to one renderer's life
   const { A, B, C, jowl = .16, bumps = [], eye: E, mouth: M } = spec;
-  // the front of the head: an egg, plus a muzzle or snout pushed out of it
-  const wide = (y) => A * (1 - jowl * y / B), front = (x, y) => {
-    const e = Math.sqrt(Math.max(0, 1 - (x / wide(y)) ** 2 - (y / B) ** 2)); let z = C * e;
+  // the front of the head: an egg, plus a muzzle or snout pushed out of it. flare(y): wider or narrower at a height, all the way round
+  const flare = spec.flare ?? (() => 1), wide = (y) => A * (1 - jowl * y / B) * flare(y), front = (x, y) => {
+    const e = Math.sqrt(Math.max(0, 1 - (x / wide(y)) ** 2 - (y / B) ** 2)); let z = C * e * flare(y);
     for (const b of bumps) z += b.h * Math.max(0, 1 - (x / b.rx) ** 2 - ((y - b.y) / b.ry) ** 2) ** (b.soft ?? .8) * Math.min(1, e * 1.7); return z; };
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
   renderer.setClearColor(0, 0); renderer.setPixelRatio(1);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, .1, 50), lights = studioLight(renderer, scene, { reach: 2 });
   const root = new THREE.Group(), head = new THREE.Group(); scene.add(root); root.add(head);
 
-  // skin is painted straight on in head units: x right, y up
+  // skin is painted straight on in head units: x right, y up (below spec.wrap, x goes round the head instead: .2 is a fifth of a turn / 1.4)
   const paint = picture(1024, 1024, (c) => { c.translate(512, 512); c.scale(1024 / SPAN, -1024 / SPAN); spec.paint(c, { soft(x, y, rx, ry, color, edge = .6) { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, color); g.addColorStop(edge, color); g.addColorStop(1, color.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); } }); });
   const skin = spec.furry ? fuzzy(0xffffff, { map: paint }) : mat(0xffffff, spec.gloss ?? .5, 0, { map: paint });
   const skull = new THREE.SphereGeometry(1, 144, 108), P = skull.attributes.position, UV = skull.attributes.uv;
-  for (let i = 0; i < P.count; i++) { const y = P.getY(i) * B, x = P.getX(i) * wide(y), z = P.getZ(i); P.setXYZ(i, x, y, z > 0 ? front(x, y) : z * C); UV.setXY(i, .5 + x / SPAN, .5 + y / SPAN); }
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i) * B, x = P.getX(i) * wide(y), z = P.getZ(i); P.setXYZ(i, x, y, z > 0 ? front(x, y) : z * C * flare(y)); UV.setXY(i, .5 + (y < spec.wrap ? Math.atan2(P.getX(i) / wide(y), P.getZ(i) / C) / TAU * .98 : x / SPAN), .5 + y / SPAN); }
   skull.computeVertexNormals(); // the sphere's own seam is at the side: share the normals there
   { const n = skull.attributes.normal, w = 145; for (let j = 0; j < 109; j++) { const a = j * w, b = a + w - 1, v = vec(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } }
   put(head, skull, skin);
@@ -131,7 +131,7 @@ export async function createCritter(canvas, spec) {
       const b = e.s < 0 ? p.blinkL : p.blinkR, dart = m.w.nervous * (Math.sin(p.t * 3.1) > 0 ? .8 : -.8);
       e.g.scale.setScalar((1 + m.eyes + m.odd * -e.s) * (1 + .05 * m.w.love * Math.sin(p.t * 9))); e.g.position.z = e.z + (m.eyes > 0 ? m.eyes * .25 : 0);
       e.eye.rotation.set(clamp(p.gazeY, -1, 1) * .35, clamp(p.gazeX + dart, -1, 1) * .45 - e.s * turn + e.s * (E.stray ?? 0), 0);
-      e.up.rotation.set(E0 - .25 * lift + (1.49 - E0 - .86) * b + .45 * scowl * (1 - b), 0, e.s * (.42 * scowl - .16 * p.frown) * (1 - b * .7)); e.low.rotation.x = .66 - .46 * b - .34 * p.smile * (1 - b);
+      e.up.rotation.set(E0 - .25 * lift + (1.49 - E0 - .86) * b + .45 * scowl * (1 - b), 0, e.s * ((E.tilt ?? 0) + .42 * scowl - .16 * p.frown) * (1 - b * .7)); e.low.rotation.x = (E.low ?? .66) - .46 * b - .34 * p.smile * (1 - b);
       if (e.brow) { e.brow.visible = !p.hat; const by = e.y + e.R + spec.brow.gap + .05 * lift - .055 * scowl - .012 * b, bx = e.s * (e.x - .03 * scowl); e.brow.position.set(bx, by, front(bx, by) + .012); e.brow.rotation.set(-.5, e.s * .4, e.s * (.10 + .42 * scowl - .38 * p.frown - .1 * mood)); }
     }
     hatted += ((p.hat || p.santa ? 1 : 0) - hatted) * k(14); tucked = Math.max(hatted * (spec.ears?.fold ?? 1), glass);
