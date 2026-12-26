@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as I from '../js/items.js';
 import * as N from '../js/net.js';
+import { isFarming, isFarmingRecipe } from './gen-farming.mjs';
 import { checkTrade, TRADE_MIGRATION } from './gen-trade-orders.mjs';
 
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
@@ -23,7 +24,7 @@ export async function checkTradeOrders({ ok, eq, PGlite }) {
   eq(N.RULES.tradeSecs, I.TRADE.secs, 'js/net.js RULES.tradeSecs is items.js TRADE.secs');
   ok(!/create function /.test(code) && !/create table aotd\.(?!trade_clock)/.test(code.replace(/create table if not exists/g, '')), 'trade orders: create or replace / if not exists only');
   ok(/alter table aotd\.trade_clock enable row level security/.test(code) && /revoke all on aotd\.trade_clock/.test(code), 'trade_clock has RLS and no grants');
-  const trade = I.RECIPES.filter(r => r.trade && !I.isCooking(r));   // cooking's: tools/backend-fishing.mjs
+  const trade = I.RECIPES.filter(r => r.trade && !I.isCooking(r) && !isFarmingRecipe(r));   // cooking's: tools/backend-fishing.mjs, the wool blanket: backend-farming.mjs
   eq(trade.length, I.PRIMARY.length * I.RECIPE_LEVELS.length, 'a Trade Order for every primary profession at every recipe level');
   ok(trade.every(r => I.tradeProfit(r) >= 1 && r.mats.every(m => I.MATERIALS[m.id].source === 'vendor')), 'every Trade Order is all vendor stock and pays at least 1g over it');
   ok(trade.every(r => N.vendorValue({ kind: 'material', def: r.output.id, qty: 1 }) === I.MATERIALS[r.output.id].fair), 'offline: a crate sells to a vendor at its full price');

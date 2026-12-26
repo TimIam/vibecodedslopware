@@ -58,6 +58,29 @@ export async function exercise(a,b,mark) {
   await a.page.keyboard.press('1');
   await Promise.all([hp(a,76,60),hp(b,60,76)]);
   mark('stealth','Garrote returned on the same key after the shared cooldown. Both see 76 vs 60 HP');
+  // Gathering gives a hidden player away at once, on every screen.
+  // The other two stealth versions, as openers: the poison keeps its user hidden, the punch does not.
+  await wait(a,()=>!window.__ad.G.pvp.active && !window.__ad.G.pvp.cooldown,null,40000);
+  await wait(b,()=>!window.__ad.G.pvp.active,null,20000);
+  await a.page.keyboard.press('2');
+  await wait(a,()=>window.__ad.G.pvp.hidden);
+  await invisible(b,a);
+  assert.deepEqual(await a.page.evaluate(()=>{ const G=window.__ad.G, r=G.gather(G.zone.nodes.find(n=>n.kind==='mushroom' && G.nodeReady(n)).id); return [r.ok,G.hero.stealthed]; }),[true,false]);
+  await wait(b,id=>window.__ad.G.others.some(o=>o.id===id && o.x!==null),a.id,3000);
+  assert.equal(await a.page.evaluate(()=>window.__ad.G.pvp.hidden),false);
+  mark('stealth','Picking a mushroom while hidden brought its picker back on the other player’s screen');
+  await wait(a,()=>!window.__ad.G.pvp.cooldown,null,40000);
+  await a.page.keyboard.press('2');
+  await wait(a,id => window.__ad.G.pvp.aim?.id===id && document.querySelector('#skillbar [data-skill="Sweet Dreams"]:not(.locked)'),b.id);
+  await a.page.keyboard.press('4');
+  await wait(b,()=>window.__ad.G.pvp.active && window.__ad.G.hero.hp===100 && document.querySelector('.duel-feed')?.textContent.includes('Something sweet'));
+  await wait(a,()=>window.__ad.G.pvp.hidden && document.querySelector('[data-pvp="sucker_punch"] b')?.textContent==='Sucker Punch');
+  await invisible(b,a);
+  await wait(a,()=>!document.querySelector('[data-pvp="basic"]').disabled);
+  await a.page.keyboard.press('5');      // the ward after a stun keeps Sucker Punch off a sleeper
+  await Promise.all([hp(a,100,87),hp(b,87,100)]);
+  await wait(a,()=>document.querySelector('[data-pvp="sucker_punch"] b').textContent==='Express Jab' && document.querySelector('[data-pvp="expired_goods"] b').textContent==='Expired Goods');
+  mark('stealth','Sweet Dreams opened the fight without revealing its user, Box Cutters then did. Both see 100 vs 87 HP and the open versions are back on their keys');
 }
 
 export async function removeTestCharacter(p, simulated) {

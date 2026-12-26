@@ -26,7 +26,9 @@
 //   FX.setFeel({ shake, hitstop })   strength multipliers for the settings window (1 = as tuned, 0 = off, up to 1.5);
 //                       also exported as setFeel() and reachable as window.__vfx.setFeel / window.__ad.fxFeel
 // window.__vfx is the same object (tests and the screenshot tool use manual / advance / stats).
+import { NODE_LOOK } from './wild.js';
 import * as THREE from 'three';
+import { dip, inWater, swimTall } from './swim-view.js';
 import { Pool, POOL_U, cR, cG, cB } from './vfx-pool.js';
 import { SP, DC, SP_COLS, SP_ROWS, DC_COLS, DC_ROWS, CELLS, DCELLS, paintSprites, paintDecals } from './vfx-atlas.js';
 import { ABILITY, BASIC, PET_TURRET, PET_MELEE, MON_MELEE, MON_RANGED, AURA, CC, COL, derive } from './vfx-styles.js';
@@ -87,12 +89,13 @@ const CSS = `
 .vfx-ft.level { font-size: 54px; color: #ffe27a; letter-spacing: 3px; -webkit-text-stroke: 7px #5a2c00; text-shadow: 0 3px 0 #5a2c00, 0 0 22px rgba(255,200,60,.9); }
 `;
 
-export function createVfx({ scene, camera, G, objOf, quality = null, amount = null }) {
+export function createVfx({ scene, camera, G, objOf, quality = null, amount = null, landAt = () => 0 }) {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const atlas = paintSprites();
-  const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3 });
-  const PS = new Pool({ cap: 3800, imm: 900, map: atlas, cols: SP_COLS, rows: SP_ROWS, cells: CELLS, order: 9, bias: 0.9, onLand: (x, z, i) => { if (PD.n < 230) spot(x, z, PS.s1[i] * 2.4, PS.r0[i], PS.g0[i], PS.b0[i]); } });
+  const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3, grid: 8 });
+  const PS = new Pool({ cap: 3800, imm: 900, map: atlas, cols: SP_COLS, rows: SP_ROWS, cells: CELLS, order: 9, bias: 0.9, grid: 3, onLand: (x, z, i) => { if (PD.n < 230) spot(x, z, PS.s1[i] * 2.4, PS.r0[i], PS.g0[i], PS.b0[i]); } });
   const RB = createRibbons({ order: 8 }), SD = createSolids({ map: atlas, scene }), ZN = createZones({ order: 7 });
+  { const flat = PD.immFlat; PD.immFlat = function (cell, x, y, z, a, b, c, d, e, f) { flat.call(this, cell, x, y < 0.1 ? y + dip(x, z) : y, z, a, b, c, d, e, f); }; }      // round somebody in the water a mark lies on it
   scene.add(PD.mesh, ZN.mesh, RB.mesh, PS.mesh);
   const hemi = scene.children.find(o => o.isHemisphereLight), sun = scene.children.find(o => o.isDirectionalLight);
   const lowGfx = () => { const q = quality ? quality() : null; return q === 'low' || q === 'soft' || (!q && sun && !sun.castShadow); };
@@ -125,7 +128,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     f.t += dt;
     const u = f.t / f.dur;
     if (u >= 1) { f.on = false; f.d.style.display = 'none'; return; }
-    _v.set(f.x, f.y, f.z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) _v.set(-9, -9, 0);      // behind the eye
+    _v.set(f.x, f.y + landAt(f.x, f.z), f.z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) _v.set(-9, -9, 0);      // behind the eye
     const e = 1 - (1 - u) * (1 - u);
     const sx = (_v.x + 1) * 0.5 * innerWidth + f.ox + f.vx * f.t, sy = (1 - _v.y) * 0.5 * innerHeight + f.oy - f.rise * e;
     const s = f.t < 0.07 ? 0.35 + (f.pop - 0.35) * (f.t / 0.07) : f.t < 0.24 ? f.pop + (f.hold - f.pop) * ((f.t - 0.07) / 0.17) : f.hold;
@@ -156,9 +159,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const recOf = id => recs.get(id);
   const mine = e => !!e && !!hero && (e === hero || (e.isPet && e.ownerId === hero.id));
   const humanoid = e => !e.model || /^(hero|customer|staff)_/.test(e.model);
-  const tall = e => { const R = recs.get(e.id); if (R && R.h > 0) return R.h; return e.grubb ? 4.2 : e.boss ? 3.6 : (humanoid(e) ? 1.85 : 1.1) * clamp(e.scale || 1, 0.5, 3); };
-  const chestY = e => tall(e) * 0.56;
-  const headY = e => tall(e) + 0.3;
+  const tall = e => { if (e.swimming) return swimTall(objOf(e.id), tall0(e)); return tall0(e); };
+  const tall0 = e => { const R = recs.get(e.id); if (R && R.h > 0) return R.h; return e.grubb ? 4.2 : e.boss ? 3.6 : (humanoid(e) ? 1.85 : 1.1) * clamp(e.scale || 1, 0.5, 3); };
+  const liftOf = e => objOf(e.id)?.userData.char?.lift || 0;       // in the middle of a jump: effects go up with the body
+  const chestY = e => tall(e) * 0.56 + liftOf(e);
+  const headY = e => tall(e) + 0.3 + liftOf(e);
   const bodyR = e => { const R = recs.get(e.id); if (R && R.r > 0) return R.r; return e.grubb ? 2.2 : e.boss ? 1.6 : (humanoid(e) ? 0.5 : 0.6) * clamp(e.scale || 1, 0.6, 3); };
   const nearHero = (x, z, r = 46) => { if (!hero) return false; const dx = x - hero.x, dz = z - hero.z; return dx * dx + dz * dz < r * r; };
   const findAb = (e, id) => { const a = e && e.abilities; if (a) for (let i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; };
@@ -181,7 +186,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
 
   // ---------------------------------------------------------------- primitives
   const spr = (cell, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, add) => PS.spawn(cell, x, y, z, vx, vy, vz, life, s0, s1, c0, c1, a, add);
-  const dec = (cell, x, z, life, d0, d1, c0, c1, a, add) => { const i = PD.spawn(cell, x, 0.06, z, 0, 0, 0, life, d0, d1, c0, c1, a, add); PD.mode[i] = 2; return i; };
+  const dec = (cell, x, z, life, d0, d1, c0, c1, a, add) => { const i = PD.spawn(cell, x, 0.06 + dip(x, z), z, 0, 0, 0, life, d0, d1, c0, c1, a, add); PD.mode[i] = 2; return i; };
   // a droplet's mark where it lands
   function spot(x, z, d, r, g, b) { const i = dec(Math.random() < 0.5 ? DC.splat : DC.splatB, x, z, rnd(1.6, 3), d * 0.5, d, 0, 0, 0.9, 0); PD.r0[i] = PD.r1[i] = r * 0.8; PD.g0[i] = PD.g1[i] = g * 0.8; PD.b0[i] = PD.b1[i] = b * 0.8; PD.rot[i] = rnd(TAU); PD.grow[i] = 9; PD.fin[i] = 0; PD.fout[i] = 0.4; }
   const stain = (cell, x, z, d, c, life = 3, rot = rnd(TAU), a = 0.95) => { const i = dec(cell, x, z, life, d * 0.45, d, c, c, a, 0); PD.rot[i] = rot; PD.grow[i] = 9; PD.fin[i] = 0; PD.fout[i] = 0.45; return i; };
@@ -204,6 +209,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   }
   // lumps of smoke or dust: lit by the scene, they swell, slow down and tear apart
   function puffs(x, y, z, n, c, size, life, spread = 0.6, up = 0.6, a = 0.9, delay = 0) {
+    if (c === COL.dust && inWater(x, z)) return;      // no dust off the water
     n = amt(n); const c1 = dim(c, 0.72);
     for (let k = 0; k < n; k++) {
       const an = rnd(TAU), d = rnd(spread), cs = Math.cos(an), sn = Math.sin(an);
@@ -647,9 +653,9 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     }
     if (ev.effect && (tgt?.cc?.[ev.kind] !== ev.effect || ev.effect.until <= world.t)) return;
     if (!tgt || !nearHero(tgt.x, tgt.z)) return;
-    const s = CC[ev.kind] || { c: 0xe9a0ff, label: String(ev.kind).toUpperCase() }, eff = tgt.cc && tgt.cc[ev.kind];
+    const eff = tgt.cc && tgt.cc[ev.kind], s = CC[eff?.sleep ? 'sleep' : ev.kind] || { c: 0xe9a0ff, label: String(ev.kind).toUpperCase() };
     if (rel === 1) num(`${s.label} ${ev.dur}s${ev.dr ? ` (DR ${['', '\u00bd', '\u00bc'][ev.dr] || ''})` : ''}`, 'cc', tgt.x, headY(tgt) + 0.45, tgt.z, 1.2, 40, 1.5, 1, '#' + s.c.toString(16).padStart(6, '0'));
-    ccBurst(tgt, ev.kind, eff ? originOf(tgt, ev.kind, eff) : '');
+    if (!eff?.sleep) ccBurst(tgt, ev.kind, eff ? originOf(tgt, ev.kind, eff) : '');
     if (tgt === hero) shake(0.2);
   }
   function onCCEnd(ev) {
@@ -700,12 +706,12 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   }
   function onUse(ev) {
     const src = ent(ev.id); if (!src) return;
-    const ab = findAb(src, ev.ability), st = styleOf(ev.ability, ab), tgt = ev.tgt != null ? ent(ev.tgt) : null; rel = relOf(src, tgt);
+    const look = ev.look || ev.ability, ab = findAb(src, ev.ability), st = styleOf(look, ab), tgt = ev.tgt != null ? ent(ev.tgt) : null; rel = relOf(src, tgt);
     if (!nearHero(src.x, src.z, 55)) { noteUse(ev.id, ev.t, ev.ability, 0); return; }
     const R = recs.get(src.id), sx = src.x, sz = src.z, sy = chestY(src), c = st.c, cls = !!(src.classId || src.cls);
     let delay = 0, dx = 0, dz = 0, dist = 0;
     if (tgt && tgt !== src) { dist = Math.hypot(tgt.x - sx, tgt.z - sz) || 1; dx = (tgt.x - sx) / dist; dz = (tgt.z - sz) / dist; }
-    const own = tgt && tgt !== src ? SK.useT[ev.ability] || (ab && ab.target !== 'enemy' ? SK.useS[ev.ability] : null) : SK.useS[ev.ability];
+    const own = tgt && tgt !== src ? SK.useT[look] || (ab && ab.target !== 'enemy' ? SK.useS[look] : null) : SK.useS[look];
     if (own) { delay = own(useCtx(src, tgt, ab, st)) || 0; if (st.shake && cls) shake(st.shake * 0.7, sx, sz); }
     else switch (st.k) {
       case 'slash': case 'stab': case 'claw': case 'blunt':
@@ -966,7 +972,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       if (d2 < 30 * 30) {
         const x = e.x, z = e.z;
         if (e.alive) {
-          const h = tall(e), hy = h + 0.3, cy = h * 0.56, br = bodyR(e), cc = e.cc, bk = clamp(0.85 + br * 0.25, 0.95, 1.7);
+          const h = tall(e), up = liftOf(e), hy = h + 0.3 + up, cy = h * 0.56 + up, br = bodyR(e), cc = e.cc, bk = clamp(0.85 + br * 0.25, 0.95, 1.7);
           slN = 0; tickK = (e === hero ? 1 : 0.7) * qk;
           if (cc) {
             if (visibleEffect(cc.stun)) {
@@ -974,7 +980,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
               RB.coil(x, z, hy + 0.1, hy + 0.1, br * 0.8 + 0.15, 1, 0.05, RS.energy, 0xffd040, 0xffffff, 0.7, 1, now * 5.5, 0);
               const p = 0.07 + 0.05 * Math.sin(now * 14); tr += p; tg += p * 0.85; tb += p * 0.2;
             }
-            if (visibleEffect(cc.mez)) {
+            if (visibleEffect(cc.mez) && cc.mez.sleep) {      // asleep (Sweet Dreams): no spirals, just Zs, one after the other
+              PD.immFlat(DC.disc, x, 0.06, z, br * 4, br * 4, 0, 0xb890ff, 0.5, 0.2);
+              for (let k = 0; k < 3; k++) { const q = (now * 0.45 + k / 3) % 1, a = Math.min(1, q * 5) * Math.min(1, (1 - q) * 3); PS.imm(SP.zzz, x + 0.15 + q * 0.55 + Math.sin(now * 2 + k * 2) * 0.06, hy + 0.1 + q * 1.1, z, (0.4 + q * 0.5) * bk, (0.4 + q * 0.5) * bk, 0.12 * Math.sin(now * 1.6 + k), 0xf2e8ff, a, 0); }
+              tr += 0.05; tg += 0.03; tb += 0.12;
+            } else if (visibleEffect(cc.mez)) {
               PS.imm(SP.spiral, x, hy + 0.45, z, 1.15 * bk, 1.15 * bk, -now * 4.5, 0xff8ae8, 1, 0); slN += 0;
               PD.immFlat(DC.spiral, x, 0.06, z, br * 4, br * 4, now * 1.6, 0xe070ff, 0.75, 0.25);
               if (Math.random() < dt * 1.6) { const i = spr(SP.zzz, x + 0.3, hy + 0.7, z, 0.25, 0.7, 0, 1.2, 0.25, 0.62, 0xffffff, 0xf0a0ff, 1, 0); PS.fin[i] = 0.2; PS.fol[i] = e.id; }
@@ -1139,8 +1149,8 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
         if (!N) { N = { ready: G.nodeReady(o) }; nodeRec.set(o, N); }
         else if (check) { const r = G.nodeReady(o); if (N.ready && !r && d2 < 25) gatherFx(o); N.ready = r; }
         if (!N.ready) continue;
-        const herb = o.kind === 'herb', mush = o.kind === 'mushroom' && MUSH[o.tier - 1]; PD.immFlat(DC.ring, o.x, 0.055, o.z, mush ? 2.3 : 1.7, mush ? 2.3 : 1.7, now * 0.3, mush || (herb ? 0x9cff7a : 0xc8e4ff), 0.42 + 0.14 * Math.sin(now * 2.2 + o.x), 0.3);
-        for (let k = 0; k < 2; k++) glint(o.x, 0.35, 1.2, o.z, 1.1, mush || (herb ? 0xe4ffb0 : 0xe8f6ff), 0.62, k, 0.85);
+        const K = NODE_LOOK[o.kind] || NODE_LOOK.ore, mush = o.kind === 'mushroom' && MUSH[o.tier - 1]; PD.immFlat(DC.ring, o.x, 0.055, o.z, K.wide, K.wide, now * 0.3, mush || K.ring, 0.42 + 0.14 * Math.sin(now * 2.2 + o.x), 0.3);
+        for (let k = 0; k < 2; k++) glint(o.x, 0.35, 1.2, o.z, 1.1, mush || K.glint, 0.62, k, 0.85);
       }
     }
     // skinnable corpses glint too
@@ -1179,12 +1189,13 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     const mv = G.moveTo;
     if (mv !== lastMove) { lastMove = mv; if (mv && !mv.follow && !G.pending && worldAge > 0.2) { const i = ringG(mv.x, mv.z, 1.7, 0.4, 0xc8ffa8, 0.32, 0.95, DC.ring); PD.grow[i] = 1; const j = dec(DC.arrows, mv.x, mv.z, 0.32, 2.2, 0.9, 0xc8ffa8, 0xc8ffa8, 0.9, 0.15); PD.grow[j] = 1; } }
     // running dust under the hero
-    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
+    if (hero.alive && hero.moving && !hero.stealthed && !G.haz?.under && !G.hop?.air && !(hero.wet > 0)) { stepT -= dt; if (stepT <= 0) { stepT = 0.2; const i = spr(SP.smokeB, hero.x + rs(0.15), 0.12, hero.z + rs(0.15), rs(0.3), 0.5, rs(0.3), 0.5, 0.25, 0.7, COL.dust, dim(COL.dust, 0.75), 0.5, 0); PS.rot[i] = rnd(TAU); PS.fin[i] = 0.1; } }
   }
   const HZN = new WeakMap();
   const MUSH = [0xffd8a0, 0xc8a0ff, 0x90ffc0, 0xff9a50, 0x90dcff];     // a mushroom patch glints by its tier
   function gatherFx(o) {
-    const mush = o.kind === 'mushroom' && MUSH[o.tier - 1], herb = o.kind === 'herb', c = mush || (herb ? 0x9cff7a : 0xc8e4ff); rel = 1;
+    const mush = o.kind === 'mushroom' && MUSH[o.tier - 1], herb = o.kind === 'herb' || o.kind === 'crop' || o.kind === 'fruit', c = mush || (NODE_LOOK[o.kind] || NODE_LOOK.ore).ring; rel = 1;
+    if (o.kind === 'tree') { flutter(o.x, 2.6, o.z, 16, SP.leaf, 0x8ab058, 4.2, 0.3, 1.8); puffs(o.x, 0.3, o.z, 5, 0xb09a78, 1.6, 0.6); return; }      // (the blows and the fall: G.fx 'chop' and 'fell')
     if (mush) { chunks(o.x, 0.3, o.z, 5, 0x6a4a30, 3, 0.1); puffs(o.x, 0.35, o.z, 7, c, 1.3, 0.6); }      // a breath of spores, not splinters of rock
     else if (herb) { flutter(o.x, 0.6, o.z, 12, SP.leaf, 0x8ee060, 3.4, 0.28, 1.4); chunks(o.x, 0.3, o.z, 5, 0x6a4a30, 3, 0.1); puffs(o.x, 0.2, o.z, 3, 0x9a8a60, 1, 0.5); }
     else { for (let k = 0; k < 9; k++) SD.throw(k % 3 ? 'chunk' : 'shard', SP.white, o.x, 0.7, o.z, rs(4), rnd(3, 6), rs(4), k % 3 ? 0.2 : 0.4, k % 3 ? 0x8a90a0 : 0xbfe4ff, rnd(1.2, 1.8)); sparks(o.x, 0.6, o.z, 10, 0xffffff, 0xffd070, 7, 0.1, 0.4); puffs(o.x, 0.3, o.z, 4, 0xb8b2a6, 1.2, 0.6, 0.5, 0.5, 0.9); }
@@ -1210,8 +1221,13 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const api = {
     manual: false, pools: { PS, PD, RB, SD, ZN },
     advance(s) { queued += s; },
-    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
+    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y + landAt(x, z), z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },
+    // somebody came down from a jump at (x, z): a low ring of dust off the soles, or drops where it is wet
+    landed(x, z, wet = false, k = 1) {
+      if (wet) { splash(x, 0.12, z, 0.9 * k, 0xdff2ff, 0.3); spray(x, 0.1, z, 0, 0, Math.round(6 * k), 0xdff2ff, 2.4, 0.08); return; }
+      const n = amt(7 * k); for (let i = 0; i < n; i++) { const a = rnd(TAU), c = Math.cos(a), s = Math.sin(a), j = spr(i & 1 ? SP.smoke : SP.smokeB, x + c * 0.22, 0.1, z + s * 0.22, c * rnd(1.1, 2), rnd(0.15, 0.45), s * rnd(1.1, 2), rnd(0.35, 0.55), 0.2, rnd(0.5, 0.75), COL.dust, dim(COL.dust, 0.75), 0.5 * k, 0); PS.rot[j] = rnd(TAU); PS.drag[j] = 4; PS.fin[j] = 0.05; PS.fout[j] = 0.7; }
+    },
     // true while the simulation should hold for a hit (the renderer and the effects keep running)
     hitstop(dt) { return feel.hold(dt); },
     // strength multipliers for the settings window: 1 = as tuned, 0 = off, up to 1.5

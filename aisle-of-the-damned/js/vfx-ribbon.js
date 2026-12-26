@@ -6,16 +6,17 @@
 //   R.coil(...)     immediate: a band wound round a body            R.trail(...)  immediate: through a list of points
 import * as THREE from 'three';
 import { cR, cG, cB, POOL_U } from './vfx-pool.js';
+import { LAND_U, LAND_GLSL } from './land-lift.js';
 
 export const RS = { smear: 0, rope: 1, velvet: 2, receipt: 3, tape: 4, caution: 5, ink: 6, energy: 7, stave: 8, smoke: 9, goo: 10, print: 11, chain: 12, cut: 13, steel: 14 };
-const VERT = /* glsl */`
+const VERT = /* glsl */`${LAND_GLSL}
 attribute vec4 aUv;   // along 0..1, across -1..1, metres along, style
 attribute vec4 aCol;  // colour, opacity
 attribute vec4 aCol2; // second colour, fade
 attribute vec4 aP;    // additive, half width, seed, lit
 uniform float uBias;
 varying vec4 vUv4; varying vec4 vCol; varying vec4 vCol2; varying vec4 vP;
-void main() { vUv4 = aUv; vCol = aCol; vCol2 = aCol2; vP = aP; vec4 mv = viewMatrix * vec4(position, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z += uBias; else if (mv.z < -0.01) mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; gl_Position = projectionMatrix * mv; }`;
+void main() { vUv4 = aUv; vCol = aCol; vCol2 = aCol2; vP = aP; vec4 mv = viewMatrix * vec4(position.x, position.y + landLift(position.xz), position.z, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z += uBias; else if (mv.z < -0.01) mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; gl_Position = projectionMatrix * mv; }`;
 const FRAG = /* glsl */`
 uniform sampler2D uNoise; uniform vec3 uLight; uniform float uAdd;
 varying vec4 vUv4; varying vec4 vCol; varying vec4 vCol2; varying vec4 vP;
@@ -85,7 +86,7 @@ export function createRibbons({ order = 8 } = {}) {
   const geo = new THREE.BufferGeometry(), at = (n, name) => { const a = new THREE.BufferAttribute(new Float32Array(MAXV * n), n); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
   const A = [at(3, 'position'), at(4, 'aUv'), at(4, 'aCol'), at(4, 'aCol2'), at(4, 'aP')], [P, UV, C, C2, Q] = A.map(a => a.array);
   const idx = new THREE.BufferAttribute(new Uint16Array(MAXV * 3), 1); idx.setUsage(THREE.DynamicDrawUsage); geo.setIndex(idx);
-  const mat = new THREE.ShaderMaterial({ uniforms: { uBias: { value: 0.9 }, ...POOL_U }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  const mat = new THREE.ShaderMaterial({ uniforms: { uBias: { value: 0.9 }, ...POOL_U, ...LAND_U }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, toneMapped: false, fog: false });
   const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.name = 'vfx-ribbons'; mesh.raycast = () => {}; geo.setDrawRange(0, 0);
   const pool = []; for (let i = 0; i < CAP; i++) pool.push({ on: false });

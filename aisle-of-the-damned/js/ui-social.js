@@ -18,7 +18,7 @@ const held = new Set();                 // invites that wait as a card because t
 const S = () => ctx.S, G = () => ctx.G;
 const cls = id => G().classes[id]?.name || id || '';
 const crest = c => `<td class="ic"><div class="itag sm has">${classCrest(c)}</div></td>`;
-const where = p => (p.zone && !['shop', 'visit', 'loft', 'dungeon', 'duel'].includes(p.zone) ? ctx.zoneName(p.zone) : p.zone ? 'Indoors' : '');
+const where = p => (p.zone && !['shop', 'visit', 'loft', 'yard', 'dungeon', 'duel'].includes(p.zone) ? ctx.zoneName(p.zone) : p.zone === 'yard' ? 'In their yard' : p.zone ? 'Indoors' : '');
 // a name you can click, with the player behind it
 const who = (p, extra = '') => `<button type="button" class="pname" data-who="${esc(p.id)}">${esc(p.name)}</button>${extra}`;
 const mineRow = p => `<b class="pname me">${esc(p.name)}</b>`;
@@ -176,6 +176,7 @@ export function menu(p, at) {
     add(friend ? 'Remove friend' : 'Add friend', run(() => s.contact(p.name, friend ? null : 'friend')));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
   }
+  if (ctx.follow?.near(p.id)) add(ctx.follow.id === p.id ? 'Stop following' : 'Follow', () => ctx.follow.toggle(p));
   add('Open the social window', () => show());
   menuEl._do = items.map(i => i[1]);
   menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');

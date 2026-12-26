@@ -10,10 +10,12 @@ import * as D from './data.js';
 import * as Shop from './shop.js';
 import { rng, hashStr } from './rng.js';
 import { LOFT } from './home.js';
+import { doorOf } from './yard.js';                             // where the door to the yard is
 import { buildShell, deptSigns, styleOf, SCHEMES, WALL_H, canvasTex, texRug, texBlob, texSoftRect, texGlow, texFeet, texSign, decal, prop, tick } from './shop-room.js';   // the room itself: walls, windows, decor, street
 import { Batch, Tags } from './shop-batch.js';                 // shelves, stock and price tags, drawn together
 import { dressAll } from './shop-labels.js';                   // preload + the printed labels
 import { buildCatch } from './fish-models.js';
+import { buildGood, hasGood } from './farm-goods.js';
 import { buildDish } from './dish-models.js';
 import { castersOf } from './cull.js';
 import { holding } from './warm.js';
@@ -28,7 +30,7 @@ const BG = '#0c0a11';
 const GEN = { dry: ['good_gen_box', 'good_gen_sack', 'good_gen_can', 'good_gen_jar'], chilled: ['good_gen_bottle', 'good_gen_carton', 'good_gen_jar'], produce: ['good_gen_crate'] };
 const MAT_LOOK = [[/^myco_|mushroom/, 'shroom'], [/pine|wood$|bark$|_oak/, 'wood'], [/_ore$|coil|rebar|scrap$(?<!linen_scrap|burlap_scrap|velvet_scrap)/, 'ore'], [/ingot|_bar$/, 'bar'], [/quartz|amber|opal|garnet|sapphire|crystal|enamel/, 'gem'], [/hide|sinew|membrane/, 'hide'], [/_scrap|silk|weave|thread/, 'cloth'],
   [/thyme|sage|bloom|leaf|mint/, 'herb'], [/dust|essence|powder|salt|flux/, 'dust'], [/oil|varnish|vial|gel/, 'bottle'], [/stock$|^trade_/, 'crate'], [/flour/, 'sack']];
-const GOOD_TINT = [[/honey|cider|oil|nectar|amber/, '#f0a418'], [/thyme|sage|bark|gill/, '#7fb04c'], [/pine|wood|oak/, '#c08850'], [/copper|garnet|ember|phoenix|cinder/, '#e8602c'], [/tin|iron|silver|quartz|enamel|bone/, '#c8d0dc'], [/frost|sapphire|snow|mint/, '#78c4f0'], [/grave|velvet|puff|indigo/, '#9a6ad0'], [/salt/, '#5fa0e0'], [/flour|linen|sinew|burlap/, '#e8cf8a'], [/moon|silk|gossamer|glimmer/, '#d0a8f4'], [/slime/, '#8ad84a'], [/spore/, '#b06ad8'], [/ecto/, '#58e0c8'], [/pepper/, '#e03a20'], [/truffle|button|morel|bracket/, '#a8703c'], [/chanterelle/, '#f0a030']];
+const GOOD_TINT = [[/^boneash_wood$/, '#ddd2bc'], [/^ember_oak$/, '#9a3414'], [/^lanternwood$/, '#f0c040'], [/honey|cider|oil|nectar|amber/, '#f0a418'], [/thyme|sage|bark|gill/, '#7fb04c'], [/pine|wood|oak/, '#c08850'], [/copper|garnet|ember|phoenix|cinder/, '#e8602c'], [/tin|iron|silver|quartz|enamel|bone/, '#c8d0dc'], [/frost|sapphire|snow|mint/, '#78c4f0'], [/grave|velvet|puff|indigo/, '#9a6ad0'], [/salt/, '#5fa0e0'], [/flour|linen|sinew|burlap/, '#e8cf8a'], [/moon|silk|gossamer|glimmer/, '#d0a8f4'], [/slime/, '#8ad84a'], [/spore/, '#b06ad8'], [/ecto/, '#58e0c8'], [/pepper/, '#e03a20'], [/truffle|button|morel|bracket/, '#a8703c'], [/chanterelle/, '#f0a030']];
 const ARMOR_TINT = { cloth: '#8468c8', leather: '#a06c38', mail: '#8ea2bc', plate: '#d6dce6' };
 const ROOM_MODELS = ['shop_wainscot', 'shop_crown', 'shop_post_hearthfolk', 'shop_window', 'shop_cabinet', 'shop_wallshelf', 'shop_barrel', 'shop_sacks', 'shop_crates', 'shop_baskets', 'shop_plant', 'shop_gumball', 'shop_clock', 'shop_menu', 'shop_poster_a', 'shop_poster_b', 'shop_poster_c', 'shop_poster_d', 'shop_pendant', 'shop_cauldron', 'shop_streetlamp', 'shop_planter', 'shop_sandwich', 'shop_corral', 'fix_cart', 'fix_door'];
 
@@ -106,9 +108,11 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   }
   const rim = new THREE.DirectionalLight(day > 0.5 ? 0xd4e0ff : 0x8fa6ff, 1.2 + 0.7 * day); rim.position.set((x0 + x1) / 2 + 9, 7, (z0 + z1) / 2 - 6); rim.target.position.copy(key.target.position); root.add(rim, rim.target);
 
-  // ---- the room and the street (js/shop-room.js)
+  // ---- the room and the street (js/shop-room.js), and the way out to the yard (js/yard.js)
+  const back = mine ? doorOf(shop, loft) : null;
   const [dx] = shopToWorld(shop.door + 0.5, 0), stall = shop.w * shop.d < 200;
-  const { hot } = buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, loft, weather: wx, day });
+  const { hot } = buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, loft, weather: wx, day, back });
+  if (back) yardDoor(root, back, { xW, zN, x0, z0 }, day);
 
   // ---- door, sign, the street (the loft upstairs has none: buildLoft puts the stairs there)
   if (!loft) {
@@ -172,6 +176,15 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   return root;
 }
 
+// The back door, on the wall between the bays: the staff door's own model, with a sign and the light of the yard under it.
+function yardDoor(root, back, { xW, zN, x0, z0 }, day) {
+  const g = new THREE.Group(), n = back.wall === 'n'; g.position.set(n ? x0 + back.at : xW, 0, n ? zN : z0 + back.at); g.rotation.y = n ? 0 : Math.PI / 2; root.add(g);
+  prop(g, 'shop_staffdoor', 0, 0, 0.02); dressAll(['shop_staffdoor']);
+  const t = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.32), new THREE.MeshBasicMaterial({ map: texSign(['THE YARD'], { w: 256, h: 84, bg: '#2f4a24', fg: '#f0ecc4' }) })); t.position.set(0, 2.5, 0.1); g.add(t);
+  decal(root, texRug({ rug: '#5a7a3c', rug2: '#d9c27a' }), 1.1, 0.7, ...(n ? [x0 + back.at, zN + 0.95] : [xW + 0.95, z0 + back.at]), 0.013, { order: 2 });
+  decal(root, texGlow(), 2.2, 2.2, ...(n ? [x0 + back.at, zN + 0.7] : [xW + 0.7, z0 + back.at]), 0.014, { color: day > 0.5 ? 0xffefc0 : 0x8fa6e0, opacity: 0.2, add: true });
+}
+
 // ---------------------------------------------------------------- the loft upstairs in a studio flat (js/home.js)
 // The shop room's walls, floor and lamps on the loft's small floor (no door or street: the stairs come up at the front),
 // with a bed against the back wall, a desk and the bank chest. 
@@ -184,7 +197,7 @@ export function buildLoft({ scene, zone, hemi, sun, renderer, room, owner, race,
   const [cx, cz] = at(LOFT.chest[0] + 0.5, LOFT.chest[1] + 0.5);
   prop(root, 'shop_bank_chest', cx, 0, cz - 0.05, 0, 1.05); dressAll(['shop_bank_chest']);
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.34), new THREE.MeshBasicMaterial({ map: texSign(['BANK', 'CHEST'], { w: 256, h: 78, bg: '#3a2416', fg: '#f4dc98' }) }));
-  const [, zN] = at(0, 0); tag.position.set(cx, 1.42, zN - STRIP + 0.1); root.add(tag);
+  const [, zN] = at(0, 0); tag.scale.setScalar(0.86); tag.position.set(cx + 0.2, 1.42, zN - STRIP + 0.1); root.add(tag);
   const [dx, dz] = at(LOFT.desk[0] + 0.5, LOFT.desk[1] + 0.5);
   prop(root, 'shop_desk', dx, 0, dz - 0.1, 0);
   const [px, pz] = at(LOFT.plant[0] + 0.5, LOFT.plant[1] + 0.5); prop(root, 'shop_plant', px, 0, pz, 0, 0.9);
@@ -196,10 +209,10 @@ export function buildLoft({ scene, zone, hemi, sun, renderer, room, owner, race,
 
 // ---------------------------------------------------------------- what stands on a slot
 const sceneCache = new Map();     // model name -> loaded scene (so stock can be cloned in the same frame)
-const isFood = name => name.startsWith('fish_') || name.startsWith('dish_');
-// a catch or a cooked dish: the models the fishing game shows (js/fish-models.js, js/dish-models.js), laid down at shelf size
+const isFood = name => name.startsWith('fish_') || name.startsWith('dish_') || hasGood(name);
+// a catch, a cooked dish or something off the farm: the models of js/fish-models.js, js/dish-models.js and js/farm-goods.js, laid down at shelf size
 function foodScene(id) {
-  const o = id.startsWith('dish_') ? buildDish(id) : buildCatch(id), g = new THREE.Group(), box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()), k = 0.34 / Math.max(size.x, size.z, size.y * 1.3, 0.01), c = box.getCenter(new THREE.Vector3());
+  const o = hasGood(id) ? buildGood(id) : id.startsWith('dish_') ? buildDish(id) : buildCatch(id), g = new THREE.Group(), box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()), k = 0.34 / Math.max(size.x, size.z, size.y * 1.3, 0.01), c = box.getCenter(new THREE.Vector3());
   o.position.set(-c.x * k, -box.min.y * k, -c.z * k); o.scale.setScalar(k); g.add(o); g.traverse(m => { if (m.isMesh) { keep(m.geometry); m.castShadow = true; } });
   return g;
 }

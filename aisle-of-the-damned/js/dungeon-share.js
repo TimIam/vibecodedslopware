@@ -44,7 +44,7 @@ export const crowdHp = (n, boss) => 1 + (boss ? SHARE.hpBoss : SHARE.hpTrash) * 
 const HELP = { id: 'help_up', name: 'Help up', unlock: 1, type: 'utility', target: 'deadAlly', range: SHARE.help.range, cast: SHARE.help.cast, cooldown: 0, cost: 0, spell: false, steady: true, resurrect: { hpPct: SHARE.help.hp } };
 const KINDS = CC_RULES.kinds;
 const FL = { alive: 1, evading: 2, fled: 4, enraged: 8, summoned: 16, hard: 32, stealth: 64, split: 128, add: 256, fight: 512 };
-const MODS = { damageDealt: [0.2, 6], damageTaken: [0, 3], speed: [0.2, 2], healTaken: [0, 2.5], attackSpeed: [0.3, 2.5], damageVsOthers: [0.2, 1.5], armorMult: [0.1, 2.5], dodge: [0, 1], guard: [0, 1], redirectToPet: [0, 0.9], hpRegen: [-50, 120], resRegen: [-50, 60] };
+const MODS = { detect: [0.2, 1], damageDealt: [0.2, 6], damageTaken: [0, 3], speed: [0.2, 2], healTaken: [0, 2.5], attackSpeed: [0.3, 2.5], damageVsOthers: [0.2, 1.5], armorMult: [0.1, 2.5], dodge: [0, 1], guard: [0, 1], redirectToPet: [0, 0.9], hpRegen: [-50, 120], resRegen: [-50, 60] };
 const cm = v => Math.round(v * 100), r1 = v => Math.round(v * 10) / 10;
 
 export function createShare(G, { say = () => { }, now = () => (globalThis.performance?.now() ?? Date.now()), plug = null, direct = undefined, timers = typeof document !== 'undefined' } = {}) {
@@ -809,7 +809,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
 
   // ---------------------------------------------------------------- what is seen and heard: the fx of whatever we own, played again by the others
   const FX = {
-    dmg: ['amount', 'crit', 'ability', 'direct', 'pre'], heal: ['amount'], cc: ['kind', 'dur', 'dr'], text: ['text'], cast: ['ability'], use: ['ability', 'flight'], summon: [], resurrect: [], ccEnd: ['kind', 'why'],
+    dmg: ['amount', 'crit', 'ability', 'direct', 'pre'], heal: ['amount'], cc: ['kind', 'dur', 'dr'], text: ['text'], cast: ['ability'], use: ['ability', 'flight', 'look'], summon: [], resurrect: [], ccEnd: ['kind', 'why'],
     proc: ['power', 'ability', 'aura'], rope: ['x1', 'z1', 'x2', 'z2', 'dur'], arc: ['arc', 'range', 'x', 'z', 'face', 'fire', 'halfAngle', 'windup'], flask: ['x', 'z', 'r', 'item'], consumable: ['item', 'effect', 'name'],
   };
   const TYPES = Object.keys(FX);
@@ -835,7 +835,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       if (type === 'dmg') { e.lastCombatAt = w.t; if (src) src.lastCombatAt = w.t; if (src && !src.puppet && src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + ev.amount * COMBAT.rageFromDealt); }
       if (src?.puppet && ev.direct) { src.swing = Math.max(src.swing || 0, 0.3); }
     }
-    if (type === 'use') { e.swing = Math.max(e.swing || 0, 0.35); if (ev.flight) ev.flight = Math.min(5, ev.flight); }
+    if (type === 'use') { e.swing = Math.max(e.swing || 0, 0.35); if (ev.flight) ev.flight = Math.min(5, ev.flight); if (!ev.look) delete ev.look; }
     if (type === 'rope') { ev.id = w.nextId++; ev.src = e.id; const dur = num(ev.dur, 0, 8, 0); if (Math.hypot(ev.x1 - ev.x2, ev.z1 - ev.z2) < 14) w.barriers.push({ id: ev.id, src: e.id, team: e.team, x1: ev.x1, y1: ev.z1, x2: ev.x2, y2: ev.z2, until: w.t + dur, taunt: 4, snare: { kind: 'snare', duration: 2, slow: 0.4 }, taunted: false, snared: {} }); }
     if (type === 'arc') { ev.range = num(ev.range, 0, 30, 6); if (!ev.halfAngle) delete ev.halfAngle; if (!ev.windup) delete ev.windup; e.swing = Math.max(e.swing || 0, 0.4); }
     if (type === 'summon') return;                              // it turns up by itself with the next profile

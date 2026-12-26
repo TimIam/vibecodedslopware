@@ -1,9 +1,11 @@
 // The whole structure as one list of straight members. The 3D scene and the four drawings are both made from it.
 // Published: 227 m span, 45 m rise, 35 m clearance. Measured off map data: 54 m between bridge centrelines.
+// Shapes depend on the day: has(id) is true once that finding is known. For a change to an existing shape use since("2026-12-30").
 // Panel count, rib lean and approach pier spacing are read off satellite images. Section sizes are estimates.
+import { has, since } from "./data.js";
 const L = 227, X0 = -L / 2, BASE = 35, RISE = 45, N = 19, P = L / N;
 export const DIM = { L, X0, BASE, RISE, ROAD: -54, SEABED: -8.5 };
-export const CUT = 17;            // missing length of the southwest rib at the Kerch end
+const GAP = 17;                   // missing length of the southwest rib at the Kerch end
 
 let seed = 7;
 export const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -13,25 +15,29 @@ const node = (i) => X0 + P * i;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const add = (a, x, y, z) => [a[0] + x, a[1] + y, a[2] + z];
 
-const out = [], torn = [], built = [];
+let out = [], torn = [], built = [];
+export let MEMBERS = out, TORN = torn, ASBUILT = built;
 // g: rail, road, wreck, work, sea. o: { f: finding, tone, soot 0..1, ghost, no: hide in drawings }
-const m = (g, a, b, w, h, o = {}) => out.push({ g, a, b, w, h, tone: "steel", ...o });
+const m = (g, a, b, w, h, o = {}) => out.push({ g, a, b, w, h, tone: "steel", ...o, f: o.f && has(o.f) ? o.f : 0 });
 const was = (a, b, w, h, g = "rail") => built.push({ g, a, b, w, h });
 const box = (g, x0, x1, y0, y1, z0, z1, o) => m(g, [x0, (y0 + y1) / 2, (z0 + z1) / 2], [x1, (y0 + y1) / 2, (z0 + z1) / 2], z1 - z0, y1 - y0, o);
 const tear = (at, dir, w, h, f) => torn.push({ at, dir, w, h, f });
-const sootAt = (x) => Math.max(0, 1 - Math.abs(x + 106) / 24) * 0.85 + Math.max(0, 1 - Math.abs(x - 98) / 14) * 0.35;
+const sootAt = (x) => Math.max(0, 1 - Math.abs(x + 106) / 24) * (has(6) ? 0.85 : has(8) ? 0.4 : 0) + Math.max(0, 1 - Math.abs(x - 98) / 14) * (has(11) ? 0.35 : 0);
 
+export function build() {
+seed = 7; MEMBERS = out = []; TORN = torn = []; ASBUILT = built = [];
+const CUT = has(1) ? GAP : 0;
 // ---------- rail arch ----------
 for (const s of [1, -1]) {
   const xs = []; for (let i = 0; i <= N * 2; i++) xs.push(X0 + P * i / 2);
-  if (s > 0) { xs.push(X0 + CUT); xs.sort((a, b) => a - b); }
+  if (s > 0 && CUT) { xs.push(X0 + CUT); xs.sort((a, b) => a - b); }
   for (let i = 1; i < xs.length; i++) {
     const a = rib(xs[i - 1], s), b = rib(xs[i], s), mid = (xs[i - 1] + xs[i]) / 2;
     if (b[0] - a[0] < 0.01) continue;
     if (s > 0 && mid < X0 + CUT) { was(a, b, 2, 2.9); continue; }
     m("rail", a, b, 2, 2.9, { soot: sootAt(mid), role: "rib", f: mid < -70 ? 6 : 0, soft: 1 });
     // inspection walkway along the top of each rib
-    if (mid < -88 && mid > -101 && s < 0) {
+    if (mid < -88 && mid > -101 && s < 0 && has(7)) {
       m("rail", add(a, 0, 1.9 - rnd(), -0.9 - rnd()), add(b, -1, 1.2 - rnd() * 1.5, -1.6 - rnd()), 0.1, 0.1, { f: 7, no: 1 });
       continue;
     }
@@ -41,18 +47,18 @@ for (const s of [1, -1]) {
     }
   }
 }
-m("rail", [-95, 51.5, -9.3], [-93, 51.1, -12.2], 2.4, 0.15, { f: 7, soot: 0.7 });
-m("rail", [-96, 51.6, -12.2], [-92.4, 50.2, -12.6], 0.12, 0.12, { f: 7, soot: 0.7 });
-tear(rib(X0 + CUT, 1), [-1, -0.7, 0], 2, 2.9, 1);
+if (has(7)) m("rail", [-95, 51.5, -9.3], [-93, 51.1, -12.2], 2.4, 0.15, { f: 7, soot: 0.7 });
+if (has(7)) m("rail", [-96, 51.6, -12.2], [-92.4, 50.2, -12.6], 0.12, 0.12, { f: 7, soot: 0.7 });
+if (CUT) tear(rib(X0 + CUT, 1), [-1, -0.7, 0], 2, 2.9, 1);
 
 // struts between the ribs
 for (let i = 1; i < N; i++) {
   const x = node(i), a = rib(x, 1), b = rib(x, -1), big = i === 9 || i === 10 ? 1.3 : 1.05;
-  if (i === 1) { // Kerch portal, lower strut: only the northeast stub is left, the other rib is gone here
+  if (i === 1 && has(5)) { // Kerch portal, lower strut: only the northeast stub is left, the other rib is gone here
     was(a, b, 1.5, 1.5);
     const e = mix(b, a, 0.3); e[1] -= 0.5;
     m("rail", b, e, 1.5, 1.5, { f: 5, soot: 1 }); tear(e, [0.1, -0.3, 1], 1.5, 1.5, 5);
-  } else if (i === 11 || i === N - 1) {
+  } else if ((i === 11 && has(9)) || (i === N - 1 && has(11))) {
     const f = i === 11 ? 9 : 11, c = mix(a, b, 0.32), d = mix(b, a, 0.3); c[1] -= 1.1; d[1] -= 0.7;
     was(a, b, big, big);
     m("rail", a, c, 1.3, 1.3, { f, soot: 0.7 }); tear(c, [0.1, -0.5, -1], 1.3, 1.3, f);
@@ -61,18 +67,18 @@ for (let i = 1; i < N; i++) {
 }
 // X-bracing in the first bay at each end
 const K1 = rib(node(1), 1), K1n = rib(node(1), -1), K2 = rib(node(2), 1), K2n = rib(node(2), -1);
-was(K1, K2n, 0.7, 0.7); was(K1n, K2, 0.7, 0.7);
-{ const j = mix(K2, K1n, 0.4); j[1] -= 1.6; m("rail", K2, j, 0.7, 0.7, { f: 5, soot: 1 }); tear(j, [-0.6, -0.8, -0.4], 0.7, 0.7, 5);
+if (!has(5)) { m("rail", K1, K2n, 0.7, 0.7, { soot: sootAt(-100) }); m("rail", K1n, K2, 0.7, 0.7, { soot: sootAt(-100) }); }
+else { was(K1, K2n, 0.7, 0.7); was(K1n, K2, 0.7, 0.7); const j = mix(K2, K1n, 0.4); j[1] -= 1.6; m("rail", K2, j, 0.7, 0.7, { f: 5, soot: 1 }); tear(j, [-0.6, -0.8, -0.4], 0.7, 0.7, 5);
   const q = mix(K2n, K1, 0.3), r = [q[0] - 1.5, q[1] - 5, q[2] + 1]; m("rail", K2n, q, 0.7, 0.7, { f: 5, soot: 1 }); m("rail", q, r, 0.7, 0.7, { f: 5, soot: 1 }); tear(r, [-0.2, -1, 0.1], 0.7, 0.7, 5);
   const t = mix(K1n, K2, 0.22); m("rail", K1n, t, 0.7, 0.7, { f: 5, soot: 1 }); tear(t, [0.8, 0.1, 0.5], 0.7, 0.7, 5); }
 const T1 = rib(node(N - 1), 1), T1n = rib(node(N - 1), -1), T2 = rib(node(N - 2), 1), T2n = rib(node(N - 2), -1);
-m("rail", T1n, T2, 0.7, 0.7, { soot: 0.3 });
-was(T1, T2n, 0.7, 0.7);
-{ const j = mix(T2n, T1, 0.42); j[1] -= 1; m("rail", T2n, j, 0.7, 0.7, { f: 11, soot: 0.7 }); tear(j, [0.7, -0.6, 0.3], 0.7, 0.7, 11); }
+m("rail", T1n, T2, 0.7, 0.7, { soot: has(11) ? 0.3 : 0 });
+if (!has(11)) m("rail", T1, T2n, 0.7, 0.7);
+else { was(T1, T2n, 0.7, 0.7); const j = mix(T2n, T1, 0.42); j[1] -= 1; m("rail", T2n, j, 0.7, 0.7, { f: 11, soot: 0.7 }); tear(j, [0.7, -0.6, 0.3], 0.7, 0.7, 11); }
 
 // stiffening truss the trains run through, and hangers up to the ribs
 const TZ = 8, BOT = 36, TOP = 47.4;
-const HURT = { 11: 10, 6: 10 };   // hangers drawn as broken beside the two mid-span hit marks
+const HURT = has(10) ? { 11: 10, 6: 10 } : {};   // hangers drawn as broken beside the two mid-span hit marks
 for (const s of [1, -1]) {
   const z = s * TZ;
   m("rail", [X0, BOT, z], [-X0, BOT, z], 1, 1.7);
@@ -111,15 +117,15 @@ for (const e of [-1, 1]) {
   const cx = e * (L / 2 + 2);
   for (const s of [1, -1]) {
     const f = e < 0 && s < 0 ? 4 : 0;
-    m("rail", [cx, 3, s * 9], [cx, 29, s * 9], 6.4, 5.6, { tone: "conc", soot: e < 0 ? 0.45 : 0, f, soft: 1 });
+    m("rail", [cx, 3, s * 9], [cx, 29, s * 9], 6.4, 5.6, { tone: "conc", soot: e < 0 && has(4) ? 0.45 : 0, f, soft: 1 });
     box("rail", cx - 2, cx + 2, 34, 35, s * 9.6 - 2, s * 9.6 + 2, { tone: "conc" });
   }
   box("rail", cx - 8, cx + 8, -8, 3, -17, 17, { tone: "conc", f: e < 0 ? 4 : 0, soft: 1 });
   box("rail", cx - 2, cx + 2, 0, 2.6, -40, -17, { tone: "conc" });
-  if (e > 0) box("rail", cx - 4, cx + 4, 29, 34, -15, 15, { tone: "conc" });
+  if (e > 0 || !has(2)) box("rail", cx - 4, cx + 4, 29, 34, -15, 15, { tone: "conc" });
 }
 // Kerch crossbeam, built around its two holes
-{ const c = -(L / 2 + 2), C = { tone: "conc", soot: 0.35 }, H = { tone: "conc", soot: 0.8, f: 2 };
+if (has(2)) { const c = -(L / 2 + 2), C = { tone: "conc", soot: 0.35 }, H = { tone: "conc", soot: 0.8, f: 2 };
   box("rail", c - 4, c + 4, 29, 34, -15, 9.8, C);
   box("rail", c + 1.5, c + 4, 29, 34, 9.8, 15, H);
   box("rail", c - 1.5, c + 1.5, 33.6, 34, 9.8, 15, H); box("rail", c - 1.5, c + 1.5, 29, 29.6, 9.8, 15, H);
@@ -163,17 +169,17 @@ for (const s of [1, -1]) was([X0, 35, -54 + s * 15], [-X0, 35, -54 + s * 15], 2,
 
 // ---------- the road arch as it lies ----------
 const W = { tone: "steel", soot: 0.25 };
-{ const f = { ...W, f: 14 }, a = [-106, 0.5, -36], b = [-71, 7.5, -44], c = [-105, 0, -66], d = [-78, 6, -73];
+if (has(14)) { const f = { ...W, f: 14 }, a = [-106, 0.5, -36], b = [-71, 7.5, -44], c = [-105, 0, -66], d = [-78, 6, -73];
   m("wreck", a, b, 2.6, 3.2, f); m("wreck", c, d, 2.6, 3.2, f); m("wreck", b, d, 2.2, 2.4, f);
   tear(b, [0.9, -0.5, -0.2], 2.6, 3, 14); tear(d, [0.9, -0.5, -0.2], 2.6, 3, 14);
   m("wreck", [-107, 8, -51], [-88, -0.6, -56], 23, 1.4, { tone: "asphalt", f: 14 });
   for (const s of [-8, 0, 8]) m("wreck", [-107, 8.8, -51 + s], [-88, 0.2, -56 + s], 0.3, 0.1, { tone: "paint", f: 14, no: 1 });
   tear([-88, -0.2, -56], [1, -0.2, 0], 18, 1.4, 14); }
-{ const f = { ...W, f: 15 }, a = [107, 1.2, -38], b = [80, 5, -43], c = [109, 0.4, -73], d = [73, 0.6, -69.5];
+if (has(15)) { const f = { ...W, f: 15 }, a = [107, 1.2, -38], b = [80, 5, -43], c = [109, 0.4, -73], d = [73, 0.6, -69.5];
   m("wreck", a, b, 2.2, 2.6, f); m("wreck", b, [77, 3.6, -68], 2, 2.2, f); m("wreck", c, d, 5.4, 1.6, f);
   tear(d, [-1, 0, 0.1], 5, 1.4, 15); tear(b, [-0.9, -0.5, 0], 2.2, 2.4, 15); }
 // underwater: inferred
-{ const G = { f: 16, ghost: 1 }; let x = -86, z = -57, y = -4;
+if (has(16)) { const G = { f: 16, ghost: 1 }; let x = -86, z = -57, y = -4;
   for (const [len, dz, dy] of [[34, -3, -2.4], [38, 4, 0.6], [30, -1, -0.4], [40, 3, 0.8], [26, -3, 0.6]]) {
     m("wreck", [x, y, z], [x + len, y + dy, z + dz], 27, 2.2, { ...G, tone: "asphalt" }); x += len + 1.5; z += dz + (rnd() - 0.5) * 3; y = Math.max(-6.4, Math.min(-4, y + dy)); }
   for (const s of [1, -1]) { let p = s > 0 ? [-70, 4, -45] : [-77, 3, -74];
@@ -188,14 +194,19 @@ const tower = (cx, cz, w, y0, y1) => {
     const a = c[j], b = c[(j + 1) % 4], y = y0 + i * h;
     m("work", [a[0], y, a[1]], [b[0], y + h, b[1]], 0.22, 0.22, Y); m("work", [a[0], y + h, a[1]], [b[0], y + h, b[1]], 0.22, 0.22, Y); }
 };
+if (has(17)) {
 tower(-94, 15, 5.5, -1, 45);
 m("work", [-96.5, 45.4, 17], [-94.5, 46.2, 8], 1.4, 1, { tone: "work", f: 17 });
 m("work", [-91.5, 45.4, 17], [-92.5, 47, 8], 1.4, 1, { tone: "work", f: 17 });
 for (const z of [5, -5]) tower(-86, z, 4, -1, 34);
 box("work", -89, -83, 34, 34.4, -9, 9, { tone: "work", f: 17 });
+}
+if (has(18)) {
 for (const e of [-1, 1]) box("work", e * 253.5 - 6, e * 253.5 + 6, 35.7, 36.4, -40.6, -6, { tone: "conc", f: 18 });
 box("work", -253, 253, 35.95, 36.12, -4.4, -0.6, { tone: "asphalt", f: 18, no: 1, soft: 1 });
+}
+}
+build();
 
 // ---------- in the water: round fenders that shield the supports ----------
 export const RINGS = []; for (const e of [-1, 1]) for (const [z, r] of [[36, 7.5], [54, 10], [-21, 7.5], [-86, 7.5], [-104, 10]]) RINGS.push([e * 109, z, r]);
-export const MEMBERS = out, TORN = torn, ASBUILT = built;

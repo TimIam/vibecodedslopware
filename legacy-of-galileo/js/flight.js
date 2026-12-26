@@ -1,15 +1,15 @@
 // The ship in flight: engine, attitude, guidance programs, radiation, touchdown. No drawing here.
 import { MOONS, JUP, G0, DAY, moonAngle, moonPos, gravity, rk4, stepSize, autoframe, coast, copy, elements, toPeri, hyp, wrap, wrap2, clamp, radiation, reframe } from "./phys.js";
-import * as nav from "./nav.js";
+import * as nav from "./nav.js"; import { fall, lastChance, resolve, measure } from "./plan.js";
 // Where the settlements are: angle east of the point that faces Jupiter. Jupiter stands (90 - |lon|) degrees up in their sky.
 export const BASES = [{ name: "Prometheus", lon: 1.16 }, { name: "Conamara", lon: -1.2 }, { name: "Medici", lon: 1.24 }, { name: "Valhalla Port", lon: -1.28 }];
 export const baseAngle = (k, t) => moonAngle(k, t) + Math.PI + BASES[k].lon;
-export const PAD = 40, WARPS = [1, 2, 5, 10, 50, 200, 1000, 5000, 20000, 60000];
+export const PAD = 40, NEAR = 120, WARPS = [1, 2, 5, 10, 50, 200, 1000, 5000, 20000, 60000];
 const unit = (a) => [Math.cos(a), Math.sin(a)];
 export class Flight {
   // spec: {dry, propMax, thrust, ve, rcs, shield, gentle?}; env: {storm(t), plumes(t, moon), padClosed(t, moon), damageK}
   constructor(spec, { moon, t, prop, cargo = 0, docked = null, env = {}, seed = 1 }) {
-    Object.assign(this, { spec, prop, cargo, env, moon, t0: t, dose: 0, stress: 0, hull: 100, thr: 0, cmd: 0, w: 0, warp: 1, auto: true, log: [], hand: { secs: 0, total: 0 }, dvUsed: 0, peak: 0, maxDose: 0, shelter: false, dest: null, plan: null, node: null, want: null, status: "landed", prog: "HOLD", input: { turn: 0, thr: 0, x: 0, y: 0 }, raw: false, glitch: 0, rnd: seed, sink: 0, plume: 0, legs: 1, events: [] });
+    Object.assign(this, { spec, prop, cargo, env, moon, t0: t, dose: 0, stress: 0, hull: 100, thr: 0, cmd: 0, w: 0, warp: 1, auto: true, log: [], hand: { secs: 0, total: 0 }, dvUsed: 0, peak: 0, maxDose: 0, shelter: false, dest: null, plan: null, node: null, want: null, status: "landed", prog: "HOLD", input: { turn: 0, thr: 0, x: 0, y: 0 }, raw: false, glitch: 0, rnd: seed, sink: 0, plume: 0, legs: 1, events: [], nodes: [], run: false, carry: true, planV: 0, nid: 0, ack: -1, eff: 1 });
     this.s = { f: moon, t, x: 0, y: 0, u: 0, v: 0 }; this.tgt = docked; if (docked) { this.status = "docked"; this.stick(); } else this.sit(0);
   }
   get mass() { return this.spec.dry + this.prop + this.cargo; } get amax() { return this.spec.thrust / this.mass; } get dvLeft() { return this.spec.ve * Math.log(this.mass / (this.spec.dry + this.cargo)); }
@@ -25,25 +25,56 @@ export class Flight {
   // ---- orders ----
   launch(dest, plan) { this.dest = dest; this.plan = plan; if (this.status === "docked") { this.status = "flying"; this.set("BACKOFF"); this.say("Undocked. Backing out below the transport."); } else { this.status = "flying"; this.set("ASCENT"); this.say(`${BASES[this.moon].name} is dropping away.`); } this.legs = 1; }
   set(prog, data = {}) { this.prog = prog; this.pd = data; this.got = 0; this.node = null; if (prog !== "FINAL") this.sink = 0; this.emit("prog", prog); }
-  toggleAuto(v = !this.auto) { this.auto = v; if (!v && this.prog === "FINAL") this.sink = clamp(-this.local().vr, 0.5, 20); this.cmd = this.thr; this.say(v ? "Computer has control." : "You have control."); }
+  toggleAuto(v = !this.auto) { this.auto = v; if (!v && this.prog === "FINAL") this.sink = clamp(-this.local().vr, 0.5, 20); this.cmd = this.thr; this.say(v ? "Computer has control." : "You have control."); if (v && this.prog === "FREE" && !this.run) this.resume(); }
   goTo(dest) { this.dest = dest; this.plan = null; }
 
   get busy() { return this.thr > 0.001 || this.cmd > 0.001 || this.prog === "TRIM" || (this.node && this.s.t >= this.node.t0 - 0.01) || (this.prog === "CAPTURE" && this.pd.lit) || hyp(this.rx || 0, this.ry || 0) > 0; }
-  // Next thing worth stopping the clock for, in seconds.
-  nextStop() { if (this.node) return this.node.t0 - this.s.t - 20; if (this.pd?.wake) return this.pd.wake - this.s.t; if (this.prog === "DESCENT" && this.pd.eta) return this.pd.eta - 12; return Infinity; }
+  // ---- time ---- Speeding up is a convenience, so it always gives way: to a burn or the ground two minutes ahead, and to the last moment she can still brake.
+  // The next time an engine has to light: {t, what}
+  nextBurn() {
+    const now = this.s.t, D = this.pd || {}; let b = null; const add = (t, what) => { if (t > now && (!b || t < b.t)) b = { t, what }; }; if (this.node) add(this.node.t0, this.node.kind); else if (this.prog === "RDV" && D.plan && D.wake > now && (D.n ?? 0) < 3) add(D.wake + 60, "Rendezvous"); else if (this.prog === "DESCENT" && !D.lit && !this.hold && !D.shut && D.eta > 0) add(now + D.eta, "Braking burn");
+    const n = this.nodes[0]; if (n && !(this.node && this.node.id === n.id)) add(n.t0 ?? n.t, n.kind); return b;
+  }
+  // Seconds until the next thing to slow down for.
+  nextStop() {
+    const now = this.s.t, b = this.nextBurn(); let n = Infinity; if (b) n = b.t - now - (b.t > this.ack ? NEAR : 20); else if (this.node) n = this.node.t0 - now - 20; if (!this.node && this.pd?.wake) n = Math.min(n, this.pd.wake > now ? this.pd.wake - now : 0); if (this.prog === "DESCENT" && !this.pd.lit && this.pd.eta && !this.hold && !this.pd.shut) n = Math.min(n, this.pd.eta - 12); return n;
+  }
+  // Where this path ends if the engine stays off, and the last moment full throttle still stops her. Worked out again whenever the path changes.
+  watch() {
+    const G = this.G, now = this.s.t; if (this.status !== "flying") return (this.G = null) || { hit: null }; if (G && now >= G.at && now < G.until && (G.dv === this.dvUsed || now - G.at < (this.auto ? 5 : 0.5))) return G;
+    const g = fall(this.s); Object.assign(g, { at: now, dv: this.dvUsed }); if (g.hit) g.last = lastChance(g, now, { mass: this.mass, empty: this.spec.dry + this.cargo, thrust: this.spec.thrust, ve: this.spec.ve }); return this.G = g;
+  }
+  // The computer is flying and has this in hand: under guided power, or with a burn or correction planned before the ground arrives.
+  get guided() { if (!this.auto || this.glitch > 0 || this.dry) return false; const D = this.pd || {}, G = this.G; if (["ASCENT", "TRIM", "FINAL", "PROX", "BACKOFF"].includes(this.prog) || ((this.prog === "DESCENT" || this.prog === "CAPTURE") && D.lit)) return true; if (!G?.hit) return true; if (this.node) return this.s.t >= this.node.t0 || this.node.t0 < Math.min(G.hit.t, G.last?.why ? Infinity : G.last.t); return this.prog === "TRANSIT" && (D.n ?? 0) < 3 && G.hit.t - this.s.t > 3600; }
+  // Seconds of freedom left before the ground, or before the last chance to brake. Infinity when nothing is in the way.
+  risk() { const G = this.watch(); if (!G.hit || this.guided) return Infinity; return Math.max(0, Math.min(G.hit.t, G.last.why === "fuel" || G.last.why === "jupiter" ? Infinity : G.last.t) - this.s.t); }
   maxWarp() {
-    if (this.status === "landed" || this.status === "docked") return 60000; if (this.status !== "flying") return 1; if (this.busy) return this.auto && this.prog !== "FINAL" && !["PROX", "BACKOFF"].includes(this.prog) ? 25 : 10; if (["PROX", "BACKOFF"].includes(this.prog)) return 10; if (this.prog === "FINAL" || (this.s.f >= 0 && this.alt < 15e3)) return this.auto ? 10 : 5;
-    const n = this.nextStop(); if (n < 6) return 2; let w = n / 0.7; if (this.s.f >= 0) w = Math.min(w, this.prog === "WAIT" ? 30000 : this.r < MOONS[this.s.f].R * 1.6 ? 2000 : 8000); return Math.max(1, w);
+    if (this.status === "landed" || this.status === "docked") return 60000; if (this.status !== "flying" || this.glitch > 0) return 1; const hand = !this.auto, d = this.risk(); if (d <= NEAR) return 1; const N = this.node;
+    if (this.busy) { if (hand) return N && this.got < 1 && this.thr === 0 && this.s.t >= N.t0 ? 1 : clamp(N || this.prog === "TRIM" ? Math.max(0, this.dvGo || 0) / this.amax / 3 : 10, 1, 10); return this.prog !== "FINAL" && !["PROX", "BACKOFF"].includes(this.prog) ? 25 : 10; } if (["PROX", "BACKOFF"].includes(this.prog)) return 10; if (this.prog === "FINAL" || (this.s.f >= 0 && this.alt < 15e3)) return this.auto ? 10 : 5;
+    const n = this.nextStop(); if (n < 6) return hand ? 1 : 2; let w = n / 0.7; if (hand) { const b = this.nextBurn(); if (b) w = Math.min(w, (b.t - this.s.t) / 10); } if (this.s.f >= 0) w = Math.min(w, this.prog === "WAIT" ? 30000 : this.r < MOONS[this.s.f].R * 1.6 ? 2000 : 8000); return Math.max(1, w);
+  }
+  // The fastest setting up to w that leaves room before any danger.
+  allow(w) { const d = this.risk(); return d === Infinity ? w : d <= NEAR ? 1 : WARPS.findLast((q) => q <= w && d > q * 5) ?? 1; }
+  why() { const G = this.watch(), d = this.risk(); if (d === Infinity) return ""; const at = fmtDur(G.hit.t - this.s.t), who = G.hit.f < 0 ? "Jupiter" : MOONS[G.hit.f].name; return G.last.why || G.last.t - this.s.t > NEAR ? `This path hits ${who} in ${at}.` : `Last chance to brake in ${fmtDur(G.last.t - this.s.t)}.`; }
+  drop(text) { const was = Math.max(this.eff, this.warp), now = this.s.t, again = now - (this.dropped ?? -99) < 3; this.dropped = now; this.warp = this.eff = 1; this.emit("slow", text); if (was > 1.01 && !again) this.say(`Back to ×1. ${text}`, 1); }
+  // Called before every step. True when it has just put the clock back to ×1.
+  check() {
+    const now = this.s.t, d = this.risk(); if ((this.eff > 1 || this.warp > 1) && d <= Math.max(NEAR, 2 * this.eff)) { this.drop(this.why()); return true; }
+    if (!this.auto && this.G?.hit && this.G.last.why !== "fuel" && !["ASCENT", "FINAL"].includes(this.prog)) { const q = this.G.last.t - now; if (q > 60) this.cried = false; else if (q < 6 && !this.cried && this.thr < 0.9) { this.cried = true; this.say("Brake now. Full throttle, tail first.", 2); } }
+    const b = this.nextBurn(); if (b && b.t > this.ack && b.t - now <= NEAR + 0.02) { this.ack = b.t + 90; if (this.eff > 1 || this.warp > 1) { this.drop(`${b.what} in ${fmtDur(b.t - now)}.`); return true; } } return false;
   }
 
   // Advance by real seconds times warp.
-  advance(real) { const cap = this.maxWarp(); this.eff = Math.min(this.warp, cap); let left = real * this.eff; while (left > 1e-9 && this.status === "flying") { left -= this.tick(left); const m = this.maxWarp(); if (m < this.eff) { left *= m / this.eff; this.eff = m; } } if (left > 0 && this.status !== "flying" && this.status !== "lost") { this.s.t += left; this.idle(left); } }
+  advance(real) {
+    this.eff = Math.min(this.warp, this.maxWarp()); let left = real * this.eff; while (left > 1e-9 && this.status === "flying") { const was = this.eff; if (this.check()) left /= was; left -= this.tick(left); const m = this.maxWarp(); if (m < this.eff) { left *= m / this.eff; this.eff = m; } }
+    if (left > 0 && this.status !== "flying" && this.status !== "lost") { this.s.t += left; this.idle(left); }
+  }
   idle(dt) { if (this.status === "docked") { coast(this.tgt, this.s.t); this.stick(); this.irradiate(dt, 0.4); } else { this.sit(this.sitD); } }
   irradiate(dt, k = 1) { const D = radiation(this.rj) * (this.env.storm?.(this.s.t) ?? 1) * this.spec.shield * (this.shelter ? 0.3 : 1) * k; this.doseRate = D; this.dose += D * dt / DAY; }
 
   tick(left) {
     const s = this.s, near = s.f >= 0 && this.alt < 400e3, hot = this.busy || this.input.turn || this.input.x || this.input.y || ["PROX", "BACKOFF", "FINAL"].includes(this.prog) || (s.f >= 0 && this.alt < 15e3);
-    let h = Math.min(left, hot ? 0.1 : stepSize(s, 0.03)); const stop = this.nextStop(); if (!hot && stop > 0) h = Math.min(h, stop + 0.01); if (this.node && s.t < this.node.t0) h = Math.min(h, Math.max(0.05, this.node.t0 - s.t)); if (this.prog === "DESCENT") h = Math.min(h, clamp((this.pd.eta ?? 0) / 4, 0.1, 30)); h = Math.max(h, 1e-4);
+    let h = Math.min(left, hot ? 0.1 : stepSize(s, 0.03)); const stop = this.nextStop(); if (!hot && stop > 0) h = Math.min(h, stop + 0.01); if (this.node && s.t < this.node.t0) h = Math.min(h, Math.max(0.05, this.node.t0 - s.t)); if (this.prog === "DESCENT") h = Math.min(h, this.hold || this.pd.shut ? 20 : clamp((this.pd.eta ?? 0) / 4, 0.1, 30)); if (!this.run && this.nodes[0]?.t < s.t) { this.say(`${this.nodes[0].kind} passed. It was not set to execute.`, 1); this.nodes.shift(); this.planV++; } h = Math.max(h, 1e-4);
     const was = this.node, prog = this.prog, cue = this.guide(h); this.cue = cue; if (h > 0.2 && (this.node !== was || this.prog !== prog)) return 0; this.fly(cue, h);
     const a = this.thr * this.spec.thrust / this.mass, [c, q] = unit(this.att), fx = a * c + this.rx, fy = a * q + this.ry, used = (this.thr * this.spec.thrust / this.spec.ve + hyp(this.rx, this.ry) * this.mass / (this.spec.ve * 0.42)) * h;
     this.acc = hyp(fx, fy); this.dvUsed += this.acc * h; this.peak = Math.max(this.peak, this.acc); this.prop = Math.max(0, this.prop - used); if (this.prop <= 0 && !this.dry) { this.dry = true; this.thr = this.cmd = 0; this.say("Tanks dry. Main engine and thrusters are gone.", 2); this.emit("dry"); }
@@ -73,7 +104,7 @@ export class Flight {
 
   // ---- guidance ---- each returns {dir, thr, rcs?, burn?, hold?}
   guide(h) { return this["g" + this.prog]?.(h) ?? { dir: this.att, thr: 0 }; }
-  limit() { return Math.min(1, (this.spec.live ? 3.9 : 10.5) / this.amax); } // m/s²: livestock bruise, people only complain
+  limit(mass = this.mass) { return Math.min(1, (this.spec.live ? 3.9 : 10.5) * mass / this.spec.thrust); } // m/s²: livestock bruise, people only complain
   gHOLD() { return { dir: this.att, thr: 0 }; }
   gASCENT() {
     const L = this.local(), m = MOONS[this.s.f], a = this.amax * this.limit(), rt = m.R + nav.parkAlt(this.dest === "ship" ? 0 : this.dest), vc = Math.sqrt(m.mu / rt), g = m.mu / L.r ** 2 - L.ve ** 2 / L.r; if (L.h > 60) this.legs = Math.max(0, this.legs - h01);
@@ -103,10 +134,41 @@ export class Flight {
   makeNode(dv, kind, lead, next, data) { const n = hyp(...dv), tb = this.mass * (1 - Math.exp(-n / this.spec.ve)) * this.spec.ve / this.spec.thrust, small = n < 9; this.set("BURN", { kind, next, data }); this.node = { t: this.s.t + lead + tb / 2, t0: this.s.t + lead, tb: small ? n / this.spec.rcs : tb, dir: Math.atan2(dv[1], dv[0]), dv: n, kind, small, k: this.limit() }; }
   // Coasting between moons, with corrections at set points.
   gTRANSIT() {
-    const s = this.s, B = nav.destMoon(this.dest), alt = nav.parkAlt(this.dest), D = this.pd; D.n ??= 0; if (s.f === B) { if (D.n >= 3 || D.n < 0) { this.set("CAPTURE"); return { dir: this.att, thr: 0 }; } const v = nav.trimPeri(s, alt), n = hyp(...v); if (n > 0.3) this.makeNode(v, "Approach trim", 60, "TRANSIT", { n: 3 }); else D.n = 3; return { dir: this.att, thr: 0 }; }
-    if (!this.tArr) { const r = nav.rescue(s, B, alt); this.tArr = r.tArr; } const left = this.tArr - s.t; if (left < -DAY / 3) { this.say("We have missed the moon. Plotting a way back.", 2); const r = nav.rescue(s, B, alt); this.tArr = r.tArr; D.n = 0; D.wake = 0; return { dir: this.att, thr: 0 }; }
+    const s = this.s, B = nav.destMoon(this.dest), alt = nav.parkAlt(this.dest), D = this.pd; D.n ??= 0; if (s.f === B) { if (D.n >= 3 || D.n < 0) { this.set("CAPTURE"); return { dir: this.att, thr: 0 }; } const v = nav.trimPeri(s, alt), n = hyp(...v); if (n > 0.3) this.makeNode(v, "Approach trim", 125, "TRANSIT", { n: 3 }); else D.n = 3; return { dir: this.att, thr: 0 }; }
+    if (!this.tArr) { const q = D.own && nav.pass(copy(s), B, s.t + 9 * DAY), r = q && q.t > s.t + 3 * 3600 ? { tArr: q.t } : nav.rescue(s, B, alt); this.tArr = r.tArr; } const left = this.tArr - s.t; if (left < -DAY / 3) { this.say("We have missed the moon. Plotting a way back.", 2); const r = nav.rescue(s, B, alt); this.tArr = r.tArr; D.n = 0; D.wake = 0; return { dir: this.att, thr: 0 }; }
     const tof = D.tof ??= left, due = D.n === 0 ? s.f < 0 : D.n === 1 ? left < tof * 0.45 : D.n === 2 ? left < tof * 0.12 : false; if (!due) { const f = D.n === 1 ? 0.45 : 0.12; D.wake = D.n === 0 || D.n > 2 ? 0 : this.tArr - tof * f; return { dir: this.att, thr: 0, hold: 1 }; }
-    const st = D.n ? nav.steer(s, B, alt) : null; if (st) this.tArr = st.t; const a = st || nav.aim(s, B, this.tArr, alt), next = { n: D.n + 1, tof }; if (!a) { this.pd = next; return { dir: this.att, thr: 0 }; } const n = hyp(...a.dv); if (n < 0.05) { this.pd = next; return { dir: this.att, thr: 0 }; } if (n > this.dvLeft * 0.9 && !this.short) { this.short = true; this.say("Not enough propellant to correct this path. The menu has the tug company's number.", 2); } this.makeNode(a.dv, "Course correction", 120, "TRANSIT", next); this.say(`Course correction: ${n < 9 ? n.toFixed(1) : Math.round(n)} m/s.`); return { dir: this.att, thr: 0 };
+    const st = D.n ? nav.steer(s, B, alt) : null; if (st) this.tArr = st.t; const a = st || nav.aim(s, B, this.tArr, alt), next = { n: D.n + 1, tof }; if (!a) { this.pd = next; return { dir: this.att, thr: 0 }; } const n = hyp(...a.dv); if (n < 0.05) { this.pd = next; return { dir: this.att, thr: 0 }; } if (n > this.dvLeft * 0.9 && !this.short) { this.short = true; this.say("Not enough propellant to correct this path. The menu has the tug company's number.", 2); } this.makeNode(a.dv, "Course correction", 125, "TRANSIT", next); this.say(`Course correction: ${n < 9 ? n.toFixed(1) : Math.round(n)} m/s.`); return { dir: this.att, thr: 0 };
+  }
+  // ---- your own plan ---- the pilot's burns, flown in order. The autopilot's own burn joins the list the moment it is changed.
+  get canPlan() { const D = this.pd || {}; return this.status === "flying" && !["ASCENT", "TRIM", "FINAL", "PROX", "BACKOFF"].includes(this.prog) && !(["DESCENT", "CAPTURE"].includes(this.prog) && D.lit) && !(this.node && this.s.t >= this.node.t0); }
+  // The autopilot's coming burn, in the same terms as the pilot's own.
+  get theirs() { const n = this.node; if (!n || n.id != null || this.s.t >= n.t0 || this.pd?.lit || !["BURN", "CAPTURE"].includes(this.prog)) return null; if (this.tn?.n !== n) this.tn = { n, v: { id: "auto", kind: n.kind, t0: n.t0, ...measure(this.s, { ...n, ...(this.prog === "CAPTURE" ? this.stopAt(n) : {}) }) } }; return this.tn.v; }
+  stopAt(n) { const q = coast(copy(this.s), n.t), r = hyp(q.x, q.y), vc = Math.sqrt(MOONS[q.f].mu / r), d = [-vc * q.y / r - q.u, vc * q.x / r - q.v]; return { dir: Math.atan2(d[1], d[0]), dv: hyp(...d) }; }
+  get planned() { const a = this.theirs; return (a ? [a, ...this.nodes] : [...this.nodes]).sort((x, y) => x.t - y.t); }
+  touched() { this.nodes.sort((a, b) => a.t - b.t); this.planV++; this.ack = Math.min(this.ack, this.s.t); if (this.prog === "BURN" && this.node?.id != null && this.s.t < this.node.t0) this.set("FREE"); }
+  adopt() { const a = this.theirs; if (!a) return null; const n = { ...a, id: ++this.nid, t0: undefined }; this.nodes.push(n); this.run = true; this.carry = true; this.set("FREE"); this.touched(); return n; }
+  addNode(t, v = {}) { if (!this.canPlan) return null; const n = { id: ++this.nid, kind: "Your burn", pro: 0, rad: 0, ...v, t: Math.max(t, this.s.t + 60) }; this.nodes.push(n); this.touched(); return n; }
+  // Change a burn. Returns the node, which has a new id if it was the autopilot's until now.
+  editNode(id, v) { if (!this.canPlan) return null; const n = id === "auto" ? this.adopt() : this.nodes.find((q) => q.id === id); if (!n || this.s.t >= (this.node?.id === n.id ? this.node.t0 : Infinity)) return null; Object.assign(n, v); n.t = Math.max(n.t, this.s.t + 5); this.touched(); return n; }
+  dropNode(id) { if (!this.canPlan) return; if (id === "auto") id = this.adopt()?.id; this.nodes = this.nodes.filter((n) => n.id !== id); this.touched(); if (!this.nodes.length && this.prog === "FREE") this.run = false; }
+  execute() { if (!this.canPlan) { this.say("Not while she is under power.", 1); return false; } const a = this.theirs; if (a && this.nodes.length && a.t < this.nodes[0].t) { const c = this.carry; this.adopt(); this.carry = c; } if (!this.nodes.length) return false; this.run = true; this.set("FREE"); this.touched(); this.say(`Flying your plan: ${this.nodes.length === 1 ? "one burn" : this.nodes.length + " burns"}.`); return true; }
+  standDown() { this.run = false; if (this.prog === "BURN" && this.node?.id != null) this.set("FREE"); this.planV++; this.say("Plan on hold. Nothing will light until you say so.", 1); }
+  gFREE() {
+    const still = { dir: this.att, thr: 0, hold: 1 }; if (this.pd.done != null) { this.nodes = this.nodes.filter((n) => n.id !== this.pd.done); this.pd.done = null; this.planV++; } const n = this.nodes[0]; if (!this.run) return still;
+    if (!n) { this.run = false; if (this.carry) { this.say("Your plan is flown. The computer takes the route from here."); this.resume(); } else this.say("Your plan is flown. Coasting."); return still; }
+    const b = resolve(this.s, this.mass, this.spec, this.limit(), n); if (b.dv < 0.05 || n.t < this.s.t) { this.nodes.shift(); this.planV++; return still; } this.set("BURN", { kind: "own", next: "FREE", data: { done: n.id } }); this.node = b; return { dir: this.att, thr: 0, hold: 1 };
+  }
+  // Give the route back to the autopilot from wherever she is now.
+  resume() {
+    this.run = false; this.tArr = null; const s = this.s, m = MOONS[s.f]; if (!m) return this.set("TRANSIT", { n: 0, own: true }); const e = elements(m.mu, s.x, s.y, s.u, s.v); if (e.E < 0 && e.ra < m.soi * 0.9) return this.set(e.h > 0 && e.e < 0.03 && this.alt > 35e3 && this.alt < 150e3 ? "ORBIT" : "ROUND"); this.set("TRANSIT", { n: 0, own: true });
+  }
+  // A lopsided orbit back to a low round one: lift or lower the near end from the far end, then brake at the near end.
+  gROUND() {
+    const s = this.s, m = MOONS[s.f], D = this.pd, out = { dir: this.att, thr: 0, hold: 1 }; if (!m) { this.resume(); return out; } const e = elements(m.mu, s.x, s.y, s.u, s.v); if (e.E >= 0 || e.ra > m.soi * 0.9) { this.set("TRANSIT", { n: 0, own: true }); return out; }
+    if (e.h < 0 && !D.told) { D.told = true; this.say("We are going round the wrong way. Turning her costs a great deal.", 1); } const rt = m.R + nav.PARK, rising = s.x * s.u + s.y * s.v > 0, good = e.rp > m.R + 40e3 && e.rp < m.R + 110e3; if (good && e.e < 0.03) { this.set("TRIM", { then: "ORBIT" }); return out; }
+    if (!rising && good) { this.set("CAPTURE"); return out; } if (!rising && e.rp < m.R + 40e3) { const v = nav.trimPeri(s, nav.PARK); if (hyp(...v) > 0.05) { this.makeNode(v, "Raise the low point", this.r > m.R * 1.5 ? 125 : 20, "ROUND"); return out; } }
+    const tp = toPeri(m.mu, e), ta = tp > e.T / 2 ? tp - e.T / 2 : tp + e.T / 2; if (good) { D.wake = s.t + ta + 60; return out; } const q = coast(copy(s), s.t + ta), r = hyp(q.x, q.y), w = Math.sign(e.h) || 1, v = Math.sqrt(2 * m.mu * (1 / r - 1 / (r + rt))) * w, d = [-v * q.y / r - q.u, v * q.x / r - q.v], n = hyp(...d); if (n < 0.3) { D.wake = s.t + ta + 60; return out; }
+    this.makeNode(d, e.rp < rt ? "Raise the low point" : "Lower the low point", 0, "ROUND"); const N = this.node, half = N.small ? 0 : N.tb / 2; N.t = q.t; N.t0 = Math.max(s.t + 5, q.t - half); return out;
   }
   // Brake into orbit around the closest point.
   gCAPTURE() {
@@ -121,7 +183,7 @@ export class Flight {
   // Orbit to pad: brake at constant deceleration, fall on a cubic, arrive over the pad.
   gDESCENT() {
     const L = this.local(), m = MOONS[this.s.f], D = this.pd, a = this.amax * this.limit(), ab = Math.min(3.6, a * 0.72, Math.sqrt(Math.max(0.2, a * a * 0.9 - m.g * m.g))), v = Math.max(1, L.vg), dist = L.off > 0 && !D.lit ? (2 * Math.PI - L.off) * m.R : -L.d, gate = 60;
-    if (!D.lit) { const need = v * v / (2 * ab) * (radiation(this.rj) > 1 ? 1.07 : 1.03) + 2000; D.eta = (dist - need) / v; const shut = this.hold ? "your order" : this.env.padClosed?.(this.s.t, this.s.f); if (shut && D.eta < 60) { if (!D.held) this.say(this.hold ? "Staying in orbit until you say so." : `Pad closed: ${shut}. Going around.`, 1); D.held = true; if (dist < need) return { dir: this.up - Math.PI / 2, thr: 0, hold: 1 }; } else D.held = false; if (dist - need < 0 && dist > need * 0.8 && !shut) { D.lit = true; D.ab = ab; this.say("Braking for landing."); this.emit("pdi"); } return { dir: this.up - Math.PI / 2, thr: 0, hold: 1 }; }
+    if (!D.lit) { const need = v * v / (2 * ab) * (radiation(this.rj) > 1 ? 1.07 : 1.03) + 2000; D.eta = (dist - need) / v; const shut = this.hold ? "your order" : this.env.padClosed?.(this.s.t, this.s.f); D.shut = !!shut; if (shut && D.eta < 60) { if (!D.held) this.say(this.hold ? "Staying in orbit until you say so." : `Pad closed: ${shut}. Going around.`, 1); D.held = true; if (dist < need) return { dir: this.up - Math.PI / 2, thr: 0, hold: 1 }; } else D.held = false; if (dist - need < 0 && dist > need * 0.8 && !shut) { D.lit = true; D.ab = ab; this.say("Braking for landing."); this.emit("pdi"); } return { dir: this.up - Math.PI / 2, thr: 0, hold: 1 }; }
     this.legs = Math.min(1, this.legs + (L.h < 9000 ? h01 : 0)); const left = Math.max(1, dist > m.R ? 1 : dist - gate), ah = Math.min(a * 0.86, v * v / (2 * left)), tgo = clamp(v / ah, 3, 4000), g = m.mu / L.r ** 2 - L.ve ** 2 / L.r, ht = 420, vt = -14, zem = ht - (L.h + L.vr * tgo), zev = vt - L.vr, ar = clamp(6 * zem / tgo ** 2 - 2 * zev / tgo + g, -a * 0.45, a);
     if (L.vg < 6 || (L.vg < 14 && tgo < 9) || (L.vg < 30 && L.h < 200)) { this.set("FINAL"); this.sink = clamp(-L.vr, 3, 25); this.emit("final"); this.say(this.auto ? "Over the pad. Coming down." : "Over the pad. Your landing."); return { dir: this.up, thr: this.cmd }; }
     const top = Math.sqrt(Math.max(0, a * a - ar * ar)), h2 = Math.min(ah, Math.max(top, a * 0.2)); return { dir: this.up - Math.atan2(h2, ar), thr: clamp(hyp(h2, ar) / this.amax, 0, 1) };

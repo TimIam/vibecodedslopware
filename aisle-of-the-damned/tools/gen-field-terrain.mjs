@@ -1,5 +1,5 @@
 // Generates the server's copy of the world into supabase/migrations/20261221090100_aotd_world_data.sql (and its
-// rivers and lakes, js/water.js, into 20261221190000_aotd_water.sql, which adds the "low" column they need):
+// rivers and lakes, js/water.js, into 20261221190000_aotd_water.sql, which adds the "low" column they need; the walls of its cliffs, js/land.js, into 20261225230000_aotd_cliffs.sql):
 // terrain circles and oriented boxes, private-room doors (one per building), roads, spawns and city plots.
 // Sources: js/scale.js (sizes), js/zone.js buildZone (fields), js/city.js buildCity (cities and their plots;
 // until it exists, Brindlemarket falls back to game.js TOWN and its four house plots).
@@ -16,6 +16,16 @@ import { outdoorSurface } from '../js/nav.js';
 
 export const MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221090100_aotd_world_data.sql', import.meta.url));
 export const WATER_MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221190000_aotd_water.sql', import.meta.url));
+// The cliffs, a migration for every batch of zones. sent: it may be on the server already and is never written again (a zone in
+// it whose land must change needs a new batch that names it again: the last one counts).
+const sql = f => fileURLToPath(new URL('../../supabase/migrations/' + f, import.meta.url));
+export const LAND_MIGRATIONS = [
+  { file: sql('20261225230000_aotd_cliffs.sql'), zones: ['furrowfield'], sent: true },
+  { file: sql('20261226010000_aotd_cliffs_home_regions.sql'), zones: ['millbrook_downs', 'scarecrow_ridge', 'gillshade_glen', 'puffcap_thicket', 'mycelmere_bog', 'tinker_terraces', 'slagstep_pass', 'whistling_shafts',
+    'tuskgrass_plains', 'truffle_barrows', 'thornback_mesa', 'dewdrop_isle', 'moonpetal_isle', 'tidewick_reef', 'middling_wood'], sent: true },
+  { file: sql('20261226020000_aotd_cliffs_far_regions.sql'), zones: ['foothill_lots', 'greying_fields', 'the_tollroad', 'haggler_flats', 'wilted_orchard', 'rimefrost_hollows', 'icebox_steppe', 'coldstore_peaks',
+    'dustmarket_ruins', 'markdown_mire', 'ashen_outlet', 'vanishing_quarter', 'grimstock_crater', 'the_endcap'], sent: true },
+];
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
@@ -80,7 +90,7 @@ export async function worldRows() {
     if (![b.x, b.z, b.hw, b.hd].every(Number.isFinite) || b.hw <= 0 || b.hd <= 0) throw Error('Invalid box in ' + zone);
     for (const p of (Math.hypot(b.hw, b.hd) > BOX_MAX ? splitBox(b) : [{ ...b, rot: b.rot || 0 }])) {
       const key = [zone, p.x, p.z, p.hw, p.hd, p.rot].join();
-      if (!seen.has(key)) { seen.add(key); boxes.push([zone, p.x, p.z, p.hw, p.hd, p.rot, !!b.low]); }
+      if (!seen.has(key)) { seen.add(key); boxes.push([zone, p.x, p.z, p.hw, p.hd, p.rot, !!b.low, !!b.cliff]); }
     }
   };
   const addCity = (cityId, zone, c) => {
@@ -133,26 +143,28 @@ export async function worldRows() {
 }
 
 // ---- the collision rule: js/nav.js outdoorSurface, which the server's segment_clear copies -----------
-// surface(rows, zone): { walk(x, z, tx, tz), shot(x, z, tx, tz) } for one zone of the generated rows.
+// surface(rows, zone): { walk(x, z, tx, tz), shot(x, z, tx, tz), dry(x, z, tx, tz) } for one zone of the generated rows.
+// walk: what the server lets a body do (it may swim: 20261225140000_aotd_swimming.sql); dry: the same with its feet dry.
 export function surface(rows, zone) {
   const half = bounds(zone);
-  if (!half) return { walk: () => false, shot: () => false };
+  if (!half) return { walk: () => false, shot: () => false, dry: () => false };
   const circles = rows.rocks.filter(r => r[0] === zone).map(([, x, z, r, low]) => ({ x, z, r, low }));
   const boxes = rows.boxes.filter(r => r[0] === zone).map(([, x, z, hw, hd, rot, low]) => ({ x, z, hw, hd, rot, low }));
-  const high = l => l.filter(b => !b.low);      // water stops a body, not a shot
-  const body = outdoorSurface(circles, half[0], half[1], zone === 'town' ? 0 : BODY_PAD, { boxes });
+  const high = l => l.filter(b => !b.low);      // water stops neither a body nor a shot
+  const pad = zone === 'town' ? 0 : BODY_PAD, body = outdoorSurface(high(circles), half[0], half[1], pad, { boxes: high(boxes) });
+  const land = outdoorSurface(circles, half[0], half[1], pad, { boxes });
   const bare = outdoorSurface(high(circles), half[0], half[1], 0, { boxes: high(boxes) });
   const line = f => (x, z, tx, tz) => f(x, z) && f.clearLine(x, z, tx, tz);
-  return { walk: line(body), shot: line(bare) };
+  return { walk: line(body), shot: line(bare), dry: line(land) };
 }
 
 // Every spawn, road arrival and door exit must be standable, or a player could be stuck there.
 export function checkRows(rows) {
   const s = {}, at = zone => (s[zone] ||= surface(rows, zone));
   const bad = [];
-  for (const [zone, x, z] of rows.spawns) if (!at(zone).walk(x, z, x, z)) bad.push(`spawn ${zone} ${x},${z}`);
-  for (const [, to, , , x, z] of rows.roads) if (!at(to).walk(x, z, x, z)) bad.push(`road arrival ${to} ${x},${z}`);
-  for (const [zone, kind, id, , , ex, ez] of rows.gates) if (!at(zone).walk(ex, ez, ex, ez)) bad.push(`${kind} door ${id} in ${zone} exits at ${ex},${ez}`);
+  for (const [zone, x, z] of rows.spawns) if (!at(zone).dry(x, z, x, z)) bad.push(`spawn ${zone} ${x},${z}`);
+  for (const [, to, , , x, z] of rows.roads) if (!at(to).dry(x, z, x, z)) bad.push(`road arrival ${to} ${x},${z}`);
+  for (const [zone, kind, id, , , ex, ez] of rows.gates) if (!at(zone).dry(ex, ez, ex, ez)) bad.push(`${kind} door ${id} in ${zone} exits at ${ex},${ez}`);
   return bad;
 }
 
@@ -167,7 +179,7 @@ function inserts(head, rows, chunk = 4000) {
 
 export async function generateWorld() {
   const rows = await worldRows();
-  const dry = (l, n) => l.filter(r => !r[n]).map(r => r.slice(0, n)), rocks = dry(rows.rocks, 4), boxes = dry(rows.boxes, 6);
+  const dry = (l, n) => l.filter(r => !r[n] && !r[7]).map(r => r.slice(0, n)), rocks = dry(rows.rocks, 4), boxes = dry(rows.boxes, 6);
   return ['-- BEGIN GENERATED WORLD',
     `-- ${rocks.length} circles, ${boxes.length} boxes, ${rows.gates.length} doors, ${rows.roads.length} roads, ${rows.plots.length} plots`,
     'delete from aotd.terrain;', ...inserts('insert into aotd.terrain (zone,x,z,r)', rocks),
@@ -181,11 +193,19 @@ export async function generateWorld() {
 }
 
 export async function generateWater() {
-  const rows = await worldRows(), rocks = rows.rocks.filter(r => r[4]), boxes = rows.boxes.filter(r => r[6]);
+  const rows = await worldRows(), rocks = rows.rocks.filter(r => r[4]), boxes = rows.boxes.filter(r => r[6]).map(r => r.slice(0, 7));
   return ['-- BEGIN GENERATED WATER', `-- ${rocks.length} circles, ${boxes.length} boxes`,
     'delete from aotd.terrain where low;', ...inserts('insert into aotd.terrain (zone,x,z,r,low)', rocks),
     'delete from aotd.terrain_box where low;', ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot,low)', boxes),
     '-- END GENERATED WATER'].join('\n');
+}
+
+// The walls of the cliffs (js/land.js), which came after both: rows of aotd.terrain_box marked cliff.
+export async function generateLand(batch) {
+  const boxes = (await worldRows()).boxes.filter(r => r[7] && batch.zones.includes(r[0])).map(r => [...r.slice(0, 6), true]), first = batch === LAND_MIGRATIONS[0];
+  return ['-- BEGIN GENERATED CLIFFS', `-- ${boxes.length} boxes in ${new Set(boxes.map(r => r[0])).size} zones`,
+    `delete from aotd.terrain_box where cliff${first ? '' : ` and zone in (${batch.zones.map(z => `'${z}'`).join(',')})`};`, ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot,cliff)', boxes),
+    '-- END GENERATED CLIFFS'].join('\n');
 }
 
 export async function checkTerrain(write = false) {
@@ -199,10 +219,19 @@ export async function checkTerrain(write = false) {
   if (bad.length) throw Error('Unstandable points:\n  ' + bad.slice(0, 20).join('\n  ') + (bad.length > 20 ? `\n  ... ${bad.length} in all` : ''));
   const block = await generateWorld();
   const next = source.replace(match, () => block), water = await generateWater(), nextWet = wet.replace(wetBlock, () => water);
-  if (source === next && wet === nextWet) return false;
+  const none = [...new Set(rows.boxes.filter(r => r[7]).map(r => r[0]))].filter(z => !LAND_MIGRATIONS.some(b => b.zones.includes(z))); if (none.length) throw Error('Cliffs in no migration: ' + none.join(', ') + ' (LAND_MIGRATIONS)');
+  const land = [], last = z => LAND_MIGRATIONS.findLast(b => b.zones.includes(z));
+  for (const b of LAND_MIGRATIONS) {
+    if (b.sent && b.zones.some(z => last(z) !== b)) continue;      // overtaken by a later one
+    const was = fs.readFileSync(b.file, 'utf8').replaceAll('\r\n', '\n'), block = await generateLand(b), now = was.replace(/-- BEGIN GENERATED CLIFFS[\s\S]*?-- END GENERATED CLIFFS/, () => block);
+    if (was === now) continue; if (b.sent) throw Error(`The cliffs of ${b.zones} are not those of ${b.file}, which is on the server: they need a new batch in LAND_MIGRATIONS.`);
+    land.push([b.file, now]);
+  }
+  if (source === next && wet === nextWet && !land.length) return false;
   if (!write) throw Error('The world differs from the game: run node aisle-of-the-damned/tools/gen-field-terrain.mjs --write (a new migration once released).');
-  fs.writeFileSync(MIGRATION, next);
-  fs.writeFileSync(WATER_MIGRATION, nextWet);
+  if (source !== next) fs.writeFileSync(MIGRATION, next);
+  if (wet !== nextWet) fs.writeFileSync(WATER_MIGRATION, nextWet);
+  for (const [f, text] of land) fs.writeFileSync(f, text);
   return true;
 }
 // Old name, still imported by tools.

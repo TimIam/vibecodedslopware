@@ -9,7 +9,7 @@ let chromium; for (const t of [root, path.resolve(root, '..', '..', '..')]) { tr
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (f.endsWith(path.sep)) f += 'index.html'; if (!f.startsWith(root) || !types[path.extname(f)] || !fs.existsSync(f)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': types[path.extname(f)] }); fs.createReadStream(f).pipe(r); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 let bad = 0; const errors = [], check = (c, t) => { if (!c) bad++; console.log((c ? '  ok   ' : '  FAIL ') + t); };
 const page = await browser.newPage({ viewport: { width: 1280, height: 760 } }); page.setDefaultTimeout(8000); page.on('pageerror', e => errors.push(e.message));
 const st = () => page.evaluate(() => { const G = window.__ad.G; return { mode: G.mode, party: G.party.map(p => p.id), allies: G.world?.ents.filter(e => e.kind === 'ally').map(e => e.partyId), frames: document.querySelectorAll('#party .frame').length }; });

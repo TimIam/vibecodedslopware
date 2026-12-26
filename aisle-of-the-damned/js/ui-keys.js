@@ -17,8 +17,11 @@ export const ACTIONS = [
   { id: 'down', label: 'Walk down', group: 'Movement', keys: ['s', 'arrowdown'] },
   { id: 'left', label: 'Walk left', group: 'Movement', keys: ['a', 'arrowleft'] },
   { id: 'right', label: 'Walk right', group: 'Movement', keys: ['d', 'arrowright'] },
+  { id: 'jump', label: 'Jump', group: 'Movement', keys: ['space'] },
   { id: 'careful', label: 'Tread carefully (hold, in dungeons)', group: 'Movement', keys: ['z'] },
+  { id: 'autorun', label: 'Auto-run (keep running)', group: 'Movement', keys: ['`'] },
   { id: 'mount', label: 'Ride the trolley', group: 'Movement', keys: ['x'] },
+  { id: 'recall', label: 'Recall to your shop', group: 'Movement', keys: ['t'] },
   { id: 'camera', label: 'Camera: above / behind / first person', group: 'Movement', keys: ['v'] },
   { id: 'skill1', label: 'Skill 1', group: 'Combat', keys: ['1'] },
   { id: 'skill2', label: 'Skill 2', group: 'Combat', keys: ['2'] },
@@ -55,7 +58,7 @@ export const ACTIONS = [
 export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], 'all the way in from behind you: first person'], ['Turn the camera', ['Alt', 'Middle button'], 'hold and move the mouse; tap Alt twice for the usual view'], ['Look around', ['Right drag'], 'in third and first person'], ['Cards held back in a fight', ['Shift+Tab'], 'arrows, Enter opens, Del dismisses']];
 const RESERVED = new Set(['escape', 'enter', '/', 'shift', 'control', 'alt', 'altgraph', 'meta', 'capslock', 'numlock', 'scrolllock', 'contextmenu', 'dead', 'unidentified', 'process', 'os', '']);
 const ACT = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
-const NAMES = { space: 'Space', arrowup: '\u2191', arrowdown: '\u2193', arrowleft: '\u2190', arrowright: '\u2192', tab: 'Tab', backspace: 'Bksp', delete: 'Del', insert: 'Ins', pageup: 'PgUp', pagedown: 'PgDn', home: 'Home', end: 'End', '`': '`' };
+const NAMES = { space: 'Space', arrowup: '\u2191', arrowdown: '\u2193', arrowleft: '\u2190', arrowright: '\u2192', tab: 'Tab', backspace: 'Bksp', delete: 'Del', insert: 'Ins', pageup: 'PgUp', pagedown: 'PgDn', home: 'Home', end: 'End', '`': '~' };
 
 const defaults = () => Object.fromEntries(ACTIONS.map(a => [a.id, [a.keys[0] || null, a.keys[1] || null]]));
 function load() {
@@ -86,7 +89,8 @@ function changed() { rebuild(); save(); for (const f of subs) { try { f(); } cat
 rebuild();
 
 // a KeyboardEvent (or a key string) -> the name bindings are stored under
-export function norm(ev) { let k = String(typeof ev === 'string' ? ev : ev?.key ?? '').toLowerCase(); if (k === ' ' || k === 'spacebar') k = 'space'; return k; }
+// The key left of the 1 is one key whatever is held with it or printed on it (` ~, a dead key on some layouts).
+export function norm(ev) { if (ev?.code === 'Backquote') return '`'; let k = String(typeof ev === 'string' ? ev : ev?.key ?? '').toLowerCase(); if (k === ' ' || k === 'spacebar') k = 'space'; return k; }
 const MODS = ['ctrl', 'alt', 'shift'], MOD_NAME = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' }, MOD_SHORT = { ctrl: 'C', alt: 'A', shift: 'S' };
 const one = k => NAMES[k] || (k.length === 1 ? k.toUpperCase() : /^f\d+$/.test(k) ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1));
 const split = k => { const p = k.split('+'); return p.length > 1 && p.at(-1) !== '' ? [p.slice(0, -1), p.at(-1)] : [[], k]; };

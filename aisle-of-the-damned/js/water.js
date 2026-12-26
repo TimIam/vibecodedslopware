@@ -129,21 +129,24 @@ function smoothLine(ctrl, step) {
   return pts;
 }
 
-export function layoutWater(o) {
+export function layoutWater(o) { const it = waterSteps(o); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+export function* waterSteps(o) {      // one try at a time (zone.js zoneAhead)
   const cfg = ZONE_WATER[o.zoneId];
   if (!cfg) return null;
   const roads = o.roads.filter(r => r.pts.length > 2);
   for (let k = 0; k < TRIES; k++) {
+    if (k) yield;
     // the last tries ask for less: one river, then only the lakes
     const want = k < TRIES * 0.6 ? cfg : k < TRIES * 0.85 ? [Math.min(1, cfg[0]), Math.min(1, cfg[1]), cfg[2]] : [0, 1, 0];
-    const w = attempt(o, want, roads, o.rng('water' + k));
+    const w = yield* attempt(o, want, roads, o.rng('water' + k));
     if (w) { w.tries = k + 1; return w; }
   }
   return null;
 }
 
-function attempt(o, [nRivers, nLakes, HW], roads, r) {
+function* attempt(o, [nRivers, nLakes, HW], roads, r) {
   const H = o.half, N = Math.floor(2 * H / CELL), at = i => -H + (i + 0.5) * CELL;
+  yield;
   // ---- how near things water may come: [x, z, radius nothing wet may enter]
   const keep = [[0, 0, o.innerR + 58], ...o.exits.map(e => [e.x, e.z, 55]), ...o.pois.map(p => [p.x, p.z, p.r * 0.8 + 4]), ...o.dungeons.map(d => [d.x, d.z, 30]),
     ...o.npcs.map(n => [n.x, n.z, 14]), ...roads.flatMap(rd => [rd.pts[0], rd.pts.at(-1)]).map(p => [p[0], p[1], 24])];
@@ -152,6 +155,7 @@ function attempt(o, [nRivers, nLakes, HW], roads, r) {
   const clear = (x, z, m) => keep.every(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) >= kr + m);
   const roadGap = (x, z, cap) => { let b = cap; for (const rd of roads) { for (let i = 1; i < rd.pts.length; i++) { const p = rd.pts[i]; if (Math.abs(p[0] - x) > b + 8 || Math.abs(p[1] - z) > b + 8) continue; const d = segDist(x, z, rd.pts[i - 1][0], rd.pts[i - 1][1], p[0], p[1]) - rd.w / 2; if (d < b) b = d; } } return b; };
 
+  yield;
   // ---- lakes: the roomiest of a few random spots
   const lakes = [];
   for (let n = 0; n < nLakes; n++) {
@@ -169,6 +173,7 @@ function attempt(o, [nRivers, nLakes, HW], roads, r) {
   }
   if (nLakes && !lakes.length) return null;
 
+  yield;
   // ---- the lie of the land, as a cost for the water: random hills, plus keep-outs and roads
   const cost = new Float32Array(N * N);
   if (nRivers) {
@@ -213,9 +218,11 @@ function attempt(o, [nRivers, nLakes, HW], roads, r) {
     return null;
   };
 
+  yield;
   // ---- rivers: the first runs from edge to edge by way of a lake; the next from another lake (or an edge) into it
   const rivers = [];
   for (let n = 0; n < nRivers; n++) {
+    yield;
     const a = edgeSpot(-1); if (!a) return null;
     let ctrl;
     const run = (...stops) => { let c = [stops[0]]; for (let i = 1; i < stops.length; i++) { const leg = flow(stops[i - 1], stops[i]); if (!leg) return null; c = c.concat(leg.slice(1)); } return c; };
@@ -245,6 +252,7 @@ function attempt(o, [nRivers, nLakes, HW], roads, r) {
   // no bend tighter than the banks can take
   for (const rv of rivers) for (let i = 2; i < rv.pts.length - 2; i++) { const [a, b, c] = [rv.pts[i - 2], rv.pts[i], rv.pts[i + 2]], t = Math.abs(((Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0])) + 9.4248) % 6.2832 - 3.1416); if (t > 2.4 * STEP / b[2]) return null; }
 
+  yield;
   // ---- crossings: a bridge wherever a road meets a river
   const depth = waterField({ rivers, lakes }), bridges = [], straight = [];
   for (const rd of roads) {

@@ -8,6 +8,7 @@ The MMO's persistent state lives in Supabase (Postgres + Auth + Realtime), in it
 | `supabase/migrations/20261218120000_aotd_mmo.sql` | Schema, rules, RPCs, RLS, realtime policies. **Applied and frozen**: never edited again (the check pins its hash) |
 | `supabase/migrations/20261220120000_aotd_mmo_fixes.sql` | The follow-up, run after it: world.js levels, items.js stack sizes and skill-ups, minted quest rewards, legendaries and unlocks, consumables, the Bag of Holding On, the Register of First Sale, item provenance, and the current generated seed |
 | `supabase/migrations/20261221210000_aotd_town_merchants.sql` | Town merchants: `market_stands` (where each counter stands), `market_goods` (every offer with its exact stats and price) and `buy_market`. **Applied.** The catalogue mirrors `js/market.js` and the zone layout: when either changes, `tools/market.test.mjs` fails, and a new migration must replace both tables with the output of `tools/market-data.mjs` |
+| `supabase/migrations/20261225120000_aotd_buy_back.sql` | Buying back: the `buyback` table, `buyback_list`, `buy_back`, and `sell_to_vendor` that fills the list. **Not applied yet**; without it the game hides the Buy back page. Checked by `tools/backend-buyback.mjs`. |
 | `aisle-of-the-damned/tools/gen-backend-seed.mjs` | Writes the reference data from the game modules into the newest migration (the follow-up) |
 | `aisle-of-the-damned/js/net.js` | Browser client: RPCs, realtime channels, offline mode, and the adapter `js/online.js` calls |
 | `aisle-of-the-damned/tools/backend-check.mjs` | `node aisle-of-the-damned/tools/backend-check.mjs`: static SQL checks over both migrations, seed freshness, the server's gear check against everything items.js makes, an offline playthrough, and (with PGlite) both migrations run on real Postgres and compared with items.js and world.js |
@@ -58,7 +59,7 @@ migration keeps the block it was applied with) from:
 | `js/story.js` | `legendaries` (id, name, class, the items.js base of a gear legendary, slot, effect text) |
 | `js/classes.js` | class names and roles |
 | `js/story.js` | `races`, `quests` (every questline in `ALL_QUESTLINES`: level, race/class, prerequisites, gold, xp percent, reward items and title) |
-| `js/world.js` | `quests` too: every world quest in `QUESTS` (leveling, economy, repeatables, the level-25 dailies): `min_level` from `minLevel`, gold, `xp_pct` = its `QUEST_XP_FRACTION` of a level (0 for repeatable and daily work), goods as `reward_goods` `[[id, qty]]`, `repeat` once/repeatable/daily. Both tables of rows come from net.js `questRows()`, which offline mode plays too |
+| `js/world.js` | `quests` too: every world quest in `QUESTS` (leveling, economy, repeatables, the level-25 dailies): `min_level` from `minLevel`, gold, `xp_pct` = its `QUEST_XP_PCT` of the player's level (0 for repeatable and daily work), goods as `reward_goods` `[[id, qty]]`, `repeat` once/repeatable/daily. Both tables of rows come from net.js `questRows()`, which offline mode plays too |
 | `js/data.js` | shop goods (`GOODS`) and their fair prices |
 
 `STAT_COST`, `SLOT_WEIGHT` and the `Q_LOW`/`Q_HIGH` odds are private in items.js; the generator reads
@@ -102,8 +103,9 @@ servers (PvE-1, PvP-1, PvP-2 ...)            capacity 128
     unlocks       story items and the legendaries that are not gear (the register, the bag)
     consumable_cooldowns   when each category (potion, flask ...) is ready again
     equipment     15 gear slots -> item
-    professions   one primary (skill 0..500, resets on switch) + any secondaries (gathering, mycology, fishing, cooking; 0..300)
+    professions   one primary (skill 0..500, resets on switch) + any secondaries (gathering, lumberjacking, farming, mycology, fishing, cooking; 0..300)
     fishing_clock when each character last landed a catch (20261221200000_aotd_fishing_cooking.sql; no grants)
+    farm_plots, farm_animals, farm_clock, farm_plants   the yard behind the store (20261224180000_aotd_farming.sql; no grants): what grows, who grazes, the last catch, what can be planted
     quest_progress
     houses        one per character: plot number, store grid size, settle clocks, the Register's tips today
       fixtures    kind, x, y, rot on the store grid (trigger: inside the grid, no overlaps)
@@ -169,6 +171,8 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `use_consumable(p_character, p_item)` | Drink, apply or throw one consumable from the bag (below). Returns `{def, effect, stat, potency, category, cooldown_secs, duration_secs, ready_at, left}` |
 | `give_item(p_character, p_item, p_to)` | Hand a bag item to another present player |
 | `sell_to_vendor(p_character, p_item)` | Pays `max(1, round(fair x 0.15))` (items.js `vendorPrice`) |
+| `buyback_list(p_character)` | What a shopkeeper still has of yours: the last 12 sales to an NPC, for 7 days, each with the price paid. Not what was sold in a fight with another player |
+| `buy_back(p_character, p_item)` | The same item row back in the bag for exactly what was paid; the sale is undone (its `sales` line goes). PT404 gone, PT402 gold, PT409 bag full or fighting |
 | `buy_supplies(p_character, p_def, p_qty)` | Supplier materials (thread, vial, flux, varnish) at fair price |
 | `claim_loot(p_character, p_drops, p_gold, p_xp)` | Dungeon drops and gathering, checked and clamped (below) |
 | `learn_profession` / `unlearn_profession` | One primary; switching deletes the old primary's skill |
@@ -178,6 +182,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `identify_mushroom(p_character, p_item)` | A mycologist at `identify_skill(kind)` turns it into the real mushroom (topping up a bag stack), skill-up as gathering; below that, PT409 "beyond your knowledge (needs mycology N)" |
 | `inspect_mushroom(p_character, p_item)` | A mycologist's eye on an unknown mushroom in their bag or bank or on any shelf of their server: `{known, def, name, fair, req}`, or `{known: false, req}` below the requirement. The kind never appears in `item_json`, `list_shop` or `load_character`. A guard trigger stops any other path (claim_loot, give_stack, a stack top-up) from minting a mushroom |
 | `catch_fish(p_character, p_tier, p_water)` | Fishing (20261221200000): one cast reeled in on the bite. The server rolls the catch at items.js `fishOdds` (config `fish_weights`; `'river'`, any other water is a lake) and answers `{item, def, cls, skill, skill_up}`, `item` being the whole stack it landed on. Needs the server joined, Fishing at `gatherSkill(tier)`, tier <= `tier_of(level) + 1`, a free bag slot (asked for before the roll, even when the catch would stack) and `fish_cast_secs` (3.5 s) since the last catch (PT429). Where the angler stands is not checked (see the migration's header) |
+| `farm_state`, `farm_plant`, `farm_water`, `farm_compost`, `farm_harvest`, `farm_uproot`, `farm_catch`, `farm_house`, `farm_feed`, `farm_collect`, `farm_rename`, `farm_release` | Farming (20261224180000): arguments and answers in FARMING.md, rules in `js/farming.js`. All need the server joined and (but for `farm_state`) Farming learned; things are used up from the bag, never the bank (`took` says which row). A harvest of something that may leave a seed, and any milking, asks for 2 free bag slots before the roll, roots and fruit for 1. The yard is the building the store is in (`properties.occupant_id`), else the studio: `farm_settle`, run by every call and by a deferred trigger on each move, rests what is past `yard_cap` with its clocks stopped. The client's place in the world is not checked |
 | `invite_to_group`, `my_invites`, `accept_invite`, `leave_group` | Groups of 6 on one server |
 | `accept_quest`, `quest_progress_save`, `turn_in_quest` | Below |
 | `list_houses(p_server)`, `list_shop(p_house)` | The street (each house with `owner_level`), and one store's fixtures, listings (each with `listed_at` and whole `listed_days`), staff, `owner_level` and `register` (the Register of First Sale stands in it) |
@@ -298,9 +303,10 @@ something items.js could have made, then clamps quantity per window since the la
 - at most `secs / 5` drops, x1.3 on PvP servers (`PVP.dropMult`), 12 per call; one epic-or-legendary
   plus one per 5 minutes of window;
 - gear: the gear check above, item level <= character level + 3, never masterwork, a sane name;
-- materials: gathered ones (herbalism, mining, skinning) need that profession at items.js
+- materials: gathered ones (herbalism, mining, skinning, lumberjacking, farming; wood on Herbalism too until config
+  `wood_grace_until`, a week after the farming migration, for tabs still open) need that profession at items.js
   `gatherSkill(tier)` and roll its skill-up; salvage reagents, supplier materials, crafted things, mushrooms and
-  fish never drop (fish come from `catch_fish`); tier
+  fish never drop (fish come from `catch_fish`), nor milk, wool or compost (`farm_collect`); tier
   at most one above the character's level band; at most 4 per drop (goods 10);
 - gold `<= level x secs / 2`, xp `<= level x secs x 4`.
 
@@ -314,7 +320,8 @@ chains), that every prerequisite was completed and one of `prereqs_any`, and tha
 only and once per UTC day; repeatables (shop orders, gathering runs) open at their own `min_level` and can
 be taken again once turned in. `turn_in_quest` refuses before `min_secs` (60 s per story step, 60 s for a
 world quest) and pays the row's gold plus its XP: a story questline's `xp_pct` percent of world.js
-`xpToLevel(level)`, a world quest's own flat world.js `xp` (quests are not the main XP source). The client
+`xpToLevel(level)`, a world quest (`leveling`) the same less 10% a level past `min_level` + 5, never under a quarter
+(world.js `worldQuestXp`, 20261225090000_aotd_quest_xp.sql). The client
 starts a story line on the server when it starts it locally (`accept_quest`, same level and prerequisite
 rules as quests.js `storyRefresh` and `storyOffers`) and turns it in when its last step is done.
 

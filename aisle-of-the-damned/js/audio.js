@@ -15,6 +15,7 @@ import * as VS from './vfx-styles.js';       // which effect an ability shows de
 import * as VA from './vfx-atlas.js';
 import { waterSource, deckDistance } from './water.js';
 import { MATERIALS } from './items.js';      // what was on the line
+import { FELL } from './chop-time.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const NONE = { k: 'none' }, SP = VA.SP || {};
@@ -65,7 +66,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   function onUse(ev) {
     const e = ent(ev.id); if (!e) return;
     stopCast(ev.id);
-    const st = styleOf(e, ev.ability), o = at(e, e === G.hero ? 1 : 0.8);
+    const st = styleOf(e, ev.look || ev.ability), o = at(e, e === G.hero ? 1 : 0.8);
+    if (st.snd) { for (const [cue, gain, rate] of st.snd) play(cue, { ...o, gain: o.gain * gain, rate }); return; }
     switch (st.k) {
       case 'slash': play(st.big >= 1.3 ? 'swing_heavy' : 'swing_med', o); break;
       case 'stab': play('swing_light', o); break;
@@ -147,6 +149,12 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
       case 'cast': { const e = ent(ev.id), ab = findAb(e, ev.ability); if (e) play(ab?.heal ? 'cast_heal_charge' : 'cast_charge', { ...at(e, e === G.hero ? 1 : 0.7), tag: 'cast' + ev.id, rate: clamp(1.7 / (ab?.cast || 1.7), 0.7, 1.7) }); break; }
       case 'heal': { const t = ent(ev.id); if (t && ev.amount >= (t.maxHp || 100) * 0.03) play('heal', { ...at(t, 0.55) }); break; }
       case 'cc': { const t = ent(ev.id); if (t && CC[ev.kind]) play(CC[ev.kind], { ...at(t, t === G.hero ? 1.15 : 0.9), pri: t === G.hero ? 3 : 2 }); break; }
+      case 'chop': case 'fell': {      // the axe and the tree (js/wild.js; the clock of the fall is js/chop-time.js)
+        const n = { x: ev.x ?? G.hero?.x ?? 0, z: ev.z ?? G.hero?.z ?? 0 }, tier = ev.tier || 1, rate = [1, 0.94, 1.22, 0.86, 1.1][tier - 1] || 1;
+        if (ev.type === 'chop') { play('axe_bite', { ...at(n, 1), rate: rate * (1 + 0.03 * (ev.k || 0)) }); if (ev.k >= 2) play('tree_creak', { ...at(n, 0.45), rate: rate * 1.15, delay: 0.08 }); }
+        else { play('tree_creak', { ...at(n, 1), rate, force: true }); play('swing_heavy', { ...at(n, 0.8), rate: 0.6, delay: FELL.secs * FELL.hit - 0.34 }); play('tree_crash', { ...at(n, 1.1), rate, delay: FELL.secs * FELL.hit }); }
+        break;
+      }
       case 'ccEnd': { const t = ent(ev.id); if (t && (t === G.hero || t === G.target)) play('cc_end', at(t)); break; }
       case 'death': {
         const e = ent(ev.id); stopCast(ev.id);
@@ -154,6 +162,12 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         play('die_' + famOf(e), { ...at(e, e.boss || e.champion ? 1.3 : 1), rate: pitchOf(e), pri: e.boss ? 3 : 2 });
         if (e.boss || (e.scale || 1) > 1.6) play('stomp', { ...at(e, 0.8), delay: 0.35 });
         S.aggro.delete(e.id);
+        break;
+      }
+      case 'stock': {      // cows and sheep (js/livestock.js)
+        const o = ev.x != null ? at({ x: ev.x, z: ev.z }) : {}, cry = 'voc_' + ev.kind;
+        if (ev.phase === 'milk') play('stock_milk', o); else if (ev.phase === 'shear') play('stock_shear', o); else if (ev.phase === 'feed') play('stock_munch', o);
+        else if (ev.phase === 'lead') { play('stock_lead', o); play(cry, { ...o, delay: 0.45 }); } else if (ev.phase !== 'got') play(cry, o);
         break;
       }
       case 'fish': {
@@ -192,7 +206,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     [/^Cooked /, () => { play('cook_sizzle'); play('craft_done', { delay: 1.5, gain: 0.7 }); }], [/: eating\.\.\.$/, () => {}], [/^Well Fed/, 'buff'],
     [/^Crafted /, m => { play(CRAFT[G.char?.prof?.primary] || 'craft_hammer'); play(/MASTERWORK/.test(m) ? 'loot_masterwork' : 'craft_done', { delay: 1.1 }); }],
     [/works? the piece/, m => { play('craft_hammer'); play(/that will do/.test(m) ? 'craft_done' : 'ui_error', { delay: 1.1 }); }],
-    [/^Salvaged |pick the grey lint/, 'salvage'], [/^Picked /, 'gather_herb'], [/^Mined /, 'gather_ore'], [/^Skinned /, 'gather_skin'], [/^Found \d+ .*\(story\)/, 'gather_herb'],
+    [/^Salvaged |pick the grey lint/, 'salvage'], [/^(Picked|Dug up) /, 'gather_herb'], [/^Mined /, 'gather_ore'], [/^Skinned /, 'gather_skin'], [/^Found \d+ .*\(story\)/, 'gather_herb'],
     [/^You are now a |^Learned /, 'learn'], [/^Duel! /, 'duel_start'],
     [/^You beat /, () => { play('pvp_win'); E.duck(0.35, 1.6, 1.4); }],
     [/killed you and took/, () => { play('pvp_death'); E.duck(0.2, 2.6, 2); }], [/^You died to /, () => { play('hero_death'); E.duck(0.25, 2.2, 1.8); }],
@@ -227,7 +241,9 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   // ---------------------------------------------------------------- feet
   function surface(h) {
     const m = G.mode;
+    if (h.wet > 0.15) return 'wet';
     if (m === 'shop' || m === 'visit') return 'wood';
+    if (m === 'yard') return Math.abs(h.x - (G.yard?.door[0] ?? 99)) < 0.9 ? 'dirt' : 'grass';
     if (G.haz?.under) return G.haz.under === 'bridge' ? 'ice' : G.haz.under;       // ice, mud, bones ... (js/hazards.js)
     if (m === 'dungeon' || m === 'duel') return G.inst?.id === 'dun_grand_closing' ? 'tile' : 'stone';
     if (m === 'town') return Math.abs(h.x) > 27 || Math.abs(h.z) > 23 ? 'grass' : 'stone';
@@ -241,6 +257,10 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
   function feet(dt) {
     const h = G.hero;
     const d = Math.hypot(h.x - S.hx, h.z - S.hz); S.hx = h.x; S.hz = h.z;
+    // a jump: a light scuff off the ground, no steps in the air, both soles coming down (no louder than a step or two)
+    const hop = G.hop, up = !!hop?.air; if (up !== !!S.inAir) { S.inAir = up; if (h.alive && (up || hop.live)) { const soft = h.stealthed ? 0.35 : 1; play('step_' + surface(h), { gain: (up ? 0.3 : 0.62) * soft, rate: up ? 1.12 : 0.86 }); S.stepAcc = 0; } }
+    if (up) return;
+    if (h.swimming) { S.stepAcc = 1.4; return; }                       // no floor under them: strokes and splashes come from js/swim-view.js
     if (d > 3 || !h.alive) { S.stepAcc = 0; return; }                  // a teleport is not a stride
     if (d < 1e-4) { S.stepAcc = Math.min(S.stepAcc, 1.2); return; }
     if (G.haz && h.skid > 0.3) {                                       // sliding: the feet do not step, they scrape
@@ -326,7 +346,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     if (!was || was === 'title' || m === 'title') return;
     if (m === 'shop' || m === 'visit') { play('door'); play('door_bell', { delay: 0.45, force: true }); }
     else if (m === 'dungeon') play('portal');
-    else if (was === 'shop' || was === 'visit') play('door');
+    else if (was === 'shop' || was === 'visit' || m === 'yard' || was === 'yard') play('door');
     else if (m !== 'duel') play('travel');
   }
   const bossOf = () => { const h = G.hero; let b = null, bd = 30; for (const e of G.world.ents) if (e.alive && !e.grubb && e.team !== h.team && (e.boss || e.dungeonBoss || e.worldBoss)) { const d = dist(e, h); if (d < bd && (e.autoTarget != null || d < 16)) { bd = d; b = e; } } return b; };
@@ -358,7 +378,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         }
         tension = Z?.contested ? (G.char?.ruleset === 'pvp' ? 1 : 0.6) : 0;
       }
-      if (m === 'field' || m === 'town') night = clamp(env?.state?.().night ?? 0, 0, 1);
+      else if (m === 'yard') want = REGION_THEME[G.yard?.region] || 'town';      // the tune of the country the house stands in
+      if (m === 'field' || m === 'town' || m === 'yard') night = clamp(env?.state?.().night ?? 0, 0, 1);
     }
     // a theme has to be wanted for a moment before the band changes its tune (walking the edge of a plaza is not six key changes)
     if (want !== S.want) { S.want = want; S.wantT = M.want == null ? 1 : 0; }
@@ -369,6 +390,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     let key = 'none', water = null, crowd = 0;
     if (m === 'town') { key = 'town'; const d = 35.5 - (h?.x ?? 0); water = { g: 0.4 * clamp(1 - d / 18, 0, 1), pan: 0.5 }; }
     else if (m === 'shop' || m === 'visit') { key = 'shop'; const s = m === 'shop' ? G.shop : G.visit?.shop; crowd = Math.min(0.26, (s?.customers?.length || 0) * 0.045); }
+    else if (m === 'yard') key = ['glowwood', 'steppe'].includes(G.yard?.theme) ? G.yard.theme : 'farm';      // birds by day, crickets by night
     else if (m === 'dungeon') key = 'dungeon';
     else if (m === 'duel') key = 'duel';
     else if (m === 'field' && G.zone && h) {

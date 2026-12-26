@@ -6,21 +6,16 @@
 import * as THREE from '../../the-endgame-is-3d/vendor/three/build/three.module.js';
 import { waterField, lakeRadius } from './water.js';
 import { rng } from './rng.js';
+import { hash2, vnoise, fbm } from './noise.js';
 import { CHUNK } from './scale.js';
 import { seaDistance } from './map-coast.js';
 import { groundMaterial, paveSurface, paveSimple, PAVE } from './scenery-detail.js';
+import { landOf } from './land.js';
 
 export const PAD = 44;                       // how far the scenery runs past the playable square
 
 // ---------------------------------------------------------------- noise
-function hash2(ix, iz, s) { let h = (ix * 374761393 + iz * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-export function vnoise(x, z, s = 0) {
-  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
-  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
-  const a = hash2(ix, iz, s), b = hash2(ix + 1, iz, s), c = hash2(ix, iz + 1, s), d = hash2(ix + 1, iz + 1, s);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-export function fbm(x, z, s = 0, oct = 4) { let a = 0, amp = 0.5, f = 1; for (let i = 0; i < oct; i++) { a += amp * vnoise(x * f, z * f, s + i * 17); f *= 2.03; amp *= 0.5; } return a; }
+export { vnoise, fbm };      // js/noise.js
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const hex = c => new THREE.Color(c);
 const rgba = (c, a) => { const k = hex(c); return `rgba(${Math.round(k.r * 255)},${Math.round(k.g * 255)},${Math.round(k.b * 255)},${a})`; };
@@ -361,8 +356,8 @@ export function makeHeight(spec) {
   const wetness = spec.water ? waterField(spec.water) : null;
   const segDist = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
   const ponds = discGrid(spec.ponds || [], 16, p => p.r * 1.6), bays = discGrid(spec.bays || []);
-  const knolls = discGrid(spec.knolls || [], 8), waters = spec.waters || [];
-  return (x, z) => {
+  const knolls = discGrid(spec.knolls || [], 8), waters = spec.waters || [], land = spec.land ? landOf(spec.land) : null;
+  const plain = (x, z) => {
     let h = 0;
     const e = Math.hypot(Math.max(Math.abs(x) - HX, 0), Math.max(Math.abs(z) - HZ, 0));
     const sea = coasts ? seaDistance(coasts, x, z, HX0, HZ0) : -Infinity;
@@ -407,6 +402,10 @@ export function makeHeight(spec) {
     if (h >= 0) for (const k of knolls(x, z)) { const dx = x - k.x, dz = z - k.z; if (dx * dx + dz * dz < k.r * k.r) { const d = Math.sqrt(dx * dx + dz * dz); const t = smooth(1 - d / k.r); h += k.h * t * t; } }
     return h;
   };
+  // plain: without the hills and cliffs of js/land.js, which is the ground the game is played on
+  const at = land ? (x, z, lip) => plain(x, z) + land.at(x, z, lip) : plain;
+  at.plain = plain; at.land = land;
+  return at;
 }
 
 // The mesh of one tile as plain arrays (built here or in the worker, scenery-worker.js). Vertices sit on a world
@@ -416,13 +415,16 @@ export function makeHeight(spec) {
 const SKIRT = 3;
 export function tileGeometry(spec, heightAt, rel, tx, tz, lod) {
   const N = tileRes(spec, lod).cells, V = N + 1, A = V + 2, step = CHUNK / N, x0 = tx * CHUNK, z0 = tz * CHUNK, [HX, HZ] = halfXZ(spec);
-  const hs = new Float32Array(A * A);
-  for (let j = 0; j < A; j++) for (let i = 0; i < A; i++) hs[j * A + i] = heightAt(x0 + (i - 1) * step, z0 + (j - 1) * step);
+  // a cliff's step is taken behind its brow, where the rock hides it: a cell's diagonal (1.7 m) and a metre more, for the rock is
+  // set back as much as that in places. The brow in scenery-cliffs.js reaches a diagonal farther (WIDE)
+  const hs = new Float32Array(A * A), lip = Math.min(2.7, step * 1.42 + 1);
+  for (let j = 0; j < A; j++) for (let i = 0; i < A; i++) hs[j * A + i] = heightAt(x0 + (i - 1) * step, z0 + (j - 1) * step, lip);
+  const rise = (a, b) => Math.abs(a - b) > step * 1.6 ? 0 : (a - b) / (2 * step);      // a cliff between two samples is no slope
   const NV = V * V + 4 * V, pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), uv = new Float32Array(NV * 2);
   const lean = spec.relief !== null && !spec.simple && rel, k0 = (spec.relief?.lean ?? 1) * 0.55, d = 0.8;
   for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
     const x = x0 + i * step, z = z0 + j * step, q = j * V + i, a = (j + 1) * A + i + 1, h = hs[a];
-    let nx = (hs[a - 1] - hs[a + 1]) / (2 * step), ny = 1, nz = (hs[a - A] - hs[a + A]) / (2 * step);
+    let nx = rise(hs[a - 1], hs[a + 1]), ny = 1, nz = rise(hs[a - A], hs[a + A]);
     if (lean && Math.abs(x) <= HX + 8 && Math.abs(z) <= HZ + 8) {                   // lean the normals with the painted relief
       nx -= (rel(x + d, z) - rel(x - d, z)) / (2 * d) * k0; nz -= (rel(x, z + d) - rel(x, z - d)) / (2 * d) * k0;
     }

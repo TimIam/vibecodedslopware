@@ -68,7 +68,7 @@ function art() {
   return T = { soft, ring, todo: tag('#ffd34a', '#fff3c0', '#4a2c08', '!'), done: tag('#59c96a', '#d8ffd0', '#0f3a16', 'v') };
 }
 
-export function createQuestView({ scene, G, spawn, release, camera, mode, sees = () => true }) {
+export function createQuestView({ scene, G, spawn, release, camera, mode, twist = () => 0, sees = () => true }) {
   let run = null, root = null, items = [], folk = [], bursts = [], hand = null, bonus = null, parts = null, clock = 0;
   const v3 = new THREE.Vector3();
   const sprite = (map, color, size, add) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, depthWrite: false, toneMapped: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending })); s.scale.setScalar(size); return s; };
@@ -163,10 +163,10 @@ export function createQuestView({ scene, G, spawn, release, camera, mode, sees =
       }
       root.add(g);
     }
-    const h = G.hero, f = h.face || 0, first = mode?.() === 'first', sx = Math.sin(f), sz = Math.cos(f), bob = h.moving ? Math.abs(Math.sin(clock * (hand.heavy ? 5 : 8))) * 0.05 : 0, g = hand.g;
-    if (hand.key[0] === 'o') { const out = first ? 1.05 : 0.62; g.position.set(h.x + sx * out, (hand.heavy ? first ? 0.5 : 0.72 : first ? 0.95 : 1.05) + bob, h.z + sz * out); g.rotation.y = first ? f + Math.PI : f; if (hand.model === 'door') { g.rotation.set(0, f, 0); g.position.y = 0.25 + bob; } }
+    const h = G.hero, first = mode?.() === 'first', f = (h.face || 0) + (first ? 0 : twist()), sx = Math.sin(f), sz = Math.cos(f), bob = h.moving ? Math.abs(Math.sin(clock * (hand.heavy ? 5 : 8))) * 0.05 : 0, up = first ? 0 : G.hop?.y || 0, g = hand.g;
+    if (hand.key[0] === 'o') { const out = first ? 1.05 : 0.62; g.position.set(h.x + sx * out, (hand.heavy ? first ? 0.5 : 0.72 : first ? 0.95 : 1.05) + bob + up, h.z + sz * out); g.rotation.y = first ? f + Math.PI : f; if (hand.model === 'door') { g.rotation.set(0, f, 0); g.position.y = 0.25 + bob; } }
     else { const out = first ? 0.85 : 0.3, side = first ? 0.45 : 0.8;      // in the free hand: the weapon has the right one
-      g.position.set(h.x + sx * out + sz * side, (hand.low ? 0.72 : first ? 1.3 : 1.25) + bob, h.z + sz * out - sx * side); g.rotation.set(0.25, f, 0); hand.halo.position.set(h.x, 0.06, h.z);
+      g.position.set(h.x + sx * out + sz * side, (hand.low ? 0.72 : first ? 1.3 : 1.25) + bob + up, h.z + sz * out - sx * side); g.rotation.set(0.25, f, 0); hand.halo.position.set(h.x, 0.06, h.z);
       const left = l.left / Q.CARRY_SECS, fl = 0.9 + 0.12 * Math.sin(clock * 17) + 0.08 * Math.sin(clock * 29); if (hand.flame && !hand.low) hand.flame.scale.set(0.5 * fl, 0.85 * fl * (0.45 + 0.55 * left), 1); hand.halo.material.opacity = 0.26 * (0.35 + 0.65 * left) * fl; }
     g.visible = h.alive;
   }

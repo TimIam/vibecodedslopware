@@ -13,6 +13,7 @@
 // colours it (POOL_U.uLight, so smoke and paper are not self-lit at night). All light that is ADDED to the picture is
 // held under a budget (POOL_U.uAdd): twenty fighters may flash at once without the screen going white.
 import * as THREE from 'three';
+import { LAND_U, LAND_GLSL } from './land-lift.js';
 
 const FIELDS = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'age', 'life', 's0', 's1', 'asp', 'rot', 'vr', 'r0', 'g0', 'b0', 'r1', 'g1', 'b1',
   'a', 'add', 'cell', 'mode', 'grav', 'drag', 'ax', 'ay', 'az', 'fin', 'fout', 'grow', 'str', 'fol', 'bnc', 'er', 'lit', 'hot', 'gm', 'seed'];
@@ -33,7 +34,7 @@ const noiseTex = () => {
 export const POOL_U = { uLight: { value: new THREE.Color(1, 1, 1) }, uAdd: { value: 1 }, uNoise: { value: noiseTex() } };
 const BIG = 1000, TABLE = 1160;   // cell ids from BIG on are 2x2 cells
 
-const VERT = /* glsl */`
+const VERT = /* glsl */`${LAND_GLSL}
 attribute vec4 iPos;    // xyz, rotation
 attribute vec4 iSize;   // sx, sy, atlas cell, mode (0 billboard, 1 axis, 2 flat) + 0.4 * seed
 attribute vec4 iColor;  // linear rgb, alpha
@@ -48,23 +49,25 @@ void main() {
   vec4 mv;
   if (mode < 0.5) {
     vec2 o = vec2(c.x * iSize.x, c.y * iSize.y);
-    mv = viewMatrix * vec4(iPos.xyz, 1.0);
+    mv = viewMatrix * vec4(iPos.x, iPos.y + landLift(iPos.xz), iPos.z, 1.0);
     mv.xy += vec2(o.x * cs - o.y * sn, o.x * sn + o.y * cs);
   } else if (mode < 1.5) {
     vec3 va = (viewMatrix * vec4(iAxis.xyz, 0.0)).xyz;
     vec2 side = normalize(vec2(-va.y, va.x) + vec2(1e-5, 0.0));
-    mv = viewMatrix * vec4(iPos.xyz, 1.0);
+    mv = viewMatrix * vec4(iPos.x, iPos.y + landLift(iPos.xz), iPos.z, 1.0);
     mv.xyz += va * (c.y * 2.0);
     mv.xy += side * (c.x * iSize.x);
   } else {
     vec2 o = vec2(c.x * iSize.x, c.y * iSize.y);
-    mv = viewMatrix * vec4(iPos.xyz + vec3(-o.x * cs + o.y * sn, 0.0, o.x * sn + o.y * cs), 1.0);
+    vec3 q = iPos.xyz + vec3(-o.x * cs + o.y * sn, 0.0, o.x * sn + o.y * cs); q.y += landLift(q.xz);
+    mv = viewMatrix * vec4(q, 1.0);
   }
   // decal batches use a bias of 0; the rest sit in front of the body they are on. Through a lens they come along the way
   // to the eye, so they keep their place and size in the picture; and what is right in the eye fades, or it would fill the screen
-  float clear = 1.0;
-  if (projectionMatrix[3][3] > 0.5) mv.z += uBias;
-  else if (mv.z < -0.01) { mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; clear = smoothstep(0.3, 1.1, -mv.z); }
+  // (a mark on a hillside too: the ground bends under it)
+  float clear = 1.0, bias = uBias + (mode > 1.5 && uLandO.w > 0.5 ? min(0.45, 0.08 * max(iSize.x, iSize.y)) : 0.0);
+  if (projectionMatrix[3][3] > 0.5) mv.z += bias;
+  else if (mv.z < -0.01) { mv.xyz *= 1.0 - min(bias, -mv.z * 0.5) / -mv.z; clear = smoothstep(0.3, 1.1, -mv.z); }
   gl_Position = projectionMatrix * mv;
   float big = step(999.5, iSize.z), id = iSize.z - big * 1000.0, w = 1.0 + big;
   float col = mod(id, uGrid.x), row = floor(id / uGrid.x + 0.001);
@@ -102,14 +105,14 @@ void main() {
 export class Pool {
   // cap pooled particles + imm immediate sprites; cols x rows = the atlas; cells = its per-cell defaults; bias = how far
   // the batch is pulled toward the camera (metres); onLand(x, z, i) is told when a droplet (bnc 2) hits the ground
-  constructor({ cap, imm, map, cols, rows, cells = {}, order, bias = 0.9, onLand = null }) {
+  constructor({ cap, imm, map, cols, rows, cells = {}, order, bias = 0.9, grid = 1, onLand = null }) {
     this.onLand = onLand; this.energy = 0;
     this.tGm = new Float32Array(TABLE); this.tEr = new Float32Array(TABLE); this.tLit = new Float32Array(TABLE);
     for (const k in cells) { this.tGm[k] = cells[k][0]; this.tEr[k] = cells[k][1]; this.tLit[k] = cells[k][2]; }
     this.cap = cap; this.n = 0; this.max = cap + imm; this.count = 0;
     for (const f of FIELDS) this[f] = new Float32Array(cap + 1);    // slot [cap] is a scratch slot handed out when full
     this.arr = FIELDS.map(f => this[f]);
-    const base = new THREE.PlaneGeometry(1, 1);
+    const base = new THREE.PlaneGeometry(1, 1, grid, grid);      // (a mark on the ground bends over a hill)
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = base.index; geo.setAttribute('position', base.attributes.position); geo.setAttribute('uv', base.attributes.uv);
     const mk = name => { const b = new Float32Array(this.max * 4); const a = new THREE.InstancedBufferAttribute(b, 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };
@@ -118,7 +121,7 @@ export class Pool {
     this.bPos = this.aPos.array; this.bSize = this.aSize.array; this.bCol = this.aCol.array; this.bAxis = this.aAxis.array; this.bMix = this.aMix.array;
     geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, uGrid: { value: new THREE.Vector2(cols, rows) }, uBias: { value: bias }, ...POOL_U },
+      uniforms: { map: { value: map }, uGrid: { value: new THREE.Vector2(cols, rows) }, uBias: { value: bias }, ...POOL_U, ...LAND_U },
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, toneMapped: false, fog: false,

@@ -76,10 +76,10 @@ export function fishLines(it) {
 }
 
 // ---------------------------------------------------------------- the craft window's pages
-export const PAGES = ['craft', 'cooking', 'fishing'];
+export const PAGES = ['craft', 'cooking', 'fishing', 'farming'];      // farming: js/ui-farm.js
 export function tabsHtml(p, page, UI) {
-  const name = { craft: p.primary ? I.PROFESSIONS[p.primary].name : 'Primary craft', cooking: 'Cooking', fishing: 'Fishing' };
-  const lvl = { craft: p.primary ? p.primarySkill : '', cooking: p.known.includes('cooking') ? p.secondary.cooking || 0 : 'learn', fishing: p.known.includes('fishing') ? p.secondary.fishing || 0 : 'learn' };
+  const name = { craft: p.primary ? I.PROFESSIONS[p.primary].name : 'Primary craft', cooking: 'Cooking', fishing: 'Fishing', farming: 'Farming' };
+  const lvl = { craft: p.primary ? p.primarySkill : '', cooking: p.known.includes('cooking') ? p.secondary.cooking || 0 : 'learn', fishing: p.known.includes('fishing') ? p.secondary.fishing || 0 : 'learn', farming: p.known.includes('farming') ? p.secondary.farming || 0 : 'learn' };
   return `<div class="ctabs" role="tablist">${PAGES.map(id => `<button role="tab" data-page="${id}" aria-selected="${page === id}" class="${page === id ? 'cur' : ''}"><i>${id === 'craft' && !p.primary ? UI.menuIcon('craft') : UI.profIcon(id === 'craft' ? p.primary : id)}</i>${esc(name[id])}${lvl[id] === '' ? '' : ` <em>${lvl[id]}</em>`}</button>`).join('')}</div>`;
 }
 export const skillBar = (name, v) => `<div class="skillline"><span>${name} skill</span><div class="bar"><i style="width:${(100 * v / MAX).toFixed(1)}%"></i><span>${v} / ${MAX}</span></div></div>`;
@@ -92,7 +92,7 @@ export function dishDetail(r, G, UI) {
   const m = I.CONSUMABLE_USE.meal;
   return `<h4>On the plate</h4><p class="dishtext">${esc(I.dishText(r.output.id))}</p><p class="trade-note">One meal at a time, and none in a fight. Being Well Fed lasts ${Math.round(m.duration / 60)} minutes; a new dish replaces it. ${xpOf('cook', r.level, G)} A dish is a dish: no quality roll. Or sell it: shoppers pay about <b>${I.DISHES[r.output.id].fair}g</b>.</p>`;
 }
-export const cookingIntro = UI => learnBox('cooking', UI.profIcon('cooking'), 'Cooking turns fish, herbs and mushrooms into meals. A meal gives back a good part of your health over a few seconds and leaves you <b>Well Fed</b>: fifteen minutes of extra power or stamina. It sits beside your primary craft and costs you nothing to learn.');
+export const cookingIntro = UI => learnBox('cooking', UI.profIcon('cooking'), 'Cooking turns fish, herbs, mushrooms and what your yard grows into meals. A meal gives back a good part of your health over a few seconds and leaves you <b>Well Fed</b>: fifteen minutes of extra power or stamina. It sits beside your primary craft and costs you nothing to learn.');
 
 export function fishingPage(G, UI) {
   const p = G.char.prof, known = Craft.knows(p, 'fishing'), skill = p.secondary.fishing || 0, w = G.waterNear?.(), key = `<kbd>${esc(UI.Keys.label('interact'))}</kbd>`;

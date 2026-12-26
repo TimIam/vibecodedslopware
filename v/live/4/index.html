@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slop TV · Vibe Coded Slopware</title>
+<meta name="description" content="Live streams of people vibe coding games and other slop. Watch one monitor, switch between them, or watch them all at once.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📺</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="/live/live.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main>
+  <div class="row spread">
+    <div>
+      <h1>Slop <span>TV</span></h1>
+      <p class="lede">People vibe coding games, live. Some streams show more than one monitor: switch between them or watch them all at once.</p>
+    </div>
+    <a class="btn primary" href="/live/studio/">Start streaming</a>
+  </div>
+  <h2 id="heading">Live now</h2>
+  <div id="lives" class="lives" aria-live="polite"></div>
+  <div id="empty" class="empty" hidden>
+    <p><b>Nobody is live right now.</b></p>
+    <p>The slop is resting. Come back later, or <a href="/live/studio/">go live yourself</a>.</p>
+  </div>
+</main>
+<footer class="legal">
+  <a href="/live/legal/terms/">Terms</a><a href="/live/legal/guidelines/">Community guidelines</a><a href="/live/legal/privacy/">Privacy</a><a href="/live/legal/dmca/">Copyright</a>
+</footer>
+<script type="module" src="/live/home.js"></script>
+</body>
+</html>

@@ -136,19 +136,21 @@ for (const q of QUESTS) {
   if (o.kill && !MONSTER[o.kill[0]]) fail(`${q.id} kill ${o.kill[0]}`);
   if (o.bounty && !(MONSTER[o.bounty]?.rank === 'champion')) fail(`${q.id} bounty ${o.bounty} is not a champion`);
   if (o.collect && (!WORLD_GOODS[o.collect[0]] || !(MONSTER[o.collect[2]]?.goods || []).includes(o.collect[0]))) fail(`${q.id} collect ${o.collect}`);
-  if (o.deliver && (!WORLD_GOODS[o.deliver[0]] || !NPC[o.deliver[2]])) fail(`${q.id} deliver ${o.deliver}`);
+  if (o.visit && !(W.ZONE_POIS[q.zone] || []).some(p => p.id === o.visit)) fail(`${q.id} visit ${o.visit}`);
+  if (o.talk && !NPC[o.talk]) fail(`${q.id} talk ${o.talk}`);
+  if (o.deliver && (!WORLD_GOODS[o.deliver[0]] || !NPC[o.deliver[2]] || (o.deliver[3] && !(MONSTER[o.deliver[3]]?.goods || []).includes(o.deliver[0])))) fail(`${q.id} deliver ${o.deliver}`);
   if (o.gather && !nodeIds.has(o.gather[0])) fail(`${q.id} gather ${o.gather[0]}`);
   if (o.shop_order && !WORLD_GOODS[o.shop_order[0]]) fail(`${q.id} shop_order ${o.shop_order[0]}`);
-  if (isRepeat(q) && q.rewards.xp) fail(`${q.id} repeatable but gives XP`);
+  if (isRepeat(q) && q.rewards.xpPct) fail(`${q.id} repeatable but gives XP`);
   if (q.daily && q.minLevel < W.MAX_LEVEL) fail(`${q.id} daily below max level`);
   if (q.rewards.gold <= 0) fail(`${q.id} pays no gold`);
 }
 if (!QUESTS.some(q => q.daily)) fail('no level-25 dailies');
-for (const t of ['kill', 'collect', 'deliver', 'gather', 'bounty', 'shop_order']) if (!QUESTS.some(q => q.type === t)) fail(`no ${t} quests`);
+for (const t of ['kill', 'collect', 'deliver', 'gather', 'bounty', 'shop_order', 'visit', 'talk']) if (!QUESTS.some(q => q.type === t)) fail(`no ${t} quests`);
 
-// ---- XP: killing is the path; quests under 20% ----
+// ---- XP: a zone's quests take you through it, and since Tim asked for ten times the quest XP (2026-12-25) they are most of
+// it. No character does every zone, so the sums over the whole world below are only shown. (How far each zone's line takes you: tools/quest-lines.test.mjs.)
 const worldShare = W.questXpShare();
-if (worldShare.share >= 0.2) fail(`quest XP share (all quests) ${(worldShare.share * 100).toFixed(1)}% >= 20%`);
 let S = null;
 const storyPath = path.join(root, 'js/story.js');
 if (existsSync(storyPath)) S = await import(pathToFileURL(storyPath).href);
@@ -162,7 +164,7 @@ const raceShares = {};
 for (const r of RACES) {
   const s = W.questXpShare(r.id), st = storyXp(r.id);
   raceShares[r.id] = { quests: s.share, story: st / s.totalXp, total: (s.questXp + st) / s.totalXp };
-  if (raceShares[r.id].total >= 0.2) fail(`${r.id}: quest + story XP ${(raceShares[r.id].total * 100).toFixed(1)}% >= 20%`);
+  if (raceShares[r.id].story >= 0.2) fail(`${r.id}: story XP ${(raceShares[r.id].story * 100).toFixed(1)}% >= 20%`);
 }
 for (let n = 1; n < W.MAX_LEVEL; n++) if (W.xpToLevel(n + 1) && W.xpToLevel(n + 1) <= W.xpToLevel(n)) fail(`xpToLevel not increasing at ${n}`);
 if (W.xpForKill(10, 10) <= W.xpForKill(5, 10) || W.xpForKill(1, 10) < 1 || W.xpForKill(1, 10) > W.xpForKill(10, 10) * 0.1) fail('xpForKill level scaling wrong (gray kills pay a little, not nothing)');
@@ -209,7 +211,7 @@ for (const id of Object.keys(W.ZONE_POIS || {})) if (!W.ZONE[id]) fail(`ZONE_POI
 // ---- report ----
 const pct = x => (x * 100).toFixed(1) + '%';
 console.log(`world-check: ${ZONES.length} zones (${ZONES.filter(z => z.contested).length} contested), ${MONSTERS.length} monsters, ${DUNGEONS.length} instances, ${QUESTS.length} quests (${QUESTS.filter(isRepeat).length} repeatable/daily), new models ${newModels.length}`);
-console.log(`quest XP share: all one-off quests ${pct(worldShare.share)}; per race (world quests + story):`);
+console.log(`quest XP on offer against the XP of 1 to 25 (nobody does every zone): all one-off quests ${pct(worldShare.share)}; per race (world quests + story):`);
 for (const r of RACES) console.log(`  ${r.id.padEnd(11)} ${pct(raceShares[r.id].quests)} + ${pct(raceShares[r.id].story)} = ${pct(raceShares[r.id].total)}`);
 console.log('zones to choose from per level (L1..25):');
 for (const r of RACES) console.log(`  ${r.id.padEnd(11)} ${choice[r.id].join(' ')}`);

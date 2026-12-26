@@ -201,15 +201,20 @@ map's click-to-travel to a *neighbouring* zone. Added:
   and Brindlemarket only. Speed x1.6 capped at **9.2 m/s** (walking is ~6.1), under the server's 9.5 m/s walking credit,
   so it works online with no server change. You fall off when hit, when you cast or attack, when combat starts, in
   PvP, and indoors/underground.
-- **Overnight Shipping** (flight-master travel). Every town has a Loading Dock clerk a few metres from the arrival
-  point (capitals near `[0, 4]`, plaza zones near the plaza, Brindlemarket near its spawn). Talking to a clerk stamps
-  the dock on your route card (`char.quests.docks`); from any dock you ship to any stamped dock for
-  `roads x (2 + ceil(level / 2))` gold (roads = hops on the CONNECTIONS graph, Brindlemarket one road past the Middling
-  Wood). **Local world only for now:** online the server checks every move and has no rule for a crate, so the clerk
-  says so and ships nobody.
-  **Server ask (not done):** a `ship(p_character, p_to)` RPC that checks the caller stands within 4 m of a dock
-  (`aotd.zone_spawns`-style data for dock spots, generated from travel.js `dockSpot`), the destination is stamped, takes
-  the fare and moves the character to the destination dock, as `respawn` does. Then `G.shipTo` calls it online.
+- **Horse paths** (docs/ROADS.md HORSES; they replaced the Loading Docks, and an old save's stamped docks count as found).
+  Every town, hub and capital has a stable with a stablehand on free ground: `js/horse-sites.js`, written and checked by
+  `node tools/horse-sites.mjs --write`, which also rewrites the same table in the migration. Run it after moving anything
+  in a town. The five race capitals and Brindlemarket are known to all and free; any other place is found by walking onto its
+  green. Fare `roads x (1 + ceil(level / 3))`. The rules are in `js/horse-paths.js` (no DOM), the ride in `js/travel.js`,
+  the pictures in `js/ui-travel.js`, `js/horse-model.js` and `js/horse-stable.js`.
+  The ride is about 10 s a zone and 45 s at most, shortened inside a zone behind a veil when it is long. It crosses borders
+  with `G.cross(to, { from, ride: true })` when there is one, else `G.enter`.
+- **Recall** (key T, and the button by the till): 6 s standing still, not in a fight, to the door of your shop, else a building
+  you own or rent, else your studio flat. Ten minutes between two.
+- Online the server decides (`20261225190000_aotd_horses.sql`: `horse_book`, `discover_place`, `ride_horse`,
+  `recall_begin`, `recall_finish`). It moves the character to the other stable as soon as the ride is booked; the client
+  sends no positions until it gets there (`G.fieldHold`), so nothing is ever restored.
+- Checks: `tools/horses.test.mjs` (rules, the offline game, the server on PGlite) and `tools/horses-check.mjs` (the page).
 
 ## RPC contract
 

@@ -47,6 +47,10 @@ export function createPortraits({ renderer, objOf, soft = false }) {
       if (m.head) { m.head.getWorldPosition(ctr); const hh = Math.max(0.4, ctr.y - o.position.y); return { x: ctr.x, y: ctr.y + hh * 0.105, z: ctr.z, half: hh * 0.235 }; }
       return at(m.h * 0.855, m.h * 0.17);
     }
+    if (/^mon_w_/.test(o.userData.model || '')) {            // long and low, half under the water: the face, not the middle of the back
+      if (m.head === undefined) m.head = o.getObjectByName('head') || o.getObjectByName('mouth') || null;
+      if (m.head) { m.head.getWorldPosition(ctr); const f = 0.22 * sc; return { x: ctr.x + Math.sin(o.rotation.y) * f, y: ctr.y + 0.06 * sc, z: ctr.z + Math.cos(o.rotation.y) * f, half: 0.52 * sc }; }
+    }
     const squat = m.wide > m.h * 1.3;
     return at(m.h * (squat ? 0.55 : 0.66), Math.max(m.h * (squat ? 0.5 : 0.36), Math.min(m.wide, m.h * 1.6) * (squat ? 0.42 : 0.3)));   // monsters: the top of the beast
   }

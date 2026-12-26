@@ -2,7 +2,7 @@
 //   node tools/autorun-check.mjs [--shots <dir>]
 // In each camera: a click on the card runs the hero to the rats of a quest and stops with one in the picture. Also the
 // tooltip and the hover, a second click, Escape (which does not open the menu as well), a key, Enter on the focused
-// card (which does not open the chat), the small close button, the giver of a quest, the phone layout, a road to the next zone, and a dungeon.
+// card (which does not open the chat), the caret that folds it, the giver of a quest, the phone layout, a road to the next zone, and a dungeon.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { open, sleep } from './cam-page.mjs';
 const a = process.argv.slice(2), i = a.indexOf('--shots'), dir = path.resolve(i < 0 ? path.join(os.tmpdir(), 'aotd-autorun') : a[i + 1]); fs.mkdirSync(dir, { recursive: true });
@@ -36,6 +36,14 @@ for (const [k, mode] of ['classic', 'third', 'first'].entries()) {
 await p.evaluate(() => __ad.camMode('classic'));
 const go = async () => { await place(0); await sleep(700); await click(); await sleep(500); return (await state()).on; };
 ok(await go(), 'runs again'); await click(); ok(!(await state()).on, 'a second click stops it');
+// the ~ key: keeps running (js/forward.js), in each camera
+for (const mode of ['classic', 'third', 'first']) {
+  await p.mouse.move(640, 500); await place(0); await p.evaluate(m => __ad.camMode(m), mode); await sleep(700); const f0 = await state();
+  await p.keyboard.press('Backquote'); await sleep(1200); const f1 = await state(); ok(Math.hypot(f1.x - f0.x, f1.z - f0.z) > 3 && !f1.on, mode + ': ~ keeps running', Math.hypot(f1.x - f0.x, f1.z - f0.z).toFixed(1) + ' m');
+  await p.keyboard.press('1'); await sleep(500); const f2 = await state(); ok(Math.hypot(f2.x - f1.x, f2.z - f1.z) > 1, mode + ': a skill does not stop it');
+  await p.keyboard.press(mode === 'third' ? 's' : mode === 'first' ? 'Escape' : 'Shift+Backquote'); await sleep(250); const f3 = await state(); await sleep(400); const f4 = await state(); ok(Math.hypot(f4.x - f3.x, f4.z - f3.z) < 0.2, mode + ': and stops');
+}
+await p.evaluate(() => { __ad.camMode('classic'); __ad.closeModals(); });
 ok(await go(), 'runs again'); await p.keyboard.press('Escape'); await sleep(150); ok(!(await state()).on && !await p.evaluate(() => __ad.ui.UI.Menu.sysOpen()), 'Escape stops it, no menu');
 ok(await go(), 'runs again'); await p.keyboard.down('w'); await sleep(200); await p.keyboard.up('w'); ok(!(await state()).on, 'a walking key stops it');
 ok(await go(), 'runs again'); await p.mouse.click(500, 420); await sleep(200); ok(!(await state()).on, 'a click on the ground stops it');
@@ -44,7 +52,10 @@ await p.evaluate(() => { __ad.auto.stop(); document.activeElement.blur(); __ad.G
 await p.evaluate(() => { const A = __ad, G = A.G, n = G.interactables().find(o => o.npc); for (let k = 0; k < 40; k++) { const x = n.x + Math.cos(k * 0.4) * 24, z = n.z + Math.sin(k * 0.4) * 24; if (G.world.canStand(x, z)) { G.hero.x = x; G.hero.z = z; break; } } A.render(); });
 await sleep(800); const g0 = await state(); await click(); const g1 = await until(s => !s.on, 30000); ok(g0.t?.spot === 'npc' && /reached/.test(g1.log), 'a quest giver: up to them', `${g0.t?.label}: ${g1.log} ${await p.evaluate(() => __ad.nearest()?.label)}`); await shot('giver-arrived');
 await p.setViewportSize({ width: 390, height: 844 }); await place(0); await sleep(900); await click(); await sleep(300); ok((await state()).on, 'phone size: a tap runs'); await shot('phone-running'); await p.evaluate(() => __ad.auto.stop()); await p.setViewportSize({ width: 1280, height: 720 }); await sleep(500);
-await p.locator('#questarrow .qa-x').click(); await sleep(200); ok(!(await state()).on && await p.evaluate(() => document.querySelector('#questarrow').classList.contains('hidden')), 'the close button only hides it');
+{ const small = () => p.evaluate(() => { const q = document.querySelector('#questarrow'); return !q.classList.contains('hidden') && q.classList.contains('small') && q.offsetWidth; }), near = async name => { const { b } = await card(); await shot(name, { x: Math.max(0, b.x - 40), y: Math.max(0, b.y - 12), width: 420, height: 90 }); };
+  await place(0); await sleep(700); await near('card-open'); await p.locator('#questarrow .qa-x').click(); await sleep(400); const w = await small(); ok(w && w < 150 && !(await state()).on, 'the caret folds the card, and it stays', w); await near('card-small');
+  await click(); await sleep(400); ok((await state()).on, 'the folded card still runs'); await near('card-small-running'); await p.evaluate(() => __ad.auto.stop());
+  await p.locator('#questarrow .qa-x').click(); await sleep(300); ok(!(await small()) && await p.locator('#questarrow').isVisible(), 'and opens it again'); }
 await p.evaluate(() => { __ad.ui.prefs.set('questArrow', true); });
 // a quest in another zone: takes the road there and runs on
 const zones = await p.evaluate(async () => { const W = await import('/aisle-of-the-damned/js/world.js'); return W.ZONE.furrowfield.neighbors.map(n => n.zone); });

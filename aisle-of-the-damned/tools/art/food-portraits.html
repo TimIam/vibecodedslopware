@@ -4,7 +4,7 @@
 // Renders every catch and dish on a clear ground: tools/art/food-portraits.mjs drives it. window.shoot(id, size) -> PNG data URL
 import * as THREE from 'three';
 import { buildCatch, CATCHES } from '../../js/fish-models.js';
-const dishes = await import('../../js/dish-models.js').catch(() => null);
+const dishes = await import('../../js/dish-models.js').catch(() => null), farm = await import('../../js/farm-goods.js');
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 // a small studio: a warm key box, a cool fill, a strip behind for the rim
@@ -14,15 +14,16 @@ card(5, 5, '#fff0d8', 7, -4, 5, 4); card(6, 3, '#a8c8ff', 1.8, 5, 1, 4); if (!fo
 return studio; };
 const pm = new THREE.PMREMGenerator(renderer), envs = { fish: pm.fromScene(makeStudio(false), 0.03).texture, dish: pm.fromScene(makeStudio(true), 0.02).texture };
 const JUNKY = new Set(CATCHES.slice(0, 5)), LONG = { pallbearer_pike: -0.68, phoenix_sturgeon: -0.7, bog_eel: -0.55, last_aisle_leviathan: -0.45, golden_guppy: -0.12, sporefin_bream: -0.3, blue_ribbon_bluegill: -0.3, ghost_koi: -0.3 };
-window.ids = { fish: CATCHES, dish: dishes ? Object.keys(dishes.DISH_MODELS) : [] };
+envs.farm = envs.dish;
+window.ids = { farm: farm.FARM_GOODS,  fish: CATCHES, dish: dishes ? Object.keys(dishes.DISH_MODELS) : [] };
 window.shoot = (kind, id, size, spin = 0) => {
   const scene = new THREE.Scene(); scene.environment = envs[kind]; scene.environmentIntensity = kind === 'fish' ? 0.85 : 0.55;
   const key = new THREE.DirectionalLight('#fff2de', kind === 'fish' ? 2.6 : 2.7); key.position.set(-2.4, 4, 3.4); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 1.2, bottom: -1.2 }); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.01; key.shadow.radius = 4; scene.add(key);
   const rim = new THREE.DirectionalLight('#9fc8ff', kind === 'fish' ? 2.2 : 0.7); rim.position.set(3, 2, -3); scene.add(rim);
-  const o = kind === 'fish' ? buildCatch(id, { hi: true }) : dishes.buildDish(id, { hi: true }); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+  const o = kind === 'fish' ? buildCatch(id, { hi: true }) : kind === 'farm' ? farm.buildGood(id, { hi: true }) : dishes.buildDish(id, { hi: true }); o.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
   const piv = new THREE.Group(); piv.add(o); scene.add(piv); piv.rotation.y = (kind === 'fish' ? 0.32 : 0.35) + spin; if (kind === 'fish' && !JUNKY.has(id)) piv.rotation.z = LONG[id] ?? -0.55;
   piv.updateMatrixWorld(true);
-  const el = kind === 'fish' ? 0.24 : 0.66, dir = new THREE.Vector3(0, Math.sin(el), Math.cos(el)), cam = new THREE.PerspectiveCamera(24, 1, 0.05, 50);
+  const el = kind === 'fish' ? 0.24 : kind === 'farm' ? 0.42 : 0.66, dir = new THREE.Vector3(0, Math.sin(el), Math.cos(el)), cam = new THREE.PerspectiveCamera(24, 1, 0.05, 50);
   // frame it: aim at the middle, then pull back until what the lens sees just fits (twice: moving the lens moves the edges)
   const pts = [], v = new THREE.Vector3(); piv.traverse(m => { const p = m.isMesh && m.geometry.attributes.position; if (p) for (let i = 0; i < p.count; i += 2) pts.push(new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld)); });
   const c = new THREE.Box3().setFromPoints(pts).getCenter(new THREE.Vector3()), right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3().crossVectors(dir, right).normalize(); let D = 3;

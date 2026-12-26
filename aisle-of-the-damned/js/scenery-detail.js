@@ -17,6 +17,7 @@ import { rng } from './rng.js';
 import { GROUND, SURFACES } from './surface-list.js';
 import { SQUARES, drawSquare } from './scenery-marks.js';
 import { groundUniforms, groundLayer } from './surfaces.js';
+import { LAND_U, LAND_GLSL } from './land-lift.js';
 
 function canvas(w, h) { if (typeof document === 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
@@ -305,8 +306,9 @@ export function nearLayer(o) {
     uNfCol: { value: cols }, uTime: o.uTime, uWind: o.uWind,
   };
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U, LAND_U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      ${LAND_GLSL}
       attribute vec4 aSeed; attribute float aHead;
       uniform vec2 uNfCenter, uNfHalf; uniform vec3 uNfBlock; uniform sampler2D uNfP0, uNfP1, uNfP2, uNfP3, uNfS0, uNfS1, uNfS2, uNfS3; uniform vec4 uNfA, uNfB, uNfC, uNfD; uniform vec3 uNfCol[3]; uniform float uTime, uWind;
       float nfHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -339,7 +341,7 @@ export function nearLayer(o) {
       { float hgt = max(0.0, transformed.y);
         float sw = sin(uTime * 1.3 + nfP.x * 0.31 + nfP.y * 0.23) * 0.6 + sin(uTime * 2.7 + nfP.x * 0.83 - nfP.y * 0.57) * 0.3 + 0.25;
         float amt = (0.05 * hgt + 0.9 * hgt * hgt) * uWind * sw * uNfD.x; transformed.x += amt; transformed.z += amt * 0.6; }
-      transformed.xz += nfP;`)
+      transformed.xz += nfP; transformed.y += landLift(nfP);`)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  { float na = aSeed.z * 6.2831853; objectNormal = vec3(objectNormal.x * cos(na) - objectNormal.z * sin(na), objectNormal.y, objectNormal.x * sin(na) + objectNormal.z * cos(na)); }');
     if (!flat) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
@@ -365,10 +367,11 @@ function blobTexture() {
 export function contactMaterial(opacity = 0.36) {
   return new THREE.MeshBasicMaterial({ map: blobTexture(), color: 0x0a0d12, transparent: true, depthWrite: false, opacity, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 }
+const _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
 export function contactBlobs(list, opacity = 0.36, material = null) {           // [{ x, y, z, r }]
   const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const im = new THREE.InstancedMesh(geo, material || contactMaterial(opacity), Math.max(1, list.length));
-  list.forEach((l, i) => im.setMatrixAt(i, _m.compose(_p.set(l.x, (l.y || 0) + 0.03, l.z), _q.identity(), _s.set(l.r * 2, 1, l.r * 2))));
+  list.forEach((l, i) => im.setMatrixAt(i, _m.compose(_p.set(l.x, (l.y || 0) + 0.03, l.z), l.tilt ? _q.setFromUnitVectors(_up, _n.set(-l.tilt[0], 1, -l.tilt[1]).normalize()) : _q.identity(), _s.set(l.r * 2, 1, l.r * 2))));
   im.count = list.length; im.renderOrder = 2; im.frustumCulled = false; im.name = 'contact';
   return im;
 }

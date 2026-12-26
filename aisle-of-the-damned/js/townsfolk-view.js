@@ -14,7 +14,7 @@ export function createFolkView({ scene, heightAt = () => 0 }) {
   function take(a) {
     const list = pool.get(keyOf(a));
     const o = list?.pop() || spawn(a.model, { race: a.race });
-    o.userData.folk = a.id;
+    o.userData.folk = a.id; o.userData.outfit = a.outfit; o.scale.setScalar(a.size || 1);
     o.userData.ent = a.kind === 'guard' ? a : null;     // chars.js reads swing from it (the guard's blow)
     o.position.set(a.x, heightAt(a.x, a.z), a.z); o.rotation.y = a.face;
     scene.add(o);

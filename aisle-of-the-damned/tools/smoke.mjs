@@ -57,7 +57,7 @@ try {
   // net.js and world.js are optional modules written by other work; until they exist the game runs without them
   const OPTIONAL = /\/js\/(net|world|classes|items|combat)\.js$/;
   page.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) { if (OPTIONAL.test(r.url())) { report.warnings.push('optional module missing: ' + r.url()); } else report.errors.push(`HTTP ${r.status()} ${r.url()}`); } });
-  const shot = async name => { const f = path.join(shots, name + '.png'); await page.screenshot({ path: f }); report.shots.push(f); };
+  const shot = async name => { const f = path.join(shots, name + '.png'); await page.screenshot({ path: f, timeout: 120000 }); report.shots.push(f); };
   const ev = (fn, a) => page.evaluate(fn, a);
   const settle = async (ms = 400) => { await ev(() => window.__ad.render()); await page.waitForTimeout(ms); };
 
@@ -73,8 +73,10 @@ try {
   await page.check('#pvp-ok');
   check('join enabled after confirm', !(await page.isDisabled('#join')));
   await shot('01-title');
-  await page.click('#join');
-  await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 20000 });
+  const joinAt = Date.now();                                    // building the first zone can take a minute on a busy computer
+  await page.click('#join', { timeout: 180000 });
+  await page.waitForFunction(() => window.__ad.G.mode === 'field', null, { timeout: 120000 });
+  report.joinSeconds = Math.round((Date.now() - joinAt) / 1000);
   await page.waitForTimeout(1500);
   let s = await ev(() => window.__ad.state());
   check('joined a server', s.server?.name && s.server.cap === 128, `${s.server?.name} ${s.server?.pop}/${s.server?.cap}`);

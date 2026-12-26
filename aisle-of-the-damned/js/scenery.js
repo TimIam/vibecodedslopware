@@ -31,11 +31,13 @@ import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
 import { createSky, createDome, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
 import { groundMaterial, nearLayer, nearTiles, uNear, contactBlobs, contactMaterial } from './scenery-detail.js';
 import { Post } from './scenery-post.js';
+import { cliffMeshes, scree, stoneOf } from './scenery-cliffs.js';
 import { PAD, makeHeight, paveRibbon, paveDisc, paveRect, roadPieces, halfXZ, waterMaterial, groundQuality, updateWater, trackWater, forgetWater, fbm, WATER_Y } from './scenery-ground.js';
 import { buildBridges } from './bridges.js';
 import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
+import { groundPlan, occupancy, cityKeep, tileSeed, clipTo, areaOf, howMany, inTile, KNOLL } from './solids.js';
 import { directions } from './map-coast.js';
 import { createCaveView } from './cave-view.js';
 import { dungeonView } from './dungeons/views.js';
@@ -190,20 +192,6 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const put = (name, x, z, rot = 0, s = 1, y = 0) => { const o = spawn(name); o.position.set(x, y, z); o.rotation.y = rot; if (s !== 1) o.scale.setScalar(s); S.group.add(o); return o; };
 
   // ------------------------------------------------------------ shared outdoor dressing
-  // keep: circles nothing may stand in. Returns free(x, z, rad).
-  function occupancy(keep) {
-    const cell = 6, grid = new Map();
-    for (const k of keep) for (let ix = Math.floor((k.x - k.r) / cell); ix <= Math.floor((k.x + k.r) / cell); ix++) for (let iz = Math.floor((k.z - k.r) / cell); iz <= Math.floor((k.z + k.r) / cell); iz++) {
-      const key = ix * 4096 + iz; let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(k);
-    }
-    const free = (x, z, rad = 0) => {
-      const x0 = Math.floor((x - rad) / cell), x1 = Math.floor((x + rad) / cell), z0 = Math.floor((z - rad) / cell), z1 = Math.floor((z + rad) / cell);
-      for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) { const a = grid.get(ix * 4096 + iz); if (a) for (const k of a) if (Math.hypot(x - k.x, z - k.z) < k.r + rad) return false; }
-      return true;
-    };
-    free.add = (x, z, r) => { const k = { x, z, r }; for (let ix = Math.floor((x - r) / cell); ix <= Math.floor((x + r) / cell); ix++) for (let iz = Math.floor((z - r) / cell); iz <= Math.floor((z + r) / cell); iz++) { const key = ix * 4096 + iz; let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(k); } };
-    return free;
-  }
   const GLOW_OF = { lamp_post: ['#ffc070', 7], lamp_post_fae: ['#70e8ff', 6.5], lamp_post_shadow: ['#b890ff', 6.5], lamp_lot: ['#e8f0ff', 11], campfire: ['#ff9040', 6], signpost: ['#ffc070', 4.5], shrine: ['#ffd080', 5],
     stall_a: ['#ffc070', 4], stall_b: ['#ffc070', 4], stall_c: ['#ffc070', 4], slag_heap: ['#ff7a30', 4.5], burnt_frame: ['#ff7a30', 5], tree_crystal: ['#60ffd0', 5], glass_shards: ['#60ffb0', 2.6], standing_stone: ['#70e8ff', 3],
     tree_mush_teal: ['#60f0e0', 6], tree_mush_purple: ['#b890ff', 5], glowshrooms: ['#60f0ff', 2.2], gate_arch: ['#ffc070', 5], shadow_house: ['#b890ff', 5], crypt: ['#b890ff', 4], d_brazier: ['#ff9040', 6], mine_frame: ['#ffc070', 4],
@@ -220,15 +208,10 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const tileKey = (x, z) => Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
   const byTile = list => { const m = new Map(); for (const it of list) { const k = tileKey(it.x, it.z); let a = m.get(k); if (!a) m.set(k, a = []); a.push(it); } return m; };
   const REF = 60;                                         // the field size today's counts were tuned on
-  const tileSeed = (seed, pass, t) => (Math.imul(seed + pass * 7919, 73856093) ^ Math.imul(t.tx + 4096, 19349663) ^ Math.imul(t.tz + 4096, 83492791)) >>> 0;
-  const clipTo = (t, ax, az) => { const x0 = Math.max(t.x0, -ax), x1 = Math.min(t.x0 + CHUNK, ax), z0 = Math.max(t.z0, -az), z1 = Math.min(t.z0 + CHUNK, az); return x1 > x0 && z1 > z0 ? [x0, z0, x1, z1] : null; };
-  const areaOf = c => c ? (c[2] - c[0]) * (c[3] - c[1]) : 0;
-  const howMany = (r, n) => Math.floor(n) + (r() < n - Math.floor(n) ? 1 : 0);
-  const inTile = (t, x, z, m) => x - m >= t.x0 && x + m <= t.x0 + CHUNK && z - m >= t.z0 && z + m <= t.z0 + CHUNK;
   const solidTex = (r, g, b, srgb) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
-  // o: { T, spec, seed, free (what must stay clear), vital, decor, props, roads to pave [{ kind, pts, w }], near, inner, extraTrees, wild (x, z) -> may a tree grow here, extra: {...} }
+  // o: { T, spec, seed, free (what must stay clear), plan (js/solids.js: a field's trees, rocks and dressing), props, roads to pave [{ kind, pts, w }], near, inner, extraTrees, wild (x, z) -> may a tree grow here, extra: {...} }
   function makeCtx(o) {
-    const { T, spec, seed, free, vital } = o, [hx, hz] = halfXZ(spec), [ex, ez] = [hx + PAD, hz + PAD], heightAt = makeHeight(spec);
+    const { T, spec, seed, free, plan = {} } = o, [hx, hz] = halfXZ(spec), [ex, ez] = [hx + PAD, hz + PAD], heightAt = makeHeight(spec), land = heightAt.land;
     const near = o.near || [1, 1], inner = o.inner || null, Q = q();
     const ground = C(T.ground[0]);
     const fallback = { paint: solidTex(ground.r * 255, ground.g * 255, ground.b * 255, true), splat: solidTex(0, 0, 0, false), nearSplat: solidTex(0, 255, 0, false) };
@@ -240,20 +223,15 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     nearMeshes(spec, ctx.near, ctx.nearMeshes);
     const shade = (r, base, lo = 0.84, hi = 1.12) => { const k = lo + r() * (hi - lo); const c = base ? base.clone() : new THREE.Color(1, 1, 1); c.multiplyScalar(k); c.r *= 0.96 + r() * 0.08; c.b *= 0.96 + r() * 0.08; return c; };
     const treeTint = T.treeTint ? C(T.treeTint) : null, rockTint = T.rockTint && T.rockTint !== '#ffffff' ? C(T.rockTint) : null;
-    const openView = (x, z) => !vital || (vital(x - 2, z - 2, 1.2) && vital(x - 4.2, z - 4.2, 1.2) && vital(x - 6.4, z - 6.4, 1.0) && !(Math.hypot(x, z) < PLAZA_R + 9 && x + z > -6));
-    // the zone's own trees and rocks: decided once for the whole zone (rocks are blockers: they must be where zone.js
-    // says; a tree that would stand in something is dropped), each with its own random look
-    const decor = [];
-    (o.decor || []).forEach((d, i) => {
-      const r = rng(seed * 7 + 3 + i * 7919);
-      if (d.type === 'rock') { const name = r.pick(T.rocks), big = name === 'rock_l' ? 1.75 : name === 'rock_spire' ? 1.7 : 1.15; decor.push({ name, x: d.x, z: d.z, rot: r() * 6.28, s: 1.1 * d.s / big * 1.15, color: shade(r, rockTint, 0.9, 1.08) }); free.add(d.x, d.z, 1.1 * d.s + 0.4); }
-      else { if (!free(d.x, d.z, 0.9) || !openView(d.x, d.z)) return; decor.push({ name: pickW(r, T.trees), x: d.x, z: d.z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], (d.s - 0.8) / 0.9), color: shade(r, treeTint) }); free.add(d.x, d.z, 0.9); }
-    });
-    const decorBy = byTile(decor), propsBy = byTile(o.props || []);
+    const dice = v => { let i = 0; return () => v[i++]; };
+    // the zone's own trees and rocks, decided once for the whole zone (js/solids.js)
+    const decor = [...(plan.rocks || []).map(d => ({ ...d, color: shade(dice(d.v), rockTint, 0.9, 1.08) })), ...(plan.trees || []).map(d => ({ ...d, tree: d, color: shade(dice(d.v), treeTint) }))];
+    const decorBy = byTile(decor), propsBy = byTile(o.props || []), clutterBy = byTile(plan.clutter || []);
     // paving: each road's run of points through each tile
     const paveBy = new Map();
     for (const rd of o.roads || []) for (const [k, runs] of roadPieces(rd.pts)) { let a = paveBy.get(k); if (!a) paveBy.set(k, a = []); for (const range of runs) a.push({ rd, range }); }
     ctx.pave = t => {
+      if (land) for (const m of cliffMeshes(land, o.extra?.zone?.theme, t)) { m.userData.ground = true; t.root.add(m); t.own.push(m.geometry); }
       for (const { rd, range } of paveBy.get(t.key) || []) { const m = paveRibbon(rd.kind, rd.pts, rd.w, { heightAt, range, tint: rd.tint || [1, 1, 1] }); m.userData.ground = true; t.root.add(m); t.own.push(m.geometry); }
     };
     // ---- a tile's scatter
@@ -328,28 +306,19 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     function* big(t) {
       const st = begin(t);
       rim(t, st);
-      for (const d of decorBy.get(t.key) || []) { push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
+      for (const d of decorBy.get(t.key) || []) { if (d.tree) d.tree.shown = []; push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
       for (const p of propsBy.get(t.key) || []) push(t, st, p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y });
+      if (land) for (const p of scree(land, t)) push(t, st, 'rock_m', { ...p, y: land.at(p.x, p.z) - 0.08, color: stoneOf(o.extra?.zone?.theme) });
       yield;
-      // more trees inside the field (they don't block: kept clear of camps, nodes, roads)
-      if (o.extraTrees !== false) {
-        const r = rng(tileSeed(seed, 1, t));
-        if (T.treeGrid) {          // orchard rows (a lattice point belongs to the tile it falls in)
-          const G = T.treeGrid, i0 = Math.ceil((Math.max(t.x0, -hx + 6) + hx - 6) / G), i1 = Math.floor((Math.min(t.x0 + CHUNK, hx - 4) - 1e-6 + hx - 6) / G);
-          const j0 = Math.ceil((Math.max(t.z0, -hz + 6) + hz - 6) / G), j1 = Math.floor((Math.min(t.z0 + CHUNK, hz - 4) - 1e-6 + hz - 6) / G);
-          for (let i = i0; i <= i1; i++) { for (let j = j0; j <= j1; j++) {
-            const X = -hx + 6 + i * G + (r() - 0.5) * 1.6, Z = -hz + 6 + j * G + (r() - 0.5) * 1.6; if (r() < 0.2 || !ok(t, X, Z, 1.6) || !openView(X, Z)) continue;
-            push(t, st, pickW(r, T.trees), { x: X, z: Z, rot: r() * 6.28, s: 0.9 + r() * 0.4, color: shade(r, treeTint) }); t.free.add(X, Z, 1.0);
-          } yield; }
-        } else {
-          const c = clipTo(t, hx - 3, hz - 3), n = howMany(r, T.treeN / (2 * (REF - 3)) ** 2 * areaOf(c));
-          for (let i = 0, tries = 0; c && i < n && tries < n * 30; tries++) {
-            if ((tries & 31) === 31) yield;
-            // clumps: bias toward spots where a slow noise is high
-            const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
-            if (fbm(x * 0.045, z * 0.045, seed + 9, 2) < 0.42 + r() * 0.2 || !inTile(t, x, z, 1.1) || !ok(t, x, z, 1.7) || !openView(x, z) || (o.wild && !o.wild(x, z))) continue;
-            push(t, st, pickW(r, T.trees), { x, z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], r()), color: shade(r, treeTint) }); t.free.add(x, z, 1.1); i++;
-          }
+      // more trees round a town (a field's are all in its plan)
+      if (!o.plan && o.extraTrees !== false) {
+        const r = rng(tileSeed(seed, 1, t)), c = clipTo(t, hx - 3, hz - 3), n = howMany(r, T.treeN / (2 * (REF - 3)) ** 2 * areaOf(c));
+        for (let i = 0, tries = 0; c && i < n && tries < n * 30; tries++) {
+          if ((tries & 31) === 31) yield;
+          // clumps: bias toward spots where a slow noise is high
+          const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
+          if (fbm(x * 0.045, z * 0.045, seed + 9, 2) < 0.42 + r() * 0.2 || !inTile(t, x, z, 1.1) || !ok(t, x, z, 1.7) || (o.wild && !o.wild(x, z))) continue;
+          push(t, st, pickW(r, T.trees), { x, z, rot: r() * 6.28, s: lerp(T.treeS[0], T.treeS[1], r()), color: shade(r, treeTint) }); t.free.add(x, z, 1.1); i++;
         }
       }
       const RA = ringArea(t);
@@ -383,33 +352,12 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     function* small(t) {
       const st = begin(t), { bareAt, colorAt } = t.masks;
       const play = (ax, az) => inner ? clipTo(t, Math.min(ax, inner[0]), Math.min(az, inner[1])) : clipTo(t, ax, az);
-      // set dressing (landmarks, animals in herds): off objectives, paths and water
-      if (T.dressing?.length) {
-        const roll = rng(tileSeed(seed, 3, t)), c = clipTo(t, hx - 4, hz - 4), len = T.dressing.length;
-        const radii = { billboard: 2.5, fallen_tree: 2.4, tusk_arch: 2.6, scaffold: 2.2, wagon_wreck: 2, rowboat: 2, ribcage: 2, obelisk: 1.6 };
-        const animal = /^(chicken|crab|gull|snail)$/;
-        const total = howMany(roll, 5 * len / (2 * (REF - 4)) ** 2 * areaOf(c)), off = Math.floor(roll() * len);
-        for (let k = 0; c && k < total; k++) {
-          const name = T.dressing[(k + off) % len], herd = animal.test(name), radius = radii[name] || (herd ? 0.55 : 1.25);
-          if (5 * k / total >= 3 && radius >= 2) continue;
-          let anchor;
-          for (let tries = 0, n = herd ? 3 : 1; tries < 36 && n; tries++) {
-            const angle = roll() * 6.28, distance = 1.4 + roll() * 1.8;
-            const x = anchor ? anchor.x + Math.cos(angle) * distance : c[0] + roll() * (c[2] - c[0]);
-            const z = anchor ? anchor.z + Math.sin(angle) * distance : c[1] + roll() * (c[3] - c[1]);
-            if (!inTile(t, x, z, radius) || !ok(t, x, z, radius) || (vital && !vital(x, z, radius)) || heightAt(x, z) < -0.015 || bareAt(x, z)) continue;
-            if (radius > 1 && !openView(x, z)) continue;
-            const s = 0.85 + roll() * 0.24;
-            push(t, st, name, { x, z, rot: roll() * 6.28, s });
-            t.free.add(x, z, radius);
-            t.contacts.push({ x, z, r: radius * s });
-            anchor ||= { x, z }; n--;
-          }
-          yield;
-        }
+      // set dressing: each thing where it belongs (js/solids.js)
+      { const mine = clutterBy.get(t.key) || [];
+        for (const { name, x, z, rot, s, r } of mine) { push(t, st, name, { x, z, rot, s }); t.contacts.push({ x, z, r: r * s, ...(land && { y: land.at(x, z), tilt: land.tilt(x, z) }) }); }
+        yield;
         t.dressN = t.contacts.length;
-        if (t.contacts.length) { const b = contactBlobs(t.contacts, 0, ctx.blobMat); t.root.add(b); t.own.push(b.geometry); }
-      }
+        if (t.contacts.length) { const b = contactBlobs(t.contacts, 0, ctx.blobMat); t.root.add(b); t.own.push(b.geometry); } }
       // bushes and plants, in drifts
       { const r = rng(tileSeed(seed, 4, t)), c = play(hx - 1.5, hz - 1.5), n = howMany(r, Q.clutter * T.bushN / (2 * (REF - 1.5)) ** 2 * areaOf(c));
         for (let i = 0, tries = 0; c && i < n && tries < n * 10; tries++) {
@@ -440,7 +388,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
           if ((tries & 127) === 127) yield;
           const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
           if (fbm(x * 0.13, z * 0.13, seed + 41, 2) < 0.36 + r() * 0.16) continue;
-          const h = heightAt(x, z); if (h < -0.02 || h > 6) continue;
+          const h = heightAt(x, z); if (h < -0.02 || h - (land ? land.at(x, z) : 0) > 6) continue;
           if (bareAt(x, z)) continue;
           colorAt(x, z, gc);
           const pick = g0[Math.floor(r() * g0.length)], col = gc.clone().lerp(pick, T.grassOwn ?? 0.24).multiplyScalar(0.9 + r() * 0.13);     // close to the ground they grow from
@@ -517,20 +465,22 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     }, { timeout: 2000 });
   }
 
+  // js/crossing-view.js: the zone at the end of the road, with its ground round the spot where you will come in, kept until
+  // you do. Ask again now and then; true when it is all there.
+  function approach(id, from, townData) {
+    if (software || E.soft) return true;
+    const ctx = id === 'town' ? townCtx(townData, townData?.city || null) : fieldCtx(id), e = id === 'town' ? { x: townData.arrival[0], z: townData.arrival[1] } : ctx.extra.zone?.exits.find(x => x.to === from) || { x: 0, z: 0 };
+    tiles.hold(ctx); tiles.prepare(ctx, e.x, e.z);
+    return tiles.has(ctx, e.x, e.z);
+  }
+
   // ------------------------------------------------------------ a zone field
   function fieldCtx(idOrZone) {
     const id = typeof idOrZone === 'string' ? idOrZone : idOrZone.id;
     return tiles.context(groundKey() + ':' + id + ':' + HALF_OVR, () => {
       const Zn = typeof idOrZone === 'string' ? buildZone(id) : idOrZone;
-      const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = HALF_OVR ? Math.max(Zn.half, HALF_OVR) : Zn.half, seed = hashStr(Zn.id) % 100000, r = rng(seed + 5);
-      const keep = [...(Zn.keep || [])], city = Zn.cityLayout || null;
-      if (city) keep.push(...cityKeep(city));
-      keep.push(...cityKeep({ boxes: Zn.boxes || [], blockers: Zn.blockers || [] }));      // buildings and solids: nothing grows in them
-      const free = occupancy(keep);
-      // crop fields (farm themes) and parking lots: painted, so they go where nothing else is (as many per m² as before)
-      const rows = [], lots = [], k9 = Math.max(1, ((half - 12) / (REF - 12)) ** 2), k14 = Math.max(1, ((half - 10) / (REF - 10)) ** 2);
-      if (T.rows) for (let i = 0, tries = 0; i < 9 * k9 && tries < 200 * k9; tries++) { const w = 12 + r() * 10, d = 9 + r() * 8, x = (r() * 2 - 1) * (half - 12), z = (r() * 2 - 1) * (half - 12); if (!free(x, z, Math.max(w, d) * 0.42)) continue; rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); free.add(x, z, 2); i++; }
-      if (T.lot) for (let i = 0; i < 14 * k14; i++) { const l = { x: (r() * 2 - 1) * (half - 10), z: (r() * 2 - 1) * (half - 10), rot: r() < 0.5 ? 0 : Math.PI / 2, n: 4 + Math.floor(r() * 5) }; if (!Zn.water || [-1, 0, 1].every(k => Zn.water.depth(l.x + (l.rot ? 0 : k * l.n * 1.3), l.z + (l.rot ? k * l.n * 1.3 : 0)) < -4)) lots.push(l); }
+      const T = tuned(THEMES[Zn.theme] || THEMES.wood), half = HALF_OVR ? Math.max(Zn.half, HALF_OVR) : Zn.half, seed = hashStr(Zn.id) % 100000, plan = groundPlan(Zn, whoIn(Zn)), { free, rows, lots } = plan;
+      const city = Zn.cityLayout || null;
       // reeds in clumps along the banks, lily pads on still water (not on ice, salt or slag)
       const banks = [], wet = Zn.water;
       if (wet && !T.frozen && !/salt|slag|mines|lots|mesa|shadow/.test(Zn.theme)) {
@@ -544,9 +494,12 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       }
       const spec = { half, theme: T, seed, roads: Zn.roads, ponds: Zn.ponds, bays: Zn.bays, water: Zn.water && { rivers: Zn.water.rivers, lakes: Zn.water.lakes }, plaza: { x: 0, z: 0, r: PLAZA_R }, camps: Zn.camps.filter(c => !c.fill).map(c => [c.x, c.z]), twoRocks: Zn.twoRocks, rows, lots,
         sea: Zn.coasts.some(Boolean), coasts: Zn.coasts, border: T.border, patches: [], relief: T.relief, flat: Zn.landmarks.map(l => ({ x: l.x, z: l.z, r: 5 })),
-        knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: 0.34 * d.s })) };
+        land: Zn.land ? Zn.id : null, knolls: Zn.decor.filter(d => d.type === 'rock').map(d => ({ x: d.x, z: d.z, r: 1.1 * d.s + 1.8, h: KNOLL * d.s })) };
       spec.bare = [];
       for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
+      for (const n of Zn.nodes) if (n.kind === 'crop') { spec.patches.push({ x: n.x, z: n.z, r: 1.7, color: T.path, a: 0.45 }); spec.bare.push({ x: n.x, z: n.z, r: 1.45 }); }      // a wild crop is not lost in tall grass
+      // worn ground along the foot and the brow of every cliff: no grass grows through the rock
+      if (Zn.land) for (const e of Zn.land.edges) { if (e.ha + e.hb < 0.5) continue; const n = Math.ceil(Math.hypot(e.bx - e.ax, e.bz - e.az) / 2); for (let i = 0; i < n; i++) { const x = e.ax + (e.bx - e.ax) * i / n + e.nx * 0.5, z = e.az + (e.bz - e.az) * i / n + e.nz * 0.5; spec.patches.push({ x, z, r: 3, color: T.path, a: 0.55 }); spec.bare.push({ x, z, r: 1.9 }); } }
       if (city) cityPaint(spec, T, city);
       spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
       // props: the zone's own, the trodden-earth plaza's ring of stones, dungeon doors, what stands by each exit
@@ -562,11 +515,8 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
         else props.push({ name: 'gate_arch', x: e.x + ox * 1.6, z: e.z + oz * 1.6, rot, s: 1 });
         props.push({ name: 'signpost', x: e.x - ox * 1.5 - sx * 3.1, z: e.z - oz * 1.5 - sz * 3.1, rot: rot + 0.6, s: 1 });
       }
-      const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
-        ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 })))]);
       const roads = [...(T.road !== 'dirt' ? Zn.roads.map(rd => ({ kind: T.road, pts: rd.pts, w: rd.w - 0.5 })) : []), ...(city ? cityPave(city, T) : [])];
-      for (const c of Zn.camps) if (c.fill) for (const m of c.members) free.add(m.x, m.z, 1.6);      // zone.js dress() kept the camps clear, but these came after it
-      return makeCtx({ T, spec, seed, free, vital, who: () => whoIn(Zn), decor: Zn.decor, props, roads, extra: { zone: Zn } });
+      return makeCtx({ T, spec, seed, free, plan, who: () => whoIn(Zn), props, roads, extra: { zone: Zn } });
     });
   }
   function field(Zn, planning = false) {
@@ -582,7 +532,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (city) for (const m of citySquares(city, T)) add(own(m));
     // landmarks (single models) and the exits
     const pools = [];
-    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
+    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, Zn.land?.at(l.x, l.z) || 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
     for (const e of Zn.exits) {
       if (e.to !== 'town' && e.kind === 'ferry') { const [ox, oz] = e.out || [0, 1]; put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, Math.atan2(ox, oz), 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); }
     }
@@ -606,18 +556,6 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   // A city object paints and paves its streets and squares, keeps its plots, civic buildings, walls and boxes clear of
   // trees and plants, dips its river, and lights its lamps' pools. The buildings themselves are placed by main.js.
   const cityHalf = c => Array.isArray(c.half) ? c.half : [c.half ?? c.r ?? CAPITAL_R, c.half ?? c.r ?? CAPITAL_R];
-  function cityKeep(c) {
-    const keep = [];
-    const box = (x, z, hw, hd, rot = 0, pad = 0.6) => { const cs = Math.cos(rot), sn = Math.sin(rot), n = Math.max(1, Math.ceil(Math.max(hw, hd) * 2 / 3)); for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const lx = (i / n * 2 - 1) * hw, lz = (j / n * 2 - 1) * hd; keep.push({ x: x + lx * cs + lz * sn, z: z - lx * sn + lz * cs, r: Math.min(hw, hd, 1.6) + pad }); } };
-    for (const p of c.plots || []) box(p.x, p.z, p.w / 2, p.d / 2, p.rot || 0, 0.8);
-    for (const v of c.civic || []) if (v.w) box(v.x, v.z, v.w / 2, (v.d || v.w) / 2, v.rot || 0, 0.8); else keep.push({ x: v.x, z: v.z, r: 3 });
-    for (const b of c.boxes || []) box(b.x, b.z, b.hw, b.hd, b.rot || 0, 0.4);
-    for (const b of c.blockers || []) keep.push({ x: b.x, z: b.z, r: b.r + 0.4 });
-    for (const st of c.streets || []) { const w = (st.w || 6) / 2 + 0.6; for (let i = 1; i < st.pts.length; i++) { const [ax, az] = st.pts[i - 1], [bx, bz] = st.pts[i], L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 2.5)); for (let k = 0; k <= n; k++) keep.push({ x: ax + (bx - ax) * k / n, z: az + (bz - az) * k / n, r: w }); } }
-    for (const s of c.squares || []) if (s.r) keep.push({ x: s.x, z: s.z, r: s.r + 1 }); else box(s.x, s.z, s.hw, s.hd, s.rot || 0, 0.6);
-    for (const wl of c.walls || []) { const L = Math.hypot(wl.x1 - wl.x0, wl.z1 - wl.z0), n = Math.max(1, Math.ceil(L / 2.5)); for (let k = 0; k <= n; k++) keep.push({ x: wl.x0 + (wl.x1 - wl.x0) * k / n, z: wl.z0 + (wl.z1 - wl.z0) * k / n, r: 1.6 }); }
-    return keep;
-  }
   function cityPaint(spec, T, c) {
     spec.roads = [...(spec.roads || []), ...(c.streets || []).map(st => ({ kind: st.kind === 'lane' ? 'path' : 'road', w: st.w || 6, pts: st.pts }))];
     spec.rects ||= [];
@@ -671,7 +609,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       spec.rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); ringFree.add(x, z, rad + 2); free.add(x, z, rad); i++;
     }
     spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
-    return makeCtx({ T: { ...T, treeN: 40, trees: [['tree_oak', 4], ['tree_birch', 2]] }, spec, seed, free, vital: null, who: () => whoIn(null), decor: [], props: [], roads: cityPave(c, T),
+    return makeCtx({ T: { ...T, treeN: 40, trees: [['tree_oak', 4], ['tree_birch', 2]] }, spec, seed, free, who: () => whoIn(null), props: [], roads: cityPave(c, T),
       wild: (x, z) => !inCity(x, z, 4) && !wet(x, z, 3), extra: { city: c } });
   }
   function oldTownCtx(TOWN) {
@@ -705,7 +643,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     for (const [x, z] of inTown) if (free(x, z, 1.2)) { props.push({ name: r.pick(['tree_oak', 'tree_birch', 'tree_oak']), x, z, rot: r() * 6.28, s: 0.85 + r() * 0.3 }); free.add(x, z, 1.4); }
     for (const s of TOWN.spots) if (s.r > 3) for (let k = 0; k < 7; k++) { const a = r() * 6.28, d = s.r - 0.9 + r() * 0.6, x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; if (z > s.z + 1.5 || Math.abs(x) < 8.5) continue; props.push({ name: r.pick(['bush_flower', 'bush', 'barrel', 'bush_flower']), x, z, rot: r() * 6.28, s: 0.8 + r() * 0.4 }); }
     for (const [hx, hz] of TOWN.houses) for (const sx of [-1, 1]) props.push({ name: 'bush_flower', x: hx + sx * 4.6, z: hz + (hz > 0 ? -3.4 : 3.4), rot: r() * 6, s: 0.9 });
-    return makeCtx({ T, spec, seed, free, vital: null, decor: [], props, roads: [], inner: [31, 27], extraTrees: false, extra: { town: TOWN } });
+    return makeCtx({ T, spec, seed, free, props, roads: [], inner: [31, 27], extraTrees: false, extra: { town: TOWN } });
   }
   const TOWN_STREETS = [{ x: 0, z: 0.5, w: 15, d: 46 }, { x: 0, z: 2, w: 56, d: 10 }];
   function town(TOWN, city = null) {
@@ -728,6 +666,24 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     }
     atmosphere(T, pools);
     return { heightAt: ctx.heightAt };
+  }
+
+  // ------------------------------------------------------------ the yard behind your building
+  // What stands round a yard is worked out in js/yard-view.js (backdrop: half, keep, props, roads, rects, houses); here it
+  // becomes an outdoor scene like any other: streamed ground, grass, sky, sun, weather and the clock.
+  function yard(b) {
+    const make = () => tiles.context(groundKey() + ':yard:' + b.id, () => {
+      const T = tuned({ ...(b.theme === 'town' ? TOWN_THEME : THEMES[b.theme] || THEMES.farm), ...b.look });
+      const spec = { half: b.half, theme: T, seed: b.seed, roads: b.roads, ponds: [], bays: [], plaza: null, camps: [], rows: [], border: T.border, relief: { amp: 0.5 }, flat: [], patches: b.patches.map(p => ({ color: T.path, ...p })), rects: b.rects.map(q => ({ color: T.path, ...q })), bare: [] };
+      spec.size = q().paint; spec.cells = q().cells; spec.simple = E.soft;
+      return makeCtx({ T, spec, seed: b.seed, free: occupancy(b.keep), vital: null, decor: [], props: b.props.map(p => ({ ...p })), roads: [], extraTrees: false });
+    });
+    const ctx = make(), T = ctx.T;
+    setLook(T, true); S.clock = T.tod ? null : -1;
+    S.remake = make; showCtx(ctx, 'yard');
+    for (const h of b.houses) put(landmarkModel(h, b.houses), h.x, h.z, h.rot, h.s || 1, Math.max(0, ctx.heightAt(h.x, h.z)) - 0.05);
+    atmosphere(T, b.pools || []);
+    return { heightAt: ctx.heightAt, theme: T };
   }
 
   // ------------------------------------------------------------ a dungeon instance
@@ -794,6 +750,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     for (const o of S.group.children) if (FADE_RX.test(o.userData.model || '')) o.traverse(m => { if (m.isMesh && !m.isSkinnedMesh) { for (const mt of [].concat(m.material)) seeThrough(mt); if (/^(town_|bld_)/.test(o.userData.model) && !Array.isArray(m.material)) houseGlow(m); } });
   }
   function update(dt, hero) {
+    const under = hero && landUnder ? landUnder(hero.x, hero.z) : 0;      // how high the hero stands (js/land-view.js)
     S.time += dt; uTime.value = S.time;
     if (hero && S.exits && S.tick % 30 === 0 && !S.pending) {
       const road = S.exits.find(e => e.to !== 'town' && Math.hypot(hero.x - e.x, hero.z - e.z) < 14);
@@ -804,11 +761,11 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // the window round the hero: where the hero's chest is in view space
     const flat = camera.isOrthographicCamera, eyes = !flat && hero && Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z) < 0.6;
     uFade.value.w = hero && S.managed ? (flat ? 1 : eyes ? 3 : 2) : 0;
-    if (hero) { camera.updateMatrixWorld(); tmpV.set(hero.x, 1.0, hero.z).applyMatrix4(camera.matrixWorldInverse); uFade.value.x = tmpV.x; uFade.value.y = tmpV.y; uFade.value.z = tmpV.z; }
+    if (hero) { camera.updateMatrixWorld(); tmpV.set(hero.x, 1.0 + under, hero.z).applyMatrix4(camera.matrixWorldInverse); uFade.value.x = tmpV.x; uFade.value.y = tmpV.y; uFade.value.z = tmpV.z; }
     // where the camera is looking on the ground, and how much it sees
     camera.getWorldDirection(tmpV);
-    const t = tmpV.y < -1e-4 ? -camera.position.y / tmpV.y : 60;
-    if (flat || !hero) focus.copy(camera.position).addScaledVector(tmpV, t); else { const l = Math.hypot(tmpV.x, tmpV.z) || 1; ahead.set(tmpV.x / l, 0, tmpV.z / l); focus.set(hero.x, 0, hero.z).addScaledVector(ahead, 14); }      // from the ground: what lies ahead of the hero
+    const t = tmpV.y < -1e-4 ? -(camera.position.y - under) / tmpV.y : 60;
+    if (flat || !hero) focus.copy(camera.position).addScaledVector(tmpV, t); else { const l = Math.hypot(tmpV.x, tmpV.z) || 1; ahead.set(tmpV.x / l, 0, tmpV.z / l); focus.set(hero.x, under, hero.z).addScaledVector(ahead, 14); }      // from the ground: what lies ahead of the hero
     uNear.center.value.set(focus.x, focus.z);
     // stream the ground round the view (time-sliced); a zoomed-out camera (an overview) widens the radius to what it sees
     if (!flat && hero) tmpV2.copy(focus).addScaledVector(ahead, 46); else tmpV2.copy(focus);      // more of it in front than behind
@@ -843,9 +800,9 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       if (pm && S.mode !== 'dungeon' && S.mode !== 'duel') pm.opacity = 0.04 + night * 0.32;
       if (S.clouds) S.clouds.material.uniforms.uAmt.value = 0.34 * (T.clouds || 0) * (1 - night * 0.7);
       // from the ground there is a sky to see. The haze lets the near fields be and has taken the last tile's edge long before it ends
-      const under = !flat && !T.key; dome.mesh.visible = under;
-      if (under) {
-        if (dome.mesh.parent !== scene) scene.add(dome.mesh);
+      const open = !flat && !T.key; dome.mesh.visible = open;
+      if (open) {
+        dome.mesh.userData.grounded = true; if (dome.mesh.parent !== scene) scene.add(dome.mesh);
         const thick = 1 - Math.min(0.45, (T.fogTop || 0) * 0.5); fog.near = T.fogNear ?? 26 * thick; fog.far = T.fogFar ?? 190 * thick;
         dome.set({ zenith: scene.background, horizon: fog.color, sun: sun.color.clone().multiplyScalar(sun.intensity * 0.2), sunDir, clouds: Math.min(1, 0.25 + (T.clouds || 0) * 0.6), night: day[8], dusk: day[9] || 0, time: S.time });
       } else if (!flat) { fog.near = T.fogNear ?? 7; fog.far = T.fogFar ?? 46; }
@@ -863,7 +820,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (scene.fog && flat) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
     if (S.fxNight) { const u = S.fxNight.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH); u.uGain.value = smooth((S.night - 0.3) / 0.6) * 1.2; S.fxNight.visible = S.night > 0.3; }
-    if (S.clouds) { S.clouds.visible = flat; S.clouds.position.set(focus.x, 0, focus.z); }      // (a sheet laid over the picture from above; from the ground the air pass has them)
+    if (S.clouds) { S.clouds.visible = flat; S.clouds.position.set(focus.x, under, focus.z); }      // (a sheet laid over the picture from above; from the ground the air pass has them)
     camera.getWorldDirection(tmpV); const yaw = Math.atan2(-tmpV.x, -tmpV.z);
     if (flat || !hero) tickCity(S.time, S.night, renderer.domElement.height / viewH, focus, viewW / 2, viewH / CAM_PITCH_SIN / 2, yaw);
     else { tmpV2.set(hero.x, 0, hero.z).addScaledVector(ahead, 50); tickCity(S.time, S.night, renderer.domElement.height / viewH, tmpV2, 84, 78, yaw, { x: hero.x, z: hero.z, side: 1.15 / camera.projectionMatrix.elements[0] }); }
@@ -882,6 +839,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   }
   // The debug menu's look sliders (js/ui-debug.js): multipliers on what the theme and the clock chose, put on for the
   // frame and taken off again, so nothing compounds and 1 everywhere is the game's own look. aces: null keeps the theme's.
+  let landUnder = null; sun.target.userData.grounded = true;
   const LOOK0 = { exposure: 1, sat: 1, contrast: 1, bloom: 1, vignette: 1, threshold: 1, sun: 1, hemi: 1, env: 1, fog: 1, aces: null };
   const tweak = { ...LOOK0 };
   const tweaked = () => Object.keys(LOOK0).some(k => tweak[k] !== LOOK0[k]);
@@ -941,13 +899,13 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   if (globalThis.requestIdleCallback) requestIdleCallback(prepareOutdoors);
   else setTimeout(prepareOutdoors, 0);
   return {
-    begin, field, town, dungeon, render, prepareTerrain, tiles, groundReady,
-    heightAt: (x, z) => tiles.heightAt(x, z),
+    begin, field, town, yard, dungeon, render, prepareTerrain, approach, tiles, groundReady,
+    heightAt: (x, z) => tiles.plainAt(x, z),      // the plain everything is placed on; its hills and cliffs are js/land-view.js's
     // The settings (js/ui-gfx.js) use applyGfx. setQuality(name) puts a preset on by hand (the debug menu, tools) and
     // holds it: Auto keeps its hands off until the player chooses something in the settings.
     get quality() { return quality; }, setQuality(name) { if (Gfx.known(name)) applyGfx(Gfx.resolve(Gfx.preset(name), name), name, true); },
     applyGfx, gfx: () => ({ ...E, ratio: renderer.getPixelRatio(), name: quality }), get gfxHeld() { return gfxHeld; }, gpu, software, maxSamples: renderer.capabilities.maxSamples,
-    get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
+    set landUnder(f) { landUnder = f; }, get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
     setClock(p) { S.clock = p; }, get clock() { return S.clock; },
     // debug look: tweakLook({ exposure: 1.2, sun: 0.8, ... }) multiplies; tweakLook(null) puts the game's look back

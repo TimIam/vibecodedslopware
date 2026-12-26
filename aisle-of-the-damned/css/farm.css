@@ -1,0 +1,37 @@
+/* Aisle of the Damned: Farming (js/ui-farm.js). The card over the action bar at a bed or a tree hole, the picker for
+   what goes in, and the Farming page of the craft window. Loaded after game.css and fishing.css and uses their classes. */
+#farmcard { position: absolute; left: 50%; bottom: 104px; width: 392px; max-width: calc(100vw / var(--ui) - 16px); box-sizing: border-box; transform: translateX(-50%); pointer-events: auto; color: #fff3d0; }
+#farmcard.hidden, .fc-pick.hidden { display: none; }
+#hud.haspet #farmcard { bottom: 154px; }
+#hud.atplot #prompt { display: none; }          /* the card says it, and says it better */
+.fc-main, .fc-pick { border-radius: 10px; background: linear-gradient(#26301cf2, #12170df2); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #8aa35a, 0 4px 14px #000a; }
+.fc-main { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 8px 10px 9px; }
+.fc-ico { width: 42px; height: 42px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px #000; } .fc-ico svg, .fc-ico img { display: block; width: 100%; height: 100%; }
+.fc-t strong { display: block; font: 600 15px/1.2 var(--f-title); color: #ffe2a8; }
+.fc-t small { display: block; margin-top: 2px; font: 600 12.5px/1.25 var(--f-ui); color: #cfdcb4; } .fc-t small b { color: #fff; } .fc-t small .ripe { color: #ffd75a; }
+#farmcard button { min-height: 34px; padding: 5px 11px; font: 700 13.5px/1.1 var(--f-ui); white-space: nowrap; touch-action: manipulation; } #farmcard button kbd { margin-left: 4px; }
+#farmcard button.quiet { padding: 5px 9px; font-size: 12px; color: #dfe8c8; background: #0006; box-shadow: inset 0 0 0 1px #6d7f49; text-shadow: none; } #farmcard button.quiet:hover { background: #0009; color: #fff; }
+.fc-do { display: flex; gap: 6px; align-items: center; }
+.fc-foot { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; } .fc-foot .quiet { min-height: 26px !important; margin-left: auto; }
+.fc-bar { flex: 1 1 60px; height: 9px; border-radius: 5px; overflow: hidden; background: #0009; box-shadow: inset 0 0 0 1px #000a; } .fc-bar i { display: block; height: 100%; background: linear-gradient(#c8f08a, #6fae34 55%, #3f7a1c); } .fc-bar.full i { background: linear-gradient(#ffe48a, #f0a92a 55%, #b9680f); }
+.fc-marks { display: flex; gap: 8px; } .fc-marks em { display: inline-flex; align-items: center; gap: 3px; font: 600 12px/1 var(--f-ui); color: #d5ecf7; } .fc-marks svg { width: 15px; height: 15px; } .fc-marks .off { color: #a9ad97; } .fc-marks .off svg { filter: grayscale(1) brightness(.75); } .fc-marks .c { color: #ecd2a4; }
+.fc-pick { margin-bottom: 6px; padding: 6px 8px 8px; } .fc-pick header { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 5px; font: 600 14px/1.2 var(--f-title); color: #ffe2a8; } .fc-pick header button { min-height: 28px !important; min-width: 32px; font-size: 16px !important; }
+.fc-list { display: grid; gap: 4px; max-height: min(248px, calc(44vh / var(--ui))); overflow-y: auto; } .fc-list p { margin: 4px 2px; font: 500 13px/1.4 var(--f-ui); color: #dfe8c8; }
+#farmcard .fc-list button { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 9px; align-items: center; min-height: 44px; padding: 4px 9px 4px 5px; text-align: left; white-space: normal; border: 0; border-radius: 7px; color: #fff3d0; background: #0007; box-shadow: inset 0 0 0 1px #55643a; text-shadow: none; }
+#farmcard .fc-list button.sel { background: #5a6d2ccc; box-shadow: inset 0 0 0 2px #ffd75a; } #farmcard .fc-list button:hover:not(.cannot) { background: #46562499; } #farmcard .fc-list button.cannot { opacity: .62; cursor: default; }
+#farmcard button:focus-visible, .farmpage button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.fc-list i { width: 34px; height: 34px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px #000; } .fc-list b { display: block; font: 700 13px/1.2 var(--f-ui); } .fc-list small { display: block; font: 600 11.5px/1.3 var(--f-ui); color: #c6d2ab; } .fc-list em { font: 700 13px/1.2 var(--f-cond); font-style: normal; text-align: right; color: #ffe2a8; } .fc-list .cannot em { color: #ffb09a; }
+.fc-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.farmskills { display: grid; gap: 4px; }
+.farmyard { margin: 4px 0; font: 500 13px/1.45 var(--f-ui); }
+.farmrows { display: grid; gap: 6px; margin: 6px 0; }
+.farmrows > div { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 9px; align-items: center; } .farmrows.grow > div { grid-template-columns: 34px minmax(0, 1fr) 46px 92px; }
+.farmrows i { width: 34px; height: 34px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px #000; } .farmrows b { display: block; font: 600 13px/1.2 var(--f-ui); } .farmrows small { display: block; font: 600 11.5px/1.25 var(--f-ui); color: var(--dim); }
+.farmrows u { height: 8px; border-radius: 4px; overflow: hidden; background: #0008; box-shadow: inset 0 0 0 1px #3a2c1c; } .farmrows s { display: block; height: 100%; background: linear-gradient(#c8f08a, #5f9e2c); } .farmrows .ripe s { background: linear-gradient(#ffe48a, #e09a20); }
+.farmrows em { font: 700 13px/1.15 var(--f-ui); font-style: normal; text-align: right; }
+.farmdo { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; } .farmdo button { min-height: 32px; } .farmdo em, .farmseeds em { font-style: normal; opacity: .8; }
+.farmseeds { max-height: 176px; overflow-y: auto; } .farmseeds button span { text-align: left; } .farmseeds button small { display: block; font: 600 11px/1.2 var(--f-ui); opacity: .8; }
+.farmrun { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; margin: 6px 0; font: 600 13px/1.3 var(--f-ui); } .farmrun .bar { grid-column: 1; height: 12px; margin: 0; } .farmrun button { grid-column: 2; grid-row: 1 / 3; }
+@media (max-width: 680px) and (min-height: 511px) { #farmcard { bottom: 188px; z-index: 3; } #hud.haspet #farmcard { bottom: 238px; } }      /* over the skill bar, which sits higher there (game.css) */
+@media (max-width: 680px) { #farmcard { width: calc(100vw / var(--ui) - 16px); } .fc-list { max-height: calc(34vh / var(--ui)); } }

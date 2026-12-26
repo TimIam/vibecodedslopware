@@ -14,7 +14,7 @@ export const uTime = { value: 0 };
 export const uWind = { value: 1 };
 // people who ask their system for less motion get a breath of wind instead of a breeze
 const calmMq = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-const uCalm = { value: calmMq?.matches ? 0.12 : 1 };
+export const uCalm = { value: calmMq?.matches ? 0.12 : 1 };
 calmMq?.addEventListener?.('change', () => { uCalm.value = calmMq.matches ? 0.12 : 1; });
 
 // ---------------------------------------------------------------- see-through near the hero
@@ -52,7 +52,7 @@ export function seeThrough(mat, near) {
 
 // ---------------------------------------------------------------- materials
 // Add a shader patch on top of whatever the material already does (a dressed surface, the fade window).
-function chain(mat, key, fn) {
+export function chain(mat, key, fn) {
   const prev = mat.onBeforeCompile, k0 = mat.customProgramCacheKey;
   mat.onBeforeCompile = (s, r) => { prev?.call(mat, s, r); fn(s); };
   mat.customProgramCacheKey = () => (k0 ? k0.call(mat) : '') + '|' + key;
@@ -81,7 +81,7 @@ function windPatch(mat, a, b, mass = 0, sheen = 0) {
 // Leaf cards: paint x the sheet, alpha held up as the card gets small, the same light on both sides of a leaf and a
 // little sun through it. petal: only the pale parts (petals) take the instance colour, stems stay green.
 const LEAFY = [];
-function leafy(o, petal = false) {
+export function leafy(o, petal = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, ...o });
   LEAFY.push(m);
   return chain(m, 'leaf' + petal, s => {
@@ -110,7 +110,7 @@ export const MATS = {
   grass: windPatch(leafy({ roughness: 1 }), 0.02, 0.5, 0, 0.22),
   water: new THREE.MeshStandardMaterial({ color: '#3f9ab0', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 }),
 };
-const UNDER_TREE = [0.3, 1.2];
+export const UNDER_TREE = [0.3, 1.2];
 seeThrough(MATS.env); seeThrough(MATS.env_ds); seeThrough(MATS.leaf, UNDER_TREE);
 // the shadow of a crown is cut from the same leaves and moves with them
 const leafDepth = windPatch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), ...TREE_BEND, 0.05);
@@ -195,7 +195,7 @@ const CHUNK = 44;
 // Fields are full of monsters: nothing that grows in the open may stand taller than this. [its height at scale 1, the most it may be]
 const KNEE = { grass: [0.42, 0.46], grass_tall: [0.62, 0.55], wheat: [0.62, 0.58], fern: [0.5, 0.52], bush_dry: [0.62, 0.62], reeds: [1.1, 0.95], bush: [0.78, 0.8], bush_flower: [0.74, 0.8] };
 const NO_CAST = /^(reeds|wheat|grass_tall|bones|shells|coral_[abc]|glass_shards|rock_s)$/;       // too thin or low for their shadow to show: a draw saved per chunk
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
+const GONE = new THREE.Matrix4().makeScale(0, 0, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 // A crown's shadow needs its cores (first in the index) and only some of its cards, which come in no order.
 const thin = (r, o, c, sc, g, dm, part) => {
   if ((part ? o.material[part.materialIndex] : o.material) !== MATS.leaf) return;
@@ -232,6 +232,7 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
         _e.set(it.tilt || 0, it.rot || 0, it.tiltZ || 0, 'YXZ'); _q.setFromEuler(_e);
         const s = it.s ?? 1; _s.set(s, s * (it.sy ?? 1), s); _p.set(it.x, it.y || 0, it.z);
         im.setMatrixAt(i, _m.compose(_p, _q, _s));
+        if (it.tree) { it.tree.shown.push([im, i]); if (it.tree.down) { it.tree.at = _m.clone(); im.setMatrixAt(i, GONE); } }      // a tree that can be felled knows where it is drawn; one that is down leaves its place empty (js/forest-view.js)
         if (colored) im.setColorAt(i, it.color ? _c.set(it.color) : _c.set(0xffffff));
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;

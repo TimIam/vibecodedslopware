@@ -18,7 +18,7 @@ export const RACES = {
 };
 export const CLASSES = ['bouncer', 'butcher', 'shift_lead', 'shoplifter', 'stocker', 'greeter', 'mender', 'wrangler', 'hexer', 'auditor'];
 export const PRIMARY_PROFESSIONS = ['armorsmith', 'weaponsmith', 'tailor', 'leatherworker', 'alchemist', 'jeweler', 'luthier'];
-export const GATHERING_PROFESSIONS = ['herbalism', 'mining', 'skinning', 'salvaging'];
+export const GATHERING_PROFESSIONS = ['herbalism', 'mining', 'skinning', 'lumberjacking', 'farming', 'salvaging'];
 export const STEP_TYPES = ['kill', 'dungeon', 'world_boss', 'craft_order', 'gather', 'sell_in_shop', 'buy_from_player', 'pvp_kills', 'deliver', 'talk'];
 
 // ---- the gods: the five Proprietors (and the one who stayed) ----
@@ -204,7 +204,8 @@ export const QUESTLINES = [
       S('s1', 'talk', 'Matriarch Grunna: the herds are thinning, and not from hunting. A young tusk earns their name with a great pelt.', { npc: 'npc_matriarch_grunna' }),
       S('s2', 'kill', 'Prove yourself on the bramble boars.', { target: 'mon_bramble_boar', count: 8 }),
       S('s3', 'gather', 'Skin your kills properly. Haggla wastes nothing.', { profession: 'skinning', item: 'scrappy_hide', count: 5 }),
-      S('s4', 'sell_in_shop', 'Trade the hides: at a stall of your own, or with the pawnbroker if you have none yet. A deal both sides walk away from.', { item: 'scrappy_hide', count: 3, orVendor: true }),
+      S('s4', 'sell_in_shop', 'Trade the hides: at a stall of your own, or with the pawnbroker if you have none yet. A deal both sides walk away from.', { item: 'scrappy_hide', count: 3, orVendor: true,
+        noSkill: { profession: 'skinning', item: 'goods_any', text: 'Trade three goods: at a stall of your own, or with the pawnbroker if you have none yet. A deal both sides walk away from.' } }),
       S('s5', 'kill', 'Grey things are dragging away whole carcasses. Run them down.', { target: 'mon_shrunken_scavenger', count: 6 }),
       S('s6', 'talk', 'Bristle names your quarry: the Great Shaggy of the Middling Wood, the biggest pelt alive. Ride out.', { npc: 'npc_hunter_bristle' }),
     ],
@@ -215,7 +216,7 @@ export const QUESTLINES = [
     steps: [
       S('s1', 'talk', 'Wickwarden Ise: the Isles\' lanterns go out one by one each dusk, earlier every night. Like a shop closing.', { npc: 'npc_wickwarden_ise' }),
       S('s2', 'kill', 'Shoo the wick moths gorging on the dying flames.', { target: 'mon_wick_moth', count: 10 }),
-      S('s3', 'gather', 'Cut crate pine to rebuild the harbor lamp posts.', { profession: 'herbalism', item: 'crate_pine', count: 5 }),
+      S('s3', 'gather', 'Cut crate pine to rebuild the harbor lamp posts.', { profession: 'lumberjacking', item: 'crate_pine', count: 5 }),
       S('s4', 'sell_in_shop', 'Sell five goods, from a stall of your own or to the pawnbroker if you have none yet. Light is the Isles\' oldest trade.', { item: 'goods_any', count: 5, orVendor: true }),
       S('s5', 'kill', 'Something is pinching out the lamps. Catch it.', { target: 'mon_shrunken_scavenger', count: 6 }),
       S('s6', 'talk', 'Lumen the moth flies one direction only, toward the one lantern the Lamplighter left lit: over two rocks in the Middling Wood.', { npc: 'npc_lantern_moth' }),

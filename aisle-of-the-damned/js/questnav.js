@@ -7,7 +7,8 @@
 //   2. a finished quest ready to hand in: its NPC, here first, else the road toward it
 //   3. a quest you can take whose level suits you, from a giver here (nearest)
 //   4. an accepted quest's objective in another zone (fewest zones away): the exit toward it
-//   5. a suitable quest from a giver in another zone (fewest zones away): the exit toward it
+//      then the way on: a giver here who sends you to the next zone (quests.js roadOpen)
+//   5. a suitable quest from a giver in another zone (fewest zones away): the exit toward it; then a way on from there
 // "Suits" is quest level within SUIT below to above the hero's level. Repeatables and dailies only count when
 // nothing else is left (they never run out).
 //
@@ -16,9 +17,9 @@
 //   step it returns {kind:'hint', quest, questId, label} without coordinates.
 //   ctx: { level, quests (quests.js state), counts ({ itemId: qty } in the bag), zone ('town', a zone id, or null
 //          where there is nothing to point at), x, z (the hero),
-//          npcs: [{ id, x, z, name? }], mobs: [{ mon, x, z }], nodes: [{ mat, x, z }], exits: [{ to, x, z, label? }],
+//          npcs: [{ id, x, z, name? }], mobs: [{ mon, x, z }], nodes: [{ mat, x, z }], pois: [{ id, x, z, spot }], exits: [{ to, x, z, label? }],
 //          dungeons: [{ dungeon, x, z }], store: { x, z } | null, now? }
-//   spot: what stands there ('npc', 'mon', 'node', 'store', 'dungeon', 'profession'), name: its name (js/autorun.js)
+//   spot: what stands there ('npc', 'mon', 'node', 'store', 'dungeon', 'profession', 'poi'), name: its name (js/autorun.js)
 //   via is set when the spot is an exit on the way: { to, zone } (the next zone and the zone the target is in).
 import * as W from './world.js';
 import * as Q from './quests.js';
@@ -76,10 +77,13 @@ function objectiveSpot(q) {
   const o = Q.objectiveOf(q);
   switch (o.type) {
     case 'kill': return { type: 'mon', id: W.monsterById(o.target)?.id || o.target, name: W.monsterById(o.target)?.name || o.target, home: q.zone };
+    case 'visit': return { type: 'poi', id: o.target, name: Q.poi(o.target)?.name || o.target, home: q.zone };
+    case 'deliver': if (!o.from) return null;   // a delivery you do not carry yet: nothing on the map to walk to
+    // falls through
     case 'collect': return { type: 'mon', id: o.from, name: W.monsterById(o.from)?.name || o.from, home: q.zone };
     case 'gather': return { type: 'node', id: o.target, name: W.ALL_NODES.find(n => n.id === o.target)?.name || o.target, home: q.zone };
     case 'shop_order': return { type: 'store', id: 'store', name: 'Your store', home: null };
-    default: return null;   // a delivery you do not carry yet: nothing on the map to walk to
+    default: return null;
   }
 }
 function storySpot(step,ctx) {
@@ -114,6 +118,7 @@ function findHere(spot, ctx) {
   else if (spot.type === 'profession') list = (ctx.nodes || []).filter(n=>n.prof === spot.id);
   else if (spot.type === 'dungeon') list = (ctx.dungeons || []).filter(x => x.dungeon === spot.id);
   else if (spot.type === 'store' && ctx.store) list = [ctx.store];
+  else if (spot.type === 'poi') list = (ctx.pois || []).filter(p => p.id === spot.id).map(p => (p.spot ? { x: p.spot[0], z: p.spot[1] } : p));
   let best = null, bd = Infinity;
   for (const p of list) { const k = d(p); if (k < bd) { bd = k; best = p; } }
   return best ? { x: best.x, z: best.z, dist: bd, ...(best.respawn && { respawn:best.respawn }) } : null;
@@ -148,34 +153,31 @@ export function questCandidates(ctx) {
     if (!q) continue;
     const p = Q.progress(st, id, counts);
     if (p.done) {
-      const npc = Q.turnInNpc(q);
+      const npc = Q.turnInNpc(q), verb = q.crumb ? 'Talk to' : 'Hand in to';
       const spot = { type: 'npc', id: npc, name: npcName(npc), home: npcHome(npc) };
       const here = findHere(spot, ctx);
-      if (here) out.push({ kind: 'turnin', spot: 'npc', name: spot.name, tier: 2, quest: q.title, questId: id, x: here.x, z: here.z, rank: here.dist, label: `Hand in to ${spot.name}`, zone: ctx.zone });
-      else if (spot.home && spot.home !== ctx.zone) { const ex = exitToward(spot.home, ctx); if (ex) out.push({ kind: 'turnin', spot: 'npc', name: spot.name, tier: 2, quest: q.title, questId: id, x: ex.x, z: ex.z, rank: ex.hops * HOP + ex.dist, label: `Hand in to ${spot.name} (${placeName(spot.home)})`, zone: spot.home, via: ex.via }); }
+      if (here) out.push({ kind: 'turnin', spot: 'npc', name: spot.name, tier: 2, quest: q.title, questId: id, x: here.x, z: here.z, rank: here.dist, label: `${verb} ${spot.name}`, zone: ctx.zone });
+      else if (spot.home && spot.home !== ctx.zone) { const ex = exitToward(spot.home, ctx); if (ex) out.push({ kind: 'turnin', spot: 'npc', name: spot.name, tier: 2, quest: q.title, questId: id, x: ex.x, z: ex.z, rank: ex.hops * HOP + ex.dist, label: `${verb} ${spot.name} (${placeName(spot.home)})`, zone: spot.home, via: ex.via }); }
       continue;
     }
     const spot = objectiveSpot(q);
     if (spot) add(1, spot, { kind: 'objective', quest: q.title, questId: id, label: `${spot.name}${p.n > 1 ? ` ${p.have}/${p.n}` : ''}` });
   }
   // the story: the step you are on
-  for (const s of Q.storyActive(st)) {
+  for (const s of Q.storyActive(st, ctx.prof)) {
     const spot = storySpot(s.step,ctx);
     if (spot) add(1, spot, { kind: 'objective', quest: s.line.title, questId: s.line.id, label: spot.type === 'npc' ? `Talk to ${spot.name}` : spot.name });
   }
   // quests on offer that suit the level (tier 3 here, tier 5 elsewhere); repeatables trail by a tier band
   if (ctx.pin) return out.filter(o=>o.questId === ctx.pin.id);
-  const day = Math.floor((ctx.now ?? Date.now()) / 86400000);
   for (const q of W.QUESTS) {
-    if (st.active?.[q.id] || level < q.minLevel) continue;
-    const d = st.done?.[q.id];
-    if (d && !(q.daily ? d.day !== day : q.repeatable)) continue;
-    if (q.level > level + SUIT.above || q.level < level - SUIT.below) continue;
+    if (!q.crumb && (q.level > level + SUIT.above || q.level < level - SUIT.below) || !Q.available(st, q, level, ctx.now)) continue;
     const spot = { type: 'npc', id: q.giver, name: npcName(q.giver), home: npcHome(q.giver) };
     const before = out.length;
     add(3, spot, { kind: 'offer', quest: q.title, questId: q.id, label: `${spot.name}: ${q.title}` });
     for (let i = before; i < out.length; i++) {
       if (q.repeatable) out[i].tier += 10;
+      if (q.crumb) { out[i].tier += 0.5; out[i].rank += LEVEL_M * (level - q.level); continue; }   // the way on, when nothing else here suits; elsewhere the hub you left last
       out[i].rank += Math.abs(q.level - level) * LEVEL_M;   // a quest nearer your level wins over a slightly nearer giver
     }
   }

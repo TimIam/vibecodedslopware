@@ -19,6 +19,7 @@ import { RESPAWN } from './camps.js';
 import { FIXTURES } from './data.js';
 import { KITS, fieldBar } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
+import { PLANTS } from './farming.js';
 import { emit, on, automated, flag } from './ui-events.js';
 import * as Cards from './ui-cards.js';   // in a fight a tip waits as a small card at the left
 
@@ -38,7 +39,7 @@ const fill = s => s.replace(/\{(\w+)\}/g, (m, id) => (id === 'move' ? `<span cla
 // when(c): the moment has come. done(c, s): the player did it (s: what start(c) returned). hold: seconds before it leaves by itself.
 export const TOPICS = [
   { id: 'move', cat: 'basics', title: 'Getting around', icon: ['map', 'forest'],
-    body: () => 'Click the ground to walk there, or hold {move}. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
+    body: () => 'Click the ground to walk there, or hold {move}. {jump} jumps. The mouse wheel zooms. A ring on the ground marks someone or something you can use: walk up and press {interact}.',
     when: c => c.mode === 'field' || c.mode === 'town', start: c => ({ x: c.h.x, z: c.h.z }), done: (c, s) => Math.hypot(c.h.x - s.x, c.h.z - s.z) > 6 },
   { id: 'camera', cat: 'basics', title: 'Look around you', icon: ['map', 'forest'],
     body: () => 'Press {camera} to change the camera: from above, behind you, or through your own eyes. Hold <kbd>Alt</kbd> or the middle button and move the mouse to turn it; behind you and in first person a right drag does too. Tap Alt twice for the usual view. Settings has more.',
@@ -69,12 +70,21 @@ export const TOPICS = [
   { id: 'cc', cat: 'combat', title: 'Crowd control', icon: ['hourglass', 'cc'],
     body: () => 'Stuns, roots, snares and mesmerizes last two and a half times as long on monsters. Repeats on the same target wear thin: half, a quarter, then it is immune for 15 seconds. Any damage wakes a mesmerized monster.',
     when: c => (c.ch.kills || 0) >= 2 && hostile(c.G, c.G.target), hold: 26 },
-  { id: 'gather', cat: 'craft', title: 'Herbs, ore and hides', icon: ['herb', 'forest'],
-    body: () => 'That is a gathering node. Gathering skills are free and you can learn all of them: open Professions ({craft}) and pick Herbalism, Mining or Skinning. Then stand beside the node and press {interact}.',
+  { id: 'gather', cat: 'craft', title: 'Herbs, ore, trees and crops', icon: ['herb', 'forest'],
+    body: () => 'Anything with a soft ring under it can be gathered. The skills are free and you can learn them all: open Professions ({craft}) and pick Herbalism, Mining, Skinning, Lumberjacking (trees, for wood) or Farming (wild crops and fruit, and seeds to plant at home). Then stand beside it and press {interact}. A tree takes a few swings: stand still until it falls.',
     when: c => c.mode === 'field' && c.G.zone?.nodes.some(n => c.G.nodeReady(n) && c.dist(n) < 13), start: c => ({ n: gathered(c.ch) }), done: (c, s) => gathered(c.ch) > s.n, hold: 45 },
   { id: 'fishing', cat: 'craft', title: 'Gone fishing', icon: ['fishing', 'teal'],
     body: () => 'You can fish in any river or lake, and Fishing is free to learn: open Professions ({craft}) and pick it. Stand still by the water, press {interact} to cast, and press it again when the bobber goes under. Sell the catch, or learn Cooking (free too) and make a meal of it.',
     when: c => c.mode === 'field' && !!c.G.waterNear?.(), done: c => !!c.ch.prof?.known?.includes('fishing'), hold: 45 },
+  { id: 'wildcrop', cat: 'craft', title: 'Dinner, growing wild', icon: ['herb', 'forest'],
+    body: () => 'Those are wild crops. Learn Farming (free, like the rest: {craft}, then the Farming page), stand beside them and press {interact}. What you dig up you can eat, cook, sell, or plant at home.',
+    when: c => c.mode === 'field' && c.G.zone?.nodes.some(n => n.prof === 'farming' && c.G.nodeReady(n) && c.dist(n) < 13), start: c => ({ n: gathered(c.ch) }), done: (c, s) => gathered(c.ch) > s.n, hold: 45 },
+  { id: 'seed', cat: 'craft', title: 'Something to plant', icon: ['herb', 'amber'],
+    body: () => 'There is something in your bag that grows. Seeds and wild roots go in a garden bed, saplings in a tree hole. Both are in the yard behind your store, or behind your studio flat if you have no store.',
+    when: c => c.mode !== 'yard' && c.ch.bag.slots.some(it => it?.type === 'mat' && PLANTS[it.id]), done: c => c.mode === 'yard', hold: 34 },
+  { id: 'yard', cat: 'craft', title: 'Your own back yard', icon: ['sign', 'forest'],
+    body: () => 'Walk up to a bed or a tree hole and press {interact}: it plants, waters or harvests, whichever comes next. Water saves a quarter of the wait and compost gives two more. Plants grow while you are away and wait for you when they are ripe. A bigger building has a bigger yard.',
+    when: c => c.mode === 'yard' && !!c.G.farm, start: c => ({ n: c.G.farm.plots.length }), done: (c, s) => (c.G.farm?.plots.length || 0) > s.n, hold: 45 },
   { id: 'craft', cat: 'craft', title: 'A trade of your own', icon: ['anvil', 'rust'],
     body: () => 'You may hold one primary craft at a time ({craft}). Crafted gear rolls a quality from 94 to 101, and 100 or better is yellow masterwork. Switching crafts throws the old skill away, so choose once.',
     when: c => panelOpen('craft') || (c.ch.prof.known.length > 0 && !c.ch.prof.primary), done: c => !!c.ch.prof.primary, hold: 45 },
@@ -84,6 +94,9 @@ export const TOPICS = [
   { id: 'town', cat: 'store', title: 'Brindlemarket', icon: ['sign', 'amber'],
     body: () => 'The trade city, and nobody can be attacked inside it. Every building here can be rented or bought: walk up to any door and press {interact}. The Market Square has the pawnbroker (15% of an item\'s worth), the Lettings office and the stalls; the Guild Hall forms groups. <kbd>P</kbd> opens the Property page.',
     when: c => c.mode === 'town', hold: 26 },
+  { id: 'chat', cat: 'basics', title: 'Good company', icon: ['person', 'navy'],
+    body: () => 'Press <kbd>Enter</kbd> to talk to people near you. Type <b>/follow</b> and a name to run along behind somebody, <b>/wave</b> or <b>/dance</b> to show some manners, and <b>/help</b> for every command.',
+    when: c => c.mode === 'town' && c.G.others.some(o => c.dist(o) < 14), hold: 26 },
   { id: 'homeless', cat: 'store', title: 'No roof yet', icon: ['sign', 'amber'],
     body: () => 'You start with no store. Sell what you loot to the pawnbroker for now, then rent a market stall for about 75 gold a day (press {interact} at a stall\'s door, or <kbd>P</kbd> for the list), or wait for Auntie Brindle in Brindlemarket: at level 5 she rents you a corner stall with the first week paid. Your store opens there; save up and buy a building of your own later: owners pay a small tax instead of rent, and can let what they own to NPC merchants or to other players.',
     when: c => (c.mode === 'town' || c.mode === 'field') && !c.G.store && (c.G.char?.gold || 0) >= 30 && c.ch.level >= 2, done: c => !!c.G.store, hold: 45 },
@@ -315,7 +328,7 @@ export function renderCodex() {
     const mine = G?.char?.cls;
     body = `<div class="cx-rule"><b>Open PvP</b>
       <p>In a live PvP field, right-click another player or choose Attack to open with your basic attack. Attacks start a one-second cooldown on your field skills.</p>
-      <p>Shoplifters can use ${kbd('skill2')} Stealth before or during combat. For five seconds, ${kbd('skill1')} Garrote becomes Backstab. Approach within 3 m and stand inside the green rear arc to hit for 24 damage. Attacking reveals you. Both strikes share a six-second cooldown.</p>
+      <p>Shoplifters can use ${kbd('skill2')} Stealth before or during combat. For five seconds every other field skill is its stealth version, on the same key and the same cooldown. ${kbd('skill1')} Garrote becomes Backstab: approach within 3 m and stand inside the green rear arc to hit for 24 damage. ${kbd('skill3')} Express Jab becomes Sucker Punch, a longer stun from 4 m. ${kbd('skill4')} Expired Goods becomes Sweet Dreams, which puts them to sleep without revealing you. Every other attack does.</p>
       <p>When you see <b>Cover</b>, move around the obstacle to land a hit. You can still heal or defend yourself behind cover. Bouncers, Butchers, Shift Leads and Shoplifters move 1.2 m/s faster while closing on a target more than 5 m away.</p>
       <p>Stuns stop actions but you can still move. A stun grants four seconds of Ward from the moment it hits. Wait for Ward to end before trying another stun.</p>
       <p>Escape by moving more than 15 m from every opponent, returning to a safe town or going 12 seconds without dealing or taking damage. A defeat costs you your unlocked items.</p></div>` +
@@ -323,6 +336,8 @@ export function renderCodex() {
         <details class="cx-kit"${cls === mine ? ' open' : ''}><summary><i>${classCrest(cls)}</i>${esc(CLASSES[cls].name)}</summary>
           ${fieldBar(cls).map((m, i) => `<div class="cx-tip"><i>${moveIcon(cls, m)}</i>
             <div><b>${kbd('skill' + (i + 1))} ${esc(m.title)} <em>${moveStats(m)}</em></b><p>${esc(moveHint(m))}</p></div>
+          </div>`).join('')}${cls !== 'shoplifter' ? '' : '<h4>From stealth</h4>' + fieldBar(cls, true).filter(m => m.hidden).map(m => `<div class="cx-tip"><i>${moveIcon(cls, m)}</i>
+            <div><b>${esc(m.title)} <em>${moveStats(m)}</em></b><p>${esc(moveHint(m))}</p></div>
           </div>`).join('')}
         </details>`).join('');
   } else if (tab === 'keys') {

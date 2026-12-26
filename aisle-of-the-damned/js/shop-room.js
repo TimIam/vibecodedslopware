@@ -348,6 +348,7 @@ const BAYS = {
   wardrobe: [['shop_wardrobe', 0.2, 0, 0.32], ['shop_poster_d', -1.1, 1.95, 0]],
 };
 const UNDER = [['shop_crates', -0.75], ['shop_sacks', 0.75], ['shop_plant', -0.8], ['shop_baskets', 0.85], ['shop_planter', 0]];     // under the windows
+const HALF = { shop_window: 0.72, shop_cabinet: 1.1, shop_hearth: 1.15, shop_crates: 0.6, shop_sacks: 0.55, shop_wardrobe: 0.65, shop_planter: 0.65, shop_staffdoor: 0.7, shop_tapestry: 0.7, shop_potrack: 0.8, shop_wallshelf: 0.6, shop_menu: 0.55 };
 function walls(shop, loft, r) {
   const nN = Math.max(2, Math.round((shop.w + 0.8) / 3.95)), nW = Math.max(2, Math.round((shop.d + 0.8) / 3.95));
   if (loft) return [['bedside', 'banker'], ['window', 'wardrobe']];
@@ -359,7 +360,7 @@ function walls(shop, loft, r) {
 
 // ---------------------------------------------------------------- the whole shell
 /** Builds everything of the room that does not move. Returns { hot: where the fire burns, st }. */
-export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, loft, weather = 0, day = 0 }) {
+export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, loft, weather = 0, day = 0, back = null }) {
   const W = x1 - xW, Dp = z1 - zN, put = placer(S, root), glow = quadBatch(texGlow(), true, 2), dark = quadBatch(texSoftRect(), false, 1), names = new Set();
   // instance colours multiply the pieces' pale paint: this brings it to the scheme's wood
   const wood = new THREE.Color(st.wood), wt = new THREE.Color(Math.min(1.5, wood.r / 0.44), Math.min(1.5, wood.g / 0.35), Math.min(1.5, wood.b / 0.26));
@@ -461,6 +462,7 @@ export function buildShell({ S, root, shop, st, r, xW, zN, x0, z0, x1, z1, dx, l
       if (bay === 'window' && !loft) { const u = UNDER[under++ % UNDER.length], v = UNDER[under++ % UNDER.length]; seen.push([u[0], u[1], 0, F, 0.1, 0.9]); if (v[1] * u[1] < 0) seen.push([v[0], v[1], 0, F, -0.1, 0.9]); }
       for (const [name, u, y, out, rot, s] of seen) {
         const lim = len / 2 - 0.3; if (Math.abs(u) > lim) continue;
+        if (back && north === (back.wall === 'n') && Math.abs(mid + u - (north ? back.at + 0.8 : shop.d - back.at)) < 0.72 + (HALF[name] || 0.48)) continue;      // the door to the yard is here
         at(north, mid + u, y, out, name, rot, s);
         if (!y) { const w = WIDE[name] || 1; if (north) dark.floor(xW + mid + u, zN + out + 0.05, 0.007, w * 1.25, 1.3, 0xffffff, 0.8); else dark.floor(xW + out + 0.05, zN + Dp - mid - u, 0.007, 1.3, w * 1.25, 0xffffff, 0.8); }
         if (name === 'shop_window') {

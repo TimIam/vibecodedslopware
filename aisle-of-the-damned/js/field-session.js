@@ -72,10 +72,13 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     return accepted && live() && hero === G.hero && !current;
   };
 
+  // js/travel.js: the server knows our last step before it is asked for a horse or a recall.
+  G.fieldSettle = async () => { await heartbeat(true); while (moving) await moving; };
+
   // Serialize position writes. On crossing a boundary queue the new location
   // immediately behind the previous request, never behind an old movement sample.
   async function heartbeat(force = false) {
-    if (!live() || !G.hero) return;
+    if (!live() || !G.hero || G.fieldHold) return;      // fieldHold: on a stable's horse, the server has us at the other end (js/travel.js)
     const outside = exposed(G);
     if (outside && !ready()) return;
     const zone = G.mode === 'field' ? G.zoneId : null;
@@ -126,7 +129,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     lastX = x; lastZ = z;
     if (replay) move = replay.move;
     retry = null;
-    const destination = zone || (G.mode === 'loft' ? 'shop' : G.mode), warned = exposed(G, { x, z });
+    const destination = zone || (G.mode === 'loft' || G.mode === 'yard' ? 'shop' : G.mode), warned = exposed(G, { x, z });
     async function transmit() {
       if (door) {
         const step = await net.markField(door.zone, ...door.points.at(-1), door.warned, door.skill, door.points.slice(1, -1));
@@ -287,7 +290,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     try {
       if (moving) await moving;
       if (!live() || !dangerous || epoch !== at || retryAfter) throw new Error('Position sync unavailable. Try again.');
-      if (action === 'ambush' || Date.now() - lastBeat > 180) await heartbeat(true);
+      if (action === 'ambush' || ui.hidden || Date.now() - lastBeat > 180) await heartbeat(true);
       if (retryAfter) throw new Error('Position sync unavailable. Try again.');
       if (!live() || !dangerous || epoch !== at || !exposed(G)) throw new Error('You left the field.');
       const order = ++serial;
@@ -306,6 +309,6 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   return {
     get dangerous() { return dangerous; },
     tick() { void heartbeat(); ui.tick(); },
-    stop() { disposed = true; delete G.fieldStep; delete G.fieldRock; clearTimeout(timer); clearInterval(background); unsubscribe(); },
+    stop() { disposed = true; delete G.fieldStep; delete G.fieldRock; delete G.fieldSettle; G.fieldHold = false; clearTimeout(timer); clearInterval(background); unsubscribe(); },
   };
 }

@@ -450,7 +450,7 @@ function commit() {
 
   push(releasing.length ? () => {
     sh('node', ['tools/versions.mjs'], { stdio: 'inherit' });
-    git('add', '--', 'apps.js', 'v', 'vercel.json');
+    git('add', '--', 'apps.js', 'v', 'vercel.json', 'lib/storefront/catalog.json');
     if (!git('diff', '--cached', '--name-only').trim()) return false;
     git('commit', '-q', '-m', `Version stamps: ${releasing.map(([, p]) => p.name + ' addon').join(', ')}${msgTail}`);
     return true;

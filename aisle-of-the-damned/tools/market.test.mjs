@@ -132,5 +132,12 @@ test('every city keeps its doors, floors have working counters and the exit retu
 test('server seed includes the exact storefronts, prices and item rolls offered by the game', () => {
   const sql = readFileSync(new URL('../../supabase/migrations/20261221210000_aotd_town_merchants.sql',import.meta.url),'utf8');
   const seed = execFileSync(process.execPath,[fileURLToPath(new URL('market-data.mjs',import.meta.url))],{encoding:'utf8'});
-  assert.ok(sql.trimEnd().replaceAll('\r\n','\n').endsWith(seed.trimEnd().replaceAll('\r\n','\n')));
+  // hay and leads came with the farming migration; the applied one stays as it is
+  const farm = readFileSync(new URL('../../supabase/migrations/20261224180000_aotd_farming.sql',import.meta.url),'utf8');
+  const rows = s => s.split(/\r?\n/).filter(l => l.startsWith('(')).map(l => l.replace(/[,;]$/,''));
+  const added = rows(farm.slice(farm.indexOf('insert into aotd.market_goods')).split('on conflict')[0]);
+  const old = rows(sql), want = rows(seed);
+  assert.equal(added.length, 30);
+  assert.deepEqual(want.filter(r => !added.includes(r)), old);
+  assert.deepEqual(added.filter(r => !want.includes(r)), []);
 });

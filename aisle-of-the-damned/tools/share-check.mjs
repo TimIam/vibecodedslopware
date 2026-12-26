@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+const SLOW = Number(process.env.AOTD_SLOW || 1);      // AOTD_SLOW=4: four times the patience, for a busy computer
 const root = fileURLToPath(new URL('../../', import.meta.url)), args = process.argv.slice(2);
 const shots = args.includes('--shots') ? path.resolve(args[args.indexOf('--shots') + 1]) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
 let chromium; for (const t of [root, path.resolve(root, '..', '..', '..'), 'C:/Projects/vibecodedslopware']) { try { ({ chromium } = createRequire(path.join(t, 'package.json'))('playwright-core')); break; } catch { } }
@@ -22,7 +23,7 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const origin = 'http://127.0.0.1:' + server.address().port, errors = [], t0 = Date.now(); let ok = 0, bad = 0;
 const check = (c, what) => { if (c) ok++; else bad++; console.log((c ? '  ok   ' : '  FAIL ') + what + ' (' + ((Date.now() - t0) / 1000).toFixed(0) + ' s)'); };
-const browser = await chromium.launch({ channel: 'chrome', headless: !args.includes('--headed'), args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: !args.includes('--headed'), args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] });
 const ctx = await browser.newContext({ viewport: { width: 1120, height: 680 }, serviceWorkers: 'block' });
 await ctx.addInitScript(relay => {
   Object.defineProperty(navigator, 'doNotTrack', { value: '1' });
@@ -35,7 +36,7 @@ async function online() {
   const { start } = await import('./multiplayer-local.mjs'), sim = await start();
   const enter = async (name, cls, race) => {
     const c = await browser.newContext({ viewport: { width: 1120, height: 680 }, serviceWorkers: 'block' }); await c.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' })); await sim.install(c, origin);
-    const page = await c.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', e => errors.push(name + ': ' + e.message));
+    const page = await c.newPage(); page.setDefaultTimeout(15000 * SLOW); page.on('pageerror', e => errors.push(name + ': ' + e.message + ' ' + String(e.stack || '').split('\n').slice(1, 5).join(' <- ')));
     await page.goto(origin + '/aisle-of-the-damned/?gfx=soft&seed=5&nointro=1', { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
     await page.evaluate(async s => { const A = window.__ad; await A.newChar({ ...s, ruleset: 'pve' }); A.closeModals?.(); window.__up = setInterval(() => { const h = A.G.hero; if (h.alive) h.hp = h.maxHp; }, 120); }, { name, cls, race });
     return { name, page };
@@ -80,8 +81,8 @@ async function jobs() {
   await C.page.waitForTimeout(800); check(await C.page.evaluate(has) === was, 'and is not paid for it'); await shot(C, 'came-late'); await agree([stays, C], 'the same dungeon');
 }
 async function player(id, cls, race, rarity) {
-  const page = await ctx.newPage(), name = names[id]; page.setDefaultTimeout(15000);
-  page.on('pageerror', e => errors.push(name + ': ' + e.message));
+  const page = await ctx.newPage(), name = names[id]; page.setDefaultTimeout(15000 * SLOW);
+  page.on('pageerror', e => errors.push(name + ': ' + e.message + ' ' + String(e.stack || '').split('\n').slice(1, 5).join(' <- ')));
   page.on('console', m => { if ((m.type() === 'error' && !/Failed to load resource/.test(m.text())) || /shared run/.test(m.text())) errors.push(name + ': ' + m.text().slice(0, 200)); });
   await page.goto(origin + '/aisle-of-the-damned/?offline&gfx=soft&nointro=1&seed=' + (5 + id.charCodeAt(0)), { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
@@ -92,7 +93,7 @@ async function player(id, cls, race, rarity) {
   }, [id, name, cls, race, rarity, names]);
   return { id, name, page };
 }
-const until = async (p, f, arg, what, ms = 9000) => { let r = true; try { await p.page.waitForFunction(f, arg, { timeout: ms, polling: 100 }); } catch { r = false; } check(r, what); if (!r) console.log('       ' + p.name + ' log:', (await p.page.evaluate(() => window.__ad.G.log.slice(-8).map(l => l.msg))).join(' | ')); return r; };
+const until = async (p, f, arg, what, ms = 9000) => { ms *= SLOW; let r = true; try { await p.page.waitForFunction(f, arg, { timeout: ms, polling: 100 }); } catch { r = false; } check(r, what); if (!r) console.log('       ' + p.name + ' log:', (await p.page.evaluate(() => window.__ad.G.log.slice(-8).map(l => l.msg))).join(' | ')); return r; };
 const shot = async (p, n) => { if (shots) await p.page.screenshot({ path: path.join(shots, n + '.png') }); };
 const look = p => p.page.evaluate(() => { const G = window.__ad.G; return { mode: G.mode, seed: G.inst?.seed, host: G.share.hosting, cleared: G.dungeonCleared, kills: G.char.kills, hero: G.hero && [G.hero.x, G.hero.z],
   who: G.share.players.map(q => [q.id, q.direct, !!q.ent]), mon: G.world.ents.filter(e => e.kind === 'monster' && e.alive).map(e => [e.nid, Math.round(e.hp), +e.x.toFixed(1), +e.z.toFixed(1), e.maxHp]).sort((a, b) => a[0] - b[0]), pals: G.world.ents.filter(e => e.real).map(e => [e.name, +e.x.toFixed(2), +e.z.toFixed(2)]) }; });
@@ -119,11 +120,12 @@ else try {
   for (const p of P) await until(p, () => window.__ad.G.share.players.length === 3 && window.__ad.G.world.ents.filter(e => e.real).length === 2, null, p.name + ' sees the other two', 14000);
   if (!args.includes('--relay')) for (const p of P) await until(p, () => window.__ad.G.share.players.every(q => q.me || q.direct), null, p.name + ' has direct lines', 12000);
   const l = await agree(P, 'on arrival'); check(l.every(s => s.seed === l[0].seed), 'the same dungeon'); check(l.filter(s => s.host).length === 1, 'one host: ' + P[l.findIndex(s => s.host)]?.name + (l[0].host ? '' : ' (Ann\'s page froze for a moment)'));
-  await all(P, () => { const h = window.__ad.G.hero, i = window.__ad.G.share.run.slot; h.x += [0, 1.4, -1.4][i]; h.z += [0, 0.6, 0.6][i]; }); await A.page.waitForTimeout(700); await shot(A, 'together');
+  await all(P, () => { const h = window.__ad.G.hero, i = window.__ad.G.share.run.slot; h.x += [0, 1.4, -1.4][i % 3]; h.z += [0, 0.6, 0.6][i % 3]; }); await A.page.waitForTimeout(700); await shot(A, 'together');
 
   console.log('the first fight');
+  console.log('  seats ' + (await all(P, () => window.__ad.G.share.run?.slot)).join(' '));      // a page that fell silent is dropped and takes a new seat
   const pack = await A.page.evaluate(() => { const s = window.__ad.G.inst.spawns.find(s => !s.boss); return { nid: s.nid, x: s.x, z: s.z }; });
-  await all(P, s => { const A = window.__ad, i = A.G.share.run.slot; const at = [[2, 0], [3.4, 1.5], [3.4, -1.5]][i]; const c = A.G.world.canStand; let x = s.x + at[0], z = s.z + at[1]; if (!c(x, z)) { x = s.x; z = s.z; } A.G.hero.x = x; A.G.hero.z = z; const e = A.G.world.ents.find(e => e.nid === s.nid); if (e) A.G.attack(e);
+  await all(P, s => { const A = window.__ad, i = A.G.share.run.slot; const at = [[2, 0], [3.4, 1.5], [3.4, -1.5]][i % 3]; const c = A.G.world.canStand; let x = s.x + at[0], z = s.z + at[1]; if (!c(x, z)) { x = s.x; z = s.z; } A.G.hero.x = x; A.G.hero.z = z; const e = A.G.world.ents.find(e => e.nid === s.nid); if (e) A.G.attack(e);
     window.__bot = setInterval(() => { const G = A.G; if (!G.hero.alive || G.mode !== 'dungeon') return; if (!G.target?.alive || G.target.team === G.hero.team) { const m = G.world.ents.filter(e => e.kind === 'monster' && e.alive && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 14).sort((p, q) => Math.hypot(p.x - G.hero.x, p.z - G.hero.z) - Math.hypot(q.x - G.hero.x, q.z - G.hero.z))[0]; if (m) G.attack(m); return; }
       const t = G.target, d = Math.hypot(t.x - G.hero.x, t.z - G.hero.z), w = Math.max(1.5, (G.hero.basic.range || 2.5) - 0.6); if (d > w && !G.hero.casting && !G.moveTo) G.moveTo = { x: t.x, z: t.z, follow: t, range: w }; G.cast(Math.floor(Math.random() * 6), true); }, 260); }, pack);
   await until(B, () => window.__ad.G.world.ents.some(e => e.real && (e.swing > 0 || e.casting)), null, 'Bob sees a groupmate swing or cast');

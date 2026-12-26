@@ -6,7 +6,7 @@
 //              bloom and its threshold, vignette, sun, sky fill, sky reflections, fog distance, tone mapping, the
 //              time of day, the graphics tier. "Copy values" puts the numbers on the clipboard for Tim to send back.
 //              The sliders are remembered in this browser (aotd.debug.look) until Reset.
-//   Teleport   every town, dock, gate, named place, dungeon door, world boss, road out and quest giver in the zone you
+//   Teleport   every town, stable, gate, named place, dungeon door, world boss, road out and quest giver in the zone you
 //              are in, and a zone picker that enters another zone the game's own way (G.enter).
 //   Cheats     invincible (no damage, no death), full heal, set level, give gold.
 // Teleports and cheats are the local world's only: online the server owns position, health, level and gold, so they
@@ -66,7 +66,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
       for (const e of z.exits || []) add('Roads out', e.label, e.x, e.z);
       for (const n of z.npcs || []) add('People', n.name, n.x, n.z);
     }
-    const d = G.dockHere?.(); if (d) out.splice(1, 0, { group: 'Town', name: 'Loading Dock (Overnight Shipping)', x: d.x, z: d.z });
+    const d = G.stableHere?.(); if (d) out.splice(1, 0, { group: 'Town', name: 'Stable (horse paths)', x: d.x, z: d.z });
     return out;
   }
   // a free spot a couple of metres from the target (a dungeon door or an NPC is not somewhere to stand)
@@ -113,7 +113,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
       <h4>Cheats</h4>
       <label class="dbg-chk"><input type="checkbox" data-god${god ? ' checked' : ''}${off ? ' disabled' : ''}> Invincible (no damage taken, can't die)${off ? ' <i>- off online: the server owns your health</i>' : ''}</label>
       <div class="dbg-row"><button data-act="heal"${off ? ' disabled' : ''}>Full heal</button><input type="number" data-level min="1" max="${W.MAX_LEVEL}" value="${G.char?.level || 1}"${off ? ' disabled' : ''}><button data-act="level"${off ? ' disabled' : ''}>Set level</button></div>
-      <div class="dbg-row"><button data-act="gold100"${off ? ' disabled' : ''}>+100 gold</button><button data-act="gold1000"${off ? ' disabled' : ''}>+1000 gold</button><button data-act="docks"${off ? ' disabled' : ''}>Learn every dock</button></div>
+      <div class="dbg-row"><button data-act="gold100"${off ? ' disabled' : ''}>+100 gold</button><button data-act="gold1000"${off ? ' disabled' : ''}>+1000 gold</button><button data-act="docks"${off ? ' disabled' : ''}>Learn every horse path</button></div>
       <label class="dbg-chk"><input type="checkbox" data-remember${store.get(FLAG) === '1' ? ' checked' : ''}> Remember the debug menu on this browser (no ?debug needed)</label>`;
     lastPlaces = ''; renderPlaces(); renderBase();
   }
@@ -155,7 +155,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
       case 'heal': if (!off && G.hero) { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; } break;
       case 'level': if (!off) { setLevel(+body.querySelector('[data-level]').value || 1); say(`Level ${G.char.level}.`); } break;
       case 'gold100': case 'gold1000': if (!off && G.char) { G.char.gold += b.dataset.act === 'gold100' ? 100 : 1000; say(`${G.char.gold}g.`); } break;
-      case 'docks': if (!off && G.char) { G.char.quests.docks = ['town', ...W.ZONES.map(z => z.id)]; say('Every loading dock is on your route card.'); } break;
+      case 'docks': if (!off && G.char) { G.char.quests.paths = W.ZONES.map(z => z.id); say('Every horse path is known to you.'); } break;
     }
   });
   // F9 toggles; while open the place list follows you between zones

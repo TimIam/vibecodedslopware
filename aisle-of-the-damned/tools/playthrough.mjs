@@ -248,7 +248,7 @@ async function installBot(cfg) {
   function hopToCamp(want) {
     if (G.mode !== 'field' || !G.zone?.camps) return false;
     const h = hero();
-    const cp = G.zone.camps.filter(c => (G.time - (campHops.get(c.id) ?? -1e9)) > 120 && !(G.stream?.isAwake(c)) && c.members.some(m => want(asEnt(c, m))))
+    const cp = G.zone.camps.filter(c => !c.water && (G.time - (campHops.get(c.id) ?? -1e9)) > 120 && !(G.stream?.isAwake(c)) && c.members.some(m => want(asEnt(c, m))))
       .sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     if (!cp) return false;
     campHops.set(cp.id, G.time);
@@ -294,6 +294,9 @@ async function installBot(cfg) {
   // A new character has no store (docs/MASSIVE-WORLD.md section 5): rent the cheapest market stall in Brindlemarket
   // once there is gold for a few days, and buy a small shop (moving the store in) once there is plenty.
   async function ensureStore() {
+    // Auntie Brindle's stall is a server call: a player walks for seconds before needing it, the bot asks in the same tick
+    const rc = G.char.quests.story.main_a1_root_cellar;
+    if (rc && !rc.done && rc.step === 1) for (let k = 0; k < 100 && G.store?.tier === 'studio'; k++) await new Promise(r => setTimeout(r, 20));
     if (G.store && G.store.tier !== 'stall') return true;
     const props = async () => { await G.loadProps('brindlemarket'); return [...G.props.values()].filter(p => p.city === 'brindlemarket' && p.mode === 'city'); };
     if (!G.store && G.char.gold >= 150) {
@@ -430,12 +433,14 @@ async function installBot(cfg) {
         if (prof === 'skinning') for (const cp of [...G.corpses]) { if (!same()) break; if (G.skin(cp.id).ok) B.stats.gathered++; }
         if (same() && !G.world.ents.some(e => e.alive && drops(e))) { sim(50, () => { fight(); loot(); }); regroup(); }
       } else {
-        const nodes = G.zone.nodes.filter(n => n.prof === prof && G.nodeReady(n) && (story ? n.tier === 1 || (G.char.prof.secondary[prof] || 0) >= I.gatherSkill(n.tier) : n.mat === step.item || I.MATERIALS[step.item]?.use === 'wood'))
+        const nodes = G.zone.nodes.filter(n => n.prof === prof && G.nodeReady(n) && (story ? n.tier === 1 || (G.char.prof.secondary[prof] || 0) >= I.gatherSkill(n.tier) : n.mat === step.item))
           .sort((a, b) => (b.mat === step.item) - (a.mat === step.item) || dist(a, hero()) - dist(b, hero()));
         if (!nodes.length) { sim(30, () => { fight(); loot(); }); continue; }
         const n = nodes[0]; moveGroup(n.x, n.z, 1);
         sim(1.5, () => fight());
-        if (G.gather(n.id).ok) B.stats.gathered++;
+        const got = G.gather(n.id);
+        if (got.chopping) sim(3, () => { if (!G.hero.chopping) fight(); });      // a tree takes a few swings
+        if (got.ok && !G.nodeReady(n)) B.stats.gathered++;
         sim(1, () => { fight(); loot(); });
       }
       if (B.outOfTime()) return false;

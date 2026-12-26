@@ -578,7 +578,7 @@ async function run() {
   url.searchParams.set('nointro', '1');
   if (options.preflight) url.searchParams.set('offline', '1');
   report.page = url.origin + url.pathname;
-  const gpu = options.field || options.simulate ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  const gpu = options.field || options.simulate ? [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...gpu,
     '--ignore-gpu-blocklist', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--mute-audio'] });

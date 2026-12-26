@@ -10,10 +10,11 @@ export const CELL = { oak: 0, round: 1, pine: 2, willow: 3, apple: 4, thorn: 5, 
 const TAU = Math.PI * 2;
 const rgb = (v, warm = 0, a = 1) => `rgba(${Math.max(0, Math.min(255, v + warm)) | 0},${Math.max(0, Math.min(255, v + Math.abs(warm) * 0.2)) | 0},${Math.max(0, Math.min(255, v - warm)) | 0},${a})`;
 
-// one leaf from its stalk at (x, y) along ang. lobes: 0 plain, n: an oak leaf's waves
+// one leaf from its stalk at (x, y) along ang. lobes: 0 plain, n: an oak leaf's waves, -1: a birch leaf (broad by the stalk, drawn to a point)
 function leafPath(g, len, wid, lobes) {
   g.beginPath(); g.moveTo(0, 0);
-  if (!lobes) { g.bezierCurveTo(len * 0.2, -wid, len * 0.68, -wid * 0.92, len, 0); g.bezierCurveTo(len * 0.68, wid * 0.92, len * 0.2, wid, 0, 0); }
+  if (lobes < 0) { g.bezierCurveTo(len * 0.04, -wid * 1.3, len * 0.5, -wid * 0.95, len, 0); g.bezierCurveTo(len * 0.5, wid * 0.95, len * 0.04, wid * 1.3, 0, 0); }
+  else if (!lobes) { g.bezierCurveTo(len * 0.2, -wid, len * 0.68, -wid * 0.92, len, 0); g.bezierCurveTo(len * 0.68, wid * 0.92, len * 0.2, wid, 0, 0); }
   else for (const s of [-1, 1]) {
     const at = t => Math.sin(Math.PI * Math.pow(t, 0.72)) * wid;
     for (let i = 0; i <= lobes * 6; i++) { const t = i / (lobes * 6), u = s < 0 ? t : 1 - t; g.lineTo(u * len, s * at(u) * (0.8 + 0.26 * Math.cos((u * lobes + 0.5) * TAU))); }
@@ -57,32 +58,32 @@ function blade(g, S, x, h, lean, w, v, warm, curl = 1) {
 function stalk(g, x0, y0, x1, y1, w, v, warm) { g.strokeStyle = rgb(v, warm); g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); }
 
 const PAINT = {
-  oak: (g, S, r) => cluster(g, S, r, { layers: 4, n: 27, spread: 0.37, len: 0.205, wid: 0.34, hue: 30, wob: 1.0, lobes: 3 }),
-  round: (g, S, r) => cluster(g, S, r, { layers: 4, n: 46, spread: 0.4, len: 0.125, wid: 0.43, hue: 30, wob: 2.2 }),
-  apple: (g, S, r) => cluster(g, S, r, { layers: 4, n: 30, spread: 0.38, len: 0.18, wid: 0.31, hue: 36, wob: 0.4 }),
+  oak: (g, S, r) => cluster(g, S, r, { layers: 4, n: 27, spread: 0.37, len: 0.205, wid: 0.36, hue: 22, wob: 1.0, lobes: 3 }),
+  round: (g, S, r) => cluster(g, S, r, { layers: 4, n: 42, spread: 0.4, len: 0.13, wid: 0.42, hue: 24, wob: 2.2, lobes: -1 }),
+  apple: (g, S, r) => cluster(g, S, r, { layers: 4, n: 32, spread: 0.38, len: 0.165, wid: 0.4, hue: 22, wob: 0.4 }),
   pine: (g, S, r) => {                                          // a bough from the bottom middle: side twigs, each a feather of needles
     const feather = (x, y, a, L, v0) => {
-      const n = Math.max(5, Math.round(L / (S * 0.0125))), bend = (r() - 0.5) * 0.3;
+      const n = Math.max(5, Math.round(L / (S * 0.0145))), bend = (r() - 0.5) * 0.3;
       stalk(g, x, y, x + Math.cos(a) * L * 0.9, y + Math.sin(a) * L * 0.9, S * 0.009, 78, 20);
-      for (let i = 0; i <= n; i++) { const t = i / n, b = a + bend * t, px = x + Math.cos(b) * L * t, py = y + Math.sin(b) * L * t; for (const s of [-1, 1]) { const na = b + s * (0.75 - 0.4 * t + (r() - 0.5) * 0.3), nl = S * (0.05 + r() * 0.026) * (1 - t * 0.3), v = v0 + r() * 46 + t * 34; g.strokeStyle = rgb(v, (r() - 0.45) * 20); g.lineWidth = S * 0.0115; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); g.stroke(); } }
+      for (let i = 0; i <= n; i++) { const t = i / n, b = a + bend * t, px = x + Math.cos(b) * L * t, py = y + Math.sin(b) * L * t; for (const s of [-1, 1]) { const na = b + s * (0.75 - 0.4 * t + (r() - 0.5) * 0.3), nl = S * (0.04 + r() * 0.024) * (1 - t * 0.35), v = v0 + r() * 46 + t * 34; g.strokeStyle = rgb(v, (r() - 0.45) * 20); g.lineWidth = S * 0.0095; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl); g.stroke(); } }
     };
     g.lineCap = 'round';
     for (let i = 0; i < 9; i++) { const t = i / 9, y = S * (0.95 - t * 0.74), L = S * (0.1 + 0.33 * Math.sin(Math.PI * Math.pow(0.16 + t * 0.8, 0.7))) * (0.82 + r() * 0.3); for (const s of [-1, 1]) feather(S / 2, y + (r() - 0.5) * S * 0.03, -Math.PI / 2 + s * (1.02 - t * 0.5 + (r() - 0.5) * 0.14), L, 74 + (i % 3) * 14); }
     feather(S / 2, S * 0.6, -Math.PI / 2, S * 0.52, 104);
     stalk(g, S / 2, S * 0.99, S / 2, S * 0.3, S * 0.013, 92, 20);
   },
-  willow: (g, S, r) => {                                        // strands hanging from the top edge
-    for (let q = 0; q < 10; q++) {
-      const x0 = S * (0.08 + q * 0.093 + (r() - 0.5) * 0.05), L = S * (0.5 + r() * 0.46), sway = (r() - 0.5) * S * 0.16, v0 = 84 + (q * 7 % 10) * 4 + r() * 20, n = 15;
-      stalk(g, x0, 0, x0 + sway * 0.25, L * 0.5, S * 0.006, 110, 14); stalk(g, x0 + sway * 0.25, L * 0.5, x0 + sway, L * 0.96, S * 0.005, 120, 14);
-      for (let i = 0; i < n; i++) { const t = (i + r() * 0.6) / n, x = x0 + sway * t * t, y = L * t; for (const s of [-1, 1]) if (r() > 0.12) leaf(g, x, y, Math.PI / 2 + s * (0.25 + r() * 0.6), S * (0.075 + r() * 0.045) * (1 - t * 0.3), S * 0.0135, v0 + r() * 46 + t * 18, (r() - 0.4) * 26); }
+  willow: (g, S, r) => {                                        // long whips hanging from the top edge, slim leaves close along them; nature.py draws a card about three times as long as it is wide
+    for (let q = 0; q < 13; q++) {
+      const k = q * 5 % 13, x0 = S * (0.09 + k * 0.068 + (r() - 0.5) * 0.03), L = S * (0.6 + r() * 0.37), sway = (r() - 0.5) * S * 0.12, v0 = 74 + q * 4 + r() * 12, n = 19, at = t => x0 + sway * t * t;
+      for (let i = 0; i < 6; i++) stalk(g, at(i / 6), L * 0.97 * i / 6, at((i + 1) / 6), L * 0.97 * (i + 1) / 6, S * (0.0065 - i * 0.0005), 118, 22);
+      for (let i = 0; i < n; i++) { const t = (i + r() * 0.5) / n; leaf(g, at(t), L * t, Math.PI / 2 + (i % 2 ? 1 : -1) * (0.42 + r() * 0.42), S * (0.085 + r() * 0.035) * (1 - t * 0.35), S * 0.0165, v0 + r() * 34 + t * 14, (r() - 0.45) * 18); }
     }
   },
   thorn: (g, S, r) => {                                         // acacia: flat sprays of fine paired leaflets
-    for (let layer = 0; layer < 3; layer++) for (let i = 0; i < 21; i++) {
-      const a = r() * TAU, d = Math.sqrt(r()) * S * 0.27, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, out = a + (r() - 0.5) * 1.2, L = S * (0.13 + r() * 0.07), v = 88 + layer * 26 + r() * 20;
+    for (let layer = 0; layer < 3; layer++) for (let i = 0; i < 36; i++) {
+      const a = r() * TAU, d = Math.sqrt(r()) * S * 0.375, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, out = a + (r() - 0.5) * 1.2, L = S * (0.07 + r() * 0.045), v = 88 + layer * 26 + r() * 20;
       stalk(g, x, y, x + Math.cos(out) * L, y + Math.sin(out) * L, S * 0.006, v * 0.7, 14);
-      for (let k = 1; k < 9; k++) for (const s of [-1, 1]) leaf(g, x + Math.cos(out) * L * k / 9, y + Math.sin(out) * L * k / 9, out + s * 1.15, S * 0.05 * (1.1 - k * 0.055), S * 0.012, v + r() * 30, (r() - 0.4) * 24);
+      for (let k = 1; k < 9; k++) for (const s of [-1, 1]) leaf(g, x + Math.cos(out) * L * k / 9, y + Math.sin(out) * L * k / 9, out + s * 1.15, S * 0.036 * (1.1 - k * 0.055), S * 0.009, v + r() * 30, (r() - 0.4) * 24);
     }
   },
   fern: (g, S, r) => {                                          // one frond, stalk at the bottom, tip at the top

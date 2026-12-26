@@ -6,9 +6,9 @@
 // time-to-kill, then asserts the class rules. Exits 1 if any assert fails.
 import {
   createWorld, spawnFighter, spawnMonster, step, useAbility, canUse, byId, dist, hasCC, isHardCC,
-  isImmobile, drLevel, applyCC, dealDamage, canSee, cooldownLeft, moveSpeed, CLASSES, CC_RULES,
+  isImmobile, drLevel, applyCC, dealDamage, canSee, cooldownLeft, moveSpeed, findAbility, CLASSES, CC_RULES,
 } from '../js/combat.js';
-import { CLASS_IDS, ccKindsOf, MAX_LEVEL } from '../js/classes.js';
+import { CLASS_IDS, ccKindsOf, hiddenVersion, MAX_LEVEL } from '../js/classes.js';
 import { rng as makeRng } from '../js/rng.js';
 
 const args = process.argv.slice(2);
@@ -125,7 +125,11 @@ const AI = {
     const me = c.me;
     if (!me.stealthed && c.readySelf('five_finger_discount')) c.use('five_finger_discount', me.id);
     if (me.stealthed) {
-      if (c.d <= 3.8 && c.dr(c.foe, 'stun') < 2 && c.ready('sucker_punch')) { c.use('sucker_punch'); }
+      // The stealth versions: close the gap (Just Looking, Cut in Line), slip the poison in, then the opener.
+      if (c.visible && c.d > 6 && c.readySelf('dodge_the_clerk')) c.use('dodge_the_clerk', me.id);
+      if (c.visible && c.d > 6 && c.ready('lost_in_the_crowd')) c.use('lost_in_the_crowd');
+      else if (c.d <= 3 && !c.has(c.foe, 'expired_goods') && me.res.cur >= 55 && c.ready('expired_goods')) c.use('expired_goods');
+      else if (c.d <= 3.8 && c.dr(c.foe, 'stun') < 2 && c.ready('sucker_punch')) { c.use('sucker_punch'); }
       else if (c.d <= 2.8 && c.ready('backstab')) c.use('backstab');
       c.d > 3 ? c.toward() : c.hold();
       return;
@@ -136,6 +140,8 @@ const AI = {
     if (c.d <= 3) {
       // Spend the stun window on Garrote; poison when they are up and about.
       if (c.ready('backstab')) c.use('backstab');
+      // Express Jab: to stop a cast, or to hold them for the Garrote that is about to be ready.
+      if (!c.hard(c.foe) && c.dr(c.foe, 'stun') < 2 && (c.foe.casting || cooldownLeft(c.w, me, 'backstab') < 1.4 && me.res.cur >= 55) && c.ready('sucker_punch')) c.use('sucker_punch');
       if (!c.hard(c.foe) && !c.has(c.foe, 'expired_goods') && c.ready('expired_goods')) c.use('expired_goods');
     }
     c.d > 2.2 ? c.toward() : c.hold();
@@ -405,7 +411,9 @@ function ccRuleChecks() {
     check(!canUse(w, v, 'sticky_floor', rogue.id).ok, 'cannot target a stealthed enemy');
     rogue.x = 7;
     check(useAbility(w, rogue, 'sucker_punch', v.id).ok && hasCC(w, v, 'stun') && !rogue.stealthed, 'Sucker Punch opener should stun and break stealth');
-    check(!canUse(w, rogue, 'sucker_punch', v.id).ok, 'Sucker Punch must need stealth');
+    check(findAbility(rogue, 'sucker_punch').name === 'Express Jab' && cooldownLeft(w, rogue, 'sucker_punch') > 0, 'out of stealth the key is Express Jab, on the same cooldown');
+    // every skill but the one that enters stealth has two versions
+    for (const ab of CLASSES.shoplifter.abilities) check((hiddenVersion(ab) !== ab) === (ab.id !== 'five_finger_discount'), ab.id + ' must have a stealth and an open version');
   }
   // Fear: its own DR category, the target can't act and runs away from the source, 2.5x on monsters,
   // breaks only after soaking a share of max HP.

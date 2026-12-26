@@ -1,5 +1,5 @@
 // Professions on top of js/items.js: one primary at a time (switching throws the old skill away), any number of
-// gathering secondaries (herbalism, mining, skinning, salvaging), recipes paid from the bag, crafted quality
+// gathering secondaries (herbalism, mining, skinning, lumberjacking, farming, salvaging), recipes paid from the bag, crafted quality
 // 94-101 (100-101 is yellow masterwork, 101 only at max skill). Pure: works on the character's bag.
 import * as I from './items.js';
 import * as Bag from './bag.js';
@@ -62,7 +62,7 @@ export function craftFromBag(p, recipeId, bag, r, forClass) {
 // mat: the node's own material (a wood or gem node yields that, the profession's other finds stay as extras).
 export function gatherWith(p, prof, tier, r, { bonusChance = 0, mat = null } = {}) {
   if (!knows(p, prof)) return { ok: false, reason: `learn ${prof} first` };
-  const res = I.gather(prof, { tier, skill: p.secondary[prof] || 0, rng: r });
+  const res = I.gather(prof, { tier, skill: p.secondary[prof] || 0, rng: r, mat });
   if (!res.ok) return res;
   if (mat && I.MATERIALS[mat] && res.mats[0] && res.mats[0].id !== mat) { const q = res.mats[0].qty; res.mats = [I.makeMat(mat, I.MATERIALS[mat].use === 'gem' ? 1 : q), ...res.mats.slice(1).filter(m => m.id !== mat)]; }
   if (res.skillUp) p.secondary[prof] = Math.min(I.MAX_GATHER_SKILL, (p.secondary[prof] || 0) + 1);
