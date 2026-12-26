@@ -105,6 +105,11 @@ window.SLOPWARE = {
      "n": 6,
      "date": "2026-12-25T17:12:52-07:00",
      "note": "Rumba Navideña, an album of ten flamenco Christmas songs"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-25T17:28:46-07:00",
+     "note": "Kolyada Riot, an album of ten folk punk Christmas songs"
     }
    ]
   },
