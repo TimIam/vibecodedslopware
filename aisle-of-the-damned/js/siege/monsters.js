@@ -192,3 +192,7 @@ boss(3, 'uo_boss_board', 'The Board, All Twelve of Them', 'undead', 'boss_doorbu
 boss(4, 'uo_end_founder', 'The Founder, Who Never Closed', 'shrunken', 'boss_shelf_sentinel', ['cleave', 'shadow_bolt', 'fire_breath', 'chain_drag', 'count_off', 'shrink', 'enrage'],
   'He opened one shop and swore it would never shut. Everything under every shop is the promise being kept. He looks up from the desk. He asks if you have a loyalty card.',
   { endBoss: true, hp: 1100000, dmgMult: 1.7, tint: '#ffb020', scale: 4.5, aggro: 18, levels: [30, 30] });
+
+// Models without a swim animation walk round the water (tools/swim-clips.test.mjs has them all).
+const DRY = ['boss_gristle', 'boss_heap_of_unclaimed', 'boss_lich', 'boss_root_king', 'mon_feral_cart', 'mon_freezer_yeti', 'mon_glacial_skitterer', 'mon_hollow_tater', 'mon_icebound_cultist', 'mon_marrow_hound', 'mon_night_crew', 'mon_pantry_ghoul', 'mon_pantry_skeleton', 'mon_spore_hulk', 'mon_sproutling_guard', 'mon_spud_brute', 'old_spudsworth'];
+for (const m of SIEGE_MONSTERS) if (DRY.includes(m.model)) m.water = 'avoid';
