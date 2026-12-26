@@ -31,7 +31,7 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = c => new THREE.Color(c);
 const mixC = (a, b, t) => a.clone().lerp(b, clamp(t, 0, 1));
 const wob = (a, s) => Math.sin(a * 2 + s) * 0.5 + Math.sin(a * 3 + s * 2.3) * 0.32 + Math.sin(a * 5 + s * 4.1) * 0.18;
-const CUT = 0.46;                       // how high the axe goes in (metres up the trunk)
+export const CUT = 0.46;                       // how high the axe goes in (metres up the trunk)
 
 // ------------------------------------------------------------------ geometry
 // Positions, normals, paint, the leaf sheet's uv and how much a vertex glows, for one draw.
@@ -270,8 +270,18 @@ export function buildChopTree(tier, seed = 0) {
   const add = (to, geo, mat, cast = true) => { const o = new THREE.Mesh(geo, mat); o.castShadow = cast; o.receiveShadow = true; to.add(o); return o; };
   const bark = add(pivot, q.whole, m.bark), foot = add(g, q.foot, m.bark), face = add(g, q.up, m.ring, false), butt = add(pivot, q.dn, m.ring, false);
   add(pivot, q.leaf, m.leaf); foot.visible = face.visible = butt.visible = false;
+  g.userData.tris = q.tris;
+  feller(g, pivot, q, { seed, tier, leaf: S.leaf, down: on => { foot.visible = face.visible = butt.visible = on; bark.geometry = on ? q.log : q.whole; } });
+  return g;
+}
+export const ringMat = tier => materials(tierOf(tier)).ring;
+// How any tree takes the axe and goes over: gives g its userData.toward, shake and fell. pivot is what falls, the rest of g
+// stays; q { cut (where it is sawn), rc its radius there, len from there to the tip, sup how high the crown holds the log off
+// the ground, top }; down(on): the cut is through, or whole again. The chips are the wood of tier, the leaves the colour leaf.
+export function feller(g, pivot, q, { seed = 0, tier = 1, leaf = '#5f8f3c', down }) {
+  const m = materials(tierOf(tier));
   const bits = new THREE.InstancedMesh(chipG(), m.chip, BITS); bits.visible = false; bits.castShadow = false; bits.frustumCulled = false; g.add(bits);
-  for (let i = 0; i < BITS; i++) { bits.setMatrixAt(i, M4.makeScale(0, 0, 0)); bits.setColorAt(i, i < CHIPS ? COL.set('#ffffff').multiplyScalar(0.8 + rnd(i, 1) * 0.35) : COL.set(S.leaf).multiplyScalar(0.8 + rnd(i, 2) * 0.7)); }
+  for (let i = 0; i < BITS; i++) { bits.setMatrixAt(i, M4.makeScale(0, 0, 0)); bits.setColorAt(i, i < CHIPS ? COL.set('#ffffff').multiplyScalar(0.8 + rnd(i, 1) * 0.35) : COL.set(leaf).multiplyScalar(0.8 + rnd(i, 2) * 0.7)); }
   let ang = rnd(pick(seed) % 997, 3) * TAU, state = 0;                         // the way it falls, in the tree's own frame
   const lay = (angle, x, y) => {                                   // tip the tree over the far edge of its cut
     AX.set(Math.sin(ang), 0, -Math.cos(ang)); Q.setFromAxisAngle(AX, angle); H3.set(q.cut.x + Math.cos(ang) * q.rc * 0.9, q.cut.y, q.cut.z + Math.sin(ang) * q.rc * 0.9);
@@ -280,7 +290,7 @@ export function buildChopTree(tier, seed = 0) {
   // a bit in flight: from a point, thrown, falling, lying where it lands (i picks everything about it)
   const fly = (i, t, x, y, z, dx, dz, sp, up, G, s) => { const a = rnd(i, 5) * 6 - 3, ty = up + G * -0.5 * t, py = Math.max(0.03, y + ty * t), land = py <= 0.031 ? Math.max(0, (up + Math.sqrt(up * up + 2 * G * Math.max(0, y))) / G) : t, k = Math.min(t, land); E3.set(rnd(i, 6) * 6 + k * 9 * (rnd(i, 7) - 0.4), a + k * 5, py <= 0.031 ? 0 : k * 8 * (rnd(i, 8) - 0.5)); if (py <= 0.031) E3.x = 0; P3.set(x + dx * sp * k, py, z + dz * sp * k); M4.compose(P3, Q.setFromEuler(E3), S3.setScalar(s)); bits.setMatrixAt(i, M4); };
   const none = i => bits.setMatrixAt(i, M4.makeScale(0, 0, 0));
-  g.userData.tier = tier; g.userData.top = q.top; g.userData.tris = q.tris;
+  let sawn = false; g.userData.tier = tier; g.userData.top = q.top;
   g.userData.toward = (x, z) => { g.updateWorldMatrix(true, false); g.worldToLocal(P3.set(x, 0, z)); if (P3.x * P3.x + P3.z * P3.z > 1e-6) ang = Math.atan2(-P3.z, -P3.x); };
   g.userData.shake = k => {
     k = clamp(k || 0, 0, 1); if (state === 2) return;
@@ -294,7 +304,7 @@ export function buildChopTree(tier, seed = 0) {
   g.userData.fell = (t, way) => {
     if (way != null) ang = Math.PI / 2 - way;
     t = clamp(t || 0, 0, 2); const on = t > 0; state = on ? 2 : 0;
-    if (foot.visible !== on) { foot.visible = face.visible = butt.visible = on; bark.geometry = on ? q.log : q.whole; }
+    if (sawn !== on) down(sawn = on);
     if (!on) { bits.visible = false; pivot.visible = true; lay(0, 0, 0); return; }
     const hit = FELL.hit, a1 = Math.PI / 2 + Math.atan((q.cut.y - q.sup) / q.len), a2 = Math.PI / 2 - Math.atan((q.sup - q.rc) / q.len);
     if (t < hit) { const u = t / hit; lay(a1 * (0.045 * sstep(0, 0.2, u) + 0.955 * Math.pow(u, 3.3)), 0, 0); }      // it leans, thinks about it, and goes
@@ -308,7 +318,7 @@ export function buildChopTree(tier, seed = 0) {
     for (let i = 0; i < BITS; i++) { const a = rnd(i, 21) * TAU, along = q.len * (i < CHIPS ? 0.1 + rnd(i, 22) * 0.5 : 0.55 + rnd(i, 22) * 0.45) + q.cut.x * cx, off = (rnd(i, 23) - 0.5) * 1.4; fly(i, f, cx * along - cz * off, 0.35, cz * along + cx * off, Math.cos(a), Math.sin(a), 0.8 + rnd(i, 24) * 1.7, 1.4 + rnd(i, 25) * 2.2, i < CHIPS ? 9 : 4.5, (0.9 + rnd(i, 26) * 0.8) * fade); }
     bits.instanceMatrix.needsUpdate = true;
   };
-  return g;
+  return bits;
 }
 export function buildStump(tier, seed = 0) {
   tier = tierOf(tier); const q = shape(tier, pick(seed) % SPECIES[tier].shapes), m = materials(tier), g = new THREE.Group(); g.name = 'stump_' + SPECIES[tier].name;

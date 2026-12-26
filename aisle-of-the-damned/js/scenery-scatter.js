@@ -195,7 +195,7 @@ const CHUNK = 44;
 // Fields are full of monsters: nothing that grows in the open may stand taller than this. [its height at scale 1, the most it may be]
 const KNEE = { grass: [0.42, 0.46], grass_tall: [0.62, 0.55], wheat: [0.62, 0.58], fern: [0.5, 0.52], bush_dry: [0.62, 0.62], reeds: [1.1, 0.95], bush: [0.78, 0.8], bush_flower: [0.74, 0.8] };
 const NO_CAST = /^(reeds|wheat|grass_tall|bones|shells|coral_[abc]|glass_shards|rock_s)$/;       // too thin or low for their shadow to show: a draw saved per chunk
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
+const GONE = new THREE.Matrix4().makeScale(0, 0, 0), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 // A crown's shadow needs its cores (first in the index) and only some of its cards, which come in no order.
 const thin = (r, o, c, sc, g, dm, part) => {
   if ((part ? o.material[part.materialIndex] : o.material) !== MATS.leaf) return;
@@ -232,6 +232,7 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
         _e.set(it.tilt || 0, it.rot || 0, it.tiltZ || 0, 'YXZ'); _q.setFromEuler(_e);
         const s = it.s ?? 1; _s.set(s, s * (it.sy ?? 1), s); _p.set(it.x, it.y || 0, it.z);
         im.setMatrixAt(i, _m.compose(_p, _q, _s));
+        if (it.tree) { it.tree.shown.push([im, i]); if (it.tree.down) { it.tree.at = _m.clone(); im.setMatrixAt(i, GONE); } }      // a tree that can be felled knows where it is drawn; one that is down leaves its place empty (js/forest-view.js)
         if (colored) im.setColorAt(i, it.color ? _c.set(it.color) : _c.set(0xffffff));
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;

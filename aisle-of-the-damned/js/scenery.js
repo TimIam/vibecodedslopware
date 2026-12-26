@@ -225,7 +225,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     const treeTint = T.treeTint ? C(T.treeTint) : null, rockTint = T.rockTint && T.rockTint !== '#ffffff' ? C(T.rockTint) : null;
     const dice = v => { let i = 0; return () => v[i++]; };
     // the zone's own trees and rocks, decided once for the whole zone (js/solids.js)
-    const decor = [...(plan.rocks || []).map(d => ({ ...d, color: shade(dice(d.v), rockTint, 0.9, 1.08) })), ...(plan.trees || []).map(d => ({ ...d, color: shade(dice(d.v), treeTint) }))];
+    const decor = [...(plan.rocks || []).map(d => ({ ...d, color: shade(dice(d.v), rockTint, 0.9, 1.08) })), ...(plan.trees || []).map(d => ({ ...d, tree: d, color: shade(dice(d.v), treeTint) }))];
     const decorBy = byTile(decor), propsBy = byTile(o.props || []), clutterBy = byTile(plan.clutter || []);
     // paving: each road's run of points through each tile
     const paveBy = new Map();
@@ -306,7 +306,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     function* big(t) {
       const st = begin(t);
       rim(t, st);
-      for (const d of decorBy.get(t.key) || []) { push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
+      for (const d of decorBy.get(t.key) || []) { if (d.tree) d.tree.shown = []; push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
       for (const p of propsBy.get(t.key) || []) push(t, st, p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y });
       if (land) for (const p of scree(land, t)) push(t, st, 'rock_m', { ...p, y: land.at(p.x, p.z) - 0.08, color: stoneOf(o.extra?.zone?.theme) });
       yield;

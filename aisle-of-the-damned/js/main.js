@@ -653,6 +653,7 @@ function syncLabels() {
     const by = G.mode === 'dungeon' && G.nearest()?.id;
     for (const it of G.interactables()) {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
+      if (it.plain) continue;      // an ordinary tree: the prompt says it
       if (WILD_KINDS.has(it.of)) { if (!G.hero.chopping && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 11) label('p' + it.id, esc(it.label), it.x, it.of === 'crop' ? 1.1 : 2, it.z, 'place'); continue; }      // (there are many: named from close by)
       if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
       if (it.quiet) continue;      // the prompt says it
@@ -2026,7 +2027,7 @@ function useBodies(it) {
   if (it.hide) return [];
   if (it.figure) { const o = extras.get(it.id); return standsAt(o && { position: o.position, userData: o.children[0].userData }, it.x, it.z, 1.9); }      // (the figure stands in a group with its stall)
   const o = npcObjs.get(it.id); if (o?.userData.char || PEOPLE.has(it.kind) || it.live) return standsAt(o, it.x, it.z, 1.8);
-  const [top, wide] = SIZE[it.of] || SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
+  const [top, wide] = it.plain ? [2.6, 0.4] : SIZE[it.of] || SIZE[it.kind] || (it.kind === 'dq' ? [Math.max(0.8, it.y || 1), 0.6] : DOOR), at = [{ x: it.x, z: it.z, top, wide }];
   // where you stand to use it is not always where it is: the hatch and the post are behind that spot
   const s = G.mode === 'town' && !it.plot && TOWN.spots.find(s => s.id === it.id && !s.w && s.kind !== 'gate'); if (s) at.push({ x: s.x, z: s.z, top, wide }); else if (o) at.push({ x: o.position.x, z: o.position.z, top, wide });
   return at;
@@ -2046,7 +2047,7 @@ function whatIsAt(cx, cy) {
   if (!low) {
     if (foe) return { foe };
     const loot = pickNear(G.ground, cx, cy, 26); if (loot) return { loot };      // the drop and the skinnable corpse often lie on the same spot: loot first
-    const use = pickNear(G.interactables().filter(o => !o.hide), cx, cy); if (use) return { use };      // hide: a prompt for the key only (putting down what you carry)
+    const all = G.interactables().filter(o => !o.hide), use = pickNear(all.filter(o => !o.plain), cx, cy) || pickNear(all.filter(o => o.plain), cx, cy, 16); if (use) return { use };      // hide: a prompt for the key only (putting down what you carry)
   } else {
     const use = pickUse(cx, cy); if (foe && !(use && use.d < foe.d - 0.5 && !FIXED.has(use.it.kind))) return { foe: foe.it };
     const loot = under(G.ground, cx, cy, { ...seenFrom, bodies: g => [{ x: g.x, z: g.z, top: 0.7, wide: 0.45 }], far: 45, touch: 26 }); if (loot && !(use && use.d < loot.d - 0.5 && !FIXED.has(use.it.kind))) return { loot: loot.it };

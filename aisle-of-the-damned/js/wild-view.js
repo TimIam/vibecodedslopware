@@ -12,6 +12,8 @@ import * as THREE from 'three';
 import { seeThrough, UNDER_TREE } from './scenery-scatter.js';
 import { hashStr } from './rng.js';
 import { CHOP } from './wild.js';
+import * as Wood from './forest-view.js';
+import { knows } from './crafting.js';
 
 export const WILD_KINDS = new Set(['tree', 'crop', 'fruit']);
 const SHAKE = 0.35;                               // seconds a blow is felt
@@ -81,7 +83,7 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     w.o.position.y = -0.9 * Math.max(0, t - 1);
   }
   const AXIS = new THREE.Vector3();
-  const drop = (n, w) => { root.remove(w.out); live.delete(n); };      // geometry and materials are the model files' own, kept for the next
+  const drop = (n, w) => { root.remove(w.out); live.delete(n); if (n.plain) { if (G.time >= (w.until || 0)) Wood.hide(n.tree, false); w.free(); } };      // geometry and materials are the model files' own, kept for the next
 
   function step(n, w, dt, job) {
     const up = G.nodeReady(n), h = G.hero;
@@ -106,6 +108,31 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     }
   }
 
+  // An ordinary tree (js/forest.js) is drawn by the scenery with the rest of its wood. The one you stand at has a copy of itself
+  // made ready, unseen; at the first blow the two change places, and once it stands there whole again they change back.
+  function makePlain(n) {
+    const c = Wood.takeOut(n.tree, hashStr(n.id), n.tier); if (!c) return;
+    const out = new THREE.Group(), hold = new THREE.Group(), up = G.nodeReady(n); hold.add(c.tree, c.stump); out.add(hold); out.position.set(n.x, Wood.y(n.tree), n.z); hold.visible = false;
+    root.add(out); warm(out);
+    const w = { o: c.tree, out, hold, stump: c.stump, free: c.free, ready: up, t: 1e9, shake: 0, swing: 0, dir: 0 };
+    c.stump.visible = false; live.set(n, w); show(n, w);
+  }
+  function plain(dt, job, r2, far2) {
+    const F = G.forest?.(), h = G.hero; if (!F) return;
+    const at = job?.node.plain ? job.node : knows(G.char.prof, 'lumberjacking') ? F.nearest(h.x, h.z, 3.5, G.nodeReady) : null; if (at && !live.has(at)) makePlain(at);
+    for (const n of F.down) {
+      if (G.nodeReady(n) && !live.has(n)) { Wood.hide(n.tree, false); F.down.delete(n); } else if (!live.has(n) && (n.x - h.x) ** 2 + (n.z - h.z) ** 2 < r2) makePlain(n);
+    }
+    for (const [n, w] of live) {
+      if (!n.plain) continue;
+      if ((n.x - h.x) ** 2 + (n.z - h.z) ** 2 > far2) { if (!G.nodeReady(n)) w.until = Infinity; drop(n, w); continue; }
+      step(n, w, dt, job);
+      const busy = job?.node === n || w.shake > 0 || !w.ready || w.t < 2 * fallSecs;
+      w.hold.visible = busy; Wood.hide(n.tree, busy && (w.out.visible || !w.ready));      // (a copy whose shaders are not ready yet waits: the wood shows it till then)
+      if (!busy && n !== at) { drop(n, w); F.down.delete(n); }
+    }
+  }
+
   function progress(job) {
     if (!job) { if (bar && said) { bar.style.display = 'none'; said = ''; } return; }
     if (!bar) {
@@ -127,7 +154,7 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     root, live, models: M,
     sync(dt, reach) {
       const on = G.mode === 'field' && G.zone && G.hero && ready, job = on ? G.hero.chopping : null;
-      if (zone !== (on ? G.zone : null)) { for (const [n, w] of live) drop(n, w); zone = on ? G.zone : null; }
+      if (zone !== (on ? G.zone : null)) { for (const [n, w] of live) { if (n.plain && !w.ready) w.until = Infinity; drop(n, w); } zone = on ? G.zone : null; }
       progress(job);
       if (!on) return;
       const h = G.hero, r2 = reach * reach, far2 = (reach + 6) ** 2;
@@ -137,6 +164,7 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
         if (!w) { if (d2 > r2) continue; w = make(n); } else if (d2 > far2) { drop(n, w); continue; }
         step(n, w, dt, job);
       }
+      if (M.tree) plain(dt, job, r2, far2);
     },
     stats: () => ({ live: live.size, tree: !!M.tree, crop: !!M.crop, fruit: !!M.fruit }),
   };
