@@ -1,5 +1,5 @@
 // Generates the server's copy of the world into supabase/migrations/20261221090100_aotd_world_data.sql (and its
-// rivers and lakes, js/water.js, into 20261221190000_aotd_water.sql, which adds the "low" column they need; the walls of its cliffs, js/land.js, into 20261225230000_aotd_cliffs.sql):
+// rivers and lakes, js/water.js, into 20261221190000_aotd_water.sql, which adds the "low" column they need; the walls of its cliffs, js/land.js, into 20261225230000_aotd_cliffs.sql; where those are low enough to jump up into 20261226040000_aotd_cliff_leaps.sql):
 // terrain circles and oriented boxes, private-room doors (one per building), roads, spawns and city plots.
 // Sources: js/scale.js (sizes), js/zone.js buildZone (fields), js/city.js buildCity (cities and their plots;
 // until it exists, Brindlemarket falls back to game.js TOWN and its four house plots).
@@ -13,6 +13,7 @@ import { FIELD_HALF, TOWN_HALF, PLAZA_R } from '../js/scale.js';
 import { ZONE, CITIES } from '../js/world.js';
 import { buildZone, arrivalPoint } from '../js/zone.js';
 import { outdoorSurface } from '../js/nav.js';
+import { landOf } from '../js/land.js';
 
 export const MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221090100_aotd_world_data.sql', import.meta.url));
 export const WATER_MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221190000_aotd_water.sql', import.meta.url));
@@ -26,6 +27,9 @@ export const LAND_MIGRATIONS = [
   { file: sql('20261226020000_aotd_cliffs_far_regions.sql'), zones: ['foothill_lots', 'greying_fields', 'the_tollroad', 'haggler_flats', 'wilted_orchard', 'rimefrost_hollows', 'icebox_steppe', 'coldstore_peaks',
     'dustmarket_ruins', 'markdown_mire', 'ashen_outlet', 'vanishing_quarter', 'grimstock_crater', 'the_endcap'], sent: true },
 ];
+// The stretches of those cliffs a jump clears (js/land.js lows), all zones: rows of aotd.cliff_low. Once sent, a change needs a new
+// migration that deletes the changed zones' rows first (this one only adds).
+export const LOWS_MIGRATION = { file: sql('20261226040000_aotd_cliff_leaps.sql'), sent: false };
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
@@ -208,6 +212,22 @@ export async function generateLand(batch) {
     '-- END GENERATED CLIFFS'].join('\n');
 }
 
+// [zone, x, z, hw, rot]; one longer than the server's range query reaches (hw over BOX_MAX) is cut into equal pieces.
+export function lowRows() {
+  const out = new Map();
+  for (const zone of Object.keys(ZONE)) for (const l of landOf(zone)?.lows || []) {
+    const n = Math.ceil(l.hw / BOX_MAX), hw = l.hw / n;
+    if (![l.x, l.z, l.hw, l.rot].every(Number.isFinite) || !(l.hw > 0)) throw Error('Invalid low stretch in ' + zone);
+    for (let i = 0; i < n; i++) { const off = hw * (2 * i + 1) - l.hw, r = [zone, l.x + off * Math.cos(l.rot), l.z - off * Math.sin(l.rot), hw, l.rot]; out.set(r.join(), r); }
+  }
+  return [...out.values()];
+}
+export function generateLows() {
+  const rows = lowRows();
+  return ['-- BEGIN GENERATED LOWS', `-- ${rows.length} stretches in ${new Set(rows.map(r => r[0])).size} zones`,
+    ...inserts('insert into aotd.cliff_low (zone,x,z,hw,rot)', rows).map(s => s.replace(/;$/, '\non conflict do nothing;')), '-- END GENERATED LOWS'].join('\n');
+}
+
 export async function checkTerrain(write = false) {
   const wet = fs.readFileSync(WATER_MIGRATION, 'utf8').replaceAll('\r\n', '\n'), wetBlock = /-- BEGIN GENERATED WATER[\s\S]*?-- END GENERATED WATER/;
   if (!wetBlock.test(wet)) throw Error('Water block missing');
@@ -226,6 +246,11 @@ export async function checkTerrain(write = false) {
     const was = fs.readFileSync(b.file, 'utf8').replaceAll('\r\n', '\n'), block = await generateLand(b), now = was.replace(/-- BEGIN GENERATED CLIFFS[\s\S]*?-- END GENERATED CLIFFS/, () => block);
     if (was === now) continue; if (b.sent) throw Error(`The cliffs of ${b.zones} are not those of ${b.file}, which is on the server: they need a new batch in LAND_MIGRATIONS.`);
     land.push([b.file, now]);
+  }
+  {
+    const was = fs.readFileSync(LOWS_MIGRATION.file, 'utf8').replaceAll('\r\n', '\n'), re = /-- BEGIN GENERATED LOWS[\s\S]*?-- END GENERATED LOWS/, block = generateLows(); if (!re.test(was)) throw Error('Low stretches block missing');
+    const now = was.replace(re, () => block);
+    if (was !== now) { if (LOWS_MIGRATION.sent) throw Error(`The low stretches of the cliffs are not those of ${LOWS_MIGRATION.file}, which is on the server: they need a new migration.`); land.push([LOWS_MIGRATION.file, now]); }
   }
   if (source === next && wet === nextWet && !land.length) return false;
   if (!write) throw Error('The world differs from the game: run node aisle-of-the-damned/tools/gen-field-terrain.mjs --write (a new migration once released).');
