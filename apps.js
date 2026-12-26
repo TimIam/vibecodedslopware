@@ -802,6 +802,11 @@ window.SLOPWARE = {
      "n": 7,
      "date": "2026-12-26T11:18:00-07:00",
      "note": "Aggie, a cartoon Amanita with huge eyes and a fly on her cap"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-26T12:01:43-07:00",
+     "note": "hats clear the eyes, Santa fur stays behind the head, monocles sit whole"
     }
    ]
   },
