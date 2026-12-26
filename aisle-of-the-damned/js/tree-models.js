@@ -9,7 +9,7 @@
 //   buildStump(tier, seed)  -> the same foot of the same tree, with the rings to count
 //   buildAxe()              -> held at the origin, haft up +y, edge to +z
 //
-//   1 Crate Pine     a square trunk whose bark has split into slats, and little crates where cones should be
+//   1 Crate Pine     a plain pine with a good clear foot to its trunk: the one the crates are made from
 //   2 Mossbark       leans like somebody waiting to be served; shelf fungus in rows, lit and stocked
 //   3 Bone-Ash       a spine with ribs for branches, a tag on its toe
 //   4 Ember Oak      charcoal, still lit inside
@@ -117,40 +117,32 @@ const flare = (h, a, k, n, s) => k * Math.exp(-Math.max(0, h) * 4.2) * (0.55 + 0
 // make({ W bark, X what grows on it, L leaves, r, v }) lays a tree of shape v and returns { trunk (a limb), H its length up
 // the trunk, foot: rings below the cut, seg, col, sup how high the crown holds the log off the ground, top }
 const SPECIES = [null,
-  { name: 'crate_pine', shapes: 3, bark: 'srfw_bark', grows: 'srfw_timber', rings: ['#f0cf92', '#c08a4a', '#8a5a2c'], chip: '#e9c488', leaf: '#4f7a3c', bit: CELL.sprig, gust: 0.8,
-    make({ W, X, L, r, v }) {
-      const H = [5.7, 6.3, 5.2][v], R0 = [0.31, 0.29, 0.34][v], lean = (r() - 0.5) * 0.3, s = r() * 9;
-      const sq = a => 1 / Math.pow(Math.pow(Math.abs(Math.cos(a)), 7) + Math.pow(Math.abs(Math.sin(a)), 7), 1 / 7) * 0.92;      // a trunk that is already nearly a crate
-      const trunk = limb([V(0, 0, 0), V(lean * 0.1, H * 0.3, 0), V(lean * 0.4, H * 0.65, lean * 0.2), V(lean, H, lean * 0.4)], (t, a) => (R0 * (1 - t * 0.82) + flare(t * H, a, 0.17, 4, 0.8)) * sq(a));
-      const dk = C('#4a2e1a'), md = C('#8a5a34'), col = (a, t) => mixC(dk, md, 0.25 + t * 1.2 + 0.25 * wob(a, s));
-      // the slats: courses of them on all four faces, some sprung loose at one end
-      const tan = [C('#d9a866'), C('#c8924e'), C('#e6bd80'), C('#b98246')], top = 2.35 / H;
-      for (let f = 0; f < 4; f++) {
-        const a = f * TAU / 4;
-        for (let k = 0, h = 0.62; h < top * H; k++) {
-          const hh = 0.085 + r() * 0.03, t = h / H, w = trunk.radius(t, a), d = trunk.dir(a, t), loose = r();
-          if (loose > 0.1) X.box(trunk.on(a, t, 0.035).add(V(0, hh, 0)), w * (1.02 + r() * 0.16), hh, 0.026, quatZ(V(d.x, 0, d.z)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), (r() - 0.5) * 0.09)), tan[(r() * 4) | 0], { bend: loose > 0.66 ? (r() < 0.5 ? [0.05 + r() * 0.22, 0] : [0, 0.05 + r() * 0.22]) : null, dark: 0.6 });
-          h += hh * 2 + 0.035 + (k % 4 === 3 ? 0.12 : 0);
+  { name: 'crate_pine', shapes: 3, bark: 'srfw_bark', grows: null, rings: ['#f0cf92', '#c08a4a', '#8a5a2c'], chip: '#e9c488', leaf: '#4f7a3c', bit: CELL.sprig, gust: 0.8,
+    // Built as the pines of the scenery are (tools/art/nature.py pine): boughs in whorls, the low ones sagging with their tips
+    // turned up, the top ones reaching for the sky, twigs in the shade inside, a bare leader over all.
+    make({ W, L, r, v }) {
+      const H = [5.7, 6.2, 5.1][v], R0 = [0.21, 0.2, 0.22][v], lean = (r() - 0.5) * 0.22, s = r() * 9, wide = [1.62, 1.45, 1.7][v], whorls = [[9, 9, 8, 8, 7, 6, 5, 4, 3], [8, 8, 8, 7, 7, 6, 6, 5, 4, 3], [9, 9, 9, 8, 7, 6, 4, 3]][v];
+      const trunk = limb([V(0, 0, 0), V(lean * 0.1, H * 0.3, 0), V(lean * 0.4, H * 0.65, lean * 0.2), V(lean, H, lean * 0.4)], (t, a) => R0 * (1 - t * 0.93) * (1 + 0.06 * wob(a, s + t * 5)) + flare(t * H, a, 0.17, 5, s));
+      const dark = C('#1b3a22'), mid = C('#3d6e38'), light = C('#94b45a'), dk = C('#4d3020'), md = C('#96643f'), col = (a, t) => mixC(mixC(dk, md, 0.45 + 0.42 * wob(a * 2, s + t * 11) + t * 0.5), mixC(dark, mid, 0.6), sstep(0.3, 0.55, t) * 0.8);
+      const N = whorls.length, z0 = H * 0.2, z1 = H * 0.95; let ph = s;
+      whorls.forEach((n, i) => {
+        const t = i / (N - 1), y = lerp(z0, z1, Math.pow(t, 0.94)), R = wide * Math.pow(1 - t, 0.85) + 0.2, c = trunk.at(y / H).c; ph += 1.2;
+        for (let k = 0; k < n; k++) {
+          const a = ph + TAU * k / n + (r() - 0.5) * 0.4, o = V(Math.cos(a), 0, Math.sin(a)), sd = V(-o.z, 0, o.x), l = R * (0.8 + r() * 0.34), w = Math.min(1.4, l * 0.78 + 0.18) * (0.9 + r() * 0.2), rise = lerp(-0.2, 0.75, sstep(0.25, 1, t)) + (r() - 0.5) * 0.14;
+          const zm = rise * 0.5 - 0.1 * (1 - t), ze = rise + 0.1 * (1 - t), roof = 0.3 - 0.12 * t, up = (r() - 0.5) * 0.14 * (1 - t), tone = (0.86 + r() * 0.26) * (0.8 + 0.3 * t), flip = r() < 0.5, row = [];
+          for (let j = 0; j < 3; j++) for (let q = 0; q < 3; q++) {
+            const f = j / 2, x = q - 1, p = c.clone().addScaledVector(o, 0.04 + l * f).addScaledVector(sd, x * w * 0.5); p.y += up + l * [0, zm, ze][j] - Math.abs(x) * roof * w * (0.6 + 0.4 * f);
+            row.push(L.vert(p, V(0, 0.9, 0).addScaledVector(o, 0.25 + 0.45 * f).addScaledVector(sd, x * 0.45).normalize(), mixC(mixC(dark, mid, f / 0.55), light, Math.max(0, f - 0.5) * 1.25 + 0.22 * Math.abs(x) * f).multiplyScalar(tone * (0.5 + 0.55 * f)), ...cellUv(CELL.pine, flip ? 1 - q / 2 : q / 2, 1 - f)));
+          }
+          for (const g of [0, 1, 3, 4]) { const [A, B, D, E] = [row[g], row[g + 1], row[g + 4], row[g + 3]]; L.i.push(A, D, B, A, E, D); }
         }
-        const ca = a + TAU / 8, q0 = trunk.on(ca, 0.66 / H, 0.02), q1 = trunk.on(ca, top * 0.98, 0.02), dv = q1.clone().sub(q0), ln = dv.length();      // the corner post it was all nailed to
-        X.box(q0.add(q1).multiplyScalar(0.5), 0.045, ln / 2, 0.045, new THREE.Quaternion().setFromUnitVectors(UP, dv.normalize()).multiply(yaw(-ca)), C('#a87440'), { dark: 0.6 });
-      }
-      // boughs in square storeys with air between them, a crate or two set on the corners of each
-      const n0 = C('#173a2c'), n1 = C('#5f9a4a'), tiers = [5, 6, 5][v];
-      for (let k = 0; k < tiers; k++) {
-        const q = k / (tiers - 1), y = lerp(H * 0.42, H * 0.93, q), len = lerp(1.62, 0.55, Math.pow(q, 0.85)) * [1, 0.92, 1.1][v], turn = 0.12 * k + s, n = q > 0.8 ? 8 : 12, c = trunk.at(y / H).c.clone();
-        L.surf(4, 1, (u, w) => { const a = u * TAU + turn + TAU / 8; return V(Math.cos(a) * len * 0.62 * w, 0.24 - w * 0.5, Math.sin(a) * len * 0.62 * w).add(c); }, () => C('#143024'), { uv: (u, w) => cellUv(CELL.mass, u, w) });
-        for (let i = 0; i < n; i++) {
-          const a = turn + (i + (r() - 0.5) * 0.4) / n * TAU, sqr = Math.min(1.36, sq(a - turn + TAU / 8) / 0.92), l = len * sqr * (0.88 + r() * 0.2), d = V(Math.cos(a), 0, Math.sin(a)), droop = 0.16 + 0.2 * (1 - q) + r() * 0.1;
-          bough(L, [c.clone().add(V(0, 0.16, 0)), c.clone().addScaledVector(d, l * 0.55).add(V(0, 0.1 - droop * 0.3, 0)), c.clone().addScaledVector(d, l).add(V(0, -droop, 0))], l * 0.36, V(-d.z, 0.1 * (r() - 0.5), d.x), CELL.pine, mixC(n0, n1, 0.25 + q * 0.2), mixC(n0, n1, 0.8 + r() * 0.35), { normal: d.clone().multiplyScalar(0.45).add(UP).normalize() });
+        if (t < 0.8) for (let k = 0; k < 4; k++) {      // what hides the trunk
+          const a = ph + TAU * (k + 0.5) / 4, o = V(Math.cos(a), 0, Math.sin(a)), h = (z1 - z0) / N * (1.75 - 0.3 * t), p = c.clone().addScaledVector(o, 0.1 + 0.2 * R); p.y += h * 0.32;
+          bough(L, [p, p.clone().addScaledVector(o, h * 0.35).add(V(0, -h, 0))], 0.13 + 0.25 * R, V(-o.z, 0, o.x), CELL.pine, mixC(dark, mid, 0.3 * t).multiplyScalar(0.6 + 0.2 * t), mixC(dark, mid, 0.8 + 0.3 * t).multiplyScalar(0.9 + 0.2 * t), { normal: o.clone().add(V(0, 0.6, 0)).normalize() });
         }
-        if (k < tiers - 1) for (let i = 0; i < (k ? 2 : 3); i++) {
-          const a = turn + TAU / 8 + ((i * 2 + k) % 4 + (r() - 0.5) * 0.3) * TAU / 4, z = 0.15 + r() * 0.045, p = c.clone().add(V(Math.cos(a) * len * 0.98, -0.02 - 0.1 * (1 - q), Math.sin(a) * len * 0.98));
-          crate(X, p, z, yaw(a + r()).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((r() - 0.5) * 0.35, 0, (r() - 0.5) * 0.35))), tan[(r() * 3) | 0]);
-        }
-      }
-      for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + s, d = V(Math.cos(a), 0, Math.sin(a)), c = trunk.at(0.97).c; bough(L, [c.clone(), c.clone().addScaledVector(d, 0.16).add(V(0, 0.5, 0))], 0.2, V(-d.z, 0, d.x), CELL.pine, n0, n1, { normal: d.clone().add(UP).normalize() }); }
-      return { trunk, H, seg: 16, rows: 7, col, sup: 0.9, top: H + 0.4 };
+      });
+      for (let i = 0; i < 2; i++) { const a = i * TAU / 4 + 0.4, d = V(Math.cos(a), 0, Math.sin(a)), c = trunk.at(0.93).c; bough(L, [c.clone(), c.clone().add(V(0, H * 0.14, 0))], 0.15, V(-d.z, 0, d.x), CELL.pine, mid, light, { normal: d.clone().add(UP).normalize() }); }
+      return { trunk, H, seg: 12, rows: 8, col, sup: 0.85, top: H * 1.07 };
     } },
   { name: 'mossbark', shapes: 3, bark: 'srfw_bark', grows: 'srfw_mushroom_cap', rings: ['#d8c48a', '#9a8a4c', '#5f6a34'], chip: '#cdb878', leaf: '#8fa23a', bit: CELL.round, gust: 1, glow: 0.8,
     make({ W, X, L, r, v }) {
@@ -243,14 +235,6 @@ const SPECIES = [null,
     } },
 ];
 
-// a crate the size of a cone: slatted sides, a frame of pale battens
-function crate(X, at, z, q, col) {
-  const pale = mixC(col, C('#fff0cc'), 0.35), k = z * 0.17, p = (x, y, w) => V(x, y, w).applyQuaternion(q).add(at);
-  X.box(at, z * 0.88, z * 0.88, z * 0.88, q, col.clone().multiplyScalar(0.52), { dark: 0.7 });
-  for (const y of [-1, 1]) { for (const w of [-1, 1]) X.box(p(0, y * z * 0.86, w * z * 0.86), z, k, k, q, pale); for (const x of [-1, 1]) X.box(p(x * z * 0.86, y * z * 0.86, 0), k, k, z * 0.7, q, pale); }
-  X.box(p(0, z * 0.9, 0), z * 0.72, k * 0.5, z * 0.24, q, col); 
-  for (const [x, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) X.box(p(x * z * 0.86, 0, w * z * 0.86), k, z * 0.7, k, q, col);
-}
 // a paper lantern on its string: pleats, dark hoops top and bottom, a tassel
 function lantern(X, at, R, col, drop) {
   const c = at.clone().add(V(0, -drop - R, 0)), hoop = C('#3a2a34'), pale = mixC(col, C('#ffd890'), 0.4), n = 6;
