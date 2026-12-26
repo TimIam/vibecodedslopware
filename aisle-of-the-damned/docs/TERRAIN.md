@@ -10,6 +10,8 @@ Asked for by Tim on 25 December 2026: cliff sides and better terrain, because th
 - **What a shader places** (sparks, rings, danger zones, grass near the camera) adds `landLift(xz)` from `js/land-lift.js`.
 - **The ground, trees and props** are built at their height by `js/scenery.js`. `env.heightAt` leaves the hills out (water beds, knolls); `__ad.landAt` or `LANDV.at` gives the hill.
 - **The rock** is `js/scenery-cliffs.js`. What stone each kind of zone has is in `LOOK` (colours, how thick its beds are, how rough, how much grows over it). A plain wall inside the hill keeps a low sun from shining through at the foot. Two things must stay true or holes show in it: two tiles build the very same points where they meet (`node tools/cliff-seams.mjs`), and the ground mesh takes its step behind the rock (`lip` in `js/scenery-ground.js`) but under the grass strip on the brow (`WIDE`).
+- **What stands on a slope** (`js/stand.js`, checked in all zones by `tools/stand.test.mjs`): loose and low things (logs, carts, rocks) lie along it, a fence or wall climbs with it, and upright things (trees, signs, towers) stay upright and are let into the ground. Crop fields and parking bays are only laid where the whole of one is level (`FIELD_FALL`) and nothing stands in it (`js/solids.js`); set dressing keeps off steep banks.
+- **Roads** along a hillside are cut level into it (`roads` in `js/land-data.js`, worked out by `tools/gen-land.mjs`). Only the drawn height changes, so this needs no migration.
 - **Camera and clicks:** `LANDV.open` keeps the camera out of the hill and `LANDV.hit` finds the ground under the pointer.
 - **Monsters** take the long way round a cliff, or give up and walk home. They do not notice you across one (`w.cliff`).
 - There is no falling damage, and no way to jump down a cliff.
@@ -20,7 +22,7 @@ Asked for by Tim on 25 December 2026: cliff sides and better terrain, because th
 1. Add or change its entry in `PLANS` in `tools/gen-land.mjs` (hill count, size and height, which way the cliffs look, ridges, steps; the comment above `PLANS` says what each word does).
 2. `node tools/gen-land.mjs <zone>` writes `js/land-data.js`. It fits the cliffs between what already stands there; nothing moves. A line about a building "too near a cliff" means that building has no level ground.
 3. `LAND_MIGRATIONS` in `tools/gen-field-terrain.mjs` says which migration holds which zones. Add the zone to one that is not live yet (or make a new one, copied from the last, and name it in `LATER_MIGRATIONS` in `tools/backend-world.mjs`), then `node tools/gen-field-terrain.mjs --write` fills it in. Mark a migration `sent: true` the moment it is handed over to be released: it is never written again, and a zone in it that has to change goes into a new one.
-4. `ZONES=<zone> node --test tools/land.test.mjs`, then `node tools/land-server.test.mjs <zone>`, then `node tools/land-check.mjs --zone <zone>`.
+4. `ZONES=<zone> node --test tools/land.test.mjs`, then `node tools/land-server.test.mjs <zone>`, then `node tools/land-check.mjs --zone <zone>` and `node --test tools/stand.test.mjs`.
 
 Changing a zone's layout (camps, nodes, roads, props) can put something inside a cliff. `land.test.mjs` fails when that happens: run steps 2 and 3 again.
 

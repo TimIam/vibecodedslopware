@@ -20,10 +20,12 @@
 //   mesas   raised ground: an outline round (x, z), radius r[i] every 5 degrees (written as the first, then the steps); h high. c[i] says how much of the edge is
 //           cliff there: 9 all of it, 0 a slope w metres long that anybody walks up
 //   pads    [x, z, r, y]: level ground under a building
+//   roads   [half as wide as the road, x, z, y, x, z, y, ...]: where a road runs along a hillside it is cut level into it
 import { LAND } from './land-data.js';
 
 export const RAYS = 72, CELL = 24, WALL = 1.1;            // WALL: half as thick as a cliff's wall, metres
 export const STEP = 0.25;                                 // a step lower than this stops nobody
+const SIDE = 5.5;                                           // metres a road's cutting takes to run out into the hillside
 const TAU = Math.PI * 2, DA = TAU / RAYS, B = 32;
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 const cm = v => Math.round(v * 100) / 100;
@@ -49,7 +51,7 @@ export function build(D) {
   });
   const pads = (D.pads || []).map(([x, z, r, y]) => ({ x, z, r, y, R: r + 7 }));
   const index = list => { const g = new Map(); for (const o of list) for (let i = Math.floor((o.x - o.R) / B); i <= Math.floor((o.x + o.R) / B); i++) for (let j = Math.floor((o.z - o.R) / B); j <= Math.floor((o.z + o.R) / B); j++) { const k = i * 4096 + j; let a = g.get(k); if (!a) g.set(k, a = []); a.push(o); } return g; };
-  const mg = index(mesas), pg = index(pads);
+  const mg = index(mesas), pg = index(pads), cg = index((D.roads || []).flatMap(([hw, ...p]) => Array.from({ length: p.length / 3 - 1 }, (_, i) => { const [ax, az, ay, bx, bz, by] = p.slice(i * 3, i * 3 + 6), dx = bx - ax, dz = bz - az; return { hw, ax, az, ay, dx, dz, dy: by - ay, ll: dx * dx + dz * dz, x: ax + dx / 2, z: az + dz / 2, R: Math.hypot(dx, dz) / 2 + hw + SIDE }; })));
 
   const roll = (x, z) => {
     if (!G) return 0;
@@ -78,7 +80,14 @@ export function build(D) {
     let h = raw(x, z, lip);
     const l = pg.get(Math.floor(x / B) * 4096 + Math.floor(z / B));
     if (l) for (const p of l) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.R) h += (p.y - h) * (1 - smooth((d - p.r) / 7)); }
-    return h;
+    const q = cg.get(Math.floor(x / B) * 4096 + Math.floor(z / B)); if (!q) return h;
+    // a road's height counts in full on the road and less and less beside it; where two pieces are near they share, the nearer by far the most
+    let top = 0, sum = 0, y = 0;
+    for (const s of q) {
+      const px = x - s.ax, pz = z - s.az, t = Math.max(0, Math.min(1, (px * s.dx + pz * s.dz) / s.ll)), d = Math.hypot(px - s.dx * t, pz - s.dz * t), u = (d - s.hw) / SIDE; if (u >= 1) continue;
+      const k = u <= 0 ? 1 : 1 - (u + smooth(u)) / 2, w = k / (d * d + 0.3) ** 2; if (k > top) top = k; sum += w; y += w * (s.ay + s.dy * t);
+    }
+    return sum ? h + (y / sum - h) * top : h;
   };
 
   // the cliffs: every stretch of an outline that is a step. Where the cliff runs out into a slope the wall ends at STEP
