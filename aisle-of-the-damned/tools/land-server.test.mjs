@@ -1,6 +1,6 @@
 // The server's word on cliffs (supabase/migrations/20261225230000_aotd_cliffs.sql; all migrations in a throwaway PostgreSQL):
 // whoever stood where one is now stands beside it, nobody crosses one, whatever the real game walks is allowed, and the
-// migration can run twice. Then he jumps at them (20261226040000_aotd_cliff_leaps.sql). AOTD_PGLITE points to @electric-sql/pglite.   node tools/land-server.test.mjs [zone ...]   (none named: the first of every migration)
+// migration can run twice. Then he jumps at them (20261226060000_aotd_cliff_leaps.sql). AOTD_PGLITE points to @electric-sql/pglite.   node tools/land-server.test.mjs [zone ...]   (none named: the first of every migration)
 import { randomUUID } from 'node:crypto'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGame } from '../js/game.js'; import { connectField } from '../js/field-session.js'; import { buildZone } from '../js/zone.js'; import { LAND } from '../js/land-data.js';
 import { LAND_MIGRATIONS } from './gen-field-terrain.mjs';

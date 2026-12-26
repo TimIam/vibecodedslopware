@@ -1,4 +1,4 @@
-// The server's word on leaps over cliffs (supabase/migrations/20261226040000_aotd_cliff_leaps.sql; all migrations in a throwaway
+// The server's word on leaps over cliffs (supabase/migrations/20261226060000_aotd_cliff_leaps.sql; all migrations in a throwaway
 // PostgreSQL): aotd.leap_clear says what js/leap.js crosses() and the world's own surface say, aotd.field_path takes a bend
 // [x, z, 1] for a leap and nothing else, and a path without one is judged as before.
 // AOTD_PGLITE points to @electric-sql/pglite.   node tools/leap-server.test.mjs [zone ...]   (the zones compared at random)

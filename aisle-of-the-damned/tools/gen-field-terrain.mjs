@@ -1,5 +1,5 @@
 // Generates the server's copy of the world into supabase/migrations/20261221090100_aotd_world_data.sql (and its
-// rivers and lakes, js/water.js, into 20261221190000_aotd_water.sql, which adds the "low" column they need; the walls of its cliffs, js/land.js, into 20261225230000_aotd_cliffs.sql; where those are low enough to jump up into 20261226040000_aotd_cliff_leaps.sql):
+// rivers and lakes, js/water.js, into 20261221190000_aotd_water.sql, which adds the "low" column they need; the walls of its cliffs, js/land.js, into 20261225230000_aotd_cliffs.sql; where those are low enough to jump up into 20261226060000_aotd_cliff_leaps.sql):
 // terrain circles and oriented boxes, private-room doors (one per building), roads, spawns and city plots.
 // Sources: js/scale.js (sizes), js/zone.js buildZone (fields), js/city.js buildCity (cities and their plots;
 // until it exists, Brindlemarket falls back to game.js TOWN and its four house plots).
@@ -29,7 +29,7 @@ export const LAND_MIGRATIONS = [
 ];
 // The stretches of those cliffs a jump clears (js/land.js lows), all zones: rows of aotd.cliff_low. Once sent, a change needs a new
 // migration that deletes the changed zones' rows first (this one only adds).
-export const LOWS_MIGRATION = { file: sql('20261226040000_aotd_cliff_leaps.sql'), sent: false };
+export const LOWS_MIGRATION = { file: sql('20261226060000_aotd_cliff_leaps.sql'), sent: false };
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));

@@ -224,6 +224,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const matches = saved && saved.cls === cls && saved.race === race && saved.ruleset === ruleset &&
       (!Net.isOnline() || (saved.serverCharacterId ? saved.serverCharacterId === Net.selfId() : !saved.server || saved.server === G.server.name));
     G.char = matches && saved.quests ? reviveChar(saved) : newCharacter({ name, race, cls, ruleset }, G.r);
+    restorePending(matches && Net.isOnline() ? saved.pending : null);
     G.shop = G.char.shop ? reviveShop(G.char.shop) : starterShop();
     // Offline cooldowns use simulation seconds, just like the buffs saved below.
     G.itemCd = {};
@@ -319,6 +320,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.survey?.save();
     return {
     ...G.char, bag: Bag.cloneBag(G.char.bag), server: G.server?.name, buffs: liveBuffs().map(b => ({ item: b.item, left: Math.round(b.until - G.time) })),
+    pending: Net.isOnline() ? pendingSave() : G.char.pending,      // loot the server has yet to take: a reload goes on claiming it
     zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? foothold() : G.char.pos,
     cooldowns: Object.fromEntries(Object.entries(G.itemCd).filter(([, until]) => until > G.time).map(([category, until]) => [category, until - G.time])),
     shop: { seed: G.shop.seed, grid: [G.shop.w, G.shop.d], open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, returnable: G.shop.returnable, earned: G.shop.earned, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
@@ -714,14 +716,55 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // What comes in is claimed from the server in batches. It grants one drop for every CLAIM_SECS since the last claim (any
   // claim starts that clock again, even one that got nothing) and gold and XP by the same clock: what came too soon
   // waits in the queue for the next one. wanted: herbs a pot is waiting for, which go to the head of the queue.
+  // NOTHING LEAVES THIS QUEUE until the server has it (or you destroy it, or it falls with a body or a basket): not for a
+  // refusal, an error, a lost line or a reload (it is saved with the character). An item you picked up is yours.
   const CLAIM_SECS = 5, wanted = new Set();
   let claimedAt = Date.now(), claiming = null, claimRun = null;      // one claim at a time: claiming is what it carries
   const nextClaim = n => claimedAt + Math.min(n, 12) * CLAIM_SECS * 1000 + 250 - Date.now();      // ms until a claim can carry n drops
   const unclaimed = () => [...(claiming?.items || []), ...G.netPending.items];
-  function queueClaim(items = [], gold = 0, xp = 0) { G.netPending.items.push(...items); G.netPending.gold += gold; G.netPending.xp += xp; }
+  function queueClaim(items = [], gold = 0, xp = 0) {
+    G.netPending.items.push(...items); G.netPending.gold += gold; G.netPending.xp += xp;
+    if (items.length && Net.isOnline()) checkpoint();
+  }
+  // What is known of a claim, by the item's uid: tries and until (refused: asked for again in 20 s, 40 s ... 10 minutes),
+  // had (how much of a stack the server held when it was sent) and maybe (sent, and no answer: it may have it already).
+  let claims = new Map();
+  const claimOf = it => { it.uid ||= 'q' + (G.built++) + Math.floor(Math.random() * 1e9).toString(36); let c = claims.get(it.uid); if (!c) claims.set(it.uid, c = {}); return c; };
+  const resting = it => (claims.get(it.uid)?.until || 0) > Date.now();
+  const stackIn = (slots, id) => (slots || []).reduce((n, x) => n + (x?.id === id ? x.qty || 1 : 0), 0);
+  const holdings = c => [...c.bag.slots, ...(c.cart?.slots || []), ...(c.bank?.slots || [])];
+  function pendingSave() {
+    const p = G.netPending, items = unclaimed().filter(Boolean);
+    if (!items.length && !p.gold && !p.xp) return null;
+    const sent = new Set(claiming?.items || []);
+    return { items: items.map(i => ({ ...i })), gold: p.gold, xp: p.xp, claims: items.map(i => [i.uid, { ...claimOf(i), ...(sent.has(i) ? { maybe: true } : {}) }]) };
+  }
+  function restorePending(p) {
+    G.netPending = { items: (p?.items || []).filter(i => i && !i.netId), gold: p?.gold || 0, xp: p?.xp || 0, t: 0 };
+    claims = new Map(p?.claims || []); granted.clear(); dress.clear(); claiming = null; wanted.clear();
+  }
+  // Of these, the ones the server's bag (cart, bank, worn gear) already shows: claims whose answer has not come, or never will.
+  function arrived(s, items) {
+    const all = [...s.bag, ...(s.cart || []), ...(s.bank || []), ...Object.values(s.equip)].filter(Boolean), used = new Set(), extra = {};
+    const stats = o => JSON.stringify(Object.entries(o || {}).sort());
+    return new Set(items.filter(it => {
+      if (it.type === 'gear') {
+        const k = all.findIndex((x, i) => !used.has(i) && x.type === 'gear' && x.base === it.base && x.name === it.name && x.level === it.level && x.rarity === it.rarity && stats(x.stats) === stats(it.stats));
+        if (k >= 0) used.add(k);
+        return k >= 0;
+      }
+      const had = claims.get(it.uid)?.had, n = it.qty || 1;
+      if (had == null || stackIn(all, it.id) < had + (extra[it.id] || 0) + n) return false;
+      extra[it.id] = (extra[it.id] || 0) + n;
+      return true;
+    }));
+  }
+  const LOOT = new Set(['drop', ...I.GATHERING]);      // materials claim_loot takes
+  const lootable = x => x.type === 'gear' || x.type === 'good' || (x.type === 'mat' && LOOT.has(I.MATERIALS[x.id]?.source));
   // Loot the server has not counted yet cannot be sold, taken apart or crafted with: say so, and claim it next.
   function putAway(items) {
     const mine = new Set(items.map(i => i.uid)), q = G.netPending.items;
+    for (const i of q) if (mine.has(i.uid) || items.some(x => x.id && x.id === i.id)) claimOf(i).until = 0;      // you are waiting for it: ask now
     q.sort((a, b) => mine.has(b?.uid) - mine.has(a?.uid));
     flushClaim();
     const names = [...new Set(items.map(i => i.name))].join(' and ');
@@ -730,33 +773,53 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   const isFresh = it => Net.isOnline() && !it.netId;
   // Fresh gear you put on at once: uid -> the slot it is worn in, told to the server when it has the piece.
-  const dress = new Map();
+  const dress = new Map(), granted = new Set();      // granted: uids the server took, whose rows the bag may not show yet
   async function flushClaim({ sync = true } = {}) {
     while (claimRun) await claimRun;
-    const p = G.netPending;
-    if (!Net.hasServerCharacter() || (!p.items.length && !p.gold && !p.xp)) { p.items = []; p.gold = 0; p.xp = 0; return; }
+    const online = Net.isOnline(), doubt = () => online && G.netPending.items.some(i => claims.get(i.uid)?.maybe);
+    if (doubt()) {      // sent before, and never answered: see whether the server has it, so that it never comes twice
+      await G.syncServer({ flush: false });
+      while (claimRun) await claimRun;
+      if (doubt()) return { ok: false, skipped: 'no answer yet' };
+    }
+    const p = { ...G.netPending };
+    if (!Net.hasServerCharacter()) { if (!G.char?.serverCharacterId) G.netPending = { items: [], gold: 0, xp: 0, t: 0 }; return; }
+    const rest = online ? p.items.filter(resting) : [];
+    p.items = p.items.filter(i => !rest.includes(i));
+    if (!p.items.length && !p.gold && !p.xp) return;
     if ((wanted.size || (p.items.length && Net.isOnline())) && nextClaim(1) > 0) return { ok: false, skipped: 'too soon' };      // it would get nothing and only start the clock again
-    G.netPending = { items: [], gold: 0, xp: 0, t: 0 };
+    G.netPending = { items: rest, gold: 0, xp: 0, t: 0 };
+    if (online) for (const it of p.items) { const c = claimOf(it); if (it.type !== 'gear') c.had = Math.max(0, stackIn(holdings(G.char), it.id) - stackIn([...p.items, ...rest], it.id)); }
     if (wanted.size) p.items.sort((a, b) => wanted.has(b) - wanted.has(a));
     claiming = p;
-    claimRun = sendClaim(p).finally(() => { claiming = claimRun = null; });
-    const r = await claimRun;
+    const who = G.char, run = claimRun = sendClaim(p, who).finally(() => { if (claiming === p) claiming = null; if (claimRun === run) claimRun = null; if (online && G.char === who) checkpoint(); });
+    const r = await run;
+    if (G.char !== who) return r;
     if (sync && r.ok && r.data?.items?.length) await G.syncServer({ flush: false });   // put the new rows' ids and slots on the bag
     return r;
   }
-  async function sendClaim(p) {
-    const r = await Net.claimLoot(p.items, p.gold, p.xp);
+  async function sendClaim(p, who) {
+    const online = Net.isOnline(), r = await Net.claimLoot(p.items, p.gold, p.xp);
     claimedAt = Date.now();
+    if (G.char !== who) return r;      // another character by now: the claim is in the first one's save
     // no answer or a server error (not a refusal): the claim goes back in the queue whole, so the next sync keeps
     // its items (they are still pending) and the next flush sends it again
-    if (retryable(r)) { G.netPending.items.unshift(...p.items); G.netPending.gold += p.gold; G.netPending.xp += p.xp; return r; }
+    // online that goes for every claim that failed: "join the server first" is a heartbeat that came late, not a no
+    if (retryable(r) || (online && !r.ok)) {
+      if (online && retryable(r) && r.status !== 429) for (const it of p.items) claimOf(it).maybe = true;
+      G.netPending.items.unshift(...p.items); G.netPending.gold += p.gold; G.netPending.xp += p.xp; return r;
+    }
     // the server pays XP at most so fast (claim_loot's budget): what it held back goes with the next claim, not lost
     if (r.ok && p.xp > 0 && Number.isFinite(r.data?.xp) && r.data.xp < p.xp) G.netPending.xp += p.xp - r.data.xp;
     if (r.ok && p.gold > 0 && Number.isFinite(r.data?.gold) && r.data.gold < p.gold) G.netPending.gold += p.gold - r.data.gold;
     if (r.later?.length) G.netPending.items.unshift(...r.later);      // and so do the drops
+    const held = online ? r.held || [] : [];
+    for (const it of held) { const c = claimOf(it); c.tries = (c.tries || 0) + 1; c.until = Date.now() + Math.min(600e3, 20e3 * 2 ** (c.tries - 1)); }
+    G.netPending.items.push(...held);      // refused for good, it seems: it stays in the bag all the same
+    if (online) for (const it of p.items) if (it && !held.includes(it) && !r.later?.includes(it)) { granted.add(it.uid); claims.delete(it.uid); }
     for (const it of p.items) if (it && dress.has(it.uid)) {
       const slot = dress.get(it.uid);
-      if (it.netId) { dress.delete(it.uid); await Net.equipItem(it, slot); } else if (!r.later?.includes(it)) dress.delete(it.uid);
+      if (it.netId) { dress.delete(it.uid); await Net.equipItem(it, slot); } else if (!r.later?.includes(it) && !held.includes(it)) dress.delete(it.uid);
     }
     return r;
   }
@@ -816,10 +879,23 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         }
       }
       // on top of the server's bag: what still waits for its claim, and the pots it has not heard of yet
-      const keep = G.netPending.items.filter(x => !x.netId && !(G.char.cart && G.char.cart.slots.some(y => y && y.uid === x.uid))), waiting = stove.filter(p => p.state === 'waiting');
-      const ours = new Set([...keep.flatMap(x => (Bag.merges(x) ? [x.uid, x.id] : [x.uid])), ...stove.map(p => p.item.id)]);
-      const many = (slots, id) => slots.reduce((n, x) => n + (x?.id === id ? x.qty || 1 : 0), 0);
-      const dropped = bag.slots.filter(x => x && !x.netId && !ours.has(x.uid) && !ours.has(x.id) && !(Bag.merges(x) && many(s.bag, x.id) >= many(bag.slots, x.id)));      // salt just bought is there, on another row
+      const there = arrived(s, G.netPending.items.filter(x => claims.get(x.uid)?.maybe));      // no answer came, and it was granted all the same
+      for (const x of there) { granted.add(x.uid); claims.delete(x.uid); }
+      G.netPending.items = G.netPending.items.filter(x => !there.has(x));
+      for (const x of G.netPending.items) if (claims.get(x.uid)?.maybe) claims.get(x.uid).maybe = false;
+      const flying = claiming ? arrived(s, claiming.items.filter(x => !x.netId)) : new Set();
+      // Loot the queue does not know (a save from before it was kept): picked up by you, and the server never had it. It is
+      // claimed now. What the server makes itself is not in here: crafted, cooked or bought, it has its own word on those.
+      const known = new Set(unclaimed().map(x => x.uid)), queuedIds = new Set(unclaimed().map(x => x.id).filter(Boolean)), all = [...s.bag, ...(s.cart || []), ...(s.bank || [])];
+      const strays = bag.slots.filter(x => x && !x.netId && x.lootedBy === who.name && lootable(x) && !known.has(x.uid) && !granted.has(x.uid) && !(x.id && queuedIds.has(x.id)) && !/^c\d/.test(x.uid || ''));
+      const short = {}, lacks = x => { const n = Math.min(x.qty || 1, (short[x.id] ??= stackIn(holdings(who), x.id) - stackIn(all, x.id))); short[x.id] -= Math.max(0, n); return n; };
+      for (const x of strays) {
+        const n = x.type === 'gear' ? 1 - arrived(s, [x]).size : lacks(x);
+        if (n > 0) G.netPending.items.push({ ...x, ...(x.type === 'gear' ? {} : { qty: n }) });
+      }
+      const keep = unclaimed().filter(x => !x.netId && !flying.has(x)), waiting = stove.filter(p => p.state === 'waiting');
+      const gone = bag.slots.filter(x => x && !x.netId && !stove.some(p => p.item.id === x.id) && !keep.some(k => k.uid === x.uid || (x.id && k.id === x.id)) && (x.type === 'gear' ? !arrived(s, [x]).size : stackIn(all, x.id) < stackIn(holdings(who), x.id)));
+      if (gone.length) console.warn('[aotd] the server has no such thing (made or paid for, and refused):', gone.map(x => x.name).join(', '));
       bag.slots = s.bag.slice();
       if (bag.slots.length > Bag.BAG_SIZE) Bag.upgradeToHoldingOn(bag);
       else delete bag.maxProtected;
@@ -831,6 +907,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       }
       if (s.goodsSlot !== undefined) { if (s.goodsSlot == null) delete bag.goodsSlot; else bag.goodsSlot = s.goodsSlot; }
       for (const it of keep) addToBag({ ...it });
+      for (const o of G.char.quests.owed || []) for (const [id, n] of o.goods || []) addToBag(D.makeGood(id, n));      // a quest's goods, till the server has paid them
       for (const p of waiting) { for (const m of p.rec.mats) Craft.takeFromBag(bag, m.id, m.qty); addToBag({ ...p.item, qty: p.n }); }
       G.char.equip = { ...s.equip };
       for (const it of keep) if (dress.has(it.uid)) { const i = bag.slots.findIndex(x => x?.uid === it.uid); if (i >= 0) wear(i, dress.get(it.uid)); }
@@ -843,8 +920,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       for (const p of s.professions.filter(p => !p.primary)) { G.char.prof.secondary[p.prof] = p.skill; if (!G.char.prof.known.includes(p.prof)) G.char.prof.known.push(p.prof); }
       relearn(s.professions);
       G.rebuildHero();
-      if (dropped.length) say(`The server didn't have ${dropped.length} of your bag items; they were removed.`, 'warn');
-      return { ...r, replaced: true, dropped: dropped.length };
+      return { ...r, replaced: true };
     }
     const moved = Net.alignBag(bag, s.rows);
     if (G.char.cart && s.cartRows?.length) Net.alignBag(G.char.cart, s.cartRows);
@@ -1043,6 +1119,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const char = G.char, qty = it?.qty || 1;
     if (!it || at() < 0) return no('That is no longer in your bag.');
     if (G.pvp?.active || !G.hero?.alive) return no('Finish the fight first.');
+    const theirs = isFresh(it) ? G.netPending.items.filter(x => x.uid === it.uid || (x.id && x.id === it.id)) : [];
+    if (theirs.length && theirs.every(x => claims.get(x.uid)?.tries)) {      // refused by the server so far: it is only here, so it goes here
+      G.netPending.items = G.netPending.items.filter(x => !theirs.includes(x)); char.bag.slots[at()] = null;
+      say(`You destroyed ${it.name}${qty > 1 ? ' ×' + qty : ''}.`); checkpoint();
+      return { ok: true };
+    }
     if (isFresh(it)) { putAway([it]); return { ok: false, reason: 'being put away' }; }
     const r = await Net.destroyItem(it);
     if (Net.isOnline() && !r.ok) { G.syncServer({ flush: false }); return no(r.status === 409 && r.error ? r.error : 'The item could not be destroyed. Try again.'); }
@@ -1447,6 +1529,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         if (Net.isOnline()) G.syncServer({ flush: false });
         return;
       }
+      if (Net.isOnline() && o.goods) {      // a notice-board quest: "not done yet" is asked again; one it does not know is offered twice, then it was paid
+        o.tries = (o.tries || 0) + (r.status === 404 ? 1 : 0); o.retryAt = G.time + 15;
+        if (o.tries >= 3) { if (owed.includes(o)) owed.splice(owed.indexOf(o), 1); G.syncServer({ flush: false }); } else if (r.status === 404) Net.acceptQuest(o.line);
+        return;
+      }
       if (Net.isOnline()) { o.retryAt = G.time + 30; Net.acceptQuest(o.line); return; }   // the server owns the bag: ask again (too soon, bag full)
       o.local = true; deliverOwed();
     }).catch(() => { o.asking = false; o.local = true; });
@@ -1541,7 +1628,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.char.gold += r.gold;
     for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n));
     gainXp(r.xp);
-    Net.turnInQuest(qid);
+    if (Net.isOnline()) { const o = { line: qid, tokens: [], goods: r.goods || [] }; (G.char.quests.owed ||= []).push(o); askServer(o); }      // paid until the server has paid it
+    else Net.turnInQuest(qid);
     checkpoint();
     say(`Quest complete: ${r.quest.title}. +${r.gold}g${r.goods?.length ? ', ' + r.goods.map(([id, n]) => `${n} ${D.GOODS[id]?.name || id}`).join(', ') : ''}${r.xp ? `, +${r.xp} XP` : ''}.`, 'loot');
     return r;
@@ -1583,6 +1671,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (r.recipe.trade) { G.tradeReady = G.time + I.TRADE.secs; say(`Trade order filled: any vendor pays ${G.vendorPrice(r.item)}g for it (${I.tradeProfit(r.recipe)}g over what went in).`, 'gold'); }
     // the server crafts too (from its copy of your materials) and its roll and skill win
     if (Net.hasServerCharacter()) r.server = Net.craftItem(recipeId, G.char.cls, netMats).then(res => {
+      if (!res.ok && Net.isOnline()) {      // not made: the materials are back
+        return G.syncServer({ flush: false }).then(() => { if (!G.char.bag.slots.some(s => s?.netId && s.name === r.item.name)) say(`${r.item.name} was not made: ${String(res.error || res.skipped || 'no answer from the server').replace(/^\d{3}\s*/, '')}. Your materials are back.`, 'warn'); return res; });
+      }
       if (!res.ok || !res.item) return res;
       const k = G.char.bag.slots.findIndex(s => s && s.uid === r.item.uid);
       if (k >= 0) G.char.bag.slots[k] = res.item;
@@ -1717,7 +1808,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const r = Craft.salvageSlot(G.char.prof, G.char.bag, bagIdx, G.r);
     if (!r.ok) { say(r.reason, 'warn'); return r; }
     for (const m of r.mats) addToBag(m);
-    Net.salvageItem(it);
+    Promise.resolve(Net.salvageItem(it)).then(() => { if (Net.isOnline()) G.syncServer({ flush: false }); });      // its parts are the server's roll
     say(`Salvaged ${r.from.name}: ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}.`, 'loot');
     storyFind('salvaging');
     return r;
@@ -1915,7 +2006,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     addToBag(it);
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
     storyEvt({ type: 'gather', id: it.id, qty: 1 });
-    workXp('pick', W.TIER_LEVEL(n.tier));
+    workXp('pick', W.TIER_LEVEL(Math.min(n.tier, I.tierOf(G.char.level) + 1)));      // the tier the server gives you (pick_mushroom), or one from a far zone would be worth a whole level to a beginner
     const server = Net.hasServerCharacter() ? Net.pickMushroom(n.tier, it) : null;
     say(`Picked an Unidentified Mushroom.${Craft.knows(G.char.prof, 'mycology') ? '' : ' Only a mycologist can tell what it is.'}`, 'loot');
     return { ok: true, mats: [it], item: it, server };
@@ -2551,7 +2642,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (st && !st.done && line.steps[st.step]?.id === 's3') storyEvt({ type: 'kill', id: 'repossessor', phase: 2, qty: Q.stepCount(line.steps[st.step]) });
       storyEvt({ type: 'talk', id: 'npc_grubb' });
       if (!G.char.quests.storyItems.includes(W.TWO_ROCKS.rewards.storyItem)) G.char.quests.storyItems.push(W.TWO_ROCKS.rewards.storyItem);
-      for (const [id, n] of W.TWO_ROCKS.rewards.goods) addToBag(D.makeGood(id, n));
+      for (const [id, n] of W.TWO_ROCKS.rewards.goods) { const it = D.makeGood(id, n); addToBag(it); queueClaim([it]); }
       G.popup = { title: 'A Pebble Grubb Stepped Around', text: 'Grubb went around you. It means something.', kind: 'reward' };
     },
   };

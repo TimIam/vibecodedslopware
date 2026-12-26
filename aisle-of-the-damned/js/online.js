@@ -504,9 +504,9 @@ export function itemToNet(it) {
 // Loot and gathering: the server clamps per time window and hands back item rows; their ids are written onto
 // the matching client items (same order, matched by name/def) so later calls can name them. r.later: the items it
 // turned away only for now, because they came too fast (its budget grows by one drop every 5 s) or its copy of the
-// bag was full (a pot on the stove still holds its ingredients there): claim those again. Gear goes as it is:
+// bag was full (a pot on the stove still holds its ingredients there): claim those again. r.held: the ones it turned away
+// for any other reason; they stay yours and are asked for again more and more slowly (game.js sendClaim). Gear goes as it is:
 // net.js toDrop() sends the server its base, level and profile (itemToNet's shape has none, and every piece was refused).
-const FULL_TRIES = 20;
 export async function claimLoot(items, gold = 0, xp = 0) {
   const drops = items.map(i => (i?.type === 'gear' ? i : itemToNet(i))).filter(Boolean);
   const sameGear = (i, d) => i.type === 'gear' && i.name === d.name && i.level === d.level && i.rarity === d.rarity;
@@ -522,13 +522,12 @@ export async function claimLoot(items, gold = 0, xp = 0) {
   if (r.ok) {
     // each drop comes back granted or refused, in the order sent, and once the budget is spent all the rest are
     // refused: so the refusals are matched from the end
-    const left = items.filter(i => itemToNet(i)); r.later = [];
+    const left = items.filter(i => itemToNet(i)); r.later = []; r.held = [];
     for (const { drop, why } of (r.data?.refused || []).slice().reverse()) {
       const k = left.findLastIndex(i => { const d = itemToNet(i); return d.kind === drop?.kind && (d.kind === 'gear' ? sameGear(i, drop) : d.def === (drop.def || drop.id) && d.qty === (drop.qty || 1)); });
       if (k < 0) continue;
       const [it] = left.splice(k, 1);
-      if (/budget for this window/.test(why)) r.later.unshift(it);
-      else if (/bag is full/.test(why) && (it.fullTries = (it.fullTries || 0) + 1) <= FULL_TRIES) r.later.unshift(it);
+      (/budget for this window|bag is full/.test(why) ? r.later : r.held).unshift(it);
     }
   }
   return r;
@@ -556,8 +555,8 @@ export const reportDeath = (zone, x, z) => rpc('reportDeath', zone, x, z);
 export const myBodies = () => rpc('myBodies');
 
 // load_character -> the client's bag, worn gear and gold. Online the server wins every conflict: the bag
-// becomes the server's layout slot for slot (local items it never confirmed are dropped, except loot still
-// waiting to be claimed: keepLocal), worn gear and gold are the server's, and so are the protected slots and
+// becomes the server's layout slot for slot (loot still waiting to be claimed goes on top of it, game.js
+// loadBag), worn gear and gold are the server's, and so are the protected slots and
 // profession skills. Against net.js's offline world (netoffline) the client's state stays the truth as before;
 // only slots are aligned: every local item the server also has gets its netId and moves to the server's slot,
 // so move_item, equip_item and listings name the right rows.

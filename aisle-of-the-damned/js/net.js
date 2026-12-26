@@ -53,7 +53,7 @@ export const RULES = Object.freeze({
   deathReportSecs: CORPSE.reportSecs, deathDriftM: CORPSE.pvpDriftM, revictimSecs: 30, killerCooldownSecs: 3, killRange: 60,
   npcSaleSecs: 45, npcBacklogSecs: 12 * 3600, npcMaxMult: 2, vendorRate: I.VENDOR_RATE,
   pvpDropBonus: Math.round((I.PVP.dropMult - 1) * 1000) / 1000, lootWindowSecs: 600, maxDropsPerClaim: 12,
-  maxGearLevelOver: 3, maxMatsPerDrop: 4, maxGoodsPerDrop: 10,
+  maxPerDrop: 20, gatherSlack: 15,                         // claim_loot (20261226050000_aotd_keep_drops.sql)
   maxCharsPerServer: 4, maxStaff: 8, maxFixtures: MAX_FIXTURES, goldCap: 1e12,   // fixtures: shop.js MAX_FIXTURES (the SQL's place_fixture cap)
   fishCastSecs: I.FISHING.castSecs,                         // Fishing (20261221200000_aotd_fishing_cooking.sql): one catch per castSecs
   tradeSecs: I.TRADE.secs,                                  // Trade Orders (20261221160000_aotd_trade_orders.sql): one per TRADE.secs
@@ -148,7 +148,7 @@ export function lootBudget(level, secs, pvp) {
     items: Math.min(RULES.maxDropsPerClaim, Math.floor(s / 5 * (1 + (pvp ? RULES.pvpDropBonus : 0)))),
     epics: 1 + Math.floor(s / 300),
     gold: Math.floor(level * s / 2),
-    xp: Math.floor(level * s * 4),
+    xp: Math.floor(s * (level * 4 + 10)),      // as aotd.claim_loot; the 10 is for low levels, where one herb is half a level (world.js GATHER_XP_MULT)
   };
 }
 
@@ -898,7 +898,7 @@ export function offlineNet(storage) {
             const it = { type: 'gear', base: d.base, level: lvl, rarity: d.rarity, profile: d.profile, stats: d.stats || {} };
             if (d.rarity === 'masterwork' || !I.RARITY[d.rarity]) why = 'bad rarity';
             else if (['epic', 'legendary'].includes(d.rarity) && epics >= b.epics) why = 'over the epic budget for this window';
-            else if (lvl < 1 || lvl > Math.min(RULES.maxLevel, c.level + RULES.maxGearLevelOver)) why = 'item level too high';
+            else if (lvl < 1 || lvl > RULES.maxLevel) why = 'item level too high';
             else if (!NAME_RE.test(d.name || '')) why = 'bad name';
             else if (!I.BASE[d.base]) why = 'unknown base';
             else if (d.profile && !I.equippersOf(it).includes(d.profile)) why = 'profile class cannot use it';
@@ -909,14 +909,13 @@ export function offlineNet(storage) {
             }
           } else if (!why && (d.kind === 'material' || d.kind === 'goods')) {
             const id = d.id || d.def; const m = I.MATERIALS[id];
-            const qty = Math.min(Math.max(d.qty | 0 || 1, 1), d.kind === 'goods' ? RULES.maxGoodsPerDrop : RULES.maxMatsPerDrop);
+            const qty = Math.min(Math.max(d.qty | 0 || 1, 1), RULES.maxPerDrop);
             if (d.kind === 'goods' ? !GOODS[id] : !m) why = 'unknown item';
             else if (m && (['vendor', 'craft'].includes(m.source) || m.use === 'reagent')) why = 'that does not drop';
             else if (m && ['forage', 'mycology'].includes(m.source)) why = 'mushrooms are picked (pick_mushroom), not looted';
             else if (m && m.source === 'fishing') why = 'fish are caught (catch_fish), not looted';
             else if (m && m.source === 'livestock') why = 'that comes from the animals in your yard (farm_collect), not looted';
-            else if (m && (m.tier || 0) > I.tierOf(c.level) + 1) why = 'too high a tier';
-            else if (m && I.GATHERING.includes(m.source) && (skill(c.id, m.source) ?? -1) < I.gatherSkill(Math.max(1, m.tier))) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
+            else if (m && m.source !== 'skinning' && I.GATHERING.includes(m.source) && (skill(c.id, m.source) ?? -1) < Math.max(0, I.gatherSkill(Math.max(1, m.tier)) - RULES.gatherSlack)) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
             if (!why) {
               giveStack(c.id, id, qty);
               if (m && I.GATHERING.includes(m.source)) gatherUp(c.id, m.source, I.gatherSkill(Math.max(1, m.tier)));
