@@ -19,6 +19,7 @@ import { RESPAWN } from './camps.js';
 import { FIXTURES } from './data.js';
 import { KITS, fieldBar } from './field-kits.js';
 import { moveIcon, moveHint, moveStats } from './ui-pvp.js';
+import { PLANTS } from './farming.js';
 import { emit, on, automated, flag } from './ui-events.js';
 import * as Cards from './ui-cards.js';   // in a fight a tip waits as a small card at the left
 
@@ -75,6 +76,15 @@ export const TOPICS = [
   { id: 'fishing', cat: 'craft', title: 'Gone fishing', icon: ['fishing', 'teal'],
     body: () => 'You can fish in any river or lake, and Fishing is free to learn: open Professions ({craft}) and pick it. Stand still by the water, press {interact} to cast, and press it again when the bobber goes under. Sell the catch, or learn Cooking (free too) and make a meal of it.',
     when: c => c.mode === 'field' && !!c.G.waterNear?.(), done: c => !!c.ch.prof?.known?.includes('fishing'), hold: 45 },
+  { id: 'wildcrop', cat: 'craft', title: 'Dinner, growing wild', icon: ['herb', 'forest'],
+    body: () => 'Those are wild crops. Learn Farming (free, like the rest: {craft}, then the Farming page), stand beside them and press {interact}. What you dig up you can eat, cook, sell, or plant at home.',
+    when: c => c.mode === 'field' && c.G.zone?.nodes.some(n => n.prof === 'farming' && c.G.nodeReady(n) && c.dist(n) < 13), start: c => ({ n: gathered(c.ch) }), done: (c, s) => gathered(c.ch) > s.n, hold: 45 },
+  { id: 'seed', cat: 'craft', title: 'Something to plant', icon: ['herb', 'amber'],
+    body: () => 'There is something in your bag that grows. Seeds and wild roots go in a garden bed, saplings in a tree hole. Both are in the yard behind your store, or behind your studio flat if you have no store.',
+    when: c => c.mode !== 'yard' && c.ch.bag.slots.some(it => it?.type === 'mat' && PLANTS[it.id]), done: c => c.mode === 'yard', hold: 34 },
+  { id: 'yard', cat: 'craft', title: 'Your own back yard', icon: ['sign', 'forest'],
+    body: () => 'Walk up to a bed or a tree hole and press {interact}: it plants, waters or harvests, whichever comes next. Water saves a quarter of the wait and compost gives two more. Plants grow while you are away and wait for you when they are ripe. A bigger building has a bigger yard.',
+    when: c => c.mode === 'yard' && !!c.G.farm, start: c => ({ n: c.G.farm.plots.length }), done: (c, s) => (c.G.farm?.plots.length || 0) > s.n, hold: 45 },
   { id: 'craft', cat: 'craft', title: 'A trade of your own', icon: ['anvil', 'rust'],
     body: () => 'You may hold one primary craft at a time ({craft}). Crafted gear rolls a quality from 94 to 101, and 100 or better is yellow masterwork. Switching crafts throws the old skill away, so choose once.',
     when: c => panelOpen('craft') || (c.ch.prof.known.length > 0 && !c.ch.prof.primary), done: c => !!c.ch.prof.primary, hold: 45 },

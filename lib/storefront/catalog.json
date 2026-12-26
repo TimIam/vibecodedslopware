@@ -24,6 +24,17 @@
     }
    ]
   },
+  "a-kerch-too-far": {
+   "title": "A Kerch Too Far: Kerch Bridge strike simulator",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/a-kerch-too-far/",
+     "label": "/a-kerch-too-far/"
+    }
+   ]
+  },
   "across-the-courtyard": {
    "title": "Across the Courtyard",
    "listings": [

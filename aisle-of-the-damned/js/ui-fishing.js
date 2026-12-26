@@ -76,10 +76,10 @@ export function fishLines(it) {
 }
 
 // ---------------------------------------------------------------- the craft window's pages
-export const PAGES = ['craft', 'cooking', 'fishing'];
+export const PAGES = ['craft', 'cooking', 'fishing', 'farming'];      // farming: js/ui-farm.js
 export function tabsHtml(p, page, UI) {
-  const name = { craft: p.primary ? I.PROFESSIONS[p.primary].name : 'Primary craft', cooking: 'Cooking', fishing: 'Fishing' };
-  const lvl = { craft: p.primary ? p.primarySkill : '', cooking: p.known.includes('cooking') ? p.secondary.cooking || 0 : 'learn', fishing: p.known.includes('fishing') ? p.secondary.fishing || 0 : 'learn' };
+  const name = { craft: p.primary ? I.PROFESSIONS[p.primary].name : 'Primary craft', cooking: 'Cooking', fishing: 'Fishing', farming: 'Farming' };
+  const lvl = { craft: p.primary ? p.primarySkill : '', cooking: p.known.includes('cooking') ? p.secondary.cooking || 0 : 'learn', fishing: p.known.includes('fishing') ? p.secondary.fishing || 0 : 'learn', farming: p.known.includes('farming') ? p.secondary.farming || 0 : 'learn' };
   return `<div class="ctabs" role="tablist">${PAGES.map(id => `<button role="tab" data-page="${id}" aria-selected="${page === id}" class="${page === id ? 'cur' : ''}"><i>${id === 'craft' && !p.primary ? UI.menuIcon('craft') : UI.profIcon(id === 'craft' ? p.primary : id)}</i>${esc(name[id])}${lvl[id] === '' ? '' : ` <em>${lvl[id]}</em>`}</button>`).join('')}</div>`;
 }
 export const skillBar = (name, v) => `<div class="skillline"><span>${name} skill</span><div class="bar"><i style="width:${(100 * v / MAX).toFixed(1)}%"></i><span>${v} / ${MAX}</span></div></div>`;

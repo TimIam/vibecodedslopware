@@ -50,6 +50,27 @@ window.SLOPWARE = {
     }
    ]
   },
+  "a-kerch-too-far": {
+   "prompts": 2,
+   "tokens": 832744,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-25T19:17:29-07:00",
+     "note": "a Kerch Bridge strike simulator with drones, missiles, sea drones and nets",
+     "prompts": 1,
+     "tokens": 576499
+    },
+    {
+     "n": 2,
+     "date": "2026-12-25T20:01:52-07:00",
+     "note": "new graphics, with reflections, shadows, clouds, real wakes and rebuilt models",
+     "prompts": 1,
+     "tokens": 256245
+    }
+   ]
+  },
   "kerch-bridge": {
    "prompts": 6,
    "tokens": 2054922,
@@ -100,12 +121,22 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-25T13:26:42-07:00",
      "note": "volume and mute for every song and video, remembered"
+    },
+    {
+     "n": 6,
+     "date": "2026-12-25T17:12:52-07:00",
+     "note": "Rumba Navideña, an album of ten flamenco Christmas songs"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-25T17:28:46-07:00",
+     "note": "Kolyada Riot, an album of ten folk punk Christmas songs"
     }
    ]
   },
   "legacy-of-galileo": {
-   "prompts": 5,
-   "tokens": 5312185,
+   "prompts": 6,
+   "tokens": 6525777,
    "sharedWith": null,
    "versions": [
     {
@@ -127,7 +158,14 @@ window.SLOPWARE = {
      "date": "2026-12-23T19:30:00-07:00",
      "note": "cockpits for all three ships and the inside of the probe on the camera cycle; real stars, planets and moon positions for the year",
      "prompts": 3,
-     "tokens": 2147779
+     "tokens": 2131780
+    },
+    {
+     "n": 4,
+     "date": "2026-12-25T20:22:48-07:00",
+     "note": "plan your own burns, a level camera in orbit, a safer time skip and a guide to the probe",
+     "prompts": 1,
+     "tokens": 1229591
     }
    ]
   },
@@ -434,9 +472,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 679,
-     "date": "2026-12-25T13:19:48-07:00",
-     "note": "Quests pay ten times the XP; the target's frame stands beside your own"
+     "n": 700,
+     "date": "2026-12-25T13:52:22-07:00",
+     "note": "Furrowfield has hills and cliffs"
     }
    ]
   },

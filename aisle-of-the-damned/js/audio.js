@@ -164,6 +164,12 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         S.aggro.delete(e.id);
         break;
       }
+      case 'stock': {      // cows and sheep (js/livestock.js)
+        const o = ev.x != null ? at({ x: ev.x, z: ev.z }) : {}, cry = 'voc_' + ev.kind;
+        if (ev.phase === 'milk') play('stock_milk', o); else if (ev.phase === 'shear') play('stock_shear', o); else if (ev.phase === 'feed') play('stock_munch', o);
+        else if (ev.phase === 'lead') { play('stock_lead', o); play(cry, { ...o, delay: 0.45 }); } else if (ev.phase !== 'got') play(cry, o);
+        break;
+      }
       case 'fish': {
         const o = ev.x != null ? at({ x: ev.x, z: ev.z }) : {}, cls = MATERIALS[ev.item?.id || ev.item]?.fish;
         if (ev.phase === 'cast') play('fish_cast', o); else if (ev.phase === 'bite') play('fish_bite', o); else if (ev.phase === 'miss') play('fish_miss', o);
@@ -237,6 +243,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     const m = G.mode;
     if (h.wet > 0.15) return 'wet';
     if (m === 'shop' || m === 'visit') return 'wood';
+    if (m === 'yard') return Math.abs(h.x - (G.yard?.door[0] ?? 99)) < 0.9 ? 'dirt' : 'grass';
     if (G.haz?.under) return G.haz.under === 'bridge' ? 'ice' : G.haz.under;       // ice, mud, bones ... (js/hazards.js)
     if (m === 'dungeon' || m === 'duel') return G.inst?.id === 'dun_grand_closing' ? 'tile' : 'stone';
     if (m === 'town') return Math.abs(h.x) > 27 || Math.abs(h.z) > 23 ? 'grass' : 'stone';
@@ -339,7 +346,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     if (!was || was === 'title' || m === 'title') return;
     if (m === 'shop' || m === 'visit') { play('door'); play('door_bell', { delay: 0.45, force: true }); }
     else if (m === 'dungeon') play('portal');
-    else if (was === 'shop' || was === 'visit') play('door');
+    else if (was === 'shop' || was === 'visit' || m === 'yard' || was === 'yard') play('door');
     else if (m !== 'duel') play('travel');
   }
   const bossOf = () => { const h = G.hero; let b = null, bd = 30; for (const e of G.world.ents) if (e.alive && !e.grubb && e.team !== h.team && (e.boss || e.dungeonBoss || e.worldBoss)) { const d = dist(e, h); if (d < bd && (e.autoTarget != null || d < 16)) { bd = d; b = e; } } return b; };
@@ -371,7 +378,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         }
         tension = Z?.contested ? (G.char?.ruleset === 'pvp' ? 1 : 0.6) : 0;
       }
-      if (m === 'field' || m === 'town') night = clamp(env?.state?.().night ?? 0, 0, 1);
+      else if (m === 'yard') want = REGION_THEME[G.yard?.region] || 'town';      // the tune of the country the house stands in
+      if (m === 'field' || m === 'town' || m === 'yard') night = clamp(env?.state?.().night ?? 0, 0, 1);
     }
     // a theme has to be wanted for a moment before the band changes its tune (walking the edge of a plaza is not six key changes)
     if (want !== S.want) { S.want = want; S.wantT = M.want == null ? 1 : 0; }
@@ -382,6 +390,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     let key = 'none', water = null, crowd = 0;
     if (m === 'town') { key = 'town'; const d = 35.5 - (h?.x ?? 0); water = { g: 0.4 * clamp(1 - d / 18, 0, 1), pan: 0.5 }; }
     else if (m === 'shop' || m === 'visit') { key = 'shop'; const s = m === 'shop' ? G.shop : G.visit?.shop; crowd = Math.min(0.26, (s?.customers?.length || 0) * 0.045); }
+    else if (m === 'yard') key = ['glowwood', 'steppe'].includes(G.yard?.theme) ? G.yard.theme : 'farm';      // birds by day, crickets by night
     else if (m === 'dungeon') key = 'dungeon';
     else if (m === 'duel') key = 'duel';
     else if (m === 'field' && G.zone && h) {

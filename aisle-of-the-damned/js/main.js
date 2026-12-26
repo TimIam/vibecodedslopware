@@ -15,6 +15,8 @@ import * as D from './data.js';
 import * as Shop from './shop.js';
 import { ECON, hireFee, rentPerDay, wagesPerDay, PROPERTY } from './economy.js';
 import * as ShopView from './shop-view.js';
+import * as YardView from './yard-view.js';      // the yard behind your building (js/yard.js: its rules)
+import { backDoor } from './yard.js';
 import * as Bag from './bag.js';
 import * as Cart from './cart.js';
 import * as Corpse from './corpse.js';
@@ -63,9 +65,13 @@ import { createLandView } from './land-view.js';
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIGoods from './ui-goods.js';   // the words on farm goods and wood, supplies and dishes in groups
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
+import { createStockView, farmSection } from './livestock-view.js';
+UIFarm.sections.animals = farmSection;
 import { Track, legsFor, wrap as wrapAngle } from './strafe.js';
 import { createSwimView, surfaceOf, dip } from './swim-view.js';
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
+import * as UIFarm from './ui-farm.js';       // the card at a bed, the seed picker, the Farming page (js/ui-farm.js)
+import { createFarmView } from './farm-view.js';   // what grows in the yard (js/farm-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import { initWildView, WILD_KINDS } from './wild-view.js';
@@ -113,8 +119,9 @@ const CAM_DIR = RIG.dir;
 // (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
 // (housesOf: is this spot clear of them by a hand's breadth?; .wide: by a head's)
 const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) { const boxes = (zone.boxes || []).filter(b => !b.low && !b.cliff); houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.2, { boxes })); f.wide = outdoorSurface([], 1e5, 1e5, 0.32, { boxes }); } return f; };
+const inOpen = () => G.mode === 'field' || G.mode === 'town' || (G.mode === 'yard' && !!G.yard), solidZone = () => (G.mode === 'town' ? CITY : G.mode === 'yard' ? G.yard.zone : G.zone);      // the yard's own house is a building like any other
 RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
-  const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && (G.mode === 'field' || G.mode === 'town') ? housesOf(G.mode === 'town' ? CITY : G.zone) : null;
+  const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && inOpen() ? housesOf(solidZone()) : null;
   if (!cave && !out) return 1;
   const land = out ? LANDV.open(x0, y0, z0, x1, y1, z1) : 1;      // a hillside, the face of a cliff
   if (out && out.clearLine(x0, z0, x1, z1)) return land;
@@ -134,15 +141,15 @@ RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
 RIG.inside = (x, y, z) => {
   if (G.mode === 'dungeon' && G.floor?.cave) { const solid = env.S.cave?.solid; return Cave.rockAt(G.floor, x, z) < 0.1 || Cave.ceilingAt(G.floor, x, z) - 0.2 < y || (!!solid && touches(solid, x, y, z)); }
   const up = LANDV.at(x, z); if (up && y < up + 0.1) return true;
-  return (G.mode === 'field' || G.mode === 'town') && y < HOUSE_H + up && !housesOf(G.mode === 'town' ? CITY : G.zone)(x, z);
+  return inOpen() && y < HOUSE_H + up && !housesOf(solidZone())(x, z);
 };
 RIG.off = (x, y, z) => {
   if (G.mode === 'dungeon') { const solid = G.floor?.cave && env.S.cave?.solid; return solid ? wayOff(solid, x, y, z, Cave.gradient(G.floor, G.floor.rock, x, z)) : null; }
-  const out = (G.mode === 'field' || G.mode === 'town') && housesOf(G.mode === 'town' ? CITY : G.zone).wide; if (!out || out(x, z)) return null;
+  const out = inOpen() && housesOf(solidZone()).wide; if (!out || out(x, z)) return null;
   for (let t = 0.1; t <= 0.6; t += 0.05) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, dx = Math.sin(a) * t, dz = Math.cos(a) * t; if (out(x + dx, z + dz)) return [dx, dz]; }      // (in town one can stand with his nose on a house)
   return null;
 };
-RIG.ground = (x, z) => (G.mode === 'field' || G.mode === 'town' ? (env.heightAt?.(x, z) || 0) + LANDV.at(x, z) : 0);
+RIG.ground = (x, z) => (inOpen() ? (env.heightAt?.(x, z) || 0) + LANDV.at(x, z) : 0);
 const inPlace = () => RIG.lens !== 'classic';      // seen from the ground, not from above
 /** Is this point behind a wall, seen from the camera? (Only from the ground: from above the rock is cut away.) */
 const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y + LANDV.at(x, z), z, true) < 0.97;
@@ -174,8 +181,10 @@ const FISHV = createFishingView({ scene, G, camera, env, viewOf: () => (inPlace(
 const CROSSV = createCrossingView({ G, env, RIG, renderer, scene, camera, spawn, release, town: TOWN });      // over a border on foot (js/crossing-view.js)
 const JOBSV = createQuestView({ scene, G, spawn, release, camera, mode: () => RIG.mode, twist: () => objs.get('e' + G.hero?.id)?.userData.char?.twist || 0, sees: (x, z) => env.S.cave?.sees(x, z) ?? true });
 const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber(v) });
+const FARMV = createFarmView({ G }), FARMUI = UIFarm.init({ G, UI, confirm: (...a) => confirmBox(...a) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
+const STOCKV = createStockView({ scene, G, objs, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective), confirm: (...a) => confirmBox(...a) });   // cows and sheep on leads and in the yard (js/livestock.js)
 const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
 Net.setTagSource(() => SOC.syndicate?.tag);
 UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), follow: { get on() { return FOLLOW.on; }, get name() { return FOLLOW.name; }, start: p => FOLLOW.start(p), stop: m => FOLLOW.stop(m) }, peers: () => peersHere(), folk: () => folkHere(), nearestFoe: () => pickTab(), gesture: (id, g) => gesture(id, g), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
@@ -306,7 +315,7 @@ function buildFixtures(shop) { fixGroup = ShopView.syncFixtures(shop); }
 
 const havenMaterial = new THREE.MeshBasicMaterial({ color: 0x71ffd4, transparent: true, opacity: .7, depthWrite: false });
 function ensureZone(entering = false) {
-  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + '.' + (G.floor?.rev || 0) + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
+  const key = G.mode + ':' + (G.zoneId || '') + ':' + (G.floor?.seed ?? '') + '.' + (G.floor?.rev || 0) + ':' + (G.inst?.id || '') + ':' + (G.visit?.ownerId ?? '') + (G.mode === 'shop' ? 'd' + Object.values(backDoor(G.shop) || {}).join() : '') + ':' + [...G.LATE_CAST].filter(G.storyNeeds).join();
   if (G.mode === zoneMode && G.world === ensureZone.world && key === zoneKey) {
     if (G.mode === 'town') syncHouses();
     // Online, G.start awaits a save after entering the world, so the frame loop can build the zone before join()
@@ -327,6 +336,7 @@ function ensureZone(entering = false) {
   else if (G.mode === 'dungeon' || G.mode === 'duel') buildDungeon(G.floor);
   else if (G.mode === 'shop') buildShopRoom(G.shop, true);
   else if (G.mode === 'visit') buildShopRoom(G.visit.shop, false);
+  else if (G.mode === 'yard') YardView.buildYard({ zone, env, plan: G.yard, G });
   else if (G.mode === 'loft') ShopView.buildLoft({ scene, zone, hemi, sun, renderer, day: daylight(), room: G.loft, owner: G.char?.name, race: homeRace() });
   if (G.mode === 'town') env.prepareTerrain('middling_wood');
   else if (entering && G.mode === 'field') env.prepareTerrain('town', TOWN);
@@ -515,6 +525,7 @@ function syncEntities(dt) {
   }
   for (const [k, o] of extras) if (!want.has(k)) { release(o); scene.remove(o); extras.delete(k); }
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
+  if (G.mode === 'yard') YardView.yardTick(dt, { classic: !inPlace(), night: env.S?.dayNight ?? 0, hero: G.hero });
   if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
   const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
 }
@@ -644,6 +655,7 @@ function syncLabels() {
       if (Math.hypot(it.x - G.hero.x, it.z - G.hero.z) > 30) continue;
       if (WILD_KINDS.has(it.of)) { if (!G.hero.chopping && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 11) label('p' + it.id, esc(it.label), it.x, it.of === 'crop' ? 1.1 : 2, it.z, 'place'); continue; }      // (there are many: named from close by)
       if (it.kind === 'dq') { if (it.seen && !it.hide && ((it.x - G.hero.x) ** 2 + (it.z - G.hero.z) ** 2) ** 0.5 < 11 && by !== it.id) label('p' + it.id, esc(it.label), it.x, it.y, it.z, 'place'); continue; }      // the prompt says it when you are beside it
+      if (it.quiet) continue;      // the prompt says it
       if (it.kind === 'fish') { if (!G.fishing) label('p' + it.id, esc(it.label), it.x, 0.5, it.z, 'place'); continue; }      // on the water; the panel takes over once the line is in
       if (it.figure) {
         const near = Math.hypot(it.x-G.hero.x, it.z-G.hero.z);
@@ -848,6 +860,7 @@ function zoneTitle() {
   if (G.mode === 'dungeon') return `${G.inst?.name} (dungeon, level ${G.inst?.level})`;
   if (G.mode === 'shop') return G.home && G.store?.id === G.home.id ? 'Your studio flat (the shop)' : 'Your store';
   if (G.mode === 'loft') return 'Your studio flat (upstairs)';
+  if (G.mode === 'yard') return 'Your yard';
   if (G.mode === 'visit') return `${G.visit?.name}'s shop`;
   if (G.mode === 'duel') return 'Duel arena (PvP rules)';
   return '';
@@ -951,6 +964,7 @@ function renderHud(force) {
   const pr = $('#prompt');
   pr.classList.toggle('hidden', !nr); pr.classList.toggle('fish', nr?.kind === 'fish');
   if (nr) { const ph = `<kbd>${esc(UI.Keys.label('interact'))}</kbd>${esc(nr.label)}`; if (pr._h !== ph) { pr.innerHTML = ph; pr._h = ph; } }
+  FARMUI.tick();
   // shop bar
   const inShop = G.mode === 'shop';
   $('#shopbar').classList.toggle('hidden', !inShop);
@@ -1403,7 +1417,8 @@ function renderPanels(force) {
   UIProp.tick();
   if (G.ui === 'vendor') { G.ui = null; vendorPage = G.vendor && !G.vendor.plaza ? 'buy' : 'sell'; G.buyback.refresh(); openPanel('vendor'); openPanel('bag'); }
   if (G.ui === 'party') { G.ui = null; openPanel('party'); }
-  if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(); if (w && G.nearest()?.kind === 'fish') craftPage = 'fishing'; openPanel('craft'); }
+  if (G.ui === 'craft') { G.ui = null; const w = G.waterNear?.(), at = G.nearest()?.kind; if (w && at === 'fish') craftPage = 'fishing'; else if ((at === 'supplies' || at === 'smithy') && (craftPage === 'farming' || craftPage === 'fishing')) craftPage = 'craft'; openPanel('craft'); }      // a supplier shows what he sells, not the page you had open last
+  if (G.ui === 'farm') { G.ui = null; craftPage = 'farming'; openPanel('craft'); }
   if (G.ui === 'npc') { G.ui = null; openPanel('npc'); }
   if (G.ui === 'property') { G.ui = null; UIProp.openBuilding(G.propertyAt); }
   if (G.ui === 'properties') { G.ui = null; UIProp.openPage(); }
@@ -1433,7 +1448,7 @@ function renderPanels(force) {
     if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }
-  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
+  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : craftPage === 'farming' ? UIFarm.sig(G) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
   keepTip();
 }
 // Destroying: drop a stack from the bag on the bin, or out on the world. A shop floor takes it as stock instead (canvas 'drop').
@@ -1904,7 +1919,9 @@ function renderCraft() {
   <div class="rdetail">${detail}${rolled}</div></div>`;
   const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI);
   const listAt = $('#craft .recipes')?.scrollTop || 0;
+  UIFarm.hold();
   $('#craft').innerHTML = craftPage === 'fishing' ? tabs + UIFish.fishingPage(G, UI) + others
+    : craftPage === 'farming' ? tabs + UIFarm.farmPage(G, UI) + others
     : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4>${supplies}${others}`
     : `${tabs}${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
   ${p.primary ? `<div class="skillline"><span>${esc(I.PROFESSIONS[p.primary].name)} skill</span><div class="bar"><i style="width:${(100 * p.primarySkill / I.MAX_CRAFT_SKILL).toFixed(1)}%"></i><span>${p.primarySkill} / ${I.MAX_CRAFT_SKILL}</span></div></div>` : ''}
@@ -1923,7 +1940,8 @@ function renderCraft() {
     else doIt();
   });
   // Fishing and Cooking have a page of their own: learning one opens it, and a click on a known one goes there
-  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const id = b.dataset.sec; if (!Craft.knows(p, id)) G.learnSecondary(id); if (UIFish.PAGES.includes(id)) craftPage = id; renderPanels(true); });
+  $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const id = b.dataset.sec; if (!Craft.knows(p, id)) G.learnSecondary(id); if (UIFish.PAGES.includes(id)) craftPage = id; else if (id === 'lumberjacking') craftPage = 'farming'; renderPanels(true); });
+  UIFarm.wire($('#craft'), G, UI, () => renderPanels(true));
   $('#craft').querySelectorAll('[data-page]').forEach(b => b.onclick = () => { craftPage = b.dataset.page; renderPanels(true); });
   $('#craft').querySelectorAll('[data-fish]').forEach(b => { b.onmouseenter = ev => itemTip(ev, { type: 'mat', id: b.dataset.fish, name: I.MATERIALS[b.dataset.fish].name, qty: 1, rarity: 'common', fair: I.MATERIALS[b.dataset.fish].fair }); b.onmousemove = moveTip; b.onmouseleave = hideTip; });
   $('#craft').querySelectorAll('[data-order]').forEach(b => b.onclick = () => { G.craftOrder(b.dataset.order); renderPanels(true); });
@@ -2268,7 +2286,9 @@ function render(dt, live = false) {
   WILDV.sync(dt, inPlace() ? 120 : 48);
   SWIMV.sync(dt, G.world?.ents, G.others, id => objs.get('o' + id));
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
+  STOCKV.sync(dt);
   JOBSV.sync(dt);
+  FARMV.sync(zone, dt);
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
@@ -2386,7 +2406,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   rating: () => G.storeRating(), setRock: i => G.setRock(i), walkThePath: () => G.walkThePath(),
   buy: id => G.buy(id), sell: i => G.sellToVendor(i), protect: i => G.toggleProtect(i), equip: (i, s) => G.equip(i, s), invite: o => G.invite(o || G.others[0]),
   panel(p, on = true) { if (on) openPanel(p); else closePanels([p]); if (p === 'fixture') { selFix = G.shop.fixtures.find(f => D.FIXTURES[f.type].slots)?.id; openPanel('fixture'); } renderPanels(true); },
-  selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(),
+  selectRecipe(id) { selRecipe = id; craftPage = I.RECIPE[id]?.profession === 'cooking' ? 'cooking' : 'craft'; renderPanels(true); }, craftPage(id) { craftPage = id; renderPanels(true); }, fishView: () => FISHV.stats(), farmView: () => FARMV.stats(),
   confirmYes() { $('#confirm-yes').click(); }, clickPrimary(id) { $(`#craft [data-prim="${id}"]`)?.click(); return !$('#confirm').classList.contains('hidden'); },
   setLevel: l => debugSetLevel(l),
   mount: () => G.mountUp(), mountState: () => G.mountState(), stable: () => G.stableHere(), board: () => G.horseBoard(), ride: to => G.rideTo(to), rideState: () => G.rideState(), skipRide: () => G.skipRide(), recall: () => G.recall(), debug: () => DEBUG,

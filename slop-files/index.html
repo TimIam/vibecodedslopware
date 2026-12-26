@@ -20,6 +20,7 @@ h2{font-size:19px;margin:0 0 12px}
 h2 span{display:block;color:var(--accent);font-size:13px;letter-spacing:3px;text-transform:uppercase}
 video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#000;border-radius:8px}
 p.meta{color:var(--dim);font-size:14px;margin:10px 0 0}
+p.meta+.group{margin-top:16px}
 a{color:var(--accent)}
 a.get{display:inline-block;margin-top:12px;padding:8px 16px;border:1px solid var(--accent);border-radius:999px;text-decoration:none;font-weight:700}
 a.get:hover{background:var(--accent);color:#030504}
@@ -85,6 +86,8 @@ body.playing main{padding-bottom:180px}
     <button type="button" data-show="all" aria-pressed="true">Everything</button>
     <button type="button" data-show="video" aria-pressed="false">Videos</button>
     <button type="button" data-show="music" aria-pressed="false">Christmas music</button>
+    <button type="button" data-show="kolyada" aria-pressed="false">Kolyada Riot</button>
+    <button type="button" data-show="rumba" aria-pressed="false">Rumba Navideña</button>
     <button type="button" data-show="swing" aria-pressed="false">Swing &amp; rockabilly</button>
     <button type="button" data-show="pop" aria-pressed="false">Pop, soul &amp; gospel</button>
     <button type="button" data-show="folk" aria-pressed="false">Ballads, folk &amp; country</button>
@@ -112,6 +115,46 @@ body.playing main{padding-bottom:180px}
     <p class="meta">Mark Twain's <i>A Connecticut Yankee in King Arthur's Court</i> as an action anime: all 44 chapters, about four seconds each.</p>
     <p class="meta">3:04 · 1280×720 · 24 fps · MP4, 28 MB. Made in code by Claude Opus 5.6, voices by <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>. Flashes quickly in places.</p>
     <a class="get" href="files/slop-015.mp4" download>Download file #015</a>
+  </section>
+
+  <section data-music>
+    <h2><span>Album · Files #026 to #035</span>Kolyada Riot</h2>
+    <p class="meta">Eastern European folk punk for Christmas: fiddle, accordion, too much shouting, and carolers who will not leave until you open the door.</p>
+    <div class="group" data-cat="kolyada">
+      <ol class="tracks">
+        <li data-src="files/slop-026.mp3" data-title="Kolyada Riot"><button class="play" type="button" aria-label="Play Kolyada Riot">▶</button><div class="t"><b>Kolyada Riot</b><small>#026 · Carolers storm the street</small></div><span class="len">3:00</span><a href="files/slop-026.mp3" download="Kolyada Riot.mp3" aria-label="Download Kolyada Riot">MP3</a></li>
+        <li data-src="files/slop-027.mp3" data-title="Santa Has No Visa"><button class="play" type="button" aria-label="Play Santa Has No Visa">▶</button><div class="t"><b>Santa Has No Visa</b><small>#027 · Balkan ska at the border</small></div><span class="len">3:10</span><a href="files/slop-027.mp3" download="Santa Has No Visa.mp3" aria-label="Download Santa Has No Visa">MP3</a></li>
+        <li data-src="files/slop-028.mp3" data-title="Twelve Dishes, One Fork"><button class="play" type="button" aria-label="Play Twelve Dishes, One Fork">▶</button><div class="t"><b>Twelve Dishes, One Fork</b><small>#028 · Polka punk that keeps speeding up</small></div><span class="len">3:00</span><a href="files/slop-028.mp3" download="Twelve Dishes, One Fork.mp3" aria-label="Download Twelve Dishes, One Fork">MP3</a></li>
+        <li data-src="files/slop-029.mp3" data-title="Accordion Under the Tree"><button class="play" type="button" aria-label="Play Accordion Under the Tree">▶</button><div class="t"><b>Accordion Under the Tree</b><small>#029 · Wakes the whole apartment block</small></div><span class="len">3:00</span><a href="files/slop-029.mp3" download="Accordion Under the Tree.mp3" aria-label="Download Accordion Under the Tree">MP3</a></li>
+        <li data-src="files/slop-030.mp3" data-title="Snow on the Last Train Home"><button class="play" type="button" aria-label="Play Snow on the Last Train Home">▶</button><div class="t"><b>Snow on the Last Train Home</b><small>#030 · Sad waltz that blows up into punk</small></div><span class="len">3:00</span><a href="files/slop-030.mp3" download="Snow on the Last Train Home.mp3" aria-label="Download Snow on the Last Train Home">MP3</a></li>
+        <li data-src="files/slop-031.mp3" data-title="Krampus Stole My Boots"><button class="play" type="button" aria-label="Play Krampus Stole My Boots">▶</button><div class="t"><b>Krampus Stole My Boots</b><small>#031 · Dark, stomping carnival</small></div><span class="len">3:00</span><a href="files/slop-031.mp3" download="Krampus Stole My Boots.mp3" aria-label="Download Krampus Stole My Boots">MP3</a></li>
+        <li data-src="files/slop-032.mp3" data-title="Sleigh With No Brakes"><button class="play" type="button" aria-label="Play Sleigh With No Brakes">▶</button><div class="t"><b>Sleigh With No Brakes</b><small>#032 · Instrumental, fiddle against accordion</small></div><span class="len">3:00</span><a href="files/slop-032.mp3" download="Sleigh With No Brakes.mp3" aria-label="Download Sleigh With No Brakes">MP3</a></li>
+        <li data-src="files/slop-033.mp3" data-title="Christmas Twice"><button class="play" type="button" aria-label="Play Christmas Twice">▶</button><div class="t"><b>Christmas Twice</b><small>#033 · December 25, then again January 7</small></div><span class="len">3:00</span><a href="files/slop-033.mp3" download="Christmas Twice.mp3" aria-label="Download Christmas Twice">MP3</a></li>
+        <li data-src="files/slop-034.mp3" data-title="Babusya's Moonshine Carol"><button class="play" type="button" aria-label="Play Babusya's Moonshine Carol">▶</button><div class="t"><b>Babusya's Moonshine Carol</b><small>#034 · Grandmother's drinking song</small></div><span class="len">3:00</span><a href="files/slop-034.mp3" download="Babusya's Moonshine Carol.mp3" aria-label="Download Babusya's Moonshine Carol">MP3</a></li>
+        <li data-src="files/slop-035.mp3" data-title="Everybody Sleeps on the Floor Tonight"><button class="play" type="button" aria-label="Play Everybody Sleeps on the Floor Tonight">▶</button><div class="t"><b>Everybody Sleeps on the Floor Tonight</b><small>#035 · Big finale, nobody sent away</small></div><span class="len">3:00</span><a href="files/slop-035.mp3" download="Everybody Sleeps on the Floor Tonight.mp3" aria-label="Download Everybody Sleeps on the Floor Tonight">MP3</a></li>
+      </ol>
+    </div>
+    <p class="meta">Ten songs, about three minutes each, MP3. Music, words and voices generated with <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>.</p>
+  </section>
+
+  <section data-music>
+    <h2><span>Album · Files #016 to #025</span>Rumba Navideña</h2>
+    <p class="meta">Christmas in the south of France: fast flamenco guitars, handclaps and big raspy choruses, sung in Spanish.</p>
+    <div class="group" data-cat="rumba">
+      <ol class="tracks">
+        <li data-src="files/slop-016.mp3" data-title="Fuego de Navidad"><button class="play" type="button" aria-label="Play Fuego de Navidad">▶</button><div class="t"><b lang="es">Fuego de Navidad</b><small>#016 · Album opener, bonfire anthem</small></div><span class="len">3:00</span><a href="files/slop-016.mp3" download="Fuego de Navidad.mp3" aria-label="Download Fuego de Navidad">MP3</a></li>
+        <li data-src="files/slop-017.mp3" data-title="Santa Viene a la Fiesta"><button class="play" type="button" aria-label="Play Santa Viene a la Fiesta">▶</button><div class="t"><b lang="es">Santa Viene a la Fiesta</b><small>#017 · Fast party rumba; Santa won't leave</small></div><span class="len">3:00</span><a href="files/slop-017.mp3" download="Santa Viene a la Fiesta.mp3" aria-label="Download Santa Viene a la Fiesta">MP3</a></li>
+        <li data-src="files/slop-018.mp3" data-title="Noche de Luna y Nieve"><button class="play" type="button" aria-label="Play Noche de Luna y Nieve">▶</button><div class="t"><b lang="es">Noche de Luna y Nieve</b><small>#018 · Slow ballad, moon and first snow</small></div><span class="len">3:00</span><a href="files/slop-018.mp3" download="Noche de Luna y Nieve.mp3" aria-label="Download Noche de Luna y Nieve">MP3</a></li>
+        <li data-src="files/slop-019.mp3" data-title="Campanas de Medianoche"><button class="play" type="button" aria-label="Play Campanas de Medianoche">▶</button><div class="t"><b lang="es">Campanas de Medianoche</b><small>#019 · Driving rumba with church bells</small></div><span class="len">3:00</span><a href="files/slop-019.mp3" download="Campanas de Medianoche.mp3" aria-label="Download Campanas de Medianoche">MP3</a></li>
+        <li data-src="files/slop-020.mp3" data-title="Guitarras Bajo la Nieve"><button class="play" type="button" aria-label="Play Guitarras Bajo la Nieve">▶</button><div class="t"><b lang="es">Guitarras Bajo la Nieve</b><small>#020 · Instrumental, lead guitar</small></div><span class="len">3:00</span><a href="files/slop-020.mp3" download="Guitarras Bajo la Nieve.mp3" aria-label="Download Guitarras Bajo la Nieve">MP3</a></li>
+        <li data-src="files/slop-021.mp3" data-title="Bailan los Reyes Magos"><button class="play" type="button" aria-label="Play Bailan los Reyes Magos">▶</button><div class="t"><b lang="es">Bailan los Reyes Magos</b><small>#021 · The Three Kings stop to dance</small></div><span class="len">3:00</span><a href="files/slop-021.mp3" download="Bailan los Reyes Magos.mp3" aria-label="Download Bailan los Reyes Magos">MP3</a></li>
+        <li data-src="files/slop-022.mp3" data-title="Vuelvo a Casa"><button class="play" type="button" aria-label="Play Vuelvo a Casa">▶</button><div class="t"><b lang="es">Vuelvo a Casa</b><small>#022 · Mid-tempo, driving home for Christmas</small></div><span class="len">3:00</span><a href="files/slop-022.mp3" download="Vuelvo a Casa.mp3" aria-label="Download Vuelvo a Casa">MP3</a></li>
+        <li data-src="files/slop-023.mp3" data-title="Estrella de Belén"><button class="play" type="button" aria-label="Play Estrella de Belén">▶</button><div class="t"><b lang="es">Estrella de Belén</b><small>#023 · Quiet start, builds to a choir</small></div><span class="len">3:00</span><a href="files/slop-023.mp3" download="Estrella de Belén.mp3" aria-label="Download Estrella de Belén">MP3</a></li>
+        <li data-src="files/slop-024.mp3" data-title="Turrón y Vino"><button class="play" type="button" aria-label="Play Turrón y Vino">▶</button><div class="t"><b lang="es">Turrón y Vino</b><small>#024 · Easygoing, round the kitchen table</small></div><span class="len">3:00</span><a href="files/slop-024.mp3" download="Turrón y Vino.mp3" aria-label="Download Turrón y Vino">MP3</a></li>
+        <li data-src="files/slop-025.mp3" data-title="Nochebuena en la Plaza"><button class="play" type="button" aria-label="Play Nochebuena en la Plaza">▶</button><div class="t"><b lang="es">Nochebuena en la Plaza</b><small>#025 · Big finale, the whole town dancing</small></div><span class="len">3:00</span><a href="files/slop-025.mp3" download="Nochebuena en la Plaza.mp3" aria-label="Download Nochebuena en la Plaza">MP3</a></li>
+      </ol>
+    </div>
+    <p class="meta">Ten songs, about three minutes each, MP3. Music, words and voices generated with <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>.</p>
   </section>
 
   <section data-music>
@@ -168,14 +211,14 @@ body.playing main{padding-bottom:180px}
   const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   let at = -1;
 
-  // Categories: "music" shows every song; a style shows only its own songs.
+  // Categories: "music" shows every song; a style or album shows only its own songs.
   const shown = (li) => !li.closest('.group').hidden && !li.closest('section').hidden;
   function show(cat) {
     if (!all('[data-show]').some((b) => b.dataset.show === cat)) cat = 'all';
     const style = !['all', 'video', 'music'].includes(cat);
     all('section[data-cat=video]').forEach((s) => { s.hidden = cat !== 'all' && cat !== 'video'; if (s.hidden) s.querySelector('video').pause(); });
-    $('section[data-music]').hidden = cat === 'video';
     all('.group').forEach((g) => { g.hidden = style && g.dataset.cat !== cat; });
+    all('section[data-music]').forEach((s) => { s.hidden = cat === 'video' || !s.querySelector('.group:not([hidden])'); });
     all('[data-show]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.show === cat));
   }
   all('[data-show]').forEach((b) => b.addEventListener('click', () => { history.replaceState(null, '', b.dataset.show === 'all' ? location.pathname : '#' + b.dataset.show); show(b.dataset.show); }));

@@ -18,7 +18,7 @@ const held = new Set();                 // invites that wait as a card because t
 const S = () => ctx.S, G = () => ctx.G;
 const cls = id => G().classes[id]?.name || id || '';
 const crest = c => `<td class="ic"><div class="itag sm has">${classCrest(c)}</div></td>`;
-const where = p => (p.zone && !['shop', 'visit', 'loft', 'dungeon', 'duel'].includes(p.zone) ? ctx.zoneName(p.zone) : p.zone ? 'Indoors' : '');
+const where = p => (p.zone && !['shop', 'visit', 'loft', 'yard', 'dungeon', 'duel'].includes(p.zone) ? ctx.zoneName(p.zone) : p.zone === 'yard' ? 'In their yard' : p.zone ? 'Indoors' : '');
 // a name you can click, with the player behind it
 const who = (p, extra = '') => `<button type="button" class="pname" data-who="${esc(p.id)}">${esc(p.name)}</button>${extra}`;
 const mineRow = p => `<b class="pname me">${esc(p.name)}</b>`;

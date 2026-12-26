@@ -12,6 +12,7 @@ Almost every game folder has a `CLAUDE.md` with its tuning spots, checks and tra
 | `gilded-cue/` | Gilded Cue, an online snooker club for up to four players. This folder is the exported browser client only. The source, LAN server and tests are kept outside this repository, and online play runs on the separate `gilded-cue-club` Vercel project. |
 | `late-stage-capitalism/` | Late Stage Capitalism, a 30-day worker survival game with nine endings. The rules and events are in `simulation.js`, the animated street is in `city.js`, and progress saves locally under `lsc-save-1`. |
 | `taiwan-simulator/` | Taiwan Simulator, a four-year island management game. Run `node --test tools/taiwan-test.mjs` for rules and balance checks, or `node tools/build-taiwan.mjs` to make a portable offline HTML file. The game saves under `taiwan-simulator.v1`. |
+| `a-kerch-too-far/` | A Kerch Too Far, a Kerch Bridge strike simulator with an invented defence. Notes: [`a-kerch-too-far/CLAUDE.md`](a-kerch-too-far/CLAUDE.md) |
 | `banhammer/` | Banhammer, a moderator detective game on a voxel server. Notes: [`banhammer/CLAUDE.md`](banhammer/CLAUDE.md) |
 | `giantfall/` | Giantfall, an incremental tree-cutting game. Notes: [`giantfall/CLAUDE.md`](giantfall/CLAUDE.md) |
 | `mostly-sword/` | Mostly Sword, a mouse-steered medieval physics arena. Notes: [`mostly-sword/CLAUDE.md`](mostly-sword/CLAUDE.md) |
