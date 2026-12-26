@@ -14,7 +14,7 @@ Asked for by Tim on 25 December 2026: cliff sides and better terrain, because th
 - **Roads** along a hillside are cut level into it (`roads` in `js/land-data.js`, worked out by `tools/gen-land.mjs`). Only the drawn height changes, so this needs no migration.
 - **Camera and clicks:** `LANDV.open` keeps the camera out of the hill and `LANDV.hit` finds the ground under the pointer.
 - **Monsters** take the long way round a cliff, or give up and walk home. They do not notice you across one (`w.cliff`).
-- **Jumping** (`js/leap.js`, asked for by Tim on 26 December 2026): a hero who jumps into a cliff goes over it. Down off any edge, however tall; up only where the step is no higher than a jump (`CLIMB`, 1.2 m), so a cliff that tapers away can be climbed at its low end. There is no falling damage and no stun, ever. Walking into an edge still stops him. He flies from where he stood to a free spot beyond the wall, so nobody ever stands inside one; where there is no such spot, or only a pen he could not walk out of, the edge holds. Only the hero does this: monsters and companions go round.
+- **Jumping** (`js/leap.js`, asked for by Tim on 26 December 2026): a hero who jumps into a cliff goes over it. Down off any edge, however tall; up only where the step is no higher than a jump (`CLIMB`, 1.2 m), so a cliff that tapers away can be climbed at its low end. There is no falling damage and no stun, ever. Walking into an edge still stops him. He flies from where he stood to a free spot beyond the wall, so nobody ever stands inside one; where there is no such spot, or only a pen he could not walk out of, the edge holds. Only the hero does this: monsters and companions go round. How it looks, for him and for everybody else, is `js/leap-view.js`: whoever crosses an edge is drawn falling or hopping, not put there.
 - **The server and jumps:** the rule at the top of `js/leap.js` is also `aotd.leap_clear`, word for word. Change both or neither. The places low enough to climb are `lows` in `js/land.js` and rows of `aotd.cliff_low`. A leap is one step of the walk the game sends, marked `[x, z, 1]`, and from the moment he sets off he is said to be where he will come down.
 - **Maps:** the local map shades the hills and draws each cliff with strokes on the side it falls to; the minimap shows the edge.
 
@@ -30,3 +30,7 @@ Changing a zone's layout (camps, nodes, roads, props) can put something inside a
 ## Releasing
 
 Game first, then the migration. The new game keeps out of the cliffs by itself; an old game against the new server would be pulled back at every cliff. Each migration moves characters and bodies that stand inside a cliff to the nearest free spot and can run twice.
+
+The jumps are the other way round: `20261226060000_aotd_cliff_leaps.sql` first, then the game. Old games never send a leap and notice nothing; a new game on the old server would be pulled back after every one (on PvP servers, the only ones that check).
+
+Checks for the jumps: `node --test tools/leap.test.mjs tools/leap-view.test.mjs`, `node tools/leap-server.test.mjs`, `node tools/land-server.test.mjs [zone ...]` (the real game jumping at the real server) and `node tools/leap-shots.mjs --out <dir>` for pictures.

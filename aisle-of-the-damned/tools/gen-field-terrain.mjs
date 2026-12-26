@@ -29,7 +29,7 @@ export const LAND_MIGRATIONS = [
 ];
 // The stretches of those cliffs a jump clears (js/land.js lows), all zones: rows of aotd.cliff_low. Once sent, a change needs a new
 // migration that deletes the changed zones' rows first (this one only adds).
-export const LOWS_MIGRATION = { file: sql('20261226060000_aotd_cliff_leaps.sql'), sent: false };
+export const LOWS_MIGRATION = { file: sql('20261226060000_aotd_cliff_leaps.sql'), sent: true };
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
