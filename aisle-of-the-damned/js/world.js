@@ -101,10 +101,10 @@ export const GATHER = {
     { id: 'frostmint', name: 'Frostmint', tier: 5 },
   ],
   wood: [ // lumberjacking: trees you fell
-    { id: 'crate_pine', name: 'Crate Pine', tier: 1 },
+    { id: 'crate_pine', name: 'Cratewood', tier: 1 },
     { id: 'mossbark', name: 'Mossbark', tier: 2 },
-    { id: 'boneash_wood', name: 'Bone-Ash Wood', tier: 3 },
-    { id: 'ember_oak', name: 'Ember Oak', tier: 4 },
+    { id: 'boneash_wood', name: 'Bonewood', tier: 3 },
+    { id: 'ember_oak', name: 'Emberwood', tier: 4 },
     { id: 'lanternwood', name: 'Lanternwood', tier: 5 },
   ],
   // farming: what grows wild. crops are dug up or picked, fruit comes off wild fruit trees
@@ -1200,14 +1200,18 @@ export function levelMod(level, playerLevel) {
 //   gather    a herb, ore or wood node, at its tier's level (TIER_LEVEL); skin a corpse; pick a mushroom;
 //   identify  a mushroom, at its tier's level
 // PvP kills pay xpForKill at the victim's level as a champion (game.js pvpXp), once per victim per PVP_XP_SECS.
-//   fish      a catch, at the water's tier (a cast takes about as long as a Trade Order, so it pays about the same);
+//   fish      a catch, at the water's tier;
 //   cook      a dish, at its tier's level (its ingredients already paid for the gathering)
+// Tim, 2026-12-26: "increase the gathering experience by like 4x": the kinds in GATHER_WORK pay GATHER_XP_MULT times
+// that, to the point; crafting and cooking do not. A farm harvest is 'gather'. The most XP the server takes in one claim
+// is net.js lootBudget and aotd.claim_loot (keep the two alike, and above what a busy gatherer earns: gather-xp.test.mjs).
 export const XP_FROM = { craft: 0.25, gather: 0.5, skin: 0.3, pick: 0.25, identify: 0.35, fish: 0.2, cook: 0.12 };
+export const GATHER_XP_MULT = 4, GATHER_WORK = ['gather', 'skin', 'pick', 'identify', 'fish'];
 export const TIER_LEVEL = t => [3, 8, 13, 18, 23][Math.max(1, Math.min(5, t || 1)) - 1];
 export const PVP_XP_SECS = 600;
 export function xpForWork(kind, level, playerLevel) {
   if (playerLevel >= MAX_LEVEL || !XP_FROM[kind]) return 0;
-  return Math.max(1, Math.round(killBase(level) * XP_FROM[kind] * levelMod(level, playerLevel) * XP_MULT));
+  return Math.max(1, Math.round(killBase(level) * XP_FROM[kind] * levelMod(level, playerLevel) * XP_MULT)) * (GATHER_WORK.includes(kind) ? GATHER_XP_MULT : 1);
 }
 export function xpForKill(monsterLevel, playerLevel, opts = {}) {
   const { rank = 'normal', groupSize = 1, dungeon = false } = opts;
@@ -1241,11 +1245,12 @@ export const goldForQuest = (level, type, repeat) => Math.round((6 + 3 * level +
 // { visit: poi } (walk to a place of ZONE_POIS) { talk: npc } (done when you get there); deliver may name the monster the
 // goods come off as a fourth word.
 export const QUESTS = [];
+// was: the title a quest had when the database was given it. Its id is made of that one and never changes.
 const Q = (zone, giver, type, level, title, obj, extra = {}) => {
-  const id = 'q_' + (extra.id || title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''));
+  const id = 'q_' + (extra.id || (extra.was || title).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''));
   const repeat = extra.daily ? 'daily' : extra.repeatable ? 'repeatable' : null;
   QUESTS.push({
-    id, title, zone, giver, type, level, objective: obj, text: extra.text || TEXTS[id] || '',
+    id, title, ...(extra.was ? { was: extra.was } : {}), zone, giver, type, level, objective: obj, text: extra.text || TEXTS[id] || '',
     repeatable: !!extra.repeatable || !!extra.daily, daily: !!extra.daily, minLevel: extra.minLevel || Math.max(1, level - 2),
     rewards: { gold: goldForQuest(level, type, repeat), goods: extra.goods || [], xpPct: repeat ? 0 : QUEST_XP_PCT[type] },
   });
@@ -1338,7 +1343,7 @@ Q('thornback_mesa', 'caravan_boss_hroth', 'collect', 10, 'Shriek-Hen Eggs', { co
 Q('dewdrop_isle', 'keeper_wisplight', 'kill', 1, 'Crabs with Opinions', { kill: ['dewdrop_crab', 8] });
 Q('dewdrop_isle', 'chandler_pip', 'collect', 2, 'Oil from the Moths', { collect: ['lantern_oil', 6, 'wick_moth'] }, { goods: [['lantern_oil', 2]] });
 Q('dewdrop_isle', 'keeper_wisplight', 'kill', 3, 'Tidepool Trouble', { kill: ['tidepool_slime', 8] });
-Q('dewdrop_isle', 'chandler_pip', 'gather', 3, 'Pine for the Pier', { gather: ['crate_pine', 6] });
+Q('dewdrop_isle', 'chandler_pip', 'gather', 3, 'Planks for the Pier', { gather: ['crate_pine', 6] }, { was: 'Pine for the Pier' });
 Q('dewdrop_isle', 'keeper_wisplight', 'kill', 4, 'Reed Imps', { kill: ['reed_imp', 8] });
 Q('dewdrop_isle', 'keeper_wisplight', 'bounty', 5, 'Captain Pinchley', { bounty: 'captain_pinchley' });
 Q('dewdrop_isle', 'chandler_pip', 'shop_order', 4, 'Candlelight Special', { shop_order: ['lantern_oil', 6] }, R);
@@ -1387,7 +1392,7 @@ Q('wilted_orchard', 'cidermaker_hesk', 'collect', 15, 'Hard Cider', { collect: [
 Q('wilted_orchard', 'cidermaker_hesk', 'kill', 16, 'Orchard Ghouls', { kill: ['orchard_ghoul', 10] });
 Q('wilted_orchard', 'cidermaker_hesk', 'kill', 15, 'Fruitbats', { kill: ['orchard_fruitbat', 10] });
 Q('wilted_orchard', 'cidermaker_hesk', 'bounty', 17, 'Old Wormwood', { bounty: 'old_wormwood' });
-Q('wilted_orchard', 'cidermaker_hesk', 'gather', 15, 'Bone-Ash Wood', { gather: ['boneash_wood', 10] }, R);
+Q('wilted_orchard', 'cidermaker_hesk', 'gather', 15, 'Bonewood', { gather: ['boneash_wood', 10] }, { ...R, was: 'Bone-Ash Wood' });
 // Rimefrost Hollows
 Q('rimefrost_hollows', 'iceman_ruddle', 'kill', 16, 'Frostlings', { kill: ['rimefrost_frostling', 10] });
 Q('rimefrost_hollows', 'iceman_ruddle', 'kill', 17, 'Rimefangs', { kill: ['rimefang_wolf', 10] });
@@ -1430,7 +1435,7 @@ Q('ashen_outlet', 'dockmaster_cinder', 'kill', 20, 'Outlet Imps', { kill: ['outl
 Q('ashen_outlet', 'dockmaster_cinder', 'collect', 21, 'Peppers from the Fire', { collect: ['dragon_pepper', 6, 'ember_drakeling'] }, { goods: [['dragon_pepper', 1]] });
 Q('ashen_outlet', 'dockmaster_cinder', 'kill', 22, 'Slagforged', { kill: ['slagforged_golem', 10] });
 Q('ashen_outlet', 'dockmaster_cinder', 'bounty', 23, 'Furnace Matron Kessa', { bounty: 'furnace_matron' });
-Q('ashen_outlet', 'dockmaster_cinder', 'gather', 21, 'Ember Oak', { gather: ['ember_oak', 10] }, R);
+Q('ashen_outlet', 'dockmaster_cinder', 'gather', 21, 'Emberwood', { gather: ['ember_oak', 10] }, { ...R, was: 'Ember Oak' });
 // The Vanishing Quarter
 Q('vanishing_quarter', 'claimkeeper_ebb', 'kill', 22, 'Shades', { kill: ['vanishing_shade', 10] });
 Q('vanishing_quarter', 'claimkeeper_ebb', 'kill', 23, 'Shrinkage', { kill: ['shrinkage_thief', 10] });

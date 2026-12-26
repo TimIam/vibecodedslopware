@@ -258,6 +258,11 @@ export function unstockSlot(shop, fixId, slotIdx) {
 export function stockCount(shop) { return shop.fixtures.reduce((n, f) => n + f.slots.filter(s => s.item).length, 0); }
 export function checkouts(shop) { return shop.fixtures.filter(f => f.type === 'fix_checkout'); }
 
+// Transient checkout effects follow confirmed payments, never saved or refreshed ledger rows.
+const charges = new WeakMap();
+export const chargeCount = shop => charges.get(shop) || 0;
+export function recordCharge(shop) { charges.set(shop, chargeCount(shop) + 1); }
+
 // Listings for visitors (other players buying from your shelves): one per stocked slot.
 export function listings(shop) {
   const out = [];
@@ -322,14 +327,14 @@ function appetite(shop) {
   return townAppetite(shop, shop.npcSpent);
 }
 function doorCell(shop) { return [shop.door, shop.d - 1]; }
-function queueSpot(shop, co, n, lane = 'till') {
+export function queueSpot(shop, co, n, lane = 'till') {
   const a = accessCell(shop, co) || doorCell(shop);
   // the line runs back toward the door, one cell per customer; the Register's own line stands beside the till's
   const side = lane === 'reg' ? (a[0] + 1 < shop.w ? 1 : -1) : 0;
   return [a[0] + 0.5 + side, a[1] + 0.5 + n];
 }
 function goTo(shop, c, cell) { c.path = findPath(shop, [c.x, c.z], cell); }
-function stepWalk(c, dt) {
+export function stepWalk(c, dt) {
   if (!c.path || !c.path.length) return true;
   const [tx, tz] = c.path[0], dx = tx - c.x, dz = tz - c.z, l = Math.hypot(dx, dz), m = WALK * dt;
   if (l <= m) { c.x = tx; c.z = tz; c.path.shift(); return !c.path.length; }
@@ -474,6 +479,7 @@ export function stepShop(shop, dt, ctx = {}) {
           shop.sales.push(sale); shop.earned += c.paid - fee; shop.feesPaid += fee; shop.npcSpent += c.paid;
           if (clerk) { clerk.served++; shop.wagesPaid += clerk.wage; shop.earned -= clerk.wage; }
           if (!it.returned) { shop.returnable.push({ item: { ...it }, price: c.paid }); if (shop.returnable.length > RETURNS.keep) shop.returnable.shift(); }
+          recordCharge(shop);
           ctx.onSale?.(sale);
           c.carrying = null; c.emote = { type: 'paid', t: 1.5 };
           leave(shop, c);

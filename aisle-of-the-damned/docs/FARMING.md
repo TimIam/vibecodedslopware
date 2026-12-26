@@ -15,10 +15,14 @@ a number or an id there on your own; tell the coordinator in your report if one 
   ore. Walk up, act: a few axe swings (about 2.5 s, cancelled by moving or being hit), the tree falls, wood goes in the bag, a stump stays
   until it regrows (60 s, as nodes do). Herbalism no longer gives wood. Characters who already know Herbalism are given
   Lumberjacking at the same skill, so nobody loses what they could gather.
-  Every ordinary tree of the scenery can be felled the same way (`js/forest.js`: oak, birch, willow, pine, apple, thorn, dead
+  Every ordinary tree of the scenery can be felled the same way (`js/forest.js`: oak, birch, willow, spruce, apple, acacia, dead
   and burnt; not mushrooms, coral, cactus or crystal). It gives the wood of the nearest lumber tree and is back after 60 s. Its
   node is `{ plain: true, tree }`, outside `zone.nodes`; `js/forest-view.js` saws the scenery's own model through. No label
   floats over it, only the prompt, and only for who knows Lumberjacking. Trees inside towns are props and stay up.
+  A tree is called what it looks like: the lumber trees are a Scots Pine, Mossy Linden, Ash Tree, Red Oak and Golden Birch
+  (`js/wild.js` LUMBER). A wood is a grade of timber any tree of the zone may give, so its name is no species: Cratewood,
+  Mossbark, Bonewood, Emberwood, Lanternwood. Ids are the old ones (`crate_pine` ...), and `was` in `js/items.js` and
+  `js/world.js` is the name the database was seeded with.
 - **Farming** (secondary, free to learn). In the wild: root and crop patches and wild fruit trees, tiered the same way.
   They give the crop, and at times its seed or sapling; picking wild herbs at times gives herb seeds.
 - **The yard** is behind the building your store is in (the studio flat's when the store is packed): out of the shop's or

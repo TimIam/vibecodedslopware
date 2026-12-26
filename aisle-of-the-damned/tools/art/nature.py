@@ -362,7 +362,7 @@ def _(m):
 
 @prop('tree_burnt')
 def _(m):
-    # what a forest fire leaves of a conifer: a black spar, its limbs burnt back to stubs, the top snapped, the heart still alight in the split
+    # what a forest fire leaves of a conifer: a black spar, its limbs burnt back to stubs, the top snapped. Cold: no tree glows (Tim)
     def paint(p, n, t, c):
         k = 0.7 + 0.25 * smooth(0, 2.6, p.z) + 0.25 * max(0, n.z); q = mix('#211d1c', '#5c5651', smooth(0.12, 0.6, n3((p.x * 6, p.y * 6, p.z * 2.2), 1.2, 3)) * 0.6 + 0.35 * max(0, n.z))
         q = mix(q, '#8a4a2a', 0.45 * smooth(3.0, 3.7, p.z))                       # raw wood where it broke
@@ -377,14 +377,6 @@ def _(m):
         w = m.path(p, o + UP * 0.12, L, n=3, wander=0.16, droop=0.5); m.tube(w, (0.058 * (1.3 - 0.5 * t), 0.022), c, seg=4, paint=paint)
         if L > 0.6:
             m.tube(m.path(w[2], o + Vector((-o.y, o.x, 0)) * rnd.choice((-1, 1)) - UP * 0.1, L * 0.4, n=2, wander=0.2), (0.022, 0.008), c, seg=3, paint=paint, cap=False)
-    d = Vector((math.cos(4.2), math.sin(4.2), 0)); s = Vector((-d.y, d.x, 0)); prev = None
-    for i in range(9):
-        t = i / 8; z = 0.14 + 1.75 * t; f = (z + 0.12) / (H + 0.12) * 7; j = min(6, int(f)); p = pts[j].lerp(pts[j + 1], f - j); r = R * (0.46 + 0.54 * (1 - f / 7)) * (1 + 0.85 * max(0, 1 - f / 7 * 5.5) ** 1.5) * 1.07
-        w = (0.03, 0.05, 0.02, 0.003, 0.028, 0.036, 0.006, 0.02, 0.002)[i]; q = p + d * r + s * 0.05 * math.sin(i * 1.7)
-        cur = (m.vert('glow_fire', q - s * w, d, '#ffffff'), m.vert('glow_fire', q + s * w, d, '#ffffff'))
-        if prev and i not in (4, 7):                                             # it smoulders in three places, not in one stripe
-            m.quad('glow_fire', prev[0], prev[1], cur[1], cur[0])
-        prev = cur
     for a, r in ((1.0, 0.7), (3.2, 0.62)):
         m.tube([(math.cos(a) * r, math.sin(a) * r, 0.03), (math.cos(a) * (r + 0.55), math.sin(a) * (r + 0.55), 0.02)], (0.06, 0.03), '#2c2624', seg=5, paint=paint)
 

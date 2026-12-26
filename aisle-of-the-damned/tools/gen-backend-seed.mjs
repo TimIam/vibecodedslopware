@@ -107,7 +107,7 @@ export async function generate() {
   // fish, dishes and pantry goods later still: the Fishing and Cooking migration, checked by tools/backend-fishing.mjs
   // Trade Orders' stock and crates came later too: 20261221160000_aotd_trade_orders.sql, checked by tools/backend-trade.mjs
   // ... and what the farming migration brought (tools/gen-farming.mjs), which also moved wood from Herbalism to Lumberjacking
-  for (const m of Object.values(I.MATERIALS).filter(x => !isFarming(x) && !['forage', 'mycology', 'fishing'].includes(x.source) && !['stock', 'trade', 'pantry'].includes(x.use))) defs.push([q(m.id), q(m.name), q('material'), m.fair, m.tier, q(m.source === 'lumberjacking' ? 'herbalism' : m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
+  for (const m of Object.values(I.MATERIALS).filter(x => !isFarming(x) && !['forage', 'mycology', 'fishing'].includes(x.source) && !['stock', 'trade', 'pantry'].includes(x.use))) defs.push([q(m.id), q(m.was || m.name), q('material'), m.fair, m.tier, q(m.source === 'lumberjacking' ? 'herbalism' : m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
   for (const [id, c] of Object.entries(I.CONSUMABLES).filter(([, x]) => !x.dish)) defs.push([q(id), q(c.name), q('consumable'), 1, 'null', q('craft'), 'null', 'null', q(c.effect), q(c.stat || null), c.base, c.per, I.STACK_MAX.consumable]);
   out.push(rows('item_defs', ['id', 'name', 'kind', 'fair', 'tier', 'source', 'use', 'reagent', 'effect', 'stat', 'potency_base', 'potency_per', 'max_qty'], defs));
   out.push(rows('recipes', ['id', 'profession', 'name', 'level', 'req_skill', 'output_kind', 'output_base', 'output_id', 'mats', 'yields', 'mat_cost'],

@@ -29,6 +29,7 @@ import { ECON, PROPERTY } from './economy.js';
 import * as Prop from './property.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
 import { MAX_FIXTURES, starterLayout, layoutShift, farmStock } from './shop.js';
+import { STAT, weaponName, isWorn } from './opening.js';
 import { CART_SLOTS, CART_CLASSES } from './cart.js';
 import { CORPSE } from './corpse.js';
 import { HOME, studioId, isStudio, atHome } from './home.js';
@@ -52,7 +53,7 @@ export const RULES = Object.freeze({
   deathReportSecs: CORPSE.reportSecs, deathDriftM: CORPSE.pvpDriftM, revictimSecs: 30, killerCooldownSecs: 3, killRange: 60,
   npcSaleSecs: 45, npcBacklogSecs: 12 * 3600, npcMaxMult: 2, vendorRate: I.VENDOR_RATE,
   pvpDropBonus: Math.round((I.PVP.dropMult - 1) * 1000) / 1000, lootWindowSecs: 600, maxDropsPerClaim: 12,
-  maxGearLevelOver: 3, maxMatsPerDrop: 4, maxGoodsPerDrop: 10,
+  maxPerDrop: 20, gatherSlack: 15,                         // claim_loot (20261226050000_aotd_keep_drops.sql)
   maxCharsPerServer: 4, maxStaff: 8, maxFixtures: MAX_FIXTURES, goldCap: 1e12,   // fixtures: shop.js MAX_FIXTURES (the SQL's place_fixture cap)
   fishCastSecs: I.FISHING.castSecs,                         // Fishing (20261221200000_aotd_fishing_cooking.sql): one catch per castSecs
   tradeSecs: I.TRADE.secs,                                  // Trade Orders (20261221160000_aotd_trade_orders.sql): one per TRADE.secs
@@ -147,7 +148,7 @@ export function lootBudget(level, secs, pvp) {
     items: Math.min(RULES.maxDropsPerClaim, Math.floor(s / 5 * (1 + (pvp ? RULES.pvpDropBonus : 0)))),
     epics: 1 + Math.floor(s / 300),
     gold: Math.floor(level * s / 2),
-    xp: Math.floor(level * s * 4),
+    xp: Math.floor(s * (level * 4 + 10)),      // as aotd.claim_loot; the 10 is for low levels, where one herb is half a level (world.js GATHER_XP_MULT)
   };
 }
 
@@ -318,6 +319,9 @@ function api(call, extra) {
     rideHorse: (c, from, to) => call('ride_horse', { p_character: c, p_from: from, p_to: to }),
     recallBegin: c => call('recall_begin', { p_character: c }),
     recallFinish: c => call('recall_finish', { p_character: c }),
+    // a healer brings a fallen player back (js/raise.js, 20261226070000_aotd_raise.sql)
+    raisePlayer: (c, target) => call('raise_player', { p_character: c, p_target: target }),
+    rise: (c, x, z) => call('rise', { p_character: c, p_x: x, p_z: z }),
     // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
     listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
     buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),
@@ -332,6 +336,7 @@ function api(call, extra) {
     claimStarterStall: c => call('claim_starter_stall', { p_character: c }),
     // every character's studio flat in their capital (js/home.js; 20261221180000_aotd_starter_home.sql): given once, safe to ask again
     claimHome: c => call('claim_home', { p_character: c }),
+    tradeOpening: c => call('trade_opening', { p_character: c }),      // js/opening.js: the plain first weapon becomes the one you are paid with
     giveNotice: (c, prop) => call('give_notice', { p_character: c, p_property: prop }),
     ...extra,
   };
@@ -753,6 +758,12 @@ export function offlineNet(storage) {
       W.seat.character_id = c.id; W.seat.at = now();
       return impl.load_character({ p_character: c.id });
     },
+    trade_opening({ p_character }) {
+      const c = mine(p_character), i = W.items[W.equip[c.id]?.main_hand];
+      if (!i || c.level > 3 || i.level !== 1 || !isWorn(i)) fail(409, 'nobody is waiting to trade');
+      i.name = weaponName(c.race, i.base); i.stats = { [STAT[c.class]]: 1 };
+      return { ok: true, item: itemJson(i) };
+    },
     load_character({ p_character }) {
       const c = mine(p_character); const h = houseOf(c.id);
       const g = Object.values(W.groups).find(g => g.members.includes(c.id));
@@ -890,7 +901,7 @@ export function offlineNet(storage) {
             const it = { type: 'gear', base: d.base, level: lvl, rarity: d.rarity, profile: d.profile, stats: d.stats || {} };
             if (d.rarity === 'masterwork' || !I.RARITY[d.rarity]) why = 'bad rarity';
             else if (['epic', 'legendary'].includes(d.rarity) && epics >= b.epics) why = 'over the epic budget for this window';
-            else if (lvl < 1 || lvl > Math.min(RULES.maxLevel, c.level + RULES.maxGearLevelOver)) why = 'item level too high';
+            else if (lvl < 1 || lvl > RULES.maxLevel) why = 'item level too high';
             else if (!NAME_RE.test(d.name || '')) why = 'bad name';
             else if (!I.BASE[d.base]) why = 'unknown base';
             else if (d.profile && !I.equippersOf(it).includes(d.profile)) why = 'profile class cannot use it';
@@ -901,14 +912,13 @@ export function offlineNet(storage) {
             }
           } else if (!why && (d.kind === 'material' || d.kind === 'goods')) {
             const id = d.id || d.def; const m = I.MATERIALS[id];
-            const qty = Math.min(Math.max(d.qty | 0 || 1, 1), d.kind === 'goods' ? RULES.maxGoodsPerDrop : RULES.maxMatsPerDrop);
+            const qty = Math.min(Math.max(d.qty | 0 || 1, 1), RULES.maxPerDrop);
             if (d.kind === 'goods' ? !GOODS[id] : !m) why = 'unknown item';
             else if (m && (['vendor', 'craft'].includes(m.source) || m.use === 'reagent')) why = 'that does not drop';
             else if (m && ['forage', 'mycology'].includes(m.source)) why = 'mushrooms are picked (pick_mushroom), not looted';
             else if (m && m.source === 'fishing') why = 'fish are caught (catch_fish), not looted';
             else if (m && m.source === 'livestock') why = 'that comes from the animals in your yard (farm_collect), not looted';
-            else if (m && (m.tier || 0) > I.tierOf(c.level) + 1) why = 'too high a tier';
-            else if (m && I.GATHERING.includes(m.source) && (skill(c.id, m.source) ?? -1) < I.gatherSkill(Math.max(1, m.tier))) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
+            else if (m && m.source !== 'skinning' && I.GATHERING.includes(m.source) && (skill(c.id, m.source) ?? -1) < Math.max(0, I.gatherSkill(Math.max(1, m.tier)) - RULES.gatherSlack)) why = `needs ${m.source} ${I.gatherSkill(Math.max(1, m.tier))}`;
             if (!why) {
               giveStack(c.id, id, qty);
               if (m && I.GATHERING.includes(m.source)) gatherUp(c.id, m.source, I.gatherSkill(Math.max(1, m.tier)));
@@ -1624,7 +1634,7 @@ export function questRows(S, W) {
     repeat: 'once', min_secs: 60 * Math.max(1, (l.steps || []).length) });
   for (const q of W.QUESTS) {
     const repeat = q.daily ? 'daily' : q.repeatable ? 'repeatable' : 'once';
-    rows.push({ id: q.id, title: q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
+    rows.push({ id: q.id, title: q.was || q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
       race: null, class: null, prereqs: q.prereqs || [], prereqs_any: [], gold: q.rewards.gold || 0,
       xp: 0, xp_pct: q.rewards.xpPct || 0,
       reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: q.type === 'visit' || q.type === 'talk' ? 10 : 60 });

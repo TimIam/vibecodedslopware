@@ -2,7 +2,11 @@
 // server decides damage, protection, death, and whether a target is in range.
 import { PLAZA_R } from './scale.js';
 
+// A ghost (js/ghost.js) is out of everybody's reach: yours by G.char.ghost, another player's by what they sent.
 export function exposed(G, player = G.hero) {
+  return open(G, player) && !player.ghost && (!!player.real || !G.char?.ghost);
+}
+function open(G, player) {
   return !!(G.mode === 'field' && G.zone && player &&
     (!G.zone.city || Math.hypot(player.x, player.z) > PLAZA_R));
 }
@@ -16,15 +20,21 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   let serial = 0, applied = 0, failures = 0, nextHint = 0, sending = false;
   let locationKey, dangerous = false, lastBeat = 0, retryAfter = 0, moving, epoch = 0;
   let lastX, lastZ, lastHero, lastDeath, lastNotice = 0;
+  // The server lets nobody out of danger on open ground until 5 s after it last heard of them there. So a ghost that wakes on
+  // open ground reports that as itself, exposed, and then says nothing for that long (it can walk 8 m meanwhile, fieldStep).
+  let hush = 0;
   const settled = new Set(), settling = new Set();
 
   // Keep the bends actually walked between heartbeats. The server sweeps
   // straight segments, so only merge steps if that whole chord is clear.
-  const start = (hero, x = hero.x, z = hero.z) => ({
+  // A leap over a cliff (js/leap.js) is one step of the walk, marked: [x, z, 1] says the way here was one. The hero is said to be
+  // where he comes down from the moment he sets off, and the mark always travels among the bends.
+  const spot = hero => (hero === G.hero && G.leap?.live ? G.leap.to : hero), bendsOf = P => P.slice(1, P.at(-1)[2] ? undefined : -1);
+  const start = (hero, x = spot(hero).x, z = spot(hero).z) => ({
     hero, zone: G.mode === 'field' ? G.zoneId : G.mode, points: [[x, z]], walked: 0,
   });
   let route = start(G.hero), retry;
-  G.fieldStep = (hero, x, z, skill) => {
+  G.fieldStep = (hero, x, z, skill, leap) => {
     if (route.hero !== hero) route = start(hero);
     const points = route.points;
     const [px, pz] = points.at(-1);
@@ -37,8 +47,8 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
       if (route.walked + distance > 7.9 || points.length >= 33) return false;
       route.walked += distance;
     }
-    if (points.length >= 2 && G.world.canStand.clearLine(...points.at(-2), x, z)) points.pop();
-    points.push([x, z]);
+    if (points.length >= 2 && !leap && !points.at(-1)[2] && G.world.canStand.clearLine(points.at(-2)[0], points.at(-2)[1], x, z)) points.pop();
+    points.push(leap ? [x, z, 1] : [x, z]);
     route.warned = exposed(G, { x, z });
     return true;
   };
@@ -60,9 +70,9 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   G.fieldRock = async (action, point) => {
     const hero = G.hero;
     while (moving) await moving;
-    if (!live() || hero !== G.hero || current || retryAfter || !ready() || hero.x !== point.x || hero.z !== point.z) return false;
+    if (!live() || hero !== G.hero || current || retryAfter || !ready() || G.leap?.live || hero.x !== point.x || hero.z !== point.z) return false;
     let accepted = false;
-    const bends = route.hero === hero ? route.points.slice(1, -1) : [];
+    const bends = route.hero === hero ? bendsOf(route.points) : [];
     route = start(hero);
     moving = net.markField(point.zone, point.x, point.z, exposed(G), action, bends)
       .then(r => { accepted = r?.ok === true; })
@@ -78,6 +88,8 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
   // Serialize position writes. On crossing a boundary queue the new location
   // immediately behind the previous request, never behind an old movement sample.
   async function heartbeat(force = false) {
+    if (G.char?.ghost && G.mode === 'field' && Date.now() < hush) return;
+    if (hush) { hush = 0; force = true; }      // time to say it is out of reach, also standing still
     if (!live() || !G.hero || G.fieldHold) return;      // fieldHold: on a stable's horse, the server has us at the other end (js/travel.js)
     const outside = exposed(G);
     if (outside && !ready()) return;
@@ -117,8 +129,8 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     // player is already walking, retain those steps for the next packet.
     const arrived = outdoor && (hero !== lastHero || landing);
     const replay = retry?.hero === hero && !landing ? retry : null;
-    const [x, z] = replay ? [replay.x, replay.z] : arrived ? route.points[0] : [hero.x, hero.z];
-    const bends = replay ? replay.bends : arrived || !outdoor ? [] : route.points.slice(1, -1);
+    const here = spot(hero), [x, z] = replay ? [replay.x, replay.z] : arrived ? route.points[0] : [here.x, here.z];
+    const bends = replay ? replay.bends : arrived || !outdoor ? [] : bendsOf(route.points);
     let move = arrived ? undefined : route.skill;
     if (!arrived && !replay) route = start(hero);
     if (zone && G.deathReport && lastDeath !== G.deathReport) move = 'respawn';
@@ -129,10 +141,11 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     lastX = x; lastZ = z;
     if (replay) move = replay.move;
     retry = null;
-    const destination = zone || (G.mode === 'loft' || G.mode === 'yard' ? 'shop' : G.mode), warned = exposed(G, { x, z });
+    const destination = zone || (G.mode === 'loft' || G.mode === 'yard' ? 'shop' : G.mode);
+    const waking = move === 'respawn' && !!G.char.ghost && G.char.ruleset === 'pvp' && open(G, { x, z }), warned = waking || exposed(G, { x, z });
     async function transmit() {
       if (door) {
-        const step = await net.markField(door.zone, ...door.points.at(-1), door.warned, door.skill, door.points.slice(1, -1));
+        const step = await net.markField(door.zone, ...door.points.at(-1).slice(0, 2), door.warned, door.skill, bendsOf(door.points));
         if (!live() || step?.ok === false) return step;
       }
       return net.markField(destination, x, z, warned, move, bends);
@@ -143,6 +156,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
         const recovering = !dangerous && outside;
         retryAfter = 0;
         dangerous = outside && result?.eligible === true;
+        if (waking && result?.ok !== false) hush = Date.now() + 5400;
         if (result?.ok === false) {
           if (landing) G.rocksReadyAt = 0;
           // Never forward combat after a failed move or apply an old reply
@@ -150,7 +164,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
           const { zone: serverZone, x: px, z: pz } = result;
           if (Number.isFinite(px) && Number.isFinite(pz)) {
             if (serverZone === (zone || G.mode)) {
-              hero.x = px; hero.z = pz;
+              G.leap?.clear(); hero.x = px; hero.z = pz;
               route = start(hero);
               if (G.moveTo) { G.moveTo.repath = 0; G.moveTo.stuck = 0; }
             }

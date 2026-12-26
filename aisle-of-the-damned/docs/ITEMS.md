@@ -162,7 +162,7 @@ which class the stats are tailored for (`craft(recipe, crafter, rng, { forClass 
 
 | Secondary | Gives | Notes |
 |---|---|---|
-| herbalism | herbs (Cellar Thyme → Frostmint), 35% chance of wood (Crate Pine → Lanternwood) | wood feeds luthier, weaponsmith, shields |
+| herbalism | herbs (Cellar Thyme → Frostmint), 35% chance of wood (Cratewood → Lanternwood) | wood feeds luthier, weaponsmith, shields |
 | mining | ore (Tin Scrap → Frostsilver Ore), 12–20% gem (Cloudy Quartz → Frost Sapphire) | gems feed jeweler, staves, wands |
 | skinning | hides (Scrappy → Frostfur), 30% Sinew String | sinew strings instruments and bows |
 | fishing | fish from any water, and junk | fish feed cooking and the fridge; see below |
@@ -265,6 +265,7 @@ Boxed Lunches (`cooking:trade:<level>`, up to level 19) are Cooking's Trade Orde
 vendor, on the 10 s clock every craft shares.
 
 XP is `W.xpForWork`: `fish` for every catch, junk included, `cook` for a dish, `craft` for a boxed-lunch order.
+A catch pays four times its base share, like all gathering (`GATHER_XP_MULT`); dishes and orders do not.
 
 ## Farming and Lumberjacking
 

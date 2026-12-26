@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { spawn, preload, heroFile, release, status as modelStatus } from './models.js';
 import { driveAnim, heavyStep } from './monanim.js';
+import * as Opening from './ui-opening.js';
 import { createGame, standingIn, TOWN, CITY, shopToWorld, worldToShop } from './game.js';
 import { standing } from './clearance.js';
 import { topOf as rockTop } from './perch.js';
@@ -29,6 +30,7 @@ import * as Craft from './crafting.js';
 import { TILE } from './dungeon.js';
 import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
+import { ghostFigure } from './ghost-view.js';
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
 import { resolvePin } from './questnav.js';
@@ -53,6 +55,7 @@ import { wayOut, wayOff, touches } from './cam-solid.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
+import { Body, flightAt, landing as kneesFor, topOf as crest, FAR as PUT, DOWN_AT } from './leap-view.js';      // over the edge of a cliff: how high everybody is drawn
 import * as Jump from './jump.js';               // the jump: its height, its moments (the game's rules for it: G.jump)
 import { under } from './pick.js';                // what is under the pointer, seen from the ground
 import { outdoorSurface } from './nav.js';
@@ -168,9 +171,10 @@ addEventListener('resize', resize); resize();
 const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
 let zone = null, zoneMode = null, zoneKey = '';
 const objs = new Map();      // entity/customer id -> Object3D
+const heroObj = () => objs.get('e' + G.hero?.id), bodyOf = o => o?.userData.body;
 const extras = new Map();    // ground loot, chests, nodes, corpses ...
 // hills and cliffs: play is flat, the picture is not (js/land-view.js, docs/TERRAIN.md)
-const LANDV = createLandView({ scene, G, roots: () => [zone, scene.getObjectByName('wild')] }); camera.userData.grounded = true; env.landUnder = LANDV.at;
+const LANDV = createLandView({ scene, G, roots: () => [zone, scene.getObjectByName('wild')] }); camera.userData.grounded = true; env.landUnder = (x, z) => { const b = bodyOf(heroObj()); return b?.air ? b.y : LANDV.at(x, z); };
 { const draw = env.render; env.render = (dt, hero, live) => { LANDV.up(hero); try { return draw.call(env, dt, hero, live); } finally { LANDV.down(); } }; }      // everything stands on its hill for the picture, whoever asks for it
 const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), landAt: LANDV.at, quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
 const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
@@ -210,7 +214,7 @@ function wornBy(e) {
 function homeRace() { const z = W.ZONE[G.zoneId], c = z?.city; return (c && W.RACES.find(r => r.city === c)?.id) || null; }
 function folkRace(key) { const home = homeRace(); return home ? Chars.npcRace(key, home) : Chars.npcRace(key, W.RACES.find(r => r.region === W.ZONE[G.zoneId]?.region)?.id, 0.4); }
 // A name sits on its owner's own head: the model's measured height (short glimmerfae, tall tusklings, hats, helmets).
-const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return surfaceOf(o, c ? c.height() + (c.lift || 0) + gap : fallback) + (o?.userData.swim ? gap * o.userData.swim.W : 0); };
+const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return (o?.userData.over || 0) + surfaceOf(o, c ? c.height() + (c.lift || 0) + gap : fallback) + (o?.userData.swim ? gap * o.userData.swim.W : 0); };
 
 function clearZone() {
   // free what this file put in the zone (models, rings, the shop room); scenery.js frees its own in env.begin()
@@ -391,13 +395,42 @@ function headroom(x, z, move, speed = 5) {
   let top = 9; for (const s of [0, 0.3, 0.6]) top = Math.min(top, Cave.ceilingAt(G.floor, x + (move?.x || 0) * speed * s, z + (move?.y || 0) * speed * s));
   return Math.max(0.3, Math.min(1, (top - 2.45) / Jump.JUMP.high));
 }
+// ---- over the edge of a cliff (js/leap-view.js). userData.body keeps how high each body is over the plain; while it is off the ground a
+// character gets userData.air (js/chars.js draws it so high over the ground beneath it) and everything else userData.over (js/land-view.js).
+/** The hero in a leap: exactly where the flight has him, on whatever frame. What the model lagged behind him when it began runs out softly. */
+function leapPlace(o) {
+  const L = G.leap, U = o.userData; if (!L?.live || !L.to) { U.leap = null; return false; }
+  let q = U.leap; if (q?.to !== L.to) q = U.leap = { to: L.to, top: crest(L), from: LANDV.at(L.x0, L.z0), ox: o.position.x - L.x0, oz: o.position.z - L.z0, stand: bodyOf(o)?.air ? 0 : U.stand || 0 };
+  if (Math.hypot(q.ox, q.oz) > PUT) q.ox = q.oz = 0;
+  const f = q.f = flightAt(L, acc), k = Math.exp(-20 * (L.t + acc)); o.position.x = f.x + q.ox * k; o.position.z = f.z + q.oz * k; return true;
+}
+const LED = /^mon_(cow|sheep)$/;
+function syncAir(o, it, dt) {
+  bodyAir(o, it, dt); const U = o.userData, w = U.cull, up = U.air ? U.air.h / (o.scale.y || 1) : 0;
+  if (w && up !== (U.airUp || 0)) { if (!U.airUp) w.c = w.c.clone(); w.c.y += up - (U.airUp || 0); U.airUp = up; }      // js/cull.js looks for him where he is drawn, not on the ground below
+}
+function bodyAir(o, it, dt) {
+  const U = o.userData, c = U.char, at = LANDV.land?.at || null, x = o.position.x, z = o.position.z, hero = it.e && it.e === G.hero; U.air = null; U.over = 0;
+  if (!at || U.ride || G.mode !== 'field') { U.body = null; return; }
+  const B = U.body ||= new Body(), was = B.air, H = U.hop, gap = B.at === at ? Math.hypot(it.x - B.x, it.z - B.z) : 0;      // (from where it was drawn last)
+  if (gap > PUT) U.put = true; else if (gap < 1) U.put = false;      // somewhere else all at once: nobody falls on the way there
+  if (hero && U.leap) B.fly(dt, at, U.leap.f, x, z, U.leap.top, U.leap.from, U.leap.stand);
+  else B.see(dt, at, x, z, { lift: c ? (U.stand || 0) + (H ? Jump.height(H.t, H.high) : 0) : 0, stand: c ? U.stand || 0 : 0, rise: H ? Jump.rising(H.t, H.high) : 0, gone: !!U.put });
+  if (!c) { if (B.air) U.over = B.over; return; }
+  if (B.air) {
+    U.air = { h: B.over, vy: B.vy, rim: !!LANDV.land.edgeNear(x, z, 0.5) };
+    if (!U.hop && !was && Math.abs(B.from - B.g) > 0.35) U.hop = U.tumble = { n: (herdN = herdN % 999 + 1), t: Jump.JUMP.coil, high: 1 };      // he walked off it, or was carried
+    if (U.hop) U.hop.t = Math.max(Jump.JUMP.coil + 1e-3, Math.min(U.hop.t, Jump.DOWN - 1e-3));                  // his legs stay stretched until there is something under them
+  } else if (U.hop && (was || U.leap)) { U.hop.t = Math.max(U.hop.t, Jump.DOWN); if (was) U.hop.high = kneesFor(B.hit); }
+}
 function syncJump(o, it, dt) {
   const U = o.userData, e = it.e, c = U.char; if (!c) return;
   if (e && e === G.hero) {
-    U.stand = G.perch.lift(G.hop);
-    if (!G.hop.live) { U.hop = null; return; }
+    U.stand = G.leap?.live ? 0 : G.perch.lift(G.hop);      // (in a leap it is the flight that says how high)
+    if (!G.hop.live) { const T = U.tumble; if (T && (T.t += dt) >= Jump.END) U.tumble = null; U.hop = U.tumble || null; } else {
+    U.tumble = null;
     if (U.hop?.n !== G.hop.n) { G.hop.high = headroom(e.x, e.z, e.moving ? e.move : null); U.hop = { n: G.hop.n, t: 0, high: G.hop.high }; }
-    U.hop.t = G.hop.t + acc;                    // (between two steps of the game too)
+    U.hop.t = G.hop.air ? Math.min(G.hop.t + acc, Jump.DOWN - 1e-4) : G.hop.t + acc; }      // (between two steps of the game too; it is the game that says he is down)
   } else {
     const id = it.o ? it.o.id : e?.kind === 'rival' ? e.peerId : e?.kind === 'ally' ? e.partyId : null; if (id == null) return;
     const told = Net.jumpOf(id), H = U.hop;
@@ -415,8 +448,9 @@ function syncJump(o, it, dt) {
     U.stand = air ? Math.max(U.stand || 0, want - Jump.height(U.hop.t, U.hop.high)) : (U.stand || 0) + (want - (U.stand || 0)) * Math.min(1, dt * 12);
     if (U.stand < 0.01) U.stand = 0;
   }
+  syncAir(o, it, dt);
   // down again: a little dust
-  const up = !!U.hop && Jump.inAir(U.hop.t); if (U.inAir && !up && U.hop && !(e?.stealthed) && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 30) FX.landed(it.x, it.z, (G.zone?.ponds || []).some(p => Math.hypot(it.x - p.x, it.z - p.z) < p.r * 0.9) && G.mode === 'field'); U.inAir = up;
+  const up = !!U.hop && Jump.inAir(U.hop.t); if (U.inAir && !up && U.hop && !(e?.stealthed) && Math.hypot(it.x - G.hero.x, it.z - G.hero.z) < 30) FX.landed(it.x, it.z, (G.zone?.ponds || []).some(p => Math.hypot(it.x - p.x, it.z - p.z) < p.r * 0.9) && G.mode === 'field', Math.min(1.8, Math.max(1, (bodyOf(o)?.hit || 0) / DOWN_AT))); U.inAir = up;
 }
 const arrowShape = new THREE.Shape();
 arrowShape.moveTo(0, -2.15);
@@ -448,11 +482,14 @@ function syncEntities(dt) {
   for (const it of list) {
     seen.add(it.key);
     let o = objs.get(it.key);
+    const spirit = !!it.o?.ghost || it.e === h && !!h?.ghost;      // a ghost (js/ghost.js) is another figure altogether (js/ghost-view.js)
+    if (o && !!o.userData.spirit !== spirit) { release(o); scene.remove(o); objs.delete(it.key); o = null; }
     if (!o && CROSSV.later(it.x, it.z)) continue;
-    if (!o) { o = spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
+    if (!o) { o = spirit ? ghostFigure() : spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); o.userData.spirit = spirit; scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
     if (it.e && it.e === h) [it.face, o.userData.strafe] = bearing(h, o);
     else if (it.o?.real || it.e?.kind === 'rival' || (it.e?.kind === 'ally' && it.e.puppet)) o.userData.strafe = (o.userData.track ||= new Track()).see(dt, it.x, it.z, it.face);
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
+    else if (it.e && it.e === h && leapPlace(o)) o.rotation.y += wrapAngle(it.face - o.rotation.y) * Math.min(1, dt * 12);
     else if (!heavyStep(o, it, dt)) {
       o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
       o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
@@ -464,7 +501,7 @@ function syncEntities(dt) {
     o.userData.guard = onGuard(e); o.userData.eyes = e === G.hero && RIG.mode === 'first';      // through its own eyes a raised shield is in the way
     o.userData.ent = e || null;   // chars.js reads the fighter (swing, casting, hp, dead) to pose heroes and townsfolk
     if (e && e === G.hero) {
-      o.userData.look = G.char.equip;
+      o.userData.look = G.opening.armed() ? G.char.equip : { ...G.char.equip, main_hand: null, off_hand: null };
       o.userData.legendBag = G.hasLegendary('leg_bag_holding_on');
     }
     else if (it.o) { o.userData.look = it.o.look || null; o.userData.chopping = it.o.chopping || null; }      // another player: the look they sent (none from an old client = the class kit)
@@ -481,7 +518,7 @@ function syncEntities(dt) {
       else if (clips) driveAnim(o, e, it.x, it.z, dt);
       else if (e.boss) o.userData.play?.(e.dead ? 'death' : e.swing > 0 ? 'swipe' : 'walk');
     }
-    syncJump(o, it, dt);
+    if (o.userData.char) syncJump(o, it, dt); else syncAir(o, it, dt);
     o.userData.update?.(dt);
   }
   for (const [k, o] of objs) if (!seen.has(k)) { release(o); scene.remove(o); objs.delete(k); }   // release: its bone texture and blob (models.js)
@@ -505,7 +542,7 @@ function syncEntities(dt) {
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
-  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
+  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, b.ghost || G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
   for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05, c.z); return m; });
   // burning ground (G.world.hazards) is drawn by js/vfx.js: scorch, a pulsing edge at the damage radius, flames
   if (G.enc) {
@@ -527,7 +564,7 @@ function syncEntities(dt) {
   if (shop) { const sig = fixtureSig(shop); if (sig !== fixSig) { fixSig = sig; buildFixtures(shop); } ShopView.update(dt, { shop, objs, visiting: G.mode === 'visit', register: G.mode === 'shop' && G.hasLegendary('leg_register_first_sale') }); }
   if (G.mode === 'yard') YardView.yardTick(dt, { classic: !inPlace(), night: env.S?.dayNight ?? 0, hero: G.hero });
   if (syncEntities.zone !== zone) { syncEntities.zone = zone; syncEntities.hl = zone?.getObjectByName('herolight'); }      // (looked for once: it walks the whole zone)
-  const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
+  const hl = syncEntities.hl; if (hl && G.hero) { const low = RIG.mode !== 'classic', b = low ? 1.5 : 0; hl.position.set(G.hero.x + Math.sin(RIG.yaw) * b, low ? 4.4 : 3, G.hero.z + Math.cos(RIG.yaw) * b); const B = bodyOf(heroObj()); if (B?.air) hl.position.y += B.y - LANDV.at(hl.position.x, hl.position.z); }      // from behind the hero it hangs higher and toward the camera, or it burns out the top of the hat
 }
 // Boss fights are framed: the camera stays on you and zooms out (down to
 // FRAME.minZoom) until everything that matters is on screen. The Two Rocks: Grubb, both rocks (and Other Rock's
@@ -566,12 +603,16 @@ function fightFrame() {
 // From first person the camera steps out behind the hero for what it cannot show through its eyes: a rod and its line, a
 // meal, the trolley, and its own death. Then it goes back in.
 let stepOut = false;
-const outside = h => G.fishing || h.chopping || G.eating || G.riding?.() || !h.alive;
+const outside = h => G.fishing || h.chopping || G.eating || G.riding?.() || h.ghost || !h.alive;
 let camFrame = null, camUp = 0;
 // from above the camera stays level; behind him it goes along a third of the way, softly; through his eyes it lifts and
 // dips with him as far as the head bob setting lets it. Somebody who asks for less motion gets none of it.
 function camLift(dt, ho, snap) {
   const hop = ho?.userData.hop, still = calmMq?.matches || !hop, first = inEyes();
+  const B = bodyOf(ho); if (B?.air) {      // over an edge: the camera's ground (B.level) falls with him, and this is only what he rises above it
+    const up = B.y - B.level - B.s, to = B.s + (calmMq?.matches ? 0 : first ? (0.72 * up - (hop ? 0.55 * Jump.sink(hop.t, 0.4, 0, hop.high) : 0)) * Math.min(1, RIG.bob) : 0.36 * up);
+    return camUp = snap ? to : camUp + (to - camUp) * (1 - Math.exp(-dt * (first ? 30 : 9)));
+  }
   const want = (ho?.userData.stand || 0) + (still ? 0 : first ? Jump.eyeSway(hop.t, hop.high) * Math.min(1, RIG.bob) : 0.36 * Jump.height(hop.t, hop.high));
   camUp = snap || first && hop ? want : camUp + (want - camUp) * (1 - Math.exp(-dt * 9)); return Math.abs(camUp) < 1e-4 ? camUp = 0 : camUp;
 }
@@ -592,7 +633,8 @@ function camFollow(dt, snap) {
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
   autoTurn(dt);
-  RIG.follow(dt, { hero: from, eye: SWIMV.eye(ho, inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), inEyes()), travel: step, land: LANDV.at(from.x, from.z), y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
+  const B = bodyOf(ho), air = !!B?.air;
+  RIG.follow(dt, { hero: from, eye: SWIMV.eye(ho, inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), inEyes()), travel: step, land: B && (air || !snap) ? B.level - B.s : LANDV.at(from.x, from.z), fall: air ? (RIG.lens === 'classic' ? 16 : 36) : 0, vy: air ? B.vy : 0, floor: B?.g || 0, y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
   FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
@@ -614,6 +656,8 @@ function bearing(h, o) {
   const off = wrapAngle(way - f); if (!G.riding?.()) return [f, off];
   const [turn, rear] = legsFor(off, o?.userData.char?.stf.rear); return [f + turn, rear ? Math.PI : 0];      // the trolley goes where he goes: he turns with it, and pulls it when he backs off
 }
+/** What to add to a height over the ground at (x, z) for something that hangs on o's body: at an edge the two may stand on different ground. */
+const hang = (o, x, z) => (bodyOf(o) ? bodyOf(o).g - LANDV.at(x, z) : 0);
 function toScreen(x, y, z) {
   tmp.set(x, y + LANDV.at(x, z), z).project(camera);
   if (tmp.z >= 1 && inPlace()) return [-1e5, -1e5, false];      // behind the camera: a lens would show it mirrored
@@ -644,10 +688,11 @@ function syncLabels() {
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
-    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
+    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
+  Opening.frame(label);
   if (shop) for (const c of shop.customers) if (c.emote) { const [x, z] = shopToWorld(c.x, c.z); label('m' + c.id, UI.emoteIcon(c.emote.type) || EMO[c.emote.type] || '', x, topOf(objs.get('c' + c.id), 2.4, 0.5), z, 'emote'); }
   if (G.mode === 'town' || G.mode === 'field' || G.mode === 'dungeon' || G.visit?.merchant) {
     const by = G.mode === 'dungeon' && G.nearest()?.id;
@@ -671,7 +716,7 @@ function syncLabels() {
     }
   }
   for (const o of G.others) if (visiblePeer(o)) {
-    const pal = SOC.inGroup(o.id), foe = !pal && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3);
+    const pal = SOC.inGroup(o.id), foe = !pal && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
     label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z);
     const words = o.real && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
@@ -679,7 +724,7 @@ function syncLabels() {
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
   for (const b of JOBSV.bubbles()) label('dq' + b.id, esc(b.text), b.x, b.y, b.z, 'bubble');
   for (const b of FOLKV.barks()) label('tf' + b.id, esc(b.text), b.x, topOf(b.obj, 2.4, 0.9), b.z, 'bubble');   // townsfolk chatter, a guard's word
-  const said = UI.Chat.saying(); if (said && G.hero) label('tsay', esc(said), G.hero.x, topOf(objs.get('e' + G.hero.id), 3.1, 1.1), G.hero.z, 'bubble');
+  const said = UI.Chat.saying(); if (said && G.hero) label('tsay', esc(said), G.hero.x, topOf(heroObj(), 3.1, 1.1) + hang(heroObj(), G.hero.x, G.hero.z), G.hero.z, 'bubble');
   for (const [k, d] of labels) if (!d._seen) { d.remove(); labels.delete(k); }
   UI.Plates.layout(labels, { hero: G.hero, target: G.target });   // stack, fade and thin out nameplates (js/ui-plates.js)
 }
@@ -741,7 +786,7 @@ async function join(opts) {
     if (window.AOTD_SUPABASE && !URLP.has('offline') && Net.netMode() !== 'online') {
       throw new Error('The server is unavailable. Reload to retry or open ?offline for local play.');
     }
-    await G.start(o);
+    await G.start({ ...o, opening: Opening.wanted() });
     fieldSession?.stop();
     fieldSession = Net.isOnline() && G.char.ruleset === 'pvp'
       ? connectField(G, Net, initPvP, {
@@ -793,6 +838,7 @@ function fieldWarning(danger, zone) {
   const inTown = G.mode === 'town' || !exposed(G);
   warning.innerHTML = danger
     ? '<b>⚔ Open PvP</b><span>Anyone can attack. Unlocked items drop on death.</span>'
+    : G.char?.ghost ? '<b>You are a ghost</b><span>Nobody can attack you. Run back to your body.</span>'
     : inTown ? '<b>Safe town</b><span>Outside town, anyone can attack you.</span>' : '<b>Entering PvP territory</b>';
   for (const animation of warning.getAnimations()) animation.currentTime = 0;
   if (danger) G.say(`Open PvP. Right-click a player within ${G.pvp.range} m to attack. Death drops unlocked items.`, 'warn');
@@ -830,7 +876,7 @@ function abilityLines(a) {
     { row: ['Cost', `${a.cost || 0} ${G.hero?.resName || ''}`.trim()] }, { row: ['Cooldown', `${a.cooldown || 0}s`] }, { row: ['Learned at', `level ${a.unlock}`], cls: 'dim' }].filter(Boolean);
 }
 function paintSkill(s, a, i) {
-  s.innerHTML = `<span class="k">${esc(UI.Keys.label('skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`;
+  s.innerHTML = `<span class="k">${esc(UI.Keys.label(a.key || 'skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`;
   s.dataset.skill = a.name;
   if (s.dataset.kind) s.classList.remove(s.dataset.kind);
   s.classList.add(s.dataset.kind = 'kind-' + abilityKind(a));
@@ -866,7 +912,15 @@ function zoneTitle() {
   if (G.mode === 'duel') return 'Duel arena (PvP rules)';
   return '';
 }
+let askedRaise = null;
+function askRaise() {      // a healer's offer (js/raise.js)
+  const o = G.raiseOffer; if (o === askedRaise || o && !$('#confirm').classList.contains('hidden')) return;
+  if (!o && askedRaise && $('#confirm-title').textContent === 'Come back to life?') $('#confirm-no').click();      // it has run out
+  askedRaise = o; if (!o) return;
+  confirmBox('Come back to life?', `${o.from} is bringing you back. You get up where they are, with some of your health.`, () => { $('#death').classList.add('hidden'); G.acceptRaise(); }, 'Come back');
+}
 function renderHud(force) {
+  askRaise();
   showOpponents();
   if (!G.hero || !G.char) return;
   const h = G.hero, c = G.char, w = G.world;
@@ -957,7 +1011,7 @@ function renderHud(force) {
   if (!pin) delete c.flags.questPin;
   const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
-  const trB = bod ? `<div class="t body">Your body (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
+  const trB = bod ? `<div class="t body">${c.ghost ? 'You are a ghost: run to your body' : 'Your body'}${bod.items.length ? ` (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})` : ''}</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
   UIJobs.tick();
   const trEl = $('#tracker'), trH = trB + UIJobs.tracker() + tr; if (trEl._h !== trH) { trEl.innerHTML = trH; trEl._h = trH; }
   // prompt
@@ -982,6 +1036,7 @@ function renderHud(force) {
   drawCompass();
   if (G.deathReport && ($('#death').classList.contains('hidden') || $('#death')._sig !== deathSig(G.deathReport))) showDeath(G.deathReport);   // again when the server's body comes back
   if (G.popup && UI.Cards.story(G.popup)) { G.popup = UI.Cards.reading(); if (!G.popup) $('#popup').classList.add('hidden'); }   // in a fight a story page waits as a card (js/ui-cards.js)
+  if (G.popup?.fly) { delete G.popup.fly; UI.Intro.play({ G }); }      // first time outside, after the first sale (js/opening.js)
   if (G.popup && !G.pvp?.active && $('#popup').classList.contains('hidden') && !UI.Intro.active()) showPopup(G.popup);
 }
 // A body to run back to (js/corpse-run.js): the character as it was when it fell (b.look: class, race, gear) lying on a ring,
@@ -1719,6 +1774,7 @@ function renderFixture() {
   if (!f) { $('#panel-fixture').classList.add('hidden'); return; }
   const def = D.FIXTURES[f.type];
   $('#fixname').textContent = def.name;
+  if (def.slots) G.opening.saw('shelf');
   const box = $('#fixture'); box.innerHTML = `<p class="hint">Holds ${esc(def.accepts.join(', ') || 'nothing')}.${Net.isOnline() ? ' Set a price for the whole stack.' : ''}</p>`;
   if (!def.slots) { box.innerHTML = '<p>Stand at the till to ring customers up yourself, or hire a cashier.</p>'; }
   const grid = el('div', 'fslots'); box.appendChild(grid);
@@ -1974,12 +2030,14 @@ function showDeath(r) {
 function deathBody(r) {
   const loot = list => list.map(i => `<span class="r-${i.rarity}">${esc(i.name)}${(i.qty || 1) > 1 ? ' x' + i.qty : ''}</span>`).join(', ');
   const kept = `<p>You kept ${r.kept} protected stack${r.kept === 1 ? '' : 's'} and everything you wear.</p>`;
+  const run = r.ghost ? `<p><b>You are a ghost.</b> Run back to your body${r.dist != null ? `, ${r.dist} m from here` : ` in ${esc(r.zoneName)}`}, and press ${esc(UI.Keys.label('interact'))} by it to come back to life. Monsters cannot see you on the way.</p>` : '';
+  if (r.ghost && !r.body) return `${run}<p>Your bag held nothing outside its protected slots, so nothing was dropped.</p>${kept}`;
   if (!r.body) return `<p>Your bag held nothing outside its protected slots, so there is nothing to go back for.</p>${kept}`;
   const where = r.dist != null ? `${r.dist} m from here, in ${esc(r.zoneName)}` : `in ${esc(r.zoneName)}`;
   const mins = Math.round(r.secs / 60);
   const rule = r.pvp ? `<p class="warn"><b>PvP:</b> anyone can loot it, you included. Whoever gets there first takes it. In ${mins} minutes it rots away with whatever is still in it.</p>`
     : `<p><b>PvE:</b> only you can recover it. It waits ${mins} minutes; after that the Counting House in Brindlemarket keeps it in its Lost and Found.</p>`;
-  return `<p>Your body lies ${where}, holding ${r.lost.length} stack${r.lost.length > 1 ? 's' : ''}:</p><p>${loot(r.lost)}</p>${rule}${kept}<p class="dim">Follow the <b style="color:#c8e8ff">body</b> arrow on the minimap; the map marks the zone. Press ${esc(UI.Keys.label('interact'))} by it to recover it.</p>`;
+  return `${run}<p>${r.ghost ? 'It holds' : `Your body lies ${where}, holding`} ${r.lost.length} stack${r.lost.length > 1 ? 's' : ''}:</p><p>${loot(r.lost)}</p>${rule}${kept}<p class="dim">Follow the <b style="color:#1f6d94">body</b> arrow on the minimap; the map marks the zone. ${r.ghost ? '' : `Press ${esc(UI.Keys.label('interact'))} by it to recover it.`}</p>`;
 }
 $('#death-ok').onclick = () => { $('#death').classList.add('hidden'); G.deathReport = null; };
 function showPopup(p) { $('#popup').classList.remove('hidden'); $('#popup-title').textContent = p.title; $('#popup-body').textContent = p.text; }
@@ -2226,7 +2284,7 @@ addEventListener('keydown', ev => {
     return;
   }
   if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
-  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } G.cast(+act.slice(5) - 1); }
+  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } const at = G.abilityList().findIndex(a => a.key === act); G.cast(at >= 0 ? at : +act.slice(5) - 1); }
   else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
@@ -2295,6 +2353,7 @@ function render(dt, live = false) {
   SWIMV.sync(dt, G.world?.ents, G.others, id => objs.get('o' + id));
   FISHV.sync(G.hero && objs.get('e' + G.hero.id), dt);      // after the poses, before the picture
   STOCKV.sync(dt);
+  if (G.herd?.led || G.herd?.peers?.size) for (const o of scene.children) if (LED.test(o.userData.model) && !o.userData.ent) syncAir(o, o.position, dt);      // a cow on somebody's lead goes over the edge with him
   JOBSV.sync(dt);
   FARMV.sync(zone, dt);
   const shk = UI.Prefs.get('shake');
@@ -2318,6 +2377,7 @@ buildTitle();
 UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm: confirmBox, openPanel, showSettings: t => UI.Settings.show(t), loading: (t, s) => UI.Loading.show(t, s),
   stopField: () => fieldSession?.stop(),
   setRuleset: r => { const i = document.querySelector(`input[name=ruleset][value=${r}]`); if (i && !i.checked) { i.checked = true; i.dispatchEvent(new Event('change')); } } });
+Opening.init({ G, UI, tile: slotHtml, shopToWorld, clear: () => closePanels() });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
 Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
@@ -2373,6 +2433,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
     const pts = [{ name: 'you', x: G.hero.x, z: G.hero.z, y: 1 }, ...(f?.pts || [])].map(p => { const [sx, sy] = toScreen(p.x, p.y, p.z); return { name: p.name, sx: Math.round(sx), sy: Math.round(sy), on: sx >= 0 && sx <= innerWidth && sy >= 0 && sy <= innerHeight }; });
     return { kind: f?.kind || null, boss: f?.boss || null, fightZoom: +RIG.fightZoom.toFixed(3), zoom: RIG.zoom, view: +(VIEW / RIG.effective).toFixed(2), points: pts, allOn: pts.every(p => p.on) };
   },
+  frame(dt) { acc += dt; while (acc >= DT) { G.step(DT); acc -= DT; } render(dt, true); },      // one frame as the loop makes it, of any length: nothing snaps (tools/leap-shots.mjs)
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
   auto: AUTO, follow: FOLLOW, crossing: CROSSV, forward: FORWARD, arrow: () => QA.target,
@@ -2421,7 +2482,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
   groundAt, eye: () => camera.position, landAt: LANDV.at,      // hills (tools/land-check.mjs)
-  project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, whatIsAt, useBodies, session: v => (fieldSession = v), groundAt, walled, scene, cam: camera, renderer,
+  project: (x, y, z) => toScreen(x, y, z), heroObj, objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, whatIsAt, useBodies, session: v => (fieldSession = v), groundAt, walled, scene, cam: camera, renderer,
   dress(rarity = 'rare', level = G.char.level, slots) {
     for (const s of slots || I.slotsForClass(G.char.cls)) {
       const cg = I.CLASS_GEAR[G.char.cls], base = cg[s] ? cg[s][0] : I.ARMOR_SLOTS.includes(s) ? `${cg.armor}_${s}` : s.replace(/_\d$/, '');

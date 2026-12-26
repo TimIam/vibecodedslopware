@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Felling a tree, digging up a wild crop and picking a wild fruit tree in the real client, with the E key, headless; and
 // what the wild nodes cost to draw. Serves the repo root itself and drives the game through window.__ad (tools/smoke.mjs).
-//   node aisle-of-the-damned/tools/wild-shots.mjs --scene fell|pick|night|third|zones|above|perf|tour|forest [--shots <dir>] [--js <another js folder>]
+//   node aisle-of-the-damned/tools/wild-shots.mjs --scene fell|pick|night|third|zones|above|perf|tour|forest [--shots <dir>] [--js <another js folder>] [--gpu]
 // One scene a run, small, and never longer than three minutes (--stop <seconds>).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -33,7 +33,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?seed=4242&frozen&notutorial&offline&gfx=${opt('gfx', 'soft')}`;
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(opt('gpu', false) ? [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--mute-audio'] });
 const errors = [], scene = opt('scene', 'fell'); setTimeout(() => { console.log('stopped: out of time', errors.slice(0, 6).join('\n')); browser.close().finally(() => process.exit(2)); }, 1000 * opt('stop', 180));
 let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (more ? '  ' + more : '')); };
@@ -55,7 +55,7 @@ try {
   // stand by the nth node of a kind that has a neighbour (its stand)
   const by = (kind, tier = 0, nth = 0) => ev(([kind, tier, nth]) => { const A = window.__ad, G = A.G, n = G.zone.nodes.filter(x => x.kind === kind && G.nodeReady(x) && (!tier || x.tier === tier)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[nth]; for (const e of G.world.ents) if (e.kind === 'monster') e.despawn = true; A.teleport({ x: n.x + 1.3, z: n.z + 0.9 }); G.hero.face = Math.atan2(-1.3, -0.9); A.step(100); A.render(); return { id: n.id, mat: n.mat, name: n.name, near: G.nearest()?.id }; }, [kind, tier, nth]);
   // the rules run in full, and the picture catches up in a few frames
-  const step = ms => ev(ms => { const A = window.__ad; for (const e of A.G.world.ents) if (e.kind === 'monster') e.despawn = true; for (let t = 0; t < ms - 60; t += 1000 / 60) { A.G.step(1 / 60); A.wild?.sync(1 / 60, 48); } for (let k = 0; k < 4; k++) A.step(17); }, ms);
+  const step = ms => ev(ms => { const A = window.__ad, clear = () => { for (const e of A.G.world.ents) if (e.kind === 'monster') e.despawn = true; }; for (let t = 0; t < ms - 60; t += 1000 / 60) { clear(); A.G.step(1 / 60); A.wild?.sync(1 / 60, 48); } for (let k = 0; k < 4; k++) { clear(); A.step(17); } }, ms);
   const clock = c => ev(c => { window.__ad.env.S.clock = c; }, c);
   if (scene === 'tour') {      // --spots zone/material[/how],...   how: cut (a tree half way through, then as it falls), third, or the nth one
     await ev(() => { const P = window.__ad.G; for (const k of ['farming', 'lumberjacking']) { P.learnSecondary(k); P.char.prof.secondary[k] = 300; } });
@@ -69,24 +69,27 @@ try {
       await ev(() => window.__ad.G.gather(window.spot)); await step(1150); check(mat + ' under the axe', await ev(() => window.__ad.G.hero.chopping?.swing >= 1)); await shot('20-' + mat + '-cut');
       await step(1500); check(mat + ' felled', await ev(m => (window.__ad.G.counts()[m] || 0) > 0, mat)); await step(650); await shot('20-' + mat + '-falls');
     }
-  } else if (scene === 'forest') {      // --spots zone/model,...   an ordinary tree of the scenery: chopped, fallen, a stump, grown again
+  } else if (scene === 'forest') {      // --spots zone/model[/slope|raised],...   an ordinary tree of the scenery (or, for model, a wood id: a lumber tree): chopped, fallen, a stump, grown again
     await ev(() => { const P = window.__ad.G; for (const k of ['farming', 'lumberjacking']) { P.learnSecondary(k); P.char.prof.secondary[k] = 300; } });
-    let last = ''; const state = () => ev(() => { const A = window.__ad, w = A.wild.live.get(window.node), t = window.node.tree; return { copy: !!w?.hold.visible, down: !!t.down, stump: !!w?.stump.visible, tree: !!w?.o.visible, live: [...A.wild.live.keys()].filter(n => n.plain).length }; });
+    let last = ''; const state = () => ev(() => { const A = window.__ad, w = A.wild.live.get(window.node), t = window.node.tree; return { copy: !t || !!w?.hold.visible, down: !t || !!t.down, stump: !!w?.stump?.visible, tree: !!w?.o.visible, live: [...A.wild.live.keys()].filter(n => n.plain).length }; });
     const close = async name => { await page.screenshot({ path: path.join(shots, '30-' + name + '.png'), clip: { x: 340, y: 60, width: 600, height: 420 } }); };
     for (const spot of String(opt('spots', 'furrowfield/tree_oak')).split(',')) {
-      const [zone, model] = spot.split('/'); if (zone !== last) { await go(zone); await clock(+opt('clock', 0.4)); last = zone; }
-      const it = await ev(model => {
+      const [zone, model, where = ''] = spot.split('/'), pic = model + (where && '-' + where); if (zone !== last) { await go(zone); await clock(+opt('clock', 0.4)); last = zone; }
+      const it = await ev(([model, where]) => {
         const A = window.__ad, G = A.G, F = G.forest(), h = G.hero, far = n => G.zone.nodes.every(o => Math.hypot(o.x - n.x, o.z - n.z) > 6);
-        const n = F.near(0, 0, 900).filter(n => n.tree.name === model && far(n) && F.near(n.x, n.z, 5).length === 1 && G.world.canStand(n.x + 1.1, n.z - 1.1)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[2]; if (!n) return null;
-        window.node = n; A.camMode('classic'); A.teleport({ x: n.x + 1.1, z: n.z - 1.1 }); h.face = Math.atan2(n.x - h.x, n.z - h.z); A.step(60); A.render(); return { name: n.name, mat: n.mat, all: F.count };
-      }, model);
+        const L = G.zone.land, lies = n => { if (!where) return true; const h = L.at(n.x, n.z), t = Math.hypot(...L.tilt(n.x, n.z)); return !L.edgeNear(n.x, n.z, 9) && (where === 'slope' ? t > 0.25 : h > 2 && t < 0.1); };
+        const n = (/^tree_/.test(model) ? F.near(0, 0, 900) : G.zone.nodes.filter(n => n.kind === 'tree' && n.mat === model)).filter(n => lies(n) && (!n.plain ? F.near(n.x, n.z, 5).length === 0 : n.tree.name === model && far(n) && F.near(n.x, n.z, 5).length === 1) && G.world.canStand(n.x + 1.1, n.z - 1.1)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[2]; if (!n) return null;
+        window.node = n; Object.defineProperty(h.stats, 'dmgTaken', { get: () => 0, set() {}, configurable: true });      // a monster that comes back mid-swing must not stop the axe
+        A.camMode('classic'); A.teleport({ x: n.x + 1.1, z: n.z - 1.1 }); h.face = Math.atan2(n.x - h.x, n.z - h.z); A.step(60); A.render(); return { name: n.name, mat: n.mat, all: F.count };
+      }, [model, where]);
       if (!it) { check(model + ' found', false); continue; }
       await page.waitForTimeout(1500); await step(100); const near = await ev(() => window.__ad.G.nearest()?.label); check(model + ' is what E is for', /lumberjacking/.test(near) && near.startsWith(it.name), near + ', ' + it.all + ' ordinary trees in the zone');
-      await shot('30-' + model + '-stands'); const had = await ev(m => window.__ad.G.counts()[m] || 0, it.mat); await page.keyboard.press('e'); await step(1150);
-      let v = await state(); check('the copy stands in for it', v.copy && v.down && v.tree && !v.stump, JSON.stringify(v)); await shot('30-' + model + '-cut');
-      await step(1500); check('its wood is in the bag', await ev(([m, had]) => (window.__ad.G.counts()[m] || 0) > had, [it.mat, had]), it.mat); await step(250); await close(model + '-falls'); await step(650); await close(model + '-down'); await step(3000);
-      v = await state(); check('a stump is left', v.stump && !v.tree && v.down, JSON.stringify(v)); await close(model + '-stump');
-      await ev(() => { window.__ad.G.time += 60; }); await step(200); v = await state(); check('it grows back into the wood', !v.down && !v.copy, JSON.stringify(v)); await shot('30-' + model + '-back');
+      await shot('30-' + pic + '-stands'); const had = await ev(m => window.__ad.G.counts()[m] || 0, it.mat); await page.keyboard.press('e'); await step(1150);
+      let v = await state(); check('the copy stands in for it', v.copy && v.down && v.tree && !v.stump, JSON.stringify(v)); await shot('30-' + pic + '-cut');
+      const off = await ev(() => { const A = window.__ad, n = window.node, w = A.wild.live.get(n); let y = null; A.scene.onAfterRender = () => { y = w.out.matrixWorld.elements[13]; }; A.render(); A.scene.onAfterRender = () => {}; return y == null ? null : y - A.landAt(n.x, n.z) - A.env.heightAt(n.x, n.z); }); check('it stands on the ground', off != null && Math.abs(off) < 0.05, off?.toFixed(3) + ' m off');
+      await step(1500); check('its wood is in the bag', await ev(([m, had]) => (window.__ad.G.counts()[m] || 0) > had, [it.mat, had]), it.mat + ': ' + await ev(() => window.__ad.G.log.slice(-2).map(l => l.msg).join(' | '))); await step(250); await close(pic + '-falls'); await step(650); await close(pic + '-down'); await step(3000); if (opt('gpu', false)) await ev(() => { for (let k = 0; k < 270; k++) window.__ad.step(17); });      // the leaves and dust in the air fall by drawn frames only
+      v = await state(); check('a stump is left', v.stump && !v.tree && v.down, JSON.stringify(v)); await close(pic + '-stump');
+      await ev(() => { window.__ad.G.time += 60; }); await step(200); v = await state(); check('it grows back into the wood', !/^tree_/.test(model) ? v.tree && !v.stump : !v.down && !v.copy, JSON.stringify(v)); await shot('30-' + pic + '-back');
     }
   } else if (scene === 'perf') {
     for (const zone of [opt('zone', 'middling_wood')]) {

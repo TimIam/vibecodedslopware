@@ -55,6 +55,7 @@ import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
 import { checkFarm } from './backend-farming.mjs';
 import { checkBuyBack } from './backend-buyback.mjs';
+import { checkRaise } from './backend-raise.mjs';
 import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
@@ -200,7 +201,8 @@ eq(num(/killer_only_until\s+timestamptz not null default now\(\) \+ interval '(\
 eq(num(/> (\d+) then\s+raise exception 'too far away'/), N.RULES.killRange, 'kill range');
 eq(num(/v_interval := ([\d.]+) \//), N.RULES.npcSaleSecs, 'NPC sale interval');
 eq(num(/v_max_items := least\((\d+),/), N.RULES.maxDropsPerClaim, 'drops per claim');
-eq(num(/least\(25, v_c\.level \+ (\d+)\)/), N.RULES.maxGearLevelOver, 'gear level over character');
+{ const kd = fs.readFileSync(path.join(path.dirname(MIGRATION), '20261226050000_aotd_keep_drops.sql'), 'utf8').replace(/--[^\n]*/g, '');
+  eq([+kd.match(/v_lvl > (\d+) then/)?.[1], +kd.match(/, 1\), 1\), (\d+)\);/)?.[1], +kd.match(/v_req - (\d+)\)/)?.[1]], [N.RULES.maxLevel, N.RULES.maxPerDrop, N.RULES.gatherSlack], 'claim_loot: gear level, stack and skill slack'); }
 const fixBlock = noComments.match(/insert into aotd\.fixture_kinds[\s\S]*?;/)[0];
 // the prices as 20261221110000_aotd_price_floors_and_fixtures.sql set them (the rest of each kind as first made)
 const repriced = Object.fromEntries([...fs.readFileSync(path.join(path.dirname(MIGRATION), '20261221110000_aotd_price_floors_and_fixtures.sql'), 'utf8').replace(/--[^\n]*/g, '')
@@ -939,6 +941,13 @@ else {
   const before = pass + failed;
   await checkBuyBack({ ok, eq, PGlite });
   console.log(`buying back: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 16. healers bring the fallen back (tools/backend-raise.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkRaise({ ok, eq, PGlite });
+  console.log(`raising the fallen: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 await checkDestroy({ ok, eq, PGlite });

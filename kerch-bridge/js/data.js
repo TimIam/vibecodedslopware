@@ -60,6 +60,8 @@ const S = {
   arch25: { on: "2026-12-25", t: "Exilenova+: a driver films the rail arch from inside, with crews at work, 25 Dec", u: "https://t.me/exilenova_plus/36355" },
   noClear: { on: "2026-12-25", t: "Exilenova+ says nobody is clearing the fallen span, 25 Dec", u: "https://t.me/exilenova_plus/36345" },
   aif26: { on: "2026-12-26", t: "AiF Kazan: cars and suburban trains running, long-distance trains stopping at Taman, 26 Dec", u: "https://kazan.aif.ru/society/ocheredey-net-kak-rabotaet-dvizhenie-na-krymskom-mostu-poslednie-novosti" },
+  april: { on: "2026-12-26", t: "Vgoru: Ukrainian official says the road span will not be rebuilt before April, 26 Dec", u: "https://vgoru.org/novini/okupanti-imituiut-remont-krimskogo-mostu-ta-narazaiut-vodiyiv-na-nebezpeku-cistikov" },
+  kpTrains: { on: "2026-12-26", t: "Kyiv Post on light passenger trains only, at 10 to 20 km/h, 25 Dec", u: "https://www.kyivpost.com/post/93971" },
 };
 
 // Pictures. post: a public Telegram post, shown through Telegram's own embed. No post: the publisher's page is linked instead.
@@ -193,7 +195,8 @@ const STATUS_LOG = [
   ["2026-12-25", "Repairs", "Crews work on the rail arch while cars pass, according to the channel Exilenova+ and a driver who filmed the crossing. Russian officials give no date for a full repair. A retired Russian defence ministry colonel said on state TV that it needs a truce and a special floating crane, and that Russia has only three or four."],
   ["2026-12-25", "Shipping channel", "Obstructed by the fallen span. Exilenova+ says no work is being done to clear it. A tug and barges were seen beside the wreck on 23 December, and what they were doing is not known."],
   ["2026-12-26", "Road", "The road arch is still down. Cars use the temporary lane over the rail arch, opened on 25 December. The Russian newspaper AiF says it was open at 11:00 Moscow time on 26 December, with no queues at the checkpoints. Cars, motorcycles and passenger minibuses are allowed. Electric cars, hybrids and trucks over 1.5 t unladen are not."],
-  ["2026-12-26", "Trains", "Disputed. The Russian newspaper AiF says suburban trains were crossing on 26 December. Ukraine's General Staff called the line unfit for transport after the 20 December strike. Long-distance trains are kept off the bridge until further notice, and those bound for Crimea from 26 to 29 December stop at Taman, where passengers change to suburban trains or boats."],
+  ["2026-12-26", "Trains", "Disputed. The Russian newspaper AiF says suburban trains were crossing on 26 December. Kyiv Post says only light passenger trains are let across, at 10 to 20 km/h, and that freight trains are not. Ukraine's General Staff called the line unfit for transport after the 20 December strike. Long-distance trains are kept off the bridge until further notice, and those bound for Crimea from 26 to 29 December stop at Taman, where passengers change to suburban trains or boats."],
+  ["2026-12-26", "Repairs", "Crews work on the rail arch while cars pass, according to the channel Exilenova+ and a driver who filmed the crossing. Russian officials give no date for a full repair. Denys Chystikov, Ukraine's deputy presidential representative in Crimea, said on 26 December that Russia cannot rebuild the road span before April at the earliest, because of the weather in the strait and a lack of equipment under sanctions. A retired Russian defence ministry colonel said on state TV that a full repair needs a truce and a special floating crane."],
 ];
 
 // ---------- the record as it stood on one day ----------

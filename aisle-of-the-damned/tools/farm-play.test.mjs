@@ -3,6 +3,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as I from '../js/items.js';
+import * as W from '../js/world.js';
 import * as Net from '../js/online.js';
 import * as Farm from '../js/farming.js';
 import { waitWords, plantName } from '../js/farm-play.js';
@@ -51,7 +52,8 @@ test('one key: plant, water, compost, wait, harvest; the bag, the skill and one 
   assert.equal(count(G, 'farm_compost'), 0); assert.equal(G.farmHere().act, 'wait');
   assert.equal((await G.farmAct('bed', 0)).ok, false);
   S.tick(15 * MIN); assert.equal(G.farmHere().act, 'harvest');
-  const r = await G.farmAct('bed', 0);
+  const xp0 = G.char.xp, r = await G.farmAct('bed', 0);
+  assert.equal(G.char.xp - xp0, W.xpForWork('gather', W.TIER_LEVEL(1), 1), 'a harvest pays what a herb does');
   assert.ok(r.ok); assert.equal(G.farm.plots.length, 0); assert.equal(count(G, POTATO), 2 + r.got[0].qty); assert.ok(r.got[0].qty >= 5, 'compost adds two');
   assert.equal(G.char.prof.secondary.farming, 1); assert.equal(xpTexts(G), 1);
   assert.ok(G.char.bag.slots.filter(Boolean).every(x => x.netId), 'everything has the id the server knows it by');

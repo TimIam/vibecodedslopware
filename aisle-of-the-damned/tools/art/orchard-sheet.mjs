@@ -9,7 +9,7 @@ await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const out = path.resolve(arg('out', path.join(root, 'aisle-of-the-damned/docs/shots/orchard'))); fs.mkdirSync(out, { recursive: true });
 let b;
 setTimeout(() => { console.error('stopped after 3 minutes'); b?.close().finally(() => process.exit(2)); }, 170000).unref();
-b = await pw.chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] }); const qs = process.argv.flatMap((a, i) => (a === '--q' ? [process.argv[i + 1]] : []));
+b = await pw.chromium.launch({ channel: 'chrome', args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] }); const qs = process.argv.flatMap((a, i) => (a === '--q' ? [process.argv[i + 1]] : []));
 for (const q of qs) {
   const p = await b.newPage({ viewport: { width: 1600, height: 1600 } }); p.on('pageerror', e => console.error('ERR', e.stack)); p.on('console', m => ['error', 'warning'].includes(m.type()) && console.error(m.text().slice(0, 1500)));
   p.setDefaultTimeout(240000); await p.goto(`http://127.0.0.1:${srv.address().port}/aisle-of-the-damned/tools/art/orchard-sheet.html?${q}`); await p.waitForFunction(() => window.done, null, { timeout: 240000 }).catch(e => console.error(String(e)));

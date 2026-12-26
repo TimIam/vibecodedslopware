@@ -257,7 +257,7 @@ export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
     const eliminated = won || lost;
     const rivalName = (s.a.id === myId ? s.b : s.a).name;
     const title = won ? 'Victory' : lost ? 'Defeat' : 'Disengaged';
-    const summary = won ? `You defeated ${rivalName}.` : lost ? `${rivalName} defeated you. Safe in town.` : `Combat with ${rivalName} ended.`;
+    const summary = won ? `You defeated ${rivalName}.` : lost ? `${rivalName} defeated you. Run back to your body from town.` : `Combat with ${rivalName} ended.`;
     const down = won && stage?.rivals.get(s.corpse?.victim_id);
     close();
     if (down) {
@@ -267,7 +267,7 @@ export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
     state = s;
     settled.add(s.id);
     if (won) { G.storyEvent({ type: 'pvp_kill', id: s.corpse?.victim_id }); G.pvpXp?.(s.corpse?.victim_id, (s.a.id === myId ? s.b : s.a).level); }
-    if (lost) { G.enter('town', { at: [0, 2], fullHp: true }); setTimeout(() => G.refreshBodies?.(), 1500); }   // what the killer left in your body (js/corpse-run.js)
+    if (lost) { if (G.mode === 'field') G.becomeGhost?.({ zone: G.zoneId, x: G.hero.x, z: G.hero.z }); G.enter('town', { at: [0, 2], fullHp: true }); G.ghostWoke?.(); setTimeout(() => G.refreshBodies?.(), 1500); }   // what the killer left in your body (js/corpse-run.js)
     G.say(summary, won ? 'loot' : 'warn');
     resultUntil = performance.now() + (eliminated ? 6000 : 2500);
     root.hidden = false;
@@ -295,6 +295,7 @@ export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
     sampledAt = performance.now();
     [me, foe] = s.a.id === myId ? [s.a, s.b] : [s.b, s.a];
     if (!stage) {
+      if (G.char.ghost) G.comeAlive();      // somebody got to you before the server knew you for a ghost
       stage = fieldFight(G);
       G.say(`PvP! ${foe.name} is in combat with you. Move beyond 15 m to escape.`, 'warn');
       fightView();
@@ -363,7 +364,7 @@ export function init(G, { send, selfId, exposed: dangerous, broadcast }) {
   // from: the hidden skill to open with (Backstab when not said). Only from stealth.
   function attack(peer, from = 'backstab') {
     const id = peer?.peerId || (peer?.real && peer.id);
-    if (!id || G.mode !== 'field' || G.char?.ruleset !== 'pvp' || id === selfId() || busy) return false;
+    if (!id || G.mode !== 'field' || G.char?.ruleset !== 'pvp' || id === selfId() || busy || G.char.ghost || peer.ghost) return false;
     const target = stage?.positions.get(id) || peer;
     if (concealed(target)) return false;
     const sneak = controller.hidden && sneakMove(from), range = sneak ? sneak.range : controller.range;

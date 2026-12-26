@@ -10,6 +10,7 @@
 //                         behind the rock face that hides it)
 //     tilt(x, z)          [dh/dx, dh/dz], for things that lie flat on a slope
 //     walls               [{ x, z, hw, hd, rot, cliff: true }]
+//     lows                [{ x, z, hw, rot }]  the stretches of cliff a jump clears (js/leap.js), as lines along the walls' middle
 //     edgeNear(x, z, r)   is a cliff that near
 //     edges               the cliffs as they are drawn: [{ ax, az, bx, bz, ha, hb, nx, nz, mesa }]  (n points out, h: height of the step)
 //   }
@@ -20,10 +21,13 @@
 //   mesas   raised ground: an outline round (x, z), radius r[i] every 5 degrees (written as the first, then the steps); h high. c[i] says how much of the edge is
 //           cliff there: 9 all of it, 0 a slope w metres long that anybody walks up
 //   pads    [x, z, r, y]: level ground under a building
+//   roads   [half as wide as the road, x, z, y, x, z, y, ...]: where a road runs along a hillside it is cut level into it
 import { LAND } from './land-data.js';
+import { CLIMB } from './leap.js';
 
 export const RAYS = 72, CELL = 24, WALL = 1.1;            // WALL: half as thick as a cliff's wall, metres
 export const STEP = 0.25;                                 // a step lower than this stops nobody
+const SIDE = 5.5;                                           // metres a road's cutting takes to run out into the hillside
 const TAU = Math.PI * 2, DA = TAU / RAYS, B = 32;
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 const cm = v => Math.round(v * 100) / 100;
@@ -49,7 +53,7 @@ export function build(D) {
   });
   const pads = (D.pads || []).map(([x, z, r, y]) => ({ x, z, r, y, R: r + 7 }));
   const index = list => { const g = new Map(); for (const o of list) for (let i = Math.floor((o.x - o.R) / B); i <= Math.floor((o.x + o.R) / B); i++) for (let j = Math.floor((o.z - o.R) / B); j <= Math.floor((o.z + o.R) / B); j++) { const k = i * 4096 + j; let a = g.get(k); if (!a) g.set(k, a = []); a.push(o); } return g; };
-  const mg = index(mesas), pg = index(pads);
+  const mg = index(mesas), pg = index(pads), cg = index((D.roads || []).flatMap(([hw, ...p]) => Array.from({ length: p.length / 3 - 1 }, (_, i) => { const [ax, az, ay, bx, bz, by] = p.slice(i * 3, i * 3 + 6), dx = bx - ax, dz = bz - az; return { hw, ax, az, ay, dx, dz, dy: by - ay, ll: dx * dx + dz * dz, x: ax + dx / 2, z: az + dz / 2, R: Math.hypot(dx, dz) / 2 + hw + SIDE }; })));
 
   const roll = (x, z) => {
     if (!G) return 0;
@@ -78,7 +82,14 @@ export function build(D) {
     let h = raw(x, z, lip);
     const l = pg.get(Math.floor(x / B) * 4096 + Math.floor(z / B));
     if (l) for (const p of l) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.R) h += (p.y - h) * (1 - smooth((d - p.r) / 7)); }
-    return h;
+    const q = cg.get(Math.floor(x / B) * 4096 + Math.floor(z / B)); if (!q) return h;
+    // a road's height counts in full on the road and less and less beside it; where two pieces are near they share, the nearer by far the most
+    let top = 0, sum = 0, y = 0;
+    for (const s of q) {
+      const px = x - s.ax, pz = z - s.az, t = Math.max(0, Math.min(1, (px * s.dx + pz * s.dz) / s.ll)), d = Math.hypot(px - s.dx * t, pz - s.dz * t), u = (d - s.hw) / SIDE; if (u >= 1) continue;
+      const k = u <= 0 ? 1 : 1 - (u + smooth(u)) / 2, w = k / (d * d + 0.3) ** 2; if (k > top) top = k; sum += w; y += w * (s.ay + s.dy * t);
+    }
+    return sum ? h + (y / sum - h) * top : h;
   };
 
   // the cliffs: every stretch of an outline that is a step. Where the cliff runs out into a slope the wall ends at STEP
@@ -103,11 +114,22 @@ export function build(D) {
   const eg = index(edges.map(e => ({ e, x: (e.ax + e.bx) / 2, z: (e.az + e.bz) / 2, R: Math.hypot(e.bx - e.ax, e.bz - e.az) / 2 + 3 })));
   const toEdge = (e, x, z) => { const dx = e.bx - e.ax, dz = e.bz - e.az, t = Math.max(0, Math.min(1, ((x - e.ax) * dx + (z - e.az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - e.ax - dx * t, z - e.az - dz * t); };
   const edgeNear = (x, z, r = 1.2) => { const l = eg.get(Math.floor(x / B) * 4096 + Math.floor(z / B)); return !!l && l.some(q => toEdge(q.e, x, z) < r); };
-  return { at, raw, roll, tilt, walls, edges, edgeNear, mesas, pads, top: (G ? D.grid.top : 0) + mesas.reduce((a, m) => Math.max(a, m.h), 0) * 2.4 };
+  // where a jump clears the step (js/leap.js): asked every half metre along every edge with a wall. The server has the same (aotd.cliff_low)
+  let lows = null;
+  const lowsOf = () => {
+    const out = []; let run = [], last = null; const flush = () => { if (run.length > 1) wallsOf(run, out, 0); run = []; };
+    for (const e of edges) {
+      const l = Math.hypot(e.bx - e.ax, e.bz - e.az), n = Math.max(1, Math.round(l / 0.5));
+      if (Math.max(e.ha, e.hb) < STEP || !last || last.mesa !== e.mesa || last.bx !== e.ax || last.bz !== e.az) flush(); last = e; if (Math.max(e.ha, e.hb) < STEP) continue;
+      for (let i = run.length ? 1 : 0; i <= n; i++) { const x = e.ax + (e.bx - e.ax) * i / n, z = e.az + (e.bz - e.az) * i / n; if (at(x - e.nx * 0.25, z - e.nz * 0.25) - at(x + e.nx * 0.25, z + e.nz * 0.25) <= CLIMB) run.push([x, z]); else flush(); }
+    }
+    flush(); return out.map(({ x, z, hw, rot }) => ({ x, z, hw, rot }));
+  };
+  return { get lows() { return lows ||= lowsOf(); }, at, raw, roll, tilt, walls, edges, edgeNear, mesas, pads, top: (G ? D.grid.top : 0) + mesas.reduce((a, m) => Math.max(a, m.h), 0) * 2.4 };
 }
 
 // a run of points as few boxes as follow it to within a hand's breadth, a little longer than they need be so that corners shut
-function wallsOf(P, out) {
+function wallsOf(P, out, more = 0.35) {
   for (let i = 0; i + 1 < P.length;) {
     let j = i + 1;
     for (let k = i + 2; k < P.length; k++) {
@@ -116,7 +138,7 @@ function wallsOf(P, out) {
       if (!ok) break; j = k;
     }
     const [ax, az] = P[i], [bx, bz] = P[j], l = Math.hypot(bx - ax, bz - az);
-    if (l > 0.05) out.push({ x: cm((ax + bx) / 2), z: cm((az + bz) / 2), hw: cm(l / 2 + (P.length > 2 ? 0.35 : 0)), hd: WALL, rot: Math.round(Math.atan2(-(bz - az), bx - ax) * 1e4) / 1e4, cliff: true });
+    if (l > 0.05) out.push({ x: cm((ax + bx) / 2), z: cm((az + bz) / 2), hw: cm(l / 2 + (P.length > 2 ? more : 0)), hd: WALL, rot: Math.round(Math.atan2(-(bz - az), bx - ax) * 1e4) / 1e4, cliff: true });
     i = j;
   }
 }

@@ -67,7 +67,7 @@ export const PLANS = {
   the_endcap: { roll: 1, long: 0.008, hills: [24, [36, 70], [3.4, 5]], square: true, front: Math.PI / 4, turn: 0.05, wide: [3.4, 4.7], upper: 10, steps: 2, inset: 0.62, stepH: [3, 4], bank: 2.2 },
 };
 const packed = r => r[0] + ' ' + r.slice(1).map((v, i) => (v - r[i] + 18).toString(36)).join('');      // the first, then each step from one to the next
-const BUILDING = /mill|house|barn|shed|tent|shrine|stall|tower|ruin|frame|crypt/;
+const BUILDING = /mill|house|barn|shed|tent|shrine|stall|tower|ruin|frame|crypt/, WIDE = /ice_arch/;      // WIDE: no building, but it wants level ground too
 const TAU = Math.PI * 2, DA = TAU / RAYS, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
 
@@ -160,11 +160,19 @@ export async function shape(id, P) {
   // level ground under buildings
   const L = build(D), pads = [];
   for (const l of Z.landmarks) pads.push([l.x, l.z, /house/.test(l.model) ? 8 : 6]);
-  for (const p of Z.props) if (BUILDING.test(p.name)) pads.push([p.x, p.z, 3.5]);
+  for (const p of Z.props) if (BUILDING.test(p.name) || WIDE.test(p.name)) pads.push([p.x, p.z, 3.5]);
   if (yard) pads.push([...yard, 9]);
   for (let again = true; again;) { again = false; for (let i = 0; i < pads.length && !again; i++) for (let j = i + 1; j < pads.length; j++) { const [ax, az, ar] = pads[i], [bx, bz, br] = pads[j], d = Math.hypot(ax - bx, az - bz); if (d < ar + br + 8) { const R = Math.max(ar, br, (d + ar + br) / 2), t = d ? Math.max(0, Math.min(1, (R - ar) / d)) : 0; pads.splice(j, 1); pads[i] = [ax + (bx - ax) * t, az + (bz - az) * t, R]; again = true; break; } } }
   const bad = [];
   for (const [x, z, r] of pads) { const y = L.at(x, z); if (y < 0.05) continue; if (L.edgeNear(x, z, r + 7.5)) bad.push([x | 0, z | 0, r | 0]); else D.pads.push([+x.toFixed(1), +z.toFixed(1), Math.ceil(r), +y.toFixed(2)]); }
+  // roads along a hillside: cut level into it
+  const G = build(D); D.roads = [];
+  for (const rd of Z.roads) {
+    const n = rd.pts.length, aslant = rd.pts.map(([x, z], i) => { const a = rd.pts[Math.max(0, i - 1)], b = rd.pts[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = -(b[1] - a[1]) / l * rd.w / 2, v = (b[0] - a[0]) / l * rd.w / 2; return Math.abs(G.at(x + u, z + v) - G.at(x - u, z - v)) > 0.2; });
+    const cut = aslant.map((_, i) => aslant[i] || aslant[i - 1] || aslant[i + 1]); let run = null;
+    rd.pts.forEach(([x, z], i) => { if (!cut[i]) { run = null; return; } if (!run) D.roads.push(run = [rd.w / 2]); run.push(+x.toFixed(1), +z.toFixed(1), +G.at(x, z).toFixed(2)); });
+  }
+  D.roads = D.roads.filter(r => r.length > 4);
   const M = build(D); console.log(`${id}: ${mesas.length} hills (${up} on top of another), ${M.walls.length} walls, ${Math.round(M.edges.reduce((s, e) => s + (e.ha + e.hb > 0.5 ? Math.hypot(e.bx - e.ax, e.bz - e.az) : 0), 0))} m of cliff, ${D.pads.length} pads`, bad.length ? 'building too near a cliff for level ground: ' + JSON.stringify(bad) : '');
   return D;
 }
@@ -173,7 +181,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const named = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = named.length ? named : Object.keys(PLANS), kept = { ...LAND };
   for (const id of ids) kept[id] = await shape(id, PLANS[id]);
   const row = m => `      { x: ${m.x}, z: ${m.z}, h: ${m.h}, w: ${m.w}, c: '${m.c}',\n        r: '${packed(m.r)}' },`;
-  const text = `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const LAND = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n  },`; }).join('\n')}\n};\n`;
+  const text = `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const LAND = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n    roads: ${JSON.stringify(D.roads || [])},\n  },`; }).join('\n')}\n};\n`;
   if (!process.argv.includes('--check')) fs.writeFileSync(FILE, text);
   else if (text !== fs.readFileSync(FILE, 'utf8').replaceAll('\r\n', '\n')) { console.error('js/land-data.js is not what tools/gen-land.mjs makes: run it, look at the land, then tools/gen-field-terrain.mjs --write'); process.exit(1); }
 }

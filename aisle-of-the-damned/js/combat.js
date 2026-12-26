@@ -87,7 +87,7 @@ export const byId = (w, id) => {
   if (e) return e;
   const f = w.entities.find(o => o.id === id) || null;
   if (f) (w._ix ||= new Map()).set(id, f);
-  return f;
+  return f || w.souls?.get(id) || null;      // souls: the fallen who are not in this world, only their body is (js/raise.js)
 };
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const isEnemy = (a, b) => a.team !== b.team;
@@ -173,7 +173,7 @@ export function drLevel(w, f, kind) {
  * Base durations are PvP; monsters get CC_RULES.pveMultiplier times as long.
  */
 export function applyCC(w, src, tgt, cc) {
-  if (!tgt.alive) return 0;
+  if (!tgt.alive || tgt.ghost) return 0;
   const kind = cc.kind;
   if (tgt.puppet) { away(w, 'cc', src, tgt, { kind, duration: cc.duration, slow: cc.slow || 0 }); src.stats.ccApplied++; return cc.duration; }   // resistances and diminishing returns are its owner's to know
   if (modsOf(w, tgt).ccImmune) { emit(w, 'immune', { src: src.id, tgt: tgt.id, kind, why: 'ccImmune' }); return 0; }
@@ -230,7 +230,7 @@ function noteFight(w, src, tgt) {
  * pre: the attacker's half is already in the amount (it came from another player's game), crit as it says.
  */
 export function dealDamage(w, src, tgt, amount, opts = {}) {
-  if (!tgt.alive || amount <= 0) return 0;
+  if (!tgt.alive || amount <= 0 || tgt.ghost) return 0;
   const school = opts.school || 'physical';
   const sm = modsOf(w, src), tm = modsOf(w, tgt);
   touchCombat(w, src, tgt);
@@ -361,6 +361,7 @@ export function behind(attacker, target) {
 /** Can f see target? Stealthed enemies are only visible inside COMBAT.stealthDetect. */
 export function canSee(f, tgt) {
   if (!tgt || !tgt.alive) return false;
+  if ((tgt.ghost || f.ghost) && tgt.team !== f.team) return false;      // the dead and the living do not see each other (js/ghost.js)
   if (!tgt.stealthed || tgt.team === f.team) return true;
   if (tgt.classId === 'shoplifter' && behind(tgt, f)) return false;
   let r = COMBAT.stealthDetect;
@@ -386,13 +387,15 @@ export function hunted(w, f) {
 // not have turned round yet (another player's game may be running it). One that died, went home or lost them is not.
 const JUST_HIT = 1.2, BESIDE = 40;
 export function mobFight(w, f) {
-  for (const e of w.entities) {
-    if (!e.isMonster || !e.alive || e.evading || !isEnemy(e, f)) continue;
-    if (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id) || (e.hitBy === f.id && w.t - e.hitAt < JUST_HIT)) return true;
-    const o = e.autoTarget == null ? null : byId(w, e.autoTarget);
-    if (o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && (o.ownerId === f.id || dist(o, f) < BESIDE)) return true;
-  }
+  for (const e of w.entities) if (fighting(w, e, f)) return true;
   return false;
+}
+/** Is this one monster in f's fight, by the same rule? hit: for how long a blow of f's keeps it in. */
+export function fighting(w, e, f, hit = JUST_HIT) {
+  if (!e.isMonster || !e.alive || e.evading || !isEnemy(e, f)) return false;
+  if (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id) || (e.hitBy === f.id && w.t - e.hitAt < hit)) return true;
+  const o = e.autoTarget == null ? null : byId(w, e.autoTarget);
+  return !!(o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && (o.ownerId === f.id || dist(o, f) < BESIDE));
 }
 
 /**
@@ -590,7 +593,8 @@ function deliver(w, f, ab, tgt) {
       w.avoided = false;
     }
   }
-  if (ab.resurrect && tgt && !tgt.alive && tgt.puppet) away(w, 'resurrect', f, tgt, { hpPct: ab.resurrect.hpPct });
+  if (ab.resurrect && tgt?.soul) tgt.raise();
+  else if (ab.resurrect && tgt && !tgt.alive && tgt.puppet) away(w, 'resurrect', f, tgt, { hpPct: ab.resurrect.hpPct });
   else if (ab.resurrect && tgt && !tgt.alive) {
     tgt.alive = true; tgt.hp = tgt.maxHp * ab.resurrect.hpPct; tgt.diedAt = null;
     emit(w, 'resurrect', { src: f.id, tgt: tgt.id });

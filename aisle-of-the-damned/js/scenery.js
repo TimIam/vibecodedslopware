@@ -38,6 +38,7 @@ import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
 import { groundPlan, occupancy, cityKeep, tileSeed, clipTo, areaOf, howMany, inTile, KNOLL } from './solids.js';
+import { standOn } from './stand.js';
 import { directions } from './map-coast.js';
 import { createCaveView } from './cave-view.js';
 import { dungeonView } from './dungeons/views.js';
@@ -195,7 +196,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const GLOW_OF = { lamp_post: ['#ffc070', 7], lamp_post_fae: ['#70e8ff', 6.5], lamp_post_shadow: ['#b890ff', 6.5], lamp_lot: ['#e8f0ff', 11], campfire: ['#ff9040', 6], signpost: ['#ffc070', 4.5], shrine: ['#ffd080', 5],
     stall_a: ['#ffc070', 4], stall_b: ['#ffc070', 4], stall_c: ['#ffc070', 4], slag_heap: ['#ff7a30', 4.5], burnt_frame: ['#ff7a30', 5], tree_crystal: ['#60ffd0', 5], glass_shards: ['#60ffb0', 2.6], standing_stone: ['#70e8ff', 3],
     tree_mush_teal: ['#60f0e0', 6], tree_mush_purple: ['#b890ff', 5], glowshrooms: ['#60f0ff', 2.2], gate_arch: ['#ffc070', 5], shadow_house: ['#b890ff', 5], crypt: ['#b890ff', 4], d_brazier: ['#ff9040', 6], mine_frame: ['#ffc070', 4],
-    coral_c: ['#60f0ff', 2.4], tree_burnt: ['#ff7a30', 2.5], buoy: ['#70e8ff', 3],
+    coral_c: ['#60f0ff', 2.4], buoy: ['#70e8ff', 3],
     lamp_post_moss: ['#8dff7a', 6.5], lamp_post_brass: ['#ffc070', 7], lamp_post_tusk: ['#ff9040', 6.5], stall_moss: ['#8dff7a', 4], stall_brass: ['#ffc070', 4], stall_tusk: ['#ff9040', 3.5], stall_fae: ['#70e8ff', 4],
     boiler: ['#ff7a30', 3.5], chimney_stack: ['#ff7a30', 4], freezer_chest: ['#a8e4ff', 3.5], frost_banner: ['#a8e4ff', 2.2] };
 
@@ -237,10 +238,11 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // ---- a tile's scatter
     const begin = t => { t.free ||= occupancy([]); t.pools ||= []; t.contacts ||= []; return { bins: new Map() }; };
     const ok = (t, x, z, rad) => free(x, z, rad) && t.free(x, z, rad);
+    const stood = (name, it) => { if (!land || it.y !== undefined) return it; const s = standOn(land, name, it.x, it.z, it.rot, it.s); return { ...it, y: Math.max(0, heightAt(it.x, it.z)) + s.y - land.at(it.x, it.z), tilt: s.tilt, tiltZ: s.tiltZ }; };      // on a slope: js/stand.js
     const push = (t, st, name, it) => {
       if (it.y === undefined) it.y = Math.max(0, heightAt(it.x, it.z));
       let a = st.bins.get(name); if (!a) st.bins.set(name, a = []); a.push(it);
-      const g = GLOW_OF[name]; if (g) t.pools.push({ of: it, x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] });
+      const g = GLOW_OF[name]; if (g) t.pools.push({ of: it, x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0], ...(land && { lean: land.tilt(it.x, it.z), y: Math.max(it.y || 0, land.at(it.x, it.z)) + 0.07 }) });
     };
     // instance what a pass placed (one call per prop name, the grass a 24 m column at a time) and refresh the tile's pools
     function* finish(t, st) {
@@ -306,8 +308,8 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     function* big(t) {
       const st = begin(t);
       rim(t, st);
-      for (const d of decorBy.get(t.key) || []) { if (d.tree) d.tree.shown = []; push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
-      for (const p of propsBy.get(t.key) || []) push(t, st, p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y });
+      for (const d of decorBy.get(t.key) || []) { if (d.tree) d.tree.shown = []; push(t, st, d.name, stood(d.name, { ...d })); t.free.add(d.x, d.z, 0.9); }
+      for (const p of propsBy.get(t.key) || []) push(t, st, p.name, stood(p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y }));
       if (land) for (const p of scree(land, t)) push(t, st, 'rock_m', { ...p, y: land.at(p.x, p.z) - 0.08, color: stoneOf(o.extra?.zone?.theme) });
       yield;
       // more trees round a town (a field's are all in its plan)
@@ -354,7 +356,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       const play = (ax, az) => inner ? clipTo(t, Math.min(ax, inner[0]), Math.min(az, inner[1])) : clipTo(t, ax, az);
       // set dressing: each thing where it belongs (js/solids.js)
       { const mine = clutterBy.get(t.key) || [];
-        for (const { name, x, z, rot, s, r } of mine) { push(t, st, name, { x, z, rot, s }); t.contacts.push({ x, z, r: r * s, ...(land && { y: land.at(x, z), tilt: land.tilt(x, z) }) }); }
+        for (const { name, x, z, rot, s, r } of mine) { push(t, st, name, stood(name, { x, z, rot, s })); t.contacts.push({ x, z, r: r * s, ...(land && { y: land.at(x, z), tilt: land.tilt(x, z) }) }); }
         yield;
         t.dressN = t.contacts.length;
         if (t.contacts.length) { const b = contactBlobs(t.contacts, 0, ctx.blobMat); t.root.add(b); t.own.push(b.geometry); } }

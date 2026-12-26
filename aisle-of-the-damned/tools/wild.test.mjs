@@ -87,7 +87,7 @@ test('names, colours and labels', () => {
   for (const { f } of fields) for (const n of f.nodes) { assert.ok(NODE_LOOK[n.kind]); names.add(n.name); }
   const tree = of(fields[0].f, 'tree')[0], crop = of(fields[0].f, 'crop')[0];
   assert.match(nodeLabel(tree, prof), /learn Lumberjacking to fell it/); assert.match(nodeLabel(crop, prof), /learn Farming to pick it/);
-  assert.equal(nodeLabel(tree, { known: ['lumberjacking'], secondary: {} }), 'Crate Pine (lumberjacking)');
+  assert.equal(nodeLabel(tree, { known: ['lumberjacking'], secondary: {} }), 'Scots Pine: Cratewood (lumberjacking)');
   console.log([...names].filter(n => /^Wild|Pine|Oak|Tree/.test(n)).join(', '));
 });
 
@@ -112,7 +112,7 @@ test('felling: learn first, four swings, wood in the bag, a stump for a minute',
   assert.ok(Math.abs(G.time - from - CHOP.secs) < 0.1, 'about 2.5 s');
   for (const e of G.fx) if (/^chop|^fell/.test(e.type)) seen.push(e.type + (e.k ?? '')); assert.deepEqual(seen, ['chop0', 'chop1', 'chop2', 'chop3', 'fell']);
   assert.ok(G.fx.filter(e => e.type === 'chop').every(e => e.id === n.id && e.tier === n.tier));
-  assert.ok(G.counts()[n.mat] >= 1 && !G.nodeReady(n) && G.char.prof.secondary.lumberjacking >= 1); assert.match(G.log.map(l => l.msg).join('|'), /Felled .*Crate Pine/);
+  assert.ok(G.counts()[n.mat] >= 1 && !G.nodeReady(n) && G.char.prof.secondary.lumberjacking >= 1); assert.match(G.log.map(l => l.msg).join('|'), /Felled .*Cratewood/);
   assert.equal(G.gather(n.id).ok, false); G.time += 60.1; assert.ok(G.nodeReady(n), 'grown back');
 });
 

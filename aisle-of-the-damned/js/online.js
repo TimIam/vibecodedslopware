@@ -113,6 +113,7 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
         remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), hop, chopAt: m.w === 1 ? was?.chopAt || Date.now() : 0, seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
+      channel.on('raise', m => { const p = m?.to === me.c && remote.get(m.c), who = p && roster.get(m.c); if (p) for (const cb of raiseListeners) cb({ id: m.c, name: String(p.n || who?.n || 'A healer').slice(0, 16), cls: p.cls || who?.cls, zone: m.zone, x: m.x, z: m.z }); });
       channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
       channel.on('chat', m => { if (m.c !== me.c) for (const cb of chatListeners) { try { cb({ id: m.c, from: m.n, text: m.m, chan: m.ch || 'say', zone: m.a ?? null, x: m.x, z: m.z }); } catch { } } });
     } catch (e) { channel = null; }
@@ -372,6 +373,19 @@ export async function loadNeighborShop(ownerId, force = false) {
   return n.shop || null;
 }
 export function neighborShop(ownerId) { return neighbors.get(ownerId)?.shop || null; }
+// Bringing players back (js/raise.js): who is a ghost, with where it is and where its body lies, and the offer to one of them.
+const raiseListeners = new Set();
+export function onRaise(cb) { raiseListeners.add(cb); return () => raiseListeners.delete(cb); }
+export function sendRaise(m) { if (channel) channel.send('raise', m); }
+export function fallen() {
+  const out = [];
+  for (const [id, m] of remote) {
+    if (m.gh !== 1 || Date.now() - m.seen >= 10000) continue;
+    const b = Array.isArray(m.gb) && typeof m.gb[0] === 'string' && Number.isFinite(m.gb[1]) && Number.isFinite(m.gb[2]) ? { zone: m.gb[0], x: m.gb[1], z: m.gb[2] } : null;
+    out.push({ id, name: String(m.n || roster.get(id)?.n || 'Player').slice(0, 16), body: b, ghost: { zone: m.a ?? 'town', x: m.x, z: m.z } });
+  }
+  return out;
+}
 const shopListeners = new Set();
 export function onShopChange(cb) { shopListeners.add(cb); return () => shopListeners.delete(cb); }
 export function announceShop(house = netHouse?.id) {
@@ -504,9 +518,9 @@ export function itemToNet(it) {
 // Loot and gathering: the server clamps per time window and hands back item rows; their ids are written onto
 // the matching client items (same order, matched by name/def) so later calls can name them. r.later: the items it
 // turned away only for now, because they came too fast (its budget grows by one drop every 5 s) or its copy of the
-// bag was full (a pot on the stove still holds its ingredients there): claim those again. Gear goes as it is:
+// bag was full (a pot on the stove still holds its ingredients there): claim those again. r.held: the ones it turned away
+// for any other reason; they stay yours and are asked for again more and more slowly (game.js sendClaim). Gear goes as it is:
 // net.js toDrop() sends the server its base, level and profile (itemToNet's shape has none, and every piece was refused).
-const FULL_TRIES = 20;
 export async function claimLoot(items, gold = 0, xp = 0) {
   const drops = items.map(i => (i?.type === 'gear' ? i : itemToNet(i))).filter(Boolean);
   const sameGear = (i, d) => i.type === 'gear' && i.name === d.name && i.level === d.level && i.rarity === d.rarity;
@@ -522,13 +536,12 @@ export async function claimLoot(items, gold = 0, xp = 0) {
   if (r.ok) {
     // each drop comes back granted or refused, in the order sent, and once the budget is spent all the rest are
     // refused: so the refusals are matched from the end
-    const left = items.filter(i => itemToNet(i)); r.later = [];
+    const left = items.filter(i => itemToNet(i)); r.later = []; r.held = [];
     for (const { drop, why } of (r.data?.refused || []).slice().reverse()) {
       const k = left.findLastIndex(i => { const d = itemToNet(i); return d.kind === drop?.kind && (d.kind === 'gear' ? sameGear(i, drop) : d.def === (drop.def || drop.id) && d.qty === (drop.qty || 1)); });
       if (k < 0) continue;
       const [it] = left.splice(k, 1);
-      if (/budget for this window/.test(why)) r.later.unshift(it);
-      else if (/bag is full/.test(why) && (it.fullTries = (it.fullTries || 0) + 1) <= FULL_TRIES) r.later.unshift(it);
+      (/budget for this window|bag is full/.test(why) ? r.later : r.held).unshift(it);
     }
   }
   return r;
@@ -556,8 +569,8 @@ export const reportDeath = (zone, x, z) => rpc('reportDeath', zone, x, z);
 export const myBodies = () => rpc('myBodies');
 
 // load_character -> the client's bag, worn gear and gold. Online the server wins every conflict: the bag
-// becomes the server's layout slot for slot (local items it never confirmed are dropped, except loot still
-// waiting to be claimed: keepLocal), worn gear and gold are the server's, and so are the protected slots and
+// becomes the server's layout slot for slot (loot still waiting to be claimed goes on top of it, game.js
+// loadBag), worn gear and gold are the server's, and so are the protected slots and
 // profession skills. Against net.js's offline world (netoffline) the client's state stays the truth as before;
 // only slots are aligned: every local item the server also has gets its netId and moves to the server's slot,
 // so move_item, equip_item and listings name the right rows.
@@ -723,6 +736,7 @@ export const unlistItem = listing => rpc('unlistItem', listing);
 export const reprice = (listing, price) => rpc('reprice', listing, price);
 export const placeFixture = (type, x, z, rot) => rpc('placeFixture', NET_FIX[type], x, z, rot * 90);
 export const removeFixture = id => rpc('removeFixture', id);
+export const tradeOpening = () => rpc('tradeOpening');
 
 // Per-server position channel. When net.js is up, other players come from it; offline, a few wanderers.
 // Chat rides the same per-server channel (js/ui-chat.js). Returns false when there is no channel (offline: local echo only).
@@ -769,7 +783,7 @@ export function sendPosition(p) {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, ld: p.led || undefined, h: mounted || undefined, j: jumpSource?.() || undefined, w: p.chop ? 1 : undefined });      // w: at work felling a tree (js/wild.js)
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, ld: p.led || undefined, h: mounted || undefined, j: jumpSource?.() || undefined, w: p.chop ? 1 : undefined, gh: p.ghost ? 1 : undefined, gb: p.ghost?.zone ? [p.ghost.zone, Math.round(p.ghost.x * 100) / 100, Math.round(p.ghost.z * 100) / 100] : undefined });      // w: at work felling a tree (js/wild.js)
     } catch { }
   }
 }
@@ -842,7 +856,7 @@ export function tickFake(dt, zone = 'town') {
     const cls = m.cls || who?.cls, race = m.race || who?.race;
     if (!Object.hasOwn(CLASSES, cls)) continue;
     real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
-      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, ride: m.h === true, led: m.ld === 'cow' || m.ld === 'sheep' ? m.ld : null, real: true, chopping: m.chopAt ? { t: Math.min(CHOP.secs, (now - m.chopAt) / 1000), hits: CHOP.hits } : null });
+      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, ride: m.h === true, led: m.ld === 'cow' || m.ld === 'sheep' ? m.ld : null, ghost: m.gh === 1, real: true, chopping: m.chopAt ? { t: Math.min(CHOP.secs, (now - m.chopAt) / 1000), hits: CHOP.hits } : null });
   }
   const fakes = real.length ? [] : FAKE.slice(0, 3).map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;

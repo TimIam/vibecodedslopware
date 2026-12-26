@@ -85,7 +85,7 @@ async function installBot(cfg) {
   function tick(think) {
     if (think) think();
     G.step(DT);
-    if (G.deathReport && G.deathReport !== lastDeath && !G.deathReport.won) { lastDeath = G.deathReport; B.deaths++; G.deathReport = null; return 'died'; }
+    if (G.deathReport && G.deathReport !== lastDeath && !G.deathReport.won) { lastDeath = G.deathReport; B.deaths++; G.deathReport = null; G.comeAlive?.(); return 'died'; }
     return null;
   }
   // run the sim for up to `secs`, thinking every 0.2 s; stops when until() is true or the hero died

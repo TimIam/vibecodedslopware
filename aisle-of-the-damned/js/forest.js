@@ -9,8 +9,8 @@
 import { MATERIALS } from './items.js';
 import { groundPlan } from './solids.js';
 
-// Real trees only: no giant mushrooms, coral, cactus, crystal or ice
-export const REAL_TREES = { tree_oak: 'Oak', tree_oak_b: 'Old Oak', tree_birch: 'Birch', tree_willow: 'Willow', tree_pine: 'Pine', tree_pine_b: 'Mountain Pine', tree_pine_snow: 'Snowy Pine', tree_apple: 'Apple Tree', tree_thorn: 'Thorn Tree', tree_dead: 'Dead Tree', tree_burnt: 'Burnt Tree' };
+// What each looks like is what it is called (the models' own names are older: tools/art/nature.py). Real trees only: no giant mushrooms, coral, cactus, crystal or ice
+export const REAL_TREES = { tree_oak: 'Oak', tree_oak_b: 'Old Oak', tree_birch: 'Birch', tree_willow: 'Willow', tree_pine: 'Spruce', tree_pine_b: 'Blue Spruce', tree_pine_snow: 'Snowy Spruce', tree_apple: 'Apple Tree', tree_thorn: 'Acacia', tree_dead: 'Dead Tree', tree_burnt: 'Burnt Tree' };
 const CELL = 16, key = (i, j) => i * 4096 + j;
 
 const FORESTS = new WeakMap();

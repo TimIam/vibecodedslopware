@@ -25,6 +25,7 @@ const TREES = { tree_pine: [618, 6.8, 7.6, ['pine']], tree_pine_b: [618, 8.8, 9.
 for (const [name, [was, lo, hi, leaves]] of Object.entries(TREES)) test(name, () => {
   const parts = prop(name), pos = parts.flatMap(p => p.pos), tris = parts.reduce((s, p) => s + p.tris, 0);
   assert.ok(Math.abs(tris / was - 1) <= 0.15, `${tris} triangles against ${was}`);
+  assert.ok(!parts.some(p => /^glow/.test(p.mat)), 'no tree glows');
   const top = Math.max(...pos.map(p => p[1])); assert.ok(top >= lo && top <= hi, 'height ' + top);
   const cells = new Set();
   for (const p of parts) if (/fol/.test(p.mat)) for (let i = 0; i < p.idx.length; i += 3) cells.add(cellAt(...[0, 1].map(c => (p.uv[p.idx[i]][c] + p.uv[p.idx[i + 1]][c] + p.uv[p.idx[i + 2]][c]) / 3)));

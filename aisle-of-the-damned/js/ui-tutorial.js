@@ -235,7 +235,7 @@ const quiet = () => document.body.classList.contains('cine') || !!document.query
 export function tick() {
   if (!G?.hero || !G.char || !card) return;
   if (!G.hero.alive) died = true;
-  if (!enabled()) { if (cur) { cur = null; small = false; Cards.remove('tip'); card.classList.add('hidden'); } return; }
+  if (!enabled() || G.opening?.stage) { if (cur) { cur = null; small = false; Cards.remove('tip'); card.classList.add('hidden'); } return; }
   const now = performance.now();
   if (small && Cards.holding()) shownAt += now - lastTick;      // its time on screen starts when the fight is over
   lastTick = now;
