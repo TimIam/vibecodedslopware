@@ -34,8 +34,9 @@ const profName = id => PROFESSIONS[id]?.name || id;
 /** prof: the character's professions { known: [...], secondary: { id: skill } } */
 export function nodeLabel(n, prof) {
   if (n.kind === 'mushroom') return `${n.name} (anyone can pick)`;
-  if (prof && !prof.known.includes(n.prof)) return `${n.name} (learn ${profName(n.prof)} to ${(DEED[n.kind] || DEED.ore)[1]})`;
-  return `${n.name} (${n.prof}${gatherSkill(n.tier) ? ' ' + gatherSkill(n.tier) : ''})`;
+  const name = n.plain ? `${n.name}: ${MATERIALS[n.mat].name}` : n.name;      // an ordinary tree says what wood it gives
+  if (prof && !prof.known.includes(n.prof)) return `${name} (learn ${profName(n.prof)} to ${(DEED[n.kind] || DEED.ore)[1]})`;
+  return `${name} (${n.prof}${gatherSkill(n.tier) ? ' ' + gatherSkill(n.tier) : ''})`;
 }
 /** Why this one is beyond you, or null. */
 export function beyondYou(n, prof) {

@@ -47,6 +47,7 @@ import { attachFarm } from './farm-play.js';   // beds and fruit trees in your y
 import { standing } from './clearance.js';
 import { createHerd } from './livestock.js';   // the cow or sheep on your lead, and the pasture in your yard
 import { wallsOf, solidsOf } from './solids.js';
+import { forestOf } from './forest.js';      // every ordinary tree can be felled
 import { Perch } from './perch.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
@@ -1719,8 +1720,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return { ok: true, server };
   };
   G.nodeReady = n => (G.nodeCd[G.zoneId + n.id] || 0) <= G.time;
+  G.forest = () => (G.mode === 'field' && G.zone ? forestOf(G.zone, standingIn(G.zone)) : null);
   G.gather = nodeId => {
-    const n = G.zone?.nodes.find(x => x.id === nodeId);
+    const n = G.zone?.nodes.find(x => x.id === nodeId) || G.forest()?.byId(nodeId);
     if (!n || !G.nodeReady(n)) return { ok: false, reason: 'nothing to gather' };
     if (n.kind === 'mushroom') return G.pickMushroom(n);
     if (n.kind === 'tree') return chop.start(n);       // a few swings first (js/wild.js)
@@ -1732,6 +1734,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const r = Craft.gatherWith(G.char.prof, n.prof, n.tier, G.r, { mat: n.mat, bonusChance: G.char.race === 'tuskling' && (n.prof === 'herbalism' || n.kind === 'crop') ? 0.03 : 0 });
     if (!r.ok) { say(beyondYou(n, G.char.prof) || r.reason, 'warn'); return r; }
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
+    if (n.plain) G.forest().down.add(n);
     const kept = [], got = r.mats.map(m => `${m.qty} ${m.name}`).join(', ');
     for (const m of r.mats) {
       m.lootedBy = G.char.name; const all = m.qty, fits = addToBag(m), n = fits ? all : all - m.qty;      // (addItem leaves in m what did not fit)
@@ -1996,6 +1999,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         out.push({ id: 'npc:' + n.id, kind, npc: n.id, label: n.name + (kind === 'giver' || kind === 'story' ? questMark(n.id) : ''), x: n.x, z: n.z, model: kind === 'store' ? 'fix_sign_price' : kind === 'vendor' ? 'staff_janitor' : kind === 'supplies' ? 'staff_stocker' : kind === 'story' ? 'customer_adventurer' : 'customer_villager' });
       }
       for (const n of G.zone.nodes) if ((n.prof !== 'lumberjacking' && n.prof !== 'farming' || !G.hero || Math.abs(n.x - G.hero.x) + Math.abs(n.z - G.hero.z) < 90) && G.nodeReady(n)) out.push(nodeEntry(n));      // (hundreds of trees and crops: the near ones)
+      if (G.hero) for (const n of G.forest().near(G.hero.x, G.hero.z, 7)) if (G.nodeReady(n)) out.push(nodeEntry(n));      // and the ordinary trees beside you
       for (const c of G.corpses) out.push({ id: c.id, kind: 'skin', label: `Skin ${c.name} (${I.MATERIALS[c.skin]?.name || c.skin})`, x: c.x, z: c.z });
       // Grubb is a story NPC too (Other Rock): talk to it, or hand it Other Rock, while it walks its path
       const g = G.grubb();
@@ -2042,7 +2046,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   const nodeEntries = new WeakMap();
   function nodeEntry(n) {
     const knows = G.char.prof.known.includes(n.prof); let e = nodeEntries.get(n);
-    if (!e || e.knows !== knows) nodeEntries.set(n, e = { knows, it: { id: n.id, kind: 'node', node: n.id, of: n.kind, label: nodeLabel(n, G.char.prof), x: n.x, z: n.z } });
+    if (!e || e.knows !== knows) nodeEntries.set(n, e = { knows, it: { id: n.id, kind: 'node', node: n.id, of: n.kind, label: nodeLabel(n, G.char.prof), x: n.x, z: n.z, ...(n.plain ? { plain: true } : {}) } });
     return e.it;
   }
   G.nearMarket = (radius = 32) => (G.market || []).filter(p => (p.x-G.hero.x)**2 + (p.z-G.hero.z)**2 <= radius*radius);
@@ -2319,17 +2323,18 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.refreshProperty().catch(() => {});
   });
   G.nearest = (maxD = 2.6) => {
-    let best = null, bd = maxD, water = null, gate = null;
+    let best = null, bd = maxD, water = null, gate = null, tree = null, td = maxD;
     for (const o of G.interactables()) {
       if (o.kind === 'fish') { water = o; continue; }    // the water is farther off than anything you would press E at: it comes last, unless your line is in it
       const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z) - (o.reach || 0);      // reach: something big, met at its side and not in its middle
+      if (o.plain) { if (d < td && Craft.knows(G.char.prof, 'lumberjacking')) { td = d; tree = o; } continue; }      // a wood is full of trees: anything else you could press E at comes first, and it is no use to who cannot fell them
       // Most gates sit four metres inside the field, six for Brindlemarket.
       // Keep the prompt available when a player walks through the arch.
       if (o.kind === 'exit' && maxD === 2.6 && d <= 6.5) gate = o;
       if (o.kind === 'gate' && maxD === 2.6 && G.mode === 'town' && Math.abs(o.x - G.hero.x) < 6 && G.hero.z >= o.z - 2.6) gate = o;
       if (d < bd) { bd = d; best = o; }
     }
-    return (G.fishing && water) || best || gate || water;
+    return (G.fishing && water) || best || gate || (tree && (!water || td < 1.7) ? tree : water);
   };
 
   // ---------- combat input ----------

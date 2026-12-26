@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Felling a tree, digging up a wild crop and picking a wild fruit tree in the real client, with the E key, headless; and
 // what the wild nodes cost to draw. Serves the repo root itself and drives the game through window.__ad (tools/smoke.mjs).
-//   node aisle-of-the-damned/tools/wild-shots.mjs --scene fell|pick|night|third|zones|above|perf|tour [--shots <dir>] [--js <another js folder>]
+//   node aisle-of-the-damned/tools/wild-shots.mjs --scene fell|pick|night|third|zones|above|perf|tour|forest [--shots <dir>] [--js <another js folder>]
 // One scene a run, small, and never longer than three minutes (--stop <seconds>).
 import http from 'node:http';
 import fs from 'node:fs';
@@ -68,6 +68,25 @@ try {
       if (how !== 'cut') { await step(200); await shot('20-' + spot.replaceAll('/', '-')); continue; }
       await ev(() => window.__ad.G.gather(window.spot)); await step(1150); check(mat + ' under the axe', await ev(() => window.__ad.G.hero.chopping?.swing >= 1)); await shot('20-' + mat + '-cut');
       await step(1500); check(mat + ' felled', await ev(m => (window.__ad.G.counts()[m] || 0) > 0, mat)); await step(650); await shot('20-' + mat + '-falls');
+    }
+  } else if (scene === 'forest') {      // --spots zone/model,...   an ordinary tree of the scenery: chopped, fallen, a stump, grown again
+    await ev(() => { const P = window.__ad.G; for (const k of ['farming', 'lumberjacking']) { P.learnSecondary(k); P.char.prof.secondary[k] = 300; } });
+    let last = ''; const state = () => ev(() => { const A = window.__ad, w = A.wild.live.get(window.node), t = window.node.tree; return { copy: !!w?.hold.visible, down: !!t.down, stump: !!w?.stump.visible, tree: !!w?.o.visible, live: [...A.wild.live.keys()].filter(n => n.plain).length }; });
+    const close = async name => { await page.screenshot({ path: path.join(shots, '30-' + name + '.png'), clip: { x: 340, y: 60, width: 600, height: 420 } }); };
+    for (const spot of String(opt('spots', 'furrowfield/tree_oak')).split(',')) {
+      const [zone, model] = spot.split('/'); if (zone !== last) { await go(zone); await clock(+opt('clock', 0.4)); last = zone; }
+      const it = await ev(model => {
+        const A = window.__ad, G = A.G, F = G.forest(), h = G.hero, far = n => G.zone.nodes.every(o => Math.hypot(o.x - n.x, o.z - n.z) > 6);
+        const n = F.near(0, 0, 900).filter(n => n.tree.name === model && far(n) && F.near(n.x, n.z, 5).length === 1 && G.world.canStand(n.x + 1.1, n.z - 1.1)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[2]; if (!n) return null;
+        window.node = n; A.camMode('classic'); A.teleport({ x: n.x + 1.1, z: n.z - 1.1 }); h.face = Math.atan2(n.x - h.x, n.z - h.z); A.step(60); A.render(); return { name: n.name, mat: n.mat, all: F.count };
+      }, model);
+      if (!it) { check(model + ' found', false); continue; }
+      await page.waitForTimeout(1500); await step(100); const near = await ev(() => window.__ad.G.nearest()?.label); check(model + ' is what E is for', /lumberjacking/.test(near) && near.startsWith(it.name), near + ', ' + it.all + ' ordinary trees in the zone');
+      await shot('30-' + model + '-stands'); const had = await ev(m => window.__ad.G.counts()[m] || 0, it.mat); await page.keyboard.press('e'); await step(1150);
+      let v = await state(); check('the copy stands in for it', v.copy && v.down && v.tree && !v.stump, JSON.stringify(v)); await shot('30-' + model + '-cut');
+      await step(1500); check('its wood is in the bag', await ev(([m, had]) => (window.__ad.G.counts()[m] || 0) > had, [it.mat, had]), it.mat); await step(250); await close(model + '-falls'); await step(650); await close(model + '-down'); await step(3000);
+      v = await state(); check('a stump is left', v.stump && !v.tree && v.down, JSON.stringify(v)); await close(model + '-stump');
+      await ev(() => { window.__ad.G.time += 60; }); await step(200); v = await state(); check('it grows back into the wood', !v.down && !v.copy, JSON.stringify(v)); await shot('30-' + model + '-back');
     }
   } else if (scene === 'perf') {
     for (const zone of [opt('zone', 'middling_wood')]) {
