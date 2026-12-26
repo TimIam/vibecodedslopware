@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "a-kerch-too-far": {
    "prompts": 2,
-   "tokens": 832744,
+   "tokens": 838859,
    "sharedWith": null,
    "versions": [
     {
@@ -67,7 +67,7 @@ window.SLOPWARE = {
      "date": "2026-12-25T20:01:52-07:00",
      "note": "new graphics, with reflections, shadows, clouds, real wakes and rebuilt models",
      "prompts": 1,
-     "tokens": 256245
+     "tokens": 262360
     }
    ]
   },
@@ -136,7 +136,7 @@ window.SLOPWARE = {
   },
   "legacy-of-galileo": {
    "prompts": 6,
-   "tokens": 6525777,
+   "tokens": 6531505,
    "sharedWith": null,
    "versions": [
     {
@@ -165,7 +165,7 @@ window.SLOPWARE = {
      "date": "2026-12-25T20:22:48-07:00",
      "note": "plan your own burns, a level camera in orbit, a safer time skip and a guide to the probe",
      "prompts": 1,
-     "tokens": 1229591
+     "tokens": 1235319
     }
    ]
   },
@@ -472,9 +472,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 700,
-     "date": "2026-12-25T13:52:22-07:00",
-     "note": "Furrowfield has hills and cliffs"
+     "n": 709,
+     "date": "2026-12-25T22:15:40-07:00",
+     "note": "judge each cliff migration by its own zones"
     }
    ]
   },
@@ -787,6 +787,11 @@ window.SLOPWARE = {
      "n": 4,
      "date": "2026-12-24T07:51:00-07:00",
      "note": "heads stay in frame, preview matches OBS, overlay updates itself"
+    },
+    {
+     "n": 5,
+     "date": "2026-12-26T06:39:20-07:00",
+     "note": "Biscuit the bear, Ember the fox, Puddle the frog and Chum the shark"
     }
    ]
   },
