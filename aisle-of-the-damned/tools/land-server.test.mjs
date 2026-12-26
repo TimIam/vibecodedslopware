@@ -1,6 +1,6 @@
 // The server's word on cliffs (supabase/migrations/20261225230000_aotd_cliffs.sql; all migrations in a throwaway PostgreSQL):
 // whoever stood where one is now stands beside it, nobody crosses one, whatever the real game walks is allowed, and the
-// migration can run twice. AOTD_PGLITE points to @electric-sql/pglite.   node tools/land-server.test.mjs [zone ...]   (none named: the first of every migration)
+// migration can run twice. Then he jumps at them (20261226040000_aotd_cliff_leaps.sql). AOTD_PGLITE points to @electric-sql/pglite.   node tools/land-server.test.mjs [zone ...]   (none named: the first of every migration)
 import { randomUUID } from 'node:crypto'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGame } from '../js/game.js'; import { connectField } from '../js/field-session.js'; import { buildZone } from '../js/zone.js'; import { LAND } from '../js/land-data.js';
 import { LAND_MIGRATIONS } from './gen-field-terrain.mjs';
@@ -50,5 +50,20 @@ for (const w of walls.filter((_, i) => i % 9 === 0).slice(0, 26)) for (const sid
   [G.input.dx, G.input.dz] = [0, 0]; await idle(); clock += 400; S.tick(); await idle(); S.stop(); assert.ok((G.hero.x - w.x) * s + (G.hero.z - w.z) * c > 1.2 || Math.hypot(G.hero.x - w.x, G.hero.z - w.z) > w.hw, 'never through');
 }
 assert.deepEqual(refused, []); assert.ok(sent > 100); Date.now = real; console.log('PASS', sent, 'positions sent along cliffs, none refused:', zone);
+
+// 4. and jumping into them, again and again, from both sides (js/leap.js): every leap is taken, he is where the server has him, and no tall one is climbed
+{
+  Object.defineProperty(G.perch, 'fixed', { get: () => true, set() {}, configurable: true });      // as on a PvP server: the zone's own rocks are not climbed
+  Date.now = () => clock; sent = 0; let downs = 0, ups = 0; const L = Z.land, rise = e => { const x = (e.ax + e.bx) / 2, z = (e.az + e.bz) / 2; return L.at(x - e.nx * 0.25, z - e.nz * 0.25) - L.at(x + e.nx * 0.25, z + e.nz * 0.25); };
+  const es = L.edges.filter(e => Math.min(e.ha, e.hb) > 0.3), pick = [...es.filter(e => rise(e) < 1.2).slice(0, 30), ...es.filter((_, i) => i % Math.ceil(es.length / 30) === 0)];
+  for (const e of pick) for (const side of [1, -1]) {
+    const x = (e.ax + e.bx) / 2 + e.nx * 3 * side, z = (e.az + e.bz) / 2 + e.nz * 3 * side, s = e.nx * side, c = e.nz * side; G.enter('field', { zone, at: [x, z] }); if (Math.hypot(G.hero.x - x, G.hero.z - z) > 0.1) continue; G.stream = null; for (let i = G.world.ents.length; i--;) if (G.world.ents[i] !== G.hero) G.world.ents.splice(i, 1);
+    await put(x, z); const S = connectField(G, net, () => ({ update() {}, tick() {} }), { ready: () => true, warn() {}, onFight() {} }); let was = false;
+    for (let i = 0; i < 150; i++) { const back = Math.floor(i / 75) % 2 ? -1 : 1; [G.input.dx, G.input.dz] = [-s * back, -c * back]; if (i > 5) G.jump(); const y = L.at(G.hero.x, G.hero.z); G.step(1 / 30); if (G.leap.live && !was) L.at(G.leap.to.x, G.leap.to.z) < y ? downs++ : ups++; was = G.leap.live; clock += 1000 / 30; await root(`update aotd.field_motion set at_time=at_time-interval '33 milliseconds'`); S.tick(); if (i % 3 === 0) await idle(); }
+    [G.input.dx, G.input.dz] = [0, 0]; for (let i = 0; i < 60; i++) G.step(1 / 30); await idle(); clock += 400; S.tick(); await idle(); clock += 400; S.tick(); await idle(); S.stop();
+    const at = (await root(`select x,z from aotd.field_motion where id='${id}'`))[0]; assert.ok(Math.hypot(at.x - G.hero.x, at.z - G.hero.z) < 0.01, 'the two agree where he is'); assert.ok(G.world.canStand(G.hero.x, G.hero.z));
+  }
+  assert.deepEqual(refused, []); assert.ok(downs > 20); Date.now = real; console.log('PASS', downs, 'leaps down and', ups, 'up in', sent, 'positions, none refused:', zone);
+}
 }
 await db.close(); process.exit(0);

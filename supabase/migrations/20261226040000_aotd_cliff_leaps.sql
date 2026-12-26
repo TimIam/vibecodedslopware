@@ -3945,9 +3945,8 @@ on conflict do nothing;
 analyze aotd.cliff_low;
 
 -- May a body leap from a to b? js/leap.js crosses(): no further than FAR (6 m); over the middle line of at least one cliff;
--- and either down over one of them, or up only where the step is low (within TOL, 0.3 m along and 0.6 m across, of a row of
--- cliff_low). The boxes overlap by 0.35 m at the corners: the last END (0.36 m) of one never counts as going down, or a tall
--- cliff could be climbed there. Both ends must be free to stand on, and what lies between, cliffs and water apart, clear as for a walk
+-- and wherever it goes up over one, where the step is low (within TOL, 0.3 m along and 0.6 m across, of a row of
+-- cliff_low). Both ends must be free to stand on, and what lies between, cliffs and water apart, clear as for a walk
 -- (aotd.segment_clear with body = true, 20261225140000_aotd_swimming.sql).
 create or replace function aotd.leap_clear(area text, ax float8, az float8, bx float8, bz float8)
 returns boolean language plpgsql stable strict set search_path = '' as $$
@@ -3956,13 +3955,13 @@ declare
   pad float8 := case when area <> 'town' then 0.4 else 0.0 end;
   slack float8 := aotd.pos_eps(greatest(abs(ax),abs(az),abs(bx),abs(bz)));
   hb float8[] := aotd.zone_bounds(area);
-  crossed boolean; down boolean; up_x float8[]; up_z float8[];
+  crossed boolean; up_x float8[]; up_z float8[];
 begin
   if hb is null or sqrt(len2) > 6 then return false; end if;
   -- every middle line on the way: low side on the box's own -z, the hill on its +z
-  select count(*)>0, bool_or(not c.up and abs(l.px+(l.qx-l.px)*c.t) <= w.hw-0.36),
+  select count(*)>0,
          array_agg(ax+dx*c.t) filter (where c.up), array_agg(az+dz*c.t) filter (where c.up)
-    into crossed, down, up_x, up_z
+    into crossed, up_x, up_z
     from aotd.terrain_box w
     cross join lateral (select (ax-w.x)*cos(w.rot)-(az-w.z)*sin(w.rot) px, (ax-w.x)*sin(w.rot)+(az-w.z)*cos(w.rot) pz,
                                (bx-w.x)*cos(w.rot)-(bz-w.z)*sin(w.rot) qx, (bx-w.x)*sin(w.rot)+(bz-w.z)*cos(w.rot) qz) l
@@ -3972,7 +3971,7 @@ begin
      and w.z between least(az,bz)-aotd.box_max() and greatest(az,bz)+aotd.box_max()
      and c.t is not null and abs(l.px+(l.qx-l.px)*c.t) <= w.hw;
   if not crossed then return false; end if;
-  if not down and exists(
+  if exists(
       select from unnest(up_x, up_z) o(x, z)
        where not exists(
          select from aotd.cliff_low l

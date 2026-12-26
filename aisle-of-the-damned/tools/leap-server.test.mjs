@@ -47,12 +47,10 @@ for (const id of ZS) {
 {
   let n = 0, corner = 0; for (const id of ZS) { const z = zoneOf(id), list = [];
     for (const w of z.L.walls) for (const s of [-1, 1]) for (const back of [0.01, 0.1, 0.2, 0.3, 0.349, 0.36, 0.5]) for (const turn of [-0.9, -0.45, 0, 0.45, 0.9]) { const q = over(w, s * (w.hw - back), turn, 5.9, 2.9), c = crossings(z.L.walls, ...q[0], ...q[1]);
-      if (!open(z, ...q) || !c.some(k => k.up && !low(z.L.lows, k.x, k.z)) || c.some(k => !k.up && !k.end)) continue; list.push(q); if (c.some(k => !k.up)) corner++; }
+      if (!open(z, ...q) || !c.some(k => k.up && !low(z.L.lows, k.x, k.z))) continue; list.push(q); if (c.some(k => !k.up)) corner++; }
     (await sql(z, list)).forEach((ok, i) => assert.equal(ok, false, id + JSON.stringify(list[i]))); n += list.length; }
-  // one that went up 3.5 m through the overlap before an end stopped counting as down
-  for (const [id, a, b] of [['puffcap_thicket', [-50.096, 63.141], [-49.954, 69.045]]]) { const z = zoneOf(id), c = crossings(z.L.walls, ...a, ...b); assert.ok(open(z, a, b) && c.some(q => !q.up) && z.L.at(...b) - z.L.at(...a) > 2, 'still such a place'); assert.deepEqual(await sql(z, [[a, b]]), [false]); }
-  // and one in a notch, truly down one box and up the next: whatever js/leap.js says of it, the server says too
-  { const z = zoneOf('markdown_mire'), q = [[-171.169, -400.245], [-165.209, -400.142]]; assert.deepEqual(await sql(z, [q]), [js(z, ...q)]); }
+  // two that also go down over a box on the way: through the overlap at a corner, and in a notch
+  for (const [id, a, b] of [['puffcap_thicket', [-50.096, 63.141], [-49.954, 69.045]], ['markdown_mire', [-171.169, -400.245], [-165.209, -400.142]]]) { const z = zoneOf(id), c = crossings(z.L.walls, ...a, ...b); assert.ok(open(z, a, b) && c.some(q => !q.up) && z.L.at(...b) - z.L.at(...a) > 2, 'still such a place'); assert.deepEqual(await sql(z, [[a, b]]), [false]); }
   assert.ok(n > 2000); PASS(n + 1, 'ways up tall cliffs at their ends and joints refused,', corner + 1, 'of them over the end of another box the other way');
 }
 
