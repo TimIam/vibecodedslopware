@@ -76,8 +76,13 @@ try {
         const G = window.__ad.G, S = G.siege, st = () => S.state.keeps[z]; let t = 0;
         while (st().lord.hp > 0 && t++ < 400) { const e = G.world.ents.find(e => e.siegeLord && e.alive); if (!e) break; G.hero.x = e.x + 1.8; G.hero.z = e.z; G.target = e; G.attack(e); window.run(1); }
         const dead = st().lord.hp <= 0;
-        for (const e of G.world.ents) if (e.kind === 'monster' && e.alive && Math.hypot(e.x - S.plan.flag.x, e.z - S.plan.flag.z) < 45) { e.hp = 0; e.alive = false; e.despawn = true; }
-        G.hero.x = S.plan.flag.x + .8; G.hero.z = S.plan.flag.z; window.run(1); const r = G.interact('siege:flag'); window.run(9.5); return { dead, secs: t, r, owner: st().owner, bonus: S.bonus(), log: G.log.slice(-4).map(l => l.msg) };
+        // a hit makes the flag slip (that is the rule): clear the hall and stand there again, as a player would
+        let r, tries = 0;
+        while (!st().owner && tries++ < 4) {
+          for (const e of G.world.ents) if (e.kind === 'monster' && e.alive && Math.hypot(e.x - S.plan.flag.x, e.z - S.plan.flag.z) < 45) { e.hp = 0; e.alive = false; e.despawn = true; }
+          G.hero.x = S.plan.flag.x + .8; G.hero.z = S.plan.flag.z; window.run(1); r = G.interact('siege:flag'); window.run(9.5);
+        }
+        return { dead, secs: t, r, tries, owner: st().owner, bonus: S.bonus(), log: G.log.slice(-4).map(l => l.msg) };
       }, z);
       check('the lord falls', s.dead, s.secs + ' s'); check('the keep is taken', !!s.owner, JSON.stringify(s)); await shot(z + '-taken', 'flag');
     } else await ev(z => window.__ad.G.siege.debug.setOwner(z, 'me'), z);
