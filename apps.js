@@ -797,6 +797,11 @@ window.SLOPWARE = {
      "n": 6,
      "date": "2026-12-26T06:54:43-07:00",
      "note": "Boggs the emote frog, and seven chat emotes for him and the critters"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-26T11:18:00-07:00",
+     "note": "Aggie, a cartoon Amanita with huge eyes and a fly on her cap"
     }
    ]
   },
