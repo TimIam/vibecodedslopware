@@ -472,9 +472,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 710,
-     "date": "2026-12-26T06:47:44-07:00",
-     "note": "Selling a fixture asks first, the only register stays, and every question starts on Cancel"
+     "n": 730,
+     "date": "2026-12-26T09:59:38-07:00",
+     "note": "Open the Gilded Grocer with new customers, stocked fixtures and animated receipts"
     }
    ]
   },
