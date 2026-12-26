@@ -31,7 +31,7 @@ export const LAND_MIGRATIONS = [
 // migration that deletes the changed zones' rows first (this one only adds).
 export const LOWS_MIGRATION = { file: sql('20261226060000_aotd_cliff_leaps.sql'), sent: true };
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
-export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
+export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [ZONE[zone].half || FIELD_HALF, ZONE[zone].half || FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
 const TIERS = { stall: [12, 10], small: [20, 16], medium: [28, 20], large: [36, 26], grand: [48, 34] };   // js/city.js TIERS grids
 

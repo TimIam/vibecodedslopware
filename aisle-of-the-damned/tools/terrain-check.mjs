@@ -9,9 +9,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RACE, ZONE } from '../js/world.js';
 import { FIELD_HALF, TOWN_HALF } from '../js/scale.js';
 import { checkTerrain, worldRows, surface, bounds } from './gen-field-terrain.mjs';
+import { siegeWorld } from './gen-siege-sql.mjs';
 
 await checkTerrain();
 const rows = await worldRows();
+{ const w = siegeWorld(); rows.rocks = [...rows.rocks, ...w.circles]; rows.boxes = [...rows.boxes, ...w.boxes]; rows.gates = [...rows.gates, ...w.gates]; }      // the siege zones' own migration
 const { PGlite } = await import(process.env.AOTD_PGLITE
   ? pathToFileURL(path.join(process.env.AOTD_PGLITE, 'dist', 'index.js')).href
   : '@electric-sql/pglite');
