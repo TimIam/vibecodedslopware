@@ -220,6 +220,7 @@ console.log('\n== Gathering and salvage feed every craft ==');
   for (let i = 0; i < 4000; i++) I.rollLoot({ monsterLevel: 1 + (i % 25), monsterRank: 'champion', ruleset: 'pve', rng: r }).mats.forEach(m => seen.add(m.id));
   // the farm's: every wild plant, and what a cow and a sheep make
   for (const m of Object.values(I.MATERIALS)) if (m.source === 'livestock') seen.add(m.id);
+  for (const m of Object.values(I.MATERIALS)) if (m.source === 'understock') seen.add(m.id);      // js/siege/loot.js
     else if (m.source === 'farming') for (let i = 0; i < 60; i++) I.gather('farming', { tier: m.tier, skill: I.MAX_GATHER_SKILL, rng: r, mat: m.id }).mats.forEach(x => seen.add(x.id));
   // the kitchen's: a line in every water, and mushrooms picked and identified
   for (let t = 1; t <= 5; t++) for (let i = 0; i < 600; i++) {

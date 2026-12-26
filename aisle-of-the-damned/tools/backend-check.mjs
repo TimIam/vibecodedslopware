@@ -28,6 +28,7 @@
 // 13. Town merchants (tools/backend-market.mjs): every offer of every counter bought once, and what must be refused, on PGlite.
 // 14. Playing together (tools/backend-social.mjs): groups, private chat, friends, syndicates and what a cheater would try, on PGlite.
 // 15. Buying back (tools/backend-buyback.mjs): what was sold to a shopkeeper comes back whole, and what a cheater would try, on PGlite.
+// 17. The siege endgame (tools/backend-siege.mjs): who holds a keep, warbands, the Understock's loot, the merchant and what a cheater would try, on PGlite.
 // 6. The massive world (tools/backend-world.mjs): static checks on the two massive-world migrations, then every
 //    migration in order on PGlite and the property RPCs played as players, plus the one-time save conversion.
 //      npm i --prefix <scratch dir> @electric-sql/pglite
@@ -56,6 +57,7 @@ import { checkMarket } from './backend-market.mjs';
 import { checkFarm } from './backend-farming.mjs';
 import { checkBuyBack } from './backend-buyback.mjs';
 import { checkRaise } from './backend-raise.mjs';
+import { checkSiege } from './backend-siege.mjs';
 import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
@@ -948,6 +950,13 @@ else {
   const before = pass + failed;
   await checkRaise({ ok, eq, PGlite });
   console.log(`raising the fallen: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 17. the siege endgame: keeps, the Understock, its loot and merchant (tools/backend-siege.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkSiege({ ok, eq, PGlite });
+  console.log(`sieges: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 await checkDestroy({ ok, eq, PGlite });

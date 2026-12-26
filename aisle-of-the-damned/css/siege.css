@@ -1,0 +1,75 @@
+/* The siege endgame (js/siege/ui.js): the portal, the war table, the flag designer, the merchant, and the strip on the HUD.
+   The windows are slate like the bag's; only the awning is their own. */
+.siege-panel { --aw: #7a2430; --aw2: #591822; left: 50%; top: 7%; transform: translateX(-50%); width: 660px; max-width: calc(100vw / var(--ui) - 16px); max-height: calc(88vh / var(--ui)); }
+.siege-panel header { cursor: default; }
+#panel-siege-war { width: 700px; } #panel-siege-flag { width: 720px; --aw: #2f5a86; --aw2: #1f3f60; } #panel-siege-merchant { width: 560px; --aw: #6a3a78; --aw2: #4c2658; }
+.siege-panel.busy .sg-body { opacity: .6; pointer-events: none; }
+.siege-panel .good { color: var(--yes); } .siege-panel .bad, #siegestrip .bad { color: var(--no); } .siege-panel .fine { color: var(--dim); }
+.sg-note { min-height: 0; margin: 9px 0 0; text-align: center; font: 600 14px/1.35 var(--f-ui); color: var(--gold); } .sg-note:empty { display: none; }
+.sg-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 13px; } .sg-foot button { font-size: 14px; }
+.sg-clock { font-variant-numeric: tabular-nums; }
+.sg-flag { display: block; flex: none; width: 60px; height: 40px; border-radius: 2px; box-shadow: 0 0 0 1px #000, 0 0 0 2px #d9c89a, 0 2px 5px #000a; }
+.sg-pips { display: inline-flex; gap: 4px; } .sg-pips u { width: 11px; height: 11px; border-radius: 2px; background: #0a110f; box-shadow: 0 0 0 1px #000, 0 0 0 2px #55695f; } .sg-pips u.on { background: var(--k); box-shadow: 0 0 0 1px #000, 0 0 0 2px #ffd76a; }
+
+/* the portal: four doors, and the one below them */
+.sg-doors { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 9px; }
+.sg-door { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 86px; padding: 10px 12px 10px 17px; text-align: left; text-shadow: none; letter-spacing: 0; color: var(--body); background: linear-gradient(90deg, var(--k, #55695f) 0 6px, #0000 6px), linear-gradient(90deg, color-mix(in srgb, var(--k, #55695f) 26%, #0000), #0000 60%), var(--sl0); box-shadow: inset 0 0 0 1px var(--rule), 0 2px 4px #0006; }
+.sg-door:hover:not(:disabled), .sg-door:focus-visible { box-shadow: inset 0 0 0 1px var(--pick), 0 2px 4px #0006; }
+.sg-door:active:not(:disabled) { box-shadow: inset 0 0 0 1px var(--pick); }
+.sg-dt { display: block; min-width: 0; } .sg-dt b { display: block; font: 700 17px/1.15 var(--f-cond); letter-spacing: .4px; color: var(--head); } .sg-dt em { display: block; margin: 2px 0 3px; font: 500 12.5px/1.3 var(--f-ui); color: var(--body); } .sg-dt small { font: 600 12.5px/1.3 var(--f-ui); color: var(--body); }
+.sg-door.depths { min-height: 74px; justify-content: center; } .sg-door.depths.open { --k: #ffb02e; }
+.sg-door .sg-pips { width: auto; height: auto; margin: 0; } .sg-door .sg-pips u { width: 13px; height: 13px; }
+
+/* the war table */
+.sg-keeps { display: grid; gap: 6px; }
+.sg-keep { display: grid; grid-template-columns: 60px minmax(0, 1fr) 220px; gap: 14px; align-items: center; padding: 9px 12px 9px 17px; border-radius: 5px; background: linear-gradient(90deg, var(--k) 0 6px, #0000 6px), var(--well); box-shadow: inset 0 0 0 1px var(--rule); }
+.sg-keep.mine { box-shadow: inset 0 0 0 1px #ffd76a99; }
+.sg-keep b { font: 700 16px/1.1 var(--f-cond); letter-spacing: .4px; color: var(--head); } .sg-keep em { margin-left: 8px; font: 500 12px/1 var(--f-ui); color: var(--dim); } .sg-keep small { display: block; font: 500 12.5px/1.35 var(--f-ui); color: var(--body); } .sg-keep small b { font: inherit; font-weight: 700; color: var(--no); }
+.sg-minis { display: grid; gap: 4px; }
+.sg-mini { position: relative; display: block; height: 15px; overflow: hidden; border-radius: 3px; background: #060b0a; box-shadow: 0 0 0 1px #04110d; } .sg-mini i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#c99a45, #7a5420); } .sg-mini:last-child i { background: linear-gradient(#d8574a, #7a1c16); }
+.sg-mini em { position: absolute; inset: 0; margin: 0 0 0 7px; font: 700 11px/15px var(--f-cond); letter-spacing: .6px; color: #fff; text-shadow: 0 0 2px #000, 0 1px 0 #000; } .sg-mini.gone em { color: #ff9f8c; text-decoration: line-through; }
+.sg-worth { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .sg-worth span { padding: 7px 4px; text-align: center; font: 500 12px/1.2 var(--f-ui); color: var(--dim); border-radius: 5px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); } .sg-worth b { display: block; font: 700 20px/1.1 var(--f-cond); color: var(--gold); }
+.siege-panel .hint { font-size: 12.5px; } .sg-worth + .hint { margin: 7px 0 0; }
+.sg-rules { margin: 0; padding-left: 22px; font: 500 13px/1.4 var(--f-ui); color: var(--body); } .sg-rules li { margin: 3px 0; } .sg-rules li::marker { color: var(--gold); font-weight: 700; }
+
+/* the flag designer */
+.sg-design { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 20px; }
+.sg-show { position: relative; padding: 14px 0 0 18px; } .sg-show canvas { display: block; width: 216px; height: 144px; box-shadow: 0 0 0 1px #000, 0 5px 14px #000a; } .sg-show i { position: absolute; left: 10px; top: 4px; width: 8px; height: 206px; border-radius: 4px; background: linear-gradient(90deg, #d8ab58, #6d4917); box-shadow: 0 0 0 1px #1a0f03; }
+.sg-show p { margin: 16px 0 0 14px; font: 500 13px/1.4 var(--f-ui); color: var(--body); min-height: 54px; }
+.sg-design h4:first-child { margin-top: 2px; }
+.sg-pick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.sg-pick button { padding: 0; border-radius: 4px; } .sg-pick button::before { content: none !important; }
+.sg-sw { height: 26px; background: var(--c); box-shadow: inset 0 0 0 1px #fff3, 0 0 0 1px #000; } .sg-sw:hover:not(:disabled) { filter: none; }
+.sg-mf { display: grid; place-items: center; min-height: 38px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); } .sg-mf .sg-flag { width: 45px; height: 30px; box-shadow: 0 0 0 1px #000; }
+.sg-pick button[aria-pressed=true], .sg-pick button:active:not(:disabled) { transform: none; box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--pick); }
+
+/* the merchant */
+.sg-purse { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; font: 600 14px/1 var(--f-ui); color: var(--body); } .sg-purse > i { width: 30px; height: 30px; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px #000; } .sg-purse b { font: 700 22px/1 var(--f-cond); color: var(--gold); } .sg-seg { display: flex; margin-left: auto; } .sg-seg button { padding: 7px 13px; } .sg-seg button:first-child { border-radius: 6px 0 0 6px; } .sg-seg button:last-child { border-radius: 0 6px 6px 0; }
+.sg-stock { display: grid; gap: 4px; max-height: min(430px, calc(88vh / var(--ui) - 190px)); overflow-y: auto; padding: 1px 6px 1px 1px; scrollbar-width: thin; }
+.sg-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto 62px; gap: 11px; align-items: center; padding: 5px 9px; border-radius: 5px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); } .sg-row:hover, .sg-row.tipped { background: var(--hover); box-shadow: inset 0 0 0 1px var(--pick); }
+.sg-in { min-width: 0; } .sg-in b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 14px/1.25 var(--f-ui); } .sg-in small { font-size: 12px; }
+.sg-cost { text-align: right; font: 700 18px/1 var(--f-cond); color: var(--gold); } .sg-cost small { display: block; margin-top: 2px; font: 500 11px/1 var(--f-ui); } .sg-cost.short { color: var(--no); }
+.sg-row > button { padding: 8px 0 9px; }
+
+/* ---------------------------------------------------------------- on the HUD */
+#siegestrip { width: 430px; margin: 0; padding: 8px 12px 9px; text-align: left; color: #fff4d6; letter-spacing: 0; cursor: var(--cur-act); }
+#siegestrip:active { transform: none; }
+.sg-top { display: flex; align-items: center; gap: 10px; } .sg-top .sg-flag { width: 39px; height: 26px; }
+.sg-name { flex: 1; min-width: 0; } .sg-name b { display: block; font: 700 16px/1.1 var(--f-cond); letter-spacing: .5px; color: #ffe9b4; } .sg-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 11.5px/1.25 var(--f-ui); color: #d6e0cf; }
+.sg-news { max-width: 190px; text-align: right; font: 600 12px/1.3 var(--f-ui); color: #f0ead6; } .sg-news b { display: block; } .sg-news .good { color: #a6f79c; } .sg-news .sg-clock { font-weight: 700; color: #ffd76a; }
+.sg-bars { display: flex; gap: 9px; margin-top: 7px; } .sg-bar { flex: 1; min-width: 0; transition: flex .2s; } .sg-bar.big { flex: 2.1; }
+.sg-bar em { display: block; font: 700 11px/1 var(--f-cond); letter-spacing: .8px; color: #e9d49a; } .sg-bar .bar { height: 14px; margin-top: 4px; } .sg-bar .bar span { font-size: 11px; line-height: 14px; }
+.sg-bar .bar i { background: linear-gradient(#ffd98a, #b8792a 36%, #6b4414); } .sg-bar.lord .bar i { background: linear-gradient(#ff8a70, #c22f24 36%, #821410); }
+.sg-bar.big em { color: #fff; } .sg-bar.gone .bar span { color: #ff9f8c; }
+.sg-hint { margin-top: 7px; text-align: center; font: 600 12px/1.2 var(--f-ui); color: #ffe9b4; }
+#siegebadge { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 5px 3px; padding: 5px 10px 6px; font: 600 12px/1 var(--f-ui); } #siegebadge b { color: #a6f79c; } #siegebadge em { font-style: normal; font-weight: 700; color: #ffb09a; } #siegebadge .sg-pips { gap: 5px; } #siegebadge .sg-pips u { width: 8px; height: 8px; }
+#siegetake { position: absolute; left: 50%; bottom: 172px; transform: translateX(-50%); width: 300px; height: 22px; margin: 0; box-shadow: 0 0 0 1px #04110d, 0 0 0 3px #1b5344, 0 0 0 4px #ffd76a, 0 0 0 5px #04110d, 0 3px 10px #000a; } #siegetake span { font-size: 13px; line-height: 22px; } #hud.haspet #siegetake { bottom: 222px; }
+.pvp-active :is(#siegestrip, #siegebadge) { display: none !important; }
+
+/* the siege zones' plaque on the world map (js/ui-map.js) */
+#worldmap .mp-top .sgt { font: 700 11px var(--f-cond); letter-spacing: 1.6px; stroke: none; } #worldmap .mp-top .sgn { font: 700 13.5px var(--f-cond); stroke: none; } #worldmap .z.sg:hover .sgn { fill: #ffd84a; }
+
+/* small windows and fingers */
+@media (max-width: 760px) { .sg-doors, .sg-design { grid-template-columns: 1fr; } .sg-keep { grid-template-columns: 60px minmax(0, 1fr); } .sg-minis { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); } .sg-worth { grid-template-columns: 1fr 1fr; } #siegestrip { width: 340px; } .sg-show p { min-height: 0; } }
+@media (pointer: coarse) { .sg-sw { height: 36px; } .sg-mf { min-height: 46px; } .sg-foot button, .sg-seg button { padding-block: 11px 12px; } .sg-row > button { padding-block: 13px 14px; } .siege-panel .x { width: 32px; height: 32px; margin-top: -18px; line-height: 31px; } }
+@media (prefers-reduced-motion: reduce) { .sg-bar { transition: none; } }

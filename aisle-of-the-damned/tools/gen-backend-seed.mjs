@@ -33,6 +33,8 @@ export const MIGRATION = path.resolve(root, '../supabase/migrations/202612181200
 export const SEED_MIGRATION = path.resolve(root, '../supabase/migrations/20261220120000_aotd_mmo_fixes.sql');   // carries the current seed
 const FLAT = { kill: 0.02, collect: 0.02, deliver: 0.015, gather: 0.015, bounty: 0.04, shop_order: 0.01 };
 const flatXp = (r, W) => { const x = W.QUESTS.find(x => x.id === r.id); return r.xp_pct && x ? { xp: Math.round(W.xpToLevel(Math.min(x.level, W.MAX_LEVEL - 1)) * FLAT[x.type]), xp_pct: 0 } : null; };
+// The level 25 siege endgame's rows have their own migrations (tools/gen-siege-sql.mjs).
+export const isSiege = x => !!x.siege || x.source === 'understock';
 export const MIGRATIONS = [MIGRATION, SEED_MIGRATION];                                                         // in the order they run
 const BEGIN = '-- BEGIN GENERATED SEED (tools/gen-backend-seed.mjs; do not edit by hand)';
 const END = '-- END GENERATED SEED';
@@ -101,22 +103,22 @@ export async function generate() {
     I.BASES.map(b => [q(b.id), q(b.kind), q(b.armorType), q(b.jewel), q(b.weaponType), q(b.slot),
       b.kind === 'armor' ? P.SLOT_WEIGHT[b.slot] : b.kind === 'jewel' ? P.SLOT_WEIGHT[b.jewel] : I.WEAPON_TYPES[b.weaponType].weight])));
   const defs = [];
-  for (const [id, g] of Object.entries(D.GOODS)) defs.push([q(id), q(g.name), q('goods'), g.fair, 'null', q('drop'), 'null', q(I.GOOD_REAGENTS[id] || null), 'null', 'null', 'null', 'null', I.STACK_MAX.good]);
+  for (const [id, g] of Object.entries(D.GOODS).filter(([, x]) => !isSiege(x))) defs.push([q(id), q(g.name), q('goods'), g.fair, 'null', q('drop'), 'null', q(I.GOOD_REAGENTS[id] || null), 'null', 'null', 'null', 'null', I.STACK_MAX.good]);
   // mushrooms (source forage / mycology) came later: their rows are in 20261221130000_aotd_mycology.sql, checked by
   // tools/backend-world.mjs, so this applied seed block stays what it was
   // fish, dishes and pantry goods later still: the Fishing and Cooking migration, checked by tools/backend-fishing.mjs
   // Trade Orders' stock and crates came later too: 20261221160000_aotd_trade_orders.sql, checked by tools/backend-trade.mjs
   // ... and what the farming migration brought (tools/gen-farming.mjs), which also moved wood from Herbalism to Lumberjacking
-  for (const m of Object.values(I.MATERIALS).filter(x => !isFarming(x) && !['forage', 'mycology', 'fishing'].includes(x.source) && !['stock', 'trade', 'pantry'].includes(x.use))) defs.push([q(m.id), q(m.was || m.name), q('material'), m.fair, m.tier, q(m.source === 'lumberjacking' ? 'herbalism' : m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
-  for (const [id, c] of Object.entries(I.CONSUMABLES).filter(([, x]) => !x.dish)) defs.push([q(id), q(c.name), q('consumable'), 1, 'null', q('craft'), 'null', 'null', q(c.effect), q(c.stat || null), c.base, c.per, I.STACK_MAX.consumable]);
+  for (const m of Object.values(I.MATERIALS).filter(x => !isSiege(x) && !isFarming(x) && !['forage', 'mycology', 'fishing'].includes(x.source) && !['stock', 'trade', 'pantry'].includes(x.use))) defs.push([q(m.id), q(m.was || m.name), q('material'), m.fair, m.tier, q(m.source === 'lumberjacking' ? 'herbalism' : m.source), q(m.use), 'null', 'null', 'null', 'null', 'null', I.STACK_MAX.mat]);
+  for (const [id, c] of Object.entries(I.CONSUMABLES).filter(([, x]) => !x.dish && !isSiege(x))) defs.push([q(id), q(c.name), q('consumable'), 1, 'null', q('craft'), 'null', 'null', q(c.effect), q(c.stat || null), c.base, c.per, I.STACK_MAX.consumable]);
   out.push(rows('item_defs', ['id', 'name', 'kind', 'fair', 'tier', 'source', 'use', 'reagent', 'effect', 'stat', 'potency_base', 'potency_per', 'max_qty'], defs));
   out.push(rows('recipes', ['id', 'profession', 'name', 'level', 'req_skill', 'output_kind', 'output_base', 'output_id', 'mats', 'yields', 'mat_cost'],
-    I.RECIPES.filter(r => !r.trade && !I.isCooking(r)).map(r => [q(r.id), q(r.profession), q(r.name), r.level, r.reqSkill, q(r.output.kind), q(r.output.base || null), q(r.output.id || null),
+    I.RECIPES.filter(r => !isSiege(r) && !r.trade && !I.isCooking(r)).map(r => [q(r.id), q(r.profession), q(r.name), r.level, r.reqSkill, q(r.output.kind), q(r.output.base || null), q(r.output.id || null),
       js(r.mats), r.yields || 1, r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0)])));
   out.push(rows('quests', ['id', 'title', 'line_kind', 'min_level', 'race', 'class', 'prereqs', 'prereqs_any', 'gold', 'xp', 'xp_pct', 'reward_items', 'reward_goods', 'reward_title', 'repeat', 'min_secs'],
     // the notice-board quests' XP was flat then; 20261225090000_aotd_quest_xp.sql made it a percent of the player's level (tools/backend-xp.mjs)
     // and 20261225170000_aotd_zone_quests.sql brought the zones' own lines (added: tools/gen-zone-quests.mjs)
-    N.questRows(S, { ...W, QUESTS: W.QUESTS.filter(x => !x.added) }).map(r => ({ ...r, ...flatXp(r, W) })).map(r => [q(r.id), q(r.title), q(r.line_kind), r.min_level, q(r.race), q(r.class), arr(r.prereqs), arr(r.prereqs_any), r.gold, r.xp, r.xp_pct,
+    N.questRows(S, { ...W, QUESTS: W.QUESTS.filter(x => !x.added && !isSiege(x)) }).map(r => ({ ...r, ...flatXp(r, W) })).map(r => [q(r.id), q(r.title), q(r.line_kind), r.min_level, q(r.race), q(r.class), arr(r.prereqs), arr(r.prereqs_any), r.gold, r.xp, r.xp_pct,
       arr(r.reward_items), js(r.reward_goods), q(r.reward_title), q(r.repeat), r.min_secs])));
   out.push(rows('legendaries', ['id', 'name', 'class', 'base', 'slot', 'effect'],
     Object.entries(S.LEGENDARIES).map(([id, l]) => {

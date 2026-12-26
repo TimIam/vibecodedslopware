@@ -5,7 +5,7 @@
 //   layoutWater(o) -> { rivers: [{ pts: [[x, z, hw]] }], lakes: [{ x, z, r, seed }],
 //                       bridges: [{ x, z, ux, uz, len, w, kind: 'road' | 'path' | 'foot' }], blockers, boxes } or null
 //     o: { zoneId, half, innerR, roads (their points are straightened under a bridge), exits, pois, dungeons, npcs,
-//          twoRocks, gate, rng: k => a random stream }
+//          twoRocks, gate, moat (a keep's, digMoat), rng: k => a random stream }
 //   waterField({ rivers, lakes }) -> depth(x, z): metres inside the waterline (negative on land), -99 when no water is near
 //   fishingWater, castSpot: every water of a place and where a line lands in it (js/game.js Fishing)
 //   lakeRadius(lake, angle), bridgeEnds(bridge) -> [[x, z], [x, z]] on dry ground
@@ -24,6 +24,8 @@ export const ZONE_WATER = {
   tidewick_reef: [1, 2, 5.5], middling_wood: [1, 2, 5.5], greying_fields: [1, 1, 4.5], the_tollroad: [1, 1, 6], haggler_flats: [0, 1, 0],
   wilted_orchard: [1, 1, 4.5], rimefrost_hollows: [1, 2, 5], icebox_steppe: [1, 1, 5], coldstore_peaks: [1, 2, 4.5], dustmarket_ruins: [0, 1, 0],
   markdown_mire: [2, 3, 5.5], vanishing_quarter: [1, 0, 5],
+  // the siege zones (docs/SIEGE.md), four times as big; a fourth entry: how wide the lakes are, [from, how much more]. The first one's is lava
+  siege_broiler: [2, 11, 6.5, [26, 42]], siege_greens: [3, 12, 7, [30, 46]], siege_bestby: [1, 4, 5, [22, 24]], siege_freezer: [2, 9, 7, [34, 48]],
 };
 export const SHORE = 0.3;                 // the walls stand this far outside the waterline
 const DECK = { road: 5.4, path: 4.2, foot: 3.2 };
@@ -137,14 +139,14 @@ export function* waterSteps(o) {      // one try at a time (zone.js zoneAhead)
   for (let k = 0; k < TRIES; k++) {
     if (k) yield;
     // the last tries ask for less: one river, then only the lakes
-    const want = k < TRIES * 0.6 ? cfg : k < TRIES * 0.85 ? [Math.min(1, cfg[0]), Math.min(1, cfg[1]), cfg[2]] : [0, 1, 0];
+    const want = k < TRIES * 0.6 ? cfg : k < TRIES * 0.85 ? [Math.min(1, cfg[0]), o.moat ? cfg[1] : Math.min(1, cfg[1]), cfg[2], cfg[3]] : [0, o.moat ? 3 : 1, 0, cfg[3]];
     const w = yield* attempt(o, want, roads, o.rng('water' + k));
     if (w) { w.tries = k + 1; return w; }
   }
   return null;
 }
 
-function* attempt(o, [nRivers, nLakes, HW], roads, r) {
+function* attempt(o, [nRivers, nLakes, HW, wide = [20, 16]], roads, r) {
   const H = o.half, N = Math.floor(2 * H / CELL), at = i => -H + (i + 0.5) * CELL;
   yield;
   // ---- how near things water may come: [x, z, radius nothing wet may enter]
@@ -160,7 +162,7 @@ function* attempt(o, [nRivers, nLakes, HW], roads, r) {
   const lakes = [];
   for (let n = 0; n < nLakes; n++) {
     let best = null, bs = -1;
-    const R = 20 + r() * 16;
+    const R = wide[0] + r() * wide[1];
     for (let k = 0; k < 50; k++) {
       const x = (r() * 2 - 1) * (H - R * 1.3 - 24), z = (r() * 2 - 1) * (H - R * 1.3 - 24), m = R * 1.24;
       if (!clear(x, z, m + 4) || lakes.some(l => Math.hypot(l.x - x, l.z - z) < 200)) continue;
@@ -254,7 +256,7 @@ function* attempt(o, [nRivers, nLakes, HW], roads, r) {
 
   yield;
   // ---- crossings: a bridge wherever a road meets a river
-  const depth = waterField({ rivers, lakes }), bridges = [], straight = [];
+  const bridges = [], straight = []; let depth = waterField({ rivers, lakes });
   for (const rd of roads) {
     const hits = [];
     for (let i = 1; i < rd.pts.length; i++) for (const rv of rivers) for (let j = 1; j < rv.pts.length; j++) {
@@ -317,7 +319,15 @@ function* attempt(o, [nRivers, nLakes, HW], roads, r) {
   const line = new Map(straight);
   for (const rd of roads) for (const p of line.get(rd) || rd.pts) if (depth(p[0], p[1]) > -(rd.w / 2 + 1) && !bridges.some(b => deckDistance(b, p[0], p[1], 5) < 2)) return null;
   for (const [rd, pts] of straight) rd.pts = pts;
+  if (o.moat) { digMoat(o.moat, rivers, bridges); depth = waterField({ rivers, lakes }); }
   return { rivers, lakes, bridges, ...walls(rivers, lakes, bridges, depth, H) };
+}
+
+// A keep's moat (js/siege/keep-plan.js): a river that runs in a ring, with the keep's own bridges. Everything else then treats it as a river.
+function digMoat({ x, z, r0, r1, bridges: over }, rivers, bridges) {
+  const m = (r0 + r1) / 2, n = Math.ceil(2 * Math.PI * m / STEP);
+  rivers.push({ moat: true, pts: Array.from({ length: n + 1 }, (_, i) => { const a = (i % n) / n * 2 * Math.PI; return [x + Math.cos(a) * m, z + Math.sin(a) * m, (r1 - r0) / 2]; }) });
+  for (const b of over) bridges.push({ x: b.x, z: b.z, ux: Math.sin(b.rot), uz: Math.cos(b.rot), len: b.len, w: b.w, kind: 'road', moat: true });
 }
 
 // ---- what stops a body: boxes along the rivers, strips beside each bridge, and for a lake a ring with circles inside

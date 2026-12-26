@@ -578,6 +578,28 @@ export function waterMaterial(colors, frozen = false) {
   });
   return m;
 }
+// Lava lies where water would (a siege zone with zone.siege.lava): crust that drifts and cracks over the glow, brightest by the
+// bank. It takes the same uniforms as the water, so updateWater() feeds it; the hour's light does not matter to it.
+export function lavaMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uLight: { value: new THREE.Color(1, 1, 1) }, uSun: { value: new THREE.Color(1, 1, 1) }, uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, uHaze: { value: new THREE.Vector4(0, 0, 0, 1e6) }, uHazeTo: { value: 2e6 } },
+    vertexShader: /* glsl */`attribute float aDepth; varying float vD, vFar; varying vec2 vP; void main(){ vD = aDepth; vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; vec4 v = viewMatrix * w; vFar = -v.z; gl_Position = projectionMatrix * v; }`,
+    fragmentShader: /* glsl */`
+      precision highp float; varying float vD, vFar; varying vec2 vP; uniform vec4 uHaze; uniform float uHazeTo, uTime;
+      float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float n(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+      void main(){
+        float t = uTime; vec2 q = vP * 0.16; q += (vec2(n(q * 0.9 + t * 0.05), n(q * 0.9 + 9.0 - t * 0.04)) - 0.5) * 2.4;      // the whole of it creeps
+        float a = n(q + t * 0.03), b = n(q * 2.3 - t * 0.05), c = n(q * 6.1 + 3.0), v = a * 0.55 + b * 0.32 + c * 0.13;
+        float crack = 1.0 - smoothstep(0.0, 0.07, abs(b - 0.5) + abs(a - 0.5) * 0.25);
+        float heat = clamp(smoothstep(0.62, 0.30, v) + crack * 0.8 + (1.0 - smoothstep(0.05, 0.4, vD)) * 0.5, 0.0, 1.0); heat *= 0.88 + 0.12 * sin(t * 0.9 + a * 14.0);
+        vec3 col = mix(vec3(0.030, 0.012, 0.010) * (0.7 + c), vec3(1.5, 0.16, 0.012), smoothstep(0.08, 0.55, heat)); col = mix(col, vec3(2.6, 1.0, 0.16), smoothstep(0.62, 1.0, heat));
+        col = mix(col, uHaze.rgb, smoothstep(uHaze.w, uHazeTo, vFar) * 0.85);      // its glow carries through the haze
+        gl_FragColor = vec4(col, smoothstep(0.0, 0.05, vD));
+      }`,
+  });
+}
 export function updateWater(t, light, sun, dir, fog = null) { for (const m of waterMats) { const u = m.uniforms; u.uTime.value = t; u.uLight.value.copy(light); u.uSun.value.copy(sun); if (dir) u.uSunDir.value.copy(dir); if (fog && u.uHaze) { u.uHaze.value.set(fog.color.r, fog.color.g, fog.color.b, fog.near); u.uHazeTo.value = fog.far; } } }
 export function trackWater(material) { waterMats.push(material); }
 export function forgetWater() { waterMats.length = 0; }

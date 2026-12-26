@@ -30,9 +30,9 @@ const GROUND_CUE = { bump: 'frost_bump', creak: 'bridge_creak', crackle: 'ice_cr
 const RARITY = { uncommon: 'loot_uncommon', rare: 'loot_rare', epic: 'loot_epic', legendary: 'loot_legendary', masterwork: 'loot_masterwork' }, RANK = { uncommon: 1, rare: 2, masterwork: 3, epic: 3, legendary: 4 };
 // footsteps: what the ground is, by zone theme
 const GROUND = { farm: 'grass', downs: 'grass', wood: 'grass', steppe: 'grass', barrows: 'grass', orchard: 'grass', grey: 'grass', tollroad: 'grass', glowwood: 'grass', thicket: 'grass',
-  ridge: 'dirt', mesa: 'dirt', ruins: 'dirt', slag: 'dirt', mines: 'dirt', ash: 'dirt', crater: 'dirt', shadow: 'stone', terraces: 'stone', lots: 'stone', megastore: 'tile',
+  ridge: 'dirt', mesa: 'dirt', ruins: 'dirt', slag: 'dirt', mines: 'dirt', ash: 'dirt', crater: 'dirt', shadow: 'stone', terraces: 'stone', lots: 'stone', megastore: 'tile', understock: 'tile',
   bog: 'wet', mire: 'wet', isle: 'sand', moonisle: 'sand', reef: 'sand', salt: 'sand', frost: 'snow', icebox: 'snow', glacier: 'snow' };
-const PAVED = { terraces: 'stone', lots: 'stone', megastore: 'tile', mines: 'wood' };
+const PAVED = { terraces: 'stone', lots: 'stone', megastore: 'tile', understock: 'tile', mines: 'wood' };
 // the log is the game talking: these lines have a sound. [pattern, cue or function, duck the music?]
 const CRAFT = { armorsmith: 'craft_hammer', weaponsmith: 'craft_hammer', tailor: 'craft_sew', leatherworker: 'craft_sew', alchemist: 'craft_bubble', jeweler: 'craft_gem', luthier: 'craft_luthier' };
 
@@ -346,7 +346,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     const was = S.zoneKey ? S.zoneKey.split(':')[0] : null; S.zoneKey = key;
     S.stepAcc = 0; if (G.hero) { S.hx = G.hero.x; S.hz = G.hero.z; }
     const m = G.mode;
-    E.room(m === 'dungeon' || m === 'duel' ? 0.3 : m === 'shop' || m === 'visit' ? 0.14 : G.zone?.theme === 'megastore' || G.zone?.theme === 'mines' ? 0.2 : 0.09);
+    E.room(m === 'dungeon' || m === 'duel' ? 0.3 : m === 'shop' || m === 'visit' ? 0.14 : ['megastore', 'understock', 'mines'].includes(G.zone?.theme) ? 0.2 : 0.09);
     if (!was || was === 'title' || m === 'title') return;
     if (m === 'shop' || m === 'visit') { play('door'); play('door_bell', { delay: 0.45, force: true }); }
     else if (m === 'dungeon') play('portal');
@@ -373,7 +373,7 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
         if (g) { const c = Z?.twoRocks?.center, d = Math.min(dist(g, h), c ? Math.hypot(h.x - c[0], h.z - c[1]) : 1e9); S.grubbIn = S.grubbIn ? d < 48 : d < 34; } else S.grubbIn = false;
         if (S.grubbIn) { want = 'grubb'; p2 = enc.phase === 2 ? 1 : 0; combat = enc.phase === 2 || w.t - (enc.hitAt ?? -999) < 12 || enc.evading ? 1 : 0; }
         else if (S.bossHold > 0) want = 'boss';
-        else if (Z?.theme === 'megastore') want = 'megastore';
+        else if (Z?.theme === 'megastore' || Z?.theme === 'understock') want = 'megastore';
         else {
           const d = Math.hypot(h.x, h.z), cid = Z?.city?.id;
           S.capIn = !!cid && (S.capIn ? d < 32 : d < 24);

@@ -289,12 +289,14 @@ export function monsterAbility(id, hit) {
 const RANGED_KINDS = new Set(['ranged']);
 
 // Monster stats for a world.js def at a level. opts: { rank, dungeon, hp (exact, e.g. dungeon bosses), dmgMult }.
+const NO_OWN = {};
 export function monsterStats(def, level, opts = {}) {
   const rank = opts.rank || def.rank || 'normal';
   const R = RANK[rank] || RANK.normal;
   const trash = opts.dungeon && rank === 'normal' ? DUNGEON_TRASH : { hp: 1, dmg: 1 };
-  const hp = Math.round(opts.hp ?? MON.hp(level) * R.hp * trash.hp);
-  const hit = MON.hit(level) * R.dmg * trash.dmg * (opts.dmgMult || 1);
+  const own = def.siege ? def : NO_OWN;      // the siege endgame's monsters bring their own toughness (js/siege/monsters.js): hp exactly, or hpMult; and dmgMult
+  const hp = Math.round(opts.hp ?? own.hp ?? MON.hp(level) * R.hp * trash.hp * (own.hpMult || 1));
+  const hit = MON.hit(level) * R.dmg * trash.dmg * (opts.dmgMult || 1) * (own.dmgMult || 1);
   return def.livestock ? { hp: Math.round(hp * def.hp), hit: hit * def.hit } : { hp, hit };
 }
 export function makeMonster(w, def, { x = 0, z = 0, level, team = TEAM.monsters, rank, dungeon = false, hp, dmgMult, champion = false, camp = null } = {}) {

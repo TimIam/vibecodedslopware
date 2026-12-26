@@ -114,7 +114,7 @@ export async function worldRows() {
       gates.push([zone, kind, v.id, door[0], door[1], exit[0], exit[1]]);
     }
   };
-  const fields = Object.keys(ZONE);
+  const fields = Object.keys(ZONE).filter(z => !ZONE[z].siege);      // the siege zones have their own migration (tools/gen-siege-sql.mjs)
   const built = Object.fromEntries(fields.map(z => [z, buildZone(z)]));
   const town = await city('brindlemarket');
   const townGate = (town.gates || []).find(g => g.to === 'middling_wood');
@@ -215,7 +215,7 @@ export async function generateLand(batch) {
 // [zone, x, z, hw, rot]; one longer than the server's range query reaches (hw over BOX_MAX) is cut into equal pieces.
 export function lowRows() {
   const out = new Map();
-  for (const zone of Object.keys(ZONE)) for (const l of landOf(zone)?.lows || []) {
+  for (const zone of Object.keys(ZONE).filter(z => !ZONE[z].siege)) for (const l of landOf(zone)?.lows || []) {
     const n = Math.ceil(l.hw / BOX_MAX), hw = l.hw / n;
     if (![l.x, l.z, l.hw, l.rot].every(Number.isFinite) || !(l.hw > 0)) throw Error('Invalid low stretch in ' + zone);
     for (let i = 0; i < n; i++) { const off = hw * (2 * i + 1) - l.hw, r = [zone, l.x + off * Math.cos(l.rot), l.z - off * Math.sin(l.rot), hw, l.rot]; out.set(r.join(), r); }

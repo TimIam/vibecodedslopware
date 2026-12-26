@@ -537,6 +537,49 @@ order or a PvP step, so crafters and fighters stay needed).
 
 ---
 
+## The Mouth of Receiving (the siege endgame, level 25)
+
+The data is in [`js/siege/story.js`](../js/siege/story.js), checked by `node --test aisle-of-the-damned/tools/siege-story.test.mjs`;
+the rules of the place are in [SIEGE.md](SIEGE.md).
+
+Every shop in the world is a branch of one first shop. The five Proprietors were its department heads and Nox locked up,
+but somebody had opened it: **the Founder**. On the first night the Founder hung up an apron, said "back in five minutes",
+and went downstairs to do the closing count. A day cannot end until its count is in. It never came in: it is always one
+short. So by the shop's own books this is still the first day, and Nox has been waiting ten thousand years for a word that
+could only come from down there.
+
+**The portal** in the Middling Wood is the first shop's goods-in door. **Clerk Marrable** has the delivery book for it and is
+ten thousand years behind. On the other side are four departments that were told to stay open until the manager came back:
+
+| Zone | Department | Its lord, and what he or she keeps for the manager | Who sends you out |
+|---|---|---|---|
+| The Broiler Peaks | Hot Food | Lord Broiler: a plate under a lid | Sergeant Brisket, Ember Perrin |
+| The Produce Reaches | Fruit and Vegetables | the Grand Greengrocer: everything fresh, nothing allowed to end | Captain Marrow, Old Pomfrey |
+| The Best-Before Barrens | Write-offs | Baroness Bestbefore: a dinner nobody may clear away | Amity Grole, Private Dunmore |
+| The Endless Freezer | Frozen | Count Coldcut: the first night itself, staff included | Captain Nettie Rime, Oskar |
+
+The lords are not wicked. They were given an instruction and nobody took it back, which is why they return when a keep is
+left alone. **The Understock** unlocks when the whole shop answers to one side, for the first time since that night.
+
+**The Understock** is where all the Shrinkage went. It was never theft but a transfer: everything that fell out of the Ledger
+was received below, so that it could be counted. **Night Porter Abel**, who came down for a box of till rolls, sends you on;
+**Odile** at Lost Property takes the lanyards of the staff who went to look for the Founder and were filed. The Skylight is an
+artificial noon, so nobody would notice how late it was. The Astral Aisle is the sky, brought in to be counted too. The Board
+in Head Office was set up to decide when to disturb the Founder, and is near to a date for the first discussion.
+
+**The end.** When the Founder falls you look at the sheet. Every nail, every star, "the beast, one". You write one line at the
+bottom: *Founder, one.* It balances. The Founder asks who has been on the till all this time, and the answer is everybody.
+The count begins again each day, because people will have bought things (which is why the fight can be repeated), but now it
+comes out, and the light is off by ten.
+
+Playing it: each zone has a line of six quests (scout, thin out, a champion, a roaming giant, take the keep, mend its gate) and a
+second one of three. A hand in all four keeps opens *Four Signatures* and *Staff Only*, then Abel's eleven quests down to the
+Founder and Odile's three. Six dailies pay lanyards; the warband one is for PvE servers. No quest asks for a keep's guards or its
+lord, because there are none while the server holds it: standing at the flag of a keep your side holds counts as taking it, and
+seeing off a warband counts as its repairs (`js/quests.js onSiege`).
+
+---
+
 ## Notes for the other modules
 
 - **world.js**: story.js expects the dungeon ids `dun_root_cellar`, `dun_fungal_deeps`,

@@ -16,7 +16,7 @@ export const SIEGE_ZONES = [
   zone('siege_freezer', 'The Endless Freezer', 'glacier', 'frozen glacier', 'frost', 'The aisle has no far end. Several expeditions have confirmed this by not returning.'),
 ];
 // The great dungeon. It is a "field" too (streamed, shared with the other players of the server), but indoors: walls, no weather, no ghosts.
-export const DEPTHS = { id: 'siege_depths', name: 'The Understock', levels: [25, 25], region: 'siege', pos: null, biome: 'understock', theme: 'megastore', element: null, siege: true, indoor: true, half: DEPTHS_HALF, contested: false, neighbors: [], dungeons: [],
+export const DEPTHS = { id: 'siege_depths', name: 'The Understock', levels: [25, 25], region: 'siege', pos: null, biome: 'understock', theme: 'understock', element: null, siege: true, indoor: true, half: DEPTHS_HALF, contested: false, neighbors: [], dungeons: [],
   text: 'Under every shop there is a stockroom. Under every stockroom there is this one.' };
 export const SIEGE_ZONE_IDS = SIEGE_ZONES.map(z => z.id);
 export const isSiege = id => id === DEPTHS.id || SIEGE_ZONE_IDS.includes(id);

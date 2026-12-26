@@ -63,6 +63,9 @@ import { createQuestView } from './dungeon-quests-view.js';      // the jobs of 
 import { createCrossingView } from './crossing-view.js';      // walking over a border, as it looks
 import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on the screen
 import { createAudio } from './audio.js';
+import { createSiegeUI } from './siege/ui.js';      // the siege endgame (docs/SIEGE.md): windows and HUD,
+import { createSiegeView } from './siege/view.js';      // portals, keeps, warbands and the Understock as they look,
+import { attachAdmin } from './siege/admin.js';      // and the developer's menu for it (local world only)
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
 import { createLandView } from './land-view.js';
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
@@ -121,7 +124,7 @@ const CAM_DIR = RIG.dir;
 // How much of the straight way between two points is open, 0..1: the rock and the roof of a cave, the buildings outdoors
 // (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
 // (housesOf: is this spot clear of them by a hand's breadth?; .wide: by a head's)
-const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) { const boxes = (zone.boxes || []).filter(b => !b.low && !b.cliff); houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.2, { boxes })); f.wide = outdoorSurface([], 1e5, 1e5, 0.32, { boxes }); } return f; };
+const HOUSE_H = 5.5, roofH = () => (G.mode !== 'field' || !G.zone?.siege ? HOUSE_H : G.zone.indoor ? 60 : 12), houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) { const boxes = (zone.boxes || []).filter(b => !b.low && !b.cliff && !(b.thin && b.h < 2)); houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.2, { boxes })); f.wide = outdoorSurface([], 1e5, 1e5, 0.32, { boxes }); } return f; };
 const inOpen = () => G.mode === 'field' || G.mode === 'town' || (G.mode === 'yard' && !!G.yard), solidZone = () => (G.mode === 'town' ? CITY : G.mode === 'yard' ? G.yard.zone : G.zone);      // the yard's own house is a building like any other
 RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && inOpen() ? housesOf(solidZone()) : null;
@@ -137,14 +140,14 @@ RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   const solid = cave && !plan && env.S.cave?.solid, far = solid ? wayOut(solid, x0, y0, z0, x1, y1, z1) : 1, edge = solid ? 0.1 : 0.35;      // the walls as they are drawn, not as the plan has them (cam-solid.js)
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-    if (cave ? Cave.rockAt(cave, x, z) < edge || Cave.ceilingAt(cave, x, z) - 0.35 < y || (room && t * len > 0.8 && room(x, y, z) < tight) || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H + LANDV.at(x, z) && !out(x, z)) return Math.min(far, land, (i - 1) / n);
+    if (cave ? Cave.rockAt(cave, x, z) < edge || Cave.ceilingAt(cave, x, z) - 0.35 < y || (room && t * len > 0.8 && room(x, y, z) < tight) || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < roofH() + LANDV.at(x, z) && !out(x, z)) return Math.min(far, land, (i - 1) / n);
   }
   return Math.min(far, land);
 };
 RIG.inside = (x, y, z) => {
   if (G.mode === 'dungeon' && G.floor?.cave) { const solid = env.S.cave?.solid; return Cave.rockAt(G.floor, x, z) < 0.1 || Cave.ceilingAt(G.floor, x, z) - 0.2 < y || (!!solid && touches(solid, x, y, z)); }
   const up = LANDV.at(x, z); if (up && y < up + 0.1) return true;
-  return inOpen() && y < HOUSE_H + up && !housesOf(solidZone())(x, z);
+  return inOpen() && y < roofH() + up && !housesOf(solidZone())(x, z);
 };
 RIG.off = (x, y, z) => {
   if (G.mode === 'dungeon') { const solid = G.floor?.cave && env.S.cave?.solid; return solid ? wayOff(solid, x, y, z, Cave.gradient(G.floor, G.floor.rock, x, z)) : null; }
@@ -174,7 +177,9 @@ const objs = new Map();      // entity/customer id -> Object3D
 const heroObj = () => objs.get('e' + G.hero?.id), bodyOf = o => o?.userData.body;
 const extras = new Map();    // ground loot, chests, nodes, corpses ...
 // hills and cliffs: play is flat, the picture is not (js/land-view.js, docs/TERRAIN.md)
-const LANDV = createLandView({ scene, G, roots: () => [zone, scene.getObjectByName('wild')] }); camera.userData.grounded = true; env.landUnder = (x, z) => { const b = bodyOf(heroObj()); return b?.air ? b.y : LANDV.at(x, z); };
+const LANDV = createLandView({ scene, G, roots: () => [zone, scene.getObjectByName('wild')] }); camera.userData.grounded = true;
+const SIEGEV = createSiegeView({ THREE, scene, camera, G, landAt: (x, z) => LANDV.at(x, z), env, RIG });
+env.landUnder = (x, z) => { const b = bodyOf(heroObj()); return b?.air ? b.y : LANDV.at(x, z); };
 { const draw = env.render; env.render = (dt, hero, live) => { LANDV.up(hero); try { return draw.call(env, dt, hero, live); } finally { LANDV.down(); } }; }      // everything stands on its hill for the picture, whoever asks for it
 const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), landAt: LANDV.at, quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
 const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
@@ -217,6 +222,7 @@ function folkRace(key) { const home = homeRace(); return home ? Chars.npcRace(ke
 const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return (o?.userData.over || 0) + surfaceOf(o, c ? c.height() + (c.lift || 0) + gap : fallback) + (o?.userData.swim ? gap * o.userData.swim.W : 0); };
 
 function clearZone() {
+  SIEGEV.clear();
   // free what this file put in the zone (models, rings, the shop room); scenery.js frees its own in env.begin()
   if (zone) { for (const c of zone.children) if (c.userData.model || c.userData.own || c.name.startsWith('shop-')) release(c); scene.remove(zone); }
   zone = new THREE.Group(); scene.add(zone);
@@ -308,6 +314,7 @@ function buildField(Zn) {
   }
   for (const it of G.interactables()) if (it.kind === 'home') { npcObjs.set(it.id, put(it.model, it.x, it.z, { rot: Math.PI })); npcRing(it.x, it.z, '#ffd27a'); }   // the Studio Flats door (js/home.js)
   for (const it of G.interactables()) if (it.kind === 'stable') { npcObjs.set(it.id, put(it.model, it.x, it.z, { rot: it.rot, race: folkRace(it.id) })); npcRing(it.x, it.z, '#ffb347'); }   // the stablehand (js/travel.js)
+  SIEGEV.build(Zn, zone);                          // the portal, a keep, the Understock (js/siege/view.js)
   otherRockMesh = sc.otherRock;                    // the Two Rocks: Other Rock is the one that gets dragged
 }
 function buildDungeon(floor) { env.dungeon(floor, G.mode === 'dungeon' ? G.inst?.id : null); }   // tiles, walls, rock, props, torches (scenery.js)
@@ -475,7 +482,7 @@ function syncEntities(dt) {
   }
   const seen = new Set();
   const list = [];
-  if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
+  if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model && !e.siegeDoor) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit.shop : null;
   if (shop) for (const c of shop.customers) { const [x, z] = shopToWorld(c.x, c.z); list.push({ key: 'c' + c.id, model: c.model, x, z, face: c.face, scale: 1, c }); }
   for (const o of G.others) if (visiblePeer(o)) { knownOthers.set(o.id, o); list.push({ key: 'o' + o.id, model: 'hero_' + o.cls, x: o.x, z: o.z, face: o.face, scale: 1, o }); }
@@ -903,7 +910,7 @@ function setBar(sel, v, max, text) { const b = typeof sel === 'string' ? $(sel) 
 let hudT = 0, lastLevel = 0, lastZoneTitle = '';
 function zoneTitle() {
   if (G.mode === 'town') return 'Brindlemarket';
-  if (G.mode === 'field') return `${G.zone?.name} (${G.zone?.levels.join('-')})${G.zone?.contested ? ' - contested' : ''}`;
+  if (G.mode === 'field') return `${G.zone?.name} (${[...new Set(G.zone?.levels)].join('-')})${G.zone?.contested ? ' - contested' : ''}`;
   if (G.mode === 'dungeon') return `${G.inst?.name} (dungeon, level ${G.inst?.level})`;
   if (G.mode === 'shop') return G.home && G.store?.id === G.home.id ? 'Your studio flat (the shop)' : 'Your store';
   if (G.mode === 'loft') return 'Your studio flat (upstairs)';
@@ -1161,6 +1168,7 @@ function drawCompass() {
   if (G.mode === 'field' && G.zone) {
     if (G.zone.land) compassCliffs(cx, G.zone.land, dirOf, scale, R);
     if (G.zone.water || Math.max(Math.abs(G.hero.x), Math.abs(G.hero.z)) > G.zone.half - 32) compassWater(cx, G.zone.water, dirOf, scale, R);
+    SIEGE.mini(cx, dirOf, scale, R);
     for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
@@ -1204,14 +1212,14 @@ function compassWater(cx, w, dirOf, scale, R) {
     const d = G.zone.half - dx*hx - dz*hz;
     if (d > 32) continue;
     const x = hx+dx*d, z = hz+dz*d;
-    const sea = G.zone.coasts[side];
+    const sea = G.zone.coasts?.[side];
     cx.beginPath();
     for (const [u,v] of [[-44,0],[44,0],[44,44],[-44,44]]) cx.lineTo(...P(x+dx*v-dz*u,z+dz*v+dx*u));
     cx.fillStyle = sea ? '#31758c' : '#564837';
     cx.fill(); cx.lineWidth = 1.8; cx.strokeStyle = sea ? '#bcece4' : '#ae9669'; cx.stroke();
   }
   if (!w) { cx.restore(); return; }
-  cx.strokeStyle = cx.fillStyle = '#3f7fb4'; cx.lineCap = 'butt'; cx.lineJoin = 'round';
+  cx.strokeStyle = cx.fillStyle = G.zone.siege?.lava ? '#e2601e' : '#3f7fb4'; cx.lineCap = 'butt'; cx.lineJoin = 'round';
   for (const rv of w.rivers) {
     let on = false; cx.beginPath();
     for (const [x, z] of rv.pts) { if (Math.abs(x - hx) > 48 || Math.abs(z - hz) > 48) { on = false; continue; } const p = P(x, z); if (on) cx.lineTo(...p); else cx.moveTo(...p); on = true; }
@@ -1256,7 +1264,8 @@ function questCtx(pin) {
     for (const n of G.zone.nodes) if (G.nodeReady(n)) nodes.push({ mat:n.mat, prof:n.prof, x:n.x, z:n.z });
   }
   const mobs = G.zone ? questMobs(G.zone,G.world.ents,G.respawns) : [];
-  return { pin, level: G.char.level, quests: G.char.quests, prof: G.char.prof, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, pois: G.mode === 'field' ? G.zone.pois : null, store, storeZone };
+  return { pin, level: G.char.level, quests: G.char.quests, prof: G.char.prof, counts: G.counts(), zone, x: G.hero.x, z: G.hero.z, npcs, mobs, nodes, exits, dungeons, pois: G.mode === 'field' ? G.zone.pois : null, store, storeZone,
+    portal: G.siege.portal(), keep: G.siege.plan ? { id: G.siege.plan.id, x: G.siege.plan.flag.x, z: G.siege.plan.flag.z } : null };
 }
 function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
@@ -2158,7 +2167,7 @@ function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cells
 
 // js/cam-input.js: Alt, the middle button and a right drag turn the camera; a right click it did not need comes back to press()
 const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, tap: ev => press(ev),
-  busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
+  busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || SIEGE.isOpen() || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
 canvas.addEventListener('mousedown', ev => { if (!G.hero || G.mode === 'title') return; const [x, y] = LOOK.at(ev); if (!LOOK.down(ev)) press({ clientX: x, clientY: y, button: ev.button }); });
 async function press(ev) {
   const p = groundAt(ev.clientX, ev.clientY);
@@ -2296,7 +2305,7 @@ addEventListener('keydown', ev => {
   else if (act === 'legendary' && !ev.repeat) G.castLegendary();
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
-  else if (k === 'escape') { const busy = [AUTO.stop(), FORWARD.stop(), FOLLOW.stop(`You stopped following ${FOLLOW.name}.`), UIProp.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing || G.hero?.chopping; G.stopChop?.(); if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
+  else if (k === 'escape') { const busy = [AUTO.stop(), FORWARD.stop(), FOLLOW.stop(`You stopped following ${FOLLOW.name}.`), UIProp.close(), SIEGE.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing || G.hero?.chopping; G.stopChop?.(); if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
 });
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
@@ -2355,6 +2364,7 @@ function render(dt, live = false) {
   STOCKV.sync(dt);
   if (G.herd?.led || G.herd?.peers?.size) for (const o of scene.children) if (LED.test(o.userData.model) && !o.userData.ent) syncAir(o, o.position, dt);      // a cow on somebody's lead goes over the edge with him
   JOBSV.sync(dt);
+  SIEGEV.sync(dt);
   FARMV.sync(zone, dt);
   const shk = UI.Prefs.get('shake');
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
@@ -2363,8 +2373,9 @@ function render(dt, live = false) {
   env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   CROSSV.frame(dt);
-  TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick();   // the stable, the horse, the recall button, the trolley; the debug menu's place list
+  TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick(); ADMIN.tick(dt);   // the stable, the horse, the recall button, the trolley; the debug menu's place list
   syncLabels(); FISHUI.frame(); crosshair(dt);
+  SIEGE.tick(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
 // a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
@@ -2372,6 +2383,8 @@ function debugSetLevel(l) { G.char.level = Math.max(1, Math.min(D.MAX_LEVEL, l))
 const TRAVEL = UITravel.init({ G, Net, openPanel, closePanels, coins: UI.coins, root: () => zone, heightAt: (x, z) => env.heightAt?.(x, z) ?? 0, night: () => env.S?.night || 0,
   objOf: key => objs.get(key), play: id => AUD.play(id), keyOf: id => UI.Keys.label(id), warm: Warm.add, covered: () => UI.Loading.visible() || Warm.holding() });
 const DEBUG = UIDebug.init({ G, env, Net, TOWN, setLevel: debugSetLevel, openPanel: () => openPanel('debug'), snap: () => { render(1 / 60); camFollow(0, true); render(0); renderHud(); } });
+const ADMIN = attachAdmin({ G, W, Net, RIG, env, TOWN, setLevel: debugSetLevel, snap: () => { render(1 / 60); camFollow(0, true); render(0); renderHud(); }, heroObj, landAt: (x, z) => LANDV.at(x, z) });
+const SIEGE = createSiegeUI({ G, W, D, I, itemCard: itemTip, hideCard: hideTip, online: () => Net.isOnline() });
 buildTitle();
 // round 3: title -> servers -> characters -> create, the Esc menu, handbook tips, toasts (js/ui-menu.js, ui-tutorial.js, ui-toasts.js)
 UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm: confirmBox, openPanel, showSettings: t => UI.Settings.show(t), loading: (t, s) => UI.Loading.show(t, s),

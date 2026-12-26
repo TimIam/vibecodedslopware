@@ -205,6 +205,9 @@ const PAINT = {
     relief: { amp: 0 }, hubPlaza: 'asphalt', ground: ['#5c5e66', '#666870', '#52545c'], path: '#64666e', pathEdge: '#565860', plaza: 'asphalt', road: 'asphalt', lot: true, grass: ['#607848', '#7a9058', '#4e643e'], grassN: 0.04,
     fleck: ['#84868e', '#404248'], trees: [['tree_pine', 1]], treeN: 0, bushes: [['hedge', 3]], bushN: 24, rocks: ['rock_m'],
     litter: [['traffic_cone', 20], ['shop_cart', 20], ['pebbles', 20]], border: 'void', borderTrees: 0, borderRocks: 0.1 }),
+  // ---- the siege endgame (docs/SIEGE.md): under the shop. Bare swept floor; its walls and wings are js/siege/art/depths.js
+  understock: mk({ surf: ['asphalt', 'gravel'], dressing: [], indoor: true, relief: { amp: 0 }, hubPlaza: 'dirt', ground: ['#34343a', '#3c3c42', '#2c2c32'], path: '#403e42', pathEdge: '#323036', plaza: 'dirt', road: 'dirt', grass: ['#3a3c40'], grassN: 0,
+    fleck: ['#4a4a50', '#202024'], trees: [['tree_dead', 1]], treeN: 0, bushes: [['fern', 1]], bushN: 0, rocks: ['rock_m'], rockTint: '#6a6a72', litter: [], border: 'void', borderTrees: 0, borderRocks: 0, wind: 0 }),
 };
 
 // ---------------------------------------------------------------- moods
@@ -291,6 +294,8 @@ export const MOODS = {
     weather: [['spores', '#80ffd0', 80], ['glints', '#b0ffe0', 90]] },
   megastore: { words: 'fluorescent, midnight, abandoned', key: ['#e8ecff', 0.78], el: 52, fill: ['#7c86bc', 0.95], bounce: '#4c4e60', back: '#1e2234', haze: ['#363e5c', 0.30], exposure: 1.4, sat: 0.8, bloom: 0.75, shade: '#28307c', glow: '#f0f4ff', mist: 0.18, mistH: 0.6, mistColor: '#606c94', clouds: 0, tod: 0, night: 0.95,
     weather: [['grit', '#e8f0ff', 50], ['drizzle', '#c8d4f0', 160, 'shower']] },
+  // ---- the Understock (its wings: WINGS below)
+  understock: { words: 'buried, sodium, endless', key: ['#ffd0a0', 0.7], el: 62, fill: ['#8a86a0', 1.8], bounce: '#4a4048', back: '#0c0b10', haze: ['#1c181c', 0.3], exposure: 1.4, sat: 0.95, bloom: 0.7, shade: '#2a2450', glow: '#ffd8a0', mist: 0, clouds: 0, tod: 0, night: 0.9, weather: [] },
   // ---- Brindlemarket
   town: { words: 'honest, sunny, market-day', city: { r: 500 }, balance: 0.75, exposure: 0.92, split: 0.5, key: ['#ffefd2', 1.05], el: 46, fill: ['#98b8f0', 0.98], bounce: '#a09070', back: '#90c2ec', haze: ['#c4d4dc', 0.14], sat: 1.07, glow: '#ffe0ac', clouds: 0.5, mist: 0.02,
     weather: [['motes', '#fff0c8', 60, 'day'], ['petals', '#ffd8e4', 12]] },
@@ -304,6 +309,18 @@ function lit(paint, mood) {
 }
 export const THEMES = {};
 for (const [k, paint] of Object.entries(PAINT)) THEMES[k] = lit(paint, MOODS[k]);
+
+// The look of each wing of the Understock, eased into as the hero walks in (scenery.js mood()). fogTo: from where to where the
+// haze thickens, metres; stars: how much of a night sky stands over it.
+const UNDER = MOODS.understock, wing = (o, fogTo = [34, 190], stars = 0) => ({ ...lit(PAINT.understock, { ...UNDER, ...o }), fogNear: fogTo[0], fogFar: fogTo[1], stars });
+export const WINGS = {
+  dock: wing({ key: ['#ffb060', 0.95], fill: ['#a08c80', 1.9], bounce: '#5a4230', back: '#120d0a', haze: ['#2e1f14', 0.3], shade: '#2a2848', glow: '#ffb858' }),
+  sun: wing({ key: ['#ffe0a0', 1.05], el: 58, fill: ['#b8c4f0', 1.25], bounce: '#c8a870', back: '#8cb4e8', haze: ['#f0dcb0', 0.2], exposure: 0.92, sat: 1.04, shade: '#6a5a98', glow: '#fff0b8', night: 0, mist: 0.22, mistH: 0.8, mistColor: '#fff4dc', shafts: 0.6, clouds: 0.4, weather: [['motes', '#fff0c0', 60]] }, [50, 230]),
+  fungal: wing({ key: ['#90f0dc', 0.6], fill: ['#4c98a0', 1.9], bounce: '#24504c', back: '#04100f', haze: ['#0c2c2c', 0.3], shade: '#183c70', glow: '#90ffe0', mist: 0.24, mistH: 0.7, mistColor: '#3c9088', weather: [['spores', '#80ffe0', 90]] }, [24, 150]),
+  astral: wing({ key: ['#b8c0ff', 0.8], fill: ['#7070c4', 2.3], bounce: '#302c58', back: '#03030a', haze: ['#080818', 0.3], shade: '#30208c', glow: '#d8d0ff', weather: [['motes', '#c0c8ff', 60]] }, [60, 260], 1),
+  bone: wing({ key: ['#e8f0ff', 0.85], fill: ['#98a4b8', 1.6], bounce: '#6c6c70', back: '#14161a', haze: ['#4a5058', 0.3], sat: 0.62, shade: '#38486c', glow: '#f0f0e8', mist: 0.2, mistH: 0.6, mistColor: '#a0a8b4', weather: [['ash', '#e4e4e8', 40]] }, [28, 170]),
+  office: wing({ key: ['#ff8070', 0.75], fill: ['#8c5c68', 1.9], bounce: '#481c1c', back: '#0a0304', haze: ['#280a0a', 0.3], shade: '#401040', glow: '#ff9070', mist: 0.12, mistColor: '#702020', weather: [['embers', '#ff5030', 30]] }, [30, 180]),
+};
 
 // Brindlemarket (the town)
 export const TOWN_THEME = lit(mk({ ground: ['#6c9a50', '#84ac5c', '#5b8746'], path: '#bfa57e', plaza: 'cobble', road: 'cobble', grass: ['#5fa044', '#8cc458', '#4c8a3a'], grassN: 1.0,

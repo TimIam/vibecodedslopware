@@ -322,6 +322,15 @@ function api(call, extra) {
     // a healer brings a fallen player back (js/raise.js, 20261226070000_aotd_raise.sql)
     raisePlayer: (c, target) => call('raise_player', { p_character: c, p_target: target }),
     rise: (c, x, z) => call('rise', { p_character: c, p_x: x, p_z: z }),
+    // the siege endgame (js/siege/net.js, 20261227090000_aotd_siege.sql); offline there is no such call: js/siege/rules.js plays it
+    siegeState: c => call('siege_state', { p_character: c }),
+    siegeHit: (c, keep, target, amount) => call('siege_hit', { p_character: c, p_keep: keep, p_target: target, p_amount: amount }),
+    siegeTake: (c, keep) => call('siege_take', { p_character: c, p_keep: keep }),
+    siegeRepair: (c, keep, door) => call('siege_repair', { p_character: c, p_keep: keep, p_door: door }),
+    siegeRaidKills: (c, keep, n) => call('siege_raid_kills', { p_character: c, p_keep: keep, p_n: n }),
+    siegeTravel: (c, zone) => call('siege_travel', { p_character: c, p_zone: zone }),
+    siegeBuy: (c, offer) => call('siege_buy', { p_character: c, p_offer: offer }),
+    setSyndicateFlag: (c, f) => call('set_syndicate_flag', { p_character: c, p_a: f.a, p_b: f.b, p_pattern: f.pattern, p_emblem: f.emblem }),
     // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
     listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
     buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),
@@ -1634,7 +1643,7 @@ export function questRows(S, W) {
     repeat: 'once', min_secs: 60 * Math.max(1, (l.steps || []).length) });
   for (const q of W.QUESTS) {
     const repeat = q.daily ? 'daily' : q.repeatable ? 'repeatable' : 'once';
-    rows.push({ id: q.id, title: q.was || q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
+    rows.push({ id: q.id, title: q.was || q.title, line_kind: repeat !== 'once' ? repeat : q.siege ? 'siege' : 'leveling', min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
       race: null, class: null, prereqs: q.prereqs || [], prereqs_any: [], gold: q.rewards.gold || 0,
       xp: 0, xp_pct: q.rewards.xpPct || 0,
       reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: q.type === 'visit' || q.type === 'talk' ? 10 : 60 });
@@ -1647,8 +1656,8 @@ export function questRows(S, W) {
 let QUESTS = null;
 export async function loadQuestDefs() {
   if (QUESTS) return QUESTS;
-  const [S, Wm] = await Promise.all([import('./story.js'), import('./world.js')]);
-  QUESTS = Object.fromEntries(questRows(S, Wm).map(r => [r.id, r]));
+  const [S, Wm, { SIEGE_QUESTS }] = await Promise.all([import('./story.js'), import('./world.js'), import('./siege/story.js')]);
+  QUESTS = Object.fromEntries(questRows(S, { ...Wm, QUESTS: [...Wm.QUESTS, ...SIEGE_QUESTS] }).map(r => [r.id, r]));
   return QUESTS;
 }
 function questDefs() { if (!QUESTS) throw new NetError(503, 'call loadQuestDefs() first'); return QUESTS; }

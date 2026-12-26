@@ -8,6 +8,8 @@ import * as W from './world.js';
 import * as UI from './ui.js';
 import { on } from './ui-events.js';
 import { STAMP } from './ui-map-stamp.js';
+import { SIEGE_ZONES, DEPTHS, KEEPS, KEEP_IDS, PORTAL, isSiege } from './siege/data.js';
+import { flagUrl, flagOf, holderOf, newsOf, clock } from './siege/flag-pic.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const WD = 1000, HT = 800;
@@ -230,6 +232,37 @@ const ICON = {
   you: `<path d="M-16 0L-27-8V8Z" fill="#ffd84a" stroke="#3a2406" stroke-width="1.6" stroke-linejoin="round"/>`,
 };
 
+// The siege zones are nowhere on the chart (their pos is null: the only way in is the portal), so they hang on a plaque in
+// the open water south of the mire: each keep under the flag that flies over it, and the Understock below.
+const PLAQUE = { x: 438, y: 706, w: 208, h: 79 };
+function siegeInset(G, M) {
+  const S = G.siege, P = PLAQUE, now = Date.now(), here = G.mode === 'field' ? G.zoneId : null, open = !!S?.open?.();
+  const ring = (id, x, y, w, h) => (here === id ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#ffd84a" fill-opacity=".28" stroke="#ffd84a" stroke-width="1.6"/>` : '');
+  const cells = SIEGE_ZONES.map((z, i) => {
+    const x = P.x + 7 + (i % 2) * 99, y = P.y + 17 + (i >> 1) * 21, k = S?.state?.keeps?.[z.id], n = newsOf(k, now).kind, raid = n === 'raid' || n === 'warning';
+    return `<g class="z sg" data-z="${z.id}"><rect class="hit" x="${x}" y="${y}" width="97" height="20"/>${ring(z.id, x, y, 97, 20)}<image href="${flagUrl(flagOf(k))}" x="${x + 3}" y="${y + 3}" width="21" height="14"/><rect x="${x + 3}" y="${y + 3}" width="21" height="14" fill="none" stroke="${raid ? '#ff6a4a' : '#e8d6a4'}" stroke-width="${raid ? 2 : 1}"/>
+      <text class="sgn" x="${x + 29}" y="${y + 14.6}" fill="${raid ? '#ffb09a' : '#fff1cf'}">${esc(KEEPS[z.id].short)}</text>${M[z.id]?.body ? `<g transform="translate(${x + 90} ${y + 10}) scale(.8)">${ICON.body}</g>` : ''}</g>`;
+  }).join('');
+  const dx = P.x + 7, dy = P.y + 60;
+  return `<g class="siege-plaque"><rect x="${P.x}" y="${P.y}" width="${P.w}" height="${P.h}" rx="5" fill="#123a30" stroke="#e8d6a4" stroke-width="2"/><rect x="${P.x - 1.5}" y="${P.y - 1.5}" width="${P.w + 3}" height="${P.h + 3}" rx="6" fill="none" stroke="#04110d" stroke-width="1.2"/>
+    <text class="sgt" x="${P.x + P.w / 2}" y="${P.y + 12.5}" text-anchor="middle" fill="#ffd76a">SIEGE ZONES, LEVEL 25</text>${cells}
+    <g class="z sg" data-z="${DEPTHS.id}"><rect class="hit" x="${dx}" y="${dy}" width="196" height="16"/>${ring(DEPTHS.id, dx, dy, 196, 16)}<text class="sgn" x="${P.x + P.w / 2}" y="${dy + 12}" text-anchor="middle" fill="${open ? '#a6f79c' : '#b9c6b6'}">${esc(DEPTHS.name)}: ${open ? 'open' : `shut, ${S?.held?.()?.length || 0} of ${KEEP_IDS.length} held`}</text></g></g>`;
+}
+function siegeTip(G, id, body) {
+  const S = G.siege, z = W.ZONE[id] || SIEGE_ZONES.find(x => x.id === id) || DEPTHS, lines = [{ text: z.name, color: '#ffd36b' }, { text: 'Siege zone \u00b7 level 25', color: '#ccc' }, { text: z.text, cls: 'desc' }];
+  if (id === DEPTHS.id) lines.push({ row: ['Keeps held', `${S?.held?.()?.length || 0} of ${KEEP_IDS.length}`] }, { text: 'Opens while your side holds all four keeps.', cls: 'fine' });
+  else {
+    const k = S?.state?.keeps?.[id], n = newsOf(k);
+    lines.push({ row: ['Keep', KEEPS[id].name] }, { row: ['Held by', holderOf(k)] });
+    if (n.kind === 'raid') lines.push({ text: `A warband is at the gate, ${clock(n.until - Date.now())} left.`, cls: 'bad' });
+    if (n.kind === 'warning') lines.push({ text: `A warband arrives in ${clock(n.until - Date.now())}.`, cls: 'bad' });
+    if (n.kind === 'lock') lines.push({ row: ['Locked for', clock(n.until - Date.now())] });
+  }
+  if (body) lines.push({ rule: true }, { text: 'Your body lies here. Run back to recover it.', color: '#c8e8ff' });
+  lines.push({ rule: true }, G.mode === 'field' && G.zoneId === id ? { text: 'You are here.', cls: 'gold' } : { text: `Way in: ${PORTAL.name}, in ${W.ZONE[PORTAL.zone].name}.`, cls: 'fine' });
+  return lines;
+}
+
 export function render(el, { G, onTravel }) {
   const L = layout(), lv = G.char.level;
   const go = new Set(G.travelOptions().map(o => o.to));
@@ -269,16 +302,18 @@ export function render(el, { G, onTravel }) {
   const lg = (svg, text) => `<span><svg viewBox="-9 -9 18 18">${svg}</svg>${text}</span>`;
   // the chart underneath is built (and rasterised, with its filters) once; only the markers on top are redrawn
   if (!el.querySelector('.mapwrap')) { el.innerHTML = `<div class="mapwrap"><div class="mapinner">${painted() ? `<img class="mp-base" src="${new URL('../assets/ui/map.webp', import.meta.url).href}" alt="" draggable="false">` : baseSvg()}<svg class="mp-top" viewBox="0 0 ${WD} ${HT}"></svg></div><div class="mapctl"><button class="mc-in" title="Zoom in (or scroll)">+</button><button class="mc-out" title="Zoom out">&minus;</button><button class="mc-home" title="Show the whole map">1:1</button></div><div class="mapzoom"></div></div><div class="legend"></div>`; wireView(el); }
-  const topSvg = `${regions}${routes}${nodes}${town}`, fresh = el._top !== topSvg;
+  const topSvg = `${regions}${routes}${nodes}${town}${siegeInset(G, M)}`, fresh = el._top !== topSvg;
   if (fresh) { el._top = topSvg; UI.hideTip(); el.querySelector('.mp-top').innerHTML = topSvg; }
   if (fresh) el.querySelector('.legend').innerHTML = `${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.here}" stroke-width="3"/>`, 'You are here')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.go}" stroke-width="3"/>`, 'Travel there now')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.danger}" stroke-width="3"/>`, `Too dangerous at level ${lv}`)}${lg(`<circle r="6.4" fill="#b8483a" stroke="#4a3420" stroke-width="2"/><path d="M-3-3L3 3M3-3L-3 3" stroke="#fff" stroke-width="1.8"/>`, 'Contested (open war on PvP)')}${lg(ICON.quest('!'), 'Quest')}${lg(ICON.story, 'Story')}${lg(ICON.dungeon, 'Dungeon')}${lg(ICON.boss, 'World boss')}${lg(ICON.body, 'Your body')}${lg(`<circle r="7" fill="#7aa860" stroke="#4a3420" stroke-width="2"/>${ICON.capital}`, 'Capital')}`;
   const tipFor = id => {
     if (id === 'town') return [{ text: 'Brindlemarket', color: '#ffd36b' }, { text: 'Neutral grand market · sanctuary', color: '#ccc' }, { text: 'The market town beside the Two Rocks. Your store is here, and nobody may be attacked inside the walls on any server.', cls: 'desc' }, { rule: true }, ...(rideTip(id) || [inTown ? { text: 'You are here.', cls: 'gold' } : tgo ? { text: 'Click to travel.', cls: 'ok' } : { text: 'Reached from the Middling Wood.', cls: 'fine' }])].filter(Boolean);
+    if (isSiege(id)) return siegeTip(G, id, M[id]?.body);
     const z = W.ZONE[id], st = state(z), mk = M[id], reg = W.REGIONS.find(r => r.id === z.region);
     const lines = [{ text: z.name, color: st === 'danger' ? '#ff6a5a' : '#ffd36b' }, { text: `${reg?.name || ''} · levels ${z.levels.join('-')}${z.contested ? ' · contested' : ''}`, color: '#ccc' }, { text: z.text || '', cls: 'desc' },
       { row: ['Land', z.biome] }, (z.city || z.hub) && { row: [z.city ? 'Capital' : 'Outpost', z.city ? W.CITIES.find(c => c.id === z.city)?.name || pretty(z.city) : z.hub] }];
     for (const d of mk?.dungeons || []) lines.push({ row: ['Dungeon', `${d.name} (${d.level})`] });
     for (const b of mk?.bosses || []) lines.push({ row: ['World boss', b] });
+    if (id === PORTAL.zone) lines.push({ row: ['Portal', `${PORTAL.name} (${PORTAL.level})`] });
     if (mk?.body) lines.push({ rule: true }, { text: mk.body > 1 ? `${mk.body} of your bodies lie here. Run back to recover them.` : 'Your body lies here. Run back to recover it.', color: '#c8e8ff' });
     if (mk?.story.length || mk?.quests.length) { lines.push({ rule: true }); for (const s of mk.story) lines.push({ text: 'Story: ' + s, cls: 'gold' }); for (const q of mk.quests) lines.push({ text: q, cls: /hand in/.test(q) ? 'ok' : '' }); }
     if ((z.city || z.hub) && !ride.has(id) && !G.knowsPlace?.(id)) lines.push({ text: 'Its horse path is not found yet: walk into the town once.', cls: 'fine' });
