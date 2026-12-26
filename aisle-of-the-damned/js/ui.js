@@ -72,7 +72,7 @@ function shell() {
   // anything that acts like a button answers to Enter and Space
   document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches?.('[role="button"], [role="tab"]') && !ev.target.matches('button')) { ev.preventDefault(); ev.target.click(); } });
   // a modal that opens takes the keyboard: Enter confirms a story page, and a destructive question starts on Cancel
-  Ev.on('open', e => { if (!e.modal || e.id === 'intro' || e.id === 'sysmenu') return; requestAnimationFrame(() => document.querySelector(`#${e.id} #confirm-no, #${e.id} button`)?.focus({ preventScroll: true })); });
+  Ev.on('open', e => { if (!e.modal || e.id === 'intro' || e.id === 'sysmenu') return; requestAnimationFrame(() => (document.querySelector(`#${e.id} #confirm-no`) || document.querySelector(`#${e.id} button`))?.focus({ preventScroll: true })); });
   Keys.onChange(keycaps); keycaps();
 }
 // the keycaps printed on the micro menu follow the bindings
