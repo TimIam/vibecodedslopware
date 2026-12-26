@@ -30,6 +30,7 @@ export const ACTIONS = [
   { id: 'skill5', label: 'Skill 5', group: 'Combat', keys: ['5'] },
   { id: 'skill6', label: 'Skill 6', group: 'Combat', keys: ['6'] },
   { id: 'skill7', label: 'Door Chime (solo Greeter)', group: 'Combat', keys: ['f'] },
+  { id: 'skill8', label: 'Welcome Back (Greeter)', group: 'Combat', keys: ['y'] },
   { id: 'target', label: 'Next enemy', group: 'Combat', keys: ['tab'] },
   { id: 'interact', label: 'Use / talk / gather', group: 'Combat', keys: ['e'] },
   { id: 'legendary', label: 'Legendary ability', group: 'Combat', keys: ['g'] },

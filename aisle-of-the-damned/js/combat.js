@@ -87,7 +87,7 @@ export const byId = (w, id) => {
   if (e) return e;
   const f = w.entities.find(o => o.id === id) || null;
   if (f) (w._ix ||= new Map()).set(id, f);
-  return f;
+  return f || w.souls?.get(id) || null;      // souls: the fallen who are not in this world, only their body is (js/raise.js)
 };
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const isEnemy = (a, b) => a.team !== b.team;
@@ -593,7 +593,8 @@ function deliver(w, f, ab, tgt) {
       w.avoided = false;
     }
   }
-  if (ab.resurrect && tgt && !tgt.alive && tgt.puppet) away(w, 'resurrect', f, tgt, { hpPct: ab.resurrect.hpPct });
+  if (ab.resurrect && tgt?.soul) tgt.raise();
+  else if (ab.resurrect && tgt && !tgt.alive && tgt.puppet) away(w, 'resurrect', f, tgt, { hpPct: ab.resurrect.hpPct });
   else if (ab.resurrect && tgt && !tgt.alive) {
     tgt.alive = true; tgt.hp = tgt.maxHp * ab.resurrect.hpPct; tgt.diedAt = null;
     emit(w, 'resurrect', { src: f.id, tgt: tgt.id });

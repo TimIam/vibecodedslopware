@@ -1,0 +1,68 @@
+// Healers bring the fallen back (js/raise.js): node --test tools/raise.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame } from '../js/game.js';
+import { attachRaise } from '../js/raise.js';
+import { CLASSES, GREETER_RAISE } from '../js/classes.js';
+import * as D from '../js/data.js';
+import * as F from '../js/fight.js';
+import * as C from '../js/combat.js';
+
+const DT = 1 / 30, run = (G, s) => { for (let i = 0; i < s / DT; i++) G.step(DT); };
+async function game(cls, seed = 5) {
+  const G = createGame({ seed }); await G.start({ name: 'Heal' + seed, race: 'hearthfolk', cls, ruleset: 'pve' });
+  G.char.level = 12; F.refreshHero(G.hero, 12, G.char.equip); G.enter('field', { zone: 'millbrook_downs' });
+  for (const e of G.world.ents) if (e.kind === 'monster') e.alive = false;
+  if (G.stream) G.stream.update = () => {};
+  const net = { list: [], sent: [], isOnline: () => false, fallen: () => net.list, sendRaise: m => net.sent.push(m), onRaise: f => { net.offer = f; } };
+  const said = []; attachRaise(G, { say: m => said.push(m), refuse: m => said.push(m), net });
+  return { G, net, said };
+}
+const skill = G => G.abilityList().findIndex(a => a.resurrect);
+
+test('every healer class has a resurrection', () => {
+  for (const c of Object.values(CLASSES).filter(c => c.roles.includes('healer'))) assert.ok(c.abilities.some(a => a.resurrect) || c.id === 'greeter', c.id);
+  assert.deepEqual([GREETER_RAISE.resurrect.hpPct, GREETER_RAISE.cast, GREETER_RAISE.cooldown], [0.35, 6, 60]);
+});
+
+for (const cls of ['mender', 'greeter']) test(cls + ' calls a ghost back by its body, out in the field', async () => {
+  const { G, net, said } = await game(cls, cls.length), h = G.hero, i = skill(G);
+  assert.ok(i >= 0 && h.abilities.some(a => a.resurrect));
+  assert.equal(G.cast(i).ok, false); assert.equal(h.res.cur, h.res.max, 'nobody there: nothing spent');
+  net.list = [{ id: 'far', name: 'Far', body: { zone: G.zoneId, x: h.x + 40, z: h.z }, ghost: { zone: G.zoneId, x: h.x + 40, z: h.z } }];
+  assert.equal(G.cast(i).ok, false, 'too far off');
+  net.list.push({ id: 'bob', name: 'Bob', body: { zone: G.zoneId, x: h.x + 10, z: h.z }, ghost: { zone: 'town', x: 0, z: 0 } });
+  assert.ok(G.cast(i).ok); assert.equal(h.casting.ab.resurrect.hpPct, 0.35);
+  run(G, 5); assert.equal(net.sent.length, 0); run(G, 1.5);
+  assert.deepEqual(net.sent.map(m => [m.to, m.zone]), [['bob', G.zoneId]]);
+  run(G, 2); assert.equal(G.cast(i).ok, false, 'it cools down'); assert.equal(net.sent.length, 1);
+});
+
+test('the fallen says yes and stands up at the body with everything back; elsewhere at the healer', async () => {
+  for (const near of [true, false]) {
+    const { G, net } = await game('bouncer', near ? 8 : 9); let h = G.hero;
+    G.char.bag.slots.fill(null); G.give(D.makeGood('mimic_teeth', 2));
+    h.x = 200; h.z = -150; h.hp = 1; h.mitigation = 0;
+    const foe = F.makeMonster(G.world, Object.values(D.MONSTERS)[0], { x: 201, z: -150, level: 1 });
+    C.dealDamage(G.world, foe, h, 1e6, { direct: false }); foe.alive = false; G.step(DT);
+    assert.ok(G.char.ghost);
+    net.offer({ id: 'x', name: 'Thief', cls: 'butcher', zone: G.zoneId, x: 0, z: 0 }); assert.equal(G.raiseOffer, null, 'only a healer');
+    const at = near ? [206, -150] : [120, 60];
+    net.offer({ id: 'a', name: 'Ann', cls: 'greeter', zone: G.zoneId, x: at[0], z: at[1] }); assert.equal(G.raiseOffer.from, 'Ann');
+    assert.ok((await G.acceptRaise()).ok);
+    h = G.hero;      // waking made a new one
+    assert.ok(!G.char.ghost && !h.ghost && h.alive); assert.ok(Math.abs(h.hp / h.maxHp - 0.35) < 0.02, `${near} ${h.hp}/${h.maxHp} ${G.mode}`);
+    assert.ok(Math.hypot(h.x - (near ? 200 : 120), h.z - (near ? -150 : 60)) < 1);
+    assert.equal(G.bodies().length, near ? 0 : 1); assert.equal(G.char.bag.slots.some(s => s?.id === 'mimic_teeth'), near);
+    assert.equal(G.raiseOffer, null);
+  }
+});
+
+test('an offer runs out, and coming alive by yourself ends it', async () => {
+  const { G, net } = await game('bouncer', 11);
+  G.becomeGhost({ zone: G.zoneId, x: 1, z: 1 }); G.ghostWoke();
+  const o = { id: 'a', name: 'Ann', cls: 'mender', zone: G.zoneId, x: 0, z: 0 };
+  net.offer(o); G.raiseOffer.until = Date.now() - 1; G.step(DT); assert.equal(G.raiseOffer, null);
+  net.offer(o); G.comeAlive(); G.step(DT); assert.equal(G.raiseOffer, null);
+  net.offer(o); assert.equal(G.raiseOffer, null, 'the living are left alone');
+});

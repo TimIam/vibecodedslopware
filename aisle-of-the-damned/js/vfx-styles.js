@@ -74,7 +74,7 @@ export const ABILITY = {
   snack_break: { k: 'healcast', c: 0x80ff90 },
   sticky_floor: { k: 'proj', head: SP.goo, c: C.honey, glow: 0, size: 0.62, arc: 2.2, speed: STATUS_SPEED.sticky_floor, imp: 'goo', trail: 0xf0b840 },
   quick_bite: { k: 'healcast', c: 0xa8ffb4 },
-  second_shift: { k: 'none', c: 0xfff0b0 },
+  second_shift: { k: 'none', c: 0xfff0b0 }, welcome_back: { k: 'none', c: 0xfff0b0 },
   sanitize: { k: 'cleanse', c: 0x70f0ff },
   family_pack: { k: 'healwave', c: 0x80ff90, r: 20 },
   // ---- Greeter

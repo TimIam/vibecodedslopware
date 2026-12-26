@@ -319,6 +319,9 @@ function api(call, extra) {
     rideHorse: (c, from, to) => call('ride_horse', { p_character: c, p_from: from, p_to: to }),
     recallBegin: c => call('recall_begin', { p_character: c }),
     recallFinish: c => call('recall_finish', { p_character: c }),
+    // a healer brings a fallen player back (js/raise.js, 20261226070000_aotd_raise.sql)
+    raisePlayer: (c, target) => call('raise_player', { p_character: c, p_target: target }),
+    rise: (c, x, z) => call('rise', { p_character: c, p_x: x, p_z: z }),
     // property (docs/MASSIVE-WORLD.md section 5): every city building, rented or bought
     listProperties: (serverId, city) => call('list_properties', { p_server: serverId, p_city: city }),
     buyProperty: (c, prop) => call('buy_property', { p_character: c, p_property: prop }),

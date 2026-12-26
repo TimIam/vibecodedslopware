@@ -110,6 +110,14 @@ export const SOLO_CHIME = {
   description: 'Strike one monster with a burst of sound from up to 18 m away. Available while adventuring alone in the field.',
 };
 
+// The Greeter's resurrection, on a key of its own (js/ui-keys.js skill8): outside the six class slots too, so duels are
+// what they were. The Mender's Second Shift in every number; js/raise.js has both work out in the world.
+export const GREETER_RAISE = {
+  id: 'welcome_back', name: 'Welcome Back', unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 60, cost: 150,
+  resurrect: { hpPct: 0.35 }, look: 'second_shift', icon: 'second_shift', key: 'skill8',
+  description: 'Bring a fallen player back to life at 35% HP (6 s cast). Stand by them, their ghost or their body.',
+};
+
 // --------------------------------------------------------------------------------------
 // The ten classes. Numbers are level-25 values; combat.js scales HP and damage down for
 // lower levels and only grants skills whose unlock level has been reached.
@@ -516,7 +524,7 @@ export const CLASSES = {
         description: 'Instant small heal, castable while running.' },
       { id: 'second_shift', name: 'Second Shift', unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 60, cost: 150,
         resurrect: { hpPct: 0.35 },
-        description: 'Resurrect a fallen ally at 35% HP (6 s cast).' },
+        description: 'Bring a fallen player back to life at 35% HP (6 s cast). Stand by them, their ghost or their body.' },
       { id: 'sanitize', name: 'Sanitize', unlock: 15, type: 'spell', target: 'ally', range: 25, cooldown: 30, cost: 40, gcd: false,
         cleanse: { kinds: ['stun', 'mez', 'root', 'snare', 'silence', 'fear'], dots: true }, ccImmune: 3, usableWhileCC: true, spell: false,
         description: 'Cleanse every CC, poison and DoT, then 3 s of CC immunity. Usable while stunned.' },

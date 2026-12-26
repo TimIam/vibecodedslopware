@@ -275,6 +275,7 @@ export function attachTravel(G, { say, online = () => false, net = null, clock =
     for (const e of G.world.ents) if (e.kind === 'pet' && e.ownerId === h.id && !e.stationary) { e.x = x - Math.sin(h.face) * 1.6; e.z = z - Math.cos(h.face) * 1.6; }
     net?.beatNow?.({ x, z, face: h.face, zone: place });
   }
+  G.landAt = (place, x, z) => { T.veil = 1; land(place, x, z); };      // js/raise.js
   function arrive() {
     const R = T.ride; if (!R) return;
     const jump = here() !== R.to || Math.hypot(G.hero.x - R.x, G.hero.z - R.z) > 6;

@@ -122,7 +122,7 @@ export function levelUp(from, opts = {}) {
   else if (next) opens.push(`<li class="dim"><i>${abilityIcon(next, cls)}</i><span>Next skill at level ${next.unlock}: <b>${esc(next.name)}</b></span></li>`);
   const html = `<div class="lc-burst"></div><small>${lv - from > 1 ? `${lv - from} levels up` : 'Level up'}</small><h2>Level ${lv}</h2>
     ${stats.length ? `<div class="lc-stats">${stats.join('')}</div>` : ''}
-    ${skills.map(({ a, i }) => `<div class="lc-skill"><i>${abilityIcon(a, cls)}</i><div><b>${esc(a.name)}</b><small>New skill &middot; key <kbd>${esc(Keys.label('skill' + (i + 1)))}</kbd></small><p>${esc(a.description || '')}</p></div></div>`).join('')}
+    ${skills.map(({ a, i }) => `<div class="lc-skill"><i>${abilityIcon(a, cls)}</i><div><b>${esc(a.name)}</b><small>New skill &middot; key <kbd>${esc(Keys.label(a.key || 'skill' + (i + 1)))}</kbd></small><p>${esc(a.description || '')}</p></div></div>`).join('')}
     ${opens.length ? `<ul class="lc-opens">${opens.slice(0, 4).join('')}</ul>` : ''}<em>click to dismiss</em>`;
   const show = () => {
     card.innerHTML = html; card.classList.remove('hidden', 'out');
@@ -136,7 +136,7 @@ export function levelUp(from, opts = {}) {
   emit('levelup', { level: lv, skills: skills.map(s => s.a.id) });
   for (const { a, i } of skills) {
     if (a.unlock <= real) continue;
-    if (enabled() && !held) toast({ kind: 'ability', title: 'New ability', text: a.name, sub: `Key ${Keys.label('skill' + (i + 1))}`, icon: abilityIcon(a, cls), ttl: 6000 });
+    if (enabled() && !held) toast({ kind: 'ability', title: 'New ability', text: a.name, sub: `Key ${Keys.label(a.key || 'skill' + (i + 1))}`, icon: abilityIcon(a, cls), ttl: 6000 });
     const slot = document.querySelector(`#skillbar .slot:nth-child(${i + 1})`);
     if (slot) { slot.classList.remove('fresh'); void slot.offsetWidth; slot.classList.add('fresh'); setTimeout(() => slot.classList.remove('fresh'), 6000); }
   }

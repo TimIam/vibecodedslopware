@@ -876,7 +876,7 @@ function abilityLines(a) {
     { row: ['Cost', `${a.cost || 0} ${G.hero?.resName || ''}`.trim()] }, { row: ['Cooldown', `${a.cooldown || 0}s`] }, { row: ['Learned at', `level ${a.unlock}`], cls: 'dim' }].filter(Boolean);
 }
 function paintSkill(s, a, i) {
-  s.innerHTML = `<span class="k">${esc(UI.Keys.label('skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`;
+  s.innerHTML = `<span class="k">${esc(UI.Keys.label(a.key || 'skill' + (i + 1)))}</span>${UI.abilityIcon(a, G.char.cls)}<div class="cd"></div><div class="cdn"></div><i class="lk">${UI.menuIcon('lock')}</i>`;
   s.dataset.skill = a.name;
   if (s.dataset.kind) s.classList.remove(s.dataset.kind);
   s.classList.add(s.dataset.kind = 'kind-' + abilityKind(a));
@@ -912,7 +912,15 @@ function zoneTitle() {
   if (G.mode === 'duel') return 'Duel arena (PvP rules)';
   return '';
 }
+let askedRaise = null;
+function askRaise() {      // a healer's offer (js/raise.js)
+  const o = G.raiseOffer; if (o === askedRaise || o && !$('#confirm').classList.contains('hidden')) return;
+  if (!o && askedRaise && $('#confirm-title').textContent === 'Come back to life?') $('#confirm-no').click();      // it has run out
+  askedRaise = o; if (!o) return;
+  confirmBox('Come back to life?', `${o.from} is bringing you back. You get up where they are, with some of your health.`, () => { $('#death').classList.add('hidden'); G.acceptRaise(); }, 'Come back');
+}
 function renderHud(force) {
+  askRaise();
   showOpponents();
   if (!G.hero || !G.char) return;
   const h = G.hero, c = G.char, w = G.world;
@@ -2276,7 +2284,7 @@ addEventListener('keydown', ev => {
     return;
   }
   if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
-  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } G.cast(+act.slice(5) - 1); }
+  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } const at = G.abilityList().findIndex(a => a.key === act); G.cast(at >= 0 ? at : +act.slice(5) - 1); }
   else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;

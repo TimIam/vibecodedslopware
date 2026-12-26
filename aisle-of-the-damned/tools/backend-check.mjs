@@ -55,6 +55,7 @@ import { checkFishingCooking } from './backend-fishing.mjs';
 import { checkMarket } from './backend-market.mjs';
 import { checkFarm } from './backend-farming.mjs';
 import { checkBuyBack } from './backend-buyback.mjs';
+import { checkRaise } from './backend-raise.mjs';
 import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
@@ -940,6 +941,13 @@ else {
   const before = pass + failed;
   await checkBuyBack({ ok, eq, PGlite });
   console.log(`buying back: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 16. healers bring the fallen back (tools/backend-raise.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkRaise({ ok, eq, PGlite });
+  console.log(`raising the fallen: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 await checkDestroy({ ok, eq, PGlite });

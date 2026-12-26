@@ -113,6 +113,7 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
         remote.set(m.c, { ...was, ...m, ...(m.l === undefined ? {} : { lt: m.lt, v: m.v }), look: m.l === undefined || same ? was?.look : decodeLook(m.l, m.lt, m.v), hop, chopAt: m.w === 1 ? was?.chopAt || Date.now() : 0, seen: Date.now() });
       });
       channel.on('shop', m => { if (m?.c !== me.c && Number.isSafeInteger(m?.house)) for (const cb of shopListeners) cb(m.house); });
+      channel.on('raise', m => { const p = m?.to === me.c && remote.get(m.c), who = p && roster.get(m.c); if (p) for (const cb of raiseListeners) cb({ id: m.c, name: String(p.n || who?.n || 'A healer').slice(0, 16), cls: p.cls || who?.cls, zone: m.zone, x: m.x, z: m.z }); });
       channel.on('presence', st => { roster.clear(); for (const [k, v] of Object.entries(st || {})) { const p = Array.isArray(v) ? v[0] : v; if (p && k !== me.c) roster.set(k, p); } });   // who is here: name, class, race (old clients never put them in pos)
       channel.on('chat', m => { if (m.c !== me.c) for (const cb of chatListeners) { try { cb({ id: m.c, from: m.n, text: m.m, chan: m.ch || 'say', zone: m.a ?? null, x: m.x, z: m.z }); } catch { } } });
     } catch (e) { channel = null; }
@@ -372,6 +373,19 @@ export async function loadNeighborShop(ownerId, force = false) {
   return n.shop || null;
 }
 export function neighborShop(ownerId) { return neighbors.get(ownerId)?.shop || null; }
+// Bringing players back (js/raise.js): who is a ghost, with where it is and where its body lies, and the offer to one of them.
+const raiseListeners = new Set();
+export function onRaise(cb) { raiseListeners.add(cb); return () => raiseListeners.delete(cb); }
+export function sendRaise(m) { if (channel) channel.send('raise', m); }
+export function fallen() {
+  const out = [];
+  for (const [id, m] of remote) {
+    if (m.gh !== 1 || Date.now() - m.seen >= 10000) continue;
+    const b = Array.isArray(m.gb) && typeof m.gb[0] === 'string' && Number.isFinite(m.gb[1]) && Number.isFinite(m.gb[2]) ? { zone: m.gb[0], x: m.gb[1], z: m.gb[2] } : null;
+    out.push({ id, name: String(m.n || roster.get(id)?.n || 'Player').slice(0, 16), body: b, ghost: { zone: m.a ?? 'town', x: m.x, z: m.z } });
+  }
+  return out;
+}
 const shopListeners = new Set();
 export function onShopChange(cb) { shopListeners.add(cb); return () => shopListeners.delete(cb); }
 export function announceShop(house = netHouse?.id) {
@@ -769,7 +783,7 @@ export function sendPosition(p) {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
       channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
-        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, ld: p.led || undefined, h: mounted || undefined, j: jumpSource?.() || undefined, w: p.chop ? 1 : undefined, gh: p.ghost ? 1 : undefined });      // w: at work felling a tree (js/wild.js)
+        l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, ld: p.led || undefined, h: mounted || undefined, j: jumpSource?.() || undefined, w: p.chop ? 1 : undefined, gh: p.ghost ? 1 : undefined, gb: p.ghost?.zone ? [p.ghost.zone, Math.round(p.ghost.x * 100) / 100, Math.round(p.ghost.z * 100) / 100] : undefined });      // w: at work felling a tree (js/wild.js)
     } catch { }
   }
 }

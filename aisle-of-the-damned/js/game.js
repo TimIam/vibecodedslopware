@@ -29,7 +29,7 @@ import * as Q from './quests.js';
 import * as Z from './zone.js';
 import * as Craft from './crafting.js';
 import { createTwoRocks, stepTwoRocks, noteEvents, grubbOf, repossessors, encounterStatus } from './grubb.js';
-import { CLASSES, SOLO_CHIME, hiddenVersion } from './classes.js';
+import { CLASSES, SOLO_CHIME, GREETER_RAISE, hiddenVersion } from './classes.js';
 import { sneakMove } from './field-kits.js';
 import { RESPAWN, canRespawn } from './camps.js';
 import { explore } from './exploration.js';
@@ -43,6 +43,7 @@ import { attachTravel, stableGround, stableSolids } from './travel.js';
 import { attachBuyback } from './buyback.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import { attachGhost } from './ghost.js';
+import { attachRaise } from './raise.js';
 import { attachCrossing } from './crossing.js';   // walking from one zone into the next
 import * as Corpse from './corpse.js';
 import { attachFarm } from './farm-play.js';   // beds and fruit trees in your yard (docs/FARMING.md)
@@ -350,6 +351,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // ---------- modes ----------
   function addFieldSkill(h) {
     if (G.mode === 'field' && h.classId === 'greeter') h.abilities.push(SOLO_CHIME);
+    if (h.classId === 'greeter' && G.mode !== 'duel' && h.level >= GREETER_RAISE.unlock) h.abilities.push(GREETER_RAISE);
   }
   function spawnHero(x, z) {
     const old = G.hero;
@@ -555,7 +557,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'yard' && G.yard.from === 'loft') || ((mode === 'shop' || mode === 'yard') && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' || mode === 'yard' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
     if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
-    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode, ghost: !!G.char?.ghost });
+    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode, ghost: G.char?.ghost });
     if (G.char && prev !== 'title') G.save();
     return mode;
   };
@@ -2448,7 +2450,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
 
   // ---------- combat input ----------
-  const soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME];
+  const greeterKit = [...CLASSES.greeter.abilities, GREETER_RAISE], soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME, GREETER_RAISE];
   G.canChime = () => G.char.cls === 'greeter' && G.mode === 'field' && !G.party.some(p => !p.me && !p.real) && !G.pvp?.active;
   const hiddenKit = CLASSES.shoplifter.abilities.map(hiddenVersion);       // every skill in its stealth version (classes.js)
   const fieldKit = [...CLASSES.shoplifter.abilities];
@@ -2457,7 +2459,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   const hiddenFieldKit = fieldKit.map(hiddenVersion);
   G.abilityList = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
     G.char.cls === 'shoplifter' && G.hero?.stealthed ? hiddenKit :
-    G.canChime() ? soloGreeter : CLASSES[G.char.cls].abilities;
+    G.canChime() ? soloGreeter : G.char.cls === 'greeter' && G.mode !== 'duel' ? greeterKit : CLASSES[G.char.cls].abilities;
   G.cast = (i, quiet = false) => {
     if (G.pvp?.active) return i < 6 ? G.pvp.cast(i) : {ok:false,reason:'no skill'};
     const h = G.hero;
@@ -2491,7 +2493,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         return { ok: false, reason: 'blocked' };
       }
     }
-    const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? (G.target && !G.target.alive ? G.target : G.share.fallen(ab.range))?.id : tgt?.id);
+    const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? (G.target && !G.target.alive && G.target.team === h.team ? G.target : G.share.fallen(ab.range) || G.soulFor(ab.range))?.id : tgt?.id);
     // Vanish still cleanses PvE effects and spends its own cooldown. Only a
     // server-approved cloak can also hide the character from other players.
     if (r.ok && ab.vanish && G.pvp?.canHide && !G.pvp.hidden) G.pvp.hide();
@@ -2513,7 +2515,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }
     if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, ab }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) {
-      const msg = F.REASONS[r.reason];
+      const msg = ab.target === 'deadAlly' && r.reason === 'bad target' ? `Nobody has fallen within ${ab.range} m.` : F.REASONS[r.reason];
       if (r.reason === 'resource' && h.res.type === 'rage')
         refuse(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`);
       else if (msg) refuse(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg);
@@ -2924,7 +2926,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
-    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden, led: G.herd.led?.kind, ghost: !!G.char?.ghost });
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden, led: G.herd.led?.kind, ghost: G.char?.ghost });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
   // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source
@@ -3091,6 +3093,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   attachGhost(G, { say, refuse, wear: () => wearGear(ECON.repair.perDeath) });   // and you run back to it as a ghost (js/ghost.js)
+  attachRaise(G, { say, refuse, net: Net });      // or a healer brings you back (js/raise.js)
   attachCrossing(G);
   return G;
 }

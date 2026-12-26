@@ -467,7 +467,7 @@ const ABILITY = {
   // auditor
   itemized_bill: 'itemize', glazed_over: 'recite', compound_interest: 'rubber', objection: 'objection', paper_trail: 'scatter', quarterly_review: 'present',
   // mender
-  snack_break: 'serve', sticky_floor: 'pour', quick_bite: 'snack', second_shift: 'rise', sanitize: 'spritz', family_pack: 'dishup',
+  snack_break: 'serve', sticky_floor: 'pour', quick_bite: 'snack', second_shift: 'rise', welcome_back: 'rise', sanitize: 'spritz', family_pack: 'dishup',
   // greeter
   have_a_nice_day: 'wave', song_free_samples: 'horn', welcome_mat: 'bow', song_express_lane: 'point', hold_music: 'ward', store_credit: 'scatter',
   // wrangler
@@ -475,7 +475,7 @@ const ABILITY = {
 };
 const CASTING = {
   pep_rally: 'rally', case_throw: 'heave', final_notice: 'channel', itemized_bill: 'write', quarterly_review: 'review', snack_break: 'stir',
-  second_shift: 'revive', family_pack: 'potluck', call_the_cart: 'whistle', oil_the_wheels: 'hands',
+  second_shift: 'revive', welcome_back: 'revive', family_pack: 'potluck', call_the_cart: 'whistle', oil_the_wheels: 'hands',
 };
 // A cast that holds a skill prop while it is channelled (same fields as an attack's prop / hide).
 const CAST_PROP = { potluck: { prop: 'pack', hide: 'off_hand' } };

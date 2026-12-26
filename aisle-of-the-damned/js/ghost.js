@@ -4,7 +4,8 @@
 //   G.char.ghost      null, or { zone, x, z, at, until, look, face, home: { zone, x, z } }: where you fell and where you woke.
 //                     Saved with the character, so a reload changes nothing.
 //   G.becomeGhost(spot)       before the respawn (game.js onHeroDeath; js/pvp.js when a player killed you)
-//   G.comeAlive({ at, note }) at: 'body' (half health, and your body is recovered), 'here' (more gear wear), else quietly
+//   G.comeAlive({ at, note, health }) at: 'body' (half health, and your body is recovered), 'here' (more gear wear), 'raised'
+//                             (by a healer, js/raise.js), else quietly
 //
 // A ghost walks, swims, jumps and takes the roads, and nothing else: no fighting, gathering, looting, doors or trolley.
 // Monsters do not see it (combat.js canSee), nothing hurts it (dealDamage), and other players cannot attack it: it tells the
@@ -38,10 +39,10 @@ export function attachGhost(G, { say, refuse, wear }) {
     for (const e of G.world?.ents || []) if (e === h || !e.puppet && (e.ownerId === h.id || e.kind === 'ally')) { if (on) { e.ghost = true; e.autoTarget = null; } else if (e.ghost) e.ghost = false; }
   }
 
-  G.comeAlive = async ({ at = null, note = null } = {}) => {
+  G.comeAlive = async ({ at = null, note = null, health = GHOST.health } = {}) => {
     const g = ghost(), h = G.hero; if (!g) return { ok: false };
     G.char.ghost = null; mark();
-    if (h && at) { h.hp = Math.max(1, Math.round(h.maxHp * GHOST.health)); if (h.res?.max && h.res.type === 'mana') h.res.cur = Math.round(h.res.max * GHOST.health); }
+    if (h && at) { h.hp = Math.max(1, Math.round(h.maxHp * health)); if (h.res?.max && h.res.type === 'mana') h.res.cur = Math.round(h.res.max * health); }
     if (at === 'here') wear();
     if (note) say(note, at ? 'loot' : undefined);
     G.saveLocal?.();
@@ -54,7 +55,7 @@ export function attachGhost(G, { say, refuse, wear }) {
   const recover = G.recoverBody;
   G.recoverBody = id => {
     const g = ghost(), b = g && G.bodies().find(x => x.id === id);
-    if (!g) return recover(id);
+    if (!g || !b && !G.otherBodies?.some(x => x.id === id)) return recover(id);
     if (!b) { refuse('You are a ghost: your hands go through it.'); return Promise.resolve({ ok: false, reason: 'ghost' }); }
     G.comeAlive({ note: 'You are alive again.' });
     return recover(id);
