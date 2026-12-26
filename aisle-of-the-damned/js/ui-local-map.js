@@ -31,6 +31,24 @@ function ink(c,text,x,y,size=13,col='#fff1bb') {
   c.strokeText(text,x,y); c.fillStyle=col; c.fillText(text,x,y);
 }
 
+// Hills lit from the north-west, and the cliffs: a dark edge with strokes down the side it falls to.
+function hills(c,land,s) {
+  const d=5, w=Math.ceil(2*s.hx/d), h=Math.ceil(2*s.hz/d), high=new Float32Array(w*h), tint=sheet(w,h), g=tint.getContext('2d'), img=g.createImageData(w,h);
+  for (let j=0;j<h;j++) for (let i=0;i<w;i++) high[j*w+i]=land.at((i+.5)*d-s.hx,(j+.5)*d-s.hz,3);
+  for (let j=1;j<h-1;j++) for (let i=1;i<w-1;i++) {
+    const q=j*w+i, lit=(high[q+1]+high[q+w]-high[q-1]-high[q-w])/(2*d), up=Math.min(.3,high[q]*.018), k=Math.min(.34,Math.abs(lit)*.5), a=up+k;
+    if (a<.01) continue;
+    [122,92,44].forEach((v,n) => { img.data[q*4+n]=(v*up+(lit>0?[255,246,206]:[66,44,20])[n]*k)/a; }); img.data[q*4+3]=a*255;
+  }
+  g.putImageData(img,0,0); c.imageSmoothingEnabled=true; c.drawImage(tint,-s.hx,-s.hz,w*d,h*d);
+  for (const e of land.edges) {
+    if (Math.max(e.ha,e.hb)<1) continue;
+    const l=Math.hypot(e.bx-e.ax,e.bz-e.az), n=Math.max(1,Math.round(l/3)), long=2+Math.min(4,(e.ha+e.hb)*.25);
+    path(c,[[e.ax,e.az],[e.bx,e.bz]],'#5a3d24',1.9);
+    for (let i=0;i<n;i++) { const t=(i+.5)/n, x=e.ax+(e.bx-e.ax)*t, y=e.az+(e.bz-e.az)*t; path(c,[[x,y],[x+e.nx*long,y+e.nz*long]],'#5a3d24c0',.8); }
+  }
+}
+
 // Paint the static terrain once, on first opening the map for this visit.
 function paintTerrain(s,z,city) {
   const k=Math.min(3,1920/(2*Math.max(s.hx,s.hz)));
@@ -50,6 +68,7 @@ function paintTerrain(s,z,city) {
     if (z.coasts[side]) path(c,[a,b],'#396f81',5);
   }
   for (const p of z?.pois || []) disc(c,p.x,p.z,p.r,'#b59a6229','#a3854f6e',.7);
+  if (z?.land) hills(c,z.land,s);
   for (const p of [...(z?.decor || []),...(z?.props || [])]) {
     if (/tree|pine|oak|bush|palm/.test(p.type||p.name)) {
       disc(c,p.x,p.z,(p.s||1)*3,'#6d8955ac','#627652',.45);

@@ -15,13 +15,58 @@ import { fbm } from '../js/noise.js';
 
 const FILE = fileURLToPath(new URL('../js/land-data.js', import.meta.url));
 // What each zone's land is like. roll: metres of the slow hills, long: how long they are. hills: [how many, radius, height],
-// front: which way the cliffs look (radians, 45 degrees = at the camera), wide: how far round they go. at: hills with a place.
+// front: which way the cliffs look (radians, 45 degrees = at the camera; 'water': at the nearest river or lake, 'out': away
+// from the middle of the zone, 'in': at it), wide: how far round they go. at: hills with a place. oval: [length over breadth,
+// which way it lies]: ridges, whose cliff is on a long side ('round': they lie round the middle and look
+// where front says). square: built ground, four sides and corners. room: metres from a building to a cliff. ring: [from, to] metres from the middle, hills only there. upper, steps, inset, stepH: how many hills carry another on top,
+// how many times over, how much smaller and how high that is. bank: a slope is at least so many times longer than high.
 export const PLANS = {
   // Wheat country: broad farm hills with a pale stone scarp on their sunny side, grass banks up the back, hollow ways up
   // through the scarp, a few with a second step on top; and Crowtop Hill, which has always been called a hill.
   furrowfield: { roll: 5, long: 0.0115, hills: [30, [36, 78], [5, 8.5]], front: Math.PI / 4, turn: 0.7, wide: [2.3, 4.0], upper: 7,
     at: [{ poi: 'Crowtop Hill', r: 66, h: 9.5, wide: 4.4, seed: 5 }] },
+  // ---- Breadbasket Vale: chalk downs over the mill streams; long windswept ridges, one behind the other
+  millbrook_downs: { roll: 8, long: 0.0085, hills: [26, [42, 82], [4.5, 7.5]], front: 'water', turn: 0.4, wide: [1.8, 3.2], upper: 3, bank: 2.3 },
+  scarecrow_ridge: { roll: 4, long: 0.011, hills: [26, [34, 60], [7, 11]], oval: [2.6, 0.5], turn: 0.25, wide: [2.4, 3.4], upper: 0, bank: 2.4 },
+  // ---- Sporewood: a glen with mossy walls along its stream; a thicket of small knolls; low peat banks
+  gillshade_glen: { roll: 5, long: 0.012, hills: [30, [32, 66], [5, 8.5]], front: 'water', turn: 0.5, wide: [2.4, 3.8], upper: 5, bank: 2.2 },
+  puffcap_thicket: { roll: 4.5, long: 0.016, hills: [48, [24, 44], [3.5, 6]], front: 0.8, turn: 1.6, wide: [1.8, 3.4], upper: 0, bank: 2.1 },
+  mycelmere_bog: { roll: 2.5, long: 0.013, hills: [30, [26, 54], [2.6, 4.4]], front: 'water', turn: 0.9, wide: [2.2, 4], upper: 2, stepH: [2, 2.8], bank: 2.4 },
+  // ---- Cogspire: terraces cut into steps; slag ridges over the pass; big worked-out bluffs
+  tinker_terraces: { roll: 3, long: 0.01, hills: [22, [44, 84], [3.2, 4.4]], front: Math.PI / 4, turn: 0.35, wide: [3.6, 4.9], upper: 26, steps: 3, inset: 0.68, stepH: [3, 4], bank: 2.2 },
+  slagstep_pass: { roll: 5, long: 0.013, hills: [28, [34, 66], [8, 13]], oval: [1.9, 2.2], turn: 0.4, wide: [2.8, 4], upper: 3, bank: 2.4 },
+  whistling_shafts: { roll: 4, long: 0.012, hills: [28, [38, 76], [8, 12.5]], front: Math.PI / 4, turn: 0.9, wide: [3, 4.7], upper: 6, bank: 2.2 },
+  // ---- Rootlands: wide steppe with lone rocky outcrops; round barrows with a stone face; red mesas, sheer nearly all round
+  tuskgrass_plains: { roll: 7, long: 0.007, hills: [22, [26, 50], [5.5, 9]], front: Math.PI / 4, turn: 1.2, wide: [3.6, 4.9], upper: 3, bank: 2 },
+  truffle_barrows: { roll: 4, long: 0.012, hills: [52, [24, 40], [4.5, 7]], front: Math.PI / 4, turn: 0.8, wide: [1.5, 2.3], upper: 0, bank: 2 },
+  thornback_mesa: { roll: 3, long: 0.012, hills: [30, [36, 78], [10, 15]], front: Math.PI / 4, turn: 1, wide: [4.6, 5.2], upper: 8, stepH: [4.5, 6.5], bank: 2.4 },
+  // ---- Lanternmere: sea cliffs looking out; blue slate over the night meadows; low coral shelves
+  dewdrop_isle: { roll: 4.5, long: 0.011, hills: [28, [32, 66], [4.5, 7.5]], front: 'out', turn: 0.5, wide: [2.2, 3.6], upper: 4, bank: 2.2 },
+  moonpetal_isle: { roll: 5, long: 0.011, hills: [28, [32, 68], [6, 9.5]], front: 'out', turn: 0.7, wide: [2.4, 4], upper: 4, bank: 2.1 },
+  tidewick_reef: { roll: 2, long: 0.014, hills: [36, [28, 60], [2.6, 4.4]], front: 'out', turn: 1.2, wide: [3, 4.8], upper: 14, steps: 2, inset: 0.62, stepH: [2, 3], bank: 2.3 },
+  // ---- the middle: old boulder-faced hills under the trees
+  middling_wood: { roll: 6, long: 0.012, hills: [30, [32, 68], [5.5, 9]], front: Math.PI / 4, turn: 1, wide: [2.2, 3.8], upper: 5, bank: 2.1 },
+  // ---- the paved foothills: lots on concrete steps
+  foothill_lots: { roll: 2, long: 0.008, hills: [26, [34, 66], [3.4, 5.5]], square: true, front: Math.PI / 4, turn: 0.1, wide: [3.4, 4.7], upper: 10, steps: 2, inset: 0.6, stepH: [3, 4], bank: 2.2 },
+  // ---- the Shrinking Marches: worn farm hills; long bluffs along the trade road; low crusted shelves; orchard terraces
+  greying_fields: { roll: 5, long: 0.011, hills: [28, [34, 70], [4.5, 7.5]], front: Math.PI / 4, turn: 0.8, wide: [2, 3.6], upper: 4, bank: 2.2 },
+  the_tollroad: { roll: 5, long: 0.01, hills: [26, [34, 60], [6, 10]], oval: [2.1, 2.7], turn: 0.3, wide: [2.6, 3.8], upper: 0, bank: 2.5 },
+  haggler_flats: { roll: 1.4, long: 0.007, hills: [22, [28, 62], [2.4, 3.8]], front: Math.PI / 4, turn: 1.4, wide: [2.6, 4.6], upper: 5, stepH: [2, 2.6], bank: 2.5 },
+  wilted_orchard: { roll: 4.5, long: 0.011, hills: [26, [36, 74], [3.4, 5]], front: Math.PI / 4, turn: 0.6, wide: [2.8, 4.2], upper: 16, steps: 2, inset: 0.64, stepH: [2.8, 3.8], bank: 2.3 },
+  // ---- the Cold Chain: ice walls over frozen valleys; great flat tables; peaks in three steps
+  rimefrost_hollows: { roll: 7, long: 0.011, hills: [28, [36, 74], [8, 13]], front: 'water', turn: 0.6, wide: [2.8, 4.2], upper: 5, bank: 2.2 },
+  icebox_steppe: { roll: 3, long: 0.008, hills: [16, [58, 100], [7, 11]], front: Math.PI / 4, turn: 0.9, wide: [3.8, 5], upper: 6, bank: 2.2 },
+  coldstore_peaks: { roll: 6, long: 0.012, hills: [22, [44, 88], [9, 13]], front: Math.PI / 4, turn: 1.1, wide: [3.2, 4.6], upper: 24, steps: 3, inset: 0.62, stepH: [6, 9], bank: 2.5 },
+  // ---- the Clearance: broken city terraces; sunk brick banks; black columns
+  dustmarket_ruins: { room: 15, roll: 3, long: 0.011, hills: [34, [28, 60], [3.6, 6.5]], square: true, front: Math.PI / 4, turn: 0.15, wide: [2.8, 4.6], upper: 8, steps: 2, inset: 0.6, stepH: [3, 4], bank: 2.1 },
+  markdown_mire: { roll: 2.4, long: 0.013, hills: [30, [26, 54], [2.6, 4.4]], front: 'water', turn: 0.8, wide: [2.4, 4.2], upper: 0, bank: 2.4 },
+  ashen_outlet: { roll: 4, long: 0.012, hills: [30, [32, 68], [7, 12]], front: Math.PI / 4, turn: 1.1, wide: [2.6, 4.4], upper: 5, bank: 2.2 },
+  // ---- the Last Aisle: blocks of a street that is not there; the crater's rim, looking in; kerbs and decks of the great car park
+  vanishing_quarter: { roll: 3, long: 0.012, hills: [32, [28, 58], [5, 9]], square: true, front: Math.PI / 4, turn: 0.2, wide: [3, 4.8], upper: 8, steps: 2, inset: 0.6, stepH: [3.5, 5], bank: 2.1 },
+  grimstock_crater: { roll: 4, long: 0.012, hills: [28, [32, 62], [9, 14]], oval: [2, 'round'], ring: [250, 600], front: 'in', turn: 0.2, wide: [2.8, 3.8], upper: 0, bank: 2.2 },
+  the_endcap: { roll: 1, long: 0.008, hills: [24, [36, 70], [3.4, 5]], square: true, front: Math.PI / 4, turn: 0.05, wide: [3.4, 4.7], upper: 10, steps: 2, inset: 0.62, stepH: [3, 4], bank: 2.2 },
 };
+const packed = r => r[0] + ' ' + r.slice(1).map((v, i) => (v - r[i] + 18).toString(36)).join('');      // the first, then each step from one to the next
 const BUILDING = /mill|house|barn|shed|tent|shrine|stall|tower|ruin|frame|crypt/;
 const TAU = Math.PI * 2, DA = TAU / RAYS, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
@@ -42,7 +87,7 @@ export async function shape(id, P) {
   for (const e of Z.exits) stamp(hard, e.x, e.z, 26);
   if (Z.twoRocks) stamp(hard, ...Z.twoRocks.center, 34);
   for (const b of Z.worldBosses) stamp(hard, b.x, b.z, 22);
-  const things = [...Z.camps.flatMap(c => c.members.map(m => [m.x, m.z, 1.3])), ...Z.nodes.map(n => [n.x, n.z, 1.3]), ...Z.npcs.map(n => [n.x, n.z, 3]), ...Z.props.map(p => [p.x, p.z, BUILDING.test(p.name) ? 9 : 1.6 * (p.s || 1)]), ...Z.landmarks.map(l => [l.x, l.z, 15]),
+  const things = [...Z.camps.flatMap(c => c.members.map(m => [m.x, m.z, 1.3])), ...Z.nodes.map(n => [n.x, n.z, 1.3]), ...Z.npcs.map(n => [n.x, n.z, 3]), ...Z.props.map(p => [p.x, p.z, BUILDING.test(p.name) ? P.room || 9 : 1.6 * (p.s || 1)]), ...Z.landmarks.map(l => [l.x, l.z, 15]),
     ...Z.dungeons.map(d => [d.x, d.z, 9]), ...Z.rares.flatMap(r => r.spots.map(s => [s[0], s[1], 4])), ...Z.pois.filter(p => p.spot).map(p => [p.spot[0], p.spot[1], 3]), ...Z.decor.map(d => [d.x, d.z, d.type === 'rock' ? 1.1 * d.s : 0.7]), ...Z.blockers.filter(b => !b.low).map(b => [b.x, b.z, b.r])];
   for (const t of things) stamp(near, ...t);
   for (const b of Z.boxes) if (!b.low) boxy(near, b);
@@ -54,14 +99,15 @@ export async function shape(id, P) {
   const mesas = [];
   const road = (x, z) => Z.roads.some(rd => rd.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < rd.w / 2 + 8));
   function fit(m, r) {      // round (m.x, m.z): which parts are cliff, then the outline of least trouble
-    const seed = m.seed, want = i => m.r * (1 + 0.34 * (fbm(Math.cos(i * DA) * 1.3 + 7, Math.sin(i * DA) * 1.3 + 7, seed, 3) - 0.5) * 2), c = [];
-    const front = m.front, half = m.wide / 2, gaps = [];
+    const [asp, lies] = P.oval || [1, 0], lie = lies === 'round' ? Math.atan2(m.z, m.x) + Math.PI / 2 : lies, seed = m.seed, long = i => { if (P.square) return 0.92 * (Math.abs(Math.cos(i * DA)) ** 6 + Math.abs(Math.sin(i * DA)) ** 6) ** (-1 / 6); if (asp === 1) return 1; const a = i * DA - lie; return 1 / Math.sqrt(Math.cos(a) ** 2 / asp + Math.sin(a) ** 2 * asp); }, want = i => long(i) * m.r * (1 + (P.square ? 0.1 : 0.34) * (fbm(Math.cos(i * DA) * 1.3 + 7, Math.sin(i * DA) * 1.3 + 7, seed, 3) - 0.5) * 2), c = [];
+    const run = P.bank ? Math.max(12, m.h * 2.1) : 12, slim = P.bank ? Math.min(...Array.from({ length: RAYS }, (_, i) => want(i))) : m.r;      // the metres a cliff takes to run out into a bank: a high one more
+    const front = m.front, half = P.bank ? Math.min(m.wide / 2, Math.PI - (run + 6) / m.r) : m.wide / 2, gaps = [];
     for (let i = 0; i < RAYS; i++) for (let q = 0.78; q < 1.25; q += 0.06) if (road(m.x + Math.cos(i * DA) * want(i) * q, m.z + Math.sin(i * DA) * want(i) * q)) { gaps.push(i * DA); break; }
     if (!gaps.some(g => Math.abs(wrap(g - front)) < half) && m.r * m.wide > 95) gaps.push(front + (r() - 0.5) * m.wide * 0.55);      // a way up through a long scarp
-    const taper = 12 / m.r, gap = 6 / m.r;
-    for (let i = 0; i < RAYS; i++) { const a = i * DA; let k = 1 - smooth((Math.abs(wrap(a - front)) - half) / taper); for (const g of gaps) k = Math.min(k, smooth((Math.abs(wrap(a - g)) - gap) / taper)); c.push(Math.round(k * 9)); }
+    const at = i => P.bank ? Math.max(slim, want(i) * 0.9) : m.r;
+    for (let i = 0; i < RAYS; i++) { const a = i * DA, taper = run / at(i), gap = 6 / at(i); let k = 1 - smooth((Math.abs(wrap(a - front)) - half) / taper); for (const g of gaps) k = Math.min(k, smooth((Math.abs(wrap(a - g)) - gap) / taper)); c.push(Math.round(k * 9)); }
     if (c.filter(v => v > 4).length < RAYS / 6) return null;
-    const lo = Math.round(m.r * 0.68), hi = Math.round(m.r * 1.32), W = hi - lo + 1, slack = 2.6, turn = Math.max(2, Math.round(m.r * 0.055));
+    const lo = Math.round(m.r * 0.68 / Math.sqrt(asp)), hi = Math.round(m.r * 1.32 * Math.sqrt(asp)), W = hi - lo + 1, slack = 2.6, turn = Math.min(16, Math.max(2, Math.round(m.r * 0.055 * asp)));
     const ok = (i, a, b) => { const j = (i + 1) % RAYS, x0 = Math.cos(i * DA) * a, z0 = Math.sin(i * DA) * a, x1 = Math.cos(j * DA) * b, z1 = Math.sin(j * DA) * b, n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0))), rock = c[i] || c[j];
       for (let k = 0; k <= n; k++) { const x = m.x + lerp(x0, x1, k / n), z = m.z + lerp(z0, z1, k / n); if (get(hard, x, z) < (rock ? 5 : 1)) return false; if (rock && get(near, x, z) < slack) return false; } return true; };
     let best = null;
@@ -75,11 +121,19 @@ export async function shape(id, P) {
       const q = cost[s0 - lo]; if (q < 1e8 && (!best || q < best.q)) { const R = new Array(RAYS); let b = s0 - lo; for (let i = RAYS - 1; i >= 0; i--) { b = back[i][b]; R[i] = b + lo; } best = { q, r: R }; }
     }
     if (!best) return null;
-    return { x: m.x, z: m.z, h: m.h, w: Math.round(Math.min(Math.min(...best.r) * 0.62, m.h * 4.4)), r: best.r, c: c.join('') };
+    const room = Math.min(...best.r) * 0.62, h = P.bank ? Math.min(m.h, Math.floor(room / P.bank * 10) / 10) : m.h; if (h < 2) return null;
+    return { x: m.x, z: m.z, h, w: Math.round(Math.min(room, h * 4.4)), r: best.r, c: c.join('') };
   }
   const apart = (x, z, R) => mesas.every(m => Math.hypot(m.x - x, m.z - z) > R + Math.max(...m.r) + 12);
   const claim = m => { mesas.push(m); const L = build({ mesas: [m] }); for (const e of L.edges) line(near, [e.ax, e.az], [e.bx, e.bz], 4); };
-  const mk = (x, z, R, h, seed, o = {}) => ({ x: Math.round(x), z: Math.round(z), r: R, h, seed, front: (o.front ?? P.front) + (r0() - 0.5) * 2 * P.turn, wide: o.wide || r0.range?.(...P.wide) || lerp(...P.wide, r0()) });
+  const wet = [...(Z.water?.rivers || []).flatMap(r => r.pts), ...(Z.water?.lakes || []).map(l => [l.x, l.z]), ...Z.ponds.map(p => [p.x, p.z])];
+  const looks = (f, x, z) => {
+    if (P.oval && P.oval[1] !== 'round') return P.oval[1] + (hashStr(id + Math.round(x) + ',' + Math.round(z)) % 3 ? 1 : -1) * Math.PI / 2;
+    if (f === 'out') return Math.atan2(z, x); if (f === 'in') return Math.atan2(-z, -x);
+    if (f === 'water') { let b = null, d = 1e9; for (const p of wet) { const q = Math.hypot(p[0] - x, p[1] - z); if (q < d) { d = q; b = p; } } return b ? Math.atan2(b[1] - z, b[0] - x) : Math.PI / 4; }
+    return f;
+  };
+  const mk = (x, z, R, h, seed, o = {}) => ({ x: Math.round(x), z: Math.round(z), r: R, h, seed, front: looks(o.front ?? P.front, x, z) + (r0() - 0.5) * 2 * P.turn, wide: o.wide || r0.range?.(...P.wide) || lerp(...P.wide, r0()) });
   for (const a of P.at || []) {
     const p = Z.pois.find(q => q.name === a.poi) || a; let m = null;
     for (let k = 0; k < 60 && !m; k++) m = fit(mk(p.x + (r0() - 0.5) * k * 0.6, p.z + (r0() - 0.5) * k * 0.6, a.r + (r0() - 0.5) * 8, a.h, a.seed + k, a), r0);
@@ -87,14 +141,15 @@ export async function shape(id, P) {
   }
   const [count, [ra, rb], [ha, hb]] = P.hills;
   for (let k = 0; k < 2600 && mesas.length < count; k++) {
-    const R = lerp(ra, rb, r0() ** 1.3), x = (r0() * 2 - 1) * (H - R - 30), z = (r0() * 2 - 1) * (H - R - 30); if (!apart(x, z, R * 1.2)) continue;
+    const R = lerp(ra, rb, r0() ** 1.3), x = (r0() * 2 - 1) * (H - R - 30), z = (r0() * 2 - 1) * (H - R - 30); if (!apart(x, z, R * 1.2)) continue; if (P.ring && (Math.hypot(x, z) < P.ring[0] || Math.hypot(x, z) > P.ring[1])) continue;
     let clear = true; for (let i = 0; i < 24 && clear; i++) clear = get(hard, x + Math.cos(i * TAU / 24) * R * 0.75, z + Math.sin(i * TAU / 24) * R * 0.75) > 2 && get(hard, x + Math.cos(i * TAU / 24) * R * 0.35, z + Math.sin(i * TAU / 24) * R * 0.35) > 2; if (!clear) continue;
     const m = fit(mk(x, z, R, Math.round(lerp(ha, hb, (R - ra) / (rb - ra) * 0.6 + r0() * 0.4) * 10) / 10, 100 + k), r0); if (m) claim(m);
   }
   // a second step on the biggest
-  const big = [...mesas].sort((a, b) => Math.min(...b.r) - Math.min(...a.r)); let up = 0;
-  for (const b of big) { if (up >= P.upper) break; const Rb = Math.min(...b.r), R = Rb * 0.5; if (R < 24) continue;
-    for (let k = 0; k < 12; k++) { const a = P.front + Math.PI + (r0() - 0.5) * 1.6, d = r0() * Rb * 0.14, m = fit(mk(b.x + Math.cos(a) * d, b.z + Math.sin(a) * d, R * lerp(0.85, 1.1, r0()), Math.round(lerp(3.5, 5, r0()) * 10) / 10, 5000 + k + up * 50, { wide: lerp(1.8, 2.8, r0()) }), r0); if (m && Math.max(...m.r) + d < Rb - 7) { claim(m); up++; break; } } }
+  let up = 0, from = mesas; for (let round = 0; round < (P.steps || 1); round++) { const big = [...from].sort((a, b) => Math.min(...b.r) - Math.min(...a.r)), had = mesas.length;
+  for (const b of big) { if (up >= P.upper) break; const Rb = Math.min(...b.r), R = Rb * (P.inset || 0.5); if (R < (P.steps ? 16 : 24)) continue;
+    for (let k = 0; k < 12; k++) { const a = looks(P.front, b.x, b.z) + Math.PI + (r0() - 0.5) * 1.6, d = r0() * Rb * 0.14, m = fit(mk(b.x + Math.cos(a) * d, b.z + Math.sin(a) * d, R * lerp(0.85, 1.1, r0()), Math.round(lerp(...(P.stepH || [3.5, 5]), r0()) * 10) / 10, 5000 + k + up * 50, P.steps ? {} : { wide: lerp(1.8, 2.8, r0()) }), r0); if (m && Math.max(...m.r) + d < Rb - 7) { claim(m); up++; break; } } }
+    from = mesas.slice(had); }
   // the slow hills between
   const n = Math.floor((H - 10) / CELL) * 2 + 1, o = -(n - 1) / 2 * CELL, v = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -117,7 +172,7 @@ export async function shape(id, P) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const named = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = named.length ? named : Object.keys(PLANS), kept = { ...LAND };
   for (const id of ids) kept[id] = await shape(id, PLANS[id]);
-  const row = m => `      { x: ${m.x}, z: ${m.z}, h: ${m.h}, w: ${m.w}, c: '${m.c}',\n        r: [${m.r.join(',')}] },`;
+  const row = m => `      { x: ${m.x}, z: ${m.z}, h: ${m.h}, w: ${m.w}, c: '${m.c}',\n        r: '${packed(m.r)}' },`;
   const text = `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const LAND = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n  },`; }).join('\n')}\n};\n`;
   if (!process.argv.includes('--check')) fs.writeFileSync(FILE, text);
   else if (text !== fs.readFileSync(FILE, 'utf8').replaceAll('\r\n', '\n')) { console.error('js/land-data.js is not what tools/gen-land.mjs makes: run it, look at the land, then tools/gen-field-terrain.mjs --write'); process.exit(1); }

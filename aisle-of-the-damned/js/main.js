@@ -1103,6 +1103,7 @@ function drawCompass() {
   };
   if (G.mode === 'town') { const g = TOWN.spots.find(x => x.id === 'gate'); arrow(g.x, g.z, '#7aff6a', 'wood'); if (G.store?.city === 'brindlemarket') arrow(G.store.door[0], G.store.door[1], '#ffd84a', 'store'); else { const l = TOWN.spots[0]; arrow(l.x, l.z, '#ffd84a', 'lettings'); } for (const o of G.others) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : '#9ecbff'); }
   if (G.mode === 'field' && G.zone) {
+    if (G.zone.land) compassCliffs(cx, G.zone.land, dirOf, scale, R);
     if (G.zone.water || Math.max(Math.abs(G.hero.x), Math.abs(G.hero.z)) > G.zone.half - 32) compassWater(cx, G.zone.water, dirOf, scale, R);
     for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
@@ -1129,6 +1130,14 @@ function drawCompass() {
     else dot(flag.x,flag.z,'#6ceaf3',4);
   }
   cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, 3, 0, 7); cx.fill();
+  cx.restore();
+}
+// Cliffs on the minimap: the edge, and a pale band on the side it falls to.
+function compassCliffs(cx, land, dirOf, scale, R) {
+  const hx = G.hero.x, hz = G.hero.z, [ax, ay] = dirOf(1, 0), [bx, by] = dirOf(0, 1), P = (x, z) => [((x - hx) * ax + (z - hz) * bx) * scale, ((x - hx) * ay + (z - hz) * by) * scale];
+  const near = land.edges.filter(e => Math.max(e.ha, e.hb) > 1 && Math.abs(e.ax - hx) < 48 && Math.abs(e.az - hz) < 48); if (!near.length) return;
+  cx.save(); cx.beginPath(); cx.arc(0, 0, R - 1, 0, 7); cx.clip(); cx.lineCap = 'round';
+  for (const [off, w, col] of [[1.1, 3.4, '#cbb48a70'], [0, 1.8, '#d9c39a']]) { cx.beginPath(); for (const e of near) { cx.moveTo(...P(e.ax + e.nx * off, e.az + e.nz * off)); cx.lineTo(...P(e.bx + e.nx * off, e.bz + e.nz * off)); } cx.lineWidth = w; cx.strokeStyle = col; cx.stroke(); }
   cx.restore();
 }
 // Rivers, lakes and bridges on the minimap (30 m round you), clipped to its rim.

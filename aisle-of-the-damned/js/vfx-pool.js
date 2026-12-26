@@ -105,14 +105,14 @@ void main() {
 export class Pool {
   // cap pooled particles + imm immediate sprites; cols x rows = the atlas; cells = its per-cell defaults; bias = how far
   // the batch is pulled toward the camera (metres); onLand(x, z, i) is told when a droplet (bnc 2) hits the ground
-  constructor({ cap, imm, map, cols, rows, cells = {}, order, bias = 0.9, onLand = null }) {
+  constructor({ cap, imm, map, cols, rows, cells = {}, order, bias = 0.9, grid = 1, onLand = null }) {
     this.onLand = onLand; this.energy = 0;
     this.tGm = new Float32Array(TABLE); this.tEr = new Float32Array(TABLE); this.tLit = new Float32Array(TABLE);
     for (const k in cells) { this.tGm[k] = cells[k][0]; this.tEr[k] = cells[k][1]; this.tLit[k] = cells[k][2]; }
     this.cap = cap; this.n = 0; this.max = cap + imm; this.count = 0;
     for (const f of FIELDS) this[f] = new Float32Array(cap + 1);    // slot [cap] is a scratch slot handed out when full
     this.arr = FIELDS.map(f => this[f]);
-    const base = new THREE.PlaneGeometry(1, 1);
+    const base = new THREE.PlaneGeometry(1, 1, grid, grid);      // (a mark on the ground bends over a hill)
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = base.index; geo.setAttribute('position', base.attributes.position); geo.setAttribute('uv', base.attributes.uv);
     const mk = name => { const b = new Float32Array(this.max * 4); const a = new THREE.InstancedBufferAttribute(b, 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(name, a); return a; };

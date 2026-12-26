@@ -415,8 +415,10 @@ export function makeHeight(spec) {
 const SKIRT = 3;
 export function tileGeometry(spec, heightAt, rel, tx, tz, lod) {
   const N = tileRes(spec, lod).cells, V = N + 1, A = V + 2, step = CHUNK / N, x0 = tx * CHUNK, z0 = tz * CHUNK, [HX, HZ] = halfXZ(spec);
-  const hs = new Float32Array(A * A);
-  for (let j = 0; j < A; j++) for (let i = 0; i < A; i++) hs[j * A + i] = heightAt(x0 + (i - 1) * step, z0 + (j - 1) * step, step);      // (step: a cliff is taken a cell behind its brow, where the rock hides it: scenery-cliffs.js)
+  // a cliff's step is taken behind its brow, where the rock hides it: a cell's diagonal (1.7 m) and a metre more, for the rock is
+  // set back as much as that in places. The brow in scenery-cliffs.js reaches a diagonal farther (WIDE)
+  const hs = new Float32Array(A * A), lip = Math.min(2.7, step * 1.42 + 1);
+  for (let j = 0; j < A; j++) for (let i = 0; i < A; i++) hs[j * A + i] = heightAt(x0 + (i - 1) * step, z0 + (j - 1) * step, lip);
   const rise = (a, b) => Math.abs(a - b) > step * 1.6 ? 0 : (a - b) / (2 * step);      // a cliff between two samples is no slope
   const NV = V * V + 4 * V, pos = new Float32Array(NV * 3), nor = new Float32Array(NV * 3), uv = new Float32Array(NV * 2);
   const lean = spec.relief !== null && !spec.simple && rel, k0 = (spec.relief?.lean ?? 1) * 0.55, d = 0.8;

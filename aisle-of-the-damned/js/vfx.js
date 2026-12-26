@@ -92,8 +92,8 @@ const CSS = `
 export function createVfx({ scene, camera, G, objOf, quality = null, amount = null, landAt = () => 0 }) {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const atlas = paintSprites();
-  const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3 });
-  const PS = new Pool({ cap: 3800, imm: 900, map: atlas, cols: SP_COLS, rows: SP_ROWS, cells: CELLS, order: 9, bias: 0.9, onLand: (x, z, i) => { if (PD.n < 230) spot(x, z, PS.s1[i] * 2.4, PS.r0[i], PS.g0[i], PS.b0[i]); } });
+  const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3, grid: 8 });
+  const PS = new Pool({ cap: 3800, imm: 900, map: atlas, cols: SP_COLS, rows: SP_ROWS, cells: CELLS, order: 9, bias: 0.9, grid: 3, onLand: (x, z, i) => { if (PD.n < 230) spot(x, z, PS.s1[i] * 2.4, PS.r0[i], PS.g0[i], PS.b0[i]); } });
   const RB = createRibbons({ order: 8 }), SD = createSolids({ map: atlas, scene }), ZN = createZones({ order: 7 });
   { const flat = PD.immFlat; PD.immFlat = function (cell, x, y, z, a, b, c, d, e, f) { flat.call(this, cell, x, y < 0.1 ? y + dip(x, z) : y, z, a, b, c, d, e, f); }; }      // round somebody in the water a mark lies on it
   scene.add(PD.mesh, ZN.mesh, RB.mesh, PS.mesh);

@@ -1,6 +1,6 @@
 # Hills and cliffs
 
-Asked for by Tim on 25 December 2026: cliff sides and better terrain, because the open world was flat. Finished so far: Furrowfield. The other zones are flat until they get a plan of their own.
+Asked for by Tim on 25 December 2026: cliff sides and better terrain, because the open world was flat. All thirty open-world zones have it: each has a plan in `tools/gen-land.mjs`. Dungeons, shops and yards are flat.
 
 ## How it works
 
@@ -9,20 +9,21 @@ Asked for by Tim on 25 December 2026: cliff sides and better terrain, because th
 - **Things are placed at height 0 as before.** Just before the picture is made `js/land-view.js` lifts every object by the land under it, and puts it back afterwards. New views need to do nothing, as long as their objects sit in the scene at their own x and z. Set `userData.grounded = true` on something that must not be lifted.
 - **What a shader places** (sparks, rings, danger zones, grass near the camera) adds `landLift(xz)` from `js/land-lift.js`.
 - **The ground, trees and props** are built at their height by `js/scenery.js`. `env.heightAt` leaves the hills out (water beds, knolls); `__ad.landAt` or `LANDV.at` gives the hill.
-- **The rock** is `js/scenery-cliffs.js`. Its colours for each kind of zone are in `LOOK`.
+- **The rock** is `js/scenery-cliffs.js`. What stone each kind of zone has is in `LOOK` (colours, how thick its beds are, how rough, how much grows over it). A plain wall inside the hill keeps a low sun from shining through at the foot. Two things must stay true or holes show in it: two tiles build the very same points where they meet (`node tools/cliff-seams.mjs`), and the ground mesh takes its step behind the rock (`lip` in `js/scenery-ground.js`) but under the grass strip on the brow (`WIDE`).
 - **Camera and clicks:** `LANDV.open` keeps the camera out of the hill and `LANDV.hit` finds the ground under the pointer.
 - **Monsters** take the long way round a cliff, or give up and walk home. They do not notice you across one (`w.cliff`).
 - There is no falling damage, and no way to jump down a cliff.
+- **Maps:** the local map shades the hills and draws each cliff with strokes on the side it falls to; the minimap shows the edge.
 
 ## Shaping a zone
 
-1. Add or change its entry in `PLANS` in `tools/gen-land.mjs` (hill count, size and height, which way the cliffs look).
+1. Add or change its entry in `PLANS` in `tools/gen-land.mjs` (hill count, size and height, which way the cliffs look, ridges, steps; the comment above `PLANS` says what each word does).
 2. `node tools/gen-land.mjs <zone>` writes `js/land-data.js`. It fits the cliffs between what already stands there; nothing moves. A line about a building "too near a cliff" means that building has no level ground.
-3. `node tools/gen-field-terrain.mjs --write` puts the walls into the cliff migration. Once that migration is live, never rewrite it: point `LAND_MIGRATION` at a new file.
-4. `node --test tools/land.test.mjs`, then `node tools/land-server.test.mjs`, then `node tools/land-check.mjs --zone <zone>`.
+3. `LAND_MIGRATIONS` in `tools/gen-field-terrain.mjs` says which migration holds which zones. Add the zone to one that is not live yet (or make a new one, copied from the last, and name it in `LATER_MIGRATIONS` in `tools/backend-world.mjs`), then `node tools/gen-field-terrain.mjs --write` fills it in. Mark a migration `sent: true` the moment it is handed over to be released: it is never written again, and a zone in it that has to change goes into a new one.
+4. `ZONES=<zone> node --test tools/land.test.mjs`, then `node tools/land-server.test.mjs <zone>`, then `node tools/land-check.mjs --zone <zone>`.
 
 Changing a zone's layout (camps, nodes, roads, props) can put something inside a cliff. `land.test.mjs` fails when that happens: run steps 2 and 3 again.
 
 ## Releasing
 
-Game first, then the migration. The new game keeps out of the cliffs by itself; an old game against the new server would be pulled back at every cliff. The migration moves characters and bodies that stand inside a cliff to the nearest free spot and can run twice.
+Game first, then the migration. The new game keeps out of the cliffs by itself; an old game against the new server would be pulled back at every cliff. Each migration moves characters and bodies that stand inside a cliff to the nearest free spot and can run twice.

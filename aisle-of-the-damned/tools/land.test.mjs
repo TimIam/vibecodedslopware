@@ -14,12 +14,12 @@ import { fieldSurface, standingIn } from '../js/game.js';
 import { worldRows, surface } from './gen-field-terrain.mjs';
 import { PLANS } from './gen-land.mjs';
 
-const IDS = Object.keys(LAND), H = 640;
+const ALL = Object.keys(LAND), IDS = process.env.ZONES ? process.env.ZONES.split(',') : ALL, H = 640;      // ZONES=a,b: just these
 const wall = (w, x, z, pad = 0) => { const c = Math.cos(w.rot), s = Math.sin(w.rot), dx = x - w.x, dz = z - w.z; return Math.abs(dx * c - dz * s) <= w.hw + pad && Math.abs(dx * s + dz * c) <= w.hd + pad; };
 const stopped = (L, pad) => { const g = new Map(), k = (i, j) => i * 4096 + j; for (const w of L.walls) { const r = Math.hypot(w.hw, w.hd) + 1; for (let i = Math.floor((w.x - r) / 16); i <= (w.x + r) / 16; i++) for (let j = Math.floor((w.z - r) / 16); j <= (w.z + r) / 16; j++) (g.get(k(i, j)) || g.set(k(i, j), []).get(k(i, j))).push(w); } return (x, z) => (g.get(k(Math.floor(x / 16), Math.floor(z / 16))) || []).some(w => wall(w, x, z, pad)); };
 
 test('every zone with land has a plan, and flat zones have none', () => {
-  assert.ok(IDS.length); for (const id of IDS) { assert.ok(PLANS[id], id); assert.ok(landOf(id).walls.length > 20, id); }
+  assert.ok(ALL.length); for (const id of ALL) { assert.ok(PLANS[id], id); assert.ok(landOf(id).walls.length > 20, id); }
   assert.equal(landOf('town'), null); for (const id of Object.keys(ZONE_LAYOUT)) if (!LAND[id]) assert.ok(!buildZone(id).boxes.some(b => b.cliff), id);
 });
 
