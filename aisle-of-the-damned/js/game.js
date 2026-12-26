@@ -1807,7 +1807,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const r = Craft.salvageSlot(G.char.prof, G.char.bag, bagIdx, G.r);
     if (!r.ok) { say(r.reason, 'warn'); return r; }
     for (const m of r.mats) addToBag(m);
-    Net.salvageItem(it).then(() => { if (Net.isOnline()) G.syncServer({ flush: false }); });      // its parts are the server's roll
+    Promise.resolve(Net.salvageItem(it)).then(() => { if (Net.isOnline()) G.syncServer({ flush: false }); });      // its parts are the server's roll
     say(`Salvaged ${r.from.name}: ${r.mats.map(m => `${m.qty} ${m.name}`).join(', ')}.`, 'loot');
     storyFind('salvaging');
     return r;
