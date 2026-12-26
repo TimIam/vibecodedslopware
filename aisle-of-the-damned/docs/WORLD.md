@@ -507,6 +507,10 @@ world.js and 334 in `js/quest-lines.js` (the story and the epic legendary chains
   5 or more levels below (4 at level 5 and under). Champions give 3x, bosses 10x, dungeon trash 2x. Groups
   split the XP with a bonus of +15% per extra member (a group of six each get 29% of a solo kill, but kill
   much faster and pull elites).
+- `xpForWork(kind, jobLevel, playerLevel)`: a share (`XP_FROM`) of a same-level kill. Gathering (`GATHER_WORK`: herbs, ore,
+  wood, farm harvests, skinning, picking and identifying mushrooms, fishing) pays four times its share
+  (`GATHER_XP_MULT`), so a herb of your level is worth two kills; crafting and cooking pay the plain share. Collecting from
+  animals pays none. A picked mushroom counts as at most one tier above your level's.
 - `xpToLevel(n)`: `(10 + 5n) x (10 + 4(n-1) + 0.1(n-1)^2)`, the XP of a same-level kill times the number of
   kills that level should take.
 

@@ -308,7 +308,8 @@ something items.js could have made, then clamps quantity per window since the la
   `gatherSkill(tier)` and roll its skill-up; salvage reagents, supplier materials, crafted things, mushrooms and
   fish never drop (fish come from `catch_fish`), nor milk, wool or compost (`farm_collect`); tier
   at most one above the character's level band; at most 4 per drop (goods 10);
-- gold `<= level x secs / 2`, xp `<= level x secs x 4`.
+- gold `<= level x secs / 2`, xp `<= secs x (level x 4 + 10)` (`net.js` `lootBudget` is the same sum). XP over that is not lost: the
+  client sends the rest with its next claim.
 
 Refused drops come back with a reason. A cheater can farm the caps; an honest player never meets them.
 

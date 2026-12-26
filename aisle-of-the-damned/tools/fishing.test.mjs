@@ -120,7 +120,7 @@ test('the E key: unlearned water says so up close, needs its skill, and never ou
 test('a cast: the wait, the bite, the catch, XP for the work and for junk too', async () => {
   const G = await angler({ seed: 9 });
   assert.equal(G.reelIn().ok, false);
-  const xp = () => G.char.level * 1e6 + G.char.xp, x0 = xp();
+  const xp = () => W.totalXpTo(G.char.level) + G.char.xp, x0 = xp();
   assert.ok(G.interact('fish'));
   const f = G.fishing;
   assert.ok(f.phase === 'wait' && f.biteAt - f.startedAt >= 4 && f.biteAt - f.startedAt <= 8 && Math.abs(f.until - f.biteAt - 2.5) < 1e-9);
@@ -132,7 +132,7 @@ test('a cast: the wait, the bite, the catch, XP for the work and for junk too', 
   assert.ok(r.ok && I.isFish(r.item.id) && r.item.lootedBy === 'Izaak');
   assert.equal(G.fishing, null);
   assert.equal(count(G, r.item.id), 1);
-  assert.ok(xp() > x0, 'XP');
+  assert.equal(xp() - x0, W.xpForWork('fish', W.TIER_LEVEL(1), 1), 'XP'); assert.equal(xp() - x0, 32);
   for (const re of [/^You cast your line\.$/, /^A bite! Reel it in!$/, /^Caught an? .+\.( \(fishing \d+\))?$/]) assert.ok(said(G, re), String(re));
   assert.deepEqual(G.fx.filter(e => e.type === 'fish').map(e => e.phase), ['cast', 'bite', 'catch']);
   // sixty casts: skill rises, stacks merge, junk pays the same XP

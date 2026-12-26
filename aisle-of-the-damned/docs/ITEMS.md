@@ -265,6 +265,7 @@ Boxed Lunches (`cooking:trade:<level>`, up to level 19) are Cooking's Trade Orde
 vendor, on the 10 s clock every craft shares.
 
 XP is `W.xpForWork`: `fish` for every catch, junk included, `cook` for a dish, `craft` for a boxed-lunch order.
+A catch pays four times its base share, like all gathering (`GATHER_XP_MULT`); dishes and orders do not.
 
 ## Farming and Lumberjacking
 
