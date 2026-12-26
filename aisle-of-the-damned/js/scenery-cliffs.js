@@ -7,14 +7,31 @@ import { CHUNK } from './scale.js';
 import { dress } from './surfaces.js';
 import { seeThrough, chain } from './scenery-scatter.js';
 
-// what stone a theme's cliffs are: pale beds, dark beds, the shade under a ledge, what grows down over the brow
+// what stone a theme's cliffs are: beds: its colours; deep: the shade under a ledge; moss: what grows down over the brow; bed:
+// how thick a bed is, metres; long: how long its stones are (1); rough: how far they stand out (1); cut: worked stone, its
+// beds level and its courses even; hang: how far down the green hangs (1)
 const LOOK = {
   farm: { beds: ['#d9c69c', '#c2a876', '#cdb488', '#ab9166'], deep: '#7b6447', moss: '#7f8f45', bed: 1.8 },
+  downs: { beds: ['#efeadb', '#dcd6c4', '#e6e0cf', '#cdc7b4'], deep: '#9a937c', moss: '#6f9a4c', bed: 2.3, rough: 0.7, hang: 1.2 },      // chalk
+  ridge: { beds: ['#d8a95c', '#b9803f', '#c8934a', '#9c6a38'], deep: '#6b4526', moss: '#a89a50', bed: 1.3, long: 1.3, rough: 1.15 },
+  glowwood: { beds: ['#6f8d86', '#54726e', '#628079', '#46615f'], deep: '#24393a', moss: '#4f9a78', bed: 1.9, hang: 2.4 },
+  thicket: { beds: ['#857d92', '#6a6279', '#786f86', '#574f66'], deep: '#332d42', moss: '#5f8a50', bed: 1.5, long: 0.8, hang: 2.2 },
+  bog: { beds: ['#6b5c46', '#54472f', '#5f513b', '#453a29'], deep: '#251f16', moss: '#66794a', bed: 0.9, long: 1.7, rough: 0.6, hang: 2.2 },      // peat
+  terraces: { beds: ['#c9bda4', '#aea189', '#bcb097', '#978b76'], deep: '#5d5549', moss: '#7f9150', bed: 1.05, long: 0.75, rough: 0.5, cut: 1 },
+  slag: { beds: ['#6f655e', '#554d49', '#7b5a47', '#463f3d'], deep: '#231f1f', moss: '#5f6a48', bed: 2.2, rough: 1.3, hang: 0.4 },      // rust in it
+  mines: { beds: ['#8b8274', '#6f675c', '#7d7467', '#5b544b'], deep: '#2f2b27', moss: '#66724a', bed: 1.7, rough: 1.2, hang: 0.5 },
+  steppe: { beds: ['#d2a878', '#b98c60', '#c69a6b', '#a3784f'], deep: '#6d4d33', moss: '#a3a450', bed: 2.7, long: 1.2, rough: 0.9 },
+  barrows: { beds: ['#a9a798', '#8f8e80', '#9d9b8c', '#7b7a6c'], deep: '#4b4a40', moss: '#6f9248', bed: 1.1, long: 0.7, rough: 0.8, hang: 1.9 },
+  mesa: { beds: ['#cf7a4a', '#a9532f', '#df9a66', '#8e4329'], deep: '#5a2819', moss: '#b08a50', bed: 2.1, long: 1.6, hang: 0.4 },
+  isle: { beds: ['#e3d8bd', '#c9bda0', '#d6cbaf', '#b3a78c'], deep: '#7c725c', moss: '#74aa58', bed: 1.5, hang: 1.3 },
+  moonisle: { beds: ['#7d8ea6', '#5f708a', '#6e7f98', '#4e5e78'], deep: '#28344a', moss: '#5b8c98', bed: 0.95, long: 1.8, rough: 1.1, hang: 1.2 },      // slate
+  reef: { beds: ['#efcdb4', '#e0ac98', '#f0dcc4', '#d1917f'], deep: '#9a6458', moss: '#8fc08a', bed: 0.85, long: 0.6, rough: 1.2, hang: 0.5 },      // old coral
+  wood: { beds: ['#8f9284', '#74786c', '#828679', '#60645a'], deep: '#343a30', moss: '#5d8c42', bed: 2.4, rough: 1.1, hang: 2.6 },
 };
 const PLAIN = { beds: ['#b9b1a2', '#a1988a', '#ada595', '#8f877a'], deep: '#5f5a52', moss: '#6f7f4a', bed: 1.6 };
 const CUT = [0, 0.09, 0.17, 0.5, 0.84, 0.97];      // where a bed is cut into rows, foot to lip
 const FOOT = 0.95, BROW = 0.5, REACH = 1.2;      // the face runs from this far outside the edge to this far inside it; and stones stick out no farther than the wall lets anybody near
-const look = theme => { const L = LOOK[theme] || PLAIN; return L.c ||= { beds: L.beds.map(c => new THREE.Color(c)), deep: new THREE.Color(L.deep), moss: new THREE.Color(L.moss), bed: L.bed }; };
+const look = theme => { const L = LOOK[theme] || PLAIN; return L.c ||= { beds: L.beds.map(c => new THREE.Color(c)), deep: new THREE.Color(L.deep), moss: new THREE.Color(L.moss), bed: L.bed, long: L.long || 1, rough: L.rough || 1, cut: L.cut || 0, hang: L.hang || 1 }; };
 let rock = null;
 // (a thin facet far away is sampled beside itself: its colour must not run below black)
 const material = () => rock ||= chain(seeThrough(dress(Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), { name: 'srfw_stone_smooth' }))), 'cliff', s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= clamp(vColor.rgb, 0.03, 1.0);'); });
@@ -48,21 +65,21 @@ export function cliffMeshes(land, theme, t) {
     // rows follow the beds, so that every ledge is a clean line: for each bed its shadowed foot, its face, its lip
     let lo = 1e9, hi = -1e9, k0 = false; const at = [];
     for (const p of cols) {
-      const y0 = land.at(p.x + p.nx * 1.3, p.z + p.nz * 1.3), y1 = land.at(p.x - p.nx * 0.7, p.z - p.nz * 0.7), K = buttress(p.u), sag = (fbm(p.x * 0.05, p.z * 0.05, 11, 2) - 0.5) * 4.5 + (h1(K, 1, 43) - 0.5) * 2.2;      // the beds rise and dip along the hill
+      const y0 = land.at(p.x + p.nx * 1.3, p.z + p.nz * 1.3), y1 = land.at(p.x - p.nx * 0.7, p.z - p.nz * 0.7), K = buttress(p.u), sag = C.cut ? 0 : (fbm(p.x * 0.05, p.z * 0.05, 11, 2) - 0.5) * 4.5 + (h1(K, 1, 43) - 0.5) * 2.2;      // the beds rise and dip along the hill
       at.push([y0, Math.max(y0, y1), sag, K, k0 && at[at.length - 1][3] !== K]); lo = Math.min(lo, bedOf(y0 + sag, C.bed)); hi = Math.max(hi, bedOf(y1 + sag, C.bed)); k0 = true;
     }
     const start = pos.length / 3, W = (hi - lo + 1) * CUT.length + 3;
     cols.forEach((p, k) => {
-      const [y0, y1, sag, K, split] = at[k], stand = (h1(K, 2, 44) - 0.5) * 0.95 - (split ? 0.45 : 0), solid = h1(K, 3, 45), H = y1 - y0, fade = Math.min(1, H / 2);
+      const [y0, y1, sag, K, split] = at[k], stand = ((h1(K, 2, 44) - 0.5) * 0.95 - (split ? 0.45 : 0)) * (C.cut ? 0.35 : C.rough), solid = h1(K, 3, 45), H = y1 - y0, fade = Math.min(1, H / 2);
       const put = (y, L, f, extra) => {
-        const v = H > 0.01 ? Math.max(0, Math.min(1, (y - y0) / H)) : 0, long = 2.2 + 3 * h1(L, 3, 5), joint = p.u / long + h1(L, 9, 6) * 7, J = Math.floor(joint), g = joint - J, crack = Math.min(g, 1 - g) * long;      // the stones of a bed, and the gaps between them
+        const v = H > 0.01 ? Math.max(0, Math.min(1, (y - y0) / H)) : 0, long = (2.2 + 3 * h1(L, 3, 5)) * C.long, joint = p.u / long + h1(L, 9, 6) * 7, J = Math.floor(joint), g = joint - J, crack = Math.min(g, 1 - g) * long;      // the stones of a bed, and the gaps between them
         let out = FOOT - 0.15 - (BROW + FOOT) * (0.3 * v + 0.7 * v * v);
-        out += fade * (stand + ((h1(J, L, 7) - 0.45) * 0.62 + (h1(L, K, 14) - 0.5) * 0.55 + (f < 0.1 ? -0.24 : f > 0.8 ? 0.08 : 0) - (crack < 0.32 ? 0.2 : 0)) * (0.25 + 1.05 * solid) + (fbm(p.x * 0.7 + y, p.z * 0.7 - y, 21, 3) - 0.5) * 0.62);
+        out += fade * (stand + ((h1(J, L, 7) - 0.45) * 0.62 + (h1(L, K, 14) - 0.5) * 0.55 + (f < 0.1 ? -0.24 : f > 0.8 ? 0.08 : 0) - (crack < 0.32 ? 0.2 : 0)) * (0.25 + 1.05 * solid) * C.rough + (fbm(p.x * 0.7 + y, p.z * 0.7 - y, 21, 3) - 0.5) * 0.62 * C.rough);
         out = extra ? extra : Math.max(-0.95, Math.min(REACH, out));
         pos.push(p.x + p.nx * out, y, p.z + p.nz * out);
         c.copy(C.beds[((L % 4) + 4) % 4]).lerp(C.beds[(((L >> 1) + J) % 4 + 4) % 4], 0.35);
         const dark = Math.max(f < 0.1 ? 0.15 + 0.65 * solid : 0, crack < 0.32 ? 0.4 * solid : 0, split ? 0.75 : 0, 0.5 * Math.max(0, 1 - (y - y0) / 0.9)); c.lerp(C.deep, dark * (0.6 + 0.4 * fade));
-        const drip = fbm(p.x * 0.5, p.z * 0.5, 31, 2), green = Math.max(0, 1 - (y1 - y) / (0.3 + 2.4 * Math.max(0, drip - 0.4))); c.lerp(C.moss, Math.min(1, green) * 0.75);
+        const drip = fbm(p.x * 0.5, p.z * 0.5, 31, 2), green = Math.max(0, 1 - (y1 - y) / ((0.3 + 2.4 * Math.max(0, drip - 0.4)) * C.hang)); c.lerp(C.moss, Math.min(1, green) * 0.75);
         const tone = 0.86 + 0.28 * h1(J, L, 8); col.push(c.r * tone, c.g * tone, c.b * tone);
       };
       put(y0 - 0.7, lo, 0.5);
@@ -74,6 +91,9 @@ export function cliffMeshes(land, theme, t) {
         const lean = s < 0.5 ? 0.6 : 0; const m = Math.hypot(1, lean); gn.push(p.nx * lean / m, 1 / m, p.nz * lean / m); gu.push((x - t.x0) / CHUNK, 1 - (z - t.z0) / CHUNK);
       }
     });
+    // a plain wall inside the hill, never seen: the face is a sheet, and a low sun behind it would shine through at its foot and ledges
+    const inner = pos.length / 3; cols.forEach((p, k) => { const [y0, y1] = at[k], d = 1.35; for (const y of [y0 - 0.7, Math.max(y0 - 0.6, y1 - 0.35)]) { pos.push(p.x - p.nx * d, y, p.z - p.nz * d); col.push(C.deep.r, C.deep.g, C.deep.b); } });
+    for (let i = 0; i + 1 < cols.length; i++) { const a = inner + i * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     for (let i = 0; i + 1 < cols.length; i++) for (let r = 0; r + 1 < W; r++) { const a = start + i * W + r, b = a + W; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const s2 = gp.length / 3 - cols.length * 5; for (let i = 0; i + 1 < cols.length; i++) for (let r = 0; r < 4; r++) { const a = s2 + i * 5 + r, b = a + 5; gi.push(a, a + 1, b, b, a + 1, b + 1); }
   }

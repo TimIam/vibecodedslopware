@@ -16,7 +16,14 @@ import { outdoorSurface } from '../js/nav.js';
 
 export const MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221090100_aotd_world_data.sql', import.meta.url));
 export const WATER_MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261221190000_aotd_water.sql', import.meta.url));
-export const LAND_MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261225230000_aotd_cliffs.sql', import.meta.url));
+// The cliffs, a migration for every batch of zones. sent: it may be on the server already and is never written again (a zone in
+// it whose land must change needs a new batch that names it again: the last one counts).
+const sql = f => fileURLToPath(new URL('../../supabase/migrations/' + f, import.meta.url));
+export const LAND_MIGRATIONS = [
+  { file: sql('20261225230000_aotd_cliffs.sql'), zones: ['furrowfield'], sent: true },
+  { file: sql('20261226010000_aotd_cliffs_home_regions.sql'), zones: ['millbrook_downs', 'scarecrow_ridge', 'gillshade_glen', 'puffcap_thicket', 'mycelmere_bog', 'tinker_terraces', 'slagstep_pass', 'whistling_shafts',
+    'tuskgrass_plains', 'truffle_barrows', 'thornback_mesa', 'dewdrop_isle', 'moonpetal_isle', 'tidewick_reef', 'middling_wood'] },
+];
 export const CIRCLE_MAX = 12, BOX_MAX = 24, BODY_PAD = 0.4;
 export const bounds = zone => zone === 'town' ? TOWN_HALF : ZONE[zone] ? [FIELD_HALF, FIELD_HALF] : null;
 export const CITY_ZONE = Object.fromEntries(CITIES.map(c => [c.id, c.id === 'brindlemarket' ? 'town' : c.zone]));
@@ -192,10 +199,10 @@ export async function generateWater() {
 }
 
 // The walls of the cliffs (js/land.js), which came after both: rows of aotd.terrain_box marked cliff.
-export async function generateLand() {
-  const boxes = (await worldRows()).boxes.filter(r => r[7]).map(r => [...r.slice(0, 6), true]);
+export async function generateLand(batch) {
+  const boxes = (await worldRows()).boxes.filter(r => r[7] && batch.zones.includes(r[0])).map(r => [...r.slice(0, 6), true]), first = batch === LAND_MIGRATIONS[0];
   return ['-- BEGIN GENERATED CLIFFS', `-- ${boxes.length} boxes in ${new Set(boxes.map(r => r[0])).size} zones`,
-    'delete from aotd.terrain_box where cliff;', ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot,cliff)', boxes),
+    `delete from aotd.terrain_box where cliff${first ? '' : ` and zone in (${batch.zones.map(z => `'${z}'`).join(',')})`};`, ...inserts('insert into aotd.terrain_box (zone,x,z,hw,hd,rot,cliff)', boxes),
     '-- END GENERATED CLIFFS'].join('\n');
 }
 
@@ -210,12 +217,19 @@ export async function checkTerrain(write = false) {
   if (bad.length) throw Error('Unstandable points:\n  ' + bad.slice(0, 20).join('\n  ') + (bad.length > 20 ? `\n  ... ${bad.length} in all` : ''));
   const block = await generateWorld();
   const next = source.replace(match, () => block), water = await generateWater(), nextWet = wet.replace(wetBlock, () => water);
-  const cliffs = fs.readFileSync(LAND_MIGRATION, 'utf8').replaceAll('\r\n', '\n'), land = await generateLand(), nextCliffs = cliffs.replace(/-- BEGIN GENERATED CLIFFS[\s\S]*?-- END GENERATED CLIFFS/, () => land);
-  if (source === next && wet === nextWet && cliffs === nextCliffs) return false;
+  const none = [...new Set(rows.boxes.filter(r => r[7]).map(r => r[0]))].filter(z => !LAND_MIGRATIONS.some(b => b.zones.includes(z))); if (none.length) throw Error('Cliffs in no migration: ' + none.join(', ') + ' (LAND_MIGRATIONS)');
+  const land = [], last = z => LAND_MIGRATIONS.findLast(b => b.zones.includes(z));
+  for (const b of LAND_MIGRATIONS) {
+    if (b.sent && b.zones.some(z => last(z) !== b)) continue;      // overtaken by a later one
+    const was = fs.readFileSync(b.file, 'utf8').replaceAll('\r\n', '\n'), block = await generateLand(b), now = was.replace(/-- BEGIN GENERATED CLIFFS[\s\S]*?-- END GENERATED CLIFFS/, () => block);
+    if (was === now) continue; if (b.sent) throw Error(`The cliffs of ${b.zones} are not those of ${b.file}, which is on the server: they need a new batch in LAND_MIGRATIONS.`);
+    land.push([b.file, now]);
+  }
+  if (source === next && wet === nextWet && !land.length) return false;
   if (!write) throw Error('The world differs from the game: run node aisle-of-the-damned/tools/gen-field-terrain.mjs --write (a new migration once released).');
-  fs.writeFileSync(MIGRATION, next);
-  fs.writeFileSync(WATER_MIGRATION, nextWet);
-  fs.writeFileSync(LAND_MIGRATION, nextCliffs);
+  if (source !== next) fs.writeFileSync(MIGRATION, next);
+  if (wet !== nextWet) fs.writeFileSync(WATER_MIGRATION, nextWet);
+  for (const [f, text] of land) fs.writeFileSync(f, text);
   return true;
 }
 // Old name, still imported by tools.

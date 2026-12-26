@@ -17,7 +17,7 @@
 // The numbers are in js/land-data.js, made by tools/gen-land.mjs, which fits every cliff between what already stands in the
 // zone. Nothing in a zone moves for its land. A zone is made of
 //   grid    slow rolling ground: heights on a CELL lattice, smoothed (cubic B-spline). 0 at water, a city, exits, the border
-//   mesas   raised ground: an outline round (x, z), radius r[i] every 5 degrees; h high. c[i] says how much of the edge is
+//   mesas   raised ground: an outline round (x, z), radius r[i] every 5 degrees (written as the first, then the steps); h high. c[i] says how much of the edge is
 //           cliff there: 9 all of it, 0 a slope w metres long that anybody walks up
 //   pads    [x, z, r, y]: level ground under a building
 import { LAND } from './land-data.js';
@@ -34,10 +34,11 @@ export function landOf(id) {
   return made.get(id);
 }
 
+const radii = r => { if (typeof r !== 'string') return r; const [a, l] = r.split(' '), out = [+a]; for (const ch of l) out.push(out[out.length - 1] + parseInt(ch, 36) - 18); return out; };
 export function build(D) {
   const G = D.grid ? { n: D.grid.n, o: -(D.grid.n - 1) / 2 * CELL, v: Float32Array.from(D.grid.v, ch => parseInt(ch, 36) * D.grid.top / 35) } : null;
   const mesas = D.mesas.map((m, id) => {
-    const r = m.r, c = Float32Array.from(m.c, ch => +ch / 9), P = [], S = [], K = new Float32Array(RAYS + 1);
+    const r = radii(m.r), c = Float32Array.from(m.c, ch => +ch / 9), P = [], S = [], K = new Float32Array(RAYS + 1);
     for (let i = 0; i < RAYS; i++) P.push([cm(m.x + Math.cos(i * DA) * r[i]), cm(m.z + Math.sin(i * DA) * r[i])]);
     for (let i = 0; i < RAYS; i++) {      // the straight edge from ray i to the next, as nx*dx + nz*dz = d
       const a = P[i], b = P[(i + 1) % RAYS], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / l, nz = -(b[0] - a[0]) / l;
