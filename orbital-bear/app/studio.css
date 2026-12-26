@@ -55,7 +55,9 @@ summary { cursor: pointer; margin: 0; } details[open] summary { margin-bottom: 1
 .copy { display: flex; gap: 7px; } .copy code { flex: 1; } code { font: 13px ui-monospace, Consolas, monospace; background: #101216; border-radius: 6px; padding: 8px 9px; user-select: all; overflow-wrap: anywhere; } p code { padding: 1px 5px; color: var(--ink); }
 a { color: var(--gold); }
 .is-web .local, body:not(.is-web) .web { display: none; }
-@media (max-width: 860px) { body { height: auto; } main { grid-template-columns: 1fr; } .view { height: min(66vh, 110vw); } .cover { bottom: auto; top: 14px; } .go { font-size: 16px; padding: 10px 18px; } #cam { top: auto; bottom: 64px; } aside { overflow: visible; } header { flex-wrap: wrap; } }
+/* twelve reactions take two rows, so the start button and the camera picture move up */
+.view:has(#reactions [data-does=emotes]:not([hidden])) :is(.cover, #cam) { bottom: 112px; }
+@media (max-width: 860px) { body { height: auto; } main { grid-template-columns: 1fr; } .view { height: min(66vh, 110vw); } .cover { bottom: auto; top: 14px; } .go { font-size: 16px; padding: 10px 18px; } #cam { top: auto; bottom: 64px; } .view:has(#reactions [data-does=emotes]:not([hidden])) .cover { bottom: auto; } .view:has(#reactions [data-does=emotes]:not([hidden])) #cam { bottom: 64px; } .bar { flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; scrollbar-width: none; } .bar button { flex: none; } aside { overflow: visible; } header { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .gear { display: grid; gap: 7px; margin-bottom: 7px; } .gear label { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 7px; align-items: center; margin: 0; } .gear select { min-width: 0; }
 .santa-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 7px; align-items: center; margin: 0 0 7px; } .santa-row select { min-width: 0; }

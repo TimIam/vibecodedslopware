@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbital Bear Studio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐻</text></svg>">
+<link rel="stylesheet" href="./studio.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <h1>Orbital Bear</h1>
+  <ul class="lights" aria-label="Status">
+    <li id="lFace"><i></i>Face</li><li id="lBody"><i></i>Body</li><li id="lVoice"><i></i>Voice</li><li id="lObs"><i></i><span>OBS</span></li>
+  </ul>
+</header>
+<main>
+  <section class="view" aria-label="Avatar">
+    <div id="stage" class="stage"></div>
+    <video id="cam" autoplay playsinline muted hidden aria-label="Your camera"></video>
+    <p id="note" class="note" role="status" hidden></p>
+    <p id="stale" class="stale" role="status" hidden><b>OBS is still showing an older Orbital Bear.</b> Hats and gear may be missing. In OBS, double-click the browser source and press “Refresh cache of current page”.</p>
+    <div id="cover" class="cover">
+      <button id="go" class="go">Start camera and mic</button>
+      <p>Your picture and voice stay on this computer.</p>
+    </div>
+    <div class="bar" id="reactions" role="group" aria-label="Reactions"></div>
+  </section>
+  <aside>
+    <section>
+      <h2>Avatar</h2>
+      <div id="models" class="models" role="radiogroup" aria-label="Avatar"></div>
+    </section>
+    <section>
+      <h2>Camera and voice</h2>
+      <div class="device"><button id="camBtn" class="toggle" aria-pressed="false">Camera</button><select id="camSel" aria-label="Camera"><option value="">Default camera</option></select></div>
+      <div class="device"><button id="micBtn" class="toggle" aria-pressed="false">Mic</button><select id="micSel" aria-label="Microphone"><option value="">Default microphone</option></select></div>
+      <div class="meter" aria-hidden="true"><i id="meter"></i></div>
+      <button id="center" class="wide">Recenter <kbd>C</kbd></button>
+    </section>
+    <section>
+      <h2>Look</h2>
+      <div class="row" id="looks">
+        <button id="helmet" class="toggle" aria-pressed="false" data-does="helmet">Helmet <kbd>H</kbd></button>
+        <button id="shades" class="toggle" aria-pressed="false" data-does="shades">Shades <kbd>S</kbd></button>
+        <button id="afk" class="toggle" aria-pressed="false" data-does="afk">AFK <kbd>A</kbd></button>
+      </div>
+      <div class="gear" id="gear" role="group" aria-label="Dress up" data-does="gear"></div>
+      <label class="santa-row"><span>Santa <kbd>X</kbd></span><select id="santa"></select></label>
+      <div class="seg" id="framing" role="radiogroup" aria-label="Framing"></div>
+      <div class="seg" id="backdrop" role="radiogroup" aria-label="Preview backdrop"></div>
+    </section>
+    <details id="tuning">
+      <summary>Tuning</summary>
+      <label>Head movement <output></output><input type="range" id="tHead" min="0.4" max="2.4" step="0.05"></label>
+      <label>Mouth, from face <output></output><input type="range" id="tMouth" min="0.3" max="2.5" step="0.05"></label>
+      <label>Mouth, from mic <output></output><input type="range" id="tMic" min="0.2" max="4" step="0.05"></label>
+      <label>Blink sensitivity <output></output><input type="range" id="tEyes" min="0.6" max="1.6" step="0.05"></label>
+      <div class="checks">
+        <label><input type="checkbox" id="oMirror"> Mirror me</label>
+        <label data-does="body"><input type="checkbox" id="oBody"> Follow my arms and body</label>
+        <label><input type="checkbox" id="oReact"> React to my expression</label>
+        <label><input type="checkbox" id="oCam"> Show my camera here</label>
+      </div>
+      <button id="reset" class="wide quiet">Reset tuning</button>
+    </details>
+    <details id="obs">
+      <summary>Add to OBS</summary>
+      <div class="local">
+        <ol><li>In OBS: Sources, +, Browser.</li><li>Paste this URL and set width and height to 1080.</li><li>Set FPS to 60 (tick “Use custom frame rate”).</li></ol>
+        <div class="copy"><code id="url"></code><button id="copy">Copy</button></div>
+        <p>Keep this window open while you stream. It can sit behind your game.</p>
+        <h3>Buttons while you game</h3>
+        <p>Point a Stream Deck “Website” key, or any hotkey tool that opens a URL in the background, at <code id="doUrl"></code>. Swap the last word for angry, shocked, sad, smug, none, helmet, shades, afk, recenter or next.</p>
+        <p>Signal, Fizz, Biscuit, Ember, Puddle and Chum dress up too: hat, prop and wear step through each slot, bare takes everything off, and a name such as outlaw, mustache or jetpack puts that piece on or off. README.txt lists them all.</p>
+        <p>Everyone can wear a Santa hat: santa steps from one hat, to a hat on the hat, to too many.</p>
+      </div>
+      <p class="web">OBS needs the free download. <a href="../">Get it here.</a></p>
+    </details>
+  </aside>
+</main>
+<script type="module" src="./studio.js"></script>
+</body>
+</html>

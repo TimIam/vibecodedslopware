@@ -3,7 +3,7 @@ import { createStage } from './core/stage.js';
 import { createTracker, explain } from './core/tracker.js';
 import { createMotion, SETTINGS } from './core/motion.js';
 import { createVoice } from './core/voice.js';
-import { NEUTRAL, REACTIONS, FRAMINGS, clamp, merge, pack } from './core/state.js';
+import { NEUTRAL, REACTIONS, PLAIN, FRAMINGS, clamp, merge, pack } from './core/state.js';
 import { MODELS, known, DEFAULT } from './models/index.js';
 import { SLOTS, findGear } from './core/gear-list.js';
 import { SANTA } from './core/santa.js';
@@ -30,6 +30,7 @@ function pick(id, tell = true) {
   opt.model = id; save(); if (stage.wanted !== id) stage.load(id);
   for (const b of $('models').children) { const on = b.dataset.id === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
   for (const el of document.querySelectorAll('[data-does]')) el.hidden = !does(el.dataset.does);
+  if (PLAIN[REACTIONS[held]] && !does('emotes')) react(0, false);
   tracker.body(bodyWanted());
   if (tell && relay) fetch(`./api/model?id=${encodeURIComponent(id)}`, { method: 'POST' }).catch(() => {});
 }
@@ -48,9 +49,10 @@ group($('models'), MODELS.map((m) => [m.name, m.id, { title: m.blurb, img: `./mo
 
 // ---- look and reactions ---------------------------------------------------------------------
 let held = 0, afk = false;
-const LABEL = { happy: 'Happy', angry: 'Angry', shocked: 'Shocked', sad: 'Sad', smug: 'Smug' };
-REACTIONS.slice(1).forEach((name, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.expr = i + 1; b.innerHTML = `${LABEL[name]} <kbd>${i + 1}</kbd>`; b.onclick = () => react(i + 1); $('reactions').append(b); });
-function react(n, toggle = true) { held = toggle && held === n ? 0 : n; for (const b of $('reactions').children) press(b, +b.dataset.expr === held); }
+const LABEL = { happy: 'Happy', angry: 'Angry', shocked: 'Shocked', sad: 'Sad', smug: 'Smug', pog: 'Pog', laugh: 'Laugh', cry: 'Cry', nervous: 'Nervous', dance: 'Dance', love: 'Love', sleepy: 'Sleepy' };
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'D', 'L', 'Z'];
+REACTIONS.slice(1).forEach((name, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.expr = i + 1; if (PLAIN[name]) b.dataset.does = 'emotes'; b.innerHTML = `${LABEL[name]} <kbd>${KEYS[i]}</kbd>`; b.onclick = () => react(i + 1); $('reactions').append(b); });
+function react(n, toggle = true) { if (PLAIN[REACTIONS[n]] && !does('emotes')) n = REACTIONS.indexOf(PLAIN[REACTIONS[n]]); held = toggle && held === n ? 0 : n; for (const b of $('reactions').children) press(b, +b.dataset.expr === held); }
 function look(name, on) {
   if (name === 'afk') afk = on ?? !afk; else { opt[name] = on ?? !opt[name]; save(); }
   press($('helmet'), opt.helmet); press($('shades'), opt.shades); press($('afk'), afk);
@@ -175,7 +177,7 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('u
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('select, input:not([type=checkbox]), textarea')) return;
   const k = e.key.toLowerCase(), slot = does('gear') && SLOTS.find((s) => s.key.toLowerCase() === k); if (slot) return nextGear(slot);
-  if (k >= '1' && k <= '5') react(+k); else if (k === '0' || k === 'escape') react(0, false);
+  const face = KEYS.indexOf(k.toUpperCase()) + 1; if (face && (face < 6 || does('emotes'))) react(face); else if (k === '0' || k === 'escape') react(0, false);
   else if (k === 'h' && does('helmet')) look('helmet'); else if (k === 's' && does('shades')) look('shades'); else if (k === 'x') nextSanta(); else if (k === 'a') look('afk'); else if (k === 'c') recenter(); else if (k === 'f') frame((opt.framing + 1) % 3);
 });
 

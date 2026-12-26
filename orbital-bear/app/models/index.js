@@ -10,10 +10,11 @@ export const MODELS = [
   { id: 'amanita2', name: 'Amanita 2', blurb: 'Big eyes on the cap, and the whole cap lifts off the gills when she talks.', does: ['afk', 'frame'] },
   { id: 'signal', name: 'Signal', blurb: 'A little robot with a glowing screen for a face. Dress him up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
   { id: 'fizz', name: 'Fizz', blurb: 'A backyard rocketeer with ear fins and one good tooth. Dress him up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
-  { id: 'biscuit', name: 'Biscuit', blurb: 'A honey-colored bear cub in his own spacesuit. Dress him up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
-  { id: 'ember', name: 'Ember', blurb: 'A fox who flies the mail, with goggles, a scarf and a very large tail. Dress her up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
-  { id: 'puddle', name: 'Puddle', blurb: 'A frog in a yellow raincoat, with eyes on top and an enormous mouth. Dress him up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
-  { id: 'chum', name: 'Chum', blurb: 'A shark on holiday, in a loud shirt with far too many teeth. Dress him up.', does: ['helmet', 'gear', 'afk', 'body', 'frame'] },
+  { id: 'biscuit', name: 'Biscuit', blurb: 'A honey-colored bear cub in his own spacesuit. Dress him up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
+  { id: 'ember', name: 'Ember', blurb: 'A fox who flies the mail, with goggles, a scarf and a very large tail. Dress her up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
+  { id: 'puddle', name: 'Puddle', blurb: 'A frog in a yellow raincoat, with eyes on top and an enormous mouth. Dress him up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
+  { id: 'chum', name: 'Chum', blurb: 'A shark on holiday, in a loud shirt with far too many teeth. Dress him up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
+  { id: 'boggs', name: 'Boggs', blurb: 'A swamp frog raised on stream chat. Wonky eyes, rubber lips and an emote for everything.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
 ];
 export const known = (id) => MODELS.some((m) => m.id === id);
 export const DEFAULT = '3d';
