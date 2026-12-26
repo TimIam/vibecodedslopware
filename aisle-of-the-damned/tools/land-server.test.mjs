@@ -14,9 +14,13 @@ const files = fs.readdirSync(dir).filter(f => /^\d+_aotd_.*\.sql$/.test(f)).sort
 const user = randomUUID(); await one('insert into auth.users values ($1)', user); await one("select set_config('request.jwt.claim.sub',$1,false)", user); await db.exec('set role authenticated');
 const { server } = await one("select aotd.join_server('pvp')"), id = (await one('select aotd.create_character($1,$2,$3,$4)', server.id, 'Alice', 'hearthfolk', 'bouncer')).character.id; await one('select aotd.heartbeat($1,null,null,null,null)', id);
 const ZS = process.argv.slice(2).length ? process.argv.slice(2) : LAND_MIGRATIONS.map(b => b.zones[0]);
-await db.exec('reset role'); for (const f of LATE) await run(f); await db.exec('set role authenticated');
+await db.exec('reset role'); for (const f of LATE) await run(f);
+// (Furrowfield's own migration, the first, clears every zone's cliffs: rerun below, it is judged by its own zone only)
+const wallsIn = zones => zones.reduce((s, z) => s + buildZone(z).land.walls.length, 0), rows = async zones => (await db.query('select count(*)::int n from aotd.terrain_box where cliff and zone = any($1)', [zones])).rows[0].n;
+for (const z of Object.keys(LAND)) assert.equal(await rows([z]), wallsIn([z]), z + ': all migrations in order'); assert.equal((await db.query('select count(*)::int n from aotd.terrain_box where cliff')).rows[0].n, wallsIn(Object.keys(LAND)));
+console.log('PASS', wallsIn(Object.keys(LAND)), 'cliff walls in', Object.keys(LAND).length, 'zones after all migrations in order'); await db.exec('set role authenticated');
 for (const zone of ZS) {
-const Z = buildZone(zone), walls = Z.land.walls.filter(w => w.hw > 2.5), CLIFFS = path.basename(LAND_MIGRATIONS.findLast(b => b.zones.includes(zone)).file); await root(`delete from aotd.terrain_box where cliff and zone='${zone}'`);
+const Z = buildZone(zone), walls = Z.land.walls.filter(w => w.hw > 2.5), own = LAND_MIGRATIONS.findLast(b => b.zones.includes(zone)), CLIFFS = path.basename(own.file); await root(`delete from aotd.terrain_box where cliff and zone='${zone}'`);
 const put = (x, z) => root(`update aotd.characters set zone='${zone}',pos_x=${x},pos_z=${z} where id='${id}'`).then(() => root(`delete from aotd.field_motion where id='${id}'`));
 
 // 1. before and after: the one who saved his game where a cliff now stands, and his body
@@ -26,8 +30,8 @@ for (const w of walls.slice(0, 4)) {
   await run(CLIFFS); const a = (await db.query('select pos_x x,pos_z z from aotd.characters where id=$1 union all select pos_x,pos_z from aotd.corpses', [id])).rows;
   assert.equal(a.length, 2); for (const p of a) { assert.ok(await one('select aotd.walk_clear($1,$2,$3,$2,$3)', zone, p.x, p.z), 'free to go'); assert.ok(Math.hypot(p.x - w.x, p.z - w.z) < 6, 'beside it'); moved++; }
 }
-const n = await one('select count(*)::int from aotd.terrain_box where cliff'); assert.equal(n, Object.keys(LAND).reduce((s, z) => s + buildZone(z).land.walls.length, 0));
-const free = await one('select pos_x from aotd.characters where id=$1', id); await run(CLIFFS); assert.equal(await one('select count(*)::int from aotd.terrain_box where cliff'), n, 'twice is once'); assert.equal(await one('select pos_x from aotd.characters where id=$1', id), free, 'who stands well stays');
+await db.exec('reset role'); const n = await rows(own.zones); assert.equal(n, wallsIn(own.zones));
+const free = await one('select pos_x from aotd.characters where id=$1', id); await run(CLIFFS); assert.equal(await rows(own.zones), n, 'twice is once'); assert.equal(await one('select pos_x from aotd.characters where id=$1', id), free, 'who stands well stays');
 console.log('PASS', moved, 'moved out of', n, 'cliff walls:', zone);
 
 // 2. straight through one: refused, on foot and in sight
