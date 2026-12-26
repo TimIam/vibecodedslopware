@@ -1441,6 +1441,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const visit = G.visit;
     const r = await Net.buyFromShop(visit.ownerId, listingId, l.price, shelf?.netListing);
     if (r.ok && r.item) {
+      Shop.recordCharge(visit.shop);
       delete r.item.lootedBy;                           // bought, not looted
       if (Net.isOnline()) {
         // The server transfers a complete stack to its own slot. Merging it with another

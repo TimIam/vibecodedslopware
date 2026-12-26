@@ -915,6 +915,8 @@ class Char {
     twoSided(inst, this);
     // extra bones: the skirt pair, springs, wings, the wind-up key
     this.skirtF = inst.getObjectByName('skirt_F') || null; this.skirtB = inst.getObjectByName('skirt_B') || null;
+    this.longHem = name === 'customer_disguised';
+    this.hemRest = this.skirtB?.position.y;
     this.skK = name === 'hero_mender' || name === 'hero_hexer' ? 0.92 : 0.66;             // a closed robe must go with the knee; an open coat or an apron lags
     this.wings = ['wing_L', 'wing_R'].map(n => inst.getObjectByName(n)).filter(Boolean);
     this.key = inst.getObjectByName('key') || null;
@@ -1464,19 +1466,31 @@ class Char {
     // skirt: the front panel stays ahead of whichever knee / shin is furthest forward, the back panel behind the
     // rearmost heel; both trail a little at a run and hang straight when the hips tip
     if (this.skirtF) {
-      let F = 0, B = 0;
+      let F = 0, B = 0, rear = 0;
       for (const n of ['L', 'R']) {
         const a = -P[IDX['thigh_' + n]], kb = P[IDX['shin_' + n]];
         const ar = a * D2R, sr = (a - kb) * D2R;
         const ky = 0.39 * Math.sin(ar), kz = 0.39 * Math.cos(ar), ay = ky + 0.34 * Math.sin(sr), az = kz + 0.34 * Math.cos(sr);
         const ank = Math.atan2(ay, Math.max(0.05, az)) / D2R;
+        // A bent knee can put the heel well behind the thigh. Follow the
+        // whole ankle angle immediately on the backswing, then ease back.
+        rear = Math.max(rear, -a, -ank);
         F = Math.max(F, a, ank * 0.55); B = Math.min(B, a, ank * 0.5);
       }
       // (the cloth gives way: it follows about two thirds of the leg, so a long stride shows a boot rather than a bell)
       const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive, puff = clamp(-this.jump.v * 2.6, -4, 13) * alive;      // (a skirt fills as he comes down)
       this.skF += (clamp(F * this.skK - hang - drag * 0.4 + puff + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
       this.skB += (clamp(B * 0.6 - hang - drag - puff - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
-      const roll = -P[IDX.hips + 1] * 0.6 * D2R;
+      if (this.longHem) {
+        this.skF = Math.max(this.skF, Math.min(82, F * 1.04));
+        this.skB = Math.min(this.skB, -clamp(rear * 1.06, 0, 78) * alive);
+        // Clear the outer corners of both boots as the feet spread. Widen only
+        // the rear panel; the waistband and the front stay at their rest width.
+        const stride = clamp(-this.skB / 32, 0, 1) * alive;
+        this.skirtB.scale.x = 1 + .35 * stride;
+        this.skirtB.position.y = this.hemRest + this.h * .055 * stride;
+      }
+      const roll = this.longHem ? 0 : -P[IDX.hips + 1] * 0.6 * D2R;
       _e.set(-this.skF * D2R, roll, 0); this.skirtF.quaternion.setFromEuler(_e);
       _e.set(-this.skB * D2R, roll, 0); this.skirtB.quaternion.setFromEuler(_e);
     }

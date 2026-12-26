@@ -941,7 +941,7 @@ def visor_hat(B, c="visor"):
             loft_disc((0, 0, 0), 0.026, 0.020, "uniform", "white")
 
 
-def brimhat(B, c, band=None, brim=0.3, cr=0.15, ch=0.14, z=0.085, squash=1.0, tilt=(0, 0, 0), top=0.92, brim_c=None, pinch=1.0, droop=0.0, m="cloth", band_t=None, curl_=0.03, straw=False, feather=None):
+def brimhat(B, c, band=None, brim=0.3, cr=0.15, ch=0.14, z=0.085, squash=1.0, tilt=(0, 0, 0), top=0.92, brim_c=None, pinch=1.0, droop=0.0, m="cloth", band_t=None, curl_=0.03, straw=False, feather=None, plume=False):
     """A brimmed hat, felt or straw: a curled, uneven brim, a creased crown, a band. Callers put it in the "hat"
     part themselves (with part("hat"): brimhat(...))."""
     bc = brim_c or c
@@ -966,8 +966,8 @@ def brimhat(B, c, band=None, brim=0.3, cr=0.15, ch=0.14, z=0.085, squash=1.0, ti
             with (trim(bool(band_t))):
                 loft([R(0.008, cw * 0.99, cw * 1.05, tone(bd, 0.65)), R(0.012, cw + 0.009, cw * 1.06 + 0.009, bd), R(0.046, cw + 0.006, cw * 1.05 + 0.007, tone(bd, 1.1)), R(0.050, cw * 0.98, cw * 1.03, tone(bd, 0.65))], seg=20, caps="ff", n=2.1)
             if feather:
-                with at(T((cw + 0.004, 0.02, 0.03), (-24, 14, 0))):
-                    feather_(feather, 0.24)
+                with at(T((cw + 0.004, 0.02, 0.03), (9, 34, -62) if plume else (-24, 14, 0))):
+                    feather_(feather, .32 if plume else .24, .06 if plume else .05)
 
 
 def feather_(c, ln=0.3, wd=0.05):
@@ -2227,30 +2227,143 @@ def _():
 
 
 # ---------------------------------------------------------------- customers
+def customer_smile(B):
+    if B.o.race == "hearthfolk":
+        with at(B.headM,"head"):
+            pipe([(-.043,-.156,-.084),(-.026,-.165,-.094),(0,-.167,-.098),(.024,-.165,-.095),(.043,-.156,-.086)],[.003,.006,.007,.006,.003],"#542222",seg=6)
+
+
+def customer_flower(x, y, z, r):
+    for j in range(7):
+        a = 2 * pi * j / 7
+        ell((x + r * 0.58 * sin(a), y, z + r * 0.58 * cos(a)), (r * 0.29, 0.012, r * 0.47), "#fff1bf", seg=6, rings=3, rot=(0, math.degrees(a), 0))
+    ell((x, y - 0.016, z), (r * 0.44, 0.02, r * 0.44), "#f0b54b", seg=7, rings=4)
+
+
+def villager(B):
+    customer_smile(B)
+    with at(B.headM, "head"), part("hat"):
+        for sign in (-1, 1):
+            for i in range(4):
+                ell(
+                    (sign * (0.146 + 0.01 * (i % 2)), -0.082, -0.098 - i * 0.051),
+                    (0.044 - i * 0.005, 0.051 - i * 0.005, 0.055),
+                    "#803825" if i % 2 else "#a24b25",
+                    seg=7,
+                    rings=4,
+                )
+            ell((sign * 0.15, -0.086, -0.281), (0.032, 0.039, 0.022), "#f0b54b", seg=7, rings=4)
+        customer_flower(0.135, -0.147, 0.144, 0.055)
+        customer_flower(0.19, -0.124, 0.144, 0.032)
+        customer_flower(0.083, -0.177, 0.157, 0.034)
+    vest(B, "#92332f", z0=1, z1=1.38, gap=38, off=0.017, edge="#edab52")
+    with at(None, "chest"):
+        for z in [1.105, 1.174, 1.243]:
+            for x in [-0.082, 0.082]:
+                ell((x, front_y(B, z, x, 0.03), z), 0.014, "#f0b54b", m="metal", seg=6, rings=3)
+        customer_flower(0, front_y(B, 1.344, 0, 0.027), 1.344, 0.048)
+    with at(B.hold["L"], "hand_L"):
+        for i in range(5):
+            z = -0.304 + i * 0.041
+            torus(0.148 + 0.011 * i, 0.01, "#efb059" if i % 2 else "#9e5022", (0, 0, z), seg=16, tseg=4, squash=0.78)
+        for x, y, z, col in [(-0.116, -0.025, -0.088, "#b22538"), (0.003, 0.05, -0.07, "#93b82e"), (0.105, -0.035, -0.07, "#f2861d")]:
+            ell((x, y, z), 0.054, col, seg=8, rings=4, m="gloss")
+            ell((x + 0.015, y, z + 0.05), (0.036, 0.016, 0.013), "#146555", seg=6, rings=3, rot=(0, -29, 0))
+
+
+def traveler(B):
+    customer_smile(B)
+    with at(B.headM @ T((0, 0.027, 0.033)), "head"):
+        band(0.09, 0.198, 0.202, 0.044, "#44221e", "head", m="leather")
+        for sign in (-1, 1):
+            x = sign * 0.079
+            ell((x, -0.196, 0.095), (0.076, 0.05, 0.076), "#44221e", seg=10, rings=5)
+            ell((x, -0.222, 0.095), (0.06, 0.033, 0.06), "#158a8c", seg=10, rings=5, m="gloss")
+            torus(0.062, 0.014, "#f0b54b", (x, -0.235, 0.095), rot=(90, 0, 0), seg=12, tseg=5, m="metal")
+            ell((x - 0.016, -0.253, 0.116), (0.014, 0.006, 0.01), "#fff1bf", seg=6, rings=3)
+        rbox((0.05, 0.03, 0.022), (0, -0.211, 0.095), "#f0b54b", r=0.005)
+    # Layered scarf folds widen over the shoulders.
+    with at(None, "chest"):
+        loft(
+            [
+                R(1.337, 0.17, 0.168, "#892619"),
+                R(1.365, 0.215, 0.185, "#c43617"),
+                R(1.403, 0.209, 0.181, "#ee6320"),
+                R(1.42, 0.179, 0.157, "#a82c16"),
+                R(1.44, 0.178, 0.148, "#ed5217"),
+                R(1.468, 0.126, 0.134, "#f78630"),
+            ],
+            seg=16,
+            caps="ff",
+        )
+        ribbon(
+            [Vector((-0.103, -0.152, 1.395)), Vector((-0.14, -0.167, 1.293)), Vector((-0.164, -0.154, 1.21))],
+            0.039,
+            "#d74316",
+            w="chest",
+            edge="#ffc964",
+            up=(0, -1, 0),
+        )
+    pauldron(B, "R", "#155467", r=(0.132, 0.14, 0.095), dz=0.043, rim="#f0b54b", layers=1)
+    for n in "LR":
+        cuff(B, n, "#114257", m="leather", h=0.094)
+        cuff(B, n, "#f0b54b", m="metal", h=0.018, zoff=0.01)
+    with at(T((0.028, front_y(B, 1.247, 0.028, 0.05), 1.247)), "chest"):
+        torus(0.063, 0.012, "#f0b54b", rot=(90, 0, 0), seg=12, tseg=5, m="metal")
+        ell((0, 0, 0), (0.063, 0.018, 0.063), "#072844", seg=10, rings=4)
+        with at(T((0, -0.021, 0))):
+            prism([(-0.032, -0.045), (-0.01, 0.012), (0.032, 0.045), (0.01, -0.012)], 0.009, "#8affec")
+    with at(None, "hips"):
+        rbox((0.144, 0.08, 0.14), (-0.157, -0.155, 0.933), "#9c5121", r=0.02, m="leather")
+        rbox((0.155, 0.04, 0.062), (-0.157, -0.202, 0.963), "#582217", r=0.013)
+        ell((-0.157, -0.226, 0.946), 0.018, "#f0b54b", seg=6, rings=4)
+
+
+def mystery(B):
+    with at(B.headM, "head"):
+        torus(0.061, 0.011, "#f0b54b", (0.067, -0.185, 0.004), rot=(90, 0, 0), m="metal", seg=14, tseg=5)
+        pipe(
+            [(0.119, -0.186, 0.012), (0.143, -0.159, -0.047), (0.151, -0.11, -0.108), (0.17, -0.046, -0.055), (0.157, 0, 0.04)],
+            0.006,
+            "#f0b54b",
+            m="metal",
+            seg=4,
+        )
+    with at(None, "chest"):
+        for s in (-1, 1):
+
+            def lapel(u, v):
+                if s < 0:
+                    u = 1 - u
+                z = 1.056 + 0.379 * v
+                x = s * (0.009 + 0.105 * v + u * (0.038 + 0.084 * v))
+                return (x, front_y(B, z, x, 0.054 + 0.012 * u), z)
+
+            patch(lapel, 4, 7, lambda u, v: "#f0b54b" if (u if s > 0 else 1 - u) > 0.84 else "#222041", thick=0.012, w="chest", back=False)
+            with at(T((s * 0.062, front_y(B, 1.36, 0, 0.042), 1.36), (0, s * 14, 0))):
+                rbox((0.114, 0.05, 0.081), (0, 0, 0), "#aa254a", r=0.019)
+        ell((0, front_y(B, 1.36, 0, 0.076), 1.36), (0.04, 0.026, 0.042), "#29dbb7", seg=6, rings=4, m="gloss")
+    for n in "LR":
+        cuff(B,n,'#f0b54b',h=.019,zoff=.06,m='metal')
+    with at(B.grip['L'],'hand_L'):
+        for s in (-1,1):
+            pipe([(0,0,.025),(.04*s,-.06,-.041),(.106*s,-.081,-.081),(.115*s,-.125,-.065),(.096*s,-.15,-.033)],[.04,.033,.027,.02,.01],['#096766','#139987','#25d9bf','#66e9c4','#b7ffca'],m='gloss',seg=7)
+
+
 @model("customer_villager")
 def _():
-    B = body(h=0.96, sw=0.9, bulk=0.95, limb=0.9, hipw=1.08, skin="skin", shirt="#5b86cc", pants="brown", boots="brown_d", boot_top=0.22, cap=("#5b86cc", "cream"))
+    B = body(h=0.96, sw=0.9, bulk=0.95, limb=0.9, hipw=1.08, skin="skin", shirt="#168579", pants="brown", boots="brown_d", boot_top=0.22, cap=("#168579", "cream"))
     face(B, brow=6, mouth="smile", blush=True)
-    hair(B, "long", "hair_brown", hat=True)
-    with at(B.headM, "head"), part("hat"), reg("head"):   # a kerchief
-        edge = lambda P: 0.120 - 0.72 * (P[:, 1] + 0.15) - P[:, 2]                  # tied high on the brow, low at the nape
-        fold_ = lambda P: 0.005 * F.ridge(P[:, 1] * 60 + 14 * np.abs(P[:, 0])) * F.smooth(0.0, 0.12, P[:, 1]) + 0.004
-        a1, a2 = F.C("#d8533f"), F.C("#f3e3c2")
-
-        def kp(P, N):
-            hem_ = F.smooth(-0.030, -0.018, edge(P))[:, None]
-            return (a1 * (1 - hem_) + a2 * hem_) * (0.86 + 0.28 * fbm(P, 12, 33, 2))[:, None]
-        clay(F.both(0.006, F.bump(F.SE((0, 0.016, 0.045), (0.198, 0.208, 0.182)), fold_), edge), (-0.24, -0.25, -0.16), (0.24, 0.26, 0.26), kp, h=0.010, tris=420)
-        ell((0, 0.226, -0.075), (0.030, 0.026, 0.026), "#b8402f", seg=7, rings=5)                    # the knot and its two ends
-        for s in (1, -1):
-            ribbon([Vector((s * 0.01, 0.232, -0.08)), Vector((s * 0.05, 0.250, -0.13)), Vector((s * 0.062, 0.244, -0.20))], 0.026, "#c94a37", w=["head"] * 3, up=(0, 1, 0))
-    coat(B, "#5b86cc", top=0.99, bot=0.56, flare=0.05, trim="#3f64a6", off=0.01)   # tunic skirt
+    hair(B, "long", "hair_red", hat=True)
+    with part("hat"):
+        brimhat(B,"#efb54e",band="#b72532",brim=.299,cr=.175,ch=.14,z=.107,tilt=(-6,0,-5),straw=True)
+    coat(B, "#168579", top=0.99, bot=0.56, flare=0.05, trim="#0a4b4f", off=0.01)   # tunic skirt
     belt(B, "leather", z=0.97, h=0.045, buckle="brass", off=0.02)
-    garment(B, (0.60, 0.622, 0.63, 0.74, 0.84, 0.91, 0.975), 270 - 40, 270 + 40, 0.034, lambda z: "apron_d" if z < 0.625 else "cream", seg=14, thick=0.010, fold=pleats(9, 0.010, 0.56, 0.97, 0.8),
-            flare=lambda z: 0.05 * max(0.0, (0.9 - z) / 0.34), front=lambda z: thigh_out(B) * max(0.0, min(1.0, (1.0 - z) / 0.16)), edge_c="apron_d")      # a half apron over the skirt
-    collar(B, "#3f64a6", z=1.44, r=0.1, h=0.03, gap=80)
+    garment(B, (0.60, 0.622, 0.63, 0.74, 0.84, 0.91, 0.975), 270 - 40, 270 + 40, 0.034, lambda z: "#e79232" if z < 0.625 else "cream", seg=14, thick=0.010, fold=pleats(9, 0.010, 0.56, 0.97, 0.8),
+            flare=lambda z: 0.05 * max(0.0, (0.9 - z) / 0.34), front=lambda z: thigh_out(B) * max(0.0, min(1.0, (1.0 - z) / 0.16)), edge_c="#e79232")      # a half apron over the skirt
+    collar(B, "#0a4b4f", z=1.44, r=0.1, h=0.03, gap=80)
     for n in "LR":
-        cuff(B, n, "#3f64a6", r=0.078, h=0.03)
+        cuff(B, n, "#0a4b4f", r=0.078, h=0.03)
     with at(B.hold["L"], "hand_L"):   # shopping basket
         loft([R(-0.34, 0.13, 0.1, "wood"), R(-0.3, 0.15, 0.115, "wood_l"), R(-0.14, 0.185, 0.14, "wood_l"), R(-0.12, 0.195, 0.15, "wood"), R(-0.13, 0.17, 0.125, "wood_d")], seg=12, caps="rf", n=2.6)
         pipe([(-0.18, 0, -0.13), (-0.16, 0, -0.03), (-0.08, 0, 0.035), (0.08, 0, 0.035), (0.16, 0, -0.03), (0.18, 0, -0.13)], 0.014, "wood", seg=5)
@@ -2259,22 +2372,23 @@ def _():
         ell((0.05, -0.06, -0.11), 0.05, "orange", seg=8, rings=5)
         with at(T((-0.04, 0.06, -0.1), (30, 20, 0))):
             loft([R(0.0, 0.03, c="#d9a04e"), R(0.22, 0.026, c="#e8bd6a")], seg=6, caps="fr")
+    villager(B)
     return B
 
 
 @model("customer_adventurer")
 def _():
-    B = body(h=1.02, sw=1.12, bulk=1.05, limb=1.08, skin="skin_tan", shirt="leather", sleeve="cream", fore="leather_d", sleeve_len="elbow", glove="leather_d",
-             pants="olive", boots="leather_d", boot_top=0.36, cap=("olive", "red"))
-    face(B, brow=-6, brow_c="hair_blond", mouth="smile", jaw=1.08, chin=1.15, stubble=0.3, iris="#3f8ab0")
-    hair(B, "spiky", "hair_blond")
+    B = body(h=1.02, sw=1.12, bulk=1.05, limb=1.08, skin="skin_tan", shirt="#1c6872", sleeve="cream", fore="leather_d", sleeve_len="elbow", glove="leather_d",
+             pants="#203749", boots="leather_d", boot_top=0.36, cap=("olive", "#ce462b"))
+    face(B, brow=-6, brow_c="hair_brown", mouth="smile", jaw=1.08, chin=1.15, stubble=0.3, iris="#3f8ab0")
+    hair(B, "spiky", "hair_brown")
     belt(B, "leather_d", z=0.955, h=0.06, buckle="brass", off=0.018)
-    pauldron(B, "L", "leather_d", r=(0.13, 0.135, 0.095), dz=0.035, m="cloth", rim="brass")
+    pauldron(B, "L", "leather_d", r=(0.13, 0.135, 0.095), dz=0.035, m="cloth", rim="#efac3f")
     strap(B, -0.17, 0.19, "leather_d", r=0.02, z0=1.0, z1=1.425)
     with at(None, "neck"):   # scarf
-        loft([R(1.41, 0.115, 0.11, "red"), R(1.49, 0.105, 0.1, "red")], seg=10, caps="rr", dome=0.3)
+        loft([R(1.41, 0.115, 0.11, "#ce462b"), R(1.49, 0.105, 0.1, "#ce462b")], seg=10, caps="rr", dome=0.3)
     with at(None, "chest"):
-        prism([(-0.02, 1.44), (-0.14, 1.42), (-0.16, 1.2), (-0.09, 1.16)], 0.03, "red", bevel=0.008)
+        prism([(-0.02, 1.44), (-0.14, 1.42), (-0.16, 1.2), (-0.09, 1.16)], 0.03, "#ce462b", bevel=0.008)
     for n in "LR":
         cuff(B, n, "brass", r=0.092, m="metal", h=0.025, zoff=0.2)
     pack_bone(B, (0, 0.17, 1.38))
@@ -2293,43 +2407,45 @@ def _():
             rbox((0.04, 0.16, 0.035), (0, 0, 0.045), "brass", r=0.012, m="metal")
             stick(0.06, 0.17, 0.018, "leather", seg=6)
             ell((0, 0, 0.19), 0.03, "brass", m="metal", seg=6, rings=4)
+    traveler(B)
     return B
 
 
 @model("customer_disguised")
 def _():
-    B = body(h=1.0, sw=1.22, bulk=1.25, belly=0.07, limb=1.15, hand=1.15, foot=1.1, skin="#1b2420", shirt="coat", pants="coat_d", boots="black", boot_top=0.2,
+    B = body(h=1.0, sw=1.22, bulk=1.25, belly=0.07, limb=1.15, hand=1.15, foot=1.1, skin="#1b2420", shirt="#45265f", pants="#211f3d", boots="black", boot_top=0.2,
              glove="black", hands=("R",), neck=1.2, norace=True)
     face(B, eyes="void")
-    coat(B, "coat", bot=0.035, flare=0.13, trim="coat_d", off=0.03)
-    belt(B, "coat_d", z=1.0, h=0.07, buckle="brass", off=0.05)
+    coat(B, "#45265f", bot=0.12, flare=0.16, trim="#211f3d", off=0.03)
+    belt(B, "#211f3d", z=1.0, h=0.07, buckle="brass", off=0.05)
     # lumps that are definitely not shoulders
-    ell((-0.14, 0.16, 1.3), (0.17, 0.13, 0.15), "coat", w="chest", c2="coat_d")
-    ell((0.2, 0.1, 0.72), (0.13, 0.14, 0.16), "coat", w=skirt_w, c2="coat_d")
+    ell((-0.14, 0.16, 1.3), (0.17, 0.13, 0.15), "#45265f", w="chest", c2="#211f3d")
+    ell((0.2, 0.1, 0.72), (0.13, 0.14, 0.16), "#45265f", w=skirt_w, c2="#211f3d")
     # popped collar and lapels
-    shell([R(1.38, 0.2, 0.15, "coat_d", w="chest"), R(1.5, 0.2, 0.175, "coat", w={"chest": 0.6, "neck": 0.4}), R(1.64, 0.215, 0.195, "coat", w={"chest": 0.4, "neck": 0.6})],
+    shell([R(1.38, 0.2, 0.15, "#211f3d", w="chest"), R(1.5, 0.2, 0.175, "#45265f", w={"chest": 0.6, "neck": 0.4}), R(1.64, 0.215, 0.195, "#45265f", w={"chest": 0.4, "neck": 0.6})],
           270 + 34, 630 - 34, seg=14, thick=0.02, n=2.3)
     for s in (1, -1):
         with at(None, "chest"):
-            prism([(s * 0.03, 1.1), (s * 0.15, 1.24), (s * 0.17, 1.42), (s * 0.06, 1.38)], 0.02, "coat_d", bevel=0.006)
+            prism([(s * 0.03, 1.1), (s * 0.15, 1.24), (s * 0.17, 1.42), (s * 0.06, 1.38)], 0.02, "#211f3d", bevel=0.006)
     for z in (1.08, 0.86, 0.64):
         for x in (-0.06, 0.06):
-            ell((x, front_y(B, max(z, 0.84), x, 0.05 + (0.84 - min(z, 0.84)) * 0.25), z), (0.022, 0.014, 0.022), "brown_d", w=skirt_w, seg=6, rings=4)
-    brimhat(B, "brown", band="black", brim=0.29, cr=0.165, ch=0.16, z=0.11, squash=1.05, top=0.86, pinch=0.82, tilt=(-20, 0, 6), droop=0.02)
+            ell((x, front_y(B, max(z, 0.84), x, 0.05 + (0.84 - min(z, 0.84)) * 0.25), z), (0.022, 0.014, 0.022), "#e7a742", w=skirt_w, seg=6, rings=4)
+    brimhat(B, "#29193c", band="#aa254a", brim_c="#43225b", feather="#21c6b0", plume=True, brim=0.344, cr=0.165, ch=0.196, z=0.11, squash=1.05, top=0.86, pinch=0.82, tilt=(-9, 0, 8), droop=0.02)
     for n in "LR":
-        cuff(B, n, "coat_d", r=0.115, h=0.07)
+        cuff(B, n, "#211f3d", r=0.115, h=0.07)
     # a tentacle where the left hand should be, and a tail under the hem
     pts = [(0, 0, 0.06), (0.01, -0.02, -0.04), (0.04, -0.06, -0.12), (0.03, -0.12, -0.17), (-0.02, -0.16, -0.16), (-0.05, -0.15, -0.1)]
     with at(B.grip["L"], "hand_L"):
-        pipe(pts, [0.07, 0.065, 0.055, 0.045, 0.035, 0.02], ["slime_d", "slime", "slime", "slime", "slime", "#a8f078"], seg=7, m="gloss")
+        pipe(pts, [0.07, 0.065, 0.055, 0.045, 0.035, 0.02], ["#1e6668", "#23c7b2", "#23c7b2", "#23c7b2", "#23c7b2", "#a8f078"], seg=7, m="gloss")
         for p in pts[2:5]:
             ell((p[0] - 0.035, p[1] - 0.01, p[2]), 0.018, "pink", seg=6, rings=4, m="gloss")
     t1 = bone(B, "sp_tail_1", (0.08, 0.3, 0.12), "hips")
     t2 = bone(B, "sp_tail_2", (0.27, 0.54, 0.05), "sp_tail_1")
     with at(None, "hips"):
         tail = [(0.05, 0.2, 0.2), (0.1, 0.38, 0.06), (0.2, 0.52, 0.05), (0.34, 0.56, 0.05), (0.42, 0.5, 0.08), (0.43, 0.42, 0.14)]
-        pipe(tail, [0.09, 0.085, 0.07, 0.055, 0.04, 0.02], ["slime_d", "slime_d", "slime", "slime", "slime", "#a8f078"], seg=7, m="gloss",
+        pipe(tail, [0.09, 0.085, 0.07, 0.055, 0.04, 0.02], ["#1e6668", "#1e6668", "#23c7b2", "#23c7b2", "#23c7b2", "#a8f078"], seg=7, m="gloss",
              w=[{"hips": 1.0}, {t1: 1.0}, {t1: 0.5, t2: 0.5}, {t2: 1.0}, {t2: 1.0}, {t2: 1.0}])
+    mystery(B)
     return B
 
 
@@ -2379,6 +2495,10 @@ def main():
                         L.G.fp[i] = "body"
             fname = n if race == "hearthfolk" else "%s__%s" % (n, race)
             objs, arm, tris = L.build_character(fname, B.J, scale=B.o.h, drop=("hat",) if race == "mosskin" else ())
+            if n.startswith("customer_"):
+                for obj in objs:
+                    obj.data.validate()
+                    obj.data.update()
             L.export_glb(os.path.join(OUT, fname + ".glb"), [arm] + objs)
             hgt = max(max(v.co.z for v in o_.data.vertices) for o_ in objs)
             tot = sum(tris.values())
