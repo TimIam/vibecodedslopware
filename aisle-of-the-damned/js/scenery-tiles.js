@@ -350,6 +350,7 @@ export function createTiles({ renderer, quality, surface }) {
     context, activate, deactivate, update, prepare, hold, has, heldRoots, redress, forget,
     get active() { return active; },
     heightAt: (x, z) => active ? active.heightAt(x, z) : 0,
+    plainAt: (x, z) => active ? (active.heightAt.plain || active.heightAt)(x, z) : 0,
     // tools: is everything the view wants built and nothing in flight?
     idle() {
       if (tasks.length || inflight) return false;

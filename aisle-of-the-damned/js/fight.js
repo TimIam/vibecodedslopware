@@ -397,7 +397,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
       if (!o.alive || o.team === m.team || o.isPet && !o.alive || o.kind === 'npc') continue;
       if (o.calm || fish && w.swim && !inWater(o)) continue;
       const d = dist(o, m);
-      if (d < bd && C.canSee(m, o)) { bd = d; tgt = o; }
+      if (d < bd && C.canSee(m, o) && !w.cliff?.(m.x, m.z, o.x, o.z)) { bd = d; tgt = o; }      // (nobody notices you up on a cliff, or down below one)
     }
     if (tgt) {   // social aggro: the camp comes too (wherever its members are), or whoever stands within 6
       for (const o of m.camp != null ? campMembers(w, m.camp) : nearby(w, m.x, m.z, 6)) if (o !== m && o.alive && o.kind === 'monster' && o.team === m.team && o.autoTarget == null && !o.ai && (m.camp != null ? o.camp === m.camp : dist(o, m) < 6)) o.autoTarget = tgt.id;

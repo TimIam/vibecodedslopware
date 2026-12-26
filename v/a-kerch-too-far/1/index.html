@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A Kerch Too Far: Kerch Bridge strike simulator</title>
+<meta name="description" content="Plan and fly strikes on the Kerch Bridge: Sea Baby boats against nets and booms, underwater drones, Storm Shadow, Neptune, Flamingo, ATACMS, FPVs and bombers, with real flight, water and blast physics.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='14' fill='%23bfd9e2'/><path d='M4 60H42L36 80M96 60H60L66 84' fill='none' stroke='%23232f36' stroke-width='9'/><path d='M50 16l6 22 20-8-12 18' fill='none' stroke='%23b5226e' stroke-width='7'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612+Mono:wght@400;700&family=B612:wght@400;700&display=swap">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/kerch-bridge/vendor/three.module.js"}}</script>
+</head>
+<body data-screen="menu">
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<canvas id="view" aria-label="3D view of the strike"></canvas>
+<div id="feed" aria-hidden="true"></div>
+
+<main id="menu">
+  <h1>A Kerch Too Far</h1>
+  <p class="sub">Kerch Bridge strike simulator</p>
+  <p>Pick your weapons, pick your targets, then steer the first one in yourself. Boats have to get past barges, booms and nets. Missiles have to get past radar. Boats can blow gaps for the boats behind them.</p>
+  <div id="ops"></div>
+  <details><summary>What is real here, and what isn't</summary>
+    <p><b>Real:</b> weapon sizes, weights, speeds and warheads are rounded published figures. Lift, drag, buoyancy, waves, shell drop, radar horizon, missile guidance and blast falling off with distance use textbook formulas.</p>
+    <p><b>Invented:</b> where the defences stand, how strong each part of the bridge is, the width and depth of the strait, and anything about how the real bridge is guarded. This is a game and no use as a plan. Published details on the Sub Sea Baby are thin, so most of its numbers are guesses.</p>
+    <p>In the game the bridge is closed and empty. The real attack of October 2022 killed people, and it isn't recreated here.</p>
+    <p>For the real bridge and its known damage, see the <a href="/kerch-bridge/">damage inspection</a>. Weapon figures: <a href="https://www.hisutton.com/Ukraine-Sea-Baby-USV.html">H I Sutton on Sea Baby</a>, <a href="https://en.wikipedia.org/wiki/MAGURA_V5">Magura V5</a>, <a href="https://en.wikipedia.org/wiki/Storm_Shadow">Storm Shadow</a>, <a href="https://en.wikipedia.org/wiki/FP-5_Flamingo">Flamingo</a>. Barriers: <a href="https://www.navalnews.com/naval-news/2024/06/russia-rushes-to-complete-huge-new-defenses-of-kerch-bridge/">Naval News</a>.</p>
+  </details>
+  <p id="nogl" hidden>This browser could not start 3D graphics, which the game needs.</p>
+</main>
+
+<section id="plan" aria-label="Strike planning">
+  <canvas id="chart" aria-label="Chart of the strait. Click a target."></canvas>
+  <aside id="arms"><header><button id="back">← Operations</button><h2 id="opname"></h2><p id="opgoal"></p></header>
+    <div id="range" hidden>
+      <label>Defence <select id="r-level"></select></label><label>Sea <select id="r-sea"></select></label><label>Wind <select id="r-wind"><option value="0">None</option><option value="4">4 m/s</option><option value="9">9 m/s</option><option value="15">15 m/s</option></select></label><label>Light <select id="r-night"><option value="0">Day</option><option value="1">Night</option></select></label>
+      <button id="r-reset">Rebuild the bridge</button></div>
+    <div id="list"></div></aside>
+  <div id="picked" role="status"></div>
+  <footer id="salvo"><ol id="queue"></ol><p id="hint"></p><button id="go" disabled>Launch</button></footer>
+  <div id="report" hidden></div>
+</section>
+
+<section id="hud" aria-label="Flight display">
+  <div id="who"><b id="w-name"></b><span id="w-sub"></span></div>
+  <dl id="tele"></dl>
+  <div id="warn" role="status"></div>
+  <div id="mark"><i></i><span></span></div><div id="pip"></div>
+  <ol id="log" aria-live="polite"></ol>
+  <canvas id="mini" width="300" height="230"></canvas>
+  <p id="keys"></p>
+  <div id="after" hidden></div>
+  <div id="touch"><div id="stick"><i></i></div><div id="tb"><button data-k="KeyR">▲</button><button data-k="KeyF">▼</button><button data-k="KeyT" data-tap>Lock</button><button data-k="KeyC" data-tap>View</button><button data-k="KeyN" data-tap>Next</button><button data-k="Space" data-tap class="fire">Fire</button></div></div>
+</section>
+<div id="pause" hidden><div><h2>Paused</h2><button id="p-go">Resume</button><button id="p-quit">End this strike</button><label><input type="checkbox" id="mute"> Mute sound</label></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -48,7 +48,7 @@ const base = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/`;
 const FULL = base + '?fullflow&seed=11';
 const errors = [], shots = [], checks = [];
 const check = (name, ok, info) => { checks.push({ name, ok: !!ok }); console.log(ok ? 'ok  ' : 'FAIL', name, info ?? ''); if (!ok) errors.push('check: ' + name + ' ' + (info ?? '')); };
-const gl = opt('gpu', false) ? ['--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
+const gl = opt('gpu', false) ? [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--ignore-gpu-blocklist'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ channel: 'chrome', headless: !opt('headed', false), args: [...gl, '--mute-audio'] });
 try {
   const viewport = opt('hd', false) ? { width: 1920, height: 1080 } : { width: 1280, height: 800 };

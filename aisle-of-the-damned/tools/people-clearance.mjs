@@ -14,7 +14,7 @@ await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const url = (opt('root') || `http://127.0.0.1:${srv.address().port}`) + '/aisle-of-the-damned/?offline&gfx=high&seed=20261';
 const places = opt('zones') ? opt('zones').split(',') : ['town', ...ZONES.map(z => z.id)];
 const shots = opt('shots'); if (shots) fs.mkdirSync(shots, { recursive: true });
-const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] });
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio'] });
 const out = {};
 async function worker(list) {
   const p = await (await b.newContext({ viewport: { width: 1000, height: 640 } })).newPage();

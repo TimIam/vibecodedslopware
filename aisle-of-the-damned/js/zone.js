@@ -33,6 +33,7 @@ import { buildCity } from './city.js';
 import { waterSteps, waterField, deckDistance } from './water.js';
 import { FISH_DEPTH } from './swim.js';
 import { WATER_RARES } from './world-water.js';
+import { raise } from './land.js';
 // Wild mushroom nodes as a share of a zone's herb and ore nodes (Mycology): Sporewood is thick with them.
 export const MUSHROOM_SHARE = { sporewood: 0.3, elsewhere: 0.08 };
 
@@ -696,6 +697,7 @@ function* layZone(zoneId) {
   // a fourth in a ring of three used to stand inside the first: it takes the middle
   for (const c of out.camps) c.members.forEach((m, i) => { if (c.members.some((o, j) => j < i && Math.hypot(o.x - m.x, o.z - m.z) < 0.3) && fieldFree(out, c.x, c.z, 0.6) && !c.members.some(o => o !== m && Math.hypot(o.x - c.x, o.z - c.z) < 1)) { m.x = c.x; m.z = c.z; } });
   growWild(out, z, { sub, band, tierAt: u => tierOf(lo + (hi - lo) * u), roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit });
+  raise(out);      // the hills and cliffs, last of all: they are fitted round what stands here (js/land.js)
   zoneCache.set(zoneId, out);
   return out;
 }
