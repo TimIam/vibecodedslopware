@@ -7,7 +7,7 @@ import { studioLight } from './light.js';
 import { vec, mat, put, ball, rod, surface, sweep, picture, armDriver, createHelmet } from './toy.js';
 import { createGear } from './gear.js';
 import { createEmotes } from './emotes.js';
-import { between, mixCrown } from './santa.js';
+import { between, mixCrown, perch } from './santa.js';
 
 const TAU = Math.PI * 2, HEAD_Y = 1.12, SPAN = 1.4, DOUBLE = { side: THREE.DoubleSide };
 const mix = (a, b, k) => a + (b - a) * k;
@@ -110,9 +110,12 @@ export async function createCritter(canvas, spec) {
   // the wardrobe is Fizz's: work out where each piece goes from the shape of this head
   const hy = B * .7, hw = wide(hy) * Math.sqrt(1 - .49) * 1.2, hd = C * Math.sqrt(1 - .49) * 1.2, hs = spec.hat ?? {}, dy = E.y - .10, F = [[-.56, 0, -.05], [-.51, .04, .19], [-.40, .08, .35], [-.27, .14, .47], [-.1, .215, .435], [.12, .29, .37], [.3, .315, .245], [.41, .32, .05]];
   const hatY = hs.y ?? hy, noseTip = front(0, M.y);
+  // a monocle lies on the face round the eye: turned to match it, and just far enough out to miss the brow and the nose
+  const ringR = R * .97 * 1.18, ringTurn = Math.atan(clamp((front(E.x - ringR, E.y) - front(E.x + ringR, E.y)) / (2 * ringR), 0, .55)); let ringZ = eyeZ + R * .6;
+  for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, X = ringR * Math.cos(a) * Math.cos(ringTurn); ringZ = Math.max(ringZ, front(E.x + X, E.y + ringR * Math.sin(a)) + .025 + ringR * Math.cos(a) * Math.sin(ringTurn)); }
   const gear = createGear({ head, body: root, fit: {
-    hat: { at: [0, hatY, hs.z ?? -.03], s: hs.s ?? [hw / .5, .84, hd / .56], lift: hs.lift ?? .46 },
-    eye: [-E.x, E.y, eyeZ + R * .46], eyeR: R * .97, eyeBulge: .7, eyeFront: R * .67, mouth: [0, M.y - .01, noseTip + .02], lip: [0, M.y + (M.lipUp ?? .07), front(0, M.y + (M.lipUp ?? .07)) + .025], faceS: .9 * Math.min(1.1, M.half / .165), edge: [A * .86, -.20, .16],
+    hat: { at: [0, hatY, hs.z ?? -.03], s: hs.s ?? [hw / .5, .84, hd / .56], lift: hs.lift ?? .46, up: hs.up, dome: hs.dome ?? .13, clear: eyes.flatMap((e) => [[e.s * e.x, e.y, e.z, e.R * 1.2], ...(E.socket ? [[e.s * e.x, e.y - .01, e.z - e.R * .28, e.R * 1.18]] : [])]) },
+    eye: [-E.x, E.y, eyeZ + R * .46], eyeR: R * .97, eyeBulge: .7, eyeFront: ringZ - eyeZ - R * .46, eyeTurn: ringTurn, eyeDeep: ringZ - eyeZ, mouth: [0, M.y - .01, noseTip + .02], lip: [0, M.y + (M.lipUp ?? .07), front(0, M.y + (M.lipUp ?? .07)) + .025], faceS: .9 * Math.min(1.1, M.half / .165), edge: [A * .86, -.20, .16],
     strap: spec.strap ?? F.map(([x, y, z]) => { const X = x * A / .6, Y = (y + dy) * Math.min(1, B / .45), f = front(X, Y); return [X, Y, z > .06 ? Math.max(f + .02, Math.abs(x + E.x) < .06 ? eyeZ + R * 1.1 : 0) : z * C / .46]; }),
     neck: [0, .715, 0], neckS: .8, neckHalf: [.375 + 1.4 * (S.over ?? 0), .325 + 1.4 * (S.over ?? 0)], badge: [-.125, .56, chest(-.125, .56) + (S.over ?? 0) + .012], badgeTurn: -.4, bodyS: .74, back: [0, .50, -.24], packX: .36,
     harness: [[.14, .73, -.18], [.15, .755, .06], ...[[.155, .69], [.17, .60], [.19, .50], [.215, .41]].map(([x, y]) => [x, y, chest(x, y) + .02 + (S.over ?? 0)]), [.30, .36, .02]], poncho: { w: .46, d: .41, drop: .40 } } });
@@ -123,7 +126,7 @@ export async function createCritter(canvas, spec) {
     head.position.y = HEAD_Y + p.squash * .8; head.rotation.set(p.pitch * .8, p.yaw, -p.roll, 'YXZ'); head.scale.set(1 + p.pop - p.squash * .5, 1 + p.pop + p.squash, 1 + p.pop);
     root.position.set((p.body.x + p.shake) * 1.6, p.body.bob * .8 + .006 * p.breath, 0); root.rotation.z = -p.body.roll; root.scale.setScalar(p.body.zoom);
     // eyes have no room to swell under a brim or behind an eyepatch
-    const m = emote.update(p, eyeAt); emote.sky.position.copy(head.position); held += ((p.hat && !p.helmet || p.prop > 2 ? .9 : 0) - held) * (1 - Math.exp(-p.dt * 14)); m.eyes *= 1 - held; m.odd *= 1 - held; root.position.x += m.side; root.position.y += m.bob; root.rotation.z += m.sway; head.rotation.x += m.nod; head.rotation.z += m.roll;
+    const m = emote.update(p, eyeAt); emote.sky.position.copy(head.position); held += ((p.hat && !p.helmet || p.prop > 2 ? 1 : 0) - held) * (1 - Math.exp(-p.dt * 14)); m.eyes *= 1 - held; m.odd *= 1 - held; root.position.x += m.side; root.position.y += m.bob; root.rotation.z += m.sway; head.rotation.x += m.nod; head.rotation.z += m.roll;
     head.scale.x *= 1 - m.stretch * .5; head.scale.y *= 1 + m.stretch; iris.repeat.setScalar(1 / Math.max(.3, 1 + m.iris)); look.map = m.w.love > .5 ? loved : iris;
     if (spec.wild) for (const [t, a, b] of flush) t.color.lerpColors(a, b, clamp(m.tint, 0, 1));
     mouth(p); moveArms(m.limbs === p.limbs ? p : { ...p, limbs: m.limbs }); helmet(glass, p.afk); gear.update(p, glass); for (const t of ticks) t(p);
@@ -147,10 +150,10 @@ export async function createCritter(canvas, spec) {
     seen = height * p.room; camera.position.set(0, low + seen / 2, seen / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix(); renderer.render(scene, camera);
   }
   const cr = { x: 0, y: B, half: .31, ...spec.crown };
-  return { render, anchor() { head.getWorldPosition(v).project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .56 / seen, spread: spec.spread }; },
+  return { parts: { head, hat: gear.hat }, render, anchor() { head.getWorldPosition(v).project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .56 / seen, spread: spec.spread }; },
     crown(p, w, h) { // on his head, on the glass, or on whatever hat he already has
       const g = gear.crown, on = Math.max(p.helmet, p.afk), px = (c) => (x) => { v.set(c.x + x, c.y, c.z ?? 0).applyMatrix4(head.matrixWorld).project(camera); return [(v.x / 2 + .5) * w, (.5 - v.y / 2) * h]; }, spot = (c) => { const f = px(c); return between(f(-c.half), f(c.half), { yaw: p.yaw + (c.turn || 0), pitch: p.pitch * .8 }); };
-      return { ...(g ? spot(g) : mixCrown(spot(cr), spot({ x: 0, y: .74, half: .36 }), on)), rise: p.hat ? .5 : rise };
+      const b = g && gear.block, bare = cr; return { skull: g ? b && perch(g, b.at, b.size) : on < .5 && cr.y < B + .03 ? perch(bare, [0, 0, 0], [A, B, C]) : null, ...(g ? spot(g) : mixCrown(spot(cr), spot({ x: 0, y: .74, half: .36 }), on)), rise: p.hat ? .5 : rise };
     },
     dispose() { lights.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } };
 }

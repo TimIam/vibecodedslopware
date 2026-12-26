@@ -54,8 +54,8 @@ export const create = (canvas) => {
         skirt.rotation.set(p.body.bob * .4, 0, p.ears[0].x * 1.6 + p.body.roll * .4);
         next -= p.dt; if (lap <= 0 && (next < 0 || (p.mix > .5 && !p.afk && p.reaction !== 'sleepy' && next < 6))) { lap = 1; next = 9 + 5 * Math.abs(Math.sin(p.t)); }
         if (lap > 0) lap = Math.max(0, lap - p.dt / 3.2);
-        const up = Math.max(p.helmet, p.afk) > .05 ? 0 : Math.sin(Math.PI * Math.min(1, Math.max(0, lap))) ** .5; seat += (up - seat) * (1 - Math.exp(-p.dt * 12)); fly.visible = !(p.hat || p.santa) || seat > .05;
-        const a = (1 - lap) * TAU * 2 + .78, X = Math.cos(a) * .80, Z = Math.sin(a) * .80, Y = .25 + .04 * Math.sin(p.t * 9) + Z * Math.sin(p.pitch * .8); fly.position.set(HOME.x + (X - HOME.x) * seat, HOME.y + (Y - HOME.y) * seat, HOME.z + (Z - HOME.z) * seat);
+        const up = Math.max(p.helmet, p.afk) > .05 ? 0 : Math.sin(Math.PI * Math.min(1, Math.max(0, lap))) ** .5; seat += (up - seat) * (1 - Math.exp(-p.dt * 12)); const dressed = p.hat || p.santa, out = dressed ? 1 : seat; fly.visible = !dressed || seat > .05; fly.scale.setScalar(dressed ? .05 + 1.2 * seat : 1.25); // under a hat he keeps clear of the brim
+        const a = (1 - lap) * TAU * 2 + .78, X = Math.cos(a) * .80, Z = Math.sin(a) * .80, Y = (dressed ? .17 : .25) + .04 * Math.sin(p.t * 9) + (dressed ? 0 : Z * Math.sin(p.pitch * .8)); fly.position.set(HOME.x + (X - HOME.x) * out, HOME.y + (Y - HOME.y) * out, HOME.z + (Z - HOME.z) * out);
         fly.rotation.set(-.35 * (1 - seat), seat > .05 ? -a : .5 + .3 * Math.sin(Math.floor(p.t * .7) * 2.3), -.75 * (1 - seat));
         for (const { g, s } of wings) g.rotation.z = seat > .05 ? s * 1.0 * Math.sin(p.t * 90) : s * .12;
       });

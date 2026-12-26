@@ -1,6 +1,7 @@
 // Dress-up: hats, face pieces and body gear, all modelled here from geometry. An avatar says where
 // its head, eyes, mouth and chest are (`fit`), and every piece goes on by itself.
-//   fit.hat   { at, s, lift }  hats are modelled for a head one unit wide; lift = how far a helmet raises them
+//   fit.hat   { at, s, lift, clear, up, dome }  hats are modelled for a head one unit wide; lift = how far a helmet raises them;
+//     clear = balls [x, y, z, r] no hat may cut into (the eyes): each hat sits just high enough to miss them; up = { hat: extra height }; dome = how far the head comes up through the dish's headband
 //   fit.eye, fit.mouth, fit.faceS, fit.strap (points round the head), fit.neck, fit.neckS, fit.chest, fit.back, fit.bodyS
 import * as THREE from 'three';
 import { SLOTS } from './gear-list.js';
@@ -55,9 +56,9 @@ const BUILD = {
     const lip = put(g, new THREE.TorusGeometry(0.535, 0.026, 12, 72), m.steel()); lip.rotation.x = Math.PI / 2; lip.scale.y = 1.08; for (let i = 0; i < 18; i++) { const a = i / 18 * TAU; ball(g, 0.014, m.steel(), Math.cos(a) * 0.528, 0.09, Math.sin(a) * 0.57); }
     for (const s of [-1, 1]) { const f = new THREE.Shape(); f.moveTo(0, 0); f.lineTo(0.3, -0.08); f.quadraticCurveTo(0.26, 0.12, -0.03, 0.34); const fin = put(g, new THREE.ExtrudeGeometry(f, { depth: 0.03, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01 }), stripe, s * 0.5, 0.03, s * -0.015); fin.rotation.y = s < 0 ? Math.PI : 0; }
     const tape = mat(0x9aa2a6, 0.5, 0.2, DOUBLE); for (const r of [0.5, -0.5]) { const t = put(g, new THREE.PlaneGeometry(0.22, 0.055), tape, 0.17, 0.62, 0.428); t.rotation.set(-0.5, 0.42, r, 'YXZ'); } }, // it was never going to hold without tape
-  dish(g, m, tick) {
-    const band = put(g, new THREE.TorusGeometry(0.52, 0.035, 12, 72), m.dark(), 0, 0.03, 0); band.rotation.x = Math.PI / 2; band.scale.y = 1.1; put(g, new THREE.CylinderGeometry(0.16, 0.24, 0.12, 32), m.steel(), 0, 0.09, 0); for (const a of [0, Math.PI / 2]) { const s = put(g, new THREE.TorusGeometry(0.52, 0.02, 10, 48, Math.PI), m.dark(), 0, 0.03, 0); s.rotation.y = a; s.scale.set(a ? 1.1 : 1, 0.16, 1); }
-    const turn = new THREE.Group(), tip = new THREE.Group(); turn.position.y = 0.15; tip.position.y = 0.2; g.add(turn); turn.add(tip); rod(turn, vec(0, 0, 0), vec(0, 0.2, 0), 0.03, m.steel());
+  dish(g, m, tick, fit) { const dome = fit.hat.dome ?? 0;
+    const band = put(g, new THREE.TorusGeometry(0.52, 0.035, 12, 72), m.dark(), 0, 0.03, 0); band.rotation.x = Math.PI / 2; band.scale.y = 1.1; put(g, new THREE.CylinderGeometry(0.16, 0.24, 0.12, 32), m.steel(), 0, 0.09 + dome, 0); for (const a of [0, Math.PI / 2]) { const s = put(g, new THREE.TorusGeometry(0.52, 0.02, 10, 48, Math.PI), m.dark(), 0, 0.03, 0); s.rotation.y = a; s.scale.set(a ? 1.1 : 1, 0.16 + dome / 0.52, 1); }
+    const turn = new THREE.Group(), tip = new THREE.Group(); turn.position.y = 0.15 + dome; tip.position.y = 0.2; g.add(turn); turn.add(tip); rod(turn, vec(0, 0, 0), vec(0, 0.2, 0), 0.03, m.steel());
     const bowl = put(tip, surface((u, t) => { const a = -u * TAU, r = t * 0.4; return [Math.cos(a) * r, Math.sin(a) * r, r * r * 0.95]; }, 56, 14), mat(0xf0e6cf, 0.5, 0.05, DOUBLE)); const rim = put(tip, new THREE.TorusGeometry(0.4, 0.014, 10, 64), mat(0xe0673c, 0.5), 0, 0, 0.152);
     for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.5; rod(tip, vec(Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0.13), vec(0, 0, 0.36), 0.008, m.steel()); } const lamp = new THREE.MeshBasicMaterial({ color: 0xff5a3c }); ball(tip, 0.035, lamp, 0, 0, 0.37); tip.rotation.x = -0.55;
     tick.push((p) => { turn.rotation.y = 0.75 * Math.sin(p.t * 0.5) + p.yaw * 0.4; lamp.color.setHex(p.t % 1.2 < 0.6 ? 0xff5a3c : 0x5a1c12); }); },
@@ -67,7 +68,8 @@ const BUILD = {
     for (let i = 0; i < 9; i++) { const t = i / 9, k = put(s, new THREE.SphereGeometry(1, 12, 10), straw, -0.42 - t * 0.15 + (i % 2 ? 0.014 : -0.014), -0.09 - t * 0.11 + (i % 2 ? 0.02 : -0.02), 0.14); k.scale.set(0.036, 0.015, 0.018); k.rotation.z = 0.65 + (i % 2 ? -0.45 : 0.45); }
     tick.push((p) => { s.rotation.z = 0.06 * Math.sin(p.t * 1.3) + p.mouth * 0.35 * Math.sin(p.t * 11) - 0.2 * p.smile; }); },
   eyepatch(g, m, tick, fit) { const e = new THREE.Vector3(...fit.eye), patch = put(g, new THREE.SphereGeometry(1, 32, 18, 0, TAU, 0, Math.PI / 2), m.dark()); patch.position.copy(e); patch.rotation.x = Math.PI / 2; const r = fit.eyeR * 1.25; patch.scale.set(r, r * (fit.eyeBulge ?? 0.25), r); put(g, sweep(fit.strap.map((p) => vec(...p)), 0.014 * fit.faceS, 90, 8), m.dark()); const s = put(g, new THREE.TorusGeometry(r * 0.86, 0.006, 8, 40), m.leather()); s.position.copy(e); s.position.z += 0.012 + r * (fit.eyeBulge ?? 0.25) * 0.5; },
-  monocle(g, m, tick, fit) { const r = fit.eyeR * 1.18, [x, y, z] = fit.eye, ring = put(g, new THREE.TorusGeometry(r, 0.02 * fit.faceS, 14, 56), m.brass(), -x, y, z + (fit.eyeFront ?? 0.03)); const lens = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, roughness: 0.03, depthWrite: false })); ring.add(lens); const edge = fit.edge; put(g, sweep([vec(-x + r, y, ring.position.z), vec(-x + r + 0.05, y - 0.14, ring.position.z + 0.01), vec((edge[0] - x + r) / 2, y - 0.24, (edge[2] + ring.position.z) / 2 + 0.05), vec(...edge)], 0.008 * fit.faceS, 40, 8), m.brass()); },
+  monocle(g, m, tick, fit) { const r = fit.eyeR * 1.18, [x, y, z] = fit.eye, ring = put(g, new THREE.TorusGeometry(r, 0.02 * fit.faceS, 14, 56), m.brass(), -x, y, z + (fit.eyeFront ?? 0.03)), turn = ring.rotation.y = fit.eyeTurn ?? 0, deep = fit.eyeDeep, dome = deep && Math.hypot(r, deep), side = ring.position.z - r * Math.sin(turn), out = -x + r * Math.cos(turn); const lens = new THREE.Mesh(deep ? new THREE.SphereGeometry(dome, 40, 12, 0, TAU, 0, Math.atan2(r, deep)).rotateX(Math.PI / 2).translate(0, 0, -deep) : new THREE.CircleGeometry(r, 40), // a round eye gets a round glass, so it never comes through it
+    new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, roughness: 0.03, depthWrite: false })); ring.add(lens); const edge = fit.edge; put(g, sweep([vec(out, y, side), vec(out + 0.05, y - 0.14, side + 0.01), vec((edge[0] + out) / 2, y - 0.24, (edge[2] + side) / 2 + 0.05), vec(...edge)], 0.008 * fit.faceS, 40, 8), m.brass()); },
 
   bandana(g, m, tick, fit) { const dots = picture(256, 256, (c) => { c.fillStyle = '#b92f26'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#f5ead6'; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { c.beginPath(); c.arc(x * 64 + (y % 2 ? 48 : 16), y * 64 + 32, 8, 0, TAU); c.fill(); } }, { repeat: [2, 1] }), cloth = mat(0xffffff, 0.92, 0, { map: dots, ...DOUBLE }), at = new THREE.Group(); at.position.set(...fit.neck); at.scale.setScalar(fit.neckS); g.add(at);
     const [w, d] = fit.neckHalf; const roll = put(at, sweep(Array.from({ length: 40 }, (_, i) => { const a = i / 40 * TAU; return vec(Math.cos(a) * w, 0.02 * Math.sin(a * 5) - 0.03 * Math.sin(a), Math.sin(a) * d); }), (t) => 0.055 + 0.008 * Math.sin(t * TAU * 9), 120, 12, true), cloth);
@@ -87,13 +89,23 @@ const CROWNS = { drover: [0.43, 0.36], outlaw: [0.38, 0.4], prospector: [0.36, 0
 export function createGear({ head, body, fit }) {
   const m = M(), spots = { hat: new THREE.Group(), prop: new THREE.Group(), wear: new THREE.Group() }; head.add(spots.hat, spots.prop); body.add(spots.wear);
   spots.hat.scale.set(...fit.hat.s);
+  const domeOn = () => (SLOTS[0].items[slots[0].on - 1]?.[0] === 'dish' ? fit.hat.dome ?? 0 : 0);
+  // how much higher than usual a hat has to sit so that no part of it cuts into the eyes, however it rocks
+  function seat(g, id) {
+    let up = 0; const q = new THREE.Vector3(), into = new THREE.Matrix4(), rock = new THREE.Matrix4(), size = new THREE.Matrix4().makeScale(...fit.hat.s); g.position.y = 0; g.scale.setScalar(1); g.updateMatrixWorld(true); const home = g.matrixWorld.clone().invert();
+    if (fit.hat.clear) g.traverse((o) => { if (!o.isMesh) return; const a = o.geometry.attributes.position; for (const tilt of [0.02, 0.07, 0.12]) { into.copy(rock.makeRotationX(tilt)).multiply(size).multiply(home).multiply(o.matrixWorld);
+      for (let i = 0; i < a.count; i++) { q.fromBufferAttribute(a, i).applyMatrix4(into); for (const [x, y, z, r] of fit.hat.clear) { const d = r * r - (q.x + fit.hat.at[0] - x) ** 2 - (q.z + fit.hat.at[2] - z) ** 2; if (d > 0) up = Math.max(up, y + Math.sqrt(d) - q.y - fit.hat.at[1]); } } } });
+    return up + (fit.hat.up?.[id] ?? 0);
+  }
   const slots = SLOTS.map((s) => ({ ...s, spot: spots[s.id], built: [], on: 0, spring: createSpring(210, 17), grown: 0 }));
-  function build(s, n) { const g = new THREE.Group(), tick = [], id = s.items[n - 1][0]; if (id === 'mustache' || id === 'wheat') { g.position.set(...(id === 'wheat' ? fit.mouth : fit.lip)); g.scale.setScalar(fit.faceS); } BUILD[id](g, m, tick, fit); s.spot.add(g); return { g, tick }; }
-  return {
+  function build(s, n) { const g = new THREE.Group(), tick = [], id = s.items[n - 1][0]; if (id === 'mustache' || id === 'wheat') { g.position.set(...(id === 'wheat' ? fit.mouth : fit.lip)); g.scale.setScalar(fit.faceS); } BUILD[id](g, m, tick, fit); s.spot.add(g); return { g, tick, up: s.id === 'hat' ? seat(g, id) : 0 }; }
+  return { hat: spots.hat,
     // how tall the hat now stands above the top of the head, so the camera can make room
-    get tall() { const s = slots[0]; return s.on ? [0, 0.62, 0.55, 0.52, 0.64, 1.06, 0.82][s.on] * fit.hat.s[1] : 0; },
+    get tall() { const s = slots[0]; return s.on ? [0, 0.62, 0.55, 0.52, 0.64, 1.06, 0.82][s.on] * fit.hat.s[1] + domeOn() * fit.hat.s[1] + (s.built[s.on]?.up ?? 0) : 0; },
     // the top of whatever hat is on, in head space, for a Santa hat to sit on; null when bareheaded
-    get crown() { const s = slots[0], c = s.on && CROWNS[SLOTS[0].items[s.on - 1][0]]; if (!c) return null; const at = spots.hat.position; return { x: at.x, y: at.y + c[0] * fit.hat.s[1], half: c[1] * fit.hat.s[0], turn: s.built[s.on]?.g.userData.spin?.rotation.y || 0 }; },
+    get crown() { const s = slots[0], c = s.on && CROWNS[SLOTS[0].items[s.on - 1][0]]; if (!c) return null; const at = spots.hat.position; return { x: at.x, y: at.y + (c[0] + domeOn()) * fit.hat.s[1], half: c[1] * fit.hat.s[0], turn: s.built[s.on]?.g.userData.spin?.rotation.y || 0 }; },
+    // and the shape of that hat, for the same reason a head has one (see santa.js); null for the propeller and the dish, where it sits on something thin
+    get block() { const s = slots[0], id = s.on && SLOTS[0].items[s.on - 1][0], top = id && { drover: 0.46, outlaw: 0.41, prospector: 0.41, nosecone: 1 }[id]; if (!top) return null; const at = spots.hat.position, [a, b, c] = fit.hat.s; return { at: [at.x, at.y, at.z], size: [0.47 * a, top * b, 0.52 * c] }; },
     update(p, helmet = 0) {
       for (const s of slots) {
         const want = clamp(Math.round(p[s.id]) || 0, 0, s.items.length);
@@ -102,8 +114,9 @@ export function createGear({ head, body, fit }) {
         if (s.id === 'hat') { b.g.position.y = (1 - s.grown) * 0.5; b.g.scale.setScalar(Math.max(0.01, 0.6 + 0.4 * s.grown)); } else if (s.id === 'prop') b.g.visible = s.grown > 0.3;
         for (const f of b.tick) f(p);
       }
-      spots.hat.position.set(fit.hat.at[0], fit.hat.at[1] + fit.hat.lift * helmet + p.squash * 0.6 + Math.max(0, p.pop) * 0.9, fit.hat.at[2]); // a shout lifts his hat
-      spots.hat.rotation.set((fit.hat.tilt ?? 0.07) + p.ears[0].y * 1.6, 0, (fit.hat.lean ?? 0.05) * (1 - helmet) + p.ears[0].x * 2);
+      const nod = p.ears[0].y * 1.6, sway = p.ears[0].x * 2, tip = Math.abs(Math.sin(nod)) * 0.6 * fit.hat.s[2] + Math.abs(Math.sin(sway)) * 0.55 * fit.hat.s[0]; // it rocks on its edge, not through his head
+      spots.hat.position.set(fit.hat.at[0], fit.hat.at[1] + (slots[0].built[slots[0].on]?.up ?? 0) * (1 - helmet) + fit.hat.lift * helmet + tip + p.squash * 0.6 + Math.max(0, p.pop) * 0.9, fit.hat.at[2]); // a shout lifts his hat
+      spots.hat.rotation.set((fit.hat.tilt ?? 0.07) + nod, 0, (fit.hat.lean ?? 0.05) * (1 - helmet) + sway);
     },
   };
 }

@@ -24,7 +24,7 @@ export const create = (canvas) => {
     face({ head, front, put, sweep, THREE }) {
       const nose = put(head, new THREE.SphereGeometry(1, 36, 24), mat(0x241417, .2), 0, -.095, front(0, -.095) + .008); nose.scale.set(.05, .036, .036);
       const fluff = fuzzy(cream); for (const s of [-1, 1]) for (const [y, l, a] of [[-.05, .19, -.02], [-.14, .20, -.38], [-.22, .14, -.75]]) { const t = put(head, sweep([vec(0, 0, 0), vec(s * l * .55, .012, .01), vec(s * l, .035, -.02)], (k) => .098 * (1 - k) ** .75 + .003, 22, 14), fluff, s * (.47 - Math.abs(y + .08) * .35), y, .09); t.rotation.z = s * a; } },
-    rise: .62, roomy: 1.7, crown: { y: .42, half: .27 },
+    rise: .62, roomy: 1.7, crown: { y: .42, half: .27 }, hat: { up: { prospector: .035 } },
     suit: { main: leather, boot: mat(0x40281c, .5), sole: mat(0x221a18, .8), cuff: wool, hand: fuzzy(sock), legs: mat(0xb79a6a, .9), over: .01 },
     tail({ put, sweep, picture }, g) { const m = fuzzy(0xffffff, { map: picture(64, 256, (c) => { const k = c.createLinearGradient(0, 256, 0, 0); k.addColorStop(0, '#d9651f'); k.addColorStop(.64, '#ee8a3e'); k.addColorStop(.72, '#fff1dc'); k.addColorStop(1, '#fff1dc'); c.fillStyle = k; c.fillRect(0, 0, 64, 256); }) }); put(g, sweep([vec(0, 0, 0), vec(.18, -.06, -.12), vec(.40, .02, -.16), vec(.53, .24, -.12), vec(.47, .50, -.06)], (t) => .004 + .036 * (1 - t) + .135 * Math.sin(Math.PI * t ** 1.3) ** .85, 72, 28), m); },
     wear({ root, put, sweep, surface, hoop, chest, rod, THREE, TAU, DOUBLE, ticks }) {

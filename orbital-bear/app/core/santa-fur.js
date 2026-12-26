@@ -28,6 +28,8 @@ export function create(canvas) {
   const torus = new THREE.TorusGeometry(0.475, 0.075, 18, 90).rotateX(Math.PI / 2), ball = new THREE.SphereGeometry(0.098, 40, 28);
   const furs = Array.from({ length: SHELLS + 1 }, (_, i) => [furMaterial(i / SHELLS, 0.05), furMaterial(i / SHELLS, 0.058)]);
   const index = []; for (let j = 0; j < NT; j++) for (let i = 0; i < NU; i++) { const a = j * (NU + 1) + i, b = a + NU + 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
+  // the head under the bottom hat: never painted, but it hides whatever is behind it
+  const unseen = new THREE.MeshBasicMaterial({ colorWrite: false }), under = new THREE.Group(), forms = [new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), unseen), new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), unseen)]; for (const o of forms) { o.renderOrder = -1; under.add(o); } scene.add(under);
   const hats = []; let last = [0, 0];
   function make() {
     const g = new THREE.Group(), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((NU + 1) * (NT + 1) * 3), 3)); geo.setIndex(index);
@@ -59,8 +61,10 @@ export function create(canvas) {
         const [x, y] = line(1, s.sw); o.bob.position.set(x * s.side, y, 0.02); o.bob.rotation.z = -s.sw;
         o.g.position.set((s.x - w / 2) * U, (h / 2 - s.y) * U, i * 0.02); o.g.scale.setScalar(s.size * U); o.g.rotation.set(0.16 + s.pitch, s.yaw, -s.roll, 'ZXY');
       });
+      const s = list[0], k = s?.skull; under.visible = !!k;
+      if (k) { under.position.copy(hats[0].g.position); under.scale.copy(hats[0].g.scale); under.rotation.set(s.pitch, s.yaw, -s.roll, 'YXZ'); forms.forEach((o, i) => { o.visible = !!k.box === !!i; o.position.set(...k.at); o.scale.set(...k.size); }); }
       renderer.render(scene, camera);
     },
-    dispose() { lights.dispose(); hats.forEach((o) => o.geo.dispose()); torus.dispose(); ball.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); },
+    dispose() { lights.dispose(); hats.forEach((o) => o.geo.dispose()); torus.dispose(); ball.dispose(); for (const o of forms) o.geometry.dispose(); unseen.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); },
   };
 }
