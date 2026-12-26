@@ -16,8 +16,9 @@ export function createLandView({ scene, G, roots }) {
   function lift(o) {
     if (o.userData.grounded) return;
     const p = o.position; if (!p.x && !p.z) return;
-    const mark = o.isMesh && FLAT.test(o.geometry.type), at = land.at(p.x, p.z), h = at && mark ? at + 0.06 : at, blob = o.userData.char?.blob;
+    const mark = o.isMesh && FLAT.test(o.geometry.type), at = land.at(p.x, p.z), h = (at && mark ? at + 0.06 : at) + (o.userData.over || 0), blob = o.userData.char?.blob, over = o.userData.over || 0, sh = over ? o.userData.blob : null;      // over: in the air above an edge (js/leap-view.js); its shadow stays below
     if (h) { p.y += h; moved.push(o, h); if (!o.matrixAutoUpdate) o.updateMatrix(); }
+    if (sh) { const d = -over / (o.scale.y || 1); sh.position.y += d; moved.push(sh, d); }
     if (blob) lay(blob, p.x, p.z, o.rotation.y); else if (mark) lay(o, p.x, p.z, 0);
   }
   return {

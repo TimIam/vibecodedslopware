@@ -62,7 +62,7 @@ export function createRig({ camera, view }) {
   const vx = { v: 0 }, vz = { v: 0 };
   let mode = 'classic', lens = 'classic', yaw = YAW0, pitch = LENS.third.pitch, dist = LENS.third.dist, room = 1, eye = LENS.third.eye, still = 9, stride = 0, step = 0, fovUser = FOV.def, fov = 60;
   let over = 0, lift = 0, tilt = 0, side = 0, arm = 1, tight = 0, ownPitch = 0, near = 9, found = null, helping = false, faced = null, veer = 0, go = null;                // a swoop in progress: { t, to, p0, d0, f0 (where it started), out }
-  const eyeAt = new THREE.Vector3(), prev = new THREE.Vector3(), push = new THREE.Vector3(), vLift = { v: 0 }, vTilt = { v: 0 }, vSide = { v: 0 };
+  const eyeAt = new THREE.Vector3(), prev = new THREE.Vector3(), push = new THREE.Vector3(), vLift = { v: 0 }, vTilt = { v: 0 }, vSide = { v: 0 }, vRoom = { v: 0 };
   const flat = camera.updateProjectionMatrix;
   camera.updateProjectionMatrix = function () {
     if (this.isOrthographicCamera) return flat.call(this);
@@ -195,9 +195,10 @@ export function createRig({ camera, view }) {
     },
   };
   // third and first: round the hero's eyes
-  // the ground the hero stands on (s.land, metres above the plain): followed softly, so that a bump moves nothing
+  // the ground the hero stands on (s.land, metres above the plain): followed softly, so that a bump moves nothing. Over the edge of a
+  // cliff s.land goes down with him and s.fall says how closely it is followed (1/s): then nothing is too far to be followed
   let base = 0;
-  const settle = (dt, s) => { const to = s.land || 0; base = s.snap || !(dt > 0) && !started || Math.abs(to - base) > 4 ? to : base + (to - base) * (1 - Math.exp(-dt * 14)); return base; };
+  const settle = (dt, s) => { const to = s.land || 0; base = s.snap || !(dt > 0) && !started || !s.fall && Math.abs(to - base) > 4 ? to : base + (to - base) * (1 - Math.exp(-dt * (s.fall || 14))); return base; };
   function orbit(dt, s) {
     const h = s.hero, first = mode === 'first'; still += dt; over += (rig.shoulder - over) * (s.snap ? 1 : Math.min(1, dt * 7));
     if (s.eye) eye = s.snap || !started ? s.eye : eye + (s.eye - eye) * Math.min(1, dt * 8);
@@ -219,13 +220,13 @@ export function createRig({ camera, view }) {
     // a stride is about 2.4 m: two steps, down and up with each, a little to the side with every other
     let by = 0, bx = 0;
     if (first && rig.bob > 0) { stride += moved / 2.4 * Math.PI * 2; const on = dt > 0 ? clamp(moved / dt / 4, 0, 1.2) : step; step += (on - step) * Math.min(1, dt * 8); by = -Math.abs(Math.sin(stride)) * 0.045 * step * rig.bob; bx = Math.cos(stride) * 0.022 * step * rig.bob; }
-    let sx = Math.sin(yaw), cz = Math.cos(yaw); const y0 = eye + (s.y || 0) + settle(dt, s), now = s.snap || !(dt > 0), sp0 = Math.sin(p), cp0 = Math.cos(p);
+    let sx = Math.sin(yaw), cz = Math.cos(yaw); const level = eye + (s.y || 0) + settle(dt, s), y0 = level, now = s.snap || !(dt > 0), sp0 = Math.sin(p), cp0 = Math.cos(p);
     if (D < 0.02) { lift = tilt = side = tight = veer = vLift.v = vTilt.v = vSide.v = 0; faced = null; near = 0; push.set(0, 0, 0); camera.position.set(eyeAt.x + cz * bx, y0 + by, eyeAt.z - sx * bx); d.set(camera.position.x - sx * cp0, camera.position.y - sp0, camera.position.z - cz * cp0); camera.lookAt(d); room = 1; return; }
     // a wall that leans over the hero has his eyes in it: the camera turns round a point beside them, in the open
     const [ax, az] = rig.off?.(eyeAt.x, y0, eyeAt.z) || [0, 0], kp = now ? 1 : 1 - Math.exp(-dt * (Math.hypot(ax, az) > Math.hypot(push.x, push.z) ? 18 : 5)); push.x += (ax - push.x) * kp; push.z += (az - push.z) * kp;
     const ex = eyeAt.x + push.x, ez = eyeAt.z + push.z;
     // metres of open way from the eyes, at this height and this much round to the side; k: how much of the shoulder it is over, L: as far as anybody asks
-    const way = (q, turn = 0, k = arm, L = D) => {
+    const way = (q, turn = 0, k = arm, L = D, y0 = level) => {
       const S = Math.sin(yaw + turn), C = Math.cos(yaw + turn), sq = Math.sin(q), cq = Math.cos(q), o = over * k * Math.min(1, D / 3) * L / D; let m = 1;
       if (sq < 0) { const g = (rig.ground?.(ex + S * cq * L, ez + C * cq * L) || 0) + 0.3; if (y0 + sq * L < g) m = Math.max(0.05, (y0 - g) / (-sq * L)); }
       return (rig.clear ? Math.min(m, rig.clear(ex, y0, ez, ex + S * cq * L + C * o, y0 + sq * L, ez + C * cq * L - S * o)) : m) * L;
@@ -268,11 +269,13 @@ export function createRig({ camera, view }) {
     sx = Math.sin(yaw + side); cz = Math.cos(yaw + side); const q = Math.min(PAST, p + lift), sq = Math.sin(q), cq = Math.cos(q), o = over * arm * Math.min(1, D / 3);
     let open = lift || side ? way(q, side) : back; const hard = open, high = step01(SOFT, 0.9, lift); open = Math.min(open, D + (need(q) * 1.1 - D) * high);
     if (!go && high < 1) for (const [a, leave] of SIDES) for (const y of [-a, a]) { const r = way(q, side + y); if (r < D - 0.05) open = Math.min(open, Math.max(Math.min(hard, r), r + (D - r) * (leave + (1 - leave) * high))); }
+    // down a cliff the brow he left comes between them all at once: the camera is on its way in before it does
+    if (!s.fall) vRoom.v = 0; else if (s.vy < 2) for (const t of [0.12, 0.24, 0.36, 0.48]) open = Math.min(open, way(q, side, arm, D, Math.max(eye + s.floor, y0 + Math.min(0, s.vy * t - 10 * t * t))));
     open = clamp(open / D, Math.min(1, 0.12 / D), 1);
     // in at a glide, but never through a wall: whatever of the way lies in one is skipped. Out again gently
     const put = r => camera.position.set(ex + sx * cq * D * r + cz * o * r, y0 + sq * D * r, ez + cz * cq * D * r - sx * o * r);
     if (now) room = open;
-    else { room += (open - room) * (1 - Math.exp(-dt * (open < room ? (hard < room * D - 0.02 ? 16 : 8) : 3.2 + 5 * high))); if (rig.inside) for (put(room); room > open && rig.inside(camera.position.x, camera.position.y, camera.position.z); put(room)) room = Math.max(open, room - 0.08 / D); }
+    else { if (s.fall) room = smoothDamp(room, open, vRoom, 0.12, dt); else room += (open - room) * (1 - Math.exp(-dt * (open < room ? (hard < room * D - 0.02 ? 16 : 8) : 3.2 + 5 * high))); if (rig.inside) for (put(room); room > open && rig.inside(camera.position.x, camera.position.y, camera.position.z); put(room)) room = Math.max(open, room - 0.08 / D); }
     put(room);
     if (sq > 0) { const g = (rig.ground?.(camera.position.x, camera.position.z) || 0) + 0.3; if (camera.position.y < g) camera.position.y = g; }
     near = Math.hypot(camera.position.x - eyeAt.x, Math.max(0, camera.position.y - y0 + 0.15), camera.position.z - eyeAt.z);

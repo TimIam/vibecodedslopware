@@ -39,6 +39,7 @@ import { buildAxe } from './tree-models.js';
 import * as Swim from './swim-pose.js';
 import { outfit, OUTFITS } from './townsfolk.js';
 import * as Jump from './jump.js';
+import { falling, fallPose, shade } from './leap-view.js';
 import * as Strafe from './strafe.js';
 
 export const isChar = name => /^(hero|staff|customer)_/.test(name);
@@ -892,7 +893,7 @@ class Char {
     this.skF = 0; this.skB = 0; this.carried = null; this.em = null; this.emT = 0; this.emW = 0;
     this.sw = null;                                                        // set while it is in the water (js/swim-pose.js)
     this.partVis = {}; this.skillOn = null; this.tops = {}; this.outfit = null; this.undyed = new Map();
-    this.lift = 0; this.jump = { n: 0, t: 0, run: 0, v: 0, air: false, down: 0, high: 1, arms: null }; this.solePts = {};      // lift: metres off the ground right now
+    this.lift = 0; this.jump = { n: 0, t: 0, run: 0, v: 0, air: false, down: 0, high: 1, arms: null, fall: 0, fallT: 0 }; this.solePts = {};      // lift: metres off the ground right now
     const hero = !!this.cls;
     const uni = hero ? newUni() : null;
     if (uni) this.unis.push(uni);
@@ -1130,8 +1131,9 @@ class Char {
     const stride = (1.25 + 0.27 * Math.min(this.speed, 8)) * (this.legLen / 0.88) * (1 - 0.2 * back);
     this.phase += this.speed * dt / stride * Math.PI * 2 * (1 - 2 * back);
     if (f && f.phase != null) this.phase = f.phase;
-    this.stand = g.userData.stand || 0;                       // up on a rock (js/perch.js): metres, part of lift
-    const hop = this.hopping(f && f.hop !== undefined ? f.hop : g.userData.hop, dt, dead);      // in a jump the stride goes to its next footfall and waits there
+    const air = g.userData.air || null;                        // over the edge of a cliff (main.js syncAir): { h, vy, rim }
+    this.stand = air ? 0 : g.userData.stand || 0;                       // up on a rock (js/perch.js): metres, part of lift
+    const hop = this.hopping(f && f.hop !== undefined ? f.hop : g.userData.hop, dt, dead, air);      // in a jump the stride goes to its next footfall and waits there
     const ph = this.phase;
 
     // ---- state from the fighter
@@ -1374,7 +1376,8 @@ class Char {
     if (ride) this.lift = (ride.y / sc + 0.07 * this.h - this.hipRest.z) * (holder?.scale.y || 1) * sc;      // the saddle carries him: metres, like a jump
     this.inst.position.y = -(holder?.position.y || 0) / (holder?.scale.y || 1) + this.lift / ((holder?.scale.y || 1) * sc);
     this.inst.rotation.z = -g.rotation.z; this.inst.rotation.y = this.yaw0 + sf.hips;
-    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035 + this.stand / ((holder?.scale.y || 1) * sc), -P[DY]); const up = Math.min(1, this.lift - this.stand); this.blob.scale.set(1 + 0.25 * lie - 0.36 * up, 1 + 0.7 * lie - 0.36 * up, 1); this.blob.material.opacity = ride ? 0 : 0.75 * (1 - 0.6 * this.stealthW) * (1 - 0.5 * up) * (sw ? dry * (1 - Math.min(1, sw.wet * 2)) : 1); }
+    if (this.blob) { const lie = sstep(0.2, 0.9, Math.abs(P[DY])); this.blob.position.set(P[DX], 0.035 + this.stand / ((holder?.scale.y || 1) * sc), -P[DY]); const over = Math.max(0, this.lift - this.stand), up = Math.min(1, over); this.rim = (this.rim || 0) + ((air?.rim ? 1 : 0) - (this.rim || 0)) * Math.min(1, dt * 22);      // (half of it would hang over the edge)
+       this.blob.scale.set(1 + 0.25 * lie - 0.36 * up, 1 + 0.7 * lie - 0.36 * up, 1); this.blob.material.opacity = ride ? 0 : 0.75 * (1 - 0.6 * this.stealthW) * shade(over) * (1 - this.rim) * (sw ? dry * (1 - Math.min(1, sw.wet * 2)) : 1); }
     const gi = 1 + 0.25 * Math.sin(t * 3) + 1.6 * this.castW + (this.atk < 1 ? 1.2 * (1 - this.atk) : 0);
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
@@ -1386,10 +1389,11 @@ class Char {
   // radians the chest is turned from where the group faces (js/strafe.js): 0 but for somebody running another way than he faces
   get twist() { return this.stf.hips + this.stf.chest; }
 
-  // ---- jumping (js/jump.js has the curves). hop: { n, t, high } from main.js, or null
-  hopping(hop, dt, dead) {
+  // ---- jumping (js/jump.js has the curves). hop: { n, t, high } from main.js, or null. air: off an edge, how high he is and how fast he rises
+  hopping(hop, dt, dead, air) {
     const J = this.jump, was = J.air; J.v = 0;
-    if (!hop || !hop.n) { this.lift = this.stand; J.n = 0; J.air = false; return null; }
+    const w = air && hop?.n && !dead ? falling(air.vy, air.h) : 0; J.fall += (w - J.fall) * Math.min(1, dt * (w > J.fall ? 7 : 16)); if (J.fall < 1e-3) J.fall = 0; J.fallT = J.fall ? J.fallT + dt : 0;
+    if (!hop || !hop.n) { this.lift = air ? air.h : this.stand; J.v = air ? air.vy : 0; J.n = 0; J.air = false; return null; }
     if (J.n !== hop.n) {
       const again = J.n && J.t > Jump.DOWN;                       // straight off the last landing: from however low that had him, arms and all
       J.old = again ? J.arms : null; J.from = again ? J.down : 0; J.n = hop.n; J.run = this.walk * (1 - 0.7 * this.stf.back); J.p0 = this.phase; J.p1 = this.stf.back > 0.5 ? -Jump.nextContact(-this.phase) : Jump.nextContact(this.phase); this.kick(0.35);
@@ -1398,7 +1402,7 @@ class Char {
     J.run += (this.walk * (1 - 0.7 * this.stf.back) - J.run) * Math.min(1, dt * 5);
     if (hop.t < Jump.DOWN) this.phase = Jump.strideAt(hop.t, J.p0, J.p1); else if (was) this.phase = J.p1;
     J.lead = Math.sin(J.p1) > 0 ? 'L' : 'R';
-    this.lift = this.stand + Jump.height(hop.t, J.high); J.v = Jump.rising(hop.t, J.high);
+    this.lift = air ? air.h : this.stand + Jump.height(hop.t, J.high); J.v = air ? air.vy : Jump.rising(hop.t, J.high);
     if (was && !J.air && !dead) for (const s of this.springs) s.vx -= 2.2 * (s.k[7] ? -1 : 1);      // what hung in the air drops
     return hop;
   }
@@ -1406,18 +1410,21 @@ class Char {
     const J = this.jump, S = Jump.pose(hop.t, J.run, J.from, J.high), size = this.legLen / 0.88, alive = 1 - this.deadW, lead = J.lead, rear = lead === 'L' ? 'R' : 'L';
     const low = this.sole(P), st = this.style;
     // the legs: the jump's own in the air, and on the ground the stance (or the stride) with the knees given
-    const lean = Math.min(20, S.down * 105);
+    const lean = Math.min(20, S.down * 105), F = J.fall > 0 ? fallPose(J.fallT + this.seed) : null, fw = J.fall;      // F: a long fall, its own legs and arms
     for (const [side, [fwd, knee, toes]] of [[lead, S.lead], [rear, S.rear]]) {
-      const T = IDX['thigh_' + side], K = IDX['shin_' + side], F = IDX['foot_' + side], h = P[IDX.hips];
-      P[T] += (-fwd - h * 0.6 - P[T]) * S.legs; P[K] += (knee - P[K]) * S.legs; P[F] += (fwd - knee + toes - P[F]) * S.legs;
-      P[T] -= lean; P[F] += S.toes;
+      const T = IDX['thigh_' + side], K = IDX['shin_' + side], A = IDX['foot_' + side], h = P[IDX.hips];
+      P[T] += (-fwd - h * 0.6 - P[T]) * S.legs; P[K] += (knee - P[K]) * S.legs; P[A] += (fwd - knee + toes - P[A]) * S.legs;
+      if (F) { const [a, b, c] = side === lead ? F.lead : F.rear; P[T] += (-a - h * 0.6 - P[T]) * fw; P[K] += (b - P[K]) * fw; P[A] += (a - b + c - P[A]) * fw; }
+      P[T] -= lean; P[A] += S.toes;
     }
     add(P, 'hips', lean); add(P, 'spine', S.lean * 0.4); add(P, 'chest', S.lean * 0.6 + lean * 0.5); add(P, 'neck', -(S.lean + lean) * 0.4); add(P, 'head', -(S.lean + lean * 1.5) * 0.5);
+    if (F) { add(P, 'spine', F.lean * 0.4 * fw, F.sway * fw); add(P, 'chest', F.lean * 0.6 * fw); add(P, 'head', F.lean * fw); }
     // the arms: free ones swing wide, held things go along a little
     const arms = J.arms = { L: lead === 'L' ? S.back : S.fwd, R: lead === 'L' ? S.fwd : S.back }, fade = J.old ? 1 - sstep(0, 0.1, hop.t) : 0;
     for (const side of ['L', 'R']) {
       const s = side === 'L' ? -1 : 1, hold = HOLD[st[side]] || HOLD.free, w = free * (0.34 + 0.66 * hold[5]);
       if (fade) arms[side] = arms[side].map((v, i) => v + ((J.old[side]?.[i] ?? v) - v) * fade);
+      if (F) arms[side] = arms[side].map((v, i) => v + (F[side][i] - v) * fw);
       const [fwd, out, elbow] = arms[side];
       add(P, 'upperarm_' + side, -fwd * w, out * w * s); add(P, 'forearm_' + side, -elbow * w * (0.4 + 0.6 * hold[5]));
     }

@@ -261,7 +261,8 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
     const h = G.hero;
     const d = Math.hypot(h.x - S.hx, h.z - S.hz); S.hx = h.x; S.hz = h.z;
     // a jump: a light scuff off the ground, no steps in the air, both soles coming down (no louder than a step or two)
-    const hop = G.hop, up = !!hop?.air; if (up !== !!S.inAir) { S.inAir = up; if (h.alive && (up || hop.live)) { const soft = h.stealthed ? 0.35 : 1; play('step_' + surface(h), { gain: (up ? 0.3 : 0.62) * soft, rate: up ? 1.12 : 0.86 }); S.stepAcc = 0; } }
+    const hop = G.hop, up = !!hop?.air, L = G.leap; if (up && L?.live && !L.down) S.fall = Math.max(0, -L.vy); if (up !== !!S.inAir) { const hard = up ? 1 : clamp((S.fall || 0) / 6.5, 1, 1.5); S.fall = 0;      // (off a cliff he comes down harder)
+      S.inAir = up; if (h.alive && (up || hop.live)) { const soft = h.stealthed ? 0.35 : 1; play('step_' + surface(h), { gain: (up ? 0.3 : 0.62) * soft * hard, rate: up ? 1.12 : 0.86 - 0.16 * (hard - 1) }); S.stepAcc = 0; } }
     if (up) return;
     if (h.swimming) { S.stepAcc = 1.4; return; }                       // no floor under them: strokes and splashes come from js/swim-view.js
     if (d > 3 || !h.alive) { S.stepAcc = 0; return; }                  // a teleport is not a stride
