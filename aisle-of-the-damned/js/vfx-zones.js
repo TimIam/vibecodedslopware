@@ -5,7 +5,8 @@
 // tile, day and night) and fills from its source to its rim: when the fill touches the rim, the blow lands.
 import * as THREE from 'three';
 import { cR, cG, cB, POOL_U } from './vfx-pool.js';
-const VERT = /* glsl */`
+import { LAND_U, LAND_GLSL } from './land-lift.js';
+const VERT = /* glsl */`${LAND_GLSL}
 attribute vec4 iA;   // x, z, facing, kind (0 circle, 1 cone, 2 lane)
 attribute vec4 iB;   // radius or length, half angle or half width, start (lane: metres behind), fill 0..1
 attribute vec4 iC;   // colour, opacity
@@ -17,7 +18,8 @@ void main() {
   float R = iB.x + 0.7;
   if (iA.w > 1.5) p = vec2(position.x * 2.0 * (iB.y + 0.7), mix(-iB.z - 0.7, R, position.y + 0.5)); else p = position.xy * 2.0 * R;
   vP = p; float s = sin(iA.z), c = cos(iA.z);
-  vec4 mv = viewMatrix * vec4(iA.x + p.x * c + p.y * s, iD.w, iA.y - p.x * s + p.y * c, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z += uBias; else if (mv.z < -0.01) mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; gl_Position = projectionMatrix * mv;
+  vec3 q = vec3(iA.x + p.x * c + p.y * s, iD.w, iA.y - p.x * s + p.y * c); q.y += landLift(q.xz);
+  vec4 mv = viewMatrix * vec4(q, 1.0); if (projectionMatrix[3][3] > 0.5) mv.z += uBias; else if (mv.z < -0.01) mv.xyz *= 1.0 - min(uBias, -mv.z * 0.5) / -mv.z; gl_Position = projectionMatrix * mv;
 }`;
 const FRAG = /* glsl */`
 uniform float uGhost; uniform vec3 uLight;
@@ -50,11 +52,11 @@ void main() {
   #include <colorspace_fragment>
 }`;
 export function createZones({ cap = 48, order = 7 } = {}) {
-  const base = new THREE.PlaneGeometry(1, 1), geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; geo.setAttribute('position', base.attributes.position);
+  const base = new THREE.PlaneGeometry(1, 1, 14, 14), geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; geo.setAttribute('position', base.attributes.position);
   const at = ['iA', 'iB', 'iC', 'iD'].map(n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a; }), [A, B, C, D] = at.map(a => a.array);
   geo.instanceCount = 0;
-  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uBias: { value: 0.6 }, uGhost: { value: 0 }, uLight: POOL_U.uLight }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
-  const gm = mesh.material.clone(); gm.uniforms.uGhost.value = 1; gm.uniforms.uLight = POOL_U.uLight; gm.depthFunc = THREE.GreaterDepth; const ghost = new THREE.Mesh(geo, gm);   // the part of a danger zone's rim that something hides
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: { uBias: { value: 0.6 }, uGhost: { value: 0 }, uLight: POOL_U.uLight, ...LAND_U }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+  const gm = mesh.material.clone(); gm.uniforms.uGhost.value = 1; gm.uniforms.uLight = POOL_U.uLight; Object.assign(gm.uniforms, LAND_U); gm.depthFunc = THREE.GreaterDepth; const ghost = new THREE.Mesh(geo, gm);   // the part of a danger zone's rim that something hides
   for (const m of [mesh, ghost]) { m.frustumCulled = false; m.renderOrder = order; m.name = 'vfx-zones'; m.raycast = () => {}; }
   mesh.add(ghost); mesh.matrixAutoUpdate = ghost.matrixAutoUpdate = false;
   let n = 0;

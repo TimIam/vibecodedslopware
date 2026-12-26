@@ -61,6 +61,7 @@ import { createCrossingView } from './crossing-view.js';      // walking over a 
 import * as UIJobs from './ui-dungeon-quests.js';                 // ... and on the screen
 import { createAudio } from './audio.js';
 import * as UIDebug from './ui-debug.js';     // F9 debug menu with ?debug: look sliders, teleports, cheats (js/ui-debug.js)
+import { createLandView } from './land-view.js';
 import { createFolkView } from './townsfolk-view.js';   // townsfolk and gate guards near the camera (js/townsfolk.js)
 import * as UIGoods from './ui-goods.js';   // the words on farm goods and wood, supplies and dishes in groups
 import * as UIFish from './ui-fishing.js';   // Fishing and Cooking: the panel, the eating bar, the craft window's pages (js/ui-fishing.js)
@@ -117,12 +118,13 @@ const CAM_DIR = RIG.dir;
 // How much of the straight way between two points is open, 0..1: the rock and the roof of a cave, the buildings outdoors
 // (trees and rocks only thin out in front of the hero: scenery-scatter.js seeThrough).
 // (housesOf: is this spot clear of them by a hand's breadth?; .wide: by a head's)
-const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) { const boxes = (zone.boxes || []).filter(b => !b.low); houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.2, { boxes })); f.wide = outdoorSurface([], 1e5, 1e5, 0.32, { boxes }); } return f; };
+const HOUSE_H = 5.5, houses = new WeakMap(), housesOf = zone => { let f = houses.get(zone); if (!f) { const boxes = (zone.boxes || []).filter(b => !b.low && !b.cliff); houses.set(zone, f = outdoorSurface([], 1e5, 1e5, 0.2, { boxes })); f.wide = outdoorSurface([], 1e5, 1e5, 0.32, { boxes }); } return f; };
 const inOpen = () => G.mode === 'field' || G.mode === 'town' || (G.mode === 'yard' && !!G.yard), solidZone = () => (G.mode === 'town' ? CITY : G.mode === 'yard' ? G.yard.zone : G.zone);      // the yard's own house is a building like any other
 RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && inOpen() ? housesOf(solidZone()) : null;
   if (!cave && !out) return 1;
-  if (out && out.clearLine(x0, z0, x1, z1)) return 1;
+  const land = out ? LANDV.open(x0, y0, z0, x1, y1, z1) : 1;      // a hillside, the face of a cliff
+  if (out && out.clearLine(x0, z0, x1, z1)) return land;
   const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / (out ? 0.1 : 0.3)));
   // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
   const big = cave ? cave.props.filter(p => p.r >= 1.2 && Math.hypot(p.x - x0, p.z - z0) > p.r && Math.min(Math.hypot(p.x - x0, p.z - z0), Math.hypot(p.x - x1, p.z - z1)) < p.r + 8) : [];
@@ -132,13 +134,14 @@ RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   const solid = cave && !plan && env.S.cave?.solid, far = solid ? wayOut(solid, x0, y0, z0, x1, y1, z1) : 1, edge = solid ? 0.1 : 0.35;      // the walls as they are drawn, not as the plan has them (cam-solid.js)
   for (let i = 1; i <= n; i++) {
     const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t, z = z0 + (z1 - z0) * t;
-    if (cave ? Cave.rockAt(cave, x, z) < edge || Cave.ceilingAt(cave, x, z) - 0.35 < y || (room && t * len > 0.8 && room(x, y, z) < tight) || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H && !out(x, z)) return Math.min(far, (i - 1) / n);
+    if (cave ? Cave.rockAt(cave, x, z) < edge || Cave.ceilingAt(cave, x, z) - 0.35 < y || (room && t * len > 0.8 && room(x, y, z) < tight) || big.some(p => y < p.r * 2.4 && Math.hypot(p.x - x, p.z - z) < p.r + 0.3) || (t * len > 2.2 && flat.some(p => { const a = x - p.x, b = z - p.z; return y < p.h && Math.abs(a * p.c - b * p.s) < p.hx + 0.15 && Math.abs(a * p.s + b * p.c) < p.hz + 0.15; })) : y < HOUSE_H + LANDV.at(x, z) && !out(x, z)) return Math.min(far, land, (i - 1) / n);
   }
-  return far;
+  return Math.min(far, land);
 };
 RIG.inside = (x, y, z) => {
   if (G.mode === 'dungeon' && G.floor?.cave) { const solid = env.S.cave?.solid; return Cave.rockAt(G.floor, x, z) < 0.1 || Cave.ceilingAt(G.floor, x, z) - 0.2 < y || (!!solid && touches(solid, x, y, z)); }
-  return inOpen() && y < HOUSE_H && !housesOf(solidZone())(x, z);
+  const up = LANDV.at(x, z); if (up && y < up + 0.1) return true;
+  return inOpen() && y < HOUSE_H + up && !housesOf(solidZone())(x, z);
 };
 RIG.off = (x, y, z) => {
   if (G.mode === 'dungeon') { const solid = G.floor?.cave && env.S.cave?.solid; return solid ? wayOff(solid, x, y, z, Cave.gradient(G.floor, G.floor.rock, x, z)) : null; }
@@ -146,10 +149,10 @@ RIG.off = (x, y, z) => {
   for (let t = 0.1; t <= 0.6; t += 0.05) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, dx = Math.sin(a) * t, dz = Math.cos(a) * t; if (out(x + dx, z + dz)) return [dx, dz]; }      // (in town one can stand with his nose on a house)
   return null;
 };
-RIG.ground = (x, z) => (inOpen() ? env.heightAt?.(x, z) || 0 : 0);
+RIG.ground = (x, z) => (inOpen() ? (env.heightAt?.(x, z) || 0) + LANDV.at(x, z) : 0);
 const inPlace = () => RIG.lens !== 'classic';      // seen from the ground, not from above
 /** Is this point behind a wall, seen from the camera? (Only from the ground: from above the rock is cut away.) */
-const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y, z, true) < 0.97;
+const walled = (x, y, z) => inPlace() && RIG.clear(camera.position.x, camera.position.y, camera.position.z, x, y + LANDV.at(x, z), z, true) < 0.97;
 const hemi = new THREE.HemisphereLight(0xfff2dd, 0x40304a, 1.6);
 const sun = new THREE.DirectionalLight(0xffffff, 1.6);
 sun.position.set(20, 40, 10);
@@ -166,7 +169,10 @@ const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
 let zone = null, zoneMode = null, zoneKey = '';
 const objs = new Map();      // entity/customer id -> Object3D
 const extras = new Map();    // ground loot, chests, nodes, corpses ...
-const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
+// hills and cliffs: play is flat, the picture is not (js/land-view.js, docs/TERRAIN.md)
+const LANDV = createLandView({ scene, G, roots: () => [zone, scene.getObjectByName('wild')] }); camera.userData.grounded = true; env.landUnder = LANDV.at;
+{ const draw = env.render; env.render = (dt, hero, live) => { LANDV.up(hero); try { return draw.call(env, dt, hero, live); } finally { LANDV.down(); } }; }      // everything stands on its hill for the picture, whoever asks for it
+const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), landAt: LANDV.at, quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
 const FP = createFpBody({ scene, camera, renderer });      // the hero's own hands in first person (js/fp-body.js)
 const PORT = createPortraits({ renderer, objOf: id => objs.get('e' + id), soft: !!env.state?.().software });
 const FOLKV = createFolkView({ scene, heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
@@ -586,7 +592,7 @@ function camFollow(dt, snap) {
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
   autoTurn(dt);
-  RIG.follow(dt, { hero: from, eye: SWIMV.eye(ho, inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), inEyes()), travel: step, y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
+  RIG.follow(dt, { hero: from, eye: SWIMV.eye(ho, inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), inEyes()), travel: step, land: LANDV.at(from.x, from.z), y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
   FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
@@ -609,7 +615,7 @@ function bearing(h, o) {
   const [turn, rear] = legsFor(off, o?.userData.char?.stf.rear); return [f + turn, rear ? Math.PI : 0];      // the trolley goes where he goes: he turns with it, and pulls it when he backs off
 }
 function toScreen(x, y, z) {
-  tmp.set(x, y, z).project(camera);
+  tmp.set(x, y + LANDV.at(x, z), z).project(camera);
   if (tmp.z >= 1 && inPlace()) return [-1e5, -1e5, false];      // behind the camera: a lens would show it mirrored
   return [(tmp.x + 1) / 2 * innerWidth, (1 - tmp.y) / 2 * innerHeight, tmp.z < 1];
 }
@@ -2002,7 +2008,7 @@ const ray = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE.Vecto
 function groundAt(cx, cy) {
   mouse.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
-  const p = new THREE.Vector3(), hit = ray.ray.intersectPlane(groundPlane, p);
+  const p = new THREE.Vector3(), on = LANDV.land && LANDV.hit(ray.ray.origin, ray.ray.direction), hit = on ? p.set(on[0], 0, on[2]) : ray.ray.intersectPlane(groundPlane, p);
   if (!hit || !inPlace()) return hit ? p : null;
   return G.hero && Math.hypot(p.x - G.hero.x, p.z - G.hero.z) > 60 ? null : p;      // near the horizon a pixel is a street away
 }
@@ -2397,6 +2403,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   mount: () => G.mountUp(), mountState: () => G.mountState(), stable: () => G.stableHere(), board: () => G.horseBoard(), ride: to => G.rideTo(to), rideState: () => G.rideState(), skipRide: () => G.skipRide(), recall: () => G.recall(), debug: () => DEBUG,
   heal() { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; },
   // character-art hooks: where a world point is on screen, the hero's model, the camera rig, a full set of gear of one rarity
+  groundAt, eye: () => camera.position, landAt: LANDV.at,      // hills (tools/land-check.mjs)
   project: (x, y, z) => toScreen(x, y, z), heroObj: () => objs.get('e' + G.hero?.id), objOf: key => objs.get(key), rig: RIG, look: LOOK, fp: FP, pick: pickEntity, whatIsAt, useBodies, session: v => (fieldSession = v), groundAt, walled, scene, cam: camera, renderer,
   dress(rarity = 'rare', level = G.char.level, slots) {
     for (const s of slots || I.slotsForClass(G.char.cls)) {

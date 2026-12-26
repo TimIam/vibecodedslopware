@@ -89,7 +89,7 @@ const CSS = `
 .vfx-ft.level { font-size: 54px; color: #ffe27a; letter-spacing: 3px; -webkit-text-stroke: 7px #5a2c00; text-shadow: 0 3px 0 #5a2c00, 0 0 22px rgba(255,200,60,.9); }
 `;
 
-export function createVfx({ scene, camera, G, objOf, quality = null, amount = null }) {
+export function createVfx({ scene, camera, G, objOf, quality = null, amount = null, landAt = () => 0 }) {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const atlas = paintSprites();
   const PD = new Pool({ cap: 420, imm: 520, map: paintDecals(), cols: DC_COLS, rows: DC_ROWS, cells: DCELLS, order: 4, bias: 0.3 });
@@ -128,7 +128,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     f.t += dt;
     const u = f.t / f.dur;
     if (u >= 1) { f.on = false; f.d.style.display = 'none'; return; }
-    _v.set(f.x, f.y, f.z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) _v.set(-9, -9, 0);      // behind the eye
+    _v.set(f.x, f.y + landAt(f.x, f.z), f.z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) _v.set(-9, -9, 0);      // behind the eye
     const e = 1 - (1 - u) * (1 - u);
     const sx = (_v.x + 1) * 0.5 * innerWidth + f.ox + f.vx * f.t, sy = (1 - _v.y) * 0.5 * innerHeight + f.oy - f.rise * e;
     const s = f.t < 0.07 ? 0.35 + (f.pop - 0.35) * (f.t / 0.07) : f.t < 0.24 ? f.pop + (f.hold - f.pop) * ((f.t - 0.07) / 0.17) : f.hold;
@@ -1221,7 +1221,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   const api = {
     manual: false, pools: { PS, PD, RB, SD, ZN },
     advance(s) { queued += s; },
-    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y, z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
+    screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y + landAt(x, z), z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },
     // somebody came down from a jump at (x, z): a low ring of dust off the soles, or drops where it is wet
     landed(x, z, wet = false, k = 1) {

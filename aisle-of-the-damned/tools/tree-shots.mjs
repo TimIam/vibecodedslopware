@@ -47,7 +47,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r)); const base = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/`;
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(opt('gpu', false) ? ['--use-angle=d3d11', '--enable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--mute-audio'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(opt('gpu', false) ? [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist', '--mute-audio'] });
 const errors = []; let code = 0; setTimeout(() => { console.error('stopped at three minutes'); browser.close(); setTimeout(() => process.exit(1), 2000); }, 180000).unref();
 const open = async (w, h) => { const p = await (await browser.newContext({ viewport: { width: w, height: h } })).newPage(); p.setDefaultTimeout(150000); await p.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' })); p.on('pageerror', e => errors.push(String(e.stack || e).slice(0, 600))); p.on('console', m => { const s = m.text(); if (/THREE|shader|surface/i.test(s) && /error|fail|warn/i.test(s) && !/GPU stall/.test(s)) errors.push(s.slice(0, 900)); }); return p; };
 try {

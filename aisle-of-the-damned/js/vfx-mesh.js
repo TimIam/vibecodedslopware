@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { SP, SP_COLS, SP_ROWS } from './vfx-atlas.js';
 import { cR, cG, cB, POOL_U } from './vfx-pool.js';
+import { LAND_U, LAND_GLSL } from './land-lift.js';
 
 const F = ['x', 'y', 'z', 'vx', 'vy', 'vz', 'rx', 'ry', 'rz', 'wx', 'wy', 'wz', 'sx', 'sy', 'sz', 'age', 'life', 'cl', 'r', 'g', 'b', 'grav', 'drag', 'bnc', 'flat', 'rest', 'hold'];
 const tint = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = cR(c); a[i * 3 + 1] = cG(c); a[i * 3 + 2] = cB(c); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -36,7 +37,7 @@ function shapes() {
   // name: [geometry, pooled, immediate, metal]
   return { box: [join([box(1, 1, 1)]), 40, 30], can: [can, 40, 24], shard: [shard, 120, 8], chunk: [chunk, 90, 8], coin: [coin, 60, 24], card: [card, 220, 110], sign: [sign, 6, 12], post: [post, 14, 12], pallet: [join(pal), 6, 4], jar: [jar, 8, 8], cleaver: [cleaver, 6, 6], hook: [hook, 6, 14] };
 }
-const SHELL_V = /* glsl */`
+const SHELL_V = /* glsl */`${LAND_GLSL}
 attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD;   // xyz + turn | rx, height, rz, top radius | colour + opacity | kind, fade, time, additive
 varying vec3 vN, vV; varying vec4 vC, vD; varying vec2 vUv;
 void main() {
@@ -45,7 +46,7 @@ void main() {
   p *= iB.xyz; n = normalize(n / iB.xyz);
   if (iD.x > 2.5) { p = vec3(p.x, p.z, p.y); n = vec3(n.x, n.z, n.y); }
   float s = sin(iA.w), c = cos(iA.w); p = vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c); n = vec3(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
-  vec4 mv = viewMatrix * vec4(iA.xyz + p, 1.0); vN = (viewMatrix * vec4(n, 0.0)).xyz; vV = mv.xyz; gl_Position = projectionMatrix * mv;
+  vec4 mv = viewMatrix * vec4(iA.xyz + p + vec3(0.0, landLift(iA.xz), 0.0), 1.0); vN = (viewMatrix * vec4(n, 0.0)).xyz; vV = mv.xyz; gl_Position = projectionMatrix * mv;
 }`;
 const SHELL_F = /* glsl */`
 uniform sampler2D uNoise; uniform float uAdd;
@@ -67,7 +68,7 @@ void main() {
 export function createSolids({ map, scene }) {
   const root = new THREE.Group(); root.name = 'vfx-solids'; scene.add(root);
   const mk = metal => { const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.45, vertexColors: true, roughness: metal ? 0.36 : 0.78, metalness: metal ? 0.55 : 0, side: THREE.DoubleSide });
-    m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iCell;').replace('#include <uv_vertex>', `#include <uv_vertex>\n  { float col = mod(iCell, ${SP_COLS}.0), row = floor(iCell / ${SP_COLS}.0 + 0.001); vMapUv = (vec2(col, ${SP_ROWS - 1}.0 - row) + 0.03 + uv * 0.94) / vec2(${SP_COLS}.0, ${SP_ROWS}.0); }`); };
+    m.onBeforeCompile = s => { Object.assign(s.uniforms, LAND_U); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float iCell;' + LAND_GLSL).replace('#include <project_vertex>', THREE.ShaderChunk.project_vertex.replace('mvPosition = modelViewMatrix * mvPosition;', 'mvPosition.y += landLift(instanceMatrix[3].xz); mvPosition = modelViewMatrix * mvPosition;')).replace('#include <uv_vertex>', `#include <uv_vertex>\n  { float col = mod(iCell, ${SP_COLS}.0), row = floor(iCell / ${SP_COLS}.0 + 0.001); vMapUv = (vec2(col, ${SP_ROWS - 1}.0 - row) + 0.03 + uv * 0.94) / vec2(${SP_COLS}.0, ${SP_ROWS}.0); }`); };
     m.customProgramCacheKey = () => 'vfx-solid'; return m; };
   const matte = mk(false), metal = mk(true), M4 = new THREE.Matrix4(), E = new THREE.Euler(), QU = new THREE.Quaternion(), V = new THREE.Vector3(), W = new THREE.Vector3();
   const SH = {}, all = [];
@@ -80,7 +81,7 @@ export function createSolids({ map, scene }) {
     const o = SH[k] = { m, cap, max, n: 0, c: 0, cell }; for (const f of F) o[f] = new Float32Array(cap + 1); o.arr = F.map(f => o[f]); all.push(o);
   }
   // shells
-  const shellMat = new THREE.ShaderMaterial({ uniforms: { ...POOL_U }, vertexShader: SHELL_V, fragmentShader: SHELL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, toneMapped: false, fog: false });
+  const shellMat = new THREE.ShaderMaterial({ uniforms: { ...POOL_U, ...LAND_U }, vertexShader: SHELL_V, fragmentShader: SHELL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, toneMapped: false, fog: false });
   const KIND = { dome: 0, wall: 1, skirt: 2, horn: 3 }, CAPS = 28;
   const shellGeo = base => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, base.attributes[a]); const at = ['iA', 'iB', 'iC', 'iD'].map(n => { const a = new THREE.InstancedBufferAttribute(new Float32Array(CAPS * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; }); g.instanceCount = 0; const m = new THREE.Mesh(g, shellMat); m.frustumCulled = false; m.renderOrder = 8.4; m.raycast = () => {}; m.visible = false; m.name = 'vfx-shell'; root.add(m); return { g, m, at, n: 0 }; };
   const DOME = shellGeo(new THREE.SphereGeometry(1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2)), TUBE = shellGeo(new THREE.CylinderGeometry(1, 1, 1, 32, 1, true).translate(0, 0.5, 0));

@@ -23,7 +23,7 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const url = `http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?offline&seed=7&frozen`, errors = []; let failed = 0;
 const check = (name, ok, info = '') => { console.log(ok ? 'ok   ' : 'FAIL ', name, typeof info === 'string' ? info : JSON.stringify(info)); if (!ok) failed++; };
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling'] });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function open(query = '', prefs = null) {
