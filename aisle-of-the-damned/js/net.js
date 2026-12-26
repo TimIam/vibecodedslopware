@@ -148,7 +148,7 @@ export function lootBudget(level, secs, pvp) {
     items: Math.min(RULES.maxDropsPerClaim, Math.floor(s / 5 * (1 + (pvp ? RULES.pvpDropBonus : 0)))),
     epics: 1 + Math.floor(s / 300),
     gold: Math.floor(level * s / 2),
-    xp: Math.floor(level * s * 4),
+    xp: Math.floor(s * (level * 4 + 10)),      // as aotd.claim_loot; the 10 is for low levels, where one herb is half a level (world.js GATHER_XP_MULT)
   };
 }
 

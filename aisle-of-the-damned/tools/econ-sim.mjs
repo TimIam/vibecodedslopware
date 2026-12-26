@@ -576,11 +576,11 @@ export function tradeChecks() {
 // Fishing and Cooking (items.js FISHING, DISHES): an hour by the water, at each tier's own level, by someone with 60
 // skill over what the water asks (the best odds there are), who recasts at once and cooks the whole catch on the spot,
 // buying the herbs, oil, flour and salt at fair price. Three yardsticks, each against an hour of same-level kills:
-// XP (5c); gold when everything goes to a vendor, which nothing limits (5d; also against Trade Orders); and the fair
+// XP (5c; since gathering pays four times over, world.js GATHER_XP_MULT, the shore is the quicker way up); gold when everything goes to a vendor, which nothing limits (5d; also against Trade Orders); and the fair
 // value of the goods, what a shop could ask, which the till limits like any other stock (5e; from tier 2: at tier 1
 // everything is worth a few gold and a dish's flat +1 is a third of its price).
 export const FISH_MODEL = { handSecs: 2.5, cookSecs: 2 };       // seeing the bite, reeling in and casting again; clicking a dish and moving on
-export const FISH_CHECK = { xpMin: 0.5, xpMax: 1.0, pawnMin: 0.15, pawnMax: 0.7, tradeMin: 0.5, tradeMax: 4, valueMax: 1.0 };
+export const FISH_CHECK = { xpMin: 2, xpMax: 3.5, pawnMin: 0.15, pawnMax: 0.7, tradeMin: 0.5, tradeMax: 4, valueMax: 1.0 };
 export function fishingHour(tier, { skill = I.gatherSkill(tier) + 60, water = 'river', cook = true, handSecs = FISH_MODEL.handSecs, castSecs = (I.FISHING.waitMin + I.FISHING.waitMax) / 2 + handSecs } = {}) {
   const L = W.TIER_LEVEL(tier), odds = I.fishOdds(tier, water, skill), sum = Object.values(odds).reduce((a, b) => a + b, 0);
   const have = Object.fromEntries(Object.entries(odds).map(([c, w]) => [I.fishOf(tier, c), w / sum]));     // per cast
@@ -624,7 +624,7 @@ export function fishingChecks() {
   });
   const C = FISH_CHECK, show = f => rows.map(r => `L${r.L} ${f(r)}`).join(', '), x = n => n.toFixed(2);
   return [
-    { id: '5c fishing and cooking level you, slower than fighting', ok: rows.every(r => r.both.xp / r.kill.xp >= C.xpMin && r.both.xp / r.kill.xp <= C.xpMax),
+    { id: '5c fishing and cooking level you, faster than fighting', ok: rows.every(r => r.both.xp / r.kill.xp >= C.xpMin && r.both.xp / r.kill.xp <= C.xpMax),
       text: `an hour of fishing and cooking the catch (${Math.round(rows[0].both.casts)} casts, ${Math.round(rows[0].both.dishes)} dishes) gives this share of an hour of same-level kills' XP: ${show(r => x(r.both.xp / r.kill.xp))} (${C.xpMin}-${C.xpMax}); fishing alone ${show(r => x(r.raw.xp / r.kill.xp))}; Trade Orders ${show(r => x(r.tradeXp / r.kill.xp))}` },
     { id: '5d ... and pay less gold from vendors', ok: rows.every(r => r.pawned / r.kill.pawned >= C.pawnMin && r.pawned / r.kill.pawned <= C.pawnMax && r.pawned / r.tradeGold >= C.tradeMin && r.pawned / r.tradeGold <= C.tradeMax),
       text: `everything sold to a vendor: ${show(r => `${g(r.pawned)} gold against ${g(r.kill.pawned)} from kills (${x(r.pawned / r.kill.pawned)}) and ${g(r.tradeGold)} from Trade Orders`)} (${C.pawnMin}-${C.pawnMax} of kills, ${C.tradeMin}-${C.tradeMax}x Trade Orders)` },

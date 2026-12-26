@@ -1200,14 +1200,18 @@ export function levelMod(level, playerLevel) {
 //   gather    a herb, ore or wood node, at its tier's level (TIER_LEVEL); skin a corpse; pick a mushroom;
 //   identify  a mushroom, at its tier's level
 // PvP kills pay xpForKill at the victim's level as a champion (game.js pvpXp), once per victim per PVP_XP_SECS.
-//   fish      a catch, at the water's tier (a cast takes about as long as a Trade Order, so it pays about the same);
+//   fish      a catch, at the water's tier;
 //   cook      a dish, at its tier's level (its ingredients already paid for the gathering)
+// Tim, 2026-12-26: "increase the gathering experience by like 4x": the kinds in GATHER_WORK pay GATHER_XP_MULT times
+// that, to the point; crafting and cooking do not. A farm harvest is 'gather'. The most XP the server takes in one claim
+// is net.js lootBudget and aotd.claim_loot (keep the two alike, and above what a busy gatherer earns: gather-xp.test.mjs).
 export const XP_FROM = { craft: 0.25, gather: 0.5, skin: 0.3, pick: 0.25, identify: 0.35, fish: 0.2, cook: 0.12 };
+export const GATHER_XP_MULT = 4, GATHER_WORK = ['gather', 'skin', 'pick', 'identify', 'fish'];
 export const TIER_LEVEL = t => [3, 8, 13, 18, 23][Math.max(1, Math.min(5, t || 1)) - 1];
 export const PVP_XP_SECS = 600;
 export function xpForWork(kind, level, playerLevel) {
   if (playerLevel >= MAX_LEVEL || !XP_FROM[kind]) return 0;
-  return Math.max(1, Math.round(killBase(level) * XP_FROM[kind] * levelMod(level, playerLevel) * XP_MULT));
+  return Math.max(1, Math.round(killBase(level) * XP_FROM[kind] * levelMod(level, playerLevel) * XP_MULT)) * (GATHER_WORK.includes(kind) ? GATHER_XP_MULT : 1);
 }
 export function xpForKill(monsterLevel, playerLevel, opts = {}) {
   const { rank = 'normal', groupSize = 1, dungeon = false } = opts;

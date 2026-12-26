@@ -1914,7 +1914,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     addToBag(it);
     G.nodeCd[G.zoneId + n.id] = G.time + 60;
     storyEvt({ type: 'gather', id: it.id, qty: 1 });
-    workXp('pick', W.TIER_LEVEL(n.tier));
+    workXp('pick', W.TIER_LEVEL(Math.min(n.tier, I.tierOf(G.char.level) + 1)));      // the tier the server gives you (pick_mushroom), or one from a far zone would be worth a whole level to a beginner
     const server = Net.hasServerCharacter() ? Net.pickMushroom(n.tier, it) : null;
     say(`Picked an Unidentified Mushroom.${Craft.knows(G.char.prof, 'mycology') ? '' : ' Only a mycologist can tell what it is.'}`, 'loot');
     return { ok: true, mats: [it], item: it, server };
