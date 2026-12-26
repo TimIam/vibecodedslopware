@@ -6,7 +6,7 @@
 // It listens on this computer only, and refuses requests that come from other web sites.
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 
-const VERSION = '2.2.1', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
+const VERSION = '2.3.0', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.task': 'application/octet-stream' };
 const PUBLIC = /^(index\.html|overlay\.html|studio\.(js|css)|(core|models|art|vendor)\/[\w./-]+)$/;
 const ACTIONS = new Set(['happy', 'angry', 'shocked', 'sad', 'smug', 'none', 'helmet', 'afk', 'shades', 'recenter', 'next',

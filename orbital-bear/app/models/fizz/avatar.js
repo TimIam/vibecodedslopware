@@ -94,7 +94,7 @@ export async function create(canvas) {
       const b = e.s < 0 ? p.blinkL : p.blinkR, scowl = Math.max(0, -p.brow), lift = Math.max(0, p.brow);
       e.eye.rotation.set(clamp(p.gazeY, -1, 1) * .35, clamp(p.gazeX, -1, 1) * .45 - e.s * .16, 0);
       e.up.rotation.set(-.86 - .3 * lift + 1.49 * b + .45 * scowl * (1 - b), 0, e.s * (.42 * scowl - .16 * p.frown) * (1 - b * .7)); e.low.rotation.x = .62 - .42 * b - .34 * p.smile * (1 - b);
-      const by = .295 + .05 * lift - .055 * scowl - .012 * b, bx = e.s * (.235 - .03 * scowl); e.brow.position.set(bx, by, front(bx, by) + .012); e.brow.rotation.set(-.5, e.s * .4, e.s * (.10 + .42 * scowl - .38 * p.frown - .1 * mood));
+      const by = .295 + .05 * lift - .055 * scowl - .012 * b, bx = e.s * (.235 - .03 * scowl); e.brow.visible = !p.hat; e.brow.position.set(bx, by, front(bx, by) + .012); e.brow.rotation.set(-.5, e.s * .4, e.s * (.10 + .42 * scowl - .38 * p.frown - .1 * mood));
     }
     fins.forEach((o, i) => { const e = p.ears[i], droop = .42 * p.frown - .18 * lift(p) - .1 * p.smile, tuck = glass; o.g.rotation.set(0, o.s * (.35 + 1.15 * tuck), o.s * (e.y * 9 - droop) - e.x * 7); o.g.scale.setScalar(1 - .22 * tuck); o.leaves.forEach((l, j) => { l.f.rotation.z = o.s * (l.a * (1 + .25 * lift(p) - .3 * p.frown) + .05 * Math.sin(p.t * 1.9 + j)); }); });
     hatted += ((p.hat || p.santa ? 1 : 0) - hatted) * k(14); tuft.visible = hatted < .97; tuft.scale.set(1, Math.max(.01, 1 - hatted), 1); tuft.rotation.set(-p.ears[0].y * 9, 0, p.ears[0].x * 11);
