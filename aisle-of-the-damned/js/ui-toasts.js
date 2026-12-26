@@ -10,6 +10,7 @@
 // at a time, each for a few seconds. Nothing here takes input except a click to dismiss the level card.
 // Automated runs keep the old centre banner for a level-up and get no toasts (see ui-events.js `automated`).
 import * as W from './world.js';
+import { LEGENDARIES } from './story.js';
 import * as Keys from './ui-keys.js';
 import { glyph, abilityIcon, legendaryIcon } from './ui-icons.js';
 import { short } from './ui-format.js';
@@ -56,7 +57,10 @@ export const count = () => live.length;
 
 // what the log says -> a toast. Each rule: [pattern, (match) => toast | null]
 const itemRarity = name => { for (const it of G.char.bag.slots) if (it && it.name === name) return it.rarity; return null; };
+const LEGENDARY = new Set(Object.values(LEGENDARIES).map(l => l.name));
+export const toastFor = msg => { for (const [re, make] of RULES) { const m = re.exec(msg); if (m) return make(m); } return null; };
 const RULES = [
+  [/^You lie down for a bit\./, () => ({ kind: 'info', title: 'Rested', text: 'The bed is lumpy, but it is yours.', sub: 'You are back to full health', icon: glyph('heart', 'forest') })],
   [/^Quest accepted: (.+?) - /, m => ({ kind: 'quest', title: 'Quest accepted', text: m[1], icon: glyph('scroll', 'amber') })],
   [/^Quest complete: (.+?)\. (.*?)\.?$/, m => ({ kind: 'questdone', title: 'Quest complete', text: m[1], sub: m[2].replace(/\+(\d+)g/, (x, n) => `+${short(+n)} gold`), icon: glyph('scroll', 'buff'), ttl: 5600 })],
   [/^Accepted: (.+?) \((.+)\)\.$/, m => ({ kind: 'quest', title: 'Legendary chain', text: m[1], sub: m[2], icon: legendaryIcon(m[2]) || glyph('gem', 'rust', 'blue'), cls: 'r-legendary' })],
@@ -66,7 +70,7 @@ const RULES = [
   [/^Crafted (.+?): quality (\d+) - MASTERWORK/, m => ({ kind: 'loot', title: 'Masterwork', text: m[1], sub: `Quality ${m[2]}`, icon: glyph('anvil', 'buff'), cls: 'r-masterwork', ttl: 5600 })],
   [/^Hired (.+?)\. /, m => ({ kind: 'info', title: 'Staff hired', text: m[1], sub: 'Your till is covered while you delve', icon: glyph('person', 'navy') })],
   [/^Reward: (.+)\.$/, m => ({ kind: 'loot', title: 'Reward', text: m[1], icon: legendaryIcon(m[1]) || glyph('chalice', 'buff'), cls: 'r-' + (itemRarity(m[1]) || 'common') })],
-  [/^(.+?) is yours\. /, m => ({ kind: 'loot', title: 'Legendary', text: m[1], icon: legendaryIcon(m[1]) || glyph('gem', 'rust', 'blue'), cls: 'r-legendary', ttl: 6500 })],
+  [/^(.+?) is yours\. /, m => (LEGENDARY.has(m[1]) ? { kind: 'loot', title: 'Legendary', text: m[1], icon: legendaryIcon(m[1]) || glyph('gem', 'rust', 'blue'), cls: 'r-legendary', ttl: 6500 } : null)],
   [/^(.+?) joined your group\.$/, m => ({ kind: 'info', title: 'Group', text: `${m[1]} joined`, icon: glyph('person', 'forest') })],
   [/^Picked up (.+?)(?: x\d+)?\.$/, m => { const r = itemRarity(m[1]); return RARE.has(r) ? { kind: 'loot', title: `${r[0].toUpperCase() + r.slice(1)} loot`, text: m[1], icon: legendaryIcon(m[1]) || glyph('crate', 'crate'), cls: 'r-' + r } : null; }],
 ];
@@ -95,7 +99,7 @@ export function watch(ql) {
   for (; i < log.length; i++) {
     const l = log[i];
     if (l.kind === 'warn' && /full|Not enough|can't|cannot|in combat/i.test(l.msg)) emit('error', { text: l.msg });
-    for (const [re, make] of RULES) { const m = re.exec(l.msg); if (m) { const t = make(m); if (t) toast(t); break; } }
+    const t = toastFor(l.msg); if (t) toast(t);
   }
 }
 
