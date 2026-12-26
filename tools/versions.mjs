@@ -25,7 +25,7 @@ const gitBuf = (...args) => execFileSync("git", args, { cwd: root, maxBuffer: 1 
 // Claude Code sessions that built each game (session id prefixes). Sessions from
 // Claude Code on the web leave no local transcript, so those games have none.
 const SESSIONS = {
-  "kerch-bridge": ["bc95ab15"],
+  "a-kerch-too-far": ["6436cc7a"], "kerch-bridge": ["bc95ab15"],
   "legacy-of-galileo": ["befe29a1"], "wrath-of-the-turtle": ["8cfc5d45"], banhammer: ["ec7b8d72"],
   "hook-line-stranded": ["3d29e43a"],
   "snowbodys-safe": ["c3378b5e"], "flight-risk": ["29d85701"], dreidel: ["1dc9a723"],

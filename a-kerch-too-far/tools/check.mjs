@@ -1,0 +1,48 @@
+// node a-kerch-too-far/tools/check.mjs            physics against known answers, and the rules
+// node a-kerch-too-far/tools/check.mjs --bots 12 [--op babies]  the bot plays every operation N times (run one per process to save time)
+import { World, Bridge, DT, airBlast, waterShock, SEABED, LINES, V } from "../js/sim.js";
+import { ARSENAL, OPS } from "../js/arsenal.js";
+let bad = 0; const ok = (n, c, x = "") => { console.log(`${c ? "ok  " : "FAIL"} ${n} ${x}`); if (!c) bad++; };
+const run = (w, s, fn) => { for (let i = 0; i < s / DT; i++) { w.tick(DT); if (fn && fn() === false) break; } };
+const calm = (o) => new World({ level: 0, sea: 0, wind: 0, ...o });
+const bots = process.argv.indexOf("--bots");
+if (bots < 0) {
+  for (const k of ["seababy", "magura"]) { const w = calm(), v = w.launch(k); run(w, 45); ok(`${k} top speed`, Math.abs(v.speed / v.a.vmax - 1) < 0.12, `${(v.speed * 1.944).toFixed(1)} kn, rides ${v.p[1].toFixed(2)} m`); }
+  { const w = calm(), v = w.launch("seababy"); v.v = [0, 0, 0]; run(w, 20, () => { v.c.thr = 0; }); const draft = v.a.mass / (1025 * 6 * 2 * 0.72), got = -(v.p[1] - v.a.H * 0.45); ok("boat floats at its Archimedes draught", Math.abs(got - draft) < 0.1, `${got.toFixed(2)} vs ${draft.toFixed(2)} m`); }
+  { const w = calm({ sea: 3, wind: 12 }), v = w.launch("seababy"); let hi = 0; run(w, 50, () => { hi = Math.max(hi, v.p[1]); }); ok("boat survives rough water", v.alive && hi < 6, `highest ${hi.toFixed(1)} m, ${(v.speed * 1.944).toFixed(0)} kn, slams ${w.events.filter((e) => e.type === "slam").length}`); }
+  { const w = calm(), v = w.launch("seababy"); run(w, 20); v.c.x = 1; const h0 = Math.atan2(v.v[0], -v.v[2]); run(w, 4); const h1 = Math.atan2(v.v[0], -v.v[2]); ok("right rudder turns right", h1 - h0 > 0.4 && v.v[0] > 0, `${((h1 - h0) * 57.3 / 4).toFixed(0)} deg/s`); }
+  for (const k of ["storm", "neptune", "flamingo", "liutyi"]) { const w = calm(), v = w.launch(k); run(w, 25); ok(`${k} holds height and speed`, v.alive && Math.abs(v.p[1] - v.a.h0) < 4 && Math.abs(v.speed / v.a.vmax - 1) < 0.08, `${v.p[1].toFixed(1)} m, ${(v.speed * 3.6).toFixed(0)} km/h, alpha ${(v.alpha * 57.3).toFixed(1)}`);
+    v.c.x = 1; const h = Math.atan2(v.v[0], -v.v[2]); run(w, 3); ok(`${k} banks right to turn right`, Math.atan2(v.v[0], -v.v[2]) > h + 0.03 && v.alive, `${((Math.atan2(v.v[0], -v.v[2]) - h) * 57.3 / 3).toFixed(1)} deg/s`); }
+  { const w = calm(); w.bridge.parts.length = 0; const p = [0, 500, 1000]; w.bombs.push({ p: [...p], v: [0, 0, 0], W: 1, m: 1e9, cda: 0.01 }); let t = 0; run(w, 20, () => { if (!w.bombs.length) return false; t += DT; }); ok("free fall from 500 m", Math.abs(t - Math.sqrt(1000 / 9.81)) < 0.05, `${t.toFixed(2)} s`); }
+  { const w = calm(), v = w.launch("atacms", { x: 0 }); let top = 0; run(w, 60, () => { top = Math.max(top, v.speed); return v.alive; }); ok("ATACMS lands on its aim point", Math.hypot(v.p[0], v.p[2]) < 12, `${v.p.map((n) => n.toFixed(1))} after ${v.t.toFixed(0)} s, impact Mach ${(v.speed / 340).toFixed(1)}, ${v.end}`); }
+  { const w = calm(), v = w.launch("fpv"); run(w, 5); const y = v.p[1]; ok("quad hovers", Math.abs(y - v.a.h0) < 1.5); v.c.y = 1; run(w, 12); ok("quad top speed", Math.abs(v.speed / v.a.vmax - 1) < 0.15 && v.v[2] < 0, `${(v.speed * 3.6).toFixed(0)} km/h`); }
+  { const w = calm(), v = w.launch("sub"); v.depth = 9; run(w, 60); ok("sub holds depth", Math.abs(v.p[1] + 9) < 0.6, `${v.p[1].toFixed(1)} m, ${(v.speed * 1.944).toFixed(1)} kn`); }
+  for (const [k, clear] of [["magura", false], ["seababy", null]]) { const w = calm(), v = w.launch(k, { x: 40 }); run(w, 150, () => { v.c.thr = 1; return v.alive && v.foul < 1; }); const n = w.events.filter((e) => e.type === "boom").length; console.log(`     ${k} charging the nets: stopped at z=${v.p[2].toFixed(0)}, ${n} sections torn, propeller ${v.foul >= 1 ? "fouled" : "free"}, ${v.end || "afloat"}`); if (clear === false) ok("the outer boom stops a Magura", v.p[2] > LINES.outer - 40); else ok("a Sea Baby at full speed tears the outer boom, but the inner net holds", n > 0 && v.p[2] > LINES.inner - 40); }
+  { const w = calm(), v = w.launch("sub", { x: 40 }); v.depth = 10.3; run(w, 400, () => v.alive); ok("sub passes under the nets", v.p[2] < LINES.inner - 20, `reached z=${v.p[2].toFixed(0)}`); const w2 = calm(), u = w2.launch("sub", { x: 40 }); u.depth = 4; run(w2, 200, () => u.foul < 1); ok("shallow sub is caught", u.foul >= 1 && u.p[2] > LINES.outer - 40); }
+  { const w = calm(); w.explode([40, 0, LINES.outer], 320); ok("a Magura opens a gap", w.booms[1].gaps()[0]?.w >= 16, JSON.stringify(w.booms[1].gaps())); }
+  ok("blast falls with distance", airBlast(100, 10) > airBlast(100, 20) && waterShock(100, 5) > waterShock(100, 10));
+  ok("blast scales with the cube root of charge", Math.abs(airBlast(800, 20) - airBlast(100, 10)) < 1e-9);
+  { const w = calm(), b = w.bridge, p = b.parts.find((q) => q.kind === "span" && q.line === "rail"); p.dmg = 1; b.fail(p); b.check(); run(w, 25); ok("a cut span falls, breaks in two and settles", b.cut.rail && !b.cut.road && p.n[1].p[1] < 0 && p.n[1].p[1] >= SEABED && !b.live, `middle at ${p.n[1].p[1].toFixed(1)} m`); const L = V.len(V.sub(p.n[1].p, p.n[0].p)); ok("halves keep their length", Math.abs(L - p.halves[0].L) < 0.6); }
+  { const w = calm(), b = w.bridge; b.fail(b.roadArch.ribs[5]); b.check(); run(w, 40); ok("a cut rib drops the arch", b.cut.road && b.roadArch.nodes.slice(1, -1).every((n) => n.p[1] < 6), Math.max(...b.roadArch.nodes.slice(1, -1).map((n) => n.p[1])).toFixed(1)); }
+  { const t0 = performance.now(), w = new World({ level: 3, sea: 2 }); for (let i = 0; i < 6; i++) w.launch("seababy", { x: i * 20 - 50, ai: true, target: w.bridge.parts[0] }); run(w, 60); ok("fast enough", performance.now() - t0 < 6000, `60 s of battle in ${(performance.now() - t0).toFixed(0)} ms`); }
+  { const a = new World({ level: 2, seed: 5 }), b = new World({ level: 2, seed: 5 }); for (const w of [a, b]) { const v = w.launch("seababy", { ai: true, target: w.bridge.parts[1] }); run(w, 80); w.sig = JSON.stringify([v.p, w.shells.length]); } ok("same seed, same battle", a.sig === b.sig); }
+}
+export function playOp(op, seed) { // a plain plan: decoys, breach the nets, then everything at one place
+  const w = new World({ ...op, seed }), st = { ...op.stock }, P = w.bridge.parts, log = {}; const lineCut = () => +w.bridge.cut.road + +w.bridge.cut.rail;
+  const pick = (kinds) => P.filter((p) => kinds.includes(p.kind) && !w.bridge.cut[p.line] && !p.down && Math.abs(p.x) < 420).sort((a, b) => b.dmg - a.dmg || (a.line === "road" ? -1 : 1) || Math.abs(a.x) - Math.abs(b.x))[0];
+  const send = (list) => { for (const o of list) if (st[o.k] > 0) { st[o.k]--; const v = w.launch(o.k, { ai: true, ...o }); Object.assign(v, o.set || {}); v.keep = 1; v.kk = o.k; } run(w, 420, () => w.vehicles.some((v) => v.alive)); for (const v of w.vehicles) (log[v.kk] ??= []).push(v.end + (v.report?.[0] ? ` ${v.report[0].d.toFixed(2)}` : "")); w.vehicles = []; };
+  const posts = () => [...w.sams, ...w.jam, ...w.guns.filter((g) => !g.boat && g.kind === "aa"), ...w.guns.filter((g) => !g.boat && g.p[1] > 10)].filter((g) => g.hp > 0 && Math.abs(g.p[0]) < 700);
+  for (let n = 0; n < 30 && lineCut() < op.goal && Object.values(st).some((c) => c > 0); n++) {
+    if (st.fpv) { send(posts().slice(0, 4).map((t, i) => ({ k: "fpv", x: t.p[0] + i * 9, target: t, delay: i }))); if (posts().length && st.fpv) continue; }
+    const pier = pick(["pier", "archpier"].slice(0, 1)), span = pick(["span"]);
+    if (st.liutyi || st.storm || st.neptune || st.flamingo || st.atacms) { const L = []; const m = (k, c, d) => { for (let i = 0; i < c; i++) L.push({ k, x: span.x + (i - 1) * 90, target: span, delay: d + i * 1.5 }); };
+      m("liutyi", 4, 0); m("storm", 2, 48); m("neptune", 2, 50); m("flamingo", 2, 46); m("atacms", 2, 62); send(L); continue; }
+    if (st.sub) { send([0, 1, 2].map((i) => ({ k: "sub", x: pier.x + (i - 1) * 14, target: pier, delay: i * 12 }))); continue; }
+    if (st.magura || st.seababy) { const L = [], lane = pier.x + (Math.abs((pier.x + 900 - 20) % 200) < 60 ? 50 : 0); let d = 0; for (const b of [w.booms[1], w.booms[0]]) if (!b.gaps().some((g) => g.w >= 24 && Math.abs(g.x - pier.x) < 300) && st.magura) L.push({ k: "magura", x: lane, target: pier, delay: (d += 7) - 7, set: { job: "breach", line: b.z, lane } });
+      for (let i = 0; i < 2; i++) L.push({ k: "seababy", x: lane + i * 12, target: pier, delay: d + 8 + i * 6 }); if (!st.seababy) L.push({ k: "magura", x: lane, target: pier, delay: d + 8 }); send(L); continue; }
+    if (st.vampire) { send([{ k: "vampire", x: span.x, target: span }]); continue; } if (st.fpv) { send([{ k: "fpv", x: span.x, target: span }]); continue; }
+  }
+  return { win: lineCut() >= op.goal, cut: w.bridge.cut, left: st, t: w.t, log };
+}
+if (bots >= 0) { const N = +process.argv[bots + 1] || 8; for (const op of OPS.filter((o) => o.stock && (!process.argv.includes("--op") || o.id === process.argv[process.argv.indexOf("--op") + 1]))) { const r = []; for (let s = 1; s <= N; s++) r.push(playOp(op, s)); console.log(`\n${op.name}: ${r.filter((x) => x.win).length}/${N} won; stock left on wins ${r.filter((x) => x.win).map((x) => Object.values(x.left).reduce((a, b) => a + b, 0))}`); const all = {}; for (const x of r) for (const [k, l] of Object.entries(x.log)) for (const e of l) { const n = e.replace(/ [\d.]+$/, ""); (all[k] ??= {})[n] = (all[k][n] || 0) + 1; } for (const k in all) console.log("  ", k, JSON.stringify(all[k])); if (process.argv.includes("-v")) console.log(r[0].log); } }
+if (bad) { console.log(`${bad} failed`); process.exitCode = 1; }
