@@ -302,16 +302,23 @@ something items.js could have made, then clamps quantity per window since the la
 
 - at most `secs / 5` drops, x1.3 on PvP servers (`PVP.dropMult`), 12 per call; one epic-or-legendary
   plus one per 5 minutes of window;
-- gear: the gear check above, item level <= character level + 3, never masterwork, a sane name;
+- gear: the gear check above, any level a monster can drop (wearing it takes the level), never masterwork, a sane name;
 - materials: gathered ones (herbalism, mining, skinning, lumberjacking, farming; wood on Herbalism too until config
   `wood_grace_until`, a week after the farming migration, for tabs still open) need that profession at items.js
-  `gatherSkill(tier)` and roll its skill-up; salvage reagents, supplier materials, crafted things, mushrooms and
-  fish never drop (fish come from `catch_fish`), nor milk, wool or compost (`farm_collect`); tier
-  at most one above the character's level band; at most 4 per drop (goods 10);
+  `gatherSkill(tier)`, less 15 (the client rolls its own skill-ups between two syncs), and roll its skill-up; hides need no
+  Skinning (cows and sheep drop them); salvage reagents, supplier materials, crafted things, mushrooms and
+  fish never drop (fish come from `catch_fish`), nor milk, wool or compost (`farm_collect`); at most
+  20 per drop, a full stack;
 - gold `<= level x secs / 2`, xp `<= secs x (level x 4 + 10)` (`net.js` `lootBudget` is the same sum). XP over that is not lost: the
   client sends the rest with its next claim.
 
-Refused drops come back with a reason. A cheater can farm the caps; an honest player never meets them.
+Refused drops come back with a reason. A cheater can farm the caps; an honest player never meets them:
+`tools/claims.test.mjs` rolls what the game can drop at every level and nothing may be refused.
+
+**The client never takes a pickup away.** What you picked up stays in the bag and in the claim queue (`js/game.js`, "NOTHING LEAVES
+THIS QUEUE") until the server has it, whatever the answer was: a refusal is asked for again (20 s, 40 s ... 10 min), an error or a late
+heartbeat at the next claim, and a claim that got no answer is first looked for in the server's bag, so it never comes twice. The queue is
+saved with the character, so a reload goes on with it.
 
 ### Quests
 
@@ -514,5 +521,5 @@ Item numbers come from items.js through the generator, and the level curve from 
 drift without the check failing (stack sizes, skill-ups, reward names, the legendary budget and the XP
 table are all seeded config the check compares). The backend-only numbers live in the SQL and in `RULES` in net.js and are compared by the
 check: capacity 128, stale seat 2 min, bag 25 (27 with the Bag of Holding On) / protected 6 / bank 80, PvP 60 s / 15 min / 30 s / 60
-units, NPC 45 s / 12 h / 2x, 12 drops per claim, gear up to character level + 3, fixture kinds and
+units, NPC 45 s / 12 h / 2x, 12 drops per claim, 20 per drop, gather slack 15, fixture kinds and
 staff wages.
