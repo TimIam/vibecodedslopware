@@ -1746,9 +1746,16 @@ function renderFixture() {
     }
     grid.appendChild(d);
   });
-  const rm = el('button', '', `Sell fixture back (${Math.floor(def.cost / 2)}g)`);
-  rm.onclick = async () => { rm.disabled = true; if (await G.removeFixture(f.id)) closePanels(['fixture']); renderPanels(true); };
+  const only = G.canSellFixture(f.id).last, rm = el('button', '', only ? 'Your only register: cannot be sold' : `Sell fixture back (${Math.floor(def.cost / 2)}g)`);
+  rm.disabled = !!only; if (only) rm.title = 'Customers cannot pay without a register. Place another one first.';
+  rm.onclick = () => askSellFixture(f.id);
   box.appendChild(rm);
+}
+// Every sale of a fixture asks first, whichever way it was started (the button, a right-click on it).
+function askSellFixture(id) {
+  const may = G.canSellFixture(id); if (!may.ok) { G.say(may.reason, 'warn'); return; }
+  const def = D.FIXTURES[may.fixture.type], n = may.fixture.slots.filter(s => s.item).length;
+  confirmBox(`Sell the ${def.name}?`, `You get ${may.refund}g back. A new one costs ${def.cost}g.${n ? ` What is on it goes to your bag.` : ''}`, async () => { if (await G.removeFixture(id) && selFix === id) closePanels(['fixture']); renderPanels(true); }, `Sell for ${may.refund}g`);
 }
 // A mycologist reading the shelf: what an unidentified mushroom really is (nothing for anyone else).
 function mycoTag(it) {
@@ -2114,7 +2121,7 @@ async function press(ev) {
     return;
   }
   if (ev.button === 2) {
-    if (G.mode === 'shop' && p) { const [cx, cz] = worldToShop(p.x, p.z); const f = fixtureAtCell(G.shop, cx, cz); if (f) { await G.removeFixture(f.id); renderPanels(true); return; } }
+    if (G.mode === 'shop' && p) { const [cx, cz] = worldToShop(p.x, p.z); const f = fixtureAtCell(G.shop, cx, cz); if (f) { askSellFixture(f.id); return; } }
     const e = pickEntity(ev.clientX, ev.clientY); if (e) { G.attack(e); return; }
     return;
   }

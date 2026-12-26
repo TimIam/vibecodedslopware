@@ -1083,9 +1083,18 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (r.ok) { G.char.gold -= def.cost; say(`Placed a ${def.name} (-${def.cost}g).`); }
     return r;
   };
+  // May this fixture be sold back? Never the only register: customers could not pay any more.
+  G.canSellFixture = id => {
+    const fx = G.shop.fixtures.find(f => f.id === id);
+    if (!fx) return { ok: false, reason: 'no such fixture in your store' };
+    if (fx.type === 'fix_checkout' && Shop.checkouts(G.shop).length < 2) return { ok: false, last: true, reason: 'This is your only register, and customers cannot pay without one. Place another before you sell it.' };
+    if (Net.isOnline() && fx.slots.some(s => s.item)) return { ok: false, reason: 'Take the items off it first.' };
+    return { ok: true, fixture: fx, refund: Math.floor(D.FIXTURES[fx.type].cost / 2) };
+  };
   G.removeFixture = id => {
     const fx = G.shop.fixtures.find(f => f.id === id);
     if (!fx) return false;
+    const may = G.canSellFixture(id); if (!may.ok) { say(may.reason, 'warn'); return false; }
     if (Net.isOnline()) return shopMutation(Net.removeFixture(fx.netId)).then(r => r.ok);
     const items = Shop.removeFixture(G.shop, id) || [];
     items.forEach(addToBag);
