@@ -162,7 +162,7 @@ which class the stats are tailored for (`craft(recipe, crafter, rng, { forClass 
 
 | Secondary | Gives | Notes |
 |---|---|---|
-| herbalism | herbs (Cellar Thyme → Frostmint), 35% chance of wood (Crate Pine → Lanternwood) | wood feeds luthier, weaponsmith, shields |
+| herbalism | herbs (Cellar Thyme → Frostmint), 35% chance of wood (Cratewood → Lanternwood) | wood feeds luthier, weaponsmith, shields |
 | mining | ore (Tin Scrap → Frostsilver Ore), 12–20% gem (Cloudy Quartz → Frost Sapphire) | gems feed jeweler, staves, wands |
 | skinning | hides (Scrappy → Frostfur), 30% Sinew String | sinew strings instruments and bows |
 | fishing | fish from any water, and junk | fish feed cooking and the fridge; see below |

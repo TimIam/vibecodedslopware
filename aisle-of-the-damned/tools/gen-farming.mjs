@@ -29,7 +29,7 @@ const update = cols => cols.slice(1).map(c => `${c} = excluded.${c}`).join(', ')
 // The rows as the database holds them (tools/backend-farming.mjs compares them with PGlite's).
 export function farmingRows() {
   const defs = Object.values(I.MATERIALS).filter(m => isFarming(m) || m.source === 'lumberjacking')
-    .map(m => [m.id, m.name, 'material', m.fair, m.tier, m.source, m.use, null, null, null, null, I.STACK_MAX.mat]);
+    .map(m => [m.id, m.was || m.name, 'material', m.fair, m.tier, m.source, m.use, null, null, null, null, I.STACK_MAX.mat]);
   for (const d of Object.values(I.DISHES).filter(isFarming)) defs.push([d.id, d.name, 'consumable', d.fair, d.tier, 'craft', 'dish', d.effect, d.stat || null, d.base, d.per, I.STACK_MAX.consumable]);
   const recipes = I.RECIPES.filter(isFarmingRecipe).map(r => [r.id, r.profession, r.name, r.level, r.reqSkill, r.output.kind, null, r.output.id,
     JSON.stringify(r.mats), r.yields || 1, r.mats.reduce((s, m) => s + I.MATERIALS[m.id].fair * m.qty, 0)]);

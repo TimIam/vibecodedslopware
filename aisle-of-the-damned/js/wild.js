@@ -13,9 +13,12 @@ import { MATERIALS, PROFESSIONS, gatherSkill } from './items.js';
 
 export const CHOP = { secs: 2.5, hits: [0.45, 1.1, 1.75, 2.4], reach: 3.2, near: 0.9, stand: 1.6, slip: 0.35 };      // reach: E works from here; near..stand: how far from the trunk the axe is swung; slip: metres you may be pushed before you lose your place
 
+// The species of the lumber trees, as js/tree-models.js builds them: a wood tier each
+export const LUMBER = { crate_pine: 'Scots Pine', mossbark: 'Mossy Linden', boneash_wood: 'Ash Tree', ember_oak: 'Red Oak', lanternwood: 'Golden Birch' };
+
 export function wildName(kind, mat) {
+  if (kind === 'tree') return LUMBER[mat] || 'Tree';
   const name = MATERIALS[mat]?.name || mat;
-  if (kind === 'tree') return name.replace(/ Wood$/, '') + (/pine|oak/i.test(name) ? '' : ' Tree');
   return kind === 'crop' ? 'Wild ' + name : `Wild ${name.split(' ').at(-1)} Tree`;
 }
 
@@ -34,7 +37,7 @@ const profName = id => PROFESSIONS[id]?.name || id;
 /** prof: the character's professions { known: [...], secondary: { id: skill } } */
 export function nodeLabel(n, prof) {
   if (n.kind === 'mushroom') return `${n.name} (anyone can pick)`;
-  const name = n.plain ? `${n.name}: ${MATERIALS[n.mat].name}` : n.name;      // an ordinary tree says what wood it gives
+  const name = n.kind === 'tree' ? `${n.name}: ${MATERIALS[n.mat].name}` : n.name;      // a tree says what it is, and what wood it gives
   if (prof && !prof.known.includes(n.prof)) return `${name} (learn ${profName(n.prof)} to ${(DEED[n.kind] || DEED.ore)[1]})`;
   return `${name} (${n.prof}${gatherSkill(n.tier) ? ' ' + gatherSkill(n.tier) : ''})`;
 }

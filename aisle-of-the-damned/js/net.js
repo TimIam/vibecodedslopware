@@ -1624,7 +1624,7 @@ export function questRows(S, W) {
     repeat: 'once', min_secs: 60 * Math.max(1, (l.steps || []).length) });
   for (const q of W.QUESTS) {
     const repeat = q.daily ? 'daily' : q.repeatable ? 'repeatable' : 'once';
-    rows.push({ id: q.id, title: q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
+    rows.push({ id: q.id, title: q.was || q.title, line_kind: repeat === 'once' ? 'leveling' : repeat, min_level: Math.max(1, Math.min(RULES.maxLevel, q.minLevel || q.level || 1)),
       race: null, class: null, prereqs: q.prereqs || [], prereqs_any: [], gold: q.rewards.gold || 0,
       xp: 0, xp_pct: q.rewards.xpPct || 0,
       reward_items: [], reward_goods: (q.rewards.goods || []).map(([id, n]) => [id, n]), reward_title: null, repeat, min_secs: q.type === 'visit' || q.type === 'talk' ? 10 : 60 });

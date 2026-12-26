@@ -7,7 +7,7 @@ import * as I from '../js/items.js';
 import { createGame, standingIn } from '../js/game.js';
 import { forestOf, REAL_TREES } from '../js/forest.js';
 import { groundPlan } from '../js/solids.js';
-import { CHOP } from '../js/wild.js';
+import { CHOP, LUMBER, nodeLabel } from '../js/wild.js';
 
 test('each zone: all its real trees and nothing else, each with wood the zone grows', () => {
   for (const z of W.ZONES) {
@@ -31,4 +31,16 @@ test('felling one: skill asked for, four swings, wood and skill, sixty seconds g
   G.interact(n.id); assert.equal(h.chopping?.node, n); run(CHOP.secs + 0.2);
   assert.ok(G.counts()[n.mat] > 0); assert.ok(F.down.has(n)); assert.equal(G.nodeReady(n), false); assert.notEqual(G.nearest()?.node, n.id);
   run(61); assert.ok(G.nodeReady(n));
+});
+
+test('a tree is called what it is, and no wood is named after a species it may not come from', () => {
+  const species = /pine|oak|\bash\b|birch|willow|spruce|linden|acacia|apple/i, prof = { known: ['lumberjacking'], secondary: {} };
+  for (const m of W.GATHER.wood) { assert.equal(m.name, I.MATERIALS[m.id].name); assert.ok(!species.test(m.name), m.name); assert.ok(LUMBER[m.id], m.id); }
+  for (const [model, name] of Object.entries(REAL_TREES)) {
+    assert.equal(/pine|spruce|fir\b/i.test(name), /^tree_pine/.test(model), `${model} is called ${name}`);
+    for (const { id } of W.GATHER.wood) { const said = nodeLabel({ kind: 'tree', plain: true, name, mat: id, prof: 'lumberjacking', tier: 1 }, prof); if (!/^tree_pine/.test(model)) assert.ok(!/pine|spruce/i.test(said), said); }
+  }
+  for (const q of W.QUESTS) if (q.objective.gather) assert.ok(!/Crate Pine|Bone-Ash|Ember Oak/i.test(q.title + q.text), q.id);
+  for (const id of ['q_pine_for_the_pier', 'q_bone_ash_wood', 'q_ember_oak']) assert.ok(W.QUESTS.some(q => q.id === id), id + ' keeps its id: the server knows it');
+  assert.equal(I.nameNow('Ember Oak'), 'Emberwood'); assert.equal(I.nameNow('Mossbark'), 'Mossbark');
 });
