@@ -22,6 +22,7 @@ import { rng, hashStr } from './rng.js';
 import { fbm } from './noise.js';
 import { SOLID } from './solid-data.js';
 import { PLAZA_R, CAPITAL_R, CHUNK } from './scale.js';
+import { levelOver, fall, FIELD_FALL, UPRIGHT } from './stand.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const pickW = (r, list) => { let tot = 0; for (const [, w] of list) tot += w; let k = r() * tot; for (const [n, w] of list) { k -= w; if (k <= 0) return n; } return list[0][0]; };
@@ -117,17 +118,26 @@ function plan(Zn, people) {
   if (city) keep.push(...cityKeep(city));
   keep.push(...cityKeep({ boxes: Zn.boxes || [], blockers: Zn.blockers || [] }));      // buildings and solids: nothing grows in them
   const free = occupancy(keep);
-  // crop fields (farm themes) and parking lots: painted, so they go where nothing else is (as many per m² as before)
-  const rows = [], lots = [], k9 = Math.max(1, ((half - 12) / (REF - 12)) ** 2), k14 = Math.max(1, ((half - 10) / (REF - 10)) ** 2);
-  if (T.rows) for (let i = 0, tries = 0; i < 9 * k9 && tries < 200 * k9; tries++) { const w = 12 + r() * 10, d = 9 + r() * 8, x = (r() * 2 - 1) * (half - 12), z = (r() * 2 - 1) * (half - 12); if (!free(x, z, Math.max(w, d) * 0.42)) continue; rows.push({ x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }); free.add(x, z, 2); i++; }
-  if (T.lot) for (let i = 0; i < 14 * k14; i++) { const l = { x: (r() * 2 - 1) * (half - 10), z: (r() * 2 - 1) * (half - 10), rot: r() < 0.5 ? 0 : Math.PI / 2, n: 4 + Math.floor(r() * 5) }; if (!Zn.water || [-1, 0, 1].every(k => Zn.water.depth(l.x + (l.rot ? 0 : k * l.n * 1.3), l.z + (l.rot ? k * l.n * 1.3 : 0)) < -4)) lots.push(l); }
+  // a tree to fell is not lost among the others, nor in the middle of a crop field
+  for (const n of Zn.nodes) if (n.kind === 'tree' || n.kind === 'fruit') free.add(n.x, n.z, 2.4);
+  // crop fields (farm themes) and parking lots: painted on the ground, so only where the whole of one is level (nobody ploughs
+  // a hillside) and nothing stands in it, whether road, tree, rock or water. Another place is looked for until there are enough
+  const rows = [], lots = [], k9 = Math.max(1, ((half - 12) / (REF - 12)) ** 2), k14 = Math.max(1, ((half - 10) / (REF - 10)) ** 2), painted = occupancy([]);
+  const inside = (f, step, fn) => { const [hw, hd] = f.rot ? [f.d / 2, f.w / 2] : [f.w / 2, f.d / 2], n = Math.ceil(hw * 2 / step), m = Math.ceil(hd * 2 / step); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) if (!fn(f.x + (i / n * 2 - 1) * hw, f.z + (j / m * 2 - 1) * hd)) return false; return true; };
+  const open = (x, z) => free(x, z, 0.3) && painted(x, z, 0.3), lay = f => { if (!open(f.x, f.z) || !inside(f, 40, open) || !inside(f, 1.6, open) || levelOver(Zn.land, f, 0.6, FIELD_FALL) > FIELD_FALL) return false; inside(f, 1.6, (x, z) => { painted.add(x, z, 1.25); return true; }); return true; };
+  if (T.rows) for (let i = 0, tries = 0; i < 9 * k9 && tries < 90 * k9; tries++) { const w = 12 + r() * 10, d = 9 + r() * 8, x = (r() * 2 - 1) * (half - 12), z = (r() * 2 - 1) * (half - 12), f = { x, z, w, d, rot: r() < 0.5 ? 0 : Math.PI / 2, alt: r() < 0.4 ? '#8fb04a' : null }; if (lay(f)) { rows.push(f); i++; } }
+  if (T.lot) for (let i = 0, tries = 0; i < 14 * k14 && tries < 60 * k14; tries++) {
+    const l = { x: (r() * 2 - 1) * (half - 10), z: (r() * 2 - 1) * (half - 10), rot: r() < 0.5 ? 0 : Math.PI / 2, n: 4 + Math.floor(r() * 5) };
+    if (lay({ x: l.x, z: l.z, w: l.n * 2.6, d: 5.2, rot: l.rot })) { lots.push(l); i++; }
+  }
   for (const c of Zn.camps) if (c.fill) for (const m of c.members) free.add(m.x, m.z, 1.6);      // zone.js dress() kept the camps clear, but these came after it
-  for (const n of Zn.nodes) if (n.kind === 'tree' || n.kind === 'fruit') free.add(n.x, n.z, 2.4); else if (n.kind === 'crop') free.add(n.x, n.z, 1.3);      // a tree to fell is not lost among the others
+  for (const n of Zn.nodes) if (n.kind === 'crop') free.add(n.x, n.z, 1.3);
   const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
     ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 }))),
     ...Zn.pois.filter(p => p.spot).map(p => ({ x: p.spot[0], z: p.spot[1], r: 1.6 })), ...people.map(p => ({ x: p.x, z: p.z, r: 1.5 }))]);
   const openView = (x, z) => vital(x - 2, z - 2, 1.2) && vital(x - 4.2, z - 4.2, 1.2) && vital(x - 6.4, z - 6.4, 1.0) && !(Math.hypot(x, z) < PLAZA_R + 9 && x + z > -6);
-  const G = { Zn, T, half, seed, free, vital, openView, rows };
+  const clear = (x, z, rad = 0) => free(x, z, rad) && painted(x, z, rad); clear.add = free.add;      // off the crop fields and parking bays as well
+  const G = { Zn, T, half, seed, free: clear, vital, openView, rows, open: free };
   const trees = [], rocks = [];
   for (const p of people) if (p.x != null) free.add(p.x, p.z, 1.5);
   // the zone's own trees and rocks (rocks are blockers: they must be where zone.js says; a tree that would stand in something
@@ -135,11 +145,11 @@ function plan(Zn, people) {
   (Zn.decor || []).forEach((d, i) => {
     const q = rng(seed * 7 + 3 + i * 7919);
     if (d.type === 'rock') { const name = q.pick(T.rocks), big = SOLID[name].r || (SOLID[name].hw + SOLID[name].hd) / 2; rocks.push({ name, x: d.x, z: d.z, rot: q() * 6.28, s: 1.1 * d.s / big, v: [q(), q(), q()] }); free.add(d.x, d.z, 1.1 * d.s + 0.4); }
-    else { if (!free(d.x, d.z, 0.9) || !openView(d.x, d.z)) return; trees.push({ name: pickW(q, T.trees), x: d.x, z: d.z, rot: q() * 6.28, s: lerp(T.treeS[0], T.treeS[1], (d.s - 0.8) / 0.9), v: [q(), q(), q()] }); free.add(d.x, d.z, 0.9); }
+    else { if (!clear(d.x, d.z, 0.9) || !openView(d.x, d.z)) return; trees.push({ name: pickW(q, T.trees), x: d.x, z: d.z, rot: q() * 6.28, s: lerp(T.treeS[0], T.treeS[1], (d.s - 0.8) / 0.9), v: [q(), q(), q()] }); free.add(d.x, d.z, 0.9); }
   });
   for (let tx = Math.floor(-half / CHUNK); tx * CHUNK < half; tx++) for (let tz = Math.floor(-half / CHUNK); tz * CHUNK < half; tz++) moreTrees(G, { tx, tz, x0: tx * CHUNK, z0: tz * CHUNK }, trees);
   const clutter = dressing(G, trees, rocks);
-  return { rows, lots, trees, rocks, clutter, free, vital, openView };
+  return { rows, lots, trees, rocks, clutter, free: clear, vital, openView };
 }
 
 // more trees inside the field, a tile at a time (kept clear of camps, nodes, roads)
@@ -163,7 +173,7 @@ function moreTrees({ T, half, seed, free, openView }, t, trees) {
   }
 }
 
-function dressing({ Zn, T, half, seed, free, vital, openView, rows }, trees, rocks) {
+function dressing({ Zn, T, half, seed, free: clear, open, vital, openView, rows }, trees, rocks) {
   const out = [], groups = [], wet = Zn.water, H = half - 14;
   const dry = (x, z, m) => (!wet || wet.depth(x, z) < -m) && Zn.ponds.every(p => Math.hypot(p.x - x, p.z - z) > p.r * 1.3 + m) && Zn.bays.every(b => Math.hypot(b.x - x, b.z - z) > b.r + m);
   // the edge of the water, somewhere: a bank, a shore, a pond, the sea
@@ -190,7 +200,9 @@ function dressing({ Zn, T, half, seed, free, vital, openView, rows }, trees, roc
   for (const name of T.dressing || []) {
     const R = RULES[name] || WILD_DEFAULT, r = rng((seed * 13 + hashStr(name)) >>> 0), herd = HERD.test(name), room = roomOf(name), apart = (R.apart || APART) + (R.row ? 2 * R.row * (R.n[1] - 1) : 0), mine = [];
     const wetOk = /^(gull|crab|rowboat|net_rack)$/.test(name) ? 0.2 : 1;
-    const fits = (x, z) => Math.abs(x) < H && Math.abs(z) < H && free(x, z, room) && vital(x, z, room) && dry(x, z, wetOk) && (herd || openView(x, z));
+    // sheaves stand in the field they were cut in, and what is left on a car park stands on its bays; nothing else is in the way of either
+    const free = name === 'wheat_sheaf' || T.lot ? open : clear, slope = herd ? 0.4 : UPRIGHT.test(name) ? 0.35 : 0.8;
+    const fits = (x, z) => Math.abs(x) < H && Math.abs(z) < H && free(x, z, room) && fall(Zn.land, x, z, room) < slope && vital(x, z, room) && dry(x, z, wetOk) && (herd || openView(x, z));
     const group = (x, z, gap) => {
       if (mine.some(g => Math.hypot(g[0] - x, g[1] - z) < gap) || !fits(x, z)) return false;
       const rot = r() * 6.283, n = herd ? 3 : R.n ? r.int(...R.n) : 1, at = [[x, z]];

@@ -339,10 +339,11 @@ export function poolMaterial() {
   }
   return new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 });
 }
-export function lightPools(list, material = null) {          // [{ x, z, r, color }]
+const _up = new THREE.Vector3(0, 1, 0), _lean = new THREE.Vector3();
+export function lightPools(list, material = null) {          // [{ x, z, r, color, lean: [dh/dx, dh/dz] on a slope }]
   const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
   const im = new THREE.InstancedMesh(geo, material || poolMaterial(), Math.max(1, list.length));
-  list.forEach((l, i) => { im.setMatrixAt(i, _m.compose(_p.set(l.x, l.y ?? 0.06, l.z), _q.identity(), _s.set(l.r * 2, 1, l.r * 2))); im.setColorAt(i, _c.set(l.color)); });
+  list.forEach((l, i) => { im.setMatrixAt(i, _m.compose(_p.set(l.x, l.y ?? 0.06, l.z), l.lean ? _q.setFromUnitVectors(_up, _lean.set(-l.lean[0], 1, -l.lean[1]).normalize()) : _q.identity(), _s.set(l.r * 2, 1, l.r * 2))); im.setColorAt(i, _c.set(l.color)); });
   im.count = list.length; im.renderOrder = 3; im.frustumCulled = false; im.name = 'pools';
   return im;
 }

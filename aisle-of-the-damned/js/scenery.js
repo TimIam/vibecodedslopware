@@ -38,6 +38,7 @@ import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
 import { groundPlan, occupancy, cityKeep, tileSeed, clipTo, areaOf, howMany, inTile, KNOLL } from './solids.js';
+import { standOn } from './stand.js';
 import { directions } from './map-coast.js';
 import { createCaveView } from './cave-view.js';
 import { dungeonView } from './dungeons/views.js';
@@ -237,10 +238,11 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // ---- a tile's scatter
     const begin = t => { t.free ||= occupancy([]); t.pools ||= []; t.contacts ||= []; return { bins: new Map() }; };
     const ok = (t, x, z, rad) => free(x, z, rad) && t.free(x, z, rad);
+    const stood = (name, it) => { if (!land || it.y !== undefined) return it; const s = standOn(land, name, it.x, it.z, it.rot, it.s); return { ...it, y: Math.max(0, heightAt(it.x, it.z)) + s.y - land.at(it.x, it.z), tilt: s.tilt, tiltZ: s.tiltZ }; };      // on a slope: js/stand.js
     const push = (t, st, name, it) => {
       if (it.y === undefined) it.y = Math.max(0, heightAt(it.x, it.z));
       let a = st.bins.get(name); if (!a) st.bins.set(name, a = []); a.push(it);
-      const g = GLOW_OF[name]; if (g) t.pools.push({ of: it, x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0] });
+      const g = GLOW_OF[name]; if (g) t.pools.push({ of: it, x: it.x, z: it.z, y: (it.y || 0) + 0.07, r: g[1] * 0.72 * (it.s || 1), color: g[0], ...(land && { lean: land.tilt(it.x, it.z), y: Math.max(it.y || 0, land.at(it.x, it.z)) + 0.07 }) });
     };
     // instance what a pass placed (one call per prop name, the grass a 24 m column at a time) and refresh the tile's pools
     function* finish(t, st) {
@@ -306,8 +308,8 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     function* big(t) {
       const st = begin(t);
       rim(t, st);
-      for (const d of decorBy.get(t.key) || []) { if (d.tree) d.tree.shown = []; push(t, st, d.name, { ...d }); t.free.add(d.x, d.z, 0.9); }
-      for (const p of propsBy.get(t.key) || []) push(t, st, p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y });
+      for (const d of decorBy.get(t.key) || []) { if (d.tree) d.tree.shown = []; push(t, st, d.name, stood(d.name, { ...d })); t.free.add(d.x, d.z, 0.9); }
+      for (const p of propsBy.get(t.key) || []) push(t, st, p.name, stood(p.name, { x: p.x, z: p.z, rot: p.rot, s: p.s, y: p.y }));
       if (land) for (const p of scree(land, t)) push(t, st, 'rock_m', { ...p, y: land.at(p.x, p.z) - 0.08, color: stoneOf(o.extra?.zone?.theme) });
       yield;
       // more trees round a town (a field's are all in its plan)
@@ -354,7 +356,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       const play = (ax, az) => inner ? clipTo(t, Math.min(ax, inner[0]), Math.min(az, inner[1])) : clipTo(t, ax, az);
       // set dressing: each thing where it belongs (js/solids.js)
       { const mine = clutterBy.get(t.key) || [];
-        for (const { name, x, z, rot, s, r } of mine) { push(t, st, name, { x, z, rot, s }); t.contacts.push({ x, z, r: r * s, ...(land && { y: land.at(x, z), tilt: land.tilt(x, z) }) }); }
+        for (const { name, x, z, rot, s, r } of mine) { push(t, st, name, stood(name, { x, z, rot, s })); t.contacts.push({ x, z, r: r * s, ...(land && { y: land.at(x, z), tilt: land.tilt(x, z) }) }); }
         yield;
         t.dressN = t.contacts.length;
         if (t.contacts.length) { const b = contactBlobs(t.contacts, 0, ctx.blobMat); t.root.add(b); t.own.push(b.geometry); } }

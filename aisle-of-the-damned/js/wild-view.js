@@ -57,7 +57,7 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     o ||= n.kind === 'crop' ? standInCrop() : standInTree(n.tier, n.kind === 'fruit');
     o.rotation.y = seed % 628 / 100;
     out.add(o); out.position.set(n.x, G.zone.groundAt?.(n.x, n.z) || 0, n.z);
-    if (n.kind !== 'crop') windowed(o);
+    if (n.kind !== 'crop') windowed(o); else if (G.zone.land) { const [gx, gz] = G.zone.land.tilt(n.x, n.z); out.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-gx, 1, -gz).normalize()); }      // a patch lies along its slope
     root.add(out); warm(out);
     const w = { o, out, stump: null, ready: G.nodeReady(n), t: 1e9, shake: 0, swing: 0, dir: 0 };
     live.set(n, w); show(n, w); return w;
