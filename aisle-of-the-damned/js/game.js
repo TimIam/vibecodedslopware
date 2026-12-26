@@ -50,11 +50,12 @@ import { createHerd } from './livestock.js';   // the cow or sheep on your lead,
 import { wallsOf, solidsOf } from './solids.js';
 import { forestOf } from './forest.js';      // every ordinary tree can be felled
 import { Perch } from './perch.js';
+import { Leap, landing } from './leap.js';
 import * as Folk from './townsfolk.js';   // townsfolk on the streets and guards at the gates (decoration with a sword arm)
 import { buildMarket, stock } from './market.js';
 import { attachDungeonQuests } from './dungeon-quests-run.js';
 import { THINGS } from './dungeon-quests.js';
-import { Hop } from './jump.js';
+import { Hop, rising, DOWN, JUMP } from './jump.js';
 import { createShare } from './dungeon-share.js';   // a group in one dungeon: the same monsters for all of them
 
 const C = F.C;
@@ -318,7 +319,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.survey?.save();
     return {
     ...G.char, bag: Bag.cloneBag(G.char.bag), server: G.server?.name, buffs: liveBuffs().map(b => ({ item: b.item, left: Math.round(b.until - G.time) })),
-    zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? { x: G.hero.x, z: G.hero.z } : G.char.pos,
+    zone: G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : G.char.zone, pos: G.hero && (G.mode === 'field' || G.mode === 'town') ? standing() : G.char.pos,
     cooldowns: Object.fromEntries(Object.entries(G.itemCd).filter(([, until]) => until > G.time).map(([category, until]) => [category, until - G.time])),
     shop: { seed: G.shop.seed, grid: [G.shop.w, G.shop.d], open: G.shop.open, cashier: G.shop.cashier, ledger: G.shop.ledger, staff: G.shop.staff, returnsDesk: G.shop.returnsDesk, returnable: G.shop.returnable, earned: G.shop.earned, time: G.shop.time, day: G.shop.day, feesPaid: G.shop.feesPaid, rentPaid: G.shop.rentPaid,
       wagesPaid: G.shop.wagesPaid, tipsDay: G.shop.tipsDay, tipsToday: G.shop.tipsToday, tipsTotal: G.shop.tipsTotal, npcDay: G.shop.npcDay, npcSpent: G.shop.npcSpent, caught: G.shop.caught, returned: G.shop.returned, fixtures: G.shop.fixtures.map(f => ({ type: f.type, x: f.x, z: f.z, rot: f.rot, slots: f.slots })) },
@@ -393,11 +394,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (mode === 'yard' && !G.home && (!G.store || G.shop?.packed)) { say('You have no yard yet: it is behind the building your store is in.', 'warn'); return G.mode; }
     const prev = G.mode, prevZone = G.zoneId;
     if (prev === 'dungeon') G.dq.end();
-    if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = { x: G.hero.x, z: G.hero.z }; }
+    if (G.char && G.hero && (prev === 'field' || prev === 'town')) { G.char.zone = prev === 'town' ? 'town' : prevZone; G.char.pos = standing();  }
     opts = G.share.door(mode, opts);                // out of a shared run, or into the one your group has open
     G.mode = mode; G.target = null; G.moveTo = null; G.pending = null; G.ground = []; G.chests = []; G.corpses = []; G.respawns = []; G.stream = null;
     G.stopFishing(null); G.stopEating(null);        // the line and the plate stay behind
-    G.hop.stop(); G.perch.clear();
+    G.hop.stop(); G.perch.clear(); G.leap.clear();
     // the pet comes through every door with you, except into a duel: there it waits outside, basket and all
     const pack = G.hero && G.world ? C.packPet(G.world, G.hero) : null;
     if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
@@ -2381,6 +2382,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (!quiet) refuse('Choose a monster for Door Chime.');
       return {ok:false, reason:'target'};
     }
+    if (G.leap.live && (ab.dash || ab.leapBack || ab.slip)) { if (!quiet) refuse('Not in the air.'); return { ok: false, reason: 'blocked' }; }
     const line = G.world.canStand?.clearLine, clearLine = line && ((...a) => line(...a, G.perch.up ? G.perch.pass : null));      // up on a rock he charges over its edge
     const x = h.x, z = h.z;
     if (clearLine && ab.slip && tgt && F.dist(h, tgt) <= ab.range) {
@@ -2506,10 +2508,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
 
   // ---------- the step ----------
   const move = (e, dx, dz) => {
+    if (e === G.hero && G.leap.live) return false;      // over a cliff's edge: he comes down where he jumped to
     if (F.ropeBlocks(G.world, e, dx, dz)) return;      // a Velvet Rope in the way (monsters stop; players cross, snared)
     if (G.floor && (G.mode === 'dungeon' || G.mode === 'duel')) { const [x, z] = slide(G.floor, e.x, e.z, ...(G.haz?.carry(e, dx, dz) || [dx, dz]), 0.4); e.x = x; e.z = z; }
     else if (e === G.hero && G.world.canStand?.step) {
       let [x, z] = G.perch.walk(G.world.canStand, e.x, e.z, dx, dz);
+      if (G.hop.air && G.mode === 'field' && G.zone?.land && (x - e.x) * dx + (z - e.z) * dz < 0.7 * (dx * dx + dz * dz) && leapFrom(e, dx, dz)) return false;
       if (e.deck) [x, z] = G.world.swim.rail(e, x, z);
       if (G.mode !== 'yard' && G.fieldStep?.(e, x, z) === false) return false;      // (the yard is indoors to the server: no steps are sent from it)
       e.x = x; e.z = z;
@@ -2563,6 +2567,23 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (to && G.fieldStep?.(h, ...to) !== false) [h.x, h.z] = to;
     free.under = G.perch.up ? G.perch.on : null;
   }
+  // ---- over the edge of a cliff (js/leap.js): he is in the air and what stops him is a cliff
+  G.leap = new Leap();
+  const standing = () => { const p = G.leap.live ? G.leap.to : G.hero; return { x: p.x, z: p.z }; };      // where he is when it is written down
+  function leapFrom(h, dx, dz) {
+    if (h.swimming || h.deck || G.riding?.()) return false;
+    const L = G.zone.land, free = G.world.canStand, y = L.at(h.x, h.z) + G.perch.y, to = landing(L, free, h.x, h.z, y, dx, dz); if (!to) return false;
+    if (G.fieldStep?.(h, to.x, to.z, null, true) === false) return false;      // the server is told where he comes down as he sets off
+    G.leap.start(L, h.x, h.z, G.perch.y < G.hop.y ? L.at(h.x, h.z) + G.hop.y : y, rising(G.hop.t, G.hop.high), to, F.moveSpeed(G.world, h));
+    G.perch.clear(); free.under = null; return true;
+  }
+  function stepLeap(dt) {
+    const q = G.leap, h = G.hero, hop = G.hop, was = q.down; if (Math.hypot(h.x - q.x, h.z - q.z) > 0.5) { q.clear(); return; }      // something has put him elsewhere
+    q.step(dt); h.x = q.x; h.z = q.z; hop.live = true;
+    if (!q.down) hop.t = Math.min(hop.t, DOWN - 1e-4); else if (!was) hop.t = DOWN; else if (q.live) hop.t = Math.min(hop.t, DOWN + JUMP.again - 0.01);
+    if (q.live) return;
+    G.perch.n = hop.n; if (G.moveTo) { G.moveTo.repath = 0; G.moveTo.stuck = 0; }
+  }
   // The nearest spot a body fits, from (x, z) outwards.
   function roomNear(free, x, z) {
     if (!free || free(x, z)) return [x, z];
@@ -2574,7 +2595,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const h = G.hero, w = G.world; if (!h || !walls.length || G.mode !== 'town' && G.mode !== 'field') return;
     if (G.mode === 'town') w.canStand = outdoorSurface([...CITY.blockers, ...walls], ...CITY.half, 0.4, { boxes: [...CITY.boxes, ...stableSolids('town')] }); else layGround(w, G.zone, walls);
     w.navCache = null;
-    if (!G.perch.up) [h.x, h.z] = roomNear(w.canStand, h.x, h.z);
+    if (!G.perch.up && !G.leap.live) [h.x, h.z] = roomNear(w.canStand, h.x, h.z);
   };
   // null: he may. Otherwise why not ('' = nothing worth saying)
   function jumpBlock() {
@@ -2612,7 +2633,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function wetAll() {
     const sw = G.world?.swim;
     if (sw) for (const e of G.world.ents) {
-      if (!e.alive) continue;
+      if (!e.alive || e === G.hero && G.leap.live && !G.leap.down) continue;
       const kind = e.def?.water || 'swim';
       sw.touch(e, kind);
       if (sw.settle(e, kind)) sw.touch(e, kind);
@@ -2715,7 +2736,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
       else if (G.target) h.autoTarget = G.mode === 'dungeon' && G.dq.heavy() ? null : G.fightTarget()?.id ?? null;      // both arms full: no swinging
     }
-    stepPerch(dt);
+    if (G.leap.live) stepLeap(dt); else stepPerch(dt);
     stepFolk(dt, Wd, h);
     G.herd.step(dt);
     // PvP uses ordinary field movement and collision. Hold the local PvE

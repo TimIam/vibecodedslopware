@@ -6,13 +6,14 @@
 //   A cliff's box (js/land.js walls) has its low side on its own -z and the hill on its +z. The leap goes over the box where it
 //   crosses the box's middle line (its x axis, |x| <= hw): up when it goes from -z to +z, down the other way.
 //   Up counts as tall where it crosses further than TOL from every stretch of `lows` (land.js: where the step is CLIMB or less).
-//   Refused: a leap longer than FAR, one that crosses no middle line, and one that goes up somewhere tall and down nowhere (the boxes
-//   overlap a little at the corners, so a leap down over a corner may cross the end of one the other way).
+//   Refused: a leap longer than FAR, one that crosses no middle line, and one that goes up somewhere tall and down nowhere. (The boxes
+//   overlap by 0.35 at the corners, so a leap down over a corner may cross the end of one the other way. Such an end never counts as
+//   going down: only |x| <= hw - END does.)
 //   Both ends must be free to stand on, and everything between that is no cliff clear, as for a walk.
 // Pure: tools/leap.test.mjs runs it as it is.
 import { JUMP } from './jump.js';
 
-export const FAR = 6, CLIMB = JUMP.high + 0.2, TOL = [0.3, 0.6], G = 8 * JUMP.high / JUMP.air ** 2;
+export const FAR = 6, CLIMB = JUMP.high + 0.2, TOL = [0.3, 0.6], END = 0.36, G = 8 * JUMP.high / JUMP.air ** 2;
 const REACH = 5.5, NEAR = 1.6, ROOM = 6;
 
 const local = (w, x, z) => { const c = Math.cos(w.rot), s = Math.sin(w.rot), a = x - w.x, b = z - w.z; return [a * c - b * s, a * s + b * c]; };
@@ -22,8 +23,8 @@ export function crossings(walls, ax, az, bx, bz) {
   for (const w of walls) {
     if (Math.abs(w.x - ax) > w.hw + FAR + 1 || Math.abs(w.z - az) > w.hw + FAR + 1) continue;
     const [px, pz] = local(w, ax, az), [qx, qz] = local(w, bx, bz); if (pz < 0 === qz < 0) continue;
-    const t = pz / (pz - qz); if (Math.abs(px + (qx - px) * t) > w.hw) continue;
-    out.push({ up: pz < 0, x: ax + (bx - ax) * t, z: az + (bz - az) * t, t });
+    const t = pz / (pz - qz), at = Math.abs(px + (qx - px) * t); if (at > w.hw) continue;
+    out.push({ up: pz < 0, end: at > w.hw - END, x: ax + (bx - ax) * t, z: az + (bz - az) * t, t });
   }
   return out;
 }
@@ -31,7 +32,7 @@ export const low = (lows, x, z) => lows.some(l => { if (Math.abs(l.x - x) > l.hw
 export function crosses(land, ax, az, bx, bz) {
   if (Math.hypot(bx - ax, bz - az) > FAR) return false;
   const c = crossings(land.walls, ax, az, bx, bz);
-  return c.length > 0 && (c.some(q => !q.up) || c.every(q => low(land.lows, q.x, q.z)));
+  return c.length > 0 && (c.some(q => !q.up && !q.end) || c.every(q => !q.up || low(land.lows, q.x, q.z)));
 }
 
 // is there more to the place than the place itself: can he walk ROOM metres away from it
