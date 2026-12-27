@@ -297,6 +297,7 @@ export function attachOrders(G, { say = () => { } } = {}) {
   /** Would this skill touch somebody it must not? tgt: whom it is thrown at. */
   function careless(e, ab, tgt) {
     if (kept.get(e.id)?.has(ab.id)) return true;
+    if (ab.taunt && tgt && spared(tgt)) return true;
     if (!ab.radius || ab.heal || (ab.damage == null && !ab.cc && ab.target !== 'enemy')) return false;
     const c = ab.target === 'self' ? e : tgt; if (!c) return false;
     for (const id of byEnt.keys()) { const o = G.world.byId(id); if (o?.alive && spared(o) && C.dist(o, c) < ab.radius + 0.8) return true; }

@@ -650,7 +650,7 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, skip
       else if (ab.target === 'ally') { if (ab.heal && hurt && hurt.hp < hurt.maxHp * 0.7) tid = hurt.id; else if (ab.buff && !ab.heal && w.rng() < 0.3) tid = ab.allyOnly ? (leader && leader !== a ? leader.id : null) : a.id; else continue; if (tid == null) continue; }
       else if (ab.target === 'self') { if (ab.heal && a.hp > a.maxHp * 0.6) continue; if (ab.buff?.mods?.damageTaken && a.hp > a.maxHp * 0.5) continue; if (ab.radius && ab.damage == null && !ab.buff && !ab.cc) continue; if (!tgt && !ab.summon) continue; }
       else if (ab.taunt && tgt?.isMonster) {                                          // a taunt: only for what is on somebody who should not have it
-        const loose = nearby(w, a.x, a.z, ab.range).find(o => o.isMonster && o.alive && !o.evading && o.team !== a.team && dist(o, a) <= ab.range && offTank(w, a, o));
+        const loose = nearby(w, a.x, a.z, ab.range).find(o => o.isMonster && o.alive && !o.evading && o.team !== a.team && dist(o, a) <= ab.range && offTank(w, a, o) && !skip?.(ab, o));
         if (!loose) continue; tid = loose.id;
       }
       else if (ab.target === 'enemy' || ab.target === 'pet') { if (!tgt) continue; tid = tgt.id; }

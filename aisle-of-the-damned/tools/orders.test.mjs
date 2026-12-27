@@ -147,6 +147,9 @@ test('what is to be left alone is left alone, also when you hit it, and by what 
   const R = rig({ team: ['butcher', 'stocker', 'auditor'], foes: [[8, 0], [9, 1]] }), [a, b] = R.mobs; a.autoTarget = b.autoTarget = R.hero.id; R.G.fight = b; const hp = b.hp;
   R.give('leave', { foe: b }); R.run(12); assert.equal(b.hp, hp); assert.ok(a.hp < a.maxHp, 'the other one is fair game'); assert.ok(!R.uses.some(u => u.tgt === b.id));
 });
+test('no tank takes off a friend what is to be left alone', () => {
+  const R = rig({ team: ['bouncer', 'hexer'], foes: [[8, 0]] }), [b] = R.mobs; b.autoTarget = R.pals[1].id; R.give('leave', { foe: b }); R.run(5); assert.ok(!R.uses.some(u => u.tgt === b.id)); R.G.time += 5; R.give('clear', {}); b.autoTarget = R.pals[1].id; R.run(3); assert.ok(R.uses.some(u => u.tgt === b.id && u.ab === 'not_on_the_list'), 'without the mark they do');
+});
 test("a wrangler's cart keeps off it too, and yours is not asked", () => {
   const R = rig({ team: ['wrangler'], foes: [[6, 0], [7, 2]] }), [a, b] = R.mobs; a.autoTarget = b.autoTarget = R.pals[0].id; R.give('leave', { foe: b }); const hp = b.hp; R.run(14); const pet = R.w.ents.find(e => e.isPet); assert.ok(pet, 'a cart is out'); assert.equal(b.hp, hp); assert.ok(a.hp < a.maxHp);
   assert.equal(R.w.spare({ ownerId: R.hero.id }, b), false);
