@@ -826,6 +826,11 @@ window.SLOPWARE = {
      "n": 9,
      "date": "2026-12-26T14:48:37-07:00",
      "note": "Dill, a pickle astronaut who lives in a foil-lined helmet"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-27T10:55:31-07:00",
+     "note": "Sprig the EVA pilot, custom skin colors and camera-free motion demo"
     }
    ]
   },
