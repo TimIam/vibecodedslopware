@@ -14,7 +14,7 @@ export const DAYS = [
   { d: "2026-11-17", rebuilt: 1 }, { d: "2026-11-19", rebuilt: 1 }, { d: "2026-11-25", rebuilt: 1 }, { d: "2026-12-15", rebuilt: 1 },
   { d: "2026-12-18", rebuilt: 1 }, { d: "2026-12-19", rebuilt: 1 }, { d: "2026-12-20", rebuilt: 1 }, { d: "2026-12-21", rebuilt: 1 },
   { d: "2026-12-22", rebuilt: 1 }, { d: "2026-12-23", rebuilt: 1 },
-  { d: "2026-12-24" }, { d: "2026-12-25" }, { d: "2026-12-26" },
+  { d: "2026-12-24" }, { d: "2026-12-25" }, { d: "2026-12-26" }, { d: "2026-12-27" },
 ];
 
 export const CONF = {
@@ -63,6 +63,11 @@ const S = {
   april: { on: "2026-12-26", t: "Vgoru: Ukrainian official says the road span will not be rebuilt before April, 26 Dec", u: "https://vgoru.org/novini/okupanti-imituiut-remont-krimskogo-mostu-ta-narazaiut-vodiyiv-na-nebezpeku-cistikov" },
   kpTrains: { on: "2026-12-26", t: "Kyiv Post on light passenger trains only, at 10 to 20 km/h, 25 Dec", u: "https://www.kyivpost.com/post/93971" },
   putinSeason: { on: "2026-12-26", t: "Lenta.ru: Putin says the bridge may be restored by the tourist season, 10 Dec", u: "https://lenta.ru/news/2026/12/10/putin-prokommentiroval-sroki-vosstanovleniya-krymskogo-mosta/" },
+  rgDrive: { on: "2026-12-27", t: "Rossiyskaya Gazeta: a reporter drives across in 30 minutes, with repair crews at work, 26 Dec", u: "https://rg.ru/2026/12/26/reg-ufo/po-krymskomu-mostu-na-mashine-rg-uvidela-kak-rabotaet-pereprava-cherez-proliv.html" },
+  rgFirst: { on: "2026-12-27", t: "Rossiyskaya Gazeta on the first day of car traffic, with a hard surface laid on one rail track, 26 Dec", u: "https://rg.ru/2026/12/26/reg-ufo/kak-rabotal-krymskij-most-v-pervyj-den-posle-otkrytiia-dvizheniia-avtomobilej.html" },
+  official27: { on: "2026-12-27", t: "The bridge's official traffic channel: no delays on either side at 13:00 Moscow time, 27 Dec", u: "https://t.me/most_official/28897" },
+  fleet: { on: "2026-12-27", t: "K-Politika: ship tracking shows 17 support vessels near the fallen span, 9 Dec", u: "https://k-politika.ru/czelaya-flotiliya-vzyalas-za-krymskij-most/" },
+  azov: { on: "2026-12-27", t: "Maritime Executive on the blocked channel and Sea of Azov shipping, 9 Dec", u: "https://maritime-executive.com/article/traffic-at-sea-of-azov-ports-has-collapsed-due-to-ukrainian-strikes" },
 };
 
 // Pictures. post: a public Telegram post, shown through Telegram's own embed. No post: the publisher's page is linked instead.
@@ -169,9 +174,10 @@ const LOG = [
   { id: 18, from: "2026-12-19", group: "Repair work", kind: "work", title: "One rail track removed for a bypass road", conf: "seen", when: "Imaged 19 Dec",
     p: [253, 38, -23], cam: [196, 88, -92], look: [240, 36, -22], views: "",
     text: "About 500 m of one track was lifted to make a road lane through the rail arch. Slabs about 140 m beyond each end link it to the road bridge.",
-    limit: "Which track was lifted is assumed to be the one nearer the road.", src: "emp ar340 ar355 links reopen windCars arch25", pics: "bypassK bypassT cars25 drive25",
+    limit: "Which track was lifted is assumed to be the one nearer the road.", src: "emp ar340 ar355 links reopen windCars arch25 rgDrive rgFirst", pics: "bypassK bypassT cars25 drive25",
     rev: { "2026-12-20": { when: "Imaged 17 to 20 Dec", limit: "Whether any vehicle can use it after 20 December is unknown. Which track was lifted is assumed to be the one nearer the road." },
-      "2026-12-25": { title: "Cars use a road lane in place of one rail track", when: "Opened 25 Dec", text: "About 500 m of one track was lifted to make a road lane through the rail arch, and two short link bridges join it to the road bridge. Cars were let onto it on 25 December. A satellite picture shows vehicles on the side nearer the road bridge, at both ends of the arch. A driver's video from inside the arch shows people in high-visibility clothing beside the lane.", limit: "The satellite picture has no date, and the video does not show which part of the arch it was filmed in. That cars cross slowly and one direction at a time comes from eyewitnesses quoted by Krymsky Veter." } } },
+      "2026-12-25": { title: "Cars use a road lane in place of one rail track", when: "Opened 25 Dec", text: "About 500 m of one track was lifted to make a road lane through the rail arch, and two short link bridges join it to the road bridge. Cars were let onto it on 25 December. A satellite picture shows vehicles on the side nearer the road bridge, at both ends of the arch. A driver's video from inside the arch shows people in high-visibility clothing beside the lane.", limit: "The satellite picture has no date, and the video does not show which part of the arch it was filmed in. That cars cross slowly and one direction at a time comes from eyewitnesses quoted by Krymsky Veter." },
+      "2026-12-27": { text: "About 500 m of one track was lifted to make a road lane through the rail arch, and two short link bridges join it to the road bridge. Cars were let onto it on 25 December. People at the checkpoint told the Russian newspaper Rossiyskaya Gazeta that a hard surface was laid on the track bed. A satellite picture shows vehicles on the side nearer the road bridge, at both ends of the arch. A driver's video from inside the arch shows people in high-visibility clothing beside the lane.", limit: "The satellite picture has no date, and the video does not show which part of the arch it was filmed in. That cars take turns in each direction on part of the route comes from eyewitnesses quoted by Krymsky Veter and from a Rossiyskaya Gazeta reporter who drove across." } } },
 ];
 
 // Each line holds until a later one with the same name replaces it.
@@ -198,6 +204,8 @@ const STATUS_LOG = [
   ["2026-12-26", "Road", "The road arch is still down. Cars use the temporary lane over the rail arch, opened on 25 December. The Russian newspaper AiF says it was open at 11:00 Moscow time on 26 December, with no queues at the checkpoints. Cars, motorcycles and passenger minibuses are allowed. Electric cars, hybrids and trucks over 1.5 t unladen are not."],
   ["2026-12-26", "Trains", "Disputed. The Russian newspaper AiF says suburban trains were crossing on 26 December. Kyiv Post says only light passenger trains are let across, at 10 to 20 km/h, and that freight trains are not. Ukraine's General Staff called the line unfit for transport after the 20 December strike. Long-distance trains are kept off the bridge until further notice, and those bound for Crimea from 26 to 29 December stop at Taman, where passengers change to suburban trains or boats."],
   ["2026-12-26", "Repairs", "Crews work on the rail arch while cars pass, according to the channel Exilenova+ and a driver who filmed the crossing. Russian officials give no firm date for a full repair. President Putin said on 10 December, before the latest strikes, that it may well be done by the tourist season. Denys Chystikov, Ukraine's deputy presidential representative in Crimea, said on 26 December that Russia cannot rebuild the road span before April at the earliest, because of the weather in the strait and a lack of equipment under sanctions. A retired Russian defence ministry colonel said on state TV that a full repair needs a truce and a special floating crane."],
+  ["2026-12-27", "Road", "The road arch is still down. Cars use the temporary lane over the rail arch, opened on 25 December. The bridge's official channel reported no delays on either side at 13:00 Moscow time on 27 December. A Rossiyskaya Gazeta reporter crossed the strait in 30 minutes, with cars taking turns in each direction on part of the route. Cars, motorcycles and passenger minibuses are allowed. Scheduled buses, electric cars, hybrids and trucks over 1.5 t unladen are not."],
+  ["2026-12-27", "Shipping channel", "Obstructed by the fallen span. Maritime Executive said on 9 December that fully laden coastal ships had no practical way through. The Russian site K-Politika said the same day that ship tracking showed 17 support vessels near the wreck, tugs among them. Exilenova+ said on 25 December that no work is being done to clear it. No source shows any of the wreck being lifted."],
 ];
 
 // ---------- the record as it stood on one day ----------
