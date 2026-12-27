@@ -19,6 +19,7 @@
 // host reports runs the normal path (game.js onMonsterDeath) once on every client that was near or had a hand in it.
 import * as F from './fight.js';
 import * as W from './world.js';
+import { taunted } from './threat.js';
 import * as Net from './online.js';
 import { CLASSES, CC_RULES, COMBAT } from './classes.js';
 import { createLine, layoutSig, sameLayout, num, word, plain, list, entry, PROTO } from './dungeon-net.js';
@@ -382,7 +383,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
     for (const e of w.ents) if (e.kind === 'monster' && e.alive) {
       if (e.nid >= 1000) { e.alive = false; e.despawn = true; R.goneAdds.set(e.nid, now()); R.byNid.delete(e.nid); continue; }
       [e.x, e.z] = e.home; e.hp = e.maxHp; e.auras = []; e.cc = {}; e.dr = {}; e.casting = null; e.autoTarget = e.provokedBy = null; e.lastCombatAt = -999;
-      e.fled = e.enraged = e.summoned = e.hardEnraged = e.evading = false; e.fleeT = 0; e.enrageAt = 0; e.cdx = {}; e.cooldowns = {}; e.tauntedUntil = 0; e.dmgBy = null; e.nav = null;
+      e.fled = e.enraged = e.summoned = e.hardEnraged = e.evading = false; e.fleeT = 0; e.enrageAt = 0; e.cdx = {}; e.cooldowns = {}; e.tauntedUntil = 0; e.threat = e.dmgBy = null; e.nav = null;
     }
     F.prune(w, e => !e.despawn); w.hazards.length = 0; w.timers.length = 0;
     for (const f of R.resets || []) f();
@@ -500,7 +501,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
         break;
       }
       case 'dc': { if (tgtMon || !friend) return; for (const k of list(a[2], 8)) if (KINDS.includes(k)) delete t.cc[k]; if (a[3]) t.auras = t.auras.filter(x => !(x.dot || x.harmful)); break; }
-      case 'tn': { if (!foe || !tgtMon) return; t.autoTarget = src.id; const secs = num(a[2], 0, 6, 0); if (secs) { t.tauntedUntil = w.t + secs; t.tauntedBy = src.id; } break; }
+      case 'tn': { if (!foe || !tgtMon) return; taunted(w, t, src, num(a[2], 0, 6, 0) || undefined); break; }
       case 'wk': { if (foe && tgtMon && t.autoTarget == null) t.provokedBy ??= src.id; break; }
       case 'pl': { if (!foe || C.hasCC(w, t, 'root') || C.modsOf(w, t).ccImmune) return; const d = C.dist(src, t); if (d > 2) { const k = (d - 2) / d; t.x += (src.x - t.x) * k; t.y += (src.y - t.y) * k; } break; }
       case 'in': { if (!foe) return; if (t.casting) C.cancelCast(w, t, 'interrupt'); t.lockoutUntil = Math.max(t.lockoutUntil, w.t + num(a[2], 0, 6, 0)); break; }
