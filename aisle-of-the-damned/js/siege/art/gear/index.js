@@ -24,8 +24,13 @@ import thumb from './sg_thumb_scale.js';
 import tusk from './sg_found_tusk.js';
 import week from './sg_week_ahead.js';
 import pen from './sg_eaten_pen.js';
+import eclipse from './sg_eclipse_handle.js';
+import credit from './sg_store_credit.js';
+import femur from './sg_calcium_femur.js';
+import loss from './sg_acceptable_loss.js';
+import tune from './sg_shop_tune.js';
 
-export const SIEGE_GEAR = Object.fromEntries([pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
+export const SIEGE_GEAR = Object.fromEntries([tune, loss, femur, credit, eclipse, pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
 
 // A dropped piece is known by its name and base (js/siege/loot.js NAMED), so nothing is stored on it: old saves and the server's
 // items show the look too. it.legendary is only for the story's legendaries, which bring powers; a siege piece never has it.
