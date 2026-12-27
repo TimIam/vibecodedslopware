@@ -365,6 +365,7 @@ export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not en
 export function stepMonster(w, m, dt, move, hooks = {}) {
   if (!m.alive || m.puppet || m.ai === 'scripted') return;      // puppet: another player's game runs it (js/dungeon-share.js)
   if (m.evading) {
+    m.threat = null;
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
     if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; m.dryT = null; return; }
     // round whatever is in the way (js/steer.js); wedged for good: home anyway, the way a WoW evade warps
@@ -382,6 +383,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   const fair = o => o.alive && o.team !== m.team && !o.ghost && !o.calm && C.canSee(m, o) && !(m.def?.water === 'fish' && w.swim && !inWater(o));
   if (tgt && (!tgt.alive || !C.canSee(m, tgt) || tgt.team === m.team)) tgt = null;
   // whoever did the most to it (js/threat.js), unless a taunt holds it or it cannot turn round just now
+  const idle = m.autoTarget == null;
   if (!(tgt && m.tauntedUntil > w.t) && !C.isHardCC(w, m) && !m.casting) tgt = Threat.pick(m, tgt, id => C.byId(w, id), fair);
   // a fish fights only who is in the water with it: whoever climbs out of it, or shoots at it from the land, it leaves
   // to it after a second's grace (docs/SWIMMING.md)
@@ -395,8 +397,8 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
     if (m.dryT != null && w.t - m.dryT >= FISH_GRACE) { m.dryT = null; evade(w, m); return; }
   }
   if (!tgt && !attacker && C.isHardCC(w, m)) { m.autoTarget = null; return; }      // stunned or asleep: it notices nobody and goes nowhere
-  if (!tgt) {
-    if (attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
+  if (!tgt || idle) {
+    if (!tgt && attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
     let bd = m.aggroR || 9;
     if (!tgt) for (const o of nearby(w, m.x, m.z, bd)) {      // the spatial grid: only what is near
       if (!o.alive || o.team === m.team || o.isPet && !o.alive || o.kind === 'npc') continue;

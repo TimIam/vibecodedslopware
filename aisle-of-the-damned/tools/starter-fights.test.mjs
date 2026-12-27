@@ -64,7 +64,10 @@ test('ranged damage wakes an idle camp without breaking an existing target lock'
   assert.ok(m.x > 0, 'chasing the attacker');
   assert.equal(peer.autoTarget, h.id);
   assert.equal(stranger.autoTarget, null);
-  dealDamage(w, second, m, 1);
+  dealDamage(w, second, m, 1, { fixed: true });
   tick();
   assert.equal(m.autoTarget, h.id);
+  dealDamage(w, second, m, 5, { fixed: true });      // much more than the first: now it changes its mind (js/threat.js)
+  tick();
+  assert.equal(m.autoTarget, second.id);
 });
