@@ -250,3 +250,7 @@ export function legendaryIcon(id) {
   const key = names.get(id) || id;
   return Object.hasOwn(art,key) ? '<svg class="ic relic" viewBox="0 0 100 100" aria-hidden="true"><use href="#art-'+key+'"/></svg>' : '';
 }
+// The siege gear draws with the same brushes (js/siege/art/gear/<id>.js): { sky, icon(K) }.
+export const relicKit = { paint, skies, ink, group, path, line, face, oval, repeat, mirror, star, gem, handle, crown };
+export const relicSvg = (sky, body) => '<svg class="ic relic" viewBox="0 0 100 100" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round">' +
+  face('M0 0H100V100H0Z', sky) + rays + sparks + '<g filter="url(#relic-shadow)">' + body + '</g>' + frame + '</g></svg>';

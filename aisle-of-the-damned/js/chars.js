@@ -33,6 +33,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
+import { SIEGE_GEAR } from './siege/art/gear/index.js';
 import { isOut } from './cull.js';
 import { chopFrame, createChopAct } from './chop-act.js';
 import { buildAxe } from './tree-models.js';
@@ -985,7 +986,7 @@ class Char {
       const it = equip ? equip[slot] : null, type = it ? it.base : null;
       const hidden = equip && (!it || (slot === 'off_hand' && TWO_HANDED.has(main)));
       if (!hidden && it?.legendary && cfg.hand) {
-        const hold = LEGEND_HOLD[it.legendary] || {};
+        const hold = LEGEND_HOLD[it.legendary] || SIEGE_GEAR[it.legendary]?.hold || {};
         if (this.wearLegend(it.legendary, slot, 'hand_' + cfg.hand, [0,0,-.05], hold)) {
           show(part, false);
           if (hold.grip) st[cfg.hand] = hold.grip;
