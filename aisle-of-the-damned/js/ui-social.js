@@ -10,6 +10,7 @@ import * as Cards from './ui-cards.js';
 import * as Chat from './ui-chat.js';
 import { classCrest, glyph } from './ui-icons.js';
 import { GROUP, RANKS } from './social.js';
+import { WORDS, stateOf } from './group.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TABS = [['group', 'Group'], ['online', 'Players'], ['friends', 'Friends'], ['syndicate', 'Syndicate']];
@@ -48,16 +49,19 @@ export function show(t) { if (t) tab = t; ctx.openPanel('party'); }
 
 // ---------------------------------------------------------------- the window
 const sform = (name, ph, what, label, more = '') => `<div class="sform"><input data-k="${name}" placeholder="${ph}" aria-label="${ph}" autocomplete="off" spellcheck="false" ${more}><button type="button" data-do="${what}">${label}</button></div>`;
+const KIND = { hired: 'computer companion', agent: 'agent', player: '' };
+function mateRow(m) {
+  const may = G().crew.may(m), st = stateOf(m, ctx.zoneName).text;
+  return `<tr class="${m.online ? '' : 'off'}">${crest(m.cls)}<td>${m.kind === 'hired' ? esc(m.name) : who(m)}${m.leader ? '<span class="crown">leader</span>' : ''}<small>${[KIND[m.kind], st].filter(Boolean).map(esc).join(' · ')}</small></td><td>${esc(cls(m.cls))} L${m.level}</td><td>${may.lead ? tiny('lead', m.id, WORDS.lead) : ''}${may.remove ? `<button type="button" data-rm="${esc(m.id)}">${WORDS.remove}</button>` : ''}</td></tr>`;
+}
 function groupPage() {
-  const s = S(), g = G(), lead = s.leads(), real = s.members().map(m => s.frame(m)), bots = g.party.filter(p => !p.me && !p.real);
+  const s = S(), g = G(), crew = g.crew, lead = s.leads(), all = crew.list(), real = all.filter(m => m.kind === 'player');
   const me = g.party.find(p => p.me) || {}, free = g.party.length < GROUP;
-  const rows = [`<tr>${crest(me.cls)}<td>${mineRow(me)}${s.group && s.group.leader_id === s.me() ? '<span class="crown">leader</span>' : ''}</td><td>${esc(cls(me.cls))} L${me.level}</td><td>you</td></tr>`,
-    ...real.map(m => `<tr>${crest(m.cls)}<td>${who(m, m.leader ? '<span class="crown">leader</span>' : '')}</td><td>${esc(cls(m.cls))} L${m.level}<small>${m.online ? esc(where(m)) : 'offline'}</small></td><td>${lead ? tiny('kick', m.id, 'Remove') : ''}</td></tr>`),
-    ...bots.map(p => `<tr>${crest(p.cls)}<td>${esc(p.name)}</td><td>${esc(cls(p.cls))} L${p.level}<small>${G().agents?.get(p.id) ? 'agent' : 'computer companion'}</small></td><td><button type="button" data-rm="${esc(p.id)}">Remove</button></td></tr>`)];
+  const rows = [`<tr>${crest(me.cls)}<td>${mineRow(me)}${s.group && s.group.leader_id === s.me() ? '<span class="crown">leader</span>' : ''}</td><td>${esc(cls(me.cls))} L${me.level}</td><td>you</td></tr>`, ...all.map(mateRow)];
   const spare = ctx.Net.companions().filter(o => !g.party.some(p => p.id === o.id));
-  return `<h4>Your group (${g.party.length}/${GROUP})</h4><table class="list">${rows.join('')}</table>
-    ${s.live || g.agents?.on ? (lead ? sform('invite', "Player's name", 'invite', 'Invite', 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
-    ${real.length ? `<p class="snote">Talk with /p. Out in the fields each of you fights your own monsters. A dungeon you share: when one of you goes in, the others get a card to join, and you all fight the same monsters and bosses.</p>${tiny('leave', null, 'Leave the group')}` : ''}
+  return `<div class="grow"><h4>Your group (${g.party.length}/${GROUP})</h4>${crew.on ? tiny('leave', null, WORDS.leave) : ''}</div><table class="list">${rows.join('')}</table>
+    ${s.live || g.agents?.on ? (lead ? sform('invite', "Player's name", 'invite', WORDS.invite, 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
+    ${real.length ? `<p class="snote">Talk with /p. Out in the fields each of you fights your own monsters. A dungeon you share: when one of you goes in, the others get a card to join, and you all fight the same monsters and bosses.</p>` : ''}
     <h4>Computer companions</h4><table class="list">${spare.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(cls(o.cls))}</td><td><button type="button" data-inv="${esc(o.id)}"${free ? '' : ' disabled'}>Invite</button></td></tr>`).join('') || '<tr><td>All of them are with you.</td></tr>'}</table>
     <p class="snote">Companions fight beside you in the fields and in dungeons. A dungeon wants a tank, a healer and damage: nobody clears one alone at its level.</p>`;
 }
@@ -134,7 +138,7 @@ function onClick(ev) {
   const g = G(), s = S();
   if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
   if (b.dataset.inv) { g.invite(ctx.Net.companions().find(o => o.id === b.dataset.inv)); render(true); return; }
-  if (b.dataset.rm) { g.leaveParty(b.dataset.rm); render(true); return; }
+  if (b.dataset.rm) { g.crew.remove(b.dataset.rm); render(true); return; }
   if (b.dataset.who) { const p = person(b.dataset.who); if (p) menu(p, ev); return; }
   const p = b.dataset.id && person(b.dataset.id), what = b.dataset.do;
   const once = async f => { if (busy) return; busy = true; box.classList.add('busy'); try { return await f(); } finally { busy = false; box.classList.remove('busy'); render(true); } };
@@ -145,8 +149,8 @@ function onClick(ev) {
     case 'recruit': return named('recruit', s.recruit);
     case 'ask': return p && once(() => s.invite(p));
     case 'whisper': return p && Chat.whisper(p.name);
-    case 'kick': return p && once(() => s.kick(p));
-    case 'leave': return once(s.leave);
+    case 'lead': return once(() => g.crew.lead(b.dataset.id));
+    case 'leave': return g.crew.leave();
     case 'friend': return val('friend') ? once(async () => { if (await s.contact(val('friend'), 'friend')) wipe('friend'); }) : field('friend').focus();
     case 'drop': return once(() => s.contact(b.dataset.id, null));
     case 'offer': { const o = s.data.offers.find(o => String(o.syndicate_id) === b.dataset.id); return o && once(() => s.answer(o, !!b.dataset.yes)); }
@@ -172,32 +176,34 @@ export function menu(p, at) {
   if (!menuEl || !p) return;
   const s = S(), items = [], add = (l, f) => items.push([l, f]);
   const run = f => () => { Promise.resolve(f()).then(() => render(true)); };
-  const c = p.cls || p.class, friend = s.isFriend(p.id), ignored = s.ignores(p.id), inGroup = s.inGroup(p.id);
+  const c = p.cls || p.class, friend = s.isFriend(p.id), ignored = s.ignores(p.id), mate = G().crew.get(p.id), may = mate && G().crew.may(mate);
+  if (mate) add(WORDS.target, () => G().crew.select(p.id));
   if (p.agent) {
-    const g = G(), mate = g.party.some(q => q.id === p.id);
-    if (!ignored) add('Whisper', () => Chat.whisper(p.name));
-    if (mate) add('Remove from group', run(() => g.leaveParty(p.id))); else if (!ignored) add('Invite to group', run(() => s.invite(p)));
+    const g = G();
+    if (!ignored) add(WORDS.whisper, () => Chat.whisper(p.name));
+    if (!mate && !ignored && g.party.length < GROUP) add('Invite to group', run(() => s.invite(p)));
     if (g.agents.canAttack(p.id)) add('Attack', () => g.agents.attack(p.id));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
-  } else if (s.live) {
-    if (!ignored) add('Whisper', () => Chat.whisper(p.name));
-    if (inGroup) { if (s.group?.leader_id === s.me()) add('Make group leader', run(() => s.lead(p))); if (s.leads()) add('Remove from group', run(() => s.kick(p))); }
-    else if (!ignored && s.leads()) add('Invite to group', run(() => s.invite(p)));
+  } else if (s.live && !p.hired) {
+    if (!ignored && (!mate || may.whisper)) add(WORDS.whisper, () => Chat.whisper(p.name));
+    if (!mate && !ignored && s.leads() && s.members().length < GROUP - 1) add('Invite to group', run(() => s.invite(p)));
     if (!ignored && s.rank() > 0 && !s.syndicate.members.some(m => m.id === p.id)) add(`Invite to ${s.syndicate.name}`, run(() => s.recruit(p)));
     add(friend ? 'Remove friend' : 'Add friend', run(() => s.contact(p.name, friend ? null : 'friend')));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
   }
-  if (ctx.follow?.near(p.id)) add(ctx.follow.id === p.id ? 'Stop following' : 'Follow', () => ctx.follow.toggle(p));
+  if (ctx.follow?.near(p.id)) add(ctx.follow.id === p.id ? WORDS.unfollow : WORDS.follow, () => ctx.follow.toggle(p));
+  if (may?.lead) add(WORDS.lead, run(() => G().crew.lead(p.id)));
+  if (may?.remove) add(WORDS.remove, run(() => G().crew.remove(p.id)));
   add('Open the social window', () => show());
   menuEl._do = items.map(i => i[1]);
-  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}${p.agent ? ' · agent' : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');
+  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}${p.agent ? ' · agent' : p.hired ? ' · companion' : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');
   menuEl.hidden = false;
   const ui = Prefs.ui.scale || 1, r = menuEl.getBoundingClientRect();
   menuEl.style.left = Math.max(6, Math.min(at.clientX + 4, innerWidth - r.width - 6)) / ui + 'px';
   menuEl.style.top = Math.max(6, Math.min(at.clientY + 4, innerHeight - r.height - 6)) / ui + 'px';
-  if (!at.detail) menuEl.querySelector('button').focus({ preventScroll: true });      // opened from the keyboard
+  menuEl._from = at.detail ? null : document.activeElement; if (!at.detail) menuEl.querySelector('button').focus({ preventScroll: true });      // opened from the keyboard
 }
-const close = () => { menuEl.hidden = true; };
+const close = () => { const held = menuEl.contains(document.activeElement); if (held) document.activeElement.blur(); menuEl.hidden = true; if (held && menuEl._from?.isConnected) menuEl._from.focus({ preventScroll: true }); };      // the keyboard goes back to where it came from
 export const menuOpen = () => !!menuEl && !menuEl.hidden;
 
 // ---------------------------------------------------------------- "Bob invites you"

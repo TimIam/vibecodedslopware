@@ -1045,8 +1045,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return true;
   };
   G.leaveParty = id => { G.party = G.party.filter(p => p.me || p.id !== id); G.dropAlly(id); };
-  // A companion who left the group walks off, unless it is in the thick of it: then it goes with the next change of place.
-  G.dropAlly = id => { if (G.mode !== 'field' || G.inCombat() || !G.world) return; if (G.target?.partyId === id) G.target = null; F.prune(G.world, e => e.kind !== 'ally' || e.partyId !== id); };
+  // A companion who left the group is gone at once, wherever that is and whatever is going on, with whatever it had called up.
+  G.dropAlly = id => {
+    const w = G.world, off = new Set(w?.ents.filter(e => e.kind === 'ally' && e.partyId === id && !e.real && !e.puppet).map(e => e.id)); if (!off.size) return;
+    const goes = e => off.has(e.id) || off.has(e.ownerId);
+    if (G.target && goes(G.target)) G.target = null;
+    F.prune(w, e => !goes(e));
+  };
 
   // ---------- gear, vendor ----------
   function wear(bagIdx, s) {

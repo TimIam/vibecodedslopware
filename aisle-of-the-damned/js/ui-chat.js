@@ -93,6 +93,7 @@ export function run(text) {
   // a command about one player. here: they have to be online (an invite), else the server looks the name up (a list)
   const about = (what, f) => { if (!rest) { sys(`Whom? /${cmd} and a name.`); return 'who?'; } f(rest.replace(/^"|"$/g, '').trim()); return what; };
   const here = f => name => { const p = s.find(name); if (p) f(p); else sys(`Nobody called ${name} is online.`); };
+  const inCrew = n => g.crew.list().find(p => p.name.toLowerCase() === String(n).toLowerCase());
   const asked = () => s.data.invites[0] || s.data.offers[0];
   const asks = asked(), id = p.id;
   if (id == null) {
@@ -123,9 +124,10 @@ export function run(text) {
     case 'invite': return about('invite', here(p => s.invite(p)));
     case 'accept': { const i = asks; if (i) s.answer(i, true); else sys('Nobody has invited you.'); return 'accept'; }
     case 'decline': { const i = asks; if (i) s.answer(i, false); else sys('Nobody has invited you.'); return 'decline'; }
-    case 'leave': if (g.party.some(p => g.agents?.get(p.id))) { for (const p of g.party.filter(p => g.agents.get(p.id))) { g.leaveParty(p.id); sys(`${p.name} left your group.`); } if (s?.group) s.leave(); } else if (s?.group) s.leave(); else sys('You are not in a group with other players.'); return 'leave';
-    case 'kick': return about('kick', here(p => { if (p.agent) { if (g.party.some(q => q.id === p.id)) { g.leaveParty(p.id); sys(`${p.name} left your group.`); } else sys(`${p.name} is not in your group.`); } else s.kick(p); }));
-    case 'lead': return about('lead', here(p => p.agent ? sys(`${p.name} would rather follow.`) : s.lead(p)));
+    // typed out in full they are meant: no question first (js/group.js)
+    case 'leave': g.crew.quit(); return 'leave';
+    case 'kick': return about('kick', n => { const p = inCrew(n); if (!p) sys(`${n} is not in your group.`); else if (p.kind === 'player') g.crew.kick(p); else g.crew.remove(p.id); });
+    case 'lead': return about('lead', n => { const p = inCrew(n); if (!p) sys(`${n} is not in your group.`); else g.crew.lead(p.id); });
     case 'friend': return about('friend', n => s.contact(n, 'friend'));
     case 'ignore': return about('ignore', n => s.contact(n, 'ignore'));
     case 'unfriend': return about('drop', n => s.contact(n, null));

@@ -427,6 +427,8 @@ sender's character id, and `t`, a ms timestamp):
 | `die` | `{ by: killer id, corpse?: corpse id }` | once |
 | `chat` | `{ n: name, m: text <= 200 }` | |
 | `dun` (group channel) | js/dungeon-net.js: who opened a dungeon, joining, WebRTC offers; the run itself only for a pair without a direct line | a few to join, then nothing; <= 5/s a player without one |
+| `vit` (group channel) | js/social.js, for the group frames only: health, resource (`r`, `rm`), dead (`d`), level, zone, position | 1/s |
+| `bye` (group channel) | js/social.js: who is about to leave, or is being removed by the leader, said just before `leave_group` so that the chat can tell the two apart. Nothing depends on it | a few |
 | `shop` (house channel) | `{ type: 'sold' \| 'listed' \| 'unlisted' \| 'price', listing }` | after the RPC succeeds |
 
 CC travels as the base duration; each receiver applies the PvE x2.5 multiplier and the diminishing
