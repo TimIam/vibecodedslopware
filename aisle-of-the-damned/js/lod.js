@@ -96,7 +96,7 @@ function shapeOf(r) {
   s.users++; return s;
 }
 // where they stand, and how big: read again when somebody has changed one (a tree felled)
-const V = new THREE.Vector3(), eye = new THREE.Vector3(), F = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere();
+const eye = new THREE.Vector3(), F = new THREE.Frustum(), PV = new THREE.Matrix4(), ball = new THREE.Sphere();
 function read(r) {
   const a = r.im.instanceMatrix.array, at = r.at ||= new Float32Array(r.n * 4); r.ver = r.im.instanceMatrix.version; r.top = 0;
   for (let i = 0, o = 0; i < r.n; i++, o += 16) { const s = Math.max(Math.hypot(a[o], a[o + 1], a[o + 2]), Math.hypot(a[o + 4], a[o + 5], a[o + 6])); at[i * 4] = a[o + 12]; at[i * 4 + 1] = a[o + 13]; at[i * 4 + 2] = a[o + 14]; at[i * 4 + 3] = s; r.top = Math.max(r.top, s); }
@@ -190,7 +190,7 @@ export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = tr
     aside(r, true); stats.aside++;
     for (let i = 0; i < r.n; i++) {
       const o = i * 4, size = r.at[o + 3]; if (!size) continue;
-      ball.center.set(r.at[o], r.at[o + 1], r.at[o + 2]); ball.radius = s.radius * size; if (!F.intersectsSphere(ball)) continue;
+      ball.center.set(r.at[o], r.at[o + 1], r.at[o + 2]); ball.radius = s.radius * size + 0.6; if (!F.intersectsSphere(ball)) continue;
       const l = r.level[i]; stats.drawn[l]++;
       if (r.since[i] >= 0) { const a = Math.min(0.999, Math.max(0.001, (now - r.since[i]) / FADE)); put(pools[l], im, i, a, k); put(pools[r.from[i]], im, i, -a, k); stats.fading++; } else put(pools[l], im, i, 0, k);
     }

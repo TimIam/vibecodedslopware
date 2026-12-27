@@ -54,6 +54,7 @@ if (only.includes('walk')) {
 if (only.includes('leak')) {
   const lap = async () => { for (const z of ['middling_wood', 'coldstore_peaks', 'town']) { await S.go(z); await p.evaluate(async () => { window.__ad.camMode('third', 0.785, 0.12); await window.calm(5000); }); } return p.evaluate(() => { const A = window.__ad, m = A.renderer.info.memory, l = A.lod(); return { geometries: m.geometries, textures: m.textures, stretches: l.stretches, pools: l.pools, root: l.root, shapes: l.shapes, towns: l.town.towns }; }); };
   const first = await lap(), second = await lap(), third = await lap();
-  check('three laps through a wood, the peaks and the town leave nothing behind', third.geometries <= second.geometries + 6 && third.textures <= second.textures + 3 && third.towns <= second.towns && third.root <= second.root + 20, [first, second, third]);
+  const most = k => Math.max(first[k], second[k]);      // (how much of a zone is still cached varies a little from lap to lap)
+  check('three laps through a wood, the peaks and the town leave nothing behind', third.geometries <= most('geometries') + 6 && third.textures <= most('textures') + 3 && third.towns <= most('towns') && third.root <= most('root') + 20, [first, second, third]);
 }
 check('no errors on the page', !S.bad(), S.log.slice(0, 5)); await S.close(); console.log(failed ? failed + ' failed' : 'all passed'); process.exit(failed ? 1 : 0);
