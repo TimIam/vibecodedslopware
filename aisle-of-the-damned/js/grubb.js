@@ -19,7 +19,7 @@ export const GRUBB = {
   leash: TWO_ROCKS.leash.distance, walk: TWO_ROCKS.walkSpeed, sniff: TWO_ROCKS.sniffSec, perLap: TWO_ROCKS.lapEnrage.perLap,
   roarEvery: 20, roarRadius: 10, roarFear: 3, tailCd: 6, breathCd: 10, swatCd: 2, burnSec: 6,
   dragOut: 25, dragSpeed: TWO_ROCKS.adds.dragSpeed, repos: TWO_ROCKS.adds.count, waves: TWO_ROCKS.adds.waves,
-  hit: 40, engagedFor: 30, calmFor: 90,
+  hit: 44, engagedFor: 30, calmFor: 90,
 };
 
 const segPoint = (px, pz, ax, az, bx, bz) => {

@@ -7,6 +7,7 @@
 //   - combat.js events turned into floating-text events for the renderer
 // Grubb's encounter lives in js/grubb.js. Pure: no DOM, no three.
 import * as C from './combat.js';
+import * as Threat from './threat.js';
 import { STATUS_SPEED } from './projectiles.js';
 import { CLASSES, CC_RULES, ARMOR, MAX_LEVEL, COMBAT } from './classes.js';
 import { ABILITIES as MON_ABILITIES, CC_RESIST_MULT } from './world.js';
@@ -260,7 +261,8 @@ export function revive(e, hpFrac = 1) { e.alive = true; e.hp = Math.max(1, e.max
 // ------------------------------------------------------------------ monsters
 
 // Normal-monster numbers by level, tuned against combat.js class DPS (a same-level kill takes ~8-14 s solo).
-export const MON = { hp: L => 60 + 22 * L, hit: L => 6 + 3.6 * L, interval: 2 };
+// dmg: on top of that (Tim: enemies should hit about 10% harder).
+export const MON = { hp: L => 60 + 22 * L, dmg: 1.1, hit: L => (6 + 3.6 * L) * MON.dmg, interval: 2 };
 export const RANK = { normal: { hp: 1, dmg: 1 }, champion: { hp: 3, dmg: 1.4 }, boss: { hp: 10, dmg: 2.2 } };
 export const DUNGEON_TRASH = { hp: 1.6, dmg: 1.2 };
 
@@ -280,7 +282,7 @@ export function monsterAbility(id, hit) {
     case 'charge': return { ...base, type: 'attack', target: 'enemy', range: 14, minRange: 4, dash: true, damage: dmg, cc };
     case 'cc': return A.radius ? { ...base, type: 'cc', target: 'self', radius: A.radius, damage: dmg, cc }
       : { ...base, type: 'cc', target: 'enemy', range: 12, damage: dmg, cc };
-    case 'heal': return { ...base, type: 'heal', target: 'ally', range: 20, cast: 2, spell: true, heal: Math.round(hit * A.power * 1.5) };
+    case 'heal': return { ...base, type: 'heal', target: 'ally', range: 20, cast: 2, spell: true, heal: Math.round(hit / MON.dmg * A.power * 1.5) };
     case 'buff': return id === 'howl' ? { ...base, type: 'buff', target: 'self', buff: { key: id, duration: 10, radius: 10, mods: { damageDealt: 1.2 } } }
       : { ...base, type: 'buff', target: 'self', buff: { key: id, duration: 8, mods: { damageTaken: 0.67 } } };
     default: return { ...base, special: A.kind, power: A.power, radius: A.radius };   // summon, flee, enrage, stealth, onDeath
@@ -363,6 +365,7 @@ export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not en
 export function stepMonster(w, m, dt, move, hooks = {}) {
   if (!m.alive || m.puppet || m.ai === 'scripted') return;      // puppet: another player's game runs it (js/dungeon-share.js)
   if (m.evading) {
+    m.threat = null;
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
     if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; m.dryT = null; return; }
     // round whatever is in the way (js/steer.js); wedged for good: home anyway, the way a WoW evade warps
@@ -377,7 +380,11 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   m.provokedBy = null;
   let tgt = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
   if (m.tauntedUntil > w.t) { const by = C.byId(w, m.tauntedBy); if (by && by.alive) tgt = by; }     // it touched the Velvet Rope
+  const fair = o => o.alive && o.team !== m.team && !o.ghost && !o.calm && C.canSee(m, o) && !(m.def?.water === 'fish' && w.swim && !inWater(o));
   if (tgt && (!tgt.alive || !C.canSee(m, tgt) || tgt.team === m.team)) tgt = null;
+  // whoever did the most to it (js/threat.js), unless a taunt holds it or it cannot turn round just now
+  const idle = m.autoTarget == null;
+  if (!(tgt && m.tauntedUntil > w.t) && !C.isHardCC(w, m) && !m.casting) tgt = Threat.pick(m, tgt, id => C.byId(w, id), fair);
   // a fish fights only who is in the water with it: whoever climbs out of it, or shoots at it from the land, it leaves
   // to it after a second's grace (docs/SWIMMING.md)
   const fish = m.def?.water === 'fish';
@@ -390,8 +397,8 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
     if (m.dryT != null && w.t - m.dryT >= FISH_GRACE) { m.dryT = null; evade(w, m); return; }
   }
   if (!tgt && !attacker && C.isHardCC(w, m)) { m.autoTarget = null; return; }      // stunned or asleep: it notices nobody and goes nowhere
-  if (!tgt) {
-    if (attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
+  if (!tgt || idle) {
+    if (!tgt && attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
     let bd = m.aggroR || 9;
     if (!tgt) for (const o of nearby(w, m.x, m.z, bd)) {      // the spatial grid: only what is near
       if (!o.alive || o.team === m.team || o.isPet && !o.alive || o.kind === 'npc') continue;
@@ -412,7 +419,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
       if (steer(w, m, hx, hz, Math.min(d, (m.speed || 4) * 0.6 * dt), move) > STUCK_HOME) { m.x = hx; m.z = hz; navReset(m); }
     }
     else if (fish && w.swim) roamFish(w, m, dt, move);
-    if (w.t - m.lastCombatAt > 6) m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.1 * dt);
+    if (w.t - m.lastCombatAt > 6) { m.hp = Math.min(m.maxHp, m.hp + m.maxHp * 0.1 * dt); m.threat = null; }
     return;
   }
   m.roam = null;
@@ -527,7 +534,7 @@ function stepStock(w, m, dt, move) {
 }
 // Drop the fight and walk home at full health, untouchable (the leash, and a chase that cannot get through).
 function evade(w, m) {
-  m.evading = true; m.autoTarget = null; m.cc = {}; m.hitBy = null;      // whoever hit it last is out of the fight too
+  m.evading = true; m.autoTarget = null; m.threat = null; m.tauntedUntil = 0; m.cc = {}; m.hitBy = null;      // whoever hit it last is out of the fight too
   m.auras.push({ key: 'evade', src: m.id, until: Infinity, mods: { ccImmune: true, damageTaken: 0 }, group: null, radius: 0 });
   w.fx.push({ type: 'text', id: m.id, text: 'EVADE', x: m.x, z: m.z });
   navReset(m);
@@ -610,6 +617,12 @@ export function arcAttack(w, src, arc, range, damage, ability) {
   return n;
 }
 
+// Is this monster on somebody of a's side who is no tank?
+function offTank(w, a, m) {
+  const on = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
+  return !!on && on !== a && on.team === a.team && !(m.tauntedUntil > w.t) && !Threat.THREAT.class[on.classId];
+}
+
 // Party members and the duel bot: pick a target, move into range, heal / defend / attack with class skills.
 // form: the formation it walks in (js/formation.js), for the members of your group.
 export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, form = null } = {}) {
@@ -636,6 +649,10 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, form
       }
       else if (ab.target === 'ally') { if (ab.heal && hurt && hurt.hp < hurt.maxHp * 0.7) tid = hurt.id; else if (ab.buff && !ab.heal && w.rng() < 0.3) tid = ab.allyOnly ? (leader && leader !== a ? leader.id : null) : a.id; else continue; if (tid == null) continue; }
       else if (ab.target === 'self') { if (ab.heal && a.hp > a.maxHp * 0.6) continue; if (ab.buff?.mods?.damageTaken && a.hp > a.maxHp * 0.5) continue; if (ab.radius && ab.damage == null && !ab.buff && !ab.cc) continue; if (!tgt && !ab.summon) continue; }
+      else if (ab.taunt && tgt?.isMonster) {                                          // a taunt: only for what is on somebody who should not have it
+        const loose = nearby(w, a.x, a.z, ab.range).find(o => o.isMonster && o.alive && !o.evading && o.team !== a.team && dist(o, a) <= ab.range && offTank(w, a, o));
+        if (!loose) continue; tid = loose.id;
+      }
       else if (ab.target === 'enemy' || ab.target === 'pet') { if (!tgt) continue; tid = tgt.id; }
       if (C.useAbility(w, a, ab.id, tid).ok) { a.swing = 0.35; break; }
     }

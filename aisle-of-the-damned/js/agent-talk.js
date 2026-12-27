@@ -55,11 +55,24 @@ export function answer(text, a, x) {
   for (const [re, l] of ANSWERS) if (re.test(text)) return pick(x.r, l)({ ...x, a });
   return /\?\s*$/.test(text) || x.must ? pick(x.r, SHRUG)({ ...x, a }) : null;
 }
+// Asked to dance: [does it?, the words after its name, what it says (or nothing)], by temper (js/agents.js temperOf).
+// again: it was asked a moment ago. The shy ones only need to be asked twice.
+const DANCE = {
+  lively: [() => 'Finally, somebody with taste!', () => 'I was born for this aisle.', () => 'Watch the feet. No, MY feet.', () => null],
+  friendly: [() => 'Oh, go on then.', () => 'Ha, why not!', () => null, () => null],
+  shy: [() => 'All right. But nobody look.', () => 'Just a small one, then.'],
+  coy: [() => 'Oh, no, I could not. People are looking.', () => 'Me? Here? Um.'],
+  grumpy: [() => 'I do not dance.', () => 'No. I have shelves to stock.', () => 'Do I look like entertainment?', () => 'Not for free.'],
+};
+export function danceBack(temper, { r, hero, again = false, busy = false }) {
+  if (busy) return { dances: false, act: 'shakes their head at ' + hero.name + '.', says: 'Bit busy here!' };
+  const no = temper === 'grumpy' || temper === 'shy' && !again, says = pick(r, DANCE[temper === 'shy' && !again ? 'coy' : temper])();
+  return { dances: !no, act: (no ? temper === 'shy' ? 'shrugs at ' : 'shakes their head at ' : 'dances with ') + hero.name + '.', says };
+}
 /** What an emote done at them is met with: the words after their name. */
 export function emoteBack(text, hero) {
   if (/\bwaves?\b/i.test(text)) return `waves at ${hero}.`;
   if (/\bbows?\b/i.test(text)) return `bows to ${hero}.`;
-  if (/\bdanc/i.test(text)) return 'dances.';
   if (/\b(cheers?|claps?|applauds?)\b/i.test(text)) return `cheers at ${hero}.`;
   if (/\b(laughs?|giggles?)\b/i.test(text)) return 'laughs.';
   return null;

@@ -54,7 +54,7 @@ export const TOPICS = [
     body: () => '<b>Right-click a monster to attack it.</b> Left-click only selects it, and {target} selects the nearest one; any skill starts the fight too. Its level is on its nameplate: a few levels above yours is a bad idea. {esc} lets go of a target.',
     when: c => c.mode !== 'town' && c.G.world?.ents.some(e => hostile(c.G, e) && !e.grubb && c.dist(e) < 16), done: c => hostile(c.G, c.G.target) },
   { id: 'skills', cat: 'combat', title: 'Skills', icon: ['bolt', 'buff'],
-    body: c => c.ch.cls === 'butcher' ? 'Right-click a monster to swing for free. Dealing or taking damage builds Rage. Spend 25 Rage on {skill1} Prime Cut.' :
+    body: c => c.ch.cls === 'butcher' ? 'Right-click a monster to swing for free. Dealing or taking damage builds Rage. Spend 30 Rage on {skill1} Prime Cut.' :
       c.ch.cls === 'greeter' ? 'While alone in the field, target a monster and press {skill7} for Door Chime. Press {skill1} to heal yourself or a friendly target.' :
       `{skills} use your skills. Hover over one to see its ${esc(c.h.resName || 'resource')} cost and cooldown. Grey ones unlock at later levels.`,
     when: c => hostile(c.G, c.G.target), start: c => ({ k: c.ch.kills || 0 }), done: (c, s) => (c.ch.kills || 0) > s.k },

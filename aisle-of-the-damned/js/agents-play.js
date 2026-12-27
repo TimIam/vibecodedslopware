@@ -12,7 +12,7 @@ import * as F from './fight.js';
 import * as C from './combat.js';
 import * as W from './world.js';
 import * as A from './agents.js';
-import { chatter, answer, emoteBack } from './agent-talk.js';
+import { chatter, answer, emoteBack, danceBack } from './agent-talk.js';
 import { exposed } from './field-session.js';
 import { march } from './formation.js';
 
@@ -24,6 +24,7 @@ export const PLAY = {
   steal: 0.7,                                // agents did more than this share of the damage: the kill is theirs
   levels: 4,                                 // how far apart in level it will still group with you
   ambush: { every: 240, first: 75, level: 6, gap: 3, reach: 24, odds: 0.07 }, chase: 42, forget: 18, down: 75,
+  dance: 9,                                  // seconds it stands and dances with you (js/chars.js EMOTES)
 };
 const H = Math.hypot;
 
@@ -143,7 +144,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     if (!recs.length || !G.hero) return;
     const t = S.now(), z = myZone(), h = G.hero;
     if (t - last > 5 && last) { fresh = true; scanAt = 0; for (const q of recs) if (q.leaveAt) q.n = null; }      // the tab slept: everybody has moved on
-    last = t;
+    const gone = Math.min(1, Math.max(0, t - last)); last = t;
     if (world !== G.world || zone !== z) { for (const q of recs) { if (q.ent) { q.ent = null; q.foe = false; } if (zone !== z) { q.line = null; q.shown = false; q.key = ''; } } walkers.clear(); if (zone !== z) fresh = true; world = G.world; zone = z; scanAt = 0; if (W.ZONE[z]) S.lastZone = z; }
     if (!z) return;
     if (t >= scanAt) { scanAt = t + 1; scan(); }
@@ -152,7 +153,9 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     const slow = t >= slowAt; if (slow) slowAt = t + 0.25;
     for (const q of recs) {
       if (!q.on || q.downUntil || q.place?.zone !== z || !q.line) continue;
+      if (dancing(q)) q.lag += gone;      // its rounds wait
       const p = spot(q), d = toHero(p);
+      if (dancing(q)) { p.face = Math.atan2(h.x - p.x, h.z - p.z); p.moving = false; }
       if (!q.shown) { if (d > PLAY.unseen) q.shown = true; continue; }
       if (q.ent && !q.ent.alive) continue;
       if (G.mode !== 'field' || q.place.part === 'streets') continue;
@@ -180,6 +183,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
       const gone = !h.alive || h.ghost || !exposed(G) || !exposed(G, e) || F.dist(e, h) > PLAY.chase || G.world.t - Math.max(e.lastCombatAt, q.foeT) > PLAY.forget;
       if (gone) { calm(q); return; }
     }
+    if (tgt) q.danceTill = 0; else if (dancing(q)) { e.face = Math.atan2(h.x - e.x, h.z - e.z); return; }
     const p = q.pos, off = H(e.x - p.x, e.z - p.z);
     if (tgt || off > 5) q.lag += dt;      // it goes on with its rounds from where it left them
     q.busy = !!tgt; if (was && !tgt) { q.rest = t + between(PLAY.rest); q.prey = null; }
@@ -267,6 +271,17 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     const back = answer(text, q.a, context(q, { must: true })); if (back) slowly(back, () => S.whisperBack(q, back));
     return q.a.name;
   };
+  const dancing = q => q.danceTill > S.now();
+  /** You danced with it (asked), or just near it: whether it joins in is up to its temper. */
+  function danced(q, asked) {
+    const temper = A.temperOf(q.a), t = S.now(); if (!asked && temper !== 'lively' && (temper !== 'friendly' || r() < 0.5)) return;
+    const back = danceBack(temper, { r, hero: { name: G.char.name }, again: t - (q.askedAt ?? -1e9) < 90, busy: q.foe || fighting(q) }); q.askedAt = t;
+    wait(0.6 + r() * 0.8, () => {
+      if (!q.on || q.downUntil) return;
+      if (back.dances) q.danceTill = S.now() + PLAY.dance;
+      S.line(q, back.act, 'emote'); if (back.says && (asked || r() < 0.4)) wait(0.9, () => S.speak(q, back.says));
+    });
+  }
   /** You said something where they can hear it. */
   S.hear = (chan, text) => {
     if (!recs.length || !text) return;
@@ -278,6 +293,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     else if (chan === 'trade') l = online();
     if (!l.length) return;
     const q = l.find(named) || l.find(q => G.picked?.id === q.a.id) || (chan === 'say' || chan === 'emote' ? l.sort((a, b) => toHero(a.ent || a.pos) - toHero(b.ent || b.pos))[0] : pick(l)), asked = named(q);
+    if (chan === 'emote' && /\bdanc/i.test(text)) { if (asked || !/ with /.test(text)) danced(q, asked); return; }
     if (chan === 'emote') { const back = (asked || r() < 0.5) && emoteBack(text, G.char.name); if (back) wait(0.8 + r(), () => S.line(q, back, 'emote')); return; }
     if (!asked && (t < quietUntil || r() > { say: 0.85, party: 0.95, zone: 0.75, trade: 0.4 }[chan])) return;
     const back = answer(text, q.a, context(q, { must: asked })); if (!back) return;

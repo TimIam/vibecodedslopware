@@ -304,7 +304,7 @@ test('Garrote works face to face, and the same key becomes a rear attack under e
     assert.ok(g.cast(0).ok);
     assert.ok(t.hp < hp);
     assert.equal(h.stealthed, false);
-    assert.equal(h.res.cur, energy - 40);
+    assert.equal(h.res.cur, energy - 48);
     assert.equal(g.abilityList()[0].name, 'Garrote');
     assert.equal(g.cast(0).reason, 'cooldown');
     g.world.t += 12;
