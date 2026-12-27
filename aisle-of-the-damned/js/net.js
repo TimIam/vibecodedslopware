@@ -437,6 +437,18 @@ async function onlineNet(cfg) {
       return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset, agents: !!c.servers.agents,
         name: c.name, race: c.race, cls: c.class, level: c.level, gold: c.gold, zone: c.zone }));
     },
+    // what those characters wear, for the picture beside the list: { character id: { gear slot: item } }
+    async rosterGear(ids) {
+      const db = sb.schema('aotd'), out = Object.fromEntries(ids.map(id => [id, { equip: {}, bag: false }]));
+      const [gear, bags] = await Promise.all([
+        db.from('equipment').select('character_id,gear_slot,items(id,base,ilvl,rarity,name)').in('character_id', ids),
+        db.from('unlocks').select('character_id').eq('id', BAG_UNLOCK).in('character_id', ids),
+      ]);
+      if (gear.error) throw gear.error;
+      for (const r of gear.data) if (r.items && out[r.character_id]) out[r.character_id].equip[r.gear_slot] = fromServer({ kind: 'gear', ...r.items, level: r.items.ilvl });
+      for (const r of bags.data || []) if (out[r.character_id]) out[r.character_id].bag = true;
+      return out;
+    },
     deleteCharacter: (id, name) => call('delete_character', { p_character: id, p_confirm_name: name }),
     fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
     // gate: the property or civic id of the door walked through into a room (shop, visit, dungeon, duel)

@@ -40,6 +40,46 @@ const last = () => readJson(LAST_KEY, { played: {} });
 let roster = null, rosterRequest = null, deleting = false;
 const live = () => ctx?.Net._net?.()?.mode === 'online';
 const keyOf = c => roster ? c.serverCharacterId : c.name;
+// ---- the hero beside the list and in the creation form (js/ui-hero-stage.js)
+let stage = null, gear = {}, gearAsked = '', making = { race: 'hearthfolk', cls: null };
+const className = id => ctx.classes[id]?.name || id, raceName = id => W.RACE[id]?.name || '';
+// What an owned character wears: from the server for one that lives there, else the save in this browser.
+function worn(c) {
+  const at = roster ? gear[c.serverCharacterId] : null;
+  if (at) return { look: at.equip, bag: at.bag };
+  const s = saves()[c.name];
+  if (s?.equip && s.cls === c.cls && s.race === c.race && (!roster || !s.serverCharacterId || s.serverCharacterId === c.serverCharacterId)) return { look: s.equip, bag: !!s.flags?.legendaries?.includes('leg_bag_holding_on') };
+  return { level: c.level || 1 };      // not known (yet): what its class wears at that level
+}
+async function paintHero() {
+  const at = current();
+  if (at !== 'chars' && at !== 'create') return;
+  stage ||= import('./ui-hero-stage.js').then(m => m.heroStage(), () => null);
+  const s = await stage;
+  if (!s || current() !== at) return;
+  if (at === 'create') {
+    // before a class is picked somebody has to wear the race
+    const cls = making.cls || 'bouncer';
+    s.mount($('#create-stage'));
+    s.caption(raceName(making.race) + (making.cls ? ' ' + className(cls) : ''), making.cls ? 'Drag to turn' : 'Shown as a ' + className(cls) + '. Pick a class.');
+    s.show({ cls, race: making.race, fresh: true });
+    return;
+  }
+  const c = characters(kind()).find(ch => keyOf(ch) === selChar), host = root.querySelector('.fe-chars .stage-host');
+  if (!c || !host) return;
+  s.mount(host);
+  s.caption(c.name, describe(c));
+  s.show({ cls: c.cls, race: c.race, ...worn(c) });
+}
+export function previewNew(p) { making = { race: p.race, cls: p.cls }; if (root) paintHero(); }
+export const heroState = async () => (await stage)?.state() || null;      // tests
+// Asked for apart from the list, so that a list without pictures is the worst that can happen.
+function refreshGear() {
+  const net = ctx.Net._net?.(), ids = (roster || []).map(c => c.serverCharacterId), key = ids.join();
+  if (!ids.length || !net?.rosterGear || gearAsked === key) return;
+  gearAsked = key;
+  net.rosterGear(ids).then(g => { gear = g; if (current() === 'chars') paintHero(); }, () => { gearAsked = ''; });
+}
 export function characters(rs) {
   const played = last().played || {};
   return (roster || Object.values(saves())).filter(c => c && c.name && c.cls && (!rs || kindOf(c) === rs))
@@ -51,7 +91,7 @@ function recent() {
 }
 function refreshRoster() {
   if (!live() || rosterRequest) return rosterRequest;
-  rosterRequest = ctx.Net._net().characterRoster().then(rows => { roster = rows; })
+  rosterRequest = ctx.Net._net().characterRoster().then(rows => { roster = rows; refreshGear(); })
     .catch(() => { /* Keep the last good roster. Never infer that the server has free slots. */ })
     .finally(() => {
       rosterRequest = null;
@@ -98,6 +138,7 @@ export function entered(o) {
   (l.played ||= {})[o.name] = Date.now();
   try { localStorage.setItem(LAST_KEY, JSON.stringify(l)); } catch { }
   clearInterval(pollT);
+  stage?.then(s => s?.stop());
   emit('screen', { id: 'world' });
 }
 const describe = c => `${rosterRequest && !roster ? '' : 'Level ' + (c.level || 1) + ' '}${W.RACE[c.race]?.name || c.race || ''} ${ctx.classes[c.cls]?.name || c.cls}`.trim();
@@ -177,8 +218,9 @@ function paintChars() {
         <button class="cdel" data-del="${esc(keyOf(c))}" ${live() && !roster ? 'disabled' : ''} title="Delete ${esc(c.name)} for good">Delete</button></div>`
       : `<div class="cslot empty" data-new="1" role="button" tabindex="0"><div class="cs-art"><i class="cs-plus">+</i></div><b class="cs-name">Create character</b><span class="cs-what">Slot ${i - list.length + MAX_CHARS - available + 1} of ${MAX_CHARS}</span><small>Pick a race, a class and a name</small></div>`;
   }
-  box.innerHTML = `<h2 class="fe-h">${charsHead()}</h2><div class="cslots">${slots}</div>
+  box.innerHTML = `<h2 class="fe-h">${charsHead()}</h2><div class="fe-roster${selChar ? '' : ' bare'}"><div class="stage-host"></div><div class="cslots">${slots}</div></div>
     <div class="fe-actions"><button data-fe="servers">Change server</button><span class="fe-note" role="status">${live() && !roster ? 'Unable to check slots. Change server to retry.' : available ? 'Double-click a character to enter the world.' : 'All four slots are in use. Delete a character to free a slot.'}</span><button class="primary" data-fe="enter" ${selChar ? '' : 'disabled'}>Enter world</button></div>`;
+  paintHero();
 }
 function paintTitle() {
   const box = root?.querySelector('.fe-title .fe-menu'); if (!box) return;
@@ -208,6 +250,7 @@ export function go(id) {
     ctx.setRuleset(ruleset); paintChosen(); if (!servers) poll();
     const back = $('#create-back'); if (back) back.textContent = 'Back';
     ctx.validate?.();
+    paintHero();
   }
   emit('screen', { id });
   root.scrollTop = 0;
@@ -331,7 +374,7 @@ export function init(c) {
   mountSys();
   if (!root) return;
   for (const e of root.querySelectorAll('.card-opt')) { e.setAttribute('role', 'button'); e.tabIndex = 0; }
-  if (!flow) { root.dataset.screen = 'create'; screen = 'create'; return; }
+  if (!flow) { root.dataset.screen = 'create'; screen = 'create'; paintHero(); return; }
   root.classList.add('flow');
   const music = document.createElement('button');
   music.id = 'title-music';

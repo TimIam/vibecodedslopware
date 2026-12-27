@@ -765,6 +765,7 @@ function buildTitle() {
 }
 // the strip under the class grid: who you are about to be, and the six skills that come with it
 function showPick() {
+  UI.Menu.previewNew(pick);      // and the hero itself, on the turntable (js/ui-hero-stage.js)
   const c = pick.cls && G.classes[pick.cls], r = W.RACE[pick.race];
   $('#pick-detail').innerHTML = c
     ? `<div class="pd-top"><b>${esc(r?.name || '')} ${esc(c.name)}</b><span class="pd-meta">${esc(c.armorType || '')} · ${esc(c.resource || '')}</span></div><p>${esc(c.desc || '')}</p><div class="pd-abil">${(c.abilities || []).map(a => `<span title="${esc(a.name)} (level ${a.unlock}): ${esc(a.description || '')}${a.stealthed ? esc(' ' + otherVersion(a)) : ''}">${UI.abilityIcon(a, pick.cls)}</span>`).join('')}<em>six skills by level 20</em></div>`
