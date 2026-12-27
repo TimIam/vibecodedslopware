@@ -140,8 +140,10 @@ ground, metres, no textures from disk, no lights that cast shadows, few draw cal
 `js/siege/art/gear/`: one file a piece (model and icon), built through `kit.js`, listed in `index.js`. A drop is recognised by its
 name and base from `NAMED` in `loot.js` (`siegeArt`, `lookId`), epic or legendary: nothing is stored on the item. Never give it
 `legendary`, which is the story legendaries' key and brings their powers. A new piece needs only its file and its line in `index.js`.
-Online the look travels in the position message's `v` as `<id>:<weapon slot 0-3>`; clients that do not know it draw the plain weapon.
+Online the look travels in the position message's `v` as `<id>:<slot>` (0-3 the weapons, online.js `LOOK_ART`); clients that do not know it draw the plain weapon.
 A body online shows only legendary pieces, because the server's `corpse_look` writes down no name for an epic.
+Armour and jewellery list parts for the bones instead of one model (`wear`, explained in `wear.js`): modelled once at the Shift Lead's
+size and fitted to every class and race. `head` hides the model's own helmet, `shoulders` its shoulder pieces. Their place in `v` is 4-14.
 See them at `tools/siege-gear.html`; `node --test tools/siege-gear.test.mjs` checks the rest.
 
 ## Placeholder art to replace

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SIEGE_GEAR } from './siege/art/gear/index.js';
 import { siegeModel } from './siege/art/gear/kit.js';
+import { standModel } from './siege/art/gear/wear.js';
 
 let parts, pending;
 export function loadLegends() {
@@ -27,7 +28,7 @@ const pivots = {
   leg_bag_holding_on: [0,.05,.2],
 };
 export function legendModel(id) {
-  if (SIEGE_GEAR[id]) return siegeModel(SIEGE_GEAR[id]);
+  if (SIEGE_GEAR[id]) return SIEGE_GEAR[id].wear ? standModel(SIEGE_GEAR[id]) : siegeModel(SIEGE_GEAR[id]);
   const a = parts?.get(id + '__body'), b = parts?.get(id + '__motion');
   if (!a || !b) return null;
   const node = new THREE.Group(), pivot = new THREE.Group(), body = a.clone(), detail = b.clone();

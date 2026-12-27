@@ -1,0 +1,67 @@
+// Armour and jewellery with their own look: rigid parts that ride on a hero's bones. A piece lists them instead of a build:
+//   wear: [{ on: 'head', at: [0, 0, 0], fit: true, build(k) { ... } }, { on: 'forearm_L', ... }]
+// A part is modelled in the bone's own frame turned the kit's way: +X the hero's left, +Y up, +Z the way he faces, the joint at the
+// origin, at the size of the Shift Lead (BODY). It is widened or narrowed to whoever wears it. A part on a left limb is mirrored on
+// the right one; single: true keeps it to that side (a ring goes to the other hand from the second ring slot).
+import * as THREE from 'three';
+import { siegeModel } from './kit.js';
+
+// Where the bones stand on the Shift Lead, and how far the body reaches from each, in metres at build 1: [half width, front, back].
+export const BODY = {
+  head: { at: [0, 1.53, 0], r: [0.16, 0.18, 0.19] }, chest: { at: [0, 1.17, 0], r: [0.25, 0.21, 0.14] }, spine: { at: [0, 1, 0], r: [0.18, 0.19, 0.17] }, hips: { at: [0, 0.88, 0], r: [0.19, 0.17, 0.15] },
+  upperarm_L: { at: [0.33, 1.39, 0], r: [0.1, 0.1, 0.1] }, forearm_L: { at: [0.33, 1.12, 0], r: [0.09, 0.09, 0.09] }, hand_L: { at: [0.33, 0.87, 0], r: [0.05, 0.07, 0.06] },
+  thigh_L: { at: [0.11, 0.82, 0], r: [0.12, 0.12, 0.13] }, shin_L: { at: [0.11, 0.43, 0], r: [0.11, 0.12, 0.13] }, foot_L: { at: [0.11, 0.09, 0], r: [0.08, 0.25, 0.1] },
+};
+const UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);      // the kit's frame -> a bone's (Y behind, Z up)
+const part = (piece, i) => siegeModel({ id: piece.id + '#' + i, build: piece.wear[i].build });
+const LIMIT = { head: [0.95, 1.3], hips: [0.8, 1.35] };      // hair, and what hangs at a belt, are not the body
+const clampTo = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// How far the body reaches from each bone (nine tenths of its points: an ear or a horn is not a wider head). Once a model.
+const bodies = new Map();
+export function reach(inst, key, h) {
+  if (bodies.has(key)) return bodies.get(key);
+  const pts = {}, v = new THREE.Vector3();
+  inst.traverse(m => {
+    if (!m.isSkinnedMesh || /^p_/.test(m.name)) return;
+    const P = m.geometry.attributes.position, I = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight, S = m.skeleton;
+    for (let i = 0; i < P.count; i++) {
+      let k = 0; for (let j = 1; j < 4; j++) if (W.getComponent(i, j) > W.getComponent(i, k)) k = j;
+      const n = I.getComponent(i, k), name = S.bones[n].name; if (!BODY[name]) continue;
+      v.fromBufferAttribute(P, i).applyMatrix4(m.bindMatrix).applyMatrix4(S.boneInverses[n]).divideScalar(h); if (name === 'hips' && v.z < -0.14) continue;      // a robe's hem is no hip
+      (pts[name] ||= [[], [], []])[0].push(Math.abs(v.x)); pts[name][v.y < 0 ? 1 : 2].push(Math.abs(v.y));
+    }
+  });
+  const out = {}; for (const n in pts) out[n] = pts[n].map(a => a.sort((x, y) => x - y)[Math.floor(a.length * 0.9)] || 0);
+  bodies.set(key, out); return out;
+}
+
+/** Puts a piece on. -> [{ node, animate }], each already under its bone. */
+export function wearSiege(inst, piece, { key, h, slot }) {
+  const body = reach(inst, key, h), out = [];
+  piece.wear.forEach((w, i) => {
+    const left = /_L$/.test(w.on), sides = !left ? [w.on] : w.single ? [slot === 'ring_2' ? w.on.replace('_L', '_R') : w.on] : [w.on, w.on.replace('_L', '_R')];
+    for (const on of sides) {
+      const bone = inst.getObjectByName(on); if (!bone) continue;
+      const m = part(piece, i), side = /_R$/.test(on) ? -1 : 1, r = BODY[w.on].r, b = body[w.on] || r;
+      let sx = 1, sz = 1, front = 0;
+      if (w.fit !== false) { const [lo, hi] = LIMIT[w.on] || [0.7, 1.45]; sx = clampTo(b[0] / r[0], lo, hi); sz = clampTo((b[1] + b[2]) / (r[1] + r[2]), lo, hi); front = b[1] - r[1] * sz; }
+      const holder = new THREE.Group(), [x, y, z] = w.at || [0, 0, 0]; holder.add(m.node);
+      holder.quaternion.copy(UP); holder.scale.set(side * sx * h, h, sz * h);
+      holder.position.set(side * x * sx * h, -(z * sz + front) * h, y * h);
+      bone.add(holder); out.push({ node: holder, animate: m.animate });
+    }
+  });
+  return out;
+}
+
+/** The whole piece standing by itself, for pictures: every part where it sits on the Shift Lead. */
+export function standModel(piece) {
+  const node = new THREE.Group(), all = []; let tris = 0;
+  piece.wear.forEach((w, i) => { for (const side of /_L$/.test(w.on) && !w.single ? [1, -1] : [1]) {
+    const m = part(piece, i), at = BODY[w.on].at, [x, y, z] = w.at || [0, 0, 0]; m.node.scale.x = side; m.node.position.set(side * (at[0] + x), at[1] + y, at[2] + z);
+    if (piece.wear.length === 1) m.node.position.x = side * Math.min(at[0] + x, BODY[w.on].r[0] * 1.5);      // a pair stands close together
+    node.add(m.node); all.push(m); tris += m.tris;
+  } });
+  return { node, tris, animate(...a) { for (const m of all) m.animate(...a); } };
+}
