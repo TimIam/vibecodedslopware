@@ -64,6 +64,7 @@ test('middle button: held still, with a hand that shakes, opens the wheel, and t
 test('middle button: a click does nothing, losing the window cancels, and where the wheel may not open it only turns', () => {
   let h = hand(); h.down(); h.wait(100); h.up(); h.wait(500); assert.deepEqual(h.log, []);
   h = hand(); h.down(); h.wait(400); h.fire('blur'); assert.deepEqual(h.log.at(-1), ['cancel']); h = hand(); h.down(); h.wait(400); h.move(9, 0, 0); assert.deepEqual(h.log.at(-1), ['cancel'], 'let go outside the window');
+  h = hand(); h.down(); h.wait(400); h.wheel.on = false; h.move(40); h.move(10); assert.equal(h.turns.length, 0, 'after Esc the rest of the press turns nothing'); h.up(); h.down(); h.move(40); assert.equal(h.turns.length, 1);
   h = hand({ can: false }); h.down(); h.wait(500); h.move(30); h.move(10); assert.deepEqual(h.log, []); assert.ok(h.turns.length);
 });
 test('with the pointer taken the wheel opens at once, at the crosshair, and the view stays', () => {

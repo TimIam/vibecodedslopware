@@ -34,6 +34,7 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
   win.addEventListener('mousemove', ev => {
     const dx = ev.movementX ?? ev.clientX - px, dy = ev.movementY ?? ev.clientY - py; px = ev.clientX; py = ev.clientY;
     if (wheel?.on) { if (drag?.wheel && !(ev.buttons & 4)) { drag = null; wheel.cancel(); } else wheel.move(dx, dy); return; }
+    if (drag?.wheel) { if (!(ev.buttons & 4)) drag = null; if (!locked) return; }      // closed with Esc: the rest of that press is nobody's
     if (locked) { turn(dx, dy); return; }
     if (drag) {
       if (!(ev.buttons & (drag.b === 1 ? 4 : 2))) { drag = null; cursor(); return; }      // let go outside the window
@@ -84,6 +85,7 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
     at(ev) { return locked ? [win.innerWidth / 2, win.innerHeight / 2] : [ev.clientX, ev.clientY]; },
     /** Once a frame. */
     tick(dt) {
+      if (wheel?.on && !wheel.can()) wheel.cancel();      // you died, or a window came up
       if (drag?.b === 1 && !drag.on && !drag.wheel && drag.seen && now() - drag.t >= HOLD && now() - drag.moved >= REST) { if (wheel.hold(drag.x, drag.y, drag.seen)) drag.wheel = true; else drag.seen = null; cursor(); }
       if (locked && !wantLock()) { relock = busy(); drop(); }
       else if (!locked && relock && wantLock()) { relock = false; lock(); }      // the window that took the pointer is closed
