@@ -2,7 +2,8 @@
 //   wear: [{ on: 'head', at: [0, 0, 0], fit: true, build(k) { ... } }, { on: 'forearm_L', ... }]
 // A part is modelled in the bone's own frame turned the kit's way: +X the hero's left, +Y up, +Z the way he faces, the joint at the
 // origin, at the size of the Shift Lead (BODY). It is widened or narrowed to whoever wears it. A part on a left limb is mirrored on
-// the right one; single: true keeps it to that side (a ring goes to the other hand from the second ring slot).
+// the right one; single: true keeps it to the left and single: 'right' puts it, mirrored, on the right only (a ring goes to the other hand
+// from the second ring slot).
 import * as THREE from 'three';
 import { siegeModel } from './kit.js';
 
@@ -40,7 +41,7 @@ export function reach(inst, key, h) {
 export function wearSiege(inst, piece, { key, h, slot }) {
   const body = reach(inst, key, h), out = [];
   piece.wear.forEach((w, i) => {
-    const left = /_L$/.test(w.on), sides = !left ? [w.on] : w.single ? [slot === 'ring_2' ? w.on.replace('_L', '_R') : w.on] : [w.on, w.on.replace('_L', '_R')];
+    const left = /_L$/.test(w.on), sides = !left ? [w.on] : w.single ? [w.single === 'right' || slot === 'ring_2' ? w.on.replace('_L', '_R') : w.on] : [w.on, w.on.replace('_L', '_R')];
     for (const on of sides) {
       const bone = inst.getObjectByName(on); if (!bone) continue;
       const m = part(piece, i), side = /_R$/.test(on) ? -1 : 1, r = BODY[w.on].r, b = body[w.on] || r;
@@ -58,7 +59,7 @@ export function wearSiege(inst, piece, { key, h, slot }) {
 /** The whole piece standing by itself, for pictures: every part where it sits on the Shift Lead. */
 export function standModel(piece) {
   const node = new THREE.Group(), all = []; let tris = 0;
-  piece.wear.forEach((w, i) => { for (const side of /_L$/.test(w.on) && !w.single ? [1, -1] : [1]) {
+  piece.wear.forEach((w, i) => { for (const side of /_L$/.test(w.on) ? w.single === 'right' ? [-1] : w.single ? [1] : [1, -1] : [1]) {
     const m = part(piece, i), at = BODY[w.on].at, [x, y, z] = w.at || [0, 0, 0]; m.node.scale.x = side; m.node.position.set(side * (at[0] + x), at[1] + y, at[2] + z);
     if (piece.wear.length === 1) m.node.position.x = side * Math.min(at[0] + x, BODY[w.on].r[0] * 1.5);      // a pair stands close together
     node.add(m.node); all.push(m); tris += m.tris;
