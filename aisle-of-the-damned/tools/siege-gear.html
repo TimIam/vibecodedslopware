@@ -7,7 +7,7 @@
   #cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; padding: 0 26px 30px; }
   article { background: #241c30; border: 1px solid #45375a; border-radius: 10px; overflow: hidden; }
   article canvas { display: block; width: 100%; aspect-ratio: 1; cursor: grab; touch-action: none; background: radial-gradient(circle at 50% 40%, #6b5d80, #2b2238); }
-  .t { padding: 12px 14px 14px; display: flex; gap: 12px; align-items: center; } .t b { color: #ffb45a; font: 700 17px/1.2 Georgia, serif; display: block; } .t small { color: #b9adc6; }
+  .t { padding: 12px 14px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: end; } .t b { color: #ffb45a; font: 700 17px/1.2 Georgia, serif; display: block; } .t small { color: #b9adc6; } .t span:nth-child(2) { order: 1; flex-basis: 100%; }
   svg.ic { display: block; border-radius: 6px; flex: none; } .big svg.ic { width: 92px; height: 92px; } .small svg.ic { width: 40px; height: 40px; }
   #sheet { display: grid; grid-template-columns: repeat(4, 360px); gap: 6px; padding: 6px; } #sheet canvas { width: 360px; height: 360px; background: #5f5570; } #sheet div svg.ic { width: 360px; height: 360px; } #sheet .s { display: flex; gap: 20px; align-items: center; } #sheet .s div svg.ic { width: 44px; height: 44px; }
 </style>
@@ -21,7 +21,7 @@ import { ensureDefs } from '../js/ui-icons.js';
 import { relicKit, relicSvg } from '../js/ui-legendary.js';
 import { legendModel } from '../js/legend-models.js';
 import { SIEGE_GEAR } from '../js/siege/art/gear/index.js';
-const q = new URLSearchParams(location.search), sheet = q.get('sheet'), SOURCE = { sg_oven_door: 'Lord Broiler, the Broiler Peaks', sg_tannoy: 'The Heavenly Tannoy, the Understock', sg_gap_dagger: 'The Hungry Gap Between Shelves, the Understock', sg_noon_wand: 'Perpetual Noon, the Understock', sg_one_scoop: 'Bulk Bin of Bones, the Best-Before Barrens', sg_broiler_tongs: 'Lord Broiler, the Broiler Peaks', sg_prize_hoe: 'The Grand Greengrocer, the Produce Reaches', sg_walking_stick: 'Baroness Bestbefore, the Best-Before Barrens', sg_coldcut_slicer: 'Count Coldcut, the Endless Freezer', sg_ribbon_cutter: 'The Founder, the Understock' };
+const q = new URLSearchParams(location.search), sheet = q.get('sheet'), SOURCE = { sg_saint_tube: 'Saint Fluorescent, the Understock', sg_recipe_book: 'Grandmother Underfloor, the Understock', sg_what_it_kept: 'What the Drain Kept, the Understock', sg_bigger_axe: 'Bigger Yeti, the Endless Freezer', sg_top_shelf: 'The Load That Shifted, the Understock', sg_oven_door: 'Lord Broiler, the Broiler Peaks', sg_tannoy: 'The Heavenly Tannoy, the Understock', sg_gap_dagger: 'The Hungry Gap Between Shelves, the Understock', sg_noon_wand: 'Perpetual Noon, the Understock', sg_one_scoop: 'Bulk Bin of Bones, the Best-Before Barrens', sg_broiler_tongs: 'Lord Broiler, the Broiler Peaks', sg_prize_hoe: 'The Grand Greengrocer, the Produce Reaches', sg_walking_stick: 'Baroness Bestbefore, the Best-Before Barrens', sg_coldcut_slicer: 'Count Coldcut, the Endless Freezer', sg_ribbon_cutter: 'The Founder, the Understock' };
 ensureDefs();
 const S = 640, r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(S, S, false);
 function room() { const s = new THREE.Scene(), a = new THREE.DirectionalLight(0xffefd6, 2.9), b = new THREE.DirectionalLight(0xbde3ff, 2.7); a.position.set(3, 5, 4); b.position.set(-3, 3, -4); s.add(a, b, new THREE.HemisphereLight(0xfff3eb, 0x9587be, 1.7)); return s; }
@@ -33,6 +33,7 @@ async function setup(id) {
   let hero; await new Promise(done => { hero = spawn('hero_' + p.cls, { onLoad: done }); });
   const actor = hero.userData.char, look = classLook(p.cls, 4, 3), stage = room();
   if (['great_weapon', 'staff'].includes(p.base)) delete look.off_hand; if (p.slot === 'main_hand' && !['great_weapon', 'staff'].includes(p.base) && look.main_hand?.base === 'great_weapon') delete look.off_hand;
+  if (p.slot === 'off_hand' && look.main_hand?.base === 'staff') look.main_hand = { ...look.main_hand, base: 'wand' };      // a staff takes both hands
   look[p.slot] = { base: p.base, rarity: 'legendary', level: 25, legendary: id }; hero.userData.look = look; actor.update(.016, true); stage.add(hero);
   return { p, m, scene, stand, half: Math.max(size.y, Math.hypot(size.x, size.z)) * .54, size, hero, actor, stage, svg: relicSvg(p.sky, p.icon(relicKit)) };
 }
