@@ -983,7 +983,7 @@ class Char {
     if (equip) for (const slot of WORN) {
       const piece = SIEGE_GEAR[lookId(equip[slot])]; if (!piece?.wear) continue;
       this.worn.push(...wearSiege(this.inst, piece, { h: this.h, slot }));
-      if (slot === 'head') { show('p_helm', false); show('p_hat', false); } else if (slot === 'shoulders') show('p_shoulders', false);
+      if (slot === 'head') { show('p_helm', false); show('p_hat', false); } else if (slot === 'shoulders') { show('p_shoulders', false); if (this.cls === 'shift_lead') for (const m of this.parts.p_shoulders || []) if (/cloth/.test(m.material.name)) m.visible = true; }      // the plates go, the shift lead's cape stays
     }
     this.legends.push(...this.worn);
     const tie = this.inst.getObjectByName('sp_tie'); if (tie) tie.scale.setScalar(equip && SIEGE_GEAR[lookId(equip.chest)]?.wear ? 0.001 : 1);      // the auditor's tie swings through a chest piece

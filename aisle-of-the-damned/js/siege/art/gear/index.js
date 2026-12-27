@@ -59,8 +59,13 @@ import coif from './sg_announce_coif.js';
 import robe from './sg_flicker_robe.js';
 import slippers from './sg_wet_slippers.js';
 import girdle from './sg_swine_girdle.js';
+import knitted from './sg_granny_gloves.js';
+import dark from './sg_dark_gloves.js';
+import norefund from './sg_no_refund.js';
+import hardhat from './sg_hard_hat.js';
+import vp from './sg_vp_plate.js';
 
-export const SIEGE_GEAR = Object.fromEntries([girdle, slippers, robe, coif, cap, mantle, greaves, allot, plate900, pads, hauberk, treads, yeti, veil, apron, mitts, coin, ledger, open, queue, lease, pole, opener, never, hammer, vote, margin, reduced, mustgo, proof, tune, loss, femur, credit, eclipse, pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
+export const SIEGE_GEAR = Object.fromEntries([vp, hardhat, norefund, dark, knitted, girdle, slippers, robe, coif, cap, mantle, greaves, allot, plate900, pads, hauberk, treads, yeti, veil, apron, mitts, coin, ledger, open, queue, lease, pole, opener, never, hammer, vote, margin, reduced, mustgo, proof, tune, loss, femur, credit, eclipse, pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
 
 // A dropped piece is known by its name and base (js/siege/loot.js NAMED), so nothing is stored on it: old saves and the server's
 // items show the look too. it.legendary is only for the story's legendaries, which bring powers; a siege piece never has it.
