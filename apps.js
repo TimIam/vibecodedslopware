@@ -3213,6 +3213,13 @@ window.SLOPWARE = {
      "note": "Homecoming, with an illustrated ending for every look",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 49,
+     "date": "2026-12-27T06:02:57-07:00",
+     "note": "the walk home is the ending again, in Classic and every 3D look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -3332,6 +3339,13 @@ window.SLOPWARE = {
      "note": "Clean up the eyes on every Endgame 3D model",
      "prompts": 6,
      "tokens": 2405796
+    },
+    {
+     "n": 17,
+     "date": "2026-12-27T06:02:57-07:00",
+     "note": "the walk home is the ending again, in Classic and every 3D look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
