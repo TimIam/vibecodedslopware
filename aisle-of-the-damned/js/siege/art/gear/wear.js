@@ -34,6 +34,7 @@ export function reach(inst, key, h) {
     }
   });
   const out = {}; for (const n in pts) out[n] = pts[n].map(a => a.sort((x, y) => x - y)[Math.floor(a.length * 0.9)] || 0);
+  if (out.hips && out.spine) out.hips[0] = Math.min(out.hips[0], out.spine[0] * 1.1);      // holsters, keys and pouches hang wider than the hips
   bodies.set(key, out); return out;
 }
 
@@ -64,5 +65,9 @@ export function standModel(piece) {
     if (piece.wear.length === 1) m.node.position.x = side * Math.min(at[0] + x, BODY[w.on].r[0] * 1.5);      // a pair stands close together
     node.add(m.node); all.push(m); tris += m.tris;
   } });
+  if (piece.wear.every(w => /_L$/.test(w.on) && !w.single)) {      // wide pairs (boots, mitts) stand beside each other, not in each other
+    const left = new THREE.Box3(); node.children.forEach(n => { if (n.scale.x > 0) left.expandByObject(n); });
+    if (left.min.x < 0.02) node.children.forEach(n => { n.position.x += n.scale.x * (0.02 - left.min.x); });
+  }
   return { node, tris, animate(...a) { for (const m of all) m.animate(...a); } };
 }
