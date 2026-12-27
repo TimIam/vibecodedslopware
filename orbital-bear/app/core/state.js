@@ -13,7 +13,7 @@ export const NEUTRAL = Object.freeze({
   expr: 0,                                   // index into REACTIONS
   helmet: 0, afk: 0, shades: 0, frame: 1,
   hat: 0, prop: 0, wear: 0,                  // what he has on, see gear-list.js
-  skin: 0xbaca62, // Sprig, packed sRGB
+  skin: 0xb4da55, // Kirk, packed sRGB
   santa: 0,                                  // how many Santa hats, see santa.js
 });
 export const LIMBS = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];

@@ -499,6 +499,7 @@ function syncEntities(dt) {
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
     else if (it.e && it.e === h && leapPlace(o)) o.rotation.y += wrapAngle(it.face - o.rotation.y) * Math.min(1, dt * 12);
     else if (!heavyStep(o, it, dt)) {
+      if (Math.hypot(it.x - o.position.x, it.z - o.position.z) > 20) o.position.set(it.x, o.position.y, it.z);      // put somewhere else, not walked there
       o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
       o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
       let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -1086,7 +1087,7 @@ function combatInfo(w,h) {
       if (G.pvp?.hidden) lines.push(`Hidden · ${G.pvp.remaining}s${peer ? ' · ' + peer.name : ''}`);
       lines.push(`[${key}] Backstab · ${!reason ? 'Ready' : reason === 'range' ? 'Move within 3 m' : reason === 'cover' ? 'Move around cover' :
         reason === 'behind' ? 'Move behind the target' : reason === 'bad target' ? 'Select an enemy' :
-        reason === 'resource' ? 'Needs 40 energy' : 'Not ready'}`);
+        reason === 'resource' ? `Needs ${G.abilityList()[0].cost} energy` : 'Not ready'}`);
       if (peer || t?.alive && t.team !== h.team) lines.push('Arrow faces forward · Strike from the rear arc');
     } else if (enemy && h.res.type === 'rage') {
       const cut = G.abilityList()[0];

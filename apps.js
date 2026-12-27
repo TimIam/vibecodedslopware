@@ -486,9 +486,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 732,
-     "date": "2026-12-27T10:52:39-07:00",
-     "note": "servers with agents, PvE and PvP"
+     "n": 736,
+     "date": "2026-12-27T11:47:12-07:00",
+     "note": "a monster hit from afar still calls its camp, and forgets everybody on its way home"
     }
    ]
   },
@@ -831,6 +831,11 @@ window.SLOPWARE = {
      "n": 10,
      "date": "2026-12-27T10:55:31-07:00",
      "note": "Sprig the EVA pilot, custom skin colors and camera-free motion demo"
+    },
+    {
+     "n": 11,
+     "date": "2026-12-27T11:54:34-07:00",
+     "note": "Sprig is now Kirk, his head turns at the neck, and he starts #B4DA55"
     }
    ]
   },

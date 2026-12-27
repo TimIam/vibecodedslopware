@@ -61,7 +61,7 @@ test('a streamer goes live and OBS shows the same bear', { skip, timeout: 60000 
 
   // swapping avatars must not touch the camera, and OBS must follow
   const before = await studio.evaluate(() => window.__studio.tracker.label && document.getElementById('cam').srcObject.id);
-  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Fizz', 'Biscuit', 'Ember', 'Puddle', 'Chum', 'Boggs', 'Aggie', 'Dill', 'Sprig', 'Orbital Bear 3D']) {
+  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Fizz', 'Biscuit', 'Ember', 'Puddle', 'Chum', 'Boggs', 'Aggie', 'Dill', 'Kirk', 'Orbital Bear 3D']) {
     await studio.click(`#models button:text-is("${name}"), #models button:has(span:text-is("${name}"))`); const id = await studio.evaluate(() => window.__studio.opt.model);
     await obs.waitForFunction((want) => window.__overlay.stage.id === want, id, { timeout: 8000 });
   }
@@ -96,7 +96,7 @@ test('OBS never cuts the top of a head off, wears the gear, and the preview has 
   const cut = await obs.evaluate(async () => {
     const st = window.__overlay.stage, t = document.createElement('canvas'), g = t.getContext('2d', { willReadFrequently: true }), bad = []; t.width = 320; t.height = 180;
     const top = () => { g.clearRect(0, 0, 320, 180); g.drawImage(document.querySelector('#stage canvas'), 0, 0, 320, 180); const d = g.getImageData(0, 0, 320, 180).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) return Math.floor(i / 1280); return 180; };
-    for (const id of ['3d', 'amanita', 'amanita2', 'cub', 'cutout', 'fizz', 'puppet', 'signal', 'toon', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill', 'sprig']) { await st.load(id);
+    for (const id of ['3d', 'amanita', 'amanita2', 'cub', 'cutout', 'fizz', 'puppet', 'signal', 'toon', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill', 'kirk']) { await st.load(id);
       for (const frame of [0, 1, 2]) for (const hat of ['fizz', 'signal', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill'].includes(id) ? [0, 5] : [0]) { const calm = { frame, hat, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: 0 };
         st.set(calm); st.advance(1); for (let i = 0; i < 90; i++) st.advance(1 / 60); const rest = top(); if (rest < 6) bad.push(`${id} ${frame} hat ${hat} at rest ${rest}`);
         st.set({ pitch: -0.5, y: 0.05, z: 0.07, mouth: 1 }); let least = 180; for (let i = 0; i < 24; i++) { st.advance(1 / 60); least = Math.min(least, top()); } if (least < 1) bad.push(`${id} ${frame} hat ${hat} jumping`); } }
@@ -135,13 +135,26 @@ test('a second studio window takes over cleanly', { skip, timeout: 40000 }, asyn
   await one.close(); await two.close(); assert.deepEqual(errors, []);
 });
 
-test('Sprig starts green, sends skin color to OBS, remembers it and resets', { skip, timeout: 30000 }, async () => {
+test('Kirk turns his head at the neck, and stays in the picture', { skip, timeout: 30000 }, async () => {
+  errors = []; const page = await open('/overlay?model=kirk');
+  try {
+    await page.waitForFunction(() => window.__overlay?.stage.id === 'kirk');
+    const r = await page.evaluate(() => { const st = window.__overlay.stage, calm = { frame: 1, live: 1, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: 0, santa: 0 }, out = {};
+      for (const [name, x] of Object.entries({ rest: {}, left: { roll: .5 }, right: { roll: -.5 }, back: { pitch: -.5 }, down: { pitch: .5 } })) { st.set({ ...calm, ...x }); for (let i = 0; i < 120; i++) st.advance(1 / 60); const p = st.avatar.pivot(); out[name] = [p.neck, p.skull]; }
+      return out; });
+    for (const k of ['left', 'right', 'back', 'down']) assert.ok(Math.hypot(r[k][0][0] - r.rest[0][0], r[k][0][1] - r.rest[0][1]) < 60, `${k}: neck stays near the collar`);
+    assert.ok(Math.abs(r.left[1][0] - r.left[0][0]) > 40 && Math.sign(r.left[1][0] - r.left[0][0]) === -Math.sign(r.right[1][0] - r.right[0][0]), 'the skull swings over the neck');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('Kirk starts green, sends skin color to OBS, remembers it and resets', { skip, timeout: 30000 }, async () => {
   errors = [];
-  const obs = await open('/overlay'), studio = await open('/?model=sprig');
+  const obs = await open('/overlay'), studio = await open('/?model=kirk');
   try {
     await studio.waitForSelector('#skin:visible');
-    await obs.waitForFunction(() => window.__overlay.stage.id === 'sprig');
-    assert.equal(await studio.inputValue('#skin'), '#baca62');
+    await obs.waitForFunction(() => window.__overlay.stage.id === 'kirk');
+    assert.equal(await studio.inputValue('#skin'), '#b4da55');
     for (const rgb of ['#000000', '#ffffff', '#7755ee']) {
       await studio.fill('#skin', rgb);
       await obs.waitForFunction(n => window.__overlay.stage.pose.skin === n, parseInt(rgb.slice(1),16), {timeout:3500});
@@ -150,7 +163,12 @@ test('Sprig starts green, sends skin color to OBS, remembers it and resets', { s
     await studio.waitForSelector('#skin:visible');
     assert.equal(await studio.inputValue('#skin'), '#7755ee');
     await studio.click('#skinReset');
-    await obs.waitForFunction(() => window.__overlay.stage.pose.skin === 0xbaca62);
+    await obs.waitForFunction(() => window.__overlay.stage.pose.skin === 0xb4da55);
+    // settings from 2.7.0, when he was called Sprig and started a paler green
+    await studio.evaluate(() => { const s = JSON.parse(localStorage.orbitalBear2); localStorage.orbitalBear2 = JSON.stringify({ ...s, model: 'sprig', skin: 0xbaca62 }); });
+    await studio.goto(SITE + '/?model=sprig'); await studio.waitForSelector('#skin:visible');
+    assert.equal(await studio.inputValue('#skin'), '#b4da55'); assert.equal(await studio.evaluate(() => window.__studio.stage.wanted), 'kirk');
+    assert.equal(await (await fetch(SITE + '/do/sprig')).text(), 'ok: kirk');
     assert.deepEqual(errors, []);
   } finally { await studio.close(); await obs.close(); }
 });

@@ -81,12 +81,12 @@ level gating).
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Shield Bash** | 25 | 14 s | instant | 3 m | Slam the tower shield into the target: damage, a 2.5 s stun, and it interrupts casting. |
-| 3 | **Velvet Rope** | 20 | 12 s | instant | 14 m | Whip the rope around their legs. SNARE: 45% slower for 7 s. |
-| 6 | **You're Not On The List** | 10 | 8 s | instant | 15 m | Taunt. Monsters must attack you; players deal 25% less damage to anyone but you for 6 s. |
+| 1 | **Shield Bash** | 30 | 14 s | instant | 3 m | Slam the tower shield into the target: damage, a 2.5 s stun, and it interrupts casting. |
+| 3 | **Velvet Rope** | 24 | 12 s | instant | 14 m | Whip the rope around their legs. SNARE: 45% slower for 7 s. |
+| 6 | **You're Not On The List** | 12 | 8 s | instant | 15 m | Taunt. Monsters must attack you; players deal 25% less damage to anyone but you for 6 s. |
 | 10 | **Escort Out** | — | 3 s | instant | 8 m | Guard an ally: while you stand within 6 m, half of the physical hits aimed at them land on your shield. |
-| 15 | **Bum Rush** | 15 | 18 s | instant | 20 m | Charge to a target 6-20 m away and shove them. |
-| 20 | **Hold the Line** | 20 | 40 s | instant | self | Brace: take 40% less damage for 8 s. |
+| 15 | **Bum Rush** | 18 | 18 s | instant | 20 m | Charge to a target 6-20 m away and shove them. |
+| 20 | **Hold the Line** | 24 | 40 s | instant | self | Brace: take 40% less damage for 8 s. |
 
 **Talents** (3 branches):
 
@@ -105,10 +105,10 @@ level gating).
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Prime Cut** | 25 | 7 s | instant | 3.5 m | The big chop. Heavy single hit. |
-| 3 | **Hamstring Hook** | 10 | 10 s | instant | 3.5 m | Hook the back of the knee. SNARE: 45% slower for 7 s. |
-| 6 | **Tenderize** | 15 | 12 s | instant | 3.5 m | Mallet blow that leaves the target bleeding for 8 s. |
-| 10 | **Grind** | 20 | 9 s | instant | 5 m area | Spinning cleave that hits every enemy within 5 m. |
+| 1 | **Prime Cut** | 30 | 7 s | instant | 3.5 m | The big chop. Heavy single hit. |
+| 3 | **Hamstring Hook** | 12 | 10 s | instant | 3.5 m | Hook the back of the knee. SNARE: 45% slower for 7 s. |
+| 6 | **Tenderize** | 18 | 12 s | instant | 3.5 m | Mallet blow that leaves the target bleeding for 8 s. |
+| 10 | **Grind** | 24 | 9 s | instant | 5 m area | Spinning cleave that hits every enemy within 5 m. |
 | 15 | **Rush the Counter** | — | 22 s | instant | 20 m | Charge a target 6-20 m away. Builds rage. |
 | 20 | **Overtime Frenzy** | — | 45 s | instant | self | +25% damage for 10 s. |
 
@@ -129,12 +129,12 @@ level gating).
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Lead by Example** | 25 | 6 s | instant | 3.5 m | A solid, by-the-book mace hit. |
-| 3 | **Write-Up** | 25 | 10 s | instant | 3.5 m | Formal reprimand to the kneecap. SNARE: 40% slower for 6 s. |
+| 1 | **Lead by Example** | 30 | 6 s | instant | 3.5 m | A solid, by-the-book mace hit. |
+| 3 | **Write-Up** | 30 | 10 s | instant | 3.5 m | Formal reprimand to the kneecap. SNARE: 40% slower for 6 s. |
 | 6 | **Chant: Pep Talk** | — | 2 s | instant | self | Chant (one at a time): you and allies within 20 m deal 12% more damage. |
-| 10 | **Pep Rally** | 30 | 10 s | 2 s | 20 m | Small off-heal on yourself or an ally (2 s cast). |
+| 10 | **Pep Rally** | 36 | 10 s | 2 s | 20 m | Small off-heal on yourself or an ally (2 s cast). |
 | 15 | **Chant: Safety First** | — | 2 s | instant | self | Chant (one at a time): you and allies within 20 m regenerate 6 HP/s and take 5% less damage. |
-| 20 | **Mandatory Meeting** | 20 | 18 s | instant | 20 m | Call them into the office: yanks the target to you, interrupts casting and locks out cast-time skills for 3 s. |
+| 20 | **Mandatory Meeting** | 24 | 18 s | instant | 20 m | Call them into the office: yanks the target to you, interrupts casting and locks out cast-time skills for 3 s. |
 
 **Talents** (3 branches):
 
@@ -165,13 +165,13 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Garrote** | 40 | 3 s | instant | 3 m | Strike from any angle. Deals 50% more damage to stunned, mesmerized or sleeping targets. |
-| Stealth | **Backstab** | 40 | 3 s | instant | 3 m | Strike inside the 120° rear arc for 50% more damage than Garrote. Reveals you. A failed approach costs nothing. |
+| 1 | **Garrote** | 48 | 3 s | instant | 3 m | Strike from any angle. Deals 50% more damage to stunned, mesmerized or sleeping targets. |
+| Stealth | **Backstab** | 48 | 3 s | instant | 3 m | Strike inside the 120° rear arc for 50% more damage than Garrote. Reveals you. A failed approach costs nothing. |
 | 3 | **Five-Finger Discount** | — | 6 s | instant | self | Enter stealth as soon as a fight is over: against monsters at once, with its own cooldown cleared, when none is after you; against players 5 s after the last damage. Move 20% slower, unseen beyond 2 m. Gathering or casting a line ends it. |
-| 6 | **Express Jab** | 25 | 16 s | instant | 3 m | A quick jab: 30 damage and a 1.5 s stun that stops a cast. |
-| Stealth | **Sucker Punch** | 30 | 10 s | instant | 4 m | The opener: 35 damage and a 4 s stun. Reveals you. |
-| 10 | **Expired Goods** | 25 | 10 s | instant | 3 m | A hit of 45, then poison (magic): 16 damage a second for 12 s, and the target receives 40% less healing. |
-| Stealth | **Sweet Dreams** | 25 | 10 s | instant | 3 m | Quiet. Puts the target to sleep: 20 s for a monster, 8 s for a player. Any damage wakes it; bosses do not sleep. |
+| 6 | **Express Jab** | 30 | 16 s | instant | 3 m | A quick jab: 30 damage and a 1.5 s stun that stops a cast. |
+| Stealth | **Sucker Punch** | 36 | 10 s | instant | 4 m | The opener: 35 damage and a 4 s stun. Reveals you. |
+| 10 | **Expired Goods** | 30 | 10 s | instant | 3 m | A hit of 45, then poison (magic): 16 damage a second for 12 s, and the target receives 40% less healing. |
+| Stealth | **Sweet Dreams** | 30 | 10 s | instant | 3 m | Quiet. Puts the target to sleep: 20 s for a monster, 8 s for a player. Any damage wakes it; bosses do not sleep. |
 | 15 | **Dodge the Clerk** | — | 40 s | instant | self | Evasion: 60% chance to dodge physical hits for 8 s. |
 | Stealth | **Just Looking** | — | 20 s | instant | self | Quiet. 40% faster and noticed only from under 1 m away for 6 s. Ends with your stealth. |
 | 20 | **Lost in the Crowd** | — | 50 s | instant | self | Vanish: drop into stealth mid-fight, shed roots, snares and DoTs, and lose every pursuer's target. |
@@ -194,12 +194,12 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Case Throw** | 20 | 3 s | 1 s | 28 m | Wind up and hurl a whole case (1 s cast). Heavy hit at range. |
-| 3 | **Wet Floor Sign** | 20 | 10 s | instant | 20 m | Spill a jug under them. SNARE: 50% slower for 7 s. |
-| 6 | **Back Stock** | 15 | 12 s | instant | self | Vault backwards 11 m over a pallet. |
-| 10 | **Crate Turret** | 30 | 30 s | instant | self | Drop a stationary crate that lobs cans at your target for 20 s. |
-| 15 | **Pallet Drop** | 30 | 12 s | instant | 25 m | Tip a loaded pallet onto the target area (radius 4 m, instant). |
-| 20 | **Restock** | 20 | 40 s | instant | self | 35% faster Can Toss and 10% more damage for 10 s. |
+| 1 | **Case Throw** | 24 | 3 s | 1 s | 28 m | Wind up and hurl a whole case (1 s cast). Heavy hit at range. |
+| 3 | **Wet Floor Sign** | 24 | 10 s | instant | 20 m | Spill a jug under them. SNARE: 50% slower for 7 s. |
+| 6 | **Back Stock** | 18 | 12 s | instant | self | Vault backwards 11 m over a pallet. |
+| 10 | **Crate Turret** | 36 | 30 s | instant | self | Drop a stationary crate that lobs cans at your target for 20 s. |
+| 15 | **Pallet Drop** | 36 | 12 s | instant | 25 m | Tip a loaded pallet onto the target area (radius 4 m, instant). |
+| 20 | **Restock** | 24 | 40 s | instant | self | 35% faster Can Toss and 10% more damage for 10 s. |
 
 **Talents** (3 branches):
 
@@ -218,12 +218,12 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Final Notice** | 50 | — | 2 s | 28 m | The big bill (2 s cast). Heavy magic damage. |
-| 3 | **Late Fee** | 45 | — | instant | 28 m | Curse: 14 damage a second for 12 s. Reapplying refreshes it. |
-| 6 | **Shrinkflation** | 35 | 14 s | instant | 25 m | Curse: the target shrinks, 40% slower and 15% weaker for 7 s. |
-| 10 | **Fine Print** | 35 | 7 s | instant | 25 m | Instant bolt of tiny, painful text. |
-| 15 | **Return Policy** | 30 | 20 s | instant | self | Blink 13 m back to where you came from, shedding roots and snares. |
-| 20 | **Price Gouge** | 40 | 12 s | instant | 28 m | Curse: the target takes 12% more damage from everything for 14 s. |
+| 1 | **Final Notice** | 60 | — | 2 s | 28 m | The big bill (2 s cast). Heavy magic damage. |
+| 3 | **Late Fee** | 54 | — | instant | 28 m | Curse: 14 damage a second for 12 s. Reapplying refreshes it. |
+| 6 | **Shrinkflation** | 42 | 14 s | instant | 25 m | Curse: the target shrinks, 40% slower and 15% weaker for 7 s. |
+| 10 | **Fine Print** | 42 | 7 s | instant | 25 m | Instant bolt of tiny, painful text. |
+| 15 | **Return Policy** | 36 | 20 s | instant | self | Blink 13 m back to where you came from, shedding roots and snares. |
+| 20 | **Price Gouge** | 48 | 12 s | instant | 28 m | Curse: the target takes 12% more damage from everything for 14 s. |
 
 **Talents** (3 branches):
 
@@ -242,12 +242,12 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Itemized Bill** | 45 | — | 2 s | 28 m | A long, painful list (2 s cast). Heavy magic damage. |
-| 3 | **Glazed Over** | 40 | 15 s | instant | 25 m | MEZ: read them the terms and conditions. Helpless for 7 s (17.5 s on monsters); any damage wakes them. |
-| 6 | **Compound Interest** | 40 | — | instant | 28 m | 13 damage a second for 12 s. |
-| 10 | **Objection!** | 25 | 12 s | instant | 25 m | Interrupt: cancels their cast, silences 2 s and locks out cast-time skills for 3 s. |
-| 15 | **Paper Trail** | 30 | 22 s | instant | self | Blink 12 m back, shedding roots and snares; red tape left behind snares enemies within 5 m (40%, 4 s). |
-| 20 | **Quarterly Review** | 70 | 30 s | 2 s | 25 m | AoE MEZ (2 s cast): everyone within 6 m of the target is mezzed for 6 s. |
+| 1 | **Itemized Bill** | 54 | — | 2 s | 28 m | A long, painful list (2 s cast). Heavy magic damage. |
+| 3 | **Glazed Over** | 48 | 15 s | instant | 25 m | MEZ: read them the terms and conditions. Helpless for 7 s (17.5 s on monsters); any damage wakes them. |
+| 6 | **Compound Interest** | 48 | — | instant | 28 m | 13 damage a second for 12 s. |
+| 10 | **Objection!** | 30 | 12 s | instant | 25 m | Interrupt: cancels their cast, silences 2 s and locks out cast-time skills for 3 s. |
+| 15 | **Paper Trail** | 36 | 22 s | instant | self | Blink 12 m back, shedding roots and snares; red tape left behind snares enemies within 5 m (40%, 4 s). |
+| 20 | **Quarterly Review** | 84 | 30 s | 2 s | 25 m | AoE MEZ (2 s cast): everyone within 6 m of the target is mezzed for 6 s. |
 
 **Talents** (3 branches):
 
@@ -266,12 +266,12 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Snack Break** | 55 | — | 2 s | 25 m | Big heal on yourself or an ally (2 s cast). |
-| 3 | **Sticky Floor** | 25 | 12 s | instant | 25 m | ROOT: the floor is jam. Stuck in place for 8 s (20 s on monsters); breaks after enough damage. |
-| 6 | **Quick Bite** | 45 | 6 s | instant | 25 m | Instant small heal, castable while running. |
-| 10 | **Second Shift** | 150 | 60 s | 6 s | 15 m | Bring a fallen player back at 35% HP (6 s cast): in a dungeon where they lie, out in the world by their ghost or body (js/raise.js). The Greeter has the same as **Welcome Back**, on its own key (Y), outside the six slots. |
-| 15 | **Sanitize** | 40 | 30 s | instant | 25 m | Cleanse every CC, poison and DoT, then 3 s of CC immunity. Usable while stunned. |
-| 20 | **Family Pack** | 80 | 10 s | 2.5 s | 20 m area | Group heal: you and every ally within 20 m (2.5 s cast). |
+| 1 | **Snack Break** | 66 | — | 2 s | 25 m | Big heal on yourself or an ally (2 s cast). |
+| 3 | **Sticky Floor** | 30 | 12 s | instant | 25 m | ROOT: the floor is jam. Stuck in place for 8 s (20 s on monsters); breaks after enough damage. |
+| 6 | **Quick Bite** | 54 | 6 s | instant | 25 m | Instant small heal, castable while running. |
+| 10 | **Second Shift** | 180 | 60 s | 6 s | 15 m | Bring a fallen player back at 35% HP (6 s cast): in a dungeon where they lie, out in the world by their ghost or body (js/raise.js). The Greeter has the same as **Welcome Back**, on its own key (Y), outside the six slots. |
+| 15 | **Sanitize** | 48 | 30 s | instant | 25 m | Cleanse every CC, poison and DoT, then 3 s of CC immunity. Usable while stunned. |
+| 20 | **Family Pack** | 96 | 10 s | 2.5 s | 20 m area | Group heal: you and every ally within 20 m (2.5 s cast). |
 
 **Talents** (3 branches):
 
@@ -290,12 +290,12 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Have a Nice Day** | 40 | 6 s | instant | 25 m | Instant minor heal. |
+| 1 | **Have a Nice Day** | 48 | 6 s | instant | 25 m | Instant minor heal. |
 | 3 | **Song: Free Samples** | — | 2 s | instant | self | Song (needs an instrument; one song at a time): you and allies within 25 m regenerate 12 HP and 3 mana a second. |
-| 6 | **Welcome Mat** | 25 | 14 s | instant | 22 m | ROOT: stuck on the welcome mat for 7 s (17.5 s on monsters); breaks after enough damage. |
+| 6 | **Welcome Mat** | 30 | 14 s | instant | 22 m | ROOT: stuck on the welcome mat for 7 s (17.5 s on monsters); breaks after enough damage. |
 | 10 | **Song: Express Lane** | — | 2 s | instant | self | Song (needs an instrument; one song at a time): you and allies within 25 m move 30% faster. |
-| 15 | **Hold Music** | 30 | 20 s | instant | 22 m | Short MEZ: "your call is important to us". 4 s (10 s on monsters), broken by any damage. |
-| 20 | **Store Credit** | 30 | 40 s | instant | self | Escape: break every CC, 4 s of CC immunity and a burst of speed. |
+| 15 | **Hold Music** | 36 | 20 s | instant | 22 m | Short MEZ: "your call is important to us". 4 s (10 s on monsters), broken by any damage. |
+| 20 | **Store Credit** | 36 | 40 s | instant | self | Escape: break every CC, 4 s of CC immunity and a burst of speed. |
 
 **Talents** (3 branches):
 
@@ -314,12 +314,12 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 
 | Lvl | Skill | Cost | CD | Cast | Range | What it does |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | **Call the Cart** | 80 | 20 s | 2 s | self | Summon your shopping-cart golem (2 s cast). It fights whatever you fight, and the pet bar sets how. |
-| 3 | **Lasso** | 25 | 14 s | instant | 18 m | Rope their legs. SNARE: 40% slower for 6 s. |
-| 6 | **Oil the Wheels** | 45 | 8 s | 1.5 s | 30 m | Heal your pet (1.5 s cast). |
-| 10 | **Sic 'Em** | 30 | 20 s | instant | 30 m | The pet leaps to the target and rams it: damage and a 2 s stun. |
-| 15 | **Buddy System** | 25 | 30 s | instant | self | For 12 s, 35% of the damage you take goes to your pet instead. |
-| 20 | **Cart Frenzy** | 30 | 40 s | instant | 30 m | Pet deals 40% more damage and attacks 20% faster for 10 s. |
+| 1 | **Call the Cart** | 96 | 20 s | 2 s | self | Summon your shopping-cart golem (2 s cast). It fights whatever you fight, and the pet bar sets how. |
+| 3 | **Lasso** | 30 | 14 s | instant | 18 m | Rope their legs. SNARE: 40% slower for 6 s. |
+| 6 | **Oil the Wheels** | 54 | 8 s | 1.5 s | 30 m | Heal your pet (1.5 s cast). |
+| 10 | **Sic 'Em** | 36 | 20 s | instant | 30 m | The pet leaps to the target and rams it: damage and a 2 s stun. |
+| 15 | **Buddy System** | 30 | 30 s | instant | self | For 12 s, 35% of the damage you take goes to your pet instead. |
+| 20 | **Cart Frenzy** | 36 | 40 s | instant | 30 m | Pet deals 40% more damage and attacks 20% faster for 10 s. |
 
 **Pet bar** (js/ui-pet.js over the action bar, rules in js/combat.js `petCommand`): shown while the golem is out.
 Orders: **Attack** (Shift+1, your target, whatever the stance), **Follow** (Shift+2, drops the fight and picks no

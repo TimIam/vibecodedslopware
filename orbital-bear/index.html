@@ -70,13 +70,13 @@ a{color:var(--accent)}
       <h1>Orbital Bear</h1>
       <p class="lede">A bear in a spacesuit who does what your face does. Your webcam moves him, your voice opens his mouth, and OBS puts him over your stream.</p>
       <div class="cta">
-        <a class="btn primary" href="OrbitalBear-2.7.0.zip" download><b>Download</b><small>Windows and Mac, 22 MB, free</small></a>
+        <a class="btn primary" href="OrbitalBear-2.7.1.zip" download><b>Download</b><small>Windows and Mac, 22 MB, free</small></a>
         <a class="btn" href="app/" id="try"><b>Try it in your browser</b><small>Nothing to install</small></a>
       </div>
       <p class="note">Your camera and mic stay on your computer. Nothing is recorded or uploaded.</p>
     </div>
     <div class="show"><div class="hero"><iframe id="live" src="app/overlay.html?model=3d" title="The selected avatar, idling"></iframe><button type="button" id="santa">🎅 <span>Santa hat</span></button></div>
-    <label id="sprigColor" hidden>Skin color <input type="color" value="#baca62" style="vertical-align:middle;cursor:pointer"></label>
+    <label id="kirkColor" hidden>Skin color <input type="color" value="#b4da55" style="vertical-align:middle;cursor:pointer"></label>
     <div class="faces" id="faces" role="group" aria-label="Try a reaction"><button type="button" data-expr="1" title="Happy" aria-label="Happy" aria-pressed="false">😄</button><button type="button" data-expr="2" title="Angry" aria-label="Angry" aria-pressed="false">😡</button><button type="button" data-expr="3" title="Shocked" aria-label="Shocked" aria-pressed="false">😱</button><button type="button" data-expr="4" title="Sad" aria-label="Sad" aria-pressed="false">😢</button><button type="button" data-expr="5" title="Smug" aria-label="Smug" aria-pressed="false">😏</button><button type="button" data-expr="6" title="Pog" aria-label="Pog" aria-pressed="false">😮</button><button type="button" data-expr="7" title="Laugh" aria-label="Laugh" aria-pressed="false">🤣</button><button type="button" data-expr="8" title="Cry" aria-label="Cry" aria-pressed="false">😭</button><button type="button" data-expr="9" title="Nervous" aria-label="Nervous" aria-pressed="false">😰</button><button type="button" data-expr="10" title="Dance" aria-label="Dance" aria-pressed="false">🕺</button><button type="button" data-expr="11" title="Love" aria-label="Love" aria-pressed="false">😍</button><button type="button" data-expr="12" title="Sleepy" aria-label="Sleepy" aria-pressed="false">😴</button></div></div>
   </div>
 
@@ -98,7 +98,7 @@ a{color:var(--accent)}
     <li><button type="button" data-model="boggs" data-blurb="A swamp frog raised on stream chat, with wonky eyes, rubber lips and an emote for everything. Try the faces above." aria-pressed="false"><img src="app/models/boggs/thumb.webp" width="192" height="192" alt="">Boggs</button></li>
     <li><button type="button" data-model="aggie" data-blurb="A cartoon Amanita in dungarees, with huge eyes on her cap and a fly who lives there. Dress her up." aria-pressed="false"><img src="app/models/aggie/thumb.webp" width="192" height="192" alt="">Aggie</button></li>
     <li><button type="button" data-model="dill" data-blurb="A pickle in a foil-lined space helmet, with mismatched eyes and no plan for getting home. Dress him up." aria-pressed="false"><img src="app/models/dill/thumb.webp" width="192" height="192" alt="">Dill</button></li>
-    <li><button type="button" data-model="sprig" data-blurb="Sprig follows your face and limbs. Pick any skin color. Press H in the studio to switch on the headlights." aria-pressed="false"><img src="app/models/sprig/thumb.webp" width="192" height="192" alt="">Sprig</button></li>
+    <li><button type="button" data-model="kirk" data-blurb="Kirk follows your face and limbs. Pick any skin color. Press H in the studio to switch on the headlights." aria-pressed="false"><img src="app/models/kirk/thumb.webp" width="192" height="192" alt="">Kirk</button></li>
   </ul>
   <p id="blurb" aria-live="polite">Full 3D bear. Head, face, arms, shoulders and legs follow you.</p>
 
@@ -146,7 +146,7 @@ a{color:var(--accent)}
   live.addEventListener('load', hats); hats();
   // reactions: press one to hold it, press it again to stop
   var face = 0, faces = document.getElementById('faces');
-  const swatch = document.querySelector('#sprigColor input');
+  const swatch = document.querySelector('#kirkColor input');
   swatch.addEventListener('input', pull);
   function pull() { faces.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(+x.dataset.expr === face)); }); try { live.contentWindow.__overlay.stage.set({ expr: face, skin: parseInt(swatch.value.slice(1), 16) }); } catch (e) {} }
   faces.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; face = face === +b.dataset.expr ? 0 : +b.dataset.expr; pull(); });
@@ -155,7 +155,7 @@ a{color:var(--accent)}
   document.getElementById('models').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-    document.getElementById('sprigColor').hidden = b.dataset.model !== 'sprig';
+    document.getElementById('kirkColor').hidden = b.dataset.model !== 'kirk';
     document.getElementById('live').src = 'app/overlay.html?model=' + b.dataset.model + (b.dataset.gear ? '&gear=' + b.dataset.gear : '') + (santa ? '&santa=' + santa : '');
     document.getElementById('try').href = 'app/?model=' + b.dataset.model;
     document.getElementById('blurb').textContent = b.dataset.blurb;

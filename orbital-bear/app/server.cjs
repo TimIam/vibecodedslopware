@@ -6,14 +6,14 @@
 // It listens on this computer only, and refuses requests that come from other web sites.
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 
-const VERSION = '2.7.0', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
+const VERSION = '2.7.1', PORT = Number(process.env.PORT) || 4848, HERE = __dirname, URL_ = `http://localhost:${PORT}/`;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm', '.task': 'application/octet-stream' };
 const PUBLIC = /^(index\.html|overlay\.html|studio\.(js|css)|(core|models|art|vendor)\/[\w./-]+)$/;
 const ACTIONS = new Set(['happy', 'angry', 'shocked', 'sad', 'smug', 'none', 'pog', 'laugh', 'cry', 'nervous', 'dance', 'love', 'sleepy', 'helmet', 'afk', 'shades', 'recenter', 'next',
   'hat', 'prop', 'wear', 'bare', 'santa', // dress-up: the next piece in a slot, or everything off; then each piece (as in core/gear-list.js)
   'drover', 'outlaw', 'prospector', 'propeller', 'nosecone', 'dish', 'mustache', 'wheat', 'eyepatch', 'monocle', 'bandana', 'badge', 'poncho', 'jetpack']);
 const MODELS = fs.readdirSync(path.join(HERE, 'models'), { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(HERE, 'models', d.name, 'avatar.js'))).map((d) => d.name);
-const OLD = { photo: 'puppet' }; // names from version 1
+const OLD = { photo: 'puppet', sprig: 'kirk' }; // earlier names
 
 const SAVE = path.join(process.env.ORBITAL_BEAR_DATA || HERE, '.selected');
 let model = MODELS.includes('3d') ? '3d' : MODELS[0];
@@ -85,7 +85,7 @@ async function handle(req, res) {
   if (p === '/api/lead' && req.method === 'POST') { const id = Number(url.searchParams.get('id')); if ([...clients].some((c) => c.id === id && c.as === 'studio')) lead = id; all('studio', 'status', status()); return reply(res, 204); }
   if (p === '/api/model' && req.method === 'POST') { const id = url.searchParams.get('id'); if (!MODELS.includes(id)) return reply(res, 400, 'unknown model'); select(id); return reply(res, 204); }
   if (p.startsWith('/do/')) {
-    const a = p.slice(4).toLowerCase();
+    const said = p.slice(4).toLowerCase(), a = OLD[said] || said;
     if (MODELS.includes(a)) { select(a); return reply(res, 200, `ok: ${a}`); }
     if (!ACTIONS.has(a)) return reply(res, 404, `unknown action. Try: ${[...ACTIONS, ...MODELS].join(', ')}`);
     if (![...clients].some((c) => c.as === 'studio')) return reply(res, 503, 'open the studio first');
