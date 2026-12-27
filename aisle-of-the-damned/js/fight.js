@@ -625,7 +625,8 @@ function offTank(w, a, m) {
 
 // Party members and the duel bot: pick a target, move into range, heal / defend / attack with class skills.
 // form: the formation it walks in (js/formation.js), for the members of your group.
-export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, hurry = 1, form = null } = {}) {
+// skip(ab, target): a skill to leave alone right now (js/orders.js: it is kept for a mark, or would wake what must sleep).
+export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, hurry = 1, form = null, skip = null } = {}) {
   if (a.alive && fleeStep(w, a, dt, move)) { a.autoTarget = null; return; }
   if (!a.alive || C.isHardCC(w, a) || a.casting) return;
   const tgt = target && target.alive && target.team !== a.team ? target : null;
@@ -636,7 +637,7 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, hurr
     const hurt = allies.sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
     for (const base of a.abilities) {
       const ab = C.findAbility(a, base.id);         // the version it has right now, hidden or in the open
-      if (ab.stealth || ab.leapBack || ab.resurrect || ab.target === 'deadAlly' || ab.requires === 'outOfCombat') continue;
+      if (ab.stealth || ab.leapBack || ab.resurrect || ab.target === 'deadAlly' || ab.requires === 'outOfCombat' || skip?.(ab, tgt)) continue;
       let tid = null;
       if (ab.rope) { if (!tgt || dist(tgt, a) > 12) continue; }                    // Guest List: with something coming at us
       else if (ab.resetCooldown) {                                                    // Override: whoever waits longest on a skill
@@ -650,7 +651,7 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, hurr
       else if (ab.target === 'ally') { if (ab.heal && hurt && hurt.hp < hurt.maxHp * 0.7) tid = hurt.id; else if (ab.buff && !ab.heal && w.rng() < 0.3) tid = ab.allyOnly ? (leader && leader !== a ? leader.id : null) : a.id; else continue; if (tid == null) continue; }
       else if (ab.target === 'self') { if (ab.heal && a.hp > a.maxHp * 0.6) continue; if (ab.buff?.mods?.damageTaken && a.hp > a.maxHp * 0.5) continue; if (ab.radius && ab.damage == null && !ab.buff && !ab.cc) continue; if (!tgt && !ab.summon) continue; }
       else if (ab.taunt && tgt?.isMonster) {                                          // a taunt: only for what is on somebody who should not have it
-        const loose = nearby(w, a.x, a.z, ab.range).find(o => o.isMonster && o.alive && !o.evading && o.team !== a.team && dist(o, a) <= ab.range && offTank(w, a, o));
+        const loose = nearby(w, a.x, a.z, ab.range).find(o => o.isMonster && o.alive && !o.evading && o.team !== a.team && dist(o, a) <= ab.range && offTank(w, a, o) && !skip?.(ab, o));
         if (!loose) continue; tid = loose.id;
       }
       else if (ab.target === 'enemy' || ab.target === 'pet') { if (!tgt) continue; tid = tgt.id; }

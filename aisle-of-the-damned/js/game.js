@@ -24,6 +24,7 @@ import * as F from './fight.js';
 import { steer } from './steer.js';
 import * as D from './data.js';
 import * as Net from './online.js';
+import { attachOrders } from './orders.js';      // marks and orders to the group
 import { attachAgents } from './agents-play.js';      // the computer-run players of an agent server
 import * as W from './world.js';
 import * as I from './items.js';
@@ -2858,11 +2859,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // ---- AI
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !(o.def?.livestock && o.bolt) && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
+    G.orders.tick();
     const form = march(Wd, h, dt, { others: G.others });      // your group's places round you (js/formation.js)
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
-      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t, hurry: KeepUp.pace(e, h), form }); if (KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
+      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(), o = G.orders.guide(e, { leader: h, target: t, hurry: KeepUp.pace(e, h) }, dt, move); if (o) F.stepCompanion(Wd, e, dt, move, { ...o, form: o.leader === h ? form : null }); if (!G.orders.posted(e) && KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }
@@ -3105,6 +3107,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
   attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear });      // js/agents-play.js: G.agents
+  attachOrders(G, { say });      // js/orders.js: G.orders
   attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)

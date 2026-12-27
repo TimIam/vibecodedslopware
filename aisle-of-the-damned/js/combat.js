@@ -756,7 +756,7 @@ export function step(w, dt) {
     if (!owner || !owner.alive) { p.move = null; continue; }
     if (!p.stationary) { stepPet(w, p, owner, dt); continue; }
     let tgt = byId(w, owner.autoTarget) || byId(w, p.autoTarget);
-    if (tgt && (!tgt.alive || !canSee(p, tgt))) tgt = null;
+    if (tgt && (!tgt.alive || !canSee(p, tgt) || petSpares(w, p, tgt))) tgt = null;
     if (owner.powers?.tag) {      // Tagwell's Price Gun: the turret shoots what its owner tagged
       const tagged = w.entities.find(e => e.alive && isEnemy(p, e) && canSee(p, e) && dist(p, e) <= p.basic.range && e.auras.some(a => a.key === 'tagged' && a.src === owner.id));
       if (tagged && !(tgt && tgt.auras.some(a => a.key === 'tagged' && a.src === owner.id))) tgt = tagged;
@@ -819,6 +819,7 @@ export function unpackPet(w, owner, pack, x, y) {
 }
 
 const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
+const petSpares = (w, p, e) => !!w.spare?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
 
 /** Give the pet a stance or an order. cmd: a PET_STANCES or PET_ORDERS id. targetId: for attack. */
 export function petCommand(w, owner, cmd, targetId = null) {
@@ -876,16 +877,16 @@ export function petPick(w, p, owner) {
   p.orderTarget = null;
   if (p.stance === 'passive' || w.t < (p.recallUntil || 0)) return null;
   const ot = owner.autoTarget != null ? byId(w, owner.autoTarget) : null;
-  if (petCanHit(p, ot)) return ot;                                   // what its owner attacks
+  if (petCanHit(p, ot) && !petSpares(w, p, ot)) return ot;                                   // what its owner attacks
   const cur = p.autoTarget != null ? byId(w, p.autoTarget) : null;
-  if (petCanHit(p, cur) && dist(cur, owner) < PET.leash) return cur;  // a fight it is already in
+  if (petCanHit(p, cur) && dist(cur, owner) < PET.leash && !petSpares(w, p, cur)) return cur;  // a fight it is already in
   let best = null, bd = Infinity;
   for (const e of w.entities) {
     if (!petCanHit(p, e)) continue;
     const d = dist(p, e), onUs = e.autoTarget === owner.id || e.autoTarget === p.id;
     if (onUs ? d > PET.helpR : p.stance !== 'aggressive' || d > PET.aggroR || e.def?.livestock) continue;      // not even an aggressive pet goes for the cows by itself
     const score = d - (onUs ? 100 : 0);                                // whoever is on us first
-    if (score < bd) { bd = score; best = e; }
+    if (score < bd && !petSpares(w, p, e)) { bd = score; best = e; }
   }
   return best;
 }

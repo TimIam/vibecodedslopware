@@ -7,6 +7,7 @@ const NAMES = {
   invite: 'inv', accept: '', decline: '', leave: 'leaveparty', kick: 'remove', lead: 'promote',
   friend: 'addfriend', ignore: 'block mute', unfriend: 'removefriend unignore unblock unmute', friends: 'social syndicates',
   follow: 'f', unfollow: 'stopfollow', target: 'tar', assist: 'a', targetnearest: 'targetenemy tn', cleartarget: 'ct', startattack: 'attack', stopattack: '',
+  mark: 'mk', gather: 'rally', fallback: 'retreat', defend: 'protect',
   emote: 'e em me', emotes: 'emotelist', who: '', roll: 'random rnd', time: '', played: '', loc: 'where', afk: 'away', dnd: 'busy', clear: '', help: 'h ? commands',
 };
 export const COMMANDS = new Map();
@@ -85,6 +86,7 @@ export const HELP = [
   'FOLLOW  ·  /follow [name] (/f)  ·  Run behind a player near you. Move, click or press Esc to stop, or type /unfollow.',
   'TARGET  ·  /target <name> (/tar), /targetnearest, /cleartarget.   /assist [name] (/a)  ·  Target what a group member is fighting.',
   '/startattack, /stopattack  ·  Start or stop hitting your target.',
+  'ORDERS  ·  /mark attack, cc, leave, interrupt or off marks your target.   /gather  ·  Come to where you stand.   /fallback   /defend  ·  Your friendly target, or you.',
   'GROUP  ·  /invite <name>, /accept, /decline, /leave, /kick <name>, /lead <name>.   /roll [20] or [5-10]  ·  Roll for the group.',
   'FRIENDS  ·  /friend, /unfriend, /ignore, /unignore <name>.   /friends  ·  Your lists.   /who  ·  Who is on this server.',
   `EMOTES  ·  ${Object.keys(EMOTES).map(e => '/' + e).join(' ')}`,
