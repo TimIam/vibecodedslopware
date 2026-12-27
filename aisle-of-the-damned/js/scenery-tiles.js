@@ -22,6 +22,7 @@ import { tileRange, tileGeometry, tileImages, maskSamplers, tileMaterial, tileMe
 import { bakeJob, bakePost, bakeAvailable } from './scenery-bake.js';
 import { setSurfaceQuality } from './surfaces.js';
 import { setSquare } from './scenery-detail.js';
+import { still } from './still.js';                    // not walked over again while nothing in it changes
 
 export const NEAR_R = 96;               // a tile closer than this to the focus gets full detail and the small scatter
 const IN_FLIGHT = 2;
@@ -104,7 +105,7 @@ export function createTiles({ renderer, quality, surface }) {
     const key = tx + ',' + tz;
     let t = ctx.tiles.get(key);
     if (!t) {
-      const root = new THREE.Group(); root.name = 'tile:' + key;
+      const root = still(new THREE.Group()); root.name = 'tile:' + key;
       t = { ctx, tx, tz, key, x0: tx * CHUNK, z0: tz * CHUNK, root, geoLod: -1, paintLod: -1, mesh: null, water: null, mat: null, paint: null, splat: null,
         masks: null, big: false, small: false, job: false, queued: new Set(), own: [], dressN: 0, last: frame, dead: false, pave: false };
       ctx.tiles.set(key, t);

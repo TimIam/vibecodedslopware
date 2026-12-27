@@ -20,6 +20,11 @@ Asked for by Tim in December 2026: "implement lower resolution, simpler models f
 - **A crown** keeps the leaf cards one sees; each card that goes hands its room and its colour to the nearest one like it.
 - Left as they are: grass and small plants (few triangles, and gone by 50 m), the ground (it has a far version already), water, food and fish, bosses.
 
+## What is not walked over
+
+- A tile of ground (`js/still.js`) has its matrices worked out once, and is left out as a whole when it is neither in the picture nor able to throw a shadow into the light's box. Something added to a tile is noticed; something moved inside one is not, so nothing that moves belongs there.
+- A town's things are drawn only when they are in the picture; their shadows have a batch of their own. Windows has no multi-draw: there each part of a batch is a draw.
+
 ## Traps
 
 - three keeps one program for a material and does not look again whether a shape has normals. Compile a shared material once with a shape that has none, and it is drawn flat everywhere from then on. `scrap()` in `js/lod.js` is careful about that.
@@ -29,4 +34,4 @@ Asked for by Tim in December 2026: "implement lower resolution, simpler models f
 ## Looking at it
 
 - `__ad.lod(0)` draws everything whole, `__ad.lod(3)` goes further than any setting, `__ad.lod(null)` goes back to the graphics level's.
-- `node --test tools/lod.test.mjs`; on a graphics card `tools/lod-check.mjs` (levels, a slow walk, leaks), `tools/lod-perf.mjs` (triangles and draws by kind, before and after), `tools/lod-look.mjs` (matching pictures).
+- `node --test tools/lod.test.mjs`; on a graphics card `tools/lod-check.mjs` (levels, a slow walk, leaks), `tools/lod-perf.mjs` (triangles and draws by kind, before and after), `tools/lod-look.mjs` (matching pictures), `tools/frame-cost.mjs` (where the time of a frame goes; `--laps 4` for slow growth).

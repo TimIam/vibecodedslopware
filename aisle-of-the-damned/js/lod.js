@@ -15,10 +15,11 @@
 import * as THREE from 'three';
 import { sharpness, limits, pick, errorsOf, FADE } from './lod-rules.js';
 import { averageOf } from './surfaces.js';
+import { inLight } from './still.js';
 import * as Warm from './warm.js';
 
 export const stats = { stretches: 0, aside: 0, drawn: [0, 0, 0], fading: 0, pools: 0, shapes: 0, waiting: 0, ms: 0 };
-export const view = { sharp: 1e9, tol: 0, lens: false, eye: new THREE.Vector3() };      // of the picture being made: js/lod-models.js and js/lod-batch.js go by it too
+export const view = { sharp: 1e9, tol: 0, lens: false, eye: new THREE.Vector3(), frustum: new THREE.Frustum(), sun: null };      // of the picture being made: js/lod-models.js and js/lod-batch.js go by it too
 export const sizeAt = (x, y, z) => view.lens ? view.sharp / Math.max(0.1, Math.hypot(x - view.eye.x, y - view.eye.y, z - view.eye.z)) : view.sharp;
 const LEAST = 200;                       // triangles: a shape with fewer is not worth it
 const SHADOW = { cards: 0.35, error: 0.02 };
@@ -135,7 +136,8 @@ function shade(r, on) {
     const m = r.shade = new THREE.InstancedMesh(r.s.shadow, r.s.dark, r.n); m.instanceMatrix = r.im.instanceMatrix; m.name = 'shadow'; m.castShadow = true; m.receiveShadow = false; m.matrixAutoUpdate = false; m.raycast = () => {}; if (r.s.leafy) m.customDepthMaterial = r.s.dark;
     m.boundingSphere = r.im.boundingSphere; m.intersectsFrustum = inShadow; m.userData.noFlash = m.userData.noPortrait = true; r.shade.userData.lodOf = r.s.name; r.shadeAge = 0; root.add(m); Warm.add(m);
   }
-  if (!r.shade) return;
+  if (!r.shade) { r.im.castShadow = r.cast; return; }
+  if (on && r.shade.parent !== root) root.add(r.shade);
   const ready = on && (r.shadeAge >= 3 || r.shade.visible && ++r.shadeAge >= 3);      // its shader first (warm.js hides it till then)
   r.shade.castShadow = ready; r.shade.layers.mask = ready ? 1 : 0; r.im.castShadow = r.cast && !ready;
 }
@@ -146,30 +148,32 @@ const aside = (r, on) => { if (r.aside !== on) { r.aside = on; r.im.layers.mask 
 const cam = new Float64Array(32); let last = 0, busy = true, used = new Set(), off = true;
 const RISE = 14;                         // js/cull.js reach(): small things sink into the ground over the last metres
 const others = []; export const also = f => others.push(f);      // f(scene), every frame, once `view` is known
-export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = true, now = performance.now() / 1000 }) {
+export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = true, sun = null, now = performance.now() / 1000 }) {
   const lens = !camera.isOrthographicCamera, z = camera.zoom || 1, sharp = sharpness({ lens, pixels, ratio, fov: lens ? 2 * Math.atan(1 / camera.projectionMatrix.elements[5]) * 180 / Math.PI : 0, tall: lens ? 0 : (camera.top - camera.bottom) / z });
-  camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); Object.assign(view, { sharp, tol, lens }); view.eye.copy(eye); for (const f of others) f(scene);
+  camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); Object.assign(view, { sharp, tol, lens, sun }); view.eye.copy(eye);
+  F.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem); view.frustum = F; for (const f of others) f(scene);
   if (tol <= 0) { if (!off) { off = true; for (const r of recs) { aside(r, false); shade(r, false); r.im.castShadow = r.cast; r.level.fill(0); r.since.fill(-1); r.seen = false; } for (const p of used) p.mesh.count = p.n = 0; used.clear(); root.removeFromParent(); last = 0; busy = true; } return; }
   if (!Mats) { if (Mats === null) { Mats = undefined; import('./lod-mats.js').then(async m => { const { MATS } = await import('./scenery-scatter.js'); Mats = { ...m, leaf: MATS.leaf }; }); } return; }
   const t0 = performance.now(); off = false; if (root.parent !== scene) scene.add(root);
-  F.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
   // nothing has moved, come or gone since the last picture: it is all there already
-  let sig = recs.size * 7 + tol + pixels + (shadows ? 0.5 : 0), idle = !busy, n = 0; for (const e of [camera.matrixWorld.elements, camera.projectionMatrix.elements]) for (let i = 0; i < 16; i++) { if (cam[n] !== e[i]) { cam[n] = e[i]; idle = false; } n++; }
+  let sig = recs.size * 7 + tol + pixels + (shadows ? 0.5 : 0) + (sun ? Math.round(sun.at.x) * 3.1 + Math.round(sun.at.z) * 7.7 + Math.round(sun.dir.y * 50) : 0), idle = !busy, n = 0; for (const e of [camera.matrixWorld.elements, camera.projectionMatrix.elements]) for (let i = 0; i < 16; i++) { if (Math.abs(cam[n + i] - e[i]) > (i > 11 && i < 15 ? 0.01 : 3e-4)) idle = false; n += 16; }
   for (const r of recs) { r.on = shown(r.im, scene); if (r.on) sig += r.id * (1 + r.im.instanceMatrix.version); }
   if (sig !== last) { last = sig; idle = false; } if (idle) { stats.ms = performance.now() - t0; return; }
+  cam.set(camera.matrixWorld.elements); cam.set(camera.projectionMatrix.elements, 16);      // (measured from the last picture that was worked out, so small steps add up)
   let taken = 0, warming = false; stats.stretches = stats.aside = stats.fading = stats.waiting = 0; stats.drawn[0] = stats.drawn[1] = stats.drawn[2] = 0;
   for (const p of used) p.n = 0;
   const was = used; used = new Set();
   for (const r of recs) {
-    const im = r.im; if (!r.on) { if (r.shade) r.shade.layers.mask = 0; r.seen = false; continue; }
+    const im = r.im; if (!r.on) { r.shade?.removeFromParent(); r.seen = false; continue; }
     if (r.ok === undefined) r.ok = still(im); if (!r.ok) continue;
     stats.stretches++; const s = r.s ||= shapeOf(r);
     if (s.state === 'new') request(s, im);
     if (s.state === 'come' && taken < NEW) { taken++; take(s); }
     if (s.state !== 'ready') { if (s.state !== 'no') stats.waiting++; whole(r); continue; }
     if (r.ver !== im.instanceMatrix.version) read(r);
-    shade(r, shadows && r.cast); if (r.shade && r.shadeAge < 3) warming = true;
-    const b = im.boundingSphere, far = eye.distanceTo(b.center);
+    const b = im.boundingSphere, far = eye.distanceTo(b.center), lit = shadows && r.cast && (!sun || inLight(sun, b.center.x, b.center.y, b.center.z, b.radius));
+    if (lit || !r.shade) shade(r, lit); else { r.shade.removeFromParent(); im.castShadow = false; }      // (out of the light's box it would throw none: not in the scene, not walked over)
+    if (r.shade && r.shadeAge < 3) warming = true;
     let k = 1; if (im.reach && lens) { const d = far - b.radius; if (d > im.reach) { aside(r, false); r.seen = false; continue; } k = Math.min(1, Math.max(0.02, (im.reach - d) / RISE)); }
     if (!F.intersectsSphere(b)) { r.seen = false; aside(r, false); continue; }      // its own mesh, which is out of the picture too: no draw
     const lims = s.lims?.tol === tol ? s.lims : (s.lims = Object.assign(limits(s.errors, tol), { tol })), jump = !r.seen; let near = true, moving = false; r.seen = true;

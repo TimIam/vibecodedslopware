@@ -85,7 +85,7 @@ export function batcher(group) {
     o.setAttribute('position', new THREE.BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); o.setAttribute('color', new THREE.BufferAttribute(C, 4, true)); o.setAttribute('uv', new THREE.BufferAttribute(U, 2)); o.setIndex(new THREE.BufferAttribute(I, 1));
     clean.set(g, o); return o;
   };
-  const set = h => { const v = h.on && h.near; if (v !== h.drawn) { h.drawn = v; h.b.mesh.setVisibleAt(h.id, v); h.b.count += v ? 1 : -1; } };
+  const set = h => { const v = h.on && h.near; if (v !== h.drawn) { h.drawn = v; h.b.news = true; h.b.mesh.setVisibleAt(h.id, v); h.b.count += v ? 1 : -1; } };
   return {
     look(x, z, hw, hd, yaw = Math.PI / 4, eye = null) {      // eye { x, z, side }: where it is seen from on the ground, and how wide (metres to a side for each ahead): small things far from there are left out, and what is not in front
       const c = Math.cos(yaw), s = Math.sin(yaw);

@@ -52,3 +52,9 @@ test('a stretch of wood that is freed leaves nothing behind, and the shape stays
   assert.equal(Lod.count().stretches, n0 + 5); for (const im of ims) im.dispose(); assert.equal(Lod.count().stretches, n0); assert.equal(Lod.count().pools, 0);
   const small = new THREE.InstancedMesh(new THREE.BoxGeometry(), mat, 3); Lod.track(small, 'box'); assert.equal(Lod.count().stretches, n0, 'too plain to be worth it');
 });
+test('the ground is worked out again only when something is put on it', async () => {
+  const THREE = await import('../../the-endgame-is-3d/vendor/three/build/three.module.js'), { still, inLight } = await import('../js/still.js'), top = new THREE.Group(), root = still(new THREE.Group()), a = new THREE.Group(); top.add(root); root.add(a); a.position.x = 3; top.updateMatrixWorld(); assert.equal(a.matrixWorld.elements[12], 3);
+  let walks = 0; const was = a.updateMatrixWorld; a.updateMatrixWorld = function (f) { walks++; was.call(this, f); }; for (let i = 0; i < 5; i++) top.updateMatrixWorld(); assert.equal(walks, 0);
+  const b = new THREE.Group(); b.position.y = 2; root.remove(a); root.add(b); top.updateMatrixWorld(); assert.equal(b.matrixWorld.elements[13], 2);
+  const sun = { at: { x: 0, y: 0, z: 0 }, dir: new THREE.Vector3(1, 1, 0).normalize(), reach: 34 }; assert.ok(inLight(sun, 200, 200, 0, 1), 'toward the sun it still throws one'); assert.ok(!inLight(sun, 0, 0, 90, 1)); assert.ok(inLight(sun, 0, 0, 90, 50)); assert.equal(inLight(null, 0, 0, 0, 1), false);
+});

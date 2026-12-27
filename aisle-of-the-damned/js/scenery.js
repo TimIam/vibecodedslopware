@@ -26,6 +26,7 @@ import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { CHUNK, CAPITAL_R } from './scale.js';
 import { createTiles } from './scenery-tiles.js';
 import * as Gfx from './gfx.js';
+import * as Still from './still.js';                   // the ground is not walked over tree by tree
 import * as Lod from './lod.js';                       // simpler shapes for what is far away
 import { setSurfaceQuality } from './surfaces.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
@@ -856,7 +857,9 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     const end = S.managed && !camera.isOrthographicCamera && scene.fog ? Math.min(400, fog.far + 6) : S.nearEnd ? 400 : camera.far;
     if (Math.abs(camera.far - end) > 0.5) { S.nearEnd = end < 400; camera.far = end; camera.updateProjectionMatrix(); }
     aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
-    Lod.update({ scene, camera, pixels: innerHeight, ratio: renderer.getPixelRatio(), tol: S.managed ? lodTol ?? E.lod : 0, shadows: renderer.shadowMap.enabled });
+    const light = renderer.shadowMap.enabled && sun.castShadow ? { at: sun.target.position, dir: sunDir, reach: S.shadowR } : null;
+    Still.cull(S.ctx ? S.ctx.tiles.values() : [], S.managed ? camera : null, light);
+    Lod.update({ scene, camera, pixels: innerHeight, ratio: renderer.getPixelRatio(), tol: S.managed ? lodTol ?? E.lod : 0, shadows: renderer.shadowMap.enabled, sun: light });
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {
       const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;

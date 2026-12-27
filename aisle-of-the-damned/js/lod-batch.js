@@ -10,9 +10,11 @@ import * as THREE from 'three';
 import { ask, geometryOf, groupsOf, view, sizeAt, also } from './lod.js';
 import { limits, pick, errorsOf } from './lod-rules.js';
 import { MATS } from './scenery-scatter.js';
+import { inLight } from './still.js';
 import { castMat } from './lod-models.js';
 
-const LEAST = 120, SHADOW = 0.02, live = new Set();
+const SLACK = [1e-6, 0.05, 0, 0.02, 0.02, 0.02, 4e-4, 4e-4, 4e-4, 4e-4, 0.03, 1, 1, 0.02];      // how much of a change is one (every ball has 40 cm to spare)
+const LEAST = 120, SHADOW = 0.02, live = new Set(), at = new THREE.Vector3(), ball = new THREE.Sphere();
 const trisOf = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
 const known = new WeakMap();                 // geometry -> Promise of its two simpler shapes ([] = it has none): the next town wants the same ones
 const simpler = (g, m) => known.get(g) || known.set(g, new Promise(res => {
@@ -28,7 +30,9 @@ const castOf = (parts, solid) => casts.get(parts) || casts.set(parts, new Promis
 export const castsPlain = b => b.cast && !b.glow && !b.depth && !(b.material.alphaTest > 0) && !b.material.transparent;
 
 export function refine({ group, built, models, plain, matrixOf }) {
-  const T = { group, seen: false, gone: false, todo: [], items: [], shades: [], on: null, key: '' }; live.add(T);
+  const T = { group, seen: false, gone: false, todo: [], items: [], shades: [], on: null, sig: null, alone: [], built }; live.add(T);
+  // what throws no shadow of its own once the solid shadows are made: the ball round each part of it
+  for (const b of built) if (!b.cast || castsPlain(b)) for (const h of b.items) { const s = h.g.boundingSphere, k = Math.max(h.it.sx ?? 1, h.it.sy ?? 1, h.it.sz ?? 1); at.copy(s.center).applyMatrix4(matrixOf(h.it)); Object.assign(h, { cx: at.x, cy: at.y, cz: at.z, cr: s.radius * k + 0.4, was: h.drawn, vis: h.drawn }); T.alone.push(h); }
   for (const b of built) {
     const list = [...b.geos.keys()];
     if (!b.glow) Promise.all(list.map(g => simpler(g, b.material))).then(got => {
@@ -38,7 +42,7 @@ export function refine({ group, built, models, plain, matrixOf }) {
         const m = b.mesh; m.setGeometrySize(m._maxVertexCount + few.reduce((n, g) => n + g.attributes.position.count, 0), m._maxIndexCount + few.reduce((n, g) => n + g.index.count, 0));
         const ids = new Map(); add.forEach((s, i) => { if (s) ids.set(list[i], { ids: [b.geos.get(list[i]), ...s.map(g => m.addGeometry(g))], errors: got[i].errors }); });
         for (const h of b.items) { const s = ids.get(h.g); if (s) T.items.push({ h, m, ids: s.ids, errors: s.errors, lims: null, level: 0, drawn: false, x: h.it.x, z: h.it.z, size: Math.max(h.it.sx ?? 1, h.it.sy ?? 1, h.it.sz ?? 1), y: (h.it.y || 0) + h.g.boundingSphere.center.y }); }
-        T.key = '';
+        T.sig = null;
       });
     });
   }
@@ -50,10 +54,10 @@ export function refine({ group, built, models, plain, matrixOf }) {
       for (const side of [THREE.BackSide, THREE.DoubleSide]) {
         const list = all.filter(t => (t.solid.some(([p]) => p.material.side === THREE.DoubleSide) ? THREE.DoubleSide : THREE.BackSide) === side); if (!list.length) continue;
         const use = kinds.map((k, i) => [k, shapes[i]]).filter(([k]) => list.some(t => t.q.parts === k)), m = new THREE.BatchedMesh(list.length, use.reduce((n, [, g]) => n + g.attributes.position.count, 0), use.reduce((n, [, g]) => n + g.index.count, 0), castMat(side)), ids = new Map(use.map(([k, g]) => [k, m.addGeometry(g)]));
-        for (const t of list) { t.h = t.solid[0][1]; t.m = m; t.id = m.addInstance(ids.get(t.q.parts)); m.setMatrixAt(t.id, matrixOf(t.q.it)); t.on = true; }
+        for (const t of list) { t.h = t.solid[0][1]; t.m = m; t.id = m.addInstance(ids.get(t.q.parts)); m.setMatrixAt(t.id, matrixOf(t.q.it)); t.on = true; t.was = undefined; const g = use.find(([k]) => k === t.q.parts)[1]; if (!g.boundingSphere) g.computeBoundingSphere(); at.copy(g.boundingSphere.center).applyMatrix4(matrixOf(t.q.it)); Object.assign(t, { x: at.x, y: at.y, z: at.z, r: g.boundingSphere.radius * Math.max(t.q.it.sx ?? 1, t.q.it.sy ?? 1, t.q.it.sz ?? 1) }); }
         m.sortObjects = m.perObjectFrustumCulled = false; m.frustumCulled = true; m.intersectsFrustum = f => f.casts === true; m.castShadow = true; m.receiveShadow = false; m.name = 'shadow'; m.raycast = () => {}; m.userData.noFlash = m.userData.noPortrait = true; m.userData.lodOf = 'batch'; group.add(m); T.shades.push(m);
       }
-      T.throwers = all; T.plain = built.filter(castsPlain); T.on = null;
+      T.throwers = all; T.plain = built.filter(castsPlain); T.on = null; T.sig = null;
     });
   });
 }
@@ -62,8 +66,12 @@ function frame(T, scene) {
   if (top !== scene) { if (T.seen) { T.gone = true; live.delete(T); } return; }      // (scenery.js begin() frees what the group holds)
   T.seen = true; if (T.todo.length) T.todo.shift()();      // one batch a frame grows: it goes up to the card again as a whole
   const on = view.tol > 0;
-  if (T.shades.length) { if (on !== T.on) { T.on = on; for (const m of T.shades) m.castShadow = on; for (const b of T.plain) b.mesh.castShadow = !on; } if (on) for (const t of T.throwers) if (t.on !== t.h.drawn) t.m.setVisibleAt(t.id, t.on = t.h.drawn); }
-  const key = view.tol + ',' + view.sharp.toFixed(1) + (view.lens ? ',' + view.eye.x.toFixed(1) + ',' + view.eye.y.toFixed(1) + ',' + view.eye.z.toFixed(1) : ''); const moved = key !== T.key, tol = view.tol !== T.tol; T.key = key; T.tol = view.tol;
+  if (T.shades.length) { if (on !== T.on) { T.on = on; for (const m of T.shades) m.castShadow = on; for (const b of T.plain) b.mesh.castShadow = !on; } }
+  // Once shadows have their own, a thing is drawn only if it is in the picture: on Windows every part of a batch is a draw of its own
+  const own = on && T.shades.length > 0, e = view.eye, S = view.sun, F = view.frustum, p = F.planes, sig = [view.tol, view.sharp, own ? 1 : 0, e.x, e.y, e.z, p[0].normal.x, p[0].normal.z, p[1].normal.x, p[2].normal.y, p[2].constant, S ? S.at.x : 0, S ? S.at.z : 0, S ? S.dir.x + S.dir.y : 0], moved = !T.sig || sig.some((v, i) => Math.abs(v - T.sig[i]) > SLACK[i]), tol = view.tol !== T.tol; if (moved) T.sig = sig; T.tol = view.tol;
+  let news = false; for (const b of T.built) if (b.news) { news = true; b.news = false; } if (!moved && !news) return;
+  if (own) for (const t of T.throwers) { const d = t.h.drawn; if (!moved && d === t.was) continue; t.was = d; const v = d && (!S || inLight(S, t.x, t.y, t.z, t.r)); if (v !== t.on) t.m.setVisibleAt(t.id, t.on = v); }
+  for (const h of T.alone) { const d = h.drawn; if (!moved && d === h.was) continue; if (d !== h.was) h.vis = d; h.was = d; if (!d) continue; ball.center.set(h.cx, h.cy, h.cz); ball.radius = h.cr; const v = !own || F.intersectsSphere(ball); if (v !== h.vis) h.b.mesh.setVisibleAt(h.id, h.vis = v); }
   for (const q of T.items) {
     const d = q.h.drawn; if (!moved && d === q.drawn) continue; q.drawn = d; if (!d) continue;
     if (tol) q.lims = null; const l = on ? pick(q.level, sizeAt(q.x, q.y, q.z) * q.size, q.lims ||= limits(q.errors, view.tol)) : 0; if (l !== q.level) q.m.setGeometryIdAt(q.h.id, q.ids[q.level = l]);
