@@ -611,7 +611,8 @@ export function arcAttack(w, src, arc, range, damage, ability) {
 }
 
 // Party members and the duel bot: pick a target, move into range, heal / defend / attack with class skills.
-export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {}) {
+// form: the formation it walks in (js/formation.js), for the members of your group.
+export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, form = null } = {}) {
   if (a.alive && fleeStep(w, a, dt, move)) { a.autoTarget = null; return; }
   if (!a.alive || C.isHardCC(w, a) || a.casting) return;
   const tgt = target && target.alive && target.team !== a.team ? target : null;
@@ -641,10 +642,12 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {
   }
   const goal = tgt || leader;
   if (!goal || goal === a) return;
+  if (form && !tgt) { form.walk(a, dt, move); return; }
   const d = dist(goal, a);
   const want = tgt ? Math.max(1.4, Math.min(a.basic?.range || 2.8, 14) - 0.5) : follow;
   if (tgt) a.face = Math.atan2(tgt.x - a.x, tgt.z - a.z);
   if (d > want) { a.face = Math.atan2(goal.x - a.x, goal.z - a.z); steer(w, a, goal.x, goal.z, Math.min(d - want, C.moveSpeed(w, a) * dt), move, want); }   // round obstacles (js/steer.js)
+  if (form) form.spread(a, dt, move, tgt);
 }
 
 const PROC_TEXT = { markdown: 'MARKDOWN', welcome_back: 'WELCOME BACK', expired: 'EXPIRED', lift: 'LIFTED', override: 'OVERRIDE', guest_list: 'NOT ON THE LIST', pet_return: 'ROUND UP', returns: 'RETURNS', tagged_twice: 'PRICE CHECK' };
