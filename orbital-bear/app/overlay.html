@@ -16,10 +16,10 @@
   //   &do=pog   on the web site, holding a reaction
   //   &santa=1   on the web site, in a Santa hat (2 and 3 for more)
   import { createStage } from './core/stage.js';
-  import { known, DEFAULT } from './models/index.js';
+  import { known, renamed, DEFAULT } from './models/index.js';
   import { REACTIONS } from './core/state.js';
   import { findGear } from './core/gear-list.js';
-  const q = new URLSearchParams(location.search), pinned = known(q.get('model')) ? q.get('model') : null;
+  const q = new URLSearchParams(location.search), asked = renamed(q.get('model')), pinned = known(asked) ? asked : null;
   let heard = 0, tries = 0;
   const stage = createStage(document.getElementById('stage'), {
     // a file that failed to load usually means the server is restarting, so keep trying
