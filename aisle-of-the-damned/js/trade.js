@@ -28,6 +28,8 @@ export function attachTrade(G, { say, Net, addToBag, canOffer, now = () => Date.
   const whereIs = p => (p.agent ? G.agents?.whereIs(p.id) : (G.others || []).find(o => o.id === p.id && o.real)) || null;
   const away = p => { const o = whereIs(p); return o && G.hero ? Math.hypot(o.x - G.hero.x, o.z - G.hero.z) : Infinity; };
   const refuse = m => { say(m, 'warn'); return false; };
+  /** A word for the menu when they stand too far off to trade, or null. */
+  T.tooFar = p => { const d = away(p); return d <= TRADE.reach ? null : d < Infinity ? `${Math.round(d)} m away: walk up to them first` : 'not near you: find them first'; };
   /** Why you cannot trade at this moment, or null. */
   T.unfit = () => (!G.char || !G.hero ? ['away', 'Not now.'] : !G.hero.alive || G.char.ghost ? ['died', 'The dead do not trade.'] : G.mode !== 'town' && G.mode !== 'field' ? ['zone', 'Step outside to trade: towns and fields only.']
     : G.pvp?.active || G.inCombat?.() ? ['fight', 'Finish the fight first.'] : null);

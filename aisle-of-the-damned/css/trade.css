@@ -1,5 +1,7 @@
 /* Aisle of the Damned: the trade window (js/ui-trade.js). Loaded after game.css and social.css. */
 #panel-trade { left: 50%; top: 5%; transform: translateX(-50%); width: 580px; max-width: calc(100vw / var(--ui) - 12px); box-sizing: border-box; max-height: calc(92vh / var(--ui)); --aw: #8a5a14; --aw2: #5f3c0a; padding-bottom: 0; }
+#targetframe.person { pointer-events: auto; cursor: var(--cur-act); }      /* a player or an agent: a click opens their menu */
+#pmenu button small { display: block; margin-top: 3px; font: 500 11.5px/1.2 var(--f-ui); color: #ffcf8a; }
 .tr-top { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; } .tr-top > i { flex: none; width: 38px; height: 38px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px #000, 0 0 0 2px #d9c89a; } .tr-top svg { display: block; width: 100%; height: 100%; }
 .tr-top > span { flex: 1; min-width: 0; } .tr-top b { font: 700 17px/1.2 var(--f-title); color: var(--head); } .tr-top small { display: block; font-size: 12px; color: var(--dim); }
 .tr-top em { flex: none; font: 600 11px/1.2 var(--f-ui); color: var(--dim); text-align: right; } .tr-top em b { display: block; font: 700 15px/1.2 var(--f-ui); }

@@ -79,16 +79,36 @@ async function players() {
   await A.page.waitForTimeout(400); await accept(A); await A.page.waitForSelector('#confirm:not(.hidden)'); await A.page.waitForTimeout(150); check(await A.page.evaluate(() => document.activeElement.id) === 'confirm-no', 'giving something for nothing asks first, on Cancel'); await shot(A, 'gift'); await A.page.keyboard.press('Enter'); check(!(await A.page.evaluate(() => window.__ad.G.trade.on.mine.ok)), 'Enter there gives nothing');
   const before = [await bagOf(A), await goldOf(A), await bagOf(B), await goldOf(B)].join('|'); await stand(B, spot[0] + 40, spot[1]); await said(A, 'too far apart', 'Bob walks off: the trade is over for her', 12000); await until(B, () => !window.__ad.G.trade.on, null, 'and for him');
   await stand(B, spot[0] + 2, spot[1]); await A.page.waitForTimeout(700); await until(A, () => window.__ad.G.others.some(o => o.name === 'Bob' && Math.hypot(o.x - window.__ad.G.hero.x, o.z - window.__ad.G.hero.z) < 5), null, 'he comes back');
+  await byMenu(A, { id: B.id, name: 'Bob' }, 'a player'); await until(B, () => !!document.querySelector('#invites .inv button[data-yes]'), null, 'and Bob is asked'); await press(B, B.page.locator('#invites button:not([data-yes])').first()); await said(A, 'does not want to trade', 'he says no');
   await say(B, '/trade Ann Lee'); await until(A, () => !!document.querySelector('#invites .inv'), null, 'he asks her'); await A.page.locator('#invites button[data-yes]').click(); await until(B, isOpen, null, 'and it opens'); await A.page.keyboard.press('Escape'); await until(B, () => !window.__ad.G.trade.on, null, 'Esc closes it for both');
   check([await bagOf(A), await goldOf(A), await bagOf(B), await goldOf(B)].join('|') === before, 'and nothing moved'); const n = await sim.db.query(`select sum(gold)::int as g from aotd.characters`); check(n.rows[0].g === 400, 'the same gold as before: ' + n.rows[0].g);
   await Promise.all([A, B].map(p => p.page.context().close()));
 }
 async function meet(p) {      // an agent in town, brought to where you stand
   await until(p, () => window.__ad.G.agents.debug().shown > 3, null, 'agents are in town', 15000);
-  return p.page.evaluate(() => { const G = window.__ad.G, q = G.agents.debug().recs.find(q => q.on && q.shown && q.place?.zone === 'town' && q.pos); G.agents.hold(q.a.id, true); G.hero.x = q.pos.x + 1.5; G.hero.z = q.pos.z; G.moveTo = null; G.agents.hold(q.a.id, false); return { id: q.a.id, name: q.a.name }; });
+  return p.page.evaluate(() => { const G = window.__ad.G, q = G.agents.debug().recs.find(q => q.on && q.shown && q.place?.zone === 'town' && q.pos); G.agents.hold(q.a.id, true); G.hero.x = q.pos.x + 2.5; G.hero.z = q.pos.z; G.moveTo = null; return { id: q.a.id, name: q.a.name }; });
+}
+// where somebody is drawn, and where the name over them is
+const seat = (p, id) => p.page.evaluate(id => { const A = window.__ad, G = A.G; A.render(); const o = G.agents.whereIs(id) || G.others.find(o => o.id === id), name = (G.agents.get(id)?.a || o).name, l = [...document.querySelectorAll('.lbl')].find(l => l._who && l.style.display !== 'none' && l.textContent.replace('▸ ', '').trim() === name), r = l?.getBoundingClientRect(), [x, y] = A.project(o.x, 0.9, o.z); return { x, y, nx: r && r.left + r.width / 2, ny: r && r.top + r.height / 2 }; }, id);
+// once the camera has stopped gliding
+async function still(p, id) { await p.page.evaluate(id => window.__ad.G.agents.hold(id, true), id); let a = await seat(p, id); for (let i = 0; i < 40; i++) { await p.page.waitForTimeout(150); const b = await seat(p, id); if (Math.hypot(a.x - b.x, a.y - b.y) < 0.8) return b; a = b; } return a; }
+const menuShut = p => p.page.evaluate(() => document.querySelector('#pmenu').hidden);
+// right click on the figure, then on the name; left click only selects; far off the menu says so
+async function byMenu(p, a, who) {
+  let s = await still(p, a.id);
+  if (p.phone) await p.page.touchscreen.tap(s.x, s.y);
+  else {
+    await p.page.mouse.click(s.x, s.y); check(await menuShut(p) && await p.page.evaluate(id => window.__ad.G.picked?.id === id, a.id), `a left click only selects ${who}`);
+    await p.page.mouse.click(s.x, s.y, { button: 'right' }); check(!(await menuShut(p)) && (await p.page.innerText('#pmenu')).includes(a.name), `a right click on ${who} opens the menu`); await shot(p, 'menu-' + who.replace(/ /g, '-')); check(await p.page.evaluate(() => !window.__ad.G.fightTarget() && !window.__ad.G.looking), 'and attacks nobody'); await p.page.keyboard.press('Escape');
+    const was = await p.page.evaluate(() => { const h = window.__ad.G.hero; return [h.x, h.z]; }); let far = null;
+    for (const [x, z] of [[9, 9], [-9, -9], [12, 0], [0, 12], [-12, 0], [0, -12]]) { await stand(p, was[0] + x, was[1] + z); far = await still(p, a.id); if (far.x > 320 && far.x < 990 && far.y > 130 && far.y < 580) break; }
+    await p.page.mouse.click(far.x, far.y, { button: 'right' }); check(!(await menuShut(p)) && /m away: walk up/.test(await p.page.innerText('#pmenu')), 'from too far off the menu says so'); await shot(p, 'menu-far-' + who.replace(/ /g, '-')); await p.page.keyboard.press('Escape'); await stand(p, ...was);
+    s = await still(p, a.id); if (check(!!s.nx, 'the name over the head is there')) { await p.page.mouse.click(s.nx, s.ny, { button: 'right' }); check(!(await menuShut(p)), 'a right click on the name opens it as well'); }
+  }
+  check(await p.page.locator('#pmenu button', { hasText: 'Trade' }).count() === 1, 'Trade is in it'); await press(p, p.page.locator('#pmenu button', { hasText: 'Trade' }));
 }
 async function withAgent(p, name, ready) {
-  const a = await meet(p); await say(p, '/trade ' + a.name); await until(p, isOpen, null, `${a.name} trades`); await until(p, n => window.__ad.G.log.some(l => l.msg.includes(`${n}: `)), a.name, 'and says so in chat'); await shot(p, name + '-open');
+  const a = await meet(p); check(!(await p.page.evaluate(id => window.__ad.G.party.some(q => q.id === id), a.id)), `${a.name} is not in your group`); await byMenu(p, a, 'an agent'); await until(p, isOpen, null, `${a.name} trades`); await until(p, n => window.__ad.G.log.some(l => l.msg.includes(`${n}: `)), a.name, 'and says so in chat'); await shot(p, name + '-open');
   const W = () => window.__ad.G.trade.on, was = await goldOf(p), stock = await p.page.evaluate(() => window.__ad.G.trade.on.terms.stock.map(s => ({ key: s.key, price: s.price, name: s.item.name, qty: s.item.qty || 1 }))), s = [...stock].sort((x, y) => x.price - y.price)[0];
   await click(p, `[data-key="${s.key}"]`); await until(p, () => window.__ad.G.trade.on.says?.code === 'short', null, 'asked for something, it names its price'); check(await p.page.locator('#panel-trade [data-do="accept"]').isDisabled(), 'and there is no deal yet'); await shot(p, name + '-short');
   await click(p, '[data-do="need"]'); await until(p, () => window.__ad.G.trade.on.says?.ok, null, 'for its price it agrees'); await shot(p, name + '-agreed'); await accept(p); await said(p, 'Traded with ' + a.name, 'and the deal is done');
@@ -105,7 +125,7 @@ async function agent() {
 async function offline() {
   console.log('an agent, offline'); const D = await join('Dee', 'bouncer', { view: PHONE, online: false, agents: true });
   await D.page.evaluate(() => { const G = window.__ad.G; G.char.gold = 300; const b = G.char.bag.slots; b[b.indexOf(null)] = { type: 'good', id: 'honeycomb', name: 'Drippy Honeycomb', qty: 3, fair: 14, rarity: 'common', uid: 'x1' }; }); await withAgent(D, 'phone-agent', 'Honeycomb');
-  await say(D, '/trade'); await said(D, 'Trade with whom?', '/trade with nobody picked explains itself'); await D.page.context().close();
+  await D.page.evaluate(() => { const G = window.__ad.G; G.picked = null; G.selectTarget(null); }); await say(D, '/trade'); await said(D, 'Trade with whom?', '/trade with nobody picked explains itself'); await D.page.context().close();
 }
 try { for (const [n, f] of Object.entries({ players, agent, offline })) if (does(n)) await f(); } catch (e) { bad++; console.log('  FAIL ' + e.message.split('\n').slice(0, 4).join(' ')); for (const c of browser.contexts()) for (const [i, p] of c.pages().entries()) if (shots) await p.screenshot({ path: path.join(shots, `failed-${browser.contexts().indexOf(c)}-${i}.png`) }).catch(() => {}); }
 check(!errors.length, 'no page errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 5).join(' | ') : ''));

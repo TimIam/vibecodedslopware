@@ -170,17 +170,17 @@ function onClick(ev) {
 // ---------------------------------------------------------------- the menu on a player
 export function menu(p, at) {
   if (!menuEl || !p) return;
-  const s = S(), items = [], add = (l, f) => items.push([l, f]);
+  const s = S(), items = [], add = (l, f, note = '') => items.push([l, f, note]);
   const run = f => () => { Promise.resolve(f()).then(() => render(true)); };
   const c = p.cls || p.class, friend = s.isFriend(p.id), ignored = s.ignores(p.id), inGroup = s.inGroup(p.id);
   if (p.agent) {
     const g = G(), mate = g.party.some(q => q.id === p.id);
-    if (!ignored) { add('Whisper', () => Chat.whisper(p.name)); add('Trade', () => g.trade.request(p)); }
+    if (!ignored) { add('Whisper', () => Chat.whisper(p.name)); add('Trade', () => g.trade.request(p), g.trade.tooFar(p)); }
     if (mate) add('Remove from group', run(() => g.leaveParty(p.id))); else if (!ignored) add('Invite to group', run(() => s.invite(p)));
     if (g.agents.canAttack(p.id)) add('Attack', () => g.agents.attack(p.id));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
   } else if (s.live) {
-    if (!ignored) { add('Whisper', () => Chat.whisper(p.name)); add('Trade', () => G().trade.request(p)); }
+    if (!ignored) { add('Whisper', () => Chat.whisper(p.name)); add('Trade', () => G().trade.request(p), G().trade.tooFar(p)); }
     if (inGroup) { if (s.group?.leader_id === s.me()) add('Make group leader', run(() => s.lead(p))); if (s.leads()) add('Remove from group', run(() => s.kick(p))); }
     else if (!ignored && s.leads()) add('Invite to group', run(() => s.invite(p)));
     if (!ignored && s.rank() > 0 && !s.syndicate.members.some(m => m.id === p.id)) add(`Invite to ${s.syndicate.name}`, run(() => s.recruit(p)));
@@ -190,14 +190,18 @@ export function menu(p, at) {
   if (ctx.follow?.near(p.id)) add(ctx.follow.id === p.id ? 'Stop following' : 'Follow', () => ctx.follow.toggle(p));
   add('Open the social window', () => show());
   menuEl._do = items.map(i => i[1]);
-  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}${p.agent ? ' · agent' : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');
+  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}${p.agent ? ' · agent' : ''}</small></span></div>` + items.map(([l, , note], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('');
   menuEl.hidden = false;
+  waiting(p.agent && !G().trade.tooFar(p) ? p.id : null);
   const ui = Prefs.ui.scale || 1, r = menuEl.getBoundingClientRect();
   menuEl.style.left = Math.max(6, Math.min(at.clientX + 4, innerWidth - r.width - 6)) / ui + 'px';
   menuEl.style.top = Math.max(6, Math.min(at.clientY + 4, innerHeight - r.height - 6)) / ui + 'px';
   if (!at.detail) menuEl.querySelector('button').focus({ preventScroll: true });      // opened from the keyboard
 }
-const close = () => { menuEl.hidden = true; };
+const close = () => { menuEl.hidden = true; waiting(null); };
+// an agent next to you waits while you read its menu
+let waits = null;
+function waiting(id) { if (waits && waits !== id && G()?.trade?.on?.who.id !== waits) G().agents?.hold(waits, false); waits = id; if (id) G().agents.hold(id, true); }
 export const menuOpen = () => !!menuEl && !menuEl.hidden;
 
 // ---------------------------------------------------------------- "Bob invites you"
