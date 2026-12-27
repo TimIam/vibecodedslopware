@@ -4,11 +4,12 @@
 //
 //   simplify(part, { error, ratio })   part: { pos, nor, col, uv, si, sw, mat, idx } -> the shorter idx
 //   pack(parts, opts)                  [{ key, ...part }] -> one set of corners for all, and which triangles are whose
-// error: how far [metres] the surface may move, ratio: the fewest triangles to go down to.
+// error: how far [metres] the surface may move, ratio: the fewest triangles to go down to. metres: its UVs are a tiled
+// surface's (js/surfaces.js), not gear slots: a corner may slide along a wall, and not over a seam.
 const SPREAD = 0.7;                   // what it costs to move a corner next to another colour
 const CELL = 1e4;                     // corners closer than 0.1 mm are one place
 
-export function simplify({ pos, nor, col, uv, si, sw, mat, idx }, { error = 0.009, ratio = 0.2, speck = 0.016 } = {}) {
+export function simplify({ pos, nor, col, uv, si, sw, mat, idx }, { error = 0.009, ratio = 0.2, speck = 0.016, metres = false } = {}) {
   const nv = pos.length / 3, nt = idx.length / 3, place = new Int32Array(nv), ids = new Map(), first = [];
   for (let i = 0; i < nv; i++) {
     const k = Math.round(pos[i * 3] * CELL) + ',' + Math.round(pos[i * 3 + 1] * CELL) + ',' + Math.round(pos[i * 3 + 2] * CELL);
@@ -42,7 +43,8 @@ export function simplify({ pos, nor, col, uv, si, sw, mat, idx }, { error = 0.00
   const unlike = (a, b) => {
     let s = 1.5 * (Math.abs(col[a * 4] - col[b * 4]) + Math.abs(col[a * 4 + 1] - col[b * 4 + 1]) + Math.abs(col[a * 4 + 2] - col[b * 4 + 2]));
     s += 0.12 * (1 - (nor[a * 3] * nor[b * 3] + nor[a * 3 + 1] * nor[b * 3 + 1] + nor[a * 3 + 2] * nor[b * 3 + 2]));
-    if (Math.floor(uv[a * 2] * 16) !== Math.floor(uv[b * 2] * 16) || uv[a * 2 + 1] < 0.5 !== uv[b * 2 + 1] < 0.5) s += 0.5;
+    if (metres) { if (Math.hypot(uv[a * 2] - uv[b * 2], uv[a * 2 + 1] - uv[b * 2 + 1]) > 0.02 + 2.5 * Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2])) s += 1; }
+    else if (Math.floor(uv[a * 2] * 16) !== Math.floor(uv[b * 2] * 16) || uv[a * 2 + 1] < 0.5 !== uv[b * 2 + 1] < 0.5) s += 0.5;
     if (Math.abs(mat[a * 4] - mat[b * 4]) + Math.abs(mat[a * 4 + 1] - mat[b * 4 + 1]) + Math.abs(mat[a * 4 + 2] - mat[b * 4 + 2]) > 0.05) s += 0.3;
     return main(a) === main(b) ? s : s + 0.35;
   };

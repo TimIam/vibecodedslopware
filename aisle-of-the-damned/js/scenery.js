@@ -26,6 +26,7 @@ import { PLAZA_R, TOWN_SCENERY, buildZone } from './zone.js';
 import { CHUNK, CAPITAL_R } from './scale.js';
 import { createTiles } from './scenery-tiles.js';
 import * as Gfx from './gfx.js';
+import * as Lod from './lod.js';                       // simpler shapes for what is far away
 import { setSurfaceQuality } from './surfaces.js';
 import { THEMES, TOWN_THEME, DUNGEON_THEMES } from './scenery-themes.js';
 import { createSky, createDome, hallSky, waterLit, dayAt, FIXED_DAY } from './scenery-sky.js';
@@ -841,6 +842,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   }
   // The debug menu's look sliders (js/ui-debug.js): multipliers on what the theme and the clock chose, put on for the
   // frame and taken off again, so nothing compounds and 1 everywhere is the game's own look. aces: null keeps the theme's.
+  let lodTol = null;       // tools: another tolerance than the graphics level's
   let landUnder = null; sun.target.userData.grounded = true;
   const LOOK0 = { exposure: 1, sat: 1, contrast: 1, bloom: 1, vignette: 1, threshold: 1, sun: 1, hemi: 1, env: 1, fog: 1, aces: null };
   const tweak = { ...LOOK0 };
@@ -854,6 +856,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     const end = S.managed && !camera.isOrthographicCamera && scene.fog ? Math.min(400, fog.far + 6) : S.nearEnd ? 400 : camera.far;
     if (Math.abs(camera.far - end) > 0.5) { S.nearEnd = end < 400; camera.far = end; camera.updateProjectionMatrix(); }
     aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
+    Lod.update({ scene, camera, pixels: innerHeight, ratio: renderer.getPixelRatio(), tol: S.managed ? lodTol ?? E.lod : 0, shadows: renderer.shadowMap.enabled });
     if (!tweaked()) { post.render(scene, camera, cur); }
     else {
       const s0 = sun.intensity, h0 = hemi.intensity, e0 = scene.environmentIntensity, fn = fog.near, ff = fog.far;
@@ -907,7 +910,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // holds it: Auto keeps its hands off until the player chooses something in the settings.
     get quality() { return quality; }, setQuality(name) { if (Gfx.known(name)) applyGfx(Gfx.resolve(Gfx.preset(name), name), name, true); },
     applyGfx, gfx: () => ({ ...E, ratio: renderer.getPixelRatio(), name: quality }), get gfxHeld() { return gfxHeld; }, gpu, software, maxSamples: renderer.capabilities.maxSamples,
-    set landUnder(f) { landUnder = f; }, get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
+    set lodTol(v) { lodTol = v; }, set landUnder(f) { landUnder = f; }, get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
     setClock(p) { S.clock = p; }, get clock() { return S.clock; },
     // debug look: tweakLook({ exposure: 1.2, sun: 0.8, ... }) multiplies; tweakLook(null) puts the game's look back

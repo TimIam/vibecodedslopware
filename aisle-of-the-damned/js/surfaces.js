@@ -191,4 +191,17 @@ export function dressScene(root) {
   });
   return root;
 }
+// What a surface does to the paint under it on average, for a shape so far away that it is drawn without it (js/lod.js):
+// colour x mul + add; null until its picture is in. (A little of the light that reaches a hollow is lost.)
+const average = new Map();
+export function averageOf(material) {
+  const n = surfaceOf(material); if (!n) return { mul: [1, 1, 1], add: [0, 0, 0] };
+  const s = slot(n.name); if (s.state === 0) return null;
+  if (!average.has(n.name)) {
+    const a = colour.image.data, b = bumps.image.data, o0 = s.layer * LAYER, lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, mul = [0, 0, 0], add = [0, 0, 0], under = new THREE.Color((SURFACES[n.name].under || ['#808080'])[0]).toArray(); let open = 0, c = 0;
+    for (let i = 0; i < LAYER; i += 4 * 61, c++) { const m = a[o0 + i + 3] / 255; open += b[o0 + i + 3] / 255; for (let k = 0; k < 3; k++) { const t = lin(a[o0 + i + k]) * GAIN; mul[k] += t * (1 - m); add[k] += under[k] * (0.55 + 0.45 * t) * m; } }
+    const f = (0.6 + 0.4 * open / c) / c; average.set(n.name, { mul: mul.map(v => v * f), add: add.map(v => v * f) });
+  }
+  return average.get(n.name);
+}
 export const surfaceState = () => ({ px: PX, quality: uQ.value, layers: cap, loaded: [...slots.values()].filter(s => s.state === 1).map(s => s.name), waiting: queue.length + (busy ? 1 : 0), failed: [...slots.values()].filter(s => s.state < 0).map(s => s.name) });

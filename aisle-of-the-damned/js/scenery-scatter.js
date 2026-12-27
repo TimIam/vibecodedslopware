@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clashes } from './clearance.js';
 import { reach, farOff } from './cull.js';
+import { track } from './lod.js';
 import { leafSheet, CELL } from './scenery-foliage.js';
 import { dress, surfaceOf } from './surfaces.js';
 
@@ -25,10 +26,19 @@ export const uFade = { value: new THREE.Vector4(0, 0, 0, 0) };
 export const uFadeR = { value: new THREE.Vector2(1.15, 2.5) };
 function fadeShader(s, near = [1, 2.6]) {
   s.uniforms.uFade = uFade; s.uniforms.uFadeR = uFadeR;
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeV;')
-    .replace('#include <project_vertex>', '#include <project_vertex>\n  vFadeV = mvPosition.xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFadeV; uniform vec4 uFade; uniform vec2 uFadeR;')
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+      varying vec4 vFadeV;
+      #ifdef USE_INSTANCING
+        attribute float aLod;
+      #endif`)
+    .replace('#include <project_vertex>', `#include <project_vertex>
+      vFadeV = vec4(mvPosition.xyz, 0.0);
+      #ifdef USE_INSTANCING
+        vFadeV.w = aLod;      // nought wherever nobody set it (js/lod.js: one level of detail giving way to the next)
+      #endif`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFadeV; uniform vec4 uFade; uniform vec2 uFadeR;')
     .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if (vFadeV.w != 0.0) { float ln = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (vFadeV.w > 0.0 ? ln >= vFadeV.w : ln < -vFadeV.w) discard; }
       if (uFade.w > 0.0) {
         // through a lens the window is a cone from the eye to the hero: what stands in it is measured where the hero is (uFade.w 2);
         // and whatever is about to touch the eye opens too (from first person, 3, that is all)
@@ -61,7 +71,7 @@ export function chain(mat, key, fn) {
 // The wind, in the instance's own space. The whole plant leans by a * height + b * height^2 with the gust that is
 // passing where it stands (a slow wave that crosses the field, so wheat ripples); mass: how far leaves drift in
 // slow clumps on top of that (metres); vGust: the wave, for the light that runs over a field with it.
-function windPatch(mat, a, b, mass = 0, sheen = 0) {
+export function windPatch(mat, a, b, mass = 0, sheen = 0) {
   return chain(mat, `wind-${a}-${b}-${mass}-${sheen}`, s => {
     s.uniforms.uTime = uTime; s.uniforms.uWind = uWind; s.uniforms.uCalm = uCalm;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uWind, uCalm;')
@@ -103,7 +113,7 @@ export function leafy(o, petal = false) {
   });
 }
 const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, ...o });
-const TREE_BEND = [0.004, 0.0035], PLANT_BEND = [0.02, 0.1];
+export const TREE_BEND = [0.004, 0.0035], PLANT_BEND = [0.02, 0.1];
 export const MATS = {
   env: std({}), env_ds: std({ side: THREE.DoubleSide }),
   leaf: windPatch(leafy({}), ...TREE_BEND, 0.05), plant: windPatch(leafy({}), ...PLANT_BEND, 0.012), petal: windPatch(leafy({}, true), ...PLANT_BEND, 0.01),
@@ -242,6 +252,7 @@ export function scatter(name, items, { cast = true, receive = true, chunk = CHUN
       if (!part.geometry.boundingSphere) part.geometry.computeBoundingSphere();
       const size = part.geometry.boundingSphere.radius; if (size < 2) reach(im, Math.max(48, size * 85));      // a barrel to 80 m, a tuft of grass to 50
       group.add(im);
+      if (!geometry) track(im, name);                                  // seen small it is a simpler shape (js/lod.js)
     }
   };
   // once the atlas is in, build now: the streamer times each call and must not have the work slip into a promise

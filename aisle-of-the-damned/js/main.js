@@ -78,6 +78,7 @@ import { createFarmView } from './farm-view.js';   // what grows in the yard (js
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import * as Simple from './simple.js';                    // a crowd's simpler figures
+import * as Lod from './lod.js';                          // scenery's
 import { initWildView, WILD_KINDS } from './wild-view.js';
 import { NODE_LOOK } from './wild.js';
 import { hasGood, groundGood } from './farm-goods.js';
@@ -2453,6 +2454,8 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   step(ms = 1000) { const n = Math.round(ms / 1000 / DT); for (let i = 0; i < n; i++) G.step(DT); render(DT); return this.state(); },
   freeze(on = true) { frozen = !!on; },
+  // simpler shapes for what is far away (js/lod.js): lod(0) draws everything whole, lod(null) goes back to the graphics level's
+  lod(tol) { if (tol !== undefined) env.lodTol = tol; return { ...Lod.stats, ...Lod.count() }; }, lodTable: () => Lod.table(),
   fxFeel: o => FX.setFeel(o),   // { shake, hitstop } strength multipliers, 0..1.5 (js/vfx.js; the settings window can call this)
   // The framed fight: which points the camera is keeping on screen, and whether each one is.
   camMode(m, yaw, pitch) { RIG.setMode(m); if (yaw != null) RIG.face(yaw, pitch); return RIG.mode; },
