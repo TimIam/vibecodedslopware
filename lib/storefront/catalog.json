@@ -1351,6 +1351,17 @@
     }
    ]
   },
+  "voyager-golden-record": {
+   "title": "Voyager Golden Record Simulator",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/voyager-golden-record/",
+     "label": "/voyager-golden-record/"
+    }
+   ]
+  },
   "voyeur": {
    "title": "Across the Street (tech demo)",
    "listings": [

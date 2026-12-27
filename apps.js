@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "voyager-golden-record": {
+   "prompts": 3,
+   "tokens": 1679951,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-27T09:16:15-07:00",
+     "note": "page and Windows download",
+     "prompts": 3,
+     "tokens": 1679951
+    }
+   ]
+  },
   "a-kerch-too-far": {
    "prompts": 2,
    "tokens": 838859,
