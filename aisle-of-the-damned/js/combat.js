@@ -11,6 +11,7 @@
 // Fighters are plain objects. Players and monsters share the shape; `isMonster` makes CC on
 // them last CC_RULES.pveMultiplier times longer. Pets are fighters with ownerId.
 import { CLASSES, CC_RULES, COMBAT, ARMOR, MAX_LEVEL, versionFor } from './classes.js';
+import * as Threat from './threat.js';
 import { rng as makeRng } from './rng.js';
 import { STATUS_SPEED, flightTime } from './projectiles.js';
 
@@ -306,6 +307,7 @@ function applyHp(w, src, tgt, v, school) {
   // next AI tick validate the attacker and alert the camp, without stealing aggro.
   if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && !tgt.ai) tgt.provokedBy ??= src.id;
   if (v > 0 && tgt.isMonster) tgt.hurtBy = src.id;      // who hit it last (a fish shot from the land swims off: js/fight.js)
+  if (tgt.isMonster) Threat.struck(w, src, tgt, took);
   src.stats.dmgDone += v; tgt.stats.dmgTaken += v;
   // who hurt a monster: town guards (js/townsfolk.js), agents (js/agents-play.js) or players and their side. game.js pays no reward when the
   // guards did a big enough share (GUARD_STEAL).
@@ -330,6 +332,7 @@ export function heal(w, src, tgt, amount, opts = {}) {
   v *= tm.healTaken;
   const real = Math.min(v, tgt.maxHp - tgt.hp);
   if (!tgt.puppet) tgt.hp += real;
+  if (!tgt.isMonster) Threat.healed(w, src, tgt, real);
   src.stats.healDone += real;
   const rt = src.powers?.returns;      // The Lost and Found: a share of the overhealing is kept for later
   if (rt && v > real && !src.puppet) src.ps.stored = Math.min(rt.cap * src.maxHp, (src.ps.stored || 0) + (v - real) * (pvpNow(w, src) ? rt.sharePvp : rt.share));
@@ -534,7 +537,7 @@ function deliver(w, f, ab, tgt) {
       f.lastCombatAt = -999;
     }
   }
-  if (ab.taunt && tgt && tgt.isMonster) { tgt.autoTarget = f.id; if (tgt.puppet) away(w, 'taunt', f, tgt, {}); }
+  if (ab.taunt && tgt && tgt.isMonster) { Threat.taunted(w, tgt, f); if (tgt.puppet) away(w, 'taunt', f, tgt, {}); }
   if (ab.pull && tgt && tgt.alive && !hasCC(w, tgt, 'root') && !modsOf(w, tgt).ccImmune) {
     const d = dist(f, tgt);
     if (tgt.puppet) away(w, 'pull', f, tgt);
@@ -607,6 +610,7 @@ export function lose(w, f) {
     if (!isEnemy(e, f)) continue;
     if (e.autoTarget === f.id) e.autoTarget = null;
     if (e.provokedBy === f.id) e.provokedBy = null;
+    if (e.isMonster) Threat.forget(e, f.id);
     if (e.casting && e.casting.targetId === f.id) cancelCast(w, e, 'vanish');
   }
 }
@@ -861,7 +865,7 @@ export function petSkill(w, owner, id) {
 
 function resolvePetSkill(w, p, k, t) {
   p.cooldowns[k.id] = w.t + k.cooldown;
-  if (k.taunt && t.isMonster) { t.autoTarget = p.id; t.tauntedUntil = w.t + k.taunt; t.tauntedBy = p.id; if (t.puppet) away(w, 'taunt', p, t, { secs: k.taunt }); }
+  if (k.taunt && t.isMonster) { Threat.taunted(w, t, p, k.taunt); if (t.puppet) away(w, 'taunt', p, t, { secs: k.taunt }); }
   if (k.damage) dealDamage(w, p, t, k.damage, { school: 'physical', direct: true, ability: k.id });
   emit(w, 'petSkill', { src: p.id, tgt: t.id, ability: k.id, name: k.name });
 }
@@ -1145,7 +1149,7 @@ export function barrierStep(w, e, nx, ny) {
     const owner = byId(w, b.src);
     if (e.isMonster) {
       if (!b.taunted && owner && owner.alive) {
-        b.taunted = true; e.autoTarget = owner.id; e.tauntedUntil = w.t + b.taunt; e.tauntedBy = owner.id;
+        b.taunted = true; Threat.taunted(w, e, owner, b.taunt);
         emit(w, 'proc', { src: owner.id, tgt: e.id, power: 'guest_list' });
       }
       return { blocked: true, barrier: b };
