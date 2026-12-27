@@ -12,6 +12,7 @@ import * as Shop from './shop.js';
 import { slide, findPath, walker } from './dungeon.js';
 import { createGround } from './hazards.js';
 import { outdoorSurface, pathTo, navCache } from './nav.js';
+import { march } from './formation.js';
 import * as Yard from './yard.js';                      // the yard behind your building and its back door
 import { cliffLine } from './land.js';
 import { bridgeEnds, fishingWater, castSpot } from './water.js';
@@ -2852,10 +2853,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // ---- AI
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !(o.def?.livestock && o.bolt) && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
+    const form = march(Wd, h, dt, { others: G.others });      // your group's places round you (js/formation.js)
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
-      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t, hurry: KeepUp.pace(e, h) }); if (KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
+      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t, hurry: KeepUp.pace(e, h), form }); if (KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }

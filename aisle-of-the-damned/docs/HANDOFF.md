@@ -63,6 +63,7 @@ Test hooks: `window.__ad` (step, teleport, render, fxFeel, ui, env, ...).
 | `js/shop-view.js` | the 3D shop |
 | `js/bag.js` | the bag |
 | `js/nav.js` | pathing |
+| `js/formation.js` | where the computer-run members of your group walk, stand and fight round you |
 | `js/net.js` | Supabase client plus the offline localStorage / BroadcastChannel fallback |
 | `js/online.js` | sync |
 

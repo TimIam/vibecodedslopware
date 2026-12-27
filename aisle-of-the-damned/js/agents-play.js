@@ -14,6 +14,8 @@ import * as W from './world.js';
 import * as A from './agents.js';
 import { chatter, answer, emoteBack, danceBack } from './agent-talk.js';
 import { exposed } from './field-session.js';
+import { march } from './formation.js';
+import { behind } from './keep-up.js';
 
 export const PLAY = {
   spawn: 82, away: 112, max: 14,             // metres at which one becomes a fighter and stops being one; how many at once
@@ -28,7 +30,7 @@ export const PLAY = {
 const H = Math.hypot;
 
 export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear }) {
-  let recs = [], byId = new Map(), world = null, zone = null, key = '', scanAt = 0, slowAt = 0, fresh = true, trail = [];
+  let recs = [], byId = new Map(), world = null, zone = null, key = '', scanAt = 0, slowAt = 0, fresh = true, walkers = new Map();
   let nextAmbush = 0, lookAt = 0, chatAt = { zone: 0, trade: 0, say: 0 }, later = [], last = 0, quietUntil = 0;
   const r = Math.random, pick = l => l[Math.floor(r() * l.length)], between = ([a, b]) => a + r() * (b - a);
   const S = { get on() { return recs.length > 0; }, now: () => Date.now() / 1000 };
@@ -41,7 +43,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
 
   S.start = server => {
     recs = !server?.agents ? [] : A.createCast(server.id).map(a => ({ a, n: null, key: '', place: null, line: null, lag: 0, ent: null, shown: false, on: a.i < A.seats(1), downUntil: 0, leaveAt: 0, rest: 0, foeT: 0 }));
-    byId = new Map(recs.map(q => [q.a.id, q])); world = zone = null; key = ''; fresh = true; later = []; trail = [];
+    byId = new Map(recs.map(q => [q.a.id, q])); world = zone = null; key = ''; fresh = true; later = []; walkers.clear();
     const t = S.now(); scanAt = slowAt = lookAt = 0; nextAmbush = t + PLAY.ambush.first; chatAt = { zone: t + 14, trade: t + 60, say: t + 25 };
     Net.setAgentSource?.(recs.length ? S.list : null);
   };
@@ -98,13 +100,12 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   S.peers = list => {
     if (!recs.length) return list;
     const out = list.filter(o => o.real), z = myZone(); if (!z || z !== zone) return out;
-    let k = 0;
     for (const q of recs) {
       if (!q.on || q.downUntil) continue;
       const mate = inParty(q.a.id);
       if (mate ? G.mode !== 'town' : !q.shown || q.ent || q.place?.zone !== z || !q.pos) continue;
       const o = q.o ||= { id: q.a.id, name: q.a.name, cls: q.a.cls, race: q.a.race, level: q.a.level, look: kitOf(q), tag: null, agent: true, x: 0, z: 0, face: 0 };
-      if (mate) { const p = trail[Math.max(0, trail.length - 4 - 3 * k++)] || [G.hero.x, G.hero.z]; if (H(p[0] - o.x, p[1] - o.z) > 0.05) o.face = Math.atan2(p[0] - o.x, p[1] - o.z); [o.x, o.z] = p; }
+      if (mate) { const b = walkers.get(q); if (!b) continue; o.x = b.x; o.z = b.z; o.face = b.face; }
       else { o.x = q.pos.x; o.z = q.pos.z; o.face = q.pos.face; }
       o.zone = z; out.push(o);
     }
@@ -145,10 +146,10 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     const t = S.now(), z = myZone(), h = G.hero;
     if (t - last > 5 && last) { fresh = true; scanAt = 0; for (const q of recs) if (q.leaveAt) q.n = null; }      // the tab slept: everybody has moved on
     const gone = Math.min(1, Math.max(0, t - last)); last = t;
-    if (world !== G.world || zone !== z) { for (const q of recs) { if (q.ent) { q.ent = null; q.foe = false; } if (zone !== z) { q.line = null; q.shown = false; q.key = ''; } } trail = []; if (zone !== z) fresh = true; world = G.world; zone = z; scanAt = 0; if (W.ZONE[z]) S.lastZone = z; }
+    if (world !== G.world || zone !== z) { for (const q of recs) { if (q.ent) { q.ent = null; q.foe = false; } if (zone !== z) { q.line = null; q.shown = false; q.key = ''; } } walkers.clear(); if (zone !== z) fresh = true; world = G.world; zone = z; scanAt = 0; if (W.ZONE[z]) S.lastZone = z; }
     if (!z) return;
     if (t >= scanAt) { scanAt = t + 1; scan(); }
-    if (G.mode === 'town') { const p = trail.at(-1); if (!p || H(p[0] - h.x, p[1] - h.z) > 0.6) { trail.push([h.x, h.z]); if (trail.length > 40) trail.shift(); } }
+    if (G.mode === 'town') stroll(dt, move, h);
     let n = recs.reduce((k, q) => k + (q.ent ? 1 : 0), 0);
     const slow = t >= slowAt; if (slow) slowAt = t + 0.25;
     for (const q of recs) {
@@ -170,6 +171,13 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     const near = n ? G.world.ents.filter(e => e.kind === 'monster' && e.alive) : [];
     for (const q of recs) if (q.ent?.alive) act(q, dt, move, near, t);
   };
+  // the agents of your group in town are figures, not fighters: they walk in the same formation (js/formation.js)
+  function stroll(dt, move, h) {
+    for (const q of walkers.keys()) if (!q.on || !inParty(q.a.id)) walkers.delete(q);
+    for (const q of recs) if (q.on && !walkers.has(q) && inParty(q.a.id)) { const [x, z] = besideHero(h); walkers.set(q, { id: 1e6 + q.a.i, key: q.a.id, alive: true, x, z, face: h.face, nav: null }); }
+    const l = [...walkers.values()], form = march(G.world, h, dt, { others: G.others, bodies: l }); if (!form) return;
+    for (const [q, b] of walkers) { form.walk(b, dt, move); if (behind(b, h, dt)) { [b.x, b.z] = besideHero(h); b.nav = null; } if (q.o) { q.o.x = b.x; q.o.z = b.z; q.o.face = b.face; } }
+  }
   function act(q, dt, move, near, t) {
     const e = q.ent, h = G.hero, tgt = quarry(q, near), was = q.busy;
     if (q.foe) {      // a fight with you ends when one of you is down, gets away, or lets it be
