@@ -9,8 +9,9 @@ import * as Folk from '../js/townsfolk.js';
 import * as Net from '../js/online.js';
 import * as N from '../js/net.js';
 import { outdoorSurface } from '../js/nav.js';
-import { answer, chatter } from '../js/agent-talk.js';
+import { answer, chatter, danceBack } from '../js/agent-talk.js';
 import { PLAY } from '../js/agents-play.js';
+import { gestureOf } from '../js/commands.js';
 import { createGame } from '../js/game.js';
 
 test('the cast: 128 of them, all different, the same for everybody', () => {
@@ -55,6 +56,18 @@ test('what they say: honest about what they are, and never empty', () => {
   for (let i = 0; i < 40; i++) for (const q of ['are you a bot?', 'r u real', 'are you human', 'is that a bot?']) assert.match(answer(q, a, x), /computer|run by the game|bot/i, q);
   for (const chan of ['zone', 'trade', 'say', 'pull', 'gank', 'hit', 'help']) for (let i = 0; i < 60; i++) { const s = chatter(chan, a, x); assert.ok(s && !/undefined|NaN|\$\{/.test(s), s); }
   assert.equal(answer('the weather is nice', a, x), null); assert.ok(answer('the weather is nice', a, { ...x, must: true }));
+});
+
+test('asked to dance: by temper, and always with a gesture the others can see', () => {
+  const tempers = A.createCast(3).map(A.temperOf), n = k => tempers.filter(x => x === k).length;
+  for (const k of ['lively', 'friendly', 'shy', 'grumpy']) assert.ok(n(k) >= 12, k + ' ' + n(k));
+  assert.deepEqual(A.createCast(3).map(A.temperOf), tempers);
+  const ask = (k, o) => danceBack(k, { r: Math.random, hero: { name: 'Tess' }, ...o });
+  for (let i = 0; i < 20; i++) {
+    for (const k of ['lively', 'friendly']) { assert.ok(ask(k).dances); assert.equal(gestureOf(ask(k).act), 'dance'); }
+    assert.equal(ask('grumpy').dances || ask('grumpy', { again: true }).dances || ask('shy').dances || ask('lively', { busy: true }).dances, false);
+    assert.ok(ask('shy', { again: true }).dances); assert.equal(gestureOf(ask('grumpy').act), 'no'); assert.equal(gestureOf(ask('shy').act), 'shrug');
+  }
 });
 
 test('four kinds of server, and nobody lands on agents unasked', () => {
@@ -134,4 +147,22 @@ test('through towns, doors and other zones nobody is left behind or doubled', as
   const sane = () => { const ids = [...G.others.map(o => o.id), ...G.agents.near().map(o => o.id)]; assert.equal(new Set(ids).size, ids.length); assert.ok(G.others.every(o => Number.isFinite(o.x + o.z))); };
   for (const [mode, o] of [['town', {}], ['field', { zone: 'furrowfield' }], ['field', { zone: 'middling_wood' }], ['town', {}]]) { G.enter(mode, o); run(3); sane(); assert.ok(G.agents.debug().shown >= 4, `${mode} ${o.zone || ''}: ${G.agents.debug().shown} about`); }
   G.enter('shop'); run(2); assert.equal(G.others.length, 0);
+});
+
+test('dance with one and it stands still, faces you and dances, if it is the type', async () => {
+  const g = await game('pve', { level: 5 }), { G, run } = g, said = [], hear = Net.onChat(m => said.push(m));
+  const calm = () => { G.hero.hp = G.hero.maxHp; for (const m of G.world.ents) if (m.kind === 'monster') { m.x = m.home[0] = 900; m.z = m.home[1] = 900; m.autoTarget = null; } for (const q of G.agents.debug().recs) if (q.ent) q.ent.lastCombatAt = -99; };
+  const ask = q => { said.length = 0; G.agents.hear('emote', `dances with ${q.a.name}.`); run(2, calm); return said.find(m => m.id === q.a.id && m.chan === 'emote')?.text; };
+  for (const temper of ['friendly', 'grumpy', 'shy']) {
+    const q = meet(g, q => A.temperOf(q.a) === temper, 4000); calm(); run(1, calm); G.hero.x = q.ent.x + 3; G.hero.z = q.ent.z;
+    if (temper === 'grumpy') { assert.match(ask(q), /^shakes their head at Tess/); assert.match(ask(q), /^shakes/); assert.ok(!(q.danceTill > clock)); continue; }
+    if (temper === 'shy') assert.match(ask(q), /^shrugs/);
+    assert.equal(ask(q), 'dances with Tess.');
+    const [x, z] = [q.ent.x, q.ent.z]; run(4, calm); assert.ok(Math.hypot(q.ent.x - x, q.ent.z - z) < 0.05, 'stands'); assert.ok(Math.abs(q.ent.face - Math.atan2(G.hero.x - x, G.hero.z - z)) < 0.05, 'faces you');
+    run(6, calm); assert.ok(!(q.danceTill > clock), 'and goes on with its day');
+  }
+  // in the streets, where they are figures on a timetable
+  G.enter('town'); run(3); const q = G.agents.debug().recs.find(q => q.on && q.shown && q.place?.zone === 'town' && q.pos && A.temperOf(q.a) === 'lively' && !q.leaveAt); assert.ok(q);
+  G.hero.x = q.pos.x + 2; G.hero.z = q.pos.z; assert.equal(ask(q), 'dances with Tess.'); const p = { ...q.pos }; run(4); assert.ok(Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 0.3, 'stands in the street too');
+  hear?.();
 });

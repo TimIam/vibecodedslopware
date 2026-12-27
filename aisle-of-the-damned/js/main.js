@@ -1088,7 +1088,7 @@ function combatInfo(w,h) {
       if (G.pvp?.hidden) lines.push(`Hidden · ${G.pvp.remaining}s${peer ? ' · ' + peer.name : ''}`);
       lines.push(`[${key}] Backstab · ${!reason ? 'Ready' : reason === 'range' ? 'Move within 3 m' : reason === 'cover' ? 'Move around cover' :
         reason === 'behind' ? 'Move behind the target' : reason === 'bad target' ? 'Select an enemy' :
-        reason === 'resource' ? 'Needs 40 energy' : 'Not ready'}`);
+        reason === 'resource' ? `Needs ${G.abilityList()[0].cost} energy` : 'Not ready'}`);
       if (peer || t?.alive && t.team !== h.team) lines.push('Arrow faces forward · Strike from the rear arc');
     } else if (enemy && h.res.type === 'rage') {
       const cut = G.abilityList()[0];

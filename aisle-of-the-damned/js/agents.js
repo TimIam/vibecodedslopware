@@ -43,6 +43,8 @@ export function createCast(serverId) {
   return Array.from({ length: COUNT }, (_, i) => ({ i, id: `agent:${serverId}:${i}`, name: names[i], cls: jobs[i], race: pickFrom(r, races), level: levels[i],
     pk: r() < 0.3, chatty: 0.35 + r() * 0.65, shift: Math.floor(r() * TURN), lane: (r() * 2 - 1) * RULES.lane }));
 }
+/** What it is like: 'lively', 'friendly', 'shy' or 'grumpy'. Its own for good, whoever asks. */
+export function temperOf(a) { const u = rng(seedOf('temper', a.id))(); return u < 0.3 ? 'lively' : u < 0.65 ? 'friendly' : u < 0.83 ? 'shy' : 'grumpy'; }
 /** How many of the cast are on, with this many people here. */
 export const seats = humans => Math.max(0, COUNT - Math.max(1, humans | 0));
 
