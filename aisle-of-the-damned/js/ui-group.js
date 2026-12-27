@@ -73,7 +73,7 @@ function draw(f, { member: m, ent: e }, w, G, crew) {
   const on = m ? (m.ent ? G.target === m.ent : false) || G.picked?.id === m.id : G.target === e, known = !['offline', 'away', 'waiting', 'dead'].includes(st.key);
   set(f._sel, 'aria-label', [`Target ${name}`, full && `${cls} level ${o.level}`, o.leader && 'group leader', m?.kind === 'agent' && 'agent', st.text, known && `health ${part(o.hp, o.max)}`].filter(Boolean).join(', ')); set(f._sel, 'aria-pressed', String(on));
   set(f._menu, 'hidden', !m); if (m) set(f._menu, 'aria-label', `What you can do with ${name}`);
-  const c = `frame st-${st.key}${m ? ' member k-' + m.kind : ''}${on ? ' on' : ''}${m?.kind === 'player' ? ' friend' : ''}${known && o.hp < o.max * 0.3 ? ' low' : ''}${['offline', 'away', 'waiting', 'zone'].includes(st.key) ? ' away' : ''}`;
+  const c = `frame st-${st.key}${m ? ' member k-' + m.kind : ''}${on ? ' on' : ''}${m?.kind === 'player' ? ' friend' : ''}${known && o.hp < o.max * 0.3 ? ' low' : ''}${['offline', 'away', 'waiting'].includes(st.key) ? ' away' : ''}`;
   if (f.className !== c) f.className = c;
   set(f._hp, 'width', st.key === 'dead' ? '0%' : part(o.hp, o.max)); set(f._say, 'text', st.text);
   const type = G.classes[o.cls]?.resource, res = m && known && type && m.resMax > 0; set(f._res, 'hidden', !res);

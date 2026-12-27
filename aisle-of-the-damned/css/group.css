@@ -19,7 +19,7 @@
 
 #party .frame.friend .mini { box-shadow: 0 0 0 2px #7fd0ff; }
 #party .frame.on { outline: 2px solid var(--gold); }
-#party .frame.away { opacity: .72; } #party .frame:is(.st-offline, .st-away, .st-waiting) .bar.hp i { background: linear-gradient(#8f9a94, #5d6863 45%, #3b4440); }
+#party .frame:is(.away, .st-zone) { opacity: .72; } #party .frame:is(.st-offline, .st-away, .st-waiting) .bar.hp i { background: linear-gradient(#8f9a94, #5d6863 45%, #3b4440); }
 #party .frame.st-offline .mini { filter: grayscale(1); }
 #party .frame.st-dead .mini { filter: grayscale(1) brightness(.6); } #party .frame.st-dead .fname span:first-child { color: #ff9a86; } #party .frame.st-dead .bar.hp span { color: #ffb3a2; }
 #party .frame.st-far .bar.hp i { filter: saturate(.45) brightness(.85); }
