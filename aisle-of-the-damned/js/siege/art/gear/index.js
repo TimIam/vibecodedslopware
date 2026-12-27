@@ -16,3 +16,13 @@ import axe from './sg_bigger_axe.js';
 import shelf from './sg_top_shelf.js';
 
 export const SIEGE_GEAR = Object.fromEntries([tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
+
+// A dropped piece is known by its name and base (js/siege/loot.js NAMED), so nothing is stored on it: old saves and the server's
+// items show the look too. it.legendary is only for the story's legendaries, which bring powers; a siege piece never has it.
+const byName = new Map(Object.values(SIEGE_GEAR).map(p => [p.name, p]));
+export function siegeArt(it) {
+  const p = it?.name && byName.get(it.name);
+  return p && it.base === p.base && (it.rarity === 'epic' || it.rarity === 'legendary') ? p.id : null;
+}
+/** The id of the look of its own that an item shows, or null. art: a look that came without a name (another player's, a body's). */
+export const lookId = it => it?.legendary || it?.art || siegeArt(it);

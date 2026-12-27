@@ -9,6 +9,7 @@ import { MATERIALS } from './items.js';
 import * as Art from './ui-icons-art.js';   // the painted pictures (second art pass)
 import { foodArt, foodPicture, FARM_PICTURES, FARM_TILE } from './ui-icons-food.js';   // fish, dishes, the pantry and the Fishing and Cooking badges
 import { legendaryDefs, legendaryIcon } from './ui-legendary.js';
+import { lookId } from './siege/art/gear/index.js';
 export { legendaryIcon };
 
 // ---------------------------------------------------------------- shared paint
@@ -425,7 +426,7 @@ const GOOD = {
 const KIND_GOOD = { chilled: ['frost', g.bottle('teal')], produce: ['crate', g.apple], dry: ['sand', g.box('red')] };
 export function itemIcon(it, meta = {}) {
   if (!it) return '';
-  const art = (it.legendary && legendaryIcon(it.legendary)) || (it.rarity === 'legendary' && (legendaryIcon(it.id) || legendaryIcon(it.name)));
+  const art = (lookId(it) && legendaryIcon(lookId(it))) || (it.rarity === 'legendary' && (legendaryIcon(it.id) || legendaryIcon(it.name)));
   if (art) return art;
   if (it.type === 'gear') {
     const pic = Art.gear(it, meta); if (pic) return pic;

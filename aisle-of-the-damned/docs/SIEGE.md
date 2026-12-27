@@ -135,6 +135,15 @@ ground, metres, no textures from disk, no lights that cast shadows, few draw cal
 - Lords and roaming bosses use ordinary monster skills, no mechanics of their own yet. No friendly guards stand in a keep you hold.
 - Lanyards stack to ten like any material, so a dear piece takes many bag slots.
 
+## Gear with its own look
+
+`js/siege/art/gear/`: one file a piece (model and icon), built through `kit.js`, listed in `index.js`. A drop is recognised by its
+name and base from `NAMED` in `loot.js` (`siegeArt`, `lookId`), epic or legendary: nothing is stored on the item. Never give it
+`legendary`, which is the story legendaries' key and brings their powers. A new piece needs only its file and its line in `index.js`.
+Online the look travels in the position message's `v` as `<id>:<weapon slot 0-3>`; clients that do not know it draw the plain weapon.
+A body online shows only legendary pieces, because the server's `corpse_look` writes down no name for an epic.
+See them at `tools/siege-gear.html`; `node --test tools/siege-gear.test.mjs` checks the rest.
+
 ## Placeholder art to replace
 
 All in `js/siege/art/`, made of plain shapes in code, no textures. Keep each builder's name, options and result, and nothing else has to change.

@@ -9,6 +9,7 @@ import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
 import { LEGENDARIES } from './story.js';
+import { SIEGE_GEAR, lookId } from './siege/art/gear/index.js';
 import { hashStr } from './rng.js';
 import { MATERIALS } from './items.js';
 import * as Prop from './property.js';
@@ -816,6 +817,8 @@ export function decodeLook(s, tiers, visuals) {
   if (encodeLook(look) !== s) return null;
   // Cosmetic extension only. Keep the fixed-width outfit readable by older clients.
   if (typeof visuals === 'string' && visuals.length <= 160) for (const id of visuals.split(',')) {
+    const [art, at] = id.split(':'), held = look[LOOK_WEAPON[at]];      // siege gear: 'sg_gap_dagger:1', the look and the hand it is in
+    if (held && Object.hasOwn(SIEGE_GEAR, art)) { if (SIEGE_GEAR[art].base === held.base && /^(epic|legendary)$/.test(held.rarity)) held.art = art; continue; }
     if (!Object.hasOwn(LEGENDARIES, id)) continue;
     const { slot, base } = LEGENDARIES[id];
     if (slot === 'bag') look.legendBag = true;
@@ -828,6 +831,7 @@ export function encodeLegends(equip) {
   if (!equip) return '';
   const ids = [];
   for (const slot of LEGEND_SLOTS) if (equip[slot]?.legendary) ids.push(equip[slot].legendary);
+  LOOK_WEAPON.forEach((slot, i) => { const art = !equip[slot]?.legendary && lookId(equip[slot]); if (art) ids.push(art + ':' + i); });
   if (equip.legendBag) ids.push('leg_bag_holding_on');
   return ids.join(',');
 }

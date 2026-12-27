@@ -33,7 +33,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
-import { SIEGE_GEAR } from './siege/art/gear/index.js';
+import { SIEGE_GEAR, lookId } from './siege/art/gear/index.js';
 import { isOut } from './cull.js';
 import { chopFrame, createChopAct } from './chop-act.js';
 import { buildAxe } from './tree-models.js';
@@ -985,11 +985,17 @@ class Char {
       if (!cfg) { show(part, !equip); continue; }
       const it = equip ? equip[slot] : null, type = it ? it.base : null;
       const hidden = equip && (!it || (slot === 'off_hand' && TWO_HANDED.has(main)));
-      if (!hidden && it?.legendary && cfg.hand) {
-        const hold = LEGEND_HOLD[it.legendary] || SIEGE_GEAR[it.legendary]?.hold || {};
-        if (this.wearLegend(it.legendary, slot, 'hand_' + cfg.hand, [0,0,-.05], hold)) {
+      const own = hidden ? null : lookId(it);
+      if (own && !cfg.hand && SIEGE_GEAR[own]) {      // on the hip or the back, where the plain weapon would hang
+        const at = { ...MOUNT[cfg.mount], ...MOUNT[cfg.mount].by?.[type] };
+        if (this.wearLegend(own, slot, at.bone, at.pos)) { _e.set(at.rot[0] * D2R, at.rot[1] * D2R, at.rot[2] * D2R, 'XYZ'); this.kitOn[slot].node.quaternion.setFromEuler(_e).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), Math.PI / 2)); show(part, false); continue; }
+      }
+      if (own && cfg.hand) {
+        const siege = SIEGE_GEAR[own], hold = LEGEND_HOLD[own] || siege?.hold || {};
+        if (this.wearLegend(own, slot, 'hand_' + cfg.hand, [0,0,-.05], hold)) {
           show(part, false);
           if (hold.grip) st[cfg.hand] = hold.grip;
+          else if (siege && type !== cfg.sig && KIT_HOLD[type]) st[cfg.hand] = KIT_HOLD[type];      // a class whose usual weapon this is not
           if (hold.attack) st.attack = hold.attack;
           continue;
         }
@@ -1093,7 +1099,7 @@ class Char {
       const look = f && f.look !== undefined ? f.look : g.userData.look || null;
       let sig = 'kit';
       const bag = !!(g.userData.legendBag || look?.legendBag);
-      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + (it.legendary || '') + ';' : ';'; } }
+      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + (lookId(it) || '') + ';' : ';'; } }
       sig += (look?.trinket?.legendary || '') + (bag ? '+bag' : '');
       if (sig !== this.lookSig) { this.lookSig = sig; this.dress(look, bag); }
       if (this.glowSlots.length) { const p = 0.75 + 0.25 * Math.sin(t * 3.2); for (const [v, a] of this.glowSlots) v.z = a * p; }
