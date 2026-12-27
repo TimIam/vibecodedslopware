@@ -67,6 +67,7 @@ import girdle from './sg_swine_girdle.js';
 import knitted from './sg_granny_gloves.js';
 import match from './sg_poor_match.js';
 import dark from './sg_dark_gloves.js';
+import sock from './sg_sock_ring.js';
 import norefund from './sg_no_refund.js';
 import hardhat from './sg_hard_hat.js';
 import thirty from './sg_thirty_days.js';
@@ -75,9 +76,10 @@ import forecast from './sg_director_forecast.js';
 import aob from './sg_other_business.js';
 import quorum from './sg_quorum_hauberk.js';
 import lanyard from './sg_founder_lanyard.js';
+import till from './sg_till_ring.js';
 import card from './sg_loyalty_card.js';
 
-export const SIEGE_GEAR = Object.fromEntries([card, lanyard, quorum, aob, forecast, vp, thirty, hardhat, norefund, dark, match, knitted, girdle, slippers, robe, coif, cap, slip, mantle, greaves, honeydew, allot, knob, plate900, pads, signet, hauberk, pearls, treads, yeti, veil, apron, mitts, coin, ledger, open, queue, lease, pole, opener, never, hammer, vote, margin, reduced, mustgo, proof, tune, loss, femur, credit, eclipse, pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
+export const SIEGE_GEAR = Object.fromEntries([card, till, lanyard, quorum, aob, forecast, vp, thirty, hardhat, norefund, sock, dark, match, knitted, girdle, slippers, robe, coif, cap, slip, mantle, greaves, honeydew, allot, knob, plate900, pads, signet, hauberk, pearls, treads, yeti, veil, apron, mitts, coin, ledger, open, queue, lease, pole, opener, never, hammer, vote, margin, reduced, mustgo, proof, tune, loss, femur, credit, eclipse, pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
 
 // A dropped piece is known by its name and base (js/siege/loot.js NAMED), so nothing is stored on it: old saves and the server's
 // items show the look too. it.legendary is only for the story's legendaries, which bring powers; a siege piece never has it.

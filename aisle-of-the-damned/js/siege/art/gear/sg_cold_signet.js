@@ -32,7 +32,7 @@ function bench(k) {
 function pose(k, seat, pivot, lean = 38, turn = -16) {
   const node = pivot.parent; if (!node) return; const T = k.THREE, hand = node.parent?.parent, worn = /^hand_/.test(hand?.name || ''); if (node.userData.worn === worn) return; node.userData.worn = worn;
   if (!worn) { node.quaternion.setFromEuler(new T.Euler(lean * D, turn * D, 0)).multiply(new T.Quaternion().setFromRotationMatrix(seat).invert()); return; }
-  const glove = hand.children.some(h => h.children.some(n => GLOVES.test(n.name))); node.quaternion.identity(); node.position.set(0, 1, 0).transformDirection(seat).multiplyScalar(glove ? .015 : 0);
+  const glove = hand.children.some(h => h.children.some(n => GLOVES.test(n.name))); node.quaternion.identity(); node.position.set(0, 1, 0).transformDirection(seat).multiplyScalar(!glove ? 0 : hand.children.some(h => h.children.some(n => /^sg_dark_gloves/.test(n.name))) ? .028 : .015);
 }
 
 function build(k) {

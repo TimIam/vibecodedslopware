@@ -59,3 +59,10 @@ test('a full set of looks fits in one message', () => {
   for (const p of all) { const slot = slotOf(p), it = { name: p.name, base: p.base, rarity: 'epic', level: 25 }; gear[slot] = it; }
   assert.ok(v().length <= 400); const d = decodeLook(encodeLook(gear), undefined, v()); for (const slot in gear) assert.ok(d[slot].art, slot);
 });
+
+test('every piece a boss can drop by name has a look, a line and an icon of its own', () => {
+  const names = [...new Set(Object.values(NAMED).flat().map(([, name]) => name))], have = new Map(all.map(p => [p.name, p]));
+  assert.equal(names.length, 79); assert.deepEqual(names.filter(n => !have.has(n)), []); assert.equal(all.length, 79);
+  for (const p of all) assert.ok(p.note && p.note.length < 90 && p.sky, p.id);
+  assert.equal(new Set(all.map(p => p.note)).size, 79);
+});
