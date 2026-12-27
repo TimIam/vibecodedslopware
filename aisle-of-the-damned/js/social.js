@@ -188,6 +188,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     closeGroup(); groupId = id;
     try {
       groupCh = Net.openGroupChannel(id);
+      groupCh?.on('order', m => G.orders?.hear(m));      // marks and orders (js/orders.js)
       groupCh?.on('vit', m => {
         if (!S.inGroup(m?.c) || ![m.hp, m.max, m.l].every(Number.isFinite) || m.max <= 0) return;
         vitals.set(m.c, { hp: Math.max(0, Math.min(m.hp, m.max)), max: m.max, level: Math.max(1, Math.min(25, m.l | 0)), zone: String(m.a || '').slice(0, 40), x: +m.x || 0, z: +m.z || 0, t: now() });

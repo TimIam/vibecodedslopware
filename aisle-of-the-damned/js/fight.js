@@ -611,7 +611,8 @@ export function arcAttack(w, src, arc, range, damage, ability) {
 }
 
 // Party members and the duel bot: pick a target, move into range, heal / defend / attack with class skills.
-export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {}) {
+// skip(ab, target): a skill to leave alone right now (js/orders.js: it is kept for a mark, or would wake what must sleep).
+export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, skip = null } = {}) {
   if (a.alive && fleeStep(w, a, dt, move)) { a.autoTarget = null; return; }
   if (!a.alive || C.isHardCC(w, a) || a.casting) return;
   const tgt = target && target.alive && target.team !== a.team ? target : null;
@@ -622,7 +623,7 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3 } = {
     const hurt = allies.sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
     for (const base of a.abilities) {
       const ab = C.findAbility(a, base.id);         // the version it has right now, hidden or in the open
-      if (ab.stealth || ab.leapBack || ab.resurrect || ab.target === 'deadAlly' || ab.requires === 'outOfCombat') continue;
+      if (ab.stealth || ab.leapBack || ab.resurrect || ab.target === 'deadAlly' || ab.requires === 'outOfCombat' || skip?.(ab, tgt)) continue;
       let tid = null;
       if (ab.rope) { if (!tgt || dist(tgt, a) > 12) continue; }                    // Guest List: with something coming at us
       else if (ab.resetCooldown) {                                                    // Override: whoever waits longest on a skill

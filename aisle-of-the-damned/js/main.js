@@ -53,6 +53,8 @@ import * as Chars from './chars.js';        // the fight's events pose the chara
 import * as Cave from './cave.js';
 import { wayOut, wayOff, touches } from './cam-solid.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
+import * as UIOrders from './ui-orders.js';      // the order wheel and the marks (js/orders.js)
+import { createOrdersView } from './orders-view.js';
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
 import { Body, flightAt, landing as kneesFor, topOf as crest, FAR as PUT, DOWN_AT } from './leap-view.js';      // over the edge of a cliff: how high everybody is drawn
@@ -692,14 +694,14 @@ function syncLabels() {
     if (Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 34) continue;
     if (e.kind === 'agent') {      // named like any other player; its health shows once it matters
       const foe = e.team !== G.hero.team, o = objs.get('e' + e.id), top = topOf(o, 2.3) + hang(o, e.x, e.z), words = UI.Chat.sayingOf(e.agentId);
-      label('n' + e.id, `<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${G.picked?.id === e.agentId ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(e.name)}</span>${foe || e.hp < e.maxHp ? `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>` : ''}`, e.x, top, e.z, foe ? '' : 'ally')._e = e;
+      label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${G.picked?.id === e.agentId ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(e.name)}</span>${foe || e.hp < e.maxHp ? `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>` : ''}`, e.x, top, e.z, foe ? '' : 'ally')._e = e;
       if (words) label('os' + e.agentId, esc(words), e.x, top + 0.9, e.z, 'bubble');
       continue;
     }
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
-    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
+    label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
@@ -980,7 +982,7 @@ function renderHud(force) {
   $('#targetframe').classList.toggle('hidden', !t);
   if (!t) { PORT.attach($('#targetframe .pic'), null); UI.Auras.sync($('#target-auras'), w, null); }
   if (t) {
-    $('#targetframe .fname').innerHTML = `<span>${esc(t.name)}</span><span>${t.kind === 'agent' ? 'agent' : t.kind === 'bot' ? 'PvP ' : ''}${t.rare ? 'rare' : t.champion ? 'champion' : t.boss ? 'boss' : esc(W.FAMILIES[t.def?.family]?.name || '')}</span>`;
+    $('#targetframe .fname').innerHTML = `<span>${UIOrders.badge(G, t)}${esc(t.name)}</span><span>${t.kind === 'agent' ? 'agent' : t.kind === 'bot' ? 'PvP ' : ''}${t.rare ? 'rare' : t.champion ? 'champion' : t.boss ? 'boss' : esc(W.FAMILIES[t.def?.family]?.name || '')}</span>`;
     hudPortrait('#targetframe', t.id, () => UI.mobIcon(t), t.level || 1);
     PORT.attach($('#targetframe .pic'), t, { every: 0.12, side: -1 }); UI.Auras.sync($('#target-auras'), w, t);
     const tf = $('#targetframe'); tf.classList.toggle('boss', !!(t.boss || t.grubb)); tf.classList.toggle('elite', !!t.champion && !t.boss); tf.classList.toggle('rare', !!t.rare); tf.classList.toggle('hostile', t.team !== h.team);
@@ -1193,6 +1195,7 @@ function drawCompass() {
   const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
+  UIOrders.minimap(cx, G, dirOf, scale, R);
   const flag = G.survey?.waypoint;
   if (flag) {
     if (Math.hypot(flag.x-G.hero.x,flag.z-G.hero.z)>26) arrow(flag.x,flag.z,'#6ceaf3','flag');
@@ -2170,7 +2173,15 @@ function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd =
 function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cellsOf(f).some(([x, z]) => x === Math.floor(cx) && z === Math.floor(cz))); }
 
 // js/cam-input.js: Alt, the middle button and a right drag turn the camera; a right click it did not need comes back to press()
-const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, tap: ev => press(ev),
+const covered = () => UI.Menu.sysOpen() || UI.Intro.active() || UI.Loading.visible() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden'));
+/** What an order from this point is about: the enemy and the friend under it, and the ground. */
+function orderAt(cx, cy) {
+  const p = groundAt(cx, cy) || (inPlace() ? { x: G.hero.x + RIG.heading[0] * 10, z: G.hero.z + RIG.heading[1] * 10 } : null), a = pickEntity(cx, cy, true), mates = G.others.filter(o => visiblePeer(o) && SOC.inGroup(o.id)), o = a?.kind === 'ally' ? null : inPlace() ? pickPeer(mates, cx, cy) : pickNear(mates, cx, cy, 24, [0.3, 0.9, 1.5]);
+  return { foe: pickEntity(cx, cy), friend: a?.kind === 'ally' && a.partyId != null ? { id: a.partyId, name: a.name } : o ? { id: o.id, name: o.name } : null, x: p?.x, z: p?.z };
+}
+const WHEEL = UIOrders.init({ G, canvas, look: orderAt, scale: () => UI.Prefs.ui.scale || 1, sound: (id, o) => AUD.play(id, o), can: () => !!G.hero?.alive && G.mode !== 'title' && !G.char?.ghost && !G.pvp?.active && !G.rideState?.() && !covered() });
+const ORDERSV = createOrdersView({ G, root: () => zone });
+const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, wheel: WHEEL, tap: ev => press(ev),
   busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
 canvas.addEventListener('mousedown', ev => { if (!G.hero || G.mode === 'title') return; const [x, y] = LOOK.at(ev); if (!LOOK.down(ev)) press({ clientX: x, clientY: y, button: ev.button }); });
 async function press(ev) {
@@ -2303,6 +2314,7 @@ addEventListener('keydown', ev => {
   }
   if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
   if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } const at = G.abilityList().findIndex(a => a.key === act); G.cast(at >= 0 ? at : +act.slice(5) - 1); }
+  else if (act === 'orders') { ev.preventDefault(); if (!ev.repeat) WHEEL.key(ev, ...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 })); }
   else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
@@ -2392,6 +2404,7 @@ function render(dt, live = false) {
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   CROSSV.frame(dt);
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick();   // the stable, the horse, the recall button, the trolley; the debug menu's place list
+  ORDERSV.frame(Math.atan2(-RIG.onScreen(0, 1)[0], RIG.onScreen(1, 0)[0]));
   syncLabels(); FISHUI.frame(); crosshair(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
@@ -2420,14 +2433,15 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   G, ready: true, env,
   ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
-  models: modelStatus, net: Net, wild: WILDV,
+  models: modelStatus, net: Net, wild: WILDV, wheel: WHEEL, ordersView: ORDERSV,
   crowd: n => { if (n !== undefined) crowdFull = n; return { ...Simple.stats }; },      // how many are drawn whole (null: as the graphics settings say, Infinity: everybody)
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve', agents: !!o.agents }); return this.state(); },
   // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)
   group(me, name, others) {
-    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(f => f(data));
-    const ch = { on: (ev, f) => fs.push(f), send: (ev, p) => bc.postMessage({ ...p, c: me }) };
+    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(([ev, f]) => ev === data.ev && f(data.p));
+    const ch = { on: (ev, f) => fs.push([ev, f]), send: (ev, p) => bc.postMessage({ ev, p: { ...p, c: me } }) };
+    G.orders.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); ch.on('order', m => G.orders.hear(m));
     G.share.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); return true;
   },
   state() {
