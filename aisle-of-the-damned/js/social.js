@@ -32,16 +32,26 @@ export function mergeParty(party, group, myId, vitals = new Map()) {
   return { party: [self, ...real, ...bots].filter(Boolean).slice(0, GROUP), left: bots.slice(Math.max(0, GROUP - 1 - real.length)) };
 }
 // What to tell the player about the difference between two answers of my_social. was null: they just arrived.
-export function news(was, now, myId) {
+// gone: who was said to be going, and who sends them: member id -> { by: id } (by themselves: they leave; see 'bye' below).
+// The server only says that the group changed, so without a word it is "left".
+export function news(was, now, myId, gone = new Map()) {
   const out = [], say = (msg, kind = 'party') => out.push([msg, kind]);
   const others = g => (g?.members || []).filter(m => m.id !== myId), ids = l => new Set(l.map(x => x.id));
   const a = others(was?.group), b = others(now.group), A = ids(a), B = ids(b);
   if (!was) { if (b.length) say(`You are in a group with ${list(b.map(m => m.name))}.`); }
-  else if (a.length && !b.length) say('Your group has broken up.');
+  else if (a.length && !b.length) {
+    const nameOf = id => was.group.members.find(m => m.id === id)?.name || 'The leader', me = gone.get(myId), other = a.length === 1 && gone.get(a[0].id);
+    if (me) say(me.by === myId ? 'You left the group.' : `${nameOf(me.by)} removed you from the group.`, me.by === myId ? 'party' : 'removed');
+    else if (other) say(other.by === myId ? `You removed ${a[0].name} from your group.` : `${a[0].name} left your group.`);
+    else say(a.length > 1 ? 'You are no longer in the group.' : 'Your group has broken up.');
+  } else if (a.length && was.group.id !== now.group.id) say(`You joined a group with ${list(b.map(m => m.name))}.`);
   else {
     if (!a.length && b.length > 1) say(`You joined a group with ${list(b.map(m => m.name))}.`);
     else for (const m of b) if (!A.has(m.id)) say(`${m.name} joined your group.`);
-    for (const m of a) if (!B.has(m.id)) say(`${m.name} left your group.`);
+    for (const m of a) if (!B.has(m.id)) {
+      const g = gone.get(m.id), by = g && g.by !== m.id && (g.by === myId ? 'You' : was.group.members.find(p => p.id === g.by)?.name);
+      say(by ? `${by} removed ${m.name} from your group.` : `${m.name} left your group.`);
+    }
     if (a.length && was.group.leader_id !== now.group.leader_id) say(now.group.leader_id === myId ? 'You lead the group now.' : `${b.find(m => m.id === now.group.leader_id)?.name || 'Somebody else'} leads the group now.`);
   }
   const s = was?.syndicate, t = now.syndicate;
@@ -60,11 +70,11 @@ export function news(was, now, myId) {
 
 export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(), every = (f, ms) => setInterval(f, ms) } = {}) {
   let d = EMPTY(), loaded = false, mine = null, groupCh = null, groupId = null, timers = [], busy = null, again = false, lastPoll = 0, who = null, queued = 0;
-  const vitals = new Map(), here = new Map(), subs = new Set();
+  const vitals = new Map(), here = new Map(), subs = new Set(), gone = new Map();
   const say = (m, k = 'sys') => G.say(m, k), changed = () => { S.rev++; for (const f of subs) f(); };
   const me = () => Net.selfId();
   const S = {
-    rev: 0, get channel() { return groupCh; }, get data() { return d; }, get live() { return !!Net.canSocial?.(); }, get loaded() { return loaded; },
+    rev: 0, removed: null, get channel() { return groupCh; }, get data() { return d; }, get live() { return !!Net.canSocial?.(); }, get loaded() { return loaded; },
     get group() { return d.group; }, get syndicate() { return d.syndicate; }, me,
     onChange(f) { subs.add(f); return () => subs.delete(f); },
     // ---------------------------------------------------------------- the copy
@@ -90,7 +100,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
       if (!S.live || who !== me()) return;
       if (now() - lastPoll > POLL * 1000) S.refresh();
       const h = G.hero;
-      if (groupCh && h) groupCh.send('vit', { hp: Math.max(0, Math.round(h.hp)), max: Math.round(h.maxHp), l: G.char.level, a: zone(), x: Math.round(h.x), z: Math.round(h.z) });
+      if (groupCh && h) groupCh.send('vit', { hp: Math.max(0, Math.round(h.hp)), max: Math.round(h.maxHp), l: G.char.level, a: zone(), x: Math.round(h.x), z: Math.round(h.z), ...(h.res ? { r: Math.round(h.res.cur), rm: Math.round(h.res.max) } : {}), ...(h.alive === false || h.ghost || G.char.ghost ? { d: 1 } : {}) });
       // invites run out by themselves
       const n = d.invites.length + d.offers.length;
       d.invites = d.invites.filter(i => i.until > now()); d.offers = d.offers.filter(i => i.until > now());
@@ -112,10 +122,11 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     isFriend: id => d.friends.some(f => f.id === id), ignores: id => d.ignored.some(f => f.id === id) || !!G.agents?.muted(id),
     // a line that came to you alone and not over the network: an agent's (js/agents-play.js)
     heard: m => onChat(m),
-    // a member for the party frames: { id, name, cls, level, hp, max, away, zone, near }
+    // a member for the party frames
     frame(m) {
       const v = vitals.get(m.id), old = !v || now() - v.t > FRESH * 1000;
-      return { id: m.id, name: m.name, cls: m.class, level: v?.level || m.level, hp: old ? 1 : v.hp, max: old ? 1 : v.max, away: old, online: S.online(m), zone: v?.zone || m.zone, x: old ? null : v.x, z: old ? null : v.z, leader: d.group?.leader_id === m.id };
+      return { id: m.id, name: m.name, cls: m.class, level: v?.level || m.level, hp: old ? 1 : v.hp, max: old ? 1 : v.max, away: old, online: S.online(m), zone: v?.zone || m.zone, x: old ? null : v.x, z: old ? null : v.z, leader: d.group?.leader_id === m.id,
+        dead: !old && (v.dead || v.hp <= 0), res: old ? null : v.res, resMax: old ? null : v.resMax };
     },
     // ---------------------------------------------------------------- doing things. Each says why when it cannot.
     async invite(p) {
@@ -131,8 +142,8 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
       const r = inv.group_id ? await act(yes ? 'acceptInvite' : 'declineInvite', inv.group_id) : await act('syndicateAnswer', inv.syndicate_id, !!yes);
       await S.refresh(); return !!r;
     },
-    async leave() { const r = await act('leaveGroup'); await S.refresh(); return !!r; },
-    async kick(p) { const r = await act('leaveGroup', p.id); await S.refresh(); return !!r; },
+    async leave() { const undo = bye(me()), r = await act('leaveGroup'); if (!r) undo(); await S.refresh(); return !!r || !S.group; },
+    async kick(p) { if (!p?.id || p.id === me()) return false; const undo = bye(p.id), r = await act('leaveGroup', p.id); if (!r) undo(); await S.refresh(); return !!r; },      // (no id would mean yourself)
     async lead(p) { const r = await act('passLead', p.id); await S.refresh(); return !!r; },
     async contact(name, kind) {
       const a = S.find(name); if (a?.agent) {      // agents are not in the server's books: ignoring one is for this visit, and friends they cannot be
@@ -156,6 +167,9 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     async quit(p = null) { const r = await withGold('syndicateLeave', p?.id ?? null); if (r?.paid) say(`${r.paid}g from the treasury came to you.`, 'gold'); return !!r; },
   };
   const zone = () => (G.mode === 'field' ? G.zoneId : G.mode);
+  // Who goes, said to the group just before the server is asked: only so that everybody reads "Ann removed Bob" and not
+  // "Bob left". It changes nothing by itself, and counts only when the server's next answer is without them.
+  function bye(id) { const was = gone.get(id); gone.set(id, { by: me(), t: now() }); groupCh?.send('bye', { id }); return () => { if (was) gone.set(id, was); else gone.delete(id); }; }
   async function act(fn, ...args) {
     if (!S.live) { say('You are playing offline. That needs the live server.', 'warn'); return null; }
     const r = await Net.social(fn, ...args);
@@ -175,7 +189,9 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     d = { ...EMPTY(), ...next, invites: (next.invites || []).map(until), offers: (next.offers || []).map(until) };
     if (d.group && d.group.members.length < 2) d.group = null;      // only an invite nobody has taken yet
     loaded = true;
-    for (const [m, k] of news(was, d, me())) say(m, k);
+    for (const [id, g] of gone) if (now() - g.t > 15000) gone.delete(id);
+    for (const [m, k] of news(was, d, me(), gone)) { if (k === 'removed') S.removed = { text: m, at: now() }; say(m, k === 'removed' ? 'warn' : k); }
+    { const still = new Set((d.group?.members || []).map(m => m.id)); for (const id of gone.keys()) if (!still.has(id)) gone.delete(id); }
     const keep = new Set(S.members().map(m => m.id)); for (const id of vitals.keys()) if (!keep.has(id)) vitals.delete(id);
     const r = mergeParty(G.party, d.group, me(), vitals);
     G.party = r.party;
@@ -190,9 +206,11 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
       groupCh = Net.openGroupChannel(id);
       groupCh?.on('vit', m => {
         if (!S.inGroup(m?.c) || ![m.hp, m.max, m.l].every(Number.isFinite) || m.max <= 0) return;
-        vitals.set(m.c, { hp: Math.max(0, Math.min(m.hp, m.max)), max: m.max, level: Math.max(1, Math.min(25, m.l | 0)), zone: String(m.a || '').slice(0, 40), x: +m.x || 0, z: +m.z || 0, t: now() });
+        vitals.set(m.c, { hp: Math.max(0, Math.min(m.hp, m.max)), max: m.max, level: Math.max(1, Math.min(25, m.l | 0)), zone: String(m.a || '').slice(0, 40), x: +m.x || 0, z: +m.z || 0, t: now(), dead: !!m.d,
+          ...(Number.isFinite(m.r) && m.rm > 0 ? { res: Math.max(0, Math.min(m.r, m.rm)), resMax: m.rm } : { res: null, resMax: null }) });
         const p = G.party.find(p => p.id === m.c); if (p) p.level = vitals.get(m.c).level;
       });
+      groupCh?.on('bye', m => { if (S.inGroup(m?.c) && (m.id === m.c || m.c === d.group.leader_id || !S.online(d.group.members.find(p => p.id === d.group.leader_id) || {}))) gone.set(m.id, { by: m.c, t: now() }); });
     } catch (e) { console.warn('[aotd] group channel:', e?.message || e); }
   }
   // the private topic

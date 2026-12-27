@@ -1,0 +1,40 @@
+/* Aisle of the Damned: your group under your own frame (js/ui-group.js): the header, and what a member's frame says. After social.css. */
+.ghead { display: flex; align-items: center; gap: 5px; width: 232px; margin: 1px 0 5px; padding: 3px 4px 4px 10px; border-radius: 9px; background: linear-gradient(#123a2eee, #0c281fee); box-shadow: inset 0 0 0 1px #071d17, 0 0 0 1px #04110d, 0 3px 8px #0007; pointer-events: auto; }
+.ghead[hidden] { display: none; }
+.ghead b { font: 700 13px/1 var(--f-cond); letter-spacing: 1.4px; text-transform: uppercase; color: #ffe9b4; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.gcount { flex: 1; font: 700 13px/1 var(--f-cond); letter-spacing: .6px; color: #fff; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+#hud .ghead button { min-height: 24px; padding: 4px 9px 5px; font: 700 12.5px/1 var(--f-cond); letter-spacing: .5px; white-space: nowrap; touch-action: manipulation; }
+
+#party .frame.member { grid-template-columns: 26px minmax(0, 1fr) 20px; }
+#party .frame .fsel { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; filter: none; transform: none; cursor: var(--cur-act); }
+#party .frame > :is(.mini, .fname, .bar) { pointer-events: none; }
+#party .frame .mini { grid-row: 1 / span 3; } #party .frame .mini > span { position: absolute; inset: 0; } #party .frame .mini.live > span { opacity: 0; } #party .frame .mini svg { display: block; width: 100%; height: 100%; }
+#party .frame :is(.fname, .bar, .auras) { grid-column: 2; }
+#party .frame .bar.hp { height: 12px; } #party .frame .bar.hp span { font-size: 10.5px; line-height: 12px; letter-spacing: .4px; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+#party .frame .bar.res { height: 5px; margin-top: 2px; } #party .frame .bar.res[hidden] { display: none; }
+#party .frame .fmenu { grid-column: 3; grid-row: 1 / span 3; position: relative; align-self: stretch; width: 24px; margin: -3px -7px -4px 0; padding: 0 5px; border: 0; border-radius: 6px; background: none; box-shadow: none; touch-action: manipulation; }
+#party .frame .fmenu[hidden] { display: none; } #party .frame .fmenu svg { display: block; width: 14px; height: 16px; fill: #d9c89a; }
+#party .frame .fmenu:hover { background: #ffffff1c; } #party .frame .fmenu:hover svg { fill: #fff; }
+.gcrown { display: inline-block; width: 13px; height: 10px; margin-right: 4px; } .gcrown svg { display: block; width: 100%; height: 100%; fill: #ffd84a; filter: drop-shadow(0 1px 1px #000); }
+
+#party .frame.friend .mini { box-shadow: 0 0 0 2px #7fd0ff; }
+#party .frame.on { outline: 2px solid var(--gold); }
+#party .frame.away { opacity: .72; } #party .frame:is(.st-offline, .st-away, .st-waiting) .bar.hp i { background: linear-gradient(#8f9a94, #5d6863 45%, #3b4440); }
+#party .frame.st-offline .mini { filter: grayscale(1); }
+#party .frame.st-dead .mini { filter: grayscale(1) brightness(.6); } #party .frame.st-dead .fname span:first-child { color: #ff9a86; } #party .frame.st-dead .bar.hp span { color: #ffb3a2; }
+#party .frame.st-far .bar.hp i { filter: saturate(.45) brightness(.85); }
+
+.grow { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .grow h4 { flex: 1; }
+
+/* fingers: the buttons are as tall as the frame, and wider */
+@media (pointer: coarse) {
+  #hud .ghead button { min-height: 38px; padding: 6px 12px; font-size: 14px; } .ghead { width: 262px; }
+  #party .frame { width: 262px; } #party .frame.member { grid-template-columns: 26px minmax(0, 1fr) 36px; min-height: 48px; } #party .frame .fmenu { width: 46px; padding: 0 14px; }
+  #pmenu button { padding: 13px 14px; }
+}
+/* a phone on its side is not tall enough for six under each other: two and two, clear of the chat */
+@media (max-height: 510px) and (orientation: landscape) { #party { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 6px; } .ghead { grid-column: 1 / -1; } }
+/* a phone held upright: the target and the quest arrow come after the group, however many are in it */
+@media (max-width: 680px) and (min-height: 511px) {
+  #targetbox, #topcenter { top: max(232px, var(--frames, 0px) + 8px); } #hud:has(#targetframe:not(.hidden)) #topcenter { top: max(330px, var(--frames, 0px) + 106px); }
+}

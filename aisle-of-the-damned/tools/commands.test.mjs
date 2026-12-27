@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COMMANDS, EMOTES, HELP, parse, emoteText, gestureOf, closest, complete, rollRange, howLong } from '../js/commands.js';
+import { createCrew } from '../js/group.js';
 
 // the few things ui-chat.js asks of the page
 const cls = () => { const l = new Set(); return { add: x => l.add(x), remove: x => l.delete(x), contains: x => l.has(x), toggle: () => {} }; };
@@ -19,6 +20,7 @@ function rig({ live = false, members = [], invites = [] } = {}) {
     say(msg, kind) { log.push({ t: log.length, msg, kind }); said.push(msg); }, zoneName: z => z,
     selectTarget(e) { G.target = e; G.picked = null; }, attack(e) { G.hit = e; }, stopAttack: () => !!G.hit && !(G.hit = null) };
   const S = { live, syndicate: null, data: { invites, offers: [] }, members: () => members, known: () => [], find: () => null, ignores: id => id === 'bad', answer: (i, yes) => said.push(yes ? 'ACCEPT' : 'DECLINE'), async send(c, t, to) { whispers.push([c, t, to]); return { text: t, to }; } };
+  G.crew = createCrew(G, S);
   let hear; const peers = [{ id: 'b', name: 'Bob', x: 3, z: 0 }, { id: 'a2', name: 'Ann Lee', x: 0, z: 4 }];
   const follow = { on: false, name: null, start(p) { follow.on = true; follow.name = p.name; }, stop() { follow.on = false; } };
   Chat.init({ G, S, Net: { sendChat: (...a) => sent.push(a), onChat: f => { hear = f; }, players: () => [] }, peers: () => peers, folk: () => [wolf, pal], follow, nearestFoe: () => wolf, gesture: (id, g) => gestures.push([id, g]) });

@@ -106,7 +106,7 @@ export function modalKeys(ev) {
   return true;
 }
 // keyboard focus is on something in a window or menu (Tab then walks the interface instead of picking an enemy)
-export function focusInUi() { const a = document.activeElement; return !!a && a !== document.body && !!a.closest('.panel, .modal, #title') && a.matches(':focus-visible'); }
+export function focusInUi() { const a = document.activeElement; return !!a && a !== document.body && !!a.closest('.panel, .modal, #title, #party') && a.matches(':focus-visible'); }
 // put the keyboard on the front window's first control; false when no window is open
 export function focusFrontWindow() { const f = Win.top()?.querySelector('button:not(:disabled), input, select, [tabindex="0"]'); if (f) f.focus(); return !!f; }
 // once per HUD tick (main.js renderHud): toasts, tips, and the tooltips whose text changes
