@@ -982,7 +982,7 @@ class Char {
     this.worn = [];
     if (equip) for (const slot of WORN) {
       const piece = SIEGE_GEAR[lookId(equip[slot])]; if (!piece?.wear) continue;
-      this.worn.push(...wearSiege(this.inst, piece, { key: this.name + ':' + (this.g.userData.race || ''), h: this.h, slot }));
+      this.worn.push(...wearSiege(this.inst, piece, { h: this.h, slot }));
       if (slot === 'head') { show('p_helm', false); show('p_hat', false); } else if (slot === 'shoulders') show('p_shoulders', false);
     }
     this.legends.push(...this.worn);

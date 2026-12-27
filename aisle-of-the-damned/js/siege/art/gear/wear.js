@@ -19,9 +19,10 @@ const LIMIT = { head: [0.95, 1.3], hips: [0.8, 1.35] };      // hair, and what h
 const clampTo = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // How far the body reaches from each bone (nine tenths of its points: an ear or a horn is not a wider head). Once a model.
-const bodies = new Map();
-export function reach(inst, key, h) {
-  if (bodies.has(key)) return bodies.get(key);
+const bodies = new WeakMap();      // by the model's own geometry: every race of a class is its own model, and all its heroes share it
+export function reach(inst, h) {
+  let key; inst.traverse(m => { if (!key && m.isSkinnedMesh) key = m.geometry; });
+  if (!key || bodies.has(key)) return bodies.get(key) || {};
   const pts = {}, v = new THREE.Vector3();
   inst.traverse(m => {
     if (!m.isSkinnedMesh || /^p_/.test(m.name)) return;
@@ -39,8 +40,8 @@ export function reach(inst, key, h) {
 }
 
 /** Puts a piece on. -> [{ node, animate }], each already under its bone. */
-export function wearSiege(inst, piece, { key, h, slot }) {
-  const body = reach(inst, key, h), out = [];
+export function wearSiege(inst, piece, { h, slot }) {
+  const body = reach(inst, h), out = [];
   piece.wear.forEach((w, i) => {
     const left = /_L$/.test(w.on), sides = !left ? [w.on] : w.single ? [w.single === 'right' || slot === 'ring_2' ? w.on.replace('_L', '_R') : w.on] : [w.on, w.on.replace('_L', '_R')];
     for (const on of sides) {
