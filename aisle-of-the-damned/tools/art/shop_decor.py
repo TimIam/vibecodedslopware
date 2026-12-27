@@ -419,16 +419,31 @@ def _():
 
 @model("shop_sacks")
 def _():
-    for x, y, s, lean, cell, tie in ((-0.23, 0.05, 1.0, 6, "gen_sack", "#c8402f"), (0.22, 0.1, 0.92, -7, "flour_sacks", "#3a6ab0"), (0.02, -0.17, 0.78, 0, "bone_meal", "#8a3a2c")):
+    belly = [(0.265, 0.08), (0.285, 0.22), (0.25, 0.4)]
+    profile = [(0, 0), (0.2, 0), *belly, (0.14, 0.5), (0.1, 0.53), (0.15, 0.6), (0.17, 0.62), (0.13, 0.61), (0, 0.56)]
+    sides = 24  # align a vertex column with the front and each 15-degree fold
+    for x, y, s, lean, cell, tie in ((-0.269, 0.115, 1.0, 3, "gen_sack", "#c8402f"), (0.253, 0.129, 0.92, -4, "flour_sacks", "#3a6ab0"), (0.012, -0.29, 0.78, 0, "bone_meal", "#8a3a2c")):
         with xf((x, y, 0), (lean, lean * 0.5, x * 90), (s, s, s)):
-            lathe([(0, 0), (0.2, 0), (0.265, 0.08), (0.285, 0.22), (0.25, 0.4), (0.14, 0.5), (0.1, 0.53), (0.15, 0.6), (0.17, 0.62), (0.13, 0.61), (0, 0.56)], (0, 0, 0), "#d8bc8a", verts=12, grad=0.35, kind=srfw("canvas"))
+            lathe(profile, (0, 0, 0), "#d8bc8a", verts=-sides, grad=0.35, kind=srfw("canvas"))
             torus(0.115, 0.022, (0, 0, 0.53), tie, seg=10, verts=4)
+            # Follow the same facets as the sack, including its widest ring. Trim the two
+            # outer panels to constant width so the printed design stays rectangular.
             bm = bmesh.new()
-            q = [bm.verts.new(p) for p in ((-0.12, -0.262, 0.06), (0.12, -0.262, 0.06), (0.12, -0.262, 0.34), (-0.12, -0.262, 0.34))]
-            q2 = [bm.verts.new((v.co.x, v.co.y - 0.026 if 0 else -0.29 + abs(v.co.x) * 0.2, v.co.z)) for v in q]
-            bm.faces.new(q2); bm.faces.new(list(reversed(q)))
-            for i in range(4):
-                bm.faces.new((q[i], q[(i + 1) % 4], q2[(i + 1) % 4], q2[i]))
+            rows = []
+            for radius, z in belly:
+                row = []
+                for i in range(-2, 3):
+                    a = math.tau * i / sides
+                    x0, y0 = radius * math.sin(a), -radius * math.cos(a)
+                    if abs(i) == 2:
+                        x1 = math.copysign(0.12, x0)
+                        y0 += (x1 - x0) * math.tan(a * 0.75)
+                        x0 = x1
+                    row.append(bm.verts.new((x0, y0 - 0.0025, z)))
+                rows.append(row)
+            for lower, upper in zip(rows, rows[1:]):
+                for i in range(len(lower) - 1):
+                    bm.faces.new((lower[i], lower[i + 1], upper[i + 1], upper[i]))
             shopkit._emit(bm, (0, 0, 0), None, None, L(cell), 0.05)
 
 

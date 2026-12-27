@@ -57,8 +57,9 @@ showBest();
 let g = createGame(undefined, currentLook());
 let mode = 'title';   // title | play | store | paused | ending | won | over
 const camera = createCamera(canvas, () => mode === 'play' && !g.scene && !g.boss.dead && !debug.on, pause);
+// Winning plays the walk home. Homecoming, the painted ending, has its own button on the results card.
 import { homecoming, duration } from '/the-endgame-is-me/js/homecoming.js';
-let film = null;
+let film = null;      // Homecoming while it plays; null during the walk home
 let ending = null;    // the walk home after the castle falls
 const DT = 1 / 60;
 let acc = 0, last = performance.now();
@@ -564,31 +565,37 @@ function gameWon() {
   playEnding();
 }
 
-function playEnding() {
+function playEnding(painted = false) {
   $('won').hidden = true;
   mode = 'ending';
   canvas.focus();
   film?.remove();
-  film = homecoming(graphics(), g.look, g.boss.name, calm, endingDone);
+  film = painted ? homecoming(graphics(), g.look, g.boss.name, calm, endingDone) : null;
   camera.sync();
   playControls.update(false, g);
   ending = createEnding(g.look);
   R.reset(ending);
   acc = 0;
 }
-$('replayEnding').addEventListener('click', playEnding);
+$('replayEnding').addEventListener('click', () => playEnding());
+$('playHomecoming').addEventListener('click', () => playEnding(true));
 
-// A press carried out of the fight must not skip the opening shot.
+// The walk home never moves on by itself: it takes a key, a click or a tap, and only once its last part (the boss patting
+// its rocks) is looping. A press before that skips ahead to the last part instead. Behind the card the loop carries on.
+// Homecoming ends by itself, or at a press. A press carried out of the fight must not skip the start of either.
+const ENDING_PROMPT = 5, ENDING_HOLD = 0.5;   // seconds into the loop: when "any key" fades up, and when a press first counts
 function endingDone() {
   if (mode !== 'ending' || ending.end.t < 1) return;
-  film.remove();
+  const en = ending.end, painted = !!film;
+  film?.remove();
   film = null;
-  const en = ending.end;
   if (en.phase !== 'home') {
     const { A, B } = ending.map;
     Object.assign(ending.boss, { x: (A.x + B.x) / 2, y: A.y + 3, face: Math.PI / 2, act: null, queue: null });
     Object.assign(en, { phase: 'home', at: en.t, caption: 'TOGETHER AGAIN. AS IT SHOULD BE.', capT: 0 });
+    if (!painted) return;
   }
+  if (!painted && en.t - en.at < ENDING_HOLD) return;   // a press meant as a skip must not also dismiss the scene
   showWon();
 }
 function showWon() {
@@ -1024,7 +1031,7 @@ function world(run, view) {
 }
 // 3D: the picture is the renderer's (R.render(ending, { bare })); the hearts, the bars, the caption and the wash are
 // the 2D ones, drawn on the overlay. A heart is a point over the boss that rises: in 3D it rises straight up.
-function paintReunion() {
+function paintEnding(card = false) {
   world(ending, { bare: true });
   const c = out, en = ending.end;
   for (const h of en.hearts) {
@@ -1038,10 +1045,18 @@ function paintReunion() {
   }
   c.globalAlpha = 1;
   const warm = Math.min(0.32, en.t * 0.012);
-  c.globalAlpha = warm;
-  c.fillStyle = '#ff9a4a';
-  c.fillRect(0, 0, W, H);
-  c.globalAlpha = 1;
+  if (card) { c.globalAlpha = warm; c.fillStyle = '#ff9a4a'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; return; }
+  // letterbox bars, the caption typed out, and a warm wash that deepens toward the end
+  const k = Math.min(1, en.t / 1.2);
+  c.fillStyle = '#0a0806'; c.fillRect(0, 0, W, Math.round(16 * k)); c.fillRect(0, H - Math.round(22 * k), W, 22);
+  c.globalAlpha = warm; c.fillStyle = '#ff9a4a'; c.fillRect(0, 16, W, H - 38); c.globalAlpha = 1;
+  if (en.caption) drawText(c, en.caption.slice(0, Math.floor(en.capT * 28)), W / 2, H - 15, PAL.cream, { align: 'center' });
+  if (en.phase !== 'home') { if (en.t > 2) drawText(c, 'CLICK TO SKIP', W - 4, 5, '#6b665c', { align: 'right', shadow: false }); }
+  else {
+    // the last part loops until the player moves on: the prompt fades up in the lower right corner 5 s into the loop
+    const a = Math.min(1, (en.t - en.at - ENDING_PROMPT) / 1.5);
+    if (a > 0) drawText(c, 'ANY KEY TO CONTINUE...', W - 4, H - 8, PAL.cream, { align: 'right', alpha: a });
+  }
 }
 
 function paint() {
@@ -1190,7 +1205,7 @@ function frame(now) {
   if (mode === 'won' && ending) {
     endingStep(ending, Math.min(dt, 0.05));
     ending.events.length = 0;
-    paintReunion(); requestAnimationFrame(frame); return;
+    paintEnding(true); requestAnimationFrame(frame); return;
   }
   if (mode === 'ending') {
     acc += dt;
@@ -1200,7 +1215,8 @@ function frame(now) {
       ending.events.length = 0;
       acc -= DT;
     }
-    if (ending.end.t >= duration) endingDone();
+    if (!film) paintEnding();   // (the walk home never ends by itself: see endingDone)
+    else if (ending.end.t >= duration) endingDone();
     else film.paint(ending.end.t);
     requestAnimationFrame(frame);
     return;

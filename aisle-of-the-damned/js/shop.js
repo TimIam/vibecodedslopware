@@ -258,6 +258,11 @@ export function unstockSlot(shop, fixId, slotIdx) {
 export function stockCount(shop) { return shop.fixtures.reduce((n, f) => n + f.slots.filter(s => s.item).length, 0); }
 export function checkouts(shop) { return shop.fixtures.filter(f => f.type === 'fix_checkout'); }
 
+// Transient checkout effects follow confirmed payments, never saved or refreshed ledger rows.
+const charges = new WeakMap();
+export const chargeCount = shop => charges.get(shop) || 0;
+export function recordCharge(shop) { charges.set(shop, chargeCount(shop) + 1); }
+
 // Listings for visitors (other players buying from your shelves): one per stocked slot.
 export function listings(shop) {
   const out = [];
@@ -474,6 +479,7 @@ export function stepShop(shop, dt, ctx = {}) {
           shop.sales.push(sale); shop.earned += c.paid - fee; shop.feesPaid += fee; shop.npcSpent += c.paid;
           if (clerk) { clerk.served++; shop.wagesPaid += clerk.wage; shop.earned -= clerk.wage; }
           if (!it.returned) { shop.returnable.push({ item: { ...it }, price: c.paid }); if (shop.returnable.length > RETURNS.keep) shop.returnable.shift(); }
+          recordCharge(shop);
           ctx.onSale?.(sale);
           c.carrying = null; c.emote = { type: 'paid', t: 1.5 };
           leave(shop, c);

@@ -8,6 +8,7 @@ An online action RPG with player-run shops: hunt monsters, stock a cursed superm
 - The level 25 siege zones, their keeps and the Understock are in `js/siege/` and are not in `W.ZONES` or `W.MONSTERS`: read `docs/SIEGE.md`. `node tools/siege-play.mjs` plays them through.
 - After changing items, classes, story or world data, rerun `tools/gen-backend-seed.mjs`. Database fixes go in a new migration in `supabase/migrations/`, never in one already applied.
 - Checks in `tools/`: `backend-check`, `items-check`, `world-check`, `story-check`, `duel-sim`, `node --test tools/logic.test.mjs`, and `smoke.mjs` for the browser. Use `?seed=N&frozen` for repeatable shots.
+- A crowd (`js/simple.js`, `js/simplify.js`): only the nearest characters are drawn whole (`crowd` in `gfx.js`: 6 low, 10 medium, 16 high, 40 ultra), the rest as one merged, simplified mesh on the same bones, made in a worker from the loaded model. The usual camera sees everybody at the same size, so it goes by who is nearest, not by distance. A new part or material on a character has to work in both (`onSimple` in `chars.js` is the merged one's shader). `__ad.crowd(Infinity)` draws everybody whole, `__ad.crowd(null)` goes back. Checks: `node --test tools/simple.test.mjs`, and on a graphics card `crowd-check.mjs`.
 - Finished art is built from `tools/art/` with `node tools/art/build_all.mjs`.
 - Localhost is always offline; the game only goes online on the live address.
 - Its older versions are not archived (`CLOSED` in `tools/versions.mjs`): copying them once came to over 20 GB.

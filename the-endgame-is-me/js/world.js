@@ -3233,7 +3233,8 @@ export function endingStep(e, dt) {
   const heart = n => { for (let i = 0; i < n; i++) en.hearts.push({ x: b.x + (e.rng() - 0.5) * 18, y: b.y - 8 - e.rng() * 6, vx: (e.rng() - 0.5) * 8, t: -i * 0.18 }); };
   for (const h of en.hearts) { h.t += dt; if (h.t > 0) { h.y -= 9 * dt; h.x += h.vx * dt; } }
   en.hearts = en.hearts.filter(h => h.t < 2.4);
-  if (en.phase === 'walk') for (const [t, s] of ENDING_LINES) if (en.t >= t) say(s);
+  // only the newest line: saying each in turn restarted the typing every step, so the later two never showed
+  if (en.phase === 'walk') { let line = ENDING_LINES[0][1]; for (const [t, s] of ENDING_LINES) if (en.t >= t) line = s; say(line); }
 
   const inp = { mx: b.x - 30, my: b.y, ax: 0, ay: 0, press: {}, hold: {} };
   const go = (p, side, pace = 1) => {

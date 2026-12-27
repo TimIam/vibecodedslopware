@@ -13,6 +13,7 @@ import { LOFT } from './home.js';
 import { doorOf } from './yard.js';                             // where the door to the yard is
 import { buildShell, deptSigns, styleOf, SCHEMES, WALL_H, canvasTex, texRug, texBlob, texSoftRect, texGlow, texFeet, texSign, decal, prop, tick } from './shop-room.js';   // the room itself: walls, windows, decor, street
 import { Batch, Tags } from './shop-batch.js';                 // shelves, stock and price tags, drawn together
+import { receiptPrinter } from './shop-receipt.js';
 import { dressAll } from './shop-labels.js';                   // preload + the printed labels
 import { buildCatch } from './fish-models.js';
 import { buildGood, hasGood } from './farm-goods.js';
@@ -91,7 +92,7 @@ export function buildRoom({ scene, zone, hemi, sun, renderer, shop, mine, owner,
   const xW = x0 - STRIP, zN = z0 - STRIP, W = x1 - xW, Dp = z1 - zN;
   const root = new THREE.Group(); root.name = 'shop-room'; zone.add(root);
   if (!staging) retire(S);
-  S = { inst: [], dead: false, put: null, signs: null, signSpots: null, signKey: null, st, shop, mine, zone, root, t: 0, fix: new Map(), fixGroup: null, lamps: [], spots: null, pool: [], focus: null, blobs: new Map(), cashier: null, cashierId: null, openSign: null, openState: null, x0, z0, x1, z1, queue: [], queueKey: null, motes: null, get shadows() { return !!renderer?.shadowMap?.enabled; }, race: race || null };   // race: whose capital the store stands in
+  S = { printed: Shop.chargeCount(shop), inst: [], dead: false, put: null, signs: null, signSpots: null, signKey: null, st, shop, mine, zone, root, t: 0, fix: new Map(), fixGroup: null, lamps: [], spots: null, pool: [], focus: null, blobs: new Map(), cashier: null, cashierId: null, openSign: null, openState: null, x0, z0, x1, z1, queue: [], queueKey: null, motes: null, get shadows() { return !!renderer?.shadowMap?.enabled; }, race: race || null };   // race: whose capital the store stands in
 
   // ---- light: violet ambient, a warm key from the front left, a cold moon rim from the windows
   // big: how much bigger than a stall's 12 x 10 floor this one is across (1 for a stall, 4 for a grand house)
@@ -253,8 +254,8 @@ function goodLook(item) {
 // where units and the tag sit, in the slot's own frame (x across, y up, z toward the customer)
 const STACKS = { good_gen_can: 0.215, good_gen_cloth: 0.17, good_gen_bar: 0.095, good_gen_wood: 0.15, good_gen_crate: 0.16 };      // flat on top: a full slot piles a second layer
 const LAYOUT = {
-  fix_shelf: { spots: [[-0.105, 0.09], [0.105, 0.09], [-0.105, -0.1], [0.105, -0.1]], tag: [0, -0.052, 0.262], tilt: -0.35 },
-  fix_fridge: { spots: [[-0.1, 0], [0.1, 0]], tag: [0, -0.012, 0.176], tilt: 0, tagScale: 0.8 },
+  fix_shelf: { spots: [[-0.105, 0.09], [0.105, 0.09], [-0.105, -0.1], [0.105, -0.1]], tag: [0, -0.054, 0.268], tilt: -0.35 },
+  fix_fridge: { spots: [[-0.1, 0], [0.1, 0]], tag: [0, -0.05, 0.331], tilt: 0, tagScale: 0.8 },
   fix_bin: { spots: [[-0.09, 0.08], [0.09, 0.08], [-0.09, -0.09], [0.09, -0.09], [0, 0, 0.12]], pick: true, turn: true },
   fix_endcap: { spots: [[0, 0.05], [-0.16, -0.05], [0.16, -0.05]], pick: true },
   fix_armor_rack: { spots: [[0, 0]], tag: [0, -0.04, 0.13], tilt: 0, tags: { 2: [0, -0.04, 0.19], 3: [0, -0.04, 0.19] } },
@@ -356,8 +357,13 @@ export function syncFixtures(shop) {
     if (S.cashier) { release(S.cashier); S.fixGroup.remove(S.cashier); S.cashier = null; }
     S.cashierId = cid;
     if (co) {
-      const fp = Shop.footprint(co.type, co.rot), [wx, wz] = shopToWorld(co.x + fp.w / 2, co.z - 0.3);
-      S.cashier = spawn(clerk.model || 'staff_cashier', { race: npcRace('staff:' + clerk.id, S.race) }); S.cashier.position.set(wx, 0, wz); S.fixGroup.add(S.cashier);
+      const fp = Shop.footprint(co.type, co.rot), angle = co.rot * Math.PI / 2;
+      const [wx, wz] = shopToWorld(co.x + fp.w / 2, co.z + fp.d / 2);
+      // Stand behind the keys in the same local frame as the receipt slot.
+      const dx = 0.103, dz = -0.79;
+      S.cashier = spawn(clerk.model || 'staff_cashier', { race: npcRace('staff:' + clerk.id, S.race) }); S.cashier.position.set(wx + dx * Math.cos(angle) + dz * Math.sin(angle), 0, wz + dz * Math.cos(angle) - dx * Math.sin(angle));
+      S.cashier.rotation.y = angle + 0.21;
+      S.fixGroup.add(S.cashier);
     }
   }
   return S.fixGroup;
@@ -370,9 +376,19 @@ export function update(dt, { shop, objs, visiting = false, register = false }) {
   S.t += dt;
   const t = S.t;
   syncFixtures(shop);
+  // The queue and both payment lanes use the first checkout (shop.js).
+  const till = shop.fixtures.find(f => f.type === 'fix_checkout');
+  const charges = Shop.chargeCount(shop);
+  if (!till) S.printed = charges;
   for (const f of shop.fixtures) if (f.type === 'fix_checkout') {
     const rec = S.fix.get(f.id);
     if (!rec || !rec.ready) continue;
+    const due = f === till ? charges - S.printed : 0;
+    if (due > 0) {
+      rec.print ||= receiptPrinter(rec.obj);
+      S.printed = charges;
+    }
+    rec.print?.(dt, due);
     if (register && !rec.till) {
       rec.till = legendModel('leg_register_first_sale');
       if (!rec.till) { loadLegends(); continue; }

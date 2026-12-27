@@ -912,8 +912,8 @@ table.list tr:hover td:only-child { background: #0b0806aa; }
 .toast.t-ability .ti { border-radius: 6px; }
 .toast .tt { min-width: 0; }
 .toast small { display: block; font: 700 10px/1 var(--f-cond); letter-spacing: 2.2px; text-transform: uppercase; color: #c99a45; }
-.toast b { display: block; margin-top: 2px; font: 600 15px/1.15 var(--f-title); letter-spacing: .4px; color: #ffe2a8; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.toast span { display: block; margin-top: 1px; font: 500 12px/1.25 var(--f-ui); color: #d8cbb0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast b { display: block; margin-top: 2px; font: 600 15px/1.15 var(--f-title); letter-spacing: .4px; color: #ffe2a8; text-shadow: 0 1px 2px #000; overflow-wrap: anywhere; }
+.toast span { display: block; margin-top: 1px; font: 500 12px/1.25 var(--f-ui); color: #d8cbb0; overflow-wrap: anywhere; }
 .toast.t-questdone { background: linear-gradient(#3a3014f5, #1c160af5) padding-box, var(--brass) border-box; box-shadow: 0 0 0 1px #000, 0 0 18px #ffb02e66, 0 5px 16px #000c; }
 .toast.t-questdone small, .toast.t-ability small { color: #ffe07a; }
 .toast.t-ability { background: linear-gradient(#1c2a3af5, #0c1420f5) padding-box, var(--brass) border-box; box-shadow: 0 0 0 1px #000, 0 0 18px #4a9cff66, 0 5px 16px #000c; }

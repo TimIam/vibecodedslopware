@@ -636,6 +636,29 @@ function dyeLot(mat, n) {
   }
   return lots.get(key);
 }
+// The one material of a character's simpler figure (js/simple.js): what sort of stuff a corner is made of comes with the corner
+// (`stuff`: roughness, metal, skin), and there are two slots more than REGIONS: 13 the hair and 14 what is never dyed, of
+// townsfolk. No tiles: at the size it is seen they average out to the paint.
+function onSimple(sh) {
+  onCompile.call(this, sh);
+  sh.uniforms.uSkin = this.userData.skin;
+  sh.vertexShader = sh.vertexShader.replaceAll(`[ ${REGIONS.length} ]`, `[ ${REGIONS.length + 2} ]`).replace(`${REGIONS.length - 1}.0 ) );`, `${REGIONS.length + 1}.0 ) );`)
+    .replace('varying vec3 vGearGlow;', 'varying vec3 vGearGlow; attribute vec4 stuff; varying vec3 vStuff; uniform vec3 uSkin;')
+    .replace('vGearGlow = vec3( 0.0 );', 'vGearGlow = vec3( 0.0 ); vStuff = stuff.xyz; vColor.rgb *= mix( vec3( 1.0 ), uSkin, stuff.z );');
+  sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vGearGlow;', 'varying vec3 vGearGlow; varying vec3 vStuff;')
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vStuff.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vStuff.y;')
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 0.12, 0.045, 0.025 ) * vStuff.z * ( 0.6 + 0.8 * pow( 1.0 - clamp( dot( normal, geometryViewDir ), 0.0, 1.0 ), 1.5 ) );`)
+    .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * irradiance * RECIPROCAL_PI * metalnessFactor * 0.85;');      // (surfaces.js `hollow`)
+}
+export function simpleMat(c, skin) {
+  const own = c.unis[0] || newUni(), spare = () => new THREE.Vector4(1, 1, 0, 0), uni = { a: { value: [...own.a.value, new THREE.Vector4(1, 1, 1, 0), new THREE.Vector4(1, 1, 1, 0)] }, b: { value: [...own.b.value, spare(), spare()] } };      // a hero's own slots: dress() and the glow pulse write into them
+  const m = new THREE.MeshStandardMaterial({ name: 'simple', vertexColors: true });
+  m.userData.skin = { value: skin || new THREE.Color('#ffffff') }; gearU.set(m, uni); rimmed.add(m);
+  m.onBeforeCompile = onSimple; m.customProgramCacheKey = () => 'aotd-char-simple1';
+  if (c.dyed) { let was = -1; m.userData.dye = n => { if (n === was) return; was = n; const o = n == null ? { clothes: 0, hat: 0, hair: 0 } : outfit(n), b = uni.b.value, set = (r, [h, s, l]) => b[SLOT_REGION[r]].set(l, s, 0, h * D2R); set('chest', CLOTHES[o.clothes]); set('legs', CLOTHES[o.clothes]); set('head', HATS[o.hat]); b[13].set(...HAIR[o.hair], 0, 0); }; }
+  return m;
+}
 const skinOf = tint => new THREE.Color(tint || '#e0b080').lerp(new THREE.Color('#ffffff'), 0.22);
 
 // ---------------------------------------------------------------- life: what a body does by itself (art pass 2)
@@ -847,6 +870,7 @@ export function npcRace(key, home, share = 0.72) {
 
 // ---------------------------------------------------------------- the controller
 const live = new Set();
+export const alive = live;      // every character there is (js/simple.js)
 let ticking = false, lastTick = 0, sweep = 0, wired = false;
 const _vs = new THREE.Vector3(), _qs = new THREE.Quaternion(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qp = new THREE.Quaternion(), _qt = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'XYZ'), _s = new THREE.Vector3();
 const HOLD_FRAME = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));   // kit mesh (y-up file) -> the fist's hold frame
@@ -873,7 +897,7 @@ class Char {
     this.g = g; this.inst = inst; this.name = name;
     this.cls = name.startsWith('hero_') ? name.slice(5) : null;
     this.base = STYLE[name] || DEFAULT_STYLE;
-    this.style = this.base;
+    this.style = this.base; this.dyed = DYED.has(name);
     this.bones = BONES.map(b => inst.getObjectByName(b) || null);
     this.rest = this.bones.map(b => b ? b.quaternion.clone() : null);
     this.hips = this.bones[0];
@@ -918,6 +942,8 @@ class Char {
     twoSided(inst, this);
     // extra bones: the skirt pair, springs, wings, the wind-up key
     this.skirtF = inst.getObjectByName('skirt_F') || null; this.skirtB = inst.getObjectByName('skirt_B') || null;
+    this.longHem = name === 'customer_disguised';
+    this.hemRest = this.skirtB?.position.y;
     this.skK = name === 'hero_mender' || name === 'hero_hexer' ? 0.92 : 0.66;             // a closed robe must go with the knee; an open coat or an apron lags
     this.wings = ['wing_L', 'wing_R'].map(n => inst.getObjectByName(n)).filter(Boolean);
     this.key = inst.getObjectByName('key') || null;
@@ -1088,6 +1114,7 @@ class Char {
     if (byGame) { this.explicit = 3; if (!live.has(this)) { this.orphan = 0; live.add(this); startTicking(); } }
     if (!this.hips || dt <= 0) return;
     if (isOut(this.g) && !this.force) { this.owe += dt; if (this.owe < 0.066) return; dt = 0; }      // out of the picture: a few times a second will do (js/cull.js)
+    else if (this.simple?.on && dt > 0) { this.owe += dt; if (this.owe < 0.024) return; dt = 0; }      // one of a crowd (js/simple.js): forty times a second
     dt = Math.min(dt + this.owe, 0.1); this.owe = 0;
     const g = this.g, P = this.P, f = this.force;
     const e = g.userData.ent || null;
@@ -1486,19 +1513,31 @@ class Char {
     // skirt: the front panel stays ahead of whichever knee / shin is furthest forward, the back panel behind the
     // rearmost heel; both trail a little at a run and hang straight when the hips tip
     if (this.skirtF) {
-      let F = 0, B = 0;
+      let F = 0, B = 0, rear = 0;
       for (const n of ['L', 'R']) {
         const a = -P[IDX['thigh_' + n]], kb = P[IDX['shin_' + n]];
         const ar = a * D2R, sr = (a - kb) * D2R;
         const ky = 0.39 * Math.sin(ar), kz = 0.39 * Math.cos(ar), ay = ky + 0.34 * Math.sin(sr), az = kz + 0.34 * Math.cos(sr);
         const ank = Math.atan2(ay, Math.max(0.05, az)) / D2R;
+        // A bent knee can put the heel well behind the thigh. Follow the
+        // whole ankle angle immediately on the backswing, then ease back.
+        rear = Math.max(rear, -a, -ank);
         F = Math.max(F, a, ank * 0.55); B = Math.min(B, a, ank * 0.5);
       }
       // (the cloth gives way: it follows about two thirds of the leg, so a long stride shows a boot rather than a bell)
       const hang = P[IDX.hips] * 0.7, k = Math.min(1, dt * 16), drag = clamp(this.vF * 1.5, -5, 8) * alive, puff = clamp(-this.jump.v * 2.6, -4, 13) * alive;      // (a skirt fills as he comes down)
       this.skF += (clamp(F * this.skK - hang - drag * 0.4 + puff + Math.sin(t * 9.1) * 1.2 * run, -9, this.skK > 0.7 ? 46 : 30) * alive - this.skF) * k;
       this.skB += (clamp(B * 0.6 - hang - drag - puff - Math.sin(t * 8.3) * 1.6 * run, -27, 9) * alive - this.skB) * k;
-      const roll = -P[IDX.hips + 1] * 0.6 * D2R;
+      if (this.longHem) {
+        this.skF = Math.max(this.skF, Math.min(82, F * 1.04));
+        this.skB = Math.min(this.skB, -clamp(rear * 1.06, 0, 78) * alive);
+        // Clear the outer corners of both boots as the feet spread. Widen only
+        // the rear panel; the waistband and the front stay at their rest width.
+        const stride = clamp(-this.skB / 32, 0, 1) * alive;
+        this.skirtB.scale.x = 1 + .35 * stride;
+        this.skirtB.position.y = this.hemRest + this.h * .055 * stride;
+      }
+      const roll = this.longHem ? 0 : -P[IDX.hips + 1] * 0.6 * D2R;
       _e.set(-this.skF * D2R, roll, 0); this.skirtF.quaternion.setFromEuler(_e);
       _e.set(-this.skB * D2R, roll, 0); this.skirtB.quaternion.setFromEuler(_e);
     }

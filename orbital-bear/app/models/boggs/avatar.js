@@ -30,7 +30,7 @@ export const create = (canvas) => {
       band(.655, .026, shell, -.07); band(.675, .010, glow, -.07);
       for (const s of [-1, 1]) { const cup = new T.Group(); cup.position.set(s * .625, -.045, -.04); cup.rotation.z = -s * Math.PI / 2; g.add(cup); put(cup, new T.CylinderGeometry(.135, .15, .075, 40), shell, 0, .04, 0); const pad = put(cup, new T.TorusGeometry(.115, .035, 14, 40), dark, 0, 0, 0); pad.rotation.x = Math.PI / 2; const ring = put(cup, new T.TorusGeometry(.095, .013, 10, 40), glow, 0, .08, 0); ring.rotation.x = Math.PI / 2; ring.castShadow = false; }
       put(g, sweep([vec(-.64, -.13, 0), vec(-.62, -.24, .16), vec(-.50, -.30, .34), vec(-.38, -.30, .44)], .011, 30, 8), shell); const mic = put(g, new T.CapsuleGeometry(.026, .04, 8, 16), dark, -.36, -.298, .455); mic.rotation.z = 1.2; } },
-    spread: 1.13, rise: .5, roomy: 1.75, crown: { y: .50, half: .28, z: .05 }, hat: { y: .50, z: -.02, s: [.90, .74, .68], lift: .36 },
+    spread: 1.13, rise: .5, roomy: 1.75, crown: { y: .50, half: .28, z: .05 }, hat: { y: .50, z: -.02, s: [.90, .74, .68], lift: .36, dome: .03 },
     strap: [[-.10, .42, .14], [-.15, .47, .28], [-.285, .50, .30], [-.42, .45, .26], [-.49, .30, .10], [-.46, .22, .0]],
     suit: { main: hoodie, boot: mat(0xf4f0ff, .5), sole: mat(0x35c9b0, .5), cuff: dark, hand, legs: mat(0x2b3040, .9), pads: true, over: .012 }, armRest: .7,
     wear({ root, head, put, ball, sweep, surface, hoop, chest, picture, TAU, DOUBLE, ticks }) {

@@ -80,6 +80,7 @@ import * as UIFarm from './ui-farm.js';       // the card at a bed, the seed pic
 import { createFarmView } from './farm-view.js';   // what grows in the yard (js/farm-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
+import * as Simple from './simple.js';                    // a crowd's simpler figures
 import { initWildView, WILD_KINDS } from './wild-view.js';
 import { NODE_LOOK } from './wild.js';
 import { hasGood, groundGood } from './farm-goods.js';
@@ -2349,6 +2350,15 @@ function applyCamOverride() {
   RIG.setMode('classic'); camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
   scene.fog = null;                             // the fog is tuned for the game camera's distance
 }
+// Who is always drawn whole, however big the crowd: you, your target (either way of choosing one), your group and whoever talks to you.
+let crowdFull = null; const wholeSet = new Set();
+function wholeOnes() {
+  wholeSet.clear(); const add = o => { if (o) wholeSet.add(o); };
+  add(objs.get('e' + G.hero?.id)); if (G.target) { add(objs.get('e' + G.target.id)); add(objs.get('o' + G.target.id)); } if (G.looking) { add(objs.get('e' + G.looking.id)); add(objs.get('o' + G.looking.id)); }
+  if (G.dialog?.npc) add(npcObjs.get('npc:' + G.dialog.npc) || npcObjs.get(G.dialog.npc)); for (const p of G.party) add(objs.get('o' + p.id));
+  for (const e of G.world?.ents || []) if (e.kind === 'ally') add(objs.get('e' + e.id));
+  return wholeSet;
+}
 function render(dt, live = false) {
   ensureZone();
   faceAhead();
@@ -2370,6 +2380,7 @@ function render(dt, live = false) {
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
+  Simple.pick({ scene, camera, focus: G.hero, full: crowdFull ?? env.gfx().crowd, keep: wholeOnes() });
   env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   CROSSV.frame(dt);
@@ -2407,6 +2418,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
   models: modelStatus, net: Net, wild: WILDV,
+  crowd: n => { if (n !== undefined) crowdFull = n; return { ...Simple.stats }; },      // how many are drawn whole (null: as the graphics settings say, Infinity: everybody)
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
   // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)

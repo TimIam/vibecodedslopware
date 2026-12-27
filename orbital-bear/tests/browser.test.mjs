@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-const HERE = fileURLToPath(new URL('.', import.meta.url)), APP = process.env.ORBITAL_BEAR_APP || join(HERE, '../app'), PORT = 4891, SITE = `http://localhost:${PORT}`;
+const HERE = fileURLToPath(new URL('.', import.meta.url)), APP = process.env.ORBITAL_BEAR_APP || join(HERE, '../app'), PORT = Number(process.env.ORBITAL_BEAR_TEST_PORT) || 4891, SITE = `http://localhost:${PORT}`;
 let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright-core')); } catch {}
 const skip = chromium ? false : 'playwright-core is not installed';
 const CLIP = [['neutral', 75], ['turn', 40], ['neutral', 20], ['wink', 40], ['neutral', 20], ['wave', 45], ['neutral', 20], ['down', 40], ['neutral', 20], ['blink', 24], ['neutral', 26]];
@@ -61,7 +61,7 @@ test('a streamer goes live and OBS shows the same bear', { skip, timeout: 60000 
 
   // swapping avatars must not touch the camera, and OBS must follow
   const before = await studio.evaluate(() => window.__studio.tracker.label && document.getElementById('cam').srcObject.id);
-  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Fizz', 'Biscuit', 'Ember', 'Puddle', 'Chum', 'Boggs', 'Orbital Bear 3D']) {
+  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Fizz', 'Biscuit', 'Ember', 'Puddle', 'Chum', 'Boggs', 'Aggie', 'Dill', 'Orbital Bear 3D']) {
     await studio.click(`#models button:text-is("${name}"), #models button:has(span:text-is("${name}"))`); const id = await studio.evaluate(() => window.__studio.opt.model);
     await obs.waitForFunction((want) => window.__overlay.stage.id === want, id, { timeout: 8000 });
   }
@@ -96,12 +96,30 @@ test('OBS never cuts the top of a head off, wears the gear, and the preview has 
   const cut = await obs.evaluate(async () => {
     const st = window.__overlay.stage, t = document.createElement('canvas'), g = t.getContext('2d', { willReadFrequently: true }), bad = []; t.width = 320; t.height = 180;
     const top = () => { g.clearRect(0, 0, 320, 180); g.drawImage(document.querySelector('#stage canvas'), 0, 0, 320, 180); const d = g.getImageData(0, 0, 320, 180).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) return Math.floor(i / 1280); return 180; };
-    for (const id of ['3d', 'amanita', 'amanita2', 'cub', 'cutout', 'fizz', 'puppet', 'signal', 'toon', 'biscuit', 'ember', 'puddle', 'chum', 'boggs']) { await st.load(id);
-      for (const frame of [0, 1, 2]) for (const hat of ['fizz', 'signal', 'biscuit', 'ember', 'puddle', 'chum', 'boggs'].includes(id) ? [0, 5] : [0]) { const calm = { frame, hat, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: 0 };
+    for (const id of ['3d', 'amanita', 'amanita2', 'cub', 'cutout', 'fizz', 'puppet', 'signal', 'toon', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill']) { await st.load(id);
+      for (const frame of [0, 1, 2]) for (const hat of ['fizz', 'signal', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill'].includes(id) ? [0, 5] : [0]) { const calm = { frame, hat, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: 0 };
         st.set(calm); st.advance(1); for (let i = 0; i < 90; i++) st.advance(1 / 60); const rest = top(); if (rest < 6) bad.push(`${id} ${frame} hat ${hat} at rest ${rest}`);
         st.set({ pitch: -0.5, y: 0.05, z: 0.07, mouth: 1 }); let least = 180; for (let i = 0; i < 24; i++) { st.advance(1 / 60); least = Math.min(least, top()); } if (least < 1) bad.push(`${id} ${frame} hat ${hat} jumping`); } }
     return bad; });
   assert.deepEqual(cut, []); await obs.close(); assert.deepEqual(errors, []);
+});
+
+test('nothing pokes through a hat, and no hat is painted across a face', { skip, timeout: 90000 }, async () => {
+  errors = []; const poke = readFileSync(join(HERE, 'poke.js'), 'utf8').replace('export function', 'window.poke = function'), all = ['signal', 'fizz', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill'];
+  const look = async (ids) => { const page = await open('/overlay'); await page.setViewportSize({ width: 240, height: 240 }); await page.waitForFunction(() => window.__overlay?.stage.id); await page.addScriptTag({ content: poke });
+    const bad = await page.evaluate(async (ids) => {
+      const st = window.__overlay.stage, bad = [], calm = { frame: 1, hat: 0, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, expr: 0, brow: 0, yaw: 0, pitch: 0, roll: 0, mouth: 0 }, run = (n) => { for (let i = 0; i < n; i++) st.advance(1 / 60); };
+      const poses = { rest: {}, pog: { expr: 6 }, shocked: { expr: 3, brow: 1 }, nervous: { expr: 9 }, happy: { expr: 1 }, dance: { expr: 10 }, angry: { expr: 2 }, 'leaning back': { pitch: -0.5, mouth: 1 }, nodding: { pitch: 0.45 }, turned: { yaw: 0.7, roll: 0.3 } };
+      for (const id of ids) { await st.load(id); calm.helmet = id === 'dill' ? 1 : 0; // bareheaded: his button takes the helmet off
+        for (let hat = 1; hat <= 6; hat++) { st.set({ ...calm, hat }); run(60); for (const [name, x] of Object.entries(poses)) { st.set({ ...calm, hat, ...x }); for (const n of [8, 40]) { run(n); const [worst] = window.poke(st.avatar.parts); if (worst) bad.push(`${id} hat ${hat} ${name}: ${worst}`); } } }
+        // a Santa hat: when the head leans back, the far side of the fur stays behind it
+        st.set({ ...calm, santa: 1 }); st.advance(1 / 60); for (let i = 0; i < 100 && !document.querySelector('canvas.santa'); i++) { st.advance(1 / 60); await new Promise((r) => setTimeout(r, 50)); }
+        const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = c.height = 240;
+        const hang = () => { g.clearRect(0, 0, 240, 240); g.drawImage(document.querySelector('canvas.santa'), 0, 0, 240, 240); const d = g.getImageData(0, 0, 240, 240).data; let low = -1; for (let i = 3; i < d.length; i += 4) if (d[i] > 120) low = Math.floor(i / 960); const s = st.shown ?? st.state ?? st.target, at = st.avatar.crown({ ...s, helmet: calm.helmet, afk: 0, hat: 0 }, 240, 240); return (low - at.y) / (at.r * 2); };
+        st.set({ ...calm, santa: 1 }); run(90); st.set({ pitch: -0.5 }); run(60); const h = hang(); if (!(h < 0.17 && h > -0.4)) bad.push(`${id} Santa hat hangs ${h.toFixed(2)} hat widths over the face`); }
+      return bad; }, ids);
+    await page.close(); return bad; };
+  assert.deepEqual((await Promise.all([0, 1, 2, 3].map((i) => look(all.filter((_, j) => j % 4 === i))))).flat(), []); assert.deepEqual(errors, []);
 });
 
 test('the voice alone moves his mouth, and stops when it stops', { skip, timeout: 40000 }, async () => {

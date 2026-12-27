@@ -5,7 +5,7 @@ import { clamp } from '../../core/state.js';
 import { studioLight } from '../../core/light.js';
 import { armDriver, createHelmet } from '../../core/toy.js';
 import { createGear } from '../../core/gear.js';
-import { between, mixCrown } from '../../core/santa.js';
+import { between, mixCrown, perch } from '../../core/santa.js';
 
 export async function create(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
@@ -78,7 +78,7 @@ export async function create(canvas) {
   // the helmet is wide enough for the monitor; hats sit on top of it, or on him
   const HALF = [.99, .83, .74], helmet = createHelmet(head, { half: HALF, at: [0, .02, 0], cut: -.72, metal: new THREE.MeshStandardMaterial({ color: 0xc3ccd2, roughness: .3, metalness: 1 }) });
   const gear = createGear({ head, body: root, fit: {
-    hat: { at: [0, .505, .02], s: [.86, .84, .66], lift: .305, lean: .02 },
+    hat: { at: [0, .505, .02], s: [.86, .84, .66], lift: .305, lean: .02, up: { outlaw: .02, propeller: .065 } },
     eye: [-.228, .082, .445], eyeR: .12, eyeBulge: .22, eyeFront: .02, mouth: [0, -.17, .46], lip: [0, -.095, .465], faceS: .92, edge: [.60, -.30, .37],
     strap: [[-.70, .03, .1], [-.68, .04, .30], [-.60, .045, .415], [-.36, .07, .45], [-.1, .15, .445], [.3, .29, .435], [.52, .36, .40], [.62, .42, .30], [.60, .47, .1]],
     neck: [0, .545, .0], neckS: .86, neckHalf: [.36, .285], badge: [-.19, .475, .215], bodyS: .72, back: [0, .40, -.17], packX: .43,
@@ -100,10 +100,10 @@ export async function create(canvas) {
     camera.position.set(0, cy, seen / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   }
-  return { render, anchor(p, w, h) { v.set(0, 0, 0); head.getWorldPosition(v); const y = v.y; v.project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .62 / seen }; },
+  return { parts: { head, hat: gear.hat }, render, anchor(p, w, h) { v.set(0, 0, 0); head.getWorldPosition(v); const y = v.y; v.project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .62 / seen }; },
     crown(p, w, h) { // on his head, on the glass, or on whatever hat he already has
       const g = gear.crown, on = p.helmet, px = (c) => (x) => { v.set(c.x + x, c.y, 0).applyMatrix4(head.matrixWorld).project(camera); return [(v.x / 2 + .5) * w, (.5 - v.y / 2) * h]; }, spot = (c) => { const f = px(c); return between(f(-c.half), f(c.half), { yaw: p.yaw + (c.turn || 0), pitch: p.pitch * .8 }); };
-      return { ...(g ? spot(g) : mixCrown(spot({ x: 0, y: .50, half: .35 }), spot({ x: 0, y: .78, half: .40 }), on)), rise: .68 - .4 * on };
+      const b = g && gear.block, bare = { x: 0, y: .50, half: .35 }; return { skull: g ? b && perch(g, b.at, b.size) : on < .5 ? perch(bare, [0, 0, 0], [.64, .45, .30], true) : null, ...(g ? spot(g) : mixCrown(spot({ x: 0, y: .50, half: .35 }), spot({ x: 0, y: .78, half: .40 }), on)), rise: .68 - .4 * on };
     },
     dispose() { lights.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } };
 }

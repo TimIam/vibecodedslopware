@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "voyager-golden-record": {
+   "prompts": 3,
+   "tokens": 1679951,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-27T09:16:15-07:00",
+     "note": "page and Windows download",
+     "prompts": 3,
+     "tokens": 1679951
+    }
+   ]
+  },
   "a-kerch-too-far": {
    "prompts": 2,
    "tokens": 838859,
@@ -472,9 +486,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 710,
-     "date": "2026-12-26T06:47:44-07:00",
-     "note": "Selling a fixture asks first, the only register stays, and every question starts on Cancel"
+     "n": 731,
+     "date": "2026-12-26T15:53:38-07:00",
+     "note": "big crowds cost about half as much to draw"
     }
    ]
   },
@@ -797,6 +811,21 @@ window.SLOPWARE = {
      "n": 6,
      "date": "2026-12-26T06:54:43-07:00",
      "note": "Boggs the emote frog, and seven chat emotes for him and the critters"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-26T11:18:00-07:00",
+     "note": "Aggie, a cartoon Amanita with huge eyes and a fly on her cap"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-26T12:01:43-07:00",
+     "note": "hats clear the eyes, Santa fur stays behind the head, monocles sit whole"
+    },
+    {
+     "n": 9,
+     "date": "2026-12-26T14:48:37-07:00",
+     "note": "Dill, a pickle astronaut who lives in a foil-lined helmet"
     }
    ]
   },
@@ -3198,6 +3227,13 @@ window.SLOPWARE = {
      "note": "Homecoming, with an illustrated ending for every look",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 49,
+     "date": "2026-12-27T06:02:57-07:00",
+     "note": "the walk home is the ending again, in Classic and every 3D look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -3317,6 +3353,13 @@ window.SLOPWARE = {
      "note": "Clean up the eyes on every Endgame 3D model",
      "prompts": 6,
      "tokens": 2405796
+    },
+    {
+     "n": 17,
+     "date": "2026-12-27T06:02:57-07:00",
+     "note": "the walk home is the ending again, in Classic and every 3D look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
