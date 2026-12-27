@@ -139,14 +139,14 @@ class Formation {
     for (const o of this.men.values()) if (o !== m && o.a.alive && o.rest && H(x - o.rest[0], z - o.rest[1]) < r) return false;      // (whoever has none yet will look for one)
     return true;
   }
-  // where to stand: at its place, a little out of line; drawn in; in the file; else the nearest spot with room; else in the
-  // file, on whoever is there
+  // where to stand: at its place, a little out of line; drawn in; in the file if that is near; else the nearest spot with room
+  // that is not in front of you; else in the file, on whoever is there
   pick(m) {
     const n = this.men.size, id = m.k * 12 + 5, full = this.spot(m.k, n, 1), g = this.file(m), ok = (x, z) => this.roomy(x, z, m) && this.reach(x, z);
     for (const [x, z] of [[full[0] + Math.cos(id) * 0.35, full[1] + Math.sin(id) * 0.35], full, this.spot(m.k, n, FORM.narrow)]) if (ok(x, z)) return [x, z];
-    if (this.roomy(g[0], g[1], m)) return [g[0], g[1]];
+    if (H(g[0] - this.h.x, g[1] - this.h.z) < 4.6 && this.roomy(g[0], g[1], m)) return [g[0], g[1]];
     let best = null, bd = Infinity;
-    for (const r of [1.7, 2.5, 3.3, 4.2]) for (let i = 0; i < 14; i++) { const q = this.dir + i * Math.PI / 7, x = this.h.x + Math.sin(q) * r, z = this.h.z + Math.cos(q) * r, d = H(x - g[0], z - g[1]) + 0.3 * H(x - m.a.x, z - m.a.z); if (d < bd && ok(x, z)) { bd = d; best = [x, z]; } }
+    for (const r of [1.7, 2.5, 3.3, 4.2]) for (let i = 2; i < 13; i++) { const q = this.dir + i * Math.PI / 7, x = this.h.x + Math.sin(q) * r, z = this.h.z + Math.cos(q) * r, d = H(x - g[0], z - g[1]) + 0.3 * H(x - m.a.x, z - m.a.z); if (d < bd && ok(x, z)) { bd = d; best = [x, z]; } }
     return best || [g[0], g[1]];
   }
 
