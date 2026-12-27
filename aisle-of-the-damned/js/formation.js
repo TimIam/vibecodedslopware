@@ -14,7 +14,8 @@
 //     closer, and if that is no good either, into the file: metres back along the way the leader really came. That way goes
 //     through every door and over every bridge. Nothing solid is ever put in anybody's way: with no room at all they overlap.
 //   - standing: everybody keeps a spot near their place until you walk off, or somebody stands on it.
-//   - what is in the way of one of them is js/steer.js's business, as before.
+//   - what is in the way of one of them is js/steer.js's business, as before; whoever is lost or stuck far behind is put at
+//     your side by js/keep-up.js.
 // Pure: no DOM, no three. Everything it remembers hangs on the leader's own object, and that is a new one in every zone.
 import * as C from './combat.js';
 import { steer, navReset } from './steer.js';
@@ -27,8 +28,8 @@ export const FORM = {
   back: 0.7,                                                                // metres you go the other way before it is mirrored
   go: 0.8, still: 0.4, settle: 0.2,                                         // they set off once you are this far from where you stood
   room: 1.25, touch: 0.8,                                                   // what a body likes around it; nearer than touch they step aside
-  pull: 2.5, hurry: [1.15, 1.35, 1.6], fastest: 14,                         // catching up: near, some way off, far behind
-  lost: 48, stuck: 5, stuckAt: 12,                                          // hopelessly behind: put back beside you, like the pet
+  pull: 2.5, hurry: [1.15, 1.35, 1.7], fastest: 14,                         // catching up: near, some way off, far behind
+  nearby: 12,                                                               // standing, and no way to its spot: from here it is near enough
   ring: [2.1, 1.6], slide: 3.2,                                             // in a fight: from each other at arm's length, and at range
 };
 const H = Math.hypot, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), forms = new WeakMap();
@@ -165,9 +166,6 @@ class Formation {
       g = m.rest ||= this.pick(m);
     } else g = this.goal(m);
     const ex = g[0] - a.x, ez = g[1] - a.z, d = H(ex, ez);
-    if (!h.calm && (d > FORM.lost || (d > FORM.stuckAt && (a.nav?.stuck || 0) > FORM.stuck))) {      // (calm: on a horse. They are fetched where it stops)
-      [a.x, a.z] = this.reach(g[0], g[1]) ? g : w.besideOwner?.(h) || [h.x, h.z]; navReset(a); m.vx = m.vz = 0; return;
-    }
     if (rest && d < 0.12) {
       m.vx = m.vz = 0; m.still = (m.still || 0) + dt;
       if (m.still > 0.45 && !m.faced) { m.faced = true; const s = placeOf(m.k, 9)[0] * this.mirror; a.face = wrap(this.dir + clamp(s, -1, 1) * (0.3 + 0.12 * (m.k % 3)) + (s ? 0 : 0.15)); }      // half an eye on what is out there
@@ -194,7 +192,7 @@ class Formation {
     if (m.free) { if (a.nav) a.nav.stuck = 0; if (s > 0.6) a.face = Math.atan2(m.vx, m.vz); move(a, m.vx * dt, m.vz * dt); return; }
     const x = a.x, z = a.z, go = Math.min(d, clamp(d * 3, s, top) * dt); a.face = Math.atan2(ex, ez);
     const stuck = steer(w, a, g[0], g[1], go, move, 0.3); m.vx = (a.x - x) / dt; m.vz = (a.z - z) / dt;
-    if (rest && stuck > 1.5 && d < FORM.stuckAt) m.rest = [a.x, a.z];      // near enough
+    if (rest && stuck > 1.5 && d < FORM.nearby) m.rest = [a.x, a.z];      // near enough
   }
 
   // In a fight the simulation says how far from the target it stands (js/fight.js stepCompanion) and this only moves it round

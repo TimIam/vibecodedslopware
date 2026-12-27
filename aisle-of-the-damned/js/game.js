@@ -45,6 +45,7 @@ import { attachTravel, stableGround, stableSolids } from './travel.js';
 import { attachBuyback } from './buyback.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import { attachGhost } from './ghost.js';
+import * as KeepUp from './keep-up.js';
 import { attachRaise } from './raise.js';
 import { attachCrossing } from './crossing.js';   // walking from one zone into the next
 import * as Corpse from './corpse.js';
@@ -566,9 +567,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return mode;
   };
   // Somewhere free within reach of the hero, behind them if it can be: where the pet comes in.
-  function besideHero(h) {
+  function besideHero(h, who = null) {      // who: a companion, which leaves room for the others
     for (const r of [1.8, 2.4, 1.2]) for (const a of [Math.PI, 2.4, -2.4, 1.6, -1.6, 0.8, -0.8, 0]) {
       const x = h.x + Math.sin(h.face + a) * r, z = h.z + Math.cos(h.face + a) * r;
+      if (who && G.world.ents.some(o => o !== who && o.kind === 'ally' && o.alive && Math.hypot(o.x - x, o.z - z) < 1)) continue;
       const free = !(h.wet > 0) && G.world.canWalk || G.world.canStand;      // whoever is on land, or on a bridge, gets it on the land
       if (free?.(x, z) !== false && free?.((x + h.x) / 2, (z + h.z) / 2) !== false) return [x, z];
     }
@@ -2855,7 +2857,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
-      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t, form }); }
+      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(); F.stepCompanion(Wd, e, dt, move, { leader: h, target: t, hurry: KeepUp.pace(e, h), form }); if (KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }

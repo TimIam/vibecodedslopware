@@ -496,6 +496,7 @@ function syncEntities(dt) {
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
     else if (it.e && it.e === h && leapPlace(o)) o.rotation.y += wrapAngle(it.face - o.rotation.y) * Math.min(1, dt * 12);
     else if (!heavyStep(o, it, dt)) {
+      if (Math.hypot(it.x - o.position.x, it.z - o.position.z) > 20) o.position.set(it.x, o.position.y, it.z);      // put somewhere else, not walked there
       o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
       o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
       let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));

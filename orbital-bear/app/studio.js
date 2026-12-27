@@ -1,11 +1,11 @@
-import {pilot} from './models/sprig/studio.js';
+import {pilot} from './models/kirk/studio.js';
 // The studio: camera and mic in, one state out, to the preview here and the overlay in OBS.
 import { createStage } from './core/stage.js';
 import { createTracker, explain } from './core/tracker.js';
 import { createMotion, SETTINGS } from './core/motion.js';
 import { createVoice } from './core/voice.js';
 import { NEUTRAL, REACTIONS, PLAIN, FRAMINGS, clamp, merge, pack } from './core/state.js';
-import { MODELS, known, DEFAULT } from './models/index.js';
+import { MODELS, known, renamed, DEFAULT } from './models/index.js';
 import { SLOTS, findGear } from './core/gear-list.js';
 import { SANTA } from './core/santa.js';
 
@@ -13,6 +13,7 @@ const $ = (id) => document.getElementById(id), KEY = 'orbitalBear2';
 const DEFAULTS = { ...SETTINGS, skin: NEUTRAL.skin, mic: 1, showCam: true, helmet: false, shades: false, hat: 0, prop: 0, wear: 0, santa: 0, framing: 1, backdrop: 0, model: DEFAULT, camId: '', micId: '', centre: null };
 const opt = { ...DEFAULTS };
 try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k in DEFAULTS) if (k === 'centre' ? s[k] && typeof s[k] === 'object' : typeof s[k] === typeof DEFAULTS[k]) opt[k] = s[k]; } catch {}
+opt.model = renamed(opt.model); if (opt.skin === 0xbaca62) opt.skin = NEUTRAL.skin; // 2.7.0 saved its default green even when nobody picked it
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(opt)); } catch {} };
 function skinColor(rgb) {
   opt.skin = clamp(Math.round(rgb), 0, 0xffffff);
@@ -37,7 +38,7 @@ const stage = createStage($('stage'), { onError: (err, id) => { console.error(id
 const does = (what) => MODELS.find((m) => m.id === opt.model)?.does.includes(what);
 function pick(id, tell = true) {
   if (!known(id)) return;
-  $('helmet').firstChild.textContent = id === 'sprig' ? 'Headlights ' : 'Helmet ';
+  $('helmet').firstChild.textContent = id === 'kirk' ? 'Headlights ' : 'Helmet ';
   opt.model = id; save(); if (stage.wanted !== id) stage.load(id);
   for (const b of $('models').children) { const on = b.dataset.id === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
   for (const el of document.querySelectorAll('[data-does]')) el.hidden = !does(el.dataset.does);
@@ -165,7 +166,7 @@ function setBlocked(on) { // two studio windows would fight over the bear, so on
 async function connect() {
   if (['localhost', '127.0.0.1'].includes(location.hostname)) relay = await fetch('./api/hello').then((r) => r.ok && r.json()).then((d) => d?.app === 'orbital-bear' && d).catch(() => false);
   document.body.classList.toggle('is-web', !relay); $('lObs').hidden = !relay;
-  const asked = new URLSearchParams(location.search).get('model');
+  const asked = renamed(new URLSearchParams(location.search).get('model'));
   pick(known(asked) ? asked : relay && known(relay.model) ? relay.model : opt.model, known(asked));
   if (!relay) return;
   $('url').textContent = location.origin + '/overlay'; $('doUrl').textContent = location.origin + '/do/happy';
