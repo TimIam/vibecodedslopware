@@ -16,6 +16,7 @@ export const BODY = {
 const UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);      // the kit's frame -> a bone's (Y behind, Z up)
 const part = (piece, i) => siegeModel({ id: piece.id + '#' + i, build: piece.wear[i].build });
 const LIMIT = { head: [0.95, 1.3], hips: [0.8, 1.35] };      // hair, and what hangs at a belt, are not the body
+const LEG = { thigh_L: ['shin_L', 0.39], shin_L: ['foot_L', 0.34] };
 const clampTo = (x, a, b) => Math.min(b, Math.max(a, x));
 
 // How far the body reaches from each bone (nine tenths of its points: an ear or a horn is not a wider head). Once a model.
@@ -47,11 +48,12 @@ export function wearSiege(inst, piece, { h, slot }) {
     for (const on of sides) {
       const bone = inst.getObjectByName(on); if (!bone) continue;
       const m = part(piece, i), side = /_R$/.test(on) ? -1 : 1, r = BODY[w.on].r, b = body[w.on] || r;
-      let sx = 1, sz = 1, front = 0;
+      let sx = 1, sy = 1, sz = 1, front = 0;
+      if (w.fit !== false && LEG[w.on]) { const [next, long] = LEG[w.on]; sy = clampTo(Math.abs(inst.getObjectByName(next)?.position.z || long * h) / (long * h), 0.6, 1.1); }      // a brassborn's legs are short
       if (w.fit !== false) { const [lo, hi] = LIMIT[w.on] || [0.7, 1.45]; sx = clampTo(b[0] / r[0], lo, hi); sz = clampTo((b[1] + b[2]) / (r[1] + r[2]), lo, hi); front = b[1] - r[1] * sz; }
       const holder = new THREE.Group(), [x, y, z] = w.at || [0, 0, 0]; holder.add(m.node);
-      holder.quaternion.copy(UP); holder.scale.set(side * sx * h, h, sz * h);
-      holder.position.set(side * x * sx * h, -(z * sz + front) * h, y * h);
+      holder.quaternion.copy(UP); holder.scale.set(side * sx * h, sy * h, sz * h);
+      holder.position.set(side * x * sx * h, -(z * sz + front) * h, y * sy * h);
       bone.add(holder); out.push({ node: holder, animate: m.animate });
     }
   });
