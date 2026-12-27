@@ -986,6 +986,7 @@ class Char {
       if (slot === 'head') { show('p_helm', false); show('p_hat', false); } else if (slot === 'shoulders') show('p_shoulders', false);
     }
     this.legends.push(...this.worn);
+    const tie = this.inst.getObjectByName('sp_tie'); if (tie) tie.scale.setScalar(equip && SIEGE_GEAR[lookId(equip.chest)]?.wear ? 0.001 : 1);      // the auditor's tie swings through a chest piece
     if (bag) this.wearLegend('leg_bag_holding_on', 'bag', 'chest', [0,.32,-.08]);
     if (equip?.trinket?.legendary === 'leg_pocket_rocks') this.wearLegend('leg_pocket_rocks', 'trinket', 'hips', [.2,-.18,.04]);
     const st = this.style = { ...this.base };
