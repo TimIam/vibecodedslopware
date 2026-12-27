@@ -12,7 +12,7 @@ import * as F from './fight.js';
 import * as C from './combat.js';
 import * as W from './world.js';
 import * as A from './agents.js';
-import { chatter, answer, emoteBack } from './agent-talk.js';
+import { chatter, answer, emoteBack, barter } from './agent-talk.js';
 import { exposed } from './field-session.js';
 
 export const PLAY = {
@@ -28,7 +28,7 @@ const H = Math.hypot;
 
 export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear }) {
   let recs = [], byId = new Map(), world = null, zone = null, key = '', scanAt = 0, slowAt = 0, fresh = true, trail = [];
-  let nextAmbush = 0, lookAt = 0, chatAt = { zone: 0, trade: 0, say: 0 }, later = [], last = 0, quietUntil = 0;
+  let nextAmbush = 0, lookAt = 0, chatAt = { zone: 0, trade: 0, say: 0, barter: 0 }, later = [], last = 0, quietUntil = 0;
   const r = Math.random, pick = l => l[Math.floor(r() * l.length)], between = ([a, b]) => a + r() * (b - a);
   const S = { get on() { return recs.length > 0; }, now: () => Date.now() / 1000 };
   const myZone = () => (G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
@@ -41,7 +41,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   S.start = server => {
     recs = !server?.agents ? [] : A.createCast(server.id).map(a => ({ a, n: null, key: '', place: null, line: null, lag: 0, ent: null, shown: false, on: a.i < A.seats(1), downUntil: 0, leaveAt: 0, rest: 0, foeT: 0 }));
     byId = new Map(recs.map(q => [q.a.id, q])); world = zone = null; key = ''; fresh = true; later = []; trail = [];
-    const t = S.now(); scanAt = slowAt = lookAt = 0; nextAmbush = t + PLAY.ambush.first; chatAt = { zone: t + 14, trade: t + 60, say: t + 25 };
+    const t = S.now(); scanAt = slowAt = lookAt = 0; nextAmbush = t + PLAY.ambush.first; chatAt = { zone: t + 14, trade: t + 60, say: t + 25, barter: t + 40 };
     Net.setAgentSource?.(recs.length ? S.list : null);
   };
   /** Who is on, for the lists: { id, name, cls, race, level, zone, agent: true }. */
@@ -84,6 +84,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
       if (!q.on) { drop(q); q.shown = false; continue; }
       if (q.downUntil) { if (t < q.downUntil) continue; q.downUntil = 0; q.n = null; }
       const seen = q.shown && q.place?.zone === zone && (q.ent || toHero(q.pos) < PLAY.unseen), over = q.n !== A.turnOf(q.a, t).n;
+      if (over && q.held) continue;      // it finishes its trade first
       if (over && seen && !q.leaveAt) { if (!q.foe && !fighting(q)) { q.leaveAt = t + 3.5; if (q.a.chatty > 0.8 && toHero(q.pos) < 16) S.speak(q, 'Right, I am off. See you around.'); } continue; }
       if (over && q.leaveAt > t) continue;
       if (over || (q.key !== key && !seen)) { drop(q); assign(q, zones, t); }
@@ -104,7 +105,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
       if (mate ? G.mode !== 'town' : !q.shown || q.ent || q.place?.zone !== z || !q.pos) continue;
       const o = q.o ||= { id: q.a.id, name: q.a.name, cls: q.a.cls, race: q.a.race, level: q.a.level, look: kitOf(q), tag: null, agent: true, x: 0, z: 0, face: 0 };
       if (mate) { const p = trail[Math.max(0, trail.length - 4 - 3 * k++)] || [G.hero.x, G.hero.z]; if (H(p[0] - o.x, p[1] - o.z) > 0.05) o.face = Math.atan2(p[0] - o.x, p[1] - o.z); [o.x, o.z] = p; }
-      else { o.x = q.pos.x; o.z = q.pos.z; o.face = q.pos.face; }
+      else { o.x = q.pos.x; o.z = q.pos.z; o.face = q.held ? Math.atan2(G.hero.x - o.x, G.hero.z - o.z) : q.pos.face; }
       o.zone = z; out.push(o);
     }
     return out;
@@ -126,6 +127,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     let best = null, bd = 22;
     for (const m of near) if (m.alive && (m.autoTarget === e.id || (e.hitBy === m.id && w.t - e.hitAt < 4)) && !m.evading) { const d = F.dist(m, e); if (d < bd) { bd = d; best = m; } }
     if (best) return best;
+    if (q.held) return null;      // busy trading with you
     // somebody in trouble next to it: the likely ones lend a hand
     if (q.a.chatty > 0.55 && h.alive && h.hp < h.maxHp * 0.45 && F.dist(h, e) < 16) { const m = near.find(m => m.alive && m.autoTarget === h.id && fair(m, q)); if (m) { if (q.helped !== m.id) { q.helped = m.id; if (r() < 0.6) S.speak(q, chatter('help', q.a, context(q))); } return m; } }
     const was = q.prey && w.byId(q.prey); if (was?.alive && fair(was, q) && F.dist(was, e) < 26 && G.fightTarget() !== was) return was; q.prey = null;
@@ -142,6 +144,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   S.step = (dt, move) => {
     if (!recs.length || !G.hero) return;
     const t = S.now(), z = myZone(), h = G.hero;
+    const gap = last ? Math.min(1, t - last) : 0; for (const q of recs) if (q.held) q.lag += gap;      // its rounds wait for it
     if (t - last > 5 && last) { fresh = true; scanAt = 0; for (const q of recs) if (q.leaveAt) q.n = null; }      // the tab slept: everybody has moved on
     last = t;
     if (world !== G.world || zone !== z) { for (const q of recs) { if (q.ent) { q.ent = null; q.foe = false; } if (zone !== z) { q.line = null; q.shown = false; q.key = ''; } } trail = []; if (zone !== z) fresh = true; world = G.world; zone = z; scanAt = 0; if (W.ZONE[z]) S.lastZone = z; }
@@ -177,7 +180,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     if (tgt || off > 5) q.lag += dt;      // it goes on with its rounds from where it left them
     q.busy = !!tgt; if (was && !tgt) { q.rest = t + between(PLAY.rest); q.prey = null; }
     F.stepCompanion(G.world, e, dt, move, { target: tgt, leader: { x: p.x, z: p.z }, follow: 0.35 });
-    if (!tgt && off < 0.6 && !p.moving) e.face = p.face;
+    if (!tgt && off < 0.6 && (!p.moving || q.held)) e.face = q.held ? Math.atan2(h.x - e.x, h.z - e.z) : p.face;
     // it cannot get there from here (a cliff, a fence): back on its way once nobody is looking
     q.lost = !tgt && off > 12 ? q.lost + dt : 0; if (q.lost > 9 && F.dist(e, h) > 34) { q.lost = 0; [e.x, e.z] = roomNear(G.world.canWalk || G.world.canStand, p.x, p.z); }
   }
@@ -243,6 +246,21 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   };
   const knock = q => { q.leaveAt = 0; };
 
+  // ---------------------------------------------------------------- trading (js/trade.js)
+  /** Where one is right now, if you can see it: { x, z }. */
+  S.whereIs = id => {
+    const q = byId.get(id); if (!q?.on || q.downUntil) return null;
+    if (inParty(id)) return G.mode === 'field' ? G.world.ents.find(e => e.kind === 'ally' && e.partyId === id && e.alive) || null : q.o || null;
+    return q.shown && q.place?.zone === zone && myZone() === zone ? q.ent || q.pos : null;
+  };
+  /** Why it will not trade with you at the moment, in its own words, or null. */
+  S.tradeNo = id => { const q = byId.get(id); return !q?.on ? 'I have to go.' : q.downUntil ? 'I am dead. Ask me in a minute.' : q.foe ? 'With you? Now? No.' : q.busy && fighting(q) ? 'One second, I am in a fight.' : null; };
+  /** It stands still and looks at you while you trade. */
+  S.hold = (id, on) => { const q = byId.get(id); if (q) { q.held = !!on; if (on) q.leaveAt = 0; } };
+  S.tradeSay = (id, text) => { const q = byId.get(id); if (q?.on && text) S.line(q, text, inParty(id) ? 'party' : 'say'); };
+  /** One close by with nothing better to do. */
+  S.idleNear = far => { const q = online().find(q => q.shown && !q.foe && !q.downUntil && !q.leaveAt && !q.busy && !muted.has(q.a.id) && !inParty(q.a.id) && q.place?.zone === zone && toHero(q.ent || q.pos) < far); return q ? { id: q.a.id, name: q.a.name, cls: q.a.cls, race: q.a.race, level: q.a.level } : null; };
+
   // ---------------------------------------------------------------- talking
   S.line = (q, text, chan = 'say') => {
     if (muted.has(q.a.id)) return;
@@ -277,11 +295,21 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     quietUntil = t + 5; slowly(back, () => { if (q.on) S.line(q, back, chan); });
     chatAt.zone = Math.max(chatAt.zone, t + 25);
   };
+  const near2 = (q, o) => { const a = q.ent || q.pos, b = o.ent || o.pos; return H(a.x - b.x, a.z - b.z) < 6; };
   // now and then one of them has something to say: a line in zone or trade chat, a word in passing
   function speakUp(t, h) {
     for (const chan of ['zone', 'trade']) if (t >= chatAt[chan]) {
       chatAt[chan] = t + (chan === 'zone' ? 55 : 150) + r() * (chan === 'zone' ? 80 : 160);
-      const l = online().filter(q => chan === 'trade' || q.place?.zone === zone); if (l.length) { const q = pick(l); S.line(q, chatter(chan, q.a, context(q)), chan); }
+      const l = online().filter(q => chan === 'trade' || q.place?.zone === zone); if (!l.length) continue;
+      const q = pick(l), o = pick(l);
+      if (chan === 'trade' && o !== q && r() < 0.45) { barter('chat', q.a.name, o.a.name, r).forEach(([who, text], i) => wait(i * (4 + r() * 4), () => S.line(who ? o : q, text, 'trade'))); continue; }      // two of them strike a deal: words only, they own nothing
+      S.line(q, chatter(chan, q.a, context(q)), chan);
+    }
+    if (t >= chatAt.barter) {      // and two that stand together do business in front of you
+      chatAt.barter = t + 3;
+      const l = h.alive && !h.ghost && !G.inCombat() ? online().filter(q => q.shown && !q.foe && !q.downUntil && !q.held && !q.busy && q.place?.zone === zone && !inParty(q.a.id) && toHero(q.ent || q.pos) < 18) : [];
+      const q = l.find(q => l.some(o => o !== q && near2(q, o))), o = q && l.find(o => o !== q && near2(q, o));
+      if (o) { chatAt.barter = t + 90 + r() * 120; barter('meet', q.a.name, o.a.name, r).forEach(([who, text, chan]) => wait(who * 2.6 + r(), () => S.line(who ? o : q, text, chan || 'emote'))); }
     }
     if (t >= chatAt.say) {
       const q = h.alive && !h.ghost && !G.inCombat() && online().find(q => q.shown && !q.foe && !q.downUntil && q.place?.zone === zone && !inParty(q.a.id) && toHero(q.ent || q.pos) < 7);

@@ -83,6 +83,7 @@ import { NODE_LOOK } from './wild.js';
 import { hasGood, groundGood } from './farm-goods.js';
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
+import * as UITrade from './ui-trade.js';
 import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
 import * as Social from './ui-social.js';
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
@@ -831,7 +832,7 @@ async function join(opts) {
   $('#join-status').textContent = '';
   $('#title').classList.add('hidden');
   $('#hud').classList.remove('hidden');
-  SOC.start();
+  SOC.start(); G.trade.start();
   UI.Menu.entered(o); if (G.popup?.kind === 'story') UI.Intro.play({ G });   // a character's first time in the world: the fly-in, then its story page
   buildSkillbar();
   ensureZone(true); camFollow(0, true);
@@ -1458,7 +1459,7 @@ function tipRow(row, it, o) {
 }
 
 // ---------------------------------------------------------------- panels
-const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'stable', 'debug'];
+const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'trade', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'stable', 'debug'];
 const panelSig = {};
 function openPanel(p) { $('#panel-' + p).classList.remove('hidden'); panelSig[p] = ''; renderPanels(true); }
 function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); keepTip(); if (list.includes('fixture')) selFix = null; }
@@ -1505,6 +1506,7 @@ function renderPanels(force) {
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
   if (isOpen('ledger')) { const s = JSON.stringify(G.shop.ledger); if (force || panelSig.ledger !== s) { panelSig.ledger = s; renderLedger(); } }
   if (isOpen('party')) Social.render(force);
+  UITrade.tick(force);
   const qSig = JSON.stringify(G.char.quests) + (G.char.flags.questPin || '') + bagSig;
   if (isOpen('quests') && (force || panelSig.quests !== qSig)) { panelSig.quests = qSig; renderQuests(); }
   if (isOpen('npc') && G.dialog) {
@@ -2410,6 +2412,8 @@ UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () =>
 UI.Toasts.init({ G });
 Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UIJobs.init({ G });
+UITrade.init({ G, tile: slotHtml, rarity: UI.rarityClass, crest: UI.classCrest, coins: UI.coins, tipRow, hideTip, confirm: confirmBox, className: id => G.classes[id]?.name || '', open: () => openPanel('trade'), close: () => closePanels(['trade']), isOpen: () => isOpen('trade') });   // trading face to face (js/trade.js)
+addEventListener('pagehide', () => { if (G.trade.on) G.trade.cancel('away', true); });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });

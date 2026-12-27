@@ -42,6 +42,7 @@ import * as City from './city.js';
 import * as Prop from './property.js';
 import { attachTravel, stableGround, stableSolids } from './travel.js';
 import { attachBuyback } from './buyback.js';
+import { attachTrade } from './trade.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import { attachGhost } from './ghost.js';
 import { attachRaise } from './raise.js';
@@ -830,6 +831,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   }
   G.flushClaim = flushClaim;
+  // Can this be put on the table of a trade (js/trade.js)? Loot the server has not counted yet cannot, nor a stack some of it went onto.
+  const canOffer = it => { if (Net.isOnline() && (!it.netId || (it.type !== 'gear' && unclaimed().some(x => x?.id === it.id)))) { putAway([it]); return false; } return true; };
   Net.writes.late = () => { if (Net.isOnline() && G.char) G.syncServer({ flush: false }); };      // an answer nobody waited for any more: look again
   // load_character -> bag, worn gear, gold (online.js syncCharacter). Online the server wins; against the offline
   // world only the slots are aligned so move_item and friends name the same rows.
@@ -3100,6 +3103,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
   attachFarm(G, { say, addToBag, dropAt, putAway, flushClaim, workXp, storyEvt, heldRoom, settled: () => supplyBusy });   // G.farm, G.farmCall ... (js/farm-play.js)
+  attachTrade(G, { say, Net, addToBag, canOffer });   // trading with players and agents (js/trade.js)
   attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   attachGhost(G, { say, refuse, wear: () => wearGear(ECON.repair.perDeath) });   // and you run back to it as a ghost (js/ghost.js)

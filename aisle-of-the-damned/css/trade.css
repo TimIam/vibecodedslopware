@@ -1,0 +1,37 @@
+/* Aisle of the Damned: the trade window (js/ui-trade.js). Loaded after game.css and social.css. */
+#panel-trade { left: 50%; top: 5%; transform: translateX(-50%); width: 580px; max-width: calc(100vw / var(--ui) - 12px); box-sizing: border-box; max-height: calc(92vh / var(--ui)); --aw: #8a5a14; --aw2: #5f3c0a; padding-bottom: 0; }
+.tr-top { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; } .tr-top > i { flex: none; width: 38px; height: 38px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px #000, 0 0 0 2px #d9c89a; } .tr-top svg { display: block; width: 100%; height: 100%; }
+.tr-top > span { flex: 1; min-width: 0; } .tr-top b { font: 700 17px/1.2 var(--f-title); color: var(--head); } .tr-top small { display: block; font-size: 12px; color: var(--dim); }
+.tr-top em { flex: none; font: 600 11px/1.2 var(--f-ui); color: var(--dim); text-align: right; } .tr-top em b { display: block; font: 700 15px/1.2 var(--f-ui); }
+.tr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.tr-side { display: flex; flex-direction: column; min-width: 0; padding: 8px 9px; border-radius: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); }
+.tr-side.ok { box-shadow: inset 0 0 0 2px #2c8a3c; background: #e4f3d2; } .tr-side.changed { box-shadow: inset 0 0 0 2px #c26a12; background: #fff0cf; }
+#panel-trade .tr-side h4 { margin: 0 0 7px; }
+.tr-list { flex: 1; min-height: 88px; max-height: 176px; overflow-y: auto; }
+.tr-none { margin: 4px 0; font-size: 12.5px; line-height: 1.4; color: var(--dim); }
+.tr-row { display: flex; align-items: center; gap: 7px; min-height: 42px; padding: 2px 0; } .tr-row + .tr-row { border-top: 1px solid var(--rule); }
+.tr-row > span { flex: 1; min-width: 0; font: 600 13px/1.25 var(--f-ui); overflow-wrap: anywhere; } .tr-row small { color: var(--dim); }
+.tr-n { flex: none; display: flex; align-items: center; } .tr-n button { width: 26px; height: 28px; padding: 0; font: 700 16px/1 var(--f-ui); }
+#panel-trade input { box-sizing: border-box; min-width: 0; padding: 5px 6px; border: 0; border-radius: 5px; font: 700 13px/1.2 var(--f-ui); color: #2c2117; background: #fffdf4; box-shadow: inset 0 0 0 1px #a8803a, inset 0 1px 3px #0003; user-select: text; cursor: text; }
+.tr-n input { width: 32px; height: 28px; margin: 0 3px; text-align: center; }
+.tr-x { flex: none; width: 26px; height: 28px; padding: 0; font: 700 16px/1 var(--f-ui); }
+.tr-gold { display: flex; align-items: center; gap: 7px; min-height: 34px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule); font: 600 13px/1.2 var(--f-ui); color: var(--body); } .tr-gold input { flex: 1; width: 0; } .tr-gold small { white-space: nowrap; } .tr-gold > b { margin-left: auto; font-size: 15px; }
+.tr-lamp { margin-top: 6px; font: 600 12px/1.3 var(--f-ui); color: var(--dim); } .tr-lamp::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: #b9a67c; box-shadow: inset 0 1px 2px #0006; } .tr-lamp.on { color: var(--yes); } .tr-lamp.on::before { background: #2fa845; box-shadow: 0 0 6px #2fa845; }
+#panel-trade .tr-say { margin: 9px 0 0; padding: 8px 11px; min-height: 19px; border-left: 4px solid var(--aw); background: var(--well); font: 500 13px/1.45 var(--f-ui); color: var(--body); } .tr-say b { color: var(--head); } #panel-trade .tr-say.warn { border-color: #c0392b; color: var(--no); font-weight: 600; }
+.tr-say button { padding: 4px 9px 5px; margin-left: 6px; font-size: 12px; }
+.tr-stock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+button.tr-ware { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 6px; text-align: left; color: var(--body); text-shadow: none; background: var(--well); box-shadow: inset 0 0 0 1px var(--rule); } button.tr-ware:hover:not(:disabled) { background: var(--hover); filter: none; } button.tr-ware:active:not(:disabled) { box-shadow: inset 0 0 0 1px var(--rule); }
+button.tr-ware.picked { background: #e4f3d2; box-shadow: inset 0 0 0 2px #2c8a3c; } .tr-ware > span { min-width: 0; } .tr-ware b { display: block; font: 600 12.5px/1.2 var(--f-ui); overflow-wrap: anywhere; } .tr-ware b small { display: inline; } .tr-ware small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--dim); }
+#panel-trade .tr-ware .g { color: #84430a; }
+.tr-bag { display: grid; grid-template-columns: repeat(auto-fill, 56px); gap: 5px; max-height: 122px; overflow-y: auto; padding: 3px; } .tr-bag .tr-none { grid-column: 1 / -1; }
+.tr-bag .islot.given { opacity: .45; } .tr-bag .islot.given .q { visibility: hidden; } .tr-bag .islot:focus-visible { outline: none; filter: drop-shadow(0 0 0 #1557b4) drop-shadow(0 0 3px #1557b4) brightness(1.2); background: #1557b4; }
+.tr-foot { position: sticky; bottom: 0; z-index: 4; display: flex; justify-content: flex-end; gap: 9px; margin: 9px -12px 0; padding: 10px 12px 13px; background: linear-gradient(#f3e6c400, #f3e6c4 24%); }
+.tr-foot button { min-width: 108px; padding: 10px 14px 11px; font: 700 14px/1 var(--f-cond); letter-spacing: 1px; } .tr-foot .primary { min-width: 172px; }
+@media (max-width: 680px) {
+  #panel-trade { top: 6px; max-height: calc(100vh / var(--ui) - 12px); }
+  .tr-cols { gap: 6px; } .tr-side { padding: 7px; } .tr-list { min-height: 66px; max-height: 26vh; }
+  .tr-row { flex-wrap: wrap; } .tr-row .itag.sm { width: 34px; height: 34px; } .tr-n { order: 5; margin-left: 41px; } .tr-n button, .tr-x { width: 32px; height: 32px; } .tr-n input { height: 32px; }
+  .tr-stock { grid-template-columns: minmax(0, 1fr); gap: 5px; } button.tr-ware { min-height: 46px; } .tr-gold { flex-wrap: wrap; }
+  #panel-trade input { font-size: 16px; }      /* smaller, and an iPhone zooms the page */
+  .tr-foot button { flex: 1; min-width: 0; min-height: 44px; } .tr-foot .primary { flex: 2; min-width: 0; }
+}

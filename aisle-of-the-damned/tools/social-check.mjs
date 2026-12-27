@@ -72,7 +72,7 @@ try {
   await say(A, '/w Cy secret plan'); await said(C, '[Whisper] Ann Lee: secret plan', 'a whisper arrives');
   await say(C, '/r who is this'); await said(A, '[Whisper] Cy: who is this', '/r answers it');
   await say(C, '/w ann lee two words'); await said(A, '[Whisper] Cy: two words', 'a name with a space works');
-  await say(C, '/trade selling pickles'); await said(B, '[Trade] Cy: selling pickles', 'trade chat reaches the server');
+  await say(C, '/t selling pickles'); await said(B, '[Trade] Cy: selling pickles', 'trade chat reaches the server');
   await say(A, '/w Nobody hi'); await A.page.waitForTimeout(800);
   const lb = await log(B), lc = await log(C);
   check(!lb.some(m => /secret plan|who is this|two words/.test(m)), 'Bob saw none of the whispers'); check(!lc.some(m => m.includes('dungeon later')), 'Cy saw none of the party chat');
@@ -97,7 +97,7 @@ try {
   console.log('friends and ignoring');
   await say(A, '/friend Cy'); await until(A, () => window.__ad.G.social.data.friends.length === 1, null, 'Cy is a friend');
   await say(B, '/ignore Cy'); await until(B, () => window.__ad.G.social.data.ignored.length === 1, null, 'Bob ignores Cy');
-  await say(C, '/trade spam spam'); await said(A, 'spam spam', 'Ann hears Cy'); check(!(await log(B)).some(m => m.includes('spam spam')), 'Bob does not');
+  await say(C, '/t spam spam'); await said(A, 'spam spam', 'Ann hears Cy'); check(!(await log(B)).some(m => m.includes('spam spam')), 'Bob does not');
   await say(C, '/w Bob let me in'); await C.page.waitForTimeout(700); check(!(await log(B)).some(m => m.includes('let me in')), 'nor a whisper from Cy');
 
   console.log('syndicate');

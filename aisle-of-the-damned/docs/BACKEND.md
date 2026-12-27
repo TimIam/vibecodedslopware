@@ -9,6 +9,7 @@ The MMO's persistent state lives in Supabase (Postgres + Auth + Realtime), in it
 | `supabase/migrations/20261220120000_aotd_mmo_fixes.sql` | The follow-up, run after it: world.js levels, items.js stack sizes and skill-ups, minted quest rewards, legendaries and unlocks, consumables, the Bag of Holding On, the Register of First Sale, item provenance, and the current generated seed |
 | `supabase/migrations/20261221210000_aotd_town_merchants.sql` | Town merchants: `market_stands` (where each counter stands), `market_goods` (every offer with its exact stats and price) and `buy_market`. **Applied.** The catalogue mirrors `js/market.js` and the zone layout: when either changes, `tools/market.test.mjs` fails, and a new migration must replace both tables with the output of `tools/market-data.mjs` |
 | `supabase/migrations/20261225120000_aotd_buy_back.sql` | Buying back: the `buyback` table, `buyback_list`, `buy_back`, and `sell_to_vendor` that fills the list. **Not applied yet**; without it the game hides the Buy back page. Checked by `tools/backend-buyback.mjs`. |
+| `supabase/migrations/20261227140000_aotd_trade.sql` | Trading face to face: `trades` and its RPCs, and dealing with agents (`agent_deals`, `agent_trade`, `agent_deal`). **Not applied yet**; without it a trade request says it could not be done, and nothing else changes. Checked by `tools/backend-swap.mjs` |
 | `aisle-of-the-damned/tools/gen-backend-seed.mjs` | Writes the reference data from the game modules into the newest migration (the follow-up) |
 | `aisle-of-the-damned/js/net.js` | Browser client: RPCs, realtime channels, offline mode, and the adapter `js/online.js` calls |
 | `aisle-of-the-damned/tools/backend-check.mjs` | `node aisle-of-the-damned/tools/backend-check.mjs`: static SQL checks over both migrations, seed freshness, the server's gear check against everything items.js makes, an offline playthrough, and (with PGlite) both migrations run on real Postgres and compared with items.js and world.js |
@@ -170,6 +171,8 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `set_goods_slot(p_character, p_slot?)` | The Bag of Holding On's seventh protected slot (below). Returns `{goods_slot, protected_slots, bag_slots}` |
 | `use_consumable(p_character, p_item)` | Drink, apply or throw one consumable from the bag (below). Returns `{def, effect, stat, potency, category, cooldown_secs, duration_secs, ready_at, left}` |
 | `give_item(p_character, p_item, p_to)` | Hand a bag item to another present player |
+| `trade_ask(p_character, p_target)`, `trade_answer(p_character, p_trade, p_yes)`, `trade_set(p_character, p_trade, p_items, p_gold)`, `trade_ok(p_character, p_trade, p_rev, p_yes?)`, `trade_cancel(p_character, p_trade, p_why?)`, `trade_state(p_character, p_trade?)` | Trading with a player (Trading, below) |
+| `agent_trade(p_character, p_agent)`, `agent_deal(p_character, p_agent, p_items, p_gold, p_want, p_key?, p_pay?)` | Trading with an agent (Trading, below) |
 | `sell_to_vendor(p_character, p_item)` | Pays `max(1, round(fair x 0.15))` (items.js `vendorPrice`) |
 | `buyback_list(p_character)` | What a shopkeeper still has of yours: the last 12 sales to an NPC, for 7 days, each with the price paid. Not what was sold in a fight with another player |
 | `buy_back(p_character, p_item)` | The same item row back in the bag for exactly what was paid; the sale is undone (its `sales` line goes). PT404 gone, PT402 gold, PT409 bag full or fighting |
@@ -276,6 +279,33 @@ bag, listing deleted, `sales` row written. A second buyer racing for the same li
 lock, then gets 404. Every function that writes into a bag holds that character's row lock first.
 No legendary changes this: a player always pays the posted price, and the seller gets exactly that
 (the Register of First Sale's tips come from NPC customers only).
+
+### Trading
+
+**Two players.** `trades` holds the table: who, both offers, both accepts and `rev`, which goes up with every change. All six calls answer with the trade as the
+caller sees it (`{id, status, why, note, rev, with, mine, theirs}`; `trade_state` with `{trade, asks}`) and tell both private topics `{k: 'trade', id}`.
+
+- An offer is sent whole and only names items (`[{id, qty}]`, at most 12) and gold. Nothing is reserved. Any change clears both accepts; `trade_ok` names the `rev` it was shown and is refused for another.
+- The second accept swaps in the same transaction. Locks: both characters by id, the trade, the items by id. Looked at again there: each item is in its giver's bag, is still
+  what was offered and as many, the gold, a free slot for every piece on both sides (counting what leaves), the gold cap. Something wrong: nothing moves, both accepts go, `note` says what.
+- `trade_why` ends a trade when a side is absent (no heartbeat, or no word from its client for 45 s), has died since it opened, is in a fight with a player, is indoors or in another
+  zone, or is more than 30 m off (the clients keep to 14). On a PvE server positions and fights with monsters are the client's word, as everywhere: the client ends the trade for those.
+- Everything is safe to repeat: the same offer changes nothing, a second accept of a finished trade answers `done`. A request lasts 60 s. After a no the same player can be asked again in 20 s.
+- Whole stacks and gear keep their row (id, provenance, a mushroom's sealed kind); part of a stack becomes a new row.
+
+**An agent.** Nothing about agents is stored and clients work them out by themselves, so a client's word about one is worth nothing. The server derives what agent `n` of a server has
+for a character on a UTC day (`agent_stock`: one stack of goods, one of materials of your tier, one piece of a town merchant's gear for your class) and what it says to an offer (`agent_deal`
+without a key asks, with a key and the gold expected it does the deal, once per key).
+
+| | |
+|---|---|
+| it sells | at 125% of fair, gear at 130%; each thing once a day per character |
+| it buys | at 30% of fair, 45% for the one kind it is after that day (a shopkeeper pays 15%, a shelf 85% and up); no crates, no unidentified mushrooms |
+| per character and day | 10 deals and 50 + 25 x level gold with all agents together (75g at level 1, 675g at 25: about five minutes of play at 25) |
+| per agent | a purse of (20 + 8 x level) x 0.6 to 1.4 |
+
+Nothing in the game sells below fair, so buying to sell to an agent always loses. What is left is a small faucet with a hard daily end, and a sink where they sell.
+**Limitation:** the server does not know where an agent stands or whether it is busy, only that its seat is not taken by a player. The client checks that; cheating it only saves a walk.
 
 ### NPC customers and staff (an honest limitation)
 

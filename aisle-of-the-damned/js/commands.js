@@ -3,7 +3,7 @@
 
 // name -> the command it runs. The first name of each is the one /help and the suggestions use.
 const NAMES = {
-  say: 's', party: 'p g group', syndicate: 'sy syn gu guild', zone: 'z 1', trade: 't 2', whisper: 'w tell pm msg', reply: 'r',
+  say: 's', party: 'p g group', syndicate: 'sy syn gu guild', zone: 'z 1', trade: 'barter', tradechat: 't 2 wts wtb', whisper: 'w tell pm msg', reply: 'r',
   invite: 'inv', accept: '', decline: '', leave: 'leaveparty', kick: 'remove', lead: 'promote',
   friend: 'addfriend', ignore: 'block mute', unfriend: 'removefriend unignore unblock unmute', friends: 'social syndicates',
   follow: 'f', unfollow: 'stopfollow', target: 'tar', assist: 'a', targetnearest: 'targetenemy tn', cleartarget: 'ct', startattack: 'attack', stopattack: '',
@@ -80,7 +80,8 @@ export function howLong(secs) {
 
 export const HELP = [
   'Chat commands',
-  'TALK  ·  /say (/s) nearby.   /party (/p) your group.   /syndicate (/sy).   /zone (/z).   /trade (/t) the whole server.',
+  'TALK  ·  /say (/s) nearby.   /party (/p) your group.   /syndicate (/sy).   /zone (/z).   /t (/tradechat) trade chat, the whole server.',
+  'TRADE  ·  /trade [name]  ·  Trade items and gold with the player or agent you clicked, or with that one. They have to stand next to you.',
   '/w <name> <text>  ·  Whisper.   /r <text>  ·  Answer the last whisper.   /afk or /dnd [text]  ·  Tell whisperers you are away or busy.',
   'FOLLOW  ·  /follow [name] (/f)  ·  Run behind a player near you. Move, click or press Esc to stop, or type /unfollow.',
   'TARGET  ·  /target <name> (/tar), /targetnearest, /cleartarget.   /assist [name] (/a)  ·  Target what a group member is fighting.',

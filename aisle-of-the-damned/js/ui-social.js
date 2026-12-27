@@ -41,7 +41,7 @@ export function init(c) {
   // Esc closes the menu and nothing behind it, whoever has the keyboard
   addEventListener('keydown', ev => { if (ev.key === 'Escape' && !menuEl.hidden) { ev.stopImmediatePropagation(); ev.preventDefault(); close(); } }, true);
   addEventListener('mousedown', ev => { if (!menuEl.hidden && !menuEl.contains(ev.target)) close(); }, true);
-  invEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const i = invites().find(x => key(x) === b.dataset.key); if (i) answer(i, b.dataset.yes === '1'); });
+  invEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.wait) { G().trade.cancel(); return draw(); } const i = invites().find(x => key(x) === b.dataset.key); if (i) answer(i, b.dataset.yes === '1'); });
   Cards.onFight(() => { for (const i of invites()) hold(i); });
 }
 export function show(t) { if (t) tab = t; ctx.openPanel('party'); }
@@ -175,12 +175,12 @@ export function menu(p, at) {
   const c = p.cls || p.class, friend = s.isFriend(p.id), ignored = s.ignores(p.id), inGroup = s.inGroup(p.id);
   if (p.agent) {
     const g = G(), mate = g.party.some(q => q.id === p.id);
-    if (!ignored) add('Whisper', () => Chat.whisper(p.name));
+    if (!ignored) { add('Whisper', () => Chat.whisper(p.name)); add('Trade', () => g.trade.request(p)); }
     if (mate) add('Remove from group', run(() => g.leaveParty(p.id))); else if (!ignored) add('Invite to group', run(() => s.invite(p)));
     if (g.agents.canAttack(p.id)) add('Attack', () => g.agents.attack(p.id));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
   } else if (s.live) {
-    if (!ignored) add('Whisper', () => Chat.whisper(p.name));
+    if (!ignored) { add('Whisper', () => Chat.whisper(p.name)); add('Trade', () => G().trade.request(p)); }
     if (inGroup) { if (s.group?.leader_id === s.me()) add('Make group leader', run(() => s.lead(p))); if (s.leads()) add('Remove from group', run(() => s.kick(p))); }
     else if (!ignored && s.leads()) add('Invite to group', run(() => s.invite(p)));
     if (!ignored && s.rank() > 0 && !s.syndicate.members.some(m => m.id === p.id)) add(`Invite to ${s.syndicate.name}`, run(() => s.recruit(p)));
@@ -201,12 +201,13 @@ const close = () => { menuEl.hidden = true; };
 export const menuOpen = () => !!menuEl && !menuEl.hidden;
 
 // ---------------------------------------------------------------- "Bob invites you"
-// The dungeons your group has open are cards of the same kind (js/dungeon-share.js).
+// The dungeons your group has open are cards of the same kind (js/dungeon-share.js), and so is somebody who wants to trade (js/trade.js).
 const runs = () => (G()?.mode === 'field' || G()?.mode === 'town' ? G().share?.offers() || [] : []);
-const invites = () => [...(S().live ? [...S().data.invites, ...S().data.offers] : []), ...runs()];
-const answer = (i, yes) => i.run ? (yes ? G().share.join(i.run) : G().share.dismiss(i.run), draw()) : S().answer(i, yes);
-const key = i => i.run ? 'run|' + i.run : 'invite|' + (i.group_id ? 'g' + i.group_id : 's' + i.syndicate_id);
-const text = i => i.run ? `<b>${esc(i.name)}</b> opened <b>${esc(G().share.where(i))}</b><small>${i.n} of ${GROUP} inside. You fight the same monsters.${i.fin ? ' Its last boss is down.' : ''}</small>` : (i.group_id ? `<b>${esc(i.from)}</b> invites you to ${i.size > 1 ? `a group of ${i.size}` : 'a group'}<small>${esc(cls(i.class))}, level ${i.level}</small>`
+const trades = () => (G()?.trade?.asks || []).map(a => ({ trade: a, id: a.id, left: a.left, class: a.who.cls }));
+const invites = () => [...trades(), ...(S().live ? [...S().data.invites, ...S().data.offers] : []), ...runs()];
+const answer = (i, yes) => i.trade ? G().trade.answer(i.trade, yes) : i.run ? (yes ? G().share.join(i.run) : G().share.dismiss(i.run), draw()) : S().answer(i, yes);
+const key = i => i.trade ? 'trade|' + i.id : i.run ? 'run|' + i.run : 'invite|' + (i.group_id ? 'g' + i.group_id : 's' + i.syndicate_id);
+const text = i => i.trade ? `<b>${esc(i.trade.who.name)}</b> wants to trade<small>${esc(cls(i.trade.who.cls))}, level ${i.trade.who.level}${i.trade.who.agent ? ' &middot; agent' : ''}</small>` : i.run ? `<b>${esc(i.name)}</b> opened <b>${esc(G().share.where(i))}</b><small>${i.n} of ${GROUP} inside. You fight the same monsters.${i.fin ? ' Its last boss is down.' : ''}</small>` : (i.group_id ? `<b>${esc(i.from)}</b> invites you to ${i.size > 1 ? `a group of ${i.size}` : 'a group'}<small>${esc(cls(i.class))}, level ${i.level}</small>`
   : `<b>${esc(i.from)}</b> invites you to join <b>${esc(i.name)}</b><small>&lt;${esc(i.tag)}&gt;, a syndicate of ${i.size}</small>`);
 const known = new Set();
 // while fighting it is a card in the column like every other popup (js/ui-cards.js); a click on that brings it up
@@ -214,18 +215,21 @@ function hold(i) {
   const k = key(i); if (held.has(k)) return;
   held.add(k);
   if (i.run) return Cards.push({ key: k, kind: 'invite', title: 'Dungeon open', text: `${i.name}: ${G().share.where(i)}`, icon: glyph('person', 'navy'), weight: 'story', hint: 'Join them', open: () => { held.delete(k); draw(); }, drop: () => answer(i, false) });
+  if (i.trade) return Cards.push({ key: k, kind: 'invite', title: 'Trade request', text: i.trade.who.name, icon: glyph('person', 'navy'), weight: 'story', hint: 'Answer it', open: () => { held.delete(k); draw(); }, drop: () => answer(i, false) });
   Cards.push({ key: k, kind: 'invite', title: i.group_id ? 'Group invite' : 'Syndicate invite', text: i.from, sub: i.name || '', icon: glyph('person', 'navy'), weight: 'story', hint: 'Answer it', open: () => { held.delete(k); draw(); }, drop: () => S().answer(i, false) });
 }
 export function tick() {
   if (!invEl || !G()?.char) return;
   const l = invites(), keys = new Set(l.map(key));
   for (const k of known) if (!keys.has(k)) { known.delete(k); if (held.delete(k)) Cards.remove(k); }
-  for (const i of l) if (!known.has(key(i))) { known.add(key(i)); if (!i.run) G().say(i.group_id ? `${i.from} invites you to a group. /accept or /decline.` : `${i.from} invites you to join ${i.name}. /accept or /decline.`, 'sys'); if (Cards.holding()) hold(i); }
+  for (const i of l) if (!known.has(key(i))) { known.add(key(i)); if (!i.run) G().say(i.trade ? `${i.trade.who.name} wants to trade with you. /accept or /decline.` : i.group_id ? `${i.from} invites you to a group. /accept or /decline.` : `${i.from} invites you to join ${i.name}. /accept or /decline.`, 'sys'); if (Cards.holding()) hold(i); }
   draw();
 }
+const span = i => (i.trade ? 60 : i.group_id ? 120 : 600);
 let invHtml = '';
 function draw() {
   const l = invites().filter(i => !held.has(key(i))).slice(0, 3);
-  const h = l.map(i => `<div class="inv"><i>${classCrest(i.class || 'greeter')}</i><p>${text(i)}</p><button type="button" class="primary" data-key="${key(i)}" data-yes="1">${i.run ? 'Join' : 'Accept'}</button><button type="button" data-key="${key(i)}">${i.run ? 'Not now' : 'Decline'}</button>${i.run ? '' : `<s style="animation-duration:${i.group_id ? 120 : 600}s;animation-delay:-${(i.group_id ? 120 : 600) - i.left}s"></s>`}</div>`).join('');
+  const w = G().trade?.on, wait = w?.status === 'asked' && w.kind === 'player' ? `<div class="inv"><i>${classCrest(w.who.cls || 'greeter')}</i><p>You asked <b>${esc(w.who.name)}</b> to trade<small>Waiting for an answer</small></p><span></span><button type="button" data-wait="1">Cancel</button><s style="animation-duration:60s"></s></div>` : '';
+  const h = wait + l.map(i => `<div class="inv"><i>${classCrest(i.class || 'greeter')}</i><p>${text(i)}</p><button type="button" class="primary" data-key="${key(i)}" data-yes="1">${i.run ? 'Join' : 'Accept'}</button><button type="button" data-key="${key(i)}">${i.run ? 'Not now' : 'Decline'}</button>${i.run ? '' : `<s style="animation-duration:${span(i)}s;animation-delay:-${Math.max(0, span(i) - i.left)}s"></s>`}</div>`).join('');
   if (h !== invHtml) { invHtml = h; invEl.innerHTML = h; }
 }
