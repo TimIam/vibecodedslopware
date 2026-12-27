@@ -36,7 +36,7 @@ async function join(name, cls, { view = { viewport: { width: 1280, height: 800 }
   await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
   await page.evaluate(async s => { const A = window.__ad; await A.newChar({ ...s, ruleset: 'pve' }); A.closeModals?.(); }, { name, cls, race: 'hearthfolk', ...more });
   await page.evaluate(() => { const A = window.__ad; A.teleport('town'); A.closeModals?.(); });
-  return { name, page, id: await page.evaluate(() => window.__ad.net.selfId()) };
+  return { name, page, phone: !!view.hasTouch, id: await page.evaluate(() => window.__ad.net.selfId()) };
 }
 const say = async (p, text) => { await p.page.evaluate(() => document.activeElement?.blur()); await p.page.keyboard.press('Enter'); await p.page.fill('#chatin', text); await p.page.keyboard.press('Enter'); await p.page.evaluate(() => document.activeElement?.blur()); };
 const log = p => p.page.evaluate(() => window.__ad.G.log.map(l => l.msg));
@@ -46,7 +46,7 @@ const shot = async (p, n) => { if (shots) await p.page.screenshot({ path: path.j
 const stand = (p, x, z) => p.page.evaluate(([x, z]) => { const h = window.__ad.G.hero; h.x = x; h.z = z; window.__ad.G.moveTo = null; }, [x, z]);
 const bagOf = p => p.page.evaluate(() => window.__ad.G.char.bag.slots.filter(Boolean).map(i => `${i.name} x${i.qty || 1}`).sort().join(', '));
 const goldOf = p => p.page.evaluate(() => window.__ad.G.char.gold);
-const click = (p, sel) => p.page.locator('#panel-trade ' + sel).first().click();
+const press = (p, l) => (p.phone ? l.tap() : l.click()), click = (p, sel) => press(p, p.page.locator('#panel-trade ' + sel).first());
 const tile = (p, name) => click(p, `.tr-bag .islot[aria-label*="${name}"]`);
 const accept = async p => { await p.page.waitForFunction(() => { const b = document.querySelector('#panel-trade [data-do="accept"]'); return b && !b.disabled; }); await click(p, '[data-do="accept"]'); };
 const isOpen = () => !document.querySelector('#panel-trade').classList.contains('hidden');
@@ -63,12 +63,12 @@ async function players() {
   await said(B, '', 'Bob is in'); await say(A, '/trade selling jelly'); await said(A, 'to talk in trade chat type /t selling jelly', '/trade and no name says so, and nothing is sent'); check(!(await log(B)).some(m => m.includes('selling jelly')), 'Bob heard nothing of it');
   await say(A, '/t selling jelly'); await said(B, '[Trade] Ann Lee: selling jelly', '/t is the trade chat');
   await say(A, '/trade bob'); await until(B, () => document.querySelector('#invites .inv')?.innerText.includes('wants to trade'), null, 'Bob gets a card'); await shot(B, 'phone-ask'); await shot(A, 'waiting');
-  await B.page.locator('#invites button[data-yes]').click(); await until(A, isOpen, null, 'a window opens for Ann'); await until(B, isOpen, null, 'and for Bob');
+  await press(B, B.page.locator('#invites button[data-yes]')); await until(A, isOpen, null, 'a window opens for Ann'); await until(B, isOpen, null, 'and for Bob');
   await tile(A, 'Mop Handle'); await until(B, () => document.querySelector('#panel-trade .theirs')?.innerText.includes('Mop Handle of Doom'), null, 'Bob sees her mace');
   await A.page.evaluate(() => { window.jelly = window.__ad.G.char.bag.slots.reduce((n, i) => n + (i?.id === 'slime_jelly' ? i.qty : 0), 0); }); await tile(A, 'Slime Jelly'); await A.page.locator('#panel-trade [data-n]').fill('4'); await A.page.keyboard.press('Enter'); await until(B, () => /Slime Jelly x4/.test(document.querySelector('#panel-trade .theirs')?.innerText), null, 'and four of her jellies');
   await B.page.locator('#panel-trade [data-k="gold"]').fill('75'); await B.page.keyboard.press('Enter'); await until(A, () => /75/.test(document.querySelector('#panel-trade .theirs .tr-gold')?.innerText), null, "Ann sees Bob's 75g");
   await A.page.locator('#panel-trade .tr-bag .islot').first().hover(); await shot(A, 'open-tip'); await B.page.waitForTimeout(1300); await shot(B, 'phone-open');
-  await accept(A); await until(B, () => document.querySelector('#panel-trade .theirs')?.classList.contains('ok'), null, 'Ann accepts, and Bob sees it'); await shot(B, 'phone-accepted');
+  await accept(A); await until(B, () => document.querySelector('#panel-trade .theirs')?.classList.contains('ok'), null, 'Ann accepts, and Bob sees it'); await shot(B, 'phone-accepted'); await click(B, '.theirs .tr-row'); await until(B, () => /Mop Handle/.test(document.querySelector('#tooltip:not(.hidden)')?.innerText), null, 'a tap on it shows its card'); await shot(B, 'phone-tip');
   await tile(B, 'Honeycomb'); await until(A, () => { const o = window.__ad.G.trade.on; return !o.mine.ok && o.theirs.items.length === 1; }, null, 'Bob adds something: her accept is gone'); await shot(A, 'changed');
   await accept(A); await accept(B); await said(A, 'Traded with Bob', 'done, says Ann'); await said(B, 'Traded with Ann Lee', 'and Bob');
   await until(A, () => window.__ad.G.char.gold === 275 && window.__ad.G.char.bag.slots.some(i => i?.id === 'honeycomb' && i.qty === 5) && window.__ad.G.char.bag.slots.reduce((n, i) => n + (i?.id === 'slime_jelly' ? i.qty : 0), 0) === window.jelly - 4, null, 'Ann has the gold, the honeycomb and four jellies fewer');
@@ -90,7 +90,7 @@ async function meet(p) {      // an agent in town, brought to where you stand
 async function withAgent(p, name, ready) {
   const a = await meet(p); await say(p, '/trade ' + a.name); await until(p, isOpen, null, `${a.name} trades`); await until(p, n => window.__ad.G.log.some(l => l.msg.includes(`${n}: `)), a.name, 'and says so in chat'); await shot(p, name + '-open');
   const W = () => window.__ad.G.trade.on, was = await goldOf(p), stock = await p.page.evaluate(() => window.__ad.G.trade.on.terms.stock.map(s => ({ key: s.key, price: s.price, name: s.item.name, qty: s.item.qty || 1 }))), s = [...stock].sort((x, y) => x.price - y.price)[0];
-  await p.page.locator(`#panel-trade [data-key="${s.key}"]`).click(); await until(p, () => window.__ad.G.trade.on.says?.code === 'short', null, 'asked for something, it names its price'); check(await p.page.locator('#panel-trade [data-do="accept"]').isDisabled(), 'and there is no deal yet'); await shot(p, name + '-short');
+  await click(p, `[data-key="${s.key}"]`); await until(p, () => window.__ad.G.trade.on.says?.code === 'short', null, 'asked for something, it names its price'); check(await p.page.locator('#panel-trade [data-do="accept"]').isDisabled(), 'and there is no deal yet'); await shot(p, name + '-short');
   await click(p, '[data-do="need"]'); await until(p, () => window.__ad.G.trade.on.says?.ok, null, 'for its price it agrees'); await shot(p, name + '-agreed'); await accept(p); await said(p, 'Traded with ' + a.name, 'and the deal is done');
   await until(p, ([g, s]) => window.__ad.G.char.gold === g - s.price && window.__ad.G.char.bag.slots.some(i => i?.name === s.name && (i.qty || 1) >= s.qty), [was, s], `${s.price}g paid, ${s.name} in the bag`); await until(p, k => window.__ad.G.trade.on.terms.stock.find(s => s.key === k).sold, s.key, 'and that one is gone for today');
   await tile(p, ready); await until(p, () => !!window.__ad.G.trade.on.says, null, 'offered something of yours, it answers'); const v = await p.page.evaluate(() => window.__ad.G.trade.on.says), g = await goldOf(p);
