@@ -171,6 +171,7 @@ test('gather: to the spot, spread out, and they hold it. Fall back: out of the f
   for (const p of R.pals) assert.ok(Math.hypot(p.x + 10, p.z - 6) < 3, `${p.name} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); assert.ok(C.dist(R.pals[0], R.pals[1]) > 0.5);
   R.G.time += 5; R.give('attack', { foe: a }); R.run(5); assert.ok(C.dist(R.pals[0], a) < 4, 'attack calls them off the spot'); R.give('back'); R.run(4); for (const p of R.pals) { assert.ok(C.dist(p, R.hero) < 4.5, p.name); assert.equal(p.autoTarget, null); } assert.equal(R.O.marks.length, 0);
 });
+test('one sent somewhere is not fetched back as lost', () => { const R = rig({ team: ['butcher'] }); assert.equal(R.O.posted(R.pals[0]), false); R.give('gather', { x: 20, z: 20 }); assert.equal(R.O.posted(R.pals[0]), true); R.G.time += 5; R.give('back'); assert.equal(R.O.posted(R.pals[0]), false); });
 test("your companions heed another player's marks in a shared dungeon only, and never walk off to them", () => {
   const f = rig({ team: ['butcher'], group: { bob: 'Bob' }, foes: [[10, 0]] }); f.O.hear(msg('attack')); f.run(2); assert.equal(f.O.of(f.mobs[0])?.kind, 'attack'); assert.equal(f.pals[0].autoTarget, null);
   const d = rig({ team: ['butcher'], group: { bob: 'Bob' }, mode: 'dungeon', sharing: true }); assert.equal(d.O.hear(msg('attack', { s: 'd:dun:run1', k: 'n:0' })), true); d.run(2); assert.equal(d.pals[0].autoTarget, d.mobs[0].id);

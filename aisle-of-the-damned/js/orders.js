@@ -348,6 +348,8 @@ export function attachOrders(G, { say = () => { } } = {}) {
     out.target = tgt || null;
     return out;
   };
+  /** Sent somewhere away from you just now, so not to be fetched back as one that got lost (js/keep-up.js). */
+  S.posted = e => { const on = !!rally || jobs.has(e.id) || (!!guard && guard.id !== me() && C.dist(e, G.hero) < RULES.reach); if (on) e.trail = null; return on; };
   function nearest(ok, to) {
     let best = null, bd = 1e9;
     for (const o of G.world.ents) { if (!o.alive || o.kind !== 'monster' || o.team === G.hero.team || o.autoTarget == null || o.evading || (o.def?.livestock && o.bolt) || spared(o) || !ok(o)) continue; const d = H(o.x - to.x, o.z - to.z); if (d < bd) { bd = d; best = o; } }
