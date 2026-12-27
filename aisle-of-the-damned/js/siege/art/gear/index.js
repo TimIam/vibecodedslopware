@@ -50,11 +50,15 @@ import yeti from './sg_yeti_mantle.js';
 import treads from './sg_metre_treads.js';
 import pearls from './sg_past_pearls.js';
 import hauberk from './sg_sliced_winter.js';
+import signet from './sg_cold_signet.js';
 import pads from './sg_basting_pads.js';
 import plate900 from './sg_900_plate.js';
+import knob from './sg_past_max.js';
 import allot from './sg_allotment_legs.js';
+import honeydew from './sg_honeydew_ring.js';
 import greaves from './sg_weight_greaves.js';
 import mantle from './sg_final_mantle.js';
+import slip from './sg_signed_slip.js';
 import cap from './sg_no_shadow_cap.js';
 import coif from './sg_announce_coif.js';
 import robe from './sg_flicker_robe.js';
@@ -65,11 +69,13 @@ import match from './sg_poor_match.js';
 import dark from './sg_dark_gloves.js';
 import norefund from './sg_no_refund.js';
 import hardhat from './sg_hard_hat.js';
+import thirty from './sg_thirty_days.js';
 import vp from './sg_vp_plate.js';
 import forecast from './sg_director_forecast.js';
 import quorum from './sg_quorum_hauberk.js';
+import lanyard from './sg_founder_lanyard.js';
 
-export const SIEGE_GEAR = Object.fromEntries([quorum, forecast, vp, hardhat, norefund, dark, match, knitted, girdle, slippers, robe, coif, cap, mantle, greaves, allot, plate900, pads, hauberk, pearls, treads, yeti, veil, apron, mitts, coin, ledger, open, queue, lease, pole, opener, never, hammer, vote, margin, reduced, mustgo, proof, tune, loss, femur, credit, eclipse, pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
+export const SIEGE_GEAR = Object.fromEntries([lanyard, quorum, forecast, vp, thirty, hardhat, norefund, dark, match, knitted, girdle, slippers, robe, coif, cap, slip, mantle, greaves, honeydew, allot, knob, plate900, pads, signet, hauberk, pearls, treads, yeti, veil, apron, mitts, coin, ledger, open, queue, lease, pole, opener, never, hammer, vote, margin, reduced, mustgo, proof, tune, loss, femur, credit, eclipse, pen, week, tusk, thumb, grudge, load, gourd, rook, spit, aphid, tube, book, kept, axe, shelf, oven, tannoy, gap, noon, scoop, tongs, hoe, stick, slicer, ribbon].map(p => [p.id, p]));
 
 // A dropped piece is known by its name and base (js/siege/loot.js NAMED), so nothing is stored on it: old saves and the server's
 // items show the look too. it.legendary is only for the story's legendaries, which bring powers; a siege piece never has it.

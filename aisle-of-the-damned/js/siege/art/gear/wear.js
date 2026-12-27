@@ -40,6 +40,33 @@ export function reach(inst, h) {
   bodies.set(key, out); return out;
 }
 
+// A trinket hangs in front of the siege belt or skirt worn over the same hips, however far that stands out: measured with a few rays
+// from the front, once, on the first frame the hero is really drawn (a dress() makes new parts, so new gear is measured anew).
+function hangOver(holder, bone, h, animate) {
+  let done = false; const ray = new THREE.Raycaster(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  return (...args) => {
+    if (!done) {
+      bone.updateWorldMatrix(true, true);
+      if (Math.abs(holder.matrixWorld.determinant()) > 1e-12) {
+        done = true; const over = bone.children.filter(c => c !== holder && c.userData.siege), at = holder.position;
+        const front = () => {
+          let far = -Infinity;
+          for (const dx of [-0.07, 0, 0.07]) for (const dz of [-0.09, -0.03, 0.03, 0.08]) {
+            bone.localToWorld(a.set(at.x + dx * h, -0.9 * h, at.z + dz * h)); bone.localToWorld(b.set(at.x + dx * h, 0, at.z + dz * h));
+            ray.set(a, b.sub(a).normalize()); const hit = ray.intersectObjects(over, true)[0]; if (hit) far = Math.max(far, -bone.worldToLocal(hit.point.clone()).y);
+          }
+          return far;
+        };
+        if (over.length) {
+          let f = front(); if (f > -at.y + 0.08 * h) { at.x += 0.1 * h; f = front(); }      // something as big as a boar's head: beside it, not on its nose
+          if (f > -at.y - 0.02 * h) at.y = -Math.min(f + 0.02 * h, -at.y + 0.22 * h);
+        }
+      }
+    }
+    animate(...args);
+  };
+}
+
 /** Puts a piece on. -> [{ node, animate }], each already under its bone. */
 export function wearSiege(inst, piece, { h, slot }) {
   const body = reach(inst, h), out = [];
@@ -54,7 +81,8 @@ export function wearSiege(inst, piece, { h, slot }) {
       const holder = new THREE.Group(), [x, y, z] = w.at || [0, 0, 0]; holder.add(m.node);
       holder.quaternion.copy(UP); holder.scale.set(side * sx * h, sy * h, sz * h);
       holder.position.set(side * x * sx * h, -(z * sz + front) * h, y * sy * h);
-      bone.add(holder); out.push({ node: holder, animate: m.animate });
+      bone.add(holder); holder.userData.siege = true;
+      out.push({ node: holder, animate: piece.slot === 'trinket' ? hangOver(holder, bone, h, m.animate) : m.animate });
     }
   });
   return out;
