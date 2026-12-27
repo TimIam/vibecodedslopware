@@ -13,6 +13,7 @@ export const NEUTRAL = Object.freeze({
   expr: 0,                                   // index into REACTIONS
   helmet: 0, afk: 0, shades: 0, frame: 1,
   hat: 0, prop: 0, wear: 0,                  // what he has on, see gear-list.js
+  skin: 0xbaca62, // Sprig, packed sRGB
   santa: 0,                                  // how many Santa hats, see santa.js
 });
 export const LIMBS = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg'];
@@ -28,7 +29,7 @@ export const ramp = (v, a, b) => clamp((v - a) / (b - a), 0, 1);
 // Copy only known, finite values. Anything can post to a local port, so never trust the shape.
 export function merge(into, from) {
   if (!from || typeof from !== 'object') return into;
-  for (const k in NEUTRAL) if (typeof from[k] === 'number' && Number.isFinite(from[k])) into[k] = clamp(from[k], -10, k === 'expr' ? REACTIONS.length - 1 : 10);
+  for (const k in NEUTRAL) if (typeof from[k] === 'number' && Number.isFinite(from[k])) into[k] = k === 'skin' ? clamp(Math.round(from[k]), 0, 0xffffff) : clamp(from[k], -10, k === 'expr' ? REACTIONS.length - 1 : 10);
   if ('limbs' in from) {
     into.limbs = {};
     for (const n of LIMBS) {

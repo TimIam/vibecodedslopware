@@ -17,6 +17,7 @@ export const MODELS = [
   { id: 'boggs', name: 'Boggs', blurb: 'A swamp frog raised on stream chat. Wonky eyes, rubber lips and an emote for everything.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
   { id: 'aggie', name: 'Aggie', blurb: 'A cartoon Amanita in dungarees, with huge eyes on her cap and a fly who lives there. Dress her up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
   { id: 'dill', name: 'Dill', blurb: 'A pickle in a foil-lined space helmet, with mismatched eyes and no plan for getting home. Dress him up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
+  { id: 'sprig', name: 'Sprig', blurb: 'EVA pilot with a tracked face and limbs. Pick any skin color. H toggles the headlights.', does: ['skin', 'helmet', 'afk', 'body', 'frame'] },
 ];
 export const known = (id) => MODELS.some((m) => m.id === id);
 export const DEFAULT = '3d';

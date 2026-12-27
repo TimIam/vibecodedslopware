@@ -1,4 +1,4 @@
-ORBITAL BEAR 2.4
+ORBITAL BEAR 2.7
 A bear who does what your face does, live in OBS.
 
 START
@@ -31,6 +31,10 @@ KEYS (studio window in front)
   Press the same key again to stop.
   H helmet   S shades (Layered Cub)   A away   C recenter   F framing
   X Santa hat, then a hat on the hat, then too many hats (every avatar)
+  Sprig starts green. Click Skin color to pick any shade for Studio and OBS.
+  Reset restores green. Studio saves your choice on this device.
+  For Sprig, H switches the headlights on and off. Select Motion demo
+  with camera and mic off to try a wave and talking animation in OBS.
   Dill lives in his helmet, so for him H takes it off.
   Signal, Fizz, Biscuit, Ember, Puddle, Chum, Boggs, Aggie and Dill:
      T hat   G face   B body
@@ -42,7 +46,7 @@ BUTTONS WHILE YOU GAME
   Also: angry shocked sad smug none
   pog laugh cry nervous dance love sleepy helmet shades afk santa recenter next, or an
   avatar: 3d puppet cub toon cutout amanita amanita2
-  signal fizz biscuit ember puddle chum boggs aggie dill
+  signal fizz biscuit ember puddle chum boggs aggie dill sprig
   Dress-up for those last nine: hat, prop or wear steps through that slot and
   bare takes everything off. Or name a piece to put it on or take it off:
      hats   drover outlaw prospector propeller nosecone dish
