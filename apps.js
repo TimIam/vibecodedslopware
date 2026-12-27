@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "voyager-golden-record": {
    "prompts": 3,
-   "tokens": 1679951,
+   "tokens": 1856907,
    "sharedWith": null,
    "versions": [
     {
@@ -60,7 +60,7 @@ window.SLOPWARE = {
      "date": "2026-12-27T09:16:15-07:00",
      "note": "page and Windows download",
      "prompts": 3,
-     "tokens": 1679951
+     "tokens": 1856907
     }
    ]
   },
@@ -486,9 +486,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 731,
-     "date": "2026-12-26T15:53:38-07:00",
-     "note": "big crowds cost about half as much to draw"
+     "n": 732,
+     "date": "2026-12-27T10:52:39-07:00",
+     "note": "servers with agents, PvE and PvP"
     }
    ]
   },
