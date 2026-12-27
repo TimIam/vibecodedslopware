@@ -149,7 +149,7 @@ const others = []; export const also = f => others.push(f);      // f(scene), ev
 export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = true, now = performance.now() / 1000 }) {
   const lens = !camera.isOrthographicCamera, z = camera.zoom || 1, sharp = sharpness({ lens, pixels, ratio, fov: lens ? 2 * Math.atan(1 / camera.projectionMatrix.elements[5]) * 180 / Math.PI : 0, tall: lens ? 0 : (camera.top - camera.bottom) / z });
   camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); Object.assign(view, { sharp, tol, lens }); view.eye.copy(eye); for (const f of others) f(scene);
-  if (tol <= 0) { if (!off) { off = true; for (const r of recs) { aside(r, false); shade(r, false); r.im.castShadow = r.cast; r.level.fill(0); r.since.fill(-1); r.seen = false; } for (const p of used) p.mesh.count = 0; used.clear(); root.removeFromParent(); last = 0; busy = true; } return; }
+  if (tol <= 0) { if (!off) { off = true; for (const r of recs) { aside(r, false); shade(r, false); r.im.castShadow = r.cast; r.level.fill(0); r.since.fill(-1); r.seen = false; } for (const p of used) p.mesh.count = p.n = 0; used.clear(); root.removeFromParent(); last = 0; busy = true; } return; }
   if (!Mats) { if (Mats === null) { Mats = undefined; import('./lod-mats.js').then(async m => { const { MATS } = await import('./scenery-scatter.js'); Mats = { ...m, leaf: MATS.leaf }; }); } return; }
   const t0 = performance.now(); off = false; if (root.parent !== scene) scene.add(root);
   F.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
@@ -185,7 +185,7 @@ export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = tr
     if (near && !moving) { aside(r, false); stats.drawn[0] += r.n; continue; }
     // its place is in the meshes that all stretches share
     const pools = []; let ready = true;
-    for (let l = 0; l < 3; l++) { const pl = s.levels.indexOf(s.levels[l]), key = pl + (im.instanceColor ? 'c' : '') + (im.receiveShadow ? 's' : ''), have = s.pools.get(key), p = pools[l] = poolOf(s, pl, im, Math.max(have?.n || 0, 0) + r.n * 2); if (have && p !== have) copy(have, p); if (!used.has(p)) { used.add(p); p.age++; } if (p.age < 3 || !p.mesh.visible) ready = false; }
+    for (let l = 0; l < 3; l++) { const pl = s.levels.indexOf(s.levels[l]), key = pl + (im.instanceColor ? 'c' : '') + (im.receiveShadow ? 's' : ''), have = s.pools.get(key); if (have && !used.has(have)) have.n = 0; const p = pools[l] = poolOf(s, pl, im, Math.max(have?.n || 0, 0) + r.n * 2); if (have && p !== have) copy(have, p); if (!used.has(p)) { used.add(p); p.age++; } if (p.age < 3 || !p.mesh.visible) ready = false; }
     if (!ready) { whole(r); aside(r, false); stats.waiting++; continue; }      // the shaders first (warm.js)
     aside(r, true); stats.aside++;
     for (let i = 0; i < r.n; i++) {
@@ -204,5 +204,5 @@ export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = tr
 // a bigger one takes over in the middle of a frame
 function copy(a, b) { b.n = a.n; b.mesh.instanceMatrix.array.set(a.mesh.instanceMatrix.array.subarray(0, a.n * 16)); b.fade.array.set(a.fade.array.subarray(0, a.n)); if (b.mesh.instanceColor) b.mesh.instanceColor.array.set(a.mesh.instanceColor.array.subarray(0, a.n * 3)); used.delete(a); }
 /** How many stretches, shapes and shared meshes there are now (tools: does it all go when a zone is left?). */
-export const count = () => ({ stretches: recs.size, shapes: shapes.size, inUse: [...shapes.values()].filter(s => s.users > 0).length, pools: [...shapes.values()].reduce((n, s) => n + s.pools.size, 0), root: root.children.length });
+export const count = () => ({ stretches: recs.size, shapes: shapes.size, inUse: [...shapes.values()].filter(s => s.users > 0).length, inPools: [...used].reduce((n, p) => n + p.mesh.count, 0), pools: [...shapes.values()].reduce((n, s) => n + s.pools.size, 0), root: root.children.length });
 export const table = () => [...shapes.values()].filter(s => s.now).map(s => ({ tris: s.now, errors: s.errors, tree: s.tree }));

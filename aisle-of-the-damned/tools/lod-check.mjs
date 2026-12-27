@@ -19,9 +19,9 @@ if (only.includes('levels')) {
   const r = await p.evaluate(async () => {
     const A = window.__ad, out = {}; A.env.setClock(0.3);
     A.camMode('classic'); A.lod(null); await window.calm(); out.high = A.lod().drawn; out.highTris = window.tris();
-    A.camMode('third', 0.785, 0.12); out.ready = await window.calm(); out.low = A.lod().drawn; out.lowTris = window.tris(); const some = window.look();
+    A.camMode('third', 0.785, 0.12); out.ready = await window.calm(); out.low = A.lod().drawn; out.pool0 = A.lod().inPools; out.lowTris = window.tris(); const some = window.look();
     A.lod(0); await window.calm(); out.wholeTris = window.tris(); const all = window.look(); out.diff = window.apart(some, all); out.gone = !A.scene.children.some(c => c.name === 'lod');
-    A.lod(null); await window.calm(); out.again = window.apart(some, window.look());
+    A.lod(null); await window.calm(); out.pool1 = A.lod().inPools; out.trisAgain = window.tris(); out.again = window.apart(some, window.look());
     // a tree that is felled leaves the wood at every level, and comes back
     const { hide } = await import('/aisle-of-the-damned/js/forest-view.js'), sum = () => A.lod().drawn.reduce((q, v) => q + v, 0), h = A.G.hero;
     const tree = A.G.forest().near(h.x - 30, h.z - 30, 14).map(n => n.tree).find(t => t.shown?.[0]?.[0].layers.mask === 0); const n0 = sum(); if (tree) { hide(tree, true); A.render(); A.render(); const n1 = sum(); hide(tree, false); A.render(); A.render(); out.fell = [n0, n1, sum()]; }
@@ -32,6 +32,7 @@ if (only.includes('levels')) {
   check('from the ground the far ones are simpler', r.ready && r.low[2] > r.low[0], r.low);
   check('a third fewer triangles and draws than whole', r.lowTris[0] < r.wholeTris[0] * 0.67 && r.lowTris[1] < r.wholeTris[1] * 0.75, [r.lowTris, r.wholeTris].flat().map(Math.round));
   check('the same picture (people breathe and the hero turns in between)', r.diff[0] < 2.2, r.diff); check('and the same again after switching off and on', r.again[0] < 1.1, r.again);
+  check('and nothing is drawn twice', r.pool1 === r.pool0 && Math.abs(r.trisAgain[0] / r.lowTris[0] - 1) < 0.02, [r.pool0, r.pool1, r.lowTris[0], r.trisAgain[0]]);
   check('a tree felled far away is gone from the wood, and comes back', r.fell && r.fell[1] === r.fell[0] - 1 && r.fell[2] === r.fell[0], r.fell || 'no tree');
   check('switched off, nothing of it is in the scene', r.gone); check('Ultra draws everything as it was made', r.ultraTol === 0, r.ultra);
   check('Low goes further than High, and High comes back as it was', r.lowDrawn[2] >= r.low[2] && JSON.stringify(r.back) === JSON.stringify(r.low), [r.lowDrawn, r.back]);
