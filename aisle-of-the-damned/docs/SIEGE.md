@@ -144,6 +144,8 @@ Online the look travels in the position message's `v` as `<id>:<slot>` (0-3 the 
 A body online shows only legendary pieces, because the server's `corpse_look` writes down no name for an epic.
 Armour and jewellery list parts for the bones instead of one model (`wear`, explained in `wear.js`): modelled once at the Shift Lead's
 size and fitted to every class and race. `head` hides the model's own helmet, `shoulders` its shoulder pieces. Their place in `v` is 4-14.
+In a crowd (`js/simple.js`) whoever is not among the nearest six shows simpler gear: the armour as one mesh on the hero's bones (`crowdWear`), a
+weapon as one small mesh (`lod` in `kit.js`), jewellery not at all. Sixty players in full siege sets: 687 meshes, against 294 in ordinary gear.
 See them at `tools/siege-gear.html`; `node --test tools/siege-gear.test.mjs` checks the rest.
 
 ## Placeholder art to replace

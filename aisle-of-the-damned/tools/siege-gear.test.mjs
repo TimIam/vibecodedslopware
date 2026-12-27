@@ -28,7 +28,7 @@ test('every look belongs to a piece that a boss really drops, and the drop is re
 test('only the real thing: not another base, a lower rarity or a made-up name', () => {
   const p = all[0], it = { name: p.name, base: p.base, rarity: 'epic' };
   assert.equal(siegeArt(it), p.id);
-  for (const no of [{ ...it, base: 'neck' }, { ...it, rarity: 'rare' }, { ...it, name: 'constructor' }, {}, null]) assert.equal(siegeArt(no), null);
+  for (const no of [{ ...it, base: p.base === 'neck' ? 'ring' : 'neck' }, { ...it, rarity: 'rare' }, { ...it, name: 'constructor' }, {}, null]) assert.equal(siegeArt(no), null);
   assert.equal(lookId({ ...it, legendary: 'leg_final_cut' }), 'leg_final_cut');
 });
 

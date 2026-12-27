@@ -34,7 +34,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
 import { SIEGE_GEAR, lookId } from './siege/art/gear/index.js';
-import { wearSiege } from './siege/art/gear/wear.js';
+import { wearSiege, crowdWear } from './siege/art/gear/wear.js';
 import { isOut } from './cull.js';
 import { chopFrame, createChopAct } from './chop-act.js';
 import { buildAxe } from './tree-models.js';
@@ -1005,6 +1005,7 @@ class Char {
     this.legends = [];
     // siege armour and jewellery: parts on the bones, in place of the model's own helmet or shoulders (js/siege/art/gear/wear.js)
     for (const w of this.worn || []) w.node.parent?.remove(w.node);
+    this.wornFar?.drop(); this.wornFar = null;
     this.worn = [];
     if (equip) for (const slot of WORN) {
       const piece = SIEGE_GEAR[lookId(equip[slot])]; if (!piece?.wear) continue;
@@ -1431,7 +1432,14 @@ class Char {
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
     for (const m of this.kitGlow) m.emissiveIntensity = gi;
-    if (this.legends?.length) for (const l of this.legends) l.animate(t, walk, this.atk, this.castW);
+    if (this.legends?.length) {
+      const far = !!(this.simple?.on || this.plainGear && this.legends.length > 3);      // one of a crowd (js/simple.js): what it holds and wears is simpler too, and keeps still
+      if (this.worn.length && (far || this.wornFar)) {      // the armour as one mesh; the parts stay till that is made
+        if (far && !this.wornFar) { const all = this.wornFar = crowdWear(this.inst, this.worn); if (all) for (const w of this.worn) w.node.visible = false; }
+        if (far) this.wornFar?.follow(); else { this.wornFar.drop(); this.wornFar = null; for (const w of this.worn) w.node.visible = true; }
+      }
+      for (const l of this.legends) { if (l.lod && (far || l.isFar)) { l.lod(far); l.isFar = far; } if (!far || l.node.visible && !l.isFar) l.animate(t, walk, this.atk, this.castW); }
+    }
     if (this.carried) this.holdCarried();
   }
 

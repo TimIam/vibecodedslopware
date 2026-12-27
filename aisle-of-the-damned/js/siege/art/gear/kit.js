@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dress } from '../../../surfaces.js';
+import { simplify } from '../../../simplify.js';
 
 const D = Math.PI / 180, built = new Map(), _c = new THREE.Color();
 const v2 = p => new THREE.Vector2(p[0], p[1]), v3 = p => new THREE.Vector3(p[0], p[1], p[2]);
@@ -72,6 +73,27 @@ function make(piece) {
   return { rig, meshes, tris };
 }
 
+// Worn by one of a crowd (js/simple.js) a piece is one small mesh in its own paint, without tiles: made from the whole one the first time
+// somebody that far off wears it, one piece at a time so that no frame waits for a dozen.
+const far = new Map(); let farAt = 0;
+function farShape(id) {
+  if (far.has(id)) return far.get(id);
+  if (performance.now() - farAt < 40) return null;
+  const { meshes } = built.get(id), pos = [], nor = [], col = [];
+  for (const [g, m] of [...meshes.body, ...meshes.motion]) {
+    const lit = m.userData.glow ? 1 + 0.5 * Math.min(1, m.userData.glow) : 1, a = g.attributes;
+    for (let i = 0; i < a.position.count; i++) { pos.push(a.position.getX(i), a.position.getY(i), a.position.getZ(i)); nor.push(a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i)); col.push(Math.min(1, a.color.getX(i) * lit), Math.min(1, a.color.getY(i) * lit), Math.min(1, a.color.getZ(i) * lit), 1); }
+  }
+  const n = pos.length / 3, none = size => new Float32Array(n * size), sw = none(4); for (let i = 0; i < n; i++) sw[i * 4] = 1;
+  const idx = simplify({ pos, nor, col, uv: none(2), si: none(4), sw, mat: none(4), idx: Uint32Array.from({ length: n }, (_, i) => i) }, { error: 0.012, ratio: 0.18 });
+  const g = new THREE.BufferGeometry(), take = (from, size, out) => { const o = new Float32Array(idx.length * out); idx.forEach((v, i) => { for (let k = 0; k < out; k++) o[i * out + k] = from[v * size + k]; }); return new THREE.BufferAttribute(o, out); };
+  g.setAttribute('position', take(pos, 3, 3)); g.setAttribute('normal', take(nor, 3, 3)); g.setAttribute('color', take(col, 4, 3)); g.userData.shared = true;
+  far.set(id, g); farAt = performance.now(); return g;
+}
+
+export const farPaint = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1 });
+export function fadeAlong(to, from) { to.opacity = from.opacity; to.emissive.copy(from.userData.glow ? to.emissive : from.emissive); if (to.transparent !== from.transparent) { to.transparent = from.transparent; to.needsUpdate = true; } }
+
 /** -> { node, animate(t, walk, attack, cast), tris }, as js/legend-models.js gives for the story's own. */
 export function siegeModel(piece) {
   if (!built.has(piece.id)) built.set(piece.id, make(piece));
@@ -87,5 +109,16 @@ export function siegeModel(piece) {
     pivot.position.fromArray(home); rig.animate?.({ t, walk, hit, cast, power, pivot, home });
   }
   animate(0);
-  return { node, animate, tris };
+  // on: the simple mesh instead, for what is held (what is worn goes into one mesh: wear.js crowdWear). Called every frame while it is on, to
+  // fade along. A piece that finds its own place in animate (still: false) stays as it is.
+  let simple = null;
+  function lod(on) {
+    if (on && !simple) {
+      const g = piece.still === false || /^(lute|horn|drum|thrown)$/.test(piece.base) ? null : farShape(piece.id); if (!g) return;
+      simple = new THREE.Mesh(g, farPaint()); simple.name = 'simple'; node.add(simple);
+    }
+    if (!simple) return;
+    body.visible = pivot.visible = !on; simple.visible = on; if (on) fadeAlong(simple.material, (body.children[0] || pivot.children[0]).material);
+  }
+  return { node, animate, tris, lod, far: () => farShape(piece.id), paint: () => (body.children[0] || pivot.children[0]).material };
 }

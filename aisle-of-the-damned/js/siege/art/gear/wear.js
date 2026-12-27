@@ -5,7 +5,7 @@
 // the right one; single: true keeps it to the left and single: 'right' puts it, mirrored, on the right only (a ring goes to the other hand
 // from the second ring slot).
 import * as THREE from 'three';
-import { siegeModel } from './kit.js';
+import { siegeModel, farPaint, fadeAlong } from './kit.js';
 
 // Where the bones stand on the Shift Lead, and how far the body reaches from each, in metres at build 1: [half width, front, back].
 export const BODY = {
@@ -15,6 +15,7 @@ export const BODY = {
 };
 const UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);      // the kit's frame -> a bone's (Y behind, Z up)
 const part = (piece, i) => siegeModel({ id: piece.id + '#' + i, build: piece.wear[i].build });
+const SMALL = new Set(['neck', 'ring', 'trinket']);      // not drawn on one of a crowd
 const LIMIT = { head: [0.95, 1.3], hips: [0.8, 1.35] };      // hair, and what hangs at a belt, are not the body
 const LEG = { thigh_L: ['shin_L', 0.39], shin_L: ['foot_L', 0.34] };
 const clampTo = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -82,10 +83,33 @@ export function wearSiege(inst, piece, { h, slot }) {
       holder.quaternion.copy(UP); holder.scale.set(side * sx * h, sy * h, sz * h);
       holder.position.set(side * x * sx * h, -(z * sz + front) * h, y * sy * h);
       bone.add(holder); holder.userData.siege = true;
-      out.push({ node: holder, animate: piece.slot === 'trinket' ? hangOver(holder, bone, h, m.animate) : m.animate });
+      out.push({ node: holder, animate: piece.slot === 'trinket' ? hangOver(holder, bone, h, m.animate) : m.animate, far: SMALL.has(piece.slot) ? null : m.far, paint: m.paint, inner: m.node });
     }
   });
   return out;
+}
+
+/** All of it as one simple mesh on the hero's own bones, for one of a crowd (js/simple.js), or null until every shape is made.
+ *  worn: what wearSiege gave. -> { mesh, follow() }; the caller hides the parts themselves. */
+export function crowdWear(inst, worn) {
+  const parts = worn.filter(w => w.far && w.node.parent), shapes = parts.map(w => w.far()); if (!parts.length || shapes.some(g => !g)) return null;
+  let skin; inst.traverse(m => { if (!skin && m.isSkinnedMesh) skin = m; }); if (!skin) return null;
+  const { skeleton, bindMatrix } = skin, undo = bindMatrix.clone().invert(), n = shapes.reduce((s, g) => s + g.attributes.position.count, 0);
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), M = new THREE.Matrix4(), N = new THREE.Matrix3(), v = new THREE.Vector3(); let o = 0;
+  parts.forEach((w, k) => {
+    const g = shapes[k], b = skeleton.bones.indexOf(w.node.parent); if (b < 0) return;
+    w.node.updateMatrix(); w.inner.updateMatrix();
+    M.copy(undo).multiply(skeleton.boneInverses[b].clone().invert()).multiply(w.node.matrix).multiply(w.inner.matrix); N.getNormalMatrix(M);
+    const flip = M.determinant() < 0, P = g.attributes.position, Q = g.attributes.normal, C = g.attributes.color;
+    for (let i = 0; i < P.count; i++) {
+      const j = flip ? i - i % 3 + [0, 2, 1][i % 3] : i;      // the mirrored side is turned the right way out again
+      v.fromBufferAttribute(P, j).applyMatrix4(M).toArray(pos, o * 3); v.fromBufferAttribute(Q, j).applyMatrix3(N).normalize().toArray(nor, o * 3); v.fromBufferAttribute(C, j).toArray(col, o * 3); si[o * 4] = b; sw[o * 4] = 1; o++;
+    }
+  });
+  const geo = new THREE.BufferGeometry(); for (const [name, a, size] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['skinIndex', si, 4], ['skinWeight', sw, 4]]) geo.setAttribute(name, new THREE.BufferAttribute(a, size));
+  geo.setDrawRange(0, o); const mesh = new THREE.SkinnedMesh(geo, farPaint()); mesh.bind(skeleton, bindMatrix); mesh.name = 'simple'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.raycast = () => { }; mesh.userData.noFlash = mesh.userData.noPortrait = true;
+  (skin.parent || inst).add(mesh);
+  return { mesh, follow: () => fadeAlong(mesh.material, parts[0].paint()), drop() { mesh.parent?.remove(mesh); geo.dispose(); mesh.material.dispose(); } };
 }
 
 /** The whole piece standing by itself, for pictures: every part where it sits on the Shift Lead. */
