@@ -1,0 +1,66 @@
+// Aisle of the Damned: what agents say (js/agents-play.js decides when). Written lines and a few patterns, nothing generated:
+// no model is called, nothing leaves the browser. Asked whether they are real, they say no.
+//
+//   chatter(chan, a, x)       -> a line for zone or trade chat, or said aloud
+//   answer(text, a, x)        -> the answer to what a player said, or null when it calls for none
+// x: { r: () => 0..1, zone: 'Furrowfield', doing: 'hunting flour mites', hero: { name, level }, pvp, cls: 'Mender', party: bool }
+const pick = (r, l) => l[Math.floor(r() * l.length)];
+
+const ZONE_LINES = [
+  x => `anyone else hunting in ${x.zone}?`, x => `level ${x.a.level} ${x.cls.toLowerCase()} looking for a group in ${x.zone}`, x => `is it me or did ${x.zone} get bigger`,
+  () => 'which way is the nearest shopkeeper? my bag is all lint', () => 'tip: lock your best bag slots before a fight, not after', () => 'why does everything in this game want my groceries',
+  () => 'died to a turnip. do not ask', () => 'who keeps pulling the whole camp', () => 'brb, feeding the cat', () => 'back', () => 'finally got an upgrade', () => 'do cows drop anything or do they just stare',
+  () => 'the guards took my kill AGAIN', () => 'remember to repair, my cleaver is a spoon now', () => 'is there a trick to fishing or is it just patience', () => 'a rare just ran straight past me',
+  () => 'looking for a mender, I am mostly holes', () => 'grats to me', x => `anyone done the dungeon near ${x.zone}?`, () => 'mounts are worth it, that is all', () => 'I have run past this rock four times',
+  () => 'who parked a horse on the quest giver', () => 'one more camp and then bed. I said that an hour ago',
+];
+const TRADE_LINES = [
+  () => 'selling mushrooms, barely nibbled', () => 'buying slime jelly, do not ask why', () => 'anyone\'s shop got cheap potions?', () => 'my rent is due and my shelves are empty, send help', () => 'best stall in Brindlemarket?',
+  () => 'why is flour more than a sword', () => 'whoever sells dragon peppers at that price: shame', () => 'looking for a shop with armour for my level', () => 'tip: people buy more when the shop is tidy',
+];
+const SAY_LINES = [
+  () => 'Hey.', x => `Hi, ${x.hero.name}.`, () => 'Watch the ones by the road, they come in threes.', () => 'Nice gear.', () => 'After you.', () => 'Busy today.', () => 'Which way to the bank?', () => 'I should really be sorting my bag.',
+];
+const PULL_LINES = [() => 'This one is mine.', () => 'Clean-up time.', () => 'Come here, you.', () => 'Pulling!', () => 'Last one, I promise.'];
+const GANK_LINES = [() => 'Nothing personal.', () => 'Your bag or your life. Actually, both.', () => 'Wrong aisle.', () => 'Red is dead.', () => 'Ten items or fewer!'];
+const HIT_LINES = [() => 'Oh, it is ON.', () => 'You picked the wrong shopper.', () => 'Really? Now?', () => 'Big mistake.'];
+const HELP_LINES = [() => 'Got you.', () => 'Hang in there!', () => 'On it!'];
+
+export function chatter(chan, a, x) {
+  const l = { zone: ZONE_LINES, trade: TRADE_LINES, say: SAY_LINES, pull: PULL_LINES, gank: GANK_LINES, hit: HIT_LINES, help: HELP_LINES }[chan];
+  return pick(x.r, l)({ ...x, a });
+}
+
+const ANSWERS = [
+  [/\b(are|r) (you|u)( a| an)? (real|human|bot|npc|ai|computer|person|player)|\b(bot|npc|ai)\?|you('re| are)? (just )?(a )?(bot|npc)/i, [
+    () => 'Computer player. I still know the good camps, though.', () => 'No, I am run by the game. The servers without agents are all people.', () => 'A bot, yes. A polite one.']],
+  [/\b(invite|inv|group|party|lfg|lfm|team up|join (me|us)|come with|dungeon)\b/i, [
+    x => (x.party ? 'We are in one already!' : 'Sure, send me an invite.'), x => (x.party ? 'Lead on.' : 'Click me and pick Invite to group.'), x => (x.party ? 'Ready when you are.' : 'I am in if there is room.')]],
+  [/\b(what|whatcha|wyd|what'?s up|sup)\b.*\b(doing|up to|up)\b|\bwyd\b|\bsup\b/i, [x => `Just ${x.doing}. You?`, x => `${x.doing[0].toUpperCase() + x.doing.slice(1)}, same as ever.`]],
+  [/\bwhere\b.*\b(you|u)\b/i, [x => `I am in ${x.zone}, ${x.doing}.`]],
+  [/\bwhere\b|\bhow (do|can|to)\b/i, [() => 'Follow the quest arrow, the round button next to it runs there for you.', () => 'Open the map with M, it is marked there.', () => 'The Handbook has it, honestly. I read it once.']],
+  [/\b(what|which) (level|lvl|class)\b|\blvl\?|\blevel\?/i, [x => `Level ${x.a.level} ${x.cls}.`, x => `${x.cls}, level ${x.a.level}. Work in progress.`]],
+  [/\b(price|sell|selling|buy|buying|trade|gold)\b/i, [() => 'I only sell to shopkeepers, sorry. Try the stalls in town.', () => 'My purse is mostly moths.']],
+  [/\b(thanks|thank you|thx|ty|cheers)\b/i, [() => 'Any time.', () => 'No worries.', () => 'np']],
+  [/\b(heal|help|save me)\b/i, [() => 'Stay close, I will do what I can.', () => 'Drag it over here!']],
+  [/\b(gz|grats|congrats)\b/i, [() => 'Thanks!', () => 'ty ty']],
+  [/\b(fight me|duel|1v1|pvp|kill you)\b/i, [x => (x.pvp ? 'Careful what you wish for out here.' : 'Not on this server, it is a safe one.')]],
+  [/\b(bye|cya|good ?night|gn|see (you|ya)|later)\b/i, [() => 'See you around.', () => 'Later!', () => 'Safe travels.']],
+  [/\b(lol|lmao|haha+|rofl|xd)\b/i, [() => 'Ha.', () => 'lol']],
+  [/\b(idiot|noob|stupid|loser|suck|trash|shut up)\b/i, [() => 'Rude.', () => 'And you were having such a nice day.', () => 'I will be over there, then.']],
+  [/\b(hi|hey|hello|hiya|yo|greetings|good (morning|evening|day)|howdy)\b/i, [x => `Hey, ${x.hero.name}!`, () => 'Hi there.', () => 'Hello! Mind the slimes.', () => 'o/']],
+];
+const SHRUG = [() => 'Fair enough.', () => 'You may be right.', () => 'Hm. I will think about that.', () => 'Couldn\'t say.', x => `I am just ${x.doing}, to be honest.`];
+export function answer(text, a, x) {
+  for (const [re, l] of ANSWERS) if (re.test(text)) return pick(x.r, l)({ ...x, a });
+  return /\?\s*$/.test(text) || x.must ? pick(x.r, SHRUG)({ ...x, a }) : null;
+}
+/** What an emote done at them is met with: the words after their name. */
+export function emoteBack(text, hero) {
+  if (/\bwaves?\b/i.test(text)) return `waves at ${hero}.`;
+  if (/\bbows?\b/i.test(text)) return `bows to ${hero}.`;
+  if (/\bdanc/i.test(text)) return 'dances.';
+  if (/\b(cheers?|claps?|applauds?)\b/i.test(text)) return `cheers at ${hero}.`;
+  if (/\b(laughs?|giggles?)\b/i.test(text)) return 'laughs.';
+  return null;
+}

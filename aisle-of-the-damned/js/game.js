@@ -23,6 +23,7 @@ import * as F from './fight.js';
 import { steer } from './steer.js';
 import * as D from './data.js';
 import * as Net from './online.js';
+import { attachAgents } from './agents-play.js';      // the computer-run players of an agent server
 import * as W from './world.js';
 import * as I from './items.js';
 import * as Q from './quests.js';
@@ -217,15 +218,16 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }).finally(() => { refreshing = null; });
     return refreshing;
   };
-  G.start = async ({ name, race, cls, ruleset, serverId, serverCharacterId, opening = false }) => {
+  G.start = async ({ name, race, cls, ruleset, serverId, serverCharacterId, agents = false, opening = false }) => {
     G.opening.stage = null;
     stopPositions?.(); stopShop?.();
     const saved = await Net.loadCharacter(name);
     race ||= saved?.race || W.RACES[0].id;
-    G.server = await Net.joinServer({ ruleset, name, cls, race, serverId, serverCharacterId });
+    G.server = await Net.joinServer({ ruleset, name, cls, race, serverId, serverCharacterId, agents });
     const matches = saved && saved.cls === cls && saved.race === race && saved.ruleset === ruleset &&
       (!Net.isOnline() || (saved.serverCharacterId ? saved.serverCharacterId === Net.selfId() : !saved.server || saved.server === G.server.name));
     G.char = matches && saved.quests ? reviveChar(saved) : newCharacter({ name, race, cls, ruleset }, G.r);
+    G.char.agents = !!G.server.agents;      // which kind of server it lives on (js/ui-menu.js lists local characters by it)
     restorePending(matches && Net.isOnline() ? saved.pending : null);
     G.shop = G.char.shop ? reviveShop(G.char.shop) : starterShop();
     // Offline cooldowns use simulation seconds, just like the buffs saved below.
@@ -234,7 +236,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (Number.isFinite(left) && left > 0) G.itemCd[category] = G.time + left;
     }
     G.party = [{ id: 'me', name: G.char.name, cls: G.char.cls, level: G.char.level, me: true }];
-    stopPositions = Net.onPositions(list => { G.others = list; wetPeers(); });
+    G.agents.start(G.server);
+    stopPositions = Net.onPositions(list => { G.others = G.agents.peers(list); wetPeers(); });
     if (!saved && !Net.isOnline()) { addToBag(D.makeGood('slime_jelly', 4)); addToBag(D.makeGood('mushroom_caps', 3)); addToBag(D.makeGood('bone_meal', 2)); }
     if (Net.hasServerCharacter()) {
       const loaded = await G.syncServer({ flush: false, initial: true });
@@ -386,7 +389,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function makeAlly(p, x, z) {
     const level = p.level || G.char.level;
     const a = F.makeHero(G.world, p.cls, { x, z, name: p.name, kind: 'ally', level, equip: allyKit(p, level) });
-    a.partyId = p.id;
+    a.partyId = p.id; if (G.agents.get(p.id)) a.raceId = G.agents.get(p.id).a.race;
     return a;
   }
   G.enter = (mode, opts = {}) => {
@@ -1029,6 +1032,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // ---------- party ----------
   // other.real: a player. They are asked, and join when they accept (js/social.js); a companion joins at once.
   G.invite = other => {
+    if (other.agent) return G.agents.invite(other);      // an agent thinks about it, then comes back here as a companion
     if (other.real) { G.social?.invite(other); return true; }
     if (G.party.length >= D.GROUP_SIZE) { say(`A group holds ${D.GROUP_SIZE}.`, 'warn'); return false; }
     if (G.party.some(p => p.id === other.id)) return false;
@@ -2853,6 +2857,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }
+    G.agents.step(dt, move);
     endFight(dt, Wd, h);
     F.separateMonsters(Wd, dt, move);   // fighting monsters do not stand inside each other (fight.js)
     if (G.enc) stepTwoRocks(G.enc, Wd, dt, move, ENC_HOOKS);
@@ -2864,12 +2869,13 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // ---- events: floating text, xp, loot, deaths
     for (const ev of Wd.fx) {
       G.fx.push({ ...ev, t: G.time });
-      if (ev.type === 'dmg' && ev.id === h.id) { const s = Wd.byId(ev.src); if (s && (s.kind === 'bot' || s.kind === 'player')) G.lastPlayerDmg = G.time; }
+      if (ev.type === 'dmg' && ev.id === h.id) { const s = Wd.byId(ev.src); if (s && (s.kind === 'bot' || s.kind === 'player' || s.kind === 'agent')) G.lastPlayerDmg = G.time; }
       if (ev.type !== 'death') continue;
       const e = Wd.byId(ev.id);
       if (!e) continue;
       if (e.kind === 'monster' && !e.repo) onMonsterDeath(e, ev.killer);
       else if (e.repo) { e.diedAt = Wd.t; onMonsterDeath(e, ev.killer, true); }
+      if (e.kind === 'agent') G.agents.died(e, ev.killer);
       if (e.kind === 'ally' && G.inst) G.inst.deaths++;      // the others in a shared run count too: a clean run is everybody's
       if (e.kind === 'pet' && e.ownerId === h.id && !e.stationary) { G.petPack = null; if (G.char.cart) spillCart(e); }     // the Cart Golem's basket falls with it
       if (e === h) { if (G.share.down(Wd.byId(ev.killer))) wearGear(ECON.repair.perDeath); else onHeroDeath(Wd.byId(ev.killer)); }
@@ -2878,7 +2884,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }
     if (G.fx.length > 240) G.fx.splice(0, G.fx.length - 240);
     // ---- cleanup and respawns
-    F.prune(Wd, e => e === G.hero || e.alive || (!e.despawn && (e.kind === 'monster' && Wd.t - (e.diedAt ?? Wd.t) < 3)) || e.kind === 'ally' || e.kind === 'bot');
+    F.prune(Wd, e => e === G.hero || e.alive || (!e.despawn && ((e.kind === 'monster' || e.kind === 'agent') && Wd.t - (e.diedAt ?? Wd.t) < (e.kind === 'agent' ? 5 : 3))) || e.kind === 'ally' || e.kind === 'bot');
     if (G.stream && (G.time % 0.25) < dt) G.stream.update(streamPoints(G));   // camps near the players wake, far ones sleep (js/stream.js)
     for (let i = G.respawns.length - 1; i >= 0; i--) {
       const rs = G.respawns[i];
@@ -2941,7 +2947,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   G.guardHit = guardStrike;   // tests: a guard's blow
   // Did the guards take this one? (Folk.GUARD_STEAL of the damage it took or more: combat.js counts e.dmgBy)
-  const guardTook = e => { const b = e.dmgBy; return !!b && b.guard > 0 && b.guard / (b.guard + b.player) >= Folk.GUARD_STEAL; };
+  const guardTook = e => { const b = e.dmgBy; return !!b && b.guard > 0 && b.guard / (b.guard + b.player + (b.agent || 0)) >= Folk.GUARD_STEAL; };
   function stepFolk(dt, Wd, h) {
     const key = G.mode === 'town' ? 'town' : G.mode === 'field' && G.zone ? 'f:' + G.zoneId : null;
     if (G.folkKey !== key) {
@@ -2959,8 +2965,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // Tim: a monster the town guards did 30% or more of the damage to pays nothing: no XP, coins, drops, skin,
     // quest or story kill credit. It still counts as dead for respawns, rares and world bosses.
     // e.unpaid: a shared run's monster you were nowhere near, or were paid for before (js/dungeon-share.js).
-    const stolen = e.unpaid || guardTook(e);
-    if (stolen) { if (!e.unpaid) say('The guards took that one: no reward.', 'warn'); }
+    // The same when an agent did more than 70% of it (js/agents-play.js): it was theirs. Said only when you had a hand in it.
+    const theirs = !e.unpaid && G.agents.took(e), stolen = e.unpaid || theirs || guardTook(e);
+    if (theirs) { if (e.dmgBy.player > 0) say(`Another player took that ${e.name}: no reward.`, 'warn'); }
+    else if (stolen) { if (!e.unpaid) say('The guards took that one: no reward.', 'warn'); }
     else G.char.kills++;
     const rank = e.boss ? 'boss' : e.champion ? 'champion' : 'normal';
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
@@ -3033,7 +3041,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.risen = () => { for (const b of liveBuffs()) F.addConsumableAura(G.world, G.hero, b.item, b.until - G.time); };
   G.giveUp = killer => onHeroDeath(killer, true);
   function onHeroDeath(killer, worn = false) {
-    const killerIsPlayer = !!killer && (killer.kind === 'player' || killer.kind === 'bot');
+    const killerIsPlayer = !!killer && (killer.kind === 'player' || killer.kind === 'bot' || killer.kind === 'agent');
     if (G.mode === 'duel') return duelDeath(killer, killerIsPlayer);
     // corpse runs (js/corpse.js): the unprotected stacks stay in your body where you fell, and you run back for them
     const spot = deathSpot(), lost = Bag.dropOnDeath(G.char.bag);
@@ -3087,6 +3095,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.grubb = () => (G.enc ? grubbOf(G.world, G.enc) : null);
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
+  attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear });      // js/agents-play.js: G.agents
   attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)

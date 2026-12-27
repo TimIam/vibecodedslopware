@@ -120,7 +120,7 @@ export function hudTick(G, ql) {
   set('#me .bar.xp, #xpbar', isFinite(need) ? `Level ${c.level}: ${num(c.xp)} of ${num(need)} experience (${Math.floor(100 * c.xp / need)}%)` : `Level ${c.level}: the cap`);
   set('.register', `${num(c.gold)} gold`);
   set('#me .bar.res', `${h.resName || 'Resource'}: your skills spend it`);
-  set('#server', `${G.server?.name || 'Server'}: ${G.server?.pop ?? '?'} of ${G.server?.cap ?? 128} players. ${c.ruleset === 'pvp' ? 'PvP: players can attack you outside town.' : 'PvE: players cannot attack you.'}`);
+  set('#server', `${G.server?.name || 'Server'}: ${G.server?.pop ?? '?'} of ${G.server?.cap ?? 128} players${G.agents?.on ? `, and ${G.agents.count()} agents (computer players) in the other places` : ''}. ${c.ruleset === 'pvp' ? 'PvP: players can attack you outside town.' : 'PvE: players cannot attack you.'}`);
 }
 
 // ---------------------------------------------------------------- banners: zone names and level-ups, centre screen, then gone

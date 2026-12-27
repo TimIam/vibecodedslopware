@@ -53,20 +53,25 @@ function groupPage() {
   const me = g.party.find(p => p.me) || {}, free = g.party.length < GROUP;
   const rows = [`<tr>${crest(me.cls)}<td>${mineRow(me)}${s.group && s.group.leader_id === s.me() ? '<span class="crown">leader</span>' : ''}</td><td>${esc(cls(me.cls))} L${me.level}</td><td>you</td></tr>`,
     ...real.map(m => `<tr>${crest(m.cls)}<td>${who(m, m.leader ? '<span class="crown">leader</span>' : '')}</td><td>${esc(cls(m.cls))} L${m.level}<small>${m.online ? esc(where(m)) : 'offline'}</small></td><td>${lead ? tiny('kick', m.id, 'Remove') : ''}</td></tr>`),
-    ...bots.map(p => `<tr>${crest(p.cls)}<td>${esc(p.name)}</td><td>${esc(cls(p.cls))} L${p.level}<small>computer companion</small></td><td><button type="button" data-rm="${esc(p.id)}">Remove</button></td></tr>`)];
+    ...bots.map(p => `<tr>${crest(p.cls)}<td>${esc(p.name)}</td><td>${esc(cls(p.cls))} L${p.level}<small>${G().agents?.get(p.id) ? 'agent' : 'computer companion'}</small></td><td><button type="button" data-rm="${esc(p.id)}">Remove</button></td></tr>`)];
   const spare = ctx.Net.companions().filter(o => !g.party.some(p => p.id === o.id));
   return `<h4>Your group (${g.party.length}/${GROUP})</h4><table class="list">${rows.join('')}</table>
-    ${s.live ? (lead ? sform('invite', "Player's name", 'invite', 'Invite', 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
+    ${s.live || g.agents?.on ? (lead ? sform('invite', "Player's name", 'invite', 'Invite', 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
     ${real.length ? `<p class="snote">Talk with /p. Out in the fields each of you fights your own monsters. A dungeon you share: when one of you goes in, the others get a card to join, and you all fight the same monsters and bosses.</p>${tiny('leave', null, 'Leave the group')}` : ''}
     <h4>Computer companions</h4><table class="list">${spare.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(cls(o.cls))}</td><td><button type="button" data-inv="${esc(o.id)}"${free ? '' : ' disabled'}>Invite</button></td></tr>`).join('') || '<tr><td>All of them are with you.</td></tr>'}</table>
     <p class="snote">Companions fight beside you in the fields and in dungeons. A dungeon wants a tank, a healer and damage: nobody clears one alone at its level.</p>`;
 }
 const line = (p, act) => `<tr class="${p.online ? '' : 'off'}">${crest(p.cls || p.class)}<td>${who(p)}</td><td>${esc(cls(p.cls || p.class))} L${p.level}<small>${p.online ? esc(where(p)) || 'online' : 'offline'}</small></td><td>${act}</td></tr>`;
+const agentLine = p => `<tr>${crest(p.cls)}<td>${who(p)}<small>agent</small></td><td>${esc(cls(p.cls))} L${p.level}<small>${esc(where(p)) || 'online'}</small></td><td>${tiny('whisper', p.id, 'Whisper')}${G().party.some(q => q.id === p.id) ? '' : tiny('ask', p.id, 'Invite')}</td></tr>`;
 const quick = p => `${tiny('whisper', p.id, 'Whisper')}${S().inGroup(p.id) || !S().leads() ? '' : tiny('ask', p.id, 'Invite')}`;
 function onlinePage() {
-  const s = S(), all = ctx.Net.players().filter(p => !s.ignores(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const s = S(), l = ctx.Net.players().filter(p => !s.ignores(p.id)).sort((a, b) => a.name.localeCompare(b.name)), all = l.filter(p => !p.agent), g = G();
+  // agents: the ones about your level first, for a group
+  const ag = l.filter(p => p.agent).sort((a, b) => Math.abs(a.level - g.char.level) - Math.abs(b.level - g.char.level) || a.level - b.level);
+  const agents = ag.length ? `<h4>Agents (${ag.length})</h4><p class="snote">Computer players, run by the game. They hunt, chat and join a group like anybody else. The ones about your level come first.</p><table class="list">${ag.map(agentLine).join('')}</table>` : '';
+  if (!s.live && agents) return agents;
   if (!s.live) return '<p class="snote">You are playing offline. Join the live server to see who is about.</p>';
-  return `<h4>On ${esc(G().server?.name || 'this server')} now (${all.length + 1})</h4><table class="list">${all.map(p => line({ ...p, online: true }, quick(p))).join('') || '<tr><td>Nobody else right now. Your computer companions are in the Group tab.</td></tr>'}</table>`;
+  return `<h4>On ${esc(G().server?.name || 'this server')} now (${all.length + 1})</h4><table class="list">${all.map(p => line({ ...p, online: true }, quick(p))).join('') || '<tr><td>Nobody else right now. Your computer companions are in the Group tab.</td></tr>'}</table>${agents}`;
 }
 function friendsPage() {
   const s = S(), d = s.data;
@@ -168,7 +173,13 @@ export function menu(p, at) {
   const s = S(), items = [], add = (l, f) => items.push([l, f]);
   const run = f => () => { Promise.resolve(f()).then(() => render(true)); };
   const c = p.cls || p.class, friend = s.isFriend(p.id), ignored = s.ignores(p.id), inGroup = s.inGroup(p.id);
-  if (s.live) {
+  if (p.agent) {
+    const g = G(), mate = g.party.some(q => q.id === p.id);
+    if (!ignored) add('Whisper', () => Chat.whisper(p.name));
+    if (mate) add('Remove from group', run(() => g.leaveParty(p.id))); else if (!ignored) add('Invite to group', run(() => s.invite(p)));
+    if (g.agents.canAttack(p.id)) add('Attack', () => g.agents.attack(p.id));
+    add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
+  } else if (s.live) {
     if (!ignored) add('Whisper', () => Chat.whisper(p.name));
     if (inGroup) { if (s.group?.leader_id === s.me()) add('Make group leader', run(() => s.lead(p))); if (s.leads()) add('Remove from group', run(() => s.kick(p))); }
     else if (!ignored && s.leads()) add('Invite to group', run(() => s.invite(p)));
@@ -179,7 +190,7 @@ export function menu(p, at) {
   if (ctx.follow?.near(p.id)) add(ctx.follow.id === p.id ? 'Stop following' : 'Follow', () => ctx.follow.toggle(p));
   add('Open the social window', () => show());
   menuEl._do = items.map(i => i[1]);
-  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');
+  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}${p.agent ? ' · agent' : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');
   menuEl.hidden = false;
   const ui = Prefs.ui.scale || 1, r = menuEl.getBoundingClientRect();
   menuEl.style.left = Math.max(6, Math.min(at.clientX + 4, innerWidth - r.width - 6)) / ui + 'px';

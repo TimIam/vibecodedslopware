@@ -307,9 +307,9 @@ function applyHp(w, src, tgt, v, school) {
   if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && !tgt.ai) tgt.provokedBy ??= src.id;
   if (v > 0 && tgt.isMonster) tgt.hurtBy = src.id;      // who hit it last (a fish shot from the land swims off: js/fight.js)
   src.stats.dmgDone += v; tgt.stats.dmgTaken += v;
-  // who hurt a monster: town guards (js/townsfolk.js) or players and their side. game.js pays no reward when the
+  // who hurt a monster: town guards (js/townsfolk.js), agents (js/agents-play.js) or players and their side. game.js pays no reward when the
   // guards did a big enough share (GUARD_STEAL).
-  if (tgt.isMonster && v > 0) { const b = tgt.dmgBy ||= { player: 0, guard: 0 }; b[src.kind === 'guard' ? 'guard' : 'player'] += took; }
+  if (tgt.isMonster && v > 0) { const b = tgt.dmgBy ||= { player: 0, guard: 0, agent: 0 }, by = src.ownerId != null && src.isPet ? byId(w, src.ownerId) || src : src; b[by.kind === 'guard' || by.kind === 'agent' ? by.kind : 'player'] += took; }
   if (src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + v * COMBAT.rageFromDealt);
   if (tgt.res.type === 'rage') tgt.res.cur = Math.min(tgt.res.max, tgt.res.cur + v * COMBAT.rageFromTaken);
   // Fractional damage must not leave a monster standing with less than one
@@ -395,7 +395,7 @@ export function fighting(w, e, f, hit = JUST_HIT) {
   if (!e.isMonster || !e.alive || e.evading || !isEnemy(e, f)) return false;
   if (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id) || (e.hitBy === f.id && w.t - e.hitAt < hit)) return true;
   const o = e.autoTarget == null ? null : byId(w, e.autoTarget);
-  return !!(o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && (o.ownerId === f.id || dist(o, f) < BESIDE));
+  return !!(o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && o.kind !== 'agent' && f.kind !== 'agent' && (o.ownerId === f.id || dist(o, f) < BESIDE));
 }
 
 /**

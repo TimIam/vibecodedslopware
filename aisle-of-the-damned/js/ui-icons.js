@@ -345,7 +345,7 @@ const FAMILY = {
 // e: a fight entity (monster, pvp bot, ally, pet)
 export function mobIcon(e) {
   if (!e) return tile('slate', g.question, 'crest');
-  if (e.kind === 'bot' || e.kind === 'ally' || e.kind === 'player') return classCrest(e.classId || e.cls);
+  if (e.kind === 'bot' || e.kind === 'ally' || e.kind === 'player' || e.kind === 'agent') return classCrest(e.classId || e.cls);
   const pic = (pal, id) => Art.onTile(pal, 'mark', id, { cls: 'crest' });
   if (e.kind === 'pet') return pic('sand', 'cart') || tile('sand', g.cart, 'crest');
   if (e.grubb) return pic('blood', 'boss') || tile('blood', g.tusks, 'crest');

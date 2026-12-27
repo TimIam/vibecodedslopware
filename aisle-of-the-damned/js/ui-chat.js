@@ -24,9 +24,11 @@ const sys = msg => G().say(msg, 'sys');
 const zoneKey = () => { const g = G(); return g.mode === 'field' ? g.zoneId : g.mode; };
 
 function setChan(c, name = to) { chan = c; if (c === 'whisper') to = name; chanEl.textContent = c === 'whisper' ? 'To ' + to : CHAN[c].label; chanEl.className = 'chan ' + c; }
+// Somebody can hear you beyond the ones you see: the live server, or the agents of an agent server
+const talks = () => !!(S()?.live || G().agents?.on);
 // Tab goes round the channels that would reach somebody
 function nextChan() {
-  const s = S(), l = ['say', 'party', ...(s?.syndicate ? ['syndicate'] : []), ...(s?.live ? ['zone', 'trade'] : []), ...(to && s?.live ? ['whisper'] : [])];
+  const s = S(), l = ['say', 'party', ...(s?.syndicate ? ['syndicate'] : []), ...(talks() ? ['zone', 'trade'] : []), ...(to && talks() ? ['whisper'] : [])];
   setChan(l[(l.indexOf(chan) + 1) % l.length]);
 }
 function line(msg, kind) { const g = G(), n = g.log.length, last = g.log.at(-1); g.say(msg, kind); const l = g.log.at(-1); if (l !== last || g.log.length !== n) { talk.push(l); if (talk.length > KEEP) talk.shift(); } }
@@ -64,7 +66,7 @@ function act(id, rest) {
   say2(text); ctx.gesture?.(null, gestureOf(text));
   return 'emote';
 }
-function say2(text) { line(`${me()} ${text}`, 'emote'); try { ctx.Net?.sendChat?.(text, 'emote', zoneKey(), G().hero); } catch { } }
+function say2(text) { line(`${me()} ${text}`, 'emote'); try { ctx.Net?.sendChat?.(text, 'emote', zoneKey(), G().hero); } catch { } G().agents?.hear('emote', text); }
 
 export function run(text) {
   text = String(text || '').trim();
@@ -78,9 +80,9 @@ export function run(text) {
     if (c === 'party' && (g.party?.length || 0) < 2) { sys('You are not in a group. Press U to find one, or type /invite and a name.'); return 'noparty'; }
     if (c === 'syndicate' && !s?.syndicate) { sys('You are not in a syndicate. Press U to found or join one.'); return 'nosyndicate'; }
     setChan(c);
-    if (c === 'whisper' || c === 'syndicate' || (c === 'party' && s?.members().length)) { tellServer(c, body, to); return c; }
-    if ((c === 'zone' || c === 'trade') && !s?.live) { sys('You are playing offline: nobody else can hear that.'); return 'offline'; }
-    line(`[${CHAN[c].label}] ${me()}: ${body}`, CHAN[c].kind);
+    if (c === 'whisper' || c === 'syndicate' || (c === 'party' && s?.members().length)) { tellServer(c, body, to); if (c === 'party') g.agents?.hear(c, body); return c; }
+    if ((c === 'zone' || c === 'trade') && !talks()) { sys('You are playing offline: nobody else can hear that.'); return 'offline'; }
+    line(`[${CHAN[c].label}] ${me()}: ${body}`, CHAN[c].kind); g.agents?.hear(c, body);
     if (c === 'zone' || c === 'trade') { try { ctx.Net.sendChat(body, c, c === 'zone' ? zoneKey() : null); } catch { } return c; }
     if (c === 'say') bubble = { text: body.length > 60 ? body.slice(0, 58) + '...' : body, until: performance.now() + 4500 };
     if (c === 'say') { try { ctx.Net?.sendChat?.(body, c, zoneKey(), g.hero); } catch { } }
@@ -121,9 +123,9 @@ export function run(text) {
     case 'invite': return about('invite', here(p => s.invite(p)));
     case 'accept': { const i = asks; if (i) s.answer(i, true); else sys('Nobody has invited you.'); return 'accept'; }
     case 'decline': { const i = asks; if (i) s.answer(i, false); else sys('Nobody has invited you.'); return 'decline'; }
-    case 'leave': if (s?.group) s.leave(); else sys('You are not in a group with other players.'); return 'leave';
-    case 'kick': return about('kick', here(p => s.kick(p)));
-    case 'lead': return about('lead', here(p => s.lead(p)));
+    case 'leave': if (g.party.some(p => g.agents?.get(p.id))) { for (const p of g.party.filter(p => g.agents.get(p.id))) { g.leaveParty(p.id); sys(`${p.name} left your group.`); } if (s?.group) s.leave(); } else if (s?.group) s.leave(); else sys('You are not in a group with other players.'); return 'leave';
+    case 'kick': return about('kick', here(p => { if (p.agent) { if (g.party.some(q => q.id === p.id)) { g.leaveParty(p.id); sys(`${p.name} left your group.`); } else sys(`${p.name} is not in your group.`); } else s.kick(p); }));
+    case 'lead': return about('lead', here(p => p.agent ? sys(`${p.name} would rather follow.`) : s.lead(p)));
     case 'friend': return about('friend', n => s.contact(n, 'friend'));
     case 'ignore': return about('ignore', n => s.contact(n, 'ignore'));
     case 'unfriend': return about('drop', n => s.contact(n, null));
@@ -181,12 +183,12 @@ export function run(text) {
       sys(id === 'afk' ? 'You are away. Whoever whispers to you is told. Walk or talk and you are back.' : 'You are busy. Whoever whispers to you is told. Type /dnd again when you are done.'); return id;
     case 'who': {
       const cls = id => g.classes?.[id]?.name || id || '';
-      const near = (g.others || []).map(o => `${o.name} (${cls(o.cls)})`);
+      const near = [...g.others || [], ...g.agents?.near() || []].map(o => `${o.name} (${cls(o.cls)}${o.agent ? ', agent' : ''})`);
       const grp = (g.party || []).filter(p => !p.me).map(p => `${p.name} (${cls(p.cls)} L${p.level})`);
       const srv = g.server;
-      sys(`${srv?.name || 'This server'}: ${srv?.pop ?? 1} of ${srv?.cap ?? 128} players${srv?.online ? '' : ' (local world)'}. You: ${me()}, level ${g.char.level} ${cls(g.char.cls)}.`);
+      sys(`${srv?.name || 'This server'}: ${srv?.pop ?? 1} of ${srv?.cap ?? 128} players${g.agents?.on ? ` and ${g.agents.count()} agents` : ''}${srv?.online ? '' : ' (local world)'}. You: ${me()}, level ${g.char.level} ${cls(g.char.cls)}.`);
       sys(near.length ? `Nearby: ${near.join(', ')}.` : 'Nobody else is nearby.');
-      const all = s?.live ? ctx.Net.players().filter(p => !s.ignores(p.id)) : [];
+      const all = s?.live ? ctx.Net.players({ agents: false }).filter(p => !s.ignores(p.id)) : [];
       if (all.length) sys(`Online: ${all.slice(0, 30).map(p => `${p.name} (${cls(p.cls)} L${p.level}${p.zone ? ', ' + g.zoneName(p.zone) : ''})`).join(', ')}${all.length > 30 ? ` and ${all.length - 30} more` : ''}.`);
       if (grp.length) sys(`Your group: ${grp.join(', ')}.`);
       return 'who';

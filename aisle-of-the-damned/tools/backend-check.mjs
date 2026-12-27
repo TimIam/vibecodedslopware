@@ -56,6 +56,7 @@ import { checkMarket } from './backend-market.mjs';
 import { checkFarm } from './backend-farming.mjs';
 import { checkBuyBack } from './backend-buyback.mjs';
 import { checkRaise } from './backend-raise.mjs';
+import { checkAgents } from './backend-agents.mjs';
 import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSocial } from './backend-social.mjs';
@@ -948,6 +949,13 @@ else {
   const before = pass + failed;
   await checkRaise({ ok, eq, PGlite });
   console.log(`raising the fallen: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 17. the servers with agents (tools/backend-agents.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkAgents({ ok, eq, PGlite });
+  console.log(`servers with agents: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
 await checkDestroy({ ok, eq, PGlite });

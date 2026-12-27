@@ -1482,6 +1482,9 @@ table.list td { background: var(--well); border-color: var(--rule) !important; c
 .duel-card, .duel-score, .duel-moves button { border: 0; background: radial-gradient(120% 90% at 30% -20%, #ffffff26, #0000 60%), linear-gradient(#1a4c3e, #113529 60%, #0c281f); box-shadow: inset 0 0 0 1px #071d17, inset 0 0 0 2.5px #d9c89a, inset 0 0 0 3.5px #0a241d, 0 0 0 1px #04110d; } .duel-card strong, .duel-clock b, .duel-clock span { font-family: var(--f-cond); font-weight: 700; } .duel-moves button { padding: 8px 4px 9px; }
 /* loading and the opening keep their type; the rule under a heading becomes a scalloped edge */
 #banner b, .ld-top h2 { font-family: var(--f-title); } .ld-spin { border-color: #2a4a40; border-top-color: var(--price); }
+/* four kinds of server: with agents (computer players) and without */
+.srv-grid.four { gap: 14px 18px; } .srv-grid.four .srv { padding: 13px 18px 14px; } .srv-grid.four .srv-top { grid-template-columns: 46px 1fr; } .srv-grid.four .srv-top .rico { width: 46px; height: 46px; } .srv-grid.four .srv h3 { font-size: 28px; }
+.srv-grid.four .srv-rules { margin: 8px 0; gap: 3px; font-size: 13px; } .srv.agents .srv-row { grid-template-columns: 62px 1fr 92px 96px; }
 /* a phone held upright: the till moves up a row so the menu keys fit under it, and nothing runs off the edge */
 @media (max-width: 680px) and (min-height: 511px) {
   #title { overflow: hidden auto; justify-content: flex-start; } .title-card { width: auto; max-width: 100%; box-sizing: border-box; } .steps { grid-template-columns: minmax(0, 1fr); } .srv-grid { grid-template-columns: 1fr; } .cslots { grid-template-columns: 1fr 1fr; }

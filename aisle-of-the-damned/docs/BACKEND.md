@@ -161,8 +161,8 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 
 | RPC | Does |
 |---|---|
-| `server_list()` | Servers with live population, plus `config` |
-| `join_server(p_ruleset, p_server?)` | Your current fresh seat, else `p_server` if it has room, else the lowest-numbered non-full server of that ruleset, else creates the next (`PvP-2`). Serialized per ruleset with an advisory lock |
+| `server_list()` | Servers with live population and their `agents` flag (computer players, `js/agents.js`), plus `config` |
+| `join_server(p_ruleset, p_server?)` | Your current fresh seat, else `p_server` if it has room, else the lowest-numbered non-full server of that ruleset, else creates the next (`PvP-2`). Serialized per ruleset with an advisory lock. With agents only when `p_server` is a server that has them (`PvE-A1`, `PvP-A1`, numbered from 101), and then never spills onto one without; no `p_server` never lands on agents |
 | `leave_server()` / `heartbeat(p_character, p_x, p_y, p_z, p_zone?)` | Every ~15 s; a stale seat is retaken only if there is room |
 | `create_character(p_server, p_name, p_race, p_class)` | Name unique per server, 4 per user per server; plot (lowest free), starter shop, a worn common main-hand weapon (the class's first type) and chest of its armor |
 | `load_character(p_character)` | Character (with `bag_slots` 25 or 27 and `goods_slot`), items (each with `looted_by` when looted), equipment, professions, quests, `unlocks`, `cooldowns` (`{category: ready_at}` still running), group, house with ledger |

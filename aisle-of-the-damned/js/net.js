@@ -96,10 +96,12 @@ export const BAG_UNLOCK = 'leg_bag_holding_on', REGISTER_UNLOCK = 'leg_register_
 // 25 bag slots; 27 for a character whose unlocks include the Bag of Holding On.
 export const bagSlotsFor = unlocks => ((unlocks || []).includes(BAG_UNLOCK) ? RULES.bagSlotsHoldingOn : RULES.bagSlots);
 // Which server join_server picks: an existing fresh seat, else the lowest-numbered one with room, else
-// null (meaning: create the next). `pop(server)` counts fresh seats excluding the caller.
-export function pickServer(servers, ruleset, pop, current = null) {
-  if (current && current.ruleset === ruleset) return current;
-  return servers.filter(s => s.ruleset === ruleset && pop(s) < s.capacity).sort((a, b) => a.num - b.num)[0] || null;
+// null (meaning: create the next). `pop(server)` counts fresh seats excluding the caller. agents: the servers with
+// computer-run players (js/agents.js) are a kind of their own, and nobody lands on one without asking for it.
+export function pickServer(servers, ruleset, pop, current = null, agents = false) {
+  const kind = s => s.ruleset === ruleset && !!s.agents === !!agents;
+  if (current && kind(current)) return current;
+  return servers.filter(s => kind(s) && pop(s) < s.capacity).sort((a, b) => a.num - b.num)[0] || null;
 }
 // register: the Register of First Sale stands in the store, a cashier that is always there.
 export function npcBudget(cashiers, ownerPresent, secsSinceSettle, register = false) {
@@ -428,11 +430,11 @@ async function onlineNet(cfg) {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) throw new Error('Sign in to load your characters.');
       const query = sb.schema('aotd').from('characters')
-        .select('id,name,race,class,level,gold,zone,server_id,servers!inner(name,ruleset)').eq('user_id', session.user.id);
+        .select('id,name,race,class,level,gold,zone,server_id,servers!inner(*)').eq('user_id', session.user.id);
       if (globalThis.AbortSignal?.timeout) query.abortSignal(AbortSignal.timeout(5000));
       const { data, error } = await query;
       if (error) throw error;
-      return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset,
+      return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset, agents: !!c.servers.agents,
         name: c.name, race: c.race, cls: c.class, level: c.level, gold: c.gold, zone: c.zone }));
     },
     deleteCharacter: (id, name) => call('delete_character', { p_character: id, p_confirm_name: name }),
@@ -505,6 +507,7 @@ export function offlineNet(storage) {
   let W;
   try { W = JSON.parse(store.getItem(KEY)); } catch { W = null; }
   if (!W || W.v !== 2) W = freshWorld();
+  for (const s of AGENT_SERVERS) if (!W.servers.some(x => x.id === s.id)) W.servers.push({ ...s });      // a world from before there were any
   // Wood used to come with Herbalism: once, whoever has it is a lumberjack of the same skill (as the farming migration does).
   if (!W.woodcut) { for (const p of Object.values(W.profs || {})) if (p.herbalism != null && p.lumberjacking == null) p.lumberjacking = p.herbalism; W.woodcut = true; }
   const save = () => store.setItem(KEY, JSON.stringify(W));
@@ -731,7 +734,7 @@ export function offlineNet(storage) {
       const u = me();
       if (!['pve', 'pvp'].includes(p_ruleset)) fail(400, 'ruleset must be pve or pvp');
       const cur = W.seat && ser(W.seat.server_id);
-      let s = (p_server && ser(p_server)?.ruleset === p_ruleset) ? ser(p_server) : pickServer(W.servers, p_ruleset, () => 0, cur);
+      let s = (p_server && ser(p_server)?.ruleset === p_ruleset) ? ser(p_server) : pickServer(W.servers, p_ruleset, () => 0, cur);      // (its own world: there is always room)
       if (!s) { const n = Math.max(0, ...W.servers.filter(x => x.ruleset === p_ruleset).map(x => x.num)) + 1; s = { id: ++W.seq, ruleset: p_ruleset, num: n, name: (p_ruleset === 'pvp' ? 'PvP-' : 'PvE-') + n, capacity: RULES.capacity }; W.servers.push(s); }
       W.seat = { server_id: s.id, character_id: W.seat?.server_id === s.id ? W.seat.character_id : null, at: now() };
       ensureBots(s.id);
@@ -1653,6 +1656,7 @@ export async function loadQuestDefs() {
 }
 function questDefs() { if (!QUESTS) throw new NetError(503, 'call loadQuestDefs() first'); return QUESTS; }
 
+const AGENT_SERVERS = [{ id: 3, ruleset: 'pve', num: 101, name: 'PvE-A1', capacity: RULES.capacity, agents: true }, { id: 4, ruleset: 'pvp', num: 101, name: 'PvP-A1', capacity: RULES.capacity, agents: true }];      // seq starts at 10: these two are free in every world
 function freshWorld() {
   return {
     v: 2, seq: 10, user: null, seat: null,

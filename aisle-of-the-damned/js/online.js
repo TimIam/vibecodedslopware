@@ -75,7 +75,8 @@ export function markField(zone, x, z, warned, move, points) {
 
 // tools: drop the server channel (an open BroadcastChannel keeps node from exiting after the tests)
 export function closeChannel() { channel?.close(); channel = null; clearInterval(positionTimer); }
-export async function joinServer({ ruleset, name, cls, race, serverId, serverCharacterId }) {
+// agents: a server with computer-run players (js/agents.js). It is found by its flag when no serverId is given.
+export async function joinServer({ ruleset, name, cls, race, serverId, serverCharacterId, agents = false }) {
   channel?.close();
   channel = me = charId = netHouse = null;
   localName = String(name || 'you');
@@ -84,11 +85,16 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
   lastPosition = null;
   remote.clear(); roster.clear(); neighbors.clear();
   const online = net?.mode === 'online';
-  const r = online ? await net.joinServer(ruleset, serverId) : await tryNet('joinServer', ruleset);
+  if (agents && serverId == null && net) {
+    const all = ((await net.serverList())?.servers || []).filter(s => s.agents && s.ruleset === ruleset);
+    serverId = (all.find(s => s.population < s.capacity) || all[0])?.id ?? null;
+    if (online && serverId == null) throw new Error('The servers with agents are not open yet.');
+  }
+  const r = online ? await net.joinServer(ruleset, serverId) : await tryNet('joinServer', ruleset, serverId ?? null);
   if (r?.server) {
     mode = net.mode === 'online' ? 'online' : 'netoffline';
     const s = r.server;
-    server = { id: s.id, name: s.name, ruleset: s.ruleset || ruleset, pop: s.population ?? 1, cap: s.capacity ?? SERVER_CAP, online: net.mode === 'online', backend: net.mode };
+    server = { id: s.id, name: s.name, ruleset: s.ruleset || ruleset, pop: s.population ?? 1, cap: s.capacity ?? SERVER_CAP, online: net.mode === 'online', backend: net.mode, agents: !!s.agents };
     const mine = (r.characters || []).find(c => c.name?.toLowerCase() === String(name).toLowerCase());
     if (online && serverCharacterId && mine?.id !== serverCharacterId) throw new Error('This character is unavailable. Refresh the character list and try again.');
     if (online && mine && (mine.class !== cls || mine.race !== race)) throw new Error('That character already exists with a different race or class.');
@@ -128,9 +134,10 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
   mode = 'offline';
   const fake = [{ id: `${ruleset}-1`, index: 1, ruleset, pop: SERVER_CAP, cap: SERVER_CAP }, { id: `${ruleset}-2`, index: 2, ruleset, pop: 6 + (hashStr(name || 'x') % 40), cap: SERVER_CAP }];
   if (ruleset === 'pve') fake[0].pop = 12;
-  server = { ...pickServer(fake, ruleset), online: false, backend: 'none' };
+  server = { ...pickServer(fake, ruleset), online: false, backend: 'none', agents: false };
   server.name = `${ruleset === 'pvp' ? 'PvP' : 'PvE'}-${server.index}`;
   server.pop = Math.min(SERVER_CAP, server.pop + 1);
+  if (agents) Object.assign(server, { id: 'agents-' + ruleset, name: `${ruleset === 'pvp' ? 'PvP' : 'PvE'}-A1`, pop: 1, agents: true });
   return server;
 }
 
@@ -756,10 +763,15 @@ export async function social(fn, ...args) {
 export const openMyChannel = () => (canSocial() ? net.openMyChannel(charId, me) : null);
 export const openGroupChannel = id => (canSocial() ? net.openGroupChannel(id, me) : null);
 // Everybody on this server right now, you left out: { id, name, cls, race, level, zone }. zone: where they last moved, if they do.
-export const players = () => [...roster].map(([id, p]) => ({ id, name: String(p.n || 'Player').slice(0, 16), cls: Object.hasOwn(CLASSES, p.cls) ? p.cls : 'bouncer', race: p.race, level: p.lvl || 1, zone: remote.get(id)?.a || null }));
-export const isHere = id => roster.has(id);
+// With agents: the computer-run players of this server after them, marked agent: true.
+export const players = ({ agents = true } = {}) => [...[...roster].map(([id, p]) => ({ id, name: String(p.n || 'Player').slice(0, 16), cls: Object.hasOwn(CLASSES, p.cls) ? p.cls : 'bouncer', race: p.race, level: p.lvl || 1, zone: remote.get(id)?.a || null })), ...(agents && agentSource ? agentSource() : [])];
+let agentSource = null;
+export function setAgentSource(fn) { agentSource = typeof fn === 'function' ? fn : null; }      // js/agents-play.js
+export const isHere = id => roster.has(id) || (typeof id === 'string' && id.startsWith('agent:') && !!agentSource?.().some(p => p.id === id));
 // The computer companions, there for anybody to fill a group with.
 export const companions = () => FAKE;
+/** Something said on this client only: an agent's line, by the way every player's comes in. */
+export function hearChat(m) { for (const cb of chatListeners) { try { cb(m); } catch { } } }
 export function onChat(cb) { chatListeners.add(cb); return () => chatListeners.delete(cb); }
 // Who you are rides along (n, cls, race) with what you wear (l: 15 characters, encodeLook), so the others draw
 // your real gear and not the default class kit. A client that never sends l is drawn as before.

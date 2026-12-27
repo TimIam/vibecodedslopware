@@ -21,7 +21,15 @@ const SAVE_KEY = 'aotd.save.v1', LAST_KEY = 'aotd.last.v1', RESUME_KEY = 'aotd.r
 export const MAX_CHARS = 4;
 export const flow = !automated && !flag('nomenu');     // the whole menu flow, or straight to creation
 const $ = s => document.querySelector(s);
-let ctx = null, root = null, screen = 'create', ruleset = 'pve', selChar = null, servers = null, pollT = 0, polledAt = 0, kbd = false;
+let ctx = null, root = null, screen = 'create', ruleset = 'pve', selChar = null, servers = null, agents = false, pollT = 0, polledAt = 0, kbd = false;
+
+// The kinds of server: 'pve', 'pvp', and each with agents (computer players, js/agents.js), 'pve+' and 'pvp+'. A character
+// lives on one kind for good. ruleset and agents are the two halves of the one that is chosen.
+const kindOf = c => (c.ruleset || 'pve') + (c.agents ? '+' : ''), kind = () => ruleset + (agents ? '+' : '');
+const setKind = k => { ruleset = k.startsWith('pvp') ? 'pvp' : 'pve'; agents = k.endsWith('+'); };
+const nameOfKind = k => (k.startsWith('pvp') ? 'PvP' : 'PvE') + (k.endsWith('+') ? ' with agents' : '');
+/** Where a new character goes, for main.js join(). */
+export const seat = () => (flow && agents ? { agents: true, serverId: joinTarget(kind()).id } : {});
 
 // ---------------------------------------------------------------- saved characters
 const readJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch { return d; } };
@@ -34,12 +42,12 @@ const live = () => ctx?.Net._net?.()?.mode === 'online';
 const keyOf = c => roster ? c.serverCharacterId : c.name;
 export function characters(rs) {
   const played = last().played || {};
-  return (roster || Object.values(saves())).filter(c => c && c.name && c.cls && (!rs || (c.ruleset || 'pve') === rs))
+  return (roster || Object.values(saves())).filter(c => c && c.name && c.cls && (!rs || kindOf(c) === rs))
     .sort((a, b) => (played[b.name] || 0) - (played[a.name] || 0) || a.name.localeCompare(b.name));
 }
 function recent() {
   const l = last();
-  return characters(l.ruleset).find(c => roster && l.id ? c.serverCharacterId === l.id : c.name === l.name);
+  return characters(l.ruleset && kindOf(l)).find(c => roster && l.id ? c.serverCharacterId === l.id : c.name === l.name);
 }
 function refreshRoster() {
   if (!live() || rosterRequest) return rosterRequest;
@@ -67,7 +75,7 @@ function forget(c) {
   if (l.played) delete l.played[c.name];
   if (roster && l.id ? l.id === c.serverCharacterId : l.name === c.name) {
     const next = characters()[0];
-    l.name = next?.name; l.ruleset = next?.ruleset; l.id = next?.serverCharacterId;
+    l.name = next?.name; l.ruleset = next?.ruleset; l.agents = next?.agents; l.id = next?.serverCharacterId;
   }
   try { localStorage.setItem(LAST_KEY, JSON.stringify(l)); } catch { }
   return true;
@@ -77,7 +85,8 @@ export function deleteCharacter(name) {
   return !!c && !live() && forget(c);
 }
 const usedSlots = rs => characters(rs).filter(c => !roster || c.server === joinTarget(rs).name).length;
-export function nameError(name, rs = ruleset) {
+export function nameError(name) {
+  const rs = kind();
   if (!flow || !name) return '';
   if (live() && !roster) return 'Waiting for your server characters. Return to server selection to retry.';
   if (characters().some(c => c.name.toLowerCase() === name.toLowerCase())) return `You already have a character called ${name}.`;
@@ -85,14 +94,14 @@ export function nameError(name, rs = ruleset) {
   return '';
 }
 export function entered(o) {
-  const l = last(); l.name = o.name; l.ruleset = o.ruleset; l.id = live() ? ctx.Net.selfId() : undefined;
+  const l = last(); l.name = o.name; l.ruleset = o.ruleset; l.agents = !!ctx.G.server?.agents; l.id = live() ? ctx.Net.selfId() : undefined;
   (l.played ||= {})[o.name] = Date.now();
   try { localStorage.setItem(LAST_KEY, JSON.stringify(l)); } catch { }
   clearInterval(pollT);
   emit('screen', { id: 'world' });
 }
 const describe = c => `${rosterRequest && !roster ? '' : 'Level ' + (c.level || 1) + ' '}${W.RACE[c.race]?.name || c.race || ''} ${ctx.classes[c.cls]?.name || c.cls}`.trim();
-const continueLabel = c => `${c.name} · ${describe(c)} · ${c.ruleset === 'pvp' ? 'PvP' : 'PvE'}`;
+const continueLabel = c => `${c.name} · ${describe(c)} · ${nameOfKind(kindOf(c))}`;
 const whereIs = c => (c.zone === 'town' ? 'Brindlemarket' : W.ZONE[c.zone]?.name || W.ZONE[W.RACE[c.race]?.startZone]?.name || '');
 
 // ---------------------------------------------------------------- servers
@@ -101,16 +110,17 @@ async function fetchServers() {
   let rows = null, mode = 'none';
   try { const net = ctx.Net._net?.(); mode = net?.mode || 'none'; const r = await net?.serverList?.(); rows = r?.servers || (Array.isArray(r) ? r : null); } catch { rows = null; }
   let list;
-  if (rows?.length) list = rows.map(s => ({ name: s.name, ruleset: s.ruleset, num: s.num ?? s.index ?? 1, pop: s.population ?? s.pop ?? 0, cap: s.capacity ?? s.cap ?? 128 }));
-  else list = [{ name: 'PvE-1', ruleset: 'pve', num: 1, pop: 12, cap: 128 }, { name: 'PvP-1', ruleset: 'pvp', num: 1, pop: 128, cap: 128 }, { name: 'PvP-2', ruleset: 'pvp', num: 2, pop: 23, cap: 128 }];   // what online.js falls back to with no net.js at all
-  for (const rs of ['pve', 'pvp']) if (!list.some(s => s.ruleset === rs)) list.push({ name: (rs === 'pvp' ? 'PvP-' : 'PvE-') + 1, ruleset: rs, num: 1, pop: 0, cap: 128 });
+  if (rows?.length) list = rows.map(s => ({ id: s.id, agents: !!s.agents, name: s.name, ruleset: s.ruleset, num: s.num ?? s.index ?? 1, pop: s.population ?? s.pop ?? 0, cap: s.capacity ?? s.cap ?? 128 }));
+  else list = [{ name: 'PvE-1', ruleset: 'pve', num: 1, pop: 12, cap: 128 }, { name: 'PvP-1', ruleset: 'pvp', num: 1, pop: 128, cap: 128 }, { name: 'PvP-2', ruleset: 'pvp', num: 2, pop: 23, cap: 128 },
+    { name: 'PvE-A1', ruleset: 'pve', num: 101, pop: 0, cap: 128, agents: true }, { name: 'PvP-A1', ruleset: 'pvp', num: 101, pop: 0, cap: 128, agents: true }];   // what online.js falls back to with no net.js at all
+  for (const rs of ['pve', 'pvp']) if (!list.some(s => s.ruleset === rs && !s.agents)) list.push({ name: (rs === 'pvp' ? 'PvP-' : 'PvE-') + 1, ruleset: rs, num: 1, pop: 0, cap: 128 });
   list.sort((a, b) => a.ruleset.localeCompare(b.ruleset) || a.num - b.num);
   return { live: mode === 'online', mode, list };
 }
-// the server a new seat on this ruleset lands on: the first with room, else the next one to open
-function joinTarget(rs) {
-  const same = (servers?.list || []).filter(s => s.ruleset === rs);
-  return same.find(s => s.pop < s.cap) || { name: `${rs === 'pvp' ? 'PvP' : 'PvE'}-${(same.at(-1)?.num || 0) + 1}`, ruleset: rs, pop: 0, cap: 128, fresh: true };
+// the server a new seat of this kind lands on: the first with room, else the next one to open
+function joinTarget(k) {
+  const rs = k.startsWith('pvp') ? 'pvp' : 'pve', ag = k.endsWith('+'), same = (servers?.list || []).filter(s => kindOf(s) === k);
+  return same.find(s => s.pop < s.cap) || { name: `${rs === 'pvp' ? 'PvP' : 'PvE'}-${ag ? 'A' + ((same.at(-1)?.num || 100) - 99) : (same.at(-1)?.num || 0) + 1}`, ruleset: rs, agents: ag, pop: 0, cap: 128, fresh: true };
 }
 async function poll() {
   const s = await fetchServers();
@@ -125,30 +135,37 @@ const load = s => (s.pop >= s.cap ? 'Full' : s.pop >= s.cap * 0.75 ? 'Busy' : s.
 const RULES = {
   pve: [['good', 'Players cannot attack you.'], ['good', 'Die and your unlocked items wait in your body. Only you can loot it, and the bank keeps it if you are late.'], ['', 'The safe way to learn the game and run a store.']],
   pvp: [['bad', 'Anyone can attack outside safe towns.'], ['bad', 'Die and your unlocked items lie in your body for anyone to loot.'], ['good', 'About 30% more loot, and better odds of the next rarity up.']],
+  'pve+': [['good', 'Never empty: agents, computer players, take every place that people leave free.'], ['good', 'They hunt, chat and join your group. Nobody can attack you.']],
+  'pvp+': [['bad', 'Agents take every place people leave free. Some of them attack you outside safe towns.'], ['good', 'Beat one for XP, gold and gear. Loot is about 30% better here.']],
 };
+const COUNT = 128;      // js/agents.js: agents and people together
+const agentsOn = s => Math.max(0, COUNT - Math.max(1, s.pop));
 function paintServers() {
   const box = root?.querySelector('.fe-servers .srv-grid'); if (!box) return;
-  const card = rs => {
-    const mine = characters(rs).length, target = joinTarget(rs), list = servers?.list.filter(s => s.ruleset === rs) || [];
-    return `<div class="srv ${rs}${ruleset === rs ? ' sel' : ''}" data-ruleset="${rs}" role="button" tabindex="0" aria-pressed="${ruleset === rs}">
-      <div class="srv-top"><i class="rico">${menuIcon(rs)}</i><div><h3>${rs === 'pvp' ? 'PvP' : 'PvE'}<small>${rs === 'pvp' ? (servers?.live ? 'open world' : 'practice duels') : 'safe servers'}</small></h3><span class="srv-mine">${mine ? `${mine} of ${MAX_CHARS} characters here` : 'No characters here yet'}</span></div></div>
-      <ul class="srv-rules">${RULES[rs].map(([k, t], i) => `<li class="${k}">${esc(rs === 'pvp' && !servers?.live && i === 0 ? 'Fight practice rivals at the Duel Post.' : t)}</li>`).join('')}</ul>
-      <div class="srv-list">${list.map(s => `<div class="srv-row${s.name === target.name ? ' join' : ''}${s.pop >= s.cap ? ' full' : ''}" title="${servers.live ? `${esc(s.name)}: ${s.pop} of ${s.cap} players online` : `${esc(s.name)}: your own local world, with bot neighbours`}"><b>${esc(s.name)}</b><span class="popbar"><i style="width:${Math.max(s.pop ? 3 : 0, Math.min(100, 100 * s.pop / s.cap)).toFixed(1)}%"></i></span><em>${servers.live ? `${s.pop} / ${s.cap}` : 'local'}</em><u>${s.name === target.name ? 'You join here' : load(s)}</u></div>`).join('')}${target.fresh ? `<div class="srv-row join fresh"><b>${esc(target.name)}</b><span class="popbar"><i style="width:0"></i></span><em>0 / 128</em><u>Opens for you</u></div>` : ''}</div>
+  const card = k => {
+    const rs = k.replace('+', ''), ag = k !== rs, mine = characters(k).length, target = joinTarget(k), list = servers?.list.filter(s => kindOf(s) === k) || [];
+    return `<div class="srv ${rs}${ag ? ' agents' : ''}${kind() === k ? ' sel' : ''}" data-ruleset="${rs}" data-kind="${k}" role="button" tabindex="0" aria-pressed="${kind() === k}">
+      <div class="srv-top"><i class="rico">${menuIcon(rs)}</i><div><h3>${rs === 'pvp' ? 'PvP' : 'PvE'}<small>${ag ? 'with agents' : rs === 'pvp' ? (servers?.live ? 'open world' : 'practice duels') : 'people only'}</small></h3><span class="srv-mine">${mine ? `${mine} of ${MAX_CHARS} characters here` : 'No characters here yet'}</span></div></div>
+      <ul class="srv-rules">${RULES[k].map(([k, t], i) => `<li class="${k}">${esc(rs === 'pvp' && !ag && !servers?.live && i === 0 ? 'Fight practice rivals at the Duel Post.' : t)}</li>`).join('')}</ul>
+      <div class="srv-list">${list.map(s => `<div class="srv-row${s.name === target.name ? ' join' : ''}${s.pop >= s.cap ? ' full' : ''}" title="${servers.live ? `${esc(s.name)}: ${s.pop} of ${s.cap} players online` : `${esc(s.name)}: your own local world, with bot neighbours`}${ag ? `, and ${agentsOn(s)} agents` : ''}"><b>${esc(s.name)}</b><span class="popbar"><i style="width:${Math.max(s.pop ? 3 : 0, Math.min(100, 100 * s.pop / s.cap)).toFixed(1)}%"></i></span><em>${ag ? `+${agentsOn(s)} agents` : servers.live ? `${s.pop} / ${s.cap}` : 'local'}</em><u>${s.name === target.name ? 'You join here' : load(s)}</u></div>`).join('')}${target.fresh ? `<div class="srv-row join fresh"><b>${esc(target.name)}</b><span class="popbar"><i style="width:0"></i></span><em>0 / 128</em><u>Opens for you</u></div>` : ''}</div>
     </div>`;
   };
-  const had = document.activeElement?.closest?.('.srv')?.dataset.ruleset;      // a refresh must not take the keyboard off a card
-  box.innerHTML = card('pve') + card('pvp');
-  if (had) box.querySelector('.srv.' + had)?.focus({ preventScroll: true });
+  const had = document.activeElement?.closest?.('.srv')?.dataset.kind;      // a refresh must not take the keyboard off a card
+  // a server that has not been told about agents yet has none to offer
+  const four = !servers?.live || servers.list.some(s => s.agents); if (!four && agents) agents = false;
+  box.classList.toggle('four', four);
+  box.innerHTML = card('pve') + card('pvp') + (four ? card('pve+') + card('pvp+') : '');
+  if (had) box.querySelector(`[data-kind="${had}"]`)?.focus({ preventScroll: true });
   const status = root.querySelector('.fe-live');
   if (status) status.innerHTML = servers ? (servers.live ? '<i class="on"></i>Live population · field PvP and shops · groups, chat and syndicates' : `<i></i>${servers.mode === 'none' ? 'No connection' : 'Local world'}: you play offline with bot neighbours, and characters are kept in this browser`) : '<i></i>Asking for the server list';
 }
-const popText = t => (servers?.live ? `${t.pop} / ${t.cap} online` : 'local world');
-const charsHead = () => { const t = joinTarget(ruleset); return `${ruleset === 'pvp' ? 'PvP' : 'PvE'} characters<small>${esc(t.name)} &middot; ${popText(t)}</small>`; };
+const popText = t => (servers?.live ? `${t.pop} / ${t.cap} online` : 'local world') + (t.agents ? `, ${agentsOn(t)} agents` : '');
+const charsHead = () => { const t = joinTarget(kind()); return `${nameOfKind(kind())}: characters<small>${esc(t.name)} &middot; ${popText(t)}</small>`; };
 function paintChars() {
   const box = root?.querySelector('.fe-chars'); if (!box) return;
-  const list = characters(ruleset), played = last().played || {};
+  const list = characters(kind()), played = last().played || {};
   if (!list.some(c => keyOf(c) === selChar)) selChar = list.length ? keyOf(list[0]) : null;
-  const available = live() && !roster ? 0 : Math.max(0, MAX_CHARS - usedSlots(ruleset));
+  const available = live() && !roster ? 0 : Math.max(0, MAX_CHARS - usedSlots(kind()));
   const ago = t => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 90 ? `${m} minutes ago` : m < 2880 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
   let slots = '';
   for (let i = 0; i < list.length + available; i++) {
@@ -173,8 +190,8 @@ function paintTitle() {
 // the "server" step of the creation form, when the server was already chosen on the way in
 function paintChosen() {
   const box = $('#srv-chosen'); if (!box) return;
-  const t = joinTarget(ruleset);
-  box.innerHTML = `<i class="rico">${menuIcon(ruleset)}</i><div><b>${ruleset === 'pvp' ? 'PvP' : 'PvE'} <small>${ruleset === 'pvp' ? (servers?.live ? 'open world' : 'practice duels') : 'safe server'}</small></b><span>You will join <b>${esc(t.name)}</b> (${popText(t)}).</span></div><button type="button" data-fe="servers">Change</button>`;
+  const t = joinTarget(kind());
+  box.innerHTML = `<i class="rico">${menuIcon(ruleset)}</i><div><b>${ruleset === 'pvp' ? 'PvP' : 'PvE'} <small>${agents ? 'with agents' : ruleset === 'pvp' ? (servers?.live ? 'open world' : 'practice duels') : 'safe server'}</small></b><span>You will join <b>${esc(t.name)}</b> (${popText(t)}).</span></div><button type="button" data-fe="servers">Change</button>`;
 }
 
 // windows over the front end: main.js's openPanel redraws every window from the character, and there is none yet
@@ -201,21 +218,21 @@ export const current = () => (root && !root.classList.contains('hidden') ? scree
 function back() {
   if (screen === 'servers') go('title');
   else if (screen === 'chars') go('servers');
-  else if (screen === 'create') go(characters(ruleset).length ? 'chars' : 'servers');
+  else if (screen === 'create') go(characters(kind()).length ? 'chars' : 'servers');
 }
 function enter(key = selChar) {
   if (deleting) return;
-  const c = characters(ruleset).find(ch => keyOf(ch) === key);
+  const c = characters(kind()).find(ch => keyOf(ch) === key);
   if (!c) return;
   ctx.join({ name: c.name, race: c.race, cls: c.cls, ruleset: c.ruleset || 'pve',
-    serverId: c.serverId, serverCharacterId: c.serverCharacterId });
+    serverId: c.serverId, serverCharacterId: c.serverCharacterId, agents: !!c.agents });
 }
 async function pickServer() {
   if (live()) {
     await refreshRoster();
     if (screen !== 'servers') return;
   }
-  go(characters(ruleset).length || (live() && !roster) ? 'chars' : 'create');
+  go(characters(kind()).length || (live() && !roster) ? 'chars' : 'create');
 }
 // Another tab may have taken the last slot after this form opened.
 export async function showFullRoster() {
@@ -224,7 +241,7 @@ export async function showFullRoster() {
   if (screen === 'create') go('chars');
 }
 function askDelete(key) {
-  const c = characters(ruleset).find(ch => keyOf(ch) === key);
+  const c = characters(kind()).find(ch => keyOf(ch) === key);
   if (!c || deleting || (live() && !roster)) return;
   const online = !!roster;
   const title = online ? `Delete ${c.name} on ${c.server}?` : `Delete ${c.name}?`;
@@ -247,7 +264,7 @@ function askDelete(key) {
     }
     forget(c);
     if (selChar === key) selChar = null;
-    if (characters(ruleset).length) paintChars(); else go('servers');
+    if (characters(kind()).length) paintChars(); else go('servers');
   }, online ? 'Delete permanently' : 'Delete', online ? c.name : null);
 }
 
@@ -259,7 +276,7 @@ function onClick(ev) {
     const a = fe.dataset.fe;
     if (a === 'play') go('servers');
     else if (a === 'continue') {
-      const resume = () => { const c = recent(); if (c && current() === 'title') { ruleset = c.ruleset || 'pve'; enter(keyOf(c)); } };
+      const resume = () => { const c = recent(); if (c && current() === 'title') { setKind(kindOf(c)); enter(keyOf(c)); } };
       if (rosterRequest) rosterRequest.then(resume); else resume();
     }
     else if (a === 'settings') open('settings');
@@ -270,7 +287,7 @@ function onClick(ev) {
     else if (a === 'enter') enter();
     return;
   }
-  const srv = t.closest('.srv'); if (srv) { if (ruleset !== srv.dataset.ruleset) { ruleset = srv.dataset.ruleset; paintServers(); root.querySelector(`.srv.${ruleset}`)?.focus({ preventScroll: true }); } return; }
+  const srv = t.closest('.srv'); if (srv) { if (kind() !== srv.dataset.kind) { setKind(srv.dataset.kind); paintServers(); root.querySelector(`.srv[data-kind="${kind()}"]`)?.focus({ preventScroll: true }); } return; }
   const slot = t.closest('.cslot');
   if (slot) { if (slot.dataset.new) go('create'); else if (selChar !== slot.dataset.key) { selChar = slot.dataset.key; paintChars(); root.querySelector('.cslot.sel')?.focus({ preventScroll: true }); } }
 }
@@ -304,7 +321,7 @@ function onKey(ev) {
   const i = list.indexOf(document.activeElement);
   const next = list[(i < 0 ? (dir > 0 ? 0 : list.length - 1) : i + dir + list.length) % list.length];
   next.focus(); ev.preventDefault();
-  if (next.matches('.srv') && ruleset !== next.dataset.ruleset) { ruleset = next.dataset.ruleset; paintServers(); root.querySelector(`.srv.${ruleset}`)?.focus(); }
+  if (next.matches('.srv') && kind() !== next.dataset.kind) { setKind(next.dataset.kind); paintServers(); root.querySelector(`.srv[data-kind="${kind()}"]`)?.focus(); }
   if (next.matches('.cslot.has') && selChar !== next.dataset.key) { selChar = next.dataset.key; paintChars(); root.querySelector('.cslot.sel')?.focus(); }
 }
 
@@ -337,7 +354,7 @@ export function init(c) {
       <div class="fe-menu"></div>
       <footer class="fe-foot">Guest saves are tied to this browser</footer>
     </section>
-    <section class="fe-screen fe-servers"><h2 class="fe-h">Choose a server<small>You join the first server of its kind with room. When every one is full, a new one opens.</small></h2><div class="srv-grid"></div>
+    <section class="fe-screen fe-servers"><h2 class="fe-h">Choose a server<small>Agents are computer players. A character stays on the kind of server it was made on.</small></h2><div class="srv-grid"></div>
       <div class="fe-actions"><button data-fe="back">Back</button><span class="fe-live"></span><button class="primary" data-fe="pick">Continue</button></div></section>
     <section class="fe-screen fe-chars"></section>`;
   root.insertBefore(fe, root.querySelector('.title-card'));
@@ -351,11 +368,11 @@ export function init(c) {
   root.addEventListener('dblclick', onDbl);
   addEventListener('keydown', onKey);
   let resume = null; try { resume = sessionStorage.getItem(RESUME_KEY); sessionStorage.removeItem(RESUME_KEY); } catch { }
-  if (resume === 'pve' || resume === 'pvp') { ruleset = resume; go(characters(ruleset).length ? 'chars' : 'servers'); }
-  else { ruleset = last().ruleset === 'pvp' ? 'pvp' : 'pve'; go('title'); }
+  if (/^pv[ep]\+?$/.test(resume)) { setKind(resume); go(characters(kind()).length ? 'chars' : 'servers'); }
+  else { setKind(kindOf(last())); go('title'); }
 }
 // tests: where the flow is and what it shows
-export const state = () => ({ flow, screen: current(), ruleset, selected: selChar, characters: characters(ruleset).map(c => c.name), servers: servers?.list || null, live: !!servers?.live, sys: sysOpen() });
+export const state = () => ({ flow, screen: current(), ruleset, agents, selected: selChar, characters: characters(kind()).map(c => c.name), servers: servers?.list || null, live: !!servers?.live, sys: sysOpen() });
 
 // ---------------------------------------------------------------- the game menu (Esc)
 let sys = null;
@@ -395,7 +412,7 @@ export function logout() {
   if (G.inCombat?.() && G.hero?.alive) { G.say('You cannot log out in the middle of a fight.', 'warn'); toggleSys(false); return false; }
   ctx.stopField?.();
   try { G.save(); } catch (e) { console.warn('[aotd] save on log out:', e); }
-  try { sessionStorage.setItem(RESUME_KEY, G.char.ruleset); } catch { }
+  try { sessionStorage.setItem(RESUME_KEY, G.char.ruleset + (G.server?.agents ? '+' : '')); } catch { }
   try { ctx.Net._net?.()?.leaveServer?.()?.catch?.(() => { }); } catch { }
   ctx.loading?.('Logging out', G.char.name);
   setTimeout(() => location.reload(), 420);

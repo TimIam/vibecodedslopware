@@ -102,14 +102,16 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     find(name) {
       const low = String(name || '').trim().toLowerCase();
       const p = [...Net.players?.() || [], ...(d.group?.members || []), ...(d.syndicate?.members || []), ...d.friends, ...d.ignored].find(p => p.name.toLowerCase() === low && p.id !== me());
-      return p ? { id: p.id, name: p.name, cls: p.cls || p.class, level: p.level, race: p.race } : null;
+      return p ? { id: p.id, name: p.name, cls: p.cls || p.class, level: p.level, race: p.race, ...(p.agent ? { agent: true } : {}) } : null;
     },
     online: p => Net.isHere?.(p.id) || !!p.online,
     members: () => (d.group?.members || []).filter(m => m.id !== me()),
     inGroup: id => S.members().some(m => m.id === id),
     leads: () => !d.group || d.group.leader_id === me() || !S.online(d.group.members.find(m => m.id === d.group.leader_id) || {}),
     rank: () => d.syndicate?.members.find(m => m.id === me())?.rank ?? -1,
-    isFriend: id => d.friends.some(f => f.id === id), ignores: id => d.ignored.some(f => f.id === id),
+    isFriend: id => d.friends.some(f => f.id === id), ignores: id => d.ignored.some(f => f.id === id) || !!G.agents?.muted(id),
+    // a line that came to you alone and not over the network: an agent's (js/agents-play.js)
+    heard: m => onChat(m),
     // a member for the party frames: { id, name, cls, level, hp, max, away, zone, near }
     frame(m) {
       const v = vitals.get(m.id), old = !v || now() - v.t > FRESH * 1000;
@@ -117,6 +119,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     },
     // ---------------------------------------------------------------- doing things. Each says why when it cannot.
     async invite(p) {
+      if (p.agent) return G.agents.invite(p);
       if (S.inGroup(p.id)) { say(`${p.name} is already in your group.`, 'warn'); return false; }
       if (S.members().length >= GROUP - 1) { say(`A group holds ${GROUP}.`, 'warn'); return false; }
       const r = await act('inviteToGroup', p.id);
@@ -132,14 +135,21 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     async kick(p) { const r = await act('leaveGroup', p.id); await S.refresh(); return !!r; },
     async lead(p) { const r = await act('passLead', p.id); await S.refresh(); return !!r; },
     async contact(name, kind) {
+      const a = S.find(name); if (a?.agent) {      // agents are not in the server's books: ignoring one is for this visit, and friends they cannot be
+        if (kind === 'friend') { say(`${a.name} is an agent, a computer player: they cannot be on your friends list.`, 'warn'); return false; }
+        G.agents.mute(a.id, kind === 'ignore'); say(kind === 'ignore' ? `You are ignoring ${a.name}.` : `You hear ${a.name} again.`); changed(); return true;
+      }
       const r = await act('setContact', name, kind); if (!r) return false;
       say(kind === 'friend' ? `${r.name} is on your friends list.` : kind === 'ignore' ? `You are ignoring ${r.name}. You will not see what they say, and they cannot whisper or invite you.` : `${r.name} is off your list.`);
       await S.refresh(); return true;
     },
     // whisper | party | syndicate. Returns the line as the server took it, or null.
-    async send(chan, text, to = null) { return act('sendChat', chan, text, to); },
+    async send(chan, text, to = null) {
+      const agent = chan === 'whisper' && G.agents?.whisper(to, text); if (agent) return { to: agent, text };
+      return act('sendChat', chan, text, to);
+    },
     found: (name, tag) => withGold('foundSyndicate', name, tag),
-    async recruit(p) { const r = await act('syndicateInvite', p.id); if (r) say(`You invited ${p.name} to ${d.syndicate?.name || 'your syndicate'}.`, 'syndicate'); return !!r; },
+    async recruit(p) { if (p.agent) { say(`${p.name} is an agent, a computer player: a syndicate is for people.`, 'warn'); return false; } const r = await act('syndicateInvite', p.id); if (r) say(`You invited ${p.name} to ${d.syndicate?.name || 'your syndicate'}.`, 'syndicate'); return !!r; },
     async setRank(p, rank) { const r = await act('syndicateRank', p.id, rank); await S.refresh(); return !!r; },
     async notice(text) { const r = await act('syndicateNotice', text); await S.refresh(); return !!r; },
     async bank(amount) { const r = await withGold('syndicateBank', amount); if (r) say(amount > 0 ? `You paid ${amount}g into the treasury.` : `You took ${-amount}g out of the treasury.`, 'gold'); return !!r; },

@@ -1088,7 +1088,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
           PD.immFlat(DC.ring, bx, 0.06, bz, 2.2 * pu, 3.4 * pu, B.a, 0xff3a30, 0.95, 0.2);
           PS.imm(SP.glowK, bx, 1.3 + bob, bz, 1.6, 1.6, 0, 0xff3020, 0.7, 0.3); PS.imm(SP.skull, bx, 1.3 + bob, bz, 0.85, 0.85, 0, 0xfff0e8, 1, 0);
           PS.imm(SP.bag, bx + rx * 0.66, 0.98 + bob * 0.6, bz + rz * 0.66, 0.5, 0.5, 0.15, 0xffd24a, 1, 0);
-        } else if (e.kind === 'ally') {
+        } else if (e.kind === 'ally' || e.kind === 'agent') {
           const B = bodyAt(e), pu = 1 + 0.04 * Math.sin(now * 2.5);
           PD.immFlat(DC.ring, B.x, 0.06, B.z, 2 * pu, 3.2 * pu, B.a, 0x9ad0ff, 0.8, 0.3); PS.imm(SP.plus, B.x, 1.15 + Math.sin(now * 2.5) * 0.08, B.z, 0.6, 0.6, 0, 0x9ad0ff, 1, 0);
         }
