@@ -36,7 +36,7 @@ test('parsing', () => {
   assert.equal(parse('/ty').id, 'emote:thank'); assert.equal(parse('/constructor').id, null); assert.equal(parse('/__proto__').id, null);
 });
 test('the old short names still mean what they did', () => {
-  for (const [n, id] of Object.entries({ s: 'say', p: 'party', g: 'party', sy: 'syndicate', z: 'zone', 1: 'zone', t: 'trade', 2: 'trade', w: 'whisper', r: 'reply', inv: 'invite', e: 'emote', random: 'roll', where: 'loc', h: 'help', mute: 'ignore' })) assert.equal(COMMANDS.get(n), id, n);
+  for (const [n, id] of Object.entries({ s: 'say', p: 'party', g: 'party', sy: 'syndicate', z: 'zone', 1: 'zone', t: 'tradechat', 2: 'tradechat', w: 'whisper', r: 'reply', inv: 'invite', e: 'emote', random: 'roll', where: 'loc', h: 'help', mute: 'ignore' })) assert.equal(COMMANDS.get(n), id, n);
 });
 test('no command has the name of an emote', () => { for (const e of Object.keys(EMOTES)) assert.equal(COMMANDS.has(e), false, e); });
 test('the closest match', () => {

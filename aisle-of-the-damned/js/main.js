@@ -88,6 +88,7 @@ import { NODE_LOOK } from './wild.js';
 import { hasGood, groundGood } from './farm-goods.js';
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
+import * as UITrade from './ui-trade.js';
 import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
 import * as Social from './ui-social.js';
 import { createCrew } from './group.js';      // your group as one list, players and companions alike (js/ui-group.js draws it)
@@ -701,14 +702,14 @@ function syncLabels() {
     if (Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 34) continue;
     if (e.kind === 'agent') {      // named like any other player; its health shows once it matters
       const foe = e.team !== G.hero.team, o = objs.get('e' + e.id), top = topOf(o, 2.3) + hang(o, e.x, e.z), words = UI.Chat.sayingOf(e.agentId);
-      label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${G.picked?.id === e.agentId ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(e.name)}</span>${foe || e.hp < e.maxHp ? `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>` : ''}`, e.x, top, e.z, foe ? '' : 'ally')._e = e;
+      const d = (label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${G.picked?.id === e.agentId ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(e.name)}</span>${foe || e.hp < e.maxHp ? `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>` : ''}`, e.x, top, e.z, foe ? '' : 'ally')); d._e = d._who = e;
       if (words) label('os' + e.agentId, esc(words), e.x, top + 0.9, e.z, 'bubble');
       continue;
     }
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
-    label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
+    const plate = label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : '')); plate._e = e; plate._who = e.kind === 'ally' ? e : null;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
@@ -737,7 +738,7 @@ function syncLabels() {
   }
   for (const o of G.others) if (visiblePeer(o)) {
     const pal = SOC.inGroup(o.id), foe = !pal && o.real && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
-    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z);
+    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z)._who = o.real || o.agent ? o : null;
     const words = (o.real || o.agent) && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
@@ -840,7 +841,7 @@ async function join(opts) {
   $('#join-status').textContent = '';
   $('#title').classList.add('hidden');
   $('#hud').classList.remove('hidden');
-  SOC.start();
+  SOC.start(); G.trade.start();
   UI.Menu.entered(o); if (G.popup?.kind === 'story') UI.Intro.play({ G });   // a character's first time in the world: the fly-in, then its story page
   buildSkillbar();
   ensureZone(true); camFollow(0, true);
@@ -992,7 +993,7 @@ function renderHud(force) {
     $('#targetframe .fname').innerHTML = `<span>${UIOrders.badge(G, t)}${esc(t.name)}</span><span>${t.kind === 'agent' ? 'agent' : t.kind === 'bot' ? 'PvP ' : ''}${t.rare ? 'rare' : t.champion ? 'champion' : t.boss ? 'boss' : esc(W.FAMILIES[t.def?.family]?.name || '')}</span>`;
     hudPortrait('#targetframe', t.id, () => UI.mobIcon(t), t.level || 1);
     PORT.attach($('#targetframe .pic'), t, { every: 0.12, side: -1 }); UI.Auras.sync($('#target-auras'), w, t);
-    const tf = $('#targetframe'); tf.classList.toggle('boss', !!(t.boss || t.grubb)); tf.classList.toggle('elite', !!t.champion && !t.boss); tf.classList.toggle('rare', !!t.rare); tf.classList.toggle('hostile', t.team !== h.team);
+    const tf = $('#targetframe'); tf.classList.toggle('boss', !!(t.boss || t.grubb)); tf.classList.toggle('elite', !!t.champion && !t.boss); tf.classList.toggle('rare', !!t.rare); tf.classList.toggle('hostile', t.team !== h.team); const human = !!personOf(t); if (tf.classList.contains('person') !== human) { tf.classList.toggle('person', human); if (human) { tf.setAttribute('role', 'button'); tf.tabIndex = 0; tf.setAttribute('aria-label', 'Menu: trade, whisper, invite'); } else { tf.removeAttribute('role'); tf.removeAttribute('tabindex'); tf.removeAttribute('aria-label'); } }
     setBar('#targetframe .hp', t.hp, t.maxHp);
     const tcb = $('#targetframe .bar.cast');
     tcb.classList.toggle('hidden', !t.casting);
@@ -1463,7 +1464,7 @@ function tipRow(row, it, o) {
 }
 
 // ---------------------------------------------------------------- panels
-const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'stable', 'debug'];
+const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'trade', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'stable', 'debug'];
 const panelSig = {};
 function openPanel(p) { $('#panel-' + p).classList.remove('hidden'); panelSig[p] = ''; renderPanels(true); }
 function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); keepTip(); if (list.includes('fixture')) selFix = null; }
@@ -1510,6 +1511,7 @@ function renderPanels(force) {
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
   if (isOpen('ledger')) { const s = JSON.stringify(G.shop.ledger); if (force || panelSig.ledger !== s) { panelSig.ledger = s; renderLedger(); } }
   if (isOpen('party')) Social.render(force);
+  UITrade.tick(force);
   const qSig = JSON.stringify(G.char.quests) + (G.char.flags.questPin || '') + bagSig;
   if (isOpen('quests') && (force || panelSig.quests !== qSig)) { panelSig.quests = qSig; renderQuests(); }
   if (isOpen('npc') && G.dialog) {
@@ -2184,11 +2186,41 @@ function orderAt(cx, cy) {
 const WHEEL = UIOrders.init({ G, canvas, look: orderAt, scale: () => UI.Prefs.ui.scale || 1, sound: (id, o) => AUD.play(id, o), can: () => !!G.hero?.alive && G.mode !== 'title' && !G.char?.ghost && !G.pvp?.active && !G.rideState?.() && !covered() });
 const ORDERSV = createOrdersView({ G, root: () => zone });
 const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, wheel: WHEEL, tap: ev => press(ev),
-  busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
+  busy: () => !G.hero || G.mode === 'title' || Social.menuOpen() || panels.some(isOpen) || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
 canvas.addEventListener('mousedown', ev => { if (!G.hero || G.mode === 'title') return; const [x, y] = LOOK.at(ev); if (!LOOK.down(ev)) press({ clientX: x, clientY: y, button: ev.button }); });
+// ---- the menu on a player or an agent (js/ui-social.js): a right click on the figure or the name over it, a left click on the
+// name, a tap on a phone, or the target frame. Whoever you can attack at that moment is attacked by a right click instead.
+/** The player or agent behind a figure, with what the menu needs, or null (a monster, a computer companion, a townsman). */
+function personOf(e) {
+  if (!e || e === G.hero) return null;
+  const id = e.agentId ?? e.partyId ?? e.id, a = G.agents.get(id)?.a; if (a) return { ...a, agent: true };
+  if (!e.real) return null;
+  const o = Net.players({ agents: false }).find(p => p.id === id) || SOC.members().find(p => p.id === id); return o ? { ...o, cls: o.cls || o.class } : { id, name: e.name, cls: e.cls || e.classId, level: e.level };
+}
+const figureOf = who => G.world?.ents.find(e => e.agentId === who.id || (e.kind === 'ally' && e.partyId === who.id)) || G.others.find(o => o.id === who.id) || null;
+/** Whose name is at this point: names are drawn over the world and take no clicks themselves. */
+function nameAt(cx, cy) {
+  for (const d of labels.values()) { if (!d._who || !d._on || d.classList.contains('mini') || +d.style.opacity === 0 && d.style.opacity !== '') continue; const r = d.getBoundingClientRect(); if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 3 && cy <= r.bottom + 3) { const w = personOf(d._who); if (w) return w; } }
+  return null;
+}
+/** The player or agent under the pointer, unless a monster is nearer to it. */
+function personAt(cx, cy) {
+  const all = [...(G.world?.ents || []).filter(e => e !== G.hero && e.alive && e.team === G.hero.team), ...(G.mode === 'town' || G.mode === 'field' ? G.others.filter(visiblePeer) : [])].filter(personOf);
+  if (inPlace()) {
+    const hit = under(all, cx, cy, { ...seenFrom, bodies: e => (e.agentId || e.kind === 'ally' ? [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8, 0) }] : peerBodies(e)), far: 60 }), foe = hit && pickBody(cx, cy);
+    return hit && !(foe && foe.d < hit.d) ? personOf(hit.it) : null;
+  }
+  const off = e => Math.min(...[0.3, 0.9, 1.5].map(y => { const [sx, sy] = toScreen(e.x, y, e.z); return Math.hypot(sx - cx, sy - cy); }));
+  let best = null, bd = 26; for (const e of all) { const d = off(e); if (d < bd && !walled(e.x, 0.9, e.z)) { bd = d; best = e; } }
+  const foe = best && pickEntity(cx, cy); return best && !(foe && off(foe) < bd) ? personOf(best) : null;
+}
+const canStrike = who => (who.agent ? G.agents.canAttack(who.id) : opponents().some(o => o.id === who.id));
+function openMenu(who, ev) { const e = figureOf(who); if (e && e.team === G.hero.team) G.selectTarget(e); G.picked = { id: who.id, name: who.name }; Social.menu(who, ev); }
+let byTouch = false; addEventListener('pointerdown', ev => { byTouch = ev.pointerType === 'touch'; }, true);
 async function press(ev) {
-  const p = groundAt(ev.clientX, ev.clientY);
-  if (ev.button === 2) { const foe = rivalAt(ev.clientX, ev.clientY); if (foe) { G.pvp.attack(foe); return; } }
+  const p = groundAt(ev.clientX, ev.clientY), named = nameAt(ev.clientX, ev.clientY);
+  if (named && (ev.button === 0 || (ev.button === 2 && !canStrike(named)))) { openMenu(named, ev); return; }
+  if (ev.button === 2) { const foe = rivalAt(ev.clientX, ev.clientY) || (named && !named.agent && opponents().find(o => o.id === named.id)); if (foe) { G.pvp.attack(foe); return; } }
   if (G.pvp?.active) {
     const exit = ev.button === 0 && exitAt(ev.clientX, ev.clientY);
     if (exit || (p && ev.button === 0 && !LOOK.locked)) {
@@ -2206,16 +2238,16 @@ async function press(ev) {
   }
   if (ev.button === 2) {
     if (G.mode === 'shop' && p) { const [cx, cz] = worldToShop(p.x, p.z); const f = fixtureAtCell(G.shop, cx, cz); if (f) { askSellFixture(f.id); return; } }
-    const e = pickEntity(ev.clientX, ev.clientY); if (e) { G.attack(e); return; }
-    const a = G.char.ruleset === 'pvp' && G.agents.on && pickEntity(ev.clientX, ev.clientY, true); if (a?.kind === 'agent') G.agents.attack(a.agentId);
+    const who = named || personAt(ev.clientX, ev.clientY); if (who) { if (who.agent && canStrike(who)) G.agents.attack(who.id); else openMenu(who, ev); return; }
+    const e = pickEntity(ev.clientX, ev.clientY); if (e) G.attack(e);
     return;
   }
   const on = whatIsAt(ev.clientX, ev.clientY) || {}, { loot: g, use: it, peer: o } = on;
   if (on.foe || on.ally) {
     G.selectTarget(on.foe || on.ally);
-    if (on.ally?.kind === 'agent' && !G.inCombat()) { const a = G.agents.get(on.ally.agentId).a; G.picked = { id: a.id, name: a.name }; Social.menu({ ...a, agent: true }, ev); }
+    const who = on.ally && personOf(on.ally); if (who) { G.picked = { id: who.id, name: who.name }; if (byTouch && !G.inCombat()) Social.menu(who, ev); }
     return;
-  }        // left-click only selects; right-click (above) attacks
+  }        // left-click only selects; right-click (above) attacks, or opens the menu of a player or agent. A phone has no right click
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
   if (it?.kind === 'fish') { G.interact(it.id); return; }      // the spot is out on the water: cast or reel from here, do not walk to it
   if (it) { G.pending = { interact: it.id }; G.moveTo = { x: it.x, z: it.z, range: 1.6 }; return; }
@@ -2231,7 +2263,7 @@ async function press(ev) {
     }
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
-  if (o) { if (o.real || o.agent) { G.picked = { id: o.id, name: o.name }; Social.menu(o, ev); } else openPanel('party'); return; }
+  if (o) { if (o.real || o.agent) { G.picked = { id: o.id, name: o.name }; if (byTouch) Social.menu(personOf(o) || o, ev); } else openPanel('party'); return; }
   if (p && !LOOK.locked) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }      // with the pointer taken a click is at the crosshair, and nobody means to walk there
 }
 canvas.addEventListener('mousemove', ev => {
@@ -2426,6 +2458,9 @@ UI.Toasts.init({ G });
 Group.init({ G, crew: G.crew, zoneName: z => G.zoneName(z), portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
 Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UIJobs.init({ G });
+$('#targetframe').addEventListener('click', ev => { const who = personOf(G.target); if (!who) return; const r = ev.currentTarget.getBoundingClientRect(); openMenu(who, { clientX: ev.clientX || r.left + 20, clientY: Math.max(ev.clientY, r.bottom), detail: ev.detail }); });
+UITrade.init({ G, tile: slotHtml, rarity: UI.rarityClass, crest: UI.classCrest, coins: UI.coins, tipRow, hideTip, confirm: confirmBox, className: id => G.classes[id]?.name || '', open: () => openPanel('trade'), close: () => closePanels(['trade']), isOpen: () => isOpen('trade') });   // trading face to face (js/trade.js)
+addEventListener('pagehide', () => { if (G.trade.on) G.trade.cancel('away', true); });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });

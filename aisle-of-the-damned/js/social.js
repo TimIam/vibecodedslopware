@@ -218,6 +218,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
   function hear(m) {
     if (m?.k === 'sync') { if (!queued) queued = setTimeout(() => { queued = 0; S.refresh(); }, 120); return; }
     if (m?.k === 'note') { say(String(m.m).slice(0, 200)); if (/declined/.test(m.m)) S.refresh(); return; }
+    if (m?.k === 'trade') { G.trade?.hint(); return; }
     if (m?.k !== 'chat' || S.ignores(m.id)) return;
     onChat({ id: m.id, from: String(m.n || 'Somebody').slice(0, 16), text: String(m.m || '').slice(0, 200), chan: m.ch });
   }

@@ -3,6 +3,8 @@
 //
 //   chatter(chan, a, x)       -> a line for zone or trade chat, or said aloud
 //   answer(text, a, x)        -> the answer to what a player said, or null when it calls for none
+//   tradeLine(code, x, r)     -> what one says over a trade (js/trade.js); code: agent-trade.js agentAnswer, or hello, ask, pass, thanks, bye
+//   barter(kind, a, b, r)     -> two of them doing business: [[0 | 1 who speaks, text, channel]]
 // x: { r: () => 0..1, zone: 'Furrowfield', doing: 'hunting flour mites', hero: { name, level }, pvp, cls: 'Mender', party: bool }
 const pick = (r, l) => l[Math.floor(r() * l.length)];
 
@@ -40,7 +42,7 @@ const ANSWERS = [
   [/\bwhere\b.*\b(you|u)\b/i, [x => `I am in ${x.zone}, ${x.doing}.`]],
   [/\bwhere\b|\bhow (do|can|to)\b/i, [() => 'Follow the quest arrow, the round button next to it runs there for you.', () => 'Open the map with M, it is marked there.', () => 'The Handbook has it, honestly. I read it once.']],
   [/\b(what|which) (level|lvl|class)\b|\blvl\?|\blevel\?/i, [x => `Level ${x.a.level} ${x.cls}.`, x => `${x.cls}, level ${x.a.level}. Work in progress.`]],
-  [/\b(price|sell|selling|buy|buying|trade|gold)\b/i, [() => 'I only sell to shopkeepers, sorry. Try the stalls in town.', () => 'My purse is mostly moths.']],
+  [/\b(price|sell|selling|buy|buying|trade|gold)\b/i, [() => 'Come over here, click me and pick Trade.', () => 'Always. Stand next to me and type /trade.', () => 'I might have something. Click me and pick Trade.']],
   [/\b(thanks|thank you|thx|ty|cheers)\b/i, [() => 'Any time.', () => 'No worries.', () => 'np']],
   [/\b(heal|help|save me)\b/i, [() => 'Stay close, I will do what I can.', () => 'Drag it over here!']],
   [/\b(gz|grats|congrats)\b/i, [() => 'Thanks!', () => 'ty ty']],
@@ -76,4 +78,36 @@ export function emoteBack(text, hero) {
   if (/\b(cheers?|claps?|applauds?)\b/i.test(text)) return `cheers at ${hero}.`;
   if (/\b(laughs?|giggles?)\b/i.test(text)) return 'laughs.';
   return null;
+}
+
+const AFTER = { gear: 'gear', goods: 'shop goods', material: 'crafting materials', consumable: 'potions and food' };
+const TRADE_TALK = {
+  hello: [x => `Let's see. I am after ${AFTER[x.after]} today, I pay more for that.`, x => `Sure, have a look. I could use some ${AFTER[x.after]}.`],
+  ask: [x => `${x.hero}, got a minute? I am looking to trade.`, x => `Hey ${x.hero}, want to see what I have?`],
+  pass: [() => 'Fair enough. Maybe later.', () => 'No problem.'],
+  yes: [x => (x.pay ? (x.gives ? `That covers it, and I owe you ${x.pay}g. Deal?` : `I can give you ${x.pay}g for that.`) : 'That works for me.'), x => (x.pay ? `${x.pay}g${x.gives ? ' back to you' : ''}. Deal?` : 'Fair. Deal.')],
+  short: [x => `Not enough. Make it ${x.n}g${x.mine ? '' : ' or something worth that to me'}.`, x => `I would need ${x.n}g on top.`],
+  over: [x => (x.n ? `That is too much. ${x.n}g is plenty.` : 'Keep your gold, what you put down covers it.')],
+  gift: [() => 'I cannot take your gold for nothing. Pick something of mine.'],
+  worthless: [() => 'I would not give you a single coin for that, sorry.'],
+  junk: [x => `Not the ${x.name}. ${/unident/i.test(x.name || '') ? 'I have no idea what that is, and neither do you.' : 'A shopkeeper pays full price for those, I do not.'}`],
+  purse: [x => (x.n ? `That is worth more than I have on me. I am down to ${x.n}g.` : 'I am out of gold for today.')],
+  day: [x => (x.n ? `You have sold a lot around here today. ${x.n}g is all anyone has left for you.` : 'Everyone here has bought enough from you for one day. Try tomorrow.')],
+  deals: [() => 'That is enough business for one day. Come back tomorrow.'],
+  sold: [() => 'That one is gone.'], nogold: [() => 'You do not have that much gold.'], changed: [() => 'Hold on, that is not what we said. Look again.'],
+  thanks: [() => 'Pleasure doing business.', () => 'Thanks! Anything else?', () => 'Good deal.'], bye: [() => 'See you around.', () => 'Come back any time.'],
+};
+export function tradeLine(code, x, r) { return pick(r, TRADE_TALK[code] || TRADE_TALK.changed)(x); }
+
+const WARES = ['slime jelly', 'bat wings', 'honeycomb', 'truffles', 'kelp crisps', 'tin scrap', 'crate pine', 'bone meal', 'crow eggs', 'frost cream'];
+export function barter(kind, a, b, r) {
+  const w = pick(r, WARES), n = 3 + Math.floor(r() * 8), g = n * (4 + Math.floor(r() * 9));
+  if (kind === 'chat') return pick(r, [
+    [[0, `selling ${n} ${w}, ${g}g for the lot`], [1, `${a}: I will take them, where are you?`], [0, `by the well, ${b}. bring coins`]],
+    [[0, `anybody got ${w}? paying ${g}g for ${n}`], [1, `I do. on my way, ${a}`]],
+    [[0, `${g}g for ${n} ${w}, fair or robbery?`], [1, 'robbery. I will give you half'], [0, 'fine, half']]]);
+  return pick(r, [
+    [[0, `hands ${b} ${n} ${w}.`], [1, `counts out ${g} gold for ${a}.`]],
+    [[0, `shows ${b} a bag of ${w}.`], [1, 'Too dear. Next time.', 'say']],
+    [[0, `Trade you ${n} ${w} for that?`, 'say'], [1, 'shakes on it.']]]);
 }

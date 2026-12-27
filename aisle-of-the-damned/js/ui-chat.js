@@ -94,14 +94,14 @@ export function run(text) {
   const about = (what, f) => { if (!rest) { sys(`Whom? /${cmd} and a name.`); return 'who?'; } f(rest.replace(/^"|"$/g, '').trim()); return what; };
   const here = f => name => { const p = s.find(name); if (p) f(p); else sys(`Nobody called ${name} is online.`); };
   const inCrew = n => g.crew.list().find(p => p.name.toLowerCase() === String(n).toLowerCase());
-  const asked = () => s.data.invites[0] || s.data.offers[0];
-  const asks = asked(), id = p.id;
+  // whoever wants to trade waits only a minute, so they are answered first
+  const asks = g.trade?.asks[0] || s.data.invites[0] || s.data.offers[0], id = p.id, reply = (i, yes) => (g.trade?.asks.includes(i) ? g.trade.answer(i, yes) : s.answer(i, yes));
   if (id == null) {
     const m = closest(cmd);
     sys(`There is no command "/${cmd.slice(0, 24)}". ${m ? `Did you mean /${m}?` : 'Type /help for the list.'} Nothing was sent.`); return 'unknown';
   }
   if (id.startsWith('emote:')) {
-    if (asks && !rest && (id === 'emote:yes' || id === 'emote:no')) { s.answer(asks, id === 'emote:yes'); return id === 'emote:yes' ? 'accept' : 'decline'; }
+    if (asks && !rest && (id === 'emote:yes' || id === 'emote:no')) { reply(asks, id === 'emote:yes'); return id === 'emote:yes' ? 'accept' : 'decline'; }
     return act(id.slice(6), rest);
   }
   if (g.pvp?.active && ['target', 'targetnearest', 'cleartarget', 'assist'].includes(id)) { sys('Not while you fight a player: whoever is in it is your target.'); return id; }
@@ -110,7 +110,22 @@ export function run(text) {
     case 'party': return speak('party', rest);
     case 'syndicate': return speak('syndicate', rest);
     case 'zone': return speak('zone', rest);
-    case 'trade': return speak('trade', rest);
+    case 'tradechat': return speak('trade', rest);
+    // always the trade window, never the chat: what follows is a name and nothing else. Trade chat is /t.
+    case 'trade': {
+      const name = unquote(rest), all = ctx.peers();
+      if (!name) {
+        const t = g.target?.alive ? g.target : null, id = picked()?.id ?? t?.agentId ?? (t?.kind === 'ally' ? t.partyId : null), p = id != null && (all.find(o => o.id === id) || (t?.name && { id, name: t.name }));
+        if (p) g.trade?.request(s?.find(p.name) || p); else sys('Trade with whom? Click a player first, or type /trade and a name. Trade chat is /t.');
+        return 'trade';
+      }
+      if (name.toLowerCase() === me().toLowerCase()) { sys('You trade with yourself. It is a fair deal.'); return 'trade'; }
+      const o = near(name), p = s?.find(name) || (o && all.some(x => x.id === o.id) ? s?.find(o.name) || o : null);
+      if (p) g.trade?.request(p);
+      else if (o) sys(`You can only trade with players and agents. ${o.name} is neither.`);
+      else sys(`Nobody called ${name.slice(0, 24)} is here. /trade takes a name; to talk in trade chat type /t ${name.length > 24 ? 'and your text' : name}`);
+      return 'trade';
+    }
     case 'whisper': {
       const [name, body] = splitName(rest, s?.known());
       if (!name) { sys('Whom? /w and a name, then your text.'); return 'who?'; }
@@ -122,8 +137,8 @@ export function run(text) {
       if (!lastFrom) { sys('Nobody has whispered to you yet.'); return 'noreply'; }
       setChan('whisper', lastFrom); if (rest) tellServer('whisper', rest, to); return 'whisper';
     case 'invite': return about('invite', here(p => s.invite(p)));
-    case 'accept': { const i = asks; if (i) s.answer(i, true); else sys('Nobody has invited you.'); return 'accept'; }
-    case 'decline': { const i = asks; if (i) s.answer(i, false); else sys('Nobody has invited you.'); return 'decline'; }
+    case 'accept': { const i = asks; if (i) reply(i, true); else sys('Nobody has invited you.'); return 'accept'; }
+    case 'decline': { const i = asks; if (i) reply(i, false); else sys('Nobody has invited you.'); return 'decline'; }
     // typed out in full they are meant: no question first (js/group.js)
     case 'leave': g.crew.quit(); return 'leave';
     case 'kick': return about('kick', n => { const p = inCrew(n); if (!p) sys(`${n} is not in your group.`); else if (p.kind === 'player') g.crew.kick(p); else g.crew.remove(p.id); });

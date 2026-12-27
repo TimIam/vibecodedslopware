@@ -15,6 +15,7 @@ import * as Prop from './property.js';
 import { PROPERTY } from './economy.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
 import { studioId, isStudio } from './home.js';
+import { ZONE } from './world.js';
 
 export const SERVER_CAP = 128;
 const SAVE_KEY = 'aotd.save.v1';
@@ -458,7 +459,7 @@ function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, 
 const noStore = new Set();
 // What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
 // that ran beside one may show the bag from before it (game.js syncServer asks again).
-const READS = new Set(['buybackList', 'loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom', 'farmState']);
+const READS = new Set(['buybackList', 'loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom', 'farmState', 'tradeState', 'agentTrade']);
 // A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
 const STUCK = 5000, openWrites = new Set();
 export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
@@ -509,6 +510,36 @@ export async function horse(fn, ...args) {
 }
 let mounted = false;                              // on a stable's horse: the others see it, and a PvE server is not told of the way
 export const setRiding = on => { mounted = !!on; };
+// Trading face to face (js/trade.js). The server measures how far apart the two stand, so where you are goes first (on a
+// PvP server it knows). { ok, data, error, status }.
+let tradeBeat = 0, tradeAt = [1e9, 1e9];
+export async function trade(fn, ...args) {
+  const p = lastPosition;
+  if (isOnline() && server?.ruleset !== 'pvp' && !mounted && p && (fn !== 'tradeState' || args[0] != null) && (Date.now() - tradeBeat > 2500 || Math.hypot(p.x - tradeAt[0], p.z - tradeAt[1]) > 1) && (p.zone === 'town' || ZONE[p.zone])) {
+    tradeBeat = beatAt = Date.now(); tradeAt = [p.x, p.z]; await tryNet('heartbeat', charId, [p.x, 0, p.z], p.zone);
+  }
+  return rpc(fn, ...args);
+}
+// net.js's offline world is about to trade things out of the bag: give it the bag as it is, a row for every slot.
+export function trustBag(ch) {
+  if (!net || net.mode !== 'offline' || !charId || typeof net._world !== 'function' || !ch) return false;
+  const Wd = net._world(), c = Wd.chars?.[charId]; if (!c) return false;
+  c.level = ch.level; c.gold = Math.max(0, Math.round(ch.gold));
+  const keep = new Set();
+  ch.bag.slots.forEach((it, slot) => {
+    if (!it) return;
+    let row = it.netId != null && Wd.items[it.netId]; if (row && (row.owner_id !== charId || row.container !== 'bag' || keep.has(row.id))) row = null;
+    if (!row) {
+      const n = it.type === 'gear' ? { kind: 'gear', base: it.base, profile: it.profile, quality: it.quality ?? null, crafter: it.crafter ?? null, display: {} } : { ...itemToNet(it), ...(it.type === 'consumable' ? { quality: it.quality ?? null, crafter: it.crafter ?? null, potency: it.potency } : {}) };
+      if (!n.kind) return;
+      const id = ++Wd.seq; row = Wd.items[id] = { stats: it.stats || {}, ...n, id, name: it.name, level: it.level || 1, rarity: it.rarity || 'common', owner_id: charId, container: 'bag', ...(it.lootedBy && it.lootedBy === me?.n ? { looted_by: charId } : {}) };
+      it.netId = id;
+    }
+    row.slot = slot; row.qty = it.qty || 1; keep.add(row.id);
+  });
+  for (const i of Object.values(Wd.items)) if (i.owner_id === charId && i.container === 'bag' && !keep.has(i.id)) delete Wd.items[i.id];
+  return true;
+}
 // A client item in net.js's item shape (BACKEND.md "Items").
 export function itemToNet(it) {
   if (!it) return null;

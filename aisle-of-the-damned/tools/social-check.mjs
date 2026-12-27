@@ -72,7 +72,7 @@ try {
   await say(A, '/w Cy secret plan'); await said(C, '[Whisper] Ann Lee: secret plan', 'a whisper arrives');
   await say(C, '/r who is this'); await said(A, '[Whisper] Cy: who is this', '/r answers it');
   await say(C, '/w ann lee two words'); await said(A, '[Whisper] Cy: two words', 'a name with a space works');
-  await say(C, '/trade selling pickles'); await said(B, '[Trade] Cy: selling pickles', 'trade chat reaches the server');
+  await say(C, '/t selling pickles'); await said(B, '[Trade] Cy: selling pickles', 'trade chat reaches the server');
   await say(A, '/w Nobody hi'); await A.page.waitForTimeout(800);
   const lb = await log(B), lc = await log(C);
   check(!lb.some(m => /secret plan|who is this|two words/.test(m)), 'Bob saw none of the whispers'); check(!lc.some(m => m.includes('dungeon later')), 'Cy saw none of the party chat');
@@ -86,7 +86,7 @@ try {
   await say(C, '/s anyone selling bread?');
   await until(B, () => [...document.querySelectorAll('.lbl.bubble')].some(l => /selling bread/.test(l.textContent)), null, 'Bob sees a bubble over Cy'); await shot(B, 'bubble');
   const at = await B.page.evaluate(() => { const l = [...document.querySelectorAll('.lbl')].find(l => l.textContent.trim() === 'Cy'); const r = l?.getBoundingClientRect(); return r && { x: r.left + r.width / 2, y: r.bottom + 45 }; });
-  check(!!at, 'Cy has a name over the head'); if (at) { await B.page.mouse.click(at.x, at.y); check(await B.page.locator('#pmenu').innerText().then(t => t.includes('Cy') && t.includes('Whisper')).catch(() => false) && await B.page.isVisible('#pmenu'), 'a click on Cy opens the menu'); await shot(B, 'world-menu'); await B.page.keyboard.press('Escape'); }
+  check(!!at, 'Cy has a name over the head'); if (at) { await B.page.mouse.click(at.x, at.y); check(!(await B.page.isVisible('#pmenu')), 'a left click on Cy only selects'); await B.page.mouse.click(at.x, at.y, { button: 'right' }); check(await B.page.locator('#pmenu').innerText().then(t => t.includes('Cy') && t.includes('Whisper')).catch(() => false) && await B.page.isVisible('#pmenu'), 'a right click opens the menu'); await shot(B, 'world-menu'); await B.page.keyboard.press('Escape'); }
   await C.page.evaluate(() => { const G = window.__ad.G; G._was = G.inCombat; G.inCombat = () => true; }); await C.page.waitForTimeout(500);
   await say(A, '/invite Cy'); await said(C, 'invites you to a group', 'an invite during a fight is told in the log'); await C.page.waitForTimeout(400);
   check((await C.page.locator('#invites .inv').count()) === 0 && (await C.page.locator('.cq.k-invite').count()) === 1, 'and waits as a small card'); await shot(C, 'fight-card');
@@ -97,7 +97,7 @@ try {
   console.log('friends and ignoring');
   await say(A, '/friend Cy'); await until(A, () => window.__ad.G.social.data.friends.length === 1, null, 'Cy is a friend');
   await say(B, '/ignore Cy'); await until(B, () => window.__ad.G.social.data.ignored.length === 1, null, 'Bob ignores Cy');
-  await say(C, '/trade spam spam'); await said(A, 'spam spam', 'Ann hears Cy'); check(!(await log(B)).some(m => m.includes('spam spam')), 'Bob does not');
+  await say(C, '/t spam spam'); await said(A, 'spam spam', 'Ann hears Cy'); check(!(await log(B)).some(m => m.includes('spam spam')), 'Bob does not');
   await say(C, '/w Bob let me in'); await C.page.waitForTimeout(700); check(!(await log(B)).some(m => m.includes('let me in')), 'nor a whisper from Cy');
 
   console.log('syndicate');

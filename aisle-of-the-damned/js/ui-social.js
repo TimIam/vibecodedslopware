@@ -42,7 +42,7 @@ export function init(c) {
   // Esc closes the menu and nothing behind it, whoever has the keyboard
   addEventListener('keydown', ev => { if (ev.key === 'Escape' && !menuEl.hidden) { ev.stopImmediatePropagation(); ev.preventDefault(); close(); } }, true);
   addEventListener('mousedown', ev => { if (!menuEl.hidden && !menuEl.contains(ev.target)) close(); }, true);
-  invEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; const i = invites().find(x => key(x) === b.dataset.key); if (i) answer(i, b.dataset.yes === '1'); });
+  invEl.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b) return; if (b.dataset.wait) { G().trade.cancel(); return draw(); } const i = invites().find(x => key(x) === b.dataset.key); if (i) answer(i, b.dataset.yes === '1'); });
   Cards.onFight(() => { for (const i of invites()) hold(i); });
 }
 export function show(t) { if (t) tab = t; ctx.openPanel('party'); }
@@ -174,18 +174,19 @@ function onClick(ev) {
 // ---------------------------------------------------------------- the menu on a player
 export function menu(p, at) {
   if (!menuEl || !p) return;
-  const s = S(), items = [], add = (l, f) => items.push([l, f]);
+  const s = S(), items = [], add = (l, f, note = '') => items.push([l, f, note]);
   const run = f => () => { Promise.resolve(f()).then(() => render(true)); };
   const c = p.cls || p.class, friend = s.isFriend(p.id), ignored = s.ignores(p.id), mate = G().crew.get(p.id), may = mate && G().crew.may(mate);
   if (mate) add(WORDS.target, () => G().crew.select(p.id));
   if (p.agent) {
     const g = G();
-    if (!ignored) add(WORDS.whisper, () => Chat.whisper(p.name));
+    if (!ignored) { add(WORDS.whisper, () => Chat.whisper(p.name)); add('Trade', () => g.trade.request(p), g.trade.tooFar(p)); }
     if (!mate && !ignored && g.party.length < GROUP) add('Invite to group', run(() => s.invite(p)));
     if (g.agents.canAttack(p.id)) add('Attack', () => g.agents.attack(p.id));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));
   } else if (s.live && !p.hired) {
     if (!ignored && (!mate || may.whisper)) add(WORDS.whisper, () => Chat.whisper(p.name));
+    if (!ignored) add('Trade', () => G().trade.request(p), G().trade.tooFar(p));
     if (!mate && !ignored && s.leads() && s.members().length < GROUP - 1) add('Invite to group', run(() => s.invite(p)));
     if (!ignored && s.rank() > 0 && !s.syndicate.members.some(m => m.id === p.id)) add(`Invite to ${s.syndicate.name}`, run(() => s.recruit(p)));
     add(friend ? 'Remove friend' : 'Add friend', run(() => s.contact(p.name, friend ? null : 'friend')));
@@ -196,23 +197,28 @@ export function menu(p, at) {
   if (may?.remove) add(WORDS.remove, run(() => G().crew.remove(p.id)));
   add('Open the social window', () => show());
   menuEl._do = items.map(i => i[1]);
-  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}${p.agent ? ' · agent' : p.hired ? ' · companion' : ''}</small></span></div>` + items.map(([l], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}</button>`).join('');
+  menuEl.innerHTML = `<div class="pm-head"><i>${classCrest(c)}</i><span><b>${esc(p.name)}</b><small>${esc(cls(c))}${p.level ? ` · level ${p.level}` : ''}${p.agent ? ' · agent' : p.hired ? ' · companion' : ''}</small></span></div>` + items.map(([l, , note], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(l)}${note ? `<small>${esc(note)}</small>` : ''}</button>`).join('');
   menuEl.hidden = false;
+  waiting(p.agent && !G().trade.tooFar(p) ? p.id : null);
   const ui = Prefs.ui.scale || 1, r = menuEl.getBoundingClientRect();
   menuEl.style.left = Math.max(6, Math.min(at.clientX + 4, innerWidth - r.width - 6)) / ui + 'px';
   menuEl.style.top = Math.max(6, Math.min(at.clientY + 4, innerHeight - r.height - 6)) / ui + 'px';
   menuEl._from = at.detail ? null : document.activeElement; if (!at.detail) menuEl.querySelector('button').focus({ preventScroll: true });      // opened from the keyboard
 }
-const close = () => { const held = menuEl.contains(document.activeElement); if (held) document.activeElement.blur(); menuEl.hidden = true; if (held && menuEl._from?.isConnected) menuEl._from.focus({ preventScroll: true }); };      // the keyboard goes back to where it came from
+const close = () => { const held = menuEl.contains(document.activeElement); if (held) document.activeElement.blur(); menuEl.hidden = true; waiting(null); if (held && menuEl._from?.isConnected) menuEl._from.focus({ preventScroll: true }); };      // the keyboard goes back to where it came from
+// an agent next to you waits while you read its menu
+let waits = null;
+function waiting(id) { if (waits && waits !== id && G()?.trade?.on?.who.id !== waits) G().agents?.hold(waits, false); waits = id; if (id) G().agents.hold(id, true); }
 export const menuOpen = () => !!menuEl && !menuEl.hidden;
 
 // ---------------------------------------------------------------- "Bob invites you"
-// The dungeons your group has open are cards of the same kind (js/dungeon-share.js).
+// The dungeons your group has open are cards of the same kind (js/dungeon-share.js), and so is somebody who wants to trade (js/trade.js).
 const runs = () => (G()?.mode === 'field' || G()?.mode === 'town' ? G().share?.offers() || [] : []);
-const invites = () => [...(S().live ? [...S().data.invites, ...S().data.offers] : []), ...runs()];
-const answer = (i, yes) => i.run ? (yes ? G().share.join(i.run) : G().share.dismiss(i.run), draw()) : S().answer(i, yes);
-const key = i => i.run ? 'run|' + i.run : 'invite|' + (i.group_id ? 'g' + i.group_id : 's' + i.syndicate_id);
-const text = i => i.run ? `<b>${esc(i.name)}</b> opened <b>${esc(G().share.where(i))}</b><small>${i.n} of ${GROUP} inside. You fight the same monsters.${i.fin ? ' Its last boss is down.' : ''}</small>` : (i.group_id ? `<b>${esc(i.from)}</b> invites you to ${i.size > 1 ? `a group of ${i.size}` : 'a group'}<small>${esc(cls(i.class))}, level ${i.level}</small>`
+const trades = () => (G()?.trade?.asks || []).map(a => ({ trade: a, id: a.id, left: a.left, class: a.who.cls }));
+const invites = () => [...trades(), ...(S().live ? [...S().data.invites, ...S().data.offers] : []), ...runs()];
+const answer = (i, yes) => i.trade ? G().trade.answer(i.trade, yes) : i.run ? (yes ? G().share.join(i.run) : G().share.dismiss(i.run), draw()) : S().answer(i, yes);
+const key = i => i.trade ? 'trade|' + i.id : i.run ? 'run|' + i.run : 'invite|' + (i.group_id ? 'g' + i.group_id : 's' + i.syndicate_id);
+const text = i => i.trade ? `<b>${esc(i.trade.who.name)}</b> wants to trade<small>${esc(cls(i.trade.who.cls))}, level ${i.trade.who.level}${i.trade.who.agent ? ' &middot; agent' : ''}</small>` : i.run ? `<b>${esc(i.name)}</b> opened <b>${esc(G().share.where(i))}</b><small>${i.n} of ${GROUP} inside. You fight the same monsters.${i.fin ? ' Its last boss is down.' : ''}</small>` : (i.group_id ? `<b>${esc(i.from)}</b> invites you to ${i.size > 1 ? `a group of ${i.size}` : 'a group'}<small>${esc(cls(i.class))}, level ${i.level}</small>`
   : `<b>${esc(i.from)}</b> invites you to join <b>${esc(i.name)}</b><small>&lt;${esc(i.tag)}&gt;, a syndicate of ${i.size}</small>`);
 const known = new Set();
 // while fighting it is a card in the column like every other popup (js/ui-cards.js); a click on that brings it up
@@ -220,18 +226,21 @@ function hold(i) {
   const k = key(i); if (held.has(k)) return;
   held.add(k);
   if (i.run) return Cards.push({ key: k, kind: 'invite', title: 'Dungeon open', text: `${i.name}: ${G().share.where(i)}`, icon: glyph('person', 'navy'), weight: 'story', hint: 'Join them', open: () => { held.delete(k); draw(); }, drop: () => answer(i, false) });
+  if (i.trade) return Cards.push({ key: k, kind: 'invite', title: 'Trade request', text: i.trade.who.name, icon: glyph('person', 'navy'), weight: 'story', hint: 'Answer it', open: () => { held.delete(k); draw(); }, drop: () => answer(i, false) });
   Cards.push({ key: k, kind: 'invite', title: i.group_id ? 'Group invite' : 'Syndicate invite', text: i.from, sub: i.name || '', icon: glyph('person', 'navy'), weight: 'story', hint: 'Answer it', open: () => { held.delete(k); draw(); }, drop: () => S().answer(i, false) });
 }
 export function tick() {
   if (!invEl || !G()?.char) return;
   const l = invites(), keys = new Set(l.map(key));
   for (const k of known) if (!keys.has(k)) { known.delete(k); if (held.delete(k)) Cards.remove(k); }
-  for (const i of l) if (!known.has(key(i))) { known.add(key(i)); if (!i.run) G().say(i.group_id ? `${i.from} invites you to a group. /accept or /decline.` : `${i.from} invites you to join ${i.name}. /accept or /decline.`, 'sys'); if (Cards.holding()) hold(i); }
+  for (const i of l) if (!known.has(key(i))) { known.add(key(i)); if (!i.run) G().say(i.trade ? `${i.trade.who.name} wants to trade with you. /accept or /decline.` : i.group_id ? `${i.from} invites you to a group. /accept or /decline.` : `${i.from} invites you to join ${i.name}. /accept or /decline.`, 'sys'); if (Cards.holding()) hold(i); }
   draw();
 }
+const span = i => (i.trade ? 60 : i.group_id ? 120 : 600);
 let invHtml = '';
 function draw() {
   const l = invites().filter(i => !held.has(key(i))).slice(0, 3);
-  const h = l.map(i => `<div class="inv"><i>${classCrest(i.class || 'greeter')}</i><p>${text(i)}</p><button type="button" class="primary" data-key="${key(i)}" data-yes="1">${i.run ? 'Join' : 'Accept'}</button><button type="button" data-key="${key(i)}">${i.run ? 'Not now' : 'Decline'}</button>${i.run ? '' : `<s style="animation-duration:${i.group_id ? 120 : 600}s;animation-delay:-${(i.group_id ? 120 : 600) - i.left}s"></s>`}</div>`).join('');
+  const w = G().trade?.on, wait = w?.status === 'asked' && w.kind === 'player' ? `<div class="inv"><i>${classCrest(w.who.cls || 'greeter')}</i><p>You asked <b>${esc(w.who.name)}</b> to trade<small>Waiting for an answer</small></p><span></span><button type="button" data-wait="1">Cancel</button><s style="animation-duration:60s"></s></div>` : '';
+  const h = wait + l.map(i => `<div class="inv"><i>${classCrest(i.class || 'greeter')}</i><p>${text(i)}</p><button type="button" class="primary" data-key="${key(i)}" data-yes="1">${i.run ? 'Join' : 'Accept'}</button><button type="button" data-key="${key(i)}">${i.run ? 'Not now' : 'Decline'}</button>${i.run ? '' : `<s style="animation-duration:${span(i)}s;animation-delay:-${Math.max(0, span(i) - i.left)}s"></s>`}</div>`).join('');
   if (h !== invHtml) { invHtml = h; invEl.innerHTML = h; }
 }
