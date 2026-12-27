@@ -2,13 +2,15 @@ import * as T from 'three'
 import {between,perch} from '../../core/santa.js'
 
 // Coordinates in suit space, Y up, positive Z toward camera.
+// The head turns about the neck, where the helmet meets the collar. Head art is still drawn from the middle of the skull.
+const NECK=400, SKULL=236, WAIST=225
 export function create(canvas){
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
   const scene=new T.Scene(), camera=new T.OrthographicCamera(-500,500,500,-500,1,4000)
   camera.position.z=2000
   function put(parent,obj,x=0,y=0,z=0){parent.add(obj);obj.position.set(x,y,z);return obj}
   const group=(p,...xyz)=>put(p,new T.Group(),...xyz)
-  const root=group(scene), torso=group(root,0,225), head=group(root,0,636), helmet=group(head)
+  const root=group(scene), torso=group(root,0,WAIST), neck=group(root,0,NECK), head=group(neck,0,SKULL), helmet=group(head)
   put(scene,new T.HemisphereLight(0xfff9ef,0xb3bfdc,1.42))
   put(scene,new T.DirectionalLight(0xffecd4,2.18),-5,6,5)
   put(scene,new T.DirectionalLight(0x99dbff,3.25),4,3,-4)
@@ -16,7 +18,7 @@ export function create(canvas){
   const mat=(color,shine=12,specular=0x171717)=>new T.MeshPhongMaterial({color,shininess:shine,specular,side:T.DoubleSide})
   const white=mat(0xe9e7dd,48), cloth=mat(0xdad6c9), red=mat(0xb31e2a,36), blue=mat(0x375a95)
   const metal=mat(0x7b8493,28,0x454950), seal=mat(0x222936), black=mat(0x0c111c,8,0x040404)
-  const skin=mat(0xbaca62,8,0x060605), hair=mat(0x271d19,19,0x111111), eyeWhite=mat(0xfff9ed,50)
+  const skin=mat(0xb4da55,8,0x060605), hair=mat(0x271d19,19,0x111111), eyeWhite=mat(0xfff9ed,50)
   const iris=mat(0x0b0810,65,0x282828), gleam=new T.MeshBasicMaterial({color:0xffffff})
   const lamp=mat(0xffe3a4,36), cyan=new T.MeshBasicMaterial({color:0x75f6ff})
   const sphere=new T.SphereGeometry(1,36,24), drum=new T.CylinderGeometry(1,1,1,48)
@@ -180,8 +182,9 @@ export function create(canvas){
     root.scale.setScalar(b.zoom)
     root.position.set(200*(b.x+p.shake),b.bob*90+p.squash*78,0)
     torso.rotation.set(0,p.tYaw*.7,-b.roll-.38*p.tRoll)
-    head.position.set(-220*torso.rotation.z,636+4*p.breath+55*p.pop,0)
-    head.rotation.set(.65*p.pitch+away*.22,.83*p.yaw,-.73*p.roll,'YXZ')
+    const lean=torso.rotation.z,reach=NECK-WAIST // the neck stays on the collar as the body leans
+    neck.position.set(-reach*Math.sin(lean),WAIST+reach*Math.cos(lean)+4*p.breath+55*p.pop,0)
+    neck.rotation.set(.65*p.pitch+away*.22,.83*p.yaw,-.73*p.roll,'YXZ')
     lamp.emissive.setRGB(p.helmet,p.helmet*.8,p.helmet*.45)
     for(const {e,pupil,lid,side} of eyes){
       const open=1-Math.max(away,side<0?p.blinkL:p.blinkR)
@@ -211,8 +214,8 @@ export function create(canvas){
     height+=(size-height)*k
     bottom+=([-42,157,322][f]-bottom)*k
     // Reserve space immediately on fast lean-ins, before the shared camera spring catches up.
-    const high = root.position.y + b.zoom * (head.position.y + 265
-      + 105 * Math.abs(Math.sin(head.rotation.x)) + 75 * Math.abs(Math.sin(head.rotation.z)))
+    const high = root.position.y + b.zoom * (neck.position.y + SKULL * Math.cos(neck.rotation.x) * Math.cos(neck.rotation.z) + 265
+      + 105 * Math.abs(Math.sin(neck.rotation.x)) + 75 * Math.abs(Math.sin(neck.rotation.z)))
     const visible = Math.max(height*p.room, (high-bottom)/.95)
     camera.top=bottom+visible;camera.bottom=bottom
     camera.right=visible*w/(2*h);camera.left=-camera.right
@@ -220,10 +223,11 @@ export function create(canvas){
   }
   function screen(x,y,z){return head.localToWorld(new T.Vector3(x,y,z)).project(camera)}
   return {render,
+    pivot:()=>({neck:neck.position.toArray(),skull:root.worldToLocal(head.getWorldPosition(new T.Vector3())).toArray()}), // for tests
     anchor(){const a=screen(0,0,0);return {x:.5+a.x/2,y:.5-a.y/2,r:252/(camera.top-camera.bottom)}},
     crown(p,w,h){
       const point=x=>{const v=screen(x,240,0);return [(1+v.x)*w/2,(1-v.y)*h/2]}
-      return between(point(-132),point(132),{rise:.11,yaw:head.rotation.y,pitch:head.rotation.x,skull:perch({y:240,half:132},[0,0,0],[272,262,265])})
+      return between(point(-132),point(132),{rise:.11,yaw:neck.rotation.y,pitch:neck.rotation.x,skull:perch({y:240,half:132},[0,0,0],[272,262,265])})
     },
     dispose(){scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});map.dispose();renderer.dispose();renderer.forceContextLoss()}
   }

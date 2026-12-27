@@ -13,7 +13,7 @@ function running(on){
 demo.onclick=()=>running(start===null)
 running(false)
 export function pilot(s,id,busy,t){
-  const hide=id!=='sprig'||busy
+  const hide=id!=='kirk'||busy
   if(hide!==demo.hidden)demo.hidden=hide
   if(start===null)return
   if(hide){running(false);return}
