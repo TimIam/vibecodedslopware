@@ -20,6 +20,7 @@ export function simplify({ pos, nor, col, uv, si, sw, mat, idx }, { error = 0.00
   const n = [0, 0, 0];
   const normal = (a, b, c) => { const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az; n[0] = uy * vz - uz * vy; n[1] = uz * vx - ux * vz; n[2] = ux * vy - uy * vx; const l = Math.hypot(n[0], n[1], n[2]); if (l > 0) { n[0] /= l; n[1] /= l; n[2] /= l; } return l; };
   const plane = (p, x, y, z, d, w) => { const o = p * 10; Q[o] += w * x * x; Q[o + 1] += w * x * y; Q[o + 2] += w * x * z; Q[o + 3] += w * x * d; Q[o + 4] += w * y * y; Q[o + 5] += w * y * z; Q[o + 6] += w * y * d; Q[o + 7] += w * z * z; Q[o + 8] += w * z * d; Q[o + 9] += w * d * d; };
+  const shade = (a, b) => Math.abs(col[a * 4] - col[b * 4]) + Math.abs(col[a * 4 + 1] - col[b * 4 + 1]) + Math.abs(col[a * 4 + 2] - col[b * 4 + 2]);
   const edges = new Map(), ek = (a, b) => a < b ? a * np + b : b * np + a;
   let left = 0;
   for (let t = 0; t < nt; t++) {
@@ -27,10 +28,13 @@ export function simplify({ pos, nor, col, uv, si, sw, mat, idx }, { error = 0.00
     const area = normal(a, b, c) / 2, d = -(n[0] * P[a * 3] + n[1] * P[a * 3 + 1] + n[2] * P[a * 3 + 2]);
     alive[t] = 1; left++;
     for (const p of [a, b, c]) { of[p].push(t); plane(p, n[0], n[1], n[2], d, area); A[p] += area; for (const v of [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]]) if (place[v] === p) at[p].add(v); }
-    for (const [u, v] of [[a, b], [b, c], [c, a]]) { const k = ek(u, v), e = edges.get(k); if (e) e.n++; else edges.set(k, { u, v, n: 1, x: n[0], y: n[1], z: n[2] }); }
+    for (let i = 0; i < 3; i++) {
+      const va = tri[t * 3 + i], vb = tri[t * 3 + (i + 1) % 3], u = place[va], v = place[vb], k = ek(u, v), e = edges.get(k); if (!e) { edges.set(k, { u, v, a: va, b: vb, n: 1, x: n[0], y: n[1], z: n[2], line: false }); continue; }
+      e.n++; if (metres) { const [p, q] = e.u === u ? [va, vb] : [vb, va]; if (shade(e.a, p) > 0.12 || shade(e.b, q) > 0.12) e.line = true; }
+    }
   }
-  // an open edge (a hem, a cuff) holds its line: a plane standing on it
-  for (const e of edges.values()) if (e.n === 1) {
+  // an open edge (a hem, a cuff) holds its line: a plane standing on it. So does the line between two stripes of an awning
+  for (const e of edges.values()) if (e.n === 1 || e.line) {
     const dx = P[e.v * 3] - P[e.u * 3], dy = P[e.v * 3 + 1] - P[e.u * 3 + 1], dz = P[e.v * 3 + 2] - P[e.u * 3 + 2], x = dy * e.z - dz * e.y, y = dz * e.x - dx * e.z, z = dx * e.y - dy * e.x, l = Math.hypot(x, y, z); if (!l) continue;
     const d = -(x * P[e.u * 3] + y * P[e.u * 3 + 1] + z * P[e.u * 3 + 2]) / l; for (const p of [e.u, e.v]) { plane(p, x / l, y / l, z / l, d, l * l); }
   }

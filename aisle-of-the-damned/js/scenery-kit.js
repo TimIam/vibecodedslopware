@@ -7,6 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MATS, glowMats, loadAtlas, scatter, seeThrough } from './scenery-scatter.js';
 import { dress, surfaceOf } from './surfaces.js';
 import * as Warm from './warm.js';
+import { refine } from './lod-batch.js';
 
 const byName = new Map();
 export function partMaterial(mat) {
@@ -67,8 +68,9 @@ export function loadParts(file) {
 // down the screen, turned as the camera is (yaw: js/camrig.js), wider for a thing by its height (it shows, or throws a shadow, from outside the view). Call it when the view has moved, not every frame. (three's own
 // per-object culling writes a table to the GPU for every batch in every pass.)
 const euler = new THREE.Euler(), quat = new THREE.Quaternion(), vp = new THREE.Vector3(), vs = new THREE.Vector3(), mtx = new THREE.Matrix4(), tint = new THREE.Color();
+const matrixOf = it => mtx.compose(vp.set(it.x, it.y || 0, it.z), quat.setFromEuler(euler.set(it.tilt || 0, it.rot || 0, it.roll || 0, 'YXZ')), vs.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1));
 export function batcher(group) {
-  const bins = new Map(), clean = new Map(), built = [];
+  const bins = new Map(), clean = new Map(), built = [], models = [];
   // every part in the same attribute layout: float position and uv, byte normal, short colour
   const plain = g => {
     if (clean.has(g)) return clean.get(g);
@@ -98,6 +100,7 @@ export function batcher(group) {
         let b = bins.get(key); if (!b) bins.set(key, b = { material: p.material, depth: p.depth, cast: cast && !p.glow, glow: p.glow, geos: new Map(), items: [], mesh: null, count: 0 });
         const h = { b, g: p.geometry, it, id: -1, on: true, near: true, drawn: true }; b.geos.set(p.geometry, 0); b.items.push(h); ids.push(h);
       }
+      if (ids.length) models.push({ parts, handles: ids, it });
       return { show(on) { for (const h of ids) { h.on = on; set(h); } } };
     },
     build() {
@@ -106,19 +109,20 @@ export function batcher(group) {
         [...b.geos.keys()].forEach((g, i) => b.geos.set(g, m.addGeometry(geos[i])));
         const tinted = !b.glow && b.items.some(h => h.it.color);
         for (const h of b.items) {
-          const it = h.it, bs = h.g.boundingSphere || (h.g.computeBoundingSphere(), h.g.boundingSphere); h.pad = (bs.radius + Math.hypot(bs.center.x, bs.center.z)) * Math.max(it.sx ?? 1, it.sz ?? 1) + 1.3 * Math.max(0, bs.center.y) * (it.sy ?? 1); h.id = m.addInstance(b.geos.get(h.g)); euler.set(it.tilt || 0, it.rot || 0, it.roll || 0, 'YXZ');
-          m.setMatrixAt(h.id, mtx.compose(vp.set(it.x, it.y || 0, it.z), quat.setFromEuler(euler), vs.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1)));
+          const it = h.it, bs = h.g.boundingSphere || (h.g.computeBoundingSphere(), h.g.boundingSphere); h.pad = (bs.radius + Math.hypot(bs.center.x, bs.center.z)) * Math.max(it.sx ?? 1, it.sz ?? 1) + 1.3 * Math.max(0, bs.center.y) * (it.sy ?? 1); h.id = m.addInstance(b.geos.get(h.g));
+          m.setMatrixAt(h.id, matrixOf(it));
           if (tinted) m.setColorAt(h.id, tint.set(it.color || '#fff'));
         }
         m.sortObjects = m.perObjectFrustumCulled = m.frustumCulled = false; b.count = b.items.length; built.push(b); m.castShadow = b.cast; m.receiveShadow = true; m.name = 'batch'; if (b.depth) m.customDepthMaterial = forBatch(b.depth); group.add(m); Warm.add(m);
       }
-      bins.clear(); clean.clear();
+      bins.clear(); clean.clear(); refine({ group, built, models, plain, matrixOf });
     },
   };
 }
 
 // The props atlas's own models as parts, so that they can go in a batch with the rest. A prop may come as one geometry
 // with a group and a material for each of its surfaces: here every material is a part of its own again.
+const props = new Map();                 // the same ones for every town: their simpler shapes are known by them (lod-batch.js)
 export async function propParts(names) {
   await loadAtlas();
   const split = im => {
@@ -132,5 +136,5 @@ export async function propParts(names) {
       return { ...base, geometry: o, material: im.material[materialIndex] };
     });
   };
-  return new Map(names.map(n => [n, scatter(n, [{ x: 0, z: 0 }]).children.flatMap(im => { const list = split(im); im.dispose(); return list; })]));
+  return new Map(names.map(n => { if (!props.has(n)) props.set(n, scatter(n, [{ x: 0, z: 0 }]).children.flatMap(im => { const list = split(im); im.dispose(); return list; })); return [n, props.get(n)]; }));
 }

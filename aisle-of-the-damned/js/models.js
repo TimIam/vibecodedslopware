@@ -15,6 +15,7 @@ import { dress as dressLabels } from './shop-labels.js';
 import { dressIce } from './mon-ice.js';           // clear ice, and light that runs through it (the Freezer Aisle's monsters)
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { watch, pace, shadowOnly } from './cull.js';       // out of the picture, out of the frame's work
+import { detail, lighter } from './lod-models.js';           // simpler shapes for what is far away
 import * as Warm from './warm.js';                          // shaders ready before they are drawn
 
 const BASE = new URL('../assets/blockout/', import.meta.url).href;
@@ -162,7 +163,7 @@ function oneShadow(file, inst) {
         for (const a of b.skin ? ['position', 'skinIndex', 'skinWeight'] : ['position']) o.setAttribute(a, g.attributes[a]);
         o.setIndex(g.index || Array.from({ length: n }, (_, k) => k)); return o;
       }));
-      if (geo) plan.push({ of: b.of, side: b.side, geo: keep(geo) });
+      if (geo) { plan.push({ of: b.of, side: b.side, geo: keep(geo) }); lighter(geo); }
     }
     shapes.set(file, plan);
   }
@@ -235,6 +236,7 @@ export function spawn(name, opts = {}) {
     if (!o && name !== 'fix_cart') oneShadow(file, inst);      // (the Cart Golem's body is cut about by js/cart-rig.js)
     holder.add(inst);
     giveRoom(g, holder, inst, name, animations.length > 0 || isChar(name));
+    if (!o && /^(mon|bld|town|node)_/.test(name)) detail(g, inst, file, opts.tint && (geo => tintGeo(geo, opts.tint)));
     if (isChar(name)) attachChar(g, inst, name, file === name ? opts : { ...opts, raced: true });   // raced: its skin is painted in
     Warm.add(inst);
     opts.onLoad?.(inst);

@@ -79,6 +79,8 @@ import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and 
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import * as Simple from './simple.js';                    // a crowd's simpler figures
 import * as Lod from './lod.js';                          // scenery's
+import * as Details from './lod-models.js';               // houses' and monsters'
+import * as Batches from './lod-batch.js';                // what fills a town
 import { initWildView, WILD_KINDS } from './wild-view.js';
 import { NODE_LOOK } from './wild.js';
 import { hasGood, groundGood } from './farm-goods.js';
@@ -2388,7 +2390,7 @@ function render(dt, live = false) {
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
-  Simple.pick({ scene, camera, focus: G.hero, full: crowdFull ?? env.gfx().crowd, keep: wholeOnes() });
+  Simple.pick({ scene, camera, focus: G.hero, full: crowdFull ?? env.gfx().crowd, keep: Details.whole(wholeOnes()) });
   env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   CROSSV.frame(dt);
@@ -2455,7 +2457,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   step(ms = 1000) { const n = Math.round(ms / 1000 / DT); for (let i = 0; i < n; i++) G.step(DT); render(DT); return this.state(); },
   freeze(on = true) { frozen = !!on; },
   // simpler shapes for what is far away (js/lod.js): lod(0) draws everything whole, lod(null) goes back to the graphics level's
-  lod(tol) { if (tol !== undefined) env.lodTol = tol; return { ...Lod.stats, ...Lod.count() }; }, lodTable: () => Lod.table(),
+  lod(tol) { if (tol !== undefined) env.lodTol = tol; return { ...Lod.stats, ...Lod.count(), models: Details.stats(), town: Batches.stats() }; }, lodTable: () => Lod.table(),
   fxFeel: o => FX.setFeel(o),   // { shake, hitstop } strength multipliers, 0..1.5 (js/vfx.js; the settings window can call this)
   // The framed fight: which points the camera is keeping on screen, and whether each one is.
   camMode(m, yaw, pitch) { RIG.setMode(m); if (yaw != null) RIG.face(yaw, pitch); return RIG.mode; },

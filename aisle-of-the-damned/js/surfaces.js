@@ -183,6 +183,21 @@ export function dress(material, { projected } = {}) {          // instanced / sk
   material.needsUpdate = true;
   return material;
 }
+// Several surfaces in one material (js/lod-models.js): which one a corner has is in its own numbers, numbersOf(name).
+export function numbersOf(name) { const s = surfaceOf(name); if (!s) return null; slot(s.name); const u = uniformsOf(s.name); return { srfA: u.uSrfA.value.toArray(), srfB: u.uSrfB.value.toArray(), srfU: u.uSrfU.value.toArray() }; }
+export function dressMany(material, projected) {
+  const prev = material.onBeforeCompile, key = material.customProgramCacheKey, G = surfaceGLSL;
+  material.onBeforeCompile = function (sh, r) {
+    prev?.call(this, sh, r); uDrift.value = slot('_drift').layer; Object.assign(sh.uniforms, { uSrfC: uC, uSrfN: uN, uSrfQ: uQ, uSrfD: uDrift });
+    const own = 'flat varying vec4 vSrfA, vSrfB; flat varying vec3 vSrfU;';
+    sh.vertexShader = after(after(sh.vertexShader, 'common', 'attribute vec4 srfA, srfB; attribute vec3 srfU; ' + own + G.vertexPars(projected)), 'begin_vertex', 'vSrfA = srfA; vSrfB = srfB; vSrfU = srfU;' + G.vertexMain(projected));
+    let f = after(sh.fragmentShader, 'common', G.fragmentPars(projected).replace('uniform vec4 uSrfA, uSrfB; uniform vec3 uSrfU;', own + '\n#define uSrfA vSrfA\n#define uSrfB vSrfB\n#define uSrfU vSrfU\n'));
+    f = after(f, 'color_fragment', G.sample(projected) + '\n' + G.colour); f = after(f, 'roughnessmap_fragment', G.rough); f = after(f, 'metalnessmap_fragment', G.metal);
+    f = after(f, 'normal_fragment_maps', G.normal(projected)); f = after(f, 'aomap_fragment', G.hollow); sh.fragmentShader = f;
+  };
+  material.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|srfmany' + (projected ? 'w' : ''); };
+  return material;
+}
 export function dressScene(root) {
   root?.traverse(m => {
     if (!m.isMesh || !m.material) return;

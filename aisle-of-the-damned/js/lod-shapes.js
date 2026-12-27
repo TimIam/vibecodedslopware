@@ -7,6 +7,8 @@
 //              paint on average (js/surfaces.js averageOf), for a level that is drawn without it
 //     levels   [{ error, cards, flat, merge }]     cards: the share of the cards that stay, flat: a bent one becomes a plain one,
 //              heart: how far the inside of a crown takes on the colour of its leaves; merge: all in one group, solid parts with a UV below nought
+//              (merge 'one': in one group, but with their own UVs, for a material that knows them apart: js/surfaces.js dressMany)
+//     fix, each: of a group: more numbers for its corners, { name: [the same for all] } and { name: { n, a: for each } }; si, sw: bones
 //     mesh     { pos, nor, col, uv, idx, groups: [[start, count, material]] }
 //   islands(part)                      which triangles hang together: [[triangle]]
 import { simplify } from './simplify.js';
@@ -21,7 +23,7 @@ export function islands({ pos, idx }) {
   for (let t = 0; t < idx.length; t += 3) { const r = root(idx[t]); (out.get(r) || out.set(r, []).get(r)).push(t / 3); }
   return [...out.values()];
 }
-const full = p => { const n = p.pos.length / 3; return { ...p, si: new Float32Array(n * 4), sw: new Float32Array(n * 4), mat: new Float32Array(n * 4) }; };
+const full = p => { const n = p.pos.length / 3; return { ...p, si: p.si || new Float32Array(n * 4), sw: p.sw || new Float32Array(n * 4), mat: new Float32Array(n * 4) }; };
 
 // How much of each island is seen from round about, a little above the ground and from well above: [pixels], drawn small and
 // without colour. Half of the cards of a crown are inside it, where nobody ever sees them.
@@ -78,21 +80,23 @@ function crown(p, { error, cards, flat = false, heart = 0 }) {
   return { idx: [...solid, ...idx], pos, col };
 }
 function join(parts, merge) {
-  const pos = [], nor = [], col = [], uv = [], idx = [], groups = [];
+  const pos = [], nor = [], col = [], uv = [], idx = [], groups = [], more = {};
+  for (const [k, v] of Object.entries(parts[0]?.p.fix || {})) more[k] = { n: v.length, a: [] }; for (const [k, v] of Object.entries(parts[0]?.p.each || {})) more[k] = { n: v.n, a: [] };
   parts.forEach(({ p, tris, at, mat, col: C = p.col }) => {
-    const seen = new Map(), start = idx.length, T = merge && !p.leaf ? p.tint : null;
+    const seen = new Map(), start = idx.length, plain = merge === true && !p.leaf, T = plain ? p.tint : null;
     for (const v of tris) {
       let k = seen.get(v);
       if (k === undefined) {
         seen.set(v, k = pos.length / 3); pos.push(at[v * 3], at[v * 3 + 1], at[v * 3 + 2]); nor.push(p.nor[v * 3], p.nor[v * 3 + 1], p.nor[v * 3 + 2]);
         for (let c = 0; c < 3; c++) col.push(T ? C[v * 4 + c] * T.mul[c] + T.add[c] : C[v * 4 + c]);
-        if (merge && !p.leaf) uv.push(SOLID, SOLID); else uv.push(p.uv[v * 2], p.uv[v * 2 + 1]);
+        if (plain) uv.push(SOLID, SOLID); else uv.push(p.uv[v * 2], p.uv[v * 2 + 1]);
+        for (const x in p.fix) more[x].a.push(...p.fix[x]); for (const x in p.each) for (let c = 0; c < p.each[x].n; c++) more[x].a.push(p.each[x].a[v * p.each[x].n + c]);
       }
       idx.push(k);
     }
     if (idx.length > start) groups.push([start, idx.length - start, mat]);
   });
-  return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), col: Float32Array.from(col), uv: Float32Array.from(uv), idx: Uint32Array.from(idx), groups: merge ? [[0, idx.length, 0]] : groups };
+  return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), col: Float32Array.from(col), uv: Float32Array.from(uv), idx: Uint32Array.from(idx), groups: merge ? [[0, idx.length, 0]] : groups, more: Object.fromEntries(Object.entries(more).map(([k, v]) => [k, { n: v.n, a: Float32Array.from(v.a) }])) };
 }
 export function shapes({ groups, levels, shadow }) {
   const one = (p, o) => p.leaf ? crown(p, o) : { idx: simplify(full(p), { error: o.error, ratio: 0.04, speck: o.error * 1.5, metres: true }), pos: p.pos };
@@ -102,4 +106,6 @@ export function shapes({ groups, levels, shadow }) {
   const cast = shadow ? join(groups.map((p, mat) => ({ p, mat, at: p.pos, tris: p.leaf ? p.idx.slice(0, Math.floor(p.idx.length / 3 * shadow.cards) * 3) : simplify(full(p), { error: shadow.error, ratio: 0.04, speck: shadow.error, metres: true }) })), true) : null;
   return { levels: made, shadow: cast };
 }
-export const buffers = r => [...r.levels, ...(r.shadow ? [r.shadow] : [])].flatMap(m => [m.pos.buffer, m.nor.buffer, m.col.buffer, m.uv.buffer, m.idx.buffer]);
+export const buffers = r => [...r.levels, ...(r.shadow ? [r.shadow] : [])].flatMap(m => [m.pos.buffer, m.nor.buffer, m.col.buffer, m.uv.buffer, m.idx.buffer, ...Object.values(m.more).map(v => v.a.buffer)]);
+// the same corners with fewer triangles between them: [index], for a shape only its shadow is seen of
+export const thin = ({ part, error }) => Uint32Array.from(simplify(full(part), { error, ratio: 0.05, speck: error, metres: true }));

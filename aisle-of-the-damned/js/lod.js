@@ -18,6 +18,8 @@ import { averageOf } from './surfaces.js';
 import * as Warm from './warm.js';
 
 export const stats = { stretches: 0, aside: 0, drawn: [0, 0, 0], fading: 0, pools: 0, shapes: 0, waiting: 0, ms: 0 };
+export const view = { sharp: 1e9, tol: 0, lens: false, eye: new THREE.Vector3() };      // of the picture being made: js/lod-models.js and js/lod-batch.js go by it too
+export const sizeAt = (x, y, z) => view.lens ? view.sharp / Math.max(0.1, Math.hypot(x - view.eye.x, y - view.eye.y, z - view.eye.z)) : view.sharp;
 const LEAST = 200;                       // triangles: a shape with fewer is not worth it
 const SHADOW = { cards: 0.35, error: 0.02 };
 const NEW = 2;                           // shapes taken in a frame
@@ -26,7 +28,9 @@ let Mats = null;                         // js/lod-mats.js (it needs scenery-sca
 // ---------------------------------------------------------------- shapes
 const shapes = new Map();                // geometry.uuid -> { state: 'new' | 'wait' | 'come' | 'ready' | 'no', levels, shadow, users }
 let worker = null, dead = false, nextId = 1; const jobs = new Map();
-export function ask(scenery, done) {
+export const ask = (scenery, done) => send({ scenery }, done);
+export const askShadow = (shadow, done) => send({ shadow }, done);
+function send(job, done) {
   if (dead || typeof Worker === 'undefined') return done(null);
   try {
     if (!worker) {
@@ -34,7 +38,7 @@ export function ask(scenery, done) {
       worker.onmessage = ({ data }) => { const f = jobs.get(data.id); jobs.delete(data.id); if (data.error) console.warn('simpler shape', data.error); f?.(data.r || null); };
       worker.onerror = () => { dead = true; for (const f of jobs.values()) f(null); jobs.clear(); };      // everything stays as it is
     }
-    jobs.set(nextId, done); worker.postMessage({ id: nextId++, scenery });
+    jobs.set(nextId, done); worker.postMessage({ id: nextId++, ...job });
   } catch { dead = true; done(null); }
 }
 const matsOf = im => Array.isArray(im.material) ? im.material : [im.material];
@@ -141,12 +145,14 @@ const aside = (r, on) => { if (r.aside !== on) { r.aside = on; r.im.layers.mask 
 // ---------------------------------------------------------------- every frame
 const cam = new Float64Array(32); let last = 0, busy = true, used = new Set(), off = true;
 const RISE = 14;                         // js/cull.js reach(): small things sink into the ground over the last metres
+const others = []; export const also = f => others.push(f);      // f(scene), every frame, once `view` is known
 export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = true, now = performance.now() / 1000 }) {
+  const lens = !camera.isOrthographicCamera, z = camera.zoom || 1, sharp = sharpness({ lens, pixels, ratio, fov: lens ? 2 * Math.atan(1 / camera.projectionMatrix.elements[5]) * 180 / Math.PI : 0, tall: lens ? 0 : (camera.top - camera.bottom) / z });
+  camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); Object.assign(view, { sharp, tol, lens }); view.eye.copy(eye); for (const f of others) f(scene);
   if (tol <= 0) { if (!off) { off = true; for (const r of recs) { aside(r, false); shade(r, false); r.im.castShadow = r.cast; r.level.fill(0); r.since.fill(-1); r.seen = false; } for (const p of used) p.mesh.count = 0; used.clear(); root.removeFromParent(); last = 0; busy = true; } return; }
   if (!Mats) { if (Mats === null) { Mats = undefined; import('./lod-mats.js').then(async m => { const { MATS } = await import('./scenery-scatter.js'); Mats = { ...m, leaf: MATS.leaf }; }); } return; }
   const t0 = performance.now(); off = false; if (root.parent !== scene) scene.add(root);
-  const lens = !camera.isOrthographicCamera, z = camera.zoom || 1, sharp = sharpness({ lens, pixels, ratio, fov: lens ? 2 * Math.atan(1 / camera.projectionMatrix.elements[5]) * 180 / Math.PI : 0, tall: lens ? 0 : (camera.top - camera.bottom) / z });
-  camera.updateMatrixWorld(); eye.setFromMatrixPosition(camera.matrixWorld); F.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+  F.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
   // nothing has moved, come or gone since the last picture: it is all there already
   let sig = recs.size * 7 + tol + pixels + (shadows ? 0.5 : 0), idle = !busy, n = 0; for (const e of [camera.matrixWorld.elements, camera.projectionMatrix.elements]) for (let i = 0; i < 16; i++) { if (cam[n] !== e[i]) { cam[n] = e[i]; idle = false; } n++; }
   for (const r of recs) { r.on = shown(r.im, scene); if (r.on) sig += r.id * (1 + r.im.instanceMatrix.version); }

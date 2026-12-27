@@ -4,6 +4,7 @@
 // (bodies stand at y = 0). On software GL (simple) it is one plain slab a bridge.
 import * as THREE from 'three';
 import { loadParts } from './scenery-kit.js';
+import { track } from './lod.js';                // simpler shapes for what is far away
 
 export function buildBridges(bridges, T, { simple = false } = {}) {
   if (!bridges?.length) return null;
@@ -14,7 +15,7 @@ export function buildBridges(bridges, T, { simple = false } = {}) {
   if (simple) {
     const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.5, 1), new THREE.MeshLambertMaterial(), bridges.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     bridges.forEach((b, i) => { m.setMatrixAt(i, M.compose(new THREE.Vector3(b.x, -0.23, b.z), Q.setFromAxisAngle(up, Math.atan2(-b.uz, b.ux)), new THREE.Vector3(b.len + 1.8, 1, b.w + 0.6))); m.setColorAt(i, new THREE.Color(b.kind === 'road' ? '#8c8578' : '#7d5c3a')); });
-    m.computeBoundingSphere(); group.add(m);
+    m.computeBoundingSphere(); group.add(m); track(m, 'bridge');
     return group;
   }
   const items = new Map(), add = (name, o) => (items.get(name) || items.set(name, []).get(name)).push(o);
@@ -40,7 +41,7 @@ export function buildBridges(bridges, T, { simple = false } = {}) {
       for (const arr of cells.values()) {
         const m = new THREE.InstancedMesh(p.geometry, p.material, arr.length);
         arr.forEach((o, i) => { m.setMatrixAt(i, M.compose(P.set(o.x, 0, o.z), Q.setFromAxisAngle(up, o.rot), S.set(o.sx || 1, 1, o.sz || 1))); if (!p.glow) m.setColorAt(i, /snow/.test(name) ? P1 : /road|para|pier/.test(name) ? stone : wood); });
-        m.castShadow = !p.glow && !/snow|planks|road/.test(name); m.receiveShadow = true; m.computeBoundingSphere(); group.add(m);
+        m.castShadow = !p.glow && !/snow|planks|road/.test(name); m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); track(m, 'bridge');
       }
     }
   });
