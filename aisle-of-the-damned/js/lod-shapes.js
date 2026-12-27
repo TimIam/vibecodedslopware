@@ -5,7 +5,9 @@
 //   shapes({ groups, levels, shadow }) -> { levels: [mesh], shadow: mesh | null }
 //     groups   [{ pos, nor, col (4 each, linear), uv, idx, leaf, tint }]      one for each material. tint: what a surface does to the
 //              paint on average (js/surfaces.js averageOf), for a level that is drawn without it
-//     levels   [{ error, cards, flat, merge }]     cards: the share of the cards that stay, flat: a bent one becomes a plain one,
+//              (a level's shapes stay well inside its error, for a thin bar that goes altogether shows more than an edge that moves;
+//              loose: not so with trunks and branches)
+//     levels   [{ error, cards, flat, merge }]     cards: the share of the cards that stay, least: but no fewer than this, flat: a bent one becomes a plain one,
 //              heart: how far the inside of a crown takes on the colour of its leaves; merge: all in one group, solid parts with a UV below nought
 //              (merge 'one': in one group, but with their own UVs, for a material that knows them apart: js/surfaces.js dressMany)
 //     fix, each: of a group: more numbers for its corners, { name: [the same for all] } and { name: { n, a: for each } }; si, sw: bones
@@ -54,28 +56,38 @@ export function visible({ pos, idx }, isles, isCard) {
 }
 // a leaf card hangs in the air by its open edge; what is closed all round is wood or fruit, or the dark heart of a crown
 function open(p, isle) { if (isle.length > CARD) return false; if (isle.length < 4) return true; const n = new Map(), at = v => [0, 1, 2].map(k => Math.round(p.pos[v * 3 + k] * 1e4)).join(); for (const t of isle) for (let k = 0; k < 3; k++) { const a = at(p.idx[t * 3 + k]), b = at(p.idx[t * 3 + (k + 1) % 3]), e = a < b ? a + '|' + b : b + '|' + a; n.set(e, (n.get(e) || 0) + 1); } return [...n.values()].includes(1); }
-// the four corners of a bent card, by where they are on the leaf picture
-function flatten(p, vs) {
+// the four corners of a card that is nearly flat, by where they are on the leaf picture
+function flatten(p, vs, size) {
   const lo = [1e9, 1e9], hi = [-1e9, -1e9]; for (const v of vs) for (const k of [0, 1]) { lo[k] = Math.min(lo[k], p.uv[v * 2 + k]); hi[k] = Math.max(hi[k], p.uv[v * 2 + k]); }
   const near = (u, w) => { let b = -1, bd = 1e9; for (const v of vs) { const d = Math.hypot(p.uv[v * 2] - u, p.uv[v * 2 + 1] - w); if (d < bd) { bd = d; b = v; } } return b; }, [a, b, c, d] = [near(lo[0], lo[1]), near(hi[0], lo[1]), near(hi[0], hi[1]), near(lo[0], hi[1])];
-  return new Set([a, b, c, d]).size === 4 ? [a, b, c, a, c, d] : null;
+  if (new Set([a, b, c, d]).size < 4) return null;
+  const at = v => p.pos.slice(v * 3, v * 3 + 3), o = at(a), u = at(c).map((x, k) => x - o[k]), w = at(d).map((x, k) => x - at(b)[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1;
+  return vs.some(v => Math.abs(at(v).reduce((s, x, k) => s + (x - o[k]) * n[k], 0)) / l > size * 0.14) ? null : [a, b, c, a, c, d];      // a bough that bends a lot keeps its bend: flat, it would vanish from the side
 }
 
 // -> { idx, pos, col }: which triangles stay, where the corners of the larger cards are now, and their paint
-function crown(p, { error, cards, flat = false, heart = 0 }) {
+function crown(p, { error, cards, least = 0, flat = false, heart = 0 }) {
   const pos = Float32Array.from(p.pos), col = Float32Array.from(p.col), idx = [], isles = islands(p), isCard = isles.map(i => open(p, i)), core = []; const see = visible(p, isles, isCard), list = [];
   isles.forEach((isle, id) => { if (isCard[id]) list.push(id); else if (see[id] > 0) for (const t of isle) core.push(p.idx[t * 3], p.idx[t * 3 + 1], p.idx[t * 3 + 2]); });
-  list.sort((a, b) => see[b] - see[a]); const keep = list.slice(0, Math.ceil(list.length * cards)), corners = id => [...new Set(isles[id].flatMap(t => [p.idx[t * 3], p.idx[t * 3 + 1], p.idx[t * 3 + 2]]))];
-  // as much crown as before, and as bright: what the lost ones showed, the others make up for
-  const sum = [0, 0, 0, 0], left = [0, 0, 0, 0]; for (const [ids, to] of [[list, sum], [keep, left]]) for (const id of ids) { const vs = corners(id); to[3] += see[id]; for (const v of vs) for (let k = 0; k < 3; k++) to[k] += see[id] * p.col[v * 4 + k] / vs.length; }
-  const grow = Math.min(1.7, Math.sqrt(sum[3] / Math.max(1, left[3]))), light = [0, 1, 2].map(k => left[k] ? (sum[k] / sum[3]) / (left[k] / left[3]) : 1);
-  for (const id of keep) {
-    const vs = corners(id), c = [0, 1, 2].map(k => vs.reduce((s, v) => s + p.pos[v * 3 + k], 0) / vs.length);
-    for (const v of vs) for (let k = 0; k < 3; k++) { pos[v * 3 + k] = c[k] + (p.pos[v * 3 + k] - c[k]) * grow; col[v * 4 + k] = p.col[v * 4 + k] * light[k]; }
-    const quad = flat && isles[id].length > 2 && flatten(p, vs); if (quad) idx.push(...quad); else for (const t of isles[id]) idx.push(p.idx[t * 3], p.idx[t * 3 + 1], p.idx[t * 3 + 2]);
+  const corners = id => [...new Set(isles[id].flatMap(t => [p.idx[t * 3], p.idx[t * 3 + 1], p.idx[t * 3 + 2]]))], of = list.map(corners), n = list.length;
+  const mid = of.map(vs => [0, 1, 2].map(k => vs.reduce((s, v) => s + p.pos[v * 3 + k], 0) / vs.length)), paint = of.map(vs => [0, 1, 2].map(k => vs.reduce((s, v) => s + p.col[v * 4 + k], 0) / vs.length)), size = of.map((vs, i) => Math.max(...vs.map(v => Math.hypot(...[0, 1, 2].map(k => p.pos[v * 3 + k] - mid[i][k])))));
+  // the card that shows least goes, and the nearest one like it takes over what it showed: its room and its colour. So every bough keeps its share
+  const top = of.reduce((s, vs) => Math.max(s, ...vs.map(v => p.pos[v * 3 + 1])), -1e9), low = of.reduce((s, vs) => Math.min(s, ...vs.map(v => p.pos[v * 3 + 1])), 1e9), first = list.map(id => see[id] + 1), w = first.slice(), mix = paint.map((c, i) => c.map(v => v * w[i])), gone = new Uint8Array(n);
+  const tip = of.map(vs => vs.some(v => p.pos[v * 3 + 1] > top - (top - low) * 0.03));
+  for (let left = n, goal = Math.max(1, least, Math.ceil(n * cards)); left > goal; left--) {
+    let i = -1; for (let q = 0; q < n; q++) if (!gone[q] && !tip[q] && (i < 0 || w[q] < w[i])) i = q; if (i < 0) break; gone[i] = 1;
+    let j = -1, best = 1e9; const lum = 0.08 + paint[i][0] + paint[i][1] + paint[i][2]; for (let q = 0; q < n; q++) if (!gone[q]) { const d = Math.hypot(...mid[i].map((v, k) => v - mid[q][k])) / (size[i] + size[q]) + 2 * (Math.abs(paint[i][0] - paint[q][0]) + Math.abs(paint[i][1] - paint[q][1]) + Math.abs(paint[i][2] - paint[q][2])) / lum; if (d < best) { best = d; j = q; } }
+    if (j < 0) break; w[j] += w[i]; for (let k = 0; k < 3; k++) mix[j][k] += mix[i][k];
+  }
+  const sum = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) sum[k] += paint[i][k] * first[i]; sum[3] += first[i]; if (gone[i]) continue;
+    const grow = Math.min(1.5, Math.max(1, Math.sqrt(w[i] / first[i]))), vs = of[i];
+    for (const v of vs) for (let k = 0; k < 3; k++) { pos[v * 3 + k] = mid[i][k] + (p.pos[v * 3 + k] - mid[i][k]) * grow; col[v * 4 + k] = p.col[v * 4 + k] * (paint[i][k] > 1e-4 ? mix[i][k] / w[i] / paint[i][k] : 1); }
+    const isle = isles[list[i]], quad = flat && isle.length > 2 && flatten(p, vs, size[i]); if (quad) idx.push(...quad); else if (flat && isle.length > 2) idx.push(...simplify(full({ ...p, idx: isle.flatMap(t => [p.idx[t * 3], p.idx[t * 3 + 1], p.idx[t * 3 + 2]]) }), { error: size[i] * 0.16, ratio: 0.3, speck: 0, metres: false })); else for (const t of isle) idx.push(p.idx[t * 3], p.idx[t * 3 + 1], p.idx[t * 3 + 2]);
   }
   // the dark heart shows through more: it takes on some of the leaves' light
-  if (core.length && left[3] && heart) { const m = [0, 0, 0]; for (const v of core) for (let k = 0; k < 3; k++) m[k] += p.col[v * 4 + k] / core.length; for (const v of new Set(core)) for (let k = 0; k < 3; k++) col[v * 4 + k] *= 1 + heart * Math.max(0, sum[k] / sum[3] / Math.max(1e-4, m[k]) - 1); }
+  if (core.length && sum[3] && heart) { const m = [0, 0, 0]; for (const v of core) for (let k = 0; k < 3; k++) m[k] += p.col[v * 4 + k] / core.length; for (const v of new Set(core)) for (let k = 0; k < 3; k++) col[v * 4 + k] *= 1 + heart * Math.max(0, sum[k] / sum[3] / Math.max(1e-4, m[k]) - 1); }
   const solid = core.length ? simplify(full({ ...p, idx: core }), { error: error * 2.5, ratio: 0.05, speck: 0, metres: true }) : [];
   return { idx: [...solid, ...idx], pos, col };
 }
@@ -99,7 +111,7 @@ function join(parts, merge) {
   return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), col: Float32Array.from(col), uv: Float32Array.from(uv), idx: Uint32Array.from(idx), groups: merge ? [[0, idx.length, 0]] : groups, more: Object.fromEntries(Object.entries(more).map(([k, v]) => [k, { n: v.n, a: Float32Array.from(v.a) }])) };
 }
 export function shapes({ groups, levels, shadow }) {
-  const one = (p, o) => p.leaf ? crown(p, o) : { idx: simplify(full(p), { error: o.error, ratio: 0.04, speck: o.error * 1.5, metres: true }), pos: p.pos };
+  const one = (p, o) => p.leaf ? crown(p, o) : { idx: simplify(full(p), { error: o.error * (o.loose ? 0.9 : 0.42), ratio: 0.04, speck: o.error * (o.loose ? 1.2 : 0.6), metres: true }), pos: p.pos };
   const made = levels.map(o => join(groups.map((p, mat) => { const r = one(p, o); return { p, tris: r.idx, at: r.pos, col: r.col, mat }; }), o.merge));
   // The shadow is one shape at every distance, so it never jumps. Of a crown it has what it always had: the cores, which
   // come first, and a third of the cards (js/scenery-scatter.js thin).

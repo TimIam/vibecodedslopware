@@ -58,13 +58,12 @@ export function geometryOf(m) {
 function request(s, im) {
   const mats = matsOf(im), g = im.geometry; if (mats.some(m => !averageOf(m.name))) return;      // its picture is still on the way
   const [e1, e2] = s.errors, tree = s.tree; s.state = 'wait';
-  ask({ groups: groupsOf(g, mats), levels: [{ error: e1, cards: 0.6, heart: 0.6 }, { error: e2, cards: 0.36, heart: 1, flat: true, merge: tree }], shadow: s.cast && SHADOW }, r => { s.got = r; s.state = r ? 'come' : 'no'; });
+  ask({ groups: groupsOf(g, mats), levels: [{ error: e1, cards: 0.6, least: 88, heart: 0.6, loose: tree }, { error: e2, cards: 0.36, least: 72, heart: 1, flat: true, loose: tree, merge: tree }], shadow: s.cast && SHADOW }, r => { s.got = r; s.state = r ? 'come' : 'no'; });
 }
 function take(s) {
   const was = trisOf(s.g), mats = s.mats, mat = s.single ? mats[0] : mats;
   s.levels = [{ g: s.g, m: mat }];
   s.got.levels.forEach((m, i) => { const now = m.idx.length / 3, before = trisOf(s.levels.at(-1).g); if (now > before * 0.8) { s.levels.push(s.levels.at(-1)); return; } const merged = i === 1 && s.tree; s.levels.push({ g: geometryOf(m), m: merged ? Mats.farTree() : mat }); });
-  if (s.levels[2].g === s.g) { s.state = 'no'; s.got = null; return; }      // nothing gained: it is plain enough already
   if (s.got.shadow) { s.shadow = geometryOf(s.got.shadow); s.dark = s.leafy ? Mats.treeShadow() : Mats.solidShadow(s.side); }
   s.now = s.levels.map(l => trisOf(l.g)); s.was = was; s.got = null; s.state = 'ready';
 }
@@ -140,6 +139,7 @@ function shade(r, on) {
   const ready = on && (r.shadeAge >= 3 || r.shade.visible && ++r.shadeAge >= 3);      // its shader first (warm.js hides it till then)
   r.shade.castShadow = ready; r.shade.layers.mask = ready ? 1 : 0; r.im.castShadow = r.cast && !ready;
 }
+const whole = r => { r.level.fill(0); r.since.fill(-1); r.seen = true; };      // it is on the screen as it was built: what comes next has to fade in
 const aside = (r, on) => { if (r.aside !== on) { r.aside = on; r.im.layers.mask = on ? 0 : 1; } };
 
 // ---------------------------------------------------------------- every frame
@@ -166,7 +166,7 @@ export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = tr
     stats.stretches++; const s = r.s ||= shapeOf(r);
     if (s.state === 'new') request(s, im);
     if (s.state === 'come' && taken < NEW) { taken++; take(s); }
-    if (s.state !== 'ready') { if (s.state !== 'no') stats.waiting++; continue; }
+    if (s.state !== 'ready') { if (s.state !== 'no') stats.waiting++; whole(r); continue; }
     if (r.ver !== im.instanceMatrix.version) read(r);
     shade(r, shadows && r.cast); if (r.shade && r.shadeAge < 3) warming = true;
     const b = im.boundingSphere, far = eye.distanceTo(b.center);
@@ -186,7 +186,7 @@ export function update({ scene, camera, pixels, ratio = 1, tol = 1, shadows = tr
     // its place is in the meshes that all stretches share
     const pools = []; let ready = true;
     for (let l = 0; l < 3; l++) { const pl = s.levels.indexOf(s.levels[l]), key = pl + (im.instanceColor ? 'c' : '') + (im.receiveShadow ? 's' : ''), have = s.pools.get(key), p = pools[l] = poolOf(s, pl, im, Math.max(have?.n || 0, 0) + r.n * 2); if (have && p !== have) copy(have, p); if (!used.has(p)) { used.add(p); p.age++; } if (p.age < 3 || !p.mesh.visible) ready = false; }
-    if (!ready) { r.seen = false; aside(r, false); stats.waiting++; continue; }      // the shaders first (warm.js)
+    if (!ready) { whole(r); aside(r, false); stats.waiting++; continue; }      // the shaders first (warm.js)
     aside(r, true); stats.aside++;
     for (let i = 0; i < r.n; i++) {
       const o = i * 4, size = r.at[o + 3]; if (!size) continue;

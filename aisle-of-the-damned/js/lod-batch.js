@@ -18,7 +18,7 @@ const known = new WeakMap();                 // geometry -> Promise of its two s
 const simpler = (g, m) => known.get(g) || known.set(g, new Promise(res => {
   const leaf = m === MATS.leaf; if (trisOf(g) < LEAST || m.alphaTest > 0 && !leaf || m.transparent) return res([]);
   if (!g.boundingSphere) g.computeBoundingSphere(); const errors = errorsOf(g.boundingSphere.radius), [q] = groupsOf(g, [m]); q.leaf = leaf; q.tint = null;
-  ask({ groups: [q], levels: [{ error: errors[0], cards: 0.6, heart: 0.6 }, { error: errors[1], cards: 0.36, heart: 1, flat: true }] }, r => res(!r ? [] : Object.assign(r.levels.map(l => { const o = geometryOf(l); o.clearGroups(); return o; }), { errors })));
+  ask({ groups: [q], levels: [{ error: errors[0], cards: 0.6, least: 88, heart: 0.6 }, { error: errors[1], cards: 0.36, least: 72, heart: 1, flat: true }] }, r => res(!r ? [] : Object.assign(r.levels.map(l => { const o = geometryOf(l); o.clearGroups(); return o; }), { errors })));
 })).get(g);
 const casts = new WeakMap();                 // the parts of a model -> Promise of the shape of its shadow, or null
 const castOf = (parts, solid) => casts.get(parts) || casts.set(parts, new Promise(res => {

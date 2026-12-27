@@ -36,7 +36,7 @@ export function simplify({ pos, nor, col, uv, si, sw, mat, idx }, { error = 0.00
   // an open edge (a hem, a cuff) holds its line: a plane standing on it. So does the line between two stripes of an awning
   for (const e of edges.values()) if (e.n === 1 || e.line) {
     const dx = P[e.v * 3] - P[e.u * 3], dy = P[e.v * 3 + 1] - P[e.u * 3 + 1], dz = P[e.v * 3 + 2] - P[e.u * 3 + 2], x = dy * e.z - dz * e.y, y = dz * e.x - dx * e.z, z = dx * e.y - dy * e.x, l = Math.hypot(x, y, z); if (!l) continue;
-    const d = -(x * P[e.u * 3] + y * P[e.u * 3 + 1] + z * P[e.u * 3 + 2]) / l; for (const p of [e.u, e.v]) { plane(p, x / l, y / l, z / l, d, l * l); }
+    const d = -(x * P[e.u * 3] + y * P[e.u * 3 + 1] + z * P[e.u * 3 + 2]) / l; for (const p of [e.u, e.v]) { plane(p, x / l, y / l, z / l, d, e.line ? l * l * 5 : l * l); }
   }
   const bend = (p, x, y, z) => { const o = p * 10; return Q[o] * x * x + 2 * Q[o + 1] * x * y + 2 * Q[o + 2] * x * z + 2 * Q[o + 3] * x + Q[o + 4] * y * y + 2 * Q[o + 5] * y * z + 2 * Q[o + 6] * y + Q[o + 7] * z * z + 2 * Q[o + 8] * z + Q[o + 9]; };
   // paint runs from corner to corner: take the red one beside a white spot away and the white spreads. How sharp it is round each place:
