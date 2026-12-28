@@ -14,7 +14,7 @@ const WEIGHT = ['Settles nothing alone', 'Strong sign', 'Proof'];
 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: play on without saving */ } } };
 const canvas = $('eye'), pin = $('pin'), sayBox = $('say');
-let g, T, S, eye = null, trouble = '', screen = 'title', naming = null, verdict = -2, result = null, stone = 0, sayTimer = 0, page = 0;
+let g, T, S, eye = null, trouble = '', screen = 'title', naming = null, verdict = -2, result = null, stone = 0, sayTimer = 0, page = -1;
 
 const has = t => !!((S.tools >> t) & 1);
 function save() { store.set(SAVE, Array.from({ length: g.progressCount() }, (_, i) => g.progressGet(i))); }
@@ -30,7 +30,7 @@ function open(to) {
 function begin(start) { start(); stone++; say(''); body.dataset.tab = 'side'; open('bench'); $('side').scrollTop = 0; $('book').scrollTop = 0; save(); }
 const lesson = i => begin(() => g.startLesson(i)), work = i => begin(() => g.startCase(i)), practise = c => begin(() => g.startPractice(c, 1 + Math.floor(Math.random() * 1e6)));
 // the stone on the first screen: known ones, chosen for their looks
-const SHOWN = [[1, 1, 34], [6, 4, 34], [0, 5, 34], [10, 2, 34]];
+const SHOWN = [[1, 1, 34], [6, 4, 34], [0, 5, 34], [10, 2, 34], [14, 2, 34], [20, 2, 34]];
 function home(which = Math.floor(Math.random() * SHOWN.length)) {
   const [cls, seed, mag] = SHOWN[which]; g.startPractice(cls, seed); stone++; g.light(3); g.zoom(mag / g.state().mag, 0, 0); g.turn(0.12, 0.16, 0.2); say(''); open('title');
 }
@@ -48,8 +48,8 @@ function drawTitle() {
     h('section', {}, h('h2', {}, 'Lessons'), T.lessons.map((l, i) => h('button', { type: 'button', disabled: off, 'data-k': 'l' + i, onclick: () => { lesson(i); draw(); } }, h('span', {}, `${i + 1}. ${l.title}`), (p.lessons >> i) & 1 ? h('span', { className: 'tick' }, 'Done') : null))),
     h('section', {}, h('h2', {}, 'At the bench'), T.stages.map((n, i) => { const free = i <= p.unlocked; return h('button', { type: 'button', disabled: off || !free, 'data-k': 's' + i, onclick: () => { work(i); draw(); } }, h('span', {}, n), h('small', {}, !free ? `after ${T.needed} sound reports at ${T.stages[i - 1]}` : p.cases(i) ? `${p.good(i)} of ${p.cases(i)} reports sound` : 'New')); }),
       h('p', { className: 'dim' }, `Points ${p.points}. Sound reports in a row: ${p.streak}, best ${p.best}.`)),
-    h('section', { className: 'wide' }, h('h2', {}, 'Reference collection'), h('p', { className: 'dim' }, 'Known stones to practise on, with every instrument. Not scored.'), h('h3', {}, 'Diamonds and lookalikes'), kinds(0), h('h3', {}, 'Rubies and lookalikes'), kinds(1)),
-    h('section', { className: 'wide' }, h('div', { className: 'row' }, button('Handbook', () => handbook(0)), ['Automatic picture', 'Fast', 'Good', 'Finest'].map((n, i) => button(n, () => { store.set(SAVE + '-picture', i); quality_(); }, { on: quality === i })))));
+    h('section', { className: 'wide' }, h('h2', {}, 'Reference collection'), h('p', { className: 'dim' }, 'Known stones to practise on, with every instrument. Not scored.'), T.species.flatMap((s, i) => [h('h3', {}, s.many + ' and lookalikes'), kinds(i)])),
+    h('section', { className: 'wide' }, h('div', { className: 'row' }, button('Handbook', () => handbook()), ['Automatic picture', 'Fast', 'Good', 'Finest'].map((n, i) => button(n, () => { store.set(SAVE + '-picture', i); quality_(); }, { on: quality === i })))));
 }
 function quality_() { if (eye) eye.full = [matchMedia('(max-width:900px),(pointer:coarse)').matches ? 512 : 768, 512, 768, 1100][store.get(SAVE + '-picture') || 0] || 768; }
 
@@ -63,7 +63,7 @@ function drawSide() {
   if (PICTURED.includes(S.tool)) out.push(h('p', { className: 'dim' }, matchMedia('(pointer:coarse)').matches
     ? 'One finger tilts the stone. Two fingers move, magnify and spin it. Slide the Focus wheel to look deeper. Tap a thing to name it.'
     : 'Drag to tilt, with Shift to spin. Right-drag to move across. Mouse wheel to focus, with Ctrl to magnify. Arrow keys move the lamp. Click a thing to name it.'));
-  out.push(h('div', { className: 'row foot' }, button('Handbook', () => handbook(S.species)), button('Leave', () => home())));
+  out.push(h('div', { className: 'row foot' }, button('Handbook', () => handbook()), button('Leave', () => home())));
   fill($('side'), ...out);
 }
 
@@ -87,7 +87,7 @@ function drawMiddle() {
       if (has(IMMERSION)) box.push(button('Immersion cell', () => g.immersion(S.immersion ? 0 : 1), { on: S.immersion, tip: "Key I. A liquid close to the stone's own index makes the facets fade, so growth inside shows." }));
       if (S.light === 2 || S.light === 4) box.push(range('Lamp direction', 0, 6.2832, ((S.azimuth % 6.2832) + 6.2832) % 6.2832, v => g.moveLamp(v - g.state().azimuth, 0)), range('Lamp height', 0.15, 1.35, S.elevation, v => g.moveLamp(0, v - g.state().elevation)));
     }
-    if (t === POLARISCOPE) box.push(range('Turn the stone', 0, Math.PI, S.polar, v => g.polar(v)), h('p', {}, S.species ? 'Tilt the stone, then turn it. Seen along its optic axis even a ruby stays dark.' : 'Turn the stone. What stays bright in a diamond is strain, or light off its facets.'));
+    if (t === POLARISCOPE) box.push(range('Turn the stone', 0, Math.PI, S.polar, v => g.polar(v)), h('p', {}, S.species ? `Tilt the stone, then turn it. Seen along its optic axis even ${T.species[S.species].one} stays dark.` : 'Turn the stone. What stays bright in a diamond is strain, or light off its facets.'));
     if (t === UV) box.push(button('Long wave, 365 nm', () => g.lamp(1), { on: S.lamp === 1 }), button('Short wave, 254 nm', () => g.lamp(2), { on: S.lamp === 2 }));
     if (t === AFTERGLOW) box.push(button('Lamp on', () => g.lamp(2), { on: S.lamp === 2 }), button('Lamp off, and watch', () => g.lamp(4), { on: S.lamp === 4 }), h('span', { id: 'dark' }));
     box.push(wheel('Focus', () => focus.toFixed(2) + ' millimetres', d => g.focus(d / 9)), wheel('Magnify', () => mag.toFixed(0) + ' times', d => g.zoom(1.012 ** d, 0, 0)), range('Brightness', 0.4, 3, S.brightness, v => g.brightness(v)),
@@ -127,7 +127,7 @@ function drawBook() {
       naming ? null : S.notes.length ? S.notes.map((n, i) => h('p', { className: 'note' }, h('span', { className: told ? (n.right ? 'good' : 'bad') : '' }, T.obs[n.obs].name + (told ? (n.right ? ' (right)' : ' (no)') : '')), button('Cross out', () => g.removeNote(i), { k: 'x' + i }))) : h('p', { className: 'dim' }, 'Nothing written down yet.'),
       ask ? h('h2', { className: 'ask' }, ask) : h('p', {}, `${matchMedia('(pointer:coarse)').matches ? 'Tap' : 'Click'} a thing in the stone to name it. Or write down what runs right through the stone:`),
       naming && button('Never mind', () => { naming = null; pin.hidden = true; }),
-      ask && !naming && !list.length && h('p', { className: 'dim' }, `The ${T.tools[S.tool].toLowerCase()} says nothing useful about ${S.species ? 'a ruby' : 'a diamond'}.`),
+      ask && !naming && !list.length && h('p', { className: 'dim' }, `The ${T.tools[S.tool].toLowerCase()} says nothing useful about ${T.species[S.species].one}.`),
       h('div', { className: 'names' }, list.map(o => button(T.obs[o].name, () => write(o), { on: naming ? undefined : noted(o), small: T.obs[o].look, k: 'o' + o })))),
     naming ? null : h('footer', {}, h('h2', {}, 'Your report'),
       h('div', { className: 'row' }, T.classes.map((c, i) => c.species === S.species && button(c.short, () => { verdict = i; }, { on: verdict === i, tip: c.name, k: c.key })), button('Send to a laboratory', () => { verdict = -1; }, { on: verdict === -1, tip: 'This bench cannot settle it.' })),
@@ -141,7 +141,7 @@ function drawReport() {
     h('h2', {}, S.notes.length ? 'What your notes show' : 'No notes: what the parcel paper alone shows'),
     h('div', { className: 'odds' }, r.odds.map((p, i) => [p, i]).filter(([p, i]) => p > 0.005 && T.classes[i].species === S.species).sort((a, b) => b[0] - a[0]).map(([p, i]) => { const e = h('div', { className: i === r.truth ? 'is' : '' }, h('b', {}, Math.round(p * 100) + '%'), h('span', {}, T.classes[i].name), h('i')); e.style.setProperty('--p', p * 100 + '%'); return e; })),
     h('div', { className: 'names push' }, S.mode === 1 && button('Next stone', () => work(S.stage), { cls: 'main' }), S.mode === 2 && button('Another of the same kind', () => practise(r.truth), { cls: 'main' }), next && button('Next lesson', () => lesson(S.lesson + 1), { cls: 'main' }),
-      h('div', { className: 'row' }, button('Handbook', () => handbook(S.species)), button('Back to the start', () => home()))));
+      h('div', { className: 'row' }, button('Handbook', () => handbook()), button('Back to the start', () => home()))));
 }
 function drawThere() {
   const r = result;
@@ -156,18 +156,28 @@ const ABOUT = [
   'How often a feature turns up is published for some stones and not for others. Where nobody has published a figure, the game uses an estimate in keeping with how strong the sign is said to be.',
   'Early lab-grown diamond means stones grown under high pressure from about 1970 to the 1990s: General Electric, Sumitomo, De Beers and the Russian presses.',
   'Laser-sintered ruby is a laboratory ceramic described in research papers: ruby powder fused by a laser in layers. We found no report of it being sold as a gem. The name is sometimes used loosely for flame-fusion ruby, for lead-glass filled ruby, or for old reconstructed ruby.',
-  'CVD diamonds cannot be proved at an ordinary bench. Sending such a stone to a laboratory is the right answer, not a way out.',
+  "CVD diamonds cannot be proved at an ordinary bench. Sending such a stone to a laboratory is the right answer, not a way out.",
+  "Most emeralds have a filler in their cracks. A microscope can show that a crack is filled. It cannot name the filler: oil or resin takes infrared or Raman analysis. Finding no filler is not proof either, because oil hides well.",
+  "For a sapphire, 'no indications of heating' is as far as most reports go. Gentle heating can leave no trace. The one proof on this bench is an unbroken cavity of liquid carbon dioxide, because it would have burst.",
+  "Beryllium goes right through a sapphire and shows no edge in most stones. Only a laboratory can measure it, so in the game a yellow sapphire with signs of great heat goes to one.",
+  "No pictures of emerald in a deep-UV imager turned up in our sources, so that instrument is left out for emeralds instead of guessed at.",
   'The stones are computed, not photographed. The game is for learning and for fun. It does not replace a laboratory report on a real stone.'];
-function handbook(p) { page = p; drawHandbook(); if (!$('handbook').open) $('handbook').showModal(); }
+// It opens where it was left: the same page, and each page at the place it was scrolled to. The first time, at the kind of stone on the bench.
+const places = [];
+function handbook(p) {
+  const box = $('handbook'), first = page < 0; if (box.open) places[page] = $('page').scrollTop;
+  const to = p ?? (first ? (screen === 'title' ? 0 : S.species) : page); if (to !== page) { page = to; drawHandbook(); }
+  if (!box.open) box.showModal(); $('page').scrollTop = places[page] || 0;
+}
+$('page').onscroll = () => { if ($('handbook').open) places[page] = $('page').scrollTop; };
 const outside = (href, text, title = '') => h('a', { href, target: '_blank', rel: 'noopener noreferrer', title }, text);
 function drawHandbook() {
-  const src = s => s.split(/\b([RS]\d+b?)\b/).map(k => SOURCES[k]?.[1] ? outside(SOURCES[k][1], k, SOURCES[k][0]) : k);
-  const entry = o => h('div', { className: 'entry' }, h('div', {}, h('h3', {}, o.name), h('span', { className: 'w' + o.weight }, WEIGHT[o.weight])), h('p', {}, o.look), h('div', {}, h('p', {}, o.meaning), /[RS]\d/.test(o.source) && h('small', {}, 'Source: ', src(o.source))));
-  fill($('pages'), ['Diamonds and lookalikes', 'Rubies and lookalikes', 'Instruments', 'About the evidence'].map((n, i) => h('button', { type: 'button', 'aria-pressed': String(page === i), onclick: () => handbook(i) }, n)), h('button', { type: 'button', className: 'close', onclick: () => $('handbook').close() }, 'Close'));
-  fill($('page'), ...(page < 2 ? [0, 1].flatMap(k => T.obs.filter(o => o.kind === k && o.tool === MICROSCOPE && (o.species >> page) & 1).map(entry))
-    : page === 2 ? T.tools.flatMap((n, t) => { const l = t > 1 ? T.obs.filter(o => o.tool === t) : []; return l.length ? [h('h2', {}, n), ...l.map(entry)] : []; })
-      : [...ABOUT.map(l => h('p', {}, l)), h('h2', {}, 'Sources'), h('p', { className: 'dim' }, 'S: diamonds. R: rubies.'), h('dl', {}, Object.entries(SOURCES).flatMap(([k, [t, u]]) => [h('dt', {}, k), h('dd', {}, u ? outside(u, t) : t)]))]));
-  $('page').scrollTop = 0;
+  const src = s => s.split(/\b([RSEB]\d+b?)\b/).map(k => SOURCES[k]?.[1] ? outside(SOURCES[k][1], k, SOURCES[k][0]) : k), kinds = T.species.length;
+  const entry = o => h('div', { className: 'entry' }, h('div', {}, h('h3', {}, o.name), h('span', { className: 'w' + o.weight }, WEIGHT[o.weight])), h('p', {}, o.look), h('div', {}, h('p', {}, o.meaning), /[RSEB]\d/.test(o.source) && h('small', {}, 'Source: ', src(o.source))));
+  fill($('pages'), [...T.species.map(s => s.many), 'Instruments', 'About the evidence'].map((n, i) => h('button', { type: 'button', 'aria-pressed': String(page === i), onclick: () => handbook(i) }, n)), h('button', { type: 'button', className: 'close', onclick: () => $('handbook').close() }, 'Close'));
+  fill($('page'), ...(page < kinds ? [0, 1].flatMap(k => T.obs.filter(o => o.kind === k && o.tool === MICROSCOPE && (o.species >> page) & 1).map(entry))
+    : page === kinds ? T.tools.flatMap((n, t) => { const l = t > 1 ? T.obs.filter(o => o.tool === t) : []; return l.length ? [h('h2', {}, n), ...l.map(entry)] : []; })
+      : [...ABOUT.map(l => h('p', {}, l)), h('h2', {}, 'Sources'), T.species.map((s, i) => { const l = Object.entries(SOURCES).filter(([k]) => k[0] === s.tag); return [h('h3', {}, `${s.many} (${s.tag})`), h('dl', {}, l.flatMap(([k, [t, u]]) => [h('dt', {}, k), h('dd', {}, u ? outside(u, t) : t)]))]; })]));
 }
 
 // ---------------------------------------------------------------- drawing
@@ -242,7 +252,8 @@ canvas.addEventListener('webglcontextrestored', () => { if (eye) { eye.reset(); 
 try {
   g = await loadRules(); T = g.statics();
   const kept = store.get(SAVE);
-  if (Array.isArray(kept) && kept.length === g.progressCount() && kept.every(Number.isInteger)) kept.forEach((v, i) => g.progressSet(i, v));
+  // a save from before a new kind of stone was added is shorter: new kinds count at the end
+  if (Array.isArray(kept) && kept.length >= 42 && kept.length <= g.progressCount() && kept.every(Number.isInteger)) kept.forEach((v, i) => g.progressSet(i, v));
   else g.progressSet(5, 1 + Math.floor(Math.random() * 1e6));      // where this player's row of stones starts
   home(); S = g.state();
   try { eye = new Eyepiece(canvas); quality_(); eye.build().catch(broken); } catch (e) { broken(e); }

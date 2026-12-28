@@ -21,7 +21,14 @@ float GemFbm(vec3 p, float seed)
 float GemPattern(vec3 p, int type)
 {
 	vec4 pat = GemLoad(H_PAT), dir = GemLoad(H_PATDIR), rot = GemLoad(H_PATROT); float ratio = GemLoad(H_PATCOL).w;
-	vec3 q = type == 1 || type == 7 || type == 2 || type == 8 ? GemRotZ(p - dir.xyz, rot.x) : (type == 6 ? GemRotZ(p, rot.x) : p * pat.y);
+	if (type == 11)
+	{
+		float a = 0.0, e1 = 0.0, e2 = 0.0; int count = int(GemLoad(H_COUNT).x + 0.5);
+		for (int i = 0; i < count; i++) { vec4 pl = GemLoad(H_PLANES + i); float dist = max(0.0, pl.w - dot(pl.xyz, p)) / dir.w; float edge = exp(-9.0 * dist * dist); a += exp(-dist * dist) * (0.35 + 0.65 * GemHash3(i, 3, 7, pat.w)); e1 += edge; e2 += edge * edge; }
+		vec4 g = GemLoad(H_GIRDLE); if (g.x > 0.0) { float rim = max(0.0, 1.0 - length(vec2(p.x / g.x, p.y / g.y))) * g.y / dir.w; float edge = exp(-9.0 * rim * rim); a += 0.45 * exp(-rim * rim); e1 += edge; e2 += edge * edge; }
+		return (0.10 * a + 2.5 * max(0.0, e1 * e1 - e2)) * pat.y;
+	}
+	vec3 q = type == 1 || type == 7 || type == 2 || type == 8 ? GemRotZ(p - dir.xyz, rot.x) : (type == 6 ? p : p * pat.y);
 	// first what noise is wanted: two sums, each one octave or three
 	vec3 P0 = vec3(0.0), P1 = vec3(0.0); float S0 = pat.w, S1 = pat.w; int n0 = 0, n1 = 0; float a = 0.0, b = 0.0, c = 0.0, k = 0.0, h = 0.0; vec3 three = vec3(0.0);
 	if (type == 1 || type == 7) { a = (abs(q.x) + abs(q.y) + abs(q.z)) * 0.57735; c = max(abs(q.x), max(abs(q.y), abs(q.z))); k = a - c * ratio; if (type == 1) { P0 = q * 1.3; n0 = 1; } }
@@ -29,7 +36,7 @@ float GemPattern(vec3 p, int type)
 	else if (type == 3) { h = length(p - dir.xyz * dir.w); P0 = vec3(h * 3.0, 0.0, 0.0); n0 = 1; }
 	else if (type == 4) { h = dot(p, dir.xyz); P0 = vec3(h * pat.y, 0.3, 0.7); n0 = 1; }
 	else if (type == 5) { P0 = q; n0 = 3; }
-	else if (type == 6) { P0 = q * 0.8; n0 = 1; P1 = q; S1 = pat.w + 2.0; n1 = 1; }
+	else if (type == 6) { h = dot(p, dir.xyz) - dir.w; P0 = q * 0.8; n0 = 1; S1 = pat.w + 2.0; n1 = 1; }
 	else if (type == 9) { P0 = q; n0 = 3; P1 = p * 0.8; n1 = 3; }
 	else if (type == 10) { P0 = q; n0 = 3; P1 = p * pat.y * 1.9; S1 = pat.w + 3.0; n1 = 3; }
 	else if (type == 8) { P0 = q * 0.9; n0 = 3; S1 = pat.w + 5.0; n1 = 1; h = abs(q.x) + abs(q.y) + 0.35 * abs(q.z); }
@@ -42,6 +49,7 @@ float GemPattern(vec3 p, int type)
 		vec3 w = n == 1 ? vec3(1.0, 0.0, 1.0) : GemOctave(o), P = second ? P1 : P0; float S = second ? S1 : S0;
 		if (type == 9 && !second) { w = vec3(1.0, 0.0, 1.0); S = 3.0 + 2.0 * float(o); }
 		if (type == 8 && second) P = vec3((h + 0.10 * A) * pat.y, 0.0, 0.0);
+		if (type == 6 && second) { c = h + 0.9 * abs(fract((p.y * dir.x - p.x * dir.y) * pat.y * 0.22 + 0.6 * A) - 0.5); P = vec3(c * 1.3, 0.0, 0.0); }
 		float v = w.z * GemNoise(P * w.x, S + w.y);
 		if (second) B += v; else { A += v; if (o == 0) three.x = v; else if (o == 1) three.y = v; else three.z = v; }
 	}
@@ -54,7 +62,7 @@ float GemPattern(vec3 p, int type)
 	if (type == 3) { float w = h * pat.y; return (0.5 + 0.5 * sin(w + 1.5 * A)) * 0.65 + (0.5 + 0.5 * sin(w * 2.37 + 1.0)) * 0.35; }
 	if (type == 4) { float cell = floor(h * 1.1 + 0.35); return GemSat(A * 0.6 + (1.0 - GemSmooth(0.0, 0.035, abs(h * 1.1 + 0.35 - cell - 0.5))) * 0.9); }
 	if (type == 5) return 0.5 + 0.5 * sin((A * 6.0 + q.x) * 3.0);
-	if (type == 6) { float z = q.z + 0.18 * abs(fract(q.x * pat.y * 0.21 + 0.35 * A) - 0.5) * 4.0; return 0.5 + 0.5 * sin(z * pat.y * 3.0 + 2.0 * B); }
+	if (type == 6) { float band = 0.5 + 0.5 * sin(c * pat.y * 3.0 + 1.5 * B); return ratio <= 0.0 ? band : GemSmooth(ratio - 0.03, ratio + 0.03, abs(h)) * (0.65 + 0.35 * band); }
 	if (type == 9) { vec3 g = floor(q + three * 1.4); return 0.65 * GemHash3(int(g.x), int(g.y), int(g.z), pat.w) + 0.35 * B; }
 	if (type == 10) return 1.0 - GemSmooth(0.015, 0.06, min(abs(A - 0.5), abs(B - 0.5)));
 	return B;
@@ -63,6 +71,11 @@ float GemPlateCover(int pat, float u, float v, float r, float seed)
 {
 	if (pat == P_SOLID || pat == P_HEXPLATE) return 1.0;
 	if (pat == P_TWIN) return 0.16;
+	if (pat == P_CAVITY)
+	{
+		float an = atan(v, u), edge = 0.60 + 0.34 * abs(fract(an * 1.7507 + 0.6 * GemNoise(vec3(an * 2.0, 0.0, 0.0), seed)) * 2.0 - 1.0);
+		return (1.0 - GemSmooth(edge - 0.02, edge, r)) * (0.10 + 0.80 * GemSmooth(edge - 0.16, edge - 0.06, r));
+	}
 	vec3 q = vec3(u, v, seed);
 	if (pat == P_DENDRITE)
 	{

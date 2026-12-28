@@ -28,8 +28,8 @@ async function run(name, opts, touch) {
   await wide('the first screen'); await shot('title');
   const lessons = await page.evaluate(() => __gi.T.lessons);
   if (does('lessons')) for (let i = 0; i < lessons.length; i++) {
-    if (touch && ![1, 5].includes(i)) continue;
-    await press('#lists', new RegExp(`^${i + 1}\\. `)); if (i === 1 || i === 4) await shot('lesson' + i);
+    if (touch && ![1, 5, 11].includes(i)) continue;
+    await press('#lists', new RegExp(`^${i + 1}\\. `)); if ([1, 4, 7, 8, 9, 10, 11, 12].includes(i)) await shot('lesson' + i);
     let wrote = 0; for (const o of lessons[i].must) if (await note(o)) wrote++; else console.log('  could not note', await page.evaluate(o => __gi.T.obs[o].key, o));
     check(wrote === lessons[i].must.length, `${name}: lesson ${i + 1}, everything it asks for can be found and named`, [wrote, lessons[i].must.length]);
     const call = await page.evaluate(() => { const f = __gi.g.facts(); return f.settled ? __gi.T.classes[f.truth].short : 'Send to a laboratory'; });
@@ -51,10 +51,10 @@ async function run(name, opts, touch) {
   check(await page.evaluate(() => document.getElementById('lists').innerText) === kept, `${name}: progress is still there after a reload`);
   }
   if (does('bench')) {
-  // every instrument, on a diamond and on a ruby
-  for (const cls of ['Modern HPHT', 'Heated']) {
-    await press('#lists', cls); const n = await page.locator('#side .tools button').count(); check(n === 12, `${name}: ${cls} has every instrument`, n);
-    for (let i = 0; i < n; i++) { await tab('side'); const b = page.locator('#side .tools button').nth(i), what = await b.innerText(); await b.click(); await tab('book'); const l = await page.locator('#book .names button').count(); if (!l) check(await page.locator('#book').getByText('says nothing useful').count() === 1, `${name}: ${what} with nothing to write down says so`); if (cls === 'Heated' && (what === 'Spectroscope' || what === 'Dichroscope' || what === 'Refractometer' || what === 'UV lamps')) await shot(what.split(' ')[0]); }
+  // every instrument that tells something, on one stone of each kind; an emerald has no deep-UV imager, and the analysis is for emerald and sapphire
+  for (const [cls, key, many] of [['Modern HPHT', 'dia_hpht', 12], ['Heated', 'ruby_heated', 12], ['Emerald', 'em_filled', 12], ['Sapphire', 'sap_heated', 13]]) {
+    await page.locator(`#lists [data-k=${key}]`).click(); const n = await page.locator('#side .tools button').count(); check(n === many, `${name}: ${cls} has every instrument`, n);
+    for (let i = 0; i < n; i++) { await tab('side'); const b = page.locator('#side .tools button').nth(i), what = await b.innerText(); await b.click(); await tab('book'); const l = await page.locator('#book .names button').count(); if (!l) check(await page.locator('#book').getByText('says nothing useful').count() === 1, `${name}: ${what} with nothing to write down says so`); if (['Heated', 'Emerald', 'Sapphire'].includes(cls) && ['Spectroscope', 'Dichroscope', 'Refractometer', 'UV lamps', 'Laboratory analysis'].includes(what)) await shot((cls === 'Heated' ? '' : cls) + what.split(' ')[0]); }
     await tab('side'); await press('#side', 'Leave');
   }
   // moving the stone
@@ -67,10 +67,20 @@ async function run(name, opts, touch) {
     const m1 = await page.evaluate(() => __gi.state.mag); check(m1 > m0 * 1.8, `${name}: spreading two fingers magnifies`, [m0, m1]); check(await page.evaluate(() => visualViewport.scale === 1 && scrollY === 0), `${name}: the page itself stays put`);
     const was = await view(); await send('touchStart', [mid]); for (let k = 1; k < 6; k++) await send('touchMove', [[mid[0] + k * 9, mid[1] + k * 4]]); await send('touchEnd', []); check(await view() !== was, `${name}: one finger tilts`); await page.waitForTimeout(700);      // Chrome drops a tap that follows a swipe at once
   }
-  await wide('the bench'); await tab('side'); await press('#side', 'Handbook'); for (let i = 0; i < 4; i++) { await page.locator('#pages button').nth(i).click(); if (i === 0 || i === 3) await shot('handbook' + i); const n = await page.locator('#page').evaluate(e => [e.children.length, e.scrollWidth - e.clientWidth]); check(n[0] > 6 && n[1] <= 0, `${name}: handbook page ${i + 1}`, n); } await page.keyboard.press('Escape');
+  await wide('the bench'); await tab('side'); await press('#side', 'Handbook'); const tabs = await page.evaluate(() => __gi.T.species.length + 2); for (let i = 0; i < tabs; i++) { await page.locator('#pages button').nth(i).click(); await shot('handbook' + i); const n = await page.locator('#page').evaluate(e => [e.children.length, e.scrollWidth - e.clientWidth]); check(n[0] > 6 && n[1] <= 0, `${name}: handbook page ${i + 1}`, n); }
+  // the handbook opens where it was left: the same page, at the same place, whichever way it was closed and wherever it is opened from
+  const spot = () => page.evaluate(() => [[...document.querySelectorAll('#pages [aria-pressed]')].findIndex(b => b.getAttribute('aria-pressed') === 'true'), Math.round(document.getElementById('page').scrollTop), document.getElementById('handbook').open]);
+  const roll = async y => { await page.locator('#page').evaluate((e, y) => { e.scrollTop = y; }, y); await page.waitForTimeout(80); return spot(); }, shut = () => page.waitForFunction(() => !document.getElementById('handbook').open);
+  await page.locator('#pages button').nth(2).click(); const left = await roll(640); check(left[1] > 500, `${name}: a handbook page can be scrolled`, left);
+  await press('#pages', 'Close'); await shut(); await press('#side', 'Handbook'); check(String(await spot()) === String(left), `${name}: the handbook opens again at the page and place it was left`, [left, await spot()]); await shot('handbook-again');
+  await page.locator('#pages button').nth(tabs - 1).click(); const other = await roll(410); await page.locator('#pages button').nth(2).click(); check(String(await spot()) === String(left), `${name}: each handbook page keeps its own place`, [left, await spot()]);
+  await page.locator('#pages button').nth(tabs - 1).click(); await page.keyboard.press('Escape'); await shut(); await press('#side', 'Leave'); await press('#lists', 'Handbook'); check(String(await spot()) === String(other), `${name}: also from another screen`, [other, await spot()]); await page.keyboard.press('Escape'); await shut(); await press('#lists', 'Early lab-grown');
   // losing the graphics card for a moment
   await page.evaluate(async () => { const x = __gi.eye.gl.getExtension('WEBGL_lose_context'); x.loseContext(); await new Promise(r => setTimeout(r, 300)); x.restoreContext(); }); await page.waitForTimeout(300);
   const back = await page.waitForFunction(() => __gi.eye?.ready && __gi.eye.samples > 20, null, { timeout: 30000 }).then(() => true, () => false); check(back, `${name}: the picture comes back after the graphics card was lost`);
+  // progress saved before emeralds and sapphires came (42 numbers) still counts
+  await page.evaluate(() => localStorage.setItem('gemstone-inspection', JSON.stringify([7, 2, 1, 4, 321, 77, 3, 3, 4, 3, 0, 0, 0, 0, ...Array(28).fill(1)]))); await page.reload(); await page.waitForFunction(() => window.__gi?.eye?.ready, null, { timeout: 60000 });
+  check(await page.evaluate(() => [4, 1, 6, 41, 42].map(i => __gi.g.progressGet(i)).join() === '321,2,3,1,0' && document.getElementById('lists').innerText.includes('Points 321')), `${name}: an older save is taken over`);
   }
   check(!errors.length, `${name}: no errors in the console`, errors.slice(0, 5)); console.log(`${name}: ${((Date.now() - T0) / 1000).toFixed(0)} s`);
 }

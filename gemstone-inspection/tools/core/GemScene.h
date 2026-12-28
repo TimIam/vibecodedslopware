@@ -7,8 +7,8 @@ namespace Gem
 {
 enum class Shape { Ellipsoid = 0, Box, Octahedron, HexPrism, Plate, Needle, Cloud };
 enum class Mat { Dielectric = 0, Metal, Dark, Scatter, Film };
-enum class PlatePat { Solid = 0, Feather, Fingerprint, Filled, Silk, Twin, Veil, HexPlate, Dendrite, SilkDots, Wisp, Dots, Pores, Disc };
-enum class Growth { None = 0, HphtSectors = 1, AngularZoning = 2, CurvedStriae = 3, CvdLayers = 4, Swirl = 5, Chevron = 6, HphtSectorsPlain = 7, OctahedralPatchy = 8, Grains = 9, Web = 10 };
+enum class PlatePat { Solid = 0, Feather, Fingerprint, Filled, Silk, Twin, Veil, HexPlate, Dendrite, SilkDots, Wisp, Dots, Pores, Disc, Cavity };
+enum class Growth { None = 0, HphtSectors = 1, AngularZoning = 2, CurvedStriae = 3, CvdLayers = 4, Swirl = 5, Chevron = 6, HphtSectorsPlain = 7, OctahedralPatchy = 8, Grains = 9, Web = 10, Skin = 11 };
 enum class Strain { None = 0, Tatami = 1, Mosaic = 2, CvdColumns = 3, Snake = 4, Grains = 5 };
 enum class Light { Darkfield = 0, Brightfield, Fiber, Diffuse, Overhead, Off };
 
@@ -56,6 +56,7 @@ struct Optics
 	Growth glowGrowth = Growth::None;
 	float phosSeconds = 0;                   // time for the short-wave afterglow to fall to 1/e
 	Vec3 phos;
+	float bath = 1.74f;                      // index of the liquid in the immersion cell, chosen to suit the stone
 	float fillerGlow = 0;                    // chalky glow of a filler under long wave
 };
 
@@ -100,7 +101,7 @@ inline std::vector<Vec4> Pack(const CutShape& cut, const Optics& o, const std::v
 	d[3] = Vec4(v.row2, 0);
 	bool uv = v.lamp != Lamp::None;
 	d[4] = Vec4(uv ? (float)Light::Off : (float)v.light, v.azimuth, v.elevation, v.intensity);
-	d[5] = Vec4(v.iris, v.immersion ? 1.74f : 1.0003f, v.crossed ? 1.0f : 0.0f, v.polar);
+	d[5] = Vec4(v.iris, v.immersion ? o.bath : 1.0003f, v.crossed ? 1.0f : 0.0f, v.polar);
 	d[6] = Vec4(o.index, o.biref);
 	d[7] = Vec4(o.absO, (float)v.ray); d[8] = Vec4(o.absE, o.haze);
 	d[9] = Vec4(Normalize(o.cAxis), o.girdleRough);
@@ -116,7 +117,7 @@ inline std::vector<Vec4> Pack(const CutShape& cut, const Optics& o, const std::v
 	d[14] = Vec4(a, deep);
 	d[15] = Vec4(b, uv ? (float)o.glowGrowth : 0);
 	d[16] = Vec4((float)o.strain, o.strainStrength, o.strainFreq, o.growthSeed);
-	d[17] = Vec4(cut.rx, cut.ry, 0, 0);
+	d[17] = Vec4(cut.stepped ? 0 : cut.rx, cut.ry, 0, 0);
 	d[18] = Vec4((float)np, (float)ni, (float)v.bounces, v.surface ? 1.0f : 0.0f);
 	d[19] = uv ? Vec4(0.002f, 0.001f, 0.004f, 0.6f) : (v.crossed ? Vec4(0, 0, 0, 0) : Vec4(v.ambient, 0.6f));
 	for (int i = 0; i < np; i++) d[HeaderTexels + i] = Vec4(cut.planes[i].n, cut.planes[i].d);

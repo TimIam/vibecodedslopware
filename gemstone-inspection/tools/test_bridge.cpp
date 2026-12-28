@@ -4,5 +4,5 @@ int main()
 {
 	for (int k = 0; k < ClassCount; k++) for (int s = 1; s <= 6; s++) { startPractice(k, s); const float* d = scene(); printf("p %d %d %s", k, s, facts()); for (int i = 0; i < SceneTexels * 4; i++) if (d[i] != 0) printf(" %d:%.4g", i, d[i]); printf("\n"); }
 	for (int st = 0; st < 4; st++) for (int s = 1; s <= 12; s++) { startCaseSeed(st, s); printf("c %d %d %s\n", st, s, state()); }
-	for (int l = 0; l < 7; l++) { startLesson(l); printf("l %d %s\n", l, facts()); }
+	for (int l = 0; l < (int)Lessons().size(); l++) { startLesson(l); printf("l %d %s\n", l, facts()); }
 }

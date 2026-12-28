@@ -18,17 +18,17 @@ int main(int argc, char** argv)
 		CHECK((int)f.id == i, "row %d (%s) out of order", i, f.key);
 		CHECK(keys.insert(f.key).second, "duplicate key %s", f.key);
 		CHECK(strlen(f.source) > 0 && strlen(f.look) > 0 && strlen(f.meaning) > 0, "%s has no source or text", f.key);
-		if (f.weight == Weight::Diagnostic) CHECK(f.source[0] == 'S' || f.source[0] == 'R', "%s decides a verdict without a source", f.key);
+		if (f.weight == Weight::Diagnostic) CHECK(strchr("SREB", f.source[0]) != nullptr, "%s decides a verdict without a source", f.key);
 		if (f.kind != Kind::Reading) CHECK(f.lights != 0, "%s can never be named", f.key);
 	}
-	const int groups[][2] = { { (int)Obs::StrainMosaic, (int)Obs::PolarGrains }, { (int)Obs::LwInert, (int)Obs::LwCrackNet }, { (int)Obs::SwInert, (int)Obs::SwChalky }, { (int)Obs::DeepOctahedral, (int)Obs::DeepGrains } };
+	struct Group { const char* name; bool (*in)(Obs); }; const Group groups[] = { { "polariscope", IsStrain }, { "long wave", IsLongWave }, { "short wave", IsShortWave }, { "deep UV", IsDeep } };
 	for (const Profile& v : Profiles())
 	{
 		for (auto& g : groups)
 		{
-			float sum = 0; for (auto& q : v.p) if ((int)q.first >= g[0] && (int)q.first <= g[1]) sum += q.second;
-			bool corundum = v.cls >= Class::RubyNatural && v.cls <= Class::RubyFlux && g[0] == (int)Obs::StrainMosaic;
-			CHECK(corundum || std::fabs(sum - 1) < 0.02f, "%s: readings %s.. sum to %.2f", v.key, Info((Obs)g[0]).key, sum);
+			float sum = 0; for (auto& q : v.p) if (g.in(q.first)) sum += q.second;
+			const bool pol = g.in == IsStrain, implied = pol && ((v.cls >= Class::RubyNatural && v.cls <= Class::RubyFlux) || IsBeryl(v.cls) || IsSapphire(v.cls)), silent = g.in == IsDeep && Info(v.cls).species == Species::Emerald;
+			CHECK(implied || (silent && sum == 0) || std::fabs(sum - 1) < 0.02f, "%s: readings %s.. sum to %.2f", v.key, g.name, sum);
 		}
 		for (auto& q : v.p) CHECK(q.second > 0 && q.second <= 1, "%s probability", v.key);
 	}
@@ -42,7 +42,17 @@ int main(int argc, char** argv)
 	settles(D, { Obs::ColourDF, Obs::OverHalf, Obs::MetalFlux, Obs::StrainNone, Obs::SwYellowGreen, Obs::GlowLong }, Class::DiaHPHT);
 	settles(R, { Obs::CurvedStriae }, Class::RubyFlameFusion); settles(R, { Obs::FlatBubble }, Class::RubyGlassFilled); settles(R, { Obs::PoreLayer }, Class::RubyLaser); settles(R, { Obs::FluxDrops }, Class::RubyFlux); settles(R, { Obs::RiSpinel }, Class::Spinel);
 	settles(R, { Obs::SilkBroken, Obs::Snowball }, Class::RubyHeated); settles(R, { Obs::SilkLong, Obs::NaturalCrystal, Obs::NoFiller }, Class::RubyNatural);
+	const Species E = Species::Emerald, B = Species::Sapphire;
+	settles(E, { Obs::ThreePhase, Obs::PyriteCube, Obs::NoFiller }, Class::EmNatural); settles(E, { Obs::MicaFlakes, Obs::AmphiboleNeedles, Obs::NoFiller }, Class::EmNatural); settles(E, { Obs::FlatBubble }, Class::EmFilled); settles(E, { Obs::OilResidue, Obs::LwCrackNet }, Class::EmFilled);
+	settles(E, { Obs::ChevronGrowth }, Class::EmHydrothermal); settles(E, { Obs::SeedPlate }, Class::EmHydrothermal); settles(E, { Obs::MetalCrumbs }, Class::EmHydrothermal); settles(E, { Obs::FluxDrops }, Class::EmFlux); settles(E, { Obs::FluxVeil, Obs::RiBerylLow, Obs::SgBerylLow }, Class::EmFlux);
+	settles(E, { Obs::ColourSheet }, Class::EmAssembled); settles(E, { Obs::GrowthTubes, Obs::JoinBubbles }, Class::EmAssembled); settles(E, { Obs::RoundBubble, Obs::RiGlass }, Class::GreenGlass);
+	settles(B, { Obs::CarbonicCavity, Obs::NoFiller }, Class::SapNatural); settles(B, { Obs::ColourBlue, Obs::InkSpots, Obs::SilkBroken, Obs::Snowball, Obs::SwChalky }, Class::SapHeated); settles(B, { Obs::ColourSkin }, Class::SapDiffused); settles(B, { Obs::BlueCracks }, Class::SapGlassFilled);
+	settles(B, { Obs::CurvedStriae }, Class::SapFlameFusion); settles(B, { Obs::SwCurved }, Class::SapFlameFusion); settles(B, { Obs::FluxDrops }, Class::SapFlux); settles(B, { Obs::Platinum }, Class::SapFlux); settles(B, { Obs::ChevronGrowth }, Class::SapHydrothermal); settles(B, { Obs::MetalCrumbs }, Class::SapHydrothermal);
+	settles(B, { Obs::RiSynSpinel }, Class::BlueSpinel); settles(B, { Obs::RiGlass, Obs::SgGlass }, Class::BlueGlass); settles(B, { Obs::LabDiffused }, Class::SapDiffused);
 	// ---- and these must stay open
+	open(E, {}); open(B, {}); open(E, { Obs::NailHead }); open(E, { Obs::NailHead, Obs::RiBeryl, Obs::SgBeryl, Obs::NoFiller }); open(E, { Obs::RiBeryl, Obs::SgBeryl, Obs::DichroGreen, Obs::LineEmerald, Obs::PolarBlinks, Obs::LwInert, Obs::SwInert, Obs::NoFiller }); open(E, { Obs::GrowthTubes, Obs::HealedFracture, Obs::NoFiller }); open(E, { Obs::NaturalCrystal, Obs::NoFiller });
+	open(B, { Obs::RiCorundum, Obs::SgCorundum, Obs::DichroBlue, Obs::PolarBlinks, Obs::NoFiller }); open(B, { Obs::ColourBlue, Obs::LineIron, Obs::AngularZoning, Obs::NoFiller }); open(B, { Obs::HealedFracture, Obs::Pinpoints }); open(B, { Obs::ColourBlue, Obs::SwChalky }); open(B, { Obs::ColourBlue, Obs::LineNone, Obs::LwInert });
+	open(B, { Obs::ColourGold, Obs::Snowball, Obs::DiscoidFracture, Obs::InkSpots, Obs::NoFiller }); open(B, { Obs::ColourGold, Obs::LineNone, Obs::RiCorundum }); open(B, { Obs::ColourGold, Obs::SilkBroken, Obs::Snowball, Obs::DiscoidFracture, Obs::SwChalky }); open(B, { Obs::LabNatural });
 	open(D, {}); open(R, {}); open(D, { Obs::ThermalDiamond }); open(D, { Obs::ThermalDiamond, Obs::RiOver, Obs::MagnetNone, Obs::LwInert, Obs::SwInert, Obs::GlowNone, Obs::LineNone, Obs::ColourDF, Obs::OverHalf });
 	open(D, { Obs::Feather, Obs::Pinpoints }); open(D, { Obs::MetalFlux, Obs::MagnetPull, Obs::StrainTatami }); open(D, { Obs::StrainTatami, Obs::LineNone });
 	open(D, { Obs::BlackSpecks, Obs::GrowthPlane, Obs::StrainColumns, Obs::LineNone }); open(D, { Obs::StrainNone, Obs::SwYellowGreen, Obs::GlowLong, Obs::ColourDF, Obs::OverHalf });
@@ -67,7 +77,7 @@ int main(int argc, char** argv)
 			}
 			for (auto& f : s.features) CHECK(f.sight.found == s.Has(f.obs), "%s %d fact without a sight", key, k);
 			// "show me" must land on the feature, in focus, in a light and at a power that let you name it
-			for (size_t f = 0; f < s.features.size(); f++) if (s.features[f].sight.found)
+			for (size_t f = 0; f < s.features.size(); f++) if (s.features[f].sight.found && Info(s.features[f].obs).kind == Kind::Pick)
 			{
 				const Sight& g = s.features[f].sight; View v = ViewFrom(g); Pick a = PickRay(Pack(s.cut, s.optics, s.inclusions, v), 0, 0);
 				CHECK(a.inclusion >= 0 && s.inclusions[a.inclusion].feature == (int)f, "%s %d: %s is not where the sight says", key, k, Info(s.features[f].obs).key);
@@ -77,7 +87,7 @@ int main(int argc, char** argv)
 			auto& row = table[Info(s.truth).key]; if (row.empty()) row.resize(10);
 			for (int st = 0; st < 4; st++)
 			{
-				Opinion a = BestAnswer(s, ToolsAt((Stage)st));
+				Opinion a = BestAnswer(s, ToolsFor((Stage)st, Info(s.truth).species));
 				if (a.settled) { row[st]++; if (!(a.best == s.truth || a.eraOpen)) row[5 + st]++; }
 			}
 			row[4]++;
@@ -92,6 +102,12 @@ int main(int argc, char** argv)
 	}
 	CHECK(table["dia_cvd"][2] == 0, "CVD must never be settled without a laboratory instrument");
 	CHECK(table["dia_cvd"][3] > 0.95 * table["dia_cvd"][4], "deep UV should settle CVD");
+
+	for (int p = 0; p < np; p++) if (!strcmp(Profiles()[p].key, "sap_beryllium"))
+	{
+		int plain = 0, shown = 0; for (int k = 0; k < per; k++) { Stone s = Generate(p, 1000 + k); if (s.Has(Obs::ColourSkin)) { shown++; continue; } if (s.Has(Obs::ColourGold) && BestAnswer(s, ToolsFor(Stage::TradeDesk, Species::Sapphire)).settled) plain++; }
+		CHECK(plain == 0, "yellow stones with beryllium must not be settled at the trade desk without its colour layer, %d were", plain); CHECK(shown <= per / 4, "too many beryllium stones show the layer: %d", shown);
+	}
 
 	// ---- cases and marking
 	int refer[4] = { 0 }, cases = 60 + per;

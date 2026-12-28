@@ -3,7 +3,7 @@
 
 namespace Gem
 {
-enum class Cut { RoundBrilliant, OvalMixed, CushionMixed };
+enum class Cut { RoundBrilliant, OvalMixed, CushionMixed, EmeraldStep };
 
 struct CutSpec
 {
@@ -24,10 +24,11 @@ struct CutShape
 	float rx = 0, ry = 0;       // girdle ellipse
 	float top = 0, bottom = 0;  // z of table and culet
 	float halfGirdle = 0;
+	bool stepped = false;       // straight girdle made of facets: rx and ry are half its length and width
 	bool Inside(const Vec3& p, float margin) const
 	{
 		for (const Plane& k : planes) if (Dot(k.n, p) > k.d - margin) return false;
-		if (rx > 0)
+		if (rx > 0 && !stepped)
 		{
 			float ax = p.x / std::max(0.01f, rx - margin), ay = p.y / std::max(0.01f, ry - margin);
 			if (ax * ax + ay * ay > 1) return false;
@@ -43,9 +44,34 @@ inline Plane PlaneThrough(const Vec3& a, const Vec3& b, const Vec3& c)
 	return Plane{ n, Dot(n, a) };
 }
 
+// Emerald cut: eight straight sides, three steps up to the table and three down to a keel.
+inline CutShape BuildStepCut(const CutSpec& c)
+{
+	CutShape s; const float A = c.aspect, corner = 0.30f * A, g = c.girdle, R = c.radius; std::vector<Plane> pl;
+	// a ring of eight sloping facets through the outline drawn in by `in` at height z
+	auto ring = [&](float degrees, float in, float z, float up)
+	{
+		const float sp = std::sin(Deg(degrees)), cp = std::cos(Deg(degrees));
+		for (int i = 0; i < 8; i++)
+		{
+			const float a = i * Pi / 4, far = i % 4 == 0 ? 1.0f : (i % 4 == 2 ? A : (1 + A - corner) * 0.70711f);
+			pl.push_back(Plane{ Vec3(sp * std::cos(a), sp * std::sin(a), cp * up), sp * (far - in) + cp * up * z });
+		}
+	};
+	const float edge = A * (1 - c.table), crown[3] = { c.crown + 11, c.crown, c.crown - 11 }, below[3] = { c.pavilion + 13, c.pavilion + 3, c.pavilion - 4 };
+	ring(90, 0, 0, 1);
+	float in = 0, z = g; for (int t = 0; t < 3; t++) { ring(crown[t], in, z, 1); in += edge / 3; z += edge / 3 * std::tan(Deg(crown[t])); }
+	pl.push_back(Plane{ Vec3(0, 0, 1), z }); s.top = z * R;
+	in = 0; z = -g; for (int t = 0; t < 3; t++) { ring(below[t], in, z, -1); const float step = A * (t == 0 ? 0.28f : (t == 1 ? 0.32f : 0.40f)); in += step; z -= step * std::tan(Deg(below[t])); }
+	s.bottom = z * R; s.rx = R; s.ry = R * A; s.halfGirdle = g * R; s.stepped = true;
+	for (const Plane& p : pl) s.planes.push_back(Plane{ p.n, p.d * R });
+	return s;
+}
+
 // Built on a unit circle, then scaled. Scaling a plane n.p<=d by S gives (n/S).p<=d.
 inline CutShape BuildCut(const CutSpec& c)
 {
+	if (c.cut == Cut::EmeraldStep) return BuildStepCut(c);
 	CutShape s;
 	const float g = c.girdle;                       // half thickness on a unit radius = fraction of diameter
 	const float tc = std::tan(Deg(c.crown)), tp = std::tan(Deg(c.pavilion));

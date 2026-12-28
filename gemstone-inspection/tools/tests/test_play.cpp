@@ -10,13 +10,13 @@ static void Careful(Session& s, const char* who)
 	const Stone st = s.c.stone;
 	for (Obs o : Obtainable(st, s.c.tools))
 	{
-		const ObsInfo& i = Info(o); if (o >= Obs::ColourDF && o <= Obs::OverHalf) continue;
+		const ObsInfo& i = Info(o); if (OnPaper(o)) continue;
 		std::string no; std::vector<Obs> menu;
 		if (i.kind == Kind::Pick) { s.Look(SightFor(st, o, false)); no = s.NameAt(0, 0, o); menu = s.Options(Kind::Pick, Tool::Microscope); }
 		else if (i.kind == Kind::Whole) { s.Look(SightFor(st, o, s.HasTool(Tool::Immersion))); no = s.NameWhole(o); menu = s.Options(Kind::Whole, Tool::Microscope); }
 		else
 		{
-			s.SetTool(i.tool); if (i.tool == Tool::UVLamp) s.SetLamp(o <= Obs::LwCrackNet ? Lamp::LongWave : Lamp::ShortWave);
+			s.SetTool(i.tool); if (i.tool == Tool::UVLamp) s.SetLamp(IsLongWave(o) ? Lamp::LongWave : Lamp::ShortWave);
 			if (i.tool == Tool::Afterglow) { s.SetLamp(Lamp::Afterglow); s.Tick(2); }
 			menu = s.Options(Kind::Reading, i.tool, s.lamp); no = s.Read(o);
 		}

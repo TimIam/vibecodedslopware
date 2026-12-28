@@ -25,7 +25,7 @@
 #define H_FLUOR    14  // emission rgb ; w = 1 when only the surface is excited (deep-UV imaging)
 #define H_FLUOR2   15  // emission rgb where pattern = 1 ; w = fluorescence pattern type
 #define H_STRAIN   16  // type, strength, frequency, seed
-#define H_GIRDLE   17  // rx, ry, unused, unused
+#define H_GIRDLE   17  // rx, ry, unused, unused ; rx = 0 when the girdle is made of planes
 #define H_COUNT    18  // planes, inclusions, max bounces, surface features on/off
 #define H_AMBIENT  19  // room light seen by reflections rgb ; w = background level
 #define H_PLANES   32
@@ -71,6 +71,7 @@
 #define P_DOTS        11
 #define P_PORES       12
 #define P_DISC        13
+#define P_CAVITY      14
 
 #define GEM_PI 3.14159265f
 
@@ -279,10 +280,14 @@ float GemPattern(float3 p, int type)
 	}
 	if (type == 6)
 	{
-		// chevrons of hydrothermal growth
-		float3 q = GemRotZ(p, rot.x);
-		float z = q.z + 0.18f * abs(frac(q.x * pat.y * 0.21f + 0.35f * GemNoise(q * 0.8f, pat.w)) - 0.5f) * 4.0f;
-		return 0.5f + 0.5f * sin(z * pat.y * 3.0f + 2.0f * GemNoise(q, pat.w + 2.0f));
+		// hydrothermal growth: layers along the seed plate, stepping up and down across wavering columns.
+		// With a ratio above zero the plate itself is there too: a slab without colour, that thick on either side of its middle.
+		float h = dot(p, GemXYZ(dir)) - dir.w;
+		float x = p.y * dir.x - p.x * dir.y;
+		float z = h + 0.9f * abs(frac(x * pat.y * 0.22f + 0.6f * GemNoise(p * 0.8f, pat.w)) - 0.5f);
+		float band = 0.5f + 0.5f * sin(z * pat.y * 3.0f + 1.5f * GemNoise(float3(z * 1.3f, 0.0f, 0.0f), pat.w + 2.0f));
+		if (ratio <= 0.0f) { return band; }
+		return GemSmooth(ratio - 0.03f, ratio + 0.03f, abs(h)) * (0.65f + 0.35f * band);
 	}
 	if (type == 9)
 	{
@@ -297,6 +302,28 @@ float GemPattern(float3 p, int type)
 		float a = abs(GemFbm(p * pat.y, pat.w) - 0.5f);
 		float b = abs(GemFbm(p * pat.y * 1.9f, pat.w + 3.0f) - 0.5f);
 		return 1.0f - GemSmooth(0.015f, 0.06f, min(a, b));
+	}
+	if (type == 11)
+	{
+		// colour that soaked in from outside: a skin under every facet, deepest in tone where two facets meet,
+		// and patchy, because repolishing took it off some facets more than others
+		float a = 0.0f; float e1 = 0.0f; float e2 = 0.0f;
+		int count = int(GemLoad(H_COUNT).x + 0.5f);
+		for (int i = 0; i < count; i++)
+		{
+			float4 pl = GemLoad(H_PLANES + i);
+			float dist = max(0.0f, pl.w - dot(GemXYZ(pl), p)) / dir.w;
+			a += exp(-dist * dist) * (0.35f + 0.65f * GemHash3(i, 3, 7, pat.w));
+			float edge = exp(-9.0f * dist * dist); e1 += edge; e2 += edge * edge;
+		}
+		float4 g = GemLoad(H_GIRDLE);
+		if (g.x > 0.0f)
+		{
+			float rim = max(0.0f, 1.0f - length(float3(p.x / g.x, p.y / g.y, 0.0f))) * g.y / dir.w;
+			a += 0.45f * exp(-rim * rim);
+			float edge = exp(-9.0f * rim * rim); e1 += edge; e2 += edge * edge;
+		}
+		return (0.10f * a + 2.5f * max(0.0f, e1 * e1 - e2)) * pat.y;   // the second part only counts where two facets meet
 	}
 	if (type == 8)
 	{
@@ -440,6 +467,13 @@ float GemPlateCover(int pat, float u, float v, float r, float seed)
 	{
 		float rim = GemSmooth(0.80f, 0.90f, r);
 		return 0.55f + 0.45f * rim * GemSmooth(0.35f, 0.5f, GemNoise(q * 14.0f, seed));
+	}
+	if (pat == P_CAVITY)
+	{
+		// a flat cavity with spiky ends, drawn as its outline and a faint filling
+		float an = atan2(v, u);
+		float edge = 0.60f + 0.34f * abs(frac(an * 1.7507f + 0.6f * GemNoise(float3(an * 2.0f, 0.0f, 0.0f), seed)) * 2.0f - 1.0f);
+		return (1.0f - GemSmooth(edge - 0.02f, edge, r)) * (0.10f + 0.80f * GemSmooth(edge - 0.16f, edge - 0.06f, r));
 	}
 	if (pat == P_TWIN)
 	{
@@ -767,9 +801,17 @@ float GemPath(float3 o, float3 d, int ch, float dl, GEM_INOUT(uint) rng, GEM_OUT
 
 		// what the light met on the way: body colour, growth pattern, glow, strain
 		{
-			float3 m = p + s * (th * GemRand(rng));
+			float along = GemRand(rng); float dense = patK;
+			if (patType == 11)
+			{
+				// a skin is thin, so look for it at both ends of the path only, and count each find for more
+				float reach = min(0.5f * th, 1.0f * GemLoad(H_PATDIR).w);
+				dense = patK * 2.0f * reach / max(th, 1e-5f);
+				along = (along < 0.5f ? 2.0f * along * reach : th - (2.0f * along - 1.0f) * reach) / max(th, 1e-5f);
+			}
+			float3 m = p + s * (th * along);
 			float pv = patType > 0 ? GemPattern(m, patType) : 0.0f;
-			float ab = GemChan(eray ? GemXYZ(abse) : GemXYZ(abso), ch) + patK * pv * GemChan(GemXYZ(patcol), ch);
+			float ab = GemChan(eray ? GemXYZ(abse) : GemXYZ(abso), ch) + dense * pv * GemChan(GemXYZ(patcol), ch);
 			float em = GemChan(GemXYZ(fl), ch);
 			if (em > 0.0f || GemChan(GemXYZ(fl2), ch) > 0.0f)
 			{
@@ -866,7 +908,9 @@ float GemPath(float3 o, float3 d, int ch, float dl, GEM_INOUT(uint) rng, GEM_OUT
 				{
 					// The flash: stronger than life so that it reads on a screen, and turning from orange to blue as the sheet tilts.
 					float hue = GemSmooth(0.30f, 0.80f, -dot(s, hr) + 0.5f * (GemNoise(q * 2.2f, ia.w + 11.0f) - 0.5f));
-					R = min(0.85f, R * 9.0f * (ch == 0 ? 0.35f + 1.3f * hue : (ch == 1 ? 0.5f + 0.9f * hue : 0.25f + 1.6f * (1.0f - hue))));
+					// A filler that bends all colours alike, as oil does, shows no flash.
+					float tint = ch == 0 ? 0.35f + 1.3f * hue : (ch == 1 ? 0.5f + 0.9f * hue : 0.25f + 1.6f * (1.0f - hue));
+					R = min(0.85f, R * 9.0f * lerp(1.0f, tint, GemSmooth(0.02f, 0.10f, ig.z - ig.x)));
 					// where the glass shrank on cooling it left branching empty channels, and those shine like any open crack
 					float vein = 1.0f - GemSmooth(0.010f, 0.026f, abs(GemFbm(q * 1.5f, ia.w + 20.0f) - 0.5f));
 					if (GemRand(rng) < vein * 0.8f) { R = 0.75f; hr = normalize(hn + GemRandSphere(rng) * 0.9f); if (dot(hr, s) > -0.02f) { hr = hn; } }

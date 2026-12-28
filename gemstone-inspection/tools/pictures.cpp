@@ -4,7 +4,7 @@
 int main(int argc, char** argv)
 {
 	const int part = atoi(argv[1]), parts = atoi(argv[2]), size = 96, spp = 32; int n = 0;
-	for (int o = 0; o < ObsCount; o++) for (int sp = 0; sp < 2; sp++)
+	for (int o = 0; o < ObsCount; o++) for (int sp = 0; sp < SpeciesCount; sp++)
 	{
 		const ObsInfo& f = Info((Obs)o); if (f.kind == Kind::Reading && !Session::Pictured(f.tool)) continue;
 		int k = -1, seed = 0;

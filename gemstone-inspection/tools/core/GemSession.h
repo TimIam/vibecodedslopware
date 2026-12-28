@@ -45,7 +45,35 @@ inline const std::vector<Lesson>& Lessons()
 	{ "When to stop", "hpht_clean", {}, Stage::Counter, true,
 	  "A colourless stone with nothing inside. The sender wants a yes or no.",
 	  "Look as long as you like, and use every instrument on this bench. If nothing you find settles it, say so. Choose 'Send to a laboratory'.",
-	  "A clean, colourless stone can be natural, pressure-grown or gas-grown. Guessing right would still have been a guess. Sending it on is a full answer, and it scores as one." } };
+	  "A clean, colourless stone can be natural, pressure-grown or gas-grown. Guessing right would still have been a guess. Sending it on is a full answer, and it scores as one." },
+	{ "Natural emerald", "em_colombia", { Obs::ThreePhase, Obs::NaturalCrystal, Obs::NoFiller }, Stage::TradeDesk, false,
+	  "From the reference collection. Colombian type, never filled.",
+	  "Emeralds are seldom clean. Look for flat, jagged hollows with a square crystal and a round bubble inside, then for a crystal with clean faces. Last, use overhead light and check that no crack holds a filler. Most emeralds have one.",
+	  "Liquid, crystal and gas trapped together point to nature. The jagged shape is famous from Colombia, but Afghan, Chinese and Zambian stones can hold the like, so it is not a certificate of origin." },
+	{ "Filled emerald", "em_resin", { Obs::FilledFracture, Obs::FlatBubble }, Stage::TradeDesk, false,
+	  "A natural emerald with cracks filled to hide them.",
+	  "Look for a crack that is oddly faint, and rock the stone. In darkfield a resin can flash orange, in brightfield blue. Then find flat bubbles trapped in the same crack.",
+	  "About nine emeralds in ten that reached one laboratory were filled. You can say filled, never oil or resin: that takes infrared or Raman. And no flash does not mean no filler, because oil gives none." },
+	{ "Hydrothermal emerald", "em_russian", { Obs::ChevronGrowth }, Stage::TradeDesk, false,
+	  "Grown in Russia from hot water under pressure.",
+	  "Try the refractometer and the balance first: both read like a natural stone. Then put it in the immersion cell under diffused light, and turn it until the colour bands step up and down like roof tiles.",
+	  "The growth layers climb across tilted columns, and that gives the zigzag. No natural emerald in the studies showed it. Later Russian stones may not either, and then only a laboratory can tell." },
+	{ "Natural sapphire", "sap_marble", { Obs::CarbonicCavity, Obs::SilkLong, Obs::NoFiller }, Stage::TradeDesk, false,
+	  "Unheated, from the reference collection.",
+	  "Find a small hollow with crystal faces and a round bubble in it. Then swing the fibre light until long needles flash in three directions. Check the surface for filled cracks as well.",
+	  "The hollow holds liquid carbon dioxide. One like it burst at only 270 C, so an unbroken one proves the stone was never heated. Silk alone would only rule out high heat." },
+	{ "Flame-fusion sapphire", "sap_verneuil", { Obs::CurvedStriae, Obs::SwCurved }, Stage::TradeDesk, false,
+	  "Synthetic, melted from powder in a flame.",
+	  "Diffused light or the immersion cell. Look for broad, soft bands that bend, not the fine grooves of a ruby. Then use the short-wave lamp and look for the same curve in the glow.",
+	  "A chalky glow alone proves nothing: heated natural stones have it too, in straight zones. The curve is the proof. Fingerprints are not proof of nature either, because they can be made in stones like this." },
+	{ "Diffused with titanium", "sap_titanium", { Obs::ColourSkin }, Stage::TradeDesk, false,
+	  "A pale sapphire whose colour was baked into its skin.",
+	  "In air it looks like any good blue stone. Lower it into the immersion cell under diffused light. The body goes pale, and the girdle and facet edges stand out as if drawn in blue ink.",
+	  "The colour is a few tenths of a millimetre deep and follows the cut, not the crystal. The refractometer, the balance and the lamps all read as they do for a natural stone." },
+	{ "Beryllium", "sap_beryllium", {}, Stage::TradeDesk, true,
+	  "A bright yellow sapphire. The sender says: only heated, like all of them.",
+	  "Use the whole bench. You may find signs of great heat. Ask yourself whether anything here can show what else was in the furnace. If not, say so and choose 'Send to a laboratory'.",
+	  "Beryllium goes right through the stone and leaves no edge in more than nine yellow stones out of ten. Only a laboratory can measure it. Extreme heat is a reason to send the stone on, not an answer." } };
 	return t;
 }
 
@@ -104,7 +132,7 @@ public:
 		{
 			Rng r(k * 977 + n * 31 + 7); int p = -1;
 			if (key[0] == '@') { for (int i = 0; i < ClassCount; i++) if (key.substr(1) == Info((Class)i).key) p = ProfileOf((Class)i, r); } else p = ProfileNamed(key);
-			c = Case(); c.stage = l.tools; c.tools = ToolsAt(l.tools); c.seed = k; c.stone = Generate(p, r.Next());
+			c = Case(); c.stage = l.tools; c.seed = k; c.stone = Generate(p, r.Next()); c.tools = ToolsFor(l.tools, Info(c.stone.truth).species);
 			bool ok = Fair(c.stone, c.tools); for (Obs o : l.must) ok = ok && c.stone.Has(o);
 			if (ok && BestAnswer(c.stone, c.tools).settled != l.refer) break;
 		}
@@ -112,7 +140,7 @@ public:
 	}
 	void StartPractice(Class k, uint64_t seed)
 	{
-		mode = Mode::Practice; lesson = -1; Rng r(seed * 53 + (int)k); c = Case(); c.stage = Stage::Laboratory; c.tools = ToolsAt(Stage::Laboratory); c.seed = seed;
+		mode = Mode::Practice; lesson = -1; Rng r(seed * 53 + (int)k); c = Case(); c.stage = Stage::Laboratory; c.tools = ToolsFor(Stage::Laboratory, Info(k).species); c.seed = seed;
 		const int p = ProfileOf(k, r); c.stone = Generate(p, r.Next()); c.claim = k; c.sender = "Reference collection"; Reset();
 	}
 
@@ -161,7 +189,7 @@ public:
 	}
 	float Exposure() const
 	{
-		const bool ruby = Info(c.stone.truth).species == Species::Ruby; float e = ruby ? 1.5f : 1.15f;
+		static const float usual[SpeciesCount] = { 1.15f, 1.5f, 1.5f, 2.2f }; float e = usual[(int)species()];
 		if (scope.immersion && tool == Tool::Microscope) e = 0.85f;
 		if (tool == Tool::Polariscope) e = 4.0f;
 		if (tool == Tool::UVLamp || tool == Tool::Afterglow) e = 1.8f;
@@ -179,8 +207,8 @@ public:
 		for (int i = 0; i < ObsCount; i++)
 		{
 			const Obs o = (Obs)i; const ObsInfo& f = Info(o); if (f.kind != kind || f.tool != t) continue;
-			if (o >= Obs::ColourDF && o <= Obs::OverHalf) continue;      // comes with the parcel
-			if (t == Tool::UVLamp) { const bool isLong = o >= Obs::LwInert && o <= Obs::LwCrackNet; if (isLong != (l == Lamp::LongWave)) continue; }
+			if (OnPaper(o)) continue;
+			if (t == Tool::UVLamp) { if (IsLongWave(o) != (l == Lamp::LongWave)) continue; }
 			bool any = false; for (const Profile& v : Profiles()) if (Info(v.cls).species == species() && !(o == Obs::NoFiller && species() == Species::Diamond) && Can(v, o)) any = true;
 			if (any) r.push_back(o);
 		}
@@ -221,7 +249,7 @@ public:
 	std::string Read(Obs o)
 	{
 		const ObsInfo& i = Info(o); if (i.tool != tool) return "Wrong instrument.";
-		if (tool == Tool::UVLamp && lamp != ((o >= Obs::LwInert && o <= Obs::LwCrackNet) ? Lamp::LongWave : Lamp::ShortWave)) return "Switch to the other lamp first.";
+		if (tool == Tool::UVLamp && lamp != (IsLongWave(o) ? Lamp::LongWave : Lamp::ShortWave)) return "Switch to the other lamp first.";
 		if (tool == Tool::Afterglow && lamp != Lamp::Afterglow) return "Switch the lamp off first, and watch.";
 		// one reading per scale: a new one replaces the old
 		for (size_t k = 0; k < notes.size(); k++) if (SameScale(notes[k].obs, o)) { notes.erase(notes.begin() + k); break; }
@@ -231,7 +259,7 @@ public:
 	static bool SameScale(Obs a, Obs b)
 	{
 		if (Info(a).kind != Kind::Reading || Info(b).kind != Kind::Reading || Info(a).tool != Info(b).tool) return false;
-		if (Info(a).tool == Tool::UVLamp) return (a <= Obs::LwCrackNet) == (b <= Obs::LwCrackNet);
+		if (Info(a).tool == Tool::UVLamp) return IsLongWave(a) == IsLongWave(b);
 		return true;
 	}
 	// instruments that give a figure or a yes/no fill in their own line
@@ -256,7 +284,7 @@ public:
 	}
 	void ShowMe(Obs o)
 	{
-		if (Info(o).kind == Kind::Reading) { if (HasTool(Info(o).tool)) { SetTool(Info(o).tool); if (Info(o).tool == Tool::UVLamp) SetLamp(o <= Obs::LwCrackNet ? Lamp::LongWave : Lamp::ShortWave); if (Info(o).tool == Tool::DeepUV && o == Obs::DeepStriations) { HomeView(); Flip(); } } }
+		if (Info(o).kind == Kind::Reading) { if (HasTool(Info(o).tool)) { SetTool(Info(o).tool); if (Info(o).tool == Tool::UVLamp) SetLamp(IsLongWave(o) ? Lamp::LongWave : Lamp::ShortWave); if (Info(o).tool == Tool::DeepUV && o == Obs::DeepStriations) { HomeView(); Flip(); } } }
 		else Look(SightFor(c.stone, o, HasTool(Tool::Immersion)));
 	}
 
@@ -277,7 +305,7 @@ public:
 	std::vector<Obs> GoodNotes() const
 	{
 		std::vector<Obs> r; for (const Note& n : notes) if (n.right) r.push_back(n.obs);
-		for (Obs o : c.stone.facts) if (o >= Obs::ColourDF && o <= Obs::OverHalf) r.push_back(o);          // on the parcel paper for everyone
+		for (Obs o : c.stone.facts) if (OnPaper(o)) r.push_back(o);          // on the parcel paper for everyone
 		return r;
 	}
 	const Result& Submit(const Call& call)
@@ -318,13 +346,23 @@ public:
 			if (s.Has(Obs::RiPatchy)) return "A smeared edge near 1.76 that will not split";
 			if (s.optics.biref != 0) { snprintf(b, sizeof(b), "%.3f and %.3f", s.ri + s.optics.biref, s.ri); return b; }
 			snprintf(b, sizeof(b), "%.3f, single", s.ri); return b;
+		case Tool::Analysis:
+		{
+			// what the report says about this kind of stone; the handbook's words cover both kinds
+			const Obs o = AutoReading(t); const bool green = species() == Species::Emerald;
+			if (o == Obs::LabHydrothermal) return green ? "Nickel, copper or chlorine, at levels unknown in natural emerald." : "Nickel without iron, and infrared bands not reported in natural sapphire.";
+			if (o == Obs::LabFlux) return green ? "No trace of water in the infrared." : "Platinum or molybdenum among the trace elements.";
+			if (o == Obs::LabFiller) return green ? "Infrared bands of oil or resin in the cracks." : "A glass with lead and cobalt in the cracks.";
+			return o == Obs::Count ? "" : Info(o).look;
+		}
 		default: return "";
 		}
 	}
+	bool TwoColours() const { return c.stone.Has(Obs::DichroTwo) || c.stone.Has(Obs::DichroGreen) || c.stone.Has(Obs::DichroBlue) || c.stone.Has(Obs::DichroWeak); }
 	// Two windows of the dichroscope at its present turn.
 	void DichroWindows(Vec3& a, Vec3& b) const
 	{
-		const Optics& o = c.stone.optics; const float path = 1.6f * c.stone.cut.rx, k = c.stone.Has(Obs::DichroTwo) ? std::cos(dichro) * std::cos(dichro) : 0.5f, m = c.stone.Has(Obs::DichroTwo) ? 1 - k : 0.5f;
+		const Optics& o = c.stone.optics; const float path = 1.6f * c.stone.cut.rx, k = TwoColours() ? std::cos(dichro) * std::cos(dichro) : 0.5f, m = TwoColours() ? 1 - k : 0.5f;
 		auto t = [&](const Vec3& q) { return Vec3(std::exp(-q.x * path), std::exp(-q.y * path * 1.6f), std::exp(-q.z * path * 1.6f)) * 0.85f; };
 		const Vec3 x = t(o.absO), y = t(o.absE); a = x * k + y * m; b = x * m + y * k;
 		if (c.stone.Has(Obs::DichroPatchy)) { a = a * 0.9f + Vec3(0.06f, 0.05f, 0.05f); b = b * 0.95f + Vec3(0.03f, 0.04f, 0.03f); }
@@ -337,6 +375,12 @@ public:
 		const Stone& s = c.stone;
 		if (s.Has(Obs::Line415)) { line(415.5f, 1.6f, 0.92f); line(478, 3, 0.25f); }
 		if (s.Has(Obs::LineRuby)) { line(694, 1.6f, 0.75f); line(668, 1.4f, 0.4f); line(659, 1.4f, 0.4f); line(550, 38, 0.93f); line(476.5f, 1.3f, 0.8f); line(475, 1.0f, 0.5f); line(468.5f, 1.4f, 0.8f); line(410, 18, 0.9f); }
+		if (s.Has(Obs::LineEmerald)) { line(683.5f, 1.3f, 0.8f); line(680.5f, 1.2f, 0.7f); line(662, 1.4f, 0.35f); line(637, 1.4f, 0.45f); line(600, 20, 0.6f); line(430, 22, 0.85f); }
+		if (s.Has(Obs::LineDye)) { line(655, 26, 0.75f); line(425, 24, 0.7f); }
+		if (s.Has(Obs::LineIron)) { line(450, 3.6f, 0.85f); line(460, 1.8f, 0.45f); line(470, 1.8f, 0.35f); }
+		if (s.Has(Obs::LineCobalt)) { line(545, 9, 0.75f); line(588, 11, 0.85f); line(630, 9, 0.8f); }
+		if (s.Has(Obs::ColourBlue) && !s.Has(Obs::LineCobalt)) line(580, 45, 0.45f);
+		if (s.Has(Obs::ColourGold)) line(405, 40, 0.75f);
 		if (s.Has(Obs::LineSpinel)) { line(545, 40, 0.9f); line(400, 22, 0.85f); }
 		return left;
 	}

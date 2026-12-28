@@ -31,7 +31,9 @@ static const char* Done(const std::string& s) { Out = s; return Out.c_str(); }
 // ---------------------------------------------------------------- facts that never change
 API(statics) const char* statics()
 {
-	Out = "{"; K("classes"); Out += '[';
+	Out = "{"; K("species"); Out += '[';
+	for (int i = 0; i < SpeciesCount; i++) { Next(); Out += '{'; const SpeciesInfo& s = Info((Species)i); KS("key", s.key); KS("one", s.one); KS("many", s.many); KS("tag", s.tag); Out += '}'; }
+	Out += ']'; K("classes"); Out += '[';
 	for (int i = 0; i < ClassCount; i++) { Next(); Out += '{'; const ClassInfo& c = Info((Class)i); KS("key", c.key); KS("name", c.name); KS("short", c.shortName); KI("species", (int)c.species); Out += '}'; }
 	Out += ']'; K("tools"); Out += '[';
 	for (int i = 0; i < ToolCount; i++) { Next(); S(Name((Tool)i)); }
@@ -102,8 +104,8 @@ API(state) const char* state()
 	const Stone& st = G.c.stone; Out = "{";
 	KI("mode", (int)G.mode); KI("lesson", G.lesson); KI("stage", (int)G.c.stage); KI("tools", (int)G.c.tools); KI("tool", (int)G.tool); KI("species", (int)G.species());
 	KI("claim", (int)G.c.claim); KS("sender", G.c.sender); KN("carat", st.carat);
-	KS("cut", G.species() == Species::Diamond ? "round brilliant" : (st.spec.cut == Cut::OvalMixed ? "oval" : "cushion"));
-	KS("colour", st.Has(Obs::ColourDF) ? "D to F" : (st.Has(Obs::ColourGM) ? "G to M" : (st.Has(Obs::ColourYellow) ? "yellow" : "red")));
+	KS("cut", CutName(st));
+	KS("colour", ColourName(st));
 	KI("light", (int)G.scope.light); KI("immersion", G.scope.immersion); KI("lamp", (int)G.lamp); KN("lampSeconds", G.lampSeconds); KN("polar", G.polar); KN("dichro", G.dichro); KN("brightness", G.brightness);
 	KN("azimuth", G.scope.azimuth); KN("elevation", G.scope.elevation); KN("mag", G.mag); KN("focus", G.scope.focus); KI("hints", G.hints); KI("done", G.done);
 	K("notes"); Out += '['; for (const Note& n : G.notes) { Next(); Out += '{'; KI("obs", (int)n.obs); KI("right", n.right); Out += '}'; } Out += ']';
@@ -121,7 +123,7 @@ API(submit) const char* submit(int refer, int cls)
 	K("wrong"); Out += '['; for (const Mark& m : r.wrong) { Next(); Out += '{'; KI("called", (int)m.called); KI("truth", m.truth == Obs::Count ? -1 : (int)m.truth); Out += '}'; } Out += ']';
 	std::vector<Obs> all = Obtainable(G.c.stone, G.c.tools);
 	K("there"); Out += '[';
-	for (int w = 2; w >= 0; w--) for (Obs o : all) if ((int)Info(o).weight == w && !(o >= Obs::ColourDF && o <= Obs::OverHalf))
+	for (int w = 2; w >= 0; w--) for (Obs o : all) if ((int)Info(o).weight == w && !OnPaper(o))
 	{
 		bool found = false; for (const Note& n : G.notes) if (n.obs == o && n.right) found = true;
 		Next(); Out += '{'; KI("obs", (int)o); KI("found", found); Out += '}';

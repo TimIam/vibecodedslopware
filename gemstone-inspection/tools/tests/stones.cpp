@@ -10,7 +10,7 @@ int main(int argc, char** argv)
 	if (argc > 1)
 	{
 		printf("// Written by Tools/stones.sh. The stones every compiler has to make; see GemPrint.h.\n#pragma once\n#include \"GemPrint.h\"\n\nnamespace Gem\n{\ninline const std::vector<Print>& Expected()\n{\n\tstatic const std::vector<Print> t = {\n");
-		EachPrinted([](const char*, int, int, const Stone& s) { Print p = PrintOf(s); printf("\t{ %d, %d, %.6gf, %.6gf, %.6gf },\n", p.facts, p.things, p.place + 1e-7f, p.shape + 1e-7f, p.look + 1e-7f); });
+		EachPrinted([](const char*, int, int, const Stone& s) { Print p = PrintOf(s); printf("\t{ %d, %d, %#.6gf, %#.6gf, %#.6gf },\n", p.facts, p.things, p.place + 1e-7f, p.shape + 1e-7f, p.look + 1e-7f); });
 		printf("\t};\n\treturn t;\n}\n}\n"); return 0;
 	}
 #ifndef GEM_WRITE

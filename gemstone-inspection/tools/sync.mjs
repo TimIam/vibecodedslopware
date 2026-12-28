@@ -14,7 +14,7 @@ if (from) {
     fs.writeFileSync(path.join(here, 'tools/tests', f), fs.readFileSync(path.join(from, 'Tests', f), 'utf8').replaceAll('../Source/GemCore/Public/', '../core/'));
   // the numbered source lists behind the handbook: code -> [text, link]
   const all = {};
-  for (const [f, own, row] of [['diamonds', 'S', /^\| (S\d+b?) \| [^|]*\| (.*?) \|?\s*$/], ['rubies', 'R', /^- \*\*(S\d+)\*\* (.*)$/]])
+  for (const [f, own, row] of [['diamonds', 'S', /^\| (S\d+b?) \| [^|]*\| (.*?) \|?\s*$/], ['rubies', 'R', /^- \*\*(S\d+)\*\* (.*)$/], ['emeralds', 'E', /^- \*\*(E\d+)\*\* (.*)$/], ['sapphires', 'B', /^- \*\*(B\d+)\*\* (.*)$/]])
     for (const l of fs.readFileSync(path.join(from, 'Docs/research', f + '.md'), 'utf8').split(/\r?\n/)) {
       const m = row.exec(l); if (!m) continue;
       const link = (/https?:\/\/[^\s;,)\]]+/.exec(m[2]) || [''])[0], text = m[2].replace(/https?:\/\/\S+/g, '').replace(/\*/g, '').replace(/\[[^\]]*\]/g, '').replace(/[\s;,.]+$/, '').replace(/\s+/g, ' ');
@@ -53,8 +53,8 @@ swap('GemFbm(q * 1.5f, ia.w + 20.0f)', 'fv');
 swap(`float m = GemPattern(p, int(fl2.w + 0.5f));
 return rad + lerp(GemChan(GemXYZ(fl), ch), GemChan(GemXYZ(fl2), ch), m) * (0.55f + 0.45f * abs(dot(n, d)));`, 'deep = true;');
 swap('float3 p = o + d * tIn;\n', 'float3 p = o + d * tIn; float3 surface = p; bool deep = false;\n');
-swap(`float3 m = p + s * (th * GemRand(rng));
-float pv = patType > 0 ? GemPattern(m, patType) : 0.0f;`, `float3 m = deep ? surface : p + s * (th * GemRand(rng)); int ft = int(fl2.w + 0.5f); float pv = 0.0f; float fm = 0.0f;
+swap(`float3 m = p + s * (th * along);
+float pv = patType > 0 ? GemPattern(m, patType) : 0.0f;`, `float3 m = deep ? surface : p + s * (th * along); int ft = int(fl2.w + 0.5f); float pv = 0.0f; float fm = 0.0f;
 for (int k2 = 0; k2 < N2; k2++) { int ty = k2 == 0 ? (deep ? 0 : patType) : ft; if (ty > 0) { float g = GemPattern(m, ty); if (k2 == 0) pv = g; else fm = g; } }
 if (deep) { return rad + lerp(GemChan(GemXYZ(fl), ch), GemChan(GemXYZ(fl2), ch), fm) * (0.55f + 0.45f * abs(dot(n, d))); }`);
 swap('int ft = int(fl2.w + 0.5f);\nfloat fm = ft > 0 ? GemPattern(m, ft) : 0.0f;\n', '');

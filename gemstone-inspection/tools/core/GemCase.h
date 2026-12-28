@@ -15,6 +15,15 @@ inline ToolSet ToolsAt(Stage s)
 	if (s >= Stage::Laboratory) t |= Bit(Tool::DeepUV);
 	return t;
 }
+// The same bench, less what would tell nothing about this kind of stone: no deep-UV pictures of emerald have been published, and the
+// laboratory analysis was added for the questions only it can answer in emerald and sapphire.
+inline ToolSet ToolsFor(Stage s, Species sp)
+{
+	ToolSet t = ToolsAt(s);
+	if (s >= Stage::Laboratory && sp >= Species::Emerald) t |= Bit(Tool::Analysis);
+	if (sp == Species::Emerald) t &= ~Bit(Tool::DeepUV);
+	return t;
+}
 
 // Everything a careful person could learn about this stone with these tools.
 inline std::vector<Obs> Obtainable(const Stone& s, ToolSet tools)
@@ -50,22 +59,21 @@ inline Case MakeCase(Stage stage, uint64_t seed, int forceProfile = -1)
 		if (pick < 0)
 		{
 			// choose the kind first, so rare varieties do not crowd out common ones
-			Species sp = r.Chance(0.55f) ? Species::Diamond : Species::Ruby;
+			const float draw = r.F(); const Species sp = draw < 0.31f ? Species::Diamond : (draw < 0.54f ? Species::Ruby : (draw < 0.77f ? Species::Emerald : Species::Sapphire));
 			std::vector<Class> cls; for (int i = 0; i < ClassCount; i++) if (Info((Class)i).species == sp) cls.push_back((Class)i);
 			Class k = cls[r.Int(0, (int)cls.size() - 1)];
 			float x = r.F(), sum = 0; for (const Profile& q : p) if (q.cls == k) sum += q.share;
 			x *= sum; for (int i = 0; i < (int)p.size(); i++) if (p[i].cls == k) { x -= p[i].share; if (x <= 0) { pick = i; break; } }
 			if (pick < 0) continue;
 		}
-		c.stone = Generate(pick, r.Next());
+		c.stone = Generate(pick, r.Next()); c.tools = ToolsFor(stage, Info(c.stone.truth).species);
 		if (!Fair(c.stone, c.tools)) continue;
 		// beginners get stones that can be named; later about one in four or more has to be referred
 		if (stage == Stage::Training && forceProfile < 0 && !BestAnswer(c.stone, c.tools).settled) continue;
 		break;
 	}
 	// what the sender says: usually flattering, sometimes true
-	const Class t = c.stone.truth; const bool dia = Info(t).species == Species::Diamond;
-	c.claim = r.Chance(0.45f) ? t : (dia ? Class::DiaNatural : Class::RubyNatural);
+	const Class t = c.stone.truth; c.claim = r.Chance(0.45f) ? t : Flattering(Info(t).species);
 	static const char* who[] = { "Estate of a widow in Antwerp", "Pawnbroker, no questions please", "Online buyer, wants a refund", "Auction house, lot 214", "Mine-direct parcel, no papers", "A jeweller with a nervous customer", "Insurance claim, stone re-examined", "Museum drawer, label missing", "Engagement ring, taken from its setting", "Dealer at the Tucson show" };
 	c.sender = who[r.Int(0, 9)];
 	return c;

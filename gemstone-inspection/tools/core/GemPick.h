@@ -72,7 +72,7 @@ inline Pick PickRay(const std::vector<Vec4>& data, float px, float py, int maxBo
 				float rr = std::sqrt(x * x / (ic.w * ic.w) + y * y / (id.w * id.w));
 				if (h < 1e-4f || h >= best || rr >= 0.95f) continue;
 				// any part of the pattern within a finger's breadth of the crosshair counts
-				float cov = 0, g = cam.z * 0.03f; int pat = (int)(GemLoad(b0 + 4).w + 0.5f);
+				float cov = 0, g = cam.z * 0.03f; int pat = (int)(GemLoad(b0 + 4).w + 0.5f); if (pat == P_SOLID) continue;   // the coloured join of a glued stone: looked through, not at
 				for (int k = 0; k < 25 && cov < 0.12f; k++)
 					cov = std::max(cov, GemPlateCover(pat, x + (k % 5 - 2) * g * 0.5f, y + (k / 5 - 2) * g * 0.5f, rr, ia.w));
 				if (cov < 0.12f) continue;

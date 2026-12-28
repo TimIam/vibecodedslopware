@@ -25,6 +25,17 @@ struct Stone
 	bool Has(Obs o) const { return std::find(facts.begin(), facts.end(), o) != facts.end(); }
 };
 
+// For the parcel paper.
+inline const char* CutName(const Stone& s) { static const char* n[] = { "round brilliant", "oval", "cushion", "emerald cut" }; return n[(int)s.spec.cut]; }
+inline const char* ColourName(const Stone& s)
+{
+	if (s.Has(Obs::ColourDF)) return "D to F";
+	if (s.Has(Obs::ColourGM)) return "G to M";
+	if (s.Has(Obs::ColourYellow)) return "yellow";
+	if (s.Has(Obs::ColourGold)) return "yellow to orange";
+	static const char* n[SpeciesCount] = { "", "red", "green", "blue" }; return n[(int)Info(s.truth).species];
+}
+
 // Magnification to half field of view in mm: a 10x eyepiece with a 23 mm field.
 inline float FieldAt(float mag) { return 115.0f / mag; }
 // Microscopes gain aperture with zoom, so focus gets shallower.
@@ -82,7 +93,7 @@ struct Maker
 
 	void Make(Obs o)
 	{
-		const bool ruby = Info(s.truth).species == Species::Ruby;
+		const bool green = Info(s.truth).species == Species::Emerald, later = green || Info(s.truth).species == Species::Sapphire;
 		const Vec3 c = s.optics.cAxis;
 		const Vec3 bright(2.1f, 2.1f, 2.1f);   // small white things outshine the facets behind them in darkfield
 		switch (o)
@@ -191,11 +202,11 @@ struct Maker
 			{
 				float a = r.Range(0.07f, 0.16f); int w = r.Int(0, 2);
 				Inclusion& k = Add({ w == 0 ? Shape::Octahedron : (w == 1 ? Shape::HexPrism : Shape::Box), Mat::Dielectric, In(0.25f, 0.3f), Vec3{a, a * r.Range(0.8f, 1), a * r.Range(0.8f, 1.6f)} });
-				k.index = w == 1 ? Vec3(1.63f, 1.635f, 1.64f) : Vec3(1.60f, 1.605f, 1.61f); k.color = r.Chance(0.3f) ? Vec3(0.93f, 0.80f, 0.55f) : Vec3(0.985f, 0.985f, 0.98f);
+				k.index = green ? (w == 1 ? Vec3(1.655f, 1.66f, 1.665f) : Vec3(1.48f, 1.485f, 1.49f)) : (w == 1 ? Vec3(1.63f, 1.635f, 1.64f) : Vec3(1.60f, 1.605f, 1.61f)); k.color = r.Chance(0.3f) ? Vec3(0.93f, 0.80f, 0.55f) : Vec3(0.985f, 0.985f, 0.98f);
 			}
 			break;
 		case Obs::HealedFracture:
-			for (int i = 0, n = s.truth == Class::RubyFlameFusion ? 3 : 1; i < n; i++)
+			for (int i = 0, n = s.truth == Class::RubyFlameFusion || s.truth == Class::SapFlameFusion ? 3 : 1; i < n; i++)
 			{
 				float a = r.Range(0.7f, 1.2f) * size; Inclusion& k = Plate({ PlatePat::Fingerprint, Mat::Film, In(0.4f, 0.2f, 0.6f, 0.45f), r.Dir() + Vec3(0, 0, 1.0f), a, a * r.Range(0.6f, 0.9f), a * 0.35f }); k.index = n == 3 ? Vec3(1.45f, 1.46f, 1.47f) : Vec3(1.0f, 1.0f, 1.0f);
 			}
@@ -218,7 +229,7 @@ struct Maker
 			{
 				float a = r.Range(1.1f, 1.8f) * size; const Vec3 at = i ? Near(hub, 0.55f * size) : hub;
 				Inclusion& k = Plate({ PlatePat::Filled, Mat::Film, at, Oblique(), a, a * r.Range(0.55f, 0.9f), a * 0.14f });
-				k.index = Vec3(1.670f, 1.764f, 1.960f); // lead glass: mean index near ruby, dispersion much stronger, hence the flash
+				k.index = green ? Vec3(1.505f, 1.572f, 1.720f) : Vec3(1.670f, 1.764f, 1.960f); // lead glass: mean index near ruby, dispersion much stronger, hence the flash
 			}
 		}
 			break;
@@ -229,7 +240,7 @@ struct Maker
 			if (host.empty())
 			{
 				// a filled crack whose glass matches the ruby so well that it shows no flash
-				float a = r.Range(1.0f, 1.5f) * size; Inclusion& k = Plate({ PlatePat::Filled, Mat::Film, In(0.4f, 0.2f, 0.6f, 0.45f), Oblique(), a, a * 0.8f, a * 0.12f }); k.index = Vec3(1.759f, 1.768f, 1.782f); host.push_back((int)s.inclusions.size() - 1);
+				float a = r.Range(1.0f, 1.5f) * size; Inclusion& k = Plate({ PlatePat::Filled, Mat::Film, In(0.4f, 0.2f, 0.6f, 0.45f), Oblique(), a, a * 0.8f, a * 0.12f }); k.index = green ? Vec3(1.500f, 1.505f, 1.515f) : Vec3(1.759f, 1.768f, 1.782f); host.push_back((int)s.inclusions.size() - 1);
 			}
 			for (int h : host) for (int i = 0, n = r.Int(2, 4); i < n; i++)
 			{
@@ -249,7 +260,7 @@ struct Maker
 		case Obs::FluxDrops:
 		{
 			Vec3 p = In(0.45f, 0.2f, 0.6f, 0.5f), d = r.Dir();
-			for (int i = 0, n = r.Int(5, 9); i < n; i++) { float a = r.Range(0.03f, 0.085f); Vec3 q = p + d * (r.Range(-0.5f, 0.5f)); q = q + r.Dir() * 0.14f; if (!s.cut.Inside(q, 0.12f)) q = p; Inclusion& k = Add({ Shape::Ellipsoid, Mat::Scatter, q, Vec3(a * r.Range(1, 2.2f), a, a * 0.8f) }); k.u = Normalize(d + r.Dir() * 0.3f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = Vec3(0.97f, 0.66f, 0.26f); }
+			for (int i = 0, n = r.Int(5, 9); i < n; i++) { float a = r.Range(0.03f, 0.085f); Vec3 q = p + d * (r.Range(-0.5f, 0.5f)); q = q + r.Dir() * 0.14f; if (!s.cut.Inside(q, 0.12f)) q = p; Inclusion& k = Add({ Shape::Ellipsoid, Mat::Scatter, q, Vec3(a * r.Range(1, 2.2f), a, a * 0.8f) }); k.u = Normalize(d + r.Dir() * 0.3f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = later ? Vec3(0.94f, 0.84f, 0.62f) : Vec3(0.97f, 0.66f, 0.26f); }
 			break;
 		}
 		case Obs::Platinum:
@@ -265,9 +276,87 @@ struct Maker
 			for (float z = -1.7f; z < 1.0f; z += step) { Inclusion& k = Plate({ PlatePat::Pores, Mat::Scatter, n * z, n, s.cut.rx * 1.05f, s.cut.rx * 1.05f, 0.03f }); k.color = Vec3(0.80f, 0.62f, 0.60f); k.amount = 0.9f; }
 			break;
 		}
+		// ---- emerald
+		case Obs::ThreePhase:
+			for (int i = 0, n = r.Int(1, 3); i < n; i++)
+			{
+				const Vec3 p = In(0.35f, 0.25f, 0.7f, 0.5f), d = r.Dir() * 0.7f + Vec3(0, 0, 1); const float a = r.Range(0.20f, 0.34f), b = a * r.Range(0.42f, 0.60f);
+				Inclusion& k = Plate({ PlatePat::Cavity, Mat::Film, p, d, a, b, 0 }); k.index = Vec3(1, 1, 1); const Vec3 u = k.u, y = k.v;
+				Inclusion& salt = Add({ Shape::Box, Mat::Dielectric, p + u * (a * 0.26f), Vec3(b * 0.30f, b * 0.30f, b * 0.30f) }); salt.u = Normalize(u + y * 0.4f); salt.v = y; salt.index = Vec3(1.39f, 1.395f, 1.40f);
+				Inclusion& gas = Add({ Shape::Ellipsoid, Mat::Dielectric, p - u * (a * 0.24f), Vec3(b * 0.27f, b * 0.27f, b * 0.27f) }); gas.index = Vec3(1, 1, 1);
+			}
+			break;
+		case Obs::GrowthTubes:
+		{
+			const Vec3 p = In(0.5f, 0.2f, 0.6f, 0.45f);
+			for (int i = 0, n = r.Int(9, 15); i < n; i++) { const Vec3 q = Near(p, 0.75f * size); const float l = r.Range(0.14f, 0.42f); if (!s.cut.Inside(q, l)) continue; Inclusion& k = Add({ Shape::Needle, Mat::Scatter, q, Vec3(l, 0.010f, 0.010f) }); k.u = c; k.v = Normalize(Cross(c, Vec3(1, 0.3f, 0))); k.color = Vec3(1.7f, 1.7f, 1.6f); }
+			break;
+		}
+		case Obs::MicaFlakes:
+			for (int i = 0, n = r.Int(3, 7); i < n; i++) { const float a = r.Range(0.07f, 0.19f); Inclusion& k = Plate({ PlatePat::HexPlate, Mat::Scatter, In(0.25f, 0.3f), r.Dir() + Vec3(0, 0, 0.8f), a, a * r.Range(0.6f, 1), 0 }); k.color = Vec3(0.62f, 0.34f, 0.13f); }
+			break;
+		case Obs::PyriteCube:
+			for (int i = 0, n = r.Int(1, 3); i < n; i++) { const float a = r.Range(0.05f, 0.10f); Inclusion& k = Add({ r.Chance(0.6f) ? Shape::Box : Shape::Octahedron, Mat::Metal, In(0.25f, 0.3f), Vec3(a, a, a) }); k.color = Vec3(0.92f, 0.74f, 0.36f); k.rough = 0.35f; }
+			break;
+		case Obs::AmphiboleNeedles:
+		{
+			const Vec3 p = In(0.6f, 0.2f, 0.5f, 0.4f);
+			for (int i = 0, n = r.Int(7, 13); i < n; i++) { const float l = r.Range(0.25f, 0.62f) * size; const Vec3 q = Near(p, 0.6f * size); if (!s.cut.Inside(q, 0.3f)) continue; Inclusion& k = Add({ Shape::Needle, Mat::Scatter, q, Vec3(l, 0.014f, 0.014f) }); k.color = Vec3(1.5f, 1.9f, 1.4f); }
+			break;
+		}
+		case Obs::NailHead:
+		{
+			Vec3 p = In(0.6f, 0.2f, 0.5f, 0.45f); for (int i = 0; i < 20 && !s.cut.Inside(p + c * 0.62f, 0.03f); i++) p = In(0.4f, 0.2f, 0.6f, 0.45f);
+			for (int i = 0, n = r.Int(2, 5); i < n; i++)
+			{
+				const Vec3 q = i ? Near(p, 0.6f * size) : p; const float l = r.Range(0.16f, 0.30f); if (i && !(s.cut.Inside(q, 0.35f) && s.cut.Inside(q + c * (2 * l), 0.03f))) continue;
+				// a cone in three steps, widest at the crystal it grew from
+				for (int j = 0; j < 3; j++) { const float w = 0.036f - 0.011f * j; Inclusion& k = Add({ Shape::Needle, Mat::Dielectric, q + c * (l * (2 * j + 1) / 3), Vec3(l / 3, w, w) }); k.u = c; k.v = Normalize(Cross(c, Vec3(1, 0.3f, 0))); k.index = Vec3(1.33f, 1.333f, 1.337f); }
+				Inclusion& h = Add({ Shape::HexPrism, Mat::Dielectric, q, Vec3(0.060f, 0.060f, 0.030f) }); h.u = Normalize(Cross(c, Vec3(1, 0.3f, 0))); h.v = Normalize(Cross(c, h.u)); h.index = Vec3(1.665f, 1.67f, 1.68f);
+			}
+			break;
+		}
+		case Obs::OilResidue:
+			for (int i = 0, n = r.Int(1, 3); i < n; i++) { const float a = r.Range(0.8f, 1.4f) * size; Inclusion& k = Plate({ PlatePat::Filled, Mat::Film, In(0.4f, 0.25f, 0.6f, 0.4f), Oblique(), a, a * r.Range(0.55f, 0.9f), a * 0.14f }); k.index = Vec3(1.500f, 1.505f, 1.515f); }   // bends all colours alike, so no flash
+			break;
+		case Obs::MetalCrumbs:
+		{
+			const Vec3 p = In(0.45f, 0.25f, 0.65f, 0.5f);
+			for (int i = 0, n = r.Int(12, 20); i < n; i++) { const float a = r.Range(0.022f, 0.050f); const Vec3 q = Near(p, 0.32f); Inclusion& k = Add({ r.Chance(0.5f) ? Shape::Box : Shape::Octahedron, Mat::Metal, q, Vec3{a, a * r.Range(0.5f, 1), a * 0.4f} }); k.color = green ? Vec3(1.0f, 0.78f, 0.32f) : Vec3(0.98f, 0.55f, 0.33f); k.rough = 0.5f; }
+			break;
+		}
+		case Obs::ColourSheet:
+			for (int i = 0; i < 3; i++) { Inclusion& k = Add({ Shape::Plate, Mat::Film, Vec3(0, 0, s.optics.growthRadius + 0.03f * i), Vec3(s.cut.rx * 1.6f, s.cut.rx * 1.6f, 0) }); k.u = Vec3(1, 0, 0); k.v = Vec3(0, 1, 0); k.index = s.optics.index; k.color = Vec3(0.45f, 0.90f, 0.62f); }
+			break;
+		case Obs::JoinBubbles:
+			for (int i = 0, n = r.Int(8, 15); i < n; i++) { const Vec3 q = In(0.2f, 0.3f, 0.7f, 0.7f); const float a = r.Range(0.04f, 0.13f); Inclusion& k = Add({ Shape::Ellipsoid, Mat::Dielectric, Vec3(q.x, q.y, s.optics.growthRadius + 0.09f), Vec3{a, a * r.Range(0.6f, 1), 0.014f} }); k.u = Vec3(1, 0, 0); k.v = Vec3(0, 1, 0); k.index = Vec3(1, 1, 1); }
+			break;
+		// ---- sapphire
+		case Obs::CarbonicCavity:
+			for (int i = 0, n = r.Int(1, 3); i < n; i++)
+			{
+				// a flat hollow lying nearly level; the bubble is as thick as the hollow, so that it is met first from either side
+				const Vec3 p = In(0.35f, 0.3f, 0.7f, 0.5f), up = Normalize(r.Dir() * 0.45f + Vec3(0, 0, 1)); const float a = r.Range(0.16f, 0.27f), z = a * r.Range(0.28f, 0.36f);
+				Inclusion& k = Add({ Shape::HexPrism, Mat::Dielectric, p, Vec3(a, a * 0.8f, z) }); k.index = Vec3(1.19f, 1.195f, 1.20f); k.u = Normalize(Cross(up, r.Dir())); k.v = Normalize(Cross(up, k.u)); const Vec3 u = k.u, y = k.v;
+				Inclusion& gas = Add({ Shape::Ellipsoid, Mat::Dielectric, p + u * (a * 0.16f) + y * (a * 0.12f), Vec3(a * 0.40f, a * 0.40f, z * 1.06f) }); gas.u = u; gas.v = y; gas.index = Vec3(1, 1, 1);
+			}
+			break;
+		case Obs::InkSpots:
+			for (int i = 0, n = r.Int(5, 9); i < n; i++)
+			{
+				const Vec3 p = In(0.3f, 0.3f); const float a = r.Range(0.16f, 0.30f);
+				Inclusion& k = Add({ Shape::Cloud, Mat::Scatter, p, Vec3(a, a, a) }); k.color = Vec3(0.06f, 0.12f, 0.70f); k.amount = r.Range(9.0f, 14.0f);
+				Inclusion& d = Add({ Shape::Ellipsoid, Mat::Dark, p, Vec3(0.028f, 0.020f, 0.020f) }); d.color = Vec3(0.04f, 0.03f, 0.05f);
+			}
+			break;
+		case Obs::BlueCracks:
+		{
+			const Vec3 hub = In(0.4f, 0.3f, 0.6f, 0.3f);
+			for (int i = 0, n = r.Int(5, 7); i < n; i++) { const float a = r.Range(1.2f, 1.9f) * size; const Vec3 at = i ? Near(hub, 0.8f * size) : hub; Inclusion& k = Plate({ PlatePat::Filled, Mat::Film, at, Oblique(), a, a * r.Range(0.6f, 0.9f), a * 0.14f }); k.index = Vec3(1.670f, 1.764f, 1.960f); k.color = Vec3(0.30f, 0.45f, 0.94f); }
+			break;
+		}
 		default: break;
 		}
-		(void)ruby;
 	}
 };
 
@@ -286,6 +375,8 @@ inline Light BestLight(Obs o)
 	switch (o)
 	{
 	case Obs::SilkLong: return Light::Fiber;
+	case Obs::BlueCracks: return Light::Diffuse;
+	case Obs::MetalCrumbs: return Light::Fiber;
 	default: { const int l = Info(o).lights; return (l & LD) ? Light::Darkfield : ((l & LF) ? Light::Fiber : ((l & LB) ? Light::Brightfield : Light::Diffuse)); }
 	}
 }
@@ -376,6 +467,12 @@ inline void FindSights(Stone& s)
 	}
 }
 
+// The stone on its edge, looking along the girdle.
+inline Sight SideOn(const Stone& s)
+{
+	Sight g; g.found = true; g.yaw = 0.1f; g.pitch = 1.35f; g.light = Light::Diffuse; g.mag = std::max(12.0f, std::min(34.0f, 115.0f / (s.cut.rx * 1.15f))); g.immersion = true; g.pixels = 100; return g;
+}
+
 inline Stone Generate(int profile, uint64_t seed)
 {
 	using namespace Detail;
@@ -383,9 +480,10 @@ inline Stone Generate(int profile, uint64_t seed)
 	Stone s; s.profile = profile; s.truth = v.cls; s.seed = seed;
 	Rng r(seed * 131 + profile * 7919 + 17);
 	Optics& o = s.optics;
-	const bool dia = Info(v.cls).species == Species::Diamond;
+	const Species sp = Info(v.cls).species; const bool dia = sp == Species::Diamond, green = sp == Species::Emerald, blue = sp == Species::Sapphire;
 	auto fact = [&](Obs k) { if (k != Obs::Count) s.facts.push_back(k); return k; };
 	auto draw = [&](std::initializer_list<Obs> set) { return fact(Draw(v, set, r)); };
+	auto drawOr = [&](std::initializer_list<Obs> set, Obs usual) { const Obs k = Draw(v, set, r); return fact(k == Obs::Count ? usual : k); };   // the usual reading unless this variety has its own
 
 	// ---- size, colour grade, cut
 	if (dia)
@@ -400,6 +498,8 @@ inline Stone Generate(int profile, uint64_t seed)
 	{
 		s.carat = r.Range(0.9f, 3.6f); s.spec.cut = r.Chance(0.7f) ? Cut::OvalMixed : Cut::CushionMixed; s.spec.aspect = r.Range(0.76f, 0.9f);
 		s.spec.radius = 3.45f * std::pow(s.carat, 1.0f / 3) * 0.92f; s.spec.table = r.Range(0.55f, 0.62f); s.spec.crown = r.Range(33, 38); s.spec.pavilion = r.Range(41, 45);
+		// most emeralds are cut in steps, which spares a brittle crystal
+		if (green && r.Chance(0.8f)) { s.spec.cut = Cut::EmeraldStep; s.spec.aspect = r.Range(0.66f, 0.82f); s.spec.radius *= 1.08f; }
 	}
 	s.cut = BuildCut(s.spec);
 	const float size = s.spec.radius / 3.25f;
@@ -422,6 +522,21 @@ inline Stone Generate(int profile, uint64_t seed)
 		o.absO = Vec3(0.012f, 0.50f, 0.27f) * depth; o.absE = Vec3(0.016f, 0.33f, 0.34f) * depth;
 		if (v.cls == Class::Spinel) { o.index = Vec3(1.712f, 1.718f, 1.729f); o.biref = 0; o.absO = o.absE = Vec3(0.02f, 0.38f, 0.32f) * depth; }
 		if (v.cls == Class::RedGlass) { float n = r.Range(1.52f, 1.68f); o.index = Vec3(n - 0.006f, n, n + 0.013f); o.biref = 0; o.absO = o.absE = Vec3(0.03f, 0.55f, 0.50f) * depth; }
+		if (green || blue)
+		{
+			// deep enough to show the colour, pale enough to see into, whatever the size
+			depth *= 1 / size; const Vec3 leafO(0.30f, 0.030f, 0.17f), leafE(0.32f, 0.045f, 0.11f), skyO(0.38f, 0.23f, 0.030f), skyE(0.34f, 0.155f, 0.045f), goldO(0.015f, 0.055f, 0.36f), goldE(0.018f, 0.075f, 0.32f);
+			if (blue) drawOr({ Obs::ColourBlue, Obs::ColourGold }, Obs::ColourBlue);
+			const bool gold = s.Has(Obs::ColourGold); o.absO = (green ? leafO : (gold ? goldO : skyO)) * depth; o.absE = (green ? leafE : (gold ? goldE : skyE)) * depth;
+			if (green) { const float n = r.Range(1.576f, 1.588f); o.index = Vec3(n - 0.007f, n, n + 0.012f); o.biref = -r.Range(0.005f, 0.008f); o.bath = 1.575f; }
+			if (v.cls == Class::SapHydrothermal) { o.absO = Vec3(0.34f, 0.10f, 0.045f) * depth; o.absE = Vec3(0.30f, 0.15f, 0.030f) * depth; }
+			if (v.cls == Class::BlueSpinel) { o.index = Vec3(1.721f, 1.728f, 1.739f); o.biref = 0; o.absE = o.absO; }
+			if (v.cls == Class::GreenGlass || v.cls == Class::BlueGlass) { const float n = v.cls == Class::GreenGlass ? r.Range(1.505f, 1.515f) : r.Range(1.50f, 1.56f); o.index = Vec3(n - 0.005f, n, n + 0.010f); o.biref = 0; o.absE = o.absO; o.bath = n; }
+			if (v.cls == Class::EmAssembled) { o.absO = o.absE = Vec3(0.012f, 0.004f, 0.006f); o.growthRadius = r.Range(-0.12f, -0.02f); }
+			if (v.cls == Class::SapGlassFilled) o.absO = o.absE = Vec3(0.030f, 0.022f, 0.006f);
+			// flame fusion bends all its layers alike, seen or not
+			if (v.cls == Class::SapFlameFusion) { o.growthFreq = r.Range(9, 15) / size; o.growthRadius = r.Range(6, 12); const float a = r.Range(0, 6.28f); o.growthOrigin = Normalize(Vec3{std::cos(a), std::sin(a), r.Range(-0.25f, 0.25f)}); }
+		}
 		if (v.cls == Class::RubyLaser) { o.biref = 0; o.absO = o.absE = Vec3(0.05f, 0.42f, 0.32f); o.haze = r.Range(0.16f, 0.30f); o.cAxis = Vec3(0, 0, 1); o.girdleRough = 0.3f; }
 	}
 
@@ -439,12 +554,37 @@ inline Stone Generate(int profile, uint64_t seed)
 			o.growth = Growth::OctahedralPatchy; o.growthStrength = 1; o.growthFreq = r.Range(4.5f, 7); o.growthColor = r.Chance(0.6f) ? Vec3(0.16f, 0.27f, 0.42f) : Vec3(0.20f, 0.20f, 0.20f); o.growthOrigin = Vec3{r.Range(-0.4f, 0.4f), r.Range(-0.4f, 0.4f), -0.4f};
 			break;
 		case Obs::CurvedStriae:
+			if (blue) { o.growth = Growth::CurvedStriae; o.growthStrength = 1; o.growthColor = s.Has(Obs::ColourGold) ? Vec3(0.02f, 0.08f, 0.55f) : Vec3(0.60f, 0.36f, 0.05f); o.absO = o.absO * 0.45f; o.absE = o.absE * 0.45f; break; }
 			o.growth = Growth::CurvedStriae; o.growthStrength = 1; o.growthFreq = r.Range(22, 38) / size; o.growthColor = Vec3(0.015f, 0.42f, 0.24f); o.absO = o.absO * 0.72f; o.absE = o.absE * 0.72f; o.growthRadius = r.Range(6, 12); { float a = r.Range(0, 6.28f); o.growthOrigin = Normalize(Vec3(std::cos(a), std::sin(a), r.Range(-0.25f, 0.25f))); }
 			break;
 		case Obs::AngularZoning:
+			if (green || blue)
+			{
+				o.growth = Growth::AngularZoning; o.growthStrength = 1; o.growthFreq = r.Range(4, 7) / size; o.growthColor = green ? Vec3(0.34f, 0.04f, 0.20f) : (s.Has(Obs::ColourGold) ? Vec3(0.02f, 0.08f, 0.55f) : Vec3(0.60f, 0.36f, 0.05f)); o.absO = o.absO * 0.5f; o.absE = o.absE * 0.5f; o.growthOrigin = Vec3{r.Range(-0.7f, 0.7f), r.Range(-0.5f, 0.5f), 0};
+				break;
+			}
 			o.growth = Growth::AngularZoning; o.growthStrength = 1; o.growthFreq = r.Range(5, 9) / size; o.growthColor = Vec3(0.02f, 0.55f, 0.32f); o.absO = o.absO * 0.65f; o.absE = o.absE * 0.65f; o.growthOrigin = Vec3{r.Range(-0.7f, 0.7f), r.Range(-0.5f, 0.5f), 0};
 			break;
+		case Obs::ChevronGrowth: case Obs::SeedPlate:
+		{
+			const bool plate = q.first == Obs::SeedPlate; const Vec3 body = o.absO;
+			if (plate && !s.Has(Obs::ChevronGrowth)) fact(Obs::ChevronGrowth);
+			if (o.growth != Growth::Chevron)
+			{
+				const float a = r.Range(0, 6.28f); o.growth = Growth::Chevron; o.growthStrength = 1; o.growthFreq = r.Range(2.6f, 3.6f) / size; o.growthOrigin = Normalize(Vec3{std::cos(a), std::sin(a), r.Range(-0.2f, 0.2f)}); o.growthRatio = 0;
+				o.growthColor = body * 1.35f; o.absO = o.absO * 0.35f; o.absE = o.absE * 0.35f;
+			}
+			if (plate) { o.growthRatio = r.Range(0.32f, 0.50f); o.growthRadius = r.Range(-0.5f, 0.5f) * size; o.growthColor = o.growthColor * 1.1f; o.absO = o.absO * 0.2f; o.absE = o.absE * 0.2f; }
+			break;
+		}
+		case Obs::ColourSkin:
+		{
+			const bool gold = s.Has(Obs::ColourGold);
+			o.growth = Growth::Skin; o.growthStrength = 1; o.growthFreq = r.Range(2.0f, 3.0f); o.growthRadius = r.Range(0.16f, 0.21f); o.growthColor = gold ? Vec3(0.15f, 1.1f, 2.9f) : Vec3(2.8f, 1.7f, 0.25f); o.absO = o.absE = gold ? Vec3(0.02f, 0.05f, 0.05f) : Vec3(0.030f, 0.020f, 0.005f);
+			break;
+		}
 		case Obs::GlassSwirls:
+			if (blue) { o.growth = Growth::Swirl; o.growthStrength = 1; o.growthFreq = r.Range(0.7f, 1.1f); o.growthColor = Vec3(0.50f, 0.32f, 0.05f); o.absO = o.absE = o.absO * 0.5f; break; }
 			o.growth = Growth::Swirl; o.growthStrength = 1; o.growthFreq = r.Range(0.7f, 1.1f); o.growthColor = Vec3(0.02f, 0.40f, 0.34f); o.absO = o.absE = o.absO * 0.7f;
 			break;
 		case Obs::GrainMosaic:
@@ -467,20 +607,37 @@ inline Stone Generate(int profile, uint64_t seed)
 	default: break;
 	}
 	if (v.cls >= Class::RubyNatural && v.cls <= Class::RubyFlux) fact(Obs::PolarBlinks);
-	switch (draw({ Obs::LwInert, Obs::LwBlue, Obs::LwYellowGreen, Obs::LwOrange, Obs::LwRedStrong, Obs::LwRedWeak, Obs::LwCrackNet }))
+	if (IsBeryl(v.cls) || IsSapphire(v.cls)) fact(Obs::PolarBlinks);
+	switch (draw({ Obs::LwInert, Obs::LwBlue, Obs::LwYellowGreen, Obs::LwOrange, Obs::LwRedStrong, Obs::LwRedWeak, Obs::LwCrackNet, Obs::LwPatchy }))
 	{
+	case Obs::LwPatchy: break;
 	case Obs::LwBlue: o.lw = Vec3(0.10f, 0.26f, 1.0f) * 0.7f; break;
 	case Obs::LwYellowGreen: o.lw = Vec3(0.45f, 0.62f, 0.12f) * 0.35f; break;
 	case Obs::LwOrange: o.lw = Vec3(0.95f, 0.38f, 0.06f) * 0.35f; break;
 	case Obs::LwRedStrong: o.lw = Vec3(1.0f, 0.045f, 0.05f) * 1.1f; break;
 	case Obs::LwRedWeak: o.lw = Vec3(1.0f, 0.04f, 0.04f) * 0.10f; break;
-	case Obs::LwCrackNet: o.lw = Vec3(1.0f, 0.04f, 0.04f) * 0.35f; o.fillerGlow = 0.8f; break;
+	case Obs::LwCrackNet: o.lw = green ? Vec3(0.03f, 0.05f, 0.03f) : Vec3(1.0f, 0.04f, 0.04f) * 0.35f; o.fillerGlow = 0.8f; break;
 	default: break;
 	}
 	o.lwPattern = o.lw;
-	Obs sw = draw({ Obs::SwInert, Obs::SwWeakerBlue, Obs::SwYellowGreen, Obs::SwCross, Obs::SwRed, Obs::SwChalky });
+	if (s.Has(Obs::LwPatchy)) { o.lw = Vec3(0.02f, 0.02f, 0.01f); o.lwPattern = Vec3(0.75f, 0.80f, 0.34f) * 0.45f; o.glowGrowth = Growth::AngularZoning; if (o.growth == Growth::None) o.growthFreq = 5; }
+	Obs sw = draw({ Obs::SwInert, Obs::SwWeakerBlue, Obs::SwYellowGreen, Obs::SwCross, Obs::SwRed, Obs::SwChalky, Obs::SwCurved });
 	if (sw == Obs::SwWeakerBlue && !s.Has(Obs::LwBlue)) { s.facts.back() = Obs::SwInert; sw = Obs::SwInert; }   // cannot be weaker than nothing
 	if (s.Has(Obs::LwBlue) && sw != Obs::SwWeakerBlue) { s.facts.back() = Obs::SwWeakerBlue; sw = Obs::SwWeakerBlue; }
+	if (blue || green)
+	{
+		const Vec3 milk(0.52f, 0.66f, 0.95f);
+		if (sw == Obs::SwRed) o.sw = o.swPattern = Vec3(1.0f, 0.05f, 0.05f) * (s.Has(Obs::LwRedStrong) ? 0.5f : 0.10f);
+		if (sw == Obs::SwCurved) { o.sw = milk * 0.015f; o.swPattern = milk * 0.30f; o.glowGrowth = Growth::CurvedStriae; }
+		if (sw == Obs::SwChalky)
+		{
+			// straight zones in a crystal that has them, an even haze in glass, spinel and flame fusion
+			const bool zones = v.cls == Class::SapNatural || v.cls == Class::SapHeated || v.cls == Class::SapDiffused || v.cls == Class::SapFlux;
+			o.swPattern = (v.cls == Class::SapFlux ? Vec3(0.72f, 0.80f, 0.45f) : milk) * 0.36f; o.sw = zones ? o.swPattern * 0.08f : o.swPattern * 0.6f;
+			if (zones) { o.glowGrowth = Growth::AngularZoning; if (o.growth != Growth::AngularZoning) o.growthFreq = o.growth == Growth::Skin ? o.growthFreq : 5; } else o.swPattern = o.sw;
+		}
+		sw = Obs::Count;
+	}
 	switch (sw)
 	{
 	case Obs::SwWeakerBlue: o.sw = o.swPattern = Vec3(0.10f, 0.26f, 1.0f) * 0.22f; break;
@@ -505,26 +662,41 @@ inline Stone Generate(int profile, uint64_t seed)
 	case Class::Spinel: s.sg = 3.60f; fact(Obs::SgSpinel); break;
 	case Class::RedGlass: s.sg = r.Chance(0.5f) ? r.Range(2.5f, 3.2f) : r.Range(4.3f, 4.7f); fact(Obs::SgGlass); break;
 	case Class::RubyLaser: s.sg = r.Range(3.55f, 3.82f); fact(Obs::SgPorous); break;
+	case Class::GreenGlass: case Class::BlueGlass: s.sg = r.Range(2.44f, 2.56f); fact(Obs::SgGlass); break;
+	case Class::BlueSpinel: s.sg = 3.64f; fact(Obs::SgSpinel); break;
+	case Class::EmFlux: s.sg = 2.652f; fact(Obs::SgBerylLow); break;
+	case Class::EmNatural: case Class::EmFilled: case Class::EmHydrothermal: case Class::EmAssembled: s.sg = v.cls == Class::EmNatural || v.cls == Class::EmFilled ? r.Range(2.70f, 2.755f) : r.Range(2.69f, 2.71f); fact(Obs::SgBeryl); break;
 	default: s.sg = dia ? 3.52f : 4.00f; fact(dia ? Obs::SgDiamond : Obs::SgCorundum); break;
 	}
-	s.sg += r.Range(-0.012f, 0.012f);
+	s.sg += r.Range(-0.012f, 0.012f) * (v.cls == Class::EmFlux ? 0.4f : 1.0f);
+	if (v.cls == Class::EmFlux && Draw(v, { Obs::RiBerylLow, Obs::RiBeryl }, r) == Obs::RiBerylLow) { const float n = r.Range(1.5615f, 1.5645f); o.index = Vec3(n - 0.007f, n, n + 0.012f); o.biref = -r.Range(0.003f, 0.004f); fact(Obs::RiBerylLow); }
 	s.ri = o.index.y;
 	if (dia) fact(Obs::RiOver);
 	else if (v.cls == Class::Spinel) fact(Obs::RiSpinel);
-	else if (v.cls == Class::RedGlass) fact(Obs::RiGlass);
+	else if (v.cls == Class::RedGlass || v.cls == Class::GreenGlass || v.cls == Class::BlueGlass) fact(Obs::RiGlass);
+	else if (green) { if (!s.Has(Obs::RiBerylLow)) fact(Obs::RiBeryl); }
+	else if (v.cls == Class::BlueSpinel) fact(Obs::RiSynSpinel);
 	else fact(v.cls == Class::RubyLaser ? Obs::RiPatchy : Obs::RiCorundum);
-	if (!dia) { fact(v.cls == Class::RubyLaser ? Obs::DichroPatchy : (v.cls == Class::Spinel || v.cls == Class::RedGlass ? Obs::DichroOne : Obs::DichroTwo)); fact(v.cls == Class::Spinel || v.cls == Class::RedGlass ? Obs::LineSpinel : Obs::LineRuby); }
-	else draw({ Obs::Line415, Obs::LineNone });
-	if (!dia && v.cls != Class::RubyGlassFilled) fact(Obs::NoFiller);
-	switch (draw({ Obs::DeepOctahedral, Obs::DeepNetwork, Obs::DeepSectors, Obs::DeepStriations, Obs::DeepCurved, Obs::DeepAngular, Obs::DeepEven, Obs::DeepGrains }))
+	if (green || blue)
 	{
+		drawOr({ Obs::DichroOne, Obs::DichroBlue, Obs::DichroWeak }, green ? Obs::DichroGreen : Obs::DichroBlue); drawOr({ Obs::LineNone, Obs::LineDye, Obs::LineIron, Obs::LineCobalt }, green ? Obs::LineEmerald : Obs::LineNone);
+		draw({ Obs::LabNatural, Obs::LabHydrothermal, Obs::LabFlux, Obs::LabMelt, Obs::LabFiller, Obs::LabDiffused, Obs::LabOther });
+		if (s.Has(Obs::DichroWeak) && s.Has(Obs::ColourBlue)) *std::find(s.facts.begin(), s.facts.end(), Obs::DichroWeak) = Obs::DichroBlue;
+		if (s.Has(Obs::DichroBlue) && s.Has(Obs::ColourGold)) *std::find(s.facts.begin(), s.facts.end(), Obs::DichroBlue) = Obs::DichroWeak;
+	}
+	else if (!dia) { fact(v.cls == Class::RubyLaser ? Obs::DichroPatchy : (v.cls == Class::Spinel || v.cls == Class::RedGlass ? Obs::DichroOne : Obs::DichroTwo)); fact(v.cls == Class::Spinel || v.cls == Class::RedGlass ? Obs::LineSpinel : Obs::LineRuby); }
+	else draw({ Obs::Line415, Obs::LineNone });
+	if (!dia && v.cls != Class::RubyGlassFilled && v.cls != Class::EmFilled && v.cls != Class::SapGlassFilled) fact(Obs::NoFiller);
+	if (!green) switch (draw({ Obs::DeepOctahedral, Obs::DeepNetwork, Obs::DeepSectors, Obs::DeepStriations, Obs::DeepCurved, Obs::DeepAngular, Obs::DeepEven, Obs::DeepGrains, Obs::DeepCracks }))
+	{
+	case Obs::DeepCracks: o.deep = Vec3(0.02f, 0.025f, 0.05f); o.deepPattern = Vec3(0.45f, 0.62f, 1.0f); break;
 	case Obs::DeepOctahedral: o.deep = Vec3(0.02f, 0.06f, 0.22f); o.deepPattern = Vec3(0.12f, 0.32f, 1.0f); break;
 	case Obs::DeepNetwork: o.deep = Vec3(0.03f, 0.06f, 0.24f); o.deepPattern = Vec3(0.20f, 0.42f, 1.0f); break;
 	case Obs::DeepSectors: o.deep = Vec3(0.02f, 0.10f, 0.11f); o.deepPattern = Vec3(0.14f, 0.78f, 0.62f); break;
 	case Obs::DeepStriations: { bool raw = std::string(v.key) == "cvd_asgrown"; o.deep = raw ? Vec3(0.62f, 0.17f, 0.10f) : Vec3(0.04f, 0.34f, 0.30f); o.deepPattern = raw ? Vec3(0.95f, 0.42f, 0.16f) : Vec3(0.14f, 0.72f, 0.60f); break; }
-	case Obs::DeepCurved: case Obs::DeepAngular: o.deep = Vec3(0.40f, 0.03f, 0.06f); o.deepPattern = Vec3(0.85f, 0.30f, 0.45f); break;
+	case Obs::DeepCurved: case Obs::DeepAngular: o.deep = blue ? Vec3(0.03f, 0.06f, 0.14f) : Vec3(0.40f, 0.03f, 0.06f); o.deepPattern = !blue ? Vec3(0.85f, 0.30f, 0.45f) : (v.cls == Class::SapFlux ? Vec3(0.55f, 0.80f, 0.35f) : Vec3(0.30f, 0.48f, 0.95f)); break;
 	case Obs::DeepGrains: o.deep = Vec3(0.30f, 0.02f, 0.03f); o.deepPattern = Vec3(0.95f, 0.12f, 0.12f); break;
-	default: o.deep = o.deepPattern = dia ? Vec3(0.04f, 0.05f, 0.09f) : Vec3(0.45f, 0.04f, 0.05f); break;
+	default: o.deep = o.deepPattern = dia ? Vec3(0.04f, 0.05f, 0.09f) : blue ? Vec3(0.05f, 0.08f, 0.18f) : Vec3(0.45f, 0.04f, 0.05f); break;
 	}
 
 	// ---- things inside
@@ -534,16 +706,43 @@ inline Stone Generate(int profile, uint64_t seed)
 		if (Info(q.first).kind != Kind::Pick || !r.Chance(q.second)) continue;
 		s.features.push_back(Feature{ q.first, Sight() }); m.feature = (int)s.features.size() - 1; m.Make(q.first);
 	}
+	if (v.cls == Class::EmAssembled) { s.features.push_back(Feature{ Obs::ColourSheet, Sight() }); m.feature = (int)s.features.size() - 1; m.Make(Obs::ColourSheet); }
+	if (green && s.Has(Obs::LwCrackNet) && !s.features.empty())
+	{
+		// a filler can only glow where there is one
+		bool film = false; for (const Inclusion& i : s.inclusions) if (i.pat == PlatePat::Filled && i.shape == Shape::Plate) film = true;
+		if (!film) { *std::find(s.facts.begin(), s.facts.end(), Obs::LwCrackNet) = Obs::LwInert; o.lw = o.lwPattern = Vec3(); o.fillerGlow = 0; }
+	}
 	if (s.inclusions.size() > (size_t)MaxInclusions) s.inclusions.resize(MaxInclusions);
 	FindSights(s);
-	for (const Feature& f : s.features) if (f.sight.found) s.facts.push_back(f.obs);
+	for (Feature& f : s.features)
+	{
+		if (f.obs == Obs::ColourSheet) f.sight = SideOn(s);
+		else if (f.sight.found) s.facts.push_back(f.obs);
+	}
 	return s;
+}
+
+// Face up in the immersion cell, where light goes nearly straight, so a thing lies where it seems to lie.
+inline Sight Soaked(const Stone& s, Obs o)
+{
+	for (int pose = 0; pose < 3; pose++) for (size_t n = 0; n < s.inclusions.size(); n++)
+	{
+		const Inclusion& k = s.inclusions[n]; if (s.features[k.feature].obs != o || k.shape == Shape::Cloud) continue;
+		Sight g; g.found = true; g.immersion = true; g.light = Light::Diffuse; g.yaw = 0.2f; g.pitch = 0.16f * pose; g.mag = 60; g.pixels = 100;
+		View v = ViewFrom(g); const Vec3 at(Dot(v.row0, k.pos), Dot(v.row1, k.pos), Dot(v.row2, k.pos));
+		g.x = at.x; g.y = at.y; g.focus = at.z;
+		const Pick p = PickRay(Pack(s.cut, s.optics, s.inclusions, ViewFrom(g)), 0, 0);
+		if (p.inclusion >= 0 && s.features[s.inclusions[p.inclusion].feature].obs == o && p.blur < 0.05f) return g;
+	}
+	return Sight();
 }
 
 // Where a feature shows best. Features spread through the whole stone have a fixed way of looking at them.
 inline Sight SightFor(const Stone& s, Obs o, bool immersion)
 {
-	for (const Feature& f : s.features) if (f.obs == o) return f.sight;
+	if (o == Obs::InkSpots && immersion) { const Sight g = Soaked(s, o); if (g.found) return g; }
+	for (const Feature& f : s.features) if (f.obs == o) { Sight g = f.sight; g.immersion = g.immersion && immersion; return g; }
 	Sight g; if (Info(o).kind != Kind::Whole) return g;
 	g.found = true; g.yaw = 0.2f; g.light = Light::Diffuse; g.mag = 32; g.focus = s.cut.top * 0.3f; g.immersion = immersion; g.pixels = 100;
 	if (o == Obs::FacetDoubling)
@@ -575,6 +774,7 @@ inline Optics DeepOptics(const Stone& s)
 	if (s.Has(Obs::DeepStriations)) { o.glowGrowth = Growth::CvdLayers; o.growthFreq = 9; o.growthOrigin = Normalize(Vec3(0.25f, 0.1f, 1)); }
 	if (s.Has(Obs::DeepCurved)) o.glowGrowth = Growth::CurvedStriae;
 	if (s.Has(Obs::DeepAngular)) { o.glowGrowth = Growth::AngularZoning; if (o.growth != Growth::AngularZoning) o.growthFreq = 6; }
+	if (s.Has(Obs::DeepCracks)) { o.glowGrowth = Growth::Web; o.growthFreq = 0.8f; }
 	if (s.Has(Obs::DeepGrains)) o.glowGrowth = Growth::Grains;
 	return o;
 }
