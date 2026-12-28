@@ -50,9 +50,23 @@ window.SLOPWARE = {
     }
    ]
   },
+  "gem-dandy": {
+   "prompts": 1,
+   "tokens": 3623567,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-28T05:14:59-07:00",
+     "note": "a cartoon jewelry shop where the loupe keeps you honest",
+     "prompts": 1,
+     "tokens": 3623567
+    }
+   ]
+  },
   "gemstone-inspection": {
    "prompts": 6,
-   "tokens": 3893465,
+   "tokens": 3937113,
    "sharedWith": null,
    "versions": [
     {
@@ -81,7 +95,7 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:01:29-07:00",
      "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
      "prompts": 2,
-     "tokens": 2163772
+     "tokens": 2207420
     }
    ]
   },

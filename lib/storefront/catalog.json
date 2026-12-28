@@ -394,6 +394,17 @@
     }
    ]
   },
+  "gem-dandy": {
+   "title": "Gem Dandy",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/gem-dandy/",
+     "label": "/gem-dandy/"
+    }
+   ]
+  },
   "gemstone-inspection": {
    "title": "Gemstone Inspection Simulator",
    "listings": [
