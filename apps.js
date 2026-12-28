@@ -51,8 +51,8 @@ window.SLOPWARE = {
    ]
   },
   "gemstone-inspection": {
-   "prompts": 3,
-   "tokens": 1478686,
+   "prompts": 4,
+   "tokens": 1700629,
    "sharedWith": null,
    "versions": [
     {
@@ -66,8 +66,8 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-28T00:48:12-07:00",
      "note": "smooth picture at once after focus and zoom, no grain",
-     "prompts": 2,
-     "tokens": 737811
+     "prompts": 3,
+     "tokens": 959754
     }
    ]
   },
@@ -510,23 +510,6 @@ window.SLOPWARE = {
      "n": 756,
      "date": "2026-12-27T15:23:55-07:00",
      "note": "Let the word that destroys an item be typed at once"
-    }
-   ]
-  },
-  "loupe-hole": {
-   "prompts": null,
-   "tokens": null,
-   "sharedWith": null,
-   "versions": [
-    {
-     "n": 1,
-     "date": "2026-12-27T19:18:27-07:00",
-     "note": "a gemstone inspection simulator with a ray-traced microscope"
-    },
-    {
-     "n": 2,
-     "date": "2026-12-28T00:56:37-07:00",
-     "note": "no more 47-second freeze at the first start in Chrome on Windows"
     }
    ]
   },

@@ -574,17 +574,6 @@
     }
    ]
   },
-  "loupe-hole": {
-   "title": "Loupe Hole: Gemstone Inspection Simulator",
-   "listings": [
-    {
-     "platform": "site",
-     "kind": "site_page",
-     "id": "/loupe-hole/",
-     "label": "/loupe-hole/"
-    }
-   ]
-  },
   "matrix": {
    "title": "Matrix Rain",
    "listings": [
