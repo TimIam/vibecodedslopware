@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 3623567,
+   "tokens": 9667637,
    "sharedWith": null,
    "versions": [
     {
@@ -60,13 +60,20 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:14:59-07:00",
      "note": "a cartoon jewelry shop where the loupe keeps you honest",
      "prompts": 1,
-     "tokens": 3623567
+     "tokens": 3605419
+    },
+    {
+     "n": 2,
+     "date": "2026-12-28T06:59:52-07:00",
+     "note": "a cutting desk, a bigger shop, staff, and boxes you scan at the till",
+     "prompts": 0,
+     "tokens": 6062218
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 6,
-   "tokens": 3937113,
+   "tokens": 3954390,
    "sharedWith": null,
    "versions": [
     {
@@ -95,7 +102,7 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:01:29-07:00",
      "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
      "prompts": 2,
-     "tokens": 2207420
+     "tokens": 2224697
     }
    ]
   },
