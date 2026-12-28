@@ -51,8 +51,8 @@ window.SLOPWARE = {
    ]
   },
   "gemstone-inspection": {
-   "prompts": 1,
-   "tokens": 744842,
+   "prompts": 3,
+   "tokens": 1478686,
    "sharedWith": null,
    "versions": [
     {
@@ -60,7 +60,14 @@ window.SLOPWARE = {
      "date": "2026-12-27T19:20:07-07:00",
      "note": "tell natural, lab-grown, treated and imitation stones apart under a gem microscope",
      "prompts": 1,
-     "tokens": 744842
+     "tokens": 740875
+    },
+    {
+     "n": 2,
+     "date": "2026-12-28T00:48:12-07:00",
+     "note": "smooth picture at once after focus and zoom, no grain",
+     "prompts": 2,
+     "tokens": 737811
     }
    ]
   },
@@ -515,6 +522,11 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-27T19:18:27-07:00",
      "note": "a gemstone inspection simulator with a ray-traced microscope"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-28T00:56:37-07:00",
+     "note": "no more 47-second freeze at the first start in Chrome on Windows"
     }
    ]
   },
@@ -931,7 +943,7 @@ window.SLOPWARE = {
     },
     {
      "n": 10,
-     "date": "2026-12-02T02:49:26+00:00",
+     "date": "2026-12-02T02:49:26Z",
      "note": "1.3.1, updated for retail 12.1.7 (Interface 120107)"
     },
     {
@@ -1018,7 +1030,7 @@ window.SLOPWARE = {
     },
     {
      "n": 13,
-     "date": "2026-12-02T02:49:26+00:00",
+     "date": "2026-12-02T02:49:26Z",
      "note": "1.5.1, updated for retail 12.1.7 (Interface 120107)"
     }
    ]
@@ -1394,12 +1406,12 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-10-31T12:48:33+00:00",
+     "date": "2026-10-31T12:48:33Z",
      "note": "Add Mycelium, a SimAnt-style fungus colony sim"
     },
     {
      "n": 2,
-     "date": "2026-10-31T22:21:38+00:00",
+     "date": "2026-10-31T22:21:38Z",
      "note": "lead tip, abilities, slugs, roots, goals, sound"
     }
    ]
@@ -1435,102 +1447,102 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-10-31T13:20:17+00:00",
+     "date": "2026-10-31T13:20:17Z",
      "note": "Add Bear Run, a 3D downhill ski game with a bear chasing you"
     },
     {
      "n": 2,
-     "date": "2026-10-31T14:29:52+00:00",
+     "date": "2026-10-31T14:29:52Z",
      "note": "load three.js 0.185.1 from jsDelivr instead of vendoring it"
     },
     {
      "n": 3,
-     "date": "2026-10-31T22:15:56+00:00",
+     "date": "2026-10-31T22:15:56Z",
      "note": "faster acceleration and slip-angle falls"
     },
     {
      "n": 4,
-     "date": "2026-10-31T22:31:58+00:00",
+     "date": "2026-10-31T22:31:58Z",
      "note": "pole push on W, snowplough on S, tuck on Shift"
     },
     {
      "n": 5,
-     "date": "2026-10-31T22:41:40+00:00",
+     "date": "2026-10-31T22:41:40Z",
      "note": "scream for help on E"
     },
     {
      "n": 6,
-     "date": "2026-10-31T23:28:03+00:00",
+     "date": "2026-10-31T23:28:03Z",
      "note": "four rides with unlocks, a ride select screen, and a yeti"
     },
     {
      "n": 7,
-     "date": "2026-10-31T23:53:00+00:00",
+     "date": "2026-10-31T23:53:00Z",
      "note": "make the snowboard actually wipe out"
     },
     {
      "n": 8,
-     "date": "2026-11-01T00:22:08+00:00",
+     "date": "2026-11-01T00:22:08Z",
      "note": "generated music loops on Tab, and a snowstorm at 5,000 m"
     },
     {
      "n": 9,
-     "date": "2026-11-01T00:52:00+00:00",
+     "date": "2026-11-01T00:52:00Z",
      "note": "the chaser runs around trees"
     },
     {
      "n": 10,
-     "date": "2026-11-01T01:08:51+00:00",
+     "date": "2026-11-01T01:08:51Z",
      "note": "skis back to the original speed"
     },
     {
      "n": 11,
-     "date": "2026-11-01T02:44:46+00:00",
+     "date": "2026-11-01T02:44:46Z",
      "note": "unlock rides by best score, and credit earlier bests"
     },
     {
      "n": 12,
-     "date": "2026-11-01T12:51:31+00:00",
+     "date": "2026-11-01T12:51:31Z",
      "note": "realistic W/S for every ride, and nothing through the snow"
     },
     {
      "n": 13,
-     "date": "2026-11-02T15:26:29+00:00",
+     "date": "2026-11-02T15:26:29Z",
      "note": "ride the board switch, nothing turns uphill, slower chasers"
     },
     {
      "n": 14,
-     "date": "2026-11-02T15:35:04+00:00",
+     "date": "2026-11-02T15:35:04Z",
      "note": "trick button, flips and grabs, with diminishing returns"
     },
     {
      "n": 15,
-     "date": "2026-11-02T16:10:19+00:00",
+     "date": "2026-11-02T16:10:19Z",
      "note": "bear 10% faster"
     },
     {
      "n": 16,
-     "date": "2026-12-11T12:30:47+00:00",
+     "date": "2026-12-11T12:30:47Z",
      "note": "models made in Blender, a jointed rider, and a lighter frame for phones"
     },
     {
      "n": 17,
-     "date": "2026-12-11T14:49:26+00:00",
+     "date": "2026-12-11T14:49:26Z",
      "note": "bear and yeti rebuilt from skeletons, with fat, fur and a planted-foot gait"
     },
     {
      "n": 18,
-     "date": "2026-12-11T19:34:20+00:00",
+     "date": "2026-12-11T19:34:20Z",
      "note": "treetops give, gate poles are hinged, top-down puts you at the foot of the screen, and nobody stays stuck"
     },
     {
      "n": 19,
-     "date": "2026-12-11T20:14:22+00:00",
+     "date": "2026-12-11T20:14:22Z",
      "note": "an Android app, and the page laid out to run without the site's nav bar"
     },
     {
      "n": 20,
-     "date": "2026-12-11T22:59:54+00:00",
+     "date": "2026-12-11T22:59:54Z",
      "note": "offer the Android app on the start card"
     }
    ]
@@ -1542,67 +1554,67 @@ window.SLOPWARE = {
    "versions": [
     {
      "n": 1,
-     "date": "2026-10-31T23:57:19+00:00",
+     "date": "2026-10-31T23:57:19Z",
      "note": "Add Roughing It, a Mark Twain trail game"
     },
     {
      "n": 2,
-     "date": "2026-11-01T01:02:18+00:00",
+     "date": "2026-11-01T01:02:18Z",
      "note": "stop stories, road events and flavour text repeating"
     },
     {
      "n": 3,
-     "date": "2026-11-01T01:04:08+00:00",
+     "date": "2026-11-01T01:04:08Z",
      "note": "220 more Territorial Enterprise story leads"
     },
     {
      "n": 4,
-     "date": "2026-11-01T01:18:01+00:00",
+     "date": "2026-11-01T01:18:01Z",
      "note": "Part II, San Francisco, and Part III, the Pacific"
     },
     {
      "n": 5,
-     "date": "2026-11-01T12:49:04+00:00",
+     "date": "2026-11-01T12:49:04Z",
      "note": "a journey mini map"
     },
     {
      "n": 6,
-     "date": "2026-11-01T13:38:44+00:00",
+     "date": "2026-11-01T13:38:44Z",
      "note": "real pixel art for every scene"
     },
     {
      "n": 7,
-     "date": "2026-11-02T23:33:09+00:00",
+     "date": "2026-11-02T23:33:09Z",
      "note": "the road west, Hawaii choices and beach events, prospecting fix"
     },
     {
      "n": 8,
-     "date": "2026-11-02T23:38:30+00:00",
+     "date": "2026-11-02T23:38:30Z",
      "note": "newspaper leads rewritten in a period voice"
     },
     {
      "n": 9,
-     "date": "2026-11-02T23:42:05+00:00",
+     "date": "2026-11-02T23:42:05Z",
      "note": "Part I narration rewritten in a period voice"
     },
     {
      "n": 10,
-     "date": "2026-11-02T23:42:16+00:00",
+     "date": "2026-11-02T23:42:16Z",
      "note": "Parts II–III narration, period voice (in progress)"
     },
     {
      "n": 11,
-     "date": "2026-11-02T23:46:12+00:00",
+     "date": "2026-11-02T23:46:12Z",
      "note": "Parts II–III narration in a period voice"
     },
     {
      "n": 12,
-     "date": "2026-11-04T02:29:00+00:00",
+     "date": "2026-11-04T02:29:00Z",
      "note": "a phone layout"
     },
     {
      "n": 13,
-     "date": "2026-11-04T02:37:06+00:00",
+     "date": "2026-11-04T02:37:06Z",
      "note": "polish the phone layout"
     }
    ]

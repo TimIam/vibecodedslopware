@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><canvas id="c" style="width:96px;height:96px"></canvas><script type="module">
+import { loadRules } from '../rules.js'; import { Eyepiece } from '../eyepiece.js';
+try {
+  const g = window.g = await loadRules(), e = new Eyepiece(document.getElementById('c')), gl = e.gl; await e.build();
+  window.draw = (k, seed, o, S, N) => {
+    g.startPractice(k, seed); g.showMe(o); if (g.state().tool === 4) g.lamp(4);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, e.facts); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g.scene()); e.fit(e.a, S); e.fit(e.b, S); e.samples = 0;
+    for (let n = 0; n < N; n++) { e.next = n; e.pass(S, 0, S); [e.a, e.b] = [e.b, e.a]; e.samples++; }
+    const px = new Float32Array(S * S * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, e.a.fbo); gl.readPixels(0, 0, S, S, gl.RGBA, gl.FLOAT, px); return Array.from(px).filter((_, i) => i % 4 < 3);
+  };
+  window.ready = true;
+} catch (err) { window.failed = 'FAILED ' + err.message; }
+</script>
