@@ -14,7 +14,7 @@ export const DAYS = [
   { d: "2026-11-17", rebuilt: 1 }, { d: "2026-11-19", rebuilt: 1 }, { d: "2026-11-25", rebuilt: 1 }, { d: "2026-12-15", rebuilt: 1 },
   { d: "2026-12-18", rebuilt: 1 }, { d: "2026-12-19", rebuilt: 1 }, { d: "2026-12-20", rebuilt: 1 }, { d: "2026-12-21", rebuilt: 1 },
   { d: "2026-12-22", rebuilt: 1 }, { d: "2026-12-23", rebuilt: 1 },
-  { d: "2026-12-24" }, { d: "2026-12-25" }, { d: "2026-12-26" }, { d: "2026-12-27" },
+  { d: "2026-12-24" }, { d: "2026-12-25" }, { d: "2026-12-26" }, { d: "2026-12-27" }, { d: "2026-12-28" },
 ];
 
 export const CONF = {
@@ -70,6 +70,8 @@ const S = {
   azov: { on: "2026-12-27", t: "Maritime Executive on the blocked channel and Sea of Azov shipping, 9 Dec", u: "https://maritime-executive.com/article/traffic-at-sea-of-azov-ports-has-collapsed-due-to-ukrainian-strikes" },
   fullyWorks: { on: "2026-12-27", t: "News.ru: Khusnullin says the bridge is fully working, on a temporary scheme over the rail bridge, 27 Dec", u: "https://news.ru/regions/husnullin-rasskazal-o-sostoyanii-krymskogo-mosta-posle-udara-vsu" },
   queue27: { on: "2026-12-27", t: "Fontanka on the day's longest queues and a short closure after midnight, 28 Dec Moscow time", u: "https://www.fontanka.ru/2026/12/28/76862276/" },
+  speed28: { on: "2026-12-28", t: "UNN: cars take turns on a single lane, limited to 5 km/h, 28 Dec", u: "https://unn.ua/ru/news/dvizhenie-po-odnoi-polose-so-skorostyu-do-5-kmch-v-rf-zayavili-o-polnotsennoi-rabote-krimskogo-mosta" },
+  news28: { on: "2026-12-28", t: "News.ru: open to cars with no queues on the morning of 28 Dec", u: "https://news.ru/society/obstanovka-v-krymu-28-dekabrya-chto-s-poezdami-kakie-otmeneny-kak-doehat" },
 };
 
 // Pictures. post: a public Telegram post, shown through Telegram's own embed. No post: the publisher's page is linked instead.
@@ -176,7 +178,7 @@ const LOG = [
   { id: 18, from: "2026-12-19", group: "Repair work", kind: "work", title: "One rail track removed for a bypass road", conf: "seen", when: "Imaged 19 Dec",
     p: [253, 38, -23], cam: [196, 88, -92], look: [240, 36, -22], views: "",
     text: "About 500 m of one track was lifted to make a road lane through the rail arch. Slabs about 140 m beyond each end link it to the road bridge.",
-    limit: "Which track was lifted is assumed to be the one nearer the road.", src: "emp ar340 ar355 links reopen windCars arch25 rgDrive rgFirst", pics: "bypassK bypassT cars25 drive25",
+    limit: "Which track was lifted is assumed to be the one nearer the road.", src: "emp ar340 ar355 links reopen windCars arch25 rgDrive rgFirst speed28", pics: "bypassK bypassT cars25 drive25",
     rev: { "2026-12-20": { when: "Imaged 17 to 20 Dec", limit: "Whether any vehicle can use it after 20 December is unknown. Which track was lifted is assumed to be the one nearer the road." },
       "2026-12-25": { title: "Cars use a road lane in place of one rail track", when: "Opened 25 Dec", text: "About 500 m of one track was lifted to make a road lane through the rail arch, and two short link bridges join it to the road bridge. Cars were let onto it on 25 December. A satellite picture shows vehicles on the side nearer the road bridge, at both ends of the arch. A driver's video from inside the arch shows people in high-visibility clothing beside the lane.", limit: "The satellite picture has no date, and the video does not show which part of the arch it was filmed in. That cars cross slowly and one direction at a time comes from eyewitnesses quoted by Krymsky Veter." },
       "2026-12-27": { text: "About 500 m of one track was lifted to make a road lane through the rail arch, and two short link bridges join it to the road bridge. Cars were let onto it on 25 December. People at the checkpoint told the Russian newspaper Rossiyskaya Gazeta that a hard surface was laid on the track bed. A satellite picture shows vehicles on the side nearer the road bridge, at both ends of the arch. A driver's video from inside the arch shows people in high-visibility clothing beside the lane.", limit: "The satellite picture has no date, and the video does not show which part of the arch it was filmed in. That cars take turns in each direction on part of the route comes from eyewitnesses quoted by Krymsky Veter and from a Rossiyskaya Gazeta reporter who drove across." } } },
@@ -208,6 +210,7 @@ const STATUS_LOG = [
   ["2026-12-26", "Repairs", "Crews work on the rail arch while cars pass, according to the channel Exilenova+ and a driver who filmed the crossing. Russian officials give no firm date for a full repair. President Putin said on 10 December, before the latest strikes, that it may well be done by the tourist season. Denys Chystikov, Ukraine's deputy presidential representative in Crimea, said on 26 December that Russia cannot rebuild the road span before April at the earliest, because of the weather in the strait and a lack of equipment under sanctions. A retired Russian defence ministry colonel said on state TV that a full repair needs a truce and a special floating crane."],
   ["2026-12-27", "Road", "The road arch is still down. Cars use the temporary lane over the rail arch, opened on 25 December. Deputy prime minister Marat Khusnullin said on 27 December that the bridge is fully working, though on a temporary scheme. The bridge's official channel reported no delays at 13:00 Moscow time that day, then 275 vehicles waiting at 16:00, 170 of them on the Taman side. Traffic was stopped for about ten minutes just after midnight, with no reason given. A Rossiyskaya Gazeta reporter crossed the strait in 30 minutes, with cars taking turns in each direction on part of the route. Cars, motorcycles and passenger minibuses are allowed. Scheduled buses, electric cars, hybrids and trucks over 1.5 t unladen are not."],
   ["2026-12-27", "Shipping channel", "Obstructed by the fallen span. Maritime Executive said on 9 December that fully laden coastal ships had no practical way through. The Russian site K-Politika said the same day that ship tracking showed 17 support vessels near the wreck, tugs among them. Exilenova+ said on 25 December that no work is being done to clear it. No source shows any of the wreck being lifted."],
+  ["2026-12-28", "Road", "The road arch is still down. Cars use the temporary lane over the rail arch, opened on 25 December, and take turns in each direction. The Ukrainian agency UNN says they are limited to 5 km/h, without saying where that figure comes from. News.ru says the bridge was open on the morning of 28 December with no queues. Deputy prime minister Marat Khusnullin called the bridge fully working on 27 December, though on a temporary scheme, and UNN notes that he gave no date for lifting the limits. Cars, motorcycles and passenger minibuses are allowed. Scheduled buses, electric cars, hybrids and trucks over 1.5 t unladen are not."],
 ];
 
 // ---------- the record as it stood on one day ----------
