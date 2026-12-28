@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 13271978,
+   "tokens": 14627033,
    "sharedWith": null,
    "versions": [
     {
@@ -81,13 +81,20 @@ window.SLOPWARE = {
      "date": "2026-12-28T08:15:09-07:00",
      "note": "count change from an open cash drawer, and people walk round each other",
      "prompts": 0,
-     "tokens": 2248348
+     "tokens": 1337842
+    },
+    {
+     "n": 5,
+     "date": "2026-12-28T09:37:27-07:00",
+     "note": "haggle for appraised stones, and good-against-fake dish pictures",
+     "prompts": 0,
+     "tokens": 2265561
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 9,
-   "tokens": 3989739,
+   "tokens": 3997925,
    "sharedWith": null,
    "versions": [
     {
@@ -116,7 +123,7 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:01:29-07:00",
      "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
      "prompts": 5,
-     "tokens": 2260046
+     "tokens": 2268232
     }
    ]
   },
