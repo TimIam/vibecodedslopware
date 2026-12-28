@@ -345,12 +345,14 @@ func _upright() -> void:
 	var desktop: Vector3 = shop.camera.position
 	_ok(not shop.room.phone and not shop.room._phone.visible and not shop.room._phone_back.visible,
 		"a wide screen has none of the extra cases")
-	for size in [Vector2(430, 932), Vector2(430, 850), Vector2(430, 843), Vector2(430, 676)]:
+	for size in [Vector2(430, 932), Vector2(430, 850), Vector2(430, 843), Vector2(430, 676), Vector2(430, 1030)]:
 		_screen_size(size)
 		shop.set_view("counter", true)
 		var front: float = shop.camera.project(Vector3(shop.room.REGISTER_AT.x, 0.0, 0.21)).y / size.y
 		_ok(shop.room.phone and shop.room._phone.visible and front > 0.7 and front < 0.86,
 			"%dx%d: the cases are there and the counter stands %d%% of the way down" % [size.x, size.y, roundi(front * 100)])
+		var top: float = shop.camera.project(Vector3(shop.room.REGISTER_AT.x, shop.room.WALL_TOP, shop.room.BACK)).y
+		_ok(top < 0.0, "%dx%d: the wall runs off the top of the screen (%d px)" % [size.x, size.y, roundi(top)])
 		var shown := []
 		for c in shop.room.SIDE_CASES:
 			var at: Vector2 = shop.camera.project(c[0] + Vector3(0, 0.48, 0))

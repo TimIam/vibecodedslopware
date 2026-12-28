@@ -31,7 +31,7 @@ const SIDE_CASES := [[Vector3(-1.84, 0, -0.62), PI / 2.0], [Vector3(-1.84, 0, -1
 const SIDE_CASE_SIZE := Vector2(0.28, 0.5)      # across and front to back
 ## And one on the shopkeeper's side, in the corner of the picture they never walk to.
 const CORNER_CASE := Vector3(-1.3, 0, 0.86)
-const WALL_TOP := 6.4                           # how high the walls go on an upright screen
+const WALL_TOP := 11.0                          # how high the walls go on an upright screen: past its top edge
 
 var register: Node3D
 var drawer: Node3D
