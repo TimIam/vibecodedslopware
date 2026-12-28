@@ -48,6 +48,14 @@ const DOOR_INSIDE := Vector3(-0.95, 0.0, -1.95)
 const WALK_FLOOR := Rect2(-3.0, -2.4, 6.0, 1.99)
 const WALK_DOOR := Rect2(-1.08, -3.1, 0.26, 0.82)
 const TOP_BAND := 70.0
+const COUNTER_LEVEL := 0.48
+## An upright screen, the counter view: how far down it looks, how much of the foot of the screen is
+## left for the box of choices, how low in the rest the counter sits, and how wide a slice of the
+## shop is seen (the cases down both sides reach the edges).
+const PHONE_PITCH := 0.68
+const PHONE_FOOT := 0.19
+const PHONE_SINK := 0.9
+const PHONE_SIDES := [-1.96, 2.82]
 const ROLES := ["cashier", "appraiser", "cutter"]
 ## What "work" looks like in each job.
 const WORK := {"cashier": "tap", "appraiser": "inspect", "cutter": "grind"}
@@ -169,12 +177,20 @@ func _frame(instant: bool) -> void:
 	camera.screen = _screen
 	var tall := _portrait()
 	goods.set_tall(tall)
+	if tall != room.phone:
+		# Turned over: the cases an upright screen adds are furniture, to be walked round.
+		room.set_phone(tall)
+		_furnish()
+		crowd.replan()
+		behind.replan()
+	room.show_phone_floor(_view != "door")     # seen from the door they would be in the way
 	var bottom := _area.size.y * (0.36 if tall else 0.30)
 	var rect := Rect2(_area.position.x + 8.0, _area.position.y + TOP_BAND, maxf(60.0, _area.size.x - 16.0),
 		maxf(60.0, _area.size.y - TOP_BAND - bottom))
 	var lens := 42.0 if tall else 36.0
 	var pitch := 0.36
 	var turn := 0.0
+	var sink := 0.0
 	var points: Array = []
 	match _view:
 		"door":
@@ -190,7 +206,8 @@ func _frame(instant: bool) -> void:
 				Vector3(0.08, 0.48, 0.14), Vector3(0.12, 0.68, 0.0)]
 			if tall:
 				# Upright there is height to spare: whoever is being served is in the picture too.
-				points.append(LINE_SPOTS[0] + Vector3(0, 0.95, 0))
+				# The whole width of them, not only the middle of the head.
+				points.append_array([LINE_SPOTS[0] + Vector3(-0.24, 0.95, 0), LINE_SPOTS[0] + Vector3(0.24, 0.95, 0)])
 			else:
 				points.append_array([Vector3(0.0, 0.48, 0.1), Vector3(1.32, 0.5, 0.0)])
 		"inspect":
@@ -224,9 +241,12 @@ func _frame(instant: bool) -> void:
 			# Lower than the other views, so the back wall and the shop sign are in the picture, but
 			# high enough to see the cutting desk over the top of the till.
 			pitch = 0.39
-			# A phone has height to spare: look down more, so that rows of stock and of people show.
+			# A phone has height to spare: look down more, so that rows of stock and of people show,
+			# and put the counter low, with the shop rising above it.
 			if tall:
-				pitch = 0.5
+				pitch = PHONE_PITCH
+				sink = PHONE_SINK
+				rect.size.y = maxf(60.0, _area.size.y - TOP_BAND - maxf(130.0, _area.size.y * PHONE_FOOT))
 			points = [Vector3(0.28, 1.46, -2.45), Vector3(0.02, 1.3, -0.55), Vector3(0.54, 1.3, -0.55), Vector3(-0.1, 0.25, 0.22),
 				Vector3(1.3, 1.1, 0.5), Vector3(1.3, 0.46, 0.45), Vector3(0.74, 0.85, 0.0), Vector3(0.1, 0.48, 0.2)]
 			# Both counters with their queues, whether or not anybody is in them: the view stays put.
@@ -234,6 +254,10 @@ func _frame(instant: bool) -> void:
 				points.append_array([spot + Vector3(-0.2, 0.75, 0), spot + Vector3(0.2, 0.75, 0), spot + Vector3(0, 1.04, 0)])
 			points.append_array([room.INSPECT_AT + Vector3(room.INSPECT_SIZE.x * 0.5, 0.25, 0.22),
 				PLAYER_AT.inspect + Vector3(0.08, 1.0, 0)])
+			if tall:
+				# The cases down both sides reach the edges of the picture.
+				for x in PHONE_SIDES:
+					points.append(Vector3(x, COUNTER_LEVEL, -0.45))
 			if not tall:
 				points.append_array([Vector3(-0.95, 0.3, 0.2), Vector3(1.45, 0.3, 0.2)])
 				# A wider shop is seen a little wider.
@@ -250,7 +274,7 @@ func _frame(instant: bool) -> void:
 			points.append(Vector3(at.x, 0.05, 0.27))
 			points.append(at + Vector3(-0.12, 0.0, 0.1))
 			points.append(at + Vector3(0.12, 0.45, -0.05))
-	camera.frame_points(points, pitch, turn, lens, rect, instant)
+	camera.frame_points(points, pitch, turn, lens, rect, instant, sink)
 
 ## What of the desk and the staff belongs in the counter view.
 func _station_points() -> Array:

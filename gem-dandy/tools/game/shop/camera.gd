@@ -9,7 +9,9 @@ var _goal_basis := Quaternion.IDENTITY
 var _placed := false
 
 ## pitch: how far down it looks; turn 0 looks toward the door (-Z), PI toward the cashier's wall (+Z).
-func frame_points(points: Array, pitch: float, turn: float, lens: float, rect: Rect2, instant: bool) -> void:
+## sink: where the points sit when there is height to spare: 0 in the middle of rect, 1 at its foot.
+func frame_points(points: Array, pitch: float, turn: float, lens: float, rect: Rect2, instant: bool,
+		sink := 0.0) -> void:
 	fov = lens
 	var forward := Vector3(sin(turn) * cos(pitch), -sin(pitch), -cos(turn) * cos(pitch)).normalized()
 	var right := forward.cross(Vector3.UP).normalized()
@@ -33,7 +35,7 @@ func frame_points(points: Array, pitch: float, turn: float, lens: float, rect: R
 			high = mid
 		else:
 			low = mid
-	var shift := _slide(points, centre, high, forward, right, up, th, tv, x0, x1, y0, y1)
+	var shift := _slide(points, centre, high, forward, right, up, th, tv, x0, x1, y0, y1, sink)
 	if not shift.is_finite():
 		shift = Vector2.ZERO
 	_goal_position = centre - forward * high + right * shift.x + up * shift.y
@@ -45,7 +47,7 @@ func frame_points(points: Array, pitch: float, turn: float, lens: float, rect: R
 
 ## The sideways and upward slide that fits all points from this distance, or INF if none does.
 func _slide(points: Array, centre: Vector3, distance: float, forward: Vector3, right: Vector3, up: Vector3,
-		th: float, tv: float, x0: float, x1: float, y0: float, y1: float) -> Vector2:
+		th: float, tv: float, x0: float, x1: float, y0: float, y1: float, sink := 0.0) -> Vector2:
 	var lo_x := -1e9
 	var hi_x := 1e9
 	var lo_y := -1e9
@@ -63,7 +65,8 @@ func _slide(points: Array, centre: Vector3, distance: float, forward: Vector3, r
 		hi_y = minf(hi_y, y - y0 * depth * tv)
 	if lo_x > hi_x or lo_y > hi_y:
 		return Vector2(INF, INF)
-	return Vector2((lo_x + hi_x) * 0.5, (lo_y + hi_y) * 0.5)
+	# Sliding the camera up moves the picture down.
+	return Vector2((lo_x + hi_x) * 0.5, lerpf((lo_y + hi_y) * 0.5, hi_y, sink))
 
 func _process(delta: float) -> void:
 	if not _placed:

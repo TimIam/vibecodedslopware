@@ -284,7 +284,7 @@ func _run() -> void:
 	shop.customer_arrived.connect(func(id): _arrived[id] = true)
 	shop.customer_left.connect(func(id): _left[id] = true)
 
-	# The floor is the same on a wide screen and a tall one, so one of each is enough per size.
+	# An upright screen has more cases on the floor: each size is walked on one shape, then the other.
 	for level in [1, 2, 3]:
 		var screen: Vector2 = tall if level == 2 else wide
 		shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
@@ -299,6 +299,9 @@ func _run() -> void:
 		shop.set_upgrades([])
 		shop.set_cutting_desk(false, [])
 		shop.set_staff([])
+		# And on the other shape of screen, which furnishes the floor differently.
+		screen = wide if level == 2 else tall
+		shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
 		await _scene("size %d, bare" % level)
 
 	_every_place(wide, tall)

@@ -293,7 +293,8 @@ func _bubble_avoid() -> Array:
 			at.append(main.checkout.box_screen_position(i))
 		for point in at:
 			if point.x > -1000.0:
-				out.append(Rect2(point - Vector2(45, 45), Vector2(90, 90)))
+				# Room to spare round a box and the scanner: the bubble is not to crowd them.
+				out.append(Rect2(point - Vector2(62, 76), Vector2(124, 136)))
 	return out
 
 ## Haggling and results have their own cards, so what the customer says there is in a bubble of its own.

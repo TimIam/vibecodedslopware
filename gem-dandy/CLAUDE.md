@@ -29,6 +29,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Sounds, all made in code | `core/sfx.gd` |
 | Saved state | `core/game.gd` |
 | Shop layout, characters, camera | `shop/` |
+| The upright (phone) view: how low the counter sits and how wide a slice is seen; the extra cases and taller wall | `shop/shop.gd` `PHONE_*`; `shop/room.gd` `SIDE_CASES`, `_phone_extras` |
 | Loupe view, how clues look, handbook | `inspect/` |
 | Haggling over a stone: temperaments, what insults them, stars (constants at the top of `rules.gd`) | `barter/` (`card.gd` is the card; `flow.gd` settles it) |
 | Colours and buttons | `ui/style.gd` |
@@ -76,4 +77,5 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - The till's keys face the cashier and its small display faces the customer; the cashier stands behind the counter. `shop/test_shop.gd` prints the facings.
 - The web export has no threads, so it needs no special headers.
 - Floor furniture that moves or is added must be listed in `floor_blocks()` (`shop/room.gd`, `stations.gd`), or people walk through it.
+- Tim: on a phone the counter sits low and display cases fill both sides; desktop is left as it is. The cases on the floor exist only on an upright screen (`room.phone`), so walking is tested on both shapes: run `shop/test_walk.gd` after moving one, the gap past the left-hand pair is narrow.
 - After `export`, run `node tools/seo.mjs` before committing: the export strips the page's seo block, and putting it back in a later commit lists that commit as a version of the game.

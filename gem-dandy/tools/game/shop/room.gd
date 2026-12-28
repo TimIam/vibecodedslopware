@@ -23,6 +23,15 @@ const WING_RIGHT := 2.62                     # where the second size's counter w
 const STOOL_AT := Vector3(2.2, 0.0, 1.08)
 const LAMP_AT := Vector3(2.5, 0.0, 0.85)
 const COLUMNS_X := [-2.95, -1.34, -0.55, 0.86, 2.42, 2.95]     # the grand gallery's
+## What an upright screen adds, where its narrow picture would otherwise show bare floor and wall.
+## Cases down both sides of the customers' floor: where, and which way the glass front looks. Clear
+## of the queues, the door, the upgrades' cases and the way to both counters.
+const SIDE_CASES := [[Vector3(-1.84, 0, -0.62), PI / 2.0], [Vector3(-1.84, 0, -1.14), PI / 2.0],
+	[Vector3(2.66, 0, -0.62), -PI / 2.0], [Vector3(2.66, 0, -1.14), -PI / 2.0]]
+const SIDE_CASE_SIZE := Vector2(0.28, 0.5)      # across and front to back
+## And one on the shopkeeper's side, in the corner of the picture they never walk to.
+const CORNER_CASE := Vector3(-1.3, 0, 0.86)
+const WALL_TOP := 6.4                           # how high the walls go on an upright screen
 
 var register: Node3D
 var drawer: Node3D
@@ -35,6 +44,7 @@ var back_decor: Node3D
 var upgrades := {}            # id -> Node3D, shown or hidden
 var slots: Array = []         # places for jewelry, world space
 var register_faces_cashier := true
+var phone := false            # an upright screen: see SIDE_CASES
 
 var expansion := 1
 var _styled := {}             # "floor", "paper", "low" -> [material for size 1, 2, 3]
@@ -45,6 +55,8 @@ var _grand: Node3D            # what the third size adds
 var _wider_back: Node3D      # their parts on the back wall, hidden with it
 var _grand_back: Node3D
 var _bunting: Node3D
+var _phone: Node3D            # the upright screen's cases on the floor
+var _phone_back: Node3D       # its taller walls and the cases high on them
 var _painting: Node3D
 var _screen_width := 0.16
 var _display_width := 0.12
@@ -62,7 +74,9 @@ func build() -> void:
 	_wider_back = Node3D.new()
 	_grand_back = Node3D.new()
 	_bunting = Node3D.new()
-	for group in [_wider_back, _grand_back, _bunting]:
+	_phone = _group("Phone")
+	_phone_back = Node3D.new()
+	for group in [_wider_back, _grand_back, _bunting, _phone_back]:
 		back_decor.add_child(group)
 	for id in ["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"]:
 		var g := _group("Up_" + id)
@@ -77,10 +91,22 @@ func build() -> void:
 	_decor()
 	_upgrades()
 	_expansions()
+	_phone_extras()
 	_statics()
 	_batch_all()
 	_find_styled(self)
 	set_expansion(1)
+	set_phone(false)
+
+## Shows what an upright screen adds, or takes it away again. The floor changes with it.
+func set_phone(on: bool) -> void:
+	phone = on
+	_phone.visible = on
+	_phone_back.visible = on
+
+## Hides the cases on the floor for a view they would stand in front of (they stay in the way).
+func show_phone_floor(shown: bool) -> void:
+	_phone.visible = phone and shown
 
 func set_upgrades(ids: Array) -> void:
 	for id in upgrades:
@@ -103,6 +129,10 @@ func floor_blocks() -> Array:
 			out.append(Vector3(at.x, at.z, 0.19))
 		if expansion >= 3:
 			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.12, -2.48, 0.24, 0.96))
+	if phone:
+		for c in SIDE_CASES:
+			var at: Vector3 = c[0]
+			out.append(Rect2(at.x - SIDE_CASE_SIZE.x * 0.5, at.z - SIDE_CASE_SIZE.y * 0.5, SIDE_CASE_SIZE.x, SIDE_CASE_SIZE.y))
 	if expansion >= 2:
 		for x in [-0.43, 1.04]:
 			out.append(Vector3(x, BACK + 0.32, 0.19))
@@ -127,6 +157,8 @@ func staff_blocks() -> Array:
 		out.append(Vector3(2.55, 0.25, 0.19))      # the pedestal at the right-hand end
 	else:
 		out.append(Rect2(WING_RIGHT - 0.3, -COUNTER_DEPTH * 0.5, 0.6, COUNTER_DEPTH))
+	if phone:
+		out.append(Rect2(CORNER_CASE.x - 0.36, CORNER_CASE.z - 0.16, 0.72, 0.32))
 	return out
 
 func _group(title: String) -> Node3D:
@@ -640,16 +672,19 @@ func _decor() -> void:
 		return n)
 
 ## A wall vitrine with a few jewels on its shelves.
-func _case(holder: Node3D, at: Vector3, turn: float, scaled: float, first: int) -> void:
+## most: how many pieces at the most; shapes: which to set out.
+func _case(holder: Node3D, at: Vector3, turn: float, scaled: float, first: int, most := 3,
+		shapes := ["necklace_stand", "tiara_stand", "earring_stand", "ring_box", "bracelet_cushion", "watch_cushion"]) -> void:
 	var case := _put(holder, "case_wall", at, turn, _vitrine_shape, scaled)
 	var local_slots = Assets.anchor("case_wall", "slots")
 	if not (local_slots is Array) or local_slots.is_empty():
 		local_slots = [[-0.37, 0.73, 0.01], [0.0, 0.73, 0.01], [0.37, 0.73, 0.01], [-0.37, 0.38, 0.01], [0.0, 0.38, 0.01], [0.37, 0.38, 0.01]]
-	var shapes := ["necklace_stand", "tiara_stand", "earring_stand", "ring_box", "bracelet_cushion", "watch_cushion"]
+	var put := 0
 	for i in local_slots.size():
 		# Every other place on the shelves, so it does not look crammed (and draws less).
-		if i % 2 == (0 if i < 3 else 1):
+		if i % 2 == (0 if i < 3 else 1) and put < most:
 			_jewel(case, shapes[(i + first) % shapes.size()], Assets.vec(local_slots[i]), 0.0, i + first)
+			put += 1
 
 func _vitrine_shape() -> Node3D:
 	var n := Node3D.new()
@@ -797,15 +832,49 @@ func _statics() -> void:
 ## hidden together).
 func _batch_all() -> void:
 	var skip := [door, register, front_decor, back_decor, _small, _wider, _grand]
-	var back_groups := [_wider_back, _bunting, _grand_back]
+	var back_groups := [_wider_back, _bunting, _grand_back, _phone_back]
+	skip.append(_phone)
 	skip.append_array(upgrades.values())
 	Assets.weld(self, skip)
 	Assets.weld(front_decor)
 	Assets.weld(back_decor, [_plain_sign, _painting] + back_groups)
 	Assets.weld(_painting)
 	Assets.weld(_plain_sign)
-	for g in upgrades.values() + [_small, _wider, _grand] + back_groups:
+	for g in upgrades.values() + [_small, _wider, _grand, _phone] + back_groups:
 		Assets.weld(g)
+
+# ---------------- an upright screen ----------------
+
+func _phone_extras() -> void:
+	var stands := ["necklace_stand", "watch_cushion", "earring_stand", "bracelet_cushion", "tiara_stand", "ring_box"]
+	for i in SIDE_CASES.size():
+		var at: Vector3 = SIDE_CASES[i][0]
+		var face: float = SIDE_CASES[i][1]
+		var case := _put(_phone, "counter_main", at, face, _counter_shape)
+		case.scale = Vector3(SIDE_CASE_SIZE.y / 1.2, 1.0, SIDE_CASE_SIZE.x / COUNTER_DEPTH)
+		_jewel(_phone, stands[(i * 2 + 1) % stands.size()], at + Vector3(0, 0.282, 0), face, i)
+	var corner := _put(_phone, "counter_main", CORNER_CASE, 0.0, _counter_shape)
+	corner.scale.x = 0.6
+	for j in 2:
+		_jewel(_phone, stands[(j + 2) % stands.size()], CORNER_CASE + Vector3((j - 0.5) * 0.3, 0.282, 0), 0.0, j)
+
+	# The walls carry on up, with a second row of cases and a few things above them.
+	var paper: Material = _styled.paper[0]
+	var rise := WALL_TOP - HEIGHT
+	_panel(_phone_back, HALF_WIDTH * 2.0, rise, Vector3(0, HEIGHT + rise * 0.5, BACK), 0.0, paper)
+	for side in [-1.0, 1.0]:
+		_panel(_phone_back, FRONT - BACK, rise, Vector3(HALF_WIDTH * side, HEIGHT + rise * 0.5, (FRONT + BACK) * 0.5),
+			-side * PI / 2.0, paper)
+	var gold := Color("#eab552")
+	var i := 0
+	for row in [1.8, 2.94]:
+		for x in [-1.98, -0.84, 0.3, 1.44, 2.58]:
+			# Two pieces each, the lighter shapes: they are small up here, and a phone draws them all.
+			_case(_phone_back, Vector3(x, row, BACK + 0.14), 0.0, 0.8, i, 2, ["ring_box", "bracelet_cushion", "watch_cushion"])
+			i += 1
+		_phone_back.add_child(Assets.box(Vector3(HALF_WIDTH * 2.0, 0.06, 0.05), gold, Vector3(0, row + 1.05, BACK + 0.03), 0.006))
+	for x in [-1.4, 0.3, 2.0]:
+		_put(_phone_back, "painting", Vector3(x, 4.2, BACK + 0.03), 0.0, _painting_shape)
 
 # ---------------- the bigger shops ----------------
 

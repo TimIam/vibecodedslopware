@@ -237,6 +237,8 @@ func _run() -> void:
 			shop.set_view(view, true)
 			var tall: bool = size.y > size.x
 			var bottom: float = size.y * (0.36 if tall else 0.3)
+			if tall and view == "counter":
+				bottom = size.y * 0.19      # upright, the counter sits low
 			var seen := {
 				"customer head": customer.doll.head_top() + Vector3(0, -0.15, 0),
 				"cashier head": cashier.doll.head_top() + Vector3(0, -0.2, 0),
@@ -276,6 +278,7 @@ func _run() -> void:
 	_ok(shop._people.is_empty(), "clear_customers")
 
 	await _stock_fits(Gems, kinds)
+	await _upright()
 	await _bigger_shops(stock)
 	await _desk_and_staff(Gems)
 	await _queues(Gems)
@@ -330,11 +333,53 @@ func _run() -> void:
 	await process_frame
 	quit(0 if _fails == 0 else 1)
 
+# ---------------- an upright screen ----------------
+
+## The cases an upright screen adds, and where the counter sits on it.
+func _upright() -> void:
+	print("-- an upright screen")
+	var wide := Vector2(1280, 720)
+	_screen_size(wide)
+	shop.set_view("counter", true)
+	var bare: int = shop.room.floor_blocks().size()
+	var desktop: Vector3 = shop.camera.position
+	_ok(not shop.room.phone and not shop.room._phone.visible and not shop.room._phone_back.visible,
+		"a wide screen has none of the extra cases")
+	for size in [Vector2(430, 932), Vector2(430, 850), Vector2(430, 843), Vector2(430, 676)]:
+		_screen_size(size)
+		shop.set_view("counter", true)
+		var front: float = shop.camera.project(Vector3(shop.room.REGISTER_AT.x, 0.0, 0.21)).y / size.y
+		_ok(shop.room.phone and shop.room._phone.visible and front > 0.7 and front < 0.86,
+			"%dx%d: the cases are there and the counter stands %d%% of the way down" % [size.x, size.y, roundi(front * 100)])
+		var shown := []
+		for c in shop.room.SIDE_CASES:
+			var at: Vector2 = shop.camera.project(c[0] + Vector3(0, 0.48, 0))
+			if at.x > 4.0 and at.x < size.x - 4.0 and at.y > 140.0 and at.y < size.y - 100.0:
+				shown.append(at)
+		_ok(shown.size() == shop.room.SIDE_CASES.size(), "%dx%d: every case down the sides is in the picture" % [size.x, size.y])
+		var head: Vector2 = shop.camera.project(shop.LINE_SPOTS[0] + Vector3(0, 1.0, 0))
+		_ok(head.y > 300.0, "%dx%d: room for a speech bubble over the customer at the register (%d px)" % [size.x, size.y, head.y])
+	var blocks: Array = shop.room.floor_blocks()
+	_ok(blocks.size() == bare + shop.room.SIDE_CASES.size(), "the walkers are told of them")
+	var clear := true
+	for block in blocks.slice(0):
+		for spot: Vector3 in shop.LINE_SPOTS + shop.INSPECT_SPOTS + [shop.DOOR_INSIDE]:
+			if block is Rect2:
+				var at := Vector2(spot.x, spot.z)
+				clear = clear and at.distance_to(at.clamp(block.position, block.end)) > 0.17
+	_ok(clear, "no queue place and not the doorway is in or against furniture")
+	_screen_size(wide)
+	shop.set_view("counter", true)
+	_ok(not shop.room.phone and shop.room.floor_blocks().size() == bare and shop.camera.position.is_equal_approx(desktop),
+		"turned back: the cases are gone and the wide view is as it was")
+
 # ---------------- the growing shop ----------------
 
 ## The free part of an upright or wide screen: under the top bar, over the dialog box.
-func _free(size: Vector2) -> Rect2:
+func _free(size: Vector2, view := "") -> Rect2:
 	var bottom: float = size.y * (0.36 if size.y > size.x else 0.3)
+	if view == "counter" and size.y > size.x:
+		bottom = size.y * 0.19      # upright, the counter sits low
 	return Rect2(0, 70, size.x, size.y - 70 - bottom)
 
 func _screen_size(size: Vector2) -> void:
@@ -392,7 +437,7 @@ func _stock_fits(Gems, kinds: Array) -> void:
 			for size in [Vector2(430, 850), Vector2(390, 844), Vector2(430, 932), Vector2(1280, 720), Vector2(806, 720)]:
 				_screen_size(size)
 				shop.set_view("counter", true)
-				var free := _free(size)
+				var free := _free(size, "counter")
 				var out := []
 				var span := Rect2(size.x * 0.5, size.y * 0.5, 0, 0)
 				var covered := []
@@ -555,7 +600,7 @@ func _desk_and_staff(Gems) -> void:
 	for size in [Vector2(1280, 720), Vector2(806, 720), Vector2(430, 850), Vector2(390, 844), Vector2(430, 932)]:
 		_screen_size(size)
 		shop.set_view("counter", true)
-		var free := _free(size)
+		var free := _free(size, "counter")
 		var seen := true
 		for p in [wheel, gear, lap]:
 			var at: Vector2 = shop.camera.project(p)
@@ -609,7 +654,7 @@ func _desk_and_staff(Gems) -> void:
 			var person: Node3D = shop._staff[role]
 			var head: Vector2 = shop.camera.project(person.doll.head_top() + Vector3(0, -0.2, 0))
 			var spot: Vector2 = shop.staff_screen_position(role)
-			_ok(_free(size).has_point(head) and _free(size).grow(2.0).has_point(spot) and person.pos.distance_to(shop.cashier.pos) > 0.43,
+			_ok(_free(size, "counter").has_point(head) and _free(size, "counter").grow(2.0).has_point(spot) and person.pos.distance_to(shop.cashier.pos) > 0.43,
 				"%dx%d %-9s at %.2f,%.2f head %d,%d" % [size.x, size.y, role, person.pos.x, person.pos.z, head.x, head.y])
 			var picked: Dictionary = shop.pick(shop.camera.project(person.pos + Vector3(0, 0.66, 0)))
 			_ok(picked.get("what") == "staff" and picked.get("id") == role, "%dx%d a tap on the %s picks them" % [size.x, size.y, role])
@@ -686,7 +731,7 @@ func _queues(Gems) -> void:
 		for size in [Vector2(1280, 720), Vector2(430, 850)]:
 			_screen_size(size)
 			shop.set_view("counter", true)
-			var free := _free(size)
+			var free := _free(size, "counter")
 			var out := []
 			var hidden := []
 			var untappable := []
@@ -753,7 +798,7 @@ func _queues(Gems) -> void:
 			var head: Vector2 = shop.camera.project(shop.cashier.doll.head_top() + Vector3(0, -0.15, 0))
 			var customer: Vector2 = shop.camera.project(shop._people[waiting[0]].doll.head_top() + Vector3(0, -0.15, 0))
 			var tray: Vector3 = shop.goods.INSPECT_TRAY
-			_ok(_free(size).has_point(head) and _free(size).has_point(customer) and _free(size).has_point(shop.camera.project(tray))
+			_ok(_free(size, view).has_point(head) and _free(size, view).has_point(customer) and _free(size, view).has_point(shop.camera.project(tray))
 				and not _hidden_by(tray, [shop.cashier, shop._people[waiting[0]]]),
 				"%dx%d %s view: shopkeeper %d,%d, customer %d,%d and the tray, nobody in front of it" % [size.x, size.y, view, head.x, head.y, customer.x, customer.y])
 	runs.clear()
