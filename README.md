@@ -67,7 +67,6 @@ Almost every game folder has a `CLAUDE.md` with its tuning spots, checks and tra
 | `the-arcade/` | The 3D arcade behind the home page's **Enter Arcade** button (three.js, no build). Notes: [`the-arcade/CLAUDE.md`](the-arcade/CLAUDE.md) |
 | `ai-training/` | AI Training: how Tim can help with small or large projects. Linked from the 🎓 tab on every page's top bar. The form only writes an email in the visitor's own mail app |
 | `slop-files/` | The Slop Files: leftover videos and music to reuse in other games, in categories, with a music player. Put new ones in `files/` as `slop-NNN.mp4` or `.mp3` and add them to the page. `node tools/slop-files-logo.cjs` draws the logo; `python tools/card-clips/slop-files.py` cuts the home page clip |
-| `loupe-hole/` | Loupe Hole, a gemstone inspection simulator: a WebGL2 ray-traced microscope over natural, lab-grown, treated and imitation gems (no libraries, no assets, no build). Notes: [`loupe-hole/CLAUDE.md`](loupe-hole/CLAUDE.md) |
 | `api/` | Vercel Functions (Node). `reading.js` streams a tarot or astrology reading; `horoscopes.js` writes all twelve signs once a day (CDN-cached per date). Both pick the newest `claude-haiku-*` model via `lib/haiku.js`. Need `ANTHROPIC_API_KEY`. `shop-checkout.js` opens a Stripe Checkout for a cart (GET says whether the shop is open); `shop-webhook.js` turns a paid checkout into a Printful order. Both use `lib/shop.js` (plain fetch, no SDKs) |
 
 ## Adding a project
