@@ -41,6 +41,15 @@ func build() -> void:
 func appraiser_at() -> Vector3:
 	return bench_at + BEHIND_BENCH
 
+## The desk and the appraiser's bench, as room.floor_blocks gives furniture.
+func floor_blocks(with_bench: bool) -> Array:
+	var out := []
+	if owned:
+		out.append(Rect2(DESK_AT.x - 0.28, DESK_AT.z - 0.18, 0.56, 0.36))
+	if with_bench:
+		out.append(Rect2(bench_at.x - 0.26, bench_at.z - 0.15, 0.52, 0.3))
+	return out
+
 ## The wheel's place in the world, for the cutter to look at.
 func wheel_position() -> Vector3:
 	return DESK_AT + WHEEL_AT

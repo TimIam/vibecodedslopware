@@ -73,8 +73,6 @@ static func _register(flow: Node) -> Array:
 			if box == null or scanner == null:
 				return ["Slide each box to the scanner, or press Scan next.", rect]
 			return ["Slide the box across the scanner, or just tap it.", box, scanner]
-		"total":
-			return ["Add up the prices and tap the right total.", null]
 		"pay":
 			if till.method == "card":
 				var key: Button = till.reader.next_key()
@@ -84,12 +82,19 @@ static func _register(flow: Node) -> Array:
 			return ["Take the money.", rect]
 		"change":
 			var due: int = till.change_due()
+			var cash: Control = till.cash
 			if till.in_hand() == due:
-				return ["That's it. Press Give change.", rect]
+				return ["That's it! Press Hand it over.", rect]
 			if till.in_hand() > due:
-				return ["Too much! Press Start again.", rect]
-			return ["%s paid, %s to pay: give back %s. Tap notes and coins." % [Ui.money(till.paid), Ui.money(till.total),
-				Ui.money(due)], rect]
+				return ["Too much! Tap some back off the counter.", rect]
+			# The biggest that still fits, and where to drag it.
+			var next := 0
+			for value in till.COINS:
+				if value <= due - till.in_hand():
+					next = value
+					break
+			var what := "%s note" if next >= 10 else "%s coin"
+			return ["Drag a %s onto the counter, or tap it." % (what % Ui.money(next)), rect, _rect(cash.mat)]
 	return ["", null]
 
 ## A square round a point on screen, or null while there is nothing there to point at.

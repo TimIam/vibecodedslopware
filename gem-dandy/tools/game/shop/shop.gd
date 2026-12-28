@@ -18,15 +18,21 @@ const Person = preload("res://shop/person.gd")
 const Room = preload("res://shop/room.gd")
 const Goods = preload("res://shop/goods.gd")
 const Stations = preload("res://shop/stations.gd")
+const Crowd = preload("res://shop/crowd.gd")
 const Business = preload("res://data/business.gd")
 const ShopCamera = preload("res://shop/camera.gd")
 
 const CUSTOMER_Z := -0.55
 const CUSTOMER_X := [-0.08, -0.72, -1.36, 0.5]
+const SPARE_X := [1.1, 1.68, 2.26]     # more places at the counter when those are full
+# (None further left than -1.36: the appraiser's bench would leave no way past whoever stands there.)
 const CASHIER_AT := Vector3(1.08, 0.0, 0.5)
 const CASHIER_YAW := PI + 0.26          # facing the customers, turned a little to the register
 const DOOR_OUTSIDE := Vector3(-0.95, 0.0, -3.0)
 const DOOR_INSIDE := Vector3(-0.95, 0.0, -1.95)
+## Where the middle of someone walking may be: the customers' side of the counter, and the doorway.
+const WALK_FLOOR := Rect2(-3.0, -2.4, 6.0, 1.99)
+const WALK_DOOR := Rect2(-1.08, -3.1, 0.26, 0.82)
 const TOP_BAND := 70.0
 const ROLES := ["cashier", "appraiser", "cutter"]
 ## What "work" looks like in each job.
@@ -40,6 +46,7 @@ var goods: Node3D
 var camera: Camera3D
 var cashier: Node3D
 var stations: Node3D
+var crowd := Crowd.new()     # who is where on the floor, and the ways they walk
 
 var _staff := {}             # role -> person
 var _upgrades: Array = []
@@ -75,6 +82,7 @@ func _build() -> void:
 	stations.name = "Stations"
 	add_child(stations)
 	stations.build()
+	_furnish()
 	camera = ShopCamera.new()
 	camera.name = "ShopCamera"
 	camera.near = 0.1
@@ -228,6 +236,11 @@ func _place_stations() -> void:
 		var person: Node3D = _staff.appraiser
 		person.pos = stations.appraiser_at()
 		person.doll.snap(person._targets(0.0))
+	_furnish()
+
+## Tells the walkers what stands on the floor. Call after anything on it changes.
+func _furnish() -> void:
+	crowd.set_floor(WALK_FLOOR, WALK_DOOR, room.floor_blocks() + stations.floor_blocks(_staff.has("appraiser")))
 
 func _stock_points() -> Array:
 	var points := []
@@ -262,28 +275,46 @@ func spawn_customer(look: Dictionary) -> int:
 	_build()
 	var id := _next_id
 	_next_id += 1
-	var taken := []
-	for other in _people.values():
-		if other.mode != "leave":
-			taken.append(other.get_meta("x"))
-	var x: float = CUSTOMER_X[CUSTOMER_X.size() - 1]
-	for candidate in CUSTOMER_X:
-		if not taken.has(candidate):
-			x = candidate
-			break
+	var spot := _free_spot()
 	var person := _new_person(look, DOOR_OUTSIDE, 0.0)
-	person.set_meta("x", x)
 	person.rest_yaw = 0.0
 	person.look_point = CASHIER_AT + Vector3(0, 0.82, 0)
+	# Out of sight until the way in is free.
+	person.hidden = true
+	person.visible = false
 	_people[id] = person
-	person.walk_to([DOOR_INSIDE, Vector3(x, 0, CUSTOMER_Z)], "enter")
+	crowd.add(person)
+	person.appeared.connect(func(): _play("bell"))
 	person.arrived.connect(func(): customer_arrived.emit(id))
 	person.gone.connect(func():
-		_people.erase(id)
-		person.queue_free()
+		_drop(id)
 		customer_left.emit(id))
-	_play("bell")
+	crowd.send(person, spot, "enter", Person.WALK_SPEED)
 	return id
+
+## The first place along the counter that nobody is at or heading for.
+func _free_spot() -> Vector3:
+	var spot := Vector3.ZERO
+	for x in CUSTOMER_X + SPARE_X:
+		spot = Vector3(x, 0, CUSTOMER_Z)
+		var free := _people.values().all(func(p):
+			return p.mode == "leave" or Vector2(p.goal.x - spot.x, p.goal.z - spot.z).length() > 0.5)
+		if free and crowd.route.open(Vector2(spot.x, spot.z)):
+			break
+	return spot
+
+## Walks a customer to another spot on the floor (a line moving up, another counter). Emits
+## customer_arrived again when there; waits first if someone is still standing on it.
+func customer_walk_to(id: int, spot: Vector3) -> void:
+	if _people.has(id) and _people[id].mode != "leave":
+		crowd.send(_people[id], spot, "move", Person.WALK_SPEED)
+
+func _drop(id: int) -> void:
+	var person: Node3D = _people[id]
+	_people.erase(id)
+	crowd.remove(person)
+	person.mode = "gone"
+	person.queue_free()
 
 func customer_emote(id: int, emote: String) -> void:
 	if _people.has(id):
@@ -300,20 +331,19 @@ func customer_leave(id: int, happy: bool) -> void:
 	var person: Node3D = _people[id]
 	if person.mode == "leave":
 		return
+	if person.hidden:     # never got in
+		_drop(id)
+		customer_left.emit.call_deferred(id)
+		return
 	person.happy = happy
 	person.look_point = null
 	person.do_emote("happy" if happy else "sad")
-	var x: float = person.get_meta("x")
-	var path := [Vector3(x, 0, CUSTOMER_Z - 0.45), DOOR_INSIDE, DOOR_OUTSIDE]
-	if person.pos.z < DOOR_INSIDE.z:
-		path = [DOOR_OUTSIDE]
-	person.walk_to(path, "leave", 0.75)
+	crowd.send(person, DOOR_OUTSIDE, "leave", Person.WALK_SPEED * (1.0 if happy else 0.7),
+		0.0 if person.pos.z < DOOR_INSIDE.z else 0.75)
 
 func clear_customers() -> void:
-	for person in _people.values():
-		person.mode = "gone"
-		person.queue_free()
-	_people.clear()
+	for id in _people.keys():
+		_drop(id)
 
 func customer_screen_position(id: int) -> Vector2:
 	if not _people.has(id) or camera == null:
@@ -380,6 +410,7 @@ func set_upgrades(ids: Array) -> void:
 	_upgrades = ids.duplicate()
 	room.set_upgrades(ids)
 	_count_places()
+	_furnish()
 
 # ---------------- the bigger shop, the cutting desk and the staff ----------------
 
@@ -388,6 +419,7 @@ func set_expansion(level: int) -> void:
 	_build()
 	room.set_expansion(level)
 	_count_places()
+	_furnish()
 	_frame(false)
 
 func _count_places() -> void:
@@ -396,6 +428,7 @@ func _count_places() -> void:
 func set_cutting_desk(owned: bool, tools: Array) -> void:
 	_build()
 	stations.set_desk(owned, tools)
+	_furnish()
 	_show_hide()
 	_frame(false)
 
@@ -415,6 +448,7 @@ func set_staff(list: Array) -> void:
 			wanted[member.role] = str(member.get("name", ""))
 	for role in _staff.keys():
 		if wanted.get(role) != _staff[role].get_meta("who"):
+			crowd.remove(_staff[role])
 			_staff[role].mode = "gone"
 			_staff[role].queue_free()
 			_staff.erase(role)
@@ -436,6 +470,9 @@ func set_staff(list: Array) -> void:
 		if role == "cutter":
 			person.look_point = stations.wheel_position()
 		_staff[role] = person
+		crowd.add(person)
+	_furnish()
+	crowd.replan()     # someone may now stand where a way went
 	_show_hide()
 	_frame(false)
 
@@ -501,6 +538,7 @@ func _play(sound: String) -> void:
 func _physics_process(delta: float) -> void:
 	if not _built:
 		return
+	crowd.step(delta)
 	var customer: Node3D = null
 	for id in _people.keys():
 		if not _people.has(id):
@@ -531,7 +569,7 @@ func _process(delta: float) -> void:
 	var at_door := false
 	for person in _people.values():
 		person.frame(delta, fraction)
-		if not person._path.is_empty() and Vector2(person.pos.x - room.DOOR_X, person.pos.z - room.BACK).length() < 0.95:
+		if person.visible and person.seeking and Vector2(person.pos.x - room.DOOR_X, person.pos.z - room.BACK).length() < 0.95:
 			at_door = true
 	_door_open = move_toward(_door_open, 1.0 if at_door else 0.0, delta * 2.8)
 	room.set_door(smoothstep(0.0, 1.0, _door_open))

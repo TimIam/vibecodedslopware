@@ -171,7 +171,7 @@ func _process(_delta: float) -> void:
 func _keep_clear():
 	if main.inspect.is_open():
 		return main.inspect.stone_area()
-	if stage != "register":
+	if stage != "register" or register.cash.is_open():    # the drawer is over the till
 		return null
 	var room = main.shop.get("room")
 	var camera = main.shop.get("camera")

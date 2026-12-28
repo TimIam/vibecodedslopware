@@ -10,6 +10,7 @@ const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
 const Business = preload("res://data/business.gd")
 const Style = preload("res://ui/style.gd")
+const Ui = preload("res://flow/ui.gd")
 
 var game: Node
 var main: Node
@@ -202,11 +203,15 @@ func _day_one() -> void:
 	_check("one piece goes straight to payment", till.step == "pay" and till.total == flow.job.items[0].price)
 	till.take_payment()
 	_check("cash leads to change", till.step == "change" and till.change_due() > 0)
+	_check("the drawer opens and the till says what change is due", till.cash.is_open() and not till.panel.visible
+		and till.cash.due_label.text == Ui.money(till.change_due()) and till.cash.counter_label.text == "$0",
+		till.cash.due_label.text)
 	_check("short change is refused", till.give_change() == "short" and till.step == "change")
 	till.add_change(50)
 	till.add_change(50)
 	_check("on day 1 too much change is just recounted", till.give_change() == "over" and till.step == "change"
 		and game.money == before)
+	_check("and it counts what is on the counter", till.cash.counter_label.text == "$100")
 	till.clear_change()
 	for i in 30:
 		if till.in_hand() == till.change_due():
@@ -229,14 +234,15 @@ func _day_one() -> void:
 			if till.rung[i]:
 				break
 			await process_frame
-	_check("two pieces ask for the total, scanned without dragging", till.step == "total", str(till.rung))
 	var sum: int = till.price_sum()
-	_check("a wrong total is caught", not till.pick_total(sum + 999) and till.step == "total")
-	till.pick_total(sum)
-	till.take_payment()
-	_check("a card needs no change", till.step == "done")
-	till.finish_sale()
-	_check("card money arrives", game.money == before + sum)
+	_check("two pieces go straight to the card, scanned without dragging", till.step == "pay" and till.total == sum
+		and till.reader.is_open() and not till.cash.is_open(), "%s %s" % [till.step, till.rung])
+	for i in 20:
+		if flow.stage == "done":
+			break
+		till.auto_step()
+	_check("the card reader takes it from there", flow.stage == "done" and not till.reader.is_open())
+	_check("card money arrives", game.money == before + sum, "%d -> %d" % [before, game.money])
 	_check("day 1 can be finished", await _finish_day())
 	_check("the summary shows, and day 2 is next", flow.summary_card.visible and game.day == 2)
 	var money: int = game.money
@@ -1028,7 +1034,11 @@ func _layouts() -> void:
 		flow.skip()
 		flow.register.ring_up(0)
 		flow.register.ring_up(1)
-		await _walk("register, total")
+		_check("two pieces for cash ask no sums", flow.register.step == "pay", flow.register.step)
+		await _walk("register, two pieces paid in cash")
+		flow.register.take_payment()
+		flow.register.add_change(flow.register.COINS[0])
+		await _walk("register, too much on the counter")
 		game.day = 3
 		flow._force_job({"type": "sell", "case": "d_glass", "carats": 0.2})
 		await _walk("seller")

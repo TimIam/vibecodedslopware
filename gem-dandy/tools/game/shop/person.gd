@@ -4,6 +4,7 @@ extends Node3D
 
 signal arrived
 signal gone
+signal appeared        # came into the shop (someone sent from outside may wait there first)
 
 const Doll = preload("res://shop/doll.gd")
 const Pose = preload("res://shop/pose.gd")
@@ -20,15 +21,27 @@ var rig: Dictionary
 var pos := Vector3.ZERO
 var yaw := 0.0
 var rest_yaw := 0.0             # which way to face when not walking
-var mode := "stand"             # "enter", "stand", "leave", "gone"
+var mode := "stand"             # "enter", "move", "stand", "leave", "gone"
 var emote := ""
 var talk := 0.0
 var look_point = null           # world point to look at, or null
 var happy := true
 var table := 0.0                # height of a desk in front of them that their hands rest on
 
-var _path: Array = []
-var _hold := 0.0                # stays put this long before walking (to react first)
+# Where they are going. All of this is crowd.gd's to work.
+var goal := Vector3.ZERO
+var path := PackedVector3Array()    # (x, time, z)
+var seeking := false            # has somewhere to get to
+var rethink := false            # has yet to find a way there
+var hidden := false             # not in the shop yet
+var vanishes := false           # is gone on getting there
+var speed := WALK_SPEED
+var ready_at := 0.0             # stays put until then (to react first)
+var stuck := 0.0
+var retry := 0.0
+var moving := false
+var face = null                 # which way to face on the way, or null for rest_yaw
+
 var _emote_t := 0.0
 var _walk := 0.0
 var _phase := 0.0
@@ -49,10 +62,19 @@ func setup(body_rig: Dictionary, look: Dictionary, at: Vector3, facing: float) -
 	var basis_now := Basis(Vector3.UP, yaw)
 	doll.build(rig, _targets(0.0), basis_now, look)
 
-func walk_to(points: Array, next_mode: String, after := 0.0) -> void:
-	_path = points.duplicate()
-	_hold = after
-	mode = next_mode
+func appear() -> void:
+	hidden = false
+	visible = true
+	appeared.emit()
+
+## Got where they were going.
+func reached() -> void:
+	if mode == "leave":
+		mode = "gone"
+		gone.emit()
+	else:
+		mode = "stand"
+		arrived.emit()
 
 func do_emote(what: String) -> void:
 	if not EMOTE_TIME.has(what):
@@ -75,35 +97,7 @@ func tick(h: float) -> void:
 		return
 	_t += h
 	talk = maxf(0.0, talk - h)
-	var moving := false
-	_hold = maxf(0.0, _hold - h)
-	if _hold > 0.0:
-		yaw = _turn(yaw, rest_yaw, h)
-	elif not _path.is_empty():
-		var goal: Vector3 = _path[0]
-		var to := goal - pos
-		to.y = 0.0
-		var step := WALK_SPEED * (0.7 if mode == "leave" and not happy else 1.0) * h
-		var want := atan2(to.x, to.z)
-		if to.length() <= step:
-			pos = goal
-			_path.pop_front()
-		else:
-			# Turn first, then walk, so nobody moonwalks.
-			var off := absf(angle_difference(yaw, want))
-			pos += to.normalized() * step * clampf(1.4 - off, 0.15, 1.0)
-		yaw = _turn(yaw, want, h)
-		moving = true
-		if _path.is_empty():
-			if mode == "enter":
-				mode = "stand"
-				arrived.emit()
-			elif mode == "leave":
-				mode = "gone"
-				gone.emit()
-				return
-	else:
-		yaw = _turn(yaw, rest_yaw, h)
+	yaw = _turn(yaw, rest_yaw if face == null else face, h)
 	_walk = move_toward(_walk, 1.0 if moving else 0.0, h * 4.0)
 	if _walk > 0.0:
 		_phase += h * 12.5 * (0.75 if mode == "leave" and not happy else 1.0)

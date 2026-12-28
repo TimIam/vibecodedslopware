@@ -20,6 +20,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Office: stock, shop, desk and staff tabs | `manage/` |
 | Boxes and scanner at the till (feel constants at the top) | `checkout/checkout.gd` |
 | Card reader for card sales: the player types the total and presses Enter | `cardreader/` |
+| Cash sales: the overhead drawer and change by hand (drawer and feel constants) | `cashdrawer/` |
 | Sounds, all made in code | `core/sfx.gd` |
 | Saved state | `core/game.gd` |
 | Shop layout, characters, camera | `shop/` |
@@ -38,9 +39,11 @@ node gem-dandy/tools/godot.mjs test       # plays all the lessons and normal day
 node gem-dandy/tools/godot.mjs script res://inspect/test_inspect.gd
 node gem-dandy/tools/godot.mjs script res://shop/test_shop.gd
 node gem-dandy/tools/godot.mjs script res://shop/test_fit.gd     # hair stays under hats
+node gem-dandy/tools/godot.mjs script res://shop/test_walk.gd    # nobody walks through anybody (about 4 minutes)
 node gem-dandy/tools/godot.mjs script res://cut/test_cutting.gd
 node gem-dandy/tools/godot.mjs script res://manage/test_office.gd
 node gem-dandy/tools/godot.mjs script res://checkout/test_checkout.gd
+node gem-dandy/tools/godot.mjs script res://cashdrawer/test_cashdrawer.gd
 node gem-dandy/tools/godot.mjs script res://tests/balance.gd     # days to each level and purchase; loops and dead ends
 node gem-dandy/tools/godot.mjs export     # builds gem-dandy/index.*
 node gem-dandy/tools/godot.mjs shot 1280x720 <folder> "new;day:6;wait:30;skip;customer:buy;wait:420;shot:counter"
@@ -59,3 +62,5 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - The gem facts must stay true. A glass-filled ruby or emerald fracture is "filled", never oil or resin, and sending a stone to a laboratory is sometimes the right answer. The realistic game's `tools/core/GemEvidence.h` is the reference. No photographs from its sources.
 - The till's keys face the cashier and its small display faces the customer; the cashier stands behind the counter. `shop/test_shop.gd` prints the facings.
 - The web export has no threads, so it needs no special headers.
+- Floor furniture that moves or is added must be listed in `floor_blocks()` (`shop/room.gd`, `stations.gd`), or people walk through it.
+- After `export`, run `node tools/seo.mjs` before committing: the export strips the page's seo block, and putting it back in a later commit lists that commit as a version of the game.

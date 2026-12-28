@@ -21,7 +21,7 @@ const CUT_STARS := {"chipped": -6, "fair": 2, "fine": 4, "superb": 6}    # a cus
 ## tools: what the loupe view offers (empty = everything for the species).
 const TUTORIAL := {
 	1: {"title": "The register",
-		"text": "Mr. Opal left you the keys. Today: fetch pieces from the counter, slide their little boxes across the scanner, give the right change, and for a card, type the total into the card reader.",
+		"text": "Mr. Opal left you the keys. Today: fetch pieces from the counter, slide their little boxes across the scanner, put their change on the counter from the cash drawer, and for a card, type the total into the card reader.",
 		"tools": [], "answers": [],
 		"jobs": [{"type": "buy", "count": 1, "method": "cash"}, {"type": "buy", "count": 2, "method": "card"},
 			{"type": "buy", "count": 1, "method": "cash"}]},

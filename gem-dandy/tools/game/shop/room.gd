@@ -13,6 +13,7 @@ const COUNTER_DEPTH := 0.42
 const MODULES := [-1.2, 0.0, 1.2]
 const REGISTER_AT := Vector3(0.74, COUNTER_TOP, 0.0)
 const DOOR_X := -0.95
+const COLUMNS_X := [-2.95, -1.34, -0.55, 0.86, 2.42, 2.95]     # the grand gallery's
 
 var register: Node3D
 var drawer: Node3D
@@ -75,6 +76,29 @@ func set_upgrades(ids: Array) -> void:
 	for id in upgrades:
 		upgrades[id].visible = id in ids
 	_plain_sign.visible = not ("goldsign" in ids)
+
+## What stands on the customers' floor now, for the walkers: Rect2 (x, z) or Vector3(x, z, radius).
+## Keep it in step when furniture moves.
+func floor_blocks() -> Array:
+	var out := []
+	# The vitrines on the back wall: [x, scale, z].
+	for c in [[-2.3, 1.0, BACK + 0.17], [0.28, 1.0, BACK + 0.17], [2.76, 0.72, BACK + 0.14]]:
+		out.append(Rect2(c[0] - 0.6 * c[1], c[2] - 0.15 * c[1], 1.2 * c[1], 0.3 * c[1]))
+	for side in [-1.0, 1.0]:
+		out.append(Rect2((HALF_WIDTH - 0.24) * side - 0.21, -1.55, 0.42, 1.2))    # counters down the sides
+		if upgrades.plants.visible:
+			out.append(Vector3(2.7 * side, -1.92, 0.3))
+		if upgrades.sidecases.visible:
+			out.append(Vector3(2.0 * side, -1.65, 0.19))
+		if expansion >= 3:
+			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.12, -2.48, 0.24, 0.96))
+	if expansion >= 2:
+		for x in [-0.43, 1.04]:
+			out.append(Vector3(x, BACK + 0.32, 0.19))
+	if expansion >= 3:
+		for x in COLUMNS_X:
+			out.append(Vector3(x, BACK + 0.08, 0.085))
+	return out
 
 func _group(title: String) -> Node3D:
 	var g := Node3D.new()
@@ -722,7 +746,7 @@ func _expansions() -> void:
 	_grand.add_child(Assets.box(Vector3(0.78, 0.003, 2.3), gold, Vector3(-0.66, 0.0015, -1.43)))
 	_grand.add_child(Assets.box(Vector3(0.66, 0.004, 2.3), Color("#b8263f"), Vector3(-0.66, 0.002, -1.43)))
 	# The columns flank the door and the middle case, clear of the clock and the wall lamps.
-	for x in [-2.95, -1.34, -0.55, 0.86, 2.42, 2.95]:
+	for x in COLUMNS_X:
 		_grand_back.add_child(Assets.cylinder(0.052, 0.06, 1.5, Color("#f6f1ea"), Vector3(x, 0.75, BACK + 0.08), 0.006))
 		for y in [0.04, 0.12, 1.42, 1.5]:
 			_grand_back.add_child(Assets.cylinder(0.085, 0.085, 0.05, gold, Vector3(x, y, BACK + 0.08), 0.005))
