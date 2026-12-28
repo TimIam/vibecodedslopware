@@ -35,6 +35,12 @@ int main(int argc, char** argv)
 		CHECK(best.settled != Lessons()[l].refer, "lesson %d has the wrong kind of answer", l);
 		const Result& r = s.Submit(Call{ !best.settled, s.c.stone.truth }); CHECK(r.good && s.progress.lessonsDone == 1 << l, "lesson %d scores %d", l, r.score);
 	}
+	// a lesson has to be passed by doing what it asks and nothing more
+	for (int l = 0; l < (int)Lessons().size(); l++)
+	{
+		Session s; s.StartLesson(l); const std::string no = s.NoteOnly(Lessons()[l].must); CHECK(no.empty(), "lesson %d asks for something that cannot be written down: %s", l, no.c_str());
+		const Result& r = s.Submit(Call{ Lessons()[l].refer, s.c.stone.truth }); CHECK(r.good && s.progress.lessonsDone == 1 << l, "lesson %d, done as told, scores only %d", l, r.score);
+	}
 	#pragma omp parallel for schedule(dynamic, 1) collapse(2)
 	for (int st = 0; st < 4; st++) for (int k = 0; k < per; k++)
 	{

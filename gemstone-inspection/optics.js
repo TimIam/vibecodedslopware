@@ -471,7 +471,7 @@ return GemChan(GemEnv(GemToWorld(d)), ch) * GemLoad(H_AMBIENT).w;
 }
 hitStone = 1.0f;
 float3 p = o + d * tIn; float3 surface = p; bool deep = false;
-bool eray = GemRand(rng) < 0.5f;
+float side = GemRand(rng); if (Even) { side = Spare.y; } bool eray = side < 0.5f;
 if (abso.w > 0.5f) { eray = abso.w > 1.5f; }
 float dn = idx.w;
 if (dn == 0.0f) { eray = false; }
@@ -749,14 +749,13 @@ float4 GemMicroscope(float px, float py, uint pixelSeed, int sampleIndex)
 {
 float4 cam = GemLoad(H_CAM);
 uint rng = GemHash(pixelSeed ^ GemHash(uint(sampleIndex) * 9781u + uint(int(cam.w))));
-float a = GemRand(rng) * 2.0f * GEM_PI;
-float r = sqrt(GemRand(rng)) * cam.y;
+float a = GemRand(rng); float r = GemRand(rng); if (Even) { a = Lens.x; r = Lens.y; } a *= 2.0f * GEM_PI; r = sqrt(r) * cam.y;
 float3 dw = normalize(float3(r * cos(a), r * sin(a), -1.0f));
 float3 fw = float3(px * cam.z + GemLoad(H_ROT0).w, py * cam.z + GemLoad(H_ROT1).w, cam.x);
 float3 ow = fw - dw * ((40.0f - cam.x) / (-dw.z)) - float3(0.0f, 0.0f, GemLoad(H_ROT2).w);
 float3 o = GemToStone(ow);
 float3 d = GemToStone(dw);
-float dl = GemRand(rng) * 2.0f - 1.0f;
+float dl = GemRand(rng); if (Even) { dl = Spare.x; } dl = dl * 2.0f - 1.0f;
 float h = 0.0f;
 return float4(float3(GemPath(o, d, Channel, dl, rng, h)), h);
 }

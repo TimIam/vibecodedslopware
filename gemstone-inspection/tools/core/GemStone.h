@@ -44,7 +44,7 @@ inline Vec3 RandomInside(const Stone& s, Rng& r, float margin, float zlo, float 
 {
 	for (int i = 0; i < 400; i++)
 	{
-		Vec3 p(r.Range(-1, 1) * s.cut.rx * spread, r.Range(-1, 1) * s.cut.ry * spread, r.Range(s.cut.bottom * zlo, s.cut.top * zhi));
+		Vec3 p{r.Range(-1, 1) * s.cut.rx * spread, r.Range(-1, 1) * s.cut.ry * spread, r.Range(s.cut.bottom * zlo, s.cut.top * zhi)};
 		if (s.cut.Inside(p, margin)) return p;
 	}
 	return Vec3(0, 0, 0);
@@ -56,20 +56,26 @@ inline void Basis(const Vec3& n, Vec3& u, Vec3& v, float spin = 0)
 	u = x * std::cos(spin) + y * std::sin(spin); v = y * std::cos(spin) - x * std::sin(spin);
 }
 
+// The order in which C++ works out the arguments of a call is up to the compiler, but inside braces it is as written.
+// Random draws therefore go in braces or in statements of their own, or each compiler would make other stones from the same seed.
+struct Solid { Shape sh; Mat m; Vec3 p, h; };
+struct Sheet { PlatePat pat; Mat m; Vec3 p, n; float a, b, warp; };
 struct Maker
 {
 	Stone& s; Rng& r; float size;     // size: girdle radius relative to a one-carat stone
 	int feature = -1;
-	Inclusion& Add(Shape sh, Mat m, const Vec3& p, const Vec3& h)
+	Inclusion& Add(const Solid& t)
 	{
-		Inclusion k; k.shape = sh; k.mat = m; k.pos = p; k.half = h; k.feature = feature; k.seed = r.Range(1, 60);
+		Inclusion k; k.shape = t.sh; k.mat = t.m; k.pos = t.p; k.half = t.h; k.feature = feature; k.seed = r.Range(1, 60);
 		Basis(r.Dir(), k.u, k.v); s.inclusions.push_back(k); return s.inclusions.back();
 	}
-	Inclusion& Plate(PlatePat pat, Mat m, const Vec3& p, const Vec3& n, float a, float b, float warp)
+	Inclusion& Plate(const Sheet& t)
 	{
-		Inclusion& k = Add(Shape::Plate, m, p, Vec3(a, b, warp)); k.pat = pat; Basis(Normalize(n), k.u, k.v, r.Range(0, 6.28f)); return k;
+		Inclusion& k = Add({ Shape::Plate, t.m, t.p, Vec3(t.a, t.b, t.warp) }); k.pat = t.pat; Basis(Normalize(t.n), k.u, k.v, r.Range(0, 6.28f)); return k;
 	}
 	Vec3 In(float margin = 0.12f, float zlo = 0.42f, float zhi = 0.75f, float spread = 0.62f) { return RandomInside(s, r, margin, zlo, zhi, spread); }
+
+	Vec3 Near(const Vec3& p, float far) { const Vec3 d = r.Dir(); return p + d * (far * r.F()); }
 
 	// steep enough for a filler to flash when the stone is rocked
 	Vec3 Oblique() { float a = r.Range(0, 6.28f), z = r.Range(0.30f, 0.50f), h = std::sqrt(1 - z * z); return Vec3(h * std::cos(a), h * std::sin(a), z); }
@@ -88,7 +94,7 @@ struct Maker
 			for (int i = 0; i < n; i++)
 			{
 				float a = r.Range(0.085f, 0.17f);
-				Inclusion& k = Add(r.Chance(0.5f) ? Shape::Octahedron : Shape::Ellipsoid, Mat::Dielectric, In(0.25f, 0.3f), Vec3(a, a * r.Range(0.75f, 1), a * r.Range(0.7f, 1.2f)));
+				Inclusion& k = Add({ r.Chance(0.5f) ? Shape::Octahedron : Shape::Ellipsoid, Mat::Dielectric, In(0.25f, 0.3f), Vec3{a, a * r.Range(0.75f, 1), a * r.Range(0.7f, 1.2f)} });
 				k.color = col[w]; k.index = w == 2 ? Vec3(1.68f, 1.685f, 1.695f) : Vec3(1.745f, 1.75f, 1.765f);
 			}
 			break;
@@ -96,43 +102,43 @@ struct Maker
 		case Obs::ClearCrystal:
 		{
 			float a = r.Range(0.08f, 0.15f);
-			Inclusion& k = Add(Shape::Octahedron, Mat::Dielectric, In(0.25f, 0.3f), Vec3(a, a, a * r.Range(0.8f, 1.2f))); k.index = Vec3(1.655f, 1.66f, 1.67f); k.color = Vec3(0.985f, 0.985f, 0.98f);
+			Inclusion& k = Add({ Shape::Octahedron, Mat::Dielectric, In(0.25f, 0.3f), Vec3(a, a, a * r.Range(0.8f, 1.2f)) }); k.index = Vec3(1.655f, 1.66f, 1.67f); k.color = Vec3(0.985f, 0.985f, 0.98f);
 			break;
 		}
 		case Obs::SulphideRosette:
 		{
 			Vec3 p = In(0.3f, 0.25f); Vec3 n = Normalize(r.Dir() * 0.5f + Vec3(0, 0, 1));
 			float a = r.Range(0.05f, 0.09f);
-			Inclusion& g = Add(Shape::Ellipsoid, Mat::Metal, p + n * 0.012f, Vec3(a, a * 0.85f, a * 0.8f)); g.color = Vec3(0.55f, 0.43f, 0.22f); g.rough = 0.55f;
-			Inclusion& d = Plate(PlatePat::Feather, Mat::Dark, p, n, a * 3.2f, a * 3.0f, 0.02f); d.color = Vec3(0.06f, 0.06f, 0.065f);
+			Inclusion& g = Add({ Shape::Ellipsoid, Mat::Metal, p + n * 0.012f, Vec3(a, a * 0.85f, a * 0.8f) }); g.color = Vec3(0.55f, 0.43f, 0.22f); g.rough = 0.55f;
+			Inclusion& d = Plate({ PlatePat::Feather, Mat::Dark, p, n, a * 3.2f, a * 3.0f, 0.02f }); d.color = Vec3(0.06f, 0.06f, 0.065f);
 			break;
 		}
 		case Obs::GraphiteFlake:
-			for (int i = 0, n = r.Int(1, 3); i < n; i++) { float a = r.Range(0.05f, 0.10f); Inclusion& k = Plate(PlatePat::HexPlate, Mat::Dark, In(0.2f, 0.3f), r.Dir() + Vec3(0, 0, 0.8f), a, a * r.Range(0.6f, 1), 0); k.color = Vec3(0.05f, 0.05f, 0.055f); }
+			for (int i = 0, n = r.Int(1, 3); i < n; i++) { float a = r.Range(0.05f, 0.10f); Inclusion& k = Plate({ PlatePat::HexPlate, Mat::Dark, In(0.2f, 0.3f), r.Dir() + Vec3(0, 0, 0.8f), a, a * r.Range(0.6f, 1), 0 }); k.color = Vec3(0.05f, 0.05f, 0.055f); }
 			break;
 		case Obs::Feather:
 		{
-			float a = r.Range(0.26f, 0.60f) * size; Vec3 n = r.Dir() + Vec3(0, 0, r.Chance(0.5f) ? 0.9f : -0.9f);
-			Inclusion& k = Plate(PlatePat::Feather, Mat::Film, In(0.2f, 0.15f, 0.7f, 0.72f), n, a, a * r.Range(0.6f, 0.95f), a * 0.25f); k.index = Vec3(1, 1, 1);
+			float a = r.Range(0.26f, 0.60f) * size; Vec3 n = r.Dir(); n = n + Vec3(0, 0, r.Chance(0.5f) ? 0.9f : -0.9f);
+			Inclusion& k = Plate({ PlatePat::Feather, Mat::Film, In(0.2f, 0.15f, 0.7f, 0.72f), n, a, a * r.Range(0.6f, 0.95f), a * 0.25f }); k.index = Vec3(1, 1, 1);
 			break;
 		}
 		case Obs::Pinpoints:
 		{
 			Vec3 p = In(0.3f, 0.3f);
-			for (int i = 0, n = r.Int(5, 9); i < n; i++) { float a = r.Range(0.013f, 0.024f); Inclusion& k = Add(Shape::Ellipsoid, Mat::Scatter, p + r.Dir() * (r.F() * 0.28f), Vec3(a, a, a)); k.color = bright; }
-			Inclusion& k = Add(Shape::Cloud, Mat::Scatter, p, Vec3(0.32f, 0.26f, 0.2f)); k.color = Vec3(1.3f, 1.3f, 1.3f); k.amount = r.Range(0.5f, 1.1f);
+			for (int i = 0, n = r.Int(5, 9); i < n; i++) { float a = r.Range(0.013f, 0.024f); Inclusion& k = Add({ Shape::Ellipsoid, Mat::Scatter, Near(p, 0.28f), Vec3(a, a, a) }); k.color = bright; }
+			Inclusion& k = Add({ Shape::Cloud, Mat::Scatter, p, Vec3(0.32f, 0.26f, 0.2f) }); k.color = Vec3(1.3f, 1.3f, 1.3f); k.amount = r.Range(0.5f, 1.1f);
 			break;
 		}
 		case Obs::TwinningWisp:
 		{
-			Inclusion& k = Plate(PlatePat::Wisp, Mat::Scatter, In(0.25f, 0.2f, 0.7f, 0.45f), r.Dir() * 0.6f + Vec3(0, 0, 1), 1.35f * size, 0.80f * size, 0.35f); k.color = bright;
+			Inclusion& k = Plate({ PlatePat::Wisp, Mat::Scatter, In(0.25f, 0.2f, 0.7f, 0.45f), r.Dir() * 0.6f + Vec3(0, 0, 1), 1.35f * size, 0.80f * size, 0.35f }); k.color = bright;
 			break;
 		}
 		case Obs::YellowNeedles:
 			for (int g = 0; g < 2; g++)
 			{
 				Vec3 p = In(0.35f, 0.25f), d = Normalize(r.Dir() + Vec3(1, 0, 0));
-				for (int i = 0; i < 9; i++) { Inclusion& k = Add(Shape::Needle, Mat::Scatter, p + r.Dir() * (0.26f * r.F()), Vec3(r.Range(0.05f, 0.11f), 0.008f, 0.008f)); k.u = Normalize(d + r.Dir() * 0.12f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = Vec3(2.0f, 1.9f, 1.6f); }
+				for (int i = 0; i < 9; i++) { Inclusion& k = Add({ Shape::Needle, Mat::Scatter, Near(p, 0.26f), Vec3(r.Range(0.05f, 0.11f), 0.008f, 0.008f) }); k.u = Normalize(d + r.Dir() * 0.12f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = Vec3(2.0f, 1.9f, 1.6f); }
 			}
 			break;
 		case Obs::MetalFlux:
@@ -144,20 +150,20 @@ struct Maker
 				// rods, plates and rounded lumps; rods are the commonest and the brightest
 				const bool rod = r.Chance(0.6f); float l = rod ? r.Range(0.16f, 0.36f) : r.Range(0.07f, 0.16f), w = rod ? r.Range(0.022f, 0.042f) : r.Range(0.04f, 0.08f); Vec3 q = i ? p + line * (0.45f * i) : p;
 				if (!s.cut.Inside(q, 0.3f)) q = In(0.3f, 0.2f);
-				Inclusion& k = Add(rod ? Shape::Box : (r.Chance(0.6f) ? Shape::Ellipsoid : Shape::Box), Mat::Metal, q, Vec3(l, w, w * (rod ? 1 : r.Range(0.4f, 0.8f)))); k.u = Normalize(line + r.Dir() * 0.25f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = Vec3(0.95f, 0.94f, 0.92f); k.rough = 0.45f;
+				Inclusion& k = Add({ rod ? Shape::Box : (r.Chance(0.6f) ? Shape::Ellipsoid : Shape::Box), Mat::Metal, q, Vec3(l, w, w * (rod ? 1 : r.Range(0.4f, 0.8f))) }); k.u = Normalize(line + r.Dir() * 0.25f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = Vec3(0.95f, 0.94f, 0.92f); k.rough = 0.45f;
 			}
 			break;
 		}
 		case Obs::BlackSpecks:
-			for (int i = 0, n = r.Int(3, 7); i < n; i++) { float a = r.Range(0.016f, 0.030f); Inclusion& k = Add(r.Chance(0.5f) ? Shape::Box : Shape::Ellipsoid, Mat::Dark, In(0.2f, 0.3f), Vec3(a, a * r.Range(0.6f, 1), a * r.Range(0.5f, 1))); k.color = Vec3(0.03f, 0.03f, 0.03f); }
+			for (int i = 0, n = r.Int(3, 7); i < n; i++) { float a = r.Range(0.016f, 0.030f); Inclusion& k = Add({ r.Chance(0.5f) ? Shape::Box : Shape::Ellipsoid, Mat::Dark, In(0.2f, 0.3f), Vec3{a, a * r.Range(0.6f, 1), a * r.Range(0.5f, 1)} }); k.color = Vec3(0.03f, 0.03f, 0.03f); }
 			break;
 		case Obs::GrowthPlane:
 		{
-			Inclusion& k = Plate(PlatePat::Dots, Mat::Scatter, Vec3(0, 0, r.Range(s.cut.bottom * 0.22f, s.cut.top * 0.4f)), s.optics.growthOrigin, 1.9f * size, 1.7f * size, 0); k.color = Vec3(0.55f, 0.52f, 0.50f);
+			Inclusion& k = Plate({ PlatePat::Dots, Mat::Scatter, Vec3(0, 0, r.Range(s.cut.bottom * 0.22f, s.cut.top * 0.4f)), s.optics.growthOrigin, 1.9f * size, 1.7f * size, 0 }); k.color = Vec3(0.55f, 0.52f, 0.50f);
 			break;
 		}
 		case Obs::MoissaniteNeedles:
-			for (int i = 0, n = r.Int(14, 24); i < n; i++) { Inclusion& k = Add(Shape::Needle, Mat::Scatter, In(0.35f, 0.3f), Vec3(r.Range(0.25f, 0.65f) * size, 0.013f, 0.013f)); k.u = Normalize(c + r.Dir() * 0.04f); k.v = Normalize(Cross(k.u, Vec3(1, 0.3f, 0))); k.color = bright; }
+			for (int i = 0, n = r.Int(14, 24); i < n; i++) { Inclusion& k = Add({ Shape::Needle, Mat::Scatter, In(0.35f, 0.3f), Vec3(r.Range(0.25f, 0.65f) * size, 0.013f, 0.013f) }); k.u = Normalize(c + r.Dir() * 0.04f); k.v = Normalize(Cross(k.u, Vec3(1, 0.3f, 0))); k.color = bright; }
 			break;
 		case Obs::RoundBubble:
 		{
@@ -166,7 +172,7 @@ struct Maker
 			{
 				Vec3 p = i ? In(0.2f, 0.3f) : first;
 				if (s.optics.growth == Growth::CurvedStriae && i % 2) { Vec3 q = ctr + Normalize(p - ctr) * rad; if (s.cut.Inside(q, 0.15f)) p = q; }   // strung along one layer
-				float a = r.Range(0.03f, 0.085f); Inclusion& k = Add(Shape::Ellipsoid, Mat::Dielectric, p, Vec3(a, a, a * r.Range(1, 1.25f))); k.index = Vec3(1, 1, 1);
+				float a = r.Range(0.03f, 0.085f); Inclusion& k = Add({ Shape::Ellipsoid, Mat::Dielectric, p, Vec3(a, a, a * r.Range(1, 1.25f)) }); k.index = Vec3(1, 1, 1);
 			}
 			break;
 		}
@@ -175,7 +181,7 @@ struct Maker
 			Vec3 p = In(0.6f, 0.2f, 0.4f, 0.35f); const bool dots = o == Obs::SilkBroken; float a = r.Range(1.0f, 1.5f) * size;
 			for (int i = 0; i < 6; i++)
 			{
-				Inclusion& k = Plate(dots ? PlatePat::SilkDots : PlatePat::Silk, dots ? Mat::Scatter : Mat::Film, p + c * ((i - 2.5f) * 0.11f), c, a, a * 0.85f, 0);
+				Inclusion& k = Plate({ dots ? PlatePat::SilkDots : PlatePat::Silk, dots ? Mat::Scatter : Mat::Film, p + c * ((i - 2.5f) * 0.11f), c, a, a * 0.85f, 0 });
 				Basis(c, k.u, k.v, s.optics.growthAzimuth); k.index = Vec3(2.65f, 2.70f, 2.82f); k.color = dots ? Vec3(0.95f, 0.93f, 0.93f) : Vec3(1, 1, 1);
 			}
 			break;
@@ -184,24 +190,24 @@ struct Maker
 			for (int i = 0, n = r.Int(1, 4); i < n; i++)
 			{
 				float a = r.Range(0.07f, 0.16f); int w = r.Int(0, 2);
-				Inclusion& k = Add(w == 0 ? Shape::Octahedron : (w == 1 ? Shape::HexPrism : Shape::Box), Mat::Dielectric, In(0.25f, 0.3f), Vec3(a, a * r.Range(0.8f, 1), a * r.Range(0.8f, 1.6f)));
+				Inclusion& k = Add({ w == 0 ? Shape::Octahedron : (w == 1 ? Shape::HexPrism : Shape::Box), Mat::Dielectric, In(0.25f, 0.3f), Vec3{a, a * r.Range(0.8f, 1), a * r.Range(0.8f, 1.6f)} });
 				k.index = w == 1 ? Vec3(1.63f, 1.635f, 1.64f) : Vec3(1.60f, 1.605f, 1.61f); k.color = r.Chance(0.3f) ? Vec3(0.93f, 0.80f, 0.55f) : Vec3(0.985f, 0.985f, 0.98f);
 			}
 			break;
 		case Obs::HealedFracture:
 			for (int i = 0, n = s.truth == Class::RubyFlameFusion ? 3 : 1; i < n; i++)
 			{
-				float a = r.Range(0.7f, 1.2f) * size; Inclusion& k = Plate(PlatePat::Fingerprint, Mat::Film, In(0.4f, 0.2f, 0.6f, 0.45f), r.Dir() + Vec3(0, 0, 1.0f), a, a * r.Range(0.6f, 0.9f), a * 0.35f); k.index = n == 3 ? Vec3(1.45f, 1.46f, 1.47f) : Vec3(1.0f, 1.0f, 1.0f);
+				float a = r.Range(0.7f, 1.2f) * size; Inclusion& k = Plate({ PlatePat::Fingerprint, Mat::Film, In(0.4f, 0.2f, 0.6f, 0.45f), r.Dir() + Vec3(0, 0, 1.0f), a, a * r.Range(0.6f, 0.9f), a * 0.35f }); k.index = n == 3 ? Vec3(1.45f, 1.46f, 1.47f) : Vec3(1.0f, 1.0f, 1.0f);
 			}
 			break;
 		case Obs::Snowball:
-			for (int i = 0, n = r.Int(1, 3); i < n; i++) { float a = r.Range(0.06f, 0.13f); Inclusion& k = Add(Shape::Ellipsoid, Mat::Scatter, In(0.25f, 0.3f), Vec3(a, a * 0.9f, a * 0.95f)); k.color = Vec3(0.97f, 0.96f, 0.96f); }
+			for (int i = 0, n = r.Int(1, 3); i < n; i++) { float a = r.Range(0.06f, 0.13f); Inclusion& k = Add({ Shape::Ellipsoid, Mat::Scatter, In(0.25f, 0.3f), Vec3(a, a * 0.9f, a * 0.95f) }); k.color = Vec3(0.97f, 0.96f, 0.96f); }
 			break;
 		case Obs::DiscoidFracture:
 		{
 			float a = r.Range(0.24f, 0.42f) * size; Vec3 p = In(0.4f, 0.2f, 0.6f, 0.5f), n = r.Dir() + Vec3(0, 0, 0.9f);
-			Inclusion& k = Plate(PlatePat::Disc, Mat::Film, p, n, a, a * 0.95f, 0.05f); k.index = Vec3(1, 1, 1);
-			Inclusion& m = Add(Shape::Ellipsoid, Mat::Scatter, p, Vec3(a * 0.17f, a * 0.17f, a * 0.17f)); m.color = Vec3(0.93f, 0.92f, 0.92f);
+			Inclusion& k = Plate({ PlatePat::Disc, Mat::Film, p, n, a, a * 0.95f, 0.05f }); k.index = Vec3(1, 1, 1);
+			Inclusion& m = Add({ Shape::Ellipsoid, Mat::Scatter, p, Vec3(a * 0.17f, a * 0.17f, a * 0.17f) }); m.color = Vec3(0.93f, 0.92f, 0.92f);
 			break;
 		}
 		case Obs::FilledFracture:
@@ -210,8 +216,8 @@ struct Maker
 			const Vec3 hub = In(0.4f, 0.3f, 0.6f, 0.3f);
 			for (int i = 0, n = r.Int(3, 5); i < n; i++)
 			{
-				float a = r.Range(1.1f, 1.8f) * size; const Vec3 at = i ? hub + r.Dir() * (0.55f * size * r.F()) : hub;
-				Inclusion& k = Plate(PlatePat::Filled, Mat::Film, at, Oblique(), a, a * r.Range(0.55f, 0.9f), a * 0.14f);
+				float a = r.Range(1.1f, 1.8f) * size; const Vec3 at = i ? Near(hub, 0.55f * size) : hub;
+				Inclusion& k = Plate({ PlatePat::Filled, Mat::Film, at, Oblique(), a, a * r.Range(0.55f, 0.9f), a * 0.14f });
 				k.index = Vec3(1.670f, 1.764f, 1.960f); // lead glass: mean index near ruby, dispersion much stronger, hence the flash
 			}
 		}
@@ -223,40 +229,40 @@ struct Maker
 			if (host.empty())
 			{
 				// a filled crack whose glass matches the ruby so well that it shows no flash
-				float a = r.Range(1.0f, 1.5f) * size; Inclusion& k = Plate(PlatePat::Filled, Mat::Film, In(0.4f, 0.2f, 0.6f, 0.45f), Oblique(), a, a * 0.8f, a * 0.12f); k.index = Vec3(1.759f, 1.768f, 1.782f); host.push_back((int)s.inclusions.size() - 1);
+				float a = r.Range(1.0f, 1.5f) * size; Inclusion& k = Plate({ PlatePat::Filled, Mat::Film, In(0.4f, 0.2f, 0.6f, 0.45f), Oblique(), a, a * 0.8f, a * 0.12f }); k.index = Vec3(1.759f, 1.768f, 1.782f); host.push_back((int)s.inclusions.size() - 1);
 			}
 			for (int h : host) for (int i = 0, n = r.Int(2, 4); i < n; i++)
 			{
 				const Inclusion f = s.inclusions[h]; Vec3 u = Normalize(f.u), w = Normalize(Cross(u, f.v)), y = Cross(w, u);
 				float q = r.Range(0, 6.28f), d = std::sqrt(r.F()) * 0.7f; Vec3 p = f.pos + u * (d * f.half.x * std::cos(q)) + y * (d * f.half.y * std::sin(q));
 				float a = r.Range(0.05f, 0.17f); if (!s.cut.Inside(p, 0.15f)) continue;
-				Inclusion& k = Add(Shape::Ellipsoid, Mat::Dielectric, p, Vec3(a, a * r.Range(0.5f, 0.95f), 0.010f)); k.u = u; k.v = y; k.index = Vec3(1, 1, 1);
+				Inclusion& k = Add({ Shape::Ellipsoid, Mat::Dielectric, p, Vec3(a, a * r.Range(0.5f, 0.95f), 0.010f) }); k.u = u; k.v = y; k.index = Vec3(1, 1, 1);
 			}
 			break;
 		}
 		case Obs::FluxVeil:
 			for (int i = 0, n = r.Int(1, 2); i < n; i++)
 			{
-				float a = r.Range(0.8f, 1.3f) * size; Inclusion& k = Plate(PlatePat::Veil, Mat::Scatter, In(0.4f, 0.2f, 0.6f, 0.45f), r.Dir() + Vec3(0, 0, 1), a, a * r.Range(0.6f, 0.9f), a * 0.5f); k.color = Vec3(0.95f, 0.91f, 0.84f);
+				float a = r.Range(0.8f, 1.3f) * size; Inclusion& k = Plate({ PlatePat::Veil, Mat::Scatter, In(0.4f, 0.2f, 0.6f, 0.45f), r.Dir() + Vec3(0, 0, 1), a, a * r.Range(0.6f, 0.9f), a * 0.5f }); k.color = Vec3(0.95f, 0.91f, 0.84f);
 			}
 			break;
 		case Obs::FluxDrops:
 		{
 			Vec3 p = In(0.45f, 0.2f, 0.6f, 0.5f), d = r.Dir();
-			for (int i = 0, n = r.Int(5, 9); i < n; i++) { float a = r.Range(0.03f, 0.085f); Vec3 q = p + d * (r.Range(-0.5f, 0.5f)) + r.Dir() * 0.14f; if (!s.cut.Inside(q, 0.12f)) q = p; Inclusion& k = Add(Shape::Ellipsoid, Mat::Scatter, q, Vec3(a * r.Range(1, 2.2f), a, a * 0.8f)); k.u = Normalize(d + r.Dir() * 0.3f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = Vec3(0.97f, 0.66f, 0.26f); }
+			for (int i = 0, n = r.Int(5, 9); i < n; i++) { float a = r.Range(0.03f, 0.085f); Vec3 q = p + d * (r.Range(-0.5f, 0.5f)); q = q + r.Dir() * 0.14f; if (!s.cut.Inside(q, 0.12f)) q = p; Inclusion& k = Add({ Shape::Ellipsoid, Mat::Scatter, q, Vec3(a * r.Range(1, 2.2f), a, a * 0.8f) }); k.u = Normalize(d + r.Dir() * 0.3f); k.v = Normalize(Cross(k.u, r.Dir())); k.color = Vec3(0.97f, 0.66f, 0.26f); }
 			break;
 		}
 		case Obs::Platinum:
-			for (int i = 0, n = r.Int(1, 3); i < n; i++) { float a = r.Range(0.08f, 0.20f); Inclusion& k = Plate(PlatePat::HexPlate, Mat::Metal, In(0.25f, 0.3f), r.Dir() + Vec3(0, 0, 0.9f), a, a, 0); k.color = Vec3(0.80f, 0.79f, 0.77f); k.rough = 0.05f; }
+			for (int i = 0, n = r.Int(1, 3); i < n; i++) { float a = r.Range(0.08f, 0.20f); Inclusion& k = Plate({ PlatePat::HexPlate, Mat::Metal, In(0.25f, 0.3f), r.Dir() + Vec3(0, 0, 0.9f), a, a, 0 }); k.color = Vec3(0.80f, 0.79f, 0.77f); k.rough = 0.05f; }
 			break;
 		case Obs::OctahedraRows:
-			for (int g = 0; g < 2; g++) { Vec3 p = In(0.5f, 0.2f, 0.6f, 0.45f), d = Normalize(r.Dir() + Vec3(0.8f, 0.3f, 0)); for (int i = 0; i < 8; i++) { float a = r.Range(0.022f, 0.038f); Vec3 q = p + d * ((i - 3.5f) * 0.11f); if (!s.cut.Inside(q, 0.1f)) continue; Inclusion& k = Add(Shape::Octahedron, Mat::Dielectric, q, Vec3(a, a, a)); k.index = Vec3(1.5f, 1.5f, 1.51f); k.u = Normalize(Vec3(1, 0.2f, 0.1f)); k.v = Vec3(0, 1, 0); } }
+			for (int g = 0; g < 2; g++) { Vec3 p = In(0.5f, 0.2f, 0.6f, 0.45f), d = Normalize(r.Dir() + Vec3(0.8f, 0.3f, 0)); for (int i = 0; i < 8; i++) { float a = r.Range(0.022f, 0.038f); Vec3 q = p + d * ((i - 3.5f) * 0.11f); if (!s.cut.Inside(q, 0.1f)) continue; Inclusion& k = Add({ Shape::Octahedron, Mat::Dielectric, q, Vec3(a, a, a) }); k.index = Vec3(1.5f, 1.5f, 1.51f); k.u = Normalize(Vec3(1, 0.2f, 0.1f)); k.v = Vec3(0, 1, 0); } }
 			break;
 		case Obs::PoreLayer:
 		{
 			// layer thickness 0.125 to 0.5 mm in the published work
 			float step = r.Range(0.28f, 0.48f); Vec3 n = s.optics.growthOrigin;
-			for (float z = -1.7f; z < 1.0f; z += step) { Inclusion& k = Plate(PlatePat::Pores, Mat::Scatter, n * z, n, s.cut.rx * 1.05f, s.cut.rx * 1.05f, 0.03f); k.color = Vec3(0.80f, 0.62f, 0.60f); k.amount = 0.9f; }
+			for (float z = -1.7f; z < 1.0f; z += step) { Inclusion& k = Plate({ PlatePat::Pores, Mat::Scatter, n * z, n, s.cut.rx * 1.05f, s.cut.rx * 1.05f, 0.03f }); k.color = Vec3(0.80f, 0.62f, 0.60f); k.amount = 0.9f; }
 			break;
 		}
 		default: break;
@@ -400,19 +406,19 @@ inline Stone Generate(int profile, uint64_t seed)
 
 	// ---- body
 	o.growthSeed = r.Range(1, 60); o.growthAzimuth = r.Range(0, 1.57f);
-	o.growthOrigin = Normalize(Vec3(r.Range(-0.08f, 0.08f), r.Range(-0.08f, 0.08f), 1));
+	o.growthOrigin = Normalize(Vec3{r.Range(-0.08f, 0.08f), r.Range(-0.08f, 0.08f), 1});
 	const Vec3 white(0.0010f, 0.0010f, 0.0014f), tint(0.004f, 0.006f, 0.022f), yellow(0.012f, 0.035f, 0.24f);
 	if (dia)
 	{
 		Obs col = draw({ Obs::ColourDF, Obs::ColourGM, Obs::ColourYellow });
 		o.absO = col == Obs::ColourDF ? white : (col == Obs::ColourGM ? tint : yellow); o.absE = o.absO;
-		if (v.cls == Class::Moissanite) { o.index = Vec3(2.633f, 2.654f, 2.706f); o.biref = 0.043f; o.cAxis = Normalize(Vec3(r.Range(-0.05f, 0.05f), r.Range(-0.05f, 0.05f), 1)); }
+		if (v.cls == Class::Moissanite) { o.index = Vec3(2.633f, 2.654f, 2.706f); o.biref = 0.043f; o.cAxis = Normalize(Vec3{r.Range(-0.05f, 0.05f), r.Range(-0.05f, 0.05f), 1}); }
 		if (v.cls == Class::CubicZirconia) o.index = Vec3(2.150f, 2.165f, 2.200f);
 	}
 	else
 	{
 		float depth = r.Range(0.75f, 1.25f);
-		o.index = Vec3(1.762f, 1.769f, 1.781f); o.biref = -0.008f; o.cAxis = Normalize(Vec3(r.Range(-0.35f, 0.35f), r.Range(-0.35f, 0.35f), 1));
+		o.index = Vec3(1.762f, 1.769f, 1.781f); o.biref = -0.008f; o.cAxis = Normalize(Vec3{r.Range(-0.35f, 0.35f), r.Range(-0.35f, 0.35f), 1});
 		o.absO = Vec3(0.012f, 0.50f, 0.27f) * depth; o.absE = Vec3(0.016f, 0.33f, 0.34f) * depth;
 		if (v.cls == Class::Spinel) { o.index = Vec3(1.712f, 1.718f, 1.729f); o.biref = 0; o.absO = o.absE = Vec3(0.02f, 0.38f, 0.32f) * depth; }
 		if (v.cls == Class::RedGlass) { float n = r.Range(1.52f, 1.68f); o.index = Vec3(n - 0.006f, n, n + 0.013f); o.biref = 0; o.absO = o.absE = Vec3(0.03f, 0.55f, 0.50f) * depth; }
@@ -427,16 +433,16 @@ inline Stone Generate(int profile, uint64_t seed)
 		switch (q.first)
 		{
 		case Obs::GrowthSectors:
-			o.growth = Growth::HphtSectors; o.growthStrength = 1; o.growthFreq = 7; o.growthRatio = r.Range(0.95f, 1.08f); o.growthOrigin = Vec3(r.Range(-0.2f, 0.2f), r.Range(-0.2f, 0.2f), s.cut.bottom * r.Range(0.4f, 0.6f)); o.growthColor = Vec3(0.02f, 0.07f, 0.55f) * (1 / size); o.absO = o.absE = Vec3(0.006f, 0.014f, 0.06f);
+			o.growth = Growth::HphtSectors; o.growthStrength = 1; o.growthFreq = 7; o.growthRatio = r.Range(0.95f, 1.08f); o.growthOrigin = Vec3{r.Range(-0.2f, 0.2f), r.Range(-0.2f, 0.2f), s.cut.bottom * r.Range(0.4f, 0.6f)}; o.growthColor = Vec3(0.02f, 0.07f, 0.55f) * (1 / size); o.absO = o.absE = Vec3(0.006f, 0.014f, 0.06f);
 			break;
 		case Obs::OctahedralGraining:
-			o.growth = Growth::OctahedralPatchy; o.growthStrength = 1; o.growthFreq = r.Range(4.5f, 7); o.growthColor = r.Chance(0.6f) ? Vec3(0.16f, 0.27f, 0.42f) : Vec3(0.20f, 0.20f, 0.20f); o.growthOrigin = Vec3(r.Range(-0.4f, 0.4f), r.Range(-0.4f, 0.4f), -0.4f);
+			o.growth = Growth::OctahedralPatchy; o.growthStrength = 1; o.growthFreq = r.Range(4.5f, 7); o.growthColor = r.Chance(0.6f) ? Vec3(0.16f, 0.27f, 0.42f) : Vec3(0.20f, 0.20f, 0.20f); o.growthOrigin = Vec3{r.Range(-0.4f, 0.4f), r.Range(-0.4f, 0.4f), -0.4f};
 			break;
 		case Obs::CurvedStriae:
 			o.growth = Growth::CurvedStriae; o.growthStrength = 1; o.growthFreq = r.Range(22, 38) / size; o.growthColor = Vec3(0.015f, 0.42f, 0.24f); o.absO = o.absO * 0.72f; o.absE = o.absE * 0.72f; o.growthRadius = r.Range(6, 12); { float a = r.Range(0, 6.28f); o.growthOrigin = Normalize(Vec3(std::cos(a), std::sin(a), r.Range(-0.25f, 0.25f))); }
 			break;
 		case Obs::AngularZoning:
-			o.growth = Growth::AngularZoning; o.growthStrength = 1; o.growthFreq = r.Range(5, 9) / size; o.growthColor = Vec3(0.02f, 0.55f, 0.32f); o.absO = o.absO * 0.65f; o.absE = o.absE * 0.65f; o.growthOrigin = Vec3(r.Range(-0.7f, 0.7f), r.Range(-0.5f, 0.5f), 0);
+			o.growth = Growth::AngularZoning; o.growthStrength = 1; o.growthFreq = r.Range(5, 9) / size; o.growthColor = Vec3(0.02f, 0.55f, 0.32f); o.absO = o.absO * 0.65f; o.absE = o.absE * 0.65f; o.growthOrigin = Vec3{r.Range(-0.7f, 0.7f), r.Range(-0.5f, 0.5f), 0};
 			break;
 		case Obs::GlassSwirls:
 			o.growth = Growth::Swirl; o.growthStrength = 1; o.growthFreq = r.Range(0.7f, 1.1f); o.growthColor = Vec3(0.02f, 0.40f, 0.34f); o.absO = o.absE = o.absO * 0.7f;

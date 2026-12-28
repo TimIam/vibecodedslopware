@@ -10,7 +10,7 @@ if (from) {
     fs.writeFileSync(path.join(here, 'tools/core', f), t);
   }
   fs.mkdirSync(path.join(here, 'tools/tests'), { recursive: true });
-  for (const f of ['test_core.cpp', 'test_play.cpp', 'test_instruments.cpp', 'visibility.cpp', 'render.h'])
+  for (const f of ['stones.cpp', 'test_core.cpp', 'test_play.cpp', 'test_instruments.cpp', 'visibility.cpp', 'render.h'])
     fs.writeFileSync(path.join(here, 'tools/tests', f), fs.readFileSync(path.join(from, 'Tests', f), 'utf8').replaceAll('../Source/GemCore/Public/', '../core/'));
   // the numbered source lists behind the handbook: code -> [text, link]
   const all = {};
@@ -58,6 +58,10 @@ float pv = patType > 0 ? GemPattern(m, patType) : 0.0f;`, `float3 m = deep ? sur
 for (int k2 = 0; k2 < N2; k2++) { int ty = k2 == 0 ? (deep ? 0 : patType) : ft; if (ty > 0) { float g = GemPattern(m, ty); if (k2 == 0) pv = g; else fm = g; } }
 if (deep) { return rad + lerp(GemChan(GemXYZ(fl), ch), GemChan(GemXYZ(fl2), ch), fm) * (0.55f + 0.45f * abs(dot(n, d))); }`);
 swap('int ft = int(fl2.w + 0.5f);\nfloat fm = ft > 0 ? GemPattern(m, ft) : 0.0f;\n', '');
+// where the light enters the lens, its colour within the band and its polarisation: spread evenly by eyepiece.js instead of at random
+swap('float a = GemRand(rng) * 2.0f * GEM_PI;\nfloat r = sqrt(GemRand(rng)) * cam.y;', 'float a = GemRand(rng); float r = GemRand(rng); if (Even) { a = Lens.x; r = Lens.y; } a *= 2.0f * GEM_PI; r = sqrt(r) * cam.y;');
+swap('float dl = GemRand(rng) * 2.0f - 1.0f;', 'float dl = GemRand(rng); if (Even) { dl = Spare.x; } dl = dl * 2.0f - 1.0f;');
+swap('bool eray = GemRand(rng) < 0.5f;', 'float side = GemRand(rng); if (Even) { side = Spare.y; } bool eray = side < 0.5f;');
 if (/[`\\]|\$\{/.test(body)) throw new Error('the shader has a character that needs escaping');
 fs.writeFileSync(path.join(here, 'optics.js'), '// Written by tools/sync.mjs from tools/GemOptics.ush and tools/web-optics.glsl. Do not edit.\nexport default `' + body + '`;\n');
 console.log('optics.js', body.length, 'characters');

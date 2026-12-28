@@ -9,7 +9,7 @@ export default {
       const { g, eye: e } = __gi, gl = e.gl; e.ready = false;
       window.still = (n = 40, size = 560) => {
         gl.bindBuffer(gl.UNIFORM_BUFFER, e.facts); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g.scene()); e.fit(e.a, size); e.fit(e.b, size); e.samples = 0;
-        for (let i = 0; i < n; i++) { e.pass(size, 0, size); [e.a, e.b] = [e.b, e.a]; e.samples++; e.next++; } e.show(g.exposure());
+        for (let i = 0; i < n; i++) { e.pass(size, 0, size); [e.a, e.b] = [e.b, e.a]; e.samples++; e.next++; } e.clean(); e.show(g.exposure());
       };
     });
   },

@@ -34,10 +34,10 @@ inline const std::vector<Lesson>& Lessons()
 	  "Grown from gas, layer by layer, then heated to improve its colour.",
 	  "Go over it at the microscope if you like: there may be nothing, or a few black specks that a natural stone could have as well. The polariscope shows weak or cross-hatched strain. None of that is proof. Now use the deep-ultraviolet imager and turn the stone over to its pavilion.",
 	  "The fine parallel lines are where each layer grew on the last. Only a laboratory instrument shows them. At an ordinary bench the honest answer for a stone like this is to send it on." },
-	{ "Natural ruby", "@ruby_natural", { Obs::SilkLong, Obs::NaturalCrystal }, Stage::TradeDesk, false,
+	{ "Natural ruby", "@ruby_natural", { Obs::SilkLong, Obs::NaturalCrystal, Obs::NoFiller }, Stage::TradeDesk, false,
 	  "Unheated, from the reference collection.",
-	  "Swing the fibre light round the stone and tilt it a little at a time. At one angle fine needles flash in three directions, sixty degrees apart. That is rutile silk. Then look for small crystals with sharp, clean outlines.",
-	  "Long unbroken needles dissolve in the furnace, so silk like this speaks for a natural stone that was never strongly heated. The crystal makes it a second, independent sign." },
+	  "Swing the fibre light round the stone and tilt it a little at a time. At one angle fine needles flash in three directions, sixty degrees apart. That is rutile silk. Then look for small crystals with sharp, clean outlines. Last, switch to overhead light, see that no crack holds a filler, and write that down too.",
+	  "Long unbroken needles dissolve in the furnace, so silk like this speaks for a natural stone that was never strongly heated. The crystal makes it a second, independent sign. Neither rules out glass in a crack: that is why you looked for it." },
 	{ "Laser-sintered ruby", "@ruby_laser", { Obs::PoreLayer, Obs::GrainMosaic }, Stage::TradeDesk, false,
 	  "Laboratory ceramic: ruby powder fused by a laser, one thin layer on another.",
 	  "Tilt the stone until you look along the layers, then focus through them. The body never comes clear, because it is thousands of small grains and not one crystal, and flat sheets of pores lie a few tenths of a millimetre apart.",
@@ -113,7 +113,7 @@ public:
 	void StartPractice(Class k, uint64_t seed)
 	{
 		mode = Mode::Practice; lesson = -1; Rng r(seed * 53 + (int)k); c = Case(); c.stage = Stage::Laboratory; c.tools = ToolsAt(Stage::Laboratory); c.seed = seed;
-		c.stone = Generate(ProfileOf(k, r), r.Next()); c.claim = k; c.sender = "Reference collection"; Reset();
+		const int p = ProfileOf(k, r); c.stone = Generate(p, r.Next()); c.claim = k; c.sender = "Reference collection"; Reset();
 	}
 
 	// ------------------------------------------------------------ microscope controls. dx, dy in fractions of the field
@@ -258,6 +258,19 @@ public:
 	{
 		if (Info(o).kind == Kind::Reading) { if (HasTool(Info(o).tool)) { SetTool(Info(o).tool); if (Info(o).tool == Tool::UVLamp) SetLamp(o <= Obs::LwCrackNet ? Lamp::LongWave : Lamp::ShortWave); if (Info(o).tool == Tool::DeepUV && o == Obs::DeepStriations) { HomeView(); Flip(); } } }
 		else Look(SightFor(c.stone, o, HasTool(Tool::Immersion)));
+	}
+
+	// Writes down exactly these things, each with the instrument and light it needs, as a player who does what a lesson says. Empty: all written down.
+	std::string NoteOnly(const std::vector<Obs>& list)
+	{
+		for (Obs o : list)
+		{
+			ShowMe(o); std::string no; const ObsInfo& i = Info(o);
+			if (i.kind == Kind::Reading) { if (i.tool == Tool::Afterglow) { SetLamp(Lamp::Afterglow); Tick(2); } no = Read(o); }
+			else no = i.kind == Kind::Pick ? NameAt(0, 0, o) : NameWhole(o);
+			if (!no.empty()) return std::string(i.key) + ": " + no;
+		}
+		return "";
 	}
 
 	// ------------------------------------------------------------ the call

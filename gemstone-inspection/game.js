@@ -30,7 +30,7 @@ function open(to) {
 function begin(start) { start(); stone++; say(''); body.dataset.tab = 'side'; open('bench'); $('side').scrollTop = 0; $('book').scrollTop = 0; save(); }
 const lesson = i => begin(() => g.startLesson(i)), work = i => begin(() => g.startCase(i)), practise = c => begin(() => g.startPractice(c, 1 + Math.floor(Math.random() * 1e6)));
 // the stone on the first screen: known ones, chosen for their looks
-const SHOWN = [[1, 3, 34], [6, 2, 34], [0, 5, 34], [10, 2, 34]];
+const SHOWN = [[1, 1, 34], [6, 4, 34], [0, 5, 34], [10, 2, 34]];
 function home(which = Math.floor(Math.random() * SHOWN.length)) {
   const [cls, seed, mag] = SHOWN[which]; g.startPractice(cls, seed); stone++; g.light(3); g.zoom(mag / g.state().mag, 0, 0); g.turn(0.12, 0.16, 0.2); say(''); open('title');
 }
@@ -241,8 +241,6 @@ canvas.addEventListener('webglcontextrestored', () => { if (eye) { eye.reset(); 
 // ---------------------------------------------------------------- start
 try {
   g = await loadRules(); T = g.statics();
-  // without this note a filled stone stays possible, and the lesson could not be passed by doing what it says
-  T.lessons[4].teacher += ' Last, switch to overhead light, see that no crack holds a filler, and write that down too.'; T.lessons[4].must.push(T.obs.findIndex(o => o.key === 'no_filler'));
   const kept = store.get(SAVE);
   if (Array.isArray(kept) && kept.length === g.progressCount() && kept.every(Number.isInteger)) kept.forEach((v, i) => g.progressSet(i, v));
   else g.progressSet(5, 1 + Math.floor(Math.random() * 1e6));      // where this player's row of stones starts

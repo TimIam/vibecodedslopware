@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><canvas id="c" style="width:96px;height:96px"></canvas><script type="module">
 import { loadRules } from '../rules.js'; import { Eyepiece } from '../eyepiece.js';
 try {
-  const g = window.g = await loadRules(), e = new Eyepiece(document.getElementById('c')), gl = e.gl; await e.build();
+  const g = window.g = await loadRules(), e = new Eyepiece(document.getElementById('c')), gl = e.gl; await e.build(); e.even = false;
   window.draw = (k, seed, o, S, N) => {
     g.startPractice(k, seed); g.showMe(o); if (g.state().tool === 4) g.lamp(4);
     gl.bindBuffer(gl.UNIFORM_BUFFER, e.facts); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g.scene()); e.fit(e.a, S); e.fit(e.b, S); e.samples = 0;
