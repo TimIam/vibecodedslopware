@@ -51,8 +51,8 @@ window.SLOPWARE = {
    ]
   },
   "gemstone-inspection": {
-   "prompts": 4,
-   "tokens": 1731268,
+   "prompts": 6,
+   "tokens": 3893465,
    "sharedWith": null,
    "versions": [
     {
@@ -74,7 +74,14 @@ window.SLOPWARE = {
      "date": "2026-12-28T02:30:18-07:00",
      "note": "emeralds, sapphires, and a handbook that reopens where it was left",
      "prompts": 1,
-     "tokens": 339847
+     "tokens": 338272
+    },
+    {
+     "n": 4,
+     "date": "2026-12-28T05:01:29-07:00",
+     "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
+     "prompts": 2,
+     "tokens": 2163772
     }
    ]
   },
