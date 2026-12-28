@@ -21,6 +21,9 @@ const MOST := 24
 ## stay in the middle case, which a phone shows without stepping back.
 const FOUR := [-0.13, 0.13, -0.39, 0.39]
 const COLUMNS := [0.0, -0.21, 0.21, -0.42, 0.42, -0.75, -0.97, -1.19, -1.41]
+## The same on an upright phone once the middle case is full: closer together, so that the shop is
+## not seen from so far off. Nothing further right than 0.34: the till hides it from up there.
+const COLUMNS_TALL := [0.0, -0.17, 0.17, -0.34, 0.34, -0.51, -0.68, -0.85, -1.02]
 ## Rows from the player's side to the customer's: [depth, sideways stagger, step height, biggest
 ## scale]. The rows behind stand on velvet steps so they show over the ones in front.
 const ROWS_TWO := [[0.085, -0.04, 0.0, 1.15], [-0.085, 0.05, 0.05, 1.1]]
@@ -30,6 +33,7 @@ const STONE_SCALE := 1.35
 var slots: Array = []          # the velvet beds (room.gd); their height is where stock sits
 var items := {}                # id -> {node, data, home, lit, taken, size, height}
 var places := 8                # how many the counters hold, so pieces keep their spacing as they sell
+var tall := false              # an upright screen
 var stone_data := {}
 var stone_body: RigidBody3D
 var stone_resting := false
@@ -138,12 +142,18 @@ func set_places(count: int) -> void:
 	places = count
 	_arrange()
 
+func set_tall(on: bool) -> void:
+	if on == tall:
+		return
+	tall = on
+	_arrange()
+
 ## Gives every piece its place: column by column from the middle, front row first.
 func _arrange() -> void:
 	var count := maxi(places, _order.size())
 	var rows: Array = ROWS_TWO if count <= 8 else ROWS_THREE
 	var columns := clampi(ceili(count / float(rows.size())), 4, COLUMNS.size())
-	var across: Array = FOUR if columns == 4 else COLUMNS
+	var across: Array = FOUR if columns == 4 else (COLUMNS_TALL if tall and columns > 5 else COLUMNS)
 	var bed: float = (slots[0] as Vector3).y if not slots.is_empty() else 0.262
 	_steps.clear()
 	for i in _order.size():

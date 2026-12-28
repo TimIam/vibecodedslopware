@@ -12,6 +12,7 @@ const Look = preload("res://checkout/look.gd")
 
 # ---- where things are on the counter (x along it, z toward the cashier) ----
 const TOP := 0.48                        # the counter top
+const MAT_TOP := 0.0042                  # the belt's surface above the counter: boxes stand on it
 const SCANNER_AT := Vector2(0.405, 0.06) # middle of the plate
 const PLATE := Vector2(0.14, 0.25)       # its size; a box must cross the middle line inside it
 const BAG_AT := Vector2(0.52, -0.14)
@@ -20,7 +21,8 @@ const MAT := Rect2(-0.2, -0.158, 0.68, 0.34)      # out only during a sale
 const AREA := Rect2(-0.17, -0.15, 0.695, 0.305)   # where a box's middle may be
 ## Where the boxes wait. A bigger sale drops the next box in as a place comes free. Two is what the
 ## register view shows on an upright phone: add places only if that view is made wider.
-const SLOTS := [Vector2(0.19, 0.085), Vector2(0.19, -0.085)]
+## They stand corner to corner: one straight behind the other is hidden by the front box's lid.
+const SLOTS := [Vector2(0.158, 0.095), Vector2(0.27, -0.115)]
 
 # ---- the feel ----
 const RADIUS := 0.064          # boxes bump each other at twice this
@@ -34,7 +36,8 @@ const AUTO_TIME := 0.46        # a box sent by a tap takes this long to cross
 const PICK_PIXELS := 40.0      # a box can be grabbed at least this far from its middle
 const TAP_PIXELS := 14.0       # moving less than this is a tap, not a drag
 const TAP_TIME := 0.4
-const PARK_X := 0.3            # an unscanned box left right of this hops back to its place
+const HOME_SLACK := 0.03       # an unscanned box left further than this from its place hops back to it
+const COVER := 0.3             # let go over this share of the plate's width is as good as across
 
 const OFF := Vector2(-10000, -10000)
 
@@ -70,6 +73,9 @@ func _build() -> void:
 		return
 	_scanner = Look.scanner(PLATE)
 	_scanner.root.position = Vector3(SCANNER_AT.x, TOP, SCANNER_AT.y)
+	# Out only during a sale, like the belt: all day it would sit on top of the stock under the
+	# glass, and the pieces fetched for a customer would stand on it.
+	_scanner.root.visible = false
 	add_child(_scanner.root)
 	_mat = Look.mat(MAT.size.x, MAT.size.y)
 	_mat.position = Vector3(MAT.end.x, TOP, MAT.position.y + MAT.size.y * 0.5)
@@ -132,7 +138,7 @@ func scan_next(instant := false) -> int:
 		return i
 	return -1
 
-## The boxes go away. The scanner stays on the counter.
+## The boxes go away, and the scanner and the belt after them.
 func end() -> void:
 	if _items.is_empty():
 		return
@@ -237,6 +243,7 @@ func press(screen: Vector2) -> bool:
 	_swallow = true
 	var box: Dictionary = _boxes[i]
 	box.state = "held"
+	box.dropped = false
 	box.vel = Vector2.ZERO
 	_grab_off = (box.pos - counter_point(screen)).limit_length(0.07)
 	_pointer = screen
@@ -263,6 +270,7 @@ func release() -> void:
 		_send(i)
 		return
 	box.state = "wait"
+	box.dropped = true
 	# A flick: the finger got ahead of the box, so it carries on that way.
 	var behind: Vector2 = _target() - box.pos
 	box.vel = (box.vel + behind * 9.0).limit_length(MAX_SPEED)
@@ -300,7 +308,7 @@ func _new_box(i: int, item: Dictionary, home: Vector2) -> Dictionary:
 		"yaw": [0.12, -0.14, -0.08, 0.1, 0.06, -0.05][i % 6], "spin": 0.0,
 		"rest": [0.12, -0.14, -0.08, 0.1, 0.06, -0.05][i % 6],
 		"tilt": Vector2.ZERO, "tilt_v": Vector2.ZERO, "state": "drop", "t": 0.0, "delay": i * 0.12, "from": home,
-		"idle": 0.0, "last_vel": Vector2.ZERO, "squash": 0.0, "bumped": 0.0, "was": home, "from_lift": 0.0})
+		"idle": 0.0, "dropped": false, "last_vel": Vector2.ZERO, "squash": 0.0, "bumped": 0.0, "was": home, "from_lift": 0.0})
 	box.root.visible = false
 	add_child(box.root)
 	_place(box)
@@ -388,6 +396,11 @@ func _move(i: int, box: Dictionary, dt: float) -> void:
 			box.spin += (box.rest * 0.0 - box.yaw) * 14.0 * dt - box.spin * 6.0 * dt
 			box.yaw += box.spin * dt
 		"wait":
+			# Let go (near enough) over the scanner: that counts.
+			if box.dropped and not _done[i] and box.vel.length() < 0.25 and _covers(box.pos):
+				box.dropped = false
+				_scan(i, box)
+				return
 			box.pos += box.vel * dt
 			var speed: float = box.vel.length()
 			var slower := maxf(0.0, speed * exp(-DRAG * dt) - FRICTION * dt)
@@ -396,11 +409,12 @@ func _move(i: int, box: Dictionary, dt: float) -> void:
 			_settle_height(box, dt)
 			box.spin += (box.rest - box.yaw) * 12.0 * dt - box.spin * 4.5 * dt
 			box.yaw += box.spin * dt
-			# Left lying by the scanner without a beep: back to its place for another go.
-			if not _done[i] and box.pos.x > PARK_X and slower < 0.02:
+			# Left lying anywhere without a beep: back to its place for another go.
+			if not _done[i] and box.pos.distance_to(box.home) > HOME_SLACK and slower < 0.02:
 				box.idle += dt
 				if box.idle > 0.7:
 					box.state = "hop"
+					box.dropped = false
 					box.t = 0.0
 					box.from = box.pos
 					box.idle = 0.0
@@ -436,6 +450,11 @@ func _move(i: int, box: Dictionary, dt: float) -> void:
 				_scan(i, box)
 		"closing", "bagging", "gone":
 			_fly(box, dt)
+
+## Is enough of a box at this place over the plate?
+func _covers(at: Vector2) -> bool:
+	var over := minf(at.x + Look.WIDE * 0.5, SCANNER_AT.x + PLATE.x * 0.5) - maxf(at.x - Look.WIDE * 0.5, SCANNER_AT.x - PLATE.x * 0.5)
+	return over >= PLATE.x * COVER and absf(at.y - SCANNER_AT.y) <= PLATE.y * 0.5 + SCAN_SLACK
 
 ## After the beep: a short slide while the lid snaps shut, then into the bag.
 func _fly(box: Dictionary, dt: float) -> void:
@@ -582,6 +601,7 @@ func _bounce_back(i: int, box: Dictionary, side: float) -> void:
 	if _grab == i:
 		_grab = -1
 	box.state = "wait"
+	box.dropped = false
 	box.pos.x = SCANNER_AT.x + side * 0.02
 	box.vel = Vector2(side * 0.75, box.vel.y * 0.2)
 	box.vy = 0.55
@@ -643,7 +663,7 @@ func _wobble(box: Dictionary, dt: float) -> void:
 func _place(box: Dictionary) -> void:
 	var tilt: Vector2 = box.tilt
 	var lift: float = box.lift
-	box.root.position = Vector3(box.pos.x, TOP + lift + (absf(tilt.x) + absf(tilt.y)) * 0.045, box.pos.y)
+	box.root.position = Vector3(box.pos.x, TOP + MAT_TOP + lift + (absf(tilt.x) + absf(tilt.y)) * 0.045, box.pos.y)
 	box.root.rotation.y = box.yaw
 	var local := Basis(Vector3.UP, -box.yaw) * Vector3(tilt.x, 0, tilt.y)
 	box.body.rotation = Vector3(local.z, 0, -local.x)
@@ -680,6 +700,9 @@ func _draw_fx(delta: float) -> void:
 	_mat_out = move_toward(_mat_out, wanted, delta * 5.0)
 	_mat.visible = _mat_out > 0.0
 	_mat.scale.x = maxf(0.01, smoothstep(0.0, 1.0, _mat_out))
+	var scanner: Node3D = _scanner.root
+	scanner.visible = _mat_out > 0.0
+	scanner.scale = Vector3.ONE * maxf(0.01, smoothstep(0.0, 1.0, _mat_out))
 
 	for fx in _fx.duplicate():
 		fx.t += delta

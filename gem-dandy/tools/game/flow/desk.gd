@@ -116,11 +116,11 @@ func _own_done(t: Dictionary, score: float) -> void:
 	var words := ""
 	if Game.stock.size() < flow.capacity():
 		Game.stock.append(piece)
-		words = "Your %s is in the counters, priced %s." % [piece.name, Ui.money(piece.price)]
+		words = "Your %s is in the counters, priced %s." % [Business.spoken(piece), Ui.money(piece.price)]
 	else:
 		var got := Business.trade_price(piece)
 		Game.add_money(got)
-		words = "The counters are full, so the trade paid %s for your %s." % [Ui.money(got), piece.name]
+		words = "The counters are full, so the trade paid %s for your %s." % [Ui.money(got), Business.spoken(piece)]
 	if quality.id != "chipped":
 		flow.gain_xp(Business.XP.cut)
 	Game.save_game()

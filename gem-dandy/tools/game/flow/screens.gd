@@ -79,7 +79,8 @@ static func verdict(card: Control, flow: Node) -> void:
 			if flow.job.type == "sell":
 				text += "  (fee %s)" % Ui.money(Days.LAB_FEE)
 		else:
-			text += "  -  %s" % Ui.money(Gems.value(kind, stone.carats))
+			var worth := Gems.value(kind, stone.carats)
+			text += "  -  %s" % (Ui.money(worth) if worth > 0 else Gems.worth_words(worth))
 		_button(card.body, text, fill, flow.give_verdict.bind(kind), Style.INK, 18)
 	var row := Ui.hbox()
 	card.foot.add_child(row)

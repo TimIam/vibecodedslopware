@@ -1,9 +1,11 @@
 extends Control
-## Ringing up a sale: slide the boxes across the scanner, pick the total, take the money, count out the change.
+## Ringing up a sale: slide the boxes across the scanner, then take the money. For cash that means picking the
+## total and counting out the change; for a card, keying the total into the card reader (cardreader/).
 
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 const FitScroll = preload("res://flow/fit_scroll.gd")
+const CardReader = preload("res://cardreader/card_reader.gd")
 
 signal finished(result: Dictionary)   # {total, over, mistakes}
 signal money_moved(amount: int, to_customer: bool)
@@ -15,7 +17,8 @@ const COINS := [50, 20, 10, 5, 1]
 
 var checkout: Node = null       # set by the flow: the jewelry boxes and the scanner on the counter
 var panel: PanelContainer
-var step := ""                  # ring, total, pay, change, done, ""
+var reader: Control             # the card terminal, up while a card is being paid with
+var step := ""                  # ring, total (cash only), pay, change, ""
 var lines: Array = []           # {name, price}
 var rung: Array = []
 var method := "cash"
@@ -43,6 +46,11 @@ func _init() -> void:
 	panel.add_child(_scroll)
 	_body = Ui.vbox(7)
 	_scroll.hold(_body)
+	reader = CardReader.new()
+	add_child(reader)
+	reader.approved.connect(_on_approved)
+	reader.wrong.connect(_on_wrong_amount)
+	reader.placed.connect(_place_panel)
 	resized.connect(_refit)
 
 func open(sale_lines: Array, pay_method: String) -> void:
@@ -57,6 +65,7 @@ func open(sale_lines: Array, pay_method: String) -> void:
 	mistakes = 0
 	note = ""
 	step = "ring"
+	reader.close()
 	visible = true
 	shown.emit("$0")
 	if checkout != null:
@@ -66,6 +75,7 @@ func open(sale_lines: Array, pay_method: String) -> void:
 func close() -> void:
 	step = ""
 	visible = false
+	reader.close()
 	_unbox()
 
 func _unbox() -> void:
@@ -102,7 +112,8 @@ func ring_up(i: int) -> void:
 	Sfx.play("tick")
 	shown.emit(Ui.money(total))
 	if not rung.has(false):
-		if lines.size() > 1:
+		# A card total is typed in, so there is nothing to pick.
+		if lines.size() > 1 and method != "card":
 			_make_totals()
 			step = "total"
 			shown.emit("?")
@@ -142,22 +153,29 @@ func _to_pay() -> void:
 	shown.emit(Ui.money(total))
 	# A round sum in notes, more than the price.
 	paid = total if method == "card" else (total / 50 + 1) * 50
-
-## Takes the cash, or runs the card.
-func take_payment() -> void:
-	if step != "pay":
-		return
 	if method == "card":
-		Sfx.play("pop")
-		step = "done"
-		note = "Card approved: " + Ui.money(total)
-		shown.emit("PAID")
-	else:
-		money_moved.emit(paid, false)    # the shop clinks
-		drawer.emit(true)
-		step = "change"
-		note = ""
+		reader.open(total)
+
+## Takes the cash. A card is paid through the reader instead.
+func take_payment() -> void:
+	if step != "pay" or method == "card":
+		return
+	money_moved.emit(paid, false)    # the shop clinks
+	drawer.emit(true)
+	step = "change"
+	note = ""
 	_build()
+
+## The card went through and the receipt is out: the sale is done.
+func _on_approved() -> void:
+	if step != "pay" or method != "card":
+		return
+	shown.emit("PAID")
+	_finish(0)
+
+## A wrong amount on the reader costs nothing: it is typed again.
+func _on_wrong_amount(_entered: int) -> void:
+	mistake.emit("Wrong amount")
 
 func add_change(value: int) -> void:
 	if step != "change" or not COINS.has(value):
@@ -196,14 +214,11 @@ func give_change() -> String:
 	_finish(maxi(0, diff))
 	return "right" if diff == 0 else "over"
 
-func finish_sale() -> void:
-	if step == "done":
-		_finish(0)
-
 func _finish(over: int) -> void:
 	var result := {"total": total, "over": over, "mistakes": mistakes}
 	step = ""
 	visible = false
+	reader.close()
 	_unbox()
 	drawer.emit(false)
 	Sfx.play("kaching")
@@ -218,7 +233,10 @@ func auto_step() -> void:
 		"total":
 			pick_total(price_sum())
 		"pay":
-			take_payment()
+			if method == "card":
+				reader.auto_step()
+			else:
+				take_payment()
 		"change":
 			if in_hand() > change_due():
 				clear_change()
@@ -230,13 +248,28 @@ func auto_step() -> void:
 				if c <= change_due() - in_hand():
 					add_change(c)
 					return
-		"done":
-			finish_sale()
 
 func _refit() -> void:
 	panel.custom_minimum_size.x = minf(500.0, size.x - 16.0)
 	var room := size.y * (0.68 if size.y > size.x else 0.86)
 	_scroll.set_max_height(minf(room, size.y - 110.0))
+	_place_panel()
+
+## While the card reader is up the panel moves off it: beside it on a wide screen, above it on an upright phone.
+func _place_panel() -> void:
+	var column: Control = panel.get_parent()
+	var right := -8.0
+	var bottom := -8.0
+	if step == "pay" and method == "card":
+		var device: Rect2 = reader.device_rect()
+		if size.y > size.x:
+			bottom = -(size.y - device.position.y + 4.0)
+		else:
+			var room := device.position.x - 8.0
+			right = -(size.x - room)
+			panel.custom_minimum_size.x = minf(panel.custom_minimum_size.x, room - 16.0)
+	column.offset_right = right
+	column.offset_bottom = bottom
 
 func _row(text: String, value: String, size_px := 20) -> HBoxContainer:
 	var row := Ui.hbox()
@@ -266,7 +299,11 @@ func _build() -> void:
 	Ui.empty(_body)
 	main_button = null
 	coin_buttons = {}
-	_body.add_child(Ui.text("Register", 22, Style.PLUM, true))
+	# Card time on a phone: only the total, so the till's own display stays in view over the reader.
+	var card := step == "pay" and method == "card"
+	var slim := card and size.y > size.x
+	if not slim:
+		_body.add_child(Ui.text("Register", 22, Style.PLUM, true))
 	if step == "ring":
 		# Short, so the boxes and the scanner stay in view above the panel.
 		_body.add_child(Ui.text("Slide each box across the scanner, or tap a box.", 16, Style.INK, true))
@@ -277,7 +314,7 @@ func _build() -> void:
 					label.add_theme_color_override("font_color", Style.SOFT)
 			_body.add_child(row)
 		main_button = _button("Scan next", Style.GOLD, scan_next)
-	else:
+	elif not slim:
 		for l in lines:
 			_body.add_child(_row(l.name, Ui.money(l.price), 17))
 	if step == "total":
@@ -293,9 +330,9 @@ func _build() -> void:
 	elif step != "ring":
 		_body.add_child(_row("Total", Ui.money(total), 22))
 	if step == "pay":
-		if method == "card":
-			_body.add_child(Ui.text("The customer holds out a card.", 18))
-			main_button = _button("Tap the card reader", Style.TEAL, take_payment, Color.WHITE)
+		if card:
+			if not slim:
+				_body.add_child(Ui.text("Paying by card: key the total into the card reader.", 17))
 		else:
 			_body.add_child(Ui.text("The customer hands you %s." % Ui.money(paid), 18))
 			main_button = _button("Take the %s" % Ui.money(paid), Style.GREEN, take_payment, Color.WHITE)
@@ -328,10 +365,8 @@ func _build() -> void:
 				if c <= left:
 					main_button = coin_buttons[c]
 					break
-	elif step == "done":
-		main_button = _button("Finish the sale", Style.GREEN, finish_sale, Color.WHITE)
 	if note != "":
-		_body.add_child(Ui.text(note, 17, Style.TEAL if step == "done" else Style.RED, true))
+		_body.add_child(Ui.text(note, 17, Style.RED, true))
 	_scroll.scroll_vertical = 0
 	_refit.call_deferred()
 	_show_next.call_deferred()

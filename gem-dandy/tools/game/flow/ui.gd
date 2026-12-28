@@ -51,8 +51,11 @@ static func wide_button(t: String, fill: Color, size := 19, text_color := Style.
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
-## Takes a container's children out at once, so a rebuild never shows both.
+## Puts a container's old children away at once, so a rebuild never shows both. They are hidden, not taken
+## out of the tree: most rebuilds happen while one of them is being pressed, and after a tap the finger's
+## own event still goes to that button. Out of the tree, Godot logs '"!is_inside_tree()" is true' from
+## can_process. Hidden nodes take no room in a container.
 static func empty(c: Node) -> void:
 	for child in c.get_children():
-		c.remove_child(child)
+		child.visible = false
 		child.queue_free()

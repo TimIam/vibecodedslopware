@@ -19,6 +19,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | The cutting desk minigame | `cut/` |
 | Office: stock, shop, desk and staff tabs | `manage/` |
 | Boxes and scanner at the till (feel constants at the top) | `checkout/checkout.gd` |
+| Card reader for card sales: the player types the total and presses Enter | `cardreader/` |
 | Sounds, all made in code | `core/sfx.gd` |
 | Saved state | `core/game.gd` |
 | Shop layout, characters, camera | `shop/` |

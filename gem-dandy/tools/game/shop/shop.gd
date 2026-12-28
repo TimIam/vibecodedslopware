@@ -136,6 +136,7 @@ func _frame(instant: bool) -> void:
 	camera.screen = _screen
 	var tall := _portrait()
 	_place_stations()
+	goods.set_tall(tall)
 	var bottom := _area.size.y * (0.36 if tall else 0.30)
 	var rect := Rect2(_area.position.x + 8.0, _area.position.y + TOP_BAND, maxf(60.0, _area.size.x - 16.0),
 		maxf(60.0, _area.size.y - TOP_BAND - bottom))
@@ -213,6 +214,8 @@ func _station_points() -> Array:
 	if _staff.has("appraiser"):
 		var at: Vector3 = stations.appraiser_at()
 		points.append(at + Vector3(0.1 if at.x > 0.0 else -0.22, 0.9, 0))
+		# The whole of the bench too, out to its far end.
+		points.append(stations.bench_at + Vector3(0.27 if at.x > 0.0 else -0.27, stations.BENCH_TOP, 0.14))
 	return points
 
 ## The appraiser's bench goes where this shape of screen can see it.

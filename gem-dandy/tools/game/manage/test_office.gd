@@ -12,6 +12,14 @@ var office: Control
 var _passed := 0
 var _failed := 0
 var _heard := {}      # signal -> the things it said
+var _engine := Grumbles.new()
+
+## Keeps what the engine complains of.
+class Grumbles extends Logger:
+	var lines: Array = []
+	func _log_error(function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		lines.append("%s: %s %s" % [function, code, rationale])
 
 func _initialize() -> void:
 	_run()
@@ -39,6 +47,8 @@ func _run() -> void:
 	await _desk()
 	await _staff()
 	await _clicks()
+	await _taps()
+	await _holds_still()
 	await _layouts()
 
 	_check("the real save was never written",
@@ -386,6 +396,74 @@ func _clicks() -> void:
 	await _click("close")
 	_check("a click on Done closes", not office.is_open())
 
+## A tap as a phone sends it: the mouse events Godot makes from the finger, each just before the finger's own.
+func _tap(key: String) -> void:
+	var b: Button = office.button(key)
+	var at: Vector2 = b.get_global_rect().get_center()
+	for down in [true, false]:
+		var mouse := InputEventMouseButton.new()
+		mouse.device = InputEvent.DEVICE_ID_EMULATION
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		mouse.pressed = down
+		mouse.position = at
+		mouse.global_position = at
+		root.push_input(mouse, true)
+		var finger := InputEventScreenTouch.new()
+		finger.pressed = down
+		finger.position = at
+		root.push_input(finger, true)
+		await process_frame
+	await _frames(4)
+
+func _taps() -> void:
+	print("finger taps")
+	_fresh(3, 2000)
+	await _resize(Vector2i(430, 850))
+	await _see("stock")
+	OS.add_logger(_engine)
+	await _tap("tab:staff")
+	_check("a tap changes tab", office.tab == "staff", office.tab)
+	await _tap("hire:cashier")
+	await _tap("duty:cashier")
+	_check("a tap gives one day off", game.staff.size() == 1 and not game.staff[0].on, str(game.staff))
+	await _tap("fire:cashier")
+	await _tap("tab:stock")
+	await _tap("slot:0")
+	await _tap("slot:0")
+	_check("taps buy a piece and pick it up", game.stock.size() == 1 and office.button("sell_off") != null)
+	await _tap("close")
+	OS.remove_logger(_engine)
+	_check("no tap makes the engine complain", _engine.lines.is_empty(), str(_engine.lines.slice(0, 4)))
+
+func _rect(key: String) -> Rect2:
+	return office.button(key).get_global_rect()
+
+## Pressing "Let go" or "Day off" moves nothing, so a second tap lands where the first did.
+func _holds_still() -> void:
+	for size in [Vector2i(430, 850), Vector2i(1280, 720)]:
+		_fresh(3, 2000)
+		await _resize(size)
+		await _see("staff")
+		office.hire("cashier")
+		await _frames(6)
+		var keys := ["train:cashier", "duty:cashier", "fire:cashier"]
+		var before := keys.map(_rect)
+		office.press("duty:cashier")
+		await _frames(6)
+		_check("%d wide: a day off moves no button" % size.x, keys.map(_rect) == before,
+			"%s then %s" % [before, keys.map(_rect)])
+		office.press("fire:cashier")
+		await _frames(6)
+		_check("%d wide: asking to let go moves no button" % size.x, keys.map(_rect) == before,
+			"%s then %s" % [before, keys.map(_rect)])
+		var words: Button = office.button("fire:cashier")
+		var room := words.size.x - 20.0
+		_check("%d wide: and the question is all there" % size.x, words.text.begins_with("Really")
+			and words.get_theme_font("font").get_string_size(words.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				words.get_theme_font_size("font_size")).x <= room, "%s in %.0f" % [words.text, room])
+		office.close()
+
 ## A finger that starts on a button drags the list and buys nothing.
 func _finger_drag() -> void:
 	Input.emulate_touch_from_mouse = true    # the scroll box only drags when there is a touch screen
@@ -514,8 +592,19 @@ func _layouts() -> void:
 		var news: Control = office._fx._news
 		_check("the news stays on the screen", not news.visible
 			or Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(news.get_global_rect()), str(news.get_global_rect()))
+		_check("and covers no tab or card", news.visible
+			and news.get_global_rect().end.y <= office._tabs.global_position.y + 0.5, str(news.get_global_rect()))
+		_check("a banner from above has a place clear of the tabs",
+			office.banner_y(100.0) >= 0.0 and office.banner_y(100.0) + 100.0 <= office._tabs.global_position.y)
 		await _see("desk")
 		await _walk("desk, everything")
+		if size.x > size.y:
+			await _frames(3)
+			var box: Rect2 = office._scroll.get_global_rect()
+			var hidden := ["diamond", "ruby", "emerald", "sapphire"].filter(func(s):
+				return not box.encloses(_rect("rough:" + s)))
+			_check("a full tray leaves the supplier's Buy buttons on the screen", hidden.is_empty(),
+				"%s hidden, box %s, %s" % [hidden, box, _rect("rough:ruby")])
 		await _see("shop")
 		await _walk("shop, everything")
 		for role in ["cashier", "appraiser", "cutter"]:

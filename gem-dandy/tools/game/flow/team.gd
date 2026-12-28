@@ -112,9 +112,12 @@ func _serve() -> Dictionary:
 	# A new cashier is not quite as charming as you are.
 	var stars := (Days.SALE_STARS if int(member.skill) >= 3 else 1) + (1 if "rug" in Game.upgrades else 0)
 	Game.add_reputation(stars)
-	flow.main.shop.spawn_money(total, false)
+	if job.get("method", "cash") == "card":
+		Sfx.play("scan")    # the card reader's beep
+	else:
+		flow.main.shop.spawn_money(total, false)
 	flow.sold(job.items, take)
-	var names: String = " and the ".join(PackedStringArray(job.items.map(func(it): return it.name)))
+	var names: String = " and the ".join(PackedStringArray(job.items.map(func(it): return Business.spoken(it))))
 	var line := "Sold the %s!" % names
 	var log := "%s sold %s the %s. %s" % [member.name, job.person.name, names, flow.signed(take)]
 	if extra > 0:
@@ -172,6 +175,8 @@ func _read_stone() -> Dictionary:
 			log += " Not bought."
 	if money != 0:
 		log += " %s" % flow.signed(money)
+	if job.type == "sell" and right and kind == "lab" and money < 0:
+		line += " Money well spent: no bench could settle that one."
 	var good := 1
 	if not right:
 		good = 0 if kind == "lab" else -1

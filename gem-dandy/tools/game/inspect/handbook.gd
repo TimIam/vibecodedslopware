@@ -10,6 +10,7 @@ const Style = preload("res://ui/style.gd")
 const Stage = preload("res://inspect/gem_stage.gd")
 const Overlay = preload("res://inspect/gem_overlay.gd")
 const Features = preload("res://inspect/gem_features.gd")
+const Days = preload("res://flow/days.gd")
 
 const TABS := ["basics", "diamond", "ruby", "emerald", "sapphire"]
 const TAB_NAMES := {"basics": "Basics", "diamond": "Diamond", "ruby": "Ruby", "emerald": "Emerald", "sapphire": "Sapphire"}
@@ -34,6 +35,8 @@ var _overlay: Control
 var _restoring := 0
 var _wanted := ""      # feature to scroll to once the page is laid out
 var _save_in := 0.0
+var _panel: PanelContainer
+var _basics_day := 0   # the day the Basics page was written for: its list of tools grows
 
 ## A picture of a stone, or a placeholder until it has been taken.
 class Shot:
@@ -78,6 +81,7 @@ func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var panel := PanelContainer.new()
+	_panel = panel
 	panel.add_theme_stylebox_override("panel", Style.box(Style.CREAM, 14, 4, Style.INK, 10))
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(panel)
@@ -155,6 +159,23 @@ func toggle() -> void:
 func is_open() -> bool:
 	return visible
 
+## Leaves this much clear along the bottom, for the tutorial's hint on a phone.
+func set_foot_room(height: float) -> void:
+	if _panel != null and not is_equal_approx(_panel.offset_bottom, -height):
+		_panel.offset_bottom = -height
+
+## The loupe tools the lessons have handed out by this day.
+static func tools_by(day: int) -> Array:
+	if not Days.TUTORIAL.has(day):
+		return Gems.TOOLS.keys()
+	var out := []
+	for d in range(1, day + 1):
+		for tool in Days.TUTORIAL[d].tools:
+			if not out.has(tool):
+				out.append(tool)
+	# An empty list on the last lesson means every tool.
+	return Gems.TOOLS.keys() if day == Days.TUTORIAL.size() else out
+
 func show_tab(tab: String) -> void:
 	if not tab in TABS:
 		return
@@ -166,6 +187,10 @@ func _show(tab: String) -> void:
 	current_tab = tab
 	Game.handbook_tab = tab
 	_wanted = ""
+	if tab == "basics" and _pages.has(tab) and _basics_day != Game.day:
+		_pages[tab].visible = false
+		_pages[tab].queue_free()
+		_pages.erase(tab)
 	if not _pages.has(tab):
 		_build_page(tab)
 	for t in _pages:
@@ -292,7 +317,11 @@ func _build_basics(column: VBoxContainer) -> void:
 	_text(bench, "Drag the stone to turn it. Scroll, or pinch with two fingers, to look closer.")
 	_text(bench, "Tap anything odd inside to ring it. Find it in that stone's tab here, then press Make the call.")
 	var tools := _card(column, "Your tools")
-	for key in Gems.TOOLS:
+	_basics_day = Game.day
+	var owned := tools_by(Game.day)
+	if owned.is_empty():
+		_text(tools, "Just your loupe for now. More turn up once people start bringing stones in.", 15)
+	for key in owned:
 		var tool: Dictionary = Gems.TOOLS[key]
 		var only := " (diamonds)" if key == "tester" else (" (coloured stones)" if key == "immersion" else "")
 		_text(tools, tool.name + only, 17, Style.PLUM)

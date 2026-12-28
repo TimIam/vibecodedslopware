@@ -13,6 +13,29 @@ var _clicks: Array = []
 
 const SIZES := [[Vector2(1280, 720), 0.30], [Vector2(430, 850), 0.36], [Vector2(760, 720), 0.30]]
 
+## How many of the telling points of one waiting box (its jewel, price and front corners) are
+## covered on screen by the outline of the other.
+func _hidden_points() -> int:
+	var L = till.Look
+	var covered := 0
+	for i in 2:
+		var near: Node3D = till._boxes[i].root
+		var outline := PackedVector2Array()
+		for x in [-0.5, 0.5]:
+			for corner in [Vector3(x * L.WIDE, 0, L.DEEP * 0.5), Vector3(x * L.WIDE, L.HIGH, L.DEEP * 0.5),
+					Vector3(x * L.WIDE, 0, -L.DEEP * 0.5), Vector3(x * L.WIDE, L.HIGH + L.DEEP, -L.DEEP * 0.55)]:
+				outline.append(shop.camera.project(near.transform * corner))
+		outline = Geometry2D.convex_hull(outline)
+		var other: Node3D = till._boxes[1 - i].root
+		# Only the box nearer the cashier can be in the way.
+		if other.position.z > near.position.z:
+			continue
+		for p in [Vector3(0, L.HIGH + 0.04, 0), Vector3(0, 0.019, L.DEEP * 0.5), Vector3(-0.04, 0.019, L.DEEP * 0.5),
+				Vector3(0.04, 0.019, L.DEEP * 0.5), Vector3(-L.WIDE * 0.5, L.HIGH, L.DEEP * 0.5), Vector3(L.WIDE * 0.5, L.HIGH, L.DEEP * 0.5)]:
+			if Geometry2D.is_point_in_polygon(shop.camera.project(other.transform * p), outline):
+				covered += 1
+	return covered
+
 func _initialize() -> void:
 	_run()
 
@@ -81,7 +104,7 @@ func _run() -> void:
 
 	print("boxes")
 	_ok(not till.is_active() and till.box_count() == 0, "none before a sale")
-	_ok(till.scanner_screen_position().x > 0.0, "the scanner is always there")
+	_ok(till.scanner_screen_position().x > 0.0 and not till._scanner.root.visible, "the scanner has its place, but is put away")
 	_ok(till.scan_next(true) == -1, "nothing to scan yet")
 	_sale(2)
 	_ok(till.is_active() and till.box_count() == 2, "a box for each piece")
@@ -128,6 +151,20 @@ func _run() -> void:
 	till.release()
 	_wait(1.5)
 	_ok(_scans == [0], "a flick coasts across by itself")
+
+	print("letting go")
+	_sale(1)
+	# The box's right side a third of the way over the plate, its middle well short of the line.
+	var third: float = till.SCANNER_AT.x - till.PLATE.x * 0.5 + till.PLATE.x / 3.0 - till.Look.WIDE * 0.5
+	_drag(0, [Vector2(third, 0.06)], 0.5)
+	_wait(0.3)
+	_ok(_scans == [0], "let go a third of the way over the scanner, it scans", str(till._boxes[0].pos))
+	for off in [Vector2(0.0, -0.4), Vector2(-0.4, -0.1), Vector2(-0.4, 0.4), Vector2(0.6, -0.4), Vector2(0.14, 0.5)]:
+		_sale(1)
+		_drag(0, [off], 0.7)
+		_wait(2.5)
+		_ok(till.box_state(0) == "wait" and till._boxes[0].pos.distance_to(till._boxes[0].home) < 0.03 and _scans.is_empty()
+			and absf(till._boxes[0].lift) < 0.001, "dragged off toward %s, it comes home" % off, str(till._boxes[0].pos))
 
 	print("bumping")
 	_sale(2)
@@ -196,7 +233,7 @@ func _run() -> void:
 	await process_frame
 	_ok(till.box_count() == 0 and not till.is_active(), "end() takes the boxes away")
 	_ok(till._old_bags.is_empty() and till._leaving.is_empty() and till._bag == null, "and the bag")
-	_ok(till.scanner_screen_position().x > 0.0, "the scanner stays")
+	_ok(not till._scanner.root.visible, "the scanner is put away again")
 	_sale(2)
 	till.press(till.box_screen_position(0))
 	till.end()
@@ -247,6 +284,8 @@ func _run() -> void:
 			for i in out:
 				picked = picked and till.box_at(till.box_screen_position(i)) == i
 			_ok(picked, "and each of the %d on the counter can be picked" % out)
+			if out == 2:
+				_ok(_hidden_points() == 0, "and neither box is behind the other", "%d points covered" % _hidden_points())
 		till.end()
 
 	print("%d failed" % _fails)

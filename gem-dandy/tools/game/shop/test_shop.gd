@@ -251,6 +251,7 @@ func _run() -> void:
 	await _stock_fits(Gems, kinds)
 	await _bigger_shops(stock)
 	await _desk_and_staff(Gems)
+	await _largest_framed(Gems, kinds)
 	shop.set_staff([])
 	shop.set_cutting_desk(false, [])
 	shop.set_expansion(1)
@@ -458,6 +459,41 @@ func _bigger_shops(stock: Array) -> void:
 	for kind in ["floor", "paper", "low"]:
 		_ok(looks[0].has(kind) and looks[0][kind] != looks[1][kind] and looks[1][kind] != looks[2][kind], "a new %s at each size" % kind)
 	shop.set_expansion(1)
+	await _ticks(2)
+
+## The screen rectangle round everything drawn in a box of the world.
+func _on_screen(box: AABB) -> Rect2:
+	var out := Rect2(shop.camera.project(box.get_endpoint(0)), Vector2.ZERO)
+	for i in 8:
+		out = out.expand(shop.camera.project(box.get_endpoint(i)))
+	return out
+
+## Everything bought: the chandelier hangs clear of the name and of the desktop's top bar, and the
+## appraiser's whole bench is on screen.
+func _largest_framed(Gems, kinds: Array) -> void:
+	_stage = "the largest shop"
+	print("-- the largest shop, framed")
+	shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
+	shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+	shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
+	var list := []
+	for i in 24:
+		list.append({"id": "q%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "price": 100})
+	shop.set_stock(list)
+	# The chandelier's place and size (room.gd), and the name board's.
+	var chandelier := AABB(Vector3(1.1 - 0.22, 1.09, -2.1), Vector3(0.44, 0.4, 0.4))
+	var sign_board := AABB(Vector3(-0.21, 1.2, -2.42), Vector3(0.98, 0.31, 0.04))
+	for level in [1, 2, 3]:
+		shop.set_expansion(level)
+		for size in [Vector2(1280, 720), Vector2(806, 720), Vector2(430, 932), Vector2(390, 844)]:
+			_screen_size(size)
+			shop.set_view("counter", true)
+			var hung := _on_screen(chandelier)
+			_ok(hung.position.y >= 60.0 and hung.end.x <= size.x and not hung.intersects(_on_screen(sign_board)),
+				"size %d %dx%d chandelier %s is under the top bar and beside the name" % [level, size.x, size.y, hung])
+			var at: Vector3 = shop.stations.bench_at
+			var bench := _on_screen(AABB(at + Vector3(-0.25, 0.0, -0.14), Vector3(0.5, 0.34, 0.28)))
+			_ok(bench.position.x >= 0.0 and bench.end.x <= size.x, "size %d %dx%d the whole bench is on screen (x %d to %d)" % [level, size.x, size.y, bench.position.x, bench.end.x])
 	await _ticks(2)
 
 ## Distance on the floor from a spot to the way customers walk.

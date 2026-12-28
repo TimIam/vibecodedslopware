@@ -113,6 +113,12 @@ static func cut_piece(species: String, cut: String, quality_id: String, id: Stri
 		"price": stone_price(species, cut, quality_id) + 30,
 		"name": "%s %s %s" % [quality(quality_id).name, Gems.SPECIES[species].one, kind]}
 
+## The piece's name as it reads in the middle of a sentence: "your superb emerald bracelet". A cut
+## stone's quality is a plain word; a supplier's "Dewdrop" is the piece's own name and keeps its capital.
+static func spoken(piece: Dictionary) -> String:
+	var name: String = piece.name
+	return name.left(1).to_lower() + name.substr(1) if piece.has("quality") else name
+
 ## What it costs to replace a piece.
 static func wholesale(piece: Dictionary) -> int:
 	return maxi(5, _fives(float(piece.price) * 0.5))
@@ -202,7 +208,8 @@ static func appraiser_call(member: Dictionary, stone: Dictionary, rng: RandomNum
 		wrong = low
 	return wrong[rng.randi() % wrong.size()]
 
-## How well a cutter of this skill cuts (0..1, as the cutting desk scores).
+## How well a cutter of this skill cuts (0..1, as the cutting desk scores). Even a beginner usually cuts
+## fair and only now and then chips (about one job in seventeen): a bad day costs less than a good one gains.
 static func cutter_score(member: Dictionary, rng: RandomNumberGenerator) -> float:
 	var skill: int = clampi(int(member.skill), 1, MAX_SKILL)
-	return clampf(0.40 + 0.11 * skill + rng.randf_range(-0.1, 0.1), 0.0, 1.0)
+	return clampf(0.40 + 0.11 * skill + rng.randf_range(-0.07, 0.1), 0.0, 1.0)

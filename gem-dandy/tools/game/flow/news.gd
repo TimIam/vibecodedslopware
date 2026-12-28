@@ -4,12 +4,16 @@ extends PanelContainer
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 
+const POP := 0.35
 const STAY := 4.0
+const FADE := 0.5
 
 var title: Label
 var text: Label
 var above: Control      # something at the top to stay clear of
-var _tween: Tween
+var office: Control     # open: it says where a message clears its tabs
+var waits_for: Array = []    # cards whose own words come first ("Right call!"); it shows once they close
+var _age := -1.0        # seconds on show; below zero there is nothing to tell
 
 func _init() -> void:
 	name = "News"
@@ -27,26 +31,30 @@ func _init() -> void:
 func tell(head: String, words: String) -> void:
 	title.text = head
 	text.text = words
-	visible = true
-	modulate.a = 1.0
-	_place()
-	scale = Vector2(0.7, 0.7)
-	if _tween:
-		_tween.kill()
-	_tween = create_tween()
-	_tween.tween_property(self, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "modulate:a", 0.0, 0.5).set_delay(STAY)
-	_tween.tween_callback(hide)
+	_age = 0.0
+	_process(0.0)
 
 ## Gone at once, when a whole-screen card has its own word for the same news.
 func dismiss() -> void:
-	if _tween:
-		_tween.kill()
+	_age = -1.0
 	visible = false
 
-func _process(_delta: float) -> void:
-	if visible:
-		_place()
+func _process(delta: float) -> void:
+	if _age < 0.0:
+		return
+	if waits_for.any(func(c): return c.visible):
+		visible = false
+		_age = 0.0    # it has its whole time once the card is gone
+		return
+	visible = true
+	_age += delta
+	var left := POP + STAY + FADE - _age
+	if left <= 0.0:
+		dismiss()
+		return
+	modulate.a = clampf(left / FADE, 0.0, 1.0)
+	_place()
+	scale = Vector2.ONE * float(Tween.interpolate_value(0.7, 0.3, minf(_age, POP), POP, Tween.TRANS_BACK, Tween.EASE_OUT))
 
 func _place() -> void:
 	var room := get_parent_area_size()
@@ -55,7 +63,9 @@ func _place() -> void:
 	title.custom_minimum_size.x = w - 36.0
 	size = Vector2(w, get_combined_minimum_size().y)
 	var y := room.y * 0.16
-	if above != null and above.is_visible_in_tree():
+	if office != null and office.is_open():
+		y = office.banner_y(size.y)
+	elif above != null and above.is_visible_in_tree():
 		var r := above.get_global_rect()
 		if r.position.y < room.y * 0.5:
 			y = maxf(y, r.end.y + 10.0)

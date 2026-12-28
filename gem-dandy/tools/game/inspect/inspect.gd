@@ -14,6 +14,8 @@ const Stage = preload("res://inspect/gem_stage.gd")
 const Overlay = preload("res://inspect/gem_overlay.gd")
 const Features = preload("res://inspect/gem_features.gd")
 const SH_ROUND = preload("res://inspect/shaders/round_rect.gdshader")
+## Between them these features (and the gem and backdrop round them) use every shader of the loupe.
+const WARM := ["clear_crystal", "growth_plane", "facet_doubling", "ink_spots", "join_bubbles"]
 
 var stone: Dictionary = {}
 var allowed: Array = []      # tools offered for this stone
@@ -136,6 +138,36 @@ func _ready() -> void:
 	_bar.add_child(call_it)
 	_buttons["verdict"] = call_it
 	resized.connect(_fit_view)
+	_warm_up()
+
+## A shader is compiled the first time it is drawn, which in a browser held the first loupe and the first
+## handbook pictures up for over a second. So draw each one out of sight behind the title, a stone a frame.
+func _warm_up() -> void:
+	var view := SubViewport.new()
+	view.size = Vector2i(96, 96)
+	view.own_world_3d = true
+	view.msaa_3d = Viewport.MSAA_4X
+	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(view)
+	var stage := Stage.new()
+	view.add_child(stage)
+	var frame := ColorRect.new()    # the loupe window's rounded frame
+	var rounded := ShaderMaterial.new()
+	rounded.shader = SH_ROUND
+	frame.material = rounded
+	frame.size = Vector2(8, 8)
+	view.add_child(frame)
+	for i in 3:    # let the title come up first
+		await get_tree().process_frame
+	stage.set_view_size(Vector2(view.size))
+	for key in WARM:
+		var species: String = Gems.FEATURES[key].species[0]
+		stage.set_stone({"case": "", "species": species, "truth": "", "answer": "", "features": [key], "tester": "",
+			"carats": 1.0, "seed": 4242, "color": Gems.SPECIES[species].color, "cut": Gems.SPECIES[species].cut})
+		view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await get_tree().process_frame
+		await get_tree().process_frame
+	view.queue_free()
 
 ## Puts a stone under the loupe. tools: the ones allowed today (empty = all that suit it).
 func open(new_stone: Dictionary, tools: Array = []) -> void:
@@ -181,6 +213,12 @@ func close() -> void:
 
 func is_open() -> bool:
 	return visible
+
+## Where on the screen the stone can reach however it is turned, so that a hint can keep off it.
+func stone_area() -> Rect2:
+	var centre: Vector2 = _view.get_global_transform() * (_view.size * 0.5)
+	var reach: float = _stage.unit_pixels() * 1.1
+	return Rect2(centre - Vector2(reach, reach), Vector2(reach, reach) * 2.0)
 
 ## True while that tool is switched on (side light or liquid dish).
 func tool_on(tool: String) -> bool:

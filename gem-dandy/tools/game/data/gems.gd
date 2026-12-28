@@ -270,6 +270,10 @@ static func make_stone(case_id: String, rng: RandomNumberGenerator, herrings := 
 static func value(kind: String, carats: float) -> int:
 	return int(round(KINDS[kind].per_carat * carats / 10.0)) * 10
 
+## A value as the screens say it: a tiny fake rounds to nothing, which is not a price.
+static func worth_words(worth: int) -> String:
+	return "next to nothing" if worth <= 0 else "$%d" % worth
+
 static func kind_name(kind: String) -> String:
 	return KINDS[kind].name
 

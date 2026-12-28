@@ -58,6 +58,7 @@ var _fx: Control
 var _layout := Vector3i.ZERO     # shelf places across, wide cards or not, as last drawn
 var _wide := false
 var _star: Control               # the level badge
+var _level_row: HBoxContainer    # the badge and the XP bar; the line of news shows over it
 var _next_news: Label
 var _till: PanelContainer
 var _shown_money := 0.0
@@ -111,14 +112,14 @@ func refresh() -> void:
 	_wide = _inner_width() >= 660.0
 	_header()
 	_draw_tabs()
-	Ui.empty(_body)
-	Ui.empty(_foot)
+	_clear(_body)
+	_clear(_foot)
 	match tab:
 		"stock": _stock_tab()
 		"shop": _shop_tab()
 		"desk": _desk_tab()
 		"staff": _staff_tab()
-	_foot.visible = _foot.get_child_count() > 0
+	_foot.visible = tab == "stock"
 	_fresh.clear()
 	_keep_frames = 3
 
@@ -151,6 +152,11 @@ func press(key: String) -> bool:
 
 func news() -> String:
 	return _fx.news()
+
+## Where the top of a floating message this tall should go so that it covers no tab or card.
+## For the messages drawn above the office (in logical pixels of the whole screen).
+func banner_y(height: float) -> float:
+	return maxf(4.0, _tabs.global_position.y - height - 8.0)
 
 # ---------------------------------------------------------------- stock
 
@@ -497,6 +503,14 @@ func fire(role: String) -> bool:
 
 # ---------------------------------------------------------------- after a change
 
+## Puts the old screen away without taking it out of the tree. Most rebuilds happen while a button is
+## being pressed, and after a tap the finger's own event still goes to that button: out of the tree,
+## Godot logs '"!is_inside_tree()" is true' from can_process. Hidden nodes take no room in a container.
+func _clear(box: Node) -> void:
+	for child in box.get_children():
+		child.visible = false
+		child.queue_free()
+
 func _where(key: String) -> Vector2:
 	var b: Button = button(key)
 	if b == null or not is_instance_valid(b):
@@ -594,24 +608,25 @@ func _build() -> void:
 	head.add_child(done)
 
 	var row := Ui.hbox(8)
+	_level_row = row
 	stack.add_child(row)
 	_star = Icons.new("level", Style.GOLD, 42)
 	row.add_child(_star)
 	var level_stack := Ui.vbox(1)
 	level_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(level_stack)
+	var progress := Ui.hbox(8)    # the words stand beside the bar, clear of the end of its fill
+	level_stack.add_child(progress)
 	_bar = ProgressBar.new()
 	_bar.show_percentage = false
-	_bar.custom_minimum_size = Vector2(60, 22)
-	_bar.add_theme_stylebox_override("background", Style.box(Color("#eadfe6"), 11, 2, Style.INK, 0))
-	_bar.add_theme_stylebox_override("fill", Style.box(Color("#ffc531"), 11, 2, Style.INK, 0))
-	level_stack.add_child(_bar)
+	_bar.custom_minimum_size = Vector2(60, 18)
+	_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bar.add_theme_stylebox_override("background", Style.box(Color("#eadfe6"), 9, 2, Style.INK, 0))
+	_bar.add_theme_stylebox_override("fill", Style.box(Color("#ffc531"), 9, 2, Style.INK, 0))
+	progress.add_child(_bar)
 	_bar_words = Style.label("", 14, Style.INK)
-	_bar_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bar_words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_bar_words.clip_text = true
-	Ui.full(_bar_words)
-	_bar.add_child(_bar_words)
+	progress.add_child(_bar_words)
 	_next_news = _short("", 13, Style.PLUM)
 	level_stack.add_child(_next_news)
 
@@ -684,7 +699,7 @@ func _process(_delta: float) -> void:
 	if _keep_frames > 0:
 		_keep_frames -= 1
 		_scroll.scroll_vertical = _keep
-	_fx.news_bottom = _scroll.global_position.y - global_position.y + _scroll.size.y
+	_fx.news_area = Rect2(_level_row.global_position - global_position, _level_row.size).grow(2.0)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if visible and event.is_action_pressed("ui_cancel"):
@@ -734,7 +749,7 @@ func _two_lines(text: String, size_px: int, room: float) -> String:
 	return first.strip_edges() + "\n" + " ".join(words.slice(i))
 
 func _draw_tabs() -> void:
-	Ui.empty(_tabs)
+	_clear(_tabs)
 	var pictures := {"stock": "ring", "shop": "exp2", "desk": "cut:brilliant", "staff": "cashier"}
 	for t in TABS:
 		var on: bool = t == tab
@@ -906,7 +921,7 @@ func _stock_tab() -> void:
 		note = "Empty counters! Buyers will leave sad."
 		colour = BAD
 	elif Days.TUTORIAL.has(Game.day):
-		note = "Lessons: Mr. Opal refills free each morning."
+		note = "During lessons, Mr. Opal restocks for free every morning."
 		colour = Style.PLUM
 	said.add_child(Ui.text(note, 15, colour))
 	if not "sidecases" in Game.upgrades or Game.expansion < Business.EXPANSIONS.size():
@@ -1100,13 +1115,31 @@ func _cut_cards() -> void:
 func _rough_cards() -> void:
 	_default_cut()
 	var cuts := usable_cuts()
-	_heading("Your rough: %d of %d" % [Game.rough.size(), Business.ROUGH_LIMIT],
-		"Cut it yourself; the jewel is set and goes into your counters.")
+	var full := not Game.rough.is_empty() and Game.stock.size() >= capacity()
+	var note := "Cut it yourself; the jewel is set and goes into your counters."
+	if full:
+		note = "Counters are full: a new piece would go to the trade."
+	# A broad screen is short of height: the cuts share the heading's row, so that the whole tray and the
+	# supplier's Buy buttons show without scrolling.
+	var top: Container = _body
+	if _wide:
+		top = Ui.hbox(10)
+		_body.add_child(top)
+	var said := Ui.vbox(2)
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(said)
+	said.add_child(Ui.text("Your rough: %d of %d" % [Game.rough.size(), Business.ROUGH_LIMIT], 23, Style.PLUM))
+	said.add_child(Ui.text(note, 15, BAD if full else Style.SOFT))
 	if not cuts.is_empty():
-		var picks := HFlowContainer.new()
-		picks.add_theme_constant_override("h_separation", 6)
-		picks.add_theme_constant_override("v_separation", 6)
-		_body.add_child(picks)
+		var picks: Container
+		if _wide:
+			picks = Ui.hbox(6)
+			picks.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		else:
+			picks = HFlowContainer.new()
+			picks.add_theme_constant_override("h_separation", 6)
+			picks.add_theme_constant_override("v_separation", 6)
+		top.add_child(picks)
 		for cut in cuts:
 			var on: bool = cut == chosen_cut
 			var b := _button(picks, "pick:" + cut, Business.CUTS[cut].name, Style.PINK if on else Color.WHITE,
@@ -1116,9 +1149,9 @@ func _rough_cards() -> void:
 		var empty := _panel_box(_body, Color("#f1e4dc"), 16, 2, 14)
 		empty.add_child(Ui.text("The tray is empty. Buy a rough stone below.", 17, Style.PLUM, true))
 	else:
-		if Game.stock.size() >= capacity():
-			_body.add_child(Ui.text("Counters are full: a new piece would go to the trade.", 15, BAD))
 		var tray := _grid(6, 2)
+		if _wide:    # all six in one row
+			tray.columns = clampi(int(_inner_width() / 145.0), 1, Business.ROUGH_LIMIT)
 		for i in Game.rough.size():
 			var species: String = Game.rough[i]
 			var stack := _tile(tray, species, VELVET, Color("#fff4e6"))
@@ -1140,14 +1173,14 @@ func _rough_cards() -> void:
 
 ## A small upright tile for a rough stone.
 func _tile(parent: Node, species: String, fill: Color, ink: Color) -> VBoxContainer:
-	var tile := _panel_box(parent, fill, 16, 3, 8)
+	var tile := _panel_box(parent, fill, 16, 3, 6 if _wide else 8)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var stack := Ui.vbox(3)
 	tile.add_child(stack)
-	var art := Icons.new("rough", _colour(species), 62)
+	var art := Icons.new("rough", _colour(species), 44 if _wide else 62)
 	stack.add_child(art)
 	tile.set_meta("art", art)
-	stack.add_child(_short("Rough %s" % Gems.SPECIES[species].one, 18, ink))
+	stack.add_child(_short("Rough %s" % Gems.SPECIES[species].one, 16 if _wide else 18, ink))
 	return stack
 
 # ---------------------------------------------------------------- the staff tab
@@ -1199,15 +1232,22 @@ func _member_card(grid: GridContainer, role: String, m: Dictionary) -> void:
 		next = " Free star in %d %s." % [left, "day" if left == 1 else "days"]
 	_line(card, "Worked %d %s.%s" % [m.days, "day" if int(m.days) == 1 else "days", next], Color("#6d5872"))
 	_line(card, "On duty, %s a day" % Ui.money(r.wage) if on else "Day off, unpaid", GOOD if on else BAD)
+	# Fixed rows, whatever the words say: "Let go" has a row to itself, so that "Really? Press again"
+	# is in the very same place and a second tap can only mean that.
+	var rows := Ui.vbox(6)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.buttons.add_child(rows)
+	var work := Ui.hbox(6)
+	rows.add_child(work)
 	var price := Business.train_cost(m.skill)
-	var train_button := _button(card.buttons, "train:" + role, "Train %s" % Ui.money(price), Style.GOLD, train.bind(role),
-		train_block(role))
-	train_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(card.buttons, "duty:" + role, "Day off" if on else "Back to work", Style.PAPER,
-		toggle_duty.bind(role)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sure := _sure == role
-	_button(card.buttons, "fire:" + role, "Really? Press again" if sure else "Let go",
-		Style.RED.lightened(0.35) if sure else Style.PAPER, fire.bind(role)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for b in [
+			_button(work, "train:" + role, "Train %s" % Ui.money(price), Style.GOLD, train.bind(role), train_block(role)),
+			_button(work, "duty:" + role, "Day off" if on else "Back to work", Style.PAPER, toggle_duty.bind(role)),
+			_button(rows, "fire:" + role, "Really? Press again" if sure else "Let go",
+				Style.RED.lightened(0.35) if sure else Style.PAPER, fire.bind(role))]:
+		b.clip_text = true    # equal halves: the words do not set the widths
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 func _what_skill_means(role: String, m: Dictionary) -> String:
 	match role:

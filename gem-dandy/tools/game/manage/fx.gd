@@ -6,7 +6,7 @@ const Style = preload("res://ui/style.gd")
 const COLOURS := [Color("#ffc531"), Color("#ff6f9c"), Color("#1fae9b"), Color("#7b4fa3"), Color("#6fc3ff")]
 const SAY_FOR := 2.2
 
-var news_bottom := 600.0     # the line of news sits just above this (the foot of the list)
+var news_area := Rect2(0, 80, 400, 50)    # the line of news covers this: no button or card is in it
 var _bits: Array = []        # {pos, vel, color, life, size, spin, kind}
 var _twinkles: Array = []    # {pos, life, size}  life counts down from above 0.5 while it waits
 var _floats: Array = []      # {pos, text, color, life}
@@ -19,9 +19,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_news = PanelContainer.new()
 	_news.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_news.add_theme_stylebox_override("panel", Style.box(Color("#ffe27a"), 18, 3, Style.INK, 10))
-	_words = Style.label("", 18, Style.INK, true)
+	_news.add_theme_stylebox_override("panel", Style.box(Color("#ffe27a"), 12, 3, Style.INK, 6))
+	_words = Style.label("", 17, Style.INK, true)
 	_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_news.add_child(_words)
 	_news.visible = false
@@ -30,7 +31,6 @@ func _init() -> void:
 
 func say(text: String) -> void:
 	_words.text = text
-	_words.custom_minimum_size.x = clampf(size.x - 80.0, 120.0, 420.0)
 	_news_left = SAY_FOR
 	_news.visible = true
 	_news.modulate.a = 1.0
@@ -69,9 +69,12 @@ func stop() -> void:
 	set_process(false)
 	queue_redraw()
 
+## Over the whole of news_area; a message too tall for it grows upwards, away from the tabs.
 func _place() -> void:
+	_words.custom_minimum_size.x = maxf(120.0, news_area.size.x - 12.0)
+	_news.custom_minimum_size = news_area.size
 	_news.reset_size()
-	_news.position = Vector2((size.x - _news.size.x) * 0.5, news_bottom - _news.size.y - 10.0)
+	_news.position = Vector2(news_area.position.x, maxf(4.0, news_area.end.y - _news.size.y))
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)    # a hitch must not swallow the whole party

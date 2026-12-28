@@ -121,6 +121,8 @@ func setup(owner_main: Node) -> void:
 	pointer = Pointer.new()
 	main.top.add_child(pointer)
 	news.above = pointer.banner    # a level-up never lands on the tutorial's hint
+	news.office = main.office
+	news.waits_for = [verdict_card, result_card, desk_card]
 
 	hud.book_pressed.connect(toggle_handbook)
 	hud.sound_pressed.connect(toggle_sound)
@@ -161,7 +163,23 @@ func _process(_delta: float) -> void:
 	var bottom: bool = main.handbook.is_open() and main.portrait()
 	if bottom:
 		area = Rect2(Vector2.ZERO, main.screen_size())
-	pointer.point(hint[0], hint[1], area, bottom, hint[2] if hint.size() > 2 else null)
+	pointer.point(hint[0], hint[1], area, bottom, hint[2] if hint.size() > 2 else null, _keep_clear())
+	# On a phone the hint about the handbook has its own strip under it, so it covers no page.
+	main.handbook.set_foot_room(pointer.banner.size.y + 12.0 if bottom and pointer.visible else 0.0)
+
+## What a hint must not sit on: the stone under the loupe, however it is turned, or the till and its totals.
+func _keep_clear():
+	if main.inspect.is_open():
+		return main.inspect.stone_area()
+	if stage != "register":
+		return null
+	var room = main.shop.get("room")
+	var camera = main.shop.get("camera")
+	if room == null or camera == null or room.screen_label == null or room.display_label == null:
+		return null
+	var at: Vector3 = room.screen_label.global_position
+	var till := Rect2(camera.project(at), Vector2.ZERO).expand(camera.project(room.display_label.global_position))
+	return till.grow(camera.pixels(at, 0.14))
 
 # ---------------------------------------------------------------- title and days
 
@@ -169,8 +187,9 @@ func _clear_screens() -> void:
 	_token += 1
 	stage = ""
 	job = {}
-	for c in [title_card, intro_card, result_card, summary_card, desk_card, verdict_card, dialog, news, _toast]:
+	for c in [title_card, intro_card, result_card, summary_card, desk_card, verdict_card, dialog, _toast]:
 		c.visible = false
+	news.dismiss()
 	register.close()
 	_put_away_desk()
 	leave_office()
@@ -279,8 +298,10 @@ func _prepare(spec: Dictionary) -> Dictionary:
 			items.append(pool.pop_at(rng.randi() % pool.size()))
 		j["items"] = items
 		j["remaining"] = items.map(func(it): return it.id)
-		var names: Array = items.map(func(it): return it.name)
-		j["line"] = People.pick(People.BUY, rng).replace("{item}", " and the ".join(PackedStringArray(names))) \
+		var line: String = People.pick(People.BUY, rng)
+		if line.begins_with("The {item}"):    # "The superb ruby ring." keeps its "The"
+			line = "The " + line.substr(4)
+		j["line"] = line.replace("{item}", _spoken(items)) \
 			if not items.is_empty() else "Oh! The counters are bare. I'll try somewhere else."
 	else:
 		j["stone"] = Gems.make_stone(j["case"], rng, int(j.get("herrings", 0)), float(j.get("carats", 0.0)))
@@ -289,6 +310,10 @@ func _prepare(spec: Dictionary) -> Dictionary:
 		j["asking"] = Days.offer_for(claim, j.stone.carats)
 		j["line"] = People.pick(People.SELL if j.type == "sell" else People.APPRAISE, rng)
 	return j
+
+## "Dewdrop ruby ring and the superb emerald bracelet", to follow a "the".
+func _spoken(items: Array) -> String:
+	return " and the ".join(PackedStringArray(items.map(func(it): return Business.spoken(it))))
 
 func _next_job() -> void:
 	_token += 1
@@ -376,8 +401,8 @@ func fetch_item(item_id: String) -> void:
 	if not job.remaining.has(item_id):
 		item_id = _take_twin(item_id)
 	if not job.remaining.has(item_id):
-		var wanted: Array = job.items.filter(func(it): return job.remaining.has(it.id)).map(func(it): return it.name)
-		_talk("Not that one. The %s, please." % " and the ".join(PackedStringArray(wanted)),
+		var wanted: Array = job.items.filter(func(it): return job.remaining.has(it.id))
+		_talk("Not that one. The %s, please." % _spoken(wanted),
 			[{"text": "Fetch it" if wanted.size() == 1 else "Fetch them", "call": fetch_all}])
 		return
 	main.shop.take_item(item_id)
@@ -465,8 +490,7 @@ func _on_sale(sale: Dictionary) -> void:
 	var gain := total - over + tip
 	Game.add_reputation(stars)
 	sold(job.items, gain)
-	var names: Array = job.items.map(func(it): return it.name)
-	var line := "%s bought the %s. %s" % [job.person.name, " and the ".join(PackedStringArray(names)), signed(gain)]
+	var line := "%s bought the %s. %s" % [job.person.name, _spoken(job.items), signed(gain)]
 	if over > 0:
 		line += " (%s too much change)" % Ui.money(over)
 	day_log.append({"text": line, "good": -1 if over > 0 else 1})
@@ -625,7 +649,8 @@ func _appraised() -> void:
 	else:
 		lines.append({"text": "No fee, and %s to say sorry: %s" % [Ui.money(Days.SORRY), signed(money)], "color": Style.RED})
 	var worth := Gems.value(stone.truth, stone.carats)
-	lines.append({"text": "At %.1f carats it is worth about %s." % [stone.carats, Ui.money(worth)], "color": Style.INK})
+	var about := "about %s" % Ui.money(worth) if worth > 0 else Gems.worth_words(worth)
+	lines.append({"text": "At %.1f carats it is worth %s." % [stone.carats, about], "color": Style.INK})
 	_log_stone(money)
 	_show_result(lines)
 
@@ -661,6 +686,15 @@ static func net_line(money: int) -> Dictionary:
 		return {"text": "You lost %s." % Ui.money(-money), "color": Style.RED}
 	return {"text": "You broke even.", "color": Style.INK}
 
+## The laboratory's line in a deal's sum. When sending it away was the right call it says so, because the
+## total under it can still be a loss.
+func _lab_fee_line() -> Dictionary:
+	var text := "Laboratory fee: -%s" % Ui.money(Days.LAB_FEE)
+	if not job.right:
+		return {"text": text, "color": Style.SOFT}
+	return {"text": text + ". Money well spent: your bench could not settle this stone, and a guess can cost far more.",
+		"color": Style.PLUM}
+
 ## Makes the offer on the stone in hand. {money (net of the laboratory), lines, happy}
 func buy_stone() -> Dictionary:
 	var stone: Dictionary = job.stone
@@ -684,9 +718,10 @@ func buy_stone() -> Dictionary:
 		if money >= 0:
 			Sfx.play("kaching")
 		var words := "You paid %s and sold it on for %s." if real >= offer else "You paid %s. It is only worth %s."
-		lines.append({"text": words % [Ui.money(offer), Ui.money(real)], "color": Style.INK})
+		lines.append({"text": words % [Ui.money(offer), Ui.money(real) if real > 0 else Gems.worth_words(real)],
+			"color": Style.INK})
 	if job.call == "lab":
-		lines.append({"text": "Laboratory fee: -%s" % Ui.money(Days.LAB_FEE), "color": Style.SOFT})
+		lines.append(_lab_fee_line())
 	if happy or job.call == "lab":
 		lines.append(net_line(money))
 	return {"money": money, "lines": lines, "happy": happy}
@@ -716,7 +751,7 @@ func turn_down() -> Dictionary:
 		job.happy = false
 		lines.append({"text": "They take their stone elsewhere, not impressed.", "color": Style.INK})
 	if job.call == "lab":
-		lines.append({"text": "Laboratory fee: -%s" % Ui.money(Days.LAB_FEE), "color": Style.SOFT})
+		lines.append(_lab_fee_line())
 		lines.append(net_line(money))
 	return {"money": money, "lines": lines, "happy": happy}
 
@@ -971,7 +1006,7 @@ func _put_away_desk() -> void:
 func _on_office_closed() -> void:
 	if _closing_office:
 		return
-	news.visible = false
+	news.dismiss()
 	sync_shop()
 	Game.save_game()
 	match mode:
@@ -1008,8 +1043,12 @@ func gain_xp(amount: int) -> void:
 
 # ---------------------------------------------------------------- bits
 
+## With a stone in hand the handbook opens on that stone's tab, not wherever it was left.
 func toggle_handbook() -> void:
-	main.handbook.toggle()
+	if not main.handbook.is_open() and job.has("stone") and ["stone", "loupe", "verdict", "offer", "result"].has(stage):
+		main.handbook.open(job.stone.species)
+	else:
+		main.handbook.toggle()
 
 func toggle_sound() -> void:
 	Game.sound = not Game.sound
@@ -1033,14 +1072,18 @@ func toast(text: String, color: Color, stay := 0.8) -> void:
 	label.add_theme_color_override("font_color", color)
 	_toast.reset_size()
 	var area := Rect2(main.under.position, main.under.size)
-	_toast.position = Vector2(area.position.x + (area.size.x - _toast.get_combined_minimum_size().x) * 0.5,
-		area.position.y + area.size.y * 0.66)
+	var from := area.position.y + area.size.y * 0.66
+	var to := area.position.y + area.size.y * 0.62
+	if main.office.is_open():
+		to = main.office.banner_y(_toast.get_combined_minimum_size().y)
+		from = to
+	_toast.position = Vector2(area.position.x + (area.size.x - _toast.get_combined_minimum_size().x) * 0.5, from)
 	_toast.visible = true
 	_toast.modulate.a = 1.0
 	if _toast_tween:
 		_toast_tween.kill()
 	_toast_tween = create_tween()
-	_toast_tween.tween_property(_toast, "position:y", area.position.y + area.size.y * 0.62, stay + 0.4)
+	_toast_tween.tween_property(_toast, "position:y", to, stay + 0.4)
 	_toast_tween.parallel().tween_property(_toast, "modulate:a", 0.0, 0.4).set_delay(stay)
 	_toast_tween.tween_callback(_toast.hide)
 

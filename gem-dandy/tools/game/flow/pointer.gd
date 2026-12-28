@@ -12,6 +12,7 @@ var _target = null          # Rect2 of the thing to press, or null
 var _to = null              # Rect2 to slide it to, or null
 var _area := Rect2()
 var _bottom := false
+var _avoid = null           # Rect2 the words must not sit on, or null
 var _t := 0.0
 var _ring := StyleBoxFlat.new()
 var _edge := StyleBoxFlat.new()
@@ -32,9 +33,10 @@ func _init() -> void:
 		s.set_border_width_all(pair[2])
 		s.set_corner_radius_all(20)
 
-## area: where the game is (the screen without a docked handbook).
-func point(hint: String, target, area: Rect2, bottom := false, to = null) -> void:
+## area: where the game is (the screen without a docked handbook). avoid: see flow.gd _keep_clear().
+func point(hint: String, target, area: Rect2, bottom := false, to = null, avoid = null) -> void:
 	text = hint
+	_avoid = avoid
 	_target = target
 	_to = to
 	_area = area
@@ -48,9 +50,8 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var w := minf(430.0, _area.size.x - 20.0)
-	banner.custom_minimum_size.x = w
-	banner.size = Vector2(w, banner.get_combined_minimum_size().y)
 	var h := banner.size.y
+	var x := _area.position.x + (_area.size.x - w) * 0.5
 	# Under the top bar, unless that is where the thing to press is.
 	var y := 76.0
 	if _bottom:
@@ -59,8 +60,24 @@ func _process(delta: float) -> void:
 		var r: Rect2 = _target if _to == null else (_target as Rect2).merge(_to)
 		if r.position.y - 14.0 < y + h and r.end.y + 14.0 > y:
 			y = minf(r.end.y + 20.0, size.y - h - 8.0)
-	banner.position = Vector2(_area.position.x + (_area.size.x - w) * 0.5, y)
+	# Off the thing to be looked at: beside it on a broad screen, else below or above it.
+	if not _bottom and _avoid != null and Rect2(x, y, w, h).intersects(_avoid):
+		var clear: Rect2 = _avoid
+		var beside := clear.position.x - _area.position.x - 20.0
+		if beside >= 220.0:
+			w = minf(w, beside)
+			x = _area.position.x + 10.0
+		elif clear.end.y + h + 16.0 <= size.y and not _covers_target(Rect2(x, clear.end.y + 8.0, w, h)):
+			y = clear.end.y + 8.0
+		elif clear.position.y - h - 14.0 >= 0.0 and not _covers_target(Rect2(x, clear.position.y - h - 8.0, w, h)):
+			y = clear.position.y - h - 8.0
+	banner.custom_minimum_size.x = w
+	banner.size = Vector2(w, banner.get_combined_minimum_size().y)
+	banner.position = Vector2(x, y)
 	queue_redraw()
+
+func _covers_target(r: Rect2) -> bool:
+	return (_target != null and r.intersects(_target)) or (_to != null and r.intersects(_to))
 
 func _draw() -> void:
 	if not visible or _target == null:

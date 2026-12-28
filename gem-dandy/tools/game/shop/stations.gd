@@ -13,7 +13,7 @@ const CASHIER_AT := Vector3(1.56, 0.0, 0.43)    # at the end of the counter, bes
 const BENCH_TOP := 0.34
 ## The appraiser's bench: to the left on a wide screen, to the right where a phone can see it.
 const BENCH_WIDE := Vector3(-1.7, 0.0, -1.1)
-const BENCH_TALL := Vector3(1.62, 0.0, -1.9)
+const BENCH_TALL := Vector3(1.42, 0.0, -1.9)
 const BEHIND_BENCH := Vector3(0.0, 0.0, -0.32)
 const WHEEL_AT := Vector3(-0.02, DESK_TOP + 0.04, -0.03)   # in the desk's own space
 const SPIN := 16.0

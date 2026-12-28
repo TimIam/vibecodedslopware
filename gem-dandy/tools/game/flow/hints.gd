@@ -7,6 +7,9 @@ const Ui = preload("res://flow/ui.gd")
 
 ## [words, Rect2 to ring, or null], and for a slide also the Rect2 to slide it to.
 static func current(flow: Node) -> Array:
+	# An open handbook is being read: only the hints about it are said.
+	if flow.main.handbook.is_open() and not ["stone", "loupe", "verdict"].has(flow.stage):
+		return ["", null]
 	if flow.mode == "job" and not flow.job.is_empty() and flow.job.get("teach", false):
 		return _first_order(flow)
 	if flow.mode != "job" or not flow.tutorial() or flow.job.is_empty():
@@ -19,7 +22,10 @@ static func current(flow: Node) -> Array:
 			return ["Here comes a customer." if day == 1 else "", null]
 		"greet":
 			if job.type == "buy":
-				return ["Press Fetch, or tap the piece in the counter." if day == 1 else "", _first(flow) if day == 1 else null]
+				var words := "Press Fetch, or tap the piece in the counter."
+				if job.remaining.size() > 1:
+					words = "Press Fetch them, or tap each piece in the counter."
+				return [words if day == 1 else "", _first(flow) if day == 1 else null]
 			return ["Press Let me look.", _first(flow)]
 		"checkout":
 			return ["Now press Ring it up (or tap the register).", _first(flow)] if day == 1 else ["", null]
@@ -41,6 +47,8 @@ static func current(flow: Node) -> Array:
 			return _book(flow) if book.is_open() else ["", null]
 		"offer":
 			if day == 3:
+				if job.offer <= 0 or Game.money < job.offer:
+					return ["Say no thank you. The price follows your call, and this one is not for buying.", null]
 				return ["Pay, or say no thank you. The price follows your call, so a fake bought dear loses money.", null]
 	return ["", null]
 
@@ -69,7 +77,10 @@ static func _register(flow: Node) -> Array:
 			return ["Add up the prices and tap the right total.", null]
 		"pay":
 			if till.method == "card":
-				return ["They're paying by card. Tap the card reader.", rect]
+				var key: Button = till.reader.next_key()
+				if key == null:
+					return ["", null]
+				return ["Card sale: type %s, then press ENTER." % Ui.money(till.total), _rect(key)]
 			return ["Take the money.", rect]
 		"change":
 			var due: int = till.change_due()
@@ -79,8 +90,6 @@ static func _register(flow: Node) -> Array:
 				return ["Too much! Press Start again.", rect]
 			return ["%s paid, %s to pay: give back %s. Tap notes and coins." % [Ui.money(till.paid), Ui.money(till.total),
 				Ui.money(due)], rect]
-		"done":
-			return ["Press Finish the sale.", rect]
 	return ["", null]
 
 ## A square round a point on screen, or null while there is nothing there to point at.
