@@ -61,6 +61,7 @@ func _run() -> void:
 	await _wages_and_expansion()
 	await _layouts()
 	await _stage_two_layouts()
+	await _playtest_findings()
 	await _dev_commands()
 	await _real_walk_in()
 	await _real_staff()
@@ -1066,6 +1067,121 @@ func _layouts() -> void:
 		await _walk("day summary")
 	root.size = Vector2i(1280, 720)
 	await _frames(3)
+
+# ---------------------------------------------------------------- what the play-testers found
+
+## Keeps what the engine complains of.
+class Grumbles extends Logger:
+	var lines: Array = []
+	func _log_error(function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		lines.append("%s: %s %s" % [function, code, rationale])
+
+## A tap as a phone sends it: the mouse events Godot makes from the finger, each just before the finger's own.
+func _tap(at: Vector2) -> void:
+	for pressed in [true, false]:
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		mouse.pressed = pressed
+		mouse.position = at
+		mouse.global_position = at
+		root.push_input(mouse, true)
+		var touch := InputEventScreenTouch.new()
+		touch.pressed = pressed
+		touch.position = at
+		root.push_input(touch, true)
+		await _frames(1)
+
+func _playtest_findings() -> void:
+	print("play-test findings")
+	var people: Script = load("res://flow/people.gd")
+	var staff := []
+	for role in Business.STAFF_NAMES:
+		staff.append_array(Business.STAFF_NAMES[role])
+	_check("no customer has a staff member's name", not people.PEOPLE.any(func(p): return p.name in staff))
+
+	await _fresh_day(9)
+	flow._force_job({"type": "buy", "count": 2, "method": "card"})
+	await _frames(8)
+	var grumbles := Grumbles.new()
+	OS.add_logger(grumbles)
+	await _tap(flow.dialog.buttons[0].get_global_rect().get_center())
+	_check("a tap on a bottom button works", flow.stage == "checkout", flow.stage)
+	await _frames(4)
+	await _tap(flow.dialog.buttons[0].get_global_rect().get_center())
+	OS.remove_logger(grumbles)
+	_check("and the engine has nothing to say about either tap", grumbles.lines.is_empty(), str(grumbles.lines))
+
+	await _fresh_day(9)
+	var book: Control = main.handbook
+	book.open("basics")
+	book.close()
+	flow._force_job({"type": "sell", "case": "d_glass", "carats": 0.2})
+	flow.accept_look()
+	flow.open_loupe()
+	flow.toggle_handbook()
+	_check("the handbook opens on the stone's own tab", book.is_open() and book.current_tab == "diamond", book.current_tab)
+	flow.toggle_handbook()
+	flow.open_verdict()
+	_check("a worthless fake is not offered at $0", _has_button(flow.verdict_card, "Glass  -  next to nothing"))
+	_check("day 1 lists no tools, day 2 the side light, later days all of them", book.tools_by(1).is_empty()
+		and book.tools_by(2) == ["side"] and book.tools_by(3) == ["side", "tester"] and book.tools_by(5).size() == 3
+		and book.tools_by(20).size() == 3)
+
+	await _fresh_day(9)
+	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
+	flow.refuse_offer()
+	_check("a right laboratory call that costs money says it was well spent", _has_line_with("Money well spent"))
+
+	await _fresh_day(9)
+	game.xp = Business.LEVELS[1] - 5
+	_look_and_call({"type": "appraise", "case": "d_garnet", "carats": 1.0}, "dia_natural")
+	await _frames(3)
+	_check("a new level waits for the result card", flow.result_card.visible and not flow.news.visible)
+	flow.carry_on()
+	await _frames(3)
+	_check("and is told once it is closed", flow.news.visible and flow.news.title.text.begins_with("Level"))
+
+	var piece := Business.cut_piece("emerald", "cabochon", "superb", "x")
+	_check("a cut stone's quality is lower case mid-sentence",
+		Business.spoken(piece) == "superb emerald bracelet" and piece.name == "Superb emerald bracelet")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	var chips := 0
+	for i in 2000:
+		if Business.quality_for(Business.cutter_score({"skill": 1}, rng)).id == "chipped":
+			chips += 1
+	_check("a new cutter chips only now and then", chips > 40 and chips < 200, str(chips))
+
+	# No hint sits on a stone under the loupe, or on an open handbook.
+	root.size = Vector2i(1280, 720)
+	await _frames(4)
+	game.day = 2
+	flow.start_day()
+	flow.open_door()
+	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 0.8})
+	flow.accept_look()
+	flow.open_loupe()
+	await _frames(8)
+	var banner: Rect2 = flow.pointer.banner.get_global_rect()
+	var gem: Rect2 = main.inspect.stone_area()
+	_check("the hint keeps off the stone on a broad screen", flow.pointer.visible and not banner.intersects(gem),
+		"%s over %s" % [banner, gem])
+	root.size = Vector2i(430, 850)
+	await _frames(8)
+	book.open("basics")
+	await _frames(8)
+	banner = flow.pointer.banner.get_global_rect()
+	var page: Rect2 = book.get_child(0).get_global_rect()
+	_check("on a phone the hint sits under the handbook, not on it", flow.pointer.visible and not banner.intersects(page),
+		"%s over %s" % [banner, page])
+	book.close()
+	root.size = Vector2i(1280, 720)
+	await _frames(4)
+
+func _has_line_with(words: String) -> bool:
+	return flow.result.lines.any(func(l): return l.text.contains(words))
 
 # ---------------------------------------------------------------- test hooks and the real shop
 

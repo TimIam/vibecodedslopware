@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 11024727,
+   "tokens": 13271978,
    "sharedWith": null,
    "versions": [
     {
@@ -71,23 +71,23 @@ window.SLOPWARE = {
     },
     {
      "n": 3,
-     "date": "2026-12-28T07:02:47-07:00",
-     "note": "Version entry and share card for Gem Dandy's second stage",
-     "prompts": 0,
-     "tokens": 32196
-    },
-    {
-     "n": 4,
      "date": "2026-12-28T07:22:38-07:00",
      "note": "a card reader you type the price into, and play-test fixes",
      "prompts": 0,
-     "tokens": 1328046
+     "tokens": 1359145
+    },
+    {
+     "n": 4,
+     "date": "2026-12-28T08:15:09-07:00",
+     "note": "count change from an open cash drawer, and people walk round each other",
+     "prompts": 0,
+     "tokens": 2248348
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 9,
-   "tokens": 3978089,
+   "tokens": 3989739,
    "sharedWith": null,
    "versions": [
     {
@@ -116,7 +116,7 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:01:29-07:00",
      "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
      "prompts": 5,
-     "tokens": 2248396
+     "tokens": 2260046
     }
    ]
   },

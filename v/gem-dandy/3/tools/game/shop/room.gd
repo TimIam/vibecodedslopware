@@ -565,7 +565,8 @@ func _upgrades() -> void:
 		n.add_child(Assets.box(Vector3(1.5, 0.01, 0.84), Color("#c9486e"), Vector3(0, 0.005, 0)))
 		return n)
 
-	_put(upgrades.chandelier, "chandelier", Vector3(0.75, 1.92, -1.6), 0.0, func():
+	# Right of the shop's name and low enough to clear the bar along the top of a desktop screen.
+	_put(upgrades.chandelier, "chandelier", Vector3(1.1, 1.49, -1.9), 0.0, func():
 		var n := Node3D.new()
 		n.add_child(Assets.cylinder(0.008, 0.008, 0.4, Color("#eab552"), Vector3(0, -0.2, 0)))
 		var ring := Assets.torus(0.24, 0.28, Color("#eab552"), Vector3(0, -0.45, 0), 0.2)
@@ -575,7 +576,7 @@ func _upgrades() -> void:
 			var drop := Assets.ball(0.03, Color("#fff1c4"), Vector3(cos(a) * 0.26, -0.5, sin(a) * 0.26))
 			drop.material_override = Assets.flat(Color("#fff1c4"), 0.1, false, 0.9)
 			n.add_child(drop)
-		return n)
+		return n, 0.8)
 
 	var gold_sign := _sign(Color("#ffc531"), Color("#fff1b0"))
 	for i in 7:
@@ -730,7 +731,7 @@ func _expansions() -> void:
 		_grand.add_child(Assets.box(Vector3(0.05, 0.09, FRONT - BACK), gold, Vector3((HALF_WIDTH - 0.03) * side, 1.58, (FRONT + BACK) * 0.5), 0.006))
 		_case(_grand, Vector3((HALF_WIDTH - 0.17) * side, 0, -2.0), -side * PI / 2.0, 0.8, 1)
 		# A chandelier over each side of the floor.
-		var at := Vector3(1.55 if side > 0.0 else -1.3, 1.64, -1.5)
+		var at := Vector3(1.75 if side > 0.0 else -1.3, 1.5, -1.5)
 		_grand_back.add_child(Assets.cylinder(0.006, 0.006, 0.5, gold, at + Vector3(0, 0.25, 0)))
 		_grand_back.add_child(Assets.torus(0.15, 0.18, gold, at, 0.2))
 		for i in 6:
