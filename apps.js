@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gemstone-inspection": {
    "prompts": 4,
-   "tokens": 1700629,
+   "tokens": 1731268,
    "sharedWith": null,
    "versions": [
     {
@@ -66,8 +66,15 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-28T00:48:12-07:00",
      "note": "smooth picture at once after focus and zoom, no grain",
-     "prompts": 3,
-     "tokens": 959754
+     "prompts": 2,
+     "tokens": 650546
+    },
+    {
+     "n": 3,
+     "date": "2026-12-28T02:30:18-07:00",
+     "note": "emeralds, sapphires, and a handbook that reopens where it was left",
+     "prompts": 1,
+     "tokens": 339847
     }
    ]
   },
