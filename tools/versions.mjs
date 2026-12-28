@@ -126,7 +126,7 @@ function isSiteWide(sha) {
 // they are never copied under v/.
 const NOTES = "CLAUDE.md";
 // Routine commits that are not releases, by subject line: the Kerch Bridge record is updated every day (tools/kerch-daily.md).
-const ROUTINE = { "kerch-bridge": /^Kerch Bridge daily record/ };
+const ROUTINE = { "kerch-bridge": /^Kerch Bridge daily record/, "gem-dandy": /^Version entry/ };
 function releases(slug, rev) {
   const log = git("log", rev, "--no-merges", "--reverse", "--format=%H %aI %s", "--", slug + "/", ...(MOVED[slug] ? [MOVED[slug] + "/"] : []), `:(exclude)${slug}/${NOTES}`).split("\n").filter(Boolean);
   const versions = log.map((l, i) => {
