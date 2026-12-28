@@ -19,6 +19,13 @@ ns.RANGE_ALPHA = 0.75
 
 -- Indexed by the game's dispel type: magic, curse, disease, poison.
 ns.DISPEL_COLORS = { Hex("33A0FF"), Hex("B04DFF"), Hex("D9A441"), Hex("35C935") }
+-- Made-up debuffs for the preview, one per dispel type in the same order: name and icon.
+ns.DEMO_DEBUFFS = {
+	{ "Frost Nova", "Interface\\Icons\\Spell_Frost_FrostNova" },
+	{ "Curse of Tongues", "Interface\\Icons\\Spell_Shadow_CurseOfTounges" },
+	{ "Infected Wound", "Interface\\Icons\\Spell_Nature_NullifyDisease" },
+	{ "Deadly Poison", "Interface\\Icons\\Spell_Nature_NullifyPoison" },
+}
 ns.GLOW_MIN = 0.3 -- the halo's opacity as a debuff runs out
 
 ns.LOW_ENTER = 0.33
@@ -51,6 +58,7 @@ ns.METALS = {
 }
 
 ns.SIZE_MIN, ns.SIZE_MAX = 90, 420
+ns.GAP_MAX = 0.3 -- "Space between wedges" at its widest, as a share of the pie's radius
 ns.RAID_SIZE_MIN, ns.RAID_SIZE_MAX = 200, 640
 
 local DEFAULTS = {
@@ -66,6 +74,14 @@ local DEFAULTS = {
 	mendingIcon = true, -- marks the member your Prayer of Mending is on
 	roleIcons = true,
 	dispelGlow = true,
+	debuffIcon = true, -- the debuff's own icon over the role symbol, as well as its color
+	sliceGap = 0, -- how far the wedges are pushed apart, as a share of the radius; 0 is touching
+	healthStyle = "shrink", -- how lost health looks: "shrink" moves a clean edge, "bites" eats bites out of the wedge
+	healthDrain = "outside", -- where health is lost from: "outside" is the rim inward, "inside" the middle outward
+	powerPlace = "middle", -- where mana and energy sit: "middle" of the pie, or "outside", a band round the edge that fills sideways
+	shieldFrom = "outside", -- where a shield starts: the "outside" edge of the health, growing inward, or the "middle", growing outward
+	christmas = false, -- trims every pie for the season
+	christmasTrim = "both", -- which trim: "lights", "wreath" (in place of the border), or "both"
 	lowFill = Hex("770000"),
 	flashLow = Hex("330000"),
 	flashHigh = Hex("AA0000"),
