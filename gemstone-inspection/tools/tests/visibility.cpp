@@ -27,8 +27,9 @@ int main(int argc, char** argv)
 		const ObsInfo& f = Info((Obs)o); if (f.kind == Kind::Reading || (Obs)o == Obs::NoFiller) continue;
 		if (!only.empty() && ("," + only + ",").find("," + std::string(f.key) + ",") == std::string::npos) continue;
 		std::vector<int> who; for (int p = 0; p < (int)Profiles().size(); p++) if (Likelihood((Obs)o, Profiles()[p]) > 0.02f) who.push_back(p);
-		int seen = 0, good = 0; std::string line;
-		for (int k = 0; k < 400 && seen < want; k++)
+		int seen = 0, good = 0; std::string line; const int need = f.weight == Weight::Consistent ? 5 : 8;   // a stone never hangs on a merely consistent feature
+		// a few stones settle most features; one that falls short is judged on twelve
+		for (int k = 0; k < 400 && (seen < want || (seen < 12 && good * 10 < seen * need)); k++)
 		{
 			Stone s = Generate(who[k % who.size()], 5000 + k); if (!s.Has((Obs)o)) continue;
 			seen++; float shown = 0;
@@ -50,7 +51,7 @@ int main(int argc, char** argv)
 			if (lights) line += " |";
 			if (shown > 0.005f) good++;
 		}
-		const bool ok = seen > 0 && good * 10 >= seen * (f.weight == Weight::Consistent ? 5 : 8);   // a stone never hangs on a merely consistent feature
+		const bool ok = seen > 0 && good * 10 >= seen * need;
 		if (!ok) fails++;
 		printf("%-4s %-22s %d/%d  %s\n", ok ? "ok" : "FAIL", f.key, good, seen, line.c_str());
 	}

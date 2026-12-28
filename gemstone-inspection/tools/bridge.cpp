@@ -44,10 +44,20 @@ API(statics) const char* statics()
 	Out += ']'; K("obs"); Out += '[';
 	for (int i = 0; i < ObsCount; i++)
 	{
-		const ObsInfo& o = Info((Obs)i); int sp = 0;
-		for (const Profile& p : Profiles()) for (auto& q : p.p) if (q.first == o.id) sp |= 1 << (int)Info(p.cls).species;
-		Next(); Out += '{'; KS("key", o.key); KS("name", o.name); KS("look", o.look); KS("meaning", o.meaning); KS("source", o.source); KI("weight", (int)o.weight); KI("kind", (int)o.kind); KI("tool", (int)o.tool); KI("species", sp); Out += '}';
+		const ObsInfo& o = Info((Obs)i);
+		Next(); Out += '{'; KS("key", o.key); KS("name", o.name); KI("weight", (int)o.weight); KI("kind", (int)o.kind); KI("tool", (int)o.tool);
+		// one entry for each kind of gem, or null where it cannot turn up or the instrument is left out
+		K("in"); Out += '[';
+		for (int k = 0; k < SpeciesCount; k++)
+		{
+			Next(); if (OnPaper(o.id) || !Can((Species)k, o.id) || !Tells(o.tool, (Species)k)) { Out += "null"; continue; }
+			const Says a = About(o.id, (Species)k); Out += '{'; KS("look", a.look); KS("meaning", a.meaning); KS("fits", a.fits); KS("source", a.source);
+			K("kinds"); Out += '['; for (const Shower& w : Showers((Species)k, o.id)) if (w.often > 0.03f) { Next(); I((int)w.cls); } Out += "]}";      // commonest first
+		}
+		Out += "]}";
 	}
+	Out += ']'; K("cuts"); Out += '[';
+	for (int i = 0; i < CutCount; i++) { const CutInfo& c = Info((Cut)i); Next(); Out += '{'; KS("key", c.key); KS("name", c.name); KS("when", c.when); KS("about", c.about); KS("source", c.source); Out += '}'; }
 	Out += ']'; KI("needed", Progress::Needed()); Out += '}'; return Out.c_str();
 }
 
@@ -66,21 +76,41 @@ API(light) void light(int l) { G.SetLight((Light)l); }
 API(moveLamp) void moveLamp(float a, float e) { G.MoveLamp(a, e); }
 API(immersion) void immersion(int on) { G.SetImmersion(on != 0); }
 API(flip) void flip() { G.Flip(); }
+API(showOff) void showOff() { G.ShowOff(); }
 API(straighten) void straighten() { const Light l = G.scope.light; const bool wet = G.scope.immersion; G.HomeView(); G.scope.light = l; G.scope.immersion = wet; }
 API(tool) void tool(int t) { G.SetTool((Tool)t); }
 API(lamp) void lamp(int l) { G.SetLamp((Lamp)l); }
 API(polar) void polar(float a) { G.polar = a; G.version++; }
 API(dichro) void dichro(float a) { G.dichro = a; }
+API(gemTurn) void gemTurn(float a) { G.gemTurn = a; }
 API(brightness) void brightness(float b) { G.brightness = b; }
 API(tick) void tick(float s) { G.Tick(s); }
 
 // ---------------------------------------------------------------- the picture
 API(version) int version() { return G.version; }
-API(scene) const float* scene() { Scene = G.SceneData(); return &Scene[0].x; }
+static int Hidden = -1;      // for tools/reference.mjs: the picture without this feature, to see how much it shows
+API(hide) void hide(int o) { Hidden = o; }
+API(scene) const float* scene()
+{
+	Scene = G.SceneData(); const Stone& s = G.c.stone; const Obs o = (Obs)Hidden;
+	if (Hidden >= 0)
+	{
+		const View v = G.CurrentView(); Optics q = OpticsFor(s, v); std::vector<Inclusion> rest;
+		for (auto& i : s.inclusions) if (o == Obs::ColourSheet ? i.pat != PlatePat::Solid || i.shape != Shape::Plate : Info(o).kind != Kind::Pick || s.features[i.feature].obs != o) rest.push_back(i);
+		if (Info(o).kind == Kind::Whole) { if (o == Obs::SeedPlate) q.growthRatio = 0; else if (o == Obs::FacetDoubling) q.biref = 0; else if (o == Obs::GrainMosaic) q.haze = 0; else if (o != Obs::ColourSheet) q.growthStrength = 0; }
+		Scene = Pack(s.cut, q, rest, v);
+	}
+	return &Scene[0].x;
+}
 API(sceneTexels) int sceneTexels() { return SceneTexels; }
 API(exposure) float exposure() { return G.Exposure(); }
 API(spectrum) float spectrum(float x) { return G.Spectrum(x); }
 API(windows) const char* windows() { Vec3 a, b; G.DichroWindows(a, b); Out = "["; for (float v : { a.x, a.y, a.z, b.x, b.y, b.z }) { Next(); N(v); } Out += ']'; return Out.c_str(); }
+
+// what the refractometer shows at this turn: the fixed edge, the moving one, how blurred, the end of the scale, and whether there are any and two
+API(edges) const char* edges() { const Session::Edges e = G.Refraction(); Out = "{"; KN("fixed", e.fixed); KN("moving", e.moving); KN("smear", e.smear); KN("limit", e.limit); KI("any", e.any); KI("two", e.two); Out += '}'; return Out.c_str(); }
+API(scaleMiddle) float scaleMiddle() { return G.ScaleMiddle(); }
+API(scaleLight) float scaleLight(float at) { return G.ScaleLight(at); }
 
 // ---------------------------------------------------------------- notebook
 // {stone, hit, no}: no is why the thing cannot be judged like this
@@ -104,9 +134,9 @@ API(state) const char* state()
 	const Stone& st = G.c.stone; Out = "{";
 	KI("mode", (int)G.mode); KI("lesson", G.lesson); KI("stage", (int)G.c.stage); KI("tools", (int)G.c.tools); KI("tool", (int)G.tool); KI("species", (int)G.species());
 	KI("claim", (int)G.c.claim); KS("sender", G.c.sender); KN("carat", st.carat);
-	KS("cut", CutName(st));
+	KS("cut", CutName(st)); KS("cutKey", Info(st.spec.cut).key);
 	KS("colour", ColourName(st));
-	KI("light", (int)G.scope.light); KI("immersion", G.scope.immersion); KI("lamp", (int)G.lamp); KN("lampSeconds", G.lampSeconds); KN("polar", G.polar); KN("dichro", G.dichro); KN("brightness", G.brightness);
+	KI("light", (int)G.scope.light); KI("immersion", G.scope.immersion); KI("lamp", (int)G.lamp); KN("lampSeconds", G.lampSeconds); KN("polar", G.polar); KN("dichro", G.dichro); KN("gemTurn", G.gemTurn); KN("brightness", G.brightness);
 	KN("azimuth", G.scope.azimuth); KN("elevation", G.scope.elevation); KN("mag", G.mag); KN("focus", G.scope.focus); KI("hints", G.hints); KI("done", G.done);
 	K("notes"); Out += '['; for (const Note& n : G.notes) { Next(); Out += '{'; KI("obs", (int)n.obs); KI("right", n.right); Out += '}'; } Out += ']';
 	auto list = [](const char* k, const std::vector<Obs>& v) { K(k); Out += '['; for (Obs o : v) { Next(); I((int)o); } Out += ']'; };
@@ -144,6 +174,7 @@ API(progressGet) int progressGet(int i) { return *Slots()[i]; }
 API(progressSet) void progressSet(int i, int v) { *Slots()[i] = v; }
 
 // ---------------------------------------------------------------- for tests on localhost: what is really in the stone
+API(shows) int shows(int o) { return G.c.stone.Has((Obs)o); }
 API(facts) const char* facts()
 {
 	Out = "{"; KI("truth", (int)G.c.stone.truth); const Opinion b = BestAnswer(G.c.stone, G.c.tools); KI("settled", b.settled); K("obs"); Out += '[';

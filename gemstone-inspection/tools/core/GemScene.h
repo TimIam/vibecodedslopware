@@ -58,6 +58,7 @@ struct Optics
 	Vec3 phos;
 	float bath = 1.74f;                      // index of the liquid in the immersion cell, chosen to suit the stone
 	float fillerGlow = 0;                    // chalky glow of a filler under long wave
+	Vec3 dichroO, dichroE;                   // the two windows of the dichroscope, as light: decided with the reading, so they always agree
 };
 
 enum class Lamp { None = 0, LongWave, ShortWave, DeepUV, Afterglow };
@@ -108,7 +109,7 @@ inline std::vector<Vec4> Pack(const CutShape& cut, const Optics& o, const std::v
 	d[10] = Vec4((float)o.growth, o.growthFreq, o.growthStrength, o.growthSeed);
 	d[11] = Vec4(o.growthColor, o.growthRatio);
 	d[12] = Vec4(o.growthOrigin, o.growthRadius);
-	d[13] = Vec4(o.growthAzimuth, v.lamp == Lamp::LongWave ? o.fillerGlow : 0, 0, 0);
+	d[13] = Vec4(o.growthAzimuth, v.lamp == Lamp::LongWave ? o.fillerGlow : 0, cut.skin, 0);
 	Vec3 a, b; float deep = 0;
 	if (v.lamp == Lamp::LongWave) { a = o.lw; b = o.lwPattern; }
 	if (v.lamp == Lamp::ShortWave) { a = o.sw; b = o.swPattern; }
@@ -117,7 +118,7 @@ inline std::vector<Vec4> Pack(const CutShape& cut, const Optics& o, const std::v
 	d[14] = Vec4(a, deep);
 	d[15] = Vec4(b, uv ? (float)o.glowGrowth : 0);
 	d[16] = Vec4((float)o.strain, o.strainStrength, o.strainFreq, o.growthSeed);
-	d[17] = Vec4(cut.stepped ? 0 : cut.rx, cut.ry, 0, 0);
+	d[17] = Vec4(cut.stepped ? 0 : cut.rx, cut.ry, (float)cut.ground, (float)cut.groundEnd);
 	d[18] = Vec4((float)np, (float)ni, (float)v.bounces, v.surface ? 1.0f : 0.0f);
 	d[19] = uv ? Vec4(0.002f, 0.001f, 0.004f, 0.6f) : (v.crossed ? Vec4(0, 0, 0, 0) : Vec4(v.ambient, 0.6f));
 	for (int i = 0; i < np; i++) d[HeaderTexels + i] = Vec4(cut.planes[i].n, cut.planes[i].d);

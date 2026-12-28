@@ -12,16 +12,13 @@ inline ToolSet ToolsAt(Stage s)
 	ToolSet t = Bit(Tool::Microscope);
 	if (s >= Stage::Counter) t |= Bit(Tool::UVLamp) | Bit(Tool::Afterglow) | Bit(Tool::Magnet) | Bit(Tool::ThermalProbe) | Bit(Tool::Refractometer);
 	if (s >= Stage::TradeDesk) t |= Bit(Tool::Polariscope) | Bit(Tool::Immersion) | Bit(Tool::Dichroscope) | Bit(Tool::Spectroscope) | Bit(Tool::Balance) | Bit(Tool::Conductivity);
-	if (s >= Stage::Laboratory) t |= Bit(Tool::DeepUV);
+	if (s >= Stage::Laboratory) t |= Bit(Tool::DeepUV) | Bit(Tool::Analysis);
 	return t;
 }
-// The same bench, less what would tell nothing about this kind of stone: no deep-UV pictures of emerald have been published, and the
-// laboratory analysis was added for the questions only it can answer in emerald and sapphire.
+// The same bench, less every instrument that reads alike for all stones of this kind (Tells, in GemEvidence.h).
 inline ToolSet ToolsFor(Stage s, Species sp)
 {
-	ToolSet t = ToolsAt(s);
-	if (s >= Stage::Laboratory && sp >= Species::Emerald) t |= Bit(Tool::Analysis);
-	if (sp == Species::Emerald) t &= ~Bit(Tool::DeepUV);
+	ToolSet t = ToolsAt(s); for (int i = 0; i < ToolCount; i++) if (!Tells((Tool)i, sp)) t &= ~Bit((Tool)i);
 	return t;
 }
 

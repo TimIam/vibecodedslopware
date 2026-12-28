@@ -8,7 +8,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle='
 async function run(name, opts, touch) {
   const does = part => touch || name === part;
   const page = await (await browser.newContext(opts)).newPage(), errors = [], T0 = Date.now();
-  page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && !/favicon|api\//.test(m.text() + m.location().url) && errors.push(m.text()));
+  page.on('response', r => r.status() >= 400 && /gemstone/.test(r.url()) && errors.push(r.status() + ' ' + r.url())); page.on('pageerror', e => errors.push(e.message)); page.on('console', m => m.type() === 'error' && !/favicon|api\//.test(m.text() + m.location().url) && errors.push(m.text() + ' ' + m.location().url));
   await page.goto(base + '/gemstone-inspection/'); await page.waitForFunction(() => window.__gi?.eye?.ready, null, { timeout: 60000 }); check(true, `${name}: the microscope is ready after ${((Date.now() - T0) / 1000).toFixed(1)} s`);
   const shot = async n => { if (!shots) return; await page.waitForFunction(() => document.getElementById('benchhost').hidden || __gi.eye.samples > 60, null, { timeout: 8000 }).catch(() => {}); await page.screenshot({ path: `${shots}/${name}-${n}.png` }); };
   const press = async (sel, text, exact = true) => { const b = page.locator(sel).getByRole('button', { name: text, exact }).first(); await (touch ? b.tap() : b.click()); };
@@ -21,7 +21,7 @@ async function run(name, opts, touch) {
       const at = await page.evaluate(o => { const { g } = __gi, r = document.getElementById('eye').getBoundingClientRect(); for (let d = 0; d < 0.9; d += 0.012) for (let a = 0; a < 6.28; a += 0.05 / Math.max(d, 0.02)) { const x = d * Math.cos(a), y = d * Math.sin(a), k = g.pick(x, y); if (!k.hit || k.no) continue; const n = g.state().notes.length, no = g.nameAt(x, y, o), s = g.state().notes; if (!no && s.length > n) { const right = s.at(-1).right; g.removeNote(s.length - 1); if (right) return [r.left + (x + 1) / 2 * r.width, r.top + (1 - y) / 2 * r.height]; } } return null; }, obs);
       if (!at) return false; if (touch) await page.touchscreen.tap(...at); else await page.mouse.click(...at);
     } else { if (o.tool === 4) await press('#controls', 'Lamp off, and watch'); await tab('book'); }
-    await press('#book .names', o.name, false); await page.waitForTimeout(30);
+    const b = page.locator(`#book .names [data-k="o${obs}"]`); await (touch ? b.tap() : b.click()); await page.waitForTimeout(30);
     return page.evaluate(o => __gi.state.notes.some(n => n.obs === o && n.right), obs);
   };
   const sign = async short => { await tab('book'); await press('#book footer', short); await press('#book footer', 'Sign the report'); return page.evaluate(() => ({ score: __gi.result.score, good: __gi.result.good })); };
@@ -51,12 +51,24 @@ async function run(name, opts, touch) {
   check(await page.evaluate(() => document.getElementById('lists').innerText) === kept, `${name}: progress is still there after a reload`);
   }
   if (does('bench')) {
-  // every instrument that tells something, on one stone of each kind; an emerald has no deep-UV imager, and the analysis is for emerald and sapphire
-  for (const [cls, key, many] of [['Modern HPHT', 'dia_hpht', 12], ['Heated', 'ruby_heated', 12], ['Emerald', 'em_filled', 12], ['Sapphire', 'sap_heated', 13]]) {
+  // every instrument that tells something, on one stone of each kind; instruments with nothing to tell about a gem are left out
+  for (const [cls, key, many] of [['Modern HPHT', 'dia_hpht', 10], ['Heated', 'ruby_heated', 8], ['Emerald', 'em_filled', 8], ['Sapphire', 'sap_heated', 9]]) {
     await page.locator(`#lists [data-k=${key}]`).click(); const n = await page.locator('#side .tools button').count(); check(n === many, `${name}: ${cls} has every instrument`, n);
-    for (let i = 0; i < n; i++) { await tab('side'); const b = page.locator('#side .tools button').nth(i), what = await b.innerText(); await b.click(); await tab('book'); const l = await page.locator('#book .names button').count(); if (!l) check(await page.locator('#book').getByText('says nothing useful').count() === 1, `${name}: ${what} with nothing to write down says so`); if (['Heated', 'Emerald', 'Sapphire'].includes(cls) && ['Spectroscope', 'Dichroscope', 'Refractometer', 'UV lamps', 'Laboratory analysis'].includes(what)) await shot((cls === 'Heated' ? '' : cls) + what.split(' ')[0]); }
+    for (let i = 0; i < n; i++) { await tab('side'); const b = page.locator('#side .tools button').nth(i), what = await b.innerText(); await b.click(); await tab('book'); const l = await page.locator('#book .names button').count(); check(l > 1, `${name}: ${cls}, ${what}: there is something to choose`, l); if (!/^(Thermal|Conduct|Magnet|Hydro|Labor)/.test(what)) check(await page.locator('#book .names button').evaluateAll(l => l.every(b => b.querySelectorAll('.pics img').length === 2)), `${name}: ${cls}, ${what}: every choice has its pictures`); if (what.startsWith('Afterglow')) { await press('#controls', 'Lamp off, and watch'); check(await page.locator('#book .names').innerText().then(t => /No glow at all/.test(t)), `${name}: no glow at all can be written down`); await tab('book'); await shot('afterglow'); } if (['Heated', 'Emerald', 'Sapphire'].includes(cls) && ['Spectroscope', 'Dichroscope', 'Refractometer', 'UV lamps', 'Laboratory analysis'].includes(what)) await shot((cls === 'Heated' ? '' : cls) + what.split(' ')[0]); }
     await tab('side'); await press('#side', 'Leave');
   }
+  // the refractometer answers to the turn of the stone
+  await page.locator('#lists [data-k=ruby_natural]').click(); await tab('side'); await press('#side', 'Refractometer'); const scale = page.locator('canvas.tall'), ink = () => scale.evaluate(c => c.toDataURL()), lit = await scale.evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let p = 0; p < d.length; p += 4) if (d[p] > 180 && d[p + 2] < 140) n++; return n / (d.length / 4); });
+  check(lit > 0.05 && lit < 0.9, `${name}: the refractometer has a light and a dark part`, lit); const before = await ink(); await page.locator('#bench input[type=range]').first().evaluate(e => { e.value = +e.max * 0.8; e.dispatchEvent(new Event('input', { bubbles: true })); }); await page.waitForTimeout(120); check(await ink() !== before, `${name}: turning the stone moves the shadow edge`); await wide('the refractometer'); await tab('side'); await press('#side', 'Leave');
+  // what is in the notebook stands out in the handbook
+  await press('#lists', /^2\. /); const must = await page.evaluate(() => __gi.T.lessons[1].must); for (const o of must) await note(o); await tab('side'); await press('#side', 'Handbook'); await page.locator('#pages button').first().click();
+  check(await page.locator('#page .entry.noted').count() === must.length && await page.locator('#page .mine button').count() === must.length, `${name}: what is noted is marked in the handbook`, must.length); await shot('handbook-top');
+  await page.locator('#page .mine button').last().click(); await page.waitForTimeout(80); check(await page.locator(`#page [data-at="e${must.at(-1)}"]`).evaluate(e => { const r = e.getBoundingClientRect(), p = document.getElementById('page').getBoundingClientRect(); return r.top >= p.top - 2 && r.top < p.bottom; }), `${name}: its button goes there`); await shot('handbook-noted');
+  await page.locator('#pages button').nth(1).click(); check(await page.locator('#page .entry.noted').count() === 0, `${name}: nothing is marked for another gem`); await page.keyboard.press('Escape'); await tab('side'); await press('#side', 'Leave');
+  // every picture the handbook names is there; no word of diamonds in the emerald and sapphire chapters
+  const pics = await page.evaluate(async () => { const P = (await import('./pics.js')).default, l = []; for (const d in P) for (const k in P[d]) P[d][k].forEach((_, i) => l.push(`pics/${d}/${k}-${i + 1}.webp`)); const r = await Promise.all(l.map(u => fetch(u, { method: 'HEAD' }).then(r => r.ok ? '' : u))), few = __gi.T.obs.flatMap(o => o.in.map((e, s) => e && [0, 2, 3, 4, 9, 10, 11, 12].includes(o.tool) && !P[__gi.T.species[s].key]?.[o.key] ? __gi.T.species[s].key + '/' + o.key : '')).filter(Boolean); return [l.length, r.filter(Boolean), few]; });
+  check(pics[0] > 200 && !pics[1].length, `${name}: ${pics[0]} reference pictures are there`, pics[1].slice(0, 5)); check(!pics[2].length, `${name}: every sign has a picture`, pics[2]);
+  check(await page.evaluate(() => __gi.T.obs.every(o => [2, 3].every(s => !o.in[s] || !/diamond/i.test(o.in[s].look + o.in[s].meaning + o.in[s].fits)))), `${name}: emerald and sapphire entries do not speak of diamonds`);
   // moving the stone
   await press('#lists', 'Early lab-grown'); const box = await page.locator('#eye').boundingBox(), mid = [box.x + box.width / 2, box.y + box.height / 2], view = () => page.evaluate(() => [...__gi.g.scene().slice(0, 60)].join());
   if (!touch) {

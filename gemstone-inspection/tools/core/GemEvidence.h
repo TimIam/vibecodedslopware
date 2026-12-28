@@ -123,11 +123,13 @@ enum class Obs
 	LabNatural, LabHydrothermal, LabFlux, LabMelt, LabFiller, LabDiffused, LabOther,
 	// colour on the parcel paper
 	ColourBlue, ColourGold,
+	// orange stones apart from yellow ones, and the pairs of colours that go with them
+	ColourOrange, DichroOrange, DichroNickel,
 	Count
 };
 const int ObsCount = (int)Obs::Count;
 // written on the parcel paper for everyone, so never a thing to find
-inline bool OnPaper(Obs o) { return (o >= Obs::ColourDF && o <= Obs::OverHalf) || o == Obs::ColourBlue || o == Obs::ColourGold; }
+inline bool OnPaper(Obs o) { return (o >= Obs::ColourDF && o <= Obs::OverHalf) || o == Obs::ColourBlue || o == Obs::ColourGold || o == Obs::ColourOrange; }
 // the readings under the two ultraviolet lamps
 inline bool IsLongWave(Obs o) { return (o >= Obs::LwInert && o <= Obs::LwCrackNet) || o == Obs::LwPatchy; }
 inline bool IsShortWave(Obs o) { return (o >= Obs::SwInert && o <= Obs::SwChalky) || o == Obs::SwCurved; }
@@ -193,21 +195,21 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::PolarDark, "polar_dark", "Stays dark", R, Tool::Polariscope, I, 0, 0, "Dark in every position.", "Singly refractive.", "R11 R12" },
 	{ Obs::PolarSnake, "polar_snake", "Wavy, snake-like bands", R, Tool::Polariscope, I, 0, 0, "Dark bands that writhe as the stone turns.", "Anomalous strain in a singly refractive material such as glass.", "R14 R15 (garnet) B41 (glass)" },
 	{ Obs::PolarGrains, "polar_grains", "Grain mosaic, never all dark", R, Tool::Polariscope, I, 0, 0, "Small patches that go dark one after another, never together.", "Many crystals, not one. Inferred from the published structure.", "R1 (inference)" },
-	{ Obs::LwInert, "lw_inert", "Long wave: inert", R, Tool::UVLamp, C, 0, 0, "No glow.", "Normal for many stones of every origin.", "S12 S16 E3 E24 E28 B6 B25" },
-	{ Obs::LwBlue, "lw_blue", "Long wave: blue", R, Tool::UVLamp, I, 0, 0, "Even blue glow, stronger than under short wave.", "About a third of natural D-N diamonds; not usual in lab-grown ones.", "S12 S14" },
-	{ Obs::LwYellowGreen, "lw_yellow_green", "Long wave: yellow to green", R, Tool::UVLamp, C, 0, 0, "Weak yellowish or greenish glow.", "Several kinds of stone.", "S5 S19 S33 E7" },
-	{ Obs::LwOrange, "lw_orange", "Long wave: orange", R, Tool::UVLamp, C, 0, 0, "Weak orange glow.", "Some as-grown CVD, some moissanite, some early HPHT. Many natural sapphires glow apricot, heated or not, and so does glass filler.", "S4 S14 S18 S32 B9 B14 B21" },
-	{ Obs::LwRedStrong, "lw_red_strong", "Long wave: strong red", R, Tool::UVLamp, C, 0, 0, "Bright red glow.", "In ruby: low iron, so marble-type natural stones and most synthetics. In emerald: many lab-grown stones and some Colombian ones. In a blue stone: synthetic spinel.", "R16 R17 E24 E25 E32 B44" },
-	{ Obs::LwRedWeak, "lw_red_weak", "Long wave: weak red", R, Tool::UVLamp, I, 0, 0, "A dull red. Iron damps the glow.", "Typical of iron-rich natural rubies. In emerald and sapphire it settles nothing.", "R16 E25 E31 B3 B25" },
+	{ Obs::LwInert, "lw_inert", "Long wave: no glow", R, Tool::UVLamp, C, 0, 0, "No glow.", "Normal for many stones of every origin.", "S12 S16 E3 E24 E28 B6 B25" },
+	{ Obs::LwBlue, "lw_blue", "Long wave: bright blue", R, Tool::UVLamp, I, 0, 0, "A bright, even blue that fills the stone, much stronger than under short wave.", "About a third of natural D-N diamonds; not usual in lab-grown ones.", "S12 S14" },
+	{ Obs::LwYellowGreen, "lw_yellow_green", "Long wave: dim yellow to green", R, Tool::UVLamp, C, 0, 0, "A dim yellowish or greenish glow. The facets are only just picked out.", "Several kinds of stone.", "S5 S19 S33 E7" },
+	{ Obs::LwOrange, "lw_orange", "Long wave: dim orange", R, Tool::UVLamp, C, 0, 0, "A dim orange, like an ember.", "Some as-grown CVD, some moissanite, some early HPHT. Many natural sapphires glow apricot, heated or not, and so does glass filler.", "S4 S14 S18 S32 B9 B14 B21" },
+	{ Obs::LwRedStrong, "lw_red_strong", "Long wave: bright red", R, Tool::UVLamp, C, 0, 0, "The whole stone lights up red, like a hot coal.", "In ruby: low iron, so marble-type natural stones and most synthetics. In emerald: many lab-grown stones and some Colombian ones. In a blue stone: synthetic spinel.", "R16 R17 E24 E25 E32 B44" },
+	{ Obs::LwRedWeak, "lw_red_weak", "Long wave: dim red", R, Tool::UVLamp, I, 0, 0, "A dull, dark red, hardly more than the dark around it. Iron damps the glow.", "Typical of iron-rich natural rubies. In emerald and sapphire it settles nothing.", "R16 E25 E31 B3 B25" },
 	{ Obs::LwCrackNet, "lw_crack_net", "Long wave: chalky lines in cracks", R, Tool::UVLamp, I, 0, 0, "A pale network over the body of the stone.", "A filler in the cracks.", "R18 E11 E12" },
-	{ Obs::SwInert, "sw_inert", "Short wave: inert", R, Tool::UVLamp, C, 0, 0, "No glow.", "Common in many stones, some lab-grown ones included.", "S1 S3 S10 E28 E31 B6 B10 B35" },
-	{ Obs::SwWeakerBlue, "sw_weaker", "Short wave: weaker than long wave", R, Tool::UVLamp, I, 0, 0, "The same blue, but fainter.", "The usual order in natural diamond.", "S7 S8" },
-	{ Obs::SwYellowGreen, "sw_stronger", "Short wave: yellow-green, stronger than long wave", R, Tool::UVLamp, I, 0, 0, "Yellow to green glow where long wave showed little.", "Strong sign of a lab-grown diamond, usually HPHT.", "S7 S8 S11 S12" },
+	{ Obs::SwInert, "sw_inert", "Short wave: no glow", R, Tool::UVLamp, C, 0, 0, "No glow.", "Common in many stones, some lab-grown ones included.", "S1 S3 S10 E28 E31 B6 B10 B35" },
+	{ Obs::SwWeakerBlue, "sw_weaker", "Short wave: dim blue, weaker than long wave", R, Tool::UVLamp, I, 0, 0, "The same blue, but only just there.", "The usual order in natural diamond.", "S7 S8" },
+	{ Obs::SwYellowGreen, "sw_stronger", "Short wave: bright yellow-green, stronger than long wave", R, Tool::UVLamp, I, 0, 0, "A bright yellow to green where long wave showed little or nothing.", "Strong sign of a lab-grown diamond, usually HPHT.", "S7 S8 S11 S12" },
 	{ Obs::SwCross, "sw_cross", "Short wave: glowing cross or square", R, Tool::UVLamp, D, 0, 0, "A geometric pattern with dark arms.", "Proves HPHT growth.", "S1 S3 S4 S7" },
-	{ Obs::SwRed, "sw_red", "Short wave: red", R, Tool::UVLamp, C, 0, 0, "Plain red, weaker or equal to long wave.", "Not useful for origin.", "R16 R38 E25 E32 B25" },
+	{ Obs::SwRed, "sw_red", "Short wave: dim red", R, Tool::UVLamp, C, 0, 0, "A dull red, weaker than under long wave or the same.", "Not useful for origin.", "R16 R38 E25 E32 B25" },
 	{ Obs::SwChalky, "sw_chalky", "Short wave: chalky, zoned glow", R, Tool::UVLamp, I, 0, 0, "Chalky blue-white patches that seem to float over the body colour.", "High-temperature heating, or a synthetic. A few unheated sapphires do it too.", "R17 R19 R25 B9 B10 B14 B15 B24 B44" },
-	{ Obs::GlowNone, "glow_none", "No afterglow", R, Tool::Afterglow, C, 0, 0, "Dark as soon as the lamp goes off.", "Normal for natural stones. Not proof: some HPHT stones have none.", "S15 S31" },
-	{ Obs::GlowBrief, "glow_brief", "Afterglow under three seconds", R, Tool::Afterglow, C, 0, 0, "A glimpse, then gone.", "Some CVD, and a few natural stones.", "S16b S38" },
+	{ Obs::GlowNone, "glow_none", "No glow at all", R, Tool::Afterglow, C, 0, 0, "The stone is black the moment the lamp goes off.", "Normal for natural stones. Not proof: some HPHT stones have none.", "S15 S31" },
+	{ Obs::GlowBrief, "glow_brief", "Short afterglow, under three seconds", R, Tool::Afterglow, C, 0, 0, "A glimpse, then gone.", "Some CVD, and a few natural stones.", "S16b S38" },
 	{ Obs::GlowLong, "glow_long", "Long afterglow", R, Tool::Afterglow, I, 0, 0, "Greenish blue to yellow, fading over many seconds.", "Strong sign of HPHT.", "S10 S11 S31" },
 	{ Obs::ThermalDiamond, "thermal_diamond", "Thermal probe: diamond", R, Tool::ThermalProbe, C, 0, 0, "The needle jumps to diamond.", "Moissanite reads the same, and so does every lab-grown diamond.", "S3 S18" },
 	{ Obs::ThermalNot, "thermal_not", "Thermal probe: not diamond", R, Tool::ThermalProbe, D, 0, 0, "The needle barely moves.", "Not a diamond.", "S18" },
@@ -228,7 +230,7 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::RiGlass, "ri_glass", "Refractometer: single, not a gem value", R, Tool::Refractometer, I, 0, 0, "One edge at an odd place.", "Glass.", "E16; not confirmed for red or blue glass" },
 	{ Obs::RiPatchy, "ri_patchy", "Refractometer: blurred band near 1.76", R, Tool::Refractometer, I, 0, 0, "A smeared edge that will not split in two.", "Many tiny crystals instead of one. Inferred.", "R1 (inference)" },
 	{ Obs::DichroTwo, "dichro_two", "Two colours: purplish and orangy red", R, Tool::Dichroscope, C, 0, 0, "The two windows differ.", "Doubly refractive ruby, natural or synthetic.", "R9 R10" },
-	{ Obs::DichroOne, "dichro_one", "One colour", R, Tool::Dichroscope, I, 0, 0, "The two windows match in every position.", "Glass, spinel, or colour that does not belong to the crystal.", "R11 R12 B21 B44" },
+	{ Obs::DichroOne, "dichro_one", "One colour, the same in both windows", R, Tool::Dichroscope, I, 0, 0, "The two windows match in every position.", "Glass, spinel, or colour that does not belong to the crystal.", "R11 R12 B21 B44" },
 	{ Obs::DichroPatchy, "dichro_patchy", "Mixed, no clear pair", R, Tool::Dichroscope, I, 0, 0, "The windows never settle on two colours.", "Grains pointing every way. Inferred.", "R1 (inference)" },
 	{ Obs::Line415, "line_415", "Spectroscope: line at 415 nm", R, Tool::Spectroscope, D, 0, 0, "A sharp line at the violet end.", "Natural type Ia diamond. One rare hybrid, CVD grown on a natural stone, is the exception.", "S7 S15 S16b S30" },
 	{ Obs::LineNone, "line_none", "Spectroscope: no line", R, Tool::Spectroscope, C, 0, 0, "Nothing distinct.", "Type II diamonds of any origin, and lookalikes. Flame-fusion blue sapphire has no line, but many heated natural ones have none either.", "S14 S16b B8 B24" },
@@ -271,7 +273,7 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::SgBerylLow, "sg_beryl_low", "Specific gravity 2.65", R, Tool::Balance, I, 0, 0, "About 2.65, a touch lighter than natural emerald.", "Sign of flux growth: no water in the crystal.", "E31 E32 E33 E44" },
 	{ Obs::DichroGreen, "dichro_green", "Two colours: bluish and yellowish green", R, Tool::Dichroscope, C, 0, 0, "The two windows differ.", "Emerald, natural or synthetic.", "E3 E6 E7 E24 E25 E28" },
 	{ Obs::DichroBlue, "dichro_blue", "Two colours: violetish and greenish blue", R, Tool::Dichroscope, C, 0, 0, "The two windows differ.", "Blue sapphire, natural or synthetic.", "B6 B24 B26" },
-	{ Obs::DichroWeak, "dichro_weak", "Two shades, hard to tell apart", R, Tool::Dichroscope, C, 0, 0, "The windows differ only a little.", "Settles nothing.", "general; not confirmed in B" },
+	{ Obs::DichroWeak, "dichro_weak", "Weak: yellow and pale yellow", R, Tool::Dichroscope, C, 0, 0, "The two windows are nearly alike: one a full yellow, the other a little paler.", "Yellow sapphire of any origin.", "B47 B48" },
 	{ Obs::LineEmerald, "line_emerald", "Spectroscope: chromium lines in the red", R, Tool::Spectroscope, C, 0, 0, "Fine lines at the red end, a close pair near 680 and 683 nm.", "Coloured by chromium: natural and lab-grown emerald alike.", "E1 E3 E24 E31 E32" },
 	{ Obs::LineDye, "line_dye", "Spectroscope: smudgy band in the red", R, Tool::Spectroscope, I, 0, 0, "A blurred dark band where emerald has sharp lines.", "The green is a dye or a glue, not chromium.", "E17 E22" },
 	{ Obs::LineIron, "line_iron", "Spectroscope: iron line at 450 nm", R, Tool::Spectroscope, C, 0, 0, "A dark line in the blue, broad in iron-rich stones.", "Usual in natural sapphire. Not proof: flux-grown stones can show it, and heated natural ones can lack it.", "B2 B6 B8 B24 B40 B46" },
@@ -287,7 +289,10 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::LabDiffused, "lab_diffused", "Analysis: colouring element driven in", R, Tool::Analysis, D, 0, 0, "Beryllium, or titanium that thins out from the surface inwards.", "Diffusion-treated. For most beryllium-treated stones this is the only proof there is.", "B17 B18 B19 B23 B34" },
 	{ Obs::LabOther, "lab_other", "Analysis: not the gem it is sold as", R, Tool::Analysis, D, 0, 0, "The spectrum of glass, spinel or glue.", "An imitation.", "E16 E18 E19 B43 B44" },
 	{ Obs::ColourBlue, "colour_blue", "Blue", R, M, C, 0, 0, "Blue.", "Every kind of sapphire, and its imitations.", "B1 B6 B24" },
-	{ Obs::ColourGold, "colour_gold", "Yellow to orange", R, M, C, 0, 0, "Yellow to orange.", "The colours beryllium is used for most.", "B17 B22" },
+	{ Obs::ColourGold, "colour_gold", "Yellow", R, M, C, 0, 0, "Yellow.", "Natural, heated, lab-grown, and one of the colours beryllium is used for.", "B17 B22" },
+	{ Obs::ColourOrange, "colour_orange", "Orange", R, M, C, 0, 0, "Orange.", "Rare in nature, and one of the colours beryllium is used for most.", "B17 B22" },
+	{ Obs::DichroOrange, "dichro_orange", "Two colours: orange and yellowish brown", R, Tool::Dichroscope, C, 0, 0, "The windows are clearly unlike: one bright orange, the other a duller yellow-brown.", "Orange sapphire of any origin.", "B24 B48" },
+	{ Obs::DichroNickel, "dichro_nickel", "Two colours: reddish violet and blue-green", R, Tool::Dichroscope, I, 0, 0, "One window violet with red in it, the other blue-green.", "Strong sign of a hydrothermal sapphire coloured by nickel. Natural blue sapphire shows violetish blue and greenish blue.", "B25 B26" },
 	};
 	return t[(int)o];
 }
@@ -398,25 +403,25 @@ inline const std::vector<Profile>& Profiles()
 	{ "sap_basalt", "Natural blue sapphire, basalt type", Class::SapNatural, 0.35f, {
 		{ O::ColourBlue, 1 }, { O::SilkLong, .15f }, { O::NaturalCrystal, .75f }, { O::HealedFracture, .70f }, { O::Pinpoints, .55f }, { O::Feather, .30f }, { O::AngularZoning, .80f }, { O::LwInert, 1 }, { O::SwInert, .99f }, { O::SwChalky, .01f }, { O::DichroBlue, 1 }, { O::LineIron, 1 }, { O::DeepAngular, .5f }, { O::DeepEven, .5f }, { O::LabNatural, 1 } } },
 	{ "sap_golden", "Natural yellow sapphire", Class::SapNatural, 0.20f, {
-		{ O::ColourGold, 1 }, { O::SilkLong, .35f }, { O::CarbonicCavity, .25f }, { O::NaturalCrystal, .55f }, { O::HealedFracture, .50f }, { O::Feather, .25f }, { O::AngularZoning, .30f }, { O::LwInert, .60f }, { O::LwOrange, .40f }, { O::SwInert, 1 }, { O::DichroWeak, 1 }, { O::LineIron, .80f }, { O::LineNone, .20f }, { O::DeepAngular, .4f }, { O::DeepEven, .6f }, { O::LabNatural, 1 } } },
+		{ O::ColourGold, .85f }, { O::ColourOrange, .15f }, { O::SilkLong, .35f }, { O::CarbonicCavity, .25f }, { O::NaturalCrystal, .55f }, { O::HealedFracture, .50f }, { O::Feather, .25f }, { O::AngularZoning, .30f }, { O::LwInert, .60f }, { O::LwOrange, .40f }, { O::SwInert, 1 }, { O::DichroWeak, .85f }, { O::DichroOrange, .15f }, { O::LineIron, .80f }, { O::LineNone, .20f }, { O::DeepAngular, .4f }, { O::DeepEven, .6f }, { O::LabNatural, 1 } } },
 	{ "sap_heated", "Natural blue sapphire, heated", Class::SapHeated, 0.7f, {
 		{ O::ColourBlue, 1 }, { O::InkSpots, .50f }, { O::SilkBroken, .50f }, { O::Snowball, .50f }, { O::DiscoidFracture, .60f }, { O::HealedFracture, .50f }, { O::NaturalCrystal, .12f }, { O::SilkLong, .04f }, { O::AngularZoning, .60f }, { O::LwInert, .80f }, { O::LwOrange, .20f }, { O::SwChalky, .50f }, { O::SwInert, .50f }, { O::DichroBlue, 1 }, { O::LineIron, .55f }, { O::LineNone, .45f }, { O::DeepAngular, .8f }, { O::DeepEven, .2f }, { O::LabNatural, 1 } } },
 	{ "sap_heated_golden", "Natural yellow sapphire, heated", Class::SapHeated, 0.3f, {
-		{ O::ColourGold, 1 }, { O::InkSpots, .04f }, { O::SilkBroken, .35f }, { O::Snowball, .50f }, { O::DiscoidFracture, .60f }, { O::HealedFracture, .50f }, { O::NaturalCrystal, .12f }, { O::AngularZoning, .30f }, { O::LwInert, .80f }, { O::LwOrange, .20f }, { O::SwInert, .85f }, { O::SwChalky, .15f }, { O::DichroWeak, 1 }, { O::LineNone, .80f }, { O::LineIron, .20f }, { O::DeepAngular, .5f }, { O::DeepEven, .5f }, { O::LabNatural, 1 } } },
+		{ O::ColourGold, .80f }, { O::ColourOrange, .20f }, { O::InkSpots, .04f }, { O::SilkBroken, .35f }, { O::Snowball, .50f }, { O::DiscoidFracture, .60f }, { O::HealedFracture, .50f }, { O::NaturalCrystal, .12f }, { O::AngularZoning, .30f }, { O::LwInert, .80f }, { O::LwOrange, .20f }, { O::SwInert, .85f }, { O::SwChalky, .15f }, { O::DichroWeak, .80f }, { O::DichroOrange, .20f }, { O::LineNone, .80f }, { O::LineIron, .20f }, { O::DeepAngular, .5f }, { O::DeepEven, .5f }, { O::LabNatural, 1 } } },
 	{ "sap_titanium", "Pale sapphire diffused with titanium", Class::SapDiffused, 0.5f, {
 		{ O::ColourBlue, 1 }, { O::ColourSkin, 1 }, { O::Snowball, .35f }, { O::DiscoidFracture, .40f }, { O::SilkBroken, .30f }, { O::HealedFracture, .40f }, { O::LwInert, .90f }, { O::LwOrange, .10f }, { O::SwInert, .60f }, { O::SwChalky, .40f }, { O::DichroBlue, 1 }, { O::LineIron, .30f }, { O::LineNone, .70f }, { O::DeepEven, 1 }, { O::LabDiffused, 1 } } },
 	{ "sap_beryllium", "Sapphire diffused with beryllium", Class::SapDiffused, 0.5f, {
-		{ O::ColourGold, .80f }, { O::ColourBlue, .20f }, { O::ColourSkin, .08f }, { O::Snowball, .60f }, { O::DiscoidFracture, .55f }, { O::InkSpots, .25f }, { O::HealedFracture, .35f }, { O::LwInert, .60f }, { O::LwOrange, .40f }, { O::SwInert, .90f }, { O::SwChalky, .10f }, { O::DichroWeak, .80f }, { O::DichroBlue, .20f }, { O::LineIron, .55f }, { O::LineNone, .45f }, { O::DeepEven, 1 }, { O::LabDiffused, 1 } } },
+		{ O::ColourGold, .42f }, { O::ColourOrange, .38f }, { O::ColourBlue, .20f }, { O::ColourSkin, .08f }, { O::Snowball, .60f }, { O::DiscoidFracture, .55f }, { O::InkSpots, .25f }, { O::HealedFracture, .35f }, { O::LwInert, .60f }, { O::LwOrange, .40f }, { O::SwInert, .90f }, { O::SwChalky, .10f }, { O::DichroWeak, .42f }, { O::DichroOrange, .38f }, { O::DichroBlue, .20f }, { O::LineIron, .55f }, { O::LineNone, .45f }, { O::DeepEven, 1 }, { O::LabDiffused, 1 } } },
 	{ "sap_cobalt", "Fractured sapphire filled with cobalt glass", Class::SapGlassFilled, 1, {
 		{ O::ColourBlue, 1 }, { O::BlueCracks, 1 }, { O::FlatBubble, .90f }, { O::NaturalCrystal, .35f }, { O::SilkLong, .20f }, { O::LwOrange, 1 }, { O::SwInert, .6f }, { O::SwRed, .4f }, { O::DichroOne, 1 }, { O::LineCobalt, 1 }, { O::DeepCracks, 1 }, { O::LabFiller, 1 } } },
 	{ "sap_verneuil", "Flame-fusion sapphire, blue", Class::SapFlameFusion, 0.8f, {
 		{ O::ColourBlue, 1 }, { O::CurvedStriae, .93f }, { O::RoundBubble, .50f }, { O::HealedFracture, .12f }, { O::LwInert, 1 }, { O::SwCurved, .60f }, { O::SwChalky, .25f }, { O::SwInert, .15f }, { O::DichroBlue, 1 }, { O::LineNone, 1 }, { O::DeepCurved, .97f }, { O::DeepEven, .03f }, { O::LabMelt, 1 } } },
 	{ "sap_verneuil_golden", "Flame-fusion sapphire, yellow", Class::SapFlameFusion, 0.2f, {
-		{ O::ColourGold, 1 }, { O::CurvedStriae, .25f }, { O::RoundBubble, .40f }, { O::LwOrange, .5f }, { O::LwInert, .5f }, { O::SwInert, 1 }, { O::DichroWeak, 1 }, { O::LineNone, 1 }, { O::DeepCurved, .95f }, { O::DeepEven, .05f }, { O::LabMelt, 1 } } },
+		{ O::ColourGold, .70f }, { O::ColourOrange, .30f }, { O::CurvedStriae, .25f }, { O::RoundBubble, .40f }, { O::LwOrange, .5f }, { O::LwInert, .5f }, { O::SwInert, 1 }, { O::DichroWeak, .70f }, { O::DichroOrange, .30f }, { O::LineNone, 1 }, { O::DeepCurved, .95f }, { O::DeepEven, .05f }, { O::LabMelt, 1 } } },
 	{ "sap_chatham", "Flux-grown sapphire, Chatham type", Class::SapFlux, 1, {
 		{ O::ColourBlue, 1 }, { O::FluxVeil, .92f }, { O::Platinum, .60f }, { O::FluxDrops, .35f }, { O::HealedFracture, .25f }, { O::Pinpoints, .30f }, { O::AngularZoning, .92f }, { O::LwPatchy, .80f }, { O::LwInert, .20f }, { O::SwChalky, .70f }, { O::SwInert, .30f }, { O::DichroBlue, 1 }, { O::LineIron, .60f }, { O::LineNone, .40f }, { O::DeepAngular, 1 }, { O::LabFlux, 1 } } },
 	{ "sap_tairus", "Hydrothermal sapphire, Tairus type", Class::SapHydrothermal, 1, {
-		{ O::ColourBlue, 1 }, { O::ChevronGrowth, .92f }, { O::SeedPlate, .04f }, { O::MetalCrumbs, .75f }, { O::HealedFracture, .45f }, { O::LwInert, .85f }, { O::LwRedWeak, .15f }, { O::SwInert, .90f }, { O::SwRed, .10f }, { O::DichroBlue, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 }, { O::LabHydrothermal, 1 } } },
+		{ O::ColourBlue, 1 }, { O::ChevronGrowth, .92f }, { O::SeedPlate, .04f }, { O::MetalCrumbs, .75f }, { O::HealedFracture, .45f }, { O::LwInert, .85f }, { O::LwRedWeak, .15f }, { O::SwInert, .90f }, { O::SwRed, .10f }, { O::DichroNickel, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 }, { O::LabHydrothermal, 1 } } },
 	{ "blue_spinel", "Flame-fusion spinel, cobalt blue", Class::BlueSpinel, 1, {
 		{ O::ColourBlue, 1 }, { O::RoundBubble, .35f }, { O::StrainTatami, 1 }, { O::LwRedStrong, .97f }, { O::LwRedWeak, .03f }, { O::SwChalky, .93f }, { O::SwRed, .07f }, { O::RiSynSpinel, 1 }, { O::SgSpinel, 1 }, { O::DichroOne, 1 }, { O::LineCobalt, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
 	{ "blue_glass", "Blue glass", Class::BlueGlass, 1, {
@@ -446,6 +451,38 @@ inline float Likelihood(Obs o, const Profile& v)
 	// oil in a small crack is easy to miss, so finding none is worth less in an emerald
 	if (o == Obs::NoFiller) return v.cls == Class::RubyGlassFilled || v.cls == Class::SapGlassFilled ? 0.01f : (v.cls == Class::EmFilled ? 0.03f : 1.0f);
 	return Info(o).weight == Weight::Diagnostic ? 0.0008f : 0.0015f;   // nothing is quite impossible: people misread things
+}
+
+// May this kind of stone show it at all? What the notebook offers and what the bench keeps out both follow from this.
+inline bool Can(const Profile& v, Obs o) { for (const auto& q : v.p) if (q.first == o) return true; return Likelihood(o, v) > 0.0099f; }
+inline bool Can(Species sp, Obs o)
+{
+	if (o == Obs::NoFiller && sp == Species::Diamond) return false;
+	for (const Profile& v : Profiles()) if (Info(v.cls).species == sp && Can(v, o)) return true;
+	return false;
+}
+// An instrument that would read the same for every stone of this kind teaches nothing. The microscope always has a place.
+inline bool Tells(Tool t, Species sp)
+{
+	static const std::vector<bool> table = []
+	{
+		std::vector<bool> r; for (int s = 0; s < SpeciesCount; s++) for (int k = 0; k < ToolCount; k++) { int n = 0; for (int i = 0; i < ObsCount; i++) if (Info((Obs)i).kind == Kind::Reading && (int)Info((Obs)i).tool == k && !OnPaper((Obs)i) && Can((Species)s, (Obs)i)) n++; r.push_back(n > 1 || k == (int)Tool::Microscope || k == (int)Tool::Immersion); } return r;
+	}();
+	return table[(int)sp * ToolCount + (int)t];
+}
+// The kinds of stone that show it, commonest first, each with how often.
+struct Shower { Class cls; float often; };
+inline std::vector<Shower> Showers(Species sp, Obs o)
+{
+	std::vector<Shower> r;
+	for (int c = 0; c < ClassCount; c++)
+	{
+		if (Info((Class)c).species != sp) continue;
+		float sum = 0, all = 0; for (const Profile& v : Profiles()) if (v.cls == (Class)c) { all += v.share; if (Can(v, o)) sum += v.share * Likelihood(o, v); }
+		if (all <= 0 || sum / all < 0.004f) continue;
+		size_t at = r.size(); while (at > 0 && r[at - 1].often < sum / all) at--; r.insert(r.begin() + at, Shower{ (Class)c, sum / all });
+	}
+	return r;
 }
 
 struct Opinion
@@ -486,7 +523,7 @@ inline Opinion Judge(Species sp, const std::vector<Obs>& seen)
 		if (o == Obs::SilkLong || o == Obs::SilkBroken || o == Obs::NaturalCrystal || o == Obs::Snowball || o == Obs::DiscoidFracture) natural = true;
 		if (o == Obs::ThreePhase || o == Obs::MicaFlakes || o == Obs::PyriteCube || o == Obs::AmphiboleNeedles || o == Obs::CarbonicCavity || o == Obs::InkSpots || o == Obs::LabNatural) natural = true;
 		if (o == Obs::ColourSkin || o == Obs::LabDiffused) driven = true;
-		if (o == Obs::ColourGold) gold = true;
+		if (o == Obs::ColourGold || o == Obs::ColourOrange) gold = true;
 		if (o == Obs::LabNatural) measured = true;
 	}
 	const float grown = r.p[(int)Class::DiaEarlyHPHT] + r.p[(int)Class::DiaHPHT];

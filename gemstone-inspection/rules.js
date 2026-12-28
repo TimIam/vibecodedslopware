@@ -8,7 +8,7 @@ export async function loadRules(source) {
   const g = {};
   for (const [k, f] of Object.entries(x)) if (typeof f === 'function') g[k] = f;
   for (const k of ['nameAt', 'nameWhole', 'read', 'hint', 'dial']) g[k] = (...a) => str(x[k](...a));
-  for (const k of ['statics', 'state', 'submit', 'pick', 'windows', 'facts']) g[k] = (...a) => JSON.parse(str(x[k](...a)));
+  for (const k of ['statics', 'state', 'submit', 'pick', 'windows', 'edges', 'facts']) g[k] = (...a) => JSON.parse(str(x[k](...a)));
   // the call may grow the memory, so it comes before the view of it
   g.scene = () => { const at = x.scene(); return new Float32Array(x.memory.buffer, at, x.sceneTexels() * 4); };
   return g;

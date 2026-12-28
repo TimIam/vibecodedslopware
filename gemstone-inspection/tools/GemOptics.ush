@@ -21,11 +21,11 @@
 #define H_PAT      10  // growth pattern type, frequency, strength, seed
 #define H_PATCOL   11  // absorption added where pattern = 1 ; w = sector ratio / second parameter
 #define H_PATDIR   12  // pattern origin (or direction) xyz ; w = curvature radius
-#define H_PATROT   13  // crystal azimuth, glow of a filler under long wave, unused, unused
+#define H_PATROT   13  // crystal azimuth, glow of a filler under long wave, roughness of faces never polished, unused
 #define H_FLUOR    14  // emission rgb ; w = 1 when only the surface is excited (deep-UV imaging)
 #define H_FLUOR2   15  // emission rgb where pattern = 1 ; w = fluorescence pattern type
 #define H_STRAIN   16  // type, strength, frequency, seed
-#define H_GIRDLE   17  // rx, ry, unused, unused ; rx = 0 when the girdle is made of planes
+#define H_GIRDLE   17  // rx, ry ; rx = 0 when the girdle is made of planes ; zw = the first and one past the last plane of an unpolished girdle
 #define H_COUNT    18  // planes, inclusions, max bounces, surface features on/off
 #define H_AMBIENT  19  // room light seen by reflections rgb ; w = background level
 #define H_PLANES   32
@@ -635,6 +635,14 @@ bool GemEnter(float3 o, float3 d, GEM_OUT(float) t, GEM_OUT(float3) n, GEM_OUT(i
 	return t0 < t1;
 }
 
+// How rough is this face? 200 is the elliptical girdle.
+float GemRough(int facet)
+{
+	float4 g = GemLoad(H_GIRDLE);
+	if (facet == 200 || (float(facet) >= g.z && float(facet) < g.w)) { return GemLoad(H_CAXIS).w; }
+	return GemLoad(H_PATROT).z;
+}
+
 // ------------------------------------------------------------------ one path, one colour channel
 // o,d in stone space, outside the stone. dl shifts the wavelength inside the channel (-1..1).
 float GemPath(float3 o, float3 d, int ch, float dl, GEM_INOUT(uint) rng, GEM_OUT(float) hitStone)
@@ -675,10 +683,16 @@ float GemPath(float3 o, float3 d, int ch, float dl, GEM_INOUT(uint) rng, GEM_OUT
 	float rad = 0.0f;
 	float thr = 1.0f;
 
-	if (facet == 200)
+	float skin = GemRough(facet);
+	if (skin > 0.0f)
 	{
-		float rough = GemLoad(H_CAXIS).w;
-		n = normalize(n + GemRandSphere(rng) * rough);
+		if (GemLoad(H_PATROT).z > 0.0f)
+		{
+			// sintered and never polished: lumps, and the ridges the laser left as it went to and fro
+			float lump = GemNoise(p * 2.2f, 11.0f) - 0.5f; float bead = GemNoise(p * 5.5f, 23.0f) - 0.5f;
+			n = normalize(n + float3(0.9f * lump + 0.35f * bead, 0.22f * sin(p.y * 17.0f + 5.0f * lump) + 0.6f * bead, 0.0f));
+		}
+		n = normalize(n + GemRandSphere(rng) * skin);
 		if (dot(n, d) >= -0.02f) { n = normalize(n - d * (dot(n, d) + 0.05f)); }
 	}
 
@@ -848,9 +862,10 @@ float GemPath(float3 o, float3 d, int ch, float dl, GEM_INOUT(uint) rng, GEM_OUT
 		if (hit < 0)
 		{
 			// a facet from the inside
-			if (fi == 200)
+			float dull = GemRough(fi);
+			if (dull > 0.0f)
 			{
-				ne = normalize(ne + GemRandSphere(rng) * GemLoad(H_CAXIS).w);
+				ne = normalize(ne + GemRandSphere(rng) * dull);
 				if (dot(ne, s) < 0.05f) { ne = normalize(ne + s * (0.1f - dot(ne, s))); }
 			}
 			float ni = eray ? GemNe(k, no, dn) : no;

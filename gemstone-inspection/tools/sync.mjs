@@ -10,11 +10,11 @@ if (from) {
     fs.writeFileSync(path.join(here, 'tools/core', f), t);
   }
   fs.mkdirSync(path.join(here, 'tools/tests'), { recursive: true });
-  for (const f of ['stones.cpp', 'test_core.cpp', 'test_play.cpp', 'test_instruments.cpp', 'visibility.cpp', 'render.h'])
+  for (const f of ['stones.cpp', 'cuts.cpp', 'test_core.cpp', 'test_play.cpp', 'test_instruments.cpp', 'visibility.cpp', 'render.h'])
     fs.writeFileSync(path.join(here, 'tools/tests', f), fs.readFileSync(path.join(from, 'Tests', f), 'utf8').replaceAll('../Source/GemCore/Public/', '../core/'));
   // the numbered source lists behind the handbook: code -> [text, link]
   const all = {};
-  for (const [f, own, row] of [['diamonds', 'S', /^\| (S\d+b?) \| [^|]*\| (.*?) \|?\s*$/], ['rubies', 'R', /^- \*\*(S\d+)\*\* (.*)$/], ['emeralds', 'E', /^- \*\*(E\d+)\*\* (.*)$/], ['sapphires', 'B', /^- \*\*(B\d+)\*\* (.*)$/]])
+  for (const [f, own, row] of [['diamonds', 'S', /^\| (S\d+b?) \| [^|]*\| (.*?) \|?\s*$/], ['rubies', 'R', /^- \*\*(S\d+)\*\* (.*)$/], ['emeralds', 'E', /^- \*\*(E\d+)\*\* (.*)$/], ['sapphires', 'B', /^- \*\*(B\d+)\*\* (.*)$/], ['cuts', 'C', /^- \*\*(C\d+)\*\* (.*)$/]])
     for (const l of fs.readFileSync(path.join(from, 'Docs/research', f + '.md'), 'utf8').split(/\r?\n/)) {
       const m = row.exec(l); if (!m) continue;
       const link = (/https?:\/\/[^\s;,)\]]+/.exec(m[2]) || [''])[0], text = m[2].replace(/https?:\/\/\S+/g, '').replace(/\*/g, '').replace(/\[[^\]]*\]/g, '').replace(/[\s;,.]+$/, '').replace(/\s+/g, ' ');

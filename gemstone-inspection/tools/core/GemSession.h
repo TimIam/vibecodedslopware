@@ -2,6 +2,7 @@
 // marking and progress. The Unreal side only shows this and passes input to it, so a test can play it too.
 #pragma once
 #include "GemCase.h"
+#include "GemTexts.h"
 #include <functional>
 
 namespace Gem
@@ -40,7 +41,7 @@ inline const std::vector<Lesson>& Lessons()
 	  "Long unbroken needles dissolve in the furnace, so silk like this speaks for a natural stone that was never strongly heated. The crystal makes it a second, independent sign. Neither rules out glass in a crack: that is why you looked for it." },
 	{ "Laser-sintered ruby", "@ruby_laser", { Obs::PoreLayer, Obs::GrainMosaic }, Stage::TradeDesk, false,
 	  "Laboratory ceramic: ruby powder fused by a laser, one thin layer on another.",
-	  "Tilt the stone until you look along the layers, then focus through them. The body never comes clear, because it is thousands of small grains and not one crystal, and flat sheets of pores lie a few tenths of a millimetre apart.",
+	  "Nobody cuts this material: it is a rough little slab, just as it left the machine. Lower it into the immersion cell, where its dull skin stops hiding what is inside, tilt it until you look along the layers and focus through them. The body never comes clear, because it is thousands of small grains and not one crystal, and flat sheets of pores lie a few tenths of a millimetre apart.",
 	  "This material is known from research papers, not from the jewellery trade. We found no report of it being sold as a gem. The name is sometimes used loosely for other things: flame-fusion ruby, lead-glass filled ruby, or old reconstructed ruby. Each looks quite different under the microscope." },
 	{ "When to stop", "hpht_clean", {}, Stage::Counter, true,
 	  "A colourless stone with nothing inside. The sender wants a yes or no.",
@@ -71,7 +72,7 @@ inline const std::vector<Lesson>& Lessons()
 	  "In air it looks like any good blue stone. Lower it into the immersion cell under diffused light. The body goes pale, and the girdle and facet edges stand out as if drawn in blue ink.",
 	  "The colour is a few tenths of a millimetre deep and follows the cut, not the crystal. The refractometer, the balance and the lamps all read as they do for a natural stone." },
 	{ "Beryllium", "sap_beryllium", {}, Stage::TradeDesk, true,
-	  "A bright yellow sapphire. The sender says: only heated, like all of them.",
+	  "A bright yellow or orange sapphire. The sender says: only heated, like all of them.",
 	  "Use the whole bench. You may find signs of great heat. Ask yourself whether anything here can show what else was in the furnace. If not, say so and choose 'Send to a laboratory'.",
 	  "Beryllium goes right through the stone and leaves no edge in more than nine yellow stones out of ten. Only a laboratory can measure it. Extreme heat is a reason to send the stone on, not an answer." } };
 	return t;
@@ -100,7 +101,7 @@ public:
 	Tool tool = Tool::Microscope;
 	View scope;                          // the microscope as the player left it
 	float mag = 20, brightness = 1, wheel = 0.5f;     // wheel: which way fine focus last moved, for the readout
-	Lamp lamp = Lamp::LongWave; float lampSeconds = 0, polar = 0, dichro = 0.4f;
+	Lamp lamp = Lamp::LongWave; float lampSeconds = 0, polar = 0, dichro = 0.4f, gemTurn = 1.2f, stop = 1;   // gemTurn: the stone on the refractometer
 	std::vector<Note> notes; int hints = 0; bool done = false; Result result; bool opened = false;
 	std::vector<Obs> tried;              // hints already given
 	int version = 0;                     // goes up whenever the picture changes
@@ -111,10 +112,12 @@ public:
 	// ------------------------------------------------------------ starting
 	void Reset()
 	{
-		tool = Tool::Microscope; notes.clear(); tried.clear(); hints = 0; done = false; result = Result(); lamp = Lamp::LongWave; lampSeconds = 0; polar = 0; dichro = 0.4f; brightness = 1;
+		tool = Tool::Microscope; notes.clear(); tried.clear(); hints = 0; done = false; result = Result(); lamp = Lamp::LongWave; lampSeconds = 0; polar = 0; dichro = 0.25f; gemTurn = 1.2f; stop = 1; brightness = 1;
 		HomeView(); opened = true;
 	}
-	void HomeView() { scope = View(); SetRotation(scope, 0.2f, 0, 0); mag = 40; while (mag > 10 && FieldAt(mag) < c.stone.cut.rx * 1.22f) mag -= 0.5f; scope.focus = c.stone.cut.top; scope.azimuth = 0.9f; scope.elevation = 0.8f; version++; }
+	void HomeView() { scope = View(); SetRotation(scope, 0.2f, 0, 0); mag = 40; while (mag > 10 && FieldAt(mag) < std::max(c.stone.cut.rx * 1.22f, c.stone.cut.reach * 1.08f)) mag -= 0.5f; scope.focus = c.stone.cut.top; scope.azimuth = 0.9f; scope.elevation = 0.8f; version++; }
+	// For the first screen: the whole stone with room round it, and the lens stopped down so that all of it is sharp.
+	void ShowOff() { HomeView(); scope.light = Light::Diffuse; mag *= 0.7f; stop = 0.12f; scope.focus = c.stone.cut.top * 0.4f; Turn(0.12f, 0.16f, 0.2f); }
 	void StartCase(Stage st, uint64_t seed) { mode = Mode::Case; lesson = -1; c = MakeCase(st, seed); Reset(); }
 	void StartNextCase(Stage st) { StartCase(st, progress.nextSeed++); }
 	static int ProfileNamed(const std::string& key) { const auto& p = Profiles(); for (int i = 0; i < (int)p.size(); i++) if (key == p[i].key) return i; return -1; }
@@ -134,6 +137,8 @@ public:
 			if (key[0] == '@') { for (int i = 0; i < ClassCount; i++) if (key.substr(1) == Info((Class)i).key) p = ProfileOf((Class)i, r); } else p = ProfileNamed(key);
 			c = Case(); c.stage = l.tools; c.seed = k; c.stone = Generate(p, r.Next()); c.tools = ToolsFor(l.tools, Info(c.stone.truth).species);
 			bool ok = Fair(c.stone, c.tools); for (Obs o : l.must) ok = ok && c.stone.Has(o);
+			// and what the lesson asks for has to be enough by itself
+			if (ok && !l.refer) { std::vector<Obs> told = l.must; for (Obs o : c.stone.facts) if (OnPaper(o)) told.push_back(o); ok = Judge(Info(c.stone.truth).species, told).settled; }
 			if (ok && BestAnswer(c.stone, c.tools).settled != l.refer) break;
 		}
 		c.claim = c.stone.truth; c.sender = "Reference collection"; Reset();
@@ -181,7 +186,7 @@ public:
 	// ------------------------------------------------------------ what the eyepiece shows
 	View CurrentView() const
 	{
-		View v = scope; v.field = FieldAt(mag); v.aperture = ApertureAt(mag); v.intensity = 1; v.lamp = Lamp::None; v.crossed = false;
+		View v = scope; v.field = FieldAt(mag); v.aperture = ApertureAt(mag) * stop; v.intensity = 1; v.lamp = Lamp::None; v.crossed = false;
 		if (tool == Tool::Polariscope) { v.light = Light::Brightfield; v.iris = 0.5f; v.crossed = true; v.polar = polar; v.immersion = false; }
 		if (tool == Tool::UVLamp || tool == Tool::Afterglow) { v.lamp = lamp; v.lampSeconds = lampSeconds; v.immersion = false; }
 		if (tool == Tool::DeepUV) { v.lamp = Lamp::DeepUV; v.immersion = false; }
@@ -192,8 +197,9 @@ public:
 		static const float usual[SpeciesCount] = { 1.15f, 1.5f, 1.5f, 2.2f }; float e = usual[(int)species()];
 		if (scope.immersion && tool == Tool::Microscope) e = 0.85f;
 		if (tool == Tool::Polariscope) e = 4.0f;
-		if (tool == Tool::UVLamp || tool == Tool::Afterglow) e = 1.8f;
-		if (tool == Tool::DeepUV) e = 1.2f;
+		// a glow is judged by its strength, so the picture's brightness has no say here
+		if (tool == Tool::UVLamp || tool == Tool::Afterglow) return 1.8f;
+		if (tool == Tool::DeepUV) return 1.2f;
 		return e * brightness;
 	}
 	std::vector<Vec4> SceneData() const { const View v = CurrentView(); return Pack(c.stone.cut, OpticsFor(c.stone, v), c.stone.inclusions, v); }
@@ -209,15 +215,9 @@ public:
 			const Obs o = (Obs)i; const ObsInfo& f = Info(o); if (f.kind != kind || f.tool != t) continue;
 			if (OnPaper(o)) continue;
 			if (t == Tool::UVLamp) { if (IsLongWave(o) != (l == Lamp::LongWave)) continue; }
-			bool any = false; for (const Profile& v : Profiles()) if (Info(v.cls).species == species() && !(o == Obs::NoFiller && species() == Species::Diamond) && Can(v, o)) any = true;
-			if (any) r.push_back(o);
+			if (Can(species(), o)) r.push_back(o);
 		}
 		return r;
-	}
-	static bool Can(const Profile& v, Obs o)
-	{
-		for (auto& q : v.p) if (q.first == o) return true;
-		return Likelihood(o, v) > 0.0099f;
 	}
 	bool Noted(Obs o) const { for (const Note& n : notes) if (n.obs == o) return true; return false; }
 
@@ -342,10 +342,12 @@ public:
 			return std::string(b) + (s.Has(Obs::SgPorous) ? "\nThe reading creeps up as the stone soaks." : "");
 		}
 		case Tool::Refractometer:
-			if (s.Has(Obs::RiOver)) return "No shadow edge on the scale: above 1.81";
-			if (s.Has(Obs::RiPatchy)) return "A smeared edge near 1.76 that will not split";
-			if (s.optics.biref != 0) { snprintf(b, sizeof(b), "%.3f and %.3f", s.ri + s.optics.biref, s.ri); return b; }
-			snprintf(b, sizeof(b), "%.3f, single", s.ri); return b;
+		{
+			const Edges e = Refraction(); if (!e.any) return "No edge from the stone. The one at 1.81 belongs to the contact liquid.";
+			if (e.smear > 0) { snprintf(b, sizeof(b), "A smeared shadow near %.2f", e.fixed); return b; }
+			if (e.two && std::fabs(e.fixed - e.moving) >= 0.0008f) snprintf(b, sizeof(b), "Two edges: %.3f and %.3f", std::max(e.fixed, e.moving), std::min(e.fixed, e.moving)); else snprintf(b, sizeof(b), "One edge: %.3f", e.fixed);
+			return b;
+		}
 		case Tool::Analysis:
 		{
 			// what the report says about this kind of stone; the handbook's words cover both kinds
@@ -358,14 +360,31 @@ public:
 		default: return "";
 		}
 	}
-	bool TwoColours() const { return c.stone.Has(Obs::DichroTwo) || c.stone.Has(Obs::DichroGreen) || c.stone.Has(Obs::DichroBlue) || c.stone.Has(Obs::DichroWeak); }
-	// Two windows of the dichroscope at its present turn.
+	// Two windows of the dichroscope at its present turn: each colour alone at 0 and 90 degrees, both mixed half-way.
 	void DichroWindows(Vec3& a, Vec3& b) const
 	{
-		const Optics& o = c.stone.optics; const float path = 1.6f * c.stone.cut.rx, k = TwoColours() ? std::cos(dichro) * std::cos(dichro) : 0.5f, m = TwoColours() ? 1 - k : 0.5f;
-		auto t = [&](const Vec3& q) { return Vec3(std::exp(-q.x * path), std::exp(-q.y * path * 1.6f), std::exp(-q.z * path * 1.6f)) * 0.85f; };
-		const Vec3 x = t(o.absO), y = t(o.absE); a = x * k + y * m; b = x * m + y * k;
-		if (c.stone.Has(Obs::DichroPatchy)) { a = a * 0.9f + Vec3(0.06f, 0.05f, 0.05f); b = b * 0.95f + Vec3(0.03f, 0.04f, 0.03f); }
+		const Optics& o = c.stone.optics; const float k = std::cos(dichro) * std::cos(dichro);
+		a = o.dichroO * k + o.dichroE * (1 - k); b = o.dichroO * (1 - k) + o.dichroE * k;
+	}
+	// The refractometer's shadow edges with the stone at its present turn. One ray stays put, the other moves between the two indices.
+	// limit: where the contact liquid ends the scale. smear: how far an edge is blurred.
+	struct Edges { float fixed = 0, moving = 0, smear = 0, limit = 1.81f; bool any = false, two = false; };
+	float ScaleMiddle() const { const Edges e = Refraction(); return !e.any ? e.limit - 0.004f : 0.5f * (e.fixed + e.moving); }
+	// How bright the refractometer's scale is at this value, 0 to 1. Below the stone's own index light escapes into the stone: that side is the shadow.
+	// Between two edges only half of the light escapes. The smear is the sintered ruby's.
+	float ScaleLight(float at) const
+	{
+		const Edges e = Refraction(); const float soft = 0.0007f + e.smear;
+		auto edge = [&](float n) { const float x = std::max(0.0f, std::min(1.0f, (at - n) / (2 * soft) + 0.5f)); return x * x * (3 - 2 * x); };
+		const float l = !e.any ? edge(e.limit) : e.two ? 0.5f * (edge(e.fixed) + edge(e.moving)) : edge(e.fixed);
+		return 0.05f + 0.95f * l;
+	}
+	Edges Refraction() const
+	{
+		Edges e; const Stone& s = c.stone; if (s.Has(Obs::RiOver)) return e;
+		e.any = true; e.fixed = e.moving = s.ri; if (s.Has(Obs::RiPatchy)) { e.smear = 0.009f; e.fixed = e.moving = 1.762f; return e; }
+		if (s.optics.biref != 0) { const float no = s.ri, ne = s.ri + s.optics.biref, k = std::cos(gemTurn), m = std::sin(gemTurn); e.moving = 1 / std::sqrt(k * k / (no * no) + m * m / (ne * ne)); e.two = true; }
+		return e;
 	}
 	// Spectrum from red (0) to violet (1): how much light is left at this place, for drawing the dark lines.
 	float Spectrum(float x) const
@@ -381,6 +400,7 @@ public:
 		if (s.Has(Obs::LineCobalt)) { line(545, 9, 0.75f); line(588, 11, 0.85f); line(630, 9, 0.8f); }
 		if (s.Has(Obs::ColourBlue) && !s.Has(Obs::LineCobalt)) line(580, 45, 0.45f);
 		if (s.Has(Obs::ColourGold)) line(405, 40, 0.75f);
+		if (s.Has(Obs::ColourOrange)) line(420, 65, 0.85f);
 		if (s.Has(Obs::LineSpinel)) { line(545, 40, 0.9f); line(400, 22, 0.85f); }
 		return left;
 	}

@@ -719,5 +719,25 @@ export default {
  "B46": [
   "Anderson, B.W. (1972) Sapphire substitutes. Journal of Gemmology 13(1), 4",
   "https://www.lotusgemology.com/gemstone-inclusions-bibliography?page=62"
+ ],
+ "B47": [
+  "Hughes, R.W. (2014) Pleochroism in Faceted Gems: An Introduction. Gems & Gemology 50(3)",
+  "https://www.gia.edu/articles/fall-2014-introduction-pleochroism-faceted-gems"
+ ],
+ "B48": [
+  "Wikipedia (read December 2026) Pleochroism",
+  "https://en.wikipedia.org/wiki/Pleochroism"
+ ],
+ "C1": [
+  "Lang Antiques (n.d.) A History of Diamond Cutting. Antique Jewelry University",
+  "https://www.langantiques.com/university/a-history-of-diamond-cutting/"
+ ],
+ "C2": [
+  "Wikipedia (read December 2026) Diamond cut",
+  "https://en.wikipedia.org/wiki/Diamond_cut"
+ ],
+ "C3": [
+  "Natural Diamond Council (n.d.) The History of Diamond Cutting",
+  "https://naturaldiamonds.com/rare/history-diamond-cutting"
  ]
 };

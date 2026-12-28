@@ -26,13 +26,14 @@ struct Stone
 };
 
 // For the parcel paper.
-inline const char* CutName(const Stone& s) { static const char* n[] = { "round brilliant", "oval", "cushion", "emerald cut" }; return n[(int)s.spec.cut]; }
+inline const char* CutName(const Stone& s) { return Info(s.spec.cut).name; }
 inline const char* ColourName(const Stone& s)
 {
 	if (s.Has(Obs::ColourDF)) return "D to F";
 	if (s.Has(Obs::ColourGM)) return "G to M";
 	if (s.Has(Obs::ColourYellow)) return "yellow";
-	if (s.Has(Obs::ColourGold)) return "yellow to orange";
+	if (s.Has(Obs::ColourGold)) return "yellow";
+	if (s.Has(Obs::ColourOrange)) return "orange";
 	static const char* n[SpeciesCount] = { "", "red", "green", "blue" }; return n[(int)Info(s.truth).species];
 }
 
@@ -414,7 +415,7 @@ inline void FindSights(Stone& s)
 		const Pose& q = all[pose];
 		bool need = false; for (const Feature& f : s.features) if (f.sight.pixels < 6) need = true;
 		if (!need) break;
-		View v; SetRotation(v, q.yaw, q.pitch, q.roll); v.field = s.cut.rx * 1.05f; v.aperture = 0; v.focus = 0; v.surface = false;
+		View v; SetRotation(v, q.yaw, q.pitch, q.roll); v.field = s.cut.reach * 1.05f; v.aperture = 0; v.focus = 0; v.surface = false;
 		std::vector<Vec4> d = Pack(s.cut, s.optics, s.inclusions, v);
 		struct Hit { int f, i; float x, y; }; std::vector<Hit> hits;
 		std::vector<int> n(s.features.size(), 0); std::vector<float> cx(s.features.size()), cy(s.features.size());
@@ -470,7 +471,27 @@ inline void FindSights(Stone& s)
 // The stone on its edge, looking along the girdle.
 inline Sight SideOn(const Stone& s)
 {
-	Sight g; g.found = true; g.yaw = 0.1f; g.pitch = 1.35f; g.light = Light::Diffuse; g.mag = std::max(12.0f, std::min(34.0f, 115.0f / (s.cut.rx * 1.15f))); g.immersion = true; g.pixels = 100; return g;
+	Sight g; g.found = true; g.yaw = 0.1f; g.pitch = 1.35f; g.light = Light::Diffuse; g.mag = std::max(12.0f, std::min(34.0f, 115.0f / (s.cut.reach * 1.08f))); g.immersion = true; g.pixels = 100; return g;
+}
+
+// Which shapes a variety is met in. The cut never says what a stone is, so no list is the property of one origin alone,
+// but the shares follow the trade: old cuts on stones from the ground, step cuts on emerald, plain rounds on early lab-grown stones.
+inline Cut DrawCut(const Profile& v, Rng& r)
+{
+	struct Share { Cut cut; float share; }; typedef std::vector<Share> List;
+	static const List oldDiamond = { { Cut::RoundBrilliant, 40 }, { Cut::OldEuropean, 13 }, { Cut::OldMine, 13 }, { Cut::OldSingle, 5 }, { Cut::RoseCut, 6 }, { Cut::TableCut, 5 }, { Cut::PointCut, 3 }, { Cut::OvalBrilliant, 3 }, { Cut::Pear, 3 }, { Cut::Marquise, 3 }, { Cut::Princess, 3 }, { Cut::Asscher, 3 } };
+	static const List earlyLab = { { Cut::RoundBrilliant, 62 }, { Cut::EmeraldStep, 22 }, { Cut::OldSingle, 8 }, { Cut::Baguette, 8 } };
+	static const List newLab = { { Cut::RoundBrilliant, 52 }, { Cut::OvalBrilliant, 11 }, { Cut::Princess, 9 }, { Cut::Pear, 7 }, { Cut::EmeraldStep, 7 }, { Cut::Marquise, 4 }, { Cut::Asscher, 3 }, { Cut::OldEuropean, 3 }, { Cut::OldMine, 3 }, { Cut::RoseCut, 1 } };
+	static const List lookalike = { { Cut::RoundBrilliant, 62 }, { Cut::OvalBrilliant, 12 }, { Cut::Princess, 12 }, { Cut::OldEuropean, 7 }, { Cut::OldMine, 7 } };
+	static const List oldColour = { { Cut::OvalMixed, 38 }, { Cut::CushionMixed, 22 }, { Cut::TableCut, 7 }, { Cut::RoseCut, 5 }, { Cut::OldMine, 7 }, { Cut::OldSingle, 4 }, { Cut::EmeraldStep, 6 }, { Cut::Pear, 5 }, { Cut::RoundBrilliant, 3 }, { Cut::Asscher, 3 } };
+	static const List newColour = { { Cut::OvalMixed, 46 }, { Cut::CushionMixed, 24 }, { Cut::EmeraldStep, 8 }, { Cut::Pear, 7 }, { Cut::RoundBrilliant, 6 }, { Cut::Marquise, 3 }, { Cut::Baguette, 3 }, { Cut::OldMine, 3 } };
+	static const List green = { { Cut::EmeraldStep, 62 }, { Cut::OvalMixed, 12 }, { Cut::CushionMixed, 8 }, { Cut::Pear, 5 }, { Cut::Asscher, 5 }, { Cut::Baguette, 4 }, { Cut::TableCut, 4 } };
+	const List* l = &newColour; const Species sp = Info(v.cls).species;
+	if (v.cls == Class::RubyLaser) return Cut::Rough;
+	if (sp == Species::Diamond) l = v.cls == Class::DiaNatural ? &oldDiamond : (v.cls == Class::DiaEarlyHPHT ? &earlyLab : (v.cls == Class::Moissanite || v.cls == Class::CubicZirconia ? &lookalike : &newLab));
+	else if (sp == Species::Emerald) l = &green;
+	else if (v.cls == Class::RubyNatural || v.cls == Class::SapNatural || v.cls == Class::Spinel || v.cls == Class::RedGlass || v.cls == Class::BlueGlass) l = &oldColour;
+	float sum = 0; for (const Share& q : *l) sum += q.share; float x = r.F() * sum; for (const Share& q : *l) { x -= q.share; if (x <= 0) return q.cut; } return l->front().cut;
 }
 
 inline Stone Generate(int profile, uint64_t seed)
@@ -481,6 +502,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	Rng r(seed * 131 + profile * 7919 + 17);
 	Optics& o = s.optics;
 	const Species sp = Info(v.cls).species; const bool dia = sp == Species::Diamond, green = sp == Species::Emerald, blue = sp == Species::Sapphire;
+	auto warm = [&]() { return s.Has(Obs::ColourGold) || s.Has(Obs::ColourOrange); };
 	auto fact = [&](Obs k) { if (k != Obs::Count) s.facts.push_back(k); return k; };
 	auto draw = [&](std::initializer_list<Obs> set) { return fact(Draw(v, set, r)); };
 	auto drawOr = [&](std::initializer_list<Obs> set, Obs usual) { const Obs k = Draw(v, set, r); return fact(k == Obs::Count ? usual : k); };   // the usual reading unless this variety has its own
@@ -491,15 +513,16 @@ inline Stone Generate(int profile, uint64_t seed)
 		Obs size = draw({ Obs::UnderHalf, Obs::OverHalf });
 		s.carat = size == Obs::UnderHalf ? r.Range(0.20f, 0.45f) : (v.cls == Class::DiaNatural && r.Chance(0.3f) ? r.Range(1.5f, 3.2f) : r.Range(0.55f, 2.1f));
 		if (std::string(v.key) == "nat_deep") s.carat = r.Range(2.2f, 5.0f);
-		s.spec.radius = 3.25f * std::pow(s.carat, 1.0f / 3) * (v.cls == Class::Moissanite ? 1.03f : (v.cls == Class::CubicZirconia ? 0.84f : 1));
-		s.spec.table = r.Range(0.54f, 0.62f); s.spec.crown = r.Range(33, 35.5f); s.spec.pavilion = r.Range(40.4f, 41.2f);
 	}
-	else
+	else s.carat = r.Range(0.9f, 3.6f);
 	{
-		s.carat = r.Range(0.9f, 3.6f); s.spec.cut = r.Chance(0.7f) ? Cut::OvalMixed : Cut::CushionMixed; s.spec.aspect = r.Range(0.76f, 0.9f);
-		s.spec.radius = 3.45f * std::pow(s.carat, 1.0f / 3) * 0.92f; s.spec.table = r.Range(0.55f, 0.62f); s.spec.crown = r.Range(33, 38); s.spec.pavilion = r.Range(41, 45);
-		// most emeralds are cut in steps, which spares a brittle crystal
-		if (green && r.Chance(0.8f)) { s.spec.cut = Cut::EmeraldStep; s.spec.aspect = r.Range(0.66f, 0.82f); s.spec.radius *= 1.08f; }
+		// a carat is spread wider by a flat cut than by a deep one
+		s.spec = UsualSpec(DrawCut(v, r)); const Cut k = s.spec.cut; const bool plain = s.spec.table > 0;
+		s.spec.aspect = std::min(1.0f, s.spec.aspect * (k == Cut::RoundBrilliant || k == Cut::OldEuropean || k == Cut::Princess || k == Cut::Asscher ? 1.0f : r.Range(0.94f, 1.06f)));
+		if (plain) { s.spec.table *= r.Range(0.95f, 1.06f); s.spec.crown += r.Range(-1.3f, 1.3f); s.spec.pavilion += r.Range(-0.6f, 0.6f); }
+		s.spec.seed = r.Next();
+		float wide = 1; if (k == Cut::RoseCut) wide = 1.22f; if (k == Cut::PointCut) wide = 0.80f; if (k == Cut::OvalMixed || k == Cut::CushionMixed) wide = 0.98f; if (k == Cut::Marquise || k == Cut::Baguette) wide = 1.35f; if (k == Cut::Pear) wide = 1.18f; if (k == Cut::OvalBrilliant) wide = 1.14f; if (k == Cut::EmeraldStep) wide = 1.06f; if (k == Cut::OldMine || k == Cut::OldSingle || k == Cut::TableCut || k == Cut::Asscher) wide = 0.95f; if (k == Cut::Rough) wide = 1.05f;
+		s.spec.radius = 3.25f * std::pow(s.carat, 1.0f / 3) * wide * (v.cls == Class::Moissanite ? 1.03f : (v.cls == Class::CubicZirconia ? 0.84f : 1));
 	}
 	s.cut = BuildCut(s.spec);
 	const float size = s.spec.radius / 3.25f;
@@ -525,9 +548,9 @@ inline Stone Generate(int profile, uint64_t seed)
 		if (green || blue)
 		{
 			// deep enough to show the colour, pale enough to see into, whatever the size
-			depth *= 1 / size; const Vec3 leafO(0.30f, 0.030f, 0.17f), leafE(0.32f, 0.045f, 0.11f), skyO(0.38f, 0.23f, 0.030f), skyE(0.34f, 0.155f, 0.045f), goldO(0.015f, 0.055f, 0.36f), goldE(0.018f, 0.075f, 0.32f);
-			if (blue) drawOr({ Obs::ColourBlue, Obs::ColourGold }, Obs::ColourBlue);
-			const bool gold = s.Has(Obs::ColourGold); o.absO = (green ? leafO : (gold ? goldO : skyO)) * depth; o.absE = (green ? leafE : (gold ? goldE : skyE)) * depth;
+			depth *= 1 / size; const Vec3 leafO(0.30f, 0.030f, 0.17f), leafE(0.32f, 0.045f, 0.11f), skyO(0.38f, 0.23f, 0.030f), skyE(0.34f, 0.155f, 0.045f), goldO(0.010f, 0.036f, 0.34f), goldE(0.008f, 0.026f, 0.25f), fireO(0.012f, 0.150f, 0.52f), fireE(0.030f, 0.105f, 0.42f);
+			if (blue) drawOr({ Obs::ColourBlue, Obs::ColourGold, Obs::ColourOrange }, Obs::ColourBlue);
+			const bool gold = s.Has(Obs::ColourGold), fire = s.Has(Obs::ColourOrange); o.absO = (green ? leafO : (fire ? fireO : (gold ? goldO : skyO))) * depth; o.absE = (green ? leafE : (fire ? fireE : (gold ? goldE : skyE))) * depth;
 			if (green) { const float n = r.Range(1.576f, 1.588f); o.index = Vec3(n - 0.007f, n, n + 0.012f); o.biref = -r.Range(0.005f, 0.008f); o.bath = 1.575f; }
 			if (v.cls == Class::SapHydrothermal) { o.absO = Vec3(0.34f, 0.10f, 0.045f) * depth; o.absE = Vec3(0.30f, 0.15f, 0.030f) * depth; }
 			if (v.cls == Class::BlueSpinel) { o.index = Vec3(1.721f, 1.728f, 1.739f); o.biref = 0; o.absE = o.absO; }
@@ -554,13 +577,13 @@ inline Stone Generate(int profile, uint64_t seed)
 			o.growth = Growth::OctahedralPatchy; o.growthStrength = 1; o.growthFreq = r.Range(4.5f, 7); o.growthColor = r.Chance(0.6f) ? Vec3(0.16f, 0.27f, 0.42f) : Vec3(0.20f, 0.20f, 0.20f); o.growthOrigin = Vec3{r.Range(-0.4f, 0.4f), r.Range(-0.4f, 0.4f), -0.4f};
 			break;
 		case Obs::CurvedStriae:
-			if (blue) { o.growth = Growth::CurvedStriae; o.growthStrength = 1; o.growthColor = s.Has(Obs::ColourGold) ? Vec3(0.02f, 0.08f, 0.55f) : Vec3(0.60f, 0.36f, 0.05f); o.absO = o.absO * 0.45f; o.absE = o.absE * 0.45f; break; }
+			if (blue) { o.growth = Growth::CurvedStriae; o.growthStrength = 1; o.growthColor = warm() ? Vec3(0.02f, 0.08f, 0.55f) : Vec3(0.60f, 0.36f, 0.05f); o.absO = o.absO * 0.45f; o.absE = o.absE * 0.45f; break; }
 			o.growth = Growth::CurvedStriae; o.growthStrength = 1; o.growthFreq = r.Range(22, 38) / size; o.growthColor = Vec3(0.015f, 0.42f, 0.24f); o.absO = o.absO * 0.72f; o.absE = o.absE * 0.72f; o.growthRadius = r.Range(6, 12); { float a = r.Range(0, 6.28f); o.growthOrigin = Normalize(Vec3(std::cos(a), std::sin(a), r.Range(-0.25f, 0.25f))); }
 			break;
 		case Obs::AngularZoning:
 			if (green || blue)
 			{
-				o.growth = Growth::AngularZoning; o.growthStrength = 1; o.growthFreq = r.Range(4, 7) / size; o.growthColor = green ? Vec3(0.34f, 0.04f, 0.20f) : (s.Has(Obs::ColourGold) ? Vec3(0.02f, 0.08f, 0.55f) : Vec3(0.60f, 0.36f, 0.05f)); o.absO = o.absO * 0.5f; o.absE = o.absE * 0.5f; o.growthOrigin = Vec3{r.Range(-0.7f, 0.7f), r.Range(-0.5f, 0.5f), 0};
+				o.growth = Growth::AngularZoning; o.growthStrength = 1; o.growthFreq = r.Range(4, 7) / size; o.growthColor = green ? Vec3(0.34f, 0.04f, 0.20f) : (warm() ? Vec3(0.02f, 0.08f, 0.55f) : Vec3(0.60f, 0.36f, 0.05f)); o.absO = o.absO * 0.5f; o.absE = o.absE * 0.5f; o.growthOrigin = Vec3{r.Range(-0.7f, 0.7f), r.Range(-0.5f, 0.5f), 0};
 				break;
 			}
 			o.growth = Growth::AngularZoning; o.growthStrength = 1; o.growthFreq = r.Range(5, 9) / size; o.growthColor = Vec3(0.02f, 0.55f, 0.32f); o.absO = o.absO * 0.65f; o.absE = o.absE * 0.65f; o.growthOrigin = Vec3{r.Range(-0.7f, 0.7f), r.Range(-0.5f, 0.5f), 0};
@@ -579,7 +602,7 @@ inline Stone Generate(int profile, uint64_t seed)
 		}
 		case Obs::ColourSkin:
 		{
-			const bool gold = s.Has(Obs::ColourGold);
+			const bool gold = warm();
 			o.growth = Growth::Skin; o.growthStrength = 1; o.growthFreq = r.Range(2.0f, 3.0f); o.growthRadius = r.Range(0.16f, 0.21f); o.growthColor = gold ? Vec3(0.15f, 1.1f, 2.9f) : Vec3(2.8f, 1.7f, 0.25f); o.absO = o.absE = gold ? Vec3(0.02f, 0.05f, 0.05f) : Vec3(0.030f, 0.020f, 0.005f);
 			break;
 		}
@@ -608,14 +631,15 @@ inline Stone Generate(int profile, uint64_t seed)
 	}
 	if (v.cls >= Class::RubyNatural && v.cls <= Class::RubyFlux) fact(Obs::PolarBlinks);
 	if (IsBeryl(v.cls) || IsSapphire(v.cls)) fact(Obs::PolarBlinks);
+	const float Dim = 0.031f;      // a dim glow is a small part of a bright one: nobody should have to guess which it is
 	switch (draw({ Obs::LwInert, Obs::LwBlue, Obs::LwYellowGreen, Obs::LwOrange, Obs::LwRedStrong, Obs::LwRedWeak, Obs::LwCrackNet, Obs::LwPatchy }))
 	{
 	case Obs::LwPatchy: break;
-	case Obs::LwBlue: o.lw = Vec3(0.10f, 0.26f, 1.0f) * 0.7f; break;
-	case Obs::LwYellowGreen: o.lw = Vec3(0.45f, 0.62f, 0.12f) * 0.35f; break;
-	case Obs::LwOrange: o.lw = Vec3(0.95f, 0.38f, 0.06f) * 0.35f; break;
-	case Obs::LwRedStrong: o.lw = Vec3(1.0f, 0.045f, 0.05f) * 1.1f; break;
-	case Obs::LwRedWeak: o.lw = Vec3(1.0f, 0.04f, 0.04f) * 0.10f; break;
+	case Obs::LwBlue: o.lw = Vec3(0.08f, 0.24f, 1.0f) * 0.55f; break;
+	case Obs::LwYellowGreen: o.lw = Vec3(0.45f, 0.62f, 0.12f) * Dim; break;
+	case Obs::LwOrange: o.lw = Vec3(0.95f, 0.38f, 0.06f) * Dim; break;
+	case Obs::LwRedStrong: o.lw = Vec3(1.0f, 0.030f, 0.030f) * 0.85f; break;
+	case Obs::LwRedWeak: o.lw = Vec3(1.0f, 0.04f, 0.04f) * Dim; break;
 	case Obs::LwCrackNet: o.lw = green ? Vec3(0.03f, 0.05f, 0.03f) : Vec3(1.0f, 0.04f, 0.04f) * 0.35f; o.fillerGlow = 0.8f; break;
 	default: break;
 	}
@@ -627,7 +651,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	if (blue || green)
 	{
 		const Vec3 milk(0.52f, 0.66f, 0.95f);
-		if (sw == Obs::SwRed) o.sw = o.swPattern = Vec3(1.0f, 0.05f, 0.05f) * (s.Has(Obs::LwRedStrong) ? 0.5f : 0.10f);
+		if (sw == Obs::SwRed) o.sw = o.swPattern = Vec3(1.0f, 0.05f, 0.05f) * Dim;
 		if (sw == Obs::SwCurved) { o.sw = milk * 0.015f; o.swPattern = milk * 0.30f; o.glowGrowth = Growth::CurvedStriae; }
 		if (sw == Obs::SwChalky)
 		{
@@ -640,10 +664,10 @@ inline Stone Generate(int profile, uint64_t seed)
 	}
 	switch (sw)
 	{
-	case Obs::SwWeakerBlue: o.sw = o.swPattern = Vec3(0.10f, 0.26f, 1.0f) * 0.22f; break;
-	case Obs::SwYellowGreen: o.sw = o.swPattern = Vec3(0.62f, 0.82f, 0.20f) * 0.45f; break;
+	case Obs::SwWeakerBlue: o.sw = o.swPattern = Vec3(0.10f, 0.26f, 1.0f) * (Dim * 1.6f); break;
+	case Obs::SwYellowGreen: o.sw = o.swPattern = Vec3(0.50f, 0.80f, 0.10f) * 0.40f; break;
 	case Obs::SwCross: o.sw = Vec3(0.02f, 0.03f, 0.01f); o.swPattern = Vec3(0.70f, 0.90f, 0.16f) * 0.9f; o.glowGrowth = Growth::HphtSectorsPlain; break;
-	case Obs::SwRed: o.sw = o.swPattern = Vec3(1.0f, 0.05f, 0.05f) * (s.Has(Obs::LwRedStrong) ? 0.5f : 0.06f); break;
+	case Obs::SwRed: o.sw = o.swPattern = Vec3(1.0f, 0.05f, 0.05f) * Dim; break;
 	case Obs::SwChalky: if (v.cls != Class::RubyHeated && o.growth == Growth::None) { o.sw = o.swPattern = Vec3(0.68f, 0.42f, 0.55f) * 0.5f; break; }   // no crystal, no zones
 		o.sw = Vec3(0.75f, 0.12f, 0.15f) * 0.4f; o.swPattern = Vec3(0.60f, 0.72f, 0.95f) * 0.7f; o.glowGrowth = o.growth == Growth::None ? Growth::AngularZoning : o.growth; if (o.growth == Growth::None) o.growthFreq = 6; break;
 	default: break;
@@ -681,11 +705,26 @@ inline Stone Generate(int profile, uint64_t seed)
 	{
 		drawOr({ Obs::DichroOne, Obs::DichroBlue, Obs::DichroWeak }, green ? Obs::DichroGreen : Obs::DichroBlue); drawOr({ Obs::LineNone, Obs::LineDye, Obs::LineIron, Obs::LineCobalt }, green ? Obs::LineEmerald : Obs::LineNone);
 		draw({ Obs::LabNatural, Obs::LabHydrothermal, Obs::LabFlux, Obs::LabMelt, Obs::LabFiller, Obs::LabDiffused, Obs::LabOther });
-		if (s.Has(Obs::DichroWeak) && s.Has(Obs::ColourBlue)) *std::find(s.facts.begin(), s.facts.end(), Obs::DichroWeak) = Obs::DichroBlue;
-		if (s.Has(Obs::DichroBlue) && s.Has(Obs::ColourGold)) *std::find(s.facts.begin(), s.facts.end(), Obs::DichroBlue) = Obs::DichroWeak;
+		// the pair of colours goes with the colour of the stone, and one hydrothermal kind has a pair of its own
+		for (Obs& f : s.facts) if (f == Obs::DichroWeak || f == Obs::DichroBlue) f = s.Has(Obs::ColourOrange) ? Obs::DichroOrange : (s.Has(Obs::ColourGold) ? Obs::DichroWeak : (v.cls == Class::SapHydrothermal ? Obs::DichroNickel : Obs::DichroBlue));
 	}
 	else if (!dia) { fact(v.cls == Class::RubyLaser ? Obs::DichroPatchy : (v.cls == Class::Spinel || v.cls == Class::RedGlass ? Obs::DichroOne : Obs::DichroTwo)); fact(v.cls == Class::Spinel || v.cls == Class::RedGlass ? Obs::LineSpinel : Obs::LineRuby); }
 	else draw({ Obs::Line415, Obs::LineNone });
+	{
+		// What the two windows show. Set with the reading and not worked out from the body, whose colour may sit in zones or in a skin.
+		auto pair = [&](const Vec3& a, const Vec3& b) { o.dichroO = a; o.dichroE = b; };
+		// A single colour is the body's own hue, never paler than the eye needs to name it: in glass most of the colour sits in swirls.
+		const Vec3 body = o.absO * 0.5f + o.absE * 0.5f; const float apart = std::max({ body.x, body.y, body.z }) - std::min({ body.x, body.y, body.z }), path = std::max(1.6f * s.cut.ry, apart > 0 ? 1.4f / apart : 0.0f);
+		const Vec3 one = Vec3(std::exp(-body.x * path), std::exp(-body.y * path), std::exp(-body.z * path)) * 0.85f; pair(one, one);
+		if (v.cls == Class::EmAssembled) pair(Vec3(0.077f, 0.620f, 0.203f), Vec3(0.077f, 0.620f, 0.203f));      // the halves are pale: the green is that of the three layers of the join, one after the other
+		if (s.Has(Obs::DichroTwo)) pair(Vec3(0.56f, 0.012f, 0.150f), Vec3(0.80f, 0.090f, 0.018f));
+		if (s.Has(Obs::DichroGreen)) pair(Vec3(0.010f, 0.330f, 0.215f), Vec3(0.200f, 0.430f, 0.022f));
+		if (s.Has(Obs::DichroBlue)) pair(Vec3(0.085f, 0.045f, 0.560f), Vec3(0.022f, 0.260f, 0.400f));
+		if (s.Has(Obs::DichroNickel)) pair(Vec3(0.330f, 0.060f, 0.520f), Vec3(0.012f, 0.300f, 0.330f));
+		if (s.Has(Obs::DichroWeak)) pair(Vec3(0.800f, 0.570f, 0.060f), Vec3(0.820f, 0.625f, 0.110f));
+		if (s.Has(Obs::DichroOrange)) pair(Vec3(0.880f, 0.200f, 0.012f), Vec3(0.500f, 0.300f, 0.040f));
+		if (s.Has(Obs::DichroPatchy)) pair(Vec3(0.66f, 0.055f, 0.075f), Vec3(0.69f, 0.066f, 0.062f));
+	}
 	if (!dia && v.cls != Class::RubyGlassFilled && v.cls != Class::EmFilled && v.cls != Class::SapGlassFilled) fact(Obs::NoFiller);
 	if (!green) switch (draw({ Obs::DeepOctahedral, Obs::DeepNetwork, Obs::DeepSectors, Obs::DeepStriations, Obs::DeepCurved, Obs::DeepAngular, Obs::DeepEven, Obs::DeepGrains, Obs::DeepCracks }))
 	{

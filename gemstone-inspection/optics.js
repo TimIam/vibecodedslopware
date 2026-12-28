@@ -447,6 +447,12 @@ t1 = min(t1, a1);
 t = t0;
 return t0 < t1;
 }
+float GemRough(int facet)
+{
+float4 g = GemLoad(H_GIRDLE);
+if (facet == 200 || (float(facet) >= g.z && float(facet) < g.w)) { return GemLoad(H_CAXIS).w; }
+return GemLoad(H_PATROT).z;
+}
 void GemFilm(vec3 q, float seed, int n, out vec3 rough, out float hue, out float glow, out float vein)
 {
 rough = vec3(0.0); hue = 0.0; glow = 0.0; vein = 0.0;
@@ -491,10 +497,15 @@ float dn = idx.w;
 if (dn == 0.0f) { eray = false; }
 float rad = 0.0f;
 float thr = 1.0f;
-if (facet == 200)
+float skin = GemRough(facet);
+if (skin > 0.0f)
 {
-float rough = GemLoad(H_CAXIS).w;
-n = normalize(n + GemRandSphere(rng) * rough);
+if (GemLoad(H_PATROT).z > 0.0f)
+{
+float lump = GemNoise(p * 2.2f, 11.0f) - 0.5f; float bead = GemNoise(p * 5.5f, 23.0f) - 0.5f;
+n = normalize(n + float3(0.9f * lump + 0.35f * bead, 0.22f * sin(p.y * 17.0f + 5.0f * lump) + 0.6f * bead, 0.0f));
+}
+n = normalize(n + GemRandSphere(rng) * skin);
 if (dot(n, d) >= -0.02f) { n = normalize(n - d * (dot(n, d) + 0.05f)); }
 }
 float groove = 0.0f; float lustre = 1.0f;
@@ -646,9 +657,10 @@ if (tc < th) { p = p + s * tc; s = normalize(s * 0.6f + GemRandSphere(rng)); k =
 }
 if (hit < 0)
 {
-if (fi == 200)
+float dull = GemRough(fi);
+if (dull > 0.0f)
 {
-ne = normalize(ne + GemRandSphere(rng) * GemLoad(H_CAXIS).w);
+ne = normalize(ne + GemRandSphere(rng) * dull);
 if (dot(ne, s) < 0.05f) { ne = normalize(ne + s * (0.1f - dot(ne, s))); }
 }
 float ni = eray ? GemNe(k, no, dn) : no;
