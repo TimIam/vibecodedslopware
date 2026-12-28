@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 17587503,
+   "tokens": 17659863,
    "sharedWith": null,
    "versions": [
     {
@@ -102,13 +102,20 @@ window.SLOPWARE = {
      "date": "2026-12-28T14:08:25-07:00",
      "note": "speech bubbles, no checkout buttons, a narrow choice box",
      "prompts": 0,
-     "tokens": 659180
+     "tokens": 657947
+    },
+    {
+     "n": 8,
+     "date": "2026-12-28T14:24:37-07:00",
+     "note": "on a short phone the speech bubble no longer covers the result card",
+     "prompts": 0,
+     "tokens": 73593
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 9,
-   "tokens": 4011889,
+   "tokens": 4131779,
    "sharedWith": null,
    "versions": [
     {
@@ -137,7 +144,7 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:01:29-07:00",
      "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
      "prompts": 5,
-     "tokens": 2282196
+     "tokens": 2402086
     }
    ]
   },
