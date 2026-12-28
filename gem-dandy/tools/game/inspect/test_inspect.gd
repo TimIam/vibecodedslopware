@@ -51,9 +51,28 @@ func _run() -> void:
 	await _test_cases(inspect)
 	await _test_phone(inspect)
 	await _test_handbook(handbook, game)
+	_test_dish_pictures(handbook)
 
 	print("inspect test: %d checks, %d failed" % [_checks, _fails.size()])
 	quit(1 if _fails.size() > 0 else 0)
+
+## A dish clue is shown beside a genuine stone, taken the same way; the others at two angles.
+func _test_dish_pictures(handbook: Control) -> void:
+	for key in Gems.FEATURES:
+		var species: String = Gems.FEATURES[key].species[0]
+		var a: Dictionary = handbook.picture_view(key, 0)
+		var b: Dictionary = handbook.picture_view(key, 1)
+		if Gems.FEATURES[key].view != "immersion":
+			_ok(a.mark == "" and b.mark == "", key + " has no tick or cross")
+			continue
+		_ok(a.basis.is_equal_approx(b.basis) and a.zoom == b.zoom and a.side == b.side and a.dish and b.dish, key + " both pictures alike")
+		_ok(a.mark == "check" and a.caption == "Genuine", key + " first is ticked, genuine")
+		_ok(b.mark == "cross" and b.caption != "" and b.caption != a.caption, key + " second is crossed and named")
+		var good: Dictionary = handbook.picture_stone(species, key, 0)
+		var bad: Dictionary = handbook.picture_stone(species, key, 1)
+		_ok(good.features.is_empty() and good.zoned and bad.features == [key] and not bad.zoned, key + " genuine beside the clue")
+		_ok(good.color == bad.color and good.cut == bad.cut, key + " same kind of stone")
+		_ok(handbook.DISH_NOTES.has(key), key + " says what the pictures do not prove")
 
 ## A headless run still parses shaders: one that fails to compile has no uniforms to list.
 func _test_shaders() -> void:

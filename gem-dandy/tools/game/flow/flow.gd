@@ -3,7 +3,8 @@ extends Node
 ## Every button calls one of the plain functions below, so tests and dev_command play the same game.
 ##   mode:  title, intro, job, summary      (the office and the cutting desk open over title, intro, summary)
 ##   stage (in a job): walking, greet, checkout, register, done          (buyers)
-##                     walking, greet, stone, loupe, verdict, offer, result   (stones)
+##                     walking, greet, stone, loupe, verdict, offer, haggle, result   (stones)
+##                     (offer: a choice in the speech box; haggle: the bartering card, barter/)
 ##                     walking, greet, cutting, result, done                  (cutting orders)
 ##                     walking, staff, staff_done                             (hired help takes it)
 ##                     leaving
@@ -28,6 +29,8 @@ const Business = preload("res://data/business.gd")
 const Desk = preload("res://flow/desk.gd")
 const Team = preload("res://flow/team.gd")
 const News = preload("res://flow/news.gd")
+const Barter = preload("res://barter/rules.gd")
+const BarterCard = preload("res://barter/card.gd")
 
 var main: Node
 var fast := false              # tests: no walking in and no pauses
@@ -63,6 +66,7 @@ var customer_id := -1
 var result: Dictionary = {}    # what the result card shows
 var confirm_new := false
 var highlighted: Array = []    # pieces with arrows over them: only ever the order being fetched
+var willing_share := Days.WILLING    # of appraisal customers who would sell (tests set it)
 
 var hud: Control
 var dialog: Control
@@ -73,6 +77,7 @@ var intro_card: Control
 var result_card: Control
 var summary_card: Control
 var desk_card: Control         # which cut, and how a lesson went
+var barter: Control            # haggling over a stone (barter/card.gd)
 var news: Control
 var pointer: Control
 var _toast: PanelContainer
@@ -96,6 +101,8 @@ func setup(owner_main: Node) -> void:
 	verdict_card = Card.new(440.0, 0.35)
 	verdict_card.name = "Verdict"
 	main.over.add_child(verdict_card)
+	barter = BarterCard.new()
+	main.over.add_child(barter)
 	title_card = Card.new(400.0, 0.0)
 	title_card.name = "Title"
 	title_card.low = true
@@ -122,7 +129,7 @@ func setup(owner_main: Node) -> void:
 	main.top.add_child(pointer)
 	news.above = pointer.banner    # a level-up never lands on the tutorial's hint
 	news.office = main.office
-	news.waits_for = [verdict_card, result_card, desk_card]
+	news.waits_for = [verdict_card, result_card, desk_card, barter]
 
 	hud.book_pressed.connect(toggle_handbook)
 	hud.sound_pressed.connect(toggle_sound)
@@ -149,6 +156,9 @@ func setup(owner_main: Node) -> void:
 	main.office.cut_requested.connect(desk.own)
 	main.office.upgrade_requested.connect(_on_upgrade_requested)
 	main.shop.desk_clicked.connect(accept_order)
+	barter.deal.connect(_on_haggle_deal)
+	barter.walked.connect(_on_haggle_walked)
+	barter.answered.connect(_on_haggle_answered)
 	Game.changed.connect(hud.refresh)
 	show_title()
 
@@ -167,10 +177,13 @@ func _process(_delta: float) -> void:
 	# On a phone the hint about the handbook has its own strip under it, so it covers no page.
 	main.handbook.set_foot_room(pointer.banner.size.y + 12.0 if bottom and pointer.visible else 0.0)
 
-## What a hint must not sit on: the stone under the loupe, however it is turned, or the till and its totals.
+## What a hint must not sit on: the stone under the loupe, however it is turned, the bartering card, or
+## the till and its totals.
 func _keep_clear():
 	if main.inspect.is_open():
 		return main.inspect.stone_area()
+	if barter.is_open():
+		return barter.panel.get_global_rect()
 	if stage != "register" or register.cash.is_open():    # the drawer is over the till
 		return null
 	var room = main.shop.get("room")
@@ -191,6 +204,7 @@ func _clear_screens() -> void:
 		c.visible = false
 	news.dismiss()
 	register.close()
+	barter.close()
 	_put_away_desk()
 	leave_office()
 	if main.inspect.is_open():
@@ -305,10 +319,11 @@ func _prepare(spec: Dictionary) -> Dictionary:
 			if not items.is_empty() else "Oh! The counters are bare. I'll try somewhere else."
 	else:
 		j["stone"] = Gems.make_stone(j["case"], rng, int(j.get("herrings", 0)), float(j.get("carats", 0.0)))
-		var claim := Days.claim_of(j.stone.species)
-		j["claim"] = claim
-		j["asking"] = Days.offer_for(claim, j.stone.carats)
+		j["claim"] = Days.claim_of(j.stone.species)
 		j["line"] = People.pick(People.SELL if j.type == "sell" else People.APPRAISE, rng)
+		# Some who only came to hear what it is would sell it too. Nothing to do with what it really is.
+		if j.type == "appraise" and not j.has("willing"):
+			j["willing"] = not tutorial() and rng.randf() < willing_share
 	return j
 
 ## "Dewdrop ruby ring and the superb emerald bracelet", to follow a "the".
@@ -369,7 +384,7 @@ func _say_greet() -> void:
 		var label := "Fetch it" if job.remaining.size() == 1 else "Fetch them"
 		_talk(line, [{"text": label, "call": fetch_all}])
 	elif job.type == "sell":
-		_talk("%s I'm hoping for %s." % [line, Ui.money(job.asking)], [{"text": "Let me look", "call": accept_look}])
+		_talk("%s I'm hoping for a good price." % line, [{"text": "Let me look", "call": accept_look}])
 	else:
 		_talk(line, [{"text": "Let me look", "call": accept_look}])
 
@@ -596,18 +611,25 @@ func give_verdict(kind: String) -> bool:
 	verdict_card.visible = false
 	if main.inspect.is_open():
 		main.inspect.close()
-	job["stars"] = grade(kind)
+	job["stars"] = grade(kind)    # marked now, felt once the haggling is over
 	if job.type == "sell":
 		if kind == "lab":
 			Game.add_money(-Days.LAB_FEE)
-		job["offer"] = Days.offer_for(job.known, job.stone.carats)
 		main.shop.set_view("counter")
-		_say_offer()
+		if Barter.can_open(resale(), Game.money):
+			_haggle()
+		else:
+			_say_offer()
+	elif job.get("willing", false) and Barter.can_open(resale(), Game.money):
+		stage = "offer"
+		main.shop.set_view("counter")
+		_say_appraisal_offer()
 	else:
-		_appraised()
+		_close_stone()
 	return true
 
-## Marks a call on the stone in hand, yours or your appraiser's. Returns the reputation it moved.
+## Marks a call on the stone in hand, yours or your appraiser's. Returns the reputation it is worth.
+## Nothing shows until score_call(): stars or experience now would give the answer away mid-haggle.
 func grade(kind: String) -> int:
 	var stone: Dictionary = job.stone
 	var right: bool = kind == stone.answer
@@ -615,16 +637,26 @@ func grade(kind: String) -> int:
 	job["call"] = kind
 	job["right"] = right
 	job["known"] = stone.truth if kind == "lab" else kind
-	var stars := 0
 	if right:
-		stars = Days.STARS_RIGHT + (1 if "rug" in Game.upgrades else 0)
+		return Days.STARS_RIGHT + (1 if "rug" in Game.upgrades else 0)
+	return 0 if spare_lab else Days.STARS_WRONG
+
+## The call's stars and experience, with what the haggling did to the rating. Once per stone.
+func score_call(haggle_stars := 0) -> void:
+	if job.right:
 		Game.stats.right += 1
 		gain_xp(Business.XP.right)
-	elif not spare_lab:
-		stars = Days.STARS_WRONG
+	elif job.call != "lab":
 		Game.stats.wrong += 1
-	Game.add_reputation(stars)
-	return stars
+	var before := Game.reputation
+	var call_alone := clampi(before + job.stars, 0, 100) - before
+	job["stars"] += haggle_stars
+	job["moved"] = Game.add_reputation(job.stars)    # what really changed: five stars is full
+	job["haggle_moved"] = job.moved - call_alone
+
+## What the stone in hand sells for by the call made on it.
+func resale() -> int:
+	return Gems.value(job.known, job.stone.carats)
 
 func fee() -> int:
 	return Days.GRAND_FEE if "chandelier" in Game.upgrades else Days.FEE
@@ -637,46 +669,156 @@ func pay_appraisal() -> int:
 	Game.add_money(money)
 	return money
 
-func _appraised() -> void:
+## The speech box, for a seller there is no haggling with: nothing to buy, or no money to buy it.
+func _say_offer() -> void:
+	stage = "offer"
+	var said := "You call it: %s." % Gems.kind_name(job.call)
+	if job.call == "lab":
+		said = "The laboratory says: %s." % Gems.kind_name(job.known)
+	if resale() < Barter.LEAST_RESALE:
+		said += " Not worth buying."
+	else:
+		said += " The till can't stretch to a fair offer."
+	_talk("%s So, what's it to be?" % said, [{"text": "No, thank you", "call": refuse_offer, "fill": Style.PAPER}])
+
+## Someone who came for an appraisal and would sell: asked before the fee and before the answer.
+func _say_appraisal_offer() -> void:
+	var said := "You call it: %s." % Gems.kind_name(job.call)
+	if job.call == "lab":
+		said = "The laboratory says: %s." % Gems.kind_name(job.known)
+	_talk("%s I only came to hear that... but I might sell it." % said, [
+		{"text": "Make an offer", "call": accept_offer, "fill": Style.GREEN.lightened(0.35)},
+		{"text": "Just the appraisal", "call": refuse_offer, "fill": Style.PAPER}])
+
+## "Make an offer", to an appraisal customer.
+func accept_offer() -> void:
+	if mode != "job" or stage != "offer" or job.type != "appraise":
+		return
+	_haggle()
+
+## "No, thank you" to a seller, or "Just the appraisal".
+func refuse_offer() -> void:
+	if mode != "job" or stage != "offer":
+		return
+	_close_stone()
+
+func _haggle() -> void:
+	stage = "haggle"
+	dialog.visible = false
+	var stone: Dictionary = job.stone
+	var by := "Laboratory" if job.call == "lab" else "Your call"
+	barter.open({"resale": resale(), "true_value": Gems.value(stone.truth, stone.carats), "name": job.person.name,
+		"stone": "%s: %s  -  %.1f carats" % [by, Gems.kind_name(job.known), stone.carats], "till": Game.money,
+		# An appraisal's laboratory fee comes out of the appraisal, not out of this deal.
+		"lab_fee": Days.LAB_FEE if job.type == "sell" and job.call == "lab" else 0,
+		"shop_stars": Game.stars(), "lab": job.call == "lab", "reluctant": job.type == "appraise", "rng": rng, "skin": Color(job.person.skin)})
+
+func _on_haggle_answered(outcome: String, _price: int) -> void:
+	if stage != "haggle":
+		return
+	main.shop.customer_talk(customer_id, 1.2)
+	var rude: bool = barter.haggle != null and barter.haggle.result.rude
+	if outcome == "deal":
+		main.shop.customer_emote(customer_id, "happy")
+	else:
+		main.shop.customer_emote(customer_id, "angry" if outcome == "walk" or rude else "think")
+
+func _on_haggle_deal(price: int, stars: int) -> void:
+	if stage == "haggle":
+		_close_stone({"paid": price, "stars": stars, "reason": ""})
+
+func _on_haggle_walked(reason: String, stars: int) -> void:
+	if stage == "haggle":
+		_close_stone({"paid": 0, "stars": stars, "reason": reason})
+
+## Nothing is left to decide: the call counts, the money moves and the result is shown.
+func _close_stone(haggle := {}) -> void:
+	var out := settle_stone(haggle)
+	_log_stone(out.money)
+	_show_result(out.lines)
+
+## Settles the stone in hand, yours or your appraiser's. haggle: {paid, stars, reason} as the bartering
+## ended, or {} when there was none. Returns {money (the laboratory counted), lines}.
+func settle_stone(haggle: Dictionary) -> Dictionary:
+	var paid: int = haggle.get("paid", 0)
+	var stars: int = haggle.get("stars", 0)
+	var reason: String = "" if paid > 0 else haggle.get("reason", "declined")
+	score_call(stars)
+	# Insulted, out of patience, or sent off after a cheeky offer: they leave cross.
+	if reason == "insulted" or reason == "patience" or (paid == 0 and stars < 0):
+		job.happy = false
+		job["upset"] = true
+	elif stars < 0:
+		job["squeezed"] = true
+	var out := _settle_sale(paid, reason, stars) if job.type == "sell" else _settle_appraisal(paid, reason)
+	var moved: int = job.haggle_moved
+	if stars < 0:
+		out.lines.append({"text": ("Haggling: %s. Word gets round when you offer too little." % Screens.star_change(moved))
+			if moved < 0 else "Haggling: word gets round when you offer too little. Your rating held this time.",
+			"color": Style.RED})
+	elif stars > 0:
+		out.lines.append({"text": ("Haggling: %s. A good price gets talked about." % Screens.star_change(moved))
+			if moved > 0 else "Haggling: a good price gets talked about, but you're at five stars already.",
+			"color": Style.GREEN})
+	return out
+
+func _settle_sale(paid: int, reason: String, stars: int) -> Dictionary:
 	var stone: Dictionary = job.stone
 	var lines := []
-	var money := pay_appraisal()
+	var money := -Days.LAB_FEE if job.call == "lab" else 0
+	if paid > 0:
+		money += buy_stone(paid, lines)
+	elif reason == "insulted":
+		lines.append({"text": "They stormed off with their stone.", "color": Style.RED})
+	elif reason == "patience":
+		lines.append({"text": "They tired of haggling and kept their stone.", "color": Style.INK})
+	elif reason == "second_thoughts":
+		lines.append({"text": "It is worth more than you made out, so they kept it.", "color": Style.INK})
+	elif stars < 0:
+		lines.append({"text": "They take their stone away. They haven't forgotten that offer.", "color": Style.INK})
+	elif job.right and Gems.value(stone.truth, stone.carats) < Gems.value(job.claim, stone.carats):
+		Game.add_money(Days.HONEST_FEE)
+		money += Days.HONEST_FEE
+		lines.append({"text": "\"Fair enough. Here's %s for the honest look.\"" % Ui.money(Days.HONEST_FEE), "color": Style.GREEN})
+		lines.append({"text": "Paying a natural stone's price for it would have hurt.", "color": Style.INK})
+	elif job.right:
+		lines.append({"text": "You let it go. No harm done.", "color": Style.INK})
+	else:
+		job.happy = false
+		lines.append({"text": "They take their stone elsewhere, not impressed.", "color": Style.INK})
+	if job.call == "lab":
+		lines.append(_lab_fee_line())
+	if paid > 0 or job.call == "lab":
+		lines.append(net_line(money))
+	return {"money": money, "lines": lines}
+
+## The appraisal is paid for (or apologised for) however the haggling went.
+func _settle_appraisal(paid: int, reason: String) -> Dictionary:
+	var stone: Dictionary = job.stone
+	# The stone first: an apology paid out of a till the offer empties would otherwise cost nothing.
+	var deal := []
+	var money := buy_stone(paid, deal) if paid > 0 else 0
+	var appraisal := pay_appraisal()
+	money += appraisal
+	var lines := []
 	if job.right:
-		lines.append({"text": "Appraisal fee: %s" % signed(money), "color": Style.GREEN})
+		lines.append({"text": "Appraisal fee: %s" % signed(appraisal), "color": Style.GREEN})
 	elif job.call == "lab":
 		lines.append({"text": "You could have read this one yourself. Fee %s, less the laboratory's %s."
 			% [Ui.money(fee()), Ui.money(Days.LAB_FEE)], "color": Style.PLUM})
 	else:
-		lines.append({"text": "No fee, and %s to say sorry: %s" % [Ui.money(Days.SORRY), signed(money)], "color": Style.RED})
+		lines.append({"text": "No fee, and %s to say sorry: %s" % [Ui.money(Days.SORRY), signed(appraisal)], "color": Style.RED})
 	var worth := Gems.value(stone.truth, stone.carats)
 	var about := "about %s" % Ui.money(worth) if worth > 0 else Gems.worth_words(worth)
 	lines.append({"text": "At %.1f carats it is worth %s." % [stone.carats, about], "color": Style.INK})
-	_log_stone(money)
-	_show_result(lines)
-
-## The seller's turn: the price follows what you called the stone.
-func _say_offer() -> void:
-	var offer: int = job.offer
-	var said := "You call it: %s." % Gems.kind_name(job.call)
-	if job.call == "lab":
-		said = "The laboratory says: %s." % Gems.kind_name(job.known)
-	var choices := []
-	if offer > 0:
-		var short: bool = Game.money < offer
-		choices.append({"text": ("Till is short of %s" if short else "Offer %s") % Ui.money(offer), "call": accept_offer,
-			"fill": Style.GREEN.lightened(0.35), "off": short})
-		said += " The shop can pay %s." % Ui.money(offer)
-	else:
-		said += " Not worth buying."
-	choices.append({"text": "No, thank you", "call": refuse_offer, "fill": Style.PAPER})
-	_talk("%s So, what's it to be?" % said, choices)
-
-func accept_offer() -> void:
-	if mode != "job" or stage != "offer" or job.offer <= 0 or Game.money < job.offer:
-		return
-	var out := buy_stone()
-	_log_stone(out.money)
-	_show_result(out.lines)
+	lines.append_array(deal)
+	if paid > 0:
+		lines.append(net_line(money))
+	elif reason == "insulted":
+		lines.append({"text": "They took their stone home, offended.", "color": Style.RED})
+	elif reason == "patience" or reason == "second_thoughts":
+		lines.append({"text": "They kept their stone after all.", "color": Style.INK})
+	return {"money": money, "lines": lines}
 
 ## The last money line of a deal: what it came to once everything is counted, the laboratory too.
 static func net_line(money: int) -> Dictionary:
@@ -695,65 +837,23 @@ func _lab_fee_line() -> Dictionary:
 	return {"text": text + ". Money well spent: your bench could not settle this stone, and a guess can cost far more.",
 		"color": Style.PLUM}
 
-## Makes the offer on the stone in hand. {money (net of the laboratory), lines, happy}
-func buy_stone() -> Dictionary:
+## Pays the price shaken on and sells the stone on for what it is really worth. Adds its line to
+## `lines` and returns what the two came to.
+func buy_stone(price: int, lines := []) -> int:
 	var stone: Dictionary = job.stone
-	var offer: int = job.offer
 	var real := Gems.value(stone.truth, stone.carats)
-	var lines := []
-	var money := -Days.LAB_FEE if job.call == "lab" else 0
-	var happy := true
-	if offer < Days.offer_for(stone.truth, stone.carats) * 0.9:
-		happy = false
-		job.happy = false
-		lines.append({"text": "\"Only %s? It's worth more than that. I'm taking it elsewhere.\"" % Ui.money(offer),
-			"color": Style.RED})
-	else:
-		main.shop.spawn_money(offer, true)
-		Game.add_money(-offer)
-		Game.add_money(real)
-		Game.stats.sales += 1
-		gain_xp(Business.XP.sale)
-		money += real - offer
-		if money >= 0:
-			Sfx.play("kaching")
-		var words := "You paid %s and sold it on for %s." if real >= offer else "You paid %s. It is only worth %s."
-		lines.append({"text": words % [Ui.money(offer), Ui.money(real) if real > 0 else Gems.worth_words(real)],
-			"color": Style.INK})
-	if job.call == "lab":
-		lines.append(_lab_fee_line())
-	if happy or job.call == "lab":
-		lines.append(net_line(money))
-	return {"money": money, "lines": lines, "happy": happy}
-
-func refuse_offer() -> void:
-	if mode != "job" or stage != "offer":
-		return
-	var out := turn_down()
-	_log_stone(out.money)
-	_show_result(out.lines)
-
-## Says no to the seller. {money, lines, happy}
-func turn_down() -> Dictionary:
-	var stone: Dictionary = job.stone
-	var lines := []
-	var money := -Days.LAB_FEE if job.call == "lab" else 0
-	var happy := true
-	if job.right and Gems.value(stone.truth, stone.carats) < Gems.value(job.claim, stone.carats):
-		Game.add_money(Days.HONEST_FEE)
-		money += Days.HONEST_FEE
-		lines.append({"text": "\"Fair enough. Here's %s for the honest look.\"" % Ui.money(Days.HONEST_FEE), "color": Style.GREEN})
-		lines.append({"text": "Paying %s for it would have hurt." % Ui.money(job.asking), "color": Style.INK})
-	elif job.right:
-		lines.append({"text": "You let it go. No harm done.", "color": Style.INK})
-	else:
-		happy = false
-		job.happy = false
-		lines.append({"text": "They take their stone elsewhere, not impressed.", "color": Style.INK})
-	if job.call == "lab":
-		lines.append(_lab_fee_line())
-		lines.append(net_line(money))
-	return {"money": money, "lines": lines, "happy": happy}
+	job["offer"] = price
+	main.shop.spawn_money(price, true)
+	Game.add_money(-price)
+	Game.add_money(real)
+	Game.stats.sales += 1
+	gain_xp(Business.XP.sale)
+	if real >= price:
+		Sfx.play("kaching")
+	var words := "You paid %s and sold it on for %s." if real >= price else "You paid %s. It is only worth %s."
+	lines.append({"text": words % [Ui.money(price), Ui.money(real) if real > 0 else Gems.worth_words(real)],
+		"color": Style.INK})
+	return real - price
 
 func _log_stone(money: int) -> void:
 	var stone: Dictionary = job.stone
@@ -790,6 +890,12 @@ func _show_result(money_lines: Array) -> void:
 			job.happy = true
 			head = "The lab did the work"
 			color = Style.PLUM
+	var says: Array = People.PLEASED if job.happy else People.PUT_OUT
+	if job.get("upset", false):    # the haggling outweighs a right call
+		job.happy = false
+		says = People.OFFENDED
+	elif job.happy and job.get("squeezed", false):
+		says = People.SQUEEZED
 	var lines := []
 	if stone.answer == "lab":
 		lines.append({"text": "The right call here was: send it to a laboratory.", "color": Style.INK})
@@ -798,8 +904,8 @@ func _show_result(money_lines: Array) -> void:
 		lines.append({"text": "It is: %s." % Gems.kind_name(stone.truth), "color": Style.INK})
 	lines.append({"text": "The sign: %s. %s" % [clue[0], clue[1]], "color": Style.PLUM})
 	lines.append_array(money_lines)
-	result = {"head": head, "color": color, "lines": lines, "stars": job.stars,
-		"say": People.pick(People.PLEASED if job.happy else People.PUT_OUT, rng), "who": job.person.name}
+	result = {"head": head, "color": color, "lines": lines, "stars": job.stars, "moved": job.moved,
+		"say": People.pick(says, rng), "who": job.person.name}
 	stage = "result"
 	dialog.visible = false
 	main.shop.customer_emote(customer_id, "happy" if job.happy else "angry")
@@ -841,6 +947,7 @@ func end_day() -> void:
 	stage = ""
 	job = {}
 	register.close()
+	barter.close()
 	_tidy_counter()
 	dialog.visible = false
 	hud.visible = false
@@ -1045,7 +1152,7 @@ func gain_xp(amount: int) -> void:
 
 ## With a stone in hand the handbook opens on that stone's tab, not wherever it was left.
 func toggle_handbook() -> void:
-	if not main.handbook.is_open() and job.has("stone") and ["stone", "loupe", "verdict", "offer", "result"].has(stage):
+	if not main.handbook.is_open() and job.has("stone") and ["stone", "loupe", "verdict", "offer", "haggle", "result"].has(stage):
 		main.handbook.open(job.stone.species)
 	else:
 		main.handbook.toggle()
@@ -1129,10 +1236,13 @@ func skip() -> void:
 			"verdict":
 				give_verdict(right_answer())
 			"offer":
-				if job.offer > 0 and Game.money >= job.offer and job.right:
-					accept_offer()
+				refuse_offer()
+			"haggle":
+				# A haggle already over can only be closed: no_deal() would leave it open.
+				if job.right or barter.haggle.over:
+					barter.auto_step()
 				else:
-					refuse_offer()
+					barter.no_deal()
 			"staff":
 				team.finish()
 			"result", "done", "staff_done":
@@ -1152,6 +1262,7 @@ func _force_job(spec: Dictionary) -> void:
 	for c in [result_card, verdict_card, desk_card]:
 		c.visible = false
 	register.close()
+	barter.close()
 	_put_away_desk()
 	leave_office()
 	if main.inspect.is_open():
@@ -1225,7 +1336,7 @@ func dev_command(command: String) -> String:
 			elif arg == "cut" and p.size() > 3 and Gems.SPECIES.has(p[2]) and Business.CUTS.has(p[3]):
 				_force_job({"type": "cut", "species": p[2], "cut": p[3]})
 			elif (arg == "sell" or arg == "appraise") and p.size() > 2 and Gems.CASES.has(p[2]):
-				var carats := Days.carats_for(p[2], arg, Game.money, rng)
+				var carats := Days.carats_for(p[2], Game.money, rng)
 				_force_job({"type": arg, "case": p[2], "carats": carats})
 		"verdict":
 			give_verdict(arg)

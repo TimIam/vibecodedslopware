@@ -39,9 +39,12 @@ func add_money(n: int) -> void:
 	money = max(0, money + n)
 	changed.emit()
 
-func add_reputation(n: int) -> void:
+## Returns what really changed: nothing is added to five stars, or taken from none.
+func add_reputation(n: int) -> int:
+	var before := reputation
 	reputation = clampi(reputation + n, 0, 100)
 	changed.emit()
+	return reputation - before
 
 ## Returns the new level when this experience reaches one, else 0.
 func add_xp(n: int) -> int:

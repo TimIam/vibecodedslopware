@@ -6,6 +6,10 @@ var _content: Control
 
 func _init() -> void:
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# The bar's room is kept even while it is hidden, so what is held is always the same width. With AUTO a
+	# line that only just fits wraps when the bar shows, the box grows, the bar goes, the line unwraps, the box
+	# shrinks, the bar is back: all deferred, so it never ends and the game freezes ("Message queue out of memory").
+	vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 
 func hold(content: Control) -> void:
 	_content = content

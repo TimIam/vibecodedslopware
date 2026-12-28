@@ -17,12 +17,15 @@ const SCANNER_AT := Vector2(0.405, 0.06) # middle of the plate
 const PLATE := Vector2(0.14, 0.25)       # its size; a box must cross the middle line inside it
 const BAG_AT := Vector2(0.52, -0.14)
 const BAG_R := 0.05
-const MAT := Rect2(-0.2, -0.158, 0.68, 0.34)      # out only during a sale
+const MAT := Rect2(-0.2, -0.178, 0.68, 0.36)      # out only during a sale
 const AREA := Rect2(-0.17, -0.15, 0.695, 0.305)   # where a box's middle may be
 ## Where the boxes wait. A bigger sale drops the next box in as a place comes free. Two is what the
 ## register view shows on an upright phone: add places only if that view is made wider.
 ## They stand corner to corner: one straight behind the other is hidden by the front box's lid.
-const SLOTS := [Vector2(0.158, 0.095), Vector2(0.27, -0.115)]
+## On a phone the tutorial's ring round the front box (flow/hints.gd) has to fit on the screen
+## and stay below the back box's price, and the one round the scanner has to clear that price too.
+const SLOTS := [Vector2(0.18, 0.125), Vector2(0.27, -0.13)]
+const PHONE_AIM := Vector2(0.035, 0.03)  # upright, the scanner's ring sits this far off the plate's middle
 
 # ---- the feel ----
 const RADIUS := 0.064          # boxes bump each other at twice this
@@ -186,7 +189,10 @@ func box_screen_position(i: int) -> Vector2:
 	return _project(Vector3(box.pos.x, TOP + Look.HIGH + box.lift, box.pos.y))
 
 func scanner_screen_position() -> Vector2:
-	return _project(Vector3(SCANNER_AT.x, TOP + 0.02, SCANNER_AT.y))
+	var camera := _camera()
+	var upright: bool = camera != null and camera.screen.y > camera.screen.x
+	var at := SCANNER_AT + (PHONE_AIM if upright else Vector2.ZERO)
+	return _project(Vector3(at.x, TOP + 0.02, at.y))
 
 func _camera() -> Camera3D:
 	var shop := get_parent()

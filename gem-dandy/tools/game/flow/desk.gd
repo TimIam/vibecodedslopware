@@ -160,10 +160,10 @@ func settle(cut: String, score: float) -> Dictionary:
 	if stars > 0 and "rug" in Game.upgrades:
 		stars += 1
 	Game.add_money(fee)
-	Game.add_reputation(stars)
+	var moved := Game.add_reputation(stars)
 	if quality.id != "chipped":
 		flow.gain_xp(Business.XP.cut)
-	return {"quality": quality, "fee": fee, "stars": stars, "happy": quality.id != "chipped"}
+	return {"quality": quality, "fee": fee, "stars": stars, "moved": moved, "happy": quality.id != "chipped"}
 
 func _order_done(t: Dictionary, score: float) -> void:
 	var job: Dictionary = flow.job
@@ -199,7 +199,7 @@ func _order_done(t: Dictionary, score: float) -> void:
 	flow.main.shop.set_view("counter")
 	if got.happy:
 		flow.main.shop.put_item(Business.cut_piece(t.species, t.cut, quality.id, "order"))
-	flow.result = {"head": head, "color": color, "lines": lines, "stars": got.stars, "who": job.person.name,
+	flow.result = {"head": head, "color": color, "lines": lines, "stars": got.stars, "moved": got.moved, "who": job.person.name,
 		"say": People.pick(People.CUT_PLEASED if got.happy else People.CUT_PUT_OUT, flow.rng)}
 	flow.stage = "result"
 	flow.main.shop.customer_emote(flow.customer_id, "happy" if got.happy else "angry")

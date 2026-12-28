@@ -100,7 +100,11 @@ static func result(card: Control, flow: Node) -> void:
 		var stars := Stars.new(22.0)
 		stars.value = Game.stars()
 		row.add_child(stars)
-		row.add_child(Style.label(star_change(r.stars), 18, Style.GREEN if r.stars > 0 else Style.RED))
+		var moved: int = r.get("moved", r.stars)    # five stars takes no more, none loses no more
+		var words := star_change(moved)
+		if moved == 0:
+			words = "Already 5 stars" if r.stars > 0 else "No stars to lose"
+		row.add_child(Style.label(words, 18, Style.GREEN if moved > 0 else (Style.RED if moved < 0 else Style.SOFT)))
 		card.body.add_child(row)
 	_button(card.foot, "Carry on", Style.GREEN, flow.carry_on, Color.WHITE, 22)
 

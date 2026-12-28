@@ -9,8 +9,9 @@ const FEE := 40            # an appraisal
 const GRAND_FEE := 70      # with the chandelier
 const LAB_FEE := 30
 const HONEST_FEE := 20     # the thank-you for saying a stone is not what the seller claimed
+const WILLING := 0.33      # the share of appraisal customers who would sell the stone too
 const SORRY := 20          # paid out after a wrong appraisal
-const BUY_AT := 0.6        # the shop pays this share of what a stone sells for
+const BUY_AT := 0.6        # about what a haggle settles at, of what a stone sells for: sizes the stones
 const STARS_RIGHT := 5     # reputation points (20 = one star)
 const STARS_WRONG := -8
 const SALE_STARS := 2      # a sale rung up without a slip
@@ -107,7 +108,7 @@ static func normal_jobs(rng: RandomNumberGenerator, upgrades: Array, money: int,
 				"cut": cuts[rng.randi() % cuts.size()]})
 		else:
 			var case_id := random_case(rng)
-			out.append({"type": type, "case": case_id, "carats": carats_for(case_id, type, money, rng),
+			out.append({"type": type, "case": case_id, "carats": carats_for(case_id, money, rng),
 				"herrings": rng.randi_range(0, 2)})
 	return out
 
@@ -124,10 +125,8 @@ static func random_case(rng: RandomNumberGenerator) -> String:
 static func claim_of(species: String) -> String:
 	return {"diamond": "dia_natural", "ruby": "ruby_natural", "emerald": "em_natural", "sapphire": "sap_natural"}[species]
 
-## Sellers bring stones the till can stretch to.
-static func carats_for(case_id: String, type: String, money: int, rng: RandomNumberGenerator) -> float:
-	if type != "sell":
-		return snappedf(rng.randf_range(0.6, 2.2), 0.1)
+## Stones people bring in, to sell or to have looked at, are ones the till can stretch to.
+static func carats_for(case_id: String, money: int, rng: RandomNumberGenerator) -> float:
 	var claim := claim_of(Gems.CASES[case_id].species)
 	var limit := clampf(money * 0.6, 300.0, 600.0)
 	var fits := []
@@ -138,7 +137,3 @@ static func carats_for(case_id: String, type: String, money: int, rng: RandomNum
 		return 0.1
 	# The larger ones that fit, so the stakes grow with the shop.
 	return fits[rng.randi_range(maxi(0, fits.size() - 3), fits.size() - 1)]
-
-## What the shop offers for a stone it takes to be this kind, in whole tens.
-static func offer_for(kind: String, carats: float) -> int:
-	return int(round(Gems.value(kind, carats) * BUY_AT / 10.0)) * 10

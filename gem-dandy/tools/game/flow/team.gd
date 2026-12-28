@@ -5,6 +5,7 @@ const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
 const Business = preload("res://data/business.gd")
 const Days = preload("res://flow/days.gd")
+const Barter = preload("res://barter/rules.gd")
 const Ui = preload("res://flow/ui.gd")
 
 const WORK := 2.4           # seconds at the work for a beginner
@@ -70,6 +71,7 @@ func finish() -> void:
 	var shop: Node = flow.main.shop
 	var job: Dictionary = flow.job
 	var out: Dictionary
+	var before := Game.reputation
 	match member.role:
 		"cashier":
 			out = _serve()
@@ -84,8 +86,9 @@ func finish() -> void:
 	var note := ""
 	if out.money != 0:
 		note = flow.signed(out.money)
-	if out.stars != 0:
-		note += ("   " if note != "" else "") + "%s%.2f stars" % ["+" if out.stars > 0 else "-", absf(out.stars) / 20.0]
+	var moved: int = Game.reputation - before    # not out.stars: five stars takes no more
+	if moved != 0:
+		note += ("   " if note != "" else "") + "%s%.2f stars" % ["+" if moved > 0 else "-", absf(moved) / 20.0]
 	if note != "":
 		# Once, and for as long as their line is up.
 		flow.toast(note, Style.RED if out.money < 0 or out.good < 0 else Style.GREEN, LINGER - 0.5)
@@ -129,7 +132,7 @@ func _read_stone() -> Dictionary:
 	var job: Dictionary = flow.job
 	var stone: Dictionary = job.stone
 	var kind := Business.appraiser_call(member, stone, flow.rng)
-	var stars: int = flow.grade(kind)
+	job["stars"] = flow.grade(kind)
 	var right: bool = job.right
 	var called := Gems.kind_name(kind)
 	var line := "I'd call it: %s." % called
@@ -143,36 +146,30 @@ func _read_stone() -> Dictionary:
 		line += " Oh no, it was really: %s." % Gems.kind_name(stone.truth)
 	elif not right:
 		verdict = "the laboratory was not needed"
-	var money := 0
-	var happy: bool = right or kind == "lab"
 	var log := "%s called %s's stone %s: %s." % [member.name, job.person.name, called, verdict]
 	if kind == "lab":    # not a name for a stone, so it reads differently
 		log = "%s sent %s's stone to the laboratory%s." % [member.name, job.person.name, "" if right else ", though it was not needed"]
-	if job.type == "appraise":
-		money = flow.pay_appraisal()
-	else:
+	var haggle := {}
+	if job.type == "sell":    # an appraiser never makes an offer to someone who came for an appraisal
 		if kind == "lab":
 			Game.add_money(-Days.LAB_FEE)
 			line += " The fee was %s." % Ui.money(Days.LAB_FEE)
-		job["offer"] = Days.offer_for(job.known, stone.carats)
-		if job.offer > 0 and Game.money >= job.offer:
-			var offered: int = job.offer
-			var got: Dictionary = flow.buy_stone()
-			money = got.money
-			happy = got.happy and happy
-			if got.happy:
-				line += " Bought for %s." % Ui.money(offered)
-				log += " Bought for %s." % Ui.money(offered)
-			else:
-				line += " My offer was too low."
-				log += " The seller walked."
-		else:
-			var short: bool = job.offer > 0
-			var got: Dictionary = flow.turn_down()
-			money = got.money
-			happy = got.happy and happy
+		haggle = _haggle(stone)
+	var out: Dictionary = flow.settle_stone(haggle)    # counts the call: stars and experience
+	var money: int = out.money
+	var happy: bool = (right or kind == "lab") and not job.get("upset", false)
+	if job.type == "sell":
+		if haggle.is_empty():
+			var short: bool = flow.resale() >= Barter.LEAST_RESALE
 			line += " Till's short, so I said no." if short else " Not worth buying."
 			log += " Not bought."
+		elif haggle.paid > 0:
+			line += " Bought for %s." % Ui.money(haggle.paid)
+			log += " Bought for %s." % Ui.money(haggle.paid)
+		else:
+			line += {"insulted": " They stormed off.", "patience": " We couldn't agree a price.",
+				"second_thoughts": " They kept it.", "declined": " They wanted too much."}[haggle.reason]
+			log += " The seller walked." if haggle.reason == "insulted" else " Not bought."
 	if money != 0:
 		log += " %s" % flow.signed(money)
 	if job.type == "sell" and right and kind == "lab" and money < 0:
@@ -180,7 +177,18 @@ func _read_stone() -> Dictionary:
 	var good := 1
 	if not right:
 		good = 0 if kind == "lab" else -1
-	return {"line": line, "money": money, "stars": stars, "good": good, "happy": happy, "log": log}
+	return {"line": line, "money": money, "stars": job.stars, "good": good, "happy": happy, "log": log}
+
+## The appraiser's own go at the price, or {} when there is nothing to haggle over.
+func _haggle(stone: Dictionary) -> Dictionary:
+	var resale: int = flow.resale()
+	if not Barter.can_open(resale, Game.money):
+		return {}
+	var job: Dictionary = flow.job
+	var h := Barter.new(resale, Gems.value(stone.truth, stone.carats), Barter.temper_of(job.person.name), flow.rng,
+		{"till": Game.money, "shop_stars": Game.stars()})
+	Barter.staff_haggle(h, int(member.skill), flow.rng)
+	return {"paid": h.paid, "stars": h.stars, "reason": "" if h.paid > 0 else h.result.reason}
 
 func _cut() -> Dictionary:
 	var job: Dictionary = flow.job

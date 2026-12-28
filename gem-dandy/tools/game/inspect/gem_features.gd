@@ -614,6 +614,58 @@ static func _clip(cut: Dictionary, line: Array, y: float, margin: float) -> Arra
 		runs.append(run)
 	return runs
 
+## Straight colour zones meeting at angles, as a natural crystal can show in the liquid (so can a
+## flux-grown one): they follow the crystal's own flat faces and take no notice of the facets. Not a
+## clue: the handbook's genuine stone wears them. One slice through the middle, facing `view` (the
+## stone's basis in the picture), trimmed to the stone.
+static func zoning(cut: Dictionary, color: Color, view: Basis, strength := 1.0) -> Node3D:
+	var f := {"node": Node3D.new(), "mats": [], "meshes": [], "probes": []}
+	f.node.name = "zoning"
+	var back := view.inverse()
+	var mid := Vector3(0, -0.17, 0)
+	var across := back * Vector3.RIGHT
+	var up := back * Vector3.UP
+	var toward := back * Vector3.BACK
+	var flat := PackedVector2Array()
+	for e in cut.edges:
+		var a: Vector3 = e[0]
+		var b: Vector3 = e[1]
+		var da := (a - mid).dot(toward)
+		var db := (b - mid).dot(toward)
+		if da * db <= 0.0 and absf(da - db) > 0.0001:
+			var p := a.lerp(b, da / (da - db)) - mid
+			flat.append(Vector2(p.dot(across), p.dot(up)))
+	var hull := Geometry2D.convex_hull(flat)
+	var low := Vector2.INF
+	var high := -Vector2.INF
+	for p in hull:
+		low = low.min(p)
+		high = high.max(p)
+	for i in hull.size():
+		hull[i] = (low + high) * 0.5 + (hull[i] - (low + high) * 0.5) * 0.96
+	# Nested six-sided bands about a point a little off the middle, so that their corners show.
+	var centre := Vector2(lerpf(low.x, high.x, 0.4), lerpf(low.y, high.y, 0.42))
+	var reach := (high - low).x
+	var dark := GemMesh.Soup.new()
+	var pale := GemMesh.Soup.new()
+	for band in [[0.07, 0.05, dark], [0.17, 0.025, pale], [0.25, 0.065, dark], [0.38, 0.025, pale], [0.45, 0.05, dark], [0.57, 0.08, dark]]:
+		var near: float = band[0] * reach / cos(PI / 6.0)
+		var far: float = (band[0] + band[1]) * reach / cos(PI / 6.0)
+		for k in 6:
+			var one := Vector2.from_angle(k * PI / 3.0 - 0.02)
+			var two := Vector2.from_angle((k + 1) * PI / 3.0 - 0.02)
+			var piece := PackedVector2Array([centre + one * near, centre + two * near, centre + two * far, centre + one * far])
+			for poly in Geometry2D.intersect_polygons(piece, hull):
+				var index := Geometry2D.triangulate_polygon(poly)
+				for t in range(0, index.size(), 3):
+					var p: Array[Vector3] = []
+					for j in 3:
+						p.append(mid + across * poly[index[t + j]].x + up * poly[index[t + j]].y)
+					(band[2] as GemMesh.Soup).tri(p[0], p[1], p[2], toward, toward, toward)
+	_add(f, dark, _sheet(color.darkened(0.5), 0.55 * strength))
+	_add(f, pale, _sheet(color.lerp(Color.WHITE, 0.65), 0.6 * strength))
+	return f.node
+
 static func _anchor_runs(f: Dictionary, runs: Array, radius: float) -> void:
 	for run in runs:
 		for i in range(1, run.size(), 4):

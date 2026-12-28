@@ -70,6 +70,8 @@ const CUT := [
 ]
 const CUT_PLEASED := ["Look at it sparkle!", "My pebble is a jewel!", "I'll never take it off."]
 const CUT_PUT_OUT := ["My stone! My poor stone!", "It used to be bigger.", "Oh. Oh dear."]
+const SQUEEZED := ["Well. You know how to drive a bargain.", "I expected a bit more, truth be told.", "Hmph. Fine."]
+const OFFENDED := ["Some shop this is!", "I'll be telling people about this.", "The cheek of it!"]
 const PUT_OUT := ["Hmm. That's not what my cousin found out.", "I got a second opinion. Oh dear.", "I'll be telling people about this."]
 
 ## The look dictionary the shop wants.

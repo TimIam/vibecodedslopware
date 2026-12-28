@@ -11,6 +11,7 @@ extends SceneTree
 const Business = preload("res://data/business.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
+const Barter = preload("res://barter/rules.gd")
 
 const SEEDS := 24
 const LAST_DAY := 70
@@ -18,11 +19,16 @@ const START_MONEY := 600          # core/game.gd START_MONEY
 
 ## right: chance of the right call. slip: chance of too much change at the till. cut / spread: desk score.
 ## own: the most of their own rough they cut in one office visit.
+## face: the face they open a haggle at and, then, the one they settle for (barter/rules.gd mood());
+## empty: they do not read it, and offer these parts of the resale. buys: chance they press "Make an offer"
+## to an appraisal customer who would sell.
 const PLAYERS := {
-	"careful":  {"right": 0.95, "slip": 0.0,  "cut": 0.80, "spread": 0.10, "own": 2},
-	"careless": {"right": 0.60, "slip": 0.25, "cut": 0.55, "spread": 0.20, "own": 1},
-	"eager":    {"right": 0.85, "slip": 0.05, "cut": 0.70, "spread": 0.15, "own": 2},
+	"careful":  {"right": 0.95, "slip": 0.0,  "cut": 0.80, "spread": 0.10, "own": 2, "face": [3, 3], "buys": 1.0},
+	"careless": {"right": 0.60, "slip": 0.25, "cut": 0.55, "spread": 0.20, "own": 1, "face": [], "buys": 0.5},
+	"eager":    {"right": 0.85, "slip": 0.05, "cut": 0.70, "spread": 0.15, "own": 2, "face": [2, 3], "buys": 1.0},
 }
+const BLIND := [0.45, 0.55, 0.65]    # a player who does not read the face offers these
+const BLIND_TAKES := 0.75            # and pays their asking price up to this part of the resale
 const ORDER := ["careful", "careless", "eager"]
 
 ## What a careful player saves for, in turn. Locked things are passed over until they open.
@@ -109,33 +115,78 @@ func _answers(s: Dictionary, stone: Dictionary) -> Array:    # flow.answers_toda
 	var out: Array = all.filter(func(a): return short.has(a))
 	return out if out.has(stone.answer) else all
 
-## flow.give_verdict, grade, pay_appraisal, buy_stone, turn_down / team._read_stone
-func _stone_job(s: Dictionary, job: Dictionary, kind: String) -> void:
+## The player's side of barter/card.gd: reads the face, or does not.
+func _play_haggle(h: RefCounted, p: Dictionary) -> void:
+	if p.face.is_empty():
+		var i := 0
+		while not h.over:
+			if h.can_take() and h.asking <= h.resale * BLIND_TAKES:
+				h.take_theirs()
+			else:
+				h.send(int(h.resale * BLIND[mini(i, BLIND.size() - 1)]))
+				i += 1
+		return
+	h.send(h.lowest_for(p.face[0]))
+	while not h.over:
+		if h.can_take() and h.asking <= h.lowest_for(p.face[1]):
+			h.take_theirs()
+		else:
+			h.send(maxi(h.last_offer + h.step, h.lowest_for(p.face[1])))
+
+## flow.give_verdict, grade, score_call, pay_appraisal, settle_stone / team._read_stone. `member` is the
+## hired appraiser on the job, or {} when the player `p` does it. Returns the reputation moved.
+func _stone_job(s: Dictionary, job: Dictionary, kind: String, p: Dictionary, member: Dictionary) -> int:
 	var stone: Dictionary = job.stone
 	var right: bool = kind == stone.answer
 	var known: String = stone.truth if kind == "lab" else kind
+	var stars := 0
 	if right:
-		s.stars += Days.STARS_RIGHT
-		_xp(s, Business.XP.right)
+		stars = Days.STARS_RIGHT + (1 if "rug" in s.upgrades else 0)
 	elif kind != "lab":
-		s.stars += Days.STARS_WRONG
-	if job.type == "appraise":
+		stars = Days.STARS_WRONG
+	var sale: bool = job.type == "sell"
+	if sale and kind == "lab":
+		_earn(s, -Days.LAB_FEE, "stones bought")
+	# Whether there is a haggle: a seller, or an appraisal customer who would sell and is asked.
+	var asks := sale
+	if not sale and member.is_empty() and not Days.TUTORIAL.has(s.day):
+		asks = rng.randf() < Days.WILLING and rng.randf() < p.buys
+	var resale := Gems.value(known, stone.carats)
+	var real := Gems.value(stone.truth, stone.carats)
+	var paid := 0
+	var haggled := 0
+	var declined := true
+	if asks and Barter.can_open(resale, s.money):
+		var names: Array = Barter.REGULARS.keys()
+		var h := Barter.new(resale, real, Barter.temper_of(names[rng.randi() % names.size()]), rng,
+			{"till": s.money, "shop_stars": s.stars / 20.0, "reluctant": not sale})
+		if member.is_empty():
+			_play_haggle(h, p)
+		else:
+			Barter.staff_haggle(h, int(member.skill), rng)
+		paid = h.paid
+		haggled = h.stars
+		declined = h.paid == 0 and h.result.reason == "declined"
+		tally["haggles"] = tally.get("haggles", 0) + 1
+		tally["deals"] = tally.get("deals", 0) + (1 if paid > 0 else 0)
+		tally["haggle_stars"] = tally.get("haggle_stars", 0) + haggled
+	if right:
+		_xp(s, Business.XP.right)
+	s.stars = clampi(s.stars + stars + haggled, 0, 100)
+	if paid > 0:    # buy_stone
+		_earn(s, -paid, "stones bought")
+		_earn(s, real, "stones bought")
+		_xp(s, Business.XP.sale)
+	if not sale:
 		var fee: int = Days.GRAND_FEE if "chandelier" in s.upgrades else Days.FEE
 		var money := fee
 		if not right:
 			money = fee - Days.LAB_FEE if kind == "lab" else -Days.SORRY
 		_earn(s, money, "appraisals")
-		return
-	if kind == "lab":
-		_earn(s, -Days.LAB_FEE, "stones bought")
-	var offer := Days.offer_for(known, stone.carats)
-	if offer > 0 and s.money >= offer:
-		if offer < Days.offer_for(stone.truth, stone.carats) * 0.9:
-			return    # they walk
-		_earn(s, Gems.value(stone.truth, stone.carats) - offer, "stones bought")
-		_xp(s, Business.XP.sale)
-	elif right and Gems.value(stone.truth, stone.carats) < Gems.value(Days.claim_of(stone.species), stone.carats):
+	elif paid == 0 and declined and haggled >= 0 and right \
+			and real < Gems.value(Days.claim_of(stone.species), stone.carats):
 		_earn(s, Days.HONEST_FEE, "honest thank-yous")
+	return stars + haggled
 
 func _player_call(s: Dictionary, stone: Dictionary, p: Dictionary) -> String:
 	if rng.randf() < p.right:
@@ -185,7 +236,7 @@ func _play_day(s: Dictionary, p: Dictionary) -> void:
 				job["stone"] = Gems.make_stone(job["case"], rng, int(job.get("herrings", 0)), float(job.get("carats", 0.0)))
 				var kind: String = _player_call(s, job.stone, p) if member.is_empty() \
 					else Business.appraiser_call(member, job.stone, rng)
-				_stone_job(s, job, kind)
+				_stone_job(s, job, kind, p, member)
 	s.stars = clampi(s.stars, 0, 100)
 	if not tutorial:    # flow._pay_wages
 		_earn(s, -mini(Business.wages(s.staff), s.money), "wages")
@@ -350,12 +401,14 @@ func _career(who: String, seed_value: int) -> Dictionary:
 	rng.seed = seed_value
 	var s := _new_shop()
 	s["money_at"] = {}
+	s["stars_at"] = {}
 	while s.day <= LAST_DAY:
 		_play_day(s, PLAYERS[who])
 		if s.day == 6:
 			s["after_lessons"] = s.money
 		_office(s, who)    # the evening's office visit counts towards the next morning
 		s.money_at[s.day] = s.money
+		s.stars_at[s.day] = s.stars
 		if WISHES.all(func(id): return s.when.has(id)):
 			_note(s, "everything")
 	return s
@@ -402,11 +455,20 @@ func _progress() -> void:
 	_row("after the lessons", ORDER.map(func(who): return "$%d" % _median(runs[who].map(func(r): return r.after_lessons))))
 	for day in [10, 15, 20, 30, 45, 60, 70]:
 		_row("morning of day %d" % day, ORDER.map(func(who): return "$%d" % _median(runs[who].map(func(r): return r.money_at[day]))))
+	print("\nShop rating (stars)")
+	for day in [10, 20, 30, 70]:
+		_row("morning of day %d" % day, ORDER.map(func(who):
+			return "%.2f" % (_median(runs[who].map(func(r): return r.stars_at[day])) / 20.0)))
+	_row("haggles a day", ORDER.map(func(who): return "%.2f" % (float(tallies[who].get("haggles", 0)) / (SEEDS * LAST_DAY))))
+	_row("of them ending in a deal", ORDER.map(func(who):
+		return "%d%%" % roundi(100.0 * tallies[who].get("deals", 0) / maxf(1.0, tallies[who].get("haggles", 0)))))
+	_row("stars a haggle", ORDER.map(func(who):
+		return "%+.3f" % (tallies[who].get("haggle_stars", 0) / 20.0 / maxf(1.0, tallies[who].get("haggles", 0)))))
 	print("\nWhere the money went, per day played (average)")
 	var keys := []
 	for who in ORDER:
 		for k in tallies[who]:
-			if k != "turned_away" and not keys.has(k):
+			if not ["turned_away", "haggles", "deals", "haggle_stars"].has(k) and not keys.has(k):
 				keys.append(k)
 	for k in keys:
 		_row(k, ORDER.map(func(who): return "%.1f" % (float(tallies[who].get(k, 0)) / (SEEDS * LAST_DAY))))
@@ -469,9 +531,9 @@ func _job_value(level: int, type: String, member: Dictionary, p: Dictionary) -> 
 				_order_job(s, cut, _score(p) if member.is_empty() else Business.cutter_score(member, rng))
 			_:
 				var id := Days.random_case(rng)
-				var stone := Gems.make_stone(id, rng, rng.randi_range(0, 2), Days.carats_for(id, type, 3000, rng))
+				var stone := Gems.make_stone(id, rng, rng.randi_range(0, 2), Days.carats_for(id, 3000, rng))
 				var kind: String = _player_call(s, stone, p) if member.is_empty() else Business.appraiser_call(member, stone, rng)
-				_stone_job(s, {"type": type, "stone": stone}, kind)
+				_stone_job(s, {"type": type, "stone": stone}, kind, p, member)
 		total += s.money - before
 	return total / trials
 
@@ -543,10 +605,10 @@ func _loops() -> void:
 	for i in trials:
 		var s := _job_shop(3)
 		var id := Days.random_case(rng)
-		var stone := Gems.make_stone(id, rng, 0, Days.carats_for(id, "sell", 3000, rng))
+		var stone := Gems.make_stone(id, rng, 0, Days.carats_for(id, 3000, rng))
 		# Calls at random among the five answers that are not the right one plus, one time in six, the right one.
 		var answers: Array = Gems.ANSWERS[stone.species]
-		_stone_job(s, {"type": "sell", "stone": stone}, answers[rng.randi() % answers.size()])
+		_stone_job(s, {"type": "sell", "stone": stone}, answers[rng.randi() % answers.size()], PLAYERS.careful, {})
 		total += s.money - 3000
 	print("  buying every seller's stone on a random call, $3000 in the till: %+d a stone on average"
 		% roundi(total / trials))

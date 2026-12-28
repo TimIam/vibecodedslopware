@@ -148,6 +148,10 @@ func set_stone(new_stone: Dictionary) -> void:
 		var f := Features.build(key, stone, cut, place.at, place.size)
 		_inside.add_child(f.node)
 		features[key] = f
+	# The handbook's genuine stone in the liquid: set basis_now first, the zones face that way.
+	if stone.get("zoned", false):
+		# Fainter in an emerald, whose darker green would make stripes of them.
+		_inside.add_child(Features.zoning(cut, stone.color, basis_now, 0.5 if stone.species == "emerald" else 0.8))
 	_built = true
 	_apply_look()
 	_apply_view()

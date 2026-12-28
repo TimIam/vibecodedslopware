@@ -1,6 +1,6 @@
 # Gem Dandy
 
-A cartoon jewelry shop in Godot 4.6, live at `/gem-dandy/`. Tim asked for a simpler, friendlier game built round the idea of Gemstone Inspection Simulator (`gemstone-inspection/`, which stays as it is): people in the stubby style of Par for the Curse with wobbly physical movement, translucent cartoon gems, tutorial days, a handbook on the right with two example pictures from different angles for everything, a till that faces the cashier, and glass jewelry counters all round.
+A cartoon jewelry shop in Godot 4.6, live at `/gem-dandy/`. Tim asked for a simpler, friendlier game built round the idea of Gemstone Inspection Simulator (`gemstone-inspection/`, which stays as it is): people in the stubby style of Par for the Curse with wobbly physical movement, translucent cartoon gems, tutorial days, a handbook on the right with two example pictures from different angles for everything (except liquid-dish clues: a genuine stone with a green check beside the clue with a red X, same angle and light), a till that faces the cashier, and glass jewelry counters all round.
 
 Stage two, which he asked for after the first release: a gem cutting desk whose tools are bought with takings, shop and display upgrades (like Supermarket Simulator), staff who cut and appraise, cuts that unlock as you learn them, and ringing up by sliding little jewelry boxes across a scanner, as at a supermarket. `tools/game/STAGE2.md` is its design.
 
@@ -25,6 +25,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Saved state | `core/game.gd` |
 | Shop layout, characters, camera | `shop/` |
 | Loupe view, how clues look, handbook | `inspect/` |
+| Haggling over a stone: temperaments, what insults them, stars (constants at the top of `rules.gd`) | `barter/` (`card.gd` is the card; `flow.gd` settles it) |
 | Colours and buttons | `ui/style.gd` |
 | Web page round the game (site top bar) | `web/shell.html` |
 
@@ -37,6 +38,7 @@ node gem-dandy/tools/godot.mjs import     # after adding or changing assets
 node gem-dandy/tools/godot.mjs check      # every script parses
 node gem-dandy/tools/godot.mjs test       # plays all the lessons and normal days
 node gem-dandy/tools/godot.mjs script res://inspect/test_inspect.gd
+node gem-dandy/tools/godot.mjs script res://barter/test_barter.gd
 node gem-dandy/tools/godot.mjs script res://shop/test_shop.gd
 node gem-dandy/tools/godot.mjs script res://shop/test_fit.gd     # hair stays under hats
 node gem-dandy/tools/godot.mjs script res://shop/test_walk.gd    # nobody walks through anybody (about 4 minutes)
@@ -54,9 +56,11 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 ## Traps
 
 - `shot` draws on the graphics card and refuses to run while a game is open: this is the PC Tim plays on. Only if Tim says to carry on anyway, set `SHOT_WHILE_PLAYING=1` (it still wants 3 GB free).
+- `flow/fit_scroll.gd` keeps the scroll bar's room (`SCROLL_MODE_RESERVE`). With AUTO, a line that only just fits wraps and unwraps for ever and the game freezes; `barter/test_barter.gd` checks it.
 - The loupe's backdrop needs `render_priority = -100`. Anything less and it paints over the translucent clues (`inspect/gem_stage.gd`).
 - Only one Godot may import the project at a time; `godot.mjs` holds a lock, so go through it.
 - `tests/balance.gd` copies how the flow and office settle jobs and purchases: change it when those rules change, and run it after touching `data/business.gd`.
+- A stone's stars and experience are counted only when the haggle ends (`flow.gd` `settle_stone`), and nothing a customer shows may depend on what the stone really is: either would give the answer away.
 - Nothing from the middle of a day is saved: Continue replays it from the morning, so lesson stock cannot be sold twice.
 - A cabochon is a smooth dome with no facets; the desk counts its steps as passes. Keep it that way.
 - The gem facts must stay true. A glass-filled ruby or emerald fracture is "filled", never oil or resin, and sending a stone to a laboratory is sometimes the right answer. The realistic game's `tools/core/GemEvidence.h` is the reference. No photographs from its sources.

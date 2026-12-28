@@ -11,6 +11,7 @@ const Days = preload("res://flow/days.gd")
 const Business = preload("res://data/business.gd")
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
+const Barter = preload("res://barter/rules.gd")
 
 var game: Node
 var main: Node
@@ -38,6 +39,7 @@ func _run() -> void:
 		return
 	flow.fast = true
 	flow.rng.seed = 20261228
+	flow.willing_share = 0.0    # an appraisal is only an appraisal, unless a test says "willing"
 
 	await _title()
 	await _day_one()
@@ -63,6 +65,7 @@ func _run() -> void:
 	await _layouts()
 	await _stage_two_layouts()
 	await _playtest_findings()
+	await _bartering()
 	await _dev_commands()
 	await _real_walk_in()
 	await _real_staff()
@@ -131,10 +134,10 @@ func _replay_and_short_till() -> void:
 	var dearest := 0
 	for i in 200:
 		var case_id: String = Days.random_case(rng)
-		var carats := Days.carats_for(case_id, "sell", 100000, rng)
+		var carats := Days.carats_for(case_id, 100000, rng)
 		var claim := Days.claim_of(Gems.CASES[case_id].species)
 		dearest = maxi(dearest, int(Gems.value(claim, carats) * Days.BUY_AT))
-	_check("sellers never ask more than the cap, however rich the till", dearest <= 600, str(dearest))
+	_check("stones people bring stay under the cap, however rich the till", dearest <= 600, str(dearest))
 
 func _has_text(under: Node, words: String) -> bool:
 	for child in under.get_children():
@@ -311,14 +314,28 @@ func _day_three() -> void:
 	money = game.money
 	rep = game.reputation
 	flow.give_verdict("dia_natural")
-	var offer: int = flow.job.offer
-	_check("the offer follows your call", flow.stage == "offer" and offer == Days.offer_for("dia_natural", 0.2) and offer > 0)
-	_check("offer button", _press(flow.dialog, "Offer"))
+	var h: RefCounted = flow.barter.haggle
+	_check("the haggle opens on your call", flow.stage == "haggle" and flow.barter.is_open()
+		and h.resale == Gems.value("dia_natural", 0.2) and not flow.dialog.visible, str(flow.state()))
+	_check("and nothing has moved yet, so nothing gives the answer away", game.money == money and game.reputation == rep
+		and not flow.news.visible)
+	await _frames(3)
+	_check("the lesson says how to haggle", flow.pointer.text.contains("Offer"), flow.pointer.text)
+	_check("without covering the card", not flow.pointer.banner.get_global_rect().intersects(
+		flow.barter.panel.get_global_rect()), "%s over %s" % [flow.pointer.banner.get_global_rect(),
+		flow.barter.panel.get_global_rect()])
+	flow.barter.set_offer(h.lowest_for(4))
+	flow.barter.send()
+	if not h.over:
+		flow.barter.take_theirs()
+	var price: int = h.paid
+	_check("shake on it", _press(flow.barter, "Shake on it") and flow.stage == "result" and not flow.barter.is_open())
 	var real := Gems.value("glass", 0.2)
-	_check("buying a fake at a natural price loses money", game.money == money - offer + real and game.money < money,
-		"%d -> %d" % [money, game.money])
+	_check("buying a fake at a natural price loses money", price > 0 and game.money == money - price + real
+		and game.money < money, "%d -> %d" % [money, game.money])
 	_check("the loss is said out loud", flow.result.lines.any(func(l): return l.text.begins_with("You lost")))
-	_check("and costs stars", game.reputation == rep + Days.STARS_WRONG)
+	_check("the call and the haggle both count in the stars", game.reputation == rep + Days.STARS_WRONG + h.stars
+		and flow.result.stars == Days.STARS_WRONG + h.stars, "%d -> %d, %d" % [rep, game.reputation, h.stars])
 	flow.carry_on()
 	_check("a seller with a real diamond", flow.job.case == "d_crystal")
 	flow.accept_look()
@@ -326,10 +343,10 @@ func _day_three() -> void:
 	flow.open_verdict()
 	money = game.money
 	flow.give_verdict("dia_natural")
-	offer = flow.job.offer
-	flow.accept_offer()
-	_check("buying a real stone right makes money", game.money == money - offer + Gems.value("dia_natural", 0.1)
-		and game.money > money)
+	_haggle_out()
+	price = flow.job.get("offer", 0)
+	_check("buying a real stone right makes money", price > 0 and game.money == money - price
+		+ Gems.value("dia_natural", 0.1) and game.money > money, "%d -> %d, paid %d" % [money, game.money, price])
 	_check("day 3 can be finished", await _finish_day())
 	_check("the summary remembers the mistakes", flow.day_log.filter(func(e): return e.good < 0).size() == 2)
 
@@ -379,7 +396,8 @@ func _broke() -> void:
 	flow.open_loupe()
 	flow.open_verdict()
 	flow.give_verdict("sap_natural")
-	_check("the offer is out of reach", flow.stage == "offer" and not _press(flow.dialog, "Offer"))
+	_check("with an empty till there is no haggle, only no thank you", flow.stage == "offer" and not flow.barter.is_open()
+		and flow.dialog.buttons.size() == 1 and _has_button(flow.dialog, "No, thank you"), str(flow.state()))
 	flow.accept_offer()
 	_check("so nothing is bought", flow.stage == "offer" and game.money == 0)
 	flow.refuse_offer()
@@ -521,6 +539,143 @@ func _look_and_call(spec: Dictionary, kind: String) -> void:
 	flow.open_verdict()
 	flow.give_verdict(kind)
 
+## Plays the haggle on screen to its end, paying about what they hope for.
+func _haggle_out() -> void:
+	for i in 8:
+		if flow.stage != "haggle":
+			return
+		flow.barter.auto_step()
+
+## Turns the stone down, whether there is a card up or only the speech box.
+func _say_no() -> void:
+	if flow.stage == "haggle":
+		flow.barter.no_deal()
+	else:
+		flow.refuse_offer()
+
+## A customer's stone called, with this name (and so this temperament) if one is given.
+func _call(spec: Dictionary, kind: String, who := "") -> void:
+	flow._force_job(spec)
+	if who != "":
+		flow.job["person"] = flow.job.person.duplicate()
+		flow.job.person["name"] = who
+	flow.accept_look()
+	flow.open_loupe()
+	flow.open_verdict()
+	flow.give_verdict(kind)
+
+func _bartering() -> void:
+	print("bartering")
+	var ruby := {"type": "sell", "case": "r_silk", "carats": 0.5}
+	await _fresh_day(9)
+	game.money = 5000
+	game.xp = Business.LEVELS[1] - 5
+	var rep: int = game.reputation
+	var right: int = game.stats.right
+	_call(ruby, "ruby_natural", "Mabel")
+	await _frames(3)
+	_check("a seller opens the card on your call", flow.stage == "haggle" and flow.barter.is_open()
+		and flow.barter.haggle.resale == Gems.value("ruby_natural", 0.5) and not flow.barter.haggle.reluctant)
+	_check("stars, experience and any level wait for the haggle to end", game.reputation == rep and game.money == 5000
+		and game.xp == Business.LEVELS[1] - 5 and game.stats.right == right and not flow.news.visible)
+	_say_no()
+	_check("no thank you pays for the honest look or not, as the stone is", flow.stage == "result"
+		and game.reputation == rep + Days.STARS_RIGHT and game.stats.right == right + 1 and flow.job.happy, str(flow.state()))
+
+	# An insult.
+	await _fresh_day(9)
+	game.money = 5000
+	rep = game.reputation
+	_call(ruby, "ruby_natural", "Cedric")
+	var h: RefCounted = flow.barter.haggle
+	flow.barter.set_offer(h.low)
+	flow.barter.send()
+	_check("an insulted proud customer says so on the card, and nothing has moved yet", h.over
+		and h.result.reason == "insulted" and flow.stage == "haggle" and game.reputation == rep)
+	_check("carry on", _press(flow.barter, "Carry on") and flow.stage == "result")
+	_check("the insult costs stars on top of the call", h.stars < 0
+		and game.reputation == rep + Days.STARS_RIGHT + h.stars and flow.result.stars == Days.STARS_RIGHT + h.stars,
+		"%d %d %d" % [rep, game.reputation, h.stars])
+	_check("the result card says why", _has_line_with("Haggling: -"))
+	_check("they leave cross, and no money changes hands", not flow.job.happy and game.money == 5000)
+
+	# Sent off with a thank-you only if you were polite about it.
+	var fake := {"type": "sell", "case": "d_moiss", "carats": 0.5}
+	await _fresh_day(9)
+	game.money = 5000
+	_call(fake, "moissanite", "Mabel")
+	_check("a cheap stone can still be haggled for", flow.stage == "haggle", str(flow.state()))
+	_say_no()
+	_check("declining politely earns the honest fee", game.money == 5000 + Days.HONEST_FEE, str(game.money))
+	await _fresh_day(9)
+	game.money = 5000
+	_call(fake, "moissanite", "Mabel")
+	flow.barter.set_offer(flow.barter.haggle.low)
+	flow.barter.send()
+	_say_no()
+	_check("declining after a cheeky offer does not", game.money == 5000 and not flow.job.happy, str(game.money))
+
+	# An appraisal customer who would sell.
+	var look := {"type": "appraise", "case": "r_silk", "carats": 0.5, "willing": true}
+	await _fresh_day(9)
+	game.money = 5000
+	var money: int = game.money
+	rep = game.reputation
+	_call(look, "ruby_natural", "Mabel")
+	await _frames(3)
+	_check("after the call they can be asked", flow.stage == "offer" and _has_button(flow.dialog, "Make an offer")
+		and _has_button(flow.dialog, "Just the appraisal"), str(flow.state()))
+	_check("before the fee, the stars or the answer", game.money == money and game.reputation == rep
+		and not flow.result_card.visible)
+	_press(flow.dialog, "Just the appraisal")
+	_check("just the appraisal pays the fee", flow.stage == "result" and game.money == money + flow.fee()
+		and game.reputation == rep + Days.STARS_RIGHT, str(flow.state()))
+	await _fresh_day(9)
+	game.money = 5000
+	_call(look, "ruby_natural", "Mabel")
+	_press(flow.dialog, "Make an offer")
+	_check("make an offer opens the card for someone who did not mean to sell", flow.stage == "haggle"
+		and flow.barter.haggle.reluctant and game.money == 5000, str(flow.state()))
+	_haggle_out()
+	var paid: int = flow.job.get("offer", 0)
+	_check("a deal pays the price and the fee, and sells the stone on", paid > 0
+		and game.money == 5000 - paid + Gems.value("ruby_natural", 0.5) + flow.fee(), "%d, paid %d" % [game.money, paid])
+	await _fresh_day(9)
+	game.money = 5000
+	_call(look, "ruby_synth", "Mabel")
+	_check("a wrong call is offered for just the same", flow.stage == "offer" and game.money == 5000)
+	_press(flow.dialog, "Make an offer")
+	_say_no()
+	_check("and only then is sorry paid", game.money == 5000 - Days.SORRY, str(game.money))
+	await _fresh_day(9)
+	game.money = 0
+	_call(look, "ruby_natural")
+	_check("nobody is asked when the till could not pay", flow.stage == "result" and game.money == flow.fee())
+
+	# About one in three would sell.
+	await _fresh_day(9)
+	flow.willing_share = Days.WILLING
+	var would := 0
+	for i in 600:
+		would += 1 if flow._prepare({"type": "appraise", "case": "r_silk", "carats": 0.5}).willing else 0
+	_check("about one appraisal customer in three would sell", would > 140 and would < 260, str(would))
+	flow.willing_share = 0.0
+	_check("never during the lessons or unasked", not flow._prepare({"type": "appraise", "case": "r_silk"}).willing)
+
+	# Whatever takes the job away takes the card with it.
+	await _fresh_day(9)
+	game.money = 5000
+	_call(ruby, "ruby_natural")
+	_buy(1)
+	_check("another customer closes the card", not flow.barter.is_open())
+	_call(ruby, "ruby_natural")
+	flow.show_title()
+	_check("so does leaving for the title", not flow.barter.is_open())
+	await _fresh_day(9)
+	game.money = 5000
+	_call(ruby, "ruby_natural")
+	_check("a day with a haggle in it can be finished", await _finish_day() and not flow.barter.is_open())
+
 func _old_save() -> void:
 	print("an old save")
 	var path := "user://gem_dandy_test_old.json"
@@ -602,20 +757,22 @@ func _deal_totals() -> void:
 	await _fresh_day()
 	game.money = 500
 	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
-	_check("a $10 offer after a $30 laboratory fee", flow.job.offer == 10 and game.money == 470, str(flow.state()))
-	flow.accept_offer()
-	var last: Dictionary = flow.result.lines.back()
-	_check("is a $20 loss, said in red", game.money == 480 and last.text == "You lost $20." and last.color == Style.RED,
+	_check("a small stone after a $30 laboratory fee", flow.stage == "haggle" and game.money == 470, str(flow.state()))
+	_haggle_out()
+	var lost: int = 500 - game.money
+	var shown: Array = flow.result.lines.filter(func(l): return l.text == "You lost $%d." % lost)
+	_check("is a loss, said in red", lost > 0 and shown.size() == 1 and shown[0].color == Style.RED,
 		"%d %s" % [game.money, str(flow.result.lines.map(func(l): return l.text))])
 	_check("with no talk of making money", not flow.result.lines.any(func(l): return l.text.begins_with("You made")))
-	_check("and the day's log says -$20", flow.day_log.back().text.ends_with("-$20"), flow.day_log.back().text)
+	_check("and the day's log says so", flow.day_log.back().text.ends_with("-$%d" % lost), flow.day_log.back().text)
 	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
-	flow.refuse_offer()
+	_say_no()
 	_check("saying no nets the fee against the thank-you", _has_line("You lost $10.")
 		and flow.day_log.back().text.ends_with("-$10"), flow.day_log.back().text)
+	game.money = 3000
 	var money: int = game.money
 	_look_and_call({"type": "sell", "case": "s_golden", "carats": 1.0}, "lab")
-	flow.accept_offer()
+	_haggle_out()
 	var won: int = game.money - money
 	_check("a deal that still pays says so, after the fee", won > 0 and _has_line("You made $%d." % won)
 		and flow.day_log.back().text.ends_with("+$%d" % won), str(flow.result.lines.map(func(l): return l.text)))
@@ -827,9 +984,16 @@ func _staff() -> void:
 	_check("saying what was called", flow.day_log.back().text.contains(Gems.kind_name("dia_natural"))
 		and flow.day_log.back().text.contains(_member("appraiser").name), flow.day_log.back().text)
 	money = game.money
+	# Someone easygoing: an appraiser leaves a customer who hopes for over three quarters of it.
+	flow._queue = load("res://flow/people.gd").PEOPLE.filter(func(p): return p.name == "Moose")
 	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
-	_check("the appraiser buys on their call", flow.stage == "staff_done" and flow.job.right
+	_check("the appraiser haggles and buys on their call", flow.stage == "staff_done" and flow.job.right
+		and not flow.barter.is_open() and flow.job.get("offer", 0) > 0
 		and game.money == money - flow.job.offer + Gems.value("dia_natural", 0.2), str(flow.state()))
+	money = game.money
+	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 1.0, "willing": true})
+	_check("but never makes an offer to an appraisal customer", flow.stage == "staff_done" and not flow.barter.is_open()
+		and game.money == money + flow.fee() and not flow.job.has("offer"), str(flow.state()))
 	game.money = 0
 	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
 	_check("but never past the till", flow.stage == "staff_done" and game.money == 0
@@ -1061,10 +1225,33 @@ func _layouts() -> void:
 		await _walk("verdict with the handbook")
 		main.handbook.close()
 		await _frames(3)
+		game.money = 5000
 		flow.give_verdict("lab")
-		await _walk("offer")
-		flow.accept_offer()
+		await _walk("haggle")
+		flow.barter.set_offer(flow.barter.haggle.low)
+		flow.barter.send()
+		await _walk("haggle, a cheeky offer")
+		_haggle_out()
 		await _walk("result")
+		flow._force_job({"type": "appraise", "case": "s_golden", "carats": 0.5, "willing": true})
+		flow.accept_look()
+		flow.open_loupe()
+		flow.open_verdict()
+		flow.give_verdict("lab")
+		await _walk("an appraisal customer would sell")
+		flow.accept_offer()
+		await _walk("haggle with an appraisal customer")
+		_haggle_out()
+		await _walk("appraisal and purchase")
+		game.money = 0
+		flow._force_job({"type": "sell", "case": "s_golden", "carats": 1.0})
+		flow.accept_look()
+		flow.open_loupe()
+		flow.open_verdict()
+		flow.give_verdict("lab")
+		await _walk("no money to haggle with")
+		flow.refuse_offer()
+		game.money = 600
 		main.handbook.open()
 		flow.carry_on()
 		await _walk("handbook beside a customer")
@@ -1141,7 +1328,7 @@ func _playtest_findings() -> void:
 
 	await _fresh_day(9)
 	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
-	flow.refuse_offer()
+	_say_no()
 	_check("a right laboratory call that costs money says it was well spent", _has_line_with("Money well spent"))
 
 	await _fresh_day(9)

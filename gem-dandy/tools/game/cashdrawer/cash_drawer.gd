@@ -78,6 +78,7 @@ var _counter: Control
 var _arm: Control
 var _tray: Control
 var _money: Control             # everything that is loose, above the counter and the drawer
+var _hand: Control              # the one under the finger, above the tutorial's arrow too
 var _screen: Control
 var _head_due: Label
 var _head_counter: Label
@@ -116,6 +117,9 @@ func _init() -> void:
 	hand_button.pressed.connect(func(): hand_over.emit())
 	_rig.add_child(hand_button)
 	_money = _part(_rig, _draw_money)
+	# The tutorial's pointer is drawn after the whole drawer, so this one is raised over it.
+	_hand = _part(_rig, _draw_held)
+	RenderingServer.canvas_item_set_z_index(_hand.get_canvas_item(), 10)
 	resized.connect(_layout)
 
 func _ready() -> void:
@@ -147,6 +151,7 @@ func close() -> void:
 	visible = false
 	_pieces.clear()
 	_held = {}
+	_hand.queue_redraw()
 
 func is_open() -> bool:
 	return visible
@@ -552,6 +557,7 @@ func step(delta: float) -> void:
 	hand_button.pivot_offset = hand_button.size * 0.5
 	hand_button.scale = Vector2.ONE * (1.0 + (0.025 * absf(sin(_pulse * 3.5)) if _ready_to_give else 0.0))
 	_money.queue_redraw()
+	_hand.queue_redraw()
 
 func _clink(value: int, soft := false) -> void:
 	if Money.is_note(value):
@@ -564,8 +570,9 @@ func _light(on: bool) -> void:
 	if not on:
 		_pulse = 0.0
 	_ready_to_give = on
-	var fill := Style.GREEN if on else Color("#e6d8c8")
-	var ink := Color.WHITE if on else Style.SOFT
+	# Never greyed out: it can be pressed with the wrong amount, and too much is then given away.
+	var fill := Style.GREEN if on else Style.GOLD
+	var ink := Color.WHITE if on else Style.INK
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		hand_button.add_theme_color_override(state, ink)
 	var rim := Style.GOLD if on else Style.INK
@@ -783,11 +790,18 @@ func _draw_screen(c: Control) -> void:
 
 func _draw_money(c: Control) -> void:
 	for p in _pieces:
-		if p.state != "rest" and p.delay > 0.0 and p.state != "held":
-			continue
-		var at := _drawn_at(p)
-		var squash: float = sin(p.squash * 12.0) * p.squash * 0.09
-		var big: float = p.size * (1.0 + p.lift * 0.003)
-		# The shadow stays on whatever is underneath.
-		Money.shadow(c, p.value, (p.pos as Vector2) - Vector2(0, p.floor), p.rot, p.size, p.lift)
-		Money.draw(c, p.value, at, p.rot, Vector2(1.0 + squash, 1.0 - squash) * big)
+		if p.state != "held" and not (p.state != "rest" and p.delay > 0.0):
+			_draw_piece(c, p)
+
+func _draw_held(c: Control) -> void:
+	for p in _pieces:
+		if p.state == "held":
+			_draw_piece(c, p)
+
+func _draw_piece(c: Control, p: Dictionary) -> void:
+	var at := _drawn_at(p)
+	var squash: float = sin(p.squash * 12.0) * p.squash * 0.09
+	var big: float = p.size * (1.0 + p.lift * 0.003)
+	# The shadow stays on whatever is underneath.
+	Money.shadow(c, p.value, (p.pos as Vector2) - Vector2(0, p.floor), p.rot, p.size, p.lift)
+	Money.draw(c, p.value, at, p.rot, Vector2(1.0 + squash, 1.0 - squash) * big)

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Gems = preload("res://data/gems.gd")
 const Ui = preload("res://flow/ui.gd")
+const Barter = preload("res://barter/rules.gd")
 
 ## [words, Rect2 to ring, or null], and for a slide also the Rect2 to slide it to.
 static func current(flow: Node) -> Array:
@@ -46,10 +47,13 @@ static func current(flow: Node) -> Array:
 		"verdict":
 			return _book(flow) if book.is_open() else ["", null]
 		"offer":
-			if day == 3:
-				if job.offer <= 0 or Game.money < job.offer:
-					return ["Say no thank you. The price follows your call, and this one is not for buying.", null]
-				return ["Pay, or say no thank you. The price follows your call, so a fake bought dear loses money.", null]
+			if day == 3 and job.type == "sell":
+				if flow.resale() < Barter.LEAST_RESALE:
+					return ["By your call it is not worth buying. Say no thank you.", _first(flow)]
+				return ["The till can't make a fair offer for this one. Say no thank you.", _first(flow)]
+		"haggle":
+			if day == 3 and flow.barter.is_open() and not flow.barter.haggle.over:
+				return ["Slide to a price and press Offer. Too little costs stars, and a fake bought dear loses money.", null]
 	return ["", null]
 
 ## The first cutting order after buying the desk.
@@ -86,7 +90,7 @@ static func _register(flow: Node) -> Array:
 			if till.in_hand() == due:
 				return ["That's it! Press Hand it over.", rect]
 			if till.in_hand() > due:
-				return ["Too much! Tap some back off the counter.", rect]
+				return ["Too much! Press Put it all back, or tap some off the counter.", rect]
 			# The biggest that still fits, and where to drag it.
 			var next := 0
 			for value in till.COINS:

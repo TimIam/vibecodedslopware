@@ -1,6 +1,7 @@
 extends Control
 ## The handbook on the right: the basics, then a tab for each kind of stone with its prices and
-## every feature, each with two pictures taken from the game's own gem. See CONTRACT.md.
+## every feature, each with two pictures taken from the game's own gem: two angles, or for a clue
+## that needs the liquid dish, a genuine stone beside the clue's, ticked and crossed. See CONTRACT.md.
 
 signal toggled(open: bool)
 signal viewed(tab: String)
@@ -16,6 +17,13 @@ const TABS := ["basics", "diamond", "ruby", "emerald", "sapphire"]
 const TAB_NAMES := {"basics": "Basics", "diamond": "Diamond", "ruby": "Ruby", "emerald": "Emerald", "sapphire": "Sapphire"}
 const SHOT := Vector2i(320, 240)
 const STRENGTH_COLOR := {"proof": Style.GREEN, "strong": Style.TEAL, "good": Style.PLUM, "hint": Style.GOLD, "none": Style.SOFT}
+
+## Under the two dish pictures. The genuine one is an example, never a test a stone can pass: a
+## lab-grown stone can look just the same in the liquid.
+const DISH_NOTES := {
+	"colour_skin": "The genuine one holds its colour inside, here in straight, angled bands. Not every stone has them. A lab-grown stone can look right in the dish too, so check inside.",
+	"colour_sheet": "The genuine one is green from top to bottom, not in one layer. Its faint bands are just how it grew. A lab-grown stone can look right in the dish too, so check inside.",
+}
 
 ## Pictures already taken, kept for as long as the game runs.
 static var _cache := {}
@@ -43,6 +51,7 @@ class Shot:
 	extends Control
 	var texture: Texture2D
 	var caption := ""
+	var mark := ""        # "check" or "cross": a badge beside the caption, and a frame to match
 
 	func _init() -> void:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -70,12 +79,38 @@ class Shot:
 		var frame := Style.box(Color.WHITE, 8, 3, Style.INK, 0)
 		frame.draw_center = false
 		frame.shadow_size = 0
+		if mark != "":
+			frame.set_border_width_all(4)
+			frame.border_color = Style.GREEN if mark == "check" else Style.RED
 		draw_style_box(frame, area)
-		if caption != "":
+		if mark != "":
+			_draw_verdict()
+		elif caption != "":
 			var font := ThemeDB.fallback_font
 			var w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 			draw_style_box(Style.box(Style.CREAM, 7, 2, Style.INK, 0), Rect2(5, size.y - 23, w + 12, 18))
 			draw_string(font, Vector2(11, size.y - 10), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Style.INK)
+
+	## A big tick or X in a disc, and the word beside it: told apart by shape and words, not colour.
+	func _draw_verdict() -> void:
+		var font := ThemeDB.fallback_font
+		var text_size := 14
+		var w := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+		while text_size > 10 and w > size.x - 42.0:
+			text_size -= 1
+			w = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+		var plate := Rect2(6, size.y - 28, w + 34, 22)
+		draw_style_box(Style.box(Style.CREAM, 11, 2, Style.INK, 0), plate)
+		draw_string(font, Vector2(plate.position.x + 28, plate.get_center().y + text_size * 0.36), caption,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, Style.INK)
+		var at := Vector2(plate.position.x + 11, plate.get_center().y)
+		draw_circle(at, 13.0, Style.INK)
+		draw_circle(at, 11.0, Style.GREEN if mark == "check" else Style.RED)
+		if mark == "check":
+			draw_polyline(PackedVector2Array([at + Vector2(-6, 0), at + Vector2(-1.5, 5), at + Vector2(6.5, -4.5)]), Color.WHITE, 3.5, true)
+		else:
+			for s in [1.0, -1.0]:
+				draw_line(at + Vector2(-5, -5 * s), at + Vector2(5, 5 * s), Color.WHITE, 3.5, true)
 
 func _ready() -> void:
 	visible = false
@@ -225,7 +260,9 @@ func entry_screen_position(feature: String) -> Vector2:
 	if not cards.has(feature):
 		return get_global_rect().get_center()
 	var card: Control = cards[feature]
-	return card.get_global_transform() * Vector2(card.size.x * 0.27, minf(card.size.y * 0.5, 120.0))    # its first picture
+	# Its first picture; for the dish, the second: the first there is the genuine stone.
+	var across := 0.73 if Features.view_of(feature) == "immersion" else 0.27
+	return card.get_global_transform() * Vector2(card.size.x * across, minf(card.size.y * 0.5, 120.0))
 
 func scroll_position() -> int:
 	return int(Game.handbook_scroll.get(current_tab, 0))
@@ -373,13 +410,17 @@ func _build_entry(column: VBoxContainer, species: String, key: String) -> void:
 	box.add_child(row)
 	for angle in 2:
 		var shot := Shot.new()
-		shot.caption = picture_view(key, angle).caption
+		var view := picture_view(key, angle)
+		shot.caption = view.caption
+		shot.mark = view.mark
 		row.add_child(shot)
 		var id := "%s/%s/%d" % [species, key, angle]
 		if _cache.has(id):
 			shot.texture = _cache[id]
 		else:
 			_jobs.append({"id": id, "tab": species, "feature": key, "angle": angle, "shot": shot})
+	if DISH_NOTES.has(key):
+		_text(box, DISH_NOTES[key], 14, Style.SOFT.darkened(0.3))
 	_text(box, "What you see", 14, Style.PLUM)
 	_text(box, f.see, 15)
 	_text(box, "What it tells you", 14, Style.PLUM)
@@ -390,10 +431,12 @@ func _build_entry(column: VBoxContainer, species: String, key: String) -> void:
 
 # ------------------------------------------------------------------ pictures
 
-## How the two pictures of a feature are taken.
+## How the two pictures of a feature are taken. For the liquid dish both are taken alike, so that the
+## stone is all that differs: 0 is the genuine one, 1 the clue's.
 static func picture_view(key: String, angle: int) -> Dictionary:
-	var view := {"basis": Basis(Vector3.RIGHT, Features.TILT), "zoom": 1.75, "side": false, "dish": false, "caption": ""}
-	if angle == 1:
+	var view := {"basis": Basis(Vector3.RIGHT, Features.TILT), "zoom": 1.75, "side": false, "dish": false, "caption": "", "mark": ""}
+	var dish := Features.view_of(key) == "immersion"
+	if angle == 1 and not dish:
 		view.basis = Basis(Vector3.UP, 0.55) * Basis(Vector3.RIGHT, 1.02)
 		view.caption = "turned"
 	var whole: bool = key in Features.WHOLE
@@ -405,11 +448,12 @@ static func picture_view(key: String, angle: int) -> Dictionary:
 			view.caption = "side light, turned" if angle == 1 else "side light"
 		"immersion":
 			view.dish = true
-			view.caption = "dish, tilted" if angle == 1 else "liquid dish"
-			if key == "colour_sheet":
-				view.basis = Basis(Vector3.UP, 0.6) * Basis(Vector3.RIGHT, 0.45) if angle == 1 else Basis(Vector3.RIGHT, 0.16)
+			view.basis = Basis(Vector3.RIGHT, 0.16 if key == "colour_sheet" else 0.55)
+			view.mark = "check" if angle == 0 else "cross"
+			if angle == 0:
+				view.caption = "Genuine"
 			else:
-				view.basis = Basis(Vector3.UP, 0.6) * Basis(Vector3.RIGHT, 1.0) if angle == 1 else Basis(Vector3.RIGHT, 0.55)
+				view.caption = "Diffusion treated" if key == "colour_skin" else Gems.kind_name(Gems.FEATURES[key].points.emerald)
 	match key:
 		"metal_flux":
 			view.side = angle == 1
@@ -429,7 +473,10 @@ static func picture_view(key: String, angle: int) -> Dictionary:
 
 ## The stone the pictures of one feature are taken of.
 static func picture_stone(species: String, key: String, angle: int) -> Dictionary:
-	return {"case": "", "species": species, "truth": "", "answer": "", "features": [key], "tester": "", "carats": 1.0,
+	# Beside a dish clue, the genuine stone: nothing odd in it, its colour right through.
+	var genuine := angle == 0 and Features.view_of(key) == "immersion"
+	return {"case": "", "species": species, "truth": "", "answer": "", "features": [] if genuine else [key], "tester": "",
+		"carats": 1.0, "zoned": genuine,
 		# The garnet comes in two colours: one in each picture.
 		"seed": 4242 + (angle if key == "garnet" else 0),
 		"color": Gems.SPECIES[species].color, "cut": Gems.SPECIES[species].cut}
@@ -476,8 +523,8 @@ func _take_pictures() -> void:
 	_stage.pan = Vector2.ZERO
 	_stage.set_stone(picture_stone(_job.tab, _job.feature, _job.angle))
 	# Close on the thing itself; things across the whole stone keep the whole stone in view.
-	var f: Dictionary = _stage.features[_job.feature]
-	if not f.whole:
+	var f: Dictionary = _stage.features.get(_job.feature, {})    # none in a genuine stone
+	if not f.get("whole", true):
 		var at: Vector3 = _stage.to_world(f.center)
 		_stage.pan = Vector2(at.x, at.y)
 		_stage.set_view_size(Vector2(SHOT))
