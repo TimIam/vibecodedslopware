@@ -1,19 +1,24 @@
 extends Node3D
 ## The 3D shop: room, counters, register, cashier, customers. The API is in CONTRACT.md.
-## Parts: room.gd (what stands still), goods.gd (jewelry, stone, money), person.gd and doll.gd
-## (the wobbly people), pose.gd, camera.gd, assets.gd.
+## Parts: room.gd (what stands still), goods.gd (jewelry, stone, money), stations.gd (the cutting
+## desk and where staff work), person.gd and doll.gd (the wobbly people), pose.gd, camera.gd,
+## assets.gd.
 
 signal customer_arrived(id: int)
 signal customer_left(id: int)
 signal item_clicked(item_id: String)
 signal register_clicked
 signal stone_clicked
+signal desk_clicked            # the cutting desk
+signal staff_clicked(role: String)
 
 const Assets = preload("res://shop/assets.gd")
 const Pose = preload("res://shop/pose.gd")
 const Person = preload("res://shop/person.gd")
 const Room = preload("res://shop/room.gd")
 const Goods = preload("res://shop/goods.gd")
+const Stations = preload("res://shop/stations.gd")
+const Business = preload("res://data/business.gd")
 const ShopCamera = preload("res://shop/camera.gd")
 
 const CUSTOMER_Z := -0.55
@@ -23,12 +28,21 @@ const CASHIER_YAW := PI + 0.26          # facing the customers, turned a little 
 const DOOR_OUTSIDE := Vector3(-0.95, 0.0, -3.0)
 const DOOR_INSIDE := Vector3(-0.95, 0.0, -1.95)
 const TOP_BAND := 70.0
+const ROLES := ["cashier", "appraiser", "cutter"]
+## What "work" looks like in each job.
+const WORK := {"cashier": "tap", "appraiser": "inspect", "cutter": "grind"}
+## Which way each stands when idle, and while working.
+const STAFF_YAW := {"cashier": PI + 0.3, "appraiser": 0.0, "cutter": 0.0}
+const CASHIER_WORK_YAW := PI + 0.85     # turned to the till
 
 var room: Node3D
 var goods: Node3D
 var camera: Camera3D
 var cashier: Node3D
+var stations: Node3D
 
+var _staff := {}             # role -> person
+var _upgrades: Array = []
 var _people := {}            # id -> person
 var _next_id := 1
 var _view := "counter"
@@ -57,6 +71,10 @@ func _build() -> void:
 	goods.name = "Goods"
 	goods.slots = room.slots
 	add_child(goods)
+	stations = Stations.new()
+	stations.name = "Stations"
+	add_child(stations)
+	stations.build()
 	camera = ShopCamera.new()
 	camera.name = "ShopCamera"
 	camera.near = 0.1
@@ -94,9 +112,20 @@ func set_screen_area(area: Rect2, screen: Vector2) -> void:
 func set_view(view: String, instant := false) -> void:
 	_build()
 	_view = view
-	# Looking closely at the register, you are the cashier.
-	cashier.visible = view != "register"
+	_show_hide()
 	_frame(instant)
+
+func _show_hide() -> void:
+	# Looking closely at the register, you are the cashier.
+	cashier.visible = _view != "register"
+	for role in _staff:
+		# Seen from the door, whatever stands on the shop floor would be in the way.
+		var shown: bool = _view != "door"
+		if role == "cashier":
+			shown = _view != "register" and _view != "case"
+		_staff[role].visible = shown
+	stations.desk.visible = stations.owned and _view != "door"
+	stations.bench.visible = _staff.has("appraiser") and _view != "door"
 
 func _portrait() -> bool:
 	return _screen.y > _screen.x
@@ -106,6 +135,7 @@ func _frame(instant: bool) -> void:
 		return
 	camera.screen = _screen
 	var tall := _portrait()
+	_place_stations()
 	var bottom := _area.size.y * (0.36 if tall else 0.30)
 	var rect := Rect2(_area.position.x + 8.0, _area.position.y + TOP_BAND, maxf(60.0, _area.size.x - 16.0),
 		maxf(60.0, _area.size.y - TOP_BAND - bottom))
@@ -130,6 +160,12 @@ func _frame(instant: bool) -> void:
 		"case":
 			pitch = 0.92
 			points = _stock_points()
+		"cutting":
+			pitch = 0.62
+			var desk_at: Vector3 = stations.DESK_AT
+			points = [desk_at + Vector3(-0.34, 0.2, 0.18), desk_at + Vector3(0.34, 0.2, 0.18),
+				desk_at + Vector3(-0.3, 0.68, -0.15), desk_at + Vector3(0.3, 0.68, -0.15),
+				stations.CUTTER_AT + Vector3(0, 0.98, 0)]
 		"title":
 			pitch = 0.3
 			lens = 46.0
@@ -140,10 +176,20 @@ func _frame(instant: bool) -> void:
 		_:
 			# Lower than the other views, so the back wall and the shop sign are in the picture.
 			pitch = 0.34 if tall else 0.27
+			# A phone has height to spare: with rows of stock, look down more so each row shows.
+			if tall and goods.items.size() > 4:
+				pitch = 0.46
 			points = [Vector3(0.28, 1.46, -2.45), Vector3(-0.34, 1.3, CUSTOMER_Z), Vector3(0.18, 1.3, CUSTOMER_Z), Vector3(-0.1, 0.25, 0.22),
 				Vector3(1.3, 1.1, 0.5), Vector3(1.3, 0.46, 0.45), Vector3(0.74, 0.85, 0.0), Vector3(0.1, 0.48, 0.2)]
 			if not tall:
 				points.append_array([Vector3(-0.95, 0.3, 0.2), Vector3(1.45, 0.3, 0.2)])
+				# A wider shop is seen a little wider.
+				if room.expansion > 1:
+					var reach := 1.9 if room.expansion == 2 else 2.15
+					points.append_array([Vector3(-reach, 0.48, 0.0), Vector3(reach, 0.48, 0.0)])
+			# Every piece for sale is in the picture, on any screen.
+			points.append_array(_stock_points() if not goods.items.is_empty() else [])
+			points.append_array(_station_points())
 	# Whatever is being pointed out must be in the picture.
 	for id in goods.items:
 		if goods.items[id].lit:
@@ -152,6 +198,33 @@ func _frame(instant: bool) -> void:
 			points.append(at + Vector3(-0.12, 0.0, 0.1))
 			points.append(at + Vector3(0.12, 0.45, -0.05))
 	camera.frame_points(points, pitch, turn, lens, rect, instant)
+
+## What of the desk and the staff belongs in the counter view.
+func _station_points() -> Array:
+	var points := []
+	if stations.owned:
+		var desk_at: Vector3 = stations.DESK_AT
+		points.append_array([desk_at + Vector3(-0.27, 0.36, 0.17), desk_at + Vector3(0.27, 0.36, 0.17)])
+	if _staff.has("cutter"):
+		points.append(stations.CUTTER_AT + Vector3(0, 0.98, 0))
+	if _staff.has("cashier"):
+		# Its inner half is enough on a phone: stepping further back would shrink everything.
+		points.append(stations.CASHIER_AT + Vector3(0.13 if _portrait() else 0.2, 0.85, 0))
+	if _staff.has("appraiser"):
+		var at: Vector3 = stations.appraiser_at()
+		points.append(at + Vector3(0.1 if at.x > 0.0 else -0.22, 0.9, 0))
+	return points
+
+## The appraiser's bench goes where this shape of screen can see it.
+func _place_stations() -> void:
+	var at: Vector3 = stations.BENCH_TALL if _portrait() else stations.BENCH_WIDE
+	if stations.bench_at.is_equal_approx(at):
+		return
+	stations.set_bench(at)
+	if _staff.has("appraiser"):
+		var person: Node3D = _staff.appraiser
+		person.pos = stations.appraiser_at()
+		person.doll.snap(person._targets(0.0))
 
 func _stock_points() -> Array:
 	var points := []
@@ -168,8 +241,7 @@ func _stock_points() -> Array:
 func set_stock(items: Array) -> void:
 	_build()
 	goods.set_stock(items)
-	if _view == "case":
-		_frame(false)
+	_frame(false)
 
 func highlight_items(ids: Array) -> void:
 	_build()
@@ -269,6 +341,11 @@ func clear_counter() -> void:
 
 # ---------------- register, money, cashier, upgrades ----------------
 
+## Hides (or shows again) the pieces waiting beside the till while they are in their boxes.
+func stow_fetched(hide: bool) -> void:
+	_build()
+	goods.stow_fetched(hide)
+
 func show_register_total(text: String) -> void:
 	_build()
 	room.show_total(text)
@@ -297,7 +374,119 @@ func cashier_gesture(gesture: String) -> void:
 
 func set_upgrades(ids: Array) -> void:
 	_build()
+	_upgrades = ids.duplicate()
 	room.set_upgrades(ids)
+	_count_places()
+
+# ---------------- the bigger shop, the cutting desk and the staff ----------------
+
+## 1 to 3: longer counters, more places for stock and a grander room each time.
+func set_expansion(level: int) -> void:
+	_build()
+	room.set_expansion(level)
+	_count_places()
+	_frame(false)
+
+func _count_places() -> void:
+	goods.set_places(Business.capacity(_upgrades, room.expansion))
+
+func set_cutting_desk(owned: bool, tools: Array) -> void:
+	_build()
+	stations.set_desk(owned, tools)
+	_show_hide()
+	_frame(false)
+
+## True while the wheel is being used, by the player or the hired cutter.
+func set_desk_busy(busy: bool) -> void:
+	_build()
+	stations.set_busy(busy)
+	if not stations.busy and _staff.has("cutter") and _staff.cutter.emote == "grind":
+		_staff.cutter.emote = ""
+
+## [{role: "cashier"|"appraiser"|"cutter", name}] - the people standing at their stations today.
+func set_staff(list: Array) -> void:
+	_build()
+	var wanted := {}
+	for member in list:
+		if member.get("role", "") in ROLES and member.get("on", true):
+			wanted[member.role] = str(member.get("name", ""))
+	for role in _staff.keys():
+		if wanted.get(role) != _staff[role].get_meta("who"):
+			_staff[role].mode = "gone"
+			_staff[role].queue_free()
+			_staff.erase(role)
+	for role in wanted:
+		if _staff.has(role):
+			continue
+		var at: Vector3 = stations.CUTTER_AT
+		var height: float = stations.DESK_TOP
+		if role == "cashier":
+			at = stations.CASHIER_AT
+			height = 0.0
+		elif role == "appraiser":
+			at = stations.appraiser_at()
+			height = stations.BENCH_TOP
+		var person := _new_person(staff_look(role, wanted[role]), at, STAFF_YAW[role])
+		person.name = "Staff_" + str(role)
+		person.set_meta("who", wanted[role])
+		person.table = height
+		if role == "cutter":
+			person.look_point = stations.wheel_position()
+		_staff[role] = person
+	_show_hide()
+	_frame(false)
+
+## How the hired people dress: each job has its colours, each name its own face.
+func staff_look(role: String, who: String) -> Dictionary:
+	var look := {"name": who, "skin": Color("#e9b08a"), "hair": "hair_bob", "hair_color": Color("#4a2a1a"),
+		"shirt": Color("#2ec4b6"), "pants": Color("#2b2d42"), "hat": "", "glasses": "", "stache": false, "extras": []}
+	var faces := {
+		"Pip": [Color("#c68655"), "hair_curly", Color("#2a1a12"), false],
+		"Tilly": [Color("#ffd9b8"), "hair_pony", Color("#c4622d"), false],
+		"Marla": [Color("#8d5a3b"), "hair_bun", Color("#d9d4e0"), false],
+		"Otto": [Color("#ffd9b8"), "", Color("#8a8a90"), true],
+		"Bea": [Color("#f0c29a"), "hair_long", Color("#8a2f3f"), false],
+		"Gus": [Color("#a86b45"), "hair_curly", Color("#1f1a22"), true],
+	}
+	if faces.has(who):
+		var face: Array = faces[who]
+		look.skin = face[0]
+		look.hair = face[1]
+		look.hair_color = face[2]
+		look.stache = face[3]
+	match role:
+		"cashier":
+			look.hat = "hat_visor"
+			look.extras = ["bowtie"]
+		"appraiser":
+			look.shirt = Color("#7b4fa3")
+			look.glasses = "glasses_round"
+			look.extras = ["scarf"]
+		"cutter":
+			look.shirt = Color("#f2883d")
+			look.pants = Color("#3b4a7a")
+			look.glasses = "glasses_square"
+			look.extras = ["apron"]
+	return look
+
+## "work", "nod", "cheer" or "shrug"
+func staff_gesture(role: String, gesture: String) -> void:
+	if not _staff.has(role):
+		return
+	var person: Node3D = _staff[role]
+	if gesture == "work":
+		person.do_emote(WORK[role])
+		if role == "cashier":
+			person.rest_yaw = CASHIER_WORK_YAW
+	else:
+		person.do_emote(gesture)
+
+## Where a member of staff's head is on screen, for their speech bubble.
+func staff_screen_position(role: String) -> Vector2:
+	if not _staff.has(role) or camera == null:
+		return Vector2(-10000, -10000)
+	var at: Vector2 = camera.project(_staff[role].doll.head_top())
+	return at.clamp(_area.position + Vector2(20, TOP_BAND), _area.end - Vector2(20, 60))
 
 func _play(sound: String) -> void:
 	var sfx := get_node_or_null("/root/Sfx")
@@ -319,12 +508,23 @@ func _physics_process(delta: float) -> void:
 		person.tick(delta)
 	cashier.look_point = null if customer == null else customer.doll.head_top() - Vector3(0, 0.2, 0)
 	cashier.tick(delta)
+	for role in _staff:
+		var person: Node3D = _staff[role]
+		if role == "cashier":
+			person.look_point = cashier.look_point
+			if person.emote != "tap":
+				person.rest_yaw = STAFF_YAW.cashier
+		elif role == "cutter" and stations.busy and person.emote == "":
+			person.do_emote("grind")
+		person.tick(delta)
 
 func _process(delta: float) -> void:
 	if not _built:
 		return
 	var fraction := Engine.get_physics_interpolation_fraction()
 	cashier.frame(delta, fraction)
+	for person in _staff.values():
+		person.frame(delta, fraction)
 	var at_door := false
 	for person in _people.values():
 		person.frame(delta, fraction)
@@ -349,10 +549,17 @@ func click_targets() -> Array:
 		out.append({"what": what, "id": id, "at": camera.project(world), "radius": maxf(smallest, camera.pixels(world, metres))})
 	for id in goods.items:
 		var node: Node3D = goods.items[id].node
-		add.call("item", id, node.position + Vector3(0, 0.05, 0), 0.11, 30.0)
+		# With a shelf full, the piece being asked for wins a near miss.
+		var lit: bool = goods.items[id].lit
+		add.call("item", id, node.position + Vector3(0, 0.05, 0), 0.17 if lit else 0.11, 44.0 if lit else 30.0)
 	add.call("register", "", room.REGISTER_AT + Vector3(0, 0.13, 0), 0.22, 40.0)
 	if goods.stone_body != null:
 		add.call("stone", "", goods.stone_position(), 0.13, 44.0)
+	if stations.desk.visible:
+		add.call("desk", "", stations.DESK_AT + Vector3(0, stations.DESK_TOP + 0.04, 0.05), 0.24, 36.0)
+	for role in _staff:
+		if _staff[role].visible:
+			add.call("staff", role, _staff[role].pos + Vector3(0, 0.66, 0), 0.22, 36.0)
 	return out
 
 ## The target under a screen point, or {}. The nearest one relative to its size wins.
@@ -377,6 +584,10 @@ func _click(point: Vector2) -> void:
 			register_clicked.emit()
 		"stone":
 			stone_clicked.emit()
+		"desk":
+			desk_clicked.emit()
+		"staff":
+			staff_clicked.emit(target.id)
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Touches arrive as mouse events too (pointing/emulate_mouse_from_touch).

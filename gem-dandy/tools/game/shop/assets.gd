@@ -262,3 +262,70 @@ static func torus(inner: float, outer: float, color: Color, pos := Vector3.ZERO,
 	m.rings = 24
 	m.ring_segments = 8
 	return mesh_node(m, flat(color, 0.3, false, glow), pos)
+
+# ---------------- fewer draw calls ----------------
+
+## Welds every mesh under holder into one per material, leaving out the children in skip. The nodes
+## stay where they were (labels and the like keep working); only their triangles move.
+static func weld(holder: Node3D, skip := []) -> void:
+	var found := gather(holder, skip)
+	var merged := merge(found)
+	for entry in found:
+		(entry[0] as MeshInstance3D).mesh = null
+	for mi in merged:
+		holder.add_child(mi)
+
+## [mesh instance, transform in holder space] for every mesh under holder.
+static func gather(holder: Node3D, skip := []) -> Array:
+	var found := []
+	var stack := []
+	for child in holder.get_children():
+		if child is Node3D and not skip.has(child):
+			stack.append([child, (child as Node3D).transform])
+	while not stack.is_empty():
+		var entry: Array = stack.pop_back()
+		var node: Node3D = entry[0]
+		if node is MeshInstance3D and node.mesh != null:
+			found.append(entry)
+		for child in node.get_children():
+			if child is Node3D:
+				stack.append([child, (entry[1] as Transform3D) * (child as Node3D).transform])
+	return found
+
+## One new mesh instance per material for what gather() found.
+static func merge(found: Array) -> Array:
+	var groups := {}    # material -> [vertices, normals, indices]
+	for entry in found:
+		var mi: MeshInstance3D = entry[0]
+		var t: Transform3D = entry[1]
+		for i in mi.mesh.get_surface_count():
+			var material: Material = mi.get_active_material(i)
+			var arrays := mi.mesh.surface_get_arrays(i)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			if not groups.has(material):
+				groups[material] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+			var g: Array = groups[material]
+			var base: int = g[0].size()
+			g[0].append_array(t * points)
+			g[1].append_array(Transform3D(t.basis.orthonormalized(), Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			var indices = arrays[Mesh.ARRAY_INDEX]
+			if indices == null or indices.is_empty():
+				for k in points.size():
+					g[2].append(base + k)
+			else:
+				for k in indices:
+					g[2].append(base + k)
+	var out := []
+	for material in groups:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = groups[material][0]
+		arrays[Mesh.ARRAY_NORMAL] = groups[material][1]
+		arrays[Mesh.ARRAY_INDEX] = groups[material][2]
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = material
+		out.append(mi)
+	return out

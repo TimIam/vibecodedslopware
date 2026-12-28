@@ -2,10 +2,14 @@ extends SceneTree
 ## The automatic play-through:  node gem-dandy/tools/godot.mjs test
 ## Plays the five lessons and a normal day through the screens' own buttons and functions, checks the
 ## money and stars for right and wrong calls, the register, buying and selling, the handbook's memory,
-## and that nothing hangs off a 430x850 or 1280x720 screen. Never touches the real save.
+## and that nothing hangs off a 430x850 or 1280x720 screen. Then the growing shop: stock, levels, the office,
+## lessons, cutting your own and customers' stones, hired help, wages and expansions. Never touches the
+## real save.
 
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
+const Business = preload("res://data/business.gd")
+const Style = preload("res://ui/style.gd")
 
 var game: Node
 var main: Node
@@ -44,9 +48,22 @@ func _run() -> void:
 	await _arrows()
 	await _every_case()
 	await _handbook_memory()
+	await _old_save()
+	await _stock()
+	await _deal_totals()
+	await _levels_and_office()
+	await _lessons_at_the_desk()
+	await _own_rough()
+	await _cutting_orders()
+	await _abandoned_till()
+	await _replay_and_short_till()
+	await _staff()
+	await _wages_and_expansion()
 	await _layouts()
+	await _stage_two_layouts()
 	await _dev_commands()
 	await _real_walk_in()
+	await _real_staff()
 
 	print("play: %d passed, %d failed" % [_passed, _failed])
 	quit(1 if _failed > 0 else 0)
@@ -75,6 +92,56 @@ func _press(under: Node, words: String) -> bool:
 			return true
 	return false
 
+func _has_button(under: Node, words: String) -> bool:
+	return under.find_children("*", "Button", true, false).any(func(b):
+		return b.is_visible_in_tree() and b.text.begins_with(words))
+
+## Balance follow-ups: nothing earned twice, the supplier's tray, a till too thin for wages.
+func _replay_and_short_till() -> void:
+	print("replays and a short till")
+	await _fresh_day(9)
+	var money: int = game.money
+	var places: int = game.stock.size()
+	var xp: int = game.xp
+	_buy(1)
+	_sell_to_them()
+	flow.toggle_sound()
+	flow.toggle_sound()
+	_check("a save in the middle of a day keeps the morning's shop", flow.last_saved.money == money
+		and flow.last_saved.stock.size() == places and flow.last_saved.xp == xp, str(flow.last_saved.get("money")))
+	_check("and the day goes on as it was", game.money > money and game.stock.size() == places - 1 and game.xp > xp)
+	game.rough_today = Business.ROUGH_PER_DAY
+	flow.end_day()
+	_check("closing saves the day's takings", flow.last_saved.money == game.money and flow.last_saved.stock.size() == places - 1)
+	_check("and a new day has a fresh tray of rough", game.rough_today == 0)
+	await _fresh_day(9)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for role in Business.ROLE_ORDER:
+		flow.dev_command("hire:" + role)
+	game.money = 10
+	flow.start_day()
+	_check("the day card warns about wages", _has_text(flow.intro_card, "day off"))
+	flow.open_door()
+	flow.end_day()
+	_check("a short till says so and suggests a day off", game.money == 0 and flow.day_short > 0
+		and _has_text(flow.summary_card, "came up") and _has_text(flow.summary_card, "day off"))
+	var dearest := 0
+	for i in 200:
+		var case_id: String = Days.random_case(rng)
+		var carats := Days.carats_for(case_id, "sell", 100000, rng)
+		var claim := Days.claim_of(Gems.CASES[case_id].species)
+		dearest = maxi(dearest, int(Gems.value(claim, carats) * Days.BUY_AT))
+	_check("sellers never ask more than the cap, however rich the till", dearest <= 600, str(dearest))
+
+func _has_text(under: Node, words: String) -> bool:
+	for child in under.get_children():
+		if child is Label and child.is_visible_in_tree() and child.text.contains(words):
+			return true
+		if _has_text(child, words):
+			return true
+	return false
+
 ## Plays correctly until the summary.
 func _finish_day() -> bool:
 	for i in 400:
@@ -86,8 +153,13 @@ func _finish_day() -> bool:
 	print("  stuck at ", flow.state())
 	return false
 
+## The counters filled up, as the office's "Restock all" would.
+func _restock() -> void:
+	flow._fill_stock(flow.capacity())
+
 func _start_next_day() -> void:
 	flow.next_day()
+	_restock()
 	flow.open_door()
 	await _frames(2)
 
@@ -115,7 +187,17 @@ func _day_one() -> void:
 	flow.main.shop.register_clicked.emit()
 	var till: Control = flow.register
 	_check("tapping the register opens it", flow.stage == "register" and till.step == "ring")
-	till.ring_up(0)
+	var checkout: Node = main.checkout
+	_check("its box is at the till, and the piece is off the counter", checkout.is_active()
+		and not main.shop.goods.items.has(flow.job.items[0].id))
+	await _frames(20)
+	var box: Vector2 = checkout.box_screen_position(0)
+	_check("the first lesson shows the slide", flow.pointer.text.contains("scanner") and flow.pointer._target != null
+		and (flow.pointer._to != null if box.x > -1000.0 else _has_button(till, "Scan next")), flow.pointer.text)
+	_check("no Ring up buttons, one Scan next", _has_button(till, "Scan next")
+		and not till.panel.find_children("*", "Button", true, false).any(func(b): return b.text.begins_with("Ring up")))
+	checkout.scan_next(true)
+	_check("a box across the scanner rings it up", till.rung[0])
 	_check("one piece goes straight to payment", till.step == "pay" and till.total == flow.job.items[0].price)
 	till.take_payment()
 	_check("cash leads to change", till.step == "change" and till.change_due() > 0)
@@ -131,6 +213,7 @@ func _day_one() -> void:
 		till.auto_step()
 	var price: int = flow.job.items[0].price
 	_check("right change finishes the sale", till.give_change() == "right" and flow.stage == "done")
+	_check("and the boxes go", not checkout.is_active())
 	_check("the sale is in the till", game.money == before + price, "%d -> %d" % [before, game.money])
 	_check("the sold piece leaves the stock", flow.stock.filter(func(s): return s.id == flow.job.items[0].id).is_empty())
 	_press(flow.dialog, "Bye")
@@ -139,9 +222,13 @@ func _day_one() -> void:
 	before = game.money
 	_press(flow.dialog, "Fetch")
 	_press(flow.dialog, "Ring it up")
-	till.ring_up(0)
-	till.ring_up(1)
-	_check("two pieces ask for the total", till.step == "total")
+	for i in 2:
+		_press(till, "Scan next")
+		for frame in 600:
+			if till.rung[i]:
+				break
+			await process_frame
+	_check("two pieces ask for the total, scanned without dragging", till.step == "total", str(till.rung))
 	var sum: int = till.price_sum()
 	_check("a wrong total is caught", not till.pick_total(sum + 999) and till.step == "total")
 	till.pick_total(sum)
@@ -264,7 +351,8 @@ func _normal_day() -> void:
 	_check("something sold and something was called", game.stats.sales > sales and game.stats.right > right)
 	game.upgrades = ["goldsign", "awning", "sidecases", "rug", "chandelier"]
 	await _start_next_day()
-	_check("upgrades bring more customers and more stock", flow.jobs.size() == 6 and flow.stock.size() == 12)
+	_check("upgrades bring more customers and more places for stock",
+		flow.jobs.size() == 6 and flow.capacity() == 12 and flow.stock.size() == 12)
 	_check("and higher fees", flow.fee() == Days.GRAND_FEE)
 	_check("a grown shop's day can be finished", await _finish_day())
 	game.upgrades = []
@@ -388,6 +476,473 @@ func _handbook_memory() -> void:
 	_check("reopens at the same place", at > 0 and absi(book.scroll_position() - at) <= 1,
 		"%d then %d" % [at, book.scroll_position()])
 	book.close()
+	await _frames(3)
+
+# ---------------------------------------------------------------- the growing shop
+
+## A fresh shop on a normal day with the door open.
+func _fresh_day(day := 6) -> void:
+	game.reset()
+	game.sound = false
+	game.day = day
+	flow.start_day()
+	flow.open_door()
+	await _frames(2)
+
+## Lets the cutting desk finish with this score.
+func _cut(score: float) -> void:
+	main.cutting.auto_finish(score)
+	for i in 600:
+		if flow.desk.task.is_empty():
+			break
+		await process_frame
+
+func _buy(count := 1) -> void:
+	flow._force_job({"type": "buy", "count": count, "method": "card"})
+
+## Rings up the buyer at the counter.
+func _sell_to_them() -> void:
+	for i in 20:
+		if flow.stage == "done":
+			break
+		flow.skip()
+
+func _look_and_call(spec: Dictionary, kind: String) -> void:
+	flow._force_job(spec)
+	flow.accept_look()
+	flow.open_loupe()
+	flow.open_verdict()
+	flow.give_verdict(kind)
+
+func _old_save() -> void:
+	print("an old save")
+	var path := "user://gem_dandy_test_old.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify({"day": 9, "money": 777, "reputation": 61, "upgrades": ["sidecases"],
+		"stats": {"right": 4, "wrong": 1, "sales": 7}, "sound": false, "started": true}))
+	file.close()
+	# The real loading code, pointed at a file of its own.
+	var script := GDScript.new()
+	script.source_code = FileAccess.get_file_as_string("res://core/game.gd").replace("user://gem_dandy.json", path)
+	script.reload()
+	var old: Node = script.new()
+	old.load_game()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_check("a save from before stage two loads", old.day == 9 and old.money == 777 and old.reputation == 61
+		and old.upgrades == ["sidecases"] and old.started)
+	_check("with credit for work done, and nothing else yet", old.xp == 150 and old.level == 2 and old.stock.is_empty()
+		and old.staff.is_empty() and old.learned.is_empty() and old.tools.is_empty() and old.expansion == 1)
+	game.reset()
+	game.sound = false
+	for field in ["day", "money", "reputation", "upgrades", "xp", "level", "stock", "next_piece", "started"]:
+		game.set(field, old.get(field))
+	old.free()
+	flow.start_day()
+	_check("and its counters get a starter set", flow.stock.size() == 12, str(flow.stock.size()))
+	await _frames(2)
+
+func _stock() -> void:
+	print("stock")
+	await _fresh_day()
+	var ids := {}
+	var names := {}
+	for piece in game.stock:
+		ids[piece.id] = true
+		names[piece.name] = true
+	_check("a new shop starts with full counters, no two pieces alike",
+		game.stock.size() == 8 and ids.size() == 8 and names.size() == 8)
+	_buy(2)
+	var asked: Array = flow.job.items.map(func(it): return it.id)
+	_sell_to_them()
+	_check("sold pieces leave the counters for good",
+		game.stock.size() == 6 and game.stock.filter(func(it): return asked.has(it.id)).is_empty(), str(game.stock.size()))
+	flow.end_day()
+	_check("the summary says there are empty places", flow.mode == "summary")
+	flow.next_day()
+	_check("nobody refills them after the lessons", game.stock.size() == 6, str(game.stock.size()))
+	game.stock = []
+	flow.start_day()
+	_check("a sold-out shop opens empty", game.stock.is_empty())
+	flow.open_door()
+	_buy(2)
+	_check("a buyer finds nothing", flow.job.items.is_empty() and flow.stage == "greet", str(flow.state()))
+	var rep: int = game.reputation
+	var at: int = flow.job_index
+	_check("and leaves disappointed", _press(flow.dialog, "Sorry") and game.reputation == rep + Days.EMPTY_STARS
+		and flow.job_index == at + 1 and flow.day_log.any(func(e): return e.text.contains("empty")), str(flow.state()))
+	game.stock = [Business.cut_piece("ruby", "cabochon", "fine", game.piece_id())]
+	_buy(2)
+	_check("buyers only ask for what is there", flow.job.items.size() == 1 and flow.job.items[0].id == game.stock[0].id)
+	game.stock = [Business.cut_piece("ruby", "cabochon", "fine", "twin1"),
+		Business.cut_piece("ruby", "cabochon", "fine", "twin2")]
+	_buy(1)
+	flow.fetch_item("twin2" if flow.job.items[0].id == "twin1" else "twin1")
+	_check("either of two identical pieces will do", flow.stage == "checkout", str(flow.state()))
+	_sell_to_them()
+	_check("and the one taken is the one that goes", game.stock.size() == 1)
+	game.day = 3
+	game.stock = []
+	flow.start_day()
+	_check("during the lessons Mr. Opal fills the counters each morning", game.stock.size() == 8)
+	await _frames(2)
+
+func _has_line(text: String) -> bool:
+	return flow.result.lines.any(func(l): return l.text == text)
+
+## The last money line of a deal is what it came to, the laboratory's fee included.
+func _deal_totals() -> void:
+	print("what a deal came to")
+	await _fresh_day()
+	game.money = 500
+	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
+	_check("a $10 offer after a $30 laboratory fee", flow.job.offer == 10 and game.money == 470, str(flow.state()))
+	flow.accept_offer()
+	var last: Dictionary = flow.result.lines.back()
+	_check("is a $20 loss, said in red", game.money == 480 and last.text == "You lost $20." and last.color == Style.RED,
+		"%d %s" % [game.money, str(flow.result.lines.map(func(l): return l.text))])
+	_check("with no talk of making money", not flow.result.lines.any(func(l): return l.text.begins_with("You made")))
+	_check("and the day's log says -$20", flow.day_log.back().text.ends_with("-$20"), flow.day_log.back().text)
+	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
+	flow.refuse_offer()
+	_check("saying no nets the fee against the thank-you", _has_line("You lost $10.")
+		and flow.day_log.back().text.ends_with("-$10"), flow.day_log.back().text)
+	var money: int = game.money
+	_look_and_call({"type": "sell", "case": "s_golden", "carats": 1.0}, "lab")
+	flow.accept_offer()
+	var won: int = game.money - money
+	_check("a deal that still pays says so, after the fee", won > 0 and _has_line("You made $%d." % won)
+		and flow.day_log.back().text.ends_with("+$%d" % won), str(flow.result.lines.map(func(l): return l.text)))
+
+func _levels_and_office() -> void:
+	print("levels and the office")
+	await _fresh_day()
+	game.xp = Business.LEVELS[1] - 5
+	_buy(1)
+	_sell_to_them()
+	_check("a sale earns experience and reaches level 2", game.level == 2 and game.xp == Business.LEVELS[1] + 5,
+		"%d %d" % [game.level, game.xp])
+	_check("the level-up is celebrated with its news", flow.news.visible and flow.news.text.text.contains("cutting desk"))
+	flow.end_day()
+	_check("the summary has no shop list, but a way to the office",
+		not _press(flow.summary_card, "Soft rug") and _press(flow.summary_card, "Open the office"))
+	_check("the office covers the summary", main.office.is_open() and not flow.summary_card.visible)
+	game.money = 1000
+	main.office.upgrade_requested.emit("rug")
+	_check("the office buys shop upgrades through the flow", "rug" in game.upgrades and game.money == 750)
+	main.office.close()
+	_check("closing it brings the summary back", flow.summary_card.visible and flow.mode == "summary")
+	flow.show_title()
+	_check("the title can visit the office too", _press(flow.title_card, "Office") and main.office.is_open()
+		and not flow.title_card.visible)
+	main.office.close()
+	_check("and comes back", flow.title_card.visible and flow.mode == "title")
+	await _frames(2)
+
+func _lessons_at_the_desk() -> void:
+	print("lessons")
+	await _fresh_day()
+	flow.end_day()
+	game.xp = Business.LEVELS[1]
+	game.level = 2
+	game.tools = ["desk", "dops"]
+	game.money = 1000
+	flow.open_office("desk")
+	var fee: int = Business.CUTS.step.lesson
+	main.office.lesson_requested.emit("step")
+	_check("a lesson opens the desk and takes its fee",
+		main.cutting.is_open() and not main.office.is_open() and game.money == 1000 - fee, str(flow.state()))
+	await _cut(0.2)
+	_check("a fail teaches nothing", not "step" in game.learned and flow.desk_card.visible, str(flow.state()))
+	_check("and is tried again free", _press(flow.desk_card, "Try again") and main.cutting.is_open()
+		and game.money == 1000 - fee)
+	var xp: int = game.xp
+	await _cut(0.9)
+	_check("a pass learns the cut and earns experience", "step" in game.learned and game.xp == xp + Business.XP.lesson)
+	_check("then back to the office", _press(flow.desk_card, "Back to the office") and main.office.is_open()
+		and not flow.desk_card.visible)
+	main.office.lesson_requested.emit("cabochon")
+	main.cutting.cancel()
+	_check("walking away from a lesson returns to the office", main.office.is_open() and not "cabochon" in game.learned,
+		str(flow.state()))
+	main.office.close()
+	_check("and then to the summary", flow.summary_card.visible)
+	await _frames(2)
+
+func _own_rough() -> void:
+	print("your own rough")
+	game.learned = ["step"]
+	game.stock = []
+	game.rough = ["ruby"]
+	flow.open_office("desk")
+	main.office.cut_requested.emit(0)
+	_check("cutting your own stone opens the desk", main.cutting.is_open() and not main.office.is_open(),
+		str(flow.state()))
+	var xp: int = game.xp
+	await _cut(0.9)
+	var piece: Dictionary = game.stock.back() if not game.stock.is_empty() else {}
+	_check("the finished stone lands in the counters", game.rough.is_empty() and game.stock.size() == 1
+		and piece.get("cut", "") == "step" and piece.get("quality", "") == "superb" and piece.species == "ruby",
+		str(game.stock))
+	_check("with experience, and back to the office", game.xp == xp + Business.XP.cut and main.office.is_open())
+	game.rough = ["emerald"]
+	main.office.cut_requested.emit(0)
+	main.cutting.cancel()
+	_check("cancelling keeps the rough", game.rough == ["emerald"] and main.office.is_open())
+	game.learned = ["cabochon", "step"]
+	main.office.set("chosen_cut", "")
+	main.office.cut_requested.emit(0)
+	_check("with two cuts and none picked, it asks", flow.desk_card.visible and not main.cutting.is_open())
+	_check("and cuts the one chosen", _press(flow.desk_card, "Cabochon") and main.cutting.is_open())
+	_restock()
+	var money: int = game.money
+	var made := Business.cut_piece("emerald", "cabochon", "fine", "x")
+	await _cut(0.7)
+	_check("with full counters the trade takes it", game.stock.size() == flow.capacity()
+		and game.money == money + Business.trade_price(made) and game.rough.is_empty(),
+		"%d -> %d" % [money, game.money])
+	main.office.close()
+	await _frames(2)
+
+func _cutting_orders() -> void:
+	print("cutting orders")
+	flow.next_day()
+	_check("a day with the desk and a cut brings an order", flow.jobs.any(func(j): return j.type == "cut"),
+		str(flow.jobs.map(func(j): return j.type)))
+	flow.open_door()
+	game.order_taught = false
+	flow._force_job({"type": "cut", "species": "sapphire", "cut": "step"})
+	await _frames(3)
+	_check("the customer asks, and a pointer shows the way",
+		flow.stage == "greet" and flow.pointer.text.contains("first cutting order") and flow.pointer._target != null,
+		str(flow.state()))
+	_check("taking the job opens the desk", _press(flow.dialog, "Take the job") and flow.stage == "cutting"
+		and main.cutting.is_open())
+	main.cutting.cancel()
+	_check("walking away leaves the order waiting", flow.stage == "greet" and flow.dialog.visible)
+	_press(flow.dialog, "Take the job")
+	var money: int = game.money
+	var rep: int = game.reputation
+	var xp: int = game.xp
+	await _cut(0.9)
+	var fee := Business.service_fee("step", "superb")
+	_check("a superb cut earns its fee, stars and experience", flow.stage == "result" and game.money == money + fee
+		and game.reputation == rep + Days.CUT_STARS.superb and game.xp == xp + Business.XP.cut,
+		"%d -> %d, %s" % [money, game.money, flow.state()])
+	_check("carry on", _press(flow.result_card, "Carry on"))
+	flow._force_job({"type": "cut", "species": "ruby", "cut": "cabochon"})
+	await _frames(3)
+	_check("the second order needs no pointer", flow.pointer.text == "", flow.pointer.text)
+	flow.accept_order()
+	money = game.money
+	rep = game.reputation
+	await _cut(0.1)
+	_check("a chipped stone earns nothing, costs stars and upsets them", game.money == money
+		and game.reputation == rep + Days.CUT_STARS.chipped and not flow.job.happy and flow.result.head == "Chipped!")
+	flow.carry_on()
+	flow._force_job({"type": "cut", "species": "ruby", "cut": "step"})
+	await _frames(3)
+	flow.accept_order()
+	money = game.money
+	# Back after the first facet: the desk calls it chipped, however good that facet was.
+	main.cutting.close()
+	flow.desk.on_finished({"score": 0.97, "quality": "chipped"})
+	_check("walking off a half-cut stone pays nothing", flow.stage == "result" and game.money == money
+		and not flow.job.happy and flow.result.head == "Chipped!", str(flow.state()))
+	flow.carry_on()
+	flow._force_job({"type": "cut", "species": "ruby", "cut": "step"})
+	money = game.money
+	rep = game.reputation
+	_check("an order can be turned down politely", _press(flow.dialog, "No, thank you") and flow.stage == "done"
+		and game.money == money and game.reputation == rep and _press(flow.dialog, "Bye"))
+	_check("the day still finishes", await _finish_day())
+
+func _abandoned_till() -> void:
+	print("walking away from the till")
+	await _fresh_day()
+	_buy(2)
+	var ids: Array = flow.job.items.map(func(it): return it.id)
+	flow.skip()
+	flow.skip()
+	var checkout: Node = main.checkout
+	_check("boxes out at the till", flow.stage == "register" and checkout.is_active()
+		and not ids.any(func(id): return main.shop.goods.items.has(id)), str(flow.state()))
+	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 0.8})
+	await _frames(3)
+	_check("another job takes the boxes away and puts the pieces back", not checkout.is_active()
+		and not flow.register.visible and ids.all(func(id): return main.shop.goods.items.has(id)))
+	_buy(1)
+	flow.skip()
+	flow.skip()
+	flow.show_title()
+	_check("so does leaving for the title", not checkout.is_active() and not flow.register.visible)
+
+func _member(role: String) -> Dictionary:
+	for m in game.staff:
+		if m.role == role:
+			return m
+	return {}
+
+func _staff() -> void:
+	print("hired help")
+	await _fresh_day()
+	game.xp = Business.LEVELS[3]
+	game.level = 4
+	game.tools = ["desk", "dops"]
+	game.learned = ["step"]
+	game.money = 1000
+	for role in Business.ROLE_ORDER:
+		flow.dev_command("hire:" + role)
+		_member(role).skill = Business.MAX_SKILL
+	flow.rng.seed = 7
+	var money: int = game.money
+	var places: int = game.stock.size()
+	_buy(2)
+	var total: int = flow.job.items[0].price + flow.job.items[1].price
+	var tip := Business.cashier_tip(int(_member("cashier").skill), total)
+	_check("the cashier rings up a buyer", flow.stage == "staff_done" and flow.job.by == "cashier"
+		and game.money == money + total + tip and game.stock.size() == places - 2, str(flow.state()))
+	_check("and a good one's tip is in their line and the log", tip > 0 and flow.dialog._line.text.contains("$%d" % tip)
+		and flow.day_log.back().text.contains("($%d tip)" % tip), flow.day_log.back().text)
+	_check("and it goes in the day's log", flow.day_log.back().text.contains(_member("cashier").name))
+	await _frames(2)
+	var toast: Control = flow._toast
+	_check("the money shows once, below the faces", toast.visible and not flow.dialog._line.text.contains("$%d" % total)
+		and toast.get_global_rect().position.y > main.screen_size().y * 0.55
+		and toast.get_global_rect().end.y <= flow.dialog.panel.get_global_rect().position.y,
+		"%s above %s" % [toast.get_global_rect(), flow.dialog.panel.get_global_rect()])
+	var at: int = flow.job_index
+	flow.skip()
+	_check("then the next customer", flow.job_index == at + 1 or flow.mode == "summary", str(flow.state()))
+	money = game.money
+	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 1.0})
+	_check("the appraiser reads a stone and collects the fee", flow.stage == "staff_done" and flow.job.right
+		and game.money == money + flow.fee(), str(flow.state()))
+	_check("saying what was called", flow.day_log.back().text.contains(Gems.kind_name("dia_natural"))
+		and flow.day_log.back().text.contains(_member("appraiser").name), flow.day_log.back().text)
+	money = game.money
+	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
+	_check("the appraiser buys on their call", flow.stage == "staff_done" and flow.job.right
+		and game.money == money - flow.job.offer + Gems.value("dia_natural", 0.2), str(flow.state()))
+	game.money = 0
+	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
+	_check("but never past the till", flow.stage == "staff_done" and game.money == 0
+		and flow.day_log.back().text.contains("Not bought"), flow.day_log.back().text)
+	money = game.money
+	var rep: int = game.reputation
+	flow._force_job({"type": "cut", "species": "ruby", "cut": "step"})
+	_check("the cutter takes an order", flow.stage == "staff_done" and flow.job.by == "cutter"
+		and game.money >= money + Business.service_fee("step", "fine") and game.reputation > rep
+		and not main.cutting.is_open(), str(flow.state()))
+	flow._force_job({"type": "cut", "species": "ruby", "cut": "brilliant"})
+	_check("but not a cut you have not learned", flow.stage == "greet", str(flow.state()))
+	_member("appraiser")["on"] = false
+	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 1.0})
+	_check("off duty, the job is yours", flow.stage == "greet", str(flow.state()))
+	game.day = 3
+	_buy(1)
+	_check("lessons are always yours", flow.stage == "greet", str(flow.state()))
+	game.day = 7
+
+func _wages_and_expansion() -> void:
+	print("wages and a bigger shop")
+	_member("appraiser")["on"] = true
+	for m in game.staff:
+		m.skill = 1
+		m.days = Business.DAYS_PER_SKILL - 1
+	_member("cutter")["on"] = false
+	flow.day_news = []
+	game.money = 1000
+	var due := Business.wages(game.staff)
+	flow.end_day()
+	_check("wages are paid at closing, for those on duty", game.money == 1000 - due and flow.day_wages == due
+		and due == Business.ROLES.cashier.wage + Business.ROLES.appraiser.wage, str(game.money))
+	_check("days worked bring a step of skill", _member("cashier").skill == 2 and _member("cutter").skill == 1
+		and flow.day_news.size() == 2, str(game.staff))
+	game.staff = []
+	game.tools = []
+	game.learned = []
+	flow.open_office("shop")
+	game.expansion = 2
+	main.office.changed.emit()
+	main.office.close()
+	flow.next_day()
+	_check("a wider floor brings a customer and six more places",
+		flow.jobs.size() == Days.customers_per_day(game.upgrades) + 1 and flow.capacity() == 14,
+		"%d %d" % [flow.jobs.size(), flow.capacity()])
+	game.expansion = 3
+	flow.start_day()
+	_check("the gallery more again", flow.jobs.size() == Days.customers_per_day(game.upgrades) + 2
+		and flow.capacity() == 20)
+	await _frames(2)
+
+func _stage_two_layouts() -> void:
+	for size in [Vector2i(430, 850), Vector2i(1280, 720)]:
+		print("growing shop, %dx%d" % [size.x, size.y])
+		root.size = size
+		await _frames(5)
+		await _fresh_day(9)
+		flow.show_title()
+		await _walk("title with the office")
+		game.stock = []
+		flow.start_day()
+		await _walk("day card, counters bare")
+		game.xp = Business.LEVELS[3]
+		game.level = 4
+		game.tools = ["desk", "dops", "polisher"]
+		game.learned = ["cabochon", "step", "oval", "cushion", "brilliant"]
+		flow.open_door()
+		_buy(1)
+		await _walk("nothing to buy")
+		_restock()
+		flow._force_job({"type": "cut", "species": "sapphire", "cut": "brilliant"})
+		await _walk("cutting order")
+		flow.accept_order()
+		await _cut(0.95)
+		await _walk("cut result")
+		for role in Business.ROLE_ORDER:
+			flow.dev_command("hire:" + role)
+		flow._force_job({"type": "sell", "case": "s_golden", "carats": 1.0})
+		await _walk("appraiser's report")
+		game.xp = Business.LEVELS[4] - 1
+		flow.gain_xp(5)
+		await _walk("level up")
+		flow.day_log = []
+		for i in 6:
+			flow.day_log.append({"text": "Marla called Sir Pim's stone Natural sapphire, no heat signs: wrong, it was Diffusion-treated sapphire. Bought for $1,200. -$1,100", "good": -1})
+		flow.end_day()
+		await _walk("summary with wages and news")
+		game.rough = ["emerald"]
+		flow.open_office("desk")
+		main.office.set("chosen_cut", "")
+		main.office.cut_requested.emit(0)
+		await _walk("which cut")
+		flow.back_to_office("desk")
+		game.learned = []
+		main.office.lesson_requested.emit("cushion")
+		await _cut(0.1)
+		await _walk("lesson failed")
+		flow.show_title()
+	root.size = Vector2i(1280, 720)
+	await _frames(3)
+
+## With the real pauses: the staff work, say how it went, and the next customer comes on their own.
+func _real_staff() -> void:
+	print("help at work, in real time")
+	game.reset()
+	game.sound = false
+	game.day = 6
+	flow.start_day()
+	flow.dev_command("hire:cashier")
+	flow.jobs = [{"type": "buy", "count": 1, "method": "cash"}, {"type": "buy", "count": 1, "method": "card"}]
+	flow.open_door()
+	var seen := {}
+	var start := Time.get_ticks_msec()
+	while flow.job_index == 0 and Time.get_ticks_msec() - start < 20000:
+		seen[flow.stage] = true
+		await process_frame
+	_check("the cashier serves and the next customer comes unprompted",
+		flow.job_index == 1 and seen.has("staff") and seen.has("staff_done"), str(seen.keys()))
+	flow.show_title()
 	await _frames(3)
 
 # ---------------------------------------------------------------- layout
@@ -532,6 +1087,42 @@ func _dev_commands() -> void:
 	for i in 40:
 		flow.dev_command("skip")
 	_check("skip never gets stuck", flow.mode in ["summary", "intro", "job"])
+	game.reset()
+	game.sound = false
+	flow.dev_command("day:8")
+	flow.open_door()
+	var money: int = game.money
+	flow.dev_command("money:2000")
+	flow.dev_command("xp:%d" % Business.LEVELS[3])
+	_check("money: and xp: add to the till and the shop", game.money == money + 2000 and game.level == 4,
+		str(flow.state()))
+	for command in ["tool:desk", "tool:dops", "learn:step"]:
+		flow.dev_command(command)
+	_check("tool: and learn: give the desk and a cut", game.tools == ["desk", "dops"] and game.learned == ["step"])
+	flow.dev_command("customer:cut:ruby:step")
+	flow.dev_command("skip")
+	_check("customer:cut: and skip open the desk", flow.stage == "cutting" and main.cutting.is_open(), str(flow.state()))
+	flow.dev_command("close")
+	_check("close walks away from the desk", flow.stage == "greet" and not main.cutting.is_open(), str(flow.state()))
+	flow.dev_command("skip")
+	flow.dev_command("cut:80")
+	_check("cut: finishes the stone on the desk", flow.stage == "result" and not main.cutting.is_open(),
+		str(flow.state()))
+	flow.dev_command("office:desk")
+	_check("office: opens the office, even mid-day", main.office.is_open(), str(flow.state()))
+	flow.dev_command("skip")
+	_check("skip closes the office", not main.office.is_open(), str(flow.state()))
+	for command in ["hire:cashier", "hire:appraiser", "hire:cutter"]:
+		flow.dev_command(command)
+	_check("hire: takes people on", game.staff.size() == 3, str(flow.state()))
+	for command in ["skip", "skip", "customer:buy", "skip", "customer:cut:emerald:step", "skip", "office:staff",
+			"close"]:
+		flow.dev_command(command)
+		await process_frame
+	for i in 60:
+		flow.dev_command("skip")
+	_check("skip gets through a day with help", flow.mode in ["summary", "intro", "job"] and game.day > 8,
+		str(flow.state()))
 
 ## With the real walk in and out, not the test's shortcut.
 func _real_walk_in() -> void:

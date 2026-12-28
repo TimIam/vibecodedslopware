@@ -5,8 +5,10 @@ extends RefCounted
 const Gems = preload("res://data/gems.gd")
 const Ui = preload("res://flow/ui.gd")
 
-## [words, Rect2 to ring, or null]
+## [words, Rect2 to ring, or null], and for a slide also the Rect2 to slide it to.
 static func current(flow: Node) -> Array:
+	if flow.mode == "job" and not flow.job.is_empty() and flow.job.get("teach", false):
+		return _first_order(flow)
 	if flow.mode != "job" or not flow.tutorial() or flow.job.is_empty():
 		return ["", null]
 	var day: int = Game.day
@@ -42,12 +44,27 @@ static func current(flow: Node) -> Array:
 				return ["Pay, or say no thank you. The price follows your call, so a fake bought dear loses money.", null]
 	return ["", null]
 
+## The first cutting order after buying the desk.
+static func _first_order(flow: Node) -> Array:
+	match flow.stage:
+		"greet":
+			return ["Your first cutting order! Press Take the job, and cut their stone at your desk.", _first(flow)]
+		"result":
+			return ["A finer cut earns a bigger fee. Press Carry on.",
+				_rect(find_button(flow.result_card, ["Carry on"]))]
+	return ["", null]
+
 static func _register(flow: Node) -> Array:
 	var till: Control = flow.register
 	var rect = _rect(till.main_button)
 	match till.step:
 		"ring":
-			return ["Tap the piece to ring it up.", rect]
+			var checkout: Node = flow.main.checkout
+			var box = _spot(checkout.box_screen_position(till.rung.find(false)), 84.0)
+			var scanner = _spot(checkout.scanner_screen_position(), 96.0)
+			if box == null or scanner == null:
+				return ["Slide each box to the scanner, or press Scan next.", rect]
+			return ["Slide the box across the scanner, or just tap it.", box, scanner]
 		"total":
 			return ["Add up the prices and tap the right total.", null]
 		"pay":
@@ -65,6 +82,10 @@ static func _register(flow: Node) -> Array:
 		"done":
 			return ["Press Finish the sale.", rect]
 	return ["", null]
+
+## A square round a point on screen, or null while there is nothing there to point at.
+static func _spot(at: Vector2, across: float):
+	return null if at.x < -1000.0 else Rect2(at - Vector2.ONE * across * 0.5, Vector2.ONE * across)
 
 ## The tool this stone needs before its sign shows, or "".
 static func _tool_needed(flow: Node) -> String:

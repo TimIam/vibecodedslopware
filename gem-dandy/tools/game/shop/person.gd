@@ -11,7 +11,9 @@ const Pose = preload("res://shop/pose.gd")
 const WALK_SPEED := 0.95
 const TURN_SPEED := 5.0         # rad/s: faster than this and the arms cannot keep up
 const EMOTE_TIME := {"happy": 1.8, "sad": 2.6, "angry": 2.0, "think": 2.6, "wave": 1.6,
-	"nod": 1.1, "reach": 1.5, "cheer": 1.8, "shrug": 1.6}
+	"nod": 1.1, "reach": 1.5, "cheer": 1.8, "shrug": 1.6,
+	# Staff at their work.
+	"tap": 2.4, "inspect": 2.8, "grind": 3.0}
 
 var doll: Node3D
 var rig: Dictionary
@@ -23,6 +25,7 @@ var emote := ""
 var talk := 0.0
 var look_point = null           # world point to look at, or null
 var happy := true
+var table := 0.0                # height of a desk in front of them that their hands rest on
 
 var _path: Array = []
 var _hold := 0.0                # stays put this long before walking (to react first)
@@ -167,6 +170,10 @@ func _pose(root: Transform3D) -> Dictionary:
 		w.feet[1] = Vector3(-0.085, rig.ankle + maxf(0.0, -cw) * 0.075, -sw * 0.1)
 		p = Pose.mix(p, w, _walk)
 
+	if table > 0.0 and _walk <= 0.0:
+		p.hands[0] = Vector3(0.14, table + 0.04 + sin(t * 2.2) * 0.004, 0.2)
+		p.hands[1] = Vector3(-0.14, table + 0.04 + sin(t * 2.2 - 0.5) * 0.004, 0.2)
+
 	# Where the head turns: the emotes below add to it.
 	var gaze := Vector2.ZERO    # pitch, yaw
 	if look_point != null and _walk < 0.5:
@@ -246,6 +253,26 @@ func _emote_pose(base: Dictionary, e: float) -> Dictionary:
 			p.head.x -= 0.12
 		"nod":
 			p.head.x += sin(e * 11.0) * 0.3
+		"tap":
+			# Both hands busy at the keys, one after the other.
+			p.torso.x = 0.14
+			p.hands[0] = Vector3(0.11, 0.46 + maxf(0.0, sin(e * 14.0)) * 0.05, 0.27)
+			p.hands[1] = Vector3(-0.11, 0.46 + maxf(0.0, -sin(e * 14.0)) * 0.05, 0.27)
+			p.head.x += 0.16
+		"inspect":
+			# A stone held up to the eye and turned this way and that.
+			p.hands[0] = Vector3(0.04, 0.54 + sin(e * 3.0) * 0.012, 0.23)
+			p.hands[1] = Vector3(-0.06, 0.62 + sin(e * 4.0) * 0.01, 0.22)
+			p.elbows[0] = Vector3(1, -0.8, 0.2)
+			p.elbows[1] = Vector3(-1, -0.8, 0.2)
+			p.head.x += 0.16
+			p.head.z += sin(e * 2.6) * 0.16
+		"grind":
+			# Leaning over the wheel, easing the stone round on it.
+			p.torso.x = 0.2
+			p.hands[0] = Vector3(0.07 + sin(e * 7.0) * 0.022, table + 0.07, 0.27 + cos(e * 7.0) * 0.016)
+			p.hands[1] = Vector3(-0.07 + sin(e * 7.0) * 0.022, table + 0.065, 0.27 + cos(e * 7.0) * 0.016)
+			p.head.x += 0.24
 		"reach":
 			p.torso.x = 0.22
 			p.hands[1] = Vector3(-0.09, 0.57, 0.33)

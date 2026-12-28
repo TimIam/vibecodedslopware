@@ -2,11 +2,11 @@
 
 A cartoon jewelry shop in Godot 4.6, live at `/gem-dandy/`. Tim asked for a simpler, friendlier game built round the idea of Gemstone Inspection Simulator (`gemstone-inspection/`, which stays as it is): people in the stubby style of Par for the Curse with wobbly physical movement, translucent cartoon gems, tutorial days, a handbook on the right with two example pictures from different angles for everything, a till that faces the cashier, and glass jewelry counters all round.
 
-Next stage he asked for, after the first release: a gem cutting desk, shop and display upgrades bought with takings (like Supermarket Simulator), staff who can cut and appraise, and cuts that unlock as you learn them.
+Stage two, which he asked for after the first release: a gem cutting desk whose tools are bought with takings, shop and display upgrades (like Supermarket Simulator), staff who cut and appraise, cuts that unlock as you learn them, and ringing up by sliding little jewelry boxes across a scanner, as at a supermarket. `tools/game/STAGE2.md` is its design.
 
 ## Where things are
 
-The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edit them**: edit `tools/game/` and export. `tools/` is kept off the public site. `tools/game/CONTRACT.md` describes how the four parts talk to each other.
+The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edit them**: edit `tools/game/` and export. `tools/` is kept off the public site. `tools/game/CONTRACT.md` and `STAGE2.md` describe how the parts talk to each other.
 
 | To change | File (under `tools/game/`) |
 |---|---|
@@ -14,6 +14,12 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Tutorial days, sale prices, upgrades | `flow/days.gd` |
 | Customers and what they wear | `flow/people.gd` |
 | Game rules, money, stars, developer commands | `flow/flow.gd` |
+| Levels, prices, cuts, staff, wages (all stage-two numbers) | `data/business.gd` |
+| Cutting orders, staff jobs, level-up messages | `flow/desk.gd`, `flow/team.gd`, `flow/news.gd` |
+| The cutting desk minigame | `cut/` |
+| Office: stock, shop, desk and staff tabs | `manage/` |
+| Boxes and scanner at the till (feel constants at the top) | `checkout/checkout.gd` |
+| Sounds, all made in code | `core/sfx.gd` |
 | Saved state | `core/game.gd` |
 | Shop layout, characters, camera | `shop/` |
 | Loupe view, how clues look, handbook | `inspect/` |
@@ -31,6 +37,10 @@ node gem-dandy/tools/godot.mjs test       # plays all the lessons and normal day
 node gem-dandy/tools/godot.mjs script res://inspect/test_inspect.gd
 node gem-dandy/tools/godot.mjs script res://shop/test_shop.gd
 node gem-dandy/tools/godot.mjs script res://shop/test_fit.gd     # hair stays under hats
+node gem-dandy/tools/godot.mjs script res://cut/test_cutting.gd
+node gem-dandy/tools/godot.mjs script res://manage/test_office.gd
+node gem-dandy/tools/godot.mjs script res://checkout/test_checkout.gd
+node gem-dandy/tools/godot.mjs script res://tests/balance.gd     # days to each level and purchase; loops and dead ends
 node gem-dandy/tools/godot.mjs export     # builds gem-dandy/index.*
 node gem-dandy/tools/godot.mjs shot 1280x720 <folder> "new;day:6;wait:30;skip;customer:buy;wait:420;shot:counter"
 ```
@@ -42,6 +52,9 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - `shot` draws on the graphics card and refuses to run while a game is open: this is the PC Tim plays on. Only if Tim says to carry on anyway, set `SHOT_WHILE_PLAYING=1` (it still wants 3 GB free).
 - The loupe's backdrop needs `render_priority = -100`. Anything less and it paints over the translucent clues (`inspect/gem_stage.gd`).
 - Only one Godot may import the project at a time; `godot.mjs` holds a lock, so go through it.
+- `tests/balance.gd` copies how the flow and office settle jobs and purchases: change it when those rules change, and run it after touching `data/business.gd`.
+- Nothing from the middle of a day is saved: Continue replays it from the morning, so lesson stock cannot be sold twice.
+- A cabochon is a smooth dome with no facets; the desk counts its steps as passes. Keep it that way.
 - The gem facts must stay true. A glass-filled ruby or emerald fracture is "filled", never oil or resin, and sending a stone to a laboratory is sometimes the right answer. The realistic game's `tools/core/GemEvidence.h` is the reference. No photographs from its sources.
 - The till's keys face the cashier and its small display faces the customer; the cashier stands behind the counter. `shop/test_shop.gd` prints the facings.
 - The web export has no threads, so it needs no special headers.

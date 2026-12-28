@@ -9,6 +9,7 @@ var banner: PanelContainer
 var text := ""
 var _label: Label
 var _target = null          # Rect2 of the thing to press, or null
+var _to = null              # Rect2 to slide it to, or null
 var _area := Rect2()
 var _bottom := false
 var _t := 0.0
@@ -32,9 +33,10 @@ func _init() -> void:
 		s.set_corner_radius_all(20)
 
 ## area: where the game is (the screen without a docked handbook).
-func point(hint: String, target, area: Rect2, bottom := false) -> void:
+func point(hint: String, target, area: Rect2, bottom := false, to = null) -> void:
 	text = hint
 	_target = target
+	_to = to
 	_area = area
 	_bottom = bottom
 	visible = hint != ""
@@ -54,7 +56,7 @@ func _process(delta: float) -> void:
 	if _bottom:
 		y = size.y - h - 10.0
 	elif _target != null:
-		var r: Rect2 = _target
+		var r: Rect2 = _target if _to == null else (_target as Rect2).merge(_to)
 		if r.position.y - 14.0 < y + h and r.end.y + 14.0 > y:
 			y = minf(r.end.y + 20.0, size.y - h - 8.0)
 	banner.position = Vector2(_area.position.x + (_area.size.x - w) * 0.5, y)
@@ -63,7 +65,29 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if not visible or _target == null:
 		return
-	var r: Rect2 = _target
 	var grow := 2.0 + absf(sin(_t * 4.0)) * 4.0
-	draw_style_box(_ring, r.grow(grow))
-	draw_style_box(_edge, r.grow(grow + 2.0))
+	for r in [_target, _to]:
+		if r != null:
+			draw_style_box(_ring, (r as Rect2).grow(grow))
+			draw_style_box(_edge, (r as Rect2).grow(grow + 2.0))
+	if _to != null:
+		_arrow((_target as Rect2).get_center(), (_to as Rect2).get_center())
+
+## From one ring to the other, with a dot that shows which way to drag.
+func _arrow(from: Vector2, to: Vector2) -> void:
+	var along := to - from
+	var length := along.length()
+	if length < 100.0:
+		return
+	var way := along / length
+	var a := from + way * 48.0
+	var b := to - way * 56.0
+	var side := way.orthogonal()
+	var head := PackedVector2Array([b + way * 16.0, b - way * 4.0 + side * 13.0, b - way * 4.0 - side * 13.0])
+	for pair in [[Style.INK, 11.0], [Style.PINK, 6.0]]:
+		draw_line(a, b, pair[0], pair[1], true)
+	draw_colored_polygon(head, Style.PINK)
+	draw_polyline(head + PackedVector2Array([head[0]]), Style.INK, 2.0, true)
+	var at := a.lerp(b, fmod(_t * 0.7, 1.0))
+	draw_circle(at, 11.0, Style.INK)
+	draw_circle(at, 8.0, Color.WHITE)

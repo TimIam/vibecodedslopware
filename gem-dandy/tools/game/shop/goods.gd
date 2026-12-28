@@ -15,10 +15,21 @@ const ARROW_Z := 0.285
 const HOP_SPOT := Vector3(0.43, 0.48, 0.05)     # by the register
 const ITEM_SCALE := 1.25
 const ITEM_ROOM := 0.182          # height under the counter's glass
+const MOST := 24
+## Columns along the front counter, in the order they fill: the middle case, then away to the left.
+## Nothing goes to the right, where the till and the cashier are in the way. Up to fifteen pieces
+## stay in the middle case, which a phone shows without stepping back.
+const FOUR := [-0.13, 0.13, -0.39, 0.39]
+const COLUMNS := [0.0, -0.21, 0.21, -0.42, 0.42, -0.75, -0.97, -1.19, -1.41]
+## Rows from the player's side to the customer's: [depth, sideways stagger, step height, biggest
+## scale]. The rows behind stand on velvet steps so they show over the ones in front.
+const ROWS_TWO := [[0.085, -0.04, 0.0, 1.15], [-0.085, 0.05, 0.05, 1.1]]
+const ROWS_THREE := [[0.118, -0.035, 0.0, 1.0], [0.0, 0.06, 0.036, 0.95], [-0.118, -0.035, 0.072, 0.9]]
 const STONE_SCALE := 1.35
 
-var slots: Array = []          # where stock sits
-var items := {}                # id -> {node, data, home, lit}
+var slots: Array = []          # the velvet beds (room.gd); their height is where stock sits
+var items := {}                # id -> {node, data, home, lit, taken, size, height}
+var places := 8                # how many the counters hold, so pieces keep their spacing as they sell
 var stone_data := {}
 var stone_body: RigidBody3D
 var stone_resting := false
@@ -27,6 +38,10 @@ var put_id := ""
 
 var _hops: Array = []          # {node, from, to, t, time, spin, id}
 var _marks := {}               # id -> marker node
+var _order: Array = []         # ids in the order of their places
+var _steps: Array = []         # [x, height, z] of each velvet step under a piece
+var _batch: Node3D             # the pieces standing still, welded to save draw calls
+var _dirty := false
 var _money: Array = []         # {body, age, life, to, sweep, from}
 var _tray: Node3D
 var _tray_top := 0.016
@@ -99,15 +114,84 @@ func set_stock(list: Array) -> void:
 	for id in items.keys():
 		items[id].node.queue_free()
 	items.clear()
+	_order.clear()
 	highlight([])
 	_hops.clear()
-	for i in mini(list.size(), mini(12, slots.size())):
+	for i in mini(list.size(), MOST):
 		var data: Dictionary = list[i]
 		var id := str(data.get("id", "item%d" % i))
+		if items.has(id):
+			id = "%s#%d" % [id, i]
 		var node := _jewel_node(data)
-		node.position = slots[i]
+		var height: float = maxf(0.05, Assets.bounds(node.get_child(0)).size.y)
 		add_child(node)
-		items[id] = {"node": node, "data": data, "home": slots[i], "lit": false, "taken": false, "size": node.scale}
+		_order.append(id)
+		items[id] = {"node": node, "data": data, "home": Vector3.ZERO, "lit": false, "taken": false,
+			"size": node.scale, "height": height}
+	_arrange()
+
+## How many places the counters have.
+func set_places(count: int) -> void:
+	count = clampi(count, 1, MOST)
+	if count == places:
+		return
+	places = count
+	_arrange()
+
+## Gives every piece its place: column by column from the middle, front row first.
+func _arrange() -> void:
+	var count := maxi(places, _order.size())
+	var rows: Array = ROWS_TWO if count <= 8 else ROWS_THREE
+	var columns := clampi(ceili(count / float(rows.size())), 4, COLUMNS.size())
+	var across: Array = FOUR if columns == 4 else COLUMNS
+	var bed: float = (slots[0] as Vector3).y if not slots.is_empty() else 0.262
+	_steps.clear()
+	for i in _order.size():
+		var item: Dictionary = items[_order[i]]
+		var row: Array = rows[i % rows.size()]
+		var x: float = across[mini(columns - 1, i / rows.size())] + float(row[1])
+		var step: float = row[2]
+		item.home = Vector3(x, bed + step, row[0])
+		item.size = Vector3.ONE * minf(row[3], (ITEM_ROOM - step * 0.6) / float(item.height))
+		if step > 0.0:
+			_steps.append([x, step, float(row[0]), bed])
+		if not item.taken:
+			(item.node as Node3D).position = item.home
+			(item.node as Node3D).scale = item.size
+	_hops = _hops.filter(func(h): return h.node == put or items[h.id].taken)
+	_weld()
+
+## Pieces standing still are drawn as one mesh per material; one in the air is drawn by itself.
+func _weld() -> void:
+	_dirty = false
+	if _batch != null:
+		_batch.queue_free()
+	_batch = Node3D.new()
+	_batch.name = "StockBatch"
+	add_child(_batch)
+	var moving := {}
+	for h in _hops:
+		moving[h.node] = true
+	for id in items:
+		if items[id].lit:
+			moving[items[id].node] = true
+	var still := []
+	for id in items:
+		var node: Node3D = items[id].node
+		node.visible = moving.has(node)
+		if node.visible:
+			continue
+		for entry in Assets.gather(node):
+			still.append([entry[0], node.transform * (entry[1] as Transform3D)])
+	var loose := []
+	for step in _steps:
+		var box := Assets.box(Vector3(0.17, step[1], 0.09), Color("#6a3a7e"))
+		loose.append(box)
+		still.append([box, Transform3D(Basis(), Vector3(step[0], step[3] + step[1] * 0.5, step[2]))])
+	for mi in Assets.merge(still):
+		_batch.add_child(mi)
+	for box in loose:
+		box.free()
 
 ## Glowing rings, sparkles and a bouncing arrow over each.
 func highlight(ids: Array) -> void:
@@ -115,6 +199,9 @@ func highlight(ids: Array) -> void:
 		_marks[id].queue_free()
 	_marks.clear()
 	for id in items:
+		if items[id].lit and not items[id].taken:
+			(items[id].node as Node3D).scale = items[id].size
+			(items[id].node as Node3D).rotation.y = 0.0
 		items[id].lit = false
 	for raw in ids:
 		var id := str(raw)
@@ -123,6 +210,11 @@ func highlight(ids: Array) -> void:
 		items[id].lit = true
 		var mark := Node3D.new()
 		var ring := Assets.torus(0.082, 0.1, Color("#ffd42a"), Vector3(0, 0.006, 0), 1.0)
+		# Drawn over whatever stands in front, or a back-row piece on a full shelf loses its ring.
+		var through: StandardMaterial3D = Assets.flat(Color(1.0, 0.83, 0.16, 0.85), 0.3, true).duplicate()
+		through.no_depth_test = true
+		through.render_priority = 2
+		ring.material_override = through
 		mark.add_child(ring)
 		var arrow := Node3D.new()
 		var tip := Assets.cylinder(0.0, 0.055, 0.07, Color("#ff4f86"), Vector3(0, -0.035, 0))
@@ -136,6 +228,7 @@ func highlight(ids: Array) -> void:
 			mark.add_child(_sparkle(0.05, false))
 		add_child(mark)
 		_marks[id] = mark
+	_dirty = true
 
 func take(id: String) -> bool:
 	if not items.has(id) or items[id].taken:
@@ -166,6 +259,9 @@ func _hop(node: Node3D, to: Vector3, height: float, time: float, id: String, siz
 			_hops.erase(h)
 	_hops.append({"node": node, "from": node.position, "to": to, "t": 0.0, "time": time, "height": height,
 		"base": size, "id": id})
+	node.visible = true
+	if node != put:
+		_dirty = true
 
 func _clear_put() -> void:
 	if put != null:
@@ -174,6 +270,21 @@ func _clear_put() -> void:
 				_hops.erase(h)
 		put.queue_free()
 		put = null
+
+## The fetched pieces are in jewelry boxes at the till: tuck the loose ones out of sight, or
+## show them again (the sale was called off).
+func stow_fetched(hide: bool) -> void:
+	var changed := false
+	for id in items:
+		var item: Dictionary = items[id]
+		if not item.taken:
+			continue
+		_hops = _hops.filter(func(h): return h.id != id)
+		(item.node as Node3D).position = HOP_SPOT
+		(item.node as Node3D).scale = Vector3.ONE * 0.001 if hide else item.size as Vector3
+		changed = true
+	if changed:
+		_weld()
 
 ## Takes the stone and the customer's piece away, and puts picked-up stock back in its case.
 func clear_counter() -> void:
@@ -438,12 +549,20 @@ func _process(delta: float) -> void:
 		if h.t > h.time + 0.4:
 			node.scale = base
 			_hops.erase(h)
+			if node != put:
+				_dirty = true
+	if _dirty:
+		_weld()
 
 	for id in _marks:
 		var mark: Node3D = _marks[id]
 		var node: Node3D = items[id].node
 		var taken: bool = items[id].taken
 		mark.position = node.position
+		# The piece itself swells and turns, so it stands out on a crowded shelf.
+		if not taken and not _hops.any(func(h): return h.node == node):
+			node.scale = (items[id].size as Vector3) * (1.16 + sin(_t * 6.0) * 0.1)
+			node.rotation.y = sin(_t * 3.0) * 0.45
 		var pulse := 1.0 + sin(_t * 6.0) * 0.14
 		(mark.get_child(0) as Node3D).scale = Vector3(pulse, 1, pulse)
 		var arrow: Node3D = mark.get_child(1)

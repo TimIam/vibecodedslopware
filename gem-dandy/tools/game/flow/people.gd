@@ -63,6 +63,13 @@ const APPRAISE := [
 	"Grandma swore it's real. Was Grandma right?",
 ]
 const PLEASED := ["Wonderful, thank you!", "Now that's a proper shop.", "I knew I came to the right place."]
+const CUT := [
+	"Could you cut my rough {species} into {cut}?",
+	"I dug up a rough {species}. Can you make it {cut}?",
+	"This rough {species} wants to be {cut}. Will you do it?",
+]
+const CUT_PLEASED := ["Look at it sparkle!", "My pebble is a jewel!", "I'll never take it off."]
+const CUT_PUT_OUT := ["My stone! My poor stone!", "It used to be bigger.", "Oh. Oh dear."]
 const PUT_OUT := ["Hmm. That's not what my cousin found out.", "I got a second opinion. Oh dear.", "I'll be telling people about this."]
 
 ## The look dictionary the shop wants.

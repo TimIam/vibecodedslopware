@@ -3,6 +3,7 @@ extends RefCounted
 ## Tune money here.
 
 const Gems = preload("res://data/gems.gd")
+const Business = preload("res://data/business.gd")
 
 const FEE := 40            # an appraisal
 const GRAND_FEE := 70      # with the chandelier
@@ -12,12 +13,15 @@ const SORRY := 20          # paid out after a wrong appraisal
 const BUY_AT := 0.6        # the shop pays this share of what a stone sells for
 const STARS_RIGHT := 5     # reputation points (20 = one star)
 const STARS_WRONG := -8
+const SALE_STARS := 2      # a sale rung up without a slip
+const EMPTY_STARS := -3    # a buyer who finds nothing in the counters
+const CUT_STARS := {"chipped": -6, "fair": 2, "fine": 4, "superb": 6}    # a customer's own stone, cut
 
 ## answers: what the verdict form offers that day (empty = everything for the species).
 ## tools: what the loupe view offers (empty = everything for the species).
 const TUTORIAL := {
 	1: {"title": "The register",
-		"text": "Mr. Opal left you the keys. Today: fetch pieces from the counter, ring them up and give the right change.",
+		"text": "Mr. Opal left you the keys. Today: fetch pieces from the counter, slide their little boxes across the scanner and give the right change.",
 		"tools": [], "answers": [],
 		"jobs": [{"type": "buy", "count": 1, "method": "cash"}, {"type": "buy", "count": 2, "method": "card"},
 			{"type": "buy", "count": 1, "method": "cash"}]},
@@ -80,17 +84,27 @@ static func stock(rng: RandomNumberGenerator, fine: bool) -> Array:
 static func customers_per_day(upgrades: Array) -> int:
 	return 4 + (1 if "goldsign" in upgrades else 0) + (1 if "awning" in upgrades else 0)
 
-## A normal day: at least one buyer, one seller and one appraisal, shuffled.
-static func normal_jobs(rng: RandomNumberGenerator, upgrades: Array, money: int) -> Array:
+## A normal day: at least one buyer, one seller and one appraisal, shuffled. With a cutting desk and a
+## learned cut (`cuts`), at least one customer brings their own rough too.
+static func normal_jobs(rng: RandomNumberGenerator, upgrades: Array, money: int, expansion := 1,
+		cuts: Array = []) -> Array:
 	var types := ["buy", "sell", "appraise"]
-	for i in customers_per_day(upgrades) - 3:
-		types.append(["buy", "sell", "appraise"][rng.randi() % 3])
+	var any := types.duplicate()
+	if not cuts.is_empty():
+		types.append("cut")
+		any.append("cut")
+	var total := customers_per_day(upgrades) + Business.extra_customers(expansion)
+	while types.size() < total:
+		types.append(any[rng.randi() % any.size()])
 	var out := []
 	while not types.is_empty():
 		var type: String = types.pop_at(rng.randi() % types.size())
 		if type == "buy":
 			out.append({"type": "buy", "count": 1 + (1 if rng.randf() < 0.5 else 0),
 				"method": "card" if rng.randf() < 0.25 else "cash"})
+		elif type == "cut":
+			out.append({"type": "cut", "species": Gems.SPECIES_ORDER[rng.randi() % Gems.SPECIES_ORDER.size()],
+				"cut": cuts[rng.randi() % cuts.size()]})
 		else:
 			var case_id := random_case(rng)
 			out.append({"type": type, "case": case_id, "carats": carats_for(case_id, type, money, rng),
@@ -115,7 +129,7 @@ static func carats_for(case_id: String, type: String, money: int, rng: RandomNum
 	if type != "sell":
 		return snappedf(rng.randf_range(0.6, 2.2), 0.1)
 	var claim := claim_of(Gems.CASES[case_id].species)
-	var limit := maxf(300.0, money * 0.6)
+	var limit := clampf(money * 0.6, 300.0, 600.0)
 	var fits := []
 	for c in [0.1, 0.2, 0.3, 0.5, 0.8, 1.0, 1.5]:
 		if Gems.value(claim, c) * BUY_AT <= limit:

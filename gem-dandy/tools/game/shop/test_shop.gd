@@ -3,7 +3,8 @@ extends SceneTree
 ## A customer walks in, idles, emotes, talks and leaves while every body is checked each physics
 ## tick; a stone drops on the tray; money flies and tidies itself away; things can be clicked;
 ## the cameras keep the important things in the free part of the screen. Prints where things are
-## and which way they face.
+## and which way they face. Then the growing shop: every stocked piece on a phone screen with full
+## counters, the bigger rooms, the cutting desk and the hired staff.
 
 var shop: Node3D
 var _fails := 0
@@ -39,7 +40,7 @@ func _ticks(n: int) -> void:
 		_watch()
 
 func _watch() -> void:
-	var people: Array = [shop.cashier] + shop._people.values()
+	var people: Array = [shop.cashier] + shop._people.values() + shop._staff.values()
 	for person in people:
 		if person.mode == "gone" or person.is_queued_for_deletion():
 			continue
@@ -247,6 +248,17 @@ func _run() -> void:
 	await _ticks(5)
 	_ok(shop._people.is_empty(), "clear_customers")
 
+	await _stock_fits(Gems, kinds)
+	await _bigger_shops(stock)
+	await _desk_and_staff(Gems)
+	shop.set_staff([])
+	shop.set_cutting_desk(false, [])
+	shop.set_expansion(1)
+	shop.set_upgrades([])
+	shop.set_stock(stock)
+	shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
+	shop.set_view("counter", true)
+
 	_stage = "physics"
 	print("-- physics")
 	for i in NAMES.size():
@@ -283,3 +295,288 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	quit(0 if _fails == 0 else 1)
+
+# ---------------- the growing shop ----------------
+
+## The free part of an upright or wide screen: under the top bar, over the dialog box.
+func _free(size: Vector2) -> Rect2:
+	var bottom: float = size.y * (0.36 if size.y > size.x else 0.3)
+	return Rect2(0, 70, size.x, size.y - 70 - bottom)
+
+func _screen_size(size: Vector2) -> void:
+	shop.set_screen_area(Rect2(Vector2.ZERO, size), size)
+
+## Is anything of a standing person (a post 0.18 round) or the till between the camera and a point?
+func _behind(point: Vector3, people: Array) -> bool:
+	var from: Vector3 = shop.camera.position
+	var till := AABB(shop.room.REGISTER_AT + Vector3(-0.16, 0.0, -0.15), Vector3(0.32, 0.4, 0.3))
+	if till.intersects_segment(from, point) != null:
+		return true
+	for at in people:
+		for i in 400:
+			var p: Vector3 = from.lerp(point, i / 400.0)
+			if p.y < 1.0 and Vector2(p.x - at.x, p.z - at.z).length() < 0.18:
+				return true
+	return false
+
+## The points of a piece that must be on screen: its sides and top, and the ring round it.
+func _piece_points(item: Dictionary) -> Array:
+	var home: Vector3 = item.home
+	var wide: float = 0.1 * (item.size as Vector3).x
+	var tall: float = float(item.height) * (item.size as Vector3).y
+	var out := [home + Vector3(-wide, 0, 0), home + Vector3(wide, 0, 0), home + Vector3(0, tall, 0)]
+	if item.lit:
+		out.append_array([home + Vector3(-0.11, 0.0, 0), home + Vector3(0.11, 0.0, 0)])
+	return out
+
+func _stock_fits(Gems, kinds: Array) -> void:
+	_stage = "full counters"
+	print("-- every piece on screen")
+	var cases := [
+		[[], 1, 8], [["sidecases"], 1, 12], [[], 2, 14], [["sidecases"], 2, 18], [[], 3, 20], [["sidecases"], 3, 24],
+		[["sidecases"], 3, 7], [[], 1, 0], [[], 1, 24],
+	]
+	var customer: int = shop.spawn_customer({})
+	await _until(func(): return _arrived.has(customer), 900)
+	await _ticks(60)
+	for c in cases:
+		var count: int = c[2]
+		shop.set_upgrades(c[0])
+		shop.set_expansion(c[1])
+		var list := []
+		for i in count:
+			list.append({"id": "q%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "price": 100})
+		shop.set_stock(list)
+		# A tiara asked for, and whatever ends up furthest left.
+		var left := ""
+		for id in shop.goods.items:
+			if left == "" or shop.goods.items[id].home.x < shop.goods.items[left].home.x:
+				left = id
+		var asked: Array = [] if left == "" else [left, "q%d" % mini(count - 1, 4)]
+		for lit in [false, true]:
+			shop.highlight_items(asked if lit else [])
+			for size in [Vector2(430, 850), Vector2(390, 844), Vector2(430, 932), Vector2(1280, 720), Vector2(806, 720)]:
+				_screen_size(size)
+				shop.set_view("counter", true)
+				var free := _free(size)
+				var out := []
+				var span := Rect2(size.x * 0.5, size.y * 0.5, 0, 0)
+				var covered := []
+				var wrong := []
+				var people := [shop.cashier.pos]
+				for id in shop.goods.items:
+					var item: Dictionary = shop.goods.items[id]
+					for p in _piece_points(item):
+						var at: Vector2 = shop.camera.project(p)
+						span = span.expand(at)
+						if not free.has_point(at):
+							out.append(id)
+							break
+					var middle: Vector3 = item.home + Vector3(0, float(item.height) * (item.size as Vector3).y * 0.7, 0)
+					if _behind(middle, people):
+						covered.append(id)
+					# A tap on the middle of the piece picks that piece.
+					var picked: Dictionary = shop.pick(shop.camera.project(item.home + Vector3(0, 0.05, 0)))
+					if picked.get("what") != "item" or picked.get("id") != id:
+						wrong.append(id)
+				var head: Vector2 = shop.camera.project(shop._people[customer].doll.head_top() + Vector3(0, -0.15, 0))
+				if count > 0:
+					_ok(out.is_empty() and covered.is_empty() and wrong.is_empty() and free.has_point(head),
+						"%2d pieces (size %d%s)%s %dx%d: from x %d to %d, y %d to %d%s%s%s" % [shop.goods.items.size(), c[1],
+						", side cases" if c[0].size() > 0 else "", " two asked for" if lit else "", size.x, size.y,
+						span.position.x, span.end.x, span.position.y, span.end.y,
+						"  OFF %s" % str(out) if not out.is_empty() else "",
+						"  HIDDEN %s" % str(covered) if not covered.is_empty() else "",
+						"  WRONG TAP %s" % str(wrong) if not wrong.is_empty() else ""])
+		_ok(shop.goods.items.size() == count, "%d pieces stocked" % count)
+	# A sale in the middle of a full shelf: the rest stay reachable, and a taken piece goes home.
+	var full := []
+	for i in 30:
+		full.append({"id": "q%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4]})
+	shop.set_stock(full)
+	_ok(shop.goods.items.size() == 24, "a longer list shows 24")
+	shop.highlight_items([])
+	shop.take_item("q23")
+	await _ticks(3)
+	_ok(shop.goods.items["q23"].node.visible, "a piece taken from a full shelf hops out by itself")
+	await _until(func(): return shop.goods._hops.is_empty(), 900)
+	_ok(shop.goods.items["q23"].node.position.distance_to(shop.goods.HOP_SPOT) < 0.2, "and lands by the till")
+	shop.clear_counter()
+	await _until(func(): return shop.goods._hops.is_empty(), 900)
+	await _ticks(2)
+	_ok(not shop.goods.items["q23"].node.visible and shop.goods.items["q23"].node.position.distance_to(shop.goods.items["q23"].home) < 0.001,
+		"and goes back into the case")
+	shop.highlight_items(["q20"])
+	await _ticks(6)
+	var smallest := 10.0
+	var biggest := 0.0
+	for i in 90:
+		await _ticks(1)
+		var swell: float = shop.goods.items["q20"].node.scale.x / (shop.goods.items["q20"].size as Vector3).x
+		smallest = minf(smallest, swell)
+		biggest = maxf(biggest, swell)
+	_ok(shop.goods.items["q20"].node.visible and smallest > 1.0 and biggest - smallest > 0.08, "a piece asked for swells and turns (%.2f to %.2f)" % [smallest, biggest])
+	shop.highlight_items([])
+	await _ticks(3)
+	_ok(not shop.goods.items["q20"].node.visible and shop.goods.items["q20"].node.scale == shop.goods.items["q20"].size, "then settles back")
+	print("  drawn: %s (the 24 pieces are %d of those surfaces)" % [_cost(), shop.goods._batch.get_child_count()])
+	shop.clear_customers()
+
+## Surfaces (near enough draw calls, outlines apart) and triangles of everything visible.
+func _cost() -> String:
+	var calls := 0
+	var triangles := 0
+	var stack: Array = [shop]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Node3D and not (n as Node3D).visible:
+			continue
+		if n is MeshInstance3D and n.mesh != null:
+			calls += n.mesh.get_surface_count()
+			triangles += n.mesh.get_faces().size() / 3
+		stack.append_array(n.get_children())
+	return "%d surfaces, %d triangles" % [calls, triangles]
+
+func _bigger_shops(stock: Array) -> void:
+	_stage = "bigger shops"
+	print("-- the three sizes of shop")
+	shop.set_stock(stock)
+	shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
+	var looks := []
+	for level in [1, 2, 3]:
+		shop.set_expansion(level)
+		var floors := {}
+		for entry in shop.room._restyle:
+			floors[entry[1]] = (entry[0] as MeshInstance3D).material_override
+		looks.append(floors)
+		_ok(shop.room._wider.visible == (level >= 2) and shop.room._grand.visible == (level >= 3) and shop.room._small.visible == (level < 2),
+			"size %d shows its own furniture" % level)
+		for size in [Vector2(1280, 720), Vector2(430, 850)]:
+			_screen_size(size)
+			shop.set_view("counter", true)
+			print("    size %d %dx%d camera %s; %s" % [level, size.x, size.y, shop.camera.position, _cost()])
+	for kind in ["floor", "paper", "low"]:
+		_ok(looks[0].has(kind) and looks[0][kind] != looks[1][kind] and looks[1][kind] != looks[2][kind], "a new %s at each size" % kind)
+	shop.set_expansion(1)
+	await _ticks(2)
+
+## Distance on the floor from a spot to the way customers walk.
+func _from_paths(at: Vector3) -> float:
+	var nearest := 100.0
+	for x in shop.CUSTOMER_X:
+		var stand := Vector3(x, 0, shop.CUSTOMER_Z)
+		for leg in [[shop.DOOR_OUTSIDE, shop.DOOR_INSIDE], [shop.DOOR_INSIDE, stand], [stand, stand + Vector3(0, 0, -0.45)],
+				[stand + Vector3(0, 0, -0.45), shop.DOOR_INSIDE]]:
+			var a := Vector2(leg[0].x, leg[0].z)
+			var b := Vector2(leg[1].x, leg[1].z)
+			var p := Vector2(at.x, at.z)
+			nearest = minf(nearest, p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)))
+	return nearest
+
+func _desk_and_staff(Gems) -> void:
+	_last_pos.clear()
+	_stage = "desk and staff"
+	print("-- the cutting desk")
+	var desk_clicks := []
+	var staff_clicks := []
+	shop.desk_clicked.connect(func(): desk_clicks.append(true))
+	shop.staff_clicked.connect(func(role): staff_clicks.append(role))
+	var st: Node3D = shop.stations
+	_ok(not st.desk.visible, "no desk until it is bought")
+	shop.set_desk_busy(true)
+	_ok(not st.busy, "and it cannot be busy")
+	shop.set_cutting_desk(true, ["desk"])
+	_ok(st.desk.visible and not st.has_index_gear() and not st.has_polishing_lap(), "the desk alone: no gear, no lap")
+	shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+	_ok(st.has_index_gear() and st.has_polishing_lap(), "with the tools: index gear and polishing lap")
+	var customer: int = shop.spawn_customer({})
+	await _until(func(): return _arrived.has(customer), 900)
+	var waiting: Vector3 = shop._people[customer].pos
+	var wheel: Vector3 = st.wheel_position()
+	var gear: Vector3 = st.DESK_AT + st._index_gear.position
+	var lap: Vector3 = st.DESK_AT + st._lap.position + Vector3(0, 0.04, 0)
+	for size in [Vector2(1280, 720), Vector2(806, 720), Vector2(430, 850), Vector2(390, 844), Vector2(430, 932)]:
+		_screen_size(size)
+		shop.set_view("counter", true)
+		var free := _free(size)
+		var seen := true
+		for p in [wheel, gear, lap]:
+			var at: Vector2 = shop.camera.project(p)
+			var behind_counter: bool = AABB(Vector3(-1.8, 0, -0.21), Vector3(3.6, 0.48, 0.42)).intersects_segment(shop.camera.position, p) != null
+			seen = seen and free.has_point(at) and not behind_counter and not _behind(p, [shop.cashier.pos, waiting])
+		var w: Vector2 = shop.camera.project(wheel)
+		_ok(seen, "%dx%d counter view: wheel at %d,%d, gear and lap clear of counter, till, cashier and customer" % [size.x, size.y, w.x, w.y])
+		var picked: Dictionary = shop.pick(shop.camera.project(st.DESK_AT + Vector3(0, st.DESK_TOP + 0.04, 0.05)))
+		_ok(picked.get("what") == "desk", "%dx%d a tap on the desk picks it" % [size.x, size.y])
+		shop.set_view("cutting", true)
+		var close: Vector2 = shop.camera.project(wheel)
+		var left: Vector2 = shop.camera.project(wheel + Vector3(-0.11, 0, 0))
+		var right: Vector2 = shop.camera.project(wheel + Vector3(0.11, 0, 0))
+		_ok(free.has_point(close) and right.x - left.x > 80.0, "%dx%d cutting view: wheel %d px across at %d,%d" % [size.x, size.y, right.x - left.x, close.x, close.y])
+	shop.clear_customers()
+	_screen_size(Vector2(1280, 720))
+	shop.set_view("counter", true)
+	shop._click(shop.camera.project(st.DESK_AT + Vector3(0, st.DESK_TOP + 0.04, 0.05)))
+	_ok(desk_clicks.size() == 1, "desk_clicked")
+	var turned: float = st.wheel.rotation.y
+	shop.set_desk_busy(true)
+	await _until(func(): return st.speed >= st.SPIN, 600)
+	await _ticks(10)
+	var sparks := 0
+	for spark in st._sparks:
+		if spark.node.visible:
+			sparks += 1
+	_ok(st.speed > 10.0 and absf(st.wheel.rotation.y - turned) > 0.05 and sparks > 0, "busy: the wheel turns (%.1f rad/s) and %d sparks fly" % [st.speed, sparks])
+	shop.set_desk_busy(false)
+	await _until(func(): return st.speed == 0.0 and st._sparks.all(func(s): return not s.node.visible), 900)
+	sparks = 0
+	for spark in st._sparks:
+		if spark.node.visible:
+			sparks += 1
+	_ok(st.speed == 0.0 and sparks == 0, "and stops")
+
+	print("-- staff")
+	_stage = "staff"
+	var team := [{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}]
+	shop.set_staff(team)
+	_ok(shop._staff.size() == 3, "three people at work")
+	await _ticks(90)
+	for size in [Vector2(1280, 720), Vector2(430, 850)]:
+		_screen_size(size)
+		_last_pos.clear()     # the appraiser's bench moves across with the shape of the screen
+		shop.set_view("counter", true)
+		await _ticks(20)
+		print("    camera %s" % shop.camera.position)
+		for role in shop._staff:
+			var person: Node3D = shop._staff[role]
+			var head: Vector2 = shop.camera.project(person.doll.head_top() + Vector3(0, -0.2, 0))
+			var spot: Vector2 = shop.staff_screen_position(role)
+			var clear := _from_paths(person.pos)
+			_ok(_free(size).has_point(head) and _free(size).grow(2.0).has_point(spot) and clear > 0.34 and person.pos.distance_to(shop.cashier.pos) > 0.45,
+				"%dx%d %-9s at %.2f,%.2f head %d,%d; %.2f m from the customers' way" % [size.x, size.y, role, person.pos.x, person.pos.z, head.x, head.y, clear])
+			var picked: Dictionary = shop.pick(shop.camera.project(person.pos + Vector3(0, 0.66, 0)))
+			_ok(picked.get("what") == "staff" and picked.get("id") == role, "%dx%d a tap on the %s picks them" % [size.x, size.y, role])
+		_ok(absf(shop._staff.appraiser.doll.bodies[0].position.x - st.bench_at.x) < 0.1, "the appraiser stands at the bench")
+	shop.camera.finish()
+	shop._click(shop.camera.project(shop._staff.cutter.pos + Vector3(0, 0.66, 0)))
+	_ok(staff_clicks == ["cutter"], "staff_clicked: %s" % str(staff_clicks))
+	_ok(shop.staff_screen_position("nobody") == Vector2(-10000, -10000), "no bubble for nobody")
+	for gesture in ["work", "nod", "cheer", "shrug"]:
+		for role in shop._staff:
+			shop.staff_gesture(role, gesture)
+		await _ticks(200)
+	shop.set_desk_busy(true)
+	await _ticks(30)
+	_ok(shop._staff.cutter.emote == "grind", "the cutter leans to the wheel while it is busy")
+	shop.set_desk_busy(false)
+	await _ticks(30)
+	_ok(shop._staff.cutter.emote == "", "and straightens up after")
+	shop.set_view("register", true)
+	_ok(not shop._staff.cashier.visible and not shop.cashier.visible, "at the register you are the only cashier")
+	shop.set_view("counter", true)
+	var kept: Node3D = shop._staff.cutter
+	shop.set_staff([team[2], {"role": "cashier", "name": "Pip"}, {"role": "appraiser", "name": "Marla", "on": false}])
+	_ok(shop._staff.size() == 2 and shop._staff.cutter == kept and shop._staff.cashier.get_meta("who") == "Pip" and not st.bench.visible,
+		"off duty and new hires change who stands there")
+	print("  drawn with desk and staff: %s" % _cost())
+	await _ticks(60)

@@ -1,5 +1,5 @@
 extends Control
-## Ringing up a sale: ring the pieces, pick the total, take the money, count out the change.
+## Ringing up a sale: slide the boxes across the scanner, pick the total, take the money, count out the change.
 
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
@@ -13,6 +13,7 @@ signal mistake(text: String)
 
 const COINS := [50, 20, 10, 5, 1]
 
+var checkout: Node = null       # set by the flow: the jewelry boxes and the scanner on the counter
 var panel: PanelContainer
 var step := ""                  # ring, total, pay, change, done, ""
 var lines: Array = []           # {name, price}
@@ -58,11 +59,25 @@ func open(sale_lines: Array, pay_method: String) -> void:
 	step = "ring"
 	visible = true
 	shown.emit("$0")
+	if checkout != null:
+		checkout.begin(lines)
 	_build()
 
 func close() -> void:
 	step = ""
 	visible = false
+	_unbox()
+
+func _unbox() -> void:
+	if checkout != null:
+		checkout.end()
+
+## For anyone who cannot drag: the next box goes across by itself.
+func scan_next() -> void:
+	if step != "ring":
+		return
+	if checkout == null or (checkout.scan_next() < 0 and not checkout.is_active()):
+		ring_up(rung.find(false))
 
 func price_sum() -> int:
 	var s := 0
@@ -189,6 +204,7 @@ func _finish(over: int) -> void:
 	var result := {"total": total, "over": over, "mistakes": mistakes}
 	step = ""
 	visible = false
+	_unbox()
 	drawer.emit(false)
 	Sfx.play("kaching")
 	finished.emit(result)
@@ -197,7 +213,8 @@ func _finish(over: int) -> void:
 func auto_step() -> void:
 	match step:
 		"ring":
-			ring_up(rung.find(false))
+			if checkout == null or checkout.scan_next(true) < 0:
+				ring_up(rung.find(false))
 		"total":
 			pick_total(price_sum())
 		"pay":
@@ -251,14 +268,15 @@ func _build() -> void:
 	coin_buttons = {}
 	_body.add_child(Ui.text("Register", 22, Style.PLUM, true))
 	if step == "ring":
+		# Short, so the boxes and the scanner stay in view above the panel.
+		_body.add_child(Ui.text("Slide each box across the scanner, or tap a box.", 16, Style.INK, true))
 		for i in lines.size():
-			var l: Dictionary = lines[i]
-			if rung[i]:
-				_body.add_child(_row(l.name, Ui.money(l.price), 18))
-			else:
-				var b := _button("Ring up: %s  %s" % [l.name, Ui.money(l.price)], Style.GOLD, ring_up.bind(i))
-				if main_button == null:
-					main_button = b
+			var row := _row(lines[i].name, Ui.money(lines[i].price) if rung[i] else "to scan", 16)
+			if not rung[i]:
+				for label in row.get_children():
+					label.add_theme_color_override("font_color", Style.SOFT)
+			_body.add_child(row)
+		main_button = _button("Scan next", Style.GOLD, scan_next)
 	else:
 		for l in lines:
 			_body.add_child(_row(l.name, Ui.money(l.price), 17))

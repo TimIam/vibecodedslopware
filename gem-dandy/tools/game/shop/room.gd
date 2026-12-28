@@ -26,6 +26,16 @@ var upgrades := {}            # id -> Node3D, shown or hidden
 var slots: Array = []         # places for jewelry, world space
 var register_faces_cashier := true
 
+var expansion := 1
+var _styled := {}             # "floor", "paper", "low" -> [material for size 1, 2, 3]
+var _restyle := []            # [mesh instance, kind]
+var _small: Node3D            # counter ends and corner pedestals, gone once the counters grow
+var _wider: Node3D            # what the second size adds
+var _grand: Node3D            # what the third size adds
+var _wider_back: Node3D      # their parts on the back wall, hidden with it
+var _grand_back: Node3D
+var _bunting: Node3D
+var _painting: Node3D
 var _screen_width := 0.16
 var _display_width := 0.12
 var _has_register := false
@@ -36,6 +46,14 @@ func build() -> void:
 	_rng.seed = 41
 	front_decor = _group("FrontDecor")
 	back_decor = _group("BackDecor")
+	_small = _group("Size1")
+	_wider = _group("Size2")
+	_grand = _group("Size3")
+	_wider_back = Node3D.new()
+	_grand_back = Node3D.new()
+	_bunting = Node3D.new()
+	for group in [_wider_back, _grand_back, _bunting]:
+		back_decor.add_child(group)
 	for id in ["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"]:
 		var g := _group("Up_" + id)
 		g.visible = false
@@ -47,8 +65,11 @@ func build() -> void:
 	_door()
 	_decor()
 	_upgrades()
+	_expansions()
 	_statics()
 	_batch_all()
+	_find_styled(self)
+	set_expansion(1)
 
 func set_upgrades(ids: Array) -> void:
 	for id in upgrades:
@@ -108,12 +129,36 @@ func _lights() -> void:
 
 # ---------------- walls and floor ----------------
 
+func _wall_colour(hex: String) -> StandardMaterial3D:
+	# Its own material, so that changing the walls changes nothing else of the same colour.
+	return Assets.flat(Color(hex), 0.85).duplicate()
+
 func _pattern(a: Color, b: Color, kind: String) -> ImageTexture:
 	var image := Image.create(64, 64, true, Image.FORMAT_RGB8)
 	for y in 64:
 		for x in 64:
 			var c := a
-			if kind == "checker":
+			if kind == "parquet":
+				# Blocks of planks, alternately across and along.
+				var across := (x < 32) == (y < 32)
+				var plank := int((y % 32 if across else x % 32) / 8.0)
+				c = a.lerp(b, [0.0, 0.55, 0.2, 0.75][plank])
+				if (y if across else x) % 8 == 0 or x % 32 == 0 or y % 32 == 0:
+					c = b.darkened(0.18)
+			elif kind == "marble":
+				# White squares with soft grey veins and a fine gold line between them.
+				var u := x * TAU / 64.0
+				var v := y * TAU / 64.0
+				var vein := absf(sin((u + v) * 0.5 + 0.55 * sin(u - v) + 0.2 * sin(u * 3.0 + v)))
+				c = a.lerp(b, clampf(1.0 - vein * 7.0, 0.0, 1.0) * 0.4)
+				c = c.lerp(b, 0.22 if (x < 32) != (y < 32) else 0.0)
+				if x % 32 == 0 or y % 32 == 0:
+					c = Color("#d9b45c")
+			elif kind == "damask":
+				var d := absi(x % 32 - 16) + absi(y % 32 - 16)
+				var e := absi((x + 16) % 32 - 16) + absi((y + 16) % 32 - 16)
+				c = b if (d <= 9 and d >= 6) or d <= 2 or e <= 4 else a
+			elif kind == "checker":
 				c = a if (x < 32) == (y < 32) else b
 				if x % 32 == 0 or y % 32 == 0:
 					c = c.darkened(0.08)
@@ -145,12 +190,25 @@ func _panel(holder: Node3D, width: float, height: float, at: Vector3, turn: floa
 	holder.add_child(mi)
 
 func _shell() -> void:
+	# Each size of shop has its own floor, wallpaper and lower wall.
+	_styled = {
+		"floor": [
+			_patterned(_pattern(Color("#e0a878"), Color("#cd9064"), "checker"), 1.35),
+			_patterned(_pattern(Color("#c98a5a"), Color("#a9653f"), "parquet"), 1.5),
+			_patterned(_pattern(Color("#f6f1ea"), Color("#aeb4c6"), "marble"), 0.85),
+		],
+		"paper": [
+			_patterned(_pattern(Color("#f8cdc6"), Color("#f2bcba"), "stripes"), 1.6),
+			_patterned(_pattern(Color("#b9d8c2"), Color("#9cc4ab"), "damask"), 1.8),
+			_patterned(_pattern(Color("#46589f"), Color("#8f86b4"), "damask"), 1.8),
+		],
+		"low": [_wall_colour("#3f918c"), _wall_colour("#8a4f68"), _wall_colour("#efe6da")],
+	}
 	var floor_mesh := PlaneMesh.new()
 	floor_mesh.size = Vector2(HALF_WIDTH * 2.0, 8.6)
-	add_child(Assets.mesh_node(floor_mesh, _patterned(_pattern(Color("#e0a878"), Color("#cd9064"), "checker"), 1.35),
-		Vector3(0, 0, BACK + 4.3)))
-	var paper := _patterned(_pattern(Color("#f8cdc6"), Color("#f2bcba"), "stripes"), 1.6)
-	var teal := Assets.flat(Color("#3f918c"), 0.85)
+	add_child(Assets.mesh_node(floor_mesh, _styled.floor[0], Vector3(0, 0, BACK + 4.3)))
+	var paper: Material = _styled.paper[0]
+	var teal: Material = _styled.low[0]
 	var gold := Assets.flat(Color("#eab552"), 0.35, false, 0.08)
 
 	# Back wall, with a hole for the door. [x from, x to, y from, y to]
@@ -164,7 +222,7 @@ func _shell() -> void:
 		var low := minf(y1, 0.55)
 		if y0 < low:
 			_panel(self, x1 - x0, low - y0, Vector3((x0 + x1) * 0.5, (y0 + low) * 0.5, BACK), 0.0, teal)
-			add_child(Assets.box(Vector3(x1 - x0, 0.035, 0.03), Color("#eab552"), Vector3((x0 + x1) * 0.5, low, BACK + 0.012)))
+			back_decor.add_child(Assets.box(Vector3(x1 - x0, 0.035, 0.03), Color("#eab552"), Vector3((x0 + x1) * 0.5, low, BACK + 0.012)))
 		if y1 > low:
 			var base := maxf(y0, low)
 			_panel(self, x1 - x0, y1 - base, Vector3((x0 + x1) * 0.5, (base + y1) * 0.5, BACK), 0.0, paper)
@@ -227,7 +285,7 @@ func _counters() -> void:
 		here.sort_custom(func(a, b): return a.z - absf(a.x - x) * 0.1 > b.z - absf(b.x - x) * 0.1)
 		slots.append_array(here)
 	for side in [-1.0, 1.0]:
-		_put(self, "counter_end", Vector3(1.875 * side, 0, 0))
+		_put(_small, "counter_end", Vector3(1.875 * side, 0, 0))
 	# Counters down both side walls, glass toward the room.
 	for side in [-1.0, 1.0]:
 		var face: float = -side * PI / 2.0
@@ -394,29 +452,20 @@ func _decor() -> void:
 		n.add_child(Assets.box(Vector3(0.012, 0.09, 0.008), Color("#3b2346"), Vector3(0, 0.175, 0.024)))
 		n.add_child(Assets.box(Vector3(0.065, 0.012, 0.008), Color("#3b2346"), Vector3(0.028, 0.14, 0.024)))
 		return n)
-	_put(back_decor, "painting", Vector3(-2.3, 1.38, BACK + 0.03), 0.0, _painting_shape)
+	_painting = _put(back_decor, "painting", Vector3(-2.3, 1.38, BACK + 0.03), 0.0, _painting_shape)
 
 	# The shop's name, high on the back wall.
 	_plain_sign = _sign(Color("#8a4f68"), Color("#fff6ea"))
 	back_decor.add_child(_plain_sign)
 
 	for side in [-1.0, 1.0]:
-		_put(self, "pillar", Vector3((HALF_WIDTH - 0.09) * side, 0, BACK + 0.09), 0.0, func():
+		_put(back_decor, "pillar", Vector3((HALF_WIDTH - 0.09) * side, 0, BACK + 0.09), 0.0, func():
 			var n := Node3D.new()
 			n.add_child(Assets.cylinder(0.07, 0.07, 2.4, Color("#fff6ea"), Vector3(0, 1.2, 0), 0.006))
 			n.add_child(Assets.cylinder(0.1, 0.1, 0.08, Color("#eab552"), Vector3(0, 0.04, 0)))
 			n.add_child(Assets.cylinder(0.1, 0.1, 0.08, Color("#eab552"), Vector3(0, 2.4, 0)))
 			return n)
-		var pedestal := _put(self, "case_round", Vector3(2.55 * side, 0, 0.25), 0.0, func():
-			var n := Node3D.new()
-			n.add_child(Assets.cylinder(0.13, 0.17, 0.5, Color("#9b5b45"), Vector3(0, 0.25, 0), 0.006))
-			n.add_child(Assets.cylinder(0.17, 0.17, 0.035, Color("#eab552"), Vector3(0, 0.51, 0)))
-			return n)
-		var on_top = Assets.anchor("case_round", "slots")
-		var spot := Vector3(0, 0.54, 0)
-		if on_top is Array and not on_top.is_empty():
-			spot = Assets.vec(on_top[0], spot)
-		_jewel(pedestal, "tiara_stand" if side < 0.0 else "necklace_stand", spot, 0.0, int(side + 2))
+		_pedestal(_small, Vector3(2.55 * side, 0, 0.25), "tiara_stand" if side < 0.0 else "necklace_stand", int(side + 2))
 
 	_put(self, "lamp_floor", Vector3(2.5, 0, 0.85), 0.0, func():
 		var n := Node3D.new()
@@ -595,62 +644,104 @@ func _statics() -> void:
 ## Everything that never moves is welded into one mesh per material (and per group that is shown or
 ## hidden together).
 func _batch_all() -> void:
-	var skip := [door, register, front_decor, back_decor]
+	var skip := [door, register, front_decor, back_decor, _small, _wider, _grand]
+	var back_groups := [_wider_back, _bunting, _grand_back]
 	skip.append_array(upgrades.values())
-	_batch(self, skip)
-	_batch(front_decor, [])
-	_batch(back_decor, [_plain_sign])
-	_batch(_plain_sign, [])
-	for g in upgrades.values():
-		_batch(g, [])
+	Assets.weld(self, skip)
+	Assets.weld(front_decor)
+	Assets.weld(back_decor, [_plain_sign, _painting] + back_groups)
+	Assets.weld(_painting)
+	Assets.weld(_plain_sign)
+	for g in upgrades.values() + [_small, _wider, _grand] + back_groups:
+		Assets.weld(g)
 
-func _batch(holder: Node3D, skip: Array) -> void:
-	var found := []     # [mesh instance, transform in holder space]
-	var stack := []
-	for child in holder.get_children():
-		if child is Node3D and not skip.has(child):
-			stack.append([child, (child as Node3D).transform])
-	while not stack.is_empty():
-		var entry: Array = stack.pop_back()
-		var node: Node3D = entry[0]
-		if node is MeshInstance3D and node.mesh != null:
-			found.append(entry)
-		for child in node.get_children():
-			if child is Node3D:
-				stack.append([child, (entry[1] as Transform3D) * (child as Node3D).transform])
-	var groups := {}    # material -> [vertices, normals, indices]
-	for entry in found:
-		var mi: MeshInstance3D = entry[0]
-		var t: Transform3D = entry[1]
-		for i in mi.mesh.get_surface_count():
-			var material: Material = mi.get_active_material(i)
-			var arrays := mi.mesh.surface_get_arrays(i)
-			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			if not groups.has(material):
-				groups[material] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
-			var g: Array = groups[material]
-			var base: int = g[0].size()
-			g[0].append_array(t * points)
-			g[1].append_array(Transform3D(t.basis.orthonormalized(), Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array))
-			var indices = arrays[Mesh.ARRAY_INDEX]
-			if indices == null or indices.is_empty():
-				for k in points.size():
-					g[2].append(base + k)
-			else:
-				for k in indices:
-					g[2].append(base + k)
-	for entry in found:
-		# Labels and other children of a mesh stay; only its triangles go.
-		(entry[0] as MeshInstance3D).mesh = null
-	for material in groups:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = groups[material][0]
-		arrays[Mesh.ARRAY_NORMAL] = groups[material][1]
-		arrays[Mesh.ARRAY_INDEX] = groups[material][2]
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = material
-		holder.add_child(mi)
+# ---------------- the bigger shops ----------------
+
+## 1 the corner shop, 2 a wider floor, 3 the grand gallery.
+func set_expansion(level: int) -> void:
+	expansion = clampi(level, 1, 3)
+	_small.visible = expansion < 2
+	_wider.visible = expansion >= 2
+	_wider_back.visible = expansion >= 2
+	_bunting.visible = expansion == 2     # the grand gallery's gold cornice takes its place
+	_grand.visible = expansion >= 3
+	_grand_back.visible = expansion >= 3
+	_painting.visible = expansion < 3     # the cornice runs where it hung
+	for entry in _restyle:
+		(entry[0] as MeshInstance3D).material_override = _styled[entry[1]][expansion - 1]
+
+func _find_styled(node: Node) -> void:
+	if node is MeshInstance3D and node.mesh != null:
+		for kind in _styled:
+			if node.material_override == _styled[kind][0]:
+				_restyle.append([node, kind])
+	for child in node.get_children():
+		_find_styled(child)
+
+func _pedestal(holder: Node3D, at: Vector3, object: String, index: int) -> void:
+	var pedestal := _put(holder, "case_round", at, 0.0, func():
+		var n := Node3D.new()
+		n.add_child(Assets.cylinder(0.13, 0.17, 0.5, Color("#9b5b45"), Vector3(0, 0.25, 0), 0.006))
+		n.add_child(Assets.cylinder(0.17, 0.17, 0.035, Color("#eab552"), Vector3(0, 0.51, 0)))
+		return n)
+	var on_top = Assets.anchor("case_round", "slots")
+	var spot := Vector3(0, 0.54, 0)
+	if on_top is Array and not on_top.is_empty():
+		spot = Assets.vec(on_top[0], spot)
+	_jewel(pedestal, object, spot, 0.0, index)
+
+func _expansions() -> void:
+	var gold := Color("#eab552")
+	var stands := ["necklace_stand", "tiara_stand", "earring_stand", "bracelet_cushion"]
+	# Size 2: the front counters run further along, more cases, bunting and wall lamps.
+	for side in [-1.0, 1.0]:
+		var wing := _put(_wider, "counter_main", Vector3(2.34 * side, 0, 0), 0.0, _counter_shape)
+		wing.scale.x = 0.9
+		for i in 4:
+			_jewel(_wider, stands[(i + int(side + 1)) % 4], Vector3(2.34 * side - 0.39 + i * 0.26, 0.262, 0.02), 0.0, i)
+		# Wall lamps either side of the name.
+		var lamp_x: float = 0.28 + 0.7 * side
+		_wider_back.add_child(Assets.box(Vector3(0.035, 0.09, 0.05), gold, Vector3(lamp_x, 1.1, BACK + 0.03), 0.005))
+		var shade := Assets.cylinder(0.035, 0.065, 0.09, Color("#fff1c4"), Vector3(lamp_x, 1.2, BACK + 0.08), 0.005)
+		shade.material_override = Assets.flat(Color("#fff1c4"), 0.5, false, 0.9)
+		_wider_back.add_child(shade)
+	_pedestal(_wider_back, Vector3(-0.43, 0, BACK + 0.32), "tiara_stand", 1)
+	_pedestal(_wider_back, Vector3(1.04, 0, BACK + 0.32), "necklace_stand", 3)
+	# Bunting strung along the back wall.
+	var flags := [Color("#ff4f86"), Color("#ffc531"), Color("#2ec4b6"), Color("#7b4fa3")]
+	for i in 26:
+		var x := -2.9 + i * 0.232
+		var sag := absf(sin(i * PI / 6.5)) * 0.07
+		var flag := Assets.cylinder(0.055, 0.0, 0.1, flags[i % 4], Vector3(x, 1.63 - sag, BACK + 0.05))
+		(flag.mesh as CylinderMesh).radial_segments = 3
+		flag.scale.z = 0.25
+		_bunting.add_child(flag)
+
+	# Size 3: a red carpet, gold columns and cornice, gems along the walls and two more chandeliers.
+	_grand.add_child(Assets.box(Vector3(0.78, 0.003, 2.3), gold, Vector3(-0.66, 0.0015, -1.43)))
+	_grand.add_child(Assets.box(Vector3(0.66, 0.004, 2.3), Color("#b8263f"), Vector3(-0.66, 0.002, -1.43)))
+	# The columns flank the door and the middle case, clear of the clock and the wall lamps.
+	for x in [-2.95, -1.34, -0.55, 0.86, 2.42, 2.95]:
+		_grand_back.add_child(Assets.cylinder(0.052, 0.06, 1.5, Color("#f6f1ea"), Vector3(x, 0.75, BACK + 0.08), 0.006))
+		for y in [0.04, 0.12, 1.42, 1.5]:
+			_grand_back.add_child(Assets.cylinder(0.085, 0.085, 0.05, gold, Vector3(x, y, BACK + 0.08), 0.005))
+	_grand_back.add_child(Assets.box(Vector3(HALF_WIDTH * 2.0, 0.09, 0.05), gold, Vector3(0, 1.58, BACK + 0.03), 0.006))
+	for side in [-1.0, 1.0]:
+		_grand.add_child(Assets.box(Vector3(0.05, 0.09, FRONT - BACK), gold, Vector3((HALF_WIDTH - 0.03) * side, 1.58, (FRONT + BACK) * 0.5), 0.006))
+		_case(_grand, Vector3((HALF_WIDTH - 0.17) * side, 0, -2.0), -side * PI / 2.0, 0.8, 1)
+		# A chandelier over each side of the floor.
+		var at := Vector3(1.55 if side > 0.0 else -1.3, 1.64, -1.5)
+		_grand_back.add_child(Assets.cylinder(0.006, 0.006, 0.5, gold, at + Vector3(0, 0.25, 0)))
+		_grand_back.add_child(Assets.torus(0.15, 0.18, gold, at, 0.2))
+		for i in 6:
+			var a := i * TAU / 6.0
+			var drop := Assets.ball(0.026, Color("#fff1c4"), at + Vector3(cos(a) * 0.165, -0.05, sin(a) * 0.165))
+			drop.material_override = Assets.flat(Color("#fff1c4"), 0.1, false, 0.9)
+			(drop.mesh as SphereMesh).radial_segments = 8
+			(drop.mesh as SphereMesh).rings = 4
+			_grand_back.add_child(drop)
+	for i in 14:
+		var gem := Assets.ball(0.028, [Color("#e8486f"), Color("#4a7cf0"), Color("#27b77a"), Color("#d8f0ff")][i % 4], Vector3(-2.73 + i * 0.42, 1.58, BACK + 0.065))
+		(gem.mesh as SphereMesh).radial_segments = 6
+		(gem.mesh as SphereMesh).rings = 2
+		_grand_back.add_child(gem)

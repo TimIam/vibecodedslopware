@@ -6,11 +6,17 @@ const Shop = preload("res://shop/shop.gd")
 const Flow = preload("res://flow/flow.gd")
 const Inspect = preload("res://inspect/inspect.gd")
 const Handbook = preload("res://inspect/handbook.gd")
+const Cutting = preload("res://cut/cutting.gd")
+const Office = preload("res://manage/office.gd")
+const Checkout = preload("res://checkout/checkout.gd")
 
 var shop: Node3D
+var checkout: Node3D   # the scanner and jewelry boxes at the till (a child of the shop)
 var flow: Node
 var inspect: Control
 var handbook: Control
+var cutting: Control   # the cutting desk (the same area as the loupe)
+var office: Control    # stock, upgrades, staff (the whole screen)
 # UI containers, back to front.
 var under: Control   # HUD, speech bubbles (the part of the screen the handbook does not cover)
 var over: Control    # forms that sit on top of the loupe view (same area)
@@ -21,6 +27,9 @@ func _ready() -> void:
 	shop = Shop.new()
 	shop.name = "Shop"
 	add_child(shop)
+	checkout = Checkout.new()
+	checkout.name = "Checkout"
+	shop.add_child(checkout)
 	var layer := CanvasLayer.new()
 	layer.name = "UI"
 	add_child(layer)
@@ -28,12 +37,18 @@ func _ready() -> void:
 	inspect = Inspect.new()
 	inspect.name = "Inspect"
 	layer.add_child(inspect)
+	cutting = Cutting.new()
+	cutting.name = "Cutting"
+	layer.add_child(cutting)
 	over = _holder(layer, "Over")
 	handbook = Handbook.new()
 	handbook.name = "Handbook"
 	layer.add_child(handbook)
+	office = Office.new()
+	office.name = "Office"
+	layer.add_child(office)
 	top = _holder(layer, "Top")
-	for c in [under, inspect, over, handbook, top]:
+	for c in [under, inspect, cutting, over, handbook, office, top]:
 		c.theme = Style.theme()
 	flow = Flow.new()
 	flow.name = "Flow"
@@ -89,11 +104,13 @@ func layout() -> void:
 			var w := clampf(s.x * 0.37, 340.0, 500.0)
 			area.size.x = s.x - w
 			book = Rect2(s.x - w, 0, w, s.y)
-	for c in [under, inspect, over]:
+	for c in [under, inspect, cutting, over]:
 		c.position = area.position
 		c.size = area.size
 	handbook.position = book.position
 	handbook.size = book.size
+	office.position = Vector2.ZERO
+	office.size = s
 	top.position = Vector2.ZERO
 	top.size = s
 	shop.set_screen_area(area, s)

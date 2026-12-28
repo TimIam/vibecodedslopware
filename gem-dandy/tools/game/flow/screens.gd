@@ -4,6 +4,7 @@ extends RefCounted
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
+const Business = preload("res://data/business.gd")
 const Ui = preload("res://flow/ui.gd")
 const Stars = preload("res://flow/stars.gd")
 const Hints = preload("res://flow/hints.gd")
@@ -34,19 +35,33 @@ static func title(card: Control, flow: Node) -> void:
 			Style.RED.lightened(0.4) if flow.confirm_new else Style.PAPER, flow.ask_new_game)
 	else:
 		_button(card.foot, "Open the shop", Style.GREEN, flow.ask_new_game, Color.WHITE, 24)
-	_button(card.foot, "Sound: on" if Game.sound else "Sound: off", Style.PAPER, flow.toggle_sound)
+	var row := Ui.hbox()
+	card.foot.add_child(row)
+	if Game.started and Game.day > 1:
+		_button(row, "Office", Style.GOLD, flow.open_office)
+	_button(row, "Sound: on" if Game.sound else "Sound: off", Style.PAPER, flow.toggle_sound)
 
 static func intro(card: Control, flow: Node) -> void:
 	card.clear()
 	var name := "Open for business"
 	var text := "%d customers today. Buyers, sellers and stones to appraise. Take care with each call." % flow.jobs.size()
+	if flow.jobs.any(func(j): return j.type == "cut"):
+		text = "%d customers today, and at least one wants a stone cut at your desk." % flow.jobs.size()
 	if Days.TUTORIAL.has(Game.day):
 		name = Days.TUTORIAL[Game.day].title
 		text = Days.TUTORIAL[Game.day].text
 	card.body.add_child(Ui.text("Day %d" % Game.day, 18, Style.SOFT, true))
 	card.body.add_child(Ui.text(name, 30, Style.PLUM, true))
 	card.body.add_child(Ui.text(text, 19, Style.INK, true))
+	var normal := not Days.TUTORIAL.has(Game.day)
+	if normal and Game.stock.is_empty():
+		_tip(card.body, "Your counters are empty! Restock in the office, or buyers will leave.")
+	var wages := Business.wages(Game.staff)
+	if normal and wages > Game.money:
+		_tip(card.body, "The till can't cover today's wages (%s). Give someone the day off in the office." % Ui.money(wages))
 	_button(card.foot, "Open the door", Style.GREEN, flow.open_door, Color.WHITE, 22)
+	if normal:
+		_button(card.foot, "Visit the office", Style.GOLD, flow.open_office, Style.INK, 18)
 
 static func verdict(card: Control, flow: Node) -> void:
 	card.clear()
@@ -99,28 +114,37 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 	card.clear()
 	var done := Game.day - 1
 	card.body.add_child(Ui.text("Day %d done" % done, 30, Style.PLUM, true))
-	var earned: int = Game.money - flow.day_money
+	var earned: int = flow.day_earned
 	card.body.add_child(Ui.text("Till: %s" % Ui.money(Game.money), 22, Style.INK, true))
-	card.body.add_child(Ui.text("Today: %s" % flow.signed(earned), 18, Style.GREEN if earned >= 0 else Style.RED, true))
+	var today := "Today: %s" % flow.signed(earned)
+	if flow.day_wages > 0:
+		today += ", after %s wages" % Ui.money(flow.day_wages)
+	card.body.add_child(Ui.text(today, 18, Style.GREEN if earned >= 0 else Style.RED, true))
 	var row := Ui.hbox()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var stars := Stars.new(26.0)
 	stars.value = Game.stars()
 	row.add_child(stars)
-	row.add_child(Style.label(star_change(Game.reputation - flow.day_rep), 17, Style.SOFT))
+	row.add_child(Style.label(star_change(flow.day_stars), 17, Style.SOFT))
 	card.body.add_child(row)
+	_level_bar(card.body)
+	for words in flow.day_news:
+		_tip(card.body, words)
+	var wages := Business.wages(Game.staff)
+	if flow.day_short == 0 and not Days.TUTORIAL.has(Game.day) and wages > Game.money:
+		_tip(card.body, "The till can't cover day %d's wages (%s) yet. Give someone the day off in the office."
+			% [Game.day, Ui.money(wages)])
 	for entry in flow.day_log:
 		var color: Color = Style.GREEN.darkened(0.25) if entry.good > 0 else (Style.RED.darkened(0.1) if entry.good < 0 else Style.PLUM)
 		card.body.add_child(Ui.text(entry.text, 16, color))
 	if done == 5:
-		_tip(card.body, "That's the last lesson. From tomorrow, anything can walk in. The handbook is always there.")
-	card.body.add_child(Ui.text("Grow the shop", 24, Style.PLUM, true))
-	for u in Days.UPGRADES:
-		var owned: bool = u.id in Game.upgrades
-		var b := _button(card.body, "%s  -  %s" % [u.name, "yours" if owned else Ui.money(u.price)],
-			Style.TEAL.lightened(0.55) if owned else Style.GOLD, flow.buy_upgrade.bind(u.id), Style.INK, 18)
-		b.disabled = owned or Game.money < u.price
-		card.body.add_child(Ui.text(u.text, 15, Style.SOFT, true))
+		_tip(card.body, "That's the last lesson. From tomorrow anything can walk in, and you keep your own counters "
+			+ "stocked: see the office. The handbook is always there.")
+	elif done > 5 and Game.stock.size() < flow.capacity():
+		var gaps: int = flow.capacity() - Game.stock.size()
+		card.body.add_child(Ui.text("The counters have %d empty %s. Restock in the office."
+			% [gaps, "place" if gaps == 1 else "places"], 16, Style.PLUM, true))
+	_button(card.foot, "Open the office", Style.GOLD, flow.open_office, Style.INK, 22)
 	_button(card.foot, "Open day %d" % Game.day, Style.GREEN, flow.next_day, Color.WHITE, 22)
 	_button(card.foot, "Title screen", Style.PAPER, flow.show_title, Style.INK, 17)
 	if keep_place:
@@ -128,3 +152,52 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 
 static func _restore(scroll: ScrollContainer, place: int) -> void:
 	scroll.set_deferred("scroll_vertical", place)
+
+## The shop's level and how far it is to the next.
+static func _level_bar(box: Node) -> void:
+	var next := Business.next_level_at(Game.level)
+	var words := "Shop level %d, the best there is" % Game.level
+	if next > 0:
+		words = "Shop level %d: %d experience to level %d" % [Game.level, maxi(0, next - Game.xp), Game.level + 1]
+	box.add_child(Ui.text(words, 16, Style.PLUM, true))
+	if next == 0:
+		return
+	var bar := ProgressBar.new()
+	bar.min_value = Business.LEVELS[Game.level - 1]
+	bar.max_value = next
+	bar.value = Game.xp
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 14)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", Style.box(Style.PAPER, 7, 2, Style.INK, 0))
+	bar.add_theme_stylebox_override("fill", Style.box(Style.TEAL, 7, 2, Style.INK, 0))
+	box.add_child(bar)
+
+# ---------------------------------------------------------------- the cutting desk's cards
+
+static func choose_cut(card: Control, flow: Node, species: String, cuts: Array) -> void:
+	card.clear()
+	card.body.add_child(Ui.text("Which cut?", 28, Style.PLUM, true))
+	card.body.add_child(Ui.text("A rough %s. The harder the cut, the more the stone is worth."
+		% Gems.SPECIES[species].one, 17, Style.INK, true))
+	for cut in cuts:
+		var fine: int = Business.cut_piece(species, cut, "fine", "").price
+		_button(card.body, "%s  -  fine one sells for %s" % [Business.CUTS[cut].name, Ui.money(fine)], Style.GOLD,
+			flow.desk.cut_own.bind(flow.desk.choosing, cut), Style.INK, 18)
+	_button(card.foot, "Back to the office", Style.PAPER, flow.back_to_office.bind("desk"))
+
+static func lesson_result(card: Control, flow: Node, cut: String, score: float, passed: bool) -> void:
+	card.clear()
+	var name: String = Business.CUTS[cut].name
+	if passed:
+		card.body.add_child(Ui.text("Cut learned!", 34, Style.GREEN, true))
+		card.body.add_child(Ui.text(name, 24, Style.PLUM, true))
+		card.body.add_child(Ui.text("You scored %d%% on glass. Customers can ask you for it now, and you can cut your own rough with it."
+			% roundi(score * 100.0), 18, Style.INK, true))
+		_button(card.foot, "Back to the office", Style.GREEN, flow.back_to_office.bind("desk"), Color.WHITE, 22)
+		return
+	card.body.add_child(Ui.text("Not quite yet", 30, Style.RED, true))
+	card.body.add_child(Ui.text("%s: you scored %d%%, and %d%% passes. The fee is paid, so try as often as you like."
+		% [name, roundi(score * 100.0), roundi(Business.LESSON_PASS * 100.0)], 18, Style.INK, true))
+	_button(card.foot, "Try again", Style.GREEN, flow.desk.lesson.bind(cut), Color.WHITE, 22)
+	_button(card.foot, "Back to the office", Style.PAPER, flow.back_to_office.bind("desk"))

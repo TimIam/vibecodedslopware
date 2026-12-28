@@ -31,7 +31,7 @@ func _init() -> void:
 	var info := Ui.vbox(-2)
 	info.custom_minimum_size.x = 82
 	info.alignment = BoxContainer.ALIGNMENT_CENTER
-	_day = Style.label("Day 1", 14, Style.SOFT)
+	_day = Style.label("Day 1, Lv 1", 14, Style.SOFT)
 	_money = Style.label("$0", 20, Style.INK)
 	info.add_child(_day)
 	info.add_child(_money)
@@ -48,7 +48,7 @@ func _init() -> void:
 	row.add_child(sound)
 
 func refresh() -> void:
-	_day.text = "Day %d" % Game.day
+	_day.text = "Day %d, Lv %d" % [Game.day, Game.level]
 	_money.text = Ui.money(Game.money)
 	_stars.value = Game.stars()
 	sound.queue_redraw()
