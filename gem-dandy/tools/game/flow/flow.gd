@@ -308,10 +308,15 @@ func _asides() -> void:
 		elif stage == "result" and result_card.visible:
 			who = result.who
 			line = result.say
+	var room := 0.0
 	if line == "":
 		aside.hush()
 	else:
 		aside.say(who, line, _speaker(customer_id), _bubble_avoid)
+		# On an upright phone the card starts under the bubble, however little screen there is.
+		room = (bar.bottom() if bar.visible else 76.0) + aside.panel.size.y + 10.0
+	result_card.headroom = room if stage == "result" else 0.0
+	barter.headroom = room if stage == "haggle" else 0.0
 
 ## The parting words of somebody walking out, if they are in view to say them.
 func _shout(who: String, line: String, id: int) -> void:

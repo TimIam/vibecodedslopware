@@ -43,6 +43,11 @@ var _who: Label
 var _patience: Label
 var _pips: Control
 var said := ""               # what the customer is saying now: the flow puts it in their speech bubble
+var headroom := 0.0:         # on an upright phone: kept clear above the card for that bubble
+	set(value):
+		if not is_equal_approx(value, headroom):
+			headroom = value
+			_layout()
 var _stone: Label
 var _resale: Label
 var _resale_note: Label
@@ -374,6 +379,7 @@ func _layout() -> void:
 	var tall := size.y > size.x
 	var wide := minf(WIDTH, size.x - 16.0)
 	_frame.alignment = BoxContainer.ALIGNMENT_END if tall else BoxContainer.ALIGNMENT_CENTER
-	_frame.position = Vector2((size.x - wide) * 0.5 if tall else size.x - wide - 16.0, TOP_BAND)
-	_frame.size = Vector2(wide, size.y - TOP_BAND - 10.0)
+	var top := maxf(TOP_BAND, headroom) if tall else TOP_BAND
+	_frame.position = Vector2((size.x - wide) * 0.5 if tall else size.x - wide - 16.0, top)
+	_frame.size = Vector2(wide, size.y - top - 10.0)
 	_scroll.set_max_height(_frame.size.y - _foot.get_combined_minimum_size().y - 44.0)

@@ -1483,6 +1483,10 @@ func _walk(where: String) -> void:
 			"%.0f of %.0f" % [area - box.position.y, area])
 		_check("and is no wider than it need be: " + where, box.size.x <= minf(480.0, screen.size.x - 8.0),
 			str(box.size.x))
+	for card in [flow.result_card.panel, flow.barter.panel]:
+		if flow.aside.is_visible_in_tree() and card.is_visible_in_tree():
+			_check("the bubble covers none of the card: " + where, not flow.aside.rect().intersects(card.get_global_rect()),
+				"%s over %s" % [flow.aside.rect(), card.get_global_rect()])
 	for said in [flow.dialog.bubble, flow.aside]:
 		if not said.is_visible_in_tree():
 			continue
@@ -1798,7 +1802,7 @@ func _real_walk_in() -> void:
 ## Talk is in speech bubbles, the box holds only choices, and nothing sells by the press of a button.
 func _bubbles() -> void:
 	print("speech bubbles")
-	for size in [Vector2i(1280, 720), Vector2i(390, 844)]:
+	for size in [Vector2i(1280, 720), Vector2i(390, 844), Vector2i(375, 590)]:
 		root.size = size
 		await _frames(5)
 		await _fresh_day(9)
@@ -1881,6 +1885,25 @@ func _bubbles() -> void:
 		flow.carry_on()
 		await _frames(3)
 		_check("and the bubble goes with them: " + where, not aside.visible, aside.line_label.text)
+
+		# The longest the result card gets: a lab-grown diamond called natural, bought, and lost on.
+		flow._force_job({"type": "sell", "case": "d_cvd", "carats": 0.3})
+		flow.skip()
+		flow.accept_look()
+		flow.open_loupe()
+		flow.open_verdict()
+		flow.give_verdict("dia_natural")
+		await _frames(10)
+		await _walk("haggling before a long result: " + where)
+		for i in 8:
+			if flow.stage != "haggle":
+				break
+			flow.barter.auto_step()
+		await _frames(30)
+		_check("a long result still has its bubble: " + where, flow.stage == "result" and aside.visible, flow.stage)
+		await _walk("a long result: " + where)
+		flow.carry_on()
+		await _frames(3)
 
 		# Someone who gives up says so on the way out.
 		flow._force_job({"type": "buy", "count": 1, "method": "cash"})
