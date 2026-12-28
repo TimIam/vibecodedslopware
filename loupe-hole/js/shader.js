@@ -9,6 +9,7 @@ precision highp float; precision highp int;
 out vec4 O;
 uniform vec2 uRes, uPan; uniform mat3 uRot; // uRot: scope -> stone
 uniform float uFov,uFocus,uAp,uN,uNo,uBi,uFrame,uSoft,uGlow,uPat,uStr,uIns,uTurn,uDim; uniform int uMode,uNP,uNI,uSpp,uPatT,uDvT,uLwT,uSwT,uStrT,uFrost;
+uniform int N1,N3,N7,N9; // loop lengths. Written as numbers, Chrome on Windows unrolls every loop and freezes the page for 47 s
 uniform vec4 uP[${MAXP}]; uniform vec3 uGird,uAbs,uAbsB,uDvA,uDvB,uLwA,uLwB,uSwA,uSwB,uPh; uniform vec3 uC;
 uniform sampler2D uInc, uText;
 #define PI 3.14159265
@@ -28,7 +29,7 @@ float pattern(int T, vec3 p){
   if(T==2){ float z=abs(fract(p.x*1.7+.12*n1(p.z*3.))-.5)*.62; float v=p.y+z+p.z*.35; return n1(v*24.)*.6+n1(v*61.)*.4; }     // chevrons
   if(T==3){ p.xy+=vec2(.27,-.19)+.02*n2(p.xy*5.); float r=max(abs(dot(p.xy,vec2(1,0))),max(abs(dot(p.xy,vec2(.5,.866))),abs(dot(p.xy,vec2(.5,-.866)))))+p.z*.18; return n1(r*21.+3.)*.6+n1(r*47.)*.4; } // straight, angular zones
   if(T==4){ float v=dot(p,normalize(vec3(.35,.12,1.)))+p.x*.0; v+=.55*p.y; return n1(v*34.)*.6+n1(v*83.)*.4; }                // CVD layers
-  if(T==5){ vec3 g=p*13.,i=floor(g),f=g-i; float a=9.,b=9.,id=0.; for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){ vec3 c=vec3(x,y,z),h=h33(i+c); float d=length(c+h-f); if(d<a){b=a;a=d;id=h.x*.7+h.y*.3;} else if(d<b)b=d; } return mix(1.,id*.6,smoothstep(.0,.13,b-a)); } // grains
+  if(T==5){ vec3 g=p*13.,i=floor(g),f=g-i; float a=9.,b=9.,id=0.; for(int x=-N1;x<=N1;x++)for(int y=-N1;y<=N1;y++)for(int z=-N1;z<=N1;z++){ vec3 c=vec3(x,y,z),h=h33(i+c); float d=length(c+h-f); if(d<a){b=a;a=d;id=h.x*.7+h.y*.3;} else if(d<b)b=d; } return mix(1.,id*.6,smoothstep(.0,.13,b-a)); } // grains
   if(T==6){ vec2 q=abs(p.xy-vec2(.04,-.03)); float mi=min(q.x,q.y),ma=max(q.x,q.y); float arm=smoothstep(.018,-.018,mi-(.09+.20*ma)), mid=smoothstep(.02,-.02,q.x+q.y-.30+.25*p.z); float s=max(arm,mid); return clamp(mix(.12+.22*n1((q.x+q.y)*24.),.62+.38*n1(ma*27.+4.),s)-.35*smoothstep(.02,.0,abs(mi-(.09+.20*ma)))*(1.-mid),0.,1.); } // cuboctahedral sectors: a cross
   if(T==7){ vec2 w=p.xy*2.2+vec2(p.z*1.5,0.); w+=1.3*vec2(fb(w+4.),fb(w+9.)); return .5+.5*sin(fb(w*1.4)*26.); }               // roiled
   if(T==8){ vec2 w=p.xz*1.1+p.y*.4; w+=.9*vec2(n2(w*1.6),n2(w*1.6+5.)); return .5+.5*sin((w.x+w.y*.3)*13.); }                  // swirls in glass
@@ -38,7 +39,7 @@ float pattern(int T, vec3 p){
 }
 vec3 sky(vec3 d){ // d points away from the stone, in scope space (+z is up the tube)
   if(uMode==0){ float v=.16+.34*smoothstep(-.2,1.,d.z); v*=smoothstep(.985,.93,d.z);
-    float s=0.; for(int i=0;i<9;i++){ float a=float(i)*2.4+uTurn,z=.25+.65*fract(float(i)*.618); vec3 l=vec3(sqrt(1.-z*z)*vec2(cos(a),sin(a)),z); s+=smoothstep(.965,.992,dot(d,l))*(i<3?4.:2.2); }
+    float s=0.; for(int i=0;i<N9;i++){ float a=float(i)*2.4+uTurn,z=.25+.65*fract(float(i)*.618); vec3 l=vec3(sqrt(1.-z*z)*vec2(cos(a),sin(a)),z); s+=smoothstep(.965,.992,dot(d,l))*(i<3?4.:2.2); }
     return vec3(.93,.97,1.06)*v+vec3(1.,.97,.92)*s; }
   if(uMode==1){ float r=smoothstep(-.12,-.3,d.z)*smoothstep(-.86,-.7,d.z); return vec3(1.,.95,.86)*(r*.34+.012); }
   if(uMode==2){ return vec3(1.,.97,.92)*mix(.03,1.,smoothstep(-.25,-.6,d.z)); }
@@ -70,7 +71,7 @@ void inclusions(vec3 p,vec3 d,float tm,float s0,float F,inout vec3 acc,inout vec
     if(K==1||K==7||K==8){ // solids: crystal, bubble, metal
       vec3 oo=o/S.xyz, vv=v/S.xyz; float f=K==1?fract(sd*7.31):0.;
       float lo=max(0.,tc-R*1.3), hi=min(tm,tc+R*1.3); if(hi<=0.||lo>=tm) continue;
-      for(int k=0;k<9;k++){ float a=mix(lo,hi,.38),b=mix(lo,hi,.62); if(nrm(oo+vv*a,f)<nrm(oo+vv*b,f)) hi=b; else lo=a; }
+      for(int k=0;k<N9;k++){ float a=mix(lo,hi,.38),b=mix(lo,hi,.62); if(nrm(oo+vv*a,f)<nrm(oo+vv*b,f)) hi=b; else lo=a; }
       float t=.5*(lo+hi); vec3 q=oo+vv*t; float m=nrm(q,f); float w=w0/min(S.x,min(S.y,S.z)*1.5);
       if(K==8){ m*=1.+.35*(n3(q*1.7+sd*9.)-.5); float a=solid(m,w); if(a<.004)continue;
         float g=smoothstep(.75,.2,length(q.xy-vec2(-.35,.3)))*.8+.25*n3(q*3.+sd);
@@ -108,7 +109,7 @@ void inclusions(vec3 p,vec3 d,float tm,float s0,float F,inout vec3 acc,inout vec
         bool dark=dot(c,vec3(1))<.6; put(acc,T,lit(dark?vec3(.17,.15,.13)+c:c*1.15,dark?vec3(.01):vec3(.12),dark?vec3(.12):c),a*fall); }
       else if(K==5){ // rutile silk: needles in three directions, 60 degrees apart
         float fall=smoothstep(1.02,.5,r); if(fall<=0.)continue;
-        for(int k=0;k<3;k++){ float an=float(k)*PI/3.+.2; vec2 q=mat2(cos(an),-sin(an),sin(an),cos(an))*u; float gap=S.x*.055, ln=S.x*.42;
+        for(int k=0;k<N3;k++){ float an=float(k)*PI/3.+.2; vec2 q=mat2(cos(an),-sin(an),sin(an),cos(an))*u; float gap=S.x*.055, ln=S.x*.42;
           float row=floor(q.y/gap)+float(l)*31.+float(k)*7.+floor(sd*100.); float off=h11(row); float cu=q.x/ln+off*7., ci=floor(cu), hh=h21(vec2(row,ci)); if(hh<.55)continue;
           float yy=(fract(q.y/gap)-.5-(hh-.7)*.7)*gap; float fx=fract(cu); float ends=smoothstep(0.,.05,fx-.5*(1.-hh))*smoothstep(0.,.05,hh*.98-fx);
           float b=op; float a=smoothstep(b+w,max(0.,b-w),abs(yy))*b/(b+w*.55)*ends;
@@ -119,7 +120,7 @@ void inclusions(vec3 p,vec3 d,float tm,float s0,float F,inout vec3 acc,inout vec
         bool co=C.a>1.; float f=co?9.:17.; if(K==12)f=11.;
         float ed=K==12?.96:.6+.4*n1(ang*2.+sd*40.); float a0=smoothstep(ed+.04+wn,ed-(K==12?.06:.3)-wn,r); if(K==6)a0*=smoothstep(.30,.56,fb(vec2(e.x*1.6+e.y,e.y*3.6-e.x)+sd*23.)); if(a0<.004)continue;
         vec2 q=e*f*(S.x>.2?1.4:1.)+sd*70.; q+=1.6*vec2(n2(q*.35),n2(q*.35+8.)); if(!co) q.x*=1.9;
-        float F1=9.,F2=9.; vec2 ci=floor(q); for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){ vec2 g=ci+vec2(x,y); float dd=length(g+h22(g)*.85-q); if(dd<F1){F2=F1;F1=dd;}else if(dd<F2)F2=dd; }
+        float F1=9.,F2=9.; vec2 ci=floor(q); for(int x=-N1;x<=N1;x++)for(int y=-N1;y<=N1;y++){ vec2 g=ci+vec2(x,y); float dd=length(g+h22(g)*.85-q); if(dd<F1){F2=F1;F1=dd;}else if(dd<F2)F2=dd; }
         float ww=wn*f; float ch=smoothstep(.34+ww,.16,F2-F1), dr=smoothstep(.36+ww,.2-ww*.3,F1);
         float net=co?max(ch*.9,dr*.4):dr*.85; if(K==12){ float rim=smoothstep(.55,.9,r); net=rim*dr*.9+.22*(1.-rim)+smoothstep(.05+wn,.0,abs(r-.95))*.6; }
         net=mix(net,.32,smoothstep(.15,.6,ww)); float br=co?1.25:1.;
@@ -150,13 +151,14 @@ vec3 strain(vec3 p,vec3 d){
   if(uStrT==1){ vec2 w=p.xy*1.9+p.z; w+=1.1*vec2(fb(w+2.),fb(w+11.)); float v=fb(w*1.7); float r=1.-abs(2.*fb(w*2.6+5.)-1.); v=smoothstep(.2,.85,v)*.75+pow(r,5.)*.45; v+=.10*sin((p.x*.8+p.y)*34.+3.*n2(p.xy*3.))*n2(p.xy*4.+2.); v*=uStr; return (.5-.5*cos(6.28*max(v,0.)*vec3(.72,.84,1.02)))*.85; }
   if(uStrT==2){ float v=n1((p.x*.9+p.y*.25)*17.)*.6+n1((p.x*.9+p.y*.25)*43.+4.)*.4; v=smoothstep(.3,.9,v)*(.55+.6*n2(p.xy*vec2(3.,.8))); v*=uStr; return (.5-.5*cos(6.28*v*vec3(.62,.78,1.0)))*.9; }
   if(uStrT==3){ vec3 c=uRot*vec3(1,0,0); vec3 a=uC; vec3 X=uRot*vec3(1,0,0),Y=uRot*vec3(0,1,0); vec2 q=vec2(dot(a,X),dot(a,Y)); float s=dot(q,q); float ph=atan(q.y,q.x); float i=pow(sin(2.*ph),2.)*smoothstep(.0,.05,s); return vec3(.95,.92,.98)*(.02+.9*i); }
-  if(uStrT==4){ vec3 g=p*13.; vec3 i=floor(g),f=g-i; float a=9.,id=0.; for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){ vec3 c=vec3(x,y,z),h=h33(i+c); float dd=length(c+h-f); if(dd<a){a=dd;id=h.x;} } vec3 X=uRot*vec3(1,0,0),Y=uRot*vec3(0,1,0); float ph=id*PI+atan(X.y,X.x); return vec3(.95)*(.12+.8*pow(sin(2.*ph),2.)); }
+  if(uStrT==4){ vec3 g=p*13.; vec3 i=floor(g),f=g-i; float a=9.,id=0.; for(int x=-N1;x<=N1;x++)for(int y=-N1;y<=N1;y++)for(int z=-N1;z<=N1;z++){ vec3 c=vec3(x,y,z),h=h33(i+c); float dd=length(c+h-f); if(dd<a){a=dd;id=h.x;} } vec3 X=uRot*vec3(1,0,0),Y=uRot*vec3(0,1,0); float ph=id*PI+atan(X.y,X.x); return vec3(.95)*(.12+.8*pow(sin(2.*ph),2.)); }
   return vec3(.03+.10*smoothstep(.4,.8,fb(p.xy*2.5+p.z)));
 }
 vec3 glow(vec3 p){
-  if(uMode==5) return mix(uLwA,uLwB,uLwT==0?0.:pattern(uLwT,p));
-  if(uMode==6) return mix(uSwA,uSwB,uSwT==0?0.:pattern(uSwT,p));
-  if(uMode==7) return mix(uDvA,uDvB,pattern(uDvT,p));
+  int K=uMode==5?uLwT:uMode==6?uSwT:uDvT; float w=0.; if(uMode<8&&(K!=0||uMode==7)) w=pattern(K,p);
+  if(uMode==5) return mix(uLwA,uLwB,w);
+  if(uMode==6) return mix(uSwA,uSwB,w);
+  if(uMode==7) return mix(uDvA,uDvB,w);
   if(uMode==8) return uPh*uGlow;
   return vec3(0.);
 }
@@ -185,15 +187,17 @@ vec3 trace(vec2 px,vec2 lens,float odd){
     if(uFrost==1||uIns>.5) return acc*.3+g+glow(p)*.4; }
   T*=1.-fr; d=refract(d,nn,uNo/N); if(uBi>.02&&odd>.5){ vec3 w=uC-d*dot(uC,d); w-=nn*dot(w,nn); p+=w*uBi*3.4; } if(uMode==1&&ew<1.)acc+=vec3(.10)*(1.-ew);
   float s=0.;
-  for(int i=0;i<7;i++){
+  for(int i=0;i<N7;i++){
     float t=1e9,t2=1e9; vec3 m=vec3(0,0,1),m2=m; bool g=false;
     for(int k=0;k<uNP;k++){ vec4 q=uP[k]; float nd=dot(q.xyz,d); if(nd>1e-6){ float h=(q.w-dot(q.xyz,p))/nd; if(h<t){t2=t;m2=m;t=h;m=q.xyz;} else if(h<t2){t2=h;m2=q.xyz;} } }
     if(uGird.z>.5){ vec2 q=uGird.xy; float A1=dot(d.xy*d.xy,q),B=dot(p.xy*d.xy,q),C=dot(p.xy*p.xy,q)-1.; if(A1>1e-7){ float h=(-B+sqrt(max(0.,B*B-A1*C)))/A1; if(h<t){t=h; vec3 z=p+d*h; m=normalize(vec3(z.xy*q,0.)); g=true;} } }
     t=max(t,0.);
     vec3 fp=mfocus(p,d,t,s,F);
-    if(uMode==4){ acc+=T*strain(fp,d)*mix(vec3(1.),exp(-uAbs*.5),.8); inclusions(p,d,t,s,F,acc,T); return acc; }
-    if(uMode>=5){ vec3 gl=glow(uMode==7&&i==0?p+d*.02:fp); acc+=T*gl*(i==0?.62:.16); if(i==0)inclusions(p,d,t,s,F,acc,T); if(i>2)break; }
-    else if(i<4) inclusions(p,d,t,s,F,acc,T);
+    if(uMode==4) acc+=T*strain(fp,d)*mix(vec3(1.),exp(-uAbs*.5),.8);
+    if(uMode>=5) acc+=T*glow(uMode==7&&i==0?p+d*.02:fp)*(i==0?.62:.16);
+    if(i==0||(uMode<5&&i<4)) inclusions(p,d,t,s,F,acc,T); // called in one place only: every call is another copy for the compiler on Windows
+    if(uMode==4) return acc;
+    if(uMode>=5&&i>2) break;
     vec3 ab=uAbs; if(uPatT>0&&i<2){ float w=pattern(uPatT,fp); float vis=1./(1.+abs(length(fp-p)/N+s-F)*uAp*30.); ab=mix(uAbs,uAbsB,w); T*=1.-uPat*(uMode==2?1.:uMode==1?.45:.3)*(w)*mix(1.,vis,.5);
       if(uMode==1) acc+=T*uPat*w*.10*vis; }
     T*=exp(-ab*t);

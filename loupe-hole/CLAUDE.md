@@ -15,6 +15,8 @@ Checks, both must pass:
 
 `tools/sheet.html` renders any stone under any lamp (`shot("rnat", {mode:"dark", at:"silk", mag:40})`). Hook on localhost: `window.__lh`.
 
+Chrome on Windows turns the shader into Direct3D code. Loops with a number as their length and big functions called in several places are written out in full there: the page froze for 47 s. Loop lengths are uniforms (`N1`, `N3`, `N7`, `N9`), `inclusions()` is called in one place, and `createScope` waits without blocking. Time the first start on Windows (`--use-angle=d3d11`) after a shader change.
+
 Traps: inclusion sizes are in girdle radii, about 3.2 mm. `C.a` above 1 on a fingerprint means a coarse flux veil. The scope stops drawing after 90 still frames, so call `scope.touch()` after changing anything.
 
 Shared rules (committing, versions, deploying) are in the top-level `CLAUDE.md`.

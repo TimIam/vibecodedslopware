@@ -5,19 +5,21 @@ import { CUTS, I3 } from "./gem.js";
 export const MODES = { day: 0, dark: 1, bright: 2, fiber: 3, polar: 4, lw: 5, sw: 6, dv: 7, off: 8 };
 const EXPOSE = { day: 1.3, dark: 1.35, bright: 1.35, fiber: 1.25, polar: 1, lw: 0.8, sw: 0.8, dv: 0.78, off: 1 };
 
-export function createScope(canvas, { onLost } = {}) {
+export async function createScope(canvas, { onLost } = {}) {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "high-performance" });
   if (!gl) return null;
   const half = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
-  const make = (fs) => {
+  const later = gl.getExtension("KHR_parallel_shader_compile"); // Windows needs many seconds for the tracer: let the page live meanwhile
+  const make = async (fs) => {
     const p = gl.createProgram();
     for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
     gl.bindAttribLocation(p, 0, "a"); gl.linkProgram(p);
+    while (later && !gl.isContextLost() && !gl.getProgramParameter(p, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 50));
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const x = gl.getActiveUniform(p, i); u[x.name.replace("[0]", "")] = gl.getUniformLocation(p, x.name); }
     return { p, u };
   };
-  const tracer = make(TRACE), shower = make(SHOW);
+  const tracer = await make(TRACE), shower = await make(SHOW);
   const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const tex = (f) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, f], [gl.TEXTURE_MAG_FILTER, f], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
   const incTex = tex(gl.NEAREST), textTex = tex(gl.LINEAR), target = tex(gl.LINEAR), fbo = gl.createFramebuffer();
@@ -62,7 +64,7 @@ export function createScope(canvas, { onLost } = {}) {
     const R = S.rot; gl.uniformMatrix3fv(u.uRot, false, [R[0][0], R[0][1], R[0][2], R[1][0], R[1][1], R[1][2], R[2][0], R[2][1], R[2][2]]); // columns of the inverse
     const fov = S.fov(); f1("uFov", fov); f1("uFocus", S.focus); f1("uAp", S.aperture()); f1("uN", st.n); f1("uNo", S.nOut()); f1("uBi", st.bi || 0); f1("uFrame", still < 1 ? 0 : still); f1("uSoft", st.soft); f1("uGlow", S.glow); f1("uTurn", S.turn);
     f1("uDim", 0.75 * fov / Math.min(W, H)); f1("uPat", st.patAmp || 0); f1("uStr", st.strainAmp || 0); f1("uIns", st.inscription ? 1 : 0);
-    i1("uMode", MODES[S.mode]); i1("uNP", cut.planes.length); i1("uNI", Math.min(MAXI, st.features.length)); i1("uSpp", S.spp); i1("uPatT", st.pat || 0); i1("uDvT", st.dv.t); i1("uLwT", st.lw.t || 0); i1("uSwT", st.sw.t || 0); i1("uStrT", st.strain || 0); i1("uFrost", 1);
+    i1("uMode", MODES[S.mode]); i1("uNP", cut.planes.length); i1("uNI", Math.min(MAXI, st.features.length)); i1("uSpp", S.spp); i1("uPatT", st.pat || 0); i1("uDvT", st.dv.t); i1("uLwT", st.lw.t || 0); i1("uSwT", st.sw.t || 0); i1("uStrT", st.strain || 0); i1("uFrost", 1); for (const n of [1, 3, 7, 9]) i1("N" + n, n);
     const P = new Float32Array(MAXP * 4); cut.planes.forEach((q, i) => P.set(q, i * 4)); gl.uniform4fv(u.uP, P);
     gl.uniform3f(u.uGird, cut.gird ? cut.gird[0] : 0, cut.gird ? cut.gird[1] : 0, cut.gird ? 1 : 0);
     v3("uAbs", st.abs); v3("uAbsB", st.absB || st.abs); v3("uDvA", st.dv.a); v3("uDvB", st.dv.b); v3("uLwA", st.lw.a); v3("uLwB", st.lw.b || st.lw.a); v3("uSwA", st.sw.a); v3("uSwB", st.sw.b || st.sw.a); v3("uPh", st.ph || [0, 0, 0]); v3("uC", st.axis || [0.28, 0.12, 0.952]);

@@ -36,7 +36,8 @@ const POOL = {
 };
 const LAMPKEY = Object.keys(S.LAMPS), LAMPC = { lw: "#8a6cff", sw: "#6a4dff", dv: "#5cc3ff", polar: "#d7dde0", day: "#fff" };
 
-const scope = createScope(view, { onLost: () => { side.innerHTML = `<div class="paper"><h2>The microscope lost power</h2><p>The browser dropped the graphics context. Reload the page to carry on.</p></div>`; } });
+side.innerHTML = `<div class="paper"><h2>Warming up the lamp</h2><p>The first visit can take several seconds. After that it is quick.</p></div>`;
+const scope = await createScope(view, { onLost: () => { side.innerHTML = `<div class="paper"><h2>The microscope lost power</h2><p>The browser dropped the graphics context. Reload the page to carry on.</p></div>`; } });
 if (!scope) side.innerHTML = `<div class="paper"><h2>No microscope here</h2><p>This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari.</p></div>`;
 
 let mode = "title", day = null, stones = [], at = 0, notes = [], tests = [], dvOn = false, used = 0, results = [], ans = {}, spin = true, vaultKind = "dnat", coach = 0, moved = {}, plots = {}, fly = null, glowT = 0;
