@@ -63,6 +63,7 @@ const APPRAISE := [
 	"Grandma swore it's real. Was Grandma right?",
 ]
 const PLEASED := ["Wonderful, thank you!", "Now that's a proper shop.", "I knew I came to the right place."]
+const GAVE_UP := ["I can't wait any longer!", "I'll try somewhere else.", "Forget it. I'm off.", "Some of us have a bus to catch!"]
 const CUT := [
 	"Could you cut my rough {species} into {cut}?",
 	"I dug up a rough {species}. Can you make it {cut}?",

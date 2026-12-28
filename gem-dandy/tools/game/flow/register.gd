@@ -1,7 +1,8 @@
 extends Control
-## Ringing up a sale: slide the boxes across the scanner, then take the money. For cash that means putting the
-## change on the counter out of the open drawer (cashdrawer/); for a card, keying the total into the card
-## reader (cardreader/). The till does the sums: nothing is added up by the player.
+## Ringing up a sale: slide the boxes across the scanner, then take the money. For cash the drawer opens by
+## itself, the customer's money is taken out of their hand and their change counted onto the counter
+## (cashdrawer/); for a card the total is keyed into the card reader (cardreader/). Nothing here is a button
+## that sells something for you, and the player adds nothing up.
 
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
@@ -17,12 +18,14 @@ signal mistake(text: String)
 
 const COINS := [50, 20, 10, 5, 1]       # the bills in the drawer, to give change from
 const BILLS := [100, 50, 20, 10, 5, 1]  # and the ones a customer may pay with
+const PAY_BEAT := 0.8        # the last box drops into the bag before the drawer opens
+const TAKE_BEAT := 0.7       # exact money: it goes into the drawer before the drawer shuts
 
 var checkout: Node = null       # set by the flow: the jewelry boxes and the scanner on the counter
 var panel: PanelContainer
 var reader: Control             # the card terminal, up while a card is being paid with
 var cash: Control               # the open drawer seen from above, up while change is being given
-var step := ""                  # ring, pay, change, ""
+var step := ""                  # ring, pay, take, change, closing, ""
 var lines: Array = []           # {name, price}
 var rung: Array = []
 var method := "cash"
@@ -32,7 +35,8 @@ var hand: Array = []            # bills on the counter, about to be handed over
 var mistakes := 0
 var gentle := false             # the first day: too much change costs nothing
 var note := ""
-var main_button: Control        # the next thing to press, for the tutorial's arrow
+var main_button: Control        # in the drawer: the next thing to press, for the tutorial's arrow
+var _wait := 0.0
 var coin_buttons := {}          # value -> its compartment in the open drawer
 var _scroll: ScrollContainer
 var _body: VBoxContainer
@@ -59,7 +63,19 @@ func _init() -> void:
 	cash.took.connect(remove_change)
 	cash.hand_over.connect(func(): give_change())
 	cash.put_all_back.connect(clear_change)
+	cash.took_payment.connect(_on_taken)
 	resized.connect(_refit)
+
+func _process(delta: float) -> void:
+	if not visible or _wait <= 0.0:
+		return
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	if step == "pay" and method != "card":
+		_open_drawer()
+	elif step == "closing":
+		_finish(0)
 
 func open(sale_lines: Array, pay_method: String) -> void:
 	lines = sale_lines
@@ -72,6 +88,7 @@ func open(sale_lines: Array, pay_method: String) -> void:
 	hand = []
 	mistakes = 0
 	note = ""
+	_wait = 0.0
 	step = "ring"
 	reader.close()
 	cash.close()
@@ -83,6 +100,7 @@ func open(sale_lines: Array, pay_method: String) -> void:
 
 func close() -> void:
 	step = ""
+	_wait = 0.0
 	visible = false
 	reader.close()
 	cash.close()
@@ -92,7 +110,7 @@ func _unbox() -> void:
 	if checkout != null:
 		checkout.end()
 
-## For anyone who cannot drag: the next box goes across by itself.
+## The next box goes across by itself: the Space and Enter keys do this, and so do tests.
 func scan_next() -> void:
 	if step != "ring":
 		return
@@ -136,6 +154,8 @@ func _to_pay() -> void:
 			paid += bill
 	if method == "card":
 		reader.open(total)
+	else:
+		_wait = PAY_BEAT
 
 ## The bills an amount is made of, biggest first.
 static func split(amount: int) -> Array:
@@ -159,20 +179,38 @@ static func bills_for(price: int) -> Array:
 		return split(price)
 	return choices[(price / 5) % choices.size()]
 
-## Takes the cash. A card is paid through the reader instead.
-func take_payment() -> void:
-	if step != "pay" or method == "card":
-		return
-	money_moved.emit(paid, false)    # the shop clinks
-	drawer.emit(true)
-	if paid == total:    # the right money: nothing to count out
-		_finish(0)
-		return
-	step = "change"
+## The drawer comes out with the customer's hand over it, holding their money.
+func _open_drawer() -> void:
+	_wait = 0.0
+	step = "take"
 	note = ""
 	cash.roomy_top = gentle
 	cash.open(total, paid)
 	_build()
+
+## Their money has been taken out of their hand.
+func _on_taken() -> void:
+	if step != "take":
+		return
+	money_moved.emit(paid, false)    # the shop clinks
+	drawer.emit(true)
+	if paid == total:    # the right money: nothing to count out
+		step = "closing"
+		_wait = TAKE_BEAT
+	else:
+		step = "change"
+	_build()
+
+## All of taking the cash at once, for tests and skipping. A card is paid through the reader instead.
+func take_payment() -> void:
+	if method == "card":
+		return
+	if step == "pay":
+		_open_drawer()
+	if step == "take":
+		cash.take_offered()
+	if step == "closing":
+		_finish(0)
 
 ## The card went through and the receipt is out: the sale is done.
 func _on_approved() -> void:
@@ -255,6 +293,8 @@ func auto_step() -> void:
 				reader.auto_step()
 			else:
 				take_payment()
+		"take", "closing":
+			take_payment()
 		"change":
 			if in_hand() > change_due():
 				clear_change()
@@ -268,7 +308,7 @@ func auto_step() -> void:
 					return
 
 func _refit() -> void:
-	panel.custom_minimum_size.x = minf(500.0, size.x - 16.0)
+	panel.custom_minimum_size.x = minf(_wanted_width(), size.x - 16.0)
 	var room := size.y * (0.68 if size.y > size.x else 0.86)
 	_scroll.set_max_height(minf(room, size.y - 110.0))
 	_place_panel()
@@ -289,25 +329,38 @@ func _place_panel() -> void:
 	column.offset_right = right
 	column.offset_bottom = bottom
 
+## As wide as the longest thing in the panel, within reason.
+func _wanted_width() -> float:
+	var wide := 0.0
+	for child in _body.get_children():
+		if not child.visible:
+			continue
+		var need := 0.0
+		var labels: Array = [child] if child is Label else child.get_children()
+		for l in labels:
+			if l is Label:
+				need += l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+					l.get_theme_font_size("font_size")).x
+		if child is HBoxContainer:
+			need += 40.0    # between a name and its price
+		wide = maxf(wide, need)
+	# The panel's padding and border, and the room kept for a scroll bar.
+	return clampf(ceilf(wide) + 56.0, 300.0, 460.0)
+
 func _row(text: String, value: String, size_px := 20) -> HBoxContainer:
 	var row := Ui.hbox()
 	row.add_child(Ui.text(text, size_px))
 	row.add_child(Style.label(value, size_px))
 	return row
 
-func _button(text: String, fill: Color, call: Callable, text_color := Style.INK) -> Button:
-	var b := Ui.wide_button(text, fill, 19, text_color)
-	b.pressed.connect(call)
-	_body.add_child(b)
-	return b
-
 func _build() -> void:
 	Ui.empty(_body)
 	main_button = null
 	coin_buttons = {}
-	# Giving change has the whole screen: the drawer, and the till's screen with it.
-	panel.visible = step != "change"
-	if step == "change":
+	# Cash has the whole screen: the drawer, and the till's screen with it.
+	var open_drawer := step == "take" or step == "change" or step == "closing"
+	panel.visible = not open_drawer
+	if open_drawer:
 		_show_drawer()
 		return
 	# Card time on a phone: only the total, so the till's own display stays in view over the reader.
@@ -324,7 +377,6 @@ func _build() -> void:
 				for label in row.get_children():
 					label.add_theme_color_override("font_color", Style.SOFT)
 			_body.add_child(row)
-		main_button = _button("Scan next", Style.GOLD, scan_next)
 	elif not slim:
 		for l in lines:
 			_body.add_child(_row(l.name, Ui.money(l.price), 17))
@@ -335,19 +387,18 @@ func _build() -> void:
 			if not slim:
 				_body.add_child(Ui.text("Paying by card: key the total into the card reader.", 17))
 		else:
-			_body.add_child(Ui.text(("The customer hands you exactly %s." if paid == total else "The customer hands you %s.")
-				% Ui.money(paid), 18))
-			main_button = _button("Take the %s" % Ui.money(paid), Style.GREEN, take_payment, Color.WHITE)
+			_body.add_child(Ui.text("The customer is getting their money out.", 17))
 	if note != "":
 		_body.add_child(Ui.text(note, 17, Style.RED, true))
 	_scroll.scroll_vertical = 0
 	_refit.call_deferred()
-	_show_next.call_deferred()
 
 func _show_drawer() -> void:
 	cash.show_state(hand, note)
 	coin_buttons = cash.compartments.duplicate()
 	var left := change_due() - in_hand()
+	if step != "change":
+		return
 	if left == 0:
 		main_button = cash.hand_button
 	elif left < 0:
@@ -357,8 +408,3 @@ func _show_drawer() -> void:
 			if c <= left:
 				main_button = coin_buttons[c]
 				break
-
-## Keeps the next button in view on a very short screen.
-func _show_next() -> void:
-	if main_button != null and is_instance_valid(main_button) and _body.is_ancestor_of(main_button):
-		_scroll.ensure_control_visible.call_deferred(main_button)

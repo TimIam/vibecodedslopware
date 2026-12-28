@@ -7,7 +7,8 @@ const Ui = preload("res://flow/ui.gd")
 const FitScroll = preload("res://flow/fit_scroll.gd")
 
 var width := 440.0
-var low := false             # true: sits at the bottom of the screen instead of the middle
+var drop := 0.0              # on an upright phone: how much of the screen stays clear above it
+var side := false            # on a wide screen: at the right, with whoever is talking in view
 var body: VBoxContainer
 var foot: VBoxContainer
 var panel: PanelContainer
@@ -48,6 +49,7 @@ func clear() -> void:
 
 func _refit() -> void:
 	panel.custom_minimum_size.x = minf(width, size.x - 20.0)
-	_centre.offset_top = size.y * 0.3 if low and size.y > size.x else 0.0
+	_centre.offset_top = size.y * drop if size.y > size.x else 0.0
+	_centre.offset_left = maxf(0.0, size.x - width - 32.0) if side and size.x > size.y else 0.0
 	# Panel padding, border, gap and a margin to the screen's edge.
 	_scroll.set_max_height(size.y - _centre.offset_top - foot.get_combined_minimum_size().y - 74.0)

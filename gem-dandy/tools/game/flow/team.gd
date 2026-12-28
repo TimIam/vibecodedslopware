@@ -56,7 +56,7 @@ func start(who: Dictionary) -> void:
 		"cutter":
 			line = "Lovely rough. To the wheel!"
 			shop.set_desk_busy(true)
-	flow._say(title(), line)
+	flow._say(title(), line, [], member.role)
 	shop.customer_talk(flow.customer_id, 1.4)
 	Sfx.play("pop")
 	if flow.fast:
@@ -100,7 +100,7 @@ func finish() -> void:
 	if out.good < 0:
 		Sfx.play("bad")
 	flow.cur.linger = LINGER
-	flow._say(title(), words, [{"text": "Next!", "call": flow.carry_on}])
+	flow._say(title(), words, [{"text": "Next!", "call": flow.carry_on}], member.role)
 
 func _serve() -> Dictionary:
 	var job: Dictionary = flow.job

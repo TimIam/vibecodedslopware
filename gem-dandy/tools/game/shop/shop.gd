@@ -396,6 +396,17 @@ func customer_screen_position(id: int) -> Vector2:
 	# Kept on screen, so a speech bubble has somewhere to hang.
 	return at.clamp(_area.position + Vector2(20, TOP_BAND), _area.end - Vector2(20, 60))
 
+## [top of the head, mouth] on screen, for a speech bubble: of a customer by id or of staff by role.
+## [] while they are not to be seen. Not clamped: it can be off the screen.
+func speaker_points(who) -> Array:
+	var person: Node3D = _people.get(who) if who is int else _staff.get(who)
+	if person == null or camera == null or not person.visible:
+		return []
+	var top: Vector3 = person.doll.head_top()
+	var head: Vector2 = camera.project(top)
+	var mouth: Vector2 = camera.project(top - Vector3(0, 0.55, 0))
+	return [] if head.x < -1000.0 or mouth.x < -1000.0 else [head, mouth]
+
 # ---------------- the counter ----------------
 
 func put_stone(stone: Dictionary, at := "inspect") -> void:

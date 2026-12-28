@@ -51,7 +51,9 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 	_t += delta
-	var w := minf(430.0, _area.size.x - 20.0)
+	# No wider than its words.
+	var need: float = _label.get_theme_font("font").get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	var w := minf(clampf(ceilf(need) + 34.0, 200.0, 430.0), _area.size.x - 20.0)
 	var h := banner.size.y
 	var x := _area.position.x + (_area.size.x - w) * 0.5
 	# Under the top bar, unless that is where the thing to press is.

@@ -23,7 +23,7 @@ signal walked(reason: String, stars: int)
 signal answered(outcome: String, price: int)    # after every offer, for the customer's 3D reaction
 
 const TOP_BAND := 68.0      # the game's top bar stays clear
-const WIDTH := 472.0
+const WIDTH := 444.0
 
 var haggle: RefCounted      # rules.gd, null while closed
 var panel: PanelContainer
@@ -42,7 +42,7 @@ var _foot: VBoxContainer
 var _who: Label
 var _patience: Label
 var _pips: Control
-var _line: Label
+var said := ""               # what the customer is saying now: the flow puts it in their speech bubble
 var _stone: Label
 var _resale: Label
 var _resale_note: Label
@@ -57,7 +57,6 @@ var _lab_fee := 0
 var _lab := false          # the call is the laboratory's answer, not the player's
 var _rep := 0              # the shop's rating in points (20 = one star), for what can still change
 var _till := 0
-var _new_line := true
 
 func _init() -> void:
 	name = "Barter"
@@ -105,9 +104,6 @@ func _build_body(body: VBoxContainer) -> void:
 	_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pips.draw.connect(_draw_pips)
 	row.add_child(_pips)
-	_line = Ui.text("", 18)
-	_line.custom_minimum_size.y = 50
-	talk.add_child(_line)
 	_stone = Ui.text("", 16, Style.INK, true)
 	body.add_child(_stone)
 	var sums := Ui.hbox(8)
@@ -200,7 +196,7 @@ func open(terms: Dictionary) -> void:
 		"gentle": terms.get("gentle", false)})
 	face.skin = terms.get("skin", Color("#f2c9a5"))
 	_who.text = "%s  -  %s" % [who, Barter.TEMPERS[haggle.temper].name]
-	_line.text = "\"%s\"" % haggle.opening_line()
+	said = haggle.opening_line()
 	_stone.text = terms.get("stone", "")
 	_stone.visible = _stone.text != ""
 	slider.top = haggle.resale
@@ -281,8 +277,7 @@ func auto_step() -> void:
 # ---------------------------------------------------------------- inside
 
 func _heard(got: Dictionary) -> void:
-	_line.text = "\"%s\"" % got.line
-	_new_line = true
+	said = got.line
 	slider.asking = haggle.asking
 	slider.last = haggle.last_offer
 	slider.queue_redraw()
@@ -382,9 +377,3 @@ func _layout() -> void:
 	_frame.position = Vector2((size.x - wide) * 0.5 if tall else size.x - wide - 16.0, TOP_BAND)
 	_frame.size = Vector2(wide, size.y - TOP_BAND - 10.0)
 	_scroll.set_max_height(_frame.size.y - _foot.get_combined_minimum_size().y - 44.0)
-
-func _process(_delta: float) -> void:
-	# A wrapped line of speech can change height after the first pass.
-	if _new_line and is_visible_in_tree():
-		_new_line = false
-		_layout.call_deferred()

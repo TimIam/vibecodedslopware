@@ -63,7 +63,9 @@ func _process(_delta: float) -> void:
 		b.add_theme_stylebox_override("normal", Style.box(fill, 16, 5 if here else 3, Style.INK, 10))
 		b.add_theme_stylebox_override("hover", Style.box(fill.lightened(0.18), 16, 5 if here else 3, Style.INK, 10))
 	_row.reset_size()
-	_row.position = Vector2((size.x - _row.size.x) * 0.5, TOP)
+	# Ringing up on a wide screen, the register's own screen is in the middle: stand aside for it.
+	var aside: bool = size.x > size.y and flow.stage == "register" and queue.station == "register"
+	_row.position = Vector2(size.x - _row.size.x - 8.0 if aside else (size.x - _row.size.x) * 0.5, TOP)
 	queue_redraw()
 
 func _draw() -> void:

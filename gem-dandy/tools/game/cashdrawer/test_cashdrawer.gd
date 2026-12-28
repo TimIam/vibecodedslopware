@@ -172,7 +172,11 @@ func _basics() -> void:
 	# Whatever the customer pays with flies into the drawer, a hundred among it.
 	cash.open(130, 156)
 	var flying: Array = cash._pieces.map(func(p): return p.value)
-	_ok(flying == [100, 50, 5, 1], "the customer's own bills go into the drawer", str(flying))
+	_ok(flying == [100, 50, 5, 1] and cash.offering(), "the customer holds out their own bills", str(flying))
+	cash.press(cash._customer_spot() + Vector2(0, 220))
+	_ok(cash.offering(), "nothing comes out of the drawer before their money goes in")
+	cash.press(cash._offer_area().get_center())
+	_ok(not cash.offering(), "and a tap takes it")
 	await _settle()
 	_ok(cash._pieces.is_empty() and not cash.is_moving(), "and are put away", str(cash._pieces.size()))
 	await _sale(2)
@@ -189,8 +193,9 @@ func _basics() -> void:
 	await _put(till.change_due() - 5)
 	var customer: int = game.money
 	cash.hand_button.pressed.emit()
-	_ok(till.step == "change" and till.note.contains("short") and cash.message.text == till.note and game.money == customer,
-		"too little gets a nudge", till.note)
+	_ok(till.step == "change" and till.note.contains("short") and cash.bubble.visible
+		and cash.bubble.line_label.text.contains("short") and till.note.ends_with(cash.message.text)
+		and game.money == customer, "too little gets a nudge, said aloud", till.note)
 	till.add_change(5)
 	_ok(till.note == "" and cash.message.text.contains("Hand it over"), "which goes once it is put right",
 		cash.message.text)

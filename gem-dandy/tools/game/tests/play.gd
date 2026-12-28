@@ -65,6 +65,7 @@ func _run() -> void:
 	await _layouts()
 	await _stage_two_layouts()
 	await _playtest_findings()
+	await _bubbles()
 	await _bartering()
 	await _two_counters()
 	await _switching()
@@ -91,6 +92,21 @@ func _check(what: String, ok: bool, detail := "") -> void:
 func _frames(n: int) -> void:
 	for i in n:
 		await process_frame
+
+func _any_button(under: Node) -> bool:
+	return under.find_children("*", "Button", true, false).any(func(b): return b.is_visible_in_tree())
+
+## Waits, in real time, for up to eight seconds.
+func _until(done: Callable) -> void:
+	var stop := Time.get_ticks_msec() + 8000
+	while not done.call() and Time.get_ticks_msec() < stop:
+		await process_frame
+
+func _key(code: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	root.push_input(key, true)
 
 ## Presses the visible button whose words start like this.
 func _press(under: Node, words: String) -> bool:
@@ -203,14 +219,20 @@ func _day_one() -> void:
 	await _frames(20)
 	var box: Vector2 = checkout.box_screen_position(0)
 	_check("the first lesson shows the slide", flow.pointer.text.contains("scanner") and flow.pointer._target != null
-		and (flow.pointer._to != null if box.x > -1000.0 else _has_button(till, "Scan next")), flow.pointer.text)
-	_check("no Ring up buttons, one Scan next", _has_button(till, "Scan next")
-		and not till.panel.find_children("*", "Button", true, false).any(func(b): return b.text.begins_with("Ring up")))
+		and (flow.pointer._to != null or box.x <= -1000.0), flow.pointer.text)
+	_check("no button rings anything up", not _any_button(till.panel) and not _any_button(flow.dialog),
+		flow.dialog.words())
 	checkout.scan_next(true)
 	_check("a box across the scanner rings it up", till.rung[0])
 	_check("one piece goes straight to payment", till.step == "pay" and till.total == flow.job.items[0].price)
-	till.take_payment()
-	_check("cash leads to change", till.step == "change" and till.change_due() > 0)
+	await _until(func(): return till.step == "take")
+	_check("the drawer opens by itself, their money in their hand", till.cash.is_open() and till.cash.offering()
+		and till.cash.hand_button.disabled and not _any_button(till.panel), till.step)
+	await _frames(20)
+	_check("and the lesson says to take it", flow.pointer.text.contains("Take their money")
+		and flow.pointer._target != null, flow.pointer.text)
+	await _tap(till.cash.offered_rect().get_center())
+	_check("cash leads to change", till.step == "change" and till.change_due() > 0, till.step)
 	_check("the drawer opens and the till says what change is due", till.cash.is_open() and not till.panel.visible
 		and till.cash.due_label.text == Ui.money(till.change_due()) and till.cash.counter_label.text == "$0",
 		till.cash.due_label.text)
@@ -235,9 +257,10 @@ func _day_one() -> void:
 	# Second buyer: two pieces and a card.
 	before = game.money
 	_press(flow.dialog, "Fetch")
-	_press(flow.dialog, "Ring it up")
+	flow.open_register()
+	await _frames(20)
 	for i in 2:
-		_press(till, "Scan next")
+		_key(KEY_SPACE)
 		for frame in 600:
 			if till.rung[i]:
 				break
@@ -1451,15 +1474,30 @@ func _walk(where: String) -> void:
 		var bar: float = flow.hud.panel.get_global_rect().end.y
 		if bar > 70.0:
 			_check("top bar within 70 px: " + where, false, str(bar))
-	if flow.dialog.is_visible_in_tree():
+	var screen := Rect2(Vector2.ZERO, main.screen_size())
+	if flow.dialog.panel.is_visible_in_tree():
 		var box: Rect2 = flow.dialog.panel.get_global_rect()
 		var area: float = main.under.size.y
 		var share: float = 0.36 if main.portrait() else 0.30
-		_check("speech box keeps to the bottom: " + where, area - box.position.y <= area * share + 1.0,
+		_check("the choice box keeps to the bottom: " + where, area - box.position.y <= area * share + 1.0,
 			"%.0f of %.0f" % [area - box.position.y, area])
-		var words: ScrollContainer = flow.dialog._text_scroll
-		var need: float = words.get_child(0).get_combined_minimum_size().y
-		_check("all the words show: " + where, words.size.y >= need - 1.0, "%.0f of %.0f" % [words.size.y, need])
+		_check("and is no wider than it need be: " + where, box.size.x <= minf(480.0, screen.size.x - 8.0),
+			str(box.size.x))
+	for said in [flow.dialog.bubble, flow.aside]:
+		if not said.is_visible_in_tree():
+			continue
+		var bubble: Rect2 = said.rect()
+		_check("the speech bubble is on screen: " + where, screen.grow(0.5).encloses(bubble) and bubble.position.y >= 70.0
+			and bubble.size.x <= 345.0, "%s in %s" % [bubble, screen.size])
+		if flow.bar.is_visible_in_tree():
+			_check("and off the counter buttons: " + where, not flow.bar.buttons.values().any(func(b):
+				return bubble.intersects(b.get_global_rect())), str(bubble))
+		if flow.dialog.panel.is_visible_in_tree():
+			_check("and off the choices: " + where, not bubble.intersects(flow.dialog.panel.get_global_rect()), str(bubble))
+	if flow.stage == "register" and flow.register.panel.is_visible_in_tree() and flow.bar.is_visible_in_tree():
+		var till = flow._keep_clear()
+		_check("the counter buttons leave the register's screen clear: " + where, till == null
+			or not flow.bar.buttons.values().any(func(b): return (till as Rect2).intersects(b.get_global_rect())), str(till))
 
 func _layouts() -> void:
 	for size in [Vector2i(430, 850), Vector2i(1280, 720)]:
@@ -1603,7 +1641,6 @@ func _playtest_findings() -> void:
 	await _tap(flow.dialog.buttons[0].get_global_rect().get_center())
 	_check("a tap on a bottom button works", flow.stage == "checkout", flow.stage)
 	await _frames(4)
-	await _tap(flow.dialog.buttons[0].get_global_rect().get_center())
 	OS.remove_logger(grumbles)
 	_check("and the engine has nothing to say about either tap", grumbles.lines.is_empty(), str(grumbles.lines))
 
@@ -1757,3 +1794,107 @@ func _real_walk_in() -> void:
 	_check("leaves, and the next one comes", flow.job_index >= 1 and flow.stage == "greet", str(flow.state()))
 	flow.show_title()
 	await _frames(3)
+
+## Talk is in speech bubbles, the box holds only choices, and nothing sells by the press of a button.
+func _bubbles() -> void:
+	print("speech bubbles")
+	for size in [Vector2i(1280, 720), Vector2i(390, 844)]:
+		root.size = size
+		await _frames(5)
+		await _fresh_day(9)
+		flow._force_job({"type": "buy", "count": 3, "method": "cash"})
+		flow.skip()
+		flow.fast = false
+		await _frames(30)
+		var where := "%dx%d" % [size.x, size.y]
+		var screen := Rect2(Vector2.ZERO, main.screen_size())
+		var bubble: Control = flow.dialog.bubble
+		var said: Rect2 = bubble.rect()
+		_check("the buyer's words are in a bubble: " + where, bubble.visible and screen.encloses(said)
+			and bubble.line_label.text == flow.dialog.words() and bubble.name_label.text == flow.job.person.name,
+			"%s %s" % [said, flow.stage])
+		var points: Array = flow.main.shop.speaker_points(flow.customer_id)
+		_check("its tail points at them: " + where, bubble._tail.visible and not points.is_empty()
+			and bubble.tail_tip().distance_to(points[1]) < said.get_center().distance_to(points[1]), str(points))
+		var box: Rect2 = flow.dialog.panel.get_global_rect()
+		_check("the box is only as wide as its button: " + where, box.size.x < 240.0, str(box.size.x))
+		await _walk("speech, three pieces asked for: " + where)
+		_press(flow.dialog, "Fetch")
+		await _until(func(): return flow.stage == "register")
+		_check("the fetched pieces become boxes with no button pressed: " + where, flow.stage == "register"
+			and main.checkout.is_active() and not flow.dialog.panel.is_visible_in_tree(), flow.stage)
+		await _walk("boxes waiting: " + where)
+		for i in 3:
+			_key(KEY_SPACE)
+		await _until(func(): return flow.register.step == "take")
+		await _frames(30)
+		var till: Control = flow.register
+		var drawer: Control = till.cash.bubble
+		_check("the drawer's words are in a bubble by their hand: " + where, drawer.visible
+			and screen.encloses(drawer.rect()) and drawer.line_label.text.contains("Here you go")
+			and not drawer.rect().intersects(till.cash.offered_rect()), str(drawer.rect()))
+		_check("and close by it: " + where, drawer.rect().grow(80.0).intersects(till.cash.offered_rect()),
+			"%s, money at %s" % [drawer.rect(), till.cash.offered_rect()])
+		var money: int = game.money
+		await _tap(till.cash.offered_rect().get_center())
+		_check("their money is taken by hand: " + where, not till.cash.offering() and till.step != "take", till.step)
+		if till.step == "change":
+			var left: int = till.change_due()
+			till.cash.hand_button.pressed.emit()
+			_check("a short count is said aloud: " + where, drawer.visible and drawer.line_label.text.contains("short")
+				and not till.cash.message.text.contains("short"), drawer.line_label.text)
+			for value in till.COINS:
+				while left >= value:
+					till.add_change(value)
+					left -= value
+			till.cash.hand_button.pressed.emit()
+		await _until(func(): return flow.stage == "done")
+		_check("and the sale is done: " + where, flow.stage == "done" and game.money > money
+			and flow.dialog.bubble.visible and _has_button(flow.dialog, "Bye"), flow.stage)
+
+		# Haggling and the result: the customer talks in a bubble, not on the card.
+		flow.fast = true
+		flow._force_job({"type": "sell", "case": "s_golden", "carats": 0.3})
+		flow.skip()
+		flow.accept_look()
+		flow.open_loupe()
+		flow.open_verdict()
+		flow.give_verdict(flow.right_answer())
+		await _frames(10)
+		var aside: Control = flow.aside
+		_check("haggling is said in a bubble: " + where, flow.stage == "haggle" and aside.visible
+			and aside.line_label.text == flow.barter.said and screen.encloses(aside.rect()), flow.stage)
+		await _walk("haggling: " + where)
+		flow.barter.set_offer(flow.barter.haggle.low)
+		flow.barter.send()
+		await _frames(4)
+		_check("and so is what they say to a cheeky offer: " + where, aside.visible
+			and aside.line_label.text == flow.barter.said, aside.line_label.text)
+		for i in 8:
+			if flow.stage != "haggle":
+				break
+			flow.barter.auto_step()
+		await _frames(10)
+		_check("their parting words too: " + where, flow.stage == "result" and aside.visible
+			and aside.line_label.text == flow.result.say and screen.encloses(aside.rect()), flow.stage)
+		await _walk("result: " + where)
+		flow.carry_on()
+		await _frames(3)
+		_check("and the bubble goes with them: " + where, not aside.visible, aside.line_label.text)
+
+		# Someone who gives up says so on the way out.
+		flow._force_job({"type": "buy", "count": 1, "method": "cash"})
+		flow.skip()
+		await create_timer(1.5).timeout    # the camera comes back to the counter
+		flow.give_up(flow.cur)
+		await _frames(3)
+		var shouts: Array = main.over.get_children().filter(func(c): return c.is_in_group("shouts") and c.visible)
+		_check("and over nobody else's words: " + where, shouts.is_empty() or not flow.dialog.bubble.visible
+			or not shouts[0].rect().intersects(flow.dialog.bubble.rect()), str(shouts.map(func(c): return c.rect())))
+		_check("a walkout is said aloud: " + where, shouts.size() == 1
+			and load("res://flow/people.gd").GAVE_UP.has(shouts[0].line_label.text), str(shouts.size()))
+		await _until(func(): return not main.over.get_children().any(func(c): return c.is_in_group("shouts")))
+		_check("and then it goes: " + where,
+			not main.over.get_children().any(func(c): return c.is_in_group("shouts")))
+	root.size = Vector2i(1280, 720)
+	await _frames(5)

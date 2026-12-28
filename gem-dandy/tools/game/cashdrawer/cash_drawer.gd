@@ -1,7 +1,9 @@
 extends Control
 ## The open cash drawer, seen from above, for giving change by hand. Bills are dragged (or tapped) out of
 ## the drawer onto the mat in front of the customer, and back again. The till's screen says what change
-## they should get and how much is on the counter, so there is no sum to do.
+## they should get and how much is on the counter, so there is no sum to do. It opens with the customer's
+## money still in their hand: tap it to take it (took_payment), and only then can change be counted out.
+## What the customer says is in a speech bubble by that hand.
 ##   var cash = preload("res://cashdrawer/cash_drawer.gd").new()
 ##   parent.add_child(cash)               # fills its parent; hidden until open()
 ##   cash.open(total, paid)
@@ -13,11 +15,13 @@ extends Control
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 const Money = preload("res://cashdrawer/money.gd")
+const Bubble = preload("res://flow/bubble.gd")
 
 signal put(value: int)          # one more on the counter
 signal took(value: int)         # one back in the drawer
 signal hand_over
 signal put_all_back
+signal took_payment             # their money has gone into the drawer
 
 const VALUES := [50, 20, 10, 5, 1]     # one compartment each, left to right
 
@@ -56,6 +60,7 @@ var back_button: Button
 var due_label: Label
 var counter_label: Label
 var message: Label
+var bubble: Control
 var roomy_top := false          # leave a band for the tutorial's words
 var total := 0
 var paid := 0
@@ -81,6 +86,7 @@ var _tray: Control
 var _money: Control             # everything that is loose, above the counter and the drawer
 var _hand: Control              # the one under the finger, above the tutorial's arrow too
 var _screen: Control
+var _spoke := ""
 var _head_due: Label
 var _head_counter: Label
 var _detail: Label
@@ -121,6 +127,8 @@ func _init() -> void:
 	# The tutorial's pointer is drawn after the whole drawer, so this one is raised over it.
 	_hand = _part(_rig, _draw_held)
 	RenderingServer.canvas_item_set_z_index(_hand.get_canvas_item(), 10)
+	bubble = Bubble.new()
+	add_child(bubble)
 	resized.connect(_layout)
 
 func _ready() -> void:
@@ -128,7 +136,7 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- what the till calls
 
-## The customer's money goes in the drawer and the drawer comes out.
+## The drawer comes out and the customer holds out their money.
 func open(sale_total: int, money_paid: int) -> void:
 	total = sale_total
 	paid = money_paid
@@ -141,16 +149,71 @@ func open(sale_total: int, money_paid: int) -> void:
 	var bills := Money.bills_for(paid)
 	for i in mini(bills.size(), MOST_PAID):
 		var value: int = bills[i]
-		var piece := _new_piece(value, _customer_spot() + Vector2(i * 14.0 - 14.0, i * 4.0), 0.1 - i * 0.07)
-		_fly(piece, _slot_centre(value), PI * 0.5, "paid", 0.45)
+		var piece := _new_piece(value, _offer_spot(i), 0.14 - i * 0.07)
+		piece.state = "offer"
+		_pieces.append(piece)
+	_spoke = ""
+	show_state([], "")
+	_speak("Here you go: %s." % Ui.money(paid))
+	Sfx.play("lock")
+
+## Their money is still in their hand.
+func offering() -> bool:
+	return _pieces.any(func(p): return p.state == "offer")
+
+## Their money, out of their hand and into the drawer.
+func take_offered() -> void:
+	if not offering():
+		return
+	var i := 0
+	for piece in _pieces:
+		if piece.state != "offer":
+			continue
+		_fly(piece, _slot_centre(piece.value), PI * 0.5, "paid", 0.45)
 		piece.delay = i * 0.09
 		piece.to_size = _slot_scale
-		_pieces.append(piece)
+		i += 1
+	bubble.hush()
+	_rustle()
 	show_state([], "")
-	Sfx.play("lock")
+	took_payment.emit()
+
+## Where their money is on screen, for the tutorial's ring. null once it is taken.
+func offered_rect():
+	var bills: Array = _pieces.filter(func(p): return p.state == "offer")
+	if bills.is_empty():
+		return null
+	var around := Rect2(bills[0].pos - Money.BILL * 0.5, Money.BILL)
+	for piece in bills:
+		around = around.merge(Rect2(piece.pos - Money.BILL * 0.5, Money.BILL))
+	return _rig.get_global_transform() * around
+
+func _offer_area() -> Rect2:
+	return Rect2(_customer_spot() + Vector2(-100.0, -22.0), Vector2(200.0, 122.0))
+
+func _offer_spot(i: int) -> Vector2:
+	return _customer_spot() + Vector2(i * 16.0 - 24.0, 38.0 + i * 5.0)
+
+func _speak(words: String) -> void:
+	# While they hold the money out, the bubble keeps under it as much as beside it.
+	var low := 70.0 if offering() else 18.0
+	var hand := func() -> Array:
+		var at: Vector2 = _rig.get_global_transform() * _customer_spot()
+		var under: Vector2 = _rig.get_global_transform() * (_customer_spot() + Vector2(0, low))
+		return [at + Vector2(0, -16.0), under]
+	var keep := func() -> Array:
+		var out := []
+		for c in [_screen, _tray, hand_button, back_button]:
+			out.append((c as Control).get_global_rect())
+		var money = offered_rect()
+		if money != null:
+			out.append(money)
+		return out
+	bubble.say("", words, hand, keep, 3.0)
 
 func close() -> void:
 	visible = false
+	bubble.hush()
 	_pieces.clear()
 	_held = {}
 	_hand.queue_redraw()
@@ -178,8 +241,20 @@ func show_state(on_counter: Array, said: String) -> void:
 	counter_label.add_theme_color_override("font_color",
 		Color("#1f8a3f") if sum == due else (Style.RED if sum > due else Style.INK))
 	_detail.text = "They paid %s for %s" % [Ui.money(paid), Ui.money(total)]
+	var spoken := ""
+	if said.begins_with("\""):    # what the customer says goes in their bubble, the rest stays on the screen
+		spoken = said.get_slice("\"", 1)
+		message.text = said.get_slice("\"", 2).strip_edges()
+	if spoken != "" and said != _spoke:
+		_speak(spoken)
+	_spoke = said
 	if said != "":
-		message.text = said
+		if spoken == "":
+			message.text = said
+	elif offering():
+		message.text = "Take their money: tap the bills."
+	elif due == 0:
+		message.text = "Paid exactly. Nothing to hand back."
 	elif sum == due:
 		message.text = "Just right. Hand it over!"
 	elif sum > due:
@@ -188,7 +263,8 @@ func show_state(on_counter: Array, said: String) -> void:
 		message.text = "Drag or tap money onto the counter."
 	message.add_theme_color_override("font_color", Style.RED if said != "" or sum > due else Style.INK)
 	back_button.disabled = on_counter.is_empty()
-	_light(sum == due)
+	hand_button.disabled = offering() or due == 0
+	_light(sum == due and due > 0 and not offering())
 	mat.queue_redraw()
 
 ## The money on the counter goes across to the customer, over the top of whatever comes next.
@@ -356,7 +432,7 @@ func _on_input(event: InputEvent) -> void:
 		if not _held.is_empty():
 			drag(at)
 		else:
-			var over := _piece_at(at) >= 0 or _slot_at(at) != 0
+			var over := _offer_area().has_point(at) if offering() else _piece_at(at) >= 0 or _slot_at(at) != 0
 			_back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if over else Control.CURSOR_ARROW
 
 func _rig_point(local: Vector2) -> Vector2:
@@ -381,6 +457,10 @@ func _slot_at(at: Vector2) -> int:
 ## A press at `at` (drawer units): picks up what is there.
 func press(at: Vector2) -> void:
 	if not _held.is_empty():
+		return
+	if offering():    # their money first
+		if _offer_area().has_point(at):
+			take_offered()
 		return
 	var i := _piece_at(at)
 	if i >= 0:
@@ -630,6 +710,11 @@ func _layout() -> void:
 		message.add_theme_font_size_override("font_size", 19)
 	_tray.position = _tray_home + Vector2(0, (1.0 - ease(_open, 0.4)) * 70.0)
 	# Turned the other way up, the piles move with the counter.
+	var held_out := 0
+	for p in _pieces:
+		if p.state == "offer":
+			p.pos = _offer_spot(held_out)
+			held_out += 1
 	if was_tall != _tall:
 		var seen := {}
 		for p in _pieces:
@@ -640,7 +725,7 @@ func _layout() -> void:
 				p.pos = _home_spot(p.value) + Vector2([0.0, 4.0, -4.0, 2.0, -2.0][n % 5], 0.0)
 				p.vel = Vector2.ZERO
 				p.lift = 0.0
-			elif p.state != "held":
+			elif p.state != "held" and p.state != "offer":
 				p.to = _slot_centre(p.value)
 				p.to_size = _slot_scale
 	for c in [_back, _counter, mat, _arm, _tray, _screen, _money]:

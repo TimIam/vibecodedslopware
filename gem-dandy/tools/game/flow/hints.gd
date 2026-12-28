@@ -33,8 +33,6 @@ static func current(flow: Node) -> Array:
 					words = "Press Fetch them, or tap each piece in the counter."
 				return [words if day == 1 else "", _first(flow) if day == 1 else null]
 			return ["Press Let me look.", _first(flow)]
-		"checkout":
-			return ["Now press Ring it up (or tap the register).", _first(flow)] if day == 1 else ["", null]
 		"register":
 			return _register(flow) if day == 1 else ["", null]
 		"done":
@@ -102,7 +100,7 @@ static func _register(flow: Node) -> Array:
 			var box = _spot(checkout.box_screen_position(till.rung.find(false)), 84.0)
 			var scanner = _spot(checkout.scanner_screen_position(), 96.0)
 			if box == null or scanner == null:
-				return ["Slide each box to the scanner, or press Scan next.", rect]
+				return ["Slide each box across the scanner, or just tap it.", null]
 			return ["Slide the box across the scanner, or just tap it.", box, scanner]
 		"pay":
 			if till.method == "card":
@@ -110,7 +108,9 @@ static func _register(flow: Node) -> Array:
 				if key == null:
 					return ["", null]
 				return ["Card sale: type %s, then press ENTER." % Ui.money(till.total), _rect(key)]
-			return ["Take the money.", rect]
+			return ["", null]
+		"take":
+			return ["Take their money: tap the bills in their hand.", till.cash.offered_rect()]
 		"change":
 			var due: int = till.change_due()
 			var cash: Control = till.cash

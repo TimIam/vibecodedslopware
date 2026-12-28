@@ -104,7 +104,6 @@ static func result(card: Control, flow: Node) -> void:
 	card.clear()
 	var r: Dictionary = flow.result
 	card.body.add_child(Ui.text(r.head, 32, r.color, true))
-	card.body.add_child(Ui.text("%s: \"%s\"" % [r.who, r.say], 17, Style.SOFT, true))
 	for line in r.lines:
 		card.body.add_child(Ui.text(line.text, 18, line.color))
 	if r.stars != 0:

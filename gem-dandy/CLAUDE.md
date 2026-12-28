@@ -16,6 +16,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Tutorial days, sale prices, upgrades, arrival pace, patience, word of mouth | `flow/days.gd` |
 | Who is in the shop: the line at the register, the inspection counter, waiting | `flow/queue.gd` |
 | The two counter buttons and the patience bars | `flow/stations.gd` |
+| Speech bubbles (who talks, where the bubble sits); the box of choices under them | `flow/bubble.gd`; `flow/dialog.gd` |
 | Customers and what they wear | `flow/people.gd` |
 | Game rules, money, stars, developer commands | `flow/flow.gd` |
 | Levels, prices, cuts, staff, wages (all stage-two numbers) | `data/business.gd` |
@@ -60,6 +61,7 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 
 ## Traps
 
+- Tim: what people say is in a speech bubble, and no button in a box rings up a sale. Boxes are slid (or tapped; Space or Enter) across the scanner, then the card is keyed in, or the customer's bills are tapped out of their hand and the change counted out. `take_payment` and `scan_next` are for tests and skipping.
 - `flow.job`, `stage`, `customer_id` and the rest are the ticket in `flow.cur`, the customer being served. To act on anyone else use `flow.with_ticket`. Switching counters must never lose a half-done sale or haggle: `tests/play.gd` `_switching`.
 - Tim wants a low offer to earn more but cost the rating (`barter/rules.gd`: the penalty, and days of talk in `Game.sour` that halve gains and keep customers away). Keep `balance.gd`'s lowball player behind the careful one. A hired appraiser does the haggling, so the player's habits stop mattering then.
 - `shot` draws on the graphics card and refuses to run while a game is open: this is the PC Tim plays on. Only if Tim says to carry on anyway, set `SHOT_WHILE_PLAYING=1` (it still wants 3 GB free).

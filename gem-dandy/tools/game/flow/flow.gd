@@ -19,6 +19,7 @@ const People = preload("res://flow/people.gd")
 const Ui = preload("res://flow/ui.gd")
 const Card = preload("res://flow/card.gd")
 const Dialog = preload("res://flow/dialog.gd")
+const Bubble = preload("res://flow/bubble.gd")
 const Hud = preload("res://flow/hud.gd")
 const Register = preload("res://flow/register.gd")
 ## What a day changes: none of it is saved until the day is over.
@@ -36,6 +37,8 @@ const BarterCard = preload("res://barter/card.gd")
 const Queue = preload("res://flow/queue.gd")
 const Stations = preload("res://flow/stations.gd")
 
+const RING_BEAT := 0.9         # the pieces land on the counter, then they are boxes to scan
+const SHOUT := 2.6             # how long the parting words of someone walking out stay up
 const TRAVEL_MOST := 3.0       # seconds before the counter opens up even if the shop never says you are there
 
 var main: Node
@@ -121,6 +124,7 @@ var result_card: Control
 var summary_card: Control
 var desk_card: Control         # which cut, and how a lesson went
 var barter: Control            # haggling over a stone (barter/card.gd)
+var aside: Control             # what a customer says while the haggling or the result card is up
 var news: Control
 var pointer: Control
 var _toast: PanelContainer
@@ -139,6 +143,7 @@ func setup(owner_main: Node) -> void:
 	main.under.add_child(bar)
 	bar.picked.connect(go)
 	dialog = Dialog.new()
+	dialog.avoid = _bubble_avoid
 	main.under.add_child(dialog)
 	register = Register.new()
 	main.over.add_child(register)
@@ -151,14 +156,18 @@ func setup(owner_main: Node) -> void:
 	main.over.add_child(barter)
 	title_card = Card.new(400.0, 0.0)
 	title_card.name = "Title"
-	title_card.low = true
+	title_card.drop = 0.3
 	intro_card = Card.new(430.0, 0.25)
 	intro_card.name = "Intro"
 	result_card = Card.new(440.0, 0.35)
 	result_card.name = "Result"
 	summary_card = Card.new(480.0, 0.45)
 	summary_card.name = "Summary"
+	result_card.side = true
+	result_card.drop = 0.2
 	main.over.add_child(result_card)    # beside an open handbook, like the verdict form
+	aside = Bubble.new()
+	main.over.add_child(aside)
 	desk_card = Card.new(440.0, 0.45)
 	desk_card.name = "DeskCard"
 	for c in [title_card, intro_card, summary_card, desk_card]:
@@ -222,6 +231,12 @@ func _process(delta: float) -> void:
 			if _travel_left <= 0.0:
 				_on_player_arrived(queue.station)
 		queue.process(step)
+		# The pieces are fetched: after a moment they are boxes on the counter, ready to scan.
+		if stage == "checkout" and here():
+			cur["ring_in"] = float(cur.get("ring_in", RING_BEAT)) - step
+			if cur.ring_in <= 0.0:
+				open_register()
+	_asides()
 	hud.visible = mode == "job" and not main.inspect.is_open() and stage != "verdict" and stage != "cutting"
 	if job.has("stone") and main.handbook.is_open() and Game.handbook_tab == job.stone.species:
 		looked_up = true
@@ -252,6 +267,70 @@ func _keep_clear():
 	var till := Rect2(camera.project(at), Vector2.ZERO).expand(camera.project(room.display_label.global_position))
 	return till.grow(camera.pixels(at, 0.14))
 
+# ---------------------------------------------------------------- speech bubbles
+
+## Where a customer (by id) or one of the staff (by role) is, for the bubble that speaks for them.
+func _speaker(who) -> Callable:
+	if who == null:
+		return Callable()
+	return func() -> Array: return main.shop.speaker_points(who)
+
+## What a bubble should not cover.
+func _bubble_avoid() -> Array:
+	var out := []
+	if bar.visible:
+		for b in bar.buttons.values():
+			out.append(b.get_global_rect())
+	for c in [dialog.panel, register.panel, barter.panel, result_card.panel, pointer.banner, _toast]:
+		if c.is_visible_in_tree():
+			out.append(c.get_global_rect())
+	if stage == "register" and here():
+		var till = _keep_clear()
+		if till != null:
+			out.append(till)
+		var at: Array = [main.checkout.scanner_screen_position()]
+		for i in register.lines.size():
+			at.append(main.checkout.box_screen_position(i))
+		for point in at:
+			if point.x > -1000.0:
+				out.append(Rect2(point - Vector2(45, 45), Vector2(90, 90)))
+	return out
+
+## Haggling and results have their own cards, so what the customer says there is in a bubble of its own.
+func _asides() -> void:
+	var who := ""
+	var line := ""
+	if mode == "job" and here() and not main.inspect.is_open() and not main.office.is_open() \
+			and not (main.handbook.is_open() and main.portrait()):
+		if stage == "haggle" and barter.is_open():
+			who = job.person.name
+			line = barter.said
+		elif stage == "result" and result_card.visible:
+			who = result.who
+			line = result.say
+	if line == "":
+		aside.hush()
+	else:
+		aside.say(who, line, _speaker(customer_id), _bubble_avoid)
+
+## The parting words of somebody walking out, if they are in view to say them.
+func _shout(who: String, line: String, id: int) -> void:
+	var points: Array = main.shop.speaker_points(id)
+	if points.is_empty() or not main.under.get_global_rect().has_point(points[1]):
+		return
+	var shout: Control = Bubble.new()
+	shout.add_to_group("shouts")
+	main.over.add_child(shout)
+	# Parting words keep off what others are saying, too.
+	var keep := func() -> Array:
+		var out := _bubble_avoid()
+		for other in [dialog.bubble, aside] + get_tree().get_nodes_in_group("shouts"):
+			if other != shout and other.is_visible_in_tree():
+				out.append(other.rect())
+		return out
+	shout.say(who, line, _speaker(id), keep, SHOUT)
+	shout.visibility_changed.connect(shout.queue_free)
+
 # ---------------------------------------------------------------- title and days
 
 func _clear_screens() -> void:
@@ -263,6 +342,10 @@ func _clear_screens() -> void:
 	news.dismiss()
 	register.close()
 	barter.close()
+	aside.hush()
+	for shout in main.over.get_children():
+		if shout.is_in_group("shouts"):
+			shout.queue_free()
 	_put_away_desk()
 	leave_office()
 	if main.inspect.is_open():
@@ -514,7 +597,7 @@ func _present() -> void:
 			if cur.station == "register":
 				main.shop.highlight_items(highlighted)
 			if not cur.said.is_empty():
-				dialog.say(cur.said[0], cur.said[1], cur.said[2])
+				dialog.say(cur.said[0], cur.said[1], cur.said[2], _speaker(cur.said[3]))
 
 ## The camera for the player's counter.
 func _view() -> void:
@@ -551,6 +634,7 @@ func _walk_out() -> void:
 	job.happy = false
 	day_log.append({"text": "%s gave up waiting." % job.person.name, "good": -1})
 	main.shop.customer_emote(customer_id, "angry")
+	_shout(job.person.name, People.pick(People.GAVE_UP, rng), customer_id)
 	toast("%s gave up waiting" % job.person.name, Style.RED, 1.4)
 	Sfx.play("bad")
 	_leave()
@@ -589,13 +673,14 @@ func _on_desk_clicked() -> void:
 # ---------------------------------------------------------------- the speech box
 
 ## Said by or to the customer in hand; kept, so it is there again after a trip to the other counter.
-func _say(who: String, line: String, choices: Array = []) -> void:
-	cur.said = [who, line, choices]
+## speaker: whose bubble it is, a customer's id or a role on the staff; null for nobody.
+func _say(who: String, line: String, choices: Array = [], speaker = null) -> void:
+	cur.said = [who, line, choices, speaker]
 	if here():
-		dialog.say(who, line, choices)
+		dialog.say(who, line, choices, _speaker(speaker))
 
 func _talk(line: String, choices: Array) -> void:
-	_say(job.person.name, line, choices)
+	_say(job.person.name, line, choices, customer_id)
 	main.shop.customer_talk(customer_id, clampf(line.length() * 0.045, 1.0, 3.5))
 
 func _greet() -> void:
@@ -654,7 +739,8 @@ func fetch_item(item_id: String) -> void:
 		_say_greet()
 		return
 	stage = "checkout"
-	_talk("Lovely. Ring me up!", [{"text": "Ring it up", "call": open_register}])
+	cur["ring_in"] = RING_BEAT
+	_talk("Lovely. Ring me up!", [])
 
 ## Two pieces can share a name (two bracelets you cut yourself). Either one will do.
 func _take_twin(item_id: String) -> String:
@@ -701,7 +787,7 @@ func open_register() -> void:
 	if mode != "job" or stage != "checkout":
 		return
 	stage = "register"
-	dialog.visible = false
+	dialog.fade(2.2)
 	_view()
 	register.gentle = Game.day == 1
 	register.open(job.items.map(_sale_line), job.method)
@@ -1565,12 +1651,48 @@ func state() -> Dictionary:
 ##   customer:<who> (sends the others home), join:<who> (adds them to their line), arrive (the next of
 ##   today's), go:register|inspect, wait:<seconds> of the shop's day.
 ##   <who>: buy, sell:<case>, appraise:<case>, cut:<species>:<cut>
+## Where everything that can be clicked is, in window pixels, so a browser test can use a real mouse or finger.
+func _spots() -> Dictionary:
+	var to := get_viewport().get_screen_transform()
+	var at := func(point: Vector2) -> Array:
+		var on := to * point
+		return [roundi(on.x), roundi(on.y)]
+	var out := {"buttons": [], "boxes": [], "stage": stage, "mode": mode, "till": register.step, "money": Game.money,
+		"total": register.total, "paid": register.paid, "method": register.method, "left": 0}
+	for b in main.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text != "":
+			var box: Rect2 = b.get_global_rect()
+			out.buttons.append([b.text, at.call(box.get_center())[0], at.call(box.get_center())[1], b.disabled])
+	for i in register.lines.size():
+		var point: Vector2 = main.checkout.box_screen_position(i)
+		if point.x > -1000.0:
+			out.boxes.append(at.call(point))
+	if register.step == "ring":
+		out["scanner"] = at.call(main.checkout.scanner_screen_position())
+	var cash: Control = register.cash
+	if cash.is_open():
+		var rig: Transform2D = cash._rig.get_global_transform()
+		if cash.offering():
+			out["offered"] = at.call((cash.offered_rect() as Rect2).get_center())
+		out["slots"] = {}
+		for v in register.COINS:
+			out.slots[str(v)] = at.call(rig * cash._slot_centre(v))
+		out["mat"] = at.call(rig * cash._mat_rect().get_center())
+		out.left = register.change_due() - register.in_hand()
+	if register.reader.is_open():
+		out["keys"] = {}
+		for k in register.reader.keys:
+			out.keys[k] = at.call(register.reader.keys[k].get_global_rect().get_center())
+	return out
+
 func dev_command(command: String) -> String:
 	if not Game.is_local():
 		return "{}"
 	var p := command.split(":")
 	var arg := p[1] if p.size() > 1 else ""
 	match p[0]:
+		"spots":
+			return JSON.stringify(_spots())
 		"new":
 			new_game()
 		"title":
