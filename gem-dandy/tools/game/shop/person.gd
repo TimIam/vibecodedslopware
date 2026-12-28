@@ -10,6 +10,7 @@ const Doll = preload("res://shop/doll.gd")
 const Pose = preload("res://shop/pose.gd")
 
 const WALK_SPEED := 0.95
+const RUN_SPEED := 1.7          # the shopkeeper hurrying between the counters
 const TURN_SPEED := 5.0         # rad/s: faster than this and the arms cannot keep up
 const EMOTE_TIME := {"happy": 1.8, "sad": 2.6, "angry": 2.0, "think": 2.6, "wave": 1.6,
 	"nod": 1.1, "reach": 1.5, "cheer": 1.8, "shrug": 1.6,
@@ -89,6 +90,9 @@ func do_emote(what: String) -> void:
 		"nod":
 			doll.nudge(Vector3.ZERO, Basis(Vector3.UP, yaw) * Vector3(2.5, 0, 0))
 
+func running() -> bool:
+	return mode != "leave" and speed > WALK_SPEED + 0.2
+
 func say(seconds: float) -> void:
 	talk = seconds
 
@@ -100,7 +104,7 @@ func tick(h: float) -> void:
 	yaw = _turn(yaw, rest_yaw if face == null else face, h)
 	_walk = move_toward(_walk, 1.0 if moving else 0.0, h * 4.0)
 	if _walk > 0.0:
-		_phase += h * 12.5 * (0.75 if mode == "leave" and not happy else 1.0)
+		_phase += h * 12.5 * (0.75 if mode == "leave" and not happy else (1.3 if running() else 1.0))
 	if emote != "":
 		_emote_t += h
 		if _emote_t >= EMOTE_TIME[emote]:
@@ -162,6 +166,13 @@ func _pose(root: Transform3D) -> Dictionary:
 		w.hands[1] = Vector3(-0.225, 0.37 - cw * 0.012 - slump * 0.1, 0.02 + sw * 0.14)
 		w.feet[0] = Vector3(0.085, rig.ankle + maxf(0.0, cw) * 0.075, sw * 0.1)
 		w.feet[1] = Vector3(-0.085, rig.ankle + maxf(0.0, -cw) * 0.075, -sw * 0.1)
+		if running():
+			# Leaning into it, elbows pumping, knees up.
+			w.torso = Vector3(0.26, sw * 0.2, cw * 0.04)
+			w.hands[0] = Vector3(0.22, 0.47 - sw * 0.06, 0.07 - sw * 0.14)
+			w.hands[1] = Vector3(-0.22, 0.47 + sw * 0.06, 0.07 + sw * 0.14)
+			w.feet[0] = Vector3(0.085, rig.ankle + maxf(0.0, cw) * 0.12, sw * 0.14)
+			w.feet[1] = Vector3(-0.085, rig.ankle + maxf(0.0, -cw) * 0.12, -sw * 0.14)
 		p = Pose.mix(p, w, _walk)
 
 	if table > 0.0 and _walk <= 0.0:

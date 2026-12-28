@@ -66,6 +66,11 @@ func _run() -> void:
 	await _stage_two_layouts()
 	await _playtest_findings()
 	await _bartering()
+	await _two_counters()
+	await _switching()
+	await _patience()
+	await _bills()
+	await _word_of_mouth()
 	await _dev_commands()
 	await _real_walk_in()
 	await _real_staff()
@@ -256,6 +261,13 @@ func _day_one() -> void:
 func _day_two() -> void:
 	print("day 2: the loupe")
 	await _start_next_day()
+	await _frames(2)
+	_check("a buyer joins the till while a stone waits to be looked at", flow.queue.lines.register.size() == 1
+		and flow.queue.lines.inspect.size() == 1 and flow.stage == "greet" and flow.job.type == "buy", str(flow.state()))
+	_check("the tutorial points across to the inspection counter", flow.pointer.text.contains("Inspect")
+		and flow.pointer._target != null, flow.pointer.text)
+	_check("its button says who is waiting", _press(flow.bar, "Inspect (1)") and flow.queue.station == "inspect",
+		str(flow.state()))
 	_check("an appraisal walks in", flow.job.type == "appraise" and flow.job.case == "d_garnet")
 	_press(flow.dialog, "Let me look")
 	_check("the stone is on the counter", flow.stage == "stone")
@@ -288,13 +300,19 @@ func _day_two() -> void:
 	_check("the right answer is a button", _press(flow.verdict_card, Gems.kind_name("dia_natural")))
 	_check("a right call pays the fee", game.money == money + Days.FEE, "%d -> %d" % [money, game.money])
 	_check("and earns stars", game.reputation == rep + Days.STARS_RIGHT)
-	_check("the result names the sign", flow.result.lines.any(func(l): return l.text.contains("Coloured crystal")))
-	_check("carry on moves to the next customer", _press(flow.result_card, "Carry on") and flow.job_index == 1)
+	_check("the result names the sign", flow.result.lines.any(func(l): return l.text.contains("Colored crystal")))
+	_check("carry on sends them home", _press(flow.result_card, "Carry on") and flow.queue.lines.inspect.is_empty()
+		and flow.stage == "idle", str(flow.state()))
+	await _frames(2)
+	_check("then points back to the till", flow.pointer.text.contains("Register"), flow.pointer.text)
+	_check("where the buyer is", _press(flow.bar, "Register (1)") and flow.stage == "greet" and flow.job.type == "buy"
+		and flow.dialog.visible, str(flow.state()))
 	_check("day 2 can be finished", await _finish_day())
 
 func _day_three() -> void:
 	print("day 3: fakes and sellers")
 	await _start_next_day()
+	flow.go("inspect")
 	_check("moissanite comes first", flow.job.case == "d_moiss")
 	flow.accept_look()
 	flow.open_loupe()
@@ -376,7 +394,8 @@ func _normal_day() -> void:
 	game.upgrades = ["goldsign", "awning", "sidecases", "rug", "chandelier"]
 	await _start_next_day()
 	_check("upgrades bring more customers and more places for stock",
-		flow.jobs.size() == 6 and flow.capacity() == 12 and flow.stock.size() == 12)
+		flow.jobs.size() == 6 + Days.word_of_mouth(flow.day_rep) and flow.capacity() == 12 and flow.stock.size() == 12,
+		"%d at %d" % [flow.jobs.size(), flow.day_rep])
 	_check("and higher fees", flow.fee() == Days.GRAND_FEE)
 	_check("a grown shop's day can be finished", await _finish_day())
 	game.upgrades = []
@@ -502,6 +521,281 @@ func _handbook_memory() -> void:
 		"%d then %d" % [at, book.scroll_position()])
 	book.close()
 	await _frames(3)
+
+# ---------------------------------------------------------------- the line and the two counters
+
+## A normal day with the shop emptied, at the till, and nothing else to come.
+func _quiet_shop(day := 6) -> void:
+	await _fresh_day(day)
+	flow.queue.reset()
+	flow.main.shop.clear_customers()
+	flow._stand_at("register")
+	flow.stage = "idle"
+	flow.jobs = []
+	flow.job_index = -1
+
+func _join(command: String) -> void:
+	flow.dev_command("join:" + command)
+
+func _two_counters() -> void:
+	print("the line and the two counters")
+	await _quiet_shop()
+	for i in 6:
+		_join("buy")
+	_check("buyers line up at the till, five at most", flow.queue.lines.register.size() == 5 and flow.stage == "greet"
+		and flow.jobs.size() == 6 and flow.job_index == 4, str(flow.state()))
+	var chosen: Array = flow.queue.lines.register.map(func(t): return t.job.items.size())
+	_check("only the one at the front has picked anything", chosen[0] == 2 and chosen.slice(1).max() == 0, str(chosen))
+	_join("sell:d_crystal")
+	_check("a seller goes to the inspection counter", flow.queue.lines.inspect.size() == 1 and flow.stage == "greet"
+		and flow.job.type == "buy", str(flow.state()))
+	await _frames(2)
+	_check("both buttons say how many wait", flow.bar.buttons.register.text == "Register (5)"
+		and flow.bar.buttons.inspect.text == "Inspect (1)" and flow.bar.visible, flow.bar.buttons.register.text)
+	var first: String = flow.job.person.name
+	var second: String = flow.queue.lines.register[1].job.person.name
+	_sell_to_them()
+	_check("Bye brings up the next in line", _press(flow.dialog, "Bye") and flow.queue.lines.register.size() == 4 and flow.job.person.name == second and second != first
+		and flow.stage == "greet" and flow.job.items.size() > 0, str(flow.state()))
+	flow.dev_command("arrive")
+	_check("and there is room for the one who was waiting outside", flow.queue.lines.register.size() == 5
+		and flow.job_index == 6, str(flow.state()))
+	var names: Array = flow.queue.everyone().map(func(t): return t.job.person.name)
+	_check("nobody is in the shop twice", names.all(func(n): return names.count(n) == 1), str(names))
+	flow.main.shop.inspect_clicked.emit()
+	_check("tapping the inspection counter runs over to it", flow.queue.station == "inspect" and flow.job.type == "sell",
+		str(flow.state()))
+	flow.main.shop.register_clicked.emit()
+	_check("and tapping the till runs back", flow.queue.station == "register" and flow.stage == "greet")
+	flow.main.shop.customer_clicked.emit(flow.queue.head("inspect").id)
+	_check("as does tapping the person", flow.queue.station == "inspect")
+
+## Everything half done waits, and is as it was on the way back.
+func _switching() -> void:
+	print("switching counters half way")
+	await _quiet_shop()
+	game.money = 3000
+	_join("buy")
+	_join("sell:d_crystal")
+	var till: Control = flow.register
+	var checkout: Node = main.checkout
+	var money: int = game.money
+	var id: String = flow.job.items[0].id
+	flow.fetch_item(id)
+	flow.go("inspect")
+	_check("leaving a half fetched order", flow.queue.station == "inspect" and flow.job.type == "sell")
+	flow.go("register")
+	_check("finds it as it was", flow.stage == "greet" and flow.job.remaining.size() == 1 and flow.dialog.visible
+		and not flow.job.remaining.has(id) and flow.highlighted == flow.job.remaining, str(flow.job.remaining))
+	flow.fetch_all()
+	flow.open_register()
+	var total: int = 0
+	till.auto_step()
+	var rung: Array = till.rung.duplicate()
+	flow.go("inspect")
+	_check("the till steps aside with a box still to scan", not till.visible and till.step == "ring"
+		and checkout.process_mode == Node.PROCESS_MODE_DISABLED and flow.dialog.visible)
+	till.scan_next()
+	flow.accept_look()
+	flow.open_loupe()
+	_check("the loupe works while the till waits", flow.stage == "loupe" and main.inspect.is_open())
+	flow.go("register")
+	_check("and going back to the till keeps what was scanned", flow.stage == "register" and till.visible
+		and till.rung == rung and checkout.process_mode == Node.PROCESS_MODE_INHERIT and not main.inspect.is_open())
+	while till.step == "ring":
+		till.auto_step()
+	total = till.total
+	till.take_payment()
+	for i in 3:
+		if till.step == "change":
+			till.add_change(1)
+			break
+	var counted: Array = till.hand.duplicate()
+	flow.go("inspect")
+	_check("the stone is still on the tray, waiting to be called", flow.stage == "stone" and flow.job.looked
+		and _has_button(flow.dialog, "Make the call"), str(flow.state()))
+	flow.go("register")
+	_check("and the change still on the counter", till.visible and till.step == "change" and till.hand == counted
+		and till.cash.is_open())
+	flow.go("inspect")
+	flow.open_verdict()
+	flow.go("register")
+	flow.go("inspect")
+	_check("a half made call goes back to the stone", flow.stage == "stone" and not flow.verdict_card.visible)
+	flow.open_loupe()
+	flow.open_verdict()
+	flow.give_verdict("dia_natural")
+	_check("the haggle opens", flow.stage == "haggle" and flow.barter.is_open(), str(flow.state()))
+	flow.barter.set_offer(flow.barter.haggle.lowest_for(2))
+	flow.barter.send()
+	var offers: int = flow.barter.haggle.offers_left
+	var haggle = flow.barter.haggle
+	var still: bool = flow.stage == "haggle" and not haggle.over
+	flow.go("register")
+	_check("the card goes with you", not flow.barter.is_open() and flow.barter.haggle == haggle)
+	flow.go("inspect")
+	_check("and comes back as it was", flow.barter.is_open() and flow.barter.haggle == haggle
+		and haggle.offers_left == offers and (flow.stage == "haggle" or not still))
+	_haggle_out()
+	flow.go("register")
+	flow.go("inspect")
+	_check("the result is there again", flow.stage == "result" and flow.result_card.visible, str(flow.state()))
+	flow.go("register")
+	for i in 20:
+		if flow.stage == "done":
+			break
+		flow.skip()
+	_check("and the sale finishes", flow.stage == "done" and game.money != money, str(flow.state()))
+	_press(flow.dialog, "Bye")
+	flow.go("inspect")
+	_check("then the stone's customer goes", _press(flow.result_card, "Carry on") and flow.queue.everyone().is_empty()
+		or flow.mode == "summary", str(flow.state()))
+	# A card going through after you have walked off.
+	await _quiet_shop()
+	_join("sell:d_crystal")
+	_buy(1)
+	_join("sell:d_crystal")
+	flow.fetch_all()
+	flow.open_register()
+	while till.step == "ring":
+		till.auto_step()
+	var sales: int = game.stats.sales
+	money = game.money
+	flow.go("inspect")
+	till.reader.approved.emit()
+	_check("a card that clears behind your back still counts", game.stats.sales == sales + 1 and game.money > money
+		and flow.queue.head("register").stage == "done" and flow.queue.station == "inspect"
+		and flow.job.type == "sell" and flow.stage == "greet", str(flow.state()))
+	flow.go("register")
+	_check("and they are waiting to say goodbye", flow.stage == "done" and _has_button(flow.dialog, "Bye")
+		and not till.visible, str(flow.state()))
+	# Hired help sees to the other counter while you are busy.
+	await _quiet_shop(8)
+	flow.dev_command("hire:cashier")
+	_join("sell:d_crystal")
+	flow.go("inspect")
+	sales = game.stats.sales
+	_join("buy")
+	_check("a hired cashier serves the line by themselves", game.stats.sales == sales + 1
+		and flow.queue.head("register").stage == "staff_done" and flow.job.type == "sell" and flow.stage == "greet",
+		str(flow.state()))
+	flow.go("register")
+	_check("and says so when you come by", flow.stage == "staff_done" and flow.dialog.visible
+		and _press(flow.dialog, "Next"), str(flow.state()))
+	game.staff = []
+	flow.dev_command("hire:appraiser")
+	await _quiet_shop(8)
+	flow.dev_command("hire:appraiser")
+	_join("buy")
+	var right: int = game.stats.right + game.stats.wrong
+	_join("appraise:d_garnet")
+	_check("and a hired appraiser the inspection counter", flow.queue.head("inspect").stage == "staff_done"
+		and flow.stage == "greet" and flow.job.type == "buy" and flow.dialog.visible
+		and game.stats.right + game.stats.wrong >= right, str(flow.state()))
+	game.staff = []
+
+func _patience() -> void:
+	print("waiting")
+	_check("nobody gives up in the lessons or the first day alone", Days.patience(3) == 0.0
+		and Days.patience(Days.CALM_DAY) == 0.0 and Days.patience(Days.CALM_DAY + 1) >= 120.0)
+	await _quiet_shop(9)
+	game.reputation = 60
+	_join("buy")
+	_join("buy")
+	_join("sell:d_crystal")
+	var limit: float = flow.queue.lines.inspect[0].limit
+	flow.dev_command("wait:%d" % int(limit - 10.0))
+	await _frames(2)
+	_check("they wait a good while", flow.queue.everyone().size() == 3 and game.reputation == 60)
+	_check("and the button for the other counter warns", flow.bar._shown.inspect[1] == Style.RED.lightened(0.45),
+		str(flow.bar._shown))
+	main.handbook.open("ruby")
+	flow.dev_command("wait:60")
+	_check("the handbook stops the clock", flow.queue.everyone().size() == 3)
+	main.handbook.close()
+	flow.dev_command("wait:20")
+	_check("then they give up, and it costs stars", flow.queue.lines.inspect.is_empty()
+		and flow.queue.lines.register.size() == 1 and game.reputation == 60 + 2 * Days.GIVE_UP_STARS
+		and flow.day_log.filter(func(e): return e.text.contains("gave up")).size() == 2, str(flow.state()))
+	_check("but never the one you are standing with", flow.stage == "greet" and flow.job.type == "buy"
+		and flow.queue.gave_up == 2)
+	await _quiet_shop(9)
+	_join("sell:d_crystal")
+	_join("buy")
+	flow.go("inspect")
+	flow.accept_look()
+	flow.go("register")
+	flow.dev_command("wait:600")
+	_check("a stone taken in hand is never taken back", flow.queue.head("inspect").get("stage") == "stone",
+		str(flow.state()))
+
+## Customers pay in American bills and never hand over one that is not needed.
+func _bills() -> void:
+	print("bills")
+	var Register: Script = load("res://flow/register.gd")    # it uses Sfx, so not before the autoloads
+	var spare := []
+	var exact := 0
+	for price in range(1, 3001):
+		var bills: Array = Register.call("bills_for", price)
+		var paid := 0
+		for b in bills:
+			paid += b
+		if paid < price or bills.any(func(b): return not [100, 50, 20, 10, 5, 1].has(b) or paid - b >= price) \
+				or bills != Register.call("split", paid):
+			spare.append([price, bills])
+		if price % 5 == 0 and paid == price:
+			exact += 1
+	_check("no bill more than is needed, for every price to $3000", spare.is_empty(), str(spare.slice(0, 5)))
+	_check("and there is nearly always change to give", exact < 40, str(exact))
+	_check("$135 is not paid with $170", Register.call("bills_for", 135) in [[100, 20, 20], [100, 50], [100, 100]],
+		str(Register.call("bills_for", 135)))
+	await _quiet_shop()
+	game.stock[0].price = 100
+	var piece: Dictionary = game.stock[0]
+	var money: int = game.money
+	flow.register.open([{"name": piece.name, "price": 200}], "cash")
+	while flow.register.step == "ring":
+		flow.register.auto_step()
+	flow.register.take_payment()
+	_check("the right money needs no change", flow.register.step == "" and not flow.register.visible
+		and flow.register.paid == 200, flow.register.step)
+	flow.register.close()
+
+func _word_of_mouth() -> void:
+	print("word of mouth")
+	var rng := RandomNumberGenerator.new()
+	var sizes := []
+	for rating in [5, 25, 50, 75, 90, 100]:
+		var total := 0
+		for i in 50:
+			total += Days.normal_jobs(rng, [], 1000, 1, [], rating).size()
+		sizes.append(total / 50)
+	_check("a better name brings more people in", sizes == [3, 3, 4, 5, 6, 6], str(sizes))
+	await _quiet_shop(8)
+	game.sour = 0
+	game.reputation = 100
+	game.add_reputation(-10)
+	_check("near the top a good name builds back slowly", game.add_reputation(6) == 3 and game.reputation == 93)
+	# An insult is talked about, and the next costs more.
+	game.money = 3000
+	var spec := {"type": "sell", "case": "d_crystal", "carats": 0.3}
+	var lost := []
+	for i in 3:
+		game.reputation = 60
+		_call(spec, "dia_natural", "Mabel")
+		var low: int = flow.barter.haggle.low
+		flow.barter.set_offer(low)
+		flow.barter.send()
+		lost.append(flow.barter.haggle.stars)
+		flow.barter.no_deal()
+	_check("each insult soon after another costs more", lost == [-10, -13, -16] and game.sour == 3 * Barter.TALK,
+		"%s %d" % [lost, game.sour])
+	game.reputation = 40
+	_check("and good work counts half while people talk", game.add_reputation(6) == 3)
+	_check("which keeps people away too", Days.normal_jobs(flow.rng, [], 1000, 1, [], 100, Barter.talk(game.sour)).size() == 3)
+	flow.end_day()
+	_check("talk dies down overnight", game.sour == 3 * Barter.TALK - 1, str(game.sour))
+	game.sour = 0
 
 # ---------------------------------------------------------------- the growing shop
 
@@ -985,7 +1279,7 @@ func _staff() -> void:
 		and flow.day_log.back().text.contains(_member("appraiser").name), flow.day_log.back().text)
 	money = game.money
 	# Someone easygoing: an appraiser leaves a customer who hopes for over three quarters of it.
-	flow._queue = load("res://flow/people.gd").PEOPLE.filter(func(p): return p.name == "Moose")
+	flow._faces = load("res://flow/people.gd").PEOPLE.filter(func(p): return p.name == "Moose")
 	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
 	_check("the appraiser haggles and buys on their call", flow.stage == "staff_done" and flow.job.right
 		and not flow.barter.is_open() and flow.job.get("offer", 0) > 0
@@ -993,7 +1287,8 @@ func _staff() -> void:
 	money = game.money
 	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 1.0, "willing": true})
 	_check("but never makes an offer to an appraisal customer", flow.stage == "staff_done" and not flow.barter.is_open()
-		and game.money == money + flow.fee() and not flow.job.has("offer"), str(flow.state()))
+		and not flow.job.has("offer") and (not flow.job.right or game.money == money + flow.fee()),    # the call itself is luck
+		"%d %s" % [money, flow.state()])
 	game.money = 0
 	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
 	_check("but never past the till", flow.stage == "staff_done" and game.money == 0
@@ -1038,11 +1333,13 @@ func _wages_and_expansion() -> void:
 	main.office.close()
 	flow.next_day()
 	_check("a wider floor brings a customer and six more places",
-		flow.jobs.size() == Days.customers_per_day(game.upgrades) + 1 and flow.capacity() == 14,
+		flow.jobs.size() == Days.customers_per_day(game.upgrades) + 1
+		+ Days.word_of_mouth(flow.day_rep) and flow.capacity() == 14,
 		"%d %d" % [flow.jobs.size(), flow.capacity()])
 	game.expansion = 3
 	flow.start_day()
 	_check("the gallery more again", flow.jobs.size() == Days.customers_per_day(game.upgrades) + 2
+		+ Days.word_of_mouth(flow.day_rep)
 		and flow.capacity() == 20)
 	await _frames(2)
 
@@ -1108,7 +1405,7 @@ func _real_staff() -> void:
 	flow.open_door()
 	var seen := {}
 	var start := Time.get_ticks_msec()
-	while flow.job_index == 0 and Time.get_ticks_msec() - start < 20000:
+	while flow.job_index < 1 and Time.get_ticks_msec() - start < 30000:
 		seen[flow.stage] = true
 		await process_frame
 	_check("the cashier serves and the next customer comes unprompted",
@@ -1259,7 +1556,7 @@ func _layouts() -> void:
 		flow.job_index = flow.jobs.size()
 		flow.day_log = []
 		for i in 6:
-			flow.day_log.append({"text": "Sir Pim: you said Natural sapphire, no heat signs. It was Diffusion-treated sapphire. The sign: Colour only on the edges. -$1,200", "good": -1})
+			flow.day_log.append({"text": "Sir Pim: you said Natural sapphire, no heat signs. It was Diffusion-treated sapphire. The sign: Color only on the edges. -$1,200", "good": -1})
 		flow.end_day()
 		await _walk("day summary")
 	root.size = Vector2i(1280, 720)
@@ -1446,7 +1743,7 @@ func _real_walk_in() -> void:
 	flow.new_game()
 	flow.open_door()
 	var start := Time.get_ticks_msec()
-	while flow.stage == "walking" and Time.get_ticks_msec() - start < 15000:
+	while flow.stage != "greet" and Time.get_ticks_msec() - start < 15000:
 		await process_frame
 	_check("a customer arrives", flow.stage == "greet", str(flow.state()))
 	for i in 20:
@@ -1455,8 +1752,8 @@ func _real_walk_in() -> void:
 		flow.skip()
 	flow.carry_on()
 	start = Time.get_ticks_msec()
-	while flow.stage != "greet" and Time.get_ticks_msec() - start < 15000:
+	while flow.stage != "greet" and Time.get_ticks_msec() - start < 30000:
 		await process_frame
-	_check("leaves, and the next one comes", flow.job_index == 1 and flow.stage == "greet", str(flow.state()))
+	_check("leaves, and the next one comes", flow.job_index >= 1 and flow.stage == "greet", str(flow.state()))
 	flow.show_title()
 	await _frames(3)

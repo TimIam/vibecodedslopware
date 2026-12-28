@@ -17,6 +17,28 @@ const STARS_WRONG := -8
 const SALE_STARS := 2      # a sale rung up without a slip
 const EMPTY_STARS := -3    # a buyer who finds nothing in the counters
 const CUT_STARS := {"chipped": -6, "fair": 2, "fine": 4, "superb": 6}    # a customer's own stone, cut
+const GIVE_UP_STARS := -4  # someone who tired of waiting
+
+# The line (queue.gd). Seconds.
+const FIRST_GAP := 0.3     # after the door opens
+const QUIET_GAP := 2.5     # the longest an empty shop waits for the next
+const WITH_GAP := 4.0      # in the lessons, before one who joins the last
+const CALM_DAY := 6        # the first day on your own: nobody gives up
+
+## Between one customer walking in and the next: unhurried on day 6, brisk a couple of weeks later.
+static func arrival_gap(day: int) -> float:
+	return clampf(32.0 - 2.0 * (day - CALM_DAY), 14.0, 32.0)
+
+## How long someone nobody has started on will wait, or 0 for as long as it takes.
+static func patience(day: int) -> float:
+	return 0.0 if day <= CALM_DAY else clampf(180.0 - 6.0 * (day - CALM_DAY), 110.0, 180.0)
+
+## Word of mouth: how many more (or fewer) come in on a normal day at this rating (0..100).
+static func word_of_mouth(rating: int) -> int:
+	for step in [[90, 2], [65, 1], [35, 0], [15, -1]]:
+		if rating >= step[0]:
+			return step[1]
+	return -2
 
 ## answers: what the verdict form offers that day (empty = everything for the species).
 ## tools: what the loupe view offers (empty = everything for the species).
@@ -24,12 +46,14 @@ const TUTORIAL := {
 	1: {"title": "The register",
 		"text": "Mr. Opal left you the keys. Today: fetch pieces from the counter, slide their little boxes across the scanner, put their change on the counter from the cash drawer, and for a card, type the total into the card reader.",
 		"tools": [], "answers": [],
+		# "with": they walk in while the one before is still there.
 		"jobs": [{"type": "buy", "count": 1, "method": "cash"}, {"type": "buy", "count": 2, "method": "card"},
-			{"type": "buy", "count": 1, "method": "cash"}]},
+			{"type": "buy", "count": 1, "method": "cash", "with": true}]},
 	2: {"title": "The loupe",
 		"text": "People bring in stones. Turn one, find what's inside, then look it up in the handbook.",
 		"tools": ["side"], "answers": ["dia_natural", "dia_lab"],
-		"jobs": [{"type": "appraise", "case": "d_garnet", "carats": 0.8}, {"type": "buy", "count": 1, "method": "cash"},
+		"jobs": [{"type": "appraise", "case": "d_garnet", "carats": 0.8},
+			{"type": "buy", "count": 1, "method": "cash", "with": true},
 			{"type": "appraise", "case": "d_flux", "carats": 1.0}]},
 	3: {"title": "Fakes and sellers",
 		"text": "New: the diamond tester. And people will want to sell you things. Pay for a fake and you lose money.",
@@ -50,7 +74,7 @@ const TUTORIAL := {
 
 const UPGRADES := [
 	{"id": "plants", "name": "Leafy plants", "price": 150, "text": "Buyers linger and tip: +10% on every sale."},
-	{"id": "rug", "name": "Soft rug", "price": 250, "text": "Cosy shop: good work earns extra stars."},
+	{"id": "rug", "name": "Soft rug", "price": 250, "text": "Cozy shop: good work earns extra stars."},
 	{"id": "goldsign", "name": "Gold shop sign", "price": 350, "text": "One more customer every day."},
 	{"id": "sidecases", "name": "Side display cases", "price": 500, "text": "More stock, and finer, pricier pieces."},
 	{"id": "awning", "name": "Striped awning", "price": 650, "text": "One more customer every day."},
@@ -86,9 +110,11 @@ static func customers_per_day(upgrades: Array) -> int:
 	return 4 + (1 if "goldsign" in upgrades else 0) + (1 if "awning" in upgrades else 0)
 
 ## A normal day: at least one buyer, one seller and one appraisal, shuffled. With a cutting desk and a
-## learned cut (`cuts`), at least one customer brings their own rough too.
+## learned cut (`cuts`), at least one customer brings their own rough too. The rating (0..100) decides
+## how many more word of mouth sends in, mostly buyers, and how often a buyer wants two pieces; `talk`
+## insults still going round keep that many away.
 static func normal_jobs(rng: RandomNumberGenerator, upgrades: Array, money: int, expansion := 1,
-		cuts: Array = []) -> Array:
+		cuts: Array = [], rating := 40, talk := 0) -> Array:
 	var types := ["buy", "sell", "appraise"]
 	var any := types.duplicate()
 	if not cuts.is_empty():
@@ -97,11 +123,22 @@ static func normal_jobs(rng: RandomNumberGenerator, upgrades: Array, money: int,
 	var total := customers_per_day(upgrades) + Business.extra_customers(expansion)
 	while types.size() < total:
 		types.append(any[rng.randi() % any.size()])
+	var word := word_of_mouth(rating) - talk
+	for i in maxi(0, word):
+		types.append("buy" if i % 2 == 0 else any[rng.randi() % any.size()])
+	# A poor name keeps people away, but never the three kinds the shop lives on.
+	for i in maxi(0, -word):
+		if types.size() > (4 if "cut" in types else 3):
+			var spare := types.size() - 1
+			while spare > 0 and types.count(types[spare]) < 2:
+				spare -= 1
+			types.remove_at(spare)
+	var two := clampf(0.2 + 0.08 * rating / 20.0, 0.2, 0.6)
 	var out := []
 	while not types.is_empty():
 		var type: String = types.pop_at(rng.randi() % types.size())
 		if type == "buy":
-			out.append({"type": "buy", "count": 1 + (1 if rng.randf() < 0.5 else 0),
+			out.append({"type": "buy", "count": 1 + (1 if rng.randf() < two else 0),
 				"method": "card" if rng.randf() < 0.25 else "cash"})
 		elif type == "cut":
 			out.append({"type": "cut", "species": Gems.SPECIES_ORDER[rng.randi() % Gems.SPECIES_ORDER.size()],

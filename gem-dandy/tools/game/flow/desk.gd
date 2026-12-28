@@ -49,7 +49,7 @@ func lesson(cut: String) -> bool:
 	var fee: int = Business.CUTS[cut].lesson
 	if not Game.paid_lessons.has(cut):    # paid once: a failed lesson is tried again free
 		if not Game.spend(fee):
-			flow.toast("Till is short", Style.RED)
+			flow.toast("Not enough cash", Style.RED)
 			return false
 		Game.paid_lessons.append(cut)
 		Game.save_game()
@@ -196,9 +196,9 @@ func _order_done(t: Dictionary, score: float) -> void:
 		lines.append({"text": "No fee for a chipped stone.", "color": Style.RED})
 	flow.day_log.append({"text": "You cut %s's %s: %s. %s" % [job.person.name, one, quality.name.to_lower(),
 		flow.signed(got.fee)], "good": 1 if got.happy else -1})
-	flow.main.shop.set_view("counter")
+	flow._view()
 	if got.happy:
-		flow.main.shop.put_item(Business.cut_piece(t.species, t.cut, quality.id, "order"))
+		flow.main.shop.put_item(Business.cut_piece(t.species, t.cut, quality.id, "order"), "inspect")
 	flow.result = {"head": head, "color": color, "lines": lines, "stars": got.stars, "moved": got.moved, "who": job.person.name,
 		"say": People.pick(People.CUT_PLEASED if got.happy else People.CUT_PUT_OUT, flow.rng)}
 	flow.stage = "result"
@@ -238,7 +238,7 @@ func on_cancelled() -> void:
 	flow.main.shop.set_desk_busy(false)
 	if t.why == "order":
 		flow.stage = "greet"
-		flow.main.shop.set_view("counter")
+		flow._view()
 		flow._say_greet()
 	else:
 		flow.back_to_office("desk")

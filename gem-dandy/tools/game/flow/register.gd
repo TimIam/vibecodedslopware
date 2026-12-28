@@ -15,7 +15,8 @@ signal drawer(open: bool)
 signal shown(text: String)            # for the customer display on the 3D register
 signal mistake(text: String)
 
-const COINS := [50, 20, 10, 5, 1]
+const COINS := [50, 20, 10, 5, 1]       # the bills in the drawer, to give change from
+const BILLS := [100, 50, 20, 10, 5, 1]  # and the ones a customer may pay with
 
 var checkout: Node = null       # set by the flow: the jewelry boxes and the scanner on the counter
 var panel: PanelContainer
@@ -27,7 +28,7 @@ var rung: Array = []
 var method := "cash"
 var paid := 0
 var total := 0
-var hand: Array = []            # notes and coins on the counter, about to be handed over
+var hand: Array = []            # bills on the counter, about to be handed over
 var mistakes := 0
 var gentle := false             # the first day: too much change costs nothing
 var note := ""
@@ -128,10 +129,35 @@ func _to_pay() -> void:
 	step = "pay"
 	total = price_sum()
 	shown.emit(Ui.money(total))
-	# A round sum in notes, more than the price.
-	paid = total if method == "card" else (total / 50 + 1) * 50
+	paid = total
+	if method != "card":
+		paid = 0
+		for bill in bills_for(total):
+			paid += bill
 	if method == "card":
 		reader.open(total)
+
+## The bills an amount is made of, biggest first.
+static func split(amount: int) -> Array:
+	var out := []
+	for value in BILLS:
+		while amount >= value:
+			out.append(value)
+			amount -= value
+	return out
+
+## What a customer hands over for a sale: never a bill that is not needed, so taking any one of them
+## away leaves less than the price. A round sum over it when there is one, else the exact money.
+static func bills_for(price: int) -> Array:
+	var choices := []
+	for step in [20, 50, 100]:
+		var round_sum: int = (price / step + 1) * step
+		var bills := split(round_sum)
+		if round_sum - price < bills.back() and not choices.has(bills):
+			choices.append(bills)
+	if choices.is_empty():
+		return split(price)
+	return choices[(price / 5) % choices.size()]
 
 ## Takes the cash. A card is paid through the reader instead.
 func take_payment() -> void:
@@ -139,6 +165,9 @@ func take_payment() -> void:
 		return
 	money_moved.emit(paid, false)    # the shop clinks
 	drawer.emit(true)
+	if paid == total:    # the right money: nothing to count out
+		_finish(0)
+		return
 	step = "change"
 	note = ""
 	cash.roomy_top = gentle
@@ -156,7 +185,7 @@ func _on_approved() -> void:
 func _on_wrong_amount(_entered: int) -> void:
 	mistake.emit("Wrong amount")
 
-## One more note or coin on the counter.
+## One more bill on the counter.
 func add_change(value: int) -> void:
 	if step != "change" or not COINS.has(value):
 		return
@@ -306,7 +335,8 @@ func _build() -> void:
 			if not slim:
 				_body.add_child(Ui.text("Paying by card: key the total into the card reader.", 17))
 		else:
-			_body.add_child(Ui.text("The customer hands you %s." % Ui.money(paid), 18))
+			_body.add_child(Ui.text(("The customer hands you exactly %s." if paid == total else "The customer hands you %s.")
+				% Ui.money(paid), 18))
 			main_button = _button("Take the %s" % Ui.money(paid), Style.GREEN, take_payment, Color.WHITE)
 	if note != "":
 		_body.add_child(Ui.text(note, 17, Style.RED, true))

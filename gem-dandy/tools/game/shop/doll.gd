@@ -47,7 +47,7 @@ var _last_root := Vector3.ZERO
 var _prev: Array = []
 var _cur: Array = []
 var _mouth_size := Vector3.ONE
-var _stiff := 1.0
+var stiff := 1.0             # how hard the body follows its pose: more for someone hurrying
 
 ## Make the bodies at the given world targets and dress them.
 func build(body_rig: Dictionary, targets: Array, root_basis: Basis, look: Dictionary) -> void:
@@ -191,7 +191,7 @@ func step(targets: Array, root_basis: Basis, h: float) -> void:
 	var root: Transform3D = targets[Pose.HIPS]
 	var target_speed := (root.origin - _last_root) / h
 	_last_root = root.origin
-	var dv := implicit(root.origin - hips.position, hips.linear_velocity - target_speed, ROOT_W * _stiff, ROOT_Z, h)
+	var dv := implicit(root.origin - hips.position, hips.linear_velocity - target_speed, ROOT_W * stiff, ROOT_Z, h)
 	dv.y += 9.8 * WEIGHT * h
 	for i in [Pose.HIPS, Pose.TORSO, Pose.HEAD]:
 		bodies[i].linear_velocity += dv
@@ -218,7 +218,7 @@ func step(targets: Array, root_basis: Basis, h: float) -> void:
 			else:
 				err = _aim_error(qc, want)
 		var ve: Vector3 = (wc - wp) - (spins[i] - spins[parent])
-		var dw := implicit(err, ve, TUNE[i][1] * _stiff, TUNE[i][2], h)
+		var dw := implicit(err, ve, TUNE[i][1] * stiff, TUNE[i][2], h)
 		child.angular_velocity = wc + dw
 		child.linear_velocity += dw.cross(qc * (_com[i] as Vector3))
 

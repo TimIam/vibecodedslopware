@@ -3,6 +3,7 @@ extends Node3D
 ## and the things bought as upgrades. Uses assets/shop.glb, with plain shapes where something is missing.
 
 const Assets = preload("res://shop/assets.gd")
+const Bills = preload("res://shop/bills.gd")
 
 const HALF_WIDTH := 3.2
 const BACK := -2.6
@@ -13,6 +14,14 @@ const COUNTER_DEPTH := 0.42
 const MODULES := [-1.2, 0.0, 1.2]
 const REGISTER_AT := Vector3(0.74, COUNTER_TOP, 0.0)
 const DOOR_X := -0.95
+# The purchase counter's third module is cut short here, past the card reader, and the separate
+# inspection counter stands on the other side of the till from the boxes and scanner.
+const TILL_END := 1.3
+const INSPECT_AT := Vector3(1.78, 0.0, 0.0)
+const INSPECT_SIZE := Vector2(0.62, 0.42)
+const WING_RIGHT := 2.62                     # where the second size's counter wing on that side stands
+const STOOL_AT := Vector3(2.2, 0.0, 1.08)
+const LAMP_AT := Vector3(2.5, 0.0, 0.85)
 const COLUMNS_X := [-2.95, -1.34, -0.55, 0.86, 2.42, 2.95]     # the grand gallery's
 
 var register: Node3D
@@ -62,6 +71,7 @@ func build() -> void:
 	_lights()
 	_shell()
 	_counters()
+	_inspect_counter()
 	_register()
 	_door()
 	_decor()
@@ -80,7 +90,7 @@ func set_upgrades(ids: Array) -> void:
 ## What stands on the customers' floor now, for the walkers: Rect2 (x, z) or Vector3(x, z, radius).
 ## Keep it in step when furniture moves.
 func floor_blocks() -> Array:
-	var out := []
+	var out := [_inspect_rect()]
 	# The vitrines on the back wall: [x, scale, z].
 	for c in [[-2.3, 1.0, BACK + 0.17], [0.28, 1.0, BACK + 0.17], [2.76, 0.72, BACK + 0.14]]:
 		out.append(Rect2(c[0] - 0.6 * c[1], c[2] - 0.15 * c[1], 1.2 * c[1], 0.3 * c[1]))
@@ -89,7 +99,8 @@ func floor_blocks() -> Array:
 		if upgrades.plants.visible:
 			out.append(Vector3(2.7 * side, -1.92, 0.3))
 		if upgrades.sidecases.visible:
-			out.append(Vector3(2.0 * side, -1.65, 0.19))
+			var at := _floor_case(side)
+			out.append(Vector3(at.x, at.z, 0.19))
 		if expansion >= 3:
 			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.12, -2.48, 0.24, 0.96))
 	if expansion >= 2:
@@ -98,6 +109,24 @@ func floor_blocks() -> Array:
 	if expansion >= 3:
 		for x in COLUMNS_X:
 			out.append(Vector3(x, BACK + 0.08, 0.085))
+	return out
+
+## The two round cases out on the floor. The right-hand one stands further back and out, clear of
+## the way to the inspection counter's queue.
+func _floor_case(side: float) -> Vector3:
+	return Vector3(-2.0, 0, -1.65) if side < 0.0 else Vector3(2.38, 0, -1.72)
+
+func _inspect_rect() -> Rect2:
+	return Rect2(INSPECT_AT.x - INSPECT_SIZE.x * 0.5, INSPECT_AT.z - INSPECT_SIZE.y * 0.5, INSPECT_SIZE.x, INSPECT_SIZE.y)
+
+## What stands on the shopkeeper's side, behind the counters, as floor_blocks gives it.
+func staff_blocks() -> Array:
+	var out := [Rect2(-HALF_WIDTH, -COUNTER_DEPTH * 0.5, HALF_WIDTH + TILL_END, COUNTER_DEPTH), _inspect_rect(),
+		Vector3(STOOL_AT.x, STOOL_AT.z, 0.11), Vector3(LAMP_AT.x, LAMP_AT.z, 0.13)]
+	if expansion < 2:
+		out.append(Vector3(2.55, 0.25, 0.19))      # the pedestal at the right-hand end
+	else:
+		out.append(Rect2(WING_RIGHT - 0.3, -COUNTER_DEPTH * 0.5, 0.6, COUNTER_DEPTH))
 	return out
 
 func _group(title: String) -> Node3D:
@@ -299,7 +328,12 @@ func _counters() -> void:
 			for x in [-0.38, 0.0, 0.38]:
 				local_slots.append(Vector3(x, 0.262, z))
 	for x in MODULES:
-		_put(self, "counter_main", Vector3(x, 0, 0), 0.0, _counter_shape)
+		if x < 1.0:
+			_put(self, "counter_main", Vector3(x, 0, 0), 0.0, _counter_shape)
+		else:
+			var start: float = x - 0.6
+			var short := _put(self, "counter_main", Vector3((start + TILL_END) * 0.5, 0, 0), 0.0, _counter_shape)
+			short.scale.x = (TILL_END - start) / 1.2
 	# Jewelry goes in the middle case first, then left, then right (the register stands over that one).
 	for x in [0.0, -1.2, 1.2]:
 		var here := []
@@ -308,8 +342,7 @@ func _counters() -> void:
 		# Fill from the middle of the case outward, the row nearer the player first.
 		here.sort_custom(func(a, b): return a.z - absf(a.x - x) * 0.1 > b.z - absf(b.x - x) * 0.1)
 		slots.append_array(here)
-	for side in [-1.0, 1.0]:
-		_put(_small, "counter_end", Vector3(1.875 * side, 0, 0))
+	_put(_small, "counter_end", Vector3(-1.875, 0, 0))
 	# Counters down both side walls, glass toward the room.
 	for side in [-1.0, 1.0]:
 		var face: float = -side * PI / 2.0
@@ -334,6 +367,74 @@ func _jewel(holder: Node3D, object: String, at: Vector3, turn: float, index: int
 	node.rotation.y = turn
 	holder.add_child(node)
 
+# ---------------- the inspection counter ----------------
+
+## Its own piece of furniture, in other colours than the purchase counter: a teal cabinet with a
+## velvet top, a lamp, a loupe on a stand and the tray (goods.gd keeps the tray, for its physics).
+func _inspect_counter() -> void:
+	var n := _group("InspectCounter")
+	n.position = INSPECT_AT
+	var wide := INSPECT_SIZE.x
+	var deep := INSPECT_SIZE.y
+	var top := COUNTER_TOP
+	var teal := Color("#1f9d8e")
+	var gold := Color("#ffc531")
+	var ink := Color("#3b2346")
+	n.add_child(Assets.box(Vector3(wide - 0.03, 0.05, deep - 0.03), ink, Vector3(0, 0.025, 0), 0.005))
+	n.add_child(Assets.box(Vector3(wide - 0.05, top - 0.075, deep - 0.05), teal, Vector3(0, 0.05 + (top - 0.075) * 0.5, 0), 0.007))
+	for x in [-wide * 0.5 + 0.035, wide * 0.5 - 0.035]:
+		for z in [-deep * 0.5 + 0.035, deep * 0.5 - 0.035]:
+			n.add_child(Assets.box(Vector3(0.035, top - 0.04, 0.035), gold, Vector3(x, (top - 0.04) * 0.5 + 0.01, z), 0.004))
+	n.add_child(Assets.box(Vector3(wide, 0.028, deep), gold, Vector3(0, top - 0.02, 0), 0.005))
+	n.add_child(Assets.box(Vector3(wide - 0.04, 0.008, deep - 0.04), Color("#4b2a5e"), Vector3(0, top - 0.004, 0)))
+
+	# A plaque with a magnifying glass on both faces: what is done here.
+	for face in [1.0, -1.0]:
+		var z: float = face * (deep * 0.5 - 0.022)
+		n.add_child(Assets.box(Vector3(0.46, 0.2, 0.012), Color("#fff6ea"), Vector3(0, 0.25, z), 0.006))
+		var ring := Assets.torus(0.026, 0.039, ink, Vector3(-0.014, 0.283, z + face * 0.008))
+		ring.rotation.x = PI / 2.0
+		n.add_child(ring)
+		var handle := Assets.box(Vector3(0.052, 0.016, 0.01), ink, Vector3(0.033, 0.247, z + face * 0.008), 0.003)
+		handle.rotation.z = -face * 0.7
+		n.add_child(handle)
+		var words := Label3D.new()
+		words.text = "APPRAISALS"
+		words.font_size = 64
+		words.pixel_size = 0.41 / (10.0 * 40.0)
+		words.modulate = ink
+		words.outline_size = 0
+		words.double_sided = false
+		words.position = Vector3(0, 0.19, z + face * 0.008)
+		words.rotation.y = 0.0 if face > 0.0 else PI
+		n.add_child(words)
+
+	# The lamp at the far left corner, leaning over the tray.
+	var at := Vector3(-wide * 0.5 + 0.055, top, -0.13)
+	n.add_child(Assets.cylinder(0.028, 0.036, 0.016, gold, at + Vector3(0, 0.008, 0), 0.004))
+	n.add_child(Assets.cylinder(0.008, 0.008, 0.2, gold, at + Vector3(0, 0.11, 0)))
+	var arm := Assets.cylinder(0.008, 0.008, 0.1, gold, at + Vector3(0.04, 0.22, 0.008))
+	arm.rotation.z = -1.1
+	n.add_child(arm)
+	var shade := Assets.cylinder(0.02, 0.058, 0.058, Color("#ff6f9c"), at + Vector3(0.096, 0.228, 0.016), 0.006)
+	shade.rotation.z = 0.35
+	n.add_child(shade)
+	var bulb := Assets.ball(0.026, Color("#fff1b0"), at + Vector3(0.103, 0.2, 0.017))
+	bulb.material_override = Assets.flat(Color("#fff1b0"), 0.3, true)
+	n.add_child(bulb)
+
+	# The loupe, standing ready on the right.
+	var stand := Vector3(wide * 0.5 - 0.075, top, -0.07)
+	n.add_child(Assets.cylinder(0.032, 0.04, 0.012, ink, stand + Vector3(0, 0.006, 0), 0.004))
+	n.add_child(Assets.cylinder(0.007, 0.007, 0.07, gold, stand + Vector3(0, 0.045, 0)))
+	var rim := Assets.torus(0.038, 0.052, gold, stand + Vector3(0, 0.125, 0), 0.2)
+	rim.rotation.x = PI / 2.0
+	n.add_child(rim)
+	var lens := Assets.cylinder(0.04, 0.04, 0.008, Color("#bfe6f7"), stand + Vector3(0, 0.125, 0))
+	lens.material_override = Assets.flat(Color(0.75, 0.9, 1.0, 0.4), 0.05)
+	lens.rotation.x = PI / 2.0
+	n.add_child(lens)
+
 # ---------------- register ----------------
 
 func _register_shape() -> Node3D:
@@ -349,14 +450,8 @@ func _register_shape() -> Node3D:
 func _register() -> void:
 	_has_register = Assets.make_exists("shop", "register")
 	register = _put(self, "register", REGISTER_AT, 0.0, _register_shape)
-	drawer = _put(register, "register_drawer", Vector3.ZERO, 0.0, func():
-		var n := Node3D.new()
-		n.add_child(Assets.box(Vector3(0.3, 0.045, 0.26), Color("#5a3a52"), Vector3(0, 0.035, 0.012)))
-		n.add_child(Assets.box(Vector3(0.09, 0.015, 0.02), Color("#ffc531"), Vector3(0, 0.035, 0.15)))
-		return n)
-	var drawer_anchor = Assets.anchor("register_drawer", "closed")
-	if drawer_anchor != null:
-		drawer.position = Assets.vec(drawer_anchor)
+	drawer = _drawer()
+	register.add_child(drawer)
 	drawer_closed = drawer.position
 	var screen: Dictionary = _plane("screen", Vector3(0, 0.23, -0.022), Vector3(0, 0, 1), 0.19, 0.08)
 	var display: Dictionary = _plane("display", Vector3(0, 0.23, -0.058), Vector3(0, 0, -1), 0.19, 0.08)
@@ -378,6 +473,35 @@ func _register() -> void:
 		return n)
 	if reader != null:
 		reader.name = "CardReader"
+
+## The till's drawer, in the register's own frame (where it sits is closed; it slides toward +Z).
+## Built here, not taken from shop.glb, so that it holds American bills only: no coins.
+func _drawer() -> Node3D:
+	var n := Node3D.new()
+	n.name = "register_drawer"
+	var plum := Color("#7b4fa3")
+	var wood := Color("#713f2a")
+	n.add_child(Assets.box(Vector3(0.26, 0.053, 0.014), plum, Vector3(0, 0.0365, 0.139), 0.004))
+	var handle := Assets.cylinder(0.0065, 0.0065, 0.08, Color("#ffc531"), Vector3(0, 0.037, 0.152))
+	handle.rotation.z = PI / 2.0
+	n.add_child(handle)
+	n.add_child(Assets.box(Vector3(0.254, 0.006, 0.234), wood, Vector3(0, 0.013, 0.017)))
+	for x in [-0.123, 0.123]:
+		n.add_child(Assets.box(Vector3(0.008, 0.038, 0.234), wood, Vector3(x, 0.031, 0.017)))
+	n.add_child(Assets.box(Vector3(0.254, 0.038, 0.008), wood, Vector3(0, 0.031, -0.096)))
+	# Five compartments, a little stack of each bill under its clip.
+	var values := [50, 20, 10, 5, 1]
+	for i in 5:
+		var x := -0.094 + i * 0.047
+		if i > 0:
+			n.add_child(Assets.box(Vector3(0.004, 0.028, 0.228), wood, Vector3(x - 0.0235, 0.028, 0.017)))
+		for k in 3:
+			var bill := Bills.note(values[i], 0.004, Vector2(0.11, 0.04))
+			bill.rotation.y = PI / 2.0
+			bill.position = Vector3(x + (k - 1) * 0.001, 0.019 + k * 0.0055, 0.045 - k * 0.003)
+			n.add_child(bill)
+		n.add_child(Assets.box(Vector3(0.042, 0.005, 0.016), Color("#fbf5dc"), Vector3(x, 0.036, 0.022)))
+	return n
 
 func _plane(anchor_name: String, centre: Vector3, normal: Vector3, width: float, height: float) -> Dictionary:
 	var out := {"center": centre, "normal": normal, "width": width, "height": height}
@@ -491,7 +615,7 @@ func _decor() -> void:
 			return n)
 		_pedestal(_small, Vector3(2.55 * side, 0, 0.25), "tiara_stand" if side < 0.0 else "necklace_stand", int(side + 2))
 
-	_put(self, "lamp_floor", Vector3(2.5, 0, 0.85), 0.0, func():
+	_put(self, "lamp_floor", LAMP_AT, 0.0, func():
 		var n := Node3D.new()
 		n.add_child(Assets.cylinder(0.1, 0.13, 0.04, Color("#3b2346"), Vector3(0, 0.02, 0)))
 		n.add_child(Assets.cylinder(0.015, 0.015, 1.3, Color("#eab552"), Vector3(0, 0.66, 0)))
@@ -509,7 +633,7 @@ func _decor() -> void:
 				_jewel(front_decor, "ring_box" if i == 0 else "necklace_stand", Vector3(x - 0.16 + i * 0.32, 1.12, FRONT - 0.11), PI, i)
 	_put(front_decor, "case_wall", Vector3(-2.45, 0, FRONT - 0.17), PI, _vitrine_shape)
 	_put(front_decor, "case_wall", Vector3(2.45, 0, FRONT - 0.17), PI, _vitrine_shape)
-	_put(self, "stool", Vector3(1.65, 0, 0.75), 0.0, func():
+	_put(self, "stool", STOOL_AT, 0.0, func():
 		var n := Node3D.new()
 		n.add_child(Assets.cylinder(0.11, 0.11, 0.05, Color("#e86d8a"), Vector3(0, 0.27, 0), 0.006))
 		n.add_child(Assets.cylinder(0.02, 0.05, 0.25, Color("#eab552"), Vector3(0, 0.125, 0)))
@@ -616,7 +740,7 @@ func _upgrades() -> void:
 		var case := _put(cases, "case_wall", at, face, _vitrine_shape)
 		for i in 3:
 			_jewel(case, ["tiara_stand", "necklace_stand", "watch_cushion"][i], Vector3((i - 1) * 0.37, 0.73, 0.01), 0.0, i)
-		var pedestal := _put(cases, "case_round", Vector3(2.0 * side, 0, -1.65), 0.0, func():
+		var pedestal := _put(cases, "case_round", _floor_case(side), 0.0, func():
 			var n := Node3D.new()
 			n.add_child(Assets.cylinder(0.13, 0.17, 0.5, Color("#9b5b45"), Vector3(0, 0.25, 0), 0.006))
 			n.add_child(Assets.cylinder(0.17, 0.17, 0.035, Color("#eab552"), Vector3(0, 0.51, 0)))
@@ -658,10 +782,13 @@ func _static_box(size: Vector3, at: Vector3, layer := 1) -> void:
 
 func _statics() -> void:
 	# An unseen lip along both edges of the counter top, so coins and notes stay up there.
-	for z in [-0.235, 0.235]:
-		_static_box(Vector3(3.6, 0.075, 0.02), Vector3(0, COUNTER_TOP + 0.02, z), 16)
+	# [left end, width] of the purchase counter and of the inspection counter.
+	for run in [[-1.8, 1.8 + TILL_END], [INSPECT_AT.x - INSPECT_SIZE.x * 0.5, INSPECT_SIZE.x]]:
+		var middle: float = run[0] + run[1] * 0.5
+		for z in [-0.235, 0.235]:
+			_static_box(Vector3(run[1], 0.075, 0.02), Vector3(middle, COUNTER_TOP + 0.02, z), 16)
+		_static_box(Vector3(run[1], COUNTER_TOP, COUNTER_DEPTH), Vector3(middle, COUNTER_TOP * 0.5, 0))
 	_static_box(Vector3(8, 0.2, 8), Vector3(0, -0.1, -0.5))
-	_static_box(Vector3(3.6, COUNTER_TOP, COUNTER_DEPTH), Vector3(0, COUNTER_TOP * 0.5, 0))
 	_static_box(Vector3(0.3, 0.1, 0.26), REGISTER_AT + Vector3(0, 0.05, -0.01))
 
 # ---------------- fewer draw calls ----------------
@@ -720,10 +847,13 @@ func _expansions() -> void:
 	var stands := ["necklace_stand", "tiara_stand", "earring_stand", "bracelet_cushion"]
 	# Size 2: the front counters run further along, more cases, bunting and wall lamps.
 	for side in [-1.0, 1.0]:
-		var wing := _put(_wider, "counter_main", Vector3(2.34 * side, 0, 0), 0.0, _counter_shape)
-		wing.scale.x = 0.9
-		for i in 4:
-			_jewel(_wider, stands[(i + int(side + 1)) % 4], Vector3(2.34 * side - 0.39 + i * 0.26, 0.262, 0.02), 0.0, i)
+		# The right-hand wing is shorter and further out: the inspection counter stands there.
+		var middle: float = -2.34 if side < 0.0 else WING_RIGHT
+		var wing := _put(_wider, "counter_main", Vector3(middle, 0, 0), 0.0, _counter_shape)
+		wing.scale.x = 0.9 if side < 0.0 else 0.5
+		var jewels := 4 if side < 0.0 else 2
+		for i in jewels:
+			_jewel(_wider, stands[(i + int(side + 1)) % 4], Vector3(middle + (i - (jewels - 1) * 0.5) * 0.26, 0.262, 0.02), 0.0, i)
 		# Wall lamps either side of the name.
 		var lamp_x: float = 0.28 + 0.7 * side
 		_wider_back.add_child(Assets.box(Vector3(0.035, 0.09, 0.05), gold, Vector3(lamp_x, 1.1, BACK + 0.03), 0.005))

@@ -5,6 +5,7 @@ extends SceneTree
 ## and sideways, all three shop sizes). Never touches the real save.
 
 const Ui = preload("res://flow/ui.gd")
+const Money = preload("res://cashdrawer/money.gd")
 
 var game: Node
 var main: Node
@@ -85,7 +86,7 @@ func _drag(from: Vector2, to: Vector2) -> void:
 	_mouse(to, false)
 	await _settle()
 
-## Where a note or coin of this value lies on the counter.
+## Where a bill of this value lies on the counter.
 func _lying(value: int) -> Vector2:
 	var r = cash.piece_rect(value)
 	return Vector2(-1000, -1000) if r == null else (r as Rect2).get_center()
@@ -134,6 +135,7 @@ func _run() -> void:
 	cash = till.cash
 
 	await _basics()
+	await _paper()
 	for size in [Vector2i(1280, 720), Vector2i(430, 850)]:
 		root.size = size
 		await _frames(5)
@@ -162,7 +164,18 @@ func _basics() -> void:
 		"the till says what change is due", cash.due_label.text)
 	_ok(cash.counter_label.text == "$0" and cash.counter_values().is_empty(), "with nothing on the counter yet")
 	_ok(cash.compartments.size() == 5 and till.COINS.all(func(v): return cash.compartments.has(v)),
-		"a compartment for every note and coin")
+			"a compartment for every bill")
+	_ok([1, 5, 10, 20, 50].all(func(v): return Money.TINT.has(v)) and Money.TINT.has(100),
+		"every bill has its own design, the hundred too")
+	_ok(Money.bills_for(186) == [100, 50, 20, 10, 5, 1] and Money.bills_for(200) == [100, 100],
+		"any whole sum is made of bills", str(Money.bills_for(186)))
+	# Whatever the customer pays with flies into the drawer, a hundred among it.
+	cash.open(130, 156)
+	var flying: Array = cash._pieces.map(func(p): return p.value)
+	_ok(flying == [100, 50, 5, 1], "the customer's own bills go into the drawer", str(flying))
+	await _settle()
+	_ok(cash._pieces.is_empty() and not cash.is_moving(), "and are put away", str(cash._pieces.size()))
+	await _sale(2)
 	var sum: int = till.price_sum()
 	till.auto_step()
 	for i in 30:
@@ -213,17 +226,41 @@ func _basics() -> void:
 	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 0.8})
 	_ok(not cash.is_open() and not till.visible, "another job shuts the drawer")
 
+## A bill rustles; nothing in the drawer clinks like a coin.
+func _paper() -> void:
+	await _sale(1)
+	var sfx: Node = root.get_node("Sfx")
+	game.sound = true
+	sfx._last.clear()
+	for value in [5, 1]:
+		await _drag(_screen_point(cash.compartments[value]), _screen_point(cash.mat))
+		await _drag(_lying(value), _screen_point(cash.compartments[value]))
+		await _click(_screen_point(cash.compartments[value]))
+	till.clear_change()
+	await _settle()
+	_ok(sfx._last.has("page") and not sfx._last.has("coin"), "bills rustle and never clink", str(sfx._last.keys()))
+	game.sound = false
+
 func _by_hand() -> void:
 	await _sale(1)
 	var mat: Control = cash.mat
+	for value in till.COINS:
+		var slot: Control = cash.compartments[value]
+		# Picked up near the top, the middle and the bottom of its slot.
+		for part in [0.08, 0.5, 0.92]:
+			await _drag(_screen_point(slot, Vector2(0.5, part)), _screen_point(mat))
+		_ok(till.hand == [value, value, value], "a %s bill drags from anywhere in its slot" % Ui.money(value),
+			str(till.hand))
+		till.clear_change()
+		await _settle()
 	await _drag(_screen_point(cash.compartments[20]), _screen_point(mat, Vector2(0.55, 0.45)))
-	_ok(till.hand == [20] and cash.counter_label.text == "$20", "a note dragged to the counter counts", str(till.hand))
+	_ok(till.hand == [20] and cash.counter_label.text == "$20", "a bill dragged to the counter counts", str(till.hand))
 	var at := _lying(20)
 	_ok(mat.get_global_rect().has_point(at), "and lies where it was put", str(at))
 	await _drag(_screen_point(cash.compartments[20]), at + Vector2(12, 6))
 	_ok(till.hand == [20, 20] and (_lying(20) - at).length() < 24.0, "another stacks on it", str(_lying(20) - at))
 	await _drag(_screen_point(cash.compartments[5]), _screen_point(mat, Vector2(0.2, 0.7)))
-	_ok(till.hand == [20, 20, 5], "a coin too", str(till.hand))
+	_ok(till.hand == [20, 20, 5], "a $5 bill too", str(till.hand))
 	await _drag(_lying(5), _screen_point(mat, Vector2(0.8, 0.7)))
 	_ok(till.hand == [20, 20, 5], "moving it about on the counter changes nothing", str(till.hand))
 	await _drag(_lying(5), _screen_point(cash.compartments[10]))

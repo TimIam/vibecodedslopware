@@ -31,7 +31,12 @@ const REGULARS := {"Mabel": "easy", "Hank": "shrewd", "Priya": "hurry", "Cedric"
 	"Moose": "easy"}
 
 ## Reputation points (20 = one star), as flow/days.gd counts them.
-const STARS := {"generous": 3, "fair": 1, "hard": 0, "squeezed": -2, "insult": -5, "backwards": -1, "walk": -1}
+const STARS := {"generous": 3, "fair": 1, "hard": 0, "squeezed": -3, "insult": -10, "backwards": -1, "walk": -2}
+const AGAIN := -4          # a second insult to the same face, in place of STARS.insult
+const GRUDGE := 3          # each earlier insult still talked about makes the next cost this much more,
+const GRUDGE_MOST := 4     # up to this many of them
+const TALK := 3            # an insult is talked about for this many days' worth (one wears off a night)
+const GENTLE := {"insult": -5, "walk": -1}    # in the lessons, while the player is finding out
 const GENEROUS := 1.08     # price / hope from which a price delights,
 const FAIR := 0.98         # is fair,
 const HARD := 0.90         # is accepted with a sigh; below it they feel squeezed
@@ -74,6 +79,8 @@ var step := 10             # what one press of minus or plus moves
 var low := 10              # the smallest and largest offer that can be made
 var high := 10
 var reluctant := false     # came for an appraisal, not to sell
+var grudge := 0            # insults from earlier days that people still talk about
+var gentle := false        # a lesson: an insult costs less
 var result := {}           # the last answer
 
 # Hidden from the player. Built from `resale` alone.
@@ -84,13 +91,15 @@ var _face_hope := 0.0      # the hope as their face gives it away: near, not exa
 var _true_value := 0       # see the top: _agree() only
 var _rng: RandomNumberGenerator
 
-## extra: till (the most that can be paid), shop_stars (0..5), reluctant.
+## extra: till (the most that can be paid), shop_stars (0..5), reluctant, grudge, gentle.
 func _init(resale_value: int, true_value: int, temperament: String, rng: RandomNumberGenerator, extra := {}) -> void:
 	resale = maxi(resale_value, LEAST_RESALE)
 	_true_value = true_value
 	temper = temperament if TEMPERS.has(temperament) else "easy"
 	_rng = rng if rng != null else RandomNumberGenerator.new()
 	reluctant = bool(extra.get("reluctant", false))
+	grudge = int(extra.get("grudge", 0))
+	gentle = bool(extra.get("gentle", false))
 	var t: Dictionary = TEMPERS[temper]
 	step = step_for(resale)
 	low = step
@@ -154,7 +163,7 @@ func send(price: int) -> Dictionary:
 		return _agree(price, false)
 	if rude:
 		insults += 1
-		stars += STARS.insult
+		stars += insult_cost()
 		if TEMPERS[temper].storms or insults >= 2:
 			return _walk("insulted")
 	elif backwards:
@@ -197,6 +206,16 @@ static func staff_haggle(h: RefCounted, skill: int, rng: RandomNumberGenerator) 
 			got = h.send(next) if next <= h.high and next <= h.resale * 0.75 else h.decline()
 	return got
 
+## How many insults are still being talked about, from the days of talk left (Game.sour).
+static func talk(sour: int) -> int:
+	return mini(GRUDGE_MOST, ceili(sour / float(TALK)))
+
+## What the latest insult takes off the rating.
+func insult_cost() -> int:
+	if gentle:
+		return GENTLE.insult
+	return AGAIN if insults > 1 else STARS.insult - GRUDGE * clampi(grudge, 0, GRUDGE_MOST)
+
 # ---------------------------------------------------------------- inside
 
 ## The only place the truth is looked at: a price is settled, do they hand the stone over?
@@ -217,7 +236,7 @@ func _agree(price: int, theirs: bool) -> Dictionary:
 func _walk(reason: String) -> Dictionary:
 	# Someone who never meant to sell loses no patience worth a star.
 	if reason == "insulted" or (reason == "patience" and not reluctant):
-		stars += STARS.walk
+		stars += GENTLE.walk if gentle else STARS.walk
 	over = true
 	result = {"outcome": "walk", "price": 0, "asking": asking, "stars": stars, "tier": "", "reason": reason,
 		"rude": reason == "insulted", "line": _pick(LINES[reason])}

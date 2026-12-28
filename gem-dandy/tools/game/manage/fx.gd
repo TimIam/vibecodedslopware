@@ -1,10 +1,11 @@
 extends Control
-## The office's little celebrations: confetti, coins, twinkles, "-$25" floating up, one line of news.
+## The office's little celebrations: confetti, bills, twinkles, "-$25" floating up, one line of news.
 
 const Style = preload("res://ui/style.gd")
 
 const COLOURS := [Color("#ffc531"), Color("#ff6f9c"), Color("#1fae9b"), Color("#7b4fa3"), Color("#6fc3ff")]
 const SAY_FOR := 2.2
+const BILL := Color("#8fc98a")
 
 var news_area := Rect2(0, 80, 400, 50)    # the line of news covers this: no button or card is in it
 var _bits: Array = []        # {pos, vel, color, life, size, spin, kind}
@@ -43,7 +44,7 @@ func news() -> String:
 func burst(at: Vector2, count := 22) -> void:
 	for i in count:
 		var a := _rng.randf_range(-PI * 1.08, PI * 0.08)
-		var kind := "coin" if i % 7 == 3 else ("star" if i % 4 == 1 else "paper")
+		var kind := "bill" if i % 7 == 3 else ("star" if i % 4 == 1 else "paper")
 		_bits.append({"pos": at, "vel": Vector2(cos(a), sin(a)) * _rng.randf_range(120.0, 380.0),
 			"color": COLOURS[_rng.randi() % COLOURS.size()], "life": _rng.randf_range(0.6, 1.2),
 			"size": _rng.randf_range(6.0, 12.0), "spin": _rng.randf() * TAU, "kind": kind})
@@ -117,10 +118,11 @@ func _draw() -> void:
 	for b in _bits:
 		var s: float = b.size
 		var alpha := minf(1.0, b.life * 2.5)
-		if b.kind == "coin":
-			draw_set_transform(b.pos, 0.0, Vector2(maxf(0.2, absf(cos(b.spin))), 1.0))
-			draw_circle(Vector2.ZERO, s * 0.8, Color(Style.INK, alpha))
-			draw_circle(Vector2.ZERO, s * 0.6, Color(Style.GOLD, alpha))
+		if b.kind == "bill":    # fluttering down, flat side and edge
+			draw_set_transform(b.pos, sin(b.spin * 0.5) * 0.5, Vector2(1.0, maxf(0.25, absf(cos(b.spin)))))
+			draw_rect(Rect2(-s, -s * 0.55, s * 2.0, s * 1.1), Color(Style.INK, alpha))
+			draw_rect(Rect2(-s * 0.84, -s * 0.4, s * 1.68, s * 0.8), Color(BILL, alpha))
+			draw_circle(Vector2.ZERO, s * 0.24, Color(Style.INK, alpha * 0.6))
 		elif b.kind == "star":
 			draw_set_transform(Vector2.ZERO)
 			_star(b.pos, s, Color(b.color, alpha), b.spin * 0.4)

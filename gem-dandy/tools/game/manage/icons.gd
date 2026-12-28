@@ -7,6 +7,7 @@ const Style = preload("res://ui/style.gd")
 const WOOD := Color("#c98a54")
 const METAL := Color("#c9cfe0")
 const LEAF := Color("#4cbb6a")
+const BILL := Color("#8fc98a")
 
 var what := ""
 var tint := Color.WHITE
@@ -52,7 +53,7 @@ func _draw() -> void:
 		"awning": _awning()
 		"chandelier": _chandelier()
 		"cashier", "appraiser", "cutter": _person()
-		"coin": _coin(Vector2(50, 50), 40)
+		"bill": _bill(Vector2(50, 50), 44)
 		"level": _level_star()
 		"lock": _lock()
 		"tick": _tick()
@@ -291,7 +292,7 @@ func _person() -> void:
 	draw_arc(Vector2(50, 44), 7, 0.35, PI - 0.35, 10, Style.INK, 2.5, true)
 	match what:
 		"cashier":
-			_coin(Vector2(77, 80), 15)
+			_bill(Vector2(74, 80), 22)
 		"appraiser":
 			for x in [42.0, 58.0]:
 				draw_arc(Vector2(x, 38), 7.5, 0.0, TAU, 20, Style.INK, 2.0, true)
@@ -324,10 +325,13 @@ func _tick() -> void:
 	_disc(Vector2(50, 50), 46, Style.GREEN, 7.0)
 	draw_polyline(PackedVector2Array([Vector2(27, 52), Vector2(44, 68), Vector2(74, 34)]), Color.WHITE, 13.0, true)
 
-func _coin(at: Vector2, r: float) -> void:
-	_disc(at, r, Style.GOLD)
-	draw_arc(at, r * 0.62, 0.0, TAU, 24, Color(Style.INK, 0.45), maxf(2.0, r * 0.1), true)
-	draw_line(at + Vector2(0, -r * 0.35), at + Vector2(0, r * 0.35), Color(Style.INK, 0.7), maxf(3.0, r * 0.14), true)
+## A bill, green on cream; `r` is half its width.
+func _bill(at: Vector2, r: float) -> void:
+	_box(Rect2(at - Vector2(r, r * 0.55), Vector2(r * 2.0, r * 1.1)), BILL, maxf(2.5, r * 0.09))
+	_box(Rect2(at - Vector2(r * 0.76, r * 0.34), Vector2(r * 1.52, r * 0.68)), BILL.lightened(0.45), 0.0)
+	_disc(at, r * 0.27, BILL.darkened(0.25), 0.0)
+	for side in [-1.0, 1.0]:
+		_disc(at + Vector2(side * r * 0.55, 0), r * 0.08, BILL.darkened(0.25), 0.0)
 
 ## Five little stars, `level` of them gold (a member of staff's skill).
 func _pips() -> void:

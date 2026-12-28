@@ -8,6 +8,9 @@ signal customer_arrived(id: int)
 signal customer_left(id: int)
 signal item_clicked(item_id: String)
 signal register_clicked
+signal inspect_clicked         # the inspection counter
+signal customer_clicked(id: int)
+signal player_arrived(station: String)   # "register" or "inspect", after player_go
 signal stone_clicked
 signal desk_clicked            # the cutting desk
 signal staff_clicked(role: String)
@@ -19,15 +22,26 @@ const Room = preload("res://shop/room.gd")
 const Goods = preload("res://shop/goods.gd")
 const Stations = preload("res://shop/stations.gd")
 const Crowd = preload("res://shop/crowd.gd")
+const Bills = preload("res://shop/bills.gd")
 const Business = preload("res://data/business.gd")
 const ShopCamera = preload("res://shop/camera.gd")
 
-const CUSTOMER_Z := -0.55
-const CUSTOMER_X := [-0.08, -0.72, -1.36, 0.5]
-const SPARE_X := [1.1, 1.68, 2.26]     # more places at the counter when those are full
-# (None further left than -1.36: the appraiser's bench would leave no way past whoever stands there.)
-const CASHIER_AT := Vector3(1.08, 0.0, 0.5)
-const CASHIER_YAW := PI + 0.26          # facing the customers, turned a little to the register
+## Where customers stand. "line": 0 is across the till, 1 to 4 queue along and back from there.
+## "inspect": 0 is across the inspection counter, 1 and 2 wait for it. Kept clear of one another, of
+## the desk and of a way from the door to either counter; test_walk.gd checks that they are.
+const LINE_SPOTS := [Vector3(0.28, 0, -0.55), Vector3(-0.19, 0, -0.61), Vector3(-0.66, 0, -0.71),
+	Vector3(-0.96, 0, -1.09), Vector3(-0.48, 0, -1.14)]
+const LINE_YAW := [0.0, 0.5, 0.65, 0.75, 0.35]        # turned up the queue, faces still showing
+const INSPECT_SPOTS := [Vector3(1.74, 0, -0.55), Vector3(2.14, 0, -0.9), Vector3(2.2, 0, -1.38)]
+const INSPECT_YAW := [0.0, -0.4, -0.3]
+## Where the shopkeeper stands for each counter, and the hired help who takes it over.
+const STATIONS := ["register", "inspect"]
+const PLAYER_AT := {"register": Vector3(1.08, 0, 0.5), "inspect": Vector3(2.11, 0, 0.56)}
+const PLAYER_YAW := {"register": PI + 0.26, "inspect": PI + 0.6}
+const PLAYER_BESIDE := Vector3(1.52, 0, 0.74)          # when hired help has the place
+const HIRED_AT := {"cashier": Vector3(1.08, 0, 0.5), "appraiser": Vector3(2.11, 0, 0.56)}
+## The shopkeeper's side of the counters, where the middle of someone walking may be.
+const STAFF_FLOOR := Rect2(-0.6, 0.4, 3.3, 0.75)
 const DOOR_OUTSIDE := Vector3(-0.95, 0.0, -3.0)
 const DOOR_INSIDE := Vector3(-0.95, 0.0, -1.95)
 ## Where the middle of someone walking may be: the customers' side of the counter, and the doorway.
@@ -38,8 +52,8 @@ const ROLES := ["cashier", "appraiser", "cutter"]
 ## What "work" looks like in each job.
 const WORK := {"cashier": "tap", "appraiser": "inspect", "cutter": "grind"}
 ## Which way each stands when idle, and while working.
-const STAFF_YAW := {"cashier": PI + 0.3, "appraiser": 0.0, "cutter": 0.0}
-const CASHIER_WORK_YAW := PI + 0.85     # turned to the till
+const STAFF_YAW := {"cashier": PI + 0.3, "appraiser": PI + 0.5, "cutter": 0.0}
+const CASHIER_WORK_YAW := PI + 0.6      # turned to the till
 
 var room: Node3D
 var goods: Node3D
@@ -47,6 +61,9 @@ var camera: Camera3D
 var cashier: Node3D
 var stations: Node3D
 var crowd := Crowd.new()     # who is where on the floor, and the ways they walk
+var behind := Crowd.new()    # the same behind the counters: the shopkeeper, hired cashier and appraiser
+var station := "register"    # where the shopkeeper is, or is heading
+var _arms_free := 0.0         # seconds more for which the shopkeeper's arms slip past the counters
 
 var _staff := {}             # role -> person
 var _upgrades: Array = []
@@ -82,6 +99,9 @@ func _build() -> void:
 	stations.name = "Stations"
 	add_child(stations)
 	stations.build()
+	behind.route.origin = Vector2(-0.65, 0.35)
+	behind.route.cols = 35
+	behind.route.rows = 10
 	_furnish()
 	camera = ShopCamera.new()
 	camera.name = "ShopCamera"
@@ -92,8 +112,13 @@ func _build() -> void:
 	cashier = _new_person({
 		"name": "you", "skin": Color("#e9b08a"), "hair": "hair_bun", "hair_color": Color("#4a2a3f"),
 		"shirt": Color("#fff6ea"), "pants": Color("#3b4a7a"), "extras": ["apron", "bowtie"],
-	}, CASHIER_AT, CASHIER_YAW)
+	}, PLAYER_AT.register, PLAYER_YAW.register)
 	cashier.name = "Cashier"
+	cashier.goal = cashier.pos
+	behind.add(cashier)
+	cashier.arrived.connect(func():
+		_show_hide()
+		player_arrived.emit(station))
 	if _screen == Vector2.ZERO:
 		var size := get_viewport().get_visible_rect().size
 		_screen = size
@@ -102,6 +127,7 @@ func _build() -> void:
 
 func _exit_tree() -> void:
 	Assets.unload()
+	Bills.unload()
 
 func _new_person(look: Dictionary, at: Vector3, facing: float) -> Node3D:
 	var person := Person.new()
@@ -124,8 +150,8 @@ func set_view(view: String, instant := false) -> void:
 	_frame(instant)
 
 func _show_hide() -> void:
-	# Looking closely at the register, you are the cashier.
-	cashier.visible = _view != "register"
+	# Looking closely at the register, you are the cashier (once you have got there).
+	cashier.visible = _view != "register" or cashier.seeking
 	for role in _staff:
 		# Seen from the door, whatever stands on the shop floor would be in the way.
 		var shown: bool = _view != "door"
@@ -133,7 +159,6 @@ func _show_hide() -> void:
 			shown = _view != "register" and _view != "case"
 		_staff[role].visible = shown
 	stations.desk.visible = stations.owned and _view != "door"
-	stations.bench.visible = _staff.has("appraiser") and _view != "door"
 
 func _portrait() -> bool:
 	return _screen.y > _screen.x
@@ -143,7 +168,6 @@ func _frame(instant: bool) -> void:
 		return
 	camera.screen = _screen
 	var tall := _portrait()
-	_place_stations()
 	goods.set_tall(tall)
 	var bottom := _area.size.y * (0.36 if tall else 0.30)
 	var rect := Rect2(_area.position.x + 8.0, _area.position.y + TOP_BAND, maxf(60.0, _area.size.x - 16.0),
@@ -164,8 +188,22 @@ func _frame(instant: bool) -> void:
 				Vector3(0.74, 0.5, 0.34), Vector3(0.74, 0.76, -0.22),
 				# Where the pieces waiting to be rung up sit, beside the till.
 				Vector3(0.08, 0.48, 0.14), Vector3(0.12, 0.68, 0.0)]
-			if not tall:
+			if tall:
+				# Upright there is height to spare: whoever is being served is in the picture too.
+				points.append(LINE_SPOTS[0] + Vector3(0, 0.95, 0))
+			else:
 				points.append_array([Vector3(0.0, 0.48, 0.1), Vector3(1.32, 0.5, 0.0)])
+		"inspect":
+			# From over the shopkeeper's left shoulder, so that they hide neither the tray nor the customer.
+			pitch = 0.6
+			turn = 0.42
+			var half := Vector2(room.INSPECT_SIZE.x, room.INSPECT_SIZE.y) * 0.5
+			var at: Vector3 = room.INSPECT_AT
+			points = [at + Vector3(-half.x, 0.2, half.y), at + Vector3(half.x, 0.2, half.y),
+				at + Vector3(-half.x, 0.48, -half.y), at + Vector3(half.x, 0.48, -half.y), at + Vector3(-half.x, 0.76, -0.12),
+				INSPECT_SPOTS[0] + Vector3(-0.2, 0.75, 0), INSPECT_SPOTS[0] + Vector3(0.2, 0.75, 0),
+				INSPECT_SPOTS[0] + Vector3(0, 1.08, 0), PLAYER_AT.inspect + Vector3(0, 1.05, 0),
+				PLAYER_AT.inspect + Vector3(0.18, 0.55, 0)]
 		"case":
 			pitch = 0.92
 			points = _stock_points()
@@ -183,13 +221,19 @@ func _frame(instant: bool) -> void:
 			points = [Vector3(-w, 0.0, -1.6), Vector3(w, 0.0, -1.6), Vector3(-w * 0.6, 2.0, -2.6), Vector3(w * 0.6, 2.0, -2.6),
 				Vector3(1.1, 0.0, 0.6), Vector3(-w * 0.55, 0.0, 0.3)]
 		_:
-			# Lower than the other views, so the back wall and the shop sign are in the picture.
-			pitch = 0.34 if tall else 0.27
-			# A phone has height to spare: with rows of stock, look down more so each row shows.
-			if tall and goods.items.size() > 4:
-				pitch = 0.46
-			points = [Vector3(0.28, 1.46, -2.45), Vector3(-0.34, 1.3, CUSTOMER_Z), Vector3(0.18, 1.3, CUSTOMER_Z), Vector3(-0.1, 0.25, 0.22),
+			# Lower than the other views, so the back wall and the shop sign are in the picture, but
+			# high enough to see the cutting desk over the top of the till.
+			pitch = 0.39
+			# A phone has height to spare: look down more, so that rows of stock and of people show.
+			if tall:
+				pitch = 0.5
+			points = [Vector3(0.28, 1.46, -2.45), Vector3(0.02, 1.3, -0.55), Vector3(0.54, 1.3, -0.55), Vector3(-0.1, 0.25, 0.22),
 				Vector3(1.3, 1.1, 0.5), Vector3(1.3, 0.46, 0.45), Vector3(0.74, 0.85, 0.0), Vector3(0.1, 0.48, 0.2)]
+			# Both counters with their queues, whether or not anybody is in them: the view stays put.
+			for spot: Vector3 in LINE_SPOTS + INSPECT_SPOTS:
+				points.append_array([spot + Vector3(-0.2, 0.75, 0), spot + Vector3(0.2, 0.75, 0), spot + Vector3(0, 1.04, 0)])
+			points.append_array([room.INSPECT_AT + Vector3(room.INSPECT_SIZE.x * 0.5, 0.25, 0.22),
+				PLAYER_AT.inspect + Vector3(0.08, 1.0, 0)])
 			if not tall:
 				points.append_array([Vector3(-0.95, 0.3, 0.2), Vector3(1.45, 0.3, 0.2)])
 				# A wider shop is seen a little wider.
@@ -216,31 +260,12 @@ func _station_points() -> Array:
 		points.append_array([desk_at + Vector3(-0.27, 0.36, 0.17), desk_at + Vector3(0.27, 0.36, 0.17)])
 	if _staff.has("cutter"):
 		points.append(stations.CUTTER_AT + Vector3(0, 0.98, 0))
-	if _staff.has("cashier"):
-		# Its inner half is enough on a phone: stepping further back would shrink everything.
-		points.append(stations.CASHIER_AT + Vector3(0.13 if _portrait() else 0.2, 0.85, 0))
-	if _staff.has("appraiser"):
-		var at: Vector3 = stations.appraiser_at()
-		points.append(at + Vector3(0.1 if at.x > 0.0 else -0.22, 0.9, 0))
-		# The whole of the bench too, out to its far end.
-		points.append(stations.bench_at + Vector3(0.27 if at.x > 0.0 else -0.27, stations.BENCH_TOP, 0.14))
 	return points
-
-## The appraiser's bench goes where this shape of screen can see it.
-func _place_stations() -> void:
-	var at: Vector3 = stations.BENCH_TALL if _portrait() else stations.BENCH_WIDE
-	if stations.bench_at.is_equal_approx(at):
-		return
-	stations.set_bench(at)
-	if _staff.has("appraiser"):
-		var person: Node3D = _staff.appraiser
-		person.pos = stations.appraiser_at()
-		person.doll.snap(person._targets(0.0))
-	_furnish()
 
 ## Tells the walkers what stands on the floor. Call after anything on it changes.
 func _furnish() -> void:
-	crowd.set_floor(WALK_FLOOR, WALK_DOOR, room.floor_blocks() + stations.floor_blocks(_staff.has("appraiser")))
+	crowd.set_floor(WALK_FLOOR, WALK_DOOR, room.floor_blocks() + stations.floor_blocks())
+	behind.set_floor(STAFF_FLOOR, Rect2(), room.staff_blocks())
 
 func _stock_points() -> Array:
 	var points := []
@@ -271,14 +296,13 @@ func take_item(id: String) -> void:
 
 # ---------------- customers ----------------
 
-func spawn_customer(look: Dictionary) -> int:
+## A new customer comes in from the street to a place at a counter: "line" (0 to 4) or "inspect"
+## (0 to 2). If somebody is there, they wait their turn; nobody ever stands on anybody.
+func spawn_customer(look: Dictionary, place := "line", index := 0) -> int:
 	_build()
 	var id := _next_id
 	_next_id += 1
-	var spot := _free_spot()
 	var person := _new_person(look, DOOR_OUTSIDE, 0.0)
-	person.rest_yaw = 0.0
-	person.look_point = CASHIER_AT + Vector3(0, 0.82, 0)
 	# Out of sight until the way in is free.
 	person.hidden = true
 	person.visible = false
@@ -289,19 +313,39 @@ func spawn_customer(look: Dictionary) -> int:
 	person.gone.connect(func():
 		_drop(id)
 		customer_left.emit(id))
-	crowd.send(person, spot, "enter", Person.WALK_SPEED)
+	crowd.send(person, _take_place(person, place, index), "enter", Person.WALK_SPEED)
 	return id
 
-## The first place along the counter that nobody is at or heading for.
-func _free_spot() -> Vector3:
-	var spot := Vector3.ZERO
-	for x in CUSTOMER_X + SPARE_X:
-		spot = Vector3(x, 0, CUSTOMER_Z)
-		var free := _people.values().all(func(p):
-			return p.mode == "leave" or Vector2(p.goal.x - spot.x, p.goal.z - spot.z).length() > 0.5)
-		if free and crowd.route.open(Vector2(spot.x, spot.z)):
-			break
-	return spot
+## Moves a customer to another place (the line moving up, over to the other counter).
+## customer_arrived is emitted when they get there, also if they were there already.
+func customer_go(id: int, place: String, index := 0) -> void:
+	if _people.has(id) and _people[id].mode != "leave":
+		var person: Node3D = _people[id]
+		crowd.send(person, _take_place(person, place, index), "enter" if person.hidden else "move", Person.WALK_SPEED)
+
+## The spot on the floor for a place at a counter.
+func customer_spot(place: String, index := 0) -> Vector3:
+	var spots: Array = INSPECT_SPOTS if place == "inspect" else LINE_SPOTS
+	return spots[clampi(index, 0, spots.size() - 1)]
+
+## Notes where a customer belongs, and which way they stand and look there.
+func _take_place(person: Node3D, place: String, index: int) -> Vector3:
+	var spots: Array = INSPECT_SPOTS if place == "inspect" else LINE_SPOTS
+	index = clampi(index, 0, spots.size() - 1)
+	person.set_meta("place", "inspect" if place == "inspect" else "line")
+	person.set_meta("index", index)
+	person.rest_yaw = (INSPECT_YAW if place == "inspect" else LINE_YAW)[index]
+	person.look_point = PLAYER_AT["inspect" if place == "inspect" else "register"] + Vector3(0, 0.82, 0)
+	return spots[index]
+
+## Whoever is standing nearest the head of a queue, or null.
+func _served(place: String) -> Node3D:
+	var best: Node3D = null
+	for person in _people.values():
+		if person.mode == "stand" and person.get_meta("place") == place \
+				and (best == null or int(person.get_meta("index")) < int(best.get_meta("index"))):
+			best = person
+	return best
 
 ## Walks a customer to another spot on the floor (a line moving up, another counter). Emits
 ## customer_arrived again when there; waits first if someone is still standing on it.
@@ -354,23 +398,54 @@ func customer_screen_position(id: int) -> Vector2:
 
 # ---------------- the counter ----------------
 
-func put_stone(stone: Dictionary) -> void:
+func put_stone(stone: Dictionary, at := "inspect") -> void:
 	_build()
-	goods.put_stone(stone)
+	goods.put_stone(stone, at)
 	_play("pop")
 
-func put_item(item: Dictionary) -> void:
+func put_item(item: Dictionary, at := "register") -> void:
 	_build()
-	var from := Vector3(-0.1, 0.62, -0.32)
-	for person in _people.values():
-		if person.mode == "stand":
-			from = Vector3(person.pos.x, 0.62, -0.32)
-			break
-	goods.put_piece(item, from)
+	var who := _served("inspect" if at == "inspect" else "line")
+	var from_x: float = who.pos.x if who != null else customer_spot("inspect" if at == "inspect" else "line").x
+	goods.put_piece(item, Vector3(from_x, 0.62, -0.32), at)
 
-func clear_counter() -> void:
+## Takes what lies on a counter away: "register", "inspect", or "" for both.
+func clear_counter(at := "") -> void:
 	_build()
-	goods.clear_counter()
+	goods.clear_counter(at)
+
+# ---------------- the shopkeeper ----------------
+
+func _player_spot(where: String) -> Vector3:
+	var role := "cashier" if where == "register" else "appraiser"
+	return PLAYER_BESIDE if _staff.has(role) else PLAYER_AT[where]
+
+## Runs the shopkeeper over to "register" or "inspect"; player_arrived is emitted when they get there.
+func player_go(where: String) -> void:
+	_build()
+	if not where in STATIONS:
+		return
+	station = where
+	cashier.rest_yaw = PLAYER_YAW[where]
+	var spot := _player_spot(where)
+	if not cashier.seeking and cashier.pos.distance_to(spot) < 0.02:
+		_show_hide()
+		player_arrived.emit.call_deferred(where)
+		return
+	behind.send(cashier, spot, "move", Person.RUN_SPEED)
+	_show_hide()
+
+## Puts the shopkeeper straight where they belong (someone has been hired or sent home).
+func _place_player() -> void:
+	var spot := _player_spot(station)
+	cashier.rest_yaw = PLAYER_YAW[station]
+	if cashier.seeking:
+		behind.send(cashier, spot, "move", Person.RUN_SPEED)
+	elif cashier.pos.distance_to(spot) > 0.01:
+		cashier.pos = spot
+		cashier.goal = spot
+		cashier.yaw = cashier.rest_yaw
+		cashier.doll.snap(cashier._targets(0.0))
 
 # ---------------- register, money, cashier, upgrades ----------------
 
@@ -387,19 +462,27 @@ func open_drawer(open: bool) -> void:
 	_build()
 	_drawer_goal = 1.0 if open else 0.0
 
-func spawn_money(amount: int, to_customer := false) -> void:
+## Bills fly from the customer to the till, or back. id: which customer (else whoever is served).
+func spawn_money(amount: int, to_customer := false, id := -1) -> void:
 	_build()
-	var hands := Vector3(-0.1, 0.66, -0.34)
-	for person in _people.values():
-		if person.mode != "leave":
-			hands = Vector3(person.pos.x + 0.06, 0.66, -0.34)
-			break
-	var till := Vector3(0.46, 0.56, 0.07)
+	var who: Node3D = _people.get(id)
+	if who == null:
+		who = _served("line")
+	if who == null:
+		who = _served("inspect")
+	if who == null:
+		for person in _people.values():
+			if person.mode != "leave":
+				who = person
+				break
+	var inspecting: bool = who != null and who.get_meta("place") == "inspect"
+	var hands := Vector3(-0.1 if who == null else who.pos.x + 0.06, 0.66, -0.34)
+	var till := Vector3(1.94, 0.56, 0.07) if inspecting else Vector3(0.46, 0.56, 0.07)
 	if to_customer:
-		goods.spawn_money(amount, Vector3(0.66, 0.66, 0.16), Vector3(hands.x + 0.1, 0.5, -0.06))
+		goods.spawn_money(amount, Vector3(1.94 if inspecting else 0.66, 0.66, 0.16), Vector3(hands.x + 0.1, 0.5, -0.06))
 	else:
 		goods.spawn_money(amount, hands, till)
-	_play("coin")
+	_play("page")
 
 func cashier_gesture(gesture: String) -> void:
 	_build()
@@ -448,7 +531,7 @@ func set_staff(list: Array) -> void:
 			wanted[member.role] = str(member.get("name", ""))
 	for role in _staff.keys():
 		if wanted.get(role) != _staff[role].get_meta("who"):
-			crowd.remove(_staff[role])
+			(crowd if role == "cutter" else behind).remove(_staff[role])
 			_staff[role].mode = "gone"
 			_staff[role].queue_free()
 			_staff.erase(role)
@@ -458,11 +541,11 @@ func set_staff(list: Array) -> void:
 		var at: Vector3 = stations.CUTTER_AT
 		var height: float = stations.DESK_TOP
 		if role == "cashier":
-			at = stations.CASHIER_AT
+			at = HIRED_AT.cashier
 			height = 0.0
 		elif role == "appraiser":
-			at = stations.appraiser_at()
-			height = stations.BENCH_TOP
+			at = HIRED_AT.appraiser
+			height = room.COUNTER_TOP
 		var person := _new_person(staff_look(role, wanted[role]), at, STAFF_YAW[role])
 		person.name = "Staff_" + str(role)
 		person.set_meta("who", wanted[role])
@@ -470,9 +553,12 @@ func set_staff(list: Array) -> void:
 		if role == "cutter":
 			person.look_point = stations.wheel_position()
 		_staff[role] = person
-		crowd.add(person)
+		person.goal = at
+		(crowd if role == "cutter" else behind).add(person)
 	_furnish()
+	_place_player()
 	crowd.replan()     # someone may now stand where a way went
+	behind.replan()
 	_show_hide()
 	_frame(false)
 
@@ -539,25 +625,40 @@ func _physics_process(delta: float) -> void:
 	if not _built:
 		return
 	crowd.step(delta)
-	var customer: Node3D = null
+	behind.step(delta)
 	for id in _people.keys():
-		if not _people.has(id):
-			continue
-		var person: Node3D = _people[id]
-		if person.mode == "stand" and customer == null:
-			customer = person
-		person.tick(delta)
-	cashier.look_point = null if customer == null else customer.doll.head_top() - Vector3(0, 0.2, 0)
+		if _people.has(id):
+			_people[id].tick(delta)
+	_slip_arms(delta)
+	cashier.look_point = _eyes_on("inspect" if station == "inspect" else "line")
 	cashier.tick(delta)
 	for role in _staff:
 		var person: Node3D = _staff[role]
-		if role == "cashier":
-			person.look_point = cashier.look_point
+		if role == "appraiser":
+			person.look_point = _eyes_on("inspect")
+		elif role == "cashier":
+			person.look_point = _eyes_on("line")
 			if person.emote != "tap":
 				person.rest_yaw = STAFF_YAW.cashier
 		elif role == "cutter" and stations.busy and person.emote == "":
 			person.do_emote("grind")
 		person.tick(delta)
+
+## A forearm snagged on a counter while running and turning beside it would be left behind: they
+## pass through the furniture until the shopkeeper has arrived and turned round.
+func _slip_arms(delta: float) -> void:
+	if cashier.seeking or absf(angle_difference(cashier.yaw, cashier.rest_yaw)) > 0.15:
+		_arms_free = 0.35
+	else:
+		_arms_free = maxf(0.0, _arms_free - delta)
+	cashier.doll.stiff = 1.6 if _arms_free > 0.0 else 1.0
+	for i in [Pose.FA_L, Pose.FA_R]:
+		cashier.doll.bodies[i].collision_mask = 0 if _arms_free > 0.0 else Goods.LAYER_WORLD
+
+## Where to look to meet the customer being served there, or null.
+func _eyes_on(place: String):
+	var who := _served(place)
+	return null if who == null else who.doll.head_top() - Vector3(0, 0.2, 0)
 
 func _process(delta: float) -> void:
 	if not _built:
@@ -594,8 +695,14 @@ func click_targets() -> Array:
 		var lit: bool = goods.items[id].lit
 		add.call("item", id, node.position + Vector3(0, 0.05, 0), 0.17 if lit else 0.11, 44.0 if lit else 30.0)
 	add.call("register", "", room.REGISTER_AT + Vector3(0, 0.13, 0), 0.22, 40.0)
-	if goods.stone_body != null:
-		add.call("stone", "", goods.stone_position(), 0.13, 44.0)
+	add.call("inspect", "", room.INSPECT_AT + Vector3(0, 0.55, 0), 0.26, 40.0)
+	for place in goods.stones:
+		# Wider on the inspection counter, so that a tap near the stone is not taken for the counter.
+		add.call("stone", "", goods.stone_position(place), 0.2 if place == "inspect" else 0.13, 44.0)
+	for id in _people:
+		var person: Node3D = _people[id]
+		if person.visible and person.mode != "leave":
+			add.call("customer", str(id), person.pos + Vector3(0, 0.72, 0), 0.19, 32.0)
 	if stations.desk.visible:
 		add.call("desk", "", stations.DESK_AT + Vector3(0, stations.DESK_TOP + 0.04, 0.05), 0.24, 36.0)
 	for role in _staff:
@@ -623,6 +730,10 @@ func _click(point: Vector2) -> void:
 			item_clicked.emit(target.id)
 		"register":
 			register_clicked.emit()
+		"inspect":
+			inspect_clicked.emit()
+		"customer":
+			customer_clicked.emit(int(target.id))
 		"stone":
 			stone_clicked.emit()
 		"desk":

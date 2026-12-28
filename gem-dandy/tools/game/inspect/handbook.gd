@@ -21,7 +21,7 @@ const STRENGTH_COLOR := {"proof": Style.GREEN, "strong": Style.TEAL, "good": Sty
 ## Under the two dish pictures. The genuine one is an example, never a test a stone can pass: a
 ## lab-grown stone can look just the same in the liquid.
 const DISH_NOTES := {
-	"colour_skin": "The genuine one holds its colour inside, here in straight, angled bands. Not every stone has them. A lab-grown stone can look right in the dish too, so check inside.",
+	"colour_skin": "The genuine one holds its color inside, here in straight, angled bands. Not every stone has them. A lab-grown stone can look right in the dish too, so check inside.",
 	"colour_sheet": "The genuine one is green from top to bottom, not in one layer. Its faint bands are just how it grew. A lab-grown stone can look right in the dish too, so check inside.",
 }
 
@@ -360,7 +360,7 @@ func _build_basics(column: VBoxContainer) -> void:
 		_text(tools, "Just your loupe for now. More turn up once people start bringing stones in.", 15)
 	for key in owned:
 		var tool: Dictionary = Gems.TOOLS[key]
-		var only := " (diamonds)" if key == "tester" else (" (coloured stones)" if key == "immersion" else "")
+		var only := " (diamonds)" if key == "tester" else (" (colored stones)" if key == "immersion" else "")
 		_text(tools, tool.name + only, 17, Style.PLUM)
 		_text(tools, tool.hint, 15)
 	var strength := _card(column, "How strong is a sign?")

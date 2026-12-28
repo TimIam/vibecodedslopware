@@ -1,15 +1,19 @@
 extends Node3D
-## The things that move on the counter: the jewelry for sale (and its hops), the velvet tray with a
-## customer's stone, and the coins and notes. Stone, coins and notes are real rigid bodies.
+## The things that move on the counters: the jewelry for sale (and its hops), the velvet tray with a
+## customer's stone, and the bills (bills.gd: there are no coins). Stones and bills are rigid bodies.
+## A stone or a customer's piece lies at one of two places: "register" or "inspect".
 
 const Assets = preload("res://shop/assets.gd")
 const Gems = preload("res://data/gems.gd")
+const Bills = preload("res://shop/bills.gd")
 
 const LAYER_WORLD := 1
 const LAYER_MONEY := 4
 const LAYER_STONE := 8
 const LAYER_LIP := 16           # an unseen edge round the counter top, for money only
-const TRAY_AT := Vector3(0.1, 0.48, 0.07)
+const PLACES := ["register", "inspect"]
+const TRAY_AT := Vector3(0.1, 0.48, 0.07)       # the velvet tray at the register, out only for a stone
+const INSPECT_TRAY := Vector3(1.74, 0.48, 0.03) # the inspection counter's own, always there
 const ARROW_TOP := 0.215        # the point of a highlight arrow, on the counter's front face
 const ARROW_Z := 0.285
 const HOP_SPOT := Vector3(0.43, 0.48, 0.05)     # by the register
@@ -34,11 +38,15 @@ var slots: Array = []          # the velvet beds (room.gd); their height is wher
 var items := {}                # id -> {node, data, home, lit, taken, size, height}
 var places := 8                # how many the counters hold, so pieces keep their spacing as they sell
 var tall := false              # an upright screen
-var stone_data := {}
-var stone_body: RigidBody3D
-var stone_resting := false
-var put: Node3D                # the piece a customer put down
-var put_id := ""
+var stones := {}               # place -> the stone lying there, see put_stone
+var puts := {}                 # place -> the piece a customer put down
+# The stone the player is looking at: at the inspection counter if there is one, else the other.
+var stone_data: Dictionary:
+	get: return {} if _stone_place() == "" else stones[_stone_place()].data
+var stone_body: RigidBody3D:
+	get: return null if _stone_place() == "" else stones[_stone_place()].body
+var stone_resting: bool:
+	get: return false if _stone_place() == "" else stones[_stone_place()].resting
 
 var _hops: Array = []          # {node, from, to, t, time, spin, id}
 var _marks := {}               # id -> marker node
@@ -47,20 +55,16 @@ var _steps: Array = []         # [x, height, z] of each velvet step under a piec
 var _batch: Node3D             # the pieces standing still, welded to save draw calls
 var _dirty := false
 var _money: Array = []         # {body, age, life, to, sweep, from}
-var _tray: Node3D
-var _tray_top := 0.016
-var _sparkles: Array = []
+var _trays := {}               # place -> the tray's node
+var _tray_tops := {}           # place -> the height of its velvet
 var _t := 0.0
-var _stone_age := 0.0
-var _stone_settle_from := Transform3D.IDENTITY
-var _stone_half := 0.03
-var _stone_low := 0.03
 var _rng := RandomNumberGenerator.new()
 
 static var _star: ImageTexture
 
 func _ready() -> void:
 	_rng.seed = 5
+	_make_tray("inspect")
 
 # ---------------- jewelry ----------------
 
@@ -168,7 +172,7 @@ func _arrange() -> void:
 		if not item.taken:
 			(item.node as Node3D).position = item.home
 			(item.node as Node3D).scale = item.size
-	_hops = _hops.filter(func(h): return h.node == put or items[h.id].taken)
+	_hops = _hops.filter(func(h): return _is_put(h.node) or items[h.id].taken)
 	_weld()
 
 ## Pieces standing still are drawn as one mesh per material; one in the air is drawn by itself.
@@ -253,15 +257,23 @@ func take(id: String) -> bool:
 	_hop(items[id].node, spot, 0.34, 0.62, id, (items[id].size as Vector3) * 1.2)
 	return true
 
-func put_piece(data: Dictionary, from: Vector3) -> void:
-	_clear_put()
-	put = _jewel_node(data)
-	put_id = str(data.get("id", "put"))
-	put.position = from
-	put.scale *= 1.3
-	add_child(put)
-	var spot := Vector3(-0.2, 0.48, 0.03) if stone_body != null else Vector3(0.08, 0.48, 0.04)
-	_hop(put, spot, 0.22, 0.55, "", put.scale)
+func put_piece(data: Dictionary, from: Vector3, at := "register") -> void:
+	_clear_put(at)
+	var node := _jewel_node(data)
+	node.position = from
+	node.scale *= 1.3
+	add_child(node)
+	puts[at] = {"node": node, "id": str(data.get("id", "put"))}
+	var spot: Vector3
+	if at == "inspect":
+		# On the tray, or beside the stone already on it.
+		spot = INSPECT_TRAY + (Vector3(-0.19, 0.0, 0.05) if stones.has(at) else Vector3(0.0, 0.02, 0.0))
+	else:
+		spot = Vector3(-0.2, 0.48, 0.03) if stones.has(at) else Vector3(0.08, 0.48, 0.04)
+	_hop(node, spot, 0.22, 0.55, "", node.scale)
+
+func _is_put(node: Node3D) -> bool:
+	return puts.values().any(func(p): return p.node == node)
 
 func _hop(node: Node3D, to: Vector3, height: float, time: float, id: String, size: Vector3) -> void:
 	for h in _hops.duplicate():
@@ -270,16 +282,18 @@ func _hop(node: Node3D, to: Vector3, height: float, time: float, id: String, siz
 	_hops.append({"node": node, "from": node.position, "to": to, "t": 0.0, "time": time, "height": height,
 		"base": size, "id": id})
 	node.visible = true
-	if node != put:
+	if not _is_put(node):
 		_dirty = true
 
-func _clear_put() -> void:
-	if put != null:
-		for h in _hops.duplicate():
-			if h.node == put:
-				_hops.erase(h)
-		put.queue_free()
-		put = null
+func _clear_put(at: String) -> void:
+	if not puts.has(at):
+		return
+	var node: Node3D = puts[at].node
+	for h in _hops.duplicate():
+		if h.node == node:
+			_hops.erase(h)
+	node.queue_free()
+	puts.erase(at)
 
 ## The fetched pieces are in jewelry boxes at the till: tuck the loose ones out of sight, or
 ## show them again (the sale was called off).
@@ -296,10 +310,15 @@ func stow_fetched(hide: bool) -> void:
 	if changed:
 		_weld()
 
-## Takes the stone and the customer's piece away, and puts picked-up stock back in its case.
-func clear_counter() -> void:
-	clear_stone()
-	_clear_put()
+## Takes the stone and the customer's piece away from a counter ("" for both). Clearing the
+## register also puts picked-up stock back in its case.
+func clear_counter(at := "") -> void:
+	for place in PLACES:
+		if at == "" or at == place:
+			clear_stone(place)
+			_clear_put(place)
+	if at == "inspect":
+		return
 	for id in items:
 		if items[id].taken:
 			items[id].taken = false
@@ -307,11 +326,15 @@ func clear_counter() -> void:
 
 # ---------------- the stone ----------------
 
-func _make_tray() -> void:
-	if _tray != null:
+func _tray_at(at: String) -> Vector3:
+	return INSPECT_TRAY if at == "inspect" else TRAY_AT
+
+func _make_tray(at: String) -> void:
+	if _trays.has(at):
 		return
-	_tray = Node3D.new()
-	_tray.position = TRAY_AT
+	var tray := Node3D.new()
+	tray.position = _tray_at(at)
+	var top_at := 0.016
 	var half := Vector2(0.135, 0.095)
 	var node := Assets.make("shop", "stone_tray")
 	if node != null:
@@ -319,23 +342,23 @@ func _make_tray() -> void:
 		var box := Assets.bounds(node)
 		half = Vector2(box.size.x, box.size.z) * 0.5
 		var top = Assets.anchor("stone_tray", "top")
-		_tray_top = Assets.vec(top).y if top != null else _surface_height(node, box)
+		top_at = Assets.vec(top).y if top != null else _surface_height(node, box)
 	else:
 		node = Node3D.new()
 		node.add_child(Assets.box(Vector3(0.27, 0.016, 0.19), Color("#eab552"), Vector3(0, 0.008, 0), 0.004))
 		node.add_child(Assets.box(Vector3(0.245, 0.006, 0.165), Color("#4b2a5e"), Vector3(0, 0.017, 0)))
-		_tray_top = 0.02
-	_tray.add_child(node)
+		top_at = 0.02
+	tray.add_child(node)
 	# What the stone lands on: the velvet and a low rim.
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_WORLD
 	body.collision_mask = 0
 	var walls := [
-		[Vector3(half.x * 2.0, 0.06, half.y * 2.0), Vector3(0, _tray_top - 0.03, 0)],
-		[Vector3(0.02, 0.09, half.y * 2.0), Vector3(half.x, _tray_top + 0.02, 0)],
-		[Vector3(0.02, 0.09, half.y * 2.0), Vector3(-half.x, _tray_top + 0.02, 0)],
-		[Vector3(half.x * 2.0, 0.09, 0.02), Vector3(0, _tray_top + 0.02, half.y)],
-		[Vector3(half.x * 2.0, 0.09, 0.02), Vector3(0, _tray_top + 0.02, -half.y)],
+		[Vector3(half.x * 2.0, 0.06, half.y * 2.0), Vector3(0, top_at - 0.03, 0)],
+		[Vector3(0.02, 0.09, half.y * 2.0), Vector3(half.x, top_at + 0.02, 0)],
+		[Vector3(0.02, 0.09, half.y * 2.0), Vector3(-half.x, top_at + 0.02, 0)],
+		[Vector3(half.x * 2.0, 0.09, 0.02), Vector3(0, top_at + 0.02, half.y)],
+		[Vector3(half.x * 2.0, 0.09, 0.02), Vector3(0, top_at + 0.02, -half.y)],
 	]
 	for w in walls:
 		var shape := CollisionShape3D.new()
@@ -344,8 +367,10 @@ func _make_tray() -> void:
 		shape.shape = s
 		shape.position = w[1]
 		body.add_child(shape)
-	_tray.add_child(body)
-	add_child(_tray)
+	tray.add_child(body)
+	add_child(tray)
+	_trays[at] = tray
+	_tray_tops[at] = top_at
 
 ## The height of the tray's surface in its middle.
 func _surface_height(node: Node3D, box: AABB) -> float:
@@ -394,10 +419,9 @@ func _gem_mesh(cut: String) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-func put_stone(data: Dictionary, from_height := 0.17) -> void:
-	clear_stone()
-	_make_tray()
-	stone_data = data
+func put_stone(data: Dictionary, at := "inspect", from_height := 0.17) -> void:
+	clear_stone(at)
+	_make_tray(at)
 	var cut: String = data.get("cut", "brilliant")
 	var colour: Color = data.get("color", Color(0.83, 0.94, 1.0))
 	var look := StandardMaterial3D.new()
@@ -421,115 +445,104 @@ func put_stone(data: Dictionary, from_height := 0.17) -> void:
 		mi.material_override = look
 	var box := Assets.bounds(node)
 	node.position -= box.get_center()
-	_stone_half = box.size.y * 0.5
-	_stone_low = _stone_half
 
-	stone_body = RigidBody3D.new()
-	stone_body.mass = 0.05
-	stone_body.collision_layer = LAYER_STONE
-	stone_body.collision_mask = LAYER_WORLD
-	stone_body.continuous_cd = true
+	var body := RigidBody3D.new()
+	body.mass = 0.05
+	body.collision_layer = LAYER_STONE
+	body.collision_mask = LAYER_WORLD
+	body.continuous_cd = true
 	var bounce := PhysicsMaterial.new()
 	bounce.bounce = 0.32
 	bounce.friction = 0.8
-	stone_body.physics_material_override = bounce
+	body.physics_material_override = bounce
 	var shape := CollisionShape3D.new()
 	var s := BoxShape3D.new()
 	s.size = Vector3(box.size.x, maxf(0.045, box.size.y), box.size.z)
 	s.margin = 0.006
 	shape.shape = s
-	stone_body.add_child(shape)
-	stone_body.add_child(node)
-	stone_body.position = TRAY_AT + Vector3(0, _tray_top + from_height, 0)
-	stone_body.rotation = Vector3(0.5, _rng.randf_range(-0.6, 0.6), 0.35)
-	stone_body.angular_velocity = Vector3(2.0, 3.0, -1.5)
-	add_child(stone_body)
-	stone_resting = false
-	_stone_age = 0.0
+	body.add_child(shape)
+	body.add_child(node)
+	body.position = _tray_at(at) + Vector3(0, float(_tray_tops[at]) + from_height, 0)
+	body.rotation = Vector3(0.5, _rng.randf_range(-0.6, 0.6), 0.35)
+	body.angular_velocity = Vector3(2.0, 3.0, -1.5)
+	add_child(body)
+	var sparkles := []
 	for i in 4:
 		var spark := _sparkle(0.03)
 		spark.set_meta("angle", i * 1.7)
 		add_child(spark)
-		_sparkles.append(spark)
+		sparkles.append(spark)
+	stones[at] = {"data": data, "body": body, "resting": false, "age": 0.0, "from": Transform3D.IDENTITY,
+		"half": box.size.y * 0.5, "sparkles": sparkles}
 
-## Where the stone is (for clicking and the camera).
-func stone_position() -> Vector3:
-	return stone_body.position if stone_body != null else TRAY_AT + Vector3(0, 0.05, 0)
+func _stone_place() -> String:
+	if stones.has("inspect"):
+		return "inspect"
+	return "register" if stones.has("register") else ""
 
-func clear_stone() -> void:
-	if stone_body != null:
-		stone_body.queue_free()
-		stone_body = null
-	for s in _sparkles:
-		s.queue_free()
-	_sparkles.clear()
-	stone_data = {}
-	if _tray != null:
-		_tray.queue_free()
-		_tray = null
+## Where the stone at a place is (for clicking and the camera); "" for the one being looked at.
+func stone_position(at := "") -> Vector3:
+	var place := _stone_place() if at == "" else at
+	if not stones.has(place):
+		return _tray_at(place) + Vector3(0, 0.05, 0)
+	return stones[place].body.position
+
+func clear_stone(at := "") -> void:
+	for place in PLACES:
+		if at != "" and at != place:
+			continue
+		if stones.has(place):
+			stones[place].body.queue_free()
+			for s in stones[place].sparkles:
+				s.queue_free()
+			stones.erase(place)
+		# The register's tray goes too; the inspection counter keeps its own.
+		if place == "register" and _trays.has(place):
+			_trays[place].queue_free()
+			_trays.erase(place)
 
 # ---------------- money ----------------
 
 func money_count() -> int:
 	return _money.size()
 
-## Coins and notes thrown from one place to another; they bounce on the counter, then tidy away.
+## Bills thrown from one place to another; they flutter down on the counter, then tidy away.
 func spawn_money(amount: int, from: Vector3, to: Vector3) -> void:
-	var coins := clampi(amount / 60 + 2, 3, 9)
-	var notes := clampi(amount / 400 + 1, 1, 5)
-	for i in mini(coins + notes, 36 - _money.size()):
-		_bill(i < coins, from, to, i * 0.055)
+	var bills := Bills.split(amount)
+	for i in mini(bills.size(), 36 - _money.size()):
+		_bill(bills[i], from, to, i * 0.07)
 
-func _bill(coin: bool, from: Vector3, to: Vector3, wait: float) -> void:
+func _bill(value: int, from: Vector3, to: Vector3, wait: float) -> void:
 	var body := RigidBody3D.new()
 	body.mass = 0.02
-	body.collision_layer = 0        # nothing until it is thrown, so waiting coins do not shove each other
+	body.collision_layer = 0        # nothing until it is thrown, so waiting bills do not shove each other
 	body.collision_mask = 0
 	body.continuous_cd = true
 	var physics := PhysicsMaterial.new()
-	physics.bounce = 0.3 if coin else 0.05
+	physics.bounce = 0.05
 	physics.friction = 0.7
 	body.physics_material_override = physics
 	var shape := CollisionShape3D.new()
-	var node := Assets.make("shop", "coin" if coin else "banknote")
-	if node != null:
-		Assets.paint(node)
-		var box := Assets.bounds(node)
-		node.position -= box.get_center()
-	if coin:
-		if node == null:
-			node = Assets.cylinder(0.027, 0.027, 0.008, Color("#ffc531"))
-			node.material_override = Assets.flat(Color("#ffc531"), 0.25, false, 0.25, 0.003)
-		var s := CylinderShape3D.new()
-		s.radius = 0.027
-		s.height = 0.045          # thicker than it looks: the engine lets bodies sink 2 cm
-		s.margin = 0.004
-		shape.shape = s
-	else:
-		if node == null:
-			node = Node3D.new()
-			node.add_child(Assets.box(Vector3(0.11, 0.004, 0.056), Color("#7ccf8a"), Vector3.ZERO, 0.003))
-			node.add_child(Assets.cylinder(0.017, 0.017, 0.0055, Color("#2f8a58")))
-		var s := BoxShape3D.new()
-		s.size = Vector3(0.1, 0.044, 0.052)
-		s.margin = 0.004
-		shape.shape = s
-		body.linear_damp = 0.2
-		body.angular_damp = 2.0
+	var s := BoxShape3D.new()
+	s.size = Vector3(0.1, 0.044, 0.048)     # thicker than it looks: the engine lets bodies sink 2 cm
+	s.margin = 0.004
+	shape.shape = s
+	body.linear_damp = 0.2
+	body.angular_damp = 2.0
 	body.add_child(shape)
-	body.add_child(node)
+	body.add_child(Bills.note(value))
 	var spread := Vector3(_rng.randf_range(-0.07, 0.07), _rng.randf_range(0, 0.05), _rng.randf_range(-0.05, 0.05))
 	body.position = from + spread
-	body.rotation = Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(0, TAU), _rng.randf_range(-0.6, 0.6))
+	body.rotation = Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.8, 0.8), _rng.randf_range(-0.6, 0.6))
 	body.freeze = true
 	body.visible = false
 	add_child(body)
 	var target := to + Vector3(_rng.randf_range(-0.09, 0.09), 0, _rng.randf_range(-0.05, 0.05))
-	var flight := 0.4 if coin else 0.46
+	var flight := 0.46
 	var velocity := (target - body.position) / flight
 	velocity.y += 0.5 * 9.8 * flight
-	_money.append({"body": body, "age": -wait, "life": 1.7 + _rng.randf() * 0.3, "to": to, "velocity": velocity,
-		"spin": Vector3(_rng.randf_range(-9, 9), _rng.randf_range(-6, 6), _rng.randf_range(-9, 9)) * (1.0 if coin else 0.3),
+	_money.append({"body": body, "value": value, "age": -wait, "life": 1.7 + _rng.randf() * 0.3, "to": to, "velocity": velocity,
+		"spin": Vector3(_rng.randf_range(-3, 3), _rng.randf_range(-2, 2), _rng.randf_range(-3, 3)),
 		"sweep": -1.0, "from": Vector3.ZERO, "out": false})
 
 func clear_money() -> void:
@@ -559,7 +572,7 @@ func _process(delta: float) -> void:
 		if h.t > h.time + 0.4:
 			node.scale = base
 			_hops.erase(h)
-			if node != put:
+			if not _is_put(node):
 				_dirty = true
 	if _dirty:
 		_weld()
@@ -587,39 +600,20 @@ func _process(delta: float) -> void:
 			spark.position = Vector3(cos(a) * 0.11, 0.07 + sin(_t * 5.0 + i) * 0.03, sin(a) * 0.09)
 			spark.scale = Vector3.ONE * maxf(0.05, sin(_t * 7.0 + i * 2.0))
 
-	if stone_body != null:
-		for spark in _sparkles:
+	for place in stones:
+		var stone: Dictionary = stones[place]
+		for spark in stone.sparkles:
 			var phase: float = _t * 1.6 + spark.get_meta("angle")
 			var beat := fmod(phase, 2.0)
 			var around: float = spark.get_meta("angle") * 2.3 + floorf(phase / 2.0) * 1.9
-			spark.position = stone_body.position + Vector3(cos(around) * 0.045, 0.02 + sin(around * 1.7) * 0.022, sin(around) * 0.03)
+			spark.position = stone.body.position + Vector3(cos(around) * 0.045, 0.02 + sin(around * 1.7) * 0.022, sin(around) * 0.03)
 			spark.scale = Vector3.ONE * maxf(0.001, sin(beat * PI)) if beat < 1.0 else Vector3.ONE * 0.001
-			spark.visible = stone_resting
+			spark.visible = stone.resting
 
 func _physics_process(delta: float) -> void:
-	if stone_body != null and not stone_resting:
-		_stone_age += delta
-		var p := stone_body.position - TRAY_AT
-		if not p.is_finite() or absf(p.x) > 0.3 or absf(p.z) > 0.25 or p.y < -0.05:
-			stone_body.position = TRAY_AT + Vector3(0, _tray_top + 0.08, 0)
-			stone_body.linear_velocity = Vector3.ZERO
-		# Once it has bounced and slowed, settle it where it reads well: table up, tipped to the player.
-		if _stone_age > 1.1 or (_stone_age > 0.6 and stone_body.linear_velocity.length() < 0.05):
-			if not stone_body.freeze:
-				stone_body.freeze = true
-				_stone_settle_from = stone_body.transform
-				_stone_age = 2.0
-			var k := clampf((_stone_age - 2.0) / 0.35, 0.0, 1.0)
-			var yaw := _stone_settle_from.basis.get_euler(EULER_ORDER_YXZ).y
-			yaw = clampf(yaw, -0.45, 0.45)
-			var goal := Basis(Vector3.RIGHT, 0.42) * Basis(Vector3.UP, yaw)
-			var at := _stone_settle_from.origin
-			at.x = clampf(at.x, TRAY_AT.x - 0.05, TRAY_AT.x + 0.05)
-			at.z = clampf(at.z, TRAY_AT.z - 0.03, TRAY_AT.z + 0.03)
-			at.y = TRAY_AT.y + _tray_top + _stone_half + 0.008
-			stone_body.transform = _stone_settle_from.interpolate_with(Transform3D(goal, at), k)
-			if k >= 1.0:
-				stone_resting = true
+	for place in stones:
+		if not stones[place].resting:
+			_settle(place, delta)
 
 	for m in _money.duplicate():
 		var body: RigidBody3D = m.body
@@ -656,6 +650,34 @@ func _physics_process(delta: float) -> void:
 			if k >= 1.0:
 				body.queue_free()
 				_money.erase(m)
+
+func _settle(place: String, delta: float) -> void:
+	var stone: Dictionary = stones[place]
+	var body: RigidBody3D = stone.body
+	var tray := _tray_at(place)
+	var top_at: float = _tray_tops[place]
+	stone.age += delta
+	var p := body.position - tray
+	if not p.is_finite() or absf(p.x) > 0.3 or absf(p.z) > 0.25 or p.y < -0.05:
+		body.position = tray + Vector3(0, top_at + 0.08, 0)
+		body.linear_velocity = Vector3.ZERO
+	# Once it has bounced and slowed, settle it where it reads well: table up, tipped to the player.
+	if stone.age > 1.1 or (stone.age > 0.6 and body.linear_velocity.length() < 0.05):
+		if not body.freeze:
+			body.freeze = true
+			stone.from = body.transform
+			stone.age = 2.0
+		var k := clampf((stone.age - 2.0) / 0.35, 0.0, 1.0)
+		var from: Transform3D = stone.from
+		var yaw := clampf(from.basis.get_euler(EULER_ORDER_YXZ).y, -0.45, 0.45)
+		var goal := Basis(Vector3.RIGHT, 0.42) * Basis(Vector3.UP, yaw)
+		var at := from.origin
+		at.x = clampf(at.x, tray.x - 0.05, tray.x + 0.05)
+		at.z = clampf(at.z, tray.z - 0.03, tray.z + 0.03)
+		at.y = tray.y + top_at + float(stone.half) + 0.008
+		body.transform = from.interpolate_with(Transform3D(goal, at), k)
+		if k >= 1.0:
+			stone.resting = true
 
 # ---------------- sparkle ----------------
 

@@ -4,14 +4,15 @@ extends RefCounted
 ## A way is a PackedVector3Array of (x, time, z), walked in straight lines at an even speed.
 
 const CELL := 0.1
-const ORIGIN := Vector2(-3.05, -3.05)
-const COLS := 62
-const ROWS := 27
 const APART := 0.44            # no two people's middles come closer than this
 const MARGIN := 0.19           # nor a person's middle to furniture
 const MOST := 5000             # places looked at before giving up
 const NEAR := (APART - 0.002) * (APART - 0.002)
 
+# The grid searched: the customers' floor unless set otherwise (before set_floor).
+var origin := Vector2(-3.05, -3.05)
+var cols := 62
+var rows := 27
 var floor_rect := Rect2()      # where a person's middle may be
 var door_rect := Rect2()       # and in the doorway, which is one person wide
 var rects: Array[Rect2] = []   # furniture, grown by the margin
@@ -52,13 +53,13 @@ func set_floor(room: Rect2, door: Rect2, blocks: Array) -> bool:
 			rects.append((block as Rect2).grow(MARGIN))
 		else:
 			circles.append(block + Vector3(0, 0, MARGIN))
-	_open_cell.resize(COLS * ROWS)
-	for i in COLS * ROWS:
+	_open_cell.resize(cols * rows)
+	for i in cols * rows:
 		_open_cell[i] = 1 if open(_cell(i)) else 0
 	return true
 
 func _cell(i: int) -> Vector2:
-	return ORIGIN + Vector2(i % COLS, i / COLS) * CELL
+	return origin + Vector2(i % cols, i / cols) * CELL
 
 ## May a person's middle be here (furniture and walls only)?
 func open(p: Vector2) -> bool:
@@ -199,16 +200,16 @@ func _clash(a: Vector2, v: Vector2, t: float, d: float) -> bool:
 ## Can the goal be reached at all round those who are standing still? Far cheaper than finding
 ## out by searching every way there is.
 func _walled_off(from: Vector2, to: Vector2) -> bool:
-	var goal := Vector2i(roundi((to.x - ORIGIN.x) / CELL), roundi((to.y - ORIGIN.y) / CELL))
-	var start := Vector2i(roundi((from.x - ORIGIN.x) / CELL), roundi((from.y - ORIGIN.y) / CELL))
+	var goal := Vector2i(roundi((to.x - origin.x) / CELL), roundi((to.y - origin.y) / CELL))
+	var start := Vector2i(roundi((from.x - origin.x) / CELL), roundi((from.y - origin.y) / CELL))
 	var shut := _open_cell.duplicate()
 	for p in _still:
-		var cx := roundi((p.x - ORIGIN.x) / CELL)
-		var cy := roundi((p.y - ORIGIN.y) / CELL)
-		for y in range(maxi(0, cy - 5), mini(ROWS, cy + 6)):
-			for x in range(maxi(0, cx - 5), mini(COLS, cx + 6)):
-				if _cell(y * COLS + x).distance_squared_to(p) < NEAR:
-					shut[y * COLS + x] = 0
+		var cx := roundi((p.x - origin.x) / CELL)
+		var cy := roundi((p.y - origin.y) / CELL)
+		for y in range(maxi(0, cy - 5), mini(rows, cy + 6)):
+			for x in range(maxi(0, cx - 5), mini(cols, cx + 6)):
+				if _cell(y * cols + x).distance_squared_to(p) < NEAR:
+					shut[y * cols + x] = 0
 	# Outwards from the goal until near the start.
 	var todo: Array[Vector2i] = [goal]
 	var seen := {goal: true}
@@ -216,10 +217,10 @@ func _walled_off(from: Vector2, to: Vector2) -> bool:
 		var at: Vector2i = todo.pop_back()
 		if absi(at.x - start.x) <= 2 and absi(at.y - start.y) <= 2:
 			return false
-		for y in range(maxi(0, at.y - 1), mini(ROWS, at.y + 2)):
-			for x in range(maxi(0, at.x - 1), mini(COLS, at.x + 2)):
+		for y in range(maxi(0, at.y - 1), mini(rows, at.y + 2)):
+			for x in range(maxi(0, at.x - 1), mini(cols, at.x + 2)):
 				var next := Vector2i(x, y)
-				if not seen.has(next) and shut[y * COLS + x] == 1:
+				if not seen.has(next) and shut[y * cols + x] == 1:
 					seen[next] = true
 					todo.append(next)
 	return true
@@ -294,11 +295,11 @@ func plan(from: Vector2, to: Vector2, t0: float, hold: float, speed: float, othe
 		var next: Array = [-2]
 		var stuck := not open(here)     # furniture turned up on top of us: walk out of it
 		var reach := 7 if stuck else (2 if key < 0 else 1)
-		var cx := roundi((here.x - ORIGIN.x) / CELL)
-		var cy := roundi((here.y - ORIGIN.y) / CELL)
-		for y in range(maxi(0, cy - reach), mini(ROWS, cy + reach + 1)):
-			for x in range(maxi(0, cx - reach), mini(COLS, cx + reach + 1)):
-				var i := y * COLS + x
+		var cx := roundi((here.x - origin.x) / CELL)
+		var cy := roundi((here.y - origin.y) / CELL)
+		for y in range(maxi(0, cy - reach), mini(rows, cy + reach + 1)):
+			for x in range(maxi(0, cx - reach), mini(cols, cx + reach + 1)):
+				var i := y * cols + x
 				if _open_cell[i] == 1 and (x != cx or y != cy or key < 0):
 					next.append(i)
 		for i in next:

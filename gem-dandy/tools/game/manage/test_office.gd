@@ -180,7 +180,7 @@ func _stock() -> void:
 	game.stock = []
 	game.money = 0
 	office.refresh()
-	_check("an empty till buys nothing", _off("restock_all", "Till is short") and office.button("slot:0").disabled
+	_check("an empty till buys nothing", _off("restock_all", "Not enough cash") and office.button("slot:0").disabled
 		and not office.buy_slot(0) and not office.restock_all() and game.stock.is_empty() and game.money == 0)
 	game.money = Business.wholesale(office.offer_for_slot(0))
 	office.refresh()
@@ -208,7 +208,7 @@ func _shop() -> void:
 	_set_level(3)
 	game.money = 100
 	office.refresh()
-	_check("a poor till is told so", _off("expand:2", "Till is short") and not office.buy_expansion(2))
+	_check("a poor till is told so", _off("expand:2", "Not enough cash") and not office.buy_expansion(2))
 	_set_level(5)
 	game.money = 10000
 	office.refresh()
@@ -232,7 +232,7 @@ func _shop() -> void:
 	office.upgrade_requested.disconnect(till)
 	game.money = 10
 	office.refresh()
-	_check("fittings wait for the money", _off("upgrade:chandelier", "Till is short")
+	_check("fittings wait for the money", _off("upgrade:chandelier", "Not enough cash")
 		and not office.request_upgrade("chandelier"))
 
 func _desk() -> void:
@@ -247,7 +247,7 @@ func _desk() -> void:
 	_set_level(2)
 	game.money = 400
 	office.refresh()
-	_check("the desk needs the money", _off("tool:desk", "Till is short") and not office.buy_tool("desk"))
+	_check("the desk needs the money", _off("tool:desk", "Not enough cash") and not office.buy_tool("desk"))
 	_check("index gear needs the desk first", _off("tool:dops", "Needs the desk") and not office.buy_tool("dops"))
 	game.money = 5000
 	office.refresh()
@@ -263,7 +263,7 @@ func _desk() -> void:
 		and _said("lesson_requested") == ["cabochon", "step"] and game.money == after_gear)
 	game.money = 10
 	office.refresh()
-	_check("but the fee must be in the till", _off("lesson:step", "Till is short"))
+	_check("but the fee must be in the till", _off("lesson:step", "Not enough cash"))
 	office.paid_lessons = ["step"]
 	office.refresh()
 	_check("unless it is already paid", office.press("lesson:step") and game.money == 10)
@@ -273,7 +273,7 @@ func _desk() -> void:
 	_check("the saved list of paid lessons counts too", office.press("lesson:step")
 		and office.button("lesson:step").text == "Try again")
 	game.paid_lessons = []
-	_check("rough waits for the money", _off("rough:ruby", "Till is short") and not office.buy_rough("ruby"))
+	_check("rough waits for the money", _off("rough:ruby", "Not enough cash") and not office.buy_rough("ruby"))
 
 	game.money = 1000
 	office.refresh()
@@ -319,7 +319,7 @@ func _staff() -> void:
 	_set_level(3)
 	game.money = 100
 	office.refresh()
-	_check("hiring needs the money", _off("hire:cashier", "Till is short") and not office.hire("cashier"))
+	_check("hiring needs the money", _off("hire:cashier", "Not enough cash") and not office.hire("cashier"))
 	game.money = 5000
 	office.refresh()
 	var till: int = 5000 - Business.ROLES.cashier.hire
@@ -350,7 +350,7 @@ func _staff() -> void:
 		and _off("train:appraiser", "Fully trained") and not office.train("appraiser") and game.money == money)
 	game.money = 0
 	office.refresh()
-	_check("training needs the money", _off("train:cutter", "Till is short") and not office.train("cutter"))
+	_check("training needs the money", _off("train:cutter", "Not enough cash") and not office.train("cutter"))
 
 	var wages := Business.wages(game.staff)
 	_check("a day off is unpaid", office.press("duty:cutter") and not office.member("cutter").on

@@ -1,16 +1,14 @@
 extends SceneTree
 ## Does anyone walk through anyone?  node gem-dandy/tools/godot.mjs script res://shop/test_walk.gd
 ## First the real shop with its bodies, at each size and both shapes of screen: several people come
-## in at once, pass each other at the door and stand in a line that moves up. Then thousands of
-## random comings and goings with the bodies left out. Nobody may come closer than the rule to
-## anybody or anything, and everyone must get there in good time.
+## in at once, pass each other at the door and stand in a line that moves up, with a second queue at
+## the inspection counter and the shopkeeper running between the two. Then thousands of random
+## comings and goings with the bodies left out. Nobody may come closer than the rule to anybody or
+## anything, and everyone must get there in good time.
 
 const APART := 0.43          # middles of two people, metres
 const HIPS_APART := 0.36     # and their bodies, which wobble behind
 const CLEAR := 0.17          # middle to furniture
-const LINE := [Vector3(0.74, 0, -0.55), Vector3(0.22, 0, -0.55), Vector3(-0.3, 0, -0.55), Vector3(-0.82, 0, -0.55), Vector3(-1.34, 0, -0.55)]
-const INSPECT := Vector3(1.45, 0, -0.55)     # the far side of the register
-
 var shop: Node3D
 var _fails := 0
 var _arrived := {}
@@ -18,6 +16,7 @@ var _left := {}
 var _closest := 10.0
 var _closest_hips := 10.0
 var _closest_furniture := 10.0
+var _closest_behind := 10.0      # the shopkeeper's side: to the furniture there
 var _where := ""
 var _worst_case := ""
 var _seed := 100             # of the random run
@@ -70,12 +69,13 @@ func _reset_measures() -> void:
 	_closest = 10.0
 	_closest_hips = 10.0
 	_closest_furniture = 10.0
+	_closest_behind = 10.0
 	_worst_case = ""
 
 ## How far a floor point is from the raw furniture (walkers are kept MARGIN further than it).
-func _from_furniture(p: Vector2) -> float:
+func _from_furniture(p: Vector2, blocks = null) -> float:
 	var nearest := 10.0
-	for block in shop.room.floor_blocks() + shop.stations.floor_blocks(shop._staff.has("appraiser")):
+	for block in (shop.room.floor_blocks() + shop.stations.floor_blocks() if blocks == null else blocks):
 		if block is Rect2:
 			var r: Rect2 = block
 			nearest = minf(nearest, p.distance_to(p.clamp(r.position, r.end)))
@@ -84,13 +84,16 @@ func _from_furniture(p: Vector2) -> float:
 	return nearest
 
 func _measure() -> void:
-	var people: Array = shop._people.values() + shop._staff.values()
+	var people: Array = shop._people.values() + shop._staff.values() + [shop.cashier]
 	for i in people.size():
 		var a: Node3D = people[i]
 		if a.hidden or a.mode == "gone":
 			continue
 		var at := Vector2(a.pos.x, a.pos.z)
-		if a.seeking:
+		if a == shop.cashier or a == shop._staff.get("cashier") or a == shop._staff.get("appraiser"):
+			if a.seeking:
+				_closest_behind = minf(_closest_behind, _from_furniture(at, shop.room.staff_blocks()))
+		elif a.seeking:
 			_closest_furniture = minf(_closest_furniture, _from_furniture(at))
 		for k in range(i + 1, people.size()):
 			var b: Node3D = people[k]
@@ -118,6 +121,15 @@ func _until(done: Callable, seconds: float) -> float:
 func _there(ids: Array) -> bool:
 	return ids.all(func(id): return shop._people.has(id) and shop._people[id].mode == "stand")
 
+## Sends the shopkeeper over and waits for them.
+func _run_to(where: String) -> void:
+	var told := []
+	var hear := func(w): told.append(w)
+	shop.player_arrived.connect(hear)
+	shop.player_go(where)
+	await _timed("the shopkeeper runs to the %s" % where, func(): return told.has(where), 6.0)
+	shop.player_arrived.disconnect(hear)
+
 func _gone(ids: Array) -> bool:
 	return ids.all(func(id): return _left.has(id))
 
@@ -143,66 +155,96 @@ func _scene(name: String) -> void:
 	print("-- ", name)
 	_reset_measures()
 
+	var line_at: Array = shop.LINE_SPOTS
+	var inspect_at: Array = shop.INSPECT_SPOTS
+
 	# Four at once: one door, one behind another.
 	var four := []
 	for i in 4:
-		four.append(shop.spawn_customer(_look(i)))
+		four.append(shop.spawn_customer(_look(i), "line", i))
 	await _timed("four come in at once", func(): return _there(four), 25.0)
 
 	# Two go (one glum and slow) while two more come the other way.
 	shop.customer_leave(four[0], true)
 	shop.customer_leave(four[2], false)
-	var two := [shop.spawn_customer(_look(4)), shop.spawn_customer(_look(5))]
+	var two := [shop.spawn_customer(_look(4), "line", 0), shop.spawn_customer(_look(5), "line", 2)]
 	await _timed("two leave as two come in", func(): return _there(two) and _gone([four[0], four[2]]), 25.0)
 
-	# Cross over: the two ends of the counter swap through a third place.
+	# Cross over: two swap places through the inspection counter.
 	var a: int = four[1]
 	var b: int = four[3]
-	var at_a: Vector3 = shop._people[a].pos
-	var at_b: Vector3 = shop._people[b].pos
-	shop.customer_walk_to(a, INSPECT)
-	shop.customer_walk_to(b, at_a)
+	shop.customer_go(a, "inspect", 0)
+	shop.customer_go(b, "line", 1)
 	await _timed("two change places", func(): return _there([a, b]), 20.0)
-	shop.customer_walk_to(a, at_b)
-	await _timed("and on to the other's", func(): return _there([a, b]) and shop._people[a].pos.distance_to(at_b) < 0.01, 20.0)
+	shop.customer_go(a, "line", 3)
+	await _timed("and on to the other's", func(): return _there([a, b]) and shop._people[a].pos.distance_to(line_at[3]) < 0.01, 20.0)
 
 	for id in shop._people.keys():
 		shop.customer_leave(id, true)
 	await _timed("all go home together", func(): return shop._people.is_empty(), 30.0)
 
-	# A line at the register that moves up as the front is served.
+	# Both queues at once, as full as they get, and the shopkeeper going back and forth.
 	var line := []
-	for i in LINE.size():
-		var id: int = shop.spawn_customer(_look(i))
-		shop.customer_walk_to(id, LINE[i])
-		line.append(id)
-	await _timed("five form a line", func(): return _there(line), 30.0)
+	var waiting := []
+	for i in 8:
+		if i % 3 == 2 or line.size() == 5:
+			waiting.append(shop.spawn_customer(_look(i), "inspect", waiting.size()))
+		else:
+			line.append(shop.spawn_customer(_look(i), "line", line.size()))
+	await _run_to("inspect")
+	await _run_to("register")
+	await _timed("a full line and a full queue", func(): return _there(line) and _there(waiting), 40.0)
+	await _run_to("inspect")
 	var joined := 0
 	for round in 4:
 		var front: int = line.pop_front()
 		shop.customer_leave(front, round != 1)
 		for i in line.size():
-			shop.customer_walk_to(line[i], LINE[i])
-		if round < 2:
-			var id: int = shop.spawn_customer(_look(10 + joined))
+			shop.customer_go(line[i], "line", i)
+		if round == 1:
+			# The one at the inspection counter comes to pay, and the queue there moves up.
+			var seen: int = waiting.pop_front()
+			shop.customer_go(seen, "line", line.size())
+			line.append(seen)
+			for i in waiting.size():
+				shop.customer_go(waiting[i], "inspect", i)
+		elif round == 3:
+			var id: int = shop.spawn_customer(_look(10 + joined), "inspect", waiting.size())
 			joined += 1
-			shop.customer_walk_to(id, LINE[line.size()])
+			waiting.append(id)
+		elif round < 2:
+			var id: int = shop.spawn_customer(_look(10 + joined), "line", line.size())
+			joined += 1
 			line.append(id)
-		await _timed("the line moves up, %d" % (round + 1), func(): return _there(line) and _gone([front]), 25.0)
-	var where_line := line.all(func(id): return shop._people[id].pos.distance_to(LINE[line.find(id)]) < 0.01)
-	_ok(where_line, "everyone is in their place in the line")
+		await _run_to("register" if round % 2 == 0 else "inspect")
+		await _timed("the line moves up, %d" % (round + 1), func(): return _there(line) and _there(waiting) and _gone([front]), 25.0)
+	var placed := line.all(func(id): return shop._people[id].pos.distance_to(line_at[line.find(id)]) < 0.01) \
+		and waiting.all(func(id): return shop._people[id].pos.distance_to(inspect_at[waiting.find(id)]) < 0.01)
+	_ok(placed, "everyone is in their place in the line and at the inspection counter")
+	await _run_to("register")
 
 	# Told to go while still on the way in, and told to wait for a place still taken.
-	var late: int = shop.spawn_customer(_look(20))
-	shop.customer_walk_to(late, LINE[0])
+	var late: int = shop.spawn_customer(_look(20), "line", 4)
+	shop.customer_go(late, "line", 0)
 	await _until(func(): return false, 4.0)
-	_ok(shop._people[late].pos.distance_to(LINE[0]) > 0.4, "waits while somebody stands on the spot")
+	_ok(shop._people[late].pos.distance_to(line_at[0]) > 0.4, "waits while somebody stands on the spot")
 	shop.customer_leave(line[0], true)
-	await _timed("and steps in once they have gone", func(): return _there([late]) and shop._people[late].pos.distance_to(LINE[0]) < 0.01, 25.0)
-	var passing: int = shop.spawn_customer(_look(21))
+	await _timed("and steps in once they have gone", func(): return _there([late]) and shop._people[late].pos.distance_to(line_at[0]) < 0.01, 25.0)
+	var passing: int = shop.spawn_customer(_look(21), "line", 4)
 	await _until(func(): return shop._people[passing].pos.z > -1.9, 20.0)
 	shop.customer_leave(passing, true)
 	await _timed("turned back half way in", func(): return _gone([passing]), 20.0)
+
+	shop.clear_customers()
+	var first: int = shop.spawn_customer(_look(22), "inspect", 0)
+	var second: int = shop.spawn_customer(_look(23), "inspect", 1)
+	await _timed("two more at the inspection counter", func(): return _there([first, second]), 25.0)
+	shop.customer_go(second, "inspect", 0)
+	await _until(func(): return false, 12.0)
+	_ok(shop._people[second].pos.distance_to(shop._people[first].pos) > APART, "told to go to a taken place: still keeps off after 12 s")
+	shop.customer_go(first, "inspect", 1)
+	await _timed("told to swap outright, they manage", func(): return _there([first, second]) \
+		and shop._people[second].pos.distance_to(inspect_at[0]) < 0.01 and shop._people[first].pos.distance_to(inspect_at[1]) < 0.01, 30.0)
 
 	for id in shop._people.keys():
 		shop.customer_leave(id, true)
@@ -210,6 +252,7 @@ func _scene(name: String) -> void:
 	_ok(_closest >= APART, "nobody closer than %.2f m (closest %.3f)%s" % [APART, _closest, "" if _closest >= APART else "  " + _worst_case])
 	_ok(_closest_hips >= HIPS_APART, "bodies no closer than %.2f m (closest %.3f)" % [HIPS_APART, _closest_hips])
 	_ok(_closest_furniture >= CLEAR, "nobody walked into the furniture (closest %.3f)" % _closest_furniture)
+	_ok(_closest_behind >= CLEAR, "nor behind the counters (closest %.3f)" % _closest_behind)
 
 ## The game as it plays: one leaves and the next comes 1.3 s later, and must beat flow's 9 s.
 func _turnover(name: String) -> void:
@@ -241,16 +284,17 @@ func _run() -> void:
 	shop.customer_arrived.connect(func(id): _arrived[id] = true)
 	shop.customer_left.connect(func(id): _left[id] = true)
 
+	# The floor is the same on a wide screen and a tall one, so one of each is enough per size.
 	for level in [1, 2, 3]:
-		for screen in [wide, tall]:
-			shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
-			shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
-			shop.set_expansion(level)
-			shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
-			shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
-			var name := "size %d, %s screen, desk and staff" % [level, "tall" if screen == tall else "wide"]
-			await _scene(name)
-			await _turnover(name)
+		var screen: Vector2 = tall if level == 2 else wide
+		shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
+		shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
+		shop.set_expansion(level)
+		shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+		shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
+		var name := "size %d, desk and staff" % level
+		await _scene(name)
+		await _turnover(name)
 		# The bare shop too.
 		shop.set_upgrades([])
 		shop.set_cutting_desk(false, [])
@@ -272,8 +316,7 @@ func _run() -> void:
 func _every_place(wide: Vector2, tall: Vector2) -> void:
 	print("-- every place can be reached past everybody at the others")
 	var door := Vector2(shop.DOOR_OUTSIDE.x, shop.DOOR_OUTSIDE.z)
-	var sets := {"counter places": shop.CUSTOMER_X.map(func(x): return Vector3(x, 0, shop.CUSTOMER_Z))
-		+ shop.SPARE_X.map(func(x): return Vector3(x, 0, shop.CUSTOMER_Z)), "the line and the inspection counter": LINE + [INSPECT]}
+	var places: Array = shop.LINE_SPOTS + shop.INSPECT_SPOTS
 	shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
 	shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
 	shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
@@ -281,30 +324,33 @@ func _every_place(wide: Vector2, tall: Vector2) -> void:
 		shop.set_expansion(level)
 		for screen in [wide, tall]:
 			shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
-			for name in sets:
-				var places: Array = sets[name]
-				var cut_off := []
-				for spot in places:
-					var others := []
-					for p in places + [shop.stations.CUTTER_AT, shop.stations.appraiser_at()]:
-						if p != spot:
-							others.append([PackedVector3Array([Vector3(p.x, 0, p.z)]), false, false])
-					var at := Vector2(spot.x, spot.z)
-					if shop.crowd.route.plan(door, at, 0.0, 0.0, 0.95, others, true, false).is_empty() \
-							or shop.crowd.route.plan(at, door, 0.0, 0.0, 0.95, others, false, true).is_empty():
-						cut_off.append(spot.x)
-				_ok(cut_off.is_empty(), "size %d %s: %s%s" % [level, "tall" if screen == tall else "wide", name, "" if cut_off.is_empty() else "  CUT OFF at x " + str(cut_off)])
+			var cut_off := []
+			for spot in places:
+				var others := []
+				for p in places + [shop.stations.CUTTER_AT]:
+					if p != spot:
+						others.append([PackedVector3Array([Vector3(p.x, 0, p.z)]), false, false])
+				var at := Vector2(spot.x, spot.z)
+				if shop.crowd.route.plan(door, at, 0.0, 0.0, 0.95, others, true, false).is_empty() \
+						or shop.crowd.route.plan(at, door, 0.0, 0.0, 0.95, others, false, true).is_empty():
+					cut_off.append(spot)
+			# Behind the counters: between the two stations, and aside, past the hired help.
+			var stand: Array = [shop.PLAYER_AT.register, shop.PLAYER_AT.inspect, shop.PLAYER_BESIDE]
+			for pair in [[0, 1, []], [1, 0, []], [2, 1, [shop.HIRED_AT.cashier]], [2, 0, [shop.HIRED_AT.appraiser]]]:
+				var others: Array = pair[2].map(func(p): return [PackedVector3Array([Vector3(p.x, 0, p.z)]), false, false])
+				var from: Vector3 = stand[pair[0]]
+				var to: Vector3 = stand[pair[1]]
+				if shop.behind.route.plan(Vector2(from.x, from.z), Vector2(to.x, to.z), 0.0, 0.0, 1.7, others, false, false).is_empty():
+					cut_off.append(to)
+			_ok(cut_off.is_empty(), "size %d %s: both queues, and both counters from behind%s" % [level, "tall" if screen == tall else "wide", "" if cut_off.is_empty() else "  CUT OFF " + str(cut_off)])
 
 # ---------------- the long random run ----------------
 
 func _random_days() -> void:
 	print("-- random comings and goings")
 	var Crowd = load("res://shop/crowd.gd")
-	var spots := []
-	for x in shop.CUSTOMER_X + shop.SPARE_X:
-		spots.append(Vector3(x, 0, shop.CUSTOMER_Z))
-	spots.append_array(LINE)
-	spots.append(INSPECT)
+	# The places the game sends people to: the two queues.
+	var spots: Array = shop.LINE_SPOTS + shop.INSPECT_SPOTS
 	for level in [1, 2, 3]:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = _seed + level
@@ -312,7 +358,7 @@ func _random_days() -> void:
 		shop.set_expansion(level)
 		shop.set_cutting_desk(true, ["desk"])
 		var crowd = Crowd.new()
-		crowd.set_floor(shop.WALK_FLOOR, shop.WALK_DOOR, shop.room.floor_blocks() + shop.stations.floor_blocks(true))
+		crowd.set_floor(shop.WALK_FLOOR, shop.WALK_DOOR, shop.room.floor_blocks() + shop.stations.floor_blocks())
 		var cutter := Ghost.new()
 		cutter.pos = shop.stations.CUTTER_AT
 		cutter.hidden = false

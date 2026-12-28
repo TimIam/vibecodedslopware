@@ -10,6 +10,7 @@ var text := ""
 var _label: Label
 var _target = null          # Rect2 of the thing to press, or null
 var _to = null              # Rect2 to slide it to, or null
+var _top := 76.0            # where it may start: under the top bar and anything below that
 var _area := Rect2()
 var _bottom := false
 var _avoid = null           # Rect2 the words must not sit on, or null
@@ -34,8 +35,9 @@ func _init() -> void:
 		s.set_corner_radius_all(20)
 
 ## area: where the game is (the screen without a docked handbook). avoid: see flow.gd _keep_clear().
-func point(hint: String, target, area: Rect2, bottom := false, to = null, avoid = null) -> void:
+func point(hint: String, target, area: Rect2, bottom := false, to = null, avoid = null, top := 76.0) -> void:
 	text = hint
+	_top = top
 	_avoid = avoid
 	_target = target
 	_to = to
@@ -53,7 +55,7 @@ func _process(delta: float) -> void:
 	var h := banner.size.y
 	var x := _area.position.x + (_area.size.x - w) * 0.5
 	# Under the top bar, unless that is where the thing to press is.
-	var y := 76.0
+	var y := _top
 	if _bottom:
 		y = size.y - h - 10.0
 	elif _target != null:

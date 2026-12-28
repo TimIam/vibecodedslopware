@@ -4,6 +4,7 @@ extends RefCounted
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
+const Barter = preload("res://barter/rules.gd")
 const Business = preload("res://data/business.gd")
 const Ui = preload("res://flow/ui.gd")
 const Stars = preload("res://flow/stars.gd")
@@ -54,11 +55,23 @@ static func intro(card: Control, flow: Node) -> void:
 	card.body.add_child(Ui.text(name, 30, Style.PLUM, true))
 	card.body.add_child(Ui.text(text, 19, Style.INK, true))
 	var normal := not Days.TUTORIAL.has(Game.day)
+	if normal:
+		if Game.day == Days.CALM_DAY:
+			_tip(card.body, "On your own now. Buyers line up at the register and stones go to the inspection counter: run between the two.")
+		elif Game.day == Days.CALM_DAY + 1:
+			_tip(card.body, "From today nobody waits for ever. Watch the little bars over their heads.")
+		var word := Days.word_of_mouth(Game.reputation)
+		if Barter.talk(Game.sour) > 0:
+			_tip(card.body, "People are still talking about a low offer: fewer will come in, and good work counts half.")
+		elif word > 0:
+			_tip(card.body, "Your good name is bringing %d more in today." % word)
+		elif word < 0:
+			_tip(card.body, "Your rating is keeping people away today.")
 	if normal and Game.stock.is_empty():
 		_tip(card.body, "Your counters are empty! Restock in the office, or buyers will leave.")
 	var wages := Business.wages(Game.staff)
 	if normal and wages > Game.money:
-		_tip(card.body, "The till can't cover today's wages (%s). Give someone the day off in the office." % Ui.money(wages))
+		_tip(card.body, "The register can't cover today's wages (%s). Give someone the day off in the office." % Ui.money(wages))
 	_button(card.foot, "Open the door", Style.GREEN, flow.open_door, Color.WHITE, 22)
 	if normal:
 		_button(card.foot, "Visit the office", Style.GOLD, flow.open_office, Style.INK, 18)
@@ -120,7 +133,7 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 	var done := Game.day - 1
 	card.body.add_child(Ui.text("Day %d done" % done, 30, Style.PLUM, true))
 	var earned: int = flow.day_earned
-	card.body.add_child(Ui.text("Till: %s" % Ui.money(Game.money), 22, Style.INK, true))
+	card.body.add_child(Ui.text("Register: %s" % Ui.money(Game.money), 22, Style.INK, true))
 	var today := "Today: %s" % flow.signed(earned)
 	if flow.day_wages > 0:
 		today += ", after %s wages" % Ui.money(flow.day_wages)
@@ -137,7 +150,7 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 		_tip(card.body, words)
 	var wages := Business.wages(Game.staff)
 	if flow.day_short == 0 and not Days.TUTORIAL.has(Game.day) and wages > Game.money:
-		_tip(card.body, "The till can't cover day %d's wages (%s) yet. Give someone the day off in the office."
+		_tip(card.body, "The register can't cover day %d's wages (%s) yet. Give someone the day off in the office."
 			% [Game.day, Ui.money(wages)])
 	for entry in flow.day_log:
 		var color: Color = Style.GREEN.darkened(0.25) if entry.good > 0 else (Style.RED.darkened(0.1) if entry.good < 0 else Style.PLUM)

@@ -1,5 +1,6 @@
 extends Node3D
-## Where the hired people work, and the cutting desk with its wheel. Built from plain shapes.
+## The cutting desk with its wheel, built from plain shapes. (The hired cashier and appraiser stand at
+## the till and at the inspection counter: shop.gd says where, room.gd builds the counter.)
 ##
 ## The desk stands on the floor behind the customer, in the gap between them and the till: from
 ## behind the counter that shows the whole of it on a phone and on a desktop, and it hides nothing.
@@ -7,24 +8,16 @@ extends Node3D
 const Assets = preload("res://shop/assets.gd")
 
 const DESK_TOP := 0.35
-const DESK_AT := Vector3(0.37, 0.0, -1.65)
-const CUTTER_AT := Vector3(0.37, 0.0, -1.99)
-const CASHIER_AT := Vector3(1.56, 0.0, 0.43)    # at the end of the counter, beside the till
-const BENCH_TOP := 0.34
-## The appraiser's bench: to the left on a wide screen, to the right where a phone can see it.
-const BENCH_WIDE := Vector3(-1.7, 0.0, -1.1)
-const BENCH_TALL := Vector3(1.42, 0.0, -1.9)
-const BEHIND_BENCH := Vector3(0.0, 0.0, -0.32)
+const DESK_AT := Vector3(0.62, 0.0, -1.65)
+const CUTTER_AT := Vector3(0.62, 0.0, -1.99)
 const WHEEL_AT := Vector3(-0.02, DESK_TOP + 0.04, -0.03)   # in the desk's own space
 const SPIN := 16.0
 
 var desk: Node3D
-var bench: Node3D
 var wheel: Node3D
 var owned := false
 var busy := false
 var speed := 0.0
-var bench_at := BENCH_WIDE
 
 var _index_gear: Node3D
 var _lap: Node3D
@@ -34,21 +27,11 @@ var _rng := RandomNumberGenerator.new()
 func build() -> void:
 	_rng.seed = 12
 	_build_desk()
-	_build_bench()
 	desk.visible = false
-	bench.visible = false
 
-func appraiser_at() -> Vector3:
-	return bench_at + BEHIND_BENCH
-
-## The desk and the appraiser's bench, as room.floor_blocks gives furniture.
-func floor_blocks(with_bench: bool) -> Array:
-	var out := []
-	if owned:
-		out.append(Rect2(DESK_AT.x - 0.28, DESK_AT.z - 0.18, 0.56, 0.36))
-	if with_bench:
-		out.append(Rect2(bench_at.x - 0.26, bench_at.z - 0.15, 0.52, 0.3))
-	return out
+## The desk, as room.floor_blocks gives furniture.
+func floor_blocks() -> Array:
+	return [Rect2(DESK_AT.x - 0.28, DESK_AT.z - 0.18, 0.56, 0.36)] if owned else []
 
 ## The wheel's place in the world, for the cutter to look at.
 func wheel_position() -> Vector3:
@@ -67,10 +50,6 @@ func has_index_gear() -> bool:
 
 func has_polishing_lap() -> bool:
 	return _lap.visible
-
-func set_bench(at: Vector3) -> void:
-	bench_at = at
-	bench.position = at
 
 func set_busy(on: bool) -> void:
 	busy = on and owned
@@ -192,31 +171,6 @@ func _build_desk() -> void:
 		spark.visible = false
 		desk.add_child(spark)
 		_sparks.append({"node": spark, "velocity": Vector3.ZERO, "age": _rng.randf() * 0.3, "life": 0.3})
-
-func _build_bench() -> void:
-	bench = Node3D.new()
-	bench.name = "AppraiserBench"
-	bench.position = bench_at
-	add_child(bench)
-	var top := BENCH_TOP
-	_table(bench, 0.5, 0.28, top, Color("#8a4f68"))
-	bench.add_child(Assets.box(Vector3(0.3, 0.006, 0.2), Color("#2f6f6a"), Vector3(-0.03, top + 0.003, 0.01)))
-	_lamp(bench, Vector3(0.19, top, -0.07), -1.0)
-	# A little pair of scales.
-	var gold := Color("#eab552")
-	bench.add_child(Assets.cylinder(0.028, 0.034, 0.012, gold, Vector3(-0.19, top + 0.006, -0.03)))
-	bench.add_child(Assets.cylinder(0.007, 0.007, 0.13, gold, Vector3(-0.19, top + 0.075, -0.03)))
-	bench.add_child(Assets.box(Vector3(0.13, 0.009, 0.009), gold, Vector3(-0.19, top + 0.138, -0.03)))
-	for side in [-1.0, 1.0]:
-		bench.add_child(Assets.box(Vector3(0.003, 0.05, 0.003), gold, Vector3(-0.19 + 0.06 * side, top + 0.112, -0.03)))
-		bench.add_child(Assets.cylinder(0.033, 0.022, 0.01, gold, Vector3(-0.19 + 0.06 * side, top + 0.085, -0.03), 0.003))
-	# The loupe, and stones to be looked at.
-	bench.add_child(Assets.torus(0.022, 0.033, Color("#3b2346"), Vector3(0.09, top + 0.016, 0.07)))
-	bench.add_child(Assets.box(Vector3(0.06, 0.012, 0.014), Color("#3b2346"), Vector3(0.147, top + 0.014, 0.07)))
-	var colours := [Color("#e8486f"), Color("#4a7cf0"), Color("#27b77a")]
-	for i in 3:
-		_part(bench, _stone(colours[i], 0.018), Vector3(-0.08 + i * 0.05, top + 0.018, 0.02 - (i % 2) * 0.03))
-	Assets.weld(bench)
 
 func _process(delta: float) -> void:
 	speed = move_toward(speed, SPIN if busy else 0.0, delta * 30.0)

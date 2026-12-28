@@ -44,7 +44,7 @@ const TOOL_ORDER := ["desk", "dops", "polisher"]
 ## value: how much the finished stone and the commission are worth.
 const CUTS := {
 	"cabochon":  {"name": "Cabochon",       "tool": "desk",     "level": 2, "lesson": 0,   "value": 1.0, "facets": 4,  "zone": 0.24, "text": "A smooth, rounded dome. Where every cutter starts."},
-	"step":      {"name": "Step cut",       "tool": "dops",     "level": 2, "lesson": 200, "value": 1.4,  "facets": 8,  "zone": 0.20, "text": "Long flat facets in steps. The emerald's favourite."},
+	"step":      {"name": "Step cut",       "tool": "dops",     "level": 2, "lesson": 200, "value": 1.4,  "facets": 8,  "zone": 0.20, "text": "Long flat facets in steps. The emerald's favorite."},
 	"oval":      {"name": "Oval",           "tool": "dops",     "level": 3, "lesson": 400, "value": 1.6, "facets": 10, "zone": 0.18, "text": "Sparkle in a long shape."},
 	"cushion":   {"name": "Cushion",        "tool": "polisher", "level": 3, "lesson": 600, "value": 1.8,  "facets": 12, "zone": 0.17, "text": "A soft square, full of fire."},
 	"brilliant": {"name": "Round brilliant", "tool": "polisher", "level": 4, "lesson": 900, "value": 2.2, "facets": 16, "zone": 0.15, "text": "The hardest and the brightest."},

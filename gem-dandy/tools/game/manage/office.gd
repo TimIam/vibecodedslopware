@@ -192,7 +192,7 @@ func buy_slot(index: int) -> bool:
 		return false
 	var cost := Business.wholesale(offer)
 	if not Game.spend(cost):
-		_no("Till is short")
+		_no("Not enough cash")
 		return false
 	var piece := _take_offer(index - Game.stock.size())
 	Game.stock.append(piece)
@@ -265,7 +265,7 @@ func sell_off() -> bool:
 	Game.stock.remove_at(i)
 	_selected = {}
 	Game.add_money(paid)
-	_done("sell_off", "%s sold off" % piece.name, paid, "coin")
+	_done("sell_off", "%s sold off" % piece.name, paid, "kaching")
 	return true
 
 # ---------------------------------------------------------------- the shop floor
@@ -279,7 +279,7 @@ func expansion_block(id: int) -> String:
 	if id > Game.expansion + 1:
 		return "%s first" % Business.EXPANSIONS[id - 2].name
 	if Game.money < e.price:
-		return "Till is short"
+		return "Not enough cash"
 	return ""
 
 func buy_expansion(id: int) -> bool:
@@ -298,7 +298,7 @@ func upgrade_block(id: String) -> String:
 		return "Yours"
 	for u in Days.UPGRADES:
 		if u.id == id:
-			return "" if Game.money >= u.price else "Till is short"
+			return "" if Game.money >= u.price else "Not enough cash"
 	return "Not for sale"
 
 ## The flow does the buying; this asks and then shows what happened.
@@ -331,7 +331,7 @@ func tool_block(id: String) -> String:
 	if id != "desk" and not "desk" in Game.tools:
 		return "Needs the desk"
 	if Game.money < t.price:
-		return "Till is short"
+		return "Not enough cash"
 	return ""
 
 func buy_tool(id: String) -> bool:
@@ -356,7 +356,7 @@ func lesson_block(cut: String) -> String:
 			return "Needs the desk"
 		return "Needs %s" % String(Business.TOOLS[c.tool].name).to_lower()
 	if Game.money < c.lesson and not is_paid(cut):
-		return "Till is short"
+		return "Not enough cash"
 	return ""
 
 ## A lesson that is paid for and not yet passed can be tried again.
@@ -379,7 +379,7 @@ func rough_block(species: String) -> String:
 	if Game.rough_today >= Business.ROUGH_PER_DAY:
 		return "Back tomorrow"
 	if Game.money < Business.ROUGH[species].price:
-		return "Till is short"
+		return "Not enough cash"
 	return ""
 
 func buy_rough(species: String) -> bool:
@@ -443,7 +443,7 @@ func hire_block(role: String) -> String:
 	if r.needs != "" and not r.needs in Game.tools:
 		return "Needs the cutting desk"
 	if Game.money < r.hire:
-		return "Till is short"
+		return "Not enough cash"
 	return ""
 
 func hire(role: String) -> bool:
@@ -464,7 +464,7 @@ func train_block(role: String) -> String:
 	if m.skill >= Business.MAX_SKILL:
 		return "Fully trained"
 	if Game.money < Business.train_cost(m.skill):
-		return "Till is short"
+		return "Not enough cash"
 	return ""
 
 func train(role: String) -> bool:
@@ -596,11 +596,11 @@ func _build() -> void:
 	_till = PanelContainer.new()
 	_till.add_theme_stylebox_override("panel", Style.box(Color("#ffe27a"), 16, 3, Style.INK, 7))
 	head.add_child(_till)
-	var coins := Ui.hbox(6)
-	_till.add_child(coins)
-	coins.add_child(Icons.new("coin", Style.GOLD, 26))
+	var takings := Ui.hbox(6)
+	_till.add_child(takings)
+	takings.add_child(Icons.new("bill", Style.GREEN, 30))
 	_money = Style.label("", 23, Style.INK)
-	coins.add_child(_money)
+	takings.add_child(_money)
 	var done := Style.button("Done", Style.GREEN, 20, Color.WHITE)
 	done.custom_minimum_size = Vector2(88, 46)
 	done.pressed.connect(close)
@@ -837,7 +837,7 @@ func _price(parent: Node, text: String, short: bool) -> void:
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var row := Ui.hbox(5)
 	tag.add_child(row)
-	row.add_child(Icons.new("coin", Style.GOLD, 20))
+	row.add_child(Icons.new("bill", Style.GREEN, 22))
 	row.add_child(Style.label(text + " ", 18, BAD if short else Style.INK))
 
 ## A card. opts: tint (behind the picture), badge ("lock", "tick"), fill, price, short (price in red).
@@ -1005,7 +1005,7 @@ func _stock_foot() -> void:
 	if plan.count == 0:
 		why = "The counters are full"
 	elif plan.picks.is_empty():
-		why = "Till is short"
+		why = "Not enough cash"
 	elif plan.picks.size() < plan.count:
 		text = "Restock %d of %d  -  %s" % [plan.picks.size(), plan.count, Ui.money(plan.cost)]
 	var all := _button(bar, "restock_all", text, Style.GREEN, restock_all, why, Color.WHITE)
@@ -1024,7 +1024,7 @@ func _shop_tab() -> void:
 		var id: int = e.id
 		var owned := id <= Game.expansion
 		var why := expansion_block(id)
-		var opts := {"tint": PASTEL[id % PASTEL.size()], "badge": "tick" if owned else ("" if why in ["", "Till is short"] else "lock")}
+		var opts := {"tint": PASTEL[id % PASTEL.size()], "badge": "tick" if owned else ("" if why in ["", "Not enough cash"] else "lock")}
 		if owned:
 			opts["fill"] = MINT
 		else:
@@ -1078,7 +1078,7 @@ func _tool_cards() -> void:
 		var t: Dictionary = Business.TOOLS[id]
 		var owned: bool = id in Game.tools
 		var why := tool_block(id)
-		var opts := {"tint": PASTEL[(n + 2) % PASTEL.size()], "badge": "tick" if owned else ("" if why in ["", "Till is short"] else "lock")}
+		var opts := {"tint": PASTEL[(n + 2) % PASTEL.size()], "badge": "tick" if owned else ("" if why in ["", "Not enough cash"] else "lock")}
 		n += 1
 		if owned:
 			opts["fill"] = MINT
@@ -1208,7 +1208,7 @@ func _hire_card(grid: GridContainer, role: String) -> void:
 	var r: Dictionary = Business.ROLES[role]
 	var why := hire_block(role)
 	var card := _card(grid, Icons.new(role, _role_colour(role), 66), r.name, r.text,
-		{"tint": _role_tint(role), "badge": "" if why in ["", "Till is short"] else "lock",
+		{"tint": _role_tint(role), "badge": "" if why in ["", "Not enough cash"] else "lock",
 			"price": Ui.money(r.hire), "short": Game.money < r.hire})
 	if role == "cashier":
 		_line(card, "Train them and every sale earns a tip.", Style.TEAL.darkened(0.25))

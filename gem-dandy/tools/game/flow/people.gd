@@ -43,7 +43,7 @@ const PEOPLE := [
 const BUY := [
 	"I'd like the {item}, please.",
 	"The {item}. It's calling my name.",
-	"It's Mum's birthday. The {item}, please!",
+	"It's Mom's birthday. The {item}, please!",
 	"I've been eyeing the {item} all week.",
 	"Treating myself. The {item}!",
 ]

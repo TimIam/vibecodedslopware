@@ -82,7 +82,7 @@ each object's bounds and materials, plus `anchors`.
   (little pedestal case), register, register_drawer (separate, slides toward +Z), card_reader,
   ring_gold ring_silver ring_box necklace_stand bracelet_cushion earring_stand tiara_stand watch_cushion
   (jewelry: the gem surfaces use material `stone`), stone_brilliant stone_oval stone_step stone_cushion
-  (loose stones about 0.07 wide, material `stone`), stone_tray (velvet tray, material velvet), coin, banknote,
+  (loose stones about 0.07 wide, material `stone`), stone_tray (velvet tray, material velvet), banknote,
   door_frame, door (origin at its hinge), window_big, rug, plant_big, plant_small, lamp_floor, chandelier
   (origin at the top), sign_board (the shop puts text on it), shelf, stool, bell, awning, painting, clock,
   floor_trim, pillar.
@@ -108,7 +108,7 @@ Functions (keep these names; the stub shows signatures):
   `customer_screen_position(id) -> Vector2` (logical pixels, above the head).
 - `put_stone(stone)` (dict from `Gems.make_stone`: lies on the velvet tray on the counter, emits `stone_clicked`),
   `put_item(item)`, `clear_counter()`.
-- `show_register_total(text)`, `open_drawer(open)`, `spawn_money(amount, to_customer)` (physics coins and notes
+- `show_register_total(text)`, `open_drawer(open)`, `spawn_money(amount, to_customer)` (physics bills
   that tidy themselves away), `cashier_gesture("nod"|"wave"|"reach"|"cheer"|"shrug")`,
   `set_upgrades(ids)` with ids `plants`, `rug`, `chandelier`, `goldsign`, `sidecases`, `awning`.
 

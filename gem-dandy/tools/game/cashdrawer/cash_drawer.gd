@@ -1,11 +1,11 @@
 extends Control
-## The open cash drawer, seen from above, for giving change by hand. Money is dragged (or tapped) out of
+## The open cash drawer, seen from above, for giving change by hand. Bills are dragged (or tapped) out of
 ## the drawer onto the mat in front of the customer, and back again. The till's screen says what change
 ## they should get and how much is on the counter, so there is no sum to do.
 ##   var cash = preload("res://cashdrawer/cash_drawer.gd").new()
 ##   parent.add_child(cash)               # fills its parent; hidden until open()
 ##   cash.open(total, paid)
-##   cash.show_state(on_counter, note)    # whenever the money on the counter changes
+##   cash.show_state(on_counter, said)    # whenever the money on the counter changes
 ## It only shows and reports: the register keeps the count and judges it.
 ## It reads mouse events only (a finger arrives as those too), and nothing here is ever freed or rebuilt
 ## while it is being pressed.
@@ -19,7 +19,7 @@ signal took(value: int)         # one back in the drawer
 signal hand_over
 signal put_all_back
 
-const VALUES := [50, 20, 10, 5, 1]
+const VALUES := [50, 20, 10, 5, 1]     # one compartment each, left to right
 
 # ---- the screen ----
 const TOP_BAND := 72.0          # the game's top bar stays clear
@@ -31,15 +31,16 @@ const MOST := 1.15              # never drawn bigger than this
 
 # ---- the feel ----
 const TAP_PIXELS := 14.0        # moving less than this is a tap, not a drag
-const FOLLOW := 28.0            # how tightly a held note or coin follows the finger
+const FOLLOW := 28.0            # how tightly a held bill follows the finger
 const HELD_LIFT := 20.0
 const GRAVITY := 1100.0
-const BOUNCE := 0.38            # coins; paper hardly bounces
 const FRICTION := 700.0         # lost each second by something sliding on the mat
 const MAX_SLIDE := 500.0
 const SNAP := 44.0              # let go this close to its own kind and it goes on that stack
 const FLY_TIME := 0.3
-const NOTE_IN_SLOT := 1.14      # how big a note lies in its slot
+const MOST_IN_SLOT := 1.4       # how big a bill lies in its slot, at most
+const TAG_ROOM := 32.0          # the foot of a slot, where its value is written
+const MOST_PAID := 6            # no more of the customer's bills than this are shown flying in
 
 const LCD := Color("#d9f7d6")
 const WOOD := Color("#d99a62")
@@ -59,7 +60,7 @@ var roomy_top := false          # leave a band for the tutorial's words
 var total := 0
 var paid := 0
 
-var _pieces: Array = []         # notes and coins out of their compartments, bottom of the pile first
+var _pieces: Array = []         # bills out of their compartments, bottom of the pile first
 var _held: Dictionary = {}
 var _from_counter := false
 var _press_at := Vector2.ZERO
@@ -70,7 +71,7 @@ var _tall := false
 var _open := 1.0                # the drawer sliding out, 0..1
 var _ready_to_give := false
 var _pulse := 0.0
-var _note := ""
+var _slot_scale := 1.0          # how big the bills in the slots are, for this shape of screen
 
 var _back: Control              # the counter's wood
 var _rig: Control
@@ -133,16 +134,17 @@ func open(sale_total: int, money_paid: int) -> void:
 	paid = money_paid
 	_pieces.clear()
 	_held = {}
-	_note = ""
 	_open = 0.0
 	_ready_to_give = false
 	visible = true
 	_layout()
-	for i in mini(paid / 50, 4):
-		var piece := _new_piece(50, _customer_spot() + Vector2(i * 14.0 - 14.0, i * 4.0), 0.1 - i * 0.07)
-		_fly(piece, _slot_centre(50), PI * 0.5, "paid", 0.45)
+	var bills := Money.bills_for(paid)
+	for i in mini(bills.size(), MOST_PAID):
+		var value: int = bills[i]
+		var piece := _new_piece(value, _customer_spot() + Vector2(i * 14.0 - 14.0, i * 4.0), 0.1 - i * 0.07)
+		_fly(piece, _slot_centre(value), PI * 0.5, "paid", 0.45)
 		piece.delay = i * 0.09
-		piece.to_size = NOTE_IN_SLOT
+		piece.to_size = _slot_scale
 		_pieces.append(piece)
 	show_state([], "")
 	Sfx.play("lock")
@@ -156,15 +158,15 @@ func close() -> void:
 func is_open() -> bool:
 	return visible
 
-## `on_counter`: the values the till counts as on the counter. `note`: what the customer just said.
-func show_state(on_counter: Array, note: String) -> void:
+## `on_counter`: the values the till counts as on the counter. `said`: what the customer just said.
+func show_state(on_counter: Array, said: String) -> void:
 	var sum := 0
 	for v in VALUES:
 		var want := on_counter.count(v)
 		var have: Array = _pieces.filter(func(p): return p.value == v and _counts(p))
 		for i in want - have.size():
-			var piece := _new_piece(v, _slot_centre(v), _slot_rot(v))
-			piece.size = _slot_size(v)
+			var piece := _new_piece(v, _slot_centre(v), PI * 0.5)
+			piece.size = _slot_scale
 			_fly(piece, _spot_for(v, _on_mat(v)), _tilt(v, _on_mat(v)), "fly", FLY_TIME)
 			_pieces.append(piece)
 		for i in have.size() - want:
@@ -176,16 +178,15 @@ func show_state(on_counter: Array, note: String) -> void:
 	counter_label.add_theme_color_override("font_color",
 		Color("#1f8a3f") if sum == due else (Style.RED if sum > due else Style.INK))
 	_detail.text = "They paid %s for %s" % [Ui.money(paid), Ui.money(total)]
-	_note = note
-	if note != "":
-		message.text = note
+	if said != "":
+		message.text = said
 	elif sum == due:
 		message.text = "Just right. Hand it over!"
 	elif sum > due:
 		message.text = "That's more than the change."
 	else:
 		message.text = "Drag or tap money onto the counter."
-	message.add_theme_color_override("font_color", Style.RED if note != "" or sum > due else Style.INK)
+	message.add_theme_color_override("font_color", Style.RED if said != "" or sum > due else Style.INK)
 	back_button.disabled = on_counter.is_empty()
 	_light(sum == due)
 	mat.queue_redraw()
@@ -227,12 +228,12 @@ class Flyaway extends Control:
 			var size := scale_of * (1.0 - 0.6 * k)
 			Money.draw(self, piece.value, at, piece.rot + k * 0.6, Vector2.ONE * size)
 
-## A note or coin of this value lying on the counter, in screen coordinates, or null.
+## A bill of this value lying on the counter, in screen coordinates, or null.
 func piece_rect(value: int):
 	for i in range(_pieces.size() - 1, -1, -1):
 		var piece: Dictionary = _pieces[i]
 		if piece.value == value and piece.state == "rest":
-			var half: Vector2 = Money.NOTE * 0.5 if Money.is_note(value) else Vector2.ONE * Money.COIN_R[value]
+			var half: Vector2 = Money.BILL * 0.5
 			var xf := _money.get_global_transform()
 			return Rect2(xf * (_drawn_at(piece) - half), half * 2.0 * xf.get_scale())
 	return null
@@ -275,18 +276,14 @@ func _fly(piece: Dictionary, to: Vector2, to_rot: float, state: String, time: fl
 	piece.floor = 0.0
 
 func _send_back(piece: Dictionary) -> void:
-	_fly(piece, _slot_centre(piece.value), _slot_rot(piece.value), "back", FLY_TIME)
-	piece.to_size = _slot_size(piece.value)
+	_fly(piece, _slot_centre(piece.value), PI * 0.5, "back", FLY_TIME)
+	piece.to_size = _slot_scale
 
+## The middle of the top bill in this value's slot, with the drawer all the way out. A hundred has no slot
+## of its own: it goes in with the fifties.
 func _slot_centre(value: int) -> Vector2:
-	var slot: Control = compartments[value]
-	return _tray.position + slot.position + slot.size * Vector2(0.5, 0.45 if Money.is_note(value) else 0.5)
-
-func _slot_rot(value: int) -> float:
-	return PI * 0.5 if Money.is_note(value) else 0.0
-
-func _slot_size(value: int) -> float:
-	return NOTE_IN_SLOT if Money.is_note(value) else 1.0
+	var slot: Control = compartments[mini(value, VALUES[0])]
+	return _tray_home + slot.position + Vector2(slot.size.x * 0.5, (slot.size.y - TAG_ROOM) * 0.5)
 
 func _mat_rect() -> Rect2:
 	return Rect2(_counter.position + mat.position, mat.size)
@@ -304,7 +301,7 @@ func _spot_for(value: int, n: int) -> Vector2:
 		var p: Dictionary = _pieces[i]
 		if p.value == value and (p.state == "rest" or p.state == "fly"):
 			var on: Vector2 = p.to if p.state == "fly" else p.pos
-			return _on_mat_point(value, on + Vector2([4.0, -4.0, 3.0, -3.0][n % 4], 0.0))
+			return _on_mat_point(on + Vector2([4.0, -4.0, 3.0, -3.0][n % 4], 0.0))
 	return _home_spot(value)
 
 ## Where each value's pile starts.
@@ -312,18 +309,18 @@ func _home_spot(value: int) -> Vector2:
 	var r := _mat_rect()
 	var at: Vector2
 	match value:
-		50: at = Vector2(0.17, 0.36)
-		20: at = Vector2(0.5, 0.36)
-		10: at = Vector2(0.83, 0.36)
-		5: at = Vector2(0.34, 0.77)
-		_: at = Vector2(0.66, 0.77)
+		50: at = Vector2(0.17, 0.33)
+		20: at = Vector2(0.5, 0.33)
+		10: at = Vector2(0.83, 0.33)
+		5: at = Vector2(0.32, 0.72)
+		_: at = Vector2(0.68, 0.72)
 	return r.position + r.size * at
 
 func _tilt(value: int, n: int) -> float:
-	return [-0.05, 0.08, -0.1, 0.03, 0.11, -0.07][(n + value) % 6] if Money.is_note(value) else 0.0
+	return [-0.05, 0.08, -0.1, 0.03, 0.11, -0.07][(n + value) % 6]
 
-func _on_mat_point(value: int, at: Vector2) -> Vector2:
-	var half: Vector2 = Money.NOTE * 0.5 if Money.is_note(value) else Vector2.ONE * Money.COIN_R[value]
+func _on_mat_point(at: Vector2) -> Vector2:
+	var half: Vector2 = Money.BILL * 0.5
 	var r := _mat_rect()
 	return at.clamp(r.position + half + Vector2(2, 2), r.end - half - Vector2(2, 2))
 
@@ -335,9 +332,8 @@ func _floor_of(index: int) -> float:
 		var under: Dictionary = _pieces[i]
 		if under.state != "rest":
 			continue
-		var close := 36.0 if Money.is_note(piece.value) and Money.is_note(under.value) else 24.0
-		if (under.pos as Vector2).distance_to(piece.pos) < close:
-			high = maxf(high, under.floor + Money.thickness(under.value))
+		if (under.pos as Vector2).distance_to(piece.pos) < 36.0:
+			high = maxf(high, under.floor + Money.THICK)
 	return minf(high, 60.0)
 
 func _drawn_at(piece: Dictionary) -> Vector2:
@@ -371,7 +367,7 @@ func _piece_at(at: Vector2) -> int:
 		var piece: Dictionary = _pieces[i]
 		if piece.state != "rest" and piece.state != "fly":
 			continue
-		if Money.covers(piece.value, at - _drawn_at(piece), piece.rot, 8.0):
+		if Money.covers(at - _drawn_at(piece), piece.rot, 8.0):
 			return i
 	return -1
 
@@ -395,8 +391,8 @@ func press(at: Vector2) -> void:
 		var v := _slot_at(at)
 		if v == 0:
 			return
-		_held = _new_piece(v, _slot_centre(v), _slot_rot(v))
-		_held.size = _slot_size(v)
+		_held = _new_piece(v, _slot_centre(v), PI * 0.5)
+		_held.size = _slot_scale
 		_from_counter = false
 	_pieces.append(_held)
 	_held.state = "held"
@@ -406,7 +402,7 @@ func press(at: Vector2) -> void:
 	_press_at = at
 	_pointer = at
 	_travel = 0.0
-	Sfx.play("click" if not Money.is_note(_held.value) else "page")
+	_rustle()
 
 func drag(at: Vector2) -> void:
 	if _held.is_empty():
@@ -443,7 +439,7 @@ func release(at: Vector2) -> void:
 		return
 	# On the counter. It lands where it was let go, slides a little, and joins its own pile if it is close.
 	var n := _pieces.filter(func(p): return p.value == v and (p.state == "rest" or p.state == "fly")).size()
-	var target: Vector2 = _on_mat_point(v, _pointer + _grab_off)
+	var target: Vector2 = _on_mat_point(_pointer + _grab_off)
 	var slide: Vector2 = ((target - (piece.pos as Vector2)) * 7.0).limit_length(MAX_SLIDE)
 	for other in _pieces:
 		if not is_same(other, piece) and other.value == v and other.state == "rest" \
@@ -454,7 +450,7 @@ func release(at: Vector2) -> void:
 	piece.state = "rest"
 	piece.rest_rot = _tilt(v, n)
 	piece.size = 1.0
-	piece.pos = _on_mat_point(v, piece.pos) if slide != Vector2.ZERO else target
+	piece.pos = _on_mat_point(piece.pos) if slide != Vector2.ZERO else target
 	piece.vel = slide
 	piece.vy = 0.0
 	if not was_on_counter:
@@ -468,7 +464,7 @@ func cancel() -> void:
 	_held = {}
 	if _from_counter:
 		piece.state = "rest"
-		piece.pos = _on_mat_point(piece.value, piece.pos)
+		piece.pos = _on_mat_point(piece.pos)
 	else:
 		_send_back(piece)
 	_from_counter = false
@@ -509,11 +505,11 @@ func step(delta: float) -> void:
 						p.state = "rest"
 						p.floor = _floor_of(i)
 						p.squash = 1.0
-						p.vy = 0.0 if Money.is_note(p.value) else 70.0
-						_clink(p.value)
+						p.vy = 0.0
+						_rustle()
 					else:
 						gone.append(p)
-						_clink(p.value, true)
+						_rustle()
 			"held":
 				var to := _pointer + _grab_off
 				var before: Vector2 = p.pos
@@ -521,7 +517,7 @@ func step(delta: float) -> void:
 				p.lift = lerpf(p.lift, HELD_LIFT, minf(1.0, delta * 18.0))
 				p.size = lerpf(p.size, 1.08, minf(1.0, delta * 14.0))
 				# It swings as it is carried.
-				var swing := clampf((p.pos.x - before.x) * 0.02, -0.35, 0.35) if Money.is_note(p.value) else 0.0
+				var swing := clampf((p.pos.x - before.x) * 0.02, -0.35, 0.35)
 				p.rot = lerp_angle(p.rot, swing, minf(1.0, delta * 12.0))
 			"rest":
 				p.size = lerpf(p.size, 1.0, minf(1.0, delta * 14.0))
@@ -529,7 +525,7 @@ func step(delta: float) -> void:
 				var vel: Vector2 = p.vel
 				if vel != Vector2.ZERO:
 					var at: Vector2 = (p.pos as Vector2) + vel * delta
-					var kept := _on_mat_point(p.value, at)
+					var kept := _on_mat_point(at)
 					# It bumps off the edge of the mat.
 					if absf(kept.x - at.x) > 0.01:
 						vel.x = -vel.x * 0.4
@@ -546,10 +542,8 @@ func step(delta: float) -> void:
 						p.lift = 0.0
 						if p.vy < -90.0:
 							p.squash = 1.0
-							_clink(p.value)
-						p.vy = -p.vy * (0.0 if Money.is_note(p.value) else BOUNCE)
-						if p.vy < 40.0:
-							p.vy = 0.0
+							_rustle()
+						p.vy = 0.0      # paper does not bounce
 	for p in gone:
 		_pieces.erase(p)
 	if _ready_to_give:
@@ -559,11 +553,9 @@ func step(delta: float) -> void:
 	_money.queue_redraw()
 	_hand.queue_redraw()
 
-func _clink(value: int, soft := false) -> void:
-	if Money.is_note(value):
-		Sfx.play("tick" if soft else "page")
-	else:
-		Sfx.play("coin")
+## The only noise a bill makes, picked up or put down.
+func _rustle() -> void:
+	Sfx.play("page")
 
 ## The hand-over button lights up when the money on the counter is right.
 func _light(on: bool) -> void:
@@ -610,11 +602,7 @@ func _layout() -> void:
 		_place(mat, Rect2(4, 34, 412, 194))
 		_tray_home = Vector2(0, 380)
 		_place(_tray, Rect2(_tray_home, Vector2(420, 272)))
-		_place(compartments[50], Rect2(10, 10, 128, 156))
-		_place(compartments[20], Rect2(146, 10, 128, 156))
-		_place(compartments[10], Rect2(282, 10, 128, 156))
-		_place(compartments[5], Rect2(10, 174, 196, 88))
-		_place(compartments[1], Rect2(214, 174, 196, 88))
+		_place_slots(Rect2(8, 10, 76, 252), 82.0)
 		_place(back_button, Rect2(0, 658, 148, 58))
 		_place(hand_button, Rect2(158, 658, 262, 58))
 		_place(_head_due, Rect2(8, 8, 200, 22))
@@ -630,11 +618,7 @@ func _layout() -> void:
 		_place(mat, Rect2(8, 38, 544, 196))
 		_tray_home = Vector2(0, 244)
 		_place(_tray, Rect2(_tray_home, Vector2(560, 312)))
-		_place(compartments[50], Rect2(12, 12, 174, 180))
-		_place(compartments[20], Rect2(193, 12, 174, 180))
-		_place(compartments[10], Rect2(374, 12, 174, 180))
-		_place(compartments[5], Rect2(12, 200, 265, 100))
-		_place(compartments[1], Rect2(283, 200, 265, 100))
+		_place_slots(Rect2(11, 12, 102, 288), 109.0)
 		_place(hand_button, Rect2(572, 414, 288, 82))
 		_place(back_button, Rect2(572, 504, 288, 52))
 		_place(_head_due, Rect2(8, 16, 272, 24))
@@ -658,6 +642,7 @@ func _layout() -> void:
 				p.lift = 0.0
 			elif p.state != "held":
 				p.to = _slot_centre(p.value)
+				p.to_size = _slot_scale
 	for c in [_back, _counter, mat, _arm, _tray, _screen, _money]:
 		c.queue_redraw()
 	for v in VALUES:
@@ -666,6 +651,13 @@ func _layout() -> void:
 func _place(c: Control, r: Rect2) -> void:
 	c.position = r.position
 	c.size = r.size
+
+## The first slot is `first`, the rest follow it every `step` across. The bills lie along them.
+func _place_slots(first: Rect2, step_x: float) -> void:
+	for i in VALUES.size():
+		_place(compartments[VALUES[i]], Rect2(first.position + Vector2(i * step_x, 0), first.size))
+	_slot_scale = minf(MOST_IN_SLOT, minf((first.size.x - 8.0) / Money.BILL.y,
+		(first.size.y - TAG_ROOM - 20.0) / Money.BILL.x))
 
 func _part(parent: Control, draw_it: Callable) -> Control:
 	var c := Control.new()
@@ -751,32 +743,22 @@ func _draw_tray(c: Control) -> void:
 	c.draw_line(Vector2(22, 6.5), Vector2(c.size.x - 22, 6.5), Color(1, 1, 1, 0.3), 3.0, true)
 
 func _draw_slot(c: Control, value: int) -> void:
-	var well := Style.box(WELL, 14 if Money.is_note(value) else 26, 3, Style.INK, 0)
+	var well := Style.box(WELL, 14, 3, Style.INK, 0)
 	well.shadow_size = 0
 	c.draw_style_box(well, Rect2(Vector2.ZERO, c.size))
-	var mid := c.size * 0.5
-	if Money.is_note(value):
-		# A wad of them lying along the slot, held by the clip.
-		var at := Vector2(mid.x, c.size.y * 0.45)
-		for i in 5:
-			Money.draw(c, value, at + Vector2((2 - i) * 2.0, (4 - i) * 3.5), PI * 0.5 + (i - 4) * 0.008,
-				Vector2.ONE * NOTE_IN_SLOT, i == 4)
-		var clip := Rect2(mid.x - c.size.x * 0.3, c.size.y * 0.13, c.size.x * 0.6, 10)
-		c.draw_style_box(Style.box(Color("#cfd3e0"), 5, 3, Style.INK, 0), clip)
-		var tag := Rect2(mid.x - 34, c.size.y - 29, 68, 25)
-		c.draw_style_box(Style.box(Money.PAPER[value], 9, 3, Style.INK, 0), tag)
-		var font := c.get_theme_default_font()
-		c.draw_string(font, Vector2(tag.position.x, tag.position.y + 19), Ui.money(value), HORIZONTAL_ALIGNMENT_CENTER,
-			tag.size.x, 18, Style.INK)
-	else:
-		# A heap in the cup.
-		var spread: float = c.size.x * 0.5 - Money.COIN_R[value] - 8.0
-		var spots := [Vector2(-0.95, -0.2), Vector2(0.92, -0.25), Vector2(-0.55, 0.28), Vector2(0.6, 0.25),
-			Vector2(-0.28, -0.3), Vector2(0.3, -0.28), Vector2(0.0, 0.1)]
-		var room: float = c.size.y * 0.5 - Money.COIN_R[value] + 6.0
-		for i in spots.size():
-			Money.draw(c, value, mid + Vector2(spots[i].x * spread, spots[i].y * room - 2.0), 0.0, Vector2.ONE,
-				i == spots.size() - 1)
+	# A wad of them lying along the slot, held by the clip.
+	var at := Vector2(c.size.x * 0.5, (c.size.y - TAG_ROOM) * 0.5)
+	for i in 5:
+		Money.draw(c, value, at + Vector2((4 - i) * 0.8, (4 - i) * 3.0), PI * 0.5 + (i - 4) * 0.008,
+			Vector2.ONE * _slot_scale, i == 4)
+	var clip := Rect2(c.size.x * 0.14, at.y - 33.0 * _slot_scale - 5.0, c.size.x * 0.72, 10)
+	c.draw_style_box(Style.box(Color("#cfd3e0"), 5, 3, Style.INK, 0), clip)
+	var wide := minf(68.0, c.size.x - 10.0)
+	var tag := Rect2((c.size.x - wide) * 0.5, c.size.y - 29, wide, 25)
+	c.draw_style_box(Style.box(Money.TINT[value], 9, 3, Style.INK, 0), tag)
+	var font := c.get_theme_default_font()
+	c.draw_string(font, Vector2(tag.position.x, tag.position.y + 19), Ui.money(value), HORIZONTAL_ALIGNMENT_CENTER,
+		tag.size.x, 18, Style.INK)
 
 func _draw_screen(c: Control) -> void:
 	var glass := Style.box(LCD, 18, 5, Style.INK, 0)
@@ -803,5 +785,5 @@ func _draw_piece(c: Control, p: Dictionary) -> void:
 	var squash: float = sin(p.squash * 12.0) * p.squash * 0.09
 	var big: float = p.size * (1.0 + p.lift * 0.003)
 	# The shadow stays on whatever is underneath.
-	Money.shadow(c, p.value, (p.pos as Vector2) - Vector2(0, p.floor), p.rot, p.size, p.lift)
+	Money.shadow(c, (p.pos as Vector2) - Vector2(0, p.floor), p.rot, p.size, p.lift)
 	Money.draw(c, p.value, at, p.rot, Vector2(1.0 + squash, 1.0 - squash) * big)

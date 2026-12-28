@@ -1,8 +1,10 @@
 extends SceneTree
 ## The economy, played out:  node gem-dandy/tools/godot.mjs script res://tests/balance.gd
-## Simulates many days of the growing shop for a careful player, a careless one and one who buys
-## everything at once, and reports when each thing is reached, whether hired help and cutting pay, and
-## whether there is a way to get stuck or to make money from nothing. No nodes, no saving, a few seconds.
+## Simulates many days of the growing shop for a careful player, a careless one, one who buys everything
+## at once and one who always offers too little, and reports when each thing is reached, whether hired help
+## and cutting pay, what the rating is worth, and whether there is a way to get stuck or to make money from
+## nothing. No nodes, no saving, under a minute. The line itself (queue.gd) is not played in seconds: a
+## player here serves everyone, but for the share in "gives_up" who tire of waiting from day 7.
 ##
 ## Prices and rules come from data/business.gd, data/gems.gd and flow/days.gd. What flow/flow.gd,
 ## flow/team.gd and manage/office.gd do with them is mirrored in the "settling" functions below (named
@@ -16,20 +18,24 @@ const Barter = preload("res://barter/rules.gd")
 const SEEDS := 24
 const LAST_DAY := 70
 const START_MONEY := 600          # core/game.gd START_MONEY
+const SLOW_ABOVE := 80            # core/game.gd: above this a gain to the rating counts half
 
 ## right: chance of the right call. slip: chance of too much change at the till. cut / spread: desk score.
 ## own: the most of their own rough they cut in one office visit.
 ## face: the face they open a haggle at and, then, the one they settle for (barter/rules.gd mood());
-## empty: they do not read it, and offer these parts of the resale. buys: chance they press "Make an offer"
-## to an appraisal customer who would sell.
+## empty: they do not read it, and offer these parts of the resale ("offers"). buys: chance they press "Make
+## an offer" to an appraisal customer who would sell. gives_up: share of customers they lose to waiting.
 const PLAYERS := {
-	"careful":  {"right": 0.95, "slip": 0.0,  "cut": 0.80, "spread": 0.10, "own": 2, "face": [3, 3], "buys": 1.0},
-	"careless": {"right": 0.60, "slip": 0.25, "cut": 0.55, "spread": 0.20, "own": 1, "face": [], "buys": 0.5},
-	"eager":    {"right": 0.85, "slip": 0.05, "cut": 0.70, "spread": 0.15, "own": 2, "face": [2, 3], "buys": 1.0},
+	"careful":  {"right": 0.95, "slip": 0.0,  "cut": 0.80, "spread": 0.10, "own": 2, "face": [3, 3], "buys": 1.0, "gives_up": 0.0},
+	"careless": {"right": 0.60, "slip": 0.25, "cut": 0.55, "spread": 0.20, "own": 1, "face": [], "buys": 0.5, "gives_up": 0.08,
+		"offers": [0.45, 0.55, 0.65]},
+	"eager":    {"right": 0.85, "slip": 0.05, "cut": 0.70, "spread": 0.15, "own": 2, "face": [2, 3], "buys": 1.0, "gives_up": 0.02},
+	# As good as the careful one at everything else, and shops the same way: only the offers differ.
+	"lowball":  {"right": 0.95, "slip": 0.0,  "cut": 0.80, "spread": 0.10, "own": 2, "face": [], "buys": 1.0, "gives_up": 0.0,
+		"offers": [0.35, 0.42, 0.50], "like": "careful"},
 }
-const BLIND := [0.45, 0.55, 0.65]    # a player who does not read the face offers these
-const BLIND_TAKES := 0.75            # and pays their asking price up to this part of the resale
-const ORDER := ["careful", "careless", "eager"]
+const BLIND_TAKES := 0.75    # a player who does not read the face pays their asking price up to this part of the resale
+const ORDER := ["careful", "careless", "eager", "lowball"]
 
 ## What a careful player saves for, in turn. Locked things are passed over until they open.
 const WISHES := ["tool:desk", "lesson:cabochon", "upgrade:plants", "tool:dops", "lesson:step", "upgrade:sidecases",
@@ -41,6 +47,9 @@ var tally := {}           # where the money came from and went, summed over a ru
 
 func _initialize() -> void:
 	_progress()
+	_lowballing()
+	_rating_value()
+	_recovery()
 	_staff_value()
 	_cutting_value()
 	_loops()
@@ -51,7 +60,15 @@ func _initialize() -> void:
 
 func _new_shop() -> Dictionary:
 	return {"day": 1, "money": START_MONEY, "xp": 0, "level": 1, "upgrades": [], "tools": [], "learned": [],
-		"rough": [], "stock": [], "expansion": 1, "staff": [], "stars": 40, "when": {}}
+		"rough": [], "stock": [], "expansion": 1, "staff": [], "stars": 40, "sour": 0, "earned": 0, "when": {}}
+
+func _rep(s: Dictionary, n: int) -> void:    # Game.add_reputation
+	if n > 0:
+		if s.sour > 0:
+			n = (n + 1) / 2
+		var free := clampi(SLOW_ABOVE - s.stars, 0, n)
+		n = free + (n - free + 1) / 2
+	s.stars = clampi(s.stars + n, 0, 100)
 
 func _note(s: Dictionary, what: String) -> void:
 	if not s.when.has(what):
@@ -63,6 +80,8 @@ func _count(key: String, money: int) -> void:
 func _earn(s: Dictionary, money: int, key: String) -> void:
 	var before: int = s.money
 	s.money = maxi(0, s.money + money)    # Game.add_money
+	if key != "bought" and s.has("earned"):
+		s.earned += s.money - before
 	_count(key, s.money - before)
 
 func _xp(s: Dictionary, n: int) -> void:
@@ -92,7 +111,7 @@ func _buy_job(s: Dictionary, job: Dictionary, p: Dictionary, staff: bool) -> voi
 	for i in mini(int(job.count), s.stock.size()):
 		items.append(s.stock.pop_at(rng.randi() % s.stock.size()))
 	if items.is_empty():
-		s.stars += Days.EMPTY_STARS
+		_rep(s, Days.EMPTY_STARS)
 		tally["turned_away"] = tally.get("turned_away", 0) + 1
 		return
 	var total := 0
@@ -106,6 +125,13 @@ func _buy_job(s: Dictionary, job: Dictionary, p: Dictionary, staff: bool) -> voi
 		tip += Business.cashier_tip(int(Business.on_duty(s.staff, "cashier").get("skill", 2)), total)
 	_earn(s, total + tip - over, "counter sales")
 	_xp(s, Business.XP.sale)
+	if staff:
+		var skill := int(Business.on_duty(s.staff, "cashier").get("skill", 2))
+		_rep(s, (Days.SALE_STARS if skill >= 3 else 1) + (1 if "rug" in s.upgrades else 0))
+	elif over > 0:
+		_rep(s, -2)
+	else:
+		_rep(s, Days.SALE_STARS + (1 if "rug" in s.upgrades else 0))
 
 func _answers(s: Dictionary, stone: Dictionary) -> Array:    # flow.answers_today
 	var all: Array = Gems.ANSWERS[stone.species]
@@ -123,7 +149,7 @@ func _play_haggle(h: RefCounted, p: Dictionary) -> void:
 			if h.can_take() and h.asking <= h.resale * BLIND_TAKES:
 				h.take_theirs()
 			else:
-				h.send(int(h.resale * BLIND[mini(i, BLIND.size() - 1)]))
+				h.send(int(h.resale * p.offers[mini(i, p.offers.size() - 1)]))
 				i += 1
 		return
 	h.send(h.lowest_for(p.face[0]))
@@ -159,7 +185,8 @@ func _stone_job(s: Dictionary, job: Dictionary, kind: String, p: Dictionary, mem
 	if asks and Barter.can_open(resale, s.money):
 		var names: Array = Barter.REGULARS.keys()
 		var h := Barter.new(resale, real, Barter.temper_of(names[rng.randi() % names.size()]), rng,
-			{"till": s.money, "shop_stars": s.stars / 20.0, "reluctant": not sale})
+			{"till": s.money, "shop_stars": s.stars / 20.0, "reluctant": not sale, "grudge": Barter.talk(s.sour),
+			"gentle": Days.TUTORIAL.has(s.day)})
 		if member.is_empty():
 			_play_haggle(h, p)
 		else:
@@ -170,9 +197,13 @@ func _stone_job(s: Dictionary, job: Dictionary, kind: String, p: Dictionary, mem
 		tally["haggles"] = tally.get("haggles", 0) + 1
 		tally["deals"] = tally.get("deals", 0) + (1 if paid > 0 else 0)
 		tally["haggle_stars"] = tally.get("haggle_stars", 0) + haggled
+		if h.insults > 0:
+			tally["insults"] = tally.get("insults", 0) + 1
+			if not Days.TUTORIAL.has(s.day):
+				s.sour = mini(s.sour + Barter.TALK, Barter.TALK * Barter.GRUDGE_MOST)
 	if right:
 		_xp(s, Business.XP.right)
-	s.stars = clampi(s.stars + stars + haggled, 0, 100)
+	_rep(s, stars + haggled)
 	if paid > 0:    # buy_stone
 		_earn(s, -paid, "stones bought")
 		_earn(s, real, "stones bought")
@@ -198,7 +229,8 @@ func _player_call(s: Dictionary, stone: Dictionary, p: Dictionary) -> String:
 func _order_job(s: Dictionary, cut: String, score: float) -> void:
 	var quality: Dictionary = Business.quality_for(score)
 	_earn(s, Business.service_fee(cut, quality.id), "cutting orders")
-	s.stars += Days.CUT_STARS[quality.id]
+	var stars: int = Days.CUT_STARS[quality.id]
+	_rep(s, stars + (1 if stars > 0 and "rug" in s.upgrades else 0))
 	if quality.id != "chipped":
 		_xp(s, Business.XP.cut)
 
@@ -224,9 +256,14 @@ func _play_day(s: Dictionary, p: Dictionary) -> void:
 			var batch := _batch(s)
 			s.stock.append(batch[s.stock.size() % batch.size()].duplicate())
 	var jobs: Array = (Days.TUTORIAL[s.day].jobs as Array).duplicate(true) if tutorial \
-		else Days.normal_jobs(rng, s.upgrades, s.money, s.expansion, _usable(s))
+		else Days.normal_jobs(rng, s.upgrades, s.money, s.expansion, _usable(s), s.stars, Barter.talk(s.sour))
+	tally["customers"] = tally.get("customers", 0) + jobs.size()
 	for job in jobs:
 		var member := _worker(s, job)
+		if member.is_empty() and Days.patience(s.day) > 0.0 and rng.randf() < p.gives_up:    # flow._walk_out
+			_rep(s, Days.GIVE_UP_STARS)
+			tally["gave_up"] = tally.get("gave_up", 0) + 1
+			continue
 		match job.type:
 			"buy":
 				_buy_job(s, job, p, not member.is_empty())
@@ -237,7 +274,7 @@ func _play_day(s: Dictionary, p: Dictionary) -> void:
 				var kind: String = _player_call(s, job.stone, p) if member.is_empty() \
 					else Business.appraiser_call(member, job.stone, rng)
 				_stone_job(s, job, kind, p, member)
-	s.stars = clampi(s.stars, 0, 100)
+	s.sour = maxi(0, s.sour - 1)    # flow.end_day
 	if not tutorial:    # flow._pay_wages
 		_earn(s, -mini(Business.wages(s.staff), s.money), "wages")
 		for m in s.staff:
@@ -341,7 +378,7 @@ func _cut_own(s: Dictionary, p: Dictionary, spare: int) -> void:
 func _office(s: Dictionary, who: String) -> void:
 	var p: Dictionary = PLAYERS[who]
 	var normal: bool = not Days.TUTORIAL.has(s.day)
-	match who:
+	match String(p.get("like", who)):
 		"careful":
 			_cut_own(s, p, 100)
 			if normal:
@@ -464,11 +501,13 @@ func _progress() -> void:
 		return "%d%%" % roundi(100.0 * tallies[who].get("deals", 0) / maxf(1.0, tallies[who].get("haggles", 0)))))
 	_row("stars a haggle", ORDER.map(func(who):
 		return "%+.3f" % (tallies[who].get("haggle_stars", 0) / 20.0 / maxf(1.0, tallies[who].get("haggles", 0)))))
+	_row("insults a day", ORDER.map(func(who): return "%.2f" % (float(tallies[who].get("insults", 0)) / (SEEDS * LAST_DAY))))
+	_row("customers a day", ORDER.map(func(who): return "%.2f" % (float(tallies[who].get("customers", 0)) / (SEEDS * LAST_DAY))))
 	print("\nWhere the money went, per day played (average)")
 	var keys := []
 	for who in ORDER:
 		for k in tallies[who]:
-			if not ["turned_away", "haggles", "deals", "haggle_stars"].has(k) and not keys.has(k):
+			if not ["turned_away", "haggles", "deals", "haggle_stars", "insults", "customers", "gave_up"].has(k) and not keys.has(k):
 				keys.append(k)
 	for k in keys:
 		_row(k, ORDER.map(func(who): return "%.1f" % (float(tallies[who].get(k, 0)) / (SEEDS * LAST_DAY))))
@@ -487,6 +526,90 @@ func _progress() -> void:
 		days.reduce(func(out, d): return out if out.has(str(d)) else out + [str(d)], []))))
 	print("Careful player: longest wait for the next new thing is %d days (from day %d); last one on day %d."
 		% [worst, at, before])
+
+# ---------------------------------------------------------------- the rating
+
+## Always offering too little against judging each customer: the same player otherwise.
+func _lowballing() -> void:
+	print("\nLowballing: everything earned so far (less restocking, wages and rough), median of %d" % SEEDS)
+	var runs := {}
+	for who in ["careful", "lowball"]:
+		runs[who] = []
+		for i in SEEDS:
+			rng.seed = 1000 + i
+			var s := _new_shop()
+			var at := {}
+			var insults := []
+			while s.day <= LAST_DAY:
+				_play_day(s, PLAYERS[who])
+				_office(s, who)
+				at[s.day] = [s.earned, s.stars]
+			runs[who].append(at)
+	_row("morning of day", ["careful: earned", "stars", "lowball: earned", "stars"])
+	for day in [7, 10, 15, 20, 30, 45, 70]:
+		var cells := []
+		for who in ["careful", "lowball"]:
+			cells.append("$%d" % _median(runs[who].map(func(a): return a[day][0])))
+			cells.append("%.2f" % (_median(runs[who].map(func(a): return a[day][1])) / 20.0))
+		_row(str(day), cells)
+
+## A grown-enough shop's day at a rating held there.
+func _day_at(rating: int, p: Dictionary) -> Vector2:
+	var money := 0.0
+	var people := 0.0
+	var days := 1500
+	for i in days:
+		var s := _job_shop(3)
+		s.stars = rating
+		while s.stock.size() < _capacity(s):
+			var batch := _batch(s)
+			s.stock.append(batch[s.stock.size() % batch.size()].duplicate())
+		for job in Days.normal_jobs(rng, s.upgrades, s.money, s.expansion, [], rating):
+			var before: int = s.money
+			people += 1.0
+			s.stars = rating
+			if job.type == "buy":
+				var had: Array = s.stock.slice(0, int(job.count))
+				_buy_job(s, job, p, false)
+				for piece in had:
+					money -= Business.wholesale(piece)
+			else:
+				job["stone"] = Gems.make_stone(job["case"], rng, int(job.get("herrings", 0)), float(job.get("carats", 0.0)))
+				_stone_job(s, job, _player_call(s, job.stone, p), p, {})
+			money += s.money - before
+	return Vector2(money / days, people / days)
+
+func _rating_value() -> void:
+	rng.seed = 21
+	tally = {}
+	print("\nWhat the rating is worth: a careful player's day, level 3 shop with the plants, no staff")
+	_row("rating (stars)", ["customers", "profit a day"])
+	for rating in [10, 25, 50, 75, 90, 100]:
+		var got := _day_at(rating, PLAYERS.careful)
+		_row("%.2f" % (rating / 20.0), ["%.2f" % got.y, "$%d" % roundi(got.x)])
+
+## Days of careful play to climb back after insulting somebody.
+func _recovery() -> void:
+	print("\nAfter one insult that sends a seller off (day 20, careful player): days until the rating is back")
+	for start in [40, 70, 90, 100]:
+		var cost: int = Barter.STARS.insult + Barter.STARS.walk
+		var days := []
+		for i in 200:
+			rng.seed = 7000 + i
+			var s := _job_shop(3)
+			s.day = 20
+			s.sour = Barter.TALK
+			s.stars = clampi(start + cost, 0, 100)
+			var d := 0
+			while s.stars < start and d < 30:
+				_restock(s, _capacity(s))
+				s.money = 3000
+				_play_day(s, PLAYERS.careful)
+				d += 1
+			days.append(d)
+		days.sort()
+		print("  from %.2f stars: %+.2f, back after %d day(s) (slowest of nine in ten: %d)"
+			% [start / 20.0, cost / 20.0, days[days.size() / 2], days[days.size() * 9 / 10]])
 
 # ---------------------------------------------------------------- hired help
 

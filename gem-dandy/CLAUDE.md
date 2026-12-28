@@ -2,6 +2,8 @@
 
 A cartoon jewelry shop in Godot 4.6, live at `/gem-dandy/`. Tim asked for a simpler, friendlier game built round the idea of Gemstone Inspection Simulator (`gemstone-inspection/`, which stays as it is): people in the stubby style of Par for the Curse with wobbly physical movement, translucent cartoon gems, tutorial days, a handbook on the right with two example pictures from different angles for everything (except liquid-dish clues: a genuine stone with a green check beside the clue with a red X, same angle and light), a till that faces the cashier, and glass jewelry counters all round.
 
+Several customers at once (Tim's ask, like Supermarket Simulator): buyers line up at the register, which only checks people out; stones and cutting orders go to the inspection counter across from it, and the player runs between the two. A hired cashier serves the line, a hired appraiser the inspection counter. Money is American bills only, no coins, and a customer never hands over a bill that is not needed. All shown text is American English ("register", never "till").
+
 Stage two, which he asked for after the first release: a gem cutting desk whose tools are bought with takings, shop and display upgrades (like Supermarket Simulator), staff who cut and appraise, cuts that unlock as you learn them, and ringing up by sliding little jewelry boxes across a scanner, as at a supermarket. `tools/game/STAGE2.md` is its design.
 
 ## Where things are
@@ -11,7 +13,9 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | To change | File (under `tools/game/`) |
 |---|---|
 | Stones, clues, prices, which case is which | `data/gems.gd` |
-| Tutorial days, sale prices, upgrades | `flow/days.gd` |
+| Tutorial days, sale prices, upgrades, arrival pace, patience, word of mouth | `flow/days.gd` |
+| Who is in the shop: the line at the register, the inspection counter, waiting | `flow/queue.gd` |
+| The two counter buttons and the patience bars | `flow/stations.gd` |
 | Customers and what they wear | `flow/people.gd` |
 | Game rules, money, stars, developer commands | `flow/flow.gd` |
 | Levels, prices, cuts, staff, wages (all stage-two numbers) | `data/business.gd` |
@@ -43,6 +47,7 @@ node gem-dandy/tools/godot.mjs script res://shop/test_shop.gd
 node gem-dandy/tools/godot.mjs script res://shop/test_fit.gd     # hair stays under hats
 node gem-dandy/tools/godot.mjs script res://shop/test_walk.gd    # nobody walks through anybody (about 4 minutes)
 node gem-dandy/tools/godot.mjs script res://cut/test_cutting.gd
+node gem-dandy/tools/godot.mjs script res://cardreader/test_spelling.gd   # American spelling in shown text
 node gem-dandy/tools/godot.mjs script res://manage/test_office.gd
 node gem-dandy/tools/godot.mjs script res://checkout/test_checkout.gd
 node gem-dandy/tools/godot.mjs script res://cashdrawer/test_cashdrawer.gd
@@ -55,6 +60,8 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 
 ## Traps
 
+- `flow.job`, `stage`, `customer_id` and the rest are the ticket in `flow.cur`, the customer being served. To act on anyone else use `flow.with_ticket`. Switching counters must never lose a half-done sale or haggle: `tests/play.gd` `_switching`.
+- Tim wants a low offer to earn more but cost the rating (`barter/rules.gd`: the penalty, and days of talk in `Game.sour` that halve gains and keep customers away). Keep `balance.gd`'s lowball player behind the careful one. A hired appraiser does the haggling, so the player's habits stop mattering then.
 - `shot` draws on the graphics card and refuses to run while a game is open: this is the PC Tim plays on. Only if Tim says to carry on anyway, set `SHOT_WHILE_PLAYING=1` (it still wants 3 GB free).
 - `flow/fit_scroll.gd` keeps the scroll bar's room (`SCROLL_MODE_RESERVE`). With AUTO, a line that only just fits wraps and unwraps for ever and the game freezes; `barter/test_barter.gd` checks it.
 - The loupe's backdrop needs `render_priority = -100`. Anything less and it paints over the translucent clues (`inspect/gem_stage.gd`).

@@ -13,7 +13,12 @@ static func current(flow: Node) -> Array:
 		return ["", null]
 	if flow.mode == "job" and not flow.job.is_empty() and flow.job.get("teach", false):
 		return _first_order(flow)
-	if flow.mode != "job" or not flow.tutorial() or flow.job.is_empty():
+	if flow.mode != "job" or not flow.tutorial():
+		return ["", null]
+	var over := _run_over(flow)
+	if not over.is_empty():
+		return over
+	if flow.job.is_empty():
 		return ["", null]
 	var day: int = Game.day
 	var job: Dictionary = flow.job
@@ -33,7 +38,11 @@ static func current(flow: Node) -> Array:
 		"register":
 			return _register(flow) if day == 1 else ["", null]
 		"done":
-			return ["Sold! Press Bye to see who's next.", _first(flow)] if day == 1 else ["", null]
+			if day != 1:
+				return ["", null]
+			if flow.queue.lines.register.size() > 1:
+				return ["Sold! Press Bye and the next in line steps up.", _first(flow)]
+			return ["Sold! Press Bye to see who's next.", _first(flow)]
 		"stone":
 			if book.is_open():
 				return _book(flow)
@@ -50,11 +59,29 @@ static func current(flow: Node) -> Array:
 			if day == 3 and job.type == "sell":
 				if flow.resale() < Barter.LEAST_RESALE:
 					return ["By your call it is not worth buying. Say no thank you.", _first(flow)]
-				return ["The till can't make a fair offer for this one. Say no thank you.", _first(flow)]
+				return ["Not enough in the register for a fair offer. Say no thank you.", _first(flow)]
 		"haggle":
 			if day == 3 and flow.barter.is_open() and not flow.barter.haggle.over:
 				return ["Slide to a price and press Offer. Too little costs stars, and a fake bought dear loses money.", null]
 	return ["", null]
+
+## Nobody to see to here while somebody waits at the other counter.
+static func _run_over(flow: Node) -> Array:
+	if flow.travelling:
+		return []
+	# Day 2 brings a buyer in on top of the first stone: both can be seen to, in either order.
+	if Game.day == 2 and flow.stage == "greet" and flow.queue.station == "register" \
+			and flow.queue.head("inspect").get("stage") == "greet":
+		return ["A stone is waiting at the inspection counter too. Press Inspect to run over: the buyer will wait.",
+			_rect(flow.bar.buttons.inspect)]
+	if not ["idle", "walking"].has(flow.stage):
+		return []
+	var other := "inspect" if flow.queue.station == "register" else "register"
+	if flow.queue.head(other).is_empty():
+		return []
+	var words := "Someone has a stone at the inspection counter. Press Inspect to run over." if other == "inspect" \
+		else "A buyer is waiting at the register. Press Register to run over."
+	return [words, _rect(flow.bar.buttons[other])]
 
 ## The first cutting order after buying the desk.
 static func _first_order(flow: Node) -> Array:
@@ -97,8 +124,7 @@ static func _register(flow: Node) -> Array:
 				if value <= due - till.in_hand():
 					next = value
 					break
-			var what := "%s note" if next >= 10 else "%s coin"
-			return ["Drag a %s onto the counter, or tap it." % (what % Ui.money(next)), rect, _rect(cash.mat)]
+			return ["Drag a %s bill onto the counter, or tap it." % Ui.money(next), rect, _rect(cash.mat)]
 	return ["", null]
 
 ## A square round a point on screen, or null while there is nothing there to point at.
@@ -139,7 +165,7 @@ static func _loupe(flow: Node) -> Array:
 			"side":
 				words = "Press Side light. Some signs only show with it."
 			"immersion":
-				words = "New: press Liquid dish to see where the colour sits."
+				words = "New: press Liquid dish to see where the color sits."
 		return [words, _rect(find_button(inspect, [name]))]
 	var found := false
 	for f in stone.features:

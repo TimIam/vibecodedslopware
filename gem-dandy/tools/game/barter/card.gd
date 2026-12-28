@@ -187,6 +187,7 @@ func _action(row: Node, text: String, fill: Color, call: Callable, share: float,
 ##   shop_stars   0..5                              reluctant true for someone who came for an appraisal
 ##   lab          true when the call is the laboratory's answer
 ##   rng          the game's RandomNumberGenerator  skin      their colour, for the face
+##   grudge       earlier insults still talked about  gentle   true in the lessons
 func open(terms: Dictionary) -> void:
 	var who: String = terms.get("name", "Customer")
 	_till = int(terms.get("till", terms.resale))
@@ -195,7 +196,8 @@ func open(terms: Dictionary) -> void:
 	_rep = roundi(float(terms.get("shop_stars", Barter.MID_STARS)) * 20.0)
 	haggle = Barter.new(int(terms.resale), int(terms.true_value), terms.get("temperament", Barter.temper_of(who)),
 		terms.get("rng"), {"till": _till, "shop_stars": terms.get("shop_stars", Barter.MID_STARS),
-		"reluctant": terms.get("reluctant", false)})
+		"reluctant": terms.get("reluctant", false), "grudge": terms.get("grudge", 0),
+		"gentle": terms.get("gentle", false)})
 	face.skin = terms.get("skin", Color("#f2c9a5"))
 	_who.text = "%s  -  %s" % [who, Barter.TEMPERS[haggle.temper].name]
 	_line.text = "\"%s\"" % haggle.opening_line()
@@ -316,7 +318,7 @@ func _refresh() -> void:
 		_make.add_theme_color_override("font_color", Style.RED if _lab_fee > 0 else Style.INK)
 	_note.text = ""
 	if haggle.high + haggle.step <= haggle.resale and _till < haggle.resale:
-		_note.text = "Your till holds %s." % Ui.money(_till)
+		_note.text = "Your register holds %s." % Ui.money(_till)
 	if haggle.insults > 0:
 		_note.text = "You insulted them. It will show in your stars."
 	_note.add_theme_color_override("font_color", Style.RED if haggle.insults > 0 else Style.SOFT)

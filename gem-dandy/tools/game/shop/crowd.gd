@@ -81,7 +81,7 @@ func step(h: float) -> void:
 			if p.retry <= 0.0:
 				p.retry = RETRY
 				if not _find(p) and p.stuck > GIVE_WAY and _spot_free(p):
-					if not _give_way(p) and p.stuck > PATIENCE:
+					if not _give_way(p) and p.stuck > PATIENCE and not _stood_on(p):
 						_force(p)
 	if not busy:
 		now = 0.0
@@ -128,6 +128,17 @@ func _spot_free(person) -> bool:
 		if q != person and not q.seeking and not q.hidden and Vector2(q.pos.x - person.goal.x, q.pos.z - person.goal.z).length() < Route.APART:
 			return false
 	return true
+
+## Is somebody, unable to move off, standing where this one wants to go? Then even patience does
+## not send them there; unless the two only want to change places.
+func _stood_on(person) -> bool:
+	for q in everyone:
+		if q == person or q.hidden or not q.path.is_empty() \
+				or Vector2(q.pos.x - person.goal.x, q.pos.z - person.goal.z).length() >= Route.APART:
+			continue
+		if not q.seeking or Vector2(q.goal.x - person.pos.x, q.goal.z - person.pos.z).length() >= Route.APART:
+			return true
+	return false
 
 ## What route.plan needs to know about somebody: [way, hidden, vanishes]. Empty if not there.
 func _taking_up(q) -> Array:

@@ -79,6 +79,18 @@ func _rules() -> void:
 	got = h.take_theirs()
 	_ok(got.outcome == "deal" and h.paid == got.price and h.stars == Barter.STARS.insult + Barter.STARS.fair,
 		"their price can be paid, and the insult still counts", str(got))
+	h = Barter.new(3000, 3000, "easy", _rng(1))
+	h.send(h.low)
+	h.send(h.low)
+	_ok(h.stars <= Barter.STARS.insult + Barter.AGAIN and h.over, "a second insult to the same face costs more and ends it", str(h.stars))
+	h = Barter.new(3000, 3000, "easy", _rng(1), {"grudge": 2})
+	h.send(h.low)
+	_ok(h.stars == Barter.STARS.insult - 2 * Barter.GRUDGE, "an insult costs more while others are talked about", str(h.stars))
+	h = Barter.new(3000, 3000, "proud", _rng(1), {"gentle": true, "grudge": 2})
+	h.send(h.low)
+	_ok(h.stars == Barter.GENTLE.insult + Barter.GENTLE.walk, "and much less in the lessons", str(h.stars))
+	_ok(Barter.talk(0) == 0 and Barter.talk(1) == 1 and Barter.talk(Barter.TALK) == 1 and Barter.talk(Barter.TALK + 1) == 2
+		and Barter.talk(999) == Barter.GRUDGE_MOST, "talk of it wears off and has a limit")
 	h = Barter.new(3000, 3000, "shrewd", _rng(2))
 	h.send(int(h.floor_price * 0.9))
 	var stars := h.stars

@@ -114,10 +114,11 @@ func _make(sound: String) -> AudioStreamWAV:
 			_start(0.15)
 			_hiss(0.0, 0.14, 1.0, 0.4, 0.09, 0.05, 9.0)
 			_hiss(0.07, 0.06, 0.5, 0.6, 0.2, 0.01, 40.0)
-		"coin":
-			_start(0.38)
-			_chime(987.8, 0.0, 0.1, 0.8, 24.0)
-			_chime(1318.5, 0.065, 0.3, 1.0, 12.0)
+		"coin":     # money changing hands: a riffle of bills (there are no coins)
+			_start(0.3)
+			_hiss(0.0, 0.07, 0.7, 0.55, 0.14, 0.012, 34.0)
+			_hiss(0.07, 0.06, 0.85, 0.6, 0.18, 0.008, 40.0)
+			_hiss(0.14, 0.14, 1.0, 0.5, 0.12, 0.015, 18.0)
 		"bell":     # the shop door: ding, dong
 			_start(1.15)
 			_chime(1318.5, 0.0, 0.85, 1.0, 5.0)
@@ -150,12 +151,12 @@ func _make(sound: String) -> AudioStreamWAV:
 			_hiss(0.055, 0.008, 0.7, 0.7, 0.2, 0.001, 250.0)
 			_glide(1150.0, 820.0, 0.055, 0.045, 1.0, 70.0)
 			_tone(1760.0, 0.058, 0.15, 0.35, 28.0)
-		"buy":      # a box on a wooden shelf, then a coin
+		"buy":      # a box on a wooden shelf, then the till bell
 			_start(0.58)
 			_wood(0.0, 1.0)
 			_wood(0.095, 0.6)
-			_chime(987.8, 0.2, 0.1, 0.35, 28.0)
-			_chime(1318.5, 0.265, 0.3, 0.5, 12.0)
+			_chime(1568.0, 0.21, 0.36, 0.55, 9.0)
+			_tone(1574.0, 0.21, 0.36, 0.2, 10.0)
 		"stamp":    # thump, and the stamp lifts off
 			_start(0.22)
 			_glide(230.0, 80.0, 0.0, 0.14, 1.0, 22.0)

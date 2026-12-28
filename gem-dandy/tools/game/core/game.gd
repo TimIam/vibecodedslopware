@@ -8,10 +8,12 @@ const Business = preload("res://data/business.gd")
 const SAVE_PATH := "user://gem_dandy.json"
 const START_MONEY := 600
 const START_REP := 40
+const SLOW_ABOVE := 80
 
 var day := 1
 var money := START_MONEY
 var reputation := START_REP     # 0..100, shown as 0..5 stars
+var sour := 0                   # days of talk left over insulting offers (barter/rules.gd talk())
 var upgrades: Array = []        # ids of shop upgrades bought
 var xp := 0                     # experience: the shop's level comes from it (data/business.gd)
 var level := 1
@@ -40,8 +42,15 @@ func add_money(n: int) -> void:
 	changed.emit()
 
 ## Returns what really changed: nothing is added to five stars, or taken from none.
+## A good name is slow to build while people talk of an insult (a gain counts half, rounded up), and near
+## the top: from SLOW_ABOVE on it counts half again.
 func add_reputation(n: int) -> int:
 	var before := reputation
+	if n > 0:
+		if sour > 0:
+			n = (n + 1) / 2
+		var free := clampi(SLOW_ABOVE - reputation, 0, n)
+		n = free + (n - free + 1) / 2
 	reputation = clampi(reputation + n, 0, 100)
 	changed.emit()
 	return reputation - before
@@ -74,6 +83,7 @@ func reset() -> void:
 	day = 1
 	money = START_MONEY
 	reputation = START_REP
+	sour = 0
 	upgrades = []
 	xp = 0
 	level = 1
@@ -100,7 +110,7 @@ func save_game() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
-		"day": day, "money": money, "reputation": reputation, "upgrades": upgrades, "stats": stats, "version": 2, "xp": xp, "staff": staff, "learned": learned,
+		"day": day, "money": money, "reputation": reputation, "sour": sour, "upgrades": upgrades, "stats": stats, "version": 2, "xp": xp, "staff": staff, "learned": learned,
 		"tools": tools, "rough": rough, "stock": stock, "expansion": expansion, "next_piece": next_piece, "paid_lessons": paid_lessons, "order_taught": order_taught, "rough_today": rough_today,
 		"handbook_tab": handbook_tab, "handbook_scroll": handbook_scroll, "sound": sound, "started": started}))
 
@@ -114,6 +124,7 @@ func load_game() -> void:
 	day = int(d.get("day", 1))
 	money = int(d.get("money", START_MONEY))
 	reputation = int(d.get("reputation", START_REP))
+	sour = int(d.get("sour", 0))
 	upgrades = d.get("upgrades", [])
 	staff = d.get("staff", [])
 	learned = d.get("learned", [])

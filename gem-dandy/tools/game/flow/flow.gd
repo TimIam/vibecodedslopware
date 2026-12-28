@@ -1,13 +1,15 @@
 extends Node
 ## The days, the customers' jobs and every 2D screen except the loupe view and handbook.
 ## Every button calls one of the plain functions below, so tests and dev_command play the same game.
+## Several customers are in the shop at once, in two lines (queue.gd): flow.job and flow.stage are those of
+## whoever is first at the counter the player is at; go() runs to the other one.
 ##   mode:  title, intro, job, summary      (the office and the cutting desk open over title, intro, summary)
-##   stage (in a job): walking, greet, checkout, register, done          (buyers)
+##   stage (in a job): idle (nobody at this counter), walking, greet, checkout, register, done   (buyers)
 ##                     walking, greet, stone, loupe, verdict, offer, haggle, result   (stones)
 ##                     (offer: a choice in the speech box; haggle: the bartering card, barter/)
 ##                     walking, greet, cutting, result, done                  (cutting orders)
 ##                     walking, staff, staff_done                             (hired help takes it)
-##                     leaving
+##                     waiting (further back in a line)
 ## Stage two: desk.gd (lessons, own rough, orders) and team.gd (staff).
 
 const Style = preload("res://ui/style.gd")
@@ -20,7 +22,7 @@ const Dialog = preload("res://flow/dialog.gd")
 const Hud = preload("res://flow/hud.gd")
 const Register = preload("res://flow/register.gd")
 ## What a day changes: none of it is saved until the day is over.
-const DAY_FIELDS := ["money", "reputation", "xp", "level", "stats", "stock", "rough", "rough_today", "next_piece",
+const DAY_FIELDS := ["money", "reputation", "sour", "xp", "level", "stats", "stock", "rough", "rough_today", "next_piece",
 	"staff", "learned", "tools", "upgrades", "expansion", "paid_lessons", "order_taught"]
 const Pointer = preload("res://flow/pointer.gd")
 const Screens = preload("res://flow/screens.gd")
@@ -31,12 +33,25 @@ const Team = preload("res://flow/team.gd")
 const News = preload("res://flow/news.gd")
 const Barter = preload("res://barter/rules.gd")
 const BarterCard = preload("res://barter/card.gd")
+const Queue = preload("res://flow/queue.gd")
+const Stations = preload("res://flow/stations.gd")
+
+const TRAVEL_MOST := 3.0       # seconds before the counter opens up even if the shop never says you are there
 
 var main: Node
 var fast := false              # tests: no walking in and no pauses
 var rng := RandomNumberGenerator.new()
 var mode := "title"
-var stage := ""
+var queue: RefCounted          # who is in the shop, in which line, and where the player is (queue.gd)
+var cur: Dictionary = Queue.ticket({}, "register")    # the customer in hand: the next few read and write it
+var travelling := false        # running over to the other counter
+var _travel_left := 0.0
+var bar: Control               # the two counter buttons and the patience bars (stations.gd)
+var stage: String:
+	get:
+		return cur.stage
+	set(value):
+		cur.stage = value
 var stock: Array:              # the counters: pieces the shop owns (Game.stock)
 	get:
 		return Game.stock
@@ -44,9 +59,13 @@ var stock: Array:              # the counters: pieces the shop owns (Game.stock)
 		Game.stock = value
 var desk: RefCounted           # the cutting desk's work (desk.gd)
 var team: RefCounted           # hired help (team.gd)
-var jobs: Array = []
-var job: Dictionary = {}
-var job_index := -1
+var jobs: Array = []           # today's customers, in the order they walk in
+var job: Dictionary:
+	get:
+		return cur.job
+	set(value):
+		cur.job = value
+var job_index := -1            # the last of them to have walked in
 var day_log: Array = []        # {text, good: 1 | 0 | -1}
 var day_money := 0             # money and reputation when the day began
 var day_rep := 0
@@ -59,13 +78,37 @@ var _morning := {}             # the shop as the day began
 var day_news: Array = []       # levels reached and staff getting better, for the summary
 var office_from := ""          # the mode the office was opened over
 var _closing_office := false   # true while we put the office away ourselves
-var seen := {}                 # features tapped in this stone
-var tools_used := {}
-var looked_up := false         # the handbook was open on this stone's tab
-var customer_id := -1
-var result: Dictionary = {}    # what the result card shows
+var seen: Dictionary:          # features tapped in this stone
+	get:
+		return cur.seen
+	set(value):
+		cur.seen = value
+var tools_used: Dictionary:
+	get:
+		return cur.tools_used
+	set(value):
+		cur.tools_used = value
+var looked_up: bool:           # the handbook was open on this stone's tab
+	get:
+		return cur.looked_up
+	set(value):
+		cur.looked_up = value
+var customer_id: int:
+	get:
+		return cur.id
+	set(value):
+		cur.id = value
+var result: Dictionary:        # what the result card shows
+	get:
+		return cur.result
+	set(value):
+		cur.result = value
 var confirm_new := false
-var highlighted: Array = []    # pieces with arrows over them: only ever the order being fetched
+var highlighted: Array:        # pieces with arrows over them: only ever the order being fetched
+	get:
+		return cur.highlighted
+	set(value):
+		cur.highlighted = value
 var willing_share := Days.WILLING    # of appraisal customers who would sell (tests set it)
 
 var hud: Control
@@ -82,16 +125,19 @@ var news: Control
 var pointer: Control
 var _toast: PanelContainer
 var _toast_tween: Tween
-var _token := 0                # bumps whenever the scene moves on, so late timers are ignored
-var _queue: Array = []         # people not yet seen today
+var _faces: Array = []         # people not yet seen today
 
 func setup(owner_main: Node) -> void:
 	main = owner_main
 	rng.randomize()
 	desk = Desk.new(self)
 	team = Team.new(self)
+	queue = Queue.new(self)
 	hud = Hud.new()
 	main.under.add_child(hud)
+	bar = Stations.new(self)
+	main.under.add_child(bar)
+	bar.picked.connect(go)
 	dialog = Dialog.new()
 	main.under.add_child(dialog)
 	register = Register.new()
@@ -134,14 +180,18 @@ func setup(owner_main: Node) -> void:
 	hud.book_pressed.connect(toggle_handbook)
 	hud.sound_pressed.connect(toggle_sound)
 	register.finished.connect(_on_sale)
-	register.money_moved.connect(func(amount, to_customer): main.shop.spawn_money(amount, to_customer))
+	register.money_moved.connect(func(amount, to_customer):
+		main.shop.spawn_money(amount, to_customer, queue.head("register").get("id", -1)))
 	register.drawer.connect(func(open): main.shop.open_drawer(open))
 	register.shown.connect(func(text): main.shop.show_register_total(text))
-	register.mistake.connect(func(_text): main.shop.customer_emote(customer_id, "think"))
+	register.mistake.connect(func(_text): main.shop.customer_emote(queue.head("register").get("id", -1), "think"))
 	main.shop.customer_arrived.connect(_on_arrived)
-	main.shop.item_clicked.connect(fetch_item)
-	main.shop.register_clicked.connect(open_register)
-	main.shop.stone_clicked.connect(open_loupe)
+	main.shop.customer_clicked.connect(_on_customer_clicked)
+	main.shop.player_arrived.connect(_on_player_arrived)
+	main.shop.item_clicked.connect(_on_item_clicked)
+	main.shop.register_clicked.connect(_on_register_clicked)
+	main.shop.inspect_clicked.connect(go.bind("inspect"))
+	main.shop.stone_clicked.connect(_on_stone_clicked)
 	main.inspect.closed.connect(_on_loupe_closed)
 	main.inspect.verdict_requested.connect(open_verdict)
 	main.inspect.handbook_requested.connect(toggle_handbook)
@@ -155,16 +205,23 @@ func setup(owner_main: Node) -> void:
 	main.office.lesson_requested.connect(desk.lesson)
 	main.office.cut_requested.connect(desk.own)
 	main.office.upgrade_requested.connect(_on_upgrade_requested)
-	main.shop.desk_clicked.connect(accept_order)
+	main.shop.desk_clicked.connect(_on_desk_clicked)
 	barter.deal.connect(_on_haggle_deal)
 	barter.walked.connect(_on_haggle_walked)
 	barter.answered.connect(_on_haggle_answered)
 	Game.changed.connect(hud.refresh)
 	show_title()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if main == null:
 		return
+	if mode == "job" and not fast:
+		var step := minf(delta, 0.25)    # a hitch is not a minute's wait
+		if travelling:
+			_travel_left -= step
+			if _travel_left <= 0.0:
+				_on_player_arrived(queue.station)
+		queue.process(step)
 	hud.visible = mode == "job" and not main.inspect.is_open() and stage != "verdict" and stage != "cutting"
 	if job.has("stone") and main.handbook.is_open() and Game.handbook_tab == job.stone.species:
 		looked_up = true
@@ -173,7 +230,8 @@ func _process(_delta: float) -> void:
 	var bottom: bool = main.handbook.is_open() and main.portrait()
 	if bottom:
 		area = Rect2(Vector2.ZERO, main.screen_size())
-	pointer.point(hint[0], hint[1], area, bottom, hint[2] if hint.size() > 2 else null, _keep_clear())
+	pointer.point(hint[0], hint[1], area, bottom, hint[2] if hint.size() > 2 else null, _keep_clear(),
+		bar.bottom() if bar.visible else 76.0)
 	# On a phone the hint about the handbook has its own strip under it, so it covers no page.
 	main.handbook.set_foot_room(pointer.banner.size.y + 12.0 if bottom and pointer.visible else 0.0)
 
@@ -197,9 +255,9 @@ func _keep_clear():
 # ---------------------------------------------------------------- title and days
 
 func _clear_screens() -> void:
-	_token += 1
+	queue.reset()
+	_stand_at("register")
 	stage = ""
-	job = {}
 	for c in [title_card, intro_card, result_card, summary_card, desk_card, verdict_card, dialog, _toast]:
 		c.visible = false
 	news.dismiss()
@@ -214,16 +272,20 @@ func _clear_screens() -> void:
 	main.shop.clear_customers()
 	_tidy_counter()
 
-## Nothing of one order may outlive it: arrows, pieces on the counter, the total, the drawer.
-func _tidy_counter() -> void:
-	_highlight([])
-	main.shop.clear_counter()
+## Nothing of one order may outlive it: arrows, pieces on the counter, the total, the drawer. `which` is
+## the counter to clear, or "" for both.
+func _tidy_counter(which := "") -> void:
+	main.shop.clear_counter(which)
+	if which == "inspect":
+		return
+	main.shop.highlight_items([])
 	main.shop.show_register_total("")
 	main.shop.open_drawer(false)
 
 func _highlight(ids: Array) -> void:
 	highlighted = ids.duplicate()
-	main.shop.highlight_items(highlighted)
+	if queue.station == cur.station:
+		main.shop.highlight_items(highlighted)
 
 func show_title() -> void:
 	_clear_screens()
@@ -267,7 +329,7 @@ func start_day() -> void:
 	day_news = []
 	day_money = Game.money
 	day_rep = Game.reputation
-	_queue = []
+	_faces = []
 	Game.started = true
 	Game.save_game()
 	hud.refresh()
@@ -277,7 +339,8 @@ func start_day() -> void:
 func _make_jobs() -> Array:
 	if Days.TUTORIAL.has(Game.day):
 		return (Days.TUTORIAL[Game.day].jobs as Array).duplicate(true)
-	return Days.normal_jobs(rng, Game.upgrades, Game.money, Game.expansion, desk.usable())
+	return Days.normal_jobs(rng, Game.upgrades, Game.money, Game.expansion, desk.usable(), Game.reputation,
+		Barter.talk(Game.sour))
 
 func tutorial() -> bool:
 	return Days.TUTORIAL.has(Game.day)
@@ -288,14 +351,23 @@ func open_door() -> void:
 	_begin_job()
 	intro_card.visible = false
 	Sfx.play("click")
-	_next_job()
+	stage = "idle"
+	if fast:
+		queue.arrive()
+	else:
+		queue.next_in = Days.FIRST_GAP
 
 # ---------------------------------------------------------------- one customer
 
+## Somebody who is not in the shop already.
 func _person() -> Dictionary:
-	if _queue.is_empty():
-		_queue = People.PEOPLE.duplicate()
-	return _queue.pop_at(rng.randi() % _queue.size())
+	var inside: Array = queue.everyone().map(func(t): return t.job.person.name)
+	if _faces.all(func(p): return inside.has(p.name)):
+		_faces = People.PEOPLE.duplicate()
+	var free: Array = _faces.filter(func(p): return not inside.has(p.name))
+	var person: Dictionary = free[rng.randi() % free.size()] if not free.is_empty() else _faces[0]
+	_faces.erase(person)
+	return person
 
 func _prepare(spec: Dictionary) -> Dictionary:
 	var j := spec.duplicate(true)
@@ -306,17 +378,9 @@ func _prepare(spec: Dictionary) -> Dictionary:
 		j["line"] = wish.replace("{species}", Gems.SPECIES[j.species].one).replace("{cut}", Desk.a_cut(j.cut))
 		j["teach"] = not Game.order_taught and not tutorial()
 	elif j.type == "buy":
-		var pool := stock.duplicate()
-		var items := []
-		for i in mini(int(j.count), pool.size()):    # only what is really there
-			items.append(pool.pop_at(rng.randi() % pool.size()))
-		j["items"] = items
-		j["remaining"] = items.map(func(it): return it.id)
-		var line: String = People.pick(People.BUY, rng)
-		if line.begins_with("The {item}"):    # "The superb ruby ring." keeps its "The"
-			line = "The " + line.substr(4)
-		j["line"] = line.replace("{item}", _spoken(items)) \
-			if not items.is_empty() else "Oh! The counters are bare. I'll try somewhere else."
+		j["items"] = []      # chosen when they get to the front (_choose_pieces)
+		j["remaining"] = []
+		j["line"] = ""
 	else:
 		j["stone"] = Gems.make_stone(j["case"], rng, int(j.get("herrings", 0)), float(j.get("carats", 0.0)))
 		j["claim"] = Days.claim_of(j.stone.species)
@@ -326,41 +390,212 @@ func _prepare(spec: Dictionary) -> Dictionary:
 			j["willing"] = not tutorial() and rng.randf() < willing_share
 	return j
 
+## A buyer at the front of the line picks from what is in the counters now, so two never want one piece.
+func _choose_pieces(j: Dictionary) -> void:
+	if j.type != "buy" or j.get("chosen", false):
+		return
+	j["chosen"] = true
+	var pool := stock.duplicate()
+	var items := []
+	for i in mini(int(j.count), pool.size()):    # only what is really there
+		items.append(pool.pop_at(rng.randi() % pool.size()))
+	j["items"] = items
+	j["remaining"] = items.map(func(it): return it.id)
+	var line: String = People.pick(People.BUY, rng)
+	if line.begins_with("The {item}"):    # "The superb ruby ring." keeps its "The"
+		line = "The " + line.substr(4)
+	j["line"] = line.replace("{item}", _spoken(items)) \
+		if not items.is_empty() else "Oh! The counters are bare. I'll try somewhere else."
+
 ## "Dewdrop ruby ring and the superb emerald bracelet", to follow a "the".
 func _spoken(items: Array) -> String:
 	return " and the ".join(PackedStringArray(items.map(func(it): return Business.spoken(it))))
 
-func _next_job() -> void:
-	_token += 1
-	job_index += 1
-	if job_index >= jobs.size():
-		end_day()
-		return
-	job = _prepare(jobs[job_index])
-	seen = {}
-	tools_used = {}
-	looked_up = false
-	stage = "walking"
-	main.shop.set_view("counter")
-	_tidy_counter()
-	customer_id = main.shop.spawn_customer(People.look(job.person))
-	dialog.say("The bell rings", "Here comes %s." % job.person.name)
-	if fast:
-		_greet()
-	else:
-		get_tree().create_timer(9.0).timeout.connect(_on_late.bind(_token))
-
 func _on_arrived(id: int) -> void:
-	if mode == "job" and stage == "walking" and id == customer_id:
-		_greet()
+	if mode != "job":
+		return
+	var t: Dictionary = queue.find(id)
+	if not t.is_empty():
+		queue.reached(t)
 
-## If the shop never says the customer arrived, carry on anyway.
-func _on_late(token: int) -> void:
-	if token == _token and stage == "walking":
-		_greet()
+# ---------------------------------------------------------------- the two counters
+
+## Whether the customer in hand is the one on screen: first at the player's counter, and the player there.
+func here() -> bool:
+	return mode == "job" and not travelling and is_same(cur, queue.head(queue.station))
+
+## Does something for a customer who may not be the one in hand: they are in hand while it runs.
+func with_ticket(t: Dictionary, call: Callable) -> void:
+	var before := cur
+	cur = t
+	call.call()
+	if mode != "job":
+		return
+	if queue.index_of(before) >= 0 or before.job.is_empty():
+		cur = before
+	_refocus()
+
+## The customer in hand is whoever is first at this counter now.
+func _refocus() -> void:
+	var front: Dictionary = queue.head(queue.station)
+	if is_same(cur, front) or (front.is_empty() and cur.job.is_empty() and cur.station == queue.station):
+		return
+	cur = front if not front.is_empty() else Queue.ticket({}, queue.station)
+	_present()
+
+## Puts the player at a counter at once, with nothing of theirs on screen.
+func _stand_at(where: String) -> void:
+	queue.station = where
+	travelling = false
+	cur = Queue.ticket({}, where)
+	main.checkout.process_mode = Node.PROCESS_MODE_INHERIT if where == "register" else Node.PROCESS_MODE_DISABLED
+	main.shop.player_go(where)
+
+## Run over to the other counter ("register" or "inspect"). Whatever is half done at this one waits as it is.
+func go(to: String) -> bool:
+	if mode != "job" or not Queue.PLACE.has(to) or to == queue.station or stage == "cutting" \
+			or main.cutting.is_open() or main.office.is_open():
+		return false
+	_suspend()
+	queue.station = to
+	var front: Dictionary = queue.head(to)
+	cur = front if not front.is_empty() else Queue.ticket({}, to)
+	# The boxes stay on the counter, out of reach while you are away.
+	main.checkout.process_mode = Node.PROCESS_MODE_INHERIT if to == "register" else Node.PROCESS_MODE_DISABLED
+	travelling = true
+	_travel_left = TRAVEL_MOST
+	main.shop.player_go(to)
+	main.shop.set_view("inspect" if to == "inspect" else "counter")
+	if fast:
+		_on_player_arrived(to)
+	return true
+
+func _on_player_arrived(where: String) -> void:
+	if travelling and where == queue.station:
+		travelling = false
+		_present()
+
+## Takes this counter's things off the screen, keeping where they had got to.
+func _suspend() -> void:
+	if main.handbook.is_open():
+		main.handbook.close()
+	if main.inspect.is_open():
+		main.inspect.close()    # the stone goes back on its tray
+	if stage == "verdict":
+		back_to_stone()
+	if main.checkout.has_method("release"):
+		main.checkout.release()
+	register.visible = false
+	result_card.visible = false
+	barter.visible = false
+	dialog.visible = false
+	main.shop.highlight_items([])
+
+## Puts the customer in hand on screen at whatever point they had got to.
+func _present() -> void:
+	if not here():
+		if mode == "job" and not travelling:
+			dialog.visible = false
+			_view()
+		return
+	_view()
+	dialog.visible = false
+	match stage:
+		"walking", "waiting":
+			dialog.say("The bell rings", "Here comes %s." % job.person.name)
+		"register":
+			register.visible = true
+		"result":
+			Screens.result(result_card, self)
+			result_card.visible = true
+		"haggle":
+			barter.visible = true
+		"greet", "checkout", "stone", "offer", "done", "staff", "staff_done":
+			if cur.station == "register":
+				main.shop.highlight_items(highlighted)
+			if not cur.said.is_empty():
+				dialog.say(cur.said[0], cur.said[1], cur.said[2])
+
+## The camera for the player's counter.
+func _view() -> void:
+	var front: Dictionary = queue.head(queue.station)
+	var at_till: bool = not front.is_empty() and front.stage == "register"
+	main.shop.set_view("inspect" if queue.station == "inspect" else ("register" if at_till else "counter"))
+
+## The shopkeeper's gestures are for the customer in front of them.
+func _gesture(what: String) -> void:
+	if here():
+		main.shop.cashier_gesture(what)
+
+## Once one has left: in tests the next walks straight into an empty shop, and when everyone has been and
+## gone the shop closes.
+func _after_leaving() -> void:
+	if mode != "job":
+		return
+	if queue.pending():
+		if fast and queue.empty():
+			queue.arrive()
+	elif queue.empty():
+		if fast:
+			end_day()
+		else:
+			queue.closing = Queue.CLOSING
+
+## Nobody got to them in time.
+func give_up(t: Dictionary) -> void:
+	with_ticket(t, _walk_out)
+
+func _walk_out() -> void:
+	Game.add_reputation(Days.GIVE_UP_STARS)
+	queue.gave_up += 1
+	job.happy = false
+	day_log.append({"text": "%s gave up waiting." % job.person.name, "good": -1})
+	main.shop.customer_emote(customer_id, "angry")
+	toast("%s gave up waiting" % job.person.name, Style.RED, 1.4)
+	Sfx.play("bad")
+	_leave()
+
+# ---------------------------------------------------------------- what is tapped in the shop
+
+func _on_customer_clicked(id: int) -> void:
+	var t: Dictionary = queue.find(id)
+	if not t.is_empty():
+		go(t.station)
+
+func _on_item_clicked(item_id: String) -> void:
+	if queue.station != "register":
+		go("register")
+	else:
+		fetch_item(item_id)
+
+func _on_register_clicked() -> void:
+	if queue.station != "register":
+		go("register")
+	else:
+		open_register()
+
+func _on_stone_clicked() -> void:
+	if queue.station != "inspect":
+		go("inspect")
+	else:
+		open_loupe()
+
+func _on_desk_clicked() -> void:
+	if queue.station == "inspect":
+		accept_order()
+	elif not queue.head("inspect").is_empty():
+		go("inspect")
+
+# ---------------------------------------------------------------- the speech box
+
+## Said by or to the customer in hand; kept, so it is there again after a trip to the other counter.
+func _say(who: String, line: String, choices: Array = []) -> void:
+	cur.said = [who, line, choices]
+	if here():
+		dialog.say(who, line, choices)
 
 func _talk(line: String, choices: Array) -> void:
-	dialog.say(job.person.name, line, choices)
+	_say(job.person.name, line, choices)
 	main.shop.customer_talk(customer_id, clampf(line.length() * 0.045, 1.0, 3.5))
 
 func _greet() -> void:
@@ -398,16 +633,6 @@ func decline_order() -> void:
 	if not job.is_empty():
 		desk.decline_order()
 
-# ---------------------------------------------------------------- hired help
-
-func _on_staff_ready(token: int) -> void:
-	if token == _token:
-		team.finish()
-
-func _on_staff_leave(token: int) -> void:
-	if token == _token and stage == "staff_done":
-		carry_on()
-
 # ---------------------------------------------------------------- buyers
 
 func fetch_item(item_id: String) -> void:
@@ -421,7 +646,7 @@ func fetch_item(item_id: String) -> void:
 			[{"text": "Fetch it" if wanted.size() == 1 else "Fetch them", "call": fetch_all}])
 		return
 	main.shop.take_item(item_id)
-	main.shop.cashier_gesture("reach")
+	_gesture("reach")
 	Sfx.play("pop")
 	job.remaining.erase(item_id)
 	_highlight(job.remaining)
@@ -477,7 +702,7 @@ func open_register() -> void:
 		return
 	stage = "register"
 	dialog.visible = false
-	main.shop.set_view("register")
+	_view()
 	register.gentle = Game.day == 1
 	register.open(job.items.map(_sale_line), job.method)
 	# The boxes show the pieces now, so they are not on the counter as well.
@@ -491,9 +716,14 @@ func _sale_line(item: Dictionary) -> Dictionary:
 			line[key] = item[key]
 	return line
 
+## The till is done with the sale, perhaps with the player already at the other counter (a card
+## going through takes a moment).
 func _on_sale(sale: Dictionary) -> void:
-	if stage != "register":
-		return
+	var front: Dictionary = queue.head("register")
+	if not front.is_empty() and front.stage == "register":
+		with_ticket(front, _ring_through.bind(sale))
+
+func _ring_through(sale: Dictionary) -> void:
 	var total: int = sale.total
 	var over: int = sale.over
 	var tip := tip_on(total)
@@ -510,8 +740,8 @@ func _on_sale(sale: Dictionary) -> void:
 		line += " (%s too much change)" % Ui.money(over)
 	day_log.append({"text": line, "good": -1 if over > 0 else 1})
 	stage = "done"
-	main.shop.set_view("counter")
-	main.shop.cashier_gesture("cheer")
+	_view()
+	_gesture("cheer")
 	main.shop.customer_emote(customer_id, "happy")
 	toast(signed(gain), Style.GREEN)
 	var words: String = job.person.bye
@@ -527,8 +757,8 @@ func accept_look() -> void:
 	if mode != "job" or stage != "greet" or not job.has("stone"):
 		return
 	stage = "stone"
-	main.shop.put_stone(job.stone)
-	main.shop.cashier_gesture("reach")
+	main.shop.put_stone(job.stone, "inspect")
+	_gesture("reach")
 	_say_stone()
 
 func _say_stone() -> void:
@@ -615,14 +845,14 @@ func give_verdict(kind: String) -> bool:
 	if job.type == "sell":
 		if kind == "lab":
 			Game.add_money(-Days.LAB_FEE)
-		main.shop.set_view("counter")
+		_view()
 		if Barter.can_open(resale(), Game.money):
 			_haggle()
 		else:
 			_say_offer()
 	elif job.get("willing", false) and Barter.can_open(resale(), Game.money):
 		stage = "offer"
-		main.shop.set_view("counter")
+		_view()
 		_say_appraisal_offer()
 	else:
 		_close_stone()
@@ -678,7 +908,7 @@ func _say_offer() -> void:
 	if resale() < Barter.LEAST_RESALE:
 		said += " Not worth buying."
 	else:
-		said += " The till can't stretch to a fair offer."
+		said += " The register can't cover a fair offer."
 	_talk("%s So, what's it to be?" % said, [{"text": "No, thank you", "call": refuse_offer, "fill": Style.PAPER}])
 
 ## Someone who came for an appraisal and would sell: asked before the fee and before the answer.
@@ -711,13 +941,16 @@ func _haggle() -> void:
 		"stone": "%s: %s  -  %.1f carats" % [by, Gems.kind_name(job.known), stone.carats], "till": Game.money,
 		# An appraisal's laboratory fee comes out of the appraisal, not out of this deal.
 		"lab_fee": Days.LAB_FEE if job.type == "sell" and job.call == "lab" else 0,
-		"shop_stars": Game.stars(), "lab": job.call == "lab", "reluctant": job.type == "appraise", "rng": rng, "skin": Color(job.person.skin)})
+		"shop_stars": Game.stars(), "lab": job.call == "lab", "reluctant": job.type == "appraise", "rng": rng, "skin": Color(job.person.skin),
+		"grudge": Barter.talk(Game.sour), "gentle": tutorial()})
 
 func _on_haggle_answered(outcome: String, _price: int) -> void:
 	if stage != "haggle":
 		return
 	main.shop.customer_talk(customer_id, 1.2)
 	var rude: bool = barter.haggle != null and barter.haggle.result.rude
+	if rude:
+		job["rude"] = true
 	if outcome == "deal":
 		main.shop.customer_emote(customer_id, "happy")
 	else:
@@ -752,6 +985,11 @@ func settle_stone(haggle: Dictionary) -> Dictionary:
 		job["squeezed"] = true
 	var out := _settle_sale(paid, reason, stars) if job.type == "sell" else _settle_appraisal(paid, reason)
 	var moved: int = job.haggle_moved
+	# An insult is talked about for days, and the next one costs more.
+	if job.get("rude", false) and not tutorial():
+		Game.sour = mini(Game.sour + Barter.TALK, Barter.TALK * Barter.GRUDGE_MOST)
+		out.lines.append({"text": "An insult gets round: for a day or two fewer come in and good work counts half.",
+			"color": Style.RED})
 	if stars < 0:
 		out.lines.append({"text": ("Haggling: %s. Word gets round when you offer too little." % Screens.star_change(moved))
 			if moved < 0 else "Haggling: word gets round when you offer too little. Your rating held this time.",
@@ -843,7 +1081,7 @@ func buy_stone(price: int, lines := []) -> int:
 	var stone: Dictionary = job.stone
 	var real := Gems.value(stone.truth, stone.carats)
 	job["offer"] = price
-	main.shop.spawn_money(price, true)
+	main.shop.spawn_money(price, true, customer_id)
 	Game.add_money(-price)
 	Game.add_money(real)
 	Game.stats.sales += 1
@@ -909,7 +1147,7 @@ func _show_result(money_lines: Array) -> void:
 	stage = "result"
 	dialog.visible = false
 	main.shop.customer_emote(customer_id, "happy" if job.happy else "angry")
-	main.shop.cashier_gesture("cheer" if job.right else "shrug")
+	_gesture("cheer" if job.right else "shrug")
 	Sfx.play("good" if job.right else "bad")
 	Screens.result(result_card, self)
 	result_card.visible = true
@@ -919,33 +1157,31 @@ func _show_result(money_lines: Array) -> void:
 func carry_on() -> void:
 	if mode != "job" or (stage != "result" and stage != "done" and stage != "staff_done"):
 		return
-	if stage == "staff_done":
+	if stage == "staff_done" and here():
 		_toast.visible = false
 	_leave()
 
+## The customer in hand goes: their counter is cleared and those behind move up.
 func _leave() -> void:
-	result_card.visible = false
-	dialog.visible = false
-	_tidy_counter()
-	main.shop.set_stock(stock.duplicate())
-	main.shop.set_view("counter")
-	stage = "leaving"
-	_token += 1
-	main.shop.customer_leave(customer_id, job.happy)
-	if fast:
-		_next_job()
-	else:
-		get_tree().create_timer(1.3).timeout.connect(_after_leaving.bind(_token))
-
-func _after_leaving(token: int) -> void:
-	if token == _token and stage == "leaving":
-		_next_job()
+	var gone := cur
+	if here():
+		result_card.visible = false
+		dialog.visible = false
+	if queue.is_head(gone):
+		_tidy_counter(gone.station)
+		if gone.station == "register":
+			main.shop.set_stock(stock.duplicate())
+	queue.leave(gone)
+	_after_leaving()
 
 func end_day() -> void:
-	_token += 1
 	mode = "summary"
+	if queue.gave_up > 0:
+		day_news.append("%d gave up waiting today. The buttons at the top show who is waiting where." % queue.gave_up)
+	queue.reset()
+	_stand_at("register")
 	stage = ""
-	job = {}
+	Game.sour = maxi(0, Game.sour - 1)    # talk dies down
 	register.close()
 	barter.close()
 	_tidy_counter()
@@ -1001,7 +1237,7 @@ func _pay_wages() -> void:
 	day_short = owed - day_wages
 	Game.add_money(-day_wages)
 	if day_short > 0:
-		day_news.append("The till came up %s short on wages. Give someone the day off in the office." % Ui.money(day_short))
+		day_news.append("The register came up %s short on wages. Give someone the day off in the office." % Ui.money(day_short))
 	for member in Game.staff:
 		if not member.get("on", true):
 			continue
@@ -1210,8 +1446,18 @@ func skip() -> void:
 		open_door()
 	elif mode == "summary":
 		next_day()
+	elif travelling:
+		_on_player_arrived(queue.station)
 	else:
 		match stage:
+			"idle":
+				var other := "inspect" if queue.station == "register" else "register"
+				if not queue.head(other).is_empty():
+					go(other)
+				elif queue.pending():
+					queue.arrive()
+				elif queue.empty():
+					end_day()
 			"walking":
 				_greet()
 			"greet":
@@ -1247,18 +1493,16 @@ func skip() -> void:
 				team.finish()
 			"result", "done", "staff_done":
 				carry_on()
-			"leaving":
-				_next_job()
 
-## Puts this customer next and lets them in.
+## Sends everybody home, puts this customer next, lets them in and takes the player to their counter.
 func _force_job(spec: Dictionary) -> void:
 	if mode != "job":
 		if mode != "intro":
 			start_day()
 		_begin_job()
 		intro_card.visible = false
-	_token += 1
-	stage = ""
+	queue.reset()
+	_stand_at(Queue.station_of(spec.type))
 	for c in [result_card, verdict_card, desk_card]:
 		c.visible = false
 	register.close()
@@ -1274,13 +1518,32 @@ func _force_job(spec: Dictionary) -> void:
 	main.shop.set_stock(stock.duplicate())    # anything half fetched goes back in its case
 	job_index = maxi(job_index, -1)
 	jobs.insert(mini(job_index + 1, jobs.size()), spec)
-	_next_job()
+	main.shop.set_view("inspect" if queue.station == "inspect" else "counter")
+	queue.arrive(true)
+
+## Adds a customer to their line without disturbing anyone.
+func _join(spec: Dictionary) -> void:
+	if mode == "job":
+		jobs.insert(mini(job_index + 1, jobs.size()), spec)
+		queue.arrive(true)
+
+## The developer's "buy", "sell:<case>", "appraise:<case>" or "cut:<species>:<cut>" as a customer, or {}.
+func _spec(p: PackedStringArray) -> Dictionary:
+	var kind := p[1] if p.size() > 1 else ""
+	if kind == "buy":
+		return {"type": "buy", "count": 2, "method": "cash"}
+	if kind == "cut" and p.size() > 3 and Gems.SPECIES.has(p[2]) and Business.CUTS.has(p[3]):
+		return {"type": "cut", "species": p[2], "cut": p[3]}
+	if (kind == "sell" or kind == "appraise") and p.size() > 2 and Gems.CASES.has(p[2]):
+		return {"type": kind, "case": p[2], "carats": Days.carats_for(p[2], Game.money, rng)}
+	return {}
 
 func state() -> Dictionary:
 	var d := {"mode": mode, "stage": stage, "day": Game.day, "money": Game.money, "reputation": Game.reputation,
 		"upgrades": Game.upgrades, "job": job_index, "jobs": jobs.size(), "hint": pointer.text if pointer else "",
 		"xp": Game.xp, "level": Game.level, "stock": stock.size(), "expansion": Game.expansion, "tools": Game.tools,
 		"learned": Game.learned, "rough": Game.rough.size(), "office": main.office.is_open(),
+		"station": queue.station, "till": queue.lines.register.size(), "inspect": queue.lines.inspect.size(),
 		"cutting": main.cutting.is_open(), "staff": Game.staff.map(func(m): return m.role)}
 	if not job.is_empty():
 		d["type"] = job.type
@@ -1299,7 +1562,9 @@ func state() -> Dictionary:
 
 ## For tests and pictures, on this computer only. See CONTRACT.md and STAGE2.md.
 ##   xp:N, money:N (both add), office:<tab>, tool:<id>, learn:<cut>, hire:<role>, cut:<score 0..100>,
-##   customer:cut:<species>:<cut>
+##   customer:<who> (sends the others home), join:<who> (adds them to their line), arrive (the next of
+##   today's), go:register|inspect, wait:<seconds> of the shop's day.
+##   <who>: buy, sell:<case>, appraise:<case>, cut:<species>:<cut>
 func dev_command(command: String) -> String:
 	if not Game.is_local():
 		return "{}"
@@ -1331,13 +1596,22 @@ func dev_command(command: String) -> String:
 		"view":
 			main.shop.set_view(arg)
 		"customer":
-			if arg == "buy":
-				_force_job({"type": "buy", "count": 2, "method": "cash"})
-			elif arg == "cut" and p.size() > 3 and Gems.SPECIES.has(p[2]) and Business.CUTS.has(p[3]):
-				_force_job({"type": "cut", "species": p[2], "cut": p[3]})
-			elif (arg == "sell" or arg == "appraise") and p.size() > 2 and Gems.CASES.has(p[2]):
-				var carats := Days.carats_for(p[2], Game.money, rng)
-				_force_job({"type": arg, "case": p[2], "carats": carats})
+			var spec := _spec(p)
+			if not spec.is_empty():
+				_force_job(spec)
+		"join":
+			var spec := _spec(p)
+			if not spec.is_empty():
+				_join(spec)
+		"arrive":
+			if mode == "job":
+				queue.arrive(true)
+		"go":
+			go(arg)
+		"wait":
+			for i in int(maxf(0.0, float(arg)) * 4.0):
+				if mode == "job":
+					queue.process(0.25)
 		"verdict":
 			give_verdict(arg)
 		"xp":
