@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "gemstone-inspection": {
+   "prompts": 1,
+   "tokens": 744842,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-27T19:20:07-07:00",
+     "note": "tell natural, lab-grown, treated and imitation stones apart under a gem microscope",
+     "prompts": 1,
+     "tokens": 744842
+    }
+   ]
+  },
   "voyager-golden-record": {
    "prompts": 3,
    "tokens": 1856907,
@@ -247,8 +261,8 @@ window.SLOPWARE = {
    ]
   },
   "snowbodys-safe": {
-   "prompts": 5,
-   "tokens": 41538103,
+   "prompts": 6,
+   "tokens": 41771100,
    "sharedWith": null,
    "versions": [
     {
@@ -283,8 +297,8 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-23T07:58:22-07:00",
      "note": "a soft packing sound, and bots check the way is clear before they throw",
-     "prompts": 1,
-     "tokens": 228979
+     "prompts": 2,
+     "tokens": 461976
     }
    ]
   },
@@ -486,9 +500,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 736,
-     "date": "2026-12-27T11:47:12-07:00",
-     "note": "a monster hit from afar still calls its camp, and forgets everybody on its way home"
+     "n": 756,
+     "date": "2026-12-27T15:23:55-07:00",
+     "note": "Let the word that destroys an item be typed at once"
     }
    ]
   },
