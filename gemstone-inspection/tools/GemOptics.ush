@@ -237,11 +237,14 @@ float GemPattern(float3 p, int type)
 		float o = (abs(q.x) + abs(q.y) + abs(q.z)) * 0.57735f;
 		float c = max(abs(q.x), max(abs(q.y), abs(q.z)));
 		float k = o - c * ratio;
+		// a cube face that kept its size while the crystal grew leaves a square column with straight walls: seen from above, its edges are sharp
+		if (dir.w > 0.0f) { k = o - 0.57735f * c - dir.w * ratio; }
 		float s = GemSmooth(-0.02f, 0.02f, k);
 		if (type == 7) { return s; }
 		// faint growth bands parallel to the faces inside each sector
 		float band = 0.5f + 0.5f * sin((k > 0.0f ? o : c) * pat.y + 2.0f * GemNoise(q * 1.3f, pat.w));
-		return s * (0.80f + 0.20f * band) + (1.0f - s) * 0.10f * band;
+		// and graining along the walls between sectors, a thin dark outline, darkest round the square in the middle
+		return s * (0.85f + 0.15f * band) + (1.0f - s) * 0.05f * band + (abs(q.z) >= c ? 5.0f : 0.5f) * (1.0f - GemSmooth(0.030f, 0.065f, abs(k)));
 	}
 	if (type == 2)
 	{
