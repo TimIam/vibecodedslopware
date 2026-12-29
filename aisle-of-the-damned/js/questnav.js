@@ -168,6 +168,7 @@ export function questCandidates(ctx) {
     const spot = storySpot(s.step,ctx);
     if (spot) add(1, spot, { kind: 'objective', quest: s.line.title, questId: s.line.id, label: spot.type === 'npc' ? `Talk to ${spot.name}` : spot.name });
   }
+  if (ctx.offers === false && !ctx.pin) return out.sort((a, b) => a.tier - b.tier || a.rank - b.rank);      // only the ones you have (js/group-plan.js)
   // quests on offer that suit the level (tier 3 here, tier 5 elsewhere); repeatables trail by a tier band
   if (ctx.pin) return out.filter(o=>o.questId === ctx.pin.id);
   for (const q of W.QUESTS) {

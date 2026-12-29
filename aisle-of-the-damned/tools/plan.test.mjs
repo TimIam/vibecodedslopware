@@ -184,13 +184,13 @@ test('a camp across the only way: they stop short of it and ask', () => {
 });
 test('standing by them, or hitting one, is a yes; staying away is not', () => {
   const at = () => { const g = trip({ foes: [[34, 0, { camp: 'x' }], [36, 1, { camp: 'x' }]], walls: GORGE }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); return g; };
-  let g = at(); assert.equal(g.starts.length, 0, 'not without you'); g.go(6, () => { const e = g.pals.find(a => a.partyId === g.P.lead?.who); if (e && F.dist(e, g.hero) > 3 && !g.starts.length) g.toward(e.x, e.z); }); assert.ok(g.starts.length, 'you came up beside them');
+  let g = at(); assert.equal(g.starts.length, 0, 'not without you'); g.go(6, () => { const e = g.pals.find(a => a.partyId === g.P.lead?.who); if (e && F.dist(e, g.hero) > 1.6 && !g.starts.length) g.toward(e.x, e.z); }); assert.ok(g.starts.length, 'you came up beside them');
   g = at(); g.G.fight = g.mobs[0]; g.run(2); assert.ok(g.P.lead?.clear || g.starts.length || g.pals.some(a => a.autoTarget === g.mobs[0].id), 'you hit one');
   g = at(); g.run(LEAD.answer + 2); assert.equal(g.starts.length, 0); assert.equal(g.P.lead, null, 'no answer: they come back');
 });
 test('no: another way however long, or none', () => {
-  let g = trip({ foes: [[34, 0, { camp: 'x' }]], walls: GORGE }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); assert.ok(g.P.hear('party', 'no')); assert.equal(g.P.lead, null); g.run(20); assert.equal(g.starts.length + g.touched.size, 0);
-  g = trip({ foes: [[34, 0, { camp: 'x' }]], walls: [GORGE[0], { x: 35, z: -30, hw: 12, hd: 25 }] }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); assert.ok(g.P.lead?.block?.asked, 'longer than it is worth unasked'); assert.ok(g.P.clear(false)); assert.ok(g.P.lead && !g.P.lead.block, 'but there is one'); g.go(45); assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9, String(g.hero.x)); assert.equal(g.touched.size, 0);
+  let g = trip({ foes: [[34, 0, { camp: 'x' }]], walls: GORGE }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); assert.ok(g.P.hear('party', 'no')); g.run(2); assert.equal(g.P.lead, null); g.run(20); assert.equal(g.starts.length + g.touched.size, 0);
+  g = trip({ foes: [[34, 0, { camp: 'x' }]], walls: [GORGE[0], { x: 35, z: -30, hw: 12, hd: 25 }] }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); assert.ok(g.P.lead?.block?.asked, 'longer than it is worth unasked'); assert.ok(g.P.clear(false)); g.run(2); assert.ok(g.P.lead && !g.P.lead.block, 'but there is one'); g.go(45); assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9, String(g.hero.x)); assert.equal(g.touched.size, 0);
 });
 test('too strong for the group: not suggested at all', () => {
   const g = trip({ foes: [[34, 0, { set: { elite: true } }]], walls: GORGE }); g.run(14, () => g.after()); assert.ok(!g.P.lead?.block?.asked); assert.equal(g.P.lead, null); assert.equal(g.said(/odds|chew/).length, 1); assert.equal(g.touched.size + g.starts.length, 0);
@@ -215,6 +215,7 @@ test('held by something a blow would break: left alone and no attacker, while th
   g = trip({ foes: [] }); g.go(6); const [a, b] = [g.add(g.hero.x + 4, 5), g.add(g.hero.x + 4, -5)]; a.autoTarget = b.autoTarget = g.hero.id; hold(g, a, 'mez', 4); g.stop(); g.run(0.6); assert.ok(g.pals.every(p => p.autoTarget === b.id), 'the one that is awake'); b.alive = false; g.run(1); assert.ok(g.pals.every(p => p.autoTarget !== a.id) && a.hp === a.maxHp); assert.equal(g.P.lead?.spot ?? null, null, 'nor do they run on and leave it');
   g.run(3.2); assert.ok(g.pals.every(p => p.autoTarget === a.id), 'awake: at once again');
   g = hunt({ foes: [[12, 0], [0, 40]], team: ['hexer', 'stocker'] }); hold(g, g.mobs[0], 'mez', 30); g.run(5); assert.equal(g.starts.length, 0, 'your first cast is control: no signal to attack it'); const c = g.add(9, 6); c.autoTarget = g.hero.id; g.run(1); assert.ok(g.pals.every(p => p.autoTarget === c.id), 'but its friend that comes is'); assert.equal(g.mobs[0].hp, g.mobs[0].maxHp);
+  g = hunt({ foes: [[12, 0]], team: ['bouncer', 'mender', 'greeter', 'auditor'] }); let idle = 0; g.run(14, () => { if (g.mobs[0].autoTarget != null && !g.pals.some(p => p.autoTarget === g.mobs[0].id)) idle++; }); assert.ok(g.mobs[0].hp < g.mobs[0].maxHp && idle < 15, 'their own roots do not stop their fight: ' + idle);
   const ctl = hunt({ foes: [[12, 0]] }); ctl.G.control = { mayHit: () => false }; ctl.run(4); assert.equal(ctl.starts.length, 0, 'js/control.js has the last word when it is there');
 });
 test('a way round is a real way: walkable, out of sight, and not looked for without end', () => {

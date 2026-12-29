@@ -21,7 +21,7 @@ import * as Q from './quests.js';
 import { gatherSkill } from './items.js';
 import { steer } from './steer.js';
 import { THREAT, noticeR } from './threat.js';
-import { dangers, risky, ahead, round, minds } from './lead-way.js';
+import { dangers, ahead, searching, minds } from './lead-way.js';
 import { CLASSES } from './classes.js';
 import { talk, temper } from './plan-talk.js';
 import { answer } from './agent-talk.js';
@@ -40,14 +40,15 @@ export const LEAD = {      // showing the way. Metres and seconds
   avoid: true, look: 0.5, scan: 60,     // (false: straight on, to compare with in tools/lead-sim.mjs.) They look this often, this far ahead
   berth: 3, wide: 7, shy: 1.5,          // kept from whoever would notice you: on the way, past the strong ones, and where they stand still
   detour: [1.6, 30], far: [3, 140],     // a way round may be this many times as long and so many metres more; when you said no to clearing it
-  nodes: [1200, 4000], retry: 2.5,      // cells one search may look at; none found: the next one after this
+  nodes: [1200, 4000], slice: 60, retry: 2.5,      // cells one search may look at, and in one step of the game; none found: the next search after this
   pack: 2,                              // more enemies than this for each of you is too many
-  join: 5, sure: 2.5, answer: 25,       // you stand by them this near, this long: that is a yes. How long they wait for one
+  join: 5, step: 1.5, sure: 1, answer: 25,      // asked, you come this much closer to it, right up to them, and stay a moment: that is a yes. How long they wait for one
   back: 14, help: 26,                   // attacked farther from you than this, they come back first; the others go this far to help
   loot: 4, well: { hp: 0.75, mate: 0.7, mana: 0.5, secs: 25 },      // after a fight: time to pick things up, and until everybody is well again
 };
 export const PULL = {      // starting a fight
   reach: 18, cave: 14, close: 14,       // the enemy from you, and the one who starts it from you
+  clear: 30,                            // the same for a pack you agreed to clear out of the way
   tank: 3.5, breath: 1.5,               // you are the tank: your moment. Between two groups of enemies
   above: 2, below: 5,                   // levels, against yours
   hp: 0.6, mate: 0.5, mana: 0.3,        // not below this
@@ -85,7 +86,7 @@ export function questGoals(ctx, { find = false } = {}) {
   if (!ctx) return [];
   const stories = Q.storyActive(ctx.quests, ctx.prof), ok = c => !shopWork(c, stories) && (find ? c.kind === 'offer' : c.kind !== 'offer') && !((Q.quest(c.questId)?.level || 0) > ctx.level + LEAD.level);
   const pinned = !find && ctx.pin ? questCandidates(ctx).filter(ok) : [];
-  return pinned.length ? pinned : questCandidates({ ...ctx, pin: null }).filter(ok);
+  return pinned.length ? pinned : questCandidates({ ...ctx, pin: null, offers: find }).filter(ok);
 }
 /** What you can choose between. */
 export function choices({ level, max = 25, prof = null, quests = false, working = null }) {
@@ -234,7 +235,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
 
   // ---------------------------------------------------------------- where to
   const spotOf = c => ({ key: [c.questId, c.kind, c.label.replace(/ \d+\/\d+/, ''), c.via?.to].join('|'), kind: c.via ? 'road' : c.spot === 'mon' ? 'kill' : c.spot === 'npc' ? 'person' : c.spot === 'node' || c.spot === 'profession' ? 'node' : 'place', x: c.x, z: c.z, name: c.name, quest: c.quest, deed: c.kind, to: c.via ? (c.via.to === 'town' ? 'Brindlemarket' : G.zoneName?.(c.via.to) || c.via.to) : null, respawn: !!c.respawn });
-  const level = () => Math.min(G.char.level, G.hero.level ?? G.char.level), ours = () => new Set([G.hero.id, ...G.world.ents.filter(e => e.ownerId === G.hero.id || e.kind === 'ally' || e.ownerId != null && team.some(m => m.e.id === e.ownerId)).map(e => e.id)]);
+  const level = () => Math.min(G.char.level, G.hero.level ?? G.char.level), ours = () => { const s = new Set([G.hero.id]); for (const m of team) s.add(m.e.id); for (const e of G.world.ents) if (e.kind === 'ally') s.add(e.id); else if (e.ownerId != null && s.has(e.ownerId)) s.add(e.id); return s; };
   const wayOut = ctx => { const e = ctx?.exits?.[0]; return e ? { key: 'out', kind: 'road', x: e.x, z: e.z, name: 'the way out', to: G.zoneName?.(e.to) || 'the fields' } : null; };
   function prowl() {      // the nearest that is worth hunting: one that is out there, else a camp of the right level
     const h = G.hero, L = level(); let best = null, bd = Infinity;
@@ -264,30 +265,39 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
 
   // ---------------------------------------------------------------- showing the way
   const strong = m => !!(m.rare || m.champion || m.elite || m.boss || m.dungeonBoss || m.worldBoss || m.grubb || m.repo);
-  const danger = (x, z) => LEAD.avoid && G.world.ents.some(m => minds(m) && m.team !== G.hero.team && !m.evading && H(m.x - x, m.z - z) < (m.boss || m.dungeonBoss ? LEAD.boss : noticeR(m) + LEAD.shy) && !G.world.cliff?.(m.x, m.z, x, z));
+  const eyes = far => { const h = G.hero, l = []; if (LEAD.avoid) for (const m of G.world.ents) { if (!m.isMonster || Math.abs(m.x - h.x) > far || Math.abs(m.z - h.z) > far || !minds(m) || m.evading || m.team === h.team) continue; l.push([m, (m.boss || m.dungeonBoss ? LEAD.boss : noticeR(m) + LEAD.shy) ** 2]); } return l; };
+  const danger = (x, z, l = eyes(60)) => l.some(([m, r2]) => (m.x - x) ** 2 + (m.z - z) ** 2 < r2 && !G.world.cliff?.(m.x, m.z, x, z));
   /** Is it what they are leading you to? The rest of its camp too: those are met on purpose. */
   const meant = m => lead.goal.kind === 'kill' && (H(m.x - lead.goal.x, m.z - lead.goal.z) < 12 && (plan.id === 'grind' || wants.has(m.monId)) || lead.clear?.has(m.id));
-  /** Bends the way round whoever would notice you on the next stretch, or says who is in it. */
-  function survey(more = 0) {
-    const t = T(), w = G.world; if (!LEAD.avoid || G.mode !== 'field' || t < lead.seeAt && !more) return; lead.seeAt = t + LEAD.look;
+  /** Looks along the next stretch of the way for whoever would notice you, and if there is somebody for a way round them. The
+   *  search goes on a slice at a time (dig), and until it is over they stop short. far: however long (1: too strong for you, 2: you said no). */
+  function survey(far = 0) {
+    const t = T(), w = G.world; if (!LEAD.avoid || G.mode !== 'field' || lead.search || t < lead.seeAt && !far) return; lead.seeAt = t + LEAD.look;
     const [cx, cz] = lead.way.at(lead.s + LEAD.scan / 2), L = level(), list = dangers(w, G.hero.team, { x: cx, z: cz }, LEAD.scan + 30, LEAD, { skip: meant, big: m => strong(m) || m.level > L + PULL.above });
-    const hit = ahead(w, list, lead.way, lead.s, lead.s + LEAD.scan); if (!hit) { lead.block = null; return; }
-    if (lead.block && t < lead.tryAt && !more) { lead.block.s = hit.s0; return; } lead.tryAt = t + LEAD.retry;
-    const s1 = hit.s1 ?? ahead(w, list, lead.way, hit.s0, hit.s0 + LEAD.scan * 2)?.s1;
-    if (s1 != null) {
-      const a = Math.max(lead.s, hit.s0 - 20), [k, plus] = more ? LEAD.far : LEAD.detour, p = round(w, list, lead.way.at(a), lead.way.at(s1), (s1 - a) * k + plus, LEAD.nodes[more ? 1 : 0]);
-      if (p) { lead.way = track([...lead.way.cut(lead.s, a), ...p, ...lead.way.cut(s1, lead.way.len)]); lead.s = lead.most = 0; lead.bent = (lead.bent || 0) + 1; lead.block = null; return; }
+    const hit = ahead(w, list, lead.way, lead.s, lead.s + LEAD.scan); lead.hold = hit ? hit.s0 : Infinity; if (!hit) { lead.block = null; return; }
+    if (lead.block && t < lead.tryAt && !far) { lead.block.s = hit.s0; return; } lead.tryAt = t + LEAD.retry;
+    const s1 = hit.s1 ?? ahead(w, list, lead.way, hit.s0, hit.s0 + LEAD.scan * 2)?.s1, a = Math.max(lead.s, hit.s0 - 20), [k, plus] = far ? LEAD.far : LEAD.detour;
+    lead.search = { far, hit, a, s1, way: lead.way, steps: s1 == null ? null : searching(w, list, lead.way.at(a), lead.way.at(s1), (s1 - a) * k + plus, LEAD.nodes[far ? 1 : 0], LEAD.slice * (far ? 2 : 1)) };
+  }
+  function dig() {
+    const q = lead.search, r = q.steps ? q.steps.next() : { done: true, value: null }; if (!r.done) return; lead.search = null; if (lead.way !== q.way) return;
+    const m = team.find(m => m.id === lead.who), p = r.value, was = lead.block;
+    if (p) {
+      lead.way = track([...lead.way.cut(Math.min(lead.s, q.a), q.a), ...p, ...lead.way.cut(q.s1, lead.way.len)]); lead.s = lead.most = 0; lead.bent = (lead.bent || 0) + 1; lead.block = null; lead.hold = Infinity;
+      if (q.far === 2) speak(m, 'round'); aim(); return;
     }
+    if (q.far) { speak(m, q.far === 2 ? 'no' : 'toobig', { name: q.hit.who[0].name }, q.far === 2 ? 0 : 30); skip.set(lead.goal.spot || lead.goal.key, T() + 120); goal = null; end('elsewhere'); return; }
     // the whole pack, not only the ones that see the way
-    const pack = w.ents.filter(m => minds(m) && m.team !== G.hero.team && hit.who.some(o => o === m || o.camp != null && o.camp === m.camp && D(o, m) < 16)), was = lead.block;
-    lead.block = { s: hit.s0, pack, name: hit.who[0].name, big: pack.some(m => strong(m) || m.level > L + PULL.above) || pack.length > LEAD.pack * (team.length + 1), asked: false, at: t };
-    if (was?.asked && was.pack.some(m => pack.includes(m))) Object.assign(lead.block, { asked: true, at: was.at, by: was.by });
+    const pack = G.world.ents.filter(m => minds(m) && m.team !== G.hero.team && q.hit.who.some(o => o === m || o.camp != null && o.camp === m.camp && D(o, m) < 16));
+    lead.block = { s: q.hit.s0, pack, name: q.hit.who[0].name, big: pack.some(m => strong(m) || m.level > level() + PULL.above) || pack.length > LEAD.pack * (team.length + 1), asked: false, at: T() };
+    if (was?.asked && was.pack.some(m => pack.includes(m))) Object.assign(lead.block, { asked: true, at: was.at, by: was.by, d0: was.d0 });
   }
   const clear = (x, z) => { const f = G.world.canStand; return !f || (f.clearLine ? f.clearLine(G.hero.x, G.hero.z, x, z) : true); };
   /** How far along the way it may stand: short of the goal, of anything that would notice it, and in your sight. */
   function reachable(want) {
-    const w = lead.way, stop = { person: 1.6, road: 3, node: 2, place: 2, room: 3, kill: 6 }[lead.goal.kind], far = Math.max(lead.s, Math.min(want, w.len - stop, lead.block ? lead.block.s - 1 : Infinity)); let s = lead.s;
-    for (let k = lead.s + 1; ; k += 1) { const at = Math.min(k, far), [x, z] = w.at(at); if (danger(x, z) || (lead.phase !== 'lead' && at > lead.s + 4 && !(clear(x, z) && env.sees(x, z)))) break; s = at; if (at >= far) break; }
+    const w = lead.way, stop = { person: 1.6, road: 3, node: 2, place: 2, room: 3, kill: 6 }[lead.goal.kind], far = Math.max(lead.s, Math.min(want, w.len - stop, Math.min(lead.hold, lead.block?.s ?? Infinity) - 1)); let s = lead.s;
+    const l = eyes(want - lead.s + 40);
+    for (let k = lead.s + 1; ; k += 1) { const at = Math.min(k, far), [x, z] = w.at(at); if (danger(x, z, l) || (lead.phase !== 'lead' && at > lead.s + 4 && !(clear(x, z) && env.sees(x, z)))) break; s = at; if (at >= far) break; }
     return s;
   }
   function way(g) { const h = G.hero, p = route(g.x, g.z); if (p && !p.length) return null; const pts = [[h.x, h.z], ...(p || []).map(q => [q[0], q[1]])], e = pts.at(-1); if (pts.length < 2 || H(e[0] - g.x, e[1] - g.z) > 0.5 && !p) pts.push([g.x, g.z]); return track(pts); }
@@ -295,7 +305,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   function guideOf() { const o = { tank: 0, damage: 1, healer: 2 }; return [...team].sort((a, b) => o[roleOf(a.cls)] - o[roleOf(b.cls)] || (a.id === last) - (b.id === last))[0]; }
   function start(g, go = false) {
     const m = lead && team.find(m => m.id === lead.who) || guideOf(), w = m && way(g); if (!w) { skip.set(g.spot || g.key, T() + 120); goal = null; return false; }
-    const h = G.hero; lead = { who: m.id, goal: g, way: w, s: 0, phase: go ? 'lead' : 'out', followed: go, at: T(), x: h.x, z: h.z, lookAt: T(), told: go, near: D(h, m.e), spot: null, seeAt: 0, tryAt: 0 }; last = m.id; survey(); aim(); return true;
+    const h = G.hero; lead = { who: m.id, goal: g, way: w, s: 0, phase: go ? 'lead' : 'out', followed: go, at: T(), x: h.x, z: h.z, lookAt: T(), told: go, near: D(h, m.e), spot: null, seeAt: 0, tryAt: 0, hold: Infinity }; last = m.id; survey(); aim(); return true;
   }
   const aim = () => {
     const far = lead.phase === 'lead' ? (cave() ? LEAD.cave : LEAD.ahead) : cave() ? LEAD.ahead : LEAD.out; let want = lead.s + far;
@@ -326,7 +336,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     if (goal.key !== lead.goal.key || (goal.kind === 'kill' && H(goal.x - lead.goal.x, goal.z - lead.goal.z) > 4)) {
       if (lead.phase !== 'lead' && goal.key === lead.goal.key) lead.goal = goal; else { const other = goal.key !== lead.goal.key, g = goal, went = lead.followed; if (!went) { end('lost'); return; } if (!start(g, true)) { end('lost'); return; } if (other) tell(m); }
     }
-    survey(); if (blocked(m)) return;
+    survey(); if (lead.search) { lead.at = t; aim(); return; } if (blocked(m)) return;      // (a moment, while they look for a way round)
     const p = lead.way.find(h.x, h.z, lead.s), moved = H(h.x - lead.x, h.z - lead.z); if (p.off < LEAD.off) lead.s = p.s;
     if (lead.phase !== 'lead') {
       const near = D(h, m.e), with_ = lead.s > moved * 0.5 || lead.phase === 'wait' && near < lead.near - moved * 0.5;
@@ -348,13 +358,14 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     aim();
   }
   /** Somebody is across the way, and going round is no use: they stop short of it and say so. True: that is all for now. */
+  const off = b => { const [x, z] = lead.way.at(b.s); return H(G.hero.x - x, G.hero.z - z); };
   function blocked(m) {
     const b = lead.block, t = T(), h = G.hero; if (!b || lead.clear) return false; const near = D(m.e, h) < LEAD.ahead + 4;
     if (lead.at_ < b.s - 2 || !near) { b.by = 0; return false; }      // not there yet
-    if (b.big) { survey(1); if (!lead.block) return false; speak(m, 'toobig', { name: b.name }, 30); skip.set(lead.goal.spot || lead.goal.key, t + 120); goal = null; end('elsewhere'); return true; }
-    if (!b.asked) { b.asked = true; b.at = t; lead.told = true; speak(m, b.pack.length > 1 ? 'inway' : 'inway1', { name: b.name }); }
+    if (b.big) { survey(1); return true; }      // a way round, or not at all
+    if (!b.asked) { b.asked = true; b.at = t; b.d0 = off(b); lead.told = true; speak(m, b.pack.length > 1 ? 'inway' : 'inway1', { name: b.name }); }
     if (b.pack.includes(G.fightTarget?.())) { yes(); return true; }
-    if (D(m.e, h) < LEAD.join) { b.by ||= t; if (t - b.by > LEAD.sure && t - acted < LEAD.wait) { yes(); return true; } } else b.by = 0;
+    if (D(m.e, h) < LEAD.join && off(b) < b.d0 - LEAD.step) { b.by ||= t; if (t - b.by > LEAD.sure) { yes(); return true; } } else b.by = 0;
     if (t - b.at > LEAD.answer) { end('ignored'); return true; }
     const s = lead.way.find(h.x, h.z, lead.s); if (s.off < LEAD.off) lead.s = Math.min(s.s, Math.max(lead.s, b.s));
     if (H(h.x - lead.way.at(b.s)[0], h.z - lead.way.at(b.s)[1]) > (lead.far ??= H(h.x - lead.way.at(b.s)[0], h.z - lead.way.at(b.s)[1]) + 12)) { end('elsewhere'); return true; }
@@ -364,7 +375,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   /** "Shall we clear it?" yes, or no: then another way, however long, or none. */
   S.clear = on => {
     const b = lead?.block, m = b && team.find(m => m.id === lead.who); if (!b?.asked) return false; if (on) { speak(m, 'clearing'); return yes(); }
-    survey(1); if (!lead.block) { speak(m, 'round'); aim(); } else { skip.set(lead.goal.spot || lead.goal.key, T() + 120); speak(m, 'no'); goal = null; end('elsewhere'); } return true;
+    lead.search = null; lead.block = null; survey(2); return true;
   };
   // back along the way they came: that is not coming along either
   function turned(p) { lead.most = Math.max(lead.most ?? 0, lead.s); return p.off < LEAD.off && lead.s < lead.most - 8; }
@@ -380,20 +391,20 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     if (foes.length) { if (foes.some(wanted)) hotAt = t; breath = t + PULL.breath; if (prey && !foes.includes(prey.m) && prey.hit) prey = null; }
     if (prey) {
       const m = prey.m; if (m.autoTarget != null) prey.hit = true;
-      if (!m.alive || m.evading || w.byId(m.id) !== m || held(m) || G.orders?.spared?.(m) || D(m, h) > PULL.reach + 12 || foes.length && !prey.hit || h.ghost) prey = null;
+      if (!m.alive || m.evading || w.byId(m.id) !== m || held(m) || G.orders?.spared?.(m) || D(m, h) > PULL.clear || foes.length && !prey.hit || h.ghost) prey = null;
       else if (!prey.hit && t > prey.at + PULL.give) { skip.set(m.id, t + PULL.skip); prey = null; }
       if (prey) return;
     }
     const guard = plan.id === 'gather' && !clearing, ready = !!clearing || plan.id === 'grind' ? plan.chosen : guard || (lead?.followed && lead.phase === 'lead') || (env.on() || plan.chosen) && plan.id !== 'follow' && t - hotAt < PULL.hot;
     if (!ready || foes.length || asleep.length || t < breath || h.stealthed || t - acted > PULL.away && !guard) return;
-    const L = level(), us = ours(), reach = cave() ? PULL.cave : PULL.reach, bosses = w.ents.filter(m => m.alive && (m.boss || m.dungeonBoss)), left = w.ents.filter(m => m.kind === 'monster' && m.alive && G.orders?.spared?.(m));
+    const L = level(), us = ours(), reach = clearing ? PULL.clear : cave() ? PULL.cave : PULL.reach, bosses = w.ents.filter(m => m.alive && (m.boss || m.dungeonBoss)), left = w.ents.filter(m => m.kind === 'monster' && m.alive && G.orders?.spared?.(m));
     const fair = m => suitable(m, { level: cave() ? L + 1 : L, named: !guard && !cave() && wants.has(m.monId), any: guard || cave() || !!clearing, ours: us });
     let best = null, bd = Infinity;
     for (const m of w.ents) {
-      if (m.kind !== 'monster' || !m.alive || m.team === h.team || !fair(m) || skip.get(m.id) > t || held(m)) continue;
+      if (m.kind !== 'monster' || !m.alive || m.team === h.team || Math.abs(m.x - h.x) > reach || Math.abs(m.z - h.z) > reach || !fair(m) || skip.get(m.id) > t || held(m)) continue;
       const d = D(m, h); if (d > (guard ? (m.aggroR || 9) + PULL.guard : reach) || !guard && !wanted(m)) continue;
-      if (h.moving && h.move && (m.x - h.x) * h.move.x + (m.z - h.z) * h.move.y < 0) continue;      // you are walking away from it
-      if (!C.canSee(h, m) || !clear(m.x, m.z) || w.cliff?.(h.x, h.z, m.x, m.z) || bosses.some(b => D(b, m) < LEAD.boss)) continue;
+      if (!clearing && h.moving && h.move && (m.x - h.x) * h.move.x + (m.z - h.z) * h.move.y < 0) continue;      // you are walking away from it
+      if (!C.canSee(h, m) || !clearing && (!clear(m.x, m.z) || w.cliff?.(h.x, h.z, m.x, m.z)) || bosses.some(b => D(b, m) < LEAD.boss)) continue;
       if (left.some(o => o.camp != null && o.camp === m.camp || D(o, m) < 6)) continue;      // it would bring one that is to be left alone
       const pack = w.ents.filter(o => o.kind === 'monster' && o.alive && o !== m && D(o, m) < 14 && (o.camp != null && o.camp === m.camp)); if (pack.some(o => o.level > L + PULL.above || !(wants.has(o.monId) && !clearing) && strong(o))) continue;
       if (w.ents.some(a => a.kind === 'agent' && a.alive && a.autoTarget === m.id)) continue;
@@ -421,9 +432,9 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   /** Along the way, not across its bends: those are there for a reason. */
   const step = b => { const p = lead.way.find(b.x, b.z, lead.s); return p.off > 4 || lead.at_ - p.s < 3 ? lead.spot : lead.way.at(Math.min(lead.at_, p.s + 3)); };
   S.guide = (e, o) => {
-    if (o && !G.control && asleep.length) {      // (js/control.js sees to this once it is there)
+    if (o && !G.control) {      // js/control.js sees to all of this once it is there. A hold that a blow breaks is for a mark (js/orders.js): cast in passing it would stop their own fight
       const free = m => !held(m) || m === G.fightTarget?.() || G.orders?.of(m)?.kind === 'attack', skip = o.skip;
-      o = { ...o, target: !o.target || free(o.target) ? o.target : foes.find(m => D(m, G.hero) < PULL.reach) || null, skip: (ab, t) => !!skip?.(ab, t) || !!ab.radius && ab.damage != null && asleep.some(m => !free(m) && D(m, ab.target === 'self' ? e : t || e) < ab.radius + 1) };
+      o = { ...o, target: !o.target || free(o.target) ? o.target : foes.find(m => D(m, G.hero) < PULL.reach) || null, skip: (ab, t) => !!skip?.(ab, t) || ab.target !== 'ally' && !!C.CC_RULES.breaksOnDamage[ab.cc?.kind] || !!ab.radius && ab.damage != null && asleep.some(m => !free(m) && D(m, ab.target === 'self' ? e : t || e) < ab.radius + 1) };
     }
     if (!o || !lead || lead.who !== e.partyId || o.leader !== G.hero) return o;
     if (foes.length && D(e, G.hero) > LEAD.back && foes.some(m => m.autoTarget === e.id)) return { ...o, target: null, follow: LEAD.back - 5, hurry: 1.3 };      // back to you with it, and then at it
@@ -445,6 +456,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     if (G.world !== world) { world = G.world; lead = prey = goal = null; goalAt = -1e9; still = t; restAt = Math.min(restAt, t + 5); skip.clear(); hotAt = -1e9; was = null; }
     // what you do yourself: walking, a skill, picking a target
     const sig = [Math.round(h.x * 10), Math.round(h.z * 10), h.casting ? 1 : 0, h.gcdUntil || 0, G.target?.id].join(); if (sig !== was) { was = sig; acted = still = t; }
+    if (lead?.search) dig();
     if (t < thinkAt && t > thinkAt - 1) return; thinkAt = t + 0.25; think();
   };
   function think() {
