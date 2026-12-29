@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrew, mayDo, stateOf, leaveQuestion, FAR } from '../js/group.js';
 import { createSocial, news } from '../js/social.js';
+import { fit } from '../js/ui-auras.js';
 
 const P = (more = {}) => ({ kind: 'player', online: true, sameZone: true, dist: 0, ...more });
 test('who may do what', () => {
@@ -96,4 +97,11 @@ test('a word from somebody who does not lead is not believed, and health carries
   for (const f of a.h.bye) f({ c: 'c', id: 'b' }); db.group.members = [A, C]; await a.S.refresh(); assert.equal(a.G.said.at(-1), 'Bob left your group.');
   for (const f of a.h.vit) f({ c: 'c', hp: 0, max: 60, l: 7, a: 'fen', x: 0, z: 90, r: 500, rm: 100, d: 1 });
   const m = a.crew.get('c'); assert.equal(m.dead, true); assert.equal(m.level, 7); assert.equal(m.dist, 90); assert.deepEqual([m.res, m.resMax], [100, 100]);
+});
+
+test('a row of effects that is too full keeps what a healer can act on, and counts the rest', () => {
+  const it = (type, id) => ({ type, id, name: id }), l = [it('cc', 'stun'), it('dr', 'root'), it('debuff', 'curse'), it('debuff', 'burn'), it('buff', 'a'), it('buff', 'b'), it('buff', 'c')];
+  assert.equal(fit(l, 7), l);
+  const r = fit(l, 5); assert.deepEqual(r.map(i => i.id), ['stun', 'curse', 'burn', 'a', 'more']); assert.equal(r[4].count, '+3'); assert.deepEqual(r[4].lines, ['root', 'b', 'c']);
+  assert.equal(fit([...l, it('buff', 'd')], 5).length, 5);
 });

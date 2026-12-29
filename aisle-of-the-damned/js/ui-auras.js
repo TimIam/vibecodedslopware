@@ -103,17 +103,26 @@ export function list(w, e) {
 }
 
 // ---------------------------------------------------------------- the row
+// What fits in a row of `max`: when there are more, the last place says how many, and what a healer or you can act on stays
+// (crowd control and harm before what is good, spent resistances last). The order in the row does not change.
+const RANK = { cc: 0, debuff: 1, buff: 2, dr: 3 };
+export function fit(items, max) {
+  if (items.length <= max) return items;
+  const keep = new Set(items.map((it, i) => [RANK[it.type], i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, max - 1).map(r => r[2])), rest = items.filter(it => !keep.has(it));
+  return [...items.filter(it => keep.has(it)), { id: 'more', type: 'more', name: `${rest.length} more`, count: '+' + rest.length, left: Infinity, total: Infinity, badge: '', lines: rest.map(it => it.name) }];
+}
 const TYPE_LABEL = { cc: 'Crowd control', dr: 'Diminishing returns', debuff: 'Harmful effect', buff: 'Buff' }, TYPE_COL = { cc: '#e9a0ff', dr: '#b8a0d8', debuff: '#ff8a7a', buff: '#ffd36b' };
 const fmt = s => !isFinite(s) ? '' : s >= 90 ? Math.ceil(s / 60) + 'm' : s >= 9.5 ? String(Math.round(s)) : s.toFixed(1);
 let hover = null;   // { el, item } the icon under the pointer: its tooltip is refreshed as the timer runs
 function tipLines(it) {
+  if (it.type === 'more') return [{ text: it.name, color: '#ffd36b' }, ...it.lines.map(text => ({ text, cls: 'fine' }))];
   return [{ text: it.name, color: TYPE_COL[it.type] }, { text: TYPE_LABEL[it.type], color: '#ccc' }, ...it.lines.filter(Boolean).map((text, i) => ({ text, cls: i ? 'fine' : 'desc' })),
     it.dr && { text: it.dr, cls: 'gold' }, { rule: true }, { row: ['Time left', isFinite(it.left) ? fmt(it.left) + (it.left >= 90 ? '' : 's') : 'until ' + (it.until || 'cancelled')] }].filter(Boolean);
 }
-const iconOf = it => it.icon || UI.glyph(it.glyph[0], it.glyph[1], it.glyph[2]);
-export function sync(box, w, e, { max = 12 } = {}) {
+const iconOf = it => it.count ? `<span class="cnt">${it.count}</span>` : it.icon || UI.glyph(it.glyph[0], it.glyph[1], it.glyph[2]);
+export function sync(box, w, e, { max = +box?.dataset.max || 12 } = {}) {
   if (!box) return 0;
-  const items = e ? list(w, e).slice(0, max) : [];
+  const items = e ? fit(list(w, e), max) : [];
   const have = box._a || (box._a = new Map());
   const keep = new Set();
   let prev = null;
@@ -127,7 +136,7 @@ export function sync(box, w, e, { max = 12 } = {}) {
       el.onmouseleave = () => { if (hover?.el === el) hover = null; UI.hideTip(); };
       have.set(it.id, el);
     }
-    const ik = it.icon ? 'i' + it.name : it.glyph.join();
+    const ik = it.count || (it.icon ? 'i' + it.name : it.glyph.join());
     if (el._ik !== ik) { el._ik = ik; el.firstChild.innerHTML = iconOf(it); }
     const cls = 'aura ' + it.type + (isFinite(it.left) && it.left < 3 ? ' ending' : '');
     if (el.className !== cls) el.className = cls;
