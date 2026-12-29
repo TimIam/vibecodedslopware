@@ -18,7 +18,7 @@ for (const [from, to] of only || LEGS) {
     try { new PerformanceObserver(l => { for (const e of l.getEntries()) L.scripts.push({ t: e.startTime, d: e.duration, by: e.scripts.map(s => `${s.sourceFunctionName || s.invoker}:${Math.round(s.duration)}`).slice(0, 3).join(' ') }); }).observe({ type: 'long-animation-frame' }); } catch { }
     const f = () => { const t = performance.now(); if (!L.at && G.world !== w) L.at = last; L.f.push({ t, d: t - last, cover: !ld.classList.contains('hidden') && !ld.classList.contains('out'), held: Warm.holding(), m: A.models.loaded.length, pr: A.renderer.info.programs.length, tx: A.renderer.info.memory.textures }); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f);
     A.freeze(false); A.closeModals(); G.moveTo = null;
-    if (jump) { A.teleport(to === 'town' ? 'town' : 'field', to === 'town' ? undefined : { zone: to }); return; }
+    if (jump) { if (to === 'town') G.enter('town'); else G.enter('field', { zone: to }); return;      /* not A.teleport: that draws at once */ }
     const r = R.roadPoint(from, to), h = G.hero; h.x = r.x - r.out[0] * 45; h.z = r.z - r.out[1] * 45; h.face = Math.atan2(...r.out); A.camMode('classic'); A.forward.toggle();
   }, { from, to, jump });
   await p.waitForFunction(() => window.__zl.at, null, { timeout: 60000 }).catch(() => {});

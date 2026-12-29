@@ -2423,6 +2423,7 @@ function frame(now) {
     fieldSession?.tick();
     LOOK.tick(real); readKeys();
     if (!frozen && !COVER.on && !Warm.holding() && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
+    if (COVER.moved(now)) { requestAnimationFrame(frame); return; }      // that step went over a border: cover first, build next
     render(real, true);
     if (!COVER.on && Warm.holding() && UI.Loading.visible()) UI.Loading.done(UI.Prefs.get('fade') ? 420 : 0);      // the cover lifts once there is a picture under it
   }

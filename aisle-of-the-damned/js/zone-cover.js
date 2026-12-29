@@ -4,6 +4,7 @@
 //   createZoneCover({ G, env, CROSSV, Loading, title, spawn, release, renderer, scene, camera })
 //     frame(now)     first thing every frame. True: draw and step nothing now (the screen is just coming up: it has to be on
 //                    the glass before the place is built, which takes one long frame)
+//     moved(now)     the same question after the game has stepped: a step can go over a border
 //     built(joining) js/main.js ensureZone: a new place stands
 //     on             the game holds still
 //     stats          { ms, parts, why } of the last one (tools/zone-load-check.mjs)
@@ -22,7 +23,7 @@ const FAR = new Set(['field', 'town', 'dungeon']);
 export const wants = ({ mode, was, known, walked }) => FAR.has(mode) && (mode === 'dungeon' || !known || (!walked && FAR.has(was)));
 
 export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release, renderer, scene, camera }) {
-  const known = new Set(), V = { on: false, stats: null, frame, built };
+  const known = new Set(), V = { on: false, stats: null, frame, moved, built };
   let state = null, shown = null, was = null, n = 0, t0 = 0, last = 0, L = null;
   const keyOf = () => G.mode + ':' + (G.mode === 'field' ? G.zoneId : '');
   function up() {
@@ -36,12 +37,15 @@ export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release
     if (state !== 'up') known.add(keyOf());
     V.stats = { ms: Math.round(performance.now() - t0), parts: L?.total || 0, why }; L = null; state = null; V.on = false; CROSSV.hurry = env.tiles.hurry = false; Loading.progress(1); Loading.done(120);
   }
+  function moved(now) {      // the game is somewhere else already; the picture is not
+    if (state || !shown || !G.world || G.world === shown) return false;
+    const X = G.crossing.last, walked = !!X && X.world === G.world;
+    if (!wants({ mode: G.mode, was, known: known.has(keyOf()), walked }) || !up()) return false;
+    t0 = now; start('up'); return true;
+  }
   function frame(now) {
     if (G.mode === 'title' || !G.world) { if (V.on) end('left'); shown = was = null; return false; }
-    if (!state && shown && G.world !== shown) {      // the game is somewhere else already; the picture is not
-      const X = G.crossing.last, walked = !!X && X.world === G.world;
-      if (wants({ mode: G.mode, was, known: known.has(keyOf()), walked }) && up()) { t0 = now; start('up'); }
-    }
+    moved(now);
     if (state === 'up') return ++n <= 2;
     if (state === 'load') { try { step(now); } catch (e) { console.error('zone cover', e); end('error'); } }
     return false;
