@@ -49,6 +49,7 @@ import { attachTrade } from './trade.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import { attachGhost } from './ghost.js';
 import * as KeepUp from './keep-up.js';
+import { passOn } from './threat.js';
 import { attachRaise } from './raise.js';
 import { attachSiege, understockDoor } from './siege/siege.js';      // the siege endgame (docs/SIEGE.md)
 import { attachSiegePages } from './siege/pages.js';
@@ -2880,7 +2881,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
-      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(), o = G.orders.guide(e, { leader: h, target: t, hurry: KeepUp.pace(e, h) }, dt, move); if (o) F.stepCompanion(Wd, e, dt, move, { ...o, form: o.leader === h ? form : null }); if (!G.orders.posted(e) && KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
+      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(), o = G.orders.guide(e, { leader: h, target: t, hurry: KeepUp.pace(e, h) }, dt, move); if (o) F.stepCompanion(Wd, e, dt, move, { ...o, form: o.leader === h ? form : null }); if (!G.orders.posted(e) && KeepUp.behind(e, h, dt)) { C.lose(Wd, e); [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }
@@ -3017,7 +3018,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // on-death specials
     if (!e.puppet) for (const s of e.specials || []) {
       if (s.special === 'onDeath' && s.id === 'burst') { for (const o of G.world.ents) if (o.alive && o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < (s.radius || 4)) C.dealDamage(G.world, e, o, e.hit * 1.5, { school: 'physical', direct: false, ability: 'burst' }); G.fx.push({ type: 'text', id: e.id, text: 'EXPIRED! (explodes)', x: e.x, z: e.z, t: G.time }); }
-      if (s.special === 'onDeath' && s.id === 'split' && !e.isSplit) for (let k = 0; k < 2; k++) { const c = F.makeMonster(G.world, e.def, { x: e.x + (k ? 0.8 : -0.8), z: e.z, level: Math.max(1, e.level - 1), hp: Math.round(e.maxHp * 0.3), camp: e.camp }); c.isSplit = true; c.scale *= 0.6; c.noLoot = true; c.autoTarget = G.hero.id; }
+      if (s.special === 'onDeath' && s.id === 'split' && !e.isSplit) for (let k = 0; k < 2; k++) { const c = F.makeMonster(G.world, e.def, { x: e.x + (k ? 0.8 : -0.8), z: e.z, level: Math.max(1, e.level - 1), hp: Math.round(e.maxHp * 0.3), camp: e.camp }); c.isSplit = true; c.scale *= 0.6; c.noLoot = true; passOn(e, c); }
     }
     if (G.mode === 'field' && e.spawn) G.respawns.push({ camp: e.spawn.camp, m: e.spawn.m, at: G.time + (e.champion ? RESPAWN.champion : RESPAWN.normal) });
     if (!nothing) wearGear(ECON.repair.perKill);

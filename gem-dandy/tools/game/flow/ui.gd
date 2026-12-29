@@ -2,14 +2,11 @@ extends RefCounted
 ## Small helpers shared by the flow screens.
 
 const Style = preload("res://ui/style.gd")
+const Cents = preload("res://data/cents.gd")
 
+## Cents to words: "$25", "$24.75".
 static func money(n: int) -> String:
-	var s := str(absi(n))
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.right(3) + out
-		s = s.left(s.length() - 3)
-	return ("-$" if n < 0 else "$") + s + out
+	return Cents.words(n)
 
 static func full(c: Control, ignore := true) -> Control:
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

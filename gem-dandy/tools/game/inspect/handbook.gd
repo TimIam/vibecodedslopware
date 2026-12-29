@@ -7,6 +7,7 @@ signal toggled(open: bool)
 signal viewed(tab: String)
 
 const Gems = preload("res://data/gems.gd")
+const Cents = preload("res://data/cents.gd")
 const Style = preload("res://ui/style.gd")
 const Stage = preload("res://inspect/gem_stage.gd")
 const Overlay = preload("res://inspect/gem_overlay.gd")
@@ -386,7 +387,7 @@ func _build_species(column: VBoxContainer, species: String) -> void:
 		var what := Style.label(Gems.kind_name(answer), 15, Style.INK, true)
 		row.add_child(what)
 		var worth: int = Gems.KINDS[answer].per_carat
-		var price := Style.label("$%d a carat" % worth if worth > 0 else "no price yet", 15, Style.PLUM)
+		var price := Style.label("%s a carat" % Cents.words(worth) if worth > 0 else "no price yet", 15, Style.PLUM)
 		price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(price)
 	if species == "diamond":

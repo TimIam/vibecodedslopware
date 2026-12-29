@@ -367,7 +367,7 @@ export const REASONS = { cooldown: 'Not ready yet', gcd: null, resource: 'Not en
 export function stepMonster(w, m, dt, move, hooks = {}) {
   if (!m.alive || m.puppet || m.ai === 'scripted') return;      // puppet: another player's game runs it (js/dungeon-share.js)
   if (m.evading) {
-    m.threat = null;
+    m.threat = m.autoTarget = m.provokedBy = null;
     const [hx, hz] = m.home, d = Math.hypot(hx - m.x, hz - m.z);
     if (d < 0.5) { m.evading = false; m.hp = m.maxHp; m.auras = m.auras.filter(a => a.key !== 'evade'); m.cdx = {}; m.fled = m.enraged = m.summoned = false; m.dryT = null; return; }
     // round whatever is in the way (js/steer.js); wedged for good: home anyway, the way a WoW evade warps
@@ -383,7 +383,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   let tgt = m.autoTarget != null ? C.byId(w, m.autoTarget) : null;
   if (m.tauntedUntil > w.t) { const by = C.byId(w, m.tauntedBy); if (by && by.alive) tgt = by; }     // it touched the Velvet Rope
   const fair = o => o.alive && o.team !== m.team && !o.ghost && !o.calm && C.canSee(m, o) && !(m.def?.water === 'fish' && w.swim && !inWater(o));
-  if (tgt && (!tgt.alive || !C.canSee(m, tgt) || tgt.team === m.team)) tgt = null;
+  if (tgt && (!tgt.alive || !C.canSee(m, tgt) || tgt.team === m.team || tgt.calm)) tgt = null;      // (calm: they ride off on horseback)
   // whoever did the most to it (js/threat.js), unless a taunt holds it or it cannot turn round just now
   const idle = m.autoTarget == null;
   if (!(tgt && m.tauntedUntil > w.t) && !C.isHardCC(w, m) && !m.casting) tgt = Threat.pick(m, tgt, id => C.byId(w, id), fair);
@@ -408,8 +408,8 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
       const d = dist(o, m);
       if (d < bd && C.canSee(m, o) && !w.cliff?.(m.x, m.z, o.x, o.z)) { bd = d; tgt = o; }      // (nobody notices you up on a cliff, or down below one)
     }
-    if (tgt) {   // social aggro: the camp comes too (wherever its members are), or whoever stands within 6
-      for (const o of m.camp != null ? campMembers(w, m.camp) : nearby(w, m.x, m.z, 6)) if (o !== m && o.alive && o.kind === 'monster' && o.team === m.team && o.autoTarget == null && !o.ai && (m.camp != null ? o.camp === m.camp : dist(o, m) < 6)) o.autoTarget = tgt.id;
+    if (tgt) {   // social aggro: the camp comes too (those near it, and never one on its way home), or whoever stands within 6
+      for (const o of m.camp != null ? campMembers(w, m.camp) : nearby(w, m.x, m.z, 6)) if (o !== m && o.alive && o.kind === 'monster' && o.team === m.team && o.autoTarget == null && !o.ai && !o.evading && (m.camp != null ? o.camp === m.camp && dist(o, m) <= Threat.THREAT.help : dist(o, m) < 6)) o.autoTarget = tgt.id;
     }
   }
   m.autoTarget = tgt ? tgt.id : null;
@@ -426,7 +426,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   }
   m.roam = null;
   // leash: too far from home and out of the fight for a while -> evade back at full health
-  if (!m.dungeon && Math.hypot(m.x - m.home[0], m.z - m.home[1]) > 38) { evade(w, m); return; }
+  if (!m.dungeon && Math.hypot(m.x - m.home[0], m.z - m.home[1]) > Threat.THREAT.leash) { evade(w, m); return; }
   const d = dist(tgt, m);
   if (C.isHardCC(w, m) || m.casting) return;
   m.face = Math.atan2(tgt.x - m.x, tgt.z - m.z);
@@ -498,7 +498,7 @@ function stepStock(w, m, dt, move) {
   if (tgt && (!tgt.alive || tgt.team === m.team || !C.canSee(m, tgt))) tgt = null;
   m.autoTarget = tgt ? tgt.id : null;
   const far = Math.hypot(m.x - m.home[0], m.z - m.home[1]);
-  if (tgt && far > 38) { evade(w, m); return; }
+  if (tgt && far > Threat.THREAT.leash) { evade(w, m); return; }
   if (C.isHardCC(w, m) || m.casting) return;
   if (m.bolt) {
     if (w.t >= m.bolt.until || far > 30) m.bolt = null;

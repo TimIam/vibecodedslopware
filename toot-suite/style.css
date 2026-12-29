@@ -1,0 +1,53 @@
+html{height:100%}body{box-sizing:border-box;height:100vh;height:100dvh;margin:0;overscroll-behavior:none;background:#120d0b;overflow:hidden}
+body{padding-top:52px;-webkit-text-size-adjust:100%;color:#2a211b;font-family:"Rockwell","Roboto Slab","Courier Prime",Georgia,serif}
+.mute{padding:0 10px;white-space:nowrap}
+#house{position:relative;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#theatre{position:absolute;inset:0;overflow:hidden}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block}
+#film{position:absolute;inset:-60px;pointer-events:none;opacity:.2;mix-blend-mode:overlay;background-size:256px 256px}
+#hud{position:absolute;inset:14px 18px auto;display:flex;align-items:center;justify-content:space-between;pointer-events:none;color:#f3e9d4;font-weight:700;font-size:19px;text-shadow:0 2px 4px #000a}
+#hud[hidden],#card[hidden]{display:none}
+#lives{display:flex;gap:4px;min-width:150px}#act{white-space:nowrap}
+#lives i{width:34px;height:34px;background-size:contain;background-repeat:no-repeat;transition:transform .3s,opacity .3s;filter:drop-shadow(0 2px 2px #0008)}
+#lives i.lost{opacity:.22;transform:rotate(90deg) scale(.8)}
+#tally{min-width:150px;text-align:right}
+#say{position:absolute;left:50%;top:15%;transform:translate(-50%,-20px) rotate(-1deg);max-width:min(560px,84vw);padding:10px 20px;background:#efe5cf;box-shadow:0 5px 14px #0007;font-size:18px;text-align:center;opacity:0;transition:.25s;pointer-events:none}
+#say.on{opacity:1;transform:translate(-50%,0) rotate(-1deg)}
+#card{position:absolute;inset:0;display:grid;place-items:center;padding:12px;overflow:auto}
+.sheet{box-sizing:border-box;width:min(520px,94vw);padding:26px 34px 20px;background:#efe5cf;box-shadow:0 2px 0 #cdbf9f,0 18px 40px #000a;text-align:center;transform:rotate(-.8deg)}
+.sheet h1{margin:2px 0 6px;font-family:"Cooper Black","Rockwell Extra Bold","Rockwell",Georgia,serif;font-weight:900;font-size:clamp(44px,9vw,74px);line-height:.95}
+.over{margin:0;font-size:15px}
+#blurb{margin:8px auto 16px;max-width:40ch;font-size:17px;line-height:1.4}
+#go{min-height:50px;padding:0 28px;border:0;background:#7d1f1c;color:#fff4dd;font:700 19px/1 inherit;font-family:inherit;cursor:pointer;box-shadow:0 4px 0 #4c100f}
+#go:hover{background:#94292a}#go:active{transform:translateY(3px);box-shadow:0 1px 0 #4c100f}#go:focus-visible{outline:3px solid #2a211b;outline-offset:3px}
+#keys{display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;margin:18px 0 10px;text-align:left;font-size:14px}
+#keys div{display:flex;gap:8px;align-items:baseline}#keys dt{flex:none;padding:1px 7px;border:1.5px solid #2a211b;font-weight:700}#keys dd{margin:0}
+.fine{margin:8px 0 0;font-size:12px;line-height:1.4;color:#5b4d3f}
+/* Controls while you play: keys along the front of the stage, or buttons on a touch screen. */
+#strip{position:absolute;inset:auto 0 10px;display:none;flex-wrap:wrap;justify-content:center;gap:6px 20px;pointer-events:none;color:#fff4dd;font-size:16px;font-weight:700;text-shadow:0 1px 3px #000,0 0 6px #000a}
+kbd{display:inline-block;min-width:16px;margin-right:4px;padding:3px 8px;background:#efe5cf;color:#2a211b;box-shadow:0 3px 0 #8d7a58;font:700 15px/1.2 "Rockwell","Roboto Slab",Georgia,serif;text-align:center;text-shadow:none}
+kbd.on{background:#7d1f1c;color:#fff4dd;transform:translateY(3px);box-shadow:none}
+#strip .deck{display:none}body.decks #strip .deck{display:inline}
+body.playing:not(.touch) #strip{display:flex}
+#touch{position:absolute;inset:auto 0 0;display:none;align-items:flex-end;gap:10px;padding:0 max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));touch-action:none}
+body.playing.touch #touch{display:flex}
+#touch i{flex:1;pointer-events:none}
+#touch button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:74px;height:66px;padding:0;border:0;background:#efe5cfe0;color:#2a211b;box-shadow:0 4px 0 #6d5a3c,0 6px 12px #0007;font:700 14px/1 "Rockwell","Roboto Slab",Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#touch button *{pointer-events:none}
+#touch svg{width:28px;height:28px;fill:currentColor;stroke:currentColor;stroke-width:1.5}
+#touch button.on{background:#7d1f1c;color:#fff4dd;transform:translateY(4px);box-shadow:none}
+@media(max-width:700px),(max-height:520px){#hud{inset:6px 10px auto;font-size:16px}#lives,#tally{min-width:0}#tally{white-space:nowrap}#lives i{width:26px;height:26px}#say{font-size:15px;padding:7px 14px;width:max-content;max-width:86vw;box-sizing:border-box}}
+@media(max-width:380px){#act{display:none}}
+@media(max-width:560px){#act{font-size:13px}#keys dd{font-size:13px}#keys{grid-template-columns:1fr;gap:5px;margin:14px 0 6px}.sheet{padding:16px 20px 12px}#blurb{font-size:15px;margin:4px auto 12px}.sheet h1{font-size:42px}#strip{gap:6px 12px;font-size:14px}}
+/* Upright screens: the stage on top, the controls in their own space underneath. */
+@media(max-aspect-ratio:1/1){
+body.playing #theatre{bottom:auto;height:min(82vw,100% - 190px);box-shadow:0 5px 0 #a07a2c,0 12px 24px #000}
+body.playing:not(.touch) #strip{position:fixed;bottom:40px}
+#touch{top:min(82vw,100% - 190px);align-items:center;display:none;gap:8px}
+body.playing.touch #touch{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:auto auto;align-content:center;gap:12px}
+#touch i{display:none}
+#touch button{width:auto;height:clamp(76px,13vh,120px);background:#efe5cf;font-size:17px}#touch svg{width:38px;height:38px}
+#touch [data-k=side]{grid-area:1/1/2/3}#touch [data-k=toot]{grid-area:1/3/2/5}#touch [data-k=jump]{grid-area:1/5/2/7}
+#touch [data-k=left]{grid-area:2/1/3/3}#touch [data-k=down]{grid-area:2/3/3/5}#touch [data-k=right]{grid-area:2/5/3/7}}
+/* Phones held sideways: the title card in two columns so it all fits. */
+@media(max-height:520px) and (min-width:600px){.sheet{display:grid;grid-template-columns:1.1fr 1fr;column-gap:24px;width:min(740px,94vw);padding:12px 24px 10px;align-items:center}.over,.sheet h1,#blurb,#go{grid-column:1}.sheet h1{font-size:42px}#blurb{font-size:15px;margin:2px auto 10px}#go{justify-self:center;min-height:46px}#keys{grid-area:1/2/span 4;grid-template-columns:1fr;gap:7px;margin:0}.fine{grid-column:1/-1;font-size:11px}.sheet img{grid-area:1/2/span 2}.sheet:has(img) #keys{grid-area:3/2/span 3;grid-template-columns:1fr 1fr}}
