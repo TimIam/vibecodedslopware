@@ -151,6 +151,10 @@ export function createAudio({ G, camera, env, Prefs, shopToWorld } = {}) {
       case 'text': onText(ev); break;
       case 'cast': { const e = ent(ev.id), ab = findAb(e, ev.ability); stopCast(ev.id); if (e) S.casts.set(ev.id, ev.ability); if (e) play(ab?.heal ? 'cast_heal_charge' : 'cast_charge', { ...at(e, e === G.hero ? 1 : 0.7), tag: 'cast' + ev.id, force: e === G.hero, rate: clamp(1.7 / (ab?.cast || 1.7), 0.7, 1.7) }); break; }
       case 'heal': { const t = ent(ev.id); if (t && ev.amount >= (t.maxHp || 100) * 0.03) play('heal', { ...at(t, 0.55) }); break; }
+      case 'levelup': {      // somebody else's: softer than yours, and once when several go up together
+        const e = ent(ev.id), n = performance.now(); if (!e || n - (S.dingT || -1e9) < 1500) break;
+        S.dingT = n; play('level_up', at(e, 0.45)); break;
+      }
       case 'cc': { const t = ent(ev.id); if (t && CC[ev.kind]) play(CC[ev.kind], { ...at(t, t === G.hero ? 1.15 : 0.9), pri: t === G.hero ? 3 : 2 }); break; }
       case 'chop': case 'fell': {      // the axe and the tree (js/wild.js; the clock of the fall is js/chop-time.js)
         const n = { x: ev.x ?? G.hero?.x ?? 0, z: ev.z ?? G.hero?.z ?? 0 }, tier = ev.tier || 1, rate = [1, 0.94, 1.22, 0.86, 1.1][tier - 1] || 1;

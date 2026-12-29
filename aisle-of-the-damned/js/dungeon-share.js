@@ -767,6 +767,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       const fresh = F.makeHero(R.w, u[2], { x: at.x, z: at.z, name, kind: 'ally', level, equip: look });
       e = fresh;
       if (was) {        // new gear or a level: the same fighter goes on
+        if (level > was.level && was.alive) G.fx.push({ type: 'levelup', id: was.id, level, x: was.x, z: was.z, t: G.time + 1e-4 });
         F.refreshHero(was, level, look); was.gear = { ...look }; was.lookRev = (was.lookRev || 0) + 1;
         F.prune(R.w, o => o !== fresh); e = was; e.name = name;
       }

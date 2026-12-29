@@ -50,6 +50,8 @@ static func _shop(flow: Node, out: Array) -> void:
 		if card.visible:
 			return
 	var at: String = flow.queue.station
+	var elsewhere := func(station: String) -> bool:    # a tap runs you over to it
+		return at != station and flow.has_station(station)
 	var thumb := 1.4 if Touch.on() else 1.0    # as in shop.gd pick()
 	for target in main.shop.click_targets():
 		var live := false
@@ -58,16 +60,19 @@ static func _shop(flow: Node, out: Array) -> void:
 				var t: Dictionary = flow.queue.find(int(target.id))
 				live = not t.is_empty() and not (t.station == at and flow.queue.is_head(t))
 			"item":
-				live = at != "register" or (flow.stage == "greet" and flow.job.get("type") == "buy")
+				live = (at != "register" and at != "desk") or (at == "register" and flow.stage == "greet" and flow.job.get("type") == "buy")
 			"register":
 				live = at != "register" or flow.stage == "checkout"
 			"inspect":
 				live = at != "inspect"
 			"stone":
 				live = at != "inspect" or flow.stage == "stone"
-			"desk":
-				live = (at == "inspect" and flow.stage == "greet" and flow.job.get("type") == "cut") \
-					or (at != "inspect" and not flow.queue.head("inspect").is_empty())
+			"desk":    # the cutting station's table
+				live = elsewhere.call("cut") or (flow.stage == "greet" and flow.job.get("type") == "cut")
+			"manager":    # at it, a tap opens the office
+				live = flow.has_station("desk")
+			"staff":
+				live = elsewhere.call(flow.team.STATION[target.id])
 		if live:
 			out.append(Vector3(target.at.x, target.at.y, target.radius * thumb))
 

@@ -1,20 +1,21 @@
 extends RefCounted
-## The customers in the shop: the line at the till and the one at the inspection counter, who walks in
-## when, and who gives up waiting. Each customer is a "ticket" (see ticket()). The one at the head of the
+## The customers in the shop: the line at the till, those at the inspection counter and at the cutting
+## station, who walks in when, and who gives up waiting. Each customer is a "ticket" (see ticket()). The one at the head of the
 ## player's counter is flow.cur, which flow.job, flow.stage and the rest read; flow.with_ticket() puts
 ## another in that place while something happens to them. Timing numbers are in days.gd.
 
 const Days = preload("res://flow/days.gd")
 const People = preload("res://flow/people.gd")
 
-const PLACE := {"register": "line", "inspect": "inspect"}    # the shop's name for each line
-const ROOM := {"register": 5, "inspect": 3}                  # who fits: the one served and those behind
+const PLACE := {"register": "line", "inspect": "inspect", "cut": "cut"}    # the shop's name for each line
+const ROOM := {"register": 5, "inspect": 3, "cut": 2}        # who fits: the one served and those behind
 const LATE := 12.0        # seconds before a customer the shop never reports is greeted anyway
+const GOODBYE := 1.6      # how long someone you have finished with lingers at a counter handed back to staff
 const CLOSING := 1.3      # after the last one leaves, before the till is counted
 
 var flow: Node
-var lines := {"register": [], "inspect": []}
-var station := "register"      # where the player is
+var lines := {"register": [], "inspect": [], "cut": []}
+var station := "register"      # where the player is: one of those, or "desk", which has no line
 var next_in := 0.0             # seconds until the next of today's customers may walk in
 var closing := -1.0
 var gave_up := 0
@@ -23,7 +24,7 @@ func _init(owner_flow: Node) -> void:
 	flow = owner_flow
 
 static func station_of(type: String) -> String:
-	return "register" if type == "buy" else "inspect"
+	return "register" if type == "buy" else ("cut" if type == "cut" else "inspect")
 
 ## One customer. An empty job makes the blank one an unattended counter shows.
 static func ticket(job: Dictionary, at: String) -> Dictionary:
@@ -32,20 +33,20 @@ static func ticket(job: Dictionary, at: String) -> Dictionary:
 		"work": 0.0, "linger": 0.0, "member": {}, "waited": 0.0, "limit": 0.0}
 
 func reset() -> void:
-	lines = {"register": [], "inspect": []}
+	lines = {"register": [], "inspect": [], "cut": []}
 	station = "register"
 	next_in = 0.0
 	closing = -1.0
 	gave_up = 0
 
 func head(at: String) -> Dictionary:
-	return lines[at][0] if not lines[at].is_empty() else {}
+	return lines[at][0] if lines.has(at) and not lines[at].is_empty() else {}
 
 func everyone() -> Array:
-	return lines.register + lines.inspect
+	return lines.register + lines.inspect + lines.cut
 
 func empty() -> bool:
-	return lines.register.is_empty() and lines.inspect.is_empty()
+	return everyone().is_empty()
 
 ## Where they stand in their line, or -1 once gone.
 func index_of(t: Dictionary) -> int:
@@ -135,15 +136,29 @@ func waiting(t: Dictionary) -> bool:
 			return not t.job.has("items") or t.job.remaining.size() == t.job.items.size()
 	return false
 
+## Whoever nobody has started on yet, first in line at a counter with somebody hired to work it: they get
+## going, once they are back in their place. (You are never overruled at the counter you are at.)
+func hand_over() -> void:
+	for at in lines:
+		var t := head(at)
+		if flow.fast and t.get("stage", "") in ["result", "done"] and at != station and flow.team.staffed(at):
+			flow.with_ticket(t, flow.carry_on)    # process() lets them linger a little
+			t = head(at)
+		if t.is_empty() or t.stage != "greet" or not waiting(t):
+			continue
+		var helper: Dictionary = flow.team.worker(t.job)
+		if not helper.is_empty() and flow.team.ready(helper):
+			flow.with_ticket(t, flow.team.start.bind(helper))
+
 ## Arrivals, staff at work, the waiting. Not run in tests (flow.fast), which call things themselves.
 func process(delta: float) -> void:
+	# Nothing moves on while the handbook, the office or the cutting desk has the player's eyes.
+	if flow.main.handbook.is_open() or flow.main.office.is_open() or flow.main.cutting.is_open():
+		return
 	if closing >= 0.0:
 		closing -= delta
 		if closing < 0.0:
 			flow.end_day()
-		return
-	# Nothing moves on while the handbook, the office or the cutting desk has the player's eyes.
-	if flow.main.handbook.is_open() or flow.main.office.is_open() or flow.main.cutting.is_open():
 		return
 	if pending():
 		if empty():
@@ -152,6 +167,7 @@ func process(delta: float) -> void:
 		# In the lessons only those marked for it walk in on top of each other.
 		if next_in <= 0.0 and (empty() or not flow.tutorial() or _next_spec().get("with", false)):
 			arrive()
+	hand_over()
 	for t in everyone():
 		if flow.mode != "job" or index_of(t) < 0:
 			continue
@@ -168,6 +184,12 @@ func process(delta: float) -> void:
 				t.linger -= delta
 				if t.linger <= 0.0:
 					flow.with_ticket(t, flow.carry_on)
+			"result", "done":
+				# You are done with them and have gone: they do not hold up the one who works here.
+				if t.station != station and flow.team.staffed(t.station):
+					t.linger = minf(t.linger, GOODBYE) - delta if t.linger > 0.0 else GOODBYE
+					if t.linger <= 0.0:
+						flow.with_ticket(t, flow.carry_on)
 		if t.limit > 0.0 and index_of(t) >= 0 and waiting(t):
 			t.waited += delta
 			if t.waited >= t.limit:

@@ -2,9 +2,11 @@
 
 A cartoon jewelry shop in Godot 4.6, live at `/gem-dandy/`. Tim asked for a simpler, friendlier game built round the idea of Gemstone Inspection Simulator (`gemstone-inspection/`, which stays as it is): people in the stubby style of Par for the Curse with wobbly physical movement, translucent cartoon gems, tutorial days, a handbook on the right with two example pictures from different angles for everything (except liquid-dish clues: a genuine stone with a green check beside the clue with a red X, same angle and light), a till that faces the cashier, and glass jewelry counters all round.
 
-Several customers at once (Tim's ask, like Supermarket Simulator): buyers line up at the register, which only checks people out; stones and cutting orders go to the inspection counter across from it, and the player runs between the two. A hired cashier serves the line, a hired appraiser the inspection counter. Money is American bills only, no coins, and a customer never hands over a bill that is not needed. All shown text is American English ("register", never "till").
+Several customers at once (Tim's ask, like Supermarket Simulator): buyers line up at the register, which only checks people out; stones to inspect go to the inspection counter across from it, cutting orders to the cutting station at the other end, and the player runs between them. A hired cashier serves the line, a hired appraiser the inspection counter, a hired cutter the cutting station. Money is American bills only, no coins, and a customer never hands over a bill that is not needed. All shown text is American English ("register", never "till").
 
 Stage two, which he asked for after the first release: a gem cutting desk whose tools are bought with takings, shop and display upgrades (like Supermarket Simulator), staff who cut and appraise, cuts that unlock as you learn them, and ringing up by sliding little jewelry boxes across a scanner, as at a supermarket. `tools/game/STAGE2.md` is its design.
+
+The manager's desk and the cutting station, which he asked for once there were staff ("you're just like hovering over them the whole time", "there needs to be a cutter's register and show the table"): with anybody on duty the player's own place is a desk behind the counters (`queue.station` `"desk"`, no customer in hand), looking over the shop, with the office's stock and staff to hand. Going to a counter takes it over: its employee steps back, and customers there are the player's until they leave. Whoever the player has begun on waits for them; whoever they have not is the employee's again. With nobody hired there is no desk, and before the cutting desk is bought no station.
 
 ## Where things are
 
@@ -14,14 +16,15 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 |---|---|
 | Stones, clues, prices, which case is which | `data/gems.gd` |
 | Tutorial days, sale prices, upgrades, arrival pace, patience, word of mouth | `flow/days.gd` |
-| Who is in the shop: the line at the register, the inspection counter, waiting | `flow/queue.gd` |
-| The two counter buttons and the patience bars | `flow/stations.gd` |
+| Who is in the shop: the lines at the register, the inspection counter and the cutting station, waiting | `flow/queue.gd` |
+| The station buttons (Desk, Cutting, Register, Inspect) and the patience bars | `flow/stations.gd` |
 | Speech bubbles (who talks, where the bubble finds room); what they must keep off; the box of choices under them | `flow/bubble.gd`; `flow/clickable.gd`; `flow/dialog.gd` |
 | Customers and what they wear | `flow/people.gd` |
 | Game rules, money, stars, developer commands | `flow/flow.gd` |
 | Levels, prices, cuts, staff, wages (all stage-two numbers) | `data/business.gd` |
 | Cutting orders, staff jobs, level-up messages | `flow/desk.gd`, `flow/team.gd`, `flow/news.gd` |
-| The cutting desk minigame | `cut/` |
+| The cutting desk minigame (speeds, how long the angle bar stays after the tap: `LOOK_TIME`) | `cut/cutting.gd`; `cut/bench.gd` draws the stone |
+| How a badly cut stone looks | `Business.wear`; `cut/bench.gd` on the wheel, `shop/damage.gd` in 3D, `manage/icons.gd` in the office |
 | Office: stock, shop, desk and staff tabs | `manage/` |
 | Boxes and scanner at the till (feel constants at the top) | `checkout/checkout.gd` |
 | Card reader for card sales: the player types the total and presses Enter | `cardreader/` |
@@ -29,6 +32,8 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Sounds, all made in code | `core/sfx.gd` |
 | Saved state | `core/game.gd` |
 | Shop layout, characters, camera | `shop/` |
+| The cutting station's table and the manager's desk; where people stand at each place, where staff step back to | `shop/stations.gd`; `shop/shop.gd` `PLAYER_AT`, `CUT_SPOTS`, `BREAK_AT` |
+| What may be done in the office while the shop is open | `manage/office.gd` `open_shop`, `LATER` |
 | The upright (phone) view: how low the counter sits and how wide a slice is seen; the extra cases and taller wall | `shop/shop.gd` `PHONE_*`; `shop/room.gd` `SIDE_CASES`, `_phone_extras` |
 | Loupe view, how clues look, handbook | `inspect/` |
 | Haggling over a stone: temperaments, what insults them, stars (constants at the top of `rules.gd`) | `barter/` (`card.gd` is the card; `flow.gd` settles it) |
@@ -55,7 +60,7 @@ node gem-dandy/tools/godot.mjs script res://manage/test_office.gd
 node gem-dandy/tools/godot.mjs script res://checkout/test_checkout.gd
 node gem-dandy/tools/godot.mjs script res://cashdrawer/test_cashdrawer.gd
 node gem-dandy/tools/godot.mjs script res://tests/balance.gd     # days to each level and purchase; loops and dead ends
-node gem-dandy/tools/godot.mjs script res://tests/bubbles.gd     # no bubble over anything clickable, five screen sizes (about 10 minutes; BUBBLE_SIZE=phone for some)
+node gem-dandy/tools/godot.mjs script res://tests/bubbles.gd     # no bubble over anything clickable, five screen sizes (about 20 minutes; BUBBLE_SIZE=phone for some)
 node gem-dandy/tools/godot.mjs export     # builds gem-dandy/index.*
 node gem-dandy/tools/godot.mjs shot 1280x720 <folder> "new;day:6;wait:30;skip;customer:buy;wait:420;shot:counter"
 ```
@@ -68,6 +73,9 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - Tim: what people say is in a speech bubble, and no button in a box rings up a sale. Boxes are slid (or tapped; Space or Enter) across the scanner, then the card is keyed in, or the customer's bills are tapped out of their hand and the change counted out. `take_payment` and `scan_next` are for tests and skipping.
 - `flow.job`, `stage`, `customer_id` and the rest are the ticket in `flow.cur`, the customer being served. To act on anyone else use `flow.with_ticket`. Switching counters must never lose a half-done sale or haggle: `tests/play.gd` `_switching`.
 - Tim wants a low offer to earn more but cost the rating (`barter/rules.gd`: the penalty, and days of talk in `Game.sour` that halve gains and keep customers away). Keep `balance.gd`'s lowball player behind the careful one. A hired appraiser does the haggling, so the player's habits stop mattering then.
+- Tim on cutting: a bad cut must look bad, at once and wherever the piece is shown after; the stone sits right over the moving bar; and "the percentage of the cut is directly proportional to the profit". So money comes from `Business.cut_profit` and `service_fee` (percentage x what a perfect cut makes, whole dollars) and never from the grade names, which only decide stars, XP and words. Tips (a share of the price) are separate. A trade sale (counters full, or sold off in the office) follows the same rule against `trade_profit`: the rough back plus the percentage of what a perfect cut makes at `TRADE`, never a loss. Pieces cut before this keep their price; `wear` guesses their look from the grade.
+- Tim: after the tap on the angle bar it stays a second or two with the needle where it hit. Presses in that pause (phase `look`) count for nothing.
+- Dev commands for the cutting desk: `part:<score>[:<facets>]` cuts that many about that well (half without a number), `aim:<score>` stops the needle, `cut:<score>` finishes.
 - `shot` draws on the graphics card and refuses to run while a game is open: this is the PC Tim plays on. Only if Tim says to carry on anyway, set `SHOT_WHILE_PLAYING=1` (it still wants 3 GB free).
 - `flow/fit_scroll.gd` keeps the scroll bar's room (`SCROLL_MODE_RESERVE`). With AUTO, a line that only just fits wraps and unwraps for ever and the game freezes; `barter/test_barter.gd` checks it.
 - The loupe's backdrop needs `render_priority = -100`. Anything less and it paints over the translucent clues (`inspect/gem_stage.gd`).
@@ -78,8 +86,11 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - A cabochon is a smooth dome with no facets; the desk counts its steps as passes. Keep it that way.
 - The gem facts must stay true. A glass-filled ruby or emerald fracture is "filled", never oil or resin, and sending a stone to a laboratory is sometimes the right answer. The realistic game's `tools/core/GemEvidence.h` is the reference. No photographs from its sources.
 - The till's keys face the cashier and its small display faces the customer; the cashier stands behind the counter. `shop/test_shop.gd` prints the facings.
+- Tim: change should "stack to the ceiling if you give them 100 bills". From `TOWER_FROM` bills on (`cashdrawer/cash_drawer.gd`) they all go on one tower, `FULL_TOWER` of them reach the ceiling, and there is no limit. The drawer's slots must not move when the tower comes up: somebody is tapping them.
 - The web export has no threads, so it needs no special headers.
-- Floor furniture that moves or is added must be listed in `floor_blocks()` (`shop/room.gd`, `stations.gd`), or people walk through it.
+- Floor furniture that moves or is added must be listed in `room.floor_blocks()`, or behind the counters in `staff_blocks()` (`shop/room.gd`, `stations.gd`), or people walk through it.
 - Tim: on a phone the counter sits low and display cases fill both sides; desktop is left as it is. The cases on the floor exist only on an upright screen (`room.phone`), so walking is tested on both shapes: run `shop/test_walk.gd` after moving one, the gap past the left-hand pair is narrow.
+- The cutting station takes the place of the counter's left end and the left wing, and moves the phone's left-hand cases out (`room.set_cutting`; ask `room.side_cases()` where they are). The strip of floor west of it is kept free for a jeweler's bench.
+- The office opened from the manager's desk is open in the middle of a day: it saves through `flow.save`, which keeps the morning, and builders, fittings, lessons and sending staff home wait until after closing (or a day's wages could be dodged).
 - Tim asked for good controls on phones and a full screen button; a mouse gets the game as before (`Touch.on()`). The full screen button is the page's own, placed over a Control in the group `fullscreen_slot`, because a browser only allows it from a real tap. A button meant to be struck twice running needs the meta `repeat`, or the second tap is eaten.
 - After `export`, run `node tools/seo.mjs` before committing: the export strips the page's seo block, and putting it back in a later commit lists that commit as a version of the game.
