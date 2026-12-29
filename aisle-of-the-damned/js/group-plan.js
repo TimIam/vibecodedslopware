@@ -87,7 +87,8 @@ export function questGoals(ctx, { find = false } = {}) {
   if (!ctx) return [];
   const stories = Q.storyActive(ctx.quests, ctx.prof), ok = c => !shopWork(c, stories) && (find ? c.kind === 'offer' : c.kind !== 'offer') && !((Q.quest(c.questId)?.level || 0) > ctx.level + LEAD.level);
   const pinned = !find && ctx.pin ? questCandidates(ctx).filter(ok) : [];
-  return pinned.length ? pinned : questCandidates({ ...ctx, pin: null, offers: find }).filter(ok);
+  // through the portal to the siege zones, and up to a keep (docs/SIEGE.md), only when you pinned that quest: a siege is your idea
+  return pinned.length ? pinned : questCandidates({ ...ctx, pin: null, offers: find }).filter(c => ok(c) && !c.portal && c.spot !== 'keep');
 }
 /** What you can choose between. */
 export function choices({ level, max = 25, prof = null, quests = false, working = null }) {

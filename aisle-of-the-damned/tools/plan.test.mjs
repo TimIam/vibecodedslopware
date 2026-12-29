@@ -15,6 +15,8 @@ import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
 import * as W from '../js/world.js';
 import * as Q from '../js/quests.js';
+import { SIEGE_QUESTS } from '../js/siege/story.js';
+import { PORTAL, SIEGE_ZONE_IDS, isSiege } from '../js/siege/data.js';
 import { CLASSES } from '../js/classes.js';
 
 const DT = 1 / 30, RAT = W.MONSTERS.find(m => !m.rank && !m.livestock && m.abilities?.length < 2) || W.MONSTERS[0];
@@ -58,6 +60,13 @@ test('the plan: the pinned quest, else the nearest step, and never the shop', ()
   assert.ok(!questGoals(ctx).some(c => c.questId === SHOP.id || c.spot === 'store'), 'nothing about the shop'); assert.equal(questGoals({ ...ctx, pin: { id: SHOP.id } })[0].questId, other.id, 'pinned or not');
   assert.ok(questGoals(ctx).every(c => c.kind !== 'offer')); assert.equal(questGoals({ ...ctx, level: 1 }).filter(c => W.QUESTS.find(q => q.id === c.questId)?.level > 1 + LEAD.level).length, 0, 'nothing far above you');
   const giver = W.QUESTS.find(q => !q.prereqs?.length && !q.objective.shop_order && !q.crumb && q.level < 12 && q.minLevel <= 10 && q.level > 7), l = questGoals(ctxOf(Q.newQuestState(), { npcs: [{ id: giver.giver, x: 9, z: 0 }] }), { find: true }); assert.ok(l.length && l.every(c => c.kind === 'offer'), 'find: only new ones');
+});
+test('nobody leads you to a siege, unless you pinned it', () => {
+  const siege = SIEGE_QUESTS.find(q => q.objective.siege && !q.ruleset), st = Q.newQuestState(); Q.accept(st, siege.id); st.active[siege.id] ||= { count: 0, at: 0 }; Q.accept(st, KILL.id);
+  const at = zone => ctxOf(st, { level: 25, zone, portal: { x: 5, z: 0 }, keep: isSiege(zone) ? { id: zone, x: 9, z: 0 } : null, mobs: [{ mon: KILL.objective.kill[0], x: 90, z: 0 }], exits: [] });
+  for (const zone of [PORTAL.zone, SIEGE_ZONE_IDS[0]]) { const l = questGoals(at(zone)); assert.ok(l.every(c => c.questId !== siege.id && !c.portal && c.spot !== 'keep'), zone + JSON.stringify(l[0])); }
+  const l = questGoals({ ...at(PORTAL.zone), pin: { id: siege.id } }); assert.equal(l[0]?.questId, siege.id, 'pinned: there you go');
+  assert.ok(questGoals({ ...at(PORTAL.zone), quests: Q.newQuestState() }, { find: true }).every(c => !c.portal));
 });
 test('a finished quest counts: hand it in', () => {
   const st = Q.newQuestState(); Q.accept(st, KILL.id); st.active[KILL.id].count = KILL.objective.kill[1]; const g = questGoals(ctxOf(st, { npcs: [{ id: Q.turnInNpc(KILL), x: 30, z: 4 }] }))[0]; assert.equal(g.kind, 'turnin'); assert.equal(g.spot, 'npc');

@@ -8,12 +8,12 @@
 // The player here walks behind whoever leads, fights what fights, and says yes to clearing the way.
 //   node tools/lead-sim.mjs [--trips 6] [--zones furrowfield,...] [--jobs 4] [--seed 1] [--v]       about a minute on a quiet machine
 import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url'; 
-import { ZONES, QUESTS } from '../js/world.js'; import { rng, hashStr } from '../js/rng.js';
+import { ZONE, ZONES, QUESTS } from '../js/world.js'; import { rng, hashStr } from '../js/rng.js';
 const args = process.argv.slice(2), opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : args[i + 1]; }, DT = 1 / 20, H = Math.hypot;
 
 async function zoneRun(zid, trips, seed) {
   const { createGame } = await import('../js/game.js'), { LEAD } = await import('../js/group-plan.js'), { pathTo } = await import('../js/nav.js'), { questMobs } = await import('../js/camps.js'); void questMobs;
-  const spec = ZONES.find(z => z.id === zid), lv = Math.max(5, Math.round((spec.levels[0] + spec.levels[1]) / 2)), visit = QUESTS.find(q => q.objective.visit), out = [];
+  const spec = ZONE[zid], lv = Math.max(5, Math.round((spec.levels[0] + spec.levels[1]) / 2)), visit = QUESTS.find(q => q.objective.visit), out = [];
   const G = createGame({ seed }); await G.start({ name: 'Walker', race: 'hearthfolk', cls: 'stocker', ruleset: 'pve' }); G.char.level = lv; G.rebuildHero(); G.popup = null;
   for (const [i, cls] of ['bouncer', 'mender', 'hexer'].entries()) G.party.push({ id: 'k' + i, name: 'K' + i, cls, level: lv });
   G.enter('field', { zone: zid }); const Zn = G.zone, r = rng(hashStr('trips' + zid + seed)), pick = l => l[Math.floor(r() * l.length)], ground = () => G.world.canWalk || G.world.canStand;
@@ -61,7 +61,7 @@ else {
   await Promise.all(Array.from({ length: Math.min(+opt('jobs', 4), zones.length) }, () => new Promise(done => { const c = fork(fileURLToPath(import.meta.url), [], { stdio: 'inherit' }), next = () => { const zid = zones.shift(); if (!zid) { c.kill(); return done(); } c.send({ zid, trips, seed }); }; c.on('message', l => { if (l.error) { bad++; console.log(l.zid, l.error); } else all.push(...l); next(); }); next(); })));
   const sum = (l, k) => l.reduce((n, o) => n + (o[k] || 0), 0), row = (name, l) => { const ok = l.filter(o => o.there); return `${name.padEnd(22)} ${String(sum(l, 'there')).padStart(4)}/${l.length} ${String(sum(l, 'pulls')).padStart(6)} ${String(sum(l, 'ignored')).padStart(8)} ${String(sum(l, 'fetched')).padStart(8)} ${String(sum(l, 'stuck')).padStart(6)} ${String(sum(l, 'dead')).padStart(5)} ${String(sum(l, 'cleared')).padStart(8)} ${(sum(ok, 'walked') / (sum(ok, 'len') || 1)).toFixed(2).padStart(6)} ${(sum(l, 'ms') / (sum(l, 'n') || 1)).toFixed(3).padStart(7)} ${Math.max(0, ...l.map(o => o.worst)).toFixed(1).padStart(6)} ${(sum(l, 'slow') / (sum(l, 'n') || 1) * 1e4).toFixed(1).padStart(5)}`; };
   console.log(`${''.padEnd(22)} there/trips  pulls  ignored  fetched  stuck  dead  cleared    way     ms  worst  slow`);
-  if (args.includes('--v')) { for (const z of ZONES) for (const a of [true, false]) { const l = all.filter(o => o.zone === z.id && o.avoid === a); if (l.length) console.log(row((a ? '' : '  straight ') + z.id, l)); } for (const o of all) if (o.avoid && (!o.there || o.pulls || o.ignored)) console.log(o.zone, o.trip, o.why || 'there', `pulls ${o.pulls} ignored ${o.ignored} cleared ${o.cleared} ${o.secs.toFixed(0)} s, fight ${(o.fight || 0).toFixed(0)} s`, o.said.join(' / ')); }
+  if (args.includes('--v')) { for (const z of new Set(all.map(o => o.zone))) for (const a of [true, false]) { const l = all.filter(o => o.zone === z && o.avoid === a); if (l.length) console.log(row((a ? '' : '  straight ') + z, l)); } for (const o of all) if (o.avoid && (!o.there || o.pulls || o.ignored)) console.log(o.zone, o.trip, o.why || 'there', `pulls ${o.pulls} ignored ${o.ignored} cleared ${o.cleared} ${o.secs.toFixed(0)} s, fight ${(o.fight || 0).toFixed(0)} s`, o.said.join(' / ')); }
   console.log(row('round them', all.filter(o => o.avoid))); console.log(row('straight on', all.filter(o => !o.avoid))); console.log(`${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(bad ? 1 : 0);
 }
