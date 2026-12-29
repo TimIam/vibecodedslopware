@@ -6,6 +6,7 @@ extends Control
 ##   reader.open(245)                  # approved() comes after the receipt, with the reader already closed
 ## Keys are never removed or rebuilt: after a tap the finger's own release still goes to the pressed one.
 
+const Touch = preload("res://ui/touch.gd")
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 
@@ -372,8 +373,9 @@ func _key(id: String, text: String, rect: Rect2, fill: Color, text_color: Color,
 	var b := Style.button(text, fill, size_px, text_color)
 	# Answers as the finger lands, like a real keypad.
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	b.set_meta("repeat", true)    # "55" is two taps on one key
 	b.add_theme_stylebox_override("normal", _cap(fill, 0.0))
-	b.add_theme_stylebox_override("hover", _cap(fill.lightened(0.14), 0.0))
+	b.add_theme_stylebox_override("hover", _cap(fill if Touch.on() else fill.lightened(0.14), 0.0))
 	b.add_theme_stylebox_override("pressed", _cap(fill.darkened(0.1), 4.0))
 	b.add_theme_stylebox_override("hover_pressed", _cap(fill.darkened(0.1), 4.0))
 	b.position = rect.position

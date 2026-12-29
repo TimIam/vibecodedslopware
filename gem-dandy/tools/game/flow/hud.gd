@@ -4,6 +4,7 @@ extends Control
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 const Stars = preload("res://flow/stars.gd")
+const Touch = preload("res://ui/touch.gd")
 
 signal book_pressed
 signal sound_pressed
@@ -26,7 +27,7 @@ func _init() -> void:
 	panel.offset_top = 6
 	panel.offset_bottom = 6
 	add_child(panel)
-	var row := Ui.hbox(8)
+	var row := Ui.hbox(6 if Touch.on() else 8)
 	panel.add_child(row)
 	var info := Ui.vbox(-2)
 	info.custom_minimum_size.x = 82
@@ -36,7 +37,7 @@ func _init() -> void:
 	info.add_child(_day)
 	info.add_child(_money)
 	row.add_child(info)
-	_stars = Stars.new(22.0)
+	_stars = Stars.new(18.0 if Touch.on() else 22.0)    # room for the full screen button
 	_stars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_stars)
 	book = Style.button("Handbook", Style.TEAL, 17, Color.WHITE)
@@ -46,6 +47,12 @@ func _init() -> void:
 	sound.draw.connect(_draw_speaker)
 	sound.pressed.connect(func(): sound_pressed.emit())
 	row.add_child(sound)
+	if Touch.on():
+		var slot := Control.new()    # the page draws its full screen button here
+		slot.custom_minimum_size = Vector2(46, 46)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_to_group("fullscreen_slot")
+		row.add_child(slot)
 
 func refresh() -> void:
 	_day.text = "Day %d, Lv %d" % [Game.day, Game.level]

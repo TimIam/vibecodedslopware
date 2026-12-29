@@ -4,6 +4,7 @@ extends Control
 
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
+const Touch = preload("res://ui/touch.gd")
 
 signal picked(station: String)
 
@@ -61,7 +62,7 @@ func _process(_delta: float) -> void:
 		var b: Button = buttons[station]
 		b.text = text
 		b.add_theme_stylebox_override("normal", Style.box(fill, 16, 5 if here else 3, Style.INK, 10))
-		b.add_theme_stylebox_override("hover", Style.box(fill.lightened(0.18), 16, 5 if here else 3, Style.INK, 10))
+		b.add_theme_stylebox_override("hover", Style.box(fill if Touch.on() else fill.lightened(0.18), 16, 5 if here else 3, Style.INK, 10))
 	_row.reset_size()
 	# Ringing up on a wide screen, the register's own screen is in the middle: stand aside for it.
 	var aside: bool = size.x > size.y and flow.stage == "register" and queue.station == "register"

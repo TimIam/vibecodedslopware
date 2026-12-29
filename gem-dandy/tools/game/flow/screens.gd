@@ -1,6 +1,7 @@
 extends RefCounted
 ## What goes on each card: title, day intro, verdict form, result, day summary.
 
+const Touch = preload("res://ui/touch.gd")
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
@@ -41,6 +42,11 @@ static func title(card: Control, flow: Node) -> void:
 	if Game.started and Game.day > 1:
 		_button(row, "Office", Style.GOLD, flow.open_office)
 	_button(row, "Sound: on" if Game.sound else "Sound: off", Style.PAPER, flow.toggle_sound)
+	if Touch.on():
+		var slot := Control.new()    # the page draws its full screen button here
+		slot.custom_minimum_size = Vector2(164, 46)
+		slot.add_to_group("fullscreen_slot")
+		row.add_child(slot)
 
 static func intro(card: Control, flow: Node) -> void:
 	card.clear()

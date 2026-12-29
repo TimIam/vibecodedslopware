@@ -33,7 +33,8 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Loupe view, how clues look, handbook | `inspect/` |
 | Haggling over a stone: temperaments, what insults them, stars (constants at the top of `rules.gd`) | `barter/` (`card.gd` is the card; `flow.gd` settles it) |
 | Colours and buttons | `ui/style.gd` |
-| Web page round the game (site top bar) | `web/shell.html` |
+| Web page round the game (site top bar, full screen, page gestures) | `web/shell.html` |
+| How it feels under a finger (only on phones and tablets) | `ui/touch.gd` says who; `ui/touch_feel.gd` ring, second-tap guard, full screen slot; `core/sfx.gd` `BUZZ`; `checkout/`, `cashdrawer/` lift what is held above the finger |
 
 The 3D models come from `tools/build_assets.py` (Blender, writes `tools/game/assets/`).
 
@@ -78,4 +79,5 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - The web export has no threads, so it needs no special headers.
 - Floor furniture that moves or is added must be listed in `floor_blocks()` (`shop/room.gd`, `stations.gd`), or people walk through it.
 - Tim: on a phone the counter sits low and display cases fill both sides; desktop is left as it is. The cases on the floor exist only on an upright screen (`room.phone`), so walking is tested on both shapes: run `shop/test_walk.gd` after moving one, the gap past the left-hand pair is narrow.
+- Tim asked for good controls on phones and a full screen button; a mouse gets the game as before (`Touch.on()`). The full screen button is the page's own, placed over a Control in the group `fullscreen_slot`, because a browser only allows it from a real tap. A button meant to be struck twice running needs the meta `repeat`, or the second tap is eaten.
 - After `export`, run `node tools/seo.mjs` before committing: the export strips the page's seo block, and putting it back in a later commit lists that commit as a version of the game.

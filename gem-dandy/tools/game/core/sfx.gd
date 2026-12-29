@@ -3,6 +3,12 @@ extends Node
 ## Sfx.play("bell" | "click" | "coin" | "kaching" | "good" | "bad" | "page" | "tick" | "pop" |
 ##          "grind" | "lock" | "sparkle" | "levelup" | "hire" | "buy" | "stamp" | "scan")
 
+const Touch = preload("res://ui/touch.gd")
+
+## A phone buzzes with these, in thousandths of a second, when it was the player's own tap that did it.
+const BUZZ := {"scan": 30, "bad": 90, "good": 25, "kaching": 40, "buy": 40, "stamp": 40, "levelup": 60, "tick": 8, "page": 8}
+const TAP_AGO := 1500
+
 const RATE := 22050
 ## Loudest sample of each sound (1.0 is full scale): this is the mix. Things heard often stay quiet.
 const PEAK := {
@@ -15,6 +21,8 @@ const FIRST := ["click", "tick", "pop", "page", "coin"]
 
 var _streams := {}
 var _players: Array = []
+var _touched := -10000
+var _buzzed := -10000
 var _ends: Array = []          # when each player will be free, in ms
 var _grinders: Array = []      # their own players, so grinding never cuts off another sound
 var _next_grinder := 0
@@ -49,7 +57,19 @@ func _process(delta: float) -> void:
 			return
 	set_process(false)
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_touched = Time.get_ticks_msec()
+
+func buzz(ms: int) -> void:
+	var now := Time.get_ticks_msec()
+	if Touch.on() and now - _buzzed >= 60:
+		_buzzed = now
+		Input.vibrate_handheld(ms)
+
 func play(sound: String) -> void:
+	if BUZZ.has(sound) and Time.get_ticks_msec() - _touched < TAP_AGO:
+		buzz(BUZZ[sound])
 	if not Game.sound or not PEAK.has(sound) or _players.is_empty():
 		return
 	var now := Time.get_ticks_msec()

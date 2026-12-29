@@ -15,6 +15,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fdeddd;touch-action:n
 #status h1{margin:0;font-size:40px;color:#ff6f9c;-webkit-text-stroke:2px #3b2346;paint-order:stroke fill}
 #status progress{width:min(320px,70vw);height:18px;accent-color:#1fae9b}
 #status-notice{display:none;max-width:420px;background:#fff6ea;border:3px solid #3b2346;border-radius:16px;padding:14px;white-space:pre-line}
+/* A finger must reach the game and nothing else: no page scroll, zoom, selection or long-press menu. */
+@media (pointer:coarse){html,body,#canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}}
+#full{display:none;position:fixed;z-index:50;box-sizing:border-box;margin:0;padding:0;align-items:center;justify-content:center;gap:6px;background:#fdeed8;color:#3b2346;border:3px solid #3b2346;border-radius:15px;box-shadow:0 4px 0 rgba(59,35,70,.22);font:700 15px/1 "Segoe UI",system-ui,sans-serif;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+#full:active{background:#d8bf9e;transform:scale(.93)}
+#full[aria-pressed="true"]{background:#ffc531}
+#full svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#full span{display:none}
+#full.wide span{display:inline}
+body.gd-full .site-topbar{display:none}
+#safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 </style>
 <link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -41,6 +51,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fdeddd;touch-action:n
 </nav>
 <script src="/site-nav.js"></script>
 <canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+<button id="full" type="button" aria-pressed="false" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="full-icon"/></svg><span></span></button>
+<div id="safe"></div>
 <noscript>Gem Dandy needs JavaScript.</noscript>
 <div id="status">
   <h1>Gem Dandy</h1>
@@ -50,24 +62,93 @@ html,body{margin:0;height:100%;overflow:hidden;background:#fdeddd;touch-action:n
 </div>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3025252,"index.wasm":37700666},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3032624,"index.wasm":37700666},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const canvas = document.getElementById('canvas');
 const bar = document.querySelector('.site-topbar');
 // The canvas fills the window under the top bar, at the screen's own pixel density (up to 2x, to spare phones).
+const safe = document.getElementById('safe');
+// In full screen the site's bar is away; the game stays clear of a notch and the home bar.
 function fit() {
-  const top = bar.getBoundingClientRect().height || 52;
-  const w = window.innerWidth, h = Math.max(1, window.innerHeight - top);
+  const inset = getComputedStyle(safe);
+  const full = document.body.classList.contains('gd-full');
+  const left = parseFloat(inset.paddingLeft) || 0, right = parseFloat(inset.paddingRight) || 0, below = parseFloat(inset.paddingBottom) || 0;
+  const top = full ? parseFloat(inset.paddingTop) || 0 : bar.getBoundingClientRect().height || 52;
+  const w = Math.max(1, window.innerWidth - left - right), h = Math.max(1, window.innerHeight - top - below);
   const d = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.left = left + 'px';
   canvas.style.top = top + 'px';
   canvas.style.width = w + 'px';
   canvas.style.height = h + 'px';
   const W = Math.round(w * d), H = Math.round(h * d);
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  if (window.__gdFull) window.__gdFull.put();    // the canvas may have moved under the button
 }
 fit();
 addEventListener('resize', fit);
 addEventListener('orientationchange', () => setTimeout(fit, 200));
 new ResizeObserver(fit).observe(bar);
+if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+
+// ---- Full screen. The game says where the button goes (ui/touch_feel.gd); the tap is handled here, because a
+// browser only allows full screen from inside a real one. Where it has no full screen (iPhone), the button
+// hides the site's bar instead, so the game fills everything the browser shows.
+const fullButton = document.getElementById('full');
+const page = document.documentElement;
+const request = page.requestFullscreen || page.webkitRequestFullscreen;
+const real = !!request && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const inFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+let big = false;    // the stand-in: bar hidden, no browser full screen
+function shown() {
+  const on = inFull() || big;
+  document.body.classList.toggle('gd-full', on);
+  fullButton.setAttribute('aria-pressed', String(on));
+  fullButton.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+  fullButton.querySelector('span').textContent = on ? 'Exit full screen' : 'Full screen';
+  // Corners pointing out to go in, pointing in to come out.
+  document.getElementById('full-icon').setAttribute('d', on ? 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6' : 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6');
+  fit();
+  for (const later of [120, 500]) setTimeout(fit, later);
+}
+function standIn() { big = true; shown(); }
+fullButton.addEventListener('click', () => {
+  if (navigator.vibrate) navigator.vibrate(10);
+  if (inFull()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else if (big) {
+    big = false;
+    shown();
+  } else if (real) {
+    try {
+      const asked = request.call(page, { navigationUI: 'hide' });
+      if (asked && asked.catch) asked.catch(standIn);
+    } catch (e) { standIn(); }
+  } else {
+    standIn();
+  }
+  canvas.focus();
+});
+// The back gesture and the system's own way out come through here too.
+for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, shown);
+shown();
+window.__gdFull = {
+  at: null,
+  // x, y, w, h in the canvas's own pixels.
+  place(x, y, w, h) { this.at = [x, y, w, h]; this.put(); },
+  put() {
+    if (!this.at) return;
+    const [x, y, w, h] = this.at;
+    const box = canvas.getBoundingClientRect();
+    const sx = box.width / (canvas.width || 1), sy = box.height / (canvas.height || 1);
+    Object.assign(fullButton.style, { display: 'flex', left: box.left + x * sx + 'px', top: box.top + y * sy + 'px',
+      width: w * sx + 'px', height: h * sy + 'px' });
+    fullButton.classList.toggle('wide', w * sx >= 100);
+  },
+  hide() { this.at = null; fullButton.style.display = 'none'; },
+};
+if (matchMedia('(pointer: coarse)').matches) {
+  for (const name of ['contextmenu', 'gesturestart', 'dblclick']) canvas.addEventListener(name, (e) => e.preventDefault());
+  document.addEventListener('touchmove', (e) => { if (e.cancelable && !bar.contains(e.target)) e.preventDefault(); }, { passive: false });
+}
 
 const engine = new Engine(GODOT_CONFIG);
 const overlay = document.getElementById('status');

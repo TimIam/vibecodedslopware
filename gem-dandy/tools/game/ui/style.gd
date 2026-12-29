@@ -2,6 +2,8 @@ extends RefCounted
 ## The shared cartoon look of every panel and button. Use these, so the screens match.
 ##   const Style = preload("res://ui/style.gd")
 
+const Touch = preload("res://ui/touch.gd")
+
 const INK := Color("#3b2346")       # outlines and text
 const CREAM := Color("#fff6ea")     # panels
 const PAPER := Color("#fdeed8")     # inner cards
@@ -52,9 +54,11 @@ static func button(text: String, fill := GOLD, size := 19, text_color := INK) ->
 		b.add_theme_color_override(name, text_color)
 	b.add_theme_color_override("font_disabled_color", Color(text_color, 0.45))
 	b.add_theme_stylebox_override("normal", box(fill, 16, 3, INK, 10))
-	b.add_theme_stylebox_override("hover", box(fill.lightened(0.18), 16, 3, INK, 10))
-	b.add_theme_stylebox_override("pressed", box(fill.darkened(0.14), 16, 3, INK, 10))
-	b.add_theme_stylebox_override("hover_pressed", box(fill.darkened(0.14), 16, 3, INK, 10))
+	# A finger leaves the pointer where it lifted, so a hover look would stick; the press has to show round it.
+	var down := 0.26 if Touch.on() else 0.14
+	b.add_theme_stylebox_override("hover", box(fill if Touch.on() else fill.lightened(0.18), 16, 3, INK, 10))
+	b.add_theme_stylebox_override("pressed", box(fill.darkened(down), 16, 3, INK, 10))
+	b.add_theme_stylebox_override("hover_pressed", box(fill.darkened(down), 16, 3, INK, 10))
 	b.add_theme_stylebox_override("disabled", box(fill.lerp(CREAM, 0.6), 16, 3, Color(INK, 0.4), 10))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	return b

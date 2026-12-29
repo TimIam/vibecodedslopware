@@ -9,6 +9,8 @@ const Handbook = preload("res://inspect/handbook.gd")
 const Cutting = preload("res://cut/cutting.gd")
 const Office = preload("res://manage/office.gd")
 const Checkout = preload("res://checkout/checkout.gd")
+const Touch = preload("res://ui/touch.gd")
+const TouchFeel = preload("res://ui/touch_feel.gd")
 
 var shop: Node3D
 var checkout: Node3D   # the scanner and jewelry boxes at the till (a child of the shop)
@@ -24,6 +26,8 @@ var top: Control     # title, day summary, hints, toasts (whole screen)
 var _js_callback: JavaScriptObject
 
 func _ready() -> void:
+	if Touch.on():
+		add_child(TouchFeel.new(self))    # first, so it hears of every button
 	shop = Shop.new()
 	shop.name = "Shop"
 	add_child(shop)

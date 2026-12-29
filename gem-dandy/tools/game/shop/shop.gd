@@ -15,6 +15,7 @@ signal stone_clicked
 signal desk_clicked            # the cutting desk
 signal staff_clicked(role: String)
 
+const Touch = preload("res://ui/touch.gd")
 const Assets = preload("res://shop/assets.gd")
 const Pose = preload("res://shop/pose.gd")
 const Person = preload("res://shop/person.gd")
@@ -749,8 +750,9 @@ func click_targets() -> Array:
 func pick(point: Vector2) -> Dictionary:
 	var best := {}
 	var best_score := 1.0
+	var thumb := 1.4 if Touch.on() else 1.0    # a finger lands less exactly than a mouse
 	for target in click_targets():
-		var score: float = point.distance_to(target.at) / target.radius
+		var score: float = point.distance_to(target.at) / (target.radius * thumb)
 		if score < best_score:
 			best_score = score
 			best = target
@@ -781,7 +783,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_press_at = event.position
-		elif _press_at.distance_to(event.position) < 24.0:
+		elif _press_at.distance_to(event.position) < (34.0 if Touch.on() else 24.0):
 			_press_at = Vector2(-1000, -1000)
 			_click(event.position)
 	elif event is InputEventMouseMotion and not DisplayServer.is_touchscreen_available():

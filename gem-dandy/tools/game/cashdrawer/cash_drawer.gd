@@ -12,6 +12,7 @@ extends Control
 ## It reads mouse events only (a finger arrives as those too), and nothing here is ever freed or rebuilt
 ## while it is being pressed.
 
+const Touch = preload("res://ui/touch.gd")
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 const Money = preload("res://cashdrawer/money.gd")
@@ -64,6 +65,7 @@ var bubble: Control
 var roomy_top := false          # leave a band for the tutorial's words
 var total := 0
 var paid := 0
+var _raise := 0.0             # under a thumb a held bill rides above it, to be seen
 
 var _pieces: Array = []         # bills out of their compartments, bottom of the pile first
 var _held: Dictionary = {}
@@ -417,6 +419,11 @@ func _drawn_at(piece: Dictionary) -> Vector2:
 
 # ---------------------------------------------------------------- the finger
 
+const FINGER_LIFT := 46.0
+
+func _tap_pixels() -> float:
+	return 24.0 if Touch.on() else TAP_PIXELS
+
 func _on_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -443,7 +450,7 @@ func _piece_at(at: Vector2) -> int:
 		var piece: Dictionary = _pieces[i]
 		if piece.state != "rest" and piece.state != "fly":
 			continue
-		if Money.covers(at - _drawn_at(piece), piece.rot, 8.0):
+		if Money.covers(at - _drawn_at(piece), piece.rot, 20.0 if Touch.on() else 8.0):
 			return i
 	return -1
 
@@ -479,6 +486,7 @@ func press(at: Vector2) -> void:
 	_held.vel = Vector2.ZERO
 	_held.floor = 0.0
 	_grab_off = ((_held.pos as Vector2) - at).limit_length(30.0)
+	_raise = 0.0
 	_press_at = at
 	_pointer = at
 	_travel = 0.0
@@ -501,7 +509,7 @@ func release(at: Vector2) -> void:
 	_from_counter = false
 	if piece.state != "held":
 		return      # the till has already sent it back
-	if _travel < TAP_PIXELS:
+	if _travel < _tap_pixels():
 		# A tap: across to the other side.
 		if was_on_counter:
 			_send_back(piece)
@@ -512,14 +520,14 @@ func release(at: Vector2) -> void:
 			_fly(piece, _spot_for(v, n), _tilt(v, n), "fly", FLY_TIME)
 			put.emit(v)
 		return
-	if at.y >= _drawer_top():
+	if at.y - _raise >= _drawer_top():
 		_send_back(piece)
 		if was_on_counter:
 			took.emit(v)
 		return
 	# On the counter. It lands where it was let go, slides a little, and joins its own pile if it is close.
 	var n := _pieces.filter(func(p): return p.value == v and (p.state == "rest" or p.state == "fly")).size()
-	var target: Vector2 = _on_mat_point(_pointer + _grab_off)
+	var target: Vector2 = _on_mat_point(_pointer - Vector2(0, _raise) + _grab_off)
 	var slide: Vector2 = ((target - (piece.pos as Vector2)) * 7.0).limit_length(MAX_SLIDE)
 	for other in _pieces:
 		if not is_same(other, piece) and other.value == v and other.state == "rest" \
@@ -591,7 +599,10 @@ func step(delta: float) -> void:
 						gone.append(p)
 						_rustle()
 			"held":
-				var to := _pointer + _grab_off
+				if Touch.on() and _travel >= _tap_pixels():
+					_raise = move_toward(_raise, FINGER_LIFT / maxf(0.5, _rig.scale.x), delta * 420.0)
+					_grab_off = _grab_off.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
+				var to := _pointer - Vector2(0, _raise) + _grab_off
 				var before: Vector2 = p.pos
 				p.pos = before.lerp(to, minf(1.0, delta * FOLLOW))
 				p.lift = lerpf(p.lift, HELD_LIFT, minf(1.0, delta * 18.0))

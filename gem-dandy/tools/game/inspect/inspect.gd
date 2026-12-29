@@ -8,6 +8,7 @@ signal tool_used(tool: String)
 signal turned
 signal seen(feature: String)
 
+const Touch = preload("res://ui/touch.gd")
 const Gems = preload("res://data/gems.gd")
 const Style = preload("res://ui/style.gd")
 const Stage = preload("res://inspect/gem_stage.gd")
@@ -325,6 +326,10 @@ func _tap(at: Vector2) -> void:
 		Sfx.play("pop")
 		seen.emit(hit.feature)
 
+## How far a press may wander and still be a tap on the stone.
+func _slop() -> float:
+	return 20.0 if Touch.on() else 10.0
+
 func _on_view_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -357,7 +362,7 @@ func _on_view_input(event: InputEvent) -> void:
 				_moved = 0.0
 				_pinched = _touches.size() > 1
 			else:
-				if _dragging and _moved < 10.0 and not _pinched:
+				if _dragging and _moved < _slop() and not _pinched:
 					_tap(event.position)
 				_dragging = false
 				# Each new drag counts as turning again.
@@ -367,7 +372,7 @@ func _on_view_input(event: InputEvent) -> void:
 			_dragging = false
 			return
 		_moved += event.relative.length()
-		if _moved >= 10.0:
+		if _moved >= _slop():
 			_turn(event.relative)
 			if not _turn_told:
 				_turn_told = true

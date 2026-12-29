@@ -9,6 +9,7 @@ extends Node3D
 signal scanned(index: int)    # the box of items[index] went across the scanner
 
 const Look = preload("res://checkout/look.gd")
+const Touch = preload("res://ui/touch.gd")
 
 # ---- where things are on the counter (x along it, z toward the cashier) ----
 const TOP := 0.48                        # the counter top
@@ -41,10 +42,19 @@ const TAP_PIXELS := 14.0       # moving less than this is a tap, not a drag
 const TAP_TIME := 0.4
 const HOME_SLACK := 0.03       # an unscanned box left further than this from its place hops back to it
 const COVER := 0.3             # let go over this share of the plate's width is as good as across
+const FINGER_LIFT := 52.0      # under a thumb a held box rides this many pixels above it, to be seen
 
 const OFF := Vector2(-10000, -10000)
 
 var _items: Array = []
+# What a mouse gets; a finger gets more room (see _ready).
+var _pick := PICK_PIXELS
+var _tap := TAP_PIXELS
+var _tap_time := TAP_TIME
+var _too_fast := TOO_FAST
+var _follow := FOLLOW
+var _slack := SCAN_SLACK
+var _raise := 0.0            # how far above the finger the held box is now
 var _done: Array = []
 var _boxes: Array = []       # one dictionary per item, see _new_box
 var _leaving: Array = []     # boxes of a finished sale still flying into the bag
@@ -69,6 +79,13 @@ var _flash := 0.0
 var _t := 0.0
 
 func _ready() -> void:
+	if Touch.on():
+		_pick = 58.0
+		_tap = 24.0
+		_tap_time = 0.5
+		_too_fast = MAX_SPEED    # any flick counts
+		_follow = 48.0
+		_slack = 0.04
 	_build()
 
 func _build() -> void:
@@ -229,7 +246,7 @@ func box_at(screen: Vector2) -> int:
 			continue    # a queued box is not visible either
 		# The box and its standing lid, taken as one blob.
 		var middle := Vector3(box.pos.x, TOP + 0.06 + box.lift, box.pos.y - 0.012)
-		var reach := maxf(PICK_PIXELS, camera.pixels(middle, 0.09))
+		var reach := maxf(_pick, camera.pixels(middle, 0.09))
 		var score: float = screen.distance_to(camera.project(middle)) / reach
 		if score < best_score:
 			best_score = score
@@ -256,6 +273,7 @@ func press(screen: Vector2) -> bool:
 	_press_at = screen
 	_travel = 0.0
 	_held_time = 0.0
+	_raise = 0.0
 	_play("click")
 	return true
 
@@ -272,7 +290,7 @@ func release() -> void:
 	var i := _grab
 	_grab = -1
 	var box: Dictionary = _boxes[i]
-	if _travel < TAP_PIXELS and _held_time < TAP_TIME:
+	if _travel < _tap and _held_time < _tap_time:
 		_send(i)
 		return
 	box.state = "wait"
@@ -282,7 +300,7 @@ func release() -> void:
 	box.vel = (box.vel + behind * 9.0).limit_length(MAX_SPEED)
 
 func _target() -> Vector2:
-	var at := counter_point(_pointer) + _grab_off
+	var at := counter_point(_pointer - Vector2(0, _raise)) + _grab_off
 	return at.clamp(AREA.position, AREA.end)
 
 ## Off it goes by itself: up to the scanner and through.
@@ -325,6 +343,9 @@ func _process(delta: float) -> void:
 
 ## Moves everything on by delta seconds (tests call this directly).
 func step(delta: float) -> void:
+	if _grab >= 0 and Touch.on() and _travel >= _tap:
+		_raise = move_toward(_raise, FINGER_LIFT, delta * 420.0)
+		_grab_off = _grab_off.lerp(Vector2.ZERO, minf(1.0, delta * 8.0))
 	var left := delta
 	while left > 0.0001:
 		var dt := minf(left, 1.0 / 120.0)
@@ -396,7 +417,7 @@ func _move(i: int, box: Dictionary, dt: float) -> void:
 					box.state = "wait"
 		"held":
 			var target := _target()
-			box.pos = (box.pos as Vector2).lerp(target, 1.0 - exp(-FOLLOW * dt))
+			box.pos = (box.pos as Vector2).lerp(target, 1.0 - exp(-_follow * dt))
 			box.vel = ((box.pos as Vector2) - (box.was as Vector2)) / dt
 			box.lift = lerpf(box.lift, 0.022, 1.0 - exp(-18.0 * dt))
 			box.spin += (box.rest * 0.0 - box.yaw) * 14.0 * dt - box.spin * 6.0 * dt
@@ -460,7 +481,7 @@ func _move(i: int, box: Dictionary, dt: float) -> void:
 ## Is enough of a box at this place over the plate?
 func _covers(at: Vector2) -> bool:
 	var over := minf(at.x + Look.WIDE * 0.5, SCANNER_AT.x + PLATE.x * 0.5) - maxf(at.x - Look.WIDE * 0.5, SCANNER_AT.x - PLATE.x * 0.5)
-	return over >= PLATE.x * COVER and absf(at.y - SCANNER_AT.y) <= PLATE.y * 0.5 + SCAN_SLACK
+	return over >= PLATE.x * COVER and absf(at.y - SCANNER_AT.y) <= PLATE.y * 0.5 + _slack
 
 ## After the beep: a short slide while the lid snaps shut, then into the bag.
 func _fly(box: Dictionary, dt: float) -> void:
@@ -593,12 +614,12 @@ func _check_line(i: int, box: Dictionary) -> void:
 	if (was.x < SCANNER_AT.x) == (now.x < SCANNER_AT.x):
 		return
 	var at_z := lerpf(was.y, now.y, (SCANNER_AT.x - was.x) / (now.x - was.x))
-	if absf(at_z - SCANNER_AT.y) > PLATE.y * 0.5 + SCAN_SLACK:
+	if absf(at_z - SCANNER_AT.y) > PLATE.y * 0.5 + _slack:
 		# Round the back of it: a shake of the head.
 		box.spin += 3.5
 		_say(box, "Missed!")
 		return
-	if box.state != "auto" and box.vel.length() > TOO_FAST:
+	if box.state != "auto" and box.vel.length() > _too_fast:
 		_bounce_back(i, box, signf(was.x - now.x))
 		return
 	_scan(i, box)
