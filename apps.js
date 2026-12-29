@@ -689,7 +689,7 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 780,
+     "n": 781,
      "date": "2026-12-29T15:03:09-07:00",
      "note": "a damage and healing per second meter beside the chat"
     }
