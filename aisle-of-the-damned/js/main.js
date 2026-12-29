@@ -80,6 +80,7 @@ import { createFishingView } from './fishing-view.js';   // the rod, the bobber,
 import * as UIFarm from './ui-farm.js';       // the card at a bed, the seed picker, the Farming page (js/ui-farm.js)
 import { createFarmView } from './farm-view.js';   // what grows in the yard (js/farm-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
+import { createZoneCover } from './zone-cover.js';
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
 import * as Simple from './simple.js';                    // a crowd's simpler figures
 import * as Lod from './lod.js';                          // scenery's
@@ -336,7 +337,7 @@ function ensureZone(entering = false) {
     if (G.mode === 'town') syncHouses();
     // Online, G.start awaits a save after entering the world, so the frame loop can build the zone before join()
     // gets here. The zone is already up; still swap "Finding a server" for the zone title and fade it out.
-    if (entering) { UI.Loading.last = null; UI.Loading.zone(zoneTitle()); if (!UI.Prefs.get('fade')) UI.Loading.done(0); }
+    if (entering && !COVER.on) { UI.Loading.last = null; UI.Loading.zone(zoneTitle()); if (!UI.Prefs.get('fade')) UI.Loading.done(0); }
     return;
   }
   ensureZone.world = G.world;
@@ -363,12 +364,15 @@ function ensureZone(entering = false) {
   renderHud(true);
   // Joining has a real loading screen, including a saved game in town. Once in
   // the world, the zone heading updates without another full-screen pause.
-  if (entering || UI.Loading.force) {
+  if ((entering && !COVER.on) || UI.Loading.force) {
     if (entering) UI.Loading.last = null;
     UI.Loading.zone(zoneTitle());
     if (entering && !UI.Prefs.get('fade')) UI.Loading.done(0);
   }
+  COVER.built(entering);
 }
+
+const COVER = createZoneCover({ G, env, CROSSV, Loading: UI.Loading, title: () => zoneTitle(), spawn, release, renderer, scene, camera, wild: () => WILDV.samples() });      // the loading screen between places (js/zone-cover.js)
 
 // ---------------------------------------------------------------- per-frame view sync
 const tmp = new THREE.Vector3();
@@ -2185,7 +2189,8 @@ const covered = () => UI.Menu.sysOpen() || UI.Intro.active() || UI.Loading.visib
 /** What an order from this point is about: the enemy and the friend under it, and the ground. */
 function orderAt(cx, cy) {
   const p = groundAt(cx, cy) || (inPlace() ? { x: G.hero.x + RIG.heading[0] * 10, z: G.hero.z + RIG.heading[1] * 10 } : null), a = pickEntity(cx, cy, true), mates = G.others.filter(o => visiblePeer(o) && SOC.inGroup(o.id)), o = a?.kind === 'ally' ? null : inPlace() ? pickPeer(mates, cx, cy) : pickNear(mates, cx, cy, 24, [0.3, 0.9, 1.5]);
-  return { foe: pickEntity(cx, cy), friend: a?.kind === 'ally' && a.partyId != null ? { id: a.partyId, name: a.name } : o ? { id: o.id, name: o.name } : null, x: p?.x, z: p?.z };
+  const plate = plateAt(cx, cy);
+  return { foe: plate && plate.team !== G.hero.team ? plate : pickEntity(cx, cy), friend: a?.kind === 'ally' && a.partyId != null ? { id: a.partyId, name: a.name } : o ? { id: o.id, name: o.name } : null, x: p?.x, z: p?.z };
 }
 const WHEEL = UIOrders.init({ G, canvas, look: orderAt, scale: () => UI.Prefs.ui.scale || 1, sound: (id, o) => AUD.play(id, o), can: () => !!G.hero?.alive && G.mode !== 'title' && !G.char?.ghost && !G.pvp?.active && !G.rideState?.() && !covered() });
 const ORDERSV = createOrdersView({ G, root: () => zone });
@@ -2409,13 +2414,15 @@ const DT = 1 / 60;
 function frame(now) {
   if (!UI.Gfx.tick(now, G.mode !== 'title' && !UI.Loading.visible())) { requestAnimationFrame(frame); return; }   // the frame rate limit, the FPS counter, automatic graphics (js/ui-gfx.js)
   const real = Math.min(0.1, (now - last) / 1000); last = now;
+  if (COVER.frame(now)) { requestAnimationFrame(frame); return; }      // the loading screen is just coming up over a new place
   AUD.frame(real);                              // music, ambience and effects follow the game (the title screen has a theme too)
   if (G.mode !== 'title') {
     fieldSession?.tick();
     LOOK.tick(real); readKeys();
-    if (!frozen && !Warm.holding() && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
+    if (!frozen && !COVER.on && !Warm.holding() && !UI.Intro.active() && !FX.hitstop(real)) { acc += real; while (acc >= DT) { G.step(DT); acc -= DT; } }   // hitstop: the fight holds a few frames on a big hit
+    if (COVER.moved(now)) { requestAnimationFrame(frame); return; }      // that step went over a border: cover first, build next
     render(real, true);
-    if (Warm.holding() && UI.Loading.visible()) UI.Loading.done(UI.Prefs.get('fade') ? 420 : 0);      // the cover lifts once there is a picture under it
+    if (!COVER.on && Warm.holding() && UI.Loading.visible()) UI.Loading.done(UI.Prefs.get('fade') ? 420 : 0);      // the cover lifts once there is a picture under it
   }
   requestAnimationFrame(frame);
 }
@@ -2543,7 +2550,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   frame(dt) { acc += dt; while (acc >= DT) { G.step(DT); acc -= DT; } render(dt, true); },      // one frame as the loop makes it, of any length: nothing snaps (tools/leap-shots.mjs)
   render() { render(1 / 60); camFollow(0, true); render(0); renderHud(); },
   overview(x, z, span) { camOverride = span ? { x, z, span } : null; if (!span) { camera.far = 400; RIG.project(); } },
-  auto: AUTO, follow: FOLLOW, crossing: CROSSV, forward: FORWARD, arrow: () => QA.target,
+  auto: AUTO, follow: FOLLOW, crossing: CROSSV, cover: COVER, forward: FORWARD, arrow: () => QA.target,
   jobs: () => JOBSV.info(),      // the dungeon jobs' view (tools/dungeon-quests-check.mjs)
   closeModals() { for (const id of ['popup', 'death', 'confirm']) $('#' + id).classList.add('hidden'); G.popup = null; G.deathReport = null; },
   teleport(where, opts = {}) {

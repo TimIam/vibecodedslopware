@@ -29,15 +29,19 @@ function fell(G, { level = 1, by = G.hero, rank = 'normal', helped = [], ...more
 }
 const earned = (G, id) => G.char.grown?.[id] || 0;
 
-test('in your group they get your kills by your rules, at their own level, and your own XP is as it was', async () => {
+test('in your group they get exactly the XP you get from a kill, whatever their level', async () => {
   const G = await game({ level: 3 }), q = cast(G, a => a.level === 1), r = cast(G, a => a.level === 5), id = q.a.id; hire(G, q); hire(G, r); G.run(0.2, () => clear(G)); clear(G);
   for (const o of [{ level: 3 }, { level: 1 }, { level: 7 }, { level: 3, rank: 'champion' }, { level: 3, rare: 'x' }, { level: 3, dungeon: true }]) {
     const xp = W.totalXpTo(G.char.level) + G.char.xp, was = Math.max(earned(G, id), W.totalXpTo(q.a.base)), was2 = Math.max(earned(G, r.a.id), W.totalXpTo(5)), k = o.rare ? 2 : 1;
-    const pay = L => Math.round(W.xpForKill(o.level, L, { rank: o.rank || 'normal', groupSize: 3, dungeon: !!o.dungeon }) * k), mine = pay(G.char.level), theirs = pay(mate(G, id).level), others = pay(mate(G, r.a.id).level);
-    fell(G, o); assert.equal(W.totalXpTo(G.char.level) + G.char.xp - xp, mine, 'yours'); assert.equal(earned(G, id) - was, theirs); assert.equal(earned(G, r.a.id) - was2, others);
+    const pay = L => Math.round(W.xpForKill(o.level, L, { rank: o.rank || 'normal', groupSize: 3, dungeon: !!o.dungeon }) * k), mine = pay(G.char.level);
+    fell(G, o); assert.equal(W.totalXpTo(G.char.level) + G.char.xp - xp, mine, 'yours'); assert.equal(earned(G, id) - was, mine, 'the same below you'); assert.equal(earned(G, r.a.id) - was2, mine, 'and above you');
   }
-  const e = ally(G, id), had = earned(G, id); e.x = e.y = 5000; const far = e.x; fell(G); assert.ok(far === 5000); assert.ok(earned(G, id) - had <= W.xpForKill(1, 1), 'at most after it was fetched back');
-  e.alive = false; e.hp = 0; const dead = earned(G, id); fell(G); assert.equal(earned(G, id), dead, 'the dead earn nothing from a kill'); fell(G, { level: 3, noLoot: true });
+  const total = () => W.totalXpTo(G.char.level) + G.char.xp, same = (what, act) => { const a = total(), b = earned(G, id), c = earned(G, r.a.id); act(); assert.ok(total() > a, what); assert.equal(earned(G, id) - b, total() - a, what); assert.equal(earned(G, r.a.id) - c, total() - a, what); };
+  const e = ally(G, id); same('it struck too', () => fell(G, { level: 3, helped: [e] })); same('it struck the last blow', () => fell(G, { level: 3, by: e }));
+  same('far off', () => { e.x = e.z = 5000; fell(G, { level: 3 }); }); same('down', () => { e.alive = false; e.hp = 0; fell(G, { level: 4 }); }); same('PvP', () => G.pvpXp('v1', 4));
+  const n = earned(G, id), t = total(); fell(G, { level: 3, noLoot: true }); assert.equal(earned(G, id), n); assert.equal(total(), t, 'nothing for you, nothing for them');
+  // at the cap you earn nothing: they still do, at their own level
+  G.char.level = 25; G.char.xp = 0; const lv = mate(G, id).level, had = earned(G, id); G.growth.share(L => W.xpForKill(5, L)); assert.equal(earned(G, id) - had, W.xpForKill(5, lv)); assert.ok(earned(G, id) > had);
 });
 
 test('a level: at your thresholds, real on the fighter, with a word and an effect', async () => {
@@ -49,7 +53,7 @@ test('a level: at your thresholds, real on the fighter, with a word and an effec
   assert.equal(Net.players().find(p => p.id === id).level, 2, 'the player lists say so');
   G.growth.share(() => W.totalXpTo(10)); assert.ok(e.abilities.length > was.skills, 'new skills'); assert.ok(G.classes[q.a.cls].abilities.filter(a => a.unlock > 2 && a.unlock <= e.level).every(a => G.log.at(-1).msg.includes(a.name)), G.log.at(-1).msg); assert.equal(e.level, mate(G, id).level);
   const same = Object.keys(e.gear).filter(s => e.gear[s].level > e.level || e.gear[s].level < e.level - 2); assert.deepEqual(same, [], 'gear of about their level');
-  const before = e.gear, slots = Object.keys(before); G.growth.share(L => W.xpToLevel(L)); const kept = slots.filter(s => JSON.stringify(before[s]) === JSON.stringify(e.gear[s])).length; assert.ok(kept >= slots.length / 2 && kept < slots.length, `${kept} of ${slots.length} pieces stay`);
+  const before = e.gear, slots = Object.keys(before); G.growth.share(() => W.xpToLevel(e.level)); const kept = slots.filter(s => JSON.stringify(before[s]) === JSON.stringify(e.gear[s])).length; assert.ok(kept >= slots.length / 2 && kept < slots.length, `${kept} of ${slots.length} pieces stay`);
   G.growth.share(() => 1e9); assert.equal(e.level, 25); assert.equal(earned(G, id), W.totalXpTo(25)); G.growth.share(() => 1e9); assert.equal(earned(G, id), W.totalXpTo(25), 'and no further');
   e.alive = false; e.hp = 0; assert.ok(!e.alive);
 });
@@ -58,7 +62,7 @@ test('no level makes anybody weaker, whatever they wear', async () => {
   const G = await game({ level: 1 });
   for (const cls of Object.keys(G.classes)) for (const id of ['x' + cls, 'y' + cls]) {
     G.invite({ id, name: id, cls, level: 1 }); let was = [0, 0];
-    for (let l = 1; l < 25; l++) { G.growth.share(L => W.xpToLevel(L)); const e = ally(G, id); assert.equal(e.level, l + 1); assert.ok(e.maxHp >= was[0] && e.power >= was[1], `${cls} at ${e.level}: ${was} -> ${e.maxHp}, ${e.power}`); was = [e.maxHp, e.power]; }
+    for (let l = 1; l < 25; l++) { G.growth.share(() => W.xpToLevel(l)); const e = ally(G, id); assert.equal(e.level, l + 1); assert.ok(e.maxHp >= was[0] && e.power >= was[1], `${cls} at ${e.level}: ${was} -> ${e.maxHp}, ${e.power}`); was = [e.maxHp, e.power]; }
     G.leaveParty(id);
   }
 });
@@ -67,17 +71,17 @@ test('whoever plays with you stays about your level, quests and all; hired compa
   const G = await game({ level: 1 }), q = cast(G, a => a.level === 1); hire(G, q); G.char.xp = 40; G.invite({ id: 'f1', name: 'Pellwyn', cls: 'mender' }); G.run(0.1);
   const quest = W.QUESTS.find(x => x.rewards.xpPct); let worst = 0, n = 0;
   while (G.char.level < 25 && n++ < 6000) {
-    const lv = G.char.level, kill = L => W.xpForKill(lv, L, { groupSize: 3 }); G.growth.share(kill, { beside: true }); G.gainXp(kill(G.char.level));
+    const lv = G.char.level, kill = L => W.xpForKill(lv, L, { groupSize: 3 }); G.growth.share(kill); G.gainXp(kill(G.char.level));
     if (n % 9 === 0) { const at = G.char.level, pay = L => W.questPay(W.worldQuestXp({ ...quest, minLevel: at }, L)); G.growth.share(pay); G.gainXp(pay(at)); }
     for (const p of G.party) worst = Math.max(worst, Math.abs(p.level - G.char.level));
   }
   assert.equal(G.char.level, 25); assert.ok(worst <= 1, `never more than a level apart: ${worst}`);
 });
 
-test('quests reach the whole group, work only those beside you', async () => {
+test('whatever pays you reaches the whole group, here or not', async () => {
   const G = await game({ level: 2 }), q = cast(G, a => a.level === 1), id = q.a.id; hire(G, q); G.run(0.1); clear(G); const e = ally(G, id);
-  G.growth.share(() => 10, { beside: true }); assert.equal(earned(G, id), 10); e.x = G.hero.x + GROW.near + 1; G.growth.share(() => 10, { beside: true }); assert.equal(earned(G, id), 10); G.growth.share(() => 10); assert.equal(earned(G, id), 20);
-  G.enter('town'); assert.ok(!ally(G, id)); G.growth.share(() => 10); assert.equal(earned(G, id), 30);
+  G.growth.share(() => 10); assert.equal(earned(G, id), 10); e.x = G.hero.x + 900; G.growth.share(() => 10); assert.equal(earned(G, id), 20);
+  G.enter('town'); assert.ok(!ally(G, id)); G.growth.share(() => 10); assert.equal(earned(G, id), 30); G.growth.share(L => L * 7); assert.equal(earned(G, id), 44, 'at your level (2), not at its own (1)');
 });
 
 test('outside your group an agent earns from what it kills or helps kill, and only then', async () => {
