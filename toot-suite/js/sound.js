@@ -7,8 +7,9 @@ export async function wake() {
     const c = ctx.createDynamicsCompressor(); master.connect(c).connect(ctx.destination);
     musicGain = ctx.createGain(); musicGain.connect(master); buf = await ctx.decodeAudioData(load.raw.slice(0)); if (want) tune(want);
   }
-  if (ctx.state === "suspended") ctx.resume();
+  if (ctx.state !== "running") ctx.resume(); // iPhones also use "interrupted", after a call or a locked screen
 }
+export const wakeIfOn = () => { if (ctx) wake(); };
 export function mute(on) { if (on !== undefined) { muted = on; localStorage.setItem("toot-mute", on ? "1" : "0"); if (master) master.gain.value = on ? 0 : 0.9; } return muted; }
 export function play(name, { vol = 0.6, rate = 1, pan = 0, max } = {}) {
   const s = map?.[name]; if (!buf || !s) return;

@@ -26,34 +26,46 @@
 <body>
 <nav class="site-topbar" aria-label="Site">
   <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
-  <button class="mute" id="mute" type="button" aria-label="Toggle sound">♪ Sound on</button>
+  <button class="mute" id="mute" type="button" aria-label="Toggle sound">♪ <span class="site-long">Sound </span>on</button>
   <a class="site-coffee" style="margin-left:0" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
 </nav>
 <script src="/site-nav.js"></script>
 <main id="house">
-  <canvas id="stage" aria-label="Paper theatre"></canvas>
-  <div id="film" aria-hidden="true"></div>
-  <div id="hud" hidden><div id="lives"></div><div id="act"></div><div id="tally"></div></div>
-  <div id="say" role="status"></div>
+  <div id="theatre">
+    <canvas id="stage" aria-label="Paper theatre"></canvas>
+    <div id="film" aria-hidden="true"></div>
+    <div id="hud" hidden><div id="lives"></div><div id="act"></div><div id="tally"></div></div>
+    <div id="say" role="status"></div>
+    <div id="strip" aria-label="Controls">
+      <span><kbd data-for="left">←</kbd><kbd data-for="right">→</kbd> run</span>
+      <span><kbd data-for="jump">Space</kbd> jump</span>
+      <span><kbd data-for="toot">X</kbd> toot</span>
+      <span><kbd data-for="down">↓</kbd> lie flat</span>
+      <span><kbd data-for="side">Shift</kbd> turn sideways</span>
+      <span class="deck"><kbd data-for="side">Shift</kbd>+ <kbd data-for="jump">↑</kbd> climb in</span>
+    </div>
+  </div>
   <section id="card">
     <div class="sheet" id="sheet">
-      <p class="over">A paper cartoon in three acts</p>
+      <p class="over">A paper cartoon in four acts</p>
       <h1>Toot Suite</h1>
       <p id="blurb">The steamboat left without its pilot. Run the bank, get below decks, and take the wheel back from the captain.</p>
       <button id="go" type="button">Raise the curtain</button>
       <dl id="keys">
-        <div><dt>← →</dt><dd>run (turning flips you over)</dd></div>
-        <div><dt>Space</dt><dd>jump</dd></div>
-        <div><dt>X</dt><dd>toot: knock cutouts flat</dd></div>
-        <div><dt>↓</dt><dd>hold to turn edge-on: nothing can hit a line</dd></div>
+        <div><dt data-touch="Left / Right">← →</dt><dd>run (turning flips you over)</dd></div>
+        <div><dt data-touch="Jump">Space</dt><dd>jump, hold for higher</dd></div>
+        <div><dt data-touch="Toot">X</dt><dd>knock cutouts flat</dd></div>
+        <div><dt data-touch="Down">↓</dt><dd>lie flat: goats run over you</dd></div>
+        <div><dt data-touch="Side">Shift</dt><dd>turn sideways: things fall past</dd></div>
+        <div><dt data-touch="Side + Jump">Shift ↑</dt><dd>at steps, walk into the background</dd></div>
       </dl>
       <p class="fine">Pictures and sounds cut from the 1928 film <cite>Steamboat Willie</cite>, in the public domain in the United States. Not affiliated with or endorsed by Disney.</p>
     </div>
   </section>
-  <div id="touch" hidden>
-    <button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button>
-    <span></span>
-    <button data-k="edge" aria-label="Edge-on">▏</button><button data-k="toot" aria-label="Toot">Toot</button><button data-k="jump" aria-label="Jump">▲</button>
+  <div id="touch">
+    <button type="button" data-k="left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4v16L5 12z"/></svg><b>Left</b></button><button type="button" data-k="down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15h20v3H2zM12 4v8M8 8.5l4 4 4-4" /></svg><b>Down</b></button><button type="button" data-k="right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16l11-8z"/></svg><b>Right</b></button>
+    <i></i>
+    <button type="button" data-k="side"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 3h2.6v18h-2.6z"/></svg><b>Side</b></button><button type="button" data-k="toot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l7 5V4L7 9zM17 8v8M20.5 5.5v13"/></svg><b>Toot</b></button><button type="button" data-k="jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16h16L12 5z"/></svg><b>Jump</b></button>
   </div>
 </main>
 <script type="module" src="js/game.js"></script>
