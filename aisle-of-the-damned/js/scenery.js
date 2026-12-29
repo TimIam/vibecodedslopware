@@ -534,9 +534,9 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (plazaKind !== 'dirt') add(own(paveDisc(plazaKind, 0, 0, PLAZA_R - 0.3, { seed, feather: 0.6, tint: T.paveTint || [1, 1, 1] })));
     const city = Zn.cityLayout || null;
     if (city) for (const m of citySquares(city, T)) add(own(m));
-    // landmarks (single models) and the exits
+    // landmarks (single models) and the exits. A house is built at the height of its hill, so js/land-view.js must not lift it by it again (it hung in the sky)
     const pools = [];
-    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, Zn.land?.at(l.x, l.z) || 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
+    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; const up = Zn.land?.at(l.x, l.z) || 0; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, up).userData.grounded = true; if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, y: up + 0.07, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
     for (const e of Zn.exits) {
       if (e.to !== 'town' && e.kind === 'ferry') { const [ox, oz] = e.out || [0, 1]; put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, Math.atan2(ox, oz), 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); }
     }

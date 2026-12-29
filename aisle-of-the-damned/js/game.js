@@ -22,6 +22,7 @@ import { createStream, streamPoints } from './stream.js';
 import { SLEEP_R } from './scale.js';
 import * as F from './fight.js';
 import { steer } from './steer.js';
+import { dashTo, pullTo, placeBy } from './reach.js';      // where a charge, a pull or a summons puts somebody
 import * as D from './data.js';
 import * as Net from './online.js';
 import { attachOrders } from './orders.js';      // marks and orders to the group
@@ -422,7 +423,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const pack = G.hero && G.world ? C.packPet(G.world, G.hero) : null;
     if (prev !== 'duel' || pack) G.petPack = prev === 'title' ? null : pack;
     G.world = F.newWorld(G.seed + Math.floor(G.time * 10));
-    { const w = G.world; w.walkPet = (p, tx, tz, s, range) => steer(w, p, tx, tz, s, move, range); w.besideOwner = o => besideHero(o); }
+    { const w = G.world; w.walkPet = (p, tx, tz, s, range) => steer(w, p, tx, tz, s, move, range); w.besideOwner = o => besideHero(o);
+      w.dashTo = (e, x, z, foe) => e === G.hero ? (w.swim?.detour(e, x, z, foe) ? null : [x, z]) : dashTo(w, e, x, z, foe);      // (the hero's own way is looked at below, where he may be up on a rock)
+      w.pullTo = (e, x, z) => pullTo(w, e, x, z); w.placeBy = (e, by) => placeBy(w, e, by); }
     G.haz?.leave(G.hero); G.haz = null;             // what the ground did to you stays there (js/hazards.js)
     G.floor = null; G.visit = null; G.duel = null; G.enc = null; G.inst = null; G.dungeonCleared = false; G.loft = null; G.yard = null;
     if (mode !== 'field') { G.zone = null; }
@@ -585,7 +588,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     }
     return [h.x, h.z];
   }
-  G.hireParty = () => G.party.filter(p => !p.me && !p.real).forEach((p, i) => makeAlly(p, G.hero.x + 1.2 + i * 0.6, G.hero.z + 1.2));
+  G.hireParty = () => G.party.filter(p => !p.me && !p.real).forEach((p, i) => G.world.placeBy(makeAlly(p, G.hero.x + 1.2 + i * 0.6, G.hero.z + 1.2), G.hero));
   function spawnCampMonster(camp, m) {
     const def = W.creature(m.def);
     const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
@@ -632,7 +635,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function spawnRare(r, spot) {
     const def = W.MONSTER[r.def];
     if (!def) return null;
-    const [x, z] = spot || r.spots[Math.floor(G.r() * r.spots.length)];
+    const at = spot || r.spots[Math.floor(G.r() * r.spots.length)], [x, z] = roomNear(G.world.canStand, ...at);      // the spots were chosen before the trees stood there
     const e = F.makeMonster(G.world, def, { x, z, level: r.level, champion: true });
     e.rare = r.id; e.name = r.name; e.scale *= RARE.scale; e.aggroR += 2;
     e.maxHp = e.hp = Math.round(e.maxHp * RARE.hpMult); e.hit *= RARE.hitMult;
@@ -2661,7 +2664,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   const AI_HOOKS = {
     summon: m => {
       const kin = W.MONSTERS.find(x => (x.zone === m.def.zone || x.id === m.def.id) && x.rank === 'normal' && (x.water === 'fish') === (m.def.water === 'fish')) || m.def;
-      for (let k = 0; k < 2; k++) { const e = F.makeMonster(G.world, kin, { x: m.x + (k ? 1.5 : -1.5), z: m.z + 1, level: Math.max(1, m.level - 2), dungeon: m.dungeon, dmgMult: 0.6, camp: m.camp }); e.autoTarget = m.autoTarget; e.summoned = true; e.noLoot = true; }
+      for (let k = 0; k < 2; k++) { const e = F.makeMonster(G.world, kin, { x: m.x + (k ? 1.5 : -1.5), z: m.z + 1, level: Math.max(1, m.level - 2), dungeon: m.dungeon, dmgMult: 0.6, camp: m.camp }); G.world.placeBy(e, m); e.autoTarget = m.autoTarget; e.summoned = true; e.noLoot = true; }
       G.world.fx.push({ type: 'text', id: m.id, text: 'CALLS FOR HELP', x: m.x, z: m.z });
     },
   };
@@ -3023,7 +3026,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // on-death specials
     if (!e.puppet) for (const s of e.specials || []) {
       if (s.special === 'onDeath' && s.id === 'burst') { for (const o of G.world.ents) if (o.alive && o.team !== e.team && Math.hypot(o.x - e.x, o.z - e.z) < (s.radius || 4)) C.dealDamage(G.world, e, o, e.hit * 1.5, { school: 'physical', direct: false, ability: 'burst' }); G.fx.push({ type: 'text', id: e.id, text: 'EXPIRED! (explodes)', x: e.x, z: e.z, t: G.time }); }
-      if (s.special === 'onDeath' && s.id === 'split' && !e.isSplit) for (let k = 0; k < 2; k++) { const c = F.makeMonster(G.world, e.def, { x: e.x + (k ? 0.8 : -0.8), z: e.z, level: Math.max(1, e.level - 1), hp: Math.round(e.maxHp * 0.3), camp: e.camp }); c.isSplit = true; c.scale *= 0.6; c.noLoot = true; passOn(e, c); }
+      if (s.special === 'onDeath' && s.id === 'split' && !e.isSplit) for (let k = 0; k < 2; k++) { const c = F.makeMonster(G.world, e.def, { x: e.x + (k ? 0.8 : -0.8), z: e.z, level: Math.max(1, e.level - 1), hp: Math.round(e.maxHp * 0.3), camp: e.camp }); G.world.placeBy(c, e); c.isSplit = true; c.scale *= 0.6; c.noLoot = true; passOn(e, c); }
     }
     if (G.mode === 'field' && e.spawn) G.respawns.push({ camp: e.spawn.camp, m: e.spawn.m, at: G.time + (e.champion ? RESPAWN.champion : RESPAWN.normal) });
     if (!nothing) wearGear(ECON.repair.perKill);

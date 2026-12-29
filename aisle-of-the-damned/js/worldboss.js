@@ -109,6 +109,7 @@ function spawnAdds(w, m, mech, hooks, spec = mech) {
     const hp = Math.round(F.MON.hp(m.level) * (spec.hp || 1));
     const e = hooks.spawn ? hooks.spawn(def, m.x + Math.cos(a) * r, m.z + Math.sin(a) * r, { level: m.level, hp, dmgMult: spec.dmg || 1 })
       : F.makeMonster(w, def, { x: m.x + Math.cos(a) * r, z: m.z + Math.sin(a) * r, level: m.level, hp, dmgMult: spec.dmg || 1 });
+    w.placeBy?.(e, m);
     e.autoTarget = m.autoTarget; e.summoned = true; e.noLoot = true; e.wbAdd = m.id;
     if (spec.fuse) { e.fuseAt = w.t + spec.fuse; e.fuse = spec.burst; aura(w, e, e, 'expires_soon', spec.fuse, {}, { name: 'Best Before', text: 'Goes off when the timer runs out.' }); }
     out.push(e);
@@ -297,7 +298,7 @@ function stepCharge(w, m, mech, st, dt, hooks) {
     if (along < -1 || along > c.len || off > mech.width / 2 + 0.5) continue;
     C.dealDamage(w, m, o, m.hit * mech.damage, { school: 'physical', direct: true, ability: mech.id });
   }
-  const step = (c.len - 2) / 12;
-  for (let k = 0; k < 12; k++) { if (hooks.move) hooks.move(m, c.ux * step, c.uz * step); else { m.x += c.ux * step; m.z += c.uz * step; } }
+  const steps = Math.max(12, Math.ceil((c.len - 2) / 0.5)), step = (c.len - 2) / steps;      // short ones, or it steps over a wall
+  for (let k = 0; k < steps; k++) { if (hooks.move) hooks.move(m, c.ux * step, c.uz * step); else { m.x += c.ux * step; m.z += c.uz * step; } }
   w.fx.push({ type: 'use', id: m.id, ability: mech.id, x: m.x, z: m.z });
 }
