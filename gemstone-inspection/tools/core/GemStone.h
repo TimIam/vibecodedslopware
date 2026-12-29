@@ -704,6 +704,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	else if (green) { if (!s.Has(Obs::RiBerylLow)) fact(Obs::RiBeryl); }
 	else if (v.cls == Class::BlueSpinel) fact(Obs::RiSynSpinel);
 	else fact(v.cls == Class::RubyLaser ? Obs::RiPatchy : Obs::RiCorundum);
+	if (s.Has(Obs::RiCorundum)) s.ri = 1.770f;      // what the scale says and the choice promises: 1.762 and 1.770
 	if (green || blue)
 	{
 		drawOr({ Obs::DichroOne, Obs::DichroBlue, Obs::DichroWeak }, green ? Obs::DichroGreen : Obs::DichroBlue); drawOr({ Obs::LineNone, Obs::LineDye, Obs::LineIron, Obs::LineCobalt }, green ? Obs::LineEmerald : Obs::LineNone);
