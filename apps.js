@@ -80,7 +80,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 25363343,
+   "tokens": 28527951,
    "sharedWith": null,
    "versions": [
     {
@@ -186,13 +186,20 @@ window.SLOPWARE = {
      "date": "2026-12-29T10:52:51-07:00",
      "note": "coins in the drawer, and some prices with cents",
      "prompts": 0,
-     "tokens": 180238
+     "tokens": 0
+    },
+    {
+     "n": 16,
+     "date": "2026-12-29T13:28:37-07:00",
+     "note": "staff take two breaks a day",
+     "prompts": 0,
+     "tokens": 3344846
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 12,
-   "tokens": 6400824,
+   "tokens": 6406288,
    "sharedWith": null,
    "versions": [
     {
@@ -228,7 +235,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
      "prompts": 6,
-     "tokens": 2663605
+     "tokens": 2669069
     }
    ]
   },
@@ -668,9 +675,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 758,
-     "date": "2026-12-29T10:34:03-07:00",
-     "note": "a groupmate's pet has a health bar in the group list"
+     "n": 765,
+     "date": "2026-12-29T12:49:56-07:00",
+     "note": "a far-off healer still counts as having a hand in the kill"
     }
    ]
   },

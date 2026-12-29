@@ -34,6 +34,7 @@ const Business = preload("res://data/business.gd")
 const Cents = preload("res://data/cents.gd")
 const Desk = preload("res://flow/desk.gd")
 const Team = preload("res://flow/team.gd")
+const Breaks = preload("res://flow/breaks.gd")
 const News = preload("res://flow/news.gd")
 const Barter = preload("res://barter/rules.gd")
 const BarterCard = preload("res://barter/card.gd")
@@ -66,6 +67,7 @@ var stock: Array:              # the counters: pieces the shop owns (Game.stock)
 		Game.stock = value
 var desk: RefCounted           # the cutting desk's work (desk.gd)
 var team: RefCounted           # hired help (team.gd)
+var breaks: RefCounted         # and their breaks, by the shop's clock (breaks.gd)
 var jobs: Array = []           # today's customers, in the order they walk in
 var job: Dictionary:
 	get:
@@ -140,6 +142,7 @@ func setup(owner_main: Node) -> void:
 	rng.randomize()
 	desk = Desk.new(self)
 	team = Team.new(self)
+	breaks = Breaks.new(self)
 	queue = Queue.new(self)
 	hud = Hud.new()
 	main.under.add_child(hud)
@@ -250,6 +253,7 @@ func _process(delta: float) -> void:
 				open_register()
 	_asides()
 	hud.visible = mode == "job" and not main.inspect.is_open() and stage != "verdict" and stage != "cutting"
+	hud.set_time(breaks.text() if breaks.active() else "")
 	if job.has("stone") and main.handbook.is_open() and Game.handbook_tab == job.stone.species:
 		looked_up = true
 	var hint: Array = Hints.current(self)
@@ -409,6 +413,7 @@ func continue_game() -> void:
 func start_day() -> void:
 	_clear_screens()
 	mode = "intro"
+	breaks.reset()
 	_stock_the_morning()
 	sync_shop()
 	main.shop.set_view(home_view())
@@ -1341,6 +1346,7 @@ func end_day() -> void:
 	if queue.gave_up > 0:
 		day_news.append("%d gave up waiting today. The buttons at the top show who is waiting where." % queue.gave_up)
 	queue.reset()
+	breaks.reset()
 	_stand_at(home())
 	main.shop.set_view(home_view())
 	stage = ""
@@ -1918,6 +1924,9 @@ func dev_command(command: String) -> String:
 				else:
 					member["on"] = true
 				_dev_bought()
+		"break":    # break:<role> makes their break due now
+			if Business.ROLES.has(arg):
+				breaks.force(arg)
 		"part":    # part:<score>[:<facets>] cuts that many (half of them) about this well, and leaves the desk there
 			main.cutting.fill(int(p[2]) if p.size() > 2 else main.cutting.facets / 2, float(arg) / 100.0, 0.08)
 		"piece":   # piece:<species>:<cut>:<score> puts one you cut in the counters

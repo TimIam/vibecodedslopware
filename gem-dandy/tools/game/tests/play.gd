@@ -74,6 +74,7 @@ func _run() -> void:
 	await _cutting_line()
 	await _managers_desk()
 	await _interrupted()
+	await _breaks()
 	await _office_computer()
 	await _patience()
 	await _customers_pay()
@@ -766,6 +767,137 @@ func _staffed_shop() -> void:
 		flow.dev_command("hire:" + role)
 	flow._stand_at("desk", true)
 	flow._present()
+
+## Each of the staff takes a morning and an afternoon break by the shop's clock, never two at once, after
+## the customer they are with; the player can cover, and gets the counter back when they leave.
+func _breaks() -> void:
+	print("the staff's breaks")
+	var b: RefCounted = flow.breaks
+	var ticks := Engine.physics_ticks_per_second
+	Engine.time_scale = 4.0
+	Engine.physics_ticks_per_second = 240
+	Engine.max_physics_steps_per_frame = 32
+
+	# The day's times: one each in the morning and the afternoon, apart from each other, and not the same daily.
+	var days := {}
+	for n in 6:
+		await _staffed_shop()
+		b.reset()
+		b._schedule()
+		var times := []
+		var ok := true
+		for role in Business.ROLE_ORDER:
+			var own: Array = b.plan.get(role, [])
+			ok = ok and own.size() == 2 and own[0] >= b.MORNING and own[0] < 13 * 60 and own[1] >= b.AFTERNOON and own[1] < 16 * 60
+			times.append_array(own)
+		times.sort()
+		for i in range(1, times.size()):
+			ok = ok and times[i] - times[i - 1] >= b.APART - b.WOBBLE
+		_check("day %d: a break each morning and afternoon, apart from one another" % n, ok, str(b.plan))
+		days[str(b.plan)] = true
+	_check("the times differ from day to day", days.size() > 1)
+
+	# Due while at work: the customer is finished first.
+	await _staffed_shop()
+	flow.jobs = [{"type": "buy", "count": 1}, {"type": "buy", "count": 1}]
+	flow.fast = false
+	_join("buy")
+	await _until(func(): return _at("register").get("stage") == "staff")
+	b.force("cashier")
+	await _frames(3)
+	_check("busy with a customer, the cashier finishes first", b.who == "" and _at("register").get("stage") == "staff", str(b.who))
+	await _until(func(): return b.who == "cashier")
+	_check("then goes on break, the customer seen to", b.who == "cashier"
+		and not _at("register").get("stage", "") in ["staff", "staff_done"], str(flow.state()))
+	_check("and says so in a bubble", flow.dialog.bubble.visible and flow.dialog.visible, "")
+
+	# Never two at once.
+	b.force("appraiser")
+	b.force("cutter")
+	await _frames(3)
+	_check("nobody else goes while one is out", b.who == "cashier", b.who)
+
+	# Sitting with a coffee, easy to see, and the counter waits.
+	await _until(func(): return b.phase == "resting")
+	var sitter: Node3D = main.shop._staff.cashier
+	b.left = 300.0    # held in the chair while we look
+	await _until(func(): return sitter._sit > 0.95)
+	_check("they sit down at the table with a coffee", sitter.sitting and sitter._mug != null and sitter._mug.visible
+		and sitter.pos.distance_to(main.shop.SEAT_AT) < 0.2, str(sitter.pos))
+	_check("the clock is shown", flow.hud._clock.visible and flow.hud._clock.text.contains(":"))
+	_join("buy")
+	await _until(func(): return _at("register").get("stage") == "greet")
+	await _frames(20)
+	_check("a buyer waits while they are out, and may be served by you", _at("register").get("stage") == "greet"
+		and flow.waits_for_you(_at("register")))
+	_check("the register's button says who is out and for how long", flow.bar.buttons.register.text.contains("break"),
+		flow.bar.buttons.register.text)
+	var tag: Control = flow.bar.get_node("BreakTag")
+	_check("and a tag over their head", tag.visible)
+	_check("the table is there", main.shop.stations.nook.visible)
+
+	# The player covers: they come back, stand aside, and take over when the player leaves.
+	flow.go("register")
+	await _until(func(): return not flow.travelling)
+	b.left = 0.2
+	await _until(func(): return b.who != "cashier")
+	await _until(func(): return not sitter.seeking)
+	_check("back with the player at the register, they stand aside", not sitter.sitting
+		and sitter.pos.distance_to(main.shop.BREAK_AT.cashier) < 0.3, str(sitter.pos))
+	await _until(func(): return b.who != "")
+	_check("the next one due goes only then", b.who in ["appraiser", "cutter"], b.who)
+	_check("and nobody's second break follows close on their first",
+		b.plan.cashier.is_empty() or b.plan.cashier[0] >= b.minutes + b.GAP - 40, str(b.plan.cashier))
+	var sales: int = game.stats.sales
+	flow.go("desk")
+	await _until(func(): return game.stats.sales > sales)
+	_check("and take over when the player leaves", game.stats.sales == sales + 1, str(flow.state()))
+
+	# Whole days on their own: everybody gets their breaks, one at a time, and nobody walks out.
+	var total := 0
+	var most := 0
+	var lost := 0
+	for n in 3:
+		await _staffed_shop()
+		flow.jobs = []
+		flow.job_index = -1
+		var made: Array = []
+		for i in 9:
+			made.append(flow._spec(PackedStringArray([["join", "buy"], ["join", "appraise", "d_garnet"],
+				["join", "buy"]][i % 3])))
+		flow.jobs = made
+		flow.fast = false
+		flow.queue.next_in = 1.0
+		var together := 0
+		var stop := Time.get_ticks_msec() + 90000
+		var seconds_in := 0.0
+		var went: Array = []    # copied as they go: closing wipes the list
+		while flow.mode == "job" and Time.get_ticks_msec() < stop:
+			await process_frame
+			seconds_in += root.get_process_delta_time()
+			var out := 0
+			for person in main.shop._staff.values():
+				if person.sitting:
+					out += 1
+			together = maxi(together, out)
+			if b.taken.size() > went.size():
+				went = b.taken.duplicate(true)
+		most = maxi(most, together)
+		lost += flow.queue.gave_up
+		var each := {}
+		for took in went:
+			each[took[0]] = each.get(took[0], 0) + 1
+		_check("day %d ends with every customer seen to" % n, flow.mode == "summary", str(flow.state()))
+		total += went.size()
+		print("    day %d: %.0f s, breaks (role, minute of the day) %s" % [n, seconds_in, went])
+	_check("breaks are taken on whole days", total >= 6, str(total))
+	_check("never two at once over three whole days", most <= 1, str(most))
+	_check("and nobody gives up over it", lost == 0, str(lost))
+
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = ticks
+	flow.fast = true
+	game.staff = []
 
 ## With hired help the player's place is the desk. They step up to take over, and go back.
 func _managers_desk() -> void:

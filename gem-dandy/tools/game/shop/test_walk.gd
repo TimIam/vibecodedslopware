@@ -321,6 +321,7 @@ func _run() -> void:
 		await _scene("size %d, bare" % level)
 
 	_every_place(wide, tall)
+	await _breaks(wide, tall)
 	_ok(shop.crowd.forced == 0, "nobody had to be pushed through (%d)" % shop.crowd.forced)
 	print("  longest search %.1f ms" % shop.crowd.slowest)
 	_random_days()
@@ -368,6 +369,33 @@ func _every_place(wide: Vector2, tall: Vector2) -> void:
 					if shop.behind.route.plan(Vector2(a.x, a.z), Vector2(b.x, b.z), 0.0, 0.0, 1.7, others, false, false).is_empty():
 						cut_off.append("%s to %s" % [from, to])
 			_ok(cut_off.is_empty(), "size %d %s: every queue, and every station from behind%s" % [level, "tall" if screen == tall else "wide", "" if cut_off.is_empty() else "  CUT OFF " + str(cut_off)])
+
+## Each of the staff to the chair and back, the shopkeeper at each place in turn.
+func _breaks(wide: Vector2, tall: Vector2) -> void:
+	print("-- to the chair and back")
+	for level in [1, 2, 3]:
+		shop.set_expansion(level)
+		for screen in [wide, tall]:
+			shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
+			_reset_measures()
+			_where = "breaks, size %d" % level
+			var late := []
+			var slowest := 0.0
+			for at in ["desk", "register", "inspect", "cut"]:
+				if shop.station != at:
+					await _run_to(at)
+				for role in shop.POST:
+					shop.staff_break(role, true)
+					var went: float = await _until(func(): return shop.staff_seated(role), 8.0)
+					shop.staff_break(role, false)
+					var back: float = await _until(func(): return shop.staff_settled(role), 8.0)
+					slowest = maxf(slowest, maxf(went, back))
+					if went < 0.0 or back < 0.0:
+						late.append("%s with you at the %s" % [role, at])
+			var shape := "tall" if screen == tall else "wide"
+			_ok(late.is_empty(), "size %d %s: everyone gets to the chair and back (longest %.1f s)%s" % [level, shape, slowest, "" if late.is_empty() else "  STUCK " + str(late)])
+			_ok(_closest_behind >= CLEAR, "size %d %s: not through the furniture on the way (closest %.3f)" % [level, shape, _closest_behind])
+			_ok(_closest >= APART, "size %d %s: nor through anybody (closest %.3f)%s" % [level, shape, _closest, "" if _closest >= APART else "  " + _worst_case])
 
 # ---------------- the long random run ----------------
 

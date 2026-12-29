@@ -180,6 +180,7 @@ func process(delta: float) -> void:
 		# In the lessons only those marked for it walk in on top of each other.
 		if next_in <= 0.0 and (empty() or not flow.tutorial() or _next_spec().get("with", false)):
 			arrive()
+	flow.breaks.process(delta)    # before the next customer is handed to anybody due one
 	hand_over()
 	for t in everyone():
 		if flow.mode != "job" or index_of(t) < 0:
