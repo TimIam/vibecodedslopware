@@ -2465,7 +2465,7 @@ function render(dt, live = false) {
   CROSSV.frame(dt);
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick();   // the stable, the horse, the recall button, the trolley; the debug menu's place list
   ORDERSV.frame(Math.atan2(-RIG.onScreen(0, 1)[0], RIG.onScreen(1, 0)[0]));
-  syncLabels(); FISHUI.frame(); crosshair(dt); HOVER.frame(); UI.Attack.sync();
+  syncLabels(); FISHUI.frame(); crosshair(dt); HOVER.frame(); UI.Attack.sync(); UI.Items.sync();
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
 // a debug jump, not a level-up: no card (__ad.setLevel, the debug menu)
@@ -2490,6 +2490,7 @@ addEventListener('pagehide', () => { if (G.trade.on) G.trade.cancel('away', true
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Attack.init({ G, showTip, hideTip });      // the attack button at the end of the bar (js/ui-attack.js)
+UI.Items.init({ G, showTip, hideTip, dragged: () => G.char?.bag.slots[dragging?.bag], changed: () => { if (isOpen('bag')) renderPanels(true); } });      // the quick items at the other end (js/ui-items.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
 requestAnimationFrame(frame);
 
