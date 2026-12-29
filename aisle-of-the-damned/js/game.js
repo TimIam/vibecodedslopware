@@ -28,6 +28,7 @@ import { attachOrders } from './orders.js';      // marks and orders to the grou
 import { attachControl, onlyHolds } from './control.js';      // crowd control: what is left alone, and the attack that stops for it
 import { canGo } from './hover.js';      // a skill on whoever is under the pointer
 import { attachAgents } from './agents-play.js';      // the computer-run players of an agent server
+import { attachGrowth } from './growth.js';      // they earn XP and level as you do
 import * as W from './world.js';
 import * as I from './items.js';
 import * as Q from './quests.js';
@@ -350,6 +351,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     checkpointQueued = true;
     queueMicrotask(() => { checkpointQueued = false; G.saveLocal(); });
   }
+  G.saveSoon = checkpoint;
   function saveQuest(id) {
     checkpoint();
     if (!Net.isOnline()) return;
@@ -376,21 +378,23 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // A group member's gear: what a player of that class and level would be wearing (an uncommon piece from
   // items.js in every slot the class fills), rolled once per member and level so it is the same in every zone.
   // Without it a companion fought bare: no gear power, and none of the skills that need a weapon in hand.
+  // One who has levelled since it started (p.base, js/growth.js) wears the same things made for a higher level, a third
+  // of them replaced at each: never worse than before, and not a new look every time.
   const allyKits = new Map();
   function allyKit(p, level) {
-    const key = `${p.id}:${p.cls}:${level}`;
-    if (!allyKits.has(key)) {
+    const from = p.base < level ? p.base : level, key = `${p.id}:${p.cls}:${from}`, k = `${key}>${level}`;
+    if (!allyKits.has(k)) {
       const r = rng(hashStr(key) + 1), cg = I.CLASS_GEAR[p.cls], kit = {};
-      for (const s of I.slotsForClass(p.cls)) {
+      I.slotsForClass(p.cls).forEach((s, i) => {
         const weapon = ['main_hand', 'off_hand', 'ranged', 'instrument'].includes(s);
-        if (s === 'off_hand' && kit.main_hand?.hands === 2) continue;
+        if (s === 'off_hand' && kit.main_hand?.hands === 2) return;
         const base = weapon ? cg[s][0] : I.ARMOR_SLOTS.includes(s) ? `${cg.armor}_${s}` : s.startsWith('ring') ? 'ring' : s;
-        if (I.BASE[base]) kit[s] = I.makeItem(r, { base, level, rarity: 'uncommon', profile: p.cls });
-      }
+        if (I.BASE[base]) kit[s] = I.makeItem(r, { base, level: from === level ? level : Math.max(from, level - (level + i) % 3), rarity: 'uncommon', profile: p.cls });
+      });
       if (allyKits.size > 60) allyKits.clear();
-      allyKits.set(key, kit);
+      allyKits.set(k, kit);
     }
-    return allyKits.get(key);
+    return allyKits.get(k);
   }
   function makeAlly(p, x, z) {
     const level = p.level || G.char.level;
@@ -712,6 +716,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // XP for work (world.js xpForWork: crafting, gathering, skinning, mushrooms), shown over your head and claimed.
   function workXp(kind, level) {
     const xp = W.xpForWork(kind, level, G.char.level);
+    G.growth.share(L => W.xpForWork(kind, level, L), { beside: true });
     if (!xp) return 0;
     gainXp(xp); queueClaim([], 0, xp);
     G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time });
@@ -722,7 +727,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const k = String(victimId ?? '?'), last = (G.pvpXpAt ||= {})[k];
     if (last != null && G.time - last < W.PVP_XP_SECS) return 0;
     G.pvpXpAt[k] = G.time;
-    const xp = W.xpForKill(level || G.char.level, G.char.level, { rank: 'champion' });
+    const lv = level || G.char.level, xp = W.xpForKill(lv, G.char.level, { rank: 'champion' });
+    G.growth.share(L => W.xpForKill(lv, L, { rank: 'champion' }), { beside: true });
     if (xp) { gainXp(xp); queueClaim([], 0, xp); say(`+${xp} XP for the kill.`, 'loot'); }
     return xp;
   };
@@ -1045,7 +1051,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (other.real) { G.social?.invite(other); return true; }
     if (G.party.length >= D.GROUP_SIZE) { say(`A group holds ${D.GROUP_SIZE}.`, 'warn'); return false; }
     if (G.party.some(p => p.id === other.id)) return false;
-    G.party.push({ id: other.id, name: other.name, cls: other.cls, level: other.level || G.char.level });
+    G.party.push({ id: other.id, name: other.name, cls: other.cls, ...G.growth.join(other) });
     if (G.mode === 'field' && G.hero?.alive && !G.inCombat()) makeAlly(G.party.at(-1), ...besideHero(G.hero));
     say(`${other.name} joined your group.`);
     return true;
@@ -1574,6 +1580,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function grantStoryRewards(line) {
     const rw = line.rewards || {};
     const xp = W.questPay(W.questlineXp(rw.xpPct, G.char.level));
+    G.growth.share(L => W.questPay(W.questlineXp(rw.xpPct, L)));
     G.char.gold += rw.gold || 0;
     gainXp(xp);
     const got = [], tokens = [];
@@ -1647,6 +1654,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const r = Q.turnIn(G.char.quests, qid, npcId, G.counts());
     if (!r.ok) { say(r.reason, 'warn'); return r; }
     r.xp = W.questPay(W.worldQuestXp(r.quest, G.char.level));
+    G.growth.share(L => W.questPay(W.worldQuestXp(r.quest, L)));
     for (const c of r.consume) Craft.takeFromBag(G.char.bag, c.id, c.qty);
     G.char.gold += r.gold;
     for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n));
@@ -2998,7 +3006,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const group = 1 + G.world.ents.filter(o => o.kind === 'ally' && o.alive).length;
     const nothing = e.noLoot || stolen;
     // Tim: cows and sheep are level 1, and give XP to a level 1 character only.
-    const xp = nothing || e.def?.livestock && G.char.level > 1 ? 0 : Math.round(W.xpForKill(e.level, G.char.level, { rank, groupSize: group, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1));
+    const worth = (L, groupSize) => (e.def?.livestock && L > 1 ? 0 : Math.round(W.xpForKill(e.level, L, { rank, groupSize, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1)));
+    const xp = nothing ? 0 : worth(G.char.level, group);
+    if (!nothing) G.growth.share(L => worth(L, group), { beside: true });
+    if (!e.noLoot && !e.unpaid && !guardTook(e)) G.growth.kill(e, L => worth(L, 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
     const coins = nothing || e.def?.livestock ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
     if (coins) G.char.gold += coins;
@@ -3119,6 +3130,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.grubb = () => (G.enc ? grubbOf(G.world, G.enc) : null);
   G.repossessors = () => (G.enc ? repossessors(G.world, G.enc) : []);
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
+  attachGrowth(G, { say, allyKit });      // G.growth
   attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear });      // js/agents-play.js: G.agents
   attachControl(G, { pick: () => autoTarget(25) });      // js/control.js: G.control
   attachOrders(G, { say });      // js/orders.js: G.orders

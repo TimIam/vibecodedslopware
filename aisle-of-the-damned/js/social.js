@@ -69,7 +69,7 @@ export function news(was, now, myId, gone = new Map()) {
 }
 
 export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(), every = (f, ms) => setInterval(f, ms) } = {}) {
-  let d = EMPTY(), loaded = false, mine = null, groupCh = null, groupId = null, timers = [], busy = null, again = false, lastPoll = 0, who = null, queued = 0;
+  let d = EMPTY(), loaded = false, mine = null, groupCh = null, groupId = null, timers = [], busy = null, again = false, lastPoll = 0, who = null, queued = 0, told = 0, grown;
   const vitals = new Map(), here = new Map(), subs = new Set(), gone = new Map();
   const say = (m, k = 'sys') => G.say(m, k), changed = () => { S.rev++; for (const f of subs) f(); };
   const me = () => Net.selfId();
@@ -100,7 +100,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
       if (!S.live || who !== me()) return;
       if (now() - lastPoll > POLL * 1000) S.refresh();
       const h = G.hero;
-      if (groupCh && h) groupCh.send('vit', { hp: Math.max(0, Math.round(h.hp)), max: Math.round(h.maxHp), l: G.char.level, a: zone(), x: Math.round(h.x), z: Math.round(h.z), ...(h.res ? { r: Math.round(h.res.cur), rm: Math.round(h.res.max) } : {}), ...(h.alive === false || h.ghost || G.char.ghost ? { d: 1 } : {}) });
+      if (groupCh && h) groupCh.send('vit', { hp: Math.max(0, Math.round(h.hp)), max: Math.round(h.maxHp), l: G.char.level, a: zone(), x: Math.round(h.x), z: Math.round(h.z), ...(h.res ? { r: Math.round(h.res.cur), rm: Math.round(h.res.max) } : {}), ...(h.alive === false || h.ghost || G.char.ghost ? { d: 1 } : {}), ...(now() - told >= 5000 && (told = now()) && (grown = G.growth?.tell()) ? { g: grown } : {}) });      // g: what the agents near us have earned (js/growth.js)
       // invites run out by themselves
       const n = d.invites.length + d.offers.length;
       d.invites = d.invites.filter(i => i.until > now()); d.offers = d.offers.filter(i => i.until > now());
@@ -210,6 +210,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
         vitals.set(m.c, { hp: Math.max(0, Math.min(m.hp, m.max)), max: m.max, level: Math.max(1, Math.min(25, m.l | 0)), zone: String(m.a || '').slice(0, 40), x: +m.x || 0, z: +m.z || 0, t: now(), dead: !!m.d,
           ...(Number.isFinite(m.r) && m.rm > 0 ? { res: Math.max(0, Math.min(m.r, m.rm)), resMax: m.rm } : { res: null, resMax: null }) });
         const p = G.party.find(p => p.id === m.c); if (p) p.level = vitals.get(m.c).level;
+        if (m.g) G.growth?.heard(m.g, S.members().find(p => p.id === m.c).level);      // by the level the server says they are
       });
       groupCh?.on('bye', m => { if (S.inGroup(m?.c) && (m.id === m.c || m.c === d.group.leader_id || !S.online(d.group.members.find(p => p.id === d.group.leader_id) || {}))) gone.set(m.id, { by: m.c, t: now() }); });
     } catch (e) { console.warn('[aotd] group channel:', e?.message || e); }
