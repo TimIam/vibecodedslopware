@@ -1,6 +1,6 @@
 /* The group's plan (js/ui-plan.js): "what are we doing?", where the invitations stand (css/social.css), and its row in the group window. */
 #plan { position: absolute; left: 50%; top: 128px; width: 430px; max-width: calc(100% - 16px); transform: translateX(-50%); z-index: 5; pointer-events: none; }
-#plan.side { left: 12px; top: calc(var(--frames, 214px) + 8px); width: 230px; transform: none; }
+#plan.side { left: 12px; top: calc(var(--below, var(--frames, 214px)) + 8px); width: 230px; transform: none; }
 #plan:empty { display: none; }
 .planask, .planlead { grid-template-columns: 38px minmax(0, 1fr) auto; }
 .planlead { width: fit-content; max-width: 100%; margin: 0; box-sizing: border-box; padding: 6px 10px; } .planlead > i { width: 28px; height: 28px; } .planlead { grid-template-columns: 28px minmax(0, 1fr) auto; }
