@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 19124464,
+   "tokens": 21117525,
    "sharedWith": null,
    "versions": [
     {
@@ -130,13 +130,20 @@ window.SLOPWARE = {
      "date": "2026-12-28T21:41:10-07:00",
      "note": "a full screen button on phones, and controls made for a thumb",
      "prompts": 0,
-     "tokens": 1046858
+     "tokens": 345749
+    },
+    {
+     "n": 12,
+     "date": "2026-12-29T08:10:49-07:00",
+     "note": "speech bubbles keep off everything that can be clicked",
+     "prompts": 0,
+     "tokens": 2694170
     }
    ]
   },
   "gemstone-inspection": {
-   "prompts": 11,
-   "tokens": 6163143,
+   "prompts": 12,
+   "tokens": 6220708,
    "sharedWith": null,
    "versions": [
     {
@@ -171,8 +178,8 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
-     "prompts": 5,
-     "tokens": 2425924
+     "prompts": 6,
+     "tokens": 2483489
     }
    ]
   },
