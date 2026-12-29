@@ -130,6 +130,10 @@ test('they come along when asked, at their own level, and talk back', async () =
   assert.ok(G.party.some(p => p.id === id && p.level === q.a.level), heard.map(h => h.text).join(' | ')); const ally = G.world.ents.find(e => e.kind === 'ally' && e.partyId === id); assert.ok(ally); assert.equal(ally.level, q.a.level);
   assert.equal(G.world.ents.filter(e => e.agentId === id).length, 0, 'not there twice'); assert.ok(!G.others.some(o => o.id === id));
   G.leaveParty(id); run(2); assert.ok(!G.party.some(p => p.id === id));
+  // a fight breaks out before it has said yes: it is in the group, and comes when the fight is over, once
+  const late = G.agents.debug().recs.find(o => o.on && o !== q && Math.abs(o.a.level - 5) <= 4), bodies = () => G.world.ents.filter(e => e.kind === 'ally' && e.partyId === late.a.id).length; G.hero.lastCombatAt = -99;
+  G.invite({ id: late.a.id, name: late.a.name, agent: true }); run(4, () => { G.hero.hp = G.hero.maxHp; G.hero.lastCombatAt = G.world.t; }); assert.ok(G.party.some(p => p.id === late.a.id)); assert.equal(bodies(), 0);
+  run(3, () => { G.hero.hp = G.hero.maxHp; G.hero.lastCombatAt = -99; }); assert.equal(bodies(), 1, 'a member of the group with nobody there'); G.leaveParty(late.a.id); run(2, () => { G.hero.lastCombatAt = -99; }); assert.equal(bodies(), 0);
   const far = G.agents.debug().recs.find(q => q.a.level > 15); G.invite({ id: far.a.id, name: far.a.name, agent: true }); run(4); assert.ok(!G.party.some(p => p.id === far.a.id), 'level 15 and up will not follow a level 5');
 });
 

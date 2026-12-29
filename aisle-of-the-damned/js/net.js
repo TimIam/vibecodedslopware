@@ -45,9 +45,9 @@ const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn
 // ---------------------------------------------------------------------------------------------------
 export const RULES = Object.freeze({
   capacity: 128, staleSecs: 120,
-  bagSlots: 25, protectedCount: 6, bankSlots: 80,
+  bagSlots: 50, protectedCount: 6, bankSlots: 80,
   homeBankSlots: HOME.bankSlots, homeFixtures: HOME.maxFixtures,   // the studio flat (js/home.js): its bank chest's own slots, its fixture cap
-  bagSlotsHoldingOn: 27,                                    // the Bag of Holding On (unlock leg_bag_holding_on)
+  bagSlotsHoldingOn: 52,                                    // the Bag of Holding On (unlock leg_bag_holding_on)
   goodsSlotBounty: ECON.bounty,                             // the insurer's share of what its goods slot kept, paid to the killer
   registerTipPct: ECON.registerTip.pct, registerTipCapPerDay: ECON.registerTip.capPerDay,   // the Register of First Sale
   maxLevel: I.MAX_LEVEL, groupSize: 6, craftSkillMax: I.MAX_CRAFT_SKILL, gatherSkillMax: I.MAX_GATHER_SKILL,
@@ -83,7 +83,7 @@ export const FIXTURE_KINDS = {
 export const NET_KIND = { fix_shelf: 'shelf', fix_fridge: 'fridge', fix_bin: 'bin', fix_armor_rack: 'armor_rack', fix_checkout: 'checkout' };
 
 export const validProtected = s => Array.isArray(s) && s.length === RULES.protectedCount
-  && new Set(s).size === RULES.protectedCount && s.every(x => Number.isInteger(x) && x >= 0 && x < RULES.bagSlots);
+  && new Set(s).size === RULES.protectedCount && s.every(x => Number.isInteger(x) && x >= 0 && x < RULES.bagSlotsHoldingOn);
 // Levels and quest XP are js/world.js's curve (XP_TO_LEVEL); the database gets the same numbers from the seed.
 export const levelForXp = xp => WX.levelForXp(xp);
 export const questXp = (xpPct, level) => WX.questlineXp(xpPct, level);
@@ -95,7 +95,7 @@ export const freeBagSlot = (items, ownerId, size = RULES.bagSlots) => {
   return null;
 };
 export const BAG_UNLOCK = 'leg_bag_holding_on', REGISTER_UNLOCK = 'leg_register_first_sale';
-// 25 bag slots; 27 for a character whose unlocks include the Bag of Holding On.
+// 50 bag slots; 52 for a character whose unlocks include the Bag of Holding On.
 export const bagSlotsFor = unlocks => ((unlocks || []).includes(BAG_UNLOCK) ? RULES.bagSlotsHoldingOn : RULES.bagSlots);
 // Which server join_server picks: an existing fresh seat, else the lowest-numbered one with room, else
 // null (meaning: create the next). `pop(server)` counts fresh seats excluding the caller. agents: the servers with
@@ -352,7 +352,7 @@ function api(call, extra) {
     // trading with an agent (js/agent-trade.js; 20261227140000_aotd_trade.sql): what it has and wants today; what it says to an offer, and with a key the deal itself
     agentTrade: (c, agent) => call('agent_trade', { p_character: c, p_agent: agent }),
     agentDeal: (c, agent, { items = [], gold = 0, want = [], key = null, pay = null }) => call('agent_deal', { p_character: c, p_agent: agent, p_items: items, p_gold: gold, p_want: want, p_key: key, p_pay: pay }),
-    // crafting orders of the agents (js/commission.js; 20261229180000_aotd_commissions.sql)
+    // crafting orders of the agents (js/commission.js; 20261229210000_aotd_commissions.sql)
     commissionBoard: c => call('commission_board', { p_character: c }),
     commissionTake: (c, key) => call('commission_take', { p_character: c, p_key: key }),
     commissionDrop: (c, key) => call('commission_drop', { p_character: c, p_key: key }),

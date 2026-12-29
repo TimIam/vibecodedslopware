@@ -343,7 +343,7 @@ export function init(c) {
 
 // Draw the scrollback. Called from the HUD tick; only touches the DOM when the log changed.
 const NAME = /^(\[(?:Say|Party|Syndicate|Zone|Trade|Whisper|To)\] )([^:]{1,24})(:)/;
-const jobIn = l => { const k = (l.kind === 'trade' || l.kind === 'say') && ctx.orderOf?.(l.msg); return k ? ` data-job="${esc(k)}" title="Show the order"` : ''; };
+const jobIn = l => { const k = (l.kind === 'trade' || l.kind === 'say') && ctx.orderOf?.(l.msg); return k ? ` data-job="${esc(k)}"` : ''; };
 export function render(log) {
   if (away?.kind === 'afk' && G().hero?.moving && !ctx.follow?.on) back();
   if (!logEl) logEl = document.querySelector('#log');

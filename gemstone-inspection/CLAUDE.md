@@ -6,6 +6,8 @@ The same day, in short: draw the refractometer; mark in the handbook what is in 
 
 On 29 December 2026, in short: start everyone's bench progress again and ask twice as many sound reports for each bench; one consistent wording and one colour for each claim in the handbook, with the notebook's own signs pinned on top; a modern digital microscope with a deeper focus, and a "stereoscope" for crossed eyes; no "send to a laboratory" at the Laboratory bench, "we are the lab"; let the player find the refractometer's edges; tell a sintered ruby's dichroscope from one plain colour; deep-UV pictures in every colour that exists; and laboratory reports as old dot matrix print-outs with sprocket holes, where "the player read[s] the assessment and make[s] the judgment".
 
+Later on 29 December 2026: "the geometric growth sectors are almost impossible for a human to detect. So fix that somehow, and then also make it downloadable so that you can choose to play the game in the web or play it offline".
+
 This is the browser version of an Unreal Engine 5.9 game kept outside this repository. Both share the same rules, stones and gem shader; only the screens are separate.
 
 ## Where things are
@@ -15,6 +17,7 @@ This is the browser version of an Unreal Engine 5.9 game kept outside this repos
 - `gem.wasm`: stones, instruments, evidence and marking. Built from `tools/bridge.cpp` and `tools/core/*.h`. `rules.js` loads it.
 - `dials.js`: draws the refractometer, dichroscope and spectroscope, for the instruments and for their reference pictures alike, so scale and zoom stay the same.
 - `printer.js`: prints a laboratory report. Its text comes from `tools/core/GemReport.h`: findings only, never a conclusion.
+- `offline.js`: the offline copy, one HTML file put together in the player's browser from the files this page serves, so there is no second copy to keep up to date. A new module goes in its `MODULES`; a new kind of file goes through `picture()` or it is missing offline. Modules are imported as `'./name.js'` in single quotes, which it rewrites.
 - **Written by tools, never by hand:** `gem.wasm`, `optics.js`, `sources.js`, `pics.js`, `pics/`, `tools/core/`, `tools/tests/`, `tools/GemOptics.ush`.
 - Which feature turns up in which stone, how strong a sign it is, and the texts: `tools/core/GemEvidence.h`; what a sign means for one gem: `GemTexts.h`; cuts: `GemCuts.h`. Lessons and scoring: `GemSession.h`, `GemCase.h`. Change them in the Unreal project, then sync.
 
@@ -31,6 +34,7 @@ ANGLE=metal node gemstone-inspection/tools/reference.mjs http://localhost:3391  
 node gemstone-inspection/tools/to-unreal.mjs <Unreal project>                     # gives them to the Unreal game
 PORT=3391 node tools/dev.mjs                               # then:
 node gemstone-inspection/tools/play.mjs http://localhost:3391   # plays lessons, cases, instruments and a phone, about 30 s
+node gemstone-inspection/tools/offline-check.mjs http://localhost:3391   # downloads the offline copy and plays it from disk without a network
 ```
 
 On localhost `window.__gi` drives the game.
@@ -50,5 +54,6 @@ Append it: new classes, features, profiles and lessons go at the end of their li
 - Same for the new stones: a filled emerald can be called filled, never oil or resin; a yellow sapphire with signs of great heat goes to a laboratory, because beryllium cannot be seen; the deep-UV imager shows filler in emeralds, which is published (E47 to E49), but no growth patterns, because no published pictures of those were found. The amounts in the laboratory reports are typical ones, not measurements.
 - At the Laboratory bench every stone can be settled (`MakeCase`), because there is nowhere to send it. Reference stones likewise.
 - Claims have four words, each with its color: Proves green, Points to amber, Fits gray, Rules out red. The word comes from `About()` in `GemTexts.h`.
+- Growth sectors must have an edge, not only a colour: pale yellow fading into white passed the old test and nobody could see it. The shader draws a square column with straight walls and a dark outline (`SectorWidth` in `GemStone.h`), and `Edges` in `visibility.cpp` measures it. A dry stone's facets hide it, so every bench has the immersion cell. The outline is stronger than life on purpose.
 - No photographs from the sources may be added.
 - `--use-angle=gl` gives no WebGL at all in Chrome on Tim's PC, so OpenGL is untested. Checked: Chrome on Direct3D, Vulkan and Metal, Firefox, and WebKit on a Mac.

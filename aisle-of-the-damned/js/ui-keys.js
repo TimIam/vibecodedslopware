@@ -31,6 +31,7 @@ export const ACTIONS = [
   { id: 'skill6', label: 'Skill 6', group: 'Combat', keys: ['6'] },
   { id: 'skill7', label: 'Door Chime (solo Greeter)', group: 'Combat', keys: ['f'] },
   { id: 'skill8', label: 'Welcome Back (Greeter)', group: 'Combat', keys: ['y'] },
+  { id: 'attack', label: 'Attack on / off', group: 'Combat', keys: ['shift+r'] },
   { id: 'target', label: 'Next enemy', group: 'Combat', keys: ['tab'] },
   { id: 'orders', label: 'Order wheel: marks and orders to your group', group: 'Combat', keys: ['shift+e', '0'] },
   { id: 'interact', label: 'Use / talk / gather', group: 'Combat', keys: ['e'] },
@@ -57,7 +58,7 @@ export const ACTIONS = [
   { id: 'mutemusic', label: 'Mute music', group: 'Sound', keys: ['n'] },
 ];
 // shown in the key list, not rebindable
-export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], 'all the way in from behind you: first person'], ['Turn the camera', ['Alt', 'Middle button'], 'hold and move the mouse; tap Alt twice for the usual view'], ['Order wheel', ['Hold the middle button still'], 'point at an enemy, a friend or a spot; move to a slice and let go'], ['Look around', ['Right drag'], 'in third and first person'], ['Cards held back in a fight', ['Shift+Tab'], 'arrows, Enter opens, Del dismisses']];
+export const FIXED = [['Chat', ['Enter'], '/ starts a command'], ['Close windows, drop target', ['Esc'], 'then the game menu'], ['Walk, attack, use', ['Click'], ''], ['Zoom', ['Wheel'], 'all the way in from behind you: first person'], ['Turn the camera', ['Alt', 'Middle button'], 'hold and move the mouse; tap Alt twice for the usual view'], ['Group: attack this, or move here', ['Middle click'], 'on an enemy, or on the ground: you go along'], ['Order wheel', ['Hold the middle button still'], 'point at an enemy, a friend or a spot; move to a slice and let go'], ['Look around', ['Right drag'], 'in third and first person'], ['Cards held back in a fight', ['Shift+Tab'], 'arrows, Enter opens, Del dismisses']];
 const RESERVED = new Set(['escape', 'enter', '/', 'shift', 'control', 'alt', 'altgraph', 'meta', 'capslock', 'numlock', 'scrolllock', 'contextmenu', 'dead', 'unidentified', 'process', 'os', '']);
 const ACT = Object.fromEntries(ACTIONS.map(a => [a.id, a]));
 const NAMES = { space: 'Space', arrowup: '\u2191', arrowdown: '\u2193', arrowleft: '\u2190', arrowright: '\u2192', tab: 'Tab', backspace: 'Bksp', delete: 'Del', insert: 'Ins', pageup: 'PgUp', pagedown: 'PgDn', home: 'Home', end: 'End', '`': '~' };

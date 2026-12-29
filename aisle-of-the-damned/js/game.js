@@ -25,6 +25,9 @@ import { steer } from './steer.js';
 import * as D from './data.js';
 import * as Net from './online.js';
 import { attachOrders } from './orders.js';      // marks and orders to the group
+import { attachWaypoints } from './waypoints.js';
+import { attachControl, onlyHolds } from './control.js';      // crowd control: what is left alone, and the attack that stops for it
+import { canGo } from './hover.js';      // a skill on whoever is under the pointer
 import { attachAgents } from './agents-play.js';      // the computer-run players of an agent server
 import { attachGrowth } from './growth.js';      // they earn XP and level as you do
 import * as W from './world.js';
@@ -70,6 +73,7 @@ import { buildMarket, stock } from './market.js';
 import { attachDungeonQuests } from './dungeon-quests-run.js';
 import { THINGS } from './dungeon-quests.js';
 import { Hop, rising, DOWN, JUMP } from './jump.js';
+import { createMeter } from './meter.js';      // who did how much damage and healing
 import { createShare } from './dungeon-share.js';   // a group in one dungeon: the same monsters for all of them
 
 const C = F.C;
@@ -297,7 +301,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
   function reviveChar(c) {
     const ch = { ...newCharacter(c, G.r), ...c };
-    ch.bag = c.bag?.slots ? Bag.cloneBag(c.bag) : Bag.newBag();
+    ch.bag = c.bag?.slots ? Bag.grow(Bag.cloneBag(c.bag)) : Bag.newBag();
     ch.cart = Cart.hasCart(ch.cls) ? Cart.cloneCart(c.cart) : null;      // the golem's basket keeps what it held
     ch.bank = Home.cloneBank(c.bank);                                     // the bank chest in your studio flat (js/home.js)
     ch.quests = { ...Q.newQuestState(), ...(c.quests || {}) };
@@ -721,7 +725,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // XP for work (world.js xpForWork: crafting, gathering, skinning, mushrooms), shown over your head and claimed.
   function workXp(kind, level) {
     const xp = W.xpForWork(kind, level, G.char.level);
-    G.growth.share(L => W.xpForWork(kind, level, L), { beside: true });
+    G.growth.share(L => W.xpForWork(kind, level, L));
     if (!xp) return 0;
     gainXp(xp); queueClaim([], 0, xp);
     G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time });
@@ -733,7 +737,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (last != null && G.time - last < W.PVP_XP_SECS) return 0;
     G.pvpXpAt[k] = G.time;
     const lv = level || G.char.level, xp = W.xpForKill(lv, G.char.level, { rank: 'champion' });
-    G.growth.share(L => W.xpForKill(lv, L, { rank: 'champion' }), { beside: true });
+    G.growth.share(L => W.xpForKill(lv, L, { rank: 'champion' }));
     if (xp) { gainXp(xp); queueClaim([], 0, xp); say(`+${xp} XP for the kill.`, 'loot'); }
     return xp;
   };
@@ -922,8 +926,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       const keep = unclaimed().filter(x => !x.netId && !flying.has(x)), waiting = stove.filter(p => p.state === 'waiting');
       const gone = bag.slots.filter(x => x && !x.netId && !stove.some(p => p.item.id === x.id) && !keep.some(k => k.uid === x.uid || (x.id && k.id === x.id)) && (x.type === 'gear' ? !arrived(s, [x]).size : stackIn(all, x.id) < stackIn(holdings(who), x.id)));
       if (gone.length) console.warn('[aotd] the server has no such thing (made or paid for, and refused):', gone.map(x => x.name).join(', '));
-      bag.slots = s.bag.slice();
-      if (bag.slots.length > Bag.BAG_SIZE) Bag.upgradeToHoldingOn(bag);
+      bag.slots = s.bag.slice(); bag.size = bag.slots.length;
+      const show = it => { if (!addToBag(it)) Bag.overflow(bag, it); };      // no room for it yet: in sight all the same
+      if (s.unlocks.includes('leg_bag_holding_on')) bag.maxProtected = Bag.MAX_PROTECTED + 1;      // the size is the server's own
       else delete bag.maxProtected;
       G.char.flags.legendaries = s.unlocks.filter(id => LEGENDARIES[id] && !LEGENDARIES[id].base);
       // Server timestamps are wall-clock instants. Keep any in-flight local use until the RPC settles.
@@ -932,9 +937,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         if (left > 0) G.itemCd[category] = Math.max(G.itemCd[category] || 0, G.time + left);
       }
       if (s.goodsSlot !== undefined) { if (s.goodsSlot == null) delete bag.goodsSlot; else bag.goodsSlot = s.goodsSlot; }
-      for (const it of keep) addToBag({ ...it });
-      for (const o of G.char.quests.owed || []) for (const [id, n] of o.goods || []) addToBag(D.makeGood(id, n));      // a quest's goods, till the server has paid them
-      for (const p of waiting) { for (const m of p.rec.mats) Craft.takeFromBag(bag, m.id, m.qty); addToBag({ ...p.item, qty: p.n }); }
+      for (const it of keep) show({ ...it });
+      for (const o of G.char.quests.owed || []) for (const [id, n] of o.goods || []) show(D.makeGood(id, n));      // a quest's goods, till the server has paid them
+      for (const p of waiting) { for (const m of p.rec.mats) Craft.takeFromBag(bag, m.id, m.qty); show({ ...p.item, qty: p.n }); }
       G.char.equip = { ...s.equip };
       for (const it of keep) if (dress.has(it.uid)) { const i = bag.slots.findIndex(x => x?.uid === it.uid); if (i >= 0) wear(i, dress.get(it.uid)); }
       if (G.char.cart) { const c = Cart.newCart(Math.max(Cart.CART_SLOTS, s.cart.length)); s.cart.forEach((it, i) => { c.slots[i] = it || null; }); G.char.cart = c; }
@@ -983,7 +988,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   G.toCart = bagIdx => { const k = G.char?.cart ? Cart.firstFree(G.char.cart) : -1; if (G.char?.cart && k < 0 && G.cartOpen()) { say('The cart is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('bag', bagIdx, 'cart', k); };
-  G.fromCart = cartIdx => { const k = G.char.bag.slots.indexOf(null); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('cart', cartIdx, 'bag', k); };
+  G.fromCart = cartIdx => { const k = Bag.firstFree(G.char.bag); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('cart', cartIdx, 'bag', k); };
   // ---------- the bank chest in your studio flat (js/home.js): extra slots that keep, only at the chest ----------
   const chestAt = () => Home.LOFT.chest.map((v, i) => v + 0.5 - [Home.LOFT.w, Home.LOFT.d][i] / 2);     // the loft is centred on the origin
   G.bankOpen = () => G.mode === 'loft' && !!G.hero && Math.hypot(G.hero.x - chestAt()[0], G.hero.z - chestAt()[1]) < 3.2;
@@ -999,7 +1004,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   G.toBank = bagIdx => { G.char.bank ||= Home.newBank(); const k = Home.bankFree(G.char.bank); if (k < 0) { say('Your bank chest is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bag', bagIdx, 'bank', k); };
-  G.fromBank = bankIdx => { const k = G.char.bag.slots.indexOf(null); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bank', bankIdx, 'bag', k); };
+  G.fromBank = bankIdx => { const k = Bag.firstFree(G.char.bag); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bank', bankIdx, 'bag', k); };
   // The golem died: everything in its basket falls at its body. Offline it is ground loot like any drop (G.ground);
   // online the server turns the cart into a corpse anyone may loot (spill_cart), and the pieces on the ground name it.
   async function spillCart(pet) {
@@ -1050,6 +1055,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
 
   // ---------- party ----------
+  // Out in the fields everybody in the group stands beside you. Nobody turns up in the middle of a fight: whoever joined during one comes when it is over (G.step asks).
+  function joinUp() {
+    if (G.mode !== 'field' || !G.hero?.alive || G.hero.ghost || G.inCombat()) return;
+    for (const p of G.party) if (!p.me && !p.real && !G.world.ents.some(e => e.kind === 'ally' && e.partyId === p.id)) makeAlly(p, ...besideHero(G.hero));
+  }
   // other.real: a player. They are asked, and join when they accept (js/social.js); a companion joins at once.
   G.invite = other => {
     if (other.agent) return G.agents.invite(other);      // an agent thinks about it, then comes back here as a companion
@@ -1057,7 +1067,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.party.length >= D.GROUP_SIZE) { say(`A group holds ${D.GROUP_SIZE}.`, 'warn'); return false; }
     if (G.party.some(p => p.id === other.id)) return false;
     G.party.push({ id: other.id, name: other.name, cls: other.cls, ...G.growth.join(other) });
-    if (G.mode === 'field' && G.hero?.alive && !G.inCombat()) makeAlly(G.party.at(-1), ...besideHero(G.hero));
+    joinUp();
     say(`${other.name} joined your group.`);
     return true;
   };
@@ -1325,6 +1335,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (Net.isOnline() && !it.netId) return no('item pending', `${it.name} is still coming off the stove. Try again in a moment.`);
     }
     const r = F.useConsumable(G.world, h, it, { target: tgt });
+    if (r.healed) G.meter.hear({ type: 'heal', src: h.id, id: h.id, amount: r.healed });      // drunk between two steps: its event is gone by the next
     if (!r.ok) { if (!quiet) say(r.reason === 'full health' ? 'You are at full health.' : r.reason === 'range' ? 'Out of range.' : r.reason === 'cc' ? 'You can\'t do that right now.' : `You can't use ${it.name} now.`, 'warn'); return r; }
     Bag.takeFrom(G.char.bag, bagIdx, 1);
     if (rule.cooldown) G.itemCd[rule.category] = G.time + rule.cooldown;
@@ -1385,10 +1396,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   // ---------- the legendary you wear: its skill (the Velvet Rope's Guest List, the Manager's Key's Override)
   G.legendarySkill = () => G.hero?.abilities.find(a => a.legendary) || null;
-  G.castLegendary = (quiet = false) => {
+  G.castLegendary = (quiet = false, over = null) => {
     const ab = G.legendarySkill(), h = G.hero;
     if (!ab || !h || !h.alive) return { ok: false, reason: 'no legendary skill' };
-    const ally = ab.target === 'ally' ? (G.target && G.target.alive && G.target.team === h.team ? G.target : h) : null;
+    if (!canGo(ab, over, h)) over = null;
+    const ally = ab.target === 'ally' ? over || (G.target && G.target.alive && G.target.team === h.team ? G.target : h) : null;
     const r = F.cast(G.world, h, ab.id, ally ? ally.id : G.target?.id);
     if (!r.ok && !quiet) { const msg = F.REASONS[r.reason]; if (msg) refuse(r.reason === 'cooldown' ? `${ab.name}: ${Math.ceil(F.cooldownLeft(G.world, h, ab.id))} s.` : msg); }
     else if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); say(`${ab.name}!`, 'loot'); }
@@ -2492,18 +2504,21 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.abilityList = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
     G.char.cls === 'shoplifter' && G.hero?.stealthed ? hiddenKit :
     G.canChime() ? soloGreeter : G.char.cls === 'greeter' && G.mode !== 'duel' ? greeterKit : CLASSES[G.char.cls].abilities;
-  G.cast = (i, quiet = false) => {
+  // over: whoever is under the pointer (js/ui-hover.js). A skill that can go to them does, and your target and your attack stay as they are.
+  G.cast = (i, quiet = false, over = null) => {
     if (G.pvp?.active) return i < 6 ? G.pvp.cast(i) : {ok:false,reason:'no skill'};
     const h = G.hero;
     if (!h?.alive) return { ok: false };
     const ab = G.abilityList()[i];
     if (!ab) return { ok: false, reason: 'no skill' };
-    if (G.pvp?.aim && sneakMove(ab.id)) return { ok: G.pvp.attack(G.pvp.aim, ab.id) };      // hidden, with a player in reach: this key opens PvP, at any level
+    if (!canGo(ab, over, h)) over = null;
+    if (!over && G.pvp?.aim && sneakMove(ab.id)) return { ok: G.pvp.attack(G.pvp.aim, ab.id) };      // hidden, with a player in reach: this key opens PvP, at any level
     if (ab.unlock > G.char.level) { if (!quiet) refuse(`${ab.name} is learned at level ${ab.unlock}.`); return { ok: false, reason: 'locked' }; }
     if (ab.stealth && G.handsFull()) return { ok: false, reason: 'casting' };
     if (G.pvp?.canHide && ab === fieldKit[1]) return G.pvp.hide();
-    let tgt = G.target && G.target.alive ? G.target : null;
-    if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(ab === SOLO_CHIME ? ab.range : 16); if (tgt) G.target = tgt; }
+    if (over === G.target) over = null;      // selected as well: nothing special about it
+    let tgt = over || (G.target && G.target.alive ? G.target : null);
+    if (ab.target === 'enemy' && (!tgt || tgt.team === h.team)) { tgt = autoTarget(ab === SOLO_CHIME ? ab.range : 16); if (tgt) { G.target = tgt; if (onlyHolds(ab)) G.looking = tgt; } }
     if (ab === SOLO_CHIME && tgt?.kind !== 'monster') {
       if (!quiet) refuse('Choose a monster for Door Chime.');
       return {ok:false, reason:'target'};
@@ -2525,7 +2540,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         return { ok: false, reason: 'blocked' };
       }
     }
-    const r = F.cast(G.world, h, ab.id, ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? (G.target && !G.target.alive && G.target.team === h.team ? G.target : G.share.fallen(ab.range) || G.soulFor(ab.range))?.id : tgt?.id);
+    const fought = !!tgt && G.fightTarget() === tgt, pet = over && ab.petCommand && G.pet(), sent = pet && [pet.orderTarget, pet.autoTarget];
+    const r = F.cast(G.world, h, ab.id, over ? over.id : ab.target === 'ally' ? (tgt && tgt.team === h.team ? tgt.id : h.id) : ab.target === 'deadAlly' ? (G.target && !G.target.alive && G.target.team === h.team ? G.target : G.share.fallen(ab.range) || G.soulFor(ab.range))?.id : tgt?.id);
     // Vanish still cleanses PvE effects and spends its own cooldown. Only a
     // server-approved cloak can also hide the character from other players.
     if (r.ok && ab.vanish && G.pvp?.canHide && !G.pvp.hidden) G.pvp.hide();
@@ -2545,15 +2561,16 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.fieldStep?.(h, h.x, h.z, ab.id);
       G.haz?.dashed(h, x, z, ab);
     }
-    if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, ab }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
+    if (r.ok && pet) [pet.orderTarget, pet.autoTarget] = sent;      // the golem does the one thing and goes back to what it was at
+    if (!r.ok && r.reason === 'range' && over) { if (!quiet) refuse(`${over.name} is out of range.`); }
+    else if (!r.ok && r.reason === 'range' && tgt && ab.target === 'enemy') { G.pending = { cast: i, ab }; G.moveTo = { x: tgt.x, z: tgt.z, follow: tgt, range: r.needRange }; }
     else if (!r.ok && !quiet) {
       const msg = ab.target === 'deadAlly' && r.reason === 'bad target' ? `Nobody has fallen within ${ab.range} m.` : F.REASONS[r.reason];
       if (r.reason === 'resource' && h.res.type === 'rage')
         refuse(`Right-click to swing for free. Dealing and taking damage build Rage. ${ab.name} needs ${ab.cost}.`);
       else if (msg) refuse(r.reason === 'resource' ? msg + (h.resName || 'resource') : msg);
     }
-    if (r.ok && ab.quiet && tgt && G.target === tgt && h.autoTarget !== tgt.id) G.looking = tgt;      // nothing has started: pets and party stay out of it
-    else if (r.ok && tgt && ab.target === 'enemy') { h.autoTarget = tgt.id; if (tgt === G.looking) G.looking = null; }   // a skill starts the fight
+    if (r.ok && tgt && ab.target === 'enemy') G.control.used(ab, tgt, { over: !!over, fought });      // a skill starts the fight, unless it is there to hold somebody
     if (r.ok) { G.stopFishing('casting'); G.stopEating('casting'); if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.', x, z); }      // only a skill that went off
     return r;
   };
@@ -2561,9 +2578,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   const inFight = (e, hit) => !!e && (e.kind !== 'monster' || C.fighting(G.world, e, G.hero, hit));
   function autoTarget(range = 16) {
     const busy = C.mobFight(G.world, G.hero);
-    const aimed = G.sight?.(range); if (aimed && (!busy || inFight(aimed))) return aimed;      // from behind the hero or through its eyes: what the camera looks at (main.js)
+    const aimed = G.sight?.(range); if (aimed && G.control.mayHit(aimed) && (!busy || inFight(aimed))) return aimed;      // from behind the hero or through its eyes: what the camera looks at (main.js)
     let best = null, bd = range;
-    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null || busy && !inFight(o)) continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
+    for (const o of G.world.ents) { if (!o.alive || o.team === G.hero.team || !C.canSee(G.hero, o) || o.kind === 'npc' || o.def?.livestock && o.autoTarget == null || busy && !inFight(o) || !G.control.mayHit(o)) continue; const d = Math.hypot(o.x - G.hero.x, o.z - G.hero.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
   // Selecting is not attacking: G.looking is the enemy that is only selected (left-click, Tab), so the hero, the pet and
@@ -2585,6 +2602,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!p) { if (!quiet) refuse('You have no pet out.'); return { ok: false, reason: 'no pet' }; }
     const t = G.target && G.target.alive && G.target.team !== h.team ? G.target : null;
     if (cmd === 'attack' && !t) { if (!quiet) refuse('Pick a target for your pet first.'); return { ok: false, reason: 'bad target' }; }
+    if (cmd === 'attack') G.control.allow(t);
     const r = C.petCommand(G.world, h, cmd, t?.id);
     if (!r.ok && !quiet) refuse(F.REASONS[r.reason] || 'Your pet can\'t do that.');
     return r;
@@ -2598,23 +2616,23 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.petAutocast = (id, on) => C.petAutocast(G.world, G.hero, id, on);
   // /stopattack: the enemy stays selected, the fighting (and the run to it) ends. true when there was any.
   G.stopAttack = () => {
-    const t = G.fightTarget();
+    const t = G.fightTarget(); G.control.halt();
     if (G.pending?.cast != null || G.moveTo?.follow) { G.pending = null; G.moveTo = null; }
     if (!t) return false;
     G.looking = t; G.hero.autoTarget = null;
     return true;
   };
-  // The attack ends with the fight, however it ends: the enemy evades or loses interest, you hide, you put it to sleep, or
+  // The attack ends with the fight, however it ends: the enemy evades or loses interest, you hide, you put a hold on it that
+  // a blow would break, or
   // it is out of reach for AWAY seconds (you ran). It stays selected: a right-click or a skill goes on.
   // A boss that is only between two acts is still in the fight. Death is handled where the hero moves.
-  const AWAY = 3; let was = null, fought = false, away = 0, hid = false, slept = null;
+  const AWAY = 3; let was = null, fought = false, away = 0, hid = false;
   function endFight(dt, w, h) {
     const t = G.fightTarget(), hiding = !!h.stealthed && !hid; hid = !!h.stealthed;
     if (t !== was) { was = t; fought = false; away = 0; }
     if (!t) return;
     if (hiding) { G.stopAttack(); return; }
-    const nap = Object.values(t.cc || {}).find(c => c.sleep && c.src === h.id && c.until > w.t);
-    if (nap && nap !== slept) { slept = nap; G.stopAttack(); return; }
+    if (G.control.mine(t)) { G.stopAttack(); return; }
     if (t.kind !== 'monster') return;
     if (t.evading) { G.stopAttack(); return; }
     if (t.boss || t.dungeonBoss || t.ai === 'scripted') return;
@@ -2627,9 +2645,10 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.selectTarget(ent);
     if (!ent?.alive || ent.team === G.hero.team) return;
     if (G.mode === 'dungeon' && G.dq.heavy()) G.dq.putDown('You put the {} down to fight.');
-    G.looking = null; G.pending = null; G.hero.autoTarget = ent.id;
+    G.control.allow(ent); G.looking = null; G.pending = null; G.hero.autoTarget = ent.id;
     G.stopFishing('fighting'); G.stopEating('fighting');
     G.moveTo = { x: ent.x, z: ent.z, follow: ent, range: Math.max(1.2, (G.hero.basic?.range || 2.8) - 0.4) };
+    G.control.follow(ent);
   };
 
   // ---------- the step ----------
@@ -2770,6 +2789,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.time += dt;
     if (G.mode === 'title' || !G.hero) return;
     G.survey?.reveal(G.hero.x,G.hero.z);
+    G.waypoints.tick();
     if (G.mode === 'field' && G.zone && (G.time % 0.3) < dt) for (const id of Q.onVisit(G.char.quests, G.zone.pois, G.hero.x, G.hero.z)) reportProgress(id);
     const Wd = G.world, h = G.hero;
     Wd.fx.length = 0;
@@ -2794,6 +2814,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.char.buffs?.length && (G.time % 1) < dt && G.char.buffs.some(b => b.until <= G.time)) { G.char.buffs = liveBuffs(); G.rebuildHero(); }
     // the pocket rocks: standing still by either one mends you
     if (!G.pvp?.active && h.alive && h.powers?.rocks && !h.moving && h.hp < h.maxHp && (nearRock(0) || nearRock(1))) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * h.powers.rocks.regenPct * dt);
+    G.control.step();
     // ---- the hero: keys beat click-to-move; casting stops while you walk
     const fleeing = h.alive && C.fleeDir(Wd, h);
     if (fleeing) {   // feared: your keys do nothing, you run away from whoever scared you
@@ -2875,14 +2896,14 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       return;
     }
     // ---- AI
-    const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !(o.def?.livestock && o.bolt) && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
     G.orders.tick();
+    joinUp();
     const form = march(Wd, h, dt, { others: G.others });      // your group's places round you (js/formation.js)
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
-      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(), o = G.orders.guide(e, { leader: h, target: t, hurry: KeepUp.pace(e, h) }, dt, move); if (o) F.stepCompanion(Wd, e, dt, move, { ...o, form: o.leader === h ? form : null }); if (!G.orders.posted(e) && KeepUp.behind(e, h, dt)) { C.lose(Wd, e); [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
+      else if (e.kind === 'ally') { const t = G.fightTarget() || G.control.nearest(), o = G.control.guide(e, G.orders.guide(e, { leader: h, target: t, hurry: KeepUp.pace(e, h) }, dt, move)); if (o) F.stepCompanion(Wd, e, dt, move, { ...o, form: o.leader === h ? form : null }); if (!G.orders.posted(e) && KeepUp.behind(e, h, dt)) { C.lose(Wd, e); [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }
@@ -2896,8 +2917,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.share.after();
     if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
     // ---- events: floating text, xp, loot, deaths
+    G.meter.tick();
     for (const ev of Wd.fx) {
-      G.fx.push({ ...ev, t: G.time });
+      G.fx.push({ ...ev, t: G.time }); G.meter.hear(ev);
       if (ev.type === 'dmg' && ev.id === h.id) { const s = Wd.byId(ev.src); if (s && (s.kind === 'bot' || s.kind === 'player' || s.kind === 'agent')) G.lastPlayerDmg = G.time; }
       if (ev.type !== 'death') continue;
       const e = Wd.byId(ev.id);
@@ -3005,7 +3027,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // Tim: cows and sheep are level 1, and give XP to a level 1 character only.
     const worth = (L, groupSize) => (e.def?.livestock && L > 1 ? 0 : Math.round(W.xpForKill(e.level, L, { rank, groupSize, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1)));
     const xp = nothing ? 0 : worth(G.char.level, group);
-    if (!nothing) G.growth.share(L => worth(L, group), { beside: true });
+    if (!nothing) G.growth.share(L => worth(L, group));
     if (!e.noLoot && !e.unpaid && !guardTook(e)) G.growth.kill(e, L => worth(L, 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
     const coins = nothing || e.def?.livestock ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
@@ -3134,9 +3156,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.encounterStatus = () => (G.enc ? encounterStatus(G.world, G.enc) : null);
   attachGrowth(G, { say, allyKit });      // G.growth
   attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear });      // js/agents-play.js: G.agents
+  attachControl(G, { pick: () => autoTarget(25) });      // js/control.js: G.control
   attachOrders(G, { say });      // js/orders.js: G.orders
+  attachWaypoints(G, { say });      // js/waypoints.js: G.waypoints
   attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
+  G.meter = createMeter(G);      // damage and healing in the fight (js/meter.js, drawn by js/ui-meter.js)
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
   attachFarm(G, { say, addToBag, dropAt, putAway, flushClaim, workXp, storyEvt, heldRoom, settled: () => supplyBusy });   // G.farm, G.farmCall ... (js/farm-play.js)
   attachTrade(G, { say, Net, addToBag, canOffer });   // trading with players and agents (js/trade.js)

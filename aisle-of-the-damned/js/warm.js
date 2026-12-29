@@ -13,6 +13,8 @@
 //   add(object)      something new is in the scene
 //   flush(live)      scenery.js, right before it draws. True: do not draw yet. live false (tests that step the game by
 //                    hand): never wait, never hide
+//   patient(ms)      after place(): behind the loading screen (js/zone-cover.js) the first picture waits this long for everything
+//   coming(), late() models still on their way; things still hidden because their shaders are not ready
 //   holding()        is the first picture of a place still waiting?
 //   ready(o, scene, camera, target)   for a scene of its own (the portraits): are o's materials ready there? (submits them if not; shadows: and those of its shadow)
 
@@ -27,8 +29,10 @@ const able = () => W.can && W.on();
 export const loads = n => { W.coming += n; };
 export const add = o => { if (W.can) W.list.push(o); };
 export const holding = () => W.hold;
+export const coming = () => W.coming, late = () => W.late.length;
+export const patient = ms => { W.soon = false; W.most = ms; };
 const back = l => { if (l.cast) l.o.castShadow = true; else l.o.visible = true; };
-export function place(soon = false) { W.soon = soon; W.list.length = 0; W.mats = null; for (const l of W.late) back(l); W.late.length = 0; W.seen = new WeakMap(); W.casts.clear(); W.all = W.hold = able(); W.t0 = performance.now(); }
+export function place(soon = false) { W.soon = soon; W.most = 0; own.delete(W.scene) /* another light: other programs */; W.list.length = 0; W.mats = null; for (const l of W.late) back(l); W.late.length = 0; W.seen = new WeakMap(); W.casts.clear(); W.all = W.hold = able(); W.t0 = performance.now(); }
 
 // what makes three choose another program for the same material
 const kindOf = m => { const g = m.geometry, a = g?.attributes || {}; return (m.isSkinnedMesh ? 1 : 0) | (m.isInstancedMesh ? 2 : 0) | (m.isBatchedMesh ? 4 : 0) | (m.instanceColor ? 8 : 0) | (m.receiveShadow ? 16 : 0) | (a.color ? 32 : 0) | (a.uv ? 64 : 0) | (a.tangent ? 128 : 0) | (g?.morphAttributes?.position ? 256 : 0) | (m._colorsTexture ? 512 : 0) | (a.color?.itemSize === 4 ? 1024 : 0) | (a.normal ? 2048 : 0); };
@@ -69,7 +73,7 @@ export function flush(live) {
     if (ms.length) W.mats = [...(W.mats || []), ...submit(ms, W.scene, W.camera, W.target())];
     W.list.length = 0;
     const t = now - W.t0;
-    if (live && t < (W.soon ? SOON : MAX) && (!done(W.mats || []) || (!W.soon && W.coming > 0 && t < MAX_LOADS))) { stats.held++; return true; }
+    if (live && t < (W.soon ? SOON : W.most || MAX) && (!done(W.mats || []) || (!W.soon && W.coming > 0 && t < (W.most || MAX_LOADS)))) { stats.held++; return true; }
     if (live && W.soon) rest(now);
     W.all = W.hold = false; W.mats = null;
     return false;

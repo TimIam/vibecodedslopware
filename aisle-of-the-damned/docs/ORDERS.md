@@ -7,6 +7,7 @@ Tim: "with middle mouse click, you should be able to open up like a circular men
 | Way in | How |
 |---|---|
 | Middle button | Hold it still for 0.2 s. Move 6 px first and the press is the camera's until it is let go. |
+| Middle click | Let go within 0.33 s, no wheel: on an enemy (its figure or nameplate) the order is Attack; anywhere else everybody moves to that spot and you walk there too. It never falls back on your target. It calls off your own Attack mark. Once all are there, or you walk on, companions follow you again instead of holding the flag. Alone, you just walk. |
 | Mouse look (pointer taken) | The middle button opens it at once, at the crosshair: the camera needs no button there. |
 | Shift+E or 0 (rebindable, `orders`) | Hold, move, let go. A tap leaves it open for a click, the arrow keys and Enter. |
 | Phone | Hold a finger on an enemy or a spot (0.42 s), or the Orders button, which is about your target. |
@@ -35,8 +36,21 @@ For a real player it is a word and a symbol. Companions obey their own player; i
 
 - Attack: everybody on it, up to 45 m from you, whatever you hit.
 - Crowd control: whoever can do it soonest, again before it runs out. A snare does not count: it holds nobody. All skills that could hold it are kept for it, no area skill goes off beside it, their pets stay off. If you hit it yourself once nothing else is left, they join in.
+- Whoever is held by a mez, sleep or root is spared without a mark too, until you hit it yourself or mark it Attack (`js/control.js`).
 - Leave alone: never touched, even if you attack it.
 - Interrupt: the best one waits in reach with the skill ready.
 - Defend: tanks and healers first; taunt, heal, stand by them. 25 s.
 - Gather, Fall back: they walk there out of the fight. A spot on a cliff or in a tree means the ground beside it.
 - If nobody can, one says so. Entities with `puppet` are left to their own game.
+
+## Waypoints
+
+Tim: "be able to add waypoints to the map that are group visible and also visible on your mini-map when a waypoint on your local map is added."
+
+- Local map: a click or tap anywhere in the zone sets one, in the mist too (it lifts none of it). Click your own to remove it, drag it to move it; "Clear mine" takes all of yours, in every zone. A click on a groupmate's does nothing. Dragging the map, two fingers, or a second click within 0.4 s never sets or removes one.
+- Five a player, all zones together; a sixth takes the place of the oldest (`WAY.most`).
+- A pin has the colour of its owner's place in the group, the same on every screen. Yours has a flag in it, the others' a first letter. Beyond the frame of the local map it waits at the edge (a click looks there), beyond the minimap at its rim, tip outward. In another zone it is a pin on the world map, with the names in the tooltip, and the line in the chat names the zone.
+- Alone, yours goes when you come within 4 m, once you have been 8 m away. In a group nobody's arrival removes one: the others may still be on their way.
+- Yours are saved with the character (`flags.waypoints`), so a reload or leaving the group keeps them. The others' are never saved: they go when their owner leaves the group, or after 3 minutes without a word from them.
+
+Event `way` on the group's channel: `{ v: 1, w: [[zone, number, x, z], ...], q: 1 tell me yours, f: 1 one is new }`. Always the sender's whole list, sent at a change, repeated every 10 s and asked for on joining. `readWay` refuses anything else; `hear` takes it only from members you do not ignore, 10 in a row and then 2 a second. No text is sent. Places outside the zone are not shown.

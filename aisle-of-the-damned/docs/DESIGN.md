@@ -38,7 +38,7 @@ but selling **Bat Wings (2 for $5)** does.
 ## Dungeon (the Diablo layer)
 
 - **Camera:** fixed isometric, 3/4 top-down, around 50° pitch.
-- **Control:** click or WASD to move, 1–6 skill bar, left-click selects an enemy, right-click attacks it, potion key. Your own attack never starts a fight, you do: it stops when the enemy evades or loses interest, when you hide, put it to sleep or are out of reach for 3 s, and Tab or a skill with no target takes only enemies already in the fight.
+- **Control:** click or WASD to move, 1–6 skill bar, left-click selects an enemy, right-click or the attack button (Shift+R) attacks it, a skill key goes to whoever is under the pointer if it is for them, potion key. Your own attack never starts a fight, you do: it stops when the enemy evades or loses interest, when you hide, hold it with something a blow would break or are out of reach for 3 s, and Tab or a skill with no target takes only enemies already in the fight.
 - **Floors:** handmade room tiles stitched by a generator: entrance, 4–8 combat rooms,
   1 treasure room, 1 elite room, stairs down. Boss every 5th floor.
 - **Monsters** come in packs with one champion (affixes: *Fast*, *Bulk-Sized*,
@@ -135,7 +135,7 @@ its own `aotd` schema, Realtime broadcast channels for movement and combat). Det
   - **You run back as a ghost** (js/ghost.js): die in a field (or to a player) and you wake as a ghost. Monsters do not see it,
     nobody can hurt it, and it can only walk. At your body you come alive with half health and your things. Where you woke
     you can also come alive on the spot, for one more death's gear wear. The look is a placeholder (js/ghost-view.js).
-- **Bag of saving:** the bag has **25 slots**. You choose **6 protected slots** (shown with
+- **Bag of saving:** the bag has **50 slots**. You choose **6 protected slots** (shown with
   a lock). On any death, whatever sits in those 6 stays with you when you resurrect;
   everything in the other 19 slots stays in your body where you fell (js/corpse.js: only
   you can loot it on PvE, anyone on PvP). Equipped gear never drops. So every run is a

@@ -48,7 +48,7 @@ const bagOf = p => p.page.evaluate(() => window.__ad.G.char.bag.slots.filter(Boo
 const goldOf = p => p.page.evaluate(() => window.__ad.G.char.gold);
 const press = (p, l) => (p.phone ? l.tap() : l.click()), click = (p, sel) => press(p, p.page.locator('#panel-trade ' + sel).first());
 const tile = (p, name) => click(p, `.tr-bag .islot[aria-label*="${name}"]`);
-const accept = async p => { await p.page.waitForFunction(() => { const b = document.querySelector('#panel-trade [data-do="accept"]'); return b && !b.disabled; }); await click(p, '[data-do="accept"]'); };
+const accept = async p => { await p.page.waitForFunction(() => { const b = document.querySelector('#panel-trade [data-do="accept"]'); return b && !b.disabled && b.textContent === 'Accept trade'; }); await click(p, '[data-do="accept"]'); };      // after a change the button can say "Take it back" for one more frame, and a press on that rightly does nothing
 const isOpen = () => !document.querySelector('#panel-trade').classList.contains('hidden');
 const give = (id, def, qty, slot) => sim.db.query(`insert into aotd.items (owner_id, container, slot, kind, def_id, name, qty) select $1, 'bag', $4, kind, id, name, $3 from aotd.item_defs where id = $2`, [id, def, qty, slot]);
 const sword = (id, slot) => sim.db.query(`insert into aotd.items (owner_id, container, slot, kind, base, name, ilvl, rarity, stats, profile) values ($1, 'bag', $2, 'gear', 'mace', 'Mop Handle of Doom', 3, 'rare', '{"str":7}', 'bouncer')`, [id, slot]);

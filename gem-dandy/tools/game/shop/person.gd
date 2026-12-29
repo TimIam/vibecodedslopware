@@ -7,6 +7,7 @@ signal gone
 signal appeared        # came into the shop (someone sent from outside may wait there first)
 
 const Doll = preload("res://shop/doll.gd")
+const Assets = preload("res://shop/assets.gd")
 const Pose = preload("res://shop/pose.gd")
 
 const WALK_SPEED := 0.95
@@ -28,6 +29,7 @@ var talk := 0.0
 var look_point = null           # world point to look at, or null
 var happy := true
 var table := 0.0                # height of a desk in front of them that their hands rest on
+var sitting := false            # on a chair with a coffee and a donut (a break)
 
 # Where they are going. All of this is crowd.gd's to work.
 var goal := Vector3.ZERO
@@ -50,6 +52,11 @@ var _t := 0.0
 var _blink := 0.0
 var _next_blink := 2.0
 var _rng := RandomNumberGenerator.new()
+var _sit := 0.0                 # how far down onto the chair
+var _sip := 0.0                 # the mug on its way to the mouth, 0..1
+var _bite := 0.0                # and the donut
+var _mug: Node3D
+var _donut: Node3D
 
 func setup(body_rig: Dictionary, look: Dictionary, at: Vector3, facing: float) -> void:
 	rig = body_rig
@@ -109,15 +116,50 @@ func tick(h: float) -> void:
 		_emote_t += h
 		if _emote_t >= EMOTE_TIME[emote]:
 			emote = ""
+	_sit = move_toward(_sit, 1.0 if sitting and not moving else 0.0, h * 3.0)
+	# A sip, then a bite, turn and turn about.
+	var turn := fmod(_t, 3.4)
+	_sip = smoothstep(0.1, 0.55, turn) * smoothstep(1.5, 1.1, turn) * _sit
+	_bite = smoothstep(1.8, 2.2, turn) * smoothstep(3.0, 2.6, turn) * _sit
 	doll.step(_targets(h), Basis(Vector3.UP, yaw), h)
 
 func _turn(from: float, to: float, h: float) -> float:
 	var step := angle_difference(from, to) * (1.0 - exp(-8.0 * h))
 	return from + clampf(step, -TURN_SPEED * h, TURN_SPEED * h)
 
+## The mug and the donut, held upright in whatever the hands are doing.
+func _hold_snack() -> void:
+	if _sit < 0.6:
+		if _mug != null:
+			_mug.visible = false
+			_donut.visible = false
+		return
+	if _mug == null:
+		_mug = Node3D.new()
+		_mug.add_child(Assets.cylinder(0.034, 0.03, 0.066, Color("#fff6ea"), Vector3.ZERO, 0.006))
+		_mug.add_child(Assets.cylinder(0.028, 0.028, 0.004, Color("#5a2f22"), Vector3(0, 0.034, 0)))
+		add_child(_mug)
+		_donut = Node3D.new()
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.014
+		torus.outer_radius = 0.042
+		torus.material = Assets.flat(Color("#ff8fb8"), 0.6, false, 0.0, 0.004)
+		ring.mesh = torus
+		_donut.add_child(ring)
+		add_child(_donut)
+	_mug.visible = true
+	_donut.visible = true
+	var drop := Vector3(0, -(rig.fore + 0.02), 0)
+	_mug.global_position = (doll.visuals[Pose.FA_R] as Node3D).global_transform * drop + Vector3(0, 0.02, 0)
+	_mug.rotation = Vector3(-0.7 * _sip, yaw, 0)
+	_donut.global_position = (doll.visuals[Pose.FA_L] as Node3D).global_transform * drop + Vector3(0, 0.015, 0)
+	_donut.rotation = Vector3(0.5 + 0.6 * _bite, yaw, 0)
+
 ## Called every drawn frame.
 func frame(delta: float, fraction: float) -> void:
 	doll.show_frame(fraction)
+	_hold_snack()
 	_next_blink -= delta
 	if _next_blink < 0.0:
 		_blink = 0.13
@@ -178,6 +220,21 @@ func _pose(root: Transform3D) -> Dictionary:
 	if table > 0.0 and _walk <= 0.0:
 		p.hands[0] = Vector3(0.14, table + 0.04 + sin(t * 2.2) * 0.004, 0.2)
 		p.hands[1] = Vector3(-0.14, table + 0.04 + sin(t * 2.2 - 0.5) * 0.004, 0.2)
+
+	if _sit > 0.0:
+		var s := p.duplicate(true)
+		s.waist = Vector3(0, 0.282, -0.02)
+		s.torso = Vector3(-0.05, 0, sin(t * 0.9) * 0.02)
+		s.hips = Vector3.ZERO
+		s.feet[0] = Vector3(0.1, rig.ankle, 0.2)
+		s.feet[1] = Vector3(-0.1, rig.ankle, 0.2)
+		# Donut in the left hand, coffee in the right: each in the lap until it goes to the mouth.
+		s.hands[0] = Vector3(0.14, 0.39, 0.18).lerp(Vector3(0.05, 0.59, 0.2), _bite)
+		s.hands[1] = Vector3(-0.14, 0.4, 0.18).lerp(Vector3(-0.05, 0.6, 0.19), _sip)
+		s.elbows[0] = Vector3(1, -0.8, -0.2)
+		s.elbows[1] = Vector3(-1, -0.8, -0.2)
+		s.head.x += 0.1 * maxf(_sip, _bite)
+		p = Pose.mix(p, s, _sit)
 
 	# Where the head turns: the emotes below add to it.
 	var gaze := Vector2.ZERO    # pitch, yaw

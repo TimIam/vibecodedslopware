@@ -162,7 +162,7 @@ export async function checkSiege({ ok, eq, PGlite }) {
     eq(bad, [], `siege: all ${offers.length} offers, each at its price`);
     const gear = offers.find(o => o.item.type === 'gear');
     if (gear) {
-      await q(`delete from aotd.items where owner_id = $1`, [id[0]]); await q(`update aotd.item_defs set max_qty = 1 where id = $1`, [CURRENCY.id]); await give(25); await q(`update aotd.item_defs set max_qty = 20 where id = $1`, [CURRENCY.id]);
+      await q(`delete from aotd.items where owner_id = $1`, [id[0]]); await q(`update aotd.item_defs set max_qty = 1 where id = $1`, [CURRENCY.id]); await give((await q(`select aotd.bag_slots($1) n`, [id[0]])).rows[0].n); await q(`update aotd.item_defs set max_qty = 20 where id = $1`, [CURRENCY.id]);
       await q(`update aotd.items set qty = 20 where owner_id = $1`, [id[0]]); await q(`update aotd.siege_offers set cost = 10 where id = $1`, [gear.id]);
       const was = await bag(0); r = await rpc(0, 'siege_buy', gear.id); no(r, 'PT409', 'a full bag buys nothing'); eq(await bag(0), was, 'siege: and pays nothing'); await q(`update aotd.siege_offers set cost = $2 where id = $1`, [gear.id, gear.cost]);
     }

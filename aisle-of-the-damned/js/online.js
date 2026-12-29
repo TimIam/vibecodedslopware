@@ -619,7 +619,7 @@ export async function syncCharacter() {
   const d = r.data || {};
   netHouse = d.house || netHouse;
   const c = d.character || {};
-  const bag = new Array(c.bag_slots || 25).fill(null), equip = {}, rows = [];      // 27 with the Bag of Holding On
+  const bag = new Array(c.bag_slots || 25).fill(null), equip = {}, rows = [];      // the server says: 50, 52 with the Bag of Holding On
   const cart = [], cartRows = [];                                                     // the Cart Golem's basket
   const bank = [], bankRows = [];                                                     // the bank chest at home (js/home.js)
   for (const si of d.items || []) {

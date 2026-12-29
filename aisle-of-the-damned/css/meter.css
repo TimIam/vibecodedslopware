@@ -1,0 +1,18 @@
+/* The damage and healing meter between the chat and the action bar (js/ui-meter.js, which has the same measures). */
+#meter { position: absolute; z-index: 2; box-sizing: border-box; padding: 0 4px 5px; border-radius: 9px; pointer-events: auto; font-family: var(--f-cond); background: linear-gradient(#0e1614e0, #0e1614c4); box-shadow: 0 0 0 1px #04110d, inset 0 0 0 1px #4a5e55, 0 3px 8px #0007; }
+#meter[hidden] { display: none; }
+#meter .mhead { display: flex; align-items: center; height: 25px; gap: 3px; } #meter [role="tablist"] { display: flex; gap: 3px; }
+#hud #meter button { margin: 0; min-height: 0; border: 0; filter: none; transform: none; text-shadow: none; cursor: var(--cur-act); }
+#meter button::before { content: none; }
+#hud #meter [role="tab"] { height: 18px; padding: 0 7px; font: 700 12px/18px var(--f-cond); letter-spacing: .8px; color: #d3dacb; border-radius: 5px; background: #17221fd9; box-shadow: inset 0 0 0 1px #4a5e55; }
+#hud #meter [role="tab"].on { color: #231608; background: linear-gradient(#fffbee, #ecdcae); box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #2a1a08; } #hud #meter [role="tab"]:not(.on):hover { color: #ffe2a8; }
+#meter .mtime { flex: 1; text-align: right; font: 700 12px/1 var(--f-cond); letter-spacing: .3px; color: #b9c2b2; font-variant-numeric: tabular-nums; } #meter.live .mtime { color: #ffd84a; }
+#hud #meter .mfold { display: flex; align-items: center; gap: 5px; height: 18px; padding: 0 3px; background: none; box-shadow: none; } #meter .mfold svg { width: 12px; height: 12px; fill: none; stroke: #d9c89a; stroke-width: 1.8; stroke-linecap: round; } #meter .mfold:hover svg { stroke: #fff; } #meter .mfold b { display: none; }
+#meter .mrows { display: grid; gap: 2px; }
+#meter .mrow { position: relative; display: flex; align-items: center; gap: 4px; height: 16px; padding: 0 5px; overflow: hidden; border-radius: 3px; background: #04100cb0; color: #fff; font: 700 12.5px/16px var(--f-cond); letter-spacing: .2px; text-shadow: 0 1px 1px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; } #meter .mrow[hidden] { display: none; }
+#meter .mrow i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e2805c, #ab3a22 45%, #6f1f12); } #meter[data-tab="healing"] .mrow i { background: linear-gradient(#6fcf72, #238a37 45%, #145c22); }
+#meter .mrow > :not(i) { position: relative; } #meter .mrow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #meter .mrow small { font: 600 11px/16px var(--f-cond); color: #e3dcc6; } #meter .mrow b { min-width: 30px; text-align: right; }
+#meter .mrow.me { box-shadow: inset 0 0 0 1px #ffd84a; } #meter .mrow.me span { color: #ffe9a8; } #meter .mrow.none { opacity: .7; } #meter.thin .mrow small { display: none; }
+#meter.folded { width: 88px; padding: 0 4px; } #meter.folded :is([role="tablist"], .mtime, .mrows) { display: none; } #hud #meter.folded .mfold { flex: 1; justify-content: center; } #meter.folded .mfold b { display: block; font: 700 12.5px/1 var(--f-cond); letter-spacing: .6px; color: #ffe9b4; }
+#hud.metered #chat:not(.active) { width: calc(min(410px, 50% - 234px) - var(--metertake, 0px)); }
+@media (pointer: coarse) { #meter .mhead { height: 38px; } #hud #meter [role="tab"], #hud #meter .mfold { height: 30px; padding: 0 9px; font-size: 14px; line-height: 30px; } #meter .mrow { height: 19px; font-size: 13.5px; } }

@@ -63,6 +63,7 @@ import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSwap } from './backend-swap.mjs';
 import { checkCommission } from './backend-commission.mjs';
+import { checkBag } from './backend-bag.mjs';
 import { checkSocial } from './backend-social.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -124,7 +125,7 @@ ok(/key = 'consumable_use'/.test(body('aotd.use_consumable')) && /aotd\.consumab
 ok(/has_unlock\(v_c\.id, 'leg_bag_holding_on'\)/.test(body('aotd.set_goods_slot')) && /= any \(v_c\.protected_slots\)/.test(body('aotd.set_goods_slot')), 'set_goods_slot needs the Bag of Holding On and a slot that is not one of the six');
 ok(/has_unlock\(p_character, 'leg_bag_holding_on'\)/.test(body('aotd.bag_slots')) && /bag_slots\(p_character\) - 1/.test(body('aotd.free_bag_slot')) && /bag_slots\(v_c\.id\) - 1/.test(body('aotd.move_item')) && !/between 0 and 24/.test(body('aotd.move_item')),
   'the bag is as big as aotd.bag_slots says in free_bag_slot and move_item');
-eq(Number(noComments.match(/slot >= 0 and slot <= (\d+) and corpse_id is null\)\s+or \(container = 'bank'/)?.[1]) + 1, N.RULES.bagSlotsHoldingOn, 'the widened bag-slot check stops at the Bag of Holding On\'s size');
+eq(Number(noComments.match(/slot >= 0 and slot <= (\d+) and corpse_id is null\)\s+or \(container = 'bank'/)?.[1]) + 1, 27, 'the widened bag-slot check stops at the Bag of Holding On\'s size of then (now: backend-bag.mjs)');
 ok(/v_v\.goods_slot/.test(body('aotd.report_kill')) && /kind in \('goods', 'material'\)/.test(body('aotd.report_kill')) && /cfg\('goods_slot_bounty'\)/.test(body('aotd.report_kill')) && /'bounty', v_bounty/.test(body('aotd.report_kill')),
   'report_kill: the goods slot keeps goods and materials only, and the killer is paid the bounty');
 ok(/has_unlock\(v_c\.id, 'leg_register_first_sale'\)/.test(body('aotd.settle_shop')) && /key = 'register_tip'/.test(body('aotd.settle_shop')) && /tips_paid = v_tipped \+ v_tips/.test(body('aotd.settle_shop')) && /'tips', v_tips/.test(body('aotd.settle_shop')),
@@ -174,7 +175,7 @@ eq(current(sql2), await generate(), 'generated seed block is current (run tools/
   const { meal, ...rules } = I.CONSUMABLE_USE;     // meals came later: tools/backend-fishing.mjs checks theirs
   eq(cfg('consumable_use'), rules, 'seed: consumable rules are items.js CONSUMABLE_USE');
   ok(Object.values(I.CONSUMABLES).every(c => I.CONSUMABLE_USE[c.effect]?.category), 'every consumable effect has a use rule');
-  eq([cfg('bag_slots_holding_on'), cfg('goods_slot_bounty'), cfg('register_tip')], [N.RULES.bagSlotsHoldingOn, ECON.bounty, ECON.registerTip], 'seed: the Bag of Holding On and the Register use net.js RULES / economy.js numbers');
+  eq([cfg('bag_slots_holding_on'), cfg('goods_slot_bounty'), cfg('register_tip')], [27, ECON.bounty, ECON.registerTip], 'seed: the Bag of Holding On and the Register use net.js RULES / economy.js numbers');
   eq([N.RULES.goodsSlotBounty, N.RULES.registerTipPct, N.RULES.registerTipCapPerDay], [ECON.bounty, ECON.registerTip.pct, ECON.registerTip.capPerDay], 'net.js RULES carry economy.js\'s bounty and tip');
   const defIns = seedBlock.match(/insert into aotd\.item_defs \(([^)]*)\) values\n([\s\S]*?)\non conflict/);
   const maxQty = [...(defIns?.[2] || '').matchAll(/^  \('([^']+)', (?:'(?:[^']|'')*'), '(\w+)',.*, (\d+)\)[,]?$/gm)].map(m => [m[2], +m[3]]);
@@ -190,7 +191,7 @@ eq(current(sql2), await generate(), 'generated seed block is current (run tools/
 const num = re => { const m = noComments.match(re); return m ? Number(m[1]) : NaN; };
 eq(num(/capacity\s+int not null default (\d+)/), N.RULES.capacity, 'capacity');
 eq(num(/heartbeat_at > now\(\) - interval '(\d+) minutes'/) * 60, N.RULES.staleSecs, 'stale seat');
-eq(num(/container = 'bag'\s+and slot between 0 and (\d+)/) + 1, N.RULES.bagSlots, 'bag size');
+eq(num(/container = 'bag'\s+and slot between 0 and (\d+)/) + 1, 25, 'bag size (first migration; now: backend-bag.mjs)');
 eq(num(/container = 'bank'\s+and slot between 0 and (\d+)/) + 1, N.RULES.bankSlots, 'bank size');
 eq(num(/cardinality\(s\) = (\d+)/), N.RULES.protectedCount, 'protected count');
 eq(num(/level\s+int not null default 1 check \(level between 1 and (\d+)\)/), I.MAX_LEVEL, 'max level');
@@ -286,7 +287,7 @@ ok(!serverGearCheck({ base: 'plate_chest', level: 20, rarity: 'rare', profile: '
 ok(serverGearCheck({ base: 'plate_chest', level: 20, rarity: 'rare', profile: 'bouncer', stats: { healing_power: 4 } }), 'bouncer plate never rolls healing power');
 
 // ---- 4. net.js rules and an offline playthrough ----------------------------------------------------
-ok(N.validProtected([0, 1, 2, 3, 4, 5]) && !N.validProtected([0, 1, 2, 3, 4]) && !N.validProtected([0, 1, 2, 3, 4, 4]) && !N.validProtected([0, 1, 2, 3, 4, 25]), 'protected slot rule');
+ok(N.validProtected([0, 1, 2, 3, 4, 5]) && !N.validProtected([0, 1, 2, 3, 4]) && !N.validProtected([0, 1, 2, 3, 4, 4]) && N.validProtected([0, 1, 2, 3, 4, 51]) && !N.validProtected([0, 1, 2, 3, 4, 52]), 'protected slot rule');
 const servers = [{ id: 1, ruleset: 'pvp', num: 1, capacity: 128 }, { id: 2, ruleset: 'pvp', num: 2, capacity: 128 }];
 eq(N.pickServer(servers, 'pvp', () => 0)?.id, 1, 'lowest-numbered server first');
 eq(N.pickServer(servers, 'pvp', s => (s.id === 1 ? 128 : 5))?.id, 2, 'full server skipped');
@@ -305,7 +306,7 @@ eq([N.npcBudget(0, false, 3600), N.npcBudget(1, false, 450), N.npcBudget(2, true
 ok(N.lootBudget(10, 30, true).items > N.lootBudget(10, 30, false).items, 'PvP allows more drops');
 eq([N.npcBudget(0, false, 450, true), N.npcBudget(1, true, 45, true), N.npcBudget(0, false, 450, false)], [10, 3, 0], 'the Register of First Sale is a cashier that is always there');
 eq([N.registerTips(1000, 0), N.registerTips(100000, 0), N.registerTips(1000, 290), N.registerTips(1000, 300), N.registerTips(20, 0)], [30, 300, 10, 0, 0], 'register tips: 3% of NPC income under a 300 gold day cap');
-eq([N.bagSlotsFor([]), N.bagSlotsFor(['leg_bag_holding_on']), N.bagSlotsFor(['leg_register_first_sale'])], [25, 27, 25], 'bag size: 27 only with the Bag of Holding On');
+eq([N.bagSlotsFor([]), N.bagSlotsFor(['leg_bag_holding_on']), N.bagSlotsFor(['leg_register_first_sale'])], [50, 52, 50], 'bag size: 52 only with the Bag of Holding On');
 {
   const bagItems = [{ id: 1, slot: 0, kind: 'gear' }, { id: 2, slot: 9, kind: 'gear' }, { id: 3, slot: 26, kind: 'goods' }, { id: 4, slot: 12, kind: 'material' }];
   const sp = N.corpseSplit(bagItems, [0, 1, 2, 3, 4, 5], 26);
@@ -440,18 +441,18 @@ eq([N.bagSlotsFor([]), N.bagSlotsFor(['leg_bag_holding_on']), N.bagSlotsFor(['le
     eq((await net.useConsumable(A, tonic.id)).left, 0, 'offline: after the cooldown the last potion is drunk');
     const ring = put(A, 2, { kind: 'gear', base: 'ring', name: 'Plain Ring' });
     await refuses(net.useConsumable(A, ring.id), 400, 'offline: gear is not a consumable');
-    // the Bag of Holding On: 27 slots and a goods slot, only with the unlock
-    eq((await net.loadCharacter(A)).character.bag_slots, 25, 'offline: 25 bag slots without the Bag of Holding On');
+    // the Bag of Holding On: 52 slots and a goods slot, only with the unlock
+    eq((await net.loadCharacter(A)).character.bag_slots, 50, 'offline: 50 bag slots without the Bag of Holding On');
     await refuses(net.setGoodsSlot(A, 10), 403, 'offline: no goods slot without the Bag of Holding On');
-    await refuses(net.moveItem(A, 'bag', 2, 'bag', 25), 400, 'offline: slot 25 does not exist without it');
+    await refuses(net.moveItem(A, 'bag', 2, 'bag', 50), 400, 'offline: slot 50 does not exist without it');
     eq((await net.acceptQuest(A, 'leg_chain_bag')).state, 'active', 'offline: the bag chain is accepted');
     W.quests[A].leg_chain_bag.accepted_at -= 3600000;
     eq((await net.turnInQuest(A, 'leg_chain_bag')).unlocks, ['leg_bag_holding_on'], 'offline: the Bag of Holding On is an unlock');
-    eq((await net.loadCharacter(A)).character.bag_slots, 27, 'offline: 27 bag slots with it');
-    eq((await net.moveItem(A, 'bag', 2, 'bag', 26)).moved, ring.id, 'offline: slot 26 takes an item now');
-    await refuses(net.moveItem(A, 'bag', 26, 'bag', 27), 400, 'offline: and there is no slot 27');
+    eq((await net.loadCharacter(A)).character.bag_slots, 52, 'offline: 52 bag slots with it');
+    eq((await net.moveItem(A, 'bag', 2, 'bag', 51)).moved, ring.id, 'offline: slot 51 takes an item now');
+    await refuses(net.moveItem(A, 'bag', 51, 'bag', 52), 400, 'offline: and there is no slot 52');
     await refuses(net.setGoodsSlot(A, 3), 409, 'offline: the goods slot cannot be one of the six protected slots');
-    await refuses(net.setGoodsSlot(A, 27), 400, 'offline: the goods slot must be a bag slot');
+    await refuses(net.setGoodsSlot(A, 52), 400, 'offline: the goods slot must be a bag slot');
     eq((await net.setGoodsSlot(A, 10)).goods_slot, 10, 'offline: the goods slot is set');
     eq((await net.setProtectedSlots(A, [0, 1, 2, 3, 4, 10])).goods_slot, null, 'offline: protecting that slot as one of the six clears the goods slot');
     await net.setProtectedSlots(A, [0, 1, 2, 3, 4, 5]);
@@ -972,6 +973,7 @@ else {
 await checkDestroy({ ok, eq, PGlite });
 await checkCharacters({ ok, eq, PGlite });
 await checkSocial({ ok, eq, PGlite });
+await checkBag({ ok, eq, PGlite });       // the doubled bag
 await checkSwap({ ok, eq, PGlite });      // trading face to face, and with agents
 await checkCommission({ ok, eq, PGlite });      // the agents' crafting orders
 console.log(`${pass} passed, ${failed} failed`);

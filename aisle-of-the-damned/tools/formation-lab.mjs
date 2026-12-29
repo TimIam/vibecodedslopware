@@ -52,7 +52,7 @@ export async function fight({ before = false, seeds = 6, secs = 40, cls = 'bounc
   const R = { dmg: 0, heal: 0, taken: 0, by: {}, near: 0, stacked: 0, n: 0, reach: {}, walked: 0 };
   for (let seed = 1; seed <= seeds; seed++) {
     const G = await group({ before, seed, cls }), [x, z] = openSpot(G, 14, 130); place(G, x, z - 9); drive(G, 1); const was = new Map();
-    quiet(G); const m = F.makeMonster(G.world, W.creature('weevil_rat'), { x, z: z + 2, level: 12, dmgMult: 3 }); m.maxHp = m.hp = 1e9; G.attack(m);
+    quiet(G); const m = F.makeMonster(G.world, W.creature('weevil_rat'), { x, z: z + 2, level: 12, dmgMult: 3 }); m.maxHp = m.hp = 1e9; m.speed = 0; G.attack(m);      // (it stands: nobody roots what the group is hitting, js/control.js, and here only the formation is measured)
     drive(G, secs, undefined, { each: t => {
       for (const e of G.world.fx) {
         const s = G.world.byId(e.src), o = G.world.byId(e.id);

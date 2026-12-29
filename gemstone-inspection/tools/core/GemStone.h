@@ -494,6 +494,9 @@ inline Cut DrawCut(const Profile& v, Rng& r)
 	float sum = 0; for (const Share& q : *l) sum += q.share; float x = r.F() * sum; for (const Share& q : *l) { x -= q.share; if (x <= 0) return q.cut; } return l->front().cut;
 }
 
+// Half the width of the square in the middle of a pressure-grown diamond: well inside the table, so all of it can be seen.
+inline float SectorWidth(const CutShape& c) { return 0.24f * std::min(c.rx, c.ry); }
+
 inline Stone Generate(int profile, uint64_t seed)
 {
 	using namespace Detail;
@@ -571,7 +574,7 @@ inline Stone Generate(int profile, uint64_t seed)
 		switch (q.first)
 		{
 		case Obs::GrowthSectors:
-			o.growth = Growth::HphtSectors; o.growthStrength = 1; o.growthFreq = 7; o.growthRatio = r.Range(0.95f, 1.08f); o.growthOrigin = Vec3{r.Range(-0.2f, 0.2f), r.Range(-0.2f, 0.2f), s.cut.bottom * r.Range(0.4f, 0.6f)}; o.growthColor = Vec3(0.02f, 0.07f, 0.55f) * (1 / size); o.absO = o.absE = Vec3(0.006f, 0.014f, 0.06f);
+			o.growth = Growth::HphtSectors; o.growthStrength = 1; o.growthFreq = 7; o.growthRatio = r.Range(0.95f, 1.08f); o.growthOrigin = Vec3{r.Range(-0.2f, 0.2f), r.Range(-0.2f, 0.2f), s.cut.bottom * r.Range(0.4f, 0.6f)}; o.growthColor = Vec3(0.07f, 0.21f, 1.0f) * (1 / size); o.growthRadius = SectorWidth(s.cut); o.absO = o.absE = Vec3(0.006f, 0.014f, 0.06f);
 			break;
 		case Obs::OctahedralGraining:
 			o.growth = Growth::OctahedralPatchy; o.growthStrength = 1; o.growthFreq = r.Range(4.5f, 7); o.growthColor = r.Chance(0.6f) ? Vec3(0.16f, 0.27f, 0.42f) : Vec3(0.20f, 0.20f, 0.20f); o.growthOrigin = Vec3{r.Range(-0.4f, 0.4f), r.Range(-0.4f, 0.4f), -0.4f};
@@ -823,7 +826,7 @@ inline Optics DeepOptics(const Stone& s)
 	Optics o = s.optics;
 	if (s.Has(Obs::DeepOctahedral)) { o.glowGrowth = Growth::OctahedralPatchy; if (o.growth != Growth::OctahedralPatchy) { o.growthFreq = 4.5f; o.growthOrigin = Vec3(0.2f, 0.1f, -0.5f); } }
 	if (s.Has(Obs::DeepNetwork)) { o.glowGrowth = Growth::Web; o.growthFreq = 1.5f; }
-	if (s.Has(Obs::DeepSectors)) { o.glowGrowth = Growth::HphtSectorsPlain; if (o.growth != Growth::HphtSectors) { o.growthRatio = 1; o.growthOrigin = Vec3(0, 0, s.cut.bottom * 0.5f); } }
+	if (s.Has(Obs::DeepSectors)) { o.glowGrowth = Growth::HphtSectorsPlain; if (o.growth != Growth::HphtSectors) { o.growthRatio = 1; o.growthRadius = SectorWidth(s.cut); o.growthOrigin = Vec3(0, 0, s.cut.bottom * 0.5f); } }
 	if (s.Has(Obs::DeepStriations)) { o.glowGrowth = Growth::CvdLayers; o.growthFreq = 9; o.growthOrigin = Normalize(Vec3(0.25f, 0.1f, 1)); }
 	if (s.Has(Obs::DeepCurved)) o.glowGrowth = Growth::CurvedStriae;
 	if (s.Has(Obs::DeepAngular)) { o.glowGrowth = Growth::AngularZoning; if (o.growth != Growth::AngularZoning) o.growthFreq = 6; }
@@ -835,7 +838,7 @@ inline Optics DeepOptics(const Stone& s)
 inline Optics OpticsFor(const Stone& s, const View& v)
 {
 	Optics o = v.lamp == Lamp::DeepUV ? DeepOptics(s) : s.optics;
-	if (v.lamp == Lamp::ShortWave && s.Has(Obs::SwCross) && o.growth != Growth::HphtSectors) { o.growthRatio = 1; o.growthOrigin = Vec3(0, 0, s.cut.bottom * 0.5f); }
+	if (v.lamp == Lamp::ShortWave && s.Has(Obs::SwCross) && o.growth != Growth::HphtSectors) { o.growthRatio = 1; o.growthRadius = SectorWidth(s.cut); o.growthOrigin = Vec3(0, 0, s.cut.bottom * 0.5f); }
 	return o;
 }
 }

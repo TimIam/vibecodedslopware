@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The agents' crafting orders (20261229180000_aotd_commissions.sql) played on PGlite: the same orders as js/commission.js, taking,
+// The agents' crafting orders (20261229210000_aotd_commissions.sql) played on PGlite: the same orders as js/commission.js, taking,
 // crafting, handing over, and everything somebody might try. Part of tools/backend-check.mjs; alone:
 //   AOTD_PGLITE=<package folder> node tools/backend-commission.mjs
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import * as I from '../js/items.js';
 import { PROFS, SLOTS, COMMISSION, orderAt, turnAt, ordersAt, payFor, tipFor, orderXp } from '../js/commission.js';
 
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
-export const COMMISSION_MIGRATION = '20261229180000_aotd_commissions.sql';
+export const COMMISSION_MIGRATION = '20261229210000_aotd_commissions.sql';
 const STUB = `create role anon; create role authenticated; create role service_role; create schema auth;
   create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`;
@@ -102,6 +102,7 @@ export async function checkCommission({ ok, eq, PGlite }) {
   // ---- quality
   const fine = all.find(o => o.quality === 96 && o.kind === 'gear'); await setSkill('Bob', fine.prof, fine.skill); await rpc('Bob', 'commission_take', fine.key);
   await fails('PT409', /better work/, hand('Bob', fine, [await mk('Bob', fine)]), 'good is not good enough for a rare order'); const g0 = (await char('Bob')).gold, rare = await hand('Bob', fine, [await mk('Bob', fine, { quality: 101, rarity: 'masterwork' })]); ok(rare.pay > fine.pay && rare.pay <= fine.pay * COMMISSION.best, 'orders: better work pays more, up to double', JSON.stringify([rare, fine.pay])); eq((await char('Bob')).gold - g0, rare.pay + rare.tip, 'orders: to the coin');
+  await db.query('update aotd.commissions set paid = 1 where character_id = $1', [P.Bob.id]);     // a dear one ends Bob's day, and which is open goes by the clock
 
   // ---- a dish has no mark: what you cooked is counted
   await setSkill('Ann', 'cooking', 0); await setSkill('Bob', 'cooking', 0); await rpc('Bob', 'commission_take', stew.key); await rpc('Ann', 'commission_take', stew.key); await give('Bob', stew.item, stew.qty);

@@ -1,6 +1,6 @@
 // Aisle of the Damned: crafting orders. Agents (computer players, js/agents.js) want things that a player's profession makes and
 // pay for them. This file is what they want, what they pay and the limits: pure rules, no DOM, no clock. The live server
-// works the same out by itself (supabase/migrations/20261229180000_aotd_commissions.sql: commission_order, commission_take,
+// works the same out by itself (supabase/migrations/20261229210000_aotd_commissions.sql: commission_order, commission_take,
 // commission_deliver) and believes nothing a client says; offline js/net.js runs this file. tools/backend-commission.mjs
 // plays both and compares them, so a change here needs a new migration. (js/orders.js is something else: orders to your group.)
 //

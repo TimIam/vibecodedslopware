@@ -19,7 +19,7 @@ test('the list: newest first, twelve, seven days', () => {
   let rows = []; for (let i = 0; i < 15; i++) rows = remember(rows, { id: i, item: {}, price: 1, at: 1000 + i }, 2000);
   assert.deepEqual(rows.map(r => r.id), [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3]); assert.equal(rows.length, KEEP);
   assert.equal(fresh(rows, 1010 + 7 * 864e5).length, 4);
-  assert.deepEqual([homeSlot([null, 1], 0), homeSlot([1, null], 0), homeSlot([1, 1], 0), homeSlot([1, null], 9)], [0, 1, -1, 1]);
+  assert.deepEqual([[[null, 1], 0], [[1, null], 0], [[1, 1], 0], [[1, null], 9]].map(([slots, was]) => homeSlot({ slots }, was)), [0, 1, -1, 1]);
 });
 test('the very same item for exactly what was paid, whole stacks unmerged, round and round for nothing', async () => {
   const g = await start(), s = g.char.bag.slots;

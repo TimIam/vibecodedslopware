@@ -101,6 +101,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
       if (now() - lastPoll > POLL * 1000) S.refresh();
       const h = G.hero;
       if (groupCh && h) groupCh.send('vit', { hp: Math.max(0, Math.round(h.hp)), max: Math.round(h.maxHp), l: G.char.level, a: zone(), x: Math.round(h.x), z: Math.round(h.z), ...(h.res ? { r: Math.round(h.res.cur), rm: Math.round(h.res.max) } : {}), ...(h.alive === false || h.ghost || G.char.ghost ? { d: 1 } : {}), ...(now() - told >= 5000 && (told = now()) && (grown = G.growth?.tell()) ? { g: grown } : {}) });      // g: what the agents near us have earned (js/growth.js)
+      G.waypoints?.beat();
       // invites run out by themselves
       const n = d.invites.length + d.offers.length;
       d.invites = d.invites.filter(i => i.until > now()); d.offers = d.offers.filter(i => i.until > now());
@@ -205,6 +206,7 @@ export function createSocial(G, Net, { onChat = () => { }, now = () => Date.now(
     try {
       groupCh = Net.openGroupChannel(id);
       groupCh?.on('order', m => G.orders?.hear(m));      // marks and orders (js/orders.js)
+      groupCh?.on('way', m => G.waypoints?.hear(m));      // waypoints on the local map (js/waypoints.js)
       groupCh?.on('vit', m => {
         if (!S.inGroup(m?.c) || ![m.hp, m.max, m.l].every(Number.isFinite) || m.max <= 0) return;
         vitals.set(m.c, { hp: Math.max(0, Math.min(m.hp, m.max)), max: m.max, level: Math.max(1, Math.min(25, m.l | 0)), zone: String(m.a || '').slice(0, 40), x: +m.x || 0, z: +m.z || 0, t: now(), dead: !!m.d,

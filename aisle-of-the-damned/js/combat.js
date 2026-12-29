@@ -674,6 +674,20 @@ export function moveSpeed(w, f) {
   return s;
 }
 
+// Songs and chants give health a sliver at a time. What each singer really gave is told once a second ('regen': the meter counts
+// it, nothing is drawn).
+function regen(w, f, v) {
+  const was = f.hp; f.hp = Math.min(f.maxHp, f.hp + v);
+  const got = f.hp - was; if (!(got > 0)) return;
+  const from = aurasOn(w, f).filter(a => a.mods?.hpRegen > 0), all = from.reduce((n, a) => n + a.mods.hpRegen, 0), sung = f.sung ||= { at: w.t + 1, by: new Map() };
+  for (const a of from) sung.by.set(a.src, (sung.by.get(a.src) || 0) + got * a.mods.hpRegen / all);
+}
+function tellRegen(w, f) {
+  if (w.t < f.sung.at) return;
+  for (const [src, n] of f.sung.by) if (n >= 1) { emit(w, 'regen', { src, tgt: f.id, amount: Math.floor(n) }); f.sung.by.set(src, n % 1); }
+  f.sung.at = w.t + 1;
+}
+
 /** Advance the world by dt seconds. */
 export function step(w, dt) {
   w.t += dt;
@@ -705,7 +719,8 @@ export function step(w, dt) {
     if (f.powers) stepPowers(w, f);
     const m = modsOf(w, f);
     // Regen.
-    if (m.hpRegen) f.hp = Math.min(f.maxHp, f.hp + m.hpRegen * f.power * dt);
+    if (m.hpRegen) regen(w, f, m.hpRegen * f.power * dt);
+    if (f.sung) tellRegen(w, f);
     if (f.res.type === 'rage') {
       if (t - f.lastCombatAt > COMBAT.outOfCombat) f.res.cur = Math.max(0, f.res.cur - COMBAT.rageDecay * dt);
     } else f.res.cur = Math.min(f.res.max, f.res.cur + (f.res.regen + m.resRegen) * dt);
@@ -772,7 +787,7 @@ export function step(w, dt) {
     const tgt = byId(w, f.autoTarget);
     if (!tgt || !tgt.alive || !isEnemy(f, tgt) || !canSee(f, tgt)) continue;
     if (dist(f, tgt) > f.basic.range) continue;
-    if (t < f.swingAt) continue;
+    if (t < f.swingAt || w.withhold?.(f, tgt)) continue;      // withhold: it is held by something a blow would break (js/control.js)
     const m = modsOf(w, f);
     f.swingAt = t + f.basic.interval / m.attackSpeed;
     dealDamage(w, f, tgt, f.basic.damage, { school: f.basic.school, direct: true, ability: 'basic' });
@@ -820,7 +835,7 @@ export function unpackPet(w, owner, pack, x, y) {
 }
 
 const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
-const petSpares = (w, p, e) => !!w.spare?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
+const petSpares = (w, p, e) => !!w.spare?.(p, e) || !!w.withhold?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
 
 /** Give the pet a stance or an order. cmd: a PET_STANCES or PET_ORDERS id. targetId: for attack. */
 export function petCommand(w, owner, cmd, targetId = null) {
@@ -874,7 +889,7 @@ function resolvePetSkill(w, p, k, t) {
 /** What the pet goes for this tick, by order then stance. */
 export function petPick(w, p, owner) {
   const ord = p.orderTarget != null ? byId(w, p.orderTarget) : null;
-  if (petCanHit(p, ord)) return ord;
+  if (petCanHit(p, ord) && !w.withhold?.(p, ord)) return ord;
   p.orderTarget = null;
   if (p.stance === 'passive' || w.t < (p.recallUntil || 0)) return null;
   const ot = owner.autoTarget != null ? byId(w, owner.autoTarget) : null;
