@@ -1,5 +1,6 @@
 extends RefCounted
-## Hired help: a job whose role is on duty is done by them while the player watches.
+## Hired help: a job whose role is on duty is done by them, while the player is anywhere but at that
+## counter (usually at the manager's desk). At the counter the player has taken the place over.
 
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
@@ -11,6 +12,7 @@ const Ui = preload("res://flow/ui.gd")
 const WORK := 2.4           # seconds at the work for a beginner
 const QUICKER := 0.25       # less for each step of skill
 const LINGER := 3.2         # how long the outcome stays before that customer goes
+const STATION := {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}
 
 var flow: Node
 var member := {}            # who is on the job in hand
@@ -18,8 +20,21 @@ var member := {}            # who is on the job in hand
 func _init(owner_flow: Node) -> void:
 	flow = owner_flow
 
-## Who takes this job, or {} when it is the player's. Lessons are always the player's own.
+## Who takes this job, or {} when it is the player's: nobody hired for it, or the player stands there.
 func worker(job: Dictionary) -> Dictionary:
+	return {} if flow.queue.station == flow.Queue.station_of(job.type) else helper(job)
+
+## Is somebody on duty at this counter today?
+func staffed(station: String) -> bool:
+	return not flow.tutorial() and STATION.values().has(station) \
+		and not Business.on_duty(Game.staff, STATION.find_key(station)).is_empty()
+
+## In their place, not still walking back to it.
+func ready(who: Dictionary) -> bool:
+	return flow.fast or flow.main.shop.staff_ready(who.role)
+
+## Who is hired to do a job like this, wherever the player is, or {}. Lessons are always the player's own.
+func helper(job: Dictionary) -> Dictionary:
 	if flow.tutorial():
 		return {}
 	match job.type:
@@ -51,7 +66,7 @@ func start(who: Dictionary) -> void:
 			for it in job.items:
 				shop.take_item(it.id)
 		"appraiser":
-			line = "Let me get my loupe on that."
+			line = "Let me get my loupe on that." if not job.has("call") else "I'll finish this one off."
 			shop.put_stone(job.stone, "inspect")
 		"cutter":
 			line = "Lovely rough. To the wheel!"
@@ -59,10 +74,56 @@ func start(who: Dictionary) -> void:
 	flow._say(title(), line, [], member.role)
 	shop.customer_talk(flow.customer_id, 1.4)
 	Sfx.play("pop")
-	if flow.fast:
+	if flow.fast or job.has("call"):    # nothing left to study: the call is made, only the deal is open
 		finish()
 	else:
 		flow.cur.work = WORK - QUICKER * (int(member.skill) - 1)
+
+## The player has walked away from a customer they had begun on: whoever is hired here picks them up from
+## where they were left. A till half way through is shut and rung up again (no money has moved yet), a
+## stone with no call on it is looked at afresh, and a call already made, with whatever it cost, stands.
+func take_back(who: Dictionary) -> void:
+	var job: Dictionary = flow.job
+	match flow.stage:
+		"register":
+			flow.register.close()
+			flow._tidy_counter("register")
+			flow.main.shop.set_stock(flow.stock.duplicate())
+		"haggle":
+			job["haggle"] = flow.barter.haggle
+			flow.barter.close()
+	if job.type == "buy":
+		job.remaining = []
+		flow.highlighted = []
+		flow.main.shop.highlight_items([])
+	start(who)
+
+## The player has come to the counter while its employee was at work on the customer in hand: it goes on
+## from there as the player's own.
+func give_way() -> void:
+	if flow.stage != "staff":
+		return
+	var job: Dictionary = flow.job
+	job.erase("by")
+	flow.cur.member = {}
+	match job.type:
+		"buy":
+			if job.items.is_empty():
+				flow.stage = "greet"
+				flow._say_greet()
+			else:    # the pieces are out of their cases already
+				job.remaining = []
+				flow.highlighted = []
+				flow.stage = "checkout"
+				flow.cur["ring_in"] = flow.RING_BEAT
+				flow._talk("Lovely. Ring me up!", [])
+		"cut":
+			flow.main.shop.set_desk_busy(false)
+			flow.stage = "greet"
+			flow._say_greet()
+		_:
+			flow.stage = "stone"
+			flow._say_stone()
 
 ## The work is done: settle it, say what happened and write it in the day's log.
 func finish() -> void:
@@ -132,13 +193,15 @@ func _serve() -> Dictionary:
 func _read_stone() -> Dictionary:
 	var job: Dictionary = flow.job
 	var stone: Dictionary = job.stone
-	var kind := Business.appraiser_call(member, stone, flow.rng)
-	job["stars"] = flow.grade(kind)
+	var made: bool = job.has("call")    # the player's, before they walked away: it stands
+	var kind: String = job.call if made else Business.appraiser_call(member, stone, flow.rng)
+	if not made:
+		job["stars"] = flow.grade(kind)
 	var right: bool = job.right
 	var called := Gems.kind_name(kind)
-	var line := "I'd call it: %s." % called
+	var line := ("We'll go with your call: %s." if made else "I'd call it: %s.") % called
 	if kind == "lab":
-		line = "I sent it to the laboratory: %s." % Gems.kind_name(stone.truth)
+		line = ("The laboratory says: %s." if made else "I sent it to the laboratory: %s.") % Gems.kind_name(stone.truth)
 	var verdict := "right"
 	if not right and kind != "lab":
 		verdict = "wrong, it was %s" % Gems.kind_name(stone.truth)
@@ -150,8 +213,12 @@ func _read_stone() -> Dictionary:
 	var log := "%s called %s's stone %s: %s." % [member.name, job.person.name, called, verdict]
 	if kind == "lab":    # not a name for a stone, so it reads differently
 		log = "%s sent %s's stone to the laboratory%s." % [member.name, job.person.name, "" if right else ", though it was not needed"]
+	if made:
+		log = "%s finished %s's stone on your call, %s: %s." % [member.name, job.person.name, called, verdict]
 	var haggle := {}
-	if job.type == "sell":    # an appraiser never makes an offer to someone who came for an appraisal
+	if job.has("haggle"):    # one the player had begun: seen through
+		haggle = _finish_haggle(job.haggle)
+	elif job.type == "sell" and not made:    # an appraiser never makes an offer to someone who came for an appraisal
 		if kind == "lab":
 			Game.add_money(-Days.LAB_FEE)
 			line += " The fee was %s." % Ui.money(Days.LAB_FEE)
@@ -193,6 +260,12 @@ func _haggle(stone: Dictionary) -> Dictionary:
 		job["rude"] = true
 	return {"paid": h.paid, "stars": h.stars, "reason": "" if h.paid > 0 else h.result.reason}
 
+func _finish_haggle(h: RefCounted) -> Dictionary:
+	Barter.staff_finish(h, int(member.skill), flow.rng)
+	if h.paid > Game.money:    # the takings were spent in the office meanwhile
+		return {"paid": 0, "stars": 0, "reason": "declined"}
+	return {"paid": h.paid, "stars": h.stars, "reason": "" if h.paid > 0 else h.result.reason}
+
 func _cut() -> Dictionary:
 	var job: Dictionary = flow.job
 	var score := Business.cutter_score(member, flow.rng)
@@ -200,10 +273,11 @@ func _cut() -> Dictionary:
 	var quality: Dictionary = got.quality
 	var one: String = Gems.SPECIES[job.species].one
 	Game.order_taught = true
-	var line := "One %s %s %s, done!" % [quality.name.to_lower(), one, Business.CUTS[job.cut].name.to_lower()]
-	if got.happy:
-		flow.main.shop.put_item(Business.cut_piece(job.species, job.cut, quality.id, "order"), "inspect")
-	else:
-		line = "Oh no, I chipped it. No fee."
+	var percent := Business.percent(score)
+	var line := "One %s %s %s, a %d%% cut. That's %s!" % [quality.name.to_lower(), one, Business.CUTS[job.cut].name.to_lower(),
+		percent, Ui.money(got.fee)]
+	flow.main.shop.put_item(Business.cut_piece(job.species, job.cut, score, "order"), "inspect")
+	if not got.happy:
+		line = "Oh no, I chipped it. A %d%% cut: only %s." % [percent, Ui.money(got.fee)]
 	return {"line": line, "money": got.fee, "stars": got.stars, "good": 1 if got.happy else -1, "happy": got.happy,
-		"log": "%s cut %s's %s: %s. %s" % [member.name, job.person.name, one, quality.name.to_lower(), flow.signed(got.fee)]}
+		"log": "%s cut %s's %s: %s, %d%%. %s" % [member.name, job.person.name, one, quality.name.to_lower(), percent, flow.signed(got.fee)]}

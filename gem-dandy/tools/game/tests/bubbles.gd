@@ -1,12 +1,13 @@
 extends SceneTree
 ## Speech bubbles stay off everything that can be clicked, tapped or dragged:
 ##   node gem-dandy/tools/godot.mjs script res://tests/bubbles.gd
-## Plays sales by cash and by card, appraisals, haggles, the lessons, walkouts and a full line at both
-## counters at desktop, phone and sideways-phone sizes, and looks at every bubble on screen, all the time,
+## Plays sales by cash and by card, appraisals, haggles, the lessons, walkouts, a full line at every counter,
+## the cutting station and a day run from the manager's desk at desktop, phone and sideways-phone sizes, and looks at every bubble on screen, all the time,
 ## against every live button, person, piece, box, bill and slider. It finds these for itself, so that a
 ## thing the game forgot to tell its bubbles about is caught. Never touches the real save.
 
 const Touch = preload("res://ui/touch.gd")
+const CashMoney = preload("res://cashdrawer/money.gd")
 
 ## [name, window, a finger's screen]
 const SIZES := [["desktop 1920x1080", Vector2i(1920, 1080), false], ["1280x720", Vector2i(1280, 720), false],
@@ -44,6 +45,7 @@ func _run() -> void:
 		await _cutting_order()
 		await _walkouts()
 		await _line()
+		await _staff_day()
 		print("%s: %d bubbles looked at so far, %d kinds of overlap" % [_size, _looked,
 			_found.keys().filter(func(k): return k.begins_with(_size)).size()])
 		main.queue_free()
@@ -106,18 +108,18 @@ func _cash_sale() -> void:
 		till.cash.hand_button.pressed.emit()
 		await _watch("short change said", 0.9)
 		var left: int = till.change_due()
-		for value in till.COINS:
+		for value in till.PIECES:
 			while left >= value:
 				till.add_change(value)
 				left -= value
 		await _watch("change on the counter", 0.9)
-		till.add_change(till.COINS[0])
+		till.add_change(till.PIECES[0])
 		till.cash.hand_button.pressed.emit()
 		await _watch("too much change said", 0.9)
 		if flow.stage != "done":
 			till.clear_change()
 			left = till.change_due()
-			for value in till.COINS:
+			for value in till.PIECES:
 				while left >= value:
 					till.add_change(value)
 					left -= value
@@ -172,7 +174,7 @@ func _appraisal() -> void:
 func _haggle() -> void:
 	for spec in [["s_golden", ""], ["d_cvd", "dia_natural"]]:
 		await _day(9)
-		game.money = 20000
+		game.money = 20000 * 100
 		flow._force_job({"type": "sell", "case": spec[0], "carats": 0.3})
 		await _watch("seller greeting", 1.6)
 		flow.accept_look()
@@ -209,6 +211,49 @@ func _cutting_order() -> void:
 	await _day(9)
 	flow._force_job({"type": "cut", "species": "ruby", "cut": "step"})
 	await _watch("cutting order asked", 1.8)
+	flow.accept_order()
+	main.cutting.close()
+	flow.desk.on_finished({"score": 0.95, "quality": "superb"})
+	await _watch("cut stone handed over", 1.6)
+	flow.carry_on()
+
+## Everything the shop can have, run from the manager's desk: the staff talk, the player takes over at each
+## counter in turn and goes back, and looks in at the office.
+func _staff_day() -> void:
+	for level in [1, 3]:
+		await _quiet()
+		game.tools = ["desk", "dops", "polisher"]
+		game.learned = ["cabochon", "step"]
+		game.expansion = level
+		game.xp = load("res://data/business.gd").LEVELS[3]
+		game.level = 4
+		for role in ["cashier", "appraiser", "cutter"]:
+			flow.dev_command("hire:" + role)
+		flow.sync_shop()
+		flow._stand_at("desk", true)
+		flow._present()
+		var at := "size %d: " % level
+		for what in ["buy", "sell:d_crystal", "cut:ruby:step", "buy", "appraise:r_filled", "cut:ruby:cabochon", "buy", "buy"]:
+			flow.dev_command("join:" + what)
+			await _watch(at + "the staff's customers come in", 0.5)
+		flow.fast = false
+		flow.queue.next_in = 9999.0
+		await _watch(at + "the staff at work, from the desk", 9.0)
+		for what in ["buy", "sell:d_crystal", "cut:ruby:step"]:
+			flow.dev_command("join:" + what)
+		await _watch(at + "more come in", 5.0)
+		for where in ["cut", "inspect", "register"]:
+			flow.go(where)
+			await _watch(at + "taking over: " + where, 3.5)
+		flow.go("desk")
+		await _watch(at + "back at the desk", 4.0)
+		flow.open_office()
+		await _watch(at + "the office from the desk", 0.5)
+		main.office.close()
+		await _watch(at + "and back", 0.6)
+		flow.fast = true
+		game.staff = []
+		game.expansion = 1
 
 func _walkouts() -> void:
 	await _day(9)
@@ -280,6 +325,9 @@ func _wait(seconds: float) -> void:
 func _watch(moment: String, seconds: float) -> void:
 	_moment = moment
 	await _frames(SETTLE)
+	# process_frame comes after people have taken their steps but before anything has been laid out for them;
+	# a timer runs out at the end of the frame, when the screen is as it will be drawn.
+	await create_timer(0.0).timeout
 	var stop := Time.get_ticks_msec() + int(seconds * 1000.0)
 	while true:
 		_look()
@@ -434,16 +482,19 @@ func _shop_targets(out: Array, covering: bool) -> void:
 				var who: Dictionary = flow.queue.find(int(t_id))
 				live = not who.is_empty() and not (who.station == at and flow.queue.is_head(who))
 			"item":
-				live = at != "register" or (flow.stage == "greet" and flow.job.get("type") == "buy")
+				live = at in ["inspect", "cut"] or (at == "register" and flow.stage == "greet" and flow.job.get("type") == "buy")
 			"register":
 				live = at != "register" or flow.stage == "checkout"
 			"inspect":
 				live = at != "inspect"
 			"stone":
 				live = at != "inspect" or flow.stage == "stone"
-			"desk":
-				live = (at == "inspect" and flow.stage == "greet" and flow.job.get("type") == "cut") \
-					or (at != "inspect" and not flow.queue.head("inspect").is_empty())
+			"desk":        # the cutting table
+				live = at != "cut" or (flow.stage == "greet" and flow.job.get("type") == "cut")
+			"manager", "computer":
+				live = true
+			"staff":       # tapping them runs you to where they work
+				live = at != {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}[t_id]
 		if live:
 			out.append({"name": t.what, "shape": Vector3(t.at.x, t.at.y, t.radius * thumb), "layer": "shop"})
 
@@ -466,8 +517,10 @@ func _till(out: Array) -> void:
 		out.append({"name": "their money", "shape": money, "layer": "drawer"})
 		return
 	out.append({"name": "drawer mat", "shape": (cash.mat as Control).get_global_rect(), "layer": "drawer"})
+	if cash.tower_rect() != null:
+		out.append({"name": "tower of money", "shape": cash.tower_rect(), "layer": "drawer"})
 	for v in cash.compartments:
-		out.append({"name": "drawer $%d" % v, "shape": (cash.compartments[v] as Control).get_global_rect(), "layer": "drawer"})
+		out.append({"name": "drawer %s" % CashMoney.tag(v), "shape": (cash.compartments[v] as Control).get_global_rect(), "layer": "drawer"})
 	for v in cash.compartments:
 		var piece = cash.piece_rect(v)
 		if piece != null:

@@ -1,16 +1,25 @@
 extends Node3D
-## The cutting desk with its wheel, built from plain shapes. (The hired cashier and appraiser stand at
-## the till and at the inspection counter: shop.gd says where, room.gd builds the counter.)
+## The cutting station and the manager's desk, built from plain shapes. (shop.gd says where people stand
+## at them; room.gd builds the inspection counter.)
 ##
-## The desk stands on the floor behind the customer, in the gap between them and the till: from
-## behind the counter that shows the whole of it on a phone and on a desktop, and it hides nothing.
+## The cutting station is the left-hand end of the front counters: a table with its wheel, worked from
+## the staff's side, its customers across it. West of it the row is left free for a jeweler's bench.
+## The manager's desk stands behind the counters, looking over them; it comes with the first employee.
 
 const Assets = preload("res://shop/assets.gd")
 
-const DESK_TOP := 0.35
-const DESK_AT := Vector3(0.62, 0.0, -1.65)
-const CUTTER_AT := Vector3(0.62, 0.0, -1.99)
-const WHEEL_AT := Vector3(-0.02, DESK_TOP + 0.04, -0.03)   # in the desk's own space
+const LOW_TOP := 0.35                              # the table's top in its own space, which is
+const SCALE := 1.25                               # drawn this much bigger
+const DESK_TOP := LOW_TOP * SCALE
+const DESK_AT := Vector3(-2.2, 0.0, 0.0)
+const DESK_SIZE := Vector2(0.68, 0.43)
+const WHEEL_AT := Vector3(-0.02, LOW_TOP + 0.04, -0.03)    # in the table's own space
+const PIECE_AT := Vector3(0.17, LOW_TOP, 0.02)
+const PIECE_AT_LAP := Vector3(-0.2, LOW_TOP, 0.1)         # beside the wheel when the lap has that place
+const MANAGER_AT := Vector3(-0.1, 0.0, 1.55)
+const MANAGER_SIZE := Vector2(1.0, 0.46)
+const MANAGER_TOP := 0.44
+const SCREEN_AT := Vector3(-0.3, 0.0, -0.06)   # the computer's foot, on the manager's desk
 const SPIN := 16.0
 
 var desk: Node3D
@@ -18,9 +27,12 @@ var wheel: Node3D
 var owned := false
 var busy := false
 var speed := 0.0
+var manager: Node3D           # the manager's desk
 
 var _index_gear: Node3D
 var _lap: Node3D
+var _piece: Node3D            # a customer's stone, cut and waiting on the table
+var _piece_age := 0.0
 var _sparks: Array = []      # {node, velocity, age, life}
 var _rng := RandomNumberGenerator.new()
 
@@ -28,14 +40,44 @@ func build() -> void:
 	_rng.seed = 12
 	_build_desk()
 	desk.visible = false
+	_build_manager()
+	manager.visible = false
 
-## The desk, as room.floor_blocks gives furniture.
-func floor_blocks() -> Array:
-	return [Rect2(DESK_AT.x - 0.28, DESK_AT.z - 0.18, 0.56, 0.36)] if owned else []
+## What stands behind the counters, as room.staff_blocks gives furniture. (The cutting table is in line
+## with the front counters, which nobody walks through from either side.)
+func staff_blocks() -> Array:
+	if not manager.visible:
+		return []
+	return [Rect2(MANAGER_AT.x - MANAGER_SIZE.x * 0.5, MANAGER_AT.z - MANAGER_SIZE.y * 0.5, MANAGER_SIZE.x, MANAGER_SIZE.y)]
+
+## The middle of the computer's screen, to tap on.
+func computer_position() -> Vector3:
+	return MANAGER_AT + SCREEN_AT + Vector3(0, MANAGER_TOP + 0.155, 0)
 
 ## The wheel's place in the world, for the cutter to look at.
 func wheel_position() -> Vector3:
-	return DESK_AT + WHEEL_AT
+	return DESK_AT + WHEEL_AT * SCALE
+
+## A finished stone is set down on the table for its customer.
+func put_piece(node: Node3D) -> void:
+	clear_piece()
+	_piece = node
+	_piece_age = 0.0
+	node.set_meta("size", node.scale / SCALE)
+	node.position = PIECE_AT_LAP if _lap.visible else PIECE_AT
+	desk.add_child(node)
+	node.scale = Vector3.ONE * 0.01
+
+func has_piece() -> bool:
+	return _piece != null
+
+func clear_piece() -> void:
+	if _piece != null:
+		_piece.queue_free()
+	_piece = null
+
+func set_manager(on: bool) -> void:
+	manager.visible = on
 
 func set_desk(is_owned: bool, tools: Array) -> void:
 	owned = is_owned
@@ -44,6 +86,7 @@ func set_desk(is_owned: bool, tools: Array) -> void:
 	_lap.visible = "polisher" in tools
 	if not is_owned:
 		busy = false
+		clear_piece()
 
 func has_index_gear() -> bool:
 	return _index_gear.visible
@@ -90,13 +133,109 @@ func _stone(colour: Color, radius: float) -> MeshInstance3D:
 	gem.material_override = Assets.flat(colour, 0.1, false, 0.35)
 	return gem
 
+## A sign with words on both faces of a desk, `out` from its middle; with a cut gem over them, or not.
+func _sign(holder: Node3D, words: String, size: Vector2, y: float, out: float, gem: bool) -> void:
+	var ink := Color("#3b2346")
+	for face in [1.0, -1.0]:
+		var z: float = face * out
+		holder.add_child(Assets.box(Vector3(size.x, size.y, 0.012), Color("#fff6ea"), Vector3(0, y, z), 0.006))
+		if gem:
+			var top := Assets.cylinder(0.026, 0.044, 0.02, Color("#e8486f"), Vector3(0, y + 0.045, z + face * 0.008), 0.004)
+			var point := Assets.cylinder(0.044, 0.0, 0.04, Color("#e8486f"), Vector3(0, y + 0.015, z + face * 0.008), 0.004)
+			for part in [top, point]:
+				(part.mesh as CylinderMesh).radial_segments = 6
+				part.scale.z = 0.12
+				holder.add_child(part)
+		var label := Label3D.new()
+		label.text = words
+		label.font_size = 64
+		label.pixel_size = size.x * 0.88 / (words.length() * 40.0)
+		label.modulate = ink
+		label.outline_size = 0
+		label.double_sided = false
+		label.position = Vector3(0, y - (0.045 if gem else 0.0), z + face * 0.009)
+		label.rotation.y = 0.0 if face > 0.0 else PI
+		holder.add_child(label)
+
+## The manager's own desk: a broad top on two drawer blocks, a screen, a ledger, a lamp, a mug, a name
+## plate for whoever comes round the front, and a high-backed chair.
+func _build_manager() -> void:
+	manager = Node3D.new()
+	manager.name = "ManagerDesk"
+	manager.position = MANAGER_AT
+	add_child(manager)
+	var wood := Color("#7a3f2c")
+	var gold := Color("#eab552")
+	var ink := Color("#3b2346")
+	var wide := MANAGER_SIZE.x
+	var deep := MANAGER_SIZE.y
+	var top := MANAGER_TOP
+	manager.add_child(Assets.box(Vector3(wide, 0.04, deep), wood.lightened(0.08), Vector3(0, top - 0.02, 0), 0.007))
+	manager.add_child(Assets.box(Vector3(wide + 0.012, 0.012, deep + 0.012), gold, Vector3(0, top - 0.038, 0)))
+	manager.add_child(Assets.box(Vector3(wide * 0.62, 0.005, deep * 0.66), Color("#1f7d6c"), Vector3(0, top + 0.002, 0.03)))
+	manager.add_child(Assets.box(Vector3(wide - 0.08, top - 0.1, 0.025), wood, Vector3(0, top * 0.5 + 0.03, -deep * 0.5 + 0.04), 0.005))
+	for x in [-wide * 0.5 + 0.13, wide * 0.5 - 0.13]:
+		manager.add_child(Assets.box(Vector3(0.22, top - 0.05, deep - 0.06), wood, Vector3(x, (top - 0.05) * 0.5, 0), 0.006))
+		for y in [0.1, 0.21, 0.32]:
+			manager.add_child(Assets.box(Vector3(0.18, 0.09, 0.012), wood.lightened(0.14), Vector3(x, y, deep * 0.5 - 0.028)))
+			manager.add_child(Assets.ball(0.012, Color("#ffc531"), Vector3(x, y, deep * 0.5 - 0.016)))
+	# The name plate stands at the front edge.
+	var plate := Node3D.new()
+	plate.position = Vector3(0.0, top, -deep * 0.5 + 0.045)
+	manager.add_child(plate)
+	_sign(plate, "MANAGER", Vector2(0.3, 0.07), 0.037, 0.008, false)
+	# The screen, turned to whoever sits here.
+	var screen := Node3D.new()
+	screen.position = SCREEN_AT + Vector3(0, top, 0)
+	screen.rotation.y = 0.35
+	manager.add_child(screen)
+	screen.add_child(Assets.cylinder(0.05, 0.06, 0.014, ink, Vector3(0, 0.007, 0), 0.004))
+	screen.add_child(Assets.cylinder(0.012, 0.012, 0.07, ink, Vector3(0, 0.045, 0)))
+	screen.add_child(Assets.box(Vector3(0.25, 0.17, 0.02), Color("#fff6ea"), Vector3(0, 0.155, 0), 0.006))
+	screen.add_child(Assets.box(Vector3(0.22, 0.14, 0.004), Color("#2b6f86"), Vector3(0, 0.155, 0.012)))
+	for i in 4:    # the day's takings, going up
+		screen.add_child(Assets.box(Vector3(0.03, 0.025 + i * 0.024, 0.004), [Color("#ffc531"), Color("#ff6f9c"),
+			Color("#8dffd9"), Color("#fff6c8")][i], Vector3(-0.066 + i * 0.044, 0.1 + (0.025 + i * 0.024) * 0.5, 0.015)))
+	# An open ledger and a pen, a mug, and the lamp.
+	for side in [-1.0, 1.0]:
+		var page := Assets.box(Vector3(0.11, 0.012, 0.15), Color("#fffaf0"), Vector3(0.05 + side * 0.056, top + 0.012, 0.08), 0.004)
+		page.rotation.z = side * 0.07
+		manager.add_child(page)
+		for i in 4:
+			manager.add_child(Assets.box(Vector3(0.07, 0.002, 0.005), Color("#9aa3bd"), Vector3(0.05 + side * 0.056, top + 0.021, 0.03 + i * 0.03)))
+	var pen := Assets.cylinder(0.006, 0.006, 0.12, Color("#e8486f"), Vector3(0.21, top + 0.008, 0.09))
+	pen.rotation = Vector3(PI / 2.0, 0.4, 0)
+	manager.add_child(pen)
+	manager.add_child(Assets.cylinder(0.032, 0.028, 0.06, Color("#ff6f9c"), Vector3(0.31, top + 0.03, 0.08), 0.005))
+	manager.add_child(Assets.cylinder(0.026, 0.026, 0.004, Color("#5a2f22"), Vector3(0.31, top + 0.06, 0.08)))
+	_lamp(manager, Vector3(0.4, top, -0.1), -1.0)
+	# The chair, behind whoever stands at the desk.
+	var chair := Node3D.new()
+	chair.position = Vector3(0, 0, 0.84)
+	manager.add_child(chair)
+	var leather := Color("#a33a56")
+	chair.add_child(Assets.cylinder(0.02, 0.02, 0.2, gold, Vector3(0, 0.13, 0)))
+	for i in 5:
+		var a := i * TAU / 5.0
+		var foot := Assets.box(Vector3(0.14, 0.02, 0.026), ink, Vector3(cos(a) * 0.07, 0.025, -sin(a) * 0.07))
+		foot.rotation.y = a
+		chair.add_child(foot)
+	chair.add_child(Assets.box(Vector3(0.32, 0.06, 0.28), leather, Vector3(0, 0.25, 0), 0.007))
+	chair.add_child(Assets.box(Vector3(0.32, 0.42, 0.05), leather, Vector3(0, 0.48, 0.13), 0.007))
+	for x in [-0.17, 0.17]:
+		chair.add_child(Assets.box(Vector3(0.03, 0.03, 0.22), gold, Vector3(x, 0.37, 0.02), 0.004))
+		chair.add_child(Assets.box(Vector3(0.025, 0.12, 0.025), gold, Vector3(x, 0.31, -0.05)))
+	Assets.weld(manager)
+
 func _build_desk() -> void:
 	desk = Node3D.new()
 	desk.name = "CuttingDesk"
 	desk.position = DESK_AT
+	desk.scale = Vector3.ONE * SCALE
 	add_child(desk)
-	var top := DESK_TOP
+	var top := LOW_TOP
 	_table(desk, 0.54, 0.34, top, Color("#a8633f"))
+	_sign(desk, "GEM CUTTING", Vector2(0.38, 0.17), 0.175, 0.17 - 0.03, true)
 	# The wheel on its motor.
 	desk.add_child(Assets.cylinder(0.128, 0.14, 0.026, Color("#e86d8a"), Vector3(WHEEL_AT.x, top + 0.013, WHEEL_AT.z), 0.006))
 	wheel = Node3D.new()
@@ -173,6 +312,10 @@ func _build_desk() -> void:
 		_sparks.append({"node": spark, "velocity": Vector3.ZERO, "age": _rng.randf() * 0.3, "life": 0.3})
 
 func _process(delta: float) -> void:
+	if _piece != null and _piece_age < 0.4:    # pops up as it is set down
+		_piece_age += delta
+		var k := clampf(_piece_age / 0.4, 0.0, 1.0)
+		_piece.scale = (_piece.get_meta("size") as Vector3) * maxf(0.02, k * (1.0 + 0.7 * (1.0 - k)))
 	speed = move_toward(speed, SPIN if busy else 0.0, delta * 30.0)
 	if speed > 0.0:
 		wheel.rotation.y = fmod(wheel.rotation.y + speed * delta, TAU)

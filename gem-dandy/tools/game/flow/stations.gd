@@ -1,6 +1,6 @@
 extends Control
-## The two counters: a button each, under the top bar, with how many are waiting there, and a little
-## patience bar over the head of anyone who has been kept a while.
+## The counters, the cutting station and the manager's desk: a button for each the shop has, under the top
+## bar in the order they stand, with how many are waiting there, and a little patience bar over the head of anyone who has been kept a while.
 
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
@@ -9,11 +9,13 @@ const Touch = preload("res://ui/touch.gd")
 signal picked(station: String)
 
 const TOP := 76.0
-const NAMES := {"register": "Register", "inspect": "Inspect"}
+const NAMES := {"desk": "Desk", "cut": "Cutting", "register": "Register", "inspect": "Inspect"}
 
 var flow: Node
 var buttons := {}             # station -> Button
 var _row: HBoxContainer
+var _sized := Vector2.ZERO    # how many buttons, how wide each
+var _tight := false
 var _shown := {}              # station -> [text, fill], so a button is only restyled when it changes
 
 func _init(owner_flow: Node) -> void:
@@ -35,6 +37,19 @@ func _init(owner_flow: Node) -> void:
 func bottom() -> float:
 	return TOP + 54.0
 
+## Two broad buttons, or up to four that still fit across a phone.
+func _measure(count: int) -> void:
+	var each := minf(150.0, floorf((size.x - 12.0 - 6.0 * (count - 1)) / count))
+	if _sized == Vector2(count, each):
+		return
+	_sized = Vector2(count, each)
+	_shown.clear()
+	_tight = each < 128.0
+	_row.add_theme_constant_override("separation", 6 if count > 2 else 10)
+	for station in buttons:
+		buttons[station].custom_minimum_size.x = each
+		buttons[station].add_theme_font_size_override("font_size", 15 if _tight else 19)
+
 func _process(_delta: float) -> void:
 	if flow.main == null:
 		return
@@ -46,23 +61,33 @@ func _process(_delta: float) -> void:
 	if not up:
 		return
 	var queue: RefCounted = flow.queue
+	var there := NAMES.keys().filter(flow.has_station)
+	_measure(there.size())
 	for station in NAMES:
-		var line: Array = queue.lines[station]
+		buttons[station].visible = there.has(station)
+		if not there.has(station):
+			continue
+		var line: Array = queue.lines.get(station, [])
 		var here: bool = queue.station == station
 		var fill: Color = Style.GOLD if here else Style.PAPER
 		if not here and not line.is_empty():
 			fill = Style.TEAL.lightened(0.45)
+			if flow.team.staffed(station) and not flow.waits_for_you(line[0]):
+				fill = Style.PAPER.lerp(Style.TEAL, 0.18)    # in good hands
 			for t in line:
 				if t.limit > 0.0 and t.waited > t.limit * 0.66:
 					fill = Style.RED.lightened(0.45)    # about to walk out
-		var text := "%s (%d)" % [NAMES[station], line.size()]
+		var text: String = NAMES[station] if station == "desk" else "%s (%d)" % [NAMES[station], line.size()]
 		if _shown.get(station) == [text, fill]:
 			continue
 		_shown[station] = [text, fill]
 		var b: Button = buttons[station]
 		b.text = text
-		b.add_theme_stylebox_override("normal", Style.box(fill, 16, 5 if here else 3, Style.INK, 10))
-		b.add_theme_stylebox_override("hover", Style.box(fill if Touch.on() else fill.lightened(0.18), 16, 5 if here else 3, Style.INK, 10))
+		var pad := 4 if _tight else 10
+		b.add_theme_stylebox_override("normal", Style.box(fill, 16, 5 if here else 3, Style.INK, pad))
+		for how in ["pressed", "hover_pressed"]:
+			b.add_theme_stylebox_override(how, Style.box(fill.darkened(0.26 if Touch.on() else 0.14), 16, 3, Style.INK, pad))
+		b.add_theme_stylebox_override("hover", Style.box(fill if Touch.on() else fill.lightened(0.18), 16, 5 if here else 3, Style.INK, pad))
 	_row.reset_size()
 	# Ringing up on a wide screen, the register's own screen is in the middle: stand aside for it.
 	var aside: bool = size.x > size.y and flow.stage == "register" and queue.station == "register"

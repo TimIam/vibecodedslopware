@@ -4,14 +4,16 @@ extends Node
 signal changed
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
 
 const SAVE_PATH := "user://gem_dandy.json"
-const START_MONEY := 600
+const START_MONEY := 600 * Cents.DOLLAR
+const SAVE_VERSION := 3          # from 3 on money is saved in cents; before that, in whole dollars
 const START_REP := 40
 const SLOW_ABOVE := 80
 
 var day := 1
-var money := START_MONEY
+var money := START_MONEY        # in cents, like every amount in the game (data/cents.gd)
 var reputation := START_REP     # 0..100, shown as 0..5 stars
 var sour := 0                   # days of talk left over insulting offers (barter/rules.gd talk())
 var upgrades: Array = []        # ids of shop upgrades bought
@@ -21,7 +23,7 @@ var staff: Array = []           # hired people: {role, name, skill, days, on}
 var learned: Array = []         # cuts learned at the cutting desk
 var tools: Array = []           # cutting tools owned: "desk", "dops", "polisher"
 var rough: Array = []           # uncut stones waiting: species names
-var stock: Array = []           # pieces in the counters: {id, kind, species, price, name, (cut, quality)}
+var stock: Array = []           # pieces in the counters: {id, kind, species, price, name, (cut, quality, percent)}
 var expansion := 1              # shop floor, 1 to 3
 var next_piece := 1             # numbers new pieces so their ids never repeat
 var paid_lessons: Array = []    # cuts whose lesson is paid for but not passed yet
@@ -110,7 +112,7 @@ func save_game() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
-		"day": day, "money": money, "reputation": reputation, "sour": sour, "upgrades": upgrades, "stats": stats, "version": 2, "xp": xp, "staff": staff, "learned": learned,
+		"day": day, "money": money, "reputation": reputation, "sour": sour, "upgrades": upgrades, "stats": stats, "version": SAVE_VERSION, "xp": xp, "staff": staff, "learned": learned,
 		"tools": tools, "rough": rough, "stock": stock, "expansion": expansion, "next_piece": next_piece, "paid_lessons": paid_lessons, "order_taught": order_taught, "rough_today": rough_today,
 		"handbook_tab": handbook_tab, "handbook_scroll": handbook_scroll, "sound": sound, "started": started}))
 
@@ -122,7 +124,9 @@ func load_game() -> void:
 	if typeof(d) != TYPE_DICTIONARY:
 		return
 	day = int(d.get("day", 1))
-	money = int(d.get("money", START_MONEY))
+	# Money was whole dollars before there were coins: the same dollars, in cents.
+	var unit := Cents.DOLLAR if int(d.get("version", 1)) < 3 else 1
+	money = int(d.money) * unit if d.has("money") else START_MONEY
 	reputation = int(d.get("reputation", START_REP))
 	sour = int(d.get("sour", 0))
 	upgrades = d.get("upgrades", [])
@@ -146,7 +150,7 @@ func load_game() -> void:
 		m.skill = int(m.skill)
 		m.days = int(m.days)
 	for p in stock:
-		p.price = int(p.price)
+		p.price = int(p.price) * unit
 	handbook_tab = d.get("handbook_tab", "basics")
 	handbook_scroll = d.get("handbook_scroll", {})
 	sound = d.get("sound", true)

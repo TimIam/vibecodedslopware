@@ -69,8 +69,12 @@ const CUT := [
 	"I dug up a rough {species}. Can you make it {cut}?",
 	"This rough {species} wants to be {cut}. Will you do it?",
 ]
-const CUT_PLEASED := ["Look at it sparkle!", "My pebble is a jewel!", "I'll never take it off."]
-const CUT_PUT_OUT := ["My stone! My poor stone!", "It used to be bigger.", "Oh. Oh dear."]
+const CUT_SAYS := {     # by Business.QUALITY: what they say has to fit how the stone looks
+	"superb": ["Look at it sparkle!", "My pebble is a jewel!", "I'll never take it off."],
+	"fine": ["Not flawless, but I like it.", "A scratch or two. It'll do nicely.", "Nice work. Just don't look too close."],
+	"fair": ["Hmm. Are those cracks?", "Well... it has character.", "I'll wear it in dim light."],
+	"chipped": ["My stone! My poor stone!", "It used to be bigger.", "Oh. Oh dear."],
+}
 const SQUEEZED := ["Well. You know how to drive a bargain.", "I expected a bit more, truth be told.", "Hmph. Fine."]
 const OFFENDED := ["Some shop this is!", "I'll be telling people about this.", "The cheek of it!"]
 const PUT_OUT := ["Hmm. That's not what my cousin found out.", "I got a second opinion. Oh dear.", "I'll be telling people about this."]

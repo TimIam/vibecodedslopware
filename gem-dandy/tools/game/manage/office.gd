@@ -4,11 +4,16 @@ extends Control
 ## restock_all, buy_tool, hire ...), which check the rules again and return false when they refuse.
 ## The numbers come from data/business.gd and flow/days.gd; nothing is priced here.
 ##
+## In the middle of a day the flow opens it from the manager's desk (open_shop): stock, rough stones, hiring
+## and training go on as ever; builders, fittings, tools, lessons, your own cutting and sending staff home
+## wait until after closing.
+##
 ## Hooks for tests: button(key) / press(key). Keys: close, tab:<tab>, slot:<i>, sell_off, restock_all,
 ## more_places, expand:<id>, upgrade:<id>, tool:<id>, lesson:<cut>, rough:<species>, pick:<cut>,
 ## cut:<i>, hire:<role>, train:<role>, duty:<role>, fire:<role>.
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
 const Style = preload("res://ui/style.gd")
@@ -24,8 +29,9 @@ signal lesson_requested(cut: String)    # the flow opens the cutting desk for pr
 signal cut_requested(index: int)        # cut the shop's own rough stone Game.rough[index], as chosen_cut
 signal upgrade_requested(id: String)    # a shop upgrade of Days.UPGRADES (the flow buys it)
 
+const LATER := "After closing"
 const TABS := ["stock", "shop", "desk", "staff"]
-const TAB_NAMES := {"stock": "Stock", "shop": "Shop", "desk": "Desk", "staff": "Staff"}
+const TAB_NAMES := {"stock": "Stock", "shop": "Shop", "desk": "Cuts", "staff": "Staff"}
 const MAX_WIDTH := 1100.0
 const GOOD := Color("#23803c")
 const BAD := Color("#b82f36")
@@ -42,6 +48,9 @@ var rng := RandomNumberGenerator.new()
 
 var _offers: Array = []          # what the supplier has for the empty places, in order
 var _crate: Array = []           # the rest of the last delivery
+var open_shop := false           # the shop is open: customers are waiting outside this window
+var held: Array = []             # ids of pieces a customer has asked for
+var save: Callable = Game.save_game    # the flow has its own for the middle of a day
 var _selected: Dictionary = {}   # the piece tapped on the shelves (the very one in Game.stock)
 var _sure := ""                  # the role "Let go" was pressed for once
 var _buttons := {}
@@ -174,7 +183,7 @@ func offer_for_slot(index: int) -> Dictionary:
 func _fill_offers(n: int) -> void:
 	while _offers.size() < n:
 		if _crate.is_empty():
-			var batch := Days.stock(rng, "sidecases" in Game.upgrades)
+			var batch := Days.stock(rng, "sidecases" in Game.upgrades, Game.day)
 			while not batch.is_empty():
 				_crate.append(batch.pop_at(rng.randi() % batch.size()))
 		var piece: Dictionary = _crate.pop_back()
@@ -240,6 +249,8 @@ func sell_off_price(piece: Dictionary) -> int:
 func sell_off_block(piece: Dictionary) -> String:
 	if not piece.has("cut") and Days.TUTORIAL.has(Game.day):
 		return "After lessons"
+	if held.has(piece.get("id", "")):
+		return "Asked for"
 	return ""
 
 func _selected_index() -> int:
@@ -278,6 +289,8 @@ func expansion_block(id: int) -> String:
 		return "Level %d" % e.level
 	if id > Game.expansion + 1:
 		return "%s first" % Business.EXPANSIONS[id - 2].name
+	if open_shop:
+		return LATER
 	if Game.money < e.price:
 		return "Not enough cash"
 	return ""
@@ -298,6 +311,8 @@ func upgrade_block(id: String) -> String:
 		return "Yours"
 	for u in Days.UPGRADES:
 		if u.id == id:
+			if open_shop:
+				return LATER
 			return "" if Game.money >= u.price else "Not enough cash"
 	return "Not for sale"
 
@@ -330,6 +345,8 @@ func tool_block(id: String) -> String:
 		return "Level %d" % t.level
 	if id != "desk" and not "desk" in Game.tools:
 		return "Needs the desk"
+	if open_shop:
+		return LATER
 	if Game.money < t.price:
 		return "Not enough cash"
 	return ""
@@ -355,6 +372,8 @@ func lesson_block(cut: String) -> String:
 		if not "desk" in Game.tools:
 			return "Needs the desk"
 		return "Needs %s" % String(Business.TOOLS[c.tool].name).to_lower()
+	if open_shop:
+		return LATER
 	if Game.money < c.lesson and not is_paid(cut):
 		return "Not enough cash"
 	return ""
@@ -410,7 +429,7 @@ func cut_block() -> String:
 		return "Needs the desk"
 	if usable_cuts().is_empty():
 		return "Learn a cut first"
-	return ""
+	return LATER if open_shop else ""
 
 func request_cut(index: int) -> bool:
 	if index < 0 or index >= Game.rough.size() or cut_block() != "":
@@ -478,9 +497,13 @@ func train(role: String) -> bool:
 	_done("train:" + role, "%s learned a thing or two!" % m.name, -price, "sparkle", true)
 	return true
 
+## Whoever came in today is paid for today; somebody at home can still be called in.
+func duty_block(role: String) -> String:
+	return LATER if open_shop and member(role).get("on", true) else ""
+
 func toggle_duty(role: String) -> bool:
 	var m := member(role)
-	if m.is_empty():
+	if m.is_empty() or duty_block(role) != "":
 		return false
 	m["on"] = not m.get("on", true)
 	_done("duty:" + role, "%s is back on duty" % m.name if m.on else "%s takes the day off, unpaid" % m.name, 0, "click")
@@ -489,7 +512,7 @@ func toggle_duty(role: String) -> bool:
 ## Asks twice: the first press only changes the button.
 func fire(role: String) -> bool:
 	var m := member(role)
-	if m.is_empty():
+	if m.is_empty() or open_shop:
 		return false
 	if _sure != role:
 		_sure = role
@@ -521,7 +544,7 @@ func _done(key: String, words: String, money: int, sound: String, big := false) 
 	var at := _where(key)
 	var arrived := _fresh.duplicate()
 	_sure = ""
-	Game.save_game()
+	save.call()
 	changed.emit()
 	_fresh = arrived
 	refresh()
@@ -708,7 +731,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _set_money(v: float) -> void:
 	_shown_money = v
-	_money.text = Ui.money(roundi(v))
+	# Whole dollars while it runs, the cents once it is there.
+	_money.text = Ui.money(Game.money if roundi(v) == Game.money else Cents.whole(v))
 
 func _header() -> void:
 	if _money == null or not visible:
@@ -716,7 +740,7 @@ func _header() -> void:
 	# The till counts up or down to what it holds.
 	if _money_tween:
 		_money_tween.kill()
-	if absf(_shown_money - Game.money) < 1.0:
+	if absf(_shown_money - Game.money) < Cents.DOLLAR:
 		_set_money(Game.money)
 	else:
 		_set_money(_shown_money)
@@ -990,7 +1014,9 @@ func _stock_foot() -> void:
 		bar.add_child(tray)
 		var row := Ui.hbox(8)
 		tray.add_child(row)
-		row.add_child(Icons.new(piece.kind, _colour(piece.species), 44))
+		var art := Icons.new(piece.kind, _colour(piece.species), 44)
+		art.wear = Business.wear(piece)
+		row.add_child(art)
 		var words := Ui.vbox(0)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		words.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1156,18 +1182,16 @@ func _rough_cards() -> void:
 			var species: String = Game.rough[i]
 			var stack := _tile(tray, species, VELVET, Color("#fff4e6"))
 			if chosen_cut != "":
-				var piece := Business.cut_piece(species, chosen_cut, "fine", "preview")
-				stack.add_child(_short("Fine: %s" % Ui.money(piece.price), 15, Color("#ffe27a")))
+				stack.add_child(_short("Perfect: +%s" % Ui.money(Business.perfect_profit(species, chosen_cut)), 15, Color("#ffe27a")))
 			_button(stack, "cut:%d" % i, "Cut it", Style.PINK, request_cut.bind(i), cut_block(), Color.WHITE)
 	var left := maxi(0, Business.ROUGH_PER_DAY - Game.rough_today)
-	_heading("Rough from the supplier", "%s Under each: what a fair cabochon of it sells for." %
+	_heading("Rough from the supplier", "%s Under each: the profit of a perfect cabochon." %
 		("%d left to buy today." % left if left > 0 else "Sold out until tomorrow."))
 	var shelf := _grid(4, 2)
 	for species in Gems.SPECIES_ORDER:
 		var r: Dictionary = Business.ROUGH[species]
 		var stack := _tile(shelf, species, Style.PAPER, Style.INK)
-		var fair := Business.cut_piece(species, "cabochon", "fair", "preview")
-		stack.add_child(_short("Sells for %s" % Ui.money(fair.price), 15, Color("#6d5872")))
+		stack.add_child(_short("Perfect: +%s" % Ui.money(Business.perfect_profit(species, "cabochon")), 15, Color("#6d5872")))
 		_button(stack, "rough:" + species, "Buy %s" % Ui.money(r.price), Style.GOLD, buy_rough.bind(species),
 			rough_block(species))
 
@@ -1187,7 +1211,9 @@ func _tile(parent: Node, species: String, fill: Color, ink: Color) -> VBoxContai
 
 func _staff_tab() -> void:
 	var wages := Business.wages(Game.staff)
-	_heading("Your staff", "Daily wages: %s, paid at closing." % Ui.money(wages))
+	_heading("Your staff", "Daily wages: %s, paid at closing.%s" % [Ui.money(wages),
+		"" if Game.staff.is_empty() else (" Days off and goodbyes wait until after closing." if open_shop
+		else " They work the counters, and you run the shop from your desk.")])
 	if Game.level < Business.ROLES.cashier.level:
 		_body.add_child(Ui.text("Hired help arrives at level %d." % Business.ROLES.cashier.level, 16, Style.PLUM))
 	var grid := _grid(3)
@@ -1241,11 +1267,16 @@ func _member_card(grid: GridContainer, role: String, m: Dictionary) -> void:
 	rows.add_child(work)
 	var price := Business.train_cost(m.skill)
 	var sure := _sure == role
-	for b in [
-			_button(work, "train:" + role, "Train %s" % Ui.money(price), Style.GOLD, train.bind(role), train_block(role)),
-			_button(work, "duty:" + role, "Day off" if on else "Back to work", Style.PAPER, toggle_duty.bind(role)),
-			_button(rows, "fire:" + role, "Really? Press again" if sure else "Let go",
-				Style.RED.lightened(0.35) if sure else Style.PAPER, fire.bind(role))]:
+	var buttons := [_button(work, "train:" + role, "Train %s" % Ui.money(price), Style.GOLD, train.bind(role), train_block(role))]
+	# While the shop is open the two that would dodge a day's pay are there, greyed out, with the reason.
+	var day_off := duty_block(role)
+	if day_off == "":
+		buttons.append(_button(work, "duty:" + role, "Day off" if on else "Back to work", Style.PAPER, toggle_duty.bind(role)))
+	else:
+		buttons.append(_button(rows, "duty:" + role, "", Style.PAPER, toggle_duty.bind(role), "Day off: " + day_off.to_lower()))
+	buttons.append(_button(rows, "fire:" + role, "Really? Press again" if sure else "Let go",
+			Style.RED.lightened(0.35) if sure else Style.PAPER, fire.bind(role), "Let go: " + LATER.to_lower() if open_shop else ""))
+	for b in buttons:
 		b.clip_text = true    # equal halves: the words do not set the widths
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -1263,10 +1294,10 @@ func _what_skill_means(role: String, m: Dictionary) -> String:
 			var usual: String = Business.quality_for(sum / 200.0).name
 			return "Usually cuts %s%s" % [usual.to_lower(), "" if not Game.learned.is_empty() else ". Learn a cut for them"]
 	# A cashier: the tip as a share of a sale, asked of the rule itself with a large sale.
-	var tip := roundi(Business.cashier_tip(m.skill, 1000) / 10.0)
+	var tip := roundi(Business.cashier_tip(m.skill, 1000 * Cents.DOLLAR) / (10.0 * Cents.DOLLAR))
 	if m.skill >= Business.MAX_SKILL:
 		return "Rings up buyers. Tips: +%d%% a sale" % tip
-	var more := roundi(Business.cashier_tip(int(m.skill) + 1, 1000) / 10.0)
+	var more := roundi(Business.cashier_tip(int(m.skill) + 1, 1000 * Cents.DOLLAR) / (10.0 * Cents.DOLLAR))
 	if tip == 0:
 		return "Rings up buyers. Train for +%d%% tips" % more
 	return "Tips: +%d%% a sale (next star +%d%%)" % [tip, more]

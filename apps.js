@@ -50,9 +50,37 @@ window.SLOPWARE = {
     }
    ]
   },
+  "toot-suite": {
+   "prompts": 4,
+   "tokens": 798152,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-29T11:34:30-07:00",
+     "note": "a paper-theatre side scroller cut from a public domain 1928 cartoon",
+     "prompts": 2,
+     "tokens": 624757
+    },
+    {
+     "n": 2,
+     "date": "2026-12-29T11:38:49-07:00",
+     "note": "Version entry for Toot Suite",
+     "prompts": 0,
+     "tokens": 22166
+    },
+    {
+     "n": 3,
+     "date": "2026-12-29T12:08:38-07:00",
+     "note": "controls on screen, a proper phone layout, lie flat, and steps into the background",
+     "prompts": 2,
+     "tokens": 151229
+    }
+   ]
+  },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 20494129,
+   "tokens": 25363343,
    "sharedWith": null,
    "versions": [
     {
@@ -137,13 +165,34 @@ window.SLOPWARE = {
      "date": "2026-12-29T08:10:49-07:00",
      "note": "speech bubbles keep off everything that can be clicked",
      "prompts": 0,
-     "tokens": 2070774
+     "tokens": 751303
+    },
+    {
+     "n": 13,
+     "date": "2026-12-29T10:04:14-07:00",
+     "note": "a manager's desk, a cutting table, change that piles high and cuts that show",
+     "prompts": 0,
+     "tokens": 3964278
+    },
+    {
+     "n": 14,
+     "date": "2026-12-29T11:07:12-07:00",
+     "note": "staff pick up what you leave, and the office computer always opens",
+     "prompts": 0,
+     "tokens": 2044169
+    },
+    {
+     "n": 15,
+     "date": "2026-12-29T10:52:51-07:00",
+     "note": "coins in the drawer, and some prices with cents",
+     "prompts": 0,
+     "tokens": 180238
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 12,
-   "tokens": 6219555,
+   "tokens": 6400824,
    "sharedWith": null,
    "versions": [
     {
@@ -179,7 +228,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
      "prompts": 6,
-     "tokens": 2482336
+     "tokens": 2663605
     }
    ]
   },
@@ -619,9 +668,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 756,
-     "date": "2026-12-27T15:23:55-07:00",
-     "note": "Let the word that destroys an item be typed at once"
+     "n": 758,
+     "date": "2026-12-29T10:34:03-07:00",
+     "note": "a groupmate's pet has a health bar in the group list"
     }
    ]
   },

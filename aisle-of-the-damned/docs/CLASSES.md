@@ -64,6 +64,24 @@ follow `docs/SHARED-IDS.md`; the Greeter's songs need something in the **instrum
 | Stun, snare, silence | Never break early. Snares do not stack; the strongest slow and the longest time win. |
 | CC immunity | Sanitize (Mender, 3 s) and Store Credit (Greeter, 4 s) break every CC and make you CC-immune. |
 
+### Holding without breaking it (js/control.js)
+
+Tim: "anytime you CC, you should not engage into combat ... if my mouse is hovering over the target, and I'm auto attacking one, I should be able to hit 2."
+
+| Skills | What a blow does to it | Your own attack | Group and pet |
+|---|---|---|---|
+| Glazed Over, Quarterly Review, Hold Music (mez), Sweet Dreams (sleep), Sticky Floor, Welcome Mat (root; a fear would count too) | Ends a mez or sleep at once, a root after 8% of the health | Never starts. Stops if it was on that enemy and the hold takes; goes on if it was on another | Keep off until it ends: swings, skills, areas that would reach it. A cast already begun on it is dropped. They take another enemy, or wait. (A poison already on it still wakes it) |
+| Velvet Rope, Wet Floor Sign, Lasso, Shrinkflation (snare), Objection! (silence) | Nothing | Never starts. One that is on goes on | Fight on |
+| Shield Bash, Express Jab, Sucker Punch, Sic 'Em (stun), Hamstring Hook, Write-Up (snare) | Nothing | A blow like any other: starts the fight | Fight on |
+
+- The rest of the group stays busy: whoever else is in the fight is fought, by those who were on the held one as well. Held, an enemy counts as after nobody: no tank taunts it and nobody defends you against it. The moment the hold ends it is an enemy like any other.
+- A deliberate act goes through: a right-click, the attack button, a skill that hurts on your target, the pet's Attack, an attack mark. It counts for the holds that are on the enemy at that moment; a new one is spared again.
+- If somebody else holds what you go on hitting yourself, your group goes on too: that hold is lost anyway.
+- Companions no longer put a mez or a root on what the group is hitting. The wheel's Crowd control still asks for one.
+- **Under the pointer:** a skill pressed by key goes to the enemy, friend or group frame the pointer is on, if it is for them; else to your target. It changes neither your target nor your attack and starts none on them; Sic 'Em sends the golem for its one blow and it comes back. Out of range is said, nobody else gets it. If the one under the pointer is your target too, it is an ordinary skill on your target. Not while the camera turns, over the interface, with the wheel or a window open, or by touch.
+- **The attack button** (Shift+R): on, you go for the selected enemy, else for the nearest one; it never picks another by itself. Melee runs up and stays on it until you walk off yourself; ranged stands. It goes out when the enemy dies, evades or is held by you, and when you die, ride or hide.
+- In a live field fight between players the server allows one opponent at a time, so there the five field skills go to that opponent, wherever the pointer is.
+
 The duel sim checks each of these with direct tests (DR sequence 10/5/2.5/immune, 15 s reset,
 per-category DR, 2.5× on monsters, mez/root/stun break rules, stealth visibility, instrument slot,
 level gating).

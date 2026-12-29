@@ -7,7 +7,7 @@ const Bills = preload("res://shop/bills.gd")
 
 const HALF_WIDTH := 3.2
 const BACK := -2.6
-const FRONT := 1.6
+const FRONT := 3.5                            # room behind the counters for the manager's desk
 const HEIGHT := 3.0
 const COUNTER_TOP := 0.48
 const COUNTER_DEPTH := 0.42
@@ -31,6 +31,9 @@ const SIDE_CASES := [[Vector3(-1.84, 0, -0.62), PI / 2.0], [Vector3(-1.84, 0, -1
 const SIDE_CASE_SIZE := Vector2(0.28, 0.5)      # across and front to back
 ## And one on the shopkeeper's side, in the corner of the picture they never walk to.
 const CORNER_CASE := Vector3(-1.3, 0, 0.86)
+## Once there is a cutting station at the left-hand end of the counters, the two on that side stand this
+## much further out, in front of the wall's own counter, and leave its customers room.
+const LEFT_SHIFT := -0.76
 const WALL_TOP := 11.0                          # how high the walls go on an upright screen: past its top edge
 
 var register: Node3D
@@ -45,6 +48,7 @@ var upgrades := {}            # id -> Node3D, shown or hidden
 var slots: Array = []         # places for jewelry, world space
 var register_faces_cashier := true
 var phone := false            # an upright screen: see SIDE_CASES
+var cutting := false          # a cutting station stands at the left-hand end of the front counters (stations.gd)
 
 var expansion := 1
 var _styled := {}             # "floor", "paper", "low" -> [material for size 1, 2, 3]
@@ -52,6 +56,9 @@ var _restyle := []            # [mesh instance, kind]
 var _small: Node3D            # counter ends and corner pedestals, gone once the counters grow
 var _wider: Node3D            # what the second size adds
 var _grand: Node3D            # what the third size adds
+var _small_left: Node3D       # those of _small, and the wing of _wider, where the cutting station would go
+var _wider_left: Node3D
+var _phone_left: Node3D       # the upright screen's cases on that side
 var _wider_back: Node3D      # their parts on the back wall, hidden with it
 var _grand_back: Node3D
 var _bunting: Node3D
@@ -71,10 +78,14 @@ func build() -> void:
 	_small = _group("Size1")
 	_wider = _group("Size2")
 	_grand = _group("Size3")
+	_small_left = _group("Size1Left")
+	_wider_left = _group("Size2Left")
 	_wider_back = Node3D.new()
 	_grand_back = Node3D.new()
 	_bunting = Node3D.new()
 	_phone = _group("Phone")
+	_phone_left = Node3D.new()
+	_phone.add_child(_phone_left)
 	_phone_back = Node3D.new()
 	for group in [_wider_back, _grand_back, _bunting, _phone_back]:
 		back_decor.add_child(group)
@@ -104,6 +115,17 @@ func set_phone(on: bool) -> void:
 	_phone.visible = on
 	_phone_back.visible = on
 
+## Makes room for the cutting station, or fills its place again.
+func set_cutting(on: bool) -> void:
+	cutting = on
+	_small_left.visible = expansion < 2 and not on
+	_wider_left.visible = expansion >= 2 and not on
+	_phone_left.position.x = LEFT_SHIFT if on else 0.0
+
+## Where the cases down both sides of an upright screen stand now.
+func side_cases() -> Array:
+	return SIDE_CASES.map(func(c): return c[0] + Vector3(LEFT_SHIFT if cutting and c[0].x < 0.0 else 0.0, 0, 0))
+
 ## Hides the cases on the floor for a view they would stand in front of (they stay in the way).
 func show_phone_floor(shown: bool) -> void:
 	_phone.visible = phone and shown
@@ -130,8 +152,7 @@ func floor_blocks() -> Array:
 		if expansion >= 3:
 			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.12, -2.48, 0.24, 0.96))
 	if phone:
-		for c in SIDE_CASES:
-			var at: Vector3 = c[0]
+		for at: Vector3 in side_cases():
 			out.append(Rect2(at.x - SIDE_CASE_SIZE.x * 0.5, at.z - SIDE_CASE_SIZE.y * 0.5, SIDE_CASE_SIZE.x, SIDE_CASE_SIZE.y))
 	if expansion >= 2:
 		for x in [-0.43, 1.04]:
@@ -157,6 +178,9 @@ func staff_blocks() -> Array:
 		out.append(Vector3(2.55, 0.25, 0.19))      # the pedestal at the right-hand end
 	else:
 		out.append(Rect2(WING_RIGHT - 0.3, -COUNTER_DEPTH * 0.5, 0.6, COUNTER_DEPTH))
+	if upgrades.sidecases.visible:
+		for side in [-1.0, 1.0]:
+			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.16, -0.15, 0.32, 1.2))
 	if phone:
 		out.append(Rect2(CORNER_CASE.x - 0.36, CORNER_CASE.z - 0.16, 0.72, 0.32))
 	return out
@@ -374,7 +398,7 @@ func _counters() -> void:
 		# Fill from the middle of the case outward, the row nearer the player first.
 		here.sort_custom(func(a, b): return a.z - absf(a.x - x) * 0.1 > b.z - absf(b.x - x) * 0.1)
 		slots.append_array(here)
-	_put(_small, "counter_end", Vector3(-1.875, 0, 0))
+	_put(_small_left, "counter_end", Vector3(-1.875, 0, 0))
 	# Counters down both side walls, glass toward the room.
 	for side in [-1.0, 1.0]:
 		var face: float = -side * PI / 2.0
@@ -507,7 +531,8 @@ func _register() -> void:
 		reader.name = "CardReader"
 
 ## The till's drawer, in the register's own frame (where it sits is closed; it slides toward +Z).
-## Built here, not taken from shop.glb, so that it holds American bills only: no coins.
+## Built here, not taken from shop.glb, so that it holds the same American bills and
+## coins as the drawer that opens on the screen (cashdrawer/).
 func _drawer() -> Node3D:
 	var n := Node3D.new()
 	n.name = "register_drawer"
@@ -521,18 +546,31 @@ func _drawer() -> Node3D:
 	for x in [-0.123, 0.123]:
 		n.add_child(Assets.box(Vector3(0.008, 0.038, 0.234), wood, Vector3(x, 0.031, 0.017)))
 	n.add_child(Assets.box(Vector3(0.254, 0.038, 0.008), wood, Vector3(0, 0.031, -0.096)))
-	# Five compartments, a little stack of each bill under its clip.
-	var values := [50, 20, 10, 5, 1]
+	# Five compartments, a little stack of each bill under its clip, and the coins in front.
+	var values := [5000, 2000, 1000, 500, 100]
 	for i in 5:
 		var x := -0.094 + i * 0.047
 		if i > 0:
-			n.add_child(Assets.box(Vector3(0.004, 0.028, 0.228), wood, Vector3(x - 0.0235, 0.028, 0.017)))
+			n.add_child(Assets.box(Vector3(0.004, 0.028, 0.176), wood, Vector3(x - 0.0235, 0.028, -0.009)))
 		for k in 3:
-			var bill := Bills.note(values[i], 0.004, Vector2(0.11, 0.04))
+			var bill := Bills.note(values[i], 0.004, Vector2(0.1, 0.04))
 			bill.rotation.y = PI / 2.0
-			bill.position = Vector3(x + (k - 1) * 0.001, 0.019 + k * 0.0055, 0.045 - k * 0.003)
+			bill.position = Vector3(x + (k - 1) * 0.001, 0.019 + k * 0.0055, 0.026 - k * 0.003)
 			n.add_child(bill)
-		n.add_child(Assets.box(Vector3(0.042, 0.005, 0.016), Color("#fbf5dc"), Vector3(x, 0.036, 0.022)))
+		n.add_child(Assets.box(Vector3(0.042, 0.005, 0.016), Color("#fbf5dc"), Vector3(x, 0.036, 0.008)))
+	n.add_child(Assets.box(Vector3(0.246, 0.028, 0.004), wood, Vector3(0, 0.028, 0.081)))
+	var coins := [25, 10, 5, 1]
+	var heaps := Node3D.new()
+	n.add_child(heaps)
+	for i in 4:
+		var x := -0.092 + i * 0.0613
+		if i > 0:
+			n.add_child(Assets.box(Vector3(0.004, 0.028, 0.05), wood, Vector3(x - 0.0307, 0.028, 0.107)))
+		for k in 4:
+			var coin := Bills.coin(coins[i])
+			coin.position = Vector3(x + [-0.008, 0.008, -0.002, 0.003][k], 0.0185 + k * 0.0045, 0.107 + [0.004, -0.004, -0.003, 0.002][k])
+			heaps.add_child(coin)
+	Assets.weld(heaps)
 	return n
 
 func _plane(anchor_name: String, centre: Vector3, normal: Vector3, width: float, height: float) -> Dictionary:
@@ -645,7 +683,7 @@ func _decor() -> void:
 			n.add_child(Assets.cylinder(0.1, 0.1, 0.08, Color("#eab552"), Vector3(0, 0.04, 0)))
 			n.add_child(Assets.cylinder(0.1, 0.1, 0.08, Color("#eab552"), Vector3(0, 2.4, 0)))
 			return n)
-		_pedestal(_small, Vector3(2.55 * side, 0, 0.25), "tiara_stand" if side < 0.0 else "necklace_stand", int(side + 2))
+		_pedestal(_small_left if side < 0.0 else _small, Vector3(2.55 * side, 0, 0.25), "tiara_stand" if side < 0.0 else "necklace_stand", int(side + 2))
 
 	_put(self, "lamp_floor", LAMP_AT, 0.0, func():
 		var n := Node3D.new()
@@ -831,7 +869,7 @@ func _statics() -> void:
 ## Everything that never moves is welded into one mesh per material (and per group that is shown or
 ## hidden together).
 func _batch_all() -> void:
-	var skip := [door, register, front_decor, back_decor, _small, _wider, _grand]
+	var skip := [door, register, front_decor, back_decor, _small, _wider, _grand, _small_left, _wider_left]
 	var back_groups := [_wider_back, _bunting, _grand_back, _phone_back]
 	skip.append(_phone)
 	skip.append_array(upgrades.values())
@@ -840,8 +878,9 @@ func _batch_all() -> void:
 	Assets.weld(back_decor, [_plain_sign, _painting] + back_groups)
 	Assets.weld(_painting)
 	Assets.weld(_plain_sign)
-	for g in upgrades.values() + [_small, _wider, _grand, _phone] + back_groups:
+	for g in upgrades.values() + [_small, _wider, _grand, _small_left, _wider_left, _phone_left] + back_groups:
 		Assets.weld(g)
+	Assets.weld(_phone, [_phone_left])
 
 # ---------------- an upright screen ----------------
 
@@ -850,9 +889,10 @@ func _phone_extras() -> void:
 	for i in SIDE_CASES.size():
 		var at: Vector3 = SIDE_CASES[i][0]
 		var face: float = SIDE_CASES[i][1]
-		var case := _put(_phone, "counter_main", at, face, _counter_shape)
+		var holder := _phone_left if at.x < 0.0 else _phone
+		var case := _put(holder, "counter_main", at, face, _counter_shape)
 		case.scale = Vector3(SIDE_CASE_SIZE.y / 1.2, 1.0, SIDE_CASE_SIZE.x / COUNTER_DEPTH)
-		_jewel(_phone, stands[(i * 2 + 1) % stands.size()], at + Vector3(0, 0.282, 0), face, i)
+		_jewel(holder, stands[(i * 2 + 1) % stands.size()], at + Vector3(0, 0.282, 0), face, i)
 	var corner := _put(_phone, "counter_main", CORNER_CASE, 0.0, _counter_shape)
 	corner.scale.x = 0.6
 	for j in 2:
@@ -882,6 +922,7 @@ func _phone_extras() -> void:
 func set_expansion(level: int) -> void:
 	expansion = clampi(level, 1, 3)
 	_small.visible = expansion < 2
+	set_cutting(cutting)
 	_wider.visible = expansion >= 2
 	_wider_back.visible = expansion >= 2
 	_bunting.visible = expansion == 2     # the grand gallery's gold cornice takes its place
@@ -918,11 +959,12 @@ func _expansions() -> void:
 	for side in [-1.0, 1.0]:
 		# The right-hand wing is shorter and further out: the inspection counter stands there.
 		var middle: float = -2.34 if side < 0.0 else WING_RIGHT
-		var wing := _put(_wider, "counter_main", Vector3(middle, 0, 0), 0.0, _counter_shape)
+		var holder := _wider_left if side < 0.0 else _wider
+		var wing := _put(holder, "counter_main", Vector3(middle, 0, 0), 0.0, _counter_shape)
 		wing.scale.x = 0.9 if side < 0.0 else 0.5
 		var jewels := 4 if side < 0.0 else 2
 		for i in jewels:
-			_jewel(_wider, stands[(i + int(side + 1)) % 4], Vector3(middle + (i - (jewels - 1) * 0.5) * 0.26, 0.262, 0.02), 0.0, i)
+			_jewel(holder, stands[(i + int(side + 1)) % 4], Vector3(middle + (i - (jewels - 1) * 0.5) * 0.26, 0.262, 0.02), 0.0, i)
 		# Wall lamps either side of the name.
 		var lamp_x: float = 0.28 + 0.7 * side
 		_wider_back.add_child(Assets.box(Vector3(0.035, 0.09, 0.05), gold, Vector3(lamp_x, 1.1, BACK + 0.03), 0.005))

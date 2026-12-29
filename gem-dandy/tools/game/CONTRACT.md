@@ -97,7 +97,7 @@ Signals: `customer_arrived(id)`, `customer_left(id)`, `item_clicked(item_id)`, `
 Functions (keep these names; the stub shows signatures):
 - `set_screen_area(area: Rect2, screen: Vector2)`: frame the shop for this free area (logical pixels).
 - `set_view("counter"|"door"|"register"|"case"|"title", instant)`: "door" looks from the customers' side at the cashier.
-- `set_stock(items)`: items `{id, kind: "ring"|"necklace"|"bracelet"|"earrings"|"tiara", species, name, price}` (up to 12),
+- `set_stock(items)`: items `{id, kind: "ring"|"necklace"|"bracelet"|"earrings"|"tiara", species, name, price}` (price in cents; up to 12),
   shown in the front counter and cases, each clickable or tappable. `highlight_items(ids)` makes them impossible to
   miss. `take_item(id)` hops that piece up onto the counter by the register.
 - `spawn_customer(look) -> id`: look `{name, skin: Color, hair: "hair_bob"|..., hair_color: Color, shirt: Color,
@@ -108,7 +108,7 @@ Functions (keep these names; the stub shows signatures):
   `customer_screen_position(id) -> Vector2` (logical pixels, above the head).
 - `put_stone(stone)` (dict from `Gems.make_stone`: lies on the velvet tray on the counter, emits `stone_clicked`),
   `put_item(item)`, `clear_counter()`.
-- `show_register_total(text)`, `open_drawer(open)`, `spawn_money(amount, to_customer)` (physics bills
+- `show_register_total(text)`, `open_drawer(open)`, `spawn_money(amount, to_customer)` (cents; physics bills and coins
   that tidy themselves away), `cashier_gesture("nod"|"wave"|"reach"|"cheer"|"shrug")`,
   `set_upgrades(ids)` with ids `plants`, `rug`, `chandelier`, `goldsign`, `sidecases`, `awning`.
 

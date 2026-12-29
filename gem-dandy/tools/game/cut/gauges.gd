@@ -81,6 +81,15 @@ func _draw_dial() -> void:
 	var word := "DEPTH" if grind else "ANGLE"
 	var word_x := inner.position.x + 8 if target > 0.4 else inner.end.x - 62
 	draw_string(font, Vector2(word_x, inner.get_center().y + 5), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(Style.INK, 0.6))
+	if desk.phase == "look":
+		# How far off it was: a line from the needle to the middle of the green.
+		var hit: Color = Style.GREEN if absf(at - target) <= half else Style.RED
+		var from := inner.position.x + inner.size.x * clampf(at, 0.0, 1.0)
+		draw_line(Vector2(from, inner.get_center().y), Vector2(inner.position.x + inner.size.x * target, inner.get_center().y), hit.darkened(0.35), 4.0)
+		var frame := Style.box(Color.TRANSPARENT, 14, 5, hit, 0)
+		frame.draw_center = false
+		frame.shadow_size = 0
+		draw_style_box(frame, r.grow(2))
 	var x := inner.position.x + inner.size.x * clampf(at, 0.0, 1.0)
 	draw_line(Vector2(x, r.position.y - 2), Vector2(x, r.end.y + 2), Style.INK, 7.0)
 	draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), Style.PINK, 3.0)

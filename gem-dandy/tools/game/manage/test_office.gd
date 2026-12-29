@@ -5,6 +5,8 @@ extends SceneTree
 ## Never touches the real save.
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR
 const Style = preload("res://ui/style.gd")
 
 var game: Node
@@ -80,7 +82,7 @@ func _frames(n: int) -> void:
 		await process_frame
 
 ## A new shop, on a normal day.
-func _fresh(level := 1, money := 600) -> void:
+func _fresh(level := 1, money := 600 * D) -> void:
 	game.reset()
 	game.sound = false
 	game.day = 8
@@ -142,7 +144,7 @@ func _stock() -> void:
 	var cost := Business.wholesale(offer)
 	_check("an empty place offers a piece", not offer.is_empty() and cost > 0)
 	_check("tapping it buys that piece", office.press("slot:0") and game.stock.size() == 1
-		and game.stock[0].name == offer.name and game.money == 600 - cost, "%s %d" % [game.stock, game.money])
+		and game.stock[0].name == offer.name and game.money == 600 * D - cost, "%s %d" % [game.stock, game.money])
 	_check("with its own number", String(game.stock[0].id).begins_with("s"))
 	_check("and the change is announced", _said("changed").size() == 1)
 	var plan: Dictionary = office.restock_plan()
@@ -163,12 +165,12 @@ func _stock() -> void:
 		and game.money == before + paid and game.stock.all(func(p): return p.id != gone))
 	_check("and the tray is put away", office.button("sell_off") == null)
 
-	game.stock.append(Business.cut_piece("ruby", "cabochon", "fine", "cutone"))
+	game.stock.append(Business.cut_piece("ruby", "cabochon", 0.8, "cutone"))
 	office.refresh()
 	before = game.money
 	office.press("slot:7")
 	_check("a piece cut here goes to the trade price", office.press("sell_off")
-		and game.money == before + Business.trade_price(Business.cut_piece("ruby", "cabochon", "fine", "x")))
+		and game.money == before + Business.trade_price(Business.cut_piece("ruby", "cabochon", 0.8, "x")))
 
 	game.day = 3
 	office.refresh()
@@ -200,23 +202,23 @@ func _stock() -> void:
 
 func _shop() -> void:
 	print("shop")
-	_fresh(1, 10000)
+	_fresh(1, 10000 * D)
 	await _see("shop")
 	_check("level 1: the wider floor waits for level 3", _off("expand:2", "Level 3") and not office.buy_expansion(2))
 	_check("level 1: the gallery waits for level 5", _off("expand:3", "Level 5") and not office.buy_expansion(3)
-		and game.money == 10000 and game.expansion == 1)
+		and game.money == 10000 * D and game.expansion == 1)
 	_set_level(3)
-	game.money = 100
+	game.money = 100 * D
 	office.refresh()
 	_check("a poor till is told so", _off("expand:2", "Not enough cash") and not office.buy_expansion(2))
 	_set_level(5)
-	game.money = 10000
+	game.money = 10000 * D
 	office.refresh()
 	_check("the gallery comes after the wider floor", _off("expand:3", "Wider floor first") and not office.buy_expansion(3))
 	_check("building the wider floor", office.press("expand:2") and game.expansion == 2
-		and game.money == 10000 - Business.EXPANSIONS[1].price)
+		and game.money == 10000 * D - Business.EXPANSIONS[1].price)
 	_check("then the gallery", office.press("expand:3") and game.expansion == 3
-		and game.money == 10000 - Business.EXPANSIONS[1].price - Business.EXPANSIONS[2].price)
+		and game.money == 10000 * D - Business.EXPANSIONS[1].price - Business.EXPANSIONS[2].price)
 	_check("what is built stays built", _off("expand:2", "Yours") and _off("expand:3", "Yours"))
 
 	var before: int = game.money
@@ -224,34 +226,34 @@ func _shop() -> void:
 		and _said("upgrade_requested") == ["plants"] and game.money == before and game.upgrades.is_empty())
 	var till := func(id):    # stands in for the flow
 		game.upgrades.append(id)
-		game.add_money(-150)
+		game.add_money(-150 * D)
 		office.refresh()
 	office.upgrade_requested.connect(till)
 	_check("once bought the card says yours", office.press("upgrade:plants") and _off("upgrade:plants", "Yours")
 		and not office.request_upgrade("plants"))
 	office.upgrade_requested.disconnect(till)
-	game.money = 10
+	game.money = 10 * D
 	office.refresh()
 	_check("fittings wait for the money", _off("upgrade:chandelier", "Not enough cash")
 		and not office.request_upgrade("chandelier"))
 
 func _desk() -> void:
 	print("desk")
-	_fresh(1, 10000)
+	_fresh(1, 10000 * D)
 	await _see("desk")
 	_check("level 1: no desk yet", _off("tool:desk", "Level 2") and not office.buy_tool("desk")
-		and game.tools.is_empty() and game.money == 10000)
+		and game.tools.is_empty() and game.money == 10000 * D)
 	_check("no rough without a desk", office.button("rough:ruby") == null and not office.buy_rough("ruby"))
 	_check("lessons are shut", _off("lesson:cabochon", "Level 2") and _off("lesson:brilliant", "Level 4")
 		and not office.request_lesson("cabochon") and _said("lesson_requested").is_empty())
 	_set_level(2)
-	game.money = 400
+	game.money = 400 * D
 	office.refresh()
 	_check("the desk needs the money", _off("tool:desk", "Not enough cash") and not office.buy_tool("desk"))
 	_check("index gear needs the desk first", _off("tool:dops", "Needs the desk") and not office.buy_tool("dops"))
-	game.money = 5000
+	game.money = 5000 * D
 	office.refresh()
-	var after_desk: int = 5000 - Business.TOOLS.desk.price
+	var after_desk: int = 5000 * D - Business.TOOLS.desk.price
 	var after_gear: int = after_desk - Business.TOOLS.dops.price
 	_check("buying the desk", office.press("tool:desk") and game.tools == ["desk"] and game.money == after_desk)
 	_check("the cabochon lesson is free and asked for", office.press("lesson:cabochon")
@@ -261,12 +263,12 @@ func _desk() -> void:
 	_check("buying the index gear", office.press("tool:dops") and game.money == after_gear and "dops" in game.tools)
 	_check("a paid lesson takes no fee here", office.press("lesson:step")
 		and _said("lesson_requested") == ["cabochon", "step"] and game.money == after_gear)
-	game.money = 10
+	game.money = 10 * D
 	office.refresh()
 	_check("but the fee must be in the till", _off("lesson:step", "Not enough cash"))
 	office.paid_lessons = ["step"]
 	office.refresh()
-	_check("unless it is already paid", office.press("lesson:step") and game.money == 10)
+	_check("unless it is already paid", office.press("lesson:step") and game.money == 10 * D)
 	office.paid_lessons = []
 	game.paid_lessons = ["step"]
 	office.refresh()
@@ -275,10 +277,10 @@ func _desk() -> void:
 	game.paid_lessons = []
 	_check("rough waits for the money", _off("rough:ruby", "Not enough cash") and not office.buy_rough("ruby"))
 
-	game.money = 1000
+	game.money = 1000 * D
 	office.refresh()
 	_check("buying a rough ruby", office.press("rough:ruby") and game.rough == ["ruby"]
-		and game.money == 1000 - Business.ROUGH.ruby.price)
+		and game.money == 1000 * D - Business.ROUGH.ruby.price)
 	_check("no cutting before a cut is learned", _off("cut:0", "Learn a cut first") and not office.request_cut(0))
 	game.learned = ["cabochon", "step"]
 	office.refresh()
@@ -302,7 +304,7 @@ func _desk() -> void:
 	_check("the tray holds six", game.rough.size() == Business.ROUGH_LIMIT and _off("rough:emerald", "Tray is full")
 		and not office.buy_rough("emerald") and _count("cut:") == 6)
 	_set_level(4)
-	game.money = 5000
+	game.money = 5000 * D
 	office.refresh()
 	_check("level 4: the lap and the brilliant", office.press("tool:polisher") and office.press("lesson:brilliant")
 		and _said("lesson_requested").back() == "brilliant")
@@ -312,17 +314,17 @@ func _desk() -> void:
 
 func _staff() -> void:
 	print("staff")
-	_fresh(2, 5000)
+	_fresh(2, 5000 * D)
 	await _see("staff")
 	_check("level 2: nobody to hire", _off("hire:cashier", "Level 3") and _off("hire:appraiser", "Level 3")
-		and not office.hire("cashier") and game.staff.is_empty() and game.money == 5000)
+		and not office.hire("cashier") and game.staff.is_empty() and game.money == 5000 * D)
 	_set_level(3)
-	game.money = 100
+	game.money = 100 * D
 	office.refresh()
 	_check("hiring needs the money", _off("hire:cashier", "Not enough cash") and not office.hire("cashier"))
-	game.money = 5000
+	game.money = 5000 * D
 	office.refresh()
-	var till: int = 5000 - Business.ROLES.cashier.hire
+	var till: int = 5000 * D - Business.ROLES.cashier.hire
 	_check("hiring a cashier", office.press("hire:cashier") and game.staff.size() == 1 and game.money == till
 		and game.staff[0].role == "cashier" and game.staff[0].skill == 1 and game.staff[0].on)
 	_check("the card says what training a cashier earns", _says(office, "Train for +"))
@@ -341,7 +343,7 @@ func _staff() -> void:
 	_check("training a step", office.press("train:cashier") and office.member("cashier").skill == 2
 		and game.money == till - Business.train_cost(1))
 	_check("and then the tips they bring", _says(office, "Tips: +"))
-	game.money = 100000
+	game.money = 100000 * D
 	office.refresh()
 	for i in 5:
 		office.press("train:appraiser")
@@ -357,6 +359,18 @@ func _staff() -> void:
 		and Business.wages(game.staff) == wages - Business.ROLES.cutter.wage)
 	_check("and back again", office.press("duty:cutter") and office.member("cutter").on
 		and Business.wages(game.staff) == wages)
+	office.open_shop = true
+	office.show_tab("staff")
+	office.refresh()
+	var day_off: Button = office.button("duty:cashier")
+	var let_go: Button = office.button("fire:cashier")
+	_check("with the shop open, days off and letting go show greyed out with why", day_off != null and let_go != null
+		and day_off.disabled and let_go.disabled and day_off.text == "Day off: after closing"
+		and let_go.text == "Let go: after closing", "%s / %s" % [day_off.text if day_off else "gone", let_go.text if let_go else "gone"])
+	_check("  and pressing them does nothing", not office.press("duty:cashier") and not office.press("fire:cashier")
+		and game.staff.size() == 3 and office.member("cashier").on)
+	office.open_shop = false
+	office.refresh()
 	_check("letting go asks first", office.press("fire:cashier") and game.staff.size() == 3
 		and office.button("fire:cashier").text.begins_with("Really"))
 	office.press("tab:stock")
@@ -381,14 +395,14 @@ func _click(key: String) -> void:
 
 func _clicks() -> void:
 	print("real clicks")
-	_fresh(3, 2000)
+	_fresh(3, 2000 * D)
 	await _see("stock")
 	await _click("tab:staff")
 	_check("a click changes tab", office.tab == "staff", office.tab)
 	await _frames(4)
 	await _click("hire:cashier")
 	_check("a click hires, under the confetti too", game.staff.size() == 1
-		and game.money == 2000 - Business.ROLES.cashier.hire, str(game.staff))
+		and game.money == 2000 * D - Business.ROLES.cashier.hire, str(game.staff))
 	await _click("tab:stock")
 	await _frames(4)
 	await _click("slot:0")
@@ -418,7 +432,7 @@ func _tap(key: String) -> void:
 
 func _taps() -> void:
 	print("finger taps")
-	_fresh(3, 2000)
+	_fresh(3, 2000 * D)
 	await _resize(Vector2i(430, 850))
 	await _see("stock")
 	OS.add_logger(_engine)
@@ -442,7 +456,7 @@ func _rect(key: String) -> Rect2:
 ## Pressing "Let go" or "Day off" moves nothing, so a second tap lands where the first did.
 func _holds_still() -> void:
 	for size in [Vector2i(430, 850), Vector2i(1280, 720)]:
-		_fresh(3, 2000)
+		_fresh(3, 2000 * D)
 		await _resize(size)
 		await _see("staff")
 		office.hire("cashier")
@@ -568,14 +582,14 @@ func _walk(where: String) -> void:
 func _layouts() -> void:
 	for size in [Vector2i(430, 850), Vector2i(1280, 720)]:
 		print("layout %dx%d" % [size.x, size.y])
-		_fresh(1, 600)
+		_fresh(1, 600 * D)
 		await _resize(size)
 		_check("the screen is %dx%d" % [size.x, size.y], root.get_visible_rect().size.is_equal_approx(Vector2(size)))
 		for t in ["stock", "shop", "desk", "staff"]:
 			await _see(t)
 			await _walk("%s, a new shop" % t)
 
-		_fresh(5, 123456)
+		_fresh(5, 123456 * D)
 		game.upgrades = ["sidecases", "plants"]
 		game.expansion = 3
 		game.tools = ["desk", "dops", "polisher"]
@@ -583,7 +597,7 @@ func _layouts() -> void:
 		game.rough = ["diamond", "ruby", "emerald", "sapphire", "diamond", "ruby"]
 		for i in 20:
 			game.stock.append(Business.cut_piece("sapphire", ["cabochon", "step", "oval", "cushion", "brilliant"][i % 5],
-				"superb", game.piece_id()))
+				0.95, game.piece_id()))
 		await _see("stock")
 		office.press("slot:3")
 		await _walk("stock, gallery with a piece picked")
@@ -608,7 +622,7 @@ func _layouts() -> void:
 		await _see("shop")
 		await _walk("shop, everything")
 		for role in ["cashier", "appraiser", "cutter"]:
-			game.money = 100000
+			game.money = 100000 * D
 			office.hire(role)
 		office.fire("cutter")
 		await _see("staff")

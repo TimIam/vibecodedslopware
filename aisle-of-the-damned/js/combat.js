@@ -197,6 +197,7 @@ export function applyCC(w, src, tgt, cc) {
   tgt.stealthed = false;
   if (!src.isMonster && !tgt.isMonster) tgt.lastPlayerCCAt = w.t;
   src.stats.ccApplied++;
+  Threat.held(tgt, src);
   emit(w, 'cc', { src: src.id, tgt: tgt.id, kind, dur: +dur.toFixed(2), dr: level });
   return dur;
 }
@@ -604,7 +605,7 @@ function deliver(w, f, ab, tgt) {
   }
 }
 
-// f is out of sight: nobody goes for it any more.
+// f is out of sight, or was put somewhere else: nobody goes for it any more.
 export function lose(w, f) {
   for (const e of w.entities) {
     if (!isEnemy(e, f)) continue;
@@ -771,7 +772,7 @@ export function step(w, dt) {
     const tgt = byId(w, f.autoTarget);
     if (!tgt || !tgt.alive || !isEnemy(f, tgt) || !canSee(f, tgt)) continue;
     if (dist(f, tgt) > f.basic.range) continue;
-    if (t < f.swingAt) continue;
+    if (t < f.swingAt || w.withhold?.(f, tgt)) continue;      // withhold: it is held by something a blow would break (js/control.js)
     const m = modsOf(w, f);
     f.swingAt = t + f.basic.interval / m.attackSpeed;
     dealDamage(w, f, tgt, f.basic.damage, { school: f.basic.school, direct: true, ability: 'basic' });
@@ -819,7 +820,7 @@ export function unpackPet(w, owner, pack, x, y) {
 }
 
 const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
-const petSpares = (w, p, e) => !!w.spare?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
+const petSpares = (w, p, e) => !!w.spare?.(p, e) || !!w.withhold?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
 
 /** Give the pet a stance or an order. cmd: a PET_STANCES or PET_ORDERS id. targetId: for attack. */
 export function petCommand(w, owner, cmd, targetId = null) {
@@ -873,7 +874,7 @@ function resolvePetSkill(w, p, k, t) {
 /** What the pet goes for this tick, by order then stance. */
 export function petPick(w, p, owner) {
   const ord = p.orderTarget != null ? byId(w, p.orderTarget) : null;
-  if (petCanHit(p, ord)) return ord;
+  if (petCanHit(p, ord) && !w.withhold?.(p, ord)) return ord;
   p.orderTarget = null;
   if (p.stance === 'passive' || w.t < (p.recallUntil || 0)) return null;
   const ot = owner.autoTarget != null ? byId(w, owner.autoTarget) : null;
@@ -907,7 +908,7 @@ function stepPet(w, p, owner, dt) {
   p.move = null;
   if (!goal) return;
   const d = dist(p, goal);
-  if (goal === owner && d > PET.lost) { [p.x, p.y] = w.besideOwner?.(owner) || [owner.x, owner.y]; p.nav = null; return; }
+  if (goal === owner && d > PET.lost) { lose(w, p); [p.x, p.y] = w.besideOwner?.(owner) || [owner.x, owner.y]; p.nav = null; return; }
   if (d > want && !isImmobile(w, p) && !hasCC(w, p, 'fear')) {
     const s = Math.min(moveSpeed(w, p) * (goal === owner && d > PET.hurry ? PET.hurryMult : 1) * dt, d - want);
     if (w.walkPet && p.kind) w.walkPet(p, goal.x, goal.y, s, want);     // the game's way: round walls and shelves (js/steer.js)

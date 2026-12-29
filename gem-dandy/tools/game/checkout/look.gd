@@ -4,6 +4,9 @@ extends RefCounted
 
 const Assets = preload("res://shop/assets.gd")
 const Gems = preload("res://data/gems.gd")
+const Cents = preload("res://data/cents.gd")
+const Business = preload("res://data/business.gd")
+const Damage = preload("res://shop/damage.gd")
 
 const WIDE := 0.122          # box size along the counter (X)
 const DEEP := 0.098          # and front to back (Z)
@@ -78,7 +81,7 @@ static func _slab_node(w: float, h: float, d: float, colour: Color, pos := Vecto
 	return Assets.mesh_node(slab(w, h, d, radius, bevel), Assets.flat(colour, 0.6, false, 0.0, outline), pos)
 
 ## A little cut gem: table, crown and point, flat faces that catch the light.
-static func gem(radius: float, colour: Color) -> MeshInstance3D:
+static func gem(radius: float, colour: Color, wear := 0.0, key := "") -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
@@ -96,6 +99,7 @@ static func gem(radius: float, colour: Color) -> MeshInstance3D:
 	if colour.s < 0.3:
 		colour = Color(0.55, 0.86, 1.0)
 	var node := Assets.mesh_node(st.commit(), Assets.flat(colour, 0.08, false, 0.3, 0.0025))
+	Damage.spoil_gem(node, colour, wear, key, 0.0025)
 	return node
 
 # ---------------- what is in the box ----------------
@@ -119,8 +123,8 @@ static func species_of(item: Dictionary) -> String:
 			return species
 	return "diamond"
 
-## Chunky, so it reads on a phone. Sits at y = 0, about 0.08 wide.
-static func piece(kind: String, colour: Color) -> Node3D:
+## Chunky, so it reads on a phone. Sits at y = 0, about 0.08 wide. wear: a badly cut stone (shop/damage.gd).
+static func piece(kind: String, colour: Color, wear := 0.0, key := "") -> Node3D:
 	var n := Node3D.new()
 	var gold := Assets.flat(GOLD, 0.3, false, 0.18, 0.0025)
 	var ring := func(inner: float, outer: float, at: Vector3, tip := 0.0) -> MeshInstance3D:
@@ -134,7 +138,7 @@ static func piece(kind: String, colour: Color) -> Node3D:
 		n.add_child(node)
 		return node
 	var stone := func(radius: float, at: Vector3, tip := 0.5) -> void:
-		var node := gem(radius, colour)
+		var node := gem(radius, colour, wear, key)
 		node.position = at
 		node.rotation.x = tip
 		n.add_child(node)
@@ -203,7 +207,7 @@ static func box(item: Dictionary, index: int) -> Dictionary:
 	body.add_child(_slab_node(WIDE + 0.002, 0.008, DEEP + 0.002, GOLD, Vector3(0, HIGH - 0.011, 0), 0.0, 0.017, 0.003))
 	body.add_child(_slab_node(WIDE - 0.018, 0.005, DEEP - 0.018, pad, Vector3(0, HIGH - 0.001, 0), 0.0, 0.01, 0.002))
 
-	var jewel := piece(kind_of(item), Gems.SPECIES[species_of(item)].color)
+	var jewel := piece(kind_of(item), Gems.SPECIES[species_of(item)].color, Business.wear(item), str(item.get("id", "")))
 	jewel.position = Vector3(0, HIGH + 0.004, 0.003)
 	body.add_child(jewel)
 
@@ -220,7 +224,8 @@ static func box(item: Dictionary, index: int) -> Dictionary:
 
 	# The price card stands proud of the box and clear of its bottom edge, with room round the figures.
 	body.add_child(_slab_node(0.08, 0.031, 0.008, CREAM, Vector3(0, 0.004, DEEP * 0.5 + 0.001), 0.002, 0.0028, 0.0015))
-	var tag := label("$%d" % int(item.get("price", 0)), Color("#3b2346"), 0.00044, 0)
+	var price := Cents.words(int(item.get("price", 0)))
+	var tag := label(price, Color("#3b2346"), 0.00044 if price.length() < 5 else 0.0024 / price.length(), 0)
 	tag.position = Vector3(0, 0.0195, DEEP * 0.5 + 0.0062)
 	body.add_child(tag)
 	return {"root": root, "body": body, "hinge": hinge, "jewel": jewel, "shadow": shadow}

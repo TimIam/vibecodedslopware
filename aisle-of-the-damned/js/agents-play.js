@@ -5,7 +5,8 @@
 // town, it is a place on a timetable and a figure to draw, like another player whose position came over the network.
 //
 // Everything here happens in this browser only. Another player sees the same agents in the same places, but the monster one
-// of them is hitting, and its health, are each player's own (as every monster out in the fields already is).
+// of them is hitting, and its health, are each player's own (as every monster out in the fields already is). So is what
+// it has earned there: q.a.level is its level for you, q.a.base the cast's (js/growth.js).
 //
 //   attachAgents(G, deps) -> G.agents, on every server; .on only where there are any
 import * as F from './fight.js';
@@ -31,7 +32,7 @@ const H = Math.hypot;
 
 export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear }) {
   let recs = [], byId = new Map(), world = null, zone = null, key = '', scanAt = 0, slowAt = 0, fresh = true, walkers = new Map();
-  let nextAmbush = 0, lookAt = 0, chatAt = { zone: 0, trade: 0, say: 0, barter: 0 }, later = [], last = 0, quietUntil = 0;
+  let nextAmbush = 0, lookAt = 0, chatAt = { zone: 0, trade: 0, say: 0, barter: 0 }, later = [], last = 0, quietUntil = 0, cheerAt = 0;
   const r = Math.random, pick = l => l[Math.floor(r() * l.length)], between = ([a, b]) => a + r() * (b - a);
   const S = { get on() { return recs.length > 0; }, now: () => Date.now() / 1000 };
   const myZone = () => (G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
@@ -42,8 +43,8 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   const wait = (secs, f) => later.push({ at: S.now() + secs, f });
 
   S.start = server => {
-    recs = !server?.agents ? [] : A.createCast(server.id).map(a => ({ a, n: null, key: '', place: null, line: null, lag: 0, ent: null, shown: false, on: a.i < A.seats(1), downUntil: 0, leaveAt: 0, rest: 0, foeT: 0 }));
-    byId = new Map(recs.map(q => [q.a.id, q])); world = zone = null; key = ''; fresh = true; later = []; walkers.clear();
+    recs = !server?.agents ? [] : A.createCast(server.id).map(a => ({ a: { ...a, base: a.level, level: G.growth.levelOf(a.id, a.level) }, n: null, key: '', place: null, line: null, lag: 0, ent: null, shown: false, on: a.i < A.seats(1), downUntil: 0, leaveAt: 0, rest: 0, foeT: 0 }));
+    byId = new Map(recs.map(q => [q.a.id, q])); world = zone = null; key = ''; fresh = true; later = []; cheerAt = 0; walkers.clear();
     const t = S.now(); scanAt = slowAt = lookAt = 0; nextAmbush = t + PLAY.ambush.first; chatAt = { zone: t + 14, trade: t + 60, say: t + 25, barter: t + 40 };
     Net.setAgentSource?.(recs.length ? S.list : null);
   };
@@ -51,10 +52,18 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   S.list = () => recs.filter(q => q.on).map(({ a, place }) => ({ id: a.id, name: a.name, cls: a.cls, race: a.race, level: a.level, zone: inParty(a.id) ? myZone() : place?.zone || null, agent: true }));
   S.count = () => recs.reduce((n, q) => n + (q.on ? 1 : 0), 0);
   S.get = id => byId.get(id) || null;
+  /** For js/growth.js: the whole cast, those who are fighters now, a new level, and what one says to it. */
+  S.cast = () => recs.map(q => q.a);
+  S.fighters = () => (world === G.world ? recs.filter(q => q.ent?.alive) : []);
+  S.grew = (id, level) => { const q = byId.get(id); q.a.level = level; q.kit = null; if (q.o) { q.o.level = level; q.o.look = kitOf(q); } };      // where it goes next, and what it hunts, follows from its level; the round it is on it finishes
+  S.cheer = id => {
+    const q = byId.get(id), mate = q && inParty(id), t = S.now(); if (!q || t < cheerAt || r() > (mate ? 0.5 : 0.25) || !mate && toHero(q.ent) > 24) return;
+    cheerAt = t + 40; wait(1 + r(), () => S.line(q, chatter('level', q.a, context(q)), mate ? 'party' : 'say'));
+  };
   const muted = new Set();
   S.muted = id => muted.has(id);
   S.mute = (id, on = true) => { if (on) muted.add(id); else muted.delete(id); };
-  const kitOf = q => (q.kit ||= allyKit({ id: q.a.id, cls: q.a.cls }, q.a.level));
+  const kitOf = q => (q.kit ||= allyKit(q.a, q.a.level));
   const tOf = q => S.now() - A.turnOf(q.a, S.now()).start;
   const spot = q => (q.leaveAt ? q.pos : (q.pos = A.at(q.line, Math.max(0, S.now() - q.start - q.lag)) || q.pos));
   const toHero = p => (p && G.hero ? H(p.x - G.hero.x, p.z - G.hero.z) : 1e9);
@@ -193,7 +202,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     F.stepCompanion(G.world, e, dt, move, { target: tgt, leader: { x: p.x, z: p.z }, follow: 0.35 });
     if (!tgt && off < 0.6 && (!p.moving || q.held)) e.face = q.held ? Math.atan2(h.x - e.x, h.z - e.z) : p.face;
     // it cannot get there from here (a cliff, a fence): back on its way once nobody is looking
-    q.lost = !tgt && off > 12 ? q.lost + dt : 0; if (q.lost > 9 && F.dist(e, h) > 34) { q.lost = 0; [e.x, e.z] = roomNear(G.world.canWalk || G.world.canStand, p.x, p.z); }
+    q.lost = !tgt && off > 12 ? q.lost + dt : 0; if (q.lost > 9 && F.dist(e, h) > 34) { q.lost = 0; C.lose(G.world, e); [e.x, e.z] = roomNear(G.world.canWalk || G.world.canStand, p.x, p.z); }
   }
 
   // ---------------------------------------------------------------- the PvP server: they can be attacked, and some attack

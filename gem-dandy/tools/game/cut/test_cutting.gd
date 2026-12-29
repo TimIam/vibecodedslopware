@@ -4,8 +4,11 @@ extends SceneTree
 ## the real save.
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR
 const Geo = preload("res://cut/geo.gd")
 const Dome = preload("res://cut/dome.gd")
+const Gems = preload("res://data/gems.gd")
 
 const STEP := 0.004
 
@@ -52,6 +55,8 @@ func _run() -> void:
 	_leaving()
 	_stopping()
 	_flaws()
+	_profit()
+	_old_pieces()
 	_on_the_wheel()
 	await _layouts()
 	await _pictures()
@@ -123,7 +128,8 @@ func _every_cut() -> void:
 		# A person also needs a moment before each of the two presses of a facet.
 		var about: float = time + desk.facets * 0.7
 		print("        a careful player takes about %d seconds" % int(about))
-		_check("takes 18 to 50 seconds", about > 18.0 and about < 50.0, str(about))
+		# The pause on the angle bar (which Tim asked for) is a second and a half of every one of these.
+		_check("takes 18 to 70 seconds", about > 18.0 and about < 70.0, str(about))
 		_check("takes no less time than the cut before", about >= last_time - 4.0, "%f %f" % [about, last_time])
 		last_time = about
 		_check("perfect timing is superb", desk.score() > 0.97 and desk.facet_scores.size() == desk.facets, str(desk.score()))
@@ -182,8 +188,33 @@ func _between() -> void:
 func _control() -> void:
 	print("the control")
 	desk.open(_order("cabochon"))
+	desk.advance(0.5)
 	desk.press("button")
-	_check("one tap lines the stone up", desk.phase == "grind" and not desk.grinding)
+	var hit: float = desk.needle
+	_check("one tap stops the needle and shows the hit", desk.phase == "look" and desk._dial.visible)
+	# Taps and holds while it is shown are nobody's next cut.
+	var stayed := 0.0
+	while desk.phase == "look" and stayed < 5.0:
+		desk.press("button")
+		desk.press("key")
+		desk.advance(0.05)
+		desk.release("key")
+		desk.release("button")
+		stayed += 0.05
+		if desk.phase == "look" and (desk.needle != hit or desk.depth != 0.0 or desk.grinding):
+			stayed = 99.0
+	_check("it stays put for a second and a half, whatever is pressed", absf(stayed - 1.5) < 0.11, str(stayed))
+	_check("then the wheel, not grinding, nothing scored", desk.phase == "grind" and not desk.grinding and desk.depth == 0.0 and desk.facet_scores.is_empty())
+	desk.press("key")
+	desk.release("key")
+	desk.cancel()
+	desk.open(_order("cabochon"))
+	desk.press("button")
+	desk.press("key")      # held down through the pause
+	desk.advance(1.6)
+	desk.advance(0.5)
+	_check("a hold begun too soon does not grind", desk.phase == "grind" and desk.depth == 0.0)
+	desk.release("key")
 	desk.advance(1.0)
 	_check("the wheel waits for a second press", desk.depth == 0.0)
 	desk.release("button")
@@ -311,6 +342,111 @@ func _flaws() -> void:
 			differ = maxf(differ, absf(shapes[0][i] - shapes[1][i]))
 		_check("a poor %s is a different shape" % cut, differ > 0.08, str(differ))
 
+	# Each bad step shows at once, worse the further off, and a clean one leaves nothing.
+	for cut in Business.CUT_ORDER:
+		var worn := []
+		for q in [1.0, 0.6, 0.2]:
+			desk.rng.seed = 9
+			desk.open(_order(cut))
+			desk.fill(2, q)
+			var most := 0.0
+			for f in desk.stone:
+				most = maxf(most, f.w[0] if f.has("w") else f.get("wear", 0.0))
+			worn.append(most)
+			if q == 1.0:
+				_check("%s: a good step after a bad one keeps the damage" % cut, _damage_stays())
+			desk.cancel()
+		_check("%s: the damage shows at once and grows with the mistake" % cut, worn[0] == 0.0 and worn[1] > 0.2 and worn[2] > worn[1] + 0.2, str(worn))
+		desk.open(_order(cut))
+		desk.auto_finish(0.4)
+		var kept: RefCounted = desk.keepsake
+		_check("%s: and is still there on the finished stone" % cut, kept.facet_scores.size() == Business.CUTS[cut].facets and kept.gloss() < 0.5
+			and kept.stone.any(func(f): return (f.w[0] if f.has("w") else f.get("wear", 0.0)) > 0.3))
+	desk.open(_order("oval"))
+	desk.auto_finish(0.37)
+	var mean := 0.0
+	for s in desk.keepsake.facet_scores:
+		mean += s / desk.keepsake.facet_scores.size()
+	_check("a filled-in stone looks its score", absf(mean - 0.37) < 0.08, str(mean))
+
+func _damage_stays() -> bool:
+	desk.open(_order(desk.cut))
+	desk.fill(2, 0.2)
+	desk.fill(desk.facets, 1.0)
+	return desk.phase == "reveal" and desk.stone.any(func(f): return (f.w[0] if f.has("w") else f.get("wear", 0.0)) > 0.3)
+
+## Tim's rule: the percentage of the cut is directly proportional to the profit.
+func _profit() -> void:
+	print("profit")
+	for cut in Business.CUT_ORDER:
+		for species in Gems.SPECIES_ORDER:
+			var rough: int = Business.ROUGH[species].price
+			var whole: int = Business.cut_piece(species, cut, 1.0, "x").price - rough
+			var wrong := []
+			for percent in [0, 25, 50, 80, 100]:
+				var made: int = Business.cut_piece(species, cut, percent / 100.0, "x").price - rough
+				if absf(made - whole * percent / 100.0) > 0.501 * D or made != Business.cut_profit(species, cut, percent / 100.0):
+					wrong.append([percent, made])
+				var fee := Business.service_fee(cut, percent / 100.0)
+				if absf(fee - Business.service_fee(cut, 1.0) * percent / 100.0) > 0.501 * D:
+					wrong.append(["fee", percent, fee])
+			_check("%s %s: 0, 25, 50, 80, 100%% of %s" % [species, cut, Cents.words(whole)], wrong.is_empty() and whole > 0
+				and Business.cut_profit(species, cut, 0.0) == 0 and Business.service_fee(cut, 0.0) == 0, str(wrong))
+	# The counters full: a trade sale follows the same rule, and never loses.
+	for cut in Business.CUT_ORDER:
+		for species in Gems.SPECIES_ORDER:
+			var rough: int = Business.ROUGH[species].price
+			var whole := Business.trade_profit(species, cut)
+			var wrong := []
+			for percent in [0, 25, 50, 80, 100]:
+				var made := Business.trade_price(Business.cut_piece(species, cut, percent / 100.0, "x")) - rough
+				if absf(made - whole * percent / 100.0) > 0.501 * D or (percent == 0 and made != 0):
+					wrong.append([percent, made])
+			_check("%s %s at the trade: 0, 25, 50, 80, 100%% of %s" % [species, cut, Cents.words(whole)], wrong.is_empty() and whole > 0
+				and whole < Business.perfect_profit(species, cut), str(wrong))
+	var full := _order("step")
+	full["pay"] = "own"
+	full["full"] = true
+	desk.open(full)
+	desk.fill(desk.facets, 0.6)
+	var got := Business.trade_price(Business.cut_piece("ruby", "step", desk.score(), "")) - int(Business.ROUGH["ruby"].price)
+	_check("with the counters full the reveal says trade sale and the same sum", desk._money_small.text.contains("trade sale")
+		and desk._money_big.text.contains("%d%%" % Business.percent(desk.score())) and desk._money_big.text.contains("%s profit" % Cents.words(got)),
+		desk._money_big.text + " / " + desk._money_small.text)
+	desk.cancel()
+	var People: Script = load("res://flow/people.gd")
+	_check("a customer has words for every grade", Business.QUALITY.all(func(q): return People.CUT_SAYS.get(q.id, []).size() >= 3))
+	# No steps anywhere: each point is worth the same, to the dollar.
+	var least := 1000 * D
+	var most := 0
+	for p in 100:
+		var step := Business.cut_profit("ruby", "step", (p + 1) / 100.0) - Business.cut_profit("ruby", "step", p / 100.0)
+		least = mini(least, step)
+		most = maxi(most, step)
+	_check("every point is worth the same, to the dollar", most - least <= D and least >= D, "%d %d" % [least, most])
+	# The reveal says both numbers.
+	for pay in ["own", "order"]:
+		var order := _order("step")
+		order["pay"] = pay
+		desk.open(order)
+		desk.fill(desk.facets, 0.6)
+		var made := Business.cut_profit("ruby", "step", desk.score()) if pay == "own" else Business.service_fee("step", desk.score())
+		_check("the reveal shows the percentage and what it earns (%s)" % pay, desk._money.visible
+			and desk._money_big.text.contains("%d%%" % Business.percent(desk.score())) and desk._money_big.text.contains(Cents.words(made)), desk._money_big.text)
+		desk.cancel()
+
+## Pieces cut before percentages were kept.
+func _old_pieces() -> void:
+	var old := {"id": "s1", "kind": "ring", "species": "ruby", "cut": "step", "quality": "chipped", "price": 55 * D, "name": "Chipped ruby ring"}
+	_check("an old piece keeps its price and looks its grade", Business.wear(old) > 0.7 and Business.trade_price(old) == 30 * D)
+	old.quality = "superb"
+	_check("an old superb one is clean, and so is a supplier's", Business.wear(old) == 0.0 and Business.wear({"kind": "ring", "price": 80 * D}) == 0.0)
+	var node := MeshInstance3D.new()
+	node.mesh = BoxMesh.new()
+	load("res://shop/damage.gd").spoil_gem(node, Color.RED, 0.9, "x")
+	_check("a badly cut 3D stone is another shape", node.mesh is ArrayMesh and node.mesh.get_surface_count() >= 1)
+	node.free()
+
 ## While a facet is ground, it is that part of the stone which is down on the lap.
 func _on_the_wheel() -> void:
 	print("on the wheel")
@@ -326,7 +462,7 @@ func _on_the_wheel() -> void:
 			if desk.phase == "aim" and absf(desk.needle - desk.aim_target) < 0.008:
 				desk.press()
 				desk.release()
-				for i in 60:
+				for i in 200:
 					desk.advance(0.01)
 			elif desk.phase == "grind":
 				desk.press()
@@ -380,13 +516,21 @@ func _inside(what: String) -> void:
 func _layouts() -> void:
 	print("layouts")
 	# Phone upright, desktop, desktop with the handbook open, a narrow window, phone sideways.
-	for s in [Vector2(430, 850), Vector2(1280, 720), Vector2(807, 720), Vector2(420, 720), Vector2(760, 440), Vector2(430, 700)]:
+	for s in [Vector2(430, 850), Vector2(1280, 720), Vector2(807, 720), Vector2(420, 720), Vector2(760, 440), Vector2(952, 440), Vector2(430, 676)]:
 		desk.size = s
 		desk.open({"species": "sapphire", "cut": "brilliant", "practice": false, "tools": ["desk", "dops", "polisher"],
 			"title": "A round brilliant sapphire for Mrs. Pennywhistle"})
 		await _frames(3)
 		_check("%dx%d keeps its size" % [s.x, s.y], desk.size.is_equal_approx(s), str(desk.size))
 		_inside("%dx%d while cutting" % [s.x, s.y])
+		var bench: Control = desk._bench
+		var wheel: Dictionary = bench._wheel()
+		var stone_low: float = bench.position.y + wheel.c.y
+		var gap: float = desk._dial.position.y - stone_low
+		_check("%dx%d the stone is just over the bar, and big" % [s.x, s.y], gap > 0.0 and gap < 110.0
+			and bench._unit() * 2.3 > 180.0 and absf(bench.get_rect().get_center().x - desk._dial.get_rect().get_center().x) < 2.0,
+			"gap %f, stone %f" % [gap, bench._unit() * 2.3])
+		_check("%dx%d the finger is off both" % [s.x, s.y], not desk._big.get_rect().intersects(desk._dial.get_rect().merge(bench.get_rect())))
 		desk.press()
 		desk.release()
 		desk.press()
@@ -430,6 +574,13 @@ func _pictures() -> void:
 			_play(1.2, 1.2)
 			await _frames(2)
 			desk.cancel()
+	desk.open(_order("brilliant"))
+	desk.auto_finish(0.3)
+	var card: Control = load("res://cut/portrait.gd").new(desk.keepsake)
+	root.add_child(card)
+	card.size = Vector2(300, 130)
+	await _frames(3)
+	card.queue_free()
 	_check("the picture draws", drawn[0] > 40, str(drawn[0]))
 
 ## The heavy work: opening a stone and one frame of grinding, on this computer.

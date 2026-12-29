@@ -318,6 +318,13 @@ test('hired help: the host brings it, a guest leaves theirs outside, and it make
   assert.equal(b.G.world.ents.filter(e => /^Helper/.test(e.name)).length, 4);
 });
 
+test('a helper who levels does so for everybody in the dungeon', async () => {
+  const L = lab(); const a = await L.join('a', 'Ann'), b = await L.join('b', 'Bob', 'mender'); L.run(0.3);
+  a.G.party.push({ id: 'h0', name: 'Helper', cls: 'stocker', level: 4, base: 4 }); a.G.enter('dungeon', { dungeon: 'dun_root_cellar' }); L.run(4); b.G.share.join(b.G.share.offers()[0].run); L.run(3);
+  const at = G => G.world.ents.find(e => e.name === 'Helper'), was = at(b.G); assert.equal(was.level, 4); a.G.growth.share(() => 1e4, { beside: true }); const now = at(a.G); assert.ok(now.level > 4); L.run(3);
+  assert.equal(at(b.G), was, 'the same fighter goes on'); assert.equal(was.level, now.level); assert.equal(was.maxHp, now.maxHp); assert.ok(b.G.fx.some(f => f.type === 'levelup' && f.id === was.id));
+});
+
 test('a whole dungeon by three: every monster dies once, everyone is paid for each, the end is everyone\'s', async () => {
   const { L, P, G: [A, B, C3] } = await party({ loss: 0.1 }, 3);
   const order = A.inst.spawns.map(s => s.nid), all = [A, B, C3], extra = 0; let i = 0;
