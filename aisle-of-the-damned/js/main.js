@@ -695,6 +695,12 @@ function label(key, html, x, y, z, cls = '') {
 }
 const EMO = { cheap: '😍', fair: '🙂', pricey: '😐', robbery: '😡', notill: '❓', paid: '💰' };
 const WILDV = initWildView({ scene, G, toScreen, layer: labelLayer, warm: o => Warm.add(o) });
+// No name without a body: another player's comes up once the model is there, and goes where the haze has all but taken it (LOST: how far into the haze).
+const LOST = 0.6;
+function bodyThere(p) {
+  const o = objs.get('o' + p.id), f = scene.fog; if (!o?.children[0]?.children.length) return false;
+  return !inPlace() || !f || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < f.near + (f.far - f.near) * LOST;
+}
 function syncLabels() {
   for (const d of labels.values()) d._seen = false;
   if (G.world) for (const e of G.world.ents) {
@@ -736,7 +742,7 @@ function syncLabels() {
       label('p' + it.id, esc(it.label).replace(/\s*\[!\]/, '<b class="qm">!</b>'), it.x, it.kind === 'node' || it.kind === 'skin' || it.kind === 'chest' ? 1.4 : it.kind === 'store' && G.mode === 'town' ? 3.2 : topOf(npcObjs.get(it.id), 2.6, 0.5), it.z, 'place');
     }
   }
-  for (const o of G.others) if (visiblePeer(o)) {
+  for (const o of G.others) if (visiblePeer(o) && bodyThere(o)) {
     const pal = SOC.inGroup(o.id), foe = !pal && o.real && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
     label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>${o.agent ? ` <small>L${o.level}</small>` : ''}`, o.x, top, o.z)._who = o.real || o.agent ? o : null;
     const words = (o.real || o.agent) && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
