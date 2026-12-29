@@ -5,6 +5,7 @@ extends Button
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
 const Icons = preload("res://manage/icons.gd")
+const Business = preload("res://data/business.gd")
 
 var piece: Dictionary
 var state := "full"          # full, picked, empty, short (the till cannot pay for it)
@@ -21,6 +22,7 @@ func _init(shown: Dictionary, how: String, price: String) -> void:
 		add_theme_stylebox_override(n, StyleBoxEmpty.new())
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	art = Icons.new(piece.kind, Gems.SPECIES[piece.species].color, 40)
+	art.wear = Business.wear(piece)
 	art.custom_minimum_size = Vector2.ZERO
 	if state == "empty" or state == "short":
 		art.modulate = Color(1, 1, 1, 0.45)

@@ -66,6 +66,11 @@ func say(who: String, line: String, choices: Array = [], speaker := Callable()) 
 		bubble.hush()
 	_fit()
 
+## Nobody is talking: only the choices.
+func rest(choices: Array) -> void:
+	say("", "", choices, func() -> Array: return [])
+	bubble.hush()
+
 ## The bubble goes by itself after this long, for when there is something else to look at.
 func fade(seconds: float) -> void:
 	if bubble.visible:

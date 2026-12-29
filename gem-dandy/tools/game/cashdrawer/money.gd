@@ -8,8 +8,12 @@ const Style = preload("res://ui/style.gd")
 ## Every bill there is, biggest first. The drawer has no place for a hundred: only a customer brings one.
 const VALUES := [100, 50, 20, 10, 5, 1]
 const BILL := Vector2(132, 60)
-## How far up a stack each one raises the next.
-const THICK := 5.0
+## How each kind of money piles up. thick: how far one raises the next in a small pile. high: how much of the
+## tower it makes, where 1 is a bill and FULL_TOWER of those reach the ceiling. wobble: how much a tower of
+## them leans and shakes. untidy: how far out of line they lie on it.
+const KINDS := {
+	"bill": {"thick": 5.0, "high": 1.0, "wobble": 1.0, "untidy": 1.0},
+}
 
 const PAPER := Color("#c3e0ae")     # the green margin
 const CREAM := Color("#fbf6dc")
@@ -30,6 +34,10 @@ static func bills_for(amount: int) -> Array:
 			out.append(value)
 			amount -= value
 	return out
+
+## How this one piles up: an entry of KINDS. Bills are all there is.
+static func kind(_value: int) -> Dictionary:
+	return KINDS.bill
 
 ## True if `at`, measured from the middle of a bill turned by `rot`, is on it (or `slack` off it).
 static func covers(at: Vector2, rot: float, slack := 6.0) -> bool:
@@ -53,6 +61,32 @@ static func draw(ci: Control, value: int, at: Vector2, rot := 0.0, size := Vecto
 	_portrait(ci, words)
 	if words:
 		_printing(ci, value, tint)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## A bill too far off, or too quick, for its printing to be seen.
+static func plain(ci: CanvasItem, value: int, at: Vector2, rot: float, size: float) -> void:
+	ci.draw_set_transform(at, rot, Vector2.ONE * size)
+	var half := BILL * 0.5
+	ci.draw_rect(Rect2(-half, BILL), Style.INK)
+	ci.draw_rect(Rect2(-half, BILL).grow(-3.0), PAPER)
+	ci.draw_rect(Rect2(-half, BILL).grow(-7.0), CREAM.lerp(TINT[value], 0.42))
+	ci.draw_rect(Rect2(-13, -15, 26, 34), CREAM)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+## The front edge of a bill with others on top of it, `deep` of it: first the dark rims of the whole tower,
+## then the edges.
+static func rim(ci: CanvasItem, at: Vector2, rot: float, size: float, deep: float) -> void:
+	ci.draw_set_transform(at, rot, Vector2.ONE * size)
+	ci.draw_rect(Rect2(-BILL.x * 0.5 - 2.0, BILL.y * 0.5 - deep, BILL.x + 4.0, deep + 2.5), Style.INK)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+static func edge(ci: CanvasItem, value: int, at: Vector2, rot: float, size: float, deep: float, dim: bool) -> void:
+	ci.draw_set_transform(at, rot, Vector2.ONE * size)
+	var front := Rect2(-BILL.x * 0.5 + 0.5, BILL.y * 0.5 - deep, BILL.x - 1.0, deep)
+	var paper := PAPER.lerp(TINT[value], 0.55)
+	ci.draw_rect(front, PRINT)
+	front.size.y -= 1.1
+	ci.draw_rect(front, paper.darkened(0.12) if dim else paper)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 ## Somebody in a curly wig, in green on cream. Nobody who ever lived.

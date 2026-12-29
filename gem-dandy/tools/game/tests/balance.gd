@@ -16,6 +16,7 @@ const Days = preload("res://flow/days.gd")
 const Barter = preload("res://barter/rules.gd")
 
 const SEEDS := 24
+const PERCENTS := [0, 25, 50, 80, 100]
 const LAST_DAY := 70
 const START_MONEY := 600          # core/game.gd START_MONEY
 const SLOW_ABOVE := 80            # core/game.gd: above this a gain to the rating counts half
@@ -228,7 +229,7 @@ func _player_call(s: Dictionary, stone: Dictionary, p: Dictionary) -> String:
 ## desk.settle
 func _order_job(s: Dictionary, cut: String, score: float) -> void:
 	var quality: Dictionary = Business.quality_for(score)
-	_earn(s, Business.service_fee(cut, quality.id), "cutting orders")
+	_earn(s, Business.service_fee(cut, score), "cutting orders")
 	var stars: int = Days.CUT_STARS[quality.id]
 	_rep(s, stars + (1 if stars > 0 and "rug" in s.upgrades else 0))
 	if quality.id != "chipped":
@@ -366,8 +367,9 @@ func _cut_own(s: Dictionary, p: Dictionary, spare: int) -> void:
 		if s.money < price + spare:
 			return
 		_earn(s, -price, "rough")
-		var quality: Dictionary = Business.quality_for(_score(p))
-		var piece := Business.cut_piece(species, cut, quality.id, "cut")
+		var score := _score(p)
+		var quality: Dictionary = Business.quality_for(score)
+		var piece := Business.cut_piece(species, cut, score, "cut")
 		if s.stock.size() < _capacity(s):
 			s.stock.append(piece)
 		else:
@@ -692,34 +694,47 @@ func _cutting_value() -> void:
 		margin += (piece.price - Business.wholesale(piece)) / 2000.0
 		price += piece.price / 2000.0
 	print("  supplier's piece: sells for about $%d, profit $%d" % [roundi(price), roundi(margin)])
-	_row("cut (mean of 4 stones)", ["chipped", "fair", "fine", "superb", "order fee (fine)"])
+	_row("cut (mean of 4 stones)", PERCENTS.map(func(n): return "%d%%" % n) + ["order fee (80%)"])
 	for cut in Business.CUT_ORDER:
 		var cells := []
-		for q in Business.QUALITY:
+		for percent in PERCENTS:
 			var sum := 0.0
 			for species in Gems.SPECIES_ORDER:
-				sum += Business.cut_piece(species, cut, q.id, "x").price - Business.ROUGH[species].price
+				sum += Business.cut_piece(species, cut, percent / 100.0, "x").price - Business.ROUGH[species].price
 			cells.append("$%d" % roundi(sum / 4.0))
-		cells.append("$%d" % Business.service_fee(cut, "fine"))
+		cells.append("$%d" % Business.service_fee(cut, 0.8))
+		_row(cut, cells)
+	print("\nWhat a stone cut by each player comes to on average (own rough over the counter; a customer's fee)")
+	_row("cut", ["careful: own", "fee", "eager: own", "fee", "careless: own", "fee"])
+	for cut in Business.CUT_ORDER:
+		var cells := []
+		for who in ["careful", "eager", "careless"]:
+			var own := 0.0
+			var fees := 0.0
+			for i in 4000:
+				var score := _score(PLAYERS[who])
+				own += Business.cut_profit(Gems.SPECIES_ORDER[i % 4], cut, score) / 4000.0
+				fees += Business.service_fee(cut, score) / 4000.0
+			cells.append_array(["$%d" % roundi(own), "$%d" % roundi(fees)])
 		_row(cut, cells)
 
 # ---------------------------------------------------------------- money from nothing
 
 func _loops() -> void:
 	print("\nMoney from nothing")
-	for q in Business.QUALITY:
+	for percent in PERCENTS:
 		var best := -100000
 		var where := ""
 		var worst := 100000
 		for cut in Business.CUT_ORDER:
 			for species in Gems.SPECIES_ORDER:
-				var gain: int = Business.trade_price(Business.cut_piece(species, cut, q.id, "x")) - Business.ROUGH[species].price
+				var gain: int = Business.trade_price(Business.cut_piece(species, cut, percent / 100.0, "x")) - Business.ROUGH[species].price
 				if gain > best:
 					best = gain
 					where = "%s %s" % [species, cut]
 				worst = mini(worst, gain)
-		print("  buy rough, cut it %s, sell it straight to the trade: $%d to $%d a stone (best: %s)%s"
-			% [q.id, worst, best, where, "  <-- LOOP with no skill" if q.id == "chipped" and best >= 0 else ""])
+		print("  buy rough, cut it at %d%%, sell it straight to the trade: $%d to $%d a stone (best: %s)%s"
+			% [percent, worst, best, where, "  <-- LOOP with no skill" if percent == 0 and best > 0 else ""])
 	print("  buy a supplier's piece and sell it off again: $0 (office.sell_off_price gives back the wholesale)")
 	rng.seed = 11
 	var guess := {"right": 0.0, "slip": 0.0}
