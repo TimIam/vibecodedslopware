@@ -34,6 +34,7 @@ const person = id => {
   const h = hashStr(id) >>> 0;
   return first[h % first.length] + ' ' + last[(h >>> 12) % last.length];
 };
+const OUT = 2.35;
 const round = n => Math.round(n * 100) / 100;
 
 // Select positions once on zone entry, using the finished walking surface.
@@ -89,22 +90,26 @@ export function buildMarket(zone, city, canStand, reserved = []) {
     const a = (i+.5)*2*Math.PI/assistants.length;
     spot('helper-'+i,null,Math.cos(a)*12.8,Math.sin(a)*12.8,-Math.PI/2-a,{job});
   }
-  // Vane's stores are drawn 7 m out to the front (docks, porch, the cottage), past the circles that block the way:
-  // whoever sells there stands in front of all that, not in it.
-  const within = (b,x,z) => { if (!b.model.includes('warehouse')) return false; const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x-b.x, dz = z-b.z, u = dx*c-dz*s, v = dx*s+dz*c; return Math.abs(u) < 7 && v > -5.1 && v < 7.8; };
   for (const [i,b] of (zone?.landmarks || []).entries()) {
     if (!/^(bld_(house_|store_|capital_|vane_warehouse)|town_store)/.test(b.model)) continue;
-    const trade = b.model.includes('warehouse') ? 'supplier' : trades[i%trades.length];
+    const trade = b.model.includes('warehouse') ? 'supplier' : trades[i%trades.length], first = people.length;
     for(let j=0;j<48;j++) {
-      const a = b.rot + (j%8) * Math.PI/4, r = (b.model.includes('warehouse') ? 8.4 : 5) + 1.6 * Math.floor(j/8);
+      const a = b.rot + (j%8) * Math.PI/4, r = 5 + 1.6 * Math.floor(j/8);
       const x=b.x+Math.sin(a)*r, z=b.z+Math.cos(a)*r;
-      if (within(b,x,z)) continue;
       if (spot('building-'+i,trade,x,z,a,{ landmark:i })) {
-        for (const side of [2,-2,3,-3]) if (!within(b,x+Math.cos(a)*side,z-Math.sin(a)*side) && spot('helper-building-'+i,null,x+Math.cos(a)*side,z-Math.sin(a)*side,a,
+        for (const side of [2,-2,3,-3]) if (spot('helper-building-'+i,null,x+Math.cos(a)*side,z-Math.sin(a)*side,a,
           { landmark:i, job:assistant(area+i,TRADES[trade].model) })) break;
+        if (b.model.includes('warehouse')) for (const p of people.slice(first)) outFront(p);
         break;
       }
     }
+  }
+  // Vane's stores are drawn 7 m out to the front (docks, porch, the cottage), past the circles that block the way: whoever
+  // sells there stands in front of all that, not in it. The server keeps the old spot (aotd.market_stands) and sells within
+  // 5 m of it, so it stays in `stand`; OUT and the 2.6 m from which a shop opens (game.js nearest) stay within those 5.
+  function outFront(p) {
+    const x = round(p.x+Math.sin(p.rot)*OUT), z = round(p.z+Math.cos(p.rot)*OUT);
+    if (canStand(x,z)) Object.assign(p, { stand:[p.x,p.z], x, z });
   }
   return people;
 }

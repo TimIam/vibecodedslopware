@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { buildZone } from '../js/zone.js';
 import { LAND } from '../js/land-data.js';
-import { marketFor, standingIn, fieldSurface } from '../js/game.js';
+import { createGame, marketFor, standingIn, fieldSurface } from '../js/game.js';
 import { sunkIn } from '../js/stand.js';
 import { wallsOf } from '../js/solids.js';
 import { readModels } from './gen-solids.mjs';
@@ -39,6 +39,15 @@ test('whoever sells beside a building stands clear of it, with the counter, and 
     for (const m of looks(l.model)) { const box = [1e9, 1e9, -1e9, -1e9]; for (const t of triangles(m)) for (let i = 0; i < t.length; i += 3) if (t[i + 1] > 0.1 && t[i + 1] < 1.8) { box[0] = Math.min(box[0], t[i]); box[1] = Math.min(box[1], t[i + 2]); box[2] = Math.max(box[2], t[i]); box[3] = Math.max(box[3], t[i + 2]); }
       if (spots.some(([x, w]) => { const [u, v] = local(l, x, w); return u > box[0] - 0.25 && u < box[2] + 0.25 && v > box[1] - 0.25 && v < box[3] + 0.25; })) inside.push(`${z.id} ${p.id} in ${m}`); } } }
   assert.ok(n > 30, n + ' people'); assert.deepEqual(inside, []);
+});
+test('the server, which sells within 5 m of the spot it knows, agrees wherever a shop opens', async () => {
+  const g = createGame({ seed: 55 }); await g.start({ name: 'Buyer', race: 'hearthfolk', cls: 'butcher', ruleset: 'pve' }); let n = 0;
+  for (const id of ['ashen_outlet', 'foothill_lots', 'the_endcap']) { g.enter('field', { zone: id }); for (const p of g.market.filter(q => q.stand && q.trade)) { n++; let opened = 0;
+    for (let k = 0; k < 16; k++) for (const r of [1.2, 2, 2.55]) { const x = p.x + Math.cos(k * 0.3927) * r, z = p.z + Math.sin(k * 0.3927) * r; if (!g.world.canStand(x, z)) continue; Object.assign(g.hero, { x, z }); if (g.nearest()?.id !== p.id || !g.interact(p.id)) continue; opened++;
+      assert.ok(Math.hypot(x - p.stand[0], z - p.stand[1]) <= 5, `${p.id}: too far for the server`); g.char.gold = 1e4; g.char.bag.slots.fill(null); assert.ok((await g.buyMarket(g.vendor.stock[0].key, p.id)).ok, p.id); }
+    assert.ok(opened > 12, `${p.id} opens from ${opened} spots`);
+    Object.assign(g.hero, { x: p.x + Math.sin(p.rot) * 3.5, z: p.z + Math.cos(p.rot) * 3.5 }); assert.equal((await g.buyMarket(g.vendor.stock[0].key, p.id)).ok, false, 'further off he is told to come back'); } }
+  assert.equal(n, 12);
 });
 test('the front of a Vane store is solid where it is drawn, and shuts nobody in', () => {
   let n = 0;

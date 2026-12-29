@@ -1097,7 +1097,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     Net.unequipItem(slot);
     return true;
   };
-  const nearby = p => !!p && Math.hypot(G.hero.x-p.x,G.hero.z-p.z) < 4;
+  const nearby = p => !!p && Math.hypot(G.hero.x-p.x,G.hero.z-p.z) < 4 && (!p.stand || Math.hypot(G.hero.x-p.stand[0],G.hero.z-p.stand[1]) < 4.98);      // stand: where the server has them (js/market.js)
   G.nearVendor = () => nearby(G.vendor) || (G.mode === 'town' && nearby(townSpot('vendor'))) ||
     (G.mode === 'field' && G.zone?.npcs.some(n => n.kind === 'vendor' && nearby(n)));
   G.buyMarket = async (key, vendorId) => {
