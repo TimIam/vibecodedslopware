@@ -9,6 +9,8 @@ const Ui = preload("res://flow/ui.gd")
 const FitScroll = preload("res://flow/fit_scroll.gd")
 const CardReader = preload("res://cardreader/card_reader.gd")
 const CashDrawer = preload("res://cashdrawer/cash_drawer.gd")
+const Money = preload("res://cashdrawer/money.gd")
+const Cents = preload("res://data/cents.gd")
 
 signal finished(result: Dictionary)   # {total, over, mistakes}
 signal money_moved(amount: int, to_customer: bool)
@@ -16,8 +18,8 @@ signal drawer(open: bool)
 signal shown(text: String)            # for the customer display on the 3D register
 signal mistake(text: String)
 
-const COINS := [50, 20, 10, 5, 1]       # the bills in the drawer, to give change from
-const BILLS := [100, 50, 20, 10, 5, 1]  # and the ones a customer may pay with
+const PIECES := CashDrawer.VALUES       # the bills and coins in the drawer, to give change from, in cents
+const MOST_PIECES := 6       # nobody counts out more than this for a price with cents in it
 const PAY_BEAT := 0.8        # the last box drops into the bag before the drawer opens
 const TAKE_BEAT := 0.7       # exact money: it goes into the drawer before the drawer shuts
 
@@ -31,13 +33,13 @@ var rung: Array = []
 var method := "cash"
 var paid := 0
 var total := 0
-var hand: Array = []            # bills on the counter, about to be handed over
+var hand: Array = []            # bills and coins on the counter, about to be handed over
 var mistakes := 0
 var gentle := false             # the first day: too much change costs nothing
 var note := ""
 var main_button: Control        # in the drawer: the next thing to press, for the tutorial's arrow
 var _wait := 0.0
-var coin_buttons := {}          # value -> its compartment in the open drawer
+var piece_buttons := {}          # value -> its compartment in the open drawer
 var _scroll: ScrollContainer
 var _body: VBoxContainer
 
@@ -150,34 +152,38 @@ func _to_pay() -> void:
 	paid = total
 	if method != "card":
 		paid = 0
-		for bill in bills_for(total):
-			paid += bill
+		for piece in money_for(total):
+			paid += piece
 	if method == "card":
 		reader.open(total)
 	else:
 		_wait = PAY_BEAT
 
-## The bills an amount is made of, biggest first.
+## The bills and coins an amount is made of, biggest first.
 static func split(amount: int) -> Array:
-	var out := []
-	for value in BILLS:
-		while amount >= value:
-			out.append(value)
-			amount -= value
-	return out
+	return Money.pieces_for(amount)
 
-## What a customer hands over for a sale: never a bill that is not needed, so taking any one of them
-## away leaves less than the price. A round sum over it when there is one, else the exact money.
-static func bills_for(price: int) -> Array:
+## What a customer hands over for a sale: never a bill or coin that is not needed, so taking any one of
+## them away leaves less than the price. A round sum over it when there is one, else the exact money. For a
+## price with cents in it the round sum may be the next dollar or quarter, and some pay it to the penny.
+static func money_for(price: int) -> Array:
 	var choices := []
-	for step in [20, 50, 100]:
+	var steps := [20 * Cents.DOLLAR, 50 * Cents.DOLLAR, 100 * Cents.DOLLAR]
+	var cents := price % Cents.DOLLAR
+	if cents > 0:
+		steps.append_array([Cents.DOLLAR, 25])
+	for step in steps:
+		@warning_ignore("integer_division")
 		var round_sum: int = (price / step + 1) * step
-		var bills := split(round_sum)
-		if round_sum - price < bills.back() and not choices.has(bills):
-			choices.append(bills)
+		var money := split(round_sum)
+		if round_sum - price < money.back() and not choices.has(money) and (cents == 0 or money.size() <= MOST_PIECES):
+			choices.append(money)
+	if cents > 0 and split(price).size() <= MOST_PIECES:
+		choices.append(split(price))
 	if choices.is_empty():
 		return split(price)
-	return choices[(price / 5) % choices.size()]
+	@warning_ignore("integer_division")
+	return choices[(price / (5 * Cents.DOLLAR) + cents) % choices.size()]
 
 ## The drawer comes out with the customer's hand over it, holding their money.
 func _open_drawer() -> void:
@@ -223,9 +229,9 @@ func _on_approved() -> void:
 func _on_wrong_amount(_entered: int) -> void:
 	mistake.emit("Wrong amount")
 
-## One more bill on the counter.
+## One more bill or coin on the counter.
 func add_change(value: int) -> void:
-	if step != "change" or not COINS.has(value):
+	if step != "change" or not PIECES.has(value):
 		return
 	hand.append(value)
 	note = ""
@@ -302,7 +308,7 @@ func auto_step() -> void:
 			if in_hand() == change_due():
 				give_change()
 				return
-			for c in COINS:
+			for c in PIECES:
 				if c <= change_due() - in_hand():
 					add_change(c)
 					return
@@ -356,7 +362,7 @@ func _row(text: String, value: String, size_px := 20) -> HBoxContainer:
 func _build() -> void:
 	Ui.empty(_body)
 	main_button = null
-	coin_buttons = {}
+	piece_buttons = {}
 	# Cash has the whole screen: the drawer, and the till's screen with it.
 	var open_drawer := step == "take" or step == "change" or step == "closing"
 	panel.visible = not open_drawer
@@ -385,7 +391,7 @@ func _build() -> void:
 	if step == "pay":
 		if card:
 			if not slim:
-				_body.add_child(Ui.text("Paying by card: key the total into the card reader.", 17))
+				_body.add_child(Ui.text("Paying by card: type the total on the card reader.", 17))
 		else:
 			_body.add_child(Ui.text("The customer is getting their money out.", 17))
 	if note != "":
@@ -395,7 +401,7 @@ func _build() -> void:
 
 func _show_drawer() -> void:
 	cash.show_state(hand, note)
-	coin_buttons = cash.compartments.duplicate()
+	piece_buttons = cash.compartments.duplicate()
 	var left := change_due() - in_hand()
 	if step != "change":
 		return
@@ -404,7 +410,7 @@ func _show_drawer() -> void:
 	elif left < 0:
 		main_button = cash.back_button
 	else:
-		for c in COINS:
+		for c in PIECES:
 			if c <= left:
-				main_button = coin_buttons[c]
+				main_button = piece_buttons[c]
 				break

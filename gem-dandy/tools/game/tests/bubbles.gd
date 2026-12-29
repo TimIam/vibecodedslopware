@@ -7,6 +7,7 @@ extends SceneTree
 ## thing the game forgot to tell its bubbles about is caught. Never touches the real save.
 
 const Touch = preload("res://ui/touch.gd")
+const CashMoney = preload("res://cashdrawer/money.gd")
 
 ## [name, window, a finger's screen]
 const SIZES := [["desktop 1920x1080", Vector2i(1920, 1080), false], ["1280x720", Vector2i(1280, 720), false],
@@ -107,18 +108,18 @@ func _cash_sale() -> void:
 		till.cash.hand_button.pressed.emit()
 		await _watch("short change said", 0.9)
 		var left: int = till.change_due()
-		for value in till.COINS:
+		for value in till.PIECES:
 			while left >= value:
 				till.add_change(value)
 				left -= value
 		await _watch("change on the counter", 0.9)
-		till.add_change(till.COINS[0])
+		till.add_change(till.PIECES[0])
 		till.cash.hand_button.pressed.emit()
 		await _watch("too much change said", 0.9)
 		if flow.stage != "done":
 			till.clear_change()
 			left = till.change_due()
-			for value in till.COINS:
+			for value in till.PIECES:
 				while left >= value:
 					till.add_change(value)
 					left -= value
@@ -173,7 +174,7 @@ func _appraisal() -> void:
 func _haggle() -> void:
 	for spec in [["s_golden", ""], ["d_cvd", "dia_natural"]]:
 		await _day(9)
-		game.money = 20000
+		game.money = 20000 * 100
 		flow._force_job({"type": "sell", "case": spec[0], "carats": 0.3})
 		await _watch("seller greeting", 1.6)
 		flow.accept_look()
@@ -490,7 +491,7 @@ func _shop_targets(out: Array, covering: bool) -> void:
 				live = at != "inspect" or flow.stage == "stone"
 			"desk":        # the cutting table
 				live = at != "cut" or (flow.stage == "greet" and flow.job.get("type") == "cut")
-			"manager":
+			"manager", "computer":
 				live = true
 			"staff":       # tapping them runs you to where they work
 				live = at != {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}[t_id]
@@ -517,9 +518,9 @@ func _till(out: Array) -> void:
 		return
 	out.append({"name": "drawer mat", "shape": (cash.mat as Control).get_global_rect(), "layer": "drawer"})
 	if cash.tower_rect() != null:
-		out.append({"name": "tower of bills", "shape": cash.tower_rect(), "layer": "drawer"})
+		out.append({"name": "tower of money", "shape": cash.tower_rect(), "layer": "drawer"})
 	for v in cash.compartments:
-		out.append({"name": "drawer $%d" % v, "shape": (cash.compartments[v] as Control).get_global_rect(), "layer": "drawer"})
+		out.append({"name": "drawer %s" % CashMoney.tag(v), "shape": (cash.compartments[v] as Control).get_global_rect(), "layer": "drawer"})
 	for v in cash.compartments:
 		var piece = cash.piece_rect(v)
 		if piece != null:

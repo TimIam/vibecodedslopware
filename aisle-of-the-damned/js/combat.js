@@ -197,6 +197,7 @@ export function applyCC(w, src, tgt, cc) {
   tgt.stealthed = false;
   if (!src.isMonster && !tgt.isMonster) tgt.lastPlayerCCAt = w.t;
   src.stats.ccApplied++;
+  Threat.held(tgt, src);
   emit(w, 'cc', { src: src.id, tgt: tgt.id, kind, dur: +dur.toFixed(2), dr: level });
   return dur;
 }
@@ -604,7 +605,7 @@ function deliver(w, f, ab, tgt) {
   }
 }
 
-// f is out of sight: nobody goes for it any more.
+// f is out of sight, or was put somewhere else: nobody goes for it any more.
 export function lose(w, f) {
   for (const e of w.entities) {
     if (!isEnemy(e, f)) continue;
@@ -907,7 +908,7 @@ function stepPet(w, p, owner, dt) {
   p.move = null;
   if (!goal) return;
   const d = dist(p, goal);
-  if (goal === owner && d > PET.lost) { [p.x, p.y] = w.besideOwner?.(owner) || [owner.x, owner.y]; p.nav = null; return; }
+  if (goal === owner && d > PET.lost) { lose(w, p); [p.x, p.y] = w.besideOwner?.(owner) || [owner.x, owner.y]; p.nav = null; return; }
   if (d > want && !isImmobile(w, p) && !hasCC(w, p, 'fear')) {
     const s = Math.min(moveSpeed(w, p) * (goal === owner && d > PET.hurry ? PET.hurryMult : 1) * dt, d - want);
     if (w.walkPet && p.kind) w.walkPet(p, goal.x, goal.y, s, want);     // the game's way: round walls and shelves (js/steer.js)

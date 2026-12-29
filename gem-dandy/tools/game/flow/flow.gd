@@ -31,6 +31,7 @@ const Pointer = preload("res://flow/pointer.gd")
 const Screens = preload("res://flow/screens.gd")
 const Hints = preload("res://flow/hints.gd")
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
 const Desk = preload("res://flow/desk.gd")
 const Team = preload("res://flow/team.gd")
 const News = preload("res://flow/news.gd")
@@ -208,6 +209,7 @@ func setup(owner_main: Node) -> void:
 	main.shop.register_clicked.connect(_on_register_clicked)
 	main.shop.inspect_clicked.connect(go.bind("inspect"))
 	main.shop.manager_clicked.connect(_on_manager_clicked)
+	main.shop.computer_clicked.connect(_on_computer_clicked)
 	main.shop.staff_clicked.connect(func(role): go(Team.STATION[role]))
 	main.shop.stone_clicked.connect(_on_stone_clicked)
 	main.inspect.closed.connect(_on_loupe_closed)
@@ -487,6 +489,9 @@ func _choose_pieces(j: Dictionary) -> void:
 	var items := []
 	for i in mini(int(j.count), pool.size()):    # only what is really there
 		items.append(pool.pop_at(rng.randi() % pool.size()))
+	# The lesson with the coins in it: their piece costs dollars and cents, whatever is in the counters.
+	if j.get("coins", false) and not items.is_empty() and int(items[0].price) % Cents.DOLLAR == 0:
+		items[0].price = Days.with_cents(items[0].price, 75)
 	j["items"] = items
 	j["remaining"] = items.map(func(it): return it.id)
 	var line: String = People.pick(People.BUY, rng)
@@ -526,11 +531,16 @@ func home() -> String:
 func home_view() -> String:
 	return "desk" if home() == "desk" else "counter"
 
-## Has the player begun on this customer, or is there nobody hired who would?
+## Is this customer the player's to see to: at the player's own counter, or nobody hired who would?
 func waits_for_you(t: Dictionary) -> bool:
 	if t.is_empty() or ["waiting", "walking", "staff", "staff_done"].has(t.stage):
 		return false
-	return not queue.waiting(t) or team.worker(t.job).is_empty()
+	return team.worker(t.job).is_empty() and not till_busy(t)
+
+## Is this customer's card on its way through the reader? Nothing more is needed from anybody.
+func till_busy(t: Dictionary) -> bool:
+	return t.get("stage", "") == "register" and register.step == "pay" \
+		and ["card", "approved", "receipt"].has(register.reader.state())
 
 ## Whether the customer in hand is the one on screen: first at the player's counter, and the player there.
 func here() -> bool:
@@ -728,6 +738,11 @@ func _on_manager_clicked() -> void:
 	else:
 		go("desk")
 
+## A tap on the computer is the office, from wherever the desk can be run back to.
+func _on_computer_clicked() -> void:
+	if queue.station == "desk" or go("desk"):
+		open_office()
+
 # ---------------------------------------------------------------- the speech box
 
 ## Said by or to the customer in hand; kept, so it is there again after a trip to the other counter.
@@ -826,8 +841,9 @@ func send_away() -> void:
 	toast("Restock from your desk" if has_station("desk") else "Restock in the office after closing", Style.RED)
 	_leave()
 
+## Tips are in whole five dollars.
 func tip_on(total: int) -> int:
-	return int(round(total * 0.1 / 5.0)) * 5 if "plants" in Game.upgrades else 0
+	return Cents.whole(total * 0.1, 5) if "plants" in Game.upgrades else 0
 
 ## The pieces leave the counters and the money comes in.
 func sold(items: Array, money: int) -> void:
@@ -1460,7 +1476,7 @@ func _fill_stock(want: int) -> void:
 		if stock.size() >= want:
 			return
 		if batch.is_empty():
-			batch = Days.stock(rng, "sidecases" in Game.upgrades)
+			batch = Days.stock(rng, "sidecases" in Game.upgrades, Game.day)
 		# The place decides the piece, so the side cases get the finer ones.
 		var piece: Dictionary = batch[stock.size() % batch.size()].duplicate()
 		if names.has(piece.name):
@@ -1473,7 +1489,7 @@ func _fill_stock(want: int) -> void:
 ## The office covers the title, the day card or the day summary, and hands them back when closed. In the
 ## middle of a day it opens at the manager's desk only, and the shop waits meanwhile (see office.gd).
 func open_office(tab := "") -> bool:
-	if mode == "job" and queue.station == "desk" and not travelling:
+	if mode == "job" and queue.station == "desk":    # on the way there counts
 		if main.office.is_open():
 			_show_office(tab)
 			return true
@@ -1783,7 +1799,7 @@ func state() -> Dictionary:
 	return d
 
 ## For tests and pictures, on this computer only. See CONTRACT.md and STAGE2.md.
-##   xp:N, money:N (both add), office:<tab>, tool:<id>, learn:<cut>, hire:<role>, cut:<score 0..100>,
+##   xp:N, money:N (both add; money in dollars, money:24.75 will do), office:<tab>, tool:<id>, learn:<cut>, hire:<role>, cut:<score 0..100>,
 ##   customer:<who> (sends the others home), join:<who> (adds them to their line), arrive (the next of
 ##   today's), go:register|inspect|cut|desk, wait:<seconds> of the shop's day.
 ##   <who>: buy, sell:<case>, appraise:<case>, cut:<species>:<cut>
@@ -1794,6 +1810,7 @@ func _spots() -> Dictionary:
 		var on := to * point
 		return [roundi(on.x), roundi(on.y)]
 	var out := {"buttons": [], "boxes": [], "stage": stage, "mode": mode, "till": register.step, "money": Game.money,
+		# amounts in cents, and the drawer's "slots" by what one is worth in cents
 		"total": register.total, "paid": register.paid, "method": register.method, "left": 0}
 	for b in main.find_children("*", "Button", true, false):
 		if b.is_visible_in_tree() and b.text != "":
@@ -1811,7 +1828,7 @@ func _spots() -> Dictionary:
 		if cash.offering():
 			out["offered"] = at.call((cash.offered_rect() as Rect2).get_center())
 		out["slots"] = {}
-		for v in register.COINS:
+		for v in register.PIECES:
 			out.slots[str(v)] = at.call(rig * cash._slot_centre(v))
 		out["mat"] = at.call(rig * cash._mat_rect().get_center())
 		out.left = register.change_due() - register.in_hand()
@@ -1875,7 +1892,7 @@ func dev_command(command: String) -> String:
 		"xp":
 			gain_xp(maxi(0, int(arg)))
 		"money":
-			Game.add_money(int(arg))
+			Game.add_money(roundi(float(arg) * Cents.DOLLAR))
 			if main.office.is_open():
 				main.office.refresh()
 		"office":

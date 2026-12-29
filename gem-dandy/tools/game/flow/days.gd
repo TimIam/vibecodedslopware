@@ -4,13 +4,15 @@ extends RefCounted
 
 const Gems = preload("res://data/gems.gd")
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR    # money is in cents: a price here is written as dollars * D
 
-const FEE := 40            # an appraisal
-const GRAND_FEE := 70      # with the chandelier
-const LAB_FEE := 30
-const HONEST_FEE := 20     # the thank-you for saying a stone is not what the seller claimed
+const FEE := 40 * D            # an appraisal
+const GRAND_FEE := 70 * D      # with the chandelier
+const LAB_FEE := 30 * D
+const HONEST_FEE := 20 * D     # the thank-you for saying a stone is not what the seller claimed
 const WILLING := 0.33      # the share of appraisal customers who would sell the stone too
-const SORRY := 20          # paid out after a wrong appraisal
+const SORRY := 20 * D          # paid out after a wrong appraisal
 const BUY_AT := 0.6        # about what a haggle settles at, of what a stone sells for: sizes the stones
 const STARS_RIGHT := 5     # reputation points (20 = one star)
 const STARS_WRONG := -8
@@ -50,10 +52,11 @@ const TUTORIAL := {
 		"jobs": [{"type": "buy", "count": 1, "method": "cash"}, {"type": "buy", "count": 2, "method": "card"},
 			{"type": "buy", "count": 1, "method": "cash", "with": true}]},
 	2: {"title": "The loupe",
-		"text": "People bring in stones. Turn one, find what's inside, then look it up in the handbook.",
+		"text": "People bring in stones. Turn one, find what's inside, then look it up in the handbook. Also new: some prices end in cents, and the coins are in the drawer under the bills.",
 		"tools": ["side"], "answers": ["dia_natural", "dia_lab"],
 		"jobs": [{"type": "appraise", "case": "d_garnet", "carats": 0.8},
-			{"type": "buy", "count": 1, "method": "cash", "with": true},
+			# "coins": what they buy has a price in dollars and cents.
+			{"type": "buy", "count": 1, "method": "cash", "with": true, "coins": true},
 			{"type": "appraise", "case": "d_flux", "carats": 1.0}]},
 	3: {"title": "Fakes and sellers",
 		"text": "New: the diamond tester. And people will want to sell you things. Pay for a fake and you lose money.",
@@ -73,24 +76,49 @@ const TUTORIAL := {
 }
 
 const UPGRADES := [
-	{"id": "plants", "name": "Leafy plants", "price": 150, "text": "Buyers linger and tip: +10% on every sale."},
-	{"id": "rug", "name": "Soft rug", "price": 250, "text": "Cozy shop: good work earns extra stars."},
-	{"id": "goldsign", "name": "Gold shop sign", "price": 350, "text": "One more customer every day."},
-	{"id": "sidecases", "name": "Side display cases", "price": 500, "text": "More stock, and finer, pricier pieces."},
-	{"id": "awning", "name": "Striped awning", "price": 650, "text": "One more customer every day."},
-	{"id": "chandelier", "name": "Chandelier", "price": 900, "text": "A grander shop: appraisals pay $70, not $40."},
+	{"id": "plants", "name": "Leafy plants", "price": 150 * D, "text": "Buyers linger and tip: +10% on every sale."},
+	{"id": "rug", "name": "Soft rug", "price": 250 * D, "text": "Cozy shop: good work earns extra stars."},
+	{"id": "goldsign", "name": "Gold shop sign", "price": 350 * D, "text": "One more customer every day."},
+	{"id": "sidecases", "name": "Side display cases", "price": 500 * D, "text": "More stock, and finer, pricier pieces."},
+	{"id": "awning", "name": "Striped awning", "price": 650 * D, "text": "One more customer every day."},
+	{"id": "chandelier", "name": "Chandelier", "price": 900 * D, "text": "A grander shop: appraisals pay $70, not $40."},
 ]
 
 const PIECES := {
-	"ring": {"name": "ring", "price": 60}, "necklace": {"name": "necklace", "price": 85},
-	"bracelet": {"name": "bracelet", "price": 70}, "earrings": {"name": "earrings", "price": 45},
-	"tiara": {"name": "tiara", "price": 140},
+	"ring": {"name": "ring", "price": 60 * D}, "necklace": {"name": "necklace", "price": 85 * D},
+	"bracelet": {"name": "bracelet", "price": 70 * D}, "earrings": {"name": "earrings", "price": 45 * D},
+	"tiara": {"name": "tiara", "price": 140 * D},
 }
 const ADJECTIVES := ["Dewdrop", "Rosie", "Starry", "Honey", "Moonbeam", "Jolly", "Velvet", "Sunny", "Pixie", "Royal",
 	"Dainty", "Twinkle"]
 
-## Up to 12 pieces for the counters. Prices are multiples of five.
-static func stock(rng: RandomNumberGenerator, fine: bool) -> Array:
+## How many prices in a hundred end in quarters, in dimes and nickels, and in odd pennies, from each day on.
+## The rest are whole dollars. The first day has no coins at all (a whole price can be paid out in bills),
+## then come quarters, and the small coins once the lessons are over.
+const ENDINGS := [[1, 0, 0, 0], [2, 25, 0, 0], [4, 35, 5, 0], [6, 30, 10, 10]]
+const QUARTERS := [25, 50, 75, 75]
+const DIMES := [40, 80, 90, 95]
+const PENNIES := [49, 98, 99, 99]
+
+## The cents a new piece's price ends in that day; 0 for a whole price.
+static func cents_for(day: int, rng: RandomNumberGenerator) -> int:
+	var row: Array = ENDINGS[0]
+	for r in ENDINGS:
+		if day >= r[0]:
+			row = r
+	var roll := rng.randi() % 100
+	for i in 3:
+		if roll < row[i + 1]:
+			return [QUARTERS, DIMES, PENNIES][i][rng.randi() % 4]
+		roll -= row[i + 1]
+	return 0
+
+## A price just under a round one, with these cents: $60 and 75 make $59.75.
+static func with_cents(price: int, cents: int) -> int:
+	return price if cents == 0 else price - D + cents
+
+## Up to 12 pieces for the counters. Prices are multiples of five dollars, some of them less a few cents.
+static func stock(rng: RandomNumberGenerator, fine: bool, day: int) -> Array:
 	var out := []
 	var kinds := PIECES.keys()
 	var adjectives := ADJECTIVES.duplicate()
@@ -99,9 +127,10 @@ static func stock(rng: RandomNumberGenerator, fine: bool) -> Array:
 		var kind: String = kinds[i % kinds.size()]
 		var species: String = Gems.SPECIES_ORDER[rng.randi() % 4]
 		var adjective: String = adjectives.pop_at(rng.randi() % adjectives.size())
-		var price: int = PIECES[kind].price + 5 * rng.randi_range(-3, 4)
+		var price: int = PIECES[kind].price + 5 * D * rng.randi_range(-3, 4)
 		if fine and i >= 8:
-			price = int(round(price * 1.6 / 5.0)) * 5
+			price = Cents.whole(price * 1.6, 5)
+		price = with_cents(price, cents_for(day, rng))
 		out.append({"id": "p%d" % i, "kind": kind, "species": species, "price": price,
 			"name": "%s %s %s" % [adjective, Gems.SPECIES[species].one, PIECES[kind].name]})
 	return out
@@ -165,7 +194,7 @@ static func claim_of(species: String) -> String:
 ## Stones people bring in, to sell or to have looked at, are ones the till can stretch to.
 static func carats_for(case_id: String, money: int, rng: RandomNumberGenerator) -> float:
 	var claim := claim_of(Gems.CASES[case_id].species)
-	var limit := clampf(money * 0.6, 300.0, 600.0)
+	var limit := clampf(money * 0.6, 300.0 * D, 600.0 * D)
 	var fits := []
 	for c in [0.1, 0.2, 0.3, 0.5, 0.8, 1.0, 1.5]:
 		if Gems.value(claim, c) * BUY_AT <= limit:

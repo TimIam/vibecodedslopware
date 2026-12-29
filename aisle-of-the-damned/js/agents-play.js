@@ -202,7 +202,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     F.stepCompanion(G.world, e, dt, move, { target: tgt, leader: { x: p.x, z: p.z }, follow: 0.35 });
     if (!tgt && off < 0.6 && (!p.moving || q.held)) e.face = q.held ? Math.atan2(h.x - e.x, h.z - e.z) : p.face;
     // it cannot get there from here (a cliff, a fence): back on its way once nobody is looking
-    q.lost = !tgt && off > 12 ? q.lost + dt : 0; if (q.lost > 9 && F.dist(e, h) > 34) { q.lost = 0; [e.x, e.z] = roomNear(G.world.canWalk || G.world.canStand, p.x, p.z); }
+    q.lost = !tgt && off > 12 ? q.lost + dt : 0; if (q.lost > 9 && F.dist(e, h) > 34) { q.lost = 0; C.lose(G.world, e); [e.x, e.z] = roomNear(G.world.canWalk || G.world.canStand, p.x, p.z); }
   }
 
   // ---------------------------------------------------------------- the PvP server: they can be attacked, and some attack

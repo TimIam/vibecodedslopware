@@ -6,6 +6,9 @@ extends RefCounted
 ##
 ## Use:  const Gems = preload("res://data/gems.gd")
 
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR    # prices are in cents
+
 const SPECIES := {
 	"diamond":  {"name": "Diamonds",  "one": "diamond",  "cut": "brilliant", "color": Color(0.83, 0.94, 1.0)},
 	"ruby":     {"name": "Rubies",    "one": "ruby",     "cut": "oval",      "color": Color(0.92, 0.07, 0.26)},
@@ -172,23 +175,23 @@ const ANSWERS := {
 	"sapphire": ["sap_natural", "sap_heated", "sap_diffused", "sap_synth", "glass", "lab"],
 }
 const KINDS := {
-	"dia_natural":  {"name": "Natural diamond",            "per_carat": 4000},
-	"dia_lab":      {"name": "Lab-grown diamond",          "per_carat": 900},
-	"moissanite":   {"name": "Moissanite",                 "per_carat": 300},
-	"cz":           {"name": "Cubic zirconia",             "per_carat": 40},
-	"ruby_natural": {"name": "Natural ruby, no heat signs", "per_carat": 5000},
-	"ruby_heated":  {"name": "Natural ruby, heated",       "per_carat": 2500},
-	"ruby_filled":  {"name": "Glass-filled ruby",          "per_carat": 300},
-	"ruby_synth":   {"name": "Lab-grown ruby",             "per_carat": 120},
-	"em_natural":   {"name": "Natural emerald",            "per_carat": 4000},
-	"em_filled":    {"name": "Filled emerald",             "per_carat": 2200},
-	"em_synth":     {"name": "Lab-grown emerald",          "per_carat": 220},
-	"em_assembled": {"name": "Assembled stone",            "per_carat": 60},
-	"sap_natural":  {"name": "Natural sapphire, no heat signs", "per_carat": 3000},
-	"sap_heated":   {"name": "Natural sapphire, heated",   "per_carat": 1500},
-	"sap_diffused": {"name": "Diffusion-treated sapphire", "per_carat": 300},
-	"sap_synth":    {"name": "Lab-grown sapphire",         "per_carat": 90},
-	"glass":        {"name": "Glass",                      "per_carat": 10},
+	"dia_natural":  {"name": "Natural diamond",            "per_carat": 4000 * D},
+	"dia_lab":      {"name": "Lab-grown diamond",          "per_carat": 900 * D},
+	"moissanite":   {"name": "Moissanite",                 "per_carat": 300 * D},
+	"cz":           {"name": "Cubic zirconia",             "per_carat": 40 * D},
+	"ruby_natural": {"name": "Natural ruby, no heat signs", "per_carat": 5000 * D},
+	"ruby_heated":  {"name": "Natural ruby, heated",       "per_carat": 2500 * D},
+	"ruby_filled":  {"name": "Glass-filled ruby",          "per_carat": 300 * D},
+	"ruby_synth":   {"name": "Lab-grown ruby",             "per_carat": 120 * D},
+	"em_natural":   {"name": "Natural emerald",            "per_carat": 4000 * D},
+	"em_filled":    {"name": "Filled emerald",             "per_carat": 2200 * D},
+	"em_synth":     {"name": "Lab-grown emerald",          "per_carat": 220 * D},
+	"em_assembled": {"name": "Assembled stone",            "per_carat": 60 * D},
+	"sap_natural":  {"name": "Natural sapphire, no heat signs", "per_carat": 3000 * D},
+	"sap_heated":   {"name": "Natural sapphire, heated",   "per_carat": 1500 * D},
+	"sap_diffused": {"name": "Diffusion-treated sapphire", "per_carat": 300 * D},
+	"sap_synth":    {"name": "Lab-grown sapphire",         "per_carat": 90 * D},
+	"glass":        {"name": "Glass",                      "per_carat": 10 * D},
 	"lab":          {"name": "Send to a laboratory",       "per_carat": 0},
 }
 
@@ -266,13 +269,13 @@ static func make_stone(case_id: String, rng: RandomNumberGenerator, herrings := 
 		"cut": SPECIES[species].cut,
 	}
 
-## What a stone of this kind and weight sells for in the game, in whole tens.
+## What a stone of this kind and weight sells for in the game, in whole tens of dollars.
 static func value(kind: String, carats: float) -> int:
-	return int(round(KINDS[kind].per_carat * carats / 10.0)) * 10
+	return Cents.whole(KINDS[kind].per_carat * carats, 10)
 
 ## A value as the screens say it: a tiny fake rounds to nothing, which is not a price.
 static func worth_words(worth: int) -> String:
-	return "next to nothing" if worth <= 0 else "$%d" % worth
+	return "next to nothing" if worth <= 0 else Cents.words(worth)
 
 static func kind_name(kind: String) -> String:
 	return KINDS[kind].name
