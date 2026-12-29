@@ -192,6 +192,7 @@ export function run(text) {
       return 'assist';
     }
     case 'mark': case 'gather': case 'fallback': case 'defend': return g.orders.command(id, rest);      // js/orders.js
+    case 'plan': g.plan.command(rest); return 'plan';      // js/group-plan.js
     case 'time': sys(`It is ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} where you are.`); return 'time';
     case 'played': sys(`You have been playing for ${howLong((Date.now() - born) / 1000)} since you opened the game. ${me()} is level ${g.char.level}.`); return 'played';
     case 'afk': case 'dnd':

@@ -16,6 +16,7 @@ const LOOK = {
   attack: { col: '#e8402e', back: 'M12 .8 23.2 12 12 23.2 .8 12Z', glyph: '<path d="M7.6 7.6l8.8 8.8M16.4 7.6l-8.8 8.8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M6.6 14.6l2.8 2.8M17.4 14.6l-2.8 2.8" stroke="#ffd9a0" stroke-width="2" stroke-linecap="round"/>' },
   cc: { col: '#6d5cf0', back: 'M3 10.2H21V22.4H3Z', glyph: '<path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="#1a0d06" stroke-width="5"/><path d="M7 10.4V7a5 5 0 0 1 10 0v3.4" fill="none" stroke="#d6d0ff" stroke-width="2.6"/><circle cx="12" cy="15" r="2.1" fill="#fff"/><path d="M12 15v4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>' },
   leave: { col: '#f2c53a', back: 'M12 1.2A10.8 10.8 0 1 1 11.99 1.2Z', glyph: '<path d="M6 12h12" stroke="#2a1606" stroke-width="4.4" stroke-linecap="round"/>' },
+  plan: { col: '#2f8f5a', back: 'M3 2.6H21V17H13L8 22.4V17H3Z', glyph: '<path d="M9 7.6c.6-3.200 6.200-2.700 5.700.6-.3 1.900-2.700 1.900-2.700 3.800" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/><circle cx="12" cy="14.600" r="1.300" fill="#fff"/>' },
   interrupt: { col: '#ff8a1e', back: 'M12 1.4 23.4 22H.6Z', glyph: '<path d="M13.4 7.4 9.2 14h3.2l-1.4 5.4 5-7h-3.4l1.6-5Z" fill="#fff"/>' },
   gather: { col: '#1fa998', back: 'M12 23.4C7 17 3.4 13.4 3.4 9.2a8.6 8.6 0 0 1 17.2 0C20.6 13.4 17 17 12 23.4Z', glyph: '<path d="M9.2 14V5.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/><path d="M9.6 5.2 16 7.4 9.6 10Z" fill="#fff"/>' },
   back: { col: '#b0713a', back: 'M4 1.4H20Q22.6 1.4 22.6 4V20Q22.6 22.6 20 22.6H4Q1.4 22.6 1.4 20V4Q1.4 1.4 4 1.4Z', glyph: '<path d="M17.4 17.4V12a4.4 4.4 0 0 0-4.4-4.4H8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M9.8 3.6 5 7.7l4.8 4.1Z" fill="#fff"/>' },
@@ -83,7 +84,7 @@ export function init({ G, canvas, look, can, scale = () => 1, sound = () => { } 
     const s = SLICES[pick], foe = what.foe?.name, mark = what.foe && G.orders.of(what.foe);
     if (!s) return `<b>${esc(foe || what.friend?.name || 'Orders')}</b><small>${on === 'open' ? 'Pick one' : 'Let go: cancel'}</small>`;
     if (why[pick]) return `<small class="no">${esc(why[pick])}</small>`;
-    const [a, b] = { attack: ['Attack', foe], cc: ['Hold', foe], interrupt: ['Interrupt', foe], leave: ['Leave alone', foe], gather: ['Gather', 'at this spot'], back: ['Fall back', 'to you'], defend: ['Defend', what.friend?.name || 'you'], clear: ['Clear', mark ? foe : 'all marks'] }[s.id];
+    const [a, b] = { attack: ['Attack', foe], cc: ['Hold', foe], interrupt: ['Interrupt', foe], leave: ['Leave alone', foe], gather: ['Gather', 'at this spot'], back: ['Fall back', 'to you'], defend: ['Defend', what.friend?.name || 'you'], clear: ['Clear', mark ? foe : 'all marks'], plan: ['Ask the group', 'What now?'] }[s.id];
     return `<small>${esc(a)}</small><b>${esc(b)}</b>`;
   }
   function show() {

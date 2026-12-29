@@ -31,9 +31,9 @@ function rig({ team = [], foes = [[10, 0]], mode = 'field', me = 'me', group = {
 }
 const msg = (o, more = {}) => ({ v: 1, c: 'bob', o, s: 'f:z', i: uid++, k: 'c:0.0', m: RAT.id, ...more });
 
-test('eight slices, clockwise from the top, with a dead middle', () => {
-  assert.equal(SLICES.length, 8); assert.equal(sliceAt(0, 0), -1); assert.equal(sliceAt(20, -20), -1);
-  SLICES.forEach((s, i) => { const a = i * Math.PI / 4; for (const off of [-0.35, 0, 0.35]) assert.equal(sliceAt(Math.sin(a + off) * 80, -Math.cos(a + off) * 80), i, s.id); });
+test('nine slices, clockwise from the top, with a dead middle', () => {
+  assert.equal(SLICES.length, 9); assert.equal(sliceAt(0, 0), -1); assert.equal(sliceAt(20, -20), -1);
+  SLICES.forEach((s, i) => { const a = i * 2 * Math.PI / 9; for (const off of [-0.32, 0, 0.32]) assert.equal(sliceAt(Math.sin(a + off) * 80, -Math.cos(a + off) * 80), i, s.id); });
 });
 test('the key is free, and the wheel is in the list of keys', () => {
   const r = Keys.report(); assert.equal(r.dupes, 0); assert.deepEqual(r.binds.orders, ['shift+e', '0']); assert.equal(Keys.actionOf('0'), 'orders'); assert.equal(Keys.actionOf('p'), null, 'P opens the Property window (js/ui-property.js)'); assert.ok(Keys.FIXED.some(f => f[0] === 'Order wheel'));
@@ -88,7 +88,7 @@ test('marks go with death, the walk home, the zone and the group; a spot fades',
   R.give('gather', { x: 3, z: 4 }); assert.equal(R.O.spots.length, 1); R.G.time += RULES.ground + 1; R.O.tick(); assert.equal(R.O.spots.length, 0);
 });
 test('alone it works too, and says so without a group', () => {
-  const R = rig(); for (const s of SLICES) { R.G.time += 5; assert.equal(R.give(s.id, { foe: R.mobs[0], x: 1, z: 1 }).ok, true, s.id); R.run(0.3); } assert.deepEqual(R.lines, []); assert.ok(R.said.includes(`Attack ${orderText('attack', { foe: 'the ' + RAT.name }).slice(7)}.`), R.said.join('|'));
+  const R = rig(); for (const s of SLICES) { if (s.own) continue; R.G.time += 5; assert.equal(R.give(s.id, { foe: R.mobs[0], x: 1, z: 1 }).ok, true, s.id); R.run(0.3); } assert.deepEqual(R.lines, []); assert.ok(R.said.includes(`Attack ${orderText('attack', { foe: 'the ' + RAT.name }).slice(7)}.`), R.said.join('|'));
   assert.equal(R.give('attack', {}).ok, false); assert.equal(R.give('attack', { foe: R.hero }).ok, false); assert.equal(R.give('gather', {}).ok, false); assert.equal(R.give('nonsense', {}).ok, false);
 });
 

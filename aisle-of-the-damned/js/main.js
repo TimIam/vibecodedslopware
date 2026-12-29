@@ -93,6 +93,7 @@ import { createSocial } from './social.js';      // groups, whispers, friends, s
 import * as Social from './ui-social.js';
 import { createCrew } from './group.js';      // your group as one list, players and companions alike (js/ui-group.js draws it)
 import * as Group from './ui-group.js';
+import * as Plan from './ui-plan.js';      // "what are we doing?" (js/group-plan.js)
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -710,6 +711,7 @@ function syncLabels() {
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
     const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
     const plate = label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : '')); plate._e = e; plate._who = e.kind === 'ally' ? e : null;
+    const told = e.kind === 'ally' && G.plan.saying(e.partyId); if (told) label('os' + e.id, esc(told), e.x, topOf(objs.get('e' + e.id), 2.3) + hang(objs.get('e' + e.id), e.x, e.z) + 0.9, e.z, 'bubble');
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
@@ -739,7 +741,7 @@ function syncLabels() {
   for (const o of G.others) if (visiblePeer(o)) {
     const pal = SOC.inGroup(o.id), foe = !pal && o.real && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
     label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z)._who = o.real || o.agent ? o : null;
-    const words = (o.real || o.agent) && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
+    const words = (o.real || o.agent) && (UI.Chat.sayingOf(o.id) || G.plan.saying(o.id)); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
@@ -1016,7 +1018,7 @@ function renderHud(force) {
     if ($('#encounter')._h !== html) { $('#encounter').innerHTML = html; $('#encounter')._h = html; }
   }
   // party
-  Social.tick(); Group.tick(w, h);
+  Social.tick(); Group.tick(w, h); Plan.tick();
 
   // log
   UI.Chat.render(G.log);
@@ -1328,6 +1330,8 @@ function autoTarget(from, quest) {
   if (QA.ctx?.zone !== (G.mode === 'town' ? 'town' : G.zoneId)) return undefined;
   return pickFor(QA.ctx, from, quest);
 }
+// The same for the group's plan (js/group-plan.js): what the arrow has just looked up, or a look of its own when the arrow is off.
+function planCtx() { const zone = G.mode === 'town' ? 'town' : G.zoneId; return QA.on && QA.ctx?.zone === zone && performance.now() - QA.at < 900 ? { ...QA.ctx, x: G.hero.x, z: G.hero.z } : questCtx(resolvePin(G.questLog(), G.char.flags.questPin)); }
 // From above: inside the picture with the hero in the middle of it, clear of the bars. The other cameras turn to it.
 function inPicture(x, z) {
   if (RIG.lens !== 'classic') return true;
@@ -2455,6 +2459,8 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
 Opening.init({ G, UI, tile: slotHtml, shopToWorld, clear: () => closePanels() });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
+Plan.init({ G });
+G.plan.plug({ on: () => UI.Prefs.get('partyLead') !== false, ctx: planCtx, sees: (x, z) => inPicture(x, z) && (RIG.lens !== 'classic' || Math.abs(toScreen(x, 0.6, z)[0] - toScreen(G.hero.x, 0, G.hero.z)[0]) < innerWidth * 0.3), busy: () => covered() || WHEEL.on || panels.some(isOpen) || UI.Chat.active() || !!document.activeElement?.matches('input, textarea, select') });
 Group.init({ G, crew: G.crew, zoneName: z => G.zoneName(z), portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
 Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UIJobs.init({ G });

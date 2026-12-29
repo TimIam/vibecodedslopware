@@ -24,6 +24,7 @@ import * as F from './fight.js';
 import { steer } from './steer.js';
 import * as D from './data.js';
 import * as Net from './online.js';
+import { attachPlan } from './group-plan.js';      // what the group is up to: they lead the way, start fights, ask
 import { attachOrders } from './orders.js';      // marks and orders to the group
 import { attachAgents } from './agents-play.js';      // the computer-run players of an agent server
 import * as W from './world.js';
@@ -2863,11 +2864,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !(o.def?.livestock && o.bolt) && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
     G.orders.tick();
+    G.plan.tick();
     const form = march(Wd, h, dt, { others: G.others });      // your group's places round you (js/formation.js)
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
       if (e.kind === 'monster') { F.stepMonster(Wd, e, dt, move, AI_HOOKS); if (e.wb) WBoss.stepWorldBoss(Wd, e, dt, WB_HOOKS); }
-      else if (e.kind === 'ally') { const t = G.fightTarget() || hostileNear(), o = G.orders.guide(e, { leader: h, target: t, hurry: KeepUp.pace(e, h) }, dt, move); if (o) F.stepCompanion(Wd, e, dt, move, { ...o, form: o.leader === h ? form : null }); if (!G.orders.posted(e) && KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
+      else if (e.kind === 'ally') { const t = G.fightTarget() || G.plan.prey(e) || hostileNear(), o = G.plan.guide(e, G.orders.guide(e, { leader: h, target: t, hurry: KeepUp.pace(e, h) }, dt, move)); if (o) F.stepCompanion(Wd, e, dt, move, { ...o, form: o.leader === h ? form : null }); if (!G.orders.posted(e) && !G.plan.posted(e) && KeepUp.behind(e, h, dt)) { [e.x, e.z] = besideHero(h, e); e.face = h.face; e.nav = null; e.autoTarget = null; } }
       else if (e.kind === 'bot') F.stepCompanion(Wd, e, dt, move, { target: h.alive ? h : null });
       if (e.enrageSec && !e.enrageAt && Wd.t - e.lastCombatAt < 0.5) e.enrageAt = Wd.t + e.enrageSec;
     }
@@ -3120,6 +3122,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   attachGhost(G, { say, refuse, wear: () => wearGear(ECON.repair.perDeath) });   // and you run back to it as a ghost (js/ghost.js)
   attachRaise(G, { say, refuse, net: Net });      // or a healer brings you back (js/raise.js)
+  attachPlan(G, { say, route: (x, z) => (G.floor ? findPath(G.floor, G.hero.x, G.hero.z, x, z) : G.world.swim ? G.world.swim.route(G.hero, { x, z }, 1) : pathTo(G.world.canStand, G.hero.x, G.hero.z, x, z, 1, G.mode === 'field' || G.mode === 'town' ? (G.world.navCache ||= navCache()) : null)) });      // js/group-plan.js: G.plan
   attachCrossing(G);
   return G;
 }

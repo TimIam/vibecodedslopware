@@ -11,6 +11,7 @@ import * as Chat from './ui-chat.js';
 import { classCrest, glyph } from './ui-icons.js';
 import { GROUP, RANKS } from './social.js';
 import { WORDS, stateOf } from './group.js';
+import * as Plan from './ui-plan.js';      // what the group does next
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TABS = [['group', 'Group'], ['online', 'Players'], ['friends', 'Friends'], ['syndicate', 'Syndicate']];
@@ -60,6 +61,7 @@ function groupPage() {
   const rows = [`<tr>${crest(me.cls)}<td>${mineRow(me)}${s.group && s.group.leader_id === s.me() ? '<span class="crown">leader</span>' : ''}</td><td>${esc(cls(me.cls))} L${me.level}</td><td>you</td></tr>`, ...all.map(mateRow)];
   const spare = ctx.Net.companions().filter(o => !g.party.some(p => p.id === o.id));
   return `<div class="grow"><h4>Your group (${g.party.length}/${GROUP})</h4>${crew.on ? tiny('leave', null, WORDS.leave) : ''}</div><table class="list">${rows.join('')}</table>
+    ${g.plan.can() ? `<div class="planrow"><h4>What we are doing: ${esc(g.plan.text())}</h4>${g.plan.mine() ? `<div class="planopts">${Plan.buttons(g.plan.options())}</div>` : '<p class="snote">The group leader makes the plan.</p>'}</div>` : ''}
     ${s.live || g.agents?.on ? (lead ? sform('invite', "Player's name", 'invite', WORDS.invite, 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
     ${real.length ? `<p class="snote">Talk with /p. Out in the fields each of you fights your own monsters. A dungeon you share: when one of you goes in, the others get a card to join, and you all fight the same monsters and bosses.</p>` : ''}
     <h4>Computer companions</h4><table class="list">${spare.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(cls(o.cls))}</td><td><button type="button" data-inv="${esc(o.id)}"${free ? '' : ' disabled'}>Invite</button></td></tr>`).join('') || '<tr><td>All of them are with you.</td></tr>'}</table>
@@ -138,6 +140,7 @@ function onClick(ev) {
   const g = G(), s = S();
   if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
   if (b.dataset.inv) { g.invite(ctx.Net.companions().find(o => o.id === b.dataset.inv)); render(true); return; }
+  if (b.dataset.plan) { Plan.picked(g, b); render(true); return; }
   if (b.dataset.rm) { g.crew.remove(b.dataset.rm); render(true); return; }
   if (b.dataset.who) { const p = person(b.dataset.who); if (p) menu(p, ev); return; }
   const p = b.dataset.id && person(b.dataset.id), what = b.dataset.do;

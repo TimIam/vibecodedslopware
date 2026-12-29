@@ -138,7 +138,7 @@ export function questCandidates(ctx) {
   const out = [];
   const add = (tier, spot, base) => {
     if (!spot) return;
-    base = { ...base, spot: spot.type, name: spot.name };
+    base = { ...base, spot: spot.type, id: spot.id, name: spot.name };
     const here = findHere(spot, ctx);
     if (here) { out.push({ ...base, tier, x: here.x, z: here.z, rank: here.dist, label: base.label || spot.name, zone: ctx.zone,
       ...(here.respawn && { respawn:here.respawn }) }); return; }

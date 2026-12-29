@@ -30,6 +30,7 @@ export const SLICES = [
   { id: 'back', words: ['Fall back', 'to me'], on: null },
   { id: 'defend', words: ['Defend'], on: null },
   { id: 'clear', words: ['Clear', 'marks'], on: 'mark' },
+  { id: 'plan', words: ['What', 'now?'], on: null, own: true },      // no order: what the group does next (js/group-plan.js). Never sent
 ];
 const SLICE = Object.fromEntries(SLICES.map(s => [s.id, s]));
 export const MARKS = ['attack', 'cc', 'leave'];
@@ -54,7 +55,7 @@ export function sliceAt(dx, dy, dead = 34) {
 const KEY = /^[a-z][\w:.-]{0,60}$/i, ID = /^[\w:.-]{1,64}$/;
 /** A message as it came in -> a clean order, or null. Words in it are never shown: the names come from this game's own data. */
 export function readOrder(m) {
-  if (!m || typeof m !== 'object' || m.v !== 1 || typeof m.o !== 'string' || !Object.hasOwn(SLICE, m.o)) return null;
+  if (!m || typeof m !== 'object' || m.v !== 1 || typeof m.o !== 'string' || !Object.hasOwn(SLICE, m.o) || SLICE[m.o].own) return null;
   if (typeof m.c !== 'string' || !ID.test(m.c) || typeof m.s !== 'string' || !ID.test(m.s)) return null;
   if (!Number.isSafeInteger(m.i) || m.i < 0) return null;
   const o = { id: m.o, by: m.c, scope: m.s, n: m.i, quiet: m.q === 1, age: Number.isFinite(m.a) ? Math.max(0, Math.min(3600, m.a)) : 0 };
@@ -146,6 +147,7 @@ export function attachOrders(G, { say = () => { } } = {}) {
     const s = SLICE[id]; if (!s) return 'There is no such order.';
     if (!G.hero?.alive || G.char?.ghost) return 'Not while you are dead.';
     if (G.pvp?.active) return 'Not while you fight a player.';
+    if (id === 'plan') return !G.plan?.can() ? 'You have no companions or agents with you.' : !G.plan.mine() ? 'The group leader makes the plan.' : null;
     if (s.on === 'foe' && !foeOk(on.foe)) return 'Point at an enemy, or select one first.';
     if (s.on === 'ground' && !(Number.isFinite(on.x) && Number.isFinite(on.z))) return 'Point at a spot on the ground.';
     if (s.on === 'mark' && !marks.size && !calls.size && !spots.length) return 'Nothing is marked.';

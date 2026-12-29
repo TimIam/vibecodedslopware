@@ -16,7 +16,7 @@ function rig({ live = false, members = [], invites = [] } = {}) {
   const hero = { id: 1, team: 1, x: 0, z: 0, face: 0, alive: true, kind: 'hero' };
   const wolf = { id: 2, team: 2, x: 5, z: 0, alive: true, name: 'Weevil Rat', kind: 'monster' }, pal = { id: 3, team: 1, x: 1, z: 1, alive: true, name: 'Brakk', kind: 'ally', partyId: 'f2', autoTarget: 2 };
   const ents = [hero, wolf, pal];
-  const G = { orders: { command: id => id }, mode: 'town', time: 0, char: { name: 'Ann', level: 3, cls: 'mender' }, classes: {}, hero, target: null, looking: null, picked: null, log, party: [], others: [], world: { ents, byId: id => ents.find(e => e.id === id) },
+  const G = { orders: { command: id => id }, plan: { command: () => { } }, mode: 'town', time: 0, char: { name: 'Ann', level: 3, cls: 'mender' }, classes: {}, hero, target: null, looking: null, picked: null, log, party: [], others: [], world: { ents, byId: id => ents.find(e => e.id === id) },
     say(msg, kind) { log.push({ t: log.length, msg, kind }); said.push(msg); }, zoneName: z => z,
     selectTarget(e) { G.target = e; G.picked = null; }, attack(e) { G.hit = e; }, stopAttack: () => !!G.hit && !(G.hit = null) };
   const S = { live, syndicate: null, data: { invites, offers: [] }, members: () => members, known: () => [], find: () => null, ignores: id => id === 'bad', answer: (i, yes) => said.push(yes ? 'ACCEPT' : 'DECLINE'), async send(c, t, to) { whispers.push([c, t, to]); return { text: t, to }; } };

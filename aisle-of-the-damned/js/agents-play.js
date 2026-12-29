@@ -178,8 +178,9 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     for (const q of walkers.keys()) if (!q.on || !inParty(q.a.id)) walkers.delete(q);
     for (const q of recs) if (q.on && !walkers.has(q) && inParty(q.a.id)) { const [x, z] = besideHero(h); walkers.set(q, { id: 1e6 + q.a.i, key: q.a.id, alive: true, x, z, face: h.face, nav: null }); }
     const l = [...walkers.values()], form = march(G.world, h, dt, { others: G.others, bodies: l }); if (!form) return;
-    for (const [q, b] of walkers) { form.walk(b, dt, move); if (behind(b, h, dt)) { [b.x, b.z] = besideHero(h); b.nav = null; } if (q.o) { q.o.x = b.x; q.o.z = b.z; q.o.face = b.face; } }
+    for (const [q, b] of walkers) { if (!G.plan?.walk(b, dt, move)) form.walk(b, dt, move); if (!G.plan?.posted(b) && behind(b, h, dt)) { [b.x, b.z] = besideHero(h); b.nav = null; } if (q.o) { q.o.x = b.x; q.o.z = b.z; q.o.face = b.face; } }
   }
+  S.walking = () => (G.mode === 'town' ? [...walkers.values()] : []);
   function act(q, dt, move, near, t) {
     const e = q.ent, h = G.hero, tgt = quarry(q, near), was = q.busy;
     if (q.foe) {      // a fight with you ends when one of you is down, gets away, or lets it be

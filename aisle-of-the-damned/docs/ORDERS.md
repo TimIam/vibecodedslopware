@@ -15,7 +15,7 @@ Tim: "with middle mouse click, you should be able to open up like a circular men
 
 It is about what was under the pointer when the button went down, else your target. It never changes your target or your attack. Let go in the middle, or Esc: nothing happens.
 
-Slices, clockwise from the top: Attack, Crowd control, Interrupt, Leave alone, Gather here, Fall back to me, Defend (the friend under the pointer or targeted, else you), Clear marks (this enemy's if it has one, else all). Commands: `/mark attack|cc|leave|interrupt|off`, `/gather`, `/fallback`, `/defend`.
+Slices, clockwise from the top: Attack, Crowd control, Interrupt, Leave alone, Gather here, Fall back to me, Defend (the friend under the pointer or targeted, else you), Clear marks (this enemy's if it has one, else all), What now? (no order: the plan below; it is never sent). Commands: `/mark attack|cc|leave|interrupt|off`, `/gather`, `/fallback`, `/defend`.
 
 ## Marks
 
@@ -40,3 +40,15 @@ For a real player it is a word and a symbol. Companions obey their own player; i
 - Defend: tanks and healers first; taunt, heal, stand by them. 25 s.
 - Gather, Fall back: they walk there out of the fight. A spot on a cliff or in a tree means the ground beside it.
 - If nobody can, one says so. Entities with `puppet` are left to their own game.
+
+## The plan (`js/group-plan.js`, `G.plan`)
+
+Tim: members should not stand about. "They should engage attack immediately on the enemies when you get to them. They shouldn't wait for you to say, hey, attack this."
+
+- **Plan.** By default your pinned quest's step, else the nearest one, never shop work. Or what you pick: hunt until one or two levels are gained, guard me while I chop, mine, pick herbs or harvest (only skills you have learned), find us a quest, do my quests, just follow me. Pick it on the card, in the group window (U), on the wheel (What now?), with `/plan`, or by saying it in `/p`. It ends with the group and is not saved.
+- **Showing the way.** After 14 s idle (3 s when you chose the plan) one member, the tank if there is one, walks up to 11 m along the real path, in the picture, and names the quest. Come along and they keep 7 m ahead (5 in a dungeon). Stay, and they are back after 12 s and try again after 90 s, then 4 min, then 10. Going elsewhere or an order: 60 s of peace. "Not now": 8 min. Nobody at the keys for 3 min: no more prodding. They stop short of anything that would notice them, and 18 m short of a boss.
+- **Starting the fight.** Only while you follow, for 20 s after a fight that served the plan, or when you chose hunting. A tank first, else a damage member; if you are the tank, 3.5 s after you could have. A healer never: they say so and heal. Never bosses; rares, elites, livestock and the far too weak only when the quest names them; nothing over 2 levels above you, nothing somebody else fights, no camp with an elite or a "leave alone" in it. Not with you below 60% health, a member below 50%, or you or a healer below 30% mana, not while you hide or walk away, and not once you have done nothing for 40 s, so nobody levels asleep.
+- **Guarding.** They stay round you, go first for whatever is on you, and take what stands near enough to notice you. "Next tree" leads you to one. No work for 4 min: done, and what next?
+- **The question.** With no quest to do, one member asks, at most every 7 min. The card is where invitations are, takes no keyboard and hides in a fight.
+- **Real players.** Each client moves only its own members, and only the group leader's client has a plan. The members of the others follow and fight as before.
+- Settings, Game, "Group takes the lead" turns the uninvited part off; a plan you choose still works.
