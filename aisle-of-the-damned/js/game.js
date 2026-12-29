@@ -717,7 +717,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // XP for work (world.js xpForWork: crafting, gathering, skinning, mushrooms), shown over your head and claimed.
   function workXp(kind, level) {
     const xp = W.xpForWork(kind, level, G.char.level);
-    G.growth.share(L => W.xpForWork(kind, level, L), { beside: true });
+    G.growth.share(L => W.xpForWork(kind, level, L));
     if (!xp) return 0;
     gainXp(xp); queueClaim([], 0, xp);
     G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time });
@@ -729,7 +729,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (last != null && G.time - last < W.PVP_XP_SECS) return 0;
     G.pvpXpAt[k] = G.time;
     const lv = level || G.char.level, xp = W.xpForKill(lv, G.char.level, { rank: 'champion' });
-    G.growth.share(L => W.xpForKill(lv, L, { rank: 'champion' }), { beside: true });
+    G.growth.share(L => W.xpForKill(lv, L, { rank: 'champion' }));
     if (xp) { gainXp(xp); queueClaim([], 0, xp); say(`+${xp} XP for the kill.`, 'loot'); }
     return xp;
   };
@@ -3009,7 +3009,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // Tim: cows and sheep are level 1, and give XP to a level 1 character only.
     const worth = (L, groupSize) => (e.def?.livestock && L > 1 ? 0 : Math.round(W.xpForKill(e.level, L, { rank, groupSize, dungeon: !!e.dungeon }) * (e.rare ? RARE.xpMult : 1)));
     const xp = nothing ? 0 : worth(G.char.level, group);
-    if (!nothing) G.growth.share(L => worth(L, group), { beside: true });
+    if (!nothing) G.growth.share(L => worth(L, group));
     if (!e.noLoot && !e.unpaid && !guardTook(e)) G.growth.kill(e, L => worth(L, 1));
     if (xp) { gainXp(xp); G.fx.push({ type: 'text', id: G.hero.id, text: `+${xp} XP`, x: G.hero.x, z: G.hero.z, t: G.time }); }
     const coins = nothing || e.def?.livestock ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));

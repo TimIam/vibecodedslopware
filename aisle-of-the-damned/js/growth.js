@@ -4,8 +4,9 @@
 // dungeon, their death and a reload. Another character, or another player, starts from the cast as it is (js/agents.js).
 //
 // The rules:
-//   - your group gets what you get, worked out again for each of them at their own level: kills (the same split) and work
-//     when they stand by you, quests and story wherever they are. Handing in quests leaves nobody behind.
+//   - your group gets exactly what you get, the same number for everybody, whatever their level and wherever they stand
+//     (Tim, 2026-12-29: "They should be the exact same"): kills, work, quests, story. Only when you are at the level cap,
+//     and earn nothing yourself, is it worked out at their own level, so that they can still catch up.
 //   - an agent outside your group gets a whole kill it took part in (a blow, or a heal on somebody in that fight).
 //   - level cap 25. Outside a group nobody leaves their band of levels (LEVELS in agents.js) once that would leave less than
 //     GROW.keep of it, so there is always company at every level.
@@ -17,7 +18,7 @@ import * as F from './fight.js';
 import * as W from './world.js';
 import { LEVELS } from './agents.js';
 
-export const GROW = { near: 60, keep: 0.75, over: 4 };
+export const GROW = { keep: 0.75, over: 4 };
 const CAP = W.totalXpTo(W.MAX_LEVEL);
 export const bandOf = level => LEVELS.findIndex(([lo, hi]) => level >= lo && level <= hi);
 /** May a, one of the cast, go up a level without a group? */
@@ -31,7 +32,6 @@ export function attachGrowth(G, { say, allyKit }) {
   const total = (id, base) => { const n = +book()[id]; return Math.min(CAP, Math.max(W.totalXpTo(base), n > 0 ? n : 0)); };
   const bots = () => G.party.filter(p => !p.me && !p.real), agent = id => G.agents.get(id), baseOf = p => agent(p.id)?.a.base ?? p.base ?? p.level;
   const allyOf = id => G.world?.ents.find(e => e.kind === 'ally' && e.partyId === id && !e.puppet && !e.real) || null;
-  const beside = e => !!e?.alive && F.dist(e, G.hero) <= GROW.near;
 
   S.levelOf = (id, base) => W.levelForXp(total(id, base));
   /** Somebody joins: { base, level }. A hired companion comes at your level, and as far into it as you are. */
@@ -61,8 +61,8 @@ export function attachGrowth(G, { say, allyKit }) {
     if (hold && W.levelForXp(now) > lv) now = W.totalXpTo(lv + 1) - 1;
     book()[id] = now; const next = W.levelForXp(now); if (next > lv) rise(id, next);
   }
-  /** Something your group is paid for: pay(level) -> XP. beside: only for those who are with you. */
-  S.share = (pay, { beside: here = false } = {}) => { for (const p of bots()) if (!here || beside(allyOf(p.id))) give(p.id, baseOf(p), pay(p.level)); };
+  /** Something you are paid for: pay(level) -> XP. Call it before the XP is yours: it is worked out at your level, for all. */
+  S.share = pay => { const lv = G.char.level, xp = lv < W.MAX_LEVEL ? pay(lv) : null; for (const p of bots()) give(p.id, baseOf(p), xp ?? pay(p.level)); };
   /** A monster fell: the agents outside your group that had a hand in it. */
   S.kill = (e, pay) => {
     if (!G.agents.on || !e.threat?.size) return;
