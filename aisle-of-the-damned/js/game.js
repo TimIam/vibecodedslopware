@@ -25,6 +25,7 @@ import { steer } from './steer.js';
 import * as D from './data.js';
 import * as Net from './online.js';
 import { attachOrders } from './orders.js';      // marks and orders to the group
+import { attachWaypoints } from './waypoints.js';
 import { attachControl, onlyHolds } from './control.js';      // crowd control: what is left alone, and the attack that stops for it
 import { canGo } from './hover.js';      // a skill on whoever is under the pointer
 import { attachAgents } from './agents-play.js';      // the computer-run players of an agent server
@@ -2774,6 +2775,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.time += dt;
     if (G.mode === 'title' || !G.hero) return;
     G.survey?.reveal(G.hero.x,G.hero.z);
+    G.waypoints.tick();
     if (G.mode === 'field' && G.zone && (G.time % 0.3) < dt) for (const id of Q.onVisit(G.char.quests, G.zone.pois, G.hero.x, G.hero.z)) reportProgress(id);
     const Wd = G.world, h = G.hero;
     Wd.fx.length = 0;
@@ -3135,6 +3137,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear });      // js/agents-play.js: G.agents
   attachControl(G, { pick: () => autoTarget(25) });      // js/control.js: G.control
   attachOrders(G, { say });      // js/orders.js: G.orders
+  attachWaypoints(G, { say });      // js/waypoints.js: G.waypoints
   attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)

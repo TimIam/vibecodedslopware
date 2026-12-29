@@ -20,14 +20,12 @@ export function explore(flags,id,half) {
   const row = z=>Math.min(height-1,Math.floor((z+hz)/CELL));
   const inside = (x,z)=>Math.abs(x)<=hx && Math.abs(z)<=hz;
   return {
-    id,hx,hz,width,height,cell:CELL,grid,waypoint:null,
+    id,hx,hz,width,height,cell:CELL,grid,
     get count() { return count; },
     get percent() { return Math.floor(1000*count/grid.length)/10; },
     seen(x,z) { return inside(x,z) && !!grid[row(z)*width+col(x)]; },
     reveal(x,z) {
       if (!inside(x,z)) return;
-      const wp = this.waypoint;
-      if (wp && (x-wp.x)**2+(z-wp.z)**2 < 4**2) this.waypoint = null;
       const cx=col(x), cz=row(z), key=cz*width+cx;
       if (last===key) return;
       last=key;
@@ -39,11 +37,6 @@ export function explore(flags,id,half) {
           grid[k]=1; count++; changed=true;
         }
       }
-    },
-    mark(x,z) {
-      if (!this.seen(x,z)) return false;
-      this.waypoint = {x,z};
-      return true;
     },
     save() {
       if (!changed) return;

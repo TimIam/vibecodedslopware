@@ -92,7 +92,7 @@ export const TOPICS = [
     body: () => 'You may hold one primary craft at a time ({craft}). Crafted gear rolls a quality from 94 to 101, and 100 or better is yellow masterwork. Switching crafts throws the old skill away, so choose once.',
     when: c => panelOpen('craft') || (c.ch.prof.known.length > 0 && !c.ch.prof.primary), done: c => !!c.ch.prof.primary, hold: 45 },
   { id: 'map', cat: 'basics', title: 'The Long Counter', icon: ['map', 'sand'],
-    body: () => 'Click the minimap or open {map} and choose Local. Walking reveals nearby ground. Click explored ground to set a flag on the compass. Scroll to zoom and drag to pan. Choose World to travel along a green road out of combat.',
+    body: () => 'Click the minimap or open {map} and choose Local. Walking reveals nearby ground. <b>Click the map to add a waypoint:</b> it shows on your minimap, and your whole group sees it on theirs. Click it again to remove it, drag it to move it. Scroll to zoom and drag to pan. Choose World to travel along a green road out of combat.',
     when: c => c.ch.level >= 2 && c.mode === 'field' && !c.G.inCombat(), done: () => panelOpen('map'), hold: 40 },
   { id: 'town', cat: 'store', title: 'Brindlemarket', icon: ['sign', 'amber'],
     body: () => 'The trade city, and nobody can be attacked inside it. Every building here can be rented or bought: walk up to any door and press {interact}. The Market Square has the pawnbroker (15% of an item\'s worth), the Lettings office and the stalls; the Guild Hall forms groups. <kbd>P</kbd> opens the Property page.',

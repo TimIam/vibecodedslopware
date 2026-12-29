@@ -1,6 +1,7 @@
 // North is always up. The chart draws from the outdoor layout, never from
 // the camera. Only the simulation can reveal new ground (exploration.js).
 import { directions } from './map-coast.js';
+import { pin } from './ui-waypoints.js';
 const W = 740, H = 450, X = W/2, Y = H/2-12;
 const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
 function sheet(w,h) {
@@ -154,7 +155,8 @@ export function localChart(el,brindle) {
   const readout=el.querySelector('#map-readout'), clear=el.querySelector('[data-view="clear"]');
   const note=document.querySelector('#map-note');
   let g,s,terrain,mask,lots,markers,lastCount=-1,lastFrame='',drag,hover,focus=true;
-  let zoom=3, minZoom, cx=0,cz=0, target=null, hits=[];
+  let zoom=3, minZoom, cx=0,cz=0, target=null, hits=[], pins=[], held=null, pinch=null, put=0;
+  const fingers=new Map();
   const pixel = p => [X+(p.x-cx)*zoom,Y+(p.z-cz)*zoom];
   const coords = (x,y) => ({x:cx+(x-X)/zoom,z:cz+(y-Y)/zoom});
   const dist = p=>Math.round(Math.hypot(p.x-g.hero.x,p.z-g.hero.z));
@@ -236,7 +238,7 @@ export function localChart(el,brindle) {
       }
       hits.push({x,y,m});
     }
-    const beacon = (p,color,title,flag)=>{
+    const beacon = (p,color,title)=>{
       let [x,y]=pixel(p);
       const dx=x-hx,dy=y-hz,d=Math.hypot(dx,dy);
       // A quest gives a bearing into the mist, without revealing what lies there.
@@ -246,17 +248,23 @@ export function localChart(el,brindle) {
       }
       if (x<-10||y<-10||x>W+10||y>H+10) return;
       c.save();c.setLineDash([4,5]);path(c,[[hx,hz],[x,y]],'#263130c9',3);path(c,[[hx,hz],[x,y]],color,1.5);c.restore();
-      if (flag) {
-        path(c,[[x,y],[x,y-18]],'#123034',3);
-        shape(c,[[x,y-19],[x+15,y-14],[x,y-9]],color,'#133436');
-      } else {
-        shape(c,[[x,y-10],[x+8,y],[x,y+10],[x-8,y]],color,'#4a3215');
-        ink(c,'!',x,y+4,12);
-      }
-      label(title+' · '+dist(p)+' m',x,y-(flag?10:1),12,color);
+      shape(c,[[x,y-10],[x+8,y],[x,y+10],[x-8,y]],color,'#4a3215');
+      ink(c,'!',x,y+4,12);
+      label(title+' · '+dist(p)+' m',x,y-1,12,color);
     };
-    if (Number.isFinite(target?.x)) beacon(target,'#ffe167',s.seen(target.x,target.z)?'Quest':'Quest bearing',false);
-    if (s.waypoint) beacon(s.waypoint,'#74f3ff','Flag',true);
+    if (Number.isFinite(target?.x)) beacon(target,'#ffe167',s.seen(target.x,target.z)?'Quest':'Quest bearing');
+    // Waypoints, yours on top. They stand in the mist too and lift none of it. One beyond the frame waits at its edge.
+    pins=[];
+    for (const w of g.waypoints.list()) {
+      if (held?.i===w.i && w.mine) Object.assign(w,held.at);
+      let [x,y]=pixel(w), turn=0;
+      const dx=x-X, dy=y-Y, edge=x<6||x>W-6||y<20||y>H-30, k=Math.min((X-84)/Math.abs(dx||1),(dy<0?Y-30:H-62-Y)/Math.abs(dy||1));      // clear of the rose, the buttons and the key
+      if (edge) { x=X+dx*k; y=Y+dy*k; turn=Math.atan2(dy,dx)-Math.PI/2; }
+      else if (w.mine) { c.save();c.setLineDash([4,5]);path(c,[[hx,hz],[x,y]],'#263130c9',3);path(c,[[hx,hz],[x,y]],w.color,1.5);c.restore(); }
+      c.save(); c.translate(x,y); pin(c,w,1,turn); c.restore();
+      pins.push({x:x+13*Math.sin(turn),y:y-13*Math.cos(turn),w,edge});
+      label((w.mine?'Waypoint':w.name)+' · '+dist(w)+' m',x,edge?y:y-14,12,w.color);
+    }
     c.save(); c.translate(hx,hz); c.rotate(Math.PI-(g.hero.face||0));
     disc(c,0,0,11,'#153030','#fff4d2',2);
     shape(c,[[0,-9],[6,6],[0,3],[-6,6]],'#faffef'); c.restore();
@@ -272,15 +280,18 @@ export function localChart(el,brindle) {
     path(c,[[18,H-48],[18,H-43],[18+bar,H-43],[18+bar,H-48]],'#eedba3',1.7);
     ink(c,(bar===step?unit:unit/2)+' m',18+bar/2,H-51,11);
     note.textContent=s.percent.toFixed(1)+'% explored · Walk to lift the fog';
-    clear.classList.toggle('hidden',!s.waypoint);
+    const own=g.waypoints.count;
+    clear.classList.toggle('hidden',!own); clear.textContent='Clear mine ('+own+')';
     describe();
   }
   function describe() {
+    const over=hover && pinAt(hover,14);
     const hit=hover && hits.find(p=>Math.hypot(p.x-hover[0],p.y-hover[1])<9);
     const cursor=hover && coords(...hover);
-    readout.textContent=hit ? hit.m.name+' · '+dist(hit.m)+' m' :
-      cursor && !s.seen(cursor.x,cursor.z) ? 'Unexplored · Walk closer to chart this area' :
-      'Drag to pan · Scroll to zoom · Click explored ground to place a flag';
+    readout.textContent=over ? (over.w.mine ? 'Your waypoint' : over.w.name+"'s waypoint")+' · '+dist(over.w)+' m'+(over.edge ? ' · Click to look there' : over.w.mine ? ' · Click to remove, drag to move' : '') :
+      hit ? hit.m.name+' · '+dist(hit.m)+' m' :
+      cursor && !s.seen(cursor.x,cursor.z) ? 'Unexplored · Click to add a waypoint anyway' :
+      'Click to add a waypoint'+(g.waypoints.shared ? ' for your group' : '')+(pins.some(p=>p.w.mine) ? ', click yours to remove it' : '')+' · Drag to pan · Scroll to zoom';
   }
   function magnify(by,pt=[X,Y]) {
     const p=coords(...pt);
@@ -294,32 +305,57 @@ export function localChart(el,brindle) {
     ev.preventDefault(); ev.stopPropagation();
     magnify(ev.deltaY<0 ? 1.25 : .8,point(ev));
   },{passive:false});
+  // Chart units to a screen pixel: a finger is as big on a phone, where the chart is small.
+  const unit = ()=>W/(canvas.getBoundingClientRect().width||W);
+  const pinAt = ([x,y],r)=>pins.filter(p=>Math.hypot(p.x-x,p.y-y)<r).sort((a,b)=>b.w.mine-a.w.mine || Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+  const spread = ()=>{ const [a,b]=[...fingers.values()]; return {d:Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1])),at:[(a[0]+b[0])/2,(a[1]+b[1])/2]}; };
+  // A click or tap adds a waypoint, or removes your own under it. Whatever moved, or had a second finger, does neither.
   canvas.onpointerdown = ev=>{
-    if (ev.button!==0) return;
-    const [x,y]=point(ev);
-    drag={x,y,cx,cz}; canvas.setPointerCapture(ev.pointerId);
+    if (ev.button!==0 || !s) return;
+    const at=point(ev), touch=ev.pointerType==='touch', u=unit();
+    fingers.set(ev.pointerId,at); canvas.setPointerCapture(ev.pointerId);
+    if (fingers.size>1) { if (drag) drag.moved=true; held=null; pinch=fingers.size===2 ? spread() : null; draw(); return; }
+    drag={x:at[0],y:at[1],cx,cz,slop:(touch?10:4)*u,pin:pinAt(at,Math.max(14,(touch?22:0)*u))};
   };
   canvas.onpointermove = ev=>{
     hover=point(ev);
-    if (!drag) { describe(); return; }
+    if (fingers.has(ev.pointerId)) fingers.set(ev.pointerId,hover);
+    if (pinch && fingers.size===2) {
+      const now=spread(), p=coords(...pinch.at);
+      zoom=clamp(zoom*now.d/pinch.d,minZoom,7); focus=false;
+      cx=p.x-(now.at[0]-X)/zoom; cz=p.z-(now.at[1]-Y)/zoom; pinch=now; draw(); return;
+    }
+    if (!drag || fingers.size!==1) { describe(); return; }
     const dx=hover[0]-drag.x, dz=hover[1]-drag.y;
-    if (!drag.moved && Math.hypot(dx,dz)<4) return;
-    drag.moved=true; focus=false; cx=drag.cx-dx/zoom;cz=drag.cz-dz/zoom; draw();
+    if (!drag.moved && Math.hypot(dx,dz)<drag.slop) return;
+    drag.moved=true;
+    const own=drag.pin?.w.mine && !drag.pin.edge && drag.pin.w;
+    if (own) { const [px,pz]=[own.x+dx/zoom,own.z+dz/zoom]; held={i:own.i,at:{x:clamp(px,-s.hx,s.hx),z:clamp(pz,-s.hz,s.hz)}}; }
+    else { focus=false; cx=drag.cx-dx/zoom;cz=drag.cz-dz/zoom; }
+    draw();
   };
   canvas.onpointerup = ev=>{
-    if (drag && !drag.moved) {
-      const p=coords(...point(ev));
-      s.mark(p.x,p.z);
+    if (!fingers.delete(ev.pointerId)) return;
+    const ways=g.waypoints, d=drag;
+    if (fingers.size) {      // one finger of two is up: the other goes on dragging from where it is
+      const [[x,y]]=fingers.values(); pinch=null; drag={x,y,cx,cz,slop:0,moved:true}; return;
     }
-    drag=null; draw();
+    if (held) ways.move(held.i,held.at.x,held.at.z);
+    else if (d && !d.moved) {
+      const p=coords(d.x,d.y), on=d.pin;
+      if (on?.edge) { focus=false; cx=on.w.x; cz=on.w.z; }
+      else if (on?.w.mine) { if (performance.now()-put>400) ways.remove(on.w.i); }      // not the second half of a double click
+      else if (!on && ways.add(p.x,p.z)) put=performance.now();
+    }
+    drag=held=pinch=null; if (ev.pointerType==='touch') hover=null; draw();
   };
-  canvas.onlostpointercapture=()=>{drag=null;};
+  canvas.onpointercancel=canvas.onlostpointercapture=ev=>{ if (fingers.delete(ev.pointerId)) { drag=held=pinch=null; if (fingers.size) { const [[x,y]]=fingers.values(); drag={x,y,cx,cz,slop:0,moved:true}; } draw(); } };
   canvas.onpointerleave=()=>{hover=null;describe();};
   el.onclick = ev=>{
     switch(ev.target.closest('[data-view]')?.dataset.view) {
       case 'home': focus=true;zoom=2.9;break;
       case 'all': focus=false;cx=cz=0;zoom=minZoom;break;
-      case 'clear': s.waypoint=null;break;
+      case 'clear': g.waypoints.clear();break;
       case 'in': return magnify(1.35);
       case 'out': return magnify(1/1.35);
       default: return;
@@ -336,10 +372,10 @@ export function localChart(el,brindle) {
       lots=[...(city?.plots||[]),...(city?.civic||[]),...(g.zone?.landmarks||[])];
       markers=places(g,city);
       zoom=2.9; minZoom=Math.min((W-36)/(s.hx*2),(H-64)/(s.hz*2));
-      focus=true;hover=drag=null;force=true;
+      focus=true;hover=drag=held=pinch=null;fingers.clear();force=true;
     }
     const h=g.hero;
-    const frame=[s.count,h.x.toFixed(1),h.z.toFixed(1),h.face?.toFixed(2),target?.x,target?.z,!!s.waypoint].join('/');
+    const frame=[s.count,h.x.toFixed(1),h.z.toFixed(1),h.face?.toFixed(2),target?.x,target?.z,g.waypoints.sig()].join('/');
     if (!force && frame===lastFrame) return;
     lastFrame=frame; draw();
   }};

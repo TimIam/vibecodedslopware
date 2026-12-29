@@ -54,6 +54,7 @@ import * as Cave from './cave.js';
 import { wayOut, wayOff, touches } from './cam-solid.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
 import * as UIOrders from './ui-orders.js';      // the order wheel and the marks (js/orders.js)
+import * as UIWay from './ui-waypoints.js';      // the pins of the waypoints (js/waypoints.js)
 import * as UIHover from './ui-hover.js';      // the pointer over somebody, and skills cast on them
 import { createOrdersView } from './orders-view.js';
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
@@ -1206,11 +1207,7 @@ function drawCompass() {
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
   UIOrders.minimap(cx, G, dirOf, scale, R);
-  const flag = G.survey?.waypoint;
-  if (flag) {
-    if (Math.hypot(flag.x-G.hero.x,flag.z-G.hero.z)>26) arrow(flag.x,flag.z,'#6ceaf3','flag');
-    else dot(flag.x,flag.z,'#6ceaf3',4);
-  }
+  UIWay.minimap(cx, G, dirOf, scale, R);
   cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(0, 0, 3, 0, 7); cx.fill();
   cx.restore();
 }
@@ -1527,7 +1524,7 @@ function renderPanels(force) {
     else if (force || panelSig.npc !== qSig + G.dialog.npc) { panelSig.npc = qSig + G.dialog.npc; renderNpc(); }
   }
   if (isOpen('map')) {
-    const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story);
+    const s = G.mode + G.zoneId + G.char.level + JSON.stringify(G.char.quests.active) + JSON.stringify(G.char.quests.story) + (localOpen ? '' : G.waypoints.sig());
     if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }

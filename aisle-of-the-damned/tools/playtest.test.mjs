@@ -54,10 +54,7 @@ test('fog is local to each zone and character and never reveals the gap after a 
   const flags={}, s=explore(flags,'field',[640,640]);
   s.reveal(-450,0);
   const n=s.count;
-  assert.equal(s.mark(0,0),false);
-  assert.ok(s.mark(-430,0));
   s.reveal(-431,0);
-  assert.equal(s.waypoint,null);
   s.reveal(450,0);
   assert.ok(s.count>n);
   assert.equal(s.seen(0,0),false);
