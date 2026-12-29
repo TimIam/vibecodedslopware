@@ -61,7 +61,7 @@ test('a streamer goes live and OBS shows the same bear', { skip, timeout: 60000 
 
   // swapping avatars must not touch the camera, and OBS must follow
   const before = await studio.evaluate(() => window.__studio.tracker.label && document.getElementById('cam').srcObject.id);
-  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Fizz', 'Biscuit', 'Ember', 'Puddle', 'Chum', 'Boggs', 'Aggie', 'Dill', 'Kirk', 'Orbital Bear 3D']) {
+  for (const name of ['Painted Bear', 'Layered Cub', 'Toon Bear', 'Paper Bear', 'Amanita', 'Amanita 2', 'Signal', 'Fizz', 'Biscuit', 'Ember', 'Puddle', 'Chum', 'Boggs', 'Aggie', 'Dill', 'Kirk', 'Tuber', 'Orbital Bear 3D']) {
     await studio.click(`#models button:text-is("${name}"), #models button:has(span:text-is("${name}"))`); const id = await studio.evaluate(() => window.__studio.opt.model);
     await obs.waitForFunction((want) => window.__overlay.stage.id === want, id, { timeout: 8000 });
   }
@@ -96,8 +96,8 @@ test('OBS never cuts the top of a head off, wears the gear, and the preview has 
   const cut = await obs.evaluate(async () => {
     const st = window.__overlay.stage, t = document.createElement('canvas'), g = t.getContext('2d', { willReadFrequently: true }), bad = []; t.width = 320; t.height = 180;
     const top = () => { g.clearRect(0, 0, 320, 180); g.drawImage(document.querySelector('#stage canvas'), 0, 0, 320, 180); const d = g.getImageData(0, 0, 320, 180).data; for (let i = 3; i < d.length; i += 4) if (d[i] > 60) return Math.floor(i / 1280); return 180; };
-    for (const id of ['3d', 'amanita', 'amanita2', 'cub', 'cutout', 'fizz', 'puppet', 'signal', 'toon', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill', 'kirk']) { await st.load(id);
-      for (const frame of [0, 1, 2]) for (const hat of ['fizz', 'signal', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill'].includes(id) ? [0, 5] : [0]) { const calm = { frame, hat, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: 0 };
+    for (const id of ['3d', 'amanita', 'amanita2', 'cub', 'cutout', 'fizz', 'puppet', 'signal', 'toon', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill', 'kirk', 'tuber']) { await st.load(id);
+      for (const frame of [0, 1, 2]) for (const hat of ['fizz', 'signal', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill', 'tuber'].includes(id) ? [0, 5] : [0]) { const calm = { frame, hat, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, z: 0, mouth: 0 };
         st.set(calm); st.advance(1); for (let i = 0; i < 90; i++) st.advance(1 / 60); const rest = top(); if (rest < 6) bad.push(`${id} ${frame} hat ${hat} at rest ${rest}`);
         st.set({ pitch: -0.5, y: 0.05, z: 0.07, mouth: 1 }); let least = 180; for (let i = 0; i < 24; i++) { st.advance(1 / 60); least = Math.min(least, top()); } if (least < 1) bad.push(`${id} ${frame} hat ${hat} jumping`); } }
     return bad; });
@@ -105,7 +105,7 @@ test('OBS never cuts the top of a head off, wears the gear, and the preview has 
 });
 
 test('nothing pokes through a hat, and no hat is painted across a face', { skip, timeout: 90000 }, async () => {
-  errors = []; const poke = readFileSync(join(HERE, 'poke.js'), 'utf8').replace('export function', 'window.poke = function'), all = ['signal', 'fizz', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill'];
+  errors = []; const poke = readFileSync(join(HERE, 'poke.js'), 'utf8').replace('export function', 'window.poke = function'), all = ['signal', 'fizz', 'biscuit', 'ember', 'puddle', 'chum', 'boggs', 'aggie', 'dill', 'tuber'];
   const look = async (ids) => { const page = await open('/overlay'); await page.setViewportSize({ width: 240, height: 240 }); await page.waitForFunction(() => window.__overlay?.stage.id); await page.addScriptTag({ content: poke });
     const bad = await page.evaluate(async (ids) => {
       const st = window.__overlay.stage, bad = [], calm = { frame: 1, hat: 0, prop: 0, wear: 0, santa: 0, helmet: 0, live: 1, expr: 0, brow: 0, yaw: 0, pitch: 0, roll: 0, mouth: 0 }, run = (n) => { for (let i = 0; i < n; i++) st.advance(1 / 60); };

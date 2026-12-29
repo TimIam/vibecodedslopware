@@ -1,6 +1,6 @@
 // Fizz's cousins: everything that makes him lively (eyes with real lids, a mouth that can take any shape,
 // ears on springs, arms that follow you, the whole wardrobe), for a head and a suit described in a `spec`.
-// models/biscuit, ember, puddle, chum, boggs, aggie and dill are only specs. Units are the same as Fizz's: a head is about 1.2 wide.
+// models/biscuit, ember, puddle, chum, boggs, aggie, dill and tuber are only specs. Units are the same as Fizz's: a head is about 1.2 wide.
 import * as THREE from 'three';
 import { clamp } from './state.js';
 import { studioLight } from './light.js';

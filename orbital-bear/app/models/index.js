@@ -18,6 +18,7 @@ export const MODELS = [
   { id: 'aggie', name: 'Aggie', blurb: 'A cartoon Amanita in dungarees, with huge eyes on her cap and a fly who lives there. Dress her up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
   { id: 'dill', name: 'Dill', blurb: 'A pickle in a foil-lined space helmet, with mismatched eyes and no plan for getting home. Dress him up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
   { id: 'kirk', name: 'Kirk', blurb: 'EVA pilot with a tracked face and limbs. Pick any skin color. H toggles the headlights.', does: ['skin', 'helmet', 'afk', 'body', 'frame'] },
+  { id: 'tuber', name: 'Tuber', blurb: 'A purple potato in a burlap sack, dug up this morning, with sprouts for hair and a crooked grin. Dress him up.', does: ['helmet', 'gear', 'emotes', 'afk', 'body', 'frame'] },
 ];
 export const renamed = (id) => ({ sprig: 'kirk' })[id] ?? id; // saved choices and OBS links may still use an old id
 export const known = (id) => MODELS.some((m) => m.id === id);
