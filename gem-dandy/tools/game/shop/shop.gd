@@ -581,7 +581,7 @@ func open_drawer(open: bool) -> void:
 	_build()
 	_drawer_goal = 1.0 if open else 0.0
 
-## Bills fly from the customer to the till, or back. id: which customer (else whoever is served).
+## Bills and coins fly from the customer to the till, or back. id: which customer (else whoever is served).
 func spawn_money(amount: int, to_customer := false, id := -1) -> void:
 	_build()
 	var who: Node3D = _people.get(id)

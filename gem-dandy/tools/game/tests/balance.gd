@@ -14,11 +14,13 @@ const Business = preload("res://data/business.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
 const Barter = preload("res://barter/rules.gd")
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR
 
 const SEEDS := 24
 const PERCENTS := [0, 25, 50, 80, 100]
 const LAST_DAY := 70
-const START_MONEY := 600          # core/game.gd START_MONEY
+const START_MONEY := 600 * D          # core/game.gd START_MONEY
 const SLOW_ABOVE := 80            # core/game.gd: above this a gain to the rating counts half
 
 ## right: chance of the right call. slip: chance of too much change at the till. cut / spread: desk score.
@@ -99,7 +101,7 @@ func _usable(s: Dictionary) -> Array:
 	return Business.CUT_ORDER.filter(func(c): return s.learned.has(c) and Business.cut_open(c, s.tools, s.level))
 
 func _batch(s: Dictionary) -> Array:
-	return Days.stock(rng, "sidecases" in s.upgrades)
+	return Days.stock(rng, "sidecases" in s.upgrades, s.day)
 
 func _score(p: Dictionary) -> float:
 	return clampf(p.cut + rng.randf_range(-p.spread, p.spread), 0.0, 1.0)
@@ -118,10 +120,10 @@ func _buy_job(s: Dictionary, job: Dictionary, p: Dictionary, staff: bool) -> voi
 	var total := 0
 	for it in items:
 		total += int(it.price)
-	var tip: int = int(round(total * 0.1 / 5.0)) * 5 if "plants" in s.upgrades else 0
+	var tip: int = Cents.whole(total * 0.1, 5) if "plants" in s.upgrades else 0
 	var over := 0
 	if not staff and rng.randf() < p.slip:
-		over = 5 * rng.randi_range(1, 4)
+		over = 5 * D * rng.randi_range(1, 4)
 	if staff:
 		tip += Business.cashier_tip(int(Business.on_duty(s.staff, "cashier").get("skill", 2)), total)
 	_earn(s, total + tip - over, "counter sales")
@@ -382,10 +384,10 @@ func _office(s: Dictionary, who: String) -> void:
 	var normal: bool = not Days.TUTORIAL.has(s.day)
 	match String(p.get("like", who)):
 		"careful":
-			_cut_own(s, p, 100)
+			_cut_own(s, p, 100 * D)
 			if normal:
 				_restock(s, _capacity(s))
-			var spare := 100 + Business.wages(s.staff)
+			var spare := 100 * D + Business.wages(s.staff)
 			var waiting := true
 			while waiting:
 				waiting = false
@@ -402,7 +404,7 @@ func _office(s: Dictionary, who: String) -> void:
 				if all_owned:
 					for role in Business.ROLE_ORDER:
 						var t := _wish(s, "train:" + role)
-						if t.open and s.money >= t.price + 500:
+						if t.open and s.money >= t.price + 500 * D:
 							_take(s, "train:" + role, p)
 			if normal:
 				_restock(s, _capacity(s))    # new places
@@ -433,7 +435,7 @@ func _office(s: Dictionary, who: String) -> void:
 				_take(s, best, p)
 			if normal:
 				_restock(s, _capacity(s))
-				_cut_own(s, p, 100)
+				_cut_own(s, p, 100 * D)
 
 ## One whole career. Returns the shop, with `money_at` (the till each morning).
 func _career(who: String, seed_value: int) -> Dictionary:
@@ -491,9 +493,9 @@ func _progress() -> void:
 	for mark in marks:
 		_row(mark, ORDER.map(func(who): return _day_of(runs[who], mark)))
 	print("\nTill")
-	_row("after the lessons", ORDER.map(func(who): return "$%d" % _median(runs[who].map(func(r): return r.after_lessons))))
+	_row("after the lessons", ORDER.map(func(who): return _usd(_median(runs[who].map(func(r): return r.after_lessons)))))
 	for day in [10, 15, 20, 30, 45, 60, 70]:
-		_row("morning of day %d" % day, ORDER.map(func(who): return "$%d" % _median(runs[who].map(func(r): return r.money_at[day]))))
+		_row("morning of day %d" % day, ORDER.map(func(who): return _usd(_median(runs[who].map(func(r): return r.money_at[day])))))
 	print("\nShop rating (stars)")
 	for day in [10, 20, 30, 70]:
 		_row("morning of day %d" % day, ORDER.map(func(who):
@@ -512,7 +514,7 @@ func _progress() -> void:
 			if not ["turned_away", "haggles", "deals", "haggle_stars", "insults", "customers", "gave_up"].has(k) and not keys.has(k):
 				keys.append(k)
 	for k in keys:
-		_row(k, ORDER.map(func(who): return "%.1f" % (float(tallies[who].get(k, 0)) / (SEEDS * LAST_DAY))))
+		_row(k, ORDER.map(func(who): return "%.1f" % (float(tallies[who].get(k, 0)) / D / (SEEDS * LAST_DAY))))
 	var days := marks.map(func(m): return _median(runs.careful.map(func(r): return r.when.get(m, 999))))
 	days = days.filter(func(d): return d >= 6 and d < 999)
 	days.sort()
@@ -551,7 +553,7 @@ func _lowballing() -> void:
 	for day in [7, 10, 15, 20, 30, 45, 70]:
 		var cells := []
 		for who in ["careful", "lowball"]:
-			cells.append("$%d" % _median(runs[who].map(func(a): return a[day][0])))
+			cells.append(_usd(_median(runs[who].map(func(a): return a[day][0]))))
 			cells.append("%.2f" % (_median(runs[who].map(func(a): return a[day][1])) / 20.0))
 		_row(str(day), cells)
 
@@ -588,7 +590,7 @@ func _rating_value() -> void:
 	_row("rating (stars)", ["customers", "profit a day"])
 	for rating in [10, 25, 50, 75, 90, 100]:
 		var got := _day_at(rating, PLAYERS.careful)
-		_row("%.2f" % (rating / 20.0), ["%.2f" % got.y, "$%d" % roundi(got.x)])
+		_row("%.2f" % (rating / 20.0), ["%.2f" % got.y, _usd(got.x)])
 
 ## Days of careful play to climb back after insulting somebody.
 func _recovery() -> void:
@@ -605,7 +607,7 @@ func _recovery() -> void:
 			var d := 0
 			while s.stars < start and d < 30:
 				_restock(s, _capacity(s))
-				s.money = 3000
+				s.money = 3000 * D
 				_play_day(s, PLAYERS.careful)
 				d += 1
 			days.append(d)
@@ -620,7 +622,7 @@ func _job_shop(level: int) -> Dictionary:
 	var s := _new_shop()
 	s.day = 20
 	s.level = level
-	s.money = 3000
+	s.money = 3000 * D
 	s.tools = ["desk", "dops", "polisher"]
 	s.upgrades = ["plants"] if level < 5 else ["plants", "goldsign", "awning", "sidecases"]
 	s.expansion = 1 if level < 4 else (2 if level < 5 else 3)
@@ -631,7 +633,7 @@ func _per_day(level: int) -> Dictionary:
 	var s := _job_shop(level)
 	var n := {"buy": 0.0, "sell": 0.0, "appraise": 0.0, "cut": 0.0}
 	for i in 4000:
-		for job in Days.normal_jobs(rng, s.upgrades, 1000, s.expansion, s.learned):
+		for job in Days.normal_jobs(rng, s.upgrades, 1000 * D, s.expansion, s.learned):
 			n[job.type] += 1.0 / 4000.0
 	return n
 
@@ -656,7 +658,7 @@ func _job_value(level: int, type: String, member: Dictionary, p: Dictionary) -> 
 				_order_job(s, cut, _score(p) if member.is_empty() else Business.cutter_score(member, rng))
 			_:
 				var id := Days.random_case(rng)
-				var stone := Gems.make_stone(id, rng, rng.randi_range(0, 2), Days.carats_for(id, 3000, rng))
+				var stone := Gems.make_stone(id, rng, rng.randi_range(0, 2), Days.carats_for(id, 3000 * D, rng))
 				var kind: String = _player_call(s, stone, p) if member.is_empty() else Business.appraiser_call(member, stone, rng)
 				_stone_job(s, {"type": type, "stone": stone}, kind, p, member)
 		total += s.money - before
@@ -677,8 +679,8 @@ func _staff_value() -> void:
 				var day := 0.0
 				for type in types:
 					day += n[type] * _job_value(level, type, member, PLAYERS.careful)
-				cells.append("$%d" % roundi(day))
-			cells.append("$%d" % Business.ROLES[role].wage)
+				cells.append(_usd(day))
+			cells.append(_usd(Business.ROLES[role].wage))
 			_row("%s, level %d shop" % [role, level], cells)
 
 # ---------------------------------------------------------------- cutting against selling
@@ -689,11 +691,11 @@ func _cutting_value() -> void:
 	var margin := 0.0
 	var price := 0.0
 	for i in 2000:
-		var batch := Days.stock(rng, false)
+		var batch := Days.stock(rng, false, 20)
 		var piece: Dictionary = batch[rng.randi() % batch.size()]
 		margin += (piece.price - Business.wholesale(piece)) / 2000.0
 		price += piece.price / 2000.0
-	print("  supplier's piece: sells for about $%d, profit $%d" % [roundi(price), roundi(margin)])
+	print("  supplier's piece: sells for about %s, profit %s" % [_usd(price), _usd(margin)])
 	_row("cut (mean of 4 stones)", PERCENTS.map(func(n): return "%d%%" % n) + ["order fee (80%)"])
 	for cut in Business.CUT_ORDER:
 		var cells := []
@@ -701,8 +703,8 @@ func _cutting_value() -> void:
 			var sum := 0.0
 			for species in Gems.SPECIES_ORDER:
 				sum += Business.cut_piece(species, cut, percent / 100.0, "x").price - Business.ROUGH[species].price
-			cells.append("$%d" % roundi(sum / 4.0))
-		cells.append("$%d" % Business.service_fee(cut, 0.8))
+			cells.append(_usd(sum / 4.0))
+		cells.append(_usd(Business.service_fee(cut, 0.8)))
 		_row(cut, cells)
 	print("\nWhat a stone cut by each player comes to on average (own rough over the counter; a customer's fee)")
 	_row("cut", ["careful: own", "fee", "eager: own", "fee", "careless: own", "fee"])
@@ -715,7 +717,7 @@ func _cutting_value() -> void:
 				var score := _score(PLAYERS[who])
 				own += Business.cut_profit(Gems.SPECIES_ORDER[i % 4], cut, score) / 4000.0
 				fees += Business.service_fee(cut, score) / 4000.0
-			cells.append_array(["$%d" % roundi(own), "$%d" % roundi(fees)])
+			cells.append_array([_usd(own), _usd(fees)])
 		_row(cut, cells)
 
 # ---------------------------------------------------------------- money from nothing
@@ -723,9 +725,9 @@ func _cutting_value() -> void:
 func _loops() -> void:
 	print("\nMoney from nothing")
 	for percent in PERCENTS:
-		var best := -100000
+		var best := -100000 * D
 		var where := ""
-		var worst := 100000
+		var worst := 100000 * D
 		for cut in Business.CUT_ORDER:
 			for species in Gems.SPECIES_ORDER:
 				var gain: int = Business.trade_price(Business.cut_piece(species, cut, percent / 100.0, "x")) - Business.ROUGH[species].price
@@ -733,8 +735,8 @@ func _loops() -> void:
 					best = gain
 					where = "%s %s" % [species, cut]
 				worst = mini(worst, gain)
-		print("  buy rough, cut it at %d%%, sell it straight to the trade: $%d to $%d a stone (best: %s)%s"
-			% [percent, worst, best, where, "  <-- LOOP with no skill" if percent == 0 and best > 0 else ""])
+		print("  buy rough, cut it at %d%%, sell it straight to the trade: %s to %s a stone (best: %s)%s"
+			% [percent, _usd(worst), _usd(best), where, "  <-- LOOP with no skill" if percent == 0 and best > 0 else ""])
 	print("  buy a supplier's piece and sell it off again: $0 (office.sell_off_price gives back the wholesale)")
 	rng.seed = 11
 	var guess := {"right": 0.0, "slip": 0.0}
@@ -743,13 +745,13 @@ func _loops() -> void:
 	for i in trials:
 		var s := _job_shop(3)
 		var id := Days.random_case(rng)
-		var stone := Gems.make_stone(id, rng, 0, Days.carats_for(id, 3000, rng))
+		var stone := Gems.make_stone(id, rng, 0, Days.carats_for(id, 3000 * D, rng))
 		# Calls at random among the five answers that are not the right one plus, one time in six, the right one.
 		var answers: Array = Gems.ANSWERS[stone.species]
 		_stone_job(s, {"type": "sell", "stone": stone}, answers[rng.randi() % answers.size()], PLAYERS.careful, {})
-		total += s.money - 3000
-	print("  buying every seller's stone on a random call, $3000 in the till: %+d a stone on average"
-		% roundi(total / trials))
+		total += s.money - 3000 * D
+	print("  buying every seller's stone on a random call, $3000 in the till: %s a stone on average"
+		% _usd(total / trials))
 
 # ---------------------------------------------------------------- stuck
 
@@ -783,3 +785,7 @@ func _stuck() -> void:
 		var failed := recovered.filter(func(d): return d == 999).size()
 		print("  %s: counters full again after a median of %s days, slowest %s (%d of %d not in 60 days)"
 			% [case, str(recovered[SEEDS / 2]), str(recovered.back()), failed, SEEDS])
+
+## Cents as whole dollars, for the tables.
+func _usd(cents: float) -> String:
+	return Cents.words(Cents.whole(cents))

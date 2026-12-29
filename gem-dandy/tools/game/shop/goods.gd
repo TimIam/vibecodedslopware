@@ -1,6 +1,6 @@
 extends Node3D
 ## The things that move on the counters: the jewelry for sale (and its hops), the velvet tray with a
-## customer's stone, and the bills (bills.gd: there are no coins). Stones and bills are rigid bodies.
+## customer's stone, and the money (bills.gd). Stones, bills and coins are rigid bodies.
 ## A stone or a customer's piece lies at one of two places: "register" or "inspect".
 
 const Assets = preload("res://shop/assets.gd")
@@ -509,31 +509,33 @@ func clear_stone(at := "") -> void:
 func money_count() -> int:
 	return _money.size()
 
-## Bills thrown from one place to another; they flutter down on the counter, then tidy away.
+## Bills and coins thrown from one place to another; they flutter down on the counter, then tidy away.
 func spawn_money(amount: int, from: Vector3, to: Vector3) -> void:
-	var bills := Bills.split(amount)
-	for i in mini(bills.size(), 36 - _money.size()):
-		_bill(bills[i], from, to, i * 0.07)
+	var pieces := Bills.split(amount)
+	for i in mini(pieces.size(), 36 - _money.size()):
+		_throw(pieces[i], from, to, i * 0.07)
 
-func _bill(value: int, from: Vector3, to: Vector3, wait: float) -> void:
+func _throw(value: int, from: Vector3, to: Vector3, wait: float) -> void:
 	var body := RigidBody3D.new()
 	body.mass = 0.02
-	body.collision_layer = 0        # nothing until it is thrown, so waiting bills do not shove each other
+	body.collision_layer = 0        # nothing until it is thrown, so waiting pieces do not shove each other
 	body.collision_mask = 0
 	body.continuous_cd = true
 	var physics := PhysicsMaterial.new()
-	physics.bounce = 0.05
+	physics.bounce = 0.25 if Bills.is_coin(value) else 0.05
 	physics.friction = 0.7
 	body.physics_material_override = physics
 	var shape := CollisionShape3D.new()
 	var s := BoxShape3D.new()
 	s.size = Vector3(0.1, 0.044, 0.048)     # thicker than it looks: the engine lets bodies sink 2 cm
+	if Bills.is_coin(value):    # flatter than it is wide, or it would stand on its edge
+		s.size = Vector3(0.05, 0.044, 0.05)
 	s.margin = 0.004
 	shape.shape = s
 	body.linear_damp = 0.2
 	body.angular_damp = 2.0
 	body.add_child(shape)
-	body.add_child(Bills.note(value))
+	body.add_child(Bills.piece(value))
 	var spread := Vector3(_rng.randf_range(-0.07, 0.07), _rng.randf_range(0, 0.05), _rng.randf_range(-0.05, 0.05))
 	body.position = from + spread
 	body.rotation = Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-0.8, 0.8), _rng.randf_range(-0.6, 0.6))

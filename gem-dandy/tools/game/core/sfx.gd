@@ -1,24 +1,24 @@
 extends Node
 ## Autoload "Sfx": little sounds made in code, so there are no audio files to download.
-## Sfx.play("bell" | "click" | "coin" | "kaching" | "good" | "bad" | "page" | "tick" | "pop" |
+## Sfx.play("bell" | "click" | "coin" | "clink" | "kaching" | "good" | "bad" | "page" | "tick" | "pop" |
 ##          "grind" | "scrape" | "chip" | "lock" | "sparkle" | "levelup" | "hire" | "buy" | "stamp" | "scan")
 
 const Touch = preload("res://ui/touch.gd")
 
 ## A phone buzzes with these, in thousandths of a second, when it was the player's own tap that did it.
-const BUZZ := {"scan": 30, "bad": 90, "good": 25, "kaching": 40, "buy": 40, "stamp": 40, "levelup": 60, "tick": 8, "page": 8, "chip": 70}
+const BUZZ := {"scan": 30, "bad": 90, "good": 25, "kaching": 40, "buy": 40, "stamp": 40, "levelup": 60, "tick": 8, "page": 8, "clink": 8, "chip": 70}
 const TAP_AGO := 1500
 
 const RATE := 22050
 ## Loudest sample of each sound (1.0 is full scale): this is the mix. Things heard often stay quiet.
 const PEAK := {
-	"click": 0.26, "tick": 0.15, "pop": 0.36, "page": 0.17, "coin": 0.34,
+	"click": 0.26, "tick": 0.15, "pop": 0.36, "page": 0.17, "coin": 0.34, "clink": 0.3,
 	"bell": 0.46, "good": 0.52, "bad": 0.34, "kaching": 0.58, "grind": 0.13, "lock": 0.34,
 	"scrape": 0.24, "chip": 0.46,
 	"buy": 0.52, "scan": 0.3, "stamp": 0.6, "hire": 0.52, "sparkle": 0.46, "levelup": 0.66,
 }
 ## Made at start. The rest are made one at a time just after, or on first use if wanted sooner.
-const FIRST := ["click", "tick", "pop", "page", "coin"]
+const FIRST := ["click", "tick", "pop", "page", "coin", "clink"]
 
 var _streams := {}
 var _players: Array = []
@@ -91,7 +91,7 @@ func play(sound: String) -> void:
 			if _ends[i] < _ends[best]:
 				best = i
 		p = _players[best]
-		p.pitch_scale = randf_range(0.97, 1.03) if sound in ["click", "tick", "pop", "page", "stamp"] else 1.0
+		p.pitch_scale = randf_range(0.97, 1.03) if sound in ["click", "tick", "pop", "page", "clink", "stamp"] else 1.0
 		_ends[best] = now + int(stream.get_length() * 1000.0 / p.pitch_scale)
 	p.stream = stream
 	p.play()
@@ -135,11 +135,19 @@ func _make(sound: String) -> AudioStreamWAV:
 			_start(0.15)
 			_hiss(0.0, 0.14, 1.0, 0.4, 0.09, 0.05, 9.0)
 			_hiss(0.07, 0.06, 0.5, 0.6, 0.2, 0.01, 40.0)
-		"coin":     # money changing hands: a riffle of bills (there are no coins)
+		"coin":     # money changing hands: a riffle of bills
 			_start(0.3)
 			_hiss(0.0, 0.07, 0.7, 0.55, 0.14, 0.012, 34.0)
 			_hiss(0.07, 0.06, 0.85, 0.6, 0.18, 0.008, 40.0)
 			_hiss(0.14, 0.14, 1.0, 0.5, 0.12, 0.015, 18.0)
+		"clink":    # a coin put down: a bright ping, and the little bounce after it
+			_start(0.26)
+			_tone(3520.0, 0.0, 0.2, 0.8, 22.0, 0.001)
+			_tone(5287.0, 0.0, 0.16, 0.55, 28.0, 0.001)
+			_tone(7411.0, 0.0, 0.09, 0.3, 42.0, 0.001)
+			_tone(3610.0, 0.075, 0.16, 0.4, 26.0, 0.001)
+			_tone(5410.0, 0.075, 0.12, 0.25, 34.0, 0.001)
+			_hiss(0.0, 0.006, 0.4, 0.7, 0.3, 0.0005, 400.0)
 		"bell":     # the shop door: ding, dong
 			_start(1.15)
 			_chime(1318.5, 0.0, 0.85, 1.0, 5.0)

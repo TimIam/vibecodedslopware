@@ -13,6 +13,7 @@ extends Control
 ## cut:<i>, hire:<role>, train:<role>, duty:<role>, fire:<role>.
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
 const Style = preload("res://ui/style.gd")
@@ -182,7 +183,7 @@ func offer_for_slot(index: int) -> Dictionary:
 func _fill_offers(n: int) -> void:
 	while _offers.size() < n:
 		if _crate.is_empty():
-			var batch := Days.stock(rng, "sidecases" in Game.upgrades)
+			var batch := Days.stock(rng, "sidecases" in Game.upgrades, Game.day)
 			while not batch.is_empty():
 				_crate.append(batch.pop_at(rng.randi() % batch.size()))
 		var piece: Dictionary = _crate.pop_back()
@@ -730,7 +731,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func _set_money(v: float) -> void:
 	_shown_money = v
-	_money.text = Ui.money(roundi(v))
+	# Whole dollars while it runs, the cents once it is there.
+	_money.text = Ui.money(Game.money if roundi(v) == Game.money else Cents.whole(v))
 
 func _header() -> void:
 	if _money == null or not visible:
@@ -738,7 +740,7 @@ func _header() -> void:
 	# The till counts up or down to what it holds.
 	if _money_tween:
 		_money_tween.kill()
-	if absf(_shown_money - Game.money) < 1.0:
+	if absf(_shown_money - Game.money) < Cents.DOLLAR:
 		_set_money(Game.money)
 	else:
 		_set_money(_shown_money)
@@ -1292,10 +1294,10 @@ func _what_skill_means(role: String, m: Dictionary) -> String:
 			var usual: String = Business.quality_for(sum / 200.0).name
 			return "Usually cuts %s%s" % [usual.to_lower(), "" if not Game.learned.is_empty() else ". Learn a cut for them"]
 	# A cashier: the tip as a share of a sale, asked of the rule itself with a large sale.
-	var tip := roundi(Business.cashier_tip(m.skill, 1000) / 10.0)
+	var tip := roundi(Business.cashier_tip(m.skill, 1000 * Cents.DOLLAR) / (10.0 * Cents.DOLLAR))
 	if m.skill >= Business.MAX_SKILL:
 		return "Rings up buyers. Tips: +%d%% a sale" % tip
-	var more := roundi(Business.cashier_tip(int(m.skill) + 1, 1000) / 10.0)
+	var more := roundi(Business.cashier_tip(int(m.skill) + 1, 1000 * Cents.DOLLAR) / (10.0 * Cents.DOLLAR))
 	if tip == 0:
 		return "Rings up buyers. Train for +%d%% tips" % more
 	return "Tips: +%d%% a sale (next star +%d%%)" % [tip, more]
