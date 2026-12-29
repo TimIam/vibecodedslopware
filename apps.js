@@ -675,9 +675,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 779,
-     "date": "2026-12-29T15:03:51-07:00",
-     "note": "the healing note stands clear of the quick items on a sideways phone"
+     "n": 780,
+     "date": "2026-12-29T15:03:09-07:00",
+     "note": "a damage and healing per second meter beside the chat"
     }
    ]
   },
