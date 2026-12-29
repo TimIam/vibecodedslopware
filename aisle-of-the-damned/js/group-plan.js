@@ -21,7 +21,7 @@ import * as Q from './quests.js';
 import { gatherSkill } from './items.js';
 import { steer } from './steer.js';
 import { THREAT, noticeR } from './threat.js';
-import { dangers, ahead, searching, minds } from './lead-way.js';
+import { dangers, settle, ahead, searching, minds } from './lead-way.js';
 import { CLASSES } from './classes.js';
 import { talk, temper } from './plan-talk.js';
 import { answer } from './agent-talk.js';
@@ -40,7 +40,7 @@ export const LEAD = {      // showing the way. Metres and seconds
   avoid: true, look: 0.5, scan: 60,     // (false: straight on, to compare with in tools/lead-sim.mjs.) They look this often, this far ahead
   berth: 3, wide: 7, shy: 1.5,          // kept from whoever would notice you: on the way, past the strong ones, and where they stand still
   detour: [1.6, 30], far: [3, 140],     // a way round may be this many times as long and so many metres more; when you said no to clearing it
-  nodes: [1200, 4000], slice: 60, retry: 2.5,      // cells one search may look at, and in one step of the game; none found: the next search after this
+  early: 40, nodes: [1200, 4000], slice: 60, retry: 2.5,      // they leave the way this long before it is needed. Cells one search may look at, and in one step of the game; none found: the next search after this
   pack: 2,                              // more enemies than this for each of you is too many
   join: 5, step: 1.5, sure: 1, answer: 25,      // asked, you come this much closer to it, right up to them, and stay a moment: that is a yes. How long they wait for one
   back: 14, help: 26,                   // attacked farther from you than this, they come back first; the others go this far to help
@@ -123,17 +123,19 @@ export function track(pts) {
   return { pts, len,
     at(s) { s = Math.max(0, Math.min(len, s)); let i = 1; while (i < pts.length - 1 && cum[i] < s) i++; const d = cum[i] - cum[i - 1] || 1, k = (s - cum[i - 1]) / d, a = pts[i - 1], b = pts[i] || a; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; },
     cut(a, b) { if (b <= a) return []; const out = [this.at(a)]; for (let i = 0; i < pts.length; i++) if (cum[i] > a + 0.01 && cum[i] < b - 0.01) out.push(pts[i]); out.push(this.at(b)); return out; },
-    find(x, z, from) {      // only the part round where they were, so a way that comes past itself does not confuse it
+    /** Where on it somebody is: only the part round where they were, and of two stretches as near the later one, so that a way
+     *  that doubles back past them is cut short and does not hold them up. */
+    find(x, z, from, back = 6) {
       let best = { s: from, off: Infinity };
       for (let i = 1; i < pts.length; i++) {
-        if (cum[i] < from - 6 || cum[i - 1] > from + 20) continue;
-        const [ax, az] = pts[i - 1], dx = pts[i][0] - ax, dz = pts[i][1] - az, l = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), off = H(x - ax - dx * k, z - az - dz * k);
-        if (off < best.off) best = { s: cum[i - 1] + Math.sqrt(l) * k, off };
+        if (cum[i] < from - back || cum[i - 1] > from + 20) continue;
+        const [ax, az] = pts[i - 1], dx = pts[i][0] - ax, dz = pts[i][1] - az, l = dx * dx + dz * dz || 1, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), off = H(x - ax - dx * k, z - az - dz * k), s = cum[i - 1] + Math.sqrt(l) * k;
+        if (off < best.off || off < best.off + 1 && s > best.s + 4) best = { s: Math.max(from - back, s), off };
       }
       return best;
     } };
 }
-const NEAR = { person: 5, road: 6, node: 4.5, place: 6, room: 5, kill: 0 };      // you are there
+const NEAR = { person: 6.5, road: 8, node: 6.5, place: 7.5, room: 7.5, kill: 0 };      // you are there: they stand at it, and you a few steps behind them
 
 export function attachPlan(G, { say = () => { }, route = () => null, r = Math.random } = {}) {
   const DEFAULT = () => ({ id: 'quest', chosen: false });
@@ -273,10 +275,10 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
    *  search goes on a slice at a time (dig), and until it is over they stop short. far: however long (1: too strong for you, 2: you said no). */
   function survey(far = 0) {
     const t = T(), w = G.world; if (!LEAD.avoid || G.mode !== 'field' || lead.search || t < lead.seeAt && !far) return; lead.seeAt = t + LEAD.look;
-    const [cx, cz] = lead.way.at(lead.s + LEAD.scan / 2), L = level(), list = dangers(w, G.hero.team, { x: cx, z: cz }, LEAD.scan + 30, LEAD, { skip: meant, big: m => strong(m) || m.level > L + PULL.above });
+    const [cx, cz] = lead.way.at(lead.s + LEAD.scan / 2), L = level(), list = settle(dangers(w, G.hero.team, { x: cx, z: cz }, LEAD.scan + 30, LEAD, { skip: meant, big: m => strong(m) || m.level > L + PULL.above }), lead.way.at(lead.s), LEAD.shy);
     const hit = ahead(w, list, lead.way, lead.s, lead.s + LEAD.scan); lead.hold = hit ? hit.s0 : Infinity; if (!hit) { lead.block = null; return; }
     if (lead.block && t < lead.tryAt && !far) { lead.block.s = hit.s0; return; } lead.tryAt = t + LEAD.retry;
-    const s1 = hit.s1 ?? ahead(w, list, lead.way, hit.s0, hit.s0 + LEAD.scan * 2)?.s1, a = Math.max(lead.s, hit.s0 - 20), [k, plus] = far ? LEAD.far : LEAD.detour;
+    const s1 = hit.s1 ?? ahead(w, list, lead.way, hit.s0, hit.s0 + LEAD.scan * 2)?.s1, a = Math.max(lead.s, hit.s0 - LEAD.early), [k, plus] = far ? LEAD.far : LEAD.detour;
     lead.search = { far, hit, a, s1, way: lead.way, steps: s1 == null ? null : searching(w, list, lead.way.at(a), lead.way.at(s1), (s1 - a) * k + plus, LEAD.nodes[far ? 1 : 0], LEAD.slice * (far ? 2 : 1)) };
   }
   function dig() {
@@ -310,7 +312,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   const aim = () => {
     const far = lead.phase === 'lead' ? (cave() ? LEAD.cave : LEAD.ahead) : cave() ? LEAD.ahead : LEAD.out; let want = lead.s + far;
     // round a corner that much of the way can be a step beside you, and then each of you waits for the other
-    for (let k = 0; k < far; k++) { const [x, z] = lead.way.at(want); if (H(x - G.hero.x, z - G.hero.z) > far * 0.8 || want > lead.way.len) break; want++; }
+    for (let k = 0; k < far * 4; k++) { const [x, z] = lead.way.at(want); if (H(x - G.hero.x, z - G.hero.z) > far * 0.8 || want > lead.way.len) break; want++; }
     const s = reachable(want); lead.spot = s - lead.s > (lead.phase === 'lead' ? 1.5 : 0.8) ? lead.way.at(s) : null; lead.at_ = s;
   };
   function end(why) {
@@ -349,7 +351,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     }
     if (moved > 0.8) { lead.at = t; lead.x = h.x; lead.z = h.z; }
     const left = lead.way.len - lead.s, straight = H(goal.x - h.x, goal.z - h.z); lead.best = Math.min(lead.best ?? Infinity, straight);
-    if (straight < NEAR[goal.kind] || (goal.kind !== 'kill' && left < NEAR[goal.kind] && p.off < 3)) { if (goal.kind === 'person' || goal.kind === 'node' || goal.kind === 'road') speak(m, 'here_' + goal.kind, { name: goal.name, to: goal.to }); end('done'); return; }
+    if (straight < NEAR[goal.kind]) { if (goal.kind === 'person' || goal.kind === 'node' || goal.kind === 'road') speak(m, 'here_' + goal.kind, { name: goal.name, to: goal.to }); end('done'); return; }
     if (goal.kind === 'kill' && goal.respawn && straight < 16) { speak(m, 'respawn', { name: goal.name }, 60); end('done'); return; }
     if (p.off >= LEAD.off && t - lead.lookAt > 2) {      // you took another way: is it still the same direction?
       const w = way(goal); lead.lookAt = t; if (!w || w.len > left + LEAD.off * 2) { end('elsewhere'); return; } lead.way = w; lead.s = 0;
@@ -429,8 +431,8 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     if (!prey || !prey.m.alive || prey.m.evading) return null;
     return prey.hit || (e.partyId === prey.by && T() >= prey.at) ? prey.m : null;
   };
-  /** Along the way, not across its bends: those are there for a reason. */
-  const step = b => { const p = lead.way.find(b.x, b.z, lead.s); return p.off > 4 || lead.at_ - p.s < 3 ? lead.spot : lead.way.at(Math.min(lead.at_, p.s + 3)); };
+  /** Along the way, not across its bends: those are there for a reason. How far along they are is kept, for a way can double back. */
+  const step = b => { if (lead.on !== lead.way) { lead.on = lead.way; lead.g = Math.max(0, lead.s - 6); } const p = lead.way.find(b.x, b.z, lead.g, 0); if (p.off < 4) lead.g = p.s; return p.off > 4 || lead.at_ - p.s < 3 ? lead.spot : lead.way.at(Math.min(lead.at_, p.s + 3)); };
   S.guide = (e, o) => {
     if (o && !G.control) {      // js/control.js sees to all of this once it is there. A hold that a blow breaks is for a mark (js/orders.js): cast in passing it would stop their own fight
       const free = m => !held(m) || m === G.fightTarget?.() || G.orders?.of(m)?.kind === 'attack', skip = o.skip;

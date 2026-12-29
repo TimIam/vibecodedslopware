@@ -3,6 +3,7 @@
 // and bends that stretch round them when the detour is worth it. Pure: no DOM, no clock, and no numbers: they come in as o (LEAD).
 //
 //   dangers(w, team, at, far, o, { skip, big })  -> [{ m, x, z, r, core }]   who would attack near at. r: with the berth, core: without
+//   settle(list, at, floor)                      -> the same for somebody who stands at `at` already
 //   risky(w, list, x, z, core = false)           -> the first of them that would notice somebody there, or null
 //   ahead(w, list, way, from, to)                -> { s0, s1, who } the first stretch of the way in somebody's sight, or null.
 //                                                   s1: where it is clear again, null when that is not before `to`
@@ -27,6 +28,8 @@ export function dangers(w, team, at, far, o, { skip = () => false, big = () => f
   }
   return out;
 }
+/** Seen from `at`, where you stand already: whoever is that near gets no more room than you have (floor: metres past its notice distance). */
+export const settle = (list, at, floor) => list.flatMap(d => { const l = H(d.x - at[0], d.z - at[1]); return l >= d.r ? [d] : l <= d.core ? [] : [{ ...d, r: Math.min(d.r, Math.max(d.core + Math.min(floor, (l - d.core) / 2), l - 1)) }]; });
 export function risky(w, list, x, z, core = false) {
   for (const d of list) { const r = core ? d.core : d.r, dx = d.x - x, dz = d.z - z; if (dx * dx + dz * dz < r * r && !w.cliff?.(d.x, d.z, x, z)) return d; }
   return null;
