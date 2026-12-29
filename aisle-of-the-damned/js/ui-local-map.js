@@ -263,7 +263,8 @@ export function localChart(el,brindle) {
       else if (w.mine) { c.save();c.setLineDash([4,5]);path(c,[[hx,hz],[x,y]],'#263130c9',3);path(c,[[hx,hz],[x,y]],w.color,1.5);c.restore(); }
       c.save(); c.translate(x,y); pin(c,w,1,turn); c.restore();
       pins.push({x:x+13*Math.sin(turn),y:y-13*Math.cos(turn),w,edge});
-      label((w.mine?'Waypoint':w.name)+' · '+dist(w)+' m',x,edge?y:y-14,12,w.color);
+      const text=(w.mine?'Waypoint':w.name)+' · '+dist(w)+' m';
+      label(text,edge?Math.min(x,W-58-text.length*3.6):x,edge?y:y-14,12,w.color);
     }
     c.save(); c.translate(hx,hz); c.rotate(Math.PI-(g.hero.face||0));
     disc(c,0,0,11,'#153030','#fff4d2',2);
