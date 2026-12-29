@@ -27,6 +27,7 @@ canvas#eye:active{cursor:grabbing}
 #lists{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px 26px;padding-top:8px}
 #lists section{display:grid;gap:6px;align-content:start}
 #lists .wide{grid-column:1/-1}
+#lists .gap{margin-top:16px}
 #lists button{width:100%;display:flex;justify-content:space-between;gap:10px;align-items:center}
 #lists button span{flex:none;max-width:100%}#lists button small{color:inherit;text-align:right;line-height:1.2}
 #lists .row button{width:auto}

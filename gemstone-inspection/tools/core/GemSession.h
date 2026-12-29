@@ -26,7 +26,7 @@ inline const std::vector<Lesson>& Lessons()
 	  "Garnet and diopside come from the rock a diamond grew in. No laboratory puts them there, so one coloured crystal proves a natural stone." },
 	{ "Early lab-grown diamond", "early_debeers", { Obs::GrowthSectors, Obs::MetalFlux }, Stage::TradeDesk, false,
 	  "Made under high pressure and temperature in the 1980s. Yellow, like most of its time.",
-	  "Two things to find. Put the stone in the immersion cell under diffused light and look straight through the table for a cross or square of paler and darker yellow. Then go back to darkfield and look for metal: grey, rounded, shiny where the light catches it.",
+	  "Two things to find. Put the stone in the immersion cell under diffused light and look straight down through the table for a pale square with a thin dark outline. Then go back to darkfield and look for metal: grey, rounded, shiny where the light catches it.",
 	  "The crystal grew outwards from a seed as a cube and an octahedron at once, and each kind of face took up nitrogen differently. That leaves the cross. The metal is left over from the melt it grew in." },
 	{ "Modern HPHT", "hpht_included", { Obs::MetalFlux, Obs::SwYellowGreen, Obs::GlowLong }, Stage::TradeDesk, false,
 	  "Pressure-grown in the last few years. Colourless.",

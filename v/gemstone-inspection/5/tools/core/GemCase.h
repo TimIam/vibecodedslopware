@@ -1,0 +1,141 @@
+// The job: which stone, what the parcel says, which tools are on the bench, and how a call is marked.
+#pragma once
+#include "GemStone.h"
+
+namespace Gem
+{
+enum class Stage { Training = 0, Counter, TradeDesk, Laboratory, Count };
+inline const char* Name(Stage s) { static const char* n[] = { "Training", "Counter", "Trade desk", "Laboratory" }; return n[(int)s]; }
+
+inline ToolSet ToolsAt(Stage s)
+{
+	ToolSet t = Bit(Tool::Microscope);
+	if (s >= Stage::Counter) t |= Bit(Tool::UVLamp) | Bit(Tool::Afterglow) | Bit(Tool::Magnet) | Bit(Tool::ThermalProbe) | Bit(Tool::Refractometer);
+	if (s >= Stage::TradeDesk) t |= Bit(Tool::Polariscope) | Bit(Tool::Immersion) | Bit(Tool::Dichroscope) | Bit(Tool::Spectroscope) | Bit(Tool::Balance) | Bit(Tool::Conductivity);
+	if (s >= Stage::Laboratory) t |= Bit(Tool::DeepUV) | Bit(Tool::Analysis);
+	return t;
+}
+// The same bench, less every instrument that reads alike for all stones of this kind (Tells, in GemEvidence.h).
+inline ToolSet ToolsFor(Stage s, Species sp)
+{
+	ToolSet t = ToolsAt(s); for (int i = 0; i < ToolCount; i++) if (!Tells((Tool)i, sp)) t &= ~Bit((Tool)i);
+	return t;
+}
+
+// Everything a careful person could learn about this stone with these tools.
+inline std::vector<Obs> Obtainable(const Stone& s, ToolSet tools)
+{
+	std::vector<Obs> r;
+	for (Obs o : s.facts) if (tools & Bit(Info(o).tool)) r.push_back(o);
+	return r;
+}
+// The professional answer at this bench: a name, or "refer".
+inline Opinion BestAnswer(const Stone& s, ToolSet tools) { return Judge(Info(s.truth).species, Obtainable(s, tools)); }
+
+struct Case
+{
+	Stone stone; Stage stage = Stage::Training; ToolSet tools = 0;
+	Class claim = Class::DiaNatural;      // what the parcel paper says
+	std::string sender;
+	uint64_t seed = 0;
+};
+
+inline bool Same(Class a, Class b) { return a == b || ((a == Class::DiaEarlyHPHT || a == Class::DiaHPHT) && (b == Class::DiaEarlyHPHT || b == Class::DiaHPHT)); }
+
+// A stone is fair when following all the evidence never leads to a confident wrong name.
+inline bool Fair(const Stone& s, ToolSet tools) { Opinion a = BestAnswer(s, tools); return !a.settled || a.best == s.truth || (a.eraOpen && Same(a.best, s.truth)); }
+
+inline Case MakeCase(Stage stage, uint64_t seed, int forceProfile = -1)
+{
+	Rng r(seed * 97 + (int)stage * 31 + 5);
+	Case c; c.stage = stage; c.tools = ToolsAt(stage); c.seed = seed;
+	const std::vector<Profile>& p = Profiles();
+	for (int attempt = 0; attempt < 60; attempt++)
+	{
+		int pick = forceProfile;
+		if (pick < 0)
+		{
+			// choose the kind first, so rare varieties do not crowd out common ones
+			const float draw = r.F(); const Species sp = draw < 0.31f ? Species::Diamond : (draw < 0.54f ? Species::Ruby : (draw < 0.77f ? Species::Emerald : Species::Sapphire));
+			std::vector<Class> cls; for (int i = 0; i < ClassCount; i++) if (Info((Class)i).species == sp) cls.push_back((Class)i);
+			Class k = cls[r.Int(0, (int)cls.size() - 1)];
+			float x = r.F(), sum = 0; for (const Profile& q : p) if (q.cls == k) sum += q.share;
+			x *= sum; for (int i = 0; i < (int)p.size(); i++) if (p[i].cls == k) { x -= p[i].share; if (x <= 0) { pick = i; break; } }
+			if (pick < 0) continue;
+		}
+		c.stone = Generate(pick, r.Next()); c.tools = ToolsFor(stage, Info(c.stone.truth).species);
+		if (!Fair(c.stone, c.tools)) continue;
+		// beginners get stones that can be named; later about one in four or more has to be referred; the laboratory has nobody to send a stone to
+		if ((stage == Stage::Training || stage == Stage::Laboratory) && forceProfile < 0 && !BestAnswer(c.stone, c.tools).settled) continue;
+		break;
+	}
+	// what the sender says: usually flattering, sometimes true
+	const Class t = c.stone.truth; c.claim = r.Chance(0.45f) ? t : Flattering(Info(t).species);
+	static const char* who[] = { "Estate of a widow in Antwerp", "Pawnbroker, no questions please", "Online buyer, wants a refund", "Auction house, lot 214", "Mine-direct parcel, no papers", "A jeweller with a nervous customer", "Insurance claim, stone re-examined", "Museum drawer, label missing", "Engagement ring, taken from its setting", "Dealer at the Tucson show" };
+	c.sender = who[r.Int(0, 9)];
+	return c;
+}
+
+// ------------------------------------------------------------------ marking
+struct Mark { int feature = -1; Obs called = Obs::Count; Obs truth = Obs::Count; };   // a note made at the microscope
+struct Call { bool refer = false; Class named = Class::DiaNatural; };
+
+struct Result
+{
+	int score = 0; bool good = false;
+	Opinion possible, shown;               // what the bench could show, and what the player's notes show
+	std::vector<Obs> missed;               // useful, obtainable, and not recorded
+	std::vector<Mark> wrong;               // notes that named the wrong thing
+	std::string headline, detail;
+};
+
+// notes: correct observations. wrong: misnamed ones.
+inline Result Score(const Case& c, const std::vector<Obs>& notes, const std::vector<Mark>& wrong, const Call& call)
+{
+	Result r; r.wrong = wrong;
+	const Species sp = Info(c.stone.truth).species;
+	std::vector<Obs> all = Obtainable(c.stone, c.tools), good;
+	for (Obs o : notes) if (std::find(all.begin(), all.end(), o) != all.end() && std::find(good.begin(), good.end(), o) == good.end()) good.push_back(o);
+	r.possible = Judge(sp, all); r.shown = Judge(sp, good);
+	for (Obs o : all) if (Info(o).weight != Weight::Consistent && std::find(good.begin(), good.end(), o) == good.end()) r.missed.push_back(o);
+	const Class t = c.stone.truth;
+	const bool right = !call.refer && call.named == t, nearly = !call.refer && !right && Same(call.named, t);
+	int s = 0;
+	if (r.possible.settled)
+	{
+		if (right || (nearly && r.possible.eraOpen))
+		{
+			s = r.shown.settled ? 92 : 55 + (int)(20 * r.shown.confidence * (Same(r.shown.best, t) ? 1 : 0));
+			r.headline = r.shown.settled ? "Right, and your notes prove it." : "Right, but your notes do not prove it yet.";
+			r.good = r.shown.settled;
+		}
+		else if (nearly) { s = 45; r.headline = "Right about HPHT growth, wrong about the era."; }
+		else if (call.refer) { s = r.shown.settled ? 25 : 40; r.headline = r.shown.settled ? "You had enough to name it." : "Cautious, but this stone could be settled here."; }
+		else { s = 0; r.headline = "Wrong."; }
+	}
+	else
+	{
+		if (call.refer) { s = 88 + std::min(6, 2 * (int)good.size()); r.headline = "Right to send it on. This bench cannot settle it."; r.good = true; }
+		else if (right || nearly) { s = 30; r.headline = "A lucky guess. The evidence here does not show it."; }
+		else { s = 0; r.headline = "Wrong, and the evidence here could not have settled it."; }
+	}
+	if (s >= 80 && wrong.empty()) s += 8 - (s >= 94 ? 2 : 0);
+	s -= 6 * (int)wrong.size();
+	r.score = std::max(0, std::min(100, s));
+	r.detail = std::string("The stone: ") + Profiles()[c.stone.profile].name + ".";
+	if (!r.possible.settled) r.detail += std::string(" ") + r.possible.why;
+	else if (!r.shown.settled && (right || nearly)) r.detail += std::string(" ") + r.shown.why;
+	return r;
+}
+
+// Can the player tell what this is, looking at it this way? Empty string means yes; otherwise the reason why not.
+inline std::string CannotName(Obs o, const View& v, float mag, float blur, float fieldHalf)
+{
+	const ObsInfo& i = Info(o);
+	if (v.crossed || v.lamp != Lamp::None) return "Go back to ordinary light to name what you see.";
+	if (!(i.lights & (1 << (int)v.light))) return "Something is there, but not in this light. Try another.";
+	if (mag < i.minMag) return "Too small at this magnification.";
+	if (blur > fieldHalf * 0.07f) return "Out of focus. Bring it sharp first.";
+	return "";
+}
+}

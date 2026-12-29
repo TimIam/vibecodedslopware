@@ -31,7 +31,7 @@ float GemPattern(vec3 p, int type)
 	vec3 q = type == 1 || type == 7 || type == 2 || type == 8 ? GemRotZ(p - dir.xyz, rot.x) : (type == 6 ? p : p * pat.y);
 	// first what noise is wanted: two sums, each one octave or three
 	vec3 P0 = vec3(0.0), P1 = vec3(0.0); float S0 = pat.w, S1 = pat.w; int n0 = 0, n1 = 0; float a = 0.0, b = 0.0, c = 0.0, k = 0.0, h = 0.0; vec3 three = vec3(0.0);
-	if (type == 1 || type == 7) { a = (abs(q.x) + abs(q.y) + abs(q.z)) * 0.57735; c = max(abs(q.x), max(abs(q.y), abs(q.z))); k = a - c * ratio; if (type == 1) { P0 = q * 1.3; n0 = 1; } }
+	if (type == 1 || type == 7) { a = (abs(q.x) + abs(q.y) + abs(q.z)) * 0.57735; c = max(abs(q.x), max(abs(q.y), abs(q.z))); k = a - c * ratio; if (dir.w > 0.0) k = a - 0.57735 * c - dir.w * ratio; if (type == 1) { P0 = q * 1.3; n0 = 1; } }
 	else if (type == 2) { h = max(abs(q.x), max(abs(q.x * 0.5 + q.y * 0.866025), abs(q.x * 0.5 - q.y * 0.866025))) + 0.25 * abs(q.z); P0 = vec3(h * 1.7, 0.0, 0.0); n0 = 1; }
 	else if (type == 3) { h = length(p - dir.xyz * dir.w); P0 = vec3(h * 3.0, 0.0, 0.0); n0 = 1; }
 	else if (type == 4) { h = dot(p, dir.xyz); P0 = vec3(h * pat.y, 0.3, 0.7); n0 = 1; }
@@ -56,7 +56,7 @@ float GemPattern(vec3 p, int type)
 	if (type == 1 || type == 7)
 	{
 		float s = GemSmooth(-0.02, 0.02, k); if (type == 7) return s;
-		float band = 0.5 + 0.5 * sin((k > 0.0 ? a : c) * pat.y + 2.0 * A); return s * (0.80 + 0.20 * band) + (1.0 - s) * 0.10 * band;
+		float band = 0.5 + 0.5 * sin((k > 0.0 ? a : c) * pat.y + 2.0 * A); return s * (0.85 + 0.15 * band) + (1.0 - s) * 0.05 * band + (abs(q.z) >= c ? 5.0 : 0.5) * (1.0 - GemSmooth(0.030, 0.065, abs(k)));
 	}
 	if (type == 2) { b = 0.5 + 0.5 * sin(h * pat.y + 6.0 * A); return b * b; }
 	if (type == 3) { float w = h * pat.y; return (0.5 + 0.5 * sin(w + 1.5 * A)) * 0.65 + (0.5 + 0.5 * sin(w * 2.37 + 1.0)) * 0.35; }

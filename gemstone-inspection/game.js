@@ -5,6 +5,7 @@ import SOURCES from './sources.js';
 import PICS from './pics.js';
 import { refractometer, dichroscope, spectrum, within, LOW, HIGH, SPAN } from './dials.js';
 import { print, paper, PER_PAGE } from './printer.js';
+import { OFFLINE, SITE, picture, offlineRules, makeOffline } from './offline.js';
 
 const $ = id => document.getElementById(id), body = document.body, SAVE = 'gemstone-inspection';
 const h = (tag, props, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props || {})) if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v); e.append(...kids.flat().filter(k => k != null && k !== false)); return e; };
@@ -31,7 +32,7 @@ function say(text) { clearTimeout(sayTimer); sayBox.textContent = text; sayBox.h
 const claim = a => h('span', { className: 'claim c' + a.claim }, h('b', {}, CLAIM[a.claim]), ' ' + a.fits);
 const about = (o, s = S.species) => T.obs[o].in[s] || T.obs[o].in.find(Boolean);
 // Two reference pictures of a sign, drawn by tools/reference.mjs from the game's own stones. Each list in pics.js holds the kind of stone in each picture.
-const pictures = (o, s, named) => { const k = T.obs[o].key, l = PICS[T.species[s].key]?.[k]; return l && h('span', { className: 'pics' + (T.obs[o].tool === 11 ? ' wide' : '') + (T.obs[o].kind === 0 ? ' close' : '') }, l.map((c, i) => { const [cls, when] = [c].flat(), name = T.classes[cls].name + (when ? ', ' + when : ''); return h('span', {}, h('img', { src: `pics/${T.species[s].key}/${k}-${i + 1}.webp`, alt: named ? `${T.obs[o].name}: ${name}` : '', loading: 'lazy', decoding: 'async' }), named && h('small', {}, name)); })); };
+const pictures = (o, s, named) => { const k = T.obs[o].key, l = PICS[T.species[s].key]?.[k]; return l && h('span', { className: 'pics' + (T.obs[o].tool === 11 ? ' wide' : '') + (T.obs[o].kind === 0 ? ' close' : '') }, l.map((c, i) => { const [cls, when] = [c].flat(), name = T.classes[cls].name + (when ? ', ' + when : ''); return h('span', {}, h('img', { src: picture(`pics/${T.species[s].key}/${k}-${i + 1}.webp`), alt: named ? `${T.obs[o].name}: ${name}` : '', loading: 'lazy', decoding: 'async' }), named && h('small', {}, name)); })); };
 
 // ---------------------------------------------------------------- moving between screens
 function open(to) {
@@ -59,9 +60,18 @@ function drawTitle() {
   fill($('lists'),
     h('section', {}, h('h2', {}, 'Lessons'), T.lessons.map((l, i) => h('button', { type: 'button', disabled: off, 'data-k': 'l' + i, onclick: () => { lesson(i); draw(); } }, h('span', {}, `${i + 1}. ${l.title}`), (p.lessons >> i) & 1 ? h('span', { className: 'tick' }, 'Done') : null))),
     h('section', {}, h('h2', {}, 'At the bench'), T.stages.map((n, i) => { const free = i <= p.unlocked; return h('button', { type: 'button', disabled: off || !free, 'data-k': 's' + i, onclick: () => { work(i); draw(); } }, h('span', {}, n), h('small', {}, !free ? `after ${T.needed[i - 1]} sound reports at ${T.stages[i - 1]}` : p.cases(i) ? `${p.good(i)} of ${p.cases(i)} reports sound` : 'New')); }),
-      h('p', { className: 'dim' }, `Points ${p.points}. Sound reports in a row: ${p.streak}, best ${p.best}.`)),
+      h('p', { className: 'dim' }, `Points ${p.points}. Sound reports in a row: ${p.streak}, best ${p.best}.`),
+      h('h2', { className: 'gap' }, OFFLINE ? 'Your offline copy' : 'Play here or offline'), OFFLINE
+        ? h('p', { className: 'dim' }, 'This copy needs no internet and keeps its own progress. ', outside(SITE, 'The newest version is on the website.'))
+        : [h('p', { className: 'dim' }, 'Pick a lesson or a bench to play on this page. Or download the whole game as one file, under 5 MB, and open it in Chrome, Edge or Firefox on a computer, with or without internet. It starts with your progress so far.'),
+          h('button', { type: 'button', className: 'main', 'data-k': 'offline', disabled: saving === 'Preparing the file…', onclick: takeAway }, 'Download to play offline'), h('p', { className: 'dim', role: 'status' }, saving)]),
     h('section', { className: 'wide' }, h('h2', {}, 'Reference collection'), h('p', { className: 'dim' }, 'Known stones to practise on, with every instrument. Not scored.'), T.species.flatMap((s, i) => [h('h3', {}, s.many + ' and lookalikes'), kinds(i)])),
     h('section', { className: 'wide' }, h('div', { className: 'row' }, button('Handbook', () => handbook()), ['Automatic picture', 'Fast', 'Good', 'Finest'].map((n, i) => button(n, () => { store.set(SAVE + '-picture', i); quality_(); }, { on: quality === i })))));
+}
+let saving = '';
+async function takeAway() {
+  const show = t => { saving = t; if (screen === 'title') drawTitle(); }; show('Preparing the file…');
+  try { save(); await makeOffline(SAVE); show('Downloaded. Open the file to play.'); } catch (e) { console.error(e); show('The download did not work. Check the connection and try again.'); }
 }
 function quality_() { if (eye) eye.full = [matchMedia('(max-width:900px),(pointer:coarse)').matches ? 512 : 768, 512, 768, 1100][store.get(SAVE + '-picture') || 0] || 768; }
 
@@ -177,6 +187,7 @@ const ABOUT = [
   'The reference pictures are drawn by the game from its own computed stones, so they show what this microscope shows. They are not photographs from the sources.',
   "Every feature in this game is one that gemologists report. The letters after 'Source' point to the numbered list at the end of this page.",
   'How often a feature turns up is published for some stones and not for others. Where nobody has published a figure, the game uses an estimate in keeping with how strong the sign is said to be.',
+  'The growth sectors of early lab-grown diamonds are drawn with a clearer edge than most real stones show, so that they can be seen on a screen. In real stones they are often fainter.',
   'Early lab-grown diamond means stones grown under high pressure from about 1970 to the 1990s: General Electric, Sumitomo, De Beers and the Russian presses.',
   'Laser-sintered ruby is a laboratory ceramic described in research papers: ruby powder fused by a laser in layers. We found no report of it being sold as a gem. The name is sometimes used loosely for flame-fusion ruby, for lead-glass filled ruby, or for old reconstructed ruby.',
   "CVD diamonds cannot be proved at an ordinary bench. At the first three benches, sending such a stone to a laboratory is the right answer and not a way out. At the last bench you are the laboratory.",
@@ -214,7 +225,7 @@ function chapter(s) {
 function cuts() {
   return [h('p', {}, 'How a stone is cut never tells where it came from. Old shapes are still cut today, and a lab-grown diamond can wear any of them. But a cut is part of what you see, and it changes how easily you can look inside.'),
     ...T.cuts.map(c => h('article', { className: 'entry' }, h('div', {}, h('h3', {}, c.name[0].toUpperCase() + c.name.slice(1)), h('small', {}, c.when)), h('div', {}, h('p', {}, c.about), c.source && h('small', {}, 'Source: ', src(c.source))),
-      h('span', { className: 'pics' }, (PICS.cuts?.[c.key] || []).map((k, i) => h('span', {}, h('img', { src: `pics/cuts/${c.key}-${i + 1}.webp`, alt: `${c.name}, ${i ? 'from the side' : 'from above'}`, loading: 'lazy', decoding: 'async' }), h('small', {}, i ? 'From the side' : 'From above'))))))];
+      h('span', { className: 'pics' }, (PICS.cuts?.[c.key] || []).map((k, i) => h('span', {}, h('img', { src: picture(`pics/cuts/${c.key}-${i + 1}.webp`), alt: `${c.name}, ${i ? 'from the side' : 'from above'}`, loading: 'lazy', decoding: 'async' }), h('small', {}, i ? 'From the side' : 'From above'))))))];
 }
 function drawHandbook() {
   const kinds = T.species.length, lists = [...T.species.map(s => [s.many, s.tag]), ['Cuts', 'C']];
@@ -298,11 +309,11 @@ canvas.addEventListener('webglcontextrestored', () => { if (eye) { eye.reset(); 
 
 // ---------------------------------------------------------------- start
 try {
-  g = await loadRules(); T = g.statics();
-  const kept = store.get(SAVE);
+  g = await loadRules(offlineRules()); T = g.statics();
+  const kept = store.get(SAVE) || OFFLINE?.save;      // an offline copy starts with the progress it was downloaded with
   // a save from before a new kind of stone was added is shorter: new kinds count at the end
   // Everyone's bench progress started again on 29 December 2026: from a save older than that only the lessons and the place in the row of stones are kept
-  if (Array.isArray(kept) && kept.length >= 42 && kept.length <= g.progressCount() && kept.every(Number.isInteger)) kept.forEach((v, i) => { if (store.get(SAVE + '-version') >= 2 || i === 0 || i === 5) g.progressSet(i, v); });
+  if (Array.isArray(kept) && kept.length >= 42 && kept.length <= g.progressCount() && kept.every(Number.isInteger)) kept.forEach((v, i) => { if (store.get(SAVE + '-version') >= 2 || !store.get(SAVE) || i === 0 || i === 5) g.progressSet(i, v); });
   else g.progressSet(5, 1 + Math.floor(Math.random() * 1e6));      // where this player's row of stones starts
   save(); store.set(SAVE + '-version', 2);
   S = g.state(); home(); S = g.state();

@@ -9,9 +9,9 @@ inline const char* Name(Stage s) { static const char* n[] = { "Training", "Count
 
 inline ToolSet ToolsAt(Stage s)
 {
-	ToolSet t = Bit(Tool::Microscope);
+	ToolSet t = Bit(Tool::Microscope) | Bit(Tool::Immersion);   // every bench has the dish of liquid: growth sectors cannot be seen without it
 	if (s >= Stage::Counter) t |= Bit(Tool::UVLamp) | Bit(Tool::Afterglow) | Bit(Tool::Magnet) | Bit(Tool::ThermalProbe) | Bit(Tool::Refractometer);
-	if (s >= Stage::TradeDesk) t |= Bit(Tool::Polariscope) | Bit(Tool::Immersion) | Bit(Tool::Dichroscope) | Bit(Tool::Spectroscope) | Bit(Tool::Balance) | Bit(Tool::Conductivity);
+	if (s >= Stage::TradeDesk) t |= Bit(Tool::Polariscope) | Bit(Tool::Dichroscope) | Bit(Tool::Spectroscope) | Bit(Tool::Balance) | Bit(Tool::Conductivity);
 	if (s >= Stage::Laboratory) t |= Bit(Tool::DeepUV) | Bit(Tool::Analysis);
 	return t;
 }
