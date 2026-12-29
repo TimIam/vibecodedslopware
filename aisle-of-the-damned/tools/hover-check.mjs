@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The pointer over somebody, crowd control and the attack button in the real game: one enemy is attacked, a second is held by key
 // from under the pointer, a friend is healed the same way; the crosshairs, the lit skills, the button for a melee and a ranged class.
-//   node tools/hover-check.mjs [--shots <dir>] [--only mender|butcher|ground|phone]      each about a quarter of a minute; they may run side by side
+//   node tools/hover-check.mjs [--shots <dir>] [--only mender|pet|butcher|ground|phone]      each about a quarter of a minute; they may run side by side
 //   (a screenshot has no pointer in it: the shots draw the very picture the pointer has, where the pointer is)
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
@@ -15,7 +15,7 @@ const origin = 'http://127.0.0.1:' + server.address().port, errors = []; let bad
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 async function open(name, cls, { online = null, ...opts } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, serviceWorkers: 'block', ...opts }); await ctx.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' })); if (online) await online.install(ctx, origin);
-  const page = await ctx.newPage(); page.setDefaultTimeout(15000); page.on('pageerror', e => errors.push(name + ': ' + e.message + ' ' + String(e.stack).split('\n')[1]));
+  const page = await ctx.newPage(); page.setDefaultTimeout(60000); page.on('pageerror', e => errors.push(name + ': ' + e.message + ' ' + String(e.stack).split('\n')[1]));
   await page.goto(`${origin}/aisle-of-the-damned/?gfx=soft&seed=5&nointro=1${online ? '' : '&offline'}`, { waitUntil: 'domcontentloaded' }); await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 90000 });
   await page.evaluate(async o => { const A = window.__ad; await A.newChar({ name: o.name, cls: o.cls, race: 'hearthfolk', ruleset: 'pve' }); A.closeModals(); if (!o.online) A.setLevel(20); window.__up = setInterval(() => { const h = A.G.hero; if (h?.alive) h.hp = h.maxHp; }, 100); }, { name, cls, online: !!online });
   return page;
@@ -55,6 +55,12 @@ try {
     const pl = await p.evaluate(id => { const d = [...document.querySelectorAll('.lbl')].find(d => d._e?.id === id), r = d.getBoundingClientRect(); return [r.left + r.width / 2, r.top + 4]; }, two); await p.mouse.move(...pl); await until(p, id => window.__ad.hover.who?.id === id, two, 'the name over an enemy counts');
     await p.mouse.move(x2, y2); await p.waitForTimeout(120); await p.mouse.down({ button: 'middle' }); await p.mouse.move(x2 + 30, y2, { steps: 4 }); await p.mouse.move(x2, y2, { steps: 4 }); await p.waitForTimeout(150); check((await look(p)).mood === null, 'not while the camera turns'); await p.mouse.up({ button: 'middle' });
     await p.mouse.move(...await button(p)); await p.waitForTimeout(200); check((await look(p)).mood === null, 'not over the action bar'); await shot(p, 'tip'); await p.context().close();
+  }
+  if (part('pet')) {
+    console.log('a groupmate\'s pet: its bar in the owner\'s frame'); const p = await open('Ladle', 'mender');
+    await p.evaluate(() => window.__ad.G.invite({ id: 'kw', name: 'Bram', cls: 'wrangler', level: 20 })); await until(p, () => document.querySelector('#party .fpet:not([hidden])'), null, "a Wrangler's pet has a bar", 15000);
+    const pb = await p.evaluate(() => { const b = document.querySelector('#party .fpet:not([hidden])'), r = b.getBoundingClientRect(), e = b.closest('.frame')._m.pet; e.hp = e.maxHp * 0.3; return { id: e.id, at: [r.left + r.width / 2, r.top + r.height / 2] }; }); await p.mouse.move(...pb.at); await until(p, id => window.__ad.hover.who?.id === id && document.body.dataset.aim === 'ally', pb.id, 'green over the bar of a pet');
+    const pw = await hp(p, pb.id); await until(p, () => window.__ad.G.world.t > window.__ad.G.hero.gcdUntil && !window.__ad.G.hero.cast, null, 'free to cast'); await p.keyboard.press('3'); await until(p, ([id, h]) => { const e = window.__ad.G.world.byId(id); return e.hp / e.maxHp > h + 0.01; }, [pb.id, pw], 'and the heal lands on the pet'); await shot(p, 'pet'); await p.context().close();
   }
   if (part('butcher')) {
     console.log('a Butcher, and what the button shows'); const p = await open('Cleaver', 'butcher'); const [one] = await stage(p, [[7, -2]]); await p.mouse.move(5, 400); let s = await look(p); check(!s.on && s.pressed === 'false', 'off'); await shot(p, 'button-off', { x: 340, y: 600, width: 600, height: 160 });

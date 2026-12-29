@@ -28,7 +28,7 @@ export function init({ G, canvas, look, ok, locked = () => false, scale = () => 
     if (!G.hero?.alive || !ok()) return null;
     if (locked()) return look(innerWidth / 2, innerHeight / 2);
     if (away || touch) return null;
-    const el = document.elementFromPoint(x, y), f = el?.closest('#party .frame'); if (f) return f._m?.ent || null;
+    const el = document.elementFromPoint(x, y), f = el?.closest('#party .frame'); if (f) return (el.closest('.fpet') ? f._m?.pet : f._m?.ent) || null;      // (a pet's own bar in its owner's frame: the pet)
     if (el !== canvas) return null;
     const me = document.querySelector('#me'); if (me && inside(me.getBoundingClientRect())) return G.hero;
     return boxes().some(b => x >= b.l && x <= b.r && y >= b.t && y <= b.b) ? null : look(x, y);
