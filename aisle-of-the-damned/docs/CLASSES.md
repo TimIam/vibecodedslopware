@@ -102,8 +102,8 @@ level gating).
 | 1 | **Shield Bash** | 30 | 14 s | instant | 3 m | Slam the tower shield into the target: damage, a 2.5 s stun, and it interrupts casting. |
 | 3 | **Velvet Rope** | 24 | 12 s | instant | 14 m | Whip the rope around their legs. SNARE: 45% slower for 7 s. |
 | 6 | **You're Not On The List** | 12 | 8 s | instant | 15 m | Taunt. Monsters must attack you; players deal 25% less damage to anyone but you for 6 s. |
-| 10 | **Escort Out** | — | 3 s | instant | 8 m | Guard an ally: while you stand within 6 m, half of the physical hits aimed at them land on your shield. |
-| 15 | **Bum Rush** | 18 | 18 s | instant | 20 m | Charge to a target 6-20 m away and shove them. |
+| 10 | **Bum Rush** | 18 | 18 s | instant | 20 m | Charge to a target 6-20 m away and shove them. |
+| 15 | **Escort Out** | — | 3 s | instant | 8 m | Guard an ally: while you stand within 6 m, half of the physical hits aimed at them land on your shield. |
 | 20 | **Hold the Line** | 24 | 40 s | instant | self | Brace: take 40% less damage for 8 s. |
 
 **Talents** (3 branches):
