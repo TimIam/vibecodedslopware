@@ -152,8 +152,9 @@ try {
   assert.equal((await go(0, ...rows.townArrival, 'town', false)).ok, true);
   assert.equal((await go(0, 0, 0, 'furrowfield')).ok, false);
   assert.equal((await go(0, ...arrivalPoint(buildZone('middling_wood'), 'town'), 'middling_wood')).ok, true);
+  await fixture(`update aotd.characters set level=9 where id='${B}'`);
   assert.equal((await move(1, 33, true, 'bum_rush')).ok, false);
-  await fixture(`update aotd.characters set level=15 where id='${B}'`);
+  await fixture(`update aotd.characters set level=10 where id='${B}'`);
   assert.equal((await move(1, 33, true, 'bum_rush')).ok, true);
   assert.equal((await move(1, 51, true, 'bum_rush')).ok, false);
   await fixture(`update aotd.characters set last_killed_at=now() where id='${B}'`);
