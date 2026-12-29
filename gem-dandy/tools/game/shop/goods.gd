@@ -6,6 +6,8 @@ extends Node3D
 const Assets = preload("res://shop/assets.gd")
 const Gems = preload("res://data/gems.gd")
 const Bills = preload("res://shop/bills.gd")
+const Business = preload("res://data/business.gd")
+const Damage = preload("res://shop/damage.gd")
 
 const LAYER_WORLD := 1
 const LAYER_MONEY := 4
@@ -111,6 +113,7 @@ func _jewel_node(data: Dictionary) -> Node3D:
 	var node := Assets.make("shop", names.get(kind, "ring_gold"))
 	if node != null:
 		Assets.paint(node, {"stone": colour})
+		Damage.spoil(node, Business.wear(data), str(data.get("id", "")))    # badly cut stones look it
 	else:
 		node = _jewel_shape(kind, colour)
 	var holder := Node3D.new()

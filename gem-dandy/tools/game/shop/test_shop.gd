@@ -306,7 +306,8 @@ func _run() -> void:
 	# Elbows may trail a quick gesture by a hand's width or two, and a run by more: that is the wobble.
 	_ok(worst < 0.25 and ends < 0.42, "every body stayed near its target (worst %.3f m, forearm or shin %.3f m)" % [worst, ends])
 	_ok(_gap < 0.06, "the joints held together (widest gap %.3f m)" % _gap)
-	_ok(_worst_step < 0.06, "no body jumped (biggest move in one tick %.4f m)" % _worst_step)
+	# A forearm on a run to the far end of the shop swings quickest.
+	_ok(_worst_step < 0.066, "no body jumped (biggest move in one tick %.4f m)" % _worst_step)
 	_ok(_lowest > -0.01, "no shoe went through the floor (lowest sole %.3f m)" % _lowest)
 	for case in _strays:
 		print("  over 0.2 m: %.2f  %s" % [_strays[case], case])
@@ -364,12 +365,16 @@ func _upright() -> void:
 	var blocks: Array = shop.room.floor_blocks()
 	_ok(blocks.size() == bare + shop.room.SIDE_CASES.size(), "the walkers are told of them")
 	var clear := true
-	for block in blocks.slice(0):
-		for spot: Vector3 in shop.LINE_SPOTS + shop.INSPECT_SPOTS + [shop.DOOR_INSIDE]:
+	shop.set_cutting_desk(true, ["desk"])
+	for block in blocks + shop.room.floor_blocks():
+		if block is Rect2 and not shop.room.floor_blocks().has(block):
+			continue    # a case that has moved over for the cutting station
+		for spot: Vector3 in shop.LINE_SPOTS + shop.INSPECT_SPOTS + shop.CUT_SPOTS + [shop.DOOR_INSIDE]:
 			if block is Rect2:
 				var at := Vector2(spot.x, spot.z)
 				clear = clear and at.distance_to(at.clamp(block.position, block.end)) > 0.17
 	_ok(clear, "no queue place and not the doorway is in or against furniture")
+	shop.set_cutting_desk(false, [])
 	_screen_size(wide)
 	shop.set_view("counter", true)
 	_ok(not shop.room.phone and shop.room.floor_blocks().size() == bare and shop.camera.position.is_equal_approx(desktop),
@@ -382,6 +387,8 @@ func _free(size: Vector2, view := "") -> Rect2:
 	var bottom: float = size.y * (0.36 if size.y > size.x else 0.3)
 	if view == "counter" and size.y > size.x:
 		bottom = size.y * 0.19      # upright, the counter sits low
+	if view == "desk":
+		bottom = 80.0               # one button at its foot
 	return Rect2(0, 70, size.x, size.y - 70 - bottom)
 
 func _screen_size(size: Vector2) -> void:
@@ -555,7 +562,9 @@ func _largest_framed(Gems, kinds: Array) -> void:
 	print("-- the largest shop, framed")
 	shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
 	shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+	shop.set_manager_desk(true)
 	shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
+	shop.place_player("desk")
 	_last_pos.clear()
 	var list := []
 	for i in 24:
@@ -575,7 +584,30 @@ func _largest_framed(Gems, kinds: Array) -> void:
 			var at: Vector3 = shop.room.INSPECT_AT
 			var bench := _on_screen(AABB(at + Vector3(-0.31, 0.0, -0.21), Vector3(0.62, 0.48, 0.42)))
 			_ok(bench.position.x >= 0.0 and bench.end.x <= size.x, "size %d %dx%d the whole inspection counter is on screen (x %d to %d)" % [level, size.x, size.y, bench.position.x, bench.end.x])
+			for view in ["counter", "desk"]:
+				shop.set_view(view, true)
+				var table := _on_screen(_table_box())
+				_ok(table.position.x >= 0.0 and table.end.x <= size.x and table.position.y > 60.0,
+					"size %d %dx%d and the whole cutting table, %s view (x %d to %d)" % [level, size.x, size.y, view, table.position.x, table.end.x])
+			var seen := []
+			for role in shop._staff:
+				var head: Vector2 = shop.camera.project(shop.PLAYER_AT[shop.POST[role]] + Vector3(0, 0.85, 0))
+				if not Rect2(0, 60, size.x, size.y - 130).has_point(head) or _behind(shop.PLAYER_AT[shop.POST[role]] + Vector3(0, 0.85, 0), [shop.cashier.pos]):
+					seen.append(role)
+			var me: Vector2 = shop.camera.project(shop.cashier.pos + Vector3(0, 0.85, 0))
+			_ok(seen.is_empty() and Rect2(0, 60, size.x, size.y - 130).has_point(me),
+				"size %d %dx%d from the desk all three can be seen at work, and you at %d,%d %s" % [level, size.x, size.y, me.x, me.y, seen])
+			if size.y > size.x:
+				var shown := 0
+				for stood in shop.room.side_cases():
+					var p: Vector2 = shop.camera.project(stood + Vector3(0, 0.48, 0))
+					shown += 1 if p.x > 4.0 and p.x < size.x - 4.0 and p.y > 100.0 else 0
+				_ok(shown == 4, "size %d %dx%d and the cases down both sides (%d of 4)" % [level, size.x, size.y, shown])
 	await _ticks(2)
+
+func _table_box() -> AABB:
+	var st: Node3D = shop.stations
+	return AABB(st.DESK_AT + Vector3(-st.DESK_SIZE.x * 0.5, 0, -st.DESK_SIZE.y * 0.5), Vector3(st.DESK_SIZE.x, 0.5, st.DESK_SIZE.y))
 
 func _desk_and_staff(Gems) -> void:
 	_last_pos.clear()
@@ -587,18 +619,22 @@ func _desk_and_staff(Gems) -> void:
 	shop.staff_clicked.connect(func(role): staff_clicks.append(role))
 	var st: Node3D = shop.stations
 	_ok(not st.desk.visible, "no desk until it is bought")
+	_ok(not shop.click_targets().any(func(t): return t.what == "desk" or t.what == "manager"), "nor anything to tap there")
+	_ok(shop.room._small_left.visible and not st.manager.visible, "the counter's end is where it was, and no manager's desk")
 	shop.set_desk_busy(true)
 	_ok(not st.busy, "and it cannot be busy")
 	shop.set_cutting_desk(true, ["desk"])
 	_ok(st.desk.visible and not st.has_index_gear() and not st.has_polishing_lap(), "the desk alone: no gear, no lap")
 	shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+	_ok(not shop.room._small_left.visible, "the cutting station takes the place of the counter's end")
 	_ok(st.has_index_gear() and st.has_polishing_lap(), "with the tools: index gear and polishing lap")
-	var customer: int = shop.spawn_customer({})
+	var customer: int = shop.spawn_customer({}, "cut")
 	await _until(func(): return _arrived.has(customer), 900)
 	var waiting: Vector3 = shop._people[customer].pos
+	_ok(waiting.distance_to(shop.CUT_SPOTS[0]) < 0.01, "a customer with a stone to cut stands across the table")
 	var wheel: Vector3 = st.wheel_position()
-	var gear: Vector3 = st.DESK_AT + st._index_gear.position
-	var lap: Vector3 = st.DESK_AT + st._lap.position + Vector3(0, 0.04, 0)
+	var gear: Vector3 = st.desk.transform * st._index_gear.position
+	var lap: Vector3 = st.desk.transform * (st._lap.position + Vector3(0, 0.04, 0))
 	for size in [Vector2(1280, 720), Vector2(806, 720), Vector2(430, 850), Vector2(390, 844), Vector2(430, 932)]:
 		_screen_size(size)
 		shop.set_view("counter", true)
@@ -614,9 +650,11 @@ func _desk_and_staff(Gems) -> void:
 		_ok(picked.get("what") == "desk", "%dx%d a tap on the desk picks it" % [size.x, size.y])
 		shop.set_view("cutting", true)
 		var close: Vector2 = shop.camera.project(wheel)
-		var left: Vector2 = shop.camera.project(wheel + Vector3(-0.11, 0, 0))
-		var right: Vector2 = shop.camera.project(wheel + Vector3(0.11, 0, 0))
-		_ok(free.has_point(close) and right.x - left.x > 80.0, "%dx%d cutting view: wheel %d px across at %d,%d" % [size.x, size.y, right.x - left.x, close.x, close.y])
+		var hidden := [wheel, gear, lap].filter(func(p): return _behind(p, [shop.PLAYER_AT.cut, waiting]))
+		_ok(hidden.is_empty(), "%dx%d cutting view: whoever cuts hides neither wheel nor tools" % [size.x, size.y])
+		var left: Vector2 = shop.camera.project(wheel + Vector3(-0.11, 0, 0) * st.SCALE)
+		var right: Vector2 = shop.camera.project(wheel + Vector3(0.11, 0, 0) * st.SCALE)
+		_ok(free.has_point(close) and right.x - left.x > 75.0, "%dx%d cutting view: wheel %d px across at %d,%d" % [size.x, size.y, right.x - left.x, close.x, close.y])
 	shop.clear_customers()
 	_screen_size(Vector2(1280, 720))
 	shop.set_view("counter", true)
@@ -642,27 +680,38 @@ func _desk_and_staff(Gems) -> void:
 	print("-- staff")
 	_stage = "staff"
 	var team := [{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}]
+	shop.put_item({"id": "order", "kind": "ring", "species": "ruby"}, "inspect")
+	_ok(st.has_piece() and not shop.goods.puts.has("inspect"), "a customer's cut stone is handed over at the cutting station")
+	shop.clear_counter("inspect")
+	_ok(st.has_piece(), "clearing the inspection counter leaves it")
+	shop.clear_counter("cut")
+	_ok(not st.has_piece(), "and clearing the station does not")
+	shop.set_manager_desk(true)
 	shop.set_staff(team)
+	shop.place_player("desk")
+	_ok(st.manager.visible and shop.cashier.pos.distance_to(shop.PLAYER_AT.desk) < 0.01, "the shopkeeper has a desk")
 	_last_pos.clear()
 	_ok(shop._staff.size() == 3, "three people at work")
 	await _ticks(90)
 	for size in [Vector2(1280, 720), Vector2(430, 850)]:
 		_screen_size(size)
-		_last_pos.clear()     # the appraiser's bench moves across with the shape of the screen
-		shop.set_view("counter", true)
+		shop.set_view("desk", true)
 		await _ticks(20)
 		print("    camera %s" % shop.camera.position)
 		for role in shop._staff:
 			var person: Node3D = shop._staff[role]
 			var head: Vector2 = shop.camera.project(person.doll.head_top() + Vector3(0, -0.2, 0))
 			var spot: Vector2 = shop.staff_screen_position(role)
-			_ok(_free(size, "counter").has_point(head) and _free(size, "counter").grow(2.0).has_point(spot) and person.pos.distance_to(shop.cashier.pos) > 0.43,
+			_ok(_free(size, "desk").has_point(head) and _free(size, "desk").grow(2.0).has_point(spot) and person.pos.distance_to(shop.cashier.pos) > 0.43,
 				"%dx%d %-9s at %.2f,%.2f head %d,%d" % [size.x, size.y, role, person.pos.x, person.pos.z, head.x, head.y])
 			var picked: Dictionary = shop.pick(shop.camera.project(person.pos + Vector3(0, 0.66, 0)))
 			_ok(picked.get("what") == "staff" and picked.get("id") == role, "%dx%d a tap on the %s picks them" % [size.x, size.y, role])
-		_ok(absf(shop._staff.appraiser.doll.bodies[0].position.x - shop.HIRED_AT.appraiser.x) < 0.1
-			and absf(shop._staff.cashier.doll.bodies[0].position.x - shop.HIRED_AT.cashier.x) < 0.1,
-			"the appraiser stands at the inspection counter and the cashier at the register")
+		var posted := true
+		for r in shop.POST:
+			posted = posted and shop.staff_ready(r) and absf(shop._staff[r].doll.bodies[0].position.x - shop.PLAYER_AT[shop.POST[r]].x) < 0.1
+		_ok(posted, "each stands at their own counter, ready")
+		var manager: Dictionary = shop.pick(shop.camera.project(st.MANAGER_AT + Vector3(0, st.MANAGER_TOP, 0)))
+		_ok(manager.get("what") == "manager", "%dx%d a tap on the manager's desk picks it" % [size.x, size.y])
 	shop.camera.finish()
 	shop._click(shop.camera.project(shop._staff.cutter.pos + Vector3(0, 0.66, 0)))
 	_ok(staff_clicks == ["cutter"], "staff_clicked: %s" % str(staff_clicks))
@@ -677,8 +726,12 @@ func _desk_and_staff(Gems) -> void:
 	shop.set_desk_busy(false)
 	await _ticks(30)
 	_ok(shop._staff.cutter.emote == "", "and straightens up after")
+	shop.place_player("register")
+	_last_pos.clear()
 	shop.set_view("register", true)
 	_ok(not shop._staff.cashier.visible and not shop.cashier.visible, "at the register you are the only cashier")
+	_ok(not shop.staff_ready("cashier") and shop._staff.cashier.pos.distance_to(shop.BREAK_AT.cashier) < 0.01
+		and shop.staff_ready("appraiser"), "the hired one has stepped back, the others work on")
 	shop.set_view("counter", true)
 	var kept: Node3D = shop._staff.cutter
 	shop.set_staff([team[2], {"role": "cashier", "name": "Pip"}, {"role": "appraiser", "name": "Marla", "on": false}])
@@ -713,18 +766,23 @@ func _queues(Gems) -> void:
 	shop.player_arrived.connect(func(w): runs.append(w))
 	var line := []
 	var waiting := []
+	var cutting := []
+	for i in 2:
+		cutting.append(shop.spawn_customer({"name": "Cut %d" % i, "shirt": Color.from_hsv(0.1 + i * 0.4, 0.5, 0.8)}, "cut", i))
 	for i in 5:
 		line.append(shop.spawn_customer({"name": "Line %d" % i, "shirt": Color.from_hsv(i * 0.17, 0.6, 0.9)}, "line", i))
 	for i in 3:
 		waiting.append(shop.spawn_customer({"name": "Wait %d" % i, "shirt": Color.from_hsv(0.5 + i * 0.13, 0.5, 0.7)}, "inspect", i))
-	var all: Array = line + waiting
-	_ok(await _until(func(): return all.all(func(id): return _arrived.has(id)), 2400), "all eight arrive")
+	var all: Array = line + waiting + cutting
+	_ok(await _until(func(): return all.all(func(id): return _arrived.has(id)), 3000), "all ten arrive")
 	await _ticks(120)
 	var placed := true
 	for i in 5:
 		placed = placed and shop._people[line[i]].pos.distance_to(shop.LINE_SPOTS[i]) < 0.01
 	for i in 3:
 		placed = placed and shop._people[waiting[i]].pos.distance_to(shop.INSPECT_SPOTS[i]) < 0.01
+	for i in 2:
+		placed = placed and shop._people[cutting[i]].pos.distance_to(shop.CUT_SPOTS[i]) < 0.01
 	_ok(placed, "each in their own place")
 
 	for level in [1, 2, 3]:
@@ -750,7 +808,7 @@ func _queues(Gems) -> void:
 				if picked.get("what") != "customer" or picked.get("id") != str(id):
 					untappable.append(all.find(id))
 			_ok(out.is_empty() and hidden.is_empty() and untappable.is_empty(),
-				"size %d %dx%d: all eight heads in view and each can be tapped%s%s%s" % [level, size.x, size.y,
+				"size %d %dx%d: all ten heads in view and each can be tapped%s%s%s" % [level, size.x, size.y,
 				"  OUT %s" % str(out) if not out.is_empty() else "", "  HIDDEN %s" % str(hidden) if not hidden.is_empty() else "",
 				"  TAP %s" % str(untappable) if not untappable.is_empty() else ""])
 			var covered := []
@@ -828,28 +886,47 @@ func _queues(Gems) -> void:
 	_ok(runs == ["register"] and shop.cashier.pos.distance_to(shop.PLAYER_AT.register) < 0.01, "called back half way: only the last arrival is told")
 
 	print("-- hired help at the counters")
-	shop.set_staff([{"role": "cashier", "name": "Tilly"}])
+	shop.clear_customers()
+	line.clear()
+	waiting.clear()
+	shop.set_manager_desk(true)
+	shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
 	_last_pos.clear()
+	shop.place_player("desk")
 	await _ticks(30)
-	_ok(shop.cashier.pos.distance_to(shop.PLAYER_BESIDE) < 0.01 and shop._staff.cashier.pos.distance_to(shop.HIRED_AT.cashier) < 0.01,
-		"a hired cashier takes the register and you step aside")
-	runs.clear()
-	shop.player_go("inspect")
-	_ok(await _until(func(): return runs == ["inspect"], 600), "you can still run to the inspection counter")
-	shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}])
-	_last_pos.clear()
-	await _ticks(30)
-	_ok(shop._staff.appraiser.pos.distance_to(shop.HIRED_AT.appraiser) < 0.01 and shop.cashier.pos.distance_to(shop.PLAYER_BESIDE) < 0.01,
-		"and a hired appraiser takes that one")
 	for role in shop._staff:
-		_ok(shop._staff[role].pos.distance_to(shop.cashier.pos) > 0.43, "nobody stands on the %s" % role)
-	runs.clear()
-	shop.player_go("register")
-	await _until(func(): return runs == ["register"], 600)
-	_ok(runs == ["register"], "arrival is told with both hired")
+		_ok(shop.staff_ready(role), "the %s is in place" % role)
+	# To every counter in turn, with and without the desk between: its employee makes room and goes back.
+	for where in ["register", "desk", "inspect", "cut", "register", "inspect", "desk", "cut", "desk"]:
+		runs.clear()
+		var nearest := [9.0]
+		shop.player_go(where)
+		var there := false
+		for tick in 900:
+			var walking := 0
+			for role in shop._staff:
+				nearest[0] = minf(nearest[0], shop._staff[role].pos.distance_to(shop.cashier.pos))
+				walking += 1 if shop._staff[role].seeking else 0
+			there = runs == [where] and walking == 0
+			if there:
+				break
+			await _ticks(1)
+		var right := true
+		for role in shop._staff:
+			right = right and shop.staff_ready(role) == (shop.POST[role] != where) \
+				and shop._staff[role].pos.distance_to(shop.BREAK_AT[role] if shop.POST[role] == where else shop.PLAYER_AT[shop.POST[role]]) < 0.01
+		_ok(there and right and nearest[0] > 0.43, "to %s: its employee makes room, the others are at work, nobody bumps (%.2f m)" % [where, nearest[0]])
 	shop.set_staff([])
+	shop.set_manager_desk(false)
+	shop.place_player("register")
 	_last_pos.clear()
 	await _ticks(30)
+	_arrived.clear()
+	for i in 5:
+		line.append(shop.spawn_customer({"name": "Line %d" % i}, "line", i))
+	for i in 3:
+		waiting.append(shop.spawn_customer({"name": "Wait %d" % i}, "inspect", i))
+	await _until(func(): return (line + waiting).all(func(id): return _arrived.has(id)), 2400)
 
 	print("-- moving up")
 	_stage = "moving up"

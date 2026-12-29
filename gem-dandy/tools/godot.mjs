@@ -24,7 +24,7 @@ function run(args, timeoutMs = 240000, windowed = false) {
     let out = '';
     const child = spawn(godot, [...(windowed ? [] : ['--headless']), '--path', project, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
     try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
-    const timer = setTimeout(() => { out += '\nTIMED OUT\n'; child.kill(); }, timeoutMs);
+    const timer = setTimeout(() => { out += '\nTIMED OUT\n'; console.error('TIMED OUT'); child.kill(); }, timeoutMs);
     for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d; process.stdout.write(d); });
     child.on('error', (e) => { clearTimeout(timer); console.error(`cannot start Godot (${e.message}): see the top of godot.mjs`); resolve({ code: 1, out }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? 1, out }); });
@@ -48,7 +48,7 @@ let result;
 if (what === 'import') result = await run(['--import']);
 else if (what === 'check') result = await run(['--script', 'res://tests/check.gd']);
 else if (what === 'test') result = await run(['--script', 'res://tests/play.gd']);
-else if (what === 'script') result = await run(['--script', extra], /bubbles/.test(extra) ? 900000 : undefined);    // it plays five screens in real time
+else if (what === 'script') result = await run(['--script', extra], /bubbles/.test(extra) ? 1800000 : /test_cutting|test_walk/.test(extra) ? 1800000 : undefined);    // these play in real time, for minutes
 else if (what === 'shot') {
   // shot <WxH> <out folder> "<steps>": see tests/shot.gd. A real window, placed off the screen.
   // It draws on the graphics card, so it refuses while Tim is playing something.

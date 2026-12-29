@@ -1,5 +1,6 @@
 extends RefCounted
-## Hired help: a job whose role is on duty is done by them while the player watches.
+## Hired help: a job whose role is on duty is done by them, while the player is anywhere but at that
+## counter (usually at the manager's desk). At the counter the player has taken the place over.
 
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
@@ -11,6 +12,7 @@ const Ui = preload("res://flow/ui.gd")
 const WORK := 2.4           # seconds at the work for a beginner
 const QUICKER := 0.25       # less for each step of skill
 const LINGER := 3.2         # how long the outcome stays before that customer goes
+const STATION := {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}
 
 var flow: Node
 var member := {}            # who is on the job in hand
@@ -18,8 +20,21 @@ var member := {}            # who is on the job in hand
 func _init(owner_flow: Node) -> void:
 	flow = owner_flow
 
-## Who takes this job, or {} when it is the player's. Lessons are always the player's own.
+## Who takes this job, or {} when it is the player's: nobody hired for it, or the player stands there.
 func worker(job: Dictionary) -> Dictionary:
+	return {} if flow.queue.station == flow.Queue.station_of(job.type) else helper(job)
+
+## Is somebody on duty at this counter today?
+func staffed(station: String) -> bool:
+	return not flow.tutorial() and STATION.values().has(station) \
+		and not Business.on_duty(Game.staff, STATION.find_key(station)).is_empty()
+
+## In their place, not still walking back to it.
+func ready(who: Dictionary) -> bool:
+	return flow.fast or flow.main.shop.staff_ready(who.role)
+
+## Who is hired to do a job like this, wherever the player is, or {}. Lessons are always the player's own.
+func helper(job: Dictionary) -> Dictionary:
 	if flow.tutorial():
 		return {}
 	match job.type:
@@ -63,6 +78,33 @@ func start(who: Dictionary) -> void:
 		finish()
 	else:
 		flow.cur.work = WORK - QUICKER * (int(member.skill) - 1)
+
+## The player has come to the counter while its employee was at work on the customer in hand: it goes on
+## from there as the player's own.
+func give_way() -> void:
+	if flow.stage != "staff":
+		return
+	var job: Dictionary = flow.job
+	job.erase("by")
+	flow.cur.member = {}
+	match job.type:
+		"buy":
+			if job.items.is_empty():
+				flow.stage = "greet"
+				flow._say_greet()
+			else:    # the pieces are out of their cases already
+				job.remaining = []
+				flow.highlighted = []
+				flow.stage = "checkout"
+				flow.cur["ring_in"] = flow.RING_BEAT
+				flow._talk("Lovely. Ring me up!", [])
+		"cut":
+			flow.main.shop.set_desk_busy(false)
+			flow.stage = "greet"
+			flow._say_greet()
+		_:
+			flow.stage = "stone"
+			flow._say_stone()
 
 ## The work is done: settle it, say what happened and write it in the day's log.
 func finish() -> void:
@@ -200,10 +242,11 @@ func _cut() -> Dictionary:
 	var quality: Dictionary = got.quality
 	var one: String = Gems.SPECIES[job.species].one
 	Game.order_taught = true
-	var line := "One %s %s %s, done!" % [quality.name.to_lower(), one, Business.CUTS[job.cut].name.to_lower()]
-	if got.happy:
-		flow.main.shop.put_item(Business.cut_piece(job.species, job.cut, quality.id, "order"), "inspect")
-	else:
-		line = "Oh no, I chipped it. No fee."
+	var percent := Business.percent(score)
+	var line := "One %s %s %s, a %d%% cut. That's %s!" % [quality.name.to_lower(), one, Business.CUTS[job.cut].name.to_lower(),
+		percent, Ui.money(got.fee)]
+	flow.main.shop.put_item(Business.cut_piece(job.species, job.cut, score, "order"), "inspect")
+	if not got.happy:
+		line = "Oh no, I chipped it. A %d%% cut: only %s." % [percent, Ui.money(got.fee)]
 	return {"line": line, "money": got.fee, "stars": got.stars, "good": 1 if got.happy else -1, "happy": got.happy,
-		"log": "%s cut %s's %s: %s. %s" % [member.name, job.person.name, one, quality.name.to_lower(), flow.signed(got.fee)]}
+		"log": "%s cut %s's %s: %s, %d%%. %s" % [member.name, job.person.name, one, quality.name.to_lower(), percent, flow.signed(got.fee)]}

@@ -3,12 +3,14 @@ extends RefCounted
 ## The rough lump, every half-ground facet and the finished jewel are all the same kind of list, so the
 ## stone on the screen is really the lump with those planes taken off it.
 ##
-## A face is {p: PackedVector3Array (in order), n: Vector3 (outward), tag: int, tone: float 0..1}.
+## A face is {p: PackedVector3Array (in order), n: Vector3 (outward), tag: int, tone: float 0..1,
+## wear: float 0 clean .. 1 ruined}.
 
 const GemMesh = preload("res://inspect/gem_mesh.gd")
 
 const ROUGH := 0
 const CUT := 1
+const BREAK := 4       # a fresh, pale break
 const EPS := 0.0005
 
 ## The finished shape of a faceted cut as planes [{n, d}]: a point is inside when n . p <= d.
@@ -104,7 +106,7 @@ static func build(planes: Array) -> Array:
 	return faces
 
 ## Grinds away everything beyond the plane; the flat that is left becomes a face.
-static func clip(faces: Array, n: Vector3, d: float, tag: int, tone: float) -> Array:
+static func clip(faces: Array, n: Vector3, d: float, tag: int, tone: float, wear := 0.0) -> Array:
 	var out := []
 	var cap := PackedVector3Array()
 	var cut_any := false
@@ -123,7 +125,7 @@ static func clip(faces: Array, n: Vector3, d: float, tag: int, tone: float) -> A
 		if high <= EPS:
 			if low >= -EPS:
 				flat_already = true
-				out.append({"p": pts, "n": f.n, "tag": tag, "tone": tone})
+				out.append({"p": pts, "n": f.n, "tag": tag, "tone": tone, "wear": wear})
 			else:
 				out.append(f)
 				for i in pts.size():
@@ -145,11 +147,11 @@ static func clip(faces: Array, n: Vector3, d: float, tag: int, tone: float) -> A
 				_add_point(kept, x)
 				_add_point(cap, x)
 		if kept.size() >= 3:
-			out.append({"p": kept, "n": f.n, "tag": f.tag, "tone": f.tone})
+			out.append({"p": kept, "n": f.n, "tag": f.tag, "tone": f.tone, "wear": f.get("wear", 0.0)})
 	if not cut_any:
 		return out if flat_already else faces
 	if not flat_already and cap.size() >= 3:
-		out.append({"p": _in_order(cap, n), "n": n, "tag": tag, "tone": tone})
+		out.append({"p": _in_order(cap, n), "n": n, "tag": tag, "tone": tone, "wear": wear})
 	return out
 
 static func _add_point(list: PackedVector3Array, p: Vector3) -> void:

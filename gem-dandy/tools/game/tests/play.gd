@@ -69,6 +69,8 @@ func _run() -> void:
 	await _bartering()
 	await _two_counters()
 	await _switching()
+	await _cutting_line()
+	await _managers_desk()
 	await _patience()
 	await _bills()
 	await _word_of_mouth()
@@ -717,6 +719,175 @@ func _switching() -> void:
 		and game.stats.right + game.stats.wrong >= right, str(flow.state()))
 	game.staff = []
 
+## The first in line at a counter, wherever the player is.
+func _at(station: String) -> Dictionary:
+	return flow.queue.head(station)
+
+## The cutting station has its own button and line, apart from the inspection counter.
+func _cutting_line() -> void:
+	print("the cutting station")
+	await _quiet_shop(8)
+	await _frames(2)
+	_check("no cutting station or button before the desk is bought", not flow.has_station("cut") and not flow.go("cut")
+		and not flow.bar.buttons.cut.visible and not flow.bar.buttons.desk.visible and not main.shop.stations.desk.visible)
+	game.tools = ["desk"]
+	game.learned = ["cabochon"]
+	flow.sync_shop()
+	_join("sell:d_crystal")
+	_join("cut:ruby:cabochon")
+	_join("cut:ruby:cabochon")
+	await _frames(2)
+	_check("cutting orders line up there, stones to inspect at the other counter", flow.queue.lines.cut.size() == 2
+		and flow.queue.lines.inspect.size() == 1 and flow.bar.buttons.cut.text == "Cutting (2)"
+		and flow.bar.buttons.inspect.text == "Inspect (1)" and not flow.bar.buttons.desk.visible, str(flow.state()))
+	main.shop.desk_clicked.emit()
+	_check("tapping the table runs over to it", flow.queue.station == "cut" and flow.job.type == "cut" and flow.stage == "greet")
+	main.shop.desk_clicked.emit()
+	_check("and again takes the job", flow.stage == "cutting" and main.cutting.is_open(), str(flow.state()))
+	await _cut(0.9)
+	_check("the stone is handed over at the table", flow.stage == "result" and main.shop.stations.has_piece()
+		and not main.shop.goods.puts.has("inspect"), str(flow.state()))
+	_check("then the next order comes up", _press(flow.result_card, "Carry on") and flow.queue.lines.cut.size() == 1
+		and flow.stage == "greet" and not main.shop.stations.has_piece(), str(flow.state()))
+	flow.go("inspect")
+	_check("the inspection counter has only the seller", flow.job.type == "sell" and flow.stage == "greet")
+
+## A quiet shop with a cutting station and all three hired, the player at the desk.
+func _staffed_shop() -> void:
+	await _quiet_shop(8)
+	game.tools = ["desk"]
+	game.learned = ["cabochon"]
+	for role in Business.ROLE_ORDER:
+		flow.dev_command("hire:" + role)
+	flow._stand_at("desk", true)
+	flow._present()
+
+## With hired help the player's place is the desk. They step up to take over, and go back.
+func _managers_desk() -> void:
+	print("the manager's desk")
+	await _quiet_shop(8)
+	game.tools = ["desk"]
+	game.learned = ["cabochon"]
+	_check("nobody hired: no desk, the register is home", flow.home() == "register" and not flow.has_station("desk")
+		and not flow.go("desk") and not main.shop.stations.manager.visible)
+	for role in Business.ROLE_ORDER:
+		flow.dev_command("hire:" + role)
+	await _frames(2)
+	_check("the first one hired brings it", flow.has_station("desk") and main.shop.stations.manager.visible
+		and flow.bar.buttons.desk.visible)
+	flow.queue.reset()
+	flow._stand_at(flow.home(), true)
+	flow._present()
+	_check("and it is home", flow.queue.station == "desk" and main.shop._view == "desk" and flow.stage == "idle"
+		and _has_button(flow.dialog, "Stock and staff"), str(flow.state()))
+	var sales: int = game.stats.sales
+	_join("buy")
+	_join("appraise:d_garnet")
+	_join("cut:ruby:cabochon")
+	_check("all three work at once, and the player stays put", ["register", "inspect", "cut"].all(func(s):
+		return _at(s).stage == "staff_done") and game.stats.sales == sales + 1 and flow.queue.station == "desk"
+		and flow.stage == "idle", str(flow.state()))
+	_check("what they say is heard at the desk", flow.dialog.bubble.visible and _has_button(flow.dialog, "Stock and staff"))
+	for i in 3:
+		flow.skip()
+	_check("their customers go", flow.queue.everyone().is_empty() or flow.mode == "summary", str(flow.state()))
+
+	# Taking over: stand there and the next customer is yours; leave and it is theirs again.
+	await _staffed_shop()
+	flow.go("register")
+	_join("buy")
+	_check("at the counter the customer is the player's", flow.stage == "greet" and flow.job.type == "buy"
+		and not flow.job.has("by"), str(flow.state()))
+	flow.go("desk")
+	_check("not begun on, they are the cashier's again", _at("register").stage == "staff_done"
+		and _at("register").job.by == "cashier", str(flow.state()))
+	await _staffed_shop()
+	flow.go("register")
+	_join("buy")
+	flow.fetch_all()
+	flow.open_register()
+	flow.go("desk")
+	await _frames(2)
+	_check("begun on, they wait for the player", _at("register").stage == "register" and flow.waits_for_you(_at("register"))
+		and flow.pointer.text.contains("Press Register"), "%s %s" % [flow.state(), flow.pointer.text])
+	flow.main.shop.staff_clicked.emit("cashier")
+	_check("tapping the one who stands there goes back to it", flow.queue.station == "register" and flow.stage == "register"
+		and flow.register.visible, str(flow.state()))
+	for i in 20:
+		if flow.stage == "done":
+			break
+		flow.skip()
+	flow.go("desk")
+	_check("said goodbye to, they are let go", _at("register").is_empty() or _at("register").stage != "done", str(flow.state()))
+
+	# In the middle of the employee's work.
+	for spec in [["buy", "register", "checkout"], ["appraise:d_garnet", "inspect", "stone"], ["cut:ruby:cabochon", "cut", "greet"]]:
+		await _staffed_shop()
+		flow.fast = false
+		_join(spec[0])
+		flow.fast = true
+		for t in flow.queue.everyone():
+			if t.stage == "walking":
+				flow.fast = false
+				flow.queue.reached(t)
+				if t.stage == "greet":
+					flow.with_ticket(t, flow.team.start.bind(flow.team.helper(t.job)))
+				flow.fast = true
+		_check("%s: the employee is at work" % spec[1], _at(spec[1]).get("stage") == "staff", str(flow.state()))
+		flow.go(spec[1])
+		_check("%s: stepping up takes it over where it stands" % spec[1], flow.stage == spec[2] and not flow.job.has("by")
+			and flow.dialog.visible and not main.shop.stations.busy, str(flow.state()))
+
+	# The office at the desk, with the shop open.
+	await _staffed_shop()
+	flow.go("register")
+	_join("buy")
+	flow.fetch_all()
+	var chosen: Array = flow.job.items.map(func(it): return it.id)
+	flow.go("desk")
+	var morning: int = flow.last_saved.get("money", -1)
+	_check("the desk opens the office", _press(flow.dialog, "Stock and staff") and main.office.is_open(), str(flow.state()))
+	main.office.show_tab("staff")
+	_check("a day's pay cannot be dodged", main.office.duty_block("cashier") != "" and not main.office.fire("cashier")
+		and not main.office.toggle_duty("cashier") and game.staff.size() == 3)
+	_check("nor a piece sold from under a customer", chosen.all(func(id):
+		return main.office.sell_off_block(game.stock.filter(func(s): return s.id == id)[0]) != ""))
+	_check("builders and fittings wait for closing", main.office.expansion_block(2) != "" and main.office.tool_block("dops") != "")
+	game.money = 5000
+	_check("training goes on at any time", main.office.train("cashier") and game.money < 5000, main.office.train_block("cashier"))
+	_check("and is saved with the morning's shop, not the half done day's", flow.last_saved.money != game.money
+		and flow.last_saved.stock.size() == game.stock.size(), "%s %s" % [morning, flow.last_saved.money])
+	main.office.close()
+	_check("closing it is back at the desk", flow.mode == "job" and flow.queue.station == "desk"
+		and _has_button(flow.dialog, "Stock and staff"), str(flow.state()))
+	flow.go("register")
+	_check("and the customer's order is as it was", flow.job.items.map(func(it): return it.id) == chosen
+		and flow.stage in ["checkout", "greet", "register"], str(flow.state()))
+	game.staff = []
+	flow.sync_shop()
+	_check("with nobody left the desk goes too", not flow.has_station("desk") and flow.home() == "register")
+	for m in ["cashier", "appraiser"]:
+		flow.dev_command("hire:" + m)
+	for m in game.staff:
+		m["on"] = false
+	_check("everybody at home: the player keeps the shop from the register", flow.home() == "register")
+	game.staff = []
+
+	# A save from before: staff and the cutting desk already there.
+	game.reset()
+	game.sound = false
+	game.day = 14
+	game.tools = ["desk", "dops"]
+	game.learned = ["step"]
+	game.staff = [{"role": "cashier", "name": "Pip", "skill": 2, "days": 1}, {"role": "cutter", "name": "Bea", "skill": 1, "days": 0}]
+	flow.show_title()
+	flow.start_day()
+	flow.open_door()
+	_check("an old save with staff and the cutting desk opens at the manager's desk", flow.queue.station == "desk"
+		and main.shop.stations.manager.visible and main.shop.stations.desk.visible, str(flow.state()))
+	_check("and plays through a day", await _finish_day(), str(flow.state()))
+	game.staff = []
+
 func _patience() -> void:
 	print("waiting")
 	_check("nobody gives up in the lessons or the first day alone", Days.patience(3) == 0.0
@@ -1049,11 +1220,11 @@ func _stock() -> void:
 	var at: int = flow.job_index
 	_check("and leaves disappointed", _press(flow.dialog, "Sorry") and game.reputation == rep + Days.EMPTY_STARS
 		and flow.job_index == at + 1 and flow.day_log.any(func(e): return e.text.contains("empty")), str(flow.state()))
-	game.stock = [Business.cut_piece("ruby", "cabochon", "fine", game.piece_id())]
+	game.stock = [Business.cut_piece("ruby", "cabochon", 0.8, game.piece_id())]
 	_buy(2)
 	_check("buyers only ask for what is there", flow.job.items.size() == 1 and flow.job.items[0].id == game.stock[0].id)
-	game.stock = [Business.cut_piece("ruby", "cabochon", "fine", "twin1"),
-		Business.cut_piece("ruby", "cabochon", "fine", "twin2")]
+	game.stock = [Business.cut_piece("ruby", "cabochon", 0.8, "twin1"),
+		Business.cut_piece("ruby", "cabochon", 0.8, "twin2")]
 	_buy(1)
 	flow.fetch_item("twin2" if flow.job.items[0].id == "twin1" else "twin1")
 	_check("either of two identical pieces will do", flow.stage == "checkout", str(flow.state()))
@@ -1176,7 +1347,7 @@ func _own_rough() -> void:
 	_check("and cuts the one chosen", _press(flow.desk_card, "Cabochon") and main.cutting.is_open())
 	_restock()
 	var money: int = game.money
-	var made := Business.cut_piece("emerald", "cabochon", "fine", "x")
+	var made := Business.cut_piece("emerald", "cabochon", 0.7, "x")
 	await _cut(0.7)
 	_check("with full counters the trade takes it", game.stock.size() == flow.capacity()
 		and game.money == money + Business.trade_price(made) and game.rough.is_empty(),
@@ -1205,7 +1376,7 @@ func _cutting_orders() -> void:
 	var rep: int = game.reputation
 	var xp: int = game.xp
 	await _cut(0.9)
-	var fee := Business.service_fee("step", "superb")
+	var fee := Business.service_fee("step", 0.9)
 	_check("a superb cut earns its fee, stars and experience", flow.stage == "result" and game.money == money + fee
 		and game.reputation == rep + Days.CUT_STARS.superb and game.xp == xp + Business.XP.cut,
 		"%d -> %d, %s" % [money, game.money, flow.state()])
@@ -1217,7 +1388,7 @@ func _cutting_orders() -> void:
 	money = game.money
 	rep = game.reputation
 	await _cut(0.1)
-	_check("a chipped stone earns nothing, costs stars and upsets them", game.money == money
+	_check("a stone cut at 10% earns 10% of the fee, costs stars and upsets them", game.money == money + Business.service_fee("cabochon", 0.1)
 		and game.reputation == rep + Days.CUT_STARS.chipped and not flow.job.happy and flow.result.head == "Chipped!")
 	flow.carry_on()
 	flow._force_job({"type": "cut", "species": "ruby", "cut": "step"})
@@ -1278,16 +1449,16 @@ func _staff() -> void:
 	var money: int = game.money
 	var places: int = game.stock.size()
 	_buy(2)
-	var total: int = flow.job.items[0].price + flow.job.items[1].price
+	var total: int = _at("register").job.items[0].price + _at("register").job.items[1].price
 	var tip := Business.cashier_tip(int(_member("cashier").skill), total)
-	_check("the cashier rings up a buyer", flow.stage == "staff_done" and flow.job.by == "cashier"
+	_check("the cashier rings up a buyer", _at("register").stage == "staff_done" and _at("register").job.by == "cashier"
 		and game.money == money + total + tip and game.stock.size() == places - 2, str(flow.state()))
-	_check("and a good one's tip is in their line and the log", tip > 0 and flow.dialog._line.text.contains("$%d" % tip)
+	_check("and a good one's tip is in their line and the log", tip > 0 and flow.dialog.bubble.line_label.text.contains("$%d" % tip)
 		and flow.day_log.back().text.contains("($%d tip)" % tip), flow.day_log.back().text)
 	_check("and it goes in the day's log", flow.day_log.back().text.contains(_member("cashier").name))
 	await _frames(2)
 	var toast: Control = flow._toast
-	_check("the money shows once, below the faces", toast.visible and not flow.dialog._line.text.contains("$%d" % total)
+	_check("the money shows once, below the faces", toast.visible and not flow.dialog.bubble.line_label.text.contains("$%d" % total)
 		and toast.get_global_rect().position.y > main.screen_size().y * 0.55
 		and toast.get_global_rect().end.y <= flow.dialog.panel.get_global_rect().position.y,
 		"%s above %s" % [toast.get_global_rect(), flow.dialog.panel.get_global_rect()])
@@ -1296,7 +1467,7 @@ func _staff() -> void:
 	_check("then the next customer", flow.job_index == at + 1 or flow.mode == "summary", str(flow.state()))
 	money = game.money
 	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 1.0})
-	_check("the appraiser reads a stone and collects the fee", flow.stage == "staff_done" and flow.job.right
+	_check("the appraiser reads a stone and collects the fee", _at("inspect").stage == "staff_done" and _at("inspect").job.right
 		and game.money == money + flow.fee(), str(flow.state()))
 	_check("saying what was called", flow.day_log.back().text.contains(Gems.kind_name("dia_natural"))
 		and flow.day_log.back().text.contains(_member("appraiser").name), flow.day_log.back().text)
@@ -1304,23 +1475,23 @@ func _staff() -> void:
 	# Someone easygoing: an appraiser leaves a customer who hopes for over three quarters of it.
 	flow._faces = load("res://flow/people.gd").PEOPLE.filter(func(p): return p.name == "Moose")
 	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
-	_check("the appraiser haggles and buys on their call", flow.stage == "staff_done" and flow.job.right
-		and not flow.barter.is_open() and flow.job.get("offer", 0) > 0
-		and game.money == money - flow.job.offer + Gems.value("dia_natural", 0.2), str(flow.state()))
+	_check("the appraiser haggles and buys on their call", _at("inspect").stage == "staff_done" and _at("inspect").job.right
+		and not flow.barter.is_open() and _at("inspect").job.get("offer", 0) > 0
+		and game.money == money - _at("inspect").job.offer + Gems.value("dia_natural", 0.2), str(flow.state()))
 	money = game.money
 	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 1.0, "willing": true})
-	_check("but never makes an offer to an appraisal customer", flow.stage == "staff_done" and not flow.barter.is_open()
-		and not flow.job.has("offer") and (not flow.job.right or game.money == money + flow.fee()),    # the call itself is luck
+	_check("but never makes an offer to an appraisal customer", _at("inspect").stage == "staff_done" and not flow.barter.is_open()
+		and not _at("inspect").job.has("offer") and (not _at("inspect").job.right or game.money == money + flow.fee()),    # the call itself is luck
 		"%d %s" % [money, flow.state()])
 	game.money = 0
 	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
-	_check("but never past the till", flow.stage == "staff_done" and game.money == 0
+	_check("but never past the till", _at("inspect").stage == "staff_done" and game.money == 0
 		and flow.day_log.back().text.contains("Not bought"), flow.day_log.back().text)
 	money = game.money
 	var rep: int = game.reputation
 	flow._force_job({"type": "cut", "species": "ruby", "cut": "step"})
-	_check("the cutter takes an order", flow.stage == "staff_done" and flow.job.by == "cutter"
-		and game.money >= money + Business.service_fee("step", "fine") and game.reputation > rep
+	_check("the cutter takes an order", _at("cut").stage == "staff_done" and _at("cut").job.by == "cutter"
+		and game.money >= money + Business.service_fee("step", 0.6) and game.reputation > rep
 		and not main.cutting.is_open(), str(flow.state()))
 	flow._force_job({"type": "cut", "species": "ruby", "cut": "brilliant"})
 	_check("but not a cut you have not learned", flow.stage == "greet", str(flow.state()))
@@ -1429,7 +1600,7 @@ func _real_staff() -> void:
 	var seen := {}
 	var start := Time.get_ticks_msec()
 	while flow.job_index < 1 and Time.get_ticks_msec() - start < 30000:
-		seen[flow.stage] = true
+		seen[_at("register").get("stage", "")] = true
 		await process_frame
 	_check("the cashier serves and the next customer comes unprompted",
 		flow.job_index == 1 and seen.has("staff") and seen.has("staff_done"), str(seen.keys()))
@@ -1678,7 +1849,7 @@ func _playtest_findings() -> void:
 	await _frames(3)
 	_check("and is told once it is closed", flow.news.visible and flow.news.title.text.begins_with("Level"))
 
-	var piece := Business.cut_piece("emerald", "cabochon", "superb", "x")
+	var piece := Business.cut_piece("emerald", "cabochon", 0.95, "x")
 	_check("a cut stone's quality is lower case mid-sentence",
 		Business.spoken(piece) == "superb emerald bracelet" and piece.name == "Superb emerald bracelet")
 	var rng := RandomNumberGenerator.new()
