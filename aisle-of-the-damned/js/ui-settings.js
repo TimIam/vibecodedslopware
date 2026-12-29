@@ -171,6 +171,8 @@ export const Loading = {
     const tick = () => { if (mine !== token) return; if (++frames < 3) { requestAnimationFrame(tick); return; } hideT = setTimeout(() => { e.classList.add('out'); hideT = setTimeout(() => e.classList.add('hidden'), 650); }, hold + this.hold); };
     requestAnimationFrame(tick);
   },
+  /** How far along it is, 0 to 1 (js/zone-cover.js). It never goes back. */
+  progress(f) { const e = this.el(); if (!e) return; let b = e.querySelector('.ld-bar'); if (!b) { b = document.createElement('div'); b.className = 'ld-bar'; b.innerHTML = '<i></i>'; e.querySelector('.ld-top').append(b); } b.classList.toggle('on', true); this.at = f ? Math.max(this.at || 0, f) : 0; b.firstChild.style.transform = `scaleX(${this.at})`; },
   // a zone change: straight to black with the new zone's name, then fade the world back in once it has drawn
   zone(title) {
     if (title === this.last) return;                 // the same place rebuilt (a townsperson arrived): no fade

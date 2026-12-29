@@ -281,7 +281,7 @@ export function createTiles({ renderer, quality, surface }) {
       }
       for (const w of want) { const t = tileOf(active, w.tx, w.tz); attach(t); advance(t, w.d); }
     }
-    spent += pump(L().budget);
+    spent += pump(api.hurry ? 24 : L().budget);      // hurry: behind the loading screen nobody sees a slow frame
     if (active) nearBlock(close);              // after pump(): a paint it has just replaced is gone, and drawing with it would upload it again for good
     stats.lastFrame = spent; if (spent > stats.maxFrame) stats.maxFrame = spent;
   }
@@ -347,8 +347,8 @@ export function createTiles({ renderer, quality, surface }) {
     }
     return true;
   }
-  return {
-    context, activate, deactivate, update, prepare, hold, has, heldRoots, redress, forget,
+  const api = {
+    hurry: false, context, activate, deactivate, update, prepare, hold, has, heldRoots, redress, forget,
     get active() { return active; },
     heightAt: (x, z) => active ? active.heightAt(x, z) : 0,
     plainAt: (x, z) => active ? (active.heightAt.plain || active.heightAt)(x, z) : 0,
@@ -383,4 +383,5 @@ export function createTiles({ renderer, quality, surface }) {
       return out;
     },
   };
+  return api;
 }
