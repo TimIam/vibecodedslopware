@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 18425756,
+   "tokens": 18452259,
    "sharedWith": null,
    "versions": [
     {
@@ -130,13 +130,13 @@ window.SLOPWARE = {
      "date": "2026-12-28T21:41:10-07:00",
      "note": "a full screen button on phones, and controls made for a thumb",
      "prompts": 0,
-     "tokens": 348150
+     "tokens": 374653
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 9,
-   "tokens": 4274458,
+   "tokens": 4278937,
    "sharedWith": null,
    "versions": [
     {
@@ -165,7 +165,7 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:01:29-07:00",
      "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
      "prompts": 5,
-     "tokens": 2544765
+     "tokens": 2549244
     }
    ]
   },
@@ -958,6 +958,11 @@ window.SLOPWARE = {
     },
     {
      "n": 12,
+     "date": "2026-12-29T05:50:17-07:00",
+     "note": "Tuber, a purple potato in a burlap sack"
+    },
+    {
+     "n": 13,
      "date": "2026-12-29T05:50:18-07:00",
      "note": "give Kirk side-swept hair in one lighter brown"
     }
