@@ -286,9 +286,9 @@ try {
   // visit a neighbour and buy
   await ev(() => window.__ad.teleport('visit'));
   await ev(() => window.__ad.step(300));
-  const g1 = (await ev(() => window.__ad.state())).gold;
-  const bought = await ev(async () => { const G = window.__ad.G; const { listings } = await import('./js/shop.js'); const l = listings(G.visit.shop).filter(x => x.price <= G.char.gold).sort((a, b) => a.price - b.price)[0]; return l ? (await window.__ad.buy(l.listingId)).ok : false; });
-  check('bought from a neighbour shop', bought && (await ev(() => window.__ad.state())).gold < g1);
+  // the purse is read right before and right after: your own cashier goes on selling meanwhile, and one sale hides a cheap purchase
+  const bought = await ev(async () => { const G = window.__ad.G; const { listings } = await import('./js/shop.js'); const l = listings(G.visit.shop).filter(x => x.price <= G.char.gold).sort((a, b) => a.price - b.price)[0]; if (!l) return { reason: 'nothing to buy' }; const had = G.char.gold, n = G.shop.sales.length, r = await window.__ad.buy(l.listingId); return { ok: r.ok, reason: r.reason, price: l.price, paid: had - G.char.gold, soldMeanwhile: G.shop.sales.length - n }; });
+  check('bought from a neighbour shop', bought.ok && (bought.paid === bought.price || bought.soldMeanwhile > 0), JSON.stringify(bought));
   await settle(600);
   await shot('16-visit-neighbor');
 

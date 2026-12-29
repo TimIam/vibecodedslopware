@@ -33,6 +33,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { applySurface, surfaceKey } from './surfaces.js';
 import { loadLegends, legendModel } from './legend-models.js';
+import { SIEGE_GEAR, lookId } from './siege/art/gear/index.js';
+import { wearSiege, crowdWear } from './siege/art/gear/wear.js';
 import { isOut } from './cull.js';
 import { chopFrame, createChopAct } from './chop-act.js';
 import { buildAxe } from './tree-models.js';
@@ -495,6 +497,7 @@ const GEAR = {
   hexer: { main_hand: { hand: 'R', sig: 'staff' }, off_hand: { hand: 'L', plain: 'tome' } },
   auditor: { main_hand: { hand: 'R', sig: 'wand' }, off_hand: { hand: 'L', sig: 'tome' } },
 };
+const WORN = ['head', 'shoulders', 'chest', 'hands', 'waist', 'legs', 'feet', 'neck', 'ring_1', 'ring_2', 'trinket'];
 const PART_OF = { main_hand: 'p_prop_main', off_hand: 'p_prop_off', ranged: 'p_prop_ranged', instrument: 'p_prop_instrument' };
 // The plate classes are their shoulders: with nothing equipped there they still wear the class's own plates (plain
 // and worn, like any empty slot); a piece in the slot brightens them and colours the rims.
@@ -1000,6 +1003,17 @@ class Char {
     for (const k of Object.keys(this.kitOn)) { this.kitOn[k].node.parent?.remove(this.kitOn[k].node); delete this.kitOn[k]; }
     this.kitGlow.length = 0;
     this.legends = [];
+    // siege armour and jewellery: parts on the bones, in place of the model's own helmet or shoulders (js/siege/art/gear/wear.js)
+    for (const w of this.worn || []) w.node.parent?.remove(w.node);
+    this.wornFar?.drop(); this.wornFar = null;
+    this.worn = [];
+    if (equip) for (const slot of WORN) {
+      const piece = SIEGE_GEAR[lookId(equip[slot])]; if (!piece?.wear) continue;
+      this.worn.push(...wearSiege(this.inst, piece, { h: this.h, slot }));
+      if (slot === 'head') { show('p_helm', false); show('p_hat', false); } else if (slot === 'shoulders') { show('p_shoulders', false); if (this.cls === 'shift_lead') for (const m of this.parts.p_shoulders || []) if (/cloth/.test(m.material.name)) m.visible = true; }      // the plates go, the shift lead's cape stays
+    }
+    this.legends.push(...this.worn);
+    const tie = this.inst.getObjectByName('sp_tie'); if (tie) tie.scale.setScalar(equip && SIEGE_GEAR[lookId(equip.chest)]?.wear ? 0.001 : 1);      // the auditor's tie swings through a chest piece
     if (bag) this.wearLegend('leg_bag_holding_on', 'bag', 'chest', [0,.32,-.08]);
     if (equip?.trinket?.legendary === 'leg_pocket_rocks') this.wearLegend('leg_pocket_rocks', 'trinket', 'hips', [.2,-.18,.04]);
     const st = this.style = { ...this.base };
@@ -1010,12 +1024,20 @@ class Char {
       if (!cfg) { show(part, !equip); continue; }
       const it = equip ? equip[slot] : null, type = it ? it.base : null;
       const hidden = equip && (!it || (slot === 'off_hand' && TWO_HANDED.has(main)));
-      if (!hidden && it?.legendary && cfg.hand) {
-        const hold = LEGEND_HOLD[it.legendary] || {};
-        if (this.wearLegend(it.legendary, slot, 'hand_' + cfg.hand, [0,0,-.05], hold)) {
+      const own = hidden ? null : lookId(it);
+      if (own && !cfg.hand && SIEGE_GEAR[own]) {      // on the hip or the back, where the plain weapon would hang
+        const at = { ...MOUNT[cfg.mount], ...MOUNT[cfg.mount].by?.[type] };
+        if (this.wearLegend(own, slot, at.bone, type === 'bow' ? [at.pos[0], at.pos[1], at.pos[2] - .08] : at.pos)) {      // (a bow lower: clear of the hat)
+          _e.set(at.rot[0] * D2R, at.rot[1] * D2R, at.rot[2] * D2R, 'XYZ'); this.kitOn[slot].node.quaternion.setFromEuler(_e).multiply(_q.setFromAxisAngle(_v.set(1, 0, 0), Math.PI / 2)); show(part, false); continue; }
+      }
+      if (own && cfg.hand) {
+        const siege = SIEGE_GEAR[own], hold = LEGEND_HOLD[own] || siege?.hold || {};
+        if (this.wearLegend(own, slot, 'hand_' + cfg.hand, [0,0,-.05], hold)) {
           show(part, false);
           if (hold.grip) st[cfg.hand] = hold.grip;
-          if (hold.attack) st.attack = hold.attack;
+          else if (siege && type !== cfg.sig && KIT_HOLD[type]) st[cfg.hand] = KIT_HOLD[type];      // a class whose usual weapon this is not
+          if (hold.attack || siege && KIT_ATTACK[type]) st.attack = hold.attack || KIT_ATTACK[type];
+          if (siege && KIT_CAST[type]) st.cast = KIT_CAST[type];
           continue;
         }
       }
@@ -1119,8 +1141,9 @@ class Char {
       const look = f && f.look !== undefined ? f.look : g.userData.look || null;
       let sig = 'kit';
       const bag = !!(g.userData.legendBag || look?.legendBag);
-      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + (it.legendary || '') + ';' : ';'; } }
-      sig += (look?.trinket?.legendary || '') + (bag ? '+bag' : '');
+      if (look) { sig = ''; for (const s of REGIONS) { const it = look[s]; sig += it ? it.base + ':' + (it.rarity || '') + ':' + gearTier(it) + (lookId(it) || '') + ';' : ';'; } }
+      if (look) for (const s of ['neck', 'ring_1', 'ring_2', 'trinket']) sig += (lookId(look[s]) || '') + ';';
+      sig += bag ? '+bag' : '';
       if (sig !== this.lookSig) { this.lookSig = sig; this.dress(look, bag); }
       if (this.glowSlots.length) { const p = 0.75 + 0.25 * Math.sin(t * 3.2); for (const [v, a] of this.glowSlots) v.z = a * p; }
     }
@@ -1409,7 +1432,14 @@ class Char {
     for (const m of this.glow) m.emissiveIntensity = gi;
     for (const u of this.unis) u.b.value[GLOW].z = gi;
     for (const m of this.kitGlow) m.emissiveIntensity = gi;
-    if (this.legends?.length) for (const l of this.legends) l.animate(t, walk, this.atk, this.castW);
+    if (this.legends?.length) {
+      const far = !!(this.simple?.on || this.plainGear && this.legends.length > 3);      // one of a crowd (js/simple.js): what it holds and wears is simpler too, and keeps still
+      if (this.worn.length && (far || this.wornFar)) {      // the armour as one mesh; the parts stay till that is made
+        if (far && !this.wornFar) { const all = this.wornFar = crowdWear(this.inst, this.worn); if (all) for (const w of this.worn) w.node.visible = false; }
+        if (far) this.wornFar?.follow(); else { this.wornFar.drop(); this.wornFar = null; for (const w of this.worn) w.node.visible = true; }
+      }
+      for (const l of this.legends) { if (l.lod && (far || l.isFar)) { l.lod(far); l.isFar = far; } if (!far || l.node.visible && !l.isFar) l.animate(t, walk, this.atk, this.castW); }
+    }
     if (this.carried) this.holdCarried();
   }
 

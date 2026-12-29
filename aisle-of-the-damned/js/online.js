@@ -9,6 +9,7 @@ import * as Shop from './shop.js';
 import { NEIGHBOR_NAMES, GOODS, makeGood, FIXTURES, RACES } from './data.js';
 import { CLASSES } from './classes.js';
 import { LEGENDARIES } from './story.js';
+import { SIEGE_GEAR, lookId } from './siege/art/gear/index.js';
 import { hashStr } from './rng.js';
 import { MATERIALS } from './items.js';
 import * as Prop from './property.js';
@@ -858,7 +859,13 @@ export function decodeLook(s, tiers, visuals) {
   // empty outfit is still a valid look and different from an old client.
   if (encodeLook(look) !== s) return null;
   // Cosmetic extension only. Keep the fixed-width outfit readable by older clients.
-  if (typeof visuals === 'string' && visuals.length <= 160) for (const id of visuals.split(',')) {
+  if (typeof visuals === 'string' && visuals.length <= 400) for (const id of visuals.split(',')) {
+    const [art, at] = id.split(':'), where = LOOK_ART[at], held = look[where], p = where && Object.hasOwn(SIEGE_GEAR, art) && SIEGE_GEAR[art];      // siege gear: 'sg_gap_dagger:1', the look and where it is worn
+    if (p) {
+      if (at > 10) { if (p.slot === where.replace(/_\d$/, '')) look[where] = { base: p.base, rarity: 'epic', art }; }      // jewellery is not part of the outfit's own letters
+      else if (held && (at < 4 ? p.base === held.base : p.slot === where) && /^(epic|legendary)$/.test(held.rarity)) held.art = art;
+      continue;
+    }
     if (!Object.hasOwn(LEGENDARIES, id)) continue;
     const { slot, base } = LEGENDARIES[id];
     if (slot === 'bag') look.legendBag = true;
@@ -871,9 +878,11 @@ export function encodeLegends(equip) {
   if (!equip) return '';
   const ids = [];
   for (const slot of LEGEND_SLOTS) if (equip[slot]?.legendary) ids.push(equip[slot].legendary);
+  LOOK_ART.forEach((slot, i) => { const art = !equip[slot]?.legendary && lookId(equip[slot]); if (art) ids.push(art + ':' + i); });
   if (equip.legendBag) ids.push('leg_bag_holding_on');
   return ids.join(',');
 }
+const LOOK_ART = [...LOOK_WEAPON, ...LOOK_ARMOR, 'neck', 'ring_1', 'ring_2', 'trinket'];
 const LEGEND_SLOTS = [...LOOK_WEAPON, 'trinket'];
 let lookSource = null, tagSource = null, jumpSource = null;
 // The jump on the wire (js/jump.js): j, a number that changes with every jump, sent for a second after one. A client that

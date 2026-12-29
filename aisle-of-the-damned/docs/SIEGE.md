@@ -135,6 +135,19 @@ ground, metres, no textures from disk, no lights that cast shadows, few draw cal
 - Lords and roaming bosses use ordinary monster skills, no mechanics of their own yet. No friendly guards stand in a keep you hold.
 - Lanyards stack to ten like any material, so a dear piece takes many bag slots.
 
+## Gear with its own look
+
+`js/siege/art/gear/`: one file a piece (model and icon), built through `kit.js`, listed in `index.js`. A drop is recognised by its
+name and base from `NAMED` in `loot.js` (`siegeArt`, `lookId`), epic or legendary: nothing is stored on the item. Never give it
+`legendary`, which is the story legendaries' key and brings their powers. All 79 of `NAMED` have one. A new piece needs only its file and its line in `index.js`.
+Online the look travels in the position message's `v` as `<id>:<slot>` (0-3 the weapons, online.js `LOOK_ART`); clients that do not know it draw the plain weapon.
+A body online shows only legendary pieces, because the server's `corpse_look` writes down no name for an epic.
+Armour and jewellery list parts for the bones instead of one model (`wear`, explained in `wear.js`): modelled once at the Shift Lead's
+size and fitted to every class and race. `head` hides the model's own helmet, `shoulders` its shoulder pieces. Their place in `v` is 4-14.
+In a crowd (`js/simple.js`) whoever is not among the nearest six shows simpler gear: the armour as one mesh on the hero's bones (`crowdWear`), a
+weapon as one small mesh (`lod` in `kit.js`), jewellery not at all. Sixty players in full siege sets: 687 meshes, against 294 in ordinary gear.
+See them at `tools/siege-gear.html`; `node --test tools/siege-gear.test.mjs` checks the rest.
+
 ## Placeholder art to replace
 
 All in `js/siege/art/`, made of plain shapes in code, no textures. Keep each builder's name, options and result, and nothing else has to change.
