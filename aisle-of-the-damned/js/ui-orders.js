@@ -4,6 +4,7 @@
 //   held    the middle button held still (js/cam-input.js decides, a drag turns the camera), the key held down, or a finger
 //           held on the world: move toward a slice, let go to choose, let go in the middle to cancel
 //   open    a tap on the key, or the Orders button on a phone: it stays, and a click or tap chooses
+// A quick click of the middle button does without it: attack this enemy, or everybody move to this spot (G.orders.quick).
 // Esc closes it either way, and nothing it does touches your target or your own attack.
 import { SLICES, sliceAt } from './orders.js';
 import * as Keys from './ui-keys.js';
@@ -119,6 +120,8 @@ export function init({ G, canvas, look, can, scale = () => 1, sound = () => { } 
       aim(ox, oy);
     },
     release: () => choose(), cancel: close,
+    /** The middle button was only clicked. */
+    click(seen) { if (on || !can()) return; const r = G.orders.quick({ foe: cleanFoe(seen?.foe), x: seen?.x, z: seen?.z }); if (r.ok) sound('ui_pick'); },
     key(ev, x, y) { if (on) { if (on === 'open') close(); return; } if (open('held', x, y, look(x, y))) key = ev.code || ev.key; },
     /** The Orders button: about your target, and the ground at your feet. */
     button() { if (on) { close(); return; } open('open', ...middle(), { x: G.hero?.x, z: G.hero?.z }); },

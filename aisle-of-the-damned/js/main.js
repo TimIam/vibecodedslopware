@@ -2188,7 +2188,8 @@ const covered = () => UI.Menu.sysOpen() || UI.Intro.active() || UI.Loading.visib
 /** What an order from this point is about: the enemy and the friend under it, and the ground. */
 function orderAt(cx, cy) {
   const p = groundAt(cx, cy) || (inPlace() ? { x: G.hero.x + RIG.heading[0] * 10, z: G.hero.z + RIG.heading[1] * 10 } : null), a = pickEntity(cx, cy, true), mates = G.others.filter(o => visiblePeer(o) && SOC.inGroup(o.id)), o = a?.kind === 'ally' ? null : inPlace() ? pickPeer(mates, cx, cy) : pickNear(mates, cx, cy, 24, [0.3, 0.9, 1.5]);
-  return { foe: pickEntity(cx, cy), friend: a?.kind === 'ally' && a.partyId != null ? { id: a.partyId, name: a.name } : o ? { id: o.id, name: o.name } : null, x: p?.x, z: p?.z };
+  const plate = plateAt(cx, cy);
+  return { foe: plate && plate.team !== G.hero.team ? plate : pickEntity(cx, cy), friend: a?.kind === 'ally' && a.partyId != null ? { id: a.partyId, name: a.name } : o ? { id: o.id, name: o.name } : null, x: p?.x, z: p?.z };
 }
 const WHEEL = UIOrders.init({ G, canvas, look: orderAt, scale: () => UI.Prefs.ui.scale || 1, sound: (id, o) => AUD.play(id, o), can: () => !!G.hero?.alive && G.mode !== 'title' && !G.char?.ghost && !G.pvp?.active && !G.rideState?.() && !covered() });
 const ORDERSV = createOrdersView({ G, root: () => zone });
