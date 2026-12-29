@@ -1037,6 +1037,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
 
   // ---------- party ----------
+  // Out in the fields everybody in the group stands beside you. Nobody turns up in the middle of a fight: whoever joined during one comes when it is over (G.step asks).
+  function joinUp() {
+    if (G.mode !== 'field' || !G.hero?.alive || G.hero.ghost || G.inCombat()) return;
+    for (const p of G.party) if (!p.me && !p.real && !G.world.ents.some(e => e.kind === 'ally' && e.partyId === p.id)) makeAlly(p, ...besideHero(G.hero));
+  }
   // other.real: a player. They are asked, and join when they accept (js/social.js); a companion joins at once.
   G.invite = other => {
     if (other.agent) return G.agents.invite(other);      // an agent thinks about it, then comes back here as a companion
@@ -1044,7 +1049,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.party.length >= D.GROUP_SIZE) { say(`A group holds ${D.GROUP_SIZE}.`, 'warn'); return false; }
     if (G.party.some(p => p.id === other.id)) return false;
     G.party.push({ id: other.id, name: other.name, cls: other.cls, level: other.level || G.char.level });
-    if (G.mode === 'field' && G.hero?.alive && !G.inCombat()) makeAlly(G.party.at(-1), ...besideHero(G.hero));
+    joinUp();
     say(`${other.name} joined your group.`);
     return true;
   };
@@ -2863,6 +2868,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const hostileNear = () => Wd.ents.filter(o => o.alive && o.kind === 'monster' && o.team !== h.team && o.autoTarget != null && !(o.def?.livestock && o.bolt) && Math.hypot(o.x - h.x, o.z - h.z) < 16).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
     G.haz?.step(dt);
     G.orders.tick();
+    joinUp();
     const form = march(Wd, h, dt, { others: G.others });      // your group's places round you (js/formation.js)
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
