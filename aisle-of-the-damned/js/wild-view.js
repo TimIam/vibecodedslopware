@@ -51,10 +51,13 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
   let zone = null, ready = false, bar = null, fill = null, word = null, said = '';
   files.then(() => { ready = true; });
 
+  function model(n, seed) {
+    let o; try { o = n.kind === 'tree' ? M.tree?.buildChopTree(n.tier, seed) : n.kind === 'crop' ? M.crop?.buildWildCrop(n.mat, seed) : M.fruit?.buildWildFruitTree(n.mat, seed); } catch (e) { console.warn('wild model', n.kind, n.mat, e); }
+    return o;
+  }
   function make(n) {
     const seed = hashStr(G.zoneId + n.id), out = new THREE.Group();
-    let o; try { o = n.kind === 'tree' ? M.tree?.buildChopTree(n.tier, seed) : n.kind === 'crop' ? M.crop?.buildWildCrop(n.mat, seed) : M.fruit?.buildWildFruitTree(n.mat, seed); } catch (e) { console.warn('wild model', n.kind, n.mat, e); }
-    o ||= n.kind === 'crop' ? standInCrop() : standInTree(n.tier, n.kind === 'fruit');
+    let o = model(n, seed); o ||= n.kind === 'crop' ? standInCrop() : standInTree(n.tier, n.kind === 'fruit');
     o.rotation.y = seed % 628 / 100;
     out.add(o); out.position.set(n.x, G.zone.groundAt?.(n.x, n.z) || 0, n.z);
     if (n.kind !== 'crop') windowed(o); else if (G.zone.land) { const [gx, gz] = G.zone.land.tilt(n.x, n.z); out.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-gx, 1, -gz).normalize()); }      // a patch lies along its slope
@@ -155,6 +158,11 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
 
   return {
     root, live, models: M,
+    /** One of each that grows in this zone, as functions that build it: painted behind the loading screen (js/zone-cover.js). */
+    samples: () => files.then(() => {
+      const one = new Map(); if (G.mode === 'field') for (const n of G.zone?.nodes || []) if (WILD_KINDS.has(n.kind)) { const k = n.kind + (n.kind === 'tree' ? n.tier : n.mat); if (!one.has(k)) one.set(k, n); }
+      return [...one.values()].map(n => () => { const o = model(n, hashStr(G.zoneId + n.id)); if (o && n.kind !== 'crop') windowed(o); return o; });
+    }),
     sync(dt, reach) {
       const on = G.mode === 'field' && G.zone && G.hero && ready, job = on ? G.hero.chopping : null;
       if (zone !== (on ? G.zone : null)) { for (const [n, w] of live) { if (n.plain && !w.ready) w.until = Infinity; drop(n, w); } zone = on ? G.zone : null; }

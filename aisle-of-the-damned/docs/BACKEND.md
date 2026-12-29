@@ -39,7 +39,7 @@ migration's RPCs plus `use_consumable` and `set_goods_slot`. What it changes:
   (what a character has earned that is not a bag item), and a `turn_in_quest` that mints (below).
 - `load_character` also returns `unlocks`.
 - Round 3: `use_consumable` and `aotd.consumable_cooldowns` (Consumables, below); the Bag of Holding On
-  (`characters.goods_slot`, `set_goods_slot`, 27 bag slots, the bounty in `report_kill`); the Register of
+  (`characters.goods_slot`, `set_goods_slot`, 52 bag slots, the bounty in `report_kill`); the Register of
   First Sale in `settle_shop` (`houses.tips_day`, `tips_paid`); `items.looted_by` and `sales.self_looted`
   (Provenance, below); `listed_days` and `owner_level` on shops. `free_bag_slot`, `item_json`, `char_json`,
   `give_gear`, `give_stack`, `move_item`, `set_protected_slots`, `claim_loot`, `house_json`, `list_houses`,
@@ -55,7 +55,7 @@ migration keeps the block it was applied with) from:
 |---|---|
 | `js/items.js` | `config` (max level 25, primary skill cap 500, gathering cap 300, vendor rate 0.15, PvP drop bonus 0.30 from `PVP.dropMult`, the quality-odds tables), `classes` gear columns (`CLASS_GEAR`: armor, weapon types per hand, `uses`, `scale`), `stat_cost`, `rarities`, `quality` (94..101), `weapon_types`, `bases` (all 45), materials and consumables in `item_defs`, `recipes` (all ~450, with their materials) |
 | `js/items.js` too | `config` `stack_max`, `skill_up`, `reward_prefix`, `legendary_stat_mult`, `consumable_use` (`CONSUMABLE_USE`); `item_defs.max_qty` from `STACK_MAX` |
-| `js/net.js` `RULES` (from `js/economy.js`) | `config` `bag_slots_holding_on` (27), `goods_slot_bounty` (`ECON.bounty`), `register_tip` (`ECON.registerTip`: `pct`, `capPerDay`). Change them in economy.js and run the generator again |
+| `js/net.js` `RULES` (from `js/economy.js`) | `config` `bag_slots_holding_on` (52; `bag_slots`, 50, from `20261229170000_aotd_bag.sql`), `goods_slot_bounty` (`ECON.bounty`), `register_tip` (`ECON.registerTip`: `pct`, `capPerDay`). Change them in economy.js and run the generator again |
 | `js/world.js` | `config` `xp_to_level` (`XP_TO_LEVEL`, the XP from level n to n + 1) |
 | `js/story.js` | `legendaries` (id, name, class, the items.js base of a gear legendary, slot, effect text) |
 | `js/classes.js` | class names and roles |
@@ -166,7 +166,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `join_server(p_ruleset, p_server?)` | Your current fresh seat, else `p_server` if it has room, else the lowest-numbered non-full server of that ruleset, else creates the next (`PvP-2`). Serialized per ruleset with an advisory lock. With agents only when `p_server` is a server that has them (`PvE-A1`, `PvP-A1`, numbered from 101), and then never spills onto one without; no `p_server` never lands on agents |
 | `leave_server()` / `heartbeat(p_character, p_x, p_y, p_z, p_zone?)` | Every ~15 s; a stale seat is retaken only if there is room |
 | `create_character(p_server, p_name, p_race, p_class)` | Name unique per server, 4 per user per server; plot (lowest free), starter shop, a worn common main-hand weapon (the class's first type) and chest of its armor |
-| `load_character(p_character)` | Character (with `bag_slots` 25 or 27 and `goods_slot`), items (each with `looted_by` when looted), equipment, professions, quests, `unlocks`, `cooldowns` (`{category: ready_at}` still running), group, house with ledger |
+| `load_character(p_character)` | Character (with `bag_slots` 50 or 52 and `goods_slot`), items (each with `looted_by` when looted), equipment, professions, quests, `unlocks`, `cooldowns` (`{category: ready_at}` still running), group, house with ledger |
 | `move_item`, `equip_item(p_character, p_item, p_gear_slot)`, `unequip_item`, `set_protected_slots` | The bag ends at slot 24, or 26 with the Bag of Holding On. `set_protected_slots` returns `{protected_slots, goods_slot}` and clears the goods slot when it is picked as one of the six |
 | `set_goods_slot(p_character, p_slot?)` | The Bag of Holding On's seventh protected slot (below). Returns `{goods_slot, protected_slots, bag_slots}` |
 | `use_consumable(p_character, p_item)` | Drink, apply or throw one consumable from the bag (below). Returns `{def, effect, stat, potency, category, cooldown_secs, duration_secs, ready_at, left}` |
@@ -388,9 +388,9 @@ the Bag of Holding On in the bag's size, `set_goods_slot` and `report_kill` (bel
 
 ### The Bag of Holding On
 
-A character with the unlock `leg_bag_holding_on` has **27 bag slots** (0..26) where everyone else has
-25: `aotd.bag_slots` says which, and `free_bag_slot` and `move_item` go by it (the table's own check
-only knows that no bag has more than 27). It also has a **seventh protected slot**, the goods slot:
+A character with the unlock `leg_bag_holding_on` has **52 bag slots** (0..51) where everyone else has
+50: `aotd.bag_slots` says which, and `free_bag_slot` and `move_item` go by it (the table's own check
+only knows that no bag has more than 52). It also has a **seventh protected slot**, the goods slot:
 `set_goods_slot(p_character, p_slot)` takes any slot of the bag that is not one of the six
 (`null` clears it; 403 without the bag, 409 for a slot that is already protected), and
 `set_protected_slots` clears it when the same slot is picked as one of the six, so the two never stack.
@@ -552,6 +552,6 @@ client no longer holds, so a stale copy cannot refuse a sale. Online this does n
 Item numbers come from items.js through the generator, and the level curve from world.js, so they cannot
 drift without the check failing (stack sizes, skill-ups, reward names, the legendary budget and the XP
 table are all seeded config the check compares). The backend-only numbers live in the SQL and in `RULES` in net.js and are compared by the
-check: capacity 128, stale seat 2 min, bag 25 (27 with the Bag of Holding On) / protected 6 / bank 80, PvP 60 s / 15 min / 30 s / 60
+check: capacity 128, stale seat 2 min, bag 50 (52 with the Bag of Holding On) / protected 6 / bank 80, PvP 60 s / 15 min / 30 s / 60
 units, NPC 45 s / 12 h / 2x, 12 drops per claim, 20 per drop, gather slack 15, fixture kinds and
 staff wages.

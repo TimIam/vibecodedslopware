@@ -170,7 +170,7 @@ export function tick() {
 
 // ---------------------------------------------------------------- where it goes
 const W_CARD = 236, H_CARD = 42, H_FOOT = 22, SPACE = 4;          // UI pixels, as css/cards.css has them
-const FRAMES = '#me, #me-auras, #party, #pvp-warning, #pvp-nearby, #shopbar';
+const FRAMES = '#me, #me-auras, #party, #pvp-warning, #pvp-nearby, #combat-info, #shopbar';
 const BLOCKS = '#questarrow, #targetframe, #target-auras, #encounter, #toasts, #chat, #tipcard, #actionbar, #petbar, #tracker, #topright, .duel-score, .duel-card, .duel-tray';
 function rects(sel, ui) {
   const out = [];

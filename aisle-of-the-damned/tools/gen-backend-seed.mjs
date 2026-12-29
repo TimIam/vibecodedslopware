@@ -80,7 +80,7 @@ export async function generate() {
     ['xp_to_level', W.XP_TO_LEVEL], ['skill_up', I.SKILL_UP], ['stack_max', I.STACK_MAX], ['reward_prefix', I.REWARD_PREFIX], ['legendary_stat_mult', I.LEGENDARY_STAT_MULT],
     // round 3: consumable rules (items.js), the Bag of Holding On and the Register of First Sale (net.js RULES, from js/economy.js)
     // (its 'meal' came with Fishing and Cooking: tools/gen-fishing-cooking.mjs adds it beside these)
-    ['consumable_use', Object.fromEntries(Object.entries(I.CONSUMABLE_USE).filter(([k]) => k !== 'meal'))], ['bag_slots_holding_on', N.RULES.bagSlotsHoldingOn], ['goods_slot_bounty', N.RULES.goodsSlotBounty],
+    ['consumable_use', Object.fromEntries(Object.entries(I.CONSUMABLE_USE).filter(([k]) => k !== 'meal'))], ['bag_slots_holding_on', 27 /* 52 since 20261229170000_aotd_bag.sql (tools/backend-bag.mjs) */], ['goods_slot_bounty', N.RULES.goodsSlotBounty],
     ['register_tip', { pct: N.RULES.registerTipPct, capPerDay: N.RULES.registerTipCapPerDay }],
   ].map(([k, v]) => [q(k), js(v)])));
   out.push(rows('races', ['id', 'name', 'home'], Object.entries(S.RACES).map(([id, r]) => [q(id), q(r.name), q(r.region)])));
@@ -121,7 +121,7 @@ export async function generate() {
   out.push(rows('legendaries', ['id', 'name', 'class', 'base', 'slot', 'effect'],
     Object.entries(S.LEGENDARIES).map(([id, l]) => {
       if (l.base && !I.BASE[l.base]) throw new Error(`legendary ${id}: items.js has no base ${l.base}`);
-      return [q(id), q(l.name), q(l.class), q(l.base || null), q(l.slot), q(l.effect.pve || l.effect.shop || '')];
+      return [q(id), q(l.name), q(l.class), q(l.base || null), q(l.slot), q((l.effect.pve || l.effect.shop || '').replace('becomes 52 slots', 'becomes 27 slots' /* 20261229170000_aotd_bag.sql has the rest */))];
     })));
   return `${BEGIN}\n${out.join('\n')}${END}`;
 }
