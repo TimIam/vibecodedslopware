@@ -395,15 +395,15 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   }
   const CONF = [0xffd23a, 0xff5a7a, 0x5ad0ff, 0x9a5aff, 0x7ae85a];
   const confetti = (x, y, z, n, up = 7, spread = 4.5) => { n = Math.round(n * (calm ? 0.5 : 1)); for (let k = 0; k < n; k++) { const a = rnd(TAU), s = rnd(0.12, 0.2); SD.throw('card', SP.confetti, x, y, z, Math.cos(a) * rnd(spread), rnd(0.55, 1) * up, Math.sin(a) * rnd(spread), s, CONF[k % 5], rnd(1.3, 2.4), { flat: 1, grav: -7.5, drag: 1.7, spin: 15 }); } };
-  function levelUpFx() {
-    const e = hero, x = e.x, z = e.z, h = tall(e), c = 0xffc428;
+  function levelUpFx(e = hero) {      // somebody else's: the same, without the shake and the gold on your screen
+    const mine = e === hero, x = e.x, z = e.z, h = tall(e), c = 0xffc428;
     SD.shell('wall', { e, y: 0, r0: 0.7, r1: 1.7, h0: 2, h1: 8.5, c, a: 0.8, life: 1.7, add: 0.2 });
     for (let k = 0; k < 2; k++) RB.arc({ e, f: k * Math.PI, y: 0.1, r0: 1, r1: 1.8, a0: 0, a1: 16, c, c2: 0xffffff, st: RS.smear, life: 1.4, sw: 0.75, rise: 3.6 });
     ringG(x, z, 1, 9, c, 0.7, 0.95); let j = ringG(x, z, 1, 12, 0xfff2c0, 0.9, 0.6); PD.age[j] = -0.15; j = dec(DC.rune, x, z, 2, 1, 6, c, c, 1, 0.25); PD.vr[j] = 1.6; PD.grow[j] = 5; PD.fout[j] = 0.4; PD.fol[j] = e.id;
-    burst(x, h + 0.4, z, 3, c, 0.24); confetti(x, h, z, 46, 10, 5.5);
+    burst(x, h + 0.4, z, 3, c, 0.24); confetti(x, h, z, mine ? 46 : 18, 10, 5.5);
     for (let k = 0; k < 12; k++) { const a = k * TAU / 12, i = spr(SP.star, x, h * 0.8, z, Math.cos(a) * 5, rnd(4, 7), Math.sin(a) * 5, rnd(0.9, 1.3), 0.6, 0.25, 0xfff6c8, c, 1, 0.1); PS.grav[i] = -11; PS.vr[i] = rs(9); PS.drag[i] = 0.8; PS.fin[i] = 0; PS.fout[i] = 0.4; }
-    num('LEVEL UP', 'level', x, h + 1.7, z, 2.3, 40, 1.6, 1);
-    rise(x, z, 22, SP.sparkle, 0xfff0a8, 1.6, 0.1, 1.5, 0.4, 1.5, e.id, 1, 3.4); ov.gold.v = 1; shake(0.22); react(e, 0.9, c, 0, 0, 0.16);
+    num('LEVEL UP', 'level', x, h + 1.7, z, mine ? 2.3 : 1.5, 40, 1.6, 1);
+    rise(x, z, mine ? 22 : 10, SP.sparkle, 0xfff0a8, 1.6, 0.1, 1.5, 0.4, 1.5, e.id, 1, 3.4); if (mine) { ov.gold.v = 1; shake(0.22); } react(e, 0.9, c, 0, 0, 0.16);
   }
   // paperwork filed: a gold seal, thrown receipts; `kind`: quest | accept | chapter | craft | master | learn
   function moment(kind) {
@@ -866,6 +866,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
       case 'consumable': onConsumable(ev); break;
       case 'summon': onSummon(ev); break;
       case 'resurrect': { const e = ent(ev.id); if (e) { resFx(e.x, e.z, e); num('RESURRECTED', 'heal', e.x, headY(e) + 0.4, e.z, 1.6, 50, 1.6, 1); } break; }
+      case 'levelup': { const e = ent(ev.id); if (e?.alive && nearHero(e.x, e.z)) levelUpFx(e); break; }
       case 'shake': shake(ev.v, ev.x, ev.z); break;
       default: break;
     }

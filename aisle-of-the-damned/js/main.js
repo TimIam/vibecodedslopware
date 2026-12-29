@@ -216,8 +216,8 @@ function onGuard(e) {
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
   if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
-  let l = wornLooks.get(e);
-  if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, l); }
+  let l = wornLooks.get(e)?.[e.level];
+  if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, { [e.level]: l }); }      // (a new level is new gear: js/growth.js)
   return l || null;
 }
 // Staff, customers and townsfolk are mostly the race whose capital (or whose capital's store) this is, a mix elsewhere.
@@ -702,13 +702,13 @@ function syncLabels() {
     if (Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 34) continue;
     if (e.kind === 'agent') {      // named like any other player; its health shows once it matters
       const foe = e.team !== G.hero.team, o = objs.get('e' + e.id), top = topOf(o, 2.3) + hang(o, e.x, e.z), words = UI.Chat.sayingOf(e.agentId);
-      const d = (label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${G.picked?.id === e.agentId ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(e.name)}</span>${foe || e.hp < e.maxHp ? `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>` : ''}`, e.x, top, e.z, foe ? '' : 'ally')); d._e = d._who = e;
+      const d = (label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${G.picked?.id === e.agentId ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(e.name)}</span> <small>L${e.level}</small>${foe || e.hp < e.maxHp ? `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>` : ''}`, e.x, top, e.z, foe ? '' : 'ally')); d._e = d._who = e;
       if (words) label('os' + e.agentId, esc(words), e.x, top + 0.9, e.z, 'bubble');
       continue;
     }
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
-    const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
+    const lv = e.kind === 'monster' || e.kind === 'ally' && !e.real ? ` <small>L${e.level}</small>` : '';
     const plate = label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : '')); plate._e = e; plate._who = e.kind === 'ally' ? e : null;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
@@ -738,7 +738,7 @@ function syncLabels() {
   }
   for (const o of G.others) if (visiblePeer(o)) {
     const pal = SOC.inGroup(o.id), foe = !pal && o.real && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
-    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z)._who = o.real || o.agent ? o : null;
+    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>${o.agent ? ` <small>L${o.level}</small>` : ''}`, o.x, top, o.z)._who = o.real || o.agent ? o : null;
     const words = (o.real || o.agent) && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
