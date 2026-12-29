@@ -225,6 +225,8 @@ function wornBy(e) {
 function homeRace() { const z = W.ZONE[G.zoneId], c = z?.city; return (c && W.RACES.find(r => r.city === c)?.id) || null; }
 function folkRace(key) { const home = homeRace(); return home ? Chars.npcRace(key, home) : Chars.npcRace(key, W.RACES.find(r => r.region === W.ZONE[G.zoneId]?.region)?.id, 0.4); }
 // A name sits on its owner's own head: the model's measured height (short glimmerfae, tall tusklings, hats, helmets).
+// How big somebody is drawn: their own size, and smaller in a dungeon whose halls are narrow for its look (floor.folk, js/zone.js).
+const folkSize = () => (G.mode === 'dungeon' && G.floor?.folk) || 1, drawnSize = e => (e?.scale || 1) * folkSize();
 const topOf = (o, fallback, gap = 0.32) => { const c = o?.userData.char; return (o?.userData.over || 0) + surfaceOf(o, c ? c.height() + (c.lift || 0) + gap : fallback) + (o?.userData.swim ? gap * o.userData.swim.W : 0); };
 
 function clearZone() {
@@ -487,10 +489,10 @@ function syncEntities(dt) {
   }
   const seen = new Set();
   const list = [];
-  if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: e.scale || 1, e });
+  if (G.world) for (const e of G.world.ents) if (!e.despawn && e.model) list.push({ key: 'e' + e.id, model: e.model, x: e.x, z: e.z, face: e.face, scale: drawnSize(e), e });
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit.shop : null;
   if (shop) for (const c of shop.customers) { const [x, z] = shopToWorld(c.x, c.z); list.push({ key: 'c' + c.id, model: c.model, x, z, face: c.face, scale: 1, c }); }
-  for (const o of G.others) if (visiblePeer(o)) { knownOthers.set(o.id, o); list.push({ key: 'o' + o.id, model: 'hero_' + o.cls, x: o.x, z: o.z, face: o.face, scale: 1, o }); }
+  for (const o of G.others) if (visiblePeer(o)) { knownOthers.set(o.id, o); list.push({ key: 'o' + o.id, model: 'hero_' + o.cls, x: o.x, z: o.z, face: o.face, scale: folkSize(), o }); }
   for (const it of list) {
     seen.add(it.key);
     let o = objs.get(it.key);
@@ -642,7 +644,7 @@ function camFollow(dt, snap) {
   const shopCam = (G.mode === 'shop' || G.mode === 'visit' || G.mode === 'loft') && ShopView.framing(h, innerWidth / innerHeight, VIEW);   // the shop is framed whole
   if (G.mode === 'dungeon' && env.S.cave) env.S.cave.things = objs;      // (who is about: a look may press their shadows into its snow)
   if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
-  const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * (h.scale || 1);
+  const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * drawnSize(h);
   if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, 0, h.z);      // a jump through a door, not a walk
   const from = !snap && ho && (inPlace() || RIG.mode !== 'classic') && !shopCam ? ho.position : h;            // from the ground the camera rides on the model, or the two would shiver against each other
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
@@ -716,7 +718,7 @@ function syncLabels() {
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
     const lv = e.kind === 'monster' || e.kind === 'ally' && !e.real ? ` <small>L${e.level}</small>` : '';
-    const plate = label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : '')); plate._e = e; plate._who = e.kind === 'ally' ? e : null;
+    const plate = label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2 * folkSize(), topOf(objs.get('e' + e.id), 4.2 * folkSize())) : topOf(objs.get('e' + e.id), 2.3 * folkSize() * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : '')); plate._e = e; plate._who = e.kind === 'ally' ? e : null;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
@@ -2119,7 +2121,7 @@ const seenFrom = { project: (x, y, z) => toScreen(x, y, z), eye: camera.position
 const standsAt = (o, x, z, tall) => { const c = o?.userData.char; return [{ x: o?.position.x ?? x, y: o?.position.y || 0, z: o?.position.z ?? z, top: c ? c.height() + (c.lift || 0) : tall }]; };      // (somebody in the air: his body, and the spot he stands on)
 function pickBody(cx, cy, friendly) {
   const list = (G.world?.ents || []).filter(e => e !== G.hero && e.alive && (friendly ? e.team === G.hero.team : e.team !== G.hero.team));
-  return under(list, cx, cy, { ...seenFrom, bodies: e => [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8 * (e.scale || 1), 0) }] });
+  return under(list, cx, cy, { ...seenFrom, bodies: e => [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8 * drawnSize(e), 0) }] });
 }
 // How big the things are that E works on: the lid of a chest, the frame of a door [metres high, half its width]. Everybody else is a person.
 const SIZE = { node: [0.9, 0.5], tree: [2.8, 0.7], fruit: [2.6, 0.7], crop: [0.6, 0.7], skin: [0.6, 0.6], body: [1.2, 0.6], chest: [1, 0.6], fish: [0.5, 0.8], auction: [2.2, 0.8], duel: [2.2, 0.8], cellar: [1.1, 1], home: [2.7, 0.8] }, DOOR = [2.7, 0.85];
@@ -2174,7 +2176,7 @@ function pickEntity(cx, cy, friendly = false) {
   let best = null, bd = 34;
   for (const e of G.world?.ents || []) {
     if (e === G.hero || !e.alive || (friendly ? e.team !== G.hero.team : e.team === G.hero.team)) continue;
-    const [sx, sy] = toScreen(e.x, 0.9 * (e.scale || 1), e.z), d = Math.hypot(sx - cx, sy - cy);
+    const [sx, sy] = toScreen(e.x, 0.9 * drawnSize(e), e.z), d = Math.hypot(sx - cx, sy - cy);
     if (d < bd) { bd = d; best = e; }
   }
   return best;
@@ -2230,7 +2232,7 @@ function plateAt(cx, cy) {
 function hoverAt(cx, cy) {
   const rival = rivalAt(cx, cy); if (rival) return rival; if (G.pvp?.active) return null;
   const plate = plateAt(cx, cy); if (plate) return plate;
-  const low = inPlace(), off = e => { const [sx, sy] = toScreen(e.x, 0.9 * (e.scale || 1), e.z); return Math.hypot(sx - cx, sy - cy); };
+  const low = inPlace(), off = e => { const [sx, sy] = toScreen(e.x, 0.9 * drawnSize(e), e.z); return Math.hypot(sx - cx, sy - cy); };
   const [f, a] = low ? [pickBody(cx, cy), pickBody(cx, cy, true)] : [false, true].map(friendly => { const e = pickEntity(cx, cy, friendly); return e && { it: e, d: off(e) }; });
   if (f && !(a && a.d < f.d)) return low && !whatIsAt(cx, cy)?.foe ? null : f.it;
   if (!a) return null;

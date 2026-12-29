@@ -1154,6 +1154,7 @@ function furnish(D, spec, seed, overtime) {
   for (const n of floor.rooms) if (n.type === 'side' || (n.type === 'den' && r() < 0.5)) { const [p] = Cave.pickSpots(floor, 1, { rooms: q => q === n, clear: 1.2, off: 0.35, seed: 70 + n.i }); if (p) floor.chests.push({ x: p.x, z: p.z }); }
   for (const s of spawns) floor.busy.push([s.x, s.z, 1.1]);
   if (!Cave.dressCave(floor, spec)) return null;
+  floor.folk = spec.folk || 1;      // how big everybody is drawn in here; only drawn: reach, speed and room to stand are the same
   if (floor.bossAt) { const s = spawns.findLast(s => s.boss), [x, z] = Cave.nearest(floor, ...floor.bossAt, 0.9) || [s.x, s.z]; s.x = x; s.z = z; }      // (a stage may have its own mark for him: js/dungeons/bone_pantry.js)
   spawns.forEach((s, i) => { s.nid = i; });
   floor.spawns = [];
