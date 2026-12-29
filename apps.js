@@ -50,9 +50,23 @@ window.SLOPWARE = {
     }
    ]
   },
+  "toot-suite": {
+   "prompts": 2,
+   "tokens": 640864,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-29T11:34:30-07:00",
+     "note": "a paper-theatre side scroller cut from a public domain 1928 cartoon",
+     "prompts": 2,
+     "tokens": 640864
+    }
+   ]
+  },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 23157490,
+   "tokens": 25297716,
    "sharedWith": null,
    "versions": [
     {
@@ -144,13 +158,13 @@ window.SLOPWARE = {
      "date": "2026-12-29T10:04:14-07:00",
      "note": "a manager's desk, a cutting table, change that piles high and cuts that show",
      "prompts": 0,
-     "tokens": 3982832
+     "tokens": 6123058
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 12,
-   "tokens": 6241531,
+   "tokens": 6396508,
    "sharedWith": null,
    "versions": [
     {
@@ -186,7 +200,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
      "prompts": 6,
-     "tokens": 2504312
+     "tokens": 2659289
     }
    ]
   },
@@ -626,9 +640,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 756,
-     "date": "2026-12-27T15:23:55-07:00",
-     "note": "Let the word that destroys an item be typed at once"
+     "n": 758,
+     "date": "2026-12-29T10:34:03-07:00",
+     "note": "a groupmate's pet has a health bar in the group list"
     }
    ]
   },
