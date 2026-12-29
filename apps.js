@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "toot-suite": {
    "prompts": 4,
-   "tokens": 786717,
+   "tokens": 798152,
    "sharedWith": null,
    "versions": [
     {
@@ -74,13 +74,13 @@ window.SLOPWARE = {
      "date": "2026-12-29T12:08:38-07:00",
      "note": "controls on screen, a proper phone layout, lie flat, and steps into the background",
      "prompts": 2,
-     "tokens": 139794
+     "tokens": 151229
     }
    ]
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 25347013,
+   "tokens": 25363343,
    "sharedWith": null,
    "versions": [
     {
@@ -179,13 +179,20 @@ window.SLOPWARE = {
      "date": "2026-12-29T11:07:12-07:00",
      "note": "staff pick up what you leave, and the office computer always opens",
      "prompts": 0,
-     "tokens": 2208077
+     "tokens": 2044169
+    },
+    {
+     "n": 15,
+     "date": "2026-12-29T10:52:51-07:00",
+     "note": "coins in the drawer, and some prices with cents",
+     "prompts": 0,
+     "tokens": 180238
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 12,
-   "tokens": 6399956,
+   "tokens": 6400824,
    "sharedWith": null,
    "versions": [
     {
@@ -221,7 +228,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
      "prompts": 6,
-     "tokens": 2662737
+     "tokens": 2663605
     }
    ]
   },
