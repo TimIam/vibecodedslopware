@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 21117525,
+   "tokens": 23143878,
    "sharedWith": null,
    "versions": [
     {
@@ -137,13 +137,20 @@ window.SLOPWARE = {
      "date": "2026-12-29T08:10:49-07:00",
      "note": "speech bubbles keep off everything that can be clicked",
      "prompts": 0,
-     "tokens": 2694170
+     "tokens": 751303
+    },
+    {
+     "n": 13,
+     "date": "2026-12-29T10:04:14-07:00",
+     "note": "a manager's desk, a cutting table, change that piles high and cuts that show",
+     "prompts": 0,
+     "tokens": 3969220
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 12,
-   "tokens": 6220708,
+   "tokens": 6239212,
    "sharedWith": null,
    "versions": [
     {
@@ -179,7 +186,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
      "prompts": 6,
-     "tokens": 2483489
+     "tokens": 2501993
     }
    ]
   },
