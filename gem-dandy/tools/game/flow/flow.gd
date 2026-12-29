@@ -20,6 +20,7 @@ const Ui = preload("res://flow/ui.gd")
 const Card = preload("res://flow/card.gd")
 const Dialog = preload("res://flow/dialog.gd")
 const Bubble = preload("res://flow/bubble.gd")
+const Clickable = preload("res://flow/clickable.gd")
 const Hud = preload("res://flow/hud.gd")
 const Register = preload("res://flow/register.gd")
 ## What a day changes: none of it is saved until the day is over.
@@ -144,6 +145,7 @@ func setup(owner_main: Node) -> void:
 	bar.picked.connect(go)
 	dialog = Dialog.new()
 	dialog.avoid = _bubble_avoid
+	dialog.bubble.shy = _bubble_shy
 	main.under.add_child(dialog)
 	register = Register.new()
 	main.over.add_child(register)
@@ -167,6 +169,7 @@ func setup(owner_main: Node) -> void:
 	result_card.drop = 0.2
 	main.over.add_child(result_card)    # beside an open handbook, like the verdict form
 	aside = Bubble.new()
+	aside.shy = _bubble_shy
 	main.over.add_child(aside)
 	desk_card = Card.new(440.0, 0.45)
 	desk_card.name = "DeskCard"
@@ -182,6 +185,8 @@ func setup(owner_main: Node) -> void:
 	main.top.add_child(_toast)
 	pointer = Pointer.new()
 	main.top.add_child(pointer)
+	register.cash.also = func() -> Array:
+		return [pointer.banner.get_global_rect()] if pointer.banner.is_visible_in_tree() else []
 	news.above = pointer.banner    # a level-up never lands on the tutorial's hint
 	news.office = main.office
 	news.waits_for = [verdict_card, result_card, desk_card, barter]
@@ -275,27 +280,13 @@ func _speaker(who) -> Callable:
 		return Callable()
 	return func() -> Array: return main.shop.speaker_points(who)
 
-## What a bubble should not cover.
+## What a bubble must not cover: anything that can be pressed, and the panels (see clickable.gd).
 func _bubble_avoid() -> Array:
-	var out := []
-	if bar.visible:
-		for b in bar.buttons.values():
-			out.append(b.get_global_rect())
-	for c in [dialog.panel, register.panel, barter.panel, result_card.panel, pointer.banner, _toast]:
-		if c.is_visible_in_tree():
-			out.append(c.get_global_rect())
-	if stage == "register" and here():
-		var till = _keep_clear()
-		if till != null:
-			out.append(till)
-		var at: Array = [main.checkout.scanner_screen_position()]
-		for i in register.lines.size():
-			at.append(main.checkout.box_screen_position(i))
-		for point in at:
-			if point.x > -1000.0:
-				# Room to spare round a box and the scanner: the bubble is not to crowd them.
-				out.append(Rect2(point - Vector2(62, 76), Vector2(124, 136)))
-	return out
+	return Clickable.all(self)
+
+## And what it would rather not: the little words that float up.
+func _bubble_shy() -> Array:
+	return [_toast.get_global_rect()] if _toast.is_visible_in_tree() else []
 
 ## Haggling and results have their own cards, so what the customer says there is in a bubble of its own.
 func _asides() -> void:
@@ -315,17 +306,19 @@ func _asides() -> void:
 	else:
 		aside.say(who, line, _speaker(customer_id), _bubble_avoid)
 		# On an upright phone the card starts under the bubble, however little screen there is.
-		room = (bar.bottom() if bar.visible else 76.0) + aside.panel.size.y + 10.0
+		room = (bar.bottom() if bar.visible else 76.0) + aside.tall() + 10.0
 	result_card.headroom = room if stage == "result" else 0.0
 	barter.headroom = room if stage == "haggle" else 0.0
 
 ## The parting words of somebody walking out, if they are in view to say them.
 func _shout(who: String, line: String, id: int) -> void:
 	var points: Array = main.shop.speaker_points(id)
-	if points.is_empty() or not main.under.get_global_rect().has_point(points[1]):
+	if points.is_empty() or not main.under.get_global_rect().has_point(points[1]) \
+			or main.inspect.is_open() or main.cutting.is_open() or main.office.is_open():
 		return
 	var shout: Control = Bubble.new()
 	shout.add_to_group("shouts")
+	shout.shy = _bubble_shy
 	main.over.add_child(shout)
 	# Parting words keep off what others are saying, too.
 	var keep := func() -> Array:

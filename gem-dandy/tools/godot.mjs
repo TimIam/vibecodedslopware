@@ -48,7 +48,7 @@ let result;
 if (what === 'import') result = await run(['--import']);
 else if (what === 'check') result = await run(['--script', 'res://tests/check.gd']);
 else if (what === 'test') result = await run(['--script', 'res://tests/play.gd']);
-else if (what === 'script') result = await run(['--script', extra]);
+else if (what === 'script') result = await run(['--script', extra], /bubbles/.test(extra) ? 900000 : undefined);    // it plays five screens in real time
 else if (what === 'shot') {
   // shot <WxH> <out folder> "<steps>": see tests/shot.gd. A real window, placed off the screen.
   // It draws on the graphics card, so it refuses while Tim is playing something.

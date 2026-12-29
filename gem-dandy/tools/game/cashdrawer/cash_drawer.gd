@@ -31,7 +31,7 @@ const TOP_BAND := 72.0          # the game's top bar stays clear
 const HINT_BAND := 74.0         # the first day: room under it for the tutorial's words
 const HINT_BAND_SHORT := 56.0   # less on a phone held sideways, where they take one line
 const WIDE_SIZE := Vector2(860, 556)     # drawer on the left, till screen and buttons on the right
-const TALL_SIZE := Vector2(420, 718)     # an upright phone: screen, counter, drawer, buttons
+const TALL_SIZE := Vector2(420, 740)     # an upright phone: screen, counter, drawer, buttons
 const MOST := 1.15              # never drawn bigger than this
 
 # ---- the feel ----
@@ -62,6 +62,7 @@ var due_label: Label
 var counter_label: Label
 var message: Label
 var bubble: Control
+var also := Callable()       # more for that bubble to stay off: the flow's hint
 var roomy_top := false          # leave a band for the tutorial's words
 var total := 0
 var paid := 0
@@ -205,11 +206,19 @@ func _speak(words: String) -> void:
 		return [at + Vector2(0, -16.0), under]
 	var keep := func() -> Array:
 		var out := []
-		for c in [_screen, _tray, hand_button, back_button]:
-			out.append((c as Control).get_global_rect())
+		for c in [_tray, hand_button, back_button, due_label, counter_label, _head_due, _head_counter, _detail, message]:
+			if not (c is Label and c.text == ""):    # the screen's words, not the bare plastic round them
+				out.append((c as Control).get_global_rect())
 		var money = offered_rect()
 		if money != null:
 			out.append(money)
+		else:    # the counter is where their change is dragged to, and taken back from
+			out.append(mat.get_global_rect())
+		for c in get_tree().get_nodes_in_group("fullscreen_slot"):
+			if (c as Control).is_visible_in_tree():
+				out.append((c as Control).get_global_rect())    # the page's button is over the drawer too
+		if also.is_valid():
+			out.append_array(also.call())
 		return out
 	bubble.say("", words, hand, keep, 3.0)
 
@@ -689,13 +698,13 @@ func _layout() -> void:
 	counter_label.add_theme_font_size_override("font_size", 46 if _tall else 72)
 	if _tall:
 		_place(_screen, Rect2(0, 0, 420, 142))
-		_place(_counter, Rect2(0, 148, 420, 232))
+		_place(_counter, Rect2(0, 170, 420, 232))    # the gap above is room for what they say
 		_place(mat, Rect2(4, 34, 412, 194))
-		_tray_home = Vector2(0, 380)
+		_tray_home = Vector2(0, 402)
 		_place(_tray, Rect2(_tray_home, Vector2(420, 272)))
 		_place_slots(Rect2(8, 10, 76, 252), 82.0)
-		_place(back_button, Rect2(0, 658, 148, 58))
-		_place(hand_button, Rect2(158, 658, 262, 58))
+		_place(back_button, Rect2(0, 680, 148, 58))
+		_place(hand_button, Rect2(158, 680, 262, 58))
 		_place(_head_due, Rect2(8, 8, 200, 22))
 		_place(due_label, Rect2(8, 26, 200, 64))
 		_place(_head_counter, Rect2(212, 8, 200, 22))

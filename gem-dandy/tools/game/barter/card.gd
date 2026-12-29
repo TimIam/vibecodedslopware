@@ -37,6 +37,7 @@ var minus_button: Button
 var plus_button: Button
 var _shade: ColorRect
 var _frame: VBoxContainer
+var _room := Vector2.ZERO      # the size the frame is meant to be
 var _scroll: ScrollContainer
 var _foot: VBoxContainer
 var _who: Label
@@ -76,6 +77,10 @@ func _init() -> void:
 	add_child(_frame)
 	panel = Style.panel(Style.CREAM, 22, 14)
 	_frame.add_child(panel)
+	# A box asked to be smaller than what is in it keeps its old size: give it the size again once it fits.
+	_frame.minimum_size_changed.connect(func():
+		if _room != Vector2.ZERO:
+			_frame.set_deferred("size", _room))
 	var stack := Ui.vbox(8)
 	panel.add_child(stack)
 	_scroll = FitScroll.new()
@@ -383,5 +388,6 @@ func _layout() -> void:
 	_frame.alignment = BoxContainer.ALIGNMENT_END if tall else BoxContainer.ALIGNMENT_CENTER
 	var top := maxf(TOP_BAND, headroom) if tall else TOP_BAND
 	_frame.position = Vector2((size.x - wide) * 0.5 if tall else size.x - wide - 16.0, top)
-	_frame.size = Vector2(wide, size.y - top - 10.0)
-	_scroll.set_max_height(_frame.size.y - _foot.get_combined_minimum_size().y - 44.0)
+	_room = Vector2(wide, size.y - top - 10.0)
+	_frame.size = _room
+	_scroll.set_max_height(_room.y - _foot.get_combined_minimum_size().y - 44.0)
