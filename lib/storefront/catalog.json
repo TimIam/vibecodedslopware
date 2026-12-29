@@ -173,6 +173,17 @@
     }
    ]
   },
+  "bling-of-the-damned": {
+   "title": "Bling of the Damned",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/bling-of-the-damned/",
+     "label": "/bling-of-the-damned/"
+    }
+   ]
+  },
   "blue": {
    "title": "BLUE • Plate Umpire",
    "listings": [

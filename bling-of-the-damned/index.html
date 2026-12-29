@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Bling of the Damned</title>
+<meta name="description" content="Run the jewelry counter of the Aisle of the Damned: ring up adventurers, judge stones under the loupe, cut gems, and forge rings and pendants with random loot rolls, from soggy to legendary.">
+<link rel="icon" type="image/png" href="index.icon.png">
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<link rel="stylesheet" href="/site-nav.css">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#1c120b;touch-action:none;overscroll-behavior:none}
+#canvas{position:fixed;left:0;top:52px;display:block;outline:none}
+#status{position:fixed;inset:52px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#1c120b;color:#f4e6c2;font:700 18px/1.4 "Segoe UI",system-ui,sans-serif;text-align:center;padding:24px}
+#status h1{margin:0;font-size:40px;font-family:Georgia,"Times New Roman",serif;color:#f0c667;text-shadow:0 2px 0 #140b05}
+#status progress{width:min(320px,70vw);height:18px;accent-color:#e0aa45}
+#status-notice{display:none;max-width:420px;background:#ecdcb2;color:#2a1a10;border:3px solid #b98a3c;border-radius:7px;padding:14px;white-space:pre-line}
+/* A finger must reach the game and nothing else: no page scroll, zoom, selection or long-press menu. */
+@media (pointer:coarse){html,body,#canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}}
+#full{display:none;position:fixed;z-index:50;box-sizing:border-box;margin:0;padding:0;align-items:center;justify-content:center;gap:6px;background:#dcc592;color:#2a1a10;border:3px solid #b98a3c;border-radius:7px;box-shadow:0 3px 0 rgba(20,11,5,.4);font:700 15px/1 "Segoe UI",system-ui,sans-serif;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}
+#full:active{background:#d8bf9e;transform:scale(.93)}
+#full[aria-pressed="true"]{background:#e0aa45}
+#full svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#full span{display:none}
+#full.wide span{display:inline}
+body.gd-full .site-topbar{display:none}
+#safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/bling-of-the-damned/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/bling-of-the-damned/">
+<meta property="og:title" content="Bling of the Damned">
+<meta property="og:description" content="Run the jewelry counter of the Aisle of the Damned: ring up adventurers, judge stones under the loupe, cut gems, and forge rings and pendants with random loot rolls, from soggy to legendary.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/bling-of-the-damned.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Bling of the Damned: jewelry crafting · random loot · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Bling of the Damned","url":"https://vibecodedslopware.com/bling-of-the-damned/","description":"Run the jewelry counter of the Aisle of the Damned: ring up adventurers, judge stones under the loupe, cut gems, and forge rings and pendants with random loot rolls, from soggy to legendary.","image":"https://vibecodedslopware.com/og/bling-of-the-damned.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"jewelry crafting · random loot · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body class="site-bling-of-the-damned">
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+<button id="full" type="button" aria-pressed="false" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="full-icon"/></svg><span></span></button>
+<div id="safe"></div>
+<noscript>Bling of the Damned needs JavaScript.</noscript>
+<div id="status">
+  <h1>Bling of the Damned</h1>
+  <div id="status-text">Waking the shopkeeper…</div>
+  <progress id="status-progress"></progress>
+  <div id="status-notice"></div>
+</div>
+<script src="index.js"></script>
+<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":7616688,"index.wasm":37700666},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const canvas = document.getElementById('canvas');
+const bar = document.querySelector('.site-topbar');
+// The canvas fills the window under the top bar, at the screen's own pixel density (up to 2x, to spare phones).
+const safe = document.getElementById('safe');
+// In full screen the site's bar is away; the game stays clear of a notch and the home bar.
+function fit() {
+  const inset = getComputedStyle(safe);
+  const full = document.body.classList.contains('gd-full');
+  const left = parseFloat(inset.paddingLeft) || 0, right = parseFloat(inset.paddingRight) || 0, below = parseFloat(inset.paddingBottom) || 0;
+  const top = full ? parseFloat(inset.paddingTop) || 0 : bar.getBoundingClientRect().height || 52;
+  const w = Math.max(1, window.innerWidth - left - right), h = Math.max(1, window.innerHeight - top - below);
+  const d = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.left = left + 'px';
+  canvas.style.top = top + 'px';
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  const W = Math.round(w * d), H = Math.round(h * d);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  if (window.__gdFull) window.__gdFull.put();    // the canvas may have moved under the button
+}
+fit();
+addEventListener('resize', fit);
+addEventListener('orientationchange', () => setTimeout(fit, 200));
+new ResizeObserver(fit).observe(bar);
+if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+
+// ---- Full screen. The game says where the button goes (ui/touch_feel.gd); the tap is handled here, because a
+// browser only allows full screen from inside a real one. Where it has no full screen (iPhone), the button
+// hides the site's bar instead, so the game fills everything the browser shows.
+const fullButton = document.getElementById('full');
+const page = document.documentElement;
+const request = page.requestFullscreen || page.webkitRequestFullscreen;
+const real = !!request && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const inFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+let big = false;    // the stand-in: bar hidden, no browser full screen
+function shown() {
+  const on = inFull() || big;
+  document.body.classList.toggle('gd-full', on);
+  fullButton.setAttribute('aria-pressed', String(on));
+  fullButton.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+  fullButton.querySelector('span').textContent = on ? 'Exit full screen' : 'Full screen';
+  // Corners pointing out to go in, pointing in to come out.
+  document.getElementById('full-icon').setAttribute('d', on ? 'M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6' : 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6');
+  fit();
+  for (const later of [120, 500]) setTimeout(fit, later);
+}
+function standIn() { big = true; shown(); }
+fullButton.addEventListener('click', () => {
+  if (navigator.vibrate) navigator.vibrate(10);
+  if (inFull()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  } else if (big) {
+    big = false;
+    shown();
+  } else if (real) {
+    try {
+      const asked = request.call(page, { navigationUI: 'hide' });
+      if (asked && asked.catch) asked.catch(standIn);
+    } catch (e) { standIn(); }
+  } else {
+    standIn();
+  }
+  canvas.focus();
+});
+// The back gesture and the system's own way out come through here too.
+for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, shown);
+shown();
+window.__gdFull = {
+  at: null,
+  // x, y, w, h in the canvas's own pixels.
+  place(x, y, w, h) { this.at = [x, y, w, h]; this.put(); },
+  put() {
+    if (!this.at) return;
+    const [x, y, w, h] = this.at;
+    const box = canvas.getBoundingClientRect();
+    const sx = box.width / (canvas.width || 1), sy = box.height / (canvas.height || 1);
+    Object.assign(fullButton.style, { display: 'flex', left: box.left + x * sx + 'px', top: box.top + y * sy + 'px',
+      width: w * sx + 'px', height: h * sy + 'px' });
+    fullButton.classList.toggle('wide', w * sx >= 100);
+  },
+  hide() { this.at = null; fullButton.style.display = 'none'; },
+};
+if (matchMedia('(pointer: coarse)').matches) {
+  for (const name of ['contextmenu', 'gesturestart', 'dblclick']) canvas.addEventListener(name, (e) => e.preventDefault());
+  document.addEventListener('touchmove', (e) => { if (e.cancelable && !bar.contains(e.target)) e.preventDefault(); }, { passive: false });
+}
+
+const engine = new Engine(GODOT_CONFIG);
+const overlay = document.getElementById('status');
+const progress = document.getElementById('status-progress');
+function fail(message) {
+  const n = document.getElementById('status-notice');
+  n.textContent = message;
+  n.style.display = 'block';
+  progress.style.display = 'none';
+  document.getElementById('status-text').textContent = 'The shop could not open.';
+}
+const missing = Engine.getMissingFeatures({ threads: false });
+if (missing.length) {
+  fail('This browser is missing something the game needs:\n' + missing.join('\n'));
+} else {
+  engine.startGame({
+    canvas,
+    onProgress(current, total) {
+      if (total > 0) { progress.max = total; progress.value = current; }
+    },
+  }).then(() => { overlay.remove(); fit(); canvas.focus(); }, (e) => { console.error(e); fail(String(e && e.message || e)); });
+}
+</script>
+</body>
+</html>
+

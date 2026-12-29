@@ -68,6 +68,7 @@ import { buildMarket, stock } from './market.js';
 import { attachDungeonQuests } from './dungeon-quests-run.js';
 import { THINGS } from './dungeon-quests.js';
 import { Hop, rising, DOWN, JUMP } from './jump.js';
+import { createMeter } from './meter.js';      // who did how much damage and healing
 import { createShare } from './dungeon-share.js';   // a group in one dungeon: the same monsters for all of them
 
 const C = F.C;
@@ -1323,6 +1324,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (Net.isOnline() && !it.netId) return no('item pending', `${it.name} is still coming off the stove. Try again in a moment.`);
     }
     const r = F.useConsumable(G.world, h, it, { target: tgt });
+    if (r.healed) G.meter.hear({ type: 'heal', src: h.id, id: h.id, amount: r.healed });      // drunk between two steps: its event is gone by the next
     if (!r.ok) { if (!quiet) say(r.reason === 'full health' ? 'You are at full health.' : r.reason === 'range' ? 'Out of range.' : r.reason === 'cc' ? 'You can\'t do that right now.' : `You can't use ${it.name} now.`, 'warn'); return r; }
     Bag.takeFrom(G.char.bag, bagIdx, 1);
     if (rule.cooldown) G.itemCd[rule.category] = G.time + rule.cooldown;
@@ -2903,8 +2905,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.share.after();
     if (G.enc) noteEvents(G.enc, Wd, Wd.fx, ENC_HOOKS);
     // ---- events: floating text, xp, loot, deaths
+    G.meter.tick();
     for (const ev of Wd.fx) {
-      G.fx.push({ ...ev, t: G.time });
+      G.fx.push({ ...ev, t: G.time }); G.meter.hear(ev);
       if (ev.type === 'dmg' && ev.id === h.id) { const s = Wd.byId(ev.src); if (s && (s.kind === 'bot' || s.kind === 'player' || s.kind === 'agent')) G.lastPlayerDmg = G.time; }
       if (ev.type !== 'death') continue;
       const e = Wd.byId(ev.id);
@@ -3140,6 +3143,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachOrders(G, { say });      // js/orders.js: G.orders
   attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
+  G.meter = createMeter(G);      // damage and healing in the fight (js/meter.js, drawn by js/ui-meter.js)
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
   attachFarm(G, { say, addToBag, dropAt, putAway, flushClaim, workXp, storyEvt, heldRoom, settled: () => supplyBusy });   // G.farm, G.farmCall ... (js/farm-play.js)
   attachTrade(G, { say, Net, addToBag, canOffer });   // trading with players and agents (js/trade.js)

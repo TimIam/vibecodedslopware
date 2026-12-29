@@ -1,0 +1,1345 @@
+{
+ "units": "metres; positions are [x, y, z] in game axes (+Y up, fronts face +Z)",
+ "objects": {
+  "counter_main": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.6,
+     0.0,
+     -0.21
+    ],
+    "max": [
+     0.6,
+     0.48,
+     0.21
+    ]
+   },
+   "materials": [
+    "glass",
+    "gold",
+    "velvet",
+    "wood",
+    "wood_trim"
+   ],
+   "triangles": 1222
+  },
+  "counter_end": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.075,
+     0.0,
+     -0.21
+    ],
+    "max": [
+     0.075,
+     0.48,
+     0.21
+    ]
+   },
+   "materials": [
+    "gold",
+    "velvet",
+    "wood",
+    "wood_trim"
+   ],
+   "triangles": 752
+  },
+  "case_wall": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.6,
+     0.0,
+     -0.15
+    ],
+    "max": [
+     0.6,
+     1.15,
+     0.157
+    ]
+   },
+   "materials": [
+    "cream",
+    "glass",
+    "gold",
+    "velvet",
+    "wood",
+    "wood_trim"
+   ],
+   "triangles": 1530
+  },
+  "case_round": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.19,
+     0.0,
+     -0.19
+    ],
+    "max": [
+     0.19,
+     0.712,
+     0.19
+    ]
+   },
+   "materials": [
+    "glass",
+    "gold",
+    "velvet",
+    "wood",
+    "wood_trim"
+   ],
+   "triangles": 2428
+  },
+  "register": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.154,
+     0.0,
+     -0.141
+    ],
+    "max": [
+     0.154,
+     0.406,
+     0.14
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "pink",
+    "plum",
+    "screen",
+    "teal"
+   ],
+   "triangles": 1400
+  },
+  "register_drawer": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.13,
+     0.01,
+     -0.1
+    ],
+    "max": [
+     0.13,
+     0.063,
+     0.159
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "note",
+    "plum",
+    "silver",
+    "wood_trim"
+   ],
+   "triangles": 1816
+  },
+  "card_reader": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.045,
+     0.0,
+     -0.066
+    ],
+    "max": [
+     0.045,
+     0.06,
+     0.066
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "ink",
+    "screen",
+    "teal"
+   ],
+   "triangles": 592
+  },
+  "ring_gold": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.038,
+     0.0,
+     -0.028
+    ],
+    "max": [
+     0.038,
+     0.116,
+     0.028
+    ]
+   },
+   "materials": [
+    "gold",
+    "stone",
+    "velvet_teal"
+   ],
+   "triangles": 698
+  },
+  "ring_silver": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.038,
+     0.0,
+     -0.028
+    ],
+    "max": [
+     0.038,
+     0.116,
+     0.028
+    ]
+   },
+   "materials": [
+    "silver",
+    "stone",
+    "velvet_teal"
+   ],
+   "triangles": 742
+  },
+  "ring_box": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.052,
+     0.0,
+     -0.089
+    ],
+    "max": [
+     0.052,
+     0.13,
+     0.05
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "plum",
+    "stone"
+   ],
+   "triangles": 626
+  },
+  "necklace_stand": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.072,
+     0.0,
+     -0.052
+    ],
+    "max": [
+     0.072,
+     0.18,
+     0.067
+    ]
+   },
+   "materials": [
+    "gold",
+    "stone",
+    "velvet_teal",
+    "wood_trim"
+   ],
+   "triangles": 1274
+  },
+  "bracelet_cushion": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.092,
+     0.0,
+     -0.043
+    ],
+    "max": [
+     0.092,
+     0.1,
+     0.05
+    ]
+   },
+   "materials": [
+    "gold",
+    "stone",
+    "velvet_teal",
+    "wood_trim"
+   ],
+   "triangles": 1224
+  },
+  "earring_stand": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.069,
+     0.0,
+     -0.054
+    ],
+    "max": [
+     0.069,
+     0.135,
+     0.054
+    ]
+   },
+   "materials": [
+    "gold",
+    "stone",
+    "velvet_teal",
+    "wood_trim"
+   ],
+   "triangles": 1160
+  },
+  "tiara_stand": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.078,
+     0.0,
+     -0.066
+    ],
+    "max": [
+     0.078,
+     0.142,
+     0.074
+    ]
+   },
+   "materials": [
+    "gold",
+    "stone",
+    "velvet_teal"
+   ],
+   "triangles": 1910
+  },
+  "watch_cushion": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.055,
+     -0.002,
+     -0.062
+    ],
+    "max": [
+     0.055,
+     0.077,
+     0.06
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "ink",
+    "plum",
+    "stone",
+    "velvet_teal"
+   ],
+   "triangles": 1298
+  },
+  "stone_brilliant": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.035,
+     0.0,
+     -0.035
+    ],
+    "max": [
+     0.035,
+     0.043,
+     0.035
+    ]
+   },
+   "materials": [
+    "stone"
+   ],
+   "triangles": 110
+  },
+  "stone_oval": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.036,
+     0.0,
+     -0.028
+    ],
+    "max": [
+     0.036,
+     0.044,
+     0.028
+    ]
+   },
+   "materials": [
+    "stone"
+   ],
+   "triangles": 110
+  },
+  "stone_step": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.036,
+     0.0,
+     -0.027
+    ],
+    "max": [
+     0.036,
+     0.042,
+     0.027
+    ]
+   },
+   "materials": [
+    "stone"
+   ],
+   "triangles": 108
+  },
+  "stone_cushion": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.033,
+     0.0,
+     -0.033
+    ],
+    "max": [
+     0.033,
+     0.04,
+     0.033
+    ]
+   },
+   "materials": [
+    "stone"
+   ],
+   "triangles": 110
+  },
+  "stone_tray": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.149,
+     -0.001,
+     -0.104
+    ],
+    "max": [
+     0.149,
+     0.028,
+     0.104
+    ]
+   },
+   "materials": [
+    "gold",
+    "velvet"
+   ],
+   "triangles": 892
+  },
+  "coin": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.027,
+     0.0,
+     -0.027
+    ],
+    "max": [
+     0.027,
+     0.009,
+     0.027
+    ]
+   },
+   "materials": [
+    "gold"
+   ],
+   "triangles": 244
+  },
+  "banknote": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.058,
+     0.0,
+     -0.031
+    ],
+    "max": [
+     0.058,
+     0.005,
+     0.031
+    ]
+   },
+   "materials": [
+    "cream",
+    "note",
+    "note_dark"
+   ],
+   "triangles": 98
+  },
+  "door_frame": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.45,
+     0.0,
+     -0.075
+    ],
+    "max": [
+     0.45,
+     1.422,
+     0.081
+    ]
+   },
+   "materials": [
+    "gold",
+    "wood_trim"
+   ],
+   "triangles": 500
+  },
+  "door": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     0.004,
+     0.008,
+     -0.076
+    ],
+    "max": [
+     0.656,
+     1.296,
+     0.076
+    ]
+   },
+   "materials": [
+    "cream",
+    "glass",
+    "gold",
+    "teal"
+   ],
+   "triangles": 996
+  },
+  "window_big": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.668,
+     0.0,
+     -0.035
+    ],
+    "max": [
+     0.668,
+     0.925,
+     0.104
+    ]
+   },
+   "materials": [
+    "cloud",
+    "cream",
+    "glass",
+    "gold",
+    "lamp_glow",
+    "leaf",
+    "leaf2",
+    "sky",
+    "velvet",
+    "wood_trim"
+   ],
+   "triangles": 1656
+  },
+  "rug": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.853,
+     0.0,
+     -0.5
+    ],
+    "max": [
+     0.853,
+     0.015,
+     0.5
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "pink",
+    "teal",
+    "velvet"
+   ],
+   "triangles": 470
+  },
+  "plant_big": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.287,
+     0.0,
+     -0.245
+    ],
+    "max": [
+     0.355,
+     0.937,
+     0.32
+    ]
+   },
+   "materials": [
+    "gold",
+    "leaf",
+    "leaf2",
+    "soil",
+    "teal"
+   ],
+   "triangles": 2228
+  },
+  "plant_small": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.105,
+     0.0,
+     -0.083
+    ],
+    "max": [
+     0.11,
+     0.259,
+     0.09
+    ]
+   },
+   "materials": [
+    "gold",
+    "leaf",
+    "leaf2",
+    "pink",
+    "plum",
+    "soil"
+   ],
+   "triangles": 1980
+  },
+  "lamp_floor": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.183,
+     0.0,
+     -0.183
+    ],
+    "max": [
+     0.183,
+     1.187,
+     0.183
+    ]
+   },
+   "materials": [
+    "gold",
+    "lamp_glow",
+    "lamp_shade",
+    "velvet"
+   ],
+   "triangles": 1732
+  },
+  "chandelier": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.278,
+     -0.5,
+     -0.245
+    ],
+    "max": [
+     0.278,
+     0.0,
+     0.245
+    ]
+   },
+   "materials": [
+    "cream",
+    "crystal",
+    "gold",
+    "lamp_glow"
+   ],
+   "triangles": 3742
+  },
+  "sign_board": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.614,
+     0.0,
+     -0.025
+    ],
+    "max": [
+     0.614,
+     0.3,
+     0.051
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "stone",
+    "wood_trim"
+   ],
+   "triangles": 1380
+  },
+  "shelf": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.361,
+     0.0,
+     -0.09
+    ],
+    "max": [
+     0.361,
+     0.118,
+     0.097
+    ]
+   },
+   "materials": [
+    "gold",
+    "wood"
+   ],
+   "triangles": 228
+  },
+  "stool": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.129,
+     -0.005,
+     -0.147
+    ],
+    "max": [
+     0.129,
+     0.334,
+     0.125
+    ]
+   },
+   "materials": [
+    "gold",
+    "velvet",
+    "wood",
+    "wood_trim"
+   ],
+   "triangles": 1032
+  },
+  "bell": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.052,
+     0.0,
+     -0.052
+    ],
+    "max": [
+     0.052,
+     0.081,
+     0.052
+    ]
+   },
+   "materials": [
+    "gold",
+    "wood_trim"
+   ],
+   "triangles": 456
+  },
+  "awning": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.747,
+     0.0,
+     -0.182
+    ],
+    "max": [
+     0.747,
+     0.284,
+     0.178
+    ]
+   },
+   "materials": [
+    "awning_a",
+    "awning_b",
+    "gold"
+   ],
+   "triangles": 209
+  },
+  "painting": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.22,
+     -0.002,
+     -0.014
+    ],
+    "max": [
+     0.22,
+     0.342,
+     0.033
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "lamp_glow",
+    "leaf",
+    "leaf2",
+    "pink",
+    "plum",
+    "sky"
+   ],
+   "triangles": 635
+  },
+  "clock": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.136,
+     0.004,
+     -0.02
+    ],
+    "max": [
+     0.136,
+     0.276,
+     0.032
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "ink",
+    "plum"
+   ],
+   "triangles": 1544
+  },
+  "floor_trim": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.5,
+     0.0,
+     -0.015
+    ],
+    "max": [
+     0.5,
+     0.093,
+     0.018
+    ]
+   },
+   "materials": [
+    "gold",
+    "wood_trim"
+   ],
+   "triangles": 76
+  },
+  "pillar": {
+   "file": "shop.glb",
+   "bounds": {
+    "min": [
+     -0.102,
+     0.0,
+     -0.102
+    ],
+    "max": [
+     0.102,
+     1.6,
+     0.102
+    ]
+   },
+   "materials": [
+    "cream",
+    "gold",
+    "wood_trim"
+   ],
+   "triangles": 1652
+  },
+  "hair_bob": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.25,
+     0.06,
+     -0.232
+    ],
+    "max": [
+     0.25,
+     0.367,
+     0.132
+    ]
+   },
+   "materials": [
+    "hair"
+   ],
+   "triangles": 2080
+  },
+  "hair_bun": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.096,
+     0.302,
+     -0.161
+    ],
+    "max": [
+     0.096,
+     0.471,
+     0.013
+    ]
+   },
+   "materials": [
+    "bow",
+    "hair"
+   ],
+   "triangles": 1356
+  },
+  "hair_long": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.26,
+     -0.095,
+     -0.242
+    ],
+    "max": [
+     0.259,
+     0.367,
+     0.136
+    ]
+   },
+   "materials": [
+    "hair"
+   ],
+   "triangles": 2080
+  },
+  "hair_curly": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.266,
+     0.048,
+     -0.252
+    ],
+    "max": [
+     0.265,
+     0.417,
+     0.147
+    ]
+   },
+   "materials": [
+    "hair"
+   ],
+   "triangles": 3712
+  },
+  "hair_pony": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.214,
+     0.015,
+     -0.365
+    ],
+    "max": [
+     0.214,
+     0.372,
+     0.124
+    ]
+   },
+   "materials": [
+    "bow",
+    "hair"
+   ],
+   "triangles": 1788
+  },
+  "glasses_round": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.231,
+     0.134,
+     -0.05
+    ],
+    "max": [
+     0.231,
+     0.245,
+     0.241
+    ]
+   },
+   "materials": [
+    "glasses",
+    "lens"
+   ],
+   "triangles": 944
+  },
+  "glasses_square": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.231,
+     0.14,
+     -0.05
+    ],
+    "max": [
+     0.231,
+     0.238,
+     0.241
+    ]
+   },
+   "materials": [
+    "glasses",
+    "lens"
+   ],
+   "triangles": 944
+  },
+  "earrings_hoop": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.243,
+     0.057,
+     -0.023
+    ],
+    "max": [
+     0.243,
+     0.123,
+     0.031
+    ]
+   },
+   "materials": [
+    "gold"
+   ],
+   "triangles": 336
+  },
+  "beard": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.208,
+     -0.036,
+     0.024
+    ],
+    "max": [
+     0.211,
+     0.165,
+     0.148
+    ]
+   },
+   "materials": [
+    "hair"
+   ],
+   "triangles": 808
+  },
+  "apron": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.178,
+     -0.132,
+     -0.155
+    ],
+    "max": [
+     0.178,
+     0.298,
+     0.188
+    ]
+   },
+   "materials": [
+    "apron",
+    "apron_trim",
+    "gold"
+   ],
+   "triangles": 1668
+  },
+  "bowtie": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.062,
+     0.221,
+     0.114
+    ],
+    "max": [
+     0.062,
+     0.283,
+     0.148
+    ]
+   },
+   "materials": [
+    "bow"
+   ],
+   "triangles": 320
+  },
+  "pearls": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.142,
+     0.146,
+     -0.126
+    ],
+    "max": [
+     0.142,
+     0.296,
+     0.167
+    ]
+   },
+   "materials": [
+    "gold",
+    "pearl"
+   ],
+   "triangles": 2344
+  },
+  "scarf": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.148,
+     0.024,
+     -0.141
+    ],
+    "max": [
+     0.148,
+     0.328,
+     0.198
+    ]
+   },
+   "materials": [
+    "scarf"
+   ],
+   "triangles": 1064
+  },
+  "skirt": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.253,
+     -0.192,
+     -0.223
+    ],
+    "max": [
+     0.253,
+     0.023,
+     0.223
+    ]
+   },
+   "materials": [
+    "skirt"
+   ],
+   "triangles": 1752
+  },
+  "handbag": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.055,
+     -0.182,
+     -0.075
+    ],
+    "max": [
+     0.055,
+     0.005,
+     0.075
+    ]
+   },
+   "materials": [
+    "bag",
+    "bag_trim",
+    "gold"
+   ],
+   "triangles": 624
+  },
+  "shopping_bag": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.044,
+     -0.21,
+     -0.074
+    ],
+    "max": [
+     0.046,
+     0.001,
+     0.074
+    ]
+   },
+   "materials": [
+    "bag",
+    "bag_trim",
+    "gold"
+   ],
+   "triangles": 436
+  },
+  "briefcase": {
+   "file": "wardrobe.glb",
+   "bounds": {
+    "min": [
+     -0.04,
+     -0.174,
+     -0.113
+    ],
+    "max": [
+     0.04,
+     0.001,
+     0.113
+    ]
+   },
+   "materials": [
+    "bag",
+    "bag_trim",
+    "gold"
+   ],
+   "triangles": 760
+  }
+ },
+ "anchors": {
+  "counter_main": {
+   "slots": [
+    [
+     -0.42,
+     0.282,
+     0.088
+    ],
+    [
+     -0.04,
+     0.282,
+     0.088
+    ],
+    [
+     0.34,
+     0.282,
+     0.088
+    ],
+    [
+     -0.23,
+     0.282,
+     -0.086
+    ],
+    [
+     0.15,
+     0.282,
+     -0.086
+    ],
+    [
+     0.46,
+     0.282,
+     -0.086
+    ]
+   ],
+   "top": [
+    0.0,
+    0.48,
+    0.0
+   ]
+  },
+  "case_wall": {
+   "slots": [
+    [
+     -0.37,
+     0.73,
+     0.01
+    ],
+    [
+     0.0,
+     0.73,
+     0.01
+    ],
+    [
+     0.37,
+     0.73,
+     0.01
+    ],
+    [
+     -0.37,
+     0.38,
+     0.01
+    ],
+    [
+     0.0,
+     0.38,
+     0.01
+    ],
+    [
+     0.37,
+     0.38,
+     0.01
+    ]
+   ]
+  },
+  "case_round": {
+   "slots": [
+    [
+     0.0,
+     0.44,
+     0.0
+    ]
+   ]
+  },
+  "register": {
+   "screen": {
+    "centre": [
+     0.0,
+     0.266,
+     -0.0554
+    ],
+    "normal": [
+     0.0,
+     0.2079,
+     0.9781
+    ],
+    "width": 0.224,
+    "height": 0.096
+   },
+   "display": {
+    "centre": [
+     0.0,
+     0.368,
+     -0.142
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "width": 0.134,
+    "height": 0.05
+   }
+  },
+  "register_drawer": {
+   "closed": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "slide": 0.14
+  },
+  "stone_tray": {
+   "top": [
+    0.0,
+    0.012,
+    0.0
+   ]
+  },
+  "door_frame": {
+   "hinge": [
+    -0.33,
+    0.0,
+    0.0
+   ]
+  },
+  "sign_board": {
+   "face": {
+    "centre": [
+     0.0,
+     0.15,
+     0.023
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "width": 0.98,
+    "height": 0.2
+   }
+  }
+ }
+}

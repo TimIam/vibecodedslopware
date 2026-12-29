@@ -995,7 +995,7 @@ function renderHud(force) {
     s.querySelector('.cdn').textContent = cd > 0.5 && !locked ? Math.ceil(cd) : '';
     s.classList.toggle('oom', !move && !locked && (h.res.cur < (a.cost || 0) || !!(a.oncePerStealth && h.sneaked?.[a.id]) || !!(a.stealth && !a.vanish && !h.stealthed && G.noHiding())));
   });
-  UI.Pet.sync();
+  UI.Pet.sync(); UI.Meter.sync();
   // cast bar
   const cb = $('#castbar');
   cb.classList.toggle('hidden', !h.casting);
@@ -2505,6 +2505,7 @@ UITrade.init({ G, tile: slotHtml, rarity: UI.rarityClass, crest: UI.classCrest, 
 addEventListener('pagehide', () => { if (G.trade.on) G.trade.cancel('away', true); });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
+UI.Meter.init({ G, showTip, hideTip });      // damage and healing per second (js/ui-meter.js)
 UI.Attack.init({ G, showTip, hideTip });      // the attack button at the end of the bar (js/ui-attack.js)
 UI.Items.init({ G, showTip, hideTip, dragged: () => G.char?.bag.slots[dragging?.bag], changed: () => { if (isOpen('bag')) renderPanels(true); } });      // the quick items at the other end (js/ui-items.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });

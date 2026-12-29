@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "bling-of-the-damned": {
+   "prompts": 1,
+   "tokens": 1522239,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-29T15:08:42-07:00",
+     "note": "Gem Dandy's jewelry shop in the world of Aisle of the Damned",
+     "prompts": 1,
+     "tokens": 1522239
+    }
+   ]
+  },
   "toot-suite": {
    "prompts": 4,
    "tokens": 798152,
@@ -675,9 +689,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 779,
-     "date": "2026-12-29T15:03:51-07:00",
-     "note": "the healing note stands clear of the quick items on a sideways phone"
+     "n": 780,
+     "date": "2026-12-29T15:03:09-07:00",
+     "note": "a damage and healing per second meter beside the chat"
     }
    ]
   },
