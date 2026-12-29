@@ -18,6 +18,19 @@ static float Changed(const Image& a, const Image& b, float e, int step)
 	}
 	return (float)hit / (n * n);
 }
+// The sharpest edge a pattern draws inside the table: share of the middle of the picture where its own brightness jumps between neighbours.
+// Changed() alone passed growth sectors that were only a wash of yellow, which nobody could see.
+static float Edges(const Image& a, const Image& b, float e, int step, float reach)
+{
+	const int B = 2, n = a.w / B; std::vector<float> d(n * n); int hit = 0, all = 0; static const float w[3] = { 0.30f, 0.59f, 0.11f };
+	for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) for (int c = 0; c < 3; c++) for (int j = 0; j < B; j++) for (int i = 0; i < B; i++) { const size_t k = ((y * B + j) * a.w + x * B + i) * 3 + c; d[y * n + x] += w[c] * ((float)Tone(a.rgb[k], e) - Tone(b.rgb[k], e)) / (B * B); }
+	for (int y = 2; y < n - 2; y++) for (int x = 2; x < n - 2; x++)
+	{
+		const float px = (x + 0.5f) / n * 2 - 1, py = (y + 0.5f) / n * 2 - 1; if (px * px + py * py > reach * reach) continue;
+		all++; if (std::max(std::fabs(d[y * n + x + 1] - d[y * n + x - 1]), std::fabs(d[(y + 1) * n + x] - d[(y - 1) * n + x])) > step) hit++;
+	}
+	return all ? (float)hit / all : 0;
+}
 int main(int argc, char** argv)
 {
 	const int size = argc > 1 ? atoi(argv[1]) : 160, spp = argc > 2 ? atoi(argv[2]) : 40, want = argc > 3 ? atoi(argv[3]) : 3; std::string only = argc > 4 ? argv[4] : ""; const bool lights = argc > 5; if (only == "all") only = "";
@@ -44,7 +57,8 @@ int main(int argc, char** argv)
 				Image a = Render(Pack(s.cut, q, s.inclusions, v), size, spp);
 				if (f.kind == Kind::Pick) { for (auto& i : s.inclusions) if (s.features[i.feature].obs != (Obs)o) rest.push_back(i); }
 				else { rest = s.inclusions; if ((Obs)o == Obs::SeedPlate) q.growthRatio = 0; else if ((Obs)o == Obs::ColourSheet) { rest.clear(); for (auto& i : s.inclusions) if (i.pat != PlatePat::Solid || i.shape != Shape::Plate) rest.push_back(i); } else q.growthStrength = 0; if ((Obs)o == Obs::FacetDoubling) q.biref = 0; if ((Obs)o == Obs::GrainMosaic) q.haze = 0; }
-				float c = Changed(a, Render(Pack(s.cut, q, rest, v), size, spp), 1, 14); shown = std::max(shown, c);
+				const Image without = Render(Pack(s.cut, q, rest, v), size, spp); float c = Changed(a, without, 1, 14);
+				if ((Obs)o == Obs::GrowthSectors) { const float edge = Edges(a, without, 1, 20, 0.42f * std::min(s.cut.rx, s.cut.ry) / v.field); c = edge > 0.06f ? edge : 0; } shown = std::max(shown, c);
 				char t[64]; if (lights) snprintf(t, 64, " %c%.1f", "DBFWO"[l], c * 100); else snprintf(t, 64, " %5.1f%%", c * 100); line += t;
 				char path[200]; if (lights) snprintf(path, 200, "Saved/See/%s_%d%c.ppm", f.key, seen, "DBFWO"[l]); else snprintf(path, 200, "Saved/See/%s_%d.ppm", f.key, seen); Save(a, path, 1);
 			}

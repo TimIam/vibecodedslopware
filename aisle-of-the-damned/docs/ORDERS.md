@@ -58,3 +58,15 @@ Tim: members should not stand about. "They should engage attack immediately on t
 - **The question.** With no quest to do, one member asks, at most every 7 min. The card is where invitations are, takes no keyboard and hides in a fight.
 - **Real players.** Each client moves only its own members, and only the group leader's client has a plan. The members of the others follow and fight as before.
 - Settings, Game, "Group takes the lead" turns the uninvited part off; a plan you choose still works.
+
+## Waypoints
+
+Tim: "be able to add waypoints to the map that are group visible and also visible on your mini-map when a waypoint on your local map is added."
+
+- Local map: a click or tap anywhere in the zone sets one, in the mist too (it lifts none of it). Click your own to remove it, drag it to move it; "Clear mine" takes all of yours, in every zone. A click on a groupmate's does nothing. Dragging the map, two fingers, or a second click within 0.4 s never sets or removes one.
+- Five a player, all zones together; a sixth takes the place of the oldest (`WAY.most`).
+- A pin has the colour of its owner's place in the group, the same on every screen. Yours has a flag in it, the others' a first letter. Beyond the frame of the local map it waits at the edge (a click looks there), beyond the minimap at its rim, tip outward. In another zone it is a pin on the world map, with the names in the tooltip, and the line in the chat names the zone.
+- Alone, yours goes when you come within 4 m, once you have been 8 m away. In a group nobody's arrival removes one: the others may still be on their way.
+- Yours are saved with the character (`flags.waypoints`), so a reload or leaving the group keeps them. The others' are never saved: they go when their owner leaves the group, or after 3 minutes without a word from them.
+
+Event `way` on the group's channel: `{ v: 1, w: [[zone, number, x, z], ...], q: 1 tell me yours, f: 1 one is new }`. Always the sender's whole list, sent at a change, repeated every 10 s and asked for on joining. `readWay` refuses anything else; `hear` takes it only from members you do not ignore, 10 in a row and then 2 a second. No text is sent. Places outside the zone are not shown.
