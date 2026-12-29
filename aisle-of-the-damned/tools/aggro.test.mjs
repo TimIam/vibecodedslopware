@@ -68,6 +68,11 @@ test('4: a taunt lets go as well when the taunter is taken away', () => {
   C.lose(w, t); t.z = 60; think(w, m); assert.equal(m.autoTarget, null);
 });
 
+test('a healer too far off to be noticed still had a hand in the kill (js/growth.js), and is never gone for', () => {
+  const w = world(), m = mob(w), a = man(w, 'butcher', 0, 2), b = man(w, 'mender', 0, 12, 'agent'); hit(w, a, m, 1); think(w, m); a.hp -= 500; C.heal(w, b, a, 60);
+  assert.ok(m.threat.has(b.id)); assert.equal(threatOf(m, b), 0); C.slay(w, a, m); think(w, m); assert.equal(m.autoTarget, null);
+});
+
 // ---------------------------------------------------------------- the real game
 let clock = 1.8e9;
 async function game({ zone = 'furrowfield', level = 4, agents = true, ruleset = 'pve', cls = 'hexer', at = [0, 200] } = {}) {

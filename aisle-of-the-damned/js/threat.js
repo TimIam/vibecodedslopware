@@ -24,9 +24,10 @@ export const weight = f => (f.isPet ? (f.stationary ? 1 : THREAT.pet) : THREAT.c
 export const threatOf = (m, f) => m.threat?.get(f.id) || 0;
 
 const listens = m => m.isMonster && m.alive && !m.puppet && !m.evading && m.ai !== 'scripted';
+const minds = (m, f) => listens(m) && f.team !== m.team && f.kind !== 'guard' && f.kind !== 'ground';
 /** direct: f did it to m itself. */
 export function add(m, f, v, direct = false) {
-  if (!(v > 0) || !listens(m) || f.team === m.team || f.kind === 'guard' || f.kind === 'ground') return;
+  if (!(v > 0) || !minds(m, f)) return;
   (m.threat ||= new Map()).set(f.id, threatOf(m, f) + v);
   if (direct) (m.threat.did ||= new Set()).add(f.id);
 }
@@ -34,11 +35,13 @@ export function add(m, f, v, direct = false) {
 export const near = (m, f) => Math.hypot(f.x - m.x, f.y - m.y) <= (m.aggroR || 9);
 /** May m's attention move to f? */
 export const may = (m, f) => near(m, f) || !!m.threat?.did?.has(f.id) && (m.dungeon || !m.home || Math.hypot(f.x - m.home[0], f.y - m.home[1]) <= THREAT.leash);
+// what f did to somebody else in m's fight: from too far away it is no threat, but f had a hand in it (js/growth.js pays by who is on the list)
+const hear = (m, f, v) => { if (near(m, f)) add(m, f, v); else if (minds(m, f)) (m.threat ||= new Map()).set(f.id, threatOf(m, f)); };
 /** f took v off m. */
 export function struck(w, f, m, v) {
   const t = v * weight(f); add(m, f, t, true);
   if (t > 0 && THREAT.class[f.classId] && !f.isMonster) for (const o of w.entities) {
-    if (o !== m && o.isMonster && o.alive && o.autoTarget != null && o.team === m.team && Math.hypot(o.x - f.x, o.y - f.y) <= THREAT.reach && near(o, f)) add(o, f, t * THREAT.around);
+    if (o !== m && o.isMonster && o.alive && o.autoTarget != null && o.team === m.team && Math.hypot(o.x - f.x, o.y - f.y) <= THREAT.reach) hear(o, f, t * THREAT.around);
   }
 }
 /** f controlled m (combat.js applyCC): the least there is, so that a monster in a fight knows of it. One at peace is not drawn by it. */
@@ -47,7 +50,7 @@ export function held(m, f) { if (m.isMonster && m.autoTarget != null) add(m, f, 
 export function healed(w, f, on, v) {
   if (!(v > 0) || f.isMonster) return;
   const all = w.entities.filter(m => listens(m) && m.team !== f.team && (m.autoTarget === on.id || m.autoTarget === f.id || m.threat?.has(on.id) || m.threat?.has(f.id)));
-  for (const m of all) if (near(m, f)) add(m, f, v * THREAT.heal / all.length);
+  for (const m of all) hear(m, f, v * THREAT.heal / all.length);
 }
 export function taunted(w, m, f, secs = THREAT.hold) {
   if (m.evading) return;      // on its way home it hears nobody, and does not come back for them either
