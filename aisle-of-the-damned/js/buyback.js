@@ -3,6 +3,7 @@
 // Online the server keeps the list and moves the item and the gold (aotd.buyback, sell_to_vendor, buy_back in
 // supabase/migrations/20261225120000_aotd_buy_back.sql); offline it is in the character's save, by the same rules.
 // js/ui-buyback.js draws it.
+import { firstFree } from './bag.js';
 export const KEEP = 12, DAYS = 7;
 const LIFE = DAYS * 86400e3, FIGHT = 12;      // seconds: what is sold in a fight with another player is gone
 
@@ -10,7 +11,7 @@ const LIFE = DAYS * 86400e3, FIGHT = 12;      // seconds: what is sold in a figh
 export const fresh = (rows, now) => (Array.isArray(rows) ? rows : []).filter(r => r?.item && r.price >= 1 && now - r.at < LIFE).slice(0, KEEP);
 export const remember = (rows, row, now) => fresh([row, ...(rows || [])], now);
 // Where it goes: the slot it was sold from if that is free, else the first free one, else -1.
-export const homeSlot = (slots, was) => (Number.isInteger(was) && was >= 0 && was < slots.length && !slots[was] ? was : slots.findIndex(s => !s));
+export const homeSlot = (bag, was) => { const k = firstFree(bag); return k >= 0 && Number.isInteger(was) && was >= 0 && was < (bag.size || bag.slots.length) && !bag.slots[was] ? was : k; };
 
 // A story step can count what you sell to a shopkeeper. The same goods count once: what counted and was bought back
 // does not count again. book: { counted, credit }, units by item, kept in the save.
@@ -66,7 +67,7 @@ export function attachBuyback(G, { say, Net, flushClaim, storyEvt, now = Date.no
     if (!row) return fail('The shopkeeper no longer has that.');
     if (!here()) return fail('Move back to the shopkeeper to trade.');
     if (ch.gold < row.price) return fail(`You need ${row.price}g to buy that back. You have ${ch.gold}g.`);
-    if (homeSlot(ch.bag.slots, row.slot) < 0) return fail('Your bag is full. Make room first.');
+    if (homeSlot(ch.bag, row.slot) < 0) return fail('Your bag is full. Make room first.');
     if (Net.isOnline()) {
       G.buying = true; B.busy = id;
       try {
@@ -82,7 +83,7 @@ export function attachBuyback(G, { say, Net, flushClaim, storyEvt, now = Date.no
     } else {
       ch.buyback = B.list().filter(r => r !== row);
       ch.gold -= row.price;
-      ch.bag.slots[homeSlot(ch.bag.slots, row.slot)] = row.item;
+      ch.bag.slots[homeSlot(ch.bag, row.slot)] = row.item;
       boughtUnits(book(), row.item);
       B.rev++;
       if (row.item.netId) Net.buyBack(row.item.netId);      // net.js's offline world follows

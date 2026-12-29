@@ -1564,8 +1564,9 @@ function renderBag() {
     : 'Right-click a slot to lock it (6 max). Drag to a shelf to stock. Double-click gear to wear it.';
   const eat = i => { if (performance.now() - ateAt < 600) return; ateAt = performance.now(); G.useConsumable(i); hideTip(); renderPanels(true); };      // the second half of a double-click is not a second helping
   G.char.bag.slots.forEach((it, i) => {
-    const locked = Bag.isProtected(bag, i);
-    const d = el('div', 'islot' + (locked ? ' prot' : '') + (it ? ' has' + UI.rarityClass(it) : ''), slotHtml(it) + (locked ? `<i class="lk">${UI.menuIcon('lock')}</i>` : ''));
+    const locked = Bag.isProtected(bag, i), late = bag.size && i >= bag.size;
+    if (late && !it) return;
+    const d = el('div', 'islot' + (locked ? ' prot' : '') + (late ? ' late' : '') + (it ? ' has' + UI.rarityClass(it) : ''), slotHtml(it) + (locked ? `<i class="lk">${UI.menuIcon('lock')}</i>` : ''));
     d.dataset.i = i;
     d.oncontextmenu = ev => { ev.preventDefault(); G.toggleProtect(i); panelSig.bag = ''; renderPanels(true); };
     if (it) {
@@ -1606,7 +1607,7 @@ function renderBag() {
   quick.id = 'bag-quick';
   quick.append(binButton());
   ($('#bag-bank') || $('#bag-cart') || box).after(quick);
-  $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: a winning rival takes everything in your ' + (bag.slots.length - prot) + ' unlocked slots.</span>' : 'PvE: you never lose your bag.'} Alt-click salvages (needs Salvaging).`;
+  $('#bagnote').innerHTML = `<div class="bn-top"><span><b>${Bag.freeSlots(bag)}</b> of ${bag.size || bag.slots.length} free</span><span><b>${prot}/${holding ? Bag.MAX_PROTECTED + 1 : Bag.MAX_PROTECTED}</b> slots locked</span></div>${Bag.waiting(bag) ? `<span class="latenote">Your bag is full: ${Bag.waiting(bag)} more waiting for room. Free a slot to keep ${Bag.waiting(bag) > 1 ? 'them' : 'it'}.</span> ` : ''}${G.char.ruleset === 'pvp' ? '<span class="pvpwarn">PvP: a winning rival takes everything in your ' + ((bag.size || bag.slots.length) - prot) + ' unlocked slots.</span>' : 'PvE: you never lose your bag.'} Alt-click salvages (needs Salvaging).`;
 }
 // The Cart Golem's basket (js/cart.js) under the bag: open while the golem is out, closed (but kept) otherwise.
 function renderCart(box) {

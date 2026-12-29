@@ -13,6 +13,7 @@
 // Online, nothing here ever leaves the bag out of step with the server: the dropped items leave the bag before the
 // report, syncs wait for the report (G.deathBusy), loot still being claimed is claimed first so the body takes it
 // too, and a report that fails puts everything back in the bag.
+import { firstFree } from './bag.js';
 import * as Corpse from './corpse.js';
 import * as Net from './online.js';
 import { legendaryOf } from './net.js';
@@ -146,7 +147,7 @@ export function attachCorpseRun(G, { say, addToBag, flushClaim }) {
       for (const it of [...lf]) { if (!addToBag(it)) break; lf.splice(lf.indexOf(it), 1); taken++; }
     } else {
       for (const it of [...lf]) {
-        const k = G.char.bag.slots.indexOf(null); if (k < 0) break;
+        const k = firstFree(G.char.bag); if (k < 0) break;
         const r = await Net.moveItem(it.bankSlot, k, it, 'bank', 'bag');
         if (!r.ok) break;
         G.char.bag.slots[k] = it; delete it.bankSlot; lf.splice(lf.indexOf(it), 1); taken++;
