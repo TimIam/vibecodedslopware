@@ -73,14 +73,17 @@ test('offline the little server keeps the same rules', async () => {
 // ---- js/commission-play.js on the offline world
 async function rig(people = 1) {
   const w = await world(), said = [], told = [], cast = createCast(3); let at = null, t = Date.now();
-  const G = { server: { id: 3 }, mode: 'town', time: 0, char: { name: 'Ann', cls: 'bouncer', level: 1, gold: 100, xp: 0, flags: {}, prof: newProfessions('Ann'), bag: { slots: Array(25).fill(null), protected: [] } }, hero: { x: 0, z: 0, alive: true }, inCombat: () => false, nearSmith: () => G.smith, counts: () => ({}),
-    interactables: () => [{ kind: 'smithy', x: 50, z: 0 }], trade: { unfit: () => null, on: null, asks: [] }, agents: { on: true, list: () => cast.slice(0, seats(people)), whereIs: id => (at === id ? { x: 2, z: 0 } : null), tradeSay: (id, m) => told.push([id, m]), idleNear: (d, f) => (at && f(at) ? { id: at } : null) } };
+  const G = { grown: 0, server: { id: 3 }, mode: 'town', time: 0, char: { name: 'Ann', cls: 'bouncer', level: 1, gold: 100, xp: 0, flags: {}, prof: newProfessions('Ann'), bag: { slots: Array(25).fill(null), protected: [] } }, hero: { x: 0, z: 0, alive: true }, inCombat: () => false, nearSmith: () => G.smith, counts: () => ({}),
+    interactables: () => [{ kind: 'smithy', x: 50, z: 0 }], trade: { unfit: () => null, on: null, asks: [] }, agents: { on: true, list: () => cast.slice(0, seats(people)).map(a => ({ ...a, level: a.level + G.grown })), get: id => ({ a: { ...cast.find(a => a.id === id), base: cast.find(a => a.id === id).level } }), whereIs: id => (at === id ? { x: 2, z: 0 } : null), tradeSay: (id, m) => told.push([id, m]), idleNear: (d, f) => (at && f(at) ? { id: at } : null) } };
   const Net = { hasServerCharacter: () => true, isOnline: () => false, trade: async (fn, ...a) => { try { return { ok: true, data: await w.net[fn](w.c.id, ...a) }; } catch (e) { return { ok: false, status: e.status, error: `${e.status} ${e.message}` }; } } };
   const C = attachCommissions(G, { say: m => said.push(m), Net, gainXp: n => { G.char.xp += n; }, canOffer: it => it.netId != null, now: () => t, random: () => 0, every: () => 0 }); C.start(); await C.refresh();
   return { ...w, G, C, said, told, cast, near: id => { at = id; }, pass: ms => { t += ms; } };
 }
 test('each order has a buyer it fits, and nobody asks for everything', async () => {
   for (const people of [1, 40, 100]) { const { C } = await rig(people), l = C.all(), n = {}; assert.equal(l.length, PROFS.length * SLOTS); for (const o of l) { n[o.who.id] = (n[o.who.id] || 0) + 1; if (o.cls && people < 50) assert.equal(o.who.cls, o.cls); if (people === 1 && o.level < 25) assert.ok(o.who.level >= o.level, `${o.name} for level ${o.who.level}`); } if (people === 1) assert.ok(Math.max(...Object.values(n)) <= 3, JSON.stringify(n)); }
+});
+test('an agent that has gained levels with one player asks the same of everybody', async () => {
+  const a = await rig(), b = await rig(); b.G.grown = 4; b.C.start(); assert.deepEqual(a.C.all().map(o => o.who.id), b.C.all().map(o => o.who.id)); assert.equal(b.C.all()[0].who.level, a.C.all()[0].who.level + 4);
 });
 test('take, make, hand over: the thing goes only when you say so, and only near the buyer or a supplier', async () => {
   const R = await rig(), { C, G, W, c, net } = R; assert.equal(C.reach(C.all()[0]), 'other'); assert.equal(C.chat(), null, 'nobody asks who cannot');

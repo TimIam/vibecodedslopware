@@ -24,13 +24,14 @@ export function attachCommissions(G, { say, Net, gainXp, canOffer, now = () => D
   /** Every order that stands, each with its buyer: { ...order, who: { id, name, cls, level } }. */
   S.all = () => {
     if (!S.on) return [];
+    // by the level of the cast, not the one it has earned with you (js/growth.js): everybody sees the same one ask
     const m = Math.floor(secs() / 20); if (cache.at === m && cache.server === G.server.id) return cache.l;
-    const crowd = G.agents.list().map(a => ({ ...a, i: +a.id.split(':')[2] })), load = new Map(), was = held, l = ordersAt(G.server.id, secs()); held = new Map();
-    const suits = (o, a) => (!o.cls || a.cls === o.cls) && a.level >= o.level, give = (o, a) => { o.who = a; held.set(o.key, a.id); load.set(a.id, (load.get(a.id) || 0) + 1); };
+    const crowd = G.agents.list().map(a => ({ ...a, base: G.agents.get(a.id)?.a.base ?? a.level, i: +a.id.split(':')[2] })), load = new Map(), was = held, l = ordersAt(G.server.id, secs()); held = new Map();
+    const suits = (o, a) => (!o.cls || a.cls === o.cls) && a.base >= o.level, give = (o, a) => { o.who = a; held.set(o.key, a.id); load.set(a.id, (load.get(a.id) || 0) + 1); };
     for (const o of l) { const a = was.has(o.key) && crowd.find(a => a.id === was.get(o.key)); if (a && suits(o, a)) give(o, a); }      // whoever asked goes on asking
     for (const o of l) if (!o.who) {
       let best = null, bs = Infinity;
-      for (const a of crowd) { const s = Math.abs(a.level - o.level) + (suits(o, a) ? 0 : 100) + (o.cls && a.cls !== o.cls ? 100 : 0) + (load.get(a.id) || 0) * 30 + a.i / 1000; if (s < bs) { bs = s; best = a; } }
+      for (const a of crowd) { const s = Math.abs(a.base - o.level) + (suits(o, a) ? 0 : 100) + (o.cls && a.cls !== o.cls ? 100 : 0) + (load.get(a.id) || 0) * 30 + a.i / 1000; if (s < bs) { bs = s; best = a; } }
       if (best) give(o, best);
     }
     cache = { at: m, server: G.server.id, l: l.filter(o => o.who) }; return cache.l;
