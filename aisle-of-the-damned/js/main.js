@@ -54,6 +54,7 @@ import * as Cave from './cave.js';
 import { wayOut, wayOff, touches } from './cam-solid.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
 import * as UIOrders from './ui-orders.js';      // the order wheel and the marks (js/orders.js)
+import * as UIHover from './ui-hover.js';      // the pointer over somebody, and skills cast on them
 import { createOrdersView } from './orders-view.js';
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
@@ -2229,6 +2230,24 @@ function personAt(cx, cy) {
   let best = null, bd = 26; for (const e of all) { const d = off(e); if (d < bd && !walled(e.x, 0.9, e.z)) { bd = d; best = e; } }
   const foe = best && pickEntity(cx, cy); return best && !(foe && off(foe) < bd) ? personOf(best) : null;
 }
+/** Whose nameplate is at this point: a name counts like the figure under it. */
+function plateAt(cx, cy) {
+  for (const d of labels.values()) { const e = d._e; if (!e?.alive || e === G.hero || !d._on || d.style.display === 'none' || d.style.opacity !== '' && +d.style.opacity < 0.2) continue; const r = d.getBoundingClientRect(); if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return e; }
+  return null;
+}
+/** Who a skill pressed now would go to (js/ui-hover.js): the plate or the figure at this point, of two the nearer. */
+function hoverAt(cx, cy) {
+  const rival = rivalAt(cx, cy); if (rival) return rival; if (G.pvp?.active) return null;
+  const plate = plateAt(cx, cy); if (plate) return plate;
+  const low = inPlace(), off = e => { const [sx, sy] = toScreen(e.x, 0.9 * (e.scale || 1), e.z); return Math.hypot(sx - cx, sy - cy); };
+  const [f, a] = low ? [pickBody(cx, cy), pickBody(cx, cy, true)] : [false, true].map(friendly => { const e = pickEntity(cx, cy, friendly); return e && { it: e, d: off(e) }; });
+  if (f && !(a && a.d < f.d)) return low && !whatIsAt(cx, cy)?.foe ? null : f.it;
+  if (!a) return null;
+  if (G.inCombat() || a.it.hp < a.it.maxHp) return a.it;      // in peace the herb at their feet comes first, as for a click
+  const on = whatIsAt(cx, cy); return on?.use || on?.loot ? null : a.it;
+}
+const HOVER = UIHover.init({ G, canvas, look: hoverAt, locked: () => LOOK.locked, scale: () => UI.Prefs.ui.scale || 1, boxes: UI.Plates.hudBoxes, slots: () => $('#skillbar').children,
+  ok: () => G.mode !== 'title' && !(LOOK.turning && !LOOK.locked) && !WHEEL.on && !G.rideState?.() && !covered() && !Social.menuOpen() });
 const canStrike = who => (who.agent ? G.agents.canAttack(who.id) : opponents().some(o => o.id === who.id));
 function openMenu(who, ev) { const e = figureOf(who); if (e && e.team === G.hero.team) G.selectTarget(e); G.picked = { id: who.id, name: who.name }; Social.menu(who, ev); }
 let byTouch = false; addEventListener('pointerdown', ev => { byTouch = ev.pointerType === 'touch'; }, true);
@@ -2254,10 +2273,10 @@ async function press(ev) {
   if (ev.button === 2) {
     if (G.mode === 'shop' && p) { const [cx, cz] = worldToShop(p.x, p.z); const f = fixtureAtCell(G.shop, cx, cz); if (f) { askSellFixture(f.id); return; } }
     const who = named || personAt(ev.clientX, ev.clientY); if (who) { if (who.agent && canStrike(who)) G.agents.attack(who.id); else openMenu(who, ev); return; }
-    const e = pickEntity(ev.clientX, ev.clientY); if (e) G.attack(e);
+    const e = [plateAt(ev.clientX, ev.clientY)].find(o => o && o.team !== G.hero.team) || pickEntity(ev.clientX, ev.clientY); if (e) G.attack(e);
     return;
   }
-  const on = whatIsAt(ev.clientX, ev.clientY) || {}, { loot: g, use: it, peer: o } = on;
+  const plate = plateAt(ev.clientX, ev.clientY), on = (plate && plate.team !== G.hero.team ? { foe: plate } : whatIsAt(ev.clientX, ev.clientY)) || {}, { loot: g, use: it, peer: o } = on;
   if (on.foe || on.ally) {
     G.selectTarget(on.foe || on.ally);
     const who = on.ally && personOf(on.ally); if (who) { G.picked = { id: who.id, name: who.name }; if (byTouch && !G.inCombat()) Social.menu(who, ev); }
@@ -2317,7 +2336,7 @@ function crosshair(dt) {
   if (CROSS._on !== on) CROSS.classList.toggle('on', CROSS._on = on);
   if (!on || (crossT -= dt) > 0) return; crossT = 0.08;
   const mid = [innerWidth / 2, innerHeight / 2], at = whatIsAt(...mid), foe = !!(at?.foe || rivalAt(...mid));      // the very questions a click asks
-  CROSS.classList.toggle('foe', foe); CROSS.classList.toggle('use', !!at && !foe);
+  CROSS.classList.toggle('foe', foe); const friend = !foe && LOOK.locked && HOVER.mood === 'ally'; CROSS.classList.toggle('friend', friend); CROSS.classList.toggle('use', !!at && !foe && !friend);
 }
 canvas.addEventListener('dragover', ev => { if (G.mode === 'shop' || dragging?.bag != null) ev.preventDefault(); });
 canvas.addEventListener('drop', async ev => {
@@ -2362,7 +2381,8 @@ addEventListener('keydown', ev => {
     return;
   }
   if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
-  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } const at = G.abilityList().findIndex(a => a.key === act); G.cast(at >= 0 ? at : +act.slice(5) - 1); }
+  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } const at = G.abilityList().findIndex(a => a.key === act); G.cast(at >= 0 ? at : +act.slice(5) - 1, false, HOVER.now()); }
+  else if (act === 'attack') { ev.preventDefault(); if (!ev.repeat) G.control.toggle(); }
   else if (act === 'orders') { ev.preventDefault(); if (!ev.repeat) WHEEL.key(ev, ...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 })); }
   else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
@@ -2372,7 +2392,7 @@ addEventListener('keydown', ev => {
   else if (act === 'questArrow' && !ev.repeat) toggleQuestArrow();
   else if (act === 'recall' && !ev.repeat) TRAVEL.recall();
   else if (act === 'mount' && !ev.repeat) G.mountUp();   // the Runaway Trolley (js/travel.js)
-  else if (act === 'legendary' && !ev.repeat) G.castLegendary();
+  else if (act === 'legendary' && !ev.repeat) G.castLegendary(false, HOVER.now());
   else if (act?.startsWith('pet') && !ev.repeat) UI.Pet.action(act);   // the pet bar (js/ui-pet.js)
   else if (act === 'target') { if (UI.focusInUi()) return; ev.preventDefault(); const e = ev.shiftKey ? null : pickTab(); if (e) G.selectTarget(e, { keep: true }); else if (!UI.focusFrontWindow() && ev.shiftKey) UI.Cards.focus(); }   // no enemy in reach (or Shift): Tab walks the front window instead
   else if (k === 'escape') { const busy = [AUTO.stop(), FORWARD.stop(), FOLLOW.stop(`You stopped following ${FOLLOW.name}.`), UIProp.close(), SIEGE.close()].some(Boolean) || panels.some(isOpen) || build.type || G.target || G.fishing || G.hero?.chopping; G.stopChop?.(); if (G.fishing && !panels.some(isOpen)) G.stopFishing?.('stopped'); closePanels(); build.type = null; ghost.visible = false; G.selectTarget(null); UI.hideTip(); if (!busy) UI.Menu.toggleSys(true); }   // nothing left to close: the game menu
@@ -2455,7 +2475,7 @@ function render(dt, live = false) {
   CROSSV.frame(dt);
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick(); ADMIN.tick(dt);   // the stable, the horse, the recall button, the trolley; the debug menu's place list
   ORDERSV.frame(Math.atan2(-RIG.onScreen(0, 1)[0], RIG.onScreen(1, 0)[0]));
-  syncLabels(); FISHUI.frame(); crosshair(dt);
+  syncLabels(); FISHUI.frame(); crosshair(dt); HOVER.frame(); UI.Attack.sync();
   SIEGE.tick(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
 }
@@ -2483,6 +2503,7 @@ UITrade.init({ G, tile: slotHtml, rarity: UI.rarityClass, crest: UI.classCrest, 
 addEventListener('pagehide', () => { if (G.trade.on) G.trade.cancel('away', true); });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
+UI.Attack.init({ G, showTip, hideTip });      // the attack button at the end of the bar (js/ui-attack.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
 requestAnimationFrame(frame);
 
@@ -2491,7 +2512,7 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   G, ready: true, env,
   ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
-  models: modelStatus, net: Net, wild: WILDV, wheel: WHEEL, ordersView: ORDERSV,
+  models: modelStatus, net: Net, wild: WILDV, wheel: WHEEL, ordersView: ORDERSV, hover: HOVER,
   crowd: n => { if (n !== undefined) crowdFull = n; return { ...Simple.stats }; },      // how many are drawn whole (null: as the graphics settings say, Infinity: everybody)
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
   async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve', agents: !!o.agents }); return this.state(); },

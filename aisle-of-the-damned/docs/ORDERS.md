@@ -35,6 +35,7 @@ For a real player it is a word and a symbol. Companions obey their own player; i
 
 - Attack: everybody on it, up to 45 m from you, whatever you hit.
 - Crowd control: whoever can do it soonest, again before it runs out. A snare does not count: it holds nobody. All skills that could hold it are kept for it, no area skill goes off beside it, their pets stay off. If you hit it yourself once nothing else is left, they join in.
+- Whoever is held by a mez, sleep or root is spared without a mark too, until you hit it yourself or mark it Attack (`js/control.js`).
 - Leave alone: never touched, even if you attack it.
 - Interrupt: the best one waits in reach with the skill ready.
 - Defend: tanks and healers first; taunt, heal, stand by them. 25 s.

@@ -329,6 +329,13 @@ export function abilityIcon(a, clsId) {
   return tile(abilityPalette(a, clsId), ABILITY[icon] || KIND_GLYPH[a.heal ? 'heal' : a.type] || g.question);
 }
 
+const FIST = { butcher: 'great_weapon', shoplifter: 'dagger', hexer: 'staff', auditor: 'wand', mender: 'wand', greeter: 'wand' };      // what a class swings with empty hands
+/** The attack button: the weapon in hand on the class's own tile. */
+export function attackIcon(clsId, item = null) {
+  const it = item ? { ...item, rarity: null } : { slot: clsId === 'stocker' ? 'ranged' : 'main_hand', base: clsId === 'stocker' ? 'thrown' : FIST[clsId] || 'sword', level: 1 };
+  return Art.gear(it, { pal: CLASS_PAL[clsId] }) || tile(CLASS_PAL[clsId] || 'slate', WEAPON[it.base] || KIND_GLYPH.attack);
+}
+
 // ---------------------------------------------------------------- classes, races, monsters
 const CLASS_GLYPH = {
   bouncer: g.shield, butcher: at(0, 0, 1, -38, g.cleaver), shift_lead: at(0, 0, 0.95, 0, g.megaphone), shoplifter: g.mask, stocker: g.crate,
