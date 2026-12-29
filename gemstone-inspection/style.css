@@ -45,15 +45,31 @@ canvas#eye:active{cursor:grabbing}
 #stage{flex:1;position:relative;container-type:size;overflow:hidden}
 #benchhost{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(98cqw,98cqh);aspect-ratio:1}
 #pin{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #000,inset 0 0 0 1px #000;pointer-events:none}
-#readout{position:absolute;right:12px;top:10px;color:#aab1bd;font-size:13px;text-align:right;pointer-events:none;white-space:pre-line}
+#stage.two #benchhost{width:min(98cqw,calc(196cqh - 60px));aspect-ratio:2;top:calc(50% + 14px)}
+/* the middle line keeps the two pictures apart; the dots help crossed eyes to lock */
+#stage.two #benchhost::before{content:"";position:absolute;inset:0 calc(50% - 3px);background:var(--stage);pointer-events:none}
+#stage.two #benchhost::after{content:"";position:absolute;left:25%;top:-17px;width:9px;height:9px;margin-left:-5px;border-radius:50%;background:#f1f3f6;box-shadow:calc(min(98cqw,196cqh - 60px)/2) 0 #f1f3f6}
+#stereo{position:absolute;left:10px;top:10px;background:#272a33e6;border-color:#444956;color:#f1f3f6}
+#stereo:hover{border-color:#aab1bd}#stereo[aria-pressed=true]{background:#f1f3f6;border-color:#f1f3f6;color:var(--ink)}
+#osd{position:absolute;inset:0;pointer-events:none;color:#f1f3f6;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;text-shadow:0 0 3px #000,0 0 6px #000}
+#readout{position:absolute;right:10px;bottom:8px;white-space:pre}
+#scalebar{position:absolute;left:10px;right:10px;bottom:8px;width:100%;display:grid;gap:3px;justify-items:start}
+#bar{display:block;height:7px;border:solid #fff;border-width:0 2px 2px;filter:drop-shadow(0 0 1px #000)}
+#stage.two #readout{right:auto;left:0;bottom:-22px;font-weight:400;text-shadow:none;color:#aab1bd}
 #wait{position:absolute;inset:0;margin:auto;height:max-content;padding:0 24px;text-align:center;color:#e8ebf0}
 #say{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:max-content;max-width:min(92%,620px);background:var(--paper);border-radius:6px;padding:11px 16px;box-shadow:0 6px 24px #0009;cursor:pointer}
 #card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92%,560px);background:var(--paper);border-radius:6px;padding:20px 22px;display:grid;gap:14px}
 #card .big{font-size:clamp(20px,3.4cqw,28px);line-height:1.2;font-weight:700}
 #card canvas{width:100%;height:96px;display:block;border-radius:3px}
 #card .scale{display:flex;justify-content:space-between}
-#card canvas.tall{height:auto}#card .dial{width:100%}
+#card canvas.tall{height:auto}#card canvas.scan{touch-action:none;cursor:ns-resize}#card .dial{width:100%}
 #card{max-height:calc(100% - 16px);overflow:auto}
+#card.print{width:min(98%,760px);padding:0;border-radius:0;background:none;display:block;max-height:100%}
+.sheet{min-width:460px}#card .sheet canvas{height:auto;border-radius:0}
+.feeding canvas{animation:feed calc(var(--lines)*.028s) steps(var(--lines))}
+@keyframes feed{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){.feeding canvas{animation:none}}
+.unseen{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:pre}
 #controls{background:#1a1c23;color:#e8ebf0;padding:9px 10px;display:flex;flex-wrap:wrap;gap:7px 8px;align-items:center}
 #controls:empty{display:none}
 #controls button{background:#272a33;border-color:#444956;color:#f1f3f6}
@@ -87,7 +103,10 @@ input[type=range]{width:100%;height:24px;margin:0;accent-color:var(--ruby);curso
 .odds .is i{background-image:linear-gradient(var(--ruby),var(--ruby))}.odds .is{font-weight:700}
 .there{display:grid;gap:3px;padding-bottom:9px}
 .there button{display:grid}.there button small{color:var(--good);font-weight:700}
-.w0,.w1,.w2{font-size:13px;font-weight:700}.w2{color:var(--ruby)}.w1{color:var(--brass)}.w0{color:var(--soft)}
+/* one colour for each thing a sign can say: green proves, amber points to, gray fits, red rules out */
+.claim{font-size:14px;line-height:1.35;color:var(--ink)}
+.claim b{display:inline-block;color:#fff;background:var(--claim);border-radius:3px;padding:0 6px;font-size:13px}
+.c0{--claim:#5a606c}.c1{--claim:var(--brass)}.c2{--claim:var(--good)}.c3{--claim:var(--bad)}
 
 /* handbook */
 dialog{border:0;padding:0;width:min(1060px,calc(100vw - 24px));height:min(860px,calc(100dvh - 76px));margin:64px auto 12px;border-radius:6px;color:var(--ink);background:var(--paper);overflow:hidden}
@@ -108,9 +127,11 @@ dialog::backdrop{background:#0c0d12c9}
 .pics.wide{grid-template-columns:1fr}.pics.wide img{aspect-ratio:5}
 .pics small{line-height:1.25}
 .names .pics{padding-top:6px}.names .close img{aspect-ratio:1.35}
-.chips{position:sticky;top:-6px;z-index:1;display:flex;flex-wrap:wrap;gap:5px;margin:-6px -20px 0;padding:12px 20px 9px;background:var(--paper);border-bottom:1px solid var(--line)}
+.pins{position:sticky;top:-6px;z-index:1;margin:-6px -20px 0;background:var(--paper);border-bottom:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;padding:12px 20px 9px}
 .chips button,.mine button{min-height:32px;padding:3px 9px;font-size:14px}
-.mine{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:12px 20px;margin:0 -20px;background:#fff6d6}
+.mine{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 20px;background:#fff6d6;max-height:30vh;overflow:auto}
+#page dl.legend{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:5px 9px;align-items:baseline;padding-top:14px;max-width:80ch}
 #page a{color:#0b57a8}
 #page dl{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:6px 8px;padding-top:10px;overflow-wrap:anywhere;font-size:14px}#page dd{margin:0}#page dt{font-weight:700}
 
@@ -142,7 +163,8 @@ dialog::backdrop{background:#0c0d12c9}
   body[data-screen=title] #eye{touch-action:pan-y}
   .entry{grid-template-columns:minmax(0,1fr)}
   .entry .pics{max-width:420px}
-  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.chips button{flex:none}
+  .chips,.mine{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.chips>*,.mine>*{flex:none}
+  #page dl.legend{grid-template-columns:auto 1fr}
 }
 @media(max-width:520px){#lists{grid-template-columns:minmax(0,1fr)}#lists section{grid-column:1/-1}#menu>p{font-size:16px}}
 @media(max-width:1060px) and (max-height:420px){#title #hero{height:70dvh}}

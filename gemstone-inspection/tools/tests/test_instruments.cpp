@@ -47,6 +47,20 @@ int main(int argc, char** argv)
 			CHECK(readings == (Info(st.truth).species == Species::Diamond ? 0 : 1), "%d dichroscope readings", readings);
 			if (has(Obs::ColourOrange) && st.truth != Class::BlueGlass) CHECK(has(Obs::DichroOrange) || has(Obs::DichroOne), "an orange stone needs its own pair");
 		}
+		// every stone has one laboratory finding and a printed report that fits the paper, keeps to findings and says the same as the reading
+		{
+			int found = 0; Obs lab = Obs::Count; for (Obs o : st.facts) if (Info(o).tool == Tool::Analysis) { found++; lab = o; } CHECK(found == 1, "%d laboratory findings", found);
+			const std::string r = Report(st); CHECK(r == Report(st) && r == s.Dial(Tool::Analysis), "another report the second time"); size_t from = 0; int lines = 0;
+			while (from < r.size()) { const size_t to = r.find('\n', from); CHECK(to - from <= (size_t)ReportWidth, "line of %d signs: %s", (int)(to - from), r.substr(from, to - from).c_str()); from = to + 1; lines++; } CHECK(lines > 20 && lines < 75, "%d lines", lines);
+			for (const char* w : { "NATURAL", "SYNTHETIC", "GROWN", "HEATED", "HPHT", "CVD", "TREATED" }) CHECK(r.find(w) == std::string::npos, "%s: the report gives the answer away: %s", Info(st.truth).key, w);
+			auto line = [&](const char* w, const char* v) { const size_t a = r.find(std::string("   ") + w); return a != std::string::npos && r.substr(a, r.find('\n', a) - a).find(v) != std::string::npos; }; auto shows = [&](const char* w) { return r.find(std::string("   ") + w) != std::string::npos && !line(w, " ND ") && !line(w, " BDL "); };
+			const Species sp = Info(st.truth).species;
+			if (lab == Obs::LabHPHT) CHECK(shows("882.6") && !shows("736.6"), "HPHT report"); if (lab == Obs::LabCVD) CHECK(shows("736.6") && !shows("882.6") && line("DIAMOND TYPE", "IIA"), "CVD report"); if (lab == Obs::LabDiamond) CHECK(!shows("736.6") && !shows("882.6") && shows("741.2"), "natural diamond report");
+			if (sp == Species::Ruby && lab == Obs::LabNatural) CHECK(shows("GA ") && !shows("3232") && !shows("PT "), "ruby report"); if (lab == Obs::LabHeated) CHECK(shows("3309") && shows("3232"), "heated report");
+			if (sp == Species::Ruby && lab == Obs::LabFlux) CHECK(shows("PT ") || shows("LA "), "flux report"); if (sp == Species::Emerald && lab == Obs::LabFlux) CHECK(!shows("3698"), "flux emerald report"); if (lab == Obs::LabDiffused) CHECK(shows("BE ") || r.find("TITANIUM AGAINST") != std::string::npos, "diffusion report");
+			if (lab == Obs::LabFiller) CHECK(r.find("PBO") != std::string::npos || shows("2870") || shows("2925"), "filler report"); if (lab == Obs::LabOther) CHECK(!shows("1332") && (sp != Species::Ruby || !shows("418")), "imitation report");
+			if (has(Obs::DeepCracks) && sp == Species::Emerald) { CHECK(st.truth == Class::EmFilled, "blue lines without a filler"); const Vec3 body = st.optics.deep, l = st.optics.deepPattern; CHECK(l.z > l.x && body.x > body.z * 3, "blue lines on a red or orange stone"); }
+		}
 		// and the refractometer
 		{
 			const Session::Edges r = s.Refraction(); CHECK(r.any == !has(Obs::RiOver), "an edge should show unless the stone is over the scale");
