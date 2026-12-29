@@ -3,7 +3,8 @@
 import * as Keys from './ui-keys.js';
 import { attackIcon } from './ui-icons.js';
 
-let G = null, btn = null, on = null, tip = null, drawn = '', fitAt = 0;
+let G = null, btn = null, on = null, tip = null, drawn = '', fitAt = 0, lift = 0;
+const POD = 67;      // the quick items two by two, css/hover.css
 export function init(o) {
   ({ G } = o); tip = o.showTip;
   btn = document.createElement('button'); btn.id = 'btn-attack'; btn.type = 'button';
@@ -17,11 +18,17 @@ function lines() {
     { text: `Turns your own attack on and off. On: you go for the enemy you selected, or for the nearest one, ${melee ? 'run up to it and stay on it' : 'from where your weapon reaches'}. Off: you stop, and it stays selected.`, cls: 'desc' },
     { text: 'Right-click on an enemy does the same. Crowd control on it turns this off.', cls: 'dim' }];
 }
-/** Would the bar with the button in it run under the menu keys? */
+// What fits in the row: the button, the skills and the quick items (js/ui-items.js) between the chat and the menu keys. Else the
+// items go under the skills (`stack`), and if that is still too wide the button leaves the bar (`tight`). Worked out from the
+// widths of the parts, never from how they stand now, so it cannot flicker between two answers.
 function fit() {
-  const bar = btn.parentElement, b = bar.getBoundingClientRect(), m = document.querySelector('#menubar .micro')?.getBoundingClientRect(); if (!m || !b.width) return;
-  const full = b.width + (bar.classList.contains('tight') ? btn.getBoundingClientRect().width * 1.16 : 0);
-  bar.classList.toggle('tight', m.top < b.bottom && m.bottom > b.top && b.left + (b.width + full) / 2 > m.left);
+  const bar = btn.parentElement, skills = document.getElementById('skillbar'), items = document.getElementById('itembar'), b = bar.getBoundingClientRect(), S = skills.getBoundingClientRect(); if (!b.width || !S.width) return;
+  const k = S.width / skills.offsetWidth, m = document.querySelector('#menubar .micro')?.getBoundingClientRect(), chat = document.getElementById('chat')?.getBoundingClientRect(), mid = b.left + b.width / 2;
+  const beside = r => !!r?.width && r.top < b.bottom && r.bottom > b.top, right = beside(m) ? m.left : innerWidth, left = beside(chat) ? chat.right : 0;
+  const pad = bar.offsetWidth - bar.clientWidth + parseFloat(getComputedStyle(bar).paddingLeft) * 2, half = (attack, pod) => k * (pad + skills.offsetWidth + (attack ? btn.offsetWidth + 9 : 0) + (pod ? POD + 9 : 0)) / 2;
+  const stack = !!items && (matchMedia('(pointer: coarse)').matches || mid + half(true, true) > right - 4 || mid - half(true, true) < left + 4);
+  bar.classList.toggle('stack', stack); bar.classList.toggle('tight', beside(m) && mid + half(true, false) > right);
+  const hud = document.getElementById('hud'), row = stack ? items.offsetHeight + 7 : 0; if (row !== lift) { lift = row; hud.classList.toggle('itemrow', !!row); hud.style.setProperty('--itemrow', row + 'px'); }      // what stands over the bar goes up with it
 }
 /** Once a frame. */
 export function sync() {

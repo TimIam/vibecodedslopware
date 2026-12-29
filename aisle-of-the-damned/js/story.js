@@ -428,7 +428,7 @@ export const LEGENDARIES = {
   leg_bag_holding_on: {
     name: 'The Bag of Holding On', class: null, slot: 'bag', kind: 'bag', rarity: 'legendary',
     fantasy: 'Haggla\'s trade pack. Haggla never lost a deal, and never lost the bag.',
-    effect: { pve: 'Bag becomes 27 slots and the protected count goes from 6 to 7.',
+    effect: { pve: 'Bag becomes 52 slots and the protected count goes from 6 to 7.',
       pvp: 'The 7th protected slot only holds goods and crafting materials (no gear, no legendaries), and it does not stack with any other protected-slot bonus. A killer who loots a Bag of Holding On owner\'s corpse gets a 10% gold bounty on what would have been in that slot, paid by the NPC insurer, so carrying it does not make you a worthless target.' },
   },
   leg_pocket_rocks: {

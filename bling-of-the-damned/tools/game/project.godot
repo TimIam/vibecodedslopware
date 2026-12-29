@@ -1,0 +1,41 @@
+; Bling of the Damned: the jewelry shop of the Long Counter. Godot 4.6.3. Built for the web by ../build.mjs.
+config_version=5
+
+[application]
+
+config/name="Bling of the Damned"
+config/icon="res://icon.png"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+boot_splash/bg_color=Color(0.11, 0.07, 0.043, 1)
+boot_splash/show_image=false
+
+[autoload]
+
+Game="*res://core/game.gd"
+Sfx="*res://core/sfx.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[gui]
+
+common/default_scroll_deadzone=12
+
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+
+[physics]
+
+common/physics_ticks_per_second=120
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+environment/defaults/default_clear_color=Color(0.11, 0.07, 0.043, 1)
