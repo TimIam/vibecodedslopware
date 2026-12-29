@@ -4,6 +4,7 @@ extends RefCounted
 
 const Assets = preload("res://shop/assets.gd")
 const Gems = preload("res://data/gems.gd")
+const Cents = preload("res://data/cents.gd")
 const Business = preload("res://data/business.gd")
 const Damage = preload("res://shop/damage.gd")
 
@@ -223,7 +224,8 @@ static func box(item: Dictionary, index: int) -> Dictionary:
 
 	# The price card stands proud of the box and clear of its bottom edge, with room round the figures.
 	body.add_child(_slab_node(0.08, 0.031, 0.008, CREAM, Vector3(0, 0.004, DEEP * 0.5 + 0.001), 0.002, 0.0028, 0.0015))
-	var tag := label("$%d" % int(item.get("price", 0)), Color("#3b2346"), 0.00044, 0)
+	var price := Cents.words(int(item.get("price", 0)))
+	var tag := label(price, Color("#3b2346"), 0.00044 if price.length() < 5 else 0.0024 / price.length(), 0)
 	tag.position = Vector3(0, 0.0195, DEEP * 0.5 + 0.0062)
 	body.add_child(tag)
 	return {"root": root, "body": body, "hinge": hinge, "jewel": jewel, "shadow": shadow}

@@ -5,6 +5,8 @@ extends SceneTree
 
 const Barter = preload("res://barter/rules.gd")
 const Gems = preload("res://data/gems.gd")
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR
 const Style = preload("res://ui/style.gd")
 const FitScroll = preload("res://flow/fit_scroll.gd")
 
@@ -48,7 +50,7 @@ func _rules() -> void:
 	var fair_possible := true
 	for i in 2000:
 		var temper: String = Barter.TEMPERS.keys()[i % 4]
-		var resale := 20 + (i * 37) % 9000
+		var resale := (20 + (i * 37) % 9000) * D
 		var h := Barter.new(resale, resale, temper, _rng(i), {"shop_stars": float(i % 6)})
 		fair_possible = fair_possible and h.hope * Barter.GENEROUS <= h.high and h.hope < resale
 		var rounds := 0
@@ -67,40 +69,40 @@ func _rules() -> void:
 	_ok(short_enough, "two or three rounds at most")
 	_ok(fair_possible, "a generous offer is always possible without paying more than it sells for")
 
-	var h := Barter.new(3000, 3000, "easy", _rng(1))
+	var h := Barter.new(3000 * D, 3000 * D, "easy", _rng(1))
 	var got: Dictionary = h.send(h.high)
 	_ok(got.outcome == "deal" and got.tier == "generous" and h.stars == Barter.STARS.generous, "overpaying delights them", str(got))
-	h = Barter.new(3000, 3000, "proud", _rng(1))
+	h = Barter.new(3000 * D, 3000 * D, "proud", _rng(1))
 	got = h.send(h.low)
 	_ok(got.outcome == "walk" and got.reason == "insulted" and h.stars < -5, "a proud customer storms off at an insult", str(got))
-	h = Barter.new(3000, 3000, "easy", _rng(1))
+	h = Barter.new(3000 * D, 3000 * D, "easy", _rng(1))
 	got = h.send(h.low)
 	_ok(got.outcome == "more" and got.rude and h.stars == Barter.STARS.insult, "an easygoing one is hurt but stays", str(got))
 	got = h.take_theirs()
 	_ok(got.outcome == "deal" and h.paid == got.price and h.stars == Barter.STARS.insult + Barter.STARS.fair,
 		"their price can be paid, and the insult still counts", str(got))
-	h = Barter.new(3000, 3000, "easy", _rng(1))
+	h = Barter.new(3000 * D, 3000 * D, "easy", _rng(1))
 	h.send(h.low)
 	h.send(h.low)
 	_ok(h.stars <= Barter.STARS.insult + Barter.AGAIN and h.over, "a second insult to the same face costs more and ends it", str(h.stars))
-	h = Barter.new(3000, 3000, "easy", _rng(1), {"grudge": 2})
+	h = Barter.new(3000 * D, 3000 * D, "easy", _rng(1), {"grudge": 2})
 	h.send(h.low)
 	_ok(h.stars == Barter.STARS.insult - 2 * Barter.GRUDGE, "an insult costs more while others are talked about", str(h.stars))
-	h = Barter.new(3000, 3000, "proud", _rng(1), {"gentle": true, "grudge": 2})
+	h = Barter.new(3000 * D, 3000 * D, "proud", _rng(1), {"gentle": true, "grudge": 2})
 	h.send(h.low)
 	_ok(h.stars == Barter.GENTLE.insult + Barter.GENTLE.walk, "and much less in the lessons", str(h.stars))
 	_ok(Barter.talk(0) == 0 and Barter.talk(1) == 1 and Barter.talk(Barter.TALK) == 1 and Barter.talk(Barter.TALK + 1) == 2
 		and Barter.talk(999) == Barter.GRUDGE_MOST, "talk of it wears off and has a limit")
-	h = Barter.new(3000, 3000, "shrewd", _rng(2))
+	h = Barter.new(3000 * D, 3000 * D, "shrewd", _rng(2))
 	h.send(int(h.floor_price * 0.9))
 	var stars := h.stars
 	h.send(h.last_offer - h.step)
 	_ok(h.stars < stars, "going backwards annoys them")
-	h = Barter.new(3000, 3000, "easy", _rng(3), {"till": 500})
-	_ok(h.high == 500 and h.send(9999).price == 500, "nobody offers more than the till holds")
-	_ok(not Barter.can_open(3000, 500) and Barter.can_open(3000, 1500) and not Barter.can_open(0, 100),
+	h = Barter.new(3000 * D, 3000 * D, "easy", _rng(3), {"till": 500 * D})
+	_ok(h.high == 500 * D and h.send(9999 * D).price == 500 * D, "nobody offers more than the till holds")
+	_ok(not Barter.can_open(3000 * D, 500 * D) and Barter.can_open(3000 * D, 1500 * D) and not Barter.can_open(0, 100 * D),
 		"a haggle opens only when there is something to buy and money for it")
-	h = Barter.new(3000, 3000, "easy", _rng(4))
+	h = Barter.new(3000 * D, 3000 * D, "easy", _rng(4))
 	h.decline()
 	_ok(h.over and h.result.reason == "declined" and h.stars == 0, "saying no thank you costs nothing")
 
@@ -128,8 +130,8 @@ func _secrets() -> void:
 	for i in 800:
 		var temper: String = Barter.TEMPERS.keys()[i % 4]
 		var offers: Array = plays[i % plays.size()]
-		var right := _transcript(3000, 3000, temper, i, offers)
-		same = same and right == _transcript(3000, 40, temper, i, offers) and right == _transcript(3000, 9000, temper, i, offers)
+		var right := _transcript(3000 * D, 3000 * D, temper, i, offers)
+		same = same and right == _transcript(3000 * D, 40 * D, temper, i, offers) and right == _transcript(3000 * D, 9000 * D, temper, i, offers)
 	_ok(same, "faces, counter-offers and words are the same whatever the stone really is")
 
 	var lost := 0
@@ -138,21 +140,29 @@ func _secrets() -> void:
 	for i in 500:
 		var temper: String = Barter.TEMPERS.keys()[i % 4]
 		# Called a ruby, really glass: it costs what a ruby costs and sells for next to nothing.
-		var h := Barter.new(3000, 40, temper, _rng(i))
+		var h := Barter.new(3000 * D, 40 * D, temper, _rng(i))
 		while not h.over:
 			var got: Dictionary = h.send(h.lowest_for(3))
 			if not h.over and h.can_take():
 				got = h.take_theirs()
-		if h.paid > 40:
+		if h.paid > 40 * D:
 			lost += 1
 		# Called lab-grown, really natural: they never let it go.
-		h = Barter.new(120, 3000, temper, _rng(i))
+		h = Barter.new(120 * D, 3000 * D, temper, _rng(i))
 		h.send(h.high)
 		if h.paid > 0:
 			got_it += 1
 		elif h.result.reason == "second_thoughts":
 			kept += 1
 	_ok(lost > 450, "a stone called too high is paid for at that price and loses money", "%d of 500" % lost)
+	# People haggle in whole dollars, though the money is counted in cents.
+	var odd := 0
+	for i in 300:
+		var h := Barter.new((100 + i * 10) * D, (100 + i * 10) * D, Barter.TEMPERS.keys()[i % 4], _rng(i), {"till": 100000 + i * 77})
+		Barter.staff_haggle(h, 1 + i % 5, _rng(i + 1))
+		if h.paid % D != 0 or h.asking % D != 0 or h.last_offer % D != 0:
+			odd += 1
+	_ok(odd == 0, "every price haggled is in whole dollars, whatever cents the till holds", str(odd))
 	_ok(got_it == 0 and kept == 500, "a stone called too low is never handed over", "%d taken, %d kept" % [got_it, kept])
 
 # ---------------------------------------------------------------- ways to play
@@ -163,9 +173,9 @@ func _resale(rng: RandomNumberGenerator) -> int:
 	while true:
 		var c: Dictionary = cases[rng.randi() % cases.size()]
 		var worth := Gems.value(c.truth, [0.1, 0.2, 0.3, 0.5, 0.8, 1.0, 1.5][rng.randi() % 7])
-		if worth >= 100:
+		if worth >= 100 * D:
 			return worth
-	return 100
+	return 100 * D
 
 ## Offers these parts of the resale in turn, the last one again if they keep talking. `takes`: pays
 ## their counter-offer instead when it is at or under this part.
@@ -348,10 +358,10 @@ func _card() -> void:
 		card.walked.connect(func(reason, stars): _walks.append([reason, stars]))
 		await _frames()
 		_ok(not card.visible and not card.is_open(), "hidden until it is opened")
-		card.open(_terms(99900, "Sir Pim", {"lab_fee": 30, "till": 60000}))
+		card.open(_terms(99900 * D, "Sir Pim", {"lab_fee": 30 * D, "till": 60000 * D}))
 		await _frames(4)
 		_fits(card, size, "the biggest sum with a short till and a lab fee")
-		card.open(_terms(7500, "Hank"))
+		card.open(_terms(7500 * D, "Hank"))
 		await _frames(4)
 		_fits(card, size, "the opening offer")
 		var h: RefCounted = card.haggle
@@ -369,7 +379,7 @@ func _card() -> void:
 		_mouse(drag.position, false)
 		await _frames()
 		_ok(absi(card.offer() - int(h.resale * 0.35)) <= h.step, "the slider drags", str(card.offer()))
-		_ok(card._pay.text == "$" + _commas(card.offer()) and card._make.text == "$" + _commas(h.resale - card.offer()),
+		_ok(card._pay.text == Cents.words(card.offer()) and card._make.text == Cents.words(h.resale - card.offer()),
 			"the margin follows it", "%s %s" % [card._pay.text, card._make.text])
 		await _tap(card.send_button)
 		_ok(card.is_open() and h.asking > 0 and h.offers_left == h.patience - 1 and card.theirs_button.visible,
@@ -381,7 +391,7 @@ func _card() -> void:
 		await _tap(card.done_button)
 		_ok(not card.is_open() and _deals.size() == 1 and _deals[0][0] == h.paid and _walks.is_empty(),
 			"Shake on it closes and sends deal once", str(_deals))
-		card.open(_terms(7500, "Cedric"))
+		card.open(_terms(7500 * D, "Cedric"))
 		await _frames()
 		card.set_offer(card.haggle.low)
 		await _click(card.send_button)
@@ -389,11 +399,11 @@ func _card() -> void:
 		_fits(card, size, "the walk-out")
 		await _click(card.done_button)
 		_ok(_walks.size() == 1 and _walks[0][0] == "insulted" and _walks[0][1] < 0, "Carry on sends walked", str(_walks))
-		card.open(_terms(7500, "Mabel"))
+		card.open(_terms(7500 * D, "Mabel"))
 		await _frames()
 		await _tap(card.no_button)
 		_ok(not card.is_open() and _walks.size() == 2 and _walks[1] == ["declined", 0], "No deal closes at once", str(_walks))
-		card.open(_terms(120, "Dot", {"reluctant": true}))
+		card.open(_terms(120 * D, "Dot", {"reluctant": true}))
 		for i in 8:
 			card.auto_step()
 		_ok(not card.is_open() and _deals.size() == 2, "auto_step plays a haggle to its end", str(_deals))
@@ -466,7 +476,7 @@ func _freeze() -> void:
 			holder.add_child(card)
 			_sorts = 0
 			card._scroll.sort_children.connect(_count_sorts.bind(card._scroll))
-			card.open(_terms(300, who, {"stone": caption, "till": 1255, "lab_fee": 30}))
+			card.open(_terms(300 * D, who, {"stone": caption, "till": 1255 * D, "lab_fee": 30 * D}))
 			await _frames(5)
 			_sorts = 0
 			card.set_offer(card.haggle.low)
@@ -487,11 +497,11 @@ func _corners() -> void:
 		var holder := _screen(size)
 		var card: Control = CardScript.new()
 		holder.add_child(card)
-		card.open(_terms(99900, "Hank", {"lab_fee": 30, "lab": true, "shop_stars": 5.0}))
+		card.open(_terms(99900 * D, "Hank", {"lab_fee": 30 * D, "lab": true, "shop_stars": 5.0}))
 		await _frames(4)
 		_ok(card._resale_note.text == "by the lab", "after the laboratory, the figure is the lab's", card._resale_note.text)
 		_fits(card, size, "the lab's figure")
-		card.open(_terms(99900, "Hank", {"lab": true}))
+		card.open(_terms(99900 * D, "Hank", {"lab": true}))
 		await _frames(4)
 		_ok(card._make_note.text == "the lab's word", "and so is what you make", card._make_note.text)
 		_fits(card, size, "the lab's word")
@@ -503,20 +513,16 @@ func _corners() -> void:
 		card.send()
 		await _frames(3)
 		_ok(card.haggle.asking > 0 and drawn[0] > before, "their flag is drawn without the knob moving")
-		card.open(_terms(7500, "Mabel", {"shop_stars": 5.0}))
+		card.open(_terms(7500 * D, "Mabel", {"shop_stars": 5.0}))
 		await _frames()
 		card.set_offer(card.haggle.high)
 		card.send()
 		_ok(card.haggle.stars > 0 and card._mood.text.ends_with("already 5 stars") and not "+" in card._mood.text,
 			"a full rating is not promised more", card._mood.text)
-		card.open(_terms(7500, "Mabel", {"shop_stars": 4.95}))
+		card.open(_terms(7500 * D, "Mabel", {"shop_stars": 4.95}))
 		await _frames()
 		card.set_offer(card.haggle.high)
 		card.send()
 		_ok(card._mood.text.ends_with("+0.05 stars"), "nearly full takes only what is left", card._mood.text)
 		holder.queue_free()
 		await _frames()
-
-static func _commas(n: int) -> String:
-	var s := str(n)
-	return s if s.length() <= 3 else s.left(s.length() - 3) + "," + s.right(3)

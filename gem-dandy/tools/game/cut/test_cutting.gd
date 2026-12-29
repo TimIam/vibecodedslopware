@@ -4,6 +4,8 @@ extends SceneTree
 ## the real save.
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR
 const Geo = preload("res://cut/geo.gd")
 const Dome = preload("res://cut/dome.gd")
 const Gems = preload("res://data/gems.gd")
@@ -383,12 +385,12 @@ func _profit() -> void:
 			var wrong := []
 			for percent in [0, 25, 50, 80, 100]:
 				var made: int = Business.cut_piece(species, cut, percent / 100.0, "x").price - rough
-				if absf(made - whole * percent / 100.0) > 0.501 or made != Business.cut_profit(species, cut, percent / 100.0):
+				if absf(made - whole * percent / 100.0) > 0.501 * D or made != Business.cut_profit(species, cut, percent / 100.0):
 					wrong.append([percent, made])
 				var fee := Business.service_fee(cut, percent / 100.0)
-				if absf(fee - Business.service_fee(cut, 1.0) * percent / 100.0) > 0.501:
+				if absf(fee - Business.service_fee(cut, 1.0) * percent / 100.0) > 0.501 * D:
 					wrong.append(["fee", percent, fee])
-			_check("%s %s: 0, 25, 50, 80, 100%% of %d" % [species, cut, whole], wrong.is_empty() and whole > 0
+			_check("%s %s: 0, 25, 50, 80, 100%% of %s" % [species, cut, Cents.words(whole)], wrong.is_empty() and whole > 0
 				and Business.cut_profit(species, cut, 0.0) == 0 and Business.service_fee(cut, 0.0) == 0, str(wrong))
 	# The counters full: a trade sale follows the same rule, and never loses.
 	for cut in Business.CUT_ORDER:
@@ -398,9 +400,9 @@ func _profit() -> void:
 			var wrong := []
 			for percent in [0, 25, 50, 80, 100]:
 				var made := Business.trade_price(Business.cut_piece(species, cut, percent / 100.0, "x")) - rough
-				if absf(made - whole * percent / 100.0) > 0.501 or (percent == 0 and made != 0):
+				if absf(made - whole * percent / 100.0) > 0.501 * D or (percent == 0 and made != 0):
 					wrong.append([percent, made])
-			_check("%s %s at the trade: 0, 25, 50, 80, 100%% of %d" % [species, cut, whole], wrong.is_empty() and whole > 0
+			_check("%s %s at the trade: 0, 25, 50, 80, 100%% of %s" % [species, cut, Cents.words(whole)], wrong.is_empty() and whole > 0
 				and whole < Business.perfect_profit(species, cut), str(wrong))
 	var full := _order("step")
 	full["pay"] = "own"
@@ -409,19 +411,19 @@ func _profit() -> void:
 	desk.fill(desk.facets, 0.6)
 	var got := Business.trade_price(Business.cut_piece("ruby", "step", desk.score(), "")) - int(Business.ROUGH["ruby"].price)
 	_check("with the counters full the reveal says trade sale and the same sum", desk._money_small.text.contains("trade sale")
-		and desk._money_big.text.contains("%d%%" % Business.percent(desk.score())) and desk._money_big.text.contains("$%d profit" % got),
+		and desk._money_big.text.contains("%d%%" % Business.percent(desk.score())) and desk._money_big.text.contains("%s profit" % Cents.words(got)),
 		desk._money_big.text + " / " + desk._money_small.text)
 	desk.cancel()
 	var People: Script = load("res://flow/people.gd")
 	_check("a customer has words for every grade", Business.QUALITY.all(func(q): return People.CUT_SAYS.get(q.id, []).size() >= 3))
 	# No steps anywhere: each point is worth the same, to the dollar.
-	var least := 1000
+	var least := 1000 * D
 	var most := 0
 	for p in 100:
 		var step := Business.cut_profit("ruby", "step", (p + 1) / 100.0) - Business.cut_profit("ruby", "step", p / 100.0)
 		least = mini(least, step)
 		most = maxi(most, step)
-	_check("every point is worth the same, to the dollar", most - least <= 1 and least >= 1, "%d %d" % [least, most])
+	_check("every point is worth the same, to the dollar", most - least <= D and least >= D, "%d %d" % [least, most])
 	# The reveal says both numbers.
 	for pay in ["own", "order"]:
 		var order := _order("step")
@@ -430,15 +432,15 @@ func _profit() -> void:
 		desk.fill(desk.facets, 0.6)
 		var made := Business.cut_profit("ruby", "step", desk.score()) if pay == "own" else Business.service_fee("step", desk.score())
 		_check("the reveal shows the percentage and what it earns (%s)" % pay, desk._money.visible
-			and desk._money_big.text.contains("%d%%" % Business.percent(desk.score())) and desk._money_big.text.contains("$%d" % made), desk._money_big.text)
+			and desk._money_big.text.contains("%d%%" % Business.percent(desk.score())) and desk._money_big.text.contains(Cents.words(made)), desk._money_big.text)
 		desk.cancel()
 
 ## Pieces cut before percentages were kept.
 func _old_pieces() -> void:
-	var old := {"id": "s1", "kind": "ring", "species": "ruby", "cut": "step", "quality": "chipped", "price": 55, "name": "Chipped ruby ring"}
-	_check("an old piece keeps its price and looks its grade", Business.wear(old) > 0.7 and Business.trade_price(old) == 30)
+	var old := {"id": "s1", "kind": "ring", "species": "ruby", "cut": "step", "quality": "chipped", "price": 55 * D, "name": "Chipped ruby ring"}
+	_check("an old piece keeps its price and looks its grade", Business.wear(old) > 0.7 and Business.trade_price(old) == 30 * D)
 	old.quality = "superb"
-	_check("an old superb one is clean, and so is a supplier's", Business.wear(old) == 0.0 and Business.wear({"kind": "ring", "price": 80}) == 0.0)
+	_check("an old superb one is clean, and so is a supplier's", Business.wear(old) == 0.0 and Business.wear({"kind": "ring", "price": 80 * D}) == 0.0)
 	var node := MeshInstance3D.new()
 	node.mesh = BoxMesh.new()
 	load("res://shop/damage.gd").spoil_gem(node, Color.RED, 0.9, "x")

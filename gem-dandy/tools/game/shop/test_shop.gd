@@ -110,7 +110,7 @@ func _run() -> void:
 	var kinds := ["ring", "necklace", "bracelet", "earrings", "tiara"]
 	var stock := []
 	for i in 12:
-		stock.append({"id": "p%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "name": "Piece %d" % i, "price": 100 + i})
+		stock.append({"id": "p%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "name": "Piece %d" % i, "price": 10000 + i * 100})
 	shop.set_stock(stock)
 	shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
 
@@ -186,7 +186,7 @@ func _run() -> void:
 	shop.put_item(stock[2])
 	shop.show_register_total("$1,250")
 	shop.open_drawer(true)
-	shop.spawn_money(1250, false)
+	shop.spawn_money(125000, false)
 	await _ticks(100)
 	var low := 10.0
 	var out := 0
@@ -199,14 +199,21 @@ func _run() -> void:
 		if m.out and m.body.position.y < 0.44:
 			print("    fell: %s aimed %s" % [m.body.position, m.to])
 	_ok(out > 0 and low > 0.44, "money lies on the counter (%d pieces, lowest %.3f)" % [out, low])
-	_ok(shop.goods._money.all(func(m): return str(m.body.get_child(1).name).begins_with("Bill")), "and it is all bills")
-	shop.spawn_money(300, true)
-	shop.spawn_money(1, false)
-	shop.spawn_money(5, false, id)
+	_ok(shop.goods._money.all(func(m): return str(m.body.get_child(1).name).begins_with("Bill")), "and round sums are all bills")
+	shop.spawn_money(30000, true)
+	shop.spawn_money(100, false)
+	shop.spawn_money(2475, false, id)
 	var Bills = load("res://shop/bills.gd")
-	var fewest := {1: [1], 5: [5], 7: [5, 1, 1], 50: [50], 75: [50, 20, 5], 100: [100], 140: [100, 20, 20], 1000: [100, 100, 100, 100, 100, 100, 100, 100, 100, 100]}
+	_ok(shop.goods._money.filter(func(m): return str(m.body.get_child(1).name).begins_with("Coin")).size() == 3,
+		"$24.75 is thrown with three quarters in it")
+	var fewest := {100: [100], 500: [500], 700: [500, 100, 100], 7500: [5000, 2000, 500], 10000: [10000], 14000: [10000, 2000, 2000],
+		2475: [2000, 100, 100, 100, 100, 25, 25, 25], 99: [25, 25, 25, 10, 10, 1, 1, 1, 1], 30: [25, 5]}
 	for amount in fewest:
-		_ok(Bills.split(amount) == fewest[amount], "$%d is paid as %s" % [amount, Bills.split(amount)])
+		_ok(Bills.split(amount) == fewest[amount], "%d cents are paid as %s" % [amount, Bills.split(amount)])
+	for value in Bills.VALUES:
+		var one: Node3D = Bills.piece(value)
+		_ok(one.get_child_count() > 1 and str(one.name).begins_with("Coin" if value < 100 else "Bill"), "%d cents has a model: %s" % [value, one.name])
+		one.free()
 	await _ticks(420)
 	_ok(shop.goods.money_count() == 0, "money tidied itself away")
 
@@ -433,7 +440,7 @@ func _stock_fits(Gems, kinds: Array) -> void:
 		shop.set_expansion(c[1])
 		var list := []
 		for i in count:
-			list.append({"id": "q%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "price": 100})
+			list.append({"id": "q%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "price": 10000})
 		shop.set_stock(list)
 		# A tiara asked for, and whatever ends up furthest left.
 		var left := ""
@@ -568,7 +575,7 @@ func _largest_framed(Gems, kinds: Array) -> void:
 	_last_pos.clear()
 	var list := []
 	for i in 24:
-		list.append({"id": "q%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "price": 100})
+		list.append({"id": "q%d" % i, "kind": kinds[i % 5], "species": Gems.SPECIES_ORDER[i % 4], "price": 10000})
 	shop.set_stock(list)
 	# The chandelier's place and size (room.gd), and the name board's.
 	var chandelier := AABB(Vector3(1.1 - 0.22, 1.09, -2.1), Vector3(0.44, 0.4, 0.4))
@@ -619,7 +626,7 @@ func _desk_and_staff(Gems) -> void:
 	shop.staff_clicked.connect(func(role): staff_clicks.append(role))
 	var st: Node3D = shop.stations
 	_ok(not st.desk.visible, "no desk until it is bought")
-	_ok(not shop.click_targets().any(func(t): return t.what == "desk" or t.what == "manager"), "nor anything to tap there")
+	_ok(not shop.click_targets().any(func(t): return t.what in ["desk", "manager", "computer"]), "nor anything to tap there")
 	_ok(shop.room._small_left.visible and not st.manager.visible, "the counter's end is where it was, and no manager's desk")
 	shop.set_desk_busy(true)
 	_ok(not st.busy, "and it cannot be busy")
@@ -712,6 +719,14 @@ func _desk_and_staff(Gems) -> void:
 		_ok(posted, "each stands at their own counter, ready")
 		var manager: Dictionary = shop.pick(shop.camera.project(st.MANAGER_AT + Vector3(0, st.MANAGER_TOP, 0)))
 		_ok(manager.get("what") == "manager", "%dx%d a tap on the manager's desk picks it" % [size.x, size.y])
+		# The computer: its middle and the corners of its screen, as it stands turned on the desk.
+		var missed := []
+		for corner in [Vector2.ZERO, Vector2(-0.11, -0.075), Vector2(0.11, -0.075), Vector2(-0.11, 0.075), Vector2(0.11, 0.075)]:
+			var at: Vector3 = st.computer_position() + Vector3(cos(0.35) * corner.x, corner.y, -sin(0.35) * corner.x)
+			var hit: Dictionary = shop.pick(shop.camera.project(at))
+			if hit.get("what") != "computer":
+				missed.append("%s: %s" % [corner, hit.get("what", "nothing")])
+		_ok(missed.is_empty(), "%dx%d a tap anywhere on the computer picks it %s" % [size.x, size.y, missed])
 	shop.camera.finish()
 	shop._click(shop.camera.project(shop._staff.cutter.pos + Vector3(0, 0.66, 0)))
 	_ok(staff_clicks == ["cutter"], "staff_clicked: %s" % str(staff_clicks))

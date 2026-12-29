@@ -14,6 +14,7 @@ signal player_arrived(station: String)   # one of STATIONS, after player_go
 signal stone_clicked
 signal desk_clicked            # the cutting station's table
 signal manager_clicked         # the manager's desk
+signal computer_clicked        # the computer on it: the back office
 signal staff_clicked(role: String)
 
 const Touch = preload("res://ui/touch.gd")
@@ -580,7 +581,7 @@ func open_drawer(open: bool) -> void:
 	_build()
 	_drawer_goal = 1.0 if open else 0.0
 
-## Bills fly from the customer to the till, or back. id: which customer (else whoever is served).
+## Bills and coins fly from the customer to the till, or back. id: which customer (else whoever is served).
 func spawn_money(amount: int, to_customer := false, id := -1) -> void:
 	_build()
 	var who: Node3D = _people.get(id)
@@ -841,6 +842,7 @@ func click_targets() -> Array:
 	if stations.owned:
 		add.call("desk", "", stations.DESK_AT + Vector3(0, stations.DESK_TOP + 0.05, 0.05), 0.28, 38.0)
 	if stations.manager.visible:
+		add.call("computer", "", stations.computer_position(), 0.24, 36.0)    # its corners too
 		add.call("manager", "", stations.MANAGER_AT + Vector3(0, stations.MANAGER_TOP + 0.02, 0), 0.34, 38.0)
 	for role in _staff:
 		if _staff[role].visible:
@@ -880,6 +882,8 @@ func _click(point: Vector2) -> void:
 			desk_clicked.emit()
 		"manager":
 			manager_clicked.emit()
+		"computer":
+			computer_clicked.emit()
 		"staff":
 			staff_clicked.emit(target.id)
 

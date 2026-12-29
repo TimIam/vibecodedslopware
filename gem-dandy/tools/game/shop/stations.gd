@@ -19,6 +19,7 @@ const PIECE_AT_LAP := Vector3(-0.2, LOW_TOP, 0.1)         # beside the wheel whe
 const MANAGER_AT := Vector3(-0.1, 0.0, 1.55)
 const MANAGER_SIZE := Vector2(1.0, 0.46)
 const MANAGER_TOP := 0.44
+const SCREEN_AT := Vector3(-0.3, 0.0, -0.06)   # the computer's foot, on the manager's desk
 const SPIN := 16.0
 
 var desk: Node3D
@@ -48,6 +49,10 @@ func staff_blocks() -> Array:
 	if not manager.visible:
 		return []
 	return [Rect2(MANAGER_AT.x - MANAGER_SIZE.x * 0.5, MANAGER_AT.z - MANAGER_SIZE.y * 0.5, MANAGER_SIZE.x, MANAGER_SIZE.y)]
+
+## The middle of the computer's screen, to tap on.
+func computer_position() -> Vector3:
+	return MANAGER_AT + SCREEN_AT + Vector3(0, MANAGER_TOP + 0.155, 0)
 
 ## The wheel's place in the world, for the cutter to look at.
 func wheel_position() -> Vector3:
@@ -181,7 +186,7 @@ func _build_manager() -> void:
 	_sign(plate, "MANAGER", Vector2(0.3, 0.07), 0.037, 0.008, false)
 	# The screen, turned to whoever sits here.
 	var screen := Node3D.new()
-	screen.position = Vector3(-0.3, top, -0.06)
+	screen.position = SCREEN_AT + Vector3(0, top, 0)
 	screen.rotation.y = 0.35
 	manager.add_child(screen)
 	screen.add_child(Assets.cylinder(0.05, 0.06, 0.014, ink, Vector3(0, 0.007, 0), 0.004))
