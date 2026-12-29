@@ -49,6 +49,14 @@ test('their rounds: along the roads, on open ground, without a jump', () => {
   assert.ok(hunts > 1000);
   const place = Folk.placeOfGame('field', Z.buildZone('furrowfield'), null), line = A.planStreets(Folk.buildPlan(place), 7);
   for (let t = 0; t < A.TURN; t += 1) { const p = A.at(line, t); assert.ok(Number.isFinite(p.x) && place.inside(p.x, p.z, 0)); }
+  // where it stops at a door, a fountain or a person it faces that: a facing that is no number leaves a name with nobody under it
+  const plan = Folk.buildPlan(place); let looked = 0;
+  for (let seed = 0; seed < 12; seed++) for (const s of A.planStreets(plan, seed)) if (s.act === 'stand') {
+    assert.ok(Number.isFinite(s.face), `faces ${s.face}`);
+    const n = plan.nodes.find(n => n.x === s.x && n.z === s.z); if (!n.look || s.t0 === 0) continue;
+    const d = Math.hypot(n.look[0] - s.x, n.look[1] - s.z); assert.ok(Math.hypot(s.x + Math.sin(s.face) * d - n.look[0], s.z + Math.cos(s.face) * d - n.look[1]) < 0.01); looked++;
+  }
+  assert.ok(looked > 5);
 });
 
 test('what they say: honest about what they are, and never empty', () => {

@@ -77,7 +77,7 @@ export function planStreets(plan, seed, secs = TURN) {
   while (line.at(-1).t1 < secs) {
     const to = weigh(), way = route(A, from, to, 260); if (!way) { from = weigh(); continue; }
     walk(line, way.map(i => [N[i].x, N[i].z])); from = to;
-    stay(line, 6 + r() * r() * 70, [N[to].x, N[to].z], 'stand', { face: N[to].look ?? r() * 6.28 });
+    const { x, z, look } = N[to]; stay(line, 6 + r() * r() * 70, [x, z], 'stand', { face: look ? Math.atan2(look[0] - x, look[1] - z) : r() * 6.28 });      // (look: the point it looks at)
   }
   return line;
 }
