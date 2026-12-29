@@ -33,6 +33,9 @@ func choose(v: int, tell := false) -> void:
 func x_of(v: float) -> float:
 	return KNOB + clampf(v / maxf(1.0, top), 0.0, 1.0) * (size.x - KNOB * 2.0)
 
+func _enter_tree() -> void:
+	add_to_group("clickable")    # speech bubbles stay off it (flow/clickable.gd)
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_held = event.pressed

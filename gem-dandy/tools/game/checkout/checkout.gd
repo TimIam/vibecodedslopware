@@ -205,6 +205,13 @@ func box_screen_position(i: int) -> Vector2:
 	var box: Dictionary = _boxes[i]
 	return _project(Vector3(box.pos.x, TOP + Look.HIGH + box.lift, box.pos.y))
 
+## Where an unscanned box comes to rest, on its way there or not: what is shown near it keeps off.
+func box_home_screen_position(i: int) -> Vector2:
+	if i < 0 or i >= _boxes.size() or _done[i]:
+		return OFF
+	var home: Vector2 = _boxes[i].home
+	return _project(Vector3(home.x, TOP + Look.HIGH, home.y))
+
 func scanner_screen_position() -> Vector2:
 	var camera := _camera()
 	var upright: bool = camera != null and camera.screen.y > camera.screen.x

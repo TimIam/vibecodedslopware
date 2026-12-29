@@ -4,8 +4,11 @@ extends RefCounted
 ##   const Touch = preload("res://ui/touch.gd")
 
 static var _on: Variant = null
+static var pretend := false    # tests: lay out and hit-test as for a finger
 
 static func on() -> bool:
+	if pretend:
+		return true
 	if _on == null:
 		if OS.has_feature("web"):
 			_on = bool(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches", true))
