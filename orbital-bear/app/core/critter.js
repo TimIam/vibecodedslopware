@@ -1,15 +1,15 @@
 // Fizz's cousins: everything that makes him lively (eyes with real lids, a mouth that can take any shape,
 // ears on springs, arms that follow you, the whole wardrobe), for a head and a suit described in a `spec`.
-// models/biscuit, ember, puddle, chum and boggs are only specs. Units are the same as Fizz's: a head is about 1.2 wide.
+// models/biscuit, ember, puddle, chum, boggs, aggie, dill and tuber are only specs. Units are the same as Fizz's: a head is about 1.2 wide.
 import * as THREE from 'three';
 import { clamp } from './state.js';
 import { studioLight } from './light.js';
 import { vec, mat, put, ball, rod, surface, sweep, picture, armDriver, createHelmet } from './toy.js';
 import { createGear } from './gear.js';
 import { createEmotes } from './emotes.js';
-import { between, mixCrown } from './santa.js';
+import { between, mixCrown, perch } from './santa.js';
 
-const TAU = Math.PI * 2, HEAD_Y = 1.12, SPAN = 1.4, DOUBLE = { side: THREE.DoubleSide };
+const TAU = Math.PI * 2, NECK = 1.12, SPAN = 1.4, DOUBLE = { side: THREE.DoubleSide };
 const mix = (a, b, k) => a + (b - a) * k;
 export const dice = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 // short fur or felt: soft light at the edges and a fine nap, instead of bare plastic
@@ -21,21 +21,21 @@ export function fuzzy(color, more = {}) {
 
 export async function createCritter(canvas, spec) {
   nap = null; // textures belong to one renderer's life
-  const { A, B, C, jowl = .16, bumps = [], eye: E, mouth: M } = spec;
-  // the front of the head: an egg, plus a muzzle or snout pushed out of it
-  const wide = (y) => A * (1 - jowl * y / B), front = (x, y) => {
-    const e = Math.sqrt(Math.max(0, 1 - (x / wide(y)) ** 2 - (y / B) ** 2)); let z = C * e;
+  const { A, B, C, jowl = .16, bumps = [], eye: E, mouth: M } = spec, HEAD_Y = NECK + (spec.raise ?? 0); // raise: a longer neck
+  // the front of the head: an egg, plus a muzzle or snout pushed out of it. flare(y): wider or narrower at a height, all the way round
+  const flare = spec.flare ?? (() => 1), wide = (y) => A * (1 - jowl * y / B) * flare(y), front = (x, y) => {
+    const e = Math.sqrt(Math.max(0, 1 - (x / wide(y)) ** 2 - (y / B) ** 2)); let z = C * e * flare(y);
     for (const b of bumps) z += b.h * Math.max(0, 1 - (x / b.rx) ** 2 - ((y - b.y) / b.ry) ** 2) ** (b.soft ?? .8) * Math.min(1, e * 1.7); return z; };
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true });
   renderer.setClearColor(0, 0); renderer.setPixelRatio(1);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(28, 1, .1, 50), lights = studioLight(renderer, scene, { reach: 2 });
   const root = new THREE.Group(), head = new THREE.Group(); scene.add(root); root.add(head);
 
-  // skin is painted straight on in head units: x right, y up
+  // skin is painted straight on in head units: x right, y up (below spec.wrap, x goes round the head instead: .2 is a fifth of a turn / 1.4)
   const paint = picture(1024, 1024, (c) => { c.translate(512, 512); c.scale(1024 / SPAN, -1024 / SPAN); spec.paint(c, { soft(x, y, rx, ry, color, edge = .6) { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, color); g.addColorStop(edge, color); g.addColorStop(1, color.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); } }); });
   const skin = spec.furry ? fuzzy(0xffffff, { map: paint }) : mat(0xffffff, spec.gloss ?? .5, 0, { map: paint });
   const skull = new THREE.SphereGeometry(1, 144, 108), P = skull.attributes.position, UV = skull.attributes.uv;
-  for (let i = 0; i < P.count; i++) { const y = P.getY(i) * B, x = P.getX(i) * wide(y), z = P.getZ(i); P.setXYZ(i, x, y, z > 0 ? front(x, y) : z * C); UV.setXY(i, .5 + x / SPAN, .5 + y / SPAN); }
+  for (let i = 0; i < P.count; i++) { const y = P.getY(i) * B, x = P.getX(i) * wide(y), z = P.getZ(i); P.setXYZ(i, x, y, z > 0 ? front(x, y) : z * C * flare(y)); UV.setXY(i, .5 + (y < spec.wrap ? Math.atan2(P.getX(i) / wide(y), P.getZ(i) / C) / TAU * .98 : x / SPAN), .5 + y / SPAN); }
   skull.computeVertexNormals(); // the sphere's own seam is at the side: share the normals there
   { const n = skull.attributes.normal, w = 145; for (let j = 0; j < 109; j++) { const a = j * w, b = a + w - 1, v = vec(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); } }
   put(head, skull, skin);
@@ -72,8 +72,8 @@ export async function createCritter(canvas, spec) {
     q.needsUpdate = true; fat.computeVertexNormals();
   }
   const emote = createEmotes(root, spec.wild), eyeAt = { x: E.x, y: E.y, z: eyeZ + R * .6, top: B, front };
-  function mouth(p) {
-    const mood = p.smile - p.frown + .3 * (1 - p.smile), half = M.half * (1 + .28 * p.smile - .55 * p.pucker) * (1 + emote.wide), open = M.open * p.mouth * (1 + emote.open), wob = .010 * (emote.w.cry + emote.w.nervous), cy = M.y - .02 * mood + emote.raise, thick = (M.line ?? .008) + .012 * p.pucker;
+  function mouth(p) { // M.ajar: a grin that never quite shuts
+    const mood = p.smile - p.frown + .3 * (1 - p.smile), half = M.half * (1 + .28 * p.smile - .55 * p.pucker) * (1 + emote.wide), gape = Math.max(p.mouth, (M.ajar ?? 0) * (1 - p.pucker) * (1 - .6 * p.frown)), open = M.open * gape * (1 + emote.open), wob = .010 * (emote.w.cry + emote.w.nervous), cy = M.y - .02 * mood + emote.raise, thick = (M.line ?? .008) + .012 * p.pucker;
     const arch = (u) => Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)), cat = (u) => (M.cat ?? 0) * (1 - Math.abs(Math.sin((u - .5) * TAU))) * Math.max(0, 1 - Math.abs(2 * u - 1) * 2) * (1 - p.pucker); // cat: the little peak under a nose
     const bend = (u) => (M.bend ?? .085) * mood * ((2 * u - 1) ** 2 - .5) + (M.skew ?? 0) * (u - .5) * (1 - p.mouth) + cat(u) + (wob > .001 ? wob * Math.sin(u * 19 + p.t * 17) : 0), X = (u, k = 1) => (u - .5) * 2 * half * k;
     const up = (u) => cy + bend(u) + open * .24 * arch(u), dn = (u) => cy + bend(u) * (1 - .3 * p.mouth) - open * .76 * arch(u);
@@ -92,7 +92,7 @@ export async function createCritter(canvas, spec) {
   spec.face?.(kit);
 
   // body: a pear-shaped suit, and whatever he wears over it
-  const S = spec.suit, suit = (t) => .17 + .155 * Math.sin(Math.PI * Math.min(1, .16 + .84 * (1 - t))) ** .8, Y0 = .17, Y1 = .74, chest = (x, y) => { const r = suit((y - Y0) / (Y1 - Y0)) * 1.035; return r * .88 * Math.sqrt(Math.max(0, 1 - (x / (r * 1.06)) ** 2)); };
+  const S = spec.suit, suit = (t) => .17 + .155 * Math.sin(Math.PI * Math.min(1, .16 + .84 * (1 - t))) ** .8, Y0 = .17, Y1 = S.high ?? .74, chest = (x, y) => { const r = suit((y - Y0) / (Y1 - Y0)) * 1.035; return r * .88 * Math.sqrt(Math.max(0, 1 - (x / (r * 1.06)) ** 2)); };
   put(root, surface((u, t) => { const a = -u * TAU + Math.PI / 2, puff = 1 + (S.quilt ?? 0) * Math.abs(Math.sin(t * Math.PI * 5)), r = (t < .06 ? suit(.06) * Math.sqrt(1 - ((.06 - t) / .06) ** 2 * .55) : suit(t)) * puff; return [Math.cos(a) * r * 1.06, Y0 + t * (Y1 - Y0), Math.sin(a) * r * .88]; }, 96, 80), S.main);
   const hoop = (t, r, m, k = 1.03) => { const o = put(root, new THREE.TorusGeometry(suit(t) * k, r, 14, 64), m, 0, Y0 + t * (Y1 - Y0), 0); o.rotation.x = Math.PI / 2; o.scale.y = .87; return o; };
   for (const s of [-1, 1]) {
@@ -106,32 +106,42 @@ export async function createCritter(canvas, spec) {
   const tail = new THREE.Group(); tail.position.set(0, .30, -.2); root.add(tail); spec.tail?.(kit, tail);
   const ticks = []; spec.wear({ ...kit, chest, hoop, suit, Y0, Y1, ticks });
 
-  const helmet = createHelmet(head, { half: [.84, .74, .78], at: [0, .06, 0], cut: -.78, metal: mat(0xc3ccd2, .3, 1), visor: true });
+  // spec.glass: a helmet of his own, with anything else built onto it. spec.sealed: he lives in it, and the helmet button takes it off
+  const helmet = createHelmet(head, { half: [.84, .74, .78], at: [0, .06, 0], cut: -.78, metal: mat(0xc3ccd2, .3, 1), visor: true, ...spec.glass }), worn = (p) => (spec.sealed ? 1 - p.helmet : p.helmet);
+  spec.glass?.build?.(kit, helmet.shell, ticks); let trail = 0;
+  // a helmet he always wears has solid walls: a hand that would go through them swings out to the side instead
+  const clearOf = (limbs) => { const G = spec.glass, out = { ...limbs }, c = HEAD_Y + G.at[1], unit = (d, s, t) => { const l = Math.hypot(...d), q = [s, .12, .2].map((o, i) => d[i] / l * (1 - t) + o * t), m = Math.hypot(...q); return q.map((n) => n / m); };
+    for (const [s, a, b] of [[-1, 'RightArm', 'RightForeArm'], [1, 'LeftArm', 'LeftForeArm']]) { const d0 = limbs[a], d1 = limbs[b] || d0; if (!d1) continue; const from = d0 || [s * .6, -1, .12];
+      for (let t = 0; t <= 1; t += .1) { const u = unit(from, s, t), v = unit(d1, s, t), at = (i) => u[i] * .17 + v[i] * .21, y = .625 + at(1) - c; out[a] = d0 || t ? u : null; out[b] = v; if (y < G.cut * G.half[1] - .15 || Math.hypot(s * .205 + at(0), at(2)) > G.half[0] * Math.sqrt(Math.max(1 - G.cut ** 2, 1 - (y / G.half[1]) ** 2)) + .11) break; } }
+    return out; };
   // the wardrobe is Fizz's: work out where each piece goes from the shape of this head
   const hy = B * .7, hw = wide(hy) * Math.sqrt(1 - .49) * 1.2, hd = C * Math.sqrt(1 - .49) * 1.2, hs = spec.hat ?? {}, dy = E.y - .10, F = [[-.56, 0, -.05], [-.51, .04, .19], [-.40, .08, .35], [-.27, .14, .47], [-.1, .215, .435], [.12, .29, .37], [.3, .315, .245], [.41, .32, .05]];
   const hatY = hs.y ?? hy, noseTip = front(0, M.y);
+  // a monocle lies on the face round the eye: turned to match it, and just far enough out to miss the brow and the nose
+  const ringR = R * .97 * 1.18, ringTurn = Math.atan(clamp((front(E.x - ringR, E.y) - front(E.x + ringR, E.y)) / (2 * ringR), 0, .55)); let ringZ = eyeZ + R * .6;
+  for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, X = ringR * Math.cos(a) * Math.cos(ringTurn); ringZ = Math.max(ringZ, front(E.x + X, E.y + ringR * Math.sin(a)) + .025 + ringR * Math.cos(a) * Math.sin(ringTurn)); }
   const gear = createGear({ head, body: root, fit: {
-    hat: { at: [0, hatY, hs.z ?? -.03], s: hs.s ?? [hw / .5, .84, hd / .56], lift: hs.lift ?? .46 },
-    eye: [-E.x, E.y, eyeZ + R * .46], eyeR: R * .97, eyeBulge: .7, eyeFront: R * .67, mouth: [0, M.y - .01, noseTip + .02], lip: [0, M.y + (M.lipUp ?? .07), front(0, M.y + (M.lipUp ?? .07)) + .025], faceS: .9 * Math.min(1.1, M.half / .165), edge: [A * .86, -.20, .16],
+    hat: { at: [0, hatY, hs.z ?? -.03], s: hs.s ?? [hw / .5, .84, hd / .56], lift: hs.lift ?? .46, up: hs.up, dome: hs.dome ?? .13, clear: eyes.flatMap((e) => [[e.s * e.x, e.y, e.z, e.R * 1.2], ...(E.socket ? [[e.s * e.x, e.y - .01, e.z - e.R * .28, e.R * 1.18]] : [])]) },
+    eye: [-E.x, E.y, eyeZ + R * .46], eyeR: R * .97, eyeBulge: .7, eyeFront: ringZ - eyeZ - R * .46, eyeTurn: ringTurn, eyeDeep: ringZ - eyeZ, mouth: [0, M.y - .01, noseTip + .02], lip: [0, M.y + (M.lipUp ?? .07), front(0, M.y + (M.lipUp ?? .07)) + .025], faceS: .9 * Math.min(1.1, M.half / .165), edge: [A * .86, -.20, .16],
     strap: spec.strap ?? F.map(([x, y, z]) => { const X = x * A / .6, Y = (y + dy) * Math.min(1, B / .45), f = front(X, Y); return [X, Y, z > .06 ? Math.max(f + .02, Math.abs(x + E.x) < .06 ? eyeZ + R * 1.1 : 0) : z * C / .46]; }),
     neck: [0, .715, 0], neckS: .8, neckHalf: [.375 + 1.4 * (S.over ?? 0), .325 + 1.4 * (S.over ?? 0)], badge: [-.125, .56, chest(-.125, .56) + (S.over ?? 0) + .012], badgeTurn: -.4, bodyS: .74, back: [0, .50, -.24], packX: .36,
     harness: [[.14, .73, -.18], [.15, .755, .06], ...[[.155, .69], [.17, .60], [.19, .50], [.215, .41]].map(([x, y]) => [x, y, chest(x, y) + .02 + (S.over ?? 0)]), [.30, .36, .02]], poncho: { w: .46, d: .41, drop: .40 } } });
 
   const v = new THREE.Vector3(), tall = spec.top?.tall ?? 0, rise = spec.rise ?? .3; let height = 0, seen = 1, low = 0, last = '', hatted = 0, tucked = 0, held = 0; const E0 = E.open ?? -.95;
   function render(p, w, h) {
-    const k = (r) => 1 - Math.exp(-p.dt * r), glass = Math.max(p.helmet, p.afk), f = p.frame, mood = p.smile - p.frown, lift = Math.max(0, p.brow), scowl = Math.max(0, -p.brow);
+    const k = (r) => 1 - Math.exp(-p.dt * r), glass = Math.max(worn(p), p.afk), f = p.frame, mood = p.smile - p.frown, lift = Math.max(0, p.brow), scowl = Math.max(0, -p.brow);
     head.position.y = HEAD_Y + p.squash * .8; head.rotation.set(p.pitch * .8, p.yaw, -p.roll, 'YXZ'); head.scale.set(1 + p.pop - p.squash * .5, 1 + p.pop + p.squash, 1 + p.pop);
     root.position.set((p.body.x + p.shake) * 1.6, p.body.bob * .8 + .006 * p.breath, 0); root.rotation.z = -p.body.roll; root.scale.setScalar(p.body.zoom);
     // eyes have no room to swell under a brim or behind an eyepatch
-    const m = emote.update(p, eyeAt); emote.sky.position.copy(head.position); held += ((p.hat && !p.helmet || p.prop > 2 ? .9 : 0) - held) * (1 - Math.exp(-p.dt * 14)); m.eyes *= 1 - held; m.odd *= 1 - held; root.position.x += m.side; root.position.y += m.bob; root.rotation.z += m.sway; head.rotation.x += m.nod; head.rotation.z += m.roll;
+    const m = emote.update(p, eyeAt); emote.sky.position.copy(head.position); held += ((p.hat && worn(p) < .5 || p.prop > 2 ? 1 : 0) - held) * (1 - Math.exp(-p.dt * 14)); m.eyes *= 1 - held; m.odd *= 1 - held; root.position.x += m.side; root.position.y += m.bob; root.rotation.z += m.sway; head.rotation.x += m.nod; head.rotation.z += m.roll;
     head.scale.x *= 1 - m.stretch * .5; head.scale.y *= 1 + m.stretch; iris.repeat.setScalar(1 / Math.max(.3, 1 + m.iris)); look.map = m.w.love > .5 ? loved : iris;
     if (spec.wild) for (const [t, a, b] of flush) t.color.lerpColors(a, b, clamp(m.tint, 0, 1));
-    mouth(p); moveArms(m.limbs === p.limbs ? p : { ...p, limbs: m.limbs }); helmet(glass, p.afk); gear.update(p, glass); for (const t of ticks) t(p);
+    mouth(p); { const limbs = spec.glass && glass > .5 && m.limbs ? clearOf(m.limbs) : m.limbs; moveArms(limbs === p.limbs ? p : { ...p, limbs }); } helmet(glass, p.afk); if (spec.glass) { trail += (p.yaw - trail) * k(8); helmet.group.rotation.y = clamp(trail - p.yaw, -.35, .35); } gear.update(p, glass); for (const t of ticks) t(p);
     for (const e of eyes) {
       const b = e.s < 0 ? p.blinkL : p.blinkR, dart = m.w.nervous * (Math.sin(p.t * 3.1) > 0 ? .8 : -.8);
       e.g.scale.setScalar((1 + m.eyes + m.odd * -e.s) * (1 + .05 * m.w.love * Math.sin(p.t * 9))); e.g.position.z = e.z + (m.eyes > 0 ? m.eyes * .25 : 0);
       e.eye.rotation.set(clamp(p.gazeY, -1, 1) * .35, clamp(p.gazeX + dart, -1, 1) * .45 - e.s * turn + e.s * (E.stray ?? 0), 0);
-      e.up.rotation.set(E0 - .25 * lift + (1.49 - E0 - .86) * b + .45 * scowl * (1 - b), 0, e.s * (.42 * scowl - .16 * p.frown) * (1 - b * .7)); e.low.rotation.x = .66 - .46 * b - .34 * p.smile * (1 - b);
+      e.up.rotation.set(E0 - .25 * lift + (1.49 - E0 - .86) * b + .45 * scowl * (1 - b), 0, e.s * ((E.tilt ?? 0) + .42 * scowl - .16 * p.frown) * (1 - b * .7)); e.low.rotation.x = (E.low ?? .66) - .46 * b - .34 * p.smile * (1 - b);
       if (e.brow) { e.brow.visible = !p.hat; const by = e.y + e.R + spec.brow.gap + .05 * lift - .055 * scowl - .012 * b, bx = e.s * (e.x - .03 * scowl); e.brow.position.set(bx, by, front(bx, by) + .012); e.brow.rotation.set(-.5, e.s * .4, e.s * (.10 + .42 * scowl - .38 * p.frown - .1 * mood)); }
     }
     hatted += ((p.hat || p.santa ? 1 : 0) - hatted) * k(14); tucked = Math.max(hatted * (spec.ears?.fold ?? 1), glass);
@@ -147,10 +157,10 @@ export async function createCritter(canvas, spec) {
     seen = height * p.room; camera.position.set(0, low + seen / 2, seen / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) + .3); camera.updateProjectionMatrix(); renderer.render(scene, camera);
   }
   const cr = { x: 0, y: B, half: .31, ...spec.crown };
-  return { render, anchor() { head.getWorldPosition(v).project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .56 / seen, spread: spec.spread }; },
+  return { parts: { head, hat: gear.hat }, render, anchor() { head.getWorldPosition(v).project(camera); return { x: v.x / 2 + .5, y: .5 - v.y / 2, r: .56 / seen, spread: spec.spread }; },
     crown(p, w, h) { // on his head, on the glass, or on whatever hat he already has
-      const g = gear.crown, on = Math.max(p.helmet, p.afk), px = (c) => (x) => { v.set(c.x + x, c.y, c.z ?? 0).applyMatrix4(head.matrixWorld).project(camera); return [(v.x / 2 + .5) * w, (.5 - v.y / 2) * h]; }, spot = (c) => { const f = px(c); return between(f(-c.half), f(c.half), { yaw: p.yaw + (c.turn || 0), pitch: p.pitch * .8 }); };
-      return { ...(g ? spot(g) : mixCrown(spot(cr), spot({ x: 0, y: .74, half: .36 }), on)), rise: p.hat ? .5 : rise };
+      const g = gear.crown, on = Math.max(worn(p), p.afk), px = (c) => (x) => { v.set(c.x + x, c.y, c.z ?? 0).applyMatrix4(head.matrixWorld).project(camera); return [(v.x / 2 + .5) * w, (.5 - v.y / 2) * h]; }, spot = (c) => { const f = px(c); return between(f(-c.half), f(c.half), { yaw: p.yaw + (c.turn || 0), pitch: p.pitch * .8 }); };
+      const b = g && gear.block, bare = cr; return { skull: g ? b && perch(g, b.at, b.size) : on < .5 && cr.y < B + .03 ? perch(bare, [0, 0, 0], [A, B, C]) : null, ...(g ? spot(g) : mixCrown(spot(cr), spot({ x: 0, y: .74, half: .36 }), on)), rise: p.hat ? .5 : rise };
     },
     dispose() { lights.dispose(); renderer.dispose(); if (!renderer.getContext().isContextLost()) renderer.forceContextLoss(); } };
 }

@@ -35,7 +35,7 @@ export const PRESETS = {
   ultra: { dpr: 2, over: 1.5, shadows: 'ultra', aa: '4', shade: 'on', bloom: 'on', plants: 'ultra', fx: 'ultra', texture: 'high' },
 };
 // software GL (no graphics card, headless tests): no shadows, no air, a plain ground, sparse scatter
-const SOFT = { dpr: 1, over: 1, res: null, shadow: 0, half: false, samples: 0, shade: 0, bloom: false, grass: 0, clutter: 1, border: 0.3, fx: 0.4, paint: 1024, cells: 80, surface: 'off', soft: true, stream: 'soft' };
+const SOFT = { dpr: 1, over: 1, res: null, shadow: 0, half: false, samples: 0, shade: 0, bloom: false, grass: 0, clutter: 1, border: 0.3, fx: 0.4, paint: 1024, cells: 80, surface: 'off', soft: true, stream: 'soft', crowd: 999, lod: 0 };
 export const RES = { min: 50, max: 150, step: 5 };
 const FULL = 2;                             // full resolution is the screen's own, up to this many pixels a CSS pixel
 const OVER_MAX = 14e6;                      // drawing more pixels than the screen has stops here (4K at 150% would be 19 million)
@@ -48,6 +48,8 @@ export function resolve(choice, name = 'custom') {
   if (name === 'soft') return { ...SOFT };
   const out = { dpr: choice.dpr ?? FULL, over: choice.over ?? 1, res: choice.res ?? null, soft: false };
   for (const [k, levels] of Object.entries(OPTIONS)) Object.assign(out, levels[choice[k]] || levels[PRESETS.high[k]]);
+  out.crowd = { off: 6, low: 6, medium: 10, high: 16, ultra: 40 }[choice.shadows] ?? 16;      // how many characters are drawn whole, the rest of a crowd being simpler figures (simple.js): it goes with the shadows, half of what each one costs
+  out.lod = { off: 2.4, low: 2, medium: 1.4, high: 1, ultra: 0 }[choice.plants] ?? 1;      // how many pixels the simpler shape of something far away may be off (lod.js); 0: everything as it was made. It goes with the plants: a wood is most of it
   out.stream = name === 'low' || name === 'medium' ? name : out.surface === 'low' ? 'low' : 'high';      // how much ground is kept in memory (scenery-tiles.js LIMITS)
   return out;
 }

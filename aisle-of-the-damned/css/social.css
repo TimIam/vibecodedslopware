@@ -48,6 +48,4 @@
 #chatbar .chan { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #chatbar .chan.whisper { color: #ffb0ee; box-shadow: inset 0 0 0 1px #a85a98; } #chatbar .chan.syndicate { color: #8df0a0; box-shadow: inset 0 0 0 1px #4a9a5a; } #chatbar .chan.zone { color: #ffd9a0; box-shadow: inset 0 0 0 1px #a87a40; } #chatbar .chan.trade { color: #a8e4ff; box-shadow: inset 0 0 0 1px #4a8aa8; }
 #chat .tabs b.unread { color: #ffb0ee; box-shadow: inset 0 0 0 1px #ffb0ee; }
-/* a real group member on the party frames */
-#party .frame.friend .mini { box-shadow: 0 0 0 2px #7fd0ff; } #party .frame.away { opacity: .55; }
 .lbl .tag { font-weight: 600; color: #a8f0b4; }

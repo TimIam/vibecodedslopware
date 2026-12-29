@@ -1,0 +1,30 @@
+/* The order wheel (js/ui-orders.js) and the marks over enemies. Paper slices in a brass ring. */
+#wheel { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+#wheel[hidden] { display: none; }
+#wheel.open { pointer-events: auto; touch-action: none; }
+#wheel > svg { position: absolute; overflow: visible; filter: drop-shadow(0 6px 14px #000b); animation: wheelin .11s ease-out; }
+@keyframes wheelin { from { transform: scale(.82); opacity: 0; } }
+#wheel .wp { fill: url(#wpaper); stroke: #6b4716; stroke-width: 1.6; }
+#wheel .ws text { font: 700 12.5px/1 var(--f-cond); letter-spacing: .2px; text-anchor: middle; fill: #2a1a0c; }
+#wheel .ws.on .wp { fill: url(#wgold); stroke: #3a2406; stroke-width: 2.4; }
+#wheel .ws.off > svg { opacity: .3; filter: grayscale(1); }
+#wheel .ws.off text { fill: #2a1a0c88; }
+#wheel .ws.off.on .wp { fill: #cbb68c; }
+#wheel .whand { fill: #ffd84a; stroke: #000; stroke-width: 1.5; }
+#wheel .whub { position: absolute; transform: translate(-50%, -50%); text-align: center; font-family: var(--f-cond); line-height: 1.08; color: #ffe9bd; text-shadow: 0 1px 2px #000; overflow: hidden; }
+#wheel .whub b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 700; font-size: 1.05em; overflow-wrap: anywhere; }
+#wheel .whub small { display: block; font-weight: 600; font-size: .95em; color: #e0c48c; }
+#wheel .whub small.no { color: #ffb59a; }
+canvas#view.ordering { cursor: none; }
+
+.oicon { display: block; width: 1em; height: 1em; overflow: visible; }
+.lbl .omark { display: flex; justify-content: center; align-items: flex-end; gap: 1px; margin: 0 auto 2px; font-size: calc(30px * var(--ui)); filter: drop-shadow(0 0 1px #fff) drop-shadow(0 2px 3px #000); }
+.lbl .omark .small { font-size: .7em; }
+#targetframe .fname .omark { display: inline-flex; vertical-align: -4px; gap: 1px; margin-right: 5px; font-size: 19px; }
+
+/* a phone has no middle button: this, or a finger held on the world */
+#hud #btn-orders { position: absolute; display: none; right: 10px; bottom: 214px; padding: 7px 10px 6px; font: 700 12px/1 var(--f-cond); letter-spacing: .4px; border-radius: 9px; }
+#btn-orders .oicon { margin: 0 auto 4px; font-size: 26px; }
+@media (pointer: coarse) { #hud #btn-orders { display: block; } }
+@media (max-height: 510px) { #hud #btn-orders { right: 188px; bottom: 66px; } }
+@media (prefers-reduced-motion: reduce) { #wheel > svg { animation: none; } }

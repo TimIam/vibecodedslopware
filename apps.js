@@ -50,6 +50,160 @@ window.SLOPWARE = {
     }
    ]
   },
+  "gem-dandy": {
+   "prompts": 1,
+   "tokens": 23157490,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-28T05:14:59-07:00",
+     "note": "a cartoon jewelry shop where the loupe keeps you honest",
+     "prompts": 1,
+     "tokens": 3605419
+    },
+    {
+     "n": 2,
+     "date": "2026-12-28T06:59:52-07:00",
+     "note": "a cutting desk, a bigger shop, staff, and boxes you scan at the till",
+     "prompts": 0,
+     "tokens": 6059066
+    },
+    {
+     "n": 3,
+     "date": "2026-12-28T07:22:38-07:00",
+     "note": "a card reader you type the price into, and play-test fixes",
+     "prompts": 0,
+     "tokens": 1359145
+    },
+    {
+     "n": 4,
+     "date": "2026-12-28T08:15:09-07:00",
+     "note": "count change from an open cash drawer, and people walk round each other",
+     "prompts": 0,
+     "tokens": 1337842
+    },
+    {
+     "n": 5,
+     "date": "2026-12-28T09:37:27-07:00",
+     "note": "haggle for appraised stones, and good-against-fake dish pictures",
+     "prompts": 0,
+     "tokens": 2261067
+    },
+    {
+     "n": 6,
+     "date": "2026-12-28T10:56:39-07:00",
+     "note": "a line at the register, an inspection counter, and American bills",
+     "prompts": 0,
+     "tokens": 2305784
+    },
+    {
+     "n": 7,
+     "date": "2026-12-28T14:08:25-07:00",
+     "note": "speech bubbles, no checkout buttons, a narrow choice box",
+     "prompts": 0,
+     "tokens": 657947
+    },
+    {
+     "n": 8,
+     "date": "2026-12-28T14:24:37-07:00",
+     "note": "on a short phone the speech bubble no longer covers the result card",
+     "prompts": 0,
+     "tokens": 71022
+    },
+    {
+     "n": 9,
+     "date": "2026-12-28T14:59:09-07:00",
+     "note": "on a phone the counter sits low, with display cases down both sides",
+     "prompts": 0,
+     "tokens": 394545
+    },
+    {
+     "n": 10,
+     "date": "2026-12-28T15:07:40-07:00",
+     "note": "the phone wall reaches past the top of a tall screen",
+     "prompts": 0,
+     "tokens": 25769
+    },
+    {
+     "n": 11,
+     "date": "2026-12-28T21:41:10-07:00",
+     "note": "a full screen button on phones, and controls made for a thumb",
+     "prompts": 0,
+     "tokens": 345749
+    },
+    {
+     "n": 12,
+     "date": "2026-12-29T08:10:49-07:00",
+     "note": "speech bubbles keep off everything that can be clicked",
+     "prompts": 0,
+     "tokens": 751303
+    },
+    {
+     "n": 13,
+     "date": "2026-12-29T10:04:14-07:00",
+     "note": "a manager's desk, a cutting table, change that piles high and cuts that show",
+     "prompts": 0,
+     "tokens": 3982832
+    }
+   ]
+  },
+  "gemstone-inspection": {
+   "prompts": 12,
+   "tokens": 6241531,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-27T19:20:07-07:00",
+     "note": "tell natural, lab-grown, treated and imitation stones apart under a gem microscope",
+     "prompts": 1,
+     "tokens": 740875
+    },
+    {
+     "n": 2,
+     "date": "2026-12-28T00:48:12-07:00",
+     "note": "smooth picture at once after focus and zoom, no grain",
+     "prompts": 2,
+     "tokens": 650546
+    },
+    {
+     "n": 3,
+     "date": "2026-12-28T02:30:18-07:00",
+     "note": "emeralds, sapphires, and a handbook that reopens where it was left",
+     "prompts": 1,
+     "tokens": 338272
+    },
+    {
+     "n": 4,
+     "date": "2026-12-28T05:01:29-07:00",
+     "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
+     "prompts": 2,
+     "tokens": 2007526
+    },
+    {
+     "n": 5,
+     "date": "2026-12-29T07:56:55-07:00",
+     "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
+     "prompts": 6,
+     "tokens": 2504312
+    }
+   ]
+  },
+  "voyager-golden-record": {
+   "prompts": 3,
+   "tokens": 1856907,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-27T09:16:15-07:00",
+     "note": "page and Windows download",
+     "prompts": 3,
+     "tokens": 1856907
+    }
+   ]
+  },
   "a-kerch-too-far": {
    "prompts": 2,
    "tokens": 838859,
@@ -233,8 +387,8 @@ window.SLOPWARE = {
    ]
   },
   "snowbodys-safe": {
-   "prompts": 5,
-   "tokens": 41538103,
+   "prompts": 6,
+   "tokens": 41771100,
    "sharedWith": null,
    "versions": [
     {
@@ -269,8 +423,8 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-23T07:58:22-07:00",
      "note": "a soft packing sound, and bots check the way is clear before they throw",
-     "prompts": 1,
-     "tokens": 228979
+     "prompts": 2,
+     "tokens": 461976
     }
    ]
   },
@@ -472,9 +626,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 730,
-     "date": "2026-12-26T09:59:38-07:00",
-     "note": "Open the Gilded Grocer with new customers, stocked fixtures and animated receipts"
+     "n": 756,
+     "date": "2026-12-27T15:23:55-07:00",
+     "note": "Let the word that destroys an item be typed at once"
     }
    ]
   },
@@ -797,6 +951,41 @@ window.SLOPWARE = {
      "n": 6,
      "date": "2026-12-26T06:54:43-07:00",
      "note": "Boggs the emote frog, and seven chat emotes for him and the critters"
+    },
+    {
+     "n": 7,
+     "date": "2026-12-26T11:18:00-07:00",
+     "note": "Aggie, a cartoon Amanita with huge eyes and a fly on her cap"
+    },
+    {
+     "n": 8,
+     "date": "2026-12-26T12:01:43-07:00",
+     "note": "hats clear the eyes, Santa fur stays behind the head, monocles sit whole"
+    },
+    {
+     "n": 9,
+     "date": "2026-12-26T14:48:37-07:00",
+     "note": "Dill, a pickle astronaut who lives in a foil-lined helmet"
+    },
+    {
+     "n": 10,
+     "date": "2026-12-27T10:55:31-07:00",
+     "note": "Sprig the EVA pilot, custom skin colors and camera-free motion demo"
+    },
+    {
+     "n": 11,
+     "date": "2026-12-27T11:54:34-07:00",
+     "note": "Sprig is now Kirk, his head turns at the neck, and he starts #B4DA55"
+    },
+    {
+     "n": 12,
+     "date": "2026-12-29T05:50:17-07:00",
+     "note": "Tuber, a purple potato in a burlap sack"
+    },
+    {
+     "n": 13,
+     "date": "2026-12-29T05:50:18-07:00",
+     "note": "give Kirk side-swept hair in one lighter brown"
     }
    ]
   },
@@ -3198,6 +3387,13 @@ window.SLOPWARE = {
      "note": "Homecoming, with an illustrated ending for every look",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 49,
+     "date": "2026-12-27T06:02:57-07:00",
+     "note": "the walk home is the ending again, in Classic and every 3D look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -3317,6 +3513,13 @@ window.SLOPWARE = {
      "note": "Clean up the eyes on every Endgame 3D model",
      "prompts": 6,
      "tokens": 2405796
+    },
+    {
+     "n": 17,
+     "date": "2026-12-27T06:02:57-07:00",
+     "note": "the walk home is the ending again, in Classic and every 3D look",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },

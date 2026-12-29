@@ -1,0 +1,42 @@
+# Marks and orders
+
+Tim: "with middle mouse click, you should be able to open up like a circular menu when you're holding middle mouse and have like attack or CC marks and stuff like that. So you can tell your party or suggest them actions to take."
+
+## The wheel
+
+| Way in | How |
+|---|---|
+| Middle button | Hold it still for 0.2 s. Move 6 px first and the press is the camera's until it is let go. |
+| Mouse look (pointer taken) | The middle button opens it at once, at the crosshair: the camera needs no button there. |
+| Shift+E or 0 (rebindable, `orders`) | Hold, move, let go. A tap leaves it open for a click, the arrow keys and Enter. |
+| Phone | Hold a finger on an enemy or a spot (0.42 s), or the Orders button, which is about your target. |
+
+`HOLD`, `REST` and `STILL` in `js/cam-input.js` are the feel. REST: a pointer that is creeping is about to turn, so the wheel waits until it has lain still for 70 ms. Distance is measured from where the button went down, not along the way, because a hand shakes. While the wheel is up the camera does not turn.
+
+It is about what was under the pointer when the button went down, else your target. It never changes your target or your attack. Let go in the middle, or Esc: nothing happens.
+
+Slices, clockwise from the top: Attack, Crowd control, Interrupt, Leave alone, Gather here, Fall back to me, Defend (the friend under the pointer or targeted, else you), Clear marks (this enemy's if it has one, else all). Commands: `/mark attack|cc|leave|interrupt|off`, `/gather`, `/fallback`, `/defend`.
+
+## Marks
+
+- One Attack mark, up to five each of Crowd control and Leave alone, one mark an enemy. Interrupt lasts 12 s and stands beside a mark. A gather flag fades after 20 s, one a player.
+- They go when the enemy dies or walks home, when you change place, when whoever made them leaves the group, and when the group ends.
+- Shown over the nameplate (never hidden or shrunk), in the target frame and on the minimap. Each has its own shape.
+
+## Between players
+
+Event `order` on the group's channel (`js/social.js`): `{ v: 1, o: order, s: place, i: number, k: enemy, m: monster id, f: friend, x, z, q: quiet, a: age }`. No text is sent; every client writes the line from its own names. `readOrder` refuses anything else, and `hear` takes orders only from members of your own group whom you do not ignore, 5 in a row and then 0.8 a second. Nothing is stored and the database is not involved. A mark's maker repeats it quietly every 8 s for whoever came late or missed it.
+
+An enemy is named by its number in a dungeon (`nid`), and in the field by camp and place in the camp, because zones are built alike everywhere. The monster itself is each player's own in the field, so when the maker's falls, the mark goes for all. Nothing about agents is sent.
+
+For a real player it is a word and a symbol. Companions obey their own player; in a shared dungeon also the other members' attack, crowd control, leave alone, interrupt and defend. Gather and fall back move only your own.
+
+## Companions (`G.orders.guide`)
+
+- Attack: everybody on it, up to 45 m from you, whatever you hit.
+- Crowd control: whoever can do it soonest, again before it runs out. A snare does not count: it holds nobody. All skills that could hold it are kept for it, no area skill goes off beside it, their pets stay off. If you hit it yourself once nothing else is left, they join in.
+- Leave alone: never touched, even if you attack it.
+- Interrupt: the best one waits in reach with the skill ready.
+- Defend: tanks and healers first; taunt, heal, stand by them. 25 s.
+- Gather, Fall back: they walk there out of the fight. A spot on a cliff or in a tree means the ground beside it.
+- If nobody can, one says so. Entities with `puppet` are left to their own game.

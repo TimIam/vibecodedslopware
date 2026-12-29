@@ -34,6 +34,7 @@ import { CART_SLOTS, CART_CLASSES } from './cart.js';
 import { CORPSE } from './corpse.js';
 import { HOME, studioId, isStudio, atHome } from './home.js';
 import * as Farm from './farming.js';
+import { agentTerms, agentAnswer, dayOf } from './agent-trade.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -96,10 +97,12 @@ export const BAG_UNLOCK = 'leg_bag_holding_on', REGISTER_UNLOCK = 'leg_register_
 // 25 bag slots; 27 for a character whose unlocks include the Bag of Holding On.
 export const bagSlotsFor = unlocks => ((unlocks || []).includes(BAG_UNLOCK) ? RULES.bagSlotsHoldingOn : RULES.bagSlots);
 // Which server join_server picks: an existing fresh seat, else the lowest-numbered one with room, else
-// null (meaning: create the next). `pop(server)` counts fresh seats excluding the caller.
-export function pickServer(servers, ruleset, pop, current = null) {
-  if (current && current.ruleset === ruleset) return current;
-  return servers.filter(s => s.ruleset === ruleset && pop(s) < s.capacity).sort((a, b) => a.num - b.num)[0] || null;
+// null (meaning: create the next). `pop(server)` counts fresh seats excluding the caller. agents: the servers with
+// computer-run players (js/agents.js) are a kind of their own, and nobody lands on one without asking for it.
+export function pickServer(servers, ruleset, pop, current = null, agents = false) {
+  const kind = s => s.ruleset === ruleset && !!s.agents === !!agents;
+  if (current && kind(current)) return current;
+  return servers.filter(s => kind(s) && pop(s) < s.capacity).sort((a, b) => a.num - b.num)[0] || null;
 }
 // register: the Register of First Sale stands in the store, a cashier that is always there.
 export function npcBudget(cashiers, ownerPresent, secsSinceSettle, register = false) {
@@ -322,7 +325,7 @@ function api(call, extra) {
     // a healer brings a fallen player back (js/raise.js, 20261226070000_aotd_raise.sql)
     raisePlayer: (c, target) => call('raise_player', { p_character: c, p_target: target }),
     rise: (c, x, z) => call('rise', { p_character: c, p_x: x, p_z: z }),
-    // the siege endgame (js/siege/net.js, 20261227090000_aotd_siege.sql); offline there is no such call: js/siege/rules.js plays it
+    // the siege endgame (js/siege/net.js, 20261229120000_aotd_siege.sql); offline there is no such call: js/siege/rules.js plays it
     siegeState: c => call('siege_state', { p_character: c }),
     siegeHit: (c, keep, target, amount) => call('siege_hit', { p_character: c, p_keep: keep, p_target: target, p_amount: amount }),
     siegeTake: (c, keep) => call('siege_take', { p_character: c, p_keep: keep }),
@@ -345,6 +348,9 @@ function api(call, extra) {
     claimStarterStall: c => call('claim_starter_stall', { p_character: c }),
     // every character's studio flat in their capital (js/home.js; 20261221180000_aotd_starter_home.sql): given once, safe to ask again
     claimHome: c => call('claim_home', { p_character: c }),
+    // trading with an agent (js/agent-trade.js; 20261227140000_aotd_trade.sql): what it has and wants today; what it says to an offer, and with a key the deal itself
+    agentTrade: (c, agent) => call('agent_trade', { p_character: c, p_agent: agent }),
+    agentDeal: (c, agent, { items = [], gold = 0, want = [], key = null, pay = null }) => call('agent_deal', { p_character: c, p_agent: agent, p_items: items, p_gold: gold, p_want: want, p_key: key, p_pay: pay }),
     tradeOpening: c => call('trade_opening', { p_character: c }),      // js/opening.js: the plain first weapon becomes the one you are paid with
     giveNotice: (c, prop) => call('give_notice', { p_character: c, p_property: prop }),
     ...extra,
@@ -437,12 +443,24 @@ async function onlineNet(cfg) {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) throw new Error('Sign in to load your characters.');
       const query = sb.schema('aotd').from('characters')
-        .select('id,name,race,class,level,gold,zone,server_id,servers!inner(name,ruleset)').eq('user_id', session.user.id);
+        .select('id,name,race,class,level,gold,zone,server_id,servers!inner(*)').eq('user_id', session.user.id);
       if (globalThis.AbortSignal?.timeout) query.abortSignal(AbortSignal.timeout(5000));
       const { data, error } = await query;
       if (error) throw error;
-      return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset,
+      return data.map(c => ({ serverCharacterId: c.id, serverId: c.server_id, server: c.servers.name, ruleset: c.servers.ruleset, agents: !!c.servers.agents,
         name: c.name, race: c.race, cls: c.class, level: c.level, gold: c.gold, zone: c.zone }));
+    },
+    // what those characters wear, for the picture beside the list: { character id: { gear slot: item } }
+    async rosterGear(ids) {
+      const db = sb.schema('aotd'), out = Object.fromEntries(ids.map(id => [id, { equip: {}, bag: false }]));
+      const [gear, bags] = await Promise.all([
+        db.from('equipment').select('character_id,gear_slot,items(id,base,ilvl,rarity,name)').in('character_id', ids),
+        db.from('unlocks').select('character_id').eq('id', BAG_UNLOCK).in('character_id', ids),
+      ]);
+      if (gear.error) throw gear.error;
+      for (const r of gear.data) if (r.items && out[r.character_id]) out[r.character_id].equip[r.gear_slot] = fromServer({ kind: 'gear', ...r.items, level: r.items.ilvl });
+      for (const r of bags.data || []) if (out[r.character_id]) out[r.character_id].bag = true;
+      return out;
     },
     deleteCharacter: (id, name) => call('delete_character', { p_character: id, p_confirm_name: name }),
     fieldCombat: (c, action, target = null, id = null) => call('field_combat', { p_character: c, p_action: action, p_target: target, p_id: id }),
@@ -462,6 +480,13 @@ async function onlineNet(cfg) {
     syndicateRank: (c, target, rank) => call('syndicate_rank', { p_character: c, p_target: target, p_rank: rank }),
     syndicateNotice: (c, text) => call('syndicate_notice', { p_character: c, p_text: text }),
     syndicateBank: (c, amount) => call('syndicate_bank', { p_character: c, p_amount: amount }),
+    // trading with another player (20261227140000_aotd_trade.sql; js/trade.js)
+    tradeAsk: (c, target) => call('trade_ask', { p_character: c, p_target: target }),
+    tradeAnswer: (c, id, yes) => call('trade_answer', { p_character: c, p_trade: id, p_yes: yes }),
+    tradeSet: (c, id, items, gold) => call('trade_set', { p_character: c, p_trade: id, p_items: items, p_gold: gold }),
+    tradeOk: (c, id, rev, yes = true) => call('trade_ok', { p_character: c, p_trade: id, p_rev: rev, p_yes: yes }),
+    tradeCancel: (c, id, why = 'closed') => call('trade_cancel', { p_character: c, p_trade: id, p_why: why }),
+    tradeState: (c, id = null) => call('trade_state', { p_character: c, p_trade: id }),
     buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
     // The victim authorizes this particular killer before reportKill can transfer any loot.
     confirmDefeat: (victim, killer) => call('confirm_defeat', { p_victim: victim, p_killer: killer }),
@@ -514,6 +539,7 @@ export function offlineNet(storage) {
   let W;
   try { W = JSON.parse(store.getItem(KEY)); } catch { W = null; }
   if (!W || W.v !== 2) W = freshWorld();
+  for (const s of AGENT_SERVERS) if (!W.servers.some(x => x.id === s.id)) W.servers.push({ ...s });      // a world from before there were any
   // Wood used to come with Herbalism: once, whoever has it is a lumberjack of the same skill (as the farming migration does).
   if (!W.woodcut) { for (const p of Object.values(W.profs || {})) if (p.herbalism != null && p.lumberjacking == null) p.lumberjacking = p.herbalism; W.woodcut = true; }
   const save = () => store.setItem(KEY, JSON.stringify(W));
@@ -663,6 +689,13 @@ export function offlineNet(storage) {
     }
     return null;
   };
+  const agentCustomer = (cid, agent) => {
+    const c = mine(cid);
+    if (!present(c.id)) fail(409, 'join the server first');
+    if (!ser(c.server_id)?.agents || !(agent >= 0 && agent < 127)) fail(404, 'nobody like that is here any more');
+    return c;
+  };
+  const agentTermsOf = (c, agent) => { const day = dayOf(now()); return agentTerms(c.server_id, agent, day, { level: c.level, cls: c.class }, (W.agentDeals?.[c.id] || []).filter(d => d.day === day)); };
   // ---- farming (js/farming.js): W.farms[character] = { plots, animals }, times in ms. rested_at: past the yard's room since then.
   const farmOf = c => ((W.farms ||= {})[c.id] ||= Farm.newFarm());
   const yardOf = c => { const id = who(c).home, plot = id && plotById(id), grid = plot ? plot.grid : HOME.grid; return { property: plot ? id : studioId(c.race, c.id), grid: [...grid], ...Farm.yardCap(grid) }; };
@@ -740,7 +773,7 @@ export function offlineNet(storage) {
       const u = me();
       if (!['pve', 'pvp'].includes(p_ruleset)) fail(400, 'ruleset must be pve or pvp');
       const cur = W.seat && ser(W.seat.server_id);
-      let s = (p_server && ser(p_server)?.ruleset === p_ruleset) ? ser(p_server) : pickServer(W.servers, p_ruleset, () => 0, cur);
+      let s = (p_server && ser(p_server)?.ruleset === p_ruleset) ? ser(p_server) : pickServer(W.servers, p_ruleset, () => 0, cur);      // (its own world: there is always room)
       if (!s) { const n = Math.max(0, ...W.servers.filter(x => x.ruleset === p_ruleset).map(x => x.num)) + 1; s = { id: ++W.seq, ruleset: p_ruleset, num: n, name: (p_ruleset === 'pvp' ? 'PvP-' : 'PvE-') + n, capacity: RULES.capacity }; W.servers.push(s); }
       W.seat = { server_id: s.id, character_id: W.seat?.server_id === s.id ? W.seat.character_id : null, at: now() };
       ensureBots(s.id);
@@ -867,6 +900,30 @@ export function offlineNet(storage) {
       delete spores()[i.id]; if (!kept.length) delete W.buyback[c.id];
       W.sales.push({ id: ++W.seq, kind: 'vendor', seller_id: c.id, item: i.name, qty: i.qty, value: fairValue(i), price: pay, paid: pay, at: now() });
       return { paid: pay, gold: c.gold, buyback: true };
+    },
+    // Trading with an agent: the server's agent_trade and agent_deal, by js/agent-trade.js. (Another player needs the live server.)
+    agent_trade({ p_character, p_agent }) { return agentTermsOf(agentCustomer(p_character, p_agent), p_agent); },
+    agent_deal({ p_character, p_agent, p_items, p_gold = 0, p_want, p_key = null, p_pay = null }) {
+      const c = mine(p_character), done = p_key && (W.agentDeals?.[c.id] || []).find(d => d.key === p_key);
+      if (done) return { ...done.answer, again: true };
+      agentCustomer(p_character, p_agent);
+      const terms = agentTermsOf(c, p_agent), given = (p_items || []).map(({ id, qty }) => {
+        const i = W.items[id];
+        if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
+        if (!Number.isInteger(qty) || qty < 1 || qty > i.qty) fail(409, `you have ${i.qty} of ${i.name}`);
+        return { i, qty };
+      });
+      if (new Set(given.map(g => g.i.id)).size !== given.length) fail(400, 'the same item twice');
+      const want = p_want || [], r = agentAnswer(terms, { items: given.map(({ i, qty }) => ({ kind: i.kind, def: i.def, name: i.name, fair: fairValue({ ...i, qty }) })), gold: p_gold, want, purse: c.gold });
+      if (!p_key || !r.ok) return r;
+      if (p_pay !== r.pay) return { ...r, ok: false, code: 'changed' };
+      for (const { i, qty } of given) if (qty === i.qty) { delete W.items[i.id]; delete spores()[i.id]; } else i.qty -= qty;
+      const got = terms.stock.filter(s => want.includes(s.key)).map(s => s.item);
+      for (const g of got) if (g.kind === 'gear') giveGear(c.id, g); else giveStack(c.id, g.def, g.qty);
+      c.gold = Math.min(c.gold - p_gold + r.pay, RULES.goldCap);
+      const answer = { ...r, done: true, gold: c.gold, paid: p_gold, got }, all = ((W.agentDeals ||= {})[c.id] ||= []);
+      W.agentDeals[c.id] = [...all.filter(d => d.day === terms.day), { agent: p_agent, day: terms.day, key: p_key, out: r.pay, got: want, answer }];
+      return answer;
     },
     destroy_item({ p_character, p_item }) {
       const c = mine(p_character), i = W.items[p_item];
@@ -1662,6 +1719,7 @@ export async function loadQuestDefs() {
 }
 function questDefs() { if (!QUESTS) throw new NetError(503, 'call loadQuestDefs() first'); return QUESTS; }
 
+const AGENT_SERVERS = [{ id: 3, ruleset: 'pve', num: 101, name: 'PvE-A1', capacity: RULES.capacity, agents: true }, { id: 4, ruleset: 'pvp', num: 101, name: 'PvP-A1', capacity: RULES.capacity, agents: true }];      // seq starts at 10: these two are free in every world
 function freshWorld() {
   return {
     v: 2, seq: 10, user: null, seat: null,

@@ -394,6 +394,28 @@
     }
    ]
   },
+  "gem-dandy": {
+   "title": "Gem Dandy",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/gem-dandy/",
+     "label": "/gem-dandy/"
+    }
+   ]
+  },
+  "gemstone-inspection": {
+   "title": "Gemstone Inspection Simulator",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/gemstone-inspection/",
+     "label": "/gemstone-inspection/"
+    }
+   ]
+  },
   "giantfall": {
    "title": "Giantfall",
    "listings": [
@@ -636,8 +658,8 @@
     {
      "platform": "site",
      "kind": "site_asset",
-     "id": "/orbital-bear/OrbitalBear-2.4.0.zip",
-     "label": "OrbitalBear-2.4.0.zip"
+     "id": "/orbital-bear/OrbitalBear-2.8.0.zip",
+     "label": "OrbitalBear-2.8.0.zip"
     }
    ]
   },
@@ -1348,6 +1370,17 @@
      "kind": "site_page",
      "id": "/tree-planner/",
      "label": "/tree-planner/"
+    }
+   ]
+  },
+  "voyager-golden-record": {
+   "title": "Voyager Golden Record Simulator",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/voyager-golden-record/",
+     "label": "/voyager-golden-record/"
     }
    ]
   },

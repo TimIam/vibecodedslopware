@@ -15,6 +15,7 @@ import * as Prop from './property.js';
 import { PROPERTY } from './economy.js';
 import { buildCity, plotById, CITY_IDS } from './city.js';
 import { studioId, isStudio } from './home.js';
+import { ZONE } from './world.js';
 
 export const SERVER_CAP = 128;
 const SAVE_KEY = 'aotd.save.v1';
@@ -75,7 +76,8 @@ export function markField(zone, x, z, warned, move, points) {
 
 // tools: drop the server channel (an open BroadcastChannel keeps node from exiting after the tests)
 export function closeChannel() { channel?.close(); channel = null; clearInterval(positionTimer); }
-export async function joinServer({ ruleset, name, cls, race, serverId, serverCharacterId }) {
+// agents: a server with computer-run players (js/agents.js). It is found by its flag when no serverId is given.
+export async function joinServer({ ruleset, name, cls, race, serverId, serverCharacterId, agents = false }) {
   channel?.close();
   channel = me = charId = netHouse = null;
   localName = String(name || 'you');
@@ -84,11 +86,16 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
   lastPosition = null;
   remote.clear(); roster.clear(); neighbors.clear();
   const online = net?.mode === 'online';
-  const r = online ? await net.joinServer(ruleset, serverId) : await tryNet('joinServer', ruleset);
+  if (agents && serverId == null && net) {
+    const all = ((await net.serverList())?.servers || []).filter(s => s.agents && s.ruleset === ruleset);
+    serverId = (all.find(s => s.population < s.capacity) || all[0])?.id ?? null;
+    if (online && serverId == null) throw new Error('The servers with agents are not open yet.');
+  }
+  const r = online ? await net.joinServer(ruleset, serverId) : await tryNet('joinServer', ruleset, serverId ?? null);
   if (r?.server) {
     mode = net.mode === 'online' ? 'online' : 'netoffline';
     const s = r.server;
-    server = { id: s.id, name: s.name, ruleset: s.ruleset || ruleset, pop: s.population ?? 1, cap: s.capacity ?? SERVER_CAP, online: net.mode === 'online', backend: net.mode };
+    server = { id: s.id, name: s.name, ruleset: s.ruleset || ruleset, pop: s.population ?? 1, cap: s.capacity ?? SERVER_CAP, online: net.mode === 'online', backend: net.mode, agents: !!s.agents };
     const mine = (r.characters || []).find(c => c.name?.toLowerCase() === String(name).toLowerCase());
     if (online && serverCharacterId && mine?.id !== serverCharacterId) throw new Error('This character is unavailable. Refresh the character list and try again.');
     if (online && mine && (mine.class !== cls || mine.race !== race)) throw new Error('That character already exists with a different race or class.');
@@ -128,9 +135,10 @@ export async function joinServer({ ruleset, name, cls, race, serverId, serverCha
   mode = 'offline';
   const fake = [{ id: `${ruleset}-1`, index: 1, ruleset, pop: SERVER_CAP, cap: SERVER_CAP }, { id: `${ruleset}-2`, index: 2, ruleset, pop: 6 + (hashStr(name || 'x') % 40), cap: SERVER_CAP }];
   if (ruleset === 'pve') fake[0].pop = 12;
-  server = { ...pickServer(fake, ruleset), online: false, backend: 'none' };
+  server = { ...pickServer(fake, ruleset), online: false, backend: 'none', agents: false };
   server.name = `${ruleset === 'pvp' ? 'PvP' : 'PvE'}-${server.index}`;
   server.pop = Math.min(SERVER_CAP, server.pop + 1);
+  if (agents) Object.assign(server, { id: 'agents-' + ruleset, name: `${ruleset === 'pvp' ? 'PvP' : 'PvE'}-A1`, pop: 1, agents: true });
   return server;
 }
 
@@ -451,7 +459,7 @@ function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, 
 const noStore = new Set();
 // What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
 // that ran beside one may show the bag from before it (game.js syncServer asks again).
-const READS = new Set(['buybackList', 'loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom', 'farmState']);
+const READS = new Set(['buybackList', 'loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom', 'farmState', 'tradeState', 'agentTrade']);
 // A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
 const STUCK = 5000, openWrites = new Set();
 export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
@@ -502,6 +510,36 @@ export async function horse(fn, ...args) {
 }
 let mounted = false;                              // on a stable's horse: the others see it, and a PvE server is not told of the way
 export const setRiding = on => { mounted = !!on; };
+// Trading face to face (js/trade.js). The server measures how far apart the two stand, so where you are goes first (on a
+// PvP server it knows). { ok, data, error, status }.
+let tradeBeat = 0, tradeAt = [1e9, 1e9];
+export async function trade(fn, ...args) {
+  const p = lastPosition;
+  if (isOnline() && server?.ruleset !== 'pvp' && !mounted && p && (fn !== 'tradeState' || args[0] != null) && (Date.now() - tradeBeat > 2500 || Math.hypot(p.x - tradeAt[0], p.z - tradeAt[1]) > 1) && (p.zone === 'town' || ZONE[p.zone])) {
+    tradeBeat = beatAt = Date.now(); tradeAt = [p.x, p.z]; await tryNet('heartbeat', charId, [p.x, 0, p.z], p.zone);
+  }
+  return rpc(fn, ...args);
+}
+// net.js's offline world is about to trade things out of the bag: give it the bag as it is, a row for every slot.
+export function trustBag(ch) {
+  if (!net || net.mode !== 'offline' || !charId || typeof net._world !== 'function' || !ch) return false;
+  const Wd = net._world(), c = Wd.chars?.[charId]; if (!c) return false;
+  c.level = ch.level; c.gold = Math.max(0, Math.round(ch.gold));
+  const keep = new Set();
+  ch.bag.slots.forEach((it, slot) => {
+    if (!it) return;
+    let row = it.netId != null && Wd.items[it.netId]; if (row && (row.owner_id !== charId || row.container !== 'bag' || keep.has(row.id))) row = null;
+    if (!row) {
+      const n = it.type === 'gear' ? { kind: 'gear', base: it.base, profile: it.profile, quality: it.quality ?? null, crafter: it.crafter ?? null, display: {} } : { ...itemToNet(it), ...(it.type === 'consumable' ? { quality: it.quality ?? null, crafter: it.crafter ?? null, potency: it.potency } : {}) };
+      if (!n.kind) return;
+      const id = ++Wd.seq; row = Wd.items[id] = { stats: it.stats || {}, ...n, id, name: it.name, level: it.level || 1, rarity: it.rarity || 'common', owner_id: charId, container: 'bag', ...(it.lootedBy && it.lootedBy === me?.n ? { looted_by: charId } : {}) };
+      it.netId = id;
+    }
+    row.slot = slot; row.qty = it.qty || 1; keep.add(row.id);
+  });
+  for (const i of Object.values(Wd.items)) if (i.owner_id === charId && i.container === 'bag' && !keep.has(i.id)) delete Wd.items[i.id];
+  return true;
+}
 // A client item in net.js's item shape (BACKEND.md "Items").
 export function itemToNet(it) {
   if (!it) return null;
@@ -756,10 +794,15 @@ export async function social(fn, ...args) {
 export const openMyChannel = () => (canSocial() ? net.openMyChannel(charId, me) : null);
 export const openGroupChannel = id => (canSocial() ? net.openGroupChannel(id, me) : null);
 // Everybody on this server right now, you left out: { id, name, cls, race, level, zone }. zone: where they last moved, if they do.
-export const players = () => [...roster].map(([id, p]) => ({ id, name: String(p.n || 'Player').slice(0, 16), cls: Object.hasOwn(CLASSES, p.cls) ? p.cls : 'bouncer', race: p.race, level: p.lvl || 1, zone: remote.get(id)?.a || null }));
-export const isHere = id => roster.has(id);
+// With agents: the computer-run players of this server after them, marked agent: true.
+export const players = ({ agents = true } = {}) => [...[...roster].map(([id, p]) => ({ id, name: String(p.n || 'Player').slice(0, 16), cls: Object.hasOwn(CLASSES, p.cls) ? p.cls : 'bouncer', race: p.race, level: p.lvl || 1, zone: remote.get(id)?.a || null })), ...(agents && agentSource ? agentSource() : [])];
+let agentSource = null;
+export function setAgentSource(fn) { agentSource = typeof fn === 'function' ? fn : null; }      // js/agents-play.js
+export const isHere = id => roster.has(id) || (typeof id === 'string' && id.startsWith('agent:') && !!agentSource?.().some(p => p.id === id));
 // The computer companions, there for anybody to fill a group with.
 export const companions = () => FAKE;
+/** Something said on this client only: an agent's line, by the way every player's comes in. */
+export function hearChat(m) { for (const cb of chatListeners) { try { cb(m); } catch { } } }
 export function onChat(cb) { chatListeners.add(cb); return () => chatListeners.delete(cb); }
 // Who you are rides along (n, cls, race) with what you wear (l: 15 characters, encodeLook), so the others draw
 // your real gear and not the default class kit. A client that never sends l is drawn as before.

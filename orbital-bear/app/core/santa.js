@@ -19,6 +19,9 @@ export const girth = (t) => 0.44 * (1 - t) ** 0.8 + 0.045;
 
 // ---- finding the top of a head ----
 // from two points either side of the hat, already in canvas pixels
+//   perch() makes a crown's `skull`: { at, size, box } what the hat sits on, measured from the crown in hat widths. It hides the back of the
+//   fur when the head leans back; without one the hat never leans back far enough to show it.
+export const perch = (crown, at, size, box) => { const W = crown.half * 2; return { at: [at[0] - (crown.x || 0), at[1] - crown.y, at[2] - (crown.z || 0)].map((n) => n / W), size: size.map((n) => n / W), box }; };
 export const between = (l, r, more = {}) => ({ x: (l[0] + r[0]) / 2, y: (l[1] + r[1]) / 2, r: Math.hypot(r[0] - l[0], r[1] - l[1]) / 2, roll: Math.atan2(r[1] - l[1], r[0] - l[0]), yaw: 0, pitch: 0, ...more });
 export const through = (m, x, y, half, more) => { const at = (px) => [m.a * px + m.c * y + m.e, m.b * px + m.d * y + m.f]; return between(at(x - half), at(x + half), more); };
 export function mixCrown(a, b, k) { if (k <= 0) return a; const o = { ...a }; for (const n of ['x', 'y', 'r', 'roll', 'yaw', 'pitch']) o[n] = a[n] + (b[n] - a[n]) * k; return o; }
@@ -51,7 +54,7 @@ export function createSanta(host, above) {
         const wob = s.lean((-vx * 0.035 + 0.012 * Math.sin(p.t * 1.1 + i * 0.8)) * i, dt);
         if (s.on > 0.02) {
           const tilt = roll + (i ? side * 0.1 : -0.05) + wob, up = hop + Math.max(0, 1 - s.on) * 0.5; x += Math.sin(tilt) * up * size; y -= Math.cos(tilt) * up * size;
-          list.push({ x, y, size: size * Math.min(1.12, 0.35 + 0.65 * s.on), roll: tilt, yaw: at.yaw, pitch: at.pitch, side, sw: s.sw, seed: i });
+          list.push({ x, y, size: size * Math.min(1.12, 0.35 + 0.65 * s.on), roll: tilt, yaw: at.yaw, pitch: at.skull ? at.pitch : Math.max(at.pitch, -0.1), skull: i ? null : at.skull, side, sw: s.sw, seed: i });
           const off = 0.05 * side * Math.cos(at.yaw); x += (Math.sin(tilt) * SEAT + Math.cos(tilt) * off) * size; y -= (Math.cos(tilt) * SEAT - Math.sin(tilt) * off) * size; roll = tilt * 0.9;
         }
         size *= SHRINK;

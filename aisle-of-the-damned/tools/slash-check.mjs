@@ -74,7 +74,7 @@ try {
     await say(A, '/invite Bob'); await until(B, () => !!document.querySelector('#invites .inv'), null, 'an invite'); await say(B, '/yes'); await until(A, () => window.__ad.G.social.members().length === 1, null, '/yes takes it');
     await say(A, '/roll 5-10'); await said(B, '[Party] Ann Lee: rolls', 'the group sees the roll');
     await say(B, '/afk tea'); await say(A, '/w Bob hi'); await said(A, '[Whisper] Bob: [Away] tea', 'an away message comes back');
-    const o = await A.evaluate(() => { const A = window.__ad, o = A.G.others.find(o => o.name === 'Bob'); A.G.pvp = A.G.pvp; return A.project(o.x, 1.2, o.z); }); await A.evaluate(() => document.activeElement?.blur()); await A.mouse.click(o[0], o[1]);
+    const o = await A.evaluate(() => { const A = window.__ad, o = A.G.others.find(o => o.name === 'Bob'); A.G.pvp = A.G.pvp; return A.project(o.x, 1.2, o.z); }); await A.evaluate(() => document.activeElement?.blur()); await A.mouse.click(o[0], o[1], { button: 'right' });
     check(await A.locator('#pmenu button', { hasText: 'Stop following' }).count() === 1, 'the menu on Bob has Follow'); await shot(A, 'menu'); await A.keyboard.press('Escape');
     check(await A.evaluate(() => window.__ad.follow.on), 'Esc on the menu closes the menu only'); await A.keyboard.press('Escape'); check(!(await A.evaluate(() => window.__ad.follow.on)), 'the next Esc stops following');
     await say(A, '/target bob'); await say(A, '/f'); await until(A, () => window.__ad.follow.on, null, '/f alone follows the player picked with /target');

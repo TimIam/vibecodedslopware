@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COMMANDS, EMOTES, HELP, parse, emoteText, gestureOf, closest, complete, rollRange, howLong } from '../js/commands.js';
+import { createCrew } from '../js/group.js';
 
 // the few things ui-chat.js asks of the page
 const cls = () => { const l = new Set(); return { add: x => l.add(x), remove: x => l.delete(x), contains: x => l.has(x), toggle: () => {} }; };
@@ -15,10 +16,11 @@ function rig({ live = false, members = [], invites = [] } = {}) {
   const hero = { id: 1, team: 1, x: 0, z: 0, face: 0, alive: true, kind: 'hero' };
   const wolf = { id: 2, team: 2, x: 5, z: 0, alive: true, name: 'Weevil Rat', kind: 'monster' }, pal = { id: 3, team: 1, x: 1, z: 1, alive: true, name: 'Brakk', kind: 'ally', partyId: 'f2', autoTarget: 2 };
   const ents = [hero, wolf, pal];
-  const G = { mode: 'town', time: 0, char: { name: 'Ann', level: 3, cls: 'mender' }, classes: {}, hero, target: null, looking: null, picked: null, log, party: [], others: [], world: { ents, byId: id => ents.find(e => e.id === id) },
+  const G = { orders: { command: id => id }, mode: 'town', time: 0, char: { name: 'Ann', level: 3, cls: 'mender' }, classes: {}, hero, target: null, looking: null, picked: null, log, party: [], others: [], world: { ents, byId: id => ents.find(e => e.id === id) },
     say(msg, kind) { log.push({ t: log.length, msg, kind }); said.push(msg); }, zoneName: z => z,
     selectTarget(e) { G.target = e; G.picked = null; }, attack(e) { G.hit = e; }, stopAttack: () => !!G.hit && !(G.hit = null) };
   const S = { live, syndicate: null, data: { invites, offers: [] }, members: () => members, known: () => [], find: () => null, ignores: id => id === 'bad', answer: (i, yes) => said.push(yes ? 'ACCEPT' : 'DECLINE'), async send(c, t, to) { whispers.push([c, t, to]); return { text: t, to }; } };
+  G.crew = createCrew(G, S);
   let hear; const peers = [{ id: 'b', name: 'Bob', x: 3, z: 0 }, { id: 'a2', name: 'Ann Lee', x: 0, z: 4 }];
   const follow = { on: false, name: null, start(p) { follow.on = true; follow.name = p.name; }, stop() { follow.on = false; } };
   Chat.init({ G, S, Net: { sendChat: (...a) => sent.push(a), onChat: f => { hear = f; }, players: () => [] }, peers: () => peers, folk: () => [wolf, pal], follow, nearestFoe: () => wolf, gesture: (id, g) => gestures.push([id, g]) });
@@ -34,7 +36,7 @@ test('parsing', () => {
   assert.equal(parse('/ty').id, 'emote:thank'); assert.equal(parse('/constructor').id, null); assert.equal(parse('/__proto__').id, null);
 });
 test('the old short names still mean what they did', () => {
-  for (const [n, id] of Object.entries({ s: 'say', p: 'party', g: 'party', sy: 'syndicate', z: 'zone', 1: 'zone', t: 'trade', 2: 'trade', w: 'whisper', r: 'reply', inv: 'invite', e: 'emote', random: 'roll', where: 'loc', h: 'help', mute: 'ignore' })) assert.equal(COMMANDS.get(n), id, n);
+  for (const [n, id] of Object.entries({ s: 'say', p: 'party', g: 'party', sy: 'syndicate', z: 'zone', 1: 'zone', t: 'tradechat', 2: 'tradechat', w: 'whisper', r: 'reply', inv: 'invite', e: 'emote', random: 'roll', where: 'loc', h: 'help', mute: 'ignore' })) assert.equal(COMMANDS.get(n), id, n);
 });
 test('no command has the name of an emote', () => { for (const e of Object.keys(EMOTES)) assert.equal(COMMANDS.has(e), false, e); });
 test('the closest match', () => {

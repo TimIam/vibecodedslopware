@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gemstone Inspection Simulator</title>
+<meta name="description" content="Put diamonds, rubies, emeralds and sapphires under a gem microscope, find the inclusions real gemologists look for, and decide: natural, early lab-grown, modern lab-grown, treated or fake.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%230d0e13'/><path d='M30 28H70L86 46L50 84L14 46Z' fill='%23b3123f'/><path d='M30 28L38 46L50 28L62 46L70 28M14 46H86M38 46L50 84L62 46' fill='none' stroke='%23ffb3c6' stroke-width='3'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="rules.js"><link rel="modulepreload" href="eyepiece.js"><link rel="modulepreload" href="optics.js">
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/gemstone-inspection/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/gemstone-inspection/">
+<meta property="og:title" content="Gemstone Inspection Simulator">
+<meta property="og:description" content="Put diamonds, rubies, emeralds and sapphires under a gem microscope, find the inclusions real gemologists look for, and decide: natural, early lab-grown, modern lab-grown, treated or fake.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/gemstone-inspection.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gemstone Inspection Simulator: microscope · real gemology · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Gemstone Inspection Simulator","url":"https://vibecodedslopware.com/gemstone-inspection/","description":"Put diamonds, rubies, emeralds and sapphires under a gem microscope, find the inclusions real gemologists look for, and decide: natural, early lab-grown, modern lab-grown, treated or fake.","image":"https://vibecodedslopware.com/og/gemstone-inspection.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"microscope · real gemology · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body data-screen="title" data-tab="side">
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+
+<main id="title">
+  <div id="menu">
+    <h1>Gemstone Inspection Simulator</h1>
+    <p>A stone, a microscope and a claim on a parcel paper. Find out what it is, or say that this bench cannot tell.</p>
+    <p id="trouble" role="alert" hidden></p>
+    <div id="lists"></div>
+  </div>
+  <figure id="hero"><div id="herohost"></div><figcaption id="heroname"></figcaption></figure>
+</main>
+
+<main id="bench" hidden>
+  <div id="middle">
+    <div id="stage">
+      <div id="benchhost"><canvas id="eye" aria-label="The stone, on the screen of the microscope"></canvas><i id="pin" hidden></i>
+        <div id="osd" aria-hidden="true" hidden><p id="readout"></p><div id="scalebar"><span id="barsize"></span><i id="bar"></i></div></div></div>
+      <button id="stereo" type="button" aria-pressed="false" title="Key S. Two pictures, one for each eye, to look at with crossed eyes." hidden>Stereoscope</button>
+      <p id="wait" role="status" hidden>Preparing the microscope. This takes a few seconds the first time.</p>
+      <section id="card" hidden></section>
+      <p id="say" role="status" hidden></p>
+    </div>
+    <div id="controls"></div>
+  </div>
+  <div id="tabs" role="group" aria-label="Panels"><button data-tab="side">Stone and tools</button><button data-tab="book">Notebook</button></div>
+  <aside id="side"></aside>
+  <aside id="book"></aside>
+</main>
+
+<dialog id="handbook" aria-label="Handbook"><header id="pages"></header><div id="page" tabindex="0"></div></dialog>
+<noscript><p style="padding:20px">This game needs JavaScript.</p></noscript>
+<script type="module" src="game.js"></script>
+</body>
+</html>

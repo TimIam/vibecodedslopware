@@ -25,7 +25,7 @@ const gitBuf = (...args) => execFileSync("git", args, { cwd: root, maxBuffer: 1 
 // Claude Code sessions that built each game (session id prefixes). Sessions from
 // Claude Code on the web leave no local transcript, so those games have none.
 const SESSIONS = {
-  "a-kerch-too-far": ["6436cc7a"], "kerch-bridge": ["bc95ab15"],
+  "gem-dandy": ["4326f2f2"], "gemstone-inspection": ["fa696958"], "voyager-golden-record": ["d19d40a2"], "a-kerch-too-far": ["6436cc7a"], "kerch-bridge": ["bc95ab15"],
   "legacy-of-galileo": ["befe29a1"], "wrath-of-the-turtle": ["8cfc5d45"], banhammer: ["ec7b8d72"],
   "hook-line-stranded": ["3d29e43a"],
   "snowbodys-safe": ["c3378b5e"], "flight-risk": ["29d85701"], dreidel: ["1dc9a723"],
@@ -126,7 +126,7 @@ function isSiteWide(sha) {
 // they are never copied under v/.
 const NOTES = "CLAUDE.md";
 // Routine commits that are not releases, by subject line: the Kerch Bridge record is updated every day (tools/kerch-daily.md).
-const ROUTINE = { "kerch-bridge": /^Kerch Bridge daily record/ };
+const ROUTINE = { "kerch-bridge": /^Kerch Bridge daily record/, "gem-dandy": /^Version entry/ };
 function releases(slug, rev) {
   const log = git("log", rev, "--no-merges", "--reverse", "--format=%H %aI %s", "--", slug + "/", ...(MOVED[slug] ? [MOVED[slug] + "/"] : []), `:(exclude)${slug}/${NOTES}`).split("\n").filter(Boolean);
   const versions = log.map((l, i) => {
@@ -240,7 +240,7 @@ fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
     { source: `/v/${from}/(.*)`, destination: `/v/${to}/$1`, permanent: true },
   ]).concat([
     // Orbital Bear 1.x: its downloads and one page per avatar became one zip and one studio
-    { source: "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[012]\\.0|2\\.2\\.1|2\\.3\\.0|Mac-1\\.[\\d.]+).zip", destination: "/orbital-bear/", permanent: false },
+    { source: "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[012]\\.0|2\\.[257]\\.1|2\\.7\\.2|2\\.[34567]\\.0|Mac-1\\.[\\d.]+).zip", destination: "/orbital-bear/", permanent: false },
     { source: "/orbital-bear/app/models/:id(puppet|toon|cutout|amanita|signal)/", destination: "/orbital-bear/app/?model=:id", permanent: false },
     { source: "/orbital-bear/app/flat.html", destination: "/orbital-bear/app/?model=puppet", permanent: false },
   ]),

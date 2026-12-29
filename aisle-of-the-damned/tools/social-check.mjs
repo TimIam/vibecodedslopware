@@ -25,7 +25,7 @@ const check = (c, what) => { if (c) ok++; else bad++; console.log((c ? '  ok   '
 // the graphics card by default: three pages drawn in software take minutes (--soft for a machine without one)
 const browser = await chromium.launch({ channel: 'chrome', headless: !args.includes('--headed'), args: [...(args.includes('--soft') ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']), '--mute-audio'] });
 const t0 = Date.now();
-async function join(name, cls, race, flags = '') {
+async function join(name, cls, race, flags = '', more = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, serviceWorkers: 'block' });
   await ctx.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' }));
   await sim.install(ctx, origin);
@@ -35,7 +35,7 @@ async function join(name, cls, race, flags = '') {
   await page.goto(origin + '/aisle-of-the-damned/?gfx=soft&seed=5&nointro=1' + flags, { waitUntil: 'domcontentloaded' });
   const broken = new Promise((_, no) => page.once('pageerror', e => no(Error(name + ' cannot start: ' + e.message)))); broken.catch(() => {});
   await Promise.race([broken, page.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 })]);
-  await page.evaluate(async s => { const A = window.__ad; await A.newChar({ ...s, ruleset: 'pve' }); A.closeModals?.(); }, { name, cls, race });
+  await page.evaluate(async s => { const A = window.__ad; await A.newChar({ ...s, ruleset: 'pve' }); A.closeModals?.(); }, { name, cls, race, ...more });
   const id = await page.evaluate(() => window.__ad.net.selfId());
   return { name, page, id };
 }
@@ -72,7 +72,7 @@ try {
   await say(A, '/w Cy secret plan'); await said(C, '[Whisper] Ann Lee: secret plan', 'a whisper arrives');
   await say(C, '/r who is this'); await said(A, '[Whisper] Cy: who is this', '/r answers it');
   await say(C, '/w ann lee two words'); await said(A, '[Whisper] Cy: two words', 'a name with a space works');
-  await say(C, '/trade selling pickles'); await said(B, '[Trade] Cy: selling pickles', 'trade chat reaches the server');
+  await say(C, '/t selling pickles'); await said(B, '[Trade] Cy: selling pickles', 'trade chat reaches the server');
   await say(A, '/w Nobody hi'); await A.page.waitForTimeout(800);
   const lb = await log(B), lc = await log(C);
   check(!lb.some(m => /secret plan|who is this|two words/.test(m)), 'Bob saw none of the whispers'); check(!lc.some(m => m.includes('dungeon later')), 'Cy saw none of the party chat');
@@ -81,10 +81,12 @@ try {
   await shot(A, 'chat');
 
   console.log('in the world');
+  await C.page.evaluate(() => { const A = window.__ad; A.teleport('field', { zone: 'furrowfield' }); A.closeModals?.(); });      // a new character begins in its own shop
+  await until(B, () => window.__ad.G.others.some(o => o.real && o.name === 'Cy'), null, 'Cy comes outside');
   await say(C, '/s anyone selling bread?');
   await until(B, () => [...document.querySelectorAll('.lbl.bubble')].some(l => /selling bread/.test(l.textContent)), null, 'Bob sees a bubble over Cy'); await shot(B, 'bubble');
   const at = await B.page.evaluate(() => { const l = [...document.querySelectorAll('.lbl')].find(l => l.textContent.trim() === 'Cy'); const r = l?.getBoundingClientRect(); return r && { x: r.left + r.width / 2, y: r.bottom + 45 }; });
-  check(!!at, 'Cy has a name over the head'); if (at) { await B.page.mouse.click(at.x, at.y); check(await B.page.locator('#pmenu').innerText().then(t => t.includes('Cy') && t.includes('Whisper')).catch(() => false) && await B.page.isVisible('#pmenu'), 'a click on Cy opens the menu'); await shot(B, 'world-menu'); await B.page.keyboard.press('Escape'); }
+  check(!!at, 'Cy has a name over the head'); if (at) { await B.page.mouse.click(at.x, at.y); check(!(await B.page.isVisible('#pmenu')), 'a left click on Cy only selects'); await B.page.mouse.click(at.x, at.y, { button: 'right' }); check(await B.page.locator('#pmenu').innerText().then(t => t.includes('Cy') && t.includes('Whisper')).catch(() => false) && await B.page.isVisible('#pmenu'), 'a right click opens the menu'); await shot(B, 'world-menu'); await B.page.keyboard.press('Escape'); }
   await C.page.evaluate(() => { const G = window.__ad.G; G._was = G.inCombat; G.inCombat = () => true; }); await C.page.waitForTimeout(500);
   await say(A, '/invite Cy'); await said(C, 'invites you to a group', 'an invite during a fight is told in the log'); await C.page.waitForTimeout(400);
   check((await C.page.locator('#invites .inv').count()) === 0 && (await C.page.locator('.cq.k-invite').count()) === 1, 'and waits as a small card'); await shot(C, 'fight-card');
@@ -95,7 +97,7 @@ try {
   console.log('friends and ignoring');
   await say(A, '/friend Cy'); await until(A, () => window.__ad.G.social.data.friends.length === 1, null, 'Cy is a friend');
   await say(B, '/ignore Cy'); await until(B, () => window.__ad.G.social.data.ignored.length === 1, null, 'Bob ignores Cy');
-  await say(C, '/trade spam spam'); await said(A, 'spam spam', 'Ann hears Cy'); check(!(await log(B)).some(m => m.includes('spam spam')), 'Bob does not');
+  await say(C, '/t spam spam'); await said(A, 'spam spam', 'Ann hears Cy'); check(!(await log(B)).some(m => m.includes('spam spam')), 'Bob does not');
   await say(C, '/w Bob let me in'); await C.page.waitForTimeout(700); check(!(await log(B)).some(m => m.includes('let me in')), 'nor a whisper from Cy');
 
   console.log('syndicate');
@@ -126,6 +128,16 @@ try {
   await A.page.keyboard.press('Escape'); await say(B, '/leave');
   await until(A, () => !window.__ad.G.social.group, null, 'Bob leaves, the group ends'); check((await A.page.evaluate(() => window.__ad.G.party.map(p => p.id))).join() === 'me,f1', 'the companion stays with Ann');
   const n = await sim.db.query('select sum(gold)::int + (select sum(treasury)::int from aotd.syndicates) as g from aotd.characters'); check(n.rows[0].g === 1400, 'no gold was made or lost: ' + n.rows[0].g);
+
+  console.log('a server with agents (js/agents-play.js)');
+  await Promise.all([A, B, C].map(p => p.page.context().close()));
+  const [D, E] = await Promise.all([join('Dee', 'mender', 'hearthfolk', '', { agents: true }), join('Eli', 'butcher', 'hearthfolk', '', { agents: true })]);
+  await until(D, () => window.__ad.net.players({ agents: false }).length === 1 && window.__ad.G.agents.count() === 126, null, 'two people and 126 agents'); await until(E, () => window.__ad.G.agents.count() === 126, null, 'on both sides');
+  const S = await Promise.all([D, E].map(p => p.page.evaluate(() => { const G = window.__ad.G; return { server: G.server.name, live: G.server.online, who: G.agents.list().map(a => a.name + a.zone).sort().join() }; })));
+  check(S[0].server === 'PvE-A1' && S[1].server === 'PvE-A1' && S[0].live, 'on the live PvE-A1: ' + JSON.stringify({ ...S[0], who: 0 })); check(S[0].who === S[1].who, 'both see the same agents in the same zones');
+  const bot = await D.page.evaluate(() => window.__ad.G.agents.list()[0].name); await say(D, '/w ' + bot + ' are you a bot?'); await said(D, '[Whisper] ' + bot, 'an agent answers a whisper'); await say(D, '/w Eli hello'); await said(E, '[Whisper] Dee: hello', 'and people still whisper to people');
+  await say(E, '/zone hello all'); await said(D, '[Zone] Eli: hello all', 'zone chat still reaches people');
+  check(!(await log(E)).some(m => m.includes('are you a bot')), 'what you say to an agent goes to nobody else');
 } catch (e) { bad++; console.log('  FAIL ' + e.message.split('\n').slice(0, 3).join(' ')); }
 check(!errors.length, 'no page errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 5).join(' | ') : ''));
 console.log(`social check: ${ok} passed, ${bad} failed`);

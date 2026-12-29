@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Gem Dandy</title>
+<meta name="description" content="Run a cartoon jewelry shop: scan boxes at the register, judge stones under the loupe, cut your own gems, hire staff and grow the place. Natural, treated, lab-grown or glass?">
+<link rel="icon" type="image/png" href="index.icon.png">
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<link rel="stylesheet" href="/site-nav.css">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#fdeddd;touch-action:none;overscroll-behavior:none}
+#canvas{position:fixed;left:0;top:52px;display:block;outline:none}
+#status{position:fixed;inset:52px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#fdeddd;color:#3b2346;font:700 18px/1.4 "Segoe UI",system-ui,sans-serif;text-align:center;padding:24px}
+#status h1{margin:0;font-size:40px;color:#ff6f9c;-webkit-text-stroke:2px #3b2346;paint-order:stroke fill}
+#status progress{width:min(320px,70vw);height:18px;accent-color:#1fae9b}
+#status-notice{display:none;max-width:420px;background:#fff6ea;border:3px solid #3b2346;border-radius:16px;padding:14px;white-space:pre-line}
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/gem-dandy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/gem-dandy/">
+<meta property="og:title" content="Gem Dandy">
+<meta property="og:description" content="Run a cartoon jewelry shop: scan boxes at the register, judge stones under the loupe, cut your own gems, hire staff and grow the place. Natural, treated, lab-grown or glass?">
+<meta property="og:image" content="https://vibecodedslopware.com/og/gem-dandy.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gem Dandy: jewelry shop · appraisals · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Gem Dandy","url":"https://vibecodedslopware.com/gem-dandy/","description":"Run a cartoon jewelry shop: scan boxes at the register, judge stones under the loupe, cut your own gems, hire staff and grow the place. Natural, treated, lab-grown or glass?","image":"https://vibecodedslopware.com/og/gem-dandy.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"jewelry shop · appraisals · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body class="site-gem-dandy">
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+<noscript>Gem Dandy needs JavaScript.</noscript>
+<div id="status">
+  <h1>Gem Dandy</h1>
+  <div id="status-text">Polishing the counters…</div>
+  <progress id="status-progress"></progress>
+  <div id="status-notice"></div>
+</div>
+<script src="index.js"></script>
+<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3025252,"index.wasm":37700666},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const canvas = document.getElementById('canvas');
+const bar = document.querySelector('.site-topbar');
+// The canvas fills the window under the top bar, at the screen's own pixel density (up to 2x, to spare phones).
+function fit() {
+  const top = bar.getBoundingClientRect().height || 52;
+  const w = window.innerWidth, h = Math.max(1, window.innerHeight - top);
+  const d = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.top = top + 'px';
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  const W = Math.round(w * d), H = Math.round(h * d);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+}
+fit();
+addEventListener('resize', fit);
+addEventListener('orientationchange', () => setTimeout(fit, 200));
+new ResizeObserver(fit).observe(bar);
+
+const engine = new Engine(GODOT_CONFIG);
+const overlay = document.getElementById('status');
+const progress = document.getElementById('status-progress');
+function fail(message) {
+  const n = document.getElementById('status-notice');
+  n.textContent = message;
+  n.style.display = 'block';
+  progress.style.display = 'none';
+  document.getElementById('status-text').textContent = 'The shop could not open.';
+}
+const missing = Engine.getMissingFeatures({ threads: false });
+if (missing.length) {
+  fail('This browser is missing something the game needs:\n' + missing.join('\n'));
+} else {
+  engine.startGame({
+    canvas,
+    onProgress(current, total) {
+      if (total > 0) { progress.max = total; progress.value = current; }
+    },
+  }).then(() => { overlay.remove(); fit(); canvas.focus(); }, (e) => { console.error(e); fail(String(e && e.message || e)); });
+}
+</script>
+</body>
+</html>
+

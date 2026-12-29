@@ -17,8 +17,8 @@ const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url)
 export const WORLD_MIGRATIONS = ['20261221090000_aotd_massive_world.sql', '20261221090100_aotd_world_data.sql', '20261221100000_aotd_bigger_interiors.sql',
   '20261221110000_aotd_price_floors_and_fixtures.sql', '20261221120000_aotd_shelf_slots.sql'];
 // Migrations after the massive world, each with its own checks (Mycology: tools/backend-mycology.mjs).
-export const LATER_MIGRATIONS = ['20261221130000_aotd_mycology.sql', '20261221140000_aotd_cart.sql', '20261221150000_aotd_xp_mult.sql', '20261221160000_aotd_trade_orders.sql', '20261221170000_aotd_corpse_run.sql', '20261221180000_aotd_starter_home.sql', '20261221190000_aotd_water.sql', '20261221200000_aotd_fishing_cooking.sql', '20261221210000_aotd_town_merchants.sql', '20261222165055_aotd_delete_character.sql', '20261222170714_aotd_field_stealth.sql', '20261222190000_aotd_social.sql', '20261224120000_aotd_delete_landlord.sql', '20261224180000_aotd_farming.sql', '20261225090000_aotd_quest_xp.sql', '20261225120000_aotd_buy_back.sql', '20261225130000_aotd_shoplifter_variants.sql', '20261225140000_aotd_swimming.sql', '20261225160000_aotd_destroy_item.sql', '20261225170000_aotd_zone_quests.sql', '20261225190000_aotd_horses.sql', '20261225200000_aotd_body_look.sql', '20261225210000_aotd_quest_xp_x10.sql', '20261225220000_aotd_sweet_dreams.sql', '20261225230000_aotd_cliffs.sql', '20261226010000_aotd_cliffs_home_regions.sql', '20261226020000_aotd_cliffs_far_regions.sql', '20261226030000_aotd_opening_trade.sql', '20261226040000_aotd_gather_xp.sql', '20261226050000_aotd_keep_drops.sql', '20261226060000_aotd_cliff_leaps.sql', '20261226070000_aotd_raise.sql',
-  '20261227090000_aotd_siege.sql', '20261227090100_aotd_siege_world.sql', '20261227090200_aotd_siege_goods.sql'];
+export const LATER_MIGRATIONS = ['20261221130000_aotd_mycology.sql', '20261221140000_aotd_cart.sql', '20261221150000_aotd_xp_mult.sql', '20261221160000_aotd_trade_orders.sql', '20261221170000_aotd_corpse_run.sql', '20261221180000_aotd_starter_home.sql', '20261221190000_aotd_water.sql', '20261221200000_aotd_fishing_cooking.sql', '20261221210000_aotd_town_merchants.sql', '20261222165055_aotd_delete_character.sql', '20261222170714_aotd_field_stealth.sql', '20261222190000_aotd_social.sql', '20261224120000_aotd_delete_landlord.sql', '20261224180000_aotd_farming.sql', '20261225090000_aotd_quest_xp.sql', '20261225120000_aotd_buy_back.sql', '20261225130000_aotd_shoplifter_variants.sql', '20261225140000_aotd_swimming.sql', '20261225160000_aotd_destroy_item.sql', '20261225170000_aotd_zone_quests.sql', '20261225190000_aotd_horses.sql', '20261225200000_aotd_body_look.sql', '20261225210000_aotd_quest_xp_x10.sql', '20261225220000_aotd_sweet_dreams.sql', '20261225230000_aotd_cliffs.sql', '20261226010000_aotd_cliffs_home_regions.sql', '20261226020000_aotd_cliffs_far_regions.sql', '20261226030000_aotd_opening_trade.sql', '20261226040000_aotd_gather_xp.sql', '20261226050000_aotd_keep_drops.sql', '20261226060000_aotd_cliff_leaps.sql', '20261226070000_aotd_raise.sql', '20261227120000_aotd_agent_servers.sql', '20261227140000_aotd_trade.sql',
+  '20261229120000_aotd_siege.sql', '20261229120100_aotd_siege_world.sql', '20261229120200_aotd_siege_goods.sql'];
 // What the server's open_store / fit_layout should do to a layout on a floor of [w, h] (js/shop.js layoutShift):
 // the fixtures that stay (moved) and the ones that come down, with the gold they refund.
 const dimsOf = f => { const k = FIXTURE_KINDS[f.kind], t = f.rot === 90 || f.rot === 270; return [t ? k.h : k.w, t ? k.w : k.h]; };
@@ -126,10 +126,11 @@ export async function checkWorld({ ok, eq, PGlite }) {
   const one = async (q, p = []) => Object.values((await db.query(q, p)).rows[0] || {})[0];
   const nPlots = Number(await one('select count(*) from aotd.city_plots'));
   eq(nPlots, rows.plots.length, 'pg: every generated plot is in the catalog');
-  eq(Number(await one('select count(*) from aotd.properties')), nPlots * 2, 'pg: both servers have every plot');
+  const nServers = Number(await one('select count(*) from aotd.servers'));
+  eq(Number(await one('select count(*) from aotd.properties')), nPlots * nServers, 'pg: every server has every plot');
   await db.exec(fs.readFileSync(path.join(dir, WORLD_MIGRATIONS[1]), 'utf8'));
   eq([Number(await one('select count(*) from aotd.properties')), (await one('select aotd.massive_world_convert()')).skipped],
-    [nPlots * 2, true], 'pg: the data migration is safe to run again (the conversion runs once)');
+    [nPlots * nServers, true], 'pg: the data migration is safe to run again (the conversion runs once)');
   // sizes and precision
   eq(await one(`select array[aotd.open_field('furrowfield', $1, 0), aotd.open_field('furrowfield', $2, 0),
     aotd.open_field('furrowfield', $3, 0), aotd.open_field('furrowfield', $4, 0), aotd.open_field('middling_wood', $3, 0),

@@ -39,6 +39,10 @@ button:disabled { opacity: .5; cursor: default; }
 kbd { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--dim); margin-left: 4px; }
 aside { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: #444b57 transparent; }
 aside > section, details { background: var(--panel); border-radius: 12px; padding: 13px 14px; }
+.skin { display:flex; align-items:center; gap:9px; margin-bottom:12px; flex-wrap:wrap }
+.skin input { cursor:pointer; width:50px; height:34px; border:1px solid #8693a3; background:none; padding:2px; border-radius:7px }
+.skin output { font:13px monospace; color:var(--dim) }
+.skin button { margin-left:auto; padding:6px 10px }
 .models { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .models button { padding: 0 0 5px; font-size: 12.5px; line-height: 1.2; overflow: hidden; display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
 .models img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #39414f; }

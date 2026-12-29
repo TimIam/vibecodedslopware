@@ -57,7 +57,7 @@ function update(force) {
     w.p.copy(w.c).applyMatrix4(this.matrixWorld); w.pr = w.r * this.matrixWorld.getMaxScaleOnAxis();
   }
   const on = !V.on || w.r === Infinity || seen(w.p, w.pr, w.small);
-  n.visible = on; w.out = !on;
+  n.visible = on; w.out = !on; if (w.detail && on) w.detail(w, V.on);      // js/lod-models.js: how much of it there is to see from here
   if (!on) w.stale = w.stale || moved;
   else if (moved) { n.updateMatrixWorld(true); w.stale = false; }
   const k = this.children;      // whatever else hangs on the group (a marker, something held)

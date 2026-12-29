@@ -11,6 +11,7 @@ export const create = (canvas) => {
       soft(0, -.15, .30, .225, 'rgba(247,222,180,1)', .9); soft(0, .33, .12, .17, 'rgba(214,150,88,.7)', .2);
       for (const s of [-1, 1]) soft(s * .37, -.09, .11, .085, 'rgba(232,96,72,.5)', .15);
     },
+    hat: { up: { prospector: .035 } },
     eye: { x: .205, y: .115, r: .145, iris: .92, pupil: [56, 60], colors: ['#a8622a', '#6e3816', '#341708'], lid: 0xb06c34, rim: 0x4a2512, open: -1.0 },
     brow: { color: 0x5a2d14, half: .085, thick: .024, gap: .045 },
     mouth: { y: -.215, half: .14, open: .2, lip: 0x4a2414, line: .009, bend: .075, cat: .028, lipUp: .05, teeth: [{ u0: .385, u1: .495, len: .05 }, { u0: .505, u1: .615, len: .05 }] },

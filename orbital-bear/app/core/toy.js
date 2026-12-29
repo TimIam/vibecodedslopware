@@ -51,10 +51,10 @@ export function createHelmet(parent, { half, at, cut, metal, visor = false }) {
     const sign = picture(2048, 1024, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 2048, 1024); c.font = '900 230px system-ui, "Segoe UI", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#3a1a02'; c.fillText('AFK', 1024, 500); });
     gold = new THREE.Mesh(new THREE.SphereGeometry(0.97, 64, 40, -0.15 * Math.PI, 1.3 * Math.PI, 0.1 * Math.PI, 0.6 * Math.PI), mat(0xffb52e, 0.16, 1, { envMapIntensity: 2.4, map: sign, side: THREE.DoubleSide })); shell.add(gold);
   }
-  return (on, afk = 0) => {
+  return Object.assign((on, afk = 0) => {
     g.visible = on > 0.01; for (const m of panes) m.material.uniforms.uOp.value = on; g.position.y = at[1] + (1 - on) * 0.5; g.scale.setScalar(0.8 + 0.2 * on);
     if (gold) { gold.visible = afk > 0.01; gold.rotation.x = -2.2 * (1 - afk) + 0.1; }
-  };
+  }, { group: g, shell });
 }
 
 // Two-piece arms that hang from the shoulders and follow the streamer's. sides: [{ side, upper, lower }]

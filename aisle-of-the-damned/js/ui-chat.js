@@ -24,9 +24,11 @@ const sys = msg => G().say(msg, 'sys');
 const zoneKey = () => { const g = G(); return g.mode === 'field' ? g.zoneId : g.mode; };
 
 function setChan(c, name = to) { chan = c; if (c === 'whisper') to = name; chanEl.textContent = c === 'whisper' ? 'To ' + to : CHAN[c].label; chanEl.className = 'chan ' + c; }
+// Somebody can hear you beyond the ones you see: the live server, or the agents of an agent server
+const talks = () => !!(S()?.live || G().agents?.on);
 // Tab goes round the channels that would reach somebody
 function nextChan() {
-  const s = S(), l = ['say', 'party', ...(s?.syndicate ? ['syndicate'] : []), ...(s?.live ? ['zone', 'trade'] : []), ...(to && s?.live ? ['whisper'] : [])];
+  const s = S(), l = ['say', 'party', ...(s?.syndicate ? ['syndicate'] : []), ...(talks() ? ['zone', 'trade'] : []), ...(to && talks() ? ['whisper'] : [])];
   setChan(l[(l.indexOf(chan) + 1) % l.length]);
 }
 function line(msg, kind) { const g = G(), n = g.log.length, last = g.log.at(-1); g.say(msg, kind); const l = g.log.at(-1); if (l !== last || g.log.length !== n) { talk.push(l); if (talk.length > KEEP) talk.shift(); } }
@@ -64,7 +66,7 @@ function act(id, rest) {
   say2(text); ctx.gesture?.(null, gestureOf(text));
   return 'emote';
 }
-function say2(text) { line(`${me()} ${text}`, 'emote'); try { ctx.Net?.sendChat?.(text, 'emote', zoneKey(), G().hero); } catch { } }
+function say2(text) { line(`${me()} ${text}`, 'emote'); try { ctx.Net?.sendChat?.(text, 'emote', zoneKey(), G().hero); } catch { } G().agents?.hear('emote', text); }
 
 export function run(text) {
   text = String(text || '').trim();
@@ -78,9 +80,9 @@ export function run(text) {
     if (c === 'party' && (g.party?.length || 0) < 2) { sys('You are not in a group. Press U to find one, or type /invite and a name.'); return 'noparty'; }
     if (c === 'syndicate' && !s?.syndicate) { sys('You are not in a syndicate. Press U to found or join one.'); return 'nosyndicate'; }
     setChan(c);
-    if (c === 'whisper' || c === 'syndicate' || (c === 'party' && s?.members().length)) { tellServer(c, body, to); return c; }
-    if ((c === 'zone' || c === 'trade') && !s?.live) { sys('You are playing offline: nobody else can hear that.'); return 'offline'; }
-    line(`[${CHAN[c].label}] ${me()}: ${body}`, CHAN[c].kind);
+    if (c === 'whisper' || c === 'syndicate' || (c === 'party' && s?.members().length)) { tellServer(c, body, to); if (c === 'party') g.agents?.hear(c, body); return c; }
+    if ((c === 'zone' || c === 'trade') && !talks()) { sys('You are playing offline: nobody else can hear that.'); return 'offline'; }
+    line(`[${CHAN[c].label}] ${me()}: ${body}`, CHAN[c].kind); g.agents?.hear(c, body);
     if (c === 'zone' || c === 'trade') { try { ctx.Net.sendChat(body, c, c === 'zone' ? zoneKey() : null); } catch { } return c; }
     if (c === 'say') bubble = { text: body.length > 60 ? body.slice(0, 58) + '...' : body, until: performance.now() + 4500 };
     if (c === 'say') { try { ctx.Net?.sendChat?.(body, c, zoneKey(), g.hero); } catch { } }
@@ -91,14 +93,15 @@ export function run(text) {
   // a command about one player. here: they have to be online (an invite), else the server looks the name up (a list)
   const about = (what, f) => { if (!rest) { sys(`Whom? /${cmd} and a name.`); return 'who?'; } f(rest.replace(/^"|"$/g, '').trim()); return what; };
   const here = f => name => { const p = s.find(name); if (p) f(p); else sys(`Nobody called ${name} is online.`); };
-  const asked = () => s.data.invites[0] || s.data.offers[0];
-  const asks = asked(), id = p.id;
+  const inCrew = n => g.crew.list().find(p => p.name.toLowerCase() === String(n).toLowerCase());
+  // whoever wants to trade waits only a minute, so they are answered first
+  const asks = g.trade?.asks[0] || s.data.invites[0] || s.data.offers[0], id = p.id, reply = (i, yes) => (g.trade?.asks.includes(i) ? g.trade.answer(i, yes) : s.answer(i, yes));
   if (id == null) {
     const m = closest(cmd);
     sys(`There is no command "/${cmd.slice(0, 24)}". ${m ? `Did you mean /${m}?` : 'Type /help for the list.'} Nothing was sent.`); return 'unknown';
   }
   if (id.startsWith('emote:')) {
-    if (asks && !rest && (id === 'emote:yes' || id === 'emote:no')) { s.answer(asks, id === 'emote:yes'); return id === 'emote:yes' ? 'accept' : 'decline'; }
+    if (asks && !rest && (id === 'emote:yes' || id === 'emote:no')) { reply(asks, id === 'emote:yes'); return id === 'emote:yes' ? 'accept' : 'decline'; }
     return act(id.slice(6), rest);
   }
   if (g.pvp?.active && ['target', 'targetnearest', 'cleartarget', 'assist'].includes(id)) { sys('Not while you fight a player: whoever is in it is your target.'); return id; }
@@ -107,7 +110,22 @@ export function run(text) {
     case 'party': return speak('party', rest);
     case 'syndicate': return speak('syndicate', rest);
     case 'zone': return speak('zone', rest);
-    case 'trade': return speak('trade', rest);
+    case 'tradechat': return speak('trade', rest);
+    // always the trade window, never the chat: what follows is a name and nothing else. Trade chat is /t.
+    case 'trade': {
+      const name = unquote(rest), all = ctx.peers();
+      if (!name) {
+        const t = g.target?.alive ? g.target : null, id = picked()?.id ?? t?.agentId ?? (t?.kind === 'ally' ? t.partyId : null), p = id != null && (all.find(o => o.id === id) || (t?.name && { id, name: t.name }));
+        if (p) g.trade?.request(s?.find(p.name) || p); else sys('Trade with whom? Click a player first, or type /trade and a name. Trade chat is /t.');
+        return 'trade';
+      }
+      if (name.toLowerCase() === me().toLowerCase()) { sys('You trade with yourself. It is a fair deal.'); return 'trade'; }
+      const o = near(name), p = s?.find(name) || (o && all.some(x => x.id === o.id) ? s?.find(o.name) || o : null);
+      if (p) g.trade?.request(p);
+      else if (o) sys(`You can only trade with players and agents. ${o.name} is neither.`);
+      else sys(`Nobody called ${name.slice(0, 24)} is here. /trade takes a name; to talk in trade chat type /t ${name.length > 24 ? 'and your text' : name}`);
+      return 'trade';
+    }
     case 'whisper': {
       const [name, body] = splitName(rest, s?.known());
       if (!name) { sys('Whom? /w and a name, then your text.'); return 'who?'; }
@@ -119,11 +137,12 @@ export function run(text) {
       if (!lastFrom) { sys('Nobody has whispered to you yet.'); return 'noreply'; }
       setChan('whisper', lastFrom); if (rest) tellServer('whisper', rest, to); return 'whisper';
     case 'invite': return about('invite', here(p => s.invite(p)));
-    case 'accept': { const i = asks; if (i) s.answer(i, true); else sys('Nobody has invited you.'); return 'accept'; }
-    case 'decline': { const i = asks; if (i) s.answer(i, false); else sys('Nobody has invited you.'); return 'decline'; }
-    case 'leave': if (s?.group) s.leave(); else sys('You are not in a group with other players.'); return 'leave';
-    case 'kick': return about('kick', here(p => s.kick(p)));
-    case 'lead': return about('lead', here(p => s.lead(p)));
+    case 'accept': { const i = asks; if (i) reply(i, true); else sys('Nobody has invited you.'); return 'accept'; }
+    case 'decline': { const i = asks; if (i) reply(i, false); else sys('Nobody has invited you.'); return 'decline'; }
+    // typed out in full they are meant: no question first (js/group.js)
+    case 'leave': g.crew.quit(); return 'leave';
+    case 'kick': return about('kick', n => { const p = inCrew(n); if (!p) sys(`${n} is not in your group.`); else if (p.kind === 'player') g.crew.kick(p); else g.crew.remove(p.id); });
+    case 'lead': return about('lead', n => { const p = inCrew(n); if (!p) sys(`${n} is not in your group.`); else g.crew.lead(p.id); });
     case 'friend': return about('friend', n => s.contact(n, 'friend'));
     case 'ignore': return about('ignore', n => s.contact(n, 'ignore'));
     case 'unfriend': return about('drop', n => s.contact(n, null));
@@ -172,6 +191,7 @@ export function run(text) {
       else { g.selectTarget(e, { keep: true }); sys(`Your target is ${e.name}, like ${p.name}'s.`); }
       return 'assist';
     }
+    case 'mark': case 'gather': case 'fallback': case 'defend': return g.orders.command(id, rest);      // js/orders.js
     case 'time': sys(`It is ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} where you are.`); return 'time';
     case 'played': sys(`You have been playing for ${howLong((Date.now() - born) / 1000)} since you opened the game. ${me()} is level ${g.char.level}.`); return 'played';
     case 'afk': case 'dnd':
@@ -181,12 +201,12 @@ export function run(text) {
       sys(id === 'afk' ? 'You are away. Whoever whispers to you is told. Walk or talk and you are back.' : 'You are busy. Whoever whispers to you is told. Type /dnd again when you are done.'); return id;
     case 'who': {
       const cls = id => g.classes?.[id]?.name || id || '';
-      const near = (g.others || []).map(o => `${o.name} (${cls(o.cls)})`);
+      const near = [...g.others || [], ...g.agents?.near() || []].map(o => `${o.name} (${cls(o.cls)}${o.agent ? ', agent' : ''})`);
       const grp = (g.party || []).filter(p => !p.me).map(p => `${p.name} (${cls(p.cls)} L${p.level})`);
       const srv = g.server;
-      sys(`${srv?.name || 'This server'}: ${srv?.pop ?? 1} of ${srv?.cap ?? 128} players${srv?.online ? '' : ' (local world)'}. You: ${me()}, level ${g.char.level} ${cls(g.char.cls)}.`);
+      sys(`${srv?.name || 'This server'}: ${srv?.pop ?? 1} of ${srv?.cap ?? 128} players${g.agents?.on ? ` and ${g.agents.count()} agents` : ''}${srv?.online ? '' : ' (local world)'}. You: ${me()}, level ${g.char.level} ${cls(g.char.cls)}.`);
       sys(near.length ? `Nearby: ${near.join(', ')}.` : 'Nobody else is nearby.');
-      const all = s?.live ? ctx.Net.players().filter(p => !s.ignores(p.id)) : [];
+      const all = s?.live ? ctx.Net.players({ agents: false }).filter(p => !s.ignores(p.id)) : [];
       if (all.length) sys(`Online: ${all.slice(0, 30).map(p => `${p.name} (${cls(p.cls)} L${p.level}${p.zone ? ', ' + g.zoneName(p.zone) : ''})`).join(', ')}${all.length > 30 ? ` and ${all.length - 30} more` : ''}.`);
       if (grp.length) sys(`Your group: ${grp.join(', ')}.`);
       return 'who';

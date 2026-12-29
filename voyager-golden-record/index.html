@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voyager Golden Record Simulator · Vibe Coded Slopware</title>
+<meta name="description" content="You are the alien who finds Voyager. Read the engraved cover, build the machine it describes, and get the pictures out of the groove. Free for Windows.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📀</text></svg>">
+<style>
+:root{--ground:#0b0c0f;--panel:#14161b;--rule:#2b2e36;--text:#e6e1d6;--dim:#9c9aa0;--gold:#d9ae5c;--ink:#17120a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:17px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:72px 20px 96px}
+h1,h2{font-family:Georgia,"Times New Roman",serif;font-weight:400;text-wrap:balance}
+h1{font-size:clamp(36px,6.4vw,68px);line-height:1.05;letter-spacing:-.015em;margin:0 0 16px}
+h2{font-size:27px;line-height:1.2;margin:0 0 14px}
+p{margin:0 0 14px;max-width:62ch}
+.lede{font-size:clamp(18px,2.2vw,21px);margin-bottom:26px}
+.shot{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:6px;background:#000}
+figure{margin:0}
+figcaption{color:var(--dim);font-size:14.5px;margin-top:9px;max-width:62ch}
+.hero{margin:0 0 34px}
+.get{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:center;margin-bottom:14px}
+.btn{display:inline-block;background:var(--gold);color:var(--ink);text-decoration:none;font-weight:650;padding:13px 24px;border-radius:6px}
+.btn:hover{background:#ecc57a}
+.btn:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.get span,.small{color:var(--dim);font-size:15px}
+section{border-top:1px solid var(--rule);margin-top:52px;padding-top:34px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px 44px}
+.sides h3{font-size:16px;margin:0 0 6px;color:var(--gold);font-weight:600}
+.sides h3.made{color:var(--dim)}
+ul{margin:0;padding-left:19px}
+li{margin:5px 0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:7px 22px;margin:0}
+dt{color:var(--gold)}
+dd{margin:0}
+footer{border-top:1px solid var(--rule);margin-top:56px;padding-top:22px;color:var(--dim);font-size:14px}
+footer p{max-width:80ch}
+@media (max-width:720px){.pair,.sides{grid-template-columns:1fr}.sides>div+div{margin-top:18px}}
+</style>
+<link rel="stylesheet" href="/site-nav.css">
+<script src="/track.js" defer></script>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/voyager-golden-record/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/voyager-golden-record/">
+<meta property="og:title" content="Voyager Golden Record Simulator">
+<meta property="og:description" content="You are the alien who finds Voyager. Read the engraved cover, build the machine it describes, and get the pictures out of the groove. Free for Windows.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/voyager-golden-record.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Voyager Golden Record Simulator: puzzle · hard physics · Windows download">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Voyager Golden Record Simulator","url":"https://vibecodedslopware.com/voyager-golden-record/","description":"You are the alien who finds Voyager. Read the engraved cover, build the machine it describes, and get the pictures out of the groove. Free for Windows.","image":"https://vibecodedslopware.com/og/voyager-golden-record.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"puzzle · hard physics · Windows download","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main>
+  <h1>Voyager Golden Record Simulator</h1>
+  <p class="lede">In 1977 we bolted a record to a spacecraft, engraved the instructions on its cover, and hoped a stranger could work them out. You are the stranger.</p>
+  <div class="hero"><video class="shot" src="play.mp4" poster="bench.jpg" autoplay muted loop playsinline aria-label="The game: the record turns on the bench, and a circle is drawn line by line on the screen"></video></div>
+  <div class="get">
+    <a class="btn" href="https://github.com/TimIam/vibecodedslopware/releases/download/voyager-golden-record-1.0.0/VoyagerGoldenRecord-1.0.0.zip" download>Download for Windows</a>
+    <span>Version 1.0 · 120 MB zip · free</span>
+  </div>
+  <p class="small">Unzip it anywhere and run <b>VoyagerGoldenRecord.exe</b>. There is nothing to install. It isn’t signed, so Windows may say “Windows protected your PC”: click <b>More info</b>, then <b>Run anyway</b>.</p>
+
+  <section>
+    <h2>The cover is the manual</h2>
+    <p>On the bench: a sealed gold case, a cartridge and stylus, and a workshop full of parts that know nothing about records. Every speed, wire and setting you need is in the drawings on the case. There is no other tutorial.</p>
+    <div class="pair">
+      <figure><img class="shot" src="cover.jpg" width="1600" height="900" loading="lazy" alt="The gold cover on its stand, engraved with diagrams of a record, a waveform, a circle, a star map and two hydrogen atoms"><figcaption>The engraving is traced from NASA/JPL’s own diagram.</figcaption></figure>
+      <figure><img class="shot" src="circle.jpg" width="1600" height="900" loading="lazy" alt="A clean white circle on the bench’s screen"><figcaption>The first picture on the disc is also on the cover. If yours matches, the machine works.</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Nothing is ever marked wrong</h2>
+    <div class="pair">
+      <figure><img class="shot" src="rolling.jpg" width="1600" height="900" loading="lazy" alt="A slanted, torn picture sliding across the screen"></figure>
+      <div>
+        <p>The game works out the groove, the wires and the beam. Spin the record too fast, wire it backwards or let the lines drift, and you get what that machine would really give you: a squeal, a negative, two pictures at once, a circle torn into stripes.</p>
+        <p>Believable nonsense is the clue. Work out what could have made it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What’s real</h2>
+    <div class="sides">
+      <div><h3>On Voyager since 1977</h3><ul>
+        <li>The gold-plated copper record and its engraved cover</li>
+        <li>The cartridge and stylus (their exact shape here is a guess)</li>
+        <li>The numbers: 3.6 seconds a turn, about 8 milliseconds a line, 512 lines a picture</li>
+        <li>The faults, which people who decoded the real record ran into</li>
+      </ul></div>
+      <div><h3 class="made">Made up for the game</h3><ul>
+        <li>The workshop. Voyager carries no player, so whoever finds it has to build one</li>
+        <li>The 24 pictures and the sounds. Most of the real pictures are under copyright, so these were made for the game and coded into the groove the same way</li>
+      </ul></div>
+    </div>
+    <p class="small" style="margin-top:20px">On the bench, gold things are real and dark things are invented. The ledger in the game keeps the same list.</p>
+  </section>
+
+  <section>
+    <h2>Controls</h2>
+    <dl>
+      <dt>Left mouse</dt><dd>touch, carry, drag</dd>
+      <dt>Wheel</dt><dd>turn a dial, creep the arm, or lean in</dd>
+      <dt>Right mouse</dt><dd>look round</dd>
+      <dt>A, D, S</dt><dd>walk along the bench, or step back</dd>
+      <dt>Space, F</dt><dd>stylus up or down; turn the record over in your hand</dd>
+      <dt>Tab</dt><dd>the ledger: what you’ve found so far</dd>
+      <dt>Esc</dt><dd>opens the ledger; press it again to leave. Your bench is saved</dd>
+      <dt>Alt+Enter</dt><dd>full screen or window</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>What it needs</h2>
+    <p>64-bit Windows 10 or 11 and a graphics card with DirectX 12. The first start checks your PC and picks how much light and shadow to draw. It has only been run on one PC so far, and nobody has timed how hard the puzzle is, so expect rough edges.</p>
+  </section>
+
+  <footer>
+    <p>Not made or endorsed by NASA or JPL. The cover diagram is NASA/JPL’s and in the public domain; nothing from the record itself is included.</p>
+    <p>Voyager Golden Record Simulator uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere. Unreal® Engine, Copyright 1998 – 2026, Epic Games, Inc. All rights reserved.</p>
+  </footer>
+</main>
+</body>
+</html>

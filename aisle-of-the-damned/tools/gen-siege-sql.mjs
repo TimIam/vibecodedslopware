@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Writes the generated blocks of the siege endgame's migrations (docs/SIEGE.md) from the game's own modules:
-//   20261227090000_aotd_siege.sql        config 'siege': js/siege/data.js RULES, js/siege/rules.js, the flag's lists
-//   20261227090100_aotd_siege_world.sql  the four zones and the Understock: walls, water, cliffs and their low stretches, spawns,
+//   20261229120000_aotd_siege.sql        config 'siege': js/siege/data.js RULES, js/siege/rules.js, the flag's lists
+//   20261229120100_aotd_siege_world.sql  the four zones and the Understock: walls, water, cliffs and their low stretches, spawns,
 //                                        portals and keeps (js/zone.js buildZone, js/land.js, js/siege/siege.js portalSpot). The doors of a keep are not in it.
-//   20261227090200_aotd_siege_goods.sql  item_defs, recipes and quests marked siege (js/items.js, js/data.js, js/net.js questRows)
+//   20261229120200_aotd_siege_goods.sql  item_defs, recipes and quests marked siege (js/items.js, js/data.js, js/net.js questRows)
 //                                        and what the merchant sells (js/siege/loot.js MERCHANT_STOCK)
 //   node aisle-of-the-damned/tools/gen-siege-sql.mjs          rewrite what differs
 //   node aisle-of-the-damned/tools/gen-siege-sql.mjs --check  exit 1 if anything differs
@@ -28,7 +28,7 @@ import { CIRCLE_MAX, BOX_MAX, BODY_PAD } from './gen-field-terrain.mjs';
 import { isSiege } from './gen-backend-seed.mjs';
 
 const file = f => fileURLToPath(new URL('../../supabase/migrations/' + f, import.meta.url));
-export const SIEGE_MIGRATIONS = ['20261227090000_aotd_siege.sql', '20261227090100_aotd_siege_world.sql', '20261227090200_aotd_siege_goods.sql'];
+export const SIEGE_MIGRATIONS = ['20261229120000_aotd_siege.sql', '20261229120100_aotd_siege_world.sql', '20261229120200_aotd_siege_goods.sql'];
 export const ZONE_IDS = [...SIEGE_ZONE_IDS, DEPTHS.id];
 // Lost lanyards by the clock (aotd.siege_purse): so many at once (the Founder's 60 and the four keeps' bonus fit twice), and so
 // many a minute. Generous beside what a good group finds; it is there to stop a client that makes them up.

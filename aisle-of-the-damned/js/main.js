@@ -53,6 +53,8 @@ import * as Chars from './chars.js';        // the fight's events pose the chara
 import * as Cave from './cave.js';
 import { wayOut, wayOff, touches } from './cam-solid.js';
 import { createRig, MODES } from './camrig.js';   // the camera rig: from above, behind the hero, through its eyes
+import * as UIOrders from './ui-orders.js';      // the order wheel and the marks (js/orders.js)
+import { createOrdersView } from './orders-view.js';
 import { createLook } from './cam-input.js';     // turning the camera with the mouse
 import { createFpBody } from './fp-body.js';     // the hero's own hands in first person
 import { Body, flightAt, landing as kneesFor, topOf as crest, FAR as PUT, DOWN_AT } from './leap-view.js';      // over the edge of a cliff: how high everybody is drawn
@@ -80,13 +82,20 @@ import * as UIFarm from './ui-farm.js';       // the card at a bed, the seed pic
 import { createFarmView } from './farm-view.js';   // what grows in the yard (js/farm-view.js)
 import { isCart, rollCart } from './cart-rig.js';   // the Cart Golem rolls and steers like a shopping cart
 import * as Warm from './warm.js';             // a new place waits for its shaders instead of freezing
+import * as Simple from './simple.js';                    // a crowd's simpler figures
+import * as Lod from './lod.js';                          // scenery's
+import * as Details from './lod-models.js';               // houses' and monsters'
+import * as Batches from './lod-batch.js';                // what fills a town
 import { initWildView, WILD_KINDS } from './wild-view.js';
 import { NODE_LOOK } from './wild.js';
 import { hasGood, groundGood } from './farm-goods.js';
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
+import * as UITrade from './ui-trade.js';
 import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
 import * as Social from './ui-social.js';
+import { createCrew } from './group.js';      // your group as one list, players and companions alike (js/ui-group.js draws it)
+import * as Group from './ui-group.js';
 import * as UITravel from './ui-travel.js';   // the Loading Dock window and the trolley under the hero (js/ui-travel.js)   // sound: the adaptive score, ambience and every effect, all synthesized (js/audio*.js)
 
 const $ = s => document.querySelector(s);
@@ -195,6 +204,7 @@ const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // 
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
 const STOCKV = createStockView({ scene, G, objs, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective), confirm: (...a) => confirmBox(...a) });   // cows and sheep on leads and in the yard (js/livestock.js)
 const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
+G.crew = createCrew(G, SOC, { ask: (...a) => confirmBox(...a), seen: id => G.others.find(o => o.id === id && visiblePeer(o)) || null });
 Net.setTagSource(() => SOC.syndicate?.tag);
 UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), follow: { get on() { return FOLLOW.on; }, get name() { return FOLLOW.name; }, start: p => FOLLOW.start(p), stop: m => FOLLOW.stop(m) }, peers: () => peersHere(), folk: () => folkHere(), nearestFoe: () => pickTab(), gesture: (id, g) => gesture(id, g), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
 let fixGroup = null, fixSig = '', otherRockMesh = null;
@@ -211,8 +221,8 @@ function onGuard(e) {
 const knownOthers = new Map(Net.companions().map(c => [c.id, c])), wornLooks = new WeakMap(), npcObjs = new Map();   // player id -> last seen in town; fighter -> its look; interactable id -> its townsperson
 function wornBy(e) {
   if (e.puppet) return e.gear;                   // a groupmate in a shared dungeon: what they told us they wear
-  let l = wornLooks.get(e);
-  if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, l); }
+  let l = wornLooks.get(e)?.[e.level];
+  if (!l) { l = knownOthers.get(e.partyId)?.look || (e.gear && Object.keys(e.gear).length ? e.gear : Chars.classLook(e.cls, e.kind === 'bot' ? Math.min(3, Math.floor(((e.level || 1) + 1) / 6)) : 1, (e.id | 0) * 7919 + (e.level | 0))); if (l) wornLooks.set(e, { [e.level]: l }); }      // (a new level is new gear: js/growth.js)
   return l || null;
 }
 // Staff, customers and townsfolk are mostly the race whose capital (or whose capital's store) this is, a mix elsewhere.
@@ -370,15 +380,15 @@ const tmp = new THREE.Vector3();
 const chainMat = new THREE.LineBasicMaterial({ color: '#c0c0c8' });
 // The players a command can find by name, and whoever else stands near (js/ui-chat.js). Only what is drawn: a hidden player is
 // not in G.others, and anything else the hero cannot see (combat.js canSee) or that is further off than Tab reaches stays out.
-const peersHere = () => (G.mode === 'dungeon' ? G.world.ents.filter(e => e.kind === 'ally' && e.real && e.alive).map(e => ({ id: e.partyId, name: e.name, x: e.x, z: e.z })) : G.others.filter(o => visiblePeer(o)));
+const peersHere = () => (G.mode === 'dungeon' ? G.world.ents.filter(e => e.kind === 'ally' && e.real && e.alive).map(e => ({ id: e.partyId, name: e.name, x: e.x, z: e.z })) : [...G.others.filter(o => visiblePeer(o)), ...G.agents.near()]);
 const folkHere = () => (G.world?.ents || []).filter(e => e !== G.hero && e.alive && e.name && (e.kind === 'ally' || (F.C.canSee(G.hero, e) && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) < 25)))
   .sort((a, b) => Math.hypot(a.x - G.hero.x, a.z - G.hero.z) - Math.hypot(b.x - G.hero.x, b.z - G.hero.z));
 // an emote's movement, on you (no id) or on the player who sent it
 function gesture(id, name) {
-  const e = id == null ? G.hero : G.world?.ents.find(e => e.real && e.partyId === id);
+  const e = id == null ? G.hero : G.world?.ents.find(e => e.real && e.partyId === id || e.agentId === id || G.agents.on && e.kind === 'ally' && e.partyId === id);
   objs.get(e ? 'e' + e.id : 'o' + id)?.userData.char?.emote(name);
 }
-const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && o.real && o.zone === G.zoneId && !G.pvp?.hasOpponent(o.id));
+const visiblePeer = o => G.mode === 'town' || (G.mode === 'field' && (o.real || o.agent) && o.zone === G.zoneId && !G.pvp?.hasOpponent(o.id));
 // This marker follows the combat heading, independent of camera rotation and mesh easing.
 // Local +Z is the enemy's nose. The arc is centred on -Z and matches combat.behind.
 const facingGuide = new THREE.Group();
@@ -472,6 +482,7 @@ arrow.scale.setScalar(.71); arrow.position.z = .48;
 markerPart(new THREE.RingGeometry(1.26, 1.64, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0x172022, 5);
 const rearArc = markerPart(new THREE.RingGeometry(1.34, 1.56, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0xf7c780, 6);
 scene.add(facingGuide);
+const AGENT_BODY = new Map();      // agent -> the key its figure is under in objs
 function syncEntities(dt) {
   const t = G.pvp?.aim || G.target, h = G.hero;
   facingGuide.visible = !!(h?.alive && h.stealthed && h.classId === 'shoplifter' && (t?.real || t?.alive && t.team !== h.team));
@@ -489,15 +500,19 @@ function syncEntities(dt) {
   for (const it of list) {
     seen.add(it.key);
     let o = objs.get(it.key);
+    // an agent that has just become a fighter, or stopped being one (js/agents-play.js), is the same body still
+    const agent = it.e?.agentId || (it.o?.agent ? it.o.id : it.e?.kind === 'ally' && G.agents.get(it.e.partyId) ? it.e.partyId : null);
+    if (agent) { const was = AGENT_BODY.get(agent); if (!o && was && was !== it.key && !list.some(x => x.key === was)) { o = objs.get(was); if (o) { objs.delete(was); objs.set(it.key, o); seen.delete(was); } } AGENT_BODY.set(agent, it.key); }
     const spirit = !!it.o?.ghost || it.e === h && !!h?.ghost;      // a ghost (js/ghost.js) is another figure altogether (js/ghost-view.js)
     if (o && !!o.userData.spirit !== spirit) { release(o); scene.remove(o); objs.delete(it.key); o = null; }
     if (!o && CROSSV.later(it.x, it.z)) continue;
-    if (!o) { o = spirit ? ghostFigure() : spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); o.userData.spirit = spirit; scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
+    if (!o) { o = spirit ? ghostFigure() : spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.e?.raceId || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); o.userData.spirit = spirit; scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
     if (it.e && it.e === h) [it.face, o.userData.strafe] = bearing(h, o);
     else if (it.o?.real || it.e?.kind === 'rival' || (it.e?.kind === 'ally' && it.e.puppet)) o.userData.strafe = (o.userData.track ||= new Track()).see(dt, it.x, it.z, it.face);
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
     else if (it.e && it.e === h && leapPlace(o)) o.rotation.y += wrapAngle(it.face - o.rotation.y) * Math.min(1, dt * 12);
     else if (!heavyStep(o, it, dt)) {
+      if (Math.hypot(it.x - o.position.x, it.z - o.position.z) > 20) o.position.set(it.x, o.position.y, it.z);      // put somewhere else, not walked there
       o.position.x += (it.x - o.position.x) * Math.min(1, dt * 20);
       o.position.z += (it.z - o.position.z) * Math.min(1, dt * 20);
       let dy = it.face - o.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -513,7 +528,7 @@ function syncEntities(dt) {
     }
     else if (it.o) { o.userData.look = it.o.look || null; o.userData.chopping = it.o.chopping || null; }      // another player: the look they sent (none from an old client = the class kit)
     else if (e?.kind === 'rival') o.userData.look = e.look || null;
-    else if (e && (e.kind === 'ally' || e.kind === 'bot')) o.userData.look = wornBy(e);   // a group member's real kit, the duel bot's for its level
+    else if (e && (e.kind === 'ally' || e.kind === 'bot' || e.kind === 'agent')) o.userData.look = wornBy(e);   // a group member's real kit, the duel bot's for its level
     if (e) {
       const ghosty = !!e.stealthed;
       if (o.userData.ghost !== ghosty) { o.userData.ghost = ghosty; o.traverse(m => { if (m.isMesh && m.material && !Array.isArray(m.material)) { const mt = m.material, u = mt.userData; if (u.baseT === undefined) { u.baseT = mt.transparent; u.baseO = mt.opacity; } mt.transparent = ghosty || u.baseT; mt.opacity = ghosty ? 0.35 * u.baseO : u.baseO; } }); }   // back to each material's own opacity afterwards (the blob shadow is see-through by design)
@@ -687,15 +702,27 @@ function label(key, html, x, y, z, cls = '') {
 }
 const EMO = { cheap: '😍', fair: '🙂', pricey: '😐', robbery: '😡', notill: '❓', paid: '💰' };
 const WILDV = initWildView({ scene, G, toScreen, layer: labelLayer, warm: o => Warm.add(o) });
+// No name without a body: another player's comes up once the model is there, and goes where the haze has all but taken it (LOST: how far into the haze).
+const LOST = 0.6;
+function bodyThere(p) {
+  const o = objs.get('o' + p.id), f = scene.fog; if (!o?.children[0]?.children.length) return false;
+  return !inPlace() || !f || Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < f.near + (f.far - f.near) * LOST;
+}
 function syncLabels() {
   for (const d of labels.values()) d._seen = false;
   if (G.world) for (const e of G.world.ents) {
     if (e === G.hero || e.dead || e.despawn) continue;
     if (Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 34) continue;
+    if (e.kind === 'agent') {      // named like any other player; its health shows once it matters
+      const foe = e.team !== G.hero.team, o = objs.get('e' + e.id), top = topOf(o, 2.3) + hang(o, e.x, e.z), words = UI.Chat.sayingOf(e.agentId);
+      const d = (label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${foe ? '#ff8776' : '#9ecbff'}">${G.picked?.id === e.agentId ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(e.name)}</span> <small>L${e.level}</small>${foe || e.hp < e.maxHp ? `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>` : ''}`, e.x, top, e.z, foe ? '' : 'ally')); d._e = d._who = e;
+      if (words) label('os' + e.agentId, esc(words), e.x, top + 0.9, e.z, 'bubble');
+      continue;
+    }
     const hp = `<div class="hpb"><i style="width:${(100 * e.hp / e.maxHp).toFixed(0)}%"></i></div>`;
     const col = e.grubb ? '#ffb040' : e.boss ? '#ffb040' : e.rare ? '#e8eef8' : e.champion ? '#7ab0ff' : e.kind === 'bot' ? '#ff6050' : e.team === G.hero.team ? '#9eff9e' : e.def?.livestock && e.autoTarget == null ? '#ffe27a' : '#ffdede';
-    const lv = e.kind === 'monster' ? ` <small>L${e.level}</small>` : '';
-    label('n' + e.id, `<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : ''))._e = e;
+    const lv = e.kind === 'monster' || e.kind === 'ally' && !e.real ? ` <small>L${e.level}</small>` : '';
+    const plate = label('n' + e.id, `${UIOrders.badge(G, e)}<span style="color:${col}">${e.rare ? '<b class="rare-star">&#9733;</b> ' : ''}${esc(e.name)}${lv}${e.rare ? ' <small class="rare-tag">RARE</small>' : ''}${e.kind === 'bot' ? ' [PvP]' : ''}${e.holding ? ' (chained to Other Rock)' : ''}</span>${hp}`, e.x, e.grubb ? 4.8 : e.boss ? Math.max(4.2, topOf(objs.get('e' + e.id), 4.2)) : topOf(objs.get('e' + e.id), 2.3 * Math.max(0.7, e.scale || 1)) + hang(objs.get('e' + e.id), e.x, e.z), e.z, (e.team === G.hero.team ? 'ally' : '') + (e.grubb || e.boss ? ' boss' : e.rare ? ' elite rare' : e.champion ? ' elite' : '')); plate._e = e; plate._who = e.kind === 'ally' ? e : null;
     if (e.thought) label('t' + e.id, esc(e.thought.text), e.x, 6, e.z, 'bubble');
   }
   const shop = G.mode === 'shop' ? G.shop : G.mode === 'visit' ? G.visit?.shop : null;
@@ -722,10 +749,10 @@ function syncLabels() {
       label('p' + it.id, esc(it.label).replace(/\s*\[!\]/, '<b class="qm">!</b>'), it.x, it.kind === 'node' || it.kind === 'skin' || it.kind === 'chest' ? 1.4 : it.kind === 'store' && G.mode === 'town' ? 3.2 : topOf(npcObjs.get(it.id), 2.6, 0.5), it.z, 'place');
     }
   }
-  for (const o of G.others) if (visiblePeer(o)) {
-    const pal = SOC.inGroup(o.id), foe = !pal && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
-    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>`, o.x, top, o.z);
-    const words = o.real && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
+  for (const o of G.others) if (visiblePeer(o) && bodyThere(o)) {
+    const pal = SOC.inGroup(o.id), foe = !pal && o.real && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
+    label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>${o.agent ? ` <small>L${o.level}</small>` : ''}`, o.x, top, o.z)._who = o.real || o.agent ? o : null;
+    const words = (o.real || o.agent) && UI.Chat.sayingOf(o.id); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
   if (G.enc && G.zone?.twoRocks) { label('rockA', 'Rock', G.enc.rock.x, 3.2, G.enc.rock.z, 'place'); label('rockB', 'Other Rock', G.enc.other.x, 3, G.enc.other.z, 'place'); }
   if (G.mode === 'duel' && G.duel?.over) label('leave', 'Press E to leave', G.hero.x, 2.6, G.hero.z, 'place');
@@ -761,6 +788,7 @@ function buildTitle() {
 }
 // the strip under the class grid: who you are about to be, and the six skills that come with it
 function showPick() {
+  UI.Menu.previewNew(pick);      // and the hero itself, on the turntable (js/ui-hero-stage.js)
   const c = pick.cls && G.classes[pick.cls], r = W.RACE[pick.race];
   $('#pick-detail').innerHTML = c
     ? `<div class="pd-top"><b>${esc(r?.name || '')} ${esc(c.name)}</b><span class="pd-meta">${esc(c.armorType || '')} · ${esc(c.resource || '')}</span></div><p>${esc(c.desc || '')}</p><div class="pd-abil">${(c.abilities || []).map(a => `<span title="${esc(a.name)} (level ${a.unlock}): ${esc(a.description || '')}${a.stealthed ? esc(' ' + otherVersion(a)) : ''}">${UI.abilityIcon(a, pick.cls)}</span>`).join('')}<em>six skills by level 20</em></div>`
@@ -782,7 +810,7 @@ async function join(opts) {
   joining = true;
   $('#join').disabled = true;
   $('#join-error')?.remove();
-  const o = opts || { name: $('#cname').value.trim(), race: pick.race, cls: pick.cls, ruleset: pick.ruleset };
+  const o = opts || { name: $('#cname').value.trim(), race: pick.race, cls: pick.cls, ruleset: pick.ruleset, ...UI.Menu.seat() };
   $('#join-status').textContent = 'Finding a server...';
   UI.Loading.show('Aisle of the Damned', 'Finding a server');
   // the ground's pictures come behind the title screen: wait a moment for them when Play was pressed at once
@@ -826,7 +854,7 @@ async function join(opts) {
   $('#join-status').textContent = '';
   $('#title').classList.add('hidden');
   $('#hud').classList.remove('hidden');
-  SOC.start();
+  SOC.start(); G.trade.start();
   UI.Menu.entered(o); if (G.popup?.kind === 'story') UI.Intro.play({ G });   // a character's first time in the world: the fly-in, then its story page
   buildSkillbar();
   ensureZone(true); camFollow(0, true);
@@ -948,7 +976,7 @@ function renderHud(force) {
   setBar('#xpbar', c.xp, G.xpToNext(c.level));
   $('#gold').textContent = UI.fmtPurse(c.gold);
   const srv = G.server;
-  $('#server').innerHTML = `<span class="${c.ruleset}">${esc(srv?.name || '')}</span> &nbsp;${srv?.pop ?? '?'}/${srv?.cap ?? 128}<br><small>${c.ruleset === 'pvp' ? `<span class="pvp">${srv?.online ? (fieldSession?.dangerous ? 'Open PvP' : 'Protected') : 'Practice'}</span>` : '<span class="pve">PvE: safe</span>'}${srv?.online ? ' - online' : srv?.backend === 'offline' ? ' - local world' : ' - offline'}</small>`;
+  $('#server').innerHTML = `<span class="${c.ruleset}">${esc(srv?.name || '')}</span> &nbsp;${srv?.pop ?? '?'}/${srv?.cap ?? 128}${G.agents.on ? ` + ${G.agents.count()} agents` : ''}<br><small>${c.ruleset === 'pvp' ? `<span class="pvp">${srv?.online ? (fieldSession?.dangerous ? 'Open PvP' : 'Protected') : 'Practice'}</span>` : '<span class="pve">PvE: safe</span>'}${srv?.online ? ' - online' : srv?.backend === 'offline' ? ' - local world' : ' - offline'}</small>`;
   const zt = zoneTitle(); $('#zone').textContent = zt;
   if (zt && zt !== lastZoneTitle) { lastZoneTitle = zt; UI.zoneBanner(zt); }
   // skills
@@ -975,10 +1003,10 @@ function renderHud(force) {
   $('#targetframe').classList.toggle('hidden', !t);
   if (!t) { PORT.attach($('#targetframe .pic'), null); UI.Auras.sync($('#target-auras'), w, null); }
   if (t) {
-    $('#targetframe .fname').innerHTML = `<span>${esc(t.name)}</span><span>${t.kind === 'bot' ? 'PvP ' : ''}${t.rare ? 'rare' : t.champion ? 'champion' : t.boss ? 'boss' : esc(W.FAMILIES[t.def?.family]?.name || '')}</span>`;
+    $('#targetframe .fname').innerHTML = `<span>${UIOrders.badge(G, t)}${esc(t.name)}</span><span>${t.kind === 'agent' ? 'agent' : t.kind === 'bot' ? 'PvP ' : ''}${t.rare ? 'rare' : t.champion ? 'champion' : t.boss ? 'boss' : esc(W.FAMILIES[t.def?.family]?.name || '')}</span>`;
     hudPortrait('#targetframe', t.id, () => UI.mobIcon(t), t.level || 1);
     PORT.attach($('#targetframe .pic'), t, { every: 0.12, side: -1 }); UI.Auras.sync($('#target-auras'), w, t);
-    const tf = $('#targetframe'); tf.classList.toggle('boss', !!(t.boss || t.grubb)); tf.classList.toggle('elite', !!t.champion && !t.boss); tf.classList.toggle('rare', !!t.rare); tf.classList.toggle('hostile', t.team !== h.team);
+    const tf = $('#targetframe'); tf.classList.toggle('boss', !!(t.boss || t.grubb)); tf.classList.toggle('elite', !!t.champion && !t.boss); tf.classList.toggle('rare', !!t.rare); tf.classList.toggle('hostile', t.team !== h.team); const human = !!personOf(t); if (tf.classList.contains('person') !== human) { tf.classList.toggle('person', human); if (human) { tf.setAttribute('role', 'button'); tf.tabIndex = 0; tf.setAttribute('aria-label', 'Menu: trade, whisper, invite'); } else { tf.removeAttribute('role'); tf.removeAttribute('tabindex'); tf.removeAttribute('aria-label'); } }
     setBar('#targetframe .hp', t.hp, t.maxHp);
     const tcb = $('#targetframe .bar.cast');
     tcb.classList.toggle('hidden', !t.casting);
@@ -1001,12 +1029,7 @@ function renderHud(force) {
     if ($('#encounter')._h !== html) { $('#encounter').innerHTML = html; $('#encounter')._h = html; }
   }
   // party
-  const pf = $('#party');
-  const members = G.world ? G.world.ents.filter(e => (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === h.id) || (e.grubb && e.team === h.team)) && (e.alive || e.real)) : [];
-  members.unshift(...SOC.members().filter(m => !members.some(e => e.real && e.partyId === m.id)).map(m => { const f = SOC.frame(m); return { id: 'g' + m.id, friend: m, away: f.away, name: f.name, kind: 'ally', classId: f.cls, level: f.level, hp: f.hp, maxHp: f.max, auras: [] }; }));
-  Social.tick();
-  UI.Auras.partyFrames(pf, members, { w, classes: G.classes, target: G.target,
-    select: (e, ev) => { if (e.friend) { const r = ev.currentTarget.getBoundingClientRect(); Social.menu(e.friend, ev.clientX ? ev : { clientX: r.right, clientY: r.top }); } else if (e.alive) G.selectTarget(e); }, portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
+  Social.tick(); Group.tick(w, h);
 
   // log
   UI.Chat.render(G.log);
@@ -1083,7 +1106,7 @@ function combatInfo(w,h) {
       if (G.pvp?.hidden) lines.push(`Hidden · ${G.pvp.remaining}s${peer ? ' · ' + peer.name : ''}`);
       lines.push(`[${key}] Backstab · ${!reason ? 'Ready' : reason === 'range' ? 'Move within 3 m' : reason === 'cover' ? 'Move around cover' :
         reason === 'behind' ? 'Move behind the target' : reason === 'bad target' ? 'Select an enemy' :
-        reason === 'resource' ? 'Needs 40 energy' : 'Not ready'}`);
+        reason === 'resource' ? `Needs ${G.abilityList()[0].cost} energy` : 'Not ready'}`);
       if (peer || t?.alive && t.team !== h.team) lines.push('Arrow faces forward · Strike from the rear arc');
     } else if (enemy && h.res.type === 'rage') {
       const cut = G.abilityList()[0];
@@ -1169,10 +1192,11 @@ function drawCompass() {
     if (G.zone.land) compassCliffs(cx, G.zone.land, dirOf, scale, R);
     if (G.zone.water || Math.max(Math.abs(G.hero.x), Math.abs(G.hero.z)) > G.zone.half - 32) compassWater(cx, G.zone.water, dirOf, scale, R);
     SIEGE.mini(cx, dirOf, scale, R);
-    for (const o of G.pvp?.fieldPeers() || G.others) if (o.real && o.zone === G.zoneId) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
+    for (const o of G.pvp?.fieldPeers() || G.others) if ((o.real || o.agent) && o.zone === G.zoneId) dot(o.x, o.z, SOC.inGroup(o.id) ? '#7dffb0' : o.real && fieldSession && exposed(G, o) ? '#ff6961' : '#9ecbff');
     if (G.zone.twoRocks) arrow(G.zone.twoRocks.center[0], G.zone.twoRocks.center[1], '#ffb040', 'rocks');
     const town = townMark(G.zone);   // gone while you are in the town itself
     if (town && !town.inside(G.hero.x, G.hero.z)) arrow(town.x, town.z, '#ffd84a', town.label);
+    for (const e of G.world.ents) if (e.kind === 'agent' && e.alive) dot(e.x, e.z, e.team === G.hero.team ? '#9ecbff' : '#ff6961');
     for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.grubb ? '#ffb040' : e.rare ? '#f2f6ff' : e.champion ? '#7ab0ff' : e.def?.livestock && e.autoTarget == null ? '#f2d24a' : '#ff4a4a', e.rare ? 4 : 2.5);
     for (const e of G.world.ents) if (e.rare && e.alive && e.rareSeen && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 30) arrow(e.x, e.z, '#f2f6ff', 'rare');   // a rare you spotted stays pointed at
     for (const n of G.zone.nodes) if (Math.abs(n.x - G.hero.x) < 31 && Math.abs(n.z - G.hero.z) < 31 && G.nodeReady(n)) dot(n.x, n.z, (NODE_LOOK[n.kind] || NODE_LOOK.ore).dot, 2);
@@ -1188,6 +1212,7 @@ function drawCompass() {
   const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
+  UIOrders.minimap(cx, G, dirOf, scale, R);
   const flag = G.survey?.waypoint;
   if (flag) {
     if (Math.hypot(flag.x-G.hero.x,flag.z-G.hero.z)>26) arrow(flag.x,flag.z,'#6ceaf3','flag');
@@ -1454,7 +1479,7 @@ function tipRow(row, it, o) {
 }
 
 // ---------------------------------------------------------------- panels
-const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'stable', 'debug'];
+const panels = ['bag', 'char', 'vendor', 'fixture', 'visit', 'hire', 'ledger', 'party', 'trade', 'help', 'quests', 'npc', 'map', 'craft', 'settings', 'stable', 'debug'];
 const panelSig = {};
 function openPanel(p) { $('#panel-' + p).classList.remove('hidden'); panelSig[p] = ''; renderPanels(true); }
 function closePanels(list = panels) { for (const p of list) $('#panel-' + p).classList.add('hidden'); keepTip(); if (list.includes('fixture')) selFix = null; }
@@ -1501,6 +1526,7 @@ function renderPanels(force) {
   if (isOpen('hire')) { const s = [G.shop.cashier?.id, ...G.shop.staff.map(x => x.id), G.shop.returnsDesk, G.shop.fixtures.length, G.char.gold].join(); if (force || panelSig.hire !== s) { panelSig.hire = s; renderHire(); } }
   if (isOpen('ledger')) { const s = JSON.stringify(G.shop.ledger); if (force || panelSig.ledger !== s) { panelSig.ledger = s; renderLedger(); } }
   if (isOpen('party')) Social.render(force);
+  UITrade.tick(force);
   const qSig = JSON.stringify(G.char.quests) + (G.char.flags.questPin || '') + bagSig;
   if (isOpen('quests') && (force || panelSig.quests !== qSig)) { panelSig.quests = qSig; renderQuests(); }
   if (isOpen('npc') && G.dialog) {
@@ -2119,7 +2145,7 @@ const FIXED = new Set(['node', 'skin', 'body', 'chest', 'fish']);      // lying 
 const peerBodies = o => standsAt(objs.get('o' + o.id), o.x, o.z, 1.8);
 const pickUse = (cx, cy) => under(G.interactables(), cx, cy, { ...seenFrom, bodies: useBodies, far: 45 });
 const pickPeer = (list, cx, cy) => under(list, cx, cy, { ...seenFrom, bodies: peerBodies, far: 60 })?.it || null;
-const townPeers = () => (G.mode === 'town' || (G.mode === 'field' && !G.inCombat()) ? G.others.filter(o => visiblePeer(o) && (o.real || G.mode === 'town')) : []);
+const townPeers = () => (G.mode === 'town' || (G.mode === 'field' && !G.inCombat()) ? G.others.filter(o => visiblePeer(o) && (o.real || o.agent || G.mode === 'town')) : []);
 /** The player a right click here attacks (js/pvp.js), and the way out, which is all a left click is for in the middle of such a fight. */
 const rivalAt = (cx, cy) => (!fieldSession?.dangerous ? null : inPlace() ? pickPeer(opponents(), cx, cy) : pickNear(opponents(), cx, cy, 36));
 const exitAt = (cx, cy) => (inPlace() ? under(G.zone.exits, cx, cy, { ...seenFrom, bodies: useBodies, far: 45 })?.it : pickNear(G.zone.exits, cx, cy)) || null;
@@ -2166,12 +2192,50 @@ function pickNear(list, cx, cy, r = 40, heights = [0.6]) { let best = null, bd =
 function fixtureAtCell(shop, cx, cz) { return shop.fixtures.find(f => Shop.cellsOf(f).some(([x, z]) => x === Math.floor(cx) && z === Math.floor(cz))); }
 
 // js/cam-input.js: Alt, the middle button and a right drag turn the camera; a right click it did not need comes back to press()
-const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, tap: ev => press(ev),
-  busy: () => !G.hero || G.mode === 'title' || panels.some(isOpen) || SIEGE.isOpen() || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
+const covered = () => SIEGE.isOpen() || UI.Menu.sysOpen() || UI.Intro.active() || UI.Loading.visible() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden'));
+/** What an order from this point is about: the enemy and the friend under it, and the ground. */
+function orderAt(cx, cy) {
+  const p = groundAt(cx, cy) || (inPlace() ? { x: G.hero.x + RIG.heading[0] * 10, z: G.hero.z + RIG.heading[1] * 10 } : null), a = pickEntity(cx, cy, true), mates = G.others.filter(o => visiblePeer(o) && SOC.inGroup(o.id)), o = a?.kind === 'ally' ? null : inPlace() ? pickPeer(mates, cx, cy) : pickNear(mates, cx, cy, 24, [0.3, 0.9, 1.5]);
+  return { foe: pickEntity(cx, cy), friend: a?.kind === 'ally' && a.partyId != null ? { id: a.partyId, name: a.name } : o ? { id: o.id, name: o.name } : null, x: p?.x, z: p?.z };
+}
+const WHEEL = UIOrders.init({ G, canvas, look: orderAt, scale: () => UI.Prefs.ui.scale || 1, sound: (id, o) => AUD.play(id, o), can: () => !!G.hero?.alive && G.mode !== 'title' && !G.char?.ghost && !G.pvp?.active && !G.rideState?.() && !covered() });
+const ORDERSV = createOrdersView({ G, root: () => zone });
+const LOOK = createLook({ canvas, rig: RIG, prefs: UI.Prefs, wheel: WHEEL, tap: ev => press(ev),
+  busy: () => !G.hero || G.mode === 'title' || Social.menuOpen() || panels.some(isOpen) || SIEGE.isOpen() || UI.Menu.sysOpen() || ['popup', 'death', 'confirm'].some(id => !$('#' + id).classList.contains('hidden')) || !!document.activeElement?.matches('input, textarea, select') || UI.Intro.active() });
 canvas.addEventListener('mousedown', ev => { if (!G.hero || G.mode === 'title') return; const [x, y] = LOOK.at(ev); if (!LOOK.down(ev)) press({ clientX: x, clientY: y, button: ev.button }); });
+// ---- the menu on a player or an agent (js/ui-social.js): a right click on the figure or the name over it, a left click on the
+// name, a tap on a phone, or the target frame. Whoever you can attack at that moment is attacked by a right click instead.
+/** The player or agent behind a figure, with what the menu needs, or null (a monster, a computer companion, a townsman). */
+function personOf(e) {
+  if (!e || e === G.hero) return null;
+  const id = e.agentId ?? e.partyId ?? e.id, a = G.agents.get(id)?.a; if (a) return { ...a, agent: true };
+  if (!e.real) return null;
+  const o = Net.players({ agents: false }).find(p => p.id === id) || SOC.members().find(p => p.id === id); return o ? { ...o, cls: o.cls || o.class } : { id, name: e.name, cls: e.cls || e.classId, level: e.level };
+}
+const figureOf = who => G.world?.ents.find(e => e.agentId === who.id || (e.kind === 'ally' && e.partyId === who.id)) || G.others.find(o => o.id === who.id) || null;
+/** Whose name is at this point: names are drawn over the world and take no clicks themselves. */
+function nameAt(cx, cy) {
+  for (const d of labels.values()) { if (!d._who || !d._on || d.classList.contains('mini') || +d.style.opacity === 0 && d.style.opacity !== '') continue; const r = d.getBoundingClientRect(); if (cx >= r.left - 4 && cx <= r.right + 4 && cy >= r.top - 3 && cy <= r.bottom + 3) { const w = personOf(d._who); if (w) return w; } }
+  return null;
+}
+/** The player or agent under the pointer, unless a monster is nearer to it. */
+function personAt(cx, cy) {
+  const all = [...(G.world?.ents || []).filter(e => e !== G.hero && e.alive && e.team === G.hero.team), ...(G.mode === 'town' || G.mode === 'field' ? G.others.filter(visiblePeer) : [])].filter(personOf);
+  if (inPlace()) {
+    const hit = under(all, cx, cy, { ...seenFrom, bodies: e => (e.agentId || e.kind === 'ally' ? [{ x: e.x, z: e.z, top: topOf(objs.get('e' + e.id), 1.8, 0) }] : peerBodies(e)), far: 60 }), foe = hit && pickBody(cx, cy);
+    return hit && !(foe && foe.d < hit.d) ? personOf(hit.it) : null;
+  }
+  const off = e => Math.min(...[0.3, 0.9, 1.5].map(y => { const [sx, sy] = toScreen(e.x, y, e.z); return Math.hypot(sx - cx, sy - cy); }));
+  let best = null, bd = 26; for (const e of all) { const d = off(e); if (d < bd && !walled(e.x, 0.9, e.z)) { bd = d; best = e; } }
+  const foe = best && pickEntity(cx, cy); return best && !(foe && off(foe) < bd) ? personOf(best) : null;
+}
+const canStrike = who => (who.agent ? G.agents.canAttack(who.id) : opponents().some(o => o.id === who.id));
+function openMenu(who, ev) { const e = figureOf(who); if (e && e.team === G.hero.team) G.selectTarget(e); G.picked = { id: who.id, name: who.name }; Social.menu(who, ev); }
+let byTouch = false; addEventListener('pointerdown', ev => { byTouch = ev.pointerType === 'touch'; }, true);
 async function press(ev) {
-  const p = groundAt(ev.clientX, ev.clientY);
-  if (ev.button === 2) { const foe = rivalAt(ev.clientX, ev.clientY); if (foe) { G.pvp.attack(foe); return; } }
+  const p = groundAt(ev.clientX, ev.clientY), named = nameAt(ev.clientX, ev.clientY);
+  if (named && (ev.button === 0 || (ev.button === 2 && !canStrike(named)))) { openMenu(named, ev); return; }
+  if (ev.button === 2) { const foe = rivalAt(ev.clientX, ev.clientY) || (named && !named.agent && opponents().find(o => o.id === named.id)); if (foe) { G.pvp.attack(foe); return; } }
   if (G.pvp?.active) {
     const exit = ev.button === 0 && exitAt(ev.clientX, ev.clientY);
     if (exit || (p && ev.button === 0 && !LOOK.locked)) {
@@ -2189,11 +2253,16 @@ async function press(ev) {
   }
   if (ev.button === 2) {
     if (G.mode === 'shop' && p) { const [cx, cz] = worldToShop(p.x, p.z); const f = fixtureAtCell(G.shop, cx, cz); if (f) { askSellFixture(f.id); return; } }
-    const e = pickEntity(ev.clientX, ev.clientY); if (e) { G.attack(e); return; }
+    const who = named || personAt(ev.clientX, ev.clientY); if (who) { if (who.agent && canStrike(who)) G.agents.attack(who.id); else openMenu(who, ev); return; }
+    const e = pickEntity(ev.clientX, ev.clientY); if (e) G.attack(e);
     return;
   }
   const on = whatIsAt(ev.clientX, ev.clientY) || {}, { loot: g, use: it, peer: o } = on;
-  if (on.foe || on.ally) { G.selectTarget(on.foe || on.ally); return; }        // left-click only selects; right-click (above) attacks
+  if (on.foe || on.ally) {
+    G.selectTarget(on.foe || on.ally);
+    const who = on.ally && personOf(on.ally); if (who) { G.picked = { id: who.id, name: who.name }; if (byTouch && !G.inCombat()) Social.menu(who, ev); }
+    return;
+  }        // left-click only selects; right-click (above) attacks, or opens the menu of a player or agent. A phone has no right click
   if (g) { G.pending = { pickup: g.id }; G.moveTo = { x: g.x, z: g.z, range: 0.9 }; return; }
   if (it?.kind === 'fish') { G.interact(it.id); return; }      // the spot is out on the water: cast or reel from here, do not walk to it
   if (it) { G.pending = { interact: it.id }; G.moveTo = { x: it.x, z: it.z, range: 1.6 }; return; }
@@ -2209,7 +2278,7 @@ async function press(ev) {
     }
     if (f) { if (G.mode === 'shop') { selFix = f.id; openPanel('fixture'); openPanel('bag'); } else openPanel('visit'); return; }
   }
-  if (o) { if (o.real) { G.picked = { id: o.id, name: o.name }; Social.menu(o, ev); } else openPanel('party'); return; }
+  if (o) { if (o.real || o.agent) { G.picked = { id: o.id, name: o.name }; if (byTouch) Social.menu(personOf(o) || o, ev); } else openPanel('party'); return; }
   if (p && !LOOK.locked) { G.moveTo = { x: p.x, z: p.z }; G.pending = null; }      // with the pointer taken a click is at the crosshair, and nobody means to walk there
 }
 canvas.addEventListener('mousemove', ev => {
@@ -2294,6 +2363,7 @@ addEventListener('keydown', ev => {
   }
   if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
   if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } const at = G.abilityList().findIndex(a => a.key === act); G.cast(at >= 0 ? at : +act.slice(5) - 1); }
+  else if (act === 'orders') { ev.preventDefault(); if (!ev.repeat) WHEEL.key(ev, ...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 })); }
   else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
   else if (act && panels.includes(act)) togglePanel(act);   // bag, char, quests, map, craft, help, settings
   else if (act === 'rotate' && build.type) build.rot = (build.rot + 1) % 2;
@@ -2349,6 +2419,15 @@ function applyCamOverride() {
   RIG.setMode('classic'); camera.position.set(x + CAM_DIR.x * 700, CAM_DIR.y * 700, z + CAM_DIR.z * 700); camera.lookAt(x, 0, z); camera.updateProjectionMatrix();
   scene.fog = null;                             // the fog is tuned for the game camera's distance
 }
+// Who is always drawn whole, however big the crowd: you, your target (either way of choosing one), your group and whoever talks to you.
+let crowdFull = null; const wholeSet = new Set();
+function wholeOnes() {
+  wholeSet.clear(); const add = o => { if (o) wholeSet.add(o); };
+  add(objs.get('e' + G.hero?.id)); if (G.target) { add(objs.get('e' + G.target.id)); add(objs.get('o' + G.target.id)); } if (G.looking) { add(objs.get('e' + G.looking.id)); add(objs.get('o' + G.looking.id)); }
+  if (G.dialog?.npc) add(npcObjs.get('npc:' + G.dialog.npc) || npcObjs.get(G.dialog.npc)); for (const p of G.party) add(objs.get('o' + p.id));
+  for (const e of G.world?.ents || []) if (e.kind === 'ally') add(objs.get('e' + e.id));
+  return wholeSet;
+}
 function render(dt, live = false) {
   ensureZone();
   faceAhead();
@@ -2370,10 +2449,12 @@ function render(dt, live = false) {
   if (shk) FX.camPre(); camFollow(dt); FX.camPost(dt); if (!shk) FX.camPre();
   if (camOverride) applyCamOverride();          // tools/city-shots.mjs: a high view over a city (__ad.overview)   // camera shake rides on top of the follow (settings can switch it off: applied, then taken straight back out)
   FX.frame(dt);                                 // effects, hit reactions on the models, floating text
+  Simple.pick({ scene, camera, focus: G.hero, full: crowdFull ?? env.gfx().crowd, keep: Details.whole(wholeOnes()) });
   env.render(dt, G.hero, live);                       // scene -> bloom -> tone map and grade (scenery.js)
   if (!Warm.holding()) PORT.frame(dt);                               // at most one live portrait per frame (js/ui-portraits.js)
   CROSSV.frame(dt);
   TRAVEL.sync(G.hero && objs.get('e' + G.hero.id), dt); DEBUG?.tick(); ADMIN.tick(dt);   // the stable, the horse, the recall button, the trolley; the debug menu's place list
+  ORDERSV.frame(Math.atan2(-RIG.onScreen(0, 1)[0], RIG.onScreen(1, 0)[0]));
   syncLabels(); FISHUI.frame(); crosshair(dt);
   SIEGE.tick(dt);
   hudT -= dt; if (hudT <= 0) { hudT = 0.1; renderHud(); }
@@ -2394,8 +2475,12 @@ UI.Menu.init({ G, Net, classes: G.classes, join: o => join(o), validate, confirm
 Opening.init({ G, UI, tile: slotHtml, shopToWorld, clear: () => closePanels() });
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
+Group.init({ G, crew: G.crew, zoneName: z => G.zoneName(z), portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
 Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UIJobs.init({ G });
+$('#targetframe').addEventListener('click', ev => { const who = personOf(G.target); if (!who) return; const r = ev.currentTarget.getBoundingClientRect(); openMenu(who, { clientX: ev.clientX || r.left + 20, clientY: Math.max(ev.clientY, r.bottom), detail: ev.detail }); });
+UITrade.init({ G, tile: slotHtml, rarity: UI.rarityClass, crest: UI.classCrest, coins: UI.coins, tipRow, hideTip, confirm: confirmBox, className: id => G.classes[id]?.name || '', open: () => openPanel('trade'), close: () => closePanels(['trade']), isOpen: () => isOpen('trade') });   // trading face to face (js/trade.js)
+addEventListener('pagehide', () => { if (G.trade.on) G.trade.cancel('away', true); });
 UI.Cards.init({ G, openPanel, showPopup });   // popups that wait while you fight (js/ui-cards.js)
 UI.Pet.init({ G, showTip, hideTip, openCart: () => { openPanel('bag'); renderPanels(true); $('#bag-cart')?.classList.add('flash'); setTimeout(() => $('#bag-cart')?.classList.remove('flash'), 900); } });   // the pet bar over the action bar (js/ui-pet.js)
 UI.Keys.onChange(() => { if (G.char) buildSkillbar(); });
@@ -2406,13 +2491,15 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   G, ready: true, env,
   ui: { UI, PORT, labels, on: UI.on, menu: () => UI.Menu.state(), tips: () => UI.Tips.state(), toasts: () => UI.Toasts.state(), keys: () => UI.Keys.report(), intro: () => UI.Intro.state(), plates: () => UI.Plates.report(labels), windows: () => UI.Win.state(), chat: t => UI.Chat.run(t), auras: id => UI.Auras.list(G.world, id == null ? G.hero : G.world.byId(id)).map(a => ({ id: a.id, type: a.type, name: a.name, left: isFinite(a.left) ? +a.left.toFixed(1) : null, badge: a.badge })), portraits: () => PORT.stats(), pet: () => UI.Pet.state(), map: () => UI.Map.labelReport(), prefs: UI.Prefs },
   modules: { classes: true, items: true, world: true, combat: true, story: true, net: Net.netMode() },
-  models: modelStatus, net: Net, wild: WILDV,
+  models: modelStatus, net: Net, wild: WILDV, wheel: WHEEL, ordersView: ORDERSV,
+  crowd: n => { if (n !== undefined) crowdFull = n; return { ...Simple.stats }; },      // how many are drawn whole (null: as the graphics settings say, Infinity: everybody)
   folk: () => ({ ...FOLKV.stats(), place: G.folk?.place.id || null, kills: G.folk?.kills || 0, strikes: G.folk?.strikes || 0, night: G.folk?.night ?? null }),
-  async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve' }); return this.state(); },
+  async newChar(o = {}) { await join({ name: o.name || 'Tester', race: o.race || 'hearthfolk', cls: o.cls || 'bouncer', ruleset: o.ruleset || 'pve', agents: !!o.agents }); return this.state(); },
   // a group without a server: pages of one browser that name the same group and each other share dungeons (tools/share-check.mjs)
   group(me, name, others) {
-    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(f => f(data));
-    const ch = { on: (ev, f) => fs.push(f), send: (ev, p) => bc.postMessage({ ...p, c: me }) };
+    const bc = new BroadcastChannel('aotd:test-group:' + name), fs = []; bc.onmessage = ({ data }) => fs.forEach(([ev, f]) => ev === data.ev && f(data.p));
+    const ch = { on: (ev, f) => fs.push([ev, f]), send: (ev, p) => bc.postMessage({ ev, p: { ...p, c: me } }) };
+    G.orders.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); ch.on('order', m => G.orders.hear(m));
     G.share.plug({ me: () => me, channel: () => ch, inGroup: id => Object.hasOwn(others, id), name: id => others[id] }); return true;
   },
   state() {
@@ -2438,6 +2525,8 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   },
   step(ms = 1000) { const n = Math.round(ms / 1000 / DT); for (let i = 0; i < n; i++) G.step(DT); render(DT); return this.state(); },
   freeze(on = true) { frozen = !!on; },
+  // simpler shapes for what is far away (js/lod.js): lod(0) draws everything whole, lod(null) goes back to the graphics level's
+  lod(tol) { if (tol !== undefined) env.lodTol = tol; return { ...Lod.stats, drawn: [...Lod.stats.drawn], ...Lod.count(), models: Details.stats(), town: Batches.stats() }; }, lodTable: () => Lod.table(),
   fxFeel: o => FX.setFeel(o),   // { shake, hitstop } strength multipliers, 0..1.5 (js/vfx.js; the settings window can call this)
   // The framed fight: which points the camera is keeping on screen, and whether each one is.
   camMode(m, yaw, pitch) { RIG.setMode(m); if (yaw != null) RIG.face(yaw, pitch); return RIG.mode; },

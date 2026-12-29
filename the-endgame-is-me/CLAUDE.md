@@ -10,6 +10,7 @@ The Endgame is Me, a reverse boss fight in top-down pixel art drawn in code at 3
 - `js/art.js` has the palette, the 3×5 font and the boss sprite sampler (five shapes each for head, neck, back, tail, limbs).
 - `js/render.js` draws a frame (offscreen canvases are CPU-backed and new sprites are painted within a per-frame budget).
 - `js/main.js` runs the page and the store.
+- Winning plays the walk home (`createEnding`/`endingStep` in `world.js`, `paintEnding` in `main.js` and the 3D `main3d.js`), which Tim asked to have back on 27 December 2026. The painted Homecoming (`js/homecoming.js`) stays behind its own button on the results card. `__bh.win()` starts the ending.
 - `js/audio.js` synthesises sound and music.
 - `js/controls.js` holds the remappable keyboard and controller bindings (the Controls panel, saved as `bosshours.controls`: left stick moves, right stick tank-turns, L3/R3 swipe and stomp) and `js/nav.js` moves the square menu cursor by arrows or gamepad.
 - The same game ships as Steam, itch.io and Epic desktop builds from `the-endgame-is-me-desktop/`.

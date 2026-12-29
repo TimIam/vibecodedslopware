@@ -11,6 +11,7 @@
 // Fighters are plain objects. Players and monsters share the shape; `isMonster` makes CC on
 // them last CC_RULES.pveMultiplier times longer. Pets are fighters with ownerId.
 import { CLASSES, CC_RULES, COMBAT, ARMOR, MAX_LEVEL, versionFor } from './classes.js';
+import * as Threat from './threat.js';
 import { rng as makeRng } from './rng.js';
 import { STATUS_SPEED, flightTime } from './projectiles.js';
 
@@ -306,10 +307,11 @@ function applyHp(w, src, tgt, v, school) {
   // next AI tick validate the attacker and alert the camp, without stealing aggro.
   if (v > 0 && tgt.isMonster && tgt.autoTarget == null && src.team !== tgt.team && !tgt.ai) tgt.provokedBy ??= src.id;
   if (v > 0 && tgt.isMonster) tgt.hurtBy = src.id;      // who hit it last (a fish shot from the land swims off: js/fight.js)
+  if (tgt.isMonster) Threat.struck(w, src, tgt, took);
   src.stats.dmgDone += v; tgt.stats.dmgTaken += v;
-  // who hurt a monster: town guards (js/townsfolk.js) or players and their side. game.js pays no reward when the
+  // who hurt a monster: town guards (js/townsfolk.js), agents (js/agents-play.js) or players and their side. game.js pays no reward when the
   // guards did a big enough share (GUARD_STEAL).
-  if (tgt.isMonster && v > 0) { const b = tgt.dmgBy ||= { player: 0, guard: 0 }; b[src.kind === 'guard' ? 'guard' : 'player'] += took; }
+  if (tgt.isMonster && v > 0) { const b = tgt.dmgBy ||= { player: 0, guard: 0, agent: 0 }, by = src.ownerId != null && src.isPet ? byId(w, src.ownerId) || src : src; b[by.kind === 'guard' || by.kind === 'agent' ? by.kind : 'player'] += took; }
   if (src.res.type === 'rage') src.res.cur = Math.min(src.res.max, src.res.cur + v * COMBAT.rageFromDealt);
   if (tgt.res.type === 'rage') tgt.res.cur = Math.min(tgt.res.max, tgt.res.cur + v * COMBAT.rageFromTaken);
   // Fractional damage must not leave a monster standing with less than one
@@ -330,6 +332,7 @@ export function heal(w, src, tgt, amount, opts = {}) {
   v *= tm.healTaken;
   const real = Math.min(v, tgt.maxHp - tgt.hp);
   if (!tgt.puppet) tgt.hp += real;
+  if (!tgt.isMonster) Threat.healed(w, src, tgt, real);
   src.stats.healDone += real;
   const rt = src.powers?.returns;      // The Lost and Found: a share of the overhealing is kept for later
   if (rt && v > real && !src.puppet) src.ps.stored = Math.min(rt.cap * src.maxHp, (src.ps.stored || 0) + (v - real) * (pvpNow(w, src) ? rt.sharePvp : rt.share));
@@ -395,7 +398,7 @@ export function fighting(w, e, f, hit = JUST_HIT) {
   if (!e.isMonster || !e.alive || e.evading || !isEnemy(e, f)) return false;
   if (e.autoTarget === f.id || (e.tauntedUntil > w.t && e.tauntedBy === f.id) || (e.hitBy === f.id && w.t - e.hitAt < hit)) return true;
   const o = e.autoTarget == null ? null : byId(w, e.autoTarget);
-  return !!(o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && (o.ownerId === f.id || dist(o, f) < BESIDE));
+  return !!(o && o.alive && o.team === f.team && o.kind !== 'guard' && o.kind !== 'npc' && o.kind !== 'agent' && f.kind !== 'agent' && (o.ownerId === f.id || dist(o, f) < BESIDE));
 }
 
 /**
@@ -534,7 +537,7 @@ function deliver(w, f, ab, tgt) {
       f.lastCombatAt = -999;
     }
   }
-  if (ab.taunt && tgt && tgt.isMonster) { tgt.autoTarget = f.id; if (tgt.puppet) away(w, 'taunt', f, tgt, {}); }
+  if (ab.taunt && tgt && tgt.isMonster) { Threat.taunted(w, tgt, f); if (tgt.puppet) away(w, 'taunt', f, tgt, {}); }
   if (ab.pull && tgt && tgt.alive && !hasCC(w, tgt, 'root') && !modsOf(w, tgt).ccImmune) {
     const d = dist(f, tgt);
     if (tgt.puppet) away(w, 'pull', f, tgt);
@@ -607,6 +610,7 @@ export function lose(w, f) {
     if (!isEnemy(e, f)) continue;
     if (e.autoTarget === f.id) e.autoTarget = null;
     if (e.provokedBy === f.id) e.provokedBy = null;
+    if (e.isMonster) Threat.forget(e, f.id);
     if (e.casting && e.casting.targetId === f.id) cancelCast(w, e, 'vanish');
   }
 }
@@ -752,7 +756,7 @@ export function step(w, dt) {
     if (!owner || !owner.alive) { p.move = null; continue; }
     if (!p.stationary) { stepPet(w, p, owner, dt); continue; }
     let tgt = byId(w, owner.autoTarget) || byId(w, p.autoTarget);
-    if (tgt && (!tgt.alive || !canSee(p, tgt))) tgt = null;
+    if (tgt && (!tgt.alive || !canSee(p, tgt) || petSpares(w, p, tgt))) tgt = null;
     if (owner.powers?.tag) {      // Tagwell's Price Gun: the turret shoots what its owner tagged
       const tagged = w.entities.find(e => e.alive && isEnemy(p, e) && canSee(p, e) && dist(p, e) <= p.basic.range && e.auras.some(a => a.key === 'tagged' && a.src === owner.id));
       if (tagged && !(tgt && tgt.auras.some(a => a.key === 'tagged' && a.src === owner.id))) tgt = tagged;
@@ -815,6 +819,7 @@ export function unpackPet(w, owner, pack, x, y) {
 }
 
 const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
+const petSpares = (w, p, e) => !!w.spare?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
 
 /** Give the pet a stance or an order. cmd: a PET_STANCES or PET_ORDERS id. targetId: for attack. */
 export function petCommand(w, owner, cmd, targetId = null) {
@@ -860,7 +865,7 @@ export function petSkill(w, owner, id) {
 
 function resolvePetSkill(w, p, k, t) {
   p.cooldowns[k.id] = w.t + k.cooldown;
-  if (k.taunt && t.isMonster) { t.autoTarget = p.id; t.tauntedUntil = w.t + k.taunt; t.tauntedBy = p.id; if (t.puppet) away(w, 'taunt', p, t, { secs: k.taunt }); }
+  if (k.taunt && t.isMonster) { Threat.taunted(w, t, p, k.taunt); if (t.puppet) away(w, 'taunt', p, t, { secs: k.taunt }); }
   if (k.damage) dealDamage(w, p, t, k.damage, { school: 'physical', direct: true, ability: k.id });
   emit(w, 'petSkill', { src: p.id, tgt: t.id, ability: k.id, name: k.name });
 }
@@ -872,16 +877,16 @@ export function petPick(w, p, owner) {
   p.orderTarget = null;
   if (p.stance === 'passive' || w.t < (p.recallUntil || 0)) return null;
   const ot = owner.autoTarget != null ? byId(w, owner.autoTarget) : null;
-  if (petCanHit(p, ot)) return ot;                                   // what its owner attacks
+  if (petCanHit(p, ot) && !petSpares(w, p, ot)) return ot;                                   // what its owner attacks
   const cur = p.autoTarget != null ? byId(w, p.autoTarget) : null;
-  if (petCanHit(p, cur) && dist(cur, owner) < PET.leash) return cur;  // a fight it is already in
+  if (petCanHit(p, cur) && dist(cur, owner) < PET.leash && !petSpares(w, p, cur)) return cur;  // a fight it is already in
   let best = null, bd = Infinity;
   for (const e of w.entities) {
     if (!petCanHit(p, e)) continue;
     const d = dist(p, e), onUs = e.autoTarget === owner.id || e.autoTarget === p.id;
     if (onUs ? d > PET.helpR : p.stance !== 'aggressive' || d > PET.aggroR || e.def?.livestock) continue;      // not even an aggressive pet goes for the cows by itself
     const score = d - (onUs ? 100 : 0);                                // whoever is on us first
-    if (score < bd) { bd = score; best = e; }
+    if (score < bd && !petSpares(w, p, e)) { bd = score; best = e; }
   }
   return best;
 }
@@ -1144,7 +1149,7 @@ export function barrierStep(w, e, nx, ny) {
     const owner = byId(w, b.src);
     if (e.isMonster) {
       if (!b.taunted && owner && owner.alive) {
-        b.taunted = true; e.autoTarget = owner.id; e.tauntedUntil = w.t + b.taunt; e.tauntedBy = owner.id;
+        b.taunted = true; Threat.taunted(w, e, owner, b.taunt);
         emit(w, 'proc', { src: owner.id, tgt: e.id, power: 'guest_list' });
       }
       return { blocked: true, barrier: b };

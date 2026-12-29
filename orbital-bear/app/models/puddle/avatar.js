@@ -18,7 +18,7 @@ export const create = (canvas) => {
     top: { tall: .36, sway: 1.6, under: .8, build({ put, sweep, surface, ball, THREE, TAU, DOUBLE }, g) { // a water lily, on a stem, on a pad
       g.position.set(0, .365, -.02); g = g.add(new THREE.Group()).children[0]; g.rotation.x = .38; put(g, surface((u, t) => { const a = .22 + u * (TAU - .44) + 1.2, r = t * .125; return [Math.cos(a) * r, .035 + .02 * t * t, Math.sin(a) * r * .9]; }, 40, 6), mat(0x3f8d3a, .45, 0, DOUBLE)); put(g, sweep([vec(0, -.02, 0), vec(.01, .07, .01), vec(0, .15, 0)], .013, 16, 10), mat(0x4c9a3e, .5));
       for (const [n, l, up, c, off] of [[8, .115, .5, 0xf59ab8, 0], [7, .09, .95, 0xffc3d5, .3]]) for (let i = 0; i < n; i++) { const a = i / n * TAU + off, m = mat(c, .55, 0, DOUBLE); put(g, surface((u, t) => { const w = .033 * Math.sin(Math.PI * Math.min(1, t * .9 + .08)) ** .8, k = 2 * u - 1, r = t * l * Math.cos(up * t) + .008, y = .15 + t * l * Math.sin(up) * (.4 + .6 * t) + .012 * k * k; return [Math.cos(a) * r - Math.sin(a) * w * k, y, Math.sin(a) * r + Math.cos(a) * w * k]; }, 8, 10), m); } ball(g, .024, mat(0xf6bf2b, .6), 0, .168, 0); } },
-    rise: .62, roomy: 1.6, crown: { y: .485, half: .27, z: .05 }, hat: { y: .455, z: -.02, s: [.84, .74, .66], lift: .36 },
+    rise: .62, roomy: 1.6, crown: { y: .485, half: .27, z: .05 }, hat: { y: .455, z: -.02, s: [.84, .74, .66], lift: .36, dome: .03 },
     strap: [[-.13, .42, .12], [-.17, .45, .24], [-.285, .47, .24], [-.40, .43, .22], [-.45, .30, .10], [-.44, .22, .0]],
     suit: { main: yellow, boot: red, sole: mat(0x7c1f1a, .7), cuff: red, wrist: shade, hand: green, legs: mat(0x3f6f9a, .8), pads: true, over: .03 }, armRest: .8,
     wear({ root, put, ball, rod, sweep, surface, hoop, chest, THREE, TAU, DOUBLE, ticks }) {

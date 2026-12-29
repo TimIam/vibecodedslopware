@@ -71,8 +71,9 @@ function shell() {
   document.addEventListener('click', ev => { if (!ev.detail) return; const a = document.activeElement; if (a && a !== document.body && a.matches('button, [role="button"], [tabindex]') && !a.matches('input, textarea, select')) a.blur(); });
   // anything that acts like a button answers to Enter and Space
   document.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches?.('[role="button"], [role="tab"]') && !ev.target.matches('button')) { ev.preventDefault(); ev.target.click(); } });
-  // a modal that opens takes the keyboard: Enter confirms a story page, and a destructive question starts on Cancel
-  Ev.on('open', e => { if (!e.modal || e.id === 'intro' || e.id === 'sysmenu') return; requestAnimationFrame(() => (document.querySelector(`#${e.id} #confirm-no`) || document.querySelector(`#${e.id} button`))?.focus({ preventScroll: true })); });
+  // a modal that opens takes the keyboard: Enter confirms a story page, and a destructive question starts on Cancel, or in
+  // the box where its word has to be typed
+  Ev.on('open', e => { if (!e.modal || e.id === 'intro' || e.id === 'sysmenu') return; requestAnimationFrame(() => (document.querySelector(`#${e.id} input`) || document.querySelector(`#${e.id} #confirm-no`) || document.querySelector(`#${e.id} button`))?.focus({ preventScroll: true })); });
   Keys.onChange(keycaps); keycaps();
 }
 // the keycaps printed on the micro menu follow the bindings
@@ -106,7 +107,7 @@ export function modalKeys(ev) {
   return true;
 }
 // keyboard focus is on something in a window or menu (Tab then walks the interface instead of picking an enemy)
-export function focusInUi() { const a = document.activeElement; return !!a && a !== document.body && !!a.closest('.panel, .modal, #title') && a.matches(':focus-visible'); }
+export function focusInUi() { const a = document.activeElement; return !!a && a !== document.body && !!a.closest('.panel, .modal, #title, #party') && a.matches(':focus-visible'); }
 // put the keyboard on the front window's first control; false when no window is open
 export function focusFrontWindow() { const f = Win.top()?.querySelector('button:not(:disabled), input, select, [tabindex="0"]'); if (f) f.focus(); return !!f; }
 // once per HUD tick (main.js renderHud): toasts, tips, and the tooltips whose text changes
@@ -120,7 +121,7 @@ export function hudTick(G, ql) {
   set('#me .bar.xp, #xpbar', isFinite(need) ? `Level ${c.level}: ${num(c.xp)} of ${num(need)} experience (${Math.floor(100 * c.xp / need)}%)` : `Level ${c.level}: the cap`);
   set('.register', `${num(c.gold)} gold`);
   set('#me .bar.res', `${h.resName || 'Resource'}: your skills spend it`);
-  set('#server', `${G.server?.name || 'Server'}: ${G.server?.pop ?? '?'} of ${G.server?.cap ?? 128} players. ${c.ruleset === 'pvp' ? 'PvP: players can attack you outside town.' : 'PvE: players cannot attack you.'}`);
+  set('#server', `${G.server?.name || 'Server'}: ${G.server?.pop ?? '?'} of ${G.server?.cap ?? 128} players${G.agents?.on ? `, and ${G.agents.count()} agents (computer players) in the other places` : ''}. ${c.ruleset === 'pvp' ? 'PvP: players can attack you outside town.' : 'PvE: players cannot attack you.'}`);
 }
 
 // ---------------------------------------------------------------- banners: zone names and level-ups, centre screen, then gone

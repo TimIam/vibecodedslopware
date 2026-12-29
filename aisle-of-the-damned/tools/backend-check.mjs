@@ -58,8 +58,10 @@ import { checkFarm } from './backend-farming.mjs';
 import { checkBuyBack } from './backend-buyback.mjs';
 import { checkRaise } from './backend-raise.mjs';
 import { checkSiege } from './backend-siege.mjs';
+import { checkAgents } from './backend-agents.mjs';
 import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
+import { checkSwap } from './backend-swap.mjs';
 import { checkSocial } from './backend-social.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -952,7 +954,14 @@ else {
   console.log(`raising the fallen: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
 }
 
-// ---- 17. the siege endgame: keeps, the Understock, its loot and merchant (tools/backend-siege.mjs; all migrations in order) ----
+// ---- 17. the servers with agents (tools/backend-agents.mjs; all migrations in order) ----
+{
+  const before = pass + failed;
+  await checkAgents({ ok, eq, PGlite });
+  console.log(`servers with agents: ${pass + failed - before} checks${PGlite ? '' : ' (static only: no PGlite)'}`);
+}
+
+// ---- 18. the siege endgame: keeps, the Understock, its loot and merchant (tools/backend-siege.mjs; all migrations in order) ----
 {
   const before = pass + failed;
   await checkSiege({ ok, eq, PGlite });
@@ -962,5 +971,6 @@ else {
 await checkDestroy({ ok, eq, PGlite });
 await checkCharacters({ ok, eq, PGlite });
 await checkSocial({ ok, eq, PGlite });
+await checkSwap({ ok, eq, PGlite });      // trading face to face, and with agents
 console.log(`${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

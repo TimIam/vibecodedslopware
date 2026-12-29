@@ -1,0 +1,146 @@
+extends Node
+## Autoload "Game": everything that is saved. Change values through the functions so the HUD hears it.
+
+signal changed
+
+const Business = preload("res://data/business.gd")
+
+const SAVE_PATH := "user://gem_dandy.json"
+const START_MONEY := 600
+const START_REP := 40
+
+var day := 1
+var money := START_MONEY
+var reputation := START_REP     # 0..100, shown as 0..5 stars
+var upgrades: Array = []        # ids of shop upgrades bought
+var xp := 0                     # experience: the shop's level comes from it (data/business.gd)
+var level := 1
+var staff: Array = []           # hired people: {role, name, skill, days, on}
+var learned: Array = []         # cuts learned at the cutting desk
+var tools: Array = []           # cutting tools owned: "desk", "dops", "polisher"
+var rough: Array = []           # uncut stones waiting: species names
+var stock: Array = []           # pieces in the counters: {id, kind, species, price, name, (cut, quality)}
+var expansion := 1              # shop floor, 1 to 3
+var next_piece := 1             # numbers new pieces so their ids never repeat
+var paid_lessons: Array = []    # cuts whose lesson is paid for but not passed yet
+var order_taught := false       # the first cutting order has been walked through
+var rough_today := 0            # rough stones bought from the supplier today
+var stats := {"right": 0, "wrong": 0, "sales": 0}
+var handbook_tab := "basics"    # where the handbook was left
+var handbook_scroll := {}       # tab -> scroll position
+var sound := true
+var started := false            # a shop has been opened before ("Continue" on the title)
+var save_enabled := true        # tests switch this off
+
+func _ready() -> void:
+	load_game()
+
+func add_money(n: int) -> void:
+	money = max(0, money + n)
+	changed.emit()
+
+func add_reputation(n: int) -> void:
+	reputation = clampi(reputation + n, 0, 100)
+	changed.emit()
+
+## Returns the new level when this experience reaches one, else 0.
+func add_xp(n: int) -> int:
+	xp += n
+	var reached := Business.level_for(xp)
+	if reached > level:
+		level = reached
+		changed.emit()
+		return reached
+	return 0
+
+## Pays if the till allows it.
+func spend(n: int) -> bool:
+	if n > money:
+		return false
+	add_money(-n)
+	return true
+
+func piece_id() -> String:
+	next_piece += 1
+	return "s%d" % next_piece
+
+func stars() -> float:
+	return reputation / 20.0
+
+func reset() -> void:
+	day = 1
+	money = START_MONEY
+	reputation = START_REP
+	upgrades = []
+	xp = 0
+	level = 1
+	staff = []
+	learned = []
+	tools = []
+	rough = []
+	stock = []
+	expansion = 1
+	next_piece = 1
+	paid_lessons = []
+	order_taught = false
+	rough_today = 0
+	stats = {"right": 0, "wrong": 0, "sales": 0}
+	handbook_tab = "basics"
+	handbook_scroll = {}
+	started = false
+	changed.emit()
+
+func save_game() -> void:
+	if not save_enabled:
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({
+		"day": day, "money": money, "reputation": reputation, "upgrades": upgrades, "stats": stats, "version": 2, "xp": xp, "staff": staff, "learned": learned,
+		"tools": tools, "rough": rough, "stock": stock, "expansion": expansion, "next_piece": next_piece, "paid_lessons": paid_lessons, "order_taught": order_taught, "rough_today": rough_today,
+		"handbook_tab": handbook_tab, "handbook_scroll": handbook_scroll, "sound": sound, "started": started}))
+
+func load_game() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var d = JSON.parse_string(f.get_as_text()) if f else null
+	if typeof(d) != TYPE_DICTIONARY:
+		return
+	day = int(d.get("day", 1))
+	money = int(d.get("money", START_MONEY))
+	reputation = int(d.get("reputation", START_REP))
+	upgrades = d.get("upgrades", [])
+	staff = d.get("staff", [])
+	learned = d.get("learned", [])
+	tools = d.get("tools", [])
+	rough = d.get("rough", [])
+	stock = d.get("stock", [])
+	expansion = int(d.get("expansion", 1))
+	next_piece = int(d.get("next_piece", 1))
+	paid_lessons = d.get("paid_lessons", [])
+	order_taught = d.get("order_taught", false)
+	rough_today = int(d.get("rough_today", 0))
+	var s: Dictionary = d.get("stats", {})
+	for k in stats:
+		stats[k] = int(s.get(k, 0))
+	# A shop from before experience existed gets credit for what it has done.
+	xp = int(d.get("xp", stats.right * Business.XP.right + stats.sales * Business.XP.sale))
+	level = Business.level_for(xp)
+	for m in staff:    # JSON brings numbers back as decimals
+		m.skill = int(m.skill)
+		m.days = int(m.days)
+	for p in stock:
+		p.price = int(p.price)
+	handbook_tab = d.get("handbook_tab", "basics")
+	handbook_scroll = d.get("handbook_scroll", {})
+	sound = d.get("sound", true)
+	started = d.get("started", false)
+
+## True when the page is served from this computer: the only place test hooks exist.
+func is_local() -> bool:
+	if not OS.has_feature("web"):
+		return true
+	var host = JavaScriptBridge.eval("location.hostname", true)
+	return host == "localhost" or host == "127.0.0.1"
