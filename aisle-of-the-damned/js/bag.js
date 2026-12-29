@@ -1,12 +1,12 @@
-// The 25-slot bag with up to 6 protected slots (the Bag of Saving). Pure data, no DOM.
+// The 50-slot bag with up to 6 protected slots (the Bag of Saving). Pure data, no DOM.
 // A protected slot keeps its item through a death; everything else in the bag stays in your body (js/corpse.js).
 // Equipped gear is never in the bag, so it is never looted.
 
 import { STACK_MAX, fairPrice, isUnidentified, isDish } from './items.js';
 import { ECON } from './economy.js';
 
-export const BAG_SIZE = 25;
-export const BAG_SIZE_HOLDING_ON = 27;   // the Bag of Holding On (js/story.js leg_bag_holding_on)
+export const BAG_SIZE = 50;              // was 25 (Tim, 2026-12-29: "double bag size"); the server's is aotd.bag_slots
+export const BAG_SIZE_HOLDING_ON = 52;   // the Bag of Holding On (js/story.js leg_bag_holding_on)
 export const MAX_PROTECTED = 6;
 export const STACK = STACK_MAX.good;   // goods and materials stack to the same size (items.js owns the number)
 
@@ -15,14 +15,16 @@ export const merges = it => stacks(it) || isDish(it);   // what tops up a stack 
 
 export function newBag() { return { slots: new Array(BAG_SIZE).fill(null), protected: [] }; }
 
-// The Bag of Holding On: 27 slots, and a seventh lock (bag.goodsSlot) that only protects goods and materials.
+// The Bag of Holding On: 52 slots, and a seventh lock (bag.goodsSlot) that only protects goods and materials.
 // maxProtected marks a bag that has it (7); bag.protected is always the six ordinary locks, as the server keeps them.
-export function cloneBag(b) { return { slots: b.slots.map(x => (x ? { ...x } : null)), protected: [...b.protected], ...(b.maxProtected ? { maxProtected: b.maxProtected } : {}), ...(b.goodsSlot != null ? { goodsSlot: b.goodsSlot } : {}) }; }
+export function cloneBag(b) { return { slots: b.slots.map(x => (x ? { ...x } : null)), protected: [...b.protected], ...(b.maxProtected ? { maxProtected: b.maxProtected } : {}), ...(b.goodsSlot != null ? { goodsSlot: b.goodsSlot } : {}), ...(b.size ? { size: b.size } : {}) }; }
+// A bag saved when bags were smaller gets the slots it lacks.
+export function grow(bag) { delete bag.size; while (bag.slots.length < BAG_SIZE) bag.slots.push(null); return bag; }
 export const sizeOf = bag => bag.slots.length;
 export const hasHoldingOn = bag => (bag.maxProtected || MAX_PROTECTED) > MAX_PROTECTED;
 // Turn a bag into the Bag of Holding On (idempotent): two more slots and the seventh lock.
 export function upgradeToHoldingOn(bag) {
-  while (bag.slots.length < BAG_SIZE_HOLDING_ON) bag.slots.push(null);
+  while ((bag.size || bag.slots.length) < BAG_SIZE_HOLDING_ON) if (bag.size) bag.slots.splice(bag.size++, 0, null); else bag.slots.push(null);
   bag.maxProtected = MAX_PROTECTED + 1;
   return bag;
 }
@@ -38,7 +40,7 @@ export const stackValue = it => (!it ? 0 : it.type === 'mat' ? fairPrice(it) : (
 // Toggle the lock on slot i. Returns { ok, reason, locked, goods }. With six locks set, a Bag of Holding On
 // takes a seventh on a slot that is empty or holds goods or materials.
 export function toggleProtect(bag, i) {
-  if (i < 0 || i >= bag.slots.length) return { ok: false, reason: 'no such slot' };
+  if (i < 0 || i >= (bag.size || bag.slots.length)) return { ok: false, reason: 'no such slot' };
   if (bag.goodsSlot === i) { delete bag.goodsSlot; return { ok: true, locked: false, goods: true }; }
   const k = bag.protected.indexOf(i);
   if (k >= 0) { bag.protected.splice(k, 1); return { ok: true, locked: false }; }
@@ -55,7 +57,12 @@ export function toggleProtect(bag, i) {
   return { ok: true, locked: true };
 }
 
-export function freeSlots(bag) { return bag.slots.filter(s => !s).length; }
+// Loot the server has no room for yet lies past the bag's own slots (bag.size, set by a sync), in sight until there is room:
+// it was hidden once, and things seemed to pop in and out of a full bag (Tim, 2026-12-29).
+export const waiting = bag => (bag.size ? bag.slots.slice(bag.size).filter(Boolean).length : 0);
+export function overflow(bag, item) { bag.size ||= bag.slots.length; bag.slots.push(item); }
+export function freeSlots(bag) { return Math.max(0, bag.slots.slice(0, bag.size || undefined).filter(s => !s).length - waiting(bag)); }
+export const firstFree = bag => (freeSlots(bag) > 0 ? bag.slots.indexOf(null) : -1);      // a slot that comes free is for what waits
 
 // Add an item: goods stack onto a slot of the same good first. Returns true if it all fit.
 // An unidentified mushroom never stacks: each one hides its own kind (items.js Mycology).
@@ -69,7 +76,7 @@ export function addItem(bag, item) {
       }
     }
     while (left > 0) {
-      const i = bag.slots.indexOf(null);
+      const i = firstFree(bag);
       if (i < 0) { item.qty = left; return false; }
       const n = Math.min(left, STACK);
       bag.slots[i] = { ...item, qty: n, uid: item.uid + (left !== (item.qty || 1) ? '_' + left : '') };
@@ -77,7 +84,7 @@ export function addItem(bag, item) {
     }
     return true;
   }
-  const i = bag.slots.indexOf(null);
+  const i = firstFree(bag);
   if (i < 0) return false;
   bag.slots[i] = { ...item };
   return true;

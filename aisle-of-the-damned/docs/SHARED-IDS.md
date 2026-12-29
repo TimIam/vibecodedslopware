@@ -5,7 +5,7 @@
 - Group size **6** (tank, healer, 3–4 DPS). Dungeons at levels **5, 10, 15, 20, 25**,
   each tuned so a solo player of that level cannot clear it.
 - Server capacity **128**; rulesets `pve` and `pvp`.
-- Bag **25** slots, **6** protected (bag of saving).
+- Bag **50** slots, **6** protected (bag of saving).
 
 ## Races (each starts in its own region of the world)
 | id | Name | Home region |
@@ -35,7 +35,7 @@ All 10 classes are open to all races in v1.
 Items roll only stats some class that can wear that armor/weapon actually uses:
 cloth never rolls str/agi; plate never rolls int; plate rolls wis and a little healing
 power only through the Shift Lead (Bouncer/Butcher-only items never get healing power);
-spell power only on cloth, caster weapons and jewelry. Bags are a fixed 25 slots, so
+spell power only on cloth, caster weapons and jewelry. Bags are a fixed 50 slots, so
 tailors make cloth armor, not bags.
 
 ## Gear slots

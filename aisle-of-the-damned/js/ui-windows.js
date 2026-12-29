@@ -8,7 +8,7 @@ import * as Prefs from './ui-prefs.js';
 import { emit } from './ui-events.js';   // 'open' / 'close' { id } for whoever listens (sound, the handbook)
 
 const Z0 = 10, ZMAX = 28;
-const HUD_KEEP = ['#unitframes', '#topright', '#actionbar', '#menubar'];   // a window that moves aside does not move onto these
+const HUD_KEEP = ['#unitframes', '#topright', '#actionbar', '#menubar', '#meter'];   // a window that moves aside does not move onto these
 let order = [];                    // panels, back to front
 const wins = new Map();            // el -> { id, auto }
 const sc = () => Prefs.ui.scale || 1;

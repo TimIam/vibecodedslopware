@@ -68,7 +68,7 @@ export async function checkMarket({ ok, eq, PGlite }) {
   await refused('a stranger spending your gold', 'PT403', () => buy(s.id, sku, U[1]));
   await db.query(`update aotd.characters set pos_x = pos_x + 6 where id = $1`, [A]); await refused('six metres away', 'PT409', () => buy(s.id, sku));
   await stand(s); await db.query(`update aotd.characters set gold = 0 where id = $1`, [A]); await refused('an empty purse', 'PT402', () => buy(s.id, sku));
-  await stand(s); let full = 0; while (full < 40 && !(await buy(s.id, sku)).ERR) full++;
+  await stand(s); let full = 0; while (full < 80 && !(await buy(s.id, sku)).ERR) full++;
   await refused(`a full bag (after ${full})`, 'PT409', () => buy(s.id, sku));
   await db.close?.();
 }

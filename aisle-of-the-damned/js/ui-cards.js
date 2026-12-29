@@ -171,7 +171,7 @@ export function tick() {
 // ---------------------------------------------------------------- where it goes
 const W_CARD = 236, H_CARD = 42, H_FOOT = 22, SPACE = 4;          // UI pixels, as css/cards.css has them
 const FRAMES = '#me, #me-auras, #party, #pvp-warning, #pvp-nearby, #combat-info, #shopbar';
-const BLOCKS = '#questarrow, #targetframe, #target-auras, #encounter, #toasts, #chat, #tipcard, #actionbar, #petbar, #tracker, #topright, .duel-score, .duel-card, .duel-tray';
+const BLOCKS = '#questarrow, #targetframe, #target-auras, #encounter, #toasts, #chat, #meter, #tipcard, #actionbar, #petbar, #tracker, #topright, .duel-score, .duel-card, .duel-tray';
 function rects(sel, ui) {
   const out = [];
   for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); if (r.width > 2 && r.height > 2) out.push({ l: r.left / ui, r: r.right / ui, t: r.top / ui, b: r.bottom / ui }); }
