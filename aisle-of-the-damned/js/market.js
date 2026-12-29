@@ -89,14 +89,18 @@ export function buildMarket(zone, city, canStand, reserved = []) {
     const a = (i+.5)*2*Math.PI/assistants.length;
     spot('helper-'+i,null,Math.cos(a)*12.8,Math.sin(a)*12.8,-Math.PI/2-a,{job});
   }
+  // Vane's stores are drawn 7 m out to the front (docks, porch, the cottage), past the circles that block the way:
+  // whoever sells there stands in front of all that, not in it.
+  const within = (b,x,z) => { if (!b.model.includes('warehouse')) return false; const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x-b.x, dz = z-b.z, u = dx*c-dz*s, v = dx*s+dz*c; return Math.abs(u) < 7 && v > -5.1 && v < 7.8; };
   for (const [i,b] of (zone?.landmarks || []).entries()) {
     if (!/^(bld_(house_|store_|capital_|vane_warehouse)|town_store)/.test(b.model)) continue;
     const trade = b.model.includes('warehouse') ? 'supplier' : trades[i%trades.length];
     for(let j=0;j<48;j++) {
-      const a = b.rot + (j%8) * Math.PI/4, r = 5 + 1.6 * Math.floor(j/8);
+      const a = b.rot + (j%8) * Math.PI/4, r = (b.model.includes('warehouse') ? 8.4 : 5) + 1.6 * Math.floor(j/8);
       const x=b.x+Math.sin(a)*r, z=b.z+Math.cos(a)*r;
+      if (within(b,x,z)) continue;
       if (spot('building-'+i,trade,x,z,a,{ landmark:i })) {
-        for (const side of [2,-2,3,-3]) if (spot('helper-building-'+i,null,x+Math.cos(a)*side,z-Math.sin(a)*side,a,
+        for (const side of [2,-2,3,-3]) if (!within(b,x+Math.cos(a)*side,z-Math.sin(a)*side) && spot('helper-building-'+i,null,x+Math.cos(a)*side,z-Math.sin(a)*side,a,
           { landmark:i, job:assistant(area+i,TRADES[trade].model) })) break;
         break;
       }

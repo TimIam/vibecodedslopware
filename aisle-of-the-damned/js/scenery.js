@@ -40,7 +40,7 @@ import { loadParts } from './scenery-kit.js';
 import { preloadSurfaces, groundLayer } from './surfaces.js';
 import { lakeRadius } from './water.js';
 import { groundPlan, occupancy, cityKeep, tileSeed, clipTo, areaOf, howMany, inTile, KNOLL } from './solids.js';
-import { standOn } from './stand.js';
+import { footOf, standOn, sunkIn } from './stand.js';
 import { directions } from './map-coast.js';
 import { createCaveView } from './cave-view.js';
 import { dungeonView } from './dungeons/views.js';
@@ -192,6 +192,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   const add = o => { S.group.add(o); Warm.add(o); return o; };
   const own = o => { if (o.geometry) S.trash.push(o.geometry); return o; };            // a mesh whose geometry dies with the scene
   const live = () => { const t = S.built; return () => S.built === t; };              // is the scene that asked still the one on screen?
+  // y: above the ground it stands on, not above zero: js/land-view.js lifts it by the hill under it (the height of the hill added here, too, hung Vane's stores in the air)
   const put = (name, x, z, rot = 0, s = 1, y = 0) => { const o = spawn(name); o.position.set(x, y, z); o.rotation.y = rot; if (s !== 1) o.scale.setScalar(s); S.group.add(o); return o; };
 
   // ------------------------------------------------------------ shared outdoor dressing
@@ -240,7 +241,9 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // ---- a tile's scatter
     const begin = t => { t.free ||= occupancy([]); t.pools ||= []; t.contacts ||= []; return { bins: new Map() }; };
     const ok = (t, x, z, rad) => free(x, z, rad) && t.free(x, z, rad);
-    const stood = (name, it) => { if (!land || it.y !== undefined) return it; const s = standOn(land, name, it.x, it.z, it.rot, it.s); return { ...it, y: Math.max(0, heightAt(it.x, it.z)) + s.y - land.at(it.x, it.z), tilt: s.tilt, tiltZ: s.tiltZ }; };      // on a slope: js/stand.js
+    const stood = (name, it) => { if (!land || it.y !== undefined) return it; const s = standOn(land, name, it.x, it.z, it.rot, it.s); const h = heightAt(it.x, it.z), low = h < -0.12 && /^(crates|signpost)$/.test(name);      // (a landing's, where the beach goes down to the water)
+      return { ...it, y: Math.max(low ? WATER_Y : 0, h) + s.y - land.at(it.x, it.z), tilt: s.tilt, tiltZ: s.tiltZ }; };      // on a slope: js/stand.js
+    const grow = (t, st, name, it) => push(t, st, name, footOf(name) > 0.5 ? stood(name, it) : it);      // what is wide (a snow drift, a block of ice, a bush) lies along the slope; a flower need not
     const push = (t, st, name, it) => {
       if (it.y === undefined) it.y = Math.max(0, heightAt(it.x, it.z));
       let a = st.bins.get(name); if (!a) st.bins.set(name, a = []); a.push(it);
@@ -302,8 +305,8 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
           const stone = T.border === 'ice' ? 'rock_snow' : green ? 'rock_mossy' : 'rock_m';
           const size = .92 + r()*.48, rot = r()*6.28;
           push(t,st,stone,{ x,z,y:heightAt(x,z)-.15,rot,s:size,sy:nearCamera ? .8 : 1.15,color:shade(r,rockTint,.83,1.11) });
-          if (green && r() < .61) push(t,st,'bush',{ x:x-.55*dx+dz,z:z-.55*dz+dx,y:0,rot,s:.8+r()*.5 });
-          else if (!nearCamera && r() < .32) push(t,st,stone,{ x:x+dx,z:z+dz,y:.3,rot:rot+1,s:size*1.55 });
+          if (green && r() < .61) push(t,st,'bush',{ x:x-.55*dx+dz,z:z-.55*dz+dx,y:heightAt(x-.55*dx+dz,z-.55*dz+dx),rot,s:.8+r()*.5 });
+          else if (!nearCamera && r() < .32) push(t,st,stone,{ x:x+dx,z:z+dz,y:Math.min(.3,heightAt(x+dx,z+dz)-.1),rot:rot+1,s:size*1.55 });
         }
       }
     }
@@ -368,7 +371,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
           if ((tries & 63) === 63) yield;
           const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
           if (fbm(x * 0.07, z * 0.07, seed + 21, 2) < 0.4 + r() * 0.15 || !ok(t, x, z, 0.9) || heightAt(x, z) < -0.03 || bareAt(x, z)) continue;
-          push(t, st, pickW(r, T.bushes), { x, z, rot: r() * 6.28, s: 0.75 + r() * 0.6, color: shade(r, null, 0.86, 1.1) }); i++;
+          grow(t, st, pickW(r, T.bushes), { x, z, rot: r() * 6.28, s: 0.75 + r() * 0.6, color: shade(r, null, 0.86, 1.1) }); i++;
         } }
       // litter: flowers, pebbles, mushrooms
       T.litter.forEach(([name, cnt, colors], li) => {
@@ -377,7 +380,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
           const x = c[0] + r() * (c[2] - c[0]), z = c[1] + r() * (c[3] - c[1]);
           if (!ok(t, x, z, 0.5) || heightAt(x, z) < -0.03 || (bareAt(x, z) && !/pebbles|rock_s|rubble|shells/.test(name))) continue;
           if (name === 'flowers' && fbm(x * 0.09, z * 0.09, seed + 33, 2) < 0.5) continue;
-          push(t, st, name, { x, z, rot: r() * 6.28, s: 0.8 + r() * 0.6, color: colors ? C(r.pick(colors)) : shade(r, name.startsWith('rock') || name === 'pebbles' ? rockTint : null, 0.88, 1.1) }); i++;
+          grow(t, st, name, { x, z, rot: r() * 6.28, s: 0.8 + r() * 0.6, color: colors ? C(r.pick(colors)) : shade(r, name.startsWith('rock') || name === 'pebbles' ? rockTint : null, 0.88, 1.1) }); i++;
         }
       });
       yield;
@@ -536,7 +539,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (city) for (const m of citySquares(city, T)) add(own(m));
     // landmarks (single models) and the exits
     const pools = [];
-    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, Zn.land?.at(l.x, l.z) || 0); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
+    for (const l of Zn.landmarks) { if (l.model === 'dun_entrance' || l.model === 'crypt') continue; put(landmarkModel(l, Zn.landmarks), l.x, l.z, l.rot, l.s, sunkIn(Zn.land, l)); if (/capital|store|warehouse|house/.test(l.model)) pools.push({ x: l.x, z: l.z, y: (Zn.land?.at(l.x, l.z) || 0) + 0.06, r: /house/.test(l.model) ? 6 : 9, color: l.model.includes('mosskin') ? '#70ffb0' : l.model.includes('glimmer') ? '#70e8ff' : l.model.includes('tusk') ? '#ff9040' : '#ffc070' }); }
     for (const e of Zn.exits) {
       if (e.to !== 'town' && e.kind === 'ferry') { const [ox, oz] = e.out || [0, 1]; put('bld_ferry_dock', e.x + ox * 4.2, e.z + oz * 4.2, Math.atan2(ox, oz), 1, -0.4); pools.push({ x: e.x + ox * 6, z: e.z + oz * 6, r: 6, color: '#70e8ff' }); }
     }
