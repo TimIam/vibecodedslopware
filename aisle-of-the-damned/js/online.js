@@ -460,7 +460,7 @@ function note(fn, r) { syncLog.push({ fn, ok: r.ok, skipped: r.skipped || null, 
 const noStore = new Set();
 // What is being written on the server: n counts every write ever sent, open those not answered yet. A load_character
 // that ran beside one may show the bag from before it (game.js syncServer asks again).
-const READS = new Set(['buybackList', 'loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom', 'farmState', 'tradeState', 'agentTrade']);
+const READS = new Set(['buybackList', 'loadCharacter', 'horseBook', 'myBodies', 'inspectMushroom', 'farmState', 'tradeState', 'agentTrade', 'commissionBoard']);
 // A write with no answer for STUCK ms no longer holds a sync up (late() hears it if it comes back after all).
 const STUCK = 5000, openWrites = new Set();
 export const writes = { n: 0, late: null, get open() { const now = Date.now(); let k = 0; for (const w of openWrites) if (now - w.t < STUCK) k++; return k; } };
