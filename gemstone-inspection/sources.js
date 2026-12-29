@@ -536,6 +536,18 @@ export default {
   "Koivula J.I. (2015) Micro-World: Cat's-Eye Phenakite. Gems & Gemology 51(2), online",
   "https://www.gia.edu/gems-gemology/summer-2015-microworld-cats-eye-phenakite"
  ],
+ "E47": [
+  "Lai M.Y. (2018) Emeralds filled with epoxy resin: DiamondView observations (Gem News International). Gems & Gemology 54(4)",
+  "https://www.gia.edu/dam/jcr:c1c88e4f-b85b-4b8a-baa9-9eab50b62974/GG-WN18-Gem-News-International.pdf"
+ ],
+ "E48": [
+  "Gaievskyi (2022) Unusual Repair of a Natural Emerald (Gem News International). Gems & Gemology 58(1)",
+  "https://www.gia.edu/gems-gemology/spring-2022-gemnews-unusual-repair-natural-emerald"
+ ],
+ "E49": [
+  "D'Haenens-Johansson U.F.S., Eaton-Magana S., Towbin W.H., Myagkaya E. (2024) Glowing Gems: Fluorescence and Phosphorescence. Gems & Gemology 60(4)",
+  "https://www.gia.edu/gems-gemology/winter-2024-fluorescence-phosphorescence"
+ ],
  "B1": [
   "Palke, Saeseaw, Renfro, Sun, McClure (2019) Geographic Origin Determination of Blue Sapphire. Gems & Gemology 55(4), 536-579",
   "https://www.gia.edu/gems-gemology/winter-2019-blue-sapphire-geographic-origin-determination"

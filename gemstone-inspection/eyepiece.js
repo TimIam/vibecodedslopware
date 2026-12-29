@@ -2,6 +2,7 @@
 // Each pass adds paths to an average. An optical microscope is soft but never grainy, so the average is cleaned before it is shown:
 // the filter knows how uncertain each point still is and smooths only that much, which leaves edges, and in the end the whole picture, alone.
 // Focus and magnification glide to where the player turned them, and the average is carried along instead of started again.
+// The picture is a camera's, so it fills its square. As a stereoscope there are two of them, one for each eye, side by side.
 // Work is cut to fit the graphics card: a slow one draws small while the stone moves, and a full picture in strips once it rests.
 import OPTICS from './optics.js';
 
@@ -82,23 +83,24 @@ void main() {
 }`;
 const SHOW = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D Picture; uniform float Exposure, Out;
+uniform sampler2D Picture; uniform float Exposure, Out, Left;
 out vec4 Colour;
 vec4 Weights(float f) { vec4 d = vec4(1.0 + f, f, 1.0 - f, 2.0 - f), n = ((7.0 * d - 12.0) * d * d + 16.0 / 3.0) / 6.0, o = (((-7.0 / 3.0 * d + 12.0) * d - 20.0) * d + 32.0 / 3.0) / 6.0; return vec4(o.x, n.y, n.z, o.w); }
 void main() {
-  vec2 uv = gl_FragCoord.xy / Out; float r = length(uv * 2.0 - 1.0);
+  vec2 uv = (gl_FragCoord.xy - vec2(Left, 0.0)) / Out; float r = length(uv * 2.0 - 1.0);
   vec2 n = vec2(textureSize(Picture, 0)), p = uv * n - 0.5, f = fract(p); ivec2 i = ivec2(floor(p)), m = ivec2(n) - 1;
   vec4 X = Weights(f.x), Y = Weights(f.y); vec3 v = vec3(0.0), halo = vec3(0.0);      // smooth between points, so that no square dots show
   for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) v += X[x] * Y[y] * texelFetch(Picture, clamp(i + ivec2(x, y) - 1, ivec2(0), m), 0).rgb;
   // glass lenses spread a little of the light round bright spots
   for (int k = 0; k < 16; k++) { float a = float(k) * 2.39996; halo += texelFetch(Picture, clamp(ivec2(uv * n + n.x * 0.004 * sqrt(float(k) + 0.5) * 1.6 * vec2(cos(a), sin(a))), ivec2(0), m), 0).rgb; }
   v = max(v, 0.0) * 0.94 + halo * 0.06 / 16.0;
-  v *= Exposure * (1.0 - 0.22 * r * r * r * r);
+  v *= Exposure * (1.0 - 0.03 * r * r * r * r);
   v = clamp(v * (2.51 * v + 0.03) / (v * (2.43 * v + 0.59) + 0.14), 0.0, 1.0);
-  float a = 1.0 - smoothstep(0.985, 0.997, r);
-  Colour = vec4(pow(v, vec3(1.0 / 2.2)) * a, a);
+  Colour = vec4(pow(v, vec3(1.0 / 2.2)), 1.0);
 }`;
 
+// what belongs to one eye's picture; everything else is shared
+const OWN = ['a', 'b', 'samples', 'next', 'view', 'seen', 'strip', 'strips', 'paths', 'moved', 'gliding', 'shown', 'want', 'scene'];
 const SIZES = [768, 640, 512, 384, 288, 208, 160];
 
 export class Eyepiece {
@@ -106,9 +108,12 @@ export class Eyepiece {
     this.canvas = canvas;
     const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
     if (!gl) throw new Error('no-webgl2');
-    this.full = 768; this.enough = 600; this.ready = false; this.even = true; this.want = new Float32Array(736 * 4); this.scene = new Float32Array(736 * 4); this.reset();
+    this.full = 768; this.enough = 600; this.ready = false; this.even = true; this.side = 0; this.sides = [{}, {}]; this.reset();
   }
-  reset() { this.samples = 0; this.next = 0; this.view = ''; this.seen = -1; this.strip = 0; this.strips = 1; this.paths = 1; this.moved = -1e9; this.gliding = false; this.shown = ''; }
+  // changes to the other eye's picture
+  turn(side) { if (side === this.side) return; for (const k of OWN) this.sides[this.side][k] = this[k]; this.side = side; for (const k of OWN) this[k] = this.sides[side][k]; }
+  reset() { for (const s of [1, 0]) { this.turn(s); this.blank(); } }
+  blank() { this.want = new Float32Array(736 * 4); this.scene = new Float32Array(736 * 4); this.samples = 0; this.next = 0; this.view = ''; this.seen = -1; this.strip = 0; this.strips = 1; this.paths = 1; this.moved = -1e9; this.gliding = false; this.shown = ''; }
   // Starts the compiler and lets the page go on: the tracer takes a few seconds on some cards.
   async build() {
     const gl = this.gl, made = [];
@@ -123,13 +128,13 @@ export class Eyepiece {
     for (const [k, p, parts] of made) {
       while (this.later && !gl.isContextLost() && !gl.getProgramParameter(p, this.later.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 60));
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(k + ': ' + parts.map(s => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(p));
-      const u = {}; for (const n of ['One', 'Squares', 'Fresh', 'Even', 'Path', 'Channel', 'Size', 'Picture', 'Exposure', 'Out', 'Move', 'Most', 'Step']) u[n] = gl.getUniformLocation(p, n);
+      const u = {}; for (const n of ['One', 'Squares', 'Fresh', 'Even', 'Path', 'Channel', 'Size', 'Picture', 'Exposure', 'Out', 'Left', 'Move', 'Most', 'Step']) u[n] = gl.getUniformLocation(p, n);
       gl.useProgram(p); for (const n of [2, 3, 4, 6, 9, 10]) gl.uniform1i(gl.getUniformLocation(p, 'N' + n), n);
       this[k] = { p, u };
     }
     this.facts = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, this.facts); gl.bufferData(gl.UNIFORM_BUFFER, 736 * 16, gl.DYNAMIC_DRAW);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.facts); gl.uniformBlockBinding(this.trace.p, gl.getUniformBlockIndex(this.trace.p, 'Scene'), 0);
-    this.vao = gl.createVertexArray(); for (const k of ['a', 'b', 'c', 'd']) this[k] = this.target(); this.one = this.target(false); this.fence = null; this.kind = null; this.budget = 1.5e5; this.beat = 40; this.last = 0; this.ready = true;
+    this.vao = gl.createVertexArray(); for (const k of ['c', 'd']) this[k] = this.target(); for (const s of [1, 0]) { this.turn(s); this.a = this.target(); this.b = this.target(); } this.one = this.target(false); this.fence = null; this.kind = null; this.budget = 1.5e5; this.beat = 40; this.last = 0; this.ready = true;
   }
   target(two = true) { const gl = this.gl; return { tex: gl.createTexture(), two: two ? gl.createTexture() : null, fbo: gl.createFramebuffer(), size: 0 }; }
   fit(t, size) {
@@ -153,8 +158,8 @@ export class Eyepiece {
     this.gliding = far; const gl = this.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.facts); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, s);
     return was;
   }
-  // One frame. facts() gives the 736 numbers; view names the picture, so another stone or light starts clean instead of smearing.
-  frame(version, view, facts, exposure, now) {
+  // One frame. facts(eye) gives the 736 numbers, eye 0 the left or only one and 1 the right one; view names the picture, so another stone or light starts clean instead of smearing.
+  frame(version, view, facts, exposure, now, both = false) {
     const gl = this.gl; if (!this.ready || gl.isContextLost()) return;
     // the screen's own rhythm, so that a phone held to 30 pictures a second is not taken for a slow one
     const gone = now - (this.last || now); this.last = now; if (gone > 4) this.beat = Math.min(40, this.beat * 1.002, gone);
@@ -164,7 +169,12 @@ export class Eyepiece {
       // the card's speed is found by trying: more work after a pass that was ready by the next frame, less after a late one
       const ms = now - this.sent, k = this.beat; if (this.busy > this.budget * 0.5) this.budget = Math.max(6e3, Math.min(6e6, this.budget * (ms < Math.max(21, k * 1.3) ? 1.25 : ms < Math.max(30, k * 1.8) ? 1 : ms < Math.max(60, k * 3.6) ? 0.85 : 0.65)));
     }
-    let fresh = view !== this.view; const changed = version !== this.seen;
+    this.busy = 0; for (const side of both ? [1, 0] : [0]) { this.turn(side); this.one_(version, view, () => facts(side), exposure, now, gone, both ? 2 : 1); }
+    if (this.busy) { this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
+  }
+  // the share of one eye
+  one_(version, view, facts, exposure, now, gone, eyes) {
+    const budget = this.budget / eyes; let fresh = view !== this.view; const changed = version !== this.seen;
     if (changed || this.gliding) {
       let turned = 0, lit = false;
       if (changed) {
@@ -182,13 +192,13 @@ export class Eyepiece {
       }
       this.moved = now; this.strip = 0;
     }
-    const moving = now - this.moved < 120, can = Math.sqrt(this.budget * 1.8);      // two screen pictures for one pass is still smooth enough
+    const moving = now - this.moved < 120, can = Math.sqrt(budget * 1.8);      // two screen pictures for one pass is still smooth enough
     let size = this.full; if (moving && can < size) size = this.a.size && this.a.size <= can * 1.15 && this.a.size >= can * 0.6 ? this.a.size : SIZES.find(s => s <= can && s <= this.full) || 160;
     if (this.strip === 0) {
       if (this.a.size !== size) { if (this.samples) this.carry(size, [0, 0, 1], 2); else for (const t of [this.a, this.b]) this.fit(t, size); }
       // a resting picture on a slow card is drawn in strips, each about one frame's work
-      this.strips = moving ? 1 : Math.max(1, Math.min(64, Math.ceil(size * size / this.budget)));
-      this.paths = Math.max(1, Math.min(8, Math.floor(this.budget / (size * size))));
+      this.strips = moving ? 1 : Math.max(1, Math.min(64, Math.ceil(size * size / budget)));
+      this.paths = Math.max(1, Math.min(8, Math.floor(budget / (size * size))));
     }
     let drew = false;
     if (this.samples < this.enough) {
@@ -198,11 +208,10 @@ export class Eyepiece {
         if (this.strip === this.strips - 1) { [this.a, this.b] = [this.b, this.a]; this.samples++; this.next = (this.next + 1) % 65536; drew = true; }
       }
       this.strip = (this.strip + 1) % this.strips;
-      this.work = s * (y1 - y0) * this.paths; this.sent = now;
+      this.busy += s * (y1 - y0) * this.paths; this.sent = now;
     }
-    const look = [exposure, this.canvas.clientWidth, devicePixelRatio].join();
-    if (this.samples && (drew || look !== this.shown)) { this.shown = look; this.clean(); this.show(exposure); }
-    if (this.work) { this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); this.busy = this.work; this.work = 0; }
+    const look = [eyes, exposure, this.canvas.clientWidth, devicePixelRatio].join();
+    if (this.samples && (drew || look !== this.shown)) { this.shown = look; this.clean(); this.show(exposure, eyes); }
   }
   // one full-screen draw from picture `from` into picture `to`
   draw(program, from, to, set) {
@@ -227,11 +236,12 @@ export class Eyepiece {
     gl.colorMask(true, true, true, true); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.one.tex);
     this.draw('add', this.a, this.b, u => { gl.uniform1i(u.One, 2); gl.uniform1i(u.Fresh, this.samples ? 0 : 1); }); gl.disable(gl.SCISSOR_TEST);
   }
-  show(exposure) {
-    const gl = this.gl, u = this.show_.u, out = Math.max(64, Math.round(this.canvas.clientWidth * Math.min(devicePixelRatio || 1, 2)));
-    if (this.canvas.width !== out) { this.canvas.width = out; this.canvas.height = out; }
-    gl.bindVertexArray(this.vao); gl.useProgram(this.show_.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, out, out);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.c.tex); gl.uniform1i(u.Picture, 0); gl.uniform1f(u.Exposure, exposure); gl.uniform1f(u.Out, out);
+  // With two eyes the right one's picture goes on the left: the player crosses their eyes to bring the two together.
+  show(exposure, eyes = 1) {
+    const gl = this.gl, u = this.show_.u, out = Math.max(64, Math.round(this.canvas.clientWidth / eyes * Math.min(devicePixelRatio || 1, 2))), left = eyes === 2 && !this.side ? out : 0;
+    if (this.canvas.width !== out * eyes || this.canvas.height !== out) { this.canvas.width = out * eyes; this.canvas.height = out; }
+    gl.bindVertexArray(this.vao); gl.useProgram(this.show_.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(left, 0, out, out);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.c.tex); gl.uniform1i(u.Picture, 0); gl.uniform1f(u.Exposure, exposure); gl.uniform1f(u.Out, out); gl.uniform1f(u.Left, left);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

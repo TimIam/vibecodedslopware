@@ -39,8 +39,8 @@ inline const char* ColourName(const Stone& s)
 
 // Magnification to half field of view in mm: a 10x eyepiece with a 23 mm field.
 inline float FieldAt(float mag) { return 115.0f / mag; }
-// Microscopes gain aperture with zoom, so focus gets shallower.
-inline float ApertureAt(float mag) { return 0.018f + 0.0011f * mag; }
+// Microscopes gain aperture with zoom, so focus gets shallower. A digital one keeps its aperture small and sees nearly three times as deep as a gem microscope with eyepieces.
+inline float ApertureAt(float mag) { return 0.008f + 0.0004f * mag; }
 
 inline View ViewFrom(const Sight& s)
 {
@@ -723,16 +723,30 @@ inline Stone Generate(int profile, uint64_t seed)
 		if (s.Has(Obs::DichroNickel)) pair(Vec3(0.330f, 0.060f, 0.520f), Vec3(0.012f, 0.300f, 0.330f));
 		if (s.Has(Obs::DichroWeak)) pair(Vec3(0.800f, 0.570f, 0.060f), Vec3(0.820f, 0.625f, 0.110f));
 		if (s.Has(Obs::DichroOrange)) pair(Vec3(0.880f, 0.200f, 0.012f), Vec3(0.500f, 0.300f, 0.040f));
-		if (s.Has(Obs::DichroPatchy)) pair(Vec3(0.66f, 0.055f, 0.075f), Vec3(0.69f, 0.066f, 0.062f));
+		if (s.Has(Obs::DichroPatchy)) pair(Vec3(0.58f, 0.020f, 0.150f), Vec3(0.78f, 0.110f, 0.030f));   // the colours of single grains
 	}
 	if (!dia && v.cls != Class::RubyGlassFilled && v.cls != Class::EmFilled && v.cls != Class::SapGlassFilled) fact(Obs::NoFiller);
-	if (!green) switch (draw({ Obs::DeepOctahedral, Obs::DeepNetwork, Obs::DeepSectors, Obs::DeepStriations, Obs::DeepCurved, Obs::DeepAngular, Obs::DeepEven, Obs::DeepGrains, Obs::DeepCracks }))
+	// Readings added after players had met these stones roll dice of their own, so everything else about a stone stays as it was.
+	Rng own(seed * 193 + profile * 6151 + 71); auto late = [&](std::initializer_list<Obs> set) { return fact(Draw(v, set, own)); };
+	if (!green && !blue) late({ Obs::LabDiamond, Obs::LabHPHT, Obs::LabCVD, Obs::LabNatural, Obs::LabHeated, Obs::LabFiller, Obs::LabMelt, Obs::LabFlux, Obs::LabGrains, Obs::LabOther });
+	if (green)
+	{
+		// chromium makes the stone itself glow red to orange, iron damps it, and a filler shows as blue lines
+		const bool cracks = late({ Obs::DeepCracks, Obs::DeepEven }) == Obs::DeepCracks; const float weak = std::string(v.key) == "em_schist" ? 0.5f : 1; const Vec3 body = own.Chance(0.5f) ? Vec3(0.40f, 0.030f, 0.035f) : Vec3(0.46f, 0.135f, 0.025f);
+		o.deep = v.cls == Class::GreenGlass ? Vec3(0.045f, 0.085f, 0.075f) : (v.cls == Class::EmAssembled ? Vec3(0.05f, 0.06f, 0.10f) : body * weak); o.deepPattern = cracks ? Vec3(0.12f, 0.32f, 1.0f) : o.deep;
+	}
+	else switch (draw({ Obs::DeepOctahedral, Obs::DeepNetwork, Obs::DeepSectors, Obs::DeepStriations, Obs::DeepCurved, Obs::DeepAngular, Obs::DeepEven, Obs::DeepGrains, Obs::DeepCracks }))
 	{
 	case Obs::DeepCracks: o.deep = Vec3(0.02f, 0.025f, 0.05f); o.deepPattern = Vec3(0.45f, 0.62f, 1.0f); break;
 	case Obs::DeepOctahedral: o.deep = Vec3(0.02f, 0.06f, 0.22f); o.deepPattern = Vec3(0.12f, 0.32f, 1.0f); break;
 	case Obs::DeepNetwork: o.deep = Vec3(0.03f, 0.06f, 0.24f); o.deepPattern = Vec3(0.20f, 0.42f, 1.0f); break;
 	case Obs::DeepSectors: o.deep = Vec3(0.02f, 0.10f, 0.11f); o.deepPattern = Vec3(0.14f, 0.78f, 0.62f); break;
-	case Obs::DeepStriations: { bool raw = std::string(v.key) == "cvd_asgrown"; o.deep = raw ? Vec3(0.62f, 0.17f, 0.10f) : Vec3(0.04f, 0.34f, 0.30f); o.deepPattern = raw ? Vec3(0.95f, 0.42f, 0.16f) : Vec3(0.14f, 0.72f, 0.60f); break; }
+	case Obs::DeepStriations:
+	{
+		// left as grown: orange or red from nitrogen beside a gap. Heated under pressure: mostly greenish blue, also blue and green.
+		const float x = own.F(); if (std::string(v.key) == "cvd_asgrown") { o.deep = x < 0.6f ? Vec3(0.30f, 0.060f, 0.012f) : Vec3(0.26f, 0.016f, 0.055f); o.deepPattern = x < 0.6f ? Vec3(0.80f, 0.23f, 0.045f) : Vec3(0.78f, 0.085f, 0.20f); break; }
+		o.deep = x < 0.45f ? Vec3(0.04f, 0.34f, 0.30f) : (x < 0.82f ? Vec3(0.03f, 0.13f, 0.44f) : Vec3(0.05f, 0.30f, 0.09f)); o.deepPattern = x < 0.45f ? Vec3(0.14f, 0.72f, 0.60f) : (x < 0.82f ? Vec3(0.16f, 0.42f, 1.0f) : Vec3(0.24f, 0.80f, 0.24f)); break;
+	}
 	case Obs::DeepCurved: case Obs::DeepAngular: o.deep = blue ? Vec3(0.03f, 0.06f, 0.14f) : Vec3(0.40f, 0.03f, 0.06f); o.deepPattern = !blue ? Vec3(0.85f, 0.30f, 0.45f) : (v.cls == Class::SapFlux ? Vec3(0.55f, 0.80f, 0.35f) : Vec3(0.30f, 0.48f, 0.95f)); break;
 	case Obs::DeepGrains: o.deep = Vec3(0.30f, 0.02f, 0.03f); o.deepPattern = Vec3(0.95f, 0.12f, 0.12f); break;
 	default: o.deep = o.deepPattern = dia ? Vec3(0.04f, 0.05f, 0.09f) : blue ? Vec3(0.05f, 0.08f, 0.18f) : Vec3(0.45f, 0.04f, 0.05f); break;
@@ -813,7 +827,8 @@ inline Optics DeepOptics(const Stone& s)
 	if (s.Has(Obs::DeepStriations)) { o.glowGrowth = Growth::CvdLayers; o.growthFreq = 9; o.growthOrigin = Normalize(Vec3(0.25f, 0.1f, 1)); }
 	if (s.Has(Obs::DeepCurved)) o.glowGrowth = Growth::CurvedStriae;
 	if (s.Has(Obs::DeepAngular)) { o.glowGrowth = Growth::AngularZoning; if (o.growth != Growth::AngularZoning) o.growthFreq = 6; }
-	if (s.Has(Obs::DeepCracks)) { o.glowGrowth = Growth::Web; o.growthFreq = 0.8f; }
+	// a ratio of two asks the web for a few thin, broken lines: published pictures of filled emeralds show those and not a net
+	if (s.Has(Obs::DeepCracks)) { o.glowGrowth = Growth::Web; const bool few = Info(s.truth).species == Species::Emerald; o.growthFreq = few ? 0.55f : 0.8f; if (few) o.growthRatio = 2; }
 	if (s.Has(Obs::DeepGrains)) o.glowGrowth = Growth::Grains;
 	return o;
 }

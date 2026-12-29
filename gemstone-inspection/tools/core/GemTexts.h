@@ -1,5 +1,6 @@
 // The handbook, one gem at a time: what a sign looks like in this gem, which stones it fits, and who says so.
 // Info(Obs) in GemEvidence.h holds the general wording. A line here replaces it where the general one speaks of another gem or leaves out which stone is meant.
+// Every line that says which stones begins with one of four words: Proves, Points to, Fits, Rules out. "*" stands for every stone of this gem.
 // "Fits" is worked out from the same table that marks the reports, so the handbook cannot promise what the marking denies.
 #pragma once
 #include "GemEvidence.h"
@@ -10,7 +11,7 @@ namespace Gem
 struct Local { Obs obs; Species species; const char* look; const char* meaning; const char* fits; };
 inline const std::vector<Local>& Locals()
 {
-	const Species D = Species::Diamond, R = Species::Ruby, E = Species::Emerald, B = Species::Sapphire; const char* all = "Fits every kind in this chapter";
+	const Species D = Species::Diamond, R = Species::Ruby, E = Species::Emerald, B = Species::Sapphire; const char* all = "*";
 	static const std::vector<Local> t = {
 	// ---- cracks, clouds, crystals
 	{ Obs::Feather, D, nullptr, "Any diamond can crack, natural or lab-grown, and so can a lookalike.", all },
@@ -39,7 +40,7 @@ inline const std::vector<Local>& Locals()
 	{ Obs::Snowball, B, nullptr, "The crystal inside melted or changed in a furnace: a natural sapphire that was heated. Diffusion treatment uses still greater heat and leaves the same mark.", nullptr },
 	{ Obs::DiscoidFracture, R, nullptr, "The crystal swelled in a furnace and cracked the ruby round it. Red spinel shows such discs as well.", nullptr },
 	{ Obs::DiscoidFracture, B, nullptr, "The crystal swelled in a furnace and cracked the sapphire round it. One exception is known: unheated sapphires from Yogo Gulch have natural discs.", nullptr },
-	{ Obs::BlackSpecks, D, nullptr, "The commonest thing to find in a CVD diamond. Natural diamonds have specks that look alike.", "Fits CVD diamond, and natural diamond too" },
+	{ Obs::BlackSpecks, D, nullptr, "The commonest thing to find in a CVD diamond. Natural diamonds have specks that look alike.", "Fits CVD diamond and natural diamond" },
 	{ Obs::MetalFlux, D, nullptr, "Metal from the press a pressure-grown (HPHT) diamond grew in. If a magnet pulls the stone as well, it is close to proof. A few large natural diamonds hold similar metal.", nullptr },
 	{ Obs::GrowthSectors, D, nullptr, "Diamond that grew in a press (HPHT) as a cube and an octahedron at once. Seen in coloured stones, mostly early ones. Near-colourless ones seldom show it.", "Proves pressure-grown (HPHT) diamond" },
 	{ Obs::SwCross, D, nullptr, "The growth sectors of a pressure-grown (HPHT) diamond, lit up.", "Proves pressure-grown (HPHT) diamond" },
@@ -79,9 +80,9 @@ inline const std::vector<Local>& Locals()
 	{ Obs::ChevronGrowth, B, nullptr, "Hydrothermal sapphire, when clearly seen. Not every one shows it, and the stone has to lie the right way.", nullptr },
 	{ Obs::SeedPlate, E, nullptr, "The slice of beryl a hydrothermal emerald was grown on. It is usually cut away.", nullptr },
 	{ Obs::SeedPlate, B, nullptr, "The slice of colourless sapphire a hydrothermal sapphire was grown on. It is usually cut away.", nullptr },
-	{ Obs::NoFiller, R, nullptr, "Rules out glass in the cracks. Says nothing about where the ruby came from or whether it was heated.", "Fits everything but glass-filled ruby" },
-	{ Obs::NoFiller, E, nullptr, "Makes a filler unlikely. Oil in a small crack is easily missed, and it says nothing about where the emerald came from.", "Fits everything but filled emerald" },
-	{ Obs::NoFiller, B, nullptr, "Rules out glass in the cracks. Says nothing about where the sapphire came from or whether it was heated.", "Fits everything but glass-filled sapphire" },
+	{ Obs::NoFiller, R, nullptr, "Rules out glass in the cracks. Says nothing about where the ruby came from or whether it was heated.", "Fits every ruby and lookalike except glass-filled ruby" },
+	{ Obs::NoFiller, E, nullptr, "Makes a filler unlikely. Oil in a small crack is easily missed, and it says nothing about where the emerald came from.", "Fits every emerald and lookalike except filled emerald" },
+	{ Obs::NoFiller, B, nullptr, "Rules out glass in the cracks. Says nothing about where the sapphire came from or whether it was heated.", "Fits every sapphire and lookalike except glass-filled sapphire" },
 	// ---- polariscope
 	{ Obs::StrainTatami, D, nullptr, "Seen in some natural diamonds with almost no nitrogen (type IIa), and in CVD diamonds. It proves neither.", nullptr },
 	{ Obs::StrainTatami, B, nullptr, "Sapphire never does this. Flame-fusion spinel, a common blue imitation, does.", nullptr },
@@ -135,7 +136,7 @@ inline const std::vector<Local>& Locals()
 	{ Obs::MagnetPull, D, nullptr, "Metal inside: pressure-grown (HPHT) diamond, close to proof if you can also see the metal. A few large natural diamonds respond as well.", nullptr },
 	{ Obs::SgMoissanite, D, nullptr, "Moissanite. Every diamond is 3.52.", nullptr }, { Obs::SgZirconia, D, nullptr, "Cubic zirconia. Every diamond is 3.52.", nullptr },
 	{ Obs::DeepOctahedral, D, nullptr, "The layers of a diamond that grew in the ground.", nullptr }, { Obs::DeepNetwork, D, nullptr, "A natural diamond with almost no nitrogen (type II).", nullptr },
-	{ Obs::DeepSectors, D, nullptr, "Diamond that grew in a press (HPHT), early or modern.", nullptr }, { Obs::DeepStriations, D, nullptr, "Diamond that grew from gas, layer on layer.", nullptr },
+	{ Obs::DeepSectors, D, nullptr, "Diamond that grew in a press (HPHT), early or modern.", nullptr }, { Obs::DeepStriations, D, nullptr, "Diamond that grew from gas, layer on layer. The lines count, not their colour: heat and pressure after growth turn orange into greenish blue, blue or green.", nullptr },
 	{ Obs::SgDiamond, D, nullptr, "Diamond, natural or lab-grown. Moissanite is lighter and cubic zirconia much heavier.", nullptr },
 	{ Obs::SgCorundum, R, nullptr, "Ruby, natural or lab-grown, treated or not. Spinel, glass and sintered ruby are lighter.", nullptr },
 	{ Obs::SgCorundum, B, nullptr, "Sapphire, natural or lab-grown, treated or not. Spinel and glass are lighter.", nullptr },
@@ -153,12 +154,12 @@ inline const std::vector<Local>& Locals()
 	{ Obs::DichroTwo, R, "One window purplish red, the other orangy red.", "Ruby of any origin, natural or lab-grown. Spinel and glass show one colour.", nullptr },
 	{ Obs::DichroGreen, E, "One window bluish green, the other yellowish green.", "Emerald of any origin, natural or lab-grown. Glass and glued stones show one colour.", nullptr },
 	{ Obs::DichroBlue, B, "One window violetish blue, the other greenish blue.", "Blue sapphire of most origins, natural or lab-grown. Spinel, glass and cobalt-glass filled stones show one colour.", nullptr },
-	{ Obs::DichroOne, R, nullptr, "Red spinel or red glass. Ruby always shows two colours.", nullptr },
+	{ Obs::DichroOne, R, "Both windows are the same clean, even red, and stay alike however you turn.", "Red spinel or red glass. Ruby always shows two colours.", nullptr },
 	{ Obs::DichroOne, E, nullptr, "Green glass, or a glued stone whose colour is in the glue. Emerald always shows two colours.", nullptr },
 	{ Obs::DichroOne, B, nullptr, "Spinel, glass, or a pale sapphire whose colour is only the glass in its cracks.", nullptr },
 	{ Obs::DichroWeak, B, "The two windows are nearly alike: one a full yellow, the other slightly paler. Turn it twice before you call it one colour.", "Yellow sapphire of any origin. The pair is weak by nature in yellow stones.", nullptr },
 	{ Obs::DichroOrange, B, "The windows are clearly unlike: one bright orange, the other a duller yellow-brown.", "Orange sapphire of any origin. The pair is strong in orange stones, unlike in yellow ones.", nullptr },
-	{ Obs::DichroPatchy, R, "Two reds almost alike that never settle into a clear pair.", "Grains pointing every way: sintered ruby. Worked out from the published structure.", nullptr },
+	{ Obs::DichroPatchy, R, "Both windows are speckled: small grains of purplish and orangy red side by side. As you turn, the grains change colour one by one, never a whole window at once.", "Grains pointing every way: sintered ruby. Worked out from the published structure.", nullptr },
 	{ Obs::LineRuby, R, nullptr, "Ruby of any origin. Sintered ruby has the lines too.", nullptr },
 	{ Obs::LineSpinel, R, nullptr, "Red spinel, or red glass. Not ruby.", nullptr },
 	{ Obs::LineNone, D, nullptr, "Lab-grown diamond, moissanite and cubic zirconia have no line. Nor do natural diamonds with next to no nitrogen, so an empty spectrum proves nothing.", nullptr },
@@ -166,24 +167,40 @@ inline const std::vector<Local>& Locals()
 	{ Obs::LineNone, B, nullptr, "Flame-fusion and hydrothermal sapphire have no line. Many heated natural ones have none either.", nullptr },
 	{ Obs::LineCobalt, B, nullptr, "Cobalt: flame-fusion spinel, or the blue glass in a filled sapphire. Natural sapphire gets its blue from iron and titanium.", nullptr },
 	{ Obs::LineIron, B, nullptr, "Usual in natural sapphire. Not proof: flux-grown sapphire can show it, and heated natural ones can lack it.", nullptr },
+	{ Obs::LabMelt, B, "Titanium and iron only as a trace, and no gallium.", "Too pure for the ground: flame-fusion sapphire.", nullptr },
+	{ Obs::LabDiffused, B, "Beryllium at several ppma, or titanium that falls away from the skin inwards.", "Diffusion-treated. For most beryllium-treated stones this is the only proof there is.", nullptr },
 	// ---- deep UV and analysis
 	{ Obs::DeepEven, D, nullptr, "Moissanite or cubic zirconia. A diamond nearly always shows how it grew.", nullptr },
 	{ Obs::DeepEven, R, nullptr, "Spinel, glass, or a ruby that grew too evenly to show it. Settles nothing.", nullptr },
 	{ Obs::DeepEven, B, nullptr, "Spinel, glass, hydrothermal and diffusion-treated sapphire, or a natural one that grew too evenly to show it. Settles nothing.", nullptr },
 	{ Obs::DeepCurved, R, nullptr, "Curved layers of a melt: flame-fusion ruby.", nullptr }, { Obs::DeepCurved, B, nullptr, "Curved layers of a melt: flame-fusion sapphire.", nullptr },
 	{ Obs::DeepAngular, R, nullptr, "Flat crystal faces: natural ruby, heated or not, or flux-grown ruby.", nullptr }, { Obs::DeepAngular, B, nullptr, "Flat crystal faces: natural sapphire, heated or not, or flux-grown sapphire.", nullptr },
-	{ Obs::DeepGrains, R, nullptr, "Sintered ruby. Worked out from the published structure.", nullptr }, { Obs::DeepCracks, B, nullptr, "Glass in the cracks of a filled sapphire.", nullptr },
-	{ Obs::LabNatural, E, nullptr, "A natural emerald with nothing in its cracks, shown by several measurements together.", nullptr },
-	{ Obs::LabNatural, B, nullptr, "A natural sapphire, shown by several measurements together. It does not tell a heated stone from an unheated one.", nullptr },
-	{ Obs::LabHydrothermal, E, "Chlorine bands, or nickel together with copper.", "Grown from hot water in a pressure vessel.", nullptr }, { Obs::LabHydrothermal, B, "Nickel, and no iron.", "Grown from hot water in a pressure vessel.", nullptr },
-	{ Obs::LabFlux, E, "No water at all in the crystal.", "Grown from a molten flux.", nullptr }, { Obs::LabFlux, B, "Traces of platinum or molybdenum.", "Grown from a molten flux.", nullptr },
-	{ Obs::LabFiller, E, "Infrared or Raman bands of oil or resin.", "A filled emerald. Only now can the filler be named.", nullptr }, { Obs::LabFiller, B, "Lead and cobalt from a glass.", "A sapphire filled with cobalt-coloured glass.", nullptr },
-	{ Obs::LabOther, E, "The spectrum of glass or glue.", "An imitation: green glass or a glued stone.", nullptr }, { Obs::LabOther, B, "The spectrum of glass or spinel.", "An imitation: blue glass or flame-fusion spinel.", nullptr },
+	{ Obs::DeepGrains, R, nullptr, "Sintered ruby. Worked out from the published structure.", nullptr }, { Obs::DeepCracks, B, "Chalky blue lines like a spider web, over a dark stone.", "Glass in the cracks of a filled sapphire.", nullptr },
+	{ Obs::DeepCracks, E, "Blue lines where cracks reach the surface, over a red or orange stone.", "Resin or oil in the cracks. The more there is, the bluer. The emerald itself glows red to orange. The picture shows that there is a filler and not which one.", nullptr },
+	{ Obs::DeepEven, E, "Red, orange or nearly dark all over, with no lines.", "Nothing that glows in the cracks. Natural and lab-grown emerald look alike here: we found no published pictures of growth patterns. Oil can stay dark, so it does not clear a stone of oil.", nullptr },
+	// ---- analysis of diamond and ruby
+	{ Obs::LabDiamond, D, "Infrared: nitrogen in A or B groups (1282, 1175 cm-1), or none. Photoluminescence: N3 at 415.2 nm or GR1 at 741 nm. No nickel, no silicon.", "Nitrogen needs millions of years to gather in groups. A natural diamond without nitrogen shows itself by lines that only long rest in the earth and natural radiation leave together.", nullptr },
+	{ Obs::LabHPHT, D, "Infrared: boron (2800 cm-1) or single nitrogen (1344 cm-1). Photoluminescence: nickel at 883/884 nm. Iron, nickel or cobalt among the elements.", "Diamond that grew in a press from molten metal, early or modern. Early ones are mostly yellow from single nitrogen.", nullptr },
+	{ Obs::LabCVD, D, "Infrared: next to no nitrogen (type IIa). Photoluminescence: silicon at 736.6/736.9 nm. Stones left as grown also show 596/597 nm.", "Diamond that grew from gas. The silicon comes from the reactor's windows. It has turned up in a few natural stones, so it counts together with the rest and not alone.", nullptr },
+	{ Obs::LabOther, D, "Raman lines of silicon carbide (767, 789 cm-1), or zirconium among the elements. Diamond has one sharp line at 1332 cm-1.", "An imitation: moissanite or cubic zirconia.", nullptr },
+	{ Obs::LabNatural, R, "Iron, vanadium and gallium all present, no platinum, lead or molybdenum. In the infrared no 3232 cm-1 band.", "A natural ruby, shown by several elements together. Not every heated ruby forms the 3232 band, so silk or sharp crystals have to speak for an unheated stone.", nullptr },
+	{ Obs::LabHeated, R, "Infrared bands at 3309 and 3232 cm-1 together, often with 3185. Iron, vanadium and gallium as in natural ruby.", "A natural ruby that was heated in a furnace. The 3309 band alone also turns up in unheated stones.", nullptr },
+	{ Obs::LabFiller, R, "Lead at tens of per cent in the cracks, next to natural trace elements in the stone. The cracks are dark in the X-ray picture.", "A natural ruby filled with lead glass.", nullptr },
+	{ Obs::LabMelt, R, "Chromium, a trace of titanium, and no gallium, vanadium or iron to speak of.", "Too pure for the ground: flame-fusion ruby.", nullptr },
+	{ Obs::LabFlux, R, "Platinum, molybdenum, lanthanum, tungsten, lead or bismuth in the crystal itself.", "Leftovers of the flux and the crucible a flux-grown ruby grew in.", nullptr },
+	{ Obs::LabGrains, R, "X-ray diffraction shows full rings, where a single crystal gives spots.", "Thousands of small crystals: sintered ruby. Worked out from the published structure.", nullptr },
+	{ Obs::LabOther, R, "Raman lines of spinel (405, 665 cm-1), or the broad humps of a glass. Ruby has its strongest line at 418 cm-1.", "Not a ruby: red spinel or red glass.", nullptr },
+	{ Obs::LabNatural, E, "Two kinds of water in the crystal, alkalis such as sodium and caesium, no chlorine, nickel or copper, and no oil or resin.", "A natural emerald with nothing in its cracks, shown by several measurements together.", nullptr },
+	{ Obs::LabNatural, B, "Iron and gallium both present, no beryllium, no platinum, and titanium the same from skin to core.", "A natural sapphire, shown by several measurements together. It does not tell a heated stone from an unheated one.", nullptr },
+	{ Obs::LabHydrothermal, E, "Chlorine bands at 2746, 2815 and 2887 cm-1, or nickel together with copper.", "Grown from hot water in a pressure vessel.", nullptr }, { Obs::LabHydrothermal, B, "Nickel and no iron, and infrared bands from 2980 down to 2016 cm-1.", "Grown from hot water in a pressure vessel.", nullptr },
+	{ Obs::LabFlux, E, "No water bands at all between 3500 and 3800 cm-1.", "Grown from a molten flux.", nullptr }, { Obs::LabFlux, B, "Traces of platinum or molybdenum.", "Grown from a molten flux.", nullptr },
+	{ Obs::LabFiller, E, "Infrared bands of a resin (3061, 3040 cm-1) or of an oil (2925, 2855 cm-1), beside the water bands of the emerald.", "A filled emerald. Only now can the filler be named.", nullptr }, { Obs::LabFiller, B, "Lead and cobalt in the cracks, beside natural iron and gallium in the stone.", "A sapphire filled with cobalt-coloured glass.", nullptr },
+	{ Obs::LabOther, E, "The Raman humps of a glass, or beryl with a layer of glue in it.", "An imitation: green glass or a glued stone.", nullptr }, { Obs::LabOther, B, "Raman lines of spinel (405, 665 cm-1), or the broad humps of a glass.", "An imitation: blue glass or flame-fusion spinel.", nullptr },
 	};
 	return t;
 }
 
-// A class as it reads inside a sentence of its own chapter.
+// A class as it reads inside a sentence.
 inline const char* Plain(Class c)
 {
 	static const char* t[ClassCount] = { "natural diamond", "early lab-grown diamond", "modern pressure-grown diamond", "CVD diamond", "moissanite", "cubic zirconia",
@@ -201,7 +218,11 @@ inline std::string Join(const std::vector<Class>& l, const char* last)
 	if (own.empty()) return list(other);
 	std::string s = list(own) + noun; if (other.size() == 1) s += std::string(own.size() > 1 ? ", " : " ") + last + " " + other[0]; else if (!other.empty()) s += ", " + list(other); return s;
 }
-struct Says { std::string look, meaning, fits, source; };
+// What a line claims. fits begins with the matching word, so a screen can set word and stones apart.
+enum class Claim { Fits = 0, Points, Proves, Excludes };
+inline const char* Word(Claim c) { static const char* t[] = { "Fits", "Points to", "Proves", "Rules out" }; return t[(int)c]; }
+struct Says { std::string look, meaning, fits, source; Claim claim = Claim::Fits; };
+inline const char* Everything(Species sp) { static const char* t[SpeciesCount] = { "every diamond and lookalike", "every ruby and lookalike", "every emerald and lookalike", "every sapphire and lookalike" }; return t[(int)sp]; }
 
 // Only the sources of this gem's own list: a reader of the emerald page should not be sent to a paper on diamonds.
 inline std::string OwnSources(const std::string& all, char tag)
@@ -213,16 +234,25 @@ inline std::string OwnSources(const std::string& all, char tag)
 inline Says About(Obs o, Species sp)
 {
 	const ObsInfo& f = Info(o); Says r; r.look = f.look; r.meaning = f.meaning; r.source = OwnSources(f.source, Info(sp).tag[0]);
-	for (const Local& l : Locals()) if (l.obs == o && l.species == sp) { if (l.look) r.look = l.look; if (l.meaning) r.meaning = l.meaning; if (l.fits) r.fits = l.fits; }
+	auto claim = [&](Claim c, const std::string& stones) { r.claim = c; r.fits = std::string(Word(c)) + " " + stones; };
+	for (const Local& l : Locals()) if (l.obs == o && l.species == sp)
+	{
+		if (l.look) r.look = l.look;
+		if (l.meaning) r.meaning = l.meaning;
+		if (!l.fits) continue;
+		if (l.fits[0] == '*') claim(Claim::Fits, Everything(sp));
+		else for (Claim c : { Claim::Fits, Claim::Points, Claim::Proves, Claim::Excludes }) { const std::string w = Word(c); if (std::string(l.fits).compare(0, w.size(), w) == 0) claim(c, std::string(l.fits).substr(w.size() + 1)); }
+	}
 	if (!r.fits.empty()) return r;
 	const std::vector<Shower> v = Showers(sp, o); if (v.empty()) return r;
-	std::vector<Class> often, rare, never; for (const Shower& s : v) (s.often >= 0.3f * v[0].often ? often : rare).push_back(s.cls);
+	std::vector<Class> any, often, rare, never; for (const Shower& s : v) { any.push_back(s.cls); (s.often >= 0.3f * v[0].often ? often : rare).push_back(s.cls); }
 	for (int c = 0; c < ClassCount; c++) if (Info((Class)c).species == sp && std::none_of(v.begin(), v.end(), [&](const Shower& s) { return s.cls == (Class)c; })) never.push_back((Class)c);
 	const bool most = v.size() > 3 && never.size() <= 3 && (f.weight == Weight::Diagnostic || rare.empty());
-	if (never.empty() && f.weight == Weight::Consistent) r.fits = "Fits every kind in this chapter";
-	else if (most && !never.empty()) r.fits = (f.weight == Weight::Consistent ? "Fits everything but " : "Rules out ") + Join(never, "and");
-	else if (f.weight == Weight::Diagnostic) r.fits = (v.size() == 1 ? "Proves " : "Only in ") + Join(v.size() == 1 ? often : [&] { std::vector<Class> a; for (const Shower& s : v) a.push_back(s.cls); return a; }(), "or");
-	else r.fits = (f.weight == Weight::Indicative ? "Points to " : "Fits ") + Join(often, "or") + (rare.empty() ? std::string() : "; now and then " + Join(rare, "or"));
+	if (never.empty() && f.weight == Weight::Consistent) claim(Claim::Fits, Everything(sp));
+	else if (most && !never.empty() && f.weight == Weight::Consistent) claim(Claim::Fits, Everything(sp) + std::string(" except ") + Join(never, "and"));
+	else if (most && !never.empty()) claim(Claim::Excludes, Join(never, "and"));
+	else if (f.weight == Weight::Diagnostic) claim(Claim::Proves, Join(any, "or"));
+	else claim(f.weight == Weight::Indicative ? Claim::Points : Claim::Fits, Join(often, "or") + (rare.empty() ? std::string() : "; now and then " + Join(rare, "or")));
 	return r;
 }
 }

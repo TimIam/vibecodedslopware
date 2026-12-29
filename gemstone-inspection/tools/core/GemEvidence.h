@@ -125,6 +125,8 @@ enum class Obs
 	ColourBlue, ColourGold,
 	// orange stones apart from yellow ones, and the pairs of colours that go with them
 	ColourOrange, DichroOrange, DichroNickel,
+	// laboratory analysis of diamond and ruby
+	LabDiamond, LabHPHT, LabCVD, LabHeated, LabGrains,
 	Count
 };
 const int ObsCount = (int)Obs::Count;
@@ -230,8 +232,8 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::RiGlass, "ri_glass", "Refractometer: single, not a gem value", R, Tool::Refractometer, I, 0, 0, "One edge at an odd place.", "Glass.", "E16; not confirmed for red or blue glass" },
 	{ Obs::RiPatchy, "ri_patchy", "Refractometer: blurred band near 1.76", R, Tool::Refractometer, I, 0, 0, "A smeared edge that will not split in two.", "Many tiny crystals instead of one. Inferred.", "R1 (inference)" },
 	{ Obs::DichroTwo, "dichro_two", "Two colours: purplish and orangy red", R, Tool::Dichroscope, C, 0, 0, "The two windows differ.", "Doubly refractive ruby, natural or synthetic.", "R9 R10" },
-	{ Obs::DichroOne, "dichro_one", "One colour, the same in both windows", R, Tool::Dichroscope, I, 0, 0, "The two windows match in every position.", "Glass, spinel, or colour that does not belong to the crystal.", "R11 R12 B21 B44" },
-	{ Obs::DichroPatchy, "dichro_patchy", "Mixed, no clear pair", R, Tool::Dichroscope, I, 0, 0, "The windows never settle on two colours.", "Grains pointing every way. Inferred.", "R1 (inference)" },
+	{ Obs::DichroOne, "dichro_one", "One colour, the same in both windows", R, Tool::Dichroscope, I, 0, 0, "Both windows are clean, even and exactly alike, however you turn it.", "Glass, spinel, or colour that does not belong to the crystal.", "R11 R12 B21 B44" },
+	{ Obs::DichroPatchy, "dichro_patchy", "Speckled windows, no clear pair", R, Tool::Dichroscope, I, 0, 0, "Both windows are mottled with small grains of different colour, and the grains change over one by one as you turn.", "Grains pointing every way. Inferred.", "R1 (inference)" },
 	{ Obs::Line415, "line_415", "Spectroscope: line at 415 nm", R, Tool::Spectroscope, D, 0, 0, "A sharp line at the violet end.", "Natural type Ia diamond. One rare hybrid, CVD grown on a natural stone, is the exception.", "S7 S15 S16b S30" },
 	{ Obs::LineNone, "line_none", "Spectroscope: no line", R, Tool::Spectroscope, C, 0, 0, "Nothing distinct.", "Type II diamonds of any origin, and lookalikes. Flame-fusion blue sapphire has no line, but many heated natural ones have none either.", "S14 S16b B8 B24" },
 	{ Obs::LineRuby, "line_ruby", "Spectroscope: ruby lines", R, Tool::Spectroscope, C, 0, 0, "Two sharp lines in the blue, near 468 and 476 nm.", "Ruby, natural or synthetic.", "R11" },
@@ -239,10 +241,10 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::DeepOctahedral, "deep_octahedral", "Deep UV: blue, nested octahedral layers", R, Tool::DeepUV, D, 0, 0, "Concentric layers with corners.", "Natural growth.", "S16b S30" },
 	{ Obs::DeepNetwork, "deep_network", "Deep UV: blue web of dislocations", R, Tool::DeepUV, D, 0, 0, "A web-like net of fine lines.", "Natural type II.", "S16b S30" },
 	{ Obs::DeepSectors, "deep_sectors", "Deep UV: cross or square sectors", R, Tool::DeepUV, D, 0, 0, "Flat blocks of glow meeting at straight edges, then a long afterglow.", "HPHT growth.", "S30" },
-	{ Obs::DeepStriations, "deep_striations", "Deep UV: fine parallel striations", R, Tool::DeepUV, D, 0, 0, "Parallel lines and flat bands, clearest through the pavilion.", "CVD growth.", "S14 S33" },
+	{ Obs::DeepStriations, "deep_striations", "Deep UV: fine parallel striations", R, Tool::DeepUV, D, 0, 0, "Parallel lines and flat bands, clearest through the pavilion. Their colour varies: greenish blue, blue or green in stones heated after growth, orange to red in stones left as grown.", "CVD growth.", "S14 S33 S34" },
 	{ Obs::DeepCurved, "deep_curved", "Deep UV: curved layers", R, Tool::DeepUV, D, 0, 0, "Even, curved bands.", "Melt growth.", "R6 R16 B31 B35" },
 	{ Obs::DeepAngular, "deep_angular", "Deep UV: straight, angular zones", R, Tool::DeepUV, C, 0, 0, "Straight zones meeting at angles.", "Natural or flux grown.", "R16 R17 B9 B39" },
-	{ Obs::DeepEven, "deep_even", "Deep UV: even, no pattern", R, Tool::DeepUV, C, 0, 0, "No growth structure.", "Uninformative.", "B36" },
+	{ Obs::DeepEven, "deep_even", "Deep UV: even, no pattern", R, Tool::DeepUV, C, 0, 0, "No growth structure.", "Uninformative.", "B36 E48" },
 	{ Obs::DeepGrains, "deep_grains", "Deep UV: glowing grains and dark pores", R, Tool::DeepUV, I, 0, 0, "A granular glow broken by dark points.", "A sintered body. Inferred from the published structure.", "R1 (inference)" },
 	{ Obs::ColourDF, "colour_df", "Colour D to F", R, M, C, 0, 0, "Colourless.", "Today's lab-grown stones are mostly this colour; so are plenty of natural ones.", "S11 S15" },
 	{ Obs::ColourGM, "colour_gm", "Colour G to M", R, M, C, 0, 0, "Near-colourless to faintly yellow.", "Commonest natural range; also the earliest colourless lab-grown stones.", "S1 S14" },
@@ -280,19 +282,24 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::LineCobalt, "line_cobalt", "Spectroscope: three broad cobalt bands", R, Tool::Spectroscope, I, 0, 0, "Dark bands in the green, yellow and orange, near 545, 590 and 630 nm.", "Cobalt: synthetic spinel, or cobalt glass in a filled sapphire.", "B21 B43" },
 	{ Obs::LwPatchy, "lw_patchy", "Long wave: patchy, chalky yellow", R, Tool::UVLamp, I, 0, 0, "Greenish yellow patches with angular edges beside zones that stay dark.", "A good indication of flux-grown sapphire, not a conclusion.", "B24" },
 	{ Obs::SwCurved, "sw_curved", "Short wave: chalky glow in curved stripes", R, Tool::UVLamp, D, 0, 0, "Milky blue stripes that bend.", "Proves melt growth. The curve matters: heated natural stones glow in straight, angled zones.", "B27 B31 B34 B41" },
-	{ Obs::DeepCracks, "deep_cracks", "Deep UV: bright web of cracks", R, Tool::DeepUV, D, 0, 0, "A chalky blue spider web over a dark stone.", "Glass in the fractures.", "B21" },
-	{ Obs::LabNatural, "lab_natural", "Analysis: natural chemistry, nothing added", R, Tool::Analysis, D, 0, 0, "Water bands and trace elements as in stones from the ground.", "Natural, by several measurements together: no single element proves it. It does not tell a heated sapphire from an unheated one.", "E26 E34 E38 B12 B27 B30" },
+	{ Obs::DeepCracks, "deep_cracks", "Deep UV: bright web of cracks", R, Tool::DeepUV, D, 0, 0, "Chalky blue lines like a spider web, over a stone that glows less or in another colour.", "Something fills the fractures.", "B21 E47 E48 E49" },
+	{ Obs::LabNatural, "lab_natural", "Analysis: natural chemistry, nothing added", R, Tool::Analysis, D, 0, 0, "Water bands and trace elements as in stones from the ground.", "Natural, by several measurements together: no single element proves it. It does not tell a heated sapphire from an unheated one.", "R31 R43 E26 E34 E38 B12 B27 B30" },
 	{ Obs::LabHydrothermal, "lab_hydro", "Analysis: marks of hydrothermal growth", R, Tool::Analysis, D, 0, 0, "In an emerald, chlorine bands or nickel with copper; in a sapphire, nickel without iron.", "Grown from hot water in a pressure vessel.", "E25 E26 E28 E29 B25 B45" },
-	{ Obs::LabFlux, "lab_flux", "Analysis: marks of flux growth", R, Tool::Analysis, D, 0, 0, "No water at all in an emerald; platinum or molybdenum in a sapphire.", "Grown from a molten flux.", "E32 E35 E45 B39 B40" },
-	{ Obs::LabMelt, "lab_melt", "Analysis: too pure to be natural", R, Tool::Analysis, D, 0, 0, "No gallium, and next to no iron.", "Grown from a melt.", "B27 B30 B45" },
-	{ Obs::LabFiller, "lab_filler", "Analysis: filler found in the cracks", R, Tool::Analysis, D, 0, 0, "Infrared or Raman bands of oil or resin, or lead and cobalt from a glass.", "Filled. Only now can the filler be named.", "E11 E12 E15 B21" },
+	{ Obs::LabFlux, "lab_flux", "Analysis: marks of flux growth", R, Tool::Analysis, D, 0, 0, "No water at all in an emerald; platinum or molybdenum in a sapphire.", "Grown from a molten flux.", "R22 R43 E32 E35 E45 B39 B40" },
+	{ Obs::LabMelt, "lab_melt", "Analysis: too pure to be natural", R, Tool::Analysis, D, 0, 0, "No gallium, and next to no iron.", "Grown from a melt.", "R43 B27 B30 B45" },
+	{ Obs::LabFiller, "lab_filler", "Analysis: filler found in the cracks", R, Tool::Analysis, D, 0, 0, "Infrared or Raman bands of oil or resin, or lead and cobalt from a glass.", "Filled. Only now can the filler be named.", "R33 R34 E11 E12 E15 B21" },
 	{ Obs::LabDiffused, "lab_diffused", "Analysis: colouring element driven in", R, Tool::Analysis, D, 0, 0, "Beryllium, or titanium that thins out from the surface inwards.", "Diffusion-treated. For most beryllium-treated stones this is the only proof there is.", "B17 B18 B19 B23 B34" },
-	{ Obs::LabOther, "lab_other", "Analysis: not the gem it is sold as", R, Tool::Analysis, D, 0, 0, "The spectrum of glass, spinel or glue.", "An imitation.", "E16 E18 E19 B43 B44" },
+	{ Obs::LabOther, "lab_other", "Analysis: not the gem it is sold as", R, Tool::Analysis, D, 0, 0, "The spectrum of glass, spinel or glue.", "An imitation.", "S18 S19 R11 R12 E16 E18 E19 B43 B44" },
 	{ Obs::ColourBlue, "colour_blue", "Blue", R, M, C, 0, 0, "Blue.", "Every kind of sapphire, and its imitations.", "B1 B6 B24" },
 	{ Obs::ColourGold, "colour_gold", "Yellow", R, M, C, 0, 0, "Yellow.", "Natural, heated, lab-grown, and one of the colours beryllium is used for.", "B17 B22" },
 	{ Obs::ColourOrange, "colour_orange", "Orange", R, M, C, 0, 0, "Orange.", "Rare in nature, and one of the colours beryllium is used for most.", "B17 B22" },
 	{ Obs::DichroOrange, "dichro_orange", "Two colours: orange and yellowish brown", R, Tool::Dichroscope, C, 0, 0, "The windows are clearly unlike: one bright orange, the other a duller yellow-brown.", "Orange sapphire of any origin.", "B24 B48" },
 	{ Obs::DichroNickel, "dichro_nickel", "Two colours: reddish violet and blue-green", R, Tool::Dichroscope, I, 0, 0, "One window violet with red in it, the other blue-green.", "Strong sign of a hydrothermal sapphire coloured by nickel. Natural blue sapphire shows violetish blue and greenish blue.", "B25 B26" },
+	{ Obs::LabDiamond, "lab_diamond", "Analysis: natural diamond", R, Tool::Analysis, D, 0, 0, "Nitrogen gathered in A or B groups in the infrared, or an N3 or GR1 line in the photoluminescence, and none of the lines of a press or a gas reactor.", "Natural growth, by several measurements together.", "S14 S16b S24" },
+	{ Obs::LabHPHT, "lab_hpht", "Analysis: grown in a press (HPHT)", R, Tool::Analysis, D, 0, 0, "Boron or single nitrogen in the infrared, with a nickel doublet at 883/884 nm or iron, nickel or cobalt among the elements.", "Pressure-grown diamond, early or modern.", "S2 S8 S11 S15" },
+	{ Obs::LabCVD, "lab_cvd", "Analysis: grown from gas (CVD)", R, Tool::Analysis, D, 0, 0, "Hardly any nitrogen in the infrared (type IIa) and a silicon doublet at 736.6/736.9 nm. As grown there is also a doublet at 596/597 nm.", "CVD diamond. One line alone would not be proof: silicon has turned up in a few natural stones.", "S14 S33 S36" },
+	{ Obs::LabHeated, "lab_heated", "Analysis: heated in a furnace", R, Tool::Analysis, D, 0, 0, "Infrared bands at 3309 and 3232 cm-1 together, often with 3185, and natural trace elements.", "A natural stone that was heated. The 3309 band alone does not show heating.", "R31" },
+	{ Obs::LabGrains, "lab_grains", "Analysis: many small crystals", R, Tool::Analysis, D, 0, 0, "X-ray diffraction gives full rings where a single crystal gives spots.", "A sintered body. Inferred from the published structure.", "R1 (inference)" },
 	};
 	return t[(int)o];
 }
@@ -313,89 +320,89 @@ inline const std::vector<Profile>& Profiles()
 	{ "nat_ia", "Natural diamond, type Ia", Class::DiaNatural, 0.58f, {
 		{ O::ColourDF, .30f }, { O::ColourGM, .62f }, { O::ColourYellow, .08f }, { O::UnderHalf, .35f }, { O::OverHalf, .65f }, { O::ColouredCrystal, .26f }, { O::ClearCrystal, .42f }, { O::SulphideRosette, .20f }, { O::GraphiteFlake, .20f }, { O::Feather, .55f }, { O::Pinpoints, .55f }, { O::TwinningWisp, .24f }, { O::OctahedralGraining, .24f },
 		{ O::StrainMosaic, .92f }, { O::StrainNone, .05f }, { O::StrainColumns, .02f }, { O::LwInert, .62f }, { O::LwBlue, .35f }, { O::LwYellowGreen, .03f }, { O::SwInert, .68f }, { O::SwWeakerBlue, .31f }, { O::SwYellowGreen, .01f },
-		{ O::GlowNone, .97f }, { O::GlowBrief, .03f }, { O::MagnetNone, .995f }, { O::ConductNone, 1 }, { O::Line415, .93f }, { O::LineNone, .07f }, { O::DeepOctahedral, .97f }, { O::DeepEven, .03f } } },
+		{ O::GlowNone, .97f }, { O::GlowBrief, .03f }, { O::MagnetNone, .995f }, { O::ConductNone, 1 }, { O::Line415, .93f }, { O::LineNone, .07f }, { O::DeepOctahedral, .97f }, { O::DeepEven, .03f }, { O::LabDiamond, 1 } } },
 	{ "nat_iia", "Natural diamond, type IIa", Class::DiaNatural, 0.27f, {
 		{ O::ColourDF, .75f }, { O::ColourGM, .25f }, { O::UnderHalf, .20f }, { O::OverHalf, .80f }, { O::ClearCrystal, .12f }, { O::GraphiteFlake, .20f }, { O::Feather, .50f }, { O::Pinpoints, .30f }, { O::TwinningWisp, .007f },
 		{ O::StrainTatami, .72f }, { O::StrainMosaic, .22f }, { O::StrainNone, .03f }, { O::StrainColumns, .03f }, { O::LwInert, .97f }, { O::LwBlue, .03f }, { O::SwInert, .97f }, { O::SwWeakerBlue, .03f },
-		{ O::GlowNone, .96f }, { O::GlowBrief, .04f }, { O::MagnetNone, 1 }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepNetwork, .97f }, { O::DeepEven, .03f } } },
+		{ O::GlowNone, .96f }, { O::GlowBrief, .04f }, { O::MagnetNone, 1 }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepNetwork, .97f }, { O::DeepEven, .03f }, { O::LabDiamond, 1 } } },
 	{ "nat_ib", "Natural diamond, type Ib, strongly yellow", Class::DiaNatural, 0.08f, {
 		{ O::ColourYellow, 1 }, { O::UnderHalf, .50f }, { O::OverHalf, .50f }, { O::YellowNeedles, .85f }, { O::ClearCrystal, .15f }, { O::Feather, .40f }, { O::Pinpoints, .30f },
 		{ O::StrainMosaic, .88f }, { O::StrainTatami, .10f }, { O::StrainNone, .02f }, { O::LwInert, .92f }, { O::LwYellowGreen, .08f }, { O::SwInert, .97f }, { O::SwYellowGreen, .03f },
-		{ O::GlowNone, .99f }, { O::GlowBrief, .01f }, { O::MagnetNone, 1 }, { O::ConductNone, 1 }, { O::LineNone, .85f }, { O::Line415, .15f }, { O::DeepOctahedral, .95f }, { O::DeepEven, .05f } } },
+		{ O::GlowNone, .99f }, { O::GlowBrief, .01f }, { O::MagnetNone, 1 }, { O::ConductNone, 1 }, { O::LineNone, .85f }, { O::Line415, .15f }, { O::DeepOctahedral, .95f }, { O::DeepEven, .05f }, { O::LabDiamond, 1 } } },
 	{ "nat_deep", "Natural diamond, deep-mantle type IIa with metal inclusions", Class::DiaNatural, 0.07f, {
 		{ O::ColourDF, .85f }, { O::ColourGM, .15f }, { O::OverHalf, 1 }, { O::MetalFlux, 1 }, { O::GraphiteFlake, .55f }, { O::Feather, .35f },
-		{ O::StrainTatami, .75f }, { O::StrainMosaic, .20f }, { O::StrainNone, .05f }, { O::LwInert, 1 }, { O::SwInert, 1 }, { O::GlowNone, 1 }, { O::MagnetPull, .90f }, { O::MagnetNone, .10f }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepNetwork, 1 } } },
+		{ O::StrainTatami, .75f }, { O::StrainMosaic, .20f }, { O::StrainNone, .05f }, { O::LwInert, 1 }, { O::SwInert, 1 }, { O::GlowNone, 1 }, { O::MagnetPull, .90f }, { O::MagnetNone, .10f }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepNetwork, 1 }, { O::LabDiamond, 1 } } },
 
 	{ "early_ge", "General Electric, about 1970, near-colourless", Class::DiaEarlyHPHT, 0.22f, {
 		{ O::ColourGM, 1 }, { O::UnderHalf, .97f }, { O::OverHalf, .03f }, { O::MetalFlux, .97f }, { O::Pinpoints, .60f }, { O::Feather, .15f }, { O::StrainNone, .95f }, { O::StrainMosaic, .05f }, { O::LwInert, .97f }, { O::LwYellowGreen, .03f }, { O::SwYellowGreen, .45f }, { O::SwCross, .55f },
-		{ O::GlowLong, .97f }, { O::GlowNone, .03f }, { O::MagnetPull, .62f }, { O::MagnetNone, .38f }, { O::ConductSome, .55f }, { O::ConductNone, .45f }, { O::LineNone, 1 }, { O::DeepSectors, 1 } } },
+		{ O::GlowLong, .97f }, { O::GlowNone, .03f }, { O::MagnetPull, .62f }, { O::MagnetNone, .38f }, { O::ConductSome, .55f }, { O::ConductNone, .45f }, { O::LineNone, 1 }, { O::DeepSectors, 1 }, { O::LabHPHT, 1 } } },
 	{ "early_sumitomo", "Sumitomo, 1980s, yellow", Class::DiaEarlyHPHT, 0.30f, {
-		{ O::ColourYellow, 1 }, { O::UnderHalf, .97f }, { O::OverHalf, .03f }, { O::GrowthSectors, .95f }, { O::MetalFlux, .45f }, { O::Pinpoints, .60f }, { O::StrainNone, .95f }, { O::StrainMosaic, .05f }, { O::LwInert, 1 }, { O::SwCross, .85f }, { O::SwYellowGreen, .15f }, { O::GlowNone, 1 }, { O::MagnetPull, .20f }, { O::MagnetNone, .80f }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepSectors, 1 } } },
+		{ O::ColourYellow, 1 }, { O::UnderHalf, .97f }, { O::OverHalf, .03f }, { O::GrowthSectors, .95f }, { O::MetalFlux, .45f }, { O::Pinpoints, .60f }, { O::StrainNone, .95f }, { O::StrainMosaic, .05f }, { O::LwInert, 1 }, { O::SwCross, .85f }, { O::SwYellowGreen, .15f }, { O::GlowNone, 1 }, { O::MagnetPull, .20f }, { O::MagnetNone, .80f }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepSectors, 1 }, { O::LabHPHT, 1 } } },
 	{ "early_debeers", "De Beers experimental, 1980s, yellow", Class::DiaEarlyHPHT, 0.22f, {
-		{ O::ColourYellow, 1 }, { O::UnderHalf, .70f }, { O::OverHalf, .30f }, { O::GrowthSectors, .97f }, { O::MetalFlux, .80f }, { O::Pinpoints, .50f }, { O::StrainNone, .95f }, { O::StrainMosaic, .05f }, { O::LwInert, 1 }, { O::SwInert, .55f }, { O::SwCross, .45f }, { O::GlowNone, .8f }, { O::GlowLong, .2f }, { O::MagnetPull, .55f }, { O::MagnetNone, .45f }, { O::ConductNone, .9f }, { O::ConductSome, .1f }, { O::LineNone, 1 }, { O::DeepSectors, 1 } } },
+		{ O::ColourYellow, 1 }, { O::UnderHalf, .70f }, { O::OverHalf, .30f }, { O::GrowthSectors, .97f }, { O::MetalFlux, .80f }, { O::Pinpoints, .50f }, { O::StrainNone, .95f }, { O::StrainMosaic, .05f }, { O::LwInert, 1 }, { O::SwInert, .55f }, { O::SwCross, .45f }, { O::GlowNone, .8f }, { O::GlowLong, .2f }, { O::MagnetPull, .55f }, { O::MagnetNone, .45f }, { O::ConductNone, .9f }, { O::ConductSome, .1f }, { O::LineNone, 1 }, { O::DeepSectors, 1 }, { O::LabHPHT, 1 } } },
 	{ "early_russian", "Russian BARS, early 1990s, yellow", Class::DiaEarlyHPHT, 0.26f, {
-		{ O::ColourYellow, 1 }, { O::UnderHalf, .75f }, { O::OverHalf, .25f }, { O::GrowthSectors, .92f }, { O::MetalFlux, .90f }, { O::Pinpoints, .50f }, { O::Feather, .15f }, { O::StrainNone, .92f }, { O::StrainMosaic, .08f }, { O::LwYellowGreen, .75f }, { O::LwInert, .25f }, { O::SwCross, .75f }, { O::SwYellowGreen, .25f }, { O::GlowNone, .85f }, { O::GlowLong, .15f }, { O::MagnetPull, .70f }, { O::MagnetNone, .30f }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepSectors, 1 } } },
+		{ O::ColourYellow, 1 }, { O::UnderHalf, .75f }, { O::OverHalf, .25f }, { O::GrowthSectors, .92f }, { O::MetalFlux, .90f }, { O::Pinpoints, .50f }, { O::Feather, .15f }, { O::StrainNone, .92f }, { O::StrainMosaic, .08f }, { O::LwYellowGreen, .75f }, { O::LwInert, .25f }, { O::SwCross, .75f }, { O::SwYellowGreen, .25f }, { O::GlowNone, .85f }, { O::GlowLong, .15f }, { O::MagnetPull, .70f }, { O::MagnetNone, .30f }, { O::ConductNone, 1 }, { O::LineNone, 1 }, { O::DeepSectors, 1 }, { O::LabHPHT, 1 } } },
 
 	{ "hpht_included", "Modern HPHT, colourless, included", Class::DiaHPHT, 0.55f, {
-		{ O::ColourDF, .88f }, { O::ColourGM, .12f }, { O::UnderHalf, .12f }, { O::OverHalf, .88f }, { O::MetalFlux, 1 }, { O::Feather, .40f }, { O::Pinpoints, .25f }, { O::StrainNone, .96f }, { O::StrainColumns, .02f }, { O::StrainMosaic, .02f }, { O::LwInert, .98f }, { O::LwOrange, .02f }, { O::SwYellowGreen, .90f }, { O::SwInert, .10f }, { O::GlowLong, .93f }, { O::GlowNone, .07f }, { O::MagnetPull, .85f }, { O::MagnetNone, .15f }, { O::ConductNone, .50f }, { O::ConductSome, .50f }, { O::LineNone, 1 }, { O::DeepSectors, 1 } } },
+		{ O::ColourDF, .88f }, { O::ColourGM, .12f }, { O::UnderHalf, .12f }, { O::OverHalf, .88f }, { O::MetalFlux, 1 }, { O::Feather, .40f }, { O::Pinpoints, .25f }, { O::StrainNone, .96f }, { O::StrainColumns, .02f }, { O::StrainMosaic, .02f }, { O::LwInert, .98f }, { O::LwOrange, .02f }, { O::SwYellowGreen, .90f }, { O::SwInert, .10f }, { O::GlowLong, .93f }, { O::GlowNone, .07f }, { O::MagnetPull, .85f }, { O::MagnetNone, .15f }, { O::ConductNone, .50f }, { O::ConductSome, .50f }, { O::LineNone, 1 }, { O::DeepSectors, 1 }, { O::LabHPHT, 1 } } },
 	{ "hpht_clean", "Modern HPHT, colourless, clean", Class::DiaHPHT, 0.45f, {
-		{ O::ColourDF, .92f }, { O::ColourGM, .08f }, { O::UnderHalf, .12f }, { O::OverHalf, .88f }, { O::Pinpoints, .25f }, { O::StrainNone, .96f }, { O::StrainColumns, .04f }, { O::LwInert, .98f }, { O::LwOrange, .02f }, { O::SwYellowGreen, .88f }, { O::SwInert, .12f }, { O::GlowLong, .86f }, { O::GlowNone, .14f }, { O::MagnetNone, .99f }, { O::MagnetPull, .01f }, { O::ConductNone, .55f }, { O::ConductSome, .45f }, { O::LineNone, 1 }, { O::DeepSectors, 1 } } },
+		{ O::ColourDF, .92f }, { O::ColourGM, .08f }, { O::UnderHalf, .12f }, { O::OverHalf, .88f }, { O::Pinpoints, .25f }, { O::StrainNone, .96f }, { O::StrainColumns, .04f }, { O::LwInert, .98f }, { O::LwOrange, .02f }, { O::SwYellowGreen, .88f }, { O::SwInert, .12f }, { O::GlowLong, .86f }, { O::GlowNone, .14f }, { O::MagnetNone, .99f }, { O::MagnetPull, .01f }, { O::ConductNone, .55f }, { O::ConductSome, .45f }, { O::LineNone, 1 }, { O::DeepSectors, 1 }, { O::LabHPHT, 1 } } },
 
 	{ "cvd_asgrown", "Modern CVD, as grown", Class::DiaCVD, 0.30f, {
-		{ O::ColourDF, .35f }, { O::ColourGM, .65f }, { O::UnderHalf, .15f }, { O::OverHalf, .85f }, { O::BlackSpecks, .55f }, { O::GrowthPlane, .25f }, { O::GraphiteFlake, .08f }, { O::Pinpoints, .30f }, { O::Feather, .20f }, { O::StrainColumns, .85f }, { O::StrainTatami, .12f }, { O::StrainNone, .03f }, { O::LwInert, .80f }, { O::LwOrange, .20f }, { O::SwInert, .72f }, { O::SwYellowGreen, .28f }, { O::GlowNone, .88f }, { O::GlowBrief, .12f }, { O::MagnetNone, 1 }, { O::ConductNone, .97f }, { O::ConductSome, .03f }, { O::LineNone, 1 }, { O::DeepStriations, 1 } } },
+		{ O::ColourDF, .35f }, { O::ColourGM, .65f }, { O::UnderHalf, .15f }, { O::OverHalf, .85f }, { O::BlackSpecks, .55f }, { O::GrowthPlane, .25f }, { O::GraphiteFlake, .08f }, { O::Pinpoints, .30f }, { O::Feather, .20f }, { O::StrainColumns, .85f }, { O::StrainTatami, .12f }, { O::StrainNone, .03f }, { O::LwInert, .80f }, { O::LwOrange, .20f }, { O::SwInert, .72f }, { O::SwYellowGreen, .28f }, { O::GlowNone, .88f }, { O::GlowBrief, .12f }, { O::MagnetNone, 1 }, { O::ConductNone, .97f }, { O::ConductSome, .03f }, { O::LineNone, 1 }, { O::DeepStriations, 1 }, { O::LabCVD, 1 } } },
 	{ "cvd_treated", "Modern CVD, HPHT treated", Class::DiaCVD, 0.70f, {
-		{ O::ColourDF, .80f }, { O::ColourGM, .20f }, { O::UnderHalf, .10f }, { O::OverHalf, .90f }, { O::BlackSpecks, .45f }, { O::GrowthPlane, .30f }, { O::GraphiteFlake, .08f }, { O::Pinpoints, .30f }, { O::Feather, .20f }, { O::StrainColumns, .52f }, { O::StrainTatami, .45f }, { O::StrainNone, .03f }, { O::LwInert, .95f }, { O::LwYellowGreen, .05f }, { O::SwInert, .45f }, { O::SwYellowGreen, .55f }, { O::GlowNone, .55f }, { O::GlowBrief, .45f }, { O::MagnetNone, 1 }, { O::ConductNone, .97f }, { O::ConductSome, .03f }, { O::LineNone, 1 }, { O::DeepStriations, 1 } } },
+		{ O::ColourDF, .80f }, { O::ColourGM, .20f }, { O::UnderHalf, .10f }, { O::OverHalf, .90f }, { O::BlackSpecks, .45f }, { O::GrowthPlane, .30f }, { O::GraphiteFlake, .08f }, { O::Pinpoints, .30f }, { O::Feather, .20f }, { O::StrainColumns, .52f }, { O::StrainTatami, .45f }, { O::StrainNone, .03f }, { O::LwInert, .95f }, { O::LwYellowGreen, .05f }, { O::SwInert, .45f }, { O::SwYellowGreen, .55f }, { O::GlowNone, .55f }, { O::GlowBrief, .45f }, { O::MagnetNone, 1 }, { O::ConductNone, .97f }, { O::ConductSome, .03f }, { O::LineNone, 1 }, { O::DeepStriations, 1 }, { O::LabCVD, 1 } } },
 
 	{ "moissanite", "Synthetic moissanite", Class::Moissanite, 1, {
-		{ O::ColourDF, .40f }, { O::ColourGM, .60f }, { O::UnderHalf, .30f }, { O::OverHalf, .70f }, { O::FacetDoubling, 1 }, { O::MoissaniteNeedles, .92f }, { O::Pinpoints, .30f }, { O::PolarBlinks, 1 }, { O::LwInert, .83f }, { O::LwOrange, .17f }, { O::SwInert, .96f }, { O::SwYellowGreen, .04f }, { O::GlowNone, 1 }, { O::ThermalDiamond, 1 }, { O::ConductSome, .57f }, { O::ConductNone, .43f }, { O::MagnetNone, 1 }, { O::SgMoissanite, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 } } },
+		{ O::ColourDF, .40f }, { O::ColourGM, .60f }, { O::UnderHalf, .30f }, { O::OverHalf, .70f }, { O::FacetDoubling, 1 }, { O::MoissaniteNeedles, .92f }, { O::Pinpoints, .30f }, { O::PolarBlinks, 1 }, { O::LwInert, .83f }, { O::LwOrange, .17f }, { O::SwInert, .96f }, { O::SwYellowGreen, .04f }, { O::GlowNone, 1 }, { O::ThermalDiamond, 1 }, { O::ConductSome, .57f }, { O::ConductNone, .43f }, { O::MagnetNone, 1 }, { O::SgMoissanite, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
 	{ "cz", "Cubic zirconia", Class::CubicZirconia, 1, {
-		{ O::ColourDF, .90f }, { O::ColourGM, .10f }, { O::UnderHalf, .20f }, { O::OverHalf, .80f }, { O::RoundBubble, .35f }, { O::PolarDark, 1 }, { O::LwYellowGreen, .55f }, { O::LwInert, .45f }, { O::SwYellowGreen, .30f }, { O::SwInert, .70f }, { O::GlowNone, 1 }, { O::ThermalNot, 1 }, { O::ConductNone, 1 }, { O::MagnetNone, 1 }, { O::SgZirconia, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 } } },
+		{ O::ColourDF, .90f }, { O::ColourGM, .10f }, { O::UnderHalf, .20f }, { O::OverHalf, .80f }, { O::RoundBubble, .35f }, { O::PolarDark, 1 }, { O::LwYellowGreen, .55f }, { O::LwInert, .45f }, { O::SwYellowGreen, .30f }, { O::SwInert, .70f }, { O::GlowNone, 1 }, { O::ThermalNot, 1 }, { O::ConductNone, 1 }, { O::MagnetNone, 1 }, { O::SgZirconia, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
 
 	{ "ruby_marble", "Natural ruby, marble type", Class::RubyNatural, 0.6f, {
-		{ O::SilkLong, .85f }, { O::NaturalCrystal, .72f }, { O::HealedFracture, .50f }, { O::Feather, .30f }, { O::AngularZoning, .55f }, { O::LwRedStrong, .95f }, { O::LwRedWeak, .05f }, { O::SwRed, .97f }, { O::SwChalky, .03f }, { O::DeepAngular, .8f }, { O::DeepEven, .2f } } },
+		{ O::SilkLong, .85f }, { O::NaturalCrystal, .72f }, { O::HealedFracture, .50f }, { O::Feather, .30f }, { O::AngularZoning, .55f }, { O::LwRedStrong, .95f }, { O::LwRedWeak, .05f }, { O::SwRed, .97f }, { O::SwChalky, .03f }, { O::DeepAngular, .8f }, { O::DeepEven, .2f }, { O::LabNatural, 1 } } },
 	{ "ruby_iron", "Natural ruby, iron-rich type", Class::RubyNatural, 0.4f, {
-		{ O::SilkLong, .35f }, { O::NaturalCrystal, .80f }, { O::HealedFracture, .60f }, { O::Feather, .30f }, { O::AngularZoning, .40f }, { O::LwRedWeak, .95f }, { O::LwRedStrong, .05f }, { O::SwRed, 1 }, { O::DeepAngular, .6f }, { O::DeepEven, .4f } } },
+		{ O::SilkLong, .35f }, { O::NaturalCrystal, .80f }, { O::HealedFracture, .60f }, { O::Feather, .30f }, { O::AngularZoning, .40f }, { O::LwRedWeak, .95f }, { O::LwRedStrong, .05f }, { O::SwRed, 1 }, { O::DeepAngular, .6f }, { O::DeepEven, .4f }, { O::LabNatural, 1 } } },
 	{ "ruby_heated", "Natural ruby, heated to high temperature", Class::RubyHeated, 0.7f, {
-		{ O::SilkBroken, .80f }, { O::Snowball, .62f }, { O::DiscoidFracture, .70f }, { O::HealedFracture, .45f }, { O::NaturalCrystal, .06f }, { O::AngularZoning, .50f }, { O::LwRedStrong, .72f }, { O::LwRedWeak, .28f }, { O::SwChalky, .70f }, { O::SwRed, .30f }, { O::DeepAngular, .8f }, { O::DeepEven, .2f } } },
+		{ O::SilkBroken, .80f }, { O::Snowball, .62f }, { O::DiscoidFracture, .70f }, { O::HealedFracture, .45f }, { O::NaturalCrystal, .06f }, { O::AngularZoning, .50f }, { O::LwRedStrong, .72f }, { O::LwRedWeak, .28f }, { O::SwChalky, .70f }, { O::SwRed, .30f }, { O::DeepAngular, .8f }, { O::DeepEven, .2f }, { O::LabHeated, .85f }, { O::LabNatural, .15f } } },
 	{ "ruby_fluxhealed", "Natural ruby, heated with flux", Class::RubyHeated, 0.3f, {
-		{ O::FluxVeil, .85f }, { O::Snowball, .70f }, { O::DiscoidFracture, .60f }, { O::SilkBroken, .60f }, { O::AngularZoning, .50f }, { O::LwRedStrong, .85f }, { O::LwRedWeak, .15f }, { O::SwChalky, .75f }, { O::SwRed, .25f }, { O::DeepAngular, .8f }, { O::DeepEven, .2f } } },
+		{ O::FluxVeil, .85f }, { O::Snowball, .70f }, { O::DiscoidFracture, .60f }, { O::SilkBroken, .60f }, { O::AngularZoning, .50f }, { O::LwRedStrong, .85f }, { O::LwRedWeak, .15f }, { O::SwChalky, .75f }, { O::SwRed, .25f }, { O::DeepAngular, .8f }, { O::DeepEven, .2f }, { O::LabHeated, .85f }, { O::LabNatural, .15f } } },
 	{ "ruby_leadglass", "Natural ruby with high-lead glass", Class::RubyGlassFilled, 1, {
-		{ O::FlatBubble, 1 }, { O::FilledFracture, .96f }, { O::SilkLong, .45f }, { O::NaturalCrystal, .35f }, { O::AngularZoning, .30f }, { O::LwCrackNet, .60f }, { O::LwRedStrong, .15f }, { O::LwRedWeak, .25f }, { O::SwRed, .9f }, { O::SwChalky, .1f }, { O::DeepAngular, .5f }, { O::DeepEven, .5f } } },
+		{ O::FlatBubble, 1 }, { O::FilledFracture, .96f }, { O::SilkLong, .45f }, { O::NaturalCrystal, .35f }, { O::AngularZoning, .30f }, { O::LwCrackNet, .60f }, { O::LwRedStrong, .15f }, { O::LwRedWeak, .25f }, { O::SwRed, .9f }, { O::SwChalky, .1f }, { O::DeepAngular, .5f }, { O::DeepEven, .5f }, { O::LabFiller, 1 } } },
 	{ "verneuil", "Flame-fusion ruby", Class::RubyFlameFusion, 0.65f, {
-		{ O::CurvedStriae, .97f }, { O::RoundBubble, .75f }, { O::LwRedStrong, 1 }, { O::SwRed, .72f }, { O::SwChalky, .28f }, { O::DeepCurved, 1 } } },
+		{ O::CurvedStriae, .97f }, { O::RoundBubble, .75f }, { O::LwRedStrong, 1 }, { O::SwRed, .72f }, { O::SwChalky, .28f }, { O::DeepCurved, 1 }, { O::LabMelt, 1 } } },
 	{ "verneuil_quenched", "Flame-fusion ruby with induced fingerprints", Class::RubyFlameFusion, 0.35f, {
-		{ O::CurvedStriae, .97f }, { O::RoundBubble, .55f }, { O::HealedFracture, 1 }, { O::LwRedStrong, 1 }, { O::SwRed, .72f }, { O::SwChalky, .28f }, { O::DeepCurved, 1 } } },
+		{ O::CurvedStriae, .97f }, { O::RoundBubble, .55f }, { O::HealedFracture, 1 }, { O::LwRedStrong, 1 }, { O::SwRed, .72f }, { O::SwChalky, .28f }, { O::DeepCurved, 1 }, { O::LabMelt, 1 } } },
 	{ "ramaura", "Flux-grown ruby, Ramaura type", Class::RubyFlux, 0.55f, {
-		{ O::FluxVeil, .85f }, { O::FluxDrops, .72f }, { O::AngularZoning, .85f }, { O::HealedFracture, .30f }, { O::LwRedStrong, 1 }, { O::SwRed, .70f }, { O::SwChalky, .30f }, { O::DeepAngular, 1 } } },
+		{ O::FluxVeil, .85f }, { O::FluxDrops, .72f }, { O::AngularZoning, .85f }, { O::HealedFracture, .30f }, { O::LwRedStrong, 1 }, { O::SwRed, .70f }, { O::SwChalky, .30f }, { O::DeepAngular, 1 }, { O::LabFlux, 1 } } },
 	{ "flux_platinum", "Flux-grown ruby from a platinum crucible", Class::RubyFlux, 0.45f, {
-		{ O::FluxVeil, .85f }, { O::Platinum, .65f }, { O::FluxDrops, .30f }, { O::AngularZoning, .70f }, { O::HealedFracture, .30f }, { O::LwRedStrong, 1 }, { O::SwRed, .75f }, { O::SwChalky, .25f }, { O::DeepAngular, 1 } } },
+		{ O::FluxVeil, .85f }, { O::Platinum, .65f }, { O::FluxDrops, .30f }, { O::AngularZoning, .70f }, { O::HealedFracture, .30f }, { O::LwRedStrong, 1 }, { O::SwRed, .75f }, { O::SwChalky, .25f }, { O::DeepAngular, 1 }, { O::LabFlux, 1 } } },
 	{ "laser", "Laser-sintered ruby ceramic", Class::RubyLaser, 1, {
-		{ O::PoreLayer, 1 }, { O::GrainMosaic, 1 }, { O::Feather, .40f }, { O::PolarGrains, 1 }, { O::RiPatchy, 1 }, { O::DichroPatchy, 1 }, { O::SgPorous, 1 }, { O::LwRedStrong, 1 }, { O::SwRed, 1 }, { O::DeepGrains, 1 } } },
+		{ O::PoreLayer, 1 }, { O::GrainMosaic, 1 }, { O::Feather, .40f }, { O::PolarGrains, 1 }, { O::RiPatchy, 1 }, { O::DichroPatchy, 1 }, { O::SgPorous, 1 }, { O::LwRedStrong, 1 }, { O::SwRed, 1 }, { O::DeepGrains, 1 }, { O::LabGrains, 1 } } },
 	{ "spinel", "Red spinel", Class::Spinel, 0.7f, {
-		{ O::OctahedraRows, .70f }, { O::HealedFracture, .35f }, { O::Feather, .25f }, { O::LwRedStrong, .85f }, { O::LwRedWeak, .15f }, { O::SwRed, 1 }, { O::PolarDark, 1 }, { O::RiSpinel, 1 }, { O::DichroOne, 1 }, { O::SgSpinel, 1 }, { O::LineSpinel, 1 }, { O::DeepEven, 1 } } },
+		{ O::OctahedraRows, .70f }, { O::HealedFracture, .35f }, { O::Feather, .25f }, { O::LwRedStrong, .85f }, { O::LwRedWeak, .15f }, { O::SwRed, 1 }, { O::PolarDark, 1 }, { O::RiSpinel, 1 }, { O::DichroOne, 1 }, { O::SgSpinel, 1 }, { O::LineSpinel, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
 	{ "spinel_heated", "Red spinel, heated", Class::Spinel, 0.3f, {
-		{ O::DiscoidFracture, .85f }, { O::OctahedraRows, .45f }, { O::HealedFracture, .50f }, { O::LwRedStrong, .85f }, { O::LwRedWeak, .15f }, { O::SwRed, 1 }, { O::PolarDark, 1 }, { O::RiSpinel, 1 }, { O::DichroOne, 1 }, { O::SgSpinel, 1 }, { O::LineSpinel, 1 }, { O::DeepEven, 1 } } },
+		{ O::DiscoidFracture, .85f }, { O::OctahedraRows, .45f }, { O::HealedFracture, .50f }, { O::LwRedStrong, .85f }, { O::LwRedWeak, .15f }, { O::SwRed, 1 }, { O::PolarDark, 1 }, { O::RiSpinel, 1 }, { O::DichroOne, 1 }, { O::SgSpinel, 1 }, { O::LineSpinel, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
 	{ "glass", "Red glass", Class::RedGlass, 1, {
-		{ O::RoundBubble, .95f }, { O::GlassSwirls, .90f }, { O::LwRedWeak, .9f }, { O::LwRedStrong, .1f }, { O::SwRed, .3f }, { O::SwChalky, .7f }, { O::PolarSnake, .6f }, { O::PolarDark, .4f }, { O::RiGlass, 1 }, { O::DichroOne, 1 }, { O::SgGlass, 1 }, { O::LineSpinel, 1 }, { O::DeepEven, 1 } } },
+		{ O::RoundBubble, .95f }, { O::GlassSwirls, .90f }, { O::LwRedWeak, .9f }, { O::LwRedStrong, .1f }, { O::SwRed, .3f }, { O::SwChalky, .7f }, { O::PolarSnake, .6f }, { O::PolarDark, .4f }, { O::RiGlass, 1 }, { O::DichroOne, 1 }, { O::SgGlass, 1 }, { O::LineSpinel, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
 	// ---- emerald
 	{ "em_colombia", "Natural emerald, Colombian type", Class::EmNatural, 0.45f, {
-		{ O::ThreePhase, .80f }, { O::PyriteCube, .30f }, { O::NaturalCrystal, .40f }, { O::GrowthTubes, .35f }, { O::HealedFracture, .50f }, { O::Feather, .30f }, { O::AngularZoning, .45f }, { O::LwInert, .80f }, { O::LwRedWeak, .15f }, { O::LwRedStrong, .05f }, { O::SwInert, .92f }, { O::SwRed, .08f }, { O::LabNatural, 1 } } },
+		{ O::ThreePhase, .80f }, { O::PyriteCube, .30f }, { O::NaturalCrystal, .40f }, { O::GrowthTubes, .35f }, { O::HealedFracture, .50f }, { O::Feather, .30f }, { O::AngularZoning, .45f }, { O::LwInert, .80f }, { O::LwRedWeak, .15f }, { O::LwRedStrong, .05f }, { O::SwInert, .92f }, { O::SwRed, .08f }, { O::LabNatural, 1 }, { O::DeepEven, 1 } } },
 	{ "em_schist", "Natural emerald from mica schist", Class::EmNatural, 0.55f, {
-		{ O::MicaFlakes, .72f }, { O::AmphiboleNeedles, .42f }, { O::ThreePhase, .12f }, { O::NaturalCrystal, .35f }, { O::GrowthTubes, .50f }, { O::HealedFracture, .50f }, { O::Feather, .30f }, { O::NailHead, .01f }, { O::AngularZoning, .35f }, { O::LwInert, .95f }, { O::LwYellowGreen, .05f }, { O::SwInert, 1 }, { O::LabNatural, 1 } } },
+		{ O::MicaFlakes, .72f }, { O::AmphiboleNeedles, .42f }, { O::ThreePhase, .12f }, { O::NaturalCrystal, .35f }, { O::GrowthTubes, .50f }, { O::HealedFracture, .50f }, { O::Feather, .30f }, { O::NailHead, .01f }, { O::AngularZoning, .35f }, { O::LwInert, .95f }, { O::LwYellowGreen, .05f }, { O::SwInert, 1 }, { O::LabNatural, 1 }, { O::DeepEven, 1 } } },
 	{ "em_oiled", "Natural emerald, cracks filled with oil", Class::EmFilled, 0.6f, {
-		{ O::OilResidue, .90f }, { O::FlatBubble, .45f }, { O::ThreePhase, .35f }, { O::MicaFlakes, .35f }, { O::NaturalCrystal, .30f }, { O::GrowthTubes, .35f }, { O::AngularZoning, .35f }, { O::LwCrackNet, .45f }, { O::LwInert, .50f }, { O::LwRedWeak, .05f }, { O::SwInert, 1 }, { O::LabFiller, 1 } } },
+		{ O::OilResidue, .90f }, { O::FlatBubble, .45f }, { O::ThreePhase, .35f }, { O::MicaFlakes, .35f }, { O::NaturalCrystal, .30f }, { O::GrowthTubes, .35f }, { O::AngularZoning, .35f }, { O::LwCrackNet, .45f }, { O::LwInert, .50f }, { O::LwRedWeak, .05f }, { O::SwInert, 1 }, { O::LabFiller, 1 }, { O::DeepCracks, .55f }, { O::DeepEven, .45f } } },
 	{ "em_resin", "Natural emerald, cracks filled with resin", Class::EmFilled, 0.4f, {
-		{ O::FilledFracture, .95f }, { O::FlatBubble, .75f }, { O::ThreePhase, .35f }, { O::MicaFlakes, .35f }, { O::NaturalCrystal, .30f }, { O::GrowthTubes, .30f }, { O::AngularZoning, .35f }, { O::LwCrackNet, .60f }, { O::LwInert, .36f }, { O::LwRedWeak, .04f }, { O::SwInert, 1 }, { O::LabFiller, 1 } } },
+		{ O::FilledFracture, .95f }, { O::FlatBubble, .75f }, { O::ThreePhase, .35f }, { O::MicaFlakes, .35f }, { O::NaturalCrystal, .30f }, { O::GrowthTubes, .30f }, { O::AngularZoning, .35f }, { O::LwCrackNet, .60f }, { O::LwInert, .36f }, { O::LwRedWeak, .04f }, { O::SwInert, 1 }, { O::LabFiller, 1 }, { O::DeepCracks, .96f }, { O::DeepEven, .04f } } },
 	{ "em_chlorine", "Hydrothermal emerald, Biron, Linde and Chinese types", Class::EmHydrothermal, 0.5f, {
-		{ O::ChevronGrowth, .75f }, { O::SeedPlate, .15f }, { O::NailHead, .50f }, { O::MetalCrumbs, .25f }, { O::Pinpoints, .50f }, { O::NaturalCrystal, .08f }, { O::HealedFracture, .30f }, { O::LwInert, .40f }, { O::LwRedWeak, .35f }, { O::LwRedStrong, .25f }, { O::SwInert, .45f }, { O::SwRed, .55f }, { O::LabHydrothermal, 1 } } },
+		{ O::ChevronGrowth, .75f }, { O::SeedPlate, .15f }, { O::NailHead, .50f }, { O::MetalCrumbs, .25f }, { O::Pinpoints, .50f }, { O::NaturalCrystal, .08f }, { O::HealedFracture, .30f }, { O::LwInert, .40f }, { O::LwRedWeak, .35f }, { O::LwRedStrong, .25f }, { O::SwInert, .45f }, { O::SwRed, .55f }, { O::LabHydrothermal, 1 }, { O::DeepEven, 1 } } },
 	{ "em_russian", "Hydrothermal emerald, Russian type", Class::EmHydrothermal, 0.5f, {
-		{ O::ChevronGrowth, .80f }, { O::SeedPlate, .20f }, { O::Pinpoints, .60f }, { O::HealedFracture, .15f }, { O::NailHead, .06f }, { O::LwInert, 1 }, { O::SwInert, 1 }, { O::LabHydrothermal, 1 } } },
+		{ O::ChevronGrowth, .80f }, { O::SeedPlate, .20f }, { O::Pinpoints, .60f }, { O::HealedFracture, .15f }, { O::NailHead, .06f }, { O::LwInert, 1 }, { O::SwInert, 1 }, { O::LabHydrothermal, 1 }, { O::DeepEven, 1 } } },
 	{ "em_flux", "Flux-grown emerald", Class::EmFlux, 1, {
-		{ O::FluxVeil, .92f }, { O::FluxDrops, .50f }, { O::Platinum, .15f }, { O::NaturalCrystal, .15f }, { O::HealedFracture, .15f }, { O::AngularZoning, .45f }, { O::RiBerylLow, .92f }, { O::RiBeryl, .08f }, { O::SgBerylLow, 1 }, { O::LwRedStrong, .60f }, { O::LwRedWeak, .35f }, { O::LwInert, .05f }, { O::SwRed, .55f }, { O::SwInert, .45f }, { O::LabFlux, 1 } } },
+		{ O::FluxVeil, .92f }, { O::FluxDrops, .50f }, { O::Platinum, .15f }, { O::NaturalCrystal, .15f }, { O::HealedFracture, .15f }, { O::AngularZoning, .45f }, { O::RiBerylLow, .92f }, { O::RiBeryl, .08f }, { O::SgBerylLow, 1 }, { O::LwRedStrong, .60f }, { O::LwRedWeak, .35f }, { O::LwInert, .05f }, { O::SwRed, .55f }, { O::SwInert, .45f }, { O::LabFlux, 1 }, { O::DeepEven, 1 } } },
 	{ "em_triplet", "Beryl triplet: two pale halves and a green join", Class::EmAssembled, 1, {
-		{ O::ColourSheet, 1 }, { O::JoinBubbles, .92f }, { O::GrowthTubes, .40f }, { O::HealedFracture, .30f }, { O::NaturalCrystal, .25f }, { O::PolarBlinks, 1 }, { O::RiBeryl, 1 }, { O::SgBeryl, 1 }, { O::DichroOne, 1 }, { O::LineDye, 1 }, { O::LwInert, .9f }, { O::LwYellowGreen, .1f }, { O::SwInert, 1 }, { O::LabOther, 1 } } },
+		{ O::ColourSheet, 1 }, { O::JoinBubbles, .92f }, { O::GrowthTubes, .40f }, { O::HealedFracture, .30f }, { O::NaturalCrystal, .25f }, { O::PolarBlinks, 1 }, { O::RiBeryl, 1 }, { O::SgBeryl, 1 }, { O::DichroOne, 1 }, { O::LineDye, 1 }, { O::LwInert, .9f }, { O::LwYellowGreen, .1f }, { O::SwInert, 1 }, { O::LabOther, 1 }, { O::DeepEven, 1 } } },
 	{ "green_glass", "Green glass", Class::GreenGlass, 1, {
-		{ O::RoundBubble, .95f }, { O::PolarSnake, .6f }, { O::PolarDark, .4f }, { O::RiGlass, 1 }, { O::SgGlass, 1 }, { O::DichroOne, 1 }, { O::LineNone, 1 }, { O::LwInert, 1 }, { O::SwInert, .7f }, { O::SwChalky, .3f }, { O::LabOther, 1 } } },
+		{ O::RoundBubble, .95f }, { O::PolarSnake, .6f }, { O::PolarDark, .4f }, { O::RiGlass, 1 }, { O::SgGlass, 1 }, { O::DichroOne, 1 }, { O::LineNone, 1 }, { O::LwInert, 1 }, { O::SwInert, .7f }, { O::SwChalky, .3f }, { O::LabOther, 1 }, { O::DeepEven, 1 } } },
 
 	// ---- sapphire
 	{ "sap_marble", "Natural blue sapphire, metamorphic type", Class::SapNatural, 0.45f, {
@@ -516,12 +523,12 @@ inline Opinion Judge(Species sp, const std::vector<Obs>& seen)
 		const ObsInfo& f = Info(o);
 		if (f.weight == Weight::Diagnostic) diagnostic = true;
 		if (f.weight != Weight::Consistent) support++;
-		if (o == Obs::DeepStriations) deep = true;
-		if (o == Obs::MetalFlux || o == Obs::GrowthSectors || o == Obs::SwCross || o == Obs::DeepSectors) hpht = true;
+		if (o == Obs::DeepStriations || o == Obs::LabCVD) deep = true;
+		if (o == Obs::MetalFlux || o == Obs::GrowthSectors || o == Obs::SwCross || o == Obs::DeepSectors || o == Obs::LabHPHT) hpht = true;
 		if (o == Obs::MetalFlux) flux = true;
-		if (o == Obs::ColouredCrystal || o == Obs::OctahedralGraining || o == Obs::Line415 || o == Obs::DeepOctahedral || o == Obs::DeepNetwork) proof = true;
+		if (o == Obs::ColouredCrystal || o == Obs::OctahedralGraining || o == Obs::Line415 || o == Obs::DeepOctahedral || o == Obs::DeepNetwork || o == Obs::LabDiamond) proof = true;
 		if (o == Obs::SilkLong || o == Obs::SilkBroken || o == Obs::NaturalCrystal || o == Obs::Snowball || o == Obs::DiscoidFracture) natural = true;
-		if (o == Obs::ThreePhase || o == Obs::MicaFlakes || o == Obs::PyriteCube || o == Obs::AmphiboleNeedles || o == Obs::CarbonicCavity || o == Obs::InkSpots || o == Obs::LabNatural) natural = true;
+		if (o == Obs::ThreePhase || o == Obs::MicaFlakes || o == Obs::PyriteCube || o == Obs::AmphiboleNeedles || o == Obs::CarbonicCavity || o == Obs::InkSpots || o == Obs::LabNatural || o == Obs::LabHeated) natural = true;
 		if (o == Obs::ColourSkin || o == Obs::LabDiffused) driven = true;
 		if (o == Obs::ColourGold || o == Obs::ColourOrange) gold = true;
 		if (o == Obs::LabNatural) measured = true;
@@ -532,10 +539,10 @@ inline Opinion Judge(Species sp, const std::vector<Obs>& seen)
 	if (r.confidence < SettledAt && !r.eraOpen) { r.why = "The evidence still fits more than one kind of stone."; return r; }
 	if (!diagnostic && support < 2) { r.why = "One indication is not enough. Look for a second, independent one."; return r; }
 	if (isHpht && !hpht) { r.why = "This looks like HPHT growth, but no metal or growth pattern has been seen. Only a suspicion."; return r; }
-	if (r.best == Class::DiaNatural && flux && !proof) { r.why = "There is metal in it. Rare deep-mantle diamonds carry metal too, so only a natural growth feature or a laboratory can clear this stone."; return r; }
-	if (r.best == Class::DiaCVD && !deep) { r.why = "Bench tests can only raise a suspicion of CVD. A laboratory has to confirm it."; return r; }
-	if (r.best == Class::SapHeated && gold && !measured) { r.why = "Heated, but in a yellow stone nothing on this bench can rule out beryllium. Only a laboratory can measure it."; return r; }
-	if (r.best == Class::SapDiffused && !driven) { r.why = "Extreme heat, perhaps with beryllium. Only a laboratory can measure beryllium."; return r; }
+	if (r.best == Class::DiaNatural && flux && !proof) { r.why = "There is metal in it. Rare deep-mantle diamonds carry metal too, so only a natural growth feature or a laboratory analysis can clear this stone."; return r; }
+	if (r.best == Class::DiaCVD && !deep) { r.why = "Bench tests can only raise a suspicion of CVD. The deep-UV imager or a laboratory analysis has to confirm it."; return r; }
+	if (r.best == Class::SapHeated && gold && !measured) { r.why = "Heated, but in a yellow stone that does not rule out beryllium. Only a laboratory analysis can."; return r; }
+	if (r.best == Class::SapDiffused && !driven) { r.why = "Extreme heat, perhaps with beryllium. Only a laboratory analysis can show beryllium."; return r; }
 	if ((r.best == Class::RubyNatural || r.best == Class::RubyHeated || r.best == Class::EmNatural || r.best == Class::SapNatural || r.best == Class::SapHeated) && !natural) { r.why = "No feature here proves natural growth."; return r; }
 	r.settled = true;
 	return r;

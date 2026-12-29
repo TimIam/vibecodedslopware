@@ -46,8 +46,9 @@
 <main id="bench" hidden>
   <div id="middle">
     <div id="stage">
-      <div id="benchhost"><canvas id="eye" aria-label="The stone, seen through the microscope"></canvas><i id="pin" hidden></i></div>
-      <p id="readout" aria-hidden="true"></p>
+      <div id="benchhost"><canvas id="eye" aria-label="The stone, on the screen of the microscope"></canvas><i id="pin" hidden></i>
+        <div id="osd" aria-hidden="true" hidden><p id="readout"></p><div id="scalebar"><span id="barsize"></span><i id="bar"></i></div></div></div>
+      <button id="stereo" type="button" aria-pressed="false" title="Key S. Two pictures, one for each eye, to look at with crossed eyes." hidden>Stereoscope</button>
       <p id="wait" role="status" hidden>Preparing the microscope. This takes a few seconds the first time.</p>
       <section id="card" hidden></section>
       <p id="say" role="status" hidden></p>

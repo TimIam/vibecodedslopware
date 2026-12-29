@@ -301,6 +301,8 @@ float GemPattern(float3 p, int type)
 		// web of dislocations, seen in deep-UV images of natural type II stones
 		float a = abs(GemFbm(p * pat.y, pat.w) - 0.5f);
 		float b = abs(GemFbm(p * pat.y * 1.9f, pat.w + 3.0f) - 0.5f);
+		// few and thin, with gaps: filled cracks of an emerald
+		if (ratio > 1.5f) { return (1.0f - GemSmooth(0.006f, 0.026f, a)) * GemSmooth(0.0f, 0.03f, GemFbm(p * pat.y * 1.9f, pat.w + 3.0f) - 0.47f); }
 		return 1.0f - GemSmooth(0.015f, 0.06f, min(a, b));
 	}
 	if (type == 11)
