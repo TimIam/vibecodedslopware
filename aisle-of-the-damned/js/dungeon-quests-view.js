@@ -101,7 +101,7 @@ export function createQuestView({ scene, G, spawn, release, camera, mode, twist 
     if (L.tint) { it.part = kit(L.tint, { color: '#' + new THREE.Color(o.color).getHexString() }); it.part.position.set(...L.at); g.add(it.part); if (L.turn) it.part.rotation.x = 0.35; }
     if (L.door || L.iced) {
       const k = (o.i * 7 + [...q.id].reduce((n, c) => n + c.charCodeAt(0), 0) + run.inst.floor.seed) >>> 0, rot = g.rotation.y;
-      const p = it.person = spawn(FOLK[k % FOLK.length], { race: RACES[(k >> 2) % 4] }); p.position.set(o.x, L.door ? 0.14 : 0.02, o.z); p.rotation.y = rot; p.scale.setScalar(0.96); root.add(p);
+      const p = it.person = spawn(FOLK[k % FOLK.length], { race: RACES[(k >> 2) % 4] }); p.position.set(o.x, L.door ? 0.14 : 0.02, o.z); p.rotation.y = rot; p.scale.setScalar(0.96 * (G.floor?.folk || 1)); root.add(p);
       if (L.iced) {
         const geo = new THREE.IcosahedronGeometry(1, 2), a = geo.attributes.position; for (let i = 0; i < a.count; i++) { v3.fromBufferAttribute(a, i); const n = 1 + 0.09 * Math.sin(v3.x * 9 + v3.y * 5) * Math.cos(v3.z * 8 - v3.y * 3); a.setXYZ(i, v3.x * 0.62 * n, Math.max(0, v3.y * 1.16 * n + 1.04), v3.z * 0.56 * n); } geo.computeVertexNormals();
         it.ice = new THREE.Mesh(geo, iceMat()); it.ice.castShadow = true; it.ice.renderOrder = 1; g.add(it.ice);
@@ -161,13 +161,14 @@ export function createQuestView({ scene, G, spawn, release, camera, mode, twist 
         hand.flame.position.y = l.carry === 'bucket' ? 0.14 : l.carry === 'spark jar' ? 0.02 : 0.42;
         hand.halo = flat(art().soft, c, l.carry === 'bucket' ? 1.4 : 6); g.add(hand.flame); root.add(hand.halo); hand.low = l.carry === 'bucket';
       }
-      root.add(g);
+      g.scale.multiplyScalar(G.floor?.folk || 1); root.add(g);
     }
     const h = G.hero, first = mode?.() === 'first', f = (h.face || 0) + (first ? 0 : twist()), sx = Math.sin(f), sz = Math.cos(f), bob = h.moving ? Math.abs(Math.sin(clock * (hand.heavy ? 5 : 8))) * 0.05 : 0, up = first ? 0 : G.hop?.y || 0, g = hand.g;
     if (hand.key[0] === 'o') { const out = first ? 1.05 : 0.62; g.position.set(h.x + sx * out, (hand.heavy ? first ? 0.5 : 0.72 : first ? 0.95 : 1.05) + bob + up, h.z + sz * out); g.rotation.y = first ? f + Math.PI : f; if (hand.model === 'door') { g.rotation.set(0, f, 0); g.position.y = 0.25 + bob; } }
     else { const out = first ? 0.85 : 0.3, side = first ? 0.45 : 0.8;      // in the free hand: the weapon has the right one
       g.position.set(h.x + sx * out + sz * side, (hand.low ? 0.72 : first ? 1.3 : 1.25) + bob + up, h.z + sz * out - sx * side); g.rotation.set(0.25, f, 0); hand.halo.position.set(h.x, 0.06, h.z);
       const left = l.left / Q.CARRY_SECS, fl = 0.9 + 0.12 * Math.sin(clock * 17) + 0.08 * Math.sin(clock * 29); if (hand.flame && !hand.low) hand.flame.scale.set(0.5 * fl, 0.85 * fl * (0.45 + 0.55 * left), 1); hand.halo.material.opacity = 0.26 * (0.35 + 0.65 * left) * fl; }
+    const k = G.floor?.folk || 1; g.position.set(h.x + (g.position.x - h.x) * k, g.position.y * k, h.z + (g.position.z - h.z) * k);      // in smaller hands
     g.visible = h.alive;
   }
 

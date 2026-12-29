@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "bling-of-the-damned": {
+   "prompts": 1,
+   "tokens": 1522239,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-29T15:08:42-07:00",
+     "note": "Gem Dandy's jewelry shop in the world of Aisle of the Damned",
+     "prompts": 1,
+     "tokens": 1522239
+    }
+   ]
+  },
   "toot-suite": {
    "prompts": 4,
    "tokens": 798152,
@@ -80,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 29587933,
+   "tokens": 29942560,
    "sharedWith": null,
    "versions": [
     {
@@ -193,7 +207,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
      "prompts": 0,
-     "tokens": 4404828
+     "tokens": 4759455
     }
    ]
   },
@@ -675,9 +689,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 766,
-     "date": "2026-12-29T14:38:55-07:00",
-     "note": "the group frames stand still when effects come and go"
+     "n": 780,
+     "date": "2026-12-29T15:03:09-07:00",
+     "note": "a damage and healing per second meter beside the chat"
     }
    ]
   },

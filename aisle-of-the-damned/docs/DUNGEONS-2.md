@@ -47,6 +47,8 @@ Feet cannot go over an edge, so nobody falls. +x is east, +z is south. `entity.y
 
 `node tools/dungeon-shots.mjs --d <name> --out <dir>` takes pictures in the real game (read its header). Look at the pictures you take.
 
+`folk` in a dungeon's layout file (1 if it is not there) is how big everybody is drawn in it: the Bone Pantry has 0.77, so that its doors and halls look 30% roomier. It is only drawn (`drawnSize` in `js/main.js`): reach, speed, room to stand and the layout stay the same, so players on an older version still share a run.
+
 ## A dungeon's look (`js/dungeons/<name>-view.js`)
 
 ```js

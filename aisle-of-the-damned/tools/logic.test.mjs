@@ -747,27 +747,27 @@ test('game: a tonic spends one dose only on success and cooldown survives travel
 
 test('bag: the seventh lock protects goods and materials but drops a swapped-in potion', () => {
   const b = Bag.upgradeToHoldingOn(Bag.newBag());
-  assert.equal(b.slots.length, 27);
+  assert.equal(b.slots.length, 52);
   for (let i = 0; i < 6; i++) assert.ok(Bag.toggleProtect(b, i).ok);
-  b.slots[26] = D.makeGood('bone_meal', 2);
-  assert.ok(Bag.toggleProtect(b, 26).goods);
-  assert.equal(Bag.isProtected(b, 26), true);
-  assert.deepEqual(Bag.splitOnDeath(b).kept.slots[26], b.slots[26]);
-  b.slots[26] = { type: 'mat', id: 'bone_dust', qty: 2 };
-  assert.deepEqual(Bag.splitOnDeath(b).insured, b.slots[26]);
-  b.slots[26] = { type: 'consumable', id: 'healing_tonic', qty: 2 };
-  assert.equal(Bag.isProtected(b, 26), false);
+  b.slots[51] = D.makeGood('bone_meal', 2);
+  assert.ok(Bag.toggleProtect(b, 51).goods);
+  assert.equal(Bag.isProtected(b, 51), true);
+  assert.deepEqual(Bag.splitOnDeath(b).kept.slots[51], b.slots[51]);
+  b.slots[51] = { type: 'mat', id: 'bone_dust', qty: 2 };
+  assert.deepEqual(Bag.splitOnDeath(b).insured, b.slots[51]);
+  b.slots[51] = { type: 'consumable', id: 'healing_tonic', qty: 2 };
+  assert.equal(Bag.isProtected(b, 51), false);
   const death = Bag.splitOnDeath(b);
-  assert.deepEqual(death.dropped, [b.slots[26]]);
-  assert.equal(death.kept.slots[26], null);
-  assert.equal(death.kept.goodsSlot, 26);
-  assert.equal(Bag.isProtected(death.kept, 26), true);
+  assert.deepEqual(death.dropped, [b.slots[51]]);
+  assert.equal(death.kept.slots[51], null);
+  assert.equal(death.kept.goodsSlot, 51);
+  assert.equal(Bag.isProtected(death.kept, 51), true);
 });
 
 test('game: a full bag keeps a story reward owed instead of losing it', async () => {
   const G = createGame({ seed: 4 });
   await G.start({ name: 'Owed', race: 'hearthfolk', cls: 'mender', ruleset: 'pve' });
-  for (let i = 0; i < 25; i++) if (!G.char.bag.slots[i]) G.char.bag.slots[i] = I.makeItem(rng(i + 1), { level: 1 });
+  for (let i = 0; i < G.char.bag.slots.length; i++) if (!G.char.bag.slots[i]) G.char.bag.slots[i] = I.makeItem(rng(i + 1), { level: 1 });
   G.char.quests.story.intro_hearthfolk.step = 5;
   G.storyEvent({ type: 'talk', id: 'npc_constable_brisk' });
   assert.ok(G.char.quests.story.intro_hearthfolk.done);

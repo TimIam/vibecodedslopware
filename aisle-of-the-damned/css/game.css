@@ -1642,3 +1642,12 @@ body.shot #objectives { opacity:.12; }      /* the camera shows something for a 
 .ot-swap em { display: block; margin-top: 3px; font: 700 15px/1.2 var(--f-ui); color: #7fe07a; }
 .ot-why b { color: #7fe07a; }
 @media (prefers-reduced-motion: reduce) { #opencard, .opening-doors #btn-open { animation: none; } }
+/* fifty slots: seven across, all in sight on a computer; five big ones across that scroll under a finger or in a low window.
+   Loot that waits for a free slot is dashed. */
+#bag { max-height: calc(92vh / var(--ui) - 330px); min-height: 131px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 2px; gap: 4px; }
+@media (min-width: 681px) and (min-height: 511px) and (pointer: fine) {
+  #bag { grid-template-columns: repeat(7, 39px); gap: 3px; }
+  #bag > .islot { width: 39px; height: 39px; } #bag > .islot .q { font-size: 12px; right: 3px; bottom: 1px; } #bag > .islot .lk { width: 15px; height: 15px; }
+}
+.islot.late { opacity: 0.75; outline: 2px dashed #ffb02e; outline-offset: -2px; }
+#bagnote .latenote { color: #ffc861; }

@@ -122,7 +122,7 @@ export async function checkCorpseRun({ ok, eq, PGlite }) {
   await db.query(`delete from aotd.items where owner_id = $1 and container = 'bank' and slot > 5`, [A]);
   eq((await one('select aotd.sweep()')).banked, 1, 'pg: sweep banks it once there is room');
   eq([(await where(d3)).container, await one('select count(*)::int from aotd.corpses where victim_id = $1', [A])], ['bank', 0], 'pg: and the empty body goes');
-  const free = await one(`select g from generate_series(0, 24) g where not exists (select 1 from aotd.items where owner_id = $1 and container = 'bag' and slot = g) order by g limit 1`, [A]);
+  const free = await one(`select g from generate_series(0, aotd.bag_slots($1) - 1) g where not exists (select 1 from aotd.items where owner_id = $1 and container = 'bag' and slot = g) order by g limit 1`, [A]);
   const bslot = (await where(d3)).slot;
   eq((await as(U[0], `select aotd.move_item($1, 'bank', $2, 'bag', $3)`, [A, bslot, free])).moved, d3, 'pg: the Counting House hands it back (move_item bank to bag)');
   // a Cart Golem spill is still open to everyone on PvE

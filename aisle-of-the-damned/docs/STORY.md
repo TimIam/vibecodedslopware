@@ -442,7 +442,7 @@ level 1–10 player's shop; PvP: 10 kills in sight of your own door; finally, pa
 pebble. It doesn't want it. Leave it by Rock anyway.
 
 **The Bag of Holding On** (bag, `leg_bag_holding_on`): *Holding On.* Haggla's trade pack;
-Haggla never lost a deal and never lost the bag. 27 slots, 7 protected instead of 6.
+Haggla never lost a deal and never lost the bag. 52 slots, 7 protected instead of 6.
 Chain: the strap from the Repossessor Prime; Mother Mycel Overtime; 30 shrinkhide;
 leatherworker 99 and **tailor 100**; sell 100 goods you looted yourself; buy a bag from a
 player tailor and give it to a new player; PvP: carry a full bag home through the Marches
@@ -632,7 +632,7 @@ seeing off a warband counts as its repairs (`js/quests.js onSiege`).
     and `sellerMaxLevel` are flavour.
   Rewards: a gear legendary is minted by `items.js makeLegendary` (level 25, five stat lines, an epic's
   stat budget + 10%, its effect as text on the tooltip); the Register of First Sale makes your till work
-  with nobody at it and the Bag of Holding On gives a seventh protected slot (client side; its 27 slots
+  with nobody at it and the Bag of Holding On gives a seventh protected slot (client side; its 52 slots
   and the goods-only rule for the seventh are not built). The combat effects of the gear legendaries are
   not implemented yet.
 - **Rewards are never lost to a full bag**: a finished line's items stay owed (`quests.owed`) until there
