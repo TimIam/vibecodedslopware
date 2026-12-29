@@ -26,10 +26,11 @@ const SAY_LINES = [
 const PULL_LINES = [() => 'This one is mine.', () => 'Clean-up time.', () => 'Come here, you.', () => 'Pulling!', () => 'Last one, I promise.'];
 const GANK_LINES = [() => 'Nothing personal.', () => 'Your bag or your life. Actually, both.', () => 'Wrong aisle.', () => 'Red is dead.', () => 'Ten items or fewer!'];
 const HIT_LINES = [() => 'Oh, it is ON.', () => 'You picked the wrong shopper.', () => 'Really? Now?', () => 'Big mistake.'];
+const LEVEL_LINES = [x => `Level ${x.a.level}! About time.`, x => `Ding! ${x.a.level}.`, () => 'Ooh, I felt that one.', x => `${x.a.level} already? I only came in for milk.`, () => 'Level up! Do I look taller?', x => `That makes me a level ${x.a.level} ${x.cls.toLowerCase()}.`];
 const HELP_LINES = [() => 'Got you.', () => 'Hang in there!', () => 'On it!'];
 
 export function chatter(chan, a, x) {
-  const l = { zone: ZONE_LINES, trade: TRADE_LINES, say: SAY_LINES, pull: PULL_LINES, gank: GANK_LINES, hit: HIT_LINES, help: HELP_LINES }[chan];
+  const l = { zone: ZONE_LINES, trade: TRADE_LINES, say: SAY_LINES, pull: PULL_LINES, gank: GANK_LINES, hit: HIT_LINES, help: HELP_LINES, level: LEVEL_LINES }[chan];
   return pick(x.r, l)({ ...x, a });
 }
 

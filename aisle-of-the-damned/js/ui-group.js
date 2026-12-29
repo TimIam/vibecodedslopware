@@ -1,6 +1,6 @@
 // Aisle of the Damned: your group on the screen, under your own frame. A small header (how many, Invite, Leave group) and
 // a frame for everybody in it: name, class, level, health, resource, the leader's crown, and what is wrong when something
-// is (offline, dead, far away, in another zone). A click selects them; a right-click, or the button on the frame, opens the
+// is (offline, dead, far away, in another zone), and their pet's health. A click selects them, or the pet; a right-click, or the button on the frame, opens the
 // menu on a player (js/ui-social.js), which has what you may do with them. Who may do what is js/group.js.
 //
 //   Group.init({ G, crew, zoneName, portrait })   once, from main.js
@@ -29,11 +29,11 @@ export function init(c) {
 
 function make(key) {
   const f = document.createElement('div'); f.className = 'frame';
-  f.innerHTML = `<button type="button" class="fsel"></button><i class="mini"></i><div class="fname"><span></span><span></span></div><button type="button" class="fmenu" aria-haspopup="menu" hidden>${DOTS}</button><div class="bar hp"><i></i><span></span></div><div class="bar res" hidden><i></i></div><div class="auras sm"></div>`;
+  f.innerHTML = `<button type="button" class="fsel"></button><i class="mini"></i><div class="fname"><span></span><span></span></div><button type="button" class="fmenu" aria-haspopup="menu" hidden>${DOTS}</button><div class="bar hp"><i></i><span></span></div><div class="bar res" hidden><i></i></div><button type="button" class="fpet" hidden><i></i><span></span></button><div class="auras sm"></div>`;
   const q = s => f.querySelector(s);
-  Object.assign(f, { _sel: q('.fsel'), _mini: q('.mini'), _name: q('.fname').firstChild, _sub: q('.fname').lastChild, _menu: q('.fmenu'), _hp: q('.bar.hp i'), _say: q('.bar.hp span'), _res: q('.bar.res'), _au: q('.auras') });
+  Object.assign(f, { _sel: q('.fsel'), _mini: q('.mini'), _name: q('.fname').firstChild, _sub: q('.fname').lastChild, _menu: q('.fmenu'), _hp: q('.bar.hp i'), _say: q('.bar.hp span'), _res: q('.bar.res'), _pet: q('.fpet'), _au: q('.auras') });
   const menu = at => { const m = f._m.member; if (m) Social.menu({ ...m, agent: m.kind === 'agent', hired: m.kind === 'hired' }, at); };
-  f.onclick = ev => { if (ev.target.closest('.fmenu')) return; const m = f._m; if (m.member) ctx.crew.select(m.member.id); else if (m.ent.alive) ctx.G.selectTarget(m.ent); };
+  f.onclick = ev => { if (ev.target.closest('.fmenu')) return; const m = f._m; if (ev.target.closest('.fpet')) { if (m.pet?.alive) ctx.G.selectTarget(m.pet); return; } if (m.member) ctx.crew.select(m.member.id); else if (m.ent.alive) ctx.G.selectTarget(m.ent); };
   f._menu.onclick = ev => { const r = f._menu.getBoundingClientRect(); menu({ clientX: r.right, clientY: r.top, detail: ev.detail }); };
   // the menu key has no place of its own: beside the frame, and the menu takes the keyboard
   f.oncontextmenu = ev => { if (!f._m.member) return; ev.preventDefault(); const r = f.getBoundingClientRect(); menu(ev.button === 2 ? { clientX: ev.clientX, clientY: ev.clientY, detail: 1 } : { clientX: r.right, clientY: r.top, detail: 0 }); };
@@ -45,7 +45,7 @@ const part = (n, of) => (of > 0 ? Math.max(0, Math.min(100, 100 * n / of)) : 0).
 
 export function tick(w, hero) {
   if (!box || !ctx.G.char) return;
-  const G = ctx.G, crew = ctx.crew, list = crew.list(), mine = new Set(list.map(m => m.ent).filter(Boolean)), rows = list.map(m => ({ key: 'm' + m.id, member: m, ent: m.ent }));
+  const G = ctx.G, crew = ctx.crew, list = crew.list(), mine = new Set(list.map(m => m.ent).filter(Boolean)), rows = list.map(m => ({ key: 'm' + m.id, member: m, ent: m.ent, pet: petOf(w, m) }));
   // your pet, the boss who fights beside you, and what your groupmates brought into a dungeon: frames, but not members
   for (const e of w?.ents || []) if (e.alive && !mine.has(e) && (e.kind === 'ally' || (e.kind === 'pet' && e.ownerId === hero.id) || (e.grubb && e.team === hero.team))) rows.push({ key: 'e' + e.id, member: null, ent: e });
   set(head, 'hidden', !crew.on);
@@ -66,7 +66,9 @@ export function tick(w, hero) {
   // sent away: more than a line in the chat
   const S = G.social, gone = S?.removed; if (gone && gone !== told) { told = gone; UI.Toasts.toast({ kind: 'info', title: 'Group', text: gone.text, icon: UI.glyph('person', 'navy') }); }
 }
-function draw(f, { member: m, ent: e }, w, G, crew) {
+// What walks with a member. In a shared dungeon the pets of a player's companions come in under the player's name (js/dungeon-share.js).
+const petOf = (w, m) => (m.ent?.alive && w && (!m.ent.real || ctx.G.classes[m.cls]?.abilities.some(a => a.summon && !a.summon.stationary)) ? w.ents.find(e => e.isPet && e.alive && !e.stationary && e.ownerId === m.ent.id) : null) || null;
+function draw(f, { member: m, ent: e, pet }, w, G, crew) {
   const o = m || { name: e.name, hp: e.hp, max: e.maxHp, cls: e.classId, level: e.level }, cls = G.classes[o.cls]?.name || '';
   const st = m ? stateOf(m, ctx.zoneName) : { key: 'here', text: '' }, full = m || e.kind === 'ally', name = o.name + (!m && e.kind === 'pet' ? ' (pet)' : !m && e.grubb ? ' (fighting beside you)' : '');
   set(f._name, 'html', (o.leader ? `<i class="gcrown" title="Group leader">${CROWN}</i>` : '') + esc(name)); set(f._sub, 'text', full ? `${cls} L${o.level}` : '');
@@ -78,6 +80,8 @@ function draw(f, { member: m, ent: e }, w, G, crew) {
   set(f._hp, 'width', st.key === 'dead' ? '0%' : part(o.hp, o.max)); set(f._say, 'text', st.text);
   const type = G.classes[o.cls]?.resource, res = m && known && type && m.resMax > 0; set(f._res, 'hidden', !res);
   if (res) { const k = 'bar res ' + type; if (f._res.className !== k) f._res.className = k; set(f._res.firstChild, 'width', part(m.res, m.resMax)); }
+  set(f._pet, 'hidden', !pet);
+  if (pet) { const at = part(pet.hp, pet.maxHp); set(f._pet.firstChild, 'width', at); set(f._pet.lastChild, 'text', pet.name); set(f._pet, 'aria-label', `Target ${pet.name}, the pet of ${name}, health ${at}`); set(f._pet, 'aria-pressed', String(G.target === pet)); f._pet.classList.toggle('low', pet.hp < pet.maxHp * 0.3); }
   if (f._ic !== (e?.id ?? o.cls)) { f._ic = e?.id ?? o.cls; const live = f._mini.querySelector('canvas'); f._mini.querySelector('span')?.remove(); const s = document.createElement('span'); s.innerHTML = UI.mobIcon(e || { kind: 'ally', classId: o.cls }); f._mini.insertBefore(s, live); }
   Auras.sync(f._au, w, e || null, { max: 7 });
   ctx.portrait(f._mini, e?.alive ? e : null);
