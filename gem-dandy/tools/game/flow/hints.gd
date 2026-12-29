@@ -13,8 +13,10 @@ static func current(flow: Node) -> Array:
 		return ["", null]
 	if flow.mode == "job" and not flow.job.is_empty() and flow.job.get("teach", false):
 		return _first_order(flow)
-	if flow.mode != "job" or not flow.tutorial():
+	if flow.mode != "job":
 		return ["", null]
+	if not flow.tutorial():
+		return _elsewhere(flow)
 	var over := _run_over(flow)
 	if not over.is_empty():
 		return over
@@ -81,11 +83,29 @@ static func _run_over(flow: Node) -> Array:
 		else "A buyer is waiting at the register. Press Register to run over."
 	return [words, _rect(flow.bar.buttons[other])]
 
+## After the lessons: the first cutting order waits at the new station, or, from the manager's desk, somebody
+## the player had begun on and left.
+static func _elsewhere(flow: Node) -> Array:
+	if flow.travelling or flow.main.office.is_open() or flow.main.inspect.is_open() or not ["idle", "greet"].has(flow.stage):
+		return ["", null]
+	var order: Dictionary = flow.queue.head("cut")
+	if flow.queue.station != "cut" and order.get("stage", "") == "greet" and order.job.get("teach", false) \
+			and flow.waits_for_you(order):
+		return ["Your first cutting order! Press Cutting to go over to the cutting station.", _rect(flow.bar.buttons.cut)]
+	if flow.queue.station != "desk":
+		return ["", null]
+	for at in flow.queue.lines:
+		var t: Dictionary = flow.queue.head(at)
+		if flow.waits_for_you(t) and not flow.queue.waiting(t) and not ["result", "done"].has(t.stage):
+			return ["%s is waiting for you to finish. Press %s." % [t.job.person.name, flow.bar.NAMES[at]],
+				_rect(flow.bar.buttons[at])]
+	return ["", null]
+
 ## The first cutting order after buying the desk.
 static func _first_order(flow: Node) -> Array:
 	match flow.stage:
 		"greet":
-			return ["Your first cutting order! Press Take the job, and cut their stone at your desk.", _first(flow)]
+			return ["Your first cutting order! Press Take the job, and cut their stone at the wheel.", _first(flow)]
 		"result":
 			return ["A finer cut earns a bigger fee. Press Carry on.",
 				_rect(find_button(flow.result_card, ["Carry on"]))]

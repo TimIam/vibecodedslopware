@@ -81,6 +81,8 @@ Headless test `manage/test_office.gd`.
 - `set_stock(items)` now shows up to 24 pieces and copes with any number from 0.
 - `set_expansion(level)` 1..3: more counter places each step and a visibly grander room (floor, walls,
   display cases); the customer path, cashier, register and camera views keep working.
+- (Since moved: the cutting desk is a station of its own at the left-hand end of the counters, and with staff
+  the player has a manager's desk. See `gem-dandy/CLAUDE.md`.)
 - `set_cutting_desk(owned, tools)`: a cutting desk on the shop floor near the counter, on the cashier's side,
   in view from the counter view but hiding nothing; index gear and polishing lap visible when owned.
   `set_view("cutting")` looks at it. `set_desk_busy(bool)` spins the wheel with sparks. `desk_clicked`.
@@ -109,7 +111,7 @@ Headless test `manage/test_office.gd`.
 - **Cutting orders**: a new job type `cut` once the desk is owned and a cut is learned (at least one on a
   normal day, `Business.extra_customers` and upgrades still add customers): the customer brings a rough stone
   of some species and asks for a learned cut; the player goes to the desk (`set_view("cutting")`,
-  `main.cutting.open`), then `Business.service_fee` by quality, stars and experience; chipped earns nothing,
+  `main.cutting.open`), then `Business.service_fee` (the percentage of the perfect fee), stars and experience by quality,
   costs stars, and the customer is upset. The player may decline politely. The first order after buying the
   desk walks through it with a pointer hint.
 - **Staff**: a job whose role is on duty is handled by them without the player: the customer still walks in,

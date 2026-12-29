@@ -1,8 +1,9 @@
 extends Node
 ## The days, the customers' jobs and every 2D screen except the loupe view and handbook.
 ## Every button calls one of the plain functions below, so tests and dev_command play the same game.
-## Several customers are in the shop at once, in two lines (queue.gd): flow.job and flow.stage are those of
-## whoever is first at the counter the player is at; go() runs to the other one.
+## Several customers are in the shop at once, in up to three lines (queue.gd): flow.job and flow.stage are
+## those of whoever is first at the counter the player is at; go() runs to another. With hired help the
+## player's own place is the manager's desk: queue.station "desk", no customer in hand (stage idle).
 ##   mode:  title, intro, job, summary      (the office and the cutting desk open over title, intro, summary)
 ##   stage (in a job): idle (nobody at this counter), walking, greet, checkout, register, done   (buyers)
 ##                     walking, greet, stone, loupe, verdict, offer, haggle, result   (stones)
@@ -38,6 +39,7 @@ const BarterCard = preload("res://barter/card.gd")
 const Queue = preload("res://flow/queue.gd")
 const Stations = preload("res://flow/stations.gd")
 
+const VIEWS := {"register": "counter", "inspect": "inspect", "cut": "cutting", "desk": "desk"}    # the camera's
 const RING_BEAT := 0.9         # the pieces land on the counter, then they are boxes to scan
 const SHOUT := 2.6             # how long the parting words of someone walking out stay up
 const TRAVEL_MOST := 3.0       # seconds before the counter opens up even if the shop never says you are there
@@ -48,9 +50,9 @@ var rng := RandomNumberGenerator.new()
 var mode := "title"
 var queue: RefCounted          # who is in the shop, in which line, and where the player is (queue.gd)
 var cur: Dictionary = Queue.ticket({}, "register")    # the customer in hand: the next few read and write it
-var travelling := false        # running over to the other counter
+var travelling := false        # running over to another counter
 var _travel_left := 0.0
-var bar: Control               # the two counter buttons and the patience bars (stations.gd)
+var bar: Control               # the counters' buttons and the patience bars (stations.gd)
 var stage: String:
 	get:
 		return cur.stage
@@ -205,6 +207,8 @@ func setup(owner_main: Node) -> void:
 	main.shop.item_clicked.connect(_on_item_clicked)
 	main.shop.register_clicked.connect(_on_register_clicked)
 	main.shop.inspect_clicked.connect(go.bind("inspect"))
+	main.shop.manager_clicked.connect(_on_manager_clicked)
+	main.shop.staff_clicked.connect(func(role): go(Team.STATION[role]))
 	main.shop.stone_clicked.connect(_on_stone_clicked)
 	main.inspect.closed.connect(_on_loupe_closed)
 	main.inspect.verdict_requested.connect(open_verdict)
@@ -214,6 +218,7 @@ func setup(owner_main: Node) -> void:
 	main.handbook.viewed.connect(_on_book_viewed)
 	main.cutting.finished.connect(desk.on_finished)
 	main.cutting.cancelled.connect(desk.on_cancelled)
+	main.office.save = save    # in the middle of a day the morning is what the file keeps
 	main.office.closed.connect(_on_office_closed)
 	main.office.changed.connect(_on_office_changed)
 	main.office.lesson_requested.connect(desk.lesson)
@@ -334,7 +339,7 @@ func _shout(who: String, line: String, id: int) -> void:
 
 func _clear_screens() -> void:
 	queue.reset()
-	_stand_at("register")
+	_stand_at(home(), true)
 	stage = ""
 	for c in [title_card, intro_card, result_card, summary_card, desk_card, verdict_card, dialog, _toast]:
 		c.visible = false
@@ -358,7 +363,7 @@ func _clear_screens() -> void:
 ## the counter to clear, or "" for both.
 func _tidy_counter(which := "") -> void:
 	main.shop.clear_counter(which)
-	if which == "inspect":
+	if which == "inspect" or which == "cut":
 		return
 	main.shop.highlight_items([])
 	main.shop.show_register_total("")
@@ -404,7 +409,7 @@ func start_day() -> void:
 	mode = "intro"
 	_stock_the_morning()
 	sync_shop()
-	main.shop.set_view("counter")
+	main.shop.set_view(home_view())
 	jobs = _make_jobs()
 	job_index = -1
 	day_log = []
@@ -434,6 +439,7 @@ func open_door() -> void:
 	intro_card.visible = false
 	Sfx.play("click")
 	stage = "idle"
+	_present()
 	if fast:
 		queue.arrive()
 	else:
@@ -500,7 +506,31 @@ func _on_arrived(id: int) -> void:
 	if not t.is_empty():
 		queue.reached(t)
 
-# ---------------------------------------------------------------- the two counters
+# ---------------------------------------------------------------- the counters and the manager's desk
+
+## Is there such a place in the shop: a counter, the cutting station ("cut") or the manager's desk ("desk")?
+func has_station(where: String) -> bool:
+	match where:
+		"register", "inspect":
+			return true
+		"cut":
+			return "desk" in Game.tools
+		"desk":
+			return not Game.staff.is_empty() and not tutorial()
+	return false
+
+## Where the player belongs when nothing needs them: at the desk while anybody works for them today.
+func home() -> String:
+	return "desk" if not tutorial() and Game.staff.any(func(m): return m.get("on", true)) else "register"
+
+func home_view() -> String:
+	return "desk" if home() == "desk" else "counter"
+
+## Has the player begun on this customer, or is there nobody hired who would?
+func waits_for_you(t: Dictionary) -> bool:
+	if t.is_empty() or ["waiting", "walking", "staff", "staff_done"].has(t.stage):
+		return false
+	return not queue.waiting(t) or team.worker(t.job).is_empty()
 
 ## Whether the customer in hand is the one on screen: first at the player's counter, and the player there.
 func here() -> bool:
@@ -525,17 +555,22 @@ func _refocus() -> void:
 	cur = front if not front.is_empty() else Queue.ticket({}, queue.station)
 	_present()
 
-## Puts the player at a counter at once, with nothing of theirs on screen.
-func _stand_at(where: String) -> void:
+## Puts the player at a counter with nothing of theirs on screen; at_once: without the walk there.
+func _stand_at(where: String, at_once := false) -> void:
 	queue.station = where
 	travelling = false
 	cur = Queue.ticket({}, where)
 	main.checkout.process_mode = Node.PROCESS_MODE_INHERIT if where == "register" else Node.PROCESS_MODE_DISABLED
-	main.shop.player_go(where)
+	if at_once:
+		main.shop.place_player(where)
+	else:
+		main.shop.player_go(where)
 
-## Run over to the other counter ("register" or "inspect"). Whatever is half done at this one waits as it is.
+## Run over to another counter, the cutting station ("cut") or the manager's desk ("desk"). Whatever is half
+## done at this one waits as it is. At a counter with somebody hired for it you take their place, and whoever
+## is first in line is yours; when you go, they step back in for the next.
 func go(to: String) -> bool:
-	if mode != "job" or not Queue.PLACE.has(to) or to == queue.station or stage == "cutting" \
+	if mode != "job" or not has_station(to) or to == queue.station or stage == "cutting" \
 			or main.cutting.is_open() or main.office.is_open():
 		return false
 	_suspend()
@@ -546,10 +581,12 @@ func go(to: String) -> bool:
 	main.checkout.process_mode = Node.PROCESS_MODE_INHERIT if to == "register" else Node.PROCESS_MODE_DISABLED
 	travelling = true
 	_travel_left = TRAVEL_MOST
+	team.give_way()
 	main.shop.player_go(to)
-	main.shop.set_view("inspect" if to == "inspect" else "counter")
+	main.shop.set_view(VIEWS[to])
 	if fast:
 		_on_player_arrived(to)
+		queue.hand_over()
 	return true
 
 func _on_player_arrived(where: String) -> void:
@@ -579,6 +616,8 @@ func _present() -> void:
 		if mode == "job" and not travelling:
 			dialog.visible = false
 			_view()
+			if queue.station == "desk":
+				dialog.rest(_desk_choices())
 		return
 	_view()
 	dialog.visible = false
@@ -602,7 +641,19 @@ func _present() -> void:
 func _view() -> void:
 	var front: Dictionary = queue.head(queue.station)
 	var at_till: bool = not front.is_empty() and front.stage == "register"
-	main.shop.set_view("inspect" if queue.station == "inspect" else ("register" if at_till else "counter"))
+	main.shop.set_view("register" if at_till and queue.station == "register" else VIEWS[queue.station])
+
+## What there is to press at the manager's desk.
+func _desk_choices() -> Array:
+	return [{"text": "Stock and staff", "call": open_office, "fill": Style.TEAL.lightened(0.45)}]
+
+## One of the staff speaks up while the player is at the desk: in a bubble over them, for a while.
+func _overhear(who: String, line: String, role: String) -> void:
+	if mode != "job" or travelling or queue.station != "desk" or main.office.is_open():
+		return
+	if not dialog.visible:
+		dialog.rest(_desk_choices())
+	dialog.bubble.say(who, line, _speaker(role), _bubble_avoid, Team.LINGER)
 
 ## The shopkeeper's gestures are for the customer in front of them.
 func _gesture(what: String) -> void:
@@ -646,6 +697,8 @@ func _on_customer_clicked(id: int) -> void:
 		go(t.station)
 
 func _on_item_clicked(item_id: String) -> void:
+	if queue.station == "desk":    # too easily tapped by accident from back there
+		return
 	if queue.station != "register":
 		go("register")
 	else:
@@ -664,10 +717,16 @@ func _on_stone_clicked() -> void:
 		open_loupe()
 
 func _on_desk_clicked() -> void:
-	if queue.station == "inspect":
+	if queue.station == "cut":
 		accept_order()
-	elif not queue.head("inspect").is_empty():
-		go("inspect")
+	else:
+		go("cut")
+
+func _on_manager_clicked() -> void:
+	if queue.station == "desk":
+		open_office()
+	else:
+		go("desk")
 
 # ---------------------------------------------------------------- the speech box
 
@@ -677,6 +736,8 @@ func _say(who: String, line: String, choices: Array = [], speaker = null) -> voi
 	cur.said = [who, line, choices, speaker]
 	if here():
 		dialog.say(who, line, choices, _speaker(speaker))
+	elif speaker is String:
+		_overhear(who, line, speaker)
 
 func _talk(line: String, choices: Array) -> void:
 	_say(job.person.name, line, choices, customer_id)
@@ -686,7 +747,7 @@ func _greet() -> void:
 	stage = "greet"
 	main.shop.customer_emote(customer_id, "wave")
 	var helper: Dictionary = team.worker(job)
-	if helper.is_empty():
+	if helper.is_empty() or not team.ready(helper):    # not back in their place yet: queue.hand_over()
 		_say_greet()
 	else:
 		team.start(helper)
@@ -762,7 +823,7 @@ func send_away() -> void:
 	job.happy = false
 	day_log.append({"text": "%s: the counters were empty." % job.person.name, "good": -1})
 	Sfx.play("bad")
-	toast("Restock in the office after closing", Style.RED)
+	toast("Restock from your desk" if has_station("desk") else "Restock in the office after closing", Style.RED)
 	_leave()
 
 func tip_on(total: int) -> int:
@@ -796,7 +857,7 @@ func open_register() -> void:
 
 func _sale_line(item: Dictionary) -> Dictionary:
 	var line := {"name": item.name, "price": item.price}
-	for key in ["kind", "species"]:
+	for key in ["kind", "species", "id", "cut", "quality", "percent"]:    # how well it is cut shows in its box
 		if item.has(key):
 			line[key] = item[key]
 	return line
@@ -1264,7 +1325,8 @@ func end_day() -> void:
 	if queue.gave_up > 0:
 		day_news.append("%d gave up waiting today. The buttons at the top show who is waiting where." % queue.gave_up)
 	queue.reset()
-	_stand_at("register")
+	_stand_at(home())
+	main.shop.set_view(home_view())
 	stage = ""
 	Game.sour = maxi(0, Game.sour - 1)    # talk dies down
 	register.close()
@@ -1355,13 +1417,36 @@ func buy_upgrade(id: String) -> bool:
 func capacity() -> int:
 	return Business.capacity(Game.upgrades, Game.expansion)
 
-## Puts the shop on screen as it is now owned: upgrades, floor, cutting desk, staff and counters.
+## Puts the shop on screen as it is now owned: upgrades, floor, cutting station, staff and counters.
 func sync_shop() -> void:
+	main.shop.set_manager_desk(not Game.staff.is_empty())
 	main.shop.set_upgrades(Game.upgrades)
 	main.shop.set_expansion(Game.expansion)
 	main.shop.set_cutting_desk("desk" in Game.tools, Game.tools)
 	main.shop.set_staff(Game.staff.filter(func(m): return m.get("on", true)))
-	main.shop.set_stock(stock.duplicate())
+	if mode != "job":
+		main.shop.set_stock(stock.duplicate())
+		if queue.station != home():
+			_stand_at(home(), true)
+		return
+	# In the middle of a day: what is in boxes at the register, or out of its case for somebody, stays so.
+	var front: Dictionary = queue.head("register")
+	var at_work: bool = front.get("stage", "") == "staff"
+	var out: Array = []
+	if not front.is_empty():
+		out = front.job.items.map(func(it): return it.id).filter(func(id): return at_work or not front.job.remaining.has(id))
+	if front.get("stage", "") == "register":
+		main.shop.set_stock(stock.filter(func(s): return not out.has(s.id)))
+	else:
+		main.shop.set_stock(stock.duplicate())
+		for id in out:
+			main.shop.take_item(id)
+	if queue.station == "register":
+		main.shop.highlight_items(highlighted)
+	if not has_station(queue.station):
+		_stand_at("register")
+		_refocus()
+		_present()
 
 ## Mr. Opal refills the counters during the lessons, and a shop with no stock yet gets a starter set.
 func _stock_the_morning() -> void:
@@ -1385,8 +1470,20 @@ func _fill_stock(want: int) -> void:
 		names.append(piece.name)
 		stock.append(piece)
 
-## The office covers the title, the day card or the day summary, and hands them back when closed.
+## The office covers the title, the day card or the day summary, and hands them back when closed. In the
+## middle of a day it opens at the manager's desk only, and the shop waits meanwhile (see office.gd).
 func open_office(tab := "") -> bool:
+	if mode == "job" and queue.station == "desk" and not travelling:
+		if main.office.is_open():
+			_show_office(tab)
+			return true
+		if main.handbook.is_open():
+			main.handbook.close()
+		dialog.visible = false
+		news.dismiss()
+		Sfx.play("click")
+		_show_office(tab)
+		return true
 	if not ["title", "intro", "summary"].has(mode) or not desk.task.is_empty():
 		return false
 	if not main.office.is_open():
@@ -1394,7 +1491,7 @@ func open_office(tab := "") -> bool:
 		_stock_the_morning()
 		_hide_menus()
 		sync_shop()
-		main.shop.set_view("counter")
+		main.shop.set_view(home_view())
 		Sfx.play("click")
 	_show_office(tab)
 	return true
@@ -1410,20 +1507,31 @@ func leave_office() -> void:
 		main.office.close()
 		_closing_office = false
 
-## Everything out of the way of the cutting desk.
+## Everything out of the way of the cutting desk, and the shopkeeper at it.
 func to_desk() -> void:
 	leave_office()
 	_hide_menus()
+	main.shop.player_go("cut")
 
 func back_to_office(tab := "") -> void:
 	_hide_menus()
 	sync_shop()
-	main.shop.set_view("counter")
+	main.shop.player_go(home())
+	main.shop.set_view(home_view())
 	_show_office(tab)
 
 func _show_office(tab: String) -> void:
+	main.office.open_shop = mode == "job"
+	main.office.held = _chosen() if mode == "job" else []
 	main.office.set("paid_lessons", Game.paid_lessons)    # so it can offer a paid lesson again, free
 	main.office.open(tab)
+
+## The pieces somebody in the shop has asked for: not to be sold off under their noses.
+func _chosen() -> Array:
+	var out := []
+	for t in queue.lines.register:
+		out.append_array(t.job.items.map(func(it): return it.id))
+	return out
 
 func _put_away_desk() -> void:
 	desk.reset()
@@ -1436,10 +1544,12 @@ func _on_office_closed() -> void:
 		return
 	news.dismiss()
 	sync_shop()
-	Game.save_game()
+	save()
 	match mode:
+		"job":
+			_present()
 		"summary":
-			main.shop.set_view("counter")
+			main.shop.set_view(home_view())
 			Screens.summary(summary_card, self)
 			summary_card.visible = true
 		"title":
@@ -1449,7 +1559,7 @@ func _on_office_closed() -> void:
 
 func _on_office_changed() -> void:
 	sync_shop()
-	Game.save_game()
+	save()
 
 func _on_upgrade_requested(id: String) -> void:
 	buy_upgrade(id)
@@ -1505,6 +1615,10 @@ func toast(text: String, color: Color, stay := 0.8) -> void:
 	if main.office.is_open():
 		to = main.office.banner_y(_toast.get_combined_minimum_size().y)
 		from = to
+	elif mode == "job" and queue.station != "register" and dialog.panel.is_visible_in_tree():
+		# Away from the register the middle of the picture is the work: just over the buttons instead.
+		to = dialog.panel.get_global_rect().position.y - _toast.get_combined_minimum_size().y - 12.0
+		from = to
 	_toast.position = Vector2(area.position.x + (area.size.x - _toast.get_combined_minimum_size().x) * 0.5, from)
 	_toast.visible = true
 	_toast.modulate.a = 1.0
@@ -1536,13 +1650,7 @@ func skip() -> void:
 	else:
 		match stage:
 			"idle":
-				var other := "inspect" if queue.station == "register" else "register"
-				if not queue.head(other).is_empty():
-					go(other)
-				elif queue.pending():
-					queue.arrive()
-				elif queue.empty():
-					end_day()
+				_skip_idle()
 			"walking":
 				_greet()
 			"greet":
@@ -1579,7 +1687,35 @@ func skip() -> void:
 			"result", "done", "staff_done":
 				carry_on()
 
-## Sends everybody home, puts this customer next, lets them in and takes the player to their counter.
+## Nobody in hand: go to whoever needs the player, see the staff's customers along, or let the next one in.
+func _skip_idle() -> void:
+	queue.hand_over()
+	for at in queue.lines:
+		if at != queue.station and waits_for_you(queue.head(at)):
+			go(at)
+			return
+	for at in queue.lines:
+		var t: Dictionary = queue.head(at)
+		match t.get("stage", ""):
+			"walking":
+				queue.reached(t)
+				return
+			"staff":
+				with_ticket(t, team.finish)
+				return
+			"staff_done":
+				with_ticket(t, carry_on)
+				return
+			"greet":    # their employee is on the way back
+				go(at)
+				return
+	if queue.pending():
+		queue.arrive()
+	elif queue.empty():
+		end_day()
+
+## Sends everybody home, puts this customer next, lets them in and takes the player to their counter,
+## or to the desk when somebody is hired to see to them.
 func _force_job(spec: Dictionary) -> void:
 	if mode != "job":
 		if mode != "intro":
@@ -1587,7 +1723,7 @@ func _force_job(spec: Dictionary) -> void:
 		_begin_job()
 		intro_card.visible = false
 	queue.reset()
-	_stand_at(Queue.station_of(spec.type))
+	_stand_at(Queue.station_of(spec.type) if team.helper(spec).is_empty() else "desk")
 	for c in [result_card, verdict_card, desk_card]:
 		c.visible = false
 	register.close()
@@ -1603,7 +1739,7 @@ func _force_job(spec: Dictionary) -> void:
 	main.shop.set_stock(stock.duplicate())    # anything half fetched goes back in its case
 	job_index = maxi(job_index, -1)
 	jobs.insert(mini(job_index + 1, jobs.size()), spec)
-	main.shop.set_view("inspect" if queue.station == "inspect" else "counter")
+	_present()
 	queue.arrive(true)
 
 ## Adds a customer to their line without disturbing anyone.
@@ -1617,7 +1753,7 @@ func _spec(p: PackedStringArray) -> Dictionary:
 	var kind := p[1] if p.size() > 1 else ""
 	if kind == "buy":
 		return {"type": "buy", "count": 2, "method": "cash"}
-	if kind == "cut" and p.size() > 3 and Gems.SPECIES.has(p[2]) and Business.CUTS.has(p[3]):
+	if kind == "cut" and p.size() > 3 and has_station("cut") and Gems.SPECIES.has(p[2]) and Business.CUTS.has(p[3]):
 		return {"type": "cut", "species": p[2], "cut": p[3]}
 	if (kind == "sell" or kind == "appraise") and p.size() > 2 and Gems.CASES.has(p[2]):
 		return {"type": kind, "case": p[2], "carats": Days.carats_for(p[2], Game.money, rng)}
@@ -1629,6 +1765,7 @@ func state() -> Dictionary:
 		"xp": Game.xp, "level": Game.level, "stock": stock.size(), "expansion": Game.expansion, "tools": Game.tools,
 		"learned": Game.learned, "rough": Game.rough.size(), "office": main.office.is_open(),
 		"station": queue.station, "till": queue.lines.register.size(), "inspect": queue.lines.inspect.size(),
+		"cut_line": queue.lines.cut.size(),
 		"cutting": main.cutting.is_open(), "staff": Game.staff.map(func(m): return m.role)}
 	if not job.is_empty():
 		d["type"] = job.type
@@ -1648,7 +1785,7 @@ func state() -> Dictionary:
 ## For tests and pictures, on this computer only. See CONTRACT.md and STAGE2.md.
 ##   xp:N, money:N (both add), office:<tab>, tool:<id>, learn:<cut>, hire:<role>, cut:<score 0..100>,
 ##   customer:<who> (sends the others home), join:<who> (adds them to their line), arrive (the next of
-##   today's), go:register|inspect, wait:<seconds> of the shop's day.
+##   today's), go:register|inspect|cut|desk, wait:<seconds> of the shop's day.
 ##   <who>: buy, sell:<case>, appraise:<case>, cut:<species>:<cut>
 ## Where everything that can be clicked is, in window pixels, so a browser test can use a real mouse or finger.
 func _spots() -> Dictionary:
@@ -1742,7 +1879,7 @@ func dev_command(command: String) -> String:
 			if main.office.is_open():
 				main.office.refresh()
 		"office":
-			if mode == "job":
+			if mode == "job" and queue.station != "desk":
 				start_day()    # the day begins again when the office closes
 			open_office(arg)
 		"tool":
@@ -1764,6 +1901,13 @@ func dev_command(command: String) -> String:
 				else:
 					member["on"] = true
 				_dev_bought()
+		"part":    # part:<score>[:<facets>] cuts that many (half of them) about this well, and leaves the desk there
+			main.cutting.fill(int(p[2]) if p.size() > 2 else main.cutting.facets / 2, float(arg) / 100.0, 0.08)
+		"piece":   # piece:<species>:<cut>:<score> puts one you cut in the counters
+			Game.stock.append(Business.cut_piece(arg, p[2], float(p[3]) / 100.0, Game.piece_id()))
+			main.shop.set_stock(Game.stock)
+		"aim":     # aim:<score> stops the needle about this well
+			main.cutting.take_aim(float(arg) / 100.0)
 		"cut":
 			if main.cutting.is_open():
 				main.cutting.auto_finish(clampf(float(arg) / 100.0, 0.0, 1.0))
@@ -1781,9 +1925,7 @@ func dev_command(command: String) -> String:
 	return JSON.stringify(state())
 
 func _dev_bought() -> void:
-	main.shop.set_expansion(Game.expansion)
-	main.shop.set_cutting_desk("desk" in Game.tools, Game.tools)
-	main.shop.set_staff(Game.staff.filter(func(m): return m.get("on", true)))
+	sync_shop()
 	save()
 	if main.office.is_open():
 		main.office.refresh()

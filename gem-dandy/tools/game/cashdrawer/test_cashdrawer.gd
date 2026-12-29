@@ -106,6 +106,13 @@ func _sale(count := 1, day := 9) -> void:
 	till.take_payment()
 	await _settle()
 
+## A sale that is not paid exactly.
+func _sale_with_change(day := 9) -> void:
+	for i in 20:
+		await _sale(1, day)
+		if till.step == "change":
+			return
+
 ## Puts exactly this much on the counter.
 func _put(amount: int) -> void:
 	till.clear_change()
@@ -145,6 +152,10 @@ func _run() -> void:
 		root.size = size
 		await _frames(5)
 		await _on_screen(size)
+	for size in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(430, 850), Vector2i(430, 676), Vector2i(956, 440)]:
+		root.size = size
+		await _frames(5)
+		await _tower(size)
 	root.size = Vector2i(430, 850)
 	await _frames(5)
 	await _lesson()
@@ -334,6 +345,126 @@ func _on_screen(size: Vector2i) -> void:
 		var slots: Array = till.COINS.map(func(v): return parts["slot %d" % v])
 		_ok(not slots.any(func(s): return s.intersects(mat) or s.intersects(parts.hand) or s.intersects(parts.back)),
 			"%dx%d, shop size %d: drawer, counter and buttons keep apart" % [size.x, size.y, expansion])
+
+## A silly amount: a hundred bills, one tap each, make one tower up to the ceiling.
+func _tower(size: Vector2i) -> void:
+	var where := ", %dx%d" % [size.x, size.y]
+	print("a hundred bills", where)
+	await _sale_with_change()
+	var slot := _screen_point(cash.compartments[1])
+	for i in cash.TOWER_FROM - 1:
+		_mouse(slot, true)
+		_mouse(slot, false)
+	await _settle()
+	_ok(till.hand.size() == 15 and cash.tower_rect() == null, "fifteen are still a pile" + where, str(till.hand.size()))
+	var heights := []
+	var remarks := {}
+	for i in cash.FULL_TOWER - 15:
+		_mouse(slot, true)
+		_mouse(slot, false)
+		for n in 24:
+			cash.step(1.0 / 60.0)
+		heights.append(cash.tower_height())
+		await _frames(1)
+		if cash.bubble.visible:
+			remarks[cash.bubble.line_label.text] = true
+			_clear_bubble(where)
+	await _settle()
+	var due: int = till.change_due()
+	_ok(till.hand.size() == 100 and cash.counter_values().size() == 100 and cash.counter_label.text == "$100",
+		"a hundred taps on one spot put a hundred on the counter" + where, str(till.hand.size()))
+	var rising := true
+	for i in range(1, heights.size()):
+		rising = rising and heights[i] > heights[i - 1] + 0.004
+	_ok(rising and heights[0] < 0.2, "each one makes it higher" + where, str(heights))
+	_ok(absf(cash.tower_height() - 1.0) < 0.01, "and the hundredth is at the ceiling" + where, str(cash.tower_height()))
+	_ok(remarks.size() == 2, "the customer has something to say about it" + where, str(remarks.keys()))
+	var screen := Rect2(Vector2(0, 70), main.screen_size() - Vector2(0, 70)).grow(1.0)
+	var shaft: Rect2 = cash.tower_rect()
+	var over := []
+	for c in [cash.due_label, cash.counter_label, cash.message, cash.hand_button, cash.back_button] + cash.compartments.values():
+		var r: Rect2 = c.get_global_rect()
+		if r.intersects(shaft) or not screen.encloses(r):
+			over.append("%s %s" % [c, r])
+	_ok(over.is_empty() and screen.encloses(shaft) and shaft.encloses(cash.piece_rect(1)),
+		"all of it is on the screen, over no button, slot or word" + where, "%s %s" % [shaft, over])
+
+	var glass: Rect2 = cash._screen.get_global_rect()
+	_ok([cash._head_due, cash._head_counter, cash.due_label, cash.counter_label, cash.message].all(
+		func(l): return glass.encloses(l.get_global_rect())), "the till's words fit its smaller screen" + where,
+		"%s, %s %s" % [glass, cash.message.get_global_rect(), cash._head_counter.get_global_rect()])
+
+	# More than fit are squeezed in, and the money still counts right.
+	for value in [50, 20, 5]:
+		await _click(_screen_point(cash.compartments[value]))
+	_ok(till.in_hand() == 175 and absf(cash.tower_height() - 1.0) < 0.01, "more go under the ceiling too" + where,
+		str(cash.tower_height()))
+	var began := Time.get_ticks_usec()
+	for i in 200:
+		cash.step(1.0 / 60.0)
+	print("        a step of %d bills: %.3f ms" % [till.hand.size(), (Time.get_ticks_usec() - began) / 200000.0])
+
+	# Off the top, by a tap anywhere on it, a finger, or a drag.
+	await _click(shaft.position + shaft.size * Vector2(0.5, 0.5))
+	_ok(till.hand.size() == 102 and not till.hand.has(5), "a tap on the tower takes the top one back" + where)
+	await _tap(cash.piece_rect(20).get_center())
+	_ok(till.hand.size() == 101 and not till.hand.has(20), "a finger too" + where)
+	await _drag(cash.piece_rect(50).get_center(), _screen_point(cash.compartments[50]))
+	_ok(till.hand.size() == 100 and not till.hand.has(50), "or it is dragged off" + where)
+	await _drag(cash.piece_rect(1).get_center(), _screen_point(cash.mat))
+	await _drag(_screen_point(cash.compartments[10]), shaft.position + shaft.size * Vector2(0.5, 0.9))
+	_ok(till.hand.size() == 101 and till.hand.back() == 10 and cash.piece_rect(10).position.y < shaft.position.y + 40.0,
+		"one dragged to its foot hops to the top" + where, str(cash.piece_rect(10)))
+	cash.back_button.pressed.emit()
+	await _settle()
+	_ok(till.in_hand() == 0 and cash._pieces.is_empty() and cash.tower_rect() == null,
+		"Put it all back takes the tower down" + where, str(cash._pieces.size()))
+	await _put(due)
+	_ok(cash.tower_rect() == null and cash.message.text.contains("Hand it over"), "and the right change is as ever" + where)
+	till.clear_change()
+	for i in due:
+		till.add_change(1)
+	await _settle()
+	var money: int = game.money
+	var price: int = till.total
+	cash.hand_button.pressed.emit()
+	await _frames(3)
+	_ok(flow.stage == "done" and game.money == money + price + flow.tip_on(price),
+		"a tower of ones is change like any other" + where, "%d of them" % due)
+	# And a silly one can be handed over: too much is given away, as with any amount.
+	await _sale_with_change()
+	for i in 100:
+		till.add_change(1)
+	await _settle()
+	money = game.money
+	price = till.total
+	var extra: int = maxi(0, 100 - till.change_due())
+	cash.hand_button.pressed.emit()
+	await _frames(3)
+	_ok(flow.stage == "done" and game.money == money + price - extra + flow.tip_on(price), "and so can a hundred be" + where)
+	# The first day it is only pointed out, in a bubble that finds room.
+	await _sale_with_change(1)
+	for i in 100:
+		till.add_change(50)
+	await _settle()
+	cash.hand_button.pressed.emit()
+	await _frames(3)
+	_ok(till.step == "change" and cash.bubble.line_label.text.contains("too much"), "too much is said aloud" + where)
+	_clear_bubble(where)
+
+var _told := {}
+func _clear_bubble(where: String) -> void:
+	var said: Rect2 = cash.bubble.rect()
+	var on := []
+	for r in [cash.tower_rect(), cash.mat.get_global_rect(), cash._tray.get_global_rect(), cash.hand_button.get_global_rect(),
+			cash.back_button.get_global_rect(), cash.due_label.get_global_rect(), cash.counter_label.get_global_rect(),
+			cash.message.get_global_rect()]:
+		if r != null and said.intersects(r):
+			on.append(r)
+	var key: String = cash.bubble.line_label.text + where
+	if not _told.has(key) or not on.is_empty() and _told[key]:
+		_told[key] = on.is_empty()
+		_ok(on.is_empty(), "\"%s\" covers nothing%s" % [cash.bubble.line_label.text, where], "%s over %s" % [said, on])
 
 ## The first day: the arrow shows a drag from the drawer to the counter, then the button.
 func _lesson() -> void:

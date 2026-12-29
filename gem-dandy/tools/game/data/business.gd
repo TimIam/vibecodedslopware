@@ -53,7 +53,7 @@ const CUT_ORDER := ["cabochon", "step", "oval", "cushion", "brilliant"]
 ## A lesson is passed on glass with at least this score.
 const LESSON_PASS := 0.55
 
-## Rough stones from the supplier. base: what a fair cabochon of it is worth, set in jewelry.
+## Rough stones from the supplier. base: times the cut's value and PERFECT, what a perfect stone of it is worth.
 const ROUGH := {
 	"diamond":  {"price": 90, "base": 110},
 	"ruby":     {"price": 75, "base": 95},
@@ -63,18 +63,22 @@ const ROUGH := {
 const ROUGH_LIMIT := 6
 const ROUGH_PER_DAY := 3    # the supplier only has so much each day
 
-## Lowest score for each quality, best last.
+## Lowest score for each quality, best last. A name, stars and experience only: money goes by the percentage.
+## was: the percentage a piece from before percentages were kept is taken for (how it looks, never its price).
 const QUALITY := [
-	{"id": "chipped", "name": "Chipped", "at": 0.0,  "mult": 0.2},
-	{"id": "fair",    "name": "Fair",    "at": 0.45, "mult": 1.0},
-	{"id": "fine",    "name": "Fine",    "at": 0.68, "mult": 1.4},
-	{"id": "superb",  "name": "Superb",  "at": 0.86, "mult": 1.9},
+	{"id": "chipped", "name": "Chipped", "at": 0.0,  "was": 30},
+	{"id": "fair",    "name": "Fair",    "at": 0.45, "was": 60},
+	{"id": "fine",    "name": "Fine",    "at": 0.68, "was": 80},
+	{"id": "superb",  "name": "Superb",  "at": 0.86, "was": 96},
 ]
+const PERFECT := 1.9
+const SETTING := 30    # what being set in gold adds to a stone
 
+## By the percentage that is shown, so that 68% is always the same grade.
 static func quality_for(score: float) -> Dictionary:
 	var out: Dictionary = QUALITY[0]
 	for q in QUALITY:
-		if score >= q.at:
+		if percent(score) >= roundi(q.at * 100.0):
 			out = q
 	return out
 
@@ -87,15 +91,31 @@ static func quality(id: String) -> Dictionary:
 static func _fives(x: float) -> int:
 	return int(round(x / 5.0)) * 5
 
-## What the finished stone is worth.
-static func stone_price(species: String, cut: String, quality_id: String) -> int:
-	return _fives(ROUGH[species].base * CUTS[cut].value * quality(quality_id).mult)
+# The money of a cut stone. Tim: "make sure the percentage of the cut is directly proportional to the profit
+# that you're making from cutting it." So: profit = percentage x the profit of a perfect cut, in whole dollars.
+# No bands, steps, minimums or bonuses here.
 
-## What a customer pays to have their own rough cut. A chipped job earns nothing.
-static func service_fee(cut: String, quality_id: String) -> int:
-	if quality_id == "chipped":
-		return 0
-	return _fives(30.0 + 40.0 * CUTS[cut].value * quality(quality_id).mult)
+## The cut as a whole percentage, the number the player is shown and paid by.
+static func percent(score: float) -> int:
+	return clampi(roundi(score * 100.0), 0, 100)
+
+## What a perfectly cut piece sells for, set.
+static func perfect_price(species: String, cut: String) -> int:
+	return _fives(ROUGH[species].base * CUTS[cut].value * PERFECT) + SETTING
+
+## What it brings in less what the rough cost.
+static func perfect_profit(species: String, cut: String) -> int:
+	return perfect_price(species, cut) - int(ROUGH[species].price)
+
+static func cut_profit(species: String, cut: String, score: float) -> int:
+	return roundi(percent(score) * perfect_profit(species, cut) / 100.0)
+
+## A customer's own rough costs the shop nothing: all of the fee is profit.
+static func perfect_fee(cut: String) -> int:
+	return _fives(30.0 + 40.0 * CUTS[cut].value * PERFECT)
+
+static func service_fee(cut: String, score: float) -> int:
+	return roundi(percent(score) * perfect_fee(cut) / 100.0)
 
 ## Cuts that can be learned or used with these tools at this level.
 static func cut_open(cut: String, tools: Array, level: int) -> bool:
@@ -106,12 +126,22 @@ static func cut_open(cut: String, tools: Array, level: int) -> bool:
 ## The piece of jewelry each cut is set into.
 const SETTINGS := {"cabochon": "bracelet", "step": "ring", "oval": "necklace", "cushion": "earrings", "brilliant": "tiara"}
 
-## A cut stone set as a piece for the counters: {id, kind, species, price, name, cut, quality}.
-static func cut_piece(species: String, cut: String, quality_id: String, id: String) -> Dictionary:
+## A cut stone set as a piece for the counters: {id, kind, species, price, name, cut, quality, percent}.
+static func cut_piece(species: String, cut: String, score: float, id: String) -> Dictionary:
 	var kind: String = SETTINGS[cut]
-	return {"id": id, "kind": kind, "species": species, "cut": cut, "quality": quality_id,
-		"price": stone_price(species, cut, quality_id) + 30,
-		"name": "%s %s %s" % [quality(quality_id).name, Gems.SPECIES[species].one, kind]}
+	var grade := quality_for(score)
+	return {"id": id, "kind": kind, "species": species, "cut": cut, "quality": grade.id, "percent": percent(score),
+		"price": int(ROUGH[species].price) + cut_profit(species, cut, score),
+		"name": "%s %s %s" % [grade.name, Gems.SPECIES[species].one, kind]}
+
+## How spoiled a piece looks: 0 clean .. 1 ruined. A supplier's piece is always clean.
+static func wear(piece: Dictionary) -> float:
+	if not piece.has("cut"):
+		return 0.0
+	return wear_for(float(piece.get("percent", quality(piece.get("quality", "superb")).was)) / 100.0)
+
+static func wear_for(score: float) -> float:
+	return clampf((0.9 - score) / 0.65, 0.0, 1.0)
 
 ## The piece's name as it reads in the middle of a sentence: "your superb emerald bracelet". A cut
 ## stone's quality is a plain word; a supplier's "Dewdrop" is the piece's own name and keeps its capital.
@@ -123,9 +153,19 @@ static func spoken(piece: Dictionary) -> String:
 static func wholesale(piece: Dictionary) -> int:
 	return maxi(5, _fives(float(piece.price) * 0.5))
 
-## When the counters are full a new piece goes to the trade instead, for this much.
+const TRADE := 0.55    # what the trade pays for a perfectly cut piece, of its price in the counters
+
+## How far ahead of the rough's cost a perfect cut sold to the trade is. Never a loss.
+static func trade_profit(species: String, cut: String) -> int:
+	return maxi(0, roundi(perfect_price(species, cut) * TRADE) - int(ROUGH[species].price))
+
+## What the trade pays for a piece: when the counters are full a new piece goes to them, and the office can
+## sell one off. A stone cut here follows the same rule as in the counters (Tim: profit directly
+## proportional to the cut): the rough back, and the percentage of a perfect cut's profit at the trade.
 static func trade_price(piece: Dictionary) -> int:
-	return _fives(float(piece.price) * 0.55)
+	if not (piece.has("cut") and piece.has("percent")):    # from before the percentage was kept
+		return roundi(float(piece.price) * TRADE)
+	return int(ROUGH[piece.species].price) + roundi(int(piece.percent) * trade_profit(piece.species, piece.cut) / 100.0)
 
 # ---------------------------------------------------------------- the shop floor
 

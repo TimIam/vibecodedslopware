@@ -10,6 +10,7 @@ const Business = preload("res://data/business.gd")
 const Ui = preload("res://flow/ui.gd")
 const Stars = preload("res://flow/stars.gd")
 const Hints = preload("res://flow/hints.gd")
+const Portrait = preload("res://cut/portrait.gd")
 
 static func _button(box: Node, text: String, fill: Color, call: Callable, text_color := Style.INK, size := 19) -> Button:
 	var b := Ui.wide_button(text, fill, size, text_color)
@@ -53,7 +54,7 @@ static func intro(card: Control, flow: Node) -> void:
 	var name := "Open for business"
 	var text := "%d customers today. Buyers, sellers and stones to appraise. Take care with each call." % flow.jobs.size()
 	if flow.jobs.any(func(j): return j.type == "cut"):
-		text = "%d customers today, and at least one wants a stone cut at your desk." % flow.jobs.size()
+		text = "%d customers today, and at least one wants a stone cut at your cutting station." % flow.jobs.size()
 	if Days.TUTORIAL.has(Game.day):
 		name = Days.TUTORIAL[Game.day].title
 		text = Days.TUTORIAL[Game.day].text
@@ -110,6 +111,8 @@ static func result(card: Control, flow: Node) -> void:
 	card.clear()
 	var r: Dictionary = flow.result
 	card.body.add_child(Ui.text(r.head, 32, r.color, true))
+	if r.get("picture") != null:    # a stone just cut, as it came off the wheel
+		card.body.add_child(Portrait.new(r.picture, 96.0 if card.size.y < 560.0 else 150.0))
 	for line in r.lines:
 		card.body.add_child(Ui.text(line.text, 18, line.color))
 	if r.stars != 0:
@@ -201,11 +204,10 @@ static func _level_bar(box: Node) -> void:
 static func choose_cut(card: Control, flow: Node, species: String, cuts: Array) -> void:
 	card.clear()
 	card.body.add_child(Ui.text("Which cut?", 28, Style.PLUM, true))
-	card.body.add_child(Ui.text("A rough %s. The harder the cut, the more the stone is worth."
+	card.body.add_child(Ui.text("A rough %s. The harder the cut, the more it can make: an 80%% cut makes 80%% of it."
 		% Gems.SPECIES[species].one, 17, Style.INK, true))
 	for cut in cuts:
-		var fine: int = Business.cut_piece(species, cut, "fine", "").price
-		_button(card.body, "%s  -  fine one sells for %s" % [Business.CUTS[cut].name, Ui.money(fine)], Style.GOLD,
+		_button(card.body, "%s  -  a perfect one makes %s" % [Business.CUTS[cut].name, Ui.money(Business.perfect_profit(species, cut))], Style.GOLD,
 			flow.desk.cut_own.bind(flow.desk.choosing, cut), Style.INK, 18)
 	_button(card.foot, "Back to the office", Style.PAPER, flow.back_to_office.bind("desk"))
 
