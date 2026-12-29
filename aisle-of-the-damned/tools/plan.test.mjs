@@ -185,6 +185,9 @@ test('with real players: only the leader has a plan, and nothing about it goes o
   let g = rig({ foes: [[60, 0]], real: 1, leads: false }); g.run(40); assert.equal(g.P.lead, null); assert.equal(g.lines.length, 0); assert.equal(g.P.choose({ id: 'grind', n: 1 }), false); assert.equal(g.P.now.id, 'quest');
   g = rig({ foes: [[60, 0]], real: 1, leads: true }); g.run(18); assert.ok(g.P.lead); assert.equal(readOrder({ v: 1, c: 'bob', o: 'plan', s: 'f:z', i: 1 }), null); assert.ok(SLICES.some(s => s.id === 'plan'));
 });
+test('a fighter who is in no list of the group is left to itself', () => {
+  const g = rig({ foes: [[60, 0]] }); delete g.pals[0].partyId; assert.equal(g.P.posted(g.pals[0]), false); g.run(20); assert.equal(g.P.lead, null); assert.equal(g.P.prey(g.pals[0]), null);
+});
 test('the group is gone: so is the plan', () => { const g = hunt({}); g.run(1); g.G.party.length = 1; g.run(0.5); assert.equal(g.P.now.chosen, false); assert.equal(g.P.target, null); });
 
 // ---------------------------------------------------------------- the words

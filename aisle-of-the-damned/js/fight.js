@@ -399,7 +399,7 @@ export function stepMonster(w, m, dt, move, hooks = {}) {
   if (!tgt && !attacker && C.isHardCC(w, m)) { m.autoTarget = null; return; }      // stunned or asleep: it notices nobody and goes nowhere
   if (!tgt || idle) {
     if (!tgt && attacker && attacker.team !== m.team && C.canSee(m, attacker)) tgt = attacker;
-    let bd = m.aggroR || 9;
+    let bd = Threat.noticeR(m);
     if (!tgt) for (const o of nearby(w, m.x, m.z, bd)) {      // the spatial grid: only what is near
       if (!o.alive || o.team === m.team || o.isPet && !o.alive || o.kind === 'npc') continue;
       if (o.calm || fish && w.swim && !inWater(o)) continue;

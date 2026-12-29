@@ -27,6 +27,11 @@ const LINES = {
   here_node: { all: [() => 'This one. I will keep watch.', () => 'There you go. I have your back.'] },
   here_road: { all: [x => `There is the road to ${x.to}. After you.`, x => `${x.to} is right down there. Lead on.`] },
   respawn: { all: [x => `This is the place for ${the(x.name)}. Give it a moment.`, () => 'Somebody was here before us. They will be back.'] },
+  inway: { all: [x => `That pack is in the way: ${x.name} and friends. Shall we clear it?`, () => 'No way round these that I like. Shall we clear them?', x => `${x.name}, right across the way. Take them on?`], shy: [() => 'Um. They are standing in the way. Do we fight them?'], grumpy: [() => 'Of course they stand right in the way. Clear them?'] },
+  inway1: { all: [x => `${x.name}, right in the way. Shall we clear it?`, x => `That ${x.name} will not let us past. Take it on?`] },
+  toobig: { all: [x => `Not through there. ${x.name} is more than we can chew.`, () => 'I do not like those odds. Not that way.'] },
+  clearing: { all: [() => 'Right. One at a time.', () => 'Clearing the way, then.'] },
+  round: { all: [() => 'The long way round it is.', () => 'All right, there is another way. Longer, though.'] },
   back: { all: [() => 'No hurry. I will be right here.', () => 'Take your time.', () => 'All right, whenever you are ready.'], lively: [() => 'Fine, fine. But I am bouncing on my toes here.'], shy: [() => 'Sorry. No rush.'], grumpy: [() => 'Or we stand here. Also fine.'] },
   no: { all: [() => 'All right. Say the word when you are.', () => 'Got it. I will wait.'], shy: [() => 'Oh, sure. Sorry.'], grumpy: [() => 'Suit yourself.'] },
   // starting the fight

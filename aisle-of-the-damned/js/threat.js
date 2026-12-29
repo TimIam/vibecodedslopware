@@ -14,6 +14,8 @@ export const THREAT = {
   close: 6,               // m that count as beside it
   taunt: 1.1, hold: 3,    // a taunt: this much above the top, and it looks at nobody else for these seconds
 };
+/** How far off a monster notices somebody. The one place for it: js/fight.js goes by it, and js/lead-way.js keeps out of it. */
+export const noticeR = m => m.aggroR || 9;
 export const weight = f => (f.isPet ? (f.stationary ? 1 : THREAT.pet) : THREAT.class[f.classId] || 1);
 export const threatOf = (m, f) => m.threat?.get(f.id) || 0;
 
