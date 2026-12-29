@@ -4,6 +4,7 @@
 //     whole press: STILL pixels of movement and it is the camera's, HOLD ms without them and it is the wheel's. A pointer that is
 //     creeping is about to turn, so the wheel also waits until it has rested for REST ms. With the pointer taken (mouse look) the
 //     mouse turns the camera without a button, so there the middle button opens the wheel at once
+//   - the middle button let go again within QUICK ms, before anything else came of it, is a click: an order without the wheel
 //   - the right button held and dragged turns it too in third and first person; let go without a drag it is a right
 //     click like any other, only on the way up (tap)
 //   - "always mouse look" (settings) takes the pointer in third and first person: a click in the world starts it, Escape
@@ -16,7 +17,7 @@
 //   tap(ev)       a right button came up that turned nothing (ev: { clientX, clientY, button })
 export const SPEED = 0.0042;           // radians for a pixel at 100% sensitivity
 const DRAG = 5;                        // pixels the pointer may wander in a click
-export const HOLD = 200, REST = 70, STILL = 6;
+export const HOLD = 200, REST = 70, STILL = 6, QUICK = 330;
 const DOUBLE = 330;                    // ms between two taps of Alt
 
 export function createLook({ canvas, rig, prefs, busy = () => false, tap = () => {}, wheel = null, doc = globalThis.document, win = globalThis, now = () => performance.now() }) {
@@ -47,7 +48,9 @@ export function createLook({ canvas, rig, prefs, busy = () => false, tap = () =>
   });
   win.addEventListener('mouseup', ev => {
     if (!drag || ev.button !== drag.b) return;
-    const d = drag; drag = null; cursor(); if (d.wheel) { if (wheel.on) wheel.release(); return; }
+    const d = drag; drag = null; cursor(); const quick = d.b === 1 && !d.on && d.seen && now() - d.t < QUICK;
+    if (d.wheel) { if (!wheel.on) return; if (quick && !wheel.pick) { wheel.cancel(); wheel.click?.(d.seen); } else wheel.release(); return; }
+    if (quick) { wheel.click?.(d.seen); return; }
     if (!d.on && d.b === 2) tap({ clientX: d.x, clientY: d.y, button: 2 });
   });
   win.addEventListener('keydown', ev => {

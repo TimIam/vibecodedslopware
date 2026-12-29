@@ -80,7 +80,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 28527951,
+   "tokens": 29587933,
    "sharedWith": null,
    "versions": [
     {
@@ -193,13 +193,13 @@ window.SLOPWARE = {
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
      "prompts": 0,
-     "tokens": 3344846
+     "tokens": 4404828
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 12,
-   "tokens": 6406288,
+   "tokens": 6408548,
    "sharedWith": null,
    "versions": [
     {
@@ -235,7 +235,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
      "prompts": 6,
-     "tokens": 2669069
+     "tokens": 2671329
     }
    ]
   },
@@ -675,9 +675,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 765,
-     "date": "2026-12-29T12:49:56-07:00",
-     "note": "a far-off healer still counts as having a hand in the kill"
+     "n": 766,
+     "date": "2026-12-29T14:38:55-07:00",
+     "note": "the group frames stand still when effects come and go"
     }
    ]
   },

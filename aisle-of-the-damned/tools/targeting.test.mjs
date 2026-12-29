@@ -15,6 +15,11 @@ async function field(cls = 'wrangler') {
   return { G, h, mob, run };
 }
 
+test('the Bouncer charges at 10 and guards a friend at 15', async () => {
+  const { CLASSES } = await import('../js/classes.js'), F = await import('../js/fight.js'), l = CLASSES.bouncer.abilities, ids = level => F.makeHero(F.newWorld(1), 'bouncer', { level }).abilities.map(a => a.id);
+  assert.deepEqual(l.map(a => a.unlock), [...l.map(a => a.unlock)].sort((a, b) => a - b), 'the bar is in the order they are learned');
+  assert.ok(!ids(9).includes('bum_rush') && ids(10).includes('bum_rush') && !ids(14).includes('escort_out') && ids(15).includes('escort_out'));
+});
 test('left-click: a selected enemy is not attacked, by the hero or the pet, until the pet is told to', async () => {
   const { G, h, mob, run } = await field();
   assert.ok(G.cast(0, true).ok); run(3); const p = G.pet(); assert.ok(p, 'the golem is out');
