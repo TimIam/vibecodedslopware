@@ -7,7 +7,7 @@ import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
 import * as W from '../js/world.js';
 import * as Keys from '../js/ui-keys.js';
-import { createLook, HOLD, REST, STILL } from '../js/cam-input.js';
+import { createLook, HOLD, REST, STILL, QUICK } from '../js/cam-input.js';
 
 const DT = 1 / 30, RAT = W.MONSTERS.find(m => m.kind !== 'caster' && !m.ccResist && !W.FAMILIES[m.family]?.cc) || W.MONSTERS[0];
 let uid = 1;
@@ -44,7 +44,7 @@ function hand({ locked = false, can = true } = {}) {
   const on = {}, win = { innerWidth: 1600, innerHeight: 900, addEventListener: (k, f) => (on[k] ??= []).push(f) }, turns = [], log = []; let t = 0, lock = null, x = 500, y = 400;
   const canvas = { classList: { toggle() { } } }, doc = { get pointerLockElement() { return lock; }, addEventListener: win.addEventListener, exitPointerLock() { lock = null; } };
   const fire = (k, e = {}) => { for (const f of on[k] || []) f({ preventDefault() { }, ...e }); };
-  const wheel = { on: false, can: () => can, look: (a, b) => ({ x: a, z: b }), hold(a, b, seen) { wheel.on = true; log.push(['open', a, b, seen]); return true; }, move: (dx, dy) => log.push(['move', dx, dy]), release() { wheel.on = false; log.push(['release']); }, cancel() { if (wheel.on) log.push(['cancel']); wheel.on = false; } };
+  const wheel = { on: false, can: () => can, look: (a, b) => ({ x: a, z: b }), hold(a, b, seen) { wheel.on = true; wheel.pick = null; log.push(['open', a, b, seen]); return true; }, move(dx, dy) { if (Math.hypot(dx, dy) > 34) wheel.pick = 'attack'; log.push(['move', dx, dy]); }, click: seen => log.push(['click', seen]), release() { wheel.on = false; log.push(['release']); }, cancel() { if (wheel.on) log.push(['cancel']); wheel.on = false; } };
   const look = createLook({ canvas, doc, win, wheel, now: () => t, rig: { lens: 'third', look: (a, b) => turns.push([a, b]), north() { } }, prefs: { get: k => (k === 'camLook' ? locked : undefined) } });
   if (locked) { lock = canvas; fire('pointerlockchange'); }
   return { look, wheel, turns, log, down: () => look.down({ button: 1, clientX: x, clientY: y }), up: () => fire('mouseup', { button: 1 }), wait(ms) { for (let i = 0; i < ms; i += 10) { t += 10; look.tick(0.01); } }, move(dx, dy = 0, buttons = 4) { x += dx; y += dy; fire('mousemove', { movementX: dx, movementY: dy, clientX: x, clientY: y, buttons }); }, fire };
@@ -61,9 +61,16 @@ test('middle button: held still, with a hand that shakes, opens the wheel, and t
   assert.deepEqual(h.log[0].slice(0, 3), ['open', 500, 400]); assert.deepEqual(h.log[0][3], { x: 500, z: 400 }, 'about what was there when it went down'); h.move(60, 10); assert.equal(h.turns.length, 0); h.up(); assert.deepEqual(h.log.at(-1), ['release']);
   h.move(50, 0, 0); assert.equal(h.turns.length, 0); assert.ok(STILL >= 5 && HOLD <= 250);
 });
-test('middle button: a click does nothing, losing the window cancels, and where the wheel may not open it only turns', () => {
-  let h = hand(); h.down(); h.wait(100); h.up(); h.wait(500); assert.deepEqual(h.log, []);
-  h = hand(); h.down(); h.wait(400); h.fire('blur'); assert.deepEqual(h.log.at(-1), ['cancel']); h = hand(); h.down(); h.wait(400); h.move(9, 0, 0); assert.deepEqual(h.log.at(-1), ['cancel'], 'let go outside the window');
+test('middle button: a quick click is an order about what was under it, not the wheel; a turn or a long press is none', () => {
+  let h = hand(); h.down(); h.wait(100); h.move(2, 1); h.up(); h.wait(500); assert.deepEqual(h.log, [['click', { x: 500, z: 400 }]]); assert.equal(h.turns.length, 0);
+  h = hand(); h.down(); h.wait(HOLD + 60); h.up(); assert.deepEqual(h.log.map(l => l[0]), ['open', 'cancel', 'click'], 'a slow finger: the wheel had only just come up');
+  h = hand(); h.down(); h.wait(QUICK + 50); h.up(); assert.deepEqual(h.log.map(l => l[0]), ['open', 'release']);
+  h = hand(); h.down(); h.move(30); h.up(); assert.deepEqual(h.log, [], 'the camera\'s');
+  h = hand({ can: false }); h.down(); h.wait(80); h.up(); assert.deepEqual(h.log, []);
+  h = hand({ locked: true }); h.down(); h.wait(90); h.up(); assert.deepEqual(h.log.map(l => l[0]), ['open', 'cancel', 'click']); assert.deepEqual(h.log.at(-1)[1], { x: 800, z: 450 });
+});
+test('middle button: losing the window cancels, and where the wheel may not open it only turns', () => {
+  let h = hand(); h.down(); h.wait(400); h.fire('blur'); assert.deepEqual(h.log.at(-1), ['cancel']); h = hand(); h.down(); h.wait(400); h.move(9, 0, 0); assert.deepEqual(h.log.at(-1), ['cancel'], 'let go outside the window');
   h = hand(); h.down(); h.wait(400); h.wheel.on = false; h.move(40); h.move(10); assert.equal(h.turns.length, 0, 'after Esc the rest of the press turns nothing'); h.up(); h.down(); h.move(40); assert.equal(h.turns.length, 1);
   h = hand({ can: false }); h.down(); h.wait(500); h.move(30); h.move(10); assert.deepEqual(h.log, []); assert.ok(h.turns.length);
 });
@@ -170,6 +177,14 @@ test('gather: to the spot, spread out, and they hold it. Fall back: out of the f
   const R = rig({ team: ['butcher', 'stocker', 'mender'], foes: [[14, 0]] }), [a] = R.mobs; R.give('gather', { x: -10, z: 6 }); R.G.fight = a; R.run(6);
   for (const p of R.pals) assert.ok(Math.hypot(p.x + 10, p.z - 6) < 3, `${p.name} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`); assert.ok(C.dist(R.pals[0], R.pals[1]) > 0.5);
   R.G.time += 5; R.give('attack', { foe: a }); R.run(5); assert.ok(C.dist(R.pals[0], a) < 4, 'attack calls them off the spot'); R.give('back'); R.run(4); for (const p of R.pals) { assert.ok(C.dist(p, R.hero) < 4.5, p.name); assert.equal(p.autoTarget, null); } assert.equal(R.O.marks.length, 0);
+});
+test('a quick click: on an enemy they attack it and you do nothing; on the ground you all go, and then they follow you again', () => {
+  const R = rig({ team: ['butcher', 'stocker', 'mender'], foes: [[14, 0], [16, 4]] }), [a, b] = R.mobs, go = secs => R.run(secs, () => { const m = R.G.moveTo; if (!m) return; const d = Math.hypot(m.x - R.hero.x, m.z - R.hero.z), k = Math.min(1, 6 * DT / (d || 1)); R.hero.x += (m.x - R.hero.x) * k; R.hero.z += (m.z - R.hero.z) * k; if (d < 0.2) R.G.moveTo = null; });
+  R.G.target = b; assert.equal(R.O.quick({ foe: a, x: 14, z: 0 }).ok, true); assert.equal(R.O.of(a).kind, 'attack'); assert.equal(R.O.of(b), null, 'not your target'); assert.equal(R.G.moveTo ?? null, null); assert.equal(R.hero.autoTarget ?? null, null); R.run(4); assert.ok(a.hp < a.maxHp); assert.equal(b.hp, b.maxHp);
+  R.G.pending = { pickup: 1 }; assert.equal(R.O.quick({ x: -18, z: 6 }).ok, true); assert.deepEqual([R.G.moveTo, R.G.pending], [{ x: -18, z: 6 }, null]); assert.equal(R.O.of(a), null, 'the attack is called off'); assert.equal(R.sent.at(-2).o, 'clear'); assert.equal(R.O.rally.go, true); assert.ok(!('go' in R.sent.at(-1)), 'the others get the same message as ever');
+  go(9); assert.ok(Math.hypot(R.hero.x + 18, R.hero.z - 6) < 0.5); for (const p of R.pals) assert.ok(Math.hypot(p.x + 18, p.z - 6) < 9, p.name); assert.equal(R.O.rally, null, 'there');
+  for (const m of R.mobs) { m.alive = false; } R.O.wipe(); R.hero.x = -30; R.hero.z = 20; go(6); for (const p of R.pals) assert.ok(C.dist(p, R.hero) < 9, p.name + ' came along');
+  const alone = rig(); assert.equal(alone.O.quick({ x: 5, z: 5 }).ok, true); assert.deepEqual(alone.G.moveTo, { x: 5, z: 5 }); assert.equal(alone.O.spots.length, 0, 'alone it is only a walk'); assert.equal(alone.O.quick({}).ok, false);
 });
 test('one sent somewhere is not fetched back as lost', () => { const R = rig({ team: ['butcher'] }); assert.equal(R.O.posted(R.pals[0]), false); R.give('gather', { x: 20, z: 20 }); assert.equal(R.O.posted(R.pals[0]), true); R.G.time += 5; R.give('back'); assert.equal(R.O.posted(R.pals[0]), false); });
 test("your companions heed another player's marks in a shared dungeon only, and never walk off to them", () => {

@@ -37,6 +37,9 @@ func ready(who: Dictionary) -> bool:
 func helper(job: Dictionary) -> Dictionary:
 	if flow.tutorial():
 		return {}
+	var role: String = {"buy": "cashier", "sell": "appraiser", "appraise": "appraiser", "cut": "cutter"}[job.type]
+	if flow.breaks.away(role):    # their counter waits, or the player covers it (breaks.gd)
+		return {}
 	match job.type:
 		"buy":
 			return Business.on_duty(Game.staff, "cashier")

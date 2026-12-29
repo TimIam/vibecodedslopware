@@ -4,6 +4,7 @@
 //
 //   attachOrders(G, { say }) -> G.orders
 //     give(id, { foe, friend, x, z })   you choose a slice: { ok, reason }
+//     quick({ foe, x, z })              a click of the middle button: attack that enemy, else the group moves there and you with it
 //     hear(m)                           somebody in your group did (js/social.js hands it over)
 //     tick()                            once a step, before the AI (js/game.js)
 //     guide(e, opts, dt, move)          what a companion does this step: opts for F.stepCompanion, or null when it has been done here
@@ -160,10 +161,18 @@ export function attachOrders(G, { say = () => { } } = {}) {
     const s = SLICE[id], o = { id, by: me(), scope, n: ++count, age: 0, quiet: false, mine: true };
     if (s.on === 'foe' || (id === 'clear' && foeOk(on.foe) && (marks.has(key(on.foe)) || calls.has(key(on.foe))))) { o.key = key(on.foe); o.mon = on.foe.monId || on.foe.def?.id || null; }
     if (id === 'defend') o.friend = on.friend?.id != null ? String(on.friend.id) : me();
-    if (id === 'gather') { const [x, z] = room(on.x, on.z, 5); o.x = Math.round(x * 100) / 100; o.z = Math.round(z * 100) / 100; }
+    if (id === 'gather') { const [x, z] = room(on.x, on.z, 5); o.x = Math.round(x * 100) / 100; o.z = Math.round(z * 100) / 100; o.go = !!on.go; }
     apply(o); post(o); tell(o); thinkAt = 0;
     if (MARKS.includes(id) || id === 'interrupt') askAt = { t: T() + 0.5, o };
     return { ok: true };
+  };
+  /** Without the wheel: only the enemy under the pointer counts, never your target, or a click on the ground would attack. */
+  S.quick = ({ foe, x, z } = {}) => {
+    if (foe) return S.give('attack', { foe });
+    const no = S.cannot('gather', { x, z }); if (no) { say(no, 'warn'); return { ok: false, reason: no }; }
+    const [gx, gz] = room(x, z, 5); G.moveTo = { x: gx, z: gz }; G.pending = null;
+    for (const m of [...marks.values()]) if (m.kind === 'attack' && m.mine) { marks.delete(m.key); S.rev++; index(); post({ id: 'clear', scope, n: ++count, key: m.key, mon: m.mon, quiet: true }); }      // or they would turn round and go back to it
+    return G.party.length > 1 ? S.give('gather', { x: gx, z: gz, go: true }) : { ok: true };
   };
   function post(o) {
     if (o.key?.startsWith('x:')) return;      // nobody else has this one
@@ -203,7 +212,7 @@ export function attachOrders(G, { say = () => { } } = {}) {
       const l = [...marks.values()].filter(m => m.kind === o.id).sort((a, b) => a.at - b.at); while (l.length > (RULES.most[o.id] || 1)) marks.delete(l.shift().key);
       if (o.id === 'attack' && heed(o)) { retreat = rally = null; if (!o.quiet) G.control?.allow(find(o.key)); }      // even one that is held (js/control.js)
     } else if (o.id === 'interrupt') calls.set(o.key, { key: o.key, by: o.by, until: T() + RULES.stop, heed: heed(o), ent: null });
-    else if (o.id === 'gather') { spots = [...spots.filter(s => s.by !== o.by), { x: o.x, z: o.z, by: o.by, at: T(), until: T() + RULES.ground }].slice(-6); if (o.mine) { rally = { x: o.x, z: o.z, until: T() + RULES.ground }; retreat = null; } }
+    else if (o.id === 'gather') { spots = [...spots.filter(s => s.by !== o.by), { x: o.x, z: o.z, by: o.by, at: T(), until: T() + RULES.ground }].slice(-6); if (o.mine) { rally = { x: o.x, z: o.z, until: T() + RULES.ground, go: !!o.go }; retreat = null; } }
     else if (o.id === 'defend') { if (heed(o)) { guard = { id: o.friend, until: T() + RULES.defend }; retreat = rally = null; } }
     else if (o.id === 'back') { for (const m of [...marks.values()]) if (m.kind === 'attack') marks.delete(m.key); if (o.mine) { retreat = { until: T() + RULES.back }; rally = guard = null; } }
     else if (o.id === 'clear') { if (o.key) { const m = marks.get(o.key); if (!o.quiet || (m && m.by === o.by)) { marks.delete(o.key); calls.delete(o.key); } } else wipe(); }
@@ -237,6 +246,10 @@ export function attachOrders(G, { say = () => { } } = {}) {
     if (guard && guard.until < t) guard = null;
     if (retreat && retreat.until < t) retreat = null;
     if (rally && (rally.until < t || H(rally.x - h.x, rally.z - h.z) > RULES.reach)) rally = null;
+    if (rally?.go) {      // you went along: it is over when all are there, or when you are there and walk on
+      const d = H(rally.x - h.x, rally.z - h.z); if (d < 2) rally.here = true;
+      if (rally.here && (d > 3.5 || allies().every(e => H(e.x - rally.x, e.z - rally.z) < 4))) rally = null;
+    }
     if (t >= thinkAt || t < thinkAt - 1) { thinkAt = t + 0.2; index(); think(); }
     if (askAt && t >= askAt.t) { const o = askAt.o; askAt = null; answer(o); }
   };
@@ -331,7 +344,7 @@ export function attachOrders(G, { say = () => { } } = {}) {
       }
     }
     if (rally) {
-      const i = allies().indexOf(e), a = i * 2.399, r = i ? 1.5 : 0.4, [x, z] = (rally.at ||= new Map()).get(e.id) || rally.at.set(e.id, room(rally.x + Math.cos(a) * r, rally.z + Math.sin(a) * r, 2)).get(e.id);
+      const i = allies().indexOf(e), a = i * 2.399, r = i || rally.go ? 1.5 : 0.4, [x, z] = (rally.at ||= new Map()).get(e.id) || rally.at.set(e.id, room(rally.x + Math.cos(a) * r, rally.z + Math.sin(a) * r, 2)).get(e.id);
       if (!e.rallied || e.rallied !== rally) { e.autoTarget = null; if (walk(e, x, z, dt, move, 0.8)) return null; e.rallied = rally; }
       out.leader = { x, z }; out.follow = 0.8;
     }

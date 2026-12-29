@@ -7,6 +7,7 @@ Tim: "with middle mouse click, you should be able to open up like a circular men
 | Way in | How |
 |---|---|
 | Middle button | Hold it still for 0.2 s. Move 6 px first and the press is the camera's until it is let go. |
+| Middle click | Let go within 0.33 s, no wheel: on an enemy (its figure or nameplate) the order is Attack; anywhere else everybody moves to that spot and you walk there too. It never falls back on your target. It calls off your own Attack mark. Once all are there, or you walk on, companions follow you again instead of holding the flag. Alone, you just walk. |
 | Mouse look (pointer taken) | The middle button opens it at once, at the crosshair: the camera needs no button there. |
 | Shift+E or 0 (rebindable, `orders`) | Hold, move, let go. A tap leaves it open for a click, the arrow keys and Enter. |
 | Phone | Hold a finger on an enemy or a spot (0.42 s), or the Orders button, which is about your target. |

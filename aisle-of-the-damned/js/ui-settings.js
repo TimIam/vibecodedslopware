@@ -91,7 +91,7 @@ function general() {
     ${slider('camBob', 'Head bob', 'The nod of your steps in first person. 0% switches it off.', 0, 150, 10)}
     ${slider('shakeAmt', 'Camera shake', 'How hard the camera kicks on big hits, boss stomps and your own death. 0% switches it off.', 0, 150, 10)}
     ${slider('hitstop', 'Hit pause', 'The split-second freeze when a heavy blow lands. 0% switches it off.', 0, 150, 10)}
-    ${toggle('fade', 'Zone fade', 'Fade through black with a tip when you change zone.')}
+    ${toggle('fade', 'Loading screens', 'Cover a new place until everything in it is ready.')}
     <h4>Interface</h4>
     ${slider('uiScale', 'Interface size', 'Scales every frame, window and nameplate.', 80, 130, 5)}
     <div class="srow"><div><b>Nameplates</b><small>${esc(PLATES.find(p => p[0] === Prefs.get('plates'))?.[2] || '')}</small></div>${seg('plates', PLATES)}</div>
@@ -172,6 +172,8 @@ export const Loading = {
     const tick = () => { if (mine !== token) return; if (++frames < 3) { requestAnimationFrame(tick); return; } hideT = setTimeout(() => { e.classList.add('out'); hideT = setTimeout(() => e.classList.add('hidden'), 650); }, hold + this.hold); };
     requestAnimationFrame(tick);
   },
+  /** How far along it is, 0 to 1 (js/zone-cover.js). It never goes back. */
+  progress(f) { const e = this.el(); if (!e) return; let b = e.querySelector('.ld-bar'); if (!b) { b = document.createElement('div'); b.className = 'ld-bar'; b.innerHTML = '<i></i>'; e.querySelector('.ld-top').append(b); } b.classList.toggle('on', true); this.at = f ? Math.max(this.at || 0, f) : 0; b.firstChild.style.transform = `scaleX(${this.at})`; },
   // a zone change: straight to black with the new zone's name, then fade the world back in once it has drawn
   zone(title) {
     if (title === this.last) return;                 // the same place rebuilt (a townsperson arrived): no fade
@@ -180,5 +182,6 @@ export const Loading = {
     const m = /^(.*?)\s*\((.*?)\)\s*(?:-\s*(.*))?$/.exec(title);
     if (this.show(m ? m[1] : title, m ? [/^\d+-\d+$/.test(m[2]) ? 'Levels ' + m[2] : m[2], m[3]].filter(Boolean).join(' · ') : '')) this.done(420);
   },
+  get wanted() { return !!Prefs.get('fade'); },
   visible() { const e = this.el(); return !!e && !e.classList.contains('hidden'); },
 };
