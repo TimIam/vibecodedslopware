@@ -10,7 +10,7 @@ import { questRows } from '../js/net.js';
 
 export const MIGRATION = fileURLToPath(new URL('../../supabase/migrations/20261225170000_aotd_zone_quests.sql', import.meta.url));
 const q = s => (s == null ? 'null' : `'${String(s).replaceAll("'", "''")}'`), arr = a => (a.length ? `array[${a.map(q).join(', ')}]::text[]` : `'{}'::text[]`);
-export const addedRows = () => { const ids = new Set(W.QUESTS.filter(x => x.added).map(x => x.id)); return questRows(S, W).filter(r => ids.has(r.id)); };
+export const addedRows = () => { const ids = new Set(W.QUESTS.filter(x => x.added && !x.siege).map(x => x.id)); return questRows(S, W).filter(r => ids.has(r.id)); };
 export function sql() {
   const cols = ['title', 'line_kind', 'min_level', 'prereqs', 'gold', 'xp', 'xp_pct', 'reward_goods', 'repeat', 'min_secs'];
   return `-- Aisle of the Damned: enough quests in every zone to take a character from its first level to its last, and a quest that

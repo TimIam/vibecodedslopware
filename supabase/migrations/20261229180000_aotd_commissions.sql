@@ -211,7 +211,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------------------------------
--- craft_item as 20261221200000_aotd_fishing_cooking.sql left it, and one thing more: a dish is counted for whoever cooked it.
+-- craft_item as 20261229120000_aotd_siege.sql left it, and one thing more: a dish is counted for whoever cooked it.
 -- ---------------------------------------------------------------------------------------------------
 create or replace function aotd.craft_item(p_character uuid, p_recipe text, p_for_class text default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
@@ -239,7 +239,7 @@ begin
     perform aotd.gather_skill_up(v_c.id, 'cooking', v_r.req_skill);
     v_up := aotd.skill_of(v_c.id, 'cooking') > v_skill;
   else
-    v_q := aotd.roll_quality(v_skill, v_r.req_skill);
+    v_q := greatest(aotd.roll_quality(v_skill, v_r.req_skill), coalesce(v_r.q_floor, 0));
     select * into v_qual from aotd.quality where q = v_q;
     if v_skill < aotd.cfg('max_craft_skill') and random() < aotd.skill_up_chance('craft', v_skill, v_r.req_skill) then
       update aotd.professions set skill = skill + 1 where character_id = v_c.id and prof = v_r.profession;

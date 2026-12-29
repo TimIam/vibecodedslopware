@@ -9,6 +9,7 @@ import * as S from '../js/story.js';
 import * as W from '../js/world.js';
 import * as Q from '../js/quests.js';
 import { questRows } from '../js/net.js';
+import { SIEGE_QUESTS } from '../js/siege/story.js';
 import { MIGRATION, sql } from './gen-zone-quests.mjs';
 
 const dir = path.dirname(MIGRATION), text = () => fs.readFileSync(MIGRATION, 'utf8').replaceAll('\r\n', '\n');
@@ -25,7 +26,7 @@ test('pg: every quest row is the game\'s, twice over, and a line is played as th
   await db.exec(text());
   const now = await old(), byId = new Map(now.map(r => [r.id, r]));
   for (const r of before) assert.deepEqual(byId.get(r.id), r, `${r.id} was changed under the game that is live`);
-  const want = questRows(S, W); assert.equal(now.length, want.length);
+  const want = questRows(S, { ...W, QUESTS: [...W.QUESTS, ...SIEGE_QUESTS] });      // as js/net.js loadQuestDefs has them assert.equal(now.length, want.length);
   for (const r of want) {
     const d = byId.get(r.id); assert.ok(d, r.id);
     assert.deepEqual([d.title, d.line_kind, d.min_level, d.race, d.class, d.prereqs, d.prereqs_any, Number(d.gold), Number(d.xp), Number(d.xp_pct), d.reward_items, d.reward_goods, d.reward_title, d.repeat, d.min_secs],

@@ -10,10 +10,12 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RAYS, CELL, build } from '../js/land.js';
 import { LAND } from '../js/land-data.js';
+import { SIEGE_LAND } from '../js/siege/land-data.js';
+import { KEEP_CLEAR } from '../js/siege/keep-plan.js';
 import { rng, hashStr } from '../js/rng.js';
 import { fbm } from '../js/noise.js';
 
-const FILE = fileURLToPath(new URL('../js/land-data.js', import.meta.url));
+const FILE = fileURLToPath(new URL('../js/land-data.js', import.meta.url)), SIEGE_FILE = fileURLToPath(new URL('../js/siege/land-data.js', import.meta.url));
 // What each zone's land is like. roll: metres of the slow hills, long: how long they are. hills: [how many, radius, height],
 // front: which way the cliffs look (radians, 45 degrees = at the camera; 'water': at the nearest river or lake, 'out': away
 // from the middle of the zone, 'in': at it), wide: how far round they go. at: hills with a place. oval: [length over breadth,
@@ -66,13 +68,25 @@ export const PLANS = {
   grimstock_crater: { roll: 4, long: 0.012, hills: [28, [32, 62], [9, 14]], oval: [2, 'round'], ring: [250, 600], front: 'in', turn: 0.2, wide: [2.8, 3.8], upper: 0, bank: 2.2 },
   the_endcap: { roll: 1, long: 0.008, hills: [24, [36, 70], [3.4, 5]], square: true, front: Math.PI / 4, turn: 0.05, wide: [3.4, 4.7], upper: 10, steps: 2, inset: 0.62, stepH: [3, 4], bank: 2.2 },
 };
-const packed = r => r[0] + ' ' + r.slice(1).map((v, i) => (v - r[i] + 18).toString(36)).join('');      // the first, then each step from one to the next
+// The siege zones (docs/SIEGE.md), twice as wide and higher than anywhere: into js/siege/land-data.js. tries: how often a place for a hill is
+// looked for. keep: how high the keep stands (left out: in a moat, on the plain). A step may carry a step, so a mountain is h + 3 or 4 times stepH.
+export const SIEGE_PLANS = {
+  // black peaks in steps round a plain of lava
+  siege_broiler: { roll: 9, long: 0.0075, hills: [80, [44, 118], [11, 19]], tries: 9000, front: Math.PI / 4, turn: 1.3, wide: [3.4, 4.9], upper: 62, steps: 4, inset: 0.64, stepH: [8, 13], bank: 2.6 },
+  // downs behind downs, with high chalk walls over the lakes
+  siege_greens: { keep: 13, roll: 15, long: 0.006, hills: [88, [44, 112], [8, 16]], tries: 9000, front: 'water', turn: 0.9, wide: [2.2, 3.8], upper: 44, steps: 2, inset: 0.6, stepH: [5, 9], bank: 2.6 },
+  // long grey ridges, all lying the same way, like something under a sheet
+  siege_bestby: { keep: 16, roll: 7, long: 0.008, hills: [96, [38, 84], [9, 16]], tries: 9000, oval: [2, 0.6], turn: 0.4, wide: [2.6, 3.8], upper: 24, stepH: [5, 8], bank: 2.6 },
+  // tables of ice, sheer nearly all round
+  siege_freezer: { roll: 8, long: 0.007, hills: [72, [48, 122], [12, 21]], tries: 9000, front: Math.PI / 4, turn: 1.4, wide: [4, 5.1], upper: 50, steps: 3, inset: 0.66, stepH: [9, 14], bank: 2.6 },
+};
+const packed = r => typeof r === 'string' ? r : r[0] + ' ' + r.slice(1).map((v, i) => (v - r[i] + 18).toString(36)).join('');      // the first, then each step from one to the next
 const BUILDING = /mill|house|barn|shed|tent|shrine|stall|tower|ruin|frame|crypt/, WIDE = /ice_arch/;      // WIDE: no building, but it wants level ground too
 const TAU = Math.PI * 2, DA = TAU / RAYS, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
 
 export async function shape(id, P) {
-  delete LAND[id];
+  delete LAND[id]; delete SIEGE_LAND[id];
   const { buildZone, PLAZA_R } = await import('../js/zone.js'), { stableSolids, stableGround } = await import('../js/travel.js');
   const Z = buildZone(id), H = Z.half, S = 1, N = 2 * H / S, FAR = 14, r0 = rng(hashStr(id) + 77);
   // how much room there is at every metre: to whatever a cliff must keep away from (near), and to what no land may touch (hard)
@@ -87,6 +101,9 @@ export async function shape(id, P) {
   for (const e of Z.exits) stamp(hard, e.x, e.z, 26);
   if (Z.twoRocks) stamp(hard, ...Z.twoRocks.center, 34);
   for (const b of Z.worldBosses) stamp(hard, b.x, b.z, 22);
+  const KEEP = Z.siege?.keep, dry = KEEP && P.keep ? hard.slice() : null;      // the keep's own ground, and where the warband gathers: nothing of the hills there
+  if (KEEP) for (const b of Z.water?.bridges || []) for (const e of [-1, 1]) stamp(hard, b.x + b.ux * e * (b.len / 2 + 8), b.z + b.uz * e * (b.len / 2 + 8), 5);      // the way off a bridge
+  if (KEEP) { stamp(hard, KEEP.x, KEEP.z, KEEP.r + (P.keep ? 46 : KEEP_CLEAR - 4)); stamp(hard, ...Z.siege.raid.spawn, 24); stamp(near, Z.siege.portal.x, Z.siege.portal.z, 12); }
   const things = [...Z.camps.flatMap(c => c.members.map(m => [m.x, m.z, 1.3])), ...Z.nodes.map(n => [n.x, n.z, 1.3]), ...Z.npcs.map(n => [n.x, n.z, 3]), ...Z.props.map(p => [p.x, p.z, BUILDING.test(p.name) ? P.room || 9 : 1.6 * (p.s || 1)]), ...Z.landmarks.map(l => [l.x, l.z, 15]),
     ...Z.dungeons.map(d => [d.x, d.z, 9]), ...Z.rares.flatMap(r => r.spots.map(s => [s[0], s[1], 4])), ...Z.pois.filter(p => p.spot).map(p => [p.spot[0], p.spot[1], 3]), ...Z.decor.map(d => [d.x, d.z, d.type === 'rock' ? 1.1 * d.s : 0.7]), ...Z.blockers.filter(b => !b.low).map(b => [b.x, b.z, b.r])];
   for (const t of things) stamp(near, ...t);
@@ -124,6 +141,12 @@ export async function shape(id, P) {
     const room = Math.min(...best.r) * 0.62, h = P.bank ? Math.min(m.h, Math.floor(room / P.bank * 10) / 10) : m.h; if (h < 2) return null;
     return { x: m.x, z: m.z, h, w: Math.round(Math.min(room, h * 4.4)), r: best.r, c: c.join('') };
   }
+  // a keep on a hill of its own: rock on every side but the gate's, where the road goes up
+  if (dry) {
+    const front = Math.atan2(Math.cos(KEEP.rot), Math.sin(KEEP.rot)), base = Math.ceil(KEEP.r + 9), off = i => Math.abs(wrap(i * DA - front));
+    let w = 38; for (let i = 0; i < RAYS; i++) if (off(i) < 1) while (w > 12 && get(dry, KEEP.x + Math.cos(i * DA) * (base + w), KEEP.z + Math.sin(i * DA) * (base + w)) < 2) w--;
+    mesas.push({ x: Math.round(KEEP.x), z: Math.round(KEEP.z), h: Math.min(P.keep, Math.floor(w / 2.2 * 10) / 10), w, r: Array.from({ length: RAYS }, (_, i) => Math.round(base + w * smooth((1.15 - off(i)) / 0.5))), c: Array.from({ length: RAYS }, (_, i) => Math.round(9 * smooth((off(i) - 0.32) / 0.32))).join('') });
+  }
   const apart = (x, z, R) => mesas.every(m => Math.hypot(m.x - x, m.z - z) > R + Math.max(...m.r) + 12);
   const claim = m => { mesas.push(m); const L = build({ mesas: [m] }); for (const e of L.edges) line(near, [e.ax, e.az], [e.bx, e.bz], 4); };
   const wet = [...(Z.water?.rivers || []).flatMap(r => r.pts), ...(Z.water?.lakes || []).map(l => [l.x, l.z]), ...Z.ponds.map(p => [p.x, p.z])];
@@ -140,16 +163,25 @@ export async function shape(id, P) {
     if (m) claim(m); else console.log('  no room for', a.poi);
   }
   const [count, [ra, rb], [ha, hb]] = P.hills;
-  for (let k = 0; k < 2600 && mesas.length < count; k++) {
+  for (let k = 0; k < (P.tries || 2600) && mesas.length < count; k++) {
     const R = lerp(ra, rb, r0() ** 1.3), x = (r0() * 2 - 1) * (H - R - 30), z = (r0() * 2 - 1) * (H - R - 30); if (!apart(x, z, R * 1.2)) continue; if (P.ring && (Math.hypot(x, z) < P.ring[0] || Math.hypot(x, z) > P.ring[1])) continue;
     let clear = true; for (let i = 0; i < 24 && clear; i++) clear = get(hard, x + Math.cos(i * TAU / 24) * R * 0.75, z + Math.sin(i * TAU / 24) * R * 0.75) > 2 && get(hard, x + Math.cos(i * TAU / 24) * R * 0.35, z + Math.sin(i * TAU / 24) * R * 0.35) > 2; if (!clear) continue;
     const m = fit(mk(x, z, R, Math.round(lerp(ha, hb, (R - ra) / (rb - ra) * 0.6 + r0() * 0.4) * 10) / 10, 100 + k), r0); if (m) claim(m);
   }
   // a second step on the biggest
-  let up = 0, from = mesas; for (let round = 0; round < (P.steps || 1); round++) { const big = [...from].sort((a, b) => Math.min(...b.r) - Math.min(...a.r)), had = mesas.length;
+  let up = 0, from = mesas; for (let round = 0; round < (P.steps || 1); round++) { const big = from.filter(m => m !== mesas[0] || !dry).sort((a, b) => Math.min(...b.r) - Math.min(...a.r)), had = mesas.length;
   for (const b of big) { if (up >= P.upper) break; const Rb = Math.min(...b.r), R = Rb * (P.inset || 0.5); if (R < (P.steps ? 16 : 24)) continue;
     for (let k = 0; k < 12; k++) { const a = looks(P.front, b.x, b.z) + Math.PI + (r0() - 0.5) * 1.6, d = r0() * Rb * 0.14, m = fit(mk(b.x + Math.cos(a) * d, b.z + Math.sin(a) * d, R * lerp(0.85, 1.1, r0()), Math.round(lerp(...(P.stepH || [3.5, 5]), r0()) * 10) / 10, 5000 + k + up * 50, P.steps ? {} : { wide: lerp(1.8, 2.8, r0()) }), r0); if (m && Math.max(...m.r) + d < Rb - 7) { claim(m); up++; break; } } }
     from = mesas.slice(had); }
+  // slopes on top of slopes can come out too steep to look like something one walks up: the steeper hill is lowered until they do not (siege zones)
+  if (KEEP) for (let round = 0; round < 8; round++) {
+    const L = build({ mesas }), low = mesas.filter((m, i) => {
+      if (dry && !i) return false; const R = Math.max(...m.r);
+      for (let x = m.x - R; x < m.x + R; x += 1.5) for (let z = m.z - R; z < m.z + R; z += 1.5) { const h = L.raw(x, z, 0); if (h && Math.max(Math.abs(L.raw(x + 0.3, z, 0) - h), Math.abs(L.raw(x, z + 0.3, 0) - h)) > 0.34 && !L.edgeNear(x, z, 1.6)) return true; }
+      return false;
+    });
+    if (!low.length) break; for (const m of low) m.h = Math.round(m.h * 8.8) / 10;
+  }
   // the slow hills between
   const n = Math.floor((H - 10) / CELL) * 2 + 1, o = -(n - 1) / 2 * CELL, v = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -162,9 +194,10 @@ export async function shape(id, P) {
   for (const l of Z.landmarks) pads.push([l.x, l.z, /house/.test(l.model) ? 8 : 6]);
   for (const p of Z.props) if (BUILDING.test(p.name) || WIDE.test(p.name)) pads.push([p.x, p.z, 3.5]);
   if (yard) pads.push([...yard, 9]);
-  for (let again = true; again;) { again = false; for (let i = 0; i < pads.length && !again; i++) for (let j = i + 1; j < pads.length; j++) { const [ax, az, ar] = pads[i], [bx, bz, br] = pads[j], d = Math.hypot(ax - bx, az - bz); if (d < ar + br + 8) { const R = Math.max(ar, br, (d + ar + br) / 2), t = d ? Math.max(0, Math.min(1, (R - ar) / d)) : 0; pads.splice(j, 1); pads[i] = [ax + (bx - ax) * t, az + (bz - az) * t, R]; again = true; break; } } }
+  for (let again = true; again;) { again = false; for (let i = 0; i < pads.length && !again; i++) for (let j = i + 1; j < pads.length; j++) { const [ax, az, ar] = pads[i], [bx, bz, br] = pads[j], d = Math.hypot(ax - bx, az - bz); if (d < ar + br + 8) { if (KEEP && (d + ar + br) / 2 > 11) { pads.splice(j, 1); again = true; break; } const R = Math.max(ar, br, (d + ar + br) / 2), t = d ? Math.max(0, Math.min(1, (R - ar) / d)) : 0; pads.splice(j, 1); pads[i] = [ax + (bx - ax) * t, az + (bz - az) * t, R]; again = true; break; } } }
+  if (dry) D.pads.push([mesas[0].x, mesas[0].z, Math.ceil(KEEP.r + 1), mesas[0].h]);
   const bad = [];
-  for (const [x, z, r] of pads) { const y = L.at(x, z); if (y < 0.05) continue; if (L.edgeNear(x, z, r + 7.5)) bad.push([x | 0, z | 0, r | 0]); else D.pads.push([+x.toFixed(1), +z.toFixed(1), Math.ceil(r), +y.toFixed(2)]); }
+  for (const [x, z, r] of pads) { const y = L.at(x, z); if (y < 0.05) continue; if (KEEP && Array.from({ length: 16 }, (_, i) => Math.abs(L.at(x + Math.cos(i * TAU / 16) * (r + 6), z + Math.sin(i * TAU / 16) * (r + 6)) - y)).some(d => d > 2.6)) continue; if (L.edgeNear(x, z, r + 7.5)) bad.push([x | 0, z | 0, r | 0]); else D.pads.push([+x.toFixed(1), +z.toFixed(1), Math.ceil(r), +y.toFixed(2)]); }
   // roads along a hillside: cut level into it
   const G = build(D); D.roads = [];
   for (const rd of Z.roads) {
@@ -178,10 +211,10 @@ export async function shape(id, P) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const named = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = named.length ? named : Object.keys(PLANS), kept = { ...LAND };
-  for (const id of ids) kept[id] = await shape(id, PLANS[id]);
+  const named = process.argv.slice(2).filter(a => !a.startsWith('--')), ids = named.length ? named : [...Object.keys(PLANS), ...Object.keys(SIEGE_PLANS)], kept = { ...LAND }, siege = { ...SIEGE_LAND };
+  for (const id of ids) if (SIEGE_PLANS[id]) siege[id] = await shape(id, SIEGE_PLANS[id]); else kept[id] = await shape(id, PLANS[id]);
   const row = m => `      { x: ${m.x}, z: ${m.z}, h: ${m.h}, w: ${m.w}, c: '${m.c}',\n        r: '${packed(m.r)}' },`;
-  const text = `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const LAND = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n    roads: ${JSON.stringify(D.roads || [])},\n  },`; }).join('\n')}\n};\n`;
-  if (!process.argv.includes('--check')) fs.writeFileSync(FILE, text);
-  else if (text !== fs.readFileSync(FILE, 'utf8').replaceAll('\r\n', '\n')) { console.error('js/land-data.js is not what tools/gen-land.mjs makes: run it, look at the land, then tools/gen-field-terrain.mjs --write'); process.exit(1); }
+  const text = (name, kept) => `// Written by tools/gen-land.mjs, never by hand. js/land.js says what it means.\nexport const ${name} = {\n${Object.keys(kept).sort().map(id => { const D = kept[id]; return `  ${id}: {\n    grid: { n: ${D.grid.n}, top: ${D.grid.top}, v: '${D.grid.v}' },\n    mesas: [\n${D.mesas.map(row).join('\n')}\n    ],\n    pads: ${JSON.stringify(D.pads)},\n    roads: ${JSON.stringify(D.roads || [])},\n  },`; }).join('\n')}\n};\n`;
+  for (const [file, made] of [[FILE, text('LAND', kept)], [SIEGE_FILE, text('SIEGE_LAND', siege)]]) if (!process.argv.includes('--check')) { if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== made) fs.writeFileSync(file, made); }
+  else if (made !== fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n')) { console.error(file + ' is not what tools/gen-land.mjs makes: run it, look at the land, then tools/gen-field-terrain.mjs --write'); process.exit(1); }
 }

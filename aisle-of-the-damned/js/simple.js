@@ -6,6 +6,7 @@
 //   pick({ scene, camera, focus, full, keep })   main.js, once a frame right before the picture. full: how many are drawn whole
 //                    (js/gfx.js `crowd`), focus: { x, z } the hero, keep: Set of objects that are always whole (the
 //                    hero, the target, the group: their portraits are taken from the model in the world)
+//   c.plainGear      set on whoever is whole but not among the nearest six: siege gear is then drawn simply too (chars.js, js/siege/art/gear/wear.js crowdWear)
 //   stats            { full, simple, waiting, files } of the last frame
 //
 // The whole figure's meshes are taken off every layer instead of being made invisible: chars.js, the skills' props and the
@@ -124,14 +125,14 @@ export function pick({ scene, camera, focus, full = 16, keep = null }) {
   for (const c of alive) {
     if (c.orphan || !c.hips) continue;
     const s = c.simple; if (isOut(c.g)) continue;                             // out of the picture: it takes nobody's place
-    if (c.force || c.sw || keep?.has(c.g) || !inScene(c.g, scene)) { if (s?.on) turn(c, s, false); if (keep?.has(c.g)) whole++; continue; }      // (in the water its things hang on other bones)
+    if (c.force || c.sw || keep?.has(c.g) || !inScene(c.g, scene)) { c.plainGear = false; if (s?.on) turn(c, s, false); if (keep?.has(c.g)) whole++; continue; }      // (in the water its things hang on other bones)
     const p = c.g.position, off = lens ? p.distanceTo(eye) : 0;
     let d = off || Math.hypot(p.x - (focus?.x || 0), p.z - (focus?.z || 0)); if (s?.on) d = d * 1.08 + 0.5;      // no flicker at the border
     list.push({ c, d, far: full < 1e9 && off > (s?.on ? FAR - 2 : FAR) });
   }
   list.sort((a, b) => a.d - b.d);
   for (const { c, far } of list) {
-    if (!far && whole < full) { whole++; if (c.simple?.on) turn(c, c.simple, false); continue; }
+    if (!far && whole < full) { whole++; c.plainGear = whole > 6 && full < 1e9; if (c.simple?.on) turn(c, c.simple, false); continue; }
     const s = c.simple === undefined ? c.simple = make(c) : c.simple;
     if (!s || s.file.state !== 'ready') { if (s?.file.state === 'wait') waiting++; whole++; continue; }
     if (!s.node) { if (made < MAKE) { made++; build(c, s); } waiting++; continue; }

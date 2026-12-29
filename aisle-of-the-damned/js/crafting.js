@@ -43,7 +43,7 @@ export function recipesFor(p, prof = p.primary) { return prof && knows(p, prof) 
 export function recipeState(p, recipe, counts) {
   const mats = recipe.mats.map(m => ({ ...m, name: I.MATERIALS[m.id]?.name || m.id, have: counts[m.id] || 0, vendor: I.MATERIALS[m.id]?.source === 'vendor' }));
   const skill = I.craftSkill(p, recipe.profession), skillOk = skill >= recipe.reqSkill;
-  return { recipe, mats, skillOk, matsOk: mats.every(m => m.have >= m.qty), odds: I.isCooking(recipe) ? null : I.qualityOdds(skill, recipe.reqSkill) };   // no quality on a dish
+  return { recipe, mats, skillOk, matsOk: mats.every(m => m.have >= m.qty), odds: I.isCooking(recipe) ? null : I.qualityOdds(skill, recipe.reqSkill, recipe.floor) };   // no quality on a dish
 }
 
 // Craft from the bag: checks skill and materials, rolls quality, takes the materials, returns the item.

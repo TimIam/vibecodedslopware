@@ -21,7 +21,7 @@ export async function checkCommission({ ok, eq, PGlite }) {
   const fns = code.split(/create or replace function /).slice(1), OPEN = ['commission_board', 'commission_take', 'commission_drop', 'commission_deliver', 'craft_item'];
   for (const f of fns) ok(/security definer set search_path = ''/.test(f), `orders: ${f.slice(0, f.indexOf('('))} pins search_path`);
   // craft_item is the one before it and three lines more
-  const craft = s => { const i = s.indexOf('create or replace function aotd.craft_item('); return s.slice(i, s.indexOf('$$;', i)); }, was = craft(fs.readFileSync(path.join(dir, '20261221200000_aotd_fishing_cooking.sql'), 'utf8'));
+  const craft = s => { const i = s.indexOf('create or replace function aotd.craft_item('); return s.slice(i, s.indexOf('$$;', i)); }, was = craft(fs.readFileSync(path.join(dir, '20261229120000_aotd_siege.sql'), 'utf8'));
   eq(craft(text).split('\n').filter(l => !/dishes_cooked/.test(l)).join('\n'), was, 'orders: craft_item is as it was, but for the count of dishes');
   if (!PGlite) return;
   const db = new PGlite(); await db.exec(STUB);
@@ -93,6 +93,11 @@ export async function checkCommission({ ok, eq, PGlite }) {
   const after = await char('Ann'); eq([after.gold - before.gold, after.xp - before.xp], [pay + tip, d.xp], 'orders: paid once'); eq((await bag('Ann')).map(x => x.id), had.map(x => x.id).filter(x => x !== mine), 'orders: and only the thing is gone'); eq([d.state.jobs, d.state.done, d.state.day.left], [[], [smith.key], 5], 'orders: and it counts for the day');
   await fails('PT409', /have filled/, rpc('Ann', 'commission_take', smith.key), 'and cannot be taken again'); eq((await rpc('Bob', 'commission_board')).done, [], "orders: Bob's own are untouched");
   if (after.level > before.level) ok(after.level === Number(await one('select aotd.level_for_xp($1)', [after.xp])), 'orders: a level gained is a level kept');
+
+  // ---- the siege recipes: their lowest quality holds after this migration, and nobody orders one
+  const floors = I.RECIPES.filter(r => r.floor); eq([...new Set((await db.query('select q_floor from aotd.recipes where q_floor > 0')).rows.map(r => r.q_floor))].sort(), [100, 101], 'orders: the siege recipes have their floors'); await setSkill('Bob', 'weaponsmith', 450);
+  for (const r of [floors.find(r => r.profession === 'weaponsmith' && r.floor === 100), floors.find(r => r.profession === 'weaponsmith' && r.floor === 101)]) for (let k = 0; k < 4; k++) { for (const m of r.mats) await give('Bob', m.id, m.qty); const c = await rpc('Bob', 'craft_item', r.id, null); ok(c.quality >= r.floor, `orders: ${r.id} is never under ${r.floor}`, JSON.stringify(c)); }
+  await db.query('delete from aotd.items where owner_id = $1', [P.Bob.id]); ok(PROFS.every(p => ordersAt(A, now, [p]).every(o => !I.RECIPE[o.recipe].floor)), 'orders: no agent asks for a siege piece');
 
   // ---- quality
   const fine = all.find(o => o.quality === 96 && o.kind === 'gear'); await setSkill('Bob', fine.prof, fine.skill); await rpc('Bob', 'commission_take', fine.key);

@@ -116,7 +116,7 @@ function plan(Zn, people) {
   const T = THEMES[Zn.theme] || THEMES.wood, half = Zn.half, seed = hashStr(Zn.id) % 100000, r = rng(seed + 5);
   const keep = [...(Zn.keep || [])], city = Zn.cityLayout || null;
   if (city) keep.push(...cityKeep(city));
-  keep.push(...cityKeep({ boxes: Zn.boxes || [], blockers: Zn.blockers || [] }));      // buildings and solids: nothing grows in them
+  for (const k of cityKeep({ boxes: Zn.boxes || [], blockers: Zn.blockers || [] })) keep.push(k);      // buildings and solids: nothing grows in them
   const free = occupancy(keep);
   // a tree to fell is not lost among the others, nor in the middle of a crop field
   for (const n of Zn.nodes) if (n.kind === 'tree' || n.kind === 'fruit') free.add(n.x, n.z, 2.4);

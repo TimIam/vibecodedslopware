@@ -26,7 +26,7 @@ test('every profession that has recipes has work at every skill, at any hour', (
 });
 test('an order is what its key says, stands for its time and nothing else', () => {
   for (const o of ordersAt(3, T0)) {
-    const r = I.RECIPE[o.recipe], [lo, hi] = slotsOf(o.prof)[o.slot]; assert.ok(o.start <= T0 && T0 < o.end && o.end - o.start === COMMISSION.span); assert.ok(r.reqSkill >= lo && r.reqSkill <= hi && r.reqSkill === o.skill && !r.trade);
+    const r = I.RECIPE[o.recipe], [lo, hi] = slotsOf(o.prof)[o.slot]; assert.ok(o.start <= T0 && T0 < o.end && o.end - o.start === COMMISSION.span); assert.ok(r.reqSkill >= lo && r.reqSkill <= hi && r.reqSkill === o.skill && !r.trade && !r.siege);
     assert.deepEqual(orderOf(3, o.key), o); assert.notEqual(turnAt(3, o.prof, o.slot, o.end), turnAt(3, o.prof, o.slot, o.end - 1)); assert.equal(turnAt(3, o.prof, o.slot, o.start), turnAt(3, o.prof, o.slot, T0));
     assert.ok(o.qty % (r.yields || 1) === 0 && o.qty >= 1 && o.qty <= 6); if (o.cls) assert.ok(I.equippersOf(I.BASE[o.item]).includes(o.cls)); assert.ok(o.kind === 'gear' ? [94, 96].includes(o.quality) && (o.slot > 2 || o.quality === 94) : o.quality === 0);
   }
