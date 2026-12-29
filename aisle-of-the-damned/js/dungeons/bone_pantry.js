@@ -139,6 +139,7 @@ export default {
   shape: { shapes: ['hall', 'cross', 'arena', 'ngon', 'hall'], boss: 'arena', wobble: 0.3, k: 0.8 },
   radius: { start: [7, 8], den: [7, 11.5], side: [5.6, 8.5], gulf: [12, 14], lair: [10, 11.5], boss: [17.2, 18.5] },
   tunnel: [1.8, 2.7],
+  folk: 0.77,      // everybody is drawn this much smaller, so the doors and halls are 30% roomier (Tim: "shrink the characters a little bit")
   gap: [6, 12],
   pit: { kind: 'grave', bridges: ['solid'], width: [6, 8.5], pools: 0.7, away: CAM /* (the boss room's open grave lies on the near side: the far one is the dragon's) */ },
   surface: { kind: 'bones', share: 0.3 },

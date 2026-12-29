@@ -80,7 +80,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 29587933,
+   "tokens": 29942560,
    "sharedWith": null,
    "versions": [
     {
@@ -193,7 +193,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
      "prompts": 0,
-     "tokens": 4404828
+     "tokens": 4759455
     }
    ]
   },
@@ -675,9 +675,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 766,
-     "date": "2026-12-29T14:38:55-07:00",
-     "note": "the group frames stand still when effects come and go"
+     "n": 779,
+     "date": "2026-12-29T15:03:51-07:00",
+     "note": "the healing note stands clear of the quick items on a sideways phone"
     }
    ]
   },

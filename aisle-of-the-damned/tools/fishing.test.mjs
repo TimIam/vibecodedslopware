@@ -312,7 +312,7 @@ test('the offline server: catch_fish and its refusals, craft_item, use_consumabl
   await no(n.catchFish(me, 1, 'river'), 429, /still out/);
   for (let i = 0; i < 30; i++) { again(); r = await n.catchFish(me, 1, 'lake'); assert.notEqual(r.cls, 'river'); assert.equal(Wd.items[r.item.id].qty, r.item.qty); }
   assert.ok(rows(me).filter(i => I.isFish(i.def)).length <= 8, 'stacked');
-  const free = []; for (let s = 0; s < 25; s++) if (!rows(me).some(i => i.slot === s)) { const id = ++Wd.seq; free.push(id); Wd.items[id] = { id, kind: 'goods', def: 'bone_meal', name: 'Bone Meal', level: 1, rarity: 'common', qty: 10, stats: {}, owner_id: me, container: 'bag', slot: s }; }
+  const free = []; for (let s = 0; s < NetMod.RULES.bagSlots; s++) if (!rows(me).some(i => i.slot === s)) { const id = ++Wd.seq; free.push(id); Wd.items[id] = { id, kind: 'goods', def: 'bone_meal', name: 'Bone Meal', level: 1, rarity: 'common', qty: 10, stats: {}, owner_id: me, container: 'bag', slot: s }; }
   again(); await no(n.catchFish(me, 1, 'river'), 409, /bag is full/); for (const id of free) delete Wd.items[id];
   // cooking on the server
   const stew = dishOf('stew'), rec = recipeOf(stew), chars = Wd.chars[me]; chars.gold = 9999;

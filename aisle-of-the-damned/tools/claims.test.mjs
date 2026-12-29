@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGame } from '../js/game.js';
 import * as D from '../js/data.js';
+import * as Bag from '../js/bag.js';
 import * as I from '../js/items.js';
 import * as W from '../js/world.js';
 import * as Net from '../js/online.js';
@@ -79,6 +80,20 @@ test('a sync while the claim is on its way keeps what it carries', () => online(
   const a = pick(gear(8)); await later(); let go; n.claimLoot = async (...x) => { await new Promise(r => { go = r; }); return real.claimLoot(...x); };
   const run = G.flushClaim(); await new Promise(r => setTimeout(r, 5)); n.loadCharacter = real.loadCharacter;
   const load = G.syncServer({ flush: false }); await new Promise(r => setTimeout(r, 300)); go(); await load; assert.equal(has(a), 1); await run; assert.equal(has(a), 1); clean(G);
+}));
+
+test('a full bag: loot the server has no room for yet stays in sight, and nothing picked up later pushes it out', () => online(async ({ G, Wd, me, later, pick, has, rows }) => {
+  await later(); await G.syncServer(); const size = G.char.bag.slots.length;
+  const first = pick(gear(5, 901));      // yours, and not counted yet ... when the server fills the bag (a reward, a trade)
+  const used = new Set(rows().map(r => r.slot)), like = rows()[0];
+  for (let s = 0; s < size; s++) if (!used.has(s)) { const id = ++Wd.seq; Wd.items[id] = { ...like, id, kind: 'gear', def: null, base: 'ring', name: 'Filler ' + s, level: 1, rarity: 'common', qty: 1, stats: {}, owner_id: me, container: 'bag', slot: s }; }
+  for (let i = 0; i < 3; i++) { await later(); await G.syncServer(); assert.equal(has(first), 1, 'still to be seen'); }
+  assert.equal(rows().length, size); assert.equal(Bag.freeSlots(G.char.bag), 0); assert.equal(Bag.waiting(G.char.bag), 1);
+  G.ground.push({ id: 'full', x: 0, z: 0, looted: true, item: gear(6, 902) }); assert.equal(G.pickup('full'), false, 'a full bag takes no more');
+  const gone = G.char.bag.slots.find(x => x?.name.startsWith('Filler')); assert.equal((await G.destroyItem(gone)).ok, true);
+  assert.equal(G.pickup('full'), false, 'the free slot is for what waits');
+  await later(); await G.syncServer(); assert.equal(has(first), 1); assert.ok(G.char.bag.slots.find(x => x?.name === first.name).netId, 'and now the server has it');
+  assert.equal(Bag.waiting(G.char.bag), 0); assert.equal(G.char.bag.slots.length, size); assert.equal(G.netPending.items.length, 0); clean(G);
 }));
 
 test('a reload: before the claim, in the middle of it (granted or not), and with a save from before the queue was kept', () => online(async ({ G, n, real, name, later, has, pick, Wd, rows }) => {

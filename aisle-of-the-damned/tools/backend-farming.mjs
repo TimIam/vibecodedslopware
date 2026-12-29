@@ -6,6 +6,7 @@
 // yard_cap for every building, the odds, cheats, moves in one transaction, deletion, the wood of a tab still open, and
 // what players can reach directly.
 //   AOTD_PGLITE=<package folder> node tools/backend-farming.mjs     (also part of tools/backend-check.mjs)
+import { RULES } from '../js/net.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -170,7 +171,7 @@ async function play(w, { ok, eq }) {
   await no(409, 'it is ripe: there is nothing left to water', 'water', 'bed', 0);
   // harvests, and the bag room asked for before the roll
   await w.wait(C, 6 * MIN); await w.wipe(C);
-  const size = 25, stuff = async n => { await w.wipe(C); for (let s = 0; s < n; s++) await w.put(C, POT, 1, s); };
+  const size = RULES.bagSlots, stuff = async n => { await w.wipe(C); for (let s = 0; s < n; s++) await w.put(C, POT, 1, s); };
   await stuff(size); await no(409, 'your bag is full', 'harvest', 'bed', 0); await stuff(size - 1); await no(409, 'you need 2 free bag slots', 'harvest', 'bed', 1);
   const h0 = await call('harvest', 'bed', 0), y = (r, d) => r.got?.find(g => g.def === d);
   ok(y(h0, POT)?.qty >= F.FARM.yield.root[0] && y(h0, POT)?.qty <= F.FARM.yield.root[1] && h0.got.length === 1 && !plot(h0, 'bed', 0), 'three to five potatoes, no seed, the bed cleared: ' + (h0.ERR || ''));

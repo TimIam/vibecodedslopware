@@ -9,7 +9,7 @@ body[data-aim="ally"] #view:not(.turning):not(.ordering), body[data-aim="ally"] 
 #skillbar .slot.aim-foe { --lit: #ff5a44; --sign: var(--sign-foe); } #skillbar .slot.aim-ally { --lit: #4aee66; --sign: var(--sign-ally); }
 #skillbar .slot:is(.aim-foe, .aim-ally)::after { background: var(--sign) right 0 top 0/22px no-repeat; }
 
-#actionbar { display: grid; grid-template-columns: auto auto; column-gap: 9px; align-items: center; }
+#actionbar { display: grid; grid-template-columns: auto auto auto; column-gap: 9px; align-items: center; }
 #actionbar > #skillbar { grid-column: 2; } #actionbar > #xpbar { grid-column: 1 / -1; }
 #hud #btn-attack { position: relative; grid-column: 1; width: 56px; height: 56px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #0a0705; filter: none; box-shadow: 0 0 0 1px #000, 0 0 0 3px #d9c89a, 0 0 0 4px #000, 0 3px 4px 3px #0009; }
 #btn-attack > svg { display: block; width: 56px; height: 56px; border-radius: 50%; }
@@ -25,3 +25,26 @@ body[data-aim="ally"] #view:not(.turning):not(.ordering), body[data-aim="ally"] 
 #hud #actionbar.tight { column-gap: 0; } #hud .tight #btn-attack { position: absolute; left: calc(100% + 42px); bottom: 84px; }
 @keyframes attacklit { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #btn-attack .lit { animation: none; } }
+
+/* the quick items (js/ui-items.js): two by two beside the skills, half their size; in a row under them where there is no room (.stack) */
+#itembar { grid-column: 3; display: grid; grid-template-columns: 28px 28px; gap: 3px; padding: 4px; margin: -2px 0 0; border-radius: 8px; background: #1d1206; box-shadow: inset 0 2px 6px #000, 0 1px 0 #ffe9ad77; }
+#hud #itembar button { position: relative; width: 28px; height: 28px; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 5px; background: #0a0705; filter: none; transform: none; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #d9c89a; }
+#itembar button::before { content: none; }
+#itembar .pic, #itembar .pic > svg { display: block; width: 100%; height: 100%; border-radius: 4px; }
+#itembar button::after { content: ''; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; box-shadow: inset 0 0 0 1.5px #d9c89a; }
+#hud #itembar button:hover .pic { filter: brightness(1.25); } #hud #itembar button:active { transform: scale(.94); }
+#itembar .cd { position: absolute; inset: 0; width: auto; height: auto; margin: 0; z-index: 1; border-radius: 4px; pointer-events: none; background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 361deg), #000000c8 0); }
+#itembar .cdn { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font: 700 15px/1 var(--f-cond); color: #fff3c0; text-shadow: 0 0 3px #000, 0 1px 0 #000, 0 0 2px #000; pointer-events: none; }
+#itembar .k { position: absolute; left: -2px; top: -2px; z-index: 3; min-width: 11px; padding: 1px 2px; border-radius: 3px; text-align: center; font: 800 10px/1 var(--f-ui); color: #2a1a08; text-shadow: none; background: linear-gradient(#fffbee, #e8d8ac); box-shadow: 0 0 0 1px #2a1a08; pointer-events: none; }
+#itembar .n { position: absolute; right: 2px; bottom: 1px; z-index: 3; font: 700 12px/1 var(--f-cond); color: #fff; text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; pointer-events: none; }
+#itembar .wait .n { visibility: hidden; } #itembar .none .pic { filter: grayscale(1) brightness(.45); } #itembar .none .n { color: #ff9a8a; } #itembar .none .k { color: #cfc4a4; background: #3d352a; }
+#itembar.take button { animation: itemtake 1s ease-in-out infinite alternate; } #hud #itembar button.over { box-shadow: 0 0 0 1px #000, 0 0 0 3px #8affbb, 0 0 12px 3px #28fa99; }
+#itembar .back .pic { animation: itemback .5s ease-out; }
+@keyframes itemtake { to { box-shadow: 0 0 0 1px #000, 0 0 0 3px #ffe07a; } }
+@keyframes itemback { from { filter: brightness(2.4); } }
+#hud #actionbar.stack { grid-template-columns: auto auto; } #actionbar.stack #itembar { grid-column: 1 / -1; justify-self: center; grid-template-columns: repeat(4, 34px); column-gap: 7px; margin: 7px 0 0; } #hud .stack #itembar button { width: 34px; height: 34px; }
+#hud.itemrow :is(#castbar, #prompt, #fishbox, #eatbar) { margin-bottom: var(--itemrow, 0px); }
+@media (max-width: 680px) and (min-height: 511px) { #hud.itemrow #chat { margin-bottom: var(--itemrow, 0px); } #hud.itemrow #btn-orders { margin-bottom: calc(var(--itemrow, 0px) + 14px); } }
+@media (max-height: 510px) { #hud.itemrow #petbar { bottom: calc(100% + 14px); } #hud.itemrow.haspet :is(#castbar, #prompt, #fishbox, #eatbar) { margin-bottom: calc(var(--itemrow, 0px) + 16px); } }
+@media (pointer: coarse) { #actionbar.stack #itembar { grid-template-columns: repeat(4, 40px); } #hud .stack #itembar button { width: 40px; height: 40px; } #itembar .n { font-size: 14px; } #itembar .k { font-size: 11px; } }
+@media (prefers-reduced-motion: reduce) { #itembar .back .pic, #itembar.take button { animation: none; } #itembar.take button { box-shadow: 0 0 0 1px #000, 0 0 0 3px #ffe07a; } }
