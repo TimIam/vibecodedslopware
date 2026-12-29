@@ -18,7 +18,7 @@ export function create(canvas){
   const mat=(color,shine=12,specular=0x171717)=>new T.MeshPhongMaterial({color,shininess:shine,specular,side:T.DoubleSide})
   const white=mat(0xe9e7dd,48), cloth=mat(0xdad6c9), red=mat(0xb31e2a,36), blue=mat(0x375a95)
   const metal=mat(0x7b8493,28,0x454950), seal=mat(0x222936), black=mat(0x0c111c,8,0x040404)
-  const skin=mat(0xb4da55,8,0x060605), hair=mat(0x271d19,19,0x111111), eyeWhite=mat(0xfff9ed,50)
+  const skin=mat(0xb4da55,8,0x060605), eyelid=mat(0x271d19,19,0x111111), eyeWhite=mat(0xfff9ed,50)
   const iris=mat(0x0b0810,65,0x282828), gleam=new T.MeshBasicMaterial({color:0xffffff})
   const lamp=mat(0xffe3a4,36), cyan=new T.MeshBasicMaterial({color:0x75f6ff})
   const sphere=new T.SphereGeometry(1,36,24), drum=new T.CylinderGeometry(1,1,1,48)
@@ -47,11 +47,42 @@ export function create(canvas){
   const shape=([y,r,d,z=0],x,s)=>[r*x,y,d*s+z]
   // Tapered jaw and swept fringe.
   loft(head,skin,[[-235,10,10],[-224,87,87],[-204,117,114],[-175,125,122],[-110,130,127],[85,132,129],[131,123,119],[153,100,99],[162,1,1]],shape).position.z=46
-  loft(head,hair,[[0,132,130],[.06,135,133],[.35,137,134],[.68,126,127],[.9,98,101],[1,1,1]],
-    ([t,r,d],x,s,a)=>{
-      const edge=111-29*Math.exp(-((x+.39)**2)/.13)-23*x*x+8*x-175*Math.max(0,-s)+1.25*Math.sin(73*a)
-      return [x*r,edge*(1-t)+t*186,46+s*d]
-    },256)
+  // Two combed surfaces share a recessed part on the right. Along a lock
+  // u runs from the part to the temple, v from the hairline to the crown.
+  const locks=mat(0xffffff,32,0x1e160f)
+  locks.vertexColors=true
+  function sweep(shortSide){
+    const cols=56,front=112,rows=146,geo=new T.PlaneGeometry(1,1,cols,rows)
+    const pos=geo.attributes.position,colors=[],tint=new T.Color()
+    for(let i=0;i<=rows;i++)for(let j=0;j<=cols;j++){
+      const u=j/cols,v=Math.min(1,i/front),back=Math.max(0,(i-front)/(rows-front))
+      const arch=Math.sin(Math.PI*u),crest=Math.sin(Math.PI*v)
+      const wave=v+.028*arch*Math.sin(9*v+u*5)+.012*Math.sin(4*u+15*v)
+      const ridges=Math.sin(wave*47)+.37*Math.sin(wave*109+.6)
+      const grain=.06*Math.sin(wave*265)+.05*Math.sin(wave*179+1)
+      const lift=arch**.65,root=68+14*v
+      const x=root*(1-u)+(shortSide?1:-1)*(130+9*crest+3*v-5*v**7)*u+(shortSide?1:-1)*crest*lift*9
+      const bottom=shortSide?111-66*u*u+6*arch:111-47*u**4-15*arch+7*Math.sin(2*Math.PI*u)-7*Math.sin(3*Math.PI*u)
+      const top=shortSide?166-32*u*u:166+26*arch-32*u**3
+      const y=bottom+(top-bottom)*v+lift*(shortSide?7:14)*crest+lift*ridges*1.6
+      const curve=Math.sqrt(Math.max(.02,1-(x/141)**2))
+      const z=46+curve*(129+lift*(shortSide?9:18)+(13+15*lift)*crest-66*v**4+1.45*ridges-6*(1-u)**8)-14*u**8
+      // Continue the same strands over the crown and around the temples.
+      const bend=back*Math.PI/2
+      const side=u**6
+      pos.setXYZ(i*(cols+1)+j,
+        x*(1+.045*side*Math.sin(2*bend)-.08*back**3),
+        y+Math.sin(2*bend)*(11+side*7)-back**2*(68+side*41),
+        46+(z-46)*Math.cos(bend)-Math.sin(bend)*(105-55*side)-side*31*(1-v))
+      const light=(.78+.22*lift)*(.85+.15*crest)*(1+.10*ridges+grain)
+      tint.setHex(0x925b3e).multiplyScalar(light)
+      colors.push(tint.r,tint.g,tint.b)
+    }
+    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+    geo.computeVertexNormals()
+    mesh(head,geo,locks)
+  }
+  sweep(false);sweep(true)
   const freckles=mat(0x75994e,8,0x020202)
   for(const side of [-1,1])for(const [x,y,r] of [[76,-110,3.3],[88,-104,4],[97,-111,2.8]]){
     ball(head,freckles,side*x,y,46+127*Math.sqrt(1-(x/130)**2),r,r,r)
@@ -63,7 +94,7 @@ export function create(canvas){
     ball(e,eyeWhite,0,0,0,42,47,41)
     ball(pupil,iris,0,0,40,12,13.5,3.6)
     ball(pupil,gleam,-3.5,5,43.4,2.3)
-    const lid=ball(head,hair,side*81,-54,157,37,3,5)
+    const lid=ball(head,eyelid,side*81,-54,157,37,3,5)
     eyes.push({e,pupil,lid,side})
   }
   // Wrap a dynamic mouth around the lower face.
