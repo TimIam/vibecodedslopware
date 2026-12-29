@@ -371,7 +371,7 @@ function ensureZone(entering = false) {
   COVER.built(entering);
 }
 
-const COVER = createZoneCover({ G, env, CROSSV, Loading: UI.Loading, title: () => zoneTitle(), spawn, release, renderer, scene, camera });      // the loading screen between places (js/zone-cover.js)
+const COVER = createZoneCover({ G, env, CROSSV, Loading: UI.Loading, title: () => zoneTitle(), spawn, release, renderer, scene, camera, wild: () => WILDV.samples() });      // the loading screen between places (js/zone-cover.js)
 
 // ---------------------------------------------------------------- per-frame view sync
 const tmp = new THREE.Vector3();

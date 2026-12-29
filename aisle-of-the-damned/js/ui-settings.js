@@ -91,7 +91,7 @@ function general() {
     ${slider('camBob', 'Head bob', 'The nod of your steps in first person. 0% switches it off.', 0, 150, 10)}
     ${slider('shakeAmt', 'Camera shake', 'How hard the camera kicks on big hits, boss stomps and your own death. 0% switches it off.', 0, 150, 10)}
     ${slider('hitstop', 'Hit pause', 'The split-second freeze when a heavy blow lands. 0% switches it off.', 0, 150, 10)}
-    ${toggle('fade', 'Zone fade', 'Fade through black with a tip when you change zone.')}
+    ${toggle('fade', 'Loading screens', 'Cover a new place until everything in it is ready.')}
     <h4>Interface</h4>
     ${slider('uiScale', 'Interface size', 'Scales every frame, window and nameplate.', 80, 130, 5)}
     <div class="srow"><div><b>Nameplates</b><small>${esc(PLATES.find(p => p[0] === Prefs.get('plates'))?.[2] || '')}</small></div>${seg('plates', PLATES)}</div>
@@ -181,5 +181,6 @@ export const Loading = {
     const m = /^(.*?)\s*\((.*?)\)\s*(?:-\s*(.*))?$/.exec(title);
     if (this.show(m ? m[1] : title, m ? [/^\d+-\d+$/.test(m[2]) ? 'Levels ' + m[2] : m[2], m[3]].filter(Boolean).join(' · ') : '')) this.done(420);
   },
+  get wanted() { return !!Prefs.get('fade'); },
   visible() { const e = this.el(); return !!e && !e.classList.contains('hidden'); },
 };

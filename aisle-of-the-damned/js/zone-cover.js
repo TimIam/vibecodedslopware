@@ -2,6 +2,7 @@
 // times behind it, and it lifts when nothing is left to come: no freeze in view, and nothing that pops up while you walk.
 //
 //   createZoneCover({ G, env, CROSSV, Loading, title, spawn, release, renderer, scene, camera })
+//                       wild(): promise of functions, each building one kind of wild tree or crop (js/wild-view.js)
 //     frame(now)     first thing every frame. True: draw and step nothing now (the screen is just coming up: it has to be on
 //                    the glass before the place is built, which takes one long frame)
 //     moved(now)     the same question after the game has stepped: a step can go over a border
@@ -22,7 +23,7 @@ const FAR = new Set(['field', 'town', 'dungeon']);
 /** Does this change of place want the screen? was: the mode before; walked: over a border on foot. */
 export const wants = ({ mode, was, known, walked }) => FAR.has(mode) && (mode === 'dungeon' || !known || (!walked && FAR.has(was)));
 
-export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release, renderer, scene, camera }) {
+export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release, renderer, scene, camera, wild = async () => [] }) {
   const known = new Set(), V = { on: false, stats: null, frame, moved, built };
   let state = null, shown = null, was = null, n = 0, t0 = 0, last = 0, L = null;
   const keyOf = () => G.mode + ':' + (G.mode === 'field' ? G.zoneId : '');
@@ -38,7 +39,7 @@ export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release
     V.stats = { ms: Math.round(performance.now() - t0), parts: L?.total || 0, why, waits: L?.waits, drawn: L?.from ? Math.round(performance.now() - L.from) : 0 }; L = null; state = null; V.on = false; CROSSV.hurry = env.tiles.hurry = false; Loading.progress(1); Loading.done(120);
   }
   function moved(now) {      // the game is somewhere else already; the picture is not
-    if (state || !shown || !G.world || G.world === shown) return false;
+    if (state || !shown || !G.world || G.world === shown || !Loading.wanted) return false;      // (Settings: Loading screens)
     const X = G.crossing.last, walked = !!X && X.world === G.world;
     if (!wants({ mode: G.mode, was, known: known.has(keyOf()), walked }) || !up()) return false;
     t0 = now; start('up'); return true;
@@ -57,21 +58,23 @@ export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release
     if (!FAR.has(G.mode)) { end('left'); return; }
     if (L?.stage) for (const o of [...L.stage.children]) release(o);
     state = 'load'; Warm.patient(COVER.most); last = 0; n = 0;
-    L = { stage: new THREE.Group(), list: CROSSV.cast(), at: 0, total: 0, cave: false, from: 0 }; L.total = L.list.length;
-    Promise.resolve(env.S?.caveReady).catch(() => {}).then(() => { if (L) L.cave = true; });
+    L = { stage: new THREE.Group(), list: CROSSV.cast(), wild: null, plants: new THREE.Group(), at: 0, total: 0, cave: false, from: 0 }; const mine = L; L.total = L.list.length;
+    Promise.resolve(env.S?.caveReady).catch(() => {}).then(() => { mine.cave = true; });
+    wild().catch(() => []).then(w => { mine.wild = w; });
   }
   const has = o => o.children[0]?.children.length > 0;
   const uploaded = new WeakSet();
   function pictures() {      // the first use of a picture sends it to the graphics card: here, a few a frame
-    let k = 0; L.stage.traverse(m => { for (const mat of [m.material].flat()) if (mat) for (const v of Object.values(mat)) if (v?.isTexture && v.image && !uploaded.has(v) && k < 6) { uploaded.add(v); renderer.initTexture(v); k++; } }); return !k;
+    let k = 0; for (const g of [L.stage, L.plants]) g.traverse(m => { for (const mat of [m.material].flat()) if (mat) for (const v of Object.values(mat)) if (v?.isTexture && v.image && !uploaded.has(v) && k < 6) { uploaded.add(v); renderer.initTexture(v); k++; } }); return !k;
   }
   function step(now) {
     const gap = last ? now - last : 99; last = now;
     if (now - t0 > COVER.most) { end('long enough'); return; }
     // everything that lives or stands anywhere in the place, whether it is near you or not
-    let away = L.stage.children.filter(o => !has(o)).length;
+    let away = Warm.coming() ? L.stage.children.filter(o => !has(o)).length : 0;      // (one whose file is missing never gets a body)
     while (L.at < L.list.length && away < COVER.atOnce) { const m = L.list[L.at++]; L.stage.add(spawn(m.model, m.tint ? { tint: m.tint } : {})); away++; }
-    const cast = L.at >= L.list.length && !away && Warm.ready(L.stage, scene, camera, env.post.target(), true) && pictures();
+    if (L.wild?.length) { const o = L.wild.pop()(); if (o) L.plants.add(o); }      // one a frame. Their shapes are shared with the ones out there: never released
+    const cast = L.at >= L.list.length && !away && L.wild && !L.wild.length && Warm.ready(L.stage, scene, camera, env.post.target(), true) && Warm.ready(L.plants, scene, camera, env.post.target(), true) && pictures();
     const world = L.cave && !Warm.holding() && !Warm.coming() && !Warm.late(), ground = env.tiles.idle() && !surfaceState().waiting;
     const made = L.stage.children.length - away; Loading.progress(0.1 + 0.6 * (L.total ? made / L.total : 1) + (world ? 0.15 : 0) + (ground ? 0.1 : 0));
     const w = L.waits ||= {}, note = (k, no) => { if (no) w[k] = Math.round(now - t0); };      // what it was still waiting for, and until when
