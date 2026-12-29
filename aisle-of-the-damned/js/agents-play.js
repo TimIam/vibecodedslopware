@@ -270,7 +270,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   S.hold = (id, on) => { const q = byId.get(id); if (q) { q.held = !!on; if (on) q.leaveAt = 0; } };
   S.tradeSay = (id, text) => { const q = byId.get(id); if (q?.on && text) S.line(q, text, inParty(id) ? 'party' : 'say'); };
   /** One close by with nothing better to do. */
-  S.idleNear = far => { const q = online().find(q => q.shown && !q.foe && !q.downUntil && !q.leaveAt && !q.busy && !muted.has(q.a.id) && !inParty(q.a.id) && q.place?.zone === zone && toHero(q.ent || q.pos) < far); return q ? { id: q.a.id, name: q.a.name, cls: q.a.cls, race: q.a.race, level: q.a.level } : null; };
+  S.idleNear = (far, test = null) => { const q = online().find(q => (!test || test(q.a.id)) && q.shown && !q.foe && !q.downUntil && !q.leaveAt && !q.busy && !muted.has(q.a.id) && !inParty(q.a.id) && q.place?.zone === zone && toHero(q.ent || q.pos) < far); return q ? { id: q.a.id, name: q.a.name, cls: q.a.cls, race: q.a.race, level: q.a.level } : null; };
 
   // ---------------------------------------------------------------- talking
   S.line = (q, text, chan = 'say') => {
@@ -324,6 +324,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     for (const chan of ['zone', 'trade']) if (t >= chatAt[chan]) {
       chatAt[chan] = t + (chan === 'zone' ? 55 : 150) + r() * (chan === 'zone' ? 80 : 160);
       const l = online().filter(q => chan === 'trade' || q.place?.zone === zone); if (!l.length) continue;
+      const job = chan === 'trade' && G.commissions?.chat(), asks = job && l.find(q => q.a.id === job.id); if (asks) { S.line(asks, job.text, 'trade'); continue; }      // it wants something made (js/commission-play.js)
       const q = pick(l), o = pick(l);
       if (chan === 'trade' && o !== q && r() < 0.45) { barter('chat', q.a.name, o.a.name, r).forEach(([who, text], i) => wait(i * (4 + r() * 4), () => S.line(who ? o : q, text, 'trade'))); continue; }      // two of them strike a deal: words only, they own nothing
       S.line(q, chatter(chan, q.a, context(q)), chan);

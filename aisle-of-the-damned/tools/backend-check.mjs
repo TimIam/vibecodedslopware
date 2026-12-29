@@ -60,6 +60,7 @@ import { checkAgents } from './backend-agents.mjs';
 import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSwap } from './backend-swap.mjs';
+import { checkCommission } from './backend-commission.mjs';
 import { checkSocial } from './backend-social.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -963,5 +964,6 @@ await checkDestroy({ ok, eq, PGlite });
 await checkCharacters({ ok, eq, PGlite });
 await checkSocial({ ok, eq, PGlite });
 await checkSwap({ ok, eq, PGlite });      // trading face to face, and with agents
+await checkCommission({ ok, eq, PGlite });      // the agents' crafting orders
 console.log(`${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

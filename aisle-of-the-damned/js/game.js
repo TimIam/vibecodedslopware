@@ -45,6 +45,7 @@ import * as Prop from './property.js';
 import { attachTravel, stableGround, stableSolids } from './travel.js';
 import { attachBuyback } from './buyback.js';
 import { attachTrade } from './trade.js';
+import { attachCommissions } from './commission-play.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import { attachGhost } from './ghost.js';
 import * as KeepUp from './keep-up.js';
@@ -1672,7 +1673,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   G.learnSecondary = prof => { const r = Craft.learnSecondary(G.char.prof, prof); if (r.ok) { say(`Learned ${I.PROFESSIONS[prof].name}.`, 'quest'); Net.learnProfession(prof); } return r; };
-  G.craft = recipeId => {
+  G.craft = (recipeId, forClass = G.char.cls) => {      // forClass: whom a piece of gear is made for
     const rec = I.RECIPE[recipeId];
     if (rec?.trade && G.time < (G.tradeReady || 0)) { const r = { ok: false, reason: `still filling the last order (${Math.ceil(G.tradeReady - G.time)} s)` }; say(`Still filling the last order (${Math.ceil(G.tradeReady - G.time)} s).`, 'warn'); G.craftResult = r; return r; }
     if (I.isCooking(rec)) return cook(rec);
@@ -1680,7 +1681,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (fresh.length) return (G.craftResult = putAway(fresh));
     const want = new Set((I.RECIPE[recipeId]?.mats || []).map(m => m.id));
     const netMats = G.char.bag.slots.filter(s => s && s.netId && want.has(s.id)).map(s => ({ netId: s.netId }));   // server ids of the stacks this uses
-    const r = Craft.craftFromBag(G.char.prof, recipeId, G.char.bag, G.r, G.char.cls);
+    const r = Craft.craftFromBag(G.char.prof, recipeId, G.char.bag, G.r, forClass);
     if (!r.ok) { say(r.reason, 'warn'); G.craftResult = r; return r; }
     r.item.uid = 'c' + (G.built++);
     if (!addToBag(r.item)) dropAt([r.item], G.hero.x, G.hero.z);
@@ -1690,7 +1691,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     r.xp = workXp('craft', r.recipe.level);
     if (r.recipe.trade) { G.tradeReady = G.time + I.TRADE.secs; say(`Trade order filled: any vendor pays ${G.vendorPrice(r.item)}g for it (${I.tradeProfit(r.recipe)}g over what went in).`, 'gold'); }
     // the server crafts too (from its copy of your materials) and its roll and skill win
-    if (Net.hasServerCharacter()) r.server = Net.craftItem(recipeId, G.char.cls, netMats).then(res => {
+    if (Net.hasServerCharacter()) r.server = Net.craftItem(recipeId, forClass, netMats).then(res => {
       if (!res.ok && Net.isOnline()) {      // not made: the materials are back
         return G.syncServer({ flush: false }).then(() => { if (!G.char.bag.slots.some(s => s?.netId && s.name === r.item.name)) say(`${r.item.name} was not made: ${String(res.error || res.skipped || 'no answer from the server').replace(/^\d{3}\s*/, '')}. Your materials are back.`, 'warn'); return res; });
       }
@@ -3116,6 +3117,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachDungeonQuests(G, { say, wake: wakeSpawn, lootGear, dropAt, addToBag, gainXp, queueClaim });   // the jobs of a dungeon (js/dungeon-quests-run.js)
   attachFarm(G, { say, addToBag, dropAt, putAway, flushClaim, workXp, storyEvt, heldRoom, settled: () => supplyBusy });   // G.farm, G.farmCall ... (js/farm-play.js)
   attachTrade(G, { say, Net, addToBag, canOffer });   // trading with players and agents (js/trade.js)
+  attachCommissions(G, { say, Net, gainXp, canOffer });   // what agents want made (js/commission-play.js)
   attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
   attachGhost(G, { say, refuse, wear: () => wearGear(ECON.repair.perDeath) });   // and you run back to it as a ghost (js/ghost.js)

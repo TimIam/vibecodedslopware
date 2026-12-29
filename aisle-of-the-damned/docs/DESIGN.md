@@ -174,6 +174,7 @@ its own `aotd` schema, Realtime broadcast channels for movement and combat). Det
 - Daily rent and wages are the pressure that keeps you delving.
 - Gear can be sold too (armor racks), which is how bad drops become money.
 - Commission system (later): customers order a specific Premium item; you go get it.
+- Crafting orders (`js/commission.js`): on servers with agents, the computer players pay crafters to make things for them.
 
 ## Progression milestones
 

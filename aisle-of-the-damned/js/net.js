@@ -35,6 +35,7 @@ import { CORPSE } from './corpse.js';
 import { HOME, studioId, isStudio, atHome } from './home.js';
 import * as Farm from './farming.js';
 import { agentTerms, agentAnswer, dayOf } from './agent-trade.js';
+import { COMMISSION, PROFS as COMMISSION_PROFS, orderOf, dayOfOrders, fits as orderFits, worthOf, payFor, tipFor, orderXp } from './commission.js';
 
 const LIBS = ['https://esm.sh/@supabase/supabase-js@2.45.4?bundle', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm'];
 
@@ -342,6 +343,11 @@ function api(call, extra) {
     // trading with an agent (js/agent-trade.js; 20261227140000_aotd_trade.sql): what it has and wants today; what it says to an offer, and with a key the deal itself
     agentTrade: (c, agent) => call('agent_trade', { p_character: c, p_agent: agent }),
     agentDeal: (c, agent, { items = [], gold = 0, want = [], key = null, pay = null }) => call('agent_deal', { p_character: c, p_agent: agent, p_items: items, p_gold: gold, p_want: want, p_key: key, p_pay: pay }),
+    // crafting orders of the agents (js/commission.js; 20261229180000_aotd_commissions.sql)
+    commissionBoard: c => call('commission_board', { p_character: c }),
+    commissionTake: (c, key) => call('commission_take', { p_character: c, p_key: key }),
+    commissionDrop: (c, key) => call('commission_drop', { p_character: c, p_key: key }),
+    commissionDeliver: (c, key, items) => call('commission_deliver', { p_character: c, p_key: key, p_items: items }),
     tradeOpening: c => call('trade_opening', { p_character: c }),      // js/opening.js: the plain first weapon becomes the one you are paid with
     giveNotice: (c, prop) => call('give_notice', { p_character: c, p_property: prop }),
     ...extra,
@@ -687,6 +693,11 @@ export function offlineNet(storage) {
     return c;
   };
   const agentTermsOf = (c, agent) => { const day = dayOf(now()); return agentTerms(c.server_id, agent, day, { level: c.level, cls: c.class }, (W.agentDeals?.[c.id] || []).filter(d => d.day === day)); };
+  // Crafting orders, as the server keeps them: W.commissions[character] = [{ key, status, ord, due, day, paid, at, answer }], W.cooked[character] = { dish: count }.
+  const jobsOf = c => ((W.commissions ||= {})[c.id] ||= []), cookedOf = c => ((W.cooked ||= {})[c.id] ||= {});
+  const jobDay = c => dayOfOrders({ level: c.level, skill: Math.max(0, ...Object.entries(W.profs[c.id] || {}).filter(([p]) => COMMISSION_PROFS.includes(p)).map(([, s]) => s)), done: jobsOf(c).filter(j => j.status === 'done' && j.day === dayOf(now())).map(j => j.paid) });
+  const jobState = c => { const t = Math.floor(now() / 1000), l = jobsOf(c); return { now: t, day: jobDay(c), jobs: l.filter(j => j.status === 'open' && j.due > t).map(j => ({ ...j.ord, due: j.due })), done: l.filter(j => j.status === 'done' && j.at > now() - 2 * 864e5).map(j => j.key), cooked: { ...cookedOf(c) } }; };
+  const jobPlace = c => { if (!ser(c.server_id)?.agents) fail(409, 'nobody is asking for anything here'); return c; };
   // ---- farming (js/farming.js): W.farms[character] = { plots, animals }, times in ms. rested_at: past the yard's room since then.
   const farmOf = c => ((W.farms ||= {})[c.id] ||= Farm.newFarm());
   const yardOf = c => { const id = who(c).home, plot = id && plotById(id), grid = plot ? plot.grid : HOME.grid; return { property: plot ? id : studioId(c.race, c.id), grid: [...grid], ...Farm.yardCap(grid) }; };
@@ -916,6 +927,53 @@ export function offlineNet(storage) {
       W.agentDeals[c.id] = [...all.filter(d => d.day === terms.day), { agent: p_agent, day: terms.day, key: p_key, out: r.pay, got: want, answer }];
       return answer;
     },
+    // Crafting orders: the server's commission_* calls, by js/commission.js.
+    commission_board({ p_character }) { return jobState(jobPlace(mine(p_character))); },
+    commission_take({ p_character, p_key }) {
+      const c = mine(p_character); if (!present(c.id)) fail(409, 'join the server first'); jobPlace(c);
+      const t = Math.floor(now() / 1000), row = jobsOf(c).find(j => j.key === p_key), o = orderOf(c.server_id, p_key);
+      if (row?.status === 'open' && row.due > t) return jobState(c);
+      if (row?.status === 'done') fail(409, 'you have filled that order');
+      if (!o || o.key !== p_key) fail(404, 'there is no such order');
+      if (t < o.start || t >= o.end) fail(409, 'that order is no longer open');
+      const s = skill(c.id, o.prof);
+      if (s == null) fail(409, `needs ${o.prof}`);
+      if (s < o.skill - COMMISSION.soon) fail(409, `needs skill ${o.skill}`);
+      if (jobState(c).jobs.length >= COMMISSION.open) fail(409, 'five orders at a time');
+      W.commissions[c.id] = [...jobsOf(c).filter(j => j !== row && (j.at || j.due * 1000) > now() - 2 * 864e5), { key: p_key, status: 'open', ord: o, due: t + COMMISSION.hold }];
+      return jobState(c);
+    },
+    commission_drop({ p_character, p_key }) { const c = mine(p_character), row = jobsOf(c).find(j => j.key === p_key && j.status === 'open'); if (row) row.status = 'off'; return jobState(c); },
+    commission_deliver({ p_character, p_key, p_items }) {
+      const c = mine(p_character), row = jobsOf(c).find(j => j.key === p_key);
+      if (!row) fail(404, 'you have not taken that order');
+      if (row.status === 'done') return { ...row.answer, again: true };
+      if (row.status !== 'open' || row.due * 1000 <= now()) fail(409, 'that order has run out');
+      agentCustomer(p_character, 0);
+      const o = row.ord, day = jobDay(c); if (day.left < 1 || day.gold_left < 1) fail(409, 'that is all the work they can pay for today: come back tomorrow');
+      if (!Array.isArray(p_items) || !p_items.length || p_items.length > 12) fail(400, 'name what you hand over');
+      let n = 0, worth = 0;
+      const given = p_items.map(({ id, qty }) => {
+        const i = W.items[id];
+        if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
+        if (!Number.isInteger(qty) || qty < 1 || qty > i.qty) fail(409, `you have ${i.qty} of ${i.name}`);
+        if (!orderFits({ ...o, quality: 0 }, { ...i, crafter: c.name }, c.name)) fail(409, `${i.name} is not what they asked for`);
+        if (o.kind !== 'dish' && i.crafter !== c.name.slice(0, 24)) fail(409, 'it has to be your own work');
+        if (!orderFits(o, i, c.name)) fail(409, 'they asked for better work than that');
+        n += qty; worth += worthOf({ ...i, qty }); return { i, qty };
+      });
+      if (new Set(given.map(g => g.i.id)).size !== given.length) fail(400, 'the same item twice');
+      if (n !== o.qty) fail(409, `they asked for ${o.qty}, not ${n}`);
+      if (o.kind === 'dish') { const k = cookedOf(c); if ((k[o.item] || 0) < n) fail(409, 'it has to be your own cooking'); if (!(k[o.item] -= n)) delete k[o.item]; }
+      const pay = payFor(o, worth), tip = tipFor(c.server_id, c.id, o, pay), xp = orderXp(o, c.level);
+      for (const { i, qty } of given) if (qty === i.qty) delete W.items[i.id]; else i.qty -= qty;
+      const s = skill(c.id, o.prof); let up = false;
+      if (s != null && Math.random() < (o.prof === 'cooking' ? I.gatherSkillUpChance : I.craftSkillUpChance)(s, o.skill)) { W.profs[c.id][o.prof] = s + 1; up = true; }
+      c.gold = Math.min(c.gold + pay + tip, RULES.goldCap); c.xp += xp; c.level = Math.max(c.level, levelForXp(c.xp));
+      const answer = { done: true, key: p_key, pay, tip, xp, gold: c.gold, skill_up: up, skill: skill(c.id, o.prof) };
+      Object.assign(row, { status: 'done', at: now(), day: dayOf(now()), paid: pay + tip, answer });
+      return { ...answer, state: jobState(c) };
+    },
     destroy_item({ p_character, p_item }) {
       const c = mine(p_character), i = W.items[p_item];
       if (!i || i.owner_id !== c.id || i.container !== 'bag') fail(404, 'that item is not in your bag');
@@ -1012,7 +1070,7 @@ export function offlineNet(storage) {
       let made;
       if (r.trade || cooking) {               // a crate or a dish: onto its stack, or a new one
         made = giveStack(c.id, r.output.id, r.yields || 1);
-        if (r.trade) W.tradeAt[c.id] = now();
+        if (r.trade) W.tradeAt[c.id] = now(); else cookedOf(c)[r.output.id] = (cookedOf(c)[r.output.id] || 0) + (r.yields || 1);
       } else if (out.item.type === 'gear') {
         const d = toDrop(out.item);
         made = giveGear(c.id, { ...d, quality: out.quality, crafter: c.name.slice(0, 24) });
