@@ -58,10 +58,11 @@ export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release
     if (!FAR.has(G.mode)) { end('left'); return; }
     if (L?.stage) for (const o of [...L.stage.children]) release(o);
     state = 'load'; Warm.patient(COVER.most); last = 0; n = 0;
-    L = { stage: new THREE.Group(), list: CROSSV.cast(), wild: null, plants: new THREE.Group(), at: 0, total: 0, cave: false, from: 0 }; const mine = L; L.total = L.list.length;
+    L = { stage: new THREE.Group(), list: everyone(), wild: null, plants: new THREE.Group(), at: 0, total: 0, cave: false, from: 0 }; const mine = L; L.total = L.list.length;
     Promise.resolve(env.S?.caveReady).catch(() => {}).then(() => { mine.cave = true; });
     wild().catch(() => []).then(w => { mine.wild = w; });
   }
+  function everyone() { try { return CROSSV.cast().filter(m => m?.model); } catch (e) { console.error('zone cover: who is here', e); return []; } }      // (without them they come as you meet them, as before)
   const has = o => o.children[0]?.children.length > 0;
   const uploaded = new WeakSet();
   function pictures() {      // the first use of a picture sends it to the graphics card: here, a few a frame

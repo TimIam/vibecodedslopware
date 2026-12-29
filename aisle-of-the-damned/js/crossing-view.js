@@ -56,7 +56,7 @@ export function createCrossingView({ G, env, RIG, renderer, scene, camera, spawn
     out.build(); return g;
   }
   // what stands where you come in: buildings, folk, and the kinds of monster that will be awake
-  const kindOf = d => { const def = creature(d); return { model: BLOCKOUT_MODELS.has(def.id) ? def.id : clientModel(def.model).model, tint: def.tint || null }; };
+  const kindOf = d => { const def = typeof d === 'string' ? creature(d) : d; return { model: BLOCKOUT_MODELS.has(def.id) ? def.id : clientModel(def.model).model, tint: def.tint || null }; };
   function cast(to, from, here = null) {      // no from: the whole place
     const out = new Map(), r = from ? roadPoint(to, from) : { x: 0, z: 0 }, some = (m, x, z, far) => { if (m && !out.has(m) && (!from || Math.hypot(x - r.x, z - r.z) < far)) out.set(m, { model: m }); };
     if (to === 'town') {

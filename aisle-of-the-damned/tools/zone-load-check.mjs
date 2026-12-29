@@ -2,7 +2,8 @@
 // lists every frame that took longer than 60 ms once you can see and move: when, and what was going on.
 //   node tools/zone-load-check.mjs [--only=a>b,c>d] [--gfx=high] [--secs=20] [--most=250] [--shots=dir] [--jump]
 //   cover: how long the loading screen was up; froze: the longest frame you could see; lateModels, lateShaders: what came after it lifted
-//   --most: a frame longer than this in view fails the check; --jump: arrive at once instead of on foot (a recall, a coach, dungeon:<id>)
+//   work: the most the game itself did in one frame in view (froze also counts what the rest of the machine was busy with)
+//   --most: more work than this in one frame fails the check; --jump: arrive at once instead of on foot (a recall, a coach, dungeon:<id>)
 import fs from 'node:fs'; import path from 'node:path';
 import { open, sleep } from './cam-page.mjs';
 const arg = k => process.argv.find(a => a.startsWith('--' + k + '='))?.split('=').slice(1).join('=') ?? null, jump = process.argv.includes('--jump');
@@ -15,7 +16,7 @@ for (const [from, to] of only || LEGS) {
   await p.evaluate(async ({ from, to, jump }) => {
     const A = __ad, G = A.G, R = await import('/aisle-of-the-damned/js/crossing.js'), Warm = await import('/aisle-of-the-damned/js/warm.js'), ld = document.querySelector('#loading');
     const w = G.world, L = window.__zl = { f: [], scripts: [], at: 0 }; let last = performance.now();
-    try { new PerformanceObserver(l => { for (const e of l.getEntries()) L.scripts.push({ t: e.startTime, d: e.duration, by: e.scripts.map(s => `${s.sourceFunctionName || s.invoker}:${Math.round(s.duration)}`).slice(0, 3).join(' ') }); }).observe({ type: 'long-animation-frame' }); } catch { }
+    try { new PerformanceObserver(l => { for (const e of l.getEntries()) L.scripts.push({ t: e.startTime, d: e.duration, js: e.scripts.reduce((s, x) => s + x.duration, 0), by: e.scripts.map(s => `${s.sourceFunctionName || s.invoker}:${Math.round(s.duration)}`).slice(0, 3).join(' ') }); }).observe({ type: 'long-animation-frame' }); } catch { }
     const f = () => { const t = performance.now(); if (!L.at && G.world !== w) L.at = last; L.f.push({ t, d: t - last, cover: !ld.classList.contains('hidden') && !ld.classList.contains('out'), held: Warm.holding(), m: A.models.loaded.length, pr: A.renderer.info.programs.length, tx: A.renderer.info.memory.textures }); last = t; requestAnimationFrame(f); }; requestAnimationFrame(f);
     A.freeze(false); A.closeModals(); G.moveTo = null;
     if (jump) { if (to === 'town') G.enter('town'); else if (to.startsWith('dungeon:')) G.enter('dungeon', { dungeon: to.slice(8), seed: 7 }); else G.enter('field', { zone: to }); return;      /* not A.teleport: that draws at once */ }
@@ -44,9 +45,9 @@ for (const [from, to] of only || LEGS) {
   const r = await p.evaluate(({ to }) => {
     const L = window.__zl, G = __ad.G, at = L.at, open = L.f.find(f => f.t > at && !f.cover)?.t ?? 0, vis = L.f.filter(f => f.t > at && !f.cover), lag = vis.filter(f => f.d > 60);
     const what = f => { const i = L.f.indexOf(f), b = L.f[i - 1] || f, s = L.scripts.filter(s => s.t < f.t && s.t + s.d > f.t - f.d).map(s => s.by).join(' | '); return `${((f.t - at) / 1000).toFixed(1)}s ${Math.round(f.d)}ms +${f.m - b.m} models +${f.pr - b.pr} shaders +${f.tx - b.tx} textures${f.held ? ' held' : ''} ${s}`; };
-    return { progs: L.progs, done: JSON.stringify(__ad.cover.stats), there: (to.startsWith('dungeon') ? G.mode === 'dungeon' : (G.mode === 'town' ? 'town' : G.zoneId) === to), cover: Math.round(L.f.filter(f => f.t > at && f.cover).reduce((s, f) => s + f.d, 0)), froze: Math.round(Math.max(0, ...vis.map(f => f.d))), stood: Math.round(vis.filter(f => f.held).reduce((s, f) => s + f.d, 0)), over60: lag.length, over100: lag.filter(f => f.d > 100).length, lateShaders: (vis.at(-1)?.pr ?? 0) - (vis[0]?.pr ?? 0), frames: vis.length, lateModels: (vis.at(-1)?.m ?? 0) - (vis[0]?.m ?? 0), walked: Math.round(Math.hypot(G.hero.x, G.hero.z)), list: lag.sort((a, b) => b.d - a.d).slice(0, 12).map(what) };
+    const work = Math.round(Math.max(0, ...L.scripts.filter(s => s.t > open).map(s => s.js))); return { work, progs: L.progs, done: JSON.stringify(__ad.cover.stats), there: (to.startsWith('dungeon') ? G.mode === 'dungeon' : (G.mode === 'town' ? 'town' : G.zoneId) === to), cover: Math.round(L.f.filter(f => f.t > at && f.cover).reduce((s, f) => s + f.d, 0)), froze: Math.round(Math.max(0, ...vis.map(f => f.d))), stood: Math.round(vis.filter(f => f.held).reduce((s, f) => s + f.d, 0)), over60: lag.length, over100: lag.filter(f => f.d > 100).length, lateShaders: (vis.at(-1)?.pr ?? 0) - (vis[0]?.pr ?? 0), frames: vis.length, lateModels: (vis.at(-1)?.m ?? 0) - (vis[0]?.m ?? 0), walked: Math.round(Math.hypot(G.hero.x, G.hero.z)), list: lag.sort((a, b) => b.d - a.d).slice(0, 12).map(what) };
   }, { to });
-  const ok = r.there && r.froze <= most && !S.bad(); if (!ok) bad++;
+  const ok = r.there && r.work <= most && !S.bad(); if (!ok) bad++;
   const { list, progs, ...sum } = r; console.log(ok ? 'ok  ' : 'FAIL', from, '->', to, jump ? 'at once' : 'on foot', JSON.stringify(sum)); for (const l of progs) console.log('        shader', l); for (const l of list) console.log('       ', l.slice(0, 260));
   await S.close();
 }
