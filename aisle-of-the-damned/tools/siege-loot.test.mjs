@@ -35,7 +35,7 @@ test('the thirty zones and their monsters are what they were', () => {
   assert.equal(W.ZONES.length, 30); assert.equal(W.MONSTERS.length, 247);
   assert.ok(!W.MONSTERS.some(m => m.siege) && !W.ZONES.some(z => z.siege));
   for (const id of [...SIEGE_ZONE_IDS, DEPTHS.id]) assert.ok(W.ZONE[id]?.gather && Array.isArray(W.ZONE[id].worldBosses), id);
-  assert.deepEqual(F.monsterStats(W.MONSTER.weevil_rat, 1), { hp: 82, hit: 9.6 });
+  assert.deepEqual(F.monsterStats(W.MONSTER.weevil_rat, 1), { hp: 82, hit: 10.56 });      // (monsters everywhere hit 10% harder since 2026-12-27)
 });
 
 test('every siege monster is whole: its own id, a model that is there, abilities the game knows', () => {
