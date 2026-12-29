@@ -338,7 +338,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     if (goal.key !== lead.goal.key || (goal.kind === 'kill' && H(goal.x - lead.goal.x, goal.z - lead.goal.z) > 4)) {
       if (lead.phase !== 'lead' && goal.key === lead.goal.key) lead.goal = goal; else { const other = goal.key !== lead.goal.key, g = goal, went = lead.followed; if (!went) { end('lost'); return; } if (!start(g, true)) { end('lost'); return; } if (other) tell(m); }
     }
-    survey(); if (lead.search) { lead.at = t; aim(); return; } if (blocked(m)) return;      // (a moment, while they look for a way round)
+    survey(); if (lead.search) { aim(); return; } if (blocked(m)) return;      // (a moment, while they look for a way round)
     const p = lead.way.find(h.x, h.z, lead.s), moved = H(h.x - lead.x, h.z - lead.z); if (p.off < LEAD.off) lead.s = p.s;
     if (lead.phase !== 'lead') {
       const near = D(h, m.e), with_ = lead.s > moved * 0.5 || lead.phase === 'wait' && near < lead.near - moved * 0.5;
@@ -434,7 +434,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   /** Along the way, not across its bends: those are there for a reason. How far along they are is kept, for a way can double back. */
   const step = b => { if (lead.on !== lead.way) { lead.on = lead.way; lead.g = Math.max(0, lead.s - 6); } const p = lead.way.find(b.x, b.z, lead.g, 0); if (p.off < 4) lead.g = p.s; return p.off > 4 || lead.at_ - p.s < 3 ? lead.spot : lead.way.at(Math.min(lead.at_, p.s + 3)); };
   S.guide = (e, o) => {
-    if (o && !G.control) {      // js/control.js sees to all of this once it is there. A hold that a blow breaks is for a mark (js/orders.js): cast in passing it would stop their own fight
+    if (o && !G.control && (lead || plan.chosen || asleep.length)) {      // js/control.js sees to all of this once it is there. A hold that a blow breaks is for a mark (js/orders.js): cast in passing it would stop their own fight
       const free = m => !held(m) || m === G.fightTarget?.() || G.orders?.of(m)?.kind === 'attack', skip = o.skip;
       o = { ...o, target: !o.target || free(o.target) ? o.target : foes.find(m => D(m, G.hero) < PULL.reach) || null, skip: (ab, t) => !!skip?.(ab, t) || ab.target !== 'ally' && !!C.CC_RULES.breaksOnDamage[ab.cc?.kind] || !!ab.radius && ab.damage != null && asleep.some(m => !free(m) && D(m, ab.target === 'self' ? e : t || e) < ab.radius + 1) };
     }

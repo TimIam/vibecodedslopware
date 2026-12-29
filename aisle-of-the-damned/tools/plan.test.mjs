@@ -107,6 +107,9 @@ test('you stay: they come back, and try again only after a good while, longer ev
   const g = rig({ foes: [[60, 0]] }), at = []; let n = 0; g.run(700, () => { if (!!g.P.lead !== !!n) { n = g.P.lead ? 1 : 0; if (n) at.push(g.G.time); } if (g.G.time % 20 < DT) { g.hero.x += 0.2 * (Math.floor(g.G.time / 20) % 2 ? 1 : -1); } });
   assert.ok(at.length >= 2 && at.length <= 4, 'tries in twelve minutes: ' + at.length); assert.ok(at[1] - at[0] > LEAD.again[0]); assert.ok(at.length < 3 || at[2] - at[1] > LEAD.again[1]); assert.ok(g.lines.length <= 2 * at.length); assert.ok(g.starts.length === 0 && g.far() < 14);
 });
+test('looking for a way round does not wear out their patience, nor stretch it', () => {
+  const g = trip({ foes: [[34, 0, { camp: 'x' }], [60, 3]], walls: GORGE }), h = trip({ foes: [] }); for (const q of [g, h]) q.run(LEAD.keen + 6 + LEAD.wait + 4); assert.equal(h.P.lead, null); assert.equal(g.P.lead, null, 'back again all the same');
+});
 test('nobody there: nobody is prodded for ever', () => { const g = rig({ foes: [[60, 0]] }); g.run(1500); assert.ok(g.lines.length <= 4, String(g.lines.length)); });
 test('you go somewhere else: it ends at once', () => {
   const g = rig({ foes: [[60, 0]] }); g.run(18); assert.ok(g.P.lead); g.toward(-90, 10); g.run(1.5); assert.equal(g.P.lead, null); g.stop(); g.run(30); assert.equal(g.P.lead, null, 'and not again straight away');
