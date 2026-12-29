@@ -5,11 +5,16 @@ extends RefCounted
 ##   const Barter = preload("res://barter/rules.gd")
 ##   var h = Barter.new(resale, true_value, "proud", rng, {"till": money, "shop_stars": 2.0})
 ##
+## Money is in cents like everywhere else, but people haggle in whole dollars: every offer and price here is one.
+##
 ## What keeps the answer secret: the customer's hope, floor, face and counter-offers are all built from
 ## `resale`, what the stone sells for UNDER THE PLAYER'S CALL. `true_value` is read in one place only,
 ## _agree(), after a price is settled: a customer whose stone is worth more than you made out has second
 ## thoughts and keeps it. Nothing the player can see before that moment depends on the truth. A call that
 ## puts the stone too high costs by itself: the player pays by their own figure and it sells for less.
+
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR
 
 ## share: what they hope for, as a part of the resale (+/- spread).  floor: the lowest they will take, and
 ## insult: below this an offer is an insult, both as parts of the hope.  pad: how far over the hope their
@@ -44,7 +49,7 @@ const MID_STARS := 2.5     # a shop of this rating changes nothing,
 const SWAY := 0.04         # and each star above or below lowers or raises what people hope for by this
 const KEEPSAKE := 0.12     # someone who only came for an appraisal wants this much more of the resale
 const STIFFEN := 0.35      # a cheeky offer moves their floor this far towards their hope
-const LEAST_RESALE := 10   # under this there is nothing to haggle over
+const LEAST_RESALE := 10 * D   # under this there is nothing to haggle over
 const LEAST_TILL := 0.45   # with less than this part of the resale in the till, no fair offer is possible
 
 const MOOD_WORDS := ["Insulted!", "Not happy", "Thinking it over", "Pleased", "Delighted"]
@@ -75,9 +80,9 @@ var insults := 0
 var stars := 0             # reputation this haggle has moved, so far
 var over := false
 var paid := 0              # the price shaken on, 0 if there was no deal
-var step := 10             # what one press of minus or plus moves
-var low := 10              # the smallest and largest offer that can be made
-var high := 10
+var step := 10 * D             # what one press of minus or plus moves
+var low := 10 * D              # the smallest and largest offer that can be made
+var high := 10 * D
 var reluctant := false     # came for an appraisal, not to sell
 var grudge := 0            # insults from earlier days that people still talk about
 var gentle := false        # a lesson: an insult costs less
@@ -123,9 +128,9 @@ static func temper_of(name: String) -> String:
 
 static func step_for(resale_value: int) -> int:
 	for s in [1, 5, 10, 20, 50, 100, 200, 500]:
-		if resale_value <= s * 80:
-			return s
-	return 1000
+		if resale_value <= s * D * 80:
+			return s * D
+	return 1000 * D
 
 func opening_line() -> String:
 	return _pick(LINES.keepsake if reluctant else LINES.open[temper])
@@ -177,7 +182,7 @@ func send(price: int) -> Dictionary:
 	@warning_ignore("integer_division")
 	asking = mini(ceili(maxf(want, floor_price) / step) * step, resale / step * step)
 	result = {"outcome": "more", "price": price, "asking": asking, "stars": stars, "tier": "", "reason": "",
-		"rude": rude, "line": _pick(LINES.rude if rude else LINES.more).replace("{price}", _money(asking))}
+		"rude": rude, "line": _pick(LINES.rude if rude else LINES.more).replace("{price}", Cents.words(asking))}
 	return result
 
 ## Whether their counter-offer can be paid as it stands.
@@ -196,7 +201,7 @@ func decline() -> Dictionary:
 ## surely the newer they are), then pay a sensible counter-offer or try once more.
 static func staff_haggle(h: RefCounted, skill: int, rng: RandomNumberGenerator) -> Dictionary:
 	var unsure: float = (5 - clampi(skill, 1, 5)) * 0.025 * h.resale
-	var price: int = h.lowest_for(3) + int(rng.randf_range(-1.0, 1.0) * unsure)
+	var price: int = h.lowest_for(3) + Cents.whole(rng.randf_range(-1.0, 1.0) * unsure)
 	var got: Dictionary = h.send(price)
 	while not h.over:
 		if h.can_take() and h.asking <= h.resale * 0.75:
@@ -261,11 +266,3 @@ func _walk(reason: String) -> Dictionary:
 
 func _pick(list: Array) -> String:
 	return list[_rng.randi() % list.size()]
-
-static func _money(n: int) -> String:
-	var s := str(n)
-	var out := ""
-	while s.length() > 3:
-		out = "," + s.right(3) + out
-		s = s.left(s.length() - 3)
-	return "$" + s + out

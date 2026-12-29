@@ -531,7 +531,8 @@ func _register() -> void:
 		reader.name = "CardReader"
 
 ## The till's drawer, in the register's own frame (where it sits is closed; it slides toward +Z).
-## Built here, not taken from shop.glb, so that it holds American bills only: no coins.
+## Built here, not taken from shop.glb, so that it holds the same American bills and
+## coins as the drawer that opens on the screen (cashdrawer/).
 func _drawer() -> Node3D:
 	var n := Node3D.new()
 	n.name = "register_drawer"
@@ -545,18 +546,31 @@ func _drawer() -> Node3D:
 	for x in [-0.123, 0.123]:
 		n.add_child(Assets.box(Vector3(0.008, 0.038, 0.234), wood, Vector3(x, 0.031, 0.017)))
 	n.add_child(Assets.box(Vector3(0.254, 0.038, 0.008), wood, Vector3(0, 0.031, -0.096)))
-	# Five compartments, a little stack of each bill under its clip.
-	var values := [50, 20, 10, 5, 1]
+	# Five compartments, a little stack of each bill under its clip, and the coins in front.
+	var values := [5000, 2000, 1000, 500, 100]
 	for i in 5:
 		var x := -0.094 + i * 0.047
 		if i > 0:
-			n.add_child(Assets.box(Vector3(0.004, 0.028, 0.228), wood, Vector3(x - 0.0235, 0.028, 0.017)))
+			n.add_child(Assets.box(Vector3(0.004, 0.028, 0.176), wood, Vector3(x - 0.0235, 0.028, -0.009)))
 		for k in 3:
-			var bill := Bills.note(values[i], 0.004, Vector2(0.11, 0.04))
+			var bill := Bills.note(values[i], 0.004, Vector2(0.1, 0.04))
 			bill.rotation.y = PI / 2.0
-			bill.position = Vector3(x + (k - 1) * 0.001, 0.019 + k * 0.0055, 0.045 - k * 0.003)
+			bill.position = Vector3(x + (k - 1) * 0.001, 0.019 + k * 0.0055, 0.026 - k * 0.003)
 			n.add_child(bill)
-		n.add_child(Assets.box(Vector3(0.042, 0.005, 0.016), Color("#fbf5dc"), Vector3(x, 0.036, 0.022)))
+		n.add_child(Assets.box(Vector3(0.042, 0.005, 0.016), Color("#fbf5dc"), Vector3(x, 0.036, 0.008)))
+	n.add_child(Assets.box(Vector3(0.246, 0.028, 0.004), wood, Vector3(0, 0.028, 0.081)))
+	var coins := [25, 10, 5, 1]
+	var heaps := Node3D.new()
+	n.add_child(heaps)
+	for i in 4:
+		var x := -0.092 + i * 0.0613
+		if i > 0:
+			n.add_child(Assets.box(Vector3(0.004, 0.028, 0.05), wood, Vector3(x - 0.0307, 0.028, 0.107)))
+		for k in 4:
+			var coin := Bills.coin(coins[i])
+			coin.position = Vector3(x + [-0.008, 0.008, -0.002, 0.003][k], 0.0185 + k * 0.0045, 0.107 + [0.004, -0.004, -0.003, 0.002][k])
+			heaps.add_child(coin)
+	Assets.weld(heaps)
 	return n
 
 func _plane(anchor_name: String, centre: Vector3, normal: Vector3, width: float, height: float) -> Dictionary:

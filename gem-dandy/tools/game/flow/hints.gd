@@ -5,6 +5,8 @@ extends RefCounted
 const Gems = preload("res://data/gems.gd")
 const Ui = preload("res://flow/ui.gd")
 const Barter = preload("res://barter/rules.gd")
+const Cents = preload("res://data/cents.gd")
+const Money = preload("res://cashdrawer/money.gd")
 
 ## [words, Rect2 to ring, or null], and for a slide also the Rect2 to slide it to.
 static func current(flow: Node) -> Array:
@@ -127,10 +129,11 @@ static func _register(flow: Node) -> Array:
 				var key: Button = till.reader.next_key()
 				if key == null:
 					return ["", null]
-				return ["Card sale: type %s, then press ENTER." % Ui.money(till.total), _rect(key)]
+				return [("Card sale: type %s, then press ENTER." if till.total % Cents.DOLLAR == 0
+					else "Card sale: type the numbers in %s, then ENTER. The point puts itself in.") % Ui.money(till.total), _rect(key)]
 			return ["", null]
 		"take":
-			return ["Take their money: tap the bills in their hand.", till.cash.offered_rect()]
+			return ["Take their money: tap it in their hand.", till.cash.offered_rect()]
 		"change":
 			var due: int = till.change_due()
 			var cash: Control = till.cash
@@ -140,11 +143,11 @@ static func _register(flow: Node) -> Array:
 				return ["Too much! Press Put it all back, or tap some off the counter.", rect]
 			# The biggest that still fits, and where to drag it.
 			var next := 0
-			for value in till.COINS:
+			for value in till.PIECES:
 				if value <= due - till.in_hand():
 					next = value
 					break
-			return ["Drag a %s bill onto the counter, or tap it." % Ui.money(next), rect, _rect(cash.mat)]
+			return ["Drag a %s onto the counter, or tap it." % Money.name_of(next), rect, _rect(cash.mat)]
 	return ["", null]
 
 ## A square round a point on screen, or null while there is nothing there to point at.

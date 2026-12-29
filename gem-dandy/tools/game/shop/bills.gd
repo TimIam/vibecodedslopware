@@ -1,9 +1,18 @@
 extends RefCounted
-## The shop's money: American-style green and cream bills, drawn in code. There are no coins.
+## The shop's money in 3D, drawn in code: American-style green and cream bills, and coins told apart by size
+## and metal like the drawer's own (cashdrawer/money.gd). Values are in cents.
+##   Bills.piece(value)   one of either, lying flat with its origin in its middle: for hands, trays and counters
+##   Bills.note(value), Bills.coin(value)   the same, when it is known which
 
 const Assets = preload("res://shop/assets.gd")
 
-const VALUES := [100, 50, 20, 10, 5, 1]
+const VALUES := [10000, 5000, 2000, 1000, 500, 100, 25, 10, 5, 1]
+## How far across and how thick each coin is, larger than life so that it can be seen, and its metal.
+const COINS := {25: {"name": "Quarter", "across": 0.034, "color": Color("#d3d9e6")},
+	10: {"name": "Dime", "across": 0.024, "color": Color("#a9dcf0")},
+	5: {"name": "Nickel", "across": 0.030, "color": Color("#d9c98f")},
+	1: {"name": "Penny", "across": 0.027, "color": Color("#dd8449")}}
+const COIN_THICK := 0.0045
 const SIZE := Vector2(0.116, 0.05)          # a bill lying flat: along x, along z
 const PAPER := Color("#dfead0")
 const INK := Color("#2f6b45")
@@ -16,8 +25,8 @@ const DIGITS := {"0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "
 
 static var _faces := {}
 
-## The bills an amount is paid in, biggest first: exactly the fewest that make it, so that nobody
-## seems to hand over more bills than are needed.
+## The bills and coins an amount is paid in, biggest first: exactly the fewest that make it, so that nobody
+## seems to hand over more than is needed.
 static func split(amount: int) -> Array:
 	var out := []
 	var left := maxi(0, amount)
@@ -27,10 +36,32 @@ static func split(amount: int) -> Array:
 			left -= value
 	return out
 
+static func is_coin(value: int) -> bool:
+	return COINS.has(value)
+
+## A bill or a coin.
+static func piece(value: int) -> Node3D:
+	return coin(value) if is_coin(value) else note(value)
+
+## One coin, lying flat with its origin in its middle: a rim, and a gem stamped on both faces.
+static func coin(value: int, scale := 1.0) -> Node3D:
+	var kind: Dictionary = COINS[value]
+	var r: float = kind.across * 0.5 * scale
+	var thick := COIN_THICK * scale
+	var n := Node3D.new()
+	n.name = "Coin%d" % value
+	n.add_child(Assets.cylinder(r, r, thick, (kind.color as Color).darkened(0.18)))
+	n.add_child(Assets.cylinder(r * 0.8, r * 0.8, thick + 0.0008 * scale, (kind.color as Color).lightened(0.18)))
+	var gem := Assets.box(Vector3(r * 0.62, thick + 0.0016 * scale, r * 0.62), (kind.color as Color).darkened(0.3))
+	gem.rotation.y = PI / 4.0
+	n.add_child(gem)
+	return n
+
 ## One bill, lying flat with its origin in its middle.
 static func note(value: int, thick := 0.004, size := SIZE) -> Node3D:
 	var n := Node3D.new()
-	n.name = "Bill%d" % value
+	@warning_ignore("integer_division")
+	n.name = "Bill%d" % (value / 100)
 	n.add_child(Assets.box(Vector3(size.x, thick, size.y), PAPER.darkened(0.14)))
 	var face := PlaneMesh.new()
 	face.size = size
@@ -57,7 +88,8 @@ static func _face(value: int) -> StandardMaterial3D:
 	_oval(image, Vector2(37, 34), Vector2(9, 9), WASH)
 	_oval(image, Vector2(111, 34), Vector2(10, 10), INK)
 	_oval(image, Vector2(111, 34), Vector2(6, 6), WASH)
-	var words := str(value)
+	@warning_ignore("integer_division")
+	var words := str(value / 100)
 	var wide := words.length() * 12 - 3
 	for corner in [Vector2i(13, 13), Vector2i(135 - wide, 36)]:
 		for i in words.length():

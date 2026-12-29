@@ -67,10 +67,10 @@ func _process(_delta: float) -> bool:
 		"open":
 			var rng := RandomNumberGenerator.new()
 			rng.seed = 11
-			var resale := 4500
+			var resale := 4500 * 100
 			_card.open({"resale": resale, "true_value": resale, "name": p[1], "rng": rng,
-				"stone": "Natural ruby, no heat signs  -  0.9 carats", "till": int(p[2]) if p.size() > 2 else 9000,
-				"lab_fee": int(p[3]) if p.size() > 3 else 0})
+				"stone": "Natural ruby, no heat signs  -  0.9 carats", "till": int(p[2]) * 100 if p.size() > 2 else 9000 * 100,
+				"lab_fee": int(p[3]) * 100 if p.size() > 3 else 0})
 			_wait = 10
 		"offer":
 			_card.set_offer(int(_card.haggle.resale * float(p[1])))

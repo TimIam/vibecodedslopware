@@ -12,6 +12,8 @@ const Business = preload("res://data/business.gd")
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 const Barter = preload("res://barter/rules.gd")
+const Cents = preload("res://data/cents.gd")
+const D := Cents.DOLLAR
 
 var game: Node
 var main: Node
@@ -74,7 +76,8 @@ func _run() -> void:
 	await _interrupted()
 	await _office_computer()
 	await _patience()
-	await _bills()
+	await _customers_pay()
+	await _cents()
 	await _word_of_mouth()
 	await _dev_commands()
 	await _real_walk_in()
@@ -149,7 +152,7 @@ func _replay_and_short_till() -> void:
 	rng.seed = 3
 	for role in Business.ROLE_ORDER:
 		flow.dev_command("hire:" + role)
-	game.money = 10
+	game.money = 10 * D
 	flow.start_day()
 	_check("the day card warns about wages", _has_text(flow.intro_card, "day off"))
 	flow.open_door()
@@ -159,10 +162,10 @@ func _replay_and_short_till() -> void:
 	var dearest := 0
 	for i in 200:
 		var case_id: String = Days.random_case(rng)
-		var carats := Days.carats_for(case_id, 100000, rng)
+		var carats := Days.carats_for(case_id, 100000 * D, rng)
 		var claim := Days.claim_of(Gems.CASES[case_id].species)
 		dearest = maxi(dearest, int(Gems.value(claim, carats) * Days.BUY_AT))
-	_check("stones people bring stay under the cap, however rich the till", dearest <= 600, str(dearest))
+	_check("stones people bring stay under the cap, however rich the till", dearest <= 600 * D, str(dearest))
 
 func _has_text(under: Node, words: String) -> bool:
 	for child in under.get_children():
@@ -241,8 +244,8 @@ func _day_one() -> void:
 		and till.cash.due_label.text == Ui.money(till.change_due()) and till.cash.counter_label.text == "$0",
 		till.cash.due_label.text)
 	_check("short change is refused", till.give_change() == "short" and till.step == "change")
-	till.add_change(50)
-	till.add_change(50)
+	till.add_change(50 * D)
+	till.add_change(50 * D)
 	_check("on day 1 too much change is just recounted", till.give_change() == "over" and till.step == "change"
 		and game.money == before)
 	_check("and it counts what is on the counter", till.cash.counter_label.text == "$100")
@@ -281,9 +284,9 @@ func _day_one() -> void:
 	_check("day 1 can be finished", await _finish_day())
 	_check("the summary shows, and day 2 is next", flow.summary_card.visible and game.day == 2)
 	var money: int = game.money
-	_check("an upgrade can be bought", flow.buy_upgrade("plants") and "plants" in game.upgrades and game.money == money - 150)
+	_check("an upgrade can be bought", flow.buy_upgrade("plants") and "plants" in game.upgrades and game.money == money - 150 * D)
 	_check("but only once", not flow.buy_upgrade("plants"))
-	_check("and not without the money", not flow.buy_upgrade("chandelier") or money - 150 >= 900)
+	_check("and not without the money", not flow.buy_upgrade("chandelier") or money - 150 * D >= 900 * D)
 
 func _day_two() -> void:
 	print("day 2: the loupe")
@@ -601,7 +604,7 @@ func _two_counters() -> void:
 func _switching() -> void:
 	print("switching counters half way")
 	await _quiet_shop()
-	game.money = 3000
+	game.money = 3000 * D
 	_join("buy")
 	_join("sell:d_crystal")
 	var till: Control = flow.register
@@ -635,7 +638,7 @@ func _switching() -> void:
 	till.take_payment()
 	for i in 3:
 		if till.step == "change":
-			till.add_change(1)
+			till.add_change(1 * D)
 			break
 	var counted: Array = till.hand.duplicate()
 	flow.go("inspect")
@@ -853,8 +856,8 @@ func _managers_desk() -> void:
 	_check("nor a piece sold from under a customer", chosen.all(func(id):
 		return main.office.sell_off_block(game.stock.filter(func(s): return s.id == id)[0]) != ""))
 	_check("builders and fittings wait for closing", main.office.expansion_block(2) != "" and main.office.tool_block("dops") != "")
-	game.money = 5000
-	_check("training goes on at any time", main.office.train("cashier") and game.money < 5000, main.office.train_block("cashier"))
+	game.money = 5000 * D
+	_check("training goes on at any time", main.office.train("cashier") and game.money < 5000 * D, main.office.train_block("cashier"))
 	_check("and is saved with the morning's shop, not the half done day's", flow.last_saved.money != game.money
 		and flow.last_saved.stock.size() == game.stock.size(), "%s %s" % [morning, flow.last_saved.money])
 	main.office.close()
@@ -1215,37 +1218,130 @@ func _patience() -> void:
 	_check("a stone taken in hand is never taken back", flow.queue.head("inspect").get("stage") == "stone",
 		str(flow.state()))
 
-## Customers pay in American bills and never hand over one that is not needed.
-func _bills() -> void:
-	print("bills")
+## Customers pay in American bills and coins and never hand over one that is not needed.
+func _customers_pay() -> void:
+	print("what customers pay with")
 	var Register: Script = load("res://flow/register.gd")    # it uses Sfx, so not before the autoloads
 	var spare := []
 	var exact := 0
-	for price in range(1, 3001):
-		var bills: Array = Register.call("bills_for", price)
+	var coins := 0
+	var counted := 0
+	var bad_change := []
+	var prices := range(D, 3001 * D, D)
+	for price in range(D, 3000 * D, 137):    # every number of cents comes by
+		prices.append(price)
+	for price in prices:
+		var money: Array = Register.call("money_for", price)
 		var paid := 0
-		for b in bills:
+		for b in money:
 			paid += b
-		if paid < price or bills.any(func(b): return not [100, 50, 20, 10, 5, 1].has(b) or paid - b >= price) \
-				or bills != Register.call("split", paid):
-			spare.append([price, bills])
-		if price % 5 == 0 and paid == price:
-			exact += 1
-	_check("no bill more than is needed, for every price to $3000", spare.is_empty(), str(spare.slice(0, 5)))
+		if paid < price or money.any(func(b): return not Register.PIECES.has(b) and b != 100 * D or paid - b >= price) \
+				or money != Register.call("split", paid):
+			spare.append([price, money])
+		if price % D == 0:
+			exact += 1 if price % (5 * D) == 0 and paid == price else 0
+			coins += 1 if money.back() < D else 0
+		else:
+			counted += 1 if money.back() < D else 0
+		# The change can always be made up to the penny.
+		var back := 0
+		for b in Register.call("split", paid - price):
+			back += b
+		if back != paid - price:
+			bad_change.append(price)
+	_check("no bill or coin more than is needed, for every price to $3000", spare.is_empty(), str(spare.slice(0, 5)))
 	_check("and there is nearly always change to give", exact < 40, str(exact))
-	_check("$135 is not paid with $170", Register.call("bills_for", 135) in [[100, 20, 20], [100, 50], [100, 100]],
-		str(Register.call("bills_for", 135)))
+	_check("the change comes out to the penny", bad_change.is_empty(), str(bad_change.slice(0, 5)))
+	_check("nobody pays a whole price in coins, and some pay cents with them", coins == 0 and counted > 100, "%d %d" % [coins, counted])
+	_check("$135 is not paid with $170", Register.call("money_for", 135 * D) in [[100 * D, 20 * D, 20 * D], [100 * D, 50 * D], [100 * D, 100 * D]],
+		str(Register.call("money_for", 135 * D)))
 	await _quiet_shop()
-	game.stock[0].price = 100
+	game.stock[0].price = 100 * D
 	var piece: Dictionary = game.stock[0]
-	var money: int = game.money
-	flow.register.open([{"name": piece.name, "price": 200}], "cash")
+	flow.register.open([{"name": piece.name, "price": 200 * D}], "cash")
 	while flow.register.step == "ring":
 		flow.register.auto_step()
 	flow.register.take_payment()
 	_check("the right money needs no change", flow.register.step == "" and not flow.register.visible
-		and flow.register.paid == 200, flow.register.step)
+		and flow.register.paid == 200 * D, flow.register.step)
 	flow.register.close()
+
+## Prices with cents: which there are, day by day, and that sums and payments stay exact.
+func _cents() -> void:
+	print("cents")
+	var rng := RandomNumberGenerator.new()
+	var share := {}
+	var odd := []
+	for day in [1, 3, 5, 9]:
+		rng.seed = day
+		share[day] = {"whole": 0, "quarters": 0, "dimes": 0, "pennies": 0}
+		for i in 60:
+			for piece in Days.stock(rng, true, day):
+				var c: int = piece.price % D
+				if piece.price < 5 * D:
+					odd.append(piece.price)
+				var kind := "whole" if c == 0 else "quarters" if c % 25 == 0 else "dimes" if c % 5 == 0 else "pennies"
+				share[day][kind] += 1
+	_check("the first day's prices are whole dollars", share[1].quarters + share[1].dimes + share[1].pennies == 0, str(share[1]))
+	_check("then some end in quarters", share[3].quarters > 0 and share[3].whole > share[3].quarters and share[3].pennies == 0, str(share[3]))
+	_check("and pennies come now and then", share[9].pennies > 0 and share[9].pennies < share[9].quarters
+		and share[9].whole > share[9].pennies * 2 and odd.is_empty(), str(share[9]))
+	_check("cents are always two digits", Ui.money(2475) == "$24.75" and Ui.money(2405) == "$24.05" and Ui.money(2500) == "$25"
+		and Ui.money(-120050) == "-$1,200.50" and Ui.money(5) == "$0.05", "%s %s %s" % [Ui.money(2405), Ui.money(-120050), Ui.money(5)])
+	# Cash: a hundred sums of awkward prices, each to the penny.
+	await _quiet_shop(3)
+	var till: Control = flow.register
+	var wrong := []
+	for i in 100:
+		var a := 1999 + i * 137
+		var b := 10 + i * 991
+		var before: int = game.money
+		till.open([{"name": "Ring", "price": a}, {"name": "Tiara", "price": b}], "cash")
+		while till.step == "ring":
+			till.auto_step()
+		till.take_payment()
+		if till.total != a + b or till.step == "change" and (till.change_due() != till.paid - a - b
+				or till.cash.due_label.text != Ui.money(till.paid - a - b)):
+			wrong.append([a, b, till.total])
+		if till.step == "change" and i % 20 == 0:
+			for value in till.split(till.change_due()):
+				if till.PIECES.has(value):
+					till.add_change(value)
+			if till.in_hand() == till.change_due():
+				till.remove_change(1) if till.hand.has(1) else till.add_change(1)
+				if till.give_change() not in ["short", "over"] or till.step != "change" and till.in_hand() < till.change_due():
+					wrong.append(["a penny out", a, b])
+		till.close()
+		if game.money != before:
+			game.money = before
+	_check("sums of prices with cents are exact", wrong.is_empty(), str(wrong.slice(0, 4)))
+	# A whole sale in cents through the shop, and on the card reader.
+	for method in ["cash", "card"]:
+		await _quiet_shop(9)
+		for i in game.stock.size():
+			game.stock[i].price = 2475 + i * 1001
+		flow.stock = game.stock
+		var before: int = game.money
+		flow._force_job({"type": "buy", "count": 2, "method": method})
+		flow.skip()
+		flow.skip()
+		till.ring_up(0)
+		till.ring_up(1)
+		var sum: int = till.price_sum()
+		_check("the total shows its cents (%s)" % method, till.total == sum and sum % D != 0 and Ui.money(sum).contains("."), Ui.money(sum))
+		if method == "card":
+			var reader: Control = till.reader
+			await _until(func(): return reader.is_ready() if reader.has_method("is_ready") else reader.is_open())
+			await _frames(30)
+			for digit in str(sum):
+				reader.press(digit)
+			_check("a card total is typed as its digits, and the point puts itself in", reader.entered() == sum, "%d for %d" % [reader.entered(), sum])
+		for i in 60:
+			if flow.stage == "done":
+				break
+			till.auto_step()
+		_check("and that is what the shop earns (%s)" % method, flow.stage == "done" and game.money == before + sum + flow.tip_on(sum),
+			"%d -> %d, %s" % [before, game.money, flow.stage])
 
 func _word_of_mouth() -> void:
 	print("word of mouth")
@@ -1254,7 +1350,7 @@ func _word_of_mouth() -> void:
 	for rating in [5, 25, 50, 75, 90, 100]:
 		var total := 0
 		for i in 50:
-			total += Days.normal_jobs(rng, [], 1000, 1, [], rating).size()
+			total += Days.normal_jobs(rng, [], 1000 * D, 1, [], rating).size()
 		sizes.append(total / 50)
 	_check("a better name brings more people in", sizes == [3, 3, 4, 5, 6, 6], str(sizes))
 	await _quiet_shop(8)
@@ -1263,7 +1359,7 @@ func _word_of_mouth() -> void:
 	game.add_reputation(-10)
 	_check("near the top a good name builds back slowly", game.add_reputation(6) == 3 and game.reputation == 93)
 	# An insult is talked about, and the next costs more.
-	game.money = 3000
+	game.money = 3000 * D
 	var spec := {"type": "sell", "case": "d_crystal", "carats": 0.3}
 	var lost := []
 	for i in 3:
@@ -1278,7 +1374,7 @@ func _word_of_mouth() -> void:
 		"%s %d" % [lost, game.sour])
 	game.reputation = 40
 	_check("and good work counts half while people talk", game.add_reputation(6) == 3)
-	_check("which keeps people away too", Days.normal_jobs(flow.rng, [], 1000, 1, [], 100, Barter.talk(game.sour)).size() == 3)
+	_check("which keeps people away too", Days.normal_jobs(flow.rng, [], 1000 * D, 1, [], 100, Barter.talk(game.sour)).size() == 3)
 	flow.end_day()
 	_check("talk dies down overnight", game.sour == 3 * Barter.TALK - 1, str(game.sour))
 	game.sour = 0
@@ -1348,7 +1444,7 @@ func _bartering() -> void:
 	print("bartering")
 	var ruby := {"type": "sell", "case": "r_silk", "carats": 0.5}
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	game.xp = Business.LEVELS[1] - 5
 	var rep: int = game.reputation
 	var right: int = game.stats.right
@@ -1356,7 +1452,7 @@ func _bartering() -> void:
 	await _frames(3)
 	_check("a seller opens the card on your call", flow.stage == "haggle" and flow.barter.is_open()
 		and flow.barter.haggle.resale == Gems.value("ruby_natural", 0.5) and not flow.barter.haggle.reluctant)
-	_check("stars, experience and any level wait for the haggle to end", game.reputation == rep and game.money == 5000
+	_check("stars, experience and any level wait for the haggle to end", game.reputation == rep and game.money == 5000 * D
 		and game.xp == Business.LEVELS[1] - 5 and game.stats.right == right and not flow.news.visible)
 	_say_no()
 	_check("no thank you pays for the honest look or not, as the stone is", flow.stage == "result"
@@ -1364,7 +1460,7 @@ func _bartering() -> void:
 
 	# An insult.
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	rep = game.reputation
 	_call(ruby, "ruby_natural", "Cedric")
 	var h: RefCounted = flow.barter.haggle
@@ -1377,28 +1473,28 @@ func _bartering() -> void:
 		and game.reputation == rep + Days.STARS_RIGHT + h.stars and flow.result.stars == Days.STARS_RIGHT + h.stars,
 		"%d %d %d" % [rep, game.reputation, h.stars])
 	_check("the result card says why", _has_line_with("Haggling: -"))
-	_check("they leave cross, and no money changes hands", not flow.job.happy and game.money == 5000)
+	_check("they leave cross, and no money changes hands", not flow.job.happy and game.money == 5000 * D)
 
 	# Sent off with a thank-you only if you were polite about it.
 	var fake := {"type": "sell", "case": "d_moiss", "carats": 0.5}
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	_call(fake, "moissanite", "Mabel")
 	_check("a cheap stone can still be haggled for", flow.stage == "haggle", str(flow.state()))
 	_say_no()
-	_check("declining politely earns the honest fee", game.money == 5000 + Days.HONEST_FEE, str(game.money))
+	_check("declining politely earns the honest fee", game.money == 5000 * D + Days.HONEST_FEE, str(game.money))
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	_call(fake, "moissanite", "Mabel")
 	flow.barter.set_offer(flow.barter.haggle.low)
 	flow.barter.send()
 	_say_no()
-	_check("declining after a cheeky offer does not", game.money == 5000 and not flow.job.happy, str(game.money))
+	_check("declining after a cheeky offer does not", game.money == 5000 * D and not flow.job.happy, str(game.money))
 
 	# An appraisal customer who would sell.
 	var look := {"type": "appraise", "case": "r_silk", "carats": 0.5, "willing": true}
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	var money: int = game.money
 	rep = game.reputation
 	_call(look, "ruby_natural", "Mabel")
@@ -1411,22 +1507,22 @@ func _bartering() -> void:
 	_check("just the appraisal pays the fee", flow.stage == "result" and game.money == money + flow.fee()
 		and game.reputation == rep + Days.STARS_RIGHT, str(flow.state()))
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	_call(look, "ruby_natural", "Mabel")
 	_press(flow.dialog, "Make an offer")
 	_check("make an offer opens the card for someone who did not mean to sell", flow.stage == "haggle"
-		and flow.barter.haggle.reluctant and game.money == 5000, str(flow.state()))
+		and flow.barter.haggle.reluctant and game.money == 5000 * D, str(flow.state()))
 	_haggle_out()
 	var paid: int = flow.job.get("offer", 0)
 	_check("a deal pays the price and the fee, and sells the stone on", paid > 0
-		and game.money == 5000 - paid + Gems.value("ruby_natural", 0.5) + flow.fee(), "%d, paid %d" % [game.money, paid])
+		and game.money == 5000 * D - paid + Gems.value("ruby_natural", 0.5) + flow.fee(), "%d, paid %d" % [game.money, paid])
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	_call(look, "ruby_synth", "Mabel")
-	_check("a wrong call is offered for just the same", flow.stage == "offer" and game.money == 5000)
+	_check("a wrong call is offered for just the same", flow.stage == "offer" and game.money == 5000 * D)
 	_press(flow.dialog, "Make an offer")
 	_say_no()
-	_check("and only then is sorry paid", game.money == 5000 - Days.SORRY, str(game.money))
+	_check("and only then is sorry paid", game.money == 5000 * D - Days.SORRY, str(game.money))
 	await _fresh_day(9)
 	game.money = 0
 	_call(look, "ruby_natural")
@@ -1444,7 +1540,7 @@ func _bartering() -> void:
 
 	# Whatever takes the job away takes the card with it.
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	_call(ruby, "ruby_natural")
 	_buy(1)
 	_check("another customer closes the card", not flow.barter.is_open())
@@ -1452,12 +1548,34 @@ func _bartering() -> void:
 	flow.show_title()
 	_check("so does leaving for the title", not flow.barter.is_open())
 	await _fresh_day(9)
-	game.money = 5000
+	game.money = 5000 * D
 	_call(ruby, "ruby_natural")
 	_check("a day with a haggle in it can be finished", await _finish_day() and not flow.barter.is_open())
 
+## Loads `data` with the real loading code, pointed at a file of its own.
+func _loaded(data: Dictionary) -> Node:
+	var path := "user://gem_dandy_test_old.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(data))
+	file.close()
+	var script := GDScript.new()
+	script.source_code = FileAccess.get_file_as_string("res://core/game.gd").replace("user://gem_dandy.json", path)
+	script.reload()
+	var node: Node = script.new()
+	node.load_game()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	return node
+
 func _old_save() -> void:
 	print("an old save")
+	# Before coins (version 2) money was in whole dollars; since then it is in cents.
+	for version in [2, 3]:
+		var stock := [{"id": "s1", "kind": "ring", "species": "ruby", "price": 75, "name": "Rosie ruby ring"}]
+		var dollars: Node = _loaded({"version": version, "day": 6, "money": 1234, "reputation": 50, "stock": stock, "xp": 100, "level": 1,
+			"started": true})
+		_check("a save of version %d keeps its money and prices" % version, Ui.money(dollars.money) == ("$1,234" if version == 2 else "$12.34")
+			and Ui.money(dollars.stock[0].price) == ("$75" if version == 2 else "$0.75"), "%s %s" % [dollars.money, dollars.stock])
+		dollars.free()
 	var path := "user://gem_dandy_test_old.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(JSON.stringify({"day": 9, "money": 777, "reputation": 61, "upgrades": ["sidecases"],
@@ -1470,7 +1588,7 @@ func _old_save() -> void:
 	var old: Node = script.new()
 	old.load_game()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	_check("a save from before stage two loads", old.day == 9 and old.money == 777 and old.reputation == 61
+	_check("a save from before stage two loads, its dollars still dollars", old.day == 9 and old.money == 777 * D and old.reputation == 61
 		and old.upgrades == ["sidecases"] and old.started)
 	_check("with credit for work done, and nothing else yet", old.xp == 150 and old.level == 2 and old.stock.is_empty()
 		and old.staff.is_empty() and old.learned.is_empty() and old.tools.is_empty() and old.expansion == 1)
@@ -1535,27 +1653,27 @@ func _has_line(text: String) -> bool:
 func _deal_totals() -> void:
 	print("what a deal came to")
 	await _fresh_day()
-	game.money = 500
+	game.money = 500 * D
 	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
-	_check("a small stone after a $30 laboratory fee", flow.stage == "haggle" and game.money == 470, str(flow.state()))
+	_check("a small stone after a $30 laboratory fee", flow.stage == "haggle" and game.money == 470 * D, str(flow.state()))
 	_haggle_out()
-	var lost: int = 500 - game.money
-	var shown: Array = flow.result.lines.filter(func(l): return l.text == "You lost $%d." % lost)
+	var lost: int = 500 * D - game.money
+	var shown: Array = flow.result.lines.filter(func(l): return l.text == "You lost %s." % Ui.money(lost))
 	_check("is a loss, said in red", lost > 0 and shown.size() == 1 and shown[0].color == Style.RED,
 		"%d %s" % [game.money, str(flow.result.lines.map(func(l): return l.text))])
 	_check("with no talk of making money", not flow.result.lines.any(func(l): return l.text.begins_with("You made")))
-	_check("and the day's log says so", flow.day_log.back().text.ends_with("-$%d" % lost), flow.day_log.back().text)
+	_check("and the day's log says so", flow.day_log.back().text.ends_with("-" + Ui.money(lost)), flow.day_log.back().text)
 	_look_and_call({"type": "sell", "case": "r_unsure", "carats": 0.2}, "lab")
 	_say_no()
 	_check("saying no nets the fee against the thank-you", _has_line("You lost $10.")
 		and flow.day_log.back().text.ends_with("-$10"), flow.day_log.back().text)
-	game.money = 3000
+	game.money = 3000 * D
 	var money: int = game.money
 	_look_and_call({"type": "sell", "case": "s_golden", "carats": 1.0}, "lab")
 	_haggle_out()
 	var won: int = game.money - money
-	_check("a deal that still pays says so, after the fee", won > 0 and _has_line("You made $%d." % won)
-		and flow.day_log.back().text.ends_with("+$%d" % won), str(flow.result.lines.map(func(l): return l.text)))
+	_check("a deal that still pays says so, after the fee", won > 0 and _has_line("You made %s." % Ui.money(won))
+		and flow.day_log.back().text.ends_with("+" + Ui.money(won)), str(flow.result.lines.map(func(l): return l.text)))
 
 func _levels_and_office() -> void:
 	print("levels and the office")
@@ -1570,9 +1688,9 @@ func _levels_and_office() -> void:
 	_check("the summary has no shop list, but a way to the office",
 		not _press(flow.summary_card, "Soft rug") and _press(flow.summary_card, "Open the office"))
 	_check("the office covers the summary", main.office.is_open() and not flow.summary_card.visible)
-	game.money = 1000
+	game.money = 1000 * D
 	main.office.upgrade_requested.emit("rug")
-	_check("the office buys shop upgrades through the flow", "rug" in game.upgrades and game.money == 750)
+	_check("the office buys shop upgrades through the flow", "rug" in game.upgrades and game.money == 750 * D)
 	main.office.close()
 	_check("closing it brings the summary back", flow.summary_card.visible and flow.mode == "summary")
 	flow.show_title()
@@ -1589,16 +1707,16 @@ func _lessons_at_the_desk() -> void:
 	game.xp = Business.LEVELS[1]
 	game.level = 2
 	game.tools = ["desk", "dops"]
-	game.money = 1000
+	game.money = 1000 * D
 	flow.open_office("desk")
 	var fee: int = Business.CUTS.step.lesson
 	main.office.lesson_requested.emit("step")
 	_check("a lesson opens the desk and takes its fee",
-		main.cutting.is_open() and not main.office.is_open() and game.money == 1000 - fee, str(flow.state()))
+		main.cutting.is_open() and not main.office.is_open() and game.money == 1000 * D - fee, str(flow.state()))
 	await _cut(0.2)
 	_check("a fail teaches nothing", not "step" in game.learned and flow.desk_card.visible, str(flow.state()))
 	_check("and is tried again free", _press(flow.desk_card, "Try again") and main.cutting.is_open()
-		and game.money == 1000 - fee)
+		and game.money == 1000 * D - fee)
 	var xp: int = game.xp
 	await _cut(0.9)
 	_check("a pass learns the cut and earns experience", "step" in game.learned and game.xp == xp + Business.XP.lesson)
@@ -1733,7 +1851,7 @@ func _staff() -> void:
 	game.level = 4
 	game.tools = ["desk", "dops"]
 	game.learned = ["step"]
-	game.money = 1000
+	game.money = 1000 * D
 	for role in Business.ROLE_ORDER:
 		flow.dev_command("hire:" + role)
 		_member(role).skill = Business.MAX_SKILL
@@ -1745,12 +1863,12 @@ func _staff() -> void:
 	var tip := Business.cashier_tip(int(_member("cashier").skill), total)
 	_check("the cashier rings up a buyer", _at("register").stage == "staff_done" and _at("register").job.by == "cashier"
 		and game.money == money + total + tip and game.stock.size() == places - 2, str(flow.state()))
-	_check("and a good one's tip is in their line and the log", tip > 0 and flow.dialog.bubble.line_label.text.contains("$%d" % tip)
-		and flow.day_log.back().text.contains("($%d tip)" % tip), flow.day_log.back().text)
+	_check("and a good one's tip is in their line and the log", tip > 0 and flow.dialog.bubble.line_label.text.contains(Ui.money(tip))
+		and flow.day_log.back().text.contains("(%s tip)" % Ui.money(tip)), flow.day_log.back().text)
 	_check("and it goes in the day's log", flow.day_log.back().text.contains(_member("cashier").name))
 	await _frames(2)
 	var toast: Control = flow._toast
-	_check("the money shows once, below the faces", toast.visible and not flow.dialog.bubble.line_label.text.contains("$%d" % total)
+	_check("the money shows once, below the faces", toast.visible and not flow.dialog.bubble.line_label.text.contains(Ui.money(total))
 		and toast.get_global_rect().position.y > main.screen_size().y * 0.55
 		and toast.get_global_rect().end.y <= flow.dialog.panel.get_global_rect().position.y,
 		"%s above %s" % [toast.get_global_rect(), flow.dialog.panel.get_global_rect()])
@@ -1766,10 +1884,11 @@ func _staff() -> void:
 	money = game.money
 	# Someone easygoing: an appraiser leaves a customer who hopes for over three quarters of it.
 	flow._faces = load("res://flow/people.gd").PEOPLE.filter(func(p): return p.name == "Moose")
+	flow.rng.seed = 8    # even the best appraiser is wrong now and then, or finds no price
 	flow._force_job({"type": "sell", "case": "d_crystal", "carats": 0.2})
 	_check("the appraiser haggles and buys on their call", _at("inspect").stage == "staff_done" and _at("inspect").job.right
 		and not flow.barter.is_open() and _at("inspect").job.get("offer", 0) > 0
-		and game.money == money - _at("inspect").job.offer + Gems.value("dia_natural", 0.2), str(flow.state()))
+		and game.money == money - _at("inspect").job.offer + Gems.value("dia_natural", 0.2), flow.day_log.back().text)
 	money = game.money
 	flow._force_job({"type": "appraise", "case": "d_garnet", "carats": 1.0, "willing": true})
 	_check("but never makes an offer to an appraisal customer", _at("inspect").stage == "staff_done" and not flow.barter.is_open()
@@ -1803,10 +1922,10 @@ func _wages_and_expansion() -> void:
 		m.days = Business.DAYS_PER_SKILL - 1
 	_member("cutter")["on"] = false
 	flow.day_news = []
-	game.money = 1000
+	game.money = 1000 * D
 	var due := Business.wages(game.staff)
 	flow.end_day()
-	_check("wages are paid at closing, for those on duty", game.money == 1000 - due and flow.day_wages == due
+	_check("wages are paid at closing, for those on duty", game.money == 1000 * D - due and flow.day_wages == due
 		and due == Business.ROLES.cashier.wage + Business.ROLES.appraiser.wage, str(game.money))
 	_check("days worked bring a step of skill", _member("cashier").skill == 2 and _member("cutter").skill == 1
 		and flow.day_news.size() == 2, str(game.staff))
@@ -2003,7 +2122,7 @@ func _layouts() -> void:
 		_check("two pieces for cash ask no sums", flow.register.step == "pay", flow.register.step)
 		await _walk("register, two pieces paid in cash")
 		flow.register.take_payment()
-		flow.register.add_change(flow.register.COINS[0])
+		flow.register.add_change(flow.register.PIECES[0])
 		await _walk("register, too much on the counter")
 		game.day = 3
 		flow._force_job({"type": "sell", "case": "d_glass", "carats": 0.2})
@@ -2027,7 +2146,7 @@ func _layouts() -> void:
 		await _walk("verdict with the handbook")
 		main.handbook.close()
 		await _frames(3)
-		game.money = 5000
+		game.money = 5000 * D
 		flow.give_verdict("lab")
 		await _walk("haggle")
 		flow.barter.set_offer(flow.barter.haggle.low)
@@ -2053,7 +2172,7 @@ func _layouts() -> void:
 		flow.give_verdict("lab")
 		await _walk("no money to haggle with")
 		flow.refuse_offer()
-		game.money = 600
+		game.money = 600 * D
 		main.handbook.open()
 		flow.carry_on()
 		await _walk("handbook beside a customer")
@@ -2208,7 +2327,7 @@ func _dev_commands() -> void:
 	var money: int = game.money
 	flow.dev_command("money:2000")
 	flow.dev_command("xp:%d" % Business.LEVELS[3])
-	_check("money: and xp: add to the till and the shop", game.money == money + 2000 and game.level == 4,
+	_check("money: and xp: add to the till and the shop", game.money == money + 2000 * D and game.level == 4,
 		str(flow.state()))
 	for command in ["tool:desk", "tool:dops", "learn:step"]:
 		flow.dev_command(command)
@@ -2310,7 +2429,7 @@ func _bubbles() -> void:
 			till.cash.hand_button.pressed.emit()
 			_check("a short count is said aloud: " + where, drawer.visible and drawer.line_label.text.contains("short")
 				and not till.cash.message.text.contains("short"), drawer.line_label.text)
-			for value in till.COINS:
+			for value in till.PIECES:
 				while left >= value:
 					till.add_change(value)
 					left -= value
