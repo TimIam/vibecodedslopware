@@ -10,6 +10,7 @@ import { on } from './ui-events.js';
 import { STAMP } from './ui-map-stamp.js';
 import { SIEGE_ZONES, DEPTHS, KEEPS, KEEP_IDS, PORTAL, isSiege } from './siege/data.js';
 import { flagUrl, flagOf, holderOf, newsOf, clock } from './siege/flag-pic.js';
+import { ICON as WAY } from './ui-waypoints.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const WD = 1000, HT = 800;
@@ -217,6 +218,7 @@ function marks(G) {
   for (const [b, z] of Object.entries(W.WORLD_BOSS_ZONES || {})) if (W.ZONE[z]) at(z).bosses.push(b === 'boss_grubb' ? 'Grubb, at the Two Rocks' : pretty(b));
   let bodies = []; try { bodies = G.bodies?.() || []; } catch { }
   for (const b of bodies) { const z = b.zone === 'town' ? 'middling_wood' : b.zone; if (W.ZONE[z]) at(z).body = (at(z).body || 0) + 1; }   // corpse runs: where your bodies lie
+  for (const w of G.waypoints?.elsewhere() || []) { const z = w.zone === 'town' ? 'middling_wood' : w.zone; if (Object.hasOwn(W.ZONE, z)) (at(z).ways ||= []).push([w.zone === 'town' ? 'Waypoint in Brindlemarket' : 'Waypoint', w.names.join(', ')]); }      // yours and your group's (js/waypoints.js)
   return m;
 }
 
@@ -286,6 +288,7 @@ export function render(el, { G, onTravel }) {
       const side = l.k === 'right' ? -1 : 1;
       for (const d of mk.dungeons) put(ICON.dungeon, side * (17 + 13 * slot++), 6);
       if (mk.bosses.length) put(ICON.boss, side * (17 + 13 * slot++), 6);
+      if (mk.ways) put(WAY, side * (17 + 13 * slot++), 5);
       if (mk.quests.length) put(ICON.quest(mk.ready ? '?' : '!'), l.k === 'top' || l.k === 'bottom' ? 12 : side * -13, -10);
       if (mk.body) put(`<circle class="pulse" r="9" fill="none" stroke="#c8e8ff" stroke-width="2"/>${ICON.body}`, l.k === 'top' || l.k === 'bottom' ? 0 : side * -13, l.k === 'top' ? 15 : -22);
       if (mk.story.length) put(ICON.story, l.k === 'top' || l.k === 'bottom' ? -12 : side * -13, mk.quests.length && l.k !== 'top' && l.k !== 'bottom' ? 6 : -10);
@@ -304,7 +307,7 @@ export function render(el, { G, onTravel }) {
   if (!el.querySelector('.mapwrap')) { el.innerHTML = `<div class="mapwrap"><div class="mapinner">${painted() ? `<img class="mp-base" src="${new URL('../assets/ui/map.webp', import.meta.url).href}" alt="" draggable="false">` : baseSvg()}<svg class="mp-top" viewBox="0 0 ${WD} ${HT}"></svg></div><div class="mapctl"><button class="mc-in" title="Zoom in (or scroll)">+</button><button class="mc-out" title="Zoom out">&minus;</button><button class="mc-home" title="Show the whole map">1:1</button></div><div class="mapzoom"></div></div><div class="legend"></div>`; wireView(el); }
   const topSvg = `${regions}${routes}${nodes}${town}${siegeInset(G, M)}`, fresh = el._top !== topSvg;
   if (fresh) { el._top = topSvg; UI.hideTip(); el.querySelector('.mp-top').innerHTML = topSvg; }
-  if (fresh) el.querySelector('.legend').innerHTML = `${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.here}" stroke-width="3"/>`, 'You are here')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.go}" stroke-width="3"/>`, 'Travel there now')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.danger}" stroke-width="3"/>`, `Too dangerous at level ${lv}`)}${lg(`<circle r="6.4" fill="#b8483a" stroke="#4a3420" stroke-width="2"/><path d="M-3-3L3 3M3-3L-3 3" stroke="#fff" stroke-width="1.8"/>`, 'Contested (open war on PvP)')}${lg(ICON.quest('!'), 'Quest')}${lg(ICON.story, 'Story')}${lg(ICON.dungeon, 'Dungeon')}${lg(ICON.boss, 'World boss')}${lg(ICON.body, 'Your body')}${lg(`<circle r="7" fill="#7aa860" stroke="#4a3420" stroke-width="2"/>${ICON.capital}`, 'Capital')}`;
+  if (fresh) el.querySelector('.legend').innerHTML = `${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.here}" stroke-width="3"/>`, 'You are here')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.go}" stroke-width="3"/>`, 'Travel there now')}${lg(`<circle r="6" fill="#e8dcc0" stroke="${RING.danger}" stroke-width="3"/>`, `Too dangerous at level ${lv}`)}${lg(`<circle r="6.4" fill="#b8483a" stroke="#4a3420" stroke-width="2"/><path d="M-3-3L3 3M3-3L-3 3" stroke="#fff" stroke-width="1.8"/>`, 'Contested (open war on PvP)')}${lg(ICON.quest('!'), 'Quest')}${lg(ICON.story, 'Story')}${lg(ICON.dungeon, 'Dungeon')}${lg(ICON.boss, 'World boss')}${lg(ICON.body, 'Your body')}${lg(WAY, 'Waypoint')}${lg(`<circle r="7" fill="#7aa860" stroke="#4a3420" stroke-width="2"/>${ICON.capital}`, 'Capital')}`;
   const tipFor = id => {
     if (id === 'town') return [{ text: 'Brindlemarket', color: '#ffd36b' }, { text: 'Neutral grand market · sanctuary', color: '#ccc' }, { text: 'The market town beside the Two Rocks. Your store is here, and nobody may be attacked inside the walls on any server.', cls: 'desc' }, { rule: true }, ...(rideTip(id) || [inTown ? { text: 'You are here.', cls: 'gold' } : tgo ? { text: 'Click to travel.', cls: 'ok' } : { text: 'Reached from the Middling Wood.', cls: 'fine' }])].filter(Boolean);
     if (isSiege(id)) return siegeTip(G, id, M[id]?.body);
@@ -314,6 +317,7 @@ export function render(el, { G, onTravel }) {
     for (const d of mk?.dungeons || []) lines.push({ row: ['Dungeon', `${d.name} (${d.level})`] });
     for (const b of mk?.bosses || []) lines.push({ row: ['World boss', b] });
     if (id === PORTAL.zone) lines.push({ row: ['Portal', `${PORTAL.name} (${PORTAL.level})`] });
+    for (const w of mk?.ways || []) lines.push({ row: w });
     if (mk?.body) lines.push({ rule: true }, { text: mk.body > 1 ? `${mk.body} of your bodies lie here. Run back to recover them.` : 'Your body lies here. Run back to recover it.', color: '#c8e8ff' });
     if (mk?.story.length || mk?.quests.length) { lines.push({ rule: true }); for (const s of mk.story) lines.push({ text: 'Story: ' + s, cls: 'gold' }); for (const q of mk.quests) lines.push({ text: q, cls: /hand in/.test(q) ? 'ok' : '' }); }
     if ((z.city || z.hub) && !ride.has(id) && !G.knowsPlace?.(id)) lines.push({ text: 'Its horse path is not found yet: walk into the town once.', cls: 'fine' });
