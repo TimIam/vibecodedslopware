@@ -51,6 +51,9 @@ const PLAYER_YAW := {"register": PI + 0.26, "inspect": PI + 0.6, "cut": PI - 0.6
 ## shopkeeper is there they step back to the front of the shop, out of the picture.
 const POST := {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}
 const BREAK_AT := {"cashier": Vector3(1.25, 0, 2.1), "appraiser": Vector3(2.55, 0, 2.0), "cutter": Vector3(-2.6, 0, 2.1)}
+## The chair where one of them at a time takes a break (stations.gd puts it and the table there).
+const SEAT_AT := Vector3(-1.3, 0, 1.78)
+const SEAT_YAW := -1.1
 ## The staff's side of the counters, where the middle of someone walking may be.
 const STAFF_FLOOR := Rect2(-2.8, 0.4, 5.5, 1.77)
 const DOOR_OUTSIDE := Vector3(-0.95, 0.0, -3.0)
@@ -86,6 +89,7 @@ var station := "register"    # where the shopkeeper is, or is heading
 var _arms_free := 0.0         # seconds more for which the shopkeeper's arms slip past the counters
 
 var _staff := {}             # role -> person
+var _resting := {}           # role -> true while they are off to the chair, or in it
 var _upgrades: Array = []
 var _people := {}            # id -> person
 var _next_id := 1
@@ -553,6 +557,8 @@ func _put_person(person: Node3D, spot: Vector3, facing: float) -> void:
 
 ## Where one of the staff belongs just now: at their counter, or beside the desk while you are there.
 func _staff_spot(role: String) -> Vector3:
+	if _resting.has(role):
+		return SEAT_AT
 	return BREAK_AT[role] if POST[role] == station else PLAYER_AT[POST[role]]
 
 func _send_staff(role: String) -> void:
@@ -564,7 +570,26 @@ func _send_staff(role: String) -> void:
 
 ## Is this one of the staff at their counter, ready for a customer?
 func staff_ready(role: String) -> bool:
-	return _staff.has(role) and not _staff[role].seeking and POST[role] != station
+	return _staff.has(role) and not _staff[role].seeking and POST[role] != station and not _resting.has(role)
+
+## Sends one of them off to the chair with a coffee, or back to their place.
+func staff_break(role: String, on: bool) -> void:
+	_build()
+	if on:
+		_resting[role] = true
+	else:
+		_resting.erase(role)
+	if _staff.has(role):
+		_staff[role].sitting = false
+		_send_staff(role)
+
+## In the chair by now.
+func staff_seated(role: String) -> bool:
+	return _resting.has(role) and _staff.has(role) and _staff[role].sitting
+
+## Back where they belong, or stood aside for the shopkeeper.
+func staff_settled(role: String) -> bool:
+	return _staff.has(role) and not _staff[role].seeking
 
 # ---------------- register, money, cashier, upgrades ----------------
 
@@ -667,6 +692,7 @@ func set_staff(list: Array) -> void:
 			_staff[role].mode = "gone"
 			_staff[role].queue_free()
 			_staff.erase(role)
+			_resting.erase(role)
 	for role in wanted:
 		if _staff.has(role):
 			continue
@@ -763,7 +789,11 @@ func _physics_process(delta: float) -> void:
 		var person: Node3D = _staff[role]
 		var post: bool = staff_ready(role)
 		person.table = 0.0
-		if not post:    # stepped back, or on the way: watching the one who took over
+		if _resting.has(role):
+			person.rest_yaw = SEAT_YAW
+			person.look_point = null
+			person.sitting = not person.seeking
+		elif not post:    # stepped back, or on the way: watching the one who took over
 			person.rest_yaw = STAFF_YAW[role]
 			person.look_point = null
 		elif role == "appraiser":

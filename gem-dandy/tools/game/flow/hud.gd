@@ -14,6 +14,7 @@ var book: Button
 var sound: Button
 var _day: Label
 var _money: Label
+var _clock: Label          # the shop's time, on days with staff (breaks.gd)
 var _stars: Control
 
 func _init() -> void:
@@ -35,7 +36,13 @@ func _init() -> void:
 	_day = Style.label("Day 1, Lv 1", 14, Style.SOFT)
 	_money = Style.label("$0", 20, Style.INK)
 	info.add_child(_day)
-	info.add_child(_money)
+	var takings := Ui.hbox(6)
+	takings.add_child(_money)
+	_clock = Style.label("", 14, Style.SOFT)
+	_clock.size_flags_vertical = Control.SIZE_SHRINK_END
+	_clock.visible = false
+	takings.add_child(_clock)
+	info.add_child(takings)
 	row.add_child(info)
 	_stars = Stars.new(18.0 if Touch.on() else 22.0)    # room for the full screen button
 	_stars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -53,6 +60,10 @@ func _init() -> void:
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot.add_to_group("fullscreen_slot")
 		row.add_child(slot)
+
+func set_time(text: String) -> void:
+	_clock.visible = text != ""
+	_clock.text = text
 
 func refresh() -> void:
 	_day.text = "Day %d, Lv %d" % [Game.day, Game.level]
