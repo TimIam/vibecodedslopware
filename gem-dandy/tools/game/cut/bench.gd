@@ -1,6 +1,7 @@
 extends Control
 ## The picture: lamp light, the spinning lap, the stone on its dop stick, sparks and words.
 ## It only draws; cutting.gd decides what happens. Touching it works the same as the big button.
+## Spoiled parts of the stone (a face's "wear") are drawn dull, clouded, scratched and cracked.
 
 const Style = preload("res://ui/style.gd")
 const Geo = preload("res://cut/geo.gd")
@@ -9,9 +10,11 @@ const Dome = preload("res://cut/dome.gd")
 ## Leaning of the table away from "straight at you" while a facet is on the wheel.
 const ON_WHEEL := 0.13
 ## Lamps, as the half-way direction between each and the eye: a facet facing one of these flashes.
+const GRIT := [Color("#a08a7c"), Color("#6e5a55"), Color("#c9bcb4")]
+const DULL := Color("#8b8187")
 const LAMPS := [Vector3(-0.45, 0.62, 0.65), Vector3(0.72, 0.18, 0.67), Vector3(0.1, -0.5, 0.86)]
 
-var desk: Control              # cutting.gd
+var desk                       # cutting.gd, or a keepsake.gd (portrait.gd)
 
 var _spin := 0.0
 var _speed := 1.5
@@ -20,6 +23,8 @@ var _dip := 0.0                # 0 in the hand, 1 poised over or on the wheel
 var _press := 0.0              # 0 poised, 1 touching
 var _turn := Quaternion.IDENTITY
 var _sparks: Array = []        # [position, velocity, life, colour, size]
+var _dust: Array = []          # [position, velocity, life, full life, radius]
+var _shake := 0.0
 var _contact := Vector2.ZERO   # where the stone meets the lap
 var _contact_half := 20.0
 var _touching := false
@@ -42,6 +47,8 @@ func _ready() -> void:
 
 func reset() -> void:
 	_sparks.clear()
+	_dust.clear()
+	_shake = 0.0
 	_word = ""
 	_word_age = 9.0
 	_dip = 0.0
@@ -64,21 +71,51 @@ func flash(normals: Array, around := -10.0) -> void:
 
 ## Pixels per stone unit, and where the middle of the stone sits.
 func _unit() -> float:
-	return maxf(20.0, minf(size.x / 3.3, size.y / 3.9))
+	return maxf(20.0, minf(size.x / 3.3, size.y / 3.5))
 
+## At the wheel, as low as it goes: the lap's near edge is just over the bar below the picture.
 func _middle() -> Vector2:
 	var u := _unit()
-	return Vector2(size.x * 0.5, maxf(u * 1.45, (size.y - u * 3.8) * 0.5 + u * 1.6))
+	return Vector2(size.x * 0.5, size.y - u * 1.2 - _wheel_wide() * 0.27 - 14.0)
+
+func _wheel_wide() -> float:
+	return minf(size.x * 0.47, _unit() * 1.8)
+
+## The finished stone, in the middle of the picture.
+func _show_place() -> Vector2:
+	return size * 0.5 + Vector2(0, _unit() * 0.12)
 
 func _wheel() -> Dictionary:
-	var u := _unit()
-	var rx := minf(size.x * 0.47, u * 1.8)
-	return {"c": _middle() + Vector2(0, u * 1.2), "rx": rx, "ry": rx * 0.27}
+	var rx := _wheel_wide()
+	return {"c": _middle() + Vector2(0, _unit() * 1.2), "rx": rx, "ry": rx * 0.27}
+
+## Glints fly up from a step well done.
+func gleam(how: float) -> void:
+	for i in int(4 + how * 14.0):
+		var v := Vector2(_rng.randf_range(-190, 190), _rng.randf_range(-330, -90))
+		_sparks.append([_contact, v, _rng.randf_range(0.3, 0.7), Color.WHITE if i % 2 == 0 else Style.GOLD, _rng.randf_range(2.5, 4.5)])
+
+## Chips and dust fly from a step gone wrong, and everything jolts.
+func spoil(wear: float) -> void:
+	_shake = maxf(_shake, 0.3 + 0.7 * wear)
+	for i in int(6 + wear * 20.0):
+		var v := Vector2(_rng.randf_range(-300, 300), _rng.randf_range(-380, -40))
+		var colour: Color = _stone_colour().lerp(Color.WHITE, 0.5) if i % 3 == 0 else GRIT[i % GRIT.size()]
+		_sparks.append([_contact, v, _rng.randf_range(0.35, 0.8), colour, _rng.randf_range(3.5, 5.0 + wear * 4.0)])
+	for i in int(3 + wear * 6.0):
+		_puff(wear)
+
+func _puff(how: float) -> void:
+	if _dust.size() > 26:
+		return
+	var life := _rng.randf_range(0.6, 1.2)
+	_dust.append([_contact + Vector2(_rng.randf_range(-1, 1) * _contact_half, 0),
+		Vector2(_rng.randf_range(-70, 70), _rng.randf_range(-60, -12)), life, life, _unit() * _rng.randf_range(0.16, 0.24 + 0.22 * how)])
 
 func confetti(amount: int) -> void:
 	var colours := [Style.GOLD, Style.PINK, Style.TEAL, Color.WHITE, Style.PLUM.lightened(0.3)]
 	for i in amount:
-		var at := _middle() + Vector2(_rng.randf_range(-40, 40), _rng.randf_range(-30, 10))
+		var at := _show_place() + Vector2(_rng.randf_range(-40, 40), _rng.randf_range(-30, 10))
 		var v := Vector2(_rng.randf_range(-260, 260), _rng.randf_range(-420, -60))
 		_sparks.append([at, v, _rng.randf_range(0.8, 1.6), colours[i % colours.size()], _rng.randf_range(4.0, 7.0)])
 
@@ -101,7 +138,7 @@ func _pose() -> Quaternion:
 		return (now * was.transposed()).get_rotation_quaternion()
 	var yaw := angle - PI / 2.0
 	var tilt := 0.95 if desk.facet_is_top() else 0.5
-	if desk.phase == "aim":
+	if desk.phase == "aim" or desk.phase == "look":
 		# The index gear swings the stone: it sits square when the needle is in the middle of the green.
 		yaw += (desk.needle - desk.aim_target) * 0.8
 	return (Basis(Vector3.RIGHT, tilt) * Basis(Vector3.UP, yaw)).get_rotation_quaternion()
@@ -127,12 +164,20 @@ func tick(dt: float) -> void:
 	_touching = grinding and _dip > 0.8
 	if desk.phase != "reveal" and not desk.stone.is_empty():
 		_place(Basis(_turn), _unit())
+	_shake = maxf(0.0, _shake - dt * 2.6)
+	var gouging: bool = _touching and desk.spoiling()
+	if gouging:
+		_shake = maxf(_shake, 0.35)
+		if _rng.randf() < 0.3:
+			_puff(0.4)
 	if _touching:
 		for i in 4:
 			var way := -1.0 if _rng.randf() < 0.3 else 1.0
 			var at := _contact + Vector2(_rng.randf_range(-1.0, 1.0) * _contact_half, _rng.randf_range(-3.0, 2.0))
 			var v := Vector2(way * _rng.randf_range(110, 420), _rng.randf_range(-200, 10))
 			var colour := Style.GOLD if _rng.randf() < 0.6 else Color.WHITE
+			if gouging and i > 0:
+				colour = GRIT[i % GRIT.size()]
 			_sparks.append([at, v, _rng.randf_range(0.18, 0.46), colour, _rng.randf_range(2.0, 3.8)])
 	var alive: Array = []
 	for s in _sparks:
@@ -142,6 +187,11 @@ func tick(dt: float) -> void:
 			s[0] += s[1] * dt
 			alive.append(s)
 	_sparks = alive
+	for d in _dust:
+		d[2] -= dt
+		d[0] += d[1] * dt
+		d[1] *= 1.0 - dt * 1.5
+	_dust = _dust.filter(func(d): return d[2] > 0.0)
 	queue_redraw()
 
 # ---------------------------------------------------------------- drawing
@@ -200,6 +250,8 @@ func _draw() -> void:
 		return
 	var u := _unit()
 	var mid := _middle()
+	if desk.phase == "reveal":
+		mid = mid.lerp(_show_place(), smoothstep(0.0, 0.45, desk.reveal_age()))
 	# Lamp light.
 	for i in 6:
 		draw_circle(mid, u * (2.3 - i * 0.28), Color(1.0, 0.86, 0.62, 0.045))
@@ -207,6 +259,10 @@ func _draw() -> void:
 		_draw_reveal(u, mid)
 	else:
 		_draw_at_wheel(u, mid)
+	for d in _dust:
+		var left: float = d[2] / d[3]
+		_glow(d[0], d[4] * (1.7 - left * 0.7), d[4] * (1.4 - left * 0.5), Color(0.72, 0.66, 0.63, 0.5 * left))
+	_flush()
 	for s in _sparks:
 		var tail: Vector2 = s[0] - s[1] * 0.025
 		draw_line(s[0], tail, s[3], s[4], true)
@@ -219,6 +275,8 @@ func _draw_at_wheel(u: float, mid: Vector2) -> void:
 	var centre := _place(basis, u)
 	if _touching:
 		centre.x += _rng.randf_range(-1.5, 1.5)
+	if _shake > 0.0:
+		centre += Vector2(sin(_time * 71.0), cos(_time * 59.0) * 0.5) * _shake * u * 0.07
 	var lap_y: float = wheel.c.y + wheel.ry * 0.12
 	if _dip > 0.3:
 		# The shadow under it on the lap.
@@ -304,7 +362,7 @@ func _draw_stick(u: float, centre: Vector2) -> void:
 	if "dops" in desk.tools:
 		var g := centre.lerp(far, 0.82)
 		var teeth := PackedVector2Array()
-		var turned: float = desk.facet_angle() * 2.0 + (desk.needle - desk.aim_target if desk.phase == "aim" else 0.0) * 3.0
+		var turned: float = desk.facet_angle() * 2.0 + (desk.needle - desk.aim_target if desk.phase == "aim" or desk.phase == "look" else 0.0) * 3.0
 		for i in 24:
 			var a := turned + i * TAU / 24.0
 			var r := u * (0.25 if i % 2 == 0 else 0.2)
@@ -322,7 +380,7 @@ func _stone_colour() -> Color:
 func _place(basis: Basis, u: float) -> Vector2:
 	var wheel := _wheel()
 	var shape := _project(basis, u)
-	var hand := _middle() + Vector2(0, -u * 0.22)
+	var hand := _middle()
 	var lap_y: float = wheel.c.y + wheel.ry * 0.12
 	var lowest: float = shape.lowest
 	var put := Vector2(wheel.c.x, lap_y - lowest - lerpf(u * 0.16, -3.0, _press))
@@ -369,9 +427,6 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 		base = Color("#a9cdf5")
 		dark = Color("#3d5288")
 	var gloss: float = desk.gloss() if reveal else 1.0
-	if gloss < 0.3:
-		base = base.lerp(Color("#8d8590"), 0.35)
-		light = light.lerp(base, 0.5)
 	# Rough is the same stone behind a frosted, earthy skin.
 	var skin := base.lerp(Color("#96877a"), 0.45)
 	var all := PackedVector2Array()
@@ -403,6 +458,8 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 	var rough_edges := PackedVector2Array()
 	var rough_colours := PackedColorArray()
 	var grit: Array = []
+	var scars: Array = []          # [points, colour, width], over the faces
+	var middles := {}              # dome: ring and place round -> where that little face is
 	var glints: Array = []
 	var axis_shown: Vector3 = desk.axis
 	var flash := maxf(0.0, 1.0 - _flash_age / 0.55)
@@ -424,6 +481,8 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 		var lit := clampf(shine * 0.8 + f.tone * 0.3, 0.0, 1.0)
 		rough_colour = rough_colour.darkened(0.5).lerp(rough_colour.lightened(0.3), lit)
 		if dome:
+			if f.ring < 8:
+				middles[f.ring * 100 + f.around] = mid
 			var cols := PackedColorArray()
 			for i in count:
 				var vn: Vector3 = basis * f.vn[i]
@@ -438,6 +497,11 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 				smooth = smooth.lerp(base.lightened(0.25), 0.5 * clampf(-vn.y * 0.9 + vn.x * 0.3, 0.0, 1.0))
 				smooth = smooth.lerp(Color.WHITE, 0.35 * pow(1.0 - clampf(vn.z, 0.0, 1.0), 3.0) * gloss)
 				var c := matte.lerp(smooth, smoothstep(0.35, 0.98, f.g[i]))
+				var worn: float = f.w[i] * smoothstep(0.2, 0.8, f.g[i])
+				if worn > 0.0:
+					# Clouded and uneven, with no shine.
+					var fog := DULL.lerp(base, 0.3).darkened(0.45).lerp(DULL.lightened(0.35).lerp(base, 0.2), clampf(soft + mottle * 0.3, 0.0, 1.0))
+					c = c.lerp(fog, minf(0.85, worn * 0.95))
 				if f.chip:
 					# A fresh break is pale and dull.
 					c = skin.lerp(Color.WHITE, 0.62).darkened(0.3 * (1.0 - soft))
@@ -473,10 +537,14 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 			if desk.habit != "glass" and desk.habit != "diamond" and not rock and absf(f.n.dot(axis_shown)) < 0.35:
 				_striations(f, basis, centre, u, rough_edges, rough_colours)
 		else:
-			_polished(f, pts, mid, n, shine, bright, [dark, base, light], gloss, flash, reveal)
-			var line := Color(1, 1, 1, 0.55 * clampf(gloss + 0.2, 0.0, 1.0))
-			if f.tag == 4:
-				line = Color(1, 1, 1, 0.9)
+			var wear: float = f.get("wear", 0.0)
+			bright *= maxf(0.0, 1.0 - wear * 2.0)
+			_polished(f, pts, mid, n, shine, bright, [dark, base, light], gloss, flash, reveal, wear)
+			if wear > 0.1:
+				_scar(scars, f, pts, mid, u, wear, base)
+			var line := Color(1, 1, 1, 0.55 * clampf(gloss + 0.2, 0.0, 1.0) * (1.0 - wear * 0.6))
+			if f.tag == Geo.BREAK:
+				line = Color(1, 1, 1, 0.8)
 			for i in count:
 				edges.append(pts[i])
 				edges.append(pts[(i + 1) % count])
@@ -490,6 +558,11 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 		draw_circle(g[0], 1.6 + 1.4 * g[1], Color(1, 1, 1, 0.3) if g[1] > 0.55 else Color(0.2, 0.1, 0.18, 0.35))
 	if not edges.is_empty():
 		draw_multiline_colors(edges, edge_colours, 1.5 if u > 60.0 else 1.0, true)
+	if dome:
+		_dome_scars(scars, middles, u, base)
+	for s in scars:
+		if s[0].size() > 1:
+			draw_polyline(s[0], s[1], s[2], true)
 	# The back edges show through a polished stone.
 	if not dome and gloss > 0.4:
 		var through := PackedVector2Array()
@@ -504,7 +577,7 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 	draw_polyline(hull, Style.INK, 4.0 if u > 60.0 else 2.5, true)
 	if dome:
 		_dome_highlight(basis, centre, u, gloss)
-	if marks and (desk.phase == "aim" or desk.phase == "grind"):
+	if marks and (desk.phase == "aim" or desk.phase == "look" or desk.phase == "grind"):
 		_draw_guide(basis, centre, u)
 	var shown := 0
 	for g in glints:
@@ -521,7 +594,7 @@ func _draw_stone(basis: Basis, centre: Vector2, u: float, marks: bool) -> void:
 ## A polished flat: a fan of little wedges of light and dark, symmetrical round the stone, that changes
 ## as it turns.
 func _polished(f: Dictionary, pts: PackedVector2Array, mid: Vector2, n: Vector3, shine: float, bright: float,
-		ramp: Array, gloss: float, flash: float, reveal: bool) -> void:
+		ramp: Array, gloss: float, flash: float, reveal: bool, wear: float) -> void:
 	var count := pts.size()
 	var table: bool = f.n.y > 0.999
 	var turn := 0.13 if desk.cut == "brilliant" else 0.0
@@ -544,7 +617,7 @@ func _polished(f: Dictionary, pts: PackedVector2Array, mid: Vector2, n: Vector3,
 				white = maxf(white, flash * 0.75)
 				break
 	var sweep := -1e9
-	if reveal and gloss > 0.4:
+	if reveal and gloss > 0.4 and wear < 0.3:
 		sweep = size.x * 0.5 + (fposmod(_time * 0.75, 2.0) - 1.0) * _unit() * 2.6
 	var fire := Color.from_hsv(fposmod(f.tone * 3.1 + _time * 0.2, 1.0), 0.45, 1.0)
 	var diamond: bool = desk.species == "diamond" and not desk.practice
@@ -556,8 +629,12 @@ func _polished(f: Dictionary, pts: PackedVector2Array, mid: Vector2, n: Vector3,
 			add = maxf(add, 0.5 * gloss * exp(-off * off))
 		if diamond and bright > 0.35:
 			c = c.lerp(fire, (bright - 0.35) * gloss)
-		if f.tag == 4:
-			return Color("#e9e2ea").darkened(0.25 * (1.0 - value))
+		if f.tag == Geo.BREAK:
+			return Color("#d9cfd6").lerp(ramp[1], 0.25).darkened(0.45 * (1.0 - value))
+		if wear > 0.0:
+			var patch := 0.5 + 0.5 * sin((at.x - mid.x) * 0.11 + f.tone * 40.0) * sin((at.y - mid.y) * 0.13 + f.tone * 17.0)
+			var fog := DULL.lerp(ramp[1], 0.3).darkened(0.4).lerp(DULL.lightened(0.4).lerp(ramp[1], 0.2), clampf(value * 0.6 + patch * 0.5, 0.0, 1.0))
+			c = c.lerp(fog, minf(0.88, wear))
 		return c.lerp(Color.WHITE, add)
 	for i in count:
 		var a := pts[i]
@@ -573,6 +650,64 @@ func _polished(f: Dictionary, pts: PackedVector2Array, mid: Vector2, n: Vector3,
 		var heart := t + (0.02 if table else 0.1)
 		_tri(mid, a, m, tint.call(heart, mid), tint.call(one + 0.04, a), tint.call(one - 0.05, m))
 		_tri(mid, m, b, tint.call(heart, mid), tint.call(two - 0.05, m), tint.call(two + 0.04, b))
+
+## Scratches over a spoiled flat, and on a bad one a crack running in from its edge.
+func _scar(out: Array, f: Dictionary, pts: PackedVector2Array, mid: Vector2, u: float, wear: float, base: Color) -> void:
+	var count := pts.size()
+	var reach := 0.0
+	for p in pts:
+		reach += mid.distance_to(p) / count
+	if reach < u * 0.12:
+		return
+	var thick := clampf(u * 0.014, 1.0, 2.4)
+	for k in int(1.0 + wear * minf(6.0, 9.0 * reach / u)):
+		var r := fposmod(f.tone * 13.7 + k * 0.618034, 1.0)
+		var a := mid.lerp(pts[int(r * count) % count], 0.35 + 0.5 * fposmod(r * 7.0, 1.0))
+		var b := mid.lerp(pts[(int(r * count) + 1 + count / 2) % count], 0.2 + 0.6 * fposmod(r * 11.0, 1.0))
+		out.append([PackedVector2Array([a, b]), Color(1, 1, 1, 0.25 + 0.4 * wear), thick])
+		var off := (b - a).orthogonal().normalized() * thick
+		out.append([PackedVector2Array([a + off, b + off]), Color(0.16, 0.08, 0.16, 0.2 + 0.4 * wear), thick])
+	if wear > 0.45 and reach > u * 0.2 and f.tag != Geo.BREAK:
+		var from := pts[int(f.tone * 29.0) % count]
+		var to := mid.lerp(pts[(int(f.tone * 29.0) + count / 2) % count], wear - 0.4)
+		var line := _crack(from.lerp(mid, 0.05), to, f.tone)
+		for i in line.size():
+			if not Geometry2D.is_point_in_polygon(line[i], pts):
+				line[i] = from.lerp(to, i / 5.0).lerp(mid, 0.08)
+		out.append([line, Color(base.darkened(0.8), 0.9), thick * (1.0 + wear)])
+
+func _crack(from: Vector2, to: Vector2, tone: float) -> PackedVector2Array:
+	var line := PackedVector2Array([from])
+	var side := (to - from).orthogonal() * 0.1
+	for i in range(1, 5):
+		line.append(from.lerp(to, i / 5.0) + side * (1.0 if i % 2 == 0 else -1.0) * (0.4 + fposmod(tone * 9.0 + i * 0.37, 1.0)))
+	line.append(to)
+	return line
+
+## The same on a dome, along the little faces of its skin.
+func _dome_scars(out: Array, middles: Dictionary, u: float, base: Color) -> void:
+	var thick := clampf(u * 0.02, 1.0, 3.0)
+	for i: int in desk.work.size():
+		var wear: float = desk.work[i].get("wear", 0.0)
+		if wear < 0.1 or i >= desk.facet_scores.size():
+			continue
+		var middle := int(round(Dome.angle(i) / TAU * Dome.AROUND))
+		for k in int(2.0 + wear * 5.0):
+			var ring: int = 1 + (k * 2 + i) % 5
+			var around: int = middle + (k * 5 + i * 3) % 9 - 4
+			var line := PackedVector2Array()
+			for s in 4:
+				var key: int = (ring + s / 2) * 100 + posmod(around + s, Dome.AROUND)
+				if middles.has(key):
+					line.append(middles[key])
+			out.append([line, Color(1, 1, 1, 0.2 + 0.4 * wear) if k % 2 == 0 else Color(0.16, 0.08, 0.16, 0.25 + 0.4 * wear), thick])
+		if wear > 0.45:
+			var line := PackedVector2Array()
+			for s in 6:
+				var key: int = (7 - s) * 100 + posmod(middle - 2 + (s % 2) * 2 + s / 2, Dome.AROUND)
+				if middles.has(key):
+					line.append(middles[key])
+			out.append([line, Color(base.darkened(0.8), 0.95), thick * (1.0 + wear)])
 
 func _striations(f: Dictionary, basis: Basis, centre: Vector2, u: float, lines: PackedVector2Array, colours: PackedColorArray) -> void:
 	var across: Vector3 = f.n.cross(desk.axis).normalized()
@@ -610,9 +745,11 @@ func _dome_highlight(basis: Basis, centre: Vector2, u: float, gloss: float) -> v
 	var az := atan2(p.z / Dome.DEEP, p.x / Dome.WIDE)
 	var el := asin(clampf(p.y / Dome.HIGH, 0.0, 1.0))
 	var ground := 0.0
+	var spoiled := 0.0
 	for i in desk.work.size():
+		spoiled += Dome.share(i, el, az) * float(desk.work[i].get("wear", 0.0))
 		ground += Dome.share(i, el, az) * float(desk.work[i].a)
-	var strength := smoothstep(0.55, 1.0, ground) * clampf(gloss, 0.15, 1.0)
+	var strength := smoothstep(0.55, 1.0, ground) * clampf(gloss, 0.15, 1.0) * clampf(1.0 - spoiled * 1.4, 0.0, 1.0)
 	if strength <= 0.02:
 		return
 	var q: Vector3 = basis * (p - Vector3(0, desk.pivot_y, 0))
@@ -625,7 +762,10 @@ func _dome_highlight(basis: Basis, centre: Vector2, u: float, gloss: float) -> v
 func _draw_guide(basis: Basis, centre: Vector2, u: float) -> void:
 	var pivot := Vector3(0, desk.pivot_y, 0)
 	var dome: bool = desk.cut == "cabochon"
-	var aim: bool = desk.phase == "aim"
+	var aim: bool = desk.phase == "aim" or desk.phase == "look"
+	var wear: float = desk.aim_wear()      # a crooked aim marks the place at once
+	var scars: Array = []
+	var spots: Array = []
 	var pulse := 0.5 + 0.5 * sin(_time * 6.0)
 	var edges := {}
 	for f in desk.preview:
@@ -638,9 +778,16 @@ func _draw_guide(basis: Basis, centre: Vector2, u: float) -> void:
 			var q: Vector3 = basis * (p - pivot)
 			flat.append(centre + Vector2(q.x, -q.y) * u)
 		if aim:
-			var tint := Color(1.0, 0.95, 0.55, 0.12 + 0.16 * pulse)
+			var tint := Color(1.0, 0.95, 0.55, 0.12 + 0.16 * pulse).lerp(Color(DULL, 0.75), wear)
 			for i in range(1, flat.size() - 1):
 				_tri(flat[0], flat[i], flat[i + 1], tint, tint, tint)
+		if wear > 0.1 and flat.size() > 2:
+			var mid := Vector2.ZERO
+			for p in flat:
+				mid += p / flat.size()
+			spots.append(mid)
+			if not dome:
+				_scar(scars, f, flat, mid, u, wear, desk.stone_colour())
 		for i in flat.size():
 			var j := (i + 1) % flat.size()
 			var key := Vector3i(((pts[i] + pts[j]) * 200.0).round())
@@ -650,6 +797,14 @@ func _draw_guide(basis: Basis, centre: Vector2, u: float) -> void:
 			else:
 				edges[key] = [flat[i], flat[j]]
 	_flush()
+	if dome and spots.size() > 6:
+		var many := spots.size()
+		for k in int(2.0 + wear * 5.0):
+			var from: Vector2 = spots[(k * 7 + 2) % many]
+			var to: Vector2 = from.lerp(spots[(k * 11 + many / 2) % many], 0.6)
+			scars.append([_crack(from, to, k * 0.37), Color(1, 1, 1, 0.25 + 0.35 * wear) if k % 3 != 0 else Color(0.12, 0.06, 0.12, 0.3 + 0.6 * wear), 2.0 + wear])
+	for s in scars:
+		draw_polyline(s[0], s[1], s[2], true)
 	var under := PackedVector2Array()
 	var dashes := PackedVector2Array()
 	var march := fposmod(_time * 24.0, 17.0)
@@ -674,7 +829,7 @@ func _draw_guide(basis: Basis, centre: Vector2, u: float) -> void:
 		return
 	draw_multiline(under, Color(Style.INK, 0.75 if aim else 0.5), 7.0, true)
 	if not dashes.is_empty():
-		draw_multiline(dashes, Color(1.0, 0.86, 0.3).lerp(Color.WHITE, pulse * 0.5), 3.5, true)
+		draw_multiline(dashes, Color(1.0, 0.86, 0.3).lerp(Color(1.0, 0.35, 0.35), minf(1.0, wear * 2.0)).lerp(Color.WHITE, pulse * 0.5), 3.5, true)
 
 func _star(at: Vector2, r: float, colour: Color) -> void:
 	var core := Color(colour, 1.0)
@@ -688,14 +843,14 @@ func _star(at: Vector2, r: float, colour: Color) -> void:
 
 func _draw_word(u: float, mid: Vector2) -> void:
 	var reveal: bool = desk.phase == "reveal"
-	if _word == "" or (_word_age > 1.0 and not reveal):
+	if _word == "" or (_word_age > 1.0 and not reveal and desk.phase != "look"):
 		return
 	var font := ThemeDB.fallback_font
 	var pop := 1.0 + 0.5 * maxf(0.0, 1.0 - _word_age * 7.0)
 	var fs := int((44.0 if reveal else 28.0) * pop)
 	fs = mini(fs, int(size.x / maxf(1.0, _word.length() * 0.62)))
 	var w := font.get_string_size(_word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var y := maxf(fs + 6.0, mid.y - u * 1.45 - (0.0 if reveal else _word_age * 24.0))
+	var y := maxf(fs + 6.0, mid.y - u * 1.45 - (0.0 if reveal else minf(_word_age, 1.0) * 24.0))
 	var at := Vector2((size.x - w) * 0.5, y)
 	draw_string_outline(font, at, _word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 12, Style.INK)
 	draw_string(font, at, _word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, _word_colour)

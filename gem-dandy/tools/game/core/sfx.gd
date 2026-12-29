@@ -1,12 +1,12 @@
 extends Node
 ## Autoload "Sfx": little sounds made in code, so there are no audio files to download.
 ## Sfx.play("bell" | "click" | "coin" | "kaching" | "good" | "bad" | "page" | "tick" | "pop" |
-##          "grind" | "lock" | "sparkle" | "levelup" | "hire" | "buy" | "stamp" | "scan")
+##          "grind" | "scrape" | "chip" | "lock" | "sparkle" | "levelup" | "hire" | "buy" | "stamp" | "scan")
 
 const Touch = preload("res://ui/touch.gd")
 
 ## A phone buzzes with these, in thousandths of a second, when it was the player's own tap that did it.
-const BUZZ := {"scan": 30, "bad": 90, "good": 25, "kaching": 40, "buy": 40, "stamp": 40, "levelup": 60, "tick": 8, "page": 8}
+const BUZZ := {"scan": 30, "bad": 90, "good": 25, "kaching": 40, "buy": 40, "stamp": 40, "levelup": 60, "tick": 8, "page": 8, "chip": 70}
 const TAP_AGO := 1500
 
 const RATE := 22050
@@ -14,6 +14,7 @@ const RATE := 22050
 const PEAK := {
 	"click": 0.26, "tick": 0.15, "pop": 0.36, "page": 0.17, "coin": 0.34,
 	"bell": 0.46, "good": 0.52, "bad": 0.34, "kaching": 0.58, "grind": 0.13, "lock": 0.34,
+	"scrape": 0.24, "chip": 0.46,
 	"buy": 0.52, "scan": 0.3, "stamp": 0.6, "hire": 0.52, "sparkle": 0.46, "levelup": 0.66,
 }
 ## Made at start. The rest are made one at a time just after, or on first use if wanted sooner.
@@ -164,6 +165,19 @@ func _make(sound: String) -> AudioStreamWAV:
 			_chime(1046.5, 0.1, 0.55, 0.7, 7.0)
 			_chime(1318.5, 0.1, 0.6, 0.7, 6.5)
 			_chime(1568.0, 0.17, 0.66, 0.8, 5.5)
+		"chip":     # crack, and the bits fall on the bench
+			_start(0.5)
+			_hiss(0.0, 0.03, 1.0, 0.85, 0.2, 0.001, 110.0)
+			_glide(1900.0, 420.0, 0.0, 0.05, 0.8, 55.0)
+			_glide(240.0, 90.0, 0.0, 0.16, 0.8, 20.0)
+			for bit in [[0.1, 2900.0], [0.155, 2300.0], [0.21, 3300.0], [0.29, 2600.0], [0.36, 3000.0]]:
+				_glide(bit[1], bit[1] * 0.8, bit[0], 0.03, 0.22, 130.0)
+				_hiss(bit[0], 0.015, 0.2, 0.7, 0.2, 0.001, 200.0)
+		"scrape":   # the lap biting where it should not
+			_start(0.17)
+			_hiss(0.0, 0.16, 0.8, 0.8, 0.25, 0.03, 9.0)
+			_wah(1480.0, 1330.0, 0.0, 0.16, 0.5, 0.05)
+			_wah(1975.0, 1810.0, 0.0, 0.15, 0.3, 0.05)
 		"lock":     # cl-ick, into place
 			_start(0.22)
 			_hiss(0.0, 0.008, 0.5, 0.6, 0.15, 0.001, 250.0)

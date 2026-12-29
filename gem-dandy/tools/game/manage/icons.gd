@@ -11,6 +11,7 @@ const BILL := Color("#8fc98a")
 
 var what := ""
 var tint := Color.WHITE
+var wear := 0.0              # a badly cut stone: dull and cracked (Business.wear)
 var level := 0               # "pips": how many stars of five are filled; "level": the number on the star
 
 func _init(picture := "", colour := Color("#ff6f9c"), side := 48.0) -> void:
@@ -86,6 +87,9 @@ func _oval(c: Vector2, rx: float, ry: float, n: int, turn := 0.0, square := 1.0)
 	return out
 
 func _gem(c: Vector2, r: float, fill: Color) -> void:
+	if wear > 0.0:
+		_poor_gem(c, r, fill)
+		return
 	var p := [c + Vector2(-r * 0.6, -r * 0.7), c + Vector2(r * 0.6, -r * 0.7), c + Vector2(r, -r * 0.15),
 		c + Vector2(0, r), c + Vector2(-r, -r * 0.15)]
 	_shape(p, fill, 3.0)
@@ -93,7 +97,23 @@ func _gem(c: Vector2, r: float, fill: Color) -> void:
 	_shape([p[0] + Vector2(2, 2), p[0] + Vector2(r * 0.5, 2), c + Vector2(-r * 0.3, -r * 0.2),
 		c + Vector2(-r * 0.75, -r * 0.2)], Color(1, 1, 1, 0.6), 0.0)
 
+func _poor_gem(c: Vector2, r: float, fill: Color) -> void:
+	var w := wear
+	fill = fill.darkened(0.2 * w).lerp(Color("#857a80"), 0.65 * w)
+	var p := [c + Vector2(-r * 0.6, -r * (0.7 - 0.35 * w)), c + Vector2(r * 0.1, -r * (0.7 + 0.1 * w)), c + Vector2(r * 0.6, -r * 0.7),
+		c + Vector2(r * (1.0 - 0.3 * w), -r * 0.15), c + Vector2(r * 0.3 * w, r * (1.0 - 0.15 * w)), c + Vector2(-r, -r * (0.15 - 0.2 * w))]
+	_shape(p, fill, 3.0)
+	draw_line(p[5], p[3], Color(Style.INK, 0.45), 1.5, true)
+	if w < 0.4:
+		_shape([p[0] + Vector2(2, 2), p[0] + Vector2(r * 0.4, 2), c + Vector2(-r * 0.4, -r * 0.2)], Color(1, 1, 1, 0.5 - w), 0.0)
+	draw_line(c + Vector2(-r * 0.5, -r * 0.35), c + Vector2(-r * 0.1, r * 0.3), Color(1, 1, 1, 0.3 + 0.4 * w), 1.5, true)
+	if w > 0.3:
+		draw_polyline(PackedVector2Array([p[2] + Vector2(-2, 2), c + Vector2(r * 0.15, -r * 0.25), c + Vector2(r * 0.3, r * 0.05),
+			c + Vector2(-r * 0.05, r * 0.45 * w)]), Style.INK, 2.0 + w, true)
+
 func _sparkle(at: Vector2, r: float) -> void:
+	if wear > 0.3:
+		return
 	_shape([at + Vector2(0, -r), at + Vector2(r * 0.28, -r * 0.28), at + Vector2(r, 0), at + Vector2(r * 0.28, r * 0.28),
 		at + Vector2(0, r), at + Vector2(-r * 0.28, r * 0.28), at + Vector2(-r, 0), at + Vector2(-r * 0.28, -r * 0.28)],
 		Color.WHITE, 2.0)

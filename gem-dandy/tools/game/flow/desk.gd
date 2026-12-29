@@ -102,7 +102,8 @@ func cut_own(index: int, cut: String) -> bool:
 	var species: String = Game.rough[index]
 	flow.to_desk()
 	task = {"why": "own", "cut": cut, "species": species, "index": index}
-	_open({"species": species, "cut": cut, "practice": false, "title": "Your %s" % Gems.SPECIES[species].one})
+	_open({"species": species, "cut": cut, "practice": false, "title": "Your %s" % Gems.SPECIES[species].one,
+		"pay": "own", "full": Game.stock.size() >= flow.capacity()})
 	return true
 
 func _own_done(t: Dictionary, score: float) -> void:
@@ -112,15 +113,20 @@ func _own_done(t: Dictionary, score: float) -> void:
 		at = Game.rough.find(t.species)
 	if at >= 0:
 		Game.rough.remove_at(at)
-	var piece := Business.cut_piece(t.species, t.cut, quality.id, Game.piece_id())
+	var piece := Business.cut_piece(t.species, t.cut, score, Game.piece_id())
+	var percent := Business.percent(score)
+	var profit := Business.cut_profit(t.species, t.cut, score)
 	var words := ""
 	if Game.stock.size() < flow.capacity():
 		Game.stock.append(piece)
-		words = "Your %s is in the counters, priced %s." % [Business.spoken(piece), Ui.money(piece.price)]
+		words = "%d%% cut: %s of the full %s profit. Your %s is in the counters, priced %s." % [percent, Ui.money(profit),
+			Ui.money(Business.perfect_profit(t.species, t.cut)), Business.spoken(piece), Ui.money(piece.price)]
 	else:
 		var got := Business.trade_price(piece)
 		Game.add_money(got)
-		words = "The counters are full, so the trade paid %s for your %s." % [Ui.money(got), Business.spoken(piece)]
+		words = "The counters are full, so it was a trade sale. %d%% cut: %s of the full %s trade profit. They paid %s for your %s, the rough's cost included." % [
+			percent, Ui.money(got - int(Business.ROUGH[t.species].price)),
+			Ui.money(Business.trade_profit(t.species, t.cut)), Ui.money(got), Business.spoken(piece)]
 	if quality.id != "chipped":
 		flow.gain_xp(Business.XP.cut)
 	Game.save_game()
@@ -140,7 +146,7 @@ func accept_order() -> void:
 	flow.dialog.visible = false
 	task = {"why": "order", "cut": job.cut, "species": job.species}
 	_open({"species": job.species, "cut": job.cut, "practice": false,
-		"title": "%s's %s" % [job.person.name, Gems.SPECIES[job.species].one]})
+		"title": "%s's %s" % [job.person.name, Gems.SPECIES[job.species].one], "pay": "order"})
 
 func decline_order() -> void:
 	if flow.mode != "job" or flow.stage != "greet" or flow.job.type != "cut":
@@ -155,7 +161,7 @@ func decline_order() -> void:
 ## A customer's stone cut with this score: the fee, stars and experience, the same for player and cutter.
 func settle(cut: String, score: float) -> Dictionary:
 	var quality: Dictionary = Business.quality_for(score)
-	var fee := Business.service_fee(cut, quality.id)
+	var fee := Business.service_fee(cut, score)
 	var stars: int = Days.CUT_STARS[quality.id]
 	if stars > 0 and "rug" in Game.upgrades:
 		stars += 1
@@ -186,21 +192,16 @@ func _order_done(t: Dictionary, score: float) -> void:
 		_:
 			head = "Chipped!"
 			color = Style.RED
-	var made := "%s %s, %s." % [quality.name, one, Business.CUTS[t.cut].name.to_lower()]
-	if score > 0.0:
-		made += " Score %d%%." % roundi(score * 100.0)
-	lines.append({"text": made, "color": Style.INK})
-	if got.fee > 0:
-		lines.append({"text": "Cutting fee: %s" % flow.signed(got.fee), "color": Style.GREEN})
-	else:
-		lines.append({"text": "No fee for a chipped stone.", "color": Style.RED})
-	flow.day_log.append({"text": "You cut %s's %s: %s. %s" % [job.person.name, one, quality.name.to_lower(),
-		flow.signed(got.fee)], "good": 1 if got.happy else -1})
+	lines.append({"text": "%s %s, %s." % [quality.name, one, Business.CUTS[t.cut].name.to_lower()], "color": Style.INK})
+	lines.append({"text": "%d%% cut: %d%% of the %s fee = %s" % [Business.percent(score), Business.percent(score),
+		Ui.money(Business.perfect_fee(t.cut)), flow.signed(got.fee)], "color": Style.GREEN if got.happy else Style.RED})
+	flow.day_log.append({"text": "You cut %s's %s: %s. %s" % [job.person.name, one,
+		"%s, %d%%" % [quality.name.to_lower(), Business.percent(score)], flow.signed(got.fee)], "good": 1 if got.happy else -1})
 	flow._view()
-	if got.happy:
-		flow.main.shop.put_item(Business.cut_piece(t.species, t.cut, quality.id, "order"), "inspect")
+	flow.main.shop.put_item(Business.cut_piece(t.species, t.cut, score, "order"), "inspect")
 	flow.result = {"head": head, "color": color, "lines": lines, "stars": got.stars, "moved": got.moved, "who": job.person.name,
-		"say": People.pick(People.CUT_PLEASED if got.happy else People.CUT_PUT_OUT, flow.rng)}
+		"picture": flow.main.cutting.keepsake,
+		"say": People.pick(People.CUT_SAYS[quality.id], flow.rng)}
 	flow.stage = "result"
 	flow.main.shop.customer_emote(flow.customer_id, "happy" if got.happy else "angry")
 	flow.main.shop.cashier_gesture("cheer" if got.happy else "shrug")

@@ -25,6 +25,7 @@ const WORDS := [17, 15, 14]    # the words' size: smaller only when there is no 
 const TAIL := 11.0          # half the width of the tail where it leaves the bubble
 const MOST_TAIL := 56.0
 const LEAST_TAIL := 10.0    # shorter than this is no tail at all
+const REACH := 90.0    # a tail that would stop farther than this from the face points at nothing: leave it off
 const CLEAR := 4.0          # room left round everything, so that a small stir does not move it
 const STAY := 600.0         # how much worse its place may be than the best before a bubble moves
 const LOOK_AGAIN := 0.6     # seconds between looks for a much better place
@@ -167,7 +168,7 @@ func refresh() -> void:
 		_tail.visible = false
 		_tip = box.get_center()
 		return
-	_point(box, mouth, keep)
+	_point(box, mouth, keep, face)
 	_tail.queue_redraw()
 
 static func _shapes(from: Callable, origin: Vector2) -> Array:
@@ -384,7 +385,7 @@ static func _tail_room(box: Rect2, mouth: Vector2, keep: Array) -> float:
 	return long
 
 ## The tail points at the speaker's mouth, and stops short of anything in the way.
-func _point(box: Rect2, mouth: Vector2, keep: Array) -> void:
+func _point(box: Rect2, mouth: Vector2, keep: Array, face: Rect2) -> void:
 	box = Rect2(panel.position, panel.size)
 	var long := _tail_room(box, mouth, keep)
 	if mouth.clamp(box.position, box.end).distance_to(mouth) < 10.0 or long < LEAST_TAIL:
@@ -392,8 +393,8 @@ func _point(box: Rect2, mouth: Vector2, keep: Array) -> void:
 		_tip = mouth.clamp(box.position, box.end)
 		return
 	_from = _root(box, mouth)
-	_tail.visible = true
 	_tip = _from + (mouth - _from).normalized() * long
+	_tail.visible = _tip.distance_to(_tip.clamp(face.position, face.end)) <= REACH
 
 func _draw_tail() -> void:
 	var box := Rect2(panel.position, panel.size)
