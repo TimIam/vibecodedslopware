@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "bling-of-the-damned": {
    "prompts": 1,
-   "tokens": 1522239,
+   "tokens": 1560205,
    "sharedWith": null,
    "versions": [
     {
@@ -60,7 +60,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T15:08:42-07:00",
      "note": "Gem Dandy's jewelry shop in the world of Aisle of the Damned",
      "prompts": 1,
-     "tokens": 1522239
+     "tokens": 1560205
     }
    ]
   },
@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 29942560,
+   "tokens": 30301546,
    "sharedWith": null,
    "versions": [
     {
@@ -207,7 +207,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
      "prompts": 0,
-     "tokens": 4759455
+     "tokens": 5118441
     }
    ]
   },
@@ -248,8 +248,15 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
-     "prompts": 6,
-     "tokens": 2671329
+     "prompts": 5,
+     "tokens": 2413109
+    },
+    {
+     "n": 6,
+     "date": "2026-12-29T15:36:40-07:00",
+     "note": "growth sectors a person can see, and a copy to play offline",
+     "prompts": 1,
+     "tokens": 258220
     }
    ]
   },
@@ -689,7 +696,7 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 781,
+     "n": 783,
      "date": "2026-12-29T15:03:09-07:00",
      "note": "a damage and healing per second meter beside the chat"
     }
