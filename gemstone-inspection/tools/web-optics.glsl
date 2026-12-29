@@ -64,6 +64,7 @@ float GemPattern(vec3 p, int type)
 	if (type == 5) return 0.5 + 0.5 * sin((A * 6.0 + q.x) * 3.0);
 	if (type == 6) { float band = 0.5 + 0.5 * sin(c * pat.y * 3.0 + 1.5 * B); return ratio <= 0.0 ? band : GemSmooth(ratio - 0.03, ratio + 0.03, abs(h)) * (0.65 + 0.35 * band); }
 	if (type == 9) { vec3 g = floor(q + three * 1.4); return 0.65 * GemHash3(int(g.x), int(g.y), int(g.z), pat.w) + 0.35 * B; }
+	if (type == 10 && ratio > 1.5) return (1.0 - GemSmooth(0.006, 0.026, abs(A - 0.5))) * GemSmooth(0.0, 0.03, B - 0.47);
 	if (type == 10) return 1.0 - GemSmooth(0.015, 0.06, min(abs(A - 0.5), abs(B - 0.5)));
 	return B;
 }

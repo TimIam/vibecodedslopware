@@ -51,14 +51,14 @@ API(statics) const char* statics()
 		for (int k = 0; k < SpeciesCount; k++)
 		{
 			Next(); if (OnPaper(o.id) || !Can((Species)k, o.id) || !Tells(o.tool, (Species)k)) { Out += "null"; continue; }
-			const Says a = About(o.id, (Species)k); Out += '{'; KS("look", a.look); KS("meaning", a.meaning); KS("fits", a.fits); KS("source", a.source);
+			const Says a = About(o.id, (Species)k); Out += '{'; KS("look", a.look); KS("meaning", a.meaning); KS("fits", a.fits.size() > std::string(Word(a.claim)).size() ? a.fits.substr(std::string(Word(a.claim)).size() + 1) : ""); KI("claim", (int)a.claim); KS("source", a.source);
 			K("kinds"); Out += '['; for (const Shower& w : Showers((Species)k, o.id)) if (w.often > 0.03f) { Next(); I((int)w.cls); } Out += "]}";      // commonest first
 		}
 		Out += "]}";
 	}
 	Out += ']'; K("cuts"); Out += '[';
 	for (int i = 0; i < CutCount; i++) { const CutInfo& c = Info((Cut)i); Next(); Out += '{'; KS("key", c.key); KS("name", c.name); KS("when", c.when); KS("about", c.about); KS("source", c.source); Out += '}'; }
-	Out += ']'; KI("needed", Progress::Needed()); Out += '}'; return Out.c_str();
+	Out += ']'; K("needed"); Out += '['; for (int i = 0; i < 3; i++) { Next(); I(Progress::Needed(i)); } Out += "]}"; return Out.c_str();
 }
 
 // ---------------------------------------------------------------- starting
@@ -83,6 +83,8 @@ API(lamp) void lamp(int l) { G.SetLamp((Lamp)l); }
 API(polar) void polar(float a) { G.polar = a; G.version++; }
 API(dichro) void dichro(float a) { G.dichro = a; }
 API(gemTurn) void gemTurn(float a) { G.gemTurn = a; }
+// stereoscope: which way the next picture or pick looks, right eye above zero; 0 again afterwards
+API(eye) void eye(float a) { G.eye = a; }
 API(brightness) void brightness(float b) { G.brightness = b; }
 API(tick) void tick(float s) { G.Tick(s); }
 
@@ -105,7 +107,13 @@ API(scene) const float* scene()
 API(sceneTexels) int sceneTexels() { return SceneTexels; }
 API(exposure) float exposure() { return G.Exposure(); }
 API(spectrum) float spectrum(float x) { return G.Spectrum(x); }
-API(windows) const char* windows() { Vec3 a, b; G.DichroWindows(a, b); Out = "["; for (float v : { a.x, a.y, a.z, b.x, b.y, b.z }) { Next(); N(v); } Out += ']'; return Out.c_str(); }
+// the two windows of the dichroscope, the stone's two pure colours, and whether it is a mass of grains that each mix them in their own way
+API(windows) const char* windows()
+{
+	Vec3 a, b; G.DichroWindows(a, b); const Optics& o = G.stone().optics; const Vec3 p = o.dichroO, q = o.dichroE; Out = "{";
+	auto list = [](const char* k, const Vec3& u, const Vec3& v) { K(k); Out += '['; for (float x : { u.x, u.y, u.z, v.x, v.y, v.z }) { Next(); N(x); } Out += ']'; };
+	list("now", a, b); list("pure", p, q); KI("grains", G.DichroGrains()); KN("turn", G.dichro); Out += '}'; return Out.c_str();
+}
 
 // what the refractometer shows at this turn: the fixed edge, the moving one, how blurred, the end of the scale, and whether there are any and two
 API(edges) const char* edges() { const Session::Edges e = G.Refraction(); Out = "{"; KN("fixed", e.fixed); KN("moving", e.moving); KN("smear", e.smear); KN("limit", e.limit); KI("any", e.any); KI("two", e.two); Out += '}'; return Out.c_str(); }
@@ -137,7 +145,7 @@ API(state) const char* state()
 	KS("cut", CutName(st)); KS("cutKey", Info(st.spec.cut).key);
 	KS("colour", ColourName(st));
 	KI("light", (int)G.scope.light); KI("immersion", G.scope.immersion); KI("lamp", (int)G.lamp); KN("lampSeconds", G.lampSeconds); KN("polar", G.polar); KN("dichro", G.dichro); KN("gemTurn", G.gemTurn); KN("brightness", G.brightness);
-	KN("azimuth", G.scope.azimuth); KN("elevation", G.scope.elevation); KN("mag", G.mag); KN("focus", G.scope.focus); KI("hints", G.hints); KI("done", G.done);
+	KN("azimuth", G.scope.azimuth); KN("elevation", G.scope.elevation); KN("mag", G.mag); KN("field", FieldAt(G.mag)); KN("focus", G.scope.focus); KI("hints", G.hints); KI("done", G.done);
 	K("notes"); Out += '['; for (const Note& n : G.notes) { Next(); Out += '{'; KI("obs", (int)n.obs); KI("right", n.right); Out += '}'; } Out += ']';
 	auto list = [](const char* k, const std::vector<Obs>& v) { K(k); Out += '['; for (Obs o : v) { Next(); I((int)o); } Out += ']'; };
 	list("picks", G.Options(Kind::Pick, Tool::Microscope));

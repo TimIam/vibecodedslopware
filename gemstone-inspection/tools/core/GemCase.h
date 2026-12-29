@@ -65,8 +65,8 @@ inline Case MakeCase(Stage stage, uint64_t seed, int forceProfile = -1)
 		}
 		c.stone = Generate(pick, r.Next()); c.tools = ToolsFor(stage, Info(c.stone.truth).species);
 		if (!Fair(c.stone, c.tools)) continue;
-		// beginners get stones that can be named; later about one in four or more has to be referred
-		if (stage == Stage::Training && forceProfile < 0 && !BestAnswer(c.stone, c.tools).settled) continue;
+		// beginners get stones that can be named; later about one in four or more has to be referred; the laboratory has nobody to send a stone to
+		if ((stage == Stage::Training || stage == Stage::Laboratory) && forceProfile < 0 && !BestAnswer(c.stone, c.tools).settled) continue;
 		break;
 	}
 	// what the sender says: usually flattering, sometimes true

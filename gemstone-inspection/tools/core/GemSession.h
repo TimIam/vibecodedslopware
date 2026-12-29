@@ -3,6 +3,7 @@
 #pragma once
 #include "GemCase.h"
 #include "GemTexts.h"
+#include "GemReport.h"
 #include <functional>
 
 namespace Gem
@@ -27,11 +28,11 @@ inline const std::vector<Lesson>& Lessons()
 	  "Made under high pressure and temperature in the 1980s. Yellow, like most of its time.",
 	  "Two things to find. Put the stone in the immersion cell under diffused light and look straight through the table for a cross or square of paler and darker yellow. Then go back to darkfield and look for metal: grey, rounded, shiny where the light catches it.",
 	  "The crystal grew outwards from a seed as a cube and an octahedron at once, and each kind of face took up nitrogen differently. That leaves the cross. The metal is left over from the melt it grew in." },
-	{ "Modern lab-grown diamond, HPHT", "hpht_included", { Obs::MetalFlux, Obs::SwYellowGreen, Obs::GlowLong }, Stage::TradeDesk, false,
+	{ "Modern HPHT", "hpht_included", { Obs::MetalFlux, Obs::SwYellowGreen, Obs::GlowLong }, Stage::TradeDesk, false,
 	  "Pressure-grown in the last few years. Colourless.",
 	  "Colourless stones seldom show growth sectors. Find the metal first. Then use the ultraviolet lamps: little or nothing under long wave, more under short wave, the reverse of a natural stone. Switch the lamp off and watch how long it goes on glowing.",
 	  "Metal, a short-wave glow stronger than the long-wave one, and a long afterglow: three independent signs of HPHT growth. Any one alone would be only a suspicion." },
-	{ "Modern lab-grown diamond, CVD", "cvd_treated", { Obs::DeepStriations }, Stage::Laboratory, false,
+	{ "Modern CVD", "cvd_treated", { Obs::DeepStriations }, Stage::Laboratory, false,
 	  "Grown from gas, layer by layer, then heated to improve its colour.",
 	  "Go over it at the microscope if you like: there may be nothing, or a few black specks that a natural stone could have as well. The polariscope shows weak or cross-hatched strain. None of that is proof. Now use the deep-ultraviolet imager and turn the stone over to its pavilion.",
 	  "The fine parallel lines are where each layer grew on the last. Only a laboratory instrument shows them. At an ordinary bench the honest answer for a stone like this is to send it on." },
@@ -86,8 +87,8 @@ struct Progress
 	int streak = 0, bestStreak = 0; int points = 0;
 	int seen[ClassCount] = { 0 }, right[ClassCount] = { 0 };
 	uint32_t nextSeed = 1;
-	// three sound reports open the next bench
-	static int Needed() { return 3; }
+	// sound reports at this bench that open the next one: each bench asks for twice as many as the one before
+	static int Needed(int stage = 0) { return 3 << stage; }
 };
 
 enum class Mode { Lesson = 0, Case, Practice };
@@ -102,6 +103,7 @@ public:
 	View scope;                          // the microscope as the player left it
 	float mag = 20, brightness = 1, wheel = 0.5f;     // wheel: which way fine focus last moved, for the readout
 	Lamp lamp = Lamp::LongWave; float lampSeconds = 0, polar = 0, dichro = 0.4f, gemTurn = 1.2f, stop = 1;   // gemTurn: the stone on the refractometer
+	float eye = 0;                       // stereoscope: how far this eye looks in from the side, in radians, right eye above zero
 	std::vector<Note> notes; int hints = 0; bool done = false; Result result; bool opened = false;
 	std::vector<Obs> tried;              // hints already given
 	int version = 0;                     // goes up whenever the picture changes
@@ -190,6 +192,12 @@ public:
 		if (tool == Tool::Polariscope) { v.light = Light::Brightfield; v.iris = 0.5f; v.crossed = true; v.polar = polar; v.immersion = false; }
 		if (tool == Tool::UVLamp || tool == Tool::Afterglow) { v.lamp = lamp; v.lampSeconds = lampSeconds; v.immersion = false; }
 		if (tool == Tool::DeepUV) { v.lamp = Lamp::DeepUV; v.immersion = false; }
+		if (eye != 0)
+		{
+			// the stone turned a little about the upright axis, round the point in focus at the middle of the field: that point falls on the same place for both eyes
+			const float k = std::cos(eye), m = std::sin(eye); v.row0 = scope.row0 * k - scope.row2 * m; v.row2 = scope.row0 * m + scope.row2 * k;
+			v.panX = scope.panX * k - scope.focus * m; v.focus = scope.panX * m + scope.focus * k;
+		}
 		return v;
 	}
 	float Exposure() const
@@ -250,7 +258,7 @@ public:
 	{
 		const ObsInfo& i = Info(o); if (i.tool != tool) return "Wrong instrument.";
 		if (tool == Tool::UVLamp && lamp != (IsLongWave(o) ? Lamp::LongWave : Lamp::ShortWave)) return "Switch to the other lamp first.";
-		if (tool == Tool::Afterglow && lamp != Lamp::Afterglow) return "Switch the lamp off first, and watch.";
+		if (tool == Tool::Afterglow && lamp != Lamp::Afterglow && o != Obs::GlowNone) return "Switch the lamp off first, and watch.";
 		// one reading per scale: a new one replaces the old
 		for (size_t k = 0; k < notes.size(); k++) if (SameScale(notes[k].obs, o)) { notes.erase(notes.begin() + k); break; }
 		Obs truth = o; if (!c.stone.Has(o)) for (Obs t : c.stone.facts) if (SameScale(t, o)) truth = t;
@@ -320,7 +328,7 @@ public:
 		{
 			const int s = (int)c.stage; Progress& p = progress; p.casesAt[s]++; p.points += result.score; p.seen[(int)c.stone.truth]++;
 			if (result.good) { p.goodAt[s]++; p.right[(int)c.stone.truth]++; p.streak++; p.bestStreak = std::max(p.bestStreak, p.streak); } else p.streak = 0;
-			if (s == p.unlocked && s < 3 && p.goodAt[s] >= Progress::Needed()) p.unlocked = s + 1;
+			if (s == p.unlocked && s < 3 && p.goodAt[s] >= Progress::Needed(s)) p.unlocked = s + 1;
 		}
 		return result;
 	}
@@ -348,15 +356,7 @@ public:
 			if (e.two && std::fabs(e.fixed - e.moving) >= 0.0008f) snprintf(b, sizeof(b), "Two edges: %.3f and %.3f", std::max(e.fixed, e.moving), std::min(e.fixed, e.moving)); else snprintf(b, sizeof(b), "One edge: %.3f", e.fixed);
 			return b;
 		}
-		case Tool::Analysis:
-		{
-			// what the report says about this kind of stone; the handbook's words cover both kinds
-			const Obs o = AutoReading(t); const bool green = species() == Species::Emerald;
-			if (o == Obs::LabHydrothermal) return green ? "Nickel, copper or chlorine, at levels unknown in natural emerald." : "Nickel without iron, and infrared bands not reported in natural sapphire.";
-			if (o == Obs::LabFlux) return green ? "No trace of water in the infrared." : "Platinum or molybdenum among the trace elements.";
-			if (o == Obs::LabFiller) return green ? "Infrared bands of oil or resin in the cracks." : "A glass with lead and cobalt in the cracks.";
-			return o == Obs::Count ? "" : Info(o).look;
-		}
+		case Tool::Analysis: return Report(s);
 		default: return "";
 		}
 	}
@@ -366,6 +366,8 @@ public:
 		const Optics& o = c.stone.optics; const float k = std::cos(dichro) * std::cos(dichro);
 		a = o.dichroO * k + o.dichroE * (1 - k); b = o.dichroO * (1 - k) + o.dichroE * k;
 	}
+	// Sintered ruby: every grain lies its own way, so each shows its own mixture of the two colours and changes at its own turn.
+	bool DichroGrains() const { return c.stone.Has(Obs::DichroPatchy); }
 	// The refractometer's shadow edges with the stone at its present turn. One ray stays put, the other moves between the two indices.
 	// limit: where the contact liquid ends the scale. smear: how far an edge is blurred.
 	struct Edges { float fixed = 0, moving = 0, smear = 0, limit = 1.81f; bool any = false, two = false; };

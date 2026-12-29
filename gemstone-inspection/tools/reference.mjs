@@ -14,7 +14,7 @@ async function maker() {
     const [{ loadRules }, { Eyepiece }, dials] = await Promise.all(['rules', 'eyepiece', 'dials'].map(f => import(`/gemstone-inspection/${f}.js`)));
     const g = await loadRules(), T = g.statics(), eye = new Eyepiece(document.getElementById('c')); await eye.build(); let views = 0;
     const W = 320, frame = () => new Promise(r => { const m = new MessageChannel(); m.port1.onmessage = r; m.port2.postMessage(0); });
-    // a finished picture of what the instrument shows now; the square inside the round field
+    // a finished picture of what the instrument shows now; the middle of the field
     const draw = async (size, samples, side = 0.7) => { const k = 0.7 / side, c = document.getElementById('c').style; c.width = c.height = 452 * k + 'px'; size = Math.round(size * Math.min(k, 2)); eye.full = size; eye.reset(); const v = ++views; while (eye.samples < samples) { eye.frame(v, String(v), g.scene, g.exposure(), performance.now()); await frame(); } };
     const out = document.createElement('canvas'), cut = (from, side, w = W, h = W) => { out.width = w; out.height = h; const x = out.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#0c0d12'; x.fillRect(0, 0, w, h); const a = from.width * side, b = from.height * side * (h / w) * (from.width / from.height); x.drawImage(from, (from.width - a) / 2, (from.height - b) / 2, a, b, 0, 0, w, h); return out; };
     const file = async c => { const b = await new Promise(r => c.toBlob(r, 'image/webp', 0.82)); return btoa(String.fromCharCode(...new Uint8Array(await b.arrayBuffer()))); };
@@ -27,11 +27,14 @@ async function maker() {
       if (t === 9 || t === 10 || t === 11) {      // drawn instruments
         const { k, seeds } = could[0], c = document.createElement('canvas'), l = []; g.startPractice(k, seeds[0]); g.tool(t);
         if (t === 11) { c.width = 640; c.height = 128; dials.spectrum(c, g); const band = await file(c); dials.graph(c, g); return { cls: [k, [k, 'the same light as a graph']], files: [band, await file(c)] }; }
-        for (const turn of [0, 1]) { const other = could[Math.min(turn, could.length - 1)]; g.startPractice(other.k, other.seeds[0]); g.tool(t); g.gemTurn(turn ? 1.5708 : 0.62); g.dichro(turn ? 0.5 : 0); c.width = c.height = W; if (t === 9) { const wide = document.createElement('canvas'); wide.width = 560; wide.height = 323; dials.refractometer(wide, g); const x = c.getContext('2d'); x.fillStyle = '#0c0d12'; x.fillRect(0, 0, W, W); if (turn) { wide.width = 246; dials.refractometer(wide, g, false); x.drawImage(wide, 30, 0); } else x.drawImage(wide, 560 * 0.56, 0, 560 * 0.44, 323, 30, 0, 246, 323); } else dials.dichroscope(c, g); l.push([t === 9 ? [other.k, turn ? 'whole scale' : 'enlarged'] : other.k, await file(c)]); }
+        // the refractometer as the instrument draws it: the same scale, zoom and order of numbers
+        const two = (k, s) => { g.startPractice(k, s); g.tool(t); }, last = could.at(-1), pair = [[k, seeds[0]], last.k !== k ? [last.k, last.seeds[0]] : [k, seeds.at(-1)]];
+        for (const turn of [0, 1]) { const one = t === 9 && /corundum|beryl/.test(i.key) ? pair[0] : pair[turn]; two(...one); g.gemTurn(turn ? 1.5708 : 0.62); g.dichro(turn ? 0.5 : 0); c.width = c.height = 480; if (t === 9) dials.refractometer(c, g, Math.round(g.scaleMiddle() * 200) / 200); else dials.dichroscope(c, g); l.push([one === pair[0] && turn ? [one[0], 'turned further'] : one[0], await file(c)]); }
         return { cls: l.map(x => x[0]), files: l.map(x => x[1]) };
       }
-      const show = (k, s) => { g.startPractice(k, s); g.showMe(o); if (t === 4) { g.lamp(4); g.tick(i.key === 'glow_brief' ? 0.4 : 1.2); } if (t > 0 && t !== 12) whole(); else if (t === 12 && i.key !== 'deep_striations') whole(); };
-      const tried = []; if (pick) { const files = []; for (const [k, s, side = 0.7] of pick) { show(k, s); await draw(512, 170, side); files.push(await file(cut(document.getElementById('c'), side))); } return { cls: pick.map(p => p[0]), files }; }
+      const show = (k, s) => { g.startPractice(k, s); g.showMe(o); if (t === 4) { g.lamp(4); g.tick(i.key === 'glow_brief' ? 0.4 : 1.2); } if (t > 0 && t !== 12) whole(); else if (t === 12) whole(); };
+      const tried = []; if (pick) { const files = []; for (const [c, s, side = 0.7] of pick) { show([c].flat()[0], s); if (i.key === 'deep_striations') { g.turn(0, 1.05, 0); g.zoom(1.25, 0, 0); }      // from the side the layers are straight lines
+        await draw(512, 170, side); files.push(await file(cut(document.getElementById('c'), side))); } return { cls: pick.map(p => p[0]), files }; }
       const test = async (k, s) => {
         let score = i.key === 'no_filler' ? 1 : 1 / (1 + tried.length), reach = 1;
         if (t === 0 && i.key !== 'no_filler') { show(k, s); g.hide(-1); await draw(208, 20); const a = pixels(); g.hide(o); await draw(208, 20); const b = pixels(); g.hide(-1); let n = 0, sum = 0, edge = 0; const far = [], D = []; for (let p = 0; p < a.length; p += 4) { const d = Math.max(Math.abs(a[p] - b[p]), Math.abs(a[p + 1] - b[p + 1]), Math.abs(a[p + 2] - b[p + 2])); D.push(d); if (d > 14) { n++; sum += Math.min(d, 90); const j = p / 4; far.push(Math.hypot(j % 72 - 35.5, Math.floor(j / 72) - 35.5) / 36); } } far.sort((x, y) => x - y); reach = far[Math.floor(far.length * 0.85)] ?? 1; const area = n / (a.length / 4); for (let j = 73; j < D.length; j++) edge += Math.abs(D[j] - D[j - 1]) + Math.abs(D[j] - D[j - 72]); score = Math.min(area, 0.35) * (sum / Math.max(1, n)) * Math.min(1, 0.2 + 1.6 * edge / Math.max(1, sum * 2)); }
@@ -65,6 +68,7 @@ async function maker() {
 // Chosen by eye where the measure picks a poor view: [kind of stone, seed, width of the view]. SHOW=1 with one gem and a few signs puts the ten best in tools/out/best and prints them.
 const PICK = {
   'ruby/flat_bubble': [[8, 11], [8, 15]], 'ruby/platinum': [[10, 57, 0.52], [10, 97]], 'diamond/strain_mosaic': [[0, 20], [1, 21]], 'diamond/parallel_needles': [[4, 38, 0.5], [4, 36]],
+  'diamond/deep_striations': [[[3, 'as grown'], 27], [[3, 'after heat and pressure'], 24], [[3, 'after heat and pressure'], 20], [[3, 'after heat and pressure'], 30]],
   'diamond/sulphide_rosette': [[0, 17, 0.39], [0, 104, 0.3]], 'emerald/flat_bubble': [[15, 24], [15, 32]],
 };
 const pages = await Promise.all([maker(), maker()]), T = await pages[0].evaluate(() => T), jobs = [];

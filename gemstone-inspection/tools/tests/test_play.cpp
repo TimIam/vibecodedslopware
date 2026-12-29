@@ -50,7 +50,7 @@ int main(int argc, char** argv)
 			char who[64]; snprintf(who, 64, "case %d/%d", st, k); Careful(s, who);
 			Opinion best = BestAnswer(s.c.stone, s.c.tools); const Result& r = s.Submit(Call{ !best.settled, s.c.stone.truth });
 			CHECK(r.good && r.score >= 90, "%s: careful work scores %d", who, r.score);
-			CHECK(!s.result.detail.empty() && s.version > 0, "no debrief");
+			CHECK(!s.result.detail.empty() && s.version > 0, "no debrief"); if (st == 3) CHECK(best.settled, "%s: the laboratory has nobody to send this to", who);
 		}
 	}
 	// controls
@@ -72,8 +72,18 @@ int main(int argc, char** argv)
 	}
 	// progress opens the benches in order
 	{
-		Session s; int n = 0; while (s.progress.unlocked < 3 && n++ < 60) { s.StartNextCase((Stage)s.progress.unlocked); Careful(s, "career"); Opinion b = BestAnswer(s.c.stone, s.c.tools); s.Submit(Call{ !b.settled, s.c.stone.truth }); }
-		CHECK(s.progress.unlocked == 3 && n <= 12, "career stuck after %d cases", n);
+		Session s; int n = 0; while (s.progress.unlocked < 3 && n++ < 90) { s.StartNextCase((Stage)s.progress.unlocked); Careful(s, "career"); Opinion b = BestAnswer(s.c.stone, s.c.tools); s.Submit(Call{ !b.settled, s.c.stone.truth }); }
+		CHECK(s.progress.unlocked == 3 && n == 21, "career stuck after %d cases", n);
+	}
+	// no glow can be written down with the lamp still on; a glow cannot
+	{
+		Session s; s.StartPractice(Class::RubyNatural, 1); s.SetTool(Tool::Afterglow); if (s.HasTool(Tool::Afterglow)) { CHECK(s.lamp == Lamp::ShortWave && s.Read(Obs::GlowNone).empty(), "no glow refused with the lamp on"); CHECK(!s.Read(Obs::GlowLong).empty(), "a long glow taken with the lamp on"); }
+		s.StartPractice(Class::DiaHPHT, 1); s.SetTool(Tool::Afterglow); CHECK(s.Read(Obs::GlowNone).empty() && s.notes.size() == 1, "no glow refused with the lamp on"); CHECK(!s.Read(Obs::GlowLong).empty(), "a long glow taken with the lamp on");
+	}
+	// two eyes: what is in focus in the middle of the field falls on the same place, what is nearer sits further left for the right eye
+	{
+		Session s; s.StartPractice(Class::DiaNatural, 3); s.scope.panX = 0.3f; s.scope.focus = 0.4f; auto at = [&](float eye, float up) { s.eye = 0; const View o = s.CurrentView(); const Vec3 p = o.row0 * o.panX + o.row2 * (o.focus + up); s.eye = eye; const View v = s.CurrentView(); s.eye = 0; return Dot(p, v.row0) - v.panX; };
+		CHECK(std::fabs(at(0.08f, 0)) < 1e-5f && std::fabs(at(-0.08f, 0)) < 1e-5f, "the point in focus moves between the eyes"); CHECK(at(0.08f, 1) < -0.05f && at(-0.08f, 1) > 0.05f, "depth the wrong way round");
 	}
 	for (int k = 0; k < ClassCount; k++) { Session s; s.StartPractice((Class)k, 9); CHECK(s.c.stone.truth == (Class)k, "practice gives the wrong stone"); for (float x = 0; x <= 1; x += 0.01f) { float q = s.Spectrum(x); CHECK(q >= 0 && q <= 1, "spectrum"); } }
 	printf("play: %d checks, %d failed\n", checks, fails);
