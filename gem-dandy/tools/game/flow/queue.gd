@@ -136,19 +136,32 @@ func waiting(t: Dictionary) -> bool:
 			return not t.job.has("items") or t.job.remaining.size() == t.job.items.size()
 	return false
 
-## Whoever nobody has started on yet, first in line at a counter with somebody hired to work it: they get
-## going, once they are back in their place. (You are never overruled at the counter you are at.)
+## The stages at which a customer is in the middle of being seen to by the player.
+const BEGUN := ["greet", "checkout", "register", "loupe", "stone", "verdict", "offer", "haggle"]
+
+## Whoever is first in line at a counter with somebody hired to work it, and the player not there: the one
+## hired gets going, once they are back in their place. A customer the player had begun on and walked away
+## from is picked up where they were left. (You are never overruled at the counter you are at.)
 func hand_over() -> void:
 	for at in lines:
 		var t := head(at)
 		if flow.fast and t.get("stage", "") in ["result", "done"] and at != station and flow.team.staffed(at):
 			flow.with_ticket(t, flow.carry_on)    # process() lets them linger a little
 			t = head(at)
-		if t.is_empty() or t.stage != "greet" or not waiting(t):
+		if t.is_empty() or at == station or not t.stage in BEGUN or flow.till_busy(t):
 			continue
 		var helper: Dictionary = flow.team.worker(t.job)
-		if not helper.is_empty() and flow.team.ready(helper):
-			flow.with_ticket(t, flow.team.start.bind(helper))
+		if helper.is_empty() or not flow.team.ready(helper):
+			continue
+		var untouched: bool = t.stage == "greet" and waiting(t)
+		flow.with_ticket(t, (flow.team.start if untouched else flow.team.take_back).bind(helper))
+
+## Is the one hired for this customer still on the way back to them? Their patience holds for that walk.
+func _coming(t: Dictionary) -> bool:
+	if t.stage != "greet":
+		return false
+	var helper: Dictionary = flow.team.worker(t.job)
+	return not helper.is_empty() and not flow.team.ready(helper)
 
 ## Arrivals, staff at work, the waiting. Not run in tests (flow.fast), which call things themselves.
 func process(delta: float) -> void:
@@ -190,7 +203,7 @@ func process(delta: float) -> void:
 					t.linger = minf(t.linger, GOODBYE) - delta if t.linger > 0.0 else GOODBYE
 					if t.linger <= 0.0:
 						flow.with_ticket(t, flow.carry_on)
-		if t.limit > 0.0 and index_of(t) >= 0 and waiting(t):
+		if t.limit > 0.0 and index_of(t) >= 0 and waiting(t) and not _coming(t):
 			t.waited += delta
 			if t.waited >= t.limit:
 				flow.give_up(t)

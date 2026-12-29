@@ -47,7 +47,7 @@ const bad = /SCRIPT ERROR|Parse Error|Failed to load script|TIMED OUT/;
 let result;
 if (what === 'import') result = await run(['--import']);
 else if (what === 'check') result = await run(['--script', 'res://tests/check.gd']);
-else if (what === 'test') result = await run(['--script', 'res://tests/play.gd']);
+else if (what === 'test') result = await run(['--script', 'res://tests/play.gd'], 900000);    // parts of it play in real time
 else if (what === 'script') result = await run(['--script', extra], /bubbles/.test(extra) ? 1800000 : /test_cutting|test_walk/.test(extra) ? 1800000 : undefined);    // these play in real time, for minutes
 else if (what === 'shot') {
   // shot <WxH> <out folder> "<steps>": see tests/shot.gd. A real window, placed off the screen.

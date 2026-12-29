@@ -1266,11 +1266,14 @@ func _member_card(grid: GridContainer, role: String, m: Dictionary) -> void:
 	var price := Business.train_cost(m.skill)
 	var sure := _sure == role
 	var buttons := [_button(work, "train:" + role, "Train %s" % Ui.money(price), Style.GOLD, train.bind(role), train_block(role))]
-	if duty_block(role) == "":
+	# While the shop is open the two that would dodge a day's pay are there, greyed out, with the reason.
+	var day_off := duty_block(role)
+	if day_off == "":
 		buttons.append(_button(work, "duty:" + role, "Day off" if on else "Back to work", Style.PAPER, toggle_duty.bind(role)))
-	if not open_shop:
-		buttons.append(_button(rows, "fire:" + role, "Really? Press again" if sure else "Let go",
-				Style.RED.lightened(0.35) if sure else Style.PAPER, fire.bind(role)))
+	else:
+		buttons.append(_button(rows, "duty:" + role, "", Style.PAPER, toggle_duty.bind(role), "Day off: " + day_off.to_lower()))
+	buttons.append(_button(rows, "fire:" + role, "Really? Press again" if sure else "Let go",
+			Style.RED.lightened(0.35) if sure else Style.PAPER, fire.bind(role), "Let go: " + LATER.to_lower() if open_shop else ""))
 	for b in buttons:
 		b.clip_text = true    # equal halves: the words do not set the widths
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

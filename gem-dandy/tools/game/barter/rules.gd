@@ -206,6 +206,23 @@ static func staff_haggle(h: RefCounted, skill: int, rng: RandomNumberGenerator) 
 			got = h.send(next) if next <= h.high and next <= h.resale * 0.75 else h.decline()
 	return got
 
+## A haggle the player began and walked away from, seen through by the appraiser: never less than has
+## already been offered, and never the last offer that could end in a walk-out, so leaving costs no star
+## the player had not already lost.
+static func staff_finish(h: RefCounted, skill: int, rng: RandomNumberGenerator) -> Dictionary:
+	if h.over:
+		return h.result
+	if h.last_offer == 0:    # nothing said yet: theirs from the start
+		return staff_haggle(h, skill, rng)
+	while not h.over:
+		if h.can_take() and h.asking <= h.resale * 0.75:
+			return h.take_theirs()
+		var next: int = maxi(h.last_offer + h.step, h.lowest_for(3))
+		if h.offers_left <= 1 or next > h.high or next > h.resale * 0.75:
+			return h.decline()
+		h.send(next)
+	return h.result
+
 ## How many insults are still being talked about, from the days of talk left (Game.sour).
 static func talk(sour: int) -> int:
 	return mini(GRUDGE_MOST, ceili(sour / float(TALK)))

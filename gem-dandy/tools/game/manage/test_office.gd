@@ -357,6 +357,18 @@ func _staff() -> void:
 		and Business.wages(game.staff) == wages - Business.ROLES.cutter.wage)
 	_check("and back again", office.press("duty:cutter") and office.member("cutter").on
 		and Business.wages(game.staff) == wages)
+	office.open_shop = true
+	office.show_tab("staff")
+	office.refresh()
+	var day_off: Button = office.button("duty:cashier")
+	var let_go: Button = office.button("fire:cashier")
+	_check("with the shop open, days off and letting go show greyed out with why", day_off != null and let_go != null
+		and day_off.disabled and let_go.disabled and day_off.text == "Day off: after closing"
+		and let_go.text == "Let go: after closing", "%s / %s" % [day_off.text if day_off else "gone", let_go.text if let_go else "gone"])
+	_check("  and pressing them does nothing", not office.press("duty:cashier") and not office.press("fire:cashier")
+		and game.staff.size() == 3 and office.member("cashier").on)
+	office.open_shop = false
+	office.refresh()
 	_check("letting go asks first", office.press("fire:cashier") and game.staff.size() == 3
 		and office.button("fire:cashier").text.begins_with("Really"))
 	office.press("tab:stock")

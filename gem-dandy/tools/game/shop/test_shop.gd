@@ -619,7 +619,7 @@ func _desk_and_staff(Gems) -> void:
 	shop.staff_clicked.connect(func(role): staff_clicks.append(role))
 	var st: Node3D = shop.stations
 	_ok(not st.desk.visible, "no desk until it is bought")
-	_ok(not shop.click_targets().any(func(t): return t.what == "desk" or t.what == "manager"), "nor anything to tap there")
+	_ok(not shop.click_targets().any(func(t): return t.what in ["desk", "manager", "computer"]), "nor anything to tap there")
 	_ok(shop.room._small_left.visible and not st.manager.visible, "the counter's end is where it was, and no manager's desk")
 	shop.set_desk_busy(true)
 	_ok(not st.busy, "and it cannot be busy")
@@ -712,6 +712,14 @@ func _desk_and_staff(Gems) -> void:
 		_ok(posted, "each stands at their own counter, ready")
 		var manager: Dictionary = shop.pick(shop.camera.project(st.MANAGER_AT + Vector3(0, st.MANAGER_TOP, 0)))
 		_ok(manager.get("what") == "manager", "%dx%d a tap on the manager's desk picks it" % [size.x, size.y])
+		# The computer: its middle and the corners of its screen, as it stands turned on the desk.
+		var missed := []
+		for corner in [Vector2.ZERO, Vector2(-0.11, -0.075), Vector2(0.11, -0.075), Vector2(-0.11, 0.075), Vector2(0.11, 0.075)]:
+			var at: Vector3 = st.computer_position() + Vector3(cos(0.35) * corner.x, corner.y, -sin(0.35) * corner.x)
+			var hit: Dictionary = shop.pick(shop.camera.project(at))
+			if hit.get("what") != "computer":
+				missed.append("%s: %s" % [corner, hit.get("what", "nothing")])
+		_ok(missed.is_empty(), "%dx%d a tap anywhere on the computer picks it %s" % [size.x, size.y, missed])
 	shop.camera.finish()
 	shop._click(shop.camera.project(shop._staff.cutter.pos + Vector3(0, 0.66, 0)))
 	_ok(staff_clicks == ["cutter"], "staff_clicked: %s" % str(staff_clicks))
