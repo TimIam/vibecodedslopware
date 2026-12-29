@@ -696,9 +696,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 783,
-     "date": "2026-12-29T15:03:09-07:00",
-     "note": "a damage and healing per second meter beside the chat"
+     "n": 824,
+     "date": "2026-12-29T15:44:21-07:00",
+     "note": "nobody leads you to a siege unless you pinned it"
     }
    ]
   },
