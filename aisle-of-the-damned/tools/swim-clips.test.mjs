@@ -48,7 +48,9 @@ test('the clips are small, and the lines they were posed for are the ones the ga
 
 test('whatever goes into the water in a zone that has some can swim there', { skip: !MONSTER.weevil_rat.water && 'js/swim.js is not here yet' }, () => {
   const bare = new Set();
-  for (const id of Object.keys(ZONE_WATER)) { const z = buildZone(id); for (const def of [...z.camps.flatMap(c => c.members.map(m => m.def)), ...z.rares.map(r => r.def)]) {
+  const siege = Object.values(MONSTER).filter(m => m.siege && m.zone !== 'siege_depths');      // guards, raiders and roaming bosses too
+  assert.ok(siege.length > 40);
+  for (const id of [...Object.keys(ZONE_WATER), null]) { const z = id && buildZone(id); for (const def of z ? [...z.camps.flatMap(c => c.members.map(m => m.def)), ...z.rares.map(r => r.def)] : siege.map(m => m.id)) {
     const d = MONSTER[def] || LIVESTOCK[def]; if (d.water !== 'swim' && d.water !== 'fish') continue;
     const model = BLOCKOUT_MODELS.has(d.id) ? d.id : clientModel(d.model).model; if (!glbs.find(([n]) => n === model)?.[1].json.animations?.some(a => a.name === 'swim')) bare.add(model);
   } }

@@ -55,6 +55,10 @@ import { attachGhost } from './ghost.js';
 import * as KeepUp from './keep-up.js';
 import { passOn } from './threat.js';
 import { attachRaise } from './raise.js';
+import { attachSiege, understockDoor } from './siege/siege.js';      // the siege endgame (docs/SIEGE.md)
+import { attachSiegePages } from './siege/pages.js';
+import { siegeNet } from './siege/net.js';
+import { siegeDrops } from './siege/loot.js';
 import { attachCrossing } from './crossing.js';   // walking from one zone into the next
 import * as Corpse from './corpse.js';
 import { attachFarm } from './farm-play.js';   // beds and fruit trees in your yard (docs/FARMING.md)
@@ -459,8 +463,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         else G.rareDown[r.id] = G.time + (RARE.downMin + G.r() * (RARE.downMax - RARE.downMin)) / 2;
       }
       const fresh = !G.char.quests.visited?.includes(zid);
-      if (fresh) { (G.char.quests.visited ||= []).push(zid); say(`${G.zone.name} (levels ${G.zone.levels.join('-')})${G.zone.contested ? ' - contested' : ''}: ${G.zone.text}`); }
-      else say(`${G.zone.name} (levels ${G.zone.levels.join('-')}).`);
+      if (fresh) { (G.char.quests.visited ||= []).push(zid); say(`${G.zone.name} (levels ${[...new Set(G.zone.levels)].join('-')})${G.zone.contested ? ' - contested' : ''}: ${G.zone.text}`); }
+      else say(`${G.zone.name} (levels ${[...new Set(G.zone.levels)].join('-')}).`);
     } else if (mode === 'dungeon') {
       const did = opts.dungeon || 'dun_root_cellar';
       G.inst = Z.buildDungeon(did, opts.seed ?? (G.seed * 1000 + Math.floor(G.time)), { overtime: !!opts.overtime });
@@ -591,7 +595,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.hireParty = () => G.party.filter(p => !p.me && !p.real).forEach((p, i) => makeAlly(p, G.hero.x + 1.2 + i * 0.6, G.hero.z + 1.2));
   function spawnCampMonster(camp, m) {
     const def = W.creature(m.def);
-    const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: def.rank === 'champion' || !!m.champion });   // m.champion: an elite of a normal kind (zone.js)
+    const boss = !!(camp.boss || m.boss);      // the Understock's bosses are camps of one (js/siege/depths.js)
+    const e = F.makeMonster(G.world, def, { x: m.x, z: m.z, level: m.level, camp: camp.id, champion: !boss && (def.rank === 'champion' || !!m.champion), ...(boss ? { rank: 'boss', hp: def.hp } : {}) });   // m.champion: an elite of a normal kind (zone.js)
     e.spawn = { camp, m }; if (camp.eye) e.aggroR = camp.eye;      // the packs between the camps mind you later (zone.js EYES)
     G.stream?.track(camp, m, e);
     return e;
@@ -782,7 +787,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       return true;
     }));
   }
-  const LOOT = new Set(['drop', ...I.GATHERING]);      // materials claim_loot takes
+  const LOOT = new Set(['drop', 'understock', ...I.GATHERING]);      // materials claim_loot takes
   const lootable = x => x.type === 'gear' || x.type === 'good' || (x.type === 'mat' && LOOT.has(I.MATERIALS[x.id]?.source));
   // Loot the server has not counted yet cannot be sold, taken apart or crafted with: say so, and claim it next.
   function putAway(items) {
@@ -1668,12 +1673,12 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.growth.share(L => W.questPay(W.worldQuestXp(r.quest, L)));
     for (const c of r.consume) Craft.takeFromBag(G.char.bag, c.id, c.qty);
     G.char.gold += r.gold;
-    for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n));
+    for (const [id, n] of r.goods || []) if (D.GOODS[id]) addToBag(D.makeGood(id, n)); else if (I.MATERIALS[id]) addToBag(I.makeMat(id, n));
     gainXp(r.xp);
     if (Net.isOnline()) { const o = { line: qid, tokens: [], goods: r.goods || [] }; (G.char.quests.owed ||= []).push(o); askServer(o); }      // paid until the server has paid it
     else Net.turnInQuest(qid);
     checkpoint();
-    say(`Quest complete: ${r.quest.title}. +${r.gold}g${r.goods?.length ? ', ' + r.goods.map(([id, n]) => `${n} ${D.GOODS[id]?.name || id}`).join(', ') : ''}${r.xp ? `, +${r.xp} XP` : ''}.`, 'loot');
+    say(`Quest complete: ${r.quest.title}. +${r.gold}g${r.goods?.length ? ', ' + r.goods.map(([id, n]) => `${n} ${D.GOODS[id]?.name || I.MATERIALS[id]?.name || id}`).join(', ') : ''}${r.xp ? `, +${r.xp} XP` : ''}.`, 'loot');
     return r;
   };
   G.questLog = () => ({
@@ -1910,7 +1915,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   let shore = null;                  // the last answer and where you stood: this is asked several times a frame
   G.waterNear = () => {
     const h = G.hero, f = h && waterHere();
-    if (!f) return null;
+    if (!f || G.zone?.siege?.lava) return null;      // nothing bites in lava
     if (!shore || shore.f !== f || Math.hypot(h.x - shore.x, h.z - shore.z) > 0.25) {
       const s = castSpot(f, h.x, h.z, I.FISHING.reach);
       shore = { f, x: h.x, z: h.z, spot: s && { ...s, tier: waterTier() } };
@@ -3029,7 +3034,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const coins = nothing || e.def?.livestock ? 0 : Math.round((1 + e.level * 0.8) * (e.rare ? RARE.coinMult : rank === 'boss' ? 8 : rank === 'champion' ? 3 : 1) * (0.5 + G.r()));
     if (coins) G.char.gold += coins;
     if (!stolen) queueClaim([], coins, xp);
-    if (!nothing) dropAt(rollDrops(e), e.x, e.z);
+    if (!nothing) dropAt(siegeDrops(e, { rng: G.r, cls: G.char.cls, ruleset: G.char.ruleset, bonus: G.siege.bonus() }) || rollDrops(e), e.x, e.z);
     if (!stolen) for (const qid of Q.onKill(G.char.quests, e.monId)) reportProgress(qid);
     if (!repo && !stolen) storyEvt({ type: 'kill', id: e.monId });
     const skin = e.def.livestock ? I.matOf('hide', I.tierOf(e.level)) : e.def.skin;
@@ -3051,6 +3056,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       say(`${e.name} can return after ${WORLD_BOSS_RESPAWN/60} minutes. Stay at least 30 m from its spawn point.`, 'loot');
       storyEvt({ type: 'world_boss', id: e.worldBoss, phase: 1 });
     }
+    if (e.monId === 'uo_end_founder' && !stolen) G.siegePage('founder_falls');
     if (G.mode === 'dungeon') G.dq.died(e);
     if (G.mode === 'dungeon' && e.monId === G.inst?.finalBoss) {
       G.dungeonCleared = true;
@@ -3072,8 +3078,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   }
   G.gainXp = gainXp;
   // Where a death leaves the body: where you fell, or outside the dungeon you fell in (instances do not last).
+  // The Understock (js/siege/depths.js) is a field to everything but a fall: like a dungeon it puts you out by its entrance.
+  const indoors = () => G.mode === 'field' && !!G.zone?.indoor;
   function deathSpot() {
     const h = G.hero;
+    if (indoors()) return understockDoor();
     if (G.mode === 'field') return { zone: G.zoneId, x: h.x, z: h.z };
     if (G.mode === 'dungeon') {
       const did = G.inst?.id, z = DUNGEON_ZONE[did];
@@ -3099,7 +3108,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (!worn) wearGear(ECON.repair.perDeath);
     G.channel = null; G.stopFishing(null); G.stopEating(null);
     const kept = G.char.bag.slots.filter(Boolean).length;
-    const ghost = G.mode === 'field'; if (ghost) G.becomeGhost(spot);      // before the respawn: the server is told of it as a ghost's
+    const ghost = G.mode === 'field' && !indoors(); if (ghost) G.becomeGhost(spot);      // before the respawn: the server is told of it as a ghost's
     F.revive(G.hero, 1);
     respawn();
     if (ghost) G.ghostWoke();
@@ -3123,7 +3132,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     respawn();
   }
   function respawn() {
-    if (G.mode === 'field') { const z = G.zoneId; G.enter('field', { zone: z, at: G.zone.city ? [0, 4] : Z.arrivalPoint(G.zone, null), fullHp: true }); }
+    if (indoors()) { const d = understockDoor(); G.enter('field', { zone: d.zone, at: [d.x + 2, d.z + 2], fullHp: true }); }
+    else if (G.mode === 'field') { const z = G.zoneId; G.enter('field', { zone: z, at: G.zone.city ? [0, 4] : Z.arrivalPoint(G.zone, null), fullHp: true }); }
     else if (G.mode === 'dungeon' && G.fieldStep) leaveDungeon(true);
     else G.enter('town', { at: [...CITY.spawn], fullHp: true });
     G.hero.hp = G.hero.maxHp;
@@ -3162,5 +3172,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachRaise(G, { say, refuse, net: Net });      // or a healer brings you back (js/raise.js)
   attachPlan(G, { say, route: (x, z) => (G.floor ? findPath(G.floor, G.hero.x, G.hero.z, x, z) : G.world.swim ? G.world.swim.route(G.hero, { x, z }, 1) : pathTo(G.world.canStand, G.hero.x, G.hero.z, x, z, 1, G.mode === 'field' || G.mode === 'town' ? (G.world.navCache ||= navCache()) : null)) });      // js/group-plan.js: G.plan
   attachCrossing(G);
+  attachSiege(G, { say, refuse, net: siegeNet(Net), online: () => Net.isOnline(), wake: wakeSpawn });      // keeps, warbands and the portal (js/siege/siege.js)
+  attachSiegePages(G, { reportProgress });
   return G;
 }

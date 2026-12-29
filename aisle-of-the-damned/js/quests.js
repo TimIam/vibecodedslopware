@@ -5,10 +5,17 @@
 import * as W from './world.js';
 import { QUESTLINES, ALL_QUESTLINES, STORY_ITEMS } from './story.js';
 import { MATERIALS, PROFESSIONS, gatherSkill } from './items.js';
+import { SIEGE_QUESTS, SIEGE_NPCS, DEPTHS_PLACES } from './siege/story.js';
+import { SIEGE_POIS } from './siege/zones.js';
+import { KEEPS } from './siege/data.js';
 
 export function newQuestState() { return { active: {}, done: {}, story: {}, storyItems: [] }; }
 const today = now => Math.floor((now ?? Date.now()) / 86400000);
-const QUEST = new Map(W.QUESTS.map(q => [q.id, q]));
+// The siege endgame's quests (js/siege/story.js) are on every board, in the log and under the arrow like any other, but not
+// in W.QUESTS: that list is the way from 1 to 25. Its people are in the lookup W.NPC and not in W.NPCS, for the same reason.
+export const ALL_QUESTS = [...W.QUESTS, ...SIEGE_QUESTS];
+for (const n of SIEGE_NPCS) W.NPC[n.id] ||= n;
+const QUEST = new Map(ALL_QUESTS.map(q => [q.id, q]));
 export const quest = id => QUEST.get(id) || null;
 
 // Objective as one shape: { type, target, n, from?, to? }
@@ -22,10 +29,17 @@ export function objectiveOf(q) {
   if (o.visit) return { type: 'visit', target: o.visit, n: 1 };
   if (o.talk) return { type: 'talk', target: o.talk, n: 1, to: o.talk };
   if (o.shop_order) return { type: 'shop_order', target: o.shop_order[0], n: o.shop_order[1] };
+  if (o.siege) return { type: 'siege', event: o.siege[0], target: o.siege[1], n: o.siege[2] };      // a keep's id, or 'any'
   return { type: 'unknown', target: null, n: 1 };
 }
-const POI = new Map(Object.values(W.ZONE_POIS).flat().map(p => [p.id, p]));
+const POI = new Map([...Object.values(W.ZONE_POIS).flat(), ...Object.values(SIEGE_POIS).flat(), ...Object.entries(DEPTHS_PLACES).map(([id, name]) => ({ id, name }))].map(p => [p.id, p]));
 export const poi = id => POI.get(id) || null;
+// What a siege quest asks for, by its event.
+const SIEGE_WORK = {
+  taken: keep => `Take ${keep || 'a keep'}, or stand at its flag while your side holds it`,
+  repaired: (keep, n) => `Repair the doors of ${keep || 'a keep your side holds'}${n > 1 ? ` ${n} times` : ''}, or see a warband off`,
+  raidWon: (keep, n) => `See ${n > 1 ? `${n} warbands` : 'a warband'} off ${keep || 'any keep'}`,
+};
 export function describe(q) {
   const o = objectiveOf(q);
   const mon = id => W.monsterById(id)?.name || id, good = id => W.WORLD_GOODS[id]?.name || id, npc = id => W.NPC[id]?.name || id;
@@ -37,6 +51,7 @@ export function describe(q) {
     case 'talk': return `Talk to ${npc(o.to)} in ${W.NPC[o.to]?.city === 'brindlemarket' ? 'Brindlemarket' : W.ZONE[W.NPC[o.to]?.zone]?.name || 'the next zone'}`;
     case 'gather': return `Gather ${o.n} ${W.ALL_NODES.find(n => n.id === o.target)?.name || o.target}`;
     case 'shop_order': return `Sell ${o.n} ${good(o.target)} in your own shop`;
+    case 'siege': return SIEGE_WORK[o.event](KEEPS[o.target]?.name, o.n);
     default: return q.title;
   }
 }
@@ -70,6 +85,7 @@ const roadOpen = (state, q, level) => usefulRoad(q, level) && (level >= q.at || 
 /** Could this character take this quest from its giver now? */
 export function available(state, q, level, now) {
   if (level < q.minLevel || state.active[q.id]) return false;
+  if (q.ruleset && state.ruleset && q.ruleset !== state.ruleset) return false;      // warbands march on PvE servers only
   const d = state.done[q.id];
   if (d && !(q.daily ? d.day !== today(now) : q.repeatable)) return false;
   if (q.prereqs?.some(id => !state.done[id])) return false;
@@ -77,7 +93,7 @@ export function available(state, q, level, now) {
 }
 // Quests an NPC offers you now: the lowest first, then the way on, then what can be done over and over.
 const place = q => (q.repeatable ? 200 : q.crumb ? 100 : 0) + q.level;
-export const offered = (state, npcId, level, now) => W.QUESTS.filter(q => q.giver === npcId && available(state, q, level, now)).sort((a, b) => place(a) - place(b));
+export const offered = (state, npcId, level, now) => ALL_QUESTS.filter(q => q.giver === npcId && available(state, q, level, now)).sort((a, b) => place(a) - place(b));
 export function accept(state, qid, now, prof) {
   const q = quest(qid);
   if (!q || state.active[qid]) return { ok: false, reason: 'not available' };
@@ -108,6 +124,20 @@ export function onVisit(state, pois, x, z) {
     const o = objectiveOf(quest(id)); if (o.type !== 'visit') continue;
     const p = pois.find(p => p.id === o.target);
     if (p && atPlace(p, x, z)) { a.count = 1; moved.push(id); }
+  }
+  return moved;
+}
+// A keep changed hands or was looked after. ev: { type, keep }: 'taken' (you were there when it fell to your side), 'held' (you
+// stand at the flag of a keep your side holds already: as good as taking it, or nobody could go on while the server is winning),
+// 'repaired' (one repair of yours), 'raidWon' (a warband you fought is gone; that does for the repairs as well, since a keep
+// with nothing broken has nothing to repair).
+export function onSiege(state, ev) {
+  const moved = [], type = ev?.type === 'held' ? 'taken' : ev?.type;
+  for (const [id, a] of Object.entries(state.active)) {
+    const o = objectiveOf(quest(id));
+    if (o.type !== 'siege' || a.count >= o.n || (o.target !== 'any' && o.target !== ev.keep)) continue;
+    if (o.event === type) a.count++; else if (o.event === 'repaired' && type === 'raidWon') a.count = o.n; else continue;
+    moved.push(id);
   }
   return moved;
 }

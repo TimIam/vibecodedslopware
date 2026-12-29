@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><title>Siege gear preview</title>
+<!-- The siege gear's own looks. /aisle-of-the-damned/tools/siege-gear.html  ?only=<id>,<id>   ?sheet=<id>: one still page of every angle (tools/siege-gear-shot.mjs) -->
+<script type="importmap">{ "imports": { "three": "/the-endgame-is-3d/vendor/three/build/three.module.js", "three/addons/": "/the-endgame-is-3d/vendor/three/examples/jsm/" } }</script>
+<style>
+  body { margin: 0; background: #17121f; color: #f4ecdc; font: 15px/1.45 system-ui, sans-serif; }
+  h1 { font: 700 24px/1.2 Georgia, serif; margin: 22px 26px 2px; } body > p { margin: 0 26px 16px; color: #b9adc6; }
+  #cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; padding: 0 26px 30px; }
+  article { background: #241c30; border: 1px solid #45375a; border-radius: 10px; overflow: hidden; }
+  article canvas { display: block; width: 100%; aspect-ratio: 1; cursor: grab; touch-action: none; background: radial-gradient(circle at 50% 40%, #6b5d80, #2b2238); }
+  .t { padding: 12px 14px 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: end; } .t b { color: #ffb45a; font: 700 17px/1.2 Georgia, serif; display: block; } .t small { color: #b9adc6; } .t span:nth-child(2) { order: 1; flex-basis: 100%; }
+  svg.ic { display: block; border-radius: 6px; flex: none; } .big svg.ic { width: 92px; height: 92px; } .small svg.ic { width: 40px; height: 40px; }
+  #sheet { display: grid; grid-template-columns: repeat(4, 360px); gap: 6px; padding: 6px; } #sheet canvas { width: 360px; height: 360px; background: #5f5570; } #sheet div svg.ic { width: 360px; height: 360px; } #sheet .s { display: flex; gap: 20px; align-items: center; } #sheet .s div svg.ic { width: 44px; height: 44px; }
+</style>
+<h1>Siege gear</h1><p>The bosses' own pieces, all 79. Drag a picture to turn it. Click the hero to swing.</p><div id="cards"></div>
+<script type="module">
+import * as THREE from 'three';
+import { classLook } from '../js/chars.js';
+import { spawn } from '../js/models.js';
+import { preloadSurfaces } from '../js/surfaces.js';
+import { ensureDefs } from '../js/ui-icons.js';
+import { relicKit, relicSvg } from '../js/ui-legendary.js';
+import { legendModel } from '../js/legend-models.js';
+import { SIEGE_GEAR } from '../js/siege/art/gear/index.js';
+const q = new URLSearchParams(location.search), sheet = q.get('sheet'), SOURCE = { sg_loyalty_card: "The Founder, the Understock", sg_till_ring: "The Founder, the Understock", sg_founder_lanyard: "The Founder, the Understock", sg_quorum_hauberk: "The Board, the Understock", sg_other_business: "The Board, the Understock", sg_director_forecast: "The Director of Acceptable Losses, the Understock", sg_vp_plate: "The Vice President of Everything Must Go, the Understock", sg_thirty_days: "The Keeper of Returns, the Understock", sg_hard_hat: "Calcium, Lord of Strong Bones, the Understock", sg_no_refund: "The Refund Refused, the Understock", sg_sock_ring: "The Hungry Gap Between Shelves, the Understock", sg_dark_gloves: "Total Eclipse of the Aisle, the Understock", sg_poor_match: "The Sign Reader, the Understock", sg_granny_gloves: "Grandmother Underfloor, the Understock", sg_swine_girdle: "The Swine Who Found It, the Understock", sg_wet_slippers: "What the Drain Kept, the Understock", sg_flicker_robe: "Saint Fluorescent, the Understock", sg_announce_coif: "The Heavenly Tannoy, the Understock", sg_no_shadow_cap: "Perpetual Noon, the Understock", sg_signed_slip: "Goods Inward, the Understock", sg_final_mantle: "Rook of the Final Reduction, the Best-Before Barrens", sg_weight_greaves: "Bulk Bin of Bones, the Best-Before Barrens", sg_honeydew_ring: "Aphid Prime, the Produce Reaches", sg_allotment_legs: "The Vegetable Nobody Ordered, the Produce Reaches", sg_past_max: "Self-Cleaning Cycle, the Broiler Peaks", sg_900_plate: "Self-Cleaning Cycle, the Broiler Peaks", sg_basting_pads: "The Rotisserie That Walks, the Broiler Peaks", sg_cold_signet: "Count Coldcut, the Endless Freezer", sg_sliced_winter: "Count Coldcut, the Endless Freezer", sg_past_pearls: "Baroness Bestbefore, the Best-Before Barrens", sg_metre_treads: "The Glacier With a Grudge, the Endless Freezer", sg_yeti_mantle: "Bigger Yeti, the Endless Freezer", sg_second_veil: "Baroness Bestbefore, the Best-Before Barrens", sg_grocer_apron: "The Grand Greengrocer, the Produce Reaches", sg_flash_mitts: "Lord Broiler, the Broiler Peaks", sg_first_coin: "The Founder, the Understock", sg_first_ledger: "The Founder, the Understock", sg_open_sign: "The Founder, the Understock", sg_long_queue: "The Founder, the Understock", sg_lease_pen: "The Founder, the Understock", sg_top_pole: "The Founder, the Understock", sg_letter_opener: "The Founder, the Understock", sg_never_close: "The Founder, the Understock", sg_first_hammer: "The Founder, the Understock", sg_casting_vote: "The Board, the Understock", sg_margin_error: "The Director of Acceptable Losses, the Understock", sg_slightly_reduced: "The Vice President of Everything Must Go, the Understock", sg_must_go: "The Vice President of Everything Must Go, the Understock", sg_proof_purchase: "The Keeper of Returns, the Understock", sg_shop_tune: "The Founder, the Understock", sg_acceptable_loss: "The Director of Acceptable Losses, the Understock", sg_calcium_femur: "Calcium, Lord of Strong Bones, the Understock", sg_store_credit: "The Refund Refused, the Understock", sg_eclipse_handle: "Total Eclipse of the Aisle, the Understock", sg_eaten_pen: "Goods Inward, the Understock", sg_week_ahead: "The Sign Reader, the Understock", sg_found_tusk: "The Swine Who Found It, the Understock", sg_thumb_scale: "The Grand Greengrocer, the Produce Reaches", sg_frozen_grudge: "The Glacier With a Grudge, the Endless Freezer", sg_load_shield: "The Load That Shifted, the Understock", sg_hollow_gourd: "The Vegetable Nobody Ordered, the Produce Reaches", sg_ninety_off: "Rook of the Final Reduction, the Best-Before Barrens", sg_the_spit: "The Rotisserie That Walks, the Broiler Peaks", sg_aphid_dagger: "Aphid Prime, the Produce Reaches", sg_saint_tube: 'Saint Fluorescent, the Understock', sg_recipe_book: 'Grandmother Underfloor, the Understock', sg_what_it_kept: 'What the Drain Kept, the Understock', sg_bigger_axe: 'Bigger Yeti, the Endless Freezer', sg_top_shelf: 'The Load That Shifted, the Understock', sg_oven_door: 'Lord Broiler, the Broiler Peaks', sg_tannoy: 'The Heavenly Tannoy, the Understock', sg_gap_dagger: 'The Hungry Gap Between Shelves, the Understock', sg_noon_wand: 'Perpetual Noon, the Understock', sg_one_scoop: 'Bulk Bin of Bones, the Best-Before Barrens', sg_broiler_tongs: 'Lord Broiler, the Broiler Peaks', sg_prize_hoe: 'The Grand Greengrocer, the Produce Reaches', sg_walking_stick: 'Baroness Bestbefore, the Best-Before Barrens', sg_coldcut_slicer: 'Count Coldcut, the Endless Freezer', sg_ribbon_cutter: 'The Founder, the Understock' };
+ensureDefs();
+const S = 640, r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }); r.setSize(S, S, false);
+function room() { const s = new THREE.Scene(), a = new THREE.DirectionalLight(0xffefd6, 2.9), b = new THREE.DirectionalLight(0xbde3ff, 2.7); a.position.set(3, 5, 4); b.position.set(-3, 3, -4); s.add(a, b, new THREE.HemisphereLight(0xfff3eb, 0x9587be, 1.7)); return s; }
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 60);
+function shoot(canvas, scene, h, half, up) { cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.position.set(0, h + up, 8); cam.lookAt(0, h, 0); cam.updateProjectionMatrix(); r.render(scene, cam); const g = canvas.getContext('2d'); g.clearRect(0, 0, S, S); g.drawImage(r.domElement, 0, 0); }
+async function setup(id) {
+  const p = SIEGE_GEAR[id], m = legendModel(id), scene = room(), stand = new THREE.Group(), box = new THREE.Box3().setFromObject(m.node), size = box.getSize(new THREE.Vector3());
+  m.node.position.copy(box.getCenter(new THREE.Vector3())).negate(); stand.add(m.node); scene.add(stand);
+  let hero; await new Promise(done => { hero = spawn('hero_' + p.cls, { onLoad: done }); });
+  const actor = hero.userData.char, look = classLook(p.cls, 4, 3), stage = room();
+  if (['great_weapon', 'staff'].includes(p.base)) delete look.off_hand; if (p.slot === 'main_hand' && !['great_weapon', 'staff'].includes(p.base) && look.main_hand?.base === 'great_weapon') delete look.off_hand;
+  if (p.slot === 'off_hand' && look.main_hand?.base === 'staff') look.main_hand = { ...look.main_hand, base: 'wand' };      // a staff takes both hands
+  look[p.slot === 'ring' ? 'ring_1' : p.slot] = { base: p.base, rarity: 'legendary', level: 25, legendary: id }; hero.userData.look = look; actor.update(.016, true); stage.add(hero);
+  return { p, m, scene, stand, half: Math.max(size.y, Math.hypot(size.x, size.z)) * .54, size, hero, actor, stage, svg: relicSvg(p.sky, p.icon(relicKit)) };
+}
+const mk = into => { const c = document.createElement('canvas'); c.width = c.height = S; into.append(c); return c; };
+window.__errors = []; addEventListener('error', e => window.__errors.push(String(e.message)));
+if (sheet) {
+  document.querySelector('h1').remove(); document.querySelector('p').remove(); const el = document.querySelector('#cards'); el.id = 'sheet';
+  const s = await setup(sheet), wait = ms => new Promise(f => setTimeout(f, ms));
+  s.stand.rotation.y = 0; shoot(document.createElement('canvas').getContext('2d').canvas, s.scene, 0, s.half, 1); await preloadSurfaces(); await wait(1500);
+  const item = (y, up, half = s.half, t = 0, atk = 1) => { s.stand.rotation.y = y; s.m.animate(t, 0, atk); shoot(mk(el), s.scene, 0, half, up); };
+  item(0, .4); item(.7, 2.1); item(Math.PI / 2, .4); item(Math.PI + .5, 2.1);
+  const head = s.size.y / 2 - Math.min(.3, s.size.y / 4); s.stand.position.y = -head; item(.4, 1.5, .34); s.stand.position.y = 0;      // close, on the head
+  item(.4, 1.5, s.half, 1.3, .43);
+  const H = s.actor.tall; for (let i = 0; i < 40; i++) s.actor.update(.03, true);
+  s.hero.rotation.y = -.5; shoot(mk(el), s.stage, H * .59, H * .72, 1.2); s.hero.rotation.y = -1.3; shoot(mk(el), s.stage, H * .59, H * .72, 1.2);
+  s.hero.rotation.y = .7; s.actor.startAttack(s.actor.style.attack); for (let i = 0; i < 6; i++) s.actor.update(.03, true); shoot(mk(el), s.stage, H * .59, H * .85, 1.2);
+  for (let i = 0; i < 40; i++) s.actor.update(.03, true);
+  s.hero.rotation.y = .7; shoot(mk(el), s.stage, H * .5, 3, 6.2);      // about as small as in play, from the play camera
+  const big = document.createElement('div'); big.innerHTML = s.svg; const small = document.createElement('div'); small.className = 's'; small.innerHTML = `<div>${s.svg}</div><span>${s.m.tris} triangles, ${s.size.toArray().map(x => x.toFixed(2)).join(' x ')} m, y ${(-s.m.node.position.y - s.size.y / 2).toFixed(2)} to ${(-s.m.node.position.y + s.size.y / 2).toFixed(2)}</span>`; el.append(big, small);
+  window.__done = true;
+} else {
+  const ids = q.get('only')?.split(',') || Object.keys(SIEGE_GEAR), all = [];
+  for (const id of ids) {
+    const s = await setup(id), a = document.createElement('article'); document.querySelector('#cards').append(a);
+    const c1 = mk(a), c2 = mk(a); a.insertAdjacentHTML('beforeend', `<div class="t"><span class="big">${s.svg}</span><span><b>${s.p.name}</b><small>${s.p.note || ''}<br>${SOURCE[id] || ''}</small></span><span class="small">${s.svg}</span></div>`);
+    const st = { ...s, c1, c2, a1: .4, a2: -.6, spin: true }; all.push(st); st.seen = true; new IntersectionObserver(e => { st.seen = e.at(-1).isIntersecting; }, { rootMargin: '200px' }).observe(a);
+    const drag = (c, k, click) => { let d, moved; c.onpointerdown = e => { d = [e.clientX, st[k]]; moved = false; c.setPointerCapture(e.pointerId); }; c.onpointermove = e => { if (!d) return; if (Math.abs(e.clientX - d[0]) > 3) { moved = true; if (k === 'a1') st.spin = false; } st[k] = d[1] + (e.clientX - d[0]) * .015; }; c.onpointerup = c.onpointercancel = () => { d = null; if (!moved) click?.(); }; };
+    drag(c1, 'a1', () => { st.spin = !st.spin; }); drag(c2, 'a2', () => { s.actor.atkAlt = 0; s.actor.startAttack(s.actor.style.attack); });
+  }
+  let last = performance.now(); const t0 = last;
+  (function tick(now) { requestAnimationFrame(tick); const dt = Math.min(.08, Math.max(0, now - last) / 1000); last = now;
+    for (const s of all) { if (!s.seen) continue; if (s.spin) s.a1 += dt * .5; s.stand.rotation.y = s.a1; s.m.animate((now - t0) / 1000); shoot(s.c1, s.scene, 0, s.half, 1.6); s.hero.rotation.y = s.a2; s.actor.update(dt, true); shoot(s.c2, s.stage, s.actor.tall * .59, s.actor.tall * .74, 1.2); }
+  })(last);
+  window.__done = true;
+}
+</script>

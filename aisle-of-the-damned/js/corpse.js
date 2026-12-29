@@ -15,6 +15,8 @@
 // loot_corpse, list_corpses, the sweep to the bank); offline game.js keeps the same rules on G.char.bodies with
 // these functions, and js/net.js's offline world mirrors the SQL with them too.
 
+import { lookId } from './siege/art/gear/index.js';
+
 export const CORPSE = Object.freeze({
   pveSecs: 30 * 60,          // a PvE body waits half an hour, then goes to the Lost and Found
   pvpSecs: 30 * 60,          // a PvP body lasts half an hour, then it is gone
@@ -38,14 +40,14 @@ export function makeBody({ id, owner, ownerName, ruleset, zone, x, z, items, at 
 // The class, the race and what is worn, as chars.js draws them; the numbers on the gear are nobody's business here.
 export function lookOf({ cls, race, equip = {}, bag = false }) {
   const gear = {};
-  for (const [slot, it] of Object.entries(equip)) if (it) gear[slot] = { base: it.base, rarity: it.rarity, level: it.level, ...(it.legendary ? { legendary: it.legendary } : {}) };
+  for (const [slot, it] of Object.entries(equip)) if (it) gear[slot] = { base: it.base, rarity: it.rarity, level: it.level, ...(it.legendary ? { legendary: it.legendary } : lookId(it) ? { art: lookId(it) } : {}) };
   return { cls, race, gear, bag: !!bag };
 }
 // The server's (corpse_json 'look'). No gear listed (a body from before it was written down): null = the class's kit.
 export function lookFromNet(l, legendaryId = () => null) {
   if (!l?.class) return null;
   const gear = l.gear && typeof l.gear === 'object' ? {} : null;
-  for (const [slot, it] of Object.entries(l.gear || {})) { const id = it.name && legendaryId(it.name); gear[slot] = { base: it.base, rarity: it.rarity, level: it.level, ...(id ? { legendary: id } : {}) }; }
+  for (const [slot, it] of Object.entries(l.gear || {})) { const id = it.name && legendaryId(it.name), art = !id && lookId(it); gear[slot] = { base: it.base, rarity: it.rarity, level: it.level, ...(id ? { legendary: id } : art ? { art } : {}) }; }
   return { cls: l.class, race: l.race, gear, bag: !!l.bag };
 }
 

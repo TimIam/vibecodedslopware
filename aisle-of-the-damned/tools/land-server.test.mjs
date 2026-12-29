@@ -10,7 +10,8 @@ const db = new PGlite(), dir = path.dirname(LAND_MIGRATIONS[0].file), LATE = LAN
 const one = async (sql, ...args) => Object.values((await db.query(sql, args)).rows[0] || {})[0], root = async sql => { await db.exec('reset role'); const r = await db.query(sql); await db.exec('set role authenticated'); return r.rows; };
 await db.exec(`create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`);
-const files = fs.readdirSync(dir).filter(f => /^\d+_aotd_.*\.sql$/.test(f)).sort(), run = async f => db.exec(fs.readFileSync(path.join(dir, f), 'utf8')); for (const f of files.filter(f => !LATE.includes(f))) await run(f);
+// (not the siege ones: they come after these and bring zones of their own, tools/backend-siege.mjs)
+const files = fs.readdirSync(dir).filter(f => /^\d+_aotd_(?!siege).*\.sql$/.test(f)).sort(), run = async f => db.exec(fs.readFileSync(path.join(dir, f), 'utf8')); for (const f of files.filter(f => !LATE.includes(f))) await run(f);
 const user = randomUUID(); await one('insert into auth.users values ($1)', user); await one("select set_config('request.jwt.claim.sub',$1,false)", user); await db.exec('set role authenticated');
 const { server } = await one("select aotd.join_server('pvp')"), id = (await one('select aotd.create_character($1,$2,$3,$4)', server.id, 'Alice', 'hearthfolk', 'bouncer')).character.id; await one('select aotd.heartbeat($1,null,null,null,null)', id);
 const ZS = process.argv.slice(2).length ? process.argv.slice(2) : LAND_MIGRATIONS.map(b => b.zones[0]);

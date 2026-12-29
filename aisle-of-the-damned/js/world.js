@@ -17,6 +17,8 @@ import { MATERIALS, FARM_NAMES } from './items.js';
 import { WATER_MONSTERS } from './world-water.js';
 import { waterKind } from './swim.js';
 import { GIVERS, LINES, ROADS_ON, TEXTS } from './quest-lines.js';
+import { SIEGE_ZONES, DEPTHS } from './siege/data.js';
+import { SIEGE_MONSTERS } from './siege/monsters.js';
 
 export const MAX_LEVEL = 25;
 export const GROUP_SIZE = 6;
@@ -1484,8 +1486,9 @@ for (const [giver, to, title, text, at] of ROADS_ON) {
 
 // ---------------------------------------------------------------------------------------------
 // Derived data and lookups.
-export const ZONE = Object.fromEntries(ZONES.map(z => [z.id, z]));
-export const MONSTER = Object.fromEntries(MONSTERS.map(m => [m.id, m]));
+// The siege endgame (docs/SIEGE.md) is found by id here, but stays out of ZONES and MONSTERS: those are the thirty zones of levels 1-25.
+export const ZONE = Object.fromEntries([...ZONES, ...SIEGE_ZONES, DEPTHS].map(z => [z.id, z]));
+export const MONSTER = Object.fromEntries([...MONSTERS, ...SIEGE_MONSTERS].map(m => [m.id, m]));
 export const DUNGEON = Object.fromEntries(DUNGEONS.map(d => [d.id, d]));
 export const RACE = Object.fromEntries(RACES.map(r => [r.id, r]));
 export const NPC = Object.fromEntries(NPCS.map(n => [n.id, n]));
@@ -1497,7 +1500,7 @@ export const monsterById = id => MONSTER[id] || MONSTER[STORY_MONSTERS[id]] || n
 // mez and resist roots and snares), then the monster's own overrides.
 const STEP = { normal: 0, resist: 1, immune: 2 }, BACK = ['normal', 'resist', 'immune'];
 const atLeast = (a, b) => BACK[Math.max(STEP[a || 'normal'], STEP[b || 'normal'])];
-for (const m of MONSTERS) {
+for (const m of [...MONSTERS, ...SIEGE_MONSTERS]) {
   const fam = FAMILIES[m.family];
   const cc = {};
   for (const k of CC_KINDS) cc[k] = fam ? (fam.cc[k] || 'normal') : 'normal';
@@ -1544,6 +1547,13 @@ for (const z of ZONES) {
   z.goods = [...new Set(mons.flatMap(m => m.goods || []))];
   z.dungeons = DUNGEONS.filter(d => d.entrances.includes(z.id)).map(d => d.id);
   z.worldBosses = Object.keys(WORLD_BOSS_ZONES).filter(k => WORLD_BOSS_ZONES[k] === z.id);
+}
+// The same fields for the siege zones and the Understock: tier 5 everywhere, no roads out (a portal leads there).
+for (const z of [...SIEGE_ZONES, DEPTHS]) {
+  const top = list => (z.indoor ? [] : list.filter(n => n.tier === 5).map(n => n.id)), mons = SIEGE_MONSTERS.filter(m => m.zone === z.id);
+  z.gather = { herbs: top(GATHER.herbs), wood: top(GATHER.wood), crops: top(GATHER.crops), fruit: top(GATHER.fruit), ore: top(GATHER.ore), skins: [...new Set(mons.filter(m => m.skin).map(m => m.skin))] };
+  z.goods = [...new Set(mons.flatMap(m => m.goods || []))];
+  z.worldBosses = [];
 }
 
 // Boss tuning targets (for combat.js to match): one player's sustained DPS at a level, a group's, and boss HP.

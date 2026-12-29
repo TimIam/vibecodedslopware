@@ -40,6 +40,7 @@ const LOOK = {
   ash: { beds: ['#7a6e68', '#5d534f', '#6d615c', '#4a423f'], deep: '#1e1918', moss: '#5d5048', bed: 5, long: 0.38, rough: 1.2, hang: 0.4 },      // columns
   shadow: { beds: ['#a3a3cc', '#8080a8', '#9393bc', '#6a6a90'], deep: '#26263e', moss: '#5a5e78', bed: 1.5, rough: 0.7, cut: 1, hang: 0.6 },
   crater: { beds: ['#4f9482', '#33685c', '#407e6f', '#274f47'], deep: '#0f2420', moss: '#3c5a50', bed: 3.6, long: 0.6, rough: 1.4, hang: 0.4 },      // glass
+  understock: { beds: ['#5c5a62', '#4a4850', '#545259', '#3e3c44'], deep: '#1c1b20', moss: '#4a4850', bed: 2.2, long: 1.6, rough: 0.4, cut: 1, hang: 0.2 },
   megastore: { beds: ['#b2b3b8', '#9b9ca2', '#a9aab0', '#8b8c93'], deep: '#4b4c54', moss: '#6d8450', bed: 1.7, long: 1.8, rough: 0.3, cut: 1, hang: 0.5 },
 };
 const PLAIN = { beds: ['#b9b1a2', '#a1988a', '#ada595', '#8f877a'], deep: '#5f5a52', moss: '#6f7f4a', bed: 1.6 };

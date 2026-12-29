@@ -122,6 +122,7 @@ export function levelUp(from, opts = {}) {
   const opens = [];
   for (const d of W.DUNGEONS) if (d.level > from && d.level <= lv) opens.push(`<li><i>${glyph('door', 'dark')}</i><span><b>${esc(d.name)}</b> is open to you: a dungeon for a group of six.</span></li>`);
   for (const z of W.ZONES) if (z.levels[0] > Math.max(1, from) && z.levels[0] <= lv) opens.push(`<li><i>${glyph('map', 'sand')}</i><span><b>${esc(z.name)}</b> (levels ${z.levels.join('-')}) is within your reach.</span></li>`);
+  if (lv >= W.MAX_LEVEL) opens.unshift(`<li><i>${glyph('door', 'dark')}</i><span><b>The Mouth of Receiving</b> lets you through: a portal in the Middling Wood, by the road to Brindlemarket. Four keeps are behind it.</span></li>`);
   if (lv >= W.MAX_LEVEL) opens.push(`<li><i>${glyph('gem', 'buff', 'pink')}</i><span><b>Level cap.</b> Overtime dungeons, daily work and your class's legendary chain start here.</span></li>`);
   else if (next) opens.push(`<li class="dim"><i>${abilityIcon(next, cls)}</i><span>Next skill at level ${next.unlock}: <b>${esc(next.name)}</b></span></li>`);
   const html = `<div class="lc-burst"></div><small>${lv - from > 1 ? `${lv - from} levels up` : 'Level up'}</small><h2>Level ${lv}</h2>

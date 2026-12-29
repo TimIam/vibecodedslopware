@@ -12,6 +12,7 @@
 // Teleports and cheats are the local world's only: online the server owns position, health, level and gold, so they
 // are switched off there and say so. None of this writes to the server.
 import * as W from './world.js';
+import { SIEGE_ZONES, DEPTHS } from './siege/data.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -32,17 +33,13 @@ const SLIDERS = [
   ['fog', 'Fog distance', 0.3, 4, 0.01],
 ];
 
-export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
-  const on = enabled();
-  window.__adDebug = { enabled: on };
-  if (!on) return null;
-  const panel = $('#panel-debug'), body = $('#debugbody');
-  const online = () => Net.isOnline();
-  let god = false, lastKey = '', lastPlaces = '', held = null;   // held: the time of day the menu holds (zone entry resets scenery's clock; tick() puts it back)
-  // ---- the sliders, remembered in this browser
-  try { const saved = JSON.parse(store.get(LOOK_KEY) || 'null'); if (saved) { env.tweakLook(saved.look || {}); if (saved.clock != null) held = saved.clock; if (saved.quality) env.setQuality(saved.quality); } } catch { }
-  const saveLook = () => store.set(LOOK_KEY, JSON.stringify({ look: env.lookTweak(), clock: held, quality: env.gfxHeld ? env.quality : null }));
-
+// What a menu can do to the local world, one set for the game however many menus use it (this one, js/siege/admin.js).
+// say(text): where a refusal goes. Every one of them asks again whether the game is online.
+const made = new WeakMap();
+export function createTools({ G, Net, TOWN, snap }) {
+  if (made.has(G)) return made.get(G);
+  const online = () => Net.isOnline(), NO = 'Online the server owns your position: teleports are off.';
+  let god = false;
   // ---- invincible: health can't drop (combat.js hpFloor) and is topped up every step
   const baseStep = G.step;
   const guard = () => { const h = G.hero; if (!h) return; if (god && !online()) { h.hpFloor = h.maxHp; if (h.alive) h.hp = h.maxHp; } else if (h.hpFloor) h.hpFloor = 0; };
@@ -75,18 +72,36 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
     for (let r = 2.5; r <= 24; r += 1.5) for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (can(px, pz)) return [px, pz]; }
     return [x, z];
   }
-  function jump(x, z) {
-    if (online()) return say('Online the server owns your position: teleports are off.');
+  function jump(x, z, say = () => {}) {
+    if (online()) return say(NO);
     const h = G.hero; if (!h) return;
     [h.x, h.z] = freeNear(x, z); G.moveTo = null; G.pending = null; G.target = null;
     snap();
   }
-  function goZone(id) {
-    if (online()) return say('Online the server owns your position: teleports are off.');
+  function goZone(id, say = () => {}) {
+    if (online()) return say(NO);
     if (!G.hero) return;
     if (id === 'town') G.enter('town', {}); else G.enter('field', { zone: id });
     snap();
   }
+  const T = { places, freeNear, jump, goZone, setGod: v => { god = !!v && !online(); guard(); return god; }, god: () => god };
+  made.set(G, T); return T;
+}
+/** [id, name] of every zone a menu can send you to. The siege endgame's own are the local world's only (docs/SIEGE.md). */
+export const zoneList = online => [['town', 'Brindlemarket (town)'], ...[...W.ZONES, ...(online ? [] : [...SIEGE_ZONES, DEPTHS].filter(z => W.ZONE[z.id]))].map(z => [z.id, `${z.name} (${z.levels.join('-')})${z.city ? ' - ' + (W.CITIES.find(c => c.id === z.city)?.name || z.city) : z.siege ? ' - siege' : ''}`])];
+
+export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
+  const on = enabled();
+  window.__adDebug = { enabled: on };
+  if (!on) return null;
+  const panel = $('#panel-debug'), body = $('#debugbody');
+  const online = () => Net.isOnline();
+  const { places, setGod, god, ...T } = createTools({ G, Net, TOWN, snap });
+  let lastKey = '', lastPlaces = '', held = null;   // held: the time of day the menu holds (zone entry resets scenery's clock; tick() puts it back)
+  // ---- the sliders, remembered in this browser
+  try { const saved = JSON.parse(store.get(LOOK_KEY) || 'null'); if (saved) { env.tweakLook(saved.look || {}); if (saved.clock != null) held = saved.clock; if (saved.quality) env.setQuality(saved.quality); } } catch { }
+  const saveLook = () => store.set(LOOK_KEY, JSON.stringify({ look: env.lookTweak(), clock: held, quality: env.gfxHeld ? env.quality : null }));
+
   const say = t => { const n = body.querySelector('.dbg-note'); if (n) { n.textContent = t; n.classList.add('flash'); setTimeout(() => n.classList.remove('flash'), 600); } };
 
   // ---- the window
@@ -96,7 +111,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
   }
   function build() {
     const lt = env.lookTweak(), clk = held, off = online(), noDay = env.clock === -1 && held == null;
-    const zones = [['town', 'Brindlemarket (town)'], ...W.ZONES.map(z => [z.id, `${z.name} (${z.levels.join('-')})${z.city ? ' - ' + (W.CITIES.find(c => c.id === z.city)?.name || z.city) : ''}`])];
+    const zones = zoneList(off);
     body.innerHTML = `
       <p class="dbg-note">${off ? 'Online: the look works; teleports and cheats are off (the server owns position, health, level and gold). Add &amp;offline to the address to play the local world.' : 'Local world: everything works. Nothing here reaches the server.'}</p>
       <h4>Look <small>multipliers on the game's own light: 1 = unchanged</small></h4>
@@ -111,7 +126,7 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
       <div class="dbg-places"></div>
       <div class="dbg-row"><select data-zone>${zones.map(([id, n]) => `<option value="${id}"${(G.mode === 'town' ? 'town' : G.zoneId) === id ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select><button data-act="zone"${off ? ' disabled' : ''}>Go to zone</button></div>
       <h4>Cheats</h4>
-      <label class="dbg-chk"><input type="checkbox" data-god${god ? ' checked' : ''}${off ? ' disabled' : ''}> Invincible (no damage taken, can't die)${off ? ' <i>- off online: the server owns your health</i>' : ''}</label>
+      <label class="dbg-chk"><input type="checkbox" data-god${god() ? ' checked' : ''}${off ? ' disabled' : ''}> Invincible (no damage taken, can't die)${off ? ' <i>- off online: the server owns your health</i>' : ''}</label>
       <div class="dbg-row"><button data-act="heal"${off ? ' disabled' : ''}>Full heal</button><input type="number" data-level min="1" max="${W.MAX_LEVEL}" value="${G.char?.level || 1}"${off ? ' disabled' : ''}><button data-act="level"${off ? ' disabled' : ''}>Set level</button></div>
       <div class="dbg-row"><button data-act="gold100"${off ? ' disabled' : ''}>+100 gold</button><button data-act="gold1000"${off ? ' disabled' : ''}>+1000 gold</button><button data-act="docks"${off ? ' disabled' : ''}>Learn every horse path</button></div>
       <label class="dbg-chk"><input type="checkbox" data-remember${store.get(FLAG) === '1' ? ' checked' : ''}> Remember the debug menu on this browser (no ?debug needed)</label>`;
@@ -141,17 +156,17 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
     if ('aces' in t.dataset) { env.tweakLook({ aces: t.value === '' ? null : +t.value }); saveLook(); }
     else if ('hold' in t.dataset) { const s = body.querySelector('[data-clock]'); s.disabled = !t.checked; held = t.checked ? +s.value : null; env.setClock(held); body.querySelector('[data-clockval]').textContent = t.checked ? (+s.value).toFixed(2) : 'runs'; saveLook(); }
     else if ('quality' in t.dataset) { env.setQuality(t.value); saveLook(); }
-    else if ('god' in t.dataset) { god = t.checked && !online(); guard(); say(god ? 'Invincible: hits land but take nothing.' : 'Mortal again.'); }
+    else if ('god' in t.dataset) { say(setGod(t.checked) ? 'Invincible: hits land but take nothing.' : 'Mortal again.'); }
     else if ('remember' in t.dataset) store.set(FLAG, t.checked ? '1' : null);
   });
   body.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b || b.disabled) return;
-    if (b.dataset.place != null) { const p = body.querySelector('.dbg-places')._places[+b.dataset.place]; if (p) { jump(p.x, p.z); say(`Jumped to ${p.name}.`); } return; }
+    if (b.dataset.place != null) { const p = body.querySelector('.dbg-places')._places[+b.dataset.place]; if (p) { T.jump(p.x, p.z, say); if (!online()) say(`Jumped to ${p.name}.`); } return; }
     const off = online();
     switch (b.dataset.act) {
       case 'copy': { const txt = JSON.stringify(values(), null, 1); navigator.clipboard?.writeText(txt).then(() => say('Copied. Paste them to Claude.'), () => say('The browser refused the clipboard: the values are in the box below.')); body.querySelector('.dbg-base').textContent = txt; break; }
       case 'reset': env.tweakLook(null); if (held != null) env.setClock(null); held = null; store.set(LOOK_KEY, null); build(); say('The game\'s own look.'); break;
-      case 'zone': goZone(body.querySelector('[data-zone]').value); lastKey = ''; break;
+      case 'zone': T.goZone(body.querySelector('[data-zone]').value, say); lastKey = ''; break;
       case 'heal': if (!off && G.hero) { G.hero.hp = G.hero.maxHp; G.hero.res.cur = G.hero.res.max; } break;
       case 'level': if (!off) { setLevel(+body.querySelector('[data-level]').value || 1); say(`Level ${G.char.level}.`); } break;
       case 'gold100': case 'gold1000': if (!off && G.char) { G.char.gold += b.dataset.act === 'gold100' ? 100 : 1000; say(`${G.char.gold}g.`); } break;
@@ -173,5 +188,5 @@ export function init({ G, env, Net, TOWN, snap, setLevel, openPanel }) {
     if ((G.time * 4 | 0) % 4 === 0) renderBase();
     renderPlaces();
   }
-  return { tick, places, jump, goZone, values, setGod: v => { god = !!v && !online(); guard(); return god; }, god: () => god };
+  return { tick, places, jump: (x, z) => T.jump(x, z, say), goZone: id => T.goZone(id, say), values, setGod, god };
 }
