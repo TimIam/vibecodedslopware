@@ -2,7 +2,8 @@ extends SceneTree
 ## Does anyone walk through anyone?  node gem-dandy/tools/godot.mjs script res://shop/test_walk.gd
 ## First the real shop with its bodies, at each size and both shapes of screen: several people come
 ## in at once, pass each other at the door and stand in a line that moves up, with a second queue at
-## the inspection counter and the shopkeeper running between the two. Then thousands of random
+## the inspection counter, one at the cutting station, and the shopkeeper running between the counters and
+## the manager's desk while the staff make room. Then thousands of random
 ## comings and goings with the bodies left out. Nobody may come closer than the rule to anybody or
 ## anything, and everyone must get there in good time.
 
@@ -75,7 +76,7 @@ func _reset_measures() -> void:
 ## How far a floor point is from the raw furniture (walkers are kept MARGIN further than it).
 func _from_furniture(p: Vector2, blocks = null) -> float:
 	var nearest := 10.0
-	for block in (shop.room.floor_blocks() + shop.stations.floor_blocks() if blocks == null else blocks):
+	for block in (shop.room.floor_blocks() if blocks == null else blocks):
 		if block is Rect2:
 			var r: Rect2 = block
 			nearest = minf(nearest, p.distance_to(p.clamp(r.position, r.end)))
@@ -90,9 +91,9 @@ func _measure() -> void:
 		if a.hidden or a.mode == "gone":
 			continue
 		var at := Vector2(a.pos.x, a.pos.z)
-		if a == shop.cashier or a == shop._staff.get("cashier") or a == shop._staff.get("appraiser"):
+		if a == shop.cashier or shop._staff.values().has(a):
 			if a.seeking:
-				_closest_behind = minf(_closest_behind, _from_furniture(at, shop.room.staff_blocks()))
+				_closest_behind = minf(_closest_behind, _from_furniture(at, shop.room.staff_blocks() + shop.stations.staff_blocks()))
 		elif a.seeking:
 			_closest_furniture = minf(_closest_furniture, _from_furniture(at))
 		for k in range(i + 1, people.size()):
@@ -191,9 +192,22 @@ func _scene(name: String) -> void:
 			waiting.append(shop.spawn_customer(_look(i), "inspect", waiting.size()))
 		else:
 			line.append(shop.spawn_customer(_look(i), "line", line.size()))
+	var stones := []
+	if shop.stations.owned:
+		for i in 2:
+			stones.append(shop.spawn_customer(_look(30 + i), "cut", i))
 	await _run_to("inspect")
 	await _run_to("register")
-	await _timed("a full line and a full queue", func(): return _there(line) and _there(waiting), 40.0)
+	if shop.stations.owned:
+		await _run_to("cut")
+	if shop.stations.manager.visible:
+		await _run_to("desk")
+	await _timed("a full line and a full queue", func(): return _there(line) and _there(waiting) and _there(stones), 45.0)
+	if not stones.is_empty():
+		shop.customer_leave(stones[0], false)
+		shop.customer_go(stones[1], "cut", 0)
+		await _timed("the cutting station's line moves up", func(): return _gone([stones[0]]) and _there([stones[1]]) \
+			and shop._people[stones[1]].pos.distance_to(shop.CUT_SPOTS[0]) < 0.01, 25.0)
 	await _run_to("inspect")
 	var joined := 0
 	for round in 4:
@@ -291,6 +305,7 @@ func _run() -> void:
 		shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
 		shop.set_expansion(level)
 		shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+		shop.set_manager_desk(true)
 		shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
 		var name := "size %d, desk and staff" % level
 		await _scene(name)
@@ -299,6 +314,7 @@ func _run() -> void:
 		shop.set_upgrades([])
 		shop.set_cutting_desk(false, [])
 		shop.set_staff([])
+		shop.set_manager_desk(false)
 		# And on the other shape of screen, which furnishes the floor differently.
 		screen = wide if level == 2 else tall
 		shop.set_screen_area(Rect2(Vector2.ZERO, screen), screen)
@@ -319,7 +335,8 @@ func _run() -> void:
 func _every_place(wide: Vector2, tall: Vector2) -> void:
 	print("-- every place can be reached past everybody at the others")
 	var door := Vector2(shop.DOOR_OUTSIDE.x, shop.DOOR_OUTSIDE.z)
-	var places: Array = shop.LINE_SPOTS + shop.INSPECT_SPOTS
+	var places: Array = shop.LINE_SPOTS + shop.INSPECT_SPOTS + shop.CUT_SPOTS
+	shop.set_manager_desk(true)
 	shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
 	shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
 	shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
@@ -330,30 +347,35 @@ func _every_place(wide: Vector2, tall: Vector2) -> void:
 			var cut_off := []
 			for spot in places:
 				var others := []
-				for p in places + [shop.stations.CUTTER_AT]:
+				for p in places:
 					if p != spot:
 						others.append([PackedVector3Array([Vector3(p.x, 0, p.z)]), false, false])
 				var at := Vector2(spot.x, spot.z)
 				if shop.crowd.route.plan(door, at, 0.0, 0.0, 0.95, others, true, false).is_empty() \
 						or shop.crowd.route.plan(at, door, 0.0, 0.0, 0.95, others, false, true).is_empty():
 					cut_off.append(spot)
-			# Behind the counters: between the two stations, and aside, past the hired help.
-			var stand: Array = [shop.PLAYER_AT.register, shop.PLAYER_AT.inspect, shop.PLAYER_BESIDE]
-			for pair in [[0, 1, []], [1, 0, []], [2, 1, [shop.HIRED_AT.cashier]], [2, 0, [shop.HIRED_AT.appraiser]]]:
-				var others: Array = pair[2].map(func(p): return [PackedVector3Array([Vector3(p.x, 0, p.z)]), false, false])
-				var from: Vector3 = stand[pair[0]]
-				var to: Vector3 = stand[pair[1]]
-				if shop.behind.route.plan(Vector2(from.x, from.z), Vector2(to.x, to.z), 0.0, 0.0, 1.7, others, false, false).is_empty():
-					cut_off.append(to)
-			_ok(cut_off.is_empty(), "size %d %s: both queues, and both counters from behind%s" % [level, "tall" if screen == tall else "wide", "" if cut_off.is_empty() else "  CUT OFF " + str(cut_off)])
+			# Behind the counters: from every station to every other, past the staff at work or stepped back.
+			for from in shop.STATIONS:
+				for to in shop.STATIONS:
+					if from == to:
+						continue
+					var others := []
+					for role in shop.POST:
+						var p: Vector3 = shop.BREAK_AT[role] if shop.POST[role] in [from, to] else shop.PLAYER_AT[shop.POST[role]]
+						others.append([PackedVector3Array([p]), false, false])
+					var a: Vector3 = shop.PLAYER_AT[from]
+					var b: Vector3 = shop.PLAYER_AT[to]
+					if shop.behind.route.plan(Vector2(a.x, a.z), Vector2(b.x, b.z), 0.0, 0.0, 1.7, others, false, false).is_empty():
+						cut_off.append("%s to %s" % [from, to])
+			_ok(cut_off.is_empty(), "size %d %s: every queue, and every station from behind%s" % [level, "tall" if screen == tall else "wide", "" if cut_off.is_empty() else "  CUT OFF " + str(cut_off)])
 
 # ---------------- the long random run ----------------
 
 func _random_days() -> void:
 	print("-- random comings and goings")
 	var Crowd = load("res://shop/crowd.gd")
-	# The places the game sends people to: the two queues.
-	var spots: Array = shop.LINE_SPOTS + shop.INSPECT_SPOTS
+	# The places the game sends people to: the three queues.
+	var spots: Array = shop.LINE_SPOTS + shop.INSPECT_SPOTS + shop.CUT_SPOTS
 	for level in [1, 2, 3]:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = _seed + level
@@ -361,11 +383,7 @@ func _random_days() -> void:
 		shop.set_expansion(level)
 		shop.set_cutting_desk(true, ["desk"])
 		var crowd = Crowd.new()
-		crowd.set_floor(shop.WALK_FLOOR, shop.WALK_DOOR, shop.room.floor_blocks() + shop.stations.floor_blocks())
-		var cutter := Ghost.new()
-		cutter.pos = shop.stations.CUTTER_AT
-		cutter.hidden = false
-		crowd.add(cutter)
+		crowd.set_floor(shop.WALK_FLOOR, shop.WALK_DOOR, shop.room.floor_blocks())
 		var people := []
 		var sent := 0
 		var got := 0
@@ -415,7 +433,7 @@ func _random_days() -> void:
 					people.erase(p)
 			most = maxi(most, people.size())
 			if tick % 3 == 0:
-				var all: Array = people + [cutter]
+				var all: Array = people
 				for i in all.size():
 					if all[i].hidden:
 						continue

@@ -163,12 +163,12 @@ func _stock() -> void:
 		and game.money == before + paid and game.stock.all(func(p): return p.id != gone))
 	_check("and the tray is put away", office.button("sell_off") == null)
 
-	game.stock.append(Business.cut_piece("ruby", "cabochon", "fine", "cutone"))
+	game.stock.append(Business.cut_piece("ruby", "cabochon", 0.8, "cutone"))
 	office.refresh()
 	before = game.money
 	office.press("slot:7")
 	_check("a piece cut here goes to the trade price", office.press("sell_off")
-		and game.money == before + Business.trade_price(Business.cut_piece("ruby", "cabochon", "fine", "x")))
+		and game.money == before + Business.trade_price(Business.cut_piece("ruby", "cabochon", 0.8, "x")))
 
 	game.day = 3
 	office.refresh()
@@ -583,7 +583,7 @@ func _layouts() -> void:
 		game.rough = ["diamond", "ruby", "emerald", "sapphire", "diamond", "ruby"]
 		for i in 20:
 			game.stock.append(Business.cut_piece("sapphire", ["cabochon", "step", "oval", "cushion", "brilliant"][i % 5],
-				"superb", game.piece_id()))
+				0.95, game.piece_id()))
 		await _see("stock")
 		office.press("slot:3")
 		await _walk("stock, gallery with a piece picked")

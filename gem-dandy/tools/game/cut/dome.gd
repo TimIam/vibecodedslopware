@@ -2,7 +2,8 @@ extends RefCounted
 ## The cabochon. It has no facets: one skin of points that starts as a lumpy rough pebble inside the
 ## crystal's shape and is drawn in, a quarter at a time, onto a smooth dome. Faces are in geo.gd's form,
 ## with extras for smooth shading: {p, n, tag, tone, vn: a normal per corner,
-## g: how smooth per corner (0 rough .. 1), m: the rough skin's mottling per corner, -1 .. 1}.
+## g: how smooth per corner (0 rough .. 1), m: the rough skin's mottling per corner, -1 .. 1,
+## w: how spoiled per corner, 0 clean .. 1}.
 
 const Geo = preload("res://cut/geo.gd")
 
@@ -62,11 +63,15 @@ static func on_rough(rough: Array) -> Dictionary:
 	return {"points": points}
 
 ## The stone after these passes. work[i]: {a: how far ground 0..1, dent: ground too deep, skew: crooked}.
-## pits: [{dir, deep}] knocked out of a chipped stone.
-static func faces(base: Dictionary, work: Array, pits := []) -> Array:
+## A spoiled pass also has wear (0..1: it leaves the skin lumpy and clouded) and pits: [{dir, deep}] knocked out.
+static func faces(base: Dictionary, work: Array) -> Array:
+	var pits := []
+	for pass_done in work:
+		pits.append_array(pass_done.get("pits", []))
 	var finished := finished_points()
 	var at := PackedVector3Array()
 	var smooth := PackedFloat32Array()
+	var worn := PackedFloat32Array()
 	var i := 0
 	for ring in RINGS:
 		var el := deg_to_rad(ring)
@@ -76,6 +81,7 @@ static func faces(base: Dictionary, work: Array, pits := []) -> Array:
 			var goal: Vector3 = finished[i]
 			var pos := start
 			var g := 0.0
+			var spoiled := 0.0
 			for k in work.size():
 				var w := share(k, el, az)
 				var a: float = work[k].a
@@ -85,6 +91,10 @@ static func faces(base: Dictionary, work: Array, pits := []) -> Array:
 				to.y += float(work[k].skew) * goal.x
 				pos += (to - start) * w * a
 				g += w * a
+				var wear: float = work[k].get("wear", 0.0)
+				if wear > 0.0:
+					spoiled += w * wear
+					pos *= 1.0 + 0.11 * w * wear * a * noise(goal * 1.5, k * 2.3)
 			for pit in pits:
 				var off: float = goal.normalized().angle_to(pit.dir)
 				if off < 0.42:
@@ -92,6 +102,7 @@ static func faces(base: Dictionary, work: Array, pits := []) -> Array:
 					g = minf(g, 0.25 + off)
 			at.append(pos)
 			smooth.append(g)
+			worn.append(minf(1.0, spoiled))
 			i += 1
 	var rows := RINGS.size()
 	var quads := []
@@ -138,6 +149,7 @@ static func faces(base: Dictionary, work: Array, pits := []) -> Array:
 		var p := PackedVector3Array()
 		var vn := PackedVector3Array()
 		var vg := PackedFloat32Array()
+		var vw := PackedFloat32Array()
 		var total := 0.0
 		var vm := PackedFloat32Array()
 		var centre := Vector3.ZERO
@@ -148,9 +160,10 @@ static func faces(base: Dictionary, work: Array, pits := []) -> Array:
 			p.append(at[id])
 			vn.append(normals[id])
 			vg.append(smooth[id])
+			vw.append(worn[id])
 			vm.append(noise(finished[id] * 1.7, 0.4))
 			total += smooth[id]
 		out.append({"p": p, "n": flat[qi], "tag": Geo.ROUGH if total / ids.size() < 0.97 else Geo.CUT,
-			"tone": fposmod(q[1] * 0.381966 + q[2] * 0.618034, 1.0), "vn": vn, "g": vg, "m": vm,
+			"tone": fposmod(q[1] * 0.381966 + q[2] * 0.618034, 1.0), "vn": vn, "g": vg, "m": vm, "w": vw,
 			"ring": q[1], "around": q[2], "chip": chipped})
 	return out
