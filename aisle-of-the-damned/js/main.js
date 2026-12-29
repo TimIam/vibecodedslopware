@@ -363,7 +363,7 @@ function ensureZone(entering = false) {
   renderHud(true);
   // Joining has a real loading screen, including a saved game in town. Once in
   // the world, the zone heading updates without another full-screen pause.
-  if (entering || UI.Loading.force) {
+  if ((entering && !COVER.on) || UI.Loading.force) {
     if (entering) UI.Loading.last = null;
     UI.Loading.zone(zoneTitle());
     if (entering && !UI.Prefs.get('fade')) UI.Loading.done(0);
