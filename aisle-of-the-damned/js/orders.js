@@ -199,7 +199,7 @@ export function attachOrders(G, { say = () => { } } = {}) {
       if (o.id === 'attack') { for (const m of marks.values()) if (m.kind === 'attack') { if (m.at > at) return; marks.delete(m.key); } }
       marks.delete(o.key); marks.set(o.key, { kind: o.id, key: o.key, mon: o.mon, by: o.by, n: o.n, at, seen: T(), sent: T(), ent: null, busy: 0, mine: !!o.mine });
       const l = [...marks.values()].filter(m => m.kind === o.id).sort((a, b) => a.at - b.at); while (l.length > (RULES.most[o.id] || 1)) marks.delete(l.shift().key);
-      if (o.id === 'attack' && heed(o)) retreat = rally = null;
+      if (o.id === 'attack' && heed(o)) { retreat = rally = null; if (!o.quiet) G.control?.allow(find(o.key)); }      // even one that is held (js/control.js)
     } else if (o.id === 'interrupt') calls.set(o.key, { key: o.key, by: o.by, until: T() + RULES.stop, heed: heed(o), ent: null });
     else if (o.id === 'gather') { spots = [...spots.filter(s => s.by !== o.by), { x: o.x, z: o.z, by: o.by, at: T(), until: T() + RULES.ground }].slice(-6); if (o.mine) { rally = { x: o.x, z: o.z, until: T() + RULES.ground }; retreat = null; } }
     else if (o.id === 'defend') { if (heed(o)) { guard = { id: o.friend, until: T() + RULES.defend }; retreat = rally = null; } }

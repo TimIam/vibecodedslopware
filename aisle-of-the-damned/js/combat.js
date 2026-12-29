@@ -771,7 +771,7 @@ export function step(w, dt) {
     const tgt = byId(w, f.autoTarget);
     if (!tgt || !tgt.alive || !isEnemy(f, tgt) || !canSee(f, tgt)) continue;
     if (dist(f, tgt) > f.basic.range) continue;
-    if (t < f.swingAt) continue;
+    if (t < f.swingAt || w.withhold?.(f, tgt)) continue;      // withhold: it is held by something a blow would break (js/control.js)
     const m = modsOf(w, f);
     f.swingAt = t + f.basic.interval / m.attackSpeed;
     dealDamage(w, f, tgt, f.basic.damage, { school: f.basic.school, direct: true, ability: 'basic' });
@@ -819,7 +819,7 @@ export function unpackPet(w, owner, pack, x, y) {
 }
 
 const petCanHit = (p, e) => e && e.alive && isEnemy(p, e) && canSee(p, e) && e.kind !== 'npc' && !e.calm && !e.evading;
-const petSpares = (w, p, e) => !!w.spare?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
+const petSpares = (w, p, e) => !!w.spare?.(p, e) || !!w.withhold?.(p, e);      // a companion's pet, and an enemy marked to be left out of the fight (js/orders.js)
 
 /** Give the pet a stance or an order. cmd: a PET_STANCES or PET_ORDERS id. targetId: for attack. */
 export function petCommand(w, owner, cmd, targetId = null) {
@@ -873,7 +873,7 @@ function resolvePetSkill(w, p, k, t) {
 /** What the pet goes for this tick, by order then stance. */
 export function petPick(w, p, owner) {
   const ord = p.orderTarget != null ? byId(w, p.orderTarget) : null;
-  if (petCanHit(p, ord)) return ord;
+  if (petCanHit(p, ord) && !w.withhold?.(p, ord)) return ord;
   p.orderTarget = null;
   if (p.stance === 'passive' || w.t < (p.recallUntil || 0)) return null;
   const ot = owner.autoTarget != null ? byId(w, owner.autoTarget) : null;
