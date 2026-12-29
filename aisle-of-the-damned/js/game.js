@@ -25,6 +25,7 @@ import { steer } from './steer.js';
 import * as D from './data.js';
 import * as Net from './online.js';
 import { attachOrders } from './orders.js';      // marks and orders to the group
+import { attachWaypoints } from './waypoints.js';
 import { attachControl, onlyHolds } from './control.js';      // crowd control: what is left alone, and the attack that stops for it
 import { canGo } from './hover.js';      // a skill on whoever is under the pointer
 import { attachAgents } from './agents-play.js';      // the computer-run players of an agent server
@@ -1048,6 +1049,11 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
 
   // ---------- party ----------
+  // Out in the fields everybody in the group stands beside you. Nobody turns up in the middle of a fight: whoever joined during one comes when it is over (G.step asks).
+  function joinUp() {
+    if (G.mode !== 'field' || !G.hero?.alive || G.hero.ghost || G.inCombat()) return;
+    for (const p of G.party) if (!p.me && !p.real && !G.world.ents.some(e => e.kind === 'ally' && e.partyId === p.id)) makeAlly(p, ...besideHero(G.hero));
+  }
   // other.real: a player. They are asked, and join when they accept (js/social.js); a companion joins at once.
   G.invite = other => {
     if (other.agent) return G.agents.invite(other);      // an agent thinks about it, then comes back here as a companion
@@ -1055,7 +1061,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.party.length >= D.GROUP_SIZE) { say(`A group holds ${D.GROUP_SIZE}.`, 'warn'); return false; }
     if (G.party.some(p => p.id === other.id)) return false;
     G.party.push({ id: other.id, name: other.name, cls: other.cls, ...G.growth.join(other) });
-    if (G.mode === 'field' && G.hero?.alive && !G.inCombat()) makeAlly(G.party.at(-1), ...besideHero(G.hero));
+    joinUp();
     say(`${other.name} joined your group.`);
     return true;
   };
@@ -2777,6 +2783,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     G.time += dt;
     if (G.mode === 'title' || !G.hero) return;
     G.survey?.reveal(G.hero.x,G.hero.z);
+    G.waypoints.tick();
     if (G.mode === 'field' && G.zone && (G.time % 0.3) < dt) for (const id of Q.onVisit(G.char.quests, G.zone.pois, G.hero.x, G.hero.z)) reportProgress(id);
     const Wd = G.world, h = G.hero;
     Wd.fx.length = 0;
@@ -2885,6 +2892,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     // ---- AI
     G.haz?.step(dt);
     G.orders.tick();
+    joinUp();
     const form = march(Wd, h, dt, { others: G.others });      // your group's places round you (js/formation.js)
     for (const e of [...Wd.ents]) {
       if (!e.alive || e === h || e.puppet) continue;
@@ -3139,6 +3147,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClaim, storyEvt, besideHero, roomNear });      // js/agents-play.js: G.agents
   attachControl(G, { pick: () => autoTarget(25) });      // js/control.js: G.control
   attachOrders(G, { say });      // js/orders.js: G.orders
+  attachWaypoints(G, { say });      // js/waypoints.js: G.waypoints
   attachTravel(G, { say, online: () => Net.isOnline(), net: Net });   // the trolley, the horse paths and the recall (js/travel.js)
   G.share = createShare(G, { say, ...share });
   G.meter = createMeter(G);      // damage and healing in the fight (js/meter.js, drawn by js/ui-meter.js)
