@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Toot Suite</title>
+<meta name="description" content="A paper-theatre side scroller cut out of a public domain 1928 cartoon. Every character is a real film drawing on card, every noise is chopped from the soundtrack, and turning round flips the paper over.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚢</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <button class="mute" id="mute" type="button" aria-label="Toggle sound">♪ Sound on</button>
+  <a class="site-coffee" style="margin-left:0" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main id="house">
+  <canvas id="stage" aria-label="Paper theatre"></canvas>
+  <div id="film" aria-hidden="true"></div>
+  <div id="hud" hidden><div id="lives"></div><div id="act"></div><div id="tally"></div></div>
+  <div id="say" role="status"></div>
+  <section id="card">
+    <div class="sheet" id="sheet">
+      <p class="over">A paper cartoon in three acts</p>
+      <h1>Toot Suite</h1>
+      <p id="blurb">The steamboat left without its pilot. Run the bank, get below decks, and take the wheel back from the captain.</p>
+      <button id="go" type="button">Raise the curtain</button>
+      <dl id="keys">
+        <div><dt>← →</dt><dd>run (turning flips you over)</dd></div>
+        <div><dt>Space</dt><dd>jump</dd></div>
+        <div><dt>X</dt><dd>toot: knock cutouts flat</dd></div>
+        <div><dt>↓</dt><dd>hold to turn edge-on: nothing can hit a line</dd></div>
+      </dl>
+      <p class="fine">Pictures and sounds cut from the 1928 film <cite>Steamboat Willie</cite>, in the public domain in the United States. Not affiliated with or endorsed by Disney.</p>
+    </div>
+  </section>
+  <div id="touch" hidden>
+    <button data-k="left" aria-label="Left">◀</button><button data-k="right" aria-label="Right">▶</button>
+    <span></span>
+    <button data-k="edge" aria-label="Edge-on">▏</button><button data-k="toot" aria-label="Toot">Toot</button><button data-k="jump" aria-label="Jump">▲</button>
+  </div>
+</main>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
