@@ -35,7 +35,7 @@ export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release
   function end(why) {
     if (L?.stage) { for (const o of [...L.stage.children]) release(o); L.stage.clear(); }
     if (state !== 'up') known.add(keyOf());
-    V.stats = { ms: Math.round(performance.now() - t0), parts: L?.total || 0, why }; L = null; state = null; V.on = false; CROSSV.hurry = env.tiles.hurry = false; Loading.progress(1); Loading.done(120);
+    V.stats = { ms: Math.round(performance.now() - t0), parts: L?.total || 0, why, waits: L?.waits, drawn: L?.from ? Math.round(performance.now() - L.from) : 0 }; L = null; state = null; V.on = false; CROSSV.hurry = env.tiles.hurry = false; Loading.progress(1); Loading.done(120);
   }
   function moved(now) {      // the game is somewhere else already; the picture is not
     if (state || !shown || !G.world || G.world === shown) return false;
@@ -74,6 +74,8 @@ export function createZoneCover({ G, env, CROSSV, Loading, title, spawn, release
     const cast = L.at >= L.list.length && !away && Warm.ready(L.stage, scene, camera, env.post.target(), true) && pictures();
     const world = L.cave && !Warm.holding() && !Warm.coming() && !Warm.late(), ground = env.tiles.idle() && !surfaceState().waiting;
     const made = L.stage.children.length - away; Loading.progress(0.1 + 0.6 * (L.total ? made / L.total : 1) + (world ? 0.15 : 0) + (ground ? 0.1 : 0));
+    const w = L.waits ||= {}, note = (k, no) => { if (no) w[k] = Math.round(now - t0); };      // what it was still waiting for, and until when
+    note('models', L.at < L.list.length || away); note('cast', !cast); note('cave', !L.cave); note('holding', Warm.holding()); note('coming', Warm.coming()); note('late', Warm.late()); note('tiles', !env.tiles.idle()); note('surfaces', surfaceState().waiting);
     if (!cast || !world || !ground) { n = 0; L.from = 0; return; }
     // and a few whole pictures of it, until they come smoothly
     L.from ||= now; n = gap < COVER.smooth ? n + 1 : 0;
