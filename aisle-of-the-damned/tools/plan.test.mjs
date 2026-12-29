@@ -7,6 +7,9 @@ import { LEAD, PULL, roleOf, starter, suitable, questGoals, choices, wish, track
 import { talk, temper, CODES } from '../js/plan-talk.js';
 import { attachOrders, readOrder, SLICES } from '../js/orders.js';
 import { march } from '../js/formation.js';
+import { outdoorSurface } from '../js/nav.js';
+import { dangers, risky, ahead, round } from '../js/lead-way.js';
+import { noticeR } from '../js/threat.js';
 import * as KeepUp from '../js/keep-up.js';
 import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
@@ -17,8 +20,8 @@ import { CLASSES } from '../js/classes.js';
 const DT = 1 / 30, RAT = W.MONSTERS.find(m => !m.rank && !m.livestock && m.abilities?.length < 2) || W.MONSTERS[0];
 const KILL = W.QUESTS.find(q => q.objective.kill && q.level <= 6 && !W.DUNGEON[W.monsterById(q.objective.kill[0])?.zone]), SHOP = W.QUESTS.find(q => q.objective.shop_order), VISIT = W.QUESTS.find(q => q.objective.visit);
 /** A field with a hero, companions of these classes and monsters at these places (each its own camp unless told), stepped the way js/game.js does. */
-function rig({ you = 'hexer', team = ['bouncer'], foes = [], quest = true, prof = null, on = true, leads = true, real = 0, level = 10, r = () => 0.5, mon = KILL.objective.kill[0] } = {}) {
-  const w = F.newWorld(3), hero = F.makeHero(w, you, { x: 0, z: 0, name: 'Ann', level }), lines = [], notes = [], def = { ...RAT, id: mon };
+function rig({ you = 'hexer', team = ['bouncer'], foes = [], quest = true, prof = null, on = true, leads = true, real = 0, level = 10, r = () => 0.5, goal = null, walls = null, mon = KILL.objective.kill[0] } = {}) {
+  const w = F.newWorld(3); if (walls) w.canStand = w.canWalk = outdoorSurface(walls, 200, 200, 0.4); const hero = F.makeHero(w, you, { x: 0, z: 0, name: 'Ann', level }), lines = [], notes = [], def = { ...RAT, id: mon };
   const G = { mode: 'field', zoneId: 'z', world: w, hero, time: 100, target: null, others: [], respawns: [], input: { dx: 0, dz: 0 }, zone: { camps: [], nodes: [] }, char: { name: 'Ann', cls: you, level, quests: Q.newQuestState(), prof: prof || { known: [], secondary: {} } }, inCombat: () => w.t - hero.lastCombatAt < 5,
     party: [{ id: 'me', name: 'Ann', me: true }], fightTarget: () => G.fight || null, nodeReady: () => true, gather: () => ({ ok: true }), social: { heard: l => lines.push(l), members: () => Array(real).fill({}), leads: () => leads } };
   const pals = team.map((cls, i) => { const id = 'pal' + i, a = F.makeHero(w, cls, { x: -1.5, z: i * 1.5 - 1.5, name: 'Pal' + i, kind: 'ally', level }); a.partyId = id; G.party.push({ id, name: a.name, cls }); return a; });
@@ -26,11 +29,12 @@ function rig({ you = 'hexer', team = ['bouncer'], foes = [], quest = true, prof 
   const mobs = foes.map(([x, z, more]) => add(x, z, more));
   attachOrders(G, { say: m => notes.push(m) }); attachPlan(G, { say: m => notes.push(m), r });
   let goals = () => null; const ctx = () => { if (typeof G.ctx === 'function') return G.ctx(); return { level, quests: G.char.quests, prof: G.char.prof, counts: {}, zone: KILL.zone, x: hero.x, z: hero.z, npcs: [], mobs: mobs.filter(m => m.alive).map(m => ({ mon: m.monId, x: m.x, z: m.z })), nodes: [], pois: [], exits: [], dungeons: [], store: null }; };
+  if (goal) { Q.accept(G.char.quests, VISIT.id); G.ctx = () => ({ level: 25, quests: { ...Q.newQuestState(), active: { [VISIT.id]: { count: 0 } } }, prof: null, counts: {}, zone: 'x', x: hero.x, z: hero.z, npcs: [], mobs: [], nodes: [], exits: [], dungeons: [], store: null, pois: [{ id: VISIT.objective.visit, x: goal[0], z: goal[1] }] }); }
   G.plan.plug({ on: () => G.on ?? on, ctx, busy: () => !!G.busy }); void goals;
   if (quest) Q.accept(G.char.quests, KILL.id);
-  const move = (e, dx, dz) => { e.x += dx; e.z += dz; }, starts = [];
+  const move = (e, dx, dz) => { if (w.canStand) { const [x, z] = w.canStand.step(e.x, e.z, dx, dz); e.x = x; e.z = z; } else { e.x += dx; e.z += dz; } }, starts = [];
   const run = (secs, each) => { for (let i = 0; i < Math.round(secs / DT); i++) {
-    G.time += DT; w.fx.length = 0; const dx = G.input.dx, dz = G.input.dz, l = H(dx, dz); hero.moving = l > 0; hero.move = l ? { x: dx / l, y: dz / l } : null; if (l) { hero.x += dx / l * 6 * DT; hero.z += dz / l * 6 * DT; }
+    G.time += DT; w.fx.length = 0; const dx = G.input.dx, dz = G.input.dz, l = H(dx, dz); hero.moving = l > 0; hero.move = l ? { x: dx / l, y: dz / l } : null; if (l) { move(hero, dx / l * 6 * DT, dz / l * 6 * DT); }
     hero.autoTarget = G.fightTarget()?.id ?? null;
     G.orders.tick(); G.plan.tick(); const form = march(w, hero, DT, {});
     const near = () => w.ents.filter(o => o.kind === 'monster' && o.alive && o.autoTarget != null && F.dist(o, hero) < 16).sort((a, b) => F.dist(a, hero) - F.dist(b, hero))[0];
@@ -39,7 +43,9 @@ function rig({ you = 'hexer', team = ['bouncer'], foes = [], quest = true, prof 
       else if (e.kind === 'ally') { const o = G.plan.guide(e, G.orders.guide(e, { leader: hero, target: G.fightTarget() || G.plan.prey(e) || near(), hurry: KeepUp.pace(e, hero) }, DT, move)); const was = e.autoTarget; if (o) F.stepCompanion(w, e, DT, move, { ...o, form: o.leader === hero ? form : null }); if (e.autoTarget != null && was == null && w.byId(e.autoTarget).autoTarget == null) starts.push([e.classId, e.autoTarget, G.time]); } }
     F.stepWorld(w, DT); each?.(i); } };
   const toward = (x, z) => { G.input.dx = x - hero.x; G.input.dz = z - hero.z; }, stop = () => { G.input.dx = G.input.dz = 0; };
-  return { G, w, hero, pals, mobs, lines, notes, starts, run, toward, stop, add, P: G.plan, far: () => Math.max(...pals.map(a => F.dist(a, hero))), said: re => lines.filter(l => re.test(l.text)) };
+  /** You walk behind whoever leads. */
+  const after = (gap = 4) => { const L = G.plan.lead, e = L && pals.find(a => a.partyId === L.who); if (e && L.spot && H(e.x - hero.x, e.z - hero.z) > gap) toward(e.x, e.z); else stop(); };
+  return { after, G, w, hero, pals, mobs, lines, notes, starts, run, toward, stop, add, P: G.plan, far: () => Math.max(...pals.map(a => F.dist(a, hero))), said: re => lines.filter(l => re.test(l.text)) };
 }
 const H = Math.hypot;
 
@@ -156,6 +162,64 @@ test('a dungeon: no nearer to a boss', () => {
 test('the battle cry: from tanks, and very rarely', () => {
   const g = hunt({ r: () => 0.001 }); g.run(4); assert.equal(g.lines.filter(l => l.text === l.text.toUpperCase() && /[A-Z]{4}/.test(l.text)).length, 1); assert.ok(PULL.cry <= 0.03 && PULL.cryGap >= 600);
   for (let i = 0; i < 40; i++) assert.ok(!/leeroy|jenkins/i.test(talk('cry', { r: Math.random, temper: 'lively' })));
+});
+
+// ---------------------------------------------------------------- the enemies on the way
+const trip = o => { const g = rig({ quest: false, goal: [70, 0], team: ['bouncer', 'mender', 'hexer'], ...o }); g.P.choose({ id: 'quest' }); g.touched = new Set(); g.go = (secs, f) => g.run(secs, i => { g.after(); for (const m of g.mobs) if (m.autoTarget != null) g.touched.add(m); f?.(i); }); return g; };
+test('a camp beside the way: round it, with room to spare, and nobody notices', () => {
+  const g = trip({ foes: [[30, 3], [32, 4], [48, -6]], walls: [] }); let near = 1e9; g.go(30, () => { for (const m of g.mobs) for (const e of [g.hero, ...g.pals]) near = Math.min(near, F.dist(e, m) - noticeR(m)); });
+  assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9, 'there: ' + g.hero.x); assert.equal(g.touched.size, 0); assert.ok(near > 0.3, 'nearest ' + near); assert.equal(g.starts.length, 0);
+});
+test('straight through is what it was before: the same trip without it wakes them', () => { LEAD.avoid = false; try { const g = trip({ foes: [[30, 3], [32, 4], [48, -6]] }); g.go(25); assert.ok(g.touched.size > 0); } finally { LEAD.avoid = true; } });
+test('what would not attack is no obstacle; the strong ones get more room; one going home counts at home too', () => {
+  const g = rig({ foes: [[10, 0], [20, 0], [30, 0], [40, 0]] }), [cow, elite, home, rat] = g.mobs; cow.def = { ...cow.def, livestock: true }; elite.elite = true; home.home = [30, 20]; const l = dangers(g.w, 1, { x: 20, z: 0 }, 60, LEAD, { big: m => m.elite });
+  assert.ok(!l.some(d => d.m === cow)); assert.equal(l.find(d => d.m === elite).r - l.find(d => d.m === rat).r, LEAD.wide - LEAD.berth); assert.equal(l.filter(d => d.m === home).length, 2); assert.ok(risky(g.w, l, 30, 15)); assert.equal(risky(g.w, l, 2, 0), null);
+  assert.equal(noticeR({ aggroR: 5 }), 5); g.w.cliff = () => true; assert.equal(risky(g.w, l, 30, 15), null, 'a cliff between');
+});
+const GORGE = [{ x: 35, z: 105, hw: 12, hd: 100 }, { x: 35, z: -105, hw: 12, hd: 100 }];      // ten metres wide, 23 long, and no other way
+test('a camp across the only way: they stop short of it and ask', () => {
+  const g = trip({ foes: [[34, 0, { camp: 'x', hp: 700 }], [36, 1, { camp: 'x', hp: 700 }]], walls: GORGE }); g.run(9, () => { const L = g.P.lead; if (!L?.block?.asked) g.after(); else g.stop(); });
+  const L = g.P.lead; assert.ok(L?.block?.asked); assert.equal(g.touched.size, 0); assert.ok(g.pals.every(a => g.mobs.every(m => F.dist(a, m) > noticeR(m)))); assert.equal(g.said(/way|past/i).length, 1); assert.equal(L.block.pack.length, 2);
+  g.stop(); assert.ok(g.P.clear(true)); g.go(3); assert.equal(g.starts[0]?.[0], 'bouncer', 'the tank starts'); for (const m of g.mobs) m.hp = 1; g.go(30, () => { g.hero.hp = g.hero.maxHp; }); assert.ok(g.mobs.every(m => !m.alive)); assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9, 'and on they go: ' + g.hero.x);
+});
+test('standing by them, or hitting one, is a yes; staying away is not', () => {
+  const at = () => { const g = trip({ foes: [[34, 0, { camp: 'x' }], [36, 1, { camp: 'x' }]], walls: GORGE }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); return g; };
+  let g = at(); assert.equal(g.starts.length, 0, 'not without you'); g.go(6, () => { const e = g.pals.find(a => a.partyId === g.P.lead?.who); if (e && F.dist(e, g.hero) > 3 && !g.starts.length) g.toward(e.x, e.z); }); assert.ok(g.starts.length, 'you came up beside them');
+  g = at(); g.G.fight = g.mobs[0]; g.run(2); assert.ok(g.P.lead?.clear || g.starts.length || g.pals.some(a => a.autoTarget === g.mobs[0].id), 'you hit one');
+  g = at(); g.run(LEAD.answer + 2); assert.equal(g.starts.length, 0); assert.equal(g.P.lead, null, 'no answer: they come back');
+});
+test('no: another way however long, or none', () => {
+  let g = trip({ foes: [[34, 0, { camp: 'x' }]], walls: GORGE }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); assert.ok(g.P.hear('party', 'no')); assert.equal(g.P.lead, null); g.run(20); assert.equal(g.starts.length + g.touched.size, 0);
+  g = trip({ foes: [[34, 0, { camp: 'x' }]], walls: [GORGE[0], { x: 35, z: -30, hw: 12, hd: 25 }] }); g.run(12, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); assert.ok(g.P.lead?.block?.asked, 'longer than it is worth unasked'); assert.ok(g.P.clear(false)); assert.ok(g.P.lead && !g.P.lead.block, 'but there is one'); g.go(45); assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9, String(g.hero.x)); assert.equal(g.touched.size, 0);
+});
+test('too strong for the group: not suggested at all', () => {
+  const g = trip({ foes: [[34, 0, { set: { elite: true } }]], walls: GORGE }); g.run(14, () => g.after()); assert.ok(!g.P.lead?.block?.asked); assert.equal(g.P.lead, null); assert.equal(g.said(/odds|chew/).length, 1); assert.equal(g.touched.size + g.starts.length, 0);
+});
+test('something attacks on the way: they stop, a tank takes it off you, and then they lead on', () => {
+  const g = trip({ foes: [] }); g.go(8); assert.ok(g.P.lead?.phase === 'lead'); const m = g.add(g.hero.x - 7, 4, { hp: 900 }); g.mobs.push(m); m.autoTarget = g.hero.id; const x = g.hero.x; g.run(0.6); g.stop(); assert.ok(!g.P.lead?.spot, 'no running on'); g.run(5); assert.ok(g.pals.filter(a => a.autoTarget === m.id).length >= 2, 'all of them on it'); assert.equal(m.autoTarget, g.pals[0].id, 'off you');
+  void x; m.hp = 1; g.go(24); assert.ok(!m.alive); assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9, 'there all the same');
+});
+test('the one in front is attacked far from you: back to you with it, and everybody at it', () => {
+  const g = trip({ foes: [], team: ['bouncer', 'hexer'] }); g.go(8); const a = g.pals[0]; g.stop(); a.x = g.hero.x + 24; a.z = 0; const m = g.add(a.x + 4, 0); g.mobs.push(m); m.autoTarget = a.id; g.run(6); assert.ok(F.dist(a, g.hero) < LEAD.back + 2, 'back: ' + F.dist(a, g.hero)); assert.ok(g.pals.every(p => p.autoTarget === m.id)); assert.ok(F.dist(m, g.hero) < 20);
+});
+test('after a fight everybody gets well first', () => {
+  const g = trip({ foes: [] }); g.go(8); const m = g.add(g.hero.x + 5, 3, { hp: 300 }); g.mobs.push(m); m.autoTarget = g.hero.id; g.go(5); m.alive = false; g.pals[1].hp = g.pals[1].maxHp * 0.3; const x = g.hero.x; g.run(4, () => { g.after(); g.pals[1].hp = Math.min(g.pals[1].hp, g.pals[1].maxHp * 0.5); }); assert.ok(!g.P.lead?.spot && g.hero.x - x < 3, 'they wait'); g.pals[1].hp = g.pals[1].maxHp; g.go(20); assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9);
+});
+test('where they wait for you is safe, and stays so when an enemy walks up', () => {
+  const g = trip({ foes: [[60, 0]] }); g.run(5); assert.equal(g.P.lead?.phase, 'wait'); const a = g.pals[0], m = g.mobs[0]; m.home = [a.x + 14, 0]; m.x = a.x + 14; let min = 1e9; g.run(5, i => { if (i < 90) { m.x -= 0.03; m.home[0] = m.x; } min = Math.min(min, F.dist(a, m) - noticeR(m)); }); assert.equal(m.autoTarget, null); assert.ok(min > 0, String(min));
+});
+test('held by something a blow would break: left alone and no attacker, while the others are fought; free again it counts', () => {
+  const hold = (g, m, kind = 'mez', secs = 60) => { m.cc[kind] = { until: g.w.t + secs, src: g.hero.id, slow: 0, soaked: 0 }; };
+  let g = hunt({ foes: [[12, 0]] }); hold(g, g.mobs[0]); g.run(6); assert.equal(g.starts.length, 0, 'not started on');
+  for (const [kind, spared] of [['mez', true], ['root', true], ['fear', true], ['stun', false], ['snare', false]]) { const h = hunt({ foes: [[12, 0]] }); hold(h, h.mobs[0], kind); h.run(3); assert.equal(h.starts.length === 0, spared, kind); }
+  g = trip({ foes: [] }); g.go(6); const [a, b] = [g.add(g.hero.x + 4, 5), g.add(g.hero.x + 4, -5)]; a.autoTarget = b.autoTarget = g.hero.id; hold(g, a, 'mez', 4); g.stop(); g.run(0.6); assert.ok(g.pals.every(p => p.autoTarget === b.id), 'the one that is awake'); b.alive = false; g.run(1); assert.ok(g.pals.every(p => p.autoTarget !== a.id) && a.hp === a.maxHp); assert.equal(g.P.lead?.spot ?? null, null, 'nor do they run on and leave it');
+  g.run(3.2); assert.ok(g.pals.every(p => p.autoTarget === a.id), 'awake: at once again');
+  g = hunt({ foes: [[12, 0], [0, 40]], team: ['hexer', 'stocker'] }); hold(g, g.mobs[0], 'mez', 30); g.run(5); assert.equal(g.starts.length, 0, 'your first cast is control: no signal to attack it'); const c = g.add(9, 6); c.autoTarget = g.hero.id; g.run(1); assert.ok(g.pals.every(p => p.autoTarget === c.id), 'but its friend that comes is'); assert.equal(g.mobs[0].hp, g.mobs[0].maxHp);
+  const ctl = hunt({ foes: [[12, 0]] }); ctl.G.control = { mayHit: () => false }; ctl.run(4); assert.equal(ctl.starts.length, 0, 'js/control.js has the last word when it is there');
+});
+test('a way round is a real way: walkable, out of sight, and not looked for without end', () => {
+  const g = rig({ foes: [[20, 0], [24, 6], [22, -8]], walls: [{ x: 10, z: 0, r: 3 }] }), l = dangers(g.w, 1, { x: 20, z: 0 }, 60, LEAD), p = round(g.w, l, [0, 0], [50, 0], 140, 4000); assert.ok(p?.length > 2); const t = track(p); assert.equal(ahead(g.w, l, t, 0, t.len), null);
+  for (let i = 1; i < p.length; i++) assert.ok(g.w.canStand.clearLine(...p[i - 1], ...p[i])); assert.equal(round(g.w, l, [0, 0], [50, 0], 52, 4000), null, 'too long'); assert.equal(round(g.w, l, [0, 0], [50, 0], 140, 20), null, 'too many cells'); assert.equal(round(g.w, l, [0, 0], [21, 0], 140, 4000), null, 'the end is in sight of them');
 });
 
 // ---------------------------------------------------------------- your work

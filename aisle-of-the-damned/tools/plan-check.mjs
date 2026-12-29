@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The group's plan in the real game (js/group-plan.js): somebody idle is shown the way to a quest enemy, comes along, and the
-// fight is started for them; does not come along; has no quest and is asked; is guarded at work; is taken to somebody in town; a phone.
-//   node tools/plan-check.mjs [--shots <dir>] [--only led,stay,ask,work,town,dungeon,phone]      all of it at once: about a minute
+// fight is started for them; does not come along; has no quest and is asked; is guarded at work; is taken to somebody in town; a phone; led past a
+// camp, up to one across the only way, and attacked halfway.
+//   node tools/plan-check.mjs [--shots <dir>] [--only led,stay,ask,work,town,dungeon,phone,past,across,halfway]      all of it at once: about a minute
 // The game's own steps are run by hand, so nothing waits for the clock on the wall.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
@@ -41,6 +42,20 @@ const quest = p => p.evaluate(async () => {
   }
   return null;
 });
+// sixty clear metres of a zone with nobody about, the hero at one end, a place to go to at the other, and these enemies on the way: [metres along, metres beside]
+const stretch = (p, foes, gorge = false) => p.evaluate(async ({ foes, gorge }) => {
+  const A = window.__ad, G = A.G, F = await import('/aisle-of-the-damned/js/fight.js'), W = await import('/aisle-of-the-damned/js/world.js'), visit = W.QUESTS.find(q => q.objective.visit), ok = G.world.canWalk, all = G.zone.camps.flatMap(c => c.members), L = 70; noQuests(); A.closeModals();
+  for (const r of G.zone.roads) for (let i = 0; i < r.pts.length; i += 3) for (let a = 0; a < 6.2; a += 0.5) {
+    const [x, z] = r.pts[i], s = Math.sin(a), c = Math.cos(a), at = (u, v) => [x + s * u + c * v, z + c * u - s * v]; if (![0, 8, -8].every(v => ok(...at(0, v)) && ok(...at(L, v)) && ok.clearLine(...at(0, v), ...at(L, v)))) continue; if (all.some(m => { const u = (m.x - x) * s + (m.z - z) * c, v = (m.x - x) * c - (m.z - z) * s; return u > -25 && u < L + 25 && Math.abs(v) < 32; })) continue;
+    G.hero.x = x; G.hero.z = z; for (const [k, e] of mates().entries()) [e.x, e.z] = at(-2, k * 1.5 - 1.5); const [gx, gz] = at(L, 0);
+    if (gorge) G.furnish([-1, 1].map(k => { const [bx, bz] = at(35, k * 105); return { x: bx, z: bz, hw: 100, hd: 10, rot: a }; }));      // walls on both sides, ten metres apart
+    G.plan.plug({ ctx: () => ({ level: 25, quests: { active: { [visit.id]: { count: 0 } }, done: {}, story: {}, storyItems: [] }, prof: null, counts: {}, zone: G.zoneId, x: G.hero.x, z: G.hero.z, npcs: [], mobs: [], nodes: [], exits: [], dungeons: [], store: null, pois: [{ id: visit.objective.visit, x: gx, z: gz }] }) });
+    window.mobs = foes.map(([u, v]) => { const [mx, mz] = at(u, v); return F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: mx, z: mz, level: G.char.level, camp: 'test' }); }); window.goal = [gx, gz]; window.spot = at;
+    window.along = (secs, f) => { let i = 0; return run(secs, () => { const l = G.plan.lead, e = l && mates().find(e => e.partyId === l.who); if (i++ % 8 === 0 && e && l.spot && l.phase !== 'out' && Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 4) toward(e.x, e.z); return f?.() || Math.hypot(G.hero.x - gx, G.hero.z - gz) < 9; }); };
+    G.plan.choose({ id: 'quest' }); return true;
+  }
+  return false;
+}, { foes, gorge });
 const state = p => p.evaluate(() => { const G = window.__ad.G, L = G.plan.lead; return { phase: L?.phase || null, who: L?.who, goal: L?.goal.name, plan: G.plan.now.id, card: !!G.plan.card(), said: said(), far: mates().map(e => +Math.hypot(e.x - G.hero.x, e.z - G.hero.z).toFixed(1)), foes: G.world.ents.filter(e => e.kind === 'monster' && e.alive && e.autoTarget != null).length }; });
 
 const parts = {
@@ -92,6 +107,22 @@ const parts = {
     const p = await open('Tess', 'stocker', ['bouncer', 'mender', 'hexer'], { level: 5 });
     const r = await p.evaluate(async () => { const G = window.__ad.G; G.enter('dungeon', { dungeon: 'dun_root_cellar' }); await run(19); const L = G.plan.lead, a = { phase: L?.phase, goal: L?.goal.name, said: said().slice(-1) }; let near = 1e9, by = null, sec = 0; await run(40, () => { G.hero.res.cur = G.hero.res.max; sec += 1 / 30; const l = G.plan.lead; if (G.plan.target) { by ||= G.party.find(p => p.id === G.plan.target.by).cls; G.moveTo = null; } else if (l && !G.moveTo && !G.inCombat()) toward(l.goal.x, l.goal.z); for (const b of G.world.ents) if (b.boss && b.alive && b.autoTarget == null) for (const e of mates()) if (Math.hypot(e.x - G.hero.x, e.z - G.hero.z) > 6) near = Math.min(near, Math.hypot(e.x - b.x, e.z - b.z)); return by && sec > 25; }); return { ...a, by, near: Math.round(near), mode: G.mode }; });
     ok(r.phase === 'wait', 'a dungeon: this way ' + JSON.stringify(r)); ok(r.near > 12, 'and never ahead into a boss'); await p.shot('dungeon'); await p.context().close();
+  },
+  async past(ok) {
+    const p = await open('Tess', 'hexer', ['bouncer', 'mender']); ok(await stretch(p, [[34, 3], [36, 5], [50, -7]]), 'a camp beside the way');
+    const r = await p.evaluate(async () => { const G = window.__ad.G; let woke = 0, near = 1e9; await along(12, () => { near = Math.min(near, ...mobs.map(m => Math.hypot(m.x - G.hero.x, m.z - G.hero.z) - m.aggroR)); return near < 5; }); return { bent: G.plan.lead?.bent, near }; }); await p.shot('past-1');
+    const s = await p.evaluate(async () => { const G = window.__ad.G; await along(30); return { d: Math.hypot(G.hero.x - goal[0], G.hero.z - goal[1]), woke: mobs.filter(m => m.autoTarget != null || !m.alive).length }; }); ok(r.bent >= 1 && s.d < 10 && !s.woke, 'round it, and nobody woke: ' + JSON.stringify({ ...r, ...s })); await p.context().close();
+  },
+  async across(ok) {
+    const p = await open('Tess', 'hexer', ['bouncer', 'mender']); ok(await stretch(p, [[34, 0], [36, 2]], true), 'a camp across the only way');
+    const r = await p.evaluate(async () => { const G = window.__ad.G; await along(16, () => !!G.plan.lead?.block?.asked); G.moveTo = null; return { asked: !!G.plan.lead?.block?.asked, woke: mobs.filter(m => m.autoTarget != null).length, said: said().at(-1) }; }); ok(r.asked && !r.woke, 'they stop short and ask: ' + JSON.stringify(r)); await p.evaluate(() => still(3)); ok(await p.isVisible('#plan .planway [data-way="1"]'), 'with two buttons'); await p.shot('across-1');
+    await p.click('#plan [data-way="1"]'); const f = await p.evaluate(async () => { const G = window.__ad.G; let by = null; await run(6, () => { by ||= G.plan.target?.by; return mobs.some(m => m.autoTarget != null); }); await run(1); return { by, on: G.world.byId(mobs.find(m => m.autoTarget != null)?.autoTarget)?.classId }; }); ok(f.by === 'k0' && f.on === 'bouncer', 'yes: the tank starts it ' + JSON.stringify(f)); await p.shot('across-2');
+    const s = await p.evaluate(async () => { const G = window.__ad.G; for (const m of mobs) m.hp = Math.min(m.hp, 40); await along(50, () => { G.hero.res.cur = G.hero.res.max; }); return { d: Math.hypot(G.hero.x - goal[0], G.hero.z - goal[1]), alive: mobs.filter(m => m.alive).length }; }); ok(s.d < 10 && !s.alive, 'cleared, and on they lead: ' + JSON.stringify(s)); await p.context().close();
+  },
+  async halfway(ok) {
+    const p = await open('Tess', 'hexer', ['bouncer', 'mender']); ok(await stretch(p, []), 'a quiet way');
+    const r = await p.evaluate(async () => { const G = window.__ad.G, F = await import('/aisle-of-the-damned/js/fight.js'), W = await import('/aisle-of-the-damned/js/world.js'); await along(9); const led = G.plan.lead?.phase, m = F.makeMonster(G.world, W.MONSTER.weevil_rat, { x: G.hero.x + 5, z: G.hero.z + 2, level: G.char.level, hp: 1500 }); m.autoTarget = G.hero.id; mobs = [m]; await run(0.5); const ran = !!G.plan.lead?.spot; G.moveTo = null; await run(3); return { led, ran, on: G.world.byId(m.autoTarget)?.classId, all: mates().every(e => e.autoTarget === m.id) }; }); ok(r.led === 'lead' && !r.ran && r.on === 'bouncer' && r.all, 'attacked: they stop, and the tank takes it off you ' + JSON.stringify(r)); await p.shot('halfway');
+    const s = await p.evaluate(async () => { const G = window.__ad.G; mobs[0].hp = 20; await along(45, () => { G.hero.res.cur = G.hero.res.max; }); return { d: Math.hypot(G.hero.x - goal[0], G.hero.z - goal[1]), alive: mobs[0].alive }; }); ok(s.d < 10 && !s.alive, 'and then they lead on: ' + JSON.stringify(s)); await p.context().close();
   },
   async phone(ok) {
     for (const [n, vp] of [['upright', { width: 390, height: 844 }], ['sideways', { width: 844, height: 390 }]]) {

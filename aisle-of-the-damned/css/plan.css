@@ -4,6 +4,7 @@
 #plan:empty { display: none; }
 .planask, .planlead { grid-template-columns: 38px minmax(0, 1fr) auto; }
 .planlead { width: fit-content; max-width: 100%; margin: 0; box-sizing: border-box; padding: 6px 10px; } .planlead > i { width: 28px; height: 28px; } .planlead { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.planway { width: auto; } .planway .planopts button { padding: 6px 8px; }
 .planopts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; }
 .planopts button { flex: 1 1 30%; min-width: 0; padding: 7px 8px; font-size: 12.5px; white-space: nowrap; }
 .planrow { margin: 4px 0 10px; } .planrow .planopts { margin-top: 6px; }

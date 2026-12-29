@@ -37,7 +37,7 @@ export const LEAD = {      // showing the way. Metres and seconds
   ask: 420, card: 45,                   // "what are we doing?" again after this; how long the card stays
   boss: 18, level: 3,                   // no nearer to a boss; quests this far above you are not pushed
   // the enemies beside the way (js/lead-way.js)
-  avoid: true, look: 0.5, scan: 60,     // they look this often, this far ahead
+  avoid: true, look: 0.5, scan: 60,     // (false: straight on, to compare with in tools/lead-sim.mjs.) They look this often, this far ahead
   berth: 3, wide: 7, shy: 1.5,          // kept from whoever would notice you: on the way, past the strong ones, and where they stand still
   detour: [1.6, 30], far: [3, 140],     // a way round may be this many times as long and so many metres more; when you said no to clearing it
   nodes: [1200, 4000], retry: 2.5,      // cells one search may look at; none found: the next one after this
@@ -140,7 +140,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   let thinkAt = 0, was = null, acted = 0, still = 0, restAt = 0, askAt = 0, asks = 0, missed = 0, hotAt = -1e9, breath = 0, goal = null, goalAt = -1e9, wants = new Set(), team = [], foes = [], asleep = [], last = null, worked = 0;
   const skip = new Map(), said = new Map(), words = new Map(), gaps = new Map(), rested = {};
   const T = () => G.time, D = (a, b) => H(a.x - b.x, a.z - b.z), cave = () => G.mode === 'dungeon';
-  const S = { plug(l) { env = { ...env, ...l }; }, get now() { return plan; }, get lead() { return lead; }, get target() { return prey; }, get goal() { return goal; } };
+  const S = { over: null, plug(l) { env = { ...env, ...l }; }, get now() { return plan; }, get lead() { return lead; }, get target() { return prey; }, get goal() { return goal; } };
 
   // ---------------------------------------------------------------- who
   /** Your own computer-run members who are here: { id, name, cls, e }. In town they are figures and have no fighter. */
@@ -264,7 +264,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
 
   // ---------------------------------------------------------------- showing the way
   const strong = m => !!(m.rare || m.champion || m.elite || m.boss || m.dungeonBoss || m.worldBoss || m.grubb || m.repo);
-  const danger = (x, z) => G.world.ents.some(m => minds(m) && m.team !== G.hero.team && !m.evading && H(m.x - x, m.z - z) < (m.boss || m.dungeonBoss ? LEAD.boss : noticeR(m) + LEAD.shy) && !G.world.cliff?.(m.x, m.z, x, z));
+  const danger = (x, z) => LEAD.avoid && G.world.ents.some(m => minds(m) && m.team !== G.hero.team && !m.evading && H(m.x - x, m.z - z) < (m.boss || m.dungeonBoss ? LEAD.boss : noticeR(m) + LEAD.shy) && !G.world.cliff?.(m.x, m.z, x, z));
   /** Is it what they are leading you to? The rest of its camp too: those are met on purpose. */
   const meant = m => lead.goal.kind === 'kill' && (H(m.x - lead.goal.x, m.z - lead.goal.z) < 12 && (plan.id === 'grind' || wants.has(m.monId)) || lead.clear?.has(m.id));
   /** Bends the way round whoever would notice you on the next stretch, or says who is in it. */
@@ -280,7 +280,8 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     }
     // the whole pack, not only the ones that see the way
     const pack = w.ents.filter(m => minds(m) && m.team !== G.hero.team && hit.who.some(o => o === m || o.camp != null && o.camp === m.camp && D(o, m) < 16)), was = lead.block;
-    lead.block = { s: hit.s0, pack, name: hit.who[0].name, big: pack.some(m => strong(m) || m.level > L + PULL.above) || pack.length > LEAD.pack * (team.length + 1), asked: !!was?.asked && was.pack.some(m => pack.includes(m)), at: was?.at ?? t };
+    lead.block = { s: hit.s0, pack, name: hit.who[0].name, big: pack.some(m => strong(m) || m.level > L + PULL.above) || pack.length > LEAD.pack * (team.length + 1), asked: false, at: t };
+    if (was?.asked && was.pack.some(m => pack.includes(m))) Object.assign(lead.block, { asked: true, at: was.at, by: was.by });
   }
   const clear = (x, z) => { const f = G.world.canStand; return !f || (f.clearLine ? f.clearLine(G.hero.x, G.hero.z, x, z) : true); };
   /** How far along the way it may stand: short of the goal, of anything that would notice it, and in your sight. */
@@ -296,9 +297,14 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     const m = lead && team.find(m => m.id === lead.who) || guideOf(), w = m && way(g); if (!w) { skip.set(g.spot || g.key, T() + 120); goal = null; return false; }
     const h = G.hero; lead = { who: m.id, goal: g, way: w, s: 0, phase: go ? 'lead' : 'out', followed: go, at: T(), x: h.x, z: h.z, lookAt: T(), told: go, near: D(h, m.e), spot: null, seeAt: 0, tryAt: 0 }; last = m.id; survey(); aim(); return true;
   }
-  const aim = () => { const s = reachable(lead.s + (lead.phase === 'lead' ? (cave() ? LEAD.cave : LEAD.ahead) : cave() ? LEAD.ahead : LEAD.out)); lead.spot = s - lead.s > (lead.phase === 'lead' ? 1.5 : 0.8) ? lead.way.at(s) : null; lead.at_ = s; };
+  const aim = () => {
+    const far = lead.phase === 'lead' ? (cave() ? LEAD.cave : LEAD.ahead) : cave() ? LEAD.ahead : LEAD.out; let want = lead.s + far;
+    // round a corner that much of the way can be a step beside you, and then each of you waits for the other
+    for (let k = 0; k < far; k++) { const [x, z] = lead.way.at(want); if (H(x - G.hero.x, z - G.hero.z) > far * 0.8 || want > lead.way.len) break; want++; }
+    const s = reachable(want); lead.spot = s - lead.s > (lead.phase === 'lead' ? 1.5 : 0.8) ? lead.way.at(s) : null; lead.at_ = s;
+  };
   function end(why) {
-    if (!lead) return; const chosen = plan.chosen, m = team.find(m => m.id === lead.who), came = lead.followed; lead = null; still = T();
+    if (!lead) return; S.over = why; const chosen = plan.chosen, m = team.find(m => m.id === lead.who), came = lead.followed; lead = null; still = T();
     if (why === 'ignored') { const l = chosen ? LEAD.chosen : LEAD.again; restAt = T() + l[Math.min(missed++, l.length - 1)]; if (missed === 1 && !came) speak(m, 'back'); }
     else if (why) { restAt = T() + (LEAD.rest[why] ?? 0); if (why === 'done') missed = 0; }
   }
@@ -415,6 +421,10 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   /** Along the way, not across its bends: those are there for a reason. */
   const step = b => { const p = lead.way.find(b.x, b.z, lead.s); return p.off > 4 || lead.at_ - p.s < 3 ? lead.spot : lead.way.at(Math.min(lead.at_, p.s + 3)); };
   S.guide = (e, o) => {
+    if (o && !G.control && asleep.length) {      // (js/control.js sees to this once it is there)
+      const free = m => !held(m) || m === G.fightTarget?.() || G.orders?.of(m)?.kind === 'attack', skip = o.skip;
+      o = { ...o, target: !o.target || free(o.target) ? o.target : foes.find(m => D(m, G.hero) < PULL.reach) || null, skip: (ab, t) => !!skip?.(ab, t) || !!ab.radius && ab.damage != null && asleep.some(m => !free(m) && D(m, ab.target === 'self' ? e : t || e) < ab.radius + 1) };
+    }
     if (!o || !lead || lead.who !== e.partyId || o.leader !== G.hero) return o;
     if (foes.length && D(e, G.hero) > LEAD.back && foes.some(m => m.autoTarget === e.id)) return { ...o, target: null, follow: LEAD.back - 5, hurry: 1.3 };      // back to you with it, and then at it
     if (!lead.spot || o.target) return o;
@@ -442,7 +452,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     if (asking && t > asking.until) { if (asking.by !== 'you') { asks++; askAt = t + LEAD.ask * asks; } asking = null; }
     if (!S.mine()) { if (plan.chosen) plan = DEFAULT(); lead = prey = asking = null; return; }
     if (!team.length || !h.alive || h.ghost || G.char.ghost || G.pvp?.active) { end(null); prey = null; still = t; return; }
-    if (G.mode !== 'town') { const us = ours(); const on = G.world.ents.filter(m => m.kind === 'monster' && m.alive && !m.evading && m.team !== h.team && D(m, h) < 45); foes = on.filter(m => m.autoTarget != null && us.has(m.autoTarget) && !held(m)); asleep = on.filter(m => D(m, h) < 20 && us.has(m.autoTarget ?? m.hurtBy ?? -1) && held(m)); }
+    if (G.mode !== 'town') { const us = ours(); const on = G.world.ents.filter(m => m.kind === 'monster' && m.alive && !m.evading && m.team !== h.team && D(m, h) < 45); foes = on.filter(m => m.autoTarget != null && us.has(m.autoTarget) && !held(m)); asleep = on.filter(m => D(m, h) < 20 && held(m) && (us.has(m.autoTarget) || Object.values(m.cc || {}).some(c => us.has(c.src)))); }
     if (plan.id === 'grind' && plan.to && G.char.level >= plan.to) { speak(voice(), 'done_grind', { level: G.char.level }); wrap(); }
     else if (plan.id === 'gather') { if (h.chopping || G.channel) worked = t; if (t - worked > PULL.idle && t - acted < LEAD.away) { speak(voice(), 'done_gather'); wrap(); } }
     if (plan.id === 'find' && Object.keys(G.char.quests?.active || {}).length > had) { set({ id: 'quest', chosen: true }); speak(voice(), 'ok_quest'); }
