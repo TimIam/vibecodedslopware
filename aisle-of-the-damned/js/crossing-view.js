@@ -29,7 +29,7 @@ const FADE = 0.55, MIST = 1.5;          // seconds
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 export function createCrossingView({ G, env, RIG, renderer, scene, camera, spawn, release, town }) {
-  const V = { frame, leaving, arrive, later, stats: { swap: 0, prepared: false }, get ready() { return !!P?.done; } };
+  const V = { frame, leaving, arrive, later, hurry: false, cast: () => whole(), stats: { swap: 0, prepared: false }, get ready() { return !!P?.done; } };
 
   // ------------------------------------------------------------ getting the next zone ready
   let P = null;
@@ -56,8 +56,9 @@ export function createCrossingView({ G, env, RIG, renderer, scene, camera, spawn
     out.build(); return g;
   }
   // what stands where you come in: buildings, folk, and the kinds of monster that will be awake
-  function cast(to, from) {
-    const out = new Map(), r = roadPoint(to, from), some = (m, x, z, far) => { if (m && !out.has(m) && Math.hypot(x - r.x, z - r.z) < far) out.set(m, { model: m }); };
+  const kindOf = d => { const def = typeof d === 'string' ? creature(d) : d; return { model: BLOCKOUT_MODELS.has(def.id) ? def.id : clientModel(def.model).model, tint: def.tint || null }; };
+  function cast(to, from, here = null) {      // no from: the whole place
+    const out = new Map(), r = from ? roadPoint(to, from) : { x: 0, z: 0 }, some = (m, x, z, far) => { if (m && !out.has(m) && (!from || Math.hypot(x - r.x, z - r.z) < far)) out.set(m, { model: m }); };
     if (to === 'town') {
       const c = buildCity('brindlemarket');
       for (const p of c.plots) some(houseModel(p, c), p.x, p.z, 150);
@@ -65,13 +66,19 @@ export function createCrossingView({ G, env, RIG, renderer, scene, camera, spawn
       for (const s of town.spots) if (!s.w && s.kind !== 'gate' && s.kind !== 'fountain') some(s.model, s.x, s.z, 400);
       return [...out.values()];
     }
-    const Zn = buildZone(to);
+    const Zn = here || buildZone(to);
     for (const l of Zn.landmarks) if (l.model !== 'dun_entrance' && l.model !== 'crypt') some(landmarkModel(l, Zn.landmarks), l.x, l.z, 240);
     for (const e of Zn.exits) if (e.kind === 'ferry') some('bld_ferry_dock', e.x, e.z, 240);
     if (Zn.twoRocks) { some('rock_a', ...Zn.twoRocks.rock, 240); some('rock_b', ...Zn.twoRocks.otherRock, 240); }
     for (const n of Zn.npcs) some(n.kind === 'store' ? 'fix_sign_price' : n.kind === 'vendor' ? 'staff_janitor' : n.kind === 'supplies' ? 'staff_stocker' : n.kind === 'story' ? 'customer_adventurer' : 'customer_villager', n.x, n.z, 240);
-    for (const c of Zn.camps) if (Math.hypot(c.x - r.x, c.z - r.z) < SLEEP_R) for (const m of c.members) { const def = creature(m.def), k = { model: BLOCKOUT_MODELS.has(def.id) ? def.id : clientModel(def.model).model, tint: def.tint || null }; if ( !out.has(k.model + k.tint)) out.set(k.model + k.tint, k); }
+    for (const c of Zn.camps) if (!from || Math.hypot(c.x - r.x, c.z - r.z) < SLEEP_R) for (const m of c.members) { const k = kindOf(m.def); if ( !out.has(k.model + k.tint)) out.set(k.model + k.tint, k); }
     return [...out.values()];
+  }
+
+  // everything in the place on screen, near or far (js/zone-cover.js)
+  function whole() {
+    if (G.mode !== 'dungeon') return cast(G.mode === 'town' ? 'town' : G.zoneId, null, G.mode === 'field' ? G.zone : null);
+    const out = new Map(); for (const e of G.world.ents) if (e.kind === 'monster' && e.def) { const k = kindOf(e.def); out.set(k.model + k.tint, k); } return [...out.values()];
   }
 
   // ------------------------------------------------------------ the change
@@ -97,7 +104,7 @@ export function createCrossingView({ G, env, RIG, renderer, scene, camera, spawn
     world = G.world; banks();
     if (!came && el) { since = 99; el.pic.style.opacity = 0; }      // another way in: nothing to fade
   }
-  function later(x, z) { if (since > 4) return false; const d = Math.hypot(x - G.hero.x, z - G.hero.z); return d > 24 && (d > 40 + since * 90 || --budget < 0); }
+  function later(x, z) { if (since > 4 || V.hurry) return false; const d = Math.hypot(x - G.hero.x, z - G.hero.z); return d > 24 && (d > 40 + since * 90 || --budget < 0); }
 
   // ------------------------------------------------------------ over the picture
   let el = null;

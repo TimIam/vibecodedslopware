@@ -53,6 +53,7 @@ export function tick(w, hero) {
     set(head.querySelector('.gcount'), 'text', `${crew.size}/${GROUP}`); set(head.querySelector('.gcount'), 'aria-label', `${crew.size} of ${GROUP} places taken`);
     set(head.querySelector('.ginvite'), 'hidden', !crew.canInvite());
   }
+  const own = document.querySelector('#me-auras'); if (!rows.length) delete own.dataset.max; else if (!own.dataset.max) own.dataset.max = 9;      // one row of a fixed height above the group, so that nothing below it moves
   let prev = head;
   for (const r of rows) {
     const f = frames.get(r.key) || make(r.key); f._m = r;
@@ -61,13 +62,15 @@ export function tick(w, hero) {
   }
   const keep = new Set(rows.map(r => r.key));
   for (const [k, f] of frames) if (!keep.has(k)) { f.remove(); frames.delete(k); }
-  // on a phone held upright the target and the quest arrow stand below these frames (css/group.css)
-  const end = box.parentElement.offsetTop + box.offsetTop + box.offsetHeight; if (end !== box._end) { box._end = end; document.querySelector('#hud').style.setProperty('--frames', end + 'px'); }
+  // how far down the frames reach, and the note under them: what stands below them goes by it (css/group.css)
+  const note = document.querySelector('#combat-info'), top = box.parentElement.offsetTop, end = top + box.offsetTop + box.offsetHeight, below = Math.max(end + (crew.on ? 36 : 0), note.offsetHeight ? top + note.offsetTop + note.offsetHeight : 0), hud = box._hud ||= document.querySelector('#hud');
+  if (end !== box._end) { box._end = end; hud.style.setProperty('--frames', end + 'px'); } if (below !== box._below) { box._below = below; hud.style.setProperty('--below', below + 'px'); }
   // sent away: more than a line in the chat
   const S = G.social, gone = S?.removed; if (gone && gone !== told) { told = gone; UI.Toasts.toast({ kind: 'info', title: 'Group', text: gone.text, icon: UI.glyph('person', 'navy') }); }
 }
 // What walks with a member. In a shared dungeon the pets of a player's companions come in under the player's name (js/dungeon-share.js).
-const petOf = (w, m) => (m.ent?.alive && w && (!m.ent.real || ctx.G.classes[m.cls]?.abilities.some(a => a.summon && !a.summon.stationary)) ? w.ents.find(e => e.isPet && e.alive && !e.stationary && e.ownerId === m.ent.id) : null) || null;
+const summons = m => ctx.G.classes[m.cls]?.abilities.some(a => a.summon && !a.summon.stationary);
+const petOf = (w, m) => (m.ent?.alive && w && (!m.ent.real || summons(m)) ? w.ents.find(e => e.isPet && e.alive && !e.stationary && e.ownerId === m.ent.id) : null) || null;
 function draw(f, { member: m, ent: e, pet }, w, G, crew) {
   const o = m || { name: e.name, hp: e.hp, max: e.maxHp, cls: e.classId, level: e.level }, cls = G.classes[o.cls]?.name || '';
   const st = m ? stateOf(m, ctx.zoneName) : { key: 'here', text: '' }, full = m || e.kind === 'ally', name = o.name + (!m && e.kind === 'pet' ? ' (pet)' : !m && e.grubb ? ' (fighting beside you)' : '');
@@ -75,7 +78,8 @@ function draw(f, { member: m, ent: e, pet }, w, G, crew) {
   const on = m ? (m.ent ? G.target === m.ent : false) || G.picked?.id === m.id : G.target === e, known = !['offline', 'away', 'waiting', 'dead'].includes(st.key);
   set(f._sel, 'aria-label', [`Target ${name}`, full && `${cls} level ${o.level}`, o.leader && 'group leader', m?.kind === 'agent' && 'agent', st.text, known && `health ${part(o.hp, o.max)}`].filter(Boolean).join(', ')); set(f._sel, 'aria-pressed', String(on));
   set(f._menu, 'hidden', !m); if (m) set(f._menu, 'aria-label', `What you can do with ${name}`);
-  const c = `frame st-${st.key}${m ? ' member k-' + m.kind : ''}${on ? ' on' : ''}${m?.kind === 'player' ? ' friend' : ''}${known && o.hp < o.max * 0.3 ? ' low' : ''}${['offline', 'away', 'waiting'].includes(st.key) ? ' away' : ''}`;
+  if (m && !f._room) f._room = !!pet || !!summons(m);      // the place of a pet's bar is kept while it is dead or away: a frame never changes its height
+  const c = `frame st-${st.key}${m ? ' member k-' + m.kind : ''}${f._room ? ' petroom' : ''}${on ? ' on' : ''}${m?.kind === 'player' ? ' friend' : ''}${known && o.hp < o.max * 0.3 ? ' low' : ''}${['offline', 'away', 'waiting'].includes(st.key) ? ' away' : ''}`;
   if (f.className !== c) f.className = c;
   set(f._hp, 'width', st.key === 'dead' ? '0%' : part(o.hp, o.max)); set(f._say, 'text', st.text);
   const type = G.classes[o.cls]?.resource, res = m && known && type && m.resMax > 0; set(f._res, 'hidden', !res);

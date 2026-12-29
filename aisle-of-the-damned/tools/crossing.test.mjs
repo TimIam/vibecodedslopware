@@ -32,6 +32,14 @@ const walkOver = (G, secs = 6) => { const w = G.world; for (let t = 0; t < secs 
 
 const ROADS = Object.keys(W.ZONE).flatMap(z => W.ZONE[z].neighbors.map(n => [z, n.zone])); ROADS.push(['town', 'middling_wood'], ['middling_wood', 'town']);
 
+test('the loading screen: a first visit, a dungeon, a jump; never a house, your shop, or a road you know', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/zone-cover.js', import.meta.url), 'utf8'), at = src.indexOf('const FAR'), end = src.indexOf('export function createZoneCover');
+  const wants = new Function(src.slice(at, end).replace('export const wants', 'const wants') + '; return wants;')();      // (the rest needs a page)
+  const t = (mode, was, known, walked) => wants({ mode, was, known, walked });
+  assert.ok(t('field', 'field', false, true), 'first time, on foot'); assert.ok(!t('field', 'field', true, true), 'back on foot: no seam'); assert.ok(t('town', 'field', true, false), 'recall'); assert.ok(t('field', 'town', true, false), 'the coach');
+  assert.ok(t('dungeon', 'field', false, false)); assert.ok(t('dungeon', 'dungeon', true, false), 'the next floor'); assert.ok(t('field', 'dungeon', false, false));
+  for (const m of ['shop', 'visit', 'yard', 'duel']) { assert.ok(!t(m, 'town', false, false), 'into ' + m); assert.ok(!t('town', m, true, false), 'out of ' + m); }
+});
 test('zones laid out a bit at a time are the same zones', () => {
   let n = 0; while (!Z.zoneAhead('gillshade_glen', 0)) n++;
   assert.ok(n > 20, 'in many steps'); assert.equal(Z.buildZone('gillshade_glen').id, 'gillshade_glen'); assert.ok(Z.zoneAhead('gillshade_glen'));

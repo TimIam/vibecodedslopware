@@ -17,6 +17,9 @@ var _row: HBoxContainer
 var _sized := Vector2.ZERO    # how many buttons, how wide each
 var _tight := false
 var _shown := {}              # station -> [text, fill], so a button is only restyled when it changes
+var _tag: PanelContainer      # over whoever is on break
+var _tag_text: Label
+var _tag_bar: ProgressBar
 
 func _init(owner_flow: Node) -> void:
 	flow = owner_flow
@@ -32,6 +35,24 @@ func _init(owner_flow: Node) -> void:
 			picked.emit(station))
 		_row.add_child(b)
 		buttons[station] = b
+	_tag = Style.panel(Style.CREAM, 10, 4)
+	_tag.name = "BreakTag"
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := Ui.vbox(1)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag.add_child(box)
+	_tag_text = Style.label("", 13, Style.INK)
+	_tag_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_tag_text)
+	_tag_bar = ProgressBar.new()
+	_tag_bar.show_percentage = false
+	_tag_bar.custom_minimum_size = Vector2(70, 6)
+	_tag_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag_bar.add_theme_stylebox_override("background", Style.box(Color.WHITE, 3, 1, Style.INK, 0))
+	_tag_bar.add_theme_stylebox_override("fill", Style.box(Color("#9b7fd4"), 3, 0, Style.INK, 0))
+	box.add_child(_tag_bar)
+	_tag.visible = false
+	add_child(_tag)
 
 ## Where the hint banner may start while the buttons are up.
 func bottom() -> float:
@@ -60,6 +81,7 @@ func _process(_delta: float) -> void:
 	visible = up
 	if not up:
 		return
+	_show_break()
 	var queue: RefCounted = flow.queue
 	var there := NAMES.keys().filter(flow.has_station)
 	_measure(there.size())
@@ -78,11 +100,18 @@ func _process(_delta: float) -> void:
 				if t.limit > 0.0 and t.waited > t.limit * 0.66:
 					fill = Style.RED.lightened(0.45)    # about to walk out
 		var text: String = NAMES[station] if station == "desk" else "%s (%d)" % [NAMES[station], line.size()]
+		var resting: bool = flow.breaks.who != "" and flow.breaks.phase != "returning" \
+			and flow.team.STATION[flow.breaks.who] == station
+		if resting:    # nobody at this counter but you, until they are back
+			text += "\nbreak %ds" % ceili(flow.breaks.left)
+			if not here:
+				fill = Color("#cbb9ef")
 		if _shown.get(station) == [text, fill]:
 			continue
 		_shown[station] = [text, fill]
 		var b: Button = buttons[station]
 		b.text = text
+		b.add_theme_font_size_override("font_size", 13 if resting else (15 if _tight else 19))
 		var pad := 4 if _tight else 10
 		b.add_theme_stylebox_override("normal", Style.box(fill, 16, 5 if here else 3, Style.INK, pad))
 		for how in ["pressed", "hover_pressed"]:
@@ -93,6 +122,26 @@ func _process(_delta: float) -> void:
 	var aside: bool = size.x > size.y and flow.stage == "register" and queue.station == "register"
 	_row.position = Vector2(size.x - _row.size.x - 8.0 if aside else (size.x - _row.size.x) * 0.5, TOP)
 	queue_redraw()
+
+## Who is on break and for how long, over their head wherever the chair is in the picture.
+func _show_break() -> void:
+	var breaks: RefCounted = flow.breaks
+	_tag.visible = false
+	if breaks.who == "" or breaks.phase == "returning":
+		return
+	var points: Array = flow.main.shop.speaker_points(breaks.who)
+	if points.is_empty():
+		return
+	var at: Vector2 = points[0] - global_position
+	if at.x < 0.0 or at.x > size.x or at.y < bottom() or at.y > size.y:
+		return
+	_tag_text.text = "%s: break %ds" % [breaks.name_of(breaks.who), ceili(breaks.left)]
+	_tag_bar.max_value = breaks.SECONDS
+	_tag_bar.value = breaks.left
+	_tag.visible = true
+	_tag.reset_size()
+	_tag.position = Vector2(clampf(at.x - _tag.size.x * 0.5, 4.0, size.x - _tag.size.x - 4.0),
+		maxf(bottom(), at.y - _tag.size.y - 6.0))
 
 func _draw() -> void:
 	if flow.mode != "job":
