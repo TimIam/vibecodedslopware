@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 18078410,
+   "tokens": 18425756,
    "sharedWith": null,
    "versions": [
     {
@@ -123,13 +123,20 @@ window.SLOPWARE = {
      "date": "2026-12-28T15:07:40-07:00",
      "note": "the phone wall reaches past the top of a tall screen",
      "prompts": 0,
-     "tokens": 26573
+     "tokens": 25769
+    },
+    {
+     "n": 11,
+     "date": "2026-12-28T21:41:10-07:00",
+     "note": "a full screen button on phones, and controls made for a thumb",
+     "prompts": 0,
+     "tokens": 348150
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 9,
-   "tokens": 4138387,
+   "tokens": 4274458,
    "sharedWith": null,
    "versions": [
     {
@@ -158,7 +165,7 @@ window.SLOPWARE = {
      "date": "2026-12-28T05:01:29-07:00",
      "note": "refractometer, reference pictures, older cuts, a handbook for each gem",
      "prompts": 5,
-     "tokens": 2408694
+     "tokens": 2544765
     }
    ]
   },
