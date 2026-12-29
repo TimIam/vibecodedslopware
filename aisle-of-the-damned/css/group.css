@@ -48,6 +48,7 @@
 @media (max-height: 510px) and (orientation: landscape) { #party { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 6px; } .ghead { grid-column: 1 / -1; }
   /* and the note about healing goes into the free place of the last pair; with none free there is no room for it */
   #party:has(> .frame:last-child:nth-child(even)) ~ #combat-info { position: absolute; left: 268px; bottom: 4px; } #party:has(> .frame:nth-child(7):last-child) ~ #combat-info { display: none; }
+  #hud.itemrow #party:has(> .frame:last-child:nth-child(even)) ~ #combat-info { bottom: 24px; }      /* the quick items' row lifts the bar */
 }
 /* the chat gives way to a group that reaches down to it */
 @media (min-width: 681px), (max-height: 510px) { #hud:has(.ghead:not([hidden])) #chat:not(.active) #log { height: clamp(30px, 100vh / var(--ui) - var(--frames, 0px) - 70px, 132px); } }

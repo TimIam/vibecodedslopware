@@ -15,6 +15,7 @@ export * as Gfx from './ui-gfx.js';
 export * as Pet from './ui-pet.js';
 export * as Attack from './ui-attack.js';   // the attack button
 export * as Meter from './ui-meter.js';   // damage and healing per second
+export * as Items from './ui-items.js';   // the quick items beside the skills
 export * as Compare from './ui-compare.js';   // gear beside what you wear
 export { Loading } from './ui-settings.js';
 // round 3: the front end and game menu, the opening, the handbook tips, toasts and the level-up card, key

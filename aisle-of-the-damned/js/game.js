@@ -295,7 +295,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
   function reviveChar(c) {
     const ch = { ...newCharacter(c, G.r), ...c };
-    ch.bag = c.bag?.slots ? Bag.cloneBag(c.bag) : Bag.newBag();
+    ch.bag = c.bag?.slots ? Bag.grow(Bag.cloneBag(c.bag)) : Bag.newBag();
     ch.cart = Cart.hasCart(ch.cls) ? Cart.cloneCart(c.cart) : null;      // the golem's basket keeps what it held
     ch.bank = Home.cloneBank(c.bank);                                     // the bank chest in your studio flat (js/home.js)
     ch.quests = { ...Q.newQuestState(), ...(c.quests || {}) };
@@ -919,8 +919,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       const keep = unclaimed().filter(x => !x.netId && !flying.has(x)), waiting = stove.filter(p => p.state === 'waiting');
       const gone = bag.slots.filter(x => x && !x.netId && !stove.some(p => p.item.id === x.id) && !keep.some(k => k.uid === x.uid || (x.id && k.id === x.id)) && (x.type === 'gear' ? !arrived(s, [x]).size : stackIn(all, x.id) < stackIn(holdings(who), x.id)));
       if (gone.length) console.warn('[aotd] the server has no such thing (made or paid for, and refused):', gone.map(x => x.name).join(', '));
-      bag.slots = s.bag.slice();
-      if (bag.slots.length > Bag.BAG_SIZE) Bag.upgradeToHoldingOn(bag);
+      bag.slots = s.bag.slice(); bag.size = bag.slots.length;
+      const show = it => { if (!addToBag(it)) Bag.overflow(bag, it); };      // no room for it yet: in sight all the same
+      if (s.unlocks.includes('leg_bag_holding_on')) bag.maxProtected = Bag.MAX_PROTECTED + 1;      // the size is the server's own
       else delete bag.maxProtected;
       G.char.flags.legendaries = s.unlocks.filter(id => LEGENDARIES[id] && !LEGENDARIES[id].base);
       // Server timestamps are wall-clock instants. Keep any in-flight local use until the RPC settles.
@@ -929,9 +930,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
         if (left > 0) G.itemCd[category] = Math.max(G.itemCd[category] || 0, G.time + left);
       }
       if (s.goodsSlot !== undefined) { if (s.goodsSlot == null) delete bag.goodsSlot; else bag.goodsSlot = s.goodsSlot; }
-      for (const it of keep) addToBag({ ...it });
-      for (const o of G.char.quests.owed || []) for (const [id, n] of o.goods || []) addToBag(D.makeGood(id, n));      // a quest's goods, till the server has paid them
-      for (const p of waiting) { for (const m of p.rec.mats) Craft.takeFromBag(bag, m.id, m.qty); addToBag({ ...p.item, qty: p.n }); }
+      for (const it of keep) show({ ...it });
+      for (const o of G.char.quests.owed || []) for (const [id, n] of o.goods || []) show(D.makeGood(id, n));      // a quest's goods, till the server has paid them
+      for (const p of waiting) { for (const m of p.rec.mats) Craft.takeFromBag(bag, m.id, m.qty); show({ ...p.item, qty: p.n }); }
       G.char.equip = { ...s.equip };
       for (const it of keep) if (dress.has(it.uid)) { const i = bag.slots.findIndex(x => x?.uid === it.uid); if (i >= 0) wear(i, dress.get(it.uid)); }
       if (G.char.cart) { const c = Cart.newCart(Math.max(Cart.CART_SLOTS, s.cart.length)); s.cart.forEach((it, i) => { c.slots[i] = it || null; }); G.char.cart = c; }
@@ -980,7 +981,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   G.toCart = bagIdx => { const k = G.char?.cart ? Cart.firstFree(G.char.cart) : -1; if (G.char?.cart && k < 0 && G.cartOpen()) { say('The cart is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('bag', bagIdx, 'cart', k); };
-  G.fromCart = cartIdx => { const k = G.char.bag.slots.indexOf(null); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('cart', cartIdx, 'bag', k); };
+  G.fromCart = cartIdx => { const k = Bag.firstFree(G.char.bag); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.cartMove('cart', cartIdx, 'bag', k); };
   // ---------- the bank chest in your studio flat (js/home.js): extra slots that keep, only at the chest ----------
   const chestAt = () => Home.LOFT.chest.map((v, i) => v + 0.5 - [Home.LOFT.w, Home.LOFT.d][i] / 2);     // the loft is centred on the origin
   G.bankOpen = () => G.mode === 'loft' && !!G.hero && Math.hypot(G.hero.x - chestAt()[0], G.hero.z - chestAt()[1]) < 3.2;
@@ -996,7 +997,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     return r;
   };
   G.toBank = bagIdx => { G.char.bank ||= Home.newBank(); const k = Home.bankFree(G.char.bank); if (k < 0) { say('Your bank chest is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bag', bagIdx, 'bank', k); };
-  G.fromBank = bankIdx => { const k = G.char.bag.slots.indexOf(null); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bank', bankIdx, 'bag', k); };
+  G.fromBank = bankIdx => { const k = Bag.firstFree(G.char.bag); if (k < 0) { say('Your bag is full.', 'warn'); return { ok: false, reason: 'full' }; } return G.bankMove('bank', bankIdx, 'bag', k); };
   // The golem died: everything in its basket falls at its body. Offline it is ground loot like any drop (G.ground);
   // online the server turns the cart into a corpse anyone may loot (spill_cart), and the pieces on the ground name it.
   async function spillCart(pet) {

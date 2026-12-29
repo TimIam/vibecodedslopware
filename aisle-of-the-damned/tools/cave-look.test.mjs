@@ -53,3 +53,7 @@ test('whatever stands in a cave opens where it would hide the hero from above; t
   const made = o => { const m = caveMaterial(new THREE.MeshStandardMaterial(), o), s = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }; m.onBeforeCompile(s, null); return [/hd\.z > 1\.1/.test(s.fragmentShader), m.customProgramCacheKey()]; };
   const [prop, a] = made({}), [cut, b] = made({ cut: true }), [ground, c] = made({ solid: true }), [wall] = made({ cut: true, cap: true }); assert.deepEqual([prop, cut, ground, wall], [true, true, false, false]); assert.equal(new Set([a, b, c]).size, 3, 'each has a program of its own');
 });
+
+test('in the Bone Pantry everybody is drawn smaller, so that its doors and halls look 30% roomier; nowhere else', () => {
+  for (const D of DUNGEONS) assert.equal(buildDungeon(D.id, 7).floor.folk, D.id === 'dun_bone_pantry' ? 0.77 : 1, D.id);
+});

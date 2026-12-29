@@ -135,7 +135,7 @@ its own `aotd` schema, Realtime broadcast channels for movement and combat). Det
   - **You run back as a ghost** (js/ghost.js): die in a field (or to a player) and you wake as a ghost. Monsters do not see it,
     nobody can hurt it, and it can only walk. At your body you come alive with half health and your things. Where you woke
     you can also come alive on the spot, for one more death's gear wear. The look is a placeholder (js/ghost-view.js).
-- **Bag of saving:** the bag has **25 slots**. You choose **6 protected slots** (shown with
+- **Bag of saving:** the bag has **50 slots**. You choose **6 protected slots** (shown with
   a lock). On any death, whatever sits in those 6 stays with you when you resurrect;
   everything in the other 19 slots stays in your body where you fell (js/corpse.js: only
   you can loot it on PvE, anyone on PvP). Equipped gear never drops. So every run is a
