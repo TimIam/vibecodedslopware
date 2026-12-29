@@ -811,8 +811,9 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
 
   // ---------------------------------------------------------------- what is seen and heard: the fx of whatever we own, played again by the others
   const FX = {
-    dmg: ['amount', 'crit', 'ability', 'direct', 'pre'], heal: ['amount'], cc: ['kind', 'dur', 'dr'], text: ['text'], cast: ['ability'], use: ['ability', 'flight', 'look'], summon: [], resurrect: [], ccEnd: ['kind', 'why'],
+    dmg: ['amount', 'crit', 'ability', 'direct', 'pre'], heal: ['amount', 'pre'], cc: ['kind', 'dur', 'dr'], text: ['text'], cast: ['ability'], use: ['ability', 'flight', 'look'], summon: [], resurrect: [], ccEnd: ['kind', 'why'],
     proc: ['power', 'ability', 'aura'], rope: ['x1', 'z1', 'x2', 'z2', 'dur'], arc: ['arc', 'range', 'x', 'z', 'face', 'fire', 'halfAngle', 'windup'], flask: ['x', 'z', 'r', 'item'], consumable: ['item', 'effect', 'name'],
+    regen: ['amount'],      // new ones at the end: a type goes over the wire as its place in this list
   };
   const TYPES = Object.keys(FX);
   function eventOut(ev) {
