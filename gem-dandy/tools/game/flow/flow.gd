@@ -208,6 +208,7 @@ func setup(owner_main: Node) -> void:
 	main.shop.register_clicked.connect(_on_register_clicked)
 	main.shop.inspect_clicked.connect(go.bind("inspect"))
 	main.shop.manager_clicked.connect(_on_manager_clicked)
+	main.shop.computer_clicked.connect(_on_computer_clicked)
 	main.shop.staff_clicked.connect(func(role): go(Team.STATION[role]))
 	main.shop.stone_clicked.connect(_on_stone_clicked)
 	main.inspect.closed.connect(_on_loupe_closed)
@@ -526,11 +527,16 @@ func home() -> String:
 func home_view() -> String:
 	return "desk" if home() == "desk" else "counter"
 
-## Has the player begun on this customer, or is there nobody hired who would?
+## Is this customer the player's to see to: at the player's own counter, or nobody hired who would?
 func waits_for_you(t: Dictionary) -> bool:
 	if t.is_empty() or ["waiting", "walking", "staff", "staff_done"].has(t.stage):
 		return false
-	return not queue.waiting(t) or team.worker(t.job).is_empty()
+	return team.worker(t.job).is_empty() and not till_busy(t)
+
+## Is this customer's card on its way through the reader? Nothing more is needed from anybody.
+func till_busy(t: Dictionary) -> bool:
+	return t.get("stage", "") == "register" and register.step == "pay" \
+		and ["card", "approved", "receipt"].has(register.reader.state())
 
 ## Whether the customer in hand is the one on screen: first at the player's counter, and the player there.
 func here() -> bool:
@@ -727,6 +733,11 @@ func _on_manager_clicked() -> void:
 		open_office()
 	else:
 		go("desk")
+
+## A tap on the computer is the office, from wherever the desk can be run back to.
+func _on_computer_clicked() -> void:
+	if queue.station == "desk" or go("desk"):
+		open_office()
 
 # ---------------------------------------------------------------- the speech box
 
@@ -1473,7 +1484,7 @@ func _fill_stock(want: int) -> void:
 ## The office covers the title, the day card or the day summary, and hands them back when closed. In the
 ## middle of a day it opens at the manager's desk only, and the shop waits meanwhile (see office.gd).
 func open_office(tab := "") -> bool:
-	if mode == "job" and queue.station == "desk" and not travelling:
+	if mode == "job" and queue.station == "desk":    # on the way there counts
 		if main.office.is_open():
 			_show_office(tab)
 			return true

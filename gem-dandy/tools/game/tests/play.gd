@@ -71,6 +71,8 @@ func _run() -> void:
 	await _switching()
 	await _cutting_line()
 	await _managers_desk()
+	await _interrupted()
+	await _office_computer()
 	await _patience()
 	await _bills()
 	await _word_of_mouth()
@@ -806,17 +808,13 @@ func _managers_desk() -> void:
 	_join("buy")
 	flow.fetch_all()
 	flow.open_register()
+	var taken: int = game.stats.sales
 	flow.go("desk")
 	await _frames(2)
-	_check("begun on, they wait for the player", _at("register").stage == "register" and flow.waits_for_you(_at("register"))
-		and flow.pointer.text.contains("Press Register"), "%s %s" % [flow.state(), flow.pointer.text])
+	_check("begun on and left, the cashier sees it through", _at("register").stage == "staff_done"
+		and game.stats.sales == taken + 1 and not flow.register.visible and flow.register.step == "", str(flow.state()))
 	flow.main.shop.staff_clicked.emit("cashier")
-	_check("tapping the one who stands there goes back to it", flow.queue.station == "register" and flow.stage == "register"
-		and flow.register.visible, str(flow.state()))
-	for i in 20:
-		if flow.stage == "done":
-			break
-		flow.skip()
+	_check("tapping the one who stands there goes over to the register", flow.queue.station == "register", str(flow.state()))
 	flow.go("desk")
 	_check("said goodbye to, they are let go", _at("register").is_empty() or _at("register").stage != "done", str(flow.state()))
 
@@ -844,7 +842,9 @@ func _managers_desk() -> void:
 	_join("buy")
 	flow.fetch_all()
 	var chosen: Array = flow.job.items.map(func(it): return it.id)
+	flow.fast = false      # nothing moves while the office is open, so the sale is still in hand
 	flow.go("desk")
+	flow._on_player_arrived("desk")
 	var morning: int = flow.last_saved.get("money", -1)
 	_check("the desk opens the office", _press(flow.dialog, "Stock and staff") and main.office.is_open(), str(flow.state()))
 	main.office.show_tab("staff")
@@ -860,6 +860,7 @@ func _managers_desk() -> void:
 	main.office.close()
 	_check("closing it is back at the desk", flow.mode == "job" and flow.queue.station == "desk"
 		and _has_button(flow.dialog, "Stock and staff"), str(flow.state()))
+	flow.fast = true
 	flow.go("register")
 	_check("and the customer's order is as it was", flow.job.items.map(func(it): return it.id) == chosen
 		and flow.stage in ["checkout", "greet", "register"], str(flow.state()))
@@ -887,6 +888,297 @@ func _managers_desk() -> void:
 		and main.shop.stations.manager.visible and main.shop.stations.desk.visible, str(flow.state()))
 	_check("and plays through a day", await _finish_day(), str(flow.state()))
 	game.staff = []
+
+## At the manager's desk the back office opens whatever is going on, from the button or by tapping the
+## computer itself: clicked for real, so that nothing lies over either.
+func _office_computer() -> void:
+	print("the computer on the manager's desk")
+	for size in [Vector2i(1280, 720), Vector2i(430, 850), Vector2i(375, 590), Vector2i(844, 390)]:
+		root.size = size
+		await _staffed_shop()
+		flow._stand_at("register", true)
+		flow._present()
+		flow.fast = false
+		flow.go("desk")
+		await _frames(2)
+		await _tap_computer()
+		_check("%dx%d the computer opens it on the way to the desk" % [size.x, size.y], main.office.is_open(), str(flow.state()))
+		main.office.close()
+
+		# Everybody at work and talking, somebody waiting on nobody, a message and a note up.
+		await _staffed_shop()
+		await _until(func(): return not flow.travelling)
+		flow.fast = false
+		for spec in ["buy", "appraise:d_garnet", "cut:ruby:cabochon", "buy"]:
+			_join(spec)
+		await _until(func(): return flow.queue.everyone().any(func(t): return t.stage == "staff"))
+		flow.toast("Sold something", Style.GREEN, 9.0)
+		flow.news.tell("Level up", "A new level, and everything that comes with it, in a note that stays a while.")
+		await _frames(6)
+		for how in ["the button", "the computer"]:
+			if how == "the button":
+				await _tap_button(flow.dialog, "Stock and staff")
+			else:
+				await _tap_computer()
+			_check("%dx%d %s opens it with the shop busy" % [size.x, size.y, how], main.office.is_open(), str(flow.state()))
+			var before := str(flow.queue.everyone().map(func(t): return [t.stage, snappedf(t.work, 0.01), snappedf(t.waited, 0.01)]))
+			await _frames(20)
+			_check("  and the shop waits while it is open", before == str(flow.queue.everyone().map(
+				func(t): return [t.stage, snappedf(t.work, 0.01), snappedf(t.waited, 0.01)])))
+			main.office.show_tab("staff")
+			await _frames(3)
+			var day_off: Button = main.office.button("duty:cashier")
+			var let_go: Button = main.office.button("fire:cashier")
+			_check("  day off and letting go are there, greyed out with why", day_off != null and let_go != null
+				and day_off.disabled and let_go.disabled and day_off.text == "Day off: after closing"
+				and let_go.text == "Let go: after closing")
+			main.office.close()
+			await _frames(3)
+		_check("%dx%d closing it is back at the desk with its button" % [size.x, size.y], flow.queue.station == "desk"
+			and _has_button(flow.dialog, "Stock and staff"), str(flow.state()))
+
+		# From a counter, a tap on the computer runs back and opens it.
+		flow.fast = true
+		flow.go("inspect")
+		flow.fast = false
+		await _frames(4)
+		if main.shop.computer_clicked.get_connections().is_empty():
+			_check("computer_clicked is connected", false)
+		main.shop.computer_clicked.emit()
+		_check("%dx%d from a counter it runs back and opens" % [size.x, size.y], flow.queue.station == "desk"
+			and main.office.is_open(), str(flow.state()))
+		main.office.close()
+		flow.fast = true
+	root.size = Vector2i(1280, 720)
+	game.staff = []
+	await _frames(3)
+
+func _tap_at(at: Vector2) -> void:
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = at
+		e.global_position = at
+		root.push_input(e, true)
+		await _frames(2)
+
+func _tap_computer() -> void:
+	await _tap_at(main.shop.camera.project(main.shop.stations.computer_position()))
+
+func _tap_button(under: Node, words: String) -> void:
+	for b in under.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.begins_with(words):
+			await _tap_at(b.get_global_rect().get_center())
+			return
+
+## The player steps up to a counter somebody is hired for, at every step of every job, and walks off again.
+## Whoever works there comes back and sees to that customer: nobody is lost, paid for twice or left standing.
+## Played in real time (sped up), so that staff really do walk back.
+func _interrupted() -> void:
+	print("stepping in on the staff, and leaving again")
+	var ticks := Engine.physics_ticks_per_second
+	Engine.time_scale = 4.0
+	Engine.physics_ticks_per_second = 240
+	Engine.max_physics_steps_per_frame = 32
+
+	# At the register: the employee was at work, or free when the player stepped in.
+	for way in ["desk", "another counter", "in and straight out"]:
+		await _staffed_shop()
+		flow.fast = false
+		_join("buy")
+		await _until(func(): return _at("register").get("stage") == "staff")
+		flow.go("register")
+		if way != "in and straight out":
+			await _until(func(): return not flow.travelling)
+		await _handed_back("register, cashier at work, then left for %s" % way, "register",
+			"inspect" if way == "another counter" else "desk")
+	for step in ["walking up", "nothing fetched", "one piece fetched", "all fetched", "register open", "one box scanned",
+			"keying in a card", "card going through", "cash held out", "change being counted", "said goodbye"]:
+		var card: bool = step in ["keying in a card", "card going through"]
+		await _staffed_shop()
+		flow.go("register")
+		flow.fast = step != "walking up"
+		flow._join({"type": "buy", "count": 2, "method": "card" if card else "cash"})
+		flow.fast = true
+		var at: int = ["walking up", "nothing fetched", "one piece fetched", "all fetched", "register open",
+			"one box scanned", "keying in a card", "card going through", "cash held out", "change being counted",
+			"said goodbye"].find(step)
+		if at == 2:
+			flow.fetch_item(flow.job.items[0].id)
+		elif at >= 3:
+			flow.fetch_all()
+		if at >= 4:
+			flow.open_register()
+		if at == 5:
+			flow.register.ring_up(0)
+		elif at >= 6:
+			flow.register.ring_up(0)
+			flow.register.ring_up(1)
+		if step == "card going through":
+			for i in 12:    # a key at a time
+				if flow.register.reader.state() != "type":
+					break
+				flow.register.reader.auto_step()
+			_check("  the card is at the reader", flow.register.reader.state() == "card", flow.register.reader.state())
+		if step in ["cash held out", "change being counted"]:
+			flow.register._open_drawer()
+		if step == "change being counted":
+			flow.register.cash.take_offered()
+		if step == "said goodbye":
+			for i in 12:
+				if flow.stage == "done":
+					break
+				flow.register.auto_step()
+		await _handed_back("register, %s" % step, "register")
+
+	# At the inspection counter.
+	await _staffed_shop()
+	flow.fast = false
+	_join("appraise:d_garnet")
+	await _until(func(): return _at("inspect").get("stage") == "staff")
+	flow.go("inspect")
+	await _handed_back("inspection, appraiser at work", "inspect")
+	for step in [["appraise", "walking up"], ["appraise", "hello"], ["appraise", "stone on the tray"],
+			["appraise", "under the loupe"], ["appraise", "making the call"], ["appraise", "asked to buy"],
+			["sell", "stone on the tray"], ["sell", "cannot pay"], ["sell", "haggle just open"], ["sell", "haggle under way"],
+			["sell", "haggle over, not shaken on"], ["sell", "haggle after the laboratory"], ["sell", "result on screen"]]:
+		var what: String = step[1]
+		await _staffed_shop()
+		game.day = 9
+		game.money = 100000
+		flow.go("inspect")
+		flow.fast = what != "walking up"
+		_join("%s:d_garnet" % step[0])
+		flow.fast = true
+		var money: int = game.money
+		if not what in ["walking up", "hello"]:
+			flow.accept_look()
+		if what == "under the loupe":
+			flow.open_loupe()
+		elif what == "making the call":
+			flow.open_loupe()
+			flow.open_verdict()
+		elif what == "asked to buy":
+			flow.job["willing"] = true
+			flow.give_verdict(flow.right_answer())
+		elif what == "cannot pay":
+			game.money = 0
+			money = 0
+			flow.give_verdict(flow.right_answer())
+		elif what.begins_with("haggle") or what == "result on screen":
+			flow.give_verdict("lab" if what == "haggle after the laboratory" else flow.right_answer())
+		if what == "haggle under way":
+			flow.barter.haggle.send(flow.barter.haggle.lowest_for(2))
+		elif what == "haggle over, not shaken on":
+			flow.barter.haggle.send(flow.barter.haggle.high)
+		elif what == "result on screen":
+			flow.barter.no_deal()
+			for i in 4:
+				if flow.stage == "result":
+					break
+				flow.skip()
+		var job: Dictionary = flow.job
+		var called: String = job.get("call", "")
+		await _handed_back("inspection, %s: %s" % [step[0], what], "inspect")
+		if called != "":
+			# Their call stands, and whatever it had cost is not charged a second time.
+			var spent: int = job.get("offer", 0)
+			var back: int = Gems.value(job.stone.truth, job.stone.carats) if spent > 0 else 0
+			var fee: int = Days.LAB_FEE if called == "lab" else 0
+			if step[0] == "sell":
+				_check("  and the money is right", game.money == money - fee - spent + back and job.call == called,
+					"%d -> %d, fee %d, paid %d, sold on %d" % [money, game.money, fee, spent, back])
+
+	# At the cutting station.
+	await _staffed_shop()
+	flow.fast = false
+	_join("cut:ruby:cabochon")
+	await _until(func(): return _at("cut").get("stage") == "staff")
+	flow.go("cut")
+	await _handed_back("cutting, cutter at work", "cut")
+	for what in ["walking up", "hello", "backed out of the wheel", "stone finished"]:
+		await _staffed_shop()
+		flow.go("cut")
+		flow.fast = what != "walking up"
+		_join("cut:ruby:cabochon")
+		flow.fast = true
+		if what == "backed out of the wheel":
+			flow.accept_order()
+			_check("  nobody walks off with the stone on the wheel", not flow.go("desk") and flow.stage == "cutting")
+			main.cutting.back()
+		elif what == "stone finished":
+			flow.accept_order()
+			await _cut(0.9)
+		await _handed_back("cutting, %s" % what, "cut")
+
+	# Stepping up again while they are on their way back, over and over.
+	await _staffed_shop()
+	flow.go("register")
+	flow._join({"type": "buy", "count": 2, "method": "cash"})
+	flow.fetch_item(flow.job.items[0].id)
+	flow.fast = false
+	for i in 6:
+		flow.go("desk" if flow.queue.station == "register" else "register")
+		await _frames(10)
+	if flow.queue.station == "register":
+		flow.go("desk")
+	await _handed_back("register, in and out six times", "register")
+
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = ticks
+	flow.fast = true
+	game.staff = []
+
+## Is anybody hired and in their place, with a customer in front of them that they are doing nothing about?
+func _standing_idle() -> String:
+	for at in flow.queue.lines:
+		var t := _at(at)
+		if at == flow.queue.station or t.is_empty() or t.stage in ["walking", "waiting", "staff", "staff_done", "result", "done"]:
+			continue
+		if at == "register" and flow.register.step == "pay" and ["card", "approved", "receipt"].has(flow.register.reader.state()):
+			continue    # the card is going through by itself
+		var who: Dictionary = flow.team.helper(t.job)
+		if not who.is_empty() and flow.team.ready(who):
+			return "%s at %s" % [t.stage, at]
+	return ""
+
+## The player leaves the customer at `station` (unless they already have) and they must be seen to.
+func _handed_back(what: String, station: String, to := "desk") -> void:
+	var t := _at(station)
+	if t.is_empty():
+		_check(what, false, "nobody there to leave: " + str(flow.state()))
+		return
+	var job: Dictionary = t.job
+	var sales: int = game.stats.sales
+	var rep: int = game.reputation
+	var served: bool = t.stage in ["done", "result"]    # already settled before the player went
+	flow.fast = false
+	if flow.queue.station == station:
+		flow.go(to)
+	var idle := 0
+	var worst := 0
+	var where := ""
+	var stop := Time.get_ticks_msec() + 15000
+	while flow.mode == "job" and flow.queue.index_of(t) >= 0 and Time.get_ticks_msec() < stop:
+		await process_frame
+		var found := _standing_idle()
+		idle = idle + 1 if found != "" else 0
+		if idle > worst:
+			worst = idle
+			where = found
+	var gone: bool = flow.queue.index_of(t) < 0 or flow.mode != "job"
+	var lines: int = flow.day_log.filter(func(e): return e.text.contains(job.person.name)).size()
+	var clean: bool = not flow.register.visible and flow.register.step == "" and not flow.barter.is_open()
+	_check("%s: seen to" % what, gone and lines == 1 and clean and worst <= 5,
+		"gone %s, log %d, clean %s, idle %d frames (%s), %s" % [gone, lines, clean, worst, where, flow.state()])
+	if station == "register":
+		_check("  sold once, and no stars lost", game.stats.sales == sales + (0 if served else 1) and game.reputation >= rep,
+			"sales %d -> %d, rating %d -> %d" % [sales, game.stats.sales, rep, game.reputation])
+	elif not job.has("call") or job.get("right", false):
+		_check("  no stars lost", game.reputation >= rep or (job.has("call") and not job.right),
+			"rating %d -> %d, call %s" % [rep, game.reputation, job.get("call", "")])
+	flow.fast = true
 
 func _patience() -> void:
 	print("waiting")

@@ -490,7 +490,7 @@ func _shop_targets(out: Array, covering: bool) -> void:
 				live = at != "inspect" or flow.stage == "stone"
 			"desk":        # the cutting table
 				live = at != "cut" or (flow.stage == "greet" and flow.job.get("type") == "cut")
-			"manager":
+			"manager", "computer":
 				live = true
 			"staff":       # tapping them runs you to where they work
 				live = at != {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}[t_id]
