@@ -93,8 +93,8 @@ window.SLOPWARE = {
    ]
   },
   "gem-dandy": {
-   "prompts": 1,
-   "tokens": 30301546,
+   "prompts": 2,
+   "tokens": 31842410,
    "sharedWith": null,
    "versions": [
     {
@@ -206,14 +206,14 @@ window.SLOPWARE = {
      "n": 16,
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
-     "prompts": 0,
-     "tokens": 5118441
+     "prompts": 1,
+     "tokens": 6659305
     }
    ]
   },
   "gemstone-inspection": {
-   "prompts": 12,
-   "tokens": 6408548,
+   "prompts": 13,
+   "tokens": 6684141,
    "sharedWith": null,
    "versions": [
     {
@@ -257,6 +257,13 @@ window.SLOPWARE = {
      "note": "growth sectors a person can see, and a copy to play offline",
      "prompts": 1,
      "tokens": 258220
+    },
+    {
+     "n": 7,
+     "date": "2026-12-29T16:26:59-07:00",
+     "note": "the refractometer's choices say what the instrument shows",
+     "prompts": 1,
+     "tokens": 275593
     }
    ]
   },
