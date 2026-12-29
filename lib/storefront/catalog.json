@@ -1362,6 +1362,17 @@
     }
    ]
   },
+  "toot-suite": {
+   "title": "Toot Suite",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/toot-suite/",
+     "label": "/toot-suite/"
+    }
+   ]
+  },
   "tree-planner": {
    "title": "Christmas Tree Planner",
    "listings": [

@@ -46,9 +46,9 @@ func _ok(good: bool, what: String, detail := "") -> void:
 
 func _items(n: int) -> Array:
 	var all := [
-		{"name": "Dewdrop ruby ring", "price": 75}, {"name": "Rosie sapphire necklace", "price": 95},
-		{"name": "Starry emerald earrings", "price": 45}, {"name": "Honey diamond tiara", "price": 140},
-		{"name": "Velvet ruby bracelet", "price": 70}, {"name": "Jolly emerald ring", "price": 60}]
+		{"name": "Dewdrop ruby ring", "price": 7500}, {"name": "Rosie sapphire necklace", "price": 9475},
+		{"name": "Starry emerald earrings", "price": 4500}, {"name": "Honey diamond tiara", "price": 13999},
+		{"name": "Velvet ruby bracelet", "price": 7000}, {"name": "Jolly emerald ring", "price": 6000}]
 	return all.slice(0, n)
 
 ## Runs the till on for a while, in frames of a sixtieth.
@@ -241,7 +241,7 @@ func _run() -> void:
 	till.release()
 
 	print("the fetched pieces")
-	shop.set_stock([{"id": "a", "kind": "ring", "species": "ruby", "name": "Jolly ruby ring", "price": 60}])
+	shop.set_stock([{"id": "a", "kind": "ring", "species": "ruby", "name": "Jolly ruby ring", "price": 6000}])
 	shop.take_item("a")
 	_sale(1)
 	_ok(shop.goods.items.a.node.scale.x < 0.01, "the loose piece is tucked away while it is boxed")

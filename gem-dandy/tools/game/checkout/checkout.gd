@@ -10,6 +10,7 @@ signal scanned(index: int)    # the box of items[index] went across the scanner
 
 const Look = preload("res://checkout/look.gd")
 const Touch = preload("res://ui/touch.gd")
+const Cents = preload("res://data/cents.gd")
 
 # ---- where things are on the counter (x along it, z toward the cashier) ----
 const TOP := 0.48                        # the counter top
@@ -657,7 +658,7 @@ func _scan(i: int, box: Dictionary) -> void:
 	_flash = 1.0
 	_play("scan")
 	_events.append(i)
-	_popup("+$%d" % int(box.item.get("price", 0)), Color("#9dffb0"), Vector3(SCANNER_AT.x - 0.03, TOP + 0.19, SCANNER_AT.y), 0.9, 0.0009)
+	_popup("+" + Cents.words(int(box.item.get("price", 0))), Color("#9dffb0"), Vector3(SCANNER_AT.x - 0.03, TOP + 0.19, SCANNER_AT.y), 0.9, 0.0009)
 	for k in 5:
 		var star := Look.star(0.055, Color("#d8ffd0") if k % 2 == 0 else Color("#fff2a8"))
 		var a := TAU * k / 5.0 + 0.4

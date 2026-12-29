@@ -3,12 +3,16 @@ extends Control
 ## taps or inserts the card, it beeps "approved" and prints a receipt.
 ##   var reader = preload("res://cardreader/card_reader.gd").new()
 ##   parent.add_child(reader)          # fills its parent; hidden until open()
-##   reader.open(245)                  # approved() comes after the receipt, with the reader already closed
+##   reader.open(24500)                # approved() comes after the receipt, with the reader already closed
+## For a whole price the dollars are typed: $75 is 7, 5. For one with cents the digits are typed as they stand
+## and the point puts itself in: $24.75 is 2, 4, 7, 5. So it is always the numbers on the screen, in order. A
+## point typed on a keyboard is simply ignored.
 ## Keys are never removed or rebuilt: after a tap the finger's own release still goes to the pressed one.
 
 const Touch = preload("res://ui/touch.gd")
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
+const Cents = preload("res://data/cents.gd")
 
 signal approved
 signal wrong(entered: int)
@@ -16,7 +20,7 @@ signal placed                       # it has been laid out again: see device_rec
 
 const BASE := Vector2(340, 556)     # the terminal in its own units; _layout scales it to the screen
 const TOP_BAND := 80.0              # the game's top bar stays clear and usable
-const MAX_DIGITS := 6
+const MAX_DIGITS := 6               # of a whole price
 const LCD := Color("#d9f7d6")
 const LCD_BAD := Color("#ffd0d4")
 const LCD_GOOD := Color("#8ff09a")
@@ -116,8 +120,20 @@ func is_open() -> bool:
 func state() -> String:
 	return _state
 
+## What has been typed, in cents.
 func entered() -> int:
-	return int(_typed)
+	var whole := _digits_of(_amount).length() - (2 if _has_cents() else 0)
+	if not _has_cents() or _typed.length() <= whole:
+		return int(_typed) * Cents.DOLLAR
+	return int(_typed.left(whole)) * Cents.DOLLAR + int(_typed.substr(whole).rpad(2, "0"))
+
+func _has_cents() -> bool:
+	return _amount % Cents.DOLLAR != 0
+
+## The keys an amount is typed with.
+func _digits_of(amount: int) -> String:
+	@warning_ignore("integer_division")
+	return str(amount) if amount % Cents.DOLLAR != 0 else str(amount / Cents.DOLLAR)
 
 ## Where the terminal stands once it has slid up, in this control's own space.
 func device_rect() -> Rect2:
@@ -127,7 +143,7 @@ func device_rect() -> Rect2:
 func next_key() -> Button:
 	if _state != "type":
 		return null
-	var want := str(_amount)
+	var want := _digits_of(_amount)
 	if _typed == want:
 		return keys["enter"]
 	return keys[want[_typed.length()]] if want.begins_with(_typed) else keys["clear"]
@@ -146,7 +162,7 @@ func press(key: String) -> void:
 		_typed = _typed.left(-1)
 		Sfx.play("click")
 	elif key.length() == 1 and key >= "0" and key <= "9":
-		if _typed.length() >= MAX_DIGITS or (_typed == "" and key == "0"):
+		if _typed.length() >= (_digits_of(_amount).length() if _has_cents() else MAX_DIGITS) or (_typed == "" and key == "0"):
 			return
 		_typed += key
 		Sfx.play("tick")
@@ -159,7 +175,7 @@ func press(key: String) -> void:
 ## One correct press, for tests and skipping. During the card and receipt it jumps to the end.
 func auto_step() -> void:
 	if _state == "type":
-		var want := str(_amount)
+		var want := _digits_of(_amount)
 		if _typed == want:
 			press("enter")
 		elif want.begins_with(_typed):
@@ -181,7 +197,7 @@ func _enter() -> void:
 		_t = 0.0
 		_way = next_way if next_way != "" else ["tap", "insert"][randi() % 2]
 		_message.text = "Tap your card" if _way == "tap" else "Insert your card"
-		_digits.text = Ui.money(_amount)
+		_write(Ui.money(_amount))
 		_screen_colour(LCD)
 		_card.queue_redraw()
 		_place_card()
@@ -201,7 +217,26 @@ func _finish() -> void:
 
 func _show_typed() -> void:
 	_blink = 0.0
-	_digits.text = "$" + ("" if _typed == "" else Ui.money(entered()).substr(1)) + "_"
+	_write(_so_far() + "_")
+
+## What is typed as the screen shows it: "$24.7" on the way to $24.75.
+func _so_far() -> String:
+	if _typed == "":
+		return "$"
+	if not _has_cents():
+		return Ui.money(entered())
+	var whole := _digits_of(_amount).length() - 2
+	var dollars := Ui.money(int(_typed.left(whole)) * Cents.DOLLAR)
+	return dollars if _typed.length() < whole else dollars + "." + _typed.substr(whole)
+
+## The big figures, smaller when there are many of them.
+func _write(words: String) -> void:
+	_digits.text = words
+	var font := _digits.get_theme_font("font")
+	var px := 52
+	while px > 28 and font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _digits.size.x - 4.0:
+		px -= 2
+	_digits.add_theme_font_size_override("font_size", px)
 
 func _screen_colour(c: Color) -> void:
 	_screen_box.bg_color = c
