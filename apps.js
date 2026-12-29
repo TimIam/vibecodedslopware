@@ -955,6 +955,11 @@ window.SLOPWARE = {
      "n": 11,
      "date": "2026-12-27T11:54:34-07:00",
      "note": "Sprig is now Kirk, his head turns at the neck, and he starts #B4DA55"
+    },
+    {
+     "n": 12,
+     "date": "2026-12-29T05:50:18-07:00",
+     "note": "give Kirk side-swept hair in one lighter brown"
     }
    ]
   },

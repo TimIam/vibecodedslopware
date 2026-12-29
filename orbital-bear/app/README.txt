@@ -1,4 +1,4 @@
-ORBITAL BEAR 2.7
+ORBITAL BEAR 2.8
 A bear who does what your face does, live in OBS.
 
 START
