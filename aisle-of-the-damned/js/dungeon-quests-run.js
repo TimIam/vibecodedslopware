@@ -110,7 +110,7 @@ export function attachDungeonQuests(G, { say, wake, lootGear, dropAt, addToBag, 
   function pay(what, { xp, gold, level }, rank) {
     const paid = G.char.flags.dunPaid ||= [], k = key(what); if (paid.includes(k)) return false;
     paid.push(k); if (paid.length > PAID_KEPT) paid.splice(0, paid.length - PAID_KEPT);
-    const gain = G.char.level < W.MAX_LEVEL ? xp : 0; G.growth?.share(L => (L < W.MAX_LEVEL ? Q.rewardOf(run.inst, L).xp : 0), { beside: true }); gainXp(gain); G.char.gold += gold; queueClaim([], gold, gain);
+    const gain = G.char.level < W.MAX_LEVEL ? xp : 0; G.growth?.share(L => (L < W.MAX_LEVEL ? Q.rewardOf(run.inst, L).xp : 0)); gainXp(gain); G.char.gold += gold; queueClaim([], gold, gain);
     const it = lootGear(G.r, level, rank, G.char.cls); let where = '';
     if (it) { if (addToBag(it)) queueClaim([it]); else { dropAt([it], G.hero.x, G.hero.z); where = ' (your bag is full: it is on the floor)'; } }
     if (gain) floaty(`+${gain} XP`, G.hero.x, G.hero.z);

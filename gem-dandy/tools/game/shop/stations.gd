@@ -19,6 +19,8 @@ const PIECE_AT_LAP := Vector3(-0.2, LOW_TOP, 0.1)         # beside the wheel whe
 const MANAGER_AT := Vector3(-0.1, 0.0, 1.55)
 const MANAGER_SIZE := Vector2(1.0, 0.46)
 const MANAGER_TOP := 0.44
+const SEAT_AT := Vector3(-1.3, 0.0, 1.78)     # as shop.gd SEAT_AT
+const TABLE_AT := Vector3(-1.66, 0.0, 1.96)
 const SCREEN_AT := Vector3(-0.3, 0.0, -0.06)   # the computer's foot, on the manager's desk
 const SPIN := 16.0
 
@@ -28,6 +30,7 @@ var owned := false
 var busy := false
 var speed := 0.0
 var manager: Node3D           # the manager's desk
+var nook: Node3D                 # the chair and table for breaks, there with the manager's desk
 
 var _index_gear: Node3D
 var _lap: Node3D
@@ -41,14 +44,17 @@ func build() -> void:
 	_build_desk()
 	desk.visible = false
 	_build_manager()
+	_build_nook()
 	manager.visible = false
+	nook.visible = false
 
 ## What stands behind the counters, as room.staff_blocks gives furniture. (The cutting table is in line
 ## with the front counters, which nobody walks through from either side.)
 func staff_blocks() -> Array:
 	if not manager.visible:
 		return []
-	return [Rect2(MANAGER_AT.x - MANAGER_SIZE.x * 0.5, MANAGER_AT.z - MANAGER_SIZE.y * 0.5, MANAGER_SIZE.x, MANAGER_SIZE.y)]
+	return [Rect2(MANAGER_AT.x - MANAGER_SIZE.x * 0.5, MANAGER_AT.z - MANAGER_SIZE.y * 0.5, MANAGER_SIZE.x, MANAGER_SIZE.y),
+		Rect2(TABLE_AT.x - 0.15, TABLE_AT.z - 0.15, 0.3, 0.3)]
 
 ## The middle of the computer's screen, to tap on.
 func computer_position() -> Vector3:
@@ -78,6 +84,7 @@ func clear_piece() -> void:
 
 func set_manager(on: bool) -> void:
 	manager.visible = on
+	nook.visible = on
 
 func set_desk(is_owned: bool, tools: Array) -> void:
 	owned = is_owned
@@ -156,6 +163,43 @@ func _sign(holder: Node3D, words: String, size: Vector2, y: float, out: float, g
 		label.position = Vector3(0, y - (0.045 if gem else 0.0), z + face * 0.009)
 		label.rotation.y = 0.0 if face > 0.0 else PI
 		holder.add_child(label)
+
+## Where the staff take their breaks, by the manager's desk: a chair, and a little round table with the
+## coffee pot and a plate of donuts.
+func _build_nook() -> void:
+	nook = Node3D.new()
+	nook.name = "BreakNook"
+	add_child(nook)
+	var wood := Color("#a8633f")
+	var gold := Color("#eab552")
+	var seat := Node3D.new()
+	seat.position = SEAT_AT
+	seat.rotation.y = -1.1
+	nook.add_child(seat)
+	seat.add_child(Assets.box(Vector3(0.28, 0.04, 0.24), Color("#2ec4b6"), Vector3(0, 0.23, -0.03), 0.007))
+	seat.add_child(Assets.box(Vector3(0.28, 0.24, 0.04), Color("#2ec4b6"), Vector3(0, 0.4, -0.15), 0.007))
+	for x in [-0.11, 0.11]:
+		for z in [-0.13, 0.07]:
+			seat.add_child(Assets.cylinder(0.014, 0.012, 0.21, gold, Vector3(x, 0.105, z)))
+	var table := Node3D.new()
+	table.position = TABLE_AT
+	nook.add_child(table)
+	table.add_child(Assets.cylinder(0.15, 0.15, 0.028, wood, Vector3(0, 0.33, 0), 0.007))
+	table.add_child(Assets.cylinder(0.022, 0.028, 0.32, gold, Vector3(0, 0.16, 0)))
+	table.add_child(Assets.cylinder(0.08, 0.09, 0.02, gold, Vector3(0, 0.01, 0), 0.004))
+	table.add_child(Assets.cylinder(0.04, 0.052, 0.1, Color("#e8486f"), Vector3(-0.05, 0.394, -0.03), 0.006))    # the pot
+	table.add_child(Assets.cylinder(0.026, 0.034, 0.022, Color("#3b2346"), Vector3(-0.05, 0.455, -0.03), 0.004))
+	table.add_child(Assets.cylinder(0.068, 0.06, 0.012, Color("#fff6ea"), Vector3(0.055, 0.35, 0.045), 0.004))
+	for i in 3:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.01
+		torus.outer_radius = 0.03
+		torus.material = Assets.flat([Color("#ff8fb8"), Color("#c8874a"), Color("#8dffd9")][i], 0.6, false, 0.0, 0.003)
+		ring.mesh = torus
+		ring.position = Vector3(0.055, 0.366, 0.045) + Vector3([-0.03, 0.03, 0.0][i], [0.0, 0.0, 0.016][i], [0.01, 0.01, -0.025][i])
+		table.add_child(ring)
+	Assets.weld(nook)
 
 ## The manager's own desk: a broad top on two drawer blocks, a screen, a ledger, a lamp, a mug, a name
 ## plate for whoever comes round the front, and a high-backed chair.
