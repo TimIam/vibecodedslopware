@@ -17,7 +17,7 @@ let lastT = 0;
 // the HUD's own boxes, in viewport pixels (re-read five times a second: frames come and go with targets and fights)
 const HUD = ['#me', '#me-auras', '#party', '#shopbar', '#targetframe', '#questarrow', '#target-auras', '#encounter', '#toasts', '#zone', '.mapring', '#server', '#tracker', '#actionbar', '#menubar', '#chat', '#castbar', '#prompt', '#tipcard', '#levelcard', '#cards, #cards.all .cq-list'];
 let hudRects = [], hudAt = -1e9, hadTarget = false;
-function hudBoxes(now) {
+export function hudBoxes(now = performance.now()) {
   if (now - hudAt < 200) return hudRects;
   hudAt = now; hudRects = [];
   const hud = typeof document !== 'undefined' && document.querySelector('#hud');

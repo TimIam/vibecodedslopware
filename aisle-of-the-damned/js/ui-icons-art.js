@@ -36,7 +36,7 @@ const gearCut = (it, x, y, s) => {
   return `<svg x="${x}" y="${y}" width="${s}" height="${s}" viewBox="${i % cols * c} ${Math.floor(i / cols) * c} ${c} ${c}"><image href="${src}" width="${cols * c}" height="${rows * c}"/></svg>`;
 };
 export function gear(it, meta = {}) {
-  const pal = it.rarity ? 'q-' + it.rarity : 'q-common', pick = k => it[k] ?? meta[k];
+  const pal = meta.pal || (it.rarity ? 'q-' + it.rarity : 'q-common'), pick = k => it[k] ?? meta[k];
   const p = gearCut({ ...it, slot: pick('slot'), base: pick('base'), armorType: pick('armorType'), weaponType: pick('weaponType'), level: pick('level') }, 1.5, 1.5, 45);
   return p && svg('ic', `<rect width="48" height="48" fill="url(#bg-${pal})"/><rect width="48" height="48" fill="url(#ic-vig)"/><rect width="48" height="48" fill="url(#ic-pool)"/>${p}${pips(it.rarity)}`);
 }

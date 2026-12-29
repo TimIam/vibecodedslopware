@@ -23,7 +23,7 @@ const NOTE := "\\bnotes?\\b"
 ## Lone lowercase words the code uses as keys (the 3D models' data).
 const INTERNAL := ["centre"]
 ## Words that make "note" mean money.
-const MONEY := "\\$|\\b(cash|coins?|change|money|drawer|pay|paid|bills?|ones?|fives?|tens?|twenty|twenties|fifty|fifties|hundreds?|dollars?)\\b"
+const MONEY := "\\$|\\b(cash|coins?|change|money|drawer|pay|paid|bills?|ones?|fives?|tens?|twenty|twenties|fifty|fifties|hundreds?|dollars?|cents?|quarters?|dimes?|nickels?|penn(y|ies))\\b"
 
 
 func _init() -> void:

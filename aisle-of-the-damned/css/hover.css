@@ -1,0 +1,27 @@
+/* The pointer over somebody a skill can go to, the skills that can (js/ui-hover.js), and the attack button (js/ui-attack.js). */
+body[data-aim="foe"] #view:not(.turning):not(.ordering) { cursor: var(--cur-foe); }
+body[data-aim="ally"] #view:not(.turning):not(.ordering), body[data-aim="ally"] #party .frame .fsel { cursor: var(--cur-ally); }
+.crosshair:is(.foe, .friend)::after { content: ''; position: absolute; inset: -5px; background: linear-gradient(currentColor, currentColor) center/2px 100% no-repeat, linear-gradient(currentColor, currentColor) center/100% 2px no-repeat; filter: drop-shadow(0 0 1px #000); }
+.crosshair.friend { color: #4aee66; opacity: 1; }
+.crosshair.friend::after { inset: 5px; background-size: 4px 100%, 100% 4px; }
+
+#skillbar .slot:is(.aim-foe, .aim-ally) { z-index: 1; transform: translateY(-5px); filter: brightness(1.15); box-shadow: 0 0 0 1px #000, 0 0 0 3px #fff, 0 0 0 5px var(--lit), 0 0 0 6px #000, 0 0 16px 6px var(--lit); }
+#skillbar .slot.aim-foe { --lit: #ff5a44; --sign: var(--sign-foe); } #skillbar .slot.aim-ally { --lit: #4aee66; --sign: var(--sign-ally); }
+#skillbar .slot:is(.aim-foe, .aim-ally)::after { background: var(--sign) right 0 top 0/22px no-repeat; }
+
+#actionbar { display: grid; grid-template-columns: auto auto; column-gap: 9px; align-items: center; }
+#actionbar > #skillbar { grid-column: 2; } #actionbar > #xpbar { grid-column: 1 / -1; }
+#hud #btn-attack { position: relative; grid-column: 1; width: 56px; height: 56px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #0a0705; filter: none; box-shadow: 0 0 0 1px #000, 0 0 0 3px #d9c89a, 0 0 0 4px #000, 0 3px 4px 3px #0009; }
+#btn-attack > svg { display: block; width: 56px; height: 56px; border-radius: 50%; }
+#hud #btn-attack:hover > svg { filter: brightness(1.2); }
+#btn-attack::before { content: none; }
+#btn-attack .k { position: absolute; left: 50%; bottom: -5px; z-index: 3; transform: translateX(-50%); min-width: 16px; padding: 2px 4px; border-radius: 4px; text-align: center; font: 700 12px/1 var(--f-cond); color: #2a1a08; text-shadow: none; background: linear-gradient(#fffbee, #e8d8ac); box-shadow: 0 0 0 1px #2a1a08; }
+#btn-attack .lit { display: none; position: absolute; inset: -7px; width: auto; height: auto; margin: 0; z-index: 2; border-radius: 50%; pointer-events: none; background: repeating-conic-gradient(#fff 0 9deg, #ff2a12 14deg 31deg, #fff 36deg); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)); mask: radial-gradient(closest-side, #0000 calc(100% - 7px), #000 calc(100% - 6px)); animation: attacklit 5s linear infinite; }
+#hud #btn-attack.on { box-shadow: 0 0 0 1px #000, 0 0 0 9px #000, 0 0 20px 11px #ff3a14d0; }
+#btn-attack.on .lit { display: block; }
+#btn-attack.on > svg { filter: brightness(1.2) saturate(1.2); }
+@media (pointer: coarse) { #hud #btn-attack, #btn-attack > svg { width: 64px; height: 64px; } }
+/* no room in the row (a phone on its side, a big interface in a small window): beside the bar, over the menu keys and clear of the pet bar */
+#hud #actionbar.tight { column-gap: 0; } #hud .tight #btn-attack { position: absolute; left: calc(100% + 42px); bottom: 84px; }
+@keyframes attacklit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #btn-attack .lit { animation: none; } }

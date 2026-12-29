@@ -120,7 +120,7 @@ Headless test `manage/test_office.gd`.
   `Business.appraiser_call`, cutters `Business.cutter_score` and only learned cuts; seller offers follow the
   call they made and only if the till allows. It must be quick. At the end of a day pay `Business.wages`
   (show it in the summary), count `days` for staff on duty and add a skill step every `DAYS_PER_SKILL`.
-- **Developer commands** (localhost only): add `xp:N`, `money:N`, `office:<tab>`, `tool:<id>`, `learn:<cut>`,
+- **Developer commands** (localhost only): add `xp:N`, `money:N` (dollars; all sums inside are cents), `office:<tab>`, `tool:<id>`, `learn:<cut>`,
   `customer:cut:<species>:<cut>`, `cut:<score 0..100>` (finish the open cutting desk), `hire:<role>`, and
   make `skip` handle every new step.
 - **tests/play.gd**: keep all the old checks, add: restock and an empty counter, a lesson, a cutting order, an

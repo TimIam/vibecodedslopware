@@ -2,11 +2,11 @@
 
 A cartoon jewelry shop in Godot 4.6, live at `/gem-dandy/`. Tim asked for a simpler, friendlier game built round the idea of Gemstone Inspection Simulator (`gemstone-inspection/`, which stays as it is): people in the stubby style of Par for the Curse with wobbly physical movement, translucent cartoon gems, tutorial days, a handbook on the right with two example pictures from different angles for everything (except liquid-dish clues: a genuine stone with a green check beside the clue with a red X, same angle and light), a till that faces the cashier, and glass jewelry counters all round.
 
-Several customers at once (Tim's ask, like Supermarket Simulator): buyers line up at the register, which only checks people out; stones to inspect go to the inspection counter across from it, cutting orders to the cutting station at the other end, and the player runs between them. A hired cashier serves the line, a hired appraiser the inspection counter, a hired cutter the cutting station. Money is American bills only, no coins, and a customer never hands over a bill that is not needed. All shown text is American English ("register", never "till").
+Several customers at once (Tim's ask, like Supermarket Simulator): buyers line up at the register, which only checks people out; stones to inspect go to the inspection counter across from it, cutting orders to the cutting station at the other end, and the player runs between them. A hired cashier serves the line, a hired appraiser the inspection counter, a hired cutter the cutting station. Money is American bills and coins (quarters, dimes, nickels and pennies, which Tim asked for on 29 December 2026; before that there were none), and a customer never hands over a bill or coin that is not needed. All shown text is American English ("register", never "till").
 
 Stage two, which he asked for after the first release: a gem cutting desk whose tools are bought with takings, shop and display upgrades (like Supermarket Simulator), staff who cut and appraise, cuts that unlock as you learn them, and ringing up by sliding little jewelry boxes across a scanner, as at a supermarket. `tools/game/STAGE2.md` is its design.
 
-The manager's desk and the cutting station, which he asked for once there were staff ("you're just like hovering over them the whole time", "there needs to be a cutter's register and show the table"): with anybody on duty the player's own place is a desk behind the counters (`queue.station` `"desk"`, no customer in hand), looking over the shop, with the office's stock and staff to hand. Going to a counter takes it over: its employee steps back, and customers there are the player's until they leave. Whoever the player has begun on waits for them; whoever they have not is the employee's again. With nobody hired there is no desk, and before the cutting desk is bought no station.
+The manager's desk and the cutting station, which he asked for once there were staff ("you're just like hovering over them the whole time", "there needs to be a cutter's register and show the table"): with anybody on duty the player's own place is a desk behind the counters (`queue.station` `"desk"`, no customer in hand), looking over the shop, with the office's stock and staff to hand. Going to a counter takes it over: its employee steps back, and customers there are the player's until they leave; then the employee takes back whatever was left, from where it stands (Tim: "if I accidentally cancel their job, that they pick up when I leave their station"). A call already made on a stone stands, a lab fee is not charged twice, and a card already at the reader finishes by itself (`flow/queue.gd` `hand_over`, `flow/team.gd` `take_back`; `tests/play.gd` `_interrupted` steps in at every stage). At the desk the back office always opens, from its button or a tap on the computer (also Tim's ask), and what waits for closing is greyed out with why. With nobody hired there is no desk, and before the cutting desk is bought no station.
 
 ## Where things are
 
@@ -15,7 +15,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | To change | File (under `tools/game/`) |
 |---|---|
 | Stones, clues, prices, which case is which | `data/gems.gd` |
-| Tutorial days, sale prices, upgrades, arrival pace, patience, word of mouth | `flow/days.gd` |
+| Tutorial days, sale prices (and `ENDINGS`: how many of them end in cents, day by day), upgrades, arrival pace, patience, word of mouth | `flow/days.gd` |
 | Who is in the shop: the lines at the register, the inspection counter and the cutting station, waiting | `flow/queue.gd` |
 | The station buttons (Desk, Cutting, Register, Inspect) and the patience bars | `flow/stations.gd` |
 | Speech bubbles (who talks, where the bubble finds room); what they must keep off; the box of choices under them | `flow/bubble.gd`; `flow/clickable.gd`; `flow/dialog.gd` |
@@ -28,6 +28,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | Office: stock, shop, desk and staff tabs | `manage/` |
 | Boxes and scanner at the till (feel constants at the top) | `checkout/checkout.gd` |
 | Card reader for card sales: the player types the total and presses Enter | `cardreader/` |
+| Money: how a sum is written and rounded; how the bills and coins look on the screen; the same in 3D, reusable (`Bills.piece(value)`) | `data/cents.gd`; `cashdrawer/money.gd`; `shop/bills.gd` |
 | Cash sales: the overhead drawer and change by hand (drawer and feel constants) | `cashdrawer/` |
 | Sounds, all made in code | `core/sfx.gd` |
 | Saved state | `core/game.gd` |
@@ -86,7 +87,10 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - A cabochon is a smooth dome with no facets; the desk counts its steps as passes. Keep it that way.
 - The gem facts must stay true. A glass-filled ruby or emerald fracture is "filled", never oil or resin, and sending a stone to a laboratory is sometimes the right answer. The realistic game's `tools/core/GemEvidence.h` is the reference. No photographs from its sources.
 - The till's keys face the cashier and its small display faces the customer; the cashier stands behind the counter. `shop/test_shop.gd` prints the facings.
-- Tim: change should "stack to the ceiling if you give them 100 bills". From `TOWER_FROM` bills on (`cashdrawer/cash_drawer.gd`) they all go on one tower, `FULL_TOWER` of them reach the ceiling, and there is no limit. The drawer's slots must not move when the tower comes up: somebody is tapping them.
+- Every sum in the code is a whole number of **cents**: write `25 * Cents.DOLLAR`, never `25`, which is a quarter. Show money with `Ui.money` or `Cents.words` ("$25", "$24.75"). Only the pieces in the shop have prices with cents; haggling, fees, wages, tips, the supplier and cutting profits are rounded to whole dollars (`Cents.whole`). Saves before version 3 are in dollars and `core/game.gd` turns them into cents.
+- The card reader takes the digits as they are printed: 75 for $75, 2475 for $24.75, and the point puts itself in. There is no point key.
+- Change is judged by its total, never by which pieces make it, and the screen says what is due: Tim does not want the player to do sums.
+- Tim: change should "stack to the ceiling if you give them 100 bills", and 100 coins. From `TOWER_FROM` pieces on (`cashdrawer/cash_drawer.gd`) bills and coins all go on one tower, `FULL_TOWER` of them reach the ceiling, and there is no limit. The drawer's slots must not move when the tower comes up: somebody is tapping them.
 - The web export has no threads, so it needs no special headers.
 - Floor furniture that moves or is added must be listed in `room.floor_blocks()`, or behind the counters in `staff_blocks()` (`shop/room.gd`, `stations.gd`), or people walk through it.
 - Tim: on a phone the counter sits low and display cases fill both sides; desktop is left as it is. The cases on the floor exist only on an upright screen (`room.phone`), so walking is tested on both shapes: run `shop/test_walk.gd` after moving one, the gap past the left-hand pair is narrow.

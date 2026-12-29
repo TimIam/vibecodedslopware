@@ -404,7 +404,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     let best = null, bd = Infinity;
     for (const m of w.ents) {
       if (m.kind !== 'monster' || !m.alive || m.team === h.team || Math.abs(m.x - h.x) > reach || Math.abs(m.z - h.z) > reach || !fair(m) || skip.get(m.id) > t || held(m)) continue;
-      const d = D(m, h); if (d > (guard ? (m.aggroR || 9) + PULL.guard : reach) || !guard && !wanted(m)) continue;
+      const d = D(m, h); if (d > (guard ? noticeR(m) + PULL.guard : reach) || !guard && !wanted(m)) continue;
       if (!clearing && h.moving && h.move && (m.x - h.x) * h.move.x + (m.z - h.z) * h.move.y < 0) continue;      // you are walking away from it
       if (!C.canSee(h, m) || !clearing && (!clear(m.x, m.z) || w.cliff?.(h.x, h.z, m.x, m.z)) || bosses.some(b => D(b, m) < LEAD.boss)) continue;
       if (left.some(o => o.camp != null && o.camp === m.camp || D(o, m) < 6)) continue;      // it would bring one that is to be left alone

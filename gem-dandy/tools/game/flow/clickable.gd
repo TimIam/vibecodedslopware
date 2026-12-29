@@ -69,7 +69,7 @@ static func _shop(flow: Node, out: Array) -> void:
 				live = at != "inspect" or flow.stage == "stone"
 			"desk":    # the cutting station's table
 				live = elsewhere.call("cut") or (flow.stage == "greet" and flow.job.get("type") == "cut")
-			"manager":    # at it, a tap opens the office
+			"manager", "computer":    # at it, a tap opens the office
 				live = flow.has_station("desk")
 			"staff":
 				live = elsewhere.call(flow.team.STATION[target.id])
