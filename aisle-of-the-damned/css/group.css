@@ -12,6 +12,12 @@
 #party .frame :is(.fname, .bar, .auras) { grid-column: 2; }
 #party .frame .bar.hp { height: 12px; } #party .frame .bar.hp span { font-size: 10.5px; line-height: 12px; letter-spacing: .4px; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 #party .frame .bar.res { height: 5px; margin-top: 2px; } #party .frame .bar.res[hidden] { display: none; }
+/* their pet: a slim bar of its own, to click */
+#party .frame .fpet { grid-column: 2; position: relative; z-index: 1; display: block; width: calc(100% - 10px); height: 13px; min-height: 0; margin: 3px 0 0 10px; padding: 0; border: 0; border-radius: 3px; overflow: hidden; background: #0b0f0c; box-shadow: 0 0 0 1px #000, 0 0 0 2px #6d5230; filter: none; transform: none; cursor: var(--cur-act); }
+#party .frame .fpet[hidden] { display: none; }
+#party .frame .fpet i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#7fc77a, #3f8f45 45%, #235c2a); } #party .frame .fpet.low i { background: linear-gradient(#ff8a70, #d8392c 45%, #8a1410); }
+#party .frame .fpet span { position: absolute; inset: 0; padding: 0 5px; font: 700 10.5px/13px var(--f-cond); letter-spacing: .3px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; text-shadow: 0 1px 1px #000, 0 0 3px #000; }
+#party .frame .fpet:hover { filter: brightness(1.2); } #party .frame .fpet[aria-pressed="true"] { box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--gold); }
 #party .frame .fmenu { grid-column: 3; grid-row: 1 / span 3; position: relative; align-self: stretch; width: 24px; margin: -3px -7px -4px 0; padding: 0 5px; border: 0; border-radius: 6px; background: none; box-shadow: none; touch-action: manipulation; }
 #party .frame .fmenu[hidden] { display: none; } #party .frame .fmenu svg { display: block; width: 14px; height: 16px; fill: #d9c89a; }
 #party .frame .fmenu:hover { background: #ffffff1c; } #party .frame .fmenu:hover svg { fill: #fff; }
@@ -29,7 +35,7 @@
 /* fingers: the buttons are as tall as the frame, and wider */
 @media (pointer: coarse) {
   #hud .ghead button { min-height: 38px; padding: 6px 12px; font-size: 14px; } .ghead { width: 262px; }
-  #party .frame { width: 262px; } #party .frame.member { grid-template-columns: 26px minmax(0, 1fr) 36px; min-height: 48px; } #party .frame .fmenu { width: 46px; padding: 0 14px; }
+  #party .frame { width: 262px; } #party .frame.member { grid-template-columns: 26px minmax(0, 1fr) 36px; min-height: 48px; } #party .frame .fmenu { width: 46px; padding: 0 14px; } #party .frame .fpet { height: 20px; } #party .frame .fpet span { line-height: 20px; }
   #pmenu button { padding: 13px 14px; }
 }
 /* a phone on its side is not tall enough for six under each other: two and two, clear of the chat */

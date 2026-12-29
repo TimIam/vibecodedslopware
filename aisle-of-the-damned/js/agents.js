@@ -2,9 +2,10 @@
 // them is at any moment; js/agents-play.js is what they do near you, js/agent-talk.js what they say.
 //
 // An agent server always holds COUNT characters: the people who are on it, and agents in the seats left over (the highest
-// numbers leave first as people join). Nothing about them is stored or sent. Who agent 17 of server 3 is, and where it is at
+// numbers leave first as people join). The server stores nothing about them. Who agent 17 of server 3 is, and where it is at
 // a given second, is drawn from (server, agent, time) alone, so every client works out the same crowd by itself, and one
 // that is out of sight costs a few lookups.
+// The level here is the one they start at: what they earned beside you is kept with your character (js/growth.js).
 //
 //   createCast(serverId)                         -> [{ i, id, name, cls, race, level, pk, chatty }] x COUNT
 //   turnOf(a, t)                                 -> { n, start, end }: the stretch of time a spends in one place (seconds)
@@ -23,7 +24,7 @@ import { PLAZA_R } from './scale.js';
 export const COUNT = 128;
 export const TURN = 840;                       // seconds in one place before an agent goes somewhere else
 export const RULES = { town: 0.24, streets: 0.28, near: 0.7, run: 5.4, lane: 1.1 };      // near: how often one who could be where people are, is
-const LEVELS = [[1, 5, 34], [6, 10, 28], [11, 15, 22], [16, 20, 18], [21, 23, 10], [24, 25, 16]];       // how many of the 128 are in each band
+export const LEVELS = [[1, 5, 34], [6, 10, 28], [11, 15, 22], [16, 20, 18], [21, 23, 10], [24, 25, 16]];       // how many of the 128 are in each band
 export const isAgent = id => typeof id === 'string' && id.startsWith('agent:');
 
 const NAMES = ('Dorrit,Kelmo,Vashti,Bramwell,Oona,Tuck,Sable,Perrin,Yolande,Grubwick,Marrow,Fennick,Lunette,Cobb,Isolde,Rusk,Wendeline,Hark,Tamsin,Oslo,Bettany,Quill,Jorvik,Merriweth,Pim,Sorrel,Dunstan,Araminta,'

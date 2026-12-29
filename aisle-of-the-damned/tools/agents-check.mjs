@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The servers with agents, in the browser (js/agents-play.js): the four cards of the server page, a character made on one with
-// agents, who is about in town and in the fields, the player menu, the group, a whisper, a fight on the PvP one, and what they
-// cost a frame. Uses the GPU: not while somebody plays on this PC.
+// agents, who is about in town and in the fields, the player menu, the group, a whisper, a level 1 member who levels beside
+// you and stays levelled after a door and a reload, a fight on the PvP one, and what they cost a frame. Uses the GPU: not while somebody plays on this PC.
 //
 //   node aisle-of-the-damned/tools/agents-check.mjs [--shots <dir>]
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { chromium } from 'playwright-core';
@@ -53,6 +53,37 @@ const parts = {
     const at = await p.evaluate(id => { const g = __ad.objOf('e' + __ad.G.agents.get(id).ent.id), l = [...document.querySelectorAll('.lbl, .label, .nm')].map(e => e.innerText).join(' '); return { drawn: !!g, named: document.body.innerText.includes(__ad.G.agents.get(id).a.name) }; }, q.id); ok(at.drawn && at.named, 'it is drawn and named', JSON.stringify(at));
     const same = await p.evaluate(async id => { const G = __ad.G, q = G.agents.get(id), was = __ad.objOf('e' + q.ent.id); G.hero.x += 125; await run(1.2); const now = __ad.objOf('o' + id); return { was: !!was, now: now === was, ent: !!q.ent }; }, q.id); ok(same.was && !same.ent, 'far off it is a figure on its rounds again', JSON.stringify(same));
     await visit(p); const talk = await p.evaluate(async () => { const G = __ad.G, q = G.agents.debug().recs.find(q => q.ent?.alive), log = []; const Chat = __ad.ui.UI.Chat; G.agents.whisper(q.a.name, 'are you a bot?'); await run(8); return { name: q.a.name, log: document.querySelector('#chat, #log, .chat')?.innerText.slice(-500) }; }); ok(talk.log?.includes(talk.name), 'it answers a whisper', JSON.stringify(talk.log?.slice(-220))); await p.shot('talk'); await p.close();
+  },
+  async level() {
+    const p = await open(), who = { name: 'Tess', cls: 'butcher', race: 'hearthfolk', ruleset: 'pve', agents: true, level: 1, zone: 'furrowfield' }; await start(p, who);
+    const q = await p.evaluate(async () => {      // a level 1 agent, a stocker if there is one
+      const G = __ad.G, l = G.agents.debug().recs.filter(q => q.on && q.a.level === 1), q = l.find(q => q.a.cls === 'stocker') || l[0];
+      for (let i = 0; i < 20 && !G.party.some(p => p.id === q.a.id); i++) { q.downUntil = 0; G.hero.lastCombatAt = -99; if (i % 5 === 0) G.invite({ id: q.a.id, name: q.a.name, agent: true }); await run(1); }
+      await settle(20); return { id: q.a.id, name: q.a.name, cls: q.a.cls, in: G.party.some(p => p.id === q.a.id) };
+    }); ok(q.in, 'a level 1 agent joins', JSON.stringify(q));
+    const read = () => p.evaluate(id => { const G = __ad.G, e = G.world.ents.find(e => e.kind === 'ally' && e.partyId === id), name = G.agents.get(id).a.name; return { party: G.party.find(p => p.id === id)?.level ?? null, ent: e?.level, hp: e?.maxHp, hero: G.char.level, list: G.agents.list().find(a => a.id === id).level, frame: document.querySelector('#party .member .fname')?.lastChild.textContent || '', plate: [...document.querySelectorAll('.lbl')].map(l => l.innerText).find(t => t.includes(name)) || '' }; }, q.id);
+    const was = await read(); await p.shot('level-before');
+    const fought = await p.evaluate(async id => {      // real fights: from one monster to the next, until the member goes up twice
+      const G = __ad.G, h = G.hero, start = G.growth.levelOf(id, 1), log = { kills: G.char.kills, secs: 0 }; let lit = false;
+      for (; log.secs < 1500 && G.growth.levelOf(id, 1) < start + 2; log.secs += 1) {
+        const m = G.world.ents.filter(e => e.kind === 'monster' && e.alive && !e.rare && !e.champion && !e.def.livestock && e.level <= 4).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+        if (m) { if (Math.hypot(m.x - h.x, m.z - h.z) > 2) [h.x, h.z] = [m.x + 1.5, m.z]; G.attack(m); } else { h.x += 30; if (Math.abs(h.x) > 250) h.x = -200; }
+        await run(1, undefined, 0); if (!lit && G.growth.levelOf(id, 1) > start) { lit = true; break; }
+      }
+      log.kills = G.char.kills - log.kills; log.fx = G.fx.some(f => f.type === 'levelup'); return log;
+    }, q.id);
+    // the light goes up: look while it is there, with everything else out of the way
+    await p.evaluate(async () => { for (const c of ['#cards', '.toast']) document.querySelector(c)?.remove(); for (let i = 0; i < 7; i++) { __ad.G.step(0.05); __ad.render(); await new Promise(r => setTimeout(r, 30)); } }); await p.shot('level-up');
+    await p.evaluate(() => settle(20)); const now = await read(); ok(was.party === 1 && now.party === 2 && now.ent === 2 && now.list === 2 && now.hp > was.hp && /L2/.test(now.frame) && /L2/.test(now.plate) && fought.fx, `it levels from ${fought.kills} kills beside you`, JSON.stringify([was, now]));
+    await p.evaluate(id => { __ad.G.selectTarget(__ad.G.world.ents.find(e => e.partyId === id)); __ad.render(); }, q.id); await p.evaluate(() => settle(10)); const target = await p.evaluate(() => document.querySelector('#targetframe').innerText); ok(/\b2\b/.test(target), 'the target frame says so', JSON.stringify(target)); await p.shot('level-target');
+    await p.keyboard.press('u'); await p.evaluate(() => settle(6)); const win = await p.evaluate(n => [...document.querySelectorAll('#partyboard tr')].map(r => r.innerText).find(t => t.includes(n)), q.name); ok(/L2/.test(win || ''), 'and so does the group window', JSON.stringify(win)); await p.shot('level-window'); await p.keyboard.press('Escape');
+    // theirs alone, on open ground: the picture to look at
+    const theirs = await p.evaluate(async id => { const G = __ad.G, h = G.hero, e = G.world.ents.find(e => e.partyId === id); G.world.ents = G.world.ents.filter(e => e.kind !== 'monster'); G.selectTarget(null); [h.x, h.z] = [30, 34]; [e.x, e.z] = [33, 32]; await run(1); await settle(50); [e.x, e.z] = [h.x + 3, h.z - 1]; G.growth.share(L => (L === 2 ? 300 : 0)); for (let i = 0; i < 9; i++) { G.step(0.04); __ad.render(); await new Promise(r => setTimeout(r, 40)); } return { level: e.level, full: e.hp === e.maxHp, hero: G.char.level, fx: G.fx.filter(f => f.type === 'levelup').length }; }, q.id); await p.shot('level-theirs');
+    ok(theirs.level > 2 && theirs.full && theirs.hero === 2 && theirs.fx === 2, 'a level of their own is seen over them', JSON.stringify(theirs)); const L = theirs.level;
+    await p.evaluate(async () => { __ad.teleport('field', { zone: 'middling_wood' }); __ad.closeModals(); await run(2); await settle(10); }); const zone = await read(); ok(zone.party === L && zone.ent === L, 'after a change of zone it is still that level', JSON.stringify(zone));
+    await p.reload(); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 30000 }); await p.evaluate(async o => { await __ad.newChar(o); __ad.closeModals(); __ad.step(0.2); }, who);
+    const back = await p.evaluate(async id => { const G = __ad.G; for (let i = 0; i < 9 && !G.party.some(p => p.id === id); i++) { const q = G.agents.get(id); q.downUntil = 0; G.hero.lastCombatAt = -99; if (i % 3 === 0) G.invite({ id, name: q.a.name, agent: true }); for (let k = 0; k < 15; k++) { G.step(0.1); await new Promise(r => setTimeout(r, 100)); } } return { alone: G.agents.list().find(a => a.id === id).level, party: G.party.find(p => p.id === id)?.level, ent: G.world.ents.find(e => e.partyId === id)?.level, hero: G.char.level }; }, q.id);
+    ok(back.alone === L && back.party === L && back.ent === L, 'and after a reload, asked along again', JSON.stringify(back)); await p.close();
   },
   async pvp() {
     const p = await open(); await start(p, { name: 'Tilda', cls: 'bouncer', race: 'brassborn', ruleset: 'pvp', agents: true, level: 6, zone: 'furrowfield' }); const q = await visit(p); ok(q?.fighter, 'PvP: one is near', JSON.stringify(q));
