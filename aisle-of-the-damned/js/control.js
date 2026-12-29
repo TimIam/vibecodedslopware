@@ -61,9 +61,10 @@ export function attachControl(G, { pick = () => null } = {}) {
     return best;
   };
   // A skill they had better not use: a hold on what the group is about to hit (the wheel's Crowd control asks for one by
-  // itself), or a circle with somebody in it who is held.
+  // itself), a taunt on somebody who is held, or a circle with somebody in it who is held.
   function careless(e, ab, t) {
     if (breaks(ab.cc?.kind) && ab.target !== 'ally') return true;
+    if (ab.taunt && t && !S.mayHit(t)) return true;      // held, it is after nobody: a tank has the others to see to
     if (!ab.radius || ab.heal || (ab.damage == null && !ab.cc && ab.target !== 'enemy')) return false;
     const c = ab.target === 'self' ? e : t; if (!c) return false;
     for (const o of G.world.ents) if (o.alive && o.team !== e.team && C.dist(o, c) < ab.radius + SPLASH && !S.mayHit(o)) return true;
@@ -71,6 +72,8 @@ export function attachControl(G, { pick = () => null } = {}) {
   }
   /** What a companion was going to do (js/orders.js guide, or null: it has done its step), with the held ones left alone. */
   S.guide = (e, o) => {
+    const c = e.casting, at = c && G.world.byId(c.targetId);      // begun before the hold landed: not finished on it
+    if (at && at.team !== e.team && !breaks(c.ab.cc?.kind) && (!S.mayHit(at) || careless(e, c.ab, at))) C.cancelCast(G.world, e, 'held');
     if (!o) return o;
     const t = o.target && !S.mayHit(o.target) ? (G.orders?.rally ? null : S.nearest()) : o.target;
     return { ...o, target: t, skip: (ab, at) => !!o.skip?.(ab, at) || careless(e, ab, at) };

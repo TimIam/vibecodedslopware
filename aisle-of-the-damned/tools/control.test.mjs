@@ -72,6 +72,27 @@ test('the group and the pet keep off who is held, area skills and all, and hit t
   run(15, () => { other.autoTarget = h.id; }); assert.equal(held.hp, held.maxHp, 'not a scratch'); assert.ok(other.hp < other.maxHp); assert.ok(C.hasCC(G.world, held, 'mez')); assert.ok(pet.stats.dmgDone > 0);
   run(18, () => { held.autoTarget = other.autoTarget = h.id; }); assert.ok(held.hp < held.maxHp || !allies().some(a => a.autoTarget === held.id), 'over: it is an enemy like any other'); assert.equal(G.control.mayHit(held), true);
 });
+// Tim: "do not hit the controlled one" must never turn into "the group stands still"
+const PARTY = ['bouncer', 'butcher', 'mender', 'hexer'];
+const count = (G, run, secs, l) => { const n = new Map(l.map(m => [m, 0])), on = new Map(l.map(m => [m, 0])), taunts = []; let steps = 0; run(secs, () => { steps++; for (const f of G.world.fx) { const m = l.find(m => m.id === f.id), s = G.world.byId(f.src); if (m && f.type === 'dmg' && s?.kind === 'ally') n.set(m, n.get(m) + f.amount); if (f.type === 'use' && f.ability === 'not_on_the_list') taunts.push(f.tgt); } for (const a of G.world.ents) if (a.kind === 'ally') { const m = l.find(m => m.id === a.autoTarget); if (m) on.set(m, on.get(m) + 1); } }); return { n, on, taunts, steps }; };
+test('opening with control on one of three: the others come, the group fights those two and not the first; when it is over it counts again at once', async () => {
+  const { G, h, mob, run, cast } = await field('mender', { pals: PARTY }), three = [mob(8, 0), mob(9, 3), mob(9, -3)], [held, b, c] = three;
+  for (const m of three) { m.camp = 'three'; m.aggroR = 9.5; m.speed = 4; }
+  G.selectTarget(held); assert.ok(cast('sticky_floor').ok); run(1.5); assert.ok(C.hasCC(G.world, held, 'root')); assert.ok(b.autoTarget != null && c.autoTarget != null, 'they come'); assert.equal(G.control.attacking(), null, 'you attack nobody');
+  const r = count(G, run, 8, three); assert.equal(held.hp, held.maxHp, 'the first is left alone'); assert.equal(r.on.get(held), 0); assert.ok(!r.taunts.includes(held.id)); assert.ok(r.n.get(b) + r.n.get(c) > 3000, 'and nobody stands about'); assert.ok(r.on.get(b) + r.on.get(c) > r.steps * PARTY.length * 0.95);
+  assert.equal(G.control.attacking(), null, 'still nobody'); b.alive = c.alive = false; held.autoTarget = h.id; run(1); assert.equal(held.hp, held.maxHp, 'nobody else left: they wait');
+  let t = 0; while (C.hasCC(G.world, held, 'root') && t++ < 600) { held.autoTarget = h.id; run(0.05); } held.autoTarget = h.id; run(0.1); assert.ok(G.world.ents.filter(a => a.kind === 'ally').every(a => a.autoTarget === held.id), 'over: all of them, at once'); run(3); assert.ok(held.hp < held.maxHp);
+});
+test('control in the middle of a fight: whoever was on it goes over to the others; your attack on another one goes on', async () => {
+  const { G, h, mob, run, cast } = await field('auditor', { pals: PARTY }), a = mob(4, 0, true), b = mob(5, 3, true); G.attack(a); run(3); assert.ok(G.world.ents.filter(e => e.kind === 'ally').every(e => e.autoTarget === a.id), 'they attack with you');
+  for (const m of [a, b]) m.auras = m.auras.filter(x => !x.dot); assert.ok(cast('glazed_over').ok); run(0.2); off(G, a, 'you held it'); a.auras = a.auras.filter(x => !x.dot); C.applyCC(G.world, h, a, { kind: 'mez', duration: 7 }); const hp = a.hp;
+  const r = count(G, run, 6, [a, b]); assert.equal(a.hp, hp); assert.equal(r.on.get(a), 0); assert.ok(r.n.get(b) > 1500); assert.ok(!r.taunts.includes(a.id));
+  G.attack(b); run(1); h.cooldowns = {}; h.gcdUntil = 0; C.applyCC(G.world, h, a, { kind: 'mez', duration: 3 }); run(2); assert.equal(G.control.attacking(), b); assert.equal(a.hp, hp);
+});
+test('a tank does not take a held enemy off you, nor on a Defend order', async () => {
+  const { G, h, mob, run } = await field('hexer', { pals: ['bouncer', 'bouncer'] }), held = mob(3, 0, true), b = mob(3, 4, true); C.applyCC(G.world, h, held, { kind: 'mez', duration: 12 });
+  for (const order of [false, true]) { if (order) assert.ok(G.orders.give('defend', {}).ok); const seen = []; run(9, () => { held.autoTarget = b.autoTarget = h.id; b.tauntedUntil = 0; for (const f of G.world.fx) if (f.type === 'use' && f.ability === 'not_on_the_list') seen.push(f.tgt); C.applyCC(G.world, h, held, { kind: 'mez', duration: 1 }); held.dr = {}; }); assert.ok(seen.length, 'they do taunt'); assert.ok(!seen.includes(held.id), order ? 'told to defend' : 'by themselves'); assert.equal(held.hp, held.maxHp); }
+});
 test('nobody else about: they wait. You hit it: they join in. An order goes through too', async () => {
   const { G, h, mob, run } = await field('mender', { pals: TEAM }), m = mob(5, 0, true); G.selectTarget(m); assert.ok(G.cast(1, true).ok);
   run(5, () => { m.autoTarget = h.id; }); assert.equal(m.hp, m.maxHp); assert.ok(C.hasCC(G.world, m, 'root'));

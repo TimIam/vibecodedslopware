@@ -70,10 +70,11 @@ Tim: "anytime you CC, you should not engage into combat ... if my mouse is hover
 
 | Skills | What a blow does to it | Your own attack | Group and pet |
 |---|---|---|---|
-| Glazed Over, Quarterly Review, Hold Music (mez), Sweet Dreams (sleep), Sticky Floor, Welcome Mat (root; a fear would count too) | Ends a mez or sleep at once, a root after 8% of the health | Never starts. Stops if it was on that enemy and the hold takes; goes on if it was on another | Keep off until it ends: swings, skills, areas that would reach it. They take another enemy, or wait |
+| Glazed Over, Quarterly Review, Hold Music (mez), Sweet Dreams (sleep), Sticky Floor, Welcome Mat (root; a fear would count too) | Ends a mez or sleep at once, a root after 8% of the health | Never starts. Stops if it was on that enemy and the hold takes; goes on if it was on another | Keep off until it ends: swings, skills, areas that would reach it. A cast already begun on it is dropped. They take another enemy, or wait. (A poison already on it still wakes it) |
 | Velvet Rope, Wet Floor Sign, Lasso, Shrinkflation (snare), Objection! (silence) | Nothing | Never starts. One that is on goes on | Fight on |
 | Shield Bash, Express Jab, Sucker Punch, Sic 'Em (stun), Hamstring Hook, Write-Up (snare) | Nothing | A blow like any other: starts the fight | Fight on |
 
+- The rest of the group stays busy: whoever else is in the fight is fought, by those who were on the held one as well. Held, an enemy counts as after nobody: no tank taunts it and nobody defends you against it. The moment the hold ends it is an enemy like any other.
 - A deliberate act goes through: a right-click, the attack button, a skill that hurts on your target, the pet's Attack, an attack mark. It counts for the holds that are on the enemy at that moment; a new one is spared again.
 - If somebody else holds what you go on hitting yourself, your group goes on too: that hold is lost anyway.
 - Companions no longer put a mez or a root on what the group is hitting. The wheel's Crowd control still asks for one.

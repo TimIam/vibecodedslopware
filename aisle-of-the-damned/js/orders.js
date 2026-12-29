@@ -352,7 +352,7 @@ export function attachOrders(G, { say = () => { } } = {}) {
   S.posted = e => { const on = !!rally || jobs.has(e.id) || (!!guard && guard.id !== me() && C.dist(e, G.hero) < RULES.reach); if (on) e.trail = null; return on; };
   function nearest(ok, to) {
     let best = null, bd = 1e9;
-    for (const o of G.world.ents) { if (!o.alive || o.kind !== 'monster' || o.team === G.hero.team || o.autoTarget == null || o.evading || (o.def?.livestock && o.bolt) || spared(o) || !ok(o)) continue; const d = H(o.x - to.x, o.z - to.z); if (d < bd) { bd = d; best = o; } }
+    for (const o of G.world.ents) { if (!o.alive || o.kind !== 'monster' || o.team === G.hero.team || o.autoTarget == null || o.evading || (o.def?.livestock && o.bolt) || spared(o) || G.control?.mayHit(o) === false || !ok(o)) continue; const d = H(o.x - to.x, o.z - to.z); if (d < bd) { bd = d; best = o; } }
     return best;
   }
 
