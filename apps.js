@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "toot-suite": {
    "prompts": 2,
-   "tokens": 640864,
+   "tokens": 648383,
    "sharedWith": null,
    "versions": [
     {
@@ -60,13 +60,20 @@ window.SLOPWARE = {
      "date": "2026-12-29T11:34:30-07:00",
      "note": "a paper-theatre side scroller cut from a public domain 1928 cartoon",
      "prompts": 2,
-     "tokens": 640864
+     "tokens": 624757
+    },
+    {
+     "n": 2,
+     "date": "2026-12-29T11:38:49-07:00",
+     "note": "Version entry for Toot Suite",
+     "prompts": 0,
+     "tokens": 23626
     }
    ]
   },
   "gem-dandy": {
    "prompts": 1,
-   "tokens": 25297716,
+   "tokens": 25312917,
    "sharedWith": null,
    "versions": [
     {
@@ -158,13 +165,20 @@ window.SLOPWARE = {
      "date": "2026-12-29T10:04:14-07:00",
      "note": "a manager's desk, a cutting table, change that piles high and cuts that show",
      "prompts": 0,
-     "tokens": 6123058
+     "tokens": 3964278
+    },
+    {
+     "n": 14,
+     "date": "2026-12-29T11:07:12-07:00",
+     "note": "staff pick up what you leave, and the office computer always opens",
+     "prompts": 0,
+     "tokens": 2173981
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 12,
-   "tokens": 6396508,
+   "tokens": 6397381,
    "sharedWith": null,
    "versions": [
     {
@@ -200,7 +214,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T07:56:55-07:00",
      "note": "a digital microscope with a stereoscope, a laboratory that prints its own reports",
      "prompts": 6,
-     "tokens": 2659289
+     "tokens": 2660162
     }
    ]
   },
