@@ -717,6 +717,7 @@ export function stepWorld(w, dt) {
         }
         w.fx.push({ type: 'dmg', id: ev.tgt, src: ev.src, amount: ev.amount, crit: ev.crit, ability: ev.ability, direct: ev.direct, pre: ev.pre, ...p }); break;
       case 'heal': if (ev.amount >= 1) w.fx.push({ type: 'heal', id: ev.tgt, src: ev.src, amount: ev.amount, pre: ev.pre, ...p }); break;
+      case 'regen': w.fx.push({ type: 'regen', id: ev.tgt, src: ev.src, amount: ev.amount, ...p }); break;      // for js/meter.js only
       case 'cc': w.fx.push({ type: 'cc', id: ev.tgt, src: ev.src, kind: ev.kind, dur: ev.dur, dr: ev.dr, ...p }); break;
       case 'immune': w.fx.push({ type: 'text', id: ev.tgt, text: ev.why === 'dr' ? 'IMMUNE (DR)' : 'IMMUNE', ...p }); break;
       case 'dodge': w.fx.push({ type: 'text', id: ev.tgt, text: 'DODGE', ...p }); break;
