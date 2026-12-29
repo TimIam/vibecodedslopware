@@ -33,6 +33,7 @@ export const LEAD = {      // showing the way. Metres and seconds
   wait: 12,                             // they wait this long for you, and come back
   again: [90, 240, 600], chosen: [40, 120, 300],      // not followed: until the next try, longer every time
   rest: { done: 12, elsewhere: 60, order: 60, no: 480, lost: 10 },
+  window: 30,                           // a window you open on the way: they wait this long
   away: 180,                            // nothing done for this long: nobody is there, and nobody is prodded
   ask: 420, card: 45,                   // "what are we doing?" again after this; how long the card stays
   boss: 18, level: 3,                   // no nearer to a boss; quests this far above you are not pushed
@@ -471,11 +472,14 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     else if (plan.id === 'gather') { if (h.chopping || G.channel) worked = t; if (t - worked > PULL.idle && t - acted < LEAD.away) { speak(voice(), 'done_gather'); wrap(); } }
     if (plan.id === 'find' && Object.keys(G.char.quests?.active || {}).length > had) { set({ id: 'quest', chosen: true }); speak(voice(), 'ok_quest'); }
     if (ordered()) { if (lead) end('order'); prey = null; still = t; return; }
-    const busy = env.busy() || idleWork(); if (busy) { still = t; if (lead && !foes.length) end('elsewhere'); }
+    const busy = env.busy() || idleWork(); if (busy) still = t;
+    if (lead && !foes.length) {      // a look into the bag on the way: they stand still for it. Before you came along, or for long, it is the end of it
+      if (!busy) lead.idle = 0; else { lead.idle ||= t; if (!lead.followed || t - lead.idle > LEAD.window) end('lost'); else { lead.spot = null; lead.at = t; lead.x = h.x; lead.z = h.z; } }
+    }
     const wait = plan.chosen ? LEAD.keen : LEAD.idle, bored = !foes.length && !asleep.length && !G.inCombat?.() && !busy && t - still > wait && t - acted < LEAD.away, may = env.on() || plan.chosen;
     if ((lead || bored && may || foes.length || t - hotAt < PULL.hot || plan.id === 'grind') && t - goalAt > (lead || bored ? 1 : 2)) look();
     if (!busy || foes.length) hunting();
-    if (lead) guiding();
+    if (lead) { if (!busy || foes.length) guiding(); }
     else if (bored && may && !prey && t >= restAt && goalAt === t) {
       if (goal) { if (plan.id !== 'grind' || H(goal.x - h.x, goal.z - h.z) > PULL.reach || G.mode === 'town') start(goal); }      // (nearer than that hunting() has it, or somebody has to rest or start)
       else if (plan.id === 'find' || plan.id === 'grind') { speak(voice(), plan.id === 'find' ? 'noquest' : 'noprey'); wrap(); }

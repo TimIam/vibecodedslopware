@@ -110,6 +110,11 @@ test('you stay: they come back, and try again only after a good while, longer ev
 test('looking for a way round does not wear out their patience, nor stretch it', () => {
   const g = trip({ foes: [[34, 0, { camp: 'x' }], [60, 3]], walls: GORGE }), h = trip({ foes: [] }); for (const q of [g, h]) q.run(LEAD.keen + 6 + LEAD.wait + 4); assert.equal(h.P.lead, null); assert.equal(g.P.lead, null, 'back again all the same');
 });
+test('a look into the bag on the way is a pause, not the end; before you came along it is the end', () => {
+  let g = trip({ foes: [] }); g.go(8); assert.equal(g.P.lead?.phase, 'lead'); g.G.busy = true; g.stop(); g.run(6); assert.ok(g.P.lead && !g.P.lead.spot, 'they wait'); g.G.busy = false; g.go(20); assert.ok(F.dist(g.hero, { x: 70, z: 0 }) < 9, 'and on: ' + g.hero.x);
+  g = trip({ foes: [] }); g.go(8); g.G.busy = true; g.stop(); g.run(LEAD.window + 2); assert.equal(g.P.lead, null, 'not for ever');
+  g = trip({ foes: [] }); g.run(5); assert.equal(g.P.lead?.phase, 'wait'); g.G.busy = true; g.run(0.5); assert.equal(g.P.lead, null);
+});
 test('nobody there: nobody is prodded for ever', () => { const g = rig({ foes: [[60, 0]] }); g.run(1500); assert.ok(g.lines.length <= 4, String(g.lines.length)); });
 test('you go somewhere else: it ends at once', () => {
   const g = rig({ foes: [[60, 0]] }); g.run(18); assert.ok(g.P.lead); g.toward(-90, 10); g.run(1.5); assert.equal(g.P.lead, null); g.stop(); g.run(30); assert.equal(g.P.lead, null, 'and not again straight away');
