@@ -1,0 +1,15 @@
+{
+ "id": "gemini-helium",
+ "model": "Gemini Helium",
+ "modelId": "gemini-helium-high",
+ "maker": "Google",
+ "effort": "high",
+ "harness": "Antigravity",
+ "minutes": 7,
+ "date": "2026-12-30",
+ "statement": "I carved Lincoln from his late-war photographs and life mask: a tall, bony skull, high furrowed brow, deeply shadowed asymmetrical eyes, and gaunt cheekbones tapering into a firm shaved mouth and squared beard. I kept the right-cheek mole, slightly prominent ears, and swept-back hair honest rather than idealized, resting the solid frock-coat shoulders on a quiet classical socle.",
+ "triangles": 126800,
+ "bytes": 2453340,
+ "sourceBytes": 822932,
+ "script": "make.py"
+}

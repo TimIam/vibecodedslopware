@@ -1,0 +1,15 @@
+{
+ "id": "gemini-neon",
+ "model": "Gemini Neon",
+ "modelId": "gemini-4-neon-high",
+ "maker": "Google",
+ "effort": "high",
+ "harness": "Antigravity",
+ "minutes": 15,
+ "date": "2026-12-30",
+ "statement": "I sought the weary gravity of Lincoln's late-war face: high asymmetrical brows, deep-set eyes, bony cheekbones, and gaunt hollows framed by a clean upper lip and low-cut beard. Rather than smoothing him into classical symmetry, I kept the aquiline profile, right-cheek mole, and lean throat above a loose bow tie. The aim was quiet endurance, held in form and shadow alone.",
+ "triangles": 119172,
+ "bytes": 2305200,
+ "sourceBytes": 643978,
+ "script": "make.py"
+}

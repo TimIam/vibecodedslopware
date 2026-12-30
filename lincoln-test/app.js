@@ -36,15 +36,12 @@ function change(picks) { if (open()) return; my.picks = picks; save(); draw(); }
 function rating(id) {
   const box = el("div", null, "rating"), now = stars(id), set = (n) => () => change(rate(my.picks, id, stars(id) === n ? null : n));
   box.setAttribute("role", "group"); box.setAttribute("aria-label", `Rate ${label(id)}`);
-  const row = el("div", null, "stars");
-  for (let n = 1; n <= 5; n++) {
-    const b = el("button", "★", now >= n ? "on" : ""); b.setAttribute("aria-label", plural(n, "star") + `, ${TIERS[n]} tier`); b.setAttribute("aria-pressed", now === n); b.dataset.n = n;
-    b.disabled = open(); b.addEventListener("click", set(n)); row.append(b);
+  for (const n of [5, 4, 3, 2, 1, 0]) {
+    const b = el("button", TIERS[n]); b.dataset.n = n; b.setAttribute("aria-pressed", now === n); if (n) b.setAttribute("aria-label", `${TIERS[n]} tier`);
+    b.disabled = open(); b.hidden = open() && now !== n; b.addEventListener("click", set(n)); box.append(b);
   }
-  const zero = el("button", TIERS[0], "zero" + (now === 0 ? " on" : "")); zero.setAttribute("aria-pressed", now === 0); zero.dataset.n = 0; zero.disabled = open(); zero.addEventListener("click", set(0));
-  if (open() && now !== 0) zero.hidden = true;
   if (open() && now === null) box.hidden = true;
-  box.append(row, zero); return box;
+  return box;
 }
 function picture(id, w = 168) {
   const b = el("button", null, "pic"), img = el("img"); img.src = thumb(by.get(id)); img.alt = ""; img.width = w; img.height = Math.round(w * 8 / 7); img.draggable = false; img.loading = "lazy";
@@ -91,6 +88,27 @@ function tiers() {
   const rest = my.order.filter((id) => stars(id) === null), ul = $("#tray ul"), x = ul.scrollLeft;
   ul.replaceChildren(...rest.map((id) => chip(id))); ul.scrollLeft = x;
 }
+
+// Everything on one screen: the busts still to place as large as they can be, those already in a tier about half that.
+const ruler = el("div"); ruler.style.cssText = "position:fixed;visibility:hidden;height:100svh"; document.body.append(ruler);
+function fit() {
+  const play = $("#play"), tray = $("#tray"); delete play.dataset.fits; play.style.removeProperty("--small"); play.style.removeProperty("--large");
+  if (mode !== "tiers" || open()) return;
+  const TALL = 8 / 7, box = (e) => e.getBoundingClientRect(), side = getComputedStyle(play).display === "grid";
+  const room = ruler.offsetHeight - (box(play).top + scrollY) - (side ? 34 : box($("#play header")).height + box($("#post")).height + 34);
+  const wide = $("#tray ul").clientWidth, row = $("#rows [data-list]").clientWidth - 8, left = $("#tray ul").children.length, full = $$("#rows [data-list]").map((u) => u.children.length);
+  const lines = (n, w, across) => Math.ceil(n / Math.max(1, Math.floor((across + 4) / (w + 4))));
+  const rows = (w) => box($("#rows .shut")).height + 4 + full.reduce((h, n) => h + Math.max(1, lines(n, w, row)) * (w * TALL + 4) + 6, 0);
+  const large = (h) => { for (let w = 132; w >= 30; w--) if (lines(left, w, wide) * (w * TALL + 4) <= h) return w; return 0; };
+  let small = 24, big = 48;
+  for (let w = 72; w >= 22; w -= 2) { const b = large(room - rows(w)); if (left ? b >= w * 1.9 && b >= 40 : rows(w) + 60 <= room) { small = w; big = b || 60; play.dataset.fits = "yes"; break; } }
+  play.style.setProperty("--small", small + "px"); play.style.setProperty("--large", big + "px"); tray.scrollTop = 0;
+}
+addEventListener("resize", fit); document.fonts?.ready.then(fit);
+const story = (on) => { document.body.classList.toggle("told", on); $("#more").setAttribute("aria-expanded", on); };
+$("#more").addEventListener("click", (e) => { e.stopPropagation(); story(!document.body.classList.contains("told")); });
+addEventListener("click", (e) => { if (!e.target.closest("#story")) story(false); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") story(false); });
 
 // ---- knockout ----
 let view = null, line = [], shown = "", busy = 0;
@@ -139,7 +157,7 @@ function bar() {
   $("#shelf").hidden = mode !== "gallery"; $("#tray").hidden = mode !== "tiers";
   const ol = $("#shelf ol"), x = ol.scrollLeft; ol.replaceChildren(...my.picks.map((p, i) => chip(p[0], i + 1))); ol.scrollLeft = x;
   const did = [n && `${n} of ${entries.length} rated`, d && `${plural(d, "knockout match", "knockout matches")}`].filter(Boolean).join(", ");
-  $("#note").textContent = ready ? `${did}. The names stay covered until you send.` : did ? `${did}. ${plural(LEAST - n - d, "more")} to go before you can send.` : mode === "tiers" ? "Drag the busts into the tiers. Three are enough to send." : `Rate at least ${LEAST} busts to send your ballot.`;
+  $("#note").textContent = ready ? `${did}. The names stay covered until you send.` : did ? `${did}. ${LEAST - n - d} more to go before you can send.` : mode === "tiers" ? "Drag the busts into the tiers. Three are enough to send." : `Rate at least ${LEAST} busts to send your ballot.`;
   $("#send").disabled = !ready;
 }
 $("#send").addEventListener("click", async () => {
@@ -161,7 +179,15 @@ $("#again").addEventListener("click", () => { my.seen = null; save(); draw(); sc
 
 // ---- the three ways ----
 let mode = keep.get("lincoln-mode"); if (!["gallery", "knock", "tiers"].includes(mode)) mode = "gallery";
-function go(m) { mode = m; keep.set("lincoln-mode", m); draw(); }
+function go(m) {
+  // Into the tier list the words at the top slide away to the right (on a phone, into the menu), and back out of it.
+  const s = $("#story"), was = s.getBoundingClientRect(), turned = (m === "tiers") !== (mode === "tiers");
+  mode = m; keep.set("lincoln-mode", m); story(false); if (turned && m === "tiers") scrollTo(0, 0); draw();
+  if (!turned || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const now = s.getBoundingClientRect(), menu = getComputedStyle($("#more")).display !== "none", ease = { duration: 420, easing: "cubic-bezier(.3,.7,.2,1)" };
+  if (menu && m === "tiers") s.animate([{ visibility: "visible", opacity: 1, transform: "none" }, { visibility: "visible", opacity: 0, transform: "translateX(100%)" }], ease);
+  else if (menu || was.width < innerWidth) s.animate([{ transform: `translate(${was.left + was.width / 2 - now.left - now.width / 2}px,${was.top - now.top}px)` }, { transform: "none" }], ease);
+}
 $$("#modes button").forEach((b, i, all) => {
   b.addEventListener("click", () => go(b.dataset.mode));
   b.addEventListener("keydown", (e) => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; const live = all.filter((x) => !x.hidden), to = live[(live.indexOf(b) + d + live.length) % live.length]; go(to.dataset.mode); to.focus(); });
@@ -175,7 +201,7 @@ function draw() {
   const late = open() ? entries.filter((e) => !my.seen.includes(e.id)).length : 0;
   $("#fresh").hidden = !late; $("#fresh span").textContent = `${plural(late, "new bust")} came in since you were here.`;
   if (mode === "gallery") wall(); if (mode === "tiers") tiers(); if (mode === "knock") knock();
-  bar(); $("#cover").hidden = open(); $("#open").hidden = !open();
+  bar(); fit(); $("#cover").hidden = open(); $("#open").hidden = !open();
   if ($("#look").open && at) $("#l-rate").replaceChildren(rating(at));
 }
 draggable($("#play"), {
@@ -199,7 +225,7 @@ function table() {
     b.addEventListener("click", (ev) => { ev.stopPropagation(); look(e.id); });
     name.append(b, el("small", e.effort ? `${e.maker} · ${e.effort} effort` : e.maker));
     if (r.votes) score.append(el("small", `± ${r.give}`));
-    if (mean !== null) tier.append(el("small", `${mean.toFixed(1)} of 5 stars`));
+    if (mean !== null) tier.append(el("small", plural(rated, "rating")));
     tr.append(el("td", r.votes ? i + 1 : "–", "rank"), pic, name, score, tier, el("td", firsts || "–", "num"));
     tr.addEventListener("click", () => look(e.id));
     return tr;

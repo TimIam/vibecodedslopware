@@ -101,7 +101,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 3,
-   "tokens": 36072275,
+   "tokens": 36253314,
    "sharedWith": null,
    "versions": [
     {
@@ -263,13 +263,13 @@ window.SLOPWARE = {
      "date": "2026-12-30T06:51:36-07:00",
      "note": "weekly payday, bills, the bank, and $12,000 from Grandma",
      "prompts": 0,
-     "tokens": 168250
+     "tokens": 349289
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7635247,
+   "tokens": 7638786,
    "sharedWith": null,
    "versions": [
     {
@@ -354,7 +354,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 301266
+     "tokens": 304805
     }
    ]
   },
@@ -3784,16 +3784,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 9,
-   "tokens": 11724851,
+   "prompts": 10,
+   "tokens": 11984905,
    "sharedWith": null,
    "versions": [
     {
-     "n": 3,
-     "date": "2026-12-30T06:22:29-07:00",
-     "note": "the motto at the top, with a real critic under it",
-     "prompts": 9,
-     "tokens": 11724851
+     "n": 4,
+     "date": "2026-12-30T06:59:21-07:00",
+     "note": "tier buttons instead of stars, a tier list that fits on one screen, Gemini Helium and Neon",
+     "prompts": 10,
+     "tokens": 11984905
     }
    ]
   },

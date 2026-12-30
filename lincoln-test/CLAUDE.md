@@ -10,10 +10,13 @@ ChatGPT and Google enter theirs. **To add models follow `tools/ENTER.md`.**
 - `viewer.js`: marble, light and framing, the same for all. `hollows()` darkens carved lines from the shape alone.
   The part named `signature` is hidden until the visitor has voted.
 - One ballot, three ways to fill it in (Tim asked for all of them on 30 December 2026, instead of one pair at a time):
-  the gallery (stars, and a ranking to drag into order), the knockout (left or right, the loser is out, the last one
-  standing goes on top of the ranking) and the tier list. Stars and tiers are one scale: 5 is S, 1 is D, 0 is "Crime
+  the gallery (tier buttons, and a ranking to drag into order), the knockout (left or right, the loser is out, the last one
+  standing goes on top of the ranking) and the tier list. In the data a tier is a number: 5 is S, 1 is D, 0 is "Crime
   against humanity". S+ is on show but shut, because no model has gotten there in Tim's opinion: open it only when he says.
-- `ballot.js` keeps stars and order in agreement and runs the knockout; `drag.js` is the dragging; `app.js` the page.
+- The tier list fits on one screen (Tim, 30 December 2026): `fit()` in `app.js` sizes the busts, large where they wait and
+  about half that in a tier. The words at the top move to the right there, on a phone into the menu button. No star ratings:
+  Tim wants S, A, B, C, D and Crime against humanity as buttons that look like buttons.
+- `ballot.js` keeps tiers and order in agreement and runs the knockout; `drag.js` is the dragging; `app.js` the page.
   Names show only after sending (or skipping). When busts are added, visitors who have sent can open their ballot again.
 - `rank.js`: the Bradley-Terry rating, from who was put above whom. How a ballot becomes votes is explained in
   `supabase/migrations/20261230120000_lincoln_ballots.sql`: about two votes per bust, however long the ballot.
