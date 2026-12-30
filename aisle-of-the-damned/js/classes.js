@@ -530,7 +530,7 @@ export const CLASSES = {
       { id: 'sanitize', name: 'Sanitize', unlock: 15, type: 'spell', target: 'ally', range: 25, cooldown: 30, cost: 48, gcd: false,
         cleanse: { kinds: ['stun', 'mez', 'root', 'snare', 'silence', 'fear'], dots: true }, ccImmune: 3, usableWhileCC: true, spell: false,
         description: 'Cleanse every CC, poison and DoT, then 3 s of CC immunity. Usable while stunned.' },
-      { id: 'family_pack', name: 'Family Pack', unlock: 20, type: 'heal', target: 'self', range: 0, radius: 20, cast: 2.5, cooldown: 10, cost: 96,
+      { id: 'family_pack', name: 'Family Pack', unlock: 20, type: 'heal', target: 'self', range: 0, radius: 20, cast: 2.5, cooldown: 10, cost: 115,
         heal: 160,
         description: 'Group heal: you and every ally within 20 m (2.5 s cast).' },
     ],
