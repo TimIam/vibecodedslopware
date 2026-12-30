@@ -17,6 +17,9 @@ button:disabled{opacity:.45;cursor:default}
 #play{--edge:clamp(12px,3vw,40px);min-height:calc(100svh - 52px);display:flex;flex-direction:column;background:radial-gradient(90% 700px at 50% 300px,#80372b,var(--wall) 55%,var(--deep)) var(--deep)}
 #play header{text-align:center;padding:18px var(--edge) 0}
 #play h1{font-size:clamp(34px,5vw,60px)}
+#motto{font:400 clamp(19px,2.1vw,26px)/1.2 var(--face);color:var(--brass);margin-top:8px;text-wrap:balance}
+#critic{font-size:14px;color:var(--soft);margin-top:5px;text-wrap:balance}
+#critic a{color:inherit}
 #ask{color:var(--soft);font-size:clamp(15px,1.5vw,18px);margin-top:6px;text-wrap:balance}
 #modes{display:inline-flex;margin-top:14px;border:1px solid var(--line);border-radius:3px}
 #modes button{border:0;border-radius:2px;color:var(--soft);min-height:44px}

@@ -1,7 +1,7 @@
 // The three ways to judge: stars in the gallery, a knockout match, then the tier list fills up. Nothing leaves this machine.
 export default {
   path: "/lincoln-test/", viewport: [960, 540], poster: 6.6,
-  css: "#ask,#bar{display:none!important}#play header{padding-top:8px!important}#play h1{font-size:26px!important}#modes{margin-top:6px!important}#wall{padding-top:10px!important}.tier h2{min-height:0!important;font-size:26px!important;padding:2px!important}.tier[data-n='0'] h2{font-size:14px!important}.tier.shut h2{min-height:30px!important}.tier ul{min-height:66px;padding:1px 4px!important}.tier.shut ul{min-height:0}.chip{width:56px!important}#rows{margin-top:8px!important}",
+  css: "#ask,#motto,#critic,#bar{display:none!important}#play header{padding-top:8px!important}#play h1{font-size:26px!important}#modes{margin-top:6px!important}#wall{padding-top:10px!important}.tier h2{min-height:0!important;font-size:26px!important;padding:2px!important}.tier[data-n='0'] h2{font-size:14px!important}.tier.shut h2{min-height:30px!important}.tier ul{min-height:66px;padding:1px 4px!important}.tier.shut ul{min-height:0}.chip{width:56px!important}#rows{margin-top:8px!important}",
   async setup(page) {
     await page.waitForFunction(() => window.__lt, null, { timeout: 60000 });
     await page.evaluate(async ([order, tiers]) => {
