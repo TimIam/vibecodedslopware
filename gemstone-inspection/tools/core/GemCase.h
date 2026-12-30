@@ -76,6 +76,12 @@ inline Case MakeCase(Stage stage, uint64_t seed, int forceProfile = -1)
 	return c;
 }
 
+// ------------------------------------------------------------------ what a report can say
+// Only a laboratory can prove CVD growth, so only there does a report have a button for it. Everywhere else such a stone is sent on, and a laboratory has nowhere to send it.
+inline bool CanReport(Class k, Stage bench) { return k != Class::DiaCVD || bench == Stage::Laboratory; }
+inline bool CanRefer(Stage bench) { return bench != Stage::Laboratory; }
+static const char* const CvdNote = "Modern CVD cannot be proved at this bench. If you suspect it, send the stone to a laboratory.";
+
 // ------------------------------------------------------------------ marking
 struct Mark { int feature = -1; Obs called = Obs::Count; Obs truth = Obs::Count; };   // a note made at the microscope
 struct Call { bool refer = false; Class named = Class::DiaNatural; };

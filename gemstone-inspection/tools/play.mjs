@@ -38,7 +38,7 @@ async function run(name, opts, touch) {
   }
   // scored cases: up through the four stages
   if (does('cases')) {
-  let good = 0, played = 0; const start = Date.now();
+  let good = 0, played = 0; const start = Date.now(), diamonds = new Set();
   check(await page.evaluate(() => __gi.T.needed.join()) === '3,6,12' && await page.locator('#lists').innerText().then(t => /after 3 sound reports at Training/.test(t) && /after 6 sound reports at Counter/.test(t) && /after 12 sound reports at Trade desk/.test(t)), `${name}: each bench asks twice as much as the one before`);
   for (let stage = 0; stage < (touch ? 1 : 4); stage++) for (let n = 0, ok = 0; ok < 3 && n < 7; n++) {
     // the first three reports of a bench are played, the rest of the long way up is given
@@ -46,6 +46,7 @@ async function run(name, opts, touch) {
     if (Date.now() - start > 60000) { n = 9; break; }
     await press('#lists', new RegExp('^' + ['Training', 'Counter', 'Trade desk', 'Laboratory'][stage]));
     if (n === 0) { await tab('book'); const refer = await page.locator('#book footer').getByRole('button', { name: 'Send to a laboratory' }).count(); check(refer === (stage === 3 ? 0 : 1), `${name}: bench ${stage + 1} ${stage === 3 ? 'is the laboratory and sends nothing on' : 'can send a stone on'}`); }
+    if (await page.evaluate(() => __gi.state.species) === 0) { await tab('book'); const cvd = await page.locator('#book footer').getByRole('button', { name: 'Modern CVD', exact: true }).count(), said = /send the stone to a laboratory/.test(await page.locator('#book footer').innerText()); const stray = await page.locator("#book footer .row").evaluateAll(l => l.some(r => [...r.childNodes].some(n => n.nodeType === 3))); check(!stray && cvd === (stage === 3 ? 1 : 0) && said === (stage < 3), `${name}: bench ${stage + 1} ${stage === 3 ? 'can name CVD' : 'has no button for CVD and says why'}`, [cvd, said]); diamonds.add(stage); }
     const f = await page.evaluate(() => __gi.g.facts()), order = await page.evaluate(l => l.sort((a, b) => __gi.T.obs[b].weight - __gi.T.obs[a].weight).filter(o => !/^(colour_|under_|over_)/.test(__gi.T.obs[o].key)), f.obs);
     for (const o of order.slice(0, 4)) await note(o); if (stage === 1 && n === 0) await shot('case');
     const r = await sign(f.settled ? await page.evaluate(c => __gi.T.classes[c].short, f.truth) : 'Send to a laboratory'); played++; if (r.good) { ok++; good++; } await tab('side'); await press('#side', 'Back to the start');

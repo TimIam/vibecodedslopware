@@ -34,12 +34,12 @@ API(statics) const char* statics()
 	Out = "{"; K("species"); Out += '[';
 	for (int i = 0; i < SpeciesCount; i++) { Next(); Out += '{'; const SpeciesInfo& s = Info((Species)i); KS("key", s.key); KS("one", s.one); KS("many", s.many); KS("tag", s.tag); Out += '}'; }
 	Out += ']'; K("classes"); Out += '[';
-	for (int i = 0; i < ClassCount; i++) { Next(); Out += '{'; const ClassInfo& c = Info((Class)i); KS("key", c.key); KS("name", c.name); KS("short", c.shortName); KI("species", (int)c.species); Out += '}'; }
+	for (int i = 0; i < ClassCount; i++) { Next(); Out += '{'; const ClassInfo& c = Info((Class)i); KS("key", c.key); KS("name", c.name); KS("short", c.shortName); KI("species", (int)c.species); KI("benches", CanReport((Class)i, Stage::Training) + 2 * CanReport((Class)i, Stage::Counter) + 4 * CanReport((Class)i, Stage::TradeDesk) + 8 * CanReport((Class)i, Stage::Laboratory)); Out += '}'; }
 	Out += ']'; K("tools"); Out += '[';
 	for (int i = 0; i < ToolCount; i++) { Next(); S(Name((Tool)i)); }
 	Out += ']'; K("stages"); Out += '[';
 	for (int i = 0; i < 4; i++) { Next(); S(Name((Stage)i)); }
-	Out += ']'; K("lessons"); Out += '[';
+	Out += ']'; KS("cvdNote", CvdNote); K("lessons"); Out += '[';
 	for (const Lesson& l : Lessons()) { Next(); Out += '{'; KS("title", l.title); KS("brief", l.brief); KS("teacher", l.teacher); KS("after", l.after); K("must"); Out += '['; for (Obs o : l.must) { Next(); I((int)o); } Out += "]}"; }
 	Out += ']'; K("obs"); Out += '[';
 	for (int i = 0; i < ObsCount; i++)

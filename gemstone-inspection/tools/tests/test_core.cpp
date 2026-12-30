@@ -150,6 +150,8 @@ int main(int argc, char** argv)
 			}
 			Result g = Score(c, {}, {}, Call{ false, c.stone.truth }); CHECK(g.score <= 75 && !g.good, "a guess scores %d", g.score);
 			for (int x = 0; x < ClassCount; x++) if (!Same((Class)x, c.stone.truth) && Info((Class)x).species == Info(c.stone.truth).species) { Result w = Score(c, all, {}, Call{ false, (Class)x }); CHECK(w.score == 0, "a wrong name scores %d", w.score); }
+			// the right answer always has its button
+			CHECK(best.settled ? CanReport(c.stone.truth, (Stage)st) : CanRefer((Stage)st), "the report has no button for %s at bench %d", best.settled ? Info(c.stone.truth).name : "sending it on", st);
 			if (!best.settled)
 			{	// nobody can prove this stone here. With notes that lean to it, its name is a well-founded suspicion: more than a guess, less than sending it on
 				const Result n = Score(c, all, {}, Call{ false, c.stone.truth }); const Opinion& o = n.shown; const bool leans = o.best == c.stone.truth && o.confidence >= 0.8f;
