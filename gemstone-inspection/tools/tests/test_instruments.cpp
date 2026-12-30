@@ -32,7 +32,7 @@ struct Range { float lo = 99, hi = 0; void Add(float v) { _Pragma("omp critical(
 
 int main(int argc, char** argv)
 {
-	Range dim, bright; std::map<Obs, Range> pairs;
+	Range dim, bright, darkest, faint; std::map<Obs, Range> pairs;
 	// readings that need no picture: many stones
 	for (int c = 0; c < ClassCount; c++) for (int seed = 1; seed <= 80; seed++)
 	{
@@ -94,9 +94,9 @@ int main(int argc, char** argv)
 		float lo, hi;
 		s.SetTool(Tool::Polariscope); s.Turn(0, 0.6f, 0); Sweep(s, lo, hi);
 		if (has(Obs::PolarBlinks)) CHECK(hi > 0.08f && hi > lo * 5, "should blink, %.3f to %.3f", lo, hi);
-		if (has(Obs::PolarDark)) CHECK(hi < 0.012f, "should stay dark, reaches %.3f", hi);
+		if (has(Obs::PolarDark)) { darkest.Add(hi); CHECK(hi < 0.0015f, "should stay black, reaches %.4f", hi); }
 		if (has(Obs::StrainMosaic) || has(Obs::StrainTatami) || has(Obs::StrainColumns)) CHECK(hi > 0.05f, "strain should show, reaches %.3f", hi);
-		if (has(Obs::StrainNone)) CHECK(hi < 0.04f, "should show no strain, reaches %.3f", hi);
+		if (has(Obs::StrainNone)) { CHECK(hi > 0.003f && hi < 0.07f && hi > lo * 2, "next to no strain is a faint glow that comes and goes, %.4f to %.4f", lo, hi); faint.Add(hi); }
 		s.HomeView();
 		s.SetTool(Tool::UVLamp); const Vec3 lw = Mean(s); s.SetLamp(Lamp::ShortWave); const Vec3 sw = Mean(s);
 		if (has(Obs::LwInert)) CHECK(Sum(lw) < 0.02f, "long wave should be dark, is %.3f", Sum(lw)); else CHECK(Sum(lw) > 0.02f, "long wave should glow, is %.3f", Sum(lw));
@@ -123,6 +123,8 @@ int main(int argc, char** argv)
 		}
 	}
 	for (auto& q : pairs) printf("windows  %-14s %5.1f to %5.1f apart\n", Info(q.first).key, q.second.lo, q.second.hi);
+	printf("polars   stays dark up to %.4f, almost no strain from %.4f to %.4f\n", darkest.hi, faint.lo, faint.hi);
+	if (faint.lo < darkest.hi * 4) { fails++; printf("FAIL the faintest strain must be four times as bright as a stone that stays dark\n"); }
 	printf("glows    dim %.3f to %.3f, bright %.3f to %.3f\n", dim.lo, dim.hi, bright.lo, bright.hi);
 	if (bright.lo < dim.hi * 3) { fails++; printf("FAIL the dimmest bright glow must be three times the brightest dim one\n"); }
 	printf("instruments: %d checks, %d failed\n", checks, fails); return fails ? 1 : 0;

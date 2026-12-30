@@ -379,6 +379,11 @@ float2 GemStrain(float3 p)
 		float3 c = floor(q + float3(GemNoise(q, 3.0f), GemNoise(q, 5.0f), GemNoise(q, 7.0f)) * 1.4f);
 		return float2(st.y, 6.28f * GemHash3(int(c.x), int(c.y), int(c.z), st.w));
 	}
+	if (type == 6)
+	{
+		// next to none: soft patches of first-order grey that come and go as the stone turns
+		return float2(st.y * GemSmooth(0.2f, 0.7f, GemNoise(p * st.z, st.w)), 0.8f + 1.4f * GemNoise(p * st.z * 0.6f, st.w + 2.0f));
+	}
 	return float2(st.y, 0.8f);
 }
 
@@ -886,7 +891,9 @@ float GemPath(float3 o, float3 d, int ch, float dl, GEM_INOUT(uint) rng, GEM_OUT
 					float g = length(float3(ret.x, ret.y, 0.0f)) * lamScale;
 					float an = atan2(ret.y, ret.x) - 2.0f * light2.w;
 					float sg = sin(0.5f * g); float sa = sin(an);
-					e = e * (sg * sg * sa * sa + 0.004f);
+					sg = sg * sg;
+					if (GemLoad(H_STRAIN).x > 5.5f) { sg = 0.05f * sg / (sg + 0.05f); }      // faint strain stays faint, however long the way through the stone
+					e = e * (sg * sa * sa + 0.0002f);      // good polars let next to nothing through, or a stone that stays dark looks grey
 				}
 				rad += thr * (1.0f - Fi) * e;
 			}
