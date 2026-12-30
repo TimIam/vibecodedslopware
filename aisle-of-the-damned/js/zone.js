@@ -794,7 +794,7 @@ function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid,
   const walk = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.8); for (let i = 1; i <= n; i++) if (cut(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; };
   let sown = null; const walkable = (x, zz) => !!sown.hit(x, zz, 0, (it, d) => d < 60 && walk(it.x, it.z, x, zz), 60);
   function strew() {
-    out.sown = out.nodes.map(n => ({ kind: n.kind, x: n.x, z: n.z }));
+    Object.defineProperty(out, 'sown', { value: out.nodes.map(n => ({ kind: n.kind, x: n.x, z: n.z })) });      // (not part of what a zone is)
     sown = circleGrid(32); for (const n of out.nodes) sown.add(n.x, n.z);
     for (const { kind, ok, from, to } of loose) {
       const list = out.nodes.slice(from, to), r = sub('strewn-' + kind), taken = circleGrid(16), move = [], vines = [];
