@@ -1184,6 +1184,7 @@ body.cine #hud * { pointer-events: none !important; }
 @keyframes petauto { to { --a: 360deg; } }
 #hud.haspet #castbar { bottom: 154px; }
 #hud.haspet #prompt { bottom: 184px; }
+#flyhint { position: absolute; left: 50%; bottom: 172px; transform: translateX(-50%); padding: 5px 14px 6px; border-radius: 7px; color: #e8f6ff; font: 600 13px/1.4 var(--f-ui); white-space: nowrap; background: #14222ed0; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #8fc4e080; pointer-events: none; } #flyhint kbd { margin: 0 3px; } #hud.haspet #flyhint { bottom: 222px; }
 
 /* ---- travel (js/ui-travel.js): the stable's window, a ride, a place found, the recall */
 #panel-stable { left: 50%; top: 12%; transform: translateX(-50%); width: 430px; }

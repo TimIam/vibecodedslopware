@@ -795,7 +795,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // the window round the hero: where the hero's chest is in view space
     const flat = camera.isOrthographicCamera, eyes = !flat && hero && Math.hypot(camera.position.x - hero.x, camera.position.z - hero.z) < 0.6;
     uFade.value.w = hero && S.managed ? (flat ? 1 : eyes ? 3 : 2) : 0;
-    if (hero) { camera.updateMatrixWorld(); tmpV.set(hero.x, 1.0 + under, hero.z).applyMatrix4(camera.matrixWorldInverse); uFade.value.x = tmpV.x; uFade.value.y = tmpV.y; uFade.value.z = tmpV.z; }
+    if (hero) { camera.updateMatrixWorld(); tmpV.set(hero.x, 1.0 + under + (aloft?.() || 0), hero.z).applyMatrix4(camera.matrixWorldInverse); uFade.value.x = tmpV.x; uFade.value.y = tmpV.y; uFade.value.z = tmpV.z; }
     // where the camera is looking on the ground, and how much it sees
     camera.getWorldDirection(tmpV);
     const t = tmpV.y < -1e-4 ? -(camera.position.y - under) / tmpV.y : 60;
@@ -848,7 +848,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     if (Math.abs(R - S.shadowR) > 0.5) { S.shadowR = R; const c = sun.shadow.camera; c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.updateProjectionMatrix(); }
     sunBox = shadows.aim(focus, sunDir, S.shadowR, S.managed && S.mode !== 'dungeon' && S.mode !== 'duel');
     // haze toward the top of the view
-    if (scene.fog && flat) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
+    if (scene.fog && flat) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25 + (aloft?.() || 0) / CAM_PITCH_SIN; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
     if (S.fxNight) { const u = S.fxNight.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH); u.uGain.value = smooth((S.night - 0.3) / 0.6) * 1.2; S.fxNight.visible = S.night > 0.3; }
     if (S.clouds) { S.clouds.visible = flat; S.clouds.position.set(focus.x, under, focus.z); }      // (a sheet laid over the picture from above; from the ground the air pass has them)
@@ -871,7 +871,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   // The debug menu's look sliders (js/ui-debug.js): multipliers on what the theme and the clock chose, put on for the
   // frame and taken off again, so nothing compounds and 1 everywhere is the game's own look. aces: null keeps the theme's.
   let lodTol = null;       // tools: another tolerance than the graphics level's
-  let landUnder = null; sun.target.userData.grounded = true;
+  let landUnder = null, aloft = null; sun.target.userData.grounded = true;
   const LOOK0 = { exposure: 1, sat: 1, contrast: 1, bloom: 1, vignette: 1, threshold: 1, sun: 1, hemi: 1, env: 1, fog: 1, aces: null };
   const tweak = { ...LOOK0 };
   const tweaked = () => Object.keys(LOOK0).some(k => tweak[k] !== LOOK0[k]);
@@ -940,7 +940,8 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // holds it: Auto keeps its hands off until the player chooses something in the settings.
     get quality() { return quality; }, setQuality(name) { if (Gfx.known(name)) applyGfx(Gfx.resolve(Gfx.preset(name), name), name, true); },
     applyGfx, gfx: () => ({ ...E, ratio: renderer.getPixelRatio(), name: quality }), get gfxHeld() { return gfxHeld; }, gpu, software, maxSamples: renderer.capabilities.maxSamples,
-    shadows, set lodTol(v) { lodTol = v; }, set landUnder(f) { landUnder = f; }, get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
+    shadows, set lodTol(v) { lodTol = v; }, set landUnder(f) { landUnder = f; }, set aloft(f) { aloft = f; },      // how far over that ground the hero hangs (a ghost, js/fly.js)
+    get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
     setClock(p) { S.clock = p; }, get clock() { return S.clock; },
     // debug look: tweakLook({ exposure: 1.2, sun: 0.8, ... }) multiplies; tweakLook(null) puts the game's look back

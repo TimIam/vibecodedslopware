@@ -1,4 +1,4 @@
-// The ghost run. Die out in a field and you wake where the zone wakes everybody, but as a ghost: you walk back to where
+// The ghost run. Die out in a field and you wake where the zone wakes everybody, but as a ghost: you fly back to where
 // you fell and come alive there, with your things. No DOM: main.js draws the ghost from js/ghost-view.js.
 //
 //   G.char.ghost      null, or { zone, x, z, at, until, look, face, home: { zone, x, z } }: where you fell and where you woke.
@@ -7,16 +7,18 @@
 //   G.comeAlive({ at, note, health }) at: 'body' (half health, and your body is recovered), 'here' (more gear wear), 'raised'
 //                             (by a healer, js/raise.js), else quietly
 //
-// A ghost walks, swims, jumps and takes the roads, and nothing else: no fighting, gathering, looting, doors or trolley.
+// A ghost flies (js/fly.js) and takes the roads, and nothing else: no fighting, gathering, looting, doors or trolley.
 // Monsters do not see it (combat.js canSee), nothing hurts it (dealDamage), and other players cannot attack it: it tells the
 // server it is not exposed (js/field-session.js). Its pet and hired help are ghosts with it.
+// Coming alive always puts you on your feet on free ground: by your body, where you woke, or where the healer reaches you. G.reentry says where
+// the ghost was and where you stand, for the picture. Distances are flat, as everywhere: straight above your body is at your body.
 // It ends by itself when the body's time is up, and through any door that is not a road (a group's dungeon).
 // Duels and deaths in a dungeon or a yard make no ghost: there you wake by the door your body lies at.
 import { CORPSE, lifeSecs, lookOf } from './corpse.js';
 
 export const GHOST = { reach: 4, homeReach: 3, wait: 8, health: 0.5 };      // wait: seconds before "come back here" is offered where you woke, so that a stray key press does not take it
 
-export function attachGhost(G, { say, refuse, wear }) {
+export function attachGhost(G, { say, refuse, wear, room = (x, z) => [x, z] }) {
   let woke = -Infinity;
   const ghost = () => G.char?.ghost || null;
   const here = () => (G.mode === 'field' ? G.zoneId : G.mode);
@@ -41,6 +43,12 @@ export function attachGhost(G, { say, refuse, wear }) {
 
   G.comeAlive = async ({ at = null, note = null, health = GHOST.health } = {}) => {
     const g = ghost(), h = G.hero; if (!g) return { ok: false };
+    const F = G.flight, flew = F?.on ? { ...F.f } : null;
+    if (flew) {      // down onto free ground: a ghost may be over a roof, or in a wall
+      const to = near(g, GHOST.reach + 1) && at !== 'raised' && at !== 'here' ? g : at === 'here' && g.home?.zone === here() ? g.home : h, [x, z] = room(to.x, to.z);
+      F.stop(); h.x = x; h.z = z; h.moving = false; h.move = null; G.moveTo = G.pending = null;
+      G.fieldLand?.(x, z); G.reentry = { n: (G.reentry?.n || 0) + 1, at: G.time, zone: here(), from: [flew.x, flew.y, flew.z], to: [x, F.at(x, z), z] };
+    }
     G.char.ghost = null; mark();
     if (h && at) { h.hp = Math.max(1, Math.round(h.maxHp * health)); if (h.res?.max && h.res.type === 'mana') h.res.cur = Math.round(h.res.max * health); }
     if (at === 'here') wear();
@@ -89,7 +97,7 @@ export function attachGhost(G, { say, refuse, wear }) {
     }
     if (id === 'ghost:here') return near(g.home, GHOST.homeReach + 1) ? G.comeAlive({ at: 'here', note: 'You come back to life where you woke. Your gear is the worse for it.' }) : false;
     if (ROADS.has(G.interactables().find(o => o.id === id)?.kind)) return interact(id);
-    refuse('You are a ghost. Run back to your body first.');
+    refuse('You are a ghost. Fly back to your body first.');
     return false;
   };
   G.bodiesShown = () => { const g = ghost(), list = shown(); return g && g.zone === here() && !bodyOf(g) ? [...list, husk(g)] : list; };
@@ -99,7 +107,7 @@ export function attachGhost(G, { say, refuse, wear }) {
   for (const [name, answer] of [['cast', { ok: false, reason: 'ghost' }], ['gather', { ok: false, reason: 'ghost' }], ['pickMushroom', { ok: false, reason: 'ghost' }], ['skin', { ok: false, reason: 'ghost' }], ['castLine', { ok: false, reason: 'ghost' }],
     ['pickup', false], ['openChest', false], ['useQuick', { ok: false, reason: 'ghost' }], ['useConsumable', { ok: false, reason: 'ghost' }], ['mountUp', { ok: false, reason: 'ghost' }], ['recall', { ok: false, reason: 'ghost' }], ['rideTo', { ok: false, reason: 'ghost' }], ['browseBuilding', false]]) {
     const does = G[name]; if (!does) throw new Error('ghost.js: no G.' + name);
-    G[name] = (...a) => { if (!ghost()) return does(...a); refuse('You are a ghost. Run back to your body first.'); return answer; };
+    G[name] = (...a) => { if (!ghost()) return does(...a); refuse('You are a ghost. Fly back to your body first.'); return answer; };
   }
   const attack = G.attack;
   G.attack = e => { if (!ghost()) return attack(e); G.selectTarget(e); };

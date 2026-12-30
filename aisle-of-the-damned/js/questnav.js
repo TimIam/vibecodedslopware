@@ -135,7 +135,7 @@ function findHere(spot, ctx) {
   return best ? { x: best.x, z: best.z, dist: bd, ...(best.respawn && { respawn:best.respawn }) } : null;
 }
 // The exit toward a zone, with the hop count, or null.
-function exitToward(home, ctx) {
+export function exitToward(home, ctx) {
   const r = routeStep(ctx.zone, home);
   if (!r || r.hops === 0) return null;
   // Through the portal: not a road, a thing to walk up to and choose from, so there is no via for the auto-run to take.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Two players in two browsers on the real migrations, on a PvP server: one dies on open ground, and the ghost walks back to its body
+// Two players in two browsers on the real migrations, on a PvP server: one dies on open ground, and the ghost flies back to its body
 // without the server pulling it anywhere, seen by the other as a ghost and out of reach, then comes alive and can be attacked again.
 //   AOTD_PGLITE=... node tools/ghost-two-check.mjs [--shots <dir>] [--headed]
 import http from 'node:http';
@@ -65,8 +65,13 @@ try {
   await B.page.evaluate(() => { window.__ad.closeModals(); window.__ad.G.deathReport = null; document.querySelector('#death').classList.add('hidden'); });
   await seen(B.id, false, 'the server has let him out of everybody\'s reach');
   await until(A, id => window.__ad.G.others.some(q => q.id === id && q.ghost), B.id, 'Ann sees a ghost');
-  await B.page.evaluate(at => { window.__ad.G.moveTo = { x: at.x + 1.5, z: at.z, range: 1.2 }; }, at); await shot(B, 'running');
-  await until(B, () => window.__ad.G.nearest()?.id === 'ghost:body', null, 'he walks back to his body', 60000);
+  await until(B, () => window.__ad.G.flight.on, null, 'the server knows ghosts that fly, and he does');
+  await B.page.keyboard.down('Space'); await until(B, () => window.__ad.G.flight.over > 9, null, 'the jump key takes him up'); await B.page.keyboard.up('Space');
+  const y = await B.page.evaluate(() => window.__ad.G.flight.y); await until(A, ({ id, y }) => Math.abs((window.__ad.G.others.find(q => q.id === id)?.y ?? -99) - y) < 1.5, { id: B.id, y }, 'Ann is told how high he is');
+  await B.page.evaluate(() => { const G = window.__ad.G, fly = G.fieldStep, w = window.__walls = { n: 0 }; G.fieldStep = (h, x, z, ...a) => { if (!G.world.canStand(x, z)) w.n++; return fly(h, x, z, ...a); }; });
+  await B.page.evaluate(at => { window.__ad.G.moveTo = { x: at.x + 1.5, z: at.z, range: 1.2 }; }, at); await shot(B, 'flying');
+  await until(A, id => { const o = window.__ad.G.others.find(q => q.id === id); return !!o?.ghost && o.y > 5 && Math.hypot(o.x, o.z) > 25; }, B.id, 'she sees him pass overhead'); await shot(A, 'overhead');
+  await until(B, () => window.__ad.G.nearest()?.id === 'ghost:body', null, 'he flies back to his body', 60000);
   check(!(await B.page.evaluate(() => window.__ad.G.log.some(l => /Position restored/.test(l.msg)))), 'and is never pulled back');
   check(await row(B.id) !== Z, 'out of reach all the way'); await shot(A, 'ghost-seen'); await shot(B, 'at-the-body');
   await B.page.evaluate(() => window.__ad.G.interact('ghost:body'));

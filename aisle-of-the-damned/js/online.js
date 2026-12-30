@@ -70,6 +70,8 @@ export const takeFieldLoot = corpse => net.lootCorpse(charId, corpse);
 // it on entering, field_path gets it as p_gate (docs/MASSIVE-WORLD.md, RPC contract).
 let roomGate = null;
 export const setRoomGate = id => { roomGate = id || null; };
+// A ghost's way through the air (20261230200000_aotd_ghost_flight.sql). No zone: only asks whether this server knows it.
+export const flyField = (zone, x, z) => net.fieldFly(charId, zone, x, z);
 export function markField(zone, x, z, warned, move, points) {
   const gate = ['shop', 'visit', 'dungeon', 'duel'].includes(zone) ? roomGate : null;
   return net.fieldHeartbeat(charId, zone, x, z, warned, move, points, gate);
@@ -834,7 +836,7 @@ export function sendPosition(p) {
     try {
       if (p.hidden) { channel.sendPos({ hidden: true }); return; }
       const look = lookSource?.(), tag = tagSource?.();
-      channel.sendPos({ x: p.x, y: 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
+      channel.sendPos({ x: p.x, y: p.ghost && Number.isFinite(p.y) ? Math.round(p.y * 100) / 100 : 0, z: p.z, f: p.face, a: p.zone, n: me.n, cls: me.cls, race: me.race,
         l: encodeLook(look) || undefined, lt: encodeTiers(look) || undefined, v: encodeLegends(look) || undefined, g: tag || undefined, ld: p.led || undefined, h: mounted || undefined, j: jumpSource?.() || undefined, w: p.chop ? 1 : undefined, gh: p.ghost ? 1 : undefined, gb: p.ghost?.zone ? [p.ghost.zone, Math.round(p.ghost.x * 100) / 100, Math.round(p.ghost.z * 100) / 100] : undefined });      // w: at work felling a tree (js/wild.js)
     } catch { }
   }
@@ -916,7 +918,7 @@ export function tickFake(dt, zone = 'town') {
     const cls = m.cls || who?.cls, race = m.race || who?.race;
     if (!Object.hasOwn(CLASSES, cls)) continue;
     real.push({ id, name: String(m.n || who?.n || 'Player').slice(0, 16), cls, race: Object.hasOwn(RACES, race) ? race : undefined,
-      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, ride: m.h === true, led: m.ld === 'cow' || m.ld === 'sheep' ? m.ld : null, ghost: m.gh === 1, real: true, chopping: m.chopAt ? { t: Math.min(CHOP.secs, (now - m.chopAt) / 1000), hits: CHOP.hits } : null });
+      look: m.look || null, tag: /^[A-Za-z0-9]{2,5}$/.test(m.g) ? m.g : null, x: m.x, z: m.z, face: Number.isFinite(m.f) ? m.f : 0, zone, ride: m.h === true, led: m.ld === 'cow' || m.ld === 'sheep' ? m.ld : null, ghost: m.gh === 1, y: m.gh === 1 && Number.isFinite(m.y) ? Math.max(-5, Math.min(300, m.y)) : 0, real: true, chopping: m.chopAt ? { t: Math.min(CHOP.secs, (now - m.chopAt) / 1000), hits: CHOP.hits } : null });
   }
   const fakes = real.length ? [] : FAKE.slice(0, 3).map((f, i) => {
     const a = fakeTimer * 0.15 + i * 2.1;

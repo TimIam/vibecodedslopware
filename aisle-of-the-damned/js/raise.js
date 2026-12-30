@@ -63,7 +63,8 @@ export function attachRaise(G, { say, refuse, net }) {
     if (Date.now() > o.until) { refuse('That offer has run out.'); return { ok: false }; }
     G.deathReport = null;      // before the server is asked: main.js opens the death card again while there is one
     const by = p => p.zone === o.zone && Math.hypot(p.x - o.x, p.z - o.z) <= RAISE.near;
-    const body = by(g), me = { zone: here(), x: G.hero.x, z: G.hero.z }, to = body ? { zone: g.zone, x: g.x, z: g.z } : by(me) ? me : { zone: o.zone, x: o.x, z: o.z };
+    const body = by(g), me = { zone: here(), x: G.hero.x, z: G.hero.z }, open = !G.flight?.on || G.world.canStand?.clearLine?.(o.x, o.z, me.x, me.z) !== false,      // a ghost may hang behind a wall or over a roof: then at the healer's feet
+      to = body ? { zone: g.zone, x: g.x, z: g.z } : by(me) && open ? me : { zone: o.zone, x: o.x, z: o.z };
     if (pvp()) {
       try {
         await G.fieldSettle?.(); G.fieldHold = true;

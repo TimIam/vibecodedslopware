@@ -473,6 +473,7 @@ async function onlineNet(cfg) {
     // gate: the property or civic id of the door walked through into a room (shop, visit, dungeon, duel)
     fieldHeartbeat: (c, zone, x, z, warned, move, points = [], gate = null) => call('field_path',
       { p_character: c, p_zone: zone, p_x: x, p_z: z, p_warned: warned, p_move: move || null, p_points: points, ...(gate ? { p_gate: gate } : {}) }),
+    fieldFly: (c, zone, x, z) => call('field_fly', { p_character: c, p_zone: zone, p_x: x, p_z: z }),      // a ghost on a PvP server (js/fly.js)
     // playing together (20261222190000_aotd_social.sql; js/social.js): one read, and what changes it
     mySocial: c => call('my_social', { p_character: c }),
     declineInvite: (c, group) => call('decline_invite', { p_character: c, p_group: group }),

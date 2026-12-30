@@ -273,7 +273,7 @@ export function attachSiege(G, { say = G.say, refuse = G.refuse || say, net = nu
     const no = reason => ({ ok: false, reason });
     if (id !== 'home' && !isSiege(id)) return no('The portal does not lead there.');
     if (!adult()) return no(`The portal only lets level ${SIEGE_LEVEL} through.`);
-    if (G.char.ghost || !G.hero?.alive) return no('You are a ghost. Run back to your body first.');
+    if (G.char.ghost || !G.hero?.alive) return no('You are a ghost. Fly back to your body first.');
     if (G.pvp?.active || G.inCombat()) return no('Not in the middle of a fight.');
     if (!far && !near(portalHere(), PORTAL.reach + 3)) return no('Go to the portal first.');
     if (id !== 'home' && live() && closed) return no(NOT_OPEN);
@@ -299,7 +299,7 @@ export function attachSiege(G, { say = G.say, refuse = G.refuse || say, net = nu
     const no = reason => { refuse(R.REASON_TEXT[reason] || reason); return { ok: false, reason }; };
     if (!plan || !near(plan.flag, 5)) return no('Go to the flag first.');
     if (closed) return no(NOT_OPEN);
-    if (G.char.ghost || !G.hero.alive) return no('You are a ghost. Run back to your body first.');
+    if (G.char.ghost || !G.hero.alive) return no('You are a ghost. Fly back to your body first.');
     if (taking) return { ok: true };
     const r = R.takeKeep(state, plan.id, who(), now()); if (!r.ok) return no(r.reason);
     G.moveTo = null; taking = { t: 0, of: RULES.holdSecs, x: G.hero.x, z: G.hero.z, hurt: G.hero.stats.dmgTaken };
@@ -319,7 +319,7 @@ export function attachSiege(G, { say = G.say, refuse = G.refuse || say, net = nu
     const no = reason => { refuse(R.REASON_TEXT[reason] || reason); return { ok: false, reason }; }, cost = RULES.repair.gold;
     if (!plan || !plan.doors[door]) return no('door');
     const [x, z] = onBox(plan.doors[door], G.hero.x, G.hero.z); if (!near({ x, z }, 6)) return no('Go to the door first.');
-    if (G.char.ghost) return no('You are a ghost. Run back to your body first.');
+    if (G.char.ghost) return no('You are a ghost. Fly back to your body first.');
     if (G.char.gold < cost) return no(`A repair costs ${cost} gold.`);
     if (now() < mendAt) return no(`The mortar has to set: ${Math.ceil((mendAt - now()) / 1000)} seconds.`);
     const r = R.repairDoor(state, plan.id, door, who(), now()); if (!r.ok) return no(r.reason);
@@ -369,7 +369,7 @@ export function attachSiege(G, { say = G.say, refuse = G.refuse || say, net = nu
   G.interact = id => {
     const it = typeof id === 'string' ? G.interactables().find(o => o.id === id) : null;
     if (!it || !/^siege_/.test(it.kind || '')) return interact(id);
-    if (G.char.ghost) { refuse('You are a ghost. Run back to your body first.'); return false; }
+    if (G.char.ghost) { refuse('You are a ghost. Fly back to your body first.'); return false; }
     if (G.pvp?.active) return false;
     if (it.kind === 'siege_portal') { if (!adult()) { refuse(`It looks at you, and yawns. Come back at level ${SIEGE_LEVEL}.`); return false; } if (live()) asked = Math.min(asked, G.time - POLL.far); G.siege.ui = 'portal'; }
     else if (it.kind === 'siege_merchant') G.siege.ui = 'merchant';

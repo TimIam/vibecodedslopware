@@ -54,6 +54,7 @@ import { attachTrade } from './trade.js';
 import { attachCommissions } from './commission-play.js';
 import { attachCorpseRun, retryable } from './corpse-run.js';
 import { attachGhost } from './ghost.js';
+import { attachFlight } from './fly.js';
 import * as KeepUp from './keep-up.js';
 import { passOn } from './threat.js';
 import { attachRaise } from './raise.js';
@@ -582,7 +583,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (mode === 'town') G.refreshNeighbors().catch(() => {});
     Net.setRoomGate?.(mode === 'loft' || (mode === 'yard' && G.yard.from === 'loft') || ((mode === 'shop' || mode === 'yard') && Home.isStudio(G.store?.id)) ? Home.FLATS_GATE : mode === 'shop' || mode === 'yard' ? G.store?.id : mode === 'visit' ? G.visit?.plotId : mode === 'dungeon' ? (prev === 'town' ? 'cellar' : opts.dungeon) : mode === 'duel' ? 'duel' : null);
     if (mode === 'town' || (mode === 'field' && G.zone?.city)) G.loadProps(mode === 'town' ? 'brindlemarket' : G.zone.city.id).catch(() => {});
-    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode, ghost: G.char?.ghost });
+    if (Net.isOnline()) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: mode === 'field' ? G.zoneId : mode, ghost: G.char?.ghost, y: G.flight?.on ? G.flight.y : 0 });
     if (G.char && prev !== 'title') G.save();
     return mode;
   };
@@ -2750,7 +2751,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     const h = G.hero, w = G.world; if (!h || !walls.length || G.mode !== 'town' && G.mode !== 'field') return;
     if (G.mode === 'town') w.canStand = outdoorSurface([...CITY.blockers, ...walls], ...CITY.half, 0.4, { boxes: [...CITY.boxes, ...stableSolids('town')] }); else layGround(w, G.zone, walls);
     w.navCache = null;
-    if (!G.perch.up && !G.leap.live) [h.x, h.z] = roomNear(w.canStand, h.x, h.z);
+    if (!G.perch.up && !G.leap.live && !G.flight.on) [h.x, h.z] = roomNear(w.canStand, h.x, h.z);
   };
   // null: he may. Otherwise why not ('' = nothing worth saying)
   function jumpBlock() {
@@ -2788,7 +2789,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   function wetAll() {
     const sw = G.world?.swim;
     if (sw) for (const e of G.world.ents) {
-      if (!e.alive || e === G.hero && G.leap.live && !G.leap.down) continue;
+      if (!e.alive || e === G.hero && (G.flight.on || G.leap.live && !G.leap.down)) continue;
       const kind = e.def?.water || 'swim';
       sw.touch(e, kind);
       if (sw.settle(e, kind)) sw.touch(e, kind);
@@ -2831,6 +2832,9 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       G.moveTo = null; G.pending = null;
       const sp = F.moveSpeed(Wd, h);
       move(h, fleeing.x * sp * dt, fleeing.y * sp * dt); h.face = Math.atan2(fleeing.x, fleeing.y); h.moving = true; h.move = { x: fleeing.x, y: fleeing.y };
+    } else if (G.flight.step(dt)) {      // a ghost flies (js/fly.js)
+      if (G.world !== Wd) return;
+      h.autoTarget = null; if (G.target && !G.target.alive) G.target = null;
     } else if (h.alive) {
       let mx = G.input.dx, mz = G.input.dz;
       if (mx || mz) { G.moveTo = null; G.pending = null; }
@@ -2893,7 +2897,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       if (G.target && (!G.target.alive || G.target.team === h.team)) { if (!G.target.alive) G.target = null; h.autoTarget = null; }
       else if (G.target) h.autoTarget = G.mode === 'dungeon' && G.dq.heavy() ? null : G.fightTarget()?.id ?? null;      // both arms full: no swinging
     }
-    if (G.leap.live) stepLeap(dt); else stepPerch(dt);
+    if (G.flight.on) { /* in the air by itself */ } else if (G.leap.live) stepLeap(dt); else stepPerch(dt);
     stepFolk(dt, Wd, h);
     G.herd.step(dt);
     // PvP uses ordinary field movement and collision. Hold the local PvE
@@ -2995,7 +2999,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
     if (G.netPending.t > 10) { G.netPending.t = 0; flushClaim(); }
     if ((G.time % 30) < dt && G.soldListings.length) { const ids = G.soldListings.splice(0); Net.settleShop(ids, !!G.store); }
     Net.tickFake(dt, G.mode === 'field' ? G.zoneId : G.mode === 'town' ? 'town' : null);
-    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden, led: G.herd.led?.kind, ghost: G.char?.ghost });
+    if ((G.time % (Net.isOnline() ? 0.2 : 1)) < dt) Net.sendPosition({ x: h.x, z: h.z, face: h.face, zone: G.mode === 'field' ? G.zoneId : G.mode, name: G.char.name, cls: G.char.cls, chop: !!h.chopping, hidden: G.pvp?.hidden, led: G.herd.led?.kind, ghost: G.char?.ghost, y: G.flight?.on ? G.flight.y : 0 });
   };
   // ---- townsfolk and gate guards (js/townsfolk.js): one sim per city or hub, rebuilt when the place changes.
   // Guards hit monsters that come near a town through the normal damage path (fixed damage from a stand-in source
@@ -3127,7 +3131,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
       dist: lies && lies.zone === here ? Math.round(Math.hypot(lies.x - G.hero.x, lies.z - G.hero.z)) : null, secs: Corpse.lifeSecs(G.char.ruleset) };
     say(body ? `You died to ${killer?.name || 'something'}. ${lost.length} stack${lost.length > 1 ? 's' : ''} stayed in your body in ${G.deathReport.zoneName}: ${G.char.ruleset === 'pvp' ? 'anyone can loot it, so hurry' : 'only you can recover it'} (${Corpse.lifeSecs(G.char.ruleset) / 60} minutes).`
       : `You died to ${killer?.name || 'something'}. Your bag held nothing to drop.`, 'warn');
-    if (ghost) say('You are a ghost: run back to your body to come alive.', 'warn');
+    if (ghost) say('You are a ghost: fly back to your body to come alive.', 'warn');
   }
   function duelDeath(killer, killerIsPlayer) {
     // the Duel Post's practice rival plays by the old PvP rule: it takes what is not protected
@@ -3179,7 +3183,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   attachCommissions(G, { say, Net, gainXp, canOffer });   // what agents want made (js/commission-play.js)
   attachBuyback(G, { say, Net, flushClaim, storyEvt });   // what you sold to a shopkeeper, for what you were paid (js/buyback.js)
   attachCorpseRun(G, { say, addToBag, flushClaim });   // death leaves a body to run back to (js/corpse-run.js, js/corpse.js)
-  attachGhost(G, { say, refuse, wear: () => wearGear(ECON.repair.perDeath) });   // and you run back to it as a ghost (js/ghost.js)
+  attachFlight(G, { town: CITY.half }); attachGhost(G, { say, refuse, wear: () => wearGear(ECON.repair.perDeath), room: (x, z) => roomNear(G.world.canWalk || G.world.canStand, x, z) });   // and you run back to it as a ghost (js/ghost.js)
   attachRaise(G, { say, refuse, net: Net });      // or a healer brings you back (js/raise.js)
   attachPlan(G, { say, route: (x, z) => (G.floor ? findPath(G.floor, G.hero.x, G.hero.z, x, z) : G.world.swim ? G.world.swim.route(G.hero, { x, z }, 1) : pathTo(G.world.canStand, G.hero.x, G.hero.z, x, z, 1, G.mode === 'field' || G.mode === 'town' ? (G.world.navCache ||= navCache()) : null)) });      // js/group-plan.js: G.plan
   attachCrossing(G);

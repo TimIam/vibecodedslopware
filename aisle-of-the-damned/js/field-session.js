@@ -11,6 +11,7 @@ function open(G, player) {
     (!G.zone.city || Math.hypot(player.x, player.z) > PLAZA_R));
 }
 
+export const FLIGHT = { cap: 70 };      // metres a ghost gets ahead of the server's last word (aotd.field_fly allows 80)
 export function connectField(G, net, init, { warn, onFight, ready }) {
   const me = net.selfId();
   const ui = init(G, { send, selfId: () => me, exposed: () => dangerous && exposed(G),
@@ -34,11 +35,20 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     hero, zone: G.mode === 'field' ? G.zoneId : G.mode, points: [[x, z]], walked: 0,
   });
   let route = start(G.hero), retry;
+  // A ghost in the air (js/fly.js) goes through walls and faster: the server only sweeps the distance (aotd.field_fly), from the last place
+  // it heard of. A server without that rule is asked once, on joining; until it has said yes the ghost walks.
+  if (G.flight) { G.flight.allowed = false; net.flyField?.(null, null, null).then(() => { if (live()) G.flight.allowed = true; }).catch(() => {}); }
+  G.fieldLand = (x, z) => { route = { ...start(G.hero, x, z), fly: true, landed: true, walked: 1 }; };
   G.fieldStep = (hero, x, z, skill, leap) => {
     if (route.hero !== hero) route = start(hero);
+    if (route.landed) return false;      // he has just come alive: first the server hears where
     const points = route.points;
     const [px, pz] = points.at(-1);
     if (x === px && z === pz) return true;
+    if (G.flight?.on) {
+      const far = Math.hypot(x - points[0][0], z - points[0][1]); if (far > FLIGHT.cap) return false;
+      route.fly = true; route.walked = Math.max(route.walked, far); route.points = [points[0], [x, z]]; route.warned = false; return true;
+    }
     if (skill) route.skill = skill;
     else {
       const distance = Math.hypot(x - px, z - pz);
@@ -111,7 +121,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     const now = Date.now();
     const displaced = route.walked || G.hero.x !== lastX || G.hero.z !== lastZ;
     const period = current || displaced ? 350 : 1400;
-    const urgent = G.rockLanding || route.skill || route.points.length >= 25;
+    const urgent = G.rockLanding || route.landed || route.skill || route.points.length >= 25;
     if (!changed && !force && (retryAfter ? now < retryAfter : !urgent &&
         (!outdoor || (!outside && !displaced) || now - lastBeat < period))) return;
     if (moving) {
@@ -131,9 +141,11 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     const replay = retry?.hero === hero && !landing ? retry : null;
     const here = spot(hero), [x, z] = replay ? [replay.x, replay.z] : arrived ? route.points[0] : [here.x, here.z];
     const bends = replay ? replay.bends : arrived || !outdoor ? [] : bendsOf(route.points);
-    let move = arrived ? undefined : route.skill;
+    const flew = !arrived && outdoor && !landing && (replay ? !!replay.fly : route.fly || G.flight?.on);      // through the air
+    let move = arrived || flew ? undefined : route.skill;
     if (!arrived && !replay) route = start(hero);
     if (zone && G.deathReport && lastDeath !== G.deathReport) move = 'respawn';
+    const air = flew && !move;
     if (landing) move = 'rock_jump';
     lastDeath = G.deathReport;
     lastHero = hero;
@@ -144,11 +156,12 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
     const destination = zone || (G.mode === 'loft' || G.mode === 'yard' ? 'shop' : G.mode);
     const waking = move === 'respawn' && !!G.char.ghost && G.char.ruleset === 'pvp' && open(G, { x, z }), warned = waking || exposed(G, { x, z });
     async function transmit() {
+      if (air && G.deathBusy) await G.deathBusy.catch?.(() => {});      // the server has to have heard of the death first
       if (door) {
         const step = await net.markField(door.zone, ...door.points.at(-1).slice(0, 2), door.warned, door.skill, bendsOf(door.points));
         if (!live() || step?.ok === false) return step;
       }
-      return net.markField(destination, x, z, warned, move, bends);
+      return air ? net.flyField(destination, x, z) : net.markField(destination, x, z, warned, move, bends);
     }
     moving = transmit()
       .then(result => {
@@ -156,7 +169,7 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
         const recovering = !dangerous && outside;
         retryAfter = 0;
         dangerous = outside && result?.eligible === true;
-        if (waking && result?.ok !== false) hush = Date.now() + 5400;
+        if (waking && result?.ok !== false) hush = G.flight?.on ? 1 : Date.now() + 5400;      // (who flies is let out of danger at once: aotd.field_fly)
         if (result?.ok === false) {
           if (landing) G.rocksReadyAt = 0;
           // Never forward combat after a failed move or apply an old reply
@@ -180,13 +193,14 @@ export function connectField(G, net, init, { warn, onFight, ready }) {
             lastNotice = Date.now();
             G.say('Position restored to the last location confirmed by the server.', 'warn');
           }
-        } else if (changed || (recovering && dangerous)) expedite(true);
+        } else if (air && outside) lastBeat = 0;      // down again and alive: at once, that he is in the open
+        else if (changed || (recovering && dangerous)) expedite(true);
       })
       .catch(() => {
         if (!live() || epoch !== at) return;
         // Retry an interrupted walk before sending the steps taken since.
         // Teleports and respawns have their own one-use server authorization.
-        if (outdoor && !landing && move !== 'respawn') retry = { hero, x, z, move, bends };
+        if (outdoor && !landing && move !== 'respawn') retry = { hero, x, z, move, bends, fly: air };
         dangerous = false;
         epoch++;
         retryAfter = Date.now() + 1000;

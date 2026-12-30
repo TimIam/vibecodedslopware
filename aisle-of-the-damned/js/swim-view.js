@@ -227,8 +227,8 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
       t += dt; const water = G.zone && G.mode === 'field' || ents?.some?.(e => e.wet > 0); if (!water && !live.size && !pool.count) return;
       few = env.quality === 'low' || env.quality === 'soft' ? 0.4 : 1; hx = G.hero?.x || 0; hz = G.hero?.z || 0;
       const w = env.S.ctx?.waterMat; if (w && w !== peers.w) { peers.w = w; const a = pool.mat.uniforms, b = w.uniforms; for (const k of ['uFoam', 'uLight', 'uSun', 'uShallow', 'uHaze', 'uHazeTo']) if (b[k]) a[k] = b[k]; }
-      if (ents) for (const e of ents) { const o = objOf(e.id); if (o) one(o, e, dt, e); }
-      if (others) for (const p of others) { const o = peerObj(p.id); if (o) one(o, p, dt, null); }
+      if (ents) for (const e of ents) { const o = objOf(e.id); if (o && !o.userData.spirit) one(o, e, dt, e); }
+      if (others) for (const p of others) { const o = peerObj(p.id); if (o && !o.userData.spirit) one(o, p, dt, null); }
       for (const s of live) if (s.seen !== t) { live.delete(s); if (s.o.userData.swim === s) { delete s.o.userData.swim; s.o.position.y = 0; } }
       // a blow that lands on somebody in the water throws some of it up
       const fx = G.fx; if (fx && fx.length) for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; if (f.t <= seenFx) break; if (f.type === 'dmg' && f.direct !== false && f.amount > 0) this.hit(objOf(f.id)); }

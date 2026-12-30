@@ -30,10 +30,11 @@ import * as Craft from './crafting.js';
 import { TILE } from './dungeon.js';
 import * as Net from './online.js';
 import { connectField, exposed } from './field-session.js';
-import { ghostFigure } from './ghost-view.js';
+import { ghostFigure, OVER_GROUND } from './ghost-view.js';
+import { createGhostFlight } from './ghost-flight.js';      // how a ghost flies, to look at (js/fly.js: the rules)
 import { PLAZA_R } from './zone.js';
 import { lakeRadius } from './water.js';
-import { resolvePin } from './questnav.js';
+import { resolvePin, exitToward } from './questnav.js';
 import { createForward } from './forward.js';   // the auto-run key (~): keep running
 import { attachFollow, FOLLOW as FOLLOW_RULES } from './follow.js';
 import { attachAutoRun, pickFor, turnToward } from './autorun.js';   // a click on the quest arrow runs there
@@ -145,6 +146,7 @@ RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
   const cave = G.mode === 'dungeon' && G.floor?.cave ? G.floor : null, out = !cave && inOpen() ? housesOf(solidZone()) : null;
   if (!cave && !out) return 1;
   const land = out ? LANDV.open(x0, y0, z0, x1, y1, z1) : 1;      // a hillside, the face of a cliff
+  if (out && G.flight.on) return land;      // a ghost goes through houses, and the camera with it
   if (out && out.clearLine(x0, z0, x1, z1)) return land;
   const n = Math.max(6, Math.ceil(Math.hypot(x1 - x0, y1 - y0, z1 - z0) / (out ? 0.1 : 0.3)));
   // the great things of a cave (a throne, a furnace) are walls to a camera as well; the small ones only thin out
@@ -162,11 +164,11 @@ RIG.clear = (x0, y0, z0, x1, y1, z1, plan) => {
 RIG.inside = (x, y, z) => {
   if (G.mode === 'dungeon' && G.floor?.cave) { const solid = env.S.cave?.solid; return Cave.rockAt(G.floor, x, z) < 0.1 || Cave.ceilingAt(G.floor, x, z) - 0.2 < y || (!!solid && touches(solid, x, y, z)); }
   const up = LANDV.at(x, z); if (up && y < up + 0.1) return true;
-  return inOpen() && y < roofH() + up && !housesOf(solidZone())(x, z);
+  return inOpen() && !G.flight.on && y < roofH() + up && !housesOf(solidZone())(x, z);
 };
 RIG.off = (x, y, z) => {
   if (G.mode === 'dungeon') { const solid = G.floor?.cave && env.S.cave?.solid; return solid ? wayOff(solid, x, y, z, Cave.gradient(G.floor, G.floor.rock, x, z)) : null; }
-  const out = inOpen() && housesOf(solidZone()).wide; if (!out || out(x, z)) return null;
+  const out = inOpen() && !G.flight.on && housesOf(solidZone()).wide; if (!out || out(x, z)) return null;
   for (let t = 0.1; t <= 0.6; t += 0.05) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, dx = Math.sin(a) * t, dz = Math.cos(a) * t; if (out(x + dx, z + dz)) return [dx, dz]; }      // (in town one can stand with his nose on a house)
   return null;
 };
@@ -194,6 +196,7 @@ const extras = new Map();    // ground loot, chests, nodes, corpses ...
 // hills and cliffs: play is flat, the picture is not (js/land-view.js, docs/TERRAIN.md)
 const LANDV = createLandView({ scene, G, roots: () => [zone, scene.getObjectByName('wild')] }); camera.userData.grounded = true;
 const SIEGEV = createSiegeView({ THREE, scene, camera, G, landAt: (x, z) => LANDV.at(x, z), env, RIG });
+env.aloft = () => (G.flight.on ? Math.max(0, G.flight.over) : 0);
 env.landUnder = (x, z) => { const b = bodyOf(heroObj()); return b?.air ? b.y : LANDV.at(x, z); };
 { const draw = env.render; env.render = (dt, hero, live) => { LANDV.up(hero); try { return draw.call(env, dt, hero, live); } finally { LANDV.down(); } }; }      // everything stands on its hill for the picture, whoever asks for it
 const FX = createVfx({ scene, camera, G, objOf: id => objs.get('e' + id), landAt: LANDV.at, quality: () => (env.rich ? 'high' : 'low'), amount: () => env.gfx().fx });   // js/vfx.js: every effect, floating text, shake, hitstop
@@ -494,6 +497,39 @@ markerPart(new THREE.RingGeometry(1.26, 1.64, 42, 1, Math.PI / 6, 2 * Math.PI / 
 const rearArc = markerPart(new THREE.RingGeometry(1.34, 1.56, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0xf7c780, 6);
 scene.add(facingGuide);
 const lies = (x, z) => (G.mode === 'field' && G.zone && env.heightAt ? lieAt(G.zone, env.heightAt, x, z) : 0);      // what is dropped at the water's edge lies on the bed, and floats where it is deep
+// ---- ghosts (js/ghost.js) have a height of their own (js/fly.js): metres over the plain, so js/land-view.js must not lift them
+const drop = o => { o.userData.flight?.dispose(); release(o); scene.remove(o); };
+const ghostMade = () => { const o = ghostFigure(); o.userData.grounded = true; o.userData.flight = createGhostFlight(o, { scene, calm: () => !!calmMq?.matches }); return o; };
+const floorAt = (x, z) => LANDV.at(x, z) + Math.max(0, G.mode === 'field' && env.heightAt?.(x, z) || 0);
+const ghostY = it => Math.max(it.e ? (G.flight.on ? G.flight.y : 0) : it.o.y || 0, floorAt(it.x, it.z));
+function newGhost(it) { const o = ghostMade(); o.position.y = ghostY(it); o.rotation.y = it.face; o.userData.v = new THREE.Vector3(); return o; }
+function ghostSync(o, it, dt) {
+  const p = o.position, v = o.userData.v, own = !!it.e, y = ghostY(it), k = 1 - Math.exp(-dt * (own ? 22 : 7)), x0 = p.x, y0 = p.y, z0 = p.z;      // (others are told five times a second: slower, so that it is one flight)
+  if (Math.hypot(it.x - p.x, it.z - p.z) > 20) p.set(it.x, y, it.z); else { p.x += (it.x - p.x) * k; p.z += (it.z - p.z) * k; p.y = Math.max(p.y + (y - p.y) * k, floorAt(p.x, p.z)); }
+  if (own) v.set(...G.flight.v); else if (dt > 0) { const q = 1 - Math.exp(-dt * 6), far = Math.hypot(p.x - x0, p.z - z0) > 8; v.x += ((far ? 0 : (p.x - x0) / dt) - v.x) * q; v.y += ((far ? 0 : (p.y - y0) / dt) - v.y) * q; v.z += ((far ? 0 : (p.z - z0) / dt) - v.z) * q; }
+  o.rotation.y += wrapAngle(it.face - o.rotation.y) * Math.min(1, dt * 9); o.scale.setScalar(it.scale);
+  const b = own && G.bodyHere?.(), here = b && b.zone === (G.mode === 'field' ? G.zoneId : 'town');
+  o.userData.ent = it.e || null; o.userData.flight.update(dt, { x: p.x, y: p.y, z: p.z, vx: v.x, vy: v.y, vz: v.z, face: o.rotation.y, floor: floorAt(p.x, p.z), body: here ? { x: b.x, y: LANDV.at(b.x, b.z), z: b.z } : null });
+  if (own) glowUnder(o, p.y - floorAt(p.x, p.z));
+}
+// a faint light on the ground beneath your ghost says where over the world it is
+let pool = null;
+function glowUnder(o, over) {
+  if (!pool) { pool = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { a: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 u; uniform float a; void main(){ float r = length(u); gl_FragColor = vec4(0.72, 0.9, 1.0, a * (0.45 * smoothstep(1.0, 0.0, r) + 0.55 * smoothstep(0.7, 0.86, r) * smoothstep(1.0, 0.9, r))); }' })); pool.rotation.x = -Math.PI / 2; pool.renderOrder = OVER_GROUND - 0.3; pool.raycast = () => {}; pool.name = 'ghost-pool'; }
+  if (pool.parent !== scene) scene.add(pool);
+  pool.visible = over > 1; pool.position.set(o.position.x, 0.06, o.position.z); pool.scale.setScalar(0.7 + Math.min(1.1, over * 0.05)); pool.material.uniforms.a.value = 0.5 * Math.min(1, (over - 1) / 2);
+}
+// Alive again (G.reentry): the ghost dives into the body on the ground, and the camera comes down with it. { o, t, from, to }
+let dive = null, dived = 0; const DIVE = 0.55;
+function reenter(dt) {
+  const r = G.reentry; if (pool && !G.char?.ghost) pool.visible = false;
+  if (r && r.n !== dived) { dived = r.n; if (G.time - r.at < 0.5 && r.zone === (G.mode === 'field' ? G.zoneId : G.mode) && Math.hypot(r.from[0] - r.to[0], r.from[2] - r.to[2]) < 40) { if (dive) drop(dive.o); const o = ghostMade(); o.position.set(...r.from); o.rotation.y = G.hero.face; scene.add(o); dive = { o, t: 0, from: r.from, to: r.to, world: G.world }; const P = q => ({ x: q[0], y: q[1], z: q[2] }); o.userData.flight.enter(P(r.from), P(r.to), DIVE); } }
+  if (!dive) return;
+  const D = dive, p = D.o.position, x = p.x, y = p.y, z = p.z; D.t += dt; const k = Math.min(1, D.t / DIVE), s = k * k * (3 - 2 * k);
+  if (D.t > DIVE + 0.5 || G.world !== D.world) { drop(D.o); dive = null; return; }      // (a moment more for the last wisps)
+  p.set(D.from[0] + (D.to[0] - D.from[0]) * s, D.from[1] + (D.to[1] - D.from[1]) * s, D.from[2] + (D.to[2] - D.from[2]) * s);
+  D.o.userData.flight.update(dt, { x: p.x, y: p.y, z: p.z, vx: dt > 0 ? (p.x - x) / dt : 0, vy: dt > 0 ? (p.y - y) / dt : 0, vz: dt > 0 ? (p.z - z) / dt : 0, face: D.o.rotation.y, floor: LANDV.at(p.x, p.z), body: { x: D.to[0], y: D.to[1], z: D.to[2] } });
+}
 const AGENT_BODY = new Map();      // agent -> the key its figure is under in objs
 function syncEntities(dt) {
   const t = G.pvp?.aim || G.target, h = G.hero;
@@ -516,9 +552,10 @@ function syncEntities(dt) {
     const agent = it.e?.agentId || (it.o?.agent ? it.o.id : it.e?.kind === 'ally' && G.agents.get(it.e.partyId) ? it.e.partyId : null);
     if (agent) { const was = AGENT_BODY.get(agent); if (!o && was && was !== it.key && !list.some(x => x.key === was)) { o = objs.get(was); if (o) { objs.delete(was); objs.set(it.key, o); seen.delete(was); } } AGENT_BODY.set(agent, it.key); }
     const spirit = !!it.o?.ghost || it.e === h && !!h?.ghost;      // a ghost (js/ghost.js) is another figure altogether (js/ghost-view.js)
-    if (o && !!o.userData.spirit !== spirit) { release(o); scene.remove(o); objs.delete(it.key); o = null; }
+    if (o && !!o.userData.spirit !== spirit) { drop(o); objs.delete(it.key); o = null; }
     if (!o && CROSSV.later(it.x, it.z)) continue;
-    if (!o) { o = spirit ? ghostFigure() : spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.e?.raceId || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); o.userData.spirit = spirit; scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
+    if (!o) { o = spirit ? newGhost(it) : spawn(it.model, { tint: it.e?.tint || (it.e?.race ? D.RACES[it.e.race]?.tint : null), race: it.e?.race || it.e?.raceId || it.o?.race || (it.e?.kind === 'ally' ? knownOthers.get(it.e.partyId)?.race : it.c ? folkRace('cust' + it.c.id) : undefined) }); o.userData.spirit = spirit; scene.add(o); objs.set(it.key, o); o.position.set(it.x, 0, it.z); }
+    if (spirit) { ghostSync(o, it, dt); continue; }
     if (it.e && it.e === h) [it.face, o.userData.strafe] = bearing(h, o);
     else if (it.o?.real || it.e?.kind === 'rival' || (it.e?.kind === 'ally' && it.e.puppet)) o.userData.strafe = (o.userData.track ||= new Track()).see(dt, it.x, it.z, it.face);
     if (isCart(it.e)) rollCart(o, it.e, dt, it.e.autoTarget != null ? G.world.byId(it.e.autoTarget) : null, G.world.byId(it.e.ownerId));
@@ -555,7 +592,8 @@ function syncEntities(dt) {
     if (o.userData.char) syncJump(o, it, dt); else syncAir(o, it, dt);
     o.userData.update?.(dt);
   }
-  for (const [k, o] of objs) if (!seen.has(k)) { release(o); scene.remove(o); objs.delete(k); }   // release: its bone texture and blob (models.js)
+  reenter(dt);
+  for (const [k, o] of objs) if (!seen.has(k)) { drop(o); objs.delete(k); }   // release: its bone texture and blob (models.js)
   // ground loot, chests, nodes, corpses, hazards, chains
   const want = new Set();
   const warmed = m => { const g = new THREE.Group(); g.add(m); Warm.add(m); return g; };      // built in code, not by models.js: its shaders are made ready before it is drawn (js/warm.js)
@@ -661,14 +699,14 @@ function camFollow(dt, snap) {
   if (G.mode === 'dungeon' && env.S.cave) env.S.cave.things = objs;      // (who is about: a look may press their shadows into its snow)
   if (G.mode === 'dungeon' && env.S.cave) for (const o of objs.values()) if (o.userData.ent && o.userData.ent !== h) { const v = env.S.cave.sees(o.position.x, o.position.z); if (o.userData.hid === v) o.visible = v; o.userData.hid = !v; }      // nobody is drawn round a corner
   const ho = objs.get('e' + h.id), high = ho?.userData.char ? ho.userData.char.height() : 1.75 * drawnSize(h);
-  if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, 0, h.z);      // a jump through a door, not a walk
+  if (ho && Math.hypot(ho.position.x - h.x, ho.position.z - h.z) > 6) ho.position.set(h.x, ho.userData.spirit ? ho.position.y : 0, h.z);      // a jump through a door, not a walk
   const from = !snap && ho && (inPlace() || RIG.mode !== 'classic') && !shopCam ? ho.position : h;            // from the ground the camera rides on the model, or the two would shiver against each other
   const step = G.moveTo && h.moving && h.move ? [h.move.x, h.move.y] : null;
   if (stepOut !== !!outside(h)) { stepOut = !stepOut; if (RIG.mode === (stepOut ? 'first' : 'third') && UI.Prefs.get('camMode') === 'first') RIG.setMode(stepOut ? 'third' : 'first', snap); }
   RIG.shoulder = LOOK.locked ? 0.62 : 0;
   autoTurn(dt);
-  const B = bodyOf(ho), air = !!B?.air;
-  RIG.follow(dt, { hero: from, eye: SWIMV.eye(ho, inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), inEyes()), travel: step, land: B && (air || !snap) ? B.level - B.s : LANDV.at(from.x, from.z), fall: air ? (RIG.lens === 'classic' ? 16 : 36) : 0, vy: air ? B.vy : 0, floor: B?.g || 0, y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
+  const B = bodyOf(ho), air = !!B?.air, aloft = ho?.userData.spirit ? ho.position.y : dive && dive.t < DIVE ? dive.o.position.y : null;
+  RIG.follow(dt, { hero: from, eye: SWIMV.eye(ho, inEyes() ? Math.min(2.1, high * 0.93) : Math.min(2.2, high * 0.96 + 0.1), inEyes()), travel: step, land: aloft ?? (B && (air || !snap) ? B.level - B.s : LANDV.at(from.x, from.z)), fall: aloft != null ? 26 : air ? (RIG.lens === 'classic' ? 16 : 36) : 0, vy: air ? B.vy : 0, floor: B?.g || 0, y: camLift(dt, ho, snap), shop: shopCam || null, snap, frame: camFrame && { pts: camFrame.pts, bias: camFrame.bias ?? FRAME.bias, margin: FRAME.margin, minZoom: camFrame.zoom ?? FRAME.minZoom, at: camFrame.at } });
   const eyes = inEyes(), t = Math.max(0, Math.min(1, (RIG.near - 0.4) / 0.6)), least = eyes ? 0 : 0.3;      // with no room anywhere the camera is as good as inside the hero's head: he thins out, he is never gone
   FP.update(dt, ho, { gone: eyes && !RIG.swooping, alpha: inPlace() ? least + (1 - least) * t * t * (3 - 2 * t) : 1, snap, show: eyes && !RIG.swooping && !outside(h), moving: h.moving, look: [RIG.yaw, RIG.pitch] });
 }
@@ -763,7 +801,7 @@ function syncLabels() {
     }
   }
   for (const o of G.others) if (visiblePeer(o) && bodyThere(o)) {
-    const pal = SOC.inGroup(o.id), foe = !pal && o.real && fieldSession?.dangerous && exposed(G, o), top = topOf(objs.get('o' + o.id), 2.3) + hang(objs.get('o' + o.id), o.x, o.z);
+    const pal = SOC.inGroup(o.id), foe = !pal && o.real && fieldSession?.dangerous && exposed(G, o), po = objs.get('o' + o.id), top = po?.userData.spirit ? po.position.y - LANDV.at(o.x, o.z) + 2.2 : topOf(po, 2.3) + hang(po, o.x, o.z);
     label('o' + o.id, `<span style="color:${foe ? '#ff8776' : pal ? '#7dffb0' : '#9ecbff'}">${G.picked?.id === o.id ? '▸ ' : ''}${foe ? '⚔ ' : ''}${esc(o.name)}${o.tag ? ` <span class="tag">&lt;${esc(o.tag)}&gt;</span>` : ''}</span>${o.agent ? ` <small>L${o.level}</small>` : ''}`, o.x, top, o.z)._who = o.real || o.agent ? o : null;
     const words = (o.real || o.agent) && (UI.Chat.sayingOf(o.id) || G.plan.saying(o.id)); if (words) label('os' + o.id, esc(words), o.x, top + 0.9, o.z, 'bubble');
   }
@@ -886,7 +924,7 @@ function fieldWarning(danger, zone) {
   const inTown = G.mode === 'town' || !exposed(G);
   warning.innerHTML = danger
     ? '<b>⚔ Open PvP</b><span>Anyone can attack. Unlocked items drop on death.</span>'
-    : G.char?.ghost ? '<b>You are a ghost</b><span>Nobody can attack you. Run back to your body.</span>'
+    : G.char?.ghost ? '<b>You are a ghost</b><span>Nobody can attack you. Fly back to your body.</span>'
     : inTown ? '<b>Safe town</b><span>Outside town, anyone can attack you.</span>' : '<b>Entering PvP territory</b>';
   for (const animation of warning.getAnimations()) animation.currentTime = 0;
   if (danger) G.say(`Open PvP. Right-click a player within ${G.pvp.range} m to attack. Death drops unlocked items.`, 'warn');
@@ -1055,7 +1093,7 @@ function renderHud(force) {
   if (!pin) delete c.flags.questPin;
   const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
-  const trB = bod ? `<div class="t body">${c.ghost ? 'You are a ghost: run to your body' : 'Your body'}${bod.items.length ? ` (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})` : ''}</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
+  const trB = bod ? `<div class="t body">${c.ghost ? 'You are a ghost: fly to your body' : 'Your body'}${bod.items.length ? ` (${bod.items.length} stack${bod.items.length > 1 ? 's' : ''})` : ''}</div><div class="s">${esc(G.zoneName(bod.zone))}${bod.zone === here && G.hero ? ', ' + Math.round(Math.hypot(bod.x - G.hero.x, bod.z - G.hero.z)) + ' m' : ''} · ${Corpse.clock(bod)} left${bod.ruleset === 'pvp' ? ' · anyone can loot it' : ''}</div>` : '';
   UIJobs.tick();
   const trEl = $('#tracker'), trH = trB + UIJobs.tracker() + tr; if (trEl._h !== trH) { trEl.innerHTML = trH; trEl._h = trH; }
   // prompt
@@ -1063,6 +1101,8 @@ function renderHud(force) {
   const pr = $('#prompt');
   pr.classList.toggle('hidden', !nr); pr.classList.toggle('fish', nr?.kind === 'fish');
   if (nr) { const ph = `<kbd>${esc(UI.Keys.label('interact'))}</kbd>${esc(nr.label)}`; if (pr._h !== ph) { pr.innerHTML = ph; pr._h = ph; } }
+  { const g = G.flight.on, fh = $('#flyhint'); if (g && flyHint.of !== G.char.ghost.at) { flyHint.of = G.char.ghost.at; flyHint.till = G.time + 25; }      // a ghost is told its keys while they are new to it
+    const on = g && G.time < flyHint.till && !G.deathReport; fh.classList.toggle('hidden', !on); if (on) { const t = flyKeys(); if (fh._h !== t) fh.innerHTML = fh._h = t; } }
   FARMUI.tick();
   // shop bar
   const inShop = G.mode === 'shop';
@@ -1223,7 +1263,7 @@ function drawCompass() {
   }
   for (const o of G.otherBodies || []) if (G.mode === 'field' && o.zone === G.zoneId) dot(o.x, o.z, '#ff9a9a', 3);
   if (G.mode === 'dungeon' && G.floor) { const b = G.floor.rooms.at(-1); if (!G.dungeonCleared) arrow(b.cx, b.cz, '#ff9a40', 'boss'); arrow(G.portal.x, G.portal.z, '#60ffff', 'portal'); if (G.dungeonCleared) arrow(G.inst.exit[0], G.inst.exit[1], '#ffd84a', 'exit'); const cm = caveMarks(); for (const q of cm.quests) if (!q.done && Math.hypot(q.x - G.hero.x, q.z - G.hero.z) * scale <= R - 8) quest(q); for (const m of cm.mates) dot(m.x, m.z, '#7dffb0', 3); for (const e of G.world.ents) if (e.kind === 'monster' && e.alive) dot(e.x, e.z, e.boss ? '#ffb040' : '#ff4a4a'); for (const g of G.ground) dot(g.x, g.z, D.RARITY[g.item.rarity]?.color || '#fff', 1.5); }
-  const qt = QA.on && !G.pvp?.active && QA.target?.kind !== 'hint' && QA.target;
+  const qt = QA.on && !G.pvp?.active && !/^(hint|body)$/.test(QA.target?.kind) && QA.target;
   if (qt && (G.mode === 'field' || G.mode === 'town')) quest(qt);
   const jt = QA.on && G.mode === 'dungeon' && G.dq.target(); if (jt) quest({ x: jt.gx, z: jt.gz });
   UIOrders.minimap(cx, G, dirOf, scale, R);
@@ -1305,7 +1345,7 @@ function questCtx(pin) {
 function questArrow(pin) {
   QA.on = UI.Prefs.get('questArrow') !== false;
   const where = [G.mode, G.zoneId, G.char.name, pin?.id, pin?.hint, G.respawns.length].join('|'), now = performance.now();
-  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = QA.ctx = questCtx(pin); QA.target = pickFor(c, AUTO.goal || G.hero, AUTO.quest); } catch (e) { console.error(e); QA.target = QA.ctx = null; } }
+  if (QA.on && (now - QA.at > 400 || QA.key !== where)) { QA.at = now; QA.key = where; try { const c = QA.ctx = questCtx(pin); QA.target = bodyGoal(c) || pickFor(c, AUTO.goal || G.hero, AUTO.quest); } catch (e) { console.error(e); QA.target = QA.ctx = null; } }
   const jobs = G.mode === 'dungeon';                          // the jobs of a dungeon have their own way finding (js/dungeon-quests-run.js)
   const t = !QA.on ? null : jobs ? G.dq.target() : (G.mode === 'field' || G.mode === 'town') && !G.pvp?.active ? QA.target : null;
   QA.el.classList.toggle('hidden', !t);
@@ -1329,7 +1369,7 @@ function questArrow(pin) {
   const off = Math.abs(((Math.atan2(dx, dz) - (G.hero.face || 0)) * 180 / Math.PI + 540) % 360 - 180);   // 0 ahead .. 180 behind
   const tone = d < 4 ? 'here' : off < 35 ? 'ahead' : off > 120 ? 'behind' : 'side';
   QA.el.querySelector('.qa-rot').setAttribute('transform', `rotate(${deg.toFixed(1)})`);
-  const what = t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
+  const what = t.kind === 'body' ? 'fly there' : t.kind === 'explore' ? 'look around' : t.kind === 'dungeon' ? 'job' : t.kind === 'turnin' ? 'Ready to hand in' : t.kind === 'offer' ? 'New quest for your level' : 'Objective';
   const wait = t.respawn && d <= 30 ? spawnHint(t.respawn,G.hero,G.time) : '';
   QA.el.classList.toggle('waiting', !!wait);
   const h = [tone,t.kind,t.label,t.quest,t.via?.to,Math.round(d),pin?.id,wait,AUTO.on].join('|');
@@ -1351,7 +1391,13 @@ function autoTarget(from, quest) {
   if (G.mode === 'dungeon') { const t = G.dq.target(); return t && { ...t, x: t.gx, z: t.gz, spot: t.kind === 'explore' ? 'room' : 'job' }; }
   if (G.mode !== 'field' && G.mode !== 'town') return null;
   if (QA.ctx?.zone !== (G.mode === 'town' ? 'town' : G.zoneId)) return undefined;
-  return pickFor(QA.ctx, from, quest);
+  return bodyGoal(QA.ctx) || pickFor(QA.ctx, from, quest);
+}
+// A ghost has one errand: the arrow, and a click on it, lead to its body, by the roads if it lies in another zone.
+function bodyGoal(ctx) {
+  const b = ctx && G.char?.ghost && G.bodyHere(); if (!b) return null;
+  const at = { kind: 'body', spot: 'npc', label: 'Your body', name: 'your body', quest: 'Come back to life', questId: null }; if (b.zone === ctx.zone) return { ...at, x: b.x, z: b.z };
+  const e = exitToward(b.zone, ctx); return e && { ...at, x: e.x, z: e.z, ...(e.via ? { via: e.via } : { spot: 'dungeon' }) };
 }
 // The same for the group's plan (js/group-plan.js): what the arrow has just looked up, or a look of its own when the arrow is off.
 function planCtx() { const zone = G.mode === 'town' ? 'town' : G.zoneId; return QA.on && QA.ctx?.zone === zone && performance.now() - QA.at < 900 ? { ...QA.ctx, x: G.hero.x, z: G.hero.z } : questCtx(resolvePin(G.questLog(), G.char.flags.questPin)); }
@@ -1361,6 +1407,7 @@ function inPicture(x, z) {
   const [hx, hy] = toScreen(G.hero.x, 0, G.hero.z), [sx, sy] = toScreen(x, 0.6, z), dy = (sy - hy) / innerHeight;
   return Math.abs(sx - hx) < innerWidth * 0.42 && dy > -0.36 && dy < 0.34;
 }
+const flyHint = { of: null, till: 0 };
 const AUTO = attachAutoRun(G, { target: autoTarget, inPicture, face: (x, z) => { AIM.x = x; AIM.z = z; AIM.t = 0.9; } });
 const FOLLOW = attachFollow(G, { others: peersHere, before: () => { AUTO.stop(); FORWARD.stop(); }, zoneOf: id => Net.players().find(p => p.id === id)?.zone || null });      // /follow and the player menu (js/follow.js)
 // Through the hero's eyes the camera looks the way of the run (from behind it drifts there by itself, js/camrig.js); both
@@ -2083,10 +2130,11 @@ function showDeath(r) {
   $('#death').classList.toggle('won', !!r.won);
 }
 // The corpse run's card (js/corpse.js): where the body lies, what is in it, how long it waits and who else may take it.
+const flyKeys = () => { const k = id => `<kbd>${esc(UI.Keys.label(id))}</kbd>`; return `${k('jump')} up · ${k('mount')} down${inPlace() ? ' · hold the right mouse button: fly where you look' : ''}`; };
 function deathBody(r) {
   const loot = list => list.map(i => `<span class="r-${i.rarity}">${esc(i.name)}${(i.qty || 1) > 1 ? ' x' + i.qty : ''}</span>`).join(', ');
   const kept = `<p>You kept ${r.kept} protected stack${r.kept === 1 ? '' : 's'} and everything you wear.</p>`;
-  const run = r.ghost ? `<p><b>You are a ghost.</b> Run back to your body${r.dist != null ? `, ${r.dist} m from here` : ` in ${esc(r.zoneName)}`}, and press ${esc(UI.Keys.label('interact'))} by it to come back to life. Monsters cannot see you on the way.</p>` : '';
+  const run = r.ghost ? `<p><b>You are a ghost.</b> Fly back to your body${r.dist != null ? `, ${r.dist} m from here` : ` in ${esc(r.zoneName)}`}, and press ${esc(UI.Keys.label('interact'))} by it to come back to life. Monsters cannot see you on the way.</p>${G.flight.allowed ? `<p>${flyKeys()}</p>` : ''}` : '';
   if (r.ghost && !r.body) return `${run}<p>Your bag held nothing outside its protected slots, so nothing was dropped.</p>${kept}`;
   if (!r.body) return `<p>Your bag held nothing outside its protected slots, so there is nothing to go back for.</p>${kept}`;
   const where = r.dist != null ? `${r.dist} m from here, in ${esc(r.zoneName)}` : `in ${esc(r.zoneName)}`;
@@ -2163,7 +2211,7 @@ function useBodies(it) {
   return at;
 }
 const FIXED = new Set(['node', 'skin', 'body', 'chest', 'fish']);      // lying about where the fighting is: never taken for an enemy in front of whom they lie
-const peerBodies = o => standsAt(objs.get('o' + o.id), o.x, o.z, 1.8);
+const peerBodies = o => { const m = objs.get('o' + o.id), at = standsAt(m, o.x, o.z, 1.8); if (m?.userData.spirit) at[0].y -= LANDV.at(at[0].x, at[0].z); return at; };      // (a ghost's height is its own)
 const pickUse = (cx, cy) => under(G.interactables(), cx, cy, { ...seenFrom, bodies: useBodies, far: 45 });
 const pickPeer = (list, cx, cy) => under(list, cx, cy, { ...seenFrom, bodies: peerBodies, far: 60 })?.it || null;
 const townPeers = () => (G.mode === 'town' || (G.mode === 'field' && !G.inCombat()) ? G.others.filter(o => visiblePeer(o) && (o.real || o.agent || G.mode === 'town')) : []);
@@ -2396,6 +2444,7 @@ addEventListener('keydown', ev => {
   if (act === 'autorun') { ev.preventDefault(); if (!ev.repeat) { AUTO.stop(); FOLLOW.stop(); FORWARD.toggle(); } return; }
   if (G.rideState?.()) { if (TRAVEL.key(act, k, ev.repeat)) { ev.preventDefault(); return; } }      // on a horse: a key skips to the end, the rest of you holds the reins
   if (act === 'jump') { jumpKey(ev); return; }
+  if (act === 'mount' && G.flight.on) { ev.preventDefault(); return; }      // held: a ghost goes down (readKeys)
   if (G.pvp?.active) {
     const exit = act === 'interact' && G.nearest();
     if (exit?.kind === 'exit') G.interact(exit.id);
@@ -2421,10 +2470,10 @@ addEventListener('keydown', ev => {
 addEventListener('keyup', ev => { keys.delete(UI.Keys.norm(ev)); keys.delete(UI.Keys.plain(ev)); });
 addEventListener('blur', () => keys.clear());
 function pickTab() { const s = G.sight(25); if (s && s !== G.target) return s; let best = null, bd = 25; for (const e of G.world?.ents || []) { if (e.dead || e.team === G.hero.team || e.def?.livestock && e.autoTarget == null) continue; const d = Math.hypot(e.x - G.hero.x, e.z - G.hero.z); if (d < bd && e !== G.target) { bd = d; best = e; } } return best; }
-const FORWARD = createForward(G);
+const FORWARD = createForward(G), LEVEL = 0.3;      // LEVEL: the pitch the camera stands at behind the hero (js/camrig.js LENS.third)
 function readKeys() {
   if (UI.Menu.sysOpen() || document.activeElement?.matches('input, textarea, select')) {
-    keys.clear(); [G.input.dx, G.input.dz] = FORWARD.on && !UI.Menu.sysOpen() ? FORWARD.keys(0, 0, RIG) : [0, 0]; G.input.careful = false; return;      // typing does not stop the auto-run
+    keys.clear(); [G.input.dx, G.input.dz] = FORWARD.on && !UI.Menu.sysOpen() ? FORWARD.keys(0, 0, RIG) : [0, 0]; G.input.careful = false; G.input.up = 0; return;      // typing does not stop the auto-run
   }
   let sx = 0, sy = 0;
   if (UI.Keys.held('up', keys)) sy -= 1;
@@ -2432,6 +2481,9 @@ function readKeys() {
   if (UI.Keys.held('left', keys)) sx -= 1;
   if (UI.Keys.held('right', keys)) sx += 1;
   G.input.careful = UI.Keys.held('careful', keys);
+  G.input.up = G.flight.on ? (UI.Keys.held('jump', keys) ? 1 : 0) - (UI.Keys.held('mount', keys) || UI.Keys.held('careful', keys) ? 1 : 0) : 0;      // a ghost flies up and down (js/fly.js)
+  // and forward goes where the camera looks while the mouse turns it. From behind him the usual look down counts as level
+  { const p = G.flight.on && inPlace() && (inEyes() || LOOK.turning && !LOOK.alt) ? (inEyes() ? 0 : LEVEL) - RIG.pitch : 0; G.input.pitch = Math.abs(p) < 0.12 ? null : p - Math.sign(p) * 0.12; G.input.ahead = RIG.heading; }
   // forward is away from the camera, whichever way it looks (camrig.js)
   [G.input.dx, G.input.dz] = FORWARD.keys(sx, sy, RIG);
 }
