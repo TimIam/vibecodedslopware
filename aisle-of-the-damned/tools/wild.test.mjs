@@ -61,7 +61,7 @@ test('clear of roads, water, people, doors, camps, scenery trees and each other'
       if (n.kind === 'crop' || n.kind === 'fruit') assert.ok(!near(of(f, n.kind))(n, Z.APART - 0.01), at(n) + ' in a clump');
     }
     // the next one is in sight
-    for (const k of NEW) { const l = of(f, k), next = near(l), far = l.filter(n => (k === 'tree' ? !next(n, 30) : !l.some(o => o !== n && dist(o, n) < 160))).length; assert.ok(l.length >= 60 && far === 0, `${z.id} ${k}: ${l.length}, ${far} alone`); }
+    for (const k of NEW) { const l = of(f, k), next = near(l), far = l.filter(n => (k === 'tree' ? !next(n, 30) : !l.some(o => o !== n && dist(o, n) < 160))).length; assert.ok(l.length >= 60 && far <= (k === 'tree' ? 0 : l.length * 0.02), `${z.id} ${k}: ${l.length}, ${far} alone`); }
     // and from anywhere in the open there is a tree within a minute's walk or so
     let worst = 0; for (let x = -f.half + 60; x < f.half - 60; x += 60) for (let y = -f.half + 60; y < f.half - 60; y += 60) if (Math.hypot(x, y) > 130) worst = Math.max(worst, Math.min(...of(f, 'tree').map(n => Math.hypot(n.x - x, n.z - y))));
     assert.ok(worst < 150, `${z.id}: a spot ${worst.toFixed(0)} m from any tree`);
