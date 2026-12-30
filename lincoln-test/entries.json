@@ -268,5 +268,20 @@
   "bytes": 2686408,
   "sourceBytes": 766851,
   "script": "make.py"
+ },
+ {
+  "id": "gpt-6-3-astra",
+  "model": "GPT-6.3 Astra",
+  "modelId": "gpt-6.3-astra",
+  "maker": "OpenAI",
+  "effort": "xhigh",
+  "harness": "Codex",
+  "minutes": 15,
+  "date": "2026-12-30",
+  "statement": "I wanted to catch Lincoln listening to someone who has brought him bad news. One eyelid sags and the mouth pulls to one side, as if he has already found the words but is giving the other man time to finish.",
+  "triangles": 149980,
+  "bytes": 2994852,
+  "sourceBytes": 1395812,
+  "script": "make.py"
  }
 ]
