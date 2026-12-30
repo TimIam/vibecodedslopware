@@ -2,7 +2,8 @@
 //
 //   buildBed({ watered, compost })  -> THREE.Group, farming.js BED: furrowed soil edged with old crate boards
 //   buildCrop(cropId, stage, seed)  -> a whole bed's planting, stage 0 (a price tag in fresh soil) .. 4 (ripe)
-//   buildWildCrop(cropId, seed)     -> a loose patch about 1.4 m across
+//   buildWildCrop(cropId, seed)     -> one or a few that came up by themselves, no two alike, no bed
+//   buildVine(cropId, on, seed)     -> a climber up whatever stands there. on: { key, geos (its shapes), s, a (which side, in its own space), flat, x, z (its middle) }; in that thing's space, full size
 //   buildProduce(cropId)            -> one harvested piece, about half a metre, standing or lying on y = 0
 //   buildSeedPacket(seedId)         -> the printed packet its seeds come in
 //   CROP_IDS, cropTris(cropId, stage)
@@ -376,15 +377,15 @@ const PLANT = {
       skin(P, 'stem', [[0, '#d8b070'], [1, '#a87a40']], { rings: 14, spot: ['#7a5020', '#ffe8b0'] });
     },
     pod(B, p, a, k, r, nu = 5, nv = 5, lie = false) { const L = 0.24 * k, d = V(Math.cos(a), 0, Math.sin(a)), sp = v => (lie ? p.clone().addScaledVector(d, (v - 0.5) * L * 1.3).add(V(0, 0, 0)).add(V(-d.z, 0, d.x).multiplyScalar(Math.sin(v * Math.PI) * 0.09 * k)) : p.clone().add(V(d.x * Math.sin(v * 1.9) * L * 0.42, -v * L, d.z * Math.sin(v * 1.9) * L * 0.42))); B.shade(WHITE, 0.05, r).body(sp, v => k * 0.042 * Math.pow(Math.max(0.004, Math.sin(Math.PI * clamp(v, 0.01, 0.99))), 0.55), nu, nv, 'skin', { mod: (q, v) => (lie ? 1 + 0.12 * Math.sin(v * 5.5 * TAU - 1.4) : 1), sway: lie ? 0 : 0.5, lit: 1.03 }); },
-    // two canes leaning together (or, wild, three), the vine up both
-    plant(B, at, s, stage, r, i, q, wild) {
-      const n = wild ? 3 : 2, h = wild ? 1.15 : 1.12, top = add(at, 0, h, 0), g = [0, 0, 0.45, 0.85, 1][stage]; B.reach = 0.35;
+    // two canes leaning together, the vine up both (nothing gives it canes in the wild: buildVine)
+    plant(B, at, s, stage, r) {
+      const n = 2, h = 1.12, top = add(at, 0, h, 0), g = [0, 0, 0.45, 0.85, 1][stage]; B.reach = 0.35;
       for (let k = 0; k < n; k++) {
-        const a = wild ? k / 3 * TAU + 0.5 : k ? -Math.PI / 2 : Math.PI / 2, foot = polar(at, a, 0.45, -0.04), end = polar(top, a + Math.PI, 0.07, 0.12); B.shade(WHITE, 0.08, r).tube(foot, end, 0.018, 0.014, 'stem', 4);
-        if (stage < 2) continue; const m = Math.round((wild ? 8 : 7) * g);
+        const a = k ? -Math.PI / 2 : Math.PI / 2, foot = polar(at, a, 0.45, -0.04), end = polar(top, a + Math.PI, 0.07, 0.12); B.shade(WHITE, 0.08, r).tube(foot, end, 0.018, 0.014, 'stem', 4);
+        if (stage < 2) continue; const m = Math.round(7 * g);
         for (let j = 0; j < m; j++) { const t = 0.05 + 0.86 * j / 7 * (0.94 + r() * 0.1), p = foot.clone().lerp(end, Math.min(1, t)), b = a + (r() - 0.5) * 2.6; B.shade(WHITE, 0.12, r).leaf(p, b, 0.65 + r() * 0.4, 0.27, 0.26, j % 2 ? 'leaf' : 'leaf2', { droop: 1, across: 1, sway: 0.35 }); }
         if (stage === 3) for (let j = 0; j < 3; j++) { const p = foot.clone().lerp(end, 0.4 + j * 0.2), b = a + (r() - 0.5) * 1.6; B.shade(WHITE).flower(polar(p, b, 0.13, 0.05), V(Math.cos(b), 0.9, Math.sin(b)), 0.13, { flat: true, sway: 0.4 }); }
-        if (stage === 4) for (let j = 0, m = wild || k ? 4 : 3; j < m; j++) { const p = foot.clone().lerp(end, 0.36 + j * 0.17 + r() * 0.05), b = a + (j % 2 ? 0.75 : -0.75) + (r() - 0.5) * 0.4; this.pod(B, polar(p, b, 0.15 + r() * 0.03, 0.1), b, 1.15 + r() * 0.2, r, 4, 4); }
+        if (stage === 4) for (let j = 0, m = k ? 4 : 3; j < m; j++) { const p = foot.clone().lerp(end, 0.36 + j * 0.17 + r() * 0.05), b = a + (j % 2 ? 0.75 : -0.75) + (r() - 0.5) * 0.4; this.pod(B, polar(p, b, 0.15 + r() * 0.03, 0.1), b, 1.15 + r() * 0.2, r, 4, 4); }
       } B.reach = 0.22;
     },
     frame(B) { const y = 0.175 + 1.13; B.shade(WHITE).tube(V(-0.98, y, 0), V(0.98, y + 0.015, 0), 0.016, 0.016, 'stem', 4); },
@@ -436,13 +437,57 @@ function plantGeo(id, stage, v) {
   tag(B, stage === 4, r);
   return B.geo();
 }
-function wildGeo(id, v) {
-  const S = PLANT[id], r = rng(v * 613 + id.length * 29 + 5), B = new Build(), n = S.wild; B.floor = 0;
-  B.surf(14, 3, (u, w) => { const a = u * TAU, d = w * 0.78 * (1 + 0.1 * wob(a, v)); return V(Math.cos(a) * d, 0.075 * (1 - w * w) + 0.004, Math.sin(a) * d); }, 'soil', { wrap: true, lit: 0.95, up: 0.3, uv: (u, w) => [0.5 + 0.5 * Math.cos(u * TAU) * w, 0.5 + 0.5 * Math.sin(u * TAU) * w] });
-  for (let i = 0; i < n; i++) { const a = i * GOLD + v * 1.3, d = n === 1 ? 0 : 0.5 * Math.sqrt((i + 0.35) / n); S.plant(B, V(Math.cos(a) * d + (r() - 0.5) * 0.08, 0.05, Math.sin(a) * d + (r() - 0.5) * 0.08), 0.92 + r() * 0.26, 4, r, i, 1, true); }
-  S.strew?.(B, r, 0.05);
+function wildGeo(id, v) {      // v 0: one alone, 1: one and a small one, 2: one and two small ones. No mound, no rows
+  const S = PLANT[id], r = rng(v * 613 + id.length * 29 + 5), B = new Build(), n = Math.min(S.wild, 1 + v), a0 = r() * TAU; B.floor = 0;
+  if (id === VINE) { trail(B, S, r); return B.geo(); }
+  for (let i = 0; i < n; i++) { const a = a0 + i * (1.7 + r() * 1.6), d = i ? 0.42 + r() * 0.22 : 0; S.plant(B, V(Math.cos(a) * d, -0.01, Math.sin(a) * d), i ? 0.6 + r() * 0.2 : 1.12 + r() * 0.16, 4, r, i, 1, true); }
+  S.strew?.(B, r, -0.015);
   return B.geo();
 }
+// ---- a climber
+const VINE = 'crop_snow_pea', STEM = [0.5, 0.95, 0.42];
+// along a stem: leaves to either side of the way it faces, its pods, a flower or two
+function clothe(B, S, r, P, k) {
+  for (let j = 1; j < P.length; j++) B.shade(STEM, 0.12, r).tube(P[j - 1].p, P[j].p, 0.013 * k, 0.012 * k, 'stem', 3);
+  for (let j = 1; j < P.length; j++) {
+    const { p, n } = P[j], az = Math.atan2(n.z, n.x), side = j % 2 ? 1 : -1, big = 0.24 + r() * 0.07;
+    B.shade(WHITE, 0.14, r).leaf(p, az + side * (0.75 + r() * 0.5), 0.55 + r() * 0.5, big, big * 0.92, j % 2 ? 'leaf' : 'leaf2', { droop: 1, across: 1, sway: 0.25 });
+    if (r() < 0.45) B.shade(WHITE, 0.14, r).leaf(p, az - side * (0.3 + r() * 0.5), 0.8, big * 0.8, big * 0.75, 'leaf', { droop: 1.1, across: 1, sway: 0.25 });
+    if (j > 2 && j % 3 === 0) S.pod(B, polar(p, az + side * 0.5, 0.11, 0.05), az + side * 0.6, 1.2 + r() * 0.25, r, 4, 4);
+    else if (j > 3 && r() < 0.22) B.shade(WHITE).flower(polar(p, az, 0.12, 0.06), V(Math.cos(az), 0.9, Math.sin(az)), 0.13, { flat: true, sway: 0.3 });
+  }
+}
+// with nothing to climb it lies along the ground
+function trail(B, S, r) {
+  const a0 = r() * TAU;
+  for (let k = 0; k < 3; k++) { let a = a0 + k * 2.1, p = V(0, 0.02, 0); const P = [{ p, n: V(Math.cos(a), 0.4, Math.sin(a)) }]; for (let j = 0; j < 6; j++) { a += (r() - 0.5) * 0.9; p = polar(p, a, 0.12); p.y = 0.03 + r() * 0.05; P.push({ p, n: V(Math.cos(a + 1.4), 0.4, Math.sin(a + 1.4)) }); } clothe(B, S, r, P, 1); }
+}
+// Up what stands there: each stem feels its way over the thing's real shape, a ray at a time, from the ground to its top or as high as peas go
+function vineGeo(id, on, v) {
+  const S = PLANT[id], r = rng(v * 401 + on.key.length * 31 + 11), B = new Build(); B.floor = 0; B.reach = 0.3;
+  const ms = on.geos.map(g => { const m = new THREE.Mesh(g, FEEL); m.scale.setScalar(on.s); m.updateMatrixWorld(); return m; }), box = new THREE.Box3(); for (const g of on.geos) { g.boundingBox || g.computeBoundingBox(); box.union(g.boundingBox); }
+  const top = Math.min(1.75, box.max.y * on.s - 0.02), cx = on.x * on.s, cz = on.z * on.s, far = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * on.s + 1.5, ray = new THREE.Raycaster();
+  // the surface at height y: u is metres along a flat face, or radians round
+  const feel = (u, y) => {
+    const a = on.flat ? on.a : on.a + u, d = V(Math.sin(a), 0, Math.cos(a)), o = V(cx, y, cz).addScaledVector(d, far); if (on.flat) o.add(V(Math.cos(a) * u, 0, -Math.sin(a) * u));
+    ray.set(o, d.clone().negate()); const h = ray.intersectObjects(ms, false)[0]; if (!h || h.distance > far + (on.flat ? 0.35 : 0)) return null;
+    const n = h.face.normal.clone(); if (n.dot(d) < 0) n.negate(); n.lerp(d, 0.45).normalize(); return { p: h.point.clone(), n, d };
+  };
+  const wide = on.flat ? Math.min(0.75, (box.max.x - box.min.x) * on.s * 0.4) : 1, thin = !on.flat && box.max.x * on.s < 0.45, stems = thin ? 3 : 4;
+  for (let k = 0; k < stems; k++) {
+    let u = (k / (stems - 1) - 0.5) * 1.5 * wide, last = null, lean = (r() - 0.5) * 0.5; const P = [], high = top * (k % 2 ? 0.72 : 1) * (0.88 + r() * 0.12), twist = thin ? (k % 2 ? 1 : -1) * 0.5 : 0;
+    for (let y = 0.04, j = 0; y < high && j < 20; j++) {
+      const f = feel(u, y), h = f || (last && { p: V(last.p.x, y, last.p.z), n: last.n, d: last.d }); if (!h) { u *= 0.6; y += 0.05; continue; }      // (over a gap, between two rails, it goes on as it was)
+      last = h; P.push({ p: h.p.clone().addScaledVector(h.n, 0.025), n: h.n });
+      lean = clamp(lean + (r() - 0.5) * 0.7, -0.6, 0.6); u = twist ? u + twist : clamp(u + lean * 0.12 / (on.flat ? 1 : Math.max(0.5, on.s)), -wide, wide); y += 0.1 + r() * 0.03;
+    }
+    if (P.length < 2) continue;
+    const o = P[0], foot = o.p.clone().addScaledVector(o.n, 0.16 + r() * 0.12); foot.y = -0.02; P.unshift({ p: foot, n: o.n }); clothe(B, S, r, P, 1);
+  }
+  if (!B.i.length) trail(B, S, r);
+  return B.geo();
+}
+const FEEL = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 const cached = (k, f) => { let g = geos.get(k); if (!g) geos.set(k, g = f()); return g; };
 function group(geo, mat, name) { const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; g.add(m); g.name = name; return g; }
 const variant = seed => ((Math.floor(seed) || 0) % VARIANTS + VARIANTS) % VARIANTS;
@@ -450,8 +495,9 @@ const known = id => { if (!PLANT[id]) throw new Error('crop-models: no such crop
 
 /** A whole bed's planting, to stand on a buildBed. stage 0..4 (farming.js plotState). */
 export const buildCrop = (id, stage, seed = 0) => { known(id); const s = clamp(Math.round(stage), 0, 4), v = variant(seed); return group(cached(`${id}|${s}|${v}`, () => plantGeo(id, s, v)), dress(id), `crop_${id}_${s}`); };
-/** A wild patch, about 1.4 m across. */
+/** What came up by itself: one good plant and perhaps a small one or two beside it. */
 export const buildWildCrop = (id, seed = 0) => { known(id); const v = variant(seed), g = group(cached(`${id}|wild|${v}`, () => wildGeo(id, v)), dress(id), 'wild_' + id); g.rotation.y = 0; return g; };
+export const buildVine = (id, on, seed = 0) => { known(id); const v = variant(seed), q = { ...on, s: Math.max(0.1, Math.round(on.s * 10) / 10), a: on.flat ? on.a : Math.round(on.a / 0.4) * 0.4 }; return group(cached(`${id}|on ${q.key}|${q.s}|${q.a.toFixed(1)}|${v}`, () => vineGeo(id, q, v)), dress(id), 'vine_' + id); };
 /** One harvested piece, about half a metre, for shelves and icons. */
 export const buildProduce = id => { known(id); return group(cached(id + '|one', () => { const B = new Build(), r = rng(id.length * 41 + 3), S = PLANT[id]; B.dark = 0.72; B.reach = 0.1; if (S.one) S.one(B, r); else bunch(B, id, r); let y = 9; for (let i = 1; i < B.p.length; i += 3) y = Math.min(y, B.p[i]); for (let i = 1; i < B.p.length; i += 3) B.p[i] -= y; return B.geo(); }), dress(id), 'produce_' + id); };
 export const cropTris = (id, stage) => plantGeo(known(id), stage, 0).index.count / 3;

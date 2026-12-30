@@ -529,7 +529,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
       spec.bare = [];
       if (Zn.siege?.lava) spec.lava = true;      // docs/SIEGE.md
       for (const l of Zn.landmarks) { spec.patches.push({ x: l.x, z: l.z, r: 8, color: T.path, a: 0.5 }); spec.bare.push({ x: l.x, z: l.z, r: 4.6 }); }
-      for (const n of Zn.nodes) if (n.kind === 'crop') { spec.patches.push({ x: n.x, z: n.z, r: 1.7, color: T.path, a: 0.45 }); spec.bare.push({ x: n.x, z: n.z, r: 1.45 }); }      // a wild crop is not lost in tall grass
+      for (const n of Zn.nodes) if (n.kind === 'crop') spec.bare.push({ x: n.x, z: n.z, r: n.on ? 0.7 : 0.95 });      // a wild crop is not lost in tall grass, but nobody dug it a bed
       // worn ground along the foot and the brow of every cliff: no grass grows through the rock
       if (Zn.land) for (const e of Zn.land.edges) { if (e.ha + e.hb < 0.5) continue; const n = Math.ceil(Math.hypot(e.bx - e.ax, e.bz - e.az) / 2); for (let i = 0; i < n; i++) { const x = e.ax + (e.bx - e.ax) * i / n + e.nx * 0.5, z = e.az + (e.bz - e.az) * i / n + e.nz * 0.5; spec.patches.push({ x, z, r: 3, color: T.path, a: 0.55 }); spec.bare.push({ x, z, r: 1.9 }); } }
       if (city) cityPaint(spec, T, city);

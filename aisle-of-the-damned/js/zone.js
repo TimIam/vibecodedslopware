@@ -49,8 +49,9 @@ export const HALF = FIELD_HALF;             // a field spans [-HALF, HALF] on x 
 export const EYES = { road: 5.5, wild: 7.5 };
 // fill: packs added last of all between the camps and along the roads (Tim, 2026-12-23: the world feels a little empty).
 // What a gatherer finds besides (docs/FARMING.md), per km²: trees to fell, wild crops, wild fruit trees, and how much of each
-// a zone's kind of country grows (its ZONE_LAYOUT theme). They stand in little groups, so from one the next is in sight.
-export const WILD = { tree: 300, crop: 120, fruit: 75 };
+// a zone's kind of country grows (its ZONE_LAYOUT theme). Trees stand in little groups; crops and fruit trees come up one by one, APART metres or more
+// between them: nobody sowed them (Tim, 2026-12-30).
+export const WILD = { tree: 300, crop: 120, fruit: 75 }, APART = 12;
 const GROWS = { farm: [0.9, 1.6, 1.3], downs: [1, 1.4, 1.2], ridge: [1, 1.2, 0.8], grey: [0.8, 1.3, 0.8], orchard: [1.1, 1, 2], wood: [1.6, 0.9, 1], glowwood: [1.5, 0.9, 1], thicket: [1.6, 0.9, 1], bog: [1.1, 1, 0.8], mire: [1, 1, 0.8],
   terraces: [0.8, 0.9, 0.8], slag: [0.7, 0.7, 0.7], mines: [0.8, 0.7, 0.7], lots: [0.7, 0.8, 0.7], steppe: [0.7, 1.1, 0.8], barrows: [0.9, 1.1, 0.9], mesa: [0.7, 0.8, 0.7], isle: [0.9, 0.9, 1], moonisle: [0.9, 0.9, 1], reef: [0.7, 0.8, 0.8], tollroad: [1, 1, 1],
   salt: [0.7, 0.7, 0.7], frost: [1.2, 0.8, 0.7], icebox: [0.8, 0.8, 0.7], glacier: [0.7, 0.7, 0.7], ruins: [0.8, 0.8, 0.8], ash: [0.7, 0.7, 0.7], shadow: [0.8, 0.8, 0.8], crater: [0.7, 0.7, 0.7], megastore: [0.7, 0.7, 0.7] };
@@ -726,8 +727,9 @@ function* layZone(zoneId) {
     const p = out.siegePortal = { ...SIEGE_PORTAL }, s = Math.sin(p.rot), c = Math.cos(p.rot), n = SIEGE_NPCS.find(n => n.spot === 'portal');
     out.npcs.push({ id: n.id, kind: 'giver', name: n.name, role: n.role, x: p.x + s * 5 + c * 5.5, z: p.z + c * 5 - s * 5.5 });
   }
-  growWild(out, z, { sub, band, tierAt: u => tierOf(lo + (hi - lo) * u), roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit, shut, SG });
+  const strew = growWild(out, z, { sub, band, tierAt: u => tierOf(lo + (hi - lo) * u), roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit, shut, SG });
   raise(out);      // the hills and cliffs, last of all: they are fitted round what stands here (js/land.js)
+  strew();
   zoneCache.set(zoneId, out);
   return out;
 }
@@ -739,6 +741,9 @@ function* layZone(zoneId) {
 const FARMYARD = /^(haystack|hay_bale|scarecrow|well|cart|fence)$/, WALK_IN = { burnt_frame: 4.5, ruin_arch: 4, ice_arch: 4 };
 // What grows and lies about in a siege zone: the best there is, unless js/world.js says otherwise.
 const siegeGather = z => z.gather || Object.fromEntries(['herbs', 'wood', 'crops', 'fruit', 'ore'].map(k => [k, W.GATHER[k].filter(m => m.tier === 5).map(m => m.id)]));
+// What a wild vine climbs: whatever stands there and stays (a tree may be felled, so none of those). [how far its face is from the
+// middle, 1 if it has two flat faces and no more] at size 1; a rock is 1.1 across for its size (js/solids.js).
+const CLIMBS = { fence: [0.11, 1], fence_chain: [0.05, 1], fence_stone: [0.28, 1], ruin_wall: [0.55, 1], gravestone: [0.2, 1], standing_stone: [0.47, 0], lamp_post: [0.12, 0], lamp_post_shadow: [0.1, 0], lamp_lot: [0.27, 0], snow_cairn: [0.63, 0], ice_spike: [0.8, 0] }, VINE = 'crop_snow_pea';
 function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid, innerR, inRocks, nearGate, nearExit, shut, SG }) {
   const H = out.half, km2 = ((2 * H) ** 2 - Math.PI * (innerR + 14) ** 2) / 1e6, much = (GROWS[out.theme] || [1, 1, 1]).map(v => SG ? v * Siege.SIEGE_DENSITY.wild : v), GA = SG ? siegeGather(z) : z.gather || {};
   const trees = circleGrid(16), farm = circleGrid(16), stuff = circleGrid(16);
@@ -757,6 +762,54 @@ function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid,
     crop: { list: GA.crops, road: 2.4, wet: 1.8, solid: 1.3, stuff: 1.2, own: 2.4, stand: [2, 3], step: [4.5, 9], places: /farmstead|mill|pond/, at: 6, prof: 'farming', like: (x, zz) => 0.6 * Math.min(3, count(farm, x, zz, 20)) },
     fruit: { list: GA.fruit, road: 3.2, wet: 2.6, solid: 2, stuff: 1.8, own: 4.2, stand: [2, 3], step: [6, 11], places: /grove|farmstead|mill/, at: 4, prof: 'farming', like: (x, zz) => 0.2 * Math.min(4, count(trees, x, zz, 16)) + 0.4 * Math.min(2, count(farm, x, zz, 20)) },
   };
+  // Each vine goes to the nearest thing it can climb, one to a thing, on the side that is open and best seen from above. Where
+  // there is nothing left to climb something else of its tier comes up in its place.
+  function climb(vines, taken) {
+    if (!vines.length) return;
+    const hosts = [];
+    for (const p of out.props) { const c = CLIMBS[p.name], s = p.s || 1; if (c && s > 0.6) hosts.push({ x: p.x, z: p.z, rot: p.rot || 0, s, name: p.name, r: c[0] * s, flat: c[1] }); }
+    for (const d of out.decor) if (d.type === 'rock') hosts.push({ x: d.x, z: d.z, rot: 0, s: d.s, name: 'rock', r: 1.1 * d.s, flat: 0 });
+    const open = (h, x, zz) => Math.abs(x) < H - 12 && Math.abs(zz) < H - 12 && Math.hypot(x, zz) >= innerR + 14 && memberGrid.nearest(x, zz, 6) >= 6 && !roads.on(x, zz, 1.2) && !nearExit(x, zz, 14) && !near(out.dungeons, x, zz, 14)
+      && !nearGate(x, zz, 18) && !shut(x, zz) && !trees.hit(x, zz, 2.1) && dry(x, zz, 1.2) && fieldFree(out, x, zz, 0.35) && walkable(x, zz) && taken.nearest(x, zz, APART) >= APART && !moved.some(n => n.kind !== 'crop' && Math.hypot(n.x - x, n.z - zz) < 5) && nodeGrid.nearest(x, zz, 5) >= 5
+      && !stuff.hit(x, zz, 0, (it, d) => Math.hypot(it.x - h.x, it.z - h.z) > 0.1 && d < (it.r > 1 ? it.r + 0.4 : 1), 14);
+    const place = h => {
+      const turns = h.flat ? [h.rot, h.rot + Math.PI] : [0, 1, -1, 2, -2, 3, -3].map(k => Math.PI / 4 + k * 0.55);      // (the way a face looks: sin, cos)
+      const seen = a => Math.sin(a) + Math.cos(a); turns.sort((a, b) => seen(b) - seen(a));
+      for (const a of turns) for (let d = h.r + 0.5; d < h.r + (h.flat ? 1.9 : 1.2); d += 0.3) { const x = h.x + Math.sin(a) * d, zz = h.z + Math.cos(a) * d; if (open(h, x, zz)) return { x, z: zz, a }; }      // (beside it: some take more room than they fill)
+      return null;
+    };
+    for (const m of vines) {
+      let at = null, host = null;
+      hosts.sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z));
+      for (let i = 0; i < hosts.length && !at; i++) if ((at = place(hosts[i]))) host = hosts.splice(i, 1)[0];
+      if (at) { m.x = at.x; m.z = at.z; moved.push(m); m.on = { x: host.x, z: host.z, rot: host.rot, s: host.s, name: host.name, a: at.a, flat: !!host.flat }; } else { m.mat = GA.crops.find(id => id !== VINE && MATERIALS[id].tier === m.tier) || m.mat; m.name = wildName('crop', m.mat); }
+      taken.add(m.x, m.z);
+    }
+  }
+  // What came up by itself does not stand in beds: once the hills are there (they are fitted round the first planting, and the
+  // server has them too: tools/gen-land.mjs, out.sown) one of each stand stays and the rest are strewn round about it, APART or
+  // more from the next, where you can walk to from where it stood.
+  const loose = [], moved = []; let walls = null;
+  const cut = (x, zz) => { walls ||= (() => { const g = circleGrid(16); for (const b of out.land?.walls || []) g.add(b.x, b.z, Math.hypot(b.hw, b.hd) + 1.3, { b }); return g; })(); return walls.hit(x, zz, 0, it => boxDistance(it.b, x, zz) < 1.3, 0); };
+  const walk = (ax, az, bx, bz) => { const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.8); for (let i = 1; i <= n; i++) if (cut(ax + (bx - ax) * i / n, az + (bz - az) * i / n)) return false; return true; };
+  let sown = null; const walkable = (x, zz) => !!sown.hit(x, zz, 0, (it, d) => d < 60 && walk(it.x, it.z, x, zz), 60);
+  function strew() {
+    out.sown = out.nodes.map(n => ({ kind: n.kind, x: n.x, z: n.z }));
+    sown = circleGrid(32); for (const n of out.nodes) sown.add(n.x, n.z);
+    for (const { kind, ok, from, to } of loose) {
+      const list = out.nodes.slice(from, to), r = sub('strewn-' + kind), taken = circleGrid(16), move = [], vines = [];
+      for (const n of list) if (n.mat === VINE) vines.push(n); else if (taken.nearest(n.x, n.z, APART) >= APART) taken.add(n.x, n.z); else move.push(n);
+      for (const n of move) {
+        const { x: ox, z: oz } = n; let done = false;
+        for (let k = 0; k < 240 && !done; k++) {
+          const a = r() * Math.PI * 2, d = APART + r() * (28 + k * 0.6), x = ox + Math.cos(a) * d, zz = oz + Math.sin(a) * d;
+          if (ok(x, zz) && taken.nearest(x, zz, APART) >= APART && !cut(x, zz) && !moved.some(m => Math.hypot(m.x - x, m.z - zz) < 5) && walk(ox, oz, x, zz)) { n.x = x; n.z = zz; moved.push(n); done = true; }
+        }
+        taken.add(n.x, n.z);
+      }
+      climb(vines, taken);
+    }
+  }
   Object.entries(KIND).forEach(([kind, K], ki) => {
     if (!K.list?.length) return;
     const r = sub('wild-' + kind), want = Math.round(WILD[kind] * much[ki] * km2), made = [], stands = circleGrid(32);
@@ -796,7 +849,9 @@ function growWild(out, z, { sub, band, tierAt, roads, dry, memberGrid, nodeGrid,
       const ids = K.list.filter(id => MATERIALS[id].tier === m.tier), mat = ids[Math.floor(m.pick * ids.length)];
       out.nodes.push({ id: 'node:' + out.nodes.length, kind, mat, tier: m.tier, x: m.x, z: m.z, name: wildName(kind, mat), prof: K.prof });
     }
+    if (kind !== 'tree') loose.push({ kind, ok, from: out.nodes.length - made.length, to: out.nodes.length });
   });
+  return strew;
 }
 // The monster level around (x, z): the level of the nearest ordinary camp (for tools and the map).
 export function zoneLevelAt(zone, x, zz) {
