@@ -1333,5 +1333,5 @@ func _what_skill_means(role: String, m: Dictionary) -> String:
 			var usual: String = Business.quality_for(sum / 200.0).name
 			return "Usually cuts %s, in %d seconds%s" % [usual.to_lower(), roundi(Business.cut_seconds(skill)),
 				"" if not Game.learned.is_empty() else ". Learn a cut for them"]
-	return "Scans a piece in %s s, works out change in %d s" % [String.num(snappedf(Business.scan_seconds(skill), 0.1)),
+	return "Scans a piece in %s\u00a0s, works out change in %d\u00a0s" % [String.num(snappedf(Business.scan_seconds(skill), 0.1)),
 		roundi(Business.pay_seconds(skill, "cash"))]

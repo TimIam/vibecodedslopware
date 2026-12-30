@@ -4,6 +4,7 @@ extends SceneTree
 ## short and too much, the tutorial's arrow, and that everything is on the screen (desktop, phone upright
 ## and sideways, all three shop sizes). Never touches the real save.
 
+const Rating = preload("res://data/rating.gd")
 const Ui = preload("res://flow/ui.gd")
 const Money = preload("res://cashdrawer/money.gd")
 const D := 100    # money is in cents
@@ -253,11 +254,12 @@ func _basics() -> void:
 	await _put(due + 10 * D)
 	_ok(cash.hand_button.get_theme_color("font_color") != Color.WHITE, "the button stays dim for too much")
 	var money: int = game.money
-	var stars: int = game.reputation
+	var stars: float = game.reputation
 	var price: int = till.total
 	cash.hand_button.pressed.emit()
-	_ok(flow.stage == "done" and game.money == money + price - 10 * D + flow.tip_on(price) and game.reputation == stars - 2,
-		"after the first day, too much is given away", "%d -> %d, stars %d -> %d" % [money, game.money, stars, game.reputation])
+	_ok(flow.stage == "done" and game.money == money + price - 10 * D + flow.tip_on(price) and flow.day_scores.back() < Rating.satisfaction(Rating.service(0.0, 0.0)),
+		"after the first day, too much is given away, and the visit scores lower for it",
+		"%d -> %d, scores %s, rating %.1f -> %.1f" % [money, game.money, str(flow.day_scores), stars, game.reputation])
 
 	# Any pieces will do, as long as the total is right.
 	await _priced(2475, 3000)

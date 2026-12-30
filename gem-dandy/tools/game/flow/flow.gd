@@ -917,7 +917,14 @@ func coach(role: String, total := 0) -> void:
 	var who := Business.on_duty(Game.staff, role)
 	if who.is_empty() or breaks.away(role):
 		return
-	team.earn(who, Business.tip(role, total, cur.get("score", 0.0)) * Business.WATCHING)
+	var amount: int = Business.tip(role, total, cur.get("score", 0.0)) * Business.WATCHING
+	var skill := int(who.skill)
+	team.earn(who, amount)
+	# They are out of the picture while you work, so say that they saw (after the sale's own message).
+	if amount > 0 and int(who.skill) == skill and skill < Business.MAX_SKILL:
+		var seen := create_tween()
+		seen.tween_interval(1.6)
+		seen.tween_callback(toast.bind("%s watched you: +%s experience" % [who.name, Ui.money(amount)], Style.PLUM, 1.6))
 
 ## Tips are in whole five dollars.
 func tip_on(total: int) -> int:
