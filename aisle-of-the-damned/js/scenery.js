@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { cityQuality, houseGlow, landmarkModel, tickCity } from './scenery-city.js';
 import { spawn, status as modelStatus } from './models.js';
 import { aim, castersOf, solidOrder } from './cull.js';
+import { stillShadows } from './shadow-still.js';
 import * as Warm from './warm.js';
 import { rng, hashStr } from './rng.js';
 import { standing } from './clearance.js';
@@ -93,6 +94,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
   // A shop interior is lit by shop-view.js's own lights and turns this sun down to zero. A light at zero still gets
   // its shadow map drawn (the whole room again, into 2048 px, every frame), so the sun casts nothing indoors.
   let indoors = false;
+  const shadows = stillShadows({ renderer, scene, sun }); let sunBox = null;
   let shadowTurn = 0;       // E.half: the shadows are drawn every other frame (they are half of all draw calls); a frame's lag does not show
   function applyQuality() {
     renderer.shadowMap.autoUpdate = !E.half; shadowTurn = 0;
@@ -150,7 +152,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     look: null, flashT: 0, built: 0, trash: [], air: null, remake: null };
   const cur = { exposure: 1, sat: 1.1, contrast: 1.04, vignette: 0.26, bloom: 0.5, tint: [1, 1, 1], threshold: 1.0 };
   const fog = new THREE.Fog(0x000000, 50, 120);
-  const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), ahead = new THREE.Vector3(), sunDir = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3();
+  const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), focus = new THREE.Vector3(), ahead = new THREE.Vector3(), sunDir = new THREE.Vector3(), tmpV2 = new THREE.Vector3();
   // Fetched behind the title screen, one picture at a time and in this order: the ground of the five first fields and of
   // the town, then what their houses are made of, then a dungeon's walls. Anything later comes when it is first dressed.
   // (groundLayer() puts each one at the head of the queue: hence backwards. No more names than this: with what a first
@@ -844,10 +846,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // the sun follows the view; its shadow box covers what the camera sees, snapped to shadow texels
     const R = !flat && hero ? 34 : Math.max(26, Math.max(viewW / 2, viewH / 2 / CAM_PITCH_SIN) * 1.12 + 7);
     if (Math.abs(R - S.shadowR) > 0.5) { S.shadowR = R; const c = sun.shadow.camera; c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.updateProjectionMatrix(); }
-    lr.set(0, 1, 0).cross(sunDir).normalize(); lu.copy(sunDir).cross(lr).normalize();
-    const texel = 2 * S.shadowR / sun.shadow.mapSize.x, fx = focus.dot(lr), fy = focus.dot(lu);
-    tmpV.copy(focus).addScaledVector(lr, Math.round(fx / texel) * texel - fx).addScaledVector(lu, Math.round(fy / texel) * texel - fy);
-    sun.target.position.copy(tmpV); sun.position.copy(tmpV).addScaledVector(sunDir, 110); sun.target.updateMatrixWorld();
+    sunBox = shadows.aim(focus, sunDir, S.shadowR, S.managed && S.mode !== 'dungeon' && S.mode !== 'duel');
     // haze toward the top of the view
     if (scene.fog && flat) { const hd = viewH * 0.5 / CAM_PITCH_SIN * 0.724; fog.near = 60 - hd * 0.25; fog.far = fog.near + hd * 1.25 / Math.max(0.05, T.fogTop); }
     if (S.fx) { const u = S.fx.material.uniforms; u.uCenter.value.copy(focus); const span = Math.max(46, viewW * 1.25); u.uBox.value.x = span; u.uBox.value.z = span; u.uScale.value = renderer.getPixelRatio() * Math.min(1.6, 24 / viewH) ; u.uGain.value = S.mode === 'dungeon' || S.mode === 'duel' ? 0.3 : 0.55 + S.night * 0.7; }
@@ -885,7 +884,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     const end = S.managed && !camera.isOrthographicCamera && scene.fog ? Math.min(400, fog.far + 6) : S.nearEnd ? 400 : camera.far;
     if (Math.abs(camera.far - end) > 0.5) { S.nearEnd = end < 400; camera.far = end; camera.updateProjectionMatrix(); }
     aim(camera, S.managed ? sunDir : null, renderer.shadowMap.enabled, scene.fog ? fog.far + 4 : 1e9);
-    const light = renderer.shadowMap.enabled && sun.castShadow ? { at: sun.target.position, dir: sunDir, reach: S.shadowR } : null;
+    const light = renderer.shadowMap.enabled && sun.castShadow ? sunBox : null;
     Still.cull(S.ctx ? S.ctx.tiles.values() : [], S.managed ? camera : null, light);
     Lod.update({ scene, camera, pixels: innerHeight, ratio: renderer.getPixelRatio(), tol: S.managed ? lodTol ?? E.lod : 0, shadows: renderer.shadowMap.enabled, sun: light });
     if (!tweaked()) { post.render(scene, camera, cur); }
@@ -941,7 +940,7 @@ export function init({ renderer, scene, camera, hemi, sun, whoIn = () => [] }) {
     // holds it: Auto keeps its hands off until the player chooses something in the settings.
     get quality() { return quality; }, setQuality(name) { if (Gfx.known(name)) applyGfx(Gfx.resolve(Gfx.preset(name), name), name, true); },
     applyGfx, gfx: () => ({ ...E, ratio: renderer.getPixelRatio(), name: quality }), get gfxHeld() { return gfxHeld; }, gpu, software, maxSamples: renderer.capabilities.maxSamples,
-    set lodTol(v) { lodTol = v; }, set landUnder(f) { landUnder = f; }, get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
+    shadows, set lodTol(v) { lodTol = v; }, set landUnder(f) { landUnder = f; }, get built() { return S.built; }, set beforeScene(f) { beforeScene = f; }, get rich() { return !E.soft && !indoors; },      // beforeScene: called when one scene is gone and the next not yet begun
     // time of day: 0..1 (0.3 noon, 0.62 dusk, 0.8 night); null runs the clock
     setClock(p) { S.clock = p; }, get clock() { return S.clock; },
     // debug look: tweakLook({ exposure: 1.2, sun: 0.8, ... }) multiplies; tweakLook(null) puts the game's look back

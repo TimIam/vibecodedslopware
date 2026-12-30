@@ -55,7 +55,7 @@ export function refine({ group, built, models, plain, matrixOf }) {
         const list = all.filter(t => (t.solid.some(([p]) => p.material.side === THREE.DoubleSide) ? THREE.DoubleSide : THREE.BackSide) === side); if (!list.length) continue;
         const use = kinds.map((k, i) => [k, shapes[i]]).filter(([k]) => list.some(t => t.q.parts === k)), m = new THREE.BatchedMesh(list.length, use.reduce((n, [, g]) => n + g.attributes.position.count, 0), use.reduce((n, [, g]) => n + g.index.count, 0), castMat(side)), ids = new Map(use.map(([k, g]) => [k, m.addGeometry(g)]));
         for (const t of list) { t.h = t.solid[0][1]; t.m = m; t.id = m.addInstance(ids.get(t.q.parts)); m.setMatrixAt(t.id, matrixOf(t.q.it)); t.on = true; t.was = undefined; const g = use.find(([k]) => k === t.q.parts)[1]; if (!g.boundingSphere) g.computeBoundingSphere(); at.copy(g.boundingSphere.center).applyMatrix4(matrixOf(t.q.it)); Object.assign(t, { x: at.x, y: at.y, z: at.z, r: g.boundingSphere.radius * Math.max(t.q.it.sx ?? 1, t.q.it.sy ?? 1, t.q.it.sz ?? 1) }); }
-        m.sortObjects = m.perObjectFrustumCulled = false; m.frustumCulled = true; m.intersectsFrustum = f => f.casts === true; m.castShadow = true; m.receiveShadow = false; m.name = 'shadow'; m.raycast = () => {}; m.userData.noFlash = m.userData.noPortrait = true; m.userData.lodOf = 'batch'; group.add(m); T.shades.push(m);
+        m.sortObjects = m.perObjectFrustumCulled = false; m.frustumCulled = true; m.intersectsFrustum = f => f.casts === true; m.castShadow = true; m.receiveShadow = false; m.name = 'shadow'; m.raycast = () => {}; m.userData.noFlash = m.userData.noPortrait = true; m.userData.lodOf = 'batch'; m.userData.shades = 0; group.add(m); T.shades.push(m);
       }
       T.throwers = all; T.plain = built.filter(castsPlain); T.on = null; T.sig = null;
     });
@@ -70,7 +70,7 @@ function frame(T, scene) {
   // Once shadows have their own, a thing is drawn only if it is in the picture: on Windows every part of a batch is a draw of its own
   const own = on && T.shades.length > 0, e = view.eye, S = view.sun, F = view.frustum, p = F.planes, sig = [view.tol, view.sharp, own ? 1 : 0, e.x, e.y, e.z, p[0].normal.x, p[0].normal.z, p[1].normal.x, p[2].normal.y, p[2].constant, S ? S.at.x : 0, S ? S.at.z : 0, S ? S.dir.x + S.dir.y : 0], moved = !T.sig || sig.some((v, i) => Math.abs(v - T.sig[i]) > SLACK[i]), tol = view.tol !== T.tol; if (moved) T.sig = sig; T.tol = view.tol;
   let news = false; for (const b of T.built) if (b.news) { news = true; b.news = false; } if (!moved && !news) return;
-  if (own) for (const t of T.throwers) { const d = t.h.drawn; if (!moved && d === t.was) continue; t.was = d; const v = d && (!S || inLight(S, t.x, t.y, t.z, t.r)); if (v !== t.on) t.m.setVisibleAt(t.id, t.on = v); }
+  if (own) for (const t of T.throwers) { const d = t.h.on;      /* (drawn: is it in front of the camera, which is nothing to its shadow) */ if (!moved && d === t.was) continue; t.was = d; const v = d && (!S || inLight(S, t.x, t.y, t.z, t.r)); if (v !== t.on) { t.m.setVisibleAt(t.id, t.on = v); t.m.userData.shades++; } }
   for (const h of T.alone) { const d = h.drawn; if (!moved && d === h.was) continue; if (d !== h.was) h.vis = d; h.was = d; if (!d) continue; ball.center.set(h.cx, h.cy, h.cz); ball.radius = h.cr; const v = !own || F.intersectsSphere(ball); if (v !== h.vis) h.b.mesh.setVisibleAt(h.id, h.vis = v); }
   for (const q of T.items) {
     const d = q.h.drawn; if (!moved && d === q.drawn) continue; q.drawn = d; if (!d) continue;

@@ -71,7 +71,7 @@ function take(s) {
 
 // ---------------------------------------------------------------- stretches
 const recs = new Set(); let serial = 0;
-const root = new THREE.Group(); root.name = 'lod'; root.userData.grounded = true; root.matrixAutoUpdate = false;
+const root = new THREE.Group(); root.name = 'lod'; root.userData.grounded = root.userData.lodShades = true; root.matrixAutoUpdate = false;
 export function track(im, name = '') {
   if (trisOf(im.geometry) < LEAST || !im.isInstancedMesh || matsOf(im).some(m => !m.userData.seeThrough || m.transparent)) return;
   const r = { id: ++serial, on: false, im, name, ver: -1, n: im.count, level: new Uint8Array(im.count), from: new Uint8Array(im.count), since: new Float32Array(im.count).fill(-1), at: null, seen: false, aside: false, shade: null, s: null, cast: im.castShadow, ok: undefined };

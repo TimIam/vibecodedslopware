@@ -1,11 +1,12 @@
 // Where a frame goes, with the game running as it does for a player (not frozen): the page's own work by file and function, garbage,
 // what each pass costs the graphics card, and how many draws there really are once a batch is taken apart (Windows does that: D3D11 has no multi-draw).
 //   node tools/frame-cost.mjs [--at town,middling_wood] [--mode third] [--gfx high] [--size 1920x1080] [--secs 8] [--laps 0]
+//   --redraw: what stands still drawn into the shadow map every frame again (js/shadow-still.js off), to compare
 //   --laps n: n rounds through three zones; frame time, heap after a collection and what is on the card, each time in the same spot
 import { open } from './cam-page.mjs';
 const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, secs = +opt('secs', 8), laps = +opt('laps', 0), mode = opt('mode', 'third');
 const S = await open({ gfx: opt('gfx', 'high'), size: opt('size', '1920x1080') }), { p } = S, cdp = await p.context().newCDPSession(p); await cdp.send('Profiler.enable'); await cdp.send('HeapProfiler.enable'); await cdp.send('Performance.enable');
-const view = () => p.evaluate(m => { const A = window.__ad; A.camMode(m, 0.785, m === 'third' ? 0.12 : 0); A.freeze(false); A.closeModals(); A.heal(); }, mode);
+const view = () => p.evaluate(({ m, on }) => { const A = window.__ad; A.camMode(m, 0.785, m === 'third' ? 0.12 : 0); A.freeze(false); A.closeModals(); A.heal(); A.shadows?.(on); }, { m: mode, on: !a.includes('--redraw') });
 const live = ms => p.evaluate(ms => new Promise(res => { const ts = []; let last = performance.now(); const t0 = last; const f = t => { const n = performance.now(); ts.push(n - last); last = n; n - t0 < ms ? requestAnimationFrame(f) : (ts.sort((x, y) => x - y), res({ frames: ts.length, mid: +ts[ts.length >> 1].toFixed(1), p95: +ts[Math.floor(ts.length * 0.95)].toFixed(1), max: +ts.at(-1).toFixed(1) })); }; requestAnimationFrame(f); }), ms);
 const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return +((await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6).toFixed(1); };
 if (laps) {

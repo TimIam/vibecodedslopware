@@ -18,7 +18,7 @@ export function treeShadow() {
   if (!dark) {
     dark = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, alphaTest: MATS.leaf.alphaTest, map: MATS.leaf.map });
     dark.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'if (vMapUv.x < 0.0) { if (gl_FrontFacing) discard; } else diffuseColor *= texture2D(map, vMapUv);'); };
-    dark.customProgramCacheKey = () => 'tree-shadow';
+    dark.customProgramCacheKey = () => 'tree-shadow'; dark.userData.still = true;      // no wind in it (js/shadow-still.js)
   }
   return dark;
 }
