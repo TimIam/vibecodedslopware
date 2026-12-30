@@ -234,7 +234,8 @@ function table() {
 
 // ---- one bust, close up ----
 let near = null, at = null;
-const path = () => { const r = my.picks.map((p) => p[0]); return open() ? [...r, ...my.order.filter((id) => !r.includes(id))] : my.order; };
+// Previous and Next: from the tier list down through the tiers, then the busts still waiting; in the gallery as they hang.
+const path = () => { const r = my.picks.map((p) => p[0]); return open() || mode === "tiers" ? [...r, ...my.order.filter((id) => !r.includes(id))] : my.order; };
 async function look(id) {
   const d = $("#look"), e = by.get(id), known = open() && my.seen.includes(id); at = id;
   $("#l-name").textContent = label(id); $("#l-rate").replaceChildren(rating(id));

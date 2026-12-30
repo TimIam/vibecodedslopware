@@ -58,6 +58,11 @@ async function run(name, options) {
   const kept = (await my()).picks;
   for (const [n, when] of [[14, "half placed"], [order.length, "all placed"]]) {
     await page.evaluate((n) => __lt.change(__lt.my.order.slice(0, n).map((id, i) => [id, i < n * 0.6 ? 4 : i < n * 0.8 ? 2 : 0, true])), n); await page.waitForTimeout(100); await fits(when); await shot(n === 14 ? "4c-half" : "4d-all");
+    // Next walks down the tiers as they stand on the page, then the waiting busts
+    const seen = await page.evaluate(() => [...document.querySelectorAll("#rows .chip,#tray .chip")].map((c) => c.dataset.id)), names = await page.evaluate((ids) => ids.map((id) => `Bust ${__lt.my.order.length - __lt.my.order.indexOf(id)}`), seen);
+    await page.locator("#rows .chip .pic").first().click(); const walked = [];
+    for (let i = 0; i < seen.length; i++) { walked.push(await page.locator("#l-name").innerText()); await page.evaluate(() => document.querySelector("#l-next").click()); }
+    assert.deepEqual(walked, names); assert.equal(await page.locator("#l-name").innerText(), names[0]); await page.locator("#l-close").click();
   }
   await page.evaluate((k) => __lt.change(k), kept);
   // knockout
