@@ -190,7 +190,7 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::GlassSwirls, "glass_swirls", "Flow swirls", W, M, I, LB | LW_, 10, "Syrupy, irregular swirls.", "Points to glass.", "B41; not confirmed for red glass" },
 	{ Obs::GrainMosaic, "grain_mosaic", "Hazy mosaic of grains", W, M, I, LB | LW_ | LD, 15, "A cloudy, patchy body made of small grains, never quite clear.", "A sintered solid, not one crystal.", "R1" },
 	{ Obs::StrainMosaic, "strain_mosaic", "Mottled, uneven strain", R, Tool::Polariscope, I, 0, 0, "Patchy strain colours, strongest round inclusions.", "Usual in natural diamond.", "S7 S29" },
-	{ Obs::StrainTatami, "strain_tatami", "Cross-hatched strain", R, Tool::Polariscope, C, 0, 0, "Two crossing sets of fine strain bands, like woven matting.", "Natural type IIa diamond, and heat-treated CVD: it proves neither. In a blue stone, flame-fusion spinel.", "S16b S33 S36 B44" },
+	{ Obs::StrainTatami, "strain_tatami", "Cross-hatched strain", R, Tool::Polariscope, C, 0, 0, "Two crossing sets of fine strain bands, like woven matting.", "Natural type IIa diamond, and heat-treated CVD: it proves neither. In a blue stone, synthetic spinel.", "S16b S33 S36 B44" },
 	{ Obs::StrainColumns, "strain_columns", "Columnar or banded strain", R, Tool::Polariscope, I, 0, 0, "Streaks or weak bands along one direction.", "Argues against HPHT. It suggests CVD but does not prove it.", "S14 S32 S33" },
 	{ Obs::StrainNone, "strain_none", "Almost no strain", R, Tool::Polariscope, I, 0, 0, "Nearly black in every position.", "Strong sign of HPHT, though a natural stone was once misjudged this way.", "S10 S11 S12 S26" },
 	{ Obs::PolarBlinks, "polar_blinks", "Blinks light and dark", R, Tool::Polariscope, D, 0, 0, "Four times light and dark in a full turn.", "Doubly refractive.", "S18 R9 E25 B6" },
@@ -223,7 +223,7 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::SgMoissanite, "sg_moissanite", "Specific gravity about 3.22", R, Tool::Balance, D, 0, 0, "About 3.22.", "Moissanite.", "S18" },
 	{ Obs::SgZirconia, "sg_zirconia", "Specific gravity 5.6 to 6.0", R, Tool::Balance, D, 0, 0, "Very heavy for its size.", "Cubic zirconia.", "S18 S19" },
 	{ Obs::SgCorundum, "sg_corundum", "Specific gravity about 4.00", R, Tool::Balance, C, 0, 0, "About 4.00.", "Corundum, natural or synthetic.", "R9 B3 B4 B24 B25" },
-	{ Obs::SgSpinel, "sg_spinel", "Specific gravity about 3.60 to 3.64", R, Tool::Balance, I, 0, 0, "About 3.60, a little more for flame-fusion spinel.", "Spinel.", "R11 R12 R13 B44" },
+	{ Obs::SgSpinel, "sg_spinel", "Specific gravity about 3.60 to 3.64", R, Tool::Balance, I, 0, 0, "About 3.60, a little more for synthetic spinel.", "Spinel.", "R11 R12 R13 B44" },
 	{ Obs::SgPorous, "sg_porous", "Specific gravity below 3.9, uneven", R, Tool::Balance, I, 0, 0, "Low for corundum, and it creeps up as water soaks in.", "Porous material. Inferred from the published pores.", "R1 (inference)" },
 	{ Obs::SgGlass, "sg_glass", "Specific gravity of no gem expected here", R, Tool::Balance, I, 0, 0, "Well away from what the stone should weigh.", "Not what it is sold as.", "B41; not confirmed for red or green glass" },
 	{ Obs::RiOver, "ri_over", "Refractometer: over the limit", R, Tool::Refractometer, C, 0, 0, "No edge on the scale.", "Diamond, moissanite and cubic zirconia all do this.", "S18 (indices)" },
@@ -270,7 +270,7 @@ inline const ObsInfo& Info(Obs o)
 	{ Obs::ColourSkin, "colour_skin", "Colour gathered along the facet edges", W, M, D, LB | LW_, 10, "In the immersion cell the stone turns pale and its girdle and facet edges stand out in colour, like a drawing.", "Proves diffusion: the colour follows the cut, not the crystal. Every faceted stone in the 1990 study showed this, uneven facets, or both. Fewer than one in ten yellow beryllium-treated stones show it.", "B16 B17 B34" },
 	{ Obs::RiBeryl, "ri_beryl", "Refractometer: two edges between 1.565 and 1.590", R, Tool::Refractometer, C, 0, 0, "Two shadow edges, both inside this range, 0.005 to 0.008 apart at most.", "Beryl. Russian hydrothermal emerald reads the same as natural.", "E3 E6 E7 E25 E28 E29" },
 	{ Obs::RiBerylLow, "ri_beryl_low", "Refractometer: two edges between 1.555 and 1.565", R, Tool::Refractometer, I, 0, 0, "Two shadow edges, both inside this range: low for emerald, and only 0.003 to 0.004 apart at most.", "Strong sign of flux growth.", "E31 E32 E42 E44" },
-	{ Obs::RiSynSpinel, "ri_syn_spinel", "Refractometer: one edge, 1.728", R, Tool::Refractometer, D, 0, 0, "One edge that stays one as the stone turns.", "Flame-fusion spinel.", "B42 B43 B44" },
+	{ Obs::RiSynSpinel, "ri_syn_spinel", "Refractometer: one edge, 1.728", R, Tool::Refractometer, D, 0, 0, "One edge that stays one as the stone turns.", "Synthetic spinel, which is made by flame fusion.", "B42 B43 B44" },
 	{ Obs::SgBeryl, "sg_beryl", "Specific gravity 2.67-2.78", R, Tool::Balance, C, 0, 0, "About 2.70.", "Beryl, natural or hydrothermal. A glued beryl stone weighs the same.", "E3 E7 E17 E24 E25 E28" },
 	{ Obs::SgBerylLow, "sg_beryl_low", "Specific gravity about 2.65", R, Tool::Balance, I, 0, 0, "About 2.65, a touch lighter than natural emerald.", "Sign of flux growth: no water in the crystal.", "E31 E32 E33 E44" },
 	{ Obs::DichroGreen, "dichro_green", "Two colours: bluish and yellowish green", R, Tool::Dichroscope, C, 0, 0, "The two windows differ.", "Emerald, natural or synthetic.", "E3 E6 E7 E24 E25 E28" },
@@ -429,7 +429,7 @@ inline const std::vector<Profile>& Profiles()
 		{ O::ColourBlue, 1 }, { O::FluxVeil, .92f }, { O::Platinum, .60f }, { O::FluxDrops, .35f }, { O::HealedFracture, .25f }, { O::Pinpoints, .30f }, { O::AngularZoning, .92f }, { O::LwPatchy, .80f }, { O::LwInert, .20f }, { O::SwChalky, .70f }, { O::SwInert, .30f }, { O::DichroBlue, 1 }, { O::LineIron, .60f }, { O::LineNone, .40f }, { O::DeepAngular, 1 }, { O::LabFlux, 1 } } },
 	{ "sap_tairus", "Hydrothermal sapphire, Tairus type", Class::SapHydrothermal, 1, {
 		{ O::ColourBlue, 1 }, { O::ChevronGrowth, .92f }, { O::SeedPlate, .04f }, { O::MetalCrumbs, .75f }, { O::HealedFracture, .45f }, { O::LwInert, .85f }, { O::LwRedWeak, .15f }, { O::SwInert, .90f }, { O::SwRed, .10f }, { O::DichroNickel, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 }, { O::LabHydrothermal, 1 } } },
-	{ "blue_spinel", "Flame-fusion spinel, cobalt blue", Class::BlueSpinel, 1, {
+	{ "blue_spinel", "Synthetic spinel, cobalt blue", Class::BlueSpinel, 1, {
 		{ O::ColourBlue, 1 }, { O::RoundBubble, .35f }, { O::StrainTatami, 1 }, { O::LwRedStrong, .97f }, { O::LwRedWeak, .03f }, { O::SwChalky, .93f }, { O::SwRed, .07f }, { O::RiSynSpinel, 1 }, { O::SgSpinel, 1 }, { O::DichroOne, 1 }, { O::LineCobalt, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
 	{ "blue_glass", "Blue glass", Class::BlueGlass, 1, {
 		{ O::ColourBlue, 1 }, { O::RoundBubble, .92f }, { O::GlassSwirls, .85f }, { O::PolarSnake, .85f }, { O::PolarDark, .15f }, { O::LwInert, 1 }, { O::SwChalky, .8f }, { O::SwInert, .2f }, { O::RiGlass, 1 }, { O::SgGlass, 1 }, { O::DichroOne, 1 }, { O::LineNone, 1 }, { O::DeepEven, 1 }, { O::LabOther, 1 } } },
