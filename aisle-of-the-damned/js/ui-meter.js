@@ -149,5 +149,7 @@ export function sync(now = performance.now()) {
   if (sig === drawn || (now < drawAt && drawn && G.meter.on)) return;
   drawn = sig; drawAt = now + 500; draw();
 }
+/** How much of its width the chat gives up for it, in interface pixels. */
+export const taken = () => take;
 /** For tests: what it shows. */
 export const state = () => ({ shown: !box.hidden, mode, tab: tab(), folded: box.classList.contains('folded'), take, draws, time: time.textContent, live: box.classList.contains('live'), rows: rows.filter(r => !r.e.hidden).map(r => ({ name: r.name.textContent, per: r.per.textContent, total: r.total.textContent, bar: parseFloat(r.bar.style.width) || 0 })) });
