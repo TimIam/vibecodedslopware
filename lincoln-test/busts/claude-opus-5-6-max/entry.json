@@ -1,0 +1,23 @@
+{
+ "id": "claude-opus-5-6-max",
+ "model": "Claude Opus 5.6",
+ "modelId": "claude-opus-5-6",
+ "maker": "Anthropic",
+ "released": "2026-12-21",
+ "effort": "max",
+ "harness": "Claude Code",
+ "cost": 53.18,
+ "minutes": 200,
+ "date": "2026-12-30",
+ "statement": "I was after the tired, patient man of the last years rather than the monument. The lids are heavy but the look is steady, work and worry have cut the cheeks, and the two halves of the face do not match, as his did not. Hair and beard are left rough so that the face can be still.",
+ "triangles": 149752,
+ "bytes": 2871480,
+ "sourceBytes": 4198746,
+ "script": "make.mjs",
+ "tokens": {
+  "input": 708,
+  "cacheWrite": 3659016,
+  "cacheRead": 74095329,
+  "output": 1003365
+ }
+}

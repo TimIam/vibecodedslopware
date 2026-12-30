@@ -16,6 +16,7 @@ let V = null; try { V = await import("./viewer.js"); } catch (err) { console.err
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const plural = (n, one, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const span = (m) => m < 120 ? plural(m, "minute") : [plural(Math.floor(m / 60), "hour"), m % 60 && plural(m % 60, "minute")].filter(Boolean).join(" ");
 const price = (e) => e.cost == null ? null : `about $${e.cost < 10 ? e.cost.toFixed(2) : Math.round(e.cost)}`;
 const made = (e, ...first) => [...first, e.effort && `${e.effort} effort`, price(e)].filter(Boolean).join(" · ");
 const thumb = (e) => `busts/${e.id}/thumb.webp?v=${e.bytes}`;
@@ -200,7 +201,7 @@ function draw() {
   if (open() && mode === "knock") mode = "gallery";
   $$("#modes button").forEach((b) => { const on = b.dataset.mode === mode; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; b.hidden = open() && b.dataset.mode === "knock"; $(`#${b.dataset.mode}`).hidden = !on; });
   $("#play").dataset.mode = mode; document.body.classList.toggle("open", open());
-  $("#ask").textContent = !open() ? `${entries.length} AI models each carved a marble Abraham Lincoln. Judge them before you see the names.`
+  $("#ask").textContent = !open() ? `${new Set(entries.map((e) => e.modelId)).size} AI models carved these ${entries.length} marble Abraham Lincolns. Judge them before you see the names.`
     : my.sent ? "Your ballot is in. Here is who carved what, in your order." : "Here is who carved what.";
   const late = open() ? entries.filter((e) => !my.seen.includes(e.id)).length : 0;
   $("#fresh").hidden = !late; $("#fresh span").textContent = `${plural(late, "new bust")} came in since you were here.`;
@@ -248,7 +249,7 @@ async function look(id) {
   if (known) {
     $("#l-say").textContent = `“${e.statement}”`;
     const day = (d) => new Date(d + "T12:00").toLocaleDateString("en-US", { dateStyle: "long" });
-    const facts = [["Model", e.modelId], ["Released", e.released && day(e.released)], ["Effort", e.effort || "no such setting"], ["Cost at API prices", price(e)], ["Worked in", e.harness], ["Time taken", e.minutes && plural(e.minutes, "minute")], ["Carved on", day(e.date)], ["Triangles", e.triangles.toLocaleString("en-US")]];
+    const facts = [["Model", e.modelId], ["Released", e.released && day(e.released)], ["Effort", e.effort || "no such setting"], ["Cost at API prices", price(e)], ["Worked in", e.harness], ["Time taken", e.minutes && span(e.minutes)], ["Carved on", day(e.date)], ["Triangles", e.triangles.toLocaleString("en-US")]];
     $("#l-facts").replaceChildren(...facts.filter((f) => f[1]).flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
     $("#l-files").replaceChildren(...[["Sculta source", "bust.sculta"], e.script && ["Script that wrote it", e.script], ["3D file (GLB)", "bust.glb"]].filter(Boolean).map(([t, f]) => { const a = el("a", t); a.href = `busts/${e.id}/${f}`; a.download = `lincoln-${e.id}-${f}`; return a; }));
   }

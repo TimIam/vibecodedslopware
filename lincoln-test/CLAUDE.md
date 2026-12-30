@@ -7,6 +7,8 @@ ChatGPT and Google enter theirs. **To add models follow `tools/ENTER.md`.**
 - `BRIEF.md` is what every model gets. Changing it makes old and new entries unequal, so don't.
 - `busts/<id>/`: `bust.glb`, its `bust.sculta` source (and `make.*` if a script wrote it), `entry.json`, `thumb.webp`.
   **Never edit or improve a bust.** `tools/entry.mjs` checks one, copies it in and rebuilds `entries.json`.
+- A model can have more than one bust: Opus 5.6 and Sonnet 5.6 have one at medium and one at max effort (`<id>-max`, Tim,
+  30 December 2026). They share `modelId`, and the effort beside the name tells them apart.
 - `viewer.js`: marble, light and framing, the same for all. `hollows()` darkens carved lines from the shape alone.
   The part named `signature` is hidden until the visitor has voted.
 - One ballot, three ways to fill it in (Tim asked for all of them on 30 December 2026, instead of one pair at a time):
