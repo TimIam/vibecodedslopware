@@ -96,11 +96,13 @@ test('an agent: asked, answered, and a lost answer is never a second deal', asyn
   R.T.setGold(20); await R.pass(1000); assert.ok(R.T.canAccept()); R.T.accept(); await R.pass(6000); assert.equal(keys.length, 3); assert.equal(new Set(keys).size, 1); assert.equal(R.G.char.gold, 80); assert.equal(R.G.char.bag.slots[3].name, 'Hat'); assert.equal(R.T.on.want.length, 0);
   await R.T.cancel(); assert.equal(R.W.hold, false); R.W.no = 'One second, I am in a fight.'; R.T.request(P); await R.pass(1200); assert.equal(R.T.on, null); assert.match(R.told.at(-1), /fight/);
 });
-test('in a dungeon: with an agent beside you, and not with a player', async () => {
+test('in a dungeon: with an agent or a player who is in there with you', async () => {
   const P = { id: 'agent:3:17', name: 'Oona', agent: true, cls: 'mender', level: 6 }, answer = fn => (fn === 'agentTrade' ? { ok: true, data: { after: 'gear', purse: 50, gold_left: 90, deals_left: 9, stock: [] } } : null);
   const R = rig(); R.W.answer = answer; R.G.mode = 'dungeon'; R.T.request(P); await R.pass(2000); assert.equal(R.T.on?.status, 'open'); await R.pass(8000); assert.equal(R.T.on?.status, 'open', 'and it stays open');
   R.G.mode = 'shop'; await R.pass(1000); assert.equal(R.T.on, null, 'through a door it is over'); assert.equal(R.W.hold, false);
-  R.G.mode = 'dungeon'; assert.equal(await R.T.request({ id: 'b', name: 'Bob' }), false); assert.match(R.said.at(-1), /dungeon/); assert.equal(R.of('tradeAsk').length, 0);
-  R.G.world = { ents: [{ real: true, partyId: 'b', alive: true, x: 3, z: 0 }] }; R.G.others = []; assert.equal(R.T.tooFar({ id: 'b', name: 'Bob' }), null, 'though he is seen to stand beside you'); R.G.world.ents[0].x = 30; assert.match(R.T.tooFar({ id: 'b' }), /^30 m/);
+  const B = { id: 'b', name: 'Bob' }, D = rig(); D.G.mode = 'dungeon'; D.G.world = { ents: [] }; assert.equal(await D.T.request(B), false, 'seen last outside, but not in here'); assert.match(D.said.at(-1), /not in this dungeon/); assert.equal(D.of('tradeAsk').length, 0);
+  D.G.others = []; D.G.world.ents.push({ real: true, partyId: 'b', alive: true, x: 30, z: 0 }); assert.match(D.T.tooFar(B), /^30 m/); assert.equal(await D.T.request(B), false); assert.match(D.said.at(-1), /too far/); D.G.world.ents[0].x = 3; assert.equal(D.T.tooFar(B), null);
+  D.W.trade = D.table({ status: 'asked' }); await D.T.request(B); assert.equal(D.of('tradeAsk').length, 1); D.W.trade = D.table(); D.T.hint(); await D.pass(200); assert.equal(D.T.on.status, 'open'); await D.pass(9000); assert.equal(D.T.on?.status, 'open', 'and it stays open');
+  D.G.world.ents.length = 0; await D.pass(7000); assert.equal(D.T.on, null, 'they left: it is over');
   const far = rig(); far.W.answer = answer; far.G.mode = 'dungeon'; far.T.request(P); await far.pass(2000); assert.equal(far.T.on?.status, 'open'); far.G.agents.whereIs = () => ({ x: 40, z: 0 }); await far.pass(4000); assert.equal(far.T.on, null, 'too far apart in there ends it');
 });

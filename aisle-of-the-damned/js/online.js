@@ -514,8 +514,16 @@ export const setRiding = on => { mounted = !!on; };
 // Trading face to face (js/trade.js). The server measures how far apart the two stand, so where you are goes first (on a
 // PvP server it knows). { ok, data, error, status }.
 let tradeBeat = 0, tradeAt = [1e9, 1e9];
+// In a dungeon it cannot know: it is told which run you are in, and that you are in none again before you trade outside.
+let runSource = null, saidRun, saidAt = 0, saidBy = null;
+export function setRunSource(fn) { runSource = typeof fn === 'function' ? fn : null; }      // js/trade.js
+async function sayRun() {
+  const run = runSource?.() || null, t = Date.now(); if (saidBy === charId && saidRun === run && (!run || t - saidAt < 10000)) return;
+  const who = charId; if (await tryNet('tradeInside', who, run)) { saidBy = who; saidRun = run; saidAt = t; }
+}
 export async function trade(fn, ...args) {
   const p = lastPosition;
+  if (isOnline() && fn.startsWith('trade') && (fn !== 'tradeState' || args[0] != null)) await sayRun();
   if (isOnline() && server?.ruleset !== 'pvp' && !mounted && p && (fn !== 'tradeState' || args[0] != null) && (Date.now() - tradeBeat > 2500 || Math.hypot(p.x - tradeAt[0], p.z - tradeAt[1]) > 1) && (p.zone === 'town' || ZONE[p.zone])) {
     tradeBeat = beatAt = Date.now(); tradeAt = [p.x, p.z]; await tryNet('heartbeat', charId, [p.x, 0, p.z], p.zone);
   }
