@@ -104,6 +104,8 @@ const SOLID_DRESSING = name => !HERD.test(name) && !/^(ox|spore_pod|bedroll)$/.t
 const ROOM = { billboard: 2.5, fallen_tree: 2.4, tusk_arch: 2.6, scaffold: 2.2, wagon_wreck: 2, rowboat: 2, ribcage: 2, obelisk: 1.6, beehive: 0.95, wheat_sheaf: 0.75 };
 const roomOf = name => { const d = SOLID[name], ext = d && SOLID_DRESSING(name) ? Math.max(d.r || 0, Math.abs(d.x || 0) + (d.hw || 0), Math.abs(d.z || 0) + (d.hd || 0)) * 1.09 + 0.3 : 0; return name === 'beehive' || name === 'wheat_sheaf' ? ROOM[name] : Math.max(ROOM[name] || (HERD.test(name) ? 0.55 : 1.25), ext); };
 
+const FRONT = { bld_vane_warehouse: [[-4.1, 4.6, 2.1, 0.6], [0.3, 3.7, 2.3, 0.5], [4.3, 4.9, 1.7, 0.7]] };      // [x, z, half width, half depth] in the model's own space
+const within = (l, x, z) => { const c = Math.cos(l.rot), n = Math.sin(l.rot), s = l.s || 1; return { x: l.x + (x * c + z * n) * s, z: l.z + (z * c - x * n) * s }; };
 const PLANS = new WeakMap();
 /** people: everybody who stands about in the zone (game.js standingIn), the same list from every caller: nothing here grows into one. */
 export function groundPlan(zone, people = null) {
@@ -148,8 +150,10 @@ function plan(Zn, people) {
     else { if (!clear(d.x, d.z, 0.9) || !openView(d.x, d.z)) return; trees.push({ name: pickW(q, T.trees), x: d.x, z: d.z, rot: q() * 6.28, s: lerp(T.treeS[0], T.treeS[1], (d.s - 0.8) / 0.9), v: [q(), q(), q()] }); free.add(d.x, d.z, 0.9); }
   });
   for (let tx = Math.floor(-half / CHUNK); tx * CHUNK < half; tx++) for (let tz = Math.floor(-half / CHUNK); tz * CHUNK < half; tz++) moreTrees(G, { tx, tz, x0: tx * CHUNK, z0: tz * CHUNK }, trees);
-  const clutter = dressing(G, trees, rocks);
-  return { rows, lots, trees, rocks, clutter, free: clear, vital, openView };
+  // a store's front reaches past the circles zone.js keeps for it: nothing stands or grows in it. (Asked last, so that nothing else moves.)
+  const kept = Zn.landmarks.flatMap(l => (FRONT[l.model] || []).flatMap(([x, z, hw, hd]) => [-0.7, 0, 0.7].map(k => ({ ...within(l, x + k * hw, z + 0.3), r: hd + 0.4 }))));
+  const fronts = occupancy(kept), off = o => fronts(o.x, o.z, 0.5), clutter = dressing(G, trees, rocks).filter(off); for (const c of kept) free.add(c.x, c.z, c.r);
+  return { rows, lots, trees: trees.filter(off), rocks, clutter, free: clear, vital, openView };
 }
 
 // more trees inside the field, a tile at a time (kept clear of camps, nodes, roads)
@@ -257,6 +261,8 @@ function wallsAll(zone, people) {
   for (const p of zone.props) if (/^(shop_cart|ruin_arch)$/.test(p.name) && !shut.has(p.x + ',' + p.z)) add(p);
   // a tree somebody can fell (zone.nodes, kind 'tree' or 'fruit') is as solid as any other
   for (const n of zone.nodes) if (n.kind === 'tree' || n.kind === 'fruit') solids.push(...wallsFor(SOLID[n.model]?.trunk ? n.model : 'tree_oak', n.x, n.z, n.rot || 0, n.s || 1));
+  // what the server's circles leave open of a Vane store: its docks, its door and the cottage built into its front
+  for (const l of zone.landmarks) for (const [lx, lz, hw, hd] of FRONT[l.model] || []) { const s = l.s || 1; solids.push({ ...within(l, lx, lz), hw: hw * s, hd: hd * s, rot: l.rot, thin: true, of: l.model }); }
   WALLS.set(zone, q = { solids, walls: [...known, ...solids] });
   return q;
 }

@@ -220,7 +220,7 @@ export function dressCity(city, { zone, y = () => 0, people = [], lots = null, w
   const lotItems = [];
   for (const p of city.plots) {
     const k = styleOf(p), c = Math.cos(p.rot), s = Math.sin(p.rot), at = (lx, lz) => [p.x + lx * c + lz * s, p.z - lx * s + lz * c], pr = rng(p.seed || Math.round(p.x * 13 + p.z * 7) + 9001);
-    const front = p.d / 2 + 0.62, room = p.w / 2 - 0.9;
+    const front = p.d / 2 + (p.model === 'bld_vane_warehouse' ? 1.35 : 0.62), room = p.w / 2 - 0.9;      // (Vane's docks reach out further than the plot)
     for (const sd of [-1, 1]) if (room > 2.2) { const [x, z] = at(sd * (1.9 + pr() * 0.3), front); if (free(x, z, 0.4)) add(S, 'planter_' + (pr() < 0.5 ? 'a' : 'b'), { x, z, rot: p.rot }); }
     for (let i = 0, n = Math.floor((room - 2.8) / 1.9); i < n; i++) for (const sd of [-1, 1]) if (pr() < 0.62) {
       const [x, z] = at(sd * (3.7 + i * 1.9 + pr() * 0.4), front - 0.05), w = pr();

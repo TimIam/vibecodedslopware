@@ -3,9 +3,10 @@
 //   fall(land, x, z, r)                  the same under a circle
 //   standOn(land, name, x, z, rot, s)    { y, tilt, tiltZ }: what is loose or low (a log, a fence, a cart) lies along the slope; what is upright
 //                                        (a tree, a sign, a tower) stays upright, let into the ground so that its low side does not hang in the air
+//   sunkIn(land, l)                      a landmark { model, x, z, s }: how far it is let into the ground (0 or less) so that no side of it hangs
 import { SOLID } from './solid-data.js';
 
-export const FIELD_FALL = 0.4, UPRIGHT = /^(tree|lamp|totem|standing_stone|obelisk|statue|scarecrow|billboard|scaffold|toll_tower|windmill|chimney|frost_banner|milestone|gravestone|signpost|tusk_arch|ice_spike|ruin|tent|shadow_house|burnt_frame|mine_frame|crypt|shrine|stall|snow|salt_crystal|rock_spire|coral|cactus|gate_arch|dun_|chicken|gull|ox$|well$|bench$)/;
+export const FIELD_FALL = 0.4, UPRIGHT = /^(tree|lamp|totem|standing_stone|obelisk|statue|scarecrow|billboard|scaffold|toll_tower|windmill|chimney|frost_banner|milestone|gravestone|signpost|tusk_arch|ice_spike|ruin|tent|shadow_house|burnt_frame|mine_frame|crypt|shrine|stall|snow(?!_drift)|salt_crystal|rock_spire|coral|cactus|gate_arch|dun_|chicken|gull|ox$|well$|bench$)/;
 const RUN = /^(fence|terrace_wall)/;
 const TURN = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]), STEEP = 0.7, DEEP = 1;
 
@@ -33,3 +34,6 @@ export function standOn(land, name, x, z, rot = 0, s = 1) {
   const c = Math.cos(rot), n = Math.sin(rot), l = Math.sqrt(1 + gx * gx + gz * gz), nx = (-gx * c + gz * n) / l, nz = (-gx * n - gz * c) / l;
   return { y: y0 - Math.min(DEEP, over * 0.7), tilt: Math.atan2(nz, 1 / l), tiltZ: Math.asin(-nx) };
 }
+/** On top of the lift every object gets from js/land-view.js, so never the height of the land itself. */
+export function sunkIn(land, l) { return land ? Math.max(-DEEP, Math.min(0, -levelBelow(land, l.x, l.z, (/house/.test(l.model) && !/warehouse/.test(l.model) ? 3.5 : 6) * (l.s || 1)))) : 0; }
+function levelBelow(land, x, z, r) { const y0 = land.at(x, z); let lo = y0; for (const k of [0.5, 1]) for (const [c, s] of TURN) lo = Math.min(lo, land.at(x + c * r * k, z + s * r * k)); return y0 - lo; }

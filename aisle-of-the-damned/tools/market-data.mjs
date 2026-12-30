@@ -14,7 +14,7 @@ for (const def of [null, ...ZONES]) {
   if (quill) people.push(quill);
   const rank = levels.join('-');
   for (const p of people) if (p.trade) {
-    stalls.push('('+[quote(p.id),quote(area),p.x,p.z,quote(p.trade),quote(rank)].join(',')+')');
+    stalls.push('('+[quote(p.id),quote(area),...(p.stand || [p.x,p.z]),quote(p.trade),quote(rank)].join(',')+')');
   }
   if (seen.has(rank)) continue;
   seen.add(rank);
