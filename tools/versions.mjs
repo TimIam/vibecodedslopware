@@ -54,7 +54,7 @@ const CLOSED = { "aisle-of-the-damned": "e51e67547a3fc1e91dc4979c7d008876028e452
 // Games whose older versions use today's copy of these files, so re-exporting every model doesn't copy all the
 // old ones into every version. Copies already committed under v/ stay.
 const TODAYS_ART = { "the-endgame-is-3d": /\.glb$/ };
-const SHARED = { "bonsai-idle": "bonsai", terrarium: "snowglobe", rainwindow: "snowglobe", koipond: "snowglobe", aurora: "snowglobe" };
+const SHARED = { murmuration: "mark-and-the-benches", "bonsai-idle": "bonsai", terrarium: "snowglobe", rainwindow: "snowglobe", koipond: "snowglobe", aurora: "snowglobe" };
 
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const slugs = [...html.matchAll(/<a class="card(?: [^"]*)?"[^>]*href="\/([^/"]+)\/"/g)].map((m) => m[1]);

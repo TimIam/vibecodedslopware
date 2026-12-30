@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Murmuration</title>
+<meta name="description" content="Fifteen thousand starlings over a lake turn into 40 moving things, from a galloping horse to a galaxy. Creatures that crash into the water become a shoal of fish. Pick a shape, scatter the birds, or leave it running like a screensaver.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐋</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<style>
+html,body{margin:0;height:100%;background:#1a1430;overflow:hidden}
+body{padding-top:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.site-topbar,#ring,#dock{transition:opacity .5s;opacity:0}
+.site-topbar{background:#19221ecc}
+body.ui .site-topbar,body.ui #ring,body.ui #dock{opacity:1;transition-duration:.18s}
+body:not(.ui) .site-topbar,body:not(.ui) #ring *,body:not(.ui) #dock *{pointer-events:none}
+body:not(.ui) #c{cursor:none}
+#ring button{position:fixed;padding:0;border:0;border-radius:50%;background:rgba(14,14,36,.36);cursor:pointer;transition:background .15s,transform .15s;-webkit-tap-highlight-color:transparent}
+#ring canvas{display:block;width:100%;height:100%;opacity:.74;pointer-events:none}
+#ring button:hover,#ring button:focus-visible{background:rgba(14,14,36,.72);transform:scale(1.22);z-index:2}
+#ring button:hover canvas,#ring button:focus-visible canvas,#ring button[aria-pressed=true] canvas{opacity:1}
+#ring button[aria-pressed=true]{background:rgba(255,214,150,.26);box-shadow:0 0 0 2px #ffd696}
+#ring button:focus-visible,#play:focus-visible{outline:3px solid #ffe397;outline-offset:2px}
+#dock{position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+#name{margin:0;min-height:26px;color:#fff3dd;font-size:18px;font-weight:600;text-shadow:0 1px 8px #000a;white-space:nowrap}
+#play{pointer-events:auto;width:64px;height:64px;border:0;border-radius:50%;background:#ffd696;color:#2a1838;cursor:pointer;display:grid;place-items:center}
+#play:hover{background:#ffe6bd}
+#play svg{width:28px;height:28px;fill:currentColor}
+</style>
+</head>
+<body class="ui">
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<canvas id="c" role="img" aria-label="A flock of starlings over a lake that turns into animals, machines and planets, and into fish under the water"></canvas>
+<div id="ring" role="group" aria-label="Shapes"></div>
+<div id="dock"><p id="name" role="status"></p><button id="play" type="button"></button></div>
+<script src="shapes.js"></script>
+<script src="flock.js"></script>
+</body>
+</html>
