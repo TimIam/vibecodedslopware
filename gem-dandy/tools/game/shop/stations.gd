@@ -26,10 +26,17 @@ const SEAT_AT := Vector3(-1.3, 0.0, 1.78)     # as shop.gd SEAT_AT
 const TABLE_AT := Vector3(-1.66, 0.0, 1.96)
 const SCREEN_AT := Vector3(-0.3, 0.0, -0.06)   # the computer's foot, on the manager's desk
 const SPIN := 16.0
+## Your desk (wood, writing cloth) and chair by what you bought for your office.
+const DESK_LOOKS := {"desk_oak": [Color("#7a3f2c"), Color("#1f7d6c")], "desk_walnut": [Color("#4e2a1c"), Color("#1f6d52")],
+	"desk_marble": [Color("#e4e1ea"), Color("#8c93ac")], "desk_gold": [Color("#e3a521"), Color("#b0203f")]}
+const CHAIR_LOOKS := {"chair_swivel": Color("#a33a56"), "chair_leather": Color("#6b3a24"),
+	"chair_velvet": Color("#7a2f7e"), "chair_throne": Color("#b0203f")}
 
 var desk: Node3D
 var wheel: Node3D
 var owned := false
+var desk_look := "desk_oak"      # what you bought for your office (data/suite.gd)
+var chair_look := "chair_swivel"
 var busy := false
 var speed := 0.0
 var checking := false         # the hired cutter has lifted the stone off the wheel to look at it
@@ -97,6 +104,18 @@ func clear_piece() -> void:
 func set_manager(on: bool) -> void:
 	manager.visible = on
 	nook.visible = on
+
+## Your own desk and chair, in the colors you chose for your office.
+func set_look(desk_id: String, chair_id: String) -> void:
+	if desk_id == desk_look and chair_id == chair_look:
+		return
+	desk_look = desk_id
+	chair_look = chair_id
+	var shown := manager.visible
+	remove_child(manager)
+	manager.queue_free()
+	_build_manager()
+	manager.visible = shown
 
 func set_desk(is_owned: bool, tools: Array) -> void:
 	owned = is_owned
@@ -283,7 +302,8 @@ func _build_manager() -> void:
 	manager.name = "ManagerDesk"
 	manager.position = MANAGER_AT
 	add_child(manager)
-	var wood := Color("#7a3f2c")
+	var wood: Color = DESK_LOOKS[desk_look][0]
+	var cloth: Color = DESK_LOOKS[desk_look][1]
 	var gold := Color("#eab552")
 	var ink := Color("#3b2346")
 	var wide := MANAGER_SIZE.x
@@ -291,7 +311,7 @@ func _build_manager() -> void:
 	var top := MANAGER_TOP
 	manager.add_child(Assets.box(Vector3(wide, 0.04, deep), wood.lightened(0.08), Vector3(0, top - 0.02, 0), 0.007))
 	manager.add_child(Assets.box(Vector3(wide + 0.012, 0.012, deep + 0.012), gold, Vector3(0, top - 0.038, 0)))
-	manager.add_child(Assets.box(Vector3(wide * 0.62, 0.005, deep * 0.66), Color("#1f7d6c"), Vector3(0, top + 0.002, 0.03)))
+	manager.add_child(Assets.box(Vector3(wide * 0.62, 0.005, deep * 0.66), cloth, Vector3(0, top + 0.002, 0.03)))
 	manager.add_child(Assets.box(Vector3(wide - 0.08, top - 0.1, 0.025), wood, Vector3(0, top * 0.5 + 0.03, -deep * 0.5 + 0.04), 0.005))
 	for x in [-wide * 0.5 + 0.13, wide * 0.5 - 0.13]:
 		manager.add_child(Assets.box(Vector3(0.22, top - 0.05, deep - 0.06), wood, Vector3(x, (top - 0.05) * 0.5, 0), 0.006))
@@ -332,7 +352,10 @@ func _build_manager() -> void:
 	var chair := Node3D.new()
 	chair.position = Vector3(0, 0, 0.84)
 	manager.add_child(chair)
-	var leather := Color("#a33a56")
+	var leather: Color = CHAIR_LOOKS[chair_look]
+	if chair_look == "chair_throne":    # two gold knobs on the back
+		for x in [-0.16, 0.16]:
+			chair.add_child(Assets.ball(0.04, Color("#f4bd2f"), Vector3(x, 0.73, 0.13), 0.005))
 	chair.add_child(Assets.cylinder(0.02, 0.02, 0.2, gold, Vector3(0, 0.13, 0)))
 	for i in 5:
 		var a := i * TAU / 5.0

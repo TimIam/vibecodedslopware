@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 3,
-   "tokens": 35559388,
+   "tokens": 35586056,
    "sharedWith": null,
    "versions": [
     {
@@ -234,14 +234,21 @@ window.SLOPWARE = {
      "n": 20,
      "date": "2026-12-29T22:05:44-07:00",
      "note": "the staff are seen doing their jobs",
+     "prompts": 0,
+     "tokens": 818315
+    },
+    {
+     "n": 21,
+     "date": "2026-12-30T05:03:30-07:00",
+     "note": "buy an office of your own and fill it with treasures",
      "prompts": 1,
-     "tokens": 1618805
+     "tokens": 827158
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7509038,
+   "tokens": 7615890,
    "sharedWith": null,
    "versions": [
     {
@@ -326,7 +333,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 175057
+     "tokens": 281909
     }
    ]
   },
@@ -3756,16 +3763,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 2,
-   "tokens": 11173028,
+   "prompts": 3,
+   "tokens": 11185576,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-29T17:52:11-07:00",
      "note": "18 Claude models each carve a marble Lincoln, visitors vote blind",
-     "prompts": 2,
-     "tokens": 11173028
+     "prompts": 3,
+     "tokens": 11185576
     }
    ]
   },

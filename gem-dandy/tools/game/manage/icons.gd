@@ -55,10 +55,24 @@ func _draw() -> void:
 		"chandelier": _chandelier()
 		"cashier", "appraiser", "cutter": _person()
 		"bill": _bill(Vector2(50, 50), 44)
+		"office": _office()
 		"level": _level_star()
 		"lock": _lock()
 		"tick": _tick()
 	draw_set_transform(Vector2.ZERO)
+
+# ---------------------------------------------------------------- your office
+
+## A grand chair behind a desk.
+func _office() -> void:
+	_shape([Vector2(30, 62), Vector2(30, 16), Vector2(50, 4), Vector2(70, 16), Vector2(70, 62)], Color("#ffc531"))
+	_shape([Vector2(37, 56), Vector2(37, 22), Vector2(50, 15), Vector2(63, 22), Vector2(63, 56)], Color("#b0203f"), 3.0)
+	_disc(Vector2(50, 9), 5.0, Color("#4a7cf0"), 3.0)
+	_shape([Vector2(6, 58), Vector2(94, 58), Vector2(94, 68), Vector2(6, 68)], WOOD.lightened(0.15))
+	_shape([Vector2(12, 68), Vector2(36, 68), Vector2(36, 94), Vector2(12, 94)], WOOD)
+	_shape([Vector2(64, 68), Vector2(88, 68), Vector2(88, 94), Vector2(64, 94)], WOOD)
+	_disc(Vector2(24, 80), 3.0, Color("#ffc531"), 2.0)
+	_disc(Vector2(76, 80), 3.0, Color("#ffc531"), 2.0)
 
 # ---------------------------------------------------------------- shapes
 

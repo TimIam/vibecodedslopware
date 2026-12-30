@@ -28,11 +28,12 @@ const Register = preload("res://flow/register.gd")
 ## What a day changes: none of it is saved until the day is over.
 const DAY_FIELDS := ["money", "reputation", "sour", "xp", "level", "stats", "stock", "rough", "rough_today", "next_piece",
 	"staff", "learned", "tools", "upgrades", "expansion", "paid_lessons", "order_taught", "safe", "waiting", "metal",
-	"rocks", "bag", "prospect_day", "prospect_met"]
+	"rocks", "bag", "prospect_day", "prospect_met", "suite"]
 const Pointer = preload("res://flow/pointer.gd")
 const Screens = preload("res://flow/screens.gd")
 const Hints = preload("res://flow/hints.gd")
 const Business = preload("res://data/business.gd")
+const Suite = preload("res://data/suite.gd")
 const Cents = preload("res://data/cents.gd")
 const Desk = preload("res://flow/desk.gd")
 const Prospect = preload("res://flow/prospect.gd")
@@ -714,7 +715,15 @@ func _rock_choices() -> Array:
 
 ## What there is to press at the manager's desk.
 func _desk_choices() -> Array:
-	return [{"text": "Stock and staff", "call": open_office, "fill": Style.TEAL.lightened(0.45)}]
+	var out := [{"text": "Stock and staff", "call": open_office, "fill": Style.TEAL.lightened(0.45)}]
+	if Suite.has_room(Game.suite):
+		out.append({"text": "My office", "call": open_suite, "fill": Style.GOLD.lightened(0.45)})
+	return out
+
+## The desk's way straight into your own office.
+func open_suite() -> void:
+	if open_office("shop"):
+		main.office.open_suite(true)
 
 ## One of the staff speaks up while the player is at the desk: in a bubble over them, for a while.
 func _overhear(who: String, line: String, role: String) -> void:
@@ -1598,6 +1607,7 @@ func sync_shop() -> void:
 	jeweler.refill()
 	main.shop.set_bench(jeweler.has_bench())
 	main.shop.set_manager_desk(not Game.staff.is_empty())
+	main.shop.set_office_look(Suite.worn(Game.suite, "desk"), Suite.worn(Game.suite, "chair"))
 	main.shop.set_upgrades(Game.upgrades)
 	main.shop.set_expansion(Game.expansion)
 	main.shop.set_cutting_desk("desk" in Game.tools, Game.tools)
