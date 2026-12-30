@@ -3784,16 +3784,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 10,
-   "tokens": 11984905,
+   "prompts": 12,
+   "tokens": 12001439,
    "sharedWith": null,
    "versions": [
     {
-     "n": 4,
-     "date": "2026-12-30T06:59:21-07:00",
-     "note": "tier buttons instead of stars, a tier list that fits on one screen, Gemini Helium and Neon",
-     "prompts": 10,
-     "tokens": 11984905
+     "n": 5,
+     "date": "2026-12-30T07:05:38-07:00",
+     "note": "Next follows the tiers when a bust is opened from the tier list",
+     "prompts": 12,
+     "tokens": 12001439
     }
    ]
   },
