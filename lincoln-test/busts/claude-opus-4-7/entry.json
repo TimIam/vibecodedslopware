@@ -3,6 +3,7 @@
  "model": "Claude Opus 4.7",
  "modelId": "claude-opus-4-7",
  "maker": "Anthropic",
+ "released": "2026-04-16",
  "effort": "xhigh",
  "harness": "Claude Code",
  "minutes": 25,
@@ -11,5 +12,12 @@
  "triangles": 26228,
  "bytes": 548232,
  "sourceBytes": 176427,
- "script": "make.mjs"
+ "script": "make.mjs",
+ "cost": 20.38,
+ "tokens": {
+  "input": 137,
+  "cacheWrite": 313943,
+  "cacheRead": 31133828,
+  "output": 113955
+ }
 }

@@ -3,6 +3,7 @@
  "model": "Gemini Helium",
  "modelId": "gemini-helium-high",
  "maker": "Google",
+ "released": "2026-12-18",
  "effort": "high",
  "harness": "Antigravity",
  "minutes": 7,
@@ -11,5 +12,12 @@
  "triangles": 126800,
  "bytes": 2453340,
  "sourceBytes": 822932,
- "script": "make.py"
+ "script": "make.py",
+ "cost": 1.35,
+ "tokens": {
+  "input": 232471,
+  "cacheWrite": 0,
+  "cacheRead": 3823232,
+  "output": 95081
+ }
 }

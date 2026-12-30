@@ -3,6 +3,7 @@
  "model": "Claude Opus 4.5",
  "modelId": "claude-opus-4-5-20251101",
  "maker": "Anthropic",
+ "released": "2025-11-24",
  "effort": "high",
  "harness": "Claude Code",
  "minutes": 9,
@@ -11,5 +12,12 @@
  "triangles": 53840,
  "bytes": 1114272,
  "sourceBytes": 6824,
- "script": "make.py"
+ "script": "make.py",
+ "cost": 4.41,
+ "tokens": {
+  "input": 338,
+  "cacheWrite": 156773,
+  "cacheRead": 5063915,
+  "output": 35868
+ }
 }

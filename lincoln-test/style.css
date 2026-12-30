@@ -79,6 +79,7 @@ button.pic{all:unset;cursor:pointer;display:block;-webkit-touch-callout:none;use
 .chip .pic{cursor:inherit}
 .open .chip{cursor:pointer}
 .place{display:block;text-align:center;font-size:12.5px;line-height:1.2;color:var(--soft);padding-bottom:3px}
+.place small{display:block;font-size:11.5px;opacity:.85}
 .place.first{color:var(--brass);font-weight:600}
 .lifted{opacity:.25}
 .ghost .pic{transform:scale(var(--grow,1));transform-origin:var(--at,0 0);transition:transform .16s}
@@ -100,7 +101,7 @@ ol:has(li)+.hint,ul:has(li)+.hint{visibility:hidden}
 
 /* The tier list on one screen: tiers and the busts to place on the left, the words and the button to send on the right. */
 #play[data-mode=tiers]{overflow-x:clip;position:relative}
-#play[data-mode=tiers] #rows{width:100%;margin:0}
+body:not(.open) #play[data-mode=tiers] #rows{width:100%;margin:0}
 body:not(.open) #play[data-mode=tiers]{display:grid;grid-template-columns:minmax(0,1fr) 230px;grid-template-rows:auto auto 1fr;gap:10px 26px;padding:12px var(--edge)}
 body:not(.open) #play[data-mode=tiers] :is(#tiers,#tray){grid-column:1}
 body:not(.open) #play[data-mode=tiers] #tiers{grid-row:1/3}

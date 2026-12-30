@@ -3,6 +3,7 @@
  "model": "Claude Haiku 5.5",
  "modelId": "claude-haiku-5-5",
  "maker": "Anthropic",
+ "released": "2026-10-07",
  "effort": "medium",
  "harness": "Claude Code",
  "minutes": 4,
@@ -11,5 +12,12 @@
  "triangles": 9886,
  "bytes": 264816,
  "sourceBytes": 17284,
- "script": "make.py"
+ "script": "make.py",
+ "cost": 0.35,
+ "tokens": {
+  "input": 52,
+  "cacheWrite": 163979,
+  "cacheRead": 3562364,
+  "output": 28606
+ }
 }

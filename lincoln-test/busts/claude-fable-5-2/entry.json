@@ -3,6 +3,7 @@
  "model": "Claude Fable 5.2",
  "modelId": "claude-fable-5-2",
  "maker": "Anthropic",
+ "released": "2026-11-09",
  "effort": "high",
  "harness": "Claude Code",
  "minutes": 52,
@@ -11,5 +12,12 @@
  "triangles": 147796,
  "bytes": 2892316,
  "sourceBytes": 1036987,
- "script": "make.mjs"
+ "script": "make.mjs",
+ "cost": 20.78,
+ "tokens": {
+  "input": 176,
+  "cacheWrite": 596070,
+  "cacheRead": 25860327,
+  "output": 241155
+ }
 }

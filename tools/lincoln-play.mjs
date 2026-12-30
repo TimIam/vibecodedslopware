@@ -20,7 +20,7 @@ async function run(name, options) {
   }
   await page.goto(url); await page.waitForFunction(() => window.__lt); await page.waitForLoadState("networkidle"); await shot("1-gallery");
   assert.equal(await page.evaluate(() => /claude|gpt|gemini|anthropic|openai|google/i.test(document.querySelector("#play").innerText)), false, "no names before the ballot is sent");
-  assert.ok(await page.locator("#send").isDisabled());
+  assert.ok(await page.locator("#send").isDisabled()); assert.equal(await page.evaluate(() => /\$\d|effort/.test(document.querySelector("#play").innerText)), false, "no costs before the ballot is sent");
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(wide <= 0, `page is ${wide}px too wide`);
   const order = (await my()).order;
   // tier buttons
@@ -79,7 +79,11 @@ async function run(name, options) {
   await page.locator("#send").click(); await page.waitForFunction(() => document.body.classList.contains("open")); await page.waitForTimeout(900); await shot("7-open");
   assert.equal(await page.locator("#wall h2").first().innerText(), await page.evaluate(() => __lt.entries.find((e) => e.id === __lt.my.picks[0][0]).model));
   assert.ok(await page.locator("#bar").isHidden());
-  await page.locator("#t-tiers").click(); await page.waitForTimeout(200); await shot("8-tiers-open");
+  await page.locator("#t-tiers").click(); await page.waitForTimeout(500); await shot("8-tiers-open");
+  await page.locator("#rows .chip .pic").first().click(); await page.waitForTimeout(900); await shot("8b-info");
+  assert.deepEqual((await page.locator("#l-facts dt").allInnerTexts()).slice(0, 4), ["Model", "Released", "Effort", "Cost at API prices"]); await page.locator("#l-close").click();
+  assert.match(await page.locator("#rows .chip .place").first().innerText(), /~\$\d/, "a cost under each bust");
+  const off = await page.evaluate(() => { const r = document.querySelector("#rows").getBoundingClientRect(); return Math.abs(r.left - (document.documentElement.clientWidth - r.right)); }); assert.ok(off < 3, `the tier list is ${off}px off center`);
   await page.locator("#results").scrollIntoViewIfNeeded(); await page.evaluate(() => document.querySelector("#results").scrollIntoView()); await page.waitForTimeout(600); await shot("9-standings");
   // a newcomer opens the ballot again
   await page.evaluate(() => { const k = "lincoln-ballot", b = JSON.parse(localStorage[k]), id = b.order[2]; b.order = b.order.filter((x) => x !== id); b.seen = b.seen.filter((x) => x !== id); b.picks = b.picks.filter((p) => p[0] !== id); b.duels = b.duels.filter((d) => !d.includes(id)); localStorage[k] = JSON.stringify(b); });

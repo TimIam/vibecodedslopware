@@ -3,6 +3,7 @@
  "model": "Claude Mythos 5.1",
  "modelId": "claude-mythos-5-1",
  "maker": "Anthropic",
+ "released": "2026-09-01",
  "effort": "high",
  "harness": "Claude Code",
  "minutes": 59,
@@ -11,5 +12,12 @@
  "triangles": 145076,
  "bytes": 2772764,
  "sourceBytes": 1085027,
- "script": "make.mjs"
+ "script": "make.mjs",
+ "cost": 26.78,
+ "tokens": {
+  "input": 2754,
+  "cacheWrite": 589397,
+  "cacheRead": 25255824,
+  "output": 261387
+ }
 }

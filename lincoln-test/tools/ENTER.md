@@ -33,6 +33,11 @@ node lincoln-test/tools/thumbs.mjs gpt-x
 node --test tools/lincoln.test.mjs
 ```
 
+`--cost` is a rough price in dollars: the tokens in the session log (fresh input, cache writes, cache reads, output)
+times the maker's list price for each, not a subscription price.
+
+`--released` is the day the maker released the model, from its own release notes.
+
 Maker names in use: `Anthropic`, `OpenAI`, `Google`. Check in the session log that the model named really answered
 (some apps switch models by themselves). Then ship as the root `CLAUDE.md` says. Votes already cast stay, and
 visitors who have sent a ballot are offered to judge the new busts. Never change a bust that has votes.

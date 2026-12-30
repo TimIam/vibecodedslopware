@@ -3,6 +3,7 @@
  "model": "GPT-6 Sol",
  "modelId": "gpt-6-sol",
  "maker": "OpenAI",
+ "released": "2026-09-22",
  "effort": "medium",
  "harness": "Codex",
  "minutes": 7,
@@ -11,5 +12,12 @@
  "triangles": 18164,
  "bytes": 278836,
  "sourceBytes": 291678,
- "script": "make.py"
+ "script": "make.py",
+ "cost": 0.94,
+ "tokens": {
+  "input": 59583,
+  "cacheWrite": 0,
+  "cacheRead": 2733072,
+  "output": 27762
+ }
 }

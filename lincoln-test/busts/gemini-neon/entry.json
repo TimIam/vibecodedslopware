@@ -3,6 +3,7 @@
  "model": "Gemini Neon",
  "modelId": "gemini-4-neon-high",
  "maker": "Google",
+ "released": "2026-11-18",
  "effort": "high",
  "harness": "Antigravity",
  "minutes": 15,
@@ -11,5 +12,12 @@
  "triangles": 119172,
  "bytes": 2305200,
  "sourceBytes": 643978,
- "script": "make.py"
+ "script": "make.py",
+ "cost": 3.28,
+ "tokens": {
+  "input": 248251,
+  "cacheWrite": 0,
+  "cacheRead": 4578239,
+  "output": 123443
+ }
 }

@@ -3,6 +3,7 @@
  "model": "Claude Sonnet 4.6",
  "modelId": "claude-sonnet-4-6",
  "maker": "Anthropic",
+ "released": "2026-02-17",
  "effort": "medium",
  "harness": "Claude Code",
  "minutes": 20,
@@ -11,5 +12,12 @@
  "triangles": 8556,
  "bytes": 242240,
  "sourceBytes": 4069,
- "script": null
+ "script": null,
+ "cost": 3.6,
+ "tokens": {
+  "input": 45,
+  "cacheWrite": 274623,
+  "cacheRead": 5136368,
+  "output": 68538
+ }
 }

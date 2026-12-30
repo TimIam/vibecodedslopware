@@ -3,6 +3,7 @@
  "model": "GPT-6.3 Astra",
  "modelId": "gpt-6.3-astra",
  "maker": "OpenAI",
+ "released": "2026-12-11",
  "effort": "xhigh",
  "harness": "Codex",
  "minutes": 15,
@@ -11,5 +12,12 @@
  "triangles": 149980,
  "bytes": 2994852,
  "sourceBytes": 1395812,
- "script": "make.py"
+ "script": "make.py",
+ "cost": 5.77,
+ "tokens": {
+  "input": 112453,
+  "cacheWrite": 0,
+  "cacheRead": 8671519,
+  "output": 35079
+ }
 }

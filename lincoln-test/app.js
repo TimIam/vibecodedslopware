@@ -14,6 +14,8 @@ let V = null; try { V = await import("./viewer.js"); } catch (err) { console.err
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const plural = (n, one, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const price = (e) => e.cost == null ? null : `about $${e.cost < 10 ? e.cost.toFixed(2) : Math.round(e.cost)}`;
+const made = (e, ...first) => [...first, e.effort && `${e.effort} effort`, price(e)].filter(Boolean).join(" · ");
 const thumb = (e) => `busts/${e.id}/thumb.webp?v=${e.bytes}`;
 
 // ---- the ballot, kept in this browser until it is sent ----
@@ -50,7 +52,7 @@ function picture(id, w = 168) {
 function chip(id, n) {
   const li = el("li", null, "chip"), b = picture(id, 84); li.dataset.id = id; li.append(b);
   if (n) li.append(el("span", n === 1 ? "1 · favorite" : n, "place" + (n === 1 ? " first" : "")));
-  else if (open()) li.append(el("span", label(id), "place"));
+  else if (open()) { const p = el("span", label(id), "place"); if (my.seen.includes(id)) { const e = by.get(id); p.append(el("small", e.effort && `${e.effort} effort`), el("small", price(e)?.replace("about ", "~"))); } li.append(p); }
   const s = stars(id);
   b.title = b.ariaLabel = `${label(id)}${s === null ? "" : `, ${TIERS[s]}${s ? " tier" : ""}`}${n ? `, place ${n}` : ""}${open() ? "" : ". Arrow keys move it"}`;
   b.addEventListener("keydown", (e) => { if (!open() && keys(id, e.key, li.parentNode.dataset.list)) { e.preventDefault(); $$(`#rows [data-id="${id}"] button, #bar [data-id="${id}"] button`).find((x) => x.offsetWidth)?.focus(); } });
@@ -72,7 +74,7 @@ function wall() {
   $("#wall").replaceChildren(...ids.map((id) => {
     const li = el("li"), e = by.get(id); li.dataset.id = id; li.append(picture(id, 336));
     const h = el("h2", label(id)); li.append(h);
-    if (open()) { h.className = "name"; li.append(el("p", e.maker)); }
+    if (open()) { h.className = "name"; li.append(el("p", [e.maker, e.effort && `${e.effort} effort`].filter(Boolean).join(" · ")), el("p", price(e))); }
     li.append(rating(id)); return li;
   }));
   if (focus && n) $(`#wall li[data-id="${focus}"] [data-n="${n}"]`)?.focus({ preventScroll: true });
@@ -223,7 +225,7 @@ function table() {
     const [rated = 0, sum = 0, firsts = 0] = totals.busts[e.id] ?? [], mean = rated ? sum / rated : null, tier = el("td", mean === null ? "–" : TIERS[Math.round(mean)], "num tierof");
     img.src = thumb(e); img.alt = ""; img.width = 84; img.height = 96; img.loading = "lazy"; pic.append(img);
     b.addEventListener("click", (ev) => { ev.stopPropagation(); look(e.id); });
-    name.append(b, el("small", e.effort ? `${e.maker} · ${e.effort} effort` : e.maker));
+    name.append(b, el("small", made(e, e.maker)));
     if (r.votes) score.append(el("small", `± ${r.give}`));
     if (mean !== null) tier.append(el("small", plural(rated, "rating")));
     tr.append(el("td", r.votes ? i + 1 : "–", "rank"), pic, name, score, tier, el("td", firsts || "–", "num"));
@@ -243,7 +245,8 @@ async function look(id) {
   $("#l-say").hidden = $("#l-facts").hidden = $("#l-files").hidden = !known;
   if (known) {
     $("#l-say").textContent = `“${e.statement}”`;
-    const facts = [["Model ID", e.modelId], ["Effort", e.effort || "no such setting"], ["Worked in", e.harness], ["Time taken", e.minutes && plural(e.minutes, "minute")], ["Carved on", new Date(e.date + "T12:00").toLocaleDateString("en-US", { dateStyle: "long" })], ["Triangles", e.triangles.toLocaleString("en-US")]];
+    const day = (d) => new Date(d + "T12:00").toLocaleDateString("en-US", { dateStyle: "long" });
+    const facts = [["Model", e.modelId], ["Released", e.released && day(e.released)], ["Effort", e.effort || "no such setting"], ["Cost at API prices", price(e)], ["Worked in", e.harness], ["Time taken", e.minutes && plural(e.minutes, "minute")], ["Carved on", day(e.date)], ["Triangles", e.triangles.toLocaleString("en-US")]];
     $("#l-facts").replaceChildren(...facts.filter((f) => f[1]).flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
     $("#l-files").replaceChildren(...[["Sculta source", "bust.sculta"], e.script && ["Script that wrote it", e.script], ["3D file (GLB)", "bust.glb"]].filter(Boolean).map(([t, f]) => { const a = el("a", t); a.href = `busts/${e.id}/${f}`; a.download = `lincoln-${e.id}-${f}`; return a; }));
   }

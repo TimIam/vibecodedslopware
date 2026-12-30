@@ -3,6 +3,7 @@
  "model": "GPT-5.6 Luna",
  "modelId": "gpt-5.6-luna",
  "maker": "OpenAI",
+ "released": "2026-07-09",
  "effort": "medium",
  "harness": "Codex",
  "minutes": 2,
@@ -11,5 +12,12 @@
  "triangles": 18336,
  "bytes": 183944,
  "sourceBytes": 6344,
- "script": "make.mjs"
+ "script": "make.mjs",
+ "cost": 0.03,
+ "tokens": {
+  "input": 51136,
+  "cacheWrite": 0,
+  "cacheRead": 707100,
+  "output": 7018
+ }
 }

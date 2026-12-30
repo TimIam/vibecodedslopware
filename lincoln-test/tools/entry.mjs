@@ -1,7 +1,7 @@
 // Checks a finished bust against BRIEF.md and hangs it in the gallery.
 //
 //   node lincoln-test/tools/entry.mjs <work folder> --id gpt-x --model "GPT X" --model-id gpt-x --maker OpenAI \
-//        --effort high [--minutes 24] [--harness "Codex"] [--check]
+//        --effort high [--minutes 24] [--cost 1.85] [--released 2026-12-11] [--harness "Codex"] [--check]
 //   node lincoln-test/tools/entry.mjs --index      rebuild entries.json from busts/*/entry.json
 //
 // --check only checks. Otherwise the files are copied to busts/<id>/ and entries.json is rebuilt.
@@ -80,7 +80,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   fs.mkdirSync(to, { recursive: true });
   for (const f of ["bust.sculta", "bust.glb", "make.mjs", "make.py"]) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(to, f));
   fs.writeFileSync(path.join(to, "entry.json"), JSON.stringify({
-    id, model, modelId: opt("model-id") || id, maker, effort: opt("effort") || null, harness: opt("harness") || null,
+    id, model, modelId: opt("model-id") || id, maker, released: opt("released") || null, effort: opt("effort") || null, harness: opt("harness") || null, cost: Number(opt("cost")) || null,
     minutes: Number(opt("minutes")) || null, date: opt("date") || new Date().toISOString().slice(0, 10),
     statement: r.statement, triangles: r.glb.tris, bytes: r.glb.bytes, sourceBytes: r.sourceBytes,
     script: ["make.mjs", "make.py"].find((f) => fs.existsSync(path.join(to, f))) || null,

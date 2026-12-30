@@ -3,6 +3,7 @@
  "model": "GPT-6.1 Terra",
  "modelId": "gpt-6.1-terra",
  "maker": "OpenAI",
+ "released": "2026-10-26",
  "effort": "low",
  "harness": "Codex",
  "minutes": 1,
@@ -11,5 +12,12 @@
  "triangles": 30924,
  "bytes": 126824,
  "sourceBytes": 10914,
- "script": "make.mjs"
+ "script": "make.mjs",
+ "cost": 0.06,
+ "tokens": {
+  "input": 27117,
+  "cacheWrite": 0,
+  "cacheRead": 321872,
+  "output": 3182
+ }
 }

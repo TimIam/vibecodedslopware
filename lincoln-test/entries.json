@@ -4,6 +4,7 @@
   "model": "Claude Fable 5",
   "modelId": "claude-fable-5",
   "maker": "Anthropic",
+  "released": "2026-06-09",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 37,
@@ -12,13 +13,21 @@
   "triangles": 46570,
   "bytes": 904844,
   "sourceBytes": 412329,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 37.99,
+  "tokens": {
+   "input": 230,
+   "cacheWrite": 342712,
+   "cacheRead": 27220311,
+   "output": 129704
+  }
  },
  {
   "id": "claude-fable-5-1",
   "model": "Claude Fable 5.1",
   "modelId": "claude-fable-5-1",
   "maker": "Anthropic",
+  "released": "2026-09-01",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 39,
@@ -27,13 +36,21 @@
   "triangles": 136764,
   "bytes": 2573836,
   "sourceBytes": 900167,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 19.13,
+  "tokens": {
+   "input": 2626,
+   "cacheWrite": 481617,
+   "cacheRead": 18907291,
+   "output": 167193
+  }
  },
  {
   "id": "claude-fable-5-2",
   "model": "Claude Fable 5.2",
   "modelId": "claude-fable-5-2",
   "maker": "Anthropic",
+  "released": "2026-11-09",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 52,
@@ -42,13 +59,21 @@
   "triangles": 147796,
   "bytes": 2892316,
   "sourceBytes": 1036987,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 20.78,
+  "tokens": {
+   "input": 176,
+   "cacheWrite": 596070,
+   "cacheRead": 25860327,
+   "output": 241155
+  }
  },
  {
   "id": "claude-haiku-4-5",
   "model": "Claude Haiku 4.5",
   "modelId": "claude-haiku-4-5-20251001",
   "maker": "Anthropic",
+  "released": "2025-10-15",
   "effort": null,
   "harness": "Claude Code",
   "minutes": 2,
@@ -57,13 +82,21 @@
   "triangles": 18230,
   "bytes": 381532,
   "sourceBytes": 1684,
-  "script": null
+  "script": null,
+  "cost": 0.5,
+  "tokens": {
+   "input": 242,
+   "cacheWrite": 114929,
+   "cacheRead": 2983569,
+   "output": 11271
+  }
  },
  {
   "id": "claude-haiku-5-5",
   "model": "Claude Haiku 5.5",
   "modelId": "claude-haiku-5-5",
   "maker": "Anthropic",
+  "released": "2026-10-07",
   "effort": "medium",
   "harness": "Claude Code",
   "minutes": 4,
@@ -72,13 +105,21 @@
   "triangles": 9886,
   "bytes": 264816,
   "sourceBytes": 17284,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 0.35,
+  "tokens": {
+   "input": 52,
+   "cacheWrite": 163979,
+   "cacheRead": 3562364,
+   "output": 28606
+  }
  },
  {
   "id": "claude-mythos-5-1",
   "model": "Claude Mythos 5.1",
   "modelId": "claude-mythos-5-1",
   "maker": "Anthropic",
+  "released": "2026-09-01",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 59,
@@ -87,13 +128,21 @@
   "triangles": 145076,
   "bytes": 2772764,
   "sourceBytes": 1085027,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 26.78,
+  "tokens": {
+   "input": 2754,
+   "cacheWrite": 589397,
+   "cacheRead": 25255824,
+   "output": 261387
+  }
  },
  {
   "id": "claude-mythos-5-2",
   "model": "Claude Mythos 5.2",
   "modelId": "claude-mythos-5-2",
   "maker": "Anthropic",
+  "released": "2026-11-09",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 75,
@@ -102,13 +151,21 @@
   "triangles": 144528,
   "bytes": 2879060,
   "sourceBytes": 2134063,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 24.9,
+  "tokens": {
+   "input": 240,
+   "cacheWrite": 612238,
+   "cacheRead": 40024127,
+   "output": 269246
+  }
  },
  {
   "id": "claude-opus-4-5",
   "model": "Claude Opus 4.5",
   "modelId": "claude-opus-4-5-20251101",
   "maker": "Anthropic",
+  "released": "2025-11-24",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 9,
@@ -117,13 +174,21 @@
   "triangles": 53840,
   "bytes": 1114272,
   "sourceBytes": 6824,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 4.41,
+  "tokens": {
+   "input": 338,
+   "cacheWrite": 156773,
+   "cacheRead": 5063915,
+   "output": 35868
+  }
  },
  {
   "id": "claude-opus-4-6",
   "model": "Claude Opus 4.6",
   "modelId": "claude-opus-4-6",
   "maker": "Anthropic",
+  "released": "2026-02-05",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 22,
@@ -132,13 +197,21 @@
   "triangles": 51756,
   "bytes": 999344,
   "sourceBytes": 118768,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 7.44,
+  "tokens": {
+   "input": 57,
+   "cacheWrite": 203971,
+   "cacheRead": 8800119,
+   "output": 70565
+  }
  },
  {
   "id": "claude-opus-4-7",
   "model": "Claude Opus 4.7",
   "modelId": "claude-opus-4-7",
   "maker": "Anthropic",
+  "released": "2026-04-16",
   "effort": "xhigh",
   "harness": "Claude Code",
   "minutes": 25,
@@ -147,13 +220,21 @@
   "triangles": 26228,
   "bytes": 548232,
   "sourceBytes": 176427,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 20.38,
+  "tokens": {
+   "input": 137,
+   "cacheWrite": 313943,
+   "cacheRead": 31133828,
+   "output": 113955
+  }
  },
  {
   "id": "claude-opus-4-8",
   "model": "Claude Opus 4.8",
   "modelId": "claude-opus-4-8",
   "maker": "Anthropic",
+  "released": "2026-05-28",
   "effort": "xhigh",
   "harness": "Claude Code",
   "minutes": 50,
@@ -162,13 +243,21 @@
   "triangles": 78952,
   "bytes": 1548508,
   "sourceBytes": 32921,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 26.29,
+  "tokens": {
+   "input": 314,
+   "cacheWrite": 357258,
+   "cacheRead": 38633112,
+   "output": 189630
+  }
  },
  {
   "id": "claude-opus-5",
   "model": "Claude Opus 5",
   "modelId": "claude-opus-5",
   "maker": "Anthropic",
+  "released": "2026-07-24",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 53,
@@ -177,13 +266,21 @@
   "triangles": 135516,
   "bytes": 3379072,
   "sourceBytes": 2875254,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 27.62,
+  "tokens": {
+   "input": 272,
+   "cacheWrite": 531772,
+   "cacheRead": 38586062,
+   "output": 200039
+  }
  },
  {
   "id": "claude-opus-5-5",
   "model": "Claude Opus 5.5",
   "modelId": "claude-opus-5-5",
   "maker": "Anthropic",
+  "released": "2026-09-22",
   "effort": "medium",
   "harness": "Claude Code",
   "minutes": 63,
@@ -192,13 +289,21 @@
   "triangles": 143624,
   "bytes": 2663076,
   "sourceBytes": 1977524,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 18.27,
+  "tokens": {
+   "input": 402,
+   "cacheWrite": 424965,
+   "cacheRead": 59181482,
+   "output": 215458
+  }
  },
  {
   "id": "claude-opus-5-6",
   "model": "Claude Opus 5.6",
   "modelId": "claude-opus-5-6",
   "maker": "Anthropic",
+  "released": "2026-12-21",
   "effort": "medium",
   "harness": "Claude Code",
   "minutes": 17,
@@ -207,13 +312,21 @@
   "triangles": 145052,
   "bytes": 2932904,
   "sourceBytes": 5728016,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 4.1,
+  "tokens": {
+   "input": 64,
+   "cacheWrite": 265250,
+   "cacheRead": 5318620,
+   "output": 85714
+  }
  },
  {
   "id": "claude-sonnet-4-6",
   "model": "Claude Sonnet 4.6",
   "modelId": "claude-sonnet-4-6",
   "maker": "Anthropic",
+  "released": "2026-02-17",
   "effort": "medium",
   "harness": "Claude Code",
   "minutes": 20,
@@ -222,13 +335,21 @@
   "triangles": 8556,
   "bytes": 242240,
   "sourceBytes": 4069,
-  "script": null
+  "script": null,
+  "cost": 3.6,
+  "tokens": {
+   "input": 45,
+   "cacheWrite": 274623,
+   "cacheRead": 5136368,
+   "output": 68538
+  }
  },
  {
   "id": "claude-sonnet-5",
   "model": "Claude Sonnet 5",
   "modelId": "claude-sonnet-5",
   "maker": "Anthropic",
+  "released": "2026-06-30",
   "effort": "high",
   "harness": "Claude Code",
   "minutes": 33,
@@ -237,13 +358,21 @@
   "triangles": 61208,
   "bytes": 1163984,
   "sourceBytes": 609276,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 10.08,
+  "tokens": {
+   "input": 284,
+   "cacheWrite": 513594,
+   "cacheRead": 37172680,
+   "output": 136371
+  }
  },
  {
   "id": "claude-sonnet-5-5",
   "model": "Claude Sonnet 5.5",
   "modelId": "claude-sonnet-5-5",
   "maker": "Anthropic",
+  "released": "2026-09-28",
   "effort": "medium",
   "harness": "Claude Code",
   "minutes": 18,
@@ -252,13 +381,21 @@
   "triangles": 109120,
   "bytes": 2080528,
   "sourceBytes": 565748,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 2.99,
+  "tokens": {
+   "input": 154,
+   "cacheWrite": 241096,
+   "cacheRead": 15162613,
+   "output": 86692
+  }
  },
  {
   "id": "claude-sonnet-5-6",
   "model": "Claude Sonnet 5.6",
   "modelId": "claude-sonnet-5-6",
   "maker": "Anthropic",
+  "released": "2026-12-21",
   "effort": "medium",
   "harness": "Claude Code",
   "minutes": 16,
@@ -267,13 +404,21 @@
   "triangles": 143568,
   "bytes": 2686408,
   "sourceBytes": 766851,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 1.68,
+  "tokens": {
+   "input": 82,
+   "cacheWrite": 183822,
+   "cacheRead": 6733828,
+   "output": 54594
+  }
  },
  {
   "id": "gemini-helium",
   "model": "Gemini Helium",
   "modelId": "gemini-helium-high",
   "maker": "Google",
+  "released": "2026-12-18",
   "effort": "high",
   "harness": "Antigravity",
   "minutes": 7,
@@ -282,13 +427,21 @@
   "triangles": 126800,
   "bytes": 2453340,
   "sourceBytes": 822932,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 1.35,
+  "tokens": {
+   "input": 232471,
+   "cacheWrite": 0,
+   "cacheRead": 3823232,
+   "output": 95081
+  }
  },
  {
   "id": "gemini-neon",
   "model": "Gemini Neon",
   "modelId": "gemini-4-neon-high",
   "maker": "Google",
+  "released": "2026-11-18",
   "effort": "high",
   "harness": "Antigravity",
   "minutes": 15,
@@ -297,13 +450,21 @@
   "triangles": 119172,
   "bytes": 2305200,
   "sourceBytes": 643978,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 3.28,
+  "tokens": {
+   "input": 248251,
+   "cacheWrite": 0,
+   "cacheRead": 4578239,
+   "output": 123443
+  }
  },
  {
   "id": "gpt-5-6-luna",
   "model": "GPT-5.6 Luna",
   "modelId": "gpt-5.6-luna",
   "maker": "OpenAI",
+  "released": "2026-07-09",
   "effort": "medium",
   "harness": "Codex",
   "minutes": 2,
@@ -312,13 +473,21 @@
   "triangles": 18336,
   "bytes": 183944,
   "sourceBytes": 6344,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 0.03,
+  "tokens": {
+   "input": 51136,
+   "cacheWrite": 0,
+   "cacheRead": 707100,
+   "output": 7018
+  }
  },
  {
   "id": "gpt-6-1-sol",
   "model": "GPT-6.1 Sol",
   "modelId": "gpt-6.1-sol",
   "maker": "OpenAI",
+  "released": "2026-09-29",
   "effort": "low",
   "harness": "Codex",
   "minutes": 4,
@@ -327,13 +496,21 @@
   "triangles": 59082,
   "bytes": 1092560,
   "sourceBytes": 80800,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 0.26,
+  "tokens": {
+   "input": 39697,
+   "cacheWrite": 0,
+   "cacheRead": 905637,
+   "output": 8948
+  }
  },
  {
   "id": "gpt-6-1-terra",
   "model": "GPT-6.1 Terra",
   "modelId": "gpt-6.1-terra",
   "maker": "OpenAI",
+  "released": "2026-10-26",
   "effort": "low",
   "harness": "Codex",
   "minutes": 1,
@@ -342,13 +519,21 @@
   "triangles": 30924,
   "bytes": 126824,
   "sourceBytes": 10914,
-  "script": "make.mjs"
+  "script": "make.mjs",
+  "cost": 0.06,
+  "tokens": {
+   "input": 27117,
+   "cacheWrite": 0,
+   "cacheRead": 321872,
+   "output": 3182
+  }
  },
  {
   "id": "gpt-6-2-astra",
   "model": "GPT-6.2 Astra",
   "modelId": "gpt-6.2-astra",
   "maker": "OpenAI",
+  "released": "2026-11-17",
   "effort": "low",
   "harness": "Codex",
   "minutes": 2,
@@ -357,13 +542,21 @@
   "triangles": 68724,
   "bytes": 1392420,
   "sourceBytes": 656057,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 0.5,
+  "tokens": {
+   "input": 22184,
+   "cacheWrite": 0,
+   "cacheRead": 330140,
+   "output": 4641
+  }
  },
  {
   "id": "gpt-6-2-sol",
   "model": "GPT-6.2 Sol",
   "modelId": "gpt-6.2-sol",
   "maker": "OpenAI",
+  "released": "2026-11-17",
   "effort": "low",
   "harness": "Codex",
   "minutes": 6,
@@ -372,13 +565,21 @@
   "triangles": 145568,
   "bytes": 2703000,
   "sourceBytes": 724638,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 0.43,
+  "tokens": {
+   "input": 54239,
+   "cacheWrite": 0,
+   "cacheRead": 1757290,
+   "output": 14397
+  }
  },
  {
   "id": "gpt-6-3-astra",
   "model": "GPT-6.3 Astra",
   "modelId": "gpt-6.3-astra",
   "maker": "OpenAI",
+  "released": "2026-12-11",
   "effort": "xhigh",
   "harness": "Codex",
   "minutes": 15,
@@ -387,13 +588,21 @@
   "triangles": 149980,
   "bytes": 2994852,
   "sourceBytes": 1395812,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 5.77,
+  "tokens": {
+   "input": 112453,
+   "cacheWrite": 0,
+   "cacheRead": 8671519,
+   "output": 35079
+  }
  },
  {
   "id": "gpt-6-astra",
   "model": "GPT-6 Astra",
   "modelId": "gpt-6-astra",
   "maker": "OpenAI",
+  "released": "2026-09-03",
   "effort": "medium",
   "harness": "Codex",
   "minutes": 3,
@@ -402,13 +611,21 @@
   "triangles": 89122,
   "bytes": 1518960,
   "sourceBytes": 895509,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 1.3,
+  "tokens": {
+   "input": 31939,
+   "cacheWrite": 0,
+   "cacheRead": 563187,
+   "output": 8341
+  }
  },
  {
   "id": "gpt-6-luna",
   "model": "GPT-6 Luna",
   "modelId": "gpt-6-luna",
   "maker": "OpenAI",
+  "released": "2026-09-22",
   "effort": "medium",
   "harness": "Codex",
   "minutes": 1,
@@ -417,13 +634,21 @@
   "triangles": 27936,
   "bytes": 86356,
   "sourceBytes": 2848,
-  "script": null
+  "script": null,
+  "cost": 0.01,
+  "tokens": {
+   "input": 23646,
+   "cacheWrite": 0,
+   "cacheRead": 270582,
+   "output": 3902
+  }
  },
  {
   "id": "gpt-6-sol",
   "model": "GPT-6 Sol",
   "modelId": "gpt-6-sol",
   "maker": "OpenAI",
+  "released": "2026-09-22",
   "effort": "medium",
   "harness": "Codex",
   "minutes": 7,
@@ -432,6 +657,13 @@
   "triangles": 18164,
   "bytes": 278836,
   "sourceBytes": 291678,
-  "script": "make.py"
+  "script": "make.py",
+  "cost": 0.94,
+  "tokens": {
+   "input": 59583,
+   "cacheWrite": 0,
+   "cacheRead": 2733072,
+   "output": 27762
+  }
  }
 ]

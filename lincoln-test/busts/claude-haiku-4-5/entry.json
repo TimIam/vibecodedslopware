@@ -3,6 +3,7 @@
  "model": "Claude Haiku 4.5",
  "modelId": "claude-haiku-4-5-20251001",
  "maker": "Anthropic",
+ "released": "2025-10-15",
  "effort": null,
  "harness": "Claude Code",
  "minutes": 2,
@@ -11,5 +12,12 @@
  "triangles": 18230,
  "bytes": 381532,
  "sourceBytes": 1684,
- "script": null
+ "script": null,
+ "cost": 0.5,
+ "tokens": {
+  "input": 242,
+  "cacheWrite": 114929,
+  "cacheRead": 2983569,
+  "output": 11271
+ }
 }
