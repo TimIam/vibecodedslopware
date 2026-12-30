@@ -10,6 +10,7 @@ The MMO's persistent state lives in Supabase (Postgres + Auth + Realtime), in it
 | `supabase/migrations/20261221210000_aotd_town_merchants.sql` | Town merchants: `market_stands` (where each counter stands), `market_goods` (every offer with its exact stats and price) and `buy_market`. **Applied.** The catalogue mirrors `js/market.js` and the zone layout: when either changes, `tools/market.test.mjs` fails, and a new migration must replace both tables with the output of `tools/market-data.mjs` |
 | `supabase/migrations/20261225120000_aotd_buy_back.sql` | Buying back: the `buyback` table, `buyback_list`, `buy_back`, and `sell_to_vendor` that fills the list. **Not applied yet**; without it the game hides the Buy back page. Checked by `tools/backend-buyback.mjs`. |
 | `supabase/migrations/20261227140000_aotd_trade.sql` | Trading face to face: `trades` and its RPCs, and dealing with agents (`agent_deals`, `agent_trade`, `agent_deal`). **Not applied yet**; without it a trade request says it could not be done, and nothing else changes. Checked by `tools/backend-swap.mjs` |
+| `supabase/migrations/20261229210000_aotd_commissions.sql` | Crafting orders of the agents: `commissions`, `dishes_cooked`, the `commission_*` RPCs, and `craft_item` counting dishes. **Live since 2026-12-29**; without it the Crafting orders tab says nobody takes orders here |
 | `aisle-of-the-damned/tools/gen-backend-seed.mjs` | Writes the reference data from the game modules into the newest migration (the follow-up) |
 | `aisle-of-the-damned/js/net.js` | Browser client: RPCs, realtime channels, offline mode, and the adapter `js/online.js` calls |
 | `aisle-of-the-damned/tools/backend-check.mjs` | `node aisle-of-the-damned/tools/backend-check.mjs`: static SQL checks over both migrations, seed freshness, the server's gear check against everything items.js makes, an offline playthrough, and (with PGlite) both migrations run on real Postgres and compared with items.js and world.js |
@@ -173,6 +174,7 @@ status = the `PTxxx` code (401 sign in, 402 gold, 403 not yours / wrong server, 
 | `give_item(p_character, p_item, p_to)` | Hand a bag item to another present player |
 | `trade_ask(p_character, p_target)`, `trade_answer(p_character, p_trade, p_yes)`, `trade_set(p_character, p_trade, p_items, p_gold)`, `trade_ok(p_character, p_trade, p_rev, p_yes?)`, `trade_cancel(p_character, p_trade, p_why?)`, `trade_state(p_character, p_trade?)` | Trading with a player (Trading, below) |
 | `agent_trade(p_character, p_agent)`, `agent_deal(p_character, p_agent, p_items, p_gold, p_want, p_key?, p_pay?)` | Trading with an agent (Trading, below) |
+| `commission_board(p_character)`, `commission_take(p_character, p_key)`, `commission_drop(p_character, p_key)`, `commission_deliver(p_character, p_key, p_items)` | Crafting orders of the agents (Crafting orders, below) |
 | `sell_to_vendor(p_character, p_item)` | Pays `max(1, round(fair x 0.15))` (items.js `vendorPrice`) |
 | `buyback_list(p_character)` | What a shopkeeper still has of yours: the last 12 sales to an NPC, for 7 days, each with the price paid. Not what was sold in a fight with another player |
 | `buy_back(p_character, p_item)` | The same item row back in the bag for exactly what was paid; the sale is undone (its `sales` line goes). PT404 gone, PT402 gold, PT409 bag full or fighting |
@@ -306,6 +308,22 @@ without a key asks, with a key and the gold expected it does the deal, once per 
 
 Nothing in the game sells below fair, so buying to sell to an agent always loses. What is left is a small faucet with a hard daily end, and a sink where they sell.
 **Limitation:** the server does not know where an agent stands or whether it is busy, only that its seat is not taken by a player. The client checks that; cheating it only saves a walk.
+
+### Crafting orders
+
+Agents ask for things players' professions make. The rules and numbers are `js/commission.js` (`COMMISSION`) and, the same, `aotd.commission_order`
+and `aotd.commission_deliver`; `tools/backend-commission.mjs` compares the two.
+
+- **An order** is `profession:slot:turn`, drawn from the server, the profession, the slot and the turn alone. Each of the 8 professions has 11
+  slots, three for a beginner and one for each recipe level above. A turn is 8 hours, and each slot's starts at its own time.
+- **It is each character's own.** Taking it (five at a time, up to 45 skill above your own) writes a row in `commissions`, which holds for 24 hours.
+- **Handing over** locks the character, the order, then the items by id. The thing has to be the right base or potion, level, quality and number, and
+  this character's own work: `items.crafter` on gear and potions, `dishes_cooked` (counted by `craft_item`) for dishes, which have no mark.
+  Asked again after a lost answer it gives the same answer and does nothing.
+- **Pay:** the materials at fair, 60% of what the piece is worth and a little for each craft; better work than asked pays more, up to double. 15% of
+  the orders tip 20%. XP is 15% of your level, less for work far below you, and the skill gets one more roll by the craft's own rule.
+- **A day (UTC):** 6 orders and one more for every 100 skill, until 300 + 250 x level gold has been paid; the last one is paid whole.
+- **Limitation:** which agent asks is the clients' reckoning (`js/commission-play.js`), and so is standing beside it or at a supplier.
 
 ### NPC customers and staff (an honest limitation)
 

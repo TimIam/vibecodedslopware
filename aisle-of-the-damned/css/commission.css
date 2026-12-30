@@ -1,0 +1,15 @@
+/* The Orders page of the professions window (js/ui-commission.js), and the lines of chat that open it. */
+.co-day { margin: 4px 0 8px; font-size: 13px; }
+.colist { display: grid; gap: 6px; }
+.co { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 5px; background: var(--well); box-shadow: 0 0 0 1px var(--rule); }
+.co.ready { box-shadow: 0 0 0 2px var(--yes); } .co.sel { box-shadow: 0 0 0 2px #c98a1e; }
+.co-ic { width: 40px; height: 40px; border-radius: 5px; overflow: hidden; box-shadow: 0 0 0 1px #000; }
+.co-what b { display: block; font: 600 15px/1.2 var(--f-title); color: var(--head); } .co small { color: var(--dim); font-size: 12px; }
+.co-pay { text-align: right; font-weight: 700; } .co-pay small { display: block; font-weight: 400; }
+.co-mats, .co-acts, .co-note { grid-column: 1 / -1; } .co-note { margin: 0; font-size: 12.5px; color: var(--body); }
+.co-mats { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 12.5px; } .co-mats span { display: inline-flex; align-items: center; gap: 5px; } .co-mats i { width: 20px; height: 20px; border-radius: 3px; overflow: hidden; }
+.co .have, .co-note.ok { color: var(--yes); } .co .miss { color: var(--no); }
+.co-acts { display: flex; flex-wrap: wrap; gap: 6px; } .co-more { margin: 10px 0 6px; }
+#log div[data-job] { pointer-events: auto; cursor: var(--cur-act); } #log div[data-job]:hover { text-decoration: underline; }
+@media (pointer: coarse) { .co-acts button, .co-more { min-height: 40px; } }
+#panel-craft .ctabs { flex-wrap: wrap; } #panel-craft .ctabs button { white-space: nowrap; }      /* five of them do not always fit in a row */
