@@ -61,6 +61,24 @@ int main(int argc, char** argv)
 			if (lab == Obs::LabFiller) CHECK(r.find("PBO") != std::string::npos || shows("2870") || shows("2925"), "filler report"); if (lab == Obs::LabOther) CHECK(!shows("1332") && (sp != Species::Ruby || !shows("418")), "imitation report");
 			if (has(Obs::DeepCracks) && sp == Species::Emerald) { CHECK(st.truth == Class::EmFilled, "blue lines without a filler"); const Vec3 body = st.optics.deep, l = st.optics.deepPattern; CHECK(l.z > l.x && body.x > body.z * 3, "blue lines on a red or orange stone"); }
 		}
+		// what a choice says in numbers is what the instrument shows, at every turn of the stone, and no other choice for this gem fits as well
+		{
+			auto numbers = [](const char* t) { std::vector<float> v; for (const char* p = t; *p; ) if (*p >= '0' && *p <= '9') { char* q; v.push_back(std::strtof(p, &q)); p = q; } else p++; return v; };
+			float lo = 9, hi = 0; for (int k = 0; k <= 40; k++) { s.gemTurn = k * Pi / 40; const Session::Edges r = s.Refraction(); lo = std::min({ lo, r.fixed, r.moving }); hi = std::max({ hi, r.fixed, r.moving }); } const bool two = hi - lo > 0.0005f;
+			for (int k = 0; k < ObsCount; k++)
+			{
+				const Obs o = (Obs)k; const ObsInfo& i = Info(o); if (!Can(Info(st.truth).species, o) || (i.tool != Tool::Refractometer && i.tool != Tool::Balance)) continue;
+				const std::vector<float> n = numbers(i.name); const std::string name = i.name; if (n.empty()) continue;
+				if (i.tool == Tool::Balance)
+				{
+					const float a = n.front(), b = n.back(); if (o == Obs::SgPorous) { if (has(o)) CHECK(st.sg < a, "%s reads %.2f", i.name, st.sg); continue; }
+					if (has(o)) CHECK(st.sg > a - 0.017f && st.sg < b + 0.017f, "%s reads %.3f", i.name, st.sg); continue;
+				}
+				if (o == Obs::RiPatchy) continue;
+				const bool range = name.find("between") != std::string::npos, fits = two == (name.find("two edges") != std::string::npos) && (range ? lo > n.front() && hi < n.back() : std::fabs(lo - n.front()) < 0.0006f && std::fabs(hi - n.back()) < 0.0006f);
+				CHECK(fits == has(o), "%s: the instrument shows %.4f to %.4f, the choice says %s", Info(st.truth).key, lo, hi, i.name);
+			}
+		}
 		// and the refractometer
 		{
 			const Session::Edges r = s.Refraction(); CHECK(r.any == !has(Obs::RiOver), "an edge should show unless the stone is over the scale");

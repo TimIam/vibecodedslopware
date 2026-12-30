@@ -27,9 +27,19 @@ async function maker() {
       if (t === 9 || t === 10 || t === 11) {      // drawn instruments
         const { k, seeds } = could[0], c = document.createElement('canvas'), l = []; g.startPractice(k, seeds[0]); g.tool(t);
         if (t === 11) { c.width = 640; c.height = 128; dials.spectrum(c, g); const band = await file(c); dials.graph(c, g); return { cls: [k, [k, 'the same light as a graph']], files: [band, await file(c)] }; }
-        // the refractometer as the instrument draws it: the same scale, zoom and order of numbers
+        // the refractometer as the instrument draws it: the same scale, zoom and order of numbers. The two pictures show how far apart readings under one sign can be:
+        // the lowest and the highest of many stones, turned until the edges are fully apart. Where every stone reads the same: apart, and turned until they meet.
+        if (t === 9) {
+          const read = ([k, s]) => { g.startPractice(k, s); g.tool(t); g.gemTurn(Math.PI / 2); const e = g.edges(); return e.any ? (e.fixed + e.moving) / 2 : 0; }, all = kinds.flatMap(k => find(k, o, 60).map(s => [k, s])).sort((a, b) => read(a) - read(b)), low = all[0], high = all.at(-1), one = read(high) - read(low) < 0.002;
+          const mid = one ? read(low) : (read(low) + read(high)) / 2, near = read(high) - read(low) < 0.02;      // the same part of the scale in both, where it fits
+          for (const n of [0, 1]) {
+            const [k, s] = one || !n ? low : high, own = read([k, s]); g.gemTurn(one && n ? 0 : Math.PI / 2); c.width = c.height = 480; dials.refractometer(c, g, Math.round((near ? mid : own) * 200) / 200);
+            const e = g.edges(), v = [e.moving, e.fixed].sort().map(x => x.toFixed(3)); l.push([[k, !e.any ? 'dark up to 1.81' : e.smear ? (n ? 'turned: still blurred' : 'one blurred edge') : v[0] === v[1] ? (e.two ? `turned until the edges meet at ${v[0]}` : one && n ? `turned: still one edge at ${v[0]}` : `one edge at ${v[0]}`) : `${v[0]} and ${v[1]}`], await file(c)]);
+          }
+          return { cls: l.map(x => x[0]), files: l.map(x => x[1]) };
+        }
         const two = (k, s) => { g.startPractice(k, s); g.tool(t); }, last = could.at(-1), pair = [[k, seeds[0]], last.k !== k ? [last.k, last.seeds[0]] : [k, seeds.at(-1)]];
-        for (const turn of [0, 1]) { const one = t === 9 && /corundum|beryl/.test(i.key) ? pair[0] : pair[turn]; two(...one); g.gemTurn(turn ? 1.5708 : 0.62); g.dichro(turn ? 0.5 : 0); c.width = c.height = 480; if (t === 9) dials.refractometer(c, g, Math.round(g.scaleMiddle() * 200) / 200); else dials.dichroscope(c, g); l.push([one === pair[0] && turn ? [one[0], 'turned further'] : one[0], await file(c)]); }
+        for (const turn of [0, 1]) { const one = pair[turn]; two(...one); g.dichro(turn ? 0.5 : 0); c.width = c.height = 480; dials.dichroscope(c, g); l.push([one[0], await file(c)]); }
         return { cls: l.map(x => x[0]), files: l.map(x => x[1]) };
       }
       const show = (k, s) => { g.startPractice(k, s); g.showMe(o); if (t === 4) { g.lamp(4); g.tick(i.key === 'glow_brief' ? 0.4 : 1.2); } if (t > 0 && t !== 12) whole(); else if (t === 12) whole(); };
