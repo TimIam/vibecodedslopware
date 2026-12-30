@@ -162,16 +162,17 @@ function drawBook() {
       naming && button('Never mind', () => { naming = null; pin.hidden = true; }),
       h('div', { className: 'names' }, list.map(o => { const b = button(T.obs[o].name, () => write(o), { on: naming ? undefined : noted(o), small: about(o).look, k: 'o' + o }), p = pictures(o, S.species); if (p) b.append(p); return b; }))),
     naming ? null : h('footer', {}, h('h2', {}, 'Your report'),
-      h('div', { className: 'row' }, T.classes.map((c, i) => c.species === S.species && button(c.short, () => { verdict = i; }, { on: verdict === i, tip: c.name, k: c.key })), S.stage !== LABORATORY && button('Send to a laboratory', () => { verdict = -1; }, { on: verdict === -1, tip: 'This bench cannot settle it.' })),
+      h('div', { className: 'row' }, T.classes.map((c, i) => c.species === S.species && !!(c.benches >> S.stage & 1) && button(c.short, () => { verdict = i; }, { on: verdict === i, tip: c.name, k: c.key })), S.stage !== LABORATORY && button('Send to a laboratory', () => { verdict = -1; }, { on: verdict === -1, tip: 'This bench cannot settle it.' })),
+      T.classes.some(c => c.key === 'dia_cvd' && c.species === S.species && !(c.benches >> S.stage & 1)) && h('p', { className: 'dim' }, T.cvdNote),
       button('Sign the report', sign, { cls: 'main', off: verdict === -2 })));
 }
 
 // ---------------------------------------------------------------- after signing
 function drawReport() {
   const r = result, after = S.mode === 0 && h('p', {}, T.lessons[S.lesson].after), next = S.mode === 0 && S.lesson + 1 < T.lessons.length;
-  fill($('side'), h('p', { className: 'score ' + (r.good ? 'good' : r.score >= 40 ? '' : 'bad') }, String(r.score)), h('h2', {}, r.headline), h('p', {}, r.detail), after,
+  fill($('side'), h('p', { className: 'score ' + (r.good ? 'good' : r.score >= 40 ? '' : 'bad') }, String(r.score)), h('h2', {}, r.headline), h('p', {}, r.detail), r.heat && [h('h2', {}, 'Heated or natural?'), h('p', {}, r.heat)], after,
     h('h2', {}, S.notes.length ? 'What your notes show' : 'No notes: what the parcel paper alone shows'),
-    h('div', { className: 'odds' }, r.odds.map((p, i) => [p, i]).filter(([p, i]) => p > 0.005 && T.classes[i].species === S.species).sort((a, b) => b[0] - a[0]).map(([p, i]) => { const e = h('div', { className: i === r.truth ? 'is' : '' }, h('b', {}, Math.round(p * 100) + '%'), h('span', {}, T.classes[i].name), h('i')); e.style.setProperty('--p', p * 100 + '%'); return e; })),
+    h('div', { className: 'odds' }, r.odds.map((p, i) => [p, i]).filter(([p, i]) => p > 0.005 && T.classes[i].species === S.species).sort((a, b) => b[0] - a[0]).map(([p, i]) => { const e = h('div', { className: i === r.truth ? 'is' : '' }, h('b', {}, p >= 0.995 && (p < 1 || r.fit) ? '>99%' : Math.round(p * 100) + '%'), h('span', {}, T.classes[i].name), h('i')); e.style.setProperty('--p', p * 100 + '%'); return e; })), r.fit && h('p', { className: 'dim' }, r.fit),
     h('div', { className: 'names push' }, S.mode === 1 && button('Next stone', () => work(S.stage), { cls: 'main' }), S.mode === 2 && button('Another of the same kind', () => practise(r.truth), { cls: 'main' }), next && button('Next lesson', () => lesson(S.lesson + 1), { cls: 'main' }),
       h('div', { className: 'row' }, button('Handbook', () => handbook()), button('Back to the start', () => home()))));
 }
@@ -190,7 +191,7 @@ const ABOUT = [
   'The growth sectors of early lab-grown diamonds are drawn with a clearer edge than most real stones show, so that they can be seen on a screen. In real stones they are often fainter.',
   'Early lab-grown diamond means stones grown under high pressure from about 1970 to the 1990s: General Electric, Sumitomo, De Beers and the Russian presses.',
   'Laser-sintered ruby is a laboratory ceramic described in research papers: ruby powder fused by a laser in layers. We found no report of it being sold as a gem. The name is sometimes used loosely for flame-fusion ruby, for lead-glass filled ruby, or for old reconstructed ruby.',
-  "CVD diamonds cannot be proved at an ordinary bench. At the first three benches, sending such a stone to a laboratory is the right answer and not a way out. At the last bench you are the laboratory.",
+  "CVD diamonds cannot be proved at an ordinary bench. At the first three benches, the report therefore has no button for CVD: sending such a stone to a laboratory is the right answer and not a way out. At the last bench you are the laboratory, and there you can name it.",
   "Most emeralds have a filler in their cracks. A microscope can show that a crack is filled. It cannot name the filler: oil or resin takes infrared or Raman analysis. Finding no filler is not proof either, because oil hides well.",
   "For a sapphire, 'no indications of heating' is as far as most reports go. Gentle heating can leave no trace. The one proof on this bench is an unbroken cavity of liquid carbon dioxide, because it would have burst.",
   "Beryllium goes right through a sapphire and shows no edge in most stones. Only a laboratory can measure it, so without one a yellow sapphire with signs of great heat has to be sent on.",

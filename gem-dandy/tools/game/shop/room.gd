@@ -49,6 +49,7 @@ var slots: Array = []         # places for jewelry, world space
 var register_faces_cashier := true
 var phone := false            # an upright screen: see SIDE_CASES
 var cutting := false          # a cutting station stands at the left-hand end of the front counters (stations.gd)
+var bench_corner := false      # a jeweler's bench beside the cutting station
 
 var expansion := 1
 var _styled := {}             # "floor", "paper", "low" -> [material for size 1, 2, 3]
@@ -59,6 +60,7 @@ var _grand: Node3D            # what the third size adds
 var _small_left: Node3D       # those of _small, and the wing of _wider, where the cutting station would go
 var _wider_left: Node3D
 var _phone_left: Node3D       # the upright screen's cases on that side
+var _wall_case_left: Node3D   # the side cases' one along the left wall, which the jeweler's bench moves along
 var _wider_back: Node3D      # their parts on the back wall, hidden with it
 var _grand_back: Node3D
 var _bunting: Node3D
@@ -122,6 +124,12 @@ func set_cutting(on: bool) -> void:
 	_wider_left.visible = expansion >= 2 and not on
 	_phone_left.position.x = LEFT_SHIFT if on else 0.0
 
+## The bench beside the cutting station needs the corner the left-hand wall case stands in.
+func set_bench_corner(taken: bool) -> void:
+	bench_corner = taken
+	if _wall_case_left != null:
+		_wall_case_left.position.z = 2.0 if taken else 0.45
+
 ## Where the cases down both sides of an upright screen stand now.
 func side_cases() -> Array:
 	return SIDE_CASES.map(func(c): return c[0] + Vector3(LEFT_SHIFT if cutting and c[0].x < 0.0 else 0.0, 0, 0))
@@ -180,7 +188,7 @@ func staff_blocks() -> Array:
 		out.append(Rect2(WING_RIGHT - 0.3, -COUNTER_DEPTH * 0.5, 0.6, COUNTER_DEPTH))
 	if upgrades.sidecases.visible:
 		for side in [-1.0, 1.0]:
-			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.16, -0.15, 0.32, 1.2))
+			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.16, 1.4 if side < 0.0 and bench_corner else -0.15, 0.32, 1.2))
 	if phone:
 		out.append(Rect2(CORNER_CASE.x - 0.36, CORNER_CASE.z - 0.16, 0.72, 0.32))
 	return out
@@ -811,6 +819,8 @@ func _upgrades() -> void:
 		var face: float = -side * PI / 2.0
 		var at := Vector3((HALF_WIDTH - 0.17) * side, 0, 0.45)
 		var case := _put(cases, "case_wall", at, face, _vitrine_shape)
+		if side < 0.0:
+			_wall_case_left = case
 		for i in 3:
 			_jewel(case, ["tiara_stand", "necklace_stand", "watch_cushion"][i], Vector3((i - 1) * 0.37, 0.73, 0.01), 0.0, i)
 		var pedestal := _put(cases, "case_round", _floor_case(side), 0.0, func():

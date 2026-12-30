@@ -238,7 +238,7 @@ return B;
 vec2 GemStrain(vec3 p)
 {
 vec4 st = GemLoad(H_STRAIN); int type = int(st.x + 0.5), n = 0; vec3 g = GemLoad(H_PATDIR).xyz, q = p * st.z, X = vec3(0.0), Y = vec3(0.0);
-if (type == 1) n = 4; else if (type == 2) n = 6; else if (type == 3) { q = (p - g * dot(p, g)) * st.z; n = 2; } else if (type == 4) n = 1; else if (type == 5) n = 3; else return vec2(st.y, 0.8);
+if (type == 1) n = 4; else if (type == 2) n = 6; else if (type == 3) { q = (p - g * dot(p, g)) * st.z; n = 2; } else if (type == 4) n = 1; else if (type == 5) n = 3; else if (type == 6) n = 2; else return vec2(st.y, 0.8);
 for (int i = 0; i < N6; i++)
 {
 if (i >= n) break;
@@ -247,6 +247,7 @@ if (type == 1) { P = p * (i < 2 ? 0.7 : (i == 2 ? 1.5 : 0.6)); S += i == 1 ? 4.0
 else if (type == 2) { vec3 o = GemOctave(i < 3 ? i : i - 3); P = q * (i < 3 ? o.x : 0.5 * o.x); S += o.y + (i < 3 ? 0.0 : 9.0); w = o.z; }
 else if (type == 3) { if (i == 1) { P = q * 2.7; S += 3.0; } }
 else if (type == 5) S = 3.0 + 2.0 * float(i);
+else if (type == 6) { if (i == 1) { P = q * 0.6; S += 2.0; } }
 float v = w * GemNoise(P, S);
 if (i == 0) X.x = v; else if (i == 1) X.y = v; else if (i == 2) X.z = v; else if (i == 3) Y.x = v; else if (i == 4) Y.y = v; else Y.z = v;
 }
@@ -254,6 +255,7 @@ if (type == 1) { float a = sin(p.x * st.z + 3.0 * X.x), b = sin(p.y * st.z + 3.0
 if (type == 2) return vec2(st.y * (0.25 + X.x + X.y + X.z), 1.2 + 3.2 * (Y.x + Y.y + Y.z));
 if (type == 3) return vec2(st.y * (0.25 + 0.9 * X.x * X.y * 2.0), 0.8 + 1.4 * X.x);
 if (type == 4) return vec2(st.y, 6.28 * X.x + p.x * 0.6);
+if (type == 6) return vec2(st.y * GemSmooth(0.2, 0.7, X.x), 0.8 + 1.4 * X.y);
 vec3 c = floor(q + X * 1.4); return vec2(st.y, 6.28 * GemHash3(int(c.x), int(c.y), int(c.z), st.w));
 }
 float GemPlateCover(int pat, float u, float v, float r, float seed)
@@ -677,7 +679,9 @@ if (crossed)
 float g = length(float3(ret.x, ret.y, 0.0f)) * lamScale;
 float an = atan2(ret.y, ret.x) - 2.0f * light2.w;
 float sg = sin(0.5f * g); float sa = sin(an);
-e = e * (sg * sg * sa * sa + 0.004f);
+sg = sg * sg;
+if (GemLoad(H_STRAIN).x > 5.5f) { sg = 0.05f * sg / (sg + 0.05f); }
+e = e * (sg * sa * sa + 0.0002f);
 }
 rad += thr * (1.0f - Fi) * e;
 }

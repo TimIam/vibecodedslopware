@@ -13,6 +13,7 @@ signal customer_clicked(id: int)
 signal player_arrived(station: String)   # one of STATIONS, after player_go
 signal stone_clicked
 signal desk_clicked            # the cutting station's table
+signal bench_clicked           # the jeweler's bench
 signal manager_clicked         # the manager's desk
 signal computer_clicked        # the computer on it: the back office
 signal staff_clicked(role: String)
@@ -28,6 +29,7 @@ const Crowd = preload("res://shop/crowd.gd")
 const Bills = preload("res://shop/bills.gd")
 const Business = preload("res://data/business.gd")
 const ShopCamera = preload("res://shop/camera.gd")
+const Acts = preload("res://shop/acts.gd")
 
 ## Where customers stand. "line": 0 is across the till, 1 to 4 queue along and back from there.
 ## "inspect": 0 is across the inspection counter, 1 and 2 wait for it. "cut": the same at the cutting
@@ -40,22 +42,27 @@ const INSPECT_SPOTS := [Vector3(1.74, 0, -0.55), Vector3(2.14, 0, -0.9), Vector3
 const INSPECT_YAW := [0.0, -0.4, -0.3]
 const CUT_SPOTS := [Vector3(-2.02, 0, -0.55), Vector3(-2.24, 0, -0.98)]
 const CUT_YAW := [0.0, 0.4]
-const SPOTS := {"line": LINE_SPOTS, "inspect": INSPECT_SPOTS, "cut": CUT_SPOTS}
-const SPOT_YAW := {"line": LINE_YAW, "inspect": INSPECT_YAW, "cut": CUT_YAW}
-## Where the shopkeeper stands at each counter, at the cutting station and at the manager's desk.
-const STATIONS := ["register", "inspect", "cut", "desk"]
+## Where buyers stand to look at the cases along the back before they get in line.
+const BROWSE_SPOTS := [Vector3(0.15, 0, -1.9), Vector3(1.5, 0, -1.8), Vector3(0.72, 0, -1.92), Vector3(-1.6, 0, -1.9)]
+const BROWSE_YAW := [PI + 0.35, PI - 0.5, PI - 0.2, PI + 0.5]
+const SPOTS := {"line": LINE_SPOTS, "inspect": INSPECT_SPOTS, "cut": CUT_SPOTS, "browse": BROWSE_SPOTS}
+const SPOT_YAW := {"line": LINE_YAW, "inspect": INSPECT_YAW, "cut": CUT_YAW, "browse": BROWSE_YAW}
+## Where the shopkeeper stands at each counter, at the cutting station, at the manager's desk and at the
+## jeweler's bench (player_at() says where that one is today).
+const STATIONS := ["register", "inspect", "cut", "desk", "bench"]
 const PLAYER_AT := {"register": Vector3(1.08, 0, 0.5), "inspect": Vector3(2.11, 0, 0.56),
-	"cut": Vector3(-2.46, 0, 0.5), "desk": Vector3(-0.1, 0, 2.02)}
-const PLAYER_YAW := {"register": PI + 0.26, "inspect": PI + 0.6, "cut": PI - 0.6, "desk": PI}
+	"cut": Vector3(-2.46, 0, 0.5), "desk": Vector3(-0.1, 0, 2.02), "bench": Vector3(-2.92, 0, 0.52)}
+const PLAYER_YAW := {"register": PI + 0.26, "inspect": PI + 0.6, "cut": PI - 0.6, "desk": PI, "bench": PI - 0.35}
 ## Which counter each of the hired help works, standing just where the shopkeeper would. While the
 ## shopkeeper is there they step back to the front of the shop, out of the picture.
 const POST := {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}
-const BREAK_AT := {"cashier": Vector3(1.25, 0, 2.1), "appraiser": Vector3(2.55, 0, 2.0), "cutter": Vector3(-2.6, 0, 2.1)}
+## Tim: when you take over, they "stand behind you" and learn by watching.
+const WATCH_AT := {"cashier": Vector3(1.3, 0, 1.65), "appraiser": Vector3(2.62, 0, 1.6), "cutter": Vector3(-2.02, 0, 1.05)}
 ## The chair where one of them at a time takes a break (stations.gd puts it and the table there).
 const SEAT_AT := Vector3(-1.3, 0, 1.78)
 const SEAT_YAW := -1.1
 ## The staff's side of the counters, where the middle of someone walking may be.
-const STAFF_FLOOR := Rect2(-2.8, 0.4, 5.5, 1.77)
+const STAFF_FLOOR := Rect2(-3.1, 0.4, 5.8, 1.77)
 const DOOR_OUTSIDE := Vector3(-0.95, 0.0, -3.0)
 const DOOR_INSIDE := Vector3(-0.95, 0.0, -1.95)
 ## Where the middle of someone walking may be: the customers' side of the counter, and the doorway.
@@ -71,6 +78,7 @@ const PHONE_FOOT := 0.19
 const PHONE_SINK := 0.9
 const PHONE_SIDES := [-1.96, 2.82]
 const PHONE_LEFT_CUTTING := -2.72       # the left-hand edge once there is a cutting station
+const PHONE_LEFT_BENCH := -3.14         # and with the jeweler's bench beside it
 const ROLES := ["cashier", "appraiser", "cutter"]
 ## What "work" looks like in each job.
 const WORK := {"cashier": "tap", "appraiser": "inspect", "cutter": "grind"}
@@ -83,6 +91,8 @@ var goods: Node3D
 var camera: Camera3D
 var cashier: Node3D
 var stations: Node3D
+var acts: Node3D               # what people's hands are doing (acts.gd)
+var job_of: Callable           # role (or "you") -> what they are at, as flow/team.gd `doing` gives it
 var crowd := Crowd.new()     # who is where on the floor, and the ways they walk
 var behind := Crowd.new()    # the same behind the counters: the shopkeeper and the staff
 var station := "register"    # where the shopkeeper is, or is heading
@@ -91,6 +101,7 @@ var _arms_free := 0.0         # seconds more for which the shopkeeper's arms sli
 var _staff := {}             # role -> person
 var _resting := {}           # role -> true while they are off to the chair, or in it
 var _upgrades: Array = []
+var _bench := false          # the jeweler's bench is out
 var _people := {}            # id -> person
 var _next_id := 1
 var _view := "counter"
@@ -123,8 +134,8 @@ func _build() -> void:
 	stations.name = "Stations"
 	add_child(stations)
 	stations.build()
-	behind.route.origin = Vector2(-2.85, 0.35)
-	behind.route.cols = 57
+	behind.route.origin = Vector2(-3.15, 0.35)
+	behind.route.cols = 60
 	behind.route.rows = 19
 	_furnish()
 	camera = ShopCamera.new()
@@ -140,6 +151,10 @@ func _build() -> void:
 	cashier.name = "Cashier"
 	cashier.goal = cashier.pos
 	behind.add(cashier)
+	acts = Acts.new()
+	acts.name = "Acts"
+	add_child(acts)
+	acts.setup(self)
 	cashier.arrived.connect(func():
 		_show_hide()
 		player_arrived.emit(station))
@@ -262,8 +277,10 @@ func _frame(instant: bool) -> void:
 				rect.position.y += buttons
 				rect.size.y = maxf(60.0, _area.size.y - TOP_BAND - buttons - 84.0)
 			var from: float = -1.9
-			if stations.owned:
+			if stations.owned or _bench:
 				from = PHONE_LEFT_CUTTING if tall else -2.6
+			if stations.owned and _bench:
+				from = PHONE_LEFT_BENCH if tall else -3.1
 			points = [Vector3(from, 0.48, 0.1), Vector3(PHONE_SIDES[1] if tall else 2.36, 0.48, 0.1),
 				Vector3(from, 0.48, -0.45), Vector3(PHONE_SIDES[1] if tall else 2.36, 0.48, -0.45),
 				PLAYER_AT.desk + Vector3(-0.2, 0.3, 0.1), PLAYER_AT.desk + Vector3(0.2, 0.3, 0.1),
@@ -272,6 +289,16 @@ func _frame(instant: bool) -> void:
 				points.append(spot + Vector3(0, 1.1, 0))
 			for role in _staff:
 				points.append(PLAYER_AT[POST[role]] + Vector3(0, 1.04, 0))
+		"bench":
+			# From over the shopkeeper's right shoulder, like the cutting station.
+			pitch = 0.6
+			turn = -0.36
+			var half: Vector2 = stations.BENCH_SIZE * 0.5
+			var at: Vector3 = stations.bench.position
+			points = [at + Vector3(-half.x, 0.2, half.y), at + Vector3(half.x, 0.2, half.y),
+				at + Vector3(-half.x, 0.48, -half.y), at + Vector3(half.x, 0.48, -half.y), at + Vector3(half.x, 0.76, -0.12),
+				player_at("bench") + Vector3(0, 1.05, 0), player_at("bench") + Vector3(-0.18, 0.55, 0),
+				at + Vector3(0.9, 0.5, -0.4), at + Vector3(0.0, 0.9, -0.4)]
 		"title":
 			pitch = 0.3
 			lens = 46.0
@@ -298,7 +325,10 @@ func _frame(instant: bool) -> void:
 				PLAYER_AT.inspect + Vector3(0.08, 1.0, 0)])
 			if tall:
 				# The cases down both sides reach the edges of the picture.
-				for x in [PHONE_LEFT_CUTTING if stations.owned else PHONE_SIDES[0], PHONE_SIDES[1]]:
+				var left: float = PHONE_SIDES[0]
+				if stations.owned or _bench:
+					left = PHONE_LEFT_BENCH if stations.owned and _bench else PHONE_LEFT_CUTTING
+				for x in [left, PHONE_SIDES[1]]:
 					points.append(Vector3(x, COUNTER_LEVEL, -0.45))
 			if not tall:
 				points.append_array([Vector3(-0.95, 0.3, 0.2), Vector3(1.45, 0.3, 0.2)])
@@ -318,9 +348,14 @@ func _frame(instant: bool) -> void:
 			points.append(at + Vector3(0.12, 0.45, -0.05))
 	camera.frame_points(points, pitch, turn, lens, rect, instant, sink)
 
-## The cutting station in the counter view, and its customers, whether or not there are any.
+## The bench and the cutting station in the counter view, the latter with its customers, whether or not
+## there are any.
 func _station_points() -> Array:
 	var points := []
+	if _bench:
+		var bench_at: Vector3 = stations.bench.position
+		points.append_array([bench_at + Vector3(-stations.BENCH_SIZE.x * 0.5, 0.2, 0.2), bench_at + Vector3(0, 0.7, 0.0),
+			player_at("bench") + Vector3(0, 1.0, 0)])
 	if stations.owned:
 		var half: Vector2 = stations.DESK_SIZE * 0.5
 		var at: Vector3 = stations.DESK_AT
@@ -404,7 +439,9 @@ func _take_place(person: Node3D, place: String, index: int) -> Vector3:
 	person.set_meta("place", place)
 	person.set_meta("index", index)
 	person.rest_yaw = SPOT_YAW[place][index]
-	person.look_point = PLAYER_AT["register" if place == "line" else place] + Vector3(0, 0.82, 0)
+	# Looking round, their eyes are on the case in front of them.
+	person.look_point = spots[index] + Vector3(0, 0.55, -0.45) if place == "browse" \
+		else PLAYER_AT["register" if place == "line" else place] + Vector3(0, 0.82, 0)
 	return spots[index]
 
 ## Whoever is standing nearest the head of a queue, or null.
@@ -518,7 +555,7 @@ func player_go(where: String) -> void:
 	for role in _staff:
 		if POST[role] == where:
 			_send_staff(role)
-	var spot: Vector3 = PLAYER_AT[where]
+	var spot: Vector3 = player_at(where)
 	if not cashier.seeking and cashier.pos.distance_to(spot) < 0.02:
 		player_arrived.emit.call_deferred(where)
 	else:
@@ -534,7 +571,7 @@ func place_player(where: String) -> void:
 	if not where in STATIONS:
 		return
 	station = where
-	_put_person(cashier, PLAYER_AT[where], PLAYER_YAW[where])
+	_put_person(cashier, player_at(where), PLAYER_YAW[where])
 	for role in _staff:
 		_put_person(_staff[role], _staff_spot(role), STAFF_YAW[role])
 	behind.replan()
@@ -559,7 +596,7 @@ func _put_person(person: Node3D, spot: Vector3, facing: float) -> void:
 func _staff_spot(role: String) -> Vector3:
 	if _resting.has(role):
 		return SEAT_AT
-	return BREAK_AT[role] if POST[role] == station else PLAYER_AT[POST[role]]
+	return WATCH_AT[role] if POST[role] == station else PLAYER_AT[POST[role]]
 
 func _send_staff(role: String) -> void:
 	var person: Node3D = _staff[role]
@@ -657,10 +694,27 @@ func _count_places() -> void:
 func set_cutting_desk(owned: bool, tools: Array) -> void:
 	_build()
 	stations.set_desk(owned, tools)
-	room.set_cutting(owned)
+	_lay_left()
+
+## The jeweler's bench is out from the day stones are bought.
+func set_bench(on: bool) -> void:
+	_build()
+	_bench = on
+	_lay_left()
+
+## The left-hand end of the shop, for what stands there.
+func _lay_left() -> void:
+	stations.set_bench(_bench)
+	room.set_cutting(stations.owned or _bench)
+	room.set_bench_corner(stations.owned and _bench)
 	_furnish()
 	_show_hide()
 	_frame(false)
+
+## Where the shopkeeper stands at a station today: the bench is where the cutting station would be until
+## there is one.
+func player_at(where: String) -> Vector3:
+	return PLAYER_AT["cut"] if where == "bench" and not stations.owned else PLAYER_AT[where]
 
 ## The manager's desk is there once anybody has been hired.
 func set_manager_desk(owned: bool) -> void:
@@ -689,6 +743,7 @@ func set_staff(list: Array) -> void:
 	for role in _staff.keys():
 		if wanted.get(role) != _staff[role].get_meta("who"):
 			behind.remove(_staff[role])
+			act_stop(role)
 			_staff[role].mode = "gone"
 			_staff[role].queue_free()
 			_staff.erase(role)
@@ -703,6 +758,7 @@ func set_staff(list: Array) -> void:
 		_staff[role] = person
 		person.goal = at
 		behind.add(person)
+	acts.scanner.visible = _staff.has("cashier")
 	_furnish()
 	behind.replan()     # someone may now stand where a way went
 	_show_hide()
@@ -741,6 +797,21 @@ func staff_look(role: String, who: String) -> Dictionary:
 			look.extras = ["apron"]
 	return look
 
+## Their hands come off the job in hand: it is done, or somebody else has taken it.
+func act_stop(role: String) -> void:
+	if acts != null and _staff.has(role):
+		acts.stop(role, _staff[role])
+
+func person_of(id: int) -> Node3D:
+	return _people.get(id)
+
+## Where a hand goes for the open drawer of the register.
+func drawer_point() -> Vector3:
+	return room.register.transform * (room.drawer_closed + Vector3(0, 0.06, 0.17))
+
+func play(sound: String) -> void:
+	_play(sound)
+
 ## "work", "nod", "cheer" or "shrug"
 func staff_gesture(role: String, gesture: String) -> void:
 	if not _staff.has(role):
@@ -776,14 +847,16 @@ func _physics_process(delta: float) -> void:
 		if _people.has(id):
 			_people[id].tick(delta)
 	_slip_arms(delta)
-	cashier.look_point = null if station == "desk" else _eyes_on("line" if station == "register" else station)
+	cashier.look_point = null if station in ["desk", "bench"] else _eyes_on("line" if station == "register" else station)
 	cashier.table = 0.0
 	if not cashier.seeking:
-		cashier.table = {"cut": stations.DESK_TOP, "desk": stations.MANAGER_TOP}.get(station, 0.0)
+		cashier.table = {"cut": stations.DESK_TOP, "desk": stations.MANAGER_TOP, "bench": stations.DESK_TOP}.get(station, 0.0)
 	if station == "cut" and stations.busy and not cashier.seeking:
 		cashier.look_point = stations.wheel_position()
 		if cashier.emote == "":
 			cashier.do_emote("grind")
+	var peering: Dictionary = job_of.call("you") if job_of.is_valid() and station == "inspect" and not cashier.seeking else {}
+	acts.step("you", cashier, peering, delta)
 	cashier.tick(delta)
 	for role in _staff:
 		var person: Node3D = _staff[role]
@@ -794,8 +867,9 @@ func _physics_process(delta: float) -> void:
 			person.look_point = null
 			person.sitting = not person.seeking
 		elif not post:    # stepped back, or on the way: watching the one who took over
-			person.rest_yaw = STAFF_YAW[role]
-			person.look_point = null
+			var there: bool = POST[role] == station and not person.seeking
+			person.rest_yaw = PI + 0.35 if there else STAFF_YAW[role]
+			person.look_point = cashier.pos + Vector3(0, 0.75, -0.3) if there else null
 		elif role == "appraiser":
 			person.table = room.COUNTER_TOP
 			person.look_point = _eyes_on("inspect")
@@ -808,7 +882,26 @@ func _physics_process(delta: float) -> void:
 			person.look_point = stations.wheel_position() if stations.busy else _eyes_on("cut")
 			if stations.busy and person.emote == "":
 				person.do_emote("grind")
+		_act(role, person, post, delta)
 		person.tick(delta)
+
+## One of the staff at their post: the job in hand acted out, or a fidget until there is one.
+func _act(role: String, person: Node3D, post: bool, delta: float) -> void:
+	if not post:
+		acts.stop(role, person)
+		return
+	var doing: Dictionary = job_of.call(role) if job_of.is_valid() else {}
+	acts.step(role, person, doing, delta)
+	if doing.is_empty():
+		if job_of.is_valid():
+			acts.fidget(role, person, delta)
+	else:
+		person.rest_yaw = Acts.YAW[role]
+	# A step along the counter to where this job's things are, and back again after.
+	var at: Vector3 = Acts.SPOT[role] if not doing.is_empty() else PLAYER_AT[POST[role]]
+	person.moving = person.pos.distance_to(at) > 0.01
+	if person.moving:
+		person.pos = person.pos.move_toward(at, delta * 1.1)
 
 ## A forearm snagged on a counter while running and turning beside it would be left behind: they
 ## pass through the furniture until the shopkeeper has arrived and turned round.
@@ -833,6 +926,7 @@ func _process(delta: float) -> void:
 	cashier.frame(delta, fraction)
 	for person in _staff.values():
 		person.frame(delta, fraction)
+	acts.frame()
 	var at_door := false
 	for person in _people.values():
 		person.frame(delta, fraction)
@@ -871,6 +965,8 @@ func click_targets() -> Array:
 			add.call("customer", str(id), person.pos + Vector3(0, 0.72, 0), 0.19, 32.0)
 	if stations.owned:
 		add.call("desk", "", stations.DESK_AT + Vector3(0, stations.DESK_TOP + 0.05, 0.05), 0.28, 38.0)
+	if _bench:
+		add.call("bench", "", stations.bench.position + Vector3(0, stations.DESK_TOP + 0.05, 0.05), 0.24, 36.0)
 	if stations.manager.visible:
 		add.call("computer", "", stations.computer_position(), 0.24, 36.0)    # its corners too
 		add.call("manager", "", stations.MANAGER_AT + Vector3(0, stations.MANAGER_TOP + 0.02, 0), 0.34, 38.0)
@@ -910,6 +1006,8 @@ func _click(point: Vector2) -> void:
 			stone_clicked.emit()
 		"desk":
 			desk_clicked.emit()
+		"bench":
+			bench_clicked.emit()
 		"manager":
 			manager_clicked.emit()
 		"computer":

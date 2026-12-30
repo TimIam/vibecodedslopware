@@ -35,6 +35,7 @@ var panel: PanelContainer
 var name_label: Label
 var line_label: Label
 var shy := Callable()
+var optional := false       # goes unsaid rather than cover something: parting words
 var crowded := false        # no free room anywhere: it sits where it covers least
 var _tail: Control
 var _speaker := Callable()
@@ -163,6 +164,9 @@ func refresh() -> void:
 	else:
 		_look = LOOK_AGAIN
 		box = _take(_search(head, mouth, face, keep, rather), head)
+	if optional and not _clear(box, keep):
+		hush()
+		return
 	_put(box)
 	if points.is_empty():
 		_tail.visible = false

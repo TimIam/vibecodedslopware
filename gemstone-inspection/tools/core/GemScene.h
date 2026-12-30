@@ -9,7 +9,7 @@ enum class Shape { Ellipsoid = 0, Box, Octahedron, HexPrism, Plate, Needle, Clou
 enum class Mat { Dielectric = 0, Metal, Dark, Scatter, Film };
 enum class PlatePat { Solid = 0, Feather, Fingerprint, Filled, Silk, Twin, Veil, HexPlate, Dendrite, SilkDots, Wisp, Dots, Pores, Disc, Cavity };
 enum class Growth { None = 0, HphtSectors = 1, AngularZoning = 2, CurvedStriae = 3, CvdLayers = 4, Swirl = 5, Chevron = 6, HphtSectorsPlain = 7, OctahedralPatchy = 8, Grains = 9, Web = 10, Skin = 11 };
-enum class Strain { None = 0, Tatami = 1, Mosaic = 2, CvdColumns = 3, Snake = 4, Grains = 5 };
+enum class Strain { None = 0, Tatami = 1, Mosaic = 2, CvdColumns = 3, Snake = 4, Grains = 5, Faint = 6 };
 enum class Light { Darkfield = 0, Brightfield, Fiber, Diffuse, Overhead, Off };
 
 struct Inclusion

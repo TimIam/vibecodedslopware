@@ -377,7 +377,16 @@ func _dress(look: Dictionary) -> void:
 		if locks != null and worn[1] < 1.0:
 			locks.scale *= worn[1]
 			locks.position = HEAD_CENTRE * (1.0 - worn[1])
-	if hat != "":
+	if hat == "hat_prospector":    # wide, battered and a size too big
+		var felt := Color("#7c5b33")
+		var made := Node3D.new()
+		var brim := Assets.cylinder(0.27, 0.29, 0.028, felt, Vector3(0, 0.31, -0.01), 0.0075)
+		brim.rotation.x = -0.12    # pushed back off the face
+		made.add_child(brim)
+		made.add_child(Assets.cylinder(0.11, 0.165, 0.15, felt, Vector3(0, 0.39, -0.025), 0.0075))
+		made.add_child(Assets.cylinder(0.17, 0.17, 0.035, felt.darkened(0.45), Vector3(0, 0.335, -0.02), 0.004))
+		head.add_child(made)
+	elif hat != "":
 		_part(head, "golfer", hat, colors, func(): return Assets.cylinder(0.12, 0.17, 0.11, hat_color, Vector3(0, 0.34, 0), 0.0075))
 	if look.get("stache", false):
 		_part(head, "golfer", "stache", colors, func(): return Assets.box(Vector3(0.14, 0.035, 0.04), hair, Vector3(0, 0.1, 0.17)))
@@ -415,6 +424,12 @@ func _dress(look: Dictionary) -> void:
 		"bowtie": [Pose.TORSO, func(): return Assets.box(Vector3(0.09, 0.035, 0.03), Color("#e4484f"), Vector3(0, 0.25, 0.135), 0.005)],
 		"pearls": [Pose.TORSO, func(): return Assets.torus(0.085, 0.108, Color("#fff4ee"), Vector3(0, 0.255, 0.02), 0.25)],
 		"scarf": [Pose.TORSO, func(): return Assets.torus(0.07, 0.125, Color("#e4484f"), Vector3(0, 0.265, 0.0))],
+		"suspenders": [Pose.TORSO, func():
+			var holder := Node3D.new()
+			for side in [-1.0, 1.0]:
+				for front in [-1.0, 1.0]:
+					holder.add_child(Assets.box(Vector3(0.028, 0.27, 0.014), Color("#4a2f1d"), Vector3(0.062 * side, 0.135, 0.136 * front), 0.004))
+			return holder],
 		"skirt": [Pose.HIPS, func(): return Assets.cylinder(0.13, 0.2, 0.17, pants, Vector3(0, -0.085, 0), 0.0075)],
 	}
 	var wear_colors := {"hair": hair, "skin": skin}
@@ -478,12 +493,13 @@ func _blob() -> MeshInstance3D:
 func _make_held(look: Dictionary, targets: Array) -> void:
 	var what := ""
 	for extra in look.get("extras", []):
-		if extra in ["handbag", "shopping_bag", "briefcase"]:
+		if extra in ["handbag", "shopping_bag", "briefcase", "sack"]:
 			what = extra
 	if what == "":
 		return
 	var colors := {
-		"bag": {"handbag": Color("#d6456f"), "shopping_bag": Color("#f2b33d"), "briefcase": Color("#7a4a2a")}[what],
+		"bag": {"handbag": Color("#d6456f"), "shopping_bag": Color("#f2b33d"), "briefcase": Color("#7a4a2a"),
+			"sack": Color("#b99a66")}[what],
 		"bag_trim": Color("#ffe2a6"),
 	}
 	held_body = RigidBody3D.new()
@@ -512,6 +528,12 @@ func _make_held(look: Dictionary, targets: Array) -> void:
 	add_child(holds)
 	_part(holds, "wardrobe", what, colors, func():
 		var holder := Node3D.new()
+		if what == "sack":    # burlap, lumpy with rocks, tied at the neck
+			holder.add_child(Assets.ball(0.085, colors.bag, Vector3(0, -0.15, 0), 0.0075))
+			holder.add_child(Assets.ball(0.05, colors.bag, Vector3(0.035, -0.19, 0.03), 0.0075))
+			holder.add_child(Assets.cylinder(0.038, 0.02, 0.06, colors.bag, Vector3(0, -0.055, 0), 0.0075))
+			holder.add_child(Assets.cylinder(0.026, 0.026, 0.016, Color("#5a3b22"), Vector3(0, -0.072, 0), 0.004))
+			return holder
 		holder.add_child(Assets.box(Vector3(0.07, 0.11, 0.14), colors.bag, Vector3(0, -0.125, 0), 0.0075))
 		var handle := Assets.torus(0.032, 0.042, colors.bag_trim, Vector3(0, -0.04, 0))
 		handle.rotation.z = PI / 2.0

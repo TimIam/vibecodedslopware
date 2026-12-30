@@ -327,7 +327,8 @@ func _staff() -> void:
 	var till: int = 5000 * D - Business.ROLES.cashier.hire
 	_check("hiring a cashier", office.press("hire:cashier") and game.staff.size() == 1 and game.money == till
 		and game.staff[0].role == "cashier" and game.staff[0].skill == 1 and game.staff[0].on)
-	_check("the card says what training a cashier earns", _says(office, "Train for +"))
+	_check("the card says how quick a new cashier is, and shows the experience bar",
+		_says(office, "Scans a piece in 4") and _says(office, "in tips to the next star"))
 	_check("one of each", office.button("hire:cashier") == null and not office.hire("cashier"))
 	_check("the cutter waits for level 4", _off("hire:cutter", "Level 4") and not office.hire("cutter"))
 	_set_level(4)
@@ -342,7 +343,7 @@ func _staff() -> void:
 
 	_check("training a step", office.press("train:cashier") and office.member("cashier").skill == 2
 		and game.money == till - Business.train_cost(1))
-	_check("and then the tips they bring", _says(office, "Tips: +"))
+	_check("and training makes them quicker", _says(office, "Scans a piece in 3.1"))
 	game.money = 100000 * D
 	office.refresh()
 	for i in 5:

@@ -8,6 +8,8 @@ using namespace Gem;
 static int fails = 0, checks = 0;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; if (fails < 40) { printf("FAIL %s:%d  ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
+
+static bool perfectHeat(const Case& c, const std::vector<Obs>& notes, const Call& call) { return Score(c, notes, {}, call).heat.find("at least one sign of heating") != std::string::npos; }
 int main(int argc, char** argv)
 {
 	// the handbook calls a stone what the report's button calls it, so that nobody has to guess which button is meant
@@ -116,8 +118,21 @@ int main(int argc, char** argv)
 		CHECK(plain == 0, "yellow stones with beryllium must not be settled at the trade desk without its colour layer, %d were", plain); CHECK(shown <= per / 4, "too many beryllium stones show the layer: %d", shown);
 	}
 
+	// ---- "Heated" with notes that hold no sign of heating is never proved, not even when those notes prove something else
+	{
+		int tried = 0;
+		for (int p = 0; p < np; p++) if (Profiles()[p].cls == Class::RubyHeated || Profiles()[p].cls == Class::SapHeated) for (int k = 0; k < 1500; k++)
+		{
+			Case c; c.stage = Stage::TradeDesk; c.stone = Generate(p, 50000 + k); const Species sp = Info(c.stone.truth).species; c.tools = ToolsFor(c.stage, sp);
+			std::vector<Obs> cold; for (Obs o : Obtainable(c.stone, c.tools)) if (!ShowsHeat(o, sp)) cold.push_back(o);
+			if (!Judge(sp, cold).settled) continue;
+			tried++; const Result h = Score(c, cold, {}, Call{ false, c.stone.truth }); CHECK(!h.good && h.score <= 75, "'Heated' without a sign of heating in the notes scores %d", h.score);
+		}
+		CHECK(tried > 5, "too few heated stones whose other signs look natural: %d", tried);
+	}
+
 	// ---- cases and marking
-	int refer[4] = { 0 }, cases = 60 + per;
+	int refer[4] = { 0 }, cases = 60 + per, suspected = 0;
 	#pragma omp parallel for schedule(dynamic, 1) collapse(2)
 	for (int st = 0; st < 4; st++) for (int k = 0; k < cases; k++)
 	{
@@ -127,12 +142,28 @@ int main(int argc, char** argv)
 			CHECK(Fair(c.stone, c.tools), "unfair case %d %d", st, k);
 			Call perfect; perfect.refer = !best.settled; perfect.named = c.stone.truth;
 			Result r = Score(c, all, {}, perfect); CHECK(r.score >= 90 && r.good, "perfect play scores %d at %d/%d (%s)", r.score, st, k, r.headline.c_str());
+			{	// heated or natural: only a sign of heating makes a stone heated, and the report page says so
+				const Species sp = Info(c.stone.truth).species; const Class t = c.stone.truth; const bool isHeated = t == Class::RubyHeated || t == Class::SapHeated, asked = isHeated || t == Class::RubyNatural || t == Class::SapNatural;
+				CHECK(perfectHeat(c, all, perfect) == asked, "the report page explains heating for the wrong stones (%s)", Info(t).name);
+				int signs = 0; for (Obs o : all) if (ShowsHeat(o, sp)) signs++;
+				if (isHeated && best.settled) CHECK(signs > 0, "a heated stone without a sign of heating counts as settled (%d/%d)", st, k);
+			}
 			Result g = Score(c, {}, {}, Call{ false, c.stone.truth }); CHECK(g.score <= 75 && !g.good, "a guess scores %d", g.score);
 			for (int x = 0; x < ClassCount; x++) if (!Same((Class)x, c.stone.truth) && Info((Class)x).species == Info(c.stone.truth).species) { Result w = Score(c, all, {}, Call{ false, (Class)x }); CHECK(w.score == 0, "a wrong name scores %d", w.score); }
+			// the right answer always has its button
+			CHECK(best.settled ? CanReport(c.stone.truth, (Stage)st) : CanRefer((Stage)st), "the report has no button for %s at bench %d", best.settled ? Info(c.stone.truth).name : "sending it on", st);
+			if (!best.settled)
+			{	// nobody can prove this stone here. With notes that lean to it, its name is a well-founded suspicion: more than a guess, less than sending it on
+				const Result n = Score(c, all, {}, Call{ false, c.stone.truth }); const Opinion& o = n.shown; const bool leans = o.best == c.stone.truth && o.confidence >= 0.8f;
+				CHECK(!n.good && n.score < r.score - 15 && n.score >= (leans ? 60 : 30), "an unprovable stone, named, scores %d", n.score);
+				if (leans) { suspected++; CHECK(n.headline.find("guess") == std::string::npos && !n.fit.empty(), "notes at %.0f%% are called '%s'", o.confidence * 100, n.headline.c_str()); }
+			}
+			CHECK(!(r.shown.settled && !r.fit.empty()), "a proved stone is called a suspicion");
 			if (best.settled) { Result f = Score(c, all, {}, Call{ true, c.stone.truth }); CHECK(f.score < 50, "needless referral scores %d", f.score); } else refer[st]++;
 			if (st == 0) CHECK(best.settled, "training stone %d cannot be settled", k);
 		}
 	}
+	CHECK(suspected > 3, "too few stones that can only be suspected: %d", suspected);
 	printf("must be referred: training %d%%, counter %d%%, trade desk %d%%, laboratory %d%%\n", 100 * refer[0] / cases, 100 * refer[1] / cases, 100 * refer[2] / cases, 100 * refer[3] / cases);
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails ? 1 : 0;

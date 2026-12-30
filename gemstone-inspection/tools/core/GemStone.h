@@ -627,7 +627,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	case Obs::StrainMosaic: o.strain = Strain::Mosaic; o.strainStrength = 1.8f; o.strainFreq = 0.8f; break;
 	case Obs::StrainTatami: o.strain = Strain::Tatami; o.strainStrength = 1.5f; o.strainFreq = 9; break;
 	case Obs::StrainColumns: o.strain = Strain::CvdColumns; o.strainStrength = 1.0f; o.strainFreq = 2.3f; break;
-	case Obs::StrainNone: o.strainStrength = 0.02f; break;
+	case Obs::StrainNone: o.strain = Strain::Faint; o.strainStrength = 0.80f / s.cut.rx; o.strainFreq = 2.0f / s.cut.rx; break;      // by size, so that a small stone shows it too
 	case Obs::PolarSnake: o.strain = Strain::Snake; o.strainStrength = 0.5f; o.strainFreq = 0.5f; break;
 	case Obs::PolarGrains: o.strain = Strain::Grains; o.strainStrength = 6; o.strainFreq = 4; break;
 	default: break;

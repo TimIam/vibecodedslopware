@@ -40,6 +40,11 @@ const PEOPLE := [
 		"hat": "hat_viking", "glasses": "", "stache": true, "extras": ["beard"]},
 ]
 
+## Comes round now and then with a bag of rocks (flow/prospect.gd). Not one of PEOPLE: he buys nothing.
+const PROSPECTOR := {"name": "Dusty", "hi": "", "bye": "Happy diggin'!",
+	"skin": "#d99a6c", "hair": "", "hair_color": "#c9bfae", "shirt": "#b08657", "pants": "#6a5640",
+	"hat": "hat_prospector", "glasses": "", "stache": true, "extras": ["beard", "suspenders", "sack"]}
+
 const BUY := [
 	"I'd like the {item}, please.",
 	"The {item}. It's calling my name.",

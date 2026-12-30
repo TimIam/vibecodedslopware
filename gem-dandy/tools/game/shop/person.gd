@@ -30,6 +30,8 @@ var look_point = null           # world point to look at, or null
 var happy := true
 var table := 0.0                # height of a desk in front of them that their hands rest on
 var sitting := false            # on a chair with a coffee and a donut (a break)
+var reach := [null, null]       # world points the left and right hands go to (shop/acts.gd), or null
+var lean := 0.0                 # leaning in over what they are doing, 0 to 1
 
 # Where they are going. All of this is crowd.gd's to work.
 var goal := Vector3.ZERO
@@ -53,6 +55,9 @@ var _blink := 0.0
 var _next_blink := 2.0
 var _rng := RandomNumberGenerator.new()
 var _sit := 0.0                 # how far down onto the chair
+var _reach_w := [0.0, 0.0]      # how much of each arm is on its way to a point
+var _reach_to := [Vector3.ZERO, Vector3.ZERO]
+var _lean := 0.0
 var _sip := 0.0                 # the mug on its way to the mouth, 0..1
 var _bite := 0.0                # and the donut
 var _mug: Node3D
@@ -117,6 +122,11 @@ func tick(h: float) -> void:
 		if _emote_t >= EMOTE_TIME[emote]:
 			emote = ""
 	_sit = move_toward(_sit, 1.0 if sitting and not moving else 0.0, h * 3.0)
+	_lean = move_toward(_lean, lean, h * 3.0)
+	for k in 2:
+		_reach_w[k] = move_toward(_reach_w[k], 1.0 if reach[k] != null else 0.0, h * 6.0)
+		if reach[k] != null:
+			_reach_to[k] = (_reach_to[k] as Vector3).lerp(reach[k], 1.0 if _reach_w[k] < 0.2 else minf(1.0, h * 18.0))
 	# A sip, then a bite, turn and turn about.
 	var turn := fmod(_t, 3.4)
 	_sip = smoothstep(0.1, 0.55, turn) * smoothstep(1.5, 1.1, turn) * _sit
@@ -176,6 +186,18 @@ func frame(delta: float, fraction: float) -> void:
 	elif emote == "happy" or emote == "cheer":
 		mouth = 0.8
 	doll.face(eyes, mouth)
+
+## Where a hand is drawn just now: 0 the left, 1 the right.
+func hand(k: int) -> Vector3:
+	return (doll.visuals[Pose.FA_L + k] as Node3D).transform * Vector3(0, -(rig.fore + 0.02), 0)
+
+## Where an eye is drawn just now.
+func eye_point(left: bool) -> Vector3:
+	return (doll.visuals[Pose.HEAD] as Node3D).transform * (rig.eyes + Vector3(0.055 if left else -0.055, 0, 0))
+
+## The way the body is turned.
+func facing() -> Vector3:
+	return Vector3(sin(yaw), 0, cos(yaw))
 
 ## World transforms the body should be pulled toward.
 func _targets(_h: float) -> Array:
@@ -257,6 +279,19 @@ func _pose(root: Transform3D) -> Dictionary:
 		var length: float = EMOTE_TIME[emote]
 		var weight := smoothstep(0.0, 0.32, _emote_t) * smoothstep(0.0, 0.35, length - _emote_t)
 		p = Pose.mix(p, _emote_pose(p, _emote_t), weight)
+
+	if _lean > 0.0:
+		p.waist.z += _lean * 0.1
+		p.waist.y -= _lean * 0.012
+		p.torso.x += _lean * 0.3
+		p.head.x -= _lean * 0.08
+		p.feet[0].z += _lean * 0.06
+		p.feet[1].z += _lean * 0.02
+	for k in 2:
+		if _reach_w[k] > 0.0:
+			var to: Vector3 = root.affine_inverse() * (_reach_to[k] as Vector3)
+			p.hands[k] = (p.hands[k] as Vector3).lerp(to, _reach_w[k])
+			p.elbows[k] = (p.elbows[k] as Vector3).lerp(Vector3(1.0 if k == 0 else -1.0, -0.7, -0.35), _reach_w[k])
 
 	# A hand with a bag in it stays down and a little out from the hip; the free hand does the waving.
 	if doll != null and doll.held_body != null:

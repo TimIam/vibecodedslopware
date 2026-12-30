@@ -76,6 +76,12 @@ inline Case MakeCase(Stage stage, uint64_t seed, int forceProfile = -1)
 	return c;
 }
 
+// ------------------------------------------------------------------ what a report can say
+// Only a laboratory can prove CVD growth, so only there does a report have a button for it. Everywhere else such a stone is sent on, and a laboratory has nowhere to send it.
+inline bool CanReport(Class k, Stage bench) { return k != Class::DiaCVD || bench == Stage::Laboratory; }
+inline bool CanRefer(Stage bench) { return bench != Stage::Laboratory; }
+static const char* const CvdNote = "Modern CVD cannot be proved at this bench. If you suspect it, send the stone to a laboratory.";
+
 // ------------------------------------------------------------------ marking
 struct Mark { int feature = -1; Obs called = Obs::Count; Obs truth = Obs::Count; };   // a note made at the microscope
 struct Call { bool refer = false; Class named = Class::DiaNatural; };
@@ -87,6 +93,8 @@ struct Result
 	std::vector<Obs> missed;               // useful, obtainable, and not recorded
 	std::vector<Mark> wrong;               // notes that named the wrong thing
 	std::string headline, detail;
+	std::string fit;                       // why a high share under "what your notes show" is no proof. Empty when it is, or when no share is high
+	std::string heat;                      // heated or natural: what the choice rests on. Empty when that was not the question
 };
 
 // notes: correct observations. wrong: misnamed ones.
@@ -100,31 +108,51 @@ inline Result Score(const Case& c, const std::vector<Obs>& notes, const std::vec
 	for (Obs o : all) if (Info(o).weight != Weight::Consistent && std::find(good.begin(), good.end(), o) == good.end()) r.missed.push_back(o);
 	const Class t = c.stone.truth;
 	const bool right = !call.refer && call.named == t, nearly = !call.refer && !right && Same(call.named, t);
+	// notes prove a stone only when they point to this one: a heated ruby is not proved by notes that say "no indications of heating"
+	const bool proved = r.shown.settled && (r.shown.best == t || (r.shown.eraOpen && Same(r.shown.best, t)));
+	// the notes lean clearly to this stone, though nobody could prove it here: a well-founded suspicion, not a guess
+	const bool backed = Same(r.shown.best, t) && (r.shown.confidence >= 0.8f || r.shown.eraOpen);
 	int s = 0;
 	if (r.possible.settled)
 	{
 		if (right || (nearly && r.possible.eraOpen))
 		{
-			s = r.shown.settled ? 92 : 55 + (int)(20 * r.shown.confidence * (Same(r.shown.best, t) ? 1 : 0));
-			r.headline = r.shown.settled ? "Right, and your notes prove it." : "Right, but your notes do not prove it yet.";
-			r.good = r.shown.settled;
+			s = proved ? 92 : 55 + (int)(20 * r.shown.confidence * (Same(r.shown.best, t) ? 1 : 0));
+			r.headline = proved ? "Right, and your notes prove it." : "Right, but your notes do not prove it yet.";
+			r.good = proved;
 		}
 		else if (nearly) { s = 45; r.headline = "Right about HPHT growth, wrong about the era."; }
-		else if (call.refer) { s = r.shown.settled ? 25 : 40; r.headline = r.shown.settled ? "You had enough to name it." : "Cautious, but this stone could be settled here."; }
+		else if (call.refer) { s = proved ? 25 : 40; r.headline = proved ? "You had enough to name it." : "Cautious, but this stone could be settled here."; }
 		else { s = 0; r.headline = "Wrong."; }
 	}
 	else
 	{
 		if (call.refer) { s = 88 + std::min(6, 2 * (int)good.size()); r.headline = "Right to send it on. This bench cannot settle it."; r.good = true; }
-		else if (right || nearly) { s = 30; r.headline = "A lucky guess. The evidence here does not show it."; }
+		else if (right && backed) { s = 65; r.headline = "Right, but this bench cannot prove it."; }
+		else if (nearly && backed) { s = 45; r.headline = "Right about HPHT growth, but this bench cannot prove it."; }
+		else if (right || nearly) { s = 30; r.headline = "A lucky guess. Your notes do not show it."; }
 		else { s = 0; r.headline = "Wrong, and the evidence here could not have settled it."; }
 	}
 	if (s >= 80 && wrong.empty()) s += 8 - (s >= 94 ? 2 : 0);
 	s -= 6 * (int)wrong.size();
 	r.score = std::max(0, std::min(100, s));
 	r.detail = std::string("The stone: ") + Profiles()[c.stone.profile].name + ".";
-	if (!r.possible.settled) r.detail += std::string(" ") + r.possible.why;
-	else if (!r.shown.settled && (right || nearly)) r.detail += std::string(" ") + r.shown.why;
+	if (!r.possible.settled)
+	{
+		if ((right || nearly) && backed) r.detail += " Your notes point to it, but a report needs proof.";
+		r.detail += std::string(" ") + r.possible.why;
+		if (!call.refer) r.detail += " Full marks here: 'Send to a laboratory'.";
+	}
+	else if (!proved && (right || nearly)) r.detail += std::string(" ") + (r.shown.settled ? "What you wrote down points to another stone." : r.shown.why);
+	if (!r.shown.settled && r.shown.confidence >= 0.8f) r.fit = "A share says how well a stone fits your notes, compared with the other stones in this game. A high share is a strong suspicion, not proof.";
+	const bool heated = t == Class::RubyHeated || t == Class::SapHeated, unheated = t == Class::RubyNatural || t == Class::SapNatural;
+	if (heated || unheated || (!call.refer && (call.named == Class::RubyHeated || call.named == Class::SapHeated)))
+	{
+		std::string signs; for (Obs o : all) if (ShowsHeat(o, sp)) { if (!signs.empty()) signs += "; "; signs += Info(o).name; }
+		r.heat = "'Heated' needs at least one sign of heating. A natural stone that shows none is reported as 'Natural', which means no indications of heating: gentle heating can leave no trace. ";
+		if (signs.empty()) r.heat += "This bench shows no sign of heating in this stone.";
+		else { r.heat += heated ? "Signs of heating in this stone: " : "In this stone something can come from heating, but does not prove it: "; r.heat += signs; r.heat += "."; }
+	}
 	return r;
 }
 

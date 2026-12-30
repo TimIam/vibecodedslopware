@@ -202,6 +202,8 @@ func _scene(name: String) -> void:
 		await _run_to("cut")
 	if shop.stations.manager.visible:
 		await _run_to("desk")
+	if shop.stations.bench.visible:
+		await _run_to("bench")
 	await _timed("a full line and a full queue", func(): return _there(line) and _there(waiting) and _there(stones), 45.0)
 	if not stones.is_empty():
 		shop.customer_leave(stones[0], false)
@@ -305,6 +307,7 @@ func _run() -> void:
 		shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
 		shop.set_expansion(level)
 		shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+		shop.set_bench(true)
 		shop.set_manager_desk(true)
 		shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
 		var name := "size %d, desk and staff" % level
@@ -313,6 +316,7 @@ func _run() -> void:
 		# The bare shop too.
 		shop.set_upgrades([])
 		shop.set_cutting_desk(false, [])
+		shop.set_bench(level != 2)    # the bench alone, where the cutting station will be
 		shop.set_staff([])
 		shop.set_manager_desk(false)
 		# And on the other shape of screen, which furnishes the floor differently.
@@ -340,6 +344,7 @@ func _every_place(wide: Vector2, tall: Vector2) -> void:
 	shop.set_manager_desk(true)
 	shop.set_upgrades(["plants", "rug", "chandelier", "goldsign", "sidecases", "awning"])
 	shop.set_cutting_desk(true, ["desk", "dops", "polisher"])
+	shop.set_bench(true)
 	shop.set_staff([{"role": "cashier", "name": "Tilly"}, {"role": "appraiser", "name": "Otto"}, {"role": "cutter", "name": "Bea"}])
 	for level in [1, 2, 3]:
 		shop.set_expansion(level)
@@ -362,7 +367,7 @@ func _every_place(wide: Vector2, tall: Vector2) -> void:
 						continue
 					var others := []
 					for role in shop.POST:
-						var p: Vector3 = shop.BREAK_AT[role] if shop.POST[role] in [from, to] else shop.PLAYER_AT[shop.POST[role]]
+						var p: Vector3 = shop.WATCH_AT[role] if shop.POST[role] in [from, to] else shop.PLAYER_AT[shop.POST[role]]
 						others.append([PackedVector3Array([p]), false, false])
 					var a: Vector3 = shop.PLAYER_AT[from]
 					var b: Vector3 = shop.PLAYER_AT[to]
@@ -410,6 +415,7 @@ func _random_days() -> void:
 		shop.set_upgrades(["plants", "sidecases"])
 		shop.set_expansion(level)
 		shop.set_cutting_desk(true, ["desk"])
+		shop.set_bench(true)
 		var crowd = Crowd.new()
 		crowd.set_floor(shop.WALK_FLOOR, shop.WALK_DOOR, shop.room.floor_blocks())
 		var people := []

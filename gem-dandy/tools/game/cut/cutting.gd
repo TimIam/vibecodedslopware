@@ -13,6 +13,7 @@ extends Control
 ## The stone and its wheel sit right on top of the moving bar (_relayout), so both are seen at once.
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
 const Gems = preload("res://data/gems.gd")
 const Style = preload("res://ui/style.gd")
 const Geo = preload("res://cut/geo.gd")
@@ -20,6 +21,7 @@ const Dome = preload("res://cut/dome.gd")
 const Bench = preload("res://cut/bench.gd")
 const Gauges = preload("res://cut/gauges.gd")
 const Keepsake = preload("res://cut/keepsake.gd")
+const Jewelry = preload("res://data/jewelry.gd")
 const Ui = preload("res://flow/ui.gd")
 
 signal finished(result: Dictionary)    # {score: 0..1, quality: id, cut, species, practice: bool}
@@ -263,7 +265,7 @@ func _draw() -> void:
 # ---------------------------------------------------------------- open and close
 
 ## order: {species, cut, practice: bool, tools: Array, title: String (optional),
-## pay: "own" (a stone to sell) or "order" (a customer's fee), for the reveal to say what the cut earns,
+## pay: "own" (a stone to sell), "order" (a customer's fee) or "recut" (a chip off a stone for the bench),
 ## full: bool (own: no place free, so the trade buys it)}
 func open(order: Dictionary) -> void:
 	_order = order
@@ -727,7 +729,15 @@ func _show_money() -> void:
 	if not _money.visible:
 		return
 	var percent := Business.percent(score())
-	if pay == "order":
+	if pay == "rock":
+		var top := int(_order.get("top", 0))
+		_money_big.text = "%d%% of %s = %s" % [percent, Ui.money(top), Ui.money(Cents.whole(percent * top / 100.0))]
+		_money_small.text = "What it is worth loose. Set it in jewelry for more."
+	elif pay == "recut":
+		var kept := Jewelry.CHIPPED + (1.0 - Jewelry.CHIPPED) * percent / 100.0
+		_money_big.text = "%d%% recut" % percent
+		_money_small.text = "Setting it now adds %d%% of what a flawless stone would." % roundi(kept * 100.0)
+	elif pay == "order":
 		var fee := Business.perfect_fee(cut)
 		_money_big.text = "%d%% of %s = %s fee" % [percent, Ui.money(fee), Ui.money(Business.service_fee(cut, score()))]
 		_money_small.text = "A perfect cut pays the whole %s." % Ui.money(fee)
