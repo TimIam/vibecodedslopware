@@ -79,6 +79,7 @@ import { createStockView, farmSection } from './livestock-view.js';
 UIFarm.sections.animals = farmSection;
 import { Track, legsFor, wrap as wrapAngle } from './strafe.js';
 import { createSwimView, surfaceOf, dip } from './swim-view.js';
+import { lieAt } from './footing.js';
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import * as UIFarm from './ui-farm.js';       // the card at a bed, the seed picker, the Farming page (js/ui-farm.js)
 import { createFarmView } from './farm-view.js';   // what grows in the yard (js/farm-view.js)
@@ -206,7 +207,7 @@ const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber
 const FARMV = createFarmView({ G }), FARMUI = UIFarm.init({ G, UI, confirm: (...a) => confirmBox(...a) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
-const STOCKV = createStockView({ scene, G, objs, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective), confirm: (...a) => confirmBox(...a) });   // cows and sheep on leads and in the yard (js/livestock.js)
+const STOCKV = createStockView({ scene, G, objs, camera, env, landAt: LANDV.at, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective), confirm: (...a) => confirmBox(...a) });   // cows and sheep on leads and in the yard (js/livestock.js)
 const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
 G.crew = createCrew(G, SOC, { ask: (...a) => confirmBox(...a), seen: id => G.others.find(o => o.id === id && visiblePeer(o)) || null });
 Net.setTagSource(() => SOC.syndicate?.tag);
@@ -491,6 +492,7 @@ arrow.scale.setScalar(.71); arrow.position.z = .48;
 markerPart(new THREE.RingGeometry(1.26, 1.64, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0x172022, 5);
 const rearArc = markerPart(new THREE.RingGeometry(1.34, 1.56, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0xf7c780, 6);
 scene.add(facingGuide);
+const lies = (x, z) => (G.mode === 'field' && G.zone && env.heightAt ? lieAt(G.zone, env.heightAt, x, z) : 0);      // what is dropped at the water's edge lies on the bed, and floats where it is deep
 const AGENT_BODY = new Map();      // agent -> the key its figure is under in objs
 function syncEntities(dt) {
   const t = G.pvp?.aim || G.target, h = G.hero;
@@ -564,7 +566,7 @@ function syncEntities(dt) {
     const grp = new THREE.Group();
     const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
     grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : g.item.type === 'mat' && hasGood(g.item.id) ? warmed(groundGood(g.item.id)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom or a potato lies there as itself, not in a sack
-    grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
+    grp.position.set(g.x, lies(g.x, g.z), g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
@@ -573,8 +575,8 @@ function syncEntities(dt) {
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
-  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, b.ghost || G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
-  for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05, c.z); return m; });
+  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, b.ghost || G.bodies().includes(b))); o.position.set(b.x, lies(b.x, b.z), b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
+  for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05 + lies(c.x, c.z), c.z); return m; });
   // burning ground (G.world.hazards) is drawn by js/vfx.js: scorch, a pulsing edge at the damage radius, flames
   if (G.enc) {
     if (otherRockMesh) otherRockMesh.position.set(G.enc.other.x, otherRockMesh.position.y, G.enc.other.z);

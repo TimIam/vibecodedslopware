@@ -503,7 +503,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
       case 'dc': { if (tgtMon || !friend) return; for (const k of list(a[2], 8)) if (KINDS.includes(k)) delete t.cc[k]; if (a[3]) t.auras = t.auras.filter(x => !(x.dot || x.harmful)); break; }
       case 'tn': { if (!foe || !tgtMon) return; taunted(w, t, src, num(a[2], 0, 6, 0) || undefined); break; }
       case 'wk': { if (foe && tgtMon && t.autoTarget == null) t.provokedBy ??= src.id; break; }
-      case 'pl': { if (!foe || C.hasCC(w, t, 'root') || C.modsOf(w, t).ccImmune) return; const d = C.dist(src, t); if (d > 2) { const k = (d - 2) / d; t.x += (src.x - t.x) * k; t.y += (src.y - t.y) * k; } break; }
+      case 'pl': { if (!foe || C.hasCC(w, t, 'root') || C.modsOf(w, t).ccImmune) return; const d = C.dist(src, t); if (d > 2) C.dragTo(w, t, src, (d - 2) / d); break; }
       case 'in': { if (!foe) return; if (t.casting) C.cancelCast(w, t, 'interrupt'); t.lockoutUntil = Math.max(t.lockoutUntil, w.t + num(a[2], 0, 6, 0)); break; }
       case 'rz': { if (!friend || t.alive) return; F.revive(t, num(a[2], 0.05, 1, 0.3)); if (t === G.hero) { R.down = null; G.risen?.(); say(`${src.name} got you back on your feet.`, 'party'); } R.w.fx.push({ type: 'resurrect', id: t.id, src: src.id, x: t.x, z: t.z }); break; }
       case 'cd': { if (friend && !tgtMon && now() - (R.keyAt || -1e9) > 5000) { R.keyAt = now(); C.overrideCooldown(w, src, t); } break; }

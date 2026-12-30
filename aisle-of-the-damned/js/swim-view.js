@@ -2,7 +2,8 @@
 // heroes' strokes js/swim-pose.js, the monsters' clips js/monanim.js).
 //
 //   sync(dt, ents, others)   after the models are posed. Lowers each one that is e.wet / e.swimming: a wader stands on the
-//                            bed, a swimmer hangs with the waterline where it belongs, and both ease in and out.
+//                            bed, a swimmer hangs with the waterline where it belongs, and both ease in and out. So does whoever stands
+//                            at the edge of the sea, of a pond or on a ferry's dock (js/footing.js): dry to the rules, but not at 0.
 //   surfaceOf(o, y)          y metres above a body's feet as a height over the water: labels, rings and numbers ask this
 //   What it stirs up is one pool of instances in one draw call: crests that spread into a V behind a swimmer, rings round
 //   one who keeps still, a splash going in, coming out and on a blow, drops off a body that has just climbed out. Flat
@@ -12,6 +13,7 @@ import * as THREE from 'three';
 import { WATER_Y } from './scenery-ground.js';
 import { SWIM_LINES } from './swim-lines.js';
 import { HAND_IN } from './swim-pose.js';
+import { footAt } from './footing.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const RING = 0, CREST = 1, FOAM = 2, DROP = 3, CROWN = 4;
@@ -149,7 +151,8 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
   const fresh = o => ({ o, wet: 0, swimming: false, W: 0, base: 0, top: null, line: 0, x: o.position.x, z: o.position.z, v: 0, dir: 0, step: 0, still: 0, was: false, seen: 0, strokes: 0, foot: 0, r: 0.4, dead: false, drip: 0, hits: 0 });
   function one(o, src, dt, e) {
     const u = o.userData; let s = u.swim; const wet = src?.wet > 0 ? src.wet : 0, on = !!src?.swimming;
-    if (!s) { if (!wet && !on) return; s = u.swim = fresh(o); live.add(s); if (on) { s.was = true; s.W = 1; s.first = true; } }
+    const bed = G.mode !== 'field' || !G.zone || e?.def?.water === 'fly' && !e.dead ? 0 : wet ? Math.min(0, env.heightAt(o.position.x, o.position.z)) : src?.deck ? 0 : footAt(G.zone, env.heightAt, o.position.x, o.position.z);
+    if (!s) { if (!wet && !on && Math.abs(bed) < 0.01) return; s = u.swim = fresh(o); live.add(s); if (on) { s.was = true; s.W = 1; s.first = true; } }
     s.seen = t; s.wet = wet; s.swimming = on; s.dead = !!e?.dead;
     const c = u.char, sc = o.scale.y || 1, x = o.position.x, z = o.position.z;
     // ---- how it moves over the water
@@ -159,7 +162,8 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
     // ---- how deep it sits
     if (c?.sw) { if (s.first) c.sw.W = c.sw.stowW = 1; s.first = false; s.W = c.sw.W; s.line = c.sw.line * (o.children[0]?.scale.y || 1) * sc; s.r = 0.42 * c.h * sc; }
     else if (!c) { s.W = clamp(s.W + (on ? dt : -dt) / 0.35, 0, 1); s.line = lineOf(o, e) * sc; s.r = clamp(s.line * 0.8, 0.25, 1.4); }
-    const bed = wet ? Math.min(0, env.heightAt(x, z)) : 0; s.base += (bed - s.base) * Math.min(1, dt * 9); if (!wet && s.base > -0.004) s.base = 0;
+    if (s.stood === undefined) s.base = bed; s.stood = bed;      // (somebody new stands there already)
+    s.base += (bed - s.base) * Math.min(1, dt * 9); if (!wet && !bed && Math.abs(s.base) < 0.004) s.base = 0; s.shallow = !wet && bed < WATER_Y - 0.04;
     const size = clamp(s.r / 0.42, 0.6, 2.4), k = s.W * s.W * (3 - 2 * s.W);
     let sink = s.line;
     if (!c && s.dead) { s.up = Math.min(1, (s.up || 0) + dt / 1.2); sink = s.line * (1 - 0.72 * s.up); } else s.up = 0;      // a dead beast comes up and drifts
@@ -203,9 +207,9 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
         }
         s.foot -= dt; if (s.foot <= 0) { s.foot = few > 0.5 ? 0.12 : 0.3; const b = 1.05 * size * (c.legLen / 0.88), yaw = o.rotation.y + (c.stf?.hips || 0), fx = -Math.sin(yaw) * b, fz = -Math.cos(yaw) * b; pool.add(FOAM, x + fx + rnd(-0.12, 0.12), W, z + fz + rnd(-0.12, 0.12), rnd(0, 6.28), 0.22, 0.6, 0.22, 0.6, 0.55, 0.8); drops(x + fx, z + fz, 1.6, 0.14, 1.5, 0.5, 0.75); }
       }
-    } else if (s.wet > 0.12 && s.v > 0.5) {      // wading: a ring and a kick of water at every step
+    } else if ((s.wet > 0.12 || s.shallow) && s.v > 0.5) {      // wading: a ring and a kick of water at every step
       s.step += s.v * dt; if (s.step > 0.72) { s.step %= 0.72; s.foot ^= 1; const side = s.foot ? 0.13 : -0.13, fx = Math.sin(s.dir), fz = Math.cos(s.dir), px = x + fz * side + fx * 0.2, pz = z - fx * side + fz * 0.2; ring(px, pz, 0.12 * size, 0.62 * size, 0.85, 0.6); if (s.wet > 0.35) { crest(s, 1, size * 0.62, 0.35); crest(s, -1, size * 0.62, 0.35); } drops(px, pz, 3, 0.12, 1.5, 0.8, 0.8); }
-    } else if (s.wet > 0.12 && (s.still -= dt) <= 0) { s.still = rnd(1.3, 1.9); ring(x, z, s.r * 0.5, s.r * 1.7, 1.8, 0.32); }
+    } else if ((s.wet > 0.12 || s.shallow) && (s.still -= dt) <= 0) { s.still = rnd(1.3, 1.9); ring(x, z, s.r * 0.5, s.r * 1.7, 1.8, 0.32); }
     if (s.drip > 0) { s.drip -= dt; if (Math.random() < dt * 16 * few * Math.min(1, s.drip)) { const a = rnd(0, 6.28), w = rnd(0.03, 0.055), j = pool.add(DROP, x + Math.cos(a) * s.r * 0.6, o.position.y + rnd(0.5, 1.2) * size, z + Math.sin(a) * s.r * 0.6, 0, w, w, w * 1.7, w * 1.7, 0.42, 0.75); F.vy[j] = -0.4; F.fall[j] = 7; } }
   }
   // The Cart Golem: it bobs like a trolley somebody pushed into the canal, and the front wheels turn over by themselves.
@@ -220,10 +224,10 @@ export function createSwimView({ scene, env, G, objOf, sound = null }) {
   return {
     pool, live,
     sync(dt, ents, others, peerObj) {
-      t += dt; const water = G.zone?.water && G.mode === 'field' || ents?.some?.(e => e.wet > 0); if (!water && !live.size && !pool.count) return;
+      t += dt; const water = G.zone && G.mode === 'field' || ents?.some?.(e => e.wet > 0); if (!water && !live.size && !pool.count) return;
       few = env.quality === 'low' || env.quality === 'soft' ? 0.4 : 1; hx = G.hero?.x || 0; hz = G.hero?.z || 0;
       const w = env.S.ctx?.waterMat; if (w && w !== peers.w) { peers.w = w; const a = pool.mat.uniforms, b = w.uniforms; for (const k of ['uFoam', 'uLight', 'uSun', 'uShallow', 'uHaze', 'uHazeTo']) if (b[k]) a[k] = b[k]; }
-      if (ents) for (const e of ents) { if (!(e.wet > 0) && !e.swimming && !live.size) continue; const o = objOf(e.id); if (o) one(o, e, dt, e); }
+      if (ents) for (const e of ents) { const o = objOf(e.id); if (o) one(o, e, dt, e); }
       if (others) for (const p of others) { const o = peerObj(p.id); if (o) one(o, p, dt, null); }
       for (const s of live) if (s.seen !== t) { live.delete(s); if (s.o.userData.swim === s) { delete s.o.userData.swim; s.o.position.y = 0; } }
       // a blow that lands on somebody in the water throws some of it up
