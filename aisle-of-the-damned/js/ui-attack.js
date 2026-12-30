@@ -1,6 +1,7 @@
 // The attack button at the left end of the action bar: your own attack, on and off (Tim: "show some way that it's active when you
 // are attacking something, so you can turn off and on attacking"). It keeps no state: it shows G.control.attacking().
 import * as Keys from './ui-keys.js';
+import * as Layout from './ui-layout.js';
 import { attackIcon } from './ui-icons.js';
 
 let G = null, btn = null, on = null, tip = null, drawn = '', fitAt = 0, lift = 0;
@@ -22,9 +23,10 @@ function lines() {
 // items go under the skills (`stack`), and if that is still too wide the button leaves the bar (`tight`). Worked out from the
 // widths of the parts, never from how they stand now, so it cannot flicker between two answers.
 function fit() {
+  if (Layout.editing()) return;      // it does not change its shape while it is being moved
   const bar = btn.parentElement, skills = document.getElementById('skillbar'), items = document.getElementById('itembar'), raise = document.getElementById('raisebar')?.offsetWidth || 0, b = bar.getBoundingClientRect(), S = skills.getBoundingClientRect(); if (!b.width || !S.width) return;
   const k = S.width / skills.offsetWidth, m = document.querySelector('#menubar .micro')?.getBoundingClientRect(), chat = document.getElementById('chat')?.getBoundingClientRect(), mid = b.left + b.width / 2;
-  const beside = r => !!r?.width && r.top < b.bottom && r.bottom > b.top, right = beside(m) ? m.left : innerWidth, meter = document.getElementById('meter')?.getBoundingClientRect(), left = Math.max(beside(chat) ? chat.right : 0, beside(meter) && meter.right < mid ? meter.right : 0);
+  const beside = r => !!r?.width && r.top < b.bottom && r.bottom > b.top, right = beside(m) ? m.left : innerWidth, meter = document.getElementById('meter')?.getBoundingClientRect(), left = Math.max(beside(chat) ? chat.right : 0, !Layout.moved('meter') && beside(meter) && meter.right < mid ? meter.right : 0);
   const pad = bar.offsetWidth - bar.clientWidth + parseFloat(getComputedStyle(bar).paddingLeft) * 2, half = (attack, pod) => k * (pad + skills.offsetWidth + (raise && pod ? raise + 9 : 0) + (attack ? btn.offsetWidth + 9 : 0) + (pod ? POD + 9 : 0)) / 2;
   const stack = !!items && (matchMedia('(pointer: coarse)').matches || mid + half(true, true) > right - 4 || mid - half(true, true) < left + 4);
   bar.classList.toggle('stack', stack); bar.classList.toggle('tight', beside(m) && mid + half(true, false) > right);

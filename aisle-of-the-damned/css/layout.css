@@ -1,0 +1,19 @@
+/* Edit UI (js/ui-layout.js): the grid, a box over every piece of the screen, and the small window with the switches. */
+#uiedit { position: fixed; inset: 0; z-index: 28; zoom: var(--ui); touch-action: none; user-select: none; background: #04110d66; }
+#uiedit[hidden], #uiedit [hidden] { display: none; }
+#uiedit .uegrid { position: absolute; inset: 0; display: none; pointer-events: none; }
+#uiedit.snap .uegrid { display: block; background: linear-gradient(#ffd76a80, #ffd76a80) 50% 0 / 1px 100% no-repeat, linear-gradient(#ffd76a80, #ffd76a80) 0 50% / 100% 1px no-repeat, linear-gradient(90deg, #cfe9dc2e 1px, #0000 1px) calc(50% + 10px) 0 / 20px 20px, linear-gradient(#cfe9dc2e 1px, #0000 1px) 0 calc(50% + 10px) / 20px 20px; }
+#uiedit [data-piece] { position: absolute; display: grid; place-items: center; min-width: 0; min-height: 0; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 7px; background: #1b7f6473; box-shadow: inset 0 0 0 2px #8fe3c4; filter: none; transform: none; cursor: grab; touch-action: none; }
+#uiedit [data-piece]::before { content: none; }
+#uiedit [data-piece] span { max-width: 100%; padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 13px/1.3 var(--f-cond); letter-spacing: .4px; text-transform: none; color: #fff; text-shadow: none; background: #04110dd9; border-radius: 5px; }
+#uiedit [data-piece]:hover { background: #26a37f80; } #uiedit [data-piece].moved { background: #2a6fb073; box-shadow: inset 0 0 0 2px #9fd0ff; }
+#uiedit [data-piece].on { background: #d79a2280; box-shadow: inset 0 0 0 2px #ffe08a, 0 0 0 1px #000; outline: none; } #uiedit.dragging, #uiedit.dragging [data-piece] { cursor: grabbing; }
+#uiedit .uebar { position: absolute; left: 50%; top: 40%; translate: -50% -50%; z-index: 1000; box-sizing: border-box; width: 292px; max-width: calc(100% - 16px); padding: 12px 14px; cursor: move; color: #3a2814; font: 500 14px/1.35 var(--f-ui); text-align: center; background: linear-gradient(#fbf2da, #ecdab2); border-radius: 10px; box-shadow: 0 0 0 1px #2a1a0a, 0 0 0 4px #1b5344, 0 0 0 5px #04110d, 0 10px 26px #000b; }
+#uiedit .uebar > b { font: 700 18px/1.2 var(--f-title); color: #143d32; } #uiedit .uebar p { margin: 3px 0 9px; }
+#uiedit .uebar label { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 30px; font-weight: 700; cursor: pointer; } #uiedit .uebar input { width: 18px; height: 18px; margin: 0; accent-color: #1b7f64; }
+#uiedit .uebar > div { display: flex; gap: 7px; margin: 9px 0 8px; } #uiedit .uebar > div button { flex: 1; margin: 0; padding: 9px 4px; white-space: nowrap; } #uiedit .uebar small { display: block; font-size: 12px; color: #5f4826; }
+/* what is not there just now shows where it will be */
+#hud.uiediting #party:not(:has(.frame)) { width: 232px; height: 62px; } #hud.uiediting #targetbox { min-width: 230px; min-height: 58px; } #hud.uiediting #topcenter { min-width: 240px; min-height: 52px; } #hud.uiediting #objectives { min-width: 262px; min-height: 60px; }
+#hud.uiediting :is(#castbar, #prompt) { display: block !important; } #hud.uiediting #prompt { min-width: 190px; min-height: 28px; }
+/* the damage meter: by its head, at any time */
+#meter .mhead { cursor: grab; touch-action: none; } #meter.dragging, #hud #meter.dragging :is(.mhead, button) { cursor: grabbing; }
