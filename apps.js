@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 2,
-   "tokens": 32656247,
+   "tokens": 33151444,
    "sharedWith": null,
    "versions": [
     {
@@ -207,13 +207,13 @@ window.SLOPWARE = {
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
      "prompts": 1,
-     "tokens": 7473142
+     "tokens": 7968339
     }
    ]
   },
   "gemstone-inspection": {
-   "prompts": 14,
-   "tokens": 6756768,
+   "prompts": 20,
+   "tokens": 7385100,
    "sharedWith": null,
    "versions": [
     {
@@ -270,7 +270,35 @@ window.SLOPWARE = {
      "date": "2026-12-29T17:15:57-07:00",
      "note": "the handbook names stones as the report's buttons do",
      "prompts": 1,
-     "tokens": 85272
+     "tokens": 82497
+    },
+    {
+     "n": 9,
+     "date": "2026-12-29T17:55:10-07:00",
+     "note": "the score page says that 'Heated' needs a sign of heating",
+     "prompts": 6,
+     "tokens": 325083
+    },
+    {
+     "n": 10,
+     "date": "2026-12-29T18:06:44-07:00",
+     "note": "'stays dark' is black, 'almost no strain' glows faintly",
+     "prompts": 0,
+     "tokens": 207633
+    },
+    {
+     "n": 11,
+     "date": "2026-12-29T18:11:00-07:00",
+     "note": "a right name the bench cannot prove is no longer 'a lucky guess'",
+     "prompts": 0,
+     "tokens": 47272
+    },
+    {
+     "n": 12,
+     "date": "2026-12-29T18:17:49-07:00",
+     "note": "Modern CVD can be named only at the Laboratory bench",
+     "prompts": 0,
+     "tokens": 51119
     }
    ]
   },
