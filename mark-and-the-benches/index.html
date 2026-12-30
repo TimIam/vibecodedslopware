@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mark and the Benches</title>
+<meta name="description" content="A cartoon picture book about how AI models get tested. Mark loves benches, so when some robots all claim to be the smartest, he sits them down on one and asks them all the same questions.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪑</text></svg>">
+<link rel="stylesheet" href="/site-nav.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#17384a;color:#fff6e3;font-family:"Cooper Black","Chalkboard SE","Sitka Heading",Georgia,serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100dvh;overflow:hidden}
+#stage{position:relative;width:min(100vw,calc((100dvh - 230px)*16/9));aspect-ratio:16/9;flex:none}
+canvas{width:100%;height:100%;display:block}
+#say{height:112px;width:min(94vw,1000px);display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(20px,2.7vw,33px);line-height:1.25;margin:0;text-wrap:balance}
+#controls{height:58px;display:flex;gap:10px;align-items:flex-start}
+#controls button{font:inherit;font-size:16px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#24526a;color:#fff6e3;cursor:pointer}
+#controls button:hover{background:#2f6884}
+#controls button:focus-visible{outline:3px solid #f4b62c;outline-offset:2px}
+@media(max-width:480px){#controls button{padding:0 12px;font-size:15px}#controls{gap:7px}}
+@media(max-height:480px){#stage{width:min(100vw,calc((100dvh - 158px)*16/9))}#say{height:56px;font-size:18px}#controls{height:50px}}
+</style>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<div id="stage"><canvas id="c" role="img" aria-label="Animated picture book. The story is told in the caption below the picture."></canvas></div>
+<p id="say" aria-live="polite"></p>
+<div id="controls"><button id="back">Back</button><button id="play">Pause</button><button id="next">Next</button><button id="snd">Turn sound on</button></div>
+<script>
+'use strict';
+const cv = document.getElementById('c'), x = cv.getContext('2d'), G = 730, TAU = Math.PI * 2;
+const { sin, cos, min, max, abs, floor, PI } = Math;
+const FONT = '"Cooper Black","Chalkboard SE","Sitka Heading",Georgia,serif';
+const INK = '#1f3350', CREAM = '#fff6e3', RED = '#d9502e', GOLD = '#f4b62c', SKIN = '#f3bb94';
+const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const e = (t, a, b) => { t = cl((t - a) / (b - a)); return t * t * (3 - 2 * t); };
+const pop = (t, a, d = .5) => { t = cl((t - a) / d); return t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2; };
+const drop = (t, a, d = .7) => { t = cl((t - a) / d); const n = 7.56; return t < .364 ? n * t * t : t < .727 ? n * (t -= .545) * t + .75 : t < .909 ? n * (t -= .818) * t + .9375 : n * (t -= .955) * t + .984; };
+const mix = (a, b, k) => a + (b - a) * k;
+let SC = 1;
+
+// ---- cut-paper drawing kit ----
+function sh(on) { x.shadowColor = on ? 'rgba(18,30,52,.28)' : 'transparent'; x.shadowBlur = on ? 9 * SC : 0; x.shadowOffsetX = on ? 2 * SC : 0; x.shadowOffsetY = on ? 5 * SC : 0; }
+function fill(c, s) { sh(s); x.fillStyle = c; x.fill(); sh(0); }
+function el(a, b, r, q, c, s, rot = 0) { x.beginPath(); x.ellipse(a, b, abs(r), abs(q), rot, 0, TAU); fill(c, s); }
+function box(a, b, w, h, r, c, s) { x.beginPath(); x.roundRect(a, b, w, h, r); fill(c, s); }
+function poly(p, c, s) { x.beginPath(); p.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.closePath(); fill(c, s); }
+function line(p, w, c, s) { x.beginPath(); x.moveTo(p[0][0], p[0][1]); if (p.length === 3) x.quadraticCurveTo(p[1][0], p[1][1], p[2][0], p[2][1]); else for (const q of p.slice(1)) x.lineTo(q[0], q[1]); x.lineWidth = w; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = c; sh(s); x.stroke(); sh(0); }
+function txt(s, a, b, z, c = INK, al = 'center') { x.font = z + 'px ' + FONT; x.textAlign = al; x.textBaseline = 'middle'; x.fillStyle = c; x.fillText(s, a, b); }
+function at(a, b, k, f, rot = 0) { if (k === 0) return; x.save(); x.translate(a, b); x.rotate(rot); if (typeof k === 'number') x.scale(k, k); else x.scale(k[0], k[1]); f(); x.restore(); }
+function star(a, b, r, c, k = 1, rot = 0) { at(a, b, k, () => poly([...Array(10)].map((_, i) => { const q = i % 2 ? r * .48 : r, n = i * PI / 5 - PI / 2; return [cos(n) * q, sin(n) * q]; }), c, 1), rot); }
+function heart(a, b, r, c) { x.beginPath(); x.moveTo(a, b + r); x.bezierCurveTo(a - r * 1.7, b - r * .1, a - r * .8, b - r * 1.2, a, b - r * .35); x.bezierCurveTo(a + r * .8, b - r * 1.2, a + r * 1.7, b - r * .1, a, b + r); fill(c, 1); }
+function tick(a, b, k) { at(a, b, k, () => line([[-22, 0], [-6, 18], [26, -22]].concat([[26, -22]]), 13, '#2f9e5b')); }
+function cross(a, b, k) { at(a, b, k, () => { line([[-19, -19], [19, 19]], 13, RED); line([[19, -19], [-19, 19]], 13, RED); }); }
+function bubble(a, b, s, k, z = 40, tail = 0, w0 = 0) {
+  at(a, b, k, () => { x.font = z + 'px ' + FONT; const w = max(w0, x.measureText(s).width + 54), h = z + 44;
+    x.beginPath(); x.roundRect(-w / 2, -h - 28, w, h, 30); x.moveTo(-14 + tail, -32); x.lineTo(0, 0); x.lineTo(18 + tail, -32); fill('#fffdf6', 1);
+    txt(s, 0, -h / 2 - 27, z); });
+}
+
+// ---- scenery ----
+const SKY = { day: ['#bfe5e2', '#fdf0cf'], noon: ['#9fd6ea', '#e6f5ea'], pink: ['#f6b99a', '#fde3b4'], dusk: ['#4c5a96', '#f59a78'] };
+const HILL = { day: ['#9fd0a4', '#6fb27f', '#4b9966'], noon: ['#98d1a2', '#63b07c', '#3f9263'], pink: ['#d3b98a', '#98a96b', '#5e8d5a'], dusk: ['#77709f', '#545d8c', '#35507a'] };
+function scenery(look, t, off = 0, sunUp = 1) {
+  const g = x.createLinearGradient(0, 0, 0, G); g.addColorStop(0, SKY[look][0]); g.addColorStop(1, SKY[look][1]); x.fillStyle = g; x.fillRect(0, 0, 1600, 900);
+  const sy = look === 'dusk' ? 470 : 150;
+  for (let i = 0; i < 12; i++) at(1330, sy, 1, () => box(88, -7, 36 + 9 * sin(t * 2 + i * 2), 14, 7, look === 'dusk' ? '#ffd38a' : '#ffd766'), i * TAU / 12 + t * .08);
+  el(1330, sy, 74, 74, look === 'dusk' ? '#ffb765' : '#ffcf4a', 1);
+  for (const [a, b, k, v] of [[180, 130, 1, 9], [760, 90, .75, 6], [1130, 235, .85, 12]]) { const c = ((a + t * v - off * .15 + 200) % 2000 + 2000) % 2000 - 200; at(c, b, k, () => { x.beginPath(); x.ellipse(-55, 8, 52, 34, 0, 0, TAU); x.ellipse(5, -12, 62, 48, 0, 0, TAU); x.ellipse(68, 10, 50, 32, 0, 0, TAU); x.roundRect(-105, 8, 222, 36, 18); fill(look === 'dusk' ? '#8c7fb0' : '#fffaf0', 1); }); }
+  const H = HILL[look];
+  hill(H[0], 560, 60, .0042, off * .25, 1); trees(H[1], 598, off * .45, .62, t, 310); hill(H[1], 632, 34, .0055, off * .45, 2.2); trees(H[2], 690, off * .8, 1, t, 520, 1);
+  x.beginPath(); x.moveTo(0, 900); for (let i = 0; i <= 1600; i += 40) x.lineTo(i, G - 40 + 6 * sin((i + off) * .009)); x.lineTo(1600, 900); fill(H[2], 1);
+  for (let i = -1; i < 24; i++) { const a = i * 76 - off % 76, n = i + floor(off / 76), b = 812 + ((n * 47) % 60 + 60) % 60; line([[a, b], [a - 5 + 3 * sin(t * 2 + n), b - 17]], 4, H[1]); line([[a + 8, b], [a + 13 + 3 * sin(t * 2 + n), b - 13]], 4, H[1]); if (n % 3 === 0 && look !== 'dusk') { line([[a + 32, b], [a + 32, b - 22]], 4, H[1]); el(a + 32, b - 26, 9, 9, n % 2 ? '#fffaf0' : '#f7a08c'); } }
+}
+function hill(c, y0, amp, f, off, ph) { x.beginPath(); x.moveTo(0, 900); for (let i = 0; i <= 1600; i += 32) x.lineTo(i, y0 + amp * sin((i + off) * f + ph) + amp * .4 * sin((i + off) * f * 2.3)); x.lineTo(1600, 900); fill(c, 1); }
+function trees(c, y, off, k, t, gap, edge) { for (let i = floor(off / gap) - 1; i < off / gap + 1600 / gap + 1; i++) { const a = i * gap + ((i * 83) % 90) - off + 60; if (edge && i % 3 === 1) continue; at(a, y, k, () => { box(-8, -120, 16, 130, 6, '#8a5a3c', 1); if (i % 2) { el(0, -170, 66, 82, c, 1); el(-18, -190, 24, 32, 'rgba(255,255,255,.13)'); } else poly([[0, -285], [62, -90], [-62, -90]], c, 1); }, .012 * sin(t * 1.3 + i)); } }
+
+function bench(a, b, w = 320, o = {}) {
+  const c = o.c || RED, h = o.h || 110, d = o.dark || 'rgba(20,20,50,.16)';
+  at(a, b, o.k ?? 1, () => {
+    if (!o.flat) { for (const s of [-1, 1]) box(s * (w / 2 - 34) - 8, -h - 108, 16, 112, 6, '#34465f', 1); for (let i = 0; i < 3; i++) { box(-w / 2, -h - 112 + i * 34, w, 25, 9, c, 1); box(-w / 2 + 8, -h - 95 + i * 34, w - 16, 4, 2, d); } }
+    if (o.label) { box(-o.label.length * 17 - 22, -h - 108, o.label.length * 34 + 44, 62, 12, CREAM, 1); txt(o.label, 0, -h - 76, 44); }
+  }, o.rot || 0);
+  return () => at(a, b, o.k ?? 1, () => {   // seat and legs, drawn in front of anyone leaning behind
+    for (const s of [-1, 1]) { box(s * (w / 2 - 34) - 9, -h, 18, h, 6, '#2a3a52', 1); box(s * (w / 2 - 34) - 22, -10, 44, 12, 6, '#2a3a52'); }
+    if (o.rungs) for (let i = 1; i < h / 60; i++) box(-w / 2 + 34, -i * 58, w - 68, 12, 6, '#2a3a52');
+    box(-w / 2 - 8, -h - 8, w + 16, 27, 10, c, 1); box(-w / 2, -h + 11, w, 5, 2, d);
+  }, o.rot || 0);
+}
+
+// ---- Mark ----
+function mark(a, b, t, o = {}) {
+  const hip = o.sit ? -122 : -160, w = o.walk, br = 2 * sin(t * 2.2), bob = w != null ? -abs(sin(w)) * 9 : 0;
+  at(a, b, o.k || 1, () => {
+    for (const s of [-1, 1]) {
+      let f, kn;
+      if (o.sit) { const q = o.still ? 0 : sin(t * 3 + s * 1.4) * 13; kn = [s * 33, hip + 6]; f = [s * 35 + q, -28]; }
+      else if (w != null) { const q = sin(w + (s > 0 ? PI : 0)); f = [q * 44, min(0, -max(0, cos(w + (s > 0 ? PI : 0))) * 26) - 8]; kn = [f[0] * .5 + 14, hip / 2]; }
+      else { f = [s * 27, -8]; kn = [s * 26, hip / 2]; }
+      line([[s * 22, hip - 8 + bob], kn, f], 27, '#33507e', 1); el(f[0] + (w != null ? 10 : s * 7), f[1] + 1, 25, 14, '#7a3f28', 1);
+    }
+    x.translate(0, hip + bob); x.rotate(o.lean || 0);
+    const hand = (q, s) => { const S = [s * 47, -112]; const m = [(S[0] + q[0]) / 2 + s * 24, (S[1] + q[1]) / 2 + 22]; line([S, m, q], 25, '#e39f17', 1); el(q[0], q[1], 16, 16, SKIN, 1); };
+    const L = o.L || [-66, -22 + br], R = o.R || [66, -22 + br];
+    if (o.behind) { hand(L, -1); hand(R, 1); }
+    const body = () => { x.beginPath(); x.moveTo(-66, -6); x.bezierCurveTo(-78, -70, -58, -146 - br, 0, -148 - br); x.bezierCurveTo(58, -146 - br, 78, -70, 66, -6); x.quadraticCurveTo(0, 22, -66, -6); };
+    body(); fill(GOLD, 1); x.save(); body(); x.clip(); for (const y of [-112, -72, -32]) line([[-90, y], [0, y + 16], [90, y]], 13, INK); x.restore();
+    if (!o.behind) { hand(L, -1); hand(R, 1); }
+    const lk = o.look || [0, 0];
+    x.translate(0, -196 - br); x.rotate((o.tilt || 0) + .02 * sin(t * 1.4));
+    el(-60, 6, 13, 17, SKIN, 1); el(60, 6, 13, 17, SKIN, 1); el(0, 0, 63, 60, SKIN, 1);
+    el(-36 + lk[0] * 5, 20, 14, 9, '#ee8d78'); el(36 + lk[0] * 5, 20, 14, 9, '#ee8d78');
+    const bl = (t % 3.7) < .13 ? .12 : 1, X = lk[0] * 11, Y = lk[1] * 9;
+    if (o.happy) for (const s of [-1, 1]) line([[s * 23 - 9 + X, 0 + Y], [s * 23 + X, -13 + Y], [s * 23 + 9 + X, 0 + Y]], 5.5, INK);
+    else for (const s of [-1, 1]) { el(s * 23 + X, -4 + Y, 7, 9 * bl, INK); el(s * 23 + X + 2, -7 + Y, 2.3, 2.6 * bl, '#fff'); }
+    const bw = o.brow || 0; for (const s of [-1, 1]) line([[s * 14 + X, -21 + Y + bw * 5], [s * 33 + X, -23 + Y - bw * 6]], 5, '#6b3e2a');
+    line([[-22 + X, 27 + Y * .5], [0 + X, (o.mouth === 'flat' ? 27 : 47) + Y * .5], [22 + X, 27 + Y * .5]], 5.5, '#8c3d2e');
+    if (o.mouth === 'o') { el(X, 33, 25, 12, SKIN); el(X, 35, 10, 12, '#8c3d2e'); }
+    el(X * 1.35, 12 + Y, 14, 12, '#e99a78');
+    x.beginPath(); x.moveTo(-61, -22); x.bezierCurveTo(-58, -88, 58, -88, 61, -22); x.closePath(); fill('#1f8a85', 1); box(-68, -38, 136, 24, 12, '#2fb0a5', 1); el(4 * sin(t * 5), -78, 18, 18, CREAM, 1);
+  }, o.rot || 0);
+}
+
+// ---- robots ----
+const BOT = { bolt: { c: '#e4638b', w: 134, h: 178 }, pip: { c: '#3f86d6', w: 156, h: 150 }, dot: { c: '#9a74d3', w: 176, h: 130 }, nib: { c: '#9fce3f', w: 98, h: 118 } };
+function bot(a, b, k, t, o = {}) {
+  const B = BOT[k], { w, h, c } = B, ph = k.length + k.charCodeAt(0), up = o.sit ? (o.seat || 116) : 44, bob = 3 * sin(t * 3 + ph) - (o.hop || 0);
+  at(a, b, o.k || 1, () => {
+    if (o.sit) for (const s of [-1, 1]) { const q = 9 * sin(t * 3.4 + s + ph); line([[s * 26, -up - 6], [s * 28, -up + 10], [s * 28 + q, -up + 62]], 14, '#5a6b84', 1); el(s * 28 + q + s * 4, -up + 66, 18, 11, INK, 1); }
+    else { for (const s of [-1, 0, 1]) { const r = o.roll || 0; el(s * w * .3, -20, 20, 20, INK, 1); at(s * w * .3, -20, 1, () => { box(-14, -3, 28, 6, 3, '#8fa2bb'); box(-3, -14, 6, 28, 3, '#8fa2bb'); }, r); } box(-w * .38, -44, w * .76, 16, 8, '#5a6b84', 1); }
+    x.translate(0, -up + bob * .5); x.rotate((o.tilt || 0) + .02 * sin(t * 2 + ph));
+    const arm = (q, s) => { const S = [s * w * .46, -h * .42]; line([S, [(S[0] + q[0]) / 2 + s * 18, (S[1] + q[1]) / 2 + 12], q], 13, '#5a6b84', 1); el(q[0], q[1], 14, 14, c, 1); };
+    arm(o.L || [-w * .66, -h * .14 + 4 * sin(t * 3 + ph)], -1); arm(o.R || [w * .66, -h * .14 - 4 * sin(t * 3 + ph)], 1);
+    line([[0, -h + 6], [0, -h - 26]], 7, '#5a6b84'); el(3 * sin(t * 6 + ph), -h - 34, 12, 12, GOLD, 1);
+    if (k === 'pip') el(0, -h / 2, w / 2, h / 2, c, 1); else if (k === 'dot') poly([[-w * .36, -h], [w * .36, -h], [w / 2, 0], [-w / 2, 0]], c, 1); else box(-w / 2, -h, w, h, k === 'nib' ? 46 : 22, c, 1);
+    el(-w * .25, -h * .84, w * .09, h * .04, 'rgba(255,255,255,.35)', 0, -.4);
+    const fw = w * .68, fh = min(74, h * .5), fy = -h * .60; box(-fw / 2, fy - fh / 2, fw, fh, 20, '#1b2b45');
+    const lk = o.look || [0, 0], X = lk[0] * 9, Y = lk[1] * 7 - 6, m = o.mood, E = '#9ff5df';
+    for (const s of [-1, 1]) { const u = s * fw * .23 + X; if (m === 'happy') line([[u - 9, fy + Y + 5], [u, fy + Y - 11], [u + 9, fy + Y + 5]], 6, E); else if (m === 'sad') { el(u, fy + Y + 2, 6, 7, E); line([[u - s * 9, fy + Y - 14], [u + s * 10, fy + Y - 9]], 4, E); } else if (m === 'sly') { el(u, fy + Y + 1, 7, 5, E); line([[u - s * 11, fy + Y - 5], [u + s * 11, fy + Y - 11]], 4, E); } else el(u, fy + Y, 7, (t + ph) % 3.1 < .12 ? 1.5 : 9, E); }
+    const my = fy + fh * .27 + lk[1] * 4; if (o.talk) el(X, my, 9, 3 + 5 * abs(sin(t * 11)), E); else line([[X - 11, my], [X, my + (m === 'sad' ? -8 : 8)], [X + 11, my]], 4.5, E);
+    if (k === 'nib') txt('N', 0, -h * .2, 26, '#5b7d18');
+  });
+}
+function piano(a, b, t) { at(a, b, 1, () => { box(-150, -270, 300, 262, 16, '#5b3550', 1); box(-162, -284, 324, 24, 10, '#74456a', 1); box(-168, -150, 336, 42, 8, CREAM, 1); for (let i = 0; i < 14; i++) box(-160 + i * 24, -150, 11, 24, 3, INK); box(-140, -12, 30, 14, 4, '#3d2136'); box(110, -12, 30, 14, 4, '#3d2136'); }); }
+function kite(a, b, r, t) { at(a, b, 1, () => { poly([[0, -66], [46, 0], [0, 78], [-46, 0]], '#f3603f', 1); poly([[0, -66], [46, 0], [0, 0]], GOLD); poly([[0, 78], [-46, 0], [0, 0]], GOLD); line([[0, 78], [22 * sin(t * 3), 120], [-14 + 16 * sin(t * 3 + 1), 158]], 5, INK); }, r); }
+function duck(a, b, t, o = {}) { at(a, b, o.k || 1, () => { line([[-10, -14], [-12, 0]], 6, '#ef8a2b'); line([[10, -14], [12, 0]], 6, '#ef8a2b'); const h = -(o.hop || 0); el(0, -42 + h, 42, 32, '#ffdf5e', 1); poly([[-34, -52 + h], [-62, -70 + h], [-42, -34 + h]], '#ffdf5e'); el(-8, -40 + h, 20, 14, '#f3c337', 0, .2); el(28, -84 + h, 27, 26, '#ffdf5e', 1); poly([[48, -92 + h], [76, -82 + h], [48, -73 + h]], '#ef8a2b'); el(36, -90 + h, 4.5, o.sad ? 3 : 5.5, INK); if (o.sad) el(40, -76 + h + (t * 26) % 30, 4, 6, '#6cc3ee'); }); }
+function board(a, b, rows, k) { at(a, b, k, () => { box(-9, -20, 18, 120, 4, '#8a5a3c', 1); box(-150, -250, 300, 240, 18, '#2c5a4b', 1); x.lineWidth = 9; x.strokeStyle = '#b97a4a'; x.stroke(); txt('SCORES', 0, -220, 28, CREAM); rows.forEach((r, i) => { const y = -170 + i * 52; el(-112, y, 17, 17, BOT[r[0]].c); for (let j = 0; j < 5; j++) star(-66 + j * 42, y, 17, j < r[1] ? GOLD : '#3f7263'); }); }); }
+function confetti(t, a, n = 60) { if (t < a) return; const q = t - a; for (let i = 0; i < n; i++) { const r = (i * 73 % 97) / 97, v = (i * 41 % 89) / 89, y = -60 - r * 500 + q * (230 + v * 170); if (y < 780) at(80 + (i * 197 % 1440) + 30 * sin(q * 3 + i), y, 1, () => box(-9, -6, 18, 12 * abs(cos(q * 5 + i)) + 2, 2, ['#e4638b', GOLD, '#3f86d6', '#9fce3f', CREAM][i % 5]), q * 3 + i); } }
+const hearts = (t, a, X, Y) => { for (let i = 0; i < 4; i++) { const q = t - a - i * .55; if (q > 0 && q < 2.2) { x.globalAlpha = 1 - e(q, 1.3, 2.2); heart(X + (i % 2 ? 46 : -40) + 14 * sin(q * 3 + i), Y - q * 75, 15 * pop(q, 0) + .01, '#ee5d6c'); x.globalAlpha = 1; } } };
+
+// ---- the story: length, captions [time, words], sounds, picture ----
+const S = [
+{ d: 5.5, say: [[0, 'Mark and the Benches']], cue: [[1, 'pop'], [1.4, 'pop']], f(t) {
+  scenery('day', t); bench(800, G + 40, 420)(); mark(800, G + 40, t, { sit: 1, happy: t % 4 > 2.2, R: t > 2.2 && t < 4.4 ? [104, -170 + 20 * sin(t * 11)] : 0 });
+  const title = (s, y, z, a) => at(800, y, pop(t, a, .7), () => { x.lineJoin = 'round'; x.font = z + 'px ' + FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 22; x.strokeStyle = CREAM; sh(1); x.strokeText(s, 0, 0); sh(0); txt(s, 0, 0, z, RED); }, -.02);
+  title('Mark', 105, 150, .3); title('and the Benches', 232, 88, .7); } },
+
+{ d: 11, say: [[0, 'This is Mark. Mark likes benches.'], [5, 'Not chairs. Not stools.'], [8.2, 'Benches.']], cue: [[5.2, 'pop'], [6.2, 'no'], [6.4, 'pop'], [7.4, 'no'], [8.2, 'ding']], f(t) {
+  scenery('day', t); bench(860, G + 40, 400)(); const w = e(t, .3, 3.1), X = mix(-120, 860, w);
+  if (t < 3.1) mark(X, G + 52, t, { walk: t * 7.5, look: [.9, 0], happy: 0, L: [-50 + 26 * sin(t * 7.5), -20], R: [50 - 26 * sin(t * 7.5), -20] });
+  else mark(860, G + 40 - 40 * sin(PI * cl((t - 3.1) / .35)), t, { sit: 1, happy: t < 5 || t > 8, look: t > 5 && t < 8 ? [t < 6.5 ? -1 : 1, .3] : [0, 0], mouth: t > 5 && t < 8 ? 'flat' : 0, L: t > 8.1 ? [-128, -30] : 0, R: t > 8.1 ? [128, -30] : 0 });
+  hearts(t, 3.5, 860, 330); hearts(t, 8.3, 860, 330);
+  const out = 1 - e(t, 8, 8.4);
+  at(400, G + 40, pop(t, 5.2) * out, () => { for (const a of [-52, 44]) box(a, -110, 14, 112, 5, '#7b4c80', 1); box(-60, -250, 124, 150, 18, '#a267a8', 1); box(-66, -124, 136, 26, 10, '#b47bb9', 1); }); cross(400, 610, pop(t, 6.2) * out * 2.6);
+  at(1300, G + 40, pop(t, 6.4) * out, () => { line([[-20, -120], [-48, -4]], 13, '#3d6d8f', 1); line([[20, -120], [48, -4]], 13, '#3d6d8f', 1); line([[-36, -50], [36, -50]], 9, '#3d6d8f'); box(-62, -146, 124, 28, 14, '#5b98c0', 1); }); cross(1300, 650, pop(t, 7.4) * out * 2.6); } },
+
+{ d: 13, say: [[0, 'If you wanted to find Mark, you looked for a bench.'], [4.2, 'He would be on it.'], [6.9, 'Or near it.'], [9.8, 'Or under it.']], cue: [[.8, 'pluck'], [6.9, 'pop'], [9.8, 'pop']], f(t) {
+  const off = 1500 * e(t, 5.6, 7.2) + 1500 * e(t, 8.6, 10); scenery('noon', t, off); x.save(); x.translate(-off, 0);
+  piano(560, G + 40, t); const b = bench(880, G + 60, 230, { flat: 1, c: '#5b3550' }); b(); mark(880, G + 60, t, { sit: 1, happy: 1, still: 0, L: [-160 + 0, -64 + 14 * max(0, sin(t * 8))], R: [-130, -44 + 14 * max(0, sin(t * 8 + 2))], look: [-1, 0], tilt: .08 * sin(t * 4) });
+  for (let i = 0; i < 4; i++) { const q = (t * .6 + i / 4) % 1; x.globalAlpha = sin(q * PI); txt(i % 2 ? '♪' : '♫', 540 + i * 50 + 20 * sin(q * 6), 420 - q * 210, 62, INK); x.globalAlpha = 1; }
+  // near it: hugging the back of a bus stop bench
+  at(2650, G + 40, 1, () => { box(-8, -400, 16, 402, 5, '#5a6b84', 1); box(-64, -450, 128, 92, 16, '#2f77bd', 1); txt('BUS', 0, -403, 42, CREAM); });
+  mark(2300, G - 34, t, { happy: 1, tilt: .16, L: [-128, -4], R: [128, -4] }); bench(2300, G + 50, 430)(); el(2172, G - 199, 18, 14, SKIN, 1); el(2428, G - 199, 18, 14, SKIN, 1); hearts(t, 7.4, 2300, 300);
+  // under it
+  const u = bench(3800, G + 70, 420, { k: 1.35, c: '#2f9e84' }); mark(3990, G + 2, t, { rot: -PI / 2, happy: t % 3 > 1.2, k: 1, L: [-66, -40], R: [80, -150 + 14 * sin(t * 9)] }); u();
+  x.restore(); } },
+
+{ d: 11.5, say: [[0, 'One morning, some talking computers rolled into the park.'], [4.6, 'They could chat. They could rhyme. And they all said the same thing.']], cue: [[.6, 'roll'], [4.6, 'pop'], [5.8, 'pop'], [7, 'pop']], f(t) {
+  scenery('day', t); bench(300, G + 40, 330)(); mark(300, G + 40, t, { sit: 1, look: [1, 0], mouth: t > 1.2 ? 'o' : 0, brow: t > 1.2 ? .8 : 0 });
+  [['bolt', 720, 0, 'I am the smartest!', 4.6, -30], ['pip', 1020, .35, 'No, I am!', 5.8, 150], ['dot', 1340, .7, 'It is me, actually.', 7, -20]].forEach(([k, X, dl, s, a, dy]) => { const q = e(t, .5 + dl, 2.8 + dl), px = mix(X + 1150, X, q); bot(px, G + 60, k, t, { roll: px / 20, talk: t > a && t < a + 1.6, tilt: -.1 * sin(PI * q), look: [t < 4.5 ? -.6 : k === 'bolt' ? .8 : -.7, 0], hop: t > a ? 18 * abs(sin((t - a) * 6)) * (1 - e(t, a + .6, a + 1.4)) : 0 }); });
+  bubble(700, 470, 'I am the smartest!', pop(t, 4.6), 38); bubble(1030, 345 + 130, 'No, I am!', pop(t, 5.8), 38); bubble(1360, 520 - 20, 'It’s me, actually.', pop(t, 7), 38); } },
+
+{ d: 9, say: [[0, 'How could anybody tell?'], [3, 'Mark had an idea.'], [5.4, 'It was a bench.']], cue: [[3, 'ding'], [5.75, 'thump']], f(t) {
+  const sk = t > 5.65 && t < 6.1 ? 11 * sin(t * 70) * (1 - e(t, 5.65, 6.1)) : 0; x.save(); x.translate(0, sk); scenery('day', t);
+  const hop = 40 * sin(PI * cl((t - 5.7) / .4));
+  const lk = t < 3 ? [0, 0] : t < 5.4 ? [-.6, -.7] : [-.5, .4]; bot(1040, G + 60, 'bolt', t, { look: lk, hop }); bot(1240, G + 70, 'pip', t, { look: lk, hop: hop * .8 }); bot(1440, G + 60, 'dot', t, { look: lk, hop });
+  const th = t < 3; mark(330, G + 50, t, { tilt: th ? .13 * sin(t * 1.6) : 0, brow: th ? 0 : .8, mouth: th ? 'flat' : 0, happy: t > 5.8, look: th ? [.6, -.8] : [.6, -.2], R: th ? [38, -134] : t < 5.4 ? [70, -262] : [140, -120], L: t > 5.8 ? [-120, -180] : 0 });
+  if (th) for (let i = 0; i < 3; i++) txt('?', 230 + i * 100, 250 - 22 * sin(t * 3 + i), 88 * pop(t, .6 + i * .35) + .1, CREAM);
+  const k = pop(t, 3) * (1 - e(t, 5.2, 5.5)); at(350, 205, k, () => { for (let i = 0; i < 8; i++) at(0, 0, 1, () => box(76, -5, 26 + 8 * sin(t * 8 + i), 10, 5, GOLD), i * TAU / 8); el(0, 0, 58, 58, '#ffe477', 1); box(-24, 50, 48, 30, 8, '#8fa2bb', 1); line([[-16, 6], [-6, 30]], 5, '#d08a1a'); line([[16, 6], [6, 30]], 5, '#d08a1a'); });
+  if (t > 5.1) { const y = mix(-300, G + 50, cl((t - 5.1) / .6) ** 2); bench(720, y, 380, { label: 'BENCH' })(); if (t > 5.7) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const q = cl((t - 5.7) / .8); x.globalAlpha = 1 - q; el(720 + s * (190 + q * (60 + 40 * i)), G + 40 - i * 16 * q, 26 + 14 * q, 18 + 10 * q, CREAM); x.globalAlpha = 1; } }
+  x.restore(); } },
+
+{ d: 14.5, say: [[0, 'Every robot sat on the same bench and got the same questions.'], [5.4, 'Mark marked down every right answer.'], [10.2, 'Same bench, same test. That made it fair.']], cue: [[2.2, 'pop'], [3, 'ding'], [5.3, 'pop'], [6.1, 'no'], [8.4, 'pop'], [9.2, 'ding']], f(t) {
+  scenery('noon', t); bench(760, G + 50, 340)();
+  const o = [['bolt', '12', 1], ['pip', '75', 0], ['dot', '12', 1]];
+  o.forEach(([k, s, ok], i) => { const a = .9 + i * 3.1, I = e(t, a, a + .7), O = i < 2 ? e(t, a + 2.6, a + 3.1) : 0, wait = 1120 + 190 * i, home = 1080 + i * 180;
+    const px = mix(mix(home, 760, I), home, O), on = I >= 1 && O <= 0, hop = 130 * sin(PI * I) + 110 * sin(PI * O), m = t > a + 2.1 && on ? (ok ? 'happy' : 'sad') : t > 10.2 ? 'happy' : 0;
+    if (!on) bot(px, G + 60 - hop, k, t, { look: [-.8, 0], mood: m }); else bot(760, G + 50, k, t, { sit: 1, talk: t > a + 1.3 && t < a + 1.9, mood: m });
+    const q = pop(t, a + 1.3, .35) * (1 - e(t, a + 2.5, a + 2.7)); bubble(850, 405, s, q, 62, 0, 150); if (ok) tick(1000, 330, pop(t, a + 2.1, .35) * (1 - e(t, a + 2.5, a + 2.7)) * 1.5); else cross(1000, 330, pop(t, a + 2.1, .35) * (1 - e(t, a + 2.5, a + 2.7)) * 1.4); });
+  mark(400, G + 60, t, { look: [t > 10.2 ? 0 : 1, 0], happy: t > 10.2, R: [96, -190], L: t % 3.1 > 2.8 ? [-90, -120] : 0 });
+  at(560, 300, 1, () => { box(-122, -64, 244, 116, 16, '#fffdf6', 1); line([[-46, 52], [-62, 150]], 10, '#8a5a3c'); txt('7 + 5 = ?', 0, -4, 46); });
+  const n = t > 9.2 ? 3 : t > 6.1 ? 2 : t > 3 ? 1 : 0; board(175, G - 20, [['bolt', n > 0 ? 4 : 0], ['pip', n > 1 ? 2 : 0], ['dot', n > 2 ? 5 : 0]], 1); } },
+
+{ d: 12, say: [[0, 'But one bench can’t tell you everything.'], [3.2, 'So Mark made a math bench, a code bench and a story bench.'], [7.6, 'Nobody won them all.']], cue: [[1.2, 'thump'], [3.6, 'thump'], [4.5, 'thump'], [7.6, 'ding'], [8, 'ding'], [8.4, 'ding']], f(t) {
+  scenery('pink', t); [[330, 'MATH', 'dot', 1, '#d9502e'], [800, 'CODE', 'bolt', 3.4, '#2f77bd'], [1270, 'STORY', 'pip', 4.3, '#2f9e84']].forEach(([X, s, k, a, c], i) => {
+    if (t > a) bench(X, mix(-200, G + 50, drop(t, a)), 330, { c })();
+    const j = e(t, 5 + i * .3, 5.9 + i * .3); if (j > 0) { const Y = j < 1 ? -170 * sin(PI * j) : 0; bot(mix(X + (i - 1) * 350, X, j), G + 50 + Y, k, t, { sit: 1, mood: t > 7.6 ? 'happy' : 0, L: t > 7.6 ? [-90, -170 + 12 * sin(t * 9)] : 0, R: t > 7.6 ? [90, -170 - 12 * sin(t * 9)] : 0 }); }
+    if (t > a + .5) at(X, 290, pop(t, a + .5), () => { box(-105, -46, 210, 78, 14, CREAM, 1); txt(s, 0, -5, 46, c); });
+    for (const [r, c] of [[76, CREAM], [54, '#ef9f1a']]) star(X, 172, r, c, pop(t, 7.6 + i * .4), .15 * sin(t * 3 + i)); }); 
+  const mx = mix(565, 1035, e(t, 8.8, 10.6)); mark(mx, G + 100, t, { k: .92, happy: t > 7.6, walk: t > 8.8 && t < 10.6 ? t * 8 : null, look: [t < 3.4 ? -1 : 1, -.2], R: t > 3 && t < 5 ? [90, -190] : 0 }); } },
+
+{ d: 15.5, say: [[0, 'Then little Nib got every answer right. Every single one!'], [4.7, 'Mark peeked under the bench.'], [7.6, 'Somebody had stuck the answers there.'], [11, 'Nib hadn’t learned math. Nib had learned the bench.']], cue: [[1, 'ding'], [1.3, 'ding'], [1.6, 'ding'], [7.4, 'whoosh'], [7.9, 'no']], f(t) {
+  scenery('noon', t); const L = e(t, 7, 7.6), z = 1;
+  board(1360, G - 10, [['bolt', 4], ['dot', 5], ['nib', 5]], 1);
+  const nx = mix(800, 1090, e(t, 6.6, 7.2)), jump = 80 * sin(PI * e(t, 6.6, 7.2));
+  // the bench tips up on its back legs so we can see underneath
+  const R = -.62 * L; x.save(); x.translate(640, G + 50); x.rotate(R); x.translate(-640, -G - 50); bench(800, G + 50, 340, {})();
+  if (L > 0) { at(800, G - 14, [L, L], () => { box(-112, -42, 224, 104, 5, '#fffdf6', 1); txt('ANSWERS', 0, -20, 30, RED); txt('12, 8, 45, B', 0, 26, 30); box(-122, -52, 52, 20, 2, 'rgba(244,182,44,.8)'); box(70, -52, 52, 20, 2, 'rgba(244,182,44,.8)'); }, .04); }
+  x.restore();
+  if (t < 6.6) bot(800, G + 50, 'nib', t, { sit: 1, k: 1, mood: 'happy', L: [-80, -140 + 14 * sin(t * 9)], R: [80, -140 - 14 * sin(t * 9)] }); else bot(nx, G + 60 - jump, 'nib', t, { k: 1.05, mood: t > 7.6 ? 'sad' : 'sly', look: [t < 11 ? .9 : -.7, t > 11 ? .7 : 0], L: t > 7.8 && t < 11 ? [-22, -132] : 0 });
+  if (t < 4.7) mark(420, G + 60, t, { look: [1, 0], brow: t > 2.8 ? -.9 : .6, mouth: t > 2.8 ? 'flat' : 'o', tilt: t > 2.8 ? .12 : 0, R: t > 2.8 ? [36, -132] : 0 });
+  else mark(mix(420, 520, e(t, 4.7, 5.4)), G + 60, t, { lean: .42 * e(t, 5, 5.6) * (1 - e(t, 10.4, 11)), look: [1, t < 10.8 ? .6 : 0], brow: t > 7.6 && t < 10.8 ? .9 : -.3, mouth: t > 7.6 && t < 10.8 ? 'o' : 0, R: [mix(66, 150, e(t, 6.4, 7)), mix(-22, -40 - 50 * L, e(t, 6.4, 7))] });
+  at(800, 330, pop(t, 1) * (1 - e(t, 5, 5.3)), () => { txt('100%', 0, 0, 120, CREAM); txt('100%', 0, -6, 120, RED); }, .05 * sin(t * 4)); if (t < 6) confetti(t, 1); } },
+
+{ d: 13, say: [[0, 'Soon the old bench was too easy. Everybody got 100.'], [4.4, 'So Mark built a harder one.'], [8.6, 'He was very happy about that. More benches!']], cue: [[.8, 'ding'], [1.2, 'ding'], [1.6, 'ding'], [4.9, 'thump'], [5.5, 'thump'], [6.1, 'thump'], [6.7, 'thump'], [8.6, 'ding']], f(t) {
+  scenery('day', t); bench(1130, G + 50, 620)();
+  [['bolt', 930, .8], ['pip', 1130, 1.2], ['dot', 1330, 1.6]].forEach(([k, X, a]) => { bot(X, G + 50, k, t, { sit: 1, look: t > 4.6 ? [-1, -.8] : [0, 0], mood: t < 4.4 ? 'happy' : 0 }); at(X, 340 + (k === 'bolt' ? -20 : 0), pop(t, a) * (1 - e(t, 4.2, 4.6)), () => { x.lineWidth = 12; x.lineJoin = 'round'; x.strokeStyle = CREAM; x.font = '62px ' + FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.strokeText('100', 0, 0); txt('100', 0, 0, 62, '#2f9e5b'); }); });
+  const g = e(t, 4.8, 5.1) * .28 + e(t, 5.4, 5.7) * .24 + e(t, 6, 6.3) * .24 + e(t, 6.6, 6.9) * .24, h = 110 + 330 * g;
+  if (g > 0) bench(470, G + 60, 330, { h, c: '#7d4bb5', rungs: 1 })();
+  at(470, G - 135, pop(t, 7.1), () => { box(-125, -36, 250, 72, 12, CREAM, 1); txt('HARDER', 0, 2, 46); });
+  const top = t > 8.4; if (!top) { const hit = t > 4.7 && t < 7 ? sin(t * 10.5) : -1; mark(180, G + 70, t, { look: [t > 4.4 ? .7 : 1, t > 5 ? -.6 : 0], mouth: t < 4.4 ? 'flat' : 0, R: t > 4.4 && t < 7.1 ? [96, -120 + 46 * hit] : 0 }); if (t > 4.4 && t < 7.1) at(276, G - 210 + 46 * hit, 1, () => { box(-6, -78, 12, 90, 5, '#8a5a3c', 1); box(-34, -96, 68, 34, 8, '#5a6b84', 1); }, .5 + .5 * hit); }
+  else { const j = e(t, 8.4, 9.1); at(470, G + 60 - 330 - 70 * sin(PI * j), pop(t, 8.4), () => mark(0, 0, t, { sit: 1, happy: 1, k: .95, L: [-118, -196 + 12 * sin(t * 8)], R: [118, -196 - 12 * sin(t * 8)] })); hearts(t, 9, 700, 300); } } },
+
+{ d: 17, say: [[0, 'But some things don’t fit on a bench.'], [4, 'Pip never got the top score.'], [7.2, 'Pip was just very, very good at kites.'], [11.6, 'A score tells you something about a robot. It doesn’t tell you everything.']], cue: [[4.6, 'roll'], [6.6, 'whoosh'], [8.4, 'ding'], [10.2, 'pluck']], f(t) {
+  scenery('pink', t); const tx = 1060; box(tx - 24, 300, 48, G - 250, 14, '#8a5a3c', 1); line([[tx, 430], [tx - 90, 350]], 22, '#8a5a3c'); for (const [a, b, r] of [[-130, 260, 120], [120, 270, 125], [0, 150, 140]]) el(tx + a, b, r, r * .9, '#4b9966', 1); el(tx - 40, 110, 40, 26, 'rgba(255,255,255,.13)', 0, -.4);
+  const px = mix(-160, 700, e(t, 4.2, 6.2)), up = e(t, 6.5, 7.9), dn = e(t, 8.5, 10), hand = [mix(110, 205, up) - 65 * dn, mix(-30, -395, up) + 330 * dn];
+  const got = t > 8.4, kx = got ? px + hand[0] : tx - 155, ky = got ? G + 20 - 44 + hand[1] : 300;
+  const fly = e(t, 11.4, 13.2); if (!got) kite(kx, ky, .4 + .04 * sin(t * 3), t);
+  if (fly > 0) line([[430, G - 30], [520, 420], [600 + 30 * sin(t), 250 + 20 * sin(t * 1.7)]], 3, CREAM);
+  bot(px, G + 60, 'pip', t, { roll: px / 20, look: [t < 9 ? .7 : -.7, t > 6.3 && t < 9 ? -.9 : 0], mood: t > 8.4 ? 'happy' : 0, R: t > 6.4 && t < 11.4 ? hand : 0 });
+  if (got) kite(mix(kx, 600 + 30 * sin(t), fly), mix(ky, 230 + 20 * sin(t * 1.7), fly), mix(.4, -.15 + .1 * sin(t * 2), fly), t);
+  duck(mix(860, 420, e(t, 8.8, 11)), G + 74, t, { k: 1.15, sad: t < 7.6, hop: t > 8.4 ? 22 * abs(sin(t * 6)) : 0 });
+  bench(1370, G + 50, 300)(); mark(1370, G + 50, t, { sit: 1, look: [-1, -.3], happy: t > 8.6, brow: t < 7 ? -.4 : .4, L: t > 8.6 && t < 11.5 ? [-40, -90 + 8 * sin(t * 20)] : 0, R: t > 8.6 && t < 11.5 ? [6 - 8 * sin(t * 20), -96] : 0 }); } },
+
+{ d: 19, say: [[0, '“What do you call it,” asked the robots, “what you do with the benches?”'], [5, 'Mark had never thought about it.'], [8, 'The robots looked at the bench. Then they looked at Mark.'], [12.2, 'And that is how it got its name.'], [16, '(It isn’t. But Mark likes that story.)']], cue: [[8.3, 'pop'], [10, 'pop'], [12.2, 'ding'], [12.5, 'ding'], [12.8, 'ding']], f(t) {
+  scenery('dusk', t); for (let i = 0; i < 26; i++) { const k = .5 + .5 * sin(t * 2 + i * 1.9); el(i * 173 % 1600, 20 + i * 71 % 300, 2 + 2.4 * k, 2 + 2.4 * k, '#fff3c9'); }
+  bench(800, G + 50, 420)(); const lk = t < 8 ? 0 : t < 9.9 ? 1 : 2;
+  mark(800, G + 50, t, { sit: 1, happy: t > 12.2, look: t < 5 ? [-.8, 0] : t < 8 ? [.3, -.9] : [0, 0], tilt: t > 5 && t < 8 ? .12 : 0, R: t > 5 && t < 8 ? [38, -132] : t > 12.4 ? [116, -190 + 12 * sin(t * 9)] : 0, L: t > 12.4 ? [-116, -190 - 12 * sin(t * 9)] : 0, brow: t > 10 && t < 12 ? .9 : 0 });
+  [['bolt', 300, 1], ['nib', 480, 1], ['pip', 1140, -1], ['dot', 1370, -1]].forEach(([k, X, s]) => bot(X, G + 70, k, t, { look: [s, lk === 1 ? .9 : lk === 2 ? -.5 : 0], talk: t < 3.4, mood: t > 12.2 ? 'happy' : 0, hop: t > 12.2 ? 26 * abs(sin(t * 5 + X)) * (1 - e(t, 15, 17)) : 0 }));
+  duck(1010, G + 100, t, { k: .8 });
+  const j = e(t, 11.6, 12.3), big = 1 + .06 * sin(PI * cl((t - 12.2) / .4));
+  x.font = '150px ' + FONT; const wB = x.measureText('bench').width * 1.12, wM = x.measureText('mark').width * 1.12;
+  const word = (s, a, X, top) => at(mix(X, 800 + (s === 'Bench' ? -wM : wB) / 2, j), mix(300, 190, j), pop(t, a) * mix(.8, 1.12, j) * big, () => { x.font = '150px ' + FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = 24; x.strokeStyle = CREAM; if (!top) { sh(1); x.strokeText(j > .5 ? s.toLowerCase() : s, 0, 0); sh(0); } else txt(j > .5 ? s.toLowerCase() : s, 0, 0, 150, s === 'Bench' ? RED : '#c98309'); });
+  for (const top of [0, 1]) { word('Bench', 8.3, 420, top); word('Mark', 10, 1180, top); }
+  if (t > 12.2 && t < 18) confetti(t, 12.2, 50); txtEnd(t); } }
+];
+function txtEnd(t) { at(800, 330, pop(t, 16.4), () => txt('The End', 0, 0, 56, CREAM)); }
+
+// ---- page turning and playing ----
+let cur = 0, t = 0, on = true, from = -1, last = 0, said = '';
+const TURN = .85, say = document.getElementById('say'), playB = document.getElementById('play');
+const grain = document.createElement('canvas'); grain.width = grain.height = 256; { const g = grain.getContext('2d'), d = g.createImageData(256, 256); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 15; } g.putImageData(d, 0, 0); }
+function draw() {
+  const w = Math.round(cv.clientWidth * min(2, devicePixelRatio || 1)), h = Math.round(w * 9 / 16); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  SC = w / 1600; x.setTransform(SC, 0, 0, SC, 0, 0);
+  const page = (i, q) => { x.save(); x.beginPath(); x.rect(0, 0, 1600, 900); x.clip(); S[i].f(q); x.restore(); };
+  if (from >= 0 && t < TURN) {
+    const p = e(t, 0, TURN), E = mix(1600, -260, p), w2 = 40 + 230 * sin(PI * p); page(from, S[from].d);
+    x.save(); x.beginPath(); x.moveTo(E + w2, 0); x.quadraticCurveTo(E + w2 - 60, 450, E + w2, 900); x.lineTo(1700, 900); x.lineTo(1700, 0); x.clip(); page(cur, t); x.restore();
+    const g = x.createLinearGradient(E, 0, E + w2, 0); g.addColorStop(0, '#d9cdb3'); g.addColorStop(.35, '#fff8e8'); g.addColorStop(1, '#e8dcc2');
+    x.beginPath(); x.moveTo(E, 0); x.quadraticCurveTo(E - 50, 450, E, 900); x.lineTo(E + w2, 900); x.quadraticCurveTo(E + w2 - 60, 450, E + w2, 0); x.closePath(); fill(g, 1);
+  } else page(cur, t);
+  x.fillStyle = x.createPattern(grain, 'repeat'); x.fillRect(0, 0, 1600, 900);
+  let s = ''; for (const [a, q] of S[cur].say) if (t >= a) s = q; if (s !== said) say.textContent = said = s;
+}
+function go(i) { from = i > cur ? cur : -1; cur = i; t = 0; if (i > 0 && from >= 0) sfx('whoosh'); }
+function advance(dt) { const a = t; t += dt; for (const [c, n] of S[cur].cue) if (c > a && c <= t) sfx(n); if (t >= S[cur].d) { if (cur < S.length - 1) go(cur + 1); else { t = S[cur].d; on = false; playB.textContent = 'Read it again'; } } }
+document.getElementById('next').onclick = () => { if (cur < S.length - 1) { go(cur + 1); on = true; playB.textContent = 'Pause'; } };
+document.getElementById('back').onclick = () => { from = -1; cur = t > 2 ? cur : max(0, cur - 1); t = 0; on = true; playB.textContent = 'Pause'; };
+playB.onclick = () => { if (!on && cur === S.length - 1 && t >= S[cur].d) { from = -1; cur = 0; t = 0; } on = !on; playB.textContent = on ? 'Pause' : 'Play'; };
+addEventListener('keydown', ev => { if (/^(BUTTON|A)$/.test(ev.target.tagName) && ev.key === ' ') return; if (ev.key === 'ArrowRight') document.getElementById('next').click(); if (ev.key === 'ArrowLeft') document.getElementById('back').click(); if (ev.key === ' ') playB.click(); });
+
+// ---- sound: a plucky little tune and paper noises ----
+let ac = null, bus, beat = 0, nextAt = 0;
+function tone(f, when, len, vol, type = 'triangle', to = 0) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, when); if (to) o.frequency.exponentialRampToValueAtTime(to, when + len); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(vol, when + .006); g.gain.exponentialRampToValueAtTime(.0001, when + len); o.connect(g).connect(bus); o.start(when); o.stop(when + len + .02); }
+function hiss(len, vol, f) { const n = ac.sampleRate * len | 0, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * sin(PI * i / n); const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; q.type = 'bandpass'; q.frequency.value = f; g.gain.value = vol; s.connect(q).connect(g).connect(bus); s.start(); }
+function sfx(n) { if (!ac || ac.state !== 'running') return; const w = ac.currentTime; ({ pop: () => tone(320, w, .13, .3, 'sine', 820), ding: () => { tone(1047, w, .5, .16, 'sine'); tone(1568, w + .08, .6, .13, 'sine'); }, no: () => { tone(247, w, .16, .13, 'square'); tone(185, w + .15, .26, .13, 'square'); }, thump: () => { tone(150, w, .24, .6, 'sine', 45); hiss(.1, .3, 500); }, whoosh: () => hiss(.5, .35, 1500), roll: () => hiss(1.6, .25, 260), pluck: () => [523, 659, 784].forEach((f, i) => tone(f, w + i * .09, .4, .14)) })[n](); }
+const CH = [[60, 64, 67], [57, 60, 64], [65, 69, 72], [67, 71, 74]], TUNE = [76, 0, 79, 76, 74, 72, 0, 74, 72, 0, 76, 72, 69, 0, 72, 0, 77, 0, 76, 77, 81, 79, 77, 0, 79, 0, 74, 77, 76, 74, 71, 0], hz = m => 440 * 2 ** ((m - 69) / 12);
+setInterval(() => { if (!ac || ac.state !== 'running') return; if (!on) { nextAt = 0; return; } if (nextAt < ac.currentTime) nextAt = ac.currentTime + .05; while (nextAt < ac.currentTime + .35) { const c = CH[(beat >> 3) % 4], s = beat % 8; if (s === 0 || s === 4) tone(hz(c[s ? 2 : 0] - 24), nextAt, .4, .22); if (s % 2) c.forEach((m, i) => tone(hz(m), nextAt + i * .012, .2, .045)); const m = TUNE[beat % 32]; if (m && (beat >> 5) % 3 !== 2) tone(hz(m), nextAt, .34, .085); nextAt += .235; beat++; } }, 90);
+document.getElementById('snd').onclick = ev => { if (!ac) { ac = new (window.AudioContext || webkitAudioContext)(); bus = ac.createGain(); bus.gain.value = .7; bus.connect(ac.destination); ev.target.textContent = 'Turn sound off'; return; } if (ac.state === 'running') { ac.suspend(); ev.target.textContent = 'Turn sound on'; } else { ac.resume(); ev.target.textContent = 'Turn sound off'; } };
+
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__mark = { pages: S.length, at(i, q) { on = false; from = -1; cur = i; t = q; draw(); } };
+requestAnimationFrame(function f(now) { const dt = min(.06, (now - last) / 1000 || 0); last = now; if (on) advance(dt); draw(); requestAnimationFrame(f); });
+</script>
+</body>
+</html>
