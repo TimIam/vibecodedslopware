@@ -794,9 +794,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 851,
-     "date": "2026-12-30T06:17:14-07:00",
-     "note": "Version entry for Aisle of the Damned's trades between players in a dungeon"
+     "n": 853,
+     "date": "2026-12-30T06:54:54-07:00",
+     "note": "lighter shadows, what stands still is drawn once and not in every frame"
     }
    ]
   },
