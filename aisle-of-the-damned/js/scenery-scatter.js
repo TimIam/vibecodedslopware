@@ -198,7 +198,7 @@ export function loadAtlas() {
   });
   return atlasP;
 }
-export const hasProp = name => parts.has(name);
+export const hasProp = name => parts.has(name), shapesOf = name => (parts.get(name) || []).filter(p => !p.glow).map(p => p.geometry);
 
 // ---------------------------------------------------------------- instancing in chunks
 const CHUNK = 44;

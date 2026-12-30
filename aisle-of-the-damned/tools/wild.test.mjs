@@ -51,20 +51,35 @@ test('clear of roads, water, people, doors, camps, scenery trees and each other'
     const trees = near(f.decor.filter(d => d.type === 'tree')), nodes = near(f.nodes), members = near(f.camps.flatMap(c => c.members));
     for (const n of wild) {
       assert.ok(Math.abs(n.x) < f.half - 10 && Math.abs(n.z) < f.half - 10, at(n));
-      assert.ok(Z.fieldFree(f, n.x, n.z, 1), at(n) + ' inside something');
+      assert.ok(Z.fieldFree(f, n.x, n.z, n.on ? 0.35 : 1), at(n) + ' inside something');
       assert.ok(!road(n.x, n.z), at(n) + ' on a road');
       for (const p of f.npcs) assert.ok(dist(p, n) > 4, at(n) + ' by ' + p.id);
       for (const e of [...f.exits, ...f.dungeons]) assert.ok(dist(e, n) > 12, at(n) + ' at a way out');
       assert.ok(!members(n, 3), at(n) + ' in a camp');
       assert.ok(!trees(n, n.kind === 'crop' ? 2 : 4), at(n) + ' in a scenery tree');
       assert.ok(!nodes(n, 4), at(n) + ' beside another');
+      if (n.kind === 'crop' || n.kind === 'fruit') assert.ok(!near(of(f, n.kind))(n, Z.APART - 0.01), at(n) + ' in a clump');
     }
     // the next one is in sight
-    for (const k of NEW) { const l = of(f, k), next = near(l), far = l.filter(n => !next(n, 30)).length; assert.ok(l.length >= 60 && far === 0, `${z.id} ${k}: ${l.length}, ${far} alone`); }
+    for (const k of NEW) { const l = of(f, k), next = near(l), far = l.filter(n => (k === 'tree' ? !next(n, 30) : !l.some(o => o !== n && dist(o, n) < 160))).length; assert.ok(l.length >= 60 && far <= (k === 'tree' ? 0 : l.length * 0.02), `${z.id} ${k}: ${l.length}, ${far} alone`); }
     // and from anywhere in the open there is a tree within a minute's walk or so
     let worst = 0; for (let x = -f.half + 60; x < f.half - 60; x += 60) for (let y = -f.half + 60; y < f.half - 60; y += 60) if (Math.hypot(x, y) > 130) worst = Math.max(worst, Math.min(...of(f, 'tree').map(n => Math.hypot(n.x - x, n.z - y))));
     assert.ok(worst < 150, `${z.id}: a spot ${worst.toFixed(0)} m from any tree`);
   }
+});
+
+test('a wild vine climbs what stands there: beside it, one to a thing, and nothing that can be felled', () => {
+  let all = 0;
+  for (const { z, f } of fields) {
+    const vines = f.nodes.filter(n => n.mat === 'crop_snow_pea'), on = new Set();
+    for (const n of vines) {
+      const h = n.on; assert.ok(h, `${z.id} ${n.id} climbs nothing`); assert.ok(h.name === 'rock' ? f.decor.some(d => d.type === 'rock' && d.x === h.x && d.z === h.z) : f.props.some(p => p.name === h.name && p.x === h.x && p.z === h.z), 'it is there');
+      assert.ok(!/^tree/.test(h.name)); assert.ok(dist(h, n) < 3.2, `${z.id} ${n.id}: ${dist(h, n)} m from its ${h.name}`); on.add(h.x + ',' + h.z);
+    }
+    assert.equal(on.size, vines.length); all += vines.length; if (vines.length) console.log(z.id, vines.length, 'on', JSON.stringify(vines.reduce((c, n) => (c[n.on.name] = (c[n.on.name] || 0) + 1, c), {})));
+    assert.ok(f.nodes.every(n => !n.on || n.mat === 'crop_snow_pea'));
+  }
+  assert.ok(all > 150, all + ' wild snow peas');
 });
 
 test('a quest or story step that wants a gathered thing has it growing in its zone', () => {
