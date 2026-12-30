@@ -28,7 +28,7 @@ func _init(owner_flow: Node) -> void:
 	flow = owner_flow
 
 static func station_of(type: String) -> String:
-	return "register" if type == "buy" else ("cut" if type == "cut" else "inspect")
+	return "register" if type == "buy" else ("cut" if type == "cut" or type == "bag" else "inspect")
 
 ## One customer. An empty job makes the blank one an unattended counter shows.
 static func ticket(job: Dictionary, at: String) -> Dictionary:
@@ -213,7 +213,7 @@ func process(delta: float) -> void:
 	if flow.main.handbook.is_open() or flow.main.office.is_open() or flow.main.cutting.is_open():
 		return
 	if closing >= 0.0:
-		if flow.jeweler.is_open():    # the day does not end over a half-made ring
+		if flow.jeweler.is_open() or flow.prospect.is_open():    # the day does not end over a half-made ring
 			return
 		closing -= delta
 		if closing < 0.0:

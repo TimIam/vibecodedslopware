@@ -171,6 +171,33 @@ The Bench station button shows only while something is in the safe (a phone's ro
 the table itself can always be tapped from the desk, the cutting station or between customers. A tap on it
 does nothing with a customer in hand at a counter.
 
+## The prospector's bag
+
+Tim's ask: "Every so often, a prospector that looks prospectory walks into your shop and gives you a bag of
+rocks that is like a gamble on whether or not you're going to make any money off of it. But then you take the
+rocks and polish them into gems and cut them."
+
+Dusty (`People.PROSPECTOR`) calls at the cutting station, from day 7, once the desk is bought, a cut is
+learned, the register holds twice the price of a bag and no rocks are left over; three to five days apart. He
+is an extra visitor, not one of the day's customers: no rating, and no penalty for saying no or keeping him
+waiting. No employee buys for the player. The bag is $240 for five rocks (`data/rocks.gd` has every number):
+
+| Rock | Odds | A perfect cabochon of it |
+|---|---|---|
+| Just a rock | 30% | nothing, and a joke |
+| Small | 35% | $35 |
+| Good | 28% | $90 |
+| Huge | 7% | $260 |
+
+A harder cut is worth more (step 1.2, oval 1.3, cushion 1.4, brilliant 1.6 times the cabochon). Polishing
+(`rocks/screen.gd`: rub it, or hold the button) shows what it is; a gem goes to the same wheel as any stone,
+and is worth the cut's percentage of a perfect one. A hired cutter can be handed it. The cut stone goes in the
+safe with its own `worth`, to sell loose or set like a bought one. The bag's tally is one cost against what its
+stones are worth loose. `tests/balance.gd` `_prospecting` cuts 40,000 bags: an 85% cutter about breaks even
+on cabochons ($237), is ahead on step cuts ($285) and well ahead on brilliants ($379); a careless one only
+gets the money back with brilliants. Rocks can be kept, and nothing about him is saved mid-day except as the
+rest of the day is.
+
 ## Next, in the order to build it
 
 1. Matched stones: two alike make earrings and three a set, worth much more than apart. More mounts.
@@ -178,8 +205,7 @@ does nothing with a customer in hand at a counter.
 3. Commissions: "a matching pair by Friday", with a date on the day card. Weekly trends that shift which
    mounts and stones pay.
 4. Scouting runs: send a hired person out for stones and man their station while they are gone.
-5. Digging, as its own minigame: rarer stones deeper, rough that goes to the cutting wheel. The prospector's
-   gamble bag of rough rocks to polish and cut can arrive with it.
+5. Digging, as its own minigame: rarer stones deeper, rough that goes to the cutting wheel.
 6. Estate auctions: a quick look through the loupe, bidding against rivals on stones that may be fakes.
 7. Con artists whose fakes can fool the hired appraiser, so the player steps in or takes the loss.
 

@@ -318,7 +318,8 @@ func _tray() -> void:
 		row.add_child(words)
 		words.add_child(Ui.text("%s, %.1f ct" % [Gems.kind_name(s.truth), s.carats], 17))
 		var loose := Jewelry.loose(s)
-		words.add_child(Ui.text("You paid %s. Loose: %s." % [Ui.money(s.paid), Ui.money(loose)], 15,
+		var from := "Your %d%% cut." % int(s.percent) if s.get("rock", false) else "You paid %s." % Ui.money(s.paid)
+		words.add_child(Ui.text("%s Loose: %s." % [from, Ui.money(loose)], 15,
 			Style.RED if loose < int(s.paid) else Style.SOFT))
 		if s.chipped and int(s.recut) < 0:
 			words.add_child(Ui.text("Chipped edge.", 15, Style.RED))
@@ -375,12 +376,14 @@ func _mounts(s: Dictionary) -> void:
 
 func _done() -> void:
 	var p: Dictionary = made.piece
-	var loose := Gems.value(p.truth, p.carats)
+	var loose := int(p.get("loose", Gems.value(p.truth, p.carats)))
 	var full := int(p.price) - loose
 	_say("%s!" % p.name, Style.GREEN if p.percent >= 68 else (Style.PLUM if p.percent >= 45 else Style.RED), 24)
-	var perfect := Jewelry.full_added(p.set, {"truth": p.truth, "carats": p.carats, "chipped": made.chipped, "recut": made.recut})
+	var perfect := Jewelry.full_added(p.set, {"truth": p.truth, "carats": p.carats, "worth": loose,
+		"chipped": made.chipped, "recut": made.recut})
 	_say("%d%% setting: %d%% of the %s a perfect one adds = %s." % [p.percent, p.percent, Ui.money(perfect), Ui.money(full)])
-	_say("Stone and mount cost you %s. It is priced %s." % [Ui.money(p.paid), Ui.money(p.price)])
+	var spent := "The mount cost you %s." if p.get("rock", false) else "Stone and mount cost you %s."
+	_say("%s It is priced %s." % [spent % Ui.money(p.paid), Ui.money(p.price)])
 	var profit := int(p.price) - int(p.paid)
 	_say("Profit when it sells: %s." % Ui.money(profit) if profit >= 0 else "It will lose you %s." % Ui.money(-profit),
 		Style.GREEN if profit >= 0 else Style.RED)

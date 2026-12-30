@@ -89,6 +89,9 @@ static func intro(card: Control, flow: Node) -> void:
 
 ## Between days the bench is a button, once there is anything to do at it.
 static func _bench_button(box: Node, flow: Node) -> void:
+	if flow.prospect.waiting():
+		var words := "The prospector's rocks (%d)" % Game.rocks.size() if not Game.rocks.is_empty() else "The bag's tally"
+		_button(box, words, Style.TEAL, flow.prospect.open, Color.WHITE, 18)
 	if Game.safe.is_empty():
 		return
 	_button(box, "Jeweler's bench (%d)" % Game.safe.size(), Style.TEAL, flow.jeweler.open.bind(""), Color.WHITE, 18)

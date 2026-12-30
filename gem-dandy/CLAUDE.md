@@ -14,6 +14,8 @@ Breaks, his ask ("people just take 15-minute breaks throughout the day ... twice
 
 The jeweler's bench, which he asked for because after the third hire there was nothing left to do ("instead of it just giving you $30, you should have to recycle it into jewelry", "if you want to sell actual jewelry, you have to put it into a jewelry"): a stone bought from a customer goes into the safe (`Game.safe`), and is sold loose for what it is worth or set in a pendant, ring or halo ring at the bench (`queue.station` `"bench"`, from day 3, a table west of the cutting station) and sold from the counters. The old setting melts into `Game.metal`, which pays for mounts. A buyer takes one handmade piece *as well as* what they came for, so jewelry never competes with the supplier's stock. `tools/game/STAGE2.md` has the design and what comes next.
 
+The prospector, his ask: "Every so often, a prospector that looks prospectory walks into your shop and gives you a bag of rocks that is like a gamble on whether or not you're going to make any money off of it. But then you take the rocks and polish them into gems and cut them." Dusty comes to the cutting station now and then (from day 7), sells a bag of five rough rocks for $240, and each is polished, then cut; a stone is worth the cut's percentage of a perfect one. He is not a customer: no rating either way. `tools/game/STAGE2.md` has the odds.
+
 ## Where things are
 
 The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edit them**: edit `tools/game/` and export. `tools/` is kept off the public site. `tools/game/CONTRACT.md` and `STAGE2.md` describe how the parts talk to each other.
@@ -27,6 +29,8 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | The station buttons (Desk, Cutting, Register, Inspect) and the patience bars | `flow/stations.gd` |
 | Speech bubbles (who talks, where the bubble finds room); what they must keep off; the box of choices under them | `flow/bubble.gd`; `flow/clickable.gd`; `flow/dialog.gd` |
 | Customers and what they wear | `flow/people.gd` |
+| The prospector's bag: price, odds, what each rock is worth, the jokes | `data/rocks.gd` |
+| When he calls, what becomes of each rock; the screen for polishing and the tally (feel constants at the top) | `flow/prospect.gd`; `rocks/screen.gd`, `rocks/art.gd` |
 | Game rules, money, developer commands; `review` (a visit ending) and `coach` (the watching employee) | `flow/flow.gd` |
 | What a visit scores, what it does to the rating, how busy the rating makes the shop (all the numbers) | `data/rating.gd` |
 | Levels, prices, cuts, staff, wages (all stage-two numbers); tips, experience steps and how fast each skill works | `data/business.gd` |
@@ -80,13 +84,15 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 
 ## Traps
 
-- Tim: "The speech bubbles should not be over anything clickable." A new thing that can be pressed or dragged and is not a Button joins the group `clickable`, or is added to `flow/clickable.gd`; `tests/bubbles.gd` lists what is live for itself, so add it there too.
+- Tim: "The speech bubbles should not be over anything clickable." A new thing that can be pressed or dragged and is not a Button joins the group `clickable`, or is added to `flow/clickable.gd`; `tests/bubbles.gd` lists what is live for itself, so add it there too. A parting shout with nowhere free is not said at all (`bubble.gd` `optional`).
 - Tim: what people say is in a speech bubble, and no button in a box rings up a sale. Boxes are slid (or tapped; Space or Enter) across the scanner, then the card is keyed in, or the customer's bills are tapped out of their hand and the change counted out. `take_payment` and `scan_next` are for tests and skipping.
 - `flow.job`, `stage`, `customer_id` and the rest are the ticket in `flow.cur`, the customer being served. To act on anyone else use `flow.with_ticket`. Switching counters must never lose a half-done sale or haggle: `tests/play.gd` `_switching`.
 - Tim wants a low offer to earn more but cost the rating (`barter/rules.gd`: the penalty, and days of talk in `Game.sour` that halve gains and keep customers away). Keep `balance.gd`'s lowball player behind the careful one. A hired appraiser does the haggling, so the player's habits stop mattering then.
 - Tim on cutting: a bad cut must look bad, at once and wherever the piece is shown after; the stone sits right over the moving bar; and "the percentage of the cut is directly proportional to the profit". So money comes from `Business.cut_profit` and `service_fee` (percentage x what a perfect cut makes, whole dollars) and never from the grade names, which only decide stars, XP and words. Tips (a share of the price) are separate. A trade sale (counters full, or sold off in the office) follows the same rule against `trade_profit`: the rough back plus the percentage of what a perfect cut makes at `TRADE`, never a loss. Pieces cut before this keep their price; `wear` guesses their look from the grade.
 - Tim: after the tap on the angle bar it stays a second or two with the needle where it hit. Presses in that pause (phase `look`) count for nothing.
 - For the bench: `stone:<case>[:carats]` puts a stone in the safe, `bench` opens it, `bench:<score>` does the next step, `set:<mount>:<score>` makes a piece.
+- `prospector` walks him up to the wheel (needs `tool:desk`); `rocks[:dud,great,...]` puts a paid-for bag in hand, `rocks:open` opens it; `skip` does the next step.
+- A rock's cut stone carries its own `worth` (`Jewelry.loose`); anything that prices a safe stone or a set piece must use that, not `Gems.value`.
 - `break:<role>` makes that staff member's break due now. Dev commands for the cutting desk: `part:<score>[:<facets>]` cuts that many about that well (half without a number), `aim:<score>` stops the needle, `cut:<score>` finishes.
 - `shot` draws on the graphics card and refuses to run while a game is open: this is the PC Tim plays on. Only if Tim says to carry on anyway, set `SHOT_WHILE_PLAYING=1` (it still wants 3 GB free).
 - `flow/fit_scroll.gd` keeps the scroll bar's room (`SCROLL_MODE_RESERVE`). With AUTO, a line that only just fits wraps and unwraps for ever and the game freezes; `barter/test_barter.gd` checks it.

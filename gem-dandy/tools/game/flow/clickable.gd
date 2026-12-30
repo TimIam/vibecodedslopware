@@ -44,7 +44,8 @@ static func _controls(node: Node, out: Array) -> void:
 static func _shop(flow: Node, out: Array) -> void:
 	var main: Node = flow.main
 	if flow.mode != "job" or flow.stage == "verdict" or flow.stage == "cutting" or main.inspect.is_open() \
-			or main.office.is_open() or main.cutting.is_open() or flow.barter.is_open() or flow.jeweler.is_open():
+			or main.office.is_open() or main.cutting.is_open() or flow.barter.is_open() or flow.jeweler.is_open() \
+			or flow.prospect.is_open():
 		return
 	for card in [flow.title_card, flow.intro_card, flow.result_card, flow.verdict_card, flow.summary_card, flow.desk_card]:
 		if card.visible:
@@ -68,7 +69,8 @@ static func _shop(flow: Node, out: Array) -> void:
 			"stone":
 				live = at != "inspect" or flow.stage == "stone"
 			"desk":    # the cutting station's table
-				live = elsewhere.call("cut") or (flow.stage == "greet" and flow.job.get("type") == "cut")
+				live = elsewhere.call("cut") or (flow.stage == "greet" and flow.job.get("type") == "cut") \
+					or (at == "cut" and flow.prospect.waiting() and (flow.job.is_empty() or ["waiting", "walking"].has(flow.stage)))
 			"bench":    # a tap runs you to the jeweler's bench, or opens it
 				live = flow.bench_tap()
 			"manager", "computer":    # at it, a tap opens the office

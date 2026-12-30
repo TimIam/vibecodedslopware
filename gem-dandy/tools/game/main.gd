@@ -8,6 +8,7 @@ const Inspect = preload("res://inspect/inspect.gd")
 const Handbook = preload("res://inspect/handbook.gd")
 const Cutting = preload("res://cut/cutting.gd")
 const Bench = preload("res://jewel/bench.gd")
+const RockScreen = preload("res://rocks/screen.gd")
 const Office = preload("res://manage/office.gd")
 const Checkout = preload("res://checkout/checkout.gd")
 const Touch = preload("res://ui/touch.gd")
@@ -21,6 +22,7 @@ var handbook: Control
 var cutting: Control   # the cutting desk (the same area as the loupe)
 var office: Control    # stock, upgrades, staff (the whole screen)
 var bench: Control     # the safe and the jeweler's bench (over the shop's menus)
+var rocks: Control     # the prospector's rocks, being polished (the same place)
 # UI containers, back to front.
 var under: Control   # HUD, speech bubbles (the part of the screen the handbook does not cover)
 var over: Control    # forms that sit on top of the loupe view (same area)
@@ -50,6 +52,9 @@ func _ready() -> void:
 	bench = Bench.new()
 	bench.name = "Bench"
 	layer.add_child(bench)
+	rocks = RockScreen.new()
+	rocks.name = "Rocks"
+	layer.add_child(rocks)
 	handbook = Handbook.new()
 	handbook.name = "Handbook"
 	layer.add_child(handbook)
@@ -57,7 +62,7 @@ func _ready() -> void:
 	office.name = "Office"
 	layer.add_child(office)
 	top = _holder(layer, "Top")
-	for c in [under, inspect, cutting, over, bench, handbook, office, top]:
+	for c in [under, inspect, cutting, over, bench, rocks, handbook, office, top]:
 		c.theme = Style.theme()
 	flow = Flow.new()
 	flow.name = "Flow"
@@ -113,7 +118,7 @@ func layout() -> void:
 			var w := clampf(s.x * 0.37, 340.0, 500.0)
 			area.size.x = s.x - w
 			book = Rect2(s.x - w, 0, w, s.y)
-	for c in [under, inspect, cutting, over, bench]:
+	for c in [under, inspect, cutting, over, bench, rocks]:
 		c.position = area.position
 		c.size = area.size
 	handbook.position = book.position

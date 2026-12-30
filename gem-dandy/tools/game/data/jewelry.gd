@@ -64,6 +64,8 @@ static func new_stone(stone: Dictionary, paid: int, id: String, rng: RandomNumbe
 
 ## What the stone fetches loose, as it is.
 static func loose(stone: Dictionary) -> int:
+	if stone.has("worth"):    # one out of the prospector's bag, cut here: its cut settled what it is worth
+		return int(stone.worth)
 	return Gems.value(stone.truth, float(stone.carats))
 
 ## Whether its chip still shows: a recut takes it out, as far as the recut went.
@@ -101,11 +103,12 @@ static func piece(stone: Dictionary, mount: String, score: float, marks: Diction
 	return {"id": id, "kind": m.kind, "species": stone.species, "set": mount, "percent": percent, "quality": grade,
 		"name": "%s %s %s" % [GRADES[grade], short_name(stone.truth), m.noun],
 		"price": price(mount, stone, percent), "paid": int(stone.paid) + cost(mount),
-		"truth": stone.truth, "carats": float(stone.carats), "tint": stone.tint, "marks": marks}
+		"truth": stone.truth, "carats": float(stone.carats), "tint": stone.tint, "marks": marks, "loose": loose(stone),
+		"rock": stone.get("rock", false)}
 
 ## Whole numbers come back from a save as decimals.
 static func tidy(stone: Dictionary) -> Dictionary:
-	for key in ["paid", "scrap", "recut"]:
+	for key in ["paid", "scrap", "recut", "worth", "percent"]:
 		if stone.has(key):
 			stone[key] = int(stone[key])
 	return stone

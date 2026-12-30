@@ -35,7 +35,7 @@ func ready(who: Dictionary) -> bool:
 
 ## Who is hired to do a job like this, wherever the player is, or {}. Lessons are always the player's own.
 func helper(job: Dictionary) -> Dictionary:
-	if flow.tutorial():
+	if flow.tutorial() or job.type == "bag":    # the prospector's gamble is the player's own
 		return {}
 	var role: String = {"buy": "cashier", "sell": "appraiser", "appraise": "appraiser", "cut": "cutter"}[job.type]
 	if flow.breaks.away(role):    # their counter waits, or the player covers it (breaks.gd)

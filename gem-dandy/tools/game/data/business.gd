@@ -170,7 +170,7 @@ static func trade_profit(species: String, cut: String) -> int:
 ## proportional to the cut): the rough back, and the percentage of a perfect cut's profit at the trade.
 static func trade_price(piece: Dictionary) -> int:
 	if piece.has("set"):    # made at the bench: the stone's worth, and half of what setting it added
-		var loose := Gems.value(piece.truth, float(piece.carats))
+		var loose := int(piece.get("loose", Gems.value(piece.truth, float(piece.carats))))
 		return loose + Cents.whole(maxi(0, int(piece.price) - loose) * 0.5)
 	if not (piece.has("cut") and piece.has("percent")):    # from before the percentage was kept
 		return Cents.whole(float(piece.price) * TRADE)

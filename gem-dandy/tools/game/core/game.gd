@@ -34,6 +34,10 @@ var next_piece := 1             # numbers new pieces so their ids never repeat
 var paid_lessons: Array = []    # cuts whose lesson is paid for but not passed yet
 var order_taught := false       # the first cutting order has been walked through
 var rough_today := 0            # rough stones bought from the supplier today
+var rocks: Array = []           # the prospector's, still in the bag (data/rocks.gd)
+var bag := {}                   # the tally of the bag in hand: {paid, worth}
+var prospect_day := 0           # the day he next comes round; 0 before he has ever been due
+var prospect_met := false       # he has explained himself once
 var stats := {"right": 0, "wrong": 0, "sales": 0, "made": 0}
 var handbook_tab := "basics"    # where the handbook was left
 var handbook_scroll := {}       # tab -> scroll position
@@ -100,6 +104,10 @@ func reset() -> void:
 	paid_lessons = []
 	order_taught = false
 	rough_today = 0
+	rocks = []
+	bag = {}
+	prospect_day = 0
+	prospect_met = false
 	stats = {"right": 0, "wrong": 0, "sales": 0, "made": 0}
 	handbook_tab = "basics"
 	handbook_scroll = {}
@@ -116,6 +124,7 @@ func save_game() -> void:
 		"day": day, "money": money, "reputation": reputation, "sour": sour, "upgrades": upgrades, "stats": stats, "version": SAVE_VERSION, "xp": xp, "staff": staff, "learned": learned,
 		"tools": tools, "rough": rough, "stock": stock, "expansion": expansion, "next_piece": next_piece, "paid_lessons": paid_lessons, "order_taught": order_taught, "rough_today": rough_today,
 		"safe": safe, "waiting": waiting, "metal": metal,
+		"rocks": rocks, "bag": bag, "prospect_day": prospect_day, "prospect_met": prospect_met,
 		"handbook_tab": handbook_tab, "handbook_scroll": handbook_scroll, "sound": sound, "started": started}))
 
 func load_game() -> void:
@@ -142,6 +151,12 @@ func load_game() -> void:
 	safe = d.get("safe", [])    # saves from before the bench have none of the three
 	waiting = d.get("waiting", [])
 	metal = int(d.get("metal", 0))
+	rocks = d.get("rocks", [])
+	bag = d.get("bag", {})
+	for k in bag:
+		bag[k] = int(bag[k])
+	prospect_day = int(d.get("prospect_day", 0))
+	prospect_met = d.get("prospect_met", false)
 	for stone in safe:
 		Jewelry.tidy(stone)
 	expansion = int(d.get("expansion", 1))
@@ -164,6 +179,8 @@ func load_game() -> void:
 		if p.has("set"):    # made at the bench, which came after money was in cents
 			p.paid = int(p.paid)
 			p.percent = int(p.percent)
+			if p.has("loose"):
+				p.loose = int(p.loose)
 	handbook_tab = d.get("handbook_tab", "basics")
 	handbook_scroll = d.get("handbook_scroll", {})
 	sound = d.get("sound", true)

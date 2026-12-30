@@ -117,8 +117,10 @@ func sell_loose(id: String) -> int:
 	flow.gain_xp(Business.XP.sale)
 	Sfx.play("kaching" if got >= int(s.paid) else "pop")
 	if flow.mode == "job":
-		flow.day_log.append({"text": "You sold the %s loose: paid %s, got %s." % [Jewelry.short_name(s.truth),
-			Ui.money(s.paid), Ui.money(got)], "good": signi(got - int(s.paid))})
+		var words := "You sold the %s loose: paid %s, got %s." % [Jewelry.short_name(s.truth), Ui.money(s.paid), Ui.money(got)]
+		if s.get("rock", false):
+			words = "You sold your %s from the prospector's bag loose for %s." % [Jewelry.short_name(s.truth), Ui.money(got)]
+		flow.day_log.append({"text": words, "good": signi(got - int(s.paid))})
 	_keep()
 	return got
 

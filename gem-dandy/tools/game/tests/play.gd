@@ -7,6 +7,7 @@ extends SceneTree
 ## real save.
 
 const Gems = preload("res://data/gems.gd")
+const Rocks = preload("res://data/rocks.gd")
 const Jewelry = preload("res://data/jewelry.gd")
 const Days = preload("res://flow/days.gd")
 const Rating = preload("res://data/rating.gd")
@@ -83,6 +84,7 @@ func _run() -> void:
 	await _customers_pay()
 	await _cents()
 	await _word_of_mouth()
+	await _prospector()
 	await _dev_commands()
 	await _real_walk_in()
 	await _real_staff()
@@ -1871,6 +1873,205 @@ func _jeweling() -> void:
 		and typeof(saved.safe[0].scrap) == TYPE_INT and saved.metal == 500 and saved.waiting.size() == 1
 		and typeof(saved.waiting[0].percent) == TYPE_INT, "%s %s" % [saved.safe, saved.waiting])
 	saved.free()
+
+## A day at the wheel: a cutting station, a cut learned, money to spare, and nobody else about.
+func _digging(day := 9, cuts := ["cabochon"]) -> void:
+	await _quiet_shop(day)
+	game.tools = ["desk", "dops"]
+	game.learned = cuts.duplicate()
+	game.xp = Business.LEVELS[2]    # level 3: the wheel's harder cuts are open
+	game.level = 3
+	game.money = 2000 * D
+	game.rocks = []
+	game.bag = {}
+	game.safe = []
+	game.prospect_day = 0
+	game.prospect_met = false
+	flow.sync_shop()
+
+## Cuts whatever rock the screen is on, to this score.
+func _wheel(score: float) -> void:
+	main.rocks.do_step()    # "Cut it" (and the cut, when there is more than one)
+	if main.rocks.view == "cuts":
+		main.rocks.do_step()
+	await _cut(score)
+
+func _prospector() -> void:
+	print("the prospector's bag of rocks")
+	var screen: Control = main.rocks
+	var prospect: RefCounted = flow.prospect
+
+	# Who he comes to, and when.
+	await _digging()
+	_check("he calls on a shop with a wheel, a cut and money", prospect.eligible())
+	for case in [["before day %d" % Rocks.FIRST_DAY, "day", 6], ["without the cutting desk", "tools", []],
+			["before a cut is learned", "learned", []], ["on a thin register", "money", Rocks.NEEDS - D]]:
+		var was = game.get(case[1])
+		game.set(case[1], case[2])
+		_check("not %s" % case[0], not prospect.eligible())
+		game.set(case[1], was)
+	var jobs: Array = [{"type": "buy"}, {"type": "buy"}]
+	prospect.schedule(jobs)
+	_check("the first time he only fixes a day", jobs.size() == 2 and game.prospect_day == 10, str(game.prospect_day))
+	game.day = 10
+	prospect.schedule(jobs)
+	_check("and on it he is one more, never the first through the door",
+		jobs.size() == 3 and jobs[0].type == "buy" and jobs.any(func(j): return j.type == "bag"), str(jobs))
+	_check("he is still due until he has been dealt with", game.prospect_day == 10)
+
+	# Buying.
+	await _digging()
+	for role in Business.ROLE_ORDER:
+		flow.dev_command("hire:" + role)
+	flow._force_job({"type": "bag"})
+	_check("he waits at the cutting station", flow.queue.station == "cut" and flow.job.type == "bag"
+		and flow.stage == "greet" and flow.job.person.name == "Dusty", "%s %s %s" % [flow.queue.station, flow.stage, flow.job])
+	_check("no employee buys for you", flow.team.helper(flow.job).is_empty())
+	_check("he says the price before anything is paid", _has_text(flow.dialog.bubble, Ui.money(Rocks.BAG_PRICE)))
+	var money: int = game.money
+	var stars: float = game.reputation
+	_check("Buy the bag", _press(flow.dialog, "Buy the bag"))
+	_check("the bag is paid for and in hand", game.money == money - Rocks.BAG_PRICE and game.rocks.size() == Rocks.BAG_SIZE
+		and game.bag == {"paid": Rocks.BAG_PRICE, "worth": 0}, "%d %d %s" % [game.money, game.rocks.size(), game.bag])
+	_check("the rocks have ids of their own", game.rocks.map(func(r): return r.id).reduce(func(a, id): return a + [id] if not id in a else a, []).size() == Rocks.BAG_SIZE)
+	_check("he is not due again for a few days", game.prospect_day - game.day >= Rocks.GAP[0]
+		and game.prospect_day - game.day <= Rocks.GAP[1])
+	_check("no second bag while this one is unopened", not prospect.eligible())
+	_check("he is not a review", game.reputation == stars)
+
+	# Saying no, and giving up.
+	await _digging()
+	flow._force_job({"type": "bag"})
+	money = game.money
+	_check("No, thank you", _press(flow.dialog, "No, thank you") and game.money == money and game.rocks.is_empty()
+		and game.reputation == stars)
+	await _digging()
+	flow._force_job({"type": "bag"})
+	stars = game.reputation
+	flow.give_up(flow.queue.head("cut"))
+	_check("if he gives up waiting the shop's name does not suffer", game.reputation == stars and flow.queue.gave_up == 0
+		and flow.queue.head("cut").is_empty())
+	await _digging()
+	flow._force_job({"type": "bag"})
+	game.money = Rocks.BAG_PRICE - D
+	flow._say_greet()
+	var buy: Array = flow.dialog.buttons.filter(func(b): return b.text == "Buy the bag")
+	_check("he cannot be paid with money you do not have", buy.size() == 1 and buy[0].disabled)
+	flow.prospect.buy()
+	_check("and nothing is taken", game.money == Rocks.BAG_PRICE - D and game.rocks.is_empty())
+
+	# Polishing and cutting, with a bag of known rocks.
+	await _digging(9, ["cabochon", "step"])
+	flow.dev_command("rocks:dud,small,good,great,good")
+	_check("the wheel offers the bag", prospect.waiting() and flow.go("cut") or flow.queue.station == "cut")
+	_check("the bag opens at the wheel", prospect.open() and screen.visible and screen.view == "tray")
+	_check("an unpolished rock shows nothing", _has_text(screen, "A dirty rock") and not _has_text(screen, "rough"))
+	screen.pick(game.rocks[0].id)
+	_check("it is to be polished", screen.view == "polish" and screen.dirt() == 1.0)
+	screen.press(screen.board.centre(), "pointer")
+	for i in 40:
+		screen.drag(screen.board.centre() + Vector2(8, 0), Vector2(8, 0))
+	screen.release("pointer")
+	_check("rubbing takes the dirt off where you rub", screen.view == "polish" and screen.dirt() < 0.95 and screen.dirt() > 0.3, str(screen.dirt()))
+	screen.press(Vector2.INF, "button")
+	for i in 400:
+		screen.advance(0.05)
+	_check("and holding the button finishes it: a dud is only a rock", screen.view == "dud" and game.rocks.size() == 4, screen.view)
+	screen.do_step()
+	screen.do_step()    # pick the next
+	screen.do_step()    # polish it
+	_check("a gem shows itself", screen.view == "reveal" and game.rocks[0].polished and _has_text(screen, "rough"), screen.view)
+	var rock: Dictionary = game.rocks[0].duplicate()
+	screen.do_step()
+	_check("with two cuts learned it asks which", screen.view == "cuts")
+	screen.cut_with("step")
+	_check("and goes to the wheel", main.cutting.is_open() and not screen.visible)
+	flow.desk.on_cancelled()
+	main.cutting.close()
+	_check("walking away from the wheel leaves it rough", screen.visible and game.rocks.size() == 4 and game.safe.is_empty())
+	screen.cut_with("step")
+	await _cut(0.8)
+	var worth := Rocks.worth(rock.tier, "step", 80)
+	_check("an 80% cut is worth 80% of a perfect one", game.safe.size() == 1 and int(game.safe[0].worth) == worth
+		and worth == Cents.whole(Rocks.full_worth(rock.tier, "step") * 0.8), "%d %s" % [worth, game.safe])
+	_check("it is a real stone in the safe, loose", Jewelry.loose(game.safe[0]) == worth and game.safe[0].truth == Rocks.TRUTH[rock.species])
+	_check("and the tally counts it", game.bag.worth == worth and game.rocks.size() == 3 and screen.view == "cut")
+	for percent in [0, 25, 50, 80, 100]:
+		_check("the percentage rule at %d%%" % percent, Rocks.worth("great", "cabochon", percent)
+			== Cents.whole(percent * Rocks.full_worth("great", "cabochon") / 100.0))
+	_check("a harder cut is worth more", Rocks.full_worth("good", "brilliant") > Rocks.full_worth("good", "cabochon"))
+
+	# A hired cutter may do it.
+	flow.dev_command("hire:cutter")
+	screen.do_step()    # back to the bag
+	screen.do_step()
+	screen.do_step()
+	var safe: int = game.safe.size()
+	_check("with a cutter about, they are offered", screen.view == "reveal" and _has_button(screen, "Hand it to"))
+	_check("and their cut counts the same way", _press(screen, "Hand it to") and screen.view == "cut"
+		and game.safe.size() == safe + 1 and game.safe[-1].cut == "step", "%s %s" % [screen.view, game.safe])
+
+	# The rest of the bag, then the tally.
+	for i in 40:
+		if screen.view == "tally":
+			break
+		if screen.view in ["reveal", "cuts"]:
+			await _wheel(0.6)
+		else:
+			screen.do_step()
+	var total := 0
+	for s in game.safe:
+		total += int(s.worth)
+	_check("the tally says what was paid and what it came to", screen.view == "tally" and game.rocks.is_empty()
+		and game.bag.worth == total and _has_text(screen, "You paid %s." % Ui.money(Rocks.BAG_PRICE))
+		and _has_text(screen, Ui.money(total)), "%s %s %d" % [screen.view, game.bag, total])
+	_check("Done puts the bag away", _press(screen, "Done") and not screen.visible and game.bag.is_empty() and not prospect.waiting())
+
+	# The stone sets and sells like any other.
+	var stone: Dictionary = game.safe[0]
+	var loose := Jewelry.loose(stone)
+	money = game.money
+	var piece := Jewelry.piece(stone, "ring", 1.0, {}, "t1")
+	_check("set in a ring it is worth more than loose", piece.price == loose + Jewelry.full_added("ring", stone) and piece.price > loose)
+	_check("and the trade goes by its cut, not by its weight", Business.trade_price(piece) == loose + Cents.whole((piece.price - loose) * 0.5))
+	flow.jeweler.sell_loose(stone.id)
+	_check("or sells loose for what its cut made it", game.money == money + loose, "%d" % (game.money - money))
+
+	# Mid-day, a polished rock and a cut stone go back with the morning; between days they are kept.
+	await _digging()
+	flow.dev_command("rocks:good,great")
+	flow.go("cut")
+	prospect.open()
+	screen.pick(game.rocks[0].id)
+	screen.do_step()
+	_check("the day does not end over an open bag", screen.view == "reveal")
+	flow.queue.closing = 0.1
+	flow.queue.process(1.0)
+	_check("closing waits for it", flow.mode == "job")
+	screen.close()
+	prospect.close()
+	var saved: Dictionary = flow._shop_now(true)
+	_check("the bag is part of what a day changes", saved.has("rocks") and saved.has("bag") and saved.has("prospect_day"))
+	var path := "user://gem_dandy_test_rocks.json"
+	var script := GDScript.new()
+	script.source_code = FileAccess.get_file_as_string("res://core/game.gd").replace("user://gem_dandy.json", path)
+	script.reload()
+	var kept: Node = script.new()
+	kept.rocks = [{"id": "s9", "tier": "good", "species": "ruby", "carats": 0.8, "polished": true}]
+	kept.bag = {"paid": Rocks.BAG_PRICE, "worth": 90 * D}
+	kept.safe = [Rocks.stone(kept.rocks[0], "cabochon", 80, Color.RED)]
+	kept.save_game()
+	var back: Node = script.new()
+	back.load_game()
+	_check("rocks, tally and cut stones come back from a save", back.rocks.size() == 1 and back.rocks[0].polished
+		and back.bag == kept.bag and Jewelry.loose(back.safe[0]) == Rocks.worth("good", "cabochon", 80),
+		"%s %s %s" % [back.rocks, back.bag, back.safe])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	kept.free()
+	back.free()
+	game.rocks = []
+	game.bag = {}
+	game.safe = []
 
 ## Loads `data` with the real loading code, pointed at a file of its own.
 func _loaded(data: Dictionary) -> Node:

@@ -14,6 +14,7 @@ extends SceneTree
 const Business = preload("res://data/business.gd")
 const Gems = preload("res://data/gems.gd")
 const Jewelry = preload("res://data/jewelry.gd")
+const Rocks = preload("res://data/rocks.gd")
 const Days = preload("res://flow/days.gd")
 const Barter = preload("res://barter/rules.gd")
 const Rating = preload("res://data/rating.gd")
@@ -66,9 +67,49 @@ func _initialize() -> void:
 	_recovery()
 	_staff_value()
 	_cutting_value()
+	_prospecting()
 	_loops()
 	_stuck()
 	quit()
+
+# ================================================================ the prospector's bag
+
+## Many bags, cut by different hands: what comes out against what was paid. "Set" also puts every stone that
+## is worth a ring's mount into one (a perfect setting is not assumed: the same hands set it).
+func _prospecting() -> void:
+	const BAGS := 40000
+	print("\nthe prospector's bag: %s for %d rocks, %d bags each" % [Cents.words(Rocks.BAG_PRICE), Rocks.BAG_SIZE, BAGS])
+	print("  who cuts, how        avg loose  median  bags that lose  double it   avg set in rings")
+	var rng := RandomNumberGenerator.new()
+	for hands in [["careless 60%", 0.60], ["good 85%", 0.85], ["perfect", 1.0]]:
+		for cut in ["cabochon", "step", "brilliant"]:
+			rng.seed = 7
+			var all := []
+			var total := 0.0
+			var set_total := 0.0
+			var lose := 0
+			var twice := 0
+			for i in BAGS:
+				var loose := 0
+				var made := 0
+				for rock in Rocks.bag(rng):
+					if rock.tier == "dud":
+						continue
+					var score := 1.0 if hands[1] >= 1.0 else clampf(float(hands[1]) + rng.randf_range(-0.07, 0.07), 0.0, 1.0)
+					rock["id"] = "r"
+					var stone := Rocks.stone(rock, cut, Business.percent(score), Color.WHITE)
+					var worth := int(stone.worth)
+					loose += worth
+					var more: int = Jewelry.added("ring", stone, Business.percent(score)) - Jewelry.cost("ring")
+					made += worth + maxi(0, more)
+				all.append(loose)
+				total += loose
+				set_total += made
+				lose += 1 if loose < Rocks.BAG_PRICE else 0
+				twice += 1 if loose >= 2 * Rocks.BAG_PRICE else 0
+			all.sort()
+			print("  %-12s %-9s %8s %8s %11.0f%% %10.0f%% %14s" % [hands[0], cut, Cents.words(Cents.whole(total / BAGS)),
+				Cents.words(all[BAGS / 2]), 100.0 * lose / BAGS, 100.0 * twice / BAGS, Cents.words(Cents.whole(set_total / BAGS))])
 
 # ================================================================ the shop
 

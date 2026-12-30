@@ -43,6 +43,7 @@ func _run() -> void:
 		await _appraisal()
 		await _haggle()
 		await _cutting_order()
+		await _prospector()
 		await _walkouts()
 		await _line()
 		await _staff_day()
@@ -217,6 +218,25 @@ func _cutting_order() -> void:
 	flow.desk.on_finished({"score": 0.95, "quality": "superb"})
 	await _watch("cut stone handed over", 1.6)
 	flow.carry_on()
+
+## The prospector at the wheel: his pitch, his thanks, and the wheel with his bag waiting beside it.
+func _prospector() -> void:
+	await _day(9)
+	game.money = 5000 * 100
+	game.rocks = []
+	game.bag = {}
+	flow._force_job({"type": "bag"})
+	await _watch("the prospector's pitch", 1.8)
+	flow.prospect.buy()
+	await _watch("the bag bought", 1.6)
+	flow.carry_on()
+	await _watch("the wheel with a bag waiting", 1.0)
+	flow._force_job({"type": "bag"})
+	flow.prospect.decline()
+	await _watch("the prospector turned down", 1.2)
+	flow.carry_on()
+	game.rocks = []
+	game.bag = {}
 
 ## The jeweler's bench: its button and its table in the shop, alone and beside the cutting station.
 func _bench() -> void:

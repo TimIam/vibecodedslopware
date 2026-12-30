@@ -13,6 +13,7 @@ extends Control
 ## The stone and its wheel sit right on top of the moving bar (_relayout), so both are seen at once.
 
 const Business = preload("res://data/business.gd")
+const Cents = preload("res://data/cents.gd")
 const Gems = preload("res://data/gems.gd")
 const Style = preload("res://ui/style.gd")
 const Geo = preload("res://cut/geo.gd")
@@ -728,7 +729,11 @@ func _show_money() -> void:
 	if not _money.visible:
 		return
 	var percent := Business.percent(score())
-	if pay == "recut":
+	if pay == "rock":
+		var top := int(_order.get("top", 0))
+		_money_big.text = "%d%% of %s = %s" % [percent, Ui.money(top), Ui.money(Cents.whole(percent * top / 100.0))]
+		_money_small.text = "What it is worth loose. Set it in jewelry for more."
+	elif pay == "recut":
 		var kept := Jewelry.CHIPPED + (1.0 - Jewelry.CHIPPED) * percent / 100.0
 		_money_big.text = "%d%% recut" % percent
 		_money_small.text = "Setting it now adds %d%% of what a flawless stone would." % roundi(kept * 100.0)

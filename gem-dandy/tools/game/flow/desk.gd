@@ -12,6 +12,7 @@ const Ui = preload("res://flow/ui.gd")
 const Screens = preload("res://flow/screens.gd")
 const Rating = preload("res://data/rating.gd")
 const Jewelry = preload("res://data/jewelry.gd")
+const Rocks = preload("res://data/rocks.gd")
 
 var flow: Node
 var task := {}            # what the open desk is for: {why: "lesson"|"own"|"order", cut, species, index}
@@ -166,6 +167,27 @@ func _back_to_bench(t: Dictionary) -> void:
 	flow.main.bench.visible = true
 	flow.main.bench.work(t.id)
 
+# ---------------------------------------------------------------- a rock from the prospector's bag
+
+## A polished rock goes to the wheel. The score is the percentage it is worth.
+func rock(id: String, cut: String) -> bool:
+	var found: Dictionary = flow.prospect.rock(id)
+	if found.is_empty() or not found.polished or not usable().has(cut) or not task.is_empty():
+		return false
+	task = {"why": "rock", "id": id, "cut": cut, "species": found.species}
+	flow.main.rocks.visible = false
+	_open({"species": found.species, "cut": cut, "practice": false,
+		"title": "The prospector's %s" % Gems.SPECIES[found.species].one, "pay": "rock", "top": Rocks.full_worth(found.tier, cut)})
+	return true
+
+func _rock_done(t: Dictionary, score: float) -> void:
+	flow.main.shop.set_view("cutting" if flow.mode == "job" else flow.home_view())
+	var got: Dictionary = flow.prospect.cut_done(t.id, t.cut, Business.percent(score))
+	if got.is_empty():
+		flow.main.rocks.back_from_wheel()
+	else:
+		flow.main.rocks.came_out(got)
+
 # ---------------------------------------------------------------- customers' orders
 
 func accept_order() -> void:
@@ -262,6 +284,8 @@ func on_finished(outcome: Dictionary) -> void:
 			_order_done(t, score)
 		"recut":
 			_recut_done(t, score)
+		"rock":
+			_rock_done(t, score)
 
 ## Walking away: a paid lesson can be taken again, a rough stone stays rough, an order waits.
 func on_cancelled() -> void:
@@ -272,6 +296,9 @@ func on_cancelled() -> void:
 	flow.main.shop.set_desk_busy(false)
 	if t.why == "recut":
 		_back_to_bench(t)
+	elif t.why == "rock":    # it stays rough
+		flow.main.shop.set_view("cutting" if flow.mode == "job" else flow.home_view())
+		flow.main.rocks.back_from_wheel()
 	elif t.why == "order":
 		flow.stage = "greet"
 		flow._view()

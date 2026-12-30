@@ -27,13 +27,16 @@ const Hud = preload("res://flow/hud.gd")
 const Register = preload("res://flow/register.gd")
 ## What a day changes: none of it is saved until the day is over.
 const DAY_FIELDS := ["money", "reputation", "sour", "xp", "level", "stats", "stock", "rough", "rough_today", "next_piece",
-	"staff", "learned", "tools", "upgrades", "expansion", "paid_lessons", "order_taught", "safe", "waiting", "metal"]
+	"staff", "learned", "tools", "upgrades", "expansion", "paid_lessons", "order_taught", "safe", "waiting", "metal",
+	"rocks", "bag", "prospect_day", "prospect_met"]
 const Pointer = preload("res://flow/pointer.gd")
 const Screens = preload("res://flow/screens.gd")
 const Hints = preload("res://flow/hints.gd")
 const Business = preload("res://data/business.gd")
 const Cents = preload("res://data/cents.gd")
 const Desk = preload("res://flow/desk.gd")
+const Prospect = preload("res://flow/prospect.gd")
+const Rocks = preload("res://data/rocks.gd")
 const Team = preload("res://flow/team.gd")
 const Breaks = preload("res://flow/breaks.gd")
 const News = preload("res://flow/news.gd")
@@ -70,6 +73,7 @@ var stock: Array:              # the counters: pieces the shop owns (Game.stock)
 		Game.stock = value
 var desk: RefCounted           # the cutting desk's work (desk.gd)
 var jeweler: RefCounted        # the safe and the jeweler's bench (jeweler.gd)
+var prospect: RefCounted       # the prospector and his rocks (prospect.gd)
 var team: RefCounted           # hired help (team.gd)
 var breaks: RefCounted         # and their breaks, by the shop's clock (breaks.gd)
 var jobs: Array = []           # today's customers, in the order they walk in
@@ -151,6 +155,8 @@ func setup(owner_main: Node) -> void:
 	breaks = Breaks.new(self)
 	jeweler = Jeweler.new(self)
 	main.bench.jeweler = jeweler
+	prospect = Prospect.new(self)
+	main.rocks.prospect = prospect
 	queue = Queue.new(self)
 	hud = Hud.new()
 	main.under.add_child(hud)
@@ -238,6 +244,7 @@ func setup(owner_main: Node) -> void:
 	main.office.cut_requested.connect(desk.own)
 	main.office.upgrade_requested.connect(_on_upgrade_requested)
 	main.office.bench_requested.connect(_on_bench_requested)
+	main.office.rocks_requested.connect(_on_rocks_requested)
 	main.shop.desk_clicked.connect(_on_desk_clicked)
 	main.shop.bench_clicked.connect(_on_bench_clicked)
 	barter.deal.connect(_on_haggle_deal)
@@ -263,7 +270,7 @@ func _process(delta: float) -> void:
 				open_register()
 	_asides()
 	hud.visible = mode == "job" and not main.inspect.is_open() and stage != "verdict" and stage != "cutting" \
-		and not jeweler.is_open()
+		and not jeweler.is_open() and not prospect.is_open()
 	hud.set_time(breaks.text() if breaks.active() else "")
 	if job.has("stone") and main.handbook.is_open() and Game.handbook_tab == job.stone.species:
 		looked_up = true
@@ -341,6 +348,7 @@ func _shout(who: String, line: String, id: int) -> void:
 	var shout: Control = Bubble.new()
 	shout.add_to_group("shouts")
 	shout.shy = _bubble_shy
+	shout.optional = true
 	main.over.add_child(shout)
 	# Parting words keep off what others are saying, too.
 	var keep := func() -> Array:
@@ -350,6 +358,9 @@ func _shout(who: String, line: String, id: int) -> void:
 				out.append(other.rect())
 		return out
 	shout.say(who, line, _speaker(id), keep, SHOUT)
+	if not shout.visible:    # nowhere to put it
+		shout.queue_free()
+		return
 	shout.visibility_changed.connect(shout.queue_free)
 
 # ---------------------------------------------------------------- title and days
@@ -369,6 +380,7 @@ func _clear_screens() -> void:
 			shout.queue_free()
 	_put_away_desk()
 	jeweler.close(false)
+	prospect.close(false)
 	leave_office()
 	if main.inspect.is_open():
 		main.inspect.close()
@@ -448,8 +460,10 @@ func start_day() -> void:
 func _make_jobs() -> Array:
 	if Days.TUTORIAL.has(Game.day):
 		return (Days.TUTORIAL[Game.day].jobs as Array).duplicate(true)
-	return Days.normal_jobs(rng, Game.upgrades, Game.money, Game.expansion, desk.usable(), Game.reputation,
+	var today := Days.normal_jobs(rng, Game.upgrades, Game.money, Game.expansion, desk.usable(), Game.reputation,
 		Barter.talk(Game.sour))
+	prospect.schedule(today)    # an extra: he is not one of the day's customers
+	return today
 
 func tutorial() -> bool:
 	return Days.TUTORIAL.has(Game.day)
@@ -481,9 +495,11 @@ func _person() -> Dictionary:
 
 func _prepare(spec: Dictionary) -> Dictionary:
 	var j := spec.duplicate(true)
-	j["person"] = _person()
+	j["person"] = People.PROSPECTOR if j.type == "bag" else _person()
 	j["happy"] = true
-	if j.type == "cut":
+	if j.type == "bag":
+		j["line"] = ""
+	elif j.type == "cut":
 		var wish: String = People.pick(People.CUT, rng)
 		j["line"] = wish.replace("{species}", Gems.SPECIES[j.species].one).replace("{cut}", Desk.a_cut(j.cut))
 		j["teach"] = not Game.order_taught and not tutorial()
@@ -612,6 +628,8 @@ func go(to: String) -> bool:
 		return false
 	if to != "bench":
 		jeweler.close(false)
+	if to != "cut":
+		prospect.close(false)
 	_suspend()
 	queue.station = to
 	var front: Dictionary = queue.head(to)
@@ -632,6 +650,8 @@ func _on_player_arrived(where: String) -> void:
 	if travelling and where == queue.station:
 		travelling = false
 		_present()
+		if prospect.coming and where == "cut":
+			prospect.open()
 
 ## Takes this counter's things off the screen, keeping where they had got to.
 func _suspend() -> void:
@@ -659,6 +679,8 @@ func _present() -> void:
 				dialog.rest(_desk_choices())
 			elif queue.station == "bench" and not jeweler.is_open():
 				jeweler.open()
+			elif queue.station == "cut" and prospect.waiting() and not prospect.is_open():
+				dialog.rest(_rock_choices())
 		return
 	_view()
 	dialog.visible = false
@@ -683,6 +705,11 @@ func _view() -> void:
 	var front: Dictionary = queue.head(queue.station)
 	var at_till: bool = not front.is_empty() and front.stage == "register"
 	main.shop.set_view("register" if at_till and queue.station == "register" else VIEWS[queue.station])
+
+## At an idle wheel with rocks still to do.
+func _rock_choices() -> Array:
+	var words := "Open the bag (%d)" % Game.rocks.size() if not Game.rocks.is_empty() else "See the tally"
+	return [{"text": words, "call": prospect.open, "fill": Style.TEAL.lightened(0.45)}]
 
 ## What there is to press at the manager's desk.
 func _desk_choices() -> Array:
@@ -710,7 +737,7 @@ func _after_leaving() -> void:
 		if fast and queue.empty():
 			queue.arrive()
 	elif queue.empty():
-		if fast and not jeweler.is_open():
+		if fast and not jeweler.is_open() and not prospect.is_open():
 			end_day()
 		else:
 			queue.closing = Queue.CLOSING
@@ -725,6 +752,12 @@ func give_up(t: Dictionary) -> void:
 	with_ticket(t, _walk_out)
 
 func _walk_out() -> void:
+	if job.type == "bag":    # not a customer: the shop's name does not suffer
+		prospect.left()
+		main.shop.customer_emote(customer_id, "wave")
+		_shout(job.person.name, "My mule's double-parked. Another time!", customer_id)
+		_leave()
+		return
 	_rate(0.0)
 	queue.gave_up += 1
 	job.happy = false
@@ -763,10 +796,12 @@ func _on_stone_clicked() -> void:
 		open_loupe()
 
 func _on_desk_clicked() -> void:
-	if queue.station == "cut":
-		accept_order()
-	else:
+	if queue.station != "cut":
 		go("cut")
+	elif prospect.waiting() and (job.is_empty() or ["waiting", "walking"].has(stage)):
+		prospect.open()
+	else:
+		accept_order()
 
 ## Is the bench itself to be tapped? Not from a counter with a customer in hand, where one more live thing
 ## leaves what they say nowhere to go on a small screen. The Bench button is always there.
@@ -818,7 +853,9 @@ func _greet() -> void:
 
 func _say_greet() -> void:
 	var line := "%s %s" % [job.person.hi, job.line]
-	if job.type == "cut":
+	if job.type == "bag":
+		prospect.greet()
+	elif job.type == "cut":
 		_talk(line, [{"text": "Take the job", "call": accept_order, "fill": Style.TEAL.lightened(0.45)},
 			{"text": "No, thank you", "call": decline_order, "fill": Style.PAPER}])
 	elif job.type == "buy" and job.items.is_empty():
@@ -1460,6 +1497,7 @@ func _leave() -> void:
 
 func end_day() -> void:
 	jeweler.close(false)
+	prospect.close(false)
 	mode = "summary"
 	if queue.gave_up > 0:
 		day_news.append("%d gave up waiting today. The buttons at the top show who is waiting where." % queue.gave_up)
@@ -1701,6 +1739,11 @@ func _on_office_changed() -> void:
 	sync_shop()
 	save()
 
+## The office's button for the prospector's bag.
+func _on_rocks_requested() -> void:
+	main.office.close()
+	prospect.open()
+
 ## The office's button: put the office away as usual, then to the bench.
 func _on_bench_requested() -> void:
 	main.office.close()
@@ -1782,6 +1825,8 @@ func skip() -> void:
 		main.cutting.auto_finish(0.9)
 	elif jeweler.is_open():
 		main.bench.do_step(0.9)
+	elif prospect.is_open():
+		main.rocks.do_step(0.9)
 	elif desk_card.visible:
 		desk.skip_card()
 	elif main.office.is_open():
@@ -1801,7 +1846,9 @@ func skip() -> void:
 			"walking":
 				_greet()
 			"greet":
-				if job.type == "cut":
+				if job.type == "bag":
+					prospect.decline()
+				elif job.type == "cut":
 					accept_order()
 				elif job.type != "buy":
 					accept_look()
@@ -1877,6 +1924,7 @@ func _force_job(spec: Dictionary) -> void:
 	barter.close()
 	_put_away_desk()
 	jeweler.close(false)
+	prospect.close(false)
 	leave_office()
 	if main.inspect.is_open():
 		main.inspect.close()
@@ -1911,7 +1959,8 @@ func state() -> Dictionary:
 	var d := {"mode": mode, "stage": stage, "day": Game.day, "money": Game.money, "reputation": Game.reputation,
 		"upgrades": Game.upgrades, "job": job_index, "jobs": jobs.size(), "hint": pointer.text if pointer else "",
 		"xp": Game.xp, "level": Game.level, "stock": stock.size(), "expansion": Game.expansion, "tools": Game.tools,
-		"safe": Game.safe.size(), "waiting": Game.waiting.size(), "metal": Game.metal, "bench": main.bench.view if jeweler.is_open() else "",
+		"safe": Game.safe.size(), "waiting": Game.waiting.size(), "metal": Game.metal,
+		"rocks": Game.rocks.size(), "bag": Game.bag, "rockview": main.rocks.view if prospect.is_open() else "", "bench": main.bench.view if jeweler.is_open() else "",
 		"learned": Game.learned, "rough": Game.rough.size(), "office": main.office.is_open(),
 		"station": queue.station, "till": queue.lines.register.size(), "inspect": queue.lines.inspect.size(),
 		"cut_line": queue.lines.cut.size(),
@@ -1936,6 +1985,7 @@ func state() -> Dictionary:
 ##   customer:<who> (sends the others home), join:<who> (adds them to their line), arrive (the next of
 ##   today's), go:register|inspect|cut|desk|bench, wait:<seconds> of the shop's day.
 ##   stone:<case>[:carats], bench[:<score>], set:<mount>:<score>: see the jeweler's bench below.
+##   prospector, rocks[:tiers], rocks:open
 ##   <who>: buy, sell:<case>, appraise:<case>, cut:<species>:<cut>
 ## Where everything that can be clicked is, in window pixels, so a browser test can use a real mouse or finger.
 func _spots() -> Dictionary:
@@ -2023,6 +2073,22 @@ func dev_command(command: String) -> String:
 					queue.process(0.25)
 		"verdict":
 			give_verdict(arg)
+		"prospector":    # he walks up to the wheel (needs the cutting desk)
+			if has_station("cut"):
+				_force_job({"type": "bag"})
+		"rocks":    # rocks[:tier,tier,...] puts a paid-for bag in hand; rocks:open opens it
+			if arg == "open":
+				prospect.open()
+			else:
+				var found := Rocks.bag(rng)
+				if arg != "":
+					found = []
+					for tier in arg.split(","):
+						if Rocks.TIERS.has(tier):
+							found.append({"tier": tier, "species": Gems.SPECIES_ORDER[found.size() % 4], "polished": false,
+								"carats": Rocks.TIERS[tier].carats[1]})
+				prospect.fill(found)
+				sync_shop()
 		"stone":    # stone:<case>[:carats] puts that stone in the safe, paid for at half its loose value
 			if Gems.CASES.has(arg):
 				var stone := Gems.make_stone(arg, rng, 0, float(p[2]) if p.size() > 2 else 0.5)
@@ -2087,6 +2153,8 @@ func dev_command(command: String) -> String:
 				main.cutting.cancel()
 			elif jeweler.is_open():
 				jeweler.close()
+			elif prospect.is_open():
+				prospect.close()
 			elif main.office.is_open():
 				main.office.close()
 			elif stage == "verdict":

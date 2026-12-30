@@ -93,7 +93,8 @@ func _process(_delta: float) -> void:
 	if flow.main == null:
 		return
 	var up: bool = flow.mode == "job" and not flow.main.inspect.is_open() and not flow.main.office.is_open() \
-		and flow.stage != "verdict" and flow.stage != "cutting" and not flow.jeweler.is_open()
+		and flow.stage != "verdict" and flow.stage != "cutting" and not flow.jeweler.is_open() \
+		and not flow.prospect.is_open()
 	# The open drawer and the card reader take the whole screen: finish with them first.
 	up = up and not (flow.register.visible and (flow.register.cash.is_open() or flow.register.reader.is_open()))
 	visible = up

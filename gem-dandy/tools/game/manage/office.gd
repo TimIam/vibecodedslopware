@@ -29,6 +29,7 @@ signal lesson_requested(cut: String)    # the flow opens the cutting desk for pr
 signal cut_requested(index: int)        # cut the shop's own rough stone Game.rough[index], as chosen_cut
 signal upgrade_requested(id: String)    # a shop upgrade of Days.UPGRADES (the flow buys it)
 signal bench_requested                  # the flow puts the office away and takes the player to the bench
+signal rocks_requested                  # the same for the prospector's bag, at the wheel
 
 const LATER := "After closing"
 const TABS := ["stock", "shop", "desk", "staff"]
@@ -1103,7 +1104,23 @@ func _shop_tab() -> void:
 
 # ---------------------------------------------------------------- the desk tab
 
+func _bag_row() -> void:
+	if Game.rocks.is_empty() and Game.bag.is_empty():
+		return
+	var box := _panel_box(_body, Color("#e9dcff"), 16, 3, 8)
+	var row := Ui.hbox(10)
+	box.add_child(row)
+	var words := "%d of the prospector's %s still in the bag." % [Game.rocks.size(), "rock" if Game.rocks.size() == 1 else "rocks"]
+	if Game.rocks.is_empty():
+		words = "The prospector's bag is all done: see the tally."
+	var said := Ui.text(words, 16, Style.INK)
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	said.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(said)
+	_button(row, "rocks", "Open the bag", Style.TEAL, rocks_requested.emit, "", Color.WHITE)
+
 func _desk_tab() -> void:
+	_bag_row()
 	if not "desk" in Game.tools:
 		_heading("The cutting desk", "Cut stones yourself: for customers who bring their own, and for your counters.")
 		_tool_cards()
