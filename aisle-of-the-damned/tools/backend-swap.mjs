@@ -11,7 +11,7 @@ import { CLASSES } from '../js/classes.js';
 import { agentTerms, agentAnswer, hash, AGENT } from '../js/agent-trade.js';
 
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
-export const SWAP_MIGRATION = '20261227140000_aotd_trade.sql';
+export const SWAP_MIGRATION = '20261227140000_aotd_trade.sql', ROOM_MIGRATION = '20261230150000_aotd_trade_dungeon.sql';
 const STUB = `create role anon; create role authenticated; create role service_role; create schema auth; create schema realtime;
   create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -27,15 +27,17 @@ export async function checkSwap({ ok, eq, PGlite }) {
   const db = new PGlite(); await db.exec(STUB);
   for (const f of fs.readdirSync(dir).filter(f => /^\d+_aotd_.*\.sql$/.test(f)).sort()) await db.exec(fs.readFileSync(path.join(dir, f), 'utf8'));
   await db.exec(text); ok(true, 'swap: the migration runs again');
+  const room = fs.readFileSync(path.join(dir, ROOM_MIGRATION), 'utf8'), roomFns = room.replace(/--.*$/gm, '').split(/create or replace function /).slice(1); await db.exec(room); ok(!/\bdrop\b|\btruncate\b|\bdelete from\b/i.test(room.replace(/--.*$/gm, '')), 'swap: trading in a dungeon runs again, and drops nothing');
+  for (const f of roomFns) { ok(/security definer set search_path = ''/.test(f), `swap: ${f.slice(0, f.indexOf('('))} pins search_path`); if (!fns.some(g => g.startsWith(f.slice(0, f.indexOf('(') + 1)))) fns.push(f); } OPEN.push('trade_inside');
   const one = async (q, p = []) => Object.values((await db.query(q, p)).rows[0] || {})[0];
   for (const f of fns) {
     const name = f.slice(5, f.indexOf('(')), sig = await one(`select oid::regprocedure::text from pg_proc where proname = $1 and pronamespace = 'aotd'::regnamespace`, [name]);
     eq([await one(`select has_function_privilege('anon', $1, 'execute')`, [sig]), await one(`select has_function_privilege('authenticated', $1, 'execute')`, [sig])], [false, OPEN.includes(name)], `swap: who may call ${name}`);
   }
-  for (const t of ['trades', 'agent_deals']) ok(!(await one(`select has_table_privilege('authenticated', $1, 'select, insert, update, delete')`, ['aotd.' + t])) && await one(`select relrowsecurity from pg_class where oid = $1::regclass`, ['aotd.' + t]), `swap: nobody reaches ${t} directly`);
+  for (const t of ['trades', 'agent_deals', 'trade_rooms']) ok(!(await one(`select has_table_privilege('authenticated', $1, 'select, insert, update, delete')`, ['aotd.' + t])) && await one(`select relrowsecurity from pg_class where oid = $1::regclass`, ['aotd.' + t]), `swap: nobody reaches ${t} directly`);
 
   // ---- players
-  const uid = i => `${String(i).repeat(8)}-1111-4111-8111-111111111111`, P = {};
+  const uid = i => `${i < 10 ? String(i).repeat(8) : String(i).padStart(8, '0')}-1111-4111-8111-111111111111`, P = {};
   const as = (who, q, p = []) => db.transaction(async tx => {      // one call, one transaction, as PostgREST does it
     await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [uid(P[who].i)]); await tx.exec('set local role authenticated');
     return Object.values((await tx.query(q, p)).rows[0] || {})[0];
@@ -66,6 +68,26 @@ export async function checkSwap({ ok, eq, PGlite }) {
   const sane = async label => eq(await one(`select count(*)::int from (select 1 from aotd.items where container = 'bag' and (slot is null or slot < 0) union all select 1 from aotd.items group by owner_id, container, slot having container = 'bag' and count(*) > 1) x`), 0, `swap: every bag is in order (${label})`);
   const quiet = () => db.query(`update aotd.trades set asked_at = asked_at - interval '10 minutes', ended_at = ended_at - interval '10 minutes' where status = 'off'`);      // nobody waits in a test
   const opened = async (a, b) => { await quiet(); const t = await rpc(a, 'trade_ask', P[b].id); if (t.ERR) throw Error(t.ERR); if (t.status === 'open') return t.id; const r = await rpc(b, 'trade_answer', t.id, true); if (r.ERR) throw Error(r.ERR); return r.id; };
+
+  // ---- in a dungeon together (20261230150000): the server has them where they last stood outdoors, here far apart
+  {
+    const inside = (who, run) => rpc(who, 'trade_inside', run), group = async (...l) => { const g = await one('insert into aotd.groups (server_id, leader_id) values ($1, $2) returning id', [P[l[0]].sid, P[l[0]].id]); for (const n of l) await db.query('insert into aotd.group_members (group_id, character_id) values ($1, $2)', [g, P[n].id]); return g; };
+    const why = async () => { await quiet(); const t = await rpc('Ann', 'trade_ask', P.Bob.id), r = t.ERR ? t : await rpc('Bob', 'trade_answer', t.id, true); if (r.ERR) { await db.query(`update aotd.trades set status = 'off', why = 'closed', ended_at = now() where status = 'asked'`); return r.ERR; } return r.status; };
+    await here('Ann', 0, 30); await here('Bob', 250, -40, 'furrowfield'); const g = await group('Ann', 'Bob'); ok(/same place/.test(await why()), 'swap: far apart they cannot trade');
+    await inside('Ann', 'abc-1'); ok(/same place/.test(await why()), 'swap: nor when only one of them is in a dungeon'); await inside('Bob', 'abc-2'); ok(/same place/.test(await why()), 'swap: nor in two different runs');
+    await inside('Bob', 'abc-1'); eq(await why(), 'open', 'swap: in one run of their group they can'); const id = Number(await one(`select id from aotd.trades where status = 'open'`));
+    const m = await put('Ann', 'mace'); await rpc('Ann', 'trade_set', id, [{ id: m, qty: 1 }], 5); let s = await rpc('Bob', 'trade_set', id, [], 20); await rpc('Ann', 'trade_ok', id, s.rev, true); s = await rpc('Bob', 'trade_ok', id, s.rev, true); eq([s.status, await gold('Ann'), await gold('Bob'), await bag('Bob')], ['done', 115, 85, 'macex1'], 'swap: and the swap goes through in there');
+    eq(await why(), 'open', 'swap: another one'); const id2 = Number(await one(`select id from aotd.trades where status = 'open'`)); await inside('Bob', null); eq((await rpc('Ann', 'trade_state', id2)).trade.why, 'zone', 'swap: one walks out, and it is over');
+    await inside('Bob', 'abc-1'); await db.query(`update aotd.trade_rooms set at = at - interval '50 seconds'`); ok(/same place/.test(await why()), 'swap: a word that is 50 seconds old says nothing'); await inside('Ann', 'abc-1'); await inside('Bob', 'abc-1');
+    await db.query('delete from aotd.group_members where group_id = $1 and character_id = $2', [g, P.Bob.id]); ok(/same place/.test(await why()), 'swap: and strangers cannot say they share a run');
+    await db.query('insert into aotd.group_members (group_id, character_id) values ($1, $2)', [g, P.Bob.id]); await here('Ann', 0, 30); await here('Bob', 1, 30); await inside('Bob', null); ok(/same place/.test(await why()), 'swap: one inside and one outside the door are not together');
+    await fails('PT403', as('Bob', 'select aotd.trade_inside($1, $2)', [P.Ann.id, 'abc-1']), 'nobody says it in another name'); await fails('PT400', inside('Ann', 'x'.repeat(80)), 'nor anything at all'); await fails('PT400', inside('Ann', "a' b"), 'a run is a plain word');
+    // on a PvP server it knows better than they do where they are
+    await join('Rex', 'pvp'); await join('Sal', 'pvp', 'mender', P.Rex.sid); await group('Rex', 'Sal'); const stand = (who, x, exit) => db.query(`insert into aotd.field_motion (id, zone, x, z, room_exit, at_time, credit) values ($1, 'town', $2, 25.5, $3, clock_timestamp(), 3) on conflict (id) do update set zone = 'town', x = excluded.x, z = excluded.z, room_exit = excluded.room_exit`, [P[who].id, x, exit]);
+    const door = '{"x":-20,"z":25.5}', meet = async () => { await quiet(); const t = await rpc('Rex', 'trade_ask', P.Sal.id), r = t.ERR ? t : await rpc('Sal', 'trade_answer', t.id, true); return r.ERR || r.status; }; await inside('Rex', 'pq-1'); await inside('Sal', 'pq-1');
+    await stand('Rex', -20, door); await stand('Sal', 40, null); ok(/too far/.test(await meet()), 'swap: PvP: saying you are in there does not carry you across the town'); await db.query(`update aotd.trades set status = 'off', why = 'closed', ended_at = now() where status = 'asked'`); await stand('Sal', -20, door); eq(await meet(), 'open', 'swap: PvP: both in by the door, and they can');
+    await db.query(`update aotd.trades set status = 'off', why = 'closed', ended_at = now() where status in ('open', 'asked')`); await db.exec(`update aotd.trade_rooms set run = null; delete from aotd.group_members; delete from aotd.groups; delete from aotd.items where base = 'mace'; delete from aotd.trades; truncate public.told`); await db.query('update aotd.characters set gold = 100'); await here('Ann'); await here('Bob');
+  }
 
   // ---- asking
   await fails('PT404', rpc('Ann', 'trade_ask', P.Ann.id), 'trading with yourself is refused');
