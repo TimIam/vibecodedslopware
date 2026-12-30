@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "mark-and-the-benches": {
+   "prompts": 3,
+   "tokens": 419867,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-30T14:57:31-07:00",
+     "note": "a cartoon picture book about AI benchmarks",
+     "prompts": 3,
+     "tokens": 419867
+    }
+   ]
+  },
   "bling-of-the-damned": {
    "prompts": 1,
    "tokens": 1560205,
@@ -3785,7 +3799,7 @@ window.SLOPWARE = {
   },
   "lincoln-test": {
    "prompts": 16,
-   "tokens": 21071355,
+   "tokens": 21079830,
    "sharedWith": null,
    "versions": [
     {
@@ -3793,7 +3807,7 @@ window.SLOPWARE = {
      "date": "2026-12-30T13:36:57-07:00",
      "note": "Opus 5.6 and Sonnet 5.6 again, at maximum effort",
      "prompts": 16,
-     "tokens": 21071355
+     "tokens": 21079830
     }
    ]
   },

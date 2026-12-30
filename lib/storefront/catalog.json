@@ -607,6 +607,17 @@
     }
    ]
   },
+  "mark-and-the-benches": {
+   "title": "Mark and the Benches",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/mark-and-the-benches/",
+     "label": "/mark-and-the-benches/"
+    }
+   ]
+  },
   "matrix": {
    "title": "Matrix Rain",
    "listings": [
