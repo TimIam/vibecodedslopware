@@ -101,7 +101,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 3,
-   "tokens": 35857568,
+   "tokens": 35904025,
    "sharedWith": null,
    "versions": [
     {
@@ -249,13 +249,20 @@ window.SLOPWARE = {
      "date": "2026-12-30T05:03:30-07:00",
      "note": "buy an office of your own and fill it with treasures",
      "prompts": 1,
-     "tokens": 1098670
+     "tokens": 824933
+    },
+    {
+     "n": 22,
+     "date": "2026-12-30T06:13:23-07:00",
+     "note": "a real break table, and coffee you can see in their hand",
+     "prompts": 0,
+     "tokens": 320194
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7620814,
+   "tokens": 7624684,
    "sharedWith": null,
    "versions": [
     {
@@ -340,7 +347,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 286833
+     "tokens": 290703
     }
    ]
   },
@@ -780,9 +787,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 837,
-     "date": "2026-12-30T05:33:41-07:00",
-     "note": "Family Pack costs 115 instead of 96"
+     "n": 842,
+     "date": "2026-12-30T05:45:47-07:00",
+     "note": "The skill bar leaves the meter the width the chat gave it"
     }
    ]
   },
@@ -3771,7 +3778,7 @@ window.SLOPWARE = {
   },
   "lincoln-test": {
    "prompts": 6,
-   "tokens": 11642641,
+   "tokens": 11664794,
    "sharedWith": null,
    "versions": [
     {
@@ -3779,7 +3786,7 @@ window.SLOPWARE = {
      "date": "2026-12-30T05:17:24-07:00",
      "note": "GPT-6.3 Astra's bust joins",
      "prompts": 6,
-     "tokens": 11642641
+     "tokens": 11664794
     }
    ]
   },
