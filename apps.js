@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 2,
-   "tokens": 33198168,
+   "tokens": 33235524,
    "sharedWith": null,
    "versions": [
     {
@@ -214,7 +214,14 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:19:48-07:00",
      "note": "a jeweler's bench, stars that are earned, staff who learn from tips, longer and busier shifts",
      "prompts": 1,
-     "tokens": 4688641
+     "tokens": 4664302
+    },
+    {
+     "n": 18,
+     "date": "2026-12-29T18:48:27-07:00",
+     "note": "you see that the employee watching you learned from it",
+     "prompts": 0,
+     "tokens": 61695
     }
    ]
   },
