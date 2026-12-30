@@ -59,6 +59,28 @@
       "source": "/orbital-bear/app/flat.html",
       "destination": "/orbital-bear/app/?model=puppet",
       "permanent": false
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "lincolnbench.com"
+        }
+      ],
+      "destination": "/lincoln-test/",
+      "permanent": false
+    },
+    {
+      "source": "/:path((?!lincoln-test/|api/lincoln|site-nav\\.|track\\.js).+)",
+      "has": [
+        {
+          "type": "host",
+          "value": "lincolnbench.com"
+        }
+      ],
+      "destination": "https://vibecodedslopware.com/:path",
+      "permanent": false
     }
   ],
   "rewrites": [

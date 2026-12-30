@@ -3784,16 +3784,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 13,
-   "tokens": 12433414,
+   "prompts": 15,
+   "tokens": 12958842,
    "sharedWith": null,
    "versions": [
     {
-     "n": 6,
-     "date": "2026-12-30T07:14:31-07:00",
-     "note": "a rough API cost and the effort beside every bust once the names are shown",
-     "prompts": 13,
-     "tokens": 12433414
+     "n": 7,
+     "date": "2026-12-30T07:27:18-07:00",
+     "note": "its own address, lincolnbench.com",
+     "prompts": 15,
+     "tokens": 12958842
     }
    ]
   },
