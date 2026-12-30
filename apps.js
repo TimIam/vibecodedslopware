@@ -710,7 +710,7 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 827,
+     "n": 830,
      "date": "2026-12-29T15:59:48-07:00",
      "note": "the crafting orders' database update is live"
     }
