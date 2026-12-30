@@ -34,5 +34,5 @@ node --test tools/lincoln.test.mjs
 ```
 
 Maker names in use: `Anthropic`, `OpenAI`, `Google`. Check in the session log that the model named really answered
-(some apps switch models by themselves). Then ship as the root `CLAUDE.md` says. Votes already cast stay, and new
-busts are shown more often until they have caught up. Never change a bust that has votes.
+(some apps switch models by themselves). Then ship as the root `CLAUDE.md` says. Votes already cast stay, and
+visitors who have sent a ballot are offered to judge the new busts. Never change a bust that has votes.

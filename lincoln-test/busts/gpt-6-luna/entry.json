@@ -1,0 +1,15 @@
+{
+ "id": "gpt-6-luna",
+ "model": "GPT-6 Luna",
+ "modelId": "gpt-6-luna",
+ "maker": "OpenAI",
+ "effort": "medium",
+ "harness": "Codex",
+ "minutes": 1,
+ "date": "2026-12-30",
+ "statement": "I wanted a tall, spare Lincoln with a long, weathered face, heavy brow, and the unmistakable divided beard. The marble stays plain so the silhouette and planes carry the portrait.",
+ "triangles": 27936,
+ "bytes": 86356,
+ "sourceBytes": 2848,
+ "script": null
+}
