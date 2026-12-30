@@ -32,10 +32,11 @@ export function attachTrade(G, { say, Net, addToBag, canOffer, now = () => Date.
   /** A word for the menu when they stand too far off to trade, or null. */
   T.tooFar = p => { const d = away(p); return d <= TRADE.reach ? null : d < Infinity ? `${Math.round(d)} m away: walk up to them first` : 'not near you: find them first'; };
   // While you are in a dungeon the server has you at the spot outdoors you went in from. For an agent of your group, who is in
-  // there with you, that will do. Two players may have come from different places, and it would refuse: they trade outside.
-  const inside = who => G.mode === 'dungeon' && !!who?.agent;
+  // there with you, that will do. Two players may have come from different places: js/online.js tells it which run they are in.
+  const inside = who => G.mode === 'dungeon' && !!who && (!!who.agent || !!whereIs(who) || T.on?.who.id === who.id);      // (one you trade with and lose sight of: T.tick ends it a moment later)
+  Net.setRunSource?.(() => (G.mode === 'dungeon' ? G.share?.run?.id : null));
   /** Why you cannot trade at this moment, or null. who: with whom, if you know (in a dungeon it matters). */
-  T.unfit = (who = null) => (!G.char || !G.hero ? ['away', 'Not now.'] : !G.hero.alive || G.char.ghost ? ['died', 'The dead do not trade.'] : G.mode !== 'town' && G.mode !== 'field' && !inside(who) ? ['zone', G.mode !== 'dungeon' ? 'Step outside to trade: towns and fields only.' : 'Players cannot trade with each other inside a dungeon. Step outside to trade.']
+  T.unfit = (who = null) => (!G.char || !G.hero ? ['away', 'Not now.'] : !G.hero.alive || G.char.ghost ? ['died', 'The dead do not trade.'] : G.mode !== 'town' && G.mode !== 'field' && !inside(who) ? ['zone', G.mode !== 'dungeon' ? 'Step outside to trade: towns and fields only.' : who ? `${who.name || 'They'} is not in this dungeon with you.` : 'Not in a dungeon.']
     : G.pvp?.active || G.inCombat?.() ? ['fight', 'Finish the fight first.'] : null);
 
   // ---------------------------------------------------------------- asking and being asked
@@ -62,7 +63,7 @@ export function attachTrade(G, { say, Net, addToBag, canOffer, now = () => Date.
     T.asks = T.asks.filter(a => a !== ask); changed();
     if (yes && T.on?.status === 'open') { T.asks.push(ask); return refuse(`Finish your trade with ${T.on.who.name} first.`); }
     if (ask.who.agent) { if (yes) { const no = T.unfit(ask.who); if (no) return refuse(no[1]); if (away(ask.who) > TRADE.reach) return refuse(`${ask.who.name} is too far away.`); return openAgent(ask.who); } G.agents.tradeSay(ask.who.id, tradeLine('pass', {}, random)); return true; }
-    if (yes) { const no = T.unfit(); if (no) { T.asks.push(ask); return refuse(no[1]); } }
+    if (yes) { const no = T.unfit(ask.who); if (no) { T.asks.push(ask); return refuse(no[1]); } }
     const r = await Net.trade('tradeAnswer', ask.id, !!yes);
     if (!r.ok) { if (yes) refuse(cap(r.error)); if (r.status === 409) { T.asks.push(ask); changed(); } return false; }
     if (yes) take(r.data); else seen.add(ask.id);

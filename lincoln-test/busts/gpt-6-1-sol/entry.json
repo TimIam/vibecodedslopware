@@ -1,0 +1,15 @@
+{
+ "id": "gpt-6-1-sol",
+ "model": "GPT-6.1 Sol",
+ "modelId": "gpt-6.1-sol",
+ "maker": "OpenAI",
+ "effort": "low",
+ "harness": "Codex",
+ "minutes": 4,
+ "date": "2026-12-30",
+ "statement": "I sought the exhausted patience of Lincoln: a tall, furrowed face, deep-set eyes and an unadorned mouth held above the weight of the beard. The broad coat and quiet socle lend his spare, uneven features the stillness of marble.",
+ "triangles": 59082,
+ "bytes": 1092560,
+ "sourceBytes": 80800,
+ "script": "make.py"
+}

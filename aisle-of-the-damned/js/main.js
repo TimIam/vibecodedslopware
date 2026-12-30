@@ -713,7 +713,7 @@ function label(key, html, x, y, z, cls = '') {
   return d;
 }
 const EMO = { cheap: '😍', fair: '🙂', pricey: '😐', robbery: '😡', notill: '❓', paid: '💰' };
-const WILDV = initWildView({ scene, G, toScreen, layer: labelLayer, warm: o => Warm.add(o) });
+const WILDV = initWildView({ scene, G, toScreen, layer: labelLayer, warm: o => Warm.add(o), heightAt: (x, z) => env.heightAt?.(x, z) || 0 });
 // No name without a body: another player's comes up once the model is there, and goes where the haze has all but taken it (LOST: how far into the haze).
 const LOST = 0.6;
 function bodyThere(p) {

@@ -38,7 +38,7 @@ const errors = [], scene = opt('scene', 'fell'); setTimeout(() => { console.log(
 let bad = 0;
 const check = (name, ok, more = '') => { if (!ok) bad++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (more ? '  ' + more : '')); };
 try {
-  const page = await (await browser.newContext({ viewport: scene === 'perf' ? { width: 320, height: 180 } : { width: 960, height: 540 } })).newPage();
+  const page = await (await browser.newContext({ deviceScaleFactor: scene === 'close' ? 2 : 1, viewport: scene === 'perf' ? { width: 320, height: 180 } : { width: 960, height: 540 } })).newPage();
   await page.addInitScript(() => { Object.defineProperty(navigator, 'doNotTrack', { value: '1' }); window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 1200); });      // the script asks for its own pictures: a slow machine need not draw the rest
   page.on('pageerror', e => { errors.push(String(e.stack || e).slice(0, 700)); console.log('page error', errors.at(-1)); });
   page.on('console', m => { if (/wild model|stump model|Shader Error|INVALID_/.test(m.text())) errors.push(m.text().slice(0, 300)); });
@@ -68,6 +68,16 @@ try {
       if (how !== 'cut') { await step(200); await shot('20-' + spot.replaceAll('/', '-')); continue; }
       await ev(() => window.__ad.G.gather(window.spot)); await step(1150); check(mat + ' under the axe', await ev(() => window.__ad.G.hero.chopping?.swing >= 1)); await shot('20-' + mat + '-cut');
       await step(1500); check(mat + ' felled', await ev(m => (window.__ad.G.counts()[m] || 0) > 0, mat)); await step(650); await shot('20-' + mat + '-falls');
+    }
+  } else if (scene === 'close') {      // --spots zone/material[/thing it climbs[/nth]],...   from near by, nobody in the way
+    await page.addStyleTag({ content: '#hud, #labels, .banner, #zonebanner { visibility: hidden !important; }' }); let last = '';
+    for (const spot of String(opt('spots', 'foothill_lots/crop_snow_pea/rock')).split(',')) {
+      const [zone, mat, on = '', nth = '0'] = spot.split('/'); if (zone !== last) { await go(zone); await clock(+opt('clock', 0.4)); last = zone; }
+      const got = await ev(([mat, on, nth]) => { const A = window.__ad, G = A.G, n = G.zone.nodes.filter(x => x.mat === mat && (!on || x.on?.name === on))[+nth]; if (!n) return null; A.camMode('classic'); A.teleport({ x: n.x - 2.6, z: n.z + 2.6 }); A.step(60); A.render(); window.spot = n; return n.on || n.name; }, [mat, on, nth]);
+      if (!got) { check(spot, false, 'none'); continue; }
+      await page.waitForTimeout(1200); await step(150); await ev(() => { window.__ad.heroObj().visible = false; });
+      const w = await ev(() => { const w = window.__ad.wild.live.get(window.spot), m = []; w?.out.traverse(o => o.isMesh && m.push(Math.round(o.geometry.index.count / 3))); return m; }); check(spot, w.length > 0, 'triangles ' + w);
+      await ev(() => window.__ad.render()); const [x, y] = await ev(() => { const n = window.spot, p = window.__ad.project(n.x, 0.5, n.z); return p; }); await page.screenshot({ path: path.join(shots, 'close-' + spot.replaceAll('/', '-') + '.png'), clip: { x: Math.max(0, Math.min(960 - 340, x - 170)), y: Math.max(0, Math.min(540 - 280, y - 160)), width: 340, height: 280 } });
     }
   } else if (scene === 'forest') {      // --spots zone/model[/slope|raised],...   an ordinary tree of the scenery (or, for model, a wood id: a lumber tree): chopped, fallen, a stump, grown again
     await ev(() => { const P = window.__ad.G; for (const k of ['farming', 'lumberjacking']) { P.learnSecondary(k); P.char.prof.secondary[k] = 300; } });

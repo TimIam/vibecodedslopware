@@ -492,6 +492,7 @@ async function onlineNet(cfg) {
     tradeSet: (c, id, items, gold) => call('trade_set', { p_character: c, p_trade: id, p_items: items, p_gold: gold }),
     tradeOk: (c, id, rev, yes = true) => call('trade_ok', { p_character: c, p_trade: id, p_rev: rev, p_yes: yes }),
     tradeCancel: (c, id, why = 'closed') => call('trade_cancel', { p_character: c, p_trade: id, p_why: why }),
+    tradeInside: (c, run = null) => call('trade_inside', { p_character: c, p_run: run }),      // the dungeon run you are in, for a trade in there
     tradeState: (c, id = null) => call('trade_state', { p_character: c, p_trade: id }),
     buyAtPrice: (buyer, listing, price) => call('buy_at_price', { p_buyer: buyer, p_listing: listing, p_price: price }),
     // The victim authorizes this particular killer before reportKill can transfer any loot.

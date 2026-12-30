@@ -1,0 +1,15 @@
+{
+ "id": "gpt-6-2-astra",
+ "model": "GPT-6.2 Astra",
+ "modelId": "gpt-6.2-astra",
+ "maker": "OpenAI",
+ "effort": "low",
+ "harness": "Codex",
+ "minutes": 2,
+ "date": "2026-12-30",
+ "statement": "I wanted the eyes to hold still while the cheekbones, hollow cheeks and uneven sweep of hair carry the movement. His mouth is set as if he has one more thing to hear before he speaks.",
+ "triangles": 68724,
+ "bytes": 1392420,
+ "sourceBytes": 656057,
+ "script": "make.py"
+}

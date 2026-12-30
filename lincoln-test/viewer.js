@@ -181,8 +181,9 @@ export class Viewer {
     const e = 1 - this.spin, whole = this.spin > 0 ? (e * e * (3 - 2 * e)) * Math.PI * 2 : 0;
     return this.yaw + Math.sin(this.t * 0.42) * 0.62 + whole;
   }
+  // solo: the first bust has the whole canvas to itself (the winner of a knockout).
   draw(angle = this.angle()) {
-    const n = this.views.length, w = this.w / n, h = this.h;
+    const n = this.solo ? 1 : this.views.length, w = this.w / n, h = this.h;
     this.r.setScissor(0, 0, this.w, h); this.r.setViewport(0, 0, this.w, h); this.r.clear();
     // Both busts are framed alike: by the wider of the two when the view is narrow (phones), else by height.
     const wide = Math.max(0.6, ...this.views.map((v) => (v.bust ? v.bust.wide * 1.04 : 0)));

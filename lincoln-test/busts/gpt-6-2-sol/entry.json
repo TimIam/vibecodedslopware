@@ -1,0 +1,15 @@
+{
+ "id": "gpt-6-2-sol",
+ "model": "GPT-6.2 Sol",
+ "modelId": "gpt-6.2-sol",
+ "maker": "OpenAI",
+ "effort": "low",
+ "harness": "Codex",
+ "minutes": 6,
+ "date": "2026-12-30",
+ "statement": "I wanted the weight of the brow and the hollows of the cheeks to hold a moment of private thought. The mouth is set firmly, but one eye opens a little more than the other.",
+ "triangles": 145568,
+ "bytes": 2703000,
+ "sourceBytes": 724638,
+ "script": "make.py"
+}

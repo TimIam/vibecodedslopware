@@ -1,0 +1,15 @@
+{
+ "id": "gpt-6-sol",
+ "model": "GPT-6 Sol",
+ "modelId": "gpt-6-sol",
+ "maker": "OpenAI",
+ "effort": "medium",
+ "harness": "Codex",
+ "minutes": 7,
+ "date": "2026-12-30",
+ "statement": "I sought Lincoln's tired, resolute expression beneath a high brow. The long face, chin curtain, and plain formal dress keep attention on his eyes and asymmetry.",
+ "triangles": 18164,
+ "bytes": 278836,
+ "sourceBytes": 291678,
+ "script": "make.py"
+}

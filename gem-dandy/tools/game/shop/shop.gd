@@ -59,8 +59,8 @@ const POST := {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}
 ## Tim: when you take over, they "stand behind you" and learn by watching.
 const WATCH_AT := {"cashier": Vector3(1.3, 0, 1.65), "appraiser": Vector3(2.62, 0, 1.6), "cutter": Vector3(-2.02, 0, 1.05)}
 ## The chair where one of them at a time takes a break (stations.gd puts it and the table there).
-const SEAT_AT := Vector3(-1.3, 0, 1.78)
-const SEAT_YAW := -1.1
+const SEAT_AT := Stations.SEAT_AT
+const SEAT_YAW := Stations.SEAT_YAW
 ## The staff's side of the counters, where the middle of someone walking may be.
 const STAFF_FLOOR := Rect2(-3.1, 0.4, 5.8, 1.77)
 const DOOR_OUTSIDE := Vector3(-0.95, 0.0, -3.0)
@@ -289,6 +289,11 @@ func _frame(instant: bool) -> void:
 				points.append(spot + Vector3(0, 1.1, 0))
 			for role in _staff:
 				points.append(PLAYER_AT[POST[role]] + Vector3(0, 1.04, 0))
+			var rest_area: Array = stations.break_points()
+			if not rest_area.is_empty():
+				# Reaching out to the wall on the left must not push whoever works on the right off the edge.
+				points.append_array(rest_area)
+				points.append(PLAYER_AT.inspect + Vector3(0.3, 0.7, 0))
 		"bench":
 			# From over the shopkeeper's right shoulder, like the cutting station.
 			pitch = 0.6

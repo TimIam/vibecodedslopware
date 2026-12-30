@@ -1,0 +1,82 @@
+// Plays The Lincoln Test in a real browser, on a desktop and a phone size: stars, drags, knockout, tiers, sending.
+//   LINCOLN_DEV=1 PORT=3177 node tools/dev.mjs      then: node tools/lincoln-play.mjs [folder for pictures]
+import assert from "node:assert/strict";
+import path from "node:path";
+import { chromium } from "playwright-core";
+const out = process.argv[2], url = `http://localhost:${process.env.PORT || 3177}/lincoln-test/`;
+const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11"] }).catch(() => chromium.launch({ channel: "msedge" }));
+async function run(name, options) {
+  const ctx = await browser.newContext(options), page = await ctx.newPage(), touch = !!options.hasTouch, errors = [];
+  page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  const shot = (n) => out && page.screenshot({ path: path.join(out, `${name}-${n}.png`) });
+  const my = () => page.evaluate(() => structuredClone(__lt.my));
+  const cdp = await ctx.newCDPSession(page);
+  const mid = async (sel, fx = 0.5) => { const b = await page.locator(sel).first().boundingBox(); assert.ok(b, sel); return [b.x + b.width * fx, b.y + b.height / 2]; };
+  async function drag(from, to) {
+    const t = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
+    if (touch) { await t("touchStart", from); await page.waitForTimeout(320); for (let i = 1; i <= 8; i++) { await t("touchMove", from.map((v, k) => v + (to[k] - v) * i / 8)); await page.waitForTimeout(16); } await page.waitForTimeout(80); await t("touchEnd"); }
+    else { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.waitForTimeout(80); await page.mouse.up(); }
+    await page.waitForTimeout(120);
+  }
+  await page.goto(url); await page.waitForFunction(() => window.__lt); await page.waitForLoadState("networkidle"); await shot("1-gallery");
+  assert.equal(await page.evaluate(() => /claude|gpt|gemini|anthropic|openai|google/i.test(document.querySelector("#play").innerText)), false, "no names before the ballot is sent");
+  assert.ok(await page.locator("#send").isDisabled());
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(wide <= 0, `page is ${wide}px too wide`);
+  const order = (await my()).order;
+  // stars
+  for (const [i, n] of [[0, 3], [1, 5], [2, 0], [3, 3], [4, 4]]) await page.locator(`#wall li[data-id="${order[i]}"] [data-n="${n}"]`).click();
+  assert.deepEqual((await my()).picks.map((p) => p[0]), [1, 4, 0, 3, 2].map((i) => order[i]));
+  await shot("2-rated");
+  // the shelf: the last goes to the front and takes five stars
+  await drag(await mid(`#shelf [data-id="${order[3]}"]`), await mid(`#shelf [data-id="${order[1]}"]`, 0.1));
+  assert.deepEqual((await my()).picks[0], [order[3], 5, true]);
+  // up close
+  await page.locator(`#wall li[data-id="${order[0]}"] .pic`).click(); await page.waitForFunction(() => __lt.near?.views[0].bust); await page.waitForTimeout(500); await shot("3-close");
+  assert.equal(await page.evaluate(() => __lt.near.views[0].bust.sign.visible), false, "signature covered");
+  await page.locator("#l-next").click(); await page.locator('#l-rate [data-n="2"]').click(); assert.equal((await my()).picks.find((p) => p[0] === order[1])[1], 2);
+  await page.locator("#l-close").click();
+  // tiers
+  await page.locator("#t-tiers").click(); await page.waitForTimeout(150); await shot("4-tiers");
+  await page.locator('.tier[data-n="3"]').scrollIntoViewIfNeeded(); await page.evaluate(() => document.querySelector('.tier[data-n="3"]').scrollIntoView({ block: "center" }));
+  await drag(await mid(`#rows [data-id="${order[0]}"]`), await mid('.tier[data-n="4"] ul', 0.9));
+  assert.deepEqual((await my()).picks.find((p) => p[0] === order[0]), [order[0], 4, true]);
+  await page.evaluate(() => document.querySelector('.tier[data-n="0"]').scrollIntoView({ block: "center" })); await page.waitForTimeout(100);
+  await drag(await mid("#tray li"), await mid('.tier[data-n="0"] ul', 0.9)); let m = await my();
+  assert.equal(m.picks.length, 6); assert.equal(m.picks.at(-1)[1], 0); assert.equal(m.picks.at(-1)[2], true);
+  const shut = await page.locator(".tier.shut").count(); assert.equal(shut, 1);
+  // from the tray at the bottom edge up to S, which the page has to scroll to
+  if (!touch) {
+    await page.evaluate(() => scrollTo(0, 260)); await page.waitForTimeout(100);
+    const from = await mid("#tray li"), id = await page.locator("#tray li").first().getAttribute("data-id"), tier = async () => (await my()).picks.find((p) => p[0] === id)[1];
+    await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(from[0], 80, { steps: 8 });
+    await page.waitForFunction(() => scrollY < 40); await page.mouse.move(...await mid('.tier[data-n="5"] ul', 0.9), { steps: 4 });
+    await page.waitForTimeout(80); await page.mouse.up(); await page.waitForTimeout(120); assert.equal(await tier(), 5);
+    await page.locator(`#rows [data-id="${id}"] button`).focus(); await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowDown"); assert.equal(await tier(), 3);
+  }
+  // knockout
+  await page.evaluate(() => scrollTo(0, 0)); await page.locator("#t-knock").click();
+  const ready = () => page.waitForFunction(() => !document.querySelector(".pick").disabled, null, { timeout: 30000 });
+  await ready(); await page.waitForTimeout(300); await shot("5-knockout");
+  await page.locator(".pick").nth(1).click(); await ready(); await page.keyboard.press("ArrowLeft"); await ready();
+  assert.equal((await my()).duels.length, 2); await page.locator("#undo").click(); assert.equal((await my()).duels.length, 1); await ready();
+  while (await page.evaluate(() => __lt.line.length > 2)) { await page.evaluate(() => __lt.judge(0)); }
+  await ready(); await page.locator(".pick").first().click(); await page.waitForTimeout(1500); await shot("6-champion"); m = await my();
+  assert.equal(m.duels.length, order.length - 1); assert.deepEqual(m.picks[0], [m.duels.at(-1)[0], 5, true]);
+  // the ballot survives a reload, then goes in
+  await page.reload(); await page.waitForFunction(() => window.__lt); assert.deepEqual(await my(), m);
+  await page.locator("#send").click(); await page.waitForFunction(() => document.body.classList.contains("open")); await page.waitForTimeout(900); await shot("7-open");
+  assert.equal(await page.locator("#wall h2").first().innerText(), await page.evaluate(() => __lt.entries.find((e) => e.id === __lt.my.picks[0][0]).model));
+  assert.ok(await page.locator("#bar").isHidden());
+  await page.locator("#t-tiers").click(); await page.waitForTimeout(200); await shot("8-tiers-open");
+  await page.locator("#results").scrollIntoViewIfNeeded(); await page.evaluate(() => document.querySelector("#results").scrollIntoView()); await page.waitForTimeout(600); await shot("9-standings");
+  // a newcomer opens the ballot again
+  await page.evaluate(() => { const k = "lincoln-ballot", b = JSON.parse(localStorage[k]), id = b.order[2]; b.order = b.order.filter((x) => x !== id); b.seen = b.seen.filter((x) => x !== id); b.picks = b.picks.filter((p) => p[0] !== id); b.duels = b.duels.filter((d) => !d.includes(id)); localStorage[k] = JSON.stringify(b); });
+  await page.reload(); await page.waitForFunction(() => window.__lt); assert.match(await page.locator("#fresh span").innerText(), /^1 new bust came/);
+  await page.locator("#again").click(); assert.equal((await my()).seen, null); assert.ok(await page.locator("#bar").isVisible());
+  const small = await page.evaluate(() => [...document.querySelectorAll("#play button")].filter((b) => b.offsetWidth && (b.offsetHeight < 30 || b.offsetWidth < 30)).map((b) => b.textContent)); assert.deepEqual(small, []);
+  assert.deepEqual(errors, []); console.log(`${name}: ok`); await ctx.close();
+}
+let bad = 0;
+await Promise.all([["desktop", { viewport: { width: 1280, height: 800 } }], ["phone", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }]]
+  .map(([n, o]) => run(n, o).catch((e) => { bad++; console.error(`${n}:`, e.message); })));
+await browser.close(); process.exit(bad ? 1 : 0);

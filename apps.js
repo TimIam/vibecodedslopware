@@ -101,7 +101,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 3,
-   "tokens": 35857568,
+   "tokens": 36050332,
    "sharedWith": null,
    "versions": [
     {
@@ -249,13 +249,20 @@ window.SLOPWARE = {
      "date": "2026-12-30T05:03:30-07:00",
      "note": "buy an office of your own and fill it with treasures",
      "prompts": 1,
-     "tokens": 1098670
+     "tokens": 824933
+    },
+    {
+     "n": 22,
+     "date": "2026-12-30T06:13:23-07:00",
+     "note": "a real break table, and coffee you can see in their hand",
+     "prompts": 0,
+     "tokens": 466501
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7620814,
+   "tokens": 7634266,
    "sharedWith": null,
    "versions": [
     {
@@ -340,7 +347,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 286833
+     "tokens": 300285
     }
    ]
   },
@@ -780,9 +787,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 837,
-     "date": "2026-12-30T05:33:41-07:00",
-     "note": "Family Pack costs 115 instead of 96"
+     "n": 851,
+     "date": "2026-12-30T06:17:14-07:00",
+     "note": "Version entry for Aisle of the Damned's trades between players in a dungeon"
     }
    ]
   },
@@ -3770,16 +3777,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 6,
-   "tokens": 11642641,
+   "prompts": 9,
+   "tokens": 11715749,
    "sharedWith": null,
    "versions": [
     {
-     "n": 2,
-     "date": "2026-12-30T05:17:24-07:00",
-     "note": "GPT-6.3 Astra's bust joins",
-     "prompts": 6,
-     "tokens": 11642641
+     "n": 3,
+     "date": "2026-12-30T06:22:29-07:00",
+     "note": "the motto at the top, with a real critic under it",
+     "prompts": 9,
+     "tokens": 11715749
     }
    ]
   },

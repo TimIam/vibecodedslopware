@@ -1,13 +1,13 @@
-// The Lincoln Test (/lincoln-test/): which of two marble Lincolns is better?
+// The Lincoln Test (/lincoln-test/): visitors rate and rank marble Lincolns without knowing who carved them.
 //
-//   GET  /api/lincoln            {"pairs":[[lo,hi,loWins,hiWins],...]}: every vote so far, as totals
-//   POST /api/lincoln            {"op":"next","voter":"<random id>","avoid":[[a,b]]} → {"a","b","ticket"} or {"done":true}
-//   POST /api/lincoln            {"op":"vote","voter","ticket","pick":"a"|"b"} → {"counted":true|false}
+//   GET  /api/lincoln   {"ballots":n, "pairs":[[lo,hi,loWins,hiWins],...], "busts":{"<id>":[ballots, stars in all, first places]}}
+//   POST /api/lincoln   {"op":"ballot","voter":"<random id>","picks":[["<id>",stars,placed],...],"duels":[["<winner>","<loser>"],...]}
+//                       → {"counted":true}   (picks best first)
 //
-// The server picks the pair and signs it, so nobody can choose which bust to vote for. A visitor counts once per pair.
+// One ballot per visitor; sending again replaces it. See the migration for how a ballot becomes votes.
 import entries from "../lincoln-test/entries.json" with { type: "json" };
 import { ApiError, fail, json, sameOrigin } from "../lib/crowd.js";
-import { backend, choose, hash, open, sign } from "../lib/lincoln.js";
+import { backend, ballot, hash } from "../lib/lincoln.js";
 
 const ids = entries.map((e) => e.id);
 
@@ -25,8 +25,7 @@ async function store(request) {
 
 export async function GET(request) {
   try {
-    const { pairs } = await (await store(request)).call("pairs");
-    return json({ pairs }, 200, { "cache-control": "public, max-age=0, s-maxage=10, stale-while-revalidate=60" });
+    return json(await (await store(request)).call("totals"), 200, { "cache-control": "public, max-age=0, s-maxage=10, stale-while-revalidate=60" });
   } catch (err) { return fail(err); }
 }
 
@@ -35,25 +34,10 @@ export async function POST(request) {
     if (!sameOrigin(request)) throw new ApiError(403, "not from here");
     const text = await request.text();
     let q = null;
-    if (text.length < 4000) try { q = JSON.parse(text); } catch { /* answered below */ }
-    if (!q || typeof q !== "object" || !/^[0-9a-f-]{32,36}$/.test(q.voter || "")) throw new ApiError(400, "bad request");
-    const be = await store(request), voter = hash(be.key, `voter:${q.voter}`);
-
-    if (q.op === "next") {
-      const { pairs, seen } = await be.call("next", { voter });
-      const avoid = (Array.isArray(q.avoid) ? q.avoid : []).slice(0, 4).filter((p) => Array.isArray(p) && p.length === 2).map((p) => p.map(String));
-      const pair = choose(ids, pairs, seen, avoid);
-      if (!pair) return json({ done: true });
-      return json({ a: pair[0], b: pair[1], ticket: sign(be.key, { a: pair[0], b: pair[1], voter }) });
-    }
-    if (q.op === "vote") {
-      const t = open(be.key, q.ticket);
-      if (t.voter !== voter) throw new ApiError(400, "that pairing is not yours");
-      if (q.pick !== "a" && q.pick !== "b") throw new ApiError(400, "pick a or b");
-      const [lo, hi] = [t.a, t.b].sort(), won = q.pick === "a" ? t.a : t.b;
-      const addr = hash(be.key, `addr:${new Date().toISOString().slice(0, 10)}:${address(request)}`);
-      return json(await be.call("vote", { nonce: t.nonce, voter, addr, lo, hi, lo_won: won === lo }));
-    }
-    throw new ApiError(400, "unknown request");
+    if (text.length < 20000) try { q = JSON.parse(text); } catch { /* answered below */ }
+    if (!q || typeof q !== "object" || !/^[0-9a-f-]{32,36}$/.test(q.voter || "") || q.op !== "ballot") throw new ApiError(400, "bad request");
+    const { picks, duels } = ballot(ids, q.picks, q.duels), be = await store(request);
+    const addr = hash(be.key, `addr:${new Date().toISOString().slice(0, 10)}:${address(request)}`);
+    return json(await be.call("ballot", { voter: hash(be.key, `voter:${q.voter}`), addr, picks, duels }));
   } catch (err) { return fail(err); }
 }
