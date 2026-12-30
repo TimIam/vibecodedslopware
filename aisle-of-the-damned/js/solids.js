@@ -156,8 +156,9 @@ function plan(Zn, people) {
   const kept = Zn.landmarks.flatMap(l => (FRONT[l.model] || []).flatMap(([x, z, hw, hd]) => [-0.7, 0, 0.7].map(k => ({ ...within(l, x + k * hw, z + 0.3), r: hd + 0.4 }))));
   for (const n of strewn) kept.push({ x: n.x, z: n.z, r: n.kind === 'crop' ? 1.3 : 2.4 });
   const before = occupancy(strewn.flatMap(n => [2, 4.2].map(d => ({ x: n.x + d, z: n.z + d, r: 1.2 })))), seen = t => before(t.x, t.z, 0.6);      // (the camera looks from there)
-  const fronts = occupancy(kept), off = o => fronts(o.x, o.z, 0.5), clutter = dressing(G, trees, rocks).filter(off); for (const c of kept) free.add(c.x, c.z, c.r);
-  return { rows, lots, trees: trees.filter(t => off(t) && seen(t)), rocks, clutter, free: clear, vital, openView };
+  const fronts = occupancy(kept), off = o => fronts(o.x, o.z, 0.5), clutter = dressing(G, trees, rocks).filter(off).filter((c, i, all) => c.name !== 'beehive' || all.some(o => o !== c && o.name === 'beehive' && Math.hypot(o.x - c.x, o.z - c.z) < 6)); for (const c of kept) free.add(c.x, c.z, c.r);
+  const inField = (f, n) => { const [hw, hd] = f.rot ? [f.d / 2, f.w / 2] : [f.w / 2, f.d / 2]; return Math.abs(n.x - f.x) < hw + 0.5 && Math.abs(n.z - f.z) < hd + 0.5; };      // (nobody ploughs round a wild fruit tree)
+  return { rows: rows.filter(f => !strewn.some(n => n.kind === 'fruit' && inField(f, n))), lots, trees: trees.filter(t => off(t) && seen(t)), rocks, clutter, free: clear, vital, openView };
 }
 
 // more trees inside the field, a tile at a time (kept clear of camps, nodes, roads)
