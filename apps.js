@@ -93,8 +93,8 @@ window.SLOPWARE = {
    ]
   },
   "gem-dandy": {
-   "prompts": 2,
-   "tokens": 34903764,
+   "prompts": 3,
+   "tokens": 35559388,
    "sharedWith": null,
    "versions": [
     {
@@ -234,14 +234,14 @@ window.SLOPWARE = {
      "n": 20,
      "date": "2026-12-29T22:05:44-07:00",
      "note": "the staff are seen doing their jobs",
-     "prompts": 0,
-     "tokens": 963181
+     "prompts": 1,
+     "tokens": 1618805
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7403233,
+   "tokens": 7509038,
    "sharedWith": null,
    "versions": [
     {
@@ -326,7 +326,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 69252
+     "tokens": 175057
     }
    ]
   },
@@ -3752,6 +3752,20 @@ window.SLOPWARE = {
      "note": "realism pass across people, town, vehicles, interiors and gear",
      "prompts": 6,
      "tokens": 6591981
+    }
+   ]
+  },
+  "lincoln-test": {
+   "prompts": 2,
+   "tokens": 11173028,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-29T17:52:11-07:00",
+     "note": "18 Claude models each carve a marble Lincoln, visitors vote blind",
+     "prompts": 2,
+     "tokens": 11173028
     }
    ]
   },

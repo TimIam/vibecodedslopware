@@ -585,6 +585,17 @@
     }
    ]
   },
+  "lincoln-test": {
+   "title": "The Lincoln Test: which AI carves the best Abraham Lincoln?",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/lincoln-test/",
+     "label": "/lincoln-test/"
+    }
+   ]
+  },
   "live": {
    "title": "Slop TV",
    "listings": [
