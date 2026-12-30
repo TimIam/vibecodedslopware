@@ -46,7 +46,8 @@ const LOOK = {
 const PLAIN = { beds: ['#b9b1a2', '#a1988a', '#ada595', '#8f877a'], deep: '#5f5a52', moss: '#6f7f4a', bed: 1.6 };
 const CUT = [0, 0.09, 0.17, 0.5, 0.84, 0.97];      // where a bed is cut into rows, foot to lip
 const FOOT = 0.95, BROW = 0.5, REACH = 1.2;      // the face runs from this far outside the edge to this far inside it; and stones stick out no farther than the wall lets anybody near
-const WIDE = 4.4;      // how far back the brow lies: over all of the ground mesh's ragged step (lip in scenery-ground.js)
+export const WIDE = 6.4;      // how far back the brow lies: over all of the ground mesh's ragged step, on the coarsest mesh there is (lip and a cell's diagonal, scenery-ground.js): on low settings there were pits behind it
+const BACK = [[BROW - 0.12, -0.16], [BROW + 0.25, 0.05], [1.5, 0.05], [2.4, 0.05], [3.4, 0.04], [4.6, 0.03], [WIDE, -0.1]], ROWS = BACK.length;      // [metres back from the edge, over the ground]
 const look = theme => { const L = LOOK[theme] || PLAIN; return L.c ||= { beds: L.beds.map(c => new THREE.Color(c)), deep: new THREE.Color(L.deep), moss: new THREE.Color(L.moss), bed: L.bed, long: L.long || 1, rough: L.rough || 1, cut: L.cut || 0, hang: L.hang || 1 }; };
 let rock = null;
 // (a thin facet far away is sampled beside itself: its colour must not run below black)
@@ -103,7 +104,7 @@ export function cliffMeshes(land, theme, t) {
       for (let L = lo; L <= hi; L++) for (const f of CUT) { const y = bedAt(L, C.bed) * (1 - f) + bedAt(L + 1, C.bed) * f - sag; put(Math.max(y0 - 0.1, Math.min(y1, y)), L, f, y > y1 ? 0.02 - BROW : 0); }      // (what would stand above the top is tucked in under the brow)
       put(y1, hi, 0.5, -BROW); put(y1 - 0.12, hi, 0.5, -BROW - 0.75);
       // the brow: the tile's own ground, from the edge back over the ragged step
-      for (const [s, y] of [[BROW - 0.12, -0.16], [BROW + 0.25, 0.05], [1.5, 0.05], [2.4, 0.05], [3.4, 0.04], [WIDE, -0.1]]) {
+      for (const [s, y] of BACK) {
         const x = p.x - p.nx * s, z = p.z - p.nz * s, lift = Math.min(1, H / 0.6); gp.push(x, land.at(x, z, 0) + (y < 0 ? y : y * lift) - (H < 0.05 ? 0.1 : 0), z);
         const lean = s < 0.5 ? 0.6 : 0; const m = Math.hypot(1, lean); gn.push(p.nx * lean / m, 1 / m, p.nz * lean / m); gu.push((x - t.x0) / CHUNK, 1 - (z - t.z0) / CHUNK);
       }
@@ -112,7 +113,7 @@ export function cliffMeshes(land, theme, t) {
     const inner = pos.length / 3; cols.forEach((p, k) => { const [y0, y1] = at[k], d = 1.35; for (const y of [y0 - 0.7, Math.max(y0 - 0.6, y1 - 0.35)]) { pos.push(p.x - p.nx * d, y, p.z - p.nz * d); col.push(C.deep.r, C.deep.g, C.deep.b); } });
     for (let i = 0; i + 1 < cols.length; i++) { const a = inner + i * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     for (let i = 0; i + 1 < cols.length; i++) for (let r = 0; r + 1 < W; r++) { const a = start + i * W + r, b = a + W; idx.push(a, a + 1, b, b, a + 1, b + 1); }
-    const s2 = gp.length / 3 - cols.length * 6; for (let i = 0; i + 1 < cols.length; i++) for (let r = 0; r < 5; r++) { const a = s2 + i * 6 + r, b = a + 6; gi.push(a, a + 1, b, b, a + 1, b + 1); }
+    const s2 = gp.length / 3 - cols.length * ROWS; for (let i = 0; i + 1 < cols.length; i++) for (let r = 0; r + 1 < ROWS; r++) { const a = s2 + i * ROWS + r, b = a + ROWS; gi.push(a, a + 1, b, b, a + 1, b + 1); }
   }
   const geo = (p, i, more) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); for (const [k, a, n] of more) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setIndex(i); return g; };
   const face = new THREE.Mesh(hewn(geo(pos, idx, [['color', col, 3]])), material()); face.castShadow = face.receiveShadow = true; face.name = 'cliff';

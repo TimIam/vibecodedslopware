@@ -79,6 +79,7 @@ import { createStockView, farmSection } from './livestock-view.js';
 UIFarm.sections.animals = farmSection;
 import { Track, legsFor, wrap as wrapAngle } from './strafe.js';
 import { createSwimView, surfaceOf, dip } from './swim-view.js';
+import { lieAt } from './footing.js';
 import { createFishingView } from './fishing-view.js';   // the rod, the bobber, the camp fire (js/fishing-view.js)
 import * as UIFarm from './ui-farm.js';       // the card at a bed, the seed picker, the Farming page (js/ui-farm.js)
 import { createFarmView } from './farm-view.js';   // what grows in the yard (js/farm-view.js)
@@ -95,6 +96,7 @@ import { hasGood, groundGood } from './farm-goods.js';
 import { buildPatch, buildMushroom } from './mushroom-models.js';   // the wild mushrooms on the ground
 import { hashStr } from './rng.js';
 import * as UITrade from './ui-trade.js';
+import * as UIWork from './ui-commission.js';   // the crafting orders of the agents
 import { createSocial } from './social.js';      // groups, whispers, friends, syndicates (js/ui-social.js draws them)
 import * as Social from './ui-social.js';
 import { createCrew } from './group.js';      // your group as one list, players and companions alike (js/ui-group.js draws it)
@@ -206,11 +208,11 @@ const FISHUI = UIFish.init({ G, UI, project: toScreen, bobber: v => FISHV.bobber
 const FARMV = createFarmView({ G }), FARMUI = UIFarm.init({ G, UI, confirm: (...a) => confirmBox(...a) });
 const AUD = createAudio({ G, camera, env, Prefs: UI.Prefs, shopToWorld });   // listens to G.fx, the log, the zone and the till (js/audio.js); window.__aud
 UI.Settings.init({ env, rescale: UI.applyScale, feel: o => FX.setFeel(o) });   // settings window: graphics tier, UI size, shake and hit-pause strength, nameplates, keys (js/ui-settings.js)
-const STOCKV = createStockView({ scene, G, objs, camera, env, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective), confirm: (...a) => confirmBox(...a) });   // cows and sheep on leads and in the yard (js/livestock.js)
+const STOCKV = createStockView({ scene, G, objs, camera, env, landAt: LANDV.at, viewOf: () => (inPlace() ? camera.top - camera.bottom : VIEW / RIG.effective), confirm: (...a) => confirmBox(...a) });   // cows and sheep on leads and in the yard (js/livestock.js)
 const SOC = G.social = createSocial(G, Net, { onChat: m => UI.Chat.receive(m) });
 G.crew = createCrew(G, SOC, { ask: (...a) => confirmBox(...a), seen: id => G.others.find(o => o.id === id && visiblePeer(o)) || null });
 Net.setTagSource(() => SOC.syndicate?.tag);
-UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), follow: { get on() { return FOLLOW.on; }, get name() { return FOLLOW.name; }, start: p => FOLLOW.start(p), stop: m => FOLLOW.stop(m) }, peers: () => peersHere(), folk: () => folkHere(), nearestFoe: () => pickTab(), gesture: (id, g) => gesture(id, g), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
+UI.Chat.init({ G, Net, S: SOC, where: () => zoneTitle(), social: t => Social.show(t), follow: { get on() { return FOLLOW.on; }, get name() { return FOLLOW.name; }, start: p => FOLLOW.start(p), stop: m => FOLLOW.stop(m) }, peers: () => peersHere(), folk: () => folkHere(), nearestFoe: () => pickTab(), gesture: (id, g) => gesture(id, g), orderOf: m => G.commissions?.keyOf(m), onOrder: k => openOrder(k), onName: (n, ev) => { const p = SOC.find(n); if (p) Social.menu(p, ev); else G.say(`${n} is not online.`, 'sys'); } });  // chat input and slash commands (js/ui-chat.js)
 let fixGroup = null, fixSig = '', otherRockMesh = null;
 // Characters, round 3 (js/chars.js). Everyone shows what they wear: your look goes out with your position, other
 // players' come back with theirs, group members wear their real kit and the duel bot one for its level.
@@ -491,6 +493,7 @@ arrow.scale.setScalar(.71); arrow.position.z = .48;
 markerPart(new THREE.RingGeometry(1.26, 1.64, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0x172022, 5);
 const rearArc = markerPart(new THREE.RingGeometry(1.34, 1.56, 42, 1, Math.PI / 6, 2 * Math.PI / 3), 0xf7c780, 6);
 scene.add(facingGuide);
+const lies = (x, z) => (G.mode === 'field' && G.zone && env.heightAt ? lieAt(G.zone, env.heightAt, x, z) : 0);      // what is dropped at the water's edge lies on the bed, and floats where it is deep
 const AGENT_BODY = new Map();      // agent -> the key its figure is under in objs
 function syncEntities(dt) {
   const t = G.pvp?.aim || G.target, h = G.hero;
@@ -564,7 +567,7 @@ function syncEntities(dt) {
     const grp = new THREE.Group();
     const model = g.item.type === 'good' ? D.GOODS[g.item.id] && 'good_' + g.item.id : g.item.type === 'mat' ? 'good_bone_meal' : 'loot_crate';
     grp.add(g.item.type === 'mat' && (I.isUnidentified(g.item) || I.isMushroom(g.item.id)) ? warmed(buildMushroom(g.item)) : g.item.type === 'mat' && hasGood(g.item.id) ? warmed(groundGood(g.item.id)) : spawn(model || 'loot_crate', { scale: g.item.type === 'gear' ? 0.45 : 1 }));   // a mushroom or a potato lies there as itself, not in a sack
-    grp.position.set(g.x, 0, g.z); return grp;   // the rarity beam is drawn by js/vfx.js
+    grp.position.set(g.x, lies(g.x, g.z), g.z); return grp;   // the rarity beam is drawn by js/vfx.js
   });
   for (const c of G.chests) { const o = keep('ch' + c.id, () => { const o = spawn(c.kind === 'chest' ? 'loot_chest' : 'loot_crate'); o.position.set(c.x, 0, c.z); return o; }); o.visible = !c.opened; }
   if (G.mode === 'field' && G.zone) for (const n of G.zone.nodes) {
@@ -573,8 +576,8 @@ function syncEntities(dt) {
     const o = keep('n' + n.id, () => { const m = n.kind === 'mushroom' ? warmed(buildPatch(n.tier, hashStr(G.zoneId + n.id))) : spawn(n.kind === 'herb' ? 'node_herb' : 'node_ore', { scale: n.kind === 'herb' ? 1.7 : 1.25 }); m.position.set(n.x, 0, n.z); m.rotation.y = n.x * 1.7; return m; });
     o.visible = G.nodeReady(n);
   }
-  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, b.ghost || G.bodies().includes(b))); o.position.set(b.x, 0, b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
-  for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05, c.z); return m; });
+  for (const b of G.bodiesShown?.() || []) { const o = keep('body' + b.id, () => bodyMarker(b, b.ghost || G.bodies().includes(b))); o.position.set(b.x, lies(b.x, b.z), b.z); o.userData.fig?.userData.update?.(dt); o.userData.beam.material.opacity = 0.28 + 0.12 * Math.sin(G.time * 3); }
+  for (const c of G.corpses) keep('k' + c.id, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 16), new THREE.MeshBasicMaterial({ color: '#d8a060' })); m.rotation.x = -Math.PI / 2; m.position.set(c.x, 0.05 + lies(c.x, c.z), c.z); return m; });
   // burning ground (G.world.hazards) is drawn by js/vfx.js: scorch, a pulsing edge at the damage radius, flames
   if (G.enc) {
     if (otherRockMesh) otherRockMesh.position.set(G.enc.other.x, otherRockMesh.position.y, G.enc.other.z);
@@ -864,7 +867,7 @@ async function join(opts) {
   $('#join-status').textContent = '';
   $('#title').classList.add('hidden');
   $('#hud').classList.remove('hidden');
-  SOC.start(); G.trade.start();
+  SOC.start(); G.trade.start(); G.commissions.start();
   UI.Menu.entered(o); if (G.popup?.kind === 'story') UI.Intro.play({ G });   // a character's first time in the world: the fly-in, then its story page
   buildSkillbar();
   ensureZone(true); camFollow(0, true);
@@ -1047,7 +1050,7 @@ function renderHud(force) {
   // quest tracker
   const ql = G.questLog();
   UI.hudTick(G, ql);   // toasts, handbook tips, changing tooltips (js/ui.js)
-  const pin = resolvePin(ql, c.flags.questPin);
+  const pin = pinOf(c.flags.questPin, ql);
   if (!pin) delete c.flags.questPin;
   const tr = trackerRows(ql,pin);
   const bod = G.bodyHere?.(), here = G.mode === 'field' ? G.zoneId : G.mode;
@@ -1370,7 +1373,7 @@ function autoTurn(dt) {
   if (yaw !== RIG.yaw) RIG.face(yaw);
 }
 QA.go = QA.el.querySelector('.qa-go');
-QA.go.addEventListener('click', () => { AUTO.toggle(); QA.h = ''; questArrow(resolvePin(G.questLog(), G.char.flags.questPin)); });
+QA.go.addEventListener('click', () => { AUTO.toggle(); QA.h = ''; questArrow(pinOf(G.char.flags.questPin)); });
 QA.go.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') ev.stopPropagation(); });      // the button's, not the chat's
 function toggleQuestArrow(on = UI.Prefs.get('questArrow') === false) {
   UI.Prefs.set('questArrow', on);
@@ -1547,7 +1550,7 @@ function renderPanels(force) {
     if (force || panelSig.map !== s || G.mode === 'dungeon') { panelSig.map = s; renderMap(); }
     else if (localOpen && G.survey) chart.update(G,QA.on && QA.target);
   }
-  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : craftPage === 'farming' ? UIFarm.sig(G) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
+  if (isOpen('craft')) { const s = JSON.stringify(G.char.prof) + bagSig + selRecipe + recipeFilter + (G.craftResult?.item?.uid || '') + G.char.gold + craftPage + (craftPage === 'fishing' ? JSON.stringify(((w) => w && [w.water, w.tier])(G.waterNear?.()) || 0) : craftPage === 'farming' ? UIFarm.sig(G) : '') + (G.commissions.on ? UIWork.sig(G) : ''); if (force || panelSig.craft !== s) { panelSig.craft = s; renderCraft(); } }
   keepTip();
 }
 // Destroying: drop a stack from the bag on the bin, or out on the world. A shop floor takes it as stock instead (canvas 'drop').
@@ -1918,23 +1921,27 @@ function trackerRows(log,pin) {
     ...log.quests.map(q=>({id:q.quest.id,title:q.quest.title,heading:q.quest.title,done:q.done,
       text:q.text+tally(q)+(q.done && !q.quest.objective.talk ? ' · Return to '+q.turnIn : '')}))];
   if (pin) rows.sort((a,b)=>Number(b.id===pin.id)-Number(a.id===pin.id));
-  return rows.slice(0,log.story.length+5).map(row=>pinButton(row.id,row.title,
+  return [...rows.slice(0,log.story.length+5),...G.commissions.rows()].map(row=>pinButton(row.id,row.title,
     `<span class="t">${esc(row.heading)}</span><span class="s${row.done ? ' done' : ''}">${esc(row.text)}</span>`)).join('');
 }
-for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('click', ev => {
-  if (UIJobs.click(ev)) { renderHud(true); return; }
-  const button = ev.target.closest('[data-pin]');
-  if (!button || !G.char) return;
-  const pin = resolvePin(G.questLog(),button.dataset.pin);
-  if (!pin) return;
-  if (G.char.flags.questPin === pin.id) delete G.char.flags.questPin;
+const pinOf = (id, log = G.questLog()) => G.commissions.pin(id) || resolvePin(log, id);
+function togglePin(id) {
+  if (G.char.flags.questPin === id) delete G.char.flags.questPin;
   else {
-    G.char.flags.questPin = pin.id;
+    G.char.flags.questPin = id;
     if (UI.Prefs.get('questArrow') === false) toggleQuestArrow(true);
   }
   QA.at = -1e9;
   G.saveLocal();
   renderHud(true);
+}
+for (const panel of [$('#tracker'),$('#questlog')]) panel.addEventListener('click', ev => {
+  if (UIJobs.click(ev)) { renderHud(true); return; }
+  const button = ev.target.closest('[data-pin]');
+  if (!button || !G.char) return;
+  const pin = pinOf(button.dataset.pin);
+  if (!pin) return;
+  togglePin(pin.id);
   if (ev.detail === 0) [...panel.querySelectorAll('[data-pin]')].find(b=>b.dataset.pin===pin.id)?.focus();
 });
 function renderQuests() {
@@ -1993,6 +2000,7 @@ function renderMap() {
   $('#map-note').textContent = TRAVEL.mapNote() || 'Click a neighbouring zone to travel out of combat.';
   UI.Map.render($('#worldmap'), { G, onTravel: z => { if (TRAVEL.pick(z)) return; const r = G.travel(z); if (!r.ok) G.say(r.reason, 'warn'); else closePanels(['map']); renderPanels(true); } });
 }
+function openOrder(key) { UIWork.open(key); craftPage = 'orders'; openPanel('craft'); renderPanels(true); }
 function recipeIcon(r) {
   const o = r.output || {};
   if (o.kind === 'dish') return UI.itemIcon({ type: 'consumable', id: o.id });
@@ -2002,6 +2010,7 @@ function recipeIcon(r) {
   return UI.itemIcon({ type: 'gear', slot: b.slot, armorType: b.armorType, weaponType: b.weaponType, jewel: b.jewel });
 }
 function renderCraft() {
+  if (craftPage === 'orders' && !G.commissions.on) craftPage = 'craft';
   const p = G.char.prof, counts = G.counts();
   const pb = (id, attr, on, extra = '') => `<button data-${attr}="${id}" class="${on ? 'on' : ''}" title="${esc(I.PROFESSIONS[id].makes || I.PROFESSIONS[id].gathers || '')}"><i>${UI.profIcon(id)}</i>${esc(I.PROFESSIONS[id].name)}${extra}</button>`;
   const prim = I.PRIMARY.map(id => pb(id, 'prim', p.primary === id)).join('');
@@ -2025,11 +2034,12 @@ function renderCraft() {
   const orders = G.craftOrders().map(o => `<div class="qline story"><b>${esc(o.title)}</b><small>Commission · ${esc(o.professionName)}, quality ${o.minQuality} or better</small><div class="obj">${esc(o.text)}</div><div class="pay"><span>${o.self ? 'By your own hands' : `${o.fee}g an attempt`} · ${(o.chance * 100).toFixed(0)}% each try</span><button data-order="${o.line}">${o.self ? 'Make it' : 'Commission'}</button></div></div>`).join('');
   const cols = `<div class="craftcols"><div><label><input type="checkbox" id="rf" ${recipeFilter === 'can' ? 'checked' : ''}> only what my skill allows</label><div class="recipes">${rows}</div></div>
   <div class="rdetail">${detail}${rolled}</div></div>`;
-  const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI);
+  const others = `<h4>Gathering, fishing and cooking (any number)</h4><div class="profs">${sec}</div>`, tabs = UIFish.tabsHtml(p, craftPage, UI, UIWork.tab(G, craftPage, UI));
   const listAt = $('#craft .recipes')?.scrollTop || 0;
   UIFarm.hold();
   $('#craft').innerHTML = craftPage === 'fishing' ? tabs + UIFish.fishingPage(G, UI) + others
     : craftPage === 'farming' ? tabs + UIFarm.farmPage(G, UI) + others
+    : craftPage === 'orders' ? `${tabs}${UIWork.page(G, UI, recipeIcon)}${rolled}<h4>Supplies</h4>${supplies}`
     : cooking ? `${tabs}${Craft.knows(p, 'cooking') ? UIFish.skillBar('Cooking', p.secondary.cooking || 0) + cols : UIFish.cookingIntro(UI)}<h4>Supplies</h4>${supplies}${others}`
     : `${tabs}${orders ? `<h4>Commissions</h4>${orders}` : ''}<h4>Primary craft ${p.primary ? '' : '- pick one'}</h4><div class="profs">${prim}</div>
   ${p.primary ? `<div class="skillline"><span>${esc(I.PROFESSIONS[p.primary].name)} skill</span><div class="bar"><i style="width:${(100 * p.primarySkill / I.MAX_CRAFT_SKILL).toFixed(1)}%"></i><span>${p.primarySkill} / ${I.MAX_CRAFT_SKILL}</span></div></div>` : ''}
@@ -2050,6 +2060,7 @@ function renderCraft() {
   // Fishing and Cooking have a page of their own: learning one opens it, and a click on a known one goes there
   $('#craft').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => { const id = b.dataset.sec; if (!Craft.knows(p, id)) G.learnSecondary(id); if (UIFish.PAGES.includes(id)) craftPage = id; else if (id === 'lumberjacking') craftPage = 'farming'; renderPanels(true); });
   UIFarm.wire($('#craft'), G, UI, () => renderPanels(true));
+  if (craftPage === 'orders') UIWork.wire($('#craft'), { G, craft: (id, cls) => G.craft(id, cls), confirm: confirmBox, redraw: () => renderPanels(true), pin: togglePin });
   $('#craft').querySelectorAll('[data-page]').forEach(b => b.onclick = () => { craftPage = b.dataset.page; renderPanels(true); });
   $('#craft').querySelectorAll('[data-fish]').forEach(b => { b.onmouseenter = ev => itemTip(ev, { type: 'mat', id: b.dataset.fish, name: I.MATERIALS[b.dataset.fish].name, qty: 1, rarity: 'common', fair: I.MATERIALS[b.dataset.fish].fair }); b.onmousemove = moveTip; b.onmouseleave = hideTip; });
   $('#craft').querySelectorAll('[data-order]').forEach(b => b.onclick = () => { G.craftOrder(b.dataset.order); renderPanels(true); });
@@ -2509,7 +2520,7 @@ UI.Toasts.init({ G });
 Plan.init({ G });
 G.plan.plug({ on: () => UI.Prefs.get('partyLead') !== false, ctx: planCtx, sees: (x, z) => inPicture(x, z) && (RIG.lens !== 'classic' || Math.abs(toScreen(x, 0.6, z)[0] - toScreen(G.hero.x, 0, G.hero.z)[0]) < innerWidth * 0.3), busy: () => covered() || WHEEL.on || panels.some(isOpen) || UI.Chat.active() || !!document.activeElement?.matches('input, textarea, select') });
 Group.init({ G, crew: G.crew, zoneName: z => G.zoneName(z), portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
-Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, confirm: confirmBox, zoneName: z => G.zoneName(z) });
+Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, openOrder, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UIJobs.init({ G });
 $('#targetframe').addEventListener('click', ev => { const who = personOf(G.target); if (!who) return; const r = ev.currentTarget.getBoundingClientRect(); openMenu(who, { clientX: ev.clientX || r.left + 20, clientY: Math.max(ev.clientY, r.bottom), detail: ev.detail }); });
 UITrade.init({ G, tile: slotHtml, rarity: UI.rarityClass, crest: UI.classCrest, coins: UI.coins, tipRow, hideTip, confirm: confirmBox, className: id => G.classes[id]?.name || '', open: () => openPanel('trade'), close: () => closePanels(['trade']), isOpen: () => isOpen('trade') });   // trading face to face (js/trade.js)

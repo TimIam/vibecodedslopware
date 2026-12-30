@@ -201,6 +201,7 @@ export function questCandidates(ctx) {
 
 export function pickQuestTarget(ctx) {
   if (!ctx || !ctx.zone) return null;
+  if (ctx.pin?.goal?.zone === ctx.zone) { const g = ctx.pin.goal; return { kind: 'turnin', spot: 'npc', name: g.name, quest: ctx.pin.title, questId: ctx.pin.id, x: g.x, z: g.z, label: g.label, zone: ctx.zone }; }      // a crafting order to hand in (js/commission-play.js)
   const c = questCandidates(ctx)[0];
   // A shop task, a depleted node or a level gate has no point to aim at.
   // Keep the player's objective visible without sending them on a different quest.

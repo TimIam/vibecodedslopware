@@ -1,5 +1,6 @@
 // Engine-free checks of stone generation, evidence and marking.  g++ -std=c++17 -O2 -fopenmp Tests/test_core.cpp
 #include "../core/GemCase.h"
+#include "../core/GemTexts.h"
 #include <cstring>
 #include <map>
 #include <set>
@@ -9,6 +10,12 @@ static int fails = 0, checks = 0;
 
 int main(int argc, char** argv)
 {
+	// the handbook calls a stone what the report's button calls it, so that nobody has to guess which button is meant
+	{
+		auto plain = [](std::string s) { for (char& c : s) c = c == '-' ? ' ' : (char)std::tolower((unsigned char)c); return s; };
+		for (int c = 0; c < ClassCount; c++) { const std::string b = plain(Info((Class)c).shortName), word = b.substr(b.rfind(' ') == std::string::npos ? 0 : b.rfind(' ') + 1), h = plain(Plain((Class)c)); CHECK(h.find(word) != std::string::npos, "the button says %s, the handbook %s", Info((Class)c).shortName, Plain((Class)c)); }
+		for (int s = 0; s < SpeciesCount; s++) for (int o = 0; o < ObsCount; o++) { const Says a = About((Obs)o, (Species)s); CHECK(plain(a.look + a.meaning).find("flame fusion spinel") == std::string::npos, "%s: Flame fusion is another button than Synthetic spinel", Info((Obs)o).name); }
+	}
 	const int per = argc > 1 ? atoi(argv[1]) : 150;
 	// ---- tables
 	std::set<std::string> keys;

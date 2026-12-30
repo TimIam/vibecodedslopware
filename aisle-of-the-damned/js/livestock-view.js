@@ -8,6 +8,7 @@
 //
 // Parts are made on first use and kept; nothing is allocated in a frame while nothing changes. No lights are added.
 import * as THREE from 'three';
+import { riseOf } from './footing.js';
 import { FARM } from './farming.js';
 import { BODY, moodOf, WORK_SECS, cleanName, givenName, defaultName } from './livestock.js';
 import { spawn, release, keep } from './models.js';
@@ -182,7 +183,7 @@ export const farmSection = {
 
 // ---------------------------------------------------------------- everything, once a frame
 const SEG = 16;
-export function createStockView({ scene, G, objs, camera, env, viewOf, confirm: ask }) {
+export function createStockView({ scene, G, objs, camera, env, viewOf, confirm: ask, landAt = () => 0 }) {
   confirm = ask;
   const yard = new THREE.Group(); yard.name = 'pasture'; scene.add(yard);
   const beasts = new Map(), ropes = new Map(), hand = new THREE.Vector3(), nose = new THREE.Vector3(), a = new THREE.Vector3(), t = new THREE.Vector3(), cam = new THREE.Vector3(), up = new THREE.Vector3();
@@ -210,11 +211,14 @@ export function createStockView({ scene, G, objs, camera, env, viewOf, confirm: 
     R.seen = frame;
     const collar = b.kind === 'cow' ? b.bone.neck2 || b.bone.neck : b.bone.neck, head = b.bone.head;
     bonePos(collar, nose); bonePos(head, up); t.copy(up).sub(nose);
+    // the rope is drawn in the world's own metres, so js/land-view.js cannot lift it: each end goes up with whoever has it
+    const high = riseOf(landAt, holder), low = riseOf(landAt, b.o);
     if (b.kind === 'cow') { R.loop.visible = false; nose.addScaledVector(t, 0.55); nose.y -= 0.12; }      // it wears a collar already: the rope is on its ring
     else { nose.addScaledVector(t, 0.5); R.loop.visible = true; R.loop.position.copy(nose); R.loop.lookAt(up); nose.y -= 0.08; }
+    hand.y += high; nose.y += low;
     const d = hand.distanceTo(nose), sag = clamp(1.15 - d * 0.3, 0.06, 0.75), P = R.P, flat = camera.isOrthographicCamera, px = (flat ? viewOf() : 0) / Math.max(200, innerHeight), floor = Math.min(hand.y, nose.y);
     camera.getWorldDirection(cam);
-    const lie = ground((hand.x + nose.x) / 2, (hand.z + nose.z) / 2) + 0.05;
+    const mx = (hand.x + nose.x) / 2, mz = (hand.z + nose.z) / 2, lie = ground(mx, mz) + landAt(mx, mz) + 0.05;
     for (let i = 0; i <= SEG; i++) {
       const u = i / SEG; a.lerpVectors(hand, nose, u); a.y = Math.max(Math.min(lie, floor), a.y - sag * 4 * u * (1 - u)); up.copy(nose).sub(hand); up.y -= sag * 4 * (1 - 2 * u);
       if (!flat) cam.copy(a).sub(camera.position);

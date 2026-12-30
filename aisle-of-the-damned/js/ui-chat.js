@@ -327,7 +327,8 @@ export function init(c) {
   });
   chanEl.addEventListener('click', () => { nextChan(); input.focus(); });
   // mousedown, not click: pressing moves the keyboard out of the input, and the log shrinks under the pointer
-  logEl.addEventListener('mousedown', ev => { const n = ev.target.closest('b[data-name]')?.dataset.name; if (!n) return; ev.preventDefault(); ev.stopPropagation(); ctx.onName?.(n, ev); });
+  logEl.addEventListener('click', ev => { const k = !ev.target.closest('b[data-name]') && ev.target.closest('div[data-job]')?.dataset.job; if (k) ctx.onOrder?.(k); });      // somebody wants something made
+  logEl.addEventListener('mousedown', ev => { const n = ev.target.closest('b[data-name]')?.dataset.name; if (!n) { if (ev.target.closest('div[data-job]')) { ev.preventDefault(); ev.stopPropagation(); } return; } ev.preventDefault(); ev.stopPropagation(); ctx.onName?.(n, ev); });
   box.querySelector('.tabs').addEventListener('click', ev => { if (['all', 'chat'].includes(ev.target.dataset?.f)) box.querySelector('.unread')?.classList.remove('unread'); });
   addEventListener('keydown', ev => {
     if (ev.target.tagName === 'INPUT' || ev.target.tagName === 'TEXTAREA' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -343,6 +344,7 @@ export function init(c) {
 
 // Draw the scrollback. Called from the HUD tick; only touches the DOM when the log changed.
 const NAME = /^(\[(?:Say|Party|Syndicate|Zone|Trade|Whisper|To)\] )([^:]{1,24})(:)/;
+const jobIn = l => { const k = (l.kind === 'trade' || l.kind === 'say') && ctx.orderOf?.(l.msg); return k ? ` data-job="${esc(k)}"` : ''; };
 export function render(log) {
   if (away?.kind === 'afk' && G().hero?.moving && !ctx.follow?.on) back();
   if (!logEl) logEl = document.querySelector('#log');
@@ -353,6 +355,6 @@ export function render(log) {
   if (s === sig) return;
   sig = s;
   const stick = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 6;
-  logEl.innerHTML = log.filter(l => !cleared.has(l)).slice(-60).map(l => `<div class="${esc(l.kind)}${l.kind === 'sys' && l.msg === HELP[0] ? ' command' : ''}">${esc(l.msg).replace(NAME, (_, c, n, e) => `<i>${c}</i><b${n === esc(me()) ? '' : ` data-name="${n}"`}>${n}${e}</b>`)}</div>`).join('');
+  logEl.innerHTML = log.filter(l => !cleared.has(l)).slice(-60).map(l => `<div class="${esc(l.kind)}${l.kind === 'sys' && l.msg === HELP[0] ? ' command' : ''}"${jobIn(l)}>${esc(l.msg).replace(NAME, (_, c, n, e) => `<i>${c}</i><b${n === esc(me()) ? '' : ` data-name="${n}"`}>${n}${e}</b>`)}</div>`).join('');
   if (stick || !box?.classList.contains('active')) logEl.scrollTop = logEl.scrollHeight;
 }

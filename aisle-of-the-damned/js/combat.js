@@ -446,6 +446,7 @@ export function canUse(w, f, id, targetId) {
     if (d > (ab.range || 0) + 0.01) return { ok: false, reason: 'range' };
     if (ab.minRange && d < ab.minRange) return { ok: false, reason: 'too close' };
     if (ab.rearOnly && !behind(f, target)) return { ok: false, reason: 'behind' };
+    if ((ab.dash || ab.slip || ab.petCommand?.dash) && !dashEnd(w, from, target, ab)) return { ok: false, reason: 'no way' };
   } else if (ab.target === 'ally') {
     target = targetId != null ? byId(w, targetId) : f;
     if (!target || !target.alive || target.team !== f.team) return { ok: false, reason: 'bad target' };
@@ -507,12 +508,20 @@ function resolve(w, f, ab, tgt) {
   deliver(w, f, ab, tgt);
 }
 
+/** Where a charge, a slip or the pet's rush at tgt ends: [x, y], or null when something stands in the way (js/reach.js; an arena has nothing). */
+function dashEnd(w, f, tgt, ab) {
+  let x = f.x, y = f.y;
+  if (ab.slip) ({ x, y } = slipSpot(tgt, ab.slip));
+  else { const d = dist(f, tgt); if (d <= 1.5) return [x, y]; const k = (d - 1.5) / d; x += (tgt.x - x) * k; y += (tgt.y - y) * k; }
+  return w.dashTo ? w.dashTo(f, x, y, tgt) : [x, y];
+}
+
 function deliver(w, f, ab, tgt) {
   if (ab.dash && tgt) {
-    const d = dist(f, tgt);
-    if (d > 1.5) { const k = (d - 1.5) / d, nx = f.x + (tgt.x - f.x) * k, ny = f.y + (tgt.y - f.y) * k; if (!barrierStep(w, f, nx, ny).blocked) { f.x = nx; f.y = ny; } }
+    const to = dashEnd(w, f, tgt, ab);
+    if (to && !barrierStep(w, f, ...to).blocked) [f.x, f.y] = to;
   }
-  if (ab.slip && tgt) { const p = slipSpot(tgt, ab.slip); if (!barrierStep(w, f, p.x, p.y).blocked) { f.x = p.x; f.y = p.y; clampArena(w, f); } }
+  if (ab.slip && tgt) { const to = dashEnd(w, f, tgt, ab); if (to && !barrierStep(w, f, ...to).blocked) { [f.x, f.y] = to; clampArena(w, f); } }
   if (ab.rope) plantRope(w, f, ab.rope);
   if (ab.resetCooldown) { if (tgt?.puppet) away(w, 'cooldown', f, tgt); else overrideCooldown(w, f, tgt || f); }
   const wb = f.powers?.welcomeBack;    // The Door Chime: a song opens the window (when the long cooldown is ready)
@@ -542,7 +551,7 @@ function deliver(w, f, ab, tgt) {
   if (ab.pull && tgt && tgt.alive && !hasCC(w, tgt, 'root') && !modsOf(w, tgt).ccImmune) {
     const d = dist(f, tgt);
     if (tgt.puppet) away(w, 'pull', f, tgt);
-    else if (d > 2) { const k = (d - 2) / d; tgt.x += (f.x - tgt.x) * k; tgt.y += (f.y - tgt.y) * k; }
+    else if (d > 2) dragTo(w, tgt, f, (d - 2) / d);
     emit(w, 'pull', { src: f.id, tgt: tgt.id });
   }
   // Targets: an area around the target (or self), else the single target.
@@ -589,7 +598,7 @@ function deliver(w, f, ab, tgt) {
     const pet = byId(w, f.petId);
     if (pet && pet.alive) {
       const pc = ab.petCommand;
-      if (pc.dash) { const d = dist(pet, tgt); if (d > 1.5) { const k = (d - 1.5) / d; pet.x += (tgt.x - pet.x) * k; pet.y += (tgt.y - pet.y) * k; } }
+      if (pc.dash) [pet.x, pet.y] = dashEnd(w, pet, tgt, pc) || [pet.x, pet.y];
       pet.autoTarget = tgt.id; pet.orderTarget = tgt.id;     // an order: even a passive pet sees it through
       w.avoided = false;
       if (pc.damage) dealDamage(w, pet, tgt, pc.damage, { school: 'physical', direct: true, ability: ab.id });
@@ -617,6 +626,8 @@ export function lose(w, f) {
 }
 
 const grazing = e => !!e.def?.livestock && e.autoTarget == null;      // a cow or a sheep nobody has hurt: no foe to mind
+/** t is dragged a share k of the way to f, as far as nothing is in between. */
+export function dragTo(w, t, f, k) { const x = t.x + (f.x - t.x) * k, y = t.y + (f.y - t.y) * k; [t.x, t.y] = w.pullTo ? w.pullTo(t, x, y) : [x, y]; }
 function leapAway(w, f, distance) {
   const foes = w.entities.filter(e => e.alive && isEnemy(f, e) && !e.isPet && !grazing(e));
   let dx = 0, dy = 0;
@@ -644,6 +655,7 @@ function summon(w, owner, def, quiet = false) {
   }
   const p = baseEntity(w, { ...def, team: owner.team, ownerId: owner.id, x: owner.x + 1, y: owner.y + 1,
     hp: Math.round(def.hp * levelScale(owner.level)), power: owner.power });
+  w.placeBy?.(p, owner);
   p.autoTarget = owner.autoTarget;
   if (!def.stationary && owner.powers?.pet) { p.maxHp = Math.round(p.maxHp * owner.powers.pet.hp); p.hp = p.maxHp; }
   if (!def.stationary) {
@@ -1070,7 +1082,7 @@ function petReturn(w, pet) {
     if (!owner.alive || (cur && cur.alive && cur !== pet)) return;
     if (!w2.entities.includes(pet)) w2.entities.push(pet);
     pet.alive = true; pet.diedAt = null; pet.hp = Math.max(1, Math.round(pet.maxHp * (pvp ? pp.backPvp : pp.back)));
-    pet.x = owner.x + 1; pet.y = owner.y + 1; pet.cc = {}; pet.auras = [];
+    pet.x = owner.x + 1; pet.y = owner.y + 1; w2.placeBy?.(pet, owner); pet.cc = {}; pet.auras = [];
     owner.petId = pet.id;
     emit(w2, 'resurrect', { src: owner.id, tgt: pet.id });
     emit(w2, 'proc', { src: owner.id, tgt: pet.id, power: 'pet_return' });

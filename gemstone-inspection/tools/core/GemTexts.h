@@ -23,9 +23,9 @@ inline const std::vector<Local>& Locals()
 	{ Obs::Pinpoints, B, nullptr, "In a natural sapphire the haze is very fine rutile. Flux-grown sapphire has dust clouds that look alike.", nullptr },
 	{ Obs::GraphiteFlake, D, nullptr, "Carbon that turned to graphite. Natural diamonds have it, and CVD diamonds can have it as well.", nullptr },
 	{ Obs::RoundBubble, D, nullptr, "Diamond never has gas bubbles. Cubic zirconia, which is grown from a melt, can.", nullptr },
-	{ Obs::RoundBubble, R, nullptr, "Gas caught in a melt: flame-fusion ruby or glass. With curved layers beside it, it is proof of flame fusion.", nullptr },
+	{ Obs::RoundBubble, R, nullptr, "Gas caught in a melt: flame-fusion ruby or glass. With curved layers beside it, it proves flame-fusion ruby.", nullptr },
 	{ Obs::RoundBubble, E, nullptr, "Loose round bubbles mean glass. Emerald is never made by melting, so it has none.", nullptr },
-	{ Obs::RoundBubble, B, nullptr, "Gas caught in a melt: flame-fusion sapphire, flame-fusion spinel or glass. With curved layers beside it, it is proof of flame fusion.", nullptr },
+	{ Obs::RoundBubble, B, nullptr, "Gas caught in a melt: flame-fusion sapphire, synthetic spinel or glass. With curved layers beside it, it proves flame-fusion sapphire.", nullptr },
 	{ Obs::SilkLong, R, nullptr, "Rutile needles that grew in the ground. High heat dissolves them, so this ruby was not strongly heated. Gentle heating is not ruled out: needles last to about 1100 C.", nullptr },
 	{ Obs::SilkLong, B, nullptr, "Rutile needles that grew in the ground. High heat dissolves them, so this sapphire was not strongly heated. Gentle heating is not ruled out: needles last to about 1100 C.", nullptr },
 	{ Obs::SilkBroken, R, nullptr, "The needles began to dissolve in a furnace: a natural ruby heated to a high temperature.", nullptr },
@@ -71,9 +71,9 @@ inline const std::vector<Local>& Locals()
 	// ---- growth
 	{ Obs::CurvedStriae, R, "Fine arcs, close together like the grooves of a record, that cross facets without bending at an angle.", "Layers of a melt that dripped onto a rounded top: flame-fusion ruby. Not seeing them proves nothing.", nullptr },
 	{ Obs::CurvedStriae, B, "Broad, soft-edged bands of colour that bend in an arc and cross facets without a corner.", "Layers of a melt that dripped onto a rounded top: flame-fusion sapphire. Not seeing them proves nothing.", nullptr },
-	{ Obs::AngularZoning, R, nullptr, "Flat crystal faces, one after another. Natural ruby has them, heated or not, and flux-grown ruby has them too. It only rules out flame fusion, whose layers are curved.", nullptr },
+	{ Obs::AngularZoning, R, nullptr, "Flat crystal faces, one after another. Natural ruby has them, heated or not, and flux-grown ruby has them too. It only rules out flame-fusion ruby, whose layers are curved.", nullptr },
 	{ Obs::AngularZoning, E, nullptr, "Flat crystal faces, one after another. Natural and flux-grown emerald both have them.", nullptr },
-	{ Obs::AngularZoning, B, nullptr, "Flat crystal faces, one after another. Natural sapphire has them, heated or not, and flux-grown sapphire has them too. It only rules out flame fusion, whose layers are curved.", nullptr },
+	{ Obs::AngularZoning, B, nullptr, "Flat crystal faces, one after another. Natural sapphire has them, heated or not, and flux-grown sapphire has them too. It only rules out flame-fusion sapphire, whose layers are curved.", nullptr },
 	{ Obs::GlassSwirls, R, nullptr, "Red glass that was stirred and cooled.", nullptr }, { Obs::GlassSwirls, B, nullptr, "Blue glass that was stirred and cooled.", nullptr },
 	{ Obs::GrainMosaic, R, nullptr, "Powder fused into a solid of many small grains. A ruby crystal is one piece all through.", nullptr },
 	{ Obs::ChevronGrowth, E, nullptr, "Hydrothermal emerald, when clearly seen. Not every one shows it, and the stone has to lie the right way.", nullptr },
@@ -85,7 +85,7 @@ inline const std::vector<Local>& Locals()
 	{ Obs::NoFiller, B, nullptr, "Rules out glass in the cracks. Says nothing about where the sapphire came from or whether it was heated.", "Fits every sapphire and lookalike except glass-filled sapphire" },
 	// ---- polariscope
 	{ Obs::StrainTatami, D, nullptr, "Seen in some natural diamonds with almost no nitrogen (type IIa), and in CVD diamonds. It proves neither.", nullptr },
-	{ Obs::StrainTatami, B, nullptr, "Sapphire never does this. Flame-fusion spinel, a common blue imitation, does.", nullptr },
+	{ Obs::StrainTatami, B, nullptr, "Sapphire never does this. Synthetic spinel, a common blue imitation, does.", nullptr },
 	{ Obs::PolarBlinks, D, nullptr, "The stone splits light in two, which diamond cannot do. Moissanite does.", nullptr },
 	{ Obs::PolarBlinks, R, nullptr, "The stone splits light in two, as every ruby does, natural or lab-grown. Spinel and glass stay dark.", nullptr },
 	{ Obs::PolarBlinks, E, nullptr, "The stone splits light in two, as every emerald does, natural or lab-grown. Glass does not.", nullptr },
@@ -107,7 +107,7 @@ inline const std::vector<Local>& Locals()
 	{ Obs::LwOrange, B, "A dim apricot orange, like an ember.", "Many natural sapphires glow like this, heated or not. So does the glass in a filled one, which is why it settles nothing.", nullptr },
 	{ Obs::LwRedStrong, R, nullptr, "Chromium with little iron to damp it. Natural rubies from marble do this, heated or not, and so do most lab-grown rubies and red spinel.", nullptr },
 	{ Obs::LwRedStrong, E, nullptr, "Chromium with no iron to damp it. Usual in flux-grown emerald, found in some hydrothermal ones and in a few very fine natural stones from Colombia.", nullptr },
-	{ Obs::LwRedStrong, B, nullptr, "Cobalt-coloured spinel, a common blue imitation. Blue sapphire itself does not glow like this.", nullptr },
+	{ Obs::LwRedStrong, B, nullptr, "Synthetic spinel coloured by cobalt, a common blue imitation. Blue sapphire itself does not glow like this.", nullptr },
 	{ Obs::LwRedWeak, R, nullptr, "Iron damps the glow. Typical of natural rubies from iron-rich rock, heated or not. Red glass can do it too.", nullptr },
 	{ Obs::LwRedWeak, E, nullptr, "Flux-grown emerald often, hydrothermal and natural emerald sometimes.", nullptr },
 	{ Obs::LwRedWeak, B, nullptr, "Some hydrothermal sapphire. It settles nothing by itself.", nullptr },
@@ -124,7 +124,7 @@ inline const std::vector<Local>& Locals()
 	{ Obs::SwRed, B, nullptr, "The glass in a filled sapphire, or a hydrothermal sapphire.", nullptr },
 	{ Obs::SwChalky, R, nullptr, "Titanium freed by a hot furnace: heated natural ruby. Flame-fusion and flux-grown ruby can do it too, and so can glass.", nullptr },
 	{ Obs::SwChalky, E, "A milky, chalky glow over the whole stone.", "Glass. Emerald does not glow like this.", nullptr },
-	{ Obs::SwChalky, B, nullptr, "Titanium freed by a hot furnace: heated natural sapphire, with the glow in straight, angled zones. Lab-grown sapphire, spinel and glass can be chalky too, and so can a few unheated stones.", nullptr },
+	{ Obs::SwChalky, B, nullptr, "Titanium freed by a hot furnace: heated natural sapphire, with the glow in straight, angled zones. Lab-grown sapphire, synthetic spinel and glass can be chalky too, and so can a few unheated stones.", nullptr },
 	{ Obs::SwCurved, B, nullptr, "Curved layers of a melt: flame-fusion sapphire. The curve is what counts, because heated natural stones glow in straight zones.", nullptr },
 	// ---- weight and refraction
 	{ Obs::GlowNone, D, nullptr, "The usual result for natural diamond, moissanite and cubic zirconia. Not proof: some pressure-grown diamonds stay black too.", nullptr },
@@ -140,12 +140,13 @@ inline const std::vector<Local>& Locals()
 	{ Obs::SgDiamond, D, nullptr, "Diamond, natural or lab-grown. Moissanite is lighter and cubic zirconia much heavier.", nullptr },
 	{ Obs::SgCorundum, R, nullptr, "Ruby, natural or lab-grown, treated or not. Spinel, glass and sintered ruby are lighter.", nullptr },
 	{ Obs::SgCorundum, B, nullptr, "Sapphire, natural or lab-grown, treated or not. Spinel and glass are lighter.", nullptr },
-	{ Obs::SgSpinel, R, "About 3.60.", "Red spinel. Every ruby is near 4.00.", nullptr }, { Obs::SgSpinel, B, "About 3.64.", "Flame-fusion spinel. Every sapphire is near 4.00.", nullptr },
+	{ Obs::SgSpinel, R, "About 3.60.", "Red spinel. Every ruby is near 4.00.", nullptr }, { Obs::SgSpinel, B, "About 3.64.", "Synthetic spinel. Every sapphire is near 4.00.", nullptr },
 	{ Obs::SgPorous, R, nullptr, "Tiny holes make sintered ruby lighter than solid ruby. Worked out from the published pores.", nullptr },
 	{ Obs::SgGlass, R, "Well away from 4.00.", "Glass.", nullptr }, { Obs::SgGlass, E, "Well away from 2.70.", "Glass.", nullptr }, { Obs::SgGlass, B, "Well away from 4.00.", "Glass.", nullptr },
 	{ Obs::RiCorundum, R, "Two shadow edges. As the stone turns, one stays at 1.770 and the other moves between 1.762 and 1.770.", "Ruby, natural or lab-grown, treated or not. It rules out spinel and glass, which show one edge.", nullptr },
 	{ Obs::RiCorundum, B, "Two shadow edges. As the stone turns, one stays at 1.770 and the other moves between 1.762 and 1.770.", "Sapphire, natural or lab-grown, treated or not. It rules out spinel and glass, which show one edge.", nullptr },
 	{ Obs::RiGlass, R, "One edge that stays one as the stone turns, somewhere between 1.52 and 1.68.", "Glass. Ruby always reads close to 1.76.", nullptr }, { Obs::RiGlass, E, "One edge that stays one as the stone turns, near 1.51.", "Glass. Emerald shows two edges, between 1.555 and 1.590.", nullptr }, { Obs::RiGlass, B, "One edge that stays one as the stone turns, somewhere between 1.50 and 1.56.", "Glass. Sapphire always reads close to 1.76.", nullptr },
+	{ Obs::RiSynSpinel, B, nullptr, "Synthetic spinel, a common blue imitation. Report it as 'Synthetic spinel'. This spinel is made by flame fusion too, but 'Flame fusion' on the report means flame-fusion sapphire, and that shows two edges.", nullptr },
 	{ Obs::RiPatchy, R, "A smeared shadow that will not split in two, even on a spot rubbed flat for the test.", "Many tiny crystals instead of one: sintered ruby. Worked out from the published structure.", nullptr },
 	{ Obs::RiBeryl, E, "Two shadow edges that part and meet as the stone turns. Both stay inside this range, 0.005 to 0.008 apart at most.", "Natural emerald, filled or not, and most hydrothermal emerald. A glued stone made of beryl reads the same.", nullptr },
 	{ Obs::RiBerylLow, E, nullptr, "Flux-grown emerald, which has no water in it and so bends light a little less.", nullptr },
@@ -156,7 +157,7 @@ inline const std::vector<Local>& Locals()
 	{ Obs::DichroBlue, B, "One window violetish blue, the other greenish blue.", "Blue sapphire of most origins, natural or lab-grown. Spinel, glass and cobalt-glass filled stones show one colour.", nullptr },
 	{ Obs::DichroOne, R, "Both windows are the same clean, even red, and stay alike however you turn.", "Red spinel or red glass. Ruby always shows two colours.", nullptr },
 	{ Obs::DichroOne, E, nullptr, "Green glass, or a glued stone whose colour is in the glue. Emerald always shows two colours.", nullptr },
-	{ Obs::DichroOne, B, nullptr, "Spinel, glass, or a pale sapphire whose colour is only the glass in its cracks.", nullptr },
+	{ Obs::DichroOne, B, nullptr, "Synthetic spinel, glass, or a pale sapphire whose colour is only the glass in its cracks.", nullptr },
 	{ Obs::DichroWeak, B, "The two windows are nearly alike: one a full yellow, the other slightly paler. Turn it twice before you call it one colour.", "Yellow sapphire of any origin. The pair is weak by nature in yellow stones.", nullptr },
 	{ Obs::DichroOrange, B, "The windows are clearly unlike: one bright orange, the other a duller yellow-brown.", "Orange sapphire of any origin. The pair is strong in orange stones, unlike in yellow ones.", nullptr },
 	{ Obs::DichroPatchy, R, "Both windows are speckled: small grains of purplish and orangy red side by side. As you turn, the grains change colour one by one, never a whole window at once.", "Grains pointing every way: sintered ruby. Worked out from the published structure.", nullptr },
@@ -165,14 +166,14 @@ inline const std::vector<Local>& Locals()
 	{ Obs::LineNone, D, nullptr, "Lab-grown diamond, moissanite and cubic zirconia have no line. Nor do natural diamonds with next to no nitrogen, so an empty spectrum proves nothing.", nullptr },
 	{ Obs::LineNone, E, nullptr, "Glass coloured by something other than chromium. Every emerald shows chromium lines.", nullptr },
 	{ Obs::LineNone, B, nullptr, "Flame-fusion and hydrothermal sapphire have no line. Many heated natural ones have none either.", nullptr },
-	{ Obs::LineCobalt, B, nullptr, "Cobalt: flame-fusion spinel, or the blue glass in a filled sapphire. Natural sapphire gets its blue from iron and titanium.", nullptr },
+	{ Obs::LineCobalt, B, nullptr, "Cobalt: synthetic spinel, or the blue glass in a filled sapphire. Natural sapphire gets its blue from iron and titanium.", nullptr },
 	{ Obs::LineIron, B, nullptr, "Usual in natural sapphire. Not proof: flux-grown sapphire can show it, and heated natural ones can lack it.", nullptr },
 	{ Obs::LabMelt, B, "Titanium and iron only as a trace, and no gallium.", "Too pure for the ground: flame-fusion sapphire.", nullptr },
 	{ Obs::LabDiffused, B, "Beryllium at several ppma, or titanium that falls away from the skin inwards.", "Diffusion-treated. For most beryllium-treated stones this is the only proof there is.", nullptr },
 	// ---- deep UV and analysis
 	{ Obs::DeepEven, D, nullptr, "Moissanite or cubic zirconia. A diamond nearly always shows how it grew.", nullptr },
 	{ Obs::DeepEven, R, nullptr, "Spinel, glass, or a ruby that grew too evenly to show it. Settles nothing.", nullptr },
-	{ Obs::DeepEven, B, nullptr, "Spinel, glass, hydrothermal and diffusion-treated sapphire, or a natural one that grew too evenly to show it. Settles nothing.", nullptr },
+	{ Obs::DeepEven, B, nullptr, "Synthetic spinel, glass, hydrothermal and diffusion-treated sapphire, or a natural one that grew too evenly to show it. Settles nothing.", nullptr },
 	{ Obs::DeepCurved, R, nullptr, "Curved layers of a melt: flame-fusion ruby.", nullptr }, { Obs::DeepCurved, B, nullptr, "Curved layers of a melt: flame-fusion sapphire.", nullptr },
 	{ Obs::DeepAngular, R, nullptr, "Flat crystal faces: natural ruby, heated or not, or flux-grown ruby.", nullptr }, { Obs::DeepAngular, B, nullptr, "Flat crystal faces: natural sapphire, heated or not, or flux-grown sapphire.", nullptr },
 	{ Obs::DeepGrains, R, nullptr, "Sintered ruby. Worked out from the published structure.", nullptr }, { Obs::DeepCracks, B, "Chalky blue lines like a spider web, over a dark stone.", "Glass in the cracks of a filled sapphire.", nullptr },
@@ -195,7 +196,7 @@ inline const std::vector<Local>& Locals()
 	{ Obs::LabHydrothermal, E, "Chlorine bands at 2746, 2815 and 2887 cm-1, or nickel together with copper.", "Grown from hot water in a pressure vessel.", nullptr }, { Obs::LabHydrothermal, B, "Nickel and no iron, and infrared bands from 2980 down to 2016 cm-1.", "Grown from hot water in a pressure vessel.", nullptr },
 	{ Obs::LabFlux, E, "No water bands at all between 3500 and 3800 cm-1.", "Grown from a molten flux.", nullptr }, { Obs::LabFlux, B, "Traces of platinum or molybdenum.", "Grown from a molten flux.", nullptr },
 	{ Obs::LabFiller, E, "Infrared bands of a resin (3061, 3040 cm-1) or of an oil (2925, 2855 cm-1), beside the water bands of the emerald.", "A filled emerald. Only now can the filler be named.", nullptr }, { Obs::LabFiller, B, "Lead and cobalt in the cracks, beside natural iron and gallium in the stone.", "A sapphire filled with cobalt-coloured glass.", nullptr },
-	{ Obs::LabOther, E, "The Raman humps of a glass, or beryl with a layer of glue in it.", "An imitation: green glass or a glued stone.", nullptr }, { Obs::LabOther, B, "Raman lines of spinel (405, 665 cm-1), or the broad humps of a glass.", "An imitation: blue glass or flame-fusion spinel.", nullptr },
+	{ Obs::LabOther, E, "The Raman humps of a glass, or beryl with a layer of glue in it.", "An imitation: green glass or a glued stone.", nullptr }, { Obs::LabOther, B, "Raman lines of spinel (405, 665 cm-1), or the broad humps of a glass.", "An imitation: blue glass or synthetic spinel.", nullptr },
 	};
 	return t;
 }
@@ -203,9 +204,9 @@ inline const std::vector<Local>& Locals()
 // A class as it reads inside a sentence.
 inline const char* Plain(Class c)
 {
-	static const char* t[ClassCount] = { "natural diamond", "early lab-grown diamond", "modern pressure-grown diamond", "CVD diamond", "moissanite", "cubic zirconia",
+	static const char* t[ClassCount] = { "natural diamond", "early lab-grown diamond", "modern pressure-grown (HPHT) diamond", "CVD diamond", "moissanite", "cubic zirconia",
 		"natural ruby", "heated ruby", "glass-filled ruby", "flame-fusion ruby", "flux-grown ruby", "laser-sintered ruby", "red spinel", "red glass",
-		"natural emerald", "filled emerald", "hydrothermal emerald", "flux-grown emerald", "a glued stone", "green glass",
+		"natural emerald", "filled emerald", "hydrothermal emerald", "flux-grown emerald", "an assembled (glued) stone", "green glass",
 		"natural sapphire", "heated sapphire", "diffusion-treated sapphire", "glass-filled sapphire", "flame-fusion sapphire", "flux-grown sapphire", "hydrothermal sapphire", "synthetic spinel", "blue glass" };
 	return t[(int)c];
 }
