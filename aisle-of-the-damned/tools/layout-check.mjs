@@ -51,7 +51,7 @@ const wide = async () => {
   await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForFunction(() => window.__ad?.ready, null, { timeout: 90000 }); s = await st(p); check(s.at.bar && s.at.map && s.at.meter && !s.at.chat, 'and it is remembered'); await p.context().close();
 };
 const phone = async () => {
-  const p = await open('phone', 'mender', TEAM.slice(0, 2), { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await p.evaluate(() => window.__ad.ui.UI.Layout.start()); await p.waitForTimeout(400); const s = await st(p); check(s.editing && !Object.keys(s.at).length, 'a phone has its own layout: ' + s.boxes.join(' ')); await shot(p, 'phone'); const a = await box(p, '#uiedit .uebar'); check(a.l >= 0 && a.r <= 390, 'its window fits'); await p.context().close();
+  const p = await open('phone', 'mender', TEAM.slice(0, 2), { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }); await p.evaluate(() => window.__ad.ui.UI.Layout.start()); await p.waitForTimeout(400); const s = await st(p); check(s.editing && !Object.keys(s.at).length && !(await p.isVisible('#uiedit [data-piece="pet"]')), 'a phone has its own layout: ' + s.boxes.join(' ')); await shot(p, 'phone'); const a = await box(p, '#uiedit .uebar'); check(a.l >= 0 && a.r <= 390, 'its window fits'); await p.context().close();
 };
 await Promise.all([wide, phone].map(f => f().catch(e => { bad++; console.log('  FAIL ' + String(e.stack).split('\n').slice(0, 3).join(' ')); })));
 await browser.close(); server.close(); for (const e of errors) { bad++; console.log('  ERROR ' + e); } console.log(bad ? 'layout: ' + bad + ' WRONG' : 'layout: all ok'); process.exit(bad ? 1 : 0);

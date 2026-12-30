@@ -1,6 +1,6 @@
 /* Edit UI (js/ui-layout.js): the grid, a box over every piece of the screen, and the small window with the switches. */
 #uiedit { position: fixed; inset: 0; z-index: 28; zoom: var(--ui); touch-action: none; user-select: none; background: #04110d66; }
-#uiedit[hidden], #uiedit [hidden] { display: none; }
+#uiedit[hidden], #uiedit [hidden] { display: none !important; }
 #uiedit .uegrid { position: absolute; inset: 0; display: none; pointer-events: none; }
 #uiedit.snap .uegrid { display: block; background: linear-gradient(#ffd76a80, #ffd76a80) 50% 0 / 1px 100% no-repeat, linear-gradient(#ffd76a80, #ffd76a80) 0 50% / 100% 1px no-repeat, linear-gradient(90deg, #cfe9dc2e 1px, #0000 1px) calc(50% + 10px) 0 / 20px 20px, linear-gradient(#cfe9dc2e 1px, #0000 1px) 0 calc(50% + 10px) / 20px 20px; }
 #uiedit [data-piece] { position: absolute; display: grid; place-items: center; min-width: 0; min-height: 0; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 7px; background: #1b7f6473; box-shadow: inset 0 0 0 2px #8fe3c4; filter: none; transform: none; cursor: grab; touch-action: none; }
