@@ -62,6 +62,8 @@ var _sip := 0.0                 # the mug on its way to the mouth, 0..1
 var _bite := 0.0                # and the donut
 var _mug: Node3D
 var _donut: Node3D
+const MUG_FROM_HAND := Vector3(0.09, 0.025, 0.02)       # in the body's own space (+X is its left)
+const DONUT_FROM_HAND := Vector3(-0.03, 0.045, 0.035)
 
 func setup(body_rig: Dictionary, look: Dictionary, at: Vector3, facing: float) -> void:
 	rig = body_rig
@@ -137,7 +139,9 @@ func _turn(from: float, to: float, h: float) -> float:
 	var step := angle_difference(from, to) * (1.0 - exp(-8.0 * h))
 	return from + clampf(step, -TURN_SPEED * h, TURN_SPEED * h)
 
-## The mug and the donut, held upright in whatever the hands are doing.
+## The mug and the donut, held upright in whatever the hands are doing. The fist is as big as a mug, so
+## each is held by its edge and stands clear of it, on the side toward the other hand: the mug by its
+## handle, the donut by its rim.
 func _hold_snack() -> void:
 	if _sit < 0.6:
 		if _mug != null:
@@ -145,26 +149,38 @@ func _hold_snack() -> void:
 			_donut.visible = false
 		return
 	if _mug == null:
-		_mug = Node3D.new()
-		_mug.add_child(Assets.cylinder(0.034, 0.03, 0.066, Color("#fff6ea"), Vector3.ZERO, 0.006))
-		_mug.add_child(Assets.cylinder(0.028, 0.028, 0.004, Color("#5a2f22"), Vector3(0, 0.034, 0)))
+		_mug = _make_mug()
 		add_child(_mug)
-		_donut = Node3D.new()
-		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.014
-		torus.outer_radius = 0.042
-		torus.material = Assets.flat(Color("#ff8fb8"), 0.6, false, 0.0, 0.004)
-		ring.mesh = torus
-		_donut.add_child(ring)
+		_donut = _make_donut()
 		add_child(_donut)
 	_mug.visible = true
 	_donut.visible = true
-	var drop := Vector3(0, -(rig.fore + 0.02), 0)
-	_mug.global_position = (doll.visuals[Pose.FA_R] as Node3D).global_transform * drop + Vector3(0, 0.02, 0)
+	var turned := Basis(Vector3.UP, yaw)
+	_mug.global_position = hand_now(1) + turned * MUG_FROM_HAND
 	_mug.rotation = Vector3(-0.7 * _sip, yaw, 0)
-	_donut.global_position = (doll.visuals[Pose.FA_L] as Node3D).global_transform * drop + Vector3(0, 0.015, 0)
-	_donut.rotation = Vector3(0.5 + 0.6 * _bite, yaw, 0)
+	_donut.global_position = hand_now(0) + turned * DONUT_FROM_HAND
+	_donut.rotation = Vector3(0.6 + 0.5 * _bite, yaw, 0)
+
+## A big white mug with a red band and the coffee showing, its handle toward -X (the right hand).
+func _make_mug() -> Node3D:
+	var mug := Node3D.new()
+	var white := Color("#fff6ea")
+	mug.add_child(Assets.cylinder(0.054, 0.047, 0.11, white, Vector3.ZERO, 0.007))
+	mug.add_child(Assets.cylinder(0.0535, 0.0515, 0.03, Color("#e8486f"), Vector3.ZERO))
+	mug.add_child(Assets.cylinder(0.046, 0.046, 0.006, Color("#6b3a22"), Vector3(0, 0.055, 0)))
+	var handle := Assets.torus(0.022, 0.038, white, Vector3(-0.056, 0, 0))
+	handle.rotation.x = PI / 2.0
+	mug.add_child(handle)
+	return mug
+
+## A donut with pink icing, a good bite's width.
+func _make_donut() -> Node3D:
+	var donut := Node3D.new()
+	donut.add_child(Assets.torus(0.014, 0.056, Color("#d99a55")))
+	var icing := Assets.torus(0.018, 0.052, Color("#ff6f9c"), Vector3(0, 0.012, 0))
+	icing.scale.y = 0.65
+	donut.add_child(icing)
+	return donut
 
 ## Called every drawn frame.
 func frame(delta: float, fraction: float) -> void:
@@ -186,6 +202,10 @@ func frame(delta: float, fraction: float) -> void:
 	elif emote == "happy" or emote == "cheer":
 		mouth = 0.8
 	doll.face(eyes, mouth)
+
+## The same in the world, for what is held in it.
+func hand_now(k: int) -> Vector3:
+	return (doll.visuals[Pose.FA_L + k] as Node3D).global_transform * Vector3(0, -(rig.fore + 0.02), 0)
 
 ## Where a hand is drawn just now: 0 the left, 1 the right.
 func hand(k: int) -> Vector3:
