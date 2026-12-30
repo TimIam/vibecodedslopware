@@ -29,6 +29,7 @@ const Crowd = preload("res://shop/crowd.gd")
 const Bills = preload("res://shop/bills.gd")
 const Business = preload("res://data/business.gd")
 const ShopCamera = preload("res://shop/camera.gd")
+const Acts = preload("res://shop/acts.gd")
 
 ## Where customers stand. "line": 0 is across the till, 1 to 4 queue along and back from there.
 ## "inspect": 0 is across the inspection counter, 1 and 2 wait for it. "cut": the same at the cutting
@@ -90,6 +91,8 @@ var goods: Node3D
 var camera: Camera3D
 var cashier: Node3D
 var stations: Node3D
+var acts: Node3D               # what people's hands are doing (acts.gd)
+var job_of: Callable           # role (or "you") -> what they are at, as flow/team.gd `doing` gives it
 var crowd := Crowd.new()     # who is where on the floor, and the ways they walk
 var behind := Crowd.new()    # the same behind the counters: the shopkeeper and the staff
 var station := "register"    # where the shopkeeper is, or is heading
@@ -148,6 +151,10 @@ func _build() -> void:
 	cashier.name = "Cashier"
 	cashier.goal = cashier.pos
 	behind.add(cashier)
+	acts = Acts.new()
+	acts.name = "Acts"
+	add_child(acts)
+	acts.setup(self)
 	cashier.arrived.connect(func():
 		_show_hide()
 		player_arrived.emit(station))
@@ -736,6 +743,7 @@ func set_staff(list: Array) -> void:
 	for role in _staff.keys():
 		if wanted.get(role) != _staff[role].get_meta("who"):
 			behind.remove(_staff[role])
+			act_stop(role)
 			_staff[role].mode = "gone"
 			_staff[role].queue_free()
 			_staff.erase(role)
@@ -750,6 +758,7 @@ func set_staff(list: Array) -> void:
 		_staff[role] = person
 		person.goal = at
 		behind.add(person)
+	acts.scanner.visible = _staff.has("cashier")
 	_furnish()
 	behind.replan()     # someone may now stand where a way went
 	_show_hide()
@@ -787,6 +796,21 @@ func staff_look(role: String, who: String) -> Dictionary:
 			look.glasses = "glasses_square"
 			look.extras = ["apron"]
 	return look
+
+## Their hands come off the job in hand: it is done, or somebody else has taken it.
+func act_stop(role: String) -> void:
+	if acts != null and _staff.has(role):
+		acts.stop(role, _staff[role])
+
+func person_of(id: int) -> Node3D:
+	return _people.get(id)
+
+## Where a hand goes for the open drawer of the register.
+func drawer_point() -> Vector3:
+	return room.register.transform * (room.drawer_closed + Vector3(0, 0.06, 0.17))
+
+func play(sound: String) -> void:
+	_play(sound)
 
 ## "work", "nod", "cheer" or "shrug"
 func staff_gesture(role: String, gesture: String) -> void:
@@ -831,6 +855,8 @@ func _physics_process(delta: float) -> void:
 		cashier.look_point = stations.wheel_position()
 		if cashier.emote == "":
 			cashier.do_emote("grind")
+	var peering: Dictionary = job_of.call("you") if job_of.is_valid() and station == "inspect" and not cashier.seeking else {}
+	acts.step("you", cashier, peering, delta)
 	cashier.tick(delta)
 	for role in _staff:
 		var person: Node3D = _staff[role]
@@ -856,7 +882,26 @@ func _physics_process(delta: float) -> void:
 			person.look_point = stations.wheel_position() if stations.busy else _eyes_on("cut")
 			if stations.busy and person.emote == "":
 				person.do_emote("grind")
+		_act(role, person, post, delta)
 		person.tick(delta)
+
+## One of the staff at their post: the job in hand acted out, or a fidget until there is one.
+func _act(role: String, person: Node3D, post: bool, delta: float) -> void:
+	if not post:
+		acts.stop(role, person)
+		return
+	var doing: Dictionary = job_of.call(role) if job_of.is_valid() else {}
+	acts.step(role, person, doing, delta)
+	if doing.is_empty():
+		if job_of.is_valid():
+			acts.fidget(role, person, delta)
+	else:
+		person.rest_yaw = Acts.YAW[role]
+	# A step along the counter to where this job's things are, and back again after.
+	var at: Vector3 = Acts.SPOT[role] if not doing.is_empty() else PLAYER_AT[POST[role]]
+	person.moving = person.pos.distance_to(at) > 0.01
+	if person.moving:
+		person.pos = person.pos.move_toward(at, delta * 1.1)
 
 ## A forearm snagged on a counter while running and turning beside it would be left behind: they
 ## pass through the furniture until the shopkeeper has arrived and turned round.
@@ -881,6 +926,7 @@ func _process(delta: float) -> void:
 	cashier.frame(delta, fraction)
 	for person in _staff.values():
 		person.frame(delta, fraction)
+	acts.frame()
 	var at_door := false
 	for person in _people.values():
 		person.frame(delta, fraction)

@@ -16,6 +16,8 @@ The jeweler's bench, which he asked for because after the third hire there was n
 
 The prospector, his ask: "Every so often, a prospector that looks prospectory walks into your shop and gives you a bag of rocks that is like a gamble on whether or not you're going to make any money off of it. But then you take the rocks and polish them into gems and cut them." Dusty comes to the cutting station now and then (from day 7), sells a bag of five rough rocks for $240, and each is polished, then cut; a stone is worth the cut's percentage of a perfect one. He is not a customer: no rating either way. `tools/game/STAGE2.md` has the odds.
 
+Staff are seen doing their jobs, his ask: "make sure you show the employees actually doing their jobs, like counting out change and such. And have him look through a jeweler's loop when he's looking through the jeweler's loop." A cashier slides boxes over a scanner, then counts the bills into the drawer and the change out of it a piece at a time, or keys in a card; an appraiser holds the stone in one hand and a loupe to their eye; a cutter holds it to the wheel and lifts it to look; with nobody to serve they wipe, tidy and look at the time. It follows the real job: taken over, everything is put back.
+
 ## Where things are
 
 The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edit them**: edit `tools/game/` and export. `tools/` is kept off the public site. `tools/game/CONTRACT.md` and `STAGE2.md` describe how the parts talk to each other.
@@ -32,6 +34,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | The prospector's bag: price, odds, what each rock is worth, the jokes | `data/rocks.gd` |
 | When he calls, what becomes of each rock; the screen for polishing and the tally (feel constants at the top) | `flow/prospect.gd`; `rocks/screen.gd`, `rocks/art.gd` |
 | Game rules, money, developer commands; `review` (a visit ending) and `coach` (the watching employee) | `flow/flow.gd` |
+| What staff are seen doing, the shopkeeper's loupe, fidgets (spots and places on the counter at the top) | `shop/acts.gd`; what each is doing and how far along, `flow/team.gd` `doing`, `plan`; where hands go, `shop/person.gd` `reach`, `lean` |
 | What a visit scores, what it does to the rating, how busy the rating makes the shop (all the numbers) | `data/rating.gd` |
 | Levels, prices, cuts, staff, wages (all stage-two numbers); tips, experience steps and how fast each skill works | `data/business.gd` |
 | Cutting orders, staff jobs, level-up messages | `flow/desk.gd`, `flow/team.gd`, `flow/news.gd` |
@@ -119,3 +122,4 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - The office opened from the manager's desk is open in the middle of a day: it saves through `flow.save`, which keeps the morning, and builders, fittings, lessons and sending staff home wait until after closing (or a day's wages could be dodged).
 - Tim asked for good controls on phones and a full screen button; a mouse gets the game as before (`Touch.on()`). The full screen button is the page's own, placed over a Control in the group `fullscreen_slot`, because a browser only allows it from a real tap. A button meant to be struck twice running needs the meta `repeat`, or the second tap is eaten.
 - After `export`, run `node tools/seo.mjs` before committing: the export strips the page's seo block, and putting it back in a later commit lists that commit as a version of the game.
+- Heads are big: whatever a worker does straight in front of themselves is hidden from the desk. `acts.gd` stands them side on (`SPOT`, `YAW`) with the things beside them. Check a change with pictures, and `tests/play.gd` `_seen_at_work` (anything `step` hides or changes, `stop` puts back).

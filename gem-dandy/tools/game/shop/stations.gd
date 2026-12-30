@@ -32,6 +32,8 @@ var wheel: Node3D
 var owned := false
 var busy := false
 var speed := 0.0
+var checking := false         # the hired cutter has lifted the stone off the wheel to look at it
+var _stick: Array = []        # the arm's own dop stick and stone, away while the cutter holds one
 var manager: Node3D           # the manager's desk
 var nook: Node3D                 # the chair and table for breaks, there with the manager's desk
 var bench: Node3D             # the jeweler's
@@ -113,6 +115,11 @@ func has_polishing_lap() -> bool:
 
 func set_busy(on: bool) -> void:
 	busy = on and owned
+
+## The cutter has the dop stick in their own hand.
+func hold_stick(held: bool) -> void:
+	for node: Node3D in _stick:
+		node.visible = not held
 
 func _part(holder: Node3D, node: Node3D, at: Vector3) -> Node3D:
 	node.position = at
@@ -370,7 +377,9 @@ func _build_desk() -> void:
 	var dop := Assets.cylinder(0.009, 0.009, 0.13, Color("#fff6ea"), Vector3(0.015, top + 0.12, -0.045), 0.004)
 	dop.rotation.z = -0.55
 	desk.add_child(dop)
-	_part(desk, _stone(Color("#e8486f"), 0.022), Vector3(-0.022, top + 0.062, -0.045))
+	var held := _stone(Color("#e8486f"), 0.022)
+	_part(desk, held, Vector3(-0.022, top + 0.062, -0.045))
+	_stick = [dop, held]
 	# Rough stones waiting on a saucer, and a lamp.
 	desk.add_child(Assets.cylinder(0.052, 0.042, 0.014, Color("#fff6ea"), Vector3(-0.2, top + 0.007, 0.09), 0.004))
 	var colours := [Color("#4a7cf0"), Color("#27b77a"), Color("#d8f0ff")]
@@ -407,7 +416,7 @@ func _build_desk() -> void:
 	_lap.add_child(Assets.cylinder(0.012, 0.012, 0.022, Color("#3b2346"), Vector3(0, 0.038, 0)))
 	_lap.add_child(Assets.cylinder(0.024, 0.024, 0.04, Color("#2ec4b6"), Vector3(0.02, 0.02, -0.1), 0.004))
 
-	Assets.weld(desk, [wheel, _index_gear, _lap])
+	Assets.weld(desk, [wheel, _index_gear, _lap] + _stick)
 	Assets.weld(wheel)
 	Assets.weld(_index_gear)
 	Assets.weld(_lap)
@@ -435,7 +444,7 @@ func _process(delta: float) -> void:
 		var node: MeshInstance3D = s.node
 		s.age += delta
 		if s.age >= s.life:
-			if not busy:
+			if not busy or checking:
 				node.visible = false
 				continue
 			s.age = 0.0

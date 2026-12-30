@@ -6,6 +6,7 @@ extends SceneTree
 ## lessons, cutting your own and customers' stones, hired help, wages and expansions. Never touches the
 ## real save.
 
+const Pose = preload("res://shop/pose.gd")
 const Gems = preload("res://data/gems.gd")
 const Rocks = preload("res://data/rocks.gd")
 const Jewelry = preload("res://data/jewelry.gd")
@@ -85,6 +86,7 @@ func _run() -> void:
 	await _cents()
 	await _word_of_mouth()
 	await _prospector()
+	await _seen_at_work()
 	await _dev_commands()
 	await _real_walk_in()
 	await _real_staff()
@@ -918,6 +920,135 @@ func _breaks() -> void:
 	_check("breaks are taken on whole days", total >= 6, str(total))
 	_check("never two at once over three whole days", most <= 1, str(most))
 	_check("and nobody gives up over it", lost == 0, str(lost))
+
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = ticks
+	flow.fast = true
+	game.staff = []
+
+## Props in the hired help's (or the shopkeeper's) hands: everything shop/acts.gd made and has not thrown away.
+func _props() -> int:
+	var cloths: Array = main.shop.acts._idle.values().map(func(d): return d.get("cloth"))    # somebody else's wipe
+	return main.shop.acts.get_children().filter(func(n): return n != main.shop.acts.scanner and not cloths.has(n)\
+		and not n.is_queued_for_deletion()).size()
+
+## Nothing of theirs is left out, and what was put away for them is back.
+func _put_back(role: String) -> bool:
+	var shop: Node3D = main.shop
+	var person: Node3D = shop._staff[role]
+	var reader: Node3D = shop.room.find_child("CardReader", true, false)
+	return not shop.acts.working(role) and reader.visible and not shop.stations.checking \
+		and shop.stations._stick.all(func(n): return n.visible) and person.lean == 0.0 \
+		and shop.goods.stones.values().all(func(s): return s.body.visible) \
+		and (role != "cashier" or shop._drawer_goal == 0.0)
+
+## A job in the hands of whoever is hired for it, the player at the desk.
+func _at_work(spec: String, method: String, role: String, station: String) -> void:
+	await _staffed_shop()
+	_member(role).skill = 1    # slow about it, so there is time to watch
+	await _until(func(): return main.shop.staff_ready(role))
+	flow.fast = false
+	_join(spec)
+	if method != "":
+		flow.queue.everyone()[0].job.method = method
+	_skip_browsing()
+	await _until(func(): return _at(station).get("stage") == "staff")
+
+## The hired help are seen at their work: the right things come out, their hands get to where the things
+## are, and everything is put back after, or when the job is taken off them.
+func _seen_at_work() -> void:
+	print("seen at work")
+	var ticks := Engine.physics_ticks_per_second
+	Engine.time_scale = 4.0
+	Engine.physics_ticks_per_second = 240
+	Engine.max_physics_steps_per_frame = 32
+	var acts: Node3D = main.shop.acts
+	var jobs := [["buy", "cash", "cashier", "register"], ["buy", "card", "cashier", "register"],
+		["appraise:d_garnet", "", "appraiser", "inspect"], ["cut:ruby:cabochon", "", "cutter", "cut"]]
+	var wanted := {"cash": ["box0", "box1", "paid0"], "card": ["box0", "box1", "reader", "card"],
+		"appraiser": ["stone", "loupe", "grip"], "cutter": ["stick", "gem"]}
+	for spec in jobs:
+		var role: String = spec[2]
+		var what: String = spec[1] if spec[1] != "" else role
+		await _at_work(spec[0], spec[1], role, spec[3])
+		var person: Node3D = main.shop._staff[role]
+		var seen := {}
+		var gaps: Array = []
+		var lens_hand := 0.0
+		var lens_eye := 1.0
+		var drawer := false
+		var plan: Dictionary = _at(spec[3]).get("act", {})
+		var stop := Time.get_ticks_msec() + 40000
+		while _at(spec[3]).get("stage") == "staff" and Time.get_ticks_msec() < stop:
+			await process_frame
+			if not acts.working(role):
+				continue
+			var a: Dictionary = acts._now[role]
+			for key in a.props:
+				if a.props[key].visible:
+					seen[key] = true
+			if person.reach[1] != null:
+				gaps.append(person.hand(1).distance_to(person.reach[1]))
+			drawer = drawer or main.shop._drawer_goal == 1.0
+			if a.props.has("loupe") and a.props.loupe.visible:
+				lens_hand = maxf(lens_hand, a.props.loupe.position.distance_to(person.hand(0)))
+				lens_eye = minf(lens_eye, a.props.loupe.position.distance_to(person.eye_point(true)))
+		var missing: Array = wanted[what].filter(func(k): return not seen.has(k))
+		if what == "cash":
+			for i in plan.change.size():
+				if not seen.has("change%d" % i):
+					missing.append("change%d" % i)
+			if plan.change.is_empty() and not seen.has("slip"):
+				missing.append("slip")
+			_check("the drawer is opened for cash", drawer)
+		_check("%s: the things of the job are seen" % what, missing.is_empty(), "%s %s" % [missing, seen.keys()])
+		gaps.sort()
+		var middle: float = gaps[gaps.size() / 2] if not gaps.is_empty() else 9.0
+		_check("%s: the working hand gets to what it is working on" % what, middle < 0.07,
+			"%.3f in %d samples" % [middle, gaps.size()])
+		if role == "appraiser":
+			_check("the loupe stays in the hand and comes to the eye", lens_hand < 0.12 and lens_eye < 0.09,
+				"%.3f %.3f" % [lens_hand, lens_eye])
+		await _frames(3)
+		_check("%s: done, everything is put back" % what, _put_back(role) and _props() == 0, str(_props()))
+
+		# Taken off them half way, by the player walking up.
+		await _at_work(spec[0], spec[1], role, spec[3])
+		person = main.shop._staff[role]
+		await _until(func(): return acts.working(role) and _at(spec[3]).work < _at(spec[3]).work_all * 0.45)
+		flow.go(spec[3])
+		await _frames(3)
+		_check("%s: stepped in on, their hands are off it" % what, _put_back(role) and _props() == 0
+			and person.doll.bodies[Pose.FA_R].collision_mask == 1, "%d %s" % [_props(), flow.stage])
+
+	# The shopkeeper's own loupe.
+	await _quiet_shop(8)
+	flow._stand_at("inspect", true)
+	flow.dev_command("loupe:d_garnet")
+	await _until(func(): return acts.working("you"))
+	await _frames(20)
+	var me: Node3D = main.shop.cashier
+	var mine: Dictionary = acts._now.get("you", {})
+	_check("the shopkeeper holds a loupe to their eye too", not mine.is_empty()
+		and mine.props.loupe.position.distance_to(me.eye_point(true)) < 0.09, str(flow.state()))
+	main.inspect.close()
+	flow._stand_at("register", true)
+	flow.stage = "idle"
+	await _frames(3)
+	_check("and puts it away", not acts.working("you") and _props() == 0, str(flow.state()))
+
+	# With nobody to serve: a wipe, a tidy, a look at the watch.
+	await _staffed_shop()
+	flow.jobs = []
+	flow.fast = false
+	var fidgets := {}
+	var until := Time.get_ticks_msec() + 20000
+	while fidgets.size() < 3 and Time.get_ticks_msec() < until:
+		await process_frame
+		for d: Dictionary in acts._idle.values():
+			if d.what != "":
+				fidgets[d.what] = true
+	_check("idle, they wipe, tidy and look at the time", fidgets.size() == 3, str(fidgets.keys()))
 
 	Engine.time_scale = 1.0
 	Engine.physics_ticks_per_second = ticks

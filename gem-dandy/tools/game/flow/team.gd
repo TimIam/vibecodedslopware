@@ -10,6 +10,9 @@ const Days = preload("res://flow/days.gd")
 const Screens = preload("res://flow/screens.gd")
 const Barter = preload("res://barter/rules.gd")
 const Ui = preload("res://flow/ui.gd")
+const Register = preload("res://flow/register.gd")
+
+const PEER := {"kind": "peer"}    # the shopkeeper's own, at the loupe view
 
 const LINGER := 3.2         # how long the outcome stays before that customer goes
 const STATION := {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}
@@ -53,12 +56,48 @@ func helper(job: Dictionary) -> Dictionary:
 func title() -> String:
 	return "%s, your %s" % [member.name, Business.ROLES[member.role].name.to_lower()]
 
+## What this one is seen to be doing just now, for shop/acts.gd: {"plan", "at"} or {}. "you" is the
+## shopkeeper, who holds the loupe while there is a stone under it.
+func doing(role: String) -> Dictionary:
+	if role == "you":
+		var peering: bool = flow.mode == "job" and flow.queue.station == "inspect" \
+			and (flow.stage == "loupe" or flow.stage == "verdict")
+		return {"plan": PEER} if peering else {}
+	for t in flow.queue.everyone():
+		if t.stage == "staff" and t.work_all > 0.0 and not t.member.is_empty() and t.member.role == role and t.has("act"):
+			return {"plan": t.act, "at": t.work_all - t.work}
+	return {}
+
+## The job as it will be acted out, fitted to how long this one takes over it.
+func plan(who: Dictionary, job: Dictionary) -> Dictionary:
+	var total := seconds(who, job)
+	match who.role:
+		"cashier":
+			if job.items.is_empty():
+				return {"kind": "browse", "total": total}
+			var price := 0
+			for it in job.items:
+				price += int(it.price)
+			var card: bool = job.get("method", "cash") == "card"
+			var paid := [] if card else Register.money_for(price)
+			var given := 0
+			for piece in paid:
+				given += piece
+			var skill := int(who.skill)
+			return {"kind": "sale", "total": total, "items": job.items.size(), "scan": Business.scan_seconds(skill),
+				"pay": Business.pay_seconds(skill, job.get("method", "cash")), "card": card, "paid": paid,
+				"change": [] if card else Register.split(given - price), "customer": flow.customer_id}
+		"appraiser":
+			return {"kind": "look", "total": total}
+	return {"kind": "grind", "total": total, "color": Gems.SPECIES[job.species].color}
+
 ## Both work on flow.job, which may be a customer at the counter the player is not at.
 func start(who: Dictionary) -> void:
 	member = who
 	flow.cur.member = who
 	var job: Dictionary = flow.job
 	var shop: Node = flow.main.shop
+	shop.act_stop(member.role)
 	flow.stage = "staff"
 	job["by"] = member.role
 	shop.staff_gesture(member.role, "work")
@@ -80,6 +119,7 @@ func start(who: Dictionary) -> void:
 	if flow.fast or job.has("call"):    # nothing left to study: the call is made, only the deal is open
 		finish()
 	else:
+		flow.cur["act"] = plan(member, job)
 		flow.cur.work = seconds(member, job)
 		flow.cur.work_all = flow.cur.work
 
@@ -128,6 +168,8 @@ func give_way() -> void:
 	if flow.stage != "staff":
 		return
 	var job: Dictionary = flow.job
+	if not flow.cur.member.is_empty():
+		flow.main.shop.act_stop(flow.cur.member.role)    # their hands are off it before anybody else's are on
 	job.erase("by")
 	flow.cur.member = {}
 	match job.type:
@@ -157,6 +199,7 @@ func finish() -> void:
 	member = flow.cur.member
 	var shop: Node = flow.main.shop
 	var job: Dictionary = flow.job
+	shop.act_stop(member.role)
 	var out: Dictionary
 	var before := Game.reputation
 	var skill := int(member.skill)    # as they served them: the tip may teach them something
@@ -210,7 +253,7 @@ func _serve() -> Dictionary:
 	flow.review(0.0, member)
 	if job.get("method", "cash") == "card":
 		Sfx.play("scan")    # the card reader's beep
-	else:
+	elif flow.fast:    # otherwise the money has been seen going over the counter
 		flow.main.shop.spawn_money(total, false, flow.customer_id)
 	flow.sold(job.items, take)
 	var names: String = " and the ".join(PackedStringArray(job.items.map(func(it): return Business.spoken(it))))

@@ -228,6 +228,7 @@ func setup(owner_main: Node) -> void:
 	main.shop.manager_clicked.connect(_on_manager_clicked)
 	main.shop.computer_clicked.connect(_on_computer_clicked)
 	main.shop.staff_clicked.connect(func(role): go(Team.STATION[role]))
+	main.shop.job_of = team.doing
 	main.shop.stone_clicked.connect(_on_stone_clicked)
 	main.inspect.closed.connect(_on_loupe_closed)
 	main.inspect.verdict_requested.connect(open_verdict)
