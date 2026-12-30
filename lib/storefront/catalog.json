@@ -668,6 +668,17 @@
     }
    ]
   },
+  "murmuration": {
+   "title": "Murmuration",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/murmuration/",
+     "label": "/murmuration/"
+    }
+   ]
+  },
   "mycelium": {
    "title": "Mycelium",
    "listings": [

@@ -50,9 +50,21 @@ window.SLOPWARE = {
     }
    ]
   },
+  "murmuration": {
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": "mark-and-the-benches",
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-30T15:06:46-07:00",
+     "note": "a flock that turns into 40 shapes, and into fish"
+    }
+   ]
+  },
   "mark-and-the-benches": {
    "prompts": 3,
-   "tokens": 419867,
+   "tokens": 674189,
    "sharedWith": null,
    "versions": [
     {
@@ -60,7 +72,7 @@ window.SLOPWARE = {
      "date": "2026-12-30T14:57:31-07:00",
      "note": "a cartoon picture book about AI benchmarks",
      "prompts": 3,
-     "tokens": 419867
+     "tokens": 674189
     }
    ]
   },
