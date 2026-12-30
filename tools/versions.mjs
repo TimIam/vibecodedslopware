@@ -49,7 +49,8 @@ const SINCE = { "orbital-bear": "2026-12-21T12:00:00-07:00" };
 // Games whose history is no longer copied, each with the last commit that was: Aisle of the Damned changes big
 // art files all day, and a copy of every older version came to 21 GB. The folders already under v/<slug>/ are
 // left exactly as they are (never deleted or rewritten), and only they and the live game are listed.
-const CLOSED = { "aisle-of-the-damned": "e51e67547a3fc1e91dc4979c7d008876028e4524" };
+// The Lincoln Test is 50 MB of busts and gets a commit for every one that is added.
+const CLOSED = { "aisle-of-the-damned": "e51e67547a3fc1e91dc4979c7d008876028e4524", "lincoln-test": "9671f986577b85580ee97c4782b630e2691d166a" };
 // Games whose older versions use today's copy of these files, so re-exporting every model doesn't copy all the
 // old ones into every version. Copies already committed under v/ stay.
 const TODAYS_ART = { "the-endgame-is-3d": /\.glb$/ };
