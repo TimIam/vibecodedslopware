@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 2,
-   "tokens": 33235524,
+   "tokens": 33966848,
    "sharedWith": null,
    "versions": [
     {
@@ -222,12 +222,19 @@ window.SLOPWARE = {
      "note": "you see that the employee watching you learned from it",
      "prompts": 0,
      "tokens": 61695
+    },
+    {
+     "n": 19,
+     "date": "2026-12-29T20:23:42-07:00",
+     "note": "a prospector sells bags of rough rocks to polish and cut",
+     "prompts": 0,
+     "tokens": 731324
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7394123,
+   "tokens": 7401062,
    "sharedWith": null,
    "versions": [
     {
@@ -312,7 +319,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 60142
+     "tokens": 67081
     }
    ]
   },
