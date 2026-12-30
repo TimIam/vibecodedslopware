@@ -28,12 +28,13 @@ const Register = preload("res://flow/register.gd")
 ## What a day changes: none of it is saved until the day is over.
 const DAY_FIELDS := ["money", "reputation", "sour", "xp", "level", "stats", "stock", "rough", "rough_today", "next_piece",
 	"staff", "learned", "tools", "upgrades", "expansion", "paid_lessons", "order_taught", "safe", "waiting", "metal",
-	"rocks", "bag", "prospect_day", "prospect_met", "suite"]
+	"rocks", "bag", "prospect_day", "prospect_met", "suite", "books"]
 const Pointer = preload("res://flow/pointer.gd")
 const Screens = preload("res://flow/screens.gd")
 const Hints = preload("res://flow/hints.gd")
 const Business = preload("res://data/business.gd")
 const Suite = preload("res://data/suite.gd")
+const Ledger = preload("res://data/ledger.gd")
 const Cents = preload("res://data/cents.gd")
 const Desk = preload("res://flow/desk.gd")
 const Prospect = preload("res://flow/prospect.gd")
@@ -87,12 +88,15 @@ var job_index := -1            # the last of them to have walked in
 var day_log: Array = []        # {text, good: 1 | 0 | -1}
 var day_money := 0             # money and reputation when the day began
 var day_rep := 0.0
-var day_earned := 0            # as the day closed, after wages
+var day_earned := 0            # as the day closed, after what went out
 var day_stars := 0.0
 var day_scores: Array = []    # every visit of the day, 0..100
 var day_kept := 0             # how many of them were left in line too long
 var day_wages := 0
-var day_short := 0             # wages the till could not cover at closing
+var day_short := 0             # wages the register could not cover, still owed
+var day_gran := 0              # to Grandma, by hand or taken
+var _gran_thanks := false      # payday took the last of her money
+var day_bills := 0             # what went on bills today, by hand or collected
 var last_saved := {}           # the shop as save() last wrote it (tests read this)
 var _morning := {}             # the shop as the day began
 var day_news: Array = []       # levels reached and staff getting better, for the summary
@@ -247,6 +251,7 @@ func setup(owner_main: Node) -> void:
 	main.office.upgrade_requested.connect(_on_upgrade_requested)
 	main.office.bench_requested.connect(_on_bench_requested)
 	main.office.rocks_requested.connect(_on_rocks_requested)
+	main.office.family_paid.connect(main.story.play.bind("repaid"))
 	main.shop.desk_clicked.connect(_on_desk_clicked)
 	main.shop.bench_clicked.connect(_on_bench_clicked)
 	barter.deal.connect(_on_haggle_deal)
@@ -433,6 +438,7 @@ func ask_new_game() -> void:
 		Screens.title(title_card, self)
 		return
 	new_game()
+	main.story.play("loan")    # how it all began (only from the button: tests start shops their own way)
 
 func continue_game() -> void:
 	start_day()
@@ -449,6 +455,8 @@ func start_day() -> void:
 	day_log = []
 	day_news = []
 	day_money = Game.money
+	Game.books.today = 0
+	Game.books.gran_today = 0
 	day_rep = Game.reputation
 	day_scores = []
 	day_kept = 0
@@ -718,6 +726,9 @@ func _desk_choices() -> Array:
 	var out := [{"text": "Stock and staff", "call": open_office, "fill": Style.TEAL.lightened(0.45)}]
 	if Suite.has_room(Game.suite):
 		out.append({"text": "My office", "call": open_suite, "fill": Style.GOLD.lightened(0.45)})
+	if Ledger.total(Game.books) > 0:
+		out.append({"text": "Bills: %s" % Ui.money(Ledger.total(Game.books)), "call": open_office.bind("bills"),
+			"fill": Style.PINK.lightened(0.45)})
 	return out
 
 ## The desk's way straight into your own office.
@@ -1524,16 +1535,23 @@ func end_day() -> void:
 	hud.visible = false
 	if main.handbook.is_open():
 		main.handbook.close()
-	_pay_wages()
+	_earn_wages()
 	news.dismiss()    # the summary tells the day's news itself
-	day_earned = Game.money - day_money
 	day_stars = Game.reputation - day_rep
+	Ledger.accrue(Game.books)
 	Game.day += 1
+	_close_books()
+	day_bills = Ledger.today(Game.books)
+	day_gran = int(Game.books.get("gran_today", 0))
+	day_earned = Game.money - day_money
 	Game.rough_today = 0    # the supplier has a fresh tray for the new day
 	save()
 	Sfx.play("kaching")
 	Screens.summary(summary_card, self)
 	summary_card.visible = true
+	if _gran_thanks:
+		_gran_thanks = false
+		main.story.play("repaid")
 
 ## The door opens. From here until closing the save file keeps the shop as it is now, so closing
 ## the page and pressing Continue replays the day from its own morning: nothing is earned twice.
@@ -1561,21 +1579,56 @@ func save() -> void:
 	for field in now:
 		Game.set(field, now[field])
 
-## Staff on duty are paid at closing time, and get better the longer they work here.
-func _pay_wages() -> void:
+## The morning after: late wages are paid and an overdue bill collected; on payday everybody is paid, the
+## staff first, then the new bill arrives, then Grandma has her week.
+func _close_books() -> void:
+	var payday := Ledger.comes(Game.day)
+	var wages := Ledger.back(Game.books) + (Business.owed(Game.staff) if payday else 0)
 	day_wages = 0
 	day_short = 0
+	if wages > 0:
+		day_wages = Ledger.pay_wages(Game.books, Game.money, wages)
+		day_short = Ledger.back(Game.books)
+		Game.add_money(-day_wages)
+		if payday:
+			for member in Game.staff:
+				member["pay"] = 0
+			if day_wages > 0:
+				day_news.append("Payday: %s to your staff." % Ui.money(day_wages))
+		if day_short > 0:
+			day_news.append("The register came up %s short on wages. It stays owed, and is paid as money comes in."
+				% Ui.money(day_short))
+	var owed := Ledger.total(Game.books)
+	if owed > 0 and Game.day > int(Ledger.bill(Game.books).due):
+		var taken := Ledger.collect(Game.books, Game.day, Game.money)
+		if taken > 0:
+			Game.add_money(-taken)
+			day_news.append("The bill collectors took %s from the register." % Ui.money(taken))
+		if Ledger.total(Game.books) > 0:
+			day_news.append("%s is still owed, with a late fee. They will be back on day %d."
+				% [Ui.money(Ledger.total(Game.books)), int(Ledger.bill(Game.books).due) + 1])
+	if payday:
+		Ledger.arrive(Game.books, Game.day, Game.expansion, Game.tools, Game.upgrades)
+		day_news.append("The bills are in: %s, due by the end of day %d. Pay them in the office, under Bills."
+			% [Ui.money(Ledger.total(Game.books)), int(Ledger.bill(Game.books).due)])
+	if payday and Ledger.family(Game.books) > 0:
+		var gran := Ledger.gran_day(Game.books, Game.money)
+		Game.add_money(-int(gran.paid))
+		if gran.paid > 0:
+			day_news.append("Grandma's payment: %s." % Ui.money(gran.paid))
+		if gran.short > 0:
+			day_news.append("Grandma was %s short, with the bills kept back. It is added to next week: no fee."
+				% Ui.money(gran.short))
+		_gran_thanks = gran.paid > 0 and Ledger.family(Game.books) == 0
+
+## Staff on duty earn a day's pay at closing (payday pays it), and get better the longer they work here.
+func _earn_wages() -> void:
 	if tutorial():
 		return
-	var owed := Business.wages(Game.staff)
-	day_wages = mini(owed, Game.money)
-	day_short = owed - day_wages
-	Game.add_money(-day_wages)
-	if day_short > 0:
-		day_news.append("The register came up %s short on wages. Give someone the day off in the office." % Ui.money(day_short))
 	for member in Game.staff:
 		if not member.get("on", true):
 			continue
+		member["pay"] = int(member.get("pay", 0)) + int(Business.ROLES[member.role].wage)
 		member.days = int(member.days) + 1
 
 func next_day() -> void:
@@ -2117,6 +2170,12 @@ func dev_command(command: String) -> String:
 				jeweler.finish(float(p[2]) / 100.0 if p.size() > 2 else 0.95, marks)
 		"xp":
 			gain_xp(maxi(0, int(arg)))
+		"story":    # story:loan or story:repaid
+			main.story.play(arg)
+		"bill":    # this week's bills arrive now
+			Ledger.arrive(Game.books, Game.day, Game.expansion, Game.tools, Game.upgrades)
+			if main.office.is_open():
+				main.office.refresh()
 		"money":
 			Game.add_money(roundi(float(arg) * Cents.DOLLAR))
 			if main.office.is_open():

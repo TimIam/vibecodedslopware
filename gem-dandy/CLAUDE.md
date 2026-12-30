@@ -20,7 +20,11 @@ The prospector, his ask: "Every so often, a prospector that looks prospectory wa
 
 Staff are seen doing their jobs, his ask: "make sure you show the employees actually doing their jobs, like counting out change and such. And have him look through a jeweler's loop when he's looking through the jeweler's loop." A cashier slides boxes over a scanner, then counts the bills into the drawer and the change out of it a piece at a time, or keys in a card; an appraiser holds the stone in one hand and a loupe to their eye; a cutter holds it to the wheel and lifts it to look; with nobody to serve they wipe, tidy and look at the time. It follows the real job: taken over, everything is put back.
 
-Your own office, his ask: "make the option to buy an office ... customizable so that when you make tons and tons of money, you can sink it into something ... like Civilization 2 where you ... made your throne room better". Bought in the office menu's Shop tab ($2,500), then chairs, desks, walls, floors and treasures (about $110,000 in all, `data/suite.gd`), in a room of its own. It is all for show: nothing in it changes how the shop does. The chair and desk chosen there are the ones behind the counters. In the middle of a day the day's wages are kept back.
+Your own office, his ask: "make the option to buy an office ... customizable so that when you make tons and tons of money, you can sink it into something ... like Civilization 2 where you ... made your throne room better". Bought in the office menu's Shop tab ($2,500), then chairs, desks, walls, floors and treasures (about $110,000 in all, `data/suite.gd`), in a room of its own. It is all for show: nothing in it changes how the shop does. The chair and desk chosen there are the ones behind the counters. The staff's pay is kept back from it.
+
+Bills and Grandma, his ask: "make a bills section of the office so that you have to pay your employees as well as electricity and rent", a story in which the opening money and rent are a loan from a relative that "you have to pay off", a further loan "if you want to expand faster" whose interest shows up "in the bills", and "a small cutscene" of thanks once the family is paid. Then, on the numbers: "make it $12,000"; "you do have to pay your grandmother back at least once a week", and rather than fees "it just gets automatically deducted from the money you have"; "Your grandmother shouldn't charge interest, but the banks should"; "Payroll should also be by the week as well as rent".
+
+So: a new shop owes Grandma Opal $12,000 (it bought the place and the stock: the register starts no fuller). Everything is weekly. Payday is the closing before a bill day (day 7, 14, ...), in this order: the staff's wages (earned a day at a time, paid at once; what the register cannot cover stays owed and is paid as money comes in; someone let go is paid what they earned), then the rent and power bill, which climbs with the floor and the machines, with the bank's interest on it (paid by hand under the office's Bills tab for two days, then taken, with one late fee), then Grandma: at least $500, less whatever was already paid that week, never with a fee or interest; a short week is added to the next. Nobody takes the last $100. The bank lends by shop level at 5% a week, counted by the day. Grandma speaks when the shop opens and when the last of her money is back. Shops saved before this owe no family.
 
 ## Where things are
 
@@ -48,6 +52,8 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | How a badly cut stone looks | `Business.wear`; `cut/bench.gd` on the wheel, `shop/damage.gd` in 3D, `manage/icons.gd` in the office |
 | Office: stock, shop, desk and staff tabs | `manage/` |
 | Your own office: prices and items; the room; the decorating screen | `data/suite.gd`; `suite/room.gd` (camera and places at the top); `suite/screen.gd` |
+| Rent, power, Grandma's loan and week, the bank (all the numbers) | `data/ledger.gd`; the Bills tab in `manage/office.gd`; payday and collecting `flow/flow.gd` `_earn_wages`, `_close_books`; the payday warning `flow/screens.gd` `_payday_tip` |
+| Grandma's two scenes (her words, her room) | `story/scene.gd` |
 | Boxes and scanner at the till (feel constants at the top) | `checkout/checkout.gd` |
 | Card reader for card sales: the player types the total and presses Enter | `cardreader/` |
 | Money: how a sum is written and rounded; how the bills and coins look on the screen; the same in 3D, reusable (`Bills.piece(value)`) | `data/cents.gd`; `cashdrawer/money.gd`; `shop/bills.gd` |
@@ -81,6 +87,7 @@ node gem-dandy/tools/godot.mjs script res://cut/test_cutting.gd
 node gem-dandy/tools/godot.mjs script res://cardreader/test_spelling.gd   # American spelling in shown text
 node gem-dandy/tools/godot.mjs script res://manage/test_office.gd
 node gem-dandy/tools/godot.mjs script res://suite/test_suite.gd
+node gem-dandy/tools/godot.mjs script res://suite/test_bills.gd
 node gem-dandy/tools/godot.mjs script res://checkout/test_checkout.gd
 node gem-dandy/tools/godot.mjs script res://cashdrawer/test_cashdrawer.gd
 node gem-dandy/tools/godot.mjs script res://tests/balance.gd     # days to each level and purchase; loops and dead ends
@@ -128,5 +135,6 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - The office opened from the manager's desk is open in the middle of a day: it saves through `flow.save`, which keeps the morning, and builders, fittings, lessons and sending staff home wait until after closing (or a day's wages could be dodged).
 - Tim asked for good controls on phones and a full screen button; a mouse gets the game as before (`Touch.on()`). The full screen button is the page's own, placed over a Control in the group `fullscreen_slot`, because a browser only allows it from a real tap. A button meant to be struck twice running needs the meta `repeat`, or the second tap is eaten.
 - After `export`, run `node tools/seo.mjs` before committing: the export strips the page's seo block, and putting it back in a later commit lists that commit as a version of the game.
+- `story:loan` or `story:repaid` plays a scene; `bill` makes this week's bills arrive. The opening scene plays only from the title's button (`flow.ask_new_game`), so tests and `new` start a shop without it.
 - A new thing for the office is one line in `data/suite.gd` and a `_thing_<id>` in `suite/room.gd`; `suite/test_suite.gd` buys everything. A new desk or chair also needs colors in `shop/stations.gd` `DESK_LOOKS` / `CHAIR_LOOKS`.
 - Heads are big: whatever a worker does straight in front of themselves is hidden from the desk. `acts.gd` stands them side on (`SPOT`, `YAW`) with the things beside them. Check a change with pictures, and `tests/play.gd` `_seen_at_work` (anything `step` hides or changes, `stop` puts back).

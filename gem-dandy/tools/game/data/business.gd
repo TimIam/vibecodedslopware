@@ -262,6 +262,13 @@ static func on_duty(staff: Array, role: String) -> Dictionary:
 			return m
 	return {}
 
+## What the staff have earned and not yet had: payday pays it.
+static func owed(staff: Array) -> int:
+	var total := 0
+	for m in staff:
+		total += int(m.get("pay", 0))
+	return total
+
 static func wages(staff: Array) -> int:
 	var total := 0
 	for m in staff:

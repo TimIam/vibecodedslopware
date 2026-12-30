@@ -56,6 +56,8 @@ func _draw() -> void:
 		"cashier", "appraiser", "cutter": _person()
 		"bill": _bill(Vector2(50, 50), 44)
 		"office": _office()
+		"heart": _heart()
+		"bank": _bank()
 		"level": _level_star()
 		"lock": _lock()
 		"tick": _tick()
@@ -73,6 +75,21 @@ func _office() -> void:
 	_shape([Vector2(64, 68), Vector2(88, 68), Vector2(88, 94), Vector2(64, 94)], WOOD)
 	_disc(Vector2(24, 80), 3.0, Color("#ffc531"), 2.0)
 	_disc(Vector2(76, 80), 3.0, Color("#ffc531"), 2.0)
+
+# ---------------------------------------------------------------- loans
+
+func _heart() -> void:
+	_shape([Vector2(50, 88), Vector2(14, 52), Vector2(8, 34), Vector2(16, 18), Vector2(32, 14), Vector2(50, 28),
+		Vector2(68, 14), Vector2(84, 18), Vector2(92, 34), Vector2(86, 52)], Color("#ff6f9c"))
+	_disc(Vector2(28, 32), 7.0, Color(1, 1, 1, 0.7), 0.0)
+
+func _bank() -> void:
+	_shape([Vector2(8, 34), Vector2(50, 10), Vector2(92, 34)], Color("#fff6ea"))
+	_shape([Vector2(10, 34), Vector2(90, 34), Vector2(90, 42), Vector2(10, 42)], tint)
+	for x in [18.0, 36.0, 56.0, 74.0]:
+		_shape([Vector2(x, 42), Vector2(x + 9, 42), Vector2(x + 9, 76), Vector2(x, 76)], Color("#fff6ea"), 3.0)
+	_shape([Vector2(8, 76), Vector2(92, 76), Vector2(92, 88), Vector2(8, 88)], tint)
+	_disc(Vector2(50, 25), 5.0, Color("#ffc531"), 3.0)
 
 # ---------------------------------------------------------------- shapes
 

@@ -23,8 +23,10 @@ const Fx = preload("res://manage/fx.gd")
 const Slot = preload("res://manage/slot.gd")
 const Deco = preload("res://manage/deco.gd")
 const Suite = preload("res://data/suite.gd")
+const Ledger = preload("res://data/ledger.gd")
 const SuiteScreen = preload("res://suite/screen.gd")
 
+signal family_paid                       # Grandma has had every cent back
 signal closed
 signal changed                          # something was bought, hired or sold
 signal lesson_requested(cut: String)    # the flow opens the cutting desk for practice
@@ -34,8 +36,8 @@ signal bench_requested                  # the flow puts the office away and take
 signal rocks_requested                  # the same for the prospector's bag, at the wheel
 
 const LATER := "After closing"
-const TABS := ["stock", "shop", "desk", "staff"]
-const TAB_NAMES := {"stock": "Stock", "shop": "Shop", "desk": "Cuts", "staff": "Staff"}
+const TABS := ["stock", "shop", "desk", "staff", "bills"]
+const TAB_NAMES := {"stock": "Stock", "shop": "Shop", "desk": "Cuts", "staff": "Staff", "bills": "Bills"}
 const MAX_WIDTH := 1100.0
 const GOOD := Color("#23803c")
 const BAD := Color("#b82f36")
@@ -91,7 +93,7 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- open and close
 
-## tab: "stock", "shop", "desk", "staff" or "" (where it was left)
+## tab: "stock", "shop", "desk", "staff", "bills" or "" (where it was left)
 func open(which := "") -> void:
 	if which in TABS:
 		tab = which
@@ -136,6 +138,7 @@ func refresh() -> void:
 		"shop": _shop_tab()
 		"desk": _desk_tab()
 		"staff": _staff_tab()
+		"bills": _bills_tab()
 	_foot.visible = tab == "stock"
 	_fresh.clear()
 	_keep_frames = 3
@@ -342,6 +345,128 @@ func request_upgrade(id: String) -> bool:
 			_fx.say("%s: lovely!" % u.name)
 			Sfx.play("buy")
 	return true
+
+# ---------------------------------------------------------------- bills and loans
+
+## The staff's pay has to stay in the register: what they have earned, and today's while the shop is open.
+func _keep_back() -> int:
+	return _wages_owed() + (Business.wages(Game.staff) if open_shop else 0)
+
+func _wages_owed() -> int:
+	return Ledger.back(Game.books) + Business.owed(Game.staff)
+
+func pay_block(amount: int) -> String:
+	if Game.money < amount:
+		return "Not enough cash"
+	return "Keep the staff's pay" if Game.money - _keep_back() < amount else ""
+
+func pay_bill() -> bool:
+	var owed := Ledger.total(Game.books)
+	if owed <= 0 or pay_block(owed) != "" or Ledger.pay(Game.books, Game.money, _keep_back()) != owed:
+		return false
+	Game.add_money(-owed)
+	_done("bill", "Bills paid. The lights stay on!", -owed, "kaching")
+	return true
+
+## Pays Grandma back, this much or all that is left.
+func repay_family(amount: int, key := "family:all") -> bool:
+	amount = mini(amount, Ledger.family(Game.books))
+	if amount <= 0 or pay_block(amount) != "" or not Game.spend(amount):
+		return false
+	Ledger.repay(Game.books, amount)
+	var all := Ledger.family(Game.books) == 0
+	_done(key, "All paid back!" if all else "Grandma says thank you.", -amount, "kaching", all)
+	if all:
+		family_paid.emit()
+	return true
+
+func borrow(amount: int) -> bool:
+	if Ledger.loan_block(Game.books, amount, Game.level) != "":
+		return false
+	Game.books.bank = Ledger.bank(Game.books) + amount
+	Game.add_money(amount)
+	_done("borrow:%d" % (amount / Cents.DOLLAR), "The bank has lent you %s." % Ui.money(amount), amount, "kaching", true)
+	return true
+
+func repay_bank(amount: int, key := "bank:all") -> bool:
+	amount = mini(amount, Ledger.bank(Game.books))
+	if amount <= 0 or pay_block(amount) != "" or not Game.spend(amount):
+		return false
+	Game.books.bank = Ledger.bank(Game.books) - amount
+	_done(key, "Debt free at the bank!" if Ledger.bank(Game.books) == 0 else "%s off the loan." % Ui.money(amount),
+		-amount, "kaching")
+	return true
+
+func _gran_words(left: int, payday: int) -> String:
+	if left <= 0:
+		return "She could not be prouder."
+	var due := Ledger.gran_due(Game.books)
+	if due <= 0:
+		return "This week's payment is made."
+	return "%s due by closing on day %d, or it is taken from the register." % [Ui.money(due), payday]
+
+func _bills_tab() -> void:
+	var owed := Ledger.total(Game.books)
+	var payday := Ledger.payday(Game.day)
+	_heading("This week", "Payday is closing time on day %d: your staff first, then rent and power, the bank, and Grandma." % payday)
+	var grid := _grid(3)
+	if owed > 0:
+		var b := Ledger.bill(Game.books)
+		var last := int(b.due)
+		var card := _card(grid, Icons.new("bill", Style.GREEN, 58), "Due: %s" % Ui.money(owed),
+			"Pay by the end of day %d." % last, {"tint": PASTEL[3], "price": Ui.money(owed), "short": Game.money < owed})
+		for line in [["Rent", "rent"], ["Power", "power"], ["Loan interest", "interest"], ["Overdue", "late"]]:
+			if int(b.get(line[1], 0)) > 0:
+				_line(card, "%s: %s" % [line[0], Ui.money(int(b[line[1]]))], BAD if line[1] == "late" else Style.INK)
+		_button(card.buttons, "bill", "Pay it", Style.GOLD, pay_bill, pay_block(owed))
+	else:
+		var card := _card(grid, Icons.new("bill", Style.GREEN, 58), "All paid up",
+			"Next bills: the morning of day %d." % Ledger.next_day(Game.day), {"tint": PASTEL[1], "badge": "tick", "fill": MINT})
+		_line(card, "Rent: %s" % Ui.money(Ledger.rent(Game.expansion)))
+		_line(card, "Power: %s" % Ui.money(Ledger.power(Game.tools, Game.upgrades)))
+		if Ledger.bank(Game.books) > 0:
+			_line(card, "Loan interest: about %s" % Ui.money(Ledger.interest(Game.books)))
+	var owing := _wages_owed()
+	var week := owing + Business.wages(Game.staff) * (payday - Game.day + 1)
+	var pay := _card(grid, Icons.new("cashier", Style.TEAL, 58), "Staff: %s owed" % Ui.money(owing),
+		"Paid from the register on payday, day %d." % payday if week > 0 else "Nobody on duty to pay.", {"tint": PASTEL[2]})
+	if week > 0:
+		_line(pay, "By payday: about %s" % Ui.money(week))
+		if Ledger.back(Game.books) > 0:
+			_line(pay, "%s of it is late, and is paid as money comes in." % Ui.money(Ledger.back(Game.books)), BAD)
+
+	_heading("Grandma Opal", "She lent you the money to open. At least %s every week, and no interest."
+		% Ui.money(Ledger.FAMILY_WEEK))
+	var left := Ledger.family(Game.books)
+	var gran := _card(_grid(3), Icons.new("heart", Style.PINK, 58), "You owe %s" % Ui.money(left) if left > 0 else "All paid back",
+		_gran_words(left, payday), {"tint": PASTEL[0], "badge": "" if left > 0 else "tick",
+		"fill": Style.PAPER if left > 0 else MINT})
+	if left > 0:
+		for step in Ledger.FAMILY_STEPS:
+			if step < left:
+				var key := "family:%d" % (step / Cents.DOLLAR)
+				_button(gran.buttons, key, "Pay %s" % Ui.money(step), Style.PAPER, repay_family.bind(step, key),
+					"" if pay_block(step) == "" else "Pay %s" % Ui.money(step))
+		_button(gran.buttons, "family:all", "Pay it all", Style.GOLD, repay_family.bind(left), pay_block(left))
+
+	_heading("The bank", "Borrow to grow faster. The interest, %d%% a week, goes on your bills until it is paid back."
+		% roundi(Ledger.INTEREST * 100))
+	var loans := _grid(3)
+	var debt := Ledger.bank(Game.books)
+	if debt > 0:
+		var card := _card(loans, Icons.new("bank", Style.TEAL, 58), "Loan: %s" % Ui.money(debt),
+			"Interest: about %s a week." % Ui.money(Ledger.interest(Game.books)), {"tint": PASTEL[4]})
+		if Ledger.BANK_STEP < debt:
+			_button(card.buttons, "bank:step", "Pay back %s" % Ui.money(Ledger.BANK_STEP), Style.PAPER,
+				repay_bank.bind(Ledger.BANK_STEP, "bank:step"),
+				"" if pay_block(Ledger.BANK_STEP) == "" else "Pay back %s" % Ui.money(Ledger.BANK_STEP))
+		_button(card.buttons, "bank:all", "Pay it all", Style.GOLD, repay_bank.bind(debt), pay_block(debt))
+	for amount in Ledger.LOANS:
+		var why := Ledger.loan_block(Game.books, amount, Game.level)
+		var card := _card(loans, Icons.new("bank", Style.TEAL, 58), "Borrow %s" % Ui.money(amount),
+			"Adds about %s a week." % Ui.money(Cents.whole(amount * Ledger.INTEREST)),
+			{"tint": PASTEL[5], "badge": "" if why == "" else "lock"})
+		_button(card.buttons, "borrow:%d" % (amount / Cents.DOLLAR), "Borrow", Style.GOLD, borrow.bind(amount), why)
 
 # ---------------------------------------------------------------- your own office
 
@@ -576,8 +701,13 @@ func fire(role: String) -> bool:
 		refresh()
 		return false
 	_sure = ""
+	# They leave with what they have earned; what the register cannot cover stays owed.
+	var earned := int(m.get("pay", 0))
+	var paid := clampi(Game.money - Ledger.FLOAT, 0, earned)
+	Game.books.back = Ledger.back(Game.books) + earned - paid
+	Game.add_money(-paid)
 	Game.staff.erase(m)
-	_done("fire:" + role, "%s waves goodbye" % m.name, 0, "pop")
+	_done("fire:" + role, "%s waves goodbye" % m.name, -paid, "pop")
 	return true
 
 # ---------------------------------------------------------------- after a change
@@ -837,23 +967,27 @@ func _two_lines(text: String, size_px: int, room: float) -> String:
 
 func _draw_tabs() -> void:
 	_clear(_tabs)
-	var pictures := {"stock": "ring", "shop": "exp2", "desk": "cut:brilliant", "staff": "cashier"}
+	var pictures := {"stock": "ring", "shop": "exp2", "desk": "cut:brilliant", "staff": "cashier", "bills": "bill"}
+	var stacked := _inner_width() < 520.0    # five across a phone: the word goes under the picture
 	for t in TABS:
 		var on: bool = t == tab
-		var b := Style.button("", Style.PINK if on else Style.PAPER, 18)
-		b.custom_minimum_size = Vector2(48, 48)
+		var due: bool = t == "bills" and Ledger.total(Game.books) > 0
+		var b := Style.button("", Style.PINK if on else (Style.GOLD if due else Style.PAPER), 18)
+		b.custom_minimum_size = Vector2(48, 58 if stacked else 48)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(show_tab.bind(t))
 		_buttons["tab:" + t] = b
 		_tabs.add_child(b)
-		var face := Ui.hbox(5)
+		var face: BoxContainer = Ui.vbox(0) if stacked else Ui.hbox(5)
 		face.alignment = BoxContainer.ALIGNMENT_CENTER
 		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		Ui.full(face)
 		b.add_child(face)
 		var art := Icons.new(pictures[t], Color("#8fc8ff") if t == "desk" else Style.TEAL, 30 if _wide else 26)
+		art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		face.add_child(art)
-		var words := Style.label(TAB_NAMES[t], 18 if _wide else 17, Color.WHITE if on else Style.INK)
+		var words := Style.label(TAB_NAMES[t], 18 if _wide else (14 if stacked else 17), Color.WHITE if on else Style.INK)
+		words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		face.add_child(words)
@@ -1145,6 +1279,10 @@ func _shop_tab() -> void:
 			var people := Business.extra_customers(id) - Business.extra_customers(id - 1)
 			_line(card, "+%d places, +%d customer a day" % [places, people], Style.TEAL.darkened(0.25))
 		_button(card.buttons, "expand:%d" % id, "Build it", Style.GOLD, buy_expansion.bind(id), why)
+	if Game.expansion < Business.EXPANSIONS.size() and Game.money < int(Business.EXPANSIONS[Game.expansion].price):
+		var row := HFlowContainer.new()
+		_body.add_child(row)
+		_button(row, "to_bank", "Short of cash? Ask the bank", Style.PAPER, show_tab.bind("bills"))
 	_office_card()
 	_heading("Fittings", "Little touches that pay for themselves.")
 	var fittings := _grid(3)
@@ -1311,7 +1449,8 @@ func _tile(parent: Node, species: String, fill: Color, ink: Color) -> VBoxContai
 
 func _staff_tab() -> void:
 	var wages := Business.wages(Game.staff)
-	_heading("Your staff", "Daily wages: %s, paid at closing.%s" % [Ui.money(wages),
+	_heading("Your staff", "Wages: %s a day on duty, paid on payday (closing, day %d). Owed so far: %s.%s" % [Ui.money(wages),
+		Ledger.payday(Game.day), Ui.money(_wages_owed()),
 		"" if Game.staff.is_empty() else (" Days off and goodbyes wait until after closing." if open_shop
 		else " They work the counters, and you run the shop from your desk.")])
 	if Game.level < Business.ROLES.cashier.level:
@@ -1337,7 +1476,7 @@ func _hire_card(grid: GridContainer, role: String) -> void:
 		{"tint": _role_tint(role), "badge": "" if why in ["", "Not enough cash"] else "lock",
 			"price": Ui.money(r.hire), "short": Game.money < r.hire})
 	_line(card, "They keep their tips, and get better with them.", Style.TEAL.darkened(0.25))
-	_line(card, "Wage %s a day" % Ui.money(r.wage))
+	_line(card, "Wage %s a day, paid weekly" % Ui.money(r.wage))
 	_button(card.buttons, "hire:" + role, "Hire", Style.GOLD, hire.bind(role), why)
 
 func _member_card(grid: GridContainer, role: String, m: Dictionary) -> void:
@@ -1354,6 +1493,7 @@ func _member_card(grid: GridContainer, role: String, m: Dictionary) -> void:
 	_experience(card, role, m)
 	_line(card, "Worked %d %s." % [m.days, "day" if int(m.days) == 1 else "days"], Color("#6d5872"))
 	_line(card, "On duty, %s a day" % Ui.money(r.wage) if on else "Day off, unpaid", GOOD if on else BAD)
+	_line(card, "Earned this week: %s" % Ui.money(int(m.get("pay", 0))), Color("#6d5872"))
 	# Fixed rows, whatever the words say: "Let go" has a row to itself, so that "Really? Press again"
 	# is in the very same place and a second tap can only mean that.
 	var rows := Ui.vbox(6)
