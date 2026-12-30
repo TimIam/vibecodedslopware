@@ -38,6 +38,7 @@ var rocks: Array = []           # the prospector's, still in the bag (data/rocks
 var bag := {}                   # the tally of the bag in hand: {paid, worth}
 var prospect_day := 0           # the day he next comes round; 0 before he has ever been due
 var prospect_met := false       # he has explained himself once
+var suite := {}                 # your own office and what is in it (data/suite.gd)
 var stats := {"right": 0, "wrong": 0, "sales": 0, "made": 0}
 var handbook_tab := "basics"    # where the handbook was left
 var handbook_scroll := {}       # tab -> scroll position
@@ -108,6 +109,7 @@ func reset() -> void:
 	bag = {}
 	prospect_day = 0
 	prospect_met = false
+	suite = {}
 	stats = {"right": 0, "wrong": 0, "sales": 0, "made": 0}
 	handbook_tab = "basics"
 	handbook_scroll = {}
@@ -124,7 +126,7 @@ func save_game() -> void:
 		"day": day, "money": money, "reputation": reputation, "sour": sour, "upgrades": upgrades, "stats": stats, "version": SAVE_VERSION, "xp": xp, "staff": staff, "learned": learned,
 		"tools": tools, "rough": rough, "stock": stock, "expansion": expansion, "next_piece": next_piece, "paid_lessons": paid_lessons, "order_taught": order_taught, "rough_today": rough_today,
 		"safe": safe, "waiting": waiting, "metal": metal,
-		"rocks": rocks, "bag": bag, "prospect_day": prospect_day, "prospect_met": prospect_met,
+		"rocks": rocks, "bag": bag, "prospect_day": prospect_day, "prospect_met": prospect_met, "suite": suite,
 		"handbook_tab": handbook_tab, "handbook_scroll": handbook_scroll, "sound": sound, "started": started}))
 
 func load_game() -> void:
@@ -157,6 +159,7 @@ func load_game() -> void:
 		bag[k] = int(bag[k])
 	prospect_day = int(d.get("prospect_day", 0))
 	prospect_met = d.get("prospect_met", false)
+	suite = d.get("suite", {})
 	for stone in safe:
 		Jewelry.tidy(stone)
 	expansion = int(d.get("expansion", 1))
