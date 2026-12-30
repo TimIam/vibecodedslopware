@@ -250,7 +250,7 @@ const PLANT = {
     plant: (B, at, s, stage, r) => { const ripe = stage === 4; bush(B, at, s, r, ripe ? 6 : 8, ripe ? 0.36 : 0.42, ripe ? 0.3 : 0.34, { el: ripe ? 0.55 : 0.95, droop: ripe ? 0.7 : 1, cell2: ripe ? 'leaf2' : 'leaf', across: 2 }); if (stage === 3) for (let i = 0; i < 3; i++) B.shade(WHITE).flower(polar(at, i * 2.1 + r(), 0.1 * s, 0.34 * s), V(r() - 0.5, 1.6, r() - 0.5), 0.13); },
     fruit: (B, p, r, k = 1, nu = 8, nv = 5) => { const a = r() * TAU, L = (0.15 + r() * 0.05) * k, d = V(Math.cos(a), (r() - 0.5) * 0.4, Math.sin(a)), sd = r() * 20; B.shade(WHITE, 0.09, r).body(v => p.clone().addScaledVector(d, (v - 0.5) * 2 * L), v => L * 0.8 * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.7), nu, nv, 'skin', { mod: lump(sd, 0.13) }); },
     extras(B, stage, r, y) { if (stage < 4) return; for (const z of [-0.215, 0.215, 0.56]) for (let i = 0; i < 4; i++) { const x = -0.8 + i * 0.52 + (r() - 0.5) * 0.14, q = z + (r() - 0.5) * 0.08; this.fruit(B, V(x, y(x, q) + 0.1, q), r); } },
-    strew(B, r, y) { for (let i = 0; i < 8; i++) { const a = i * GOLD + 0.4, d = 0.18 + 0.36 * Math.sqrt(i / 8); this.fruit(B, V(Math.cos(a) * d, y + 0.08, Math.sin(a) * d), r, 1.05); } },
+    strew(B, r, y) { for (let i = 0; i < 3; i++) { const a = i * 1.3 + r() * 1.2, d = 0.2 + 0.4 * r(); this.fruit(B, V(Math.cos(a) * d, y + 0.08, Math.sin(a) * d), r, 1.05); } },
     one(B) { B.body(v => V((v - 0.5) * 0.5, 0.15 + 0.02 * Math.sin(v * 5), 0.03 * Math.sin(v * 6)), v => 0.165 * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.55), 22, 18, 'skin', { mod: (a, v) => 1 + 0.1 * wob(a, 2 + v * 4) + 0.05 * Math.sin(v * 7) }); } },
   crop_crooked_carrot: { bed: [6, 5, 6], wild: 6,
     paint: P => {
@@ -333,7 +333,7 @@ const PLANT = {
     fruit(B, p, r, k = 1, nu = 8, nv = 6, a = r() * TAU, t = 0.15) { const L = (0.23 + r() * 0.05) * k, d = V(Math.cos(a), t, Math.sin(a)), s = V(-d.z, 0, d.x), sd = r() * 9, b = (r() - 0.5) * 0.14 * k; B.shade(WHITE, 0.06, r).body(v => p.clone().addScaledVector(d, (v - 0.5) * 2 * L).addScaledVector(s, b * Math.sin(v * Math.PI)), v => k * 0.12 * Math.pow(Math.max(0, Math.sin(Math.PI * clamp(Math.pow(v, 0.85), 0, 1))), 0.8) + 0.002, nu, nv, 'skin', { mod: lump(sd, 0.1), lit: 1 }); },
     plant: (B, at, s, stage, r) => bush(B, at, s, r, stage === 4 ? 4 : 8, 0.3, 0.27, { el: 0.75, droop: 0.9, spread: 0.12, inner: 0.25 }),
     extras(B, stage, r, y) { if (stage < 3) return; const ripe = stage === 4; for (const z of [-0.215, 0.215, 0.55]) for (let i = 0; i < (ripe ? 4 : 2); i++) { const x = -0.74 + i * (ripe ? 0.5 : 0.98) + (r() - 0.5) * 0.12; this.fruit(B, V(x, y(x, z) + (ripe ? 0.085 : 0.02), z), r, ripe ? 1 : 0.7, ripe ? 7 : 6, ripe ? 6 : 4, (r() - 0.5) * 0.9); } },
-    strew(B, r, y) { for (let i = 0; i < 6; i++) { const a = i * GOLD, d = 0.16 + 0.34 * Math.sqrt(i / 6); this.fruit(B, V(Math.cos(a) * d, y + 0.09, Math.sin(a) * d), r, 1.05); } },
+    strew(B, r, y) { for (let i = 0; i < 3; i++) { const a = i * 1.4 + r() * 1.2, d = 0.2 + 0.4 * r(); this.fruit(B, V(Math.cos(a) * d, y + 0.09, Math.sin(a) * d), r, 1.05); } },
     one(B, r) { this.fruit(B, V(0, 0.15, 0), r, 1.4, 18, 16, 0.4, 0); } },
   crop_scorched_corn: { bed: [4, 3, 4], wild: 5, glow: 1.3, sprout: 1.3, tall: true,
     paint: P => {
@@ -470,7 +470,7 @@ function vineGeo(id, on, v) {
   // the surface at height y: u is metres along a flat face, or radians round
   const feel = (u, y) => {
     const a = on.flat ? on.a : on.a + u, d = V(Math.sin(a), 0, Math.cos(a)), o = V(cx, y, cz).addScaledVector(d, far); if (on.flat) o.add(V(Math.cos(a) * u, 0, -Math.sin(a) * u));
-    ray.set(o, d.clone().negate()); const h = ray.intersectObjects(ms, false)[0]; if (!h || h.distance > far + (on.flat ? 0.35 : 0)) return null;
+    ray.set(o, d.clone().negate()); const h = ray.intersectObjects(ms, false)[0]; if (!h || h.distance > far + (on.flat ? 0.35 : 0)) return on.flat && y < top ? { p: o.addScaledVector(d, 0.03 - far), n: d.clone(), d } : null;      // (through the mesh of a fence, or between its rails: along it)
     const n = h.face.normal.clone(); if (n.dot(d) < 0) n.negate(); n.lerp(d, 0.45).normalize(); return { p: h.point.clone(), n, d };
   };
   const wide = on.flat ? Math.min(0.75, (box.max.x - box.min.x) * on.s * 0.4) : 1, thin = !on.flat && box.max.x * on.s < 0.45, stems = thin ? 3 : 4;
