@@ -9,7 +9,7 @@ extends Control
 ## wait until after closing.
 ##
 ## Hooks for tests: button(key) / press(key). Keys: close, tab:<tab>, slot:<i>, sell_off, restock_all,
-## more_places, expand:<id>, upgrade:<id>, tool:<id>, lesson:<cut>, rough:<species>, pick:<cut>,
+## more_places, office, decorate, expand:<id>, upgrade:<id>, tool:<id>, lesson:<cut>, rough:<species>, pick:<cut>,
 ## cut:<i>, hire:<role>, train:<role>, duty:<role>, fire:<role>, bench.
 
 const Business = preload("res://data/business.gd")
@@ -22,6 +22,8 @@ const Icons = preload("res://manage/icons.gd")
 const Fx = preload("res://manage/fx.gd")
 const Slot = preload("res://manage/slot.gd")
 const Deco = preload("res://manage/deco.gd")
+const Suite = preload("res://data/suite.gd")
+const SuiteScreen = preload("res://suite/screen.gd")
 
 signal closed
 signal changed                          # something was bought, hired or sold
@@ -44,6 +46,8 @@ const VELVET := Color("#57295f")
 const PASTEL := [Color("#ffd9e4"), Color("#cdf1e8"), Color("#d4ebff"), Color("#fff0b8"), Color("#e9dcff"), Color("#ffe0c7")]
 
 var tab := "stock"
+var suite: Control               # your own office (suite/screen.gd), over this one
+var _leave_after := false        # it was opened straight from the desk: closing it closes both
 var chosen_cut := ""             # the cut picked for the shop's own rough: read it on cut_requested
 var paid_lessons: Array = []     # Game.paid_lessons is what counts; the flow may list more here
 var rng := RandomNumberGenerator.new()
@@ -103,6 +107,8 @@ func open(which := "") -> void:
 func close() -> void:
 	if not visible:
 		return
+	_leave_after = false
+	suite.close()
 	visible = false
 	_fx.stop()
 	closed.emit()
@@ -336,6 +342,53 @@ func request_upgrade(id: String) -> bool:
 			_fx.say("%s: lovely!" % u.name)
 			Sfx.play("buy")
 	return true
+
+# ---------------------------------------------------------------- your own office
+
+func office_block() -> String:
+	return Suite.block(Game.suite, Suite.ROOM, Game.money, Business.wages(Game.staff) if open_shop else 0)
+
+func buy_office() -> bool:
+	if office_block() != "" or not Game.spend(Suite.PRICE):
+		return false
+	Suite.add(Game.suite, Suite.ROOM)
+	_done("office", "An office of your own!", -Suite.PRICE, "buy", true)
+	Sfx.play("sparkle")
+	open_suite()
+	return true
+
+## leave: it was asked for from the desk, so coming out of it goes back there.
+func open_suite(leave := false) -> bool:
+	if not visible or not Suite.has_room(Game.suite):
+		return false
+	_leave_after = leave
+	suite.open_shop = open_shop
+	suite.save = save
+	suite.open()
+	return true
+
+func _on_suite_closed() -> void:
+	if _leave_after:
+		_leave_after = false
+		close()
+	else:
+		refresh()
+
+func _office_card() -> void:
+	_heading("Your own office", "Somewhere to put a fortune: chairs, desks and treasures. All for show.")
+	var owned := Suite.has_room(Game.suite)
+	var opts := {"tint": PASTEL[4], "badge": "tick" if owned else ""}
+	if owned:
+		opts["fill"] = MINT
+	else:
+		opts["price"] = Ui.money(Suite.PRICE)
+		opts["short"] = Game.money < Suite.PRICE
+	var card := _card(_grid(3), Icons.new("office", Style.GOLD, 58), Suite.rank(Game.suite) if owned else "Private office",
+		"Buy it, then fill it with whatever takes your fancy.", opts)
+	if owned:
+		_button(card.buttons, "decorate", "Go in", Style.TEAL, open_suite, "", Color.WHITE)
+	else:
+		_button(card.buttons, "office", "Buy it", Style.GOLD, buy_office, office_block())
 
 # ---------------------------------------------------------------- the cutting desk
 
@@ -672,6 +725,13 @@ func _build() -> void:
 	_fx = Fx.new()
 	Ui.full(_fx)
 	add_child(_fx)
+
+	suite = SuiteScreen.new()
+	suite.name = "Suite"
+	Ui.full(suite, false)
+	suite.closed.connect(_on_suite_closed)
+	suite.changed.connect(changed.emit)
+	add_child(suite)
 
 func _fit() -> void:
 	if _panel == null:
@@ -1085,6 +1145,7 @@ func _shop_tab() -> void:
 			var people := Business.extra_customers(id) - Business.extra_customers(id - 1)
 			_line(card, "+%d places, +%d customer a day" % [places, people], Style.TEAL.darkened(0.25))
 		_button(card.buttons, "expand:%d" % id, "Build it", Style.GOLD, buy_expansion.bind(id), why)
+	_office_card()
 	_heading("Fittings", "Little touches that pay for themselves.")
 	var fittings := _grid(3)
 	var n := 0

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as A from '../js/agents.js';
 import * as Z from '../js/zone.js';
 import * as W from '../js/world.js';
+import { SIEGE_ZONES, DEPTHS } from '../js/siege/data.js';
 import * as Folk from '../js/townsfolk.js';
 import * as Net from '../js/online.js';
 import * as N from '../js/net.js';
@@ -177,4 +178,20 @@ test('dance with one and it stands still, faces you and dances, if it is the typ
   G.enter('town'); run(3); const q = G.agents.debug().recs.find(q => q.on && q.shown && q.place?.zone === 'town' && q.pos && A.temperOf(q.a) === 'lively' && !q.leaveAt); assert.ok(q);
   G.hero.x = q.pos.x + 2; G.hero.z = q.pos.z; assert.equal(ask(q), 'dances with Tess.'); const p = { ...q.pos }; run(4); assert.ok(Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 0.3, 'stands in the street too');
   hear?.();
+});
+
+test('one of your group is where its body is: in a dungeon, a siege zone, the Understock, and nowhere in your shop', async () => {
+  const g = await game('pve', { level: 25 }), { G, run } = g; G.gainXp = () => { };
+  const q = G.agents.debug().recs.find(q => q.on && Math.abs(q.a.level - 25) <= 4), id = q.a.id, body = () => G.world.ents.find(e => e.kind === 'ally' && e.partyId === id), P = { id, name: q.a.name, agent: true };
+  const calm = () => { G.hero.hp = G.hero.maxHp; G.hero.lastCombatAt = -99; for (const e of G.world.ents) if (e.kind === 'monster') { e.ai = 'scripted'; e.autoTarget = null; } };
+  G.invite({ ...P }); run(4, calm); assert.ok(G.party.some(p => p.id === id));
+  G.enter('town'); run(3, calm); const town = G.agents.whereIs(id); assert.ok(town && D(town, G.hero) < 12, 'in town it walks with you'); const was = { x: town.x, z: town.z };
+  for (const [what, mode, o] of [['a dungeon', 'dungeon', { dungeon: 'dun_root_cellar' }], ['a siege zone', 'field', { zone: SIEGE_ZONES[0].id }], ['the Understock', 'field', { zone: DEPTHS.id }]]) {
+    G.enter(mode, o); run(1, calm); assert.equal(G.mode, mode, what); const b = body(); assert.ok(b, `${what}: it came along`);
+    assert.equal(G.agents.whereIs(id), b, `${what}: where it stands, not where it was in town (${Math.round(D(was, G.hero))} m off)`); assert.equal(G.trade.tooFar(P), null, `${what}: next to you`);
+    b.x = G.hero.x + 30; b.z = G.hero.z; assert.match(G.trade.tooFar(P), /^30 m away/, `${what}: and really far off is far off`);
+    assert.equal(G.trade.unfit(P), null, `${what}: a trade can be had`); assert.ok(G.agents.list().find(a => a.id === id).zone, `${what}: the lists know where it is`);
+  }
+  G.enter('dungeon', { dungeon: 'dun_root_cellar' }); run(1, calm); body().alive = false; assert.equal(G.agents.whereIs(id), null, 'the dead are not traded with');
+  G.enter('town'); run(2, calm); G.enter('shop'); run(1, calm); if (G.mode === 'shop') { assert.equal(G.agents.whereIs(id), null, 'it waits outside'); assert.match(G.trade.tooFar(P), /not near you/); assert.equal(G.trade.unfit(P)[0], 'zone'); }
 });

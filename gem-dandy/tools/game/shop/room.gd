@@ -250,7 +250,7 @@ func _wall_colour(hex: String) -> StandardMaterial3D:
 	# Its own material, so that changing the walls changes nothing else of the same colour.
 	return Assets.flat(Color(hex), 0.85).duplicate()
 
-func _pattern(a: Color, b: Color, kind: String) -> ImageTexture:
+static func _pattern(a: Color, b: Color, kind: String) -> ImageTexture:
 	var image := Image.create(64, 64, true, Image.FORMAT_RGB8)
 	for y in 64:
 		for x in 64:
@@ -288,7 +288,7 @@ func _pattern(a: Color, b: Color, kind: String) -> ImageTexture:
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
-func _patterned(texture: Texture2D, scale_by: float) -> StandardMaterial3D:
+static func _patterned(texture: Texture2D, scale_by: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = texture
 	m.roughness = 0.9

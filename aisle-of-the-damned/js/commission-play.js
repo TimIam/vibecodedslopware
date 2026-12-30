@@ -84,7 +84,7 @@ export function attachCommissions(G, { say, Net, gainXp, canOffer, now = () => D
   S.drop = async key => { const o = S.job(key), d = await call('commissionDrop', key); if (!d) return false; take(d); if (o) say(`You gave back the order for ${thing(o)}.`); if (G.char.flags.questPin === PIN + key) delete G.char.flags.questPin; return true; };
   S.deliver = async key => {
     const o = S.job(key); if (!o) return refuse('You have not taken that order.');
-    const at = S.place(o), p = S.pick(o), no = G.trade?.unfit();
+    const at = S.place(o), p = S.pick(o), no = G.trade?.unfit(o.who);
     if (no) return refuse(no[1].replace(/ to trade/, ''));
     if (!at) return refuse(`Take it to ${o.who?.name || 'the buyer'}, or leave it with any crafting supplier.`);
     if (!p.items.length) return refuse(`You do not have ${thing(o)} of your own making.`);

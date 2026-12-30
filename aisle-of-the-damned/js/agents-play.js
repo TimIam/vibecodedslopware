@@ -49,7 +49,7 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
     Net.setAgentSource?.(recs.length ? S.list : null);
   };
   /** Who is on, for the lists: { id, name, cls, race, level, zone, agent: true }. */
-  S.list = () => recs.filter(q => q.on).map(({ a, place }) => ({ id: a.id, name: a.name, cls: a.cls, race: a.race, level: a.level, zone: inParty(a.id) ? myZone() : place?.zone || null, agent: true }));
+  S.list = () => recs.filter(q => q.on).map(({ a, place }) => ({ id: a.id, name: a.name, cls: a.cls, race: a.race, level: a.level, zone: inParty(a.id) ? myZone() || (G.mode === 'dungeon' ? 'dungeon' : null) : place?.zone || null, agent: true }));
   S.count = () => recs.reduce((n, q) => n + (q.on ? 1 : 0), 0);
   S.get = id => byId.get(id) || null;
   /** For js/growth.js: the whole cast, those who are fighters now, a new level, and what one says to it. */
@@ -271,7 +271,8 @@ export function attachAgents(G, { say, Net, allyKit, lootGear, dropAt, queueClai
   /** Where one is right now, if you can see it: { x, z }. */
   S.whereIs = id => {
     const q = byId.get(id); if (!q?.on || q.downUntil) return null;
-    if (inParty(id)) return G.mode === 'field' ? G.world.ents.find(e => e.kind === 'ally' && e.partyId === id && e.alive) || null : q.o || null;
+    // one of your group: a figure in town, a fighter wherever else it came along (fields, dungeons). q.o keeps its last place in town, which says nothing anywhere else
+    if (inParty(id)) return G.mode === 'town' ? q.o || null : G.world.ents.find(e => e.kind === 'ally' && e.partyId === id && e.alive) || null;
     return q.shown && q.place?.zone === zone && myZone() === zone ? q.ent || q.pos : null;
   };
   /** Why it will not trade with you at the moment, in its own words, or null. */

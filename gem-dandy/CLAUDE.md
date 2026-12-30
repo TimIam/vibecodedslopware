@@ -18,6 +18,8 @@ The prospector, his ask: "Every so often, a prospector that looks prospectory wa
 
 Staff are seen doing their jobs, his ask: "make sure you show the employees actually doing their jobs, like counting out change and such. And have him look through a jeweler's loop when he's looking through the jeweler's loop." A cashier slides boxes over a scanner, then counts the bills into the drawer and the change out of it a piece at a time, or keys in a card; an appraiser holds the stone in one hand and a loupe to their eye; a cutter holds it to the wheel and lifts it to look; with nobody to serve they wipe, tidy and look at the time. It follows the real job: taken over, everything is put back.
 
+Your own office, his ask: "make the option to buy an office ... customizable so that when you make tons and tons of money, you can sink it into something ... like Civilization 2 where you ... made your throne room better". Bought in the office menu's Shop tab ($2,500), then chairs, desks, walls, floors and treasures (about $110,000 in all, `data/suite.gd`), in a room of its own. It is all for show: nothing in it changes how the shop does. The chair and desk chosen there are the ones behind the counters. In the middle of a day the day's wages are kept back.
+
 ## Where things are
 
 The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edit them**: edit `tools/game/` and export. `tools/` is kept off the public site. `tools/game/CONTRACT.md` and `STAGE2.md` describe how the parts talk to each other.
@@ -43,6 +45,7 @@ The files here in `gem-dandy/` (`index.*`) are the built web export. **Never edi
 | The cutting desk minigame (speeds, how long the angle bar stays after the tap: `LOOK_TIME`) | `cut/cutting.gd`; `cut/bench.gd` draws the stone |
 | How a badly cut stone looks | `Business.wear`; `cut/bench.gd` on the wheel, `shop/damage.gd` in 3D, `manage/icons.gd` in the office |
 | Office: stock, shop, desk and staff tabs | `manage/` |
+| Your own office: prices and items; the room; the decorating screen | `data/suite.gd`; `suite/room.gd` (camera and places at the top); `suite/screen.gd` |
 | Boxes and scanner at the till (feel constants at the top) | `checkout/checkout.gd` |
 | Card reader for card sales: the player types the total and presses Enter | `cardreader/` |
 | Money: how a sum is written and rounded; how the bills and coins look on the screen; the same in 3D, reusable (`Bills.piece(value)`) | `data/cents.gd`; `cashdrawer/money.gd`; `shop/bills.gd` |
@@ -75,6 +78,7 @@ node gem-dandy/tools/godot.mjs script res://shop/test_walk.gd    # nobody walks 
 node gem-dandy/tools/godot.mjs script res://cut/test_cutting.gd
 node gem-dandy/tools/godot.mjs script res://cardreader/test_spelling.gd   # American spelling in shown text
 node gem-dandy/tools/godot.mjs script res://manage/test_office.gd
+node gem-dandy/tools/godot.mjs script res://suite/test_suite.gd
 node gem-dandy/tools/godot.mjs script res://checkout/test_checkout.gd
 node gem-dandy/tools/godot.mjs script res://cashdrawer/test_cashdrawer.gd
 node gem-dandy/tools/godot.mjs script res://tests/balance.gd     # days to each level and purchase; loops and dead ends
@@ -122,4 +126,5 @@ On localhost the web build has `window.__gd.cmd("...")`; the commands are in `fl
 - The office opened from the manager's desk is open in the middle of a day: it saves through `flow.save`, which keeps the morning, and builders, fittings, lessons and sending staff home wait until after closing (or a day's wages could be dodged).
 - Tim asked for good controls on phones and a full screen button; a mouse gets the game as before (`Touch.on()`). The full screen button is the page's own, placed over a Control in the group `fullscreen_slot`, because a browser only allows it from a real tap. A button meant to be struck twice running needs the meta `repeat`, or the second tap is eaten.
 - After `export`, run `node tools/seo.mjs` before committing: the export strips the page's seo block, and putting it back in a later commit lists that commit as a version of the game.
+- A new thing for the office is one line in `data/suite.gd` and a `_thing_<id>` in `suite/room.gd`; `suite/test_suite.gd` buys everything. A new desk or chair also needs colors in `shop/stations.gd` `DESK_LOOKS` / `CHAIR_LOOKS`.
 - Heads are big: whatever a worker does straight in front of themselves is hidden from the desk. `acts.gd` stands them side on (`SPOT`, `YAW`) with the things beside them. Check a change with pictures, and `tests/play.gd` `_seen_at_work` (anything `step` hides or changes, `stop` puts back).

@@ -724,6 +724,11 @@ func set_manager_desk(owned: bool) -> void:
 	stations.set_manager(owned)
 	_furnish()
 
+## The desk and chair bought for your own office are the ones behind the counters too.
+func set_office_look(desk_id: String, chair_id: String) -> void:
+	_build()
+	stations.set_look(desk_id, chair_id)
+
 ## True while the wheel is being used, by the player or the hired cutter.
 func set_desk_busy(busy: bool) -> void:
 	_build()
