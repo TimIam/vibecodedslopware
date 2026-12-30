@@ -13,6 +13,7 @@ const Jewelry = preload("res://data/jewelry.gd")
 const Days = preload("res://flow/days.gd")
 const Rating = preload("res://data/rating.gd")
 const Business = preload("res://data/business.gd")
+const Ledger = preload("res://data/ledger.gd")
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 const Barter = preload("res://barter/rules.gd")
@@ -161,12 +162,15 @@ func _replay_and_short_till() -> void:
 	for role in Business.ROLE_ORDER:
 		flow.dev_command("hire:" + role)
 	game.money = 10 * D
+	game.day = 14
 	flow.start_day()
-	_check("the day card warns about wages", _has_text(flow.intro_card, "day off"))
+	_check("the day card warns that payday is tonight", _has_text(flow.intro_card, "Payday is tonight")
+		and _has_text(flow.intro_card, "stays owed"))
 	flow.open_door()
+	var held: int = game.money
 	flow.end_day()
-	_check("a short till says so and suggests a day off", game.money == 0 and flow.day_short > 0
-		and _has_text(flow.summary_card, "came up") and _has_text(flow.summary_card, "day off"))
+	_check("a short till says so, and the wages stay owed", held < Ledger.FLOAT and game.money == held and flow.day_short > 0
+		and game.books.back == flow.day_short and _has_text(flow.summary_card, "came up"), "%d short %d %s %s" % [game.money, flow.day_short, game.books, flow.day_news])
 	var dearest := 0
 	for i in 200:
 		var case_id: String = Days.random_case(rng)
@@ -211,6 +215,12 @@ func _title() -> void:
 	await _frames(3)
 	_check("starts on the title", flow.mode == "title" and flow.title_card.visible)
 	_check("a new player gets one big open button", _press(flow.title_card, "Open the shop"))
+	await _frames(3)
+	_check("Grandma has something to say first", main.story.is_open() and main.story.line() != "")
+	for i in 3:
+		_check("she goes on", _press(main.story, "Next"))
+		await _frames(2)
+	_check("and is thanked", _press(main.story, "Thanks, Grandma!") and not main.story.is_open())
 	_check("day 1 opens with its card", flow.mode == "intro" and game.day == 1 and game.money == game.START_MONEY)
 	_check("the door button opens the day", _press(flow.intro_card, "Open the door"))
 	await _frames(3)
@@ -2615,10 +2625,19 @@ func _wages_and_expansion() -> void:
 	flow.day_news = []
 	game.money = 1000 * D
 	var due := Business.wages(game.staff)
-	flow.end_day()
-	_check("wages are paid at closing, for those on duty", game.money == 1000 * D - due and flow.day_wages == due
-		and due == Business.ROLES.cashier.wage + Business.ROLES.appraiser.wage, str(game.money))
-	_check("days worked bring no skill by themselves", _member("cashier").skill == 1 and flow.day_news.is_empty(), str(game.staff))
+	for m in game.staff:
+		m["pay"] = 0
+	game.money = 5000 * D
+	game.books = Ledger.fresh()
+	flow.end_day()    # day 7: payday
+	_check("payday pays those on duty, and Grandma", game.money == 5000 * D - due - Ledger.FAMILY_WEEK
+		and flow.day_wages == due and due == Business.ROLES.cashier.wage + Business.ROLES.appraiser.wage
+		and _member("cashier").pay == 0, "%d %d %s %s %s" % [game.money, flow.day_wages, game.books, flow.day_news, game.staff])
+	_check("days worked bring no skill by themselves", _member("cashier").skill == 1
+		and not flow.day_news.any(func(n): return "star" in n), str(game.staff))
+	_check("and the first bills arrive on day 8", game.day == 8 and not (game.books.bill as Dictionary).is_empty()
+		and flow.day_news.any(func(n): return n.begins_with("The bills are in")), str(game.books))
+	flow.day_news = []
 	var cashier: Dictionary = _member("cashier")
 	flow.team.earn(cashier, Business.xp_step("cashier", 1) + Cents.DOLLAR)
 	_check("tips fill the bar and bring the next star", cashier.skill == 2 and cashier.xp == Cents.DOLLAR

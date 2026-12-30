@@ -26,7 +26,7 @@ func _run() -> void:
 	var s := {}
 	_check("nothing without the office", not Suite.has_room(s) and Suite.block(s, "fern", 100000 * d, 0) == "Buy the office first")
 	_check("the office needs its price", Suite.block(s, Suite.ROOM, Suite.PRICE - 1, 0) == "Not enough cash")
-	_check("wages are kept back", Suite.block(s, Suite.ROOM, Suite.PRICE + 10 * d, 90 * d) == "Keep today's wages")
+	_check("wages are kept back", Suite.block(s, Suite.ROOM, Suite.PRICE + 10 * d, 90 * d) == "Keep the staff's pay")
 	Suite.add(s, Suite.ROOM)
 	_check("bought once", Suite.has_room(s) and Suite.block(s, Suite.ROOM, 100000 * d, 0) == "Yours")
 	for slot in Suite.SLOTS:
@@ -89,7 +89,7 @@ func _run() -> void:
 	game.suite = {}
 	game.money = Suite.PRICE
 	game.staff = [{"role": "cashier", "name": "Pip", "skill": 1, "xp": 0, "days": 0, "on": true}]
-	_check("in the middle of a day the wages stay in the till", office.office_block() == "Keep today's wages" and not office.buy_office())
+	_check("in the middle of a day the wages stay in the till", office.office_block() == "Keep the staff's pay" and not office.buy_office())
 	game.reset()
 	_check("a new shop has no office", game.suite.is_empty())
 

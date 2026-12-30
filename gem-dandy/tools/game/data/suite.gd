@@ -103,8 +103,8 @@ static func rank(suite: Dictionary) -> String:
 			out = r[1]
 	return out
 
-## Why this cannot be bought now, or "". The day's wages are kept back, so furniture cannot be used to
-## dodge them.
+## Why this cannot be bought now, or "". The staff's pay is kept back, so furniture cannot be used to
+## dodge it.
 static func block(suite: Dictionary, id: String, money: int, wages: int) -> String:
 	if id != ROOM and item(id).is_empty():
 		return "Not for sale"
@@ -115,7 +115,7 @@ static func block(suite: Dictionary, id: String, money: int, wages: int) -> Stri
 	if money < price(id):
 		return "Not enough cash"
 	if money - price(id) < wages:
-		return "Keep today's wages"
+		return "Keep the staff's pay"
 	return ""
 
 ## Adds it, and puts it to use. The caller takes the money.
