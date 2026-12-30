@@ -132,7 +132,7 @@ int main(int argc, char** argv)
 	}
 
 	// ---- cases and marking
-	int refer[4] = { 0 }, cases = 60 + per;
+	int refer[4] = { 0 }, cases = 60 + per, suspected = 0;
 	#pragma omp parallel for schedule(dynamic, 1) collapse(2)
 	for (int st = 0; st < 4; st++) for (int k = 0; k < cases; k++)
 	{
@@ -150,10 +150,18 @@ int main(int argc, char** argv)
 			}
 			Result g = Score(c, {}, {}, Call{ false, c.stone.truth }); CHECK(g.score <= 75 && !g.good, "a guess scores %d", g.score);
 			for (int x = 0; x < ClassCount; x++) if (!Same((Class)x, c.stone.truth) && Info((Class)x).species == Info(c.stone.truth).species) { Result w = Score(c, all, {}, Call{ false, (Class)x }); CHECK(w.score == 0, "a wrong name scores %d", w.score); }
+			if (!best.settled)
+			{	// nobody can prove this stone here. With notes that lean to it, its name is a well-founded suspicion: more than a guess, less than sending it on
+				const Result n = Score(c, all, {}, Call{ false, c.stone.truth }); const Opinion& o = n.shown; const bool leans = o.best == c.stone.truth && o.confidence >= 0.8f;
+				CHECK(!n.good && n.score < r.score - 15 && n.score >= (leans ? 60 : 30), "an unprovable stone, named, scores %d", n.score);
+				if (leans) { suspected++; CHECK(n.headline.find("guess") == std::string::npos && !n.fit.empty(), "notes at %.0f%% are called '%s'", o.confidence * 100, n.headline.c_str()); }
+			}
+			CHECK(!(r.shown.settled && !r.fit.empty()), "a proved stone is called a suspicion");
 			if (best.settled) { Result f = Score(c, all, {}, Call{ true, c.stone.truth }); CHECK(f.score < 50, "needless referral scores %d", f.score); } else refer[st]++;
 			if (st == 0) CHECK(best.settled, "training stone %d cannot be settled", k);
 		}
 	}
+	CHECK(suspected > 3, "too few stones that can only be suspected: %d", suspected);
 	printf("must be referred: training %d%%, counter %d%%, trade desk %d%%, laboratory %d%%\n", 100 * refer[0] / cases, 100 * refer[1] / cases, 100 * refer[2] / cases, 100 * refer[3] / cases);
 	printf("%d checks, %d failed\n", checks, fails);
 	return fails ? 1 : 0;

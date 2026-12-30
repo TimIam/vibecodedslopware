@@ -156,7 +156,7 @@ API(state) const char* state()
 API(submit) const char* submit(int refer, int cls)
 {
 	const Result& r = G.Submit(Call{ refer != 0, (Class)cls }); G.SetTool(Tool::Microscope);
-	Out = "{"; KI("score", r.score); KI("good", r.good); KS("headline", r.headline); KS("detail", r.detail); KS("heat", r.heat); KI("truth", (int)G.c.stone.truth); KI("settled", r.possible.settled);
+	Out = "{"; KI("score", r.score); KI("good", r.good); KS("headline", r.headline); KS("detail", r.detail); KS("heat", r.heat); KS("fit", r.fit); KI("truth", (int)G.c.stone.truth); KI("settled", r.possible.settled);
 	K("odds"); Out += '['; for (int i = 0; i < ClassCount; i++) { Next(); N(r.shown.p[i]); } Out += ']';
 	K("wrong"); Out += '['; for (const Mark& m : r.wrong) { Next(); Out += '{'; KI("called", (int)m.called); KI("truth", m.truth == Obs::Count ? -1 : (int)m.truth); Out += '}'; } Out += ']';
 	std::vector<Obs> all = Obtainable(G.c.stone, G.c.tools);

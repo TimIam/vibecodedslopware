@@ -171,7 +171,7 @@ function drawReport() {
   const r = result, after = S.mode === 0 && h('p', {}, T.lessons[S.lesson].after), next = S.mode === 0 && S.lesson + 1 < T.lessons.length;
   fill($('side'), h('p', { className: 'score ' + (r.good ? 'good' : r.score >= 40 ? '' : 'bad') }, String(r.score)), h('h2', {}, r.headline), h('p', {}, r.detail), r.heat && [h('h2', {}, 'Heated or natural?'), h('p', {}, r.heat)], after,
     h('h2', {}, S.notes.length ? 'What your notes show' : 'No notes: what the parcel paper alone shows'),
-    h('div', { className: 'odds' }, r.odds.map((p, i) => [p, i]).filter(([p, i]) => p > 0.005 && T.classes[i].species === S.species).sort((a, b) => b[0] - a[0]).map(([p, i]) => { const e = h('div', { className: i === r.truth ? 'is' : '' }, h('b', {}, Math.round(p * 100) + '%'), h('span', {}, T.classes[i].name), h('i')); e.style.setProperty('--p', p * 100 + '%'); return e; })),
+    h('div', { className: 'odds' }, r.odds.map((p, i) => [p, i]).filter(([p, i]) => p > 0.005 && T.classes[i].species === S.species).sort((a, b) => b[0] - a[0]).map(([p, i]) => { const e = h('div', { className: i === r.truth ? 'is' : '' }, h('b', {}, p >= 0.995 && (p < 1 || r.fit) ? '>99%' : Math.round(p * 100) + '%'), h('span', {}, T.classes[i].name), h('i')); e.style.setProperty('--p', p * 100 + '%'); return e; })), r.fit && h('p', { className: 'dim' }, r.fit),
     h('div', { className: 'names push' }, S.mode === 1 && button('Next stone', () => work(S.stage), { cls: 'main' }), S.mode === 2 && button('Another of the same kind', () => practise(r.truth), { cls: 'main' }), next && button('Next lesson', () => lesson(S.lesson + 1), { cls: 'main' }),
       h('div', { className: 'row' }, button('Handbook', () => handbook()), button('Back to the start', () => home()))));
 }

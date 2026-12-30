@@ -87,6 +87,7 @@ struct Result
 	std::vector<Obs> missed;               // useful, obtainable, and not recorded
 	std::vector<Mark> wrong;               // notes that named the wrong thing
 	std::string headline, detail;
+	std::string fit;                       // why a high share under "what your notes show" is no proof. Empty when it is, or when no share is high
 	std::string heat;                      // heated or natural: what the choice rests on. Empty when that was not the question
 };
 
@@ -103,6 +104,8 @@ inline Result Score(const Case& c, const std::vector<Obs>& notes, const std::vec
 	const bool right = !call.refer && call.named == t, nearly = !call.refer && !right && Same(call.named, t);
 	// notes prove a stone only when they point to this one: a heated ruby is not proved by notes that say "no indications of heating"
 	const bool proved = r.shown.settled && (r.shown.best == t || (r.shown.eraOpen && Same(r.shown.best, t)));
+	// the notes lean clearly to this stone, though nobody could prove it here: a well-founded suspicion, not a guess
+	const bool backed = Same(r.shown.best, t) && (r.shown.confidence >= 0.8f || r.shown.eraOpen);
 	int s = 0;
 	if (r.possible.settled)
 	{
@@ -119,15 +122,23 @@ inline Result Score(const Case& c, const std::vector<Obs>& notes, const std::vec
 	else
 	{
 		if (call.refer) { s = 88 + std::min(6, 2 * (int)good.size()); r.headline = "Right to send it on. This bench cannot settle it."; r.good = true; }
-		else if (right || nearly) { s = 30; r.headline = "A lucky guess. The evidence here does not show it."; }
+		else if (right && backed) { s = 65; r.headline = "Right, but this bench cannot prove it."; }
+		else if (nearly && backed) { s = 45; r.headline = "Right about HPHT growth, but this bench cannot prove it."; }
+		else if (right || nearly) { s = 30; r.headline = "A lucky guess. Your notes do not show it."; }
 		else { s = 0; r.headline = "Wrong, and the evidence here could not have settled it."; }
 	}
 	if (s >= 80 && wrong.empty()) s += 8 - (s >= 94 ? 2 : 0);
 	s -= 6 * (int)wrong.size();
 	r.score = std::max(0, std::min(100, s));
 	r.detail = std::string("The stone: ") + Profiles()[c.stone.profile].name + ".";
-	if (!r.possible.settled) r.detail += std::string(" ") + r.possible.why;
+	if (!r.possible.settled)
+	{
+		if ((right || nearly) && backed) r.detail += " Your notes point to it, but a report needs proof.";
+		r.detail += std::string(" ") + r.possible.why;
+		if (!call.refer) r.detail += " Full marks here: 'Send to a laboratory'.";
+	}
 	else if (!proved && (right || nearly)) r.detail += std::string(" ") + (r.shown.settled ? "What you wrote down points to another stone." : r.shown.why);
+	if (!r.shown.settled && r.shown.confidence >= 0.8f) r.fit = "A share says how well a stone fits your notes, compared with the other stones in this game. A high share is a strong suspicion, not proof.";
 	const bool heated = t == Class::RubyHeated || t == Class::SapHeated, unheated = t == Class::RubyNatural || t == Class::SapNatural;
 	if (heated || unheated || (!call.refer && (call.named == Class::RubyHeated || call.named == Class::SapHeated)))
 	{
