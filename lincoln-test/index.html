@@ -37,10 +37,13 @@
 <main>
   <section id="play" aria-labelledby="ask">
     <header>
+      <button id="more" aria-label="About this page" aria-controls="story" aria-expanded="false"><span></span><span></span><span></span></button>
+      <div id="story">
       <h1>The Lincoln Test</h1>
       <p id="motto">Lincoln is the supreme test of an American sculptor.</p>
       <p id="critic">“Nor could the sculptor snatch an easy triumph.” <a href="https://www.gutenberg.org/files/59700/59700-h/59700-h.htm#page_14" target="_blank" rel="noopener">Charles H. Caffin on Saint-Gaudens’s Lincoln, 1903</a></p>
       <p id="ask">AI models each carved a marble Abraham Lincoln. Judge them before you see the names.</p>
+      </div>
       <div id="modes" role="tablist" aria-label="Ways to judge">
         <button role="tab" id="t-gallery" aria-controls="gallery" data-mode="gallery">Gallery</button>
         <button role="tab" id="t-knock" aria-controls="knock" data-mode="knock">Knockout</button>
@@ -69,7 +72,7 @@
     </div>
 
     <div id="bar">
-      <div id="shelf" data-drop><ol data-list="shelf"></ol><p class="hint">Your ranking grows here as you give out stars. Drag to put it in order.</p></div>
+      <div id="shelf" data-drop><ol data-list="shelf"></ol><p class="hint">Your ranking grows here as you pick tiers. Drag to put it in order.</p></div>
       <div id="tray" data-drop><ul data-list="tray"></ul><p class="hint">Every bust has a tier.</p></div>
       <div id="post"><p id="note" role="status"></p><button id="send" disabled>Send and see the names</button></div>
     </div>

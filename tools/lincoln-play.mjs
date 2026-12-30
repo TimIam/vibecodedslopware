@@ -1,4 +1,4 @@
-// Plays The Lincoln Test in a real browser, on a desktop and a phone size: stars, drags, knockout, tiers, sending.
+// Plays The Lincoln Test in a real browser, on a desktop and a phone size: tier buttons, drags, knockout, tiers, sending.
 //   LINCOLN_DEV=1 PORT=3177 node tools/dev.mjs      then: node tools/lincoln-play.mjs [folder for pictures]
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -6,8 +6,8 @@ import { chromium } from "playwright-core";
 const out = process.argv[2], url = `http://localhost:${process.env.PORT || 3177}/lincoln-test/`;
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=d3d11"] }).catch(() => chromium.launch({ channel: "msedge" }));
 async function run(name, options) {
-  const ctx = await browser.newContext(options), page = await ctx.newPage(), touch = !!options.hasTouch, errors = [];
-  page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  const ctx = await browser.newContext(options), page = (await ctx.newPage()), touch = !!options.hasTouch, errors = [];
+  page.setDefaultTimeout(12000); page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   const shot = (n) => out && page.screenshot({ path: path.join(out, `${name}-${n}.png`) });
   const my = () => page.evaluate(() => structuredClone(__lt.my));
   const cdp = await ctx.newCDPSession(page);
@@ -23,11 +23,11 @@ async function run(name, options) {
   assert.ok(await page.locator("#send").isDisabled());
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); assert.ok(wide <= 0, `page is ${wide}px too wide`);
   const order = (await my()).order;
-  // stars
+  // tier buttons
   for (const [i, n] of [[0, 3], [1, 5], [2, 0], [3, 3], [4, 4]]) await page.locator(`#wall li[data-id="${order[i]}"] [data-n="${n}"]`).click();
   assert.deepEqual((await my()).picks.map((p) => p[0]), [1, 4, 0, 3, 2].map((i) => order[i]));
   await shot("2-rated");
-  // the shelf: the last goes to the front and takes five stars
+  // the shelf: the last goes to the front and moves up to S
   await drag(await mid(`#shelf [data-id="${order[3]}"]`), await mid(`#shelf [data-id="${order[1]}"]`, 0.1));
   assert.deepEqual((await my()).picks[0], [order[3], 5, true]);
   // up close
@@ -36,23 +36,30 @@ async function run(name, options) {
   await page.locator("#l-next").click(); await page.locator('#l-rate [data-n="2"]').click(); assert.equal((await my()).picks.find((p) => p[0] === order[1])[1], 2);
   await page.locator("#l-close").click();
   // tiers
-  await page.locator("#t-tiers").click(); await page.waitForTimeout(150); await shot("4-tiers");
-  await page.locator('.tier[data-n="3"]').scrollIntoViewIfNeeded(); await page.evaluate(() => document.querySelector('.tier[data-n="3"]').scrollIntoView({ block: "center" }));
+  await page.locator("#t-tiers").click(); await page.waitForTimeout(600); await shot("4-tiers");
+  const fits = async (when) => { const f = await page.evaluate(() => { const b = [...document.querySelectorAll("#rows .chip,#tray .chip,#send")].map((c) => c.getBoundingClientRect()), w = (s) => document.querySelector(s)?.getBoundingClientRect().width ?? 0; return { n: b.length, out: b.filter((r) => r.top < 52 || r.bottom > innerHeight + 1 || r.left < 0 || r.right > innerWidth).length, small: w("#rows .chip"), large: w("#tray .chip") }; }); console.log(name, when, JSON.stringify(f)); assert.equal(f.out, 0, `${when}: everything on one screen`); if (f.large) assert.ok(f.large > f.small * 1.5, "larger where you pick them"); assert.equal(f.n, order.length + 1); };
+  await fits("tiers");
+  if (touch) { assert.ok(!(await page.locator("#motto").isVisible())); await page.locator("#more").click(); await page.waitForTimeout(400); assert.ok(await page.locator("#motto").isVisible()); await shot("4b-menu"); await page.locator(".tier.shut").click({ position: { x: 15, y: 10 } }); await page.waitForTimeout(400); assert.ok(!(await page.locator("#motto").isVisible())); }
+  else assert.ok((await page.locator("#motto").boundingBox()).x > 900, "the words are on the right");
   await drag(await mid(`#rows [data-id="${order[0]}"]`), await mid('.tier[data-n="4"] ul', 0.9));
   assert.deepEqual((await my()).picks.find((p) => p[0] === order[0]), [order[0], 4, true]);
-  await page.evaluate(() => document.querySelector('.tier[data-n="0"]').scrollIntoView({ block: "center" })); await page.waitForTimeout(100);
   await drag(await mid("#tray li"), await mid('.tier[data-n="0"] ul', 0.9)); let m = await my();
   assert.equal(m.picks.length, 6); assert.equal(m.picks.at(-1)[1], 0); assert.equal(m.picks.at(-1)[2], true);
   const shut = await page.locator(".tier.shut").count(); assert.equal(shut, 1);
-  // from the tray at the bottom edge up to S, which the page has to scroll to
+  // from the tray into S, then down two tiers with the keyboard
   if (!touch) {
-    await page.evaluate(() => scrollTo(0, 260)); await page.waitForTimeout(100);
-    const from = await mid("#tray li"), id = await page.locator("#tray li").first().getAttribute("data-id"), tier = async () => (await my()).picks.find((p) => p[0] === id)[1];
-    await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(from[0], 80, { steps: 8 });
-    await page.waitForFunction(() => scrollY < 40); await page.mouse.move(...await mid('.tier[data-n="5"] ul', 0.9), { steps: 4 });
-    await page.waitForTimeout(80); await page.mouse.up(); await page.waitForTimeout(120); assert.equal(await tier(), 5);
+    const id = await page.locator("#tray li").first().getAttribute("data-id"), tier = async () => (await my()).picks.find((p) => p[0] === id)[1];
+    await drag(await mid("#tray li"), await mid('.tier[data-n="5"] ul', 0.9)); assert.equal(await tier(), 5);
     await page.locator(`#rows [data-id="${id}"] button`).focus(); await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowDown"); assert.equal(await tier(), 3);
   }
+  for (const [w, h] of touch ? [[360, 640], [430, 932]] : [[1920, 950], [1366, 650], [1024, 768], [820, 1180]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200); await fits(`${w}x${h}`); }
+  await page.setViewportSize(options.viewport); await page.waitForTimeout(200);
+  // half of them placed, then all, most in one tier
+  const kept = (await my()).picks;
+  for (const [n, when] of [[14, "half placed"], [order.length, "all placed"]]) {
+    await page.evaluate((n) => __lt.change(__lt.my.order.slice(0, n).map((id, i) => [id, i < n * 0.6 ? 4 : i < n * 0.8 ? 2 : 0, true])), n); await page.waitForTimeout(100); await fits(when); await shot(n === 14 ? "4c-half" : "4d-all");
+  }
+  await page.evaluate((k) => __lt.change(k), kept);
   // knockout
   await page.evaluate(() => scrollTo(0, 0)); await page.locator("#t-knock").click();
   const ready = () => page.waitForFunction(() => !document.querySelector(".pick").disabled, null, { timeout: 30000 });

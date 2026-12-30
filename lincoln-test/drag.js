@@ -9,7 +9,7 @@ export function draggable(root, { can, drop }) {
     const h = held; h.up = true; clearTimeout(h.timer);
     const r = h.li.getBoundingClientRect(); h.dx = h.x - r.left; h.dy = h.y - r.top;
     h.ghost = ghost(h.li); document.body.append(h.ghost);
-    h.gap = document.createElement("li"); h.gap.className = "gap"; h.gap.style.width = r.width + "px"; h.gap.style.height = r.height + "px";
+    h.gap = document.createElement("li"); h.gap.className = "gap"; h.w = r.width; h.tall = r.height / r.width;
     h.li.classList.add("lifted"); document.documentElement.classList.add("dragging");
     getSelection()?.removeAllRanges(); follow(); roll();
   }
@@ -17,6 +17,11 @@ export function draggable(root, { can, drop }) {
     const h = held; h.ghost.style.transform = `translate(${h.x - h.dx}px,${h.y - h.dy}px)`;
     const zone = document.elementFromPoint(h.x, h.y)?.closest("[data-drop]"), ul = zone && root.contains(zone) ? zone.querySelector(lists) : null;
     if (!ul) { h.gap.remove(); h.ul = null; return; }
+    if (h.ul !== ul) { // a bust takes the size of the list it is held over, shrinking or growing under the pointer
+      const w = parseFloat(getComputedStyle(ul).getPropertyValue("--chip")) || h.w;
+      h.gap.style.width = w + "px"; h.gap.style.height = w * h.tall + "px";
+      h.ghost.style.setProperty("--grow", w / h.w); h.ghost.style.setProperty("--at", `${h.dx}px ${h.dy}px`);
+    }
     h.ul = ul;
     // Read past the gap: the first bust whose middle is still ahead of the pointer, on the pointer's line.
     const next = [...ul.children].find((li) => {
@@ -30,7 +35,7 @@ export function draggable(root, { can, drop }) {
     const h = held, near = (at, lo, hi, m) => (at < lo + m ? -Math.min(1, (lo + m - at) / m) : at > hi - m ? Math.min(1, (at - hi + m) / m) : 0);
     if (h.ul && h.ul.scrollWidth > h.ul.clientWidth) { const r = h.ul.getBoundingClientRect(); h.ul.scrollLeft += 12 * near(h.x, r.left, r.right, 60); }
     // Not before the pointer has been clear of the edges: a bust lifted out of the bar must not set the page moving.
-    if (!h.ul?.closest("#bar")) { const v = near(h.y, 52, document.querySelector("#bar").getBoundingClientRect().top, 70); if (!v) h.free = true; else if (h.free) scrollBy(0, 14 * v); }
+    if (!root.dataset.fits && !h.ul?.closest("#bar")) { const v = near(h.y, 52, document.querySelector("#bar").getBoundingClientRect().top || innerHeight, 70); if (!v) h.free = true; else if (h.free) scrollBy(0, 14 * v); }
     follow(); requestAnimationFrame(roll);
   }
   function end(ok) {
