@@ -111,7 +111,7 @@ export const SOLO_CHIME = {
 };
 
 // The Greeter's resurrection, on a key of its own (js/ui-keys.js skill8): outside the six class slots too, so duels are
-// what they were. The Mender's Second Shift in every number; js/raise.js has both work out in the world.
+// what they were. The Mender's Second Shift in every number, and on the same key; js/raise.js has both work out in the world.
 export const GREETER_RAISE = {
   id: 'welcome_back', name: 'Welcome Back', unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 60, cost: 180,
   resurrect: { hpPct: 0.35 }, look: 'second_shift', icon: 'second_shift', key: 'skill8',
@@ -522,15 +522,16 @@ export const CLASSES = {
       { id: 'quick_bite', name: 'Quick Bite', unlock: 6, type: 'heal', target: 'ally', range: 25, cooldown: 6, cost: 54,
         heal: 115,
         description: 'Instant small heal, castable while running.' },
-      { id: 'second_shift', name: 'Second Shift', unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 60, cost: 180,
-        resurrect: { hpPct: 0.35 },
-        description: 'Bring a fallen player back to life at 35% HP (6 s cast). Stand by them, their ghost or their body.' },
       { id: 'sanitize', name: 'Sanitize', unlock: 15, type: 'spell', target: 'ally', range: 25, cooldown: 30, cost: 48, gcd: false,
         cleanse: { kinds: ['stun', 'mez', 'root', 'snare', 'silence', 'fear'], dots: true }, ccImmune: 3, usableWhileCC: true, spell: false,
         description: 'Cleanse every CC, poison and DoT, then 3 s of CC immunity. Usable while stunned.' },
       { id: 'family_pack', name: 'Family Pack', unlock: 20, type: 'heal', target: 'self', range: 0, radius: 20, cast: 2.5, cooldown: 10, cost: 96,
         heal: 160,
         description: 'Group heal: you and every ally within 20 m (2.5 s cast).' },
+      // on the resurrection key (skill8), like the Greeter's: last, so the number keys run on without a gap
+      { id: 'second_shift', name: 'Second Shift', unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 60, cost: 180, key: 'skill8',
+        resurrect: { hpPct: 0.35 },
+        description: 'Bring a fallen player back to life at 35% HP (6 s cast). Stand by them, their ghost or their body.' },
     ],
     talents: {
       'Comfort Food': [

@@ -2508,6 +2508,8 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   G.abilityList = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
     G.char.cls === 'shoplifter' && G.hero?.stealthed ? hiddenKit :
     G.canChime() ? soloGreeter : G.char.cls === 'greeter' && G.mode !== 'duel' ? greeterKit : CLASSES[G.char.cls].abilities;
+  // Which skill a key is for. One with a key of its own (a resurrection) answers to that key only, never to its number.
+  G.skillFor = act => { const l = G.abilityList(), own = l.findIndex(a => a.key === act), i = +act.slice(5) - 1; return own >= 0 ? own : l[i]?.key ? -1 : i; };
   // over: whoever is under the pointer (js/ui-hover.js). A skill that can go to them does, and your target and your attack stay as they are.
   G.cast = (i, quiet = false, over = null) => {
     if (G.pvp?.active) return i < 6 ? G.pvp.cast(i) : {ok:false,reason:'no skill'};

@@ -25,6 +25,20 @@ test('every healer class has a resurrection', () => {
   assert.deepEqual([GREETER_RAISE.resurrect.hpPct, GREETER_RAISE.cast, GREETER_RAISE.cooldown], [0.35, 6, 60]);
 });
 
+test('every resurrection has the same key of its own, and no number key sets it off', async () => {
+  for (const cls of Object.values(CLASSES).filter(c => c.roles.includes('healer')).map(c => c.id)) {
+    const { G } = await game(cls, 20 + cls.length), l = G.abilityList(), i = skill(G);
+    assert.equal(l[i].key, 'skill8', cls); assert.equal(G.skillFor('skill8'), i); assert.equal(i, l.length - 1, 'last on the bar');
+    for (let n = 1; n < 8; n++) assert.notEqual(G.skillFor('skill' + n), i, cls + ' ' + n);
+    G.party.push({ id: 'friend' });      // in company the Greeter's chime goes, and the bar moves up
+    for (let n = 1; n < 8; n++) assert.notEqual(G.skillFor('skill' + n), skill(G), cls + ' in company ' + n);
+  }
+  const { G } = await game('mender', 31);
+  assert.deepEqual([1, 2, 3, 4, 5].map(n => G.abilityList()[G.skillFor('skill' + n)].id), ['snack_break', 'sticky_floor', 'quick_bite', 'sanitize', 'family_pack']);
+  assert.equal(G.cast(G.skillFor('skill6')).ok, false);
+  const b = await game('bouncer', 32); assert.equal(b.G.cast(b.G.skillFor('skill8')).ok, false, 'nothing for the others');
+});
+
 for (const cls of ['mender', 'greeter']) test(cls + ' calls a ghost back by its body, out in the field', async () => {
   const { G, net, said } = await game(cls, cls.length), h = G.hero, i = skill(G);
   assert.ok(i >= 0 && h.abilities.some(a => a.resurrect));

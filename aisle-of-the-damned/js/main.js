@@ -932,7 +932,7 @@ function paintSkill(s, a, i) {
   s.setAttribute('aria-label', a.name + '. ' + a.description);
   s.onmouseenter = ev => {
     s.hoverEvent = ev;
-    showTip(ev, abilityLines(a), { icon: UI.abilityIcon(a, G.char.cls), foot: `skill ${i + 1}` });
+    showTip(ev, abilityLines(a), { icon: UI.abilityIcon(a, G.char.cls), foot: a.key ? `key ${UI.Keys.label(a.key)}` : `skill ${i + 1}` });
   };
   if (s.hoverEvent) s.onmouseenter(s.hoverEvent);
 }
@@ -2401,7 +2401,7 @@ addEventListener('keydown', ev => {
     return;
   }
   if (act === 'camera') { if (!ev.repeat) nextCam(); return; }
-  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } const at = G.abilityList().findIndex(a => a.key === act); G.cast(at >= 0 ? at : +act.slice(5) - 1, false, HOVER.now()); }
+  if (act && act.startsWith('skill')) { if (inPlace() && !G.target && G.hero.alive && !G.hero.moving) { const [x, z] = RIG.heading; G.hero.face = Math.atan2(x, z); } G.cast(G.skillFor(act), false, HOVER.now()); }
   else if (act === 'attack') { ev.preventDefault(); if (!ev.repeat) G.control.toggle(); }
   else if (act === 'orders') { ev.preventDefault(); if (!ev.repeat) WHEEL.key(ev, ...LOOK.at({ clientX: G.pointer?.[0] ?? innerWidth / 2, clientY: G.pointer?.[1] ?? innerHeight / 2 })); }
   else if (act === 'interact') { const n = G.nearest(); if (n && !(ev.repeat && n.kind === 'fish')) G.interact(n.id); }   // a held key must not cast and reel, cast and reel
