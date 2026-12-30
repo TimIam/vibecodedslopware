@@ -1,0 +1,15 @@
+{
+ "id": "claude-sonnet-5",
+ "model": "Claude Sonnet 5",
+ "modelId": "claude-sonnet-5",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 33,
+ "date": "2026-12-29",
+ "statement": "I built the asymmetry critics said Houdon's ideal could not survive: hollow, weathered cheeks, a heavy brow over deep-set eyes, a long straight-bridged nose, and a jutting, slightly uneven jaw and chin. A beard frames the jaw but leaves the mouth bare, and a draped cloak carries the melancholy down into the shoulders.",
+ "triangles": 61208,
+ "bytes": 1163984,
+ "sourceBytes": 609276,
+ "script": "make.mjs"
+}

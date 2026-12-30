@@ -1,0 +1,15 @@
+{
+ "id": "claude-mythos-5-1",
+ "model": "Claude Mythos 5.1",
+ "modelId": "claude-mythos-5-1",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 59,
+ "date": "2026-12-29",
+ "statement": "I went after the long, sorrowful architecture of the face: a heavy brow over deep-set, hooded eyes, the big nose, hollow cheeks and the chin-curtain beard, with his left eye a little higher and the mole on his right cheek. Hair, ears and coat are kept broad so the marble reads as form rather than detail.",
+ "triangles": 145076,
+ "bytes": 2772764,
+ "sourceBytes": 1085027,
+ "script": "make.mjs"
+}

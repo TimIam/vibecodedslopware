@@ -1,0 +1,15 @@
+{
+ "id": "claude-opus-4-8",
+ "model": "Claude Opus 4.8",
+ "modelId": "claude-opus-4-8",
+ "maker": "Anthropic",
+ "effort": "xhigh",
+ "harness": "Claude Code",
+ "minutes": 50,
+ "date": "2026-12-29",
+ "statement": "Lincoln is the sculptor's test: polish him and he vanishes, overstate him and he turns to caricature. I went for the gaunt vertical length of the face, with a heavy brow throwing the deep-set eyes into shadow, the long nose, hollow cheeks above the jaw-framing beard, and a thin, set mouth. I wanted the likeness to live in the bone and the shadows rather than in detail.",
+ "triangles": 78952,
+ "bytes": 1548508,
+ "sourceBytes": 32921,
+ "script": "make.py"
+}

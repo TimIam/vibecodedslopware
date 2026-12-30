@@ -1,0 +1,15 @@
+{
+ "id": "claude-sonnet-5-5",
+ "model": "Claude Sonnet 5.5",
+ "modelId": "claude-sonnet-5-5",
+ "maker": "Anthropic",
+ "effort": "medium",
+ "harness": "Claude Code",
+ "minutes": 18,
+ "date": "2026-12-29",
+ "statement": "I went for the gaunt, long-boned Lincoln rather than a polished one: a heavy brow over deep-set, uneven eyes, a big blunt nose, hollow cheeks, a chin curtain beard with a bare upper lip, big ears, and tousled hair. The face is built as one continuous skin so the lines and asymmetry read as age, not decoration.",
+ "triangles": 109120,
+ "bytes": 2080528,
+ "sourceBytes": 565748,
+ "script": "make.mjs"
+}

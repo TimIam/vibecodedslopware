@@ -1,0 +1,193 @@
+# Abraham Lincoln Marble Bust - Claude Opus 4.5
+units("m")
+
+# === CRANIUM - Lincoln's distinctively tall, narrow head ===
+_skull = sphere(0.098)
+_skull = _skull | scale(0.84, 0.90, 1.14)
+
+# === FOREHEAD - high and prominent ===
+_forehead = sphere(0.055)
+_forehead = _forehead | scale(1.35, 0.6, 0.72)
+_forehead = _forehead | move(0, 0.05, 0.07)
+_head1 = _skull | add(_forehead)
+
+# === BROW RIDGE - very prominent ===
+_brow = box(0.09, 0.03, 0.025)
+_brow = _brow | bevel(all, 0.01, segs=1)
+_brow = _brow | move(0, 0.072, 0.05)
+_head2 = _head1 | add(_brow)
+
+# === EYE SOCKETS - deeply set, Lincoln's haunted gaze ===
+_socket_l = sphere(0.02)
+_socket_l = _socket_l | move(-0.032, 0.078, 0.038)
+_socket_r = sphere(0.02)
+_socket_r = _socket_r | move(0.032, 0.076, 0.035)
+_head3 = _head2 | cut(_socket_l) | cut(_socket_r)
+
+# === EYEBALLS ===
+_eye_l = sphere(0.013)
+_eye_l = _eye_l | move(-0.032, 0.082, 0.038)
+_eye_r = sphere(0.013)
+_eye_r = _eye_r | move(0.032, 0.08, 0.035)
+_head4 = _head3 | add(_eye_l) | add(_eye_r)
+
+# === CHEEKBONES - high and gaunt ===
+_cheek_l = sphere(0.028)
+_cheek_l = _cheek_l | scale(1.0, 0.7, 0.75)
+_cheek_l = _cheek_l | move(-0.052, 0.05, 0.012)
+_cheek_r = sphere(0.028)
+_cheek_r = _cheek_r | scale(1.0, 0.7, 0.75)
+_cheek_r = _cheek_r | move(0.052, 0.05, 0.012)
+_head5 = _head4 | add(_cheek_l) | add(_cheek_r)
+
+# === NOSE - long and very prominent ===
+_nose_bridge = box(0.018, 0.035, 0.06)
+_nose_bridge = _nose_bridge | bevel(all, 0.007, segs=1)
+_nose_bridge = _nose_bridge | move(0, 0.088, 0.015)
+
+_nose_tip = sphere(0.016)
+_nose_tip = _nose_tip | scale(1.0, 1.15, 0.7)
+_nose_tip = _nose_tip | move(0, 0.11, -0.015)
+
+_nostril_l = sphere(0.006)
+_nostril_l = _nostril_l | move(-0.008, 0.095, -0.025)
+_nostril_r = sphere(0.006)
+_nostril_r = _nostril_r | move(0.008, 0.095, -0.025)
+
+_nose = _nose_bridge | add(_nose_tip)
+_head6 = _head5 | add(_nose) | cut(_nostril_l) | cut(_nostril_r)
+
+# === MOUTH - thin, serious ===
+_philtrum = sphere(0.01)
+_philtrum = _philtrum | scale(1.2, 0.75, 1.5)
+_philtrum = _philtrum | move(0, 0.08, -0.038)
+
+_upper_lip = box(0.032, 0.012, 0.01)
+_upper_lip = _upper_lip | bevel(all, 0.004, segs=1)
+_upper_lip = _upper_lip | move(0, 0.078, -0.052)
+
+_lower_lip = box(0.028, 0.013, 0.01)
+_lower_lip = _lower_lip | bevel(all, 0.004, segs=1)
+_lower_lip = _lower_lip | move(0, 0.072, -0.06)
+
+_mouth_cut = box(0.025, 0.004, 0.006)
+_mouth_cut = _mouth_cut | move(0, 0.076, -0.055)
+_head7 = _head6 | add(_philtrum) | add(_upper_lip) | add(_lower_lip) | cut(_mouth_cut)
+
+# === CHIN - strong, square ===
+_chin = sphere(0.028)
+_chin = _chin | scale(0.8, 0.85, 0.6)
+_chin = _chin | move(0, 0.058, -0.082)
+_chin_cleft = cyl(0.003, 0.012, segs=10, axis=y)
+_chin_cleft = _chin_cleft | move(0, 0.065, -0.084)
+_head8 = _head7 | add(_chin) | cut(_chin_cleft)
+
+# === JAW - angular and strong ===
+_jaw_l = box(0.022, 0.03, 0.04)
+_jaw_l = _jaw_l | bevel(all, 0.008, segs=1)
+_jaw_l = _jaw_l | rot(0, 0, 10)
+_jaw_l = _jaw_l | move(-0.048, 0.038, -0.055)
+_jaw_r = box(0.022, 0.03, 0.04)
+_jaw_r = _jaw_r | bevel(all, 0.008, segs=1)
+_jaw_r = _jaw_r | rot(0, 0, -10)
+_jaw_r = _jaw_r | move(0.048, 0.038, -0.055)
+_head9 = _head8 | add(_jaw_l) | add(_jaw_r)
+
+# === BEARD - Lincoln's signature full beard ===
+_beard_chin = box(0.065, 0.048, 0.05)
+_beard_chin = _beard_chin | bevel(all, 0.016, segs=1)
+_beard_chin = _beard_chin | move(0, 0.055, -0.095)
+
+_beard_l = sphere(0.022)
+_beard_l = _beard_l | scale(0.8, 0.85, 0.9)
+_beard_l = _beard_l | move(-0.04, 0.038, -0.072)
+_beard_r = sphere(0.022)
+_beard_r = _beard_r | scale(0.8, 0.85, 0.9)
+_beard_r = _beard_r | move(0.04, 0.038, -0.072)
+
+_beard_tip = sphere(0.012)
+_beard_tip = _beard_tip | move(0, 0.065, -0.115)
+
+_beard = _beard_chin | add(_beard_l) | add(_beard_r) | add(_beard_tip)
+_head10 = _head9 | add(_beard)
+
+# === EARS - large, prominent ===
+_ear_l = sphere(0.023)
+_ear_l = _ear_l | scale(0.42, 0.9, 1.2)
+_ear_l = _ear_l | rot(0, -15, 6)
+_ear_l = _ear_l | move(-0.085, -0.004, 0.015)
+_ear_r = sphere(0.023)
+_ear_r = _ear_r | scale(0.42, 0.9, 1.2)
+_ear_r = _ear_r | rot(0, 15, -6)
+_ear_r = _ear_r | move(0.085, -0.004, 0.015)
+
+_canal_l = sphere(0.006)
+_canal_l = _canal_l | move(-0.08, 0.004, 0.015)
+_canal_r = sphere(0.006)
+_canal_r = _canal_r | move(0.08, 0.004, 0.015)
+_head11 = _head10 | add(_ear_l) | add(_ear_r) | cut(_canal_l) | cut(_canal_r)
+
+# === HAIR - Lincoln's characteristically tousled hair ===
+_hair_base = sphere(0.088)
+_hair_base = _hair_base | scale(0.9, 0.72, 0.4)
+_hair_base = _hair_base | move(0, -0.006, 0.085)
+
+_tuft1 = sphere(0.02)
+_tuft1 = _tuft1 | scale(0.65, 0.5, 0.9)
+_tuft1 = _tuft1 | move(-0.04, -0.015, 0.105)
+_tuft2 = sphere(0.018)
+_tuft2 = _tuft2 | scale(0.6, 0.5, 0.9)
+_tuft2 = _tuft2 | move(0.035, 0.005, 0.11)
+_tuft3 = sphere(0.016)
+_tuft3 = _tuft3 | scale(0.65, 0.45, 0.85)
+_tuft3 = _tuft3 | move(0.0, -0.02, 0.112)
+_tuft4 = sphere(0.015)
+_tuft4 = _tuft4 | move(-0.055, 0.008, 0.098)
+_tuft5 = sphere(0.014)
+_tuft5 = _tuft5 | move(0.05, -0.012, 0.1)
+
+_hair = _hair_base | add(_tuft1) | add(_tuft2) | add(_tuft3) | add(_tuft4) | add(_tuft5)
+_head = _head11 | add(_hair)
+
+# === NECK - thin and tall ===
+_neck_main = cyl(0.046, 0.14, segs=24, axis=z)
+_neck_main = _neck_main | scale(0.85, 1.0, 1.0)
+_neck_main = _neck_main | move(0, 0.008, -0.138)
+
+_adams = sphere(0.01)
+_adams = _adams | scale(0.7, 1.15, 0.85)
+_adams = _adams | move(0, 0.05, -0.12)
+_neck = _neck_main | add(_adams)
+
+# === SHOULDERS - dignified classical bust ===
+_shoulders = box(0.22, 0.065, 0.11)
+_shoulders = _shoulders | bevel(all, 0.014, segs=1)
+_shoulders = _shoulders | move(0, 0.0, -0.26)
+
+_collar_l = box(0.028, 0.02, 0.05)
+_collar_l = _collar_l | rot(0, 0, 25)
+_collar_l = _collar_l | move(-0.038, 0.038, -0.232)
+_collar_r = box(0.028, 0.02, 0.05)
+_collar_r = _collar_r | rot(0, 0, -25)
+_collar_r = _collar_r | move(0.038, 0.038, -0.232)
+
+_torso = _shoulders | add(_collar_l) | add(_collar_r) | add(_neck)
+
+# === SOCLE - classical triple-tier pedestal ===
+_socle_top = cyl(0.095, 0.04, segs=28, axis=z)
+_socle_top = _socle_top | move(0, 0, -0.325)
+_socle_mid = cyl(0.08, 0.05, segs=28, axis=z)
+_socle_mid = _socle_mid | move(0, 0, -0.37)
+_socle_base = cyl(0.105, 0.04, segs=28, axis=z)
+_socle_base = _socle_base | move(0, 0, -0.405)
+_socle = _socle_top | add(_socle_mid) | add(_socle_base)
+
+# === FINAL ASSEMBLY ===
+_bust_raw = _head | add(_torso) | add(_socle)
+_bust_mesh = _bust_raw | remesh(0.003)
+bust = _bust_mesh | rot(0, 0, 180)
+bust = bust | smooth(angle=35)
+
+# === SIGNATURE - on back of base, readable from behind ===
+signature = text3d("Claude Opus 4.5", height=0.009, depth=0.002)
+signature = signature | move(0, -0.07, -0.37)

@@ -18,6 +18,7 @@ Almost every game folder has a `CLAUDE.md` with its tuning spots, checks and tra
 | `gemstone-inspection/` | Gemstone Inspection Simulator, a gem microscope game about telling natural, lab-grown, treated and imitation stones apart. Its rules are C++ compiled to WebAssembly. It plays on the page or as a downloaded offline file. Notes: [`gemstone-inspection/CLAUDE.md`](gemstone-inspection/CLAUDE.md) |
 | `voyager-golden-record/` | Voyager Golden Record Simulator, a Windows game made in Unreal Engine 5.9. This folder is only the download page; the project is kept outside this repository. Notes: [`voyager-golden-record/CLAUDE.md`](voyager-golden-record/CLAUDE.md) |
 | `a-kerch-too-far/` | A Kerch Too Far, a Kerch Bridge strike simulator with an invented defence. Notes: [`a-kerch-too-far/CLAUDE.md`](a-kerch-too-far/CLAUDE.md) |
+| `lincoln-test/` | The Lincoln Test, a blind-vote benchmark: AI models each carve a marble Abraham Lincoln in Sculta. API `api/lincoln.js`. Notes: [`lincoln-test/CLAUDE.md`](lincoln-test/CLAUDE.md), adding models: `lincoln-test/tools/ENTER.md` |
 | `banhammer/` | Banhammer, a moderator detective game on a voxel server. Notes: [`banhammer/CLAUDE.md`](banhammer/CLAUDE.md) |
 | `giantfall/` | Giantfall, an incremental tree-cutting game. Notes: [`giantfall/CLAUDE.md`](giantfall/CLAUDE.md) |
 | `mostly-sword/` | Mostly Sword, a mouse-steered medieval physics arena. Notes: [`mostly-sword/CLAUDE.md`](mostly-sword/CLAUDE.md) |

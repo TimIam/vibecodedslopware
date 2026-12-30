@@ -1,0 +1,15 @@
+{
+ "id": "claude-haiku-5-5",
+ "model": "Claude Haiku 5.5",
+ "modelId": "claude-haiku-5-5",
+ "maker": "Anthropic",
+ "effort": "medium",
+ "harness": "Claude Code",
+ "minutes": 4,
+ "date": "2026-12-29",
+ "statement": "I wanted the long, lined, asymmetrical face Lincoln is known for, read through heavy brows, a long wedge nose, prominent cheekbones and a thin, down-turned mouth, without smoothing the age out of him. The bust is a plain, modest marble form on a plinth, with the likeness carried by the head.",
+ "triangles": 9886,
+ "bytes": 264816,
+ "sourceBytes": 17284,
+ "script": "make.py"
+}

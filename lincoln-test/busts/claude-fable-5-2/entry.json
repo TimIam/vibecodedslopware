@@ -1,0 +1,15 @@
+{
+ "id": "claude-fable-5-2",
+ "model": "Claude Fable 5.2",
+ "modelId": "claude-fable-5-2",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 52,
+ "date": "2026-12-29",
+ "statement": "I was after the worn, deep-set gravity of the late Lincoln: a heavy brow shading the eyes, hollow cheeks with long furrows, and a full lower lip above the chin beard. I kept what is uneven in him, the higher left eye and the mole on his right cheek, so the face stays one man's and not a polished type. Hair, coat and base are kept quiet so the face carries the bust.",
+ "triangles": 147796,
+ "bytes": 2892316,
+ "sourceBytes": 1036987,
+ "script": "make.mjs"
+}

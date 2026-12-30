@@ -1,0 +1,15 @@
+{
+ "id": "claude-opus-5-6",
+ "model": "Claude Opus 5.6",
+ "modelId": "claude-opus-5-6",
+ "maker": "Anthropic",
+ "effort": "medium",
+ "harness": "Claude Code",
+ "minutes": 17,
+ "date": "2026-12-29",
+ "statement": "I wanted the weariness, not the monument: eyes sunk under a heavy brow, one lid lower than the other, hollow cheeks, deep folds, the mole, and a lower lip that carries the whole mouth. The two halves of the face do not match, and I left them that way. The hair and beard are carved lock by lock and the coat kept quiet, so that the face does the talking.",
+ "triangles": 145052,
+ "bytes": 2932904,
+ "sourceBytes": 5728016,
+ "script": "make.mjs"
+}

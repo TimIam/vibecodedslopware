@@ -1,0 +1,15 @@
+{
+ "id": "claude-mythos-5-2",
+ "model": "Claude Mythos 5.2",
+ "modelId": "claude-mythos-5-2",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 75,
+ "date": "2026-12-29",
+ "statement": "I was after the worn, patient sadness of the late portraits: brows drooping at their outer ends over deep-set eyes, hollow cheeks under high cheekbones, the long upper lip and heavy lower one. His left brow and eye ride a little higher than the right, as they did. Hair and chin beard are cut in locks so the bare, lined face stays the quiet centre.",
+ "triangles": 144528,
+ "bytes": 2879060,
+ "sourceBytes": 2134063,
+ "script": "make.mjs"
+}

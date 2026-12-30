@@ -1,0 +1,15 @@
+{
+ "id": "claude-haiku-4-5",
+ "model": "Claude Haiku 4.5",
+ "modelId": "claude-haiku-4-5-20251001",
+ "maker": "Anthropic",
+ "effort": null,
+ "harness": "Claude Code",
+ "minutes": 2,
+ "date": "2026-12-29",
+ "statement": "Lincoln's deeply lined, asymmetrical face is the ultimate sculptural test—demanding honest geometry to avoid caricature, unlike Washington's standardized ideal. I carved through form alone: elongated head, prominent cheekbones, deep-set eyes, and characteristic nasolabial folds, letting white marble reveal his weathered character.",
+ "triangles": 18230,
+ "bytes": 381532,
+ "sourceBytes": 1684,
+ "script": null
+}

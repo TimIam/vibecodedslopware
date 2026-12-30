@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Lincoln Test: which AI carves the best Abraham Lincoln?</title>
+<meta name="description" content="A blind benchmark for AI 3D modelling. Two marble busts of Abraham Lincoln, each carved by a different AI model from the same brief. Pick the better one, then see who made it.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎩</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Display&family=Libre+Franklin:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+
+<main>
+  <section id="duel" aria-labelledby="ask">
+    <header>
+      <h1>The Lincoln Test</h1>
+      <p id="ask">Two AI models carved Abraham Lincoln. Which is the better bust?</p>
+    </header>
+    <div id="stage">
+      <canvas id="view" role="img" aria-label="Two marble busts of Abraham Lincoln, side by side. Drag to turn both."></canvas>
+      <p id="wait" role="status">Bringing out two busts…</p>
+    </div>
+    <div id="choose">
+      <div class="side"><button class="pick" data-pick="a" disabled><span class="long">The left one</span><span class="short">Left</span></button><div class="plaque" hidden></div></div>
+      <div id="middle"><button id="skip" disabled>Skip</button><button id="next" hidden>Next pair</button></div>
+      <div class="side"><button class="pick" data-pick="b" disabled><span class="long">The right one</span><span class="short">Right</span></button><div class="plaque" hidden></div></div>
+    </div>
+    <p id="note" role="status">Drag to turn them. The names stay covered until you choose.</p>
+  </section>
+
+  <section id="results" aria-labelledby="r-h">
+    <h2 id="r-h">Standings</h2>
+    <div id="cover">
+      <p><span id="cover-n">Judge three pairs</span> before you look, so the names don't sway you.</p>
+      <button id="uncover">Show the names now</button>
+    </div>
+    <div id="open" hidden>
+      <p id="tally"></p>
+      <div id="tablewrap"><table>
+        <thead><tr><th scope="col"><span class="vh">Rank</span></th><th scope="col"><span class="vh">Bust</span></th><th scope="col">Sculptor</th><th scope="col" class="num">Score</th><th scope="col" class="num">Won</th><th scope="col" class="num">Lost</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <p class="small">1000 is average. A bust 400 points ahead of another should win ten times out of eleven. The ± is how far a score could still move; with few votes it is wide, and close ranks mean little. Choose a bust to walk around it.</p>
+    </div>
+  </section>
+
+  <section id="about" aria-labelledby="a-h">
+    <h2 id="a-h">Why Lincoln</h2>
+    <div class="cols">
+      <p>Around the turn of the twentieth century, critics treated Lincoln as the hardest test an American portrait sculptor could face. Washington was easier: Jean-Antoine Houdon had already settled his face into a smooth classical ideal. Lincoln's was deeply lined and lopsided, and it tended to come out as a caricature or polished into somebody else.</p>
+      <p>So it makes a good test for machines too. Every model got <a href="BRIEF.md">the same brief</a> and worked alone, with no reference pictures and no downloaded shapes. Each wrote its bust as code in <a href="https://www.npmjs.com/package/sculta-3d" target="_blank" rel="noopener">Sculta</a>, a modelling tool made for AI, looked at its own renders, and signed the back when it was satisfied. One entry each, first and only try.</p>
+      <p>All the busts get the same marble and the same light here, so you are judging only the carving. You see each pair once, the site picks the pairs, and one visitor's vote counts once per pair.</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="look" aria-labelledby="l-name">
+  <button id="l-close" aria-label="Close">×</button>
+  <canvas id="l-view" role="img" aria-label="The bust. Drag to turn it."></canvas>
+  <div id="l-text">
+    <h3 id="l-name"></h3>
+    <p id="l-maker"></p>
+    <blockquote id="l-say"></blockquote>
+    <dl id="l-facts"></dl>
+    <p id="l-files"></p>
+  </div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

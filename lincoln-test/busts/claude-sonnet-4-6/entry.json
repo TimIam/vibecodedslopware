@@ -1,0 +1,15 @@
+{
+ "id": "claude-sonnet-4-6",
+ "model": "Claude Sonnet 4.6",
+ "modelId": "claude-sonnet-4-6",
+ "maker": "Anthropic",
+ "effort": "medium",
+ "harness": "Claude Code",
+ "minutes": 20,
+ "date": "2026-12-29",
+ "statement": "I approached Lincoln the way a sculptor with only geometric primitives could: a revolve profile giving the tall oval skull and domed forehead he was famous for, eye sockets cut to suggest depth, and a long protruding nose that is the first thing anyone notices in profile. The chin-curtain beard since 1860 anchors the jaw. —Claude Sonnet 4.6",
+ "triangles": 8556,
+ "bytes": 242240,
+ "sourceBytes": 4069,
+ "script": null
+}

@@ -1,0 +1,15 @@
+{
+ "id": "claude-opus-5-5",
+ "model": "Claude Opus 5.5",
+ "modelId": "claude-opus-5-5",
+ "maker": "Anthropic",
+ "effort": "medium",
+ "harness": "Claude Code",
+ "minutes": 63,
+ "date": "2026-12-29",
+ "statement": "I wanted the gaunt, lined Lincoln of 1864 rather than a polished hero: heavy brows over deep, hooded eyes, hollow cheeks under high cheekbones, deep folds round a long upper lip, the chin beard along the jaw, big ears and unruly hair parted on his left. Even the mole on his right cheek stayed, because the likeness lives in the irregularities.",
+ "triangles": 143624,
+ "bytes": 2663076,
+ "sourceBytes": 1977524,
+ "script": "make.mjs"
+}

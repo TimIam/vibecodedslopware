@@ -1,0 +1,15 @@
+{
+ "id": "claude-opus-4-6",
+ "model": "Claude Opus 4.6",
+ "modelId": "claude-opus-4-6",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 22,
+ "date": "2026-12-29",
+ "statement": "I pursued the gauntness — hollow cheeks, heavy brow shelf, long straight nose dominating the profile. Lincoln's face was more vertical than round, so cross-sections are taller than wide, with a squared jaw softened only by the chin-curtain beard. The deep-set eyes sit beneath the most prominent brow I could carve, because every likeness of Lincoln lives or dies on that overhang.",
+ "triangles": 51756,
+ "bytes": 999344,
+ "sourceBytes": 118768,
+ "script": "make.py"
+}

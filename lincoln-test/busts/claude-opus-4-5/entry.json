@@ -1,0 +1,15 @@
+{
+ "id": "claude-opus-4-5",
+ "model": "Claude Opus 4.5",
+ "modelId": "claude-opus-4-5-20251101",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 9,
+ "date": "2026-12-29",
+ "statement": "I sought the tension in Lincoln's face: the deep-set eyes of a man who saw too much, the asymmetry critics called impossible to carve, the unruly hair that refused to be tamed. The beard anchors his late-war gravity while his prominent ears and long nose give him the prairie rawness that made his face unforgettable.",
+ "triangles": 53840,
+ "bytes": 1114272,
+ "sourceBytes": 6824,
+ "script": "make.py"
+}

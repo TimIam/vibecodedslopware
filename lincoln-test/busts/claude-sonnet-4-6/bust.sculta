@@ -1,0 +1,97 @@
+# Lincoln Bust — Claude Sonnet 4.6
+# Face toward -Y, Z up, meters.
+# Head built from revolve() profile to get a smooth, well-proportioned face.
+# Features are shallow enough to blend without visible CSG seam bubbles.
+
+# ─── PLINTH ───────────────────────────────────────────────────────────────────
+plinth = box(0.240, 0.160, 0.080)
+       | bevel(top_rim,    0.010, segs=1)
+       | bevel(bottom_rim, 0.006, segs=1)
+       | smooth(angle=20)
+
+# ─── SOCLE ────────────────────────────────────────────────────────────────────
+socle = box(0.200, 0.130, 0.030)
+      | bevel(outer_rim, 0.008, segs=1)
+      | on(plinth)
+      | smooth(angle=20)
+
+# ─── CHEST / SHOULDERS ────────────────────────────────────────────────────────
+chest = extrude2d([
+  ( 0.108,  0.072),
+  ( 0.118,  0.000),
+  ( 0.100, -0.090),
+  ( 0.000, -0.098),
+  (-0.100, -0.090),
+  (-0.118,  0.000),
+  (-0.108,  0.072)
+], z0=0.000, z1=0.138)
+| bevel(top_rim, 0.020, segs=1)
+| on(socle)
+| smooth(angle=28)
+
+# ─── NECK ─────────────────────────────────────────────────────────────────────
+neck = cyl(r=0.040, h=0.082)
+     | scale(1.00, 1.08, 1.00)
+     | move(0.000, -0.010, 0.000)
+     | on(chest)
+     | smooth(angle=35)
+
+# ─── HEAD ─────────────────────────────────────────────────────────────────────
+# revolve() spins (r, z) profile around Z axis.
+# After scale(0.90, 0.74, 1.00): face front at cheekbone y = -0.082x0.74 - 0.006 = -0.067
+_hz = 0.040 + 0.030 + 0.138 + 0.082 + 0.108
+
+# Lincoln's distinctive head profile:
+# Very tall domed forehead, wide cheekbones, narrow jaw, tapering chin.
+_H = revolve([
+  (0.000, _hz - 0.108),
+  (0.016, _hz - 0.095),
+  (0.034, _hz - 0.078),
+  (0.055, _hz - 0.055),
+  (0.073, _hz - 0.028),
+  (0.082, _hz + 0.000),
+  (0.080, _hz + 0.025),
+  (0.075, _hz + 0.050),
+  (0.074, _hz + 0.072),
+  (0.073, _hz + 0.088),
+  (0.071, _hz + 0.102),
+  (0.058, _hz + 0.112),
+  (0.030, _hz + 0.120),
+  (0.000, _hz + 0.124)
+], segs=48)
+| scale(0.90, 0.74, 1.00)
+| move(0.000, -0.006, 0.000)
+
+# ── Shallow brow shading cuts ─────────────────────────────────────────────────
+# Very shallow cuts to suggest deep-set eyes (avoid crater effect).
+# Face at brow (z=hz+0.072): face_y = -0.074x0.74-0.006 = -0.061
+# Center cut sphere behind face so it barely nips the surface.
+_H = _H | cut(sphere(r=0.016) | scale(1.50, 0.70, 0.60) | move( 0.027, -0.055, _hz + 0.062))
+_H = _H | cut(sphere(r=0.016) | scale(1.50, 0.70, 0.60) | move(-0.027, -0.055, _hz + 0.062))
+
+# ── Long nose ─────────────────────────────────────────────────────────────────
+# Lincoln's most defining feature: very long nose with broad tip.
+# Face at nose z=hz: face_y = -0.067. Bridge center y=-0.082 -> front at -0.082-0.014=-0.096 (29mm).
+_H = _H | add(cyl(r=0.014, h=0.062, axis=z) | scale(0.70, 1.00, 1.00) | move(0.000, -0.082, _hz - 0.009))
+# Broad tip
+_H = _H | add(sphere(r=0.022) | scale(1.20, 1.00, 0.84) | move(0.000, -0.086, _hz - 0.038))
+
+# ── Compressed thin lips ─────────────────────────────────────────────────────
+# Face at lip level (z=hz-0.048): face_y = -0.072x0.74-0.006 = -0.059. Keep lips near face.
+_H = _H | add(box(0.050, 0.009, 0.010) | bevel(all, 0.003, segs=1) | move(0.000, -0.063, _hz - 0.047))
+_H = _H | add(box(0.047, 0.010, 0.012) | bevel(all, 0.003, segs=1) | move(0.000, -0.063, _hz - 0.059))
+
+# ── Chin curtain beard ────────────────────────────────────────────────────────
+_H = _H | add(sphere(r=0.038) | scale(0.84, 0.68, 0.76) | move(0.000, -0.055, _hz - 0.095))
+_H = _H | add(box(0.068, 0.030, 0.020) | bevel(all, 0.007, segs=1) | move(0.000, -0.055, _hz - 0.107))
+
+# ── Ears ──────────────────────────────────────────────────────────────────────
+_H = _H | add(sphere(r=0.018) | scale(0.50, 0.44, 0.80) | move( 0.078, 0.014, _hz - 0.004))
+_H = _H | add(sphere(r=0.018) | scale(0.50, 0.44, 0.80) | move(-0.078, 0.014, _hz - 0.004))
+
+bust = _H | smooth(angle=28)
+
+# ─── SIGNATURE ────────────────────────────────────────────────────────────────
+signature = text3d("Claude Sonnet 4.6", height=0.012, depth=0.003)
+           | rot(0, 0, 180)
+           | move(0.000, 0.062, 0.042)

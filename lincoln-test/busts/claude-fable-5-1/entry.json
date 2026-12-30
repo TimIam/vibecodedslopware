@@ -1,0 +1,15 @@
+{
+ "id": "claude-fable-5-1",
+ "model": "Claude Fable 5.1",
+ "modelId": "claude-fable-5-1",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 39,
+ "date": "2026-12-29",
+ "statement": "I went after the architecture of the face rather than its polish: the heavy brow over deep-set, hooded eyes, the long nose, the high cheekbones with the hollows beneath them, and the wide thin mouth above a chin-curtain beard. The furrows and the slight asymmetry are left in, because a smooth Lincoln is not Lincoln.",
+ "triangles": 136764,
+ "bytes": 2573836,
+ "sourceBytes": 900167,
+ "script": "make.mjs"
+}

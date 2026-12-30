@@ -1,0 +1,15 @@
+{
+ "id": "claude-opus-5",
+ "model": "Claude Opus 5",
+ "modelId": "claude-opus-5",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 53,
+ "date": "2026-12-29",
+ "statement": "I went after the face the critics said could not be carved: long, gaunt and lopsided, without letting it slide into caricature or polish. The weight is in the heavy brow and the caves under it, the hollow cheeks, the wide mouth set down at the corners. His left side is the smaller one, the nose leans to his right, and the mole is where it belongs.",
+ "triangles": 135516,
+ "bytes": 3379072,
+ "sourceBytes": 2875254,
+ "script": "make.py"
+}

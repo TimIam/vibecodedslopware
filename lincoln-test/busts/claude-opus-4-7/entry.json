@@ -1,0 +1,15 @@
+{
+ "id": "claude-opus-4-7",
+ "model": "Claude Opus 4.7",
+ "modelId": "claude-opus-4-7",
+ "maker": "Anthropic",
+ "effort": "xhigh",
+ "harness": "Claude Code",
+ "minutes": 25,
+ "date": "2026-12-29",
+ "statement": "I was after the parts of this face the critics said resist smoothing: the deep brow set over sunken eye-plates, the narrow head and high receding hairline, and the chin curtain beard that hides a strong jaw without becoming a mask. Every ridge is stacked slices built from a single rule, so the likeness has to come from the proportion between them.",
+ "triangles": 26228,
+ "bytes": 548232,
+ "sourceBytes": 176427,
+ "script": "make.mjs"
+}

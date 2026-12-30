@@ -1,0 +1,96 @@
+:root{--wall:#64271f;--deep:#3a1511;--line:#94584a;--brass:#e0b968;--ink:#f7ebe3;--soft:#dcbfb3;--green:#20302a;
+  --face:"Libre Caslon Display","Libre Caslon Text",Georgia,serif;--text:"Libre Franklin","Franklin Gothic Medium","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--deep);scroll-padding-top:60px}
+body{margin:0;color:var(--ink);font:16px/1.55 var(--text);background:var(--deep)}
+h1,h2,h3{font-family:var(--face);font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+p{margin:0}
+a{color:var(--brass);text-underline-offset:3px}
+button{font:600 16px/1 var(--text);color:inherit;cursor:pointer;min-height:46px;padding:0 20px;border-radius:3px;border:1px solid var(--line);background:transparent}
+button:disabled{opacity:.45;cursor:default}
+#duel :focus-visible,#results :focus-visible,#about :focus-visible,dialog :focus-visible{outline:3px solid var(--brass);outline-offset:3px}
+.vh{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.small{font-size:14px;color:var(--soft)}
+
+/* The wall: Pompeian red, the usual colour behind white marble in nineteenth-century sculpture galleries. */
+#duel{min-height:calc(100vh - 52px);min-height:calc(100svh - 52px);display:grid;grid-template-rows:auto minmax(300px,1fr) auto auto;padding:18px clamp(12px,3vw,40px) 14px;
+  background:radial-gradient(90% 75% at 50% 38%,#80372b,var(--wall) 55%,var(--deep))}
+#duel header{text-align:center}
+#duel h1{font-size:clamp(34px,5vw,60px)}
+#ask{color:var(--soft);font-size:clamp(15px,1.5vw,18px);margin-top:6px}
+#stage{position:relative;min-height:0}
+#view{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:pan-y;opacity:1;transition:opacity .35s}
+#view:active,#l-view:active{cursor:grabbing}
+#stage.busy #view{opacity:0}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);pointer-events:none;visibility:hidden}
+#stage.busy #wait{visibility:visible}
+#choose{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;min-height:86px}
+.side{display:grid;place-items:center}
+.pick{background:var(--ink);color:var(--deep);border-color:var(--ink);min-width:min(100%,210px);min-height:52px;font-size:17px}
+.pick:not(:disabled):hover{background:var(--brass);border-color:var(--brass)}
+.short{display:none}
+#skip{color:var(--soft)}
+#skip:not(:disabled):hover{color:var(--ink);border-color:var(--ink)}
+#next{background:var(--brass);border-color:var(--brass);color:var(--deep)}
+#next:hover{background:var(--ink);border-color:var(--ink)}
+.plaque{min-width:min(100%,250px);padding:11px 18px 12px;text-align:center;border-radius:2px;background:linear-gradient(#d9b364,#b98d3e);color:#2b1a06;border:1px solid #f0d28e;box-shadow:0 2px 0 #6d4f1c}
+.plaque.lost{background:linear-gradient(#b7a88c,#93836a);border-color:#cfc2a8;box-shadow:0 2px 0 #574c39}
+.plaque strong{display:block;font:400 clamp(18px,2vw,25px)/1.1 var(--face)}
+.plaque span{display:block;font-size:13.5px;line-height:1.35;margin-top:4px}
+#note{text-align:center;color:var(--soft);font-size:14px;min-height:22px}
+
+#results,#about{max-width:1080px;margin:0 auto;padding:64px clamp(16px,3vw,40px) 0}
+#results h2,#about h2{font-size:clamp(30px,4vw,44px);margin-bottom:18px}
+#cover{border:1px solid var(--line);padding:28px;display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between}
+#tally{color:var(--soft);margin-bottom:12px}
+#tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-weight:600;font-size:14px;color:var(--soft);text-align:left;padding:8px 10px}
+td{padding:6px 10px;border-top:1px solid #6a3329;vertical-align:middle}
+.num{text-align:right;white-space:nowrap}
+td.rank{font:400 28px/1 var(--face);width:52px;color:var(--brass)}
+td.pic{width:92px;padding-left:0}
+td.pic img{display:block;width:84px;height:96px;object-fit:contain}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:#4c1e18}
+td button{all:unset;cursor:pointer;font:400 23px/1.15 var(--face);text-decoration:underline transparent;text-underline-offset:4px}
+tr:hover td button{text-decoration-color:var(--brass)}
+td small{display:block;color:var(--soft);font-size:14px}
+td.score{font-weight:700;font-size:18px}
+td.score small{font-weight:400}
+#open .small{margin-top:16px;max-width:72ch}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:20px 36px}
+#about{padding-bottom:90px}
+
+dialog{border:1px solid var(--line);padding:0;color:var(--ink);background:var(--deep);width:min(1040px,calc(100vw - 24px));max-width:none;height:min(720px,calc(100dvh - 24px));max-height:none;overflow:auto}
+dialog::backdrop{background:#170805d9}
+dialog[open]{display:grid;grid-template-columns:3fr 2fr}
+#l-view{width:100%;height:100%;min-height:0;cursor:grab;touch-action:pan-y;background:radial-gradient(80% 70% at 50% 40%,#80372b,var(--wall) 60%,#4a1b15)}
+#l-text{padding:56px 28px 28px;display:flex;flex-direction:column;gap:14px;min-width:0}
+#l-name{font-size:36px}
+#l-maker{color:var(--soft)}
+#l-say{margin:0;font:400 20px/1.4 var(--face)}
+#l-facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;font-size:15px}
+#l-facts dt{color:var(--soft)}#l-facts dd{margin:0}
+#l-files{font-size:15px;display:flex;flex-wrap:wrap;gap:6px 18px}
+#l-close{position:absolute;right:8px;top:8px;width:46px;padding:0;font-size:28px;font-weight:400;border-color:transparent;z-index:1}
+#l-close:hover{border-color:var(--line)}
+
+@media(max-width:700px){
+  #duel{padding:12px 8px 10px}
+  #ask{padding:0 12px}
+  .long{display:none}.short{display:inline}
+  #choose{gap:6px;min-height:104px}
+  .side{min-width:0}
+  .pick{min-width:0;width:100%}
+  .plaque{min-width:0;width:100%;padding:9px 6px}
+  .plaque span{font-size:12.5px}
+  #skip,#next{padding:0 12px}
+  #results,#about{padding-top:48px}
+  th:nth-child(5),th:nth-child(6),td:nth-child(5),td:nth-child(6){display:none}
+  td{padding:6px}td.rank{width:34px;font-size:24px}td.pic{width:70px}td.pic img{width:64px;height:74px}
+  dialog[open]{grid-template-columns:1fr;grid-template-rows:minmax(300px,56%) auto}
+  #l-text{padding:20px 18px 26px}
+}
+@media(prefers-reduced-motion:reduce){#view{transition:none}}

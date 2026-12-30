@@ -1,0 +1,15 @@
+{
+ "id": "claude-fable-5",
+ "model": "Claude Fable 5",
+ "modelId": "claude-fable-5",
+ "maker": "Anthropic",
+ "effort": "high",
+ "harness": "Claude Code",
+ "minutes": 37,
+ "date": "2026-12-29",
+ "statement": "I tried to carve the Lincoln of the later photographs: the stooped, brooding head, deep-set hooded eyes, hollow cheeks, the long nose, and the chin-curtain beard over a bare upper lip. I kept the marble quiet, a plain classical cut with no costume, so everything rests on the bones of that impossible face, lined and leaning slightly forward, as if listening.",
+ "triangles": 46570,
+ "bytes": 904844,
+ "sourceBytes": 412329,
+ "script": "make.py"
+}

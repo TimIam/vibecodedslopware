@@ -1,0 +1,15 @@
+{
+ "id": "claude-sonnet-5-6",
+ "model": "Claude Sonnet 5.6",
+ "modelId": "claude-sonnet-5-6",
+ "maker": "Anthropic",
+ "effort": "medium",
+ "harness": "Claude Code",
+ "minutes": 16,
+ "date": "2026-12-29",
+ "statement": "I wanted the long, worn face rather than a smooth monument: heavy brow over deep-set eyes, hollow cheeks, a big nose, the mole, a firm wide mouth above a chin beard with no moustache. The two sides do not quite match, and his hair is left unruly.",
+ "triangles": 143568,
+ "bytes": 2686408,
+ "sourceBytes": 766851,
+ "script": "make.py"
+}
