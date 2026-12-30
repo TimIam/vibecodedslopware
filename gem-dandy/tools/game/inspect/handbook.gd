@@ -8,6 +8,7 @@ signal viewed(tab: String)
 
 const Gems = preload("res://data/gems.gd")
 const Cents = preload("res://data/cents.gd")
+const Jewelry = preload("res://data/jewelry.gd")
 const Style = preload("res://ui/style.gd")
 const Stage = preload("res://inspect/gem_stage.gd")
 const Overlay = preload("res://inspect/gem_overlay.gd")
@@ -375,6 +376,15 @@ func _build_basics(column: VBoxContainer) -> void:
 	for key in Gems.STRENGTH:
 		strength.add_child(_badge(Gems.STRENGTH[key], STRENGTH_COLOR[key]))
 		_text(strength, words[key], 15)
+	var jeweling := _card(column, "The jeweler's bench")
+	_text(jeweling, "A stone you buy goes in your safe. Sell it loose for what it is worth, or set it in jewelry and sell the piece from your counters.", 15)
+	for mount in Jewelry.MOUNT_ORDER:
+		var m: Dictionary = Jewelry.MOUNTS[mount]
+		_text(jeweling, m.name, 17, Style.PLUM)
+		_text(jeweling, "%s A perfect one adds %s, and %d%% of the stone's loose worth, to the price." % [
+			m.text, Cents.words(m.adds), m.share], 15)
+	_text(jeweling, "A setting pays by its percentage: 80% of a perfect one adds 80% of the money. Old settings melt into your pot, which pays for mounts.", 15)
+	_text(jeweling, "A halo is a ring of small diamonds round a center stone. Small accent diamonds like these are called melee.", 15)
 	var lab := _card(column, "The laboratory")
 	_text(lab, "Some stones cannot be settled at a shop bench. Sending one to a laboratory is then the right call, not a weak one.", 15)
 	_text(lab, "You can call a stone filled, but never say what it was filled with. A yellow sapphire that has seen great heat goes to a laboratory, because beryllium cannot be seen here.", 15)

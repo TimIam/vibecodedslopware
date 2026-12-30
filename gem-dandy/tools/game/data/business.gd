@@ -13,7 +13,7 @@ const D := Cents.DOLLAR    # money is in cents everywhere: a price here is writt
 
 ## Experience needed for levels 1, 2, 3, 4, 5.
 const LEVELS := [0, 150, 1200, 2400, 3800]
-const XP := {"sale": 10, "right": 20, "cut": 25, "lesson": 15}
+const XP := {"sale": 10, "right": 20, "cut": 25, "lesson": 15, "set": 10}
 const LEVEL_NEWS := {
 	2: "The cutting desk is for sale in the office.",
 	3: "You can hire help, and widen the shop.",
@@ -140,6 +140,8 @@ static func cut_piece(species: String, cut: String, score: float, id: String) ->
 
 ## How spoiled a piece looks: 0 clean .. 1 ruined. A supplier's piece is always clean.
 static func wear(piece: Dictionary) -> float:
+	if piece.has("set"):    # a stone badly set looks knocked about (data/jewelry.gd), though less than a bad cut
+		return wear_for(float(piece.get("percent", 100)) / 100.0) * 0.5
 	if not piece.has("cut"):
 		return 0.0
 	return wear_for(float(piece.get("percent", quality(piece.get("quality", "superb")).was)) / 100.0)
@@ -167,6 +169,9 @@ static func trade_profit(species: String, cut: String) -> int:
 ## sell one off. A stone cut here follows the same rule as in the counters (Tim: profit directly
 ## proportional to the cut): the rough back, and the percentage of a perfect cut's profit at the trade.
 static func trade_price(piece: Dictionary) -> int:
+	if piece.has("set"):    # made at the bench: the stone's worth, and half of what setting it added
+		var loose := Gems.value(piece.truth, float(piece.carats))
+		return loose + Cents.whole(maxi(0, int(piece.price) - loose) * 0.5)
 	if not (piece.has("cut") and piece.has("percent")):    # from before the percentage was kept
 		return Cents.whole(float(piece.price) * TRADE)
 	return int(ROUGH[piece.species].price) + Cents.whole(int(piece.percent) * trade_profit(piece.species, piece.cut) / 100.0)
@@ -196,19 +201,59 @@ const ROLES := {
 const ROLE_ORDER := ["cashier", "appraiser", "cutter"]
 const STAFF_NAMES := {"cashier": ["Pip", "Tilly"], "appraiser": ["Marla", "Otto"], "cutter": ["Bea", "Gus"]}
 const MAX_SKILL := 5
-const DAYS_PER_SKILL := 4    # days worked for a free step of skill
 
-## A good cashier sells with a smile: this much extra on a sale they ring up.
-static func cashier_tip(skill: int, total: int) -> int:
-	return _fives(total * 0.04 * (clampi(skill, 1, MAX_SKILL) - 1))
+# Skill is earned from tips. Tim: "Employee tips are kept by the employee, and go toward increasing their
+# skill level, shown as an experience bar." A member's xp is the tips toward their next star.
+const XP_STEPS := [120 * D, 240 * D, 400 * D, 600 * D]    # a cashier's: one star to two, ... four to five
+const XP_PACE := {"cashier": 1.0, "appraiser": 0.45, "cutter": 0.35}   # who sees fewer people needs less
+const WATCHING := 2    # Tim: stood behind you while you do their job, they learn twice as fast
+
+## The tips still needed for a member's next star, or 0 at the top.
+static func xp_step(role: String, skill: int) -> int:
+	if skill >= MAX_SKILL:
+		return 0
+	return Cents.whole(XP_STEPS[clampi(skill, 1, MAX_SKILL - 1) - 1] * XP_PACE[role], 5)
+
+## What a customer with this score (0..100) tips whoever served them, on a sale of `total`.
+static func tip(role: String, total: int, score: float) -> int:
+	var full: float = {"cashier": maxf(2.0 * D, total * 0.07), "appraiser": 10.0 * D, "cutter": 14.0 * D}[role]
+	return Cents.whole(full * clampf(score, 0.0, 100.0) / 100.0)
+
+## Adds tips to a member's bar. Returns how many stars that earned them.
+static func learn(member: Dictionary, amount: int) -> int:
+	var gained := 0
+	var xp: int = int(member.get("xp", 0)) + amount
+	while int(member.skill) < MAX_SKILL and xp >= xp_step(member.role, int(member.skill)):
+		xp -= xp_step(member.role, int(member.skill))
+		member.skill = int(member.skill) + 1
+		gained += 1
+	member.xp = 0 if int(member.skill) >= MAX_SKILL else xp
+	return gained
 
 static func train_cost(skill: int) -> int:
-	return 150 * D * skill
+	return 300 * D * skill
 
-## {role, name, skill, days, on}. "on" false: they take the day off, unpaid.
+# How long each takes over a job, from one star to five. Tim gave the register's: 4 seconds a piece and 15
+# to work out change at one star, half a second and 3 at five.
+static func _pace(skill: int, slow: float, quick: float) -> float:
+	return lerpf(slow, quick, (clampi(skill, 1, MAX_SKILL) - 1) / float(MAX_SKILL - 1))
+
+static func scan_seconds(skill: int) -> float:
+	return _pace(skill, 4.0, 0.5)
+
+static func pay_seconds(skill: int, method: String) -> float:
+	return _pace(skill, 8.0, 2.0) if method == "card" else _pace(skill, 15.0, 3.0)
+
+static func inspect_seconds(skill: int) -> float:
+	return _pace(skill, 16.0, 5.0)
+
+static func cut_seconds(skill: int) -> float:
+	return _pace(skill, 14.0, 7.0)
+
+## {role, name, skill, xp, days, on}. "on" false: they take the day off, unpaid.
 static func new_member(role: String, rng: RandomNumberGenerator) -> Dictionary:
 	var names: Array = STAFF_NAMES[role]
-	return {"role": role, "name": names[rng.randi() % names.size()], "skill": 1, "days": 0, "on": true}
+	return {"role": role, "name": names[rng.randi() % names.size()], "skill": 1, "xp": 0, "days": 0, "on": true}
 
 ## The member in this role who is working today, or {}.
 static func on_duty(staff: Array, role: String) -> Dictionary:

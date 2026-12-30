@@ -60,8 +60,8 @@ var _note: Label
 var _mood: Label
 var _slide_row: HBoxContainer
 var _lab_fee := 0
+var _ring: Label        # what the stone might sell for set in jewelry
 var _lab := false          # the call is the laboratory's answer, not the player's
-var _rep := 0              # the shop's rating in points (20 = one star), for what can still change
 var _till := 0
 
 func _init() -> void:
@@ -118,7 +118,7 @@ func _build_body(body: VBoxContainer) -> void:
 	body.add_child(_stone)
 	var sums := Ui.hbox(8)
 	body.add_child(sums)
-	var a := _sum(sums, "SELLS FOR")
+	var a := _sum(sums, "LOOSE")
 	_resale = a[0]
 	_resale_note = a[1]
 	var b := _sum(sums, "YOU PAY")
@@ -127,6 +127,8 @@ func _build_body(body: VBoxContainer) -> void:
 	var c := _sum(sums, "YOU MAKE")
 	_make = c[0]
 	_make_note = c[1]
+	_ring = Ui.text("", 15, Style.PLUM, true)
+	body.add_child(_ring)
 	_note = Ui.text("", 15, Style.SOFT, true)
 	body.add_child(_note)
 
@@ -194,6 +196,7 @@ func _action(row: Node, text: String, fill: Color, call: Callable, share: float,
 ##   till         money in the till                 lab_fee   already paid on this stone
 ##   shop_stars   0..5                              reluctant true for someone who came for an appraisal
 ##   lab          true when the call is the laboratory's answer
+##   ring         {price, mount}: what a perfect ring of it would sell for, and what the ring costs
 ##   rng          the game's RandomNumberGenerator  skin      their colour, for the face
 ##   grudge       earlier insults still talked about  gentle   true in the lessons
 func open(terms: Dictionary) -> void:
@@ -201,7 +204,6 @@ func open(terms: Dictionary) -> void:
 	_till = int(terms.get("till", terms.resale))
 	_lab_fee = int(terms.get("lab_fee", 0))
 	_lab = terms.get("lab", false)
-	_rep = roundi(float(terms.get("shop_stars", Barter.MID_STARS)) * 20.0)
 	haggle = Barter.new(int(terms.resale), int(terms.true_value), terms.get("temperament", Barter.temper_of(who)),
 		terms.get("rng"), {"till": _till, "shop_stars": terms.get("shop_stars", Barter.MID_STARS),
 		"reluctant": terms.get("reluctant", false), "grudge": terms.get("grudge", 0),
@@ -211,6 +213,10 @@ func open(terms: Dictionary) -> void:
 	said = haggle.opening_line()
 	_stone.text = terms.get("stone", "")
 	_stone.visible = _stone.text != ""
+	var ring: Dictionary = terms.get("ring", {})
+	_ring.text = "" if ring.is_empty() else "Set well in a gold ring: up to %s, for %s more." % [
+		Ui.money(ring.price), Ui.money(ring.mount)]
+	_ring.visible = _ring.text != ""
 	slider.top = haggle.resale
 	slider.low = haggle.low
 	slider.high = haggle.high
@@ -344,11 +350,10 @@ func _refresh() -> void:
 	face.mood = mood
 	if over:
 		var words := "Deal at %s!" % Ui.money(haggle.paid) if haggle.paid > 0 else "No deal"
-		var moved: int = clampi(_rep + haggle.stars, 0, 100) - _rep
-		if moved != 0:
-			words += "   %s%.2f stars" % ["+" if moved > 0 else "-", absf(moved) / 20.0]
-		elif haggle.stars > 0:
-			words += "   already 5 stars"
+		if haggle.stars > 0:
+			words += "   They're delighted"
+		elif haggle.stars < 0:
+			words += "   They'll talk about it"
 		_mood.text = words
 		_mood.add_theme_color_override("font_color", Style.RED if haggle.stars < 0 else Style.GREEN.darkened(0.2))
 	else:

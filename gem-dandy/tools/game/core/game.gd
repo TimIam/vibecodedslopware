@@ -5,16 +5,18 @@ signal changed
 
 const Business = preload("res://data/business.gd")
 const Cents = preload("res://data/cents.gd")
+const Jewelry = preload("res://data/jewelry.gd")
+const Rating = preload("res://data/rating.gd")
 
 const SAVE_PATH := "user://gem_dandy.json"
 const START_MONEY := 600 * Cents.DOLLAR
-const SAVE_VERSION := 3          # from 3 on money is saved in cents; before that, in whole dollars
-const START_REP := 40
-const SLOW_ABOVE := 80
+const SAVE_VERSION := 4          # from 3 on money is saved in cents; 4 brought ratings that are earned
+const START_REP := 40.0
+const OLD_REP_MOST := 70.0    # a shop saved when stars only piled up starts at three and a half at most
 
 var day := 1
 var money := START_MONEY        # in cents, like every amount in the game (data/cents.gd)
-var reputation := START_REP     # 0..100, shown as 0..5 stars
+var reputation := START_REP     # 0..100, shown as 0..5 stars (data/rating.gd)
 var sour := 0                   # days of talk left over insulting offers (barter/rules.gd talk())
 var upgrades: Array = []        # ids of shop upgrades bought
 var xp := 0                     # experience: the shop's level comes from it (data/business.gd)
@@ -24,12 +26,15 @@ var learned: Array = []         # cuts learned at the cutting desk
 var tools: Array = []           # cutting tools owned: "desk", "dops", "polisher"
 var rough: Array = []           # uncut stones waiting: species names
 var stock: Array = []           # pieces in the counters: {id, kind, species, price, name, (cut, quality, percent)}
+var safe: Array = []            # stones bought and not yet sold or set (data/jewelry.gd)
+var waiting: Array = []         # pieces with no place in the counters yet: they move in as places free
+var metal := 0                  # old settings melted down, in cents: it pays for mounts
 var expansion := 1              # shop floor, 1 to 3
 var next_piece := 1             # numbers new pieces so their ids never repeat
 var paid_lessons: Array = []    # cuts whose lesson is paid for but not passed yet
 var order_taught := false       # the first cutting order has been walked through
 var rough_today := 0            # rough stones bought from the supplier today
-var stats := {"right": 0, "wrong": 0, "sales": 0}
+var stats := {"right": 0, "wrong": 0, "sales": 0, "made": 0}
 var handbook_tab := "basics"    # where the handbook was left
 var handbook_scroll := {}       # tab -> scroll position
 var sound := true
@@ -43,17 +48,10 @@ func add_money(n: int) -> void:
 	money = max(0, money + n)
 	changed.emit()
 
-## Returns what really changed: nothing is added to five stars, or taken from none.
-## A good name is slow to build while people talk of an insult (a gain counts half, rounded up), and near
-## the top: from SLOW_ABOVE on it counts half again.
-func add_reputation(n: int) -> int:
+## A visit's score moves the rating toward itself. Returns what changed.
+func rate(score: float, weight := Rating.MEMORY) -> float:
 	var before := reputation
-	if n > 0:
-		if sour > 0:
-			n = (n + 1) / 2
-		var free := clampi(SLOW_ABOVE - reputation, 0, n)
-		n = free + (n - free + 1) / 2
-	reputation = clampi(reputation + n, 0, 100)
+	reputation = Rating.after(reputation, score, weight)
 	changed.emit()
 	return reputation - before
 
@@ -94,12 +92,15 @@ func reset() -> void:
 	tools = []
 	rough = []
 	stock = []
+	safe = []
+	waiting = []
+	metal = 0
 	expansion = 1
 	next_piece = 1
 	paid_lessons = []
 	order_taught = false
 	rough_today = 0
-	stats = {"right": 0, "wrong": 0, "sales": 0}
+	stats = {"right": 0, "wrong": 0, "sales": 0, "made": 0}
 	handbook_tab = "basics"
 	handbook_scroll = {}
 	started = false
@@ -114,6 +115,7 @@ func save_game() -> void:
 	f.store_string(JSON.stringify({
 		"day": day, "money": money, "reputation": reputation, "sour": sour, "upgrades": upgrades, "stats": stats, "version": SAVE_VERSION, "xp": xp, "staff": staff, "learned": learned,
 		"tools": tools, "rough": rough, "stock": stock, "expansion": expansion, "next_piece": next_piece, "paid_lessons": paid_lessons, "order_taught": order_taught, "rough_today": rough_today,
+		"safe": safe, "waiting": waiting, "metal": metal,
 		"handbook_tab": handbook_tab, "handbook_scroll": handbook_scroll, "sound": sound, "started": started}))
 
 func load_game() -> void:
@@ -127,7 +129,9 @@ func load_game() -> void:
 	# Money was whole dollars before there were coins: the same dollars, in cents.
 	var unit := Cents.DOLLAR if int(d.get("version", 1)) < 3 else 1
 	money = int(d.money) * unit if d.has("money") else START_MONEY
-	reputation = int(d.get("reputation", START_REP))
+	reputation = float(d.get("reputation", START_REP))
+	if d.has("reputation") and int(d.get("version", 1)) < 4:
+		reputation = minf(reputation, OLD_REP_MOST)
 	sour = int(d.get("sour", 0))
 	upgrades = d.get("upgrades", [])
 	staff = d.get("staff", [])
@@ -135,6 +139,11 @@ func load_game() -> void:
 	tools = d.get("tools", [])
 	rough = d.get("rough", [])
 	stock = d.get("stock", [])
+	safe = d.get("safe", [])    # saves from before the bench have none of the three
+	waiting = d.get("waiting", [])
+	metal = int(d.get("metal", 0))
+	for stone in safe:
+		Jewelry.tidy(stone)
 	expansion = int(d.get("expansion", 1))
 	next_piece = int(d.get("next_piece", 1))
 	paid_lessons = d.get("paid_lessons", [])
@@ -149,8 +158,12 @@ func load_game() -> void:
 	for m in staff:    # JSON brings numbers back as decimals
 		m.skill = int(m.skill)
 		m.days = int(m.days)
-	for p in stock:
+		m.xp = int(m.get("xp", 0))
+	for p in stock + waiting:
 		p.price = int(p.price) * unit
+		if p.has("set"):    # made at the bench, which came after money was in cents
+			p.paid = int(p.paid)
+			p.percent = int(p.percent)
 	handbook_tab = d.get("handbook_tab", "basics")
 	handbook_scroll = d.get("handbook_scroll", {})
 	sound = d.get("sound", true)

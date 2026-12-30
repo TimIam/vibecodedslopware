@@ -10,7 +10,7 @@ extends Control
 ##
 ## Hooks for tests: button(key) / press(key). Keys: close, tab:<tab>, slot:<i>, sell_off, restock_all,
 ## more_places, expand:<id>, upgrade:<id>, tool:<id>, lesson:<cut>, rough:<species>, pick:<cut>,
-## cut:<i>, hire:<role>, train:<role>, duty:<role>, fire:<role>.
+## cut:<i>, hire:<role>, train:<role>, duty:<role>, fire:<role>, bench.
 
 const Business = preload("res://data/business.gd")
 const Cents = preload("res://data/cents.gd")
@@ -28,6 +28,7 @@ signal changed                          # something was bought, hired or sold
 signal lesson_requested(cut: String)    # the flow opens the cutting desk for practice
 signal cut_requested(index: int)        # cut the shop's own rough stone Game.rough[index], as chosen_cut
 signal upgrade_requested(id: String)    # a shop upgrade of Days.UPGRADES (the flow buys it)
+signal bench_requested                  # the flow puts the office away and takes the player to the bench
 
 const LATER := "After closing"
 const TABS := ["stock", "shop", "desk", "staff"]
@@ -241,13 +242,13 @@ func restock_all() -> bool:
 		Sfx.play("sparkle")
 	return true
 
-## A piece the shop cut itself goes to the trade; a supplier's piece goes back for what it cost.
+## A piece the shop cut or set itself goes to the trade; a supplier's piece goes back for what it cost.
 func sell_off_price(piece: Dictionary) -> int:
-	return Business.trade_price(piece) if piece.has("cut") else Business.wholesale(piece)
+	return Business.trade_price(piece) if piece.has("cut") or piece.has("set") else Business.wholesale(piece)
 
 ## Why this piece cannot be sold off now, or "".
 func sell_off_block(piece: Dictionary) -> String:
-	if not piece.has("cut") and Days.TUTORIAL.has(Game.day):
+	if not (piece.has("cut") or piece.has("set")) and Days.TUTORIAL.has(Game.day):
 		return "After lessons"
 	if held.has(piece.get("id", "")):
 		return "Asked for"
@@ -494,6 +495,7 @@ func train(role: String) -> bool:
 	if not Game.spend(price):
 		return false
 	m.skill = int(m.skill) + 1
+	m.xp = 0 if m.skill >= Business.MAX_SKILL else mini(int(m.get("xp", 0)), Business.xp_step(role, m.skill) - 1)
 	_done("train:" + role, "%s learned a thing or two!" % m.name, -price, "sparkle", true)
 	return true
 
@@ -953,8 +955,28 @@ func _stock_tab() -> void:
 			show_tab.bind("shop")).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if _selected_index() < 0:
 		_selected = {}
+	_safe_row()
 	_cabinet(maxi(places, filled))
 	_stock_foot()
+
+## What is not on the shelves: stones in the safe and pieces waiting for a place.
+func _safe_row() -> void:
+	if Game.safe.is_empty() and Game.waiting.is_empty():
+		return
+	var box := _panel_box(_body, Color("#e9dcff"), 16, 3, 8)
+	var row := Ui.hbox(10)
+	box.add_child(row)
+	var words := PackedStringArray()
+	if not Game.safe.is_empty():
+		words.append("%d %s in the safe" % [Game.safe.size(), "stone" if Game.safe.size() == 1 else "stones"])
+	if not Game.waiting.is_empty():
+		words.append("%d %s waiting for a place" % [Game.waiting.size(),
+			"piece" if Game.waiting.size() == 1 else "pieces"])
+	var said := Ui.text(", ".join(words) + ".", 16, Style.INK)
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	said.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(said)
+	_button(row, "bench", "Jeweler's bench", Style.TEAL, bench_requested.emit, "", Color.WHITE)
 
 ## The display cabinet: wood round velvet, a ledge under each row.
 func _cabinet(total: int) -> void:
@@ -1236,8 +1258,7 @@ func _hire_card(grid: GridContainer, role: String) -> void:
 	var card := _card(grid, Icons.new(role, _role_colour(role), 66), r.name, r.text,
 		{"tint": _role_tint(role), "badge": "" if why in ["", "Not enough cash"] else "lock",
 			"price": Ui.money(r.hire), "short": Game.money < r.hire})
-	if role == "cashier":
-		_line(card, "Train them and every sale earns a tip.", Style.TEAL.darkened(0.25))
+	_line(card, "They keep their tips, and get better with them.", Style.TEAL.darkened(0.25))
 	_line(card, "Wage %s a day" % Ui.money(r.wage))
 	_button(card.buttons, "hire:" + role, "Hire", Style.GOLD, hire.bind(role), why)
 
@@ -1252,11 +1273,8 @@ func _member_card(grid: GridContainer, role: String, m: Dictionary) -> void:
 	pips.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if _wide else Control.SIZE_SHRINK_BEGIN
 	card.words.add_child(pips)
 	_line(card, _what_skill_means(role, m))
-	var next := ""
-	if m.skill < Business.MAX_SKILL:
-		var left: int = Business.DAYS_PER_SKILL - int(m.days) % Business.DAYS_PER_SKILL
-		next = " Free star in %d %s." % [left, "day" if left == 1 else "days"]
-	_line(card, "Worked %d %s.%s" % [m.days, "day" if int(m.days) == 1 else "days", next], Color("#6d5872"))
+	_experience(card, role, m)
+	_line(card, "Worked %d %s." % [m.days, "day" if int(m.days) == 1 else "days"], Color("#6d5872"))
 	_line(card, "On duty, %s a day" % Ui.money(r.wage) if on else "Day off, unpaid", GOOD if on else BAD)
 	# Fixed rows, whatever the words say: "Let go" has a row to itself, so that "Really? Press again"
 	# is in the very same place and a second tap can only mean that.
@@ -1280,10 +1298,31 @@ func _member_card(grid: GridContainer, role: String, m: Dictionary) -> void:
 		b.clip_text = true    # equal halves: the words do not set the widths
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+## The bar their tips fill, toward the next star.
+func _experience(card: Dictionary, role: String, m: Dictionary) -> void:
+	var step := Business.xp_step(role, int(m.skill))
+	if step == 0:
+		_line(card, "Top of their trade.", GOOD)
+		return
+	var bar := ProgressBar.new()
+	bar.name = "Experience"
+	bar.max_value = step
+	bar.value = mini(int(m.get("xp", 0)), step)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(128, 14)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if _wide else Control.SIZE_SHRINK_BEGIN
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", Style.box(Style.PAPER, 7, 2, Style.INK, 0))
+	bar.add_theme_stylebox_override("fill", Style.box(Style.TEAL, 7, 2, Style.INK, 0))
+	card.words.add_child(bar)
+	_line(card, "%s of %s in tips to the next star" % [Ui.money(int(m.get("xp", 0))), Ui.money(step)], Color("#6d5872"))
+
 func _what_skill_means(role: String, m: Dictionary) -> String:
+	var skill := int(m.skill)
 	match role:
 		"appraiser":
-			return "Reads %d stones in 100 rightly" % roundi(100.0 * Business.accuracy(m.skill))
+			return "Reads %d stones in 100 rightly, in %d seconds" % [roundi(100.0 * Business.accuracy(skill)),
+				roundi(Business.inspect_seconds(skill))]
 		"cutter":
 			# The usual result: the middle of many tries of the cutter's own rule.
 			var tries := RandomNumberGenerator.new()
@@ -1292,12 +1331,7 @@ func _what_skill_means(role: String, m: Dictionary) -> String:
 			for i in 200:
 				sum += Business.cutter_score(m, tries)
 			var usual: String = Business.quality_for(sum / 200.0).name
-			return "Usually cuts %s%s" % [usual.to_lower(), "" if not Game.learned.is_empty() else ". Learn a cut for them"]
-	# A cashier: the tip as a share of a sale, asked of the rule itself with a large sale.
-	var tip := roundi(Business.cashier_tip(m.skill, 1000 * Cents.DOLLAR) / (10.0 * Cents.DOLLAR))
-	if m.skill >= Business.MAX_SKILL:
-		return "Rings up buyers. Tips: +%d%% a sale" % tip
-	var more := roundi(Business.cashier_tip(int(m.skill) + 1, 1000 * Cents.DOLLAR) / (10.0 * Cents.DOLLAR))
-	if tip == 0:
-		return "Rings up buyers. Train for +%d%% tips" % more
-	return "Tips: +%d%% a sale (next star +%d%%)" % [tip, more]
+			return "Usually cuts %s, in %d seconds%s" % [usual.to_lower(), roundi(Business.cut_seconds(skill)),
+				"" if not Game.learned.is_empty() else ". Learn a cut for them"]
+	return "Scans a piece in %s s, works out change in %d s" % [String.num(snappedf(Business.scan_seconds(skill), 0.1)),
+		roundi(Business.pay_seconds(skill, "cash"))]

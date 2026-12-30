@@ -46,6 +46,7 @@ func _run() -> void:
 		await _walkouts()
 		await _line()
 		await _staff_day()
+		await _bench()
 		print("%s: %d bubbles looked at so far, %d kinds of overlap" % [_size, _looked,
 			_found.keys().filter(func(k): return k.begins_with(_size)).size()])
 		main.queue_free()
@@ -217,6 +218,24 @@ func _cutting_order() -> void:
 	await _watch("cut stone handed over", 1.6)
 	flow.carry_on()
 
+## The jeweler's bench: its button and its table in the shop, alone and beside the cutting station.
+func _bench() -> void:
+	for tools in [[], ["desk", "dops", "polisher"]]:
+		await _quiet()
+		game.tools = tools
+		flow.dev_command("stone:s_silk:0.8")
+		flow.sync_shop()
+		flow.dev_command("join:buy")
+		flow.dev_command("join:sell:d_crystal")
+		await _watch("the bench set out, a line at the counters", 1.0)
+		flow.fast = false
+		flow.queue.next_in = 9999.0
+		flow.go("bench")
+		await _watch("running to the bench", 1.6)
+		flow.jeweler.close()
+		await _watch("back from the bench", 2.0)
+		flow.fast = true
+
 ## Everything the shop can have, run from the manager's desk: the staff talk, the player takes over at each
 ## counter in turn and goes back, and looks in at the office.
 func _staff_day() -> void:
@@ -368,6 +387,8 @@ func _look() -> void:
 	var covering: bool = flow.register.visible and (flow.register.cash.is_open() or flow.register.reader.is_open())
 	var bubbles := []    # [bubble, "under"|"drawer"|"over"]
 	# The bubbles in `under` are hidden behind anything that takes the whole screen.
+	if flow.jeweler.is_open():
+		return    # the bench takes the whole screen, over the shouting too
 	if not covering and not main.inspect.is_open() and not main.office.is_open() and not main.cutting.is_open():
 		bubbles.append([flow.dialog.bubble, "under"])
 	bubbles.append([flow.aside, "over"])
@@ -469,7 +490,7 @@ func _buttons(node: Node, out: Array, covering: bool) -> void:
 func _shop_targets(out: Array, covering: bool) -> void:
 	if covering or flow.mode != "job" or flow.stage == "verdict" or flow.stage == "cutting" \
 			or main.inspect.is_open() or main.office.is_open() or main.cutting.is_open() or flow.barter.is_open() \
-			or flow.result_card.visible or flow.verdict_card.visible or flow.desk_card.visible \
+			or flow.jeweler.is_open() or flow.result_card.visible or flow.verdict_card.visible or flow.desk_card.visible \
 			or flow.title_card.visible or flow.intro_card.visible or flow.summary_card.visible:
 		return
 	var at: String = flow.queue.station
@@ -491,6 +512,8 @@ func _shop_targets(out: Array, covering: bool) -> void:
 				live = at != "inspect" or flow.stage == "stone"
 			"desk":        # the cutting table
 				live = at != "cut" or (flow.stage == "greet" and flow.job.get("type") == "cut")
+			"bench":       # tapping it runs you to the jeweler's bench, or opens it
+				live = flow.bench_tap()
 			"manager", "computer":
 				live = true
 			"staff":       # tapping them runs you to where they work

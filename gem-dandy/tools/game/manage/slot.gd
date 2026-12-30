@@ -36,11 +36,18 @@ func _init(shown: Dictionary, how: String, price: String) -> void:
 func _text_room() -> float:
 	return 76.0 if _three_lines() else 61.0
 
+## The name in as many lines as there is room for: what it is last, and "halo ring" kept together, so that
+## a handmade piece's longer name never runs under its price.
 func _words() -> PackedStringArray:
 	var words: PackedStringArray = String(piece.name).split(" ")
-	if words.size() < 3 or _three_lines():
+	if words.size() < 3:
 		return words
-	return PackedStringArray([" ".join(words.slice(0, words.size() - 1)), words[words.size() - 1]])
+	var tail := 2 if String(piece.name).ends_with(" halo ring") else 1
+	var head := words.slice(0, words.size() - tail)
+	var last := " ".join(words.slice(words.size() - tail))
+	if not _three_lines() or head.size() < 2:
+		return PackedStringArray([" ".join(head), last])
+	return PackedStringArray([" ".join(head.slice(0, head.size() - 1)), head[head.size() - 1], last])
 
 func _three_lines() -> bool:
 	return size.x < 160.0

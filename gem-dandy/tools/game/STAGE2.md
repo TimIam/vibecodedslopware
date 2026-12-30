@@ -96,7 +96,7 @@ Headless test `manage/test_office.gd`.
 
 - **Stock**: the day's counters come from `Game.stock` (make a starter set with `Days.stock` when a shop has
   none). Buyers ask only for pieces that are there; sold ones leave `Game.stock`. None left: they leave
-  disappointed (a small star loss) with a hint to restock. Days 1-5 top the stock up each morning. Plants
+  disappointed (a poor review) with a hint to restock. Days 1-5 top the stock up each morning. Plants
   and the other upgrades keep working. Call `main.shop.set_expansion`, `set_cutting_desk`, `set_staff`
   whenever a day starts, Continue loads, or the office changes something.
 - **Experience**: `Game.add_xp(Business.XP...)` for sales, right calls, cuts and lessons; on a level-up show
@@ -119,7 +119,19 @@ Headless test `manage/test_office.gd`.
   and the truth) shows as a toast or small card and in the day's log; appraisers use
   `Business.appraiser_call`, cutters `Business.cutter_score` and only learned cuts; seller offers follow the
   call they made and only if the till allows. It must be quick. At the end of a day pay `Business.wages`
-  (show it in the summary), count `days` for staff on duty and add a skill step every `DAYS_PER_SKILL`.
+  (show it in the summary) and count `days` for staff on duty. Skill comes from tips, not days (below).
+- **Reviews and the rating** (`data/rating.gd`, Tim's design): every visit ends in a score, and
+  `Game.reputation` (0..100, five stars) moves a twentieth of the way to it, so stars are kept up, never
+  piled up. A quarter of the score is the skill of whoever served (you count as five stars); the rest is
+  how it went: browsing helps, time left in line past a grace period hurts, and mistakes, chips, insults,
+  empty counters and walking out hurt a lot. A better rating brings people in closer together and in greater
+  number (`Rating.traffic`), so the lines grow until the hands in the shop cannot hold it. A normal shift
+  has a third more customers than before (`Days.SHIFT`).
+- **Skill and tips** (`data/business.gd`): a member keeps their tips, which fill the experience bar toward
+  their next star (training can still be bought). Skill sets how long they take (cashier 4 s a piece and
+  15 s of change at one star, 0.5 s and 3 s at five), how rightly an appraiser reads and how well a cutter
+  cuts. When you serve at a staffed counter, its employee stands behind you and learns twice as much as the
+  customer's tip would have taught.
 - **Developer commands** (localhost only): add `xp:N`, `money:N` (dollars; all sums inside are cents), `office:<tab>`, `tool:<id>`, `learn:<cut>`,
   `customer:cut:<species>:<cut>`, `cut:<score 0..100>` (finish the open cutting desk), `hire:<role>`, and
   make `skip` handle every new step.
@@ -144,3 +156,32 @@ Headless test `manage/test_office.gd`.
 - Cartoony and cheerful, plain words, British-American neutral spelling as the game already uses
   ("jewelry", "colour"). Make it fun: feedback for every action, small celebrations for level-ups, learned
   cuts and superb stones.
+
+## The jeweler's bench
+
+Buying a stone costs its price and nothing else happens to the money: the stone goes in `Game.safe`. It is
+sold loose for `Gems.value` (from the result card, the bench or the bench's button in the office) or set.
+At the bench: bend the old claws back (the setting melts into `Game.metal`), rub the stone clean, recut it on
+the wheel if it is chipped (or set it as it is, worth less), choose a mount, then set it: tap when the rocking
+stone is level, hold each claw over and let go as it meets the ring, and for a halo tap each small diamond into
+its seat. Numbers are in `data/jewelry.gd`. A finished piece is stock with `set`, `percent`, `paid`, `truth`
+and `carats`. It is named for what the stone really is, so a fake is sold as a fake.
+
+The Bench station button shows only while something is in the safe (a phone's row has no room to spare);
+the table itself can always be tapped from the desk, the cutting station or between customers. A tap on it
+does nothing with a customer in hand at a counter.
+
+## Next, in the order to build it
+
+1. Matched stones: two alike make earrings and three a set, worth much more than apart. More mounts.
+2. Found patterns: a sketch in an estate lot or an old design a customer brings unlocks a recipe.
+3. Commissions: "a matching pair by Friday", with a date on the day card. Weekly trends that shift which
+   mounts and stones pay.
+4. Scouting runs: send a hired person out for stones and man their station while they are gone.
+5. Digging, as its own minigame: rarer stones deeper, rough that goes to the cutting wheel. The prospector's
+   gamble bag of rough rocks to polish and cut can arrive with it.
+6. Estate auctions: a quick look through the loupe, bidding against rivals on stones that may be fakes.
+7. Con artists whose fakes can fool the hired appraiser, so the player steps in or takes the loss.
+
+Still asked for, and separate: staff visibly doing their jobs.
+

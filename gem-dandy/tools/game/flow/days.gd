@@ -5,6 +5,7 @@ extends RefCounted
 const Gems = preload("res://data/gems.gd")
 const Business = preload("res://data/business.gd")
 const Cents = preload("res://data/cents.gd")
+const Rating = preload("res://data/rating.gd")
 const D := Cents.DOLLAR    # money is in cents: a price here is written as dollars * D
 
 const FEE := 40 * D            # an appraisal
@@ -14,13 +15,6 @@ const HONEST_FEE := 20 * D     # the thank-you for saying a stone is not what th
 const WILLING := 0.33      # the share of appraisal customers who would sell the stone too
 const SORRY := 20 * D          # paid out after a wrong appraisal
 const BUY_AT := 0.6        # about what a haggle settles at, of what a stone sells for: sizes the stones
-const STARS_RIGHT := 5     # reputation points (20 = one star)
-const STARS_WRONG := -8
-const SALE_STARS := 2      # a sale rung up without a slip
-const EMPTY_STARS := -3    # a buyer who finds nothing in the counters
-const CUT_STARS := {"chipped": -6, "fair": 2, "fine": 4, "superb": 6}    # a customer's own stone, cut
-const GIVE_UP_STARS := -4  # someone who tired of waiting
-
 # The line (queue.gd). Seconds.
 const FIRST_GAP := 0.3     # after the door opens
 const QUIET_GAP := 2.5     # the longest an empty shop waits for the next
@@ -34,13 +28,6 @@ static func arrival_gap(day: int) -> float:
 ## How long someone nobody has started on will wait, or 0 for as long as it takes.
 static func patience(day: int) -> float:
 	return 0.0 if day <= CALM_DAY else clampf(180.0 - 6.0 * (day - CALM_DAY), 110.0, 180.0)
-
-## Word of mouth: how many more (or fewer) come in on a normal day at this rating (0..100).
-static func word_of_mouth(rating: int) -> int:
-	for step in [[90, 2], [65, 1], [35, 0], [15, -1]]:
-		if rating >= step[0]:
-			return step[1]
-	return -2
 
 ## answers: what the verdict form offers that day (empty = everything for the species).
 ## tools: what the loupe view offers (empty = everything for the species).
@@ -59,7 +46,7 @@ const TUTORIAL := {
 			{"type": "buy", "count": 1, "method": "cash", "with": true, "coins": true},
 			{"type": "appraise", "case": "d_flux", "carats": 1.0}]},
 	3: {"title": "Fakes and sellers",
-		"text": "New: the diamond tester. And people will want to sell you things. Pay for a fake and you lose money.",
+		"text": "New: the diamond tester, and your jeweler's bench. People will want to sell you stones: what you buy goes in your safe, to sell loose or set in jewelry. Pay too much for a fake and you lose money.",
 		"tools": ["side", "tester"], "answers": ["dia_natural", "dia_lab", "moissanite", "cz", "glass"],
 		"jobs": [{"type": "appraise", "case": "d_moiss", "carats": 1.0}, {"type": "sell", "case": "d_glass", "carats": 0.2},
 			{"type": "sell", "case": "d_crystal", "carats": 0.1}]},
@@ -76,8 +63,8 @@ const TUTORIAL := {
 }
 
 const UPGRADES := [
-	{"id": "plants", "name": "Leafy plants", "price": 150 * D, "text": "Buyers linger and tip: +10% on every sale."},
-	{"id": "rug", "name": "Soft rug", "price": 250 * D, "text": "Cozy shop: good work earns extra stars."},
+	{"id": "plants", "name": "Leafy plants", "price": 150 * D, "text": "Buyers linger and add a little: +10% on every sale."},
+	{"id": "rug", "name": "Soft rug", "price": 250 * D, "text": "Cozy shop: every visit goes down a little better."},
 	{"id": "goldsign", "name": "Gold shop sign", "price": 350 * D, "text": "One more customer every day."},
 	{"id": "sidecases", "name": "Side display cases", "price": 500 * D, "text": "More stock, and finer, pricier pieces."},
 	{"id": "awning", "name": "Striped awning", "price": 650 * D, "text": "One more customer every day."},
@@ -138,30 +125,28 @@ static func stock(rng: RandomNumberGenerator, fine: bool, day: int) -> Array:
 static func customers_per_day(upgrades: Array) -> int:
 	return 4 + (1 if "goldsign" in upgrades else 0) + (1 if "awning" in upgrades else 0)
 
+const SHIFT := 4.0 / 3.0    # Tim: "make the days 1/3 longer per shift"
+
+## How many walk in over a normal day: more for a better name (the rating, 0..100), fewer while an insult
+## is talked about. They come that much closer together too (queue.gd), so the day is as long either way.
+static func day_count(upgrades: Array, expansion: int, rating: float, talk := 0) -> int:
+	var all := (customers_per_day(upgrades) + Business.extra_customers(expansion)) * SHIFT
+	return maxi(3, roundi(all * Rating.traffic(rating)) - talk)
+
 ## A normal day: at least one buyer, one seller and one appraisal, shuffled. With a cutting desk and a
-## learned cut (`cuts`), at least one customer brings their own rough too. The rating (0..100) decides
-## how many more word of mouth sends in, mostly buyers, and how often a buyer wants two pieces; `talk`
-## insults still going round keep that many away.
+## learned cut (`cuts`), at least one customer brings their own rough too. How many in all is day_count;
+## the rating (0..100) also decides how often a buyer wants two pieces.
 static func normal_jobs(rng: RandomNumberGenerator, upgrades: Array, money: int, expansion := 1,
-		cuts: Array = [], rating := 40, talk := 0) -> Array:
+		cuts: Array = [], rating := 40.0, talk := 0) -> Array:
 	var types := ["buy", "sell", "appraise"]
 	var any := types.duplicate()
 	if not cuts.is_empty():
 		types.append("cut")
 		any.append("cut")
-	var total := customers_per_day(upgrades) + Business.extra_customers(expansion)
+	var total := day_count(upgrades, expansion, rating, talk)
 	while types.size() < total:
-		types.append(any[rng.randi() % any.size()])
-	var word := word_of_mouth(rating) - talk
-	for i in maxi(0, word):
-		types.append("buy" if i % 2 == 0 else any[rng.randi() % any.size()])
-	# A poor name keeps people away, but never the three kinds the shop lives on.
-	for i in maxi(0, -word):
-		if types.size() > (4 if "cut" in types else 3):
-			var spare := types.size() - 1
-			while spare > 0 and types.count(types[spare]) < 2:
-				spare -= 1
-			types.remove_at(spare)
+		# Every other one of the rest is a buyer: they are what a shop mostly sees.
+		types.append("buy" if types.size() % 2 == 0 else any[rng.randi() % any.size()])
 	var two := clampf(0.2 + 0.08 * rating / 20.0, 0.2, 0.6)
 	var out := []
 	while not types.is_empty():

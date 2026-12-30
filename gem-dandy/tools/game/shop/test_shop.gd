@@ -745,7 +745,7 @@ func _desk_and_staff(Gems) -> void:
 	_last_pos.clear()
 	shop.set_view("register", true)
 	_ok(not shop._staff.cashier.visible and not shop.cashier.visible, "at the register you are the only cashier")
-	_ok(not shop.staff_ready("cashier") and shop._staff.cashier.pos.distance_to(shop.BREAK_AT.cashier) < 0.01
+	_ok(not shop.staff_ready("cashier") and shop._staff.cashier.pos.distance_to(shop.WATCH_AT.cashier) < 0.01
 		and shop.staff_ready("appraiser"), "the hired one has stepped back, the others work on")
 	shop.set_view("counter", true)
 	var kept: Node3D = shop._staff.cutter
@@ -929,7 +929,7 @@ func _queues(Gems) -> void:
 		var right := true
 		for role in shop._staff:
 			right = right and shop.staff_ready(role) == (shop.POST[role] != where) \
-				and shop._staff[role].pos.distance_to(shop.BREAK_AT[role] if shop.POST[role] == where else shop.PLAYER_AT[shop.POST[role]]) < 0.01
+				and shop._staff[role].pos.distance_to(shop.WATCH_AT[role] if shop.POST[role] == where else shop.PLAYER_AT[shop.POST[role]]) < 0.01
 		_ok(there and right and nearest[0] > 0.43, "to %s: its employee makes room, the others are at work, nobody bumps (%.2f m)" % [where, nearest[0]])
 	shop.set_staff([])
 	shop.set_manager_desk(false)

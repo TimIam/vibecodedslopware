@@ -1,9 +1,10 @@
 extends Node3D
-## The cutting station and the manager's desk, built from plain shapes. (shop.gd says where people stand
+## The cutting station, the jeweler's bench and the manager's desk, built from plain shapes. (shop.gd says where people stand
 ## at them; room.gd builds the inspection counter.)
 ##
 ## The cutting station is the left-hand end of the front counters: a table with its wheel, worked from
-## the staff's side, its customers across it. West of it the row is left free for a jeweler's bench.
+## the staff's side, its customers across it. The jeweler's bench stands west of it, or in its place until
+## there is a cutting station. Nobody is served across it.
 ## The manager's desk stands behind the counters, looking over them; it comes with the first employee.
 
 const Assets = preload("res://shop/assets.gd")
@@ -13,6 +14,8 @@ const SCALE := 1.25                               # drawn this much bigger
 const DESK_TOP := LOW_TOP * SCALE
 const DESK_AT := Vector3(-2.2, 0.0, 0.0)
 const DESK_SIZE := Vector2(0.68, 0.43)
+const BENCH_AT := Vector3(-2.92, 0.0, 0.0)      # beside the cutting station
+const BENCH_SIZE := Vector2(0.44, 0.38)
 const WHEEL_AT := Vector3(-0.02, LOW_TOP + 0.04, -0.03)    # in the table's own space
 const PIECE_AT := Vector3(0.17, LOW_TOP, 0.02)
 const PIECE_AT_LAP := Vector3(-0.2, LOW_TOP, 0.1)         # beside the wheel when the lap has that place
@@ -31,6 +34,7 @@ var busy := false
 var speed := 0.0
 var manager: Node3D           # the manager's desk
 var nook: Node3D                 # the chair and table for breaks, there with the manager's desk
+var bench: Node3D             # the jeweler's
 
 var _index_gear: Node3D
 var _lap: Node3D
@@ -43,6 +47,8 @@ func build() -> void:
 	_rng.seed = 12
 	_build_desk()
 	desk.visible = false
+	_build_bench()
+	bench.visible = false
 	_build_manager()
 	_build_nook()
 	manager.visible = false
@@ -55,6 +61,10 @@ func staff_blocks() -> Array:
 		return []
 	return [Rect2(MANAGER_AT.x - MANAGER_SIZE.x * 0.5, MANAGER_AT.z - MANAGER_SIZE.y * 0.5, MANAGER_SIZE.x, MANAGER_SIZE.y),
 		Rect2(TABLE_AT.x - 0.15, TABLE_AT.z - 0.15, 0.3, 0.3)]
+
+func set_bench(on: bool) -> void:
+	bench.visible = on
+	bench.position = BENCH_AT if owned else DESK_AT
 
 ## The middle of the computer's screen, to tap on.
 func computer_position() -> Vector3:
@@ -200,6 +210,64 @@ func _build_nook() -> void:
 		ring.position = Vector3(0.055, 0.366, 0.045) + Vector3([-0.03, 0.03, 0.0][i], [0.0, 0.0, 0.016][i], [0.01, 0.01, -0.025][i])
 		table.add_child(ring)
 	Assets.weld(nook)
+
+## The jeweler's bench: a tray of rings, a ring stick, a little anvil, pliers, a glass and a lamp.
+func _build_bench() -> void:
+	bench = Node3D.new()
+	bench.name = "JewelerBench"
+	bench.position = DESK_AT
+	bench.scale = Vector3.ONE * SCALE
+	add_child(bench)
+	var top := LOW_TOP
+	var gold := Color("#eab552")
+	var ink := Color("#3b2346")
+	_table(bench, BENCH_SIZE.x / SCALE, BENCH_SIZE.y / SCALE, top, Color("#8a5236"))
+	_sign(bench, "JEWELER", Vector2(0.27, 0.15), 0.165, 0.152 - 0.016, true)
+	# The leather skin that catches the filings, and a velvet tray with three rings on it.
+	bench.add_child(Assets.box(Vector3(0.16, 0.006, 0.19), Color("#b9784a"), Vector3(0.0, top + 0.003, 0.02), 0.002))
+	bench.add_child(Assets.box(Vector3(0.11, 0.012, 0.085), Color("#7a2f62"), Vector3(-0.085, top + 0.011, 0.075), 0.003))
+	var colours := [Color("#e8486f"), Color("#4a7cf0"), Color("#27b77a")]
+	for i in 3:
+		var at := Vector3(-0.115 + i * 0.03, top + 0.02, 0.075)
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.008
+		ring.outer_radius = 0.013
+		var node := Assets.mesh_node(ring, Assets.flat(gold, 0.25, false, 0.2))
+		node.position = at
+		node.rotation.x = PI / 2.6
+		bench.add_child(node)
+		bench.add_child(_gem_at(colours[i], 0.008, at + Vector3(0, 0.012, -0.004)))
+	# The ring stick, lying across, and the anvil.
+	var stick := Assets.cylinder(0.008, 0.017, 0.15, gold, Vector3(0.075, top + 0.022, 0.07))
+	stick.rotation = Vector3(0, -0.5, PI / 2.0)
+	bench.add_child(stick)
+	bench.add_child(Assets.box(Vector3(0.05, 0.028, 0.035), Color("#6f7a9a"), Vector3(0.1, top + 0.014, -0.045), 0.006))
+	bench.add_child(Assets.box(Vector3(0.085, 0.016, 0.035), Color("#8b96b8"), Vector3(0.1, top + 0.036, -0.045), 0.005))
+	# Pliers with teal grips.
+	for side in [-1.0, 1.0]:
+		var grip := Assets.box(Vector3(0.075, 0.01, 0.011), Color("#2ec4b6"), Vector3(-0.005, top + 0.011, -0.02 + side * 0.014), 0.003)
+		grip.rotation.y = side * 0.2
+		bench.add_child(grip)
+		var jaw := Assets.box(Vector3(0.04, 0.008, 0.007), ink, Vector3(-0.058, top + 0.011, -0.02 - side * 0.004), 0.002)
+		jaw.rotation.y = -side * 0.12
+		bench.add_child(jaw)
+	# A magnifying glass on its stalk, and the lamp.
+	bench.add_child(Assets.cylinder(0.02, 0.025, 0.01, ink, Vector3(-0.13, top + 0.005, -0.075), 0.003))
+	bench.add_child(Assets.cylinder(0.005, 0.005, 0.1, gold, Vector3(-0.13, top + 0.055, -0.075)))
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.026
+	rim.outer_radius = 0.034
+	var glass := Assets.mesh_node(rim, Assets.flat(gold, 0.3, false, 0.2))
+	glass.position = Vector3(-0.13, top + 0.135, -0.075)
+	glass.rotation.x = PI / 2.0
+	bench.add_child(glass)
+	_lamp(bench, Vector3(0.13, top, -0.11), -1.0)
+	Assets.weld(bench)
+
+func _gem_at(colour: Color, radius: float, at: Vector3) -> MeshInstance3D:
+	var gem := _stone(colour, radius)
+	gem.position = at
+	return gem
 
 ## The manager's own desk: a broad top on two drawer blocks, a screen, a ledger, a lamp, a mug, a name
 ## plate for whoever comes round the front, and a high-backed chair.

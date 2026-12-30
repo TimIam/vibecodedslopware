@@ -10,6 +10,9 @@ const Money = preload("res://cashdrawer/money.gd")
 
 ## [words, Rect2 to ring, or null], and for a slide also the Rect2 to slide it to.
 static func current(flow: Node) -> Array:
+	# The bench says what to do on its own screen.
+	if flow.jeweler.is_open():
+		return ["", null]
 	# An open handbook is being read: only the hints about it are said.
 	if flow.main.handbook.is_open() and not ["stone", "loupe", "verdict"].has(flow.stage):
 		return ["", null]

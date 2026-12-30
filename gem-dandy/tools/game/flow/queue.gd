@@ -6,6 +6,10 @@ extends RefCounted
 
 const Days = preload("res://flow/days.gd")
 const People = preload("res://flow/people.gd")
+const Rating = preload("res://data/rating.gd")
+
+const BROWSERS := 4              # places to stand and look round (shop.gd BROWSE_SPOTS)
+const BROWSE := Vector2(4.0, 8.0)    # seconds a buyer looks before getting in line
 
 const PLACE := {"register": "line", "inspect": "inspect", "cut": "cut"}    # the shop's name for each line
 const ROOM := {"register": 5, "inspect": 3, "cut": 2}        # who fits: the one served and those behind
@@ -30,7 +34,10 @@ static func station_of(type: String) -> String:
 static func ticket(job: Dictionary, at: String) -> Dictionary:
 	return {"job": job, "station": at, "stage": "idle" if job.is_empty() else "waiting", "id": -1, "result": {},
 		"seen": {}, "tools_used": {}, "looked_up": false, "highlighted": [], "said": [], "late": LATE,
-		"work": 0.0, "linger": 0.0, "member": {}, "waited": 0.0, "limit": 0.0}
+		"work": 0.0, "work_all": 0.0, "linger": 0.0, "member": {}, "waited": 0.0, "limit": 0.0,
+		# For their review (data/rating.gd): seconds left in line, seconds spent looking round, and what
+		# is left of the looking. "spot" is where they look.
+		"kept": 0.0, "browsed": 0.0, "browse": 0.0, "spot": -1}
 
 func reset() -> void:
 	lines = {"register": [], "inspect": [], "cut": []}
@@ -84,8 +91,14 @@ func arrive(alone := false) -> Dictionary:
 	var line: Array = lines[t.station]
 	line.append(t)
 	var at := line.size() - 1
-	t.id = flow.main.shop.spawn_customer(People.look(t.job.person), PLACE[t.station], at)
-	next_in = Days.WITH_GAP if flow.tutorial() else Days.arrival_gap(Game.day)
+	# A buyer has a look round first, if there is a place to: on their own days, and not in tests.
+	if t.station == "register" and not flow.fast and not flow.tutorial():
+		t.spot = _free_spot()
+		if t.spot >= 0:
+			t.browse = flow.rng.randf_range(BROWSE.x, BROWSE.y)
+	t.id = flow.main.shop.spawn_customer(People.look(t.job.person), "browse" if t.spot >= 0 else PLACE[t.station],
+		t.spot if t.spot >= 0 else at)
+	next_in = Days.WITH_GAP if flow.tutorial() else gap()
 	Sfx.play("bell")
 	if at == 0:
 		_to_front(t)
@@ -96,6 +109,25 @@ func arrive(alone := false) -> Dictionary:
 			arrive()
 	return t
 
+## Seconds to the next one: closer together the better the shop's name.
+func gap() -> float:
+	return Days.arrival_gap(Game.day) / Rating.traffic(Game.reputation)
+
+func _free_spot() -> int:
+	var taken := everyone().filter(func(t): return t.browse > 0.0).map(func(t): return t.spot)
+	for i in BROWSERS:
+		if not i in taken:
+			return i
+	return -1
+
+## Done looking: to their place in the line.
+func _join_line(t: Dictionary) -> void:
+	t.browse = 0.0
+	t.spot = -1
+	t.late = LATE
+	flow.main.shop.customer_go(t.id, PLACE[t.station], index_of(t))
+	flow._refocus()
+
 ## They are first in line now: a buyer makes up their mind about what is in the counters.
 func _to_front(t: Dictionary) -> void:
 	t.stage = "walking"
@@ -104,7 +136,7 @@ func _to_front(t: Dictionary) -> void:
 
 ## The shop says they have got where they were going.
 func reached(t: Dictionary) -> void:
-	if t.stage == "walking" and is_head(t):
+	if t.stage == "walking" and t.browse <= 0.0 and is_head(t):
 		flow.with_ticket(t, flow._greet)
 
 ## Off they go, and everyone behind moves up.
@@ -116,7 +148,8 @@ func leave(t: Dictionary) -> void:
 	line.remove_at(at)
 	flow.main.shop.customer_leave(t.id, t.job.happy)
 	for i in range(at, line.size()):
-		flow.main.shop.customer_go(line[i].id, PLACE[t.station], i)
+		if line[i].browse <= 0.0:    # whoever is still looking round joins when they are done
+			flow.main.shop.customer_go(line[i].id, PLACE[t.station], i)
 	var front := head(t.station)
 	if at == 0 and not front.is_empty():
 		_to_front(front)
@@ -126,6 +159,8 @@ func leave(t: Dictionary) -> void:
 
 ## Whether this one's patience is running: nobody has started on them, neither the player nor staff.
 func waiting(t: Dictionary) -> bool:
+	if t.browse > 0.0:    # happily looking round
+		return false
 	match t.stage:
 		"waiting", "walking":
 			return true
@@ -163,19 +198,31 @@ func _coming(t: Dictionary) -> bool:
 	var helper: Dictionary = flow.team.worker(t.job)
 	return not helper.is_empty() and not flow.team.ready(helper)
 
+## How a second of this one's visit feels: all of it left in line or with staff at work, a quarter of it
+## with you seeing to them, nothing once they have what they came for.
+func _felt(t: Dictionary) -> float:
+	if waiting(t) or t.stage == "staff":
+		return 1.0
+	if t.station == station and is_head(t) and t.stage in BEGUN:
+		return Rating.ATTENDED
+	return 0.0
+
 ## Arrivals, staff at work, the waiting. Not run in tests (flow.fast), which call things themselves.
 func process(delta: float) -> void:
 	# Nothing moves on while the handbook, the office or the cutting desk has the player's eyes.
 	if flow.main.handbook.is_open() or flow.main.office.is_open() or flow.main.cutting.is_open():
 		return
 	if closing >= 0.0:
+		if flow.jeweler.is_open():    # the day does not end over a half-made ring
+			return
 		closing -= delta
 		if closing < 0.0:
 			flow.end_day()
 		return
 	if pending():
 		if empty():
-			next_in = minf(next_in, Days.QUIET_GAP)    # an empty shop is not left standing
+			# An empty shop is not left standing, but a better name fills it sooner.
+			next_in = minf(next_in, Days.QUIET_GAP if flow.tutorial() else maxf(Days.QUIET_GAP, gap() * 0.25))
 		next_in -= delta
 		# In the lessons only those marked for it walk in on top of each other.
 		if next_in <= 0.0 and (empty() or not flow.tutorial() or _next_spec().get("with", false)):
@@ -185,11 +232,19 @@ func process(delta: float) -> void:
 	for t in everyone():
 		if flow.mode != "job" or index_of(t) < 0:
 			continue
+		if t.browse > 0.0:
+			t.browse -= delta
+			t.browsed += delta
+			if t.browse <= 0.0:
+				_join_line(t)
+		elif not flow.tutorial():
+			t.kept += delta * _felt(t)
 		match t.stage:
 			"walking":
-				t.late -= delta
-				if t.late <= 0.0:
-					reached(t)
+				if t.browse <= 0.0:
+					t.late -= delta
+					if t.late <= 0.0:
+						reached(t)
 			"staff":
 				t.work -= delta
 				if t.work <= 0.0:

@@ -1,5 +1,6 @@
 extends RefCounted
-## The cutting desk's three uses: lessons on glass, the shop's own rough and customers' orders.
+## The cutting desk's uses: lessons on glass, the shop's own rough, customers' orders and taking a chip off a
+## stone from the safe.
 ## The desk itself is cut/cutting.gd; this opens it, and settles up when it says it is done.
 
 const Style = preload("res://ui/style.gd")
@@ -9,6 +10,8 @@ const Days = preload("res://flow/days.gd")
 const People = preload("res://flow/people.gd")
 const Ui = preload("res://flow/ui.gd")
 const Screens = preload("res://flow/screens.gd")
+const Rating = preload("res://data/rating.gd")
+const Jewelry = preload("res://data/jewelry.gd")
 
 var flow: Node
 var task := {}            # what the open desk is for: {why: "lesson"|"own"|"order", cut, species, index}
@@ -136,6 +139,33 @@ func _own_done(t: Dictionary, score: float) -> void:
 		"superb": "Superb!"}[quality.id]
 	flow.news.tell(head, words)
 
+# ---------------------------------------------------------------- a stone from the safe
+
+## The jeweler's bench asks for a chipped stone to be recut. The score is how far the chip comes off.
+func recut(id: String) -> bool:
+	var stone: Dictionary = flow.jeweler.stone(id)
+	var cuts := usable()
+	if stone.is_empty() or cuts.is_empty() or not task.is_empty():
+		return false
+	task = {"why": "recut", "id": id, "cut": cuts[0], "species": stone.species}
+	flow.main.bench.visible = false
+	_open({"species": stone.species, "cut": cuts[0], "practice": false,
+		"title": "Recut your %s" % Jewelry.short_name(stone.truth), "pay": "recut"})
+	return true
+
+func _recut_done(t: Dictionary, score: float) -> void:
+	var stone: Dictionary = flow.jeweler.stone(t.id)
+	if not stone.is_empty():
+		stone.recut = Business.percent(score)
+		if flow.mode != "job":
+			Game.save_game()
+	_back_to_bench(t)
+
+func _back_to_bench(t: Dictionary) -> void:
+	flow.main.shop.set_view("bench" if flow.mode == "job" else flow.home_view())
+	flow.main.bench.visible = true
+	flow.main.bench.work(t.id)
+
 # ---------------------------------------------------------------- customers' orders
 
 func accept_order() -> void:
@@ -154,22 +184,23 @@ func decline_order() -> void:
 	Game.order_taught = true
 	flow.job["teach"] = false
 	flow.stage = "done"
+	flow.review(Rating.TURNED_DOWN)
 	flow.day_log.append({"text": "You turned down %s's cutting order." % flow.job.person.name, "good": 0})
 	flow.main.shop.customer_emote(flow.customer_id, "wave")
 	flow._talk("No worries. Another time, then!", [{"text": "Bye!", "call": flow.carry_on}])
 
-## A customer's stone cut with this score: the fee, stars and experience, the same for player and cutter.
-func settle(cut: String, score: float) -> Dictionary:
+## A customer's stone cut with this score: the fee, their review and the experience, the same for player
+## and cutter. `member` is your cutter, {} for you.
+func settle(cut: String, score: float, member := {}) -> Dictionary:
 	var quality: Dictionary = Business.quality_for(score)
 	var fee := Business.service_fee(cut, score)
-	var stars: int = Days.CUT_STARS[quality.id]
-	if stars > 0 and "rug" in Game.upgrades:
-		stars += 1
 	Game.add_money(fee)
-	var moved := Game.add_reputation(stars)
+	var moved: float = flow.review(Rating.CUT[quality.id], member)
 	if quality.id != "chipped":
 		flow.gain_xp(Business.XP.cut)
-	return {"quality": quality, "fee": fee, "stars": stars, "moved": moved, "happy": quality.id != "chipped"}
+	if member.is_empty():
+		flow.coach("cutter")
+	return {"quality": quality, "fee": fee, "score": flow.cur.score, "moved": moved, "happy": quality.id != "chipped"}
 
 func _order_done(t: Dictionary, score: float) -> void:
 	var job: Dictionary = flow.job
@@ -199,7 +230,7 @@ func _order_done(t: Dictionary, score: float) -> void:
 		"%s, %d%%" % [quality.name.to_lower(), Business.percent(score)], flow.signed(got.fee)], "good": 1 if got.happy else -1})
 	flow._view()
 	flow.main.shop.put_item(Business.cut_piece(t.species, t.cut, score, "order"), "inspect")
-	flow.result = {"head": head, "color": color, "lines": lines, "stars": got.stars, "moved": got.moved, "who": job.person.name,
+	flow.result = {"head": head, "color": color, "lines": lines, "score": got.score, "moved": got.moved, "who": job.person.name,
 		"picture": flow.main.cutting.keepsake,
 		"say": People.pick(People.CUT_SAYS[quality.id], flow.rng)}
 	flow.stage = "result"
@@ -229,6 +260,8 @@ func on_finished(outcome: Dictionary) -> void:
 			_own_done(t, score)
 		"order":
 			_order_done(t, score)
+		"recut":
+			_recut_done(t, score)
 
 ## Walking away: a paid lesson can be taken again, a rough stone stays rough, an order waits.
 func on_cancelled() -> void:
@@ -237,7 +270,9 @@ func on_cancelled() -> void:
 	var t := task
 	task = {}
 	flow.main.shop.set_desk_busy(false)
-	if t.why == "order":
+	if t.why == "recut":
+		_back_to_bench(t)
+	elif t.why == "order":
 		flow.stage = "greet"
 		flow._view()
 		flow._say_greet()

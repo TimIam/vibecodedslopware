@@ -5,12 +5,12 @@ extends RefCounted
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
 const Business = preload("res://data/business.gd")
+const Rating = preload("res://data/rating.gd")
 const Days = preload("res://flow/days.gd")
+const Screens = preload("res://flow/screens.gd")
 const Barter = preload("res://barter/rules.gd")
 const Ui = preload("res://flow/ui.gd")
 
-const WORK := 2.4           # seconds at the work for a beginner
-const QUICKER := 0.25       # less for each step of skill
 const LINGER := 3.2         # how long the outcome stays before that customer goes
 const STATION := {"cashier": "register", "appraiser": "inspect", "cutter": "cut"}
 
@@ -80,7 +80,28 @@ func start(who: Dictionary) -> void:
 	if flow.fast or job.has("call"):    # nothing left to study: the call is made, only the deal is open
 		finish()
 	else:
-		flow.cur.work = WORK - QUICKER * (int(member.skill) - 1)
+		flow.cur.work = seconds(member, job)
+		flow.cur.work_all = flow.cur.work
+
+## How long they take over this one: a good one is much quicker (data/business.gd).
+func seconds(who: Dictionary, job: Dictionary) -> float:
+	var skill := int(who.skill)
+	match who.role:
+		"cashier":
+			if job.items.is_empty():
+				return Business.scan_seconds(skill)
+			return job.items.size() * Business.scan_seconds(skill) + Business.pay_seconds(skill, job.get("method", "cash"))
+		"appraiser":
+			return Business.inspect_seconds(skill)
+	return Business.cut_seconds(skill)
+
+## Tips are their own, and go to getting better (data/business.gd).
+func earn(who: Dictionary, amount: int) -> void:
+	if Business.learn(who, amount) > 0:
+		var news := "%s is now a %d star %s!" % [who.name, int(who.skill), Business.ROLES[who.role].name.to_lower()]
+		flow.day_news.append(news)
+		flow.toast(news, Style.GOLD.darkened(0.3), 2.0)
+		Sfx.play("sparkle")
 
 ## The player has walked away from a customer they had begun on: whoever is hired here picks them up from
 ## where they were left. A till half way through is shut and rung up again (no money has moved yet), a
@@ -138,6 +159,7 @@ func finish() -> void:
 	var job: Dictionary = flow.job
 	var out: Dictionary
 	var before := Game.reputation
+	var skill := int(member.skill)    # as they served them: the tip may teach them something
 	match member.role:
 		"cashier":
 			out = _serve()
@@ -146,18 +168,27 @@ func finish() -> void:
 		_:
 			shop.set_desk_busy(false)
 			out = _cut()
+	# Their tip is their own: it never goes near the register.
+	var total := 0
+	for it in job.get("items", []):
+		total += int(it.price)
+	var tip := Business.tip(member.role, total, flow.cur.get("score", 0.0))
+	if tip > 0:
+		out.line += " They tipped me %s!" % Ui.money(tip)
+		earn(member, tip)
 	flow.day_log.append({"text": out.log, "good": out.good})
 	job.happy = out.happy
 	var words: String = out.line
 	var note := ""
 	if out.money != 0:
 		note = flow.signed(out.money)
-	var moved: int = Game.reputation - before    # not out.stars: five stars takes no more
-	if moved != 0:
-		note += ("   " if note != "" else "") + "%s%.2f stars" % ["+" if moved > 0 else "-", absf(moved) / 20.0]
+	var moved: float = Game.reputation - before
+	if absf(moved) >= 0.2:    # a hundredth of a star, the least that is written
+		note += ("   " if note != "" else "") + Screens.star_change(moved)
 	if note != "":
 		# Once, and for as long as their line is up.
-		flow.toast(note, Style.RED if out.money < 0 or out.good < 0 else Style.GREEN, LINGER - 0.5)
+		var spent: bool = out.get("spent", false) and out.good >= 0
+		flow.toast(note, Style.PLUM if spent else (Style.RED if out.money < 0 or out.good < 0 else Style.GREEN), LINGER - 0.5)
 	shop.staff_gesture(member.role, "cheer" if out.good > 0 else ("shrug" if out.good < 0 else "nod"))
 	shop.customer_emote(flow.customer_id, "happy" if out.happy else "angry")
 	Sfx.play("kaching" if member.role == "cashier" and out.good > 0 else "stamp")
@@ -169,17 +200,14 @@ func finish() -> void:
 func _serve() -> Dictionary:
 	var job: Dictionary = flow.job
 	if job.items.is_empty():
-		Game.add_reputation(Days.EMPTY_STARS)
-		return {"line": "Sorry, we're clean out! The office can restock us.", "money": 0, "stars": Days.EMPTY_STARS,
+		flow.review(Rating.NOTHING_TO_SELL, member)
+		return {"line": "Sorry, we're clean out! The office can restock us.", "money": 0,
 			"good": -1, "happy": false, "log": "%s: the counters were empty." % job.person.name}
 	var total := 0
 	for it in job.items:
 		total += int(it.price)
-	var extra := Business.cashier_tip(int(member.skill), total)    # a good cashier is tipped
-	var take: int = total + flow.tip_on(total) + extra
-	# A new cashier is not quite as charming as you are.
-	var stars := (Days.SALE_STARS if int(member.skill) >= 3 else 1) + (1 if "rug" in Game.upgrades else 0)
-	Game.add_reputation(stars)
+	var take: int = total + flow.tip_on(total)
+	flow.review(0.0, member)
 	if job.get("method", "cash") == "card":
 		Sfx.play("scan")    # the card reader's beep
 	else:
@@ -188,10 +216,7 @@ func _serve() -> Dictionary:
 	var names: String = " and the ".join(PackedStringArray(job.items.map(func(it): return Business.spoken(it))))
 	var line := "Sold the %s!" % names
 	var log := "%s sold %s the %s. %s" % [member.name, job.person.name, names, flow.signed(take)]
-	if extra > 0:
-		line += " They tipped me %s, it's in the register." % Ui.money(extra)
-		log += " (%s tip)" % Ui.money(extra)
-	return {"line": line, "money": take, "stars": stars, "good": 1, "happy": true, "log": log}
+	return {"line": line, "money": take, "good": 1, "happy": true, "log": log}
 
 func _read_stone() -> Dictionary:
 	var job: Dictionary = flow.job
@@ -199,7 +224,7 @@ func _read_stone() -> Dictionary:
 	var made: bool = job.has("call")    # the player's, before they walked away: it stands
 	var kind: String = job.call if made else Business.appraiser_call(member, stone, flow.rng)
 	if not made:
-		job["stars"] = flow.grade(kind)
+		job["points"] = flow.grade(kind)
 	var right: bool = job.right
 	var called := Gems.kind_name(kind)
 	var line := ("We'll go with your call: %s." if made else "I'd call it: %s.") % called
@@ -235,20 +260,22 @@ func _read_stone() -> Dictionary:
 			line += " Cash is short, so I said no." if short else " Not worth buying."
 			log += " Not bought."
 		elif haggle.paid > 0:
-			line += " Bought for %s." % Ui.money(haggle.paid)
-			log += " Bought for %s." % Ui.money(haggle.paid)
+			line += " Bought for %s. It's in the safe." % Ui.money(haggle.paid)
+			log += " Bought for %s, in the safe." % Ui.money(haggle.paid)
 		else:
 			line += {"insulted": " They stormed off.", "patience": " We couldn't agree a price.",
 				"second_thoughts": " They kept it.", "declined": " They wanted too much."}[haggle.reason]
 			log += " The seller walked." if haggle.reason == "insulted" else " Not bought."
-	if money != 0:
-		log += " %s" % flow.signed(money)
-	if job.type == "sell" and right and kind == "lab" and money < 0:
+	var spent: bool = haggle.get("paid", 0) > 0    # money out for a stone is not money lost
+	var other: int = money + haggle.paid if spent else money
+	if other != 0:
+		log += " %s" % flow.signed(other)
+	if job.type == "sell" and right and kind == "lab" and money < 0 and not spent:
 		line += " Money well spent: no bench could settle that one."
 	var good := 1
 	if not right:
 		good = 0 if kind == "lab" else -1
-	return {"line": line, "money": money, "stars": job.stars, "good": good, "happy": happy, "log": log}
+	return {"line": line, "money": money, "good": good, "happy": happy, "log": log, "spent": spent}
 
 ## The appraiser's own go at the price, or {} when there is nothing to haggle over.
 func _haggle(stone: Dictionary) -> Dictionary:
@@ -272,7 +299,7 @@ func _finish_haggle(h: RefCounted) -> Dictionary:
 func _cut() -> Dictionary:
 	var job: Dictionary = flow.job
 	var score := Business.cutter_score(member, flow.rng)
-	var got: Dictionary = flow.desk.settle(job.cut, score)
+	var got: Dictionary = flow.desk.settle(job.cut, score, member)
 	var quality: Dictionary = got.quality
 	var one: String = Gems.SPECIES[job.species].one
 	Game.order_taught = true
@@ -282,5 +309,5 @@ func _cut() -> Dictionary:
 	flow.main.shop.put_item(Business.cut_piece(job.species, job.cut, score, "order"), "inspect")
 	if not got.happy:
 		line = "Oh no, I chipped it. A %d%% cut: only %s." % [percent, Ui.money(got.fee)]
-	return {"line": line, "money": got.fee, "stars": got.stars, "good": 1 if got.happy else -1, "happy": got.happy,
+	return {"line": line, "money": got.fee, "good": 1 if got.happy else -1, "happy": got.happy,
 		"log": "%s cut %s's %s: %s, %d%%. %s" % [member.name, job.person.name, one, quality.name.to_lower(), percent, flow.signed(got.fee)]}

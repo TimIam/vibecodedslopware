@@ -5,12 +5,14 @@ const Touch = preload("res://ui/touch.gd")
 const Style = preload("res://ui/style.gd")
 const Gems = preload("res://data/gems.gd")
 const Days = preload("res://flow/days.gd")
+const Rating = preload("res://data/rating.gd")
 const Barter = preload("res://barter/rules.gd")
 const Business = preload("res://data/business.gd")
 const Ui = preload("res://flow/ui.gd")
 const Stars = preload("res://flow/stars.gd")
 const Hints = preload("res://flow/hints.gd")
 const Portrait = preload("res://cut/portrait.gd")
+const Jewelry = preload("res://data/jewelry.gd")
 
 static func _button(box: Node, text: String, fill: Color, call: Callable, text_color := Style.INK, size := 19) -> Button:
 	var b := Ui.wide_button(text, fill, size, text_color)
@@ -65,14 +67,15 @@ static func intro(card: Control, flow: Node) -> void:
 	if normal:
 		if Game.day == Days.CALM_DAY:
 			_tip(card.body, "On your own now. Buyers line up at the register and stones go to the inspection counter: run between the two.")
+			_tip(card.body, "Your stars are what people made of their visits: be quick and get it right. "
+				+ "The more stars, the busier the shop.")
 		elif Game.day == Days.CALM_DAY + 1:
 			_tip(card.body, "From today nobody waits for ever. Watch the little bars over their heads.")
-		var word := Days.word_of_mouth(Game.reputation)
 		if Barter.talk(Game.sour) > 0:
 			_tip(card.body, "People are still talking about a low offer: fewer will come in, and good work counts half.")
-		elif word > 0:
-			_tip(card.body, "Your good name is bringing %d more in today." % word)
-		elif word < 0:
+		elif Rating.traffic(Game.reputation) > 1.15:
+			_tip(card.body, "Your good name is bringing more people in today. Keep them moving.")
+		elif Rating.traffic(Game.reputation) < 0.85:
 			_tip(card.body, "Your rating is keeping people away today.")
 	if normal and Game.stock.is_empty():
 		_tip(card.body, "Your counters are empty! Restock in the office, or buyers will leave.")
@@ -80,8 +83,15 @@ static func intro(card: Control, flow: Node) -> void:
 	if normal and wages > Game.money:
 		_tip(card.body, "The register can't cover today's wages (%s). Give someone the day off in the office." % Ui.money(wages))
 	_button(card.foot, "Open the door", Style.GREEN, flow.open_door, Color.WHITE, 22)
+	_bench_button(card.foot, flow)
 	if normal:
 		_button(card.foot, "Visit the office", Style.GOLD, flow.open_office, Style.INK, 18)
+
+## Between days the bench is a button, once there is anything to do at it.
+static func _bench_button(box: Node, flow: Node) -> void:
+	if Game.safe.is_empty():
+		return
+	_button(box, "Jeweler's bench (%d)" % Game.safe.size(), Style.TEAL, flow.jeweler.open.bind(""), Color.WHITE, 18)
 
 static func verdict(card: Control, flow: Node) -> void:
 	card.clear()
@@ -115,21 +125,47 @@ static func result(card: Control, flow: Node) -> void:
 		card.body.add_child(Portrait.new(r.picture, 96.0 if card.size.y < 560.0 else 150.0))
 	for line in r.lines:
 		card.body.add_child(Ui.text(line.text, 18, line.color))
-	if r.stars != 0:
+	if r.has("score"):
 		var row := Ui.hbox()
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		var stars := Stars.new(22.0)
 		stars.value = Game.stars()
 		row.add_child(stars)
-		var moved: int = r.get("moved", r.stars)    # five stars takes no more, none loses no more
-		var words := star_change(moved)
-		if moved == 0:
-			words = "Already 5 stars" if r.stars > 0 else "No stars to lose"
-		row.add_child(Style.label(words, 18, Style.GREEN if moved > 0 else (Style.RED if moved < 0 else Style.SOFT)))
+		var moved: float = r.moved
+		var words := "Their visit: %s" % Rating.words(r.score)
+		if absf(moved) >= 0.2:
+			words += "   %s" % star_change(moved)
+		row.add_child(Style.label(words, 18, Style.GREEN if moved >= 0.2 else (Style.RED if moved <= -0.2 else Style.SOFT)))
 		card.body.add_child(row)
+	var bought: String = r.get("bought", "")
+	var stone: Dictionary = flow.jeweler.stone(bought) if bought != "" else {}
+	if not stone.is_empty():    # the quick way out, for one not worth setting
+		var loose: int = Jewelry.loose(stone)
+		var side: bool = card.size.y < 700.0    # a short screen: the two buttons share a row
+		var foot: Node = card.foot
+		if side:
+			foot = Ui.hbox(8)
+			card.foot.add_child(foot)
+		_button(foot, ("Sell loose: %s" if side else "Sell it loose now: %s") % (Ui.money(loose) if loose > 0 else "nothing"),
+			Style.GOLD, flow.sell_from_result, Style.INK, 18)
+		_button(foot, "Carry on", Style.GREEN, flow.carry_on, Color.WHITE, 22)
+		return
 	_button(card.foot, "Carry on", Style.GREEN, flow.carry_on, Color.WHITE, 22)
 
-static func star_change(points: int) -> String:
+## "7 visits, 4.1 stars each on average. 2 waited too long.", or "" for a day with nobody.
+static func review_words(scores: Array, kept: int) -> String:
+	if scores.is_empty():
+		return ""
+	var sum := 0.0
+	for s in scores:
+		sum += s
+	var words := "%d %s, %.1f stars each on average." % [scores.size(), "visit" if scores.size() == 1 else "visits",
+		sum / scores.size() / 20.0]
+	if kept > 0:
+		words += " %d waited too long." % kept
+	return words
+
+static func star_change(points: float) -> String:
 	return "%s%.2f stars" % ["+" if points >= 0 else "-", absf(points) / 20.0]
 
 static func summary(card: Control, flow: Node, keep_place := false) -> void:
@@ -153,7 +189,13 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 	row.add_child(stars)
 	row.add_child(Style.label(star_change(flow.day_stars), 17, Style.SOFT))
 	card.body.add_child(row)
+	var reviews := review_words(flow.day_scores, flow.day_kept)
+	if reviews != "":
+		card.body.add_child(Ui.text(reviews, 16, Style.PLUM, true))
 	_level_bar(card.body)
+	var safe: String = flow.jeweler.safe_words()
+	if safe != "":
+		card.body.add_child(Ui.text(safe, 16, Style.PLUM, true))
 	for words in flow.day_news:
 		_tip(card.body, words)
 	var wages := Business.wages(Game.staff)
@@ -170,6 +212,7 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 		var gaps: int = flow.capacity() - Game.stock.size()
 		card.body.add_child(Ui.text("The counters have %d empty %s. Restock in the office."
 			% [gaps, "place" if gaps == 1 else "places"], 16, Style.PLUM, true))
+	_bench_button(card.foot, flow)
 	_button(card.foot, "Open the office", Style.GOLD, flow.open_office, Style.INK, 22)
 	_button(card.foot, "Open day %d" % Game.day, Style.GREEN, flow.next_day, Color.WHITE, 22)
 	_button(card.foot, "Title screen", Style.PAPER, flow.show_title, Style.INK, 17)
