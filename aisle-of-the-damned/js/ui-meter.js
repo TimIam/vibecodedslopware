@@ -4,9 +4,11 @@
 // Its place (place(), twice a second):  slot   between the chat and the action bar, standing on the same line. Where they nearly
 //                                              touch, the chat gives up some of its width (never under CHAT.least).
 //                                       over   no room for that: on top of the chat's right end, as many rows as fit
+//                                       free   where the player dragged it, by its head (js/ui-layout.js keeps the place)
 // Folded it is only its head. On a phone it starts folded, and is not there at all when even the head has no room.
 // The tab, folded or not, and the switch in Settings are remembered (js/ui-prefs.js).
 import * as Prefs from './ui-prefs.js';
+import * as Layout from './ui-layout.js';
 import { short } from './ui-format.js';
 
 const WIDE = { least: 132, good: 150, most: 190, over: 160, folded: 88 }, CHAT = { least: 280, good: 350 }, GAP = 6, ROWS = 6, FOOT = 10;      // interface pixels, as css/meter.css has them
@@ -29,7 +31,20 @@ export function init(opts) {
   [head, body] = box.children; time = head.querySelector('.mtime'); foldBtn = head.querySelector('.mfold'); tabs = [...head.querySelectorAll('[data-tab]')];
   for (const b of tabs) { b.onclick = ev => { if (ev.detail) b.blur(); Prefs.set('meterTab', b.dataset.tab); refresh(); }; b.onpointerenter = ev => ev.pointerType !== 'touch' && o.showTip?.(ev, about(b.dataset.tab), { foot: 'meter' }); b.onpointerleave = () => o.hideTip?.(); }
   foldBtn.onclick = ev => { if (ev.detail) foldBtn.blur(); Prefs.set(openKey(), !open()); latch = ''; refresh(); };
-  Prefs.onChange(k => { if (k === 'meter') refresh(); });
+  Prefs.onChange(k => { if (k === 'meter') refresh(); }); Layout.onChange(id => { if (box.hidden && !Prefs.get('meter')) return; if (id === null || id === 'meter') { latch = ''; if (!box.hidden) place(); } });
+  handle();
+}
+// Its head is the handle: a press that moves more than a few pixels drags it, any other is still a click on what is there.
+function handle() {
+  let d = null, dragged = false;
+  head.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; const r = box.getBoundingClientRect(); dragged = false; d = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, l: r.left, t: r.top }; });
+  addEventListener('pointermove', ev => {
+    if (!d || ev.pointerId !== d.id) return; const dx = ev.clientX - d.x, dy = ev.clientY - d.y; if (!dragged && Math.hypot(dx, dy) < 5) return;
+    if (!dragged) { dragged = true; box.classList.add('dragging'); o.hideTip?.(); try { head.setPointerCapture(d.id); } catch { } }
+    const s = Prefs.ui.scale || 1, r = box.getBoundingClientRect(), W = innerWidth, H = innerHeight; Layout.set('meter', { x: Layout.inside((d.l + dx) / s, r.width / s, W / s) / (W / s), y: Layout.inside((d.t + dy) / s, r.height / s, H / s) / (H / s) });
+  });
+  const end = ev => { if (d && ev.pointerId === d.id) { d = null; box.classList.remove('dragging'); setTimeout(() => { dragged = false; }); } }; addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  head.addEventListener('click', ev => { if (dragged) { ev.stopPropagation(); ev.preventDefault(); } }, true);
 }
 const openKey = () => (small.matches ? 'meterOpenSmall' : 'meterOpen'), open = () => !!Prefs.get(openKey()), tab = () => (Prefs.get('meterTab') === 'healing' ? 'healing' : 'damage');
 function refresh() { drawn = ''; drawAt = placeAt = 0; sync(); }
@@ -74,6 +89,7 @@ function chatGives(n) {
   if (n === take) return; take = n;
   const hud = document.getElementById('hud'), log = document.getElementById('log'); hud.classList.toggle('metered', n > 0); hud.style.setProperty('--metertake', n + 'px'); if (log) log.scrollTop = log.scrollHeight;
 }
+const touches = (a, b) => a.right + 4 > b.left && a.left - 4 < b.right && a.bottom + 4 > b.top && a.top - 4 < b.bottom;
 function hide(yes) { if (box.hidden !== yes) box.hidden = yes; }
 function stand(m, left, bottom, width, n, folded) {
   hide(false); room = n; mode = m;
@@ -85,9 +101,14 @@ function place() {
   const ui = Prefs.ui.scale || 1, W = innerWidth / ui, H = innerHeight / ui, HEAD = touch.matches ? 38 : 25, ROW = touch.matches ? 21 : 18, PAD = 5;
   const rect = e => { const r = e?.getBoundingClientRect(); return r && r.width > 2 && r.height > 2 ? { l: r.left / ui, r: r.right / ui, t: r.top / ui, b: r.bottom / ui } : null; }, one = s => rect(document.querySelector(s));
   const chat = one('#chat'), bar = one('#actionbar'); if (!chat || !bar || bar.r - bar.l < 100) { chatGives(0); return hide(true); }
+  const spot = Layout.at('meter');
+  if (spot) {      // it stands where it was put; the rows go down from its head, and it moves up when they would leave the screen
+    const fold = !open(), n = fold ? 0 : Math.max(1, Math.min(ROWS, G.meter.list().length, Math.floor((H - HEAD - PAD - 2 * Layout.EDGE) / ROW))), w = fold ? WIDE.folded : WIDE.most, h = fold ? HEAD : HEAD + PAD + n * ROW - 2;
+    chatGives(0); latch = ''; return stand('free', Layout.inside(spot.x * W, w, W), H - h - Layout.inside(spot.y * H, h, H), w, n, fold);
+  }
   const isOpen = open(), size = [innerWidth, innerHeight, ui].join(), pet = one('#petbar'), key = size + !!pet, n = Math.min(ROWS, Math.max(1, G.meter.list().length));
   if (seen !== size) { seen = size; latch = mode = ''; chatGives(0); return hide(true); }      // the window changed: the bar settles first (ui-attack.js), half a second
-  if (!small.matches && chat.b > bar.t) {
+  if (!small.matches && chat.b > bar.t && !Layout.moved('chat') && !Layout.moved('bar')) {
     const full = chat.r - chat.l + take, free = bar.l - chat.l - 2 * GAP; let w = Math.min(WIDE.most, free - full);
     if (!isOpen) { if (w >= WIDE.folded) { chatGives(0); return stand('slot', chat.l + full + GAP, FOOT, WIDE.folded, 0, true); } }
     else if (latch !== key) {
@@ -109,6 +130,7 @@ function place() {
     const high = y - Math.max(0, ...near.filter(b => b.b <= y - HEAD + 1).map(b => b.b)) - GAP, fit = isOpen ? Math.min(n, Math.floor((high - HEAD - PAD) / ROW)) : 0;
     if (high >= HEAD && (!best || fit > best.fit)) best = { x, y, fit };
   }
+  if (!best && Layout.moved('chat') && c.b + GAP + HEAD + PAD + ROW * n < H) best = { x: Math.max(GAP, c.r - w), y: c.b + GAP + HEAD + (isOpen ? PAD + ROW * n : 0), fit: isOpen ? n : 0 };      // the chat stands at the top: under it
   if (!best) return hide(true);
   const folded = best.fit < 1; stand('over', folded ? best.x + w - WIDE.folded : best.x, H - best.y, folded ? WIDE.folded : w, folded ? 0 : best.fit, folded);
 }
@@ -119,7 +141,7 @@ export function sync(now = performance.now()) {
   if (!Prefs.get('meter') || !G.hero || !G.char || INDOORS.has(G.mode) || G.pvp?.active || document.getElementById('hud').classList.contains('hidden')) { if (!box.hidden) { hide(true); chatGives(0); placeAt = 0; } return; }
   const chat = document.getElementById('chat');
   if (chat.classList.contains('active')) {                 // the open chat is wider and taller: whatever stands there makes way
-    if (!box.hidden && chat.getBoundingClientRect().right + 4 > box.getBoundingClientRect().left) { hide(true); placeAt = 0; }
+    if (!box.hidden && touches(chat.getBoundingClientRect(), box.getBoundingClientRect())) { hide(true); placeAt = 0; }
     if (box.hidden) return;
   } else if (now >= placeAt) { placeAt = now + 500; place(); }
   if (box.hidden) return;
@@ -127,5 +149,7 @@ export function sync(now = performance.now()) {
   if (sig === drawn || (now < drawAt && drawn && G.meter.on)) return;
   drawn = sig; drawAt = now + 500; draw();
 }
+/** How much of its width the chat gives up for it, in interface pixels. */
+export const taken = () => take;
 /** For tests: what it shows. */
 export const state = () => ({ shown: !box.hidden, mode, tab: tab(), folded: box.classList.contains('folded'), take, draws, time: time.textContent, live: box.classList.contains('live'), rows: rows.filter(r => !r.e.hidden).map(r => ({ name: r.name.textContent, per: r.per.textContent, total: r.total.textContent, bar: parseFloat(r.bar.style.width) || 0 })) });

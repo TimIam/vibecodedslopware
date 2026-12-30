@@ -1,9 +1,12 @@
 // The attack button at the left end of the action bar: your own attack, on and off (Tim: "show some way that it's active when you
 // are attacking something, so you can turn off and on attacking"). It keeps no state: it shows G.control.attacking().
 import * as Keys from './ui-keys.js';
+import * as Layout from './ui-layout.js';
+import * as Prefs from './ui-prefs.js';
+import { taken } from './ui-meter.js';
 import { attackIcon } from './ui-icons.js';
 
-let G = null, btn = null, on = null, tip = null, drawn = '', fitAt = 0, lift = 0;
+let G = null, btn = null, on = null, tip = null, drawn = '', fitAt = 0, fitted = '', lift = 0;
 const POD = 67;      // the quick items two by two, css/hover.css
 export function init(o) {
   ({ G } = o); tip = o.showTip;
@@ -22,9 +25,10 @@ function lines() {
 // items go under the skills (`stack`), and if that is still too wide the button leaves the bar (`tight`). Worked out from the
 // widths of the parts, never from how they stand now, so it cannot flicker between two answers.
 function fit() {
+  if (Layout.editing()) return;      // it does not change its shape while it is being moved
   const bar = btn.parentElement, skills = document.getElementById('skillbar'), items = document.getElementById('itembar'), raise = document.getElementById('raisebar')?.offsetWidth || 0, b = bar.getBoundingClientRect(), S = skills.getBoundingClientRect(); if (!b.width || !S.width) return;
   const k = S.width / skills.offsetWidth, m = document.querySelector('#menubar .micro')?.getBoundingClientRect(), chat = document.getElementById('chat')?.getBoundingClientRect(), mid = b.left + b.width / 2;
-  const beside = r => !!r?.width && r.top < b.bottom && r.bottom > b.top, right = beside(m) ? m.left : innerWidth, meter = document.getElementById('meter')?.getBoundingClientRect(), left = Math.max(beside(chat) ? chat.right : 0, beside(meter) && meter.right < mid ? meter.right : 0);
+  const beside = r => !!r?.width && r.top < b.bottom && r.bottom > b.top, right = beside(m) ? m.left : innerWidth, left = beside(chat) ? chat.right + taken() * (Prefs.ui.scale || 1) : 0;      // the width the chat gave the meter is not free: the bar would spread into it and push the meter out
   const pad = bar.offsetWidth - bar.clientWidth + parseFloat(getComputedStyle(bar).paddingLeft) * 2, half = (attack, pod) => k * (pad + skills.offsetWidth + (raise && pod ? raise + 9 : 0) + (attack ? btn.offsetWidth + 9 : 0) + (pod ? POD + 9 : 0)) / 2;
   const stack = !!items && (matchMedia('(pointer: coarse)').matches || mid + half(true, true) > right - 4 || mid - half(true, true) < left + 4);
   bar.classList.toggle('stack', stack); bar.classList.toggle('tight', beside(m) && mid + half(true, false) > right);
@@ -33,7 +37,7 @@ function fit() {
 /** Once a frame. */
 export function sync() {
   if (!btn || !G.hero || !G.char) return;
-  const now = performance.now(); if (now > fitAt) { fitAt = now + 500; fit(); }
+  const now = performance.now(), size = innerWidth + 'x' + innerHeight + 'x' + (Prefs.ui.scale || 1); if (now > fitAt || size !== fitted) { fitAt = now + 500; fitted = size; fit(); }      // a new window size at once: the meter measures the bar half a second later (js/ui-meter.js)
   const cls = G.char.cls, w = G.char.equip?.[cls === 'stocker' ? 'ranged' : 'main_hand'], sig = [cls, w?.base, w?.level, Keys.label('attack')].join();
   if (sig !== drawn) { drawn = sig; btn.innerHTML = `${attackIcon(cls, w)}<span class="k">${Keys.label('attack')}</span><i class="lit"></i>`; }
   const t = !!G.control.attacking(); if (t === on) return;
