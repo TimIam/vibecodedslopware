@@ -1,10 +1,11 @@
 // The map of what stands still (js/shadow-still.js) against everything drawn anew: the same shadows, dot for dot? On a graphics card.
-//   node tools/shadow-check.mjs [--at town,middling_wood] [--gfx high] [--part same,walk,change] [--shots dir]
+//   node tools/shadow-check.mjs [--at town,middling_wood] [--gfx high] [--part same,change,wild,walk] [--shots dir]
 //   same    the light's map both ways, from both cameras, by day, evening and night, and as the box moves without the still map being drawn again
 //   walk    how often the still map is drawn again: standing, walking, turning the camera
+//   wild    a wild crop and a climbing snow pea picked, grown again and moved: the same
 //   change  something that stood still goes, moves or is felled: its shadow with it, in the same frame
 import { open } from './cam-page.mjs'; import fs from 'node:fs';
-const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, parts = opt('part', 'same,walk,change').split(','), shots = opt('shots', null);
+const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a[i + 1]; }, parts = opt('part', 'same,change,wild,walk').split(','), shots = opt('shots', null);
 const S = await open({ gfx: opt('gfx', 'high'), size: '1280x720' }), { p } = S; let bad = 0; const say = (ok, t) => { if (!ok) bad++; console.log(ok ? 'ok   ' : 'WRONG', t); };
 await p.evaluate(() => {
   const A = window.__ad, R = A.renderer, gl = R.getContext(), T = window.T = {}; let sun = null; A.scene.traverse(o => { if (o.isDirectionalLight && o.castShadow && !sun) sun = o; }); T.sun = sun;
@@ -47,6 +48,14 @@ for (const at of opt('at', 'town,middling_wood').split(',')) {
     if (im) { const [o, i] = im, k = o.instanceMatrix.array.slice(i * 16, i * 16 + 16); test('a tree is felled', () => { o.instanceMatrix.array.fill(0, i * 16, i * 16 + 16); o.instanceMatrix.needsUpdate = true; }, () => { o.instanceMatrix.array.set(k, i * 16); o.instanceMatrix.needsUpdate = true; }); }
     await T.ready(); let ob = null; A.scene.traverse(o => { if (!ob && o.isMesh && o.castShadow && o.material.name === 'market' && near(o)) ob = o.parent; }); if (ob) { test('the market is gone', () => { ob.visible = false; }, () => { ob.visible = true; }); await T.ready(); const x = ob.position.x; test('the market has moved', () => { ob.position.x += 3; ob.updateMatrixWorld(true); }, () => { ob.position.x = x; ob.updateMatrixWorld(true); }); }
     A.env.setClock?.(null); return out; }))) say(r.stale === 0 && r.gone <= r.dark * 0.001 && r.redrawn === 1, `${at}, ${what}: ${JSON.stringify(r)}`);
+  if (parts.includes('wild')) for (const kind of ['crop', 'vine']) {      // picked as the game has it (its node is not ready), grown again, and moved
+    const there = await p.evaluate(kind => { const A = window.__ad, n = T.node = A.G.zone?.nodes.find(n => n.kind === 'crop' && !!n.on === (kind === 'vine')); if (!n) return false; A.G.hero.x = n.x + 2; A.G.hero.z = n.z + 2; A.camMode('third', 0.785, 0.12); A.env.setClock?.(0.3); return true; }, kind); if (!there) { console.log(`--    ${at}: no ${kind} here`); continue; }
+    await S.settle(6000); const got = await p.evaluate(async () => {
+      const A = window.__ad, G = A.G, n = T.node, key = G.zoneId + n.id, out = {}, sync = () => A.wild.sync(0, 40); A.freeze(true); sync(); await T.ready(); const w = A.wild.live.get(n); if (!w) return { missing: { stale: 1 } }; let casts = 0; w.out.traverse(o => { if (o.isMesh && o.castShadow) casts++; });
+      const test = (name, go) => { const s = A.shadows(); go(); sync(); T.frame(); T.target = T.sun.target.position.clone(); const e = A.shadows(); out[name] = { casts, was: s.still, now: e.still, redrawn: e.redrawn - s.redrawn, ...T.both() }; };
+      test('picked', () => { G.nodeCd[key] = G.time + 999; }); test('grown again', () => { delete G.nodeCd[key]; }); await T.ready(); test('moved', () => { w.out.position.x += 1; }); w.out.position.x -= 1; A.env.setClock?.(null); return out; });
+    for (const [what, r] of Object.entries(got)) say(r.casts > 0 && r.stale === 0 && r.gone <= r.dark * 0.001 && (what === 'grown again' || r.redrawn === 1 && r.now < r.was), `${at}, a ${kind} ${what}: ${JSON.stringify(r)}`);
+  }
   if (parts.includes('walk')) for (const [what, r] of Object.entries(await p.evaluate(async () => {
     const A = window.__ad, h = A.G.hero, out = {}, x0 = h.x, z0 = h.z; await T.ready();
     for (const [name, v, turn] of [['standing', 0, 0], ['walking', 6, 0], ['riding', 12, 0], ['turning the camera, half round a second', 0, Math.PI], ['walking and turning', 6, 0.8]]) {
