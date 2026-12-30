@@ -3784,16 +3784,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 12,
-   "tokens": 12001439,
+   "prompts": 13,
+   "tokens": 12433414,
    "sharedWith": null,
    "versions": [
     {
-     "n": 5,
-     "date": "2026-12-30T07:05:38-07:00",
-     "note": "Next follows the tiers when a bust is opened from the tier list",
-     "prompts": 12,
-     "tokens": 12001439
+     "n": 6,
+     "date": "2026-12-30T07:14:31-07:00",
+     "note": "a rough API cost and the effort beside every bust once the names are shown",
+     "prompts": 13,
+     "tokens": 12433414
     }
    ]
   },
