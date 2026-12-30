@@ -1,0 +1,15 @@
+{
+ "id": "gpt-6-1-terra",
+ "model": "GPT-6.1 Terra",
+ "modelId": "gpt-6.1-terra",
+ "maker": "OpenAI",
+ "effort": "low",
+ "harness": "Codex",
+ "minutes": 1,
+ "date": "2026-12-30",
+ "statement": "I sought Lincoln’s long, worn face: the heavy brow, prominent nose, hollow cheeks, and unmistakable beard. The sober coat and quiet pose give the portrait the gravity of a public monument.",
+ "triangles": 30924,
+ "bytes": 126824,
+ "sourceBytes": 10914,
+ "script": "make.mjs"
+}

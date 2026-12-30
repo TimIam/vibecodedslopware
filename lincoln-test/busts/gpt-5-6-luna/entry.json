@@ -1,0 +1,15 @@
+{
+ "id": "gpt-5-6-luna",
+ "model": "GPT-5.6 Luna",
+ "modelId": "gpt-5.6-luna",
+ "maker": "OpenAI",
+ "effort": "medium",
+ "harness": "Codex",
+ "minutes": 2,
+ "date": "2026-12-30",
+ "statement": "I pursued Lincoln’s unmistakable silhouette: a high, spare forehead, deep-set watchful eyes, strong nose, and long tapering beard. The quiet marble socle and broad shoulders give the face the gravity of a public monument.",
+ "triangles": 18336,
+ "bytes": 183944,
+ "sourceBytes": 6344,
+ "script": "make.mjs"
+}

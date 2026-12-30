@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>The Lincoln Test: which AI carves the best Abraham Lincoln?</title>
-<meta name="description" content="A blind benchmark for AI 3D modelling. Two marble busts of Abraham Lincoln, each carved by a different AI model from the same brief. Pick the better one, then see who made it.">
+<meta name="description" content="A blind benchmark for AI 3D modelling. AI models each carved a marble Abraham Lincoln from the same brief. Rate them, knock them out or sort them into tiers, then see who made which.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎩</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,13 +18,13 @@
 <meta property="og:site_name" content="Vibe Coded Slopware">
 <meta property="og:url" content="https://vibecodedslopware.com/lincoln-test/">
 <meta property="og:title" content="The Lincoln Test: which AI carves the best Abraham Lincoln?">
-<meta property="og:description" content="A blind benchmark for AI 3D modelling. Two marble busts of Abraham Lincoln, each carved by a different AI model from the same brief. Pick the better one, then see who made it.">
+<meta property="og:description" content="A blind benchmark for AI 3D modelling. AI models each carved a marble Abraham Lincoln from the same brief. Rate them, knock them out or sort them into tiers, then see who made which.">
 <meta property="og:image" content="https://vibecodedslopware.com/og/lincoln-test.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Lincoln Test: AI benchmark · blind vote · 3D">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"The Lincoln Test","url":"https://vibecodedslopware.com/lincoln-test/","description":"A blind benchmark for AI 3D modelling. Two marble busts of Abraham Lincoln, each carved by a different AI model from the same brief. Pick the better one, then see who made it.","image":"https://vibecodedslopware.com/og/lincoln-test.png","applicationCategory":"EntertainmentApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"The Lincoln Test","url":"https://vibecodedslopware.com/lincoln-test/","description":"A blind benchmark for AI 3D modelling. AI models each carved a marble Abraham Lincoln from the same brief. Rate them, knock them out or sort them into tiers, then see who made which.","image":"https://vibecodedslopware.com/og/lincoln-test.png","applicationCategory":"EntertainmentApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
 <!-- /seo -->
 </head>
 <body>
@@ -35,36 +35,57 @@
 <script src="/site-nav.js"></script>
 
 <main>
-  <section id="duel" aria-labelledby="ask">
+  <section id="play" aria-labelledby="ask">
     <header>
       <h1>The Lincoln Test</h1>
-      <p id="ask">Two AI models carved Abraham Lincoln. Which is the better bust?</p>
+      <p id="ask">AI models each carved a marble Abraham Lincoln. Judge them before you see the names.</p>
+      <div id="modes" role="tablist" aria-label="Ways to judge">
+        <button role="tab" id="t-gallery" aria-controls="gallery" data-mode="gallery">Gallery</button>
+        <button role="tab" id="t-knock" aria-controls="knock" data-mode="knock">Knockout</button>
+        <button role="tab" id="t-tiers" aria-controls="tiers" data-mode="tiers">Tier list</button>
+      </div>
     </header>
-    <div id="stage">
-      <canvas id="view" role="img" aria-label="Two marble busts of Abraham Lincoln, side by side. Drag to turn both."></canvas>
-      <p id="wait" role="status">Bringing out two busts…</p>
+    <p id="fresh" hidden><span></span> <button id="again">Judge the new ones</button></p>
+
+    <div id="gallery" role="tabpanel" aria-labelledby="t-gallery"><ul id="wall"></ul></div>
+
+    <div id="knock" role="tabpanel" aria-labelledby="t-knock" hidden>
+      <div id="stage">
+        <canvas id="view" role="img" aria-label="Two marble busts of Abraham Lincoln, side by side. Drag to turn both."></canvas>
+        <p id="wait" role="status">Bringing out two busts…</p>
+      </div>
+      <div id="choose">
+        <button class="pick" data-pick="0" disabled><span class="long">The left one</span><span class="short">Left</span></button>
+        <div id="left"><strong></strong><button id="undo">Undo</button></div>
+        <button class="pick" data-pick="1" disabled><span class="long">The right one</span><span class="short">Right</span></button>
+      </div>
+      <div id="champ" hidden><p></p><div><button id="to-tiers">Rate the others</button> <button id="replay">Start the knockout over</button></div></div>
     </div>
-    <div id="choose">
-      <div class="side"><button class="pick" data-pick="a" disabled><span class="long">The left one</span><span class="short">Left</span></button><div class="plaque" hidden></div></div>
-      <div id="middle"><button id="skip" disabled>Skip</button><button id="next" hidden>Next pair</button></div>
-      <div class="side"><button class="pick" data-pick="b" disabled><span class="long">The right one</span><span class="short">Right</span></button><div class="plaque" hidden></div></div>
+
+    <div id="tiers" role="tabpanel" aria-labelledby="t-tiers" hidden>
+      <div id="rows"></div>
     </div>
-    <p id="note" role="status">Drag to turn them. The names stay covered until you choose.</p>
+
+    <div id="bar">
+      <div id="shelf" data-drop><ol data-list="shelf"></ol><p class="hint">Your ranking grows here as you give out stars. Drag to put it in order.</p></div>
+      <div id="tray" data-drop><ul data-list="tray"></ul><p class="hint">Every bust has a tier.</p></div>
+      <div id="post"><p id="note" role="status"></p><button id="send" disabled>Send and see the names</button></div>
+    </div>
   </section>
 
   <section id="results" aria-labelledby="r-h">
     <h2 id="r-h">Standings</h2>
     <div id="cover">
-      <p><span id="cover-n">Judge three pairs</span> before you look, so the names don't sway you.</p>
-      <button id="uncover">Show the names now</button>
+      <p>Send your ballot first, so the names don't sway you.</p>
+      <button id="uncover">Skip judging and show the names</button>
     </div>
     <div id="open" hidden>
       <p id="tally"></p>
       <div id="tablewrap"><table>
-        <thead><tr><th scope="col"><span class="vh">Rank</span></th><th scope="col"><span class="vh">Bust</span></th><th scope="col">Sculptor</th><th scope="col" class="num">Score</th><th scope="col" class="num">Won</th><th scope="col" class="num">Lost</th></tr></thead>
-        <tbody id="rows"></tbody>
+        <thead><tr><th scope="col"><span class="vh">Rank</span></th><th scope="col"><span class="vh">Bust</span></th><th scope="col">Sculptor</th><th scope="col" class="num">Score</th><th scope="col" class="num">Average tier</th><th scope="col" class="num">Favorite of</th></tr></thead>
+        <tbody id="table"></tbody>
       </table></div>
-      <p class="small">1000 is average. A bust 400 points ahead of another should win ten times out of eleven. The ± is how far a score could still move; with few votes it is wide, and close ranks mean little. Choose a bust to walk around it.</p>
+      <p class="small">The score comes from which bust was put above which, on every ballot and in every knockout. 1000 is average, and a bust 400 points ahead of another should win ten times out of eleven. The ± is how far a score could still move; with few ballots it is wide, and close ranks mean little. Choose a bust to walk around it.</p>
     </div>
   </section>
 
@@ -73,7 +94,7 @@
     <div class="cols">
       <p>Around the turn of the twentieth century, critics treated Lincoln as the hardest test an American portrait sculptor could face. Washington was easier: Jean-Antoine Houdon had already settled his face into a smooth classical ideal. Lincoln's was deeply lined and lopsided, and it tended to come out as a caricature or polished into somebody else.</p>
       <p>So it makes a good test for machines too. Every model got <a href="BRIEF.md">the same brief</a> and worked alone, with no reference pictures and no downloaded shapes. Each wrote its bust as code in <a href="https://www.npmjs.com/package/sculta-3d" target="_blank" rel="noopener">Sculta</a>, a modelling tool made for AI, looked at its own renders, and signed the back when it was satisfied. One entry each, first and only try.</p>
-      <p>All the busts get the same marble and the same light here, so you are judging only the carving. You see each pair once, the site picks the pairs, and one visitor's vote counts once per pair.</p>
+      <p>All the busts get the same marble and the same light here, so you are judging only the carving. The gallery, the knockout and the tier list all fill in the same ballot. Everyone gets one, and the busts hang in a different order for every visitor.</p>
     </div>
   </section>
 </main>
@@ -83,10 +104,12 @@
   <canvas id="l-view" role="img" aria-label="The bust. Drag to turn it."></canvas>
   <div id="l-text">
     <h3 id="l-name"></h3>
+    <div id="l-rate"></div>
     <p id="l-maker"></p>
     <blockquote id="l-say"></blockquote>
     <dl id="l-facts"></dl>
     <p id="l-files"></p>
+    <div id="l-walk"><button id="l-prev">Previous</button><button id="l-next">Next</button></div>
   </div>
 </dialog>
 <script type="module" src="app.js"></script>
