@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 3,
-   "tokens": 35702537,
+   "tokens": 35857568,
    "sharedWith": null,
    "versions": [
     {
@@ -242,13 +242,13 @@ window.SLOPWARE = {
      "date": "2026-12-30T05:03:30-07:00",
      "note": "buy an office of your own and fill it with treasures",
      "prompts": 1,
-     "tokens": 943639
+     "tokens": 1098670
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7619847,
+   "tokens": 7620814,
    "sharedWith": null,
    "versions": [
     {
@@ -333,7 +333,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 285866
+     "tokens": 286833
     }
    ]
   },
@@ -3763,16 +3763,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 4,
-   "tokens": 11251721,
+   "prompts": 6,
+   "tokens": 11663130,
    "sharedWith": null,
    "versions": [
     {
      "n": 2,
      "date": "2026-12-30T05:17:24-07:00",
      "note": "GPT-6.3 Astra's bust joins",
-     "prompts": 4,
-     "tokens": 11251721
+     "prompts": 6,
+     "tokens": 11663130
     }
    ]
   },
