@@ -25,20 +25,24 @@ export function attachTrade(G, { say, Net, addToBag, canOffer, now = () => Date.
   const absent = r => r.status === 404 && /function|no such call/i.test(r.error || '');
   const live = () => !!Net.canSocial?.(), changed = () => { T.rev++; };
   const zone = () => (G.mode === 'field' ? G.zoneId : G.mode);
-  const whereIs = p => (p.agent ? G.agents?.whereIs(p.id) : (G.others || []).find(o => o.id === p.id && o.real)) || null;
+  // a player in your dungeon is a fighter of its run (js/dungeon-share.js), not one of those walking about outside
+  const whereIs = p => (p.agent ? G.agents?.whereIs(p.id) : G.mode === 'dungeon' ? G.world?.ents.find(e => e.real && e.partyId === p.id && e.alive) : (G.others || []).find(o => o.id === p.id && o.real)) || null;
   const away = p => { const o = whereIs(p); return o && G.hero ? Math.hypot(o.x - G.hero.x, o.z - G.hero.z) : Infinity; };
   const refuse = m => { say(m, 'warn'); return false; };
   /** A word for the menu when they stand too far off to trade, or null. */
   T.tooFar = p => { const d = away(p); return d <= TRADE.reach ? null : d < Infinity ? `${Math.round(d)} m away: walk up to them first` : 'not near you: find them first'; };
-  /** Why you cannot trade at this moment, or null. */
-  T.unfit = () => (!G.char || !G.hero ? ['away', 'Not now.'] : !G.hero.alive || G.char.ghost ? ['died', 'The dead do not trade.'] : G.mode !== 'town' && G.mode !== 'field' ? ['zone', 'Step outside to trade: towns and fields only.']
+  // While you are in a dungeon the server has you at the spot outdoors you went in from. For an agent of your group, who is in
+  // there with you, that will do. Two players may have come from different places, and it would refuse: they trade outside.
+  const inside = who => G.mode === 'dungeon' && !!who?.agent;
+  /** Why you cannot trade at this moment, or null. who: with whom, if you know (in a dungeon it matters). */
+  T.unfit = (who = null) => (!G.char || !G.hero ? ['away', 'Not now.'] : !G.hero.alive || G.char.ghost ? ['died', 'The dead do not trade.'] : G.mode !== 'town' && G.mode !== 'field' && !inside(who) ? ['zone', G.mode !== 'dungeon' ? 'Step outside to trade: towns and fields only.' : 'Players cannot trade with each other inside a dungeon. Step outside to trade.']
     : G.pvp?.active || G.inCombat?.() ? ['fight', 'Finish the fight first.'] : null);
 
   // ---------------------------------------------------------------- asking and being asked
   T.request = async p => {
     if (!p) return refuse('Trade with whom? Click a player first, or type /trade and a name.');
     if (T.on?.status === 'open') return refuse(T.on.who.id === p.id ? `You are already trading with ${p.name}.` : `Finish your trade with ${T.on.who.name} first.`);
-    const no = T.unfit(); if (no) return refuse(no[1]);
+    const no = T.unfit(p); if (no) return refuse(no[1]);
     const theirs = T.asks.find(a => a.who.id === p.id); if (theirs) return T.answer(theirs, true);
     if (!p.agent && !live()) return refuse('You are playing offline. Trading with players needs the live server.');
     if (G.social?.ignores(p.id)) return refuse(`You are ignoring ${p.name}.`);
@@ -57,7 +61,7 @@ export function attachTrade(G, { say, Net, addToBag, canOffer, now = () => Date.
   T.answer = async (ask, yes) => {
     T.asks = T.asks.filter(a => a !== ask); changed();
     if (yes && T.on?.status === 'open') { T.asks.push(ask); return refuse(`Finish your trade with ${T.on.who.name} first.`); }
-    if (ask.who.agent) { if (yes) { const no = T.unfit(); if (no) return refuse(no[1]); if (away(ask.who) > TRADE.reach) return refuse(`${ask.who.name} is too far away.`); return openAgent(ask.who); } G.agents.tradeSay(ask.who.id, tradeLine('pass', {}, random)); return true; }
+    if (ask.who.agent) { if (yes) { const no = T.unfit(ask.who); if (no) return refuse(no[1]); if (away(ask.who) > TRADE.reach) return refuse(`${ask.who.name} is too far away.`); return openAgent(ask.who); } G.agents.tradeSay(ask.who.id, tradeLine('pass', {}, random)); return true; }
     if (yes) { const no = T.unfit(); if (no) { T.asks.push(ask); return refuse(no[1]); } }
     const r = await Net.trade('tradeAnswer', ask.id, !!yes);
     if (!r.ok) { if (yes) refuse(cap(r.error)); if (r.status === 409) { T.asks.push(ask); changed(); } return false; }
@@ -170,7 +174,7 @@ export function attachTrade(G, { say, Net, addToBag, canOffer, now = () => Date.
     return true;
   }
   async function openAgent(p) {
-    const no = T.unfit() || (G.agents.tradeNo(p.id) ? ['away', `${p.name} has gone.`] : null); if (no) { close(); return refuse(no[1]); }
+    const no = T.unfit(p) || (G.agents.tradeNo(p.id) ? ['away', `${p.name} has gone.`] : null); if (no) { close(); return refuse(no[1]); }
     if (!Net.hasServerCharacter()) { close(); return refuse(`${p.name} has nothing to trade right now.`); }
     G.agents.hold(p.id, true);
     const o = T.on?.who.id === p.id ? T.on : (T.on = { kind: 'agent', who: { ...p, agent: true }, status: 'asked', until: now() + 8000 }); await G.syncServer?.();
@@ -222,7 +226,7 @@ export function attachTrade(G, { say, Net, addToBag, canOffer, now = () => Date.
     if (!G.char || !G.hero || G.mode === 'title') { if (T.on) T.cancel('away', true); T.asks = []; return; }
     const t = now(), o = T.on, n = T.asks.length; T.asks = T.asks.filter(a => a.until > t && (!a.who.agent || away(a.who) < 25)); if (T.asks.length !== n) changed();
     if (o) {
-      const no = T.unfit();
+      const no = T.unfit(o.who);
       if (no && !o.busy) return void T.cancel(no[0]);
       if (o.status === 'asked' && t > o.until + 1500) { say(SAID.late(o.who.name), 'sys'); T.cancel('closed', true); return; }
       if (o.status === 'open') {

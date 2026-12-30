@@ -292,6 +292,7 @@ caller sees it (`{id, status, why, note, rev, with, mine, theirs}`; `trade_state
   what was offered and as many, the gold, a free slot for every piece on both sides (counting what leaves), the gold cap. Something wrong: nothing moves, both accepts go, `note` says what.
 - `trade_why` ends a trade when a side is absent (no heartbeat, or no word from its client for 45 s), has died since it opened, is in a fight with a player, is indoors or in another
   zone, or is more than 30 m off (the clients keep to 14). On a PvE server positions and fights with monsters are the client's word, as everywhere: the client ends the trade for those.
+- In a dungeon the server has a character at the spot outdoors it went in from (PvE and PvP). So an agent of your group can be traded with in there; two players cannot (they may have come from different places), and `js/trade.js` says so before asking.
 - Everything is safe to repeat: the same offer changes nothing, a second accept of a finished trade answers `done`. A request lasts 60 s. After a no the same player can be asked again in 20 s.
 - Whole stacks and gear keep their row (id, provenance, a mushroom's sealed kind); part of a stack becomes a new row.
 

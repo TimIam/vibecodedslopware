@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Trading in browsers on the real migrations (tools/multiplayer-local.mjs): two players and their window, one phone,
-// then an agent on an agent server, and an agent offline. About a minute on a graphics card.
-//   AOTD_PGLITE=... node tools/trade-check.mjs [players] [agent] [offline] [--shots <dir>] [--headed] [--soft]
+// then an agent on an agent server, an agent offline, and a dungeon: an agent of your group in there with you (PvE and PvP),
+// and two players who share one. About two minutes on a graphics card.
+//   AOTD_PGLITE=... node tools/trade-check.mjs [players] [agent] [offline] [dungeon] [dungeonpvp] [dungeonpair] [--shots <dir>] [--headed] [--soft]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { start } from './multiplayer-local.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), args = process.argv.slice(2);
 const shots = args.includes('--shots') ? path.resolve(args[args.indexOf('--shots') + 1]) : null; if (shots) fs.mkdirSync(shots, { recursive: true });
-const parts = args.filter(a => ['players', 'agent', 'offline'].includes(a)), does = p => !parts.length || parts.includes(p);
+const parts = args.filter(a => ['players', 'agent', 'offline', 'dungeon', 'dungeonpvp', 'dungeonpair'].includes(a)), does = p => !parts.length || parts.includes(p);
 let chromium; for (const t of [root, path.resolve(root, '..', '..', '..')]) { try { ({ chromium } = createRequire(path.join(t, 'package.json'))('playwright-core')); break; } catch { } }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
@@ -34,7 +35,7 @@ async function join(name, cls, { view = { viewport: { width: 1280, height: 800 }
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(name + ': ' + m.text().slice(0, 200)); });
   await page.goto(origin + '/aisle-of-the-damned/?gfx=low&seed=5&nointro=1' + (online ? '' : '&offline'), { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
-  await page.evaluate(async s => { const A = window.__ad; await A.newChar({ ...s, ruleset: 'pve' }); A.closeModals?.(); }, { name, cls, race: 'hearthfolk', ...more });
+  await page.evaluate(async s => { const A = window.__ad; await A.newChar({ ruleset: 'pve', ...s }); A.closeModals?.(); }, { name, cls, race: 'hearthfolk', ...more });
   await page.evaluate(() => { const A = window.__ad; A.teleport('town'); A.closeModals?.(); });
   return { name, page, phone: !!view.hasTouch, id: await page.evaluate(() => window.__ad.net.selfId()) };
 }
@@ -127,7 +128,47 @@ async function offline() {
   await D.page.evaluate(() => { const G = window.__ad.G; G.char.gold = 300; const b = G.char.bag.slots; b[b.indexOf(null)] = { type: 'good', id: 'honeycomb', name: 'Drippy Honeycomb', qty: 3, fair: 14, rarity: 'common', uid: 'x1' }; }); await withAgent(D, 'phone-agent', 'Honeycomb');
   await D.page.evaluate(() => { const G = window.__ad.G; G.picked = null; G.selectTarget(null); }); await say(D, '/trade'); await said(D, 'Trade with whom?', '/trade with nobody picked explains itself'); await D.page.context().close();
 }
-try { for (const [n, f] of Object.entries({ players, agent, offline })) if (does(n)) await f(); } catch (e) { bad++; console.log('  FAIL ' + e.message.split('\n').slice(0, 4).join(' ')); for (const c of browser.contexts()) for (const [i, p] of c.pages().entries()) if (shots) await p.screenshot({ path: path.join(shots, `failed-${browser.contexts().indexOf(c)}-${i}.png`) }).catch(() => {}); }
+// An agent of your group in a dungeon stands beside you, and is a few metres off, not where it last was in town.
+const calm = p => p.page.evaluate(() => { clearInterval(window.__calm); window.__calm = setInterval(() => { const G = window.__ad.G, h = G.hero; if (!h) return; h.hp = h.maxHp; h.lastCombatAt = -99; for (const e of G.world.ents) if (e.kind === 'monster') { e.ai = 'scripted'; e.autoTarget = null; } }, 100); });
+const bring = async (p, door = async () => { }) => {
+  await until(p, () => window.__ad.G.agents.debug().shown > 3, null, 'agents are about', 15000); await calm(p);
+  const a = await p.page.evaluate(() => { const G = window.__ad.G, q = G.agents.debug().recs.find(q => q.on && !q.downUntil && Math.abs(q.a.level - G.char.level) <= 4); G.invite({ id: q.a.id, name: q.a.name, agent: true }); return { id: q.a.id, name: q.a.name }; });
+  await until(p, id => window.__ad.G.party.some(m => m.id === id) && !!window.__ad.G.agents.whereIs(id), a.id, a.name + ' joins your group in town', 12000);
+  await door(); await p.page.evaluate(() => { const G = window.__ad.G; G.enter('dungeon', { dungeon: 'dun_root_cellar' }); }); await until(p, id => window.__ad.G.mode === 'dungeon' && window.__ad.G.world.ents.some(e => e.kind === 'ally' && e.partyId === id), a.id, 'and comes into the dungeon'); return a;
+};
+async function dungeon() {
+  console.log('an agent of your group, in a dungeon'); const E = await join('Eve', 'bouncer', { agents: true }); await sim.db.query('update aotd.characters set gold = 300 where id = $1', [E.id]); await give(E.id, 'honeycomb', 3, 20); await load(E); const a = await bring(E);
+  const off = await E.page.evaluate(id => { const G = window.__ad.G, o = G.agents.whereIs(id); return o && Math.hypot(o.x - G.hero.x, o.z - G.hero.z); }, a.id); check(off != null && off < 10, `it stands ${off?.toFixed(1)} m from you`);
+  await E.page.evaluate(id => { const G = window.__ad.G; window.__ad.closeModals?.(); G.picked = { id, name: G.agents.get(id).a.name }; G.selectTarget(G.world.ents.find(e => e.partyId === id)); }, a.id); await E.page.waitForTimeout(400);
+  await E.page.locator('#targetframe').click(); check(!(await menuShut(E)), 'its frame opens the menu'); const words = await E.page.innerText('#pmenu'); check(/Trade/.test(words) && !/m away|not near/.test(words), 'Trade is in it, and it is not far away'); await shot(E, 'dungeon-menu'); await E.page.locator('#pmenu button', { hasText: 'Trade' }).click();
+  await until(E, isOpen, null, `${a.name} trades in there`, 12000); await shot(E, 'dungeon-open'); await tile(E, 'Honeycomb'); await until(E, () => !!window.__ad.G.trade.on?.says, null, 'offered something, it answers'); const v = await E.page.evaluate(() => window.__ad.G.trade.on?.says), g = await goldOf(E);
+  if (check(v?.ok && v.pay > 0, `it pays ${v?.pay}g`)) { await accept(E); await until(E, w => window.__ad.G.char.gold === w && !window.__ad.G.char.bag.slots.some(i => i?.id === 'honeycomb'), g + v.pay, 'you have the gold and it has the honeycomb'); }
+  const rest = await bagOf(E); await E.page.waitForTimeout(6000); check(await E.page.evaluate(isOpen), 'and it stays open while you stand together'); check(await bagOf(E) === rest, 'nothing else left the bag');
+  await E.page.evaluate(id => { const G = window.__ad.G; window.__far = setInterval(() => { const e = G.world.ents.find(e => e.partyId === id); if (e) { e.x = G.hero.x + 40; e.z = G.hero.z; } }, 30); }, a.id); await said(E, 'too far apart', 'really far apart it ends', 9000); await E.page.evaluate(() => clearInterval(window.__far));
+  await E.page.evaluate(id => { const G = window.__ad.G, e = G.world.ents.find(e => e.partyId === id); e.x = G.hero.x + 1.5; e.z = G.hero.z; }, a.id); await say(E, '/trade'); await until(E, isOpen, null, '/trade opens it again', 12000);
+  await E.page.evaluate(() => window.__ad.G.leaveDungeon()); await until(E, () => window.__ad.G.mode !== 'dungeon', null, 'you leave the dungeon'); check(await bagOf(E) === rest, 'the bag is the same outside'); await E.page.context().close();
+}
+async function dungeonpvp() {
+  // that server follows every step, so it has to see her at the trapdoor first
+  console.log('the same on a PvP server'); const F = await join('Fay', 'bouncer', { agents: true, ruleset: 'pvp' }), b = await bring(F, async () => { await sim.db.query(`update aotd.field_motion set zone = 'town', x = -20, z = 25.5, credit = 3, path = null, room_exit = null, at_time = clock_timestamp() where id = $1`, [F.id]); await F.page.evaluate(() => { const G = window.__ad.G; if (G.mode !== 'town') G.enter('town'); G.hero.x = -20; G.hero.z = 25.5; G.moveTo = null; }); });
+  await F.page.waitForTimeout(2500); check(await F.page.evaluate(() => window.__ad.G.mode === 'dungeon'), 'and the server lets her stay in it'); await F.page.evaluate(b => window.__ad.G.trade.request({ ...b, agent: true }), b); await until(F, isOpen, null, b.name + ' trades in there', 12000); await shot(F, 'dungeon-pvp');
+  const s = await F.page.evaluate(() => [...window.__ad.G.trade.on.terms.stock].map(s => ({ key: s.key, price: s.price, name: s.item.name })).sort((x, y) => x.price - y.price)[0]); await sim.db.query('update aotd.characters set gold = 300 where id = $1', [F.id]); await load(F);
+  await click(F, `[data-key="${s.key}"]`); await until(F, () => window.__ad.G.trade.on.says?.code === 'short', null, 'it names its price'); await click(F, '[data-do="need"]'); await until(F, () => window.__ad.G.trade.on.says?.ok, null, 'and agrees to it'); await accept(F); await until(F, ([g, n]) => window.__ad.G.char.gold === g && window.__ad.G.char.bag.slots.some(i => i?.name === n), [300 - s.price, s.name], `${s.name} bought for ${s.price}g`); await F.page.context().close();
+}
+async function dungeonpair() {
+  console.log('two players in one dungeon'); const [A, B] = await Promise.all([join('Gus Lee', 'bouncer'), join('Hal', 'mender')]); for (const p of [A, B]) { await calm(p); await until(p, () => window.__ad.G.social?.loaded, null, p.name + ' has the social list', 15000); }
+  await A.page.evaluate(id => window.__ad.G.social.invite({ id, name: 'Hal' }), B.id); await until(B, () => !!document.querySelector('#invites .inv button[data-yes]'), null, 'Hal gets the invite', 12000); await B.page.click('#invites .inv button[data-yes]');
+  for (const p of [A, B]) await until(p, () => !!window.__ad.G.social.channel && window.__ad.G.social.members().length === 1, null, p.name + ' is in the group', 12000);
+  await A.page.evaluate(() => window.__ad.G.enter('dungeon', { dungeon: 'dun_root_cellar' })); await until(B, () => /opened/.test(document.querySelector('#invites .inv')?.innerText || ''), null, 'Hal gets the card', 15000); await B.page.click('#invites .inv button[data-yes]');
+  for (const p of [A, B]) await until(p, () => window.__ad.G.share.players.length === 2 && window.__ad.G.world.ents.some(e => e.real), null, p.name + ' sees the other', 20000);
+  const near = await A.page.evaluate(id => window.__ad.G.trade.tooFar({ id, name: 'Hal' }), B.id); check(near === null, 'the menu has Hal beside her: ' + near);
+  await say(A, '/trade Hal'); await said(A, 'cannot trade with each other inside a dungeon', 'they are told to step outside'); check(!(await A.page.evaluate(() => window.__ad.G.trade.on)), 'and nothing is asked');
+  // why not: the server measures from where each of them last stood outdoors, and Hal may have come by the card from anywhere
+  await sim.db.query(`update aotd.characters set zone = 'furrowfield' where id = $1`, [B.id]);
+  const raw = await A.page.evaluate(id => window.__ad.net.trade('tradeAsk', id), B.id); const yes = raw.ok ? await B.page.evaluate(id => window.__ad.net.trade('tradeAnswer', id, true), raw.data.id) : raw; check(!yes.ok && /same place/.test(yes.error), 'the server would refuse it: ' + yes.error);
+  await Promise.all([A, B].map(p => p.page.context().close()));
+}
+try { for (const [n, f] of Object.entries({ players, agent, offline, dungeon, dungeonpvp, dungeonpair })) if (does(n)) await f(); } catch (e) { bad++; console.log('  FAIL ' + e.message.split('\n').slice(0, 4).join(' ')); for (const c of browser.contexts()) for (const [i, p] of c.pages().entries()) if (shots) await p.screenshot({ path: path.join(shots, `failed-${browser.contexts().indexOf(c)}-${i}.png`) }).catch(() => {}); }
 check(!errors.length, 'no page errors' + (errors.length ? ': ' + [...new Set(errors)].slice(0, 5).join(' | ') : ''));
 console.log(`trade check: ${ok} passed, ${bad} failed`);
 await browser.close(); server.close(); await sim.close(); process.exit(bad ? 1 : 0);
