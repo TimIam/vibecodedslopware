@@ -27,6 +27,9 @@ ChatGPT and Google enter theirs. **To add models follow `tools/ENTER.md`.**
 
 - The motto at the top is Tim's wish. It came from an AI answer, and a search on 30 December 2026 found no source, so it has
   no quotation marks and no name. The Caffin quote under it is real (*American Masters of Sculpture*, 1903, page 14).
+- https://lincolnbench.com is this page too (Tim bought it on 30 December 2026). The redirects are in `tools/versions.mjs`,
+  which writes `vercel.json`; the script at the top of `index.html` keeps the address bare. Both addresses share the
+  standings, but a ballot is remembered per address.
 
 Checks: `npm ci`, then `node --test tools/lincoln.test.mjs`. To try it with votes kept in memory:
 `LINCOLN_DEV=1 PORT=3177 node tools/dev.mjs`, then `/lincoln-test/`, and with that running `node tools/lincoln-play.mjs` plays all of it on a desktop and a phone size. `window.__lt` exists on localhost only.

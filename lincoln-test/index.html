@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>
+// On lincolnbench.com the address stays bare; files still come from /lincoln-test/
+if (location.hostname === "lincolnbench.com") {
+  document.head.append(Object.assign(document.createElement("base"), { href: "/lincoln-test/" }));
+  history.replaceState(null, "", "/" + location.search + location.hash);
+}
+</script>
 <title>The Lincoln Test: which AI carves the best Abraham Lincoln?</title>
 <meta name="description" content="A blind benchmark for AI 3D modelling. AI models each carved a marble Abraham Lincoln from the same brief. Rate them, knock them out or sort them into tiers, then see who made which.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎩</text></svg>">

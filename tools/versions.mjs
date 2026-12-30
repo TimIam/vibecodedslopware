@@ -234,6 +234,9 @@ const LIVE_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
 ];
+// The Lincoln Test's own address. A rewrite of "/" would lose to the home page's index.html, so it is a redirect, and
+// lincoln-test/index.html puts the address bar back to "/". Every other page there goes to the main site.
+const LINCOLN = [{ type: "host", value: "lincolnbench.com" }];
 fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
   redirects: Object.entries(MOVED).flatMap(([to, from]) => [
     { source: `/${from}`, destination: `/${to}/`, permanent: true },
@@ -244,6 +247,8 @@ fs.writeFileSync(path.join(root, "vercel.json"), JSON.stringify({
     { source: "/orbital-bear/OrbitalBear-:old(1\\.[\\d.]+|2\\.[012]\\.0|2\\.[257]\\.1|2\\.7\\.2|2\\.[34567]\\.0|Mac-1\\.[\\d.]+).zip", destination: "/orbital-bear/", permanent: false },
     { source: "/orbital-bear/app/models/:id(puppet|toon|cutout|amanita|signal)/", destination: "/orbital-bear/app/?model=:id", permanent: false },
     { source: "/orbital-bear/app/flat.html", destination: "/orbital-bear/app/?model=puppet", permanent: false },
+    { source: "/", has: LINCOLN, destination: "/lincoln-test/", permanent: false },
+    { source: "/:path((?!lincoln-test/|api/lincoln|site-nav\\.|track\\.js).+)", has: LINCOLN, destination: "https://vibecodedslopware.com/:path", permanent: false },
   ]),
   rewrites: [
     // The private storefront dashboard (admin/) is the whole of admin.vibecodedslopware.com

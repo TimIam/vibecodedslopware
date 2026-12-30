@@ -3,6 +3,8 @@ import { TIERS, rate, move, place, crown, standing } from "./ballot.js";
 import { draggable } from "./drag.js";
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+// On lincolnbench.com the top bar leads back to the main site
+if (location.hostname === "lincolnbench.com") for (const a of document.querySelectorAll(".site-topbar a")) if (a.origin === location.origin) a.href = "https://vibecodedslopware.com" + a.pathname;
 const local = ["localhost", "127.0.0.1"].includes(location.hostname);
 const keep = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
 const LEAST = 3; // ratings and matches together before a ballot can be sent (lib/lincoln.js says so too)
