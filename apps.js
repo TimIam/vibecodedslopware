@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 2,
-   "tokens": 31842410,
+   "tokens": 32656247,
    "sharedWith": null,
    "versions": [
     {
@@ -207,13 +207,13 @@ window.SLOPWARE = {
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
      "prompts": 1,
-     "tokens": 6659305
+     "tokens": 7473142
     }
    ]
   },
   "gemstone-inspection": {
-   "prompts": 13,
-   "tokens": 6684141,
+   "prompts": 14,
+   "tokens": 6756768,
    "sharedWith": null,
    "versions": [
     {
@@ -263,7 +263,14 @@ window.SLOPWARE = {
      "date": "2026-12-29T16:26:59-07:00",
      "note": "the refractometer's choices say what the instrument shows",
      "prompts": 1,
-     "tokens": 275593
+     "tokens": 262948
+    },
+    {
+     "n": 8,
+     "date": "2026-12-29T17:15:57-07:00",
+     "note": "the handbook names stones as the report's buttons do",
+     "prompts": 1,
+     "tokens": 85272
     }
    ]
   },
@@ -703,9 +710,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 824,
-     "date": "2026-12-29T15:44:21-07:00",
-     "note": "nobody leads you to a siege unless you pinned it"
+     "n": 827,
+     "date": "2026-12-29T15:59:48-07:00",
+     "note": "the crafting orders' database update is live"
     }
    ]
   },
