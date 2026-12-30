@@ -94,7 +94,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 2,
-   "tokens": 33151444,
+   "tokens": 33198168,
    "sharedWith": null,
    "versions": [
     {
@@ -206,14 +206,21 @@ window.SLOPWARE = {
      "n": 16,
      "date": "2026-12-29T13:28:37-07:00",
      "note": "staff take two breaks a day",
+     "prompts": 0,
+     "tokens": 3326422
+    },
+    {
+     "n": 17,
+     "date": "2026-12-29T18:19:48-07:00",
+     "note": "a jeweler's bench, stars that are earned, staff who learn from tips, longer and busier shifts",
      "prompts": 1,
-     "tokens": 7968339
+     "tokens": 4688641
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7385100,
+   "tokens": 7394123,
    "sharedWith": null,
    "versions": [
     {
@@ -298,7 +305,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 51119
+     "tokens": 60142
     }
    ]
   },
