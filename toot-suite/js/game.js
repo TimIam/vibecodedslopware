@@ -4,7 +4,7 @@ import * as snd from "./sound.js";
 import { ACTS } from "./acts.js";
 
 // ---- feel ----
-export const FEEL = { run: 6.6, accel: 52, stop: 62, jump: 13.4, gravity: 36, cut: 0.45, coyote: 0.1, buffer: 0.13, flip: 15, tootReach: 3.5, tootWait: 0.42, sideRun: 0.45, crawl: 0.28, glide: 3.4, climb: 3.8, safe: 1.5, lives: 4 };
+export const FEEL = { run: 6.6, accel: 52, stop: 62, jump: 13.4, gravity: 36, cut: 0.45, coyote: 0.1, buffer: 0.13, flip: 15, tootReach: 3.5, tootWait: 0.42, sideRun: 0.45, crawl: 0.28, glide: 3.4, climb: 3.8, depth: 0.7, turnWait: 0.2, turnTime: 0.6, safe: 1.5, lives: 4 };
 const $ = (s) => document.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, TAU = Math.PI * 2;
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -13,7 +13,7 @@ let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 214
 const canvas = $("#stage"), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.NoToneMapping;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x120d0b); scene.fog = new THREE.Fog(0x120d0b, 32, 54);
-const cam = new THREE.PerspectiveCamera(30, 1, 0.5, 80); scene.add(cam);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.5, 80); cam.rotation.order = "YXZ"; scene.add(cam);
 const amb = new THREE.HemisphereLight(0xfff4e0, 0x6b5a48, 1.75), lamp = new THREE.DirectionalLight(0xfff0d6, 2.1); scene.add(amb, lamp, lamp.target);
 lamp.castShadow = true; lamp.shadow.mapSize.set(2048, 2048); Object.assign(lamp.shadow.camera, { left: -15, right: 15, top: 13, bottom: -7, near: 1, far: 45 }); lamp.shadow.bias = -0.0015; lamp.shadow.normalBias = 0.02;
 const velvet = canvasTexture(512, 512, (c, w, h) => { for (let x = 0; x < w; x++) { const f = 0.5 + 0.5 * Math.sin(x / w * TAU * 7) * 0.8 + 0.1 * Math.sin(x / w * TAU * 19); c.fillStyle = `rgb(${50 + f * 105},${12 + f * 18},${14 + f * 16})`; c.fillRect(x, 0, 1, h); } const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#0008"); g.addColorStop(0.3, "#0000"); g.addColorStop(0.9, "#0000"); g.addColorStop(0.93, "#d9b25a"); g.addColorStop(0.97, "#a07a2c"); g.addColorStop(1, "#5c4215"); c.fillStyle = g; c.fillRect(0, 0, w, h); });
@@ -33,19 +33,22 @@ const scallop = (w, n, h, base) => { const p = [[-w / 2, -base]]; for (let i = 0
 
 // ---- state ----
 let world = null, act = 0, A = null, mode = "title", time = 0, lives = FEEL.lives, notes = 0, total = 0, clock = 0, falls = 0, flattened = 0, shake = 0, pics = {};
-let spawnLane = 0, camZ = 0;
+let spawnLane = 0, camX = 0, camZ = 0, wing = null;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const laneAt = (l = 0) => A.lanes?.[l] || { z: 0, y: 0 };
 let solids, foes, picks, pots, checks, bouncers, hooks, bits, waves, says, follower, boss, shots, spawn, ship, sayT = 0;
-const keys = { left: 0, right: 0, jump: 0, toot: 0, down: 0, side: 0 }, press = { jump: 0, toot: 0 };
-const P = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, rot: 0, vr: 0, ground: false, coyote: 0, buffer: 0, wait: 0, edge: 0, lie: 0, z: 0, lane: 0, stair: null, walk: 0, safe: 0, step: 0, hook: null, on: null, squash: 0, trail: [], paper: null, tooting: 0 };
+const keys = { left: 0, right: 0, jump: 0, toot: 0, down: 0, side: 0 }, press = { jump: 0, toot: 0, side: 0 };
+const P = { x: 0, y: 0, vx: 0, vy: 0, dir: 1, rot: 0, vr: 0, ground: false, coyote: 0, buffer: 0, wait: 0, edge: 0, turned: false, turnWait: 0, view: 0, face: 1, vd: 0, lie: 0, z: 0, lane: 0, stair: null, walk: 0, safe: 0, step: 0, hook: null, on: null, squash: 0, trail: [], paper: null, tooting: 0 };
 
-const pan = (x) => clamp((x - cam.position.x) / 10, -1, 1);
+// How far the stage has swung round: 0 seen from the front, a quarter turn seen from the side.
+const yaw = () => P.view * P.view * (3 - 2 * P.view) * Math.PI / 2;
+const pan = (x) => P.turned ? 0 : clamp((x - camX) / 10, -1, 1);
 let touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
-const NAMES = { jump: ["Space", "Jump"], toot: ["X", "Toot"], down: ["↓", "Down"], side: ["Shift", "Side"], up: ["↑", "Jump"], Press: ["Press", "Tap"] }, named = (t) => t.replace(/\{(\w+)\}/g, (_, k) => NAMES[k][+touch]);
+const NAMES = { jump: ["Space", "Jump"], toot: ["X", "Toot"], down: ["↓", "Down"], side: ["Shift", "Side"], in: ["→", "Right"], Press: ["Press", "Tap"] }, named = (t) => t.replace(/\{(\w+)\}/g, (_, k) => NAMES[k][+touch]);
 function say(t, s = 3.6) { const e = $("#say"); e.textContent = named(t); e.classList.add("on"); sayT = s; }
 function hud() { $("#lives").querySelectorAll("i").forEach((e, i) => e.classList.toggle("lost", i >= lives)); $("#tally").textContent = `♪ ${notes} / ${total}`; $("#act").textContent = A?.name || ""; }
 
-function bit(obj, x, y, z, vx, vy, life, { g = 20, spin = 4, grow = 0 } = {}) { obj.position.set(x, y, z + P.z); world.add(obj); bits.push({ obj, vx, vy, life, max: life, g, spin, grow }); }
+function bit(obj, x, y, z, vx, vy, life, { g = 20, spin = 4, grow = 0 } = {}) { obj.position.set(x, y, z + P.z); obj.rotation.y = yaw(); world.add(obj); bits.push({ obj, vx, vy, life, max: life, g, spin, grow }); }
 function burst(name, x, y, n, scale = 0.6) { for (let i = 0; i < n; i++) bit(new Paper(name, { scale: scale * (0.7 + rnd() * 0.5), shadow: false }), x, y, 0.4 + rnd(), (rnd() - 0.5) * 9, 4 + rnd() * 6, 0.9); }
 function shout(text, x, y, s = 1) { const w = word(text, s); w.rotation.z = (rnd() - 0.5) * 0.3; bit(w, x, y, 1.2, 0, 2.2, 0.8, { g: 0, spin: 0, grow: 0.7 }); }
 
@@ -87,6 +90,13 @@ function backdrop() {
   else if (A.lanes) { const pit = new THREE.Mesh(new THREE.PlaneGeometry(190, 30), new THREE.MeshBasicMaterial({ color: 0x0c0908 })); pit.position.set(14, -16.5, -2.2); world.add(pit); }
   else { const pit = new THREE.Mesh(new THREE.PlaneGeometry(190, 8), new THREE.MeshBasicMaterial({ color: 0x0c0908 })); pit.position.set(52, -5.4, -2.9); world.add(pit); }
 }
+// The picture that closes off the far end of the stage while it is seen from the side.
+function endCloth() {
+  wing = new THREE.Group(); wing.rotation.y = Math.PI / 2; wing.visible = false; world.add(wing); const put = (b, z, y) => { b.position.set(-z, y, 0); wing.add(b); };
+  if (A.water || A.lanes) { const H = A.lanes ? 26 : 12.5, W = H * (4780 / 1080), back = A.lanes ? -25 : -7.5; put(board(pics.pano0, W, H), back + W / 2, H / 2 - (A.lanes ? 5 : 0.9)); return; }
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.MeshLambertMaterial({ color: 0x4c4138 })); wall.receiveShadow = true; wall.position.z = -0.6; put(wall, 0, 5); wall.position.z = -0.6;
+  (A.boss ? ["b_whistles", "b_deck", "b_whistles"] : ["b_kitchen", "b_deck", "b_goat"]).forEach((n, i) => { const t = pics[n], h = 8.6; put(board(t, h * t.image.width / t.image.height, h, { margin: 0.22 }), (i - 1) * 13, 4.5); });
+}
 function actor(name, x, y, s = 1, o = {}) { const p = new Paper(name, { scale: s, twoSided: o.two }); p.position.set(x, y, o.z || 0); world.add(p); return p; }
 function build(i) {
   act = i; A = ACTS[i]; seed = 7 + i * 31; if (world) { scene.remove(world); world.traverse((m) => { if (m.isMesh && m.material && !Array.isArray(m.material) && m.material.map === undefined) m.material.dispose(); }); }
@@ -104,17 +114,18 @@ function build(i) {
   for (const [x0, x1, y] of A.hooks || []) hooks.push({ x0, x1, y, x: x0, t: 0, held: false, p: actor("hook", x0, y, 1.25) });
   for (const [x, y0, n, arc, l = 0] of A.notes) for (let k = 0; k < n; k++) { const t = n > 1 ? k / (n - 1) : 0, { y: by, z } = laneAt(l), y = by + y0; picks.push({ x: x + k * 0.92, y: y + (arc ? Math.sin(t * Math.PI) * 1 : 0), z, p: actor(k % 3 ? "note1" : "note2", x + k * 0.92, y, 1.05, { z }), got: false, k }); }
   for (const [n, x, s, o = {}] of A.scene) { const { y, z } = laneAt(o.l); actor(n, x, y + (o.y || 0), s, { z: z + (o.z || -1.6) }); if (o.y) strings(x, o.z, o.y + 0.8, 14); }
-  for (const st of A.stairs || []) steps(st); backdrop(); if (A.boss) { boss.p = actor("p_stand", boss.x, 0, 1.25, { two: true }); boss.armP = actor("p_arm", 0, 1.1, 1.15, { two: true, z: 0.1 }); boss.sleeve = new THREE.Mesh(new THREE.BoxGeometry(1, 0.42, 0.06), new THREE.MeshLambertMaterial({ color: 0x171310 })); boss.sleeve.castShadow = true; world.add(boss.sleeve); boss.armP.visible = boss.sleeve.visible = false; boss.stars = [0, 1, 2].map(() => { const s = actor("star", 0, 0, 0.7); s.visible = false; return s; }); }
+  for (const st of A.stairs || []) steps(st); backdrop(); endCloth(); if (A.boss) { boss.p = actor("p_stand", boss.x, 0, 1.25, { two: true }); boss.armP = actor("p_arm", 0, 1.1, 1.15, { two: true, z: 0.1 }); boss.sleeve = new THREE.Mesh(new THREE.BoxGeometry(1, 0.42, 0.06), new THREE.MeshLambertMaterial({ color: 0x171310 })); boss.sleeve.castShadow = true; world.add(boss.sleeve); boss.armP.visible = boss.sleeve.visible = false; boss.stars = [0, 1, 2].map(() => { const s = actor("star", 0, 0, 0.7); s.visible = false; return s; }); }
   P.paper = new Paper("w_idle0", { scale: 1.02, twoSided: true }); world.add(P.paper); spawn = A.boss ? 2 : 0; place(spawn, 0); if (A.minnie === -1) follow();
-  total += picks.length; lamp.color.set(A.light); amb.intensity = 1.95; cam.position.set(P.x + 2, 3.7, 17.4); hud();
+  total += picks.length; lamp.color.set(A.light); amb.intensity = 1.95; camX = P.x + 2; cam.position.y = 3.7; hud();
 }
 function follow() { if (follower) return; follower = { p: new Paper("m_run0", { scale: 0.86, twoSided: true }), rot: 0, dir: 1, step: 0 }; world.add(follower.p); P.trail.length = 0; }
-function place(x, y) { const at = laneAt(spawnLane); Object.assign(P, { x, y: y + at.y, z: at.z, lane: spawnLane, stair: null, vx: 0, vy: 0, ground: false, hook: null, on: null, trail: [] }); }
+function place(x, y) { const at = laneAt(spawnLane); Object.assign(P, { x, y: y + at.y, z: at.z, lane: spawnLane, stair: null, turned: false, turnWait: 0, vd: 0, vx: 0, vy: 0, ground: false, hook: null, on: null, trail: [] }); }
 
 // ---- the player ----
 // Lying flat lets anything coming across pass over; sideways lets anything falling slip by; a stomp shakes the floor, so jump.
+const slips = () => P.edge > 0.6 && P.lie <= 0.5;
 function hurt(from, how = "across") {
-  if (P.safe > 0 || mode !== "play" || (how === "across" && P.lie > 0.6) || (how === "fall" && P.edge > 0.6)) return; lives--; falls++; P.safe = FEEL.safe; P.vy = 8; P.vx = from > P.x ? -7 : 7; P.hook = null; shake = 0.35; snd.play("stretch", { vol: 0.7 }); snd.duck(); hud();
+  if (P.safe > 0 || mode !== "play" || (how === "across" && P.lie > 0.6) || (how === "fall" && slips())) return; lives--; falls++; P.safe = FEEL.safe; P.vy = 8; P.vx = from > P.x ? -7 : 7; P.hook = null; shake = 0.35; snd.play("stretch", { vol: 0.7 }); snd.duck(); hud();
   if (lives <= 0) lost();
 }
 function drown() { snd.play(A.water ? "crash" : "slide", { vol: 0.6 }); if (A.water) shout("SPLASH", P.x, 0.6, 1.1); lives--; falls++; hud(); if (lives <= 0) return lost(); place(spawn, 3); P.safe = FEEL.safe; }
@@ -130,23 +141,29 @@ function toot() {
 }
 function flatten(f) { f.down = 0.001; f.p.blank.value = 1; f.push = P.dir; flattened++; snd.play({ goat: "bleat", parrot: "honk", spud: "smack" }[f.n], { vol: 0.65, pan: pan(f.x) }); if (f.string) f.string.visible = false; burst("star", f.x, f.y + 1, 3); }
 function ring(p) { p.t = 1; snd.play("plink", { vol: 0.7, rate: [0.75, 1, 1.26][p.k], pan: pan(p.x) }); if (p.hit++ < 1) { notes++; total++; burst("note1", p.x, p.y, 1, 0.9); hud(); } }
-// Sideways is the way into the picture: at a flight of steps, Side + Jump climbs away from you and Side + Down comes back.
+// One tap of Side: he turns through the paper's edge, then the whole stage swings a quarter turn after him, so he faces you again and
+// Right leads into the picture. The next tap turns him and the stage back. tick() moves P.view once turnWait has run out.
+function turn(on) { if (P.turned === on) return; P.turned = on; P.face = 1; P.vd = 0; P.turnWait = FEEL.turnWait; if (on && P.view === 0) wing.position.x = Math.min(P.x - 12, A.boss ? -6 : 1e3) - (A.lanes ? 10 : 0); for (const e of lit.side) e.classList.toggle("on", on || !!keys.side); snd.play("puff", { vol: 0.35, rate: 0.7 }); if (on && !turn.told) { turn.told = true; if (!A.lanes) say("Now you see it from the side. {side} again turns it back.", 4); } }
+// Turned is the way up the steps: Right (or Jump) climbs into the picture, Left (or Down) comes back.
 const flight = (dir) => P.ground && A.stairs?.find((s) => Math.abs(s.x - P.x) < 1.25 && s.l === (dir > 0 ? P.lane : P.lane - 1));
 function climb(dt) {
-  P.walk = 0; const dir = P.edge > 0.5 ? keys.jump - keys.down : 0; if (!P.stair && dir) P.stair = flight(dir) || null; const st = P.stair; if (!st) return false;
-  const a = laneAt(st.l), b = laneAt(st.l + 1); P.x = lerp(P.x, st.x, 1 - Math.exp(-dt * 12)); P.vx = P.vy = P.buffer = 0; P.ground = true; P.on = null; P.walk = Math.abs(dir) * FEEL.climb; P.z = clamp(P.z - dir * FEEL.climb * dt, b.z, a.z); P.y = st.at(P.z);
+  P.walk = 0; const dir = P.edge > 0.5 || P.stair ? clamp(keys.jump - keys.down + (P.turned ? keys.right - keys.left : 0), -1, 1) : 0; if (!P.stair && dir) P.stair = flight(dir) || null; const st = P.stair; if (!st) return false;
+  const a = laneAt(st.l), b = laneAt(st.l + 1); P.x = lerp(P.x, st.x, 1 - Math.exp(-dt * 12)); P.vx = P.vy = P.buffer = 0; P.ground = true; P.on = null; P.vd = 0; P.walk = Math.abs(dir) * FEEL.climb; if (dir) P.face = dir; P.z = clamp(P.z - dir * FEEL.climb * dt, b.z - FEEL.depth, a.z + FEEL.depth); P.y = st.at(P.z);
   if (dir > 0 && P.z <= b.z) {
-    P.stair = null; P.lane = st.l + 1; if (st.exit) { finishAct(); return true; }
+    P.stair = null; P.lane = st.l + 1; P.z = b.z; if (st.exit) { finishAct(); return true; }
     if (!st.done) { st.done = true; spawn = st.x; spawnLane = P.lane; snd.play("horn", { vol: 0.45 }); shout("SAVED", P.x, P.y + 3, 0.7); if (lives < FEEL.lives) lives++; hud(); }
+    if (P.turned) say("Up! Tap {side} to turn the stage back.", 3);
   } else if (dir < 0 && P.z >= a.z) { P.stair = null; P.lane = st.l; }
   return true;
 }
 function player(dt) {
-  const ax = keys.right - keys.left, was = P.ground; P.wait -= dt; P.safe -= dt; P.tooting -= dt; P.buffer -= dt; P.coyote -= dt; if (press.jump) P.buffer = FEEL.buffer; if (press.toot) toot(); press.jump = press.toot = 0;
-  const side = keys.side && !P.hook, lie = keys.down && !keys.side && !P.hook && !P.stair, base = laneAt(P.lane).y; if (lie && P.lie === 0) snd.play("puff", { vol: 0.3, rate: 0.8 }); P.edge = clamp(P.edge + (side ? dt : -dt) * 11, 0, 1); P.lie = clamp(P.lie + (lie ? dt : -dt) * 7, 0, 1);
+  const ax = keys.right - keys.left, was = P.ground; P.wait -= dt; P.safe -= dt; P.tooting -= dt; P.buffer -= dt; P.coyote -= dt; if (press.jump) P.buffer = FEEL.buffer; if (press.toot) toot(); if (press.side && !P.hook) turn(!P.turned); press.jump = press.toot = press.side = 0;
+  const side = P.turned, lie = keys.down && !P.hook && !P.stair && !(side && flight(-1)), base = laneAt(P.lane).y; if (lie && P.lie === 0) snd.play("puff", { vol: 0.3, rate: 0.8 }); P.edge = clamp(P.edge + (side ? dt : -dt) * 11, 0, 1); P.lie = clamp(P.lie + (lie ? dt : -dt) * 7, 0, 1);
   if (P.hook) { const h = P.hook; P.x = h.x; P.y = h.y - 1.25; P.vx = h.v || 0; P.vy = 0; if (P.buffer > 0 || h.t >= 1) { h.held = false; h.wait = 0.8; P.hook = null; P.vy = 10.5; P.vx = 5.5; P.buffer = 0; snd.play("hop", { vol: 0.5 }); } }
   else if (!climb(dt)) {
-    if (side && A.stairs) P.buffer = 0; const top = FEEL.run * (P.edge > 0.5 ? FEEL.sideRun : P.lie > 0.5 ? (P.ground ? FEEL.crawl : 0.8) : 1), tgt = ax * top; P.vx += clamp(tgt - P.vx, -(ax ? FEEL.accel : FEEL.stop) * dt, (ax ? FEEL.accel : FEEL.stop) * dt); if (ax && ax !== P.dir) { P.dir = ax; snd.play("puff", { vol: 0.22, rate: 1.5 }); }
+    if (side && flight(1)) P.buffer = 0; const home = laneAt(P.lane).z, top = FEEL.run * (side ? FEEL.sideRun : 1) * (P.lie > 0.5 ? (P.ground ? FEEL.crawl : 0.8) : 1), tgt = side ? (P.ground || P.safe > 0 ? 0 : P.vx) : ax * top;
+    if (side) { P.vd += clamp(ax * top - P.vd, -FEEL.accel * dt, FEEL.accel * dt); if (ax) P.face = ax; const z = P.z - P.vd * dt; P.z = clamp(z, home - FEEL.depth, home + FEEL.depth); if (z !== P.z) P.vd = 0; } else { P.vd = 0; P.z = Math.abs(P.z - home) < 0.01 ? home : lerp(P.z, home, 1 - Math.exp(-dt * 10)); }
+    P.vx += clamp(tgt - P.vx, -(ax ? FEEL.accel : FEEL.stop) * dt, (ax ? FEEL.accel : FEEL.stop) * dt); if (ax && !side && ax !== P.dir) { P.dir = ax; snd.play("puff", { vol: 0.22, rate: 1.5 }); }
     if (P.buffer > 0 && (P.ground || P.coyote > 0)) { P.vy = FEEL.jump; P.ground = false; P.coyote = P.buffer = 0; P.squash = 1; P.on = null; snd.play("hop", { vol: 0.42, rate: 0.95 + rnd() * 0.12 }); }
     if (!keys.jump && P.vy > FEEL.jump * FEEL.cut && !P.sprung) P.vy = Math.max(FEEL.jump * FEEL.cut, P.vy - 90 * dt); if (P.vy <= 0) P.sprung = false;
     P.vy -= FEEL.gravity * dt * (P.vy < 0 ? 1.12 : 1); if (P.lie > 0.5 && P.vy < -FEEL.glide) P.vy = -FEEL.glide; if (P.on?.dx) P.x += P.on.dx; const py = P.y, px = P.x; P.x += P.vx * dt; P.y = Math.max(P.y + P.vy * dt, py - 0.6); P.ground = false; const old = P.on; P.on = null;
@@ -155,23 +172,23 @@ function player(dt) {
     if (P.ground && !was) { P.squash = -0.8; snd.play("puff", { vol: 0.16 }); } if (was && !P.ground && P.vy <= 0) P.coyote = FEEL.coyote; const xr = laneAt(P.lane).x || [A.boss ? -1.8 : -2.5, A.length + (A.boss ? 1.5 : 6)]; P.x = clamp(P.x, ...xr); if (P.y < base - 3) return drown();
   }
   for (const b of bouncers) if (P.vy < 0 && Math.abs(P.x - b.x) < b.w && P.y < b.h && P.y > b.h - 0.7) { P.vy = 19; P.sprung = true; P.y = b.h; b.t = 1; snd.play("yowl", { vol: 0.55, rate: 1.25 }); shout("OINK", b.x, 2, 0.8); }
-  for (const h of hooks) if (!P.hook && !(h.wait > 0) && Math.abs(P.x - h.x) < 0.9 && Math.abs(P.y + 1.2 - h.y) < 1) { P.hook = h; h.held = true; h.t = Math.max(h.t, 0); snd.play("whee", { vol: 0.6 }); }
+  for (const h of hooks) if (!P.hook && !(h.wait > 0) && Math.abs(P.x - h.x) < 0.9 && Math.abs(P.y + 1.2 - h.y) < 1) { turn(false); P.hook = h; h.held = true; h.t = Math.max(h.t, 0); snd.play("whee", { vol: 0.6 }); }
   for (const p of picks) if (!p.got && Math.abs(p.z - P.z) < 0.8 && Math.abs(p.x - P.x) < 0.75 && p.y > P.y - 0.4 && p.y < P.y + 1.9) { p.got = true; notes++; snd.melody(A.voice, A.tune); snd.duck(0.5, 0.3); hud(); const q = p.p; world.remove(q); bit(q, p.x, p.y, 0.5, 0, 7, 0.4, { g: 0, spin: 14 }); }
   for (const c of checks) if (!c.on && P.x > c.x) { c.on = true; c.t = 1; spawn = c.x; snd.play("horn", { vol: 0.45 }); shout("SAVED", c.x, 3, 0.7); if (lives < FEEL.lives) { lives++; hud(); } if (A.minnie === spawn || (A.minnie > 0 && c.x >= A.minnie && !follower)) { follow(); snd.play("yoohoo", { vol: 0.8 }); say("Minnie's coming too!"); } }
   for (const s of says) if (!s.done && s.l === P.lane && !P.stair && (s.l % 2 ? P.x <= s.x : P.x >= s.x)) { s.done = true; say(s.t); }
-  if (mode !== "play") return; if (A.stairs && sayT <= 0 && !P.stair && flight(1)) say("Up we go: hold {side}, then {up}.", 1.2);
+  if (mode !== "play") return; if (A.stairs && sayT <= 0 && !P.stair && flight(1)) say(P.turned ? "Now walk up with {in}." : "Up we go: tap {side}, then {in}.", 1.2);
   if (!A.boss && !A.lanes && P.x > A.length && P.ground) finishAct();
   // The card itself: a spring turns it through the paper's edge to the drawing on the other side.
-  const tgt = (P.dir > 0 ? 0 : Math.PI) + (P.edge > 0 ? (P.dir > 0 ? 1 : -1) * 1.38 * P.edge : 0) + (P.walk ? Math.sin(time * 13) * 0.16 : 0); P.vr += ((tgt - P.rot) * 260 - P.vr * 19) * dt; P.rot += P.vr * dt; P.squash = lerp(P.squash, 0, 1 - Math.exp(-dt * 10));
-  const c = P.paper, sp = Math.max(Math.abs(P.vx), P.walk); P.step += sp * dt * 2.1; const cyc = ["w_walk3", "w_walk4", "w_walk5", "w_walk6", "w_walk2"];
+  const tgt = P.turned ? (P.face > 0 ? Math.PI / 2 : P.dir > 0 ? -Math.PI / 2 : Math.PI * 1.5) : P.dir > 0 ? 0 : Math.PI, Y = yaw(), go = P.turned ? P.vd : P.vx; P.vr += ((tgt - P.rot) * 260 - P.vr * 19) * dt; P.rot += P.vr * dt; P.squash = lerp(P.squash, 0, 1 - Math.exp(-dt * 10));
+  const c = P.paper, sp = Math.max(Math.abs(go), P.walk); P.step += sp * dt * 2.1; const cyc = ["w_walk3", "w_walk4", "w_walk5", "w_walk6", "w_walk2"];
   c.show(P.tooting > 0 ? "w_cheer1" : P.hook ? "w_jump" : !P.ground ? (P.vy > 2 ? "w_jump" : "w_fall") : sp > 0.6 ? cyc[Math.floor(P.step) % 5] : Math.sin(time * 1.3) > 0.7 ? "w_idle1" : "w_idle0");
-  c.position.set(P.x, P.y + (P.ground && sp > 0.6 ? Math.abs(Math.sin(P.step * Math.PI / 2.5)) * 0.1 * (1 - P.lie) : 0) + P.lie * 0.07, P.z); c.spin.rotation.y = P.rot; { const e = 1 - (1 - P.lie) ** 3; c.spin.rotation.x = -(Math.PI / 2 - 0.3) * e + (P.ground ? 0 : Math.sin(time * 5) * 0.16 * e); } c.spin.rotation.z = P.hook ? Math.sin(time * 4) * 0.12 : P.lie > 0.5 ? 0 : clamp(-P.vx * 0.012, -0.1, 0.1); c.scale.set(1.02 * (1 - P.squash * 0.08), 1.02 * (1 + P.squash * 0.1), 1.02);
+  c.position.set(P.x, P.y + (P.ground && sp > 0.6 ? Math.abs(Math.sin(P.step * Math.PI / 2.5)) * 0.1 * (1 - P.lie) : 0) + P.lie * 0.07, P.z); c.rotation.y = Y; c.spin.rotation.y = P.rot - Y; { const e = 1 - (1 - P.lie) ** 3; c.spin.rotation.x = -(Math.PI / 2 - 0.3) * e + (P.ground ? 0 : Math.sin(time * 5) * 0.16 * e); } c.spin.rotation.z = P.hook ? Math.sin(time * 4) * 0.12 : P.lie > 0.5 ? 0 : clamp(-go * 0.012, -0.1, 0.1); c.scale.set(1.02 * (1 - P.squash * 0.08), 1.02 * (1 + P.squash * 0.1), 1.02);
   c.u.uBend.value = clamp(P.vr * 0.035 + P.vy * -0.012, -0.5, 0.5) + Math.sin(time * 9) * 0.02; c.visible = P.safe <= 0 || Math.sin(time * 38) > -0.35;
-  P.trail.push([P.x, P.y, P.dir, sp, P.ground, P.z, P.walk]); if (P.trail.length > 26) P.trail.shift();
+  P.trail.push([P.x, P.y, P.dir, sp, P.ground, P.z, tgt]); if (P.trail.length > 26) P.trail.shift();
 }
 function friend(dt) {
-  if (!follower) return; const f = follower, t = P.trail[0]; if (!t) return; const [x, y, d, sp, g, z, in_] = t; f.rot = lerp(f.rot, (d > 0 ? 0 : Math.PI) + (in_ ? d * 1.3 : 0), 1 - Math.exp(-dt * 13)); f.step += sp * dt * 2.6; const go = sp > 0.6 || !g;
-  f.p.show(go ? "m_run" + (Math.floor(f.step) % 8) : "m_run2"); f.x = lerp(f.x ?? x - 1, x - (P.trail.length < 26 || !go ? d * 1.3 * (P.stair ? 0 : 1) : 0), 1 - Math.exp(-dt * 12)); f.p.position.set(f.x, y, z - 0.55); f.p.spin.rotation.y = f.rot; f.p.u.uBend.value = Math.sin(time * 8) * 0.05; f.p.scale.y = 0.86 * (1 + Math.sin(time * 5) * 0.012);
+  if (!follower) return; const f = follower, t = P.trail[0]; if (!t) return; const [x, y, d, sp, g, z, face] = t, idle = P.trail.length < 26 || !(sp > 0.6 || !g), home = laneAt(P.lane).z, apart = P.turned && !P.stair && idle; f.rot = lerp(f.rot, face, 1 - Math.exp(-dt * 13)); f.step += sp * dt * 2.6; const go = sp > 0.6 || !g;
+  f.p.show(go ? "m_run" + (Math.floor(f.step) % 8) : "m_run2"); f.x = lerp(f.x ?? x - 1, x - (idle && !P.turned ? d * 1.3 * (P.stair ? 0 : 1) : 0), 1 - Math.exp(-dt * 12)); f.z = lerp(f.z ?? z - 0.55, apart ? clamp(z + P.face * 1.3, home - 1.3, home + 1) : P.turned ? z : z - 0.55, 1 - Math.exp(-dt * 12)); f.p.position.set(f.x - 0.4 * P.view, y, f.z); f.p.spin.rotation.y = f.rot; f.p.u.uBend.value = Math.sin(time * 8) * 0.05; f.p.scale.y = 0.86 * (1 + Math.sin(time * 5) * 0.012);
 }
 
 // ---- the cast ----
@@ -194,12 +211,12 @@ function cast(dt) {
     }
     if (hit) hurt(f.x);
   }
-  for (const s of shots) { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.p.position.set(s.x, s.y, s.z + 0.05); s.p.spin.rotation.z += dt * (s.spin ?? 3); if (!s.dead && Math.abs(s.z - P.z) < 1 && Math.abs(s.x - P.x) < s.r + 0.3 && s.y > P.y - 0.5 && s.y < P.y + (P.lie > 0.5 ? 0.4 : 1.4)) { hurt(s.x, "fall"); if (P.edge <= 0.6) s.dead = true, s.vy = 5; } if (!s.dead && s.y < s.by) { s.dead = true; s.vy = 4; s.vx = 1; snd.play("smack", { vol: 0.3, max: 0.2, pan: pan(s.x) }); } if (s.y < s.by - 5) s.gone = true; } for (const s of shots) if (s.gone) s.p.drop(); shots = shots.filter((s) => !s.gone);
+  for (const s of shots) { s.vy -= 20 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.p.position.set(s.x, s.y, s.z + 0.05); s.p.spin.rotation.z += dt * (s.spin ?? 3); if (!s.dead && Math.abs(s.z - P.z) < 1 && Math.abs(s.x - P.x) < s.r + 0.3 && s.y > P.y - 0.5 && s.y < P.y + (P.lie > 0.5 ? 0.4 : 1.4)) { hurt(s.x, "fall"); if (!slips()) s.dead = true, s.vy = 5; } if (!s.dead && s.y < s.by) { s.dead = true; s.vy = 4; s.vx = 1; snd.play("smack", { vol: 0.3, max: 0.2, pan: pan(s.x) }); } if (s.y < s.by - 5) s.gone = true; } for (const s of shots) if (s.gone) s.p.drop(); shots = shots.filter((s) => !s.gone);
   for (const s of solids) { s.py = s.y; s.dx = 0; if (s.move) { s.y = s.base + (s.move[1] - s.move[0]) * (0.5 + 0.5 * Math.sin(time * s.move[2] + s.x)); s.m.position.y = s.y - 0.15; } }
   for (const b of bouncers) { b.t = lerp(b.t, 0, 1 - Math.exp(-dt * 6)); b.p.scale.set(0.92 * (1 + b.t * 0.16), 0.92 * (1 - b.t * 0.3 + Math.sin(time * 3) * 0.015), 0.92); }
   for (const p of pots) { p.t = lerp(p.t, 0, 1 - Math.exp(-dt * 2)); p.p.spin.rotation.z = Math.sin(time * 15) * p.t * 0.4; if (Math.abs(P.x - p.x) < 0.6 && P.vy > 0 && Math.abs(P.y + 1.5 - p.y) < 0.35 && p.t < 0.6) { ring(p); P.vy = 0; } }
   for (const h of hooks) { h.wait = (h.wait || 0) - dt; const o = h.x; if (h.held) h.t = Math.min(1, h.t + dt * 0.34); else if (h.wait <= 0) h.t = Math.max(0, h.t - dt * 0.6); h.x = lerp(h.x0, h.x1, h.t); h.v = (h.x - o) / dt; h.p.position.set(h.x, h.y, 0.1); }
-  for (const p of picks) if (!p.got) { p.p.position.set(p.x, p.y + Math.sin(time * 3 + p.k) * 0.09, p.z); if (A.lanes) p.p.visible = p.z < P.z + 1.5; p.p.spin.rotation.y = Math.sin(time * 2 + p.k * 0.6) * 0.9; }
+  for (const p of picks) if (!p.got) { p.p.position.set(p.x, p.y + Math.sin(time * 3 + p.k) * 0.09, p.z); if (A.lanes) p.p.visible = p.z < P.z + 1.5; /* seen from the side, notes further along would hang in front of him */ p.p.scale.setScalar(1.05 * (p.x > P.x + 0.9 && Math.abs(p.z - P.z) < 2 ? Math.max(0.001, 1 - P.view) : 1)); p.p.spin.rotation.y = Math.sin(time * 2 + p.k * 0.6) * 0.9; }
   for (const c of checks) { c.t = lerp(c.t || 0, 0, 1 - Math.exp(-dt * 3)); c.p.scale.set(1.1 * (1 + c.t * 0.25), 1.1 * (1 - c.t * 0.2 + (c.on ? Math.sin(time * 8) * 0.012 : 0)), 1.1); c.p.u.uHot.value = c.t * 0.4; }
 }
 
@@ -238,8 +255,9 @@ function tick(dt) {
   if (ship) { ship.position.x = Math.max(ship.position.x + dt * 1.2, P.x + 5); ship.position.x = Math.min(ship.position.x, mode === "title" ? 11 : 100); ship.position.y = 0.7 + Math.sin(time * 1.4) * 0.08; ship.spin.rotation.z = Math.sin(time * 1.1) * 0.02; }
   if (sayT > 0 && (sayT -= dt) <= 0) $("#say").classList.remove("on"); shake = Math.max(0, shake - dt);
   open += clamp(openTo - open, -dt * 0.95, dt * 0.95);
-  const ground = !A ? 0 : P.stair ? P.y : laneAt(P.lane).y; const far = Math.max(17.4, (A?.boss ? 17 : 12.6) / (0.536 * Math.max(cam.aspect, 1))), low = touch && cam.aspect > 1.35 ? 1.25 : 0, tx = A?.boss ? clamp(P.x * 0.35 + 5.4, 6.2, 9.6) : clamp(P.x + P.dir * 1.3 + 0.8, 3, (A?.length || 100) - 2); cam.position.x = lerp(cam.position.x, tx, 1 - Math.exp(-dt * 3.6)); cam.position.y = lerp(cam.position.y, 3.55 - low + ground + Math.max(0, P.y - ground - 1.5) * 0.45, 1 - Math.exp(-dt * 3)); camZ = lerp(camZ, P.z, 1 - Math.exp(-dt * 4)); cam.position.z = far + camZ; cam.rotation.set(-0.02 + (shake ? (Math.random() - 0.5) * shake * 0.05 : 0), 0, (A?.sway ? Math.sin(time * 0.7) * 0.014 : 0) + (shake ? (Math.random() - 0.5) * shake * 0.05 : 0));
-  const ly = cam.position.y - 3.55 + low; lamp.position.set(cam.position.x - 5, 13 + ly, 13 + camZ); lamp.target.position.set(cam.position.x + 1, 1.5 + ly, -3 + camZ); lamp.intensity = 2.1 + Math.sin(time * 23) * 0.03 + Math.sin(time * 7.3) * 0.03;
+  if ((P.turnWait -= dt) <= 0) P.view = clamp(P.view + (P.turned ? dt : -dt) / (calm ? 0.12 : FEEL.turnTime), 0, 1); if (wing) wing.visible = P.view > 0;
+  const ground = !A ? 0 : P.stair ? P.y : laneAt(P.lane).y; const far = Math.max(17.4, (A?.boss ? 17 : 12.6) / (0.536 * Math.max(cam.aspect, 1))), low = touch && cam.aspect > 1.35 ? 1.25 : 0, tx = A?.boss ? clamp(P.x * 0.35 + 5.4, 6.2, 9.6) : clamp(P.x + P.dir * 1.3 + 0.8, 3, (A?.length || 100) - 2); camX = lerp(camX, tx, 1 - Math.exp(-dt * 3.6)); cam.position.y = lerp(cam.position.y, 3.55 - low + ground + Math.max(0, P.y - ground - 1.5) * 0.45, 1 - Math.exp(-dt * 3)); camZ = lerp(camZ, P.z, 1 - Math.exp(-dt * 4)); const Y = yaw(), sn = Math.sin(Y), cs = Math.cos(Y), px = lerp(camX, P.x, sn * sn); cam.position.x = px + far * sn; cam.position.z = camZ + far * cs; cam.rotation.set(-0.02 + (shake ? (Math.random() - 0.5) * shake * 0.05 : 0), Y, (A?.sway ? Math.sin(time * 0.7) * 0.014 : 0) + (shake ? (Math.random() - 0.5) * shake * 0.05 : 0));
+  const ly = cam.position.y - 3.55 + low; lamp.position.set(px - 5 * cs + 13 * sn, 13 + ly, camZ + 13 * cs + 5 * sn); lamp.target.position.set(px + cs - 3 * sn, 1.5 + ly, camZ - 3 * cs - sn); lamp.intensity = 2.1 + Math.sin(time * 23) * 0.03 + Math.sin(time * 7.3) * 0.03;
 }
 function dress() { const e = open * open * (3 - 2 * open), w = viewW * 0.56; for (const m of drape) { const vis = lerp(w, Math.min(viewW * 0.055, 0.2), e); m.scale.set(w, viewH * 1.06, 1); m.position.set(m.userData.s * (viewW / 2 + w / 2 - vis), 0, -5); } valance.scale.set(viewW * 1.05, viewH * 0.16, 1); valance.position.set(0, viewH / 2 - viewH * lerp(0.05, 0.005, e), -5); }
 let last = 0, acc = 0, frozen = false; const STEP = 1 / 60;
@@ -247,7 +265,7 @@ function frame(t) { requestAnimationFrame(frame); const d = Math.min(0.1, (t - l
 function draw() { dress(); renderer.render(scene, cam); }
 
 function panel(title, text, button, extra = "") { $("#sheet h1").textContent = title; $("#blurb").textContent = text; $("#go").textContent = button; $("#keys").innerHTML = extra; $("#card").hidden = false; $("#hud").hidden = true; document.body.classList.remove("playing"); release(); $("#say").classList.remove("on"); $("#go").focus({ preventScroll: true }); }
-function begin(i) { if (i === 0) { notes = total = clock = falls = flattened = 0; snd.melodyReset(); } saved = [notes, total]; lives = FEEL.lives; build(i); P.dir = 1; P.rot = P.vr = P.edge = P.lie = 0; P.safe = 1; mode = "play"; openTo = 1; $("#card").hidden = true; $("#hud").hidden = false; document.body.classList.add("playing"); document.body.classList.toggle("decks", !!A.lanes); size(); $("#sheet .over").textContent = A.name; snd.tune(A.tune); hud(); }
+function begin(i) { if (i === 0) { notes = total = clock = falls = flattened = 0; snd.melodyReset(); } saved = [notes, total]; lives = FEEL.lives; build(i); P.dir = P.face = 1; P.rot = P.vr = P.edge = P.lie = P.view = press.side = 0; P.safe = 1; mode = "play"; openTo = 1; $("#card").hidden = true; $("#hud").hidden = false; document.body.classList.add("playing"); document.body.classList.toggle("decks", !!A.lanes); size(); $("#sheet .over").textContent = A.name; snd.tune(A.tune); hud(); }
 let saved = [0, 0];
 function finishAct() { mode = "between"; P.paper.show("w_cheer0"); snd.play("horn", { vol: 0.6 }); shout("ALL ABOARD", P.x, 3.4, 1.1); openTo = 0; setTimeout(() => { if (mode === "between") begin(act + 1); }, local && frozen ? 0 : 1700); }
 function ending() {
@@ -262,7 +280,7 @@ const label = () => ($("#mute").innerHTML = `♪ <span class="site-long">Sound <
 
 const MAP = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "jump", KeyW: "jump", Space: "jump", KeyZ: "jump", KeyX: "toot", KeyJ: "toot", KeyK: "toot", Enter: "toot", ArrowDown: "down", KeyS: "down", ShiftLeft: "side", ShiftRight: "side", KeyC: "side" };
 const lit = {}; for (const e of document.querySelectorAll("[data-k],[data-for]")) (lit[e.dataset.k || e.dataset.for] ??= []).push(e);
-const set = (k, v) => { if (v && !keys[k] && k in press) press[k] = 1; keys[k] = v; for (const e of lit[k]) e.classList.toggle("on", !!v); };
+const set = (k, v) => { if (v && !keys[k] && k in press) press[k] = 1; keys[k] = v; for (const e of lit[k]) e.classList.toggle("on", !!v || (k === "side" && P.turned)); };
 // Buttons or keys: starts from the kind of device, then follows whichever you last used.
 function input(t) { touch = t; document.body.classList.toggle("touch", t); for (const e of document.querySelectorAll("#keys dt[data-touch]")) { e.dataset.key ??= e.textContent; e.textContent = t ? e.dataset.touch : e.dataset.key; } }
 input(touch);
@@ -283,7 +301,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) snd.t
 (async () => {
   size(); dress(); await Promise.all([loadPaper(), snd.load(), ...["pano0", "pano1", "b_deck", "b_wall", "b_kitchen", "b_goat", "b_teeth", "b_whistles", "b_bridge"].map(async (n) => (pics[n] = await picture(`art/${n}.webp`)))]);
   $("#lives").innerHTML = "<i></i>".repeat(FEEL.lives); for (const i of $("#lives").children) i.style.backgroundImage = `url(${iconURL("ring")})`;
-  build(0); total = 0; mode = "title"; openTo = 1; P.paper.show("w_cheer0"); P.paper.position.set(8.3, 0, 0.4); { const m = actor("m_run2", -2.4, 0, 0.95, { z: 0.4 }); m.name = "title"; ship.position.x = 9; for (const f of foes) f.p.visible = false; cam.position.set(3, 3.6, 17.4); } requestAnimationFrame(frame); $("#go").disabled = false; document.documentElement.dataset.ready = "1";
+  build(0); total = 0; mode = "title"; openTo = 1; P.paper.show("w_cheer0"); P.paper.position.set(8.3, 0, 0.4); { const m = actor("m_run2", -2.4, 0, 0.95, { z: 0.4 }); m.name = "title"; ship.position.x = 9; for (const f of foes) f.p.visible = false; camX = 3; cam.position.y = 3.6; } requestAnimationFrame(frame); $("#go").disabled = false; document.documentElement.dataset.ready = "1";
   addEventListener("pointerdown", async () => { if (mode === "title") { await snd.wake(); if (mode === "title") snd.tune("m_title"); } }, { once: true });
   if (local) window.__ts = { P, keys, press, FEEL, ACTS, get s() { return { mode, act, lives, notes, total, clock, falls, flattened, boss, foes, solids, hooks, shots, open, A }; }, start: (i = 0) => begin(i), drop: (x, y) => drop("brush", x, y, 0, 0, 0.55, P.z), freeze: (v = true) => (frozen = v), step(n = 1) { for (let i = 0; i < n; i++) tick(STEP); }, draw, set, god: (v) => { FEEL.lives = v ? 99 : 4; lives = FEEL.lives; }, tp: (x, y = 2, l = 0) => { spawnLane = l; place(x, y); camZ = P.z; cam.position.y = 3.55 + laneAt(l).y; }, scene, cam, renderer, curtain: (v) => (open = openTo = v) };
 })();

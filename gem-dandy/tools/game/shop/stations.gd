@@ -22,8 +22,11 @@ const PIECE_AT_LAP := Vector3(-0.2, LOW_TOP, 0.1)         # beside the wheel whe
 const MANAGER_AT := Vector3(-0.1, 0.0, 1.55)
 const MANAGER_SIZE := Vector2(1.0, 0.46)
 const MANAGER_TOP := 0.44
-const SEAT_AT := Vector3(-1.3, 0.0, 1.78)     # as shop.gd SEAT_AT
-const TABLE_AT := Vector3(-1.66, 0.0, 1.96)
+const SEAT_AT := Vector3(-2.54, 0.0, 1.47)    # the break chair; shop.gd takes it from here
+const SEAT_YAW := -0.35                        # facing the room, turned a little to the table
+const TABLE_AT := Vector3(-2.99, 0.0, 1.73)    # the break table, against the left-hand wall
+const TABLE_SIZE := Vector2(0.36, 0.82)        # out from the wall, and along it
+const TABLE_TOP := 0.34
 const SCREEN_AT := Vector3(-0.3, 0.0, -0.06)   # the computer's foot, on the manager's desk
 const SPIN := 16.0
 ## Your desk (wood, writing cloth) and chair by what you bought for your office.
@@ -69,7 +72,16 @@ func staff_blocks() -> Array:
 	if not manager.visible:
 		return []
 	return [Rect2(MANAGER_AT.x - MANAGER_SIZE.x * 0.5, MANAGER_AT.z - MANAGER_SIZE.y * 0.5, MANAGER_SIZE.x, MANAGER_SIZE.y),
-		Rect2(TABLE_AT.x - 0.15, TABLE_AT.z - 0.15, 0.3, 0.3)]
+		Rect2(TABLE_AT.x - TABLE_SIZE.x * 0.5, TABLE_AT.z - TABLE_SIZE.y * 0.5, TABLE_SIZE.x, TABLE_SIZE.y)]
+
+## What the view from the manager's desk takes in of the break area: the table against the wall, and
+## the head of whoever is in the chair.
+func break_points() -> Array:
+	if not nook.visible:
+		return []
+	var out := TABLE_SIZE * 0.5
+	return [TABLE_AT + Vector3(-out.x, TABLE_TOP, out.y), TABLE_AT + Vector3(-out.x, TABLE_TOP + 0.28, -out.y),
+		SEAT_AT + Vector3(-0.2, 1.1, 0)]
 
 func set_bench(on: bool) -> void:
 	bench.visible = on
@@ -200,42 +212,103 @@ func _sign(holder: Node3D, words: String, size: Vector2, y: float, out: float, g
 		label.rotation.y = 0.0 if face > 0.0 else PI
 		holder.add_child(label)
 
-## Where the staff take their breaks, by the manager's desk: a chair, and a little round table with the
-## coffee pot and a plate of donuts.
+## Where the staff take their breaks: a long table against the left-hand wall, with a coffee maker, two
+## mugs and an open box of donuts, and a chair beside it.
 func _build_nook() -> void:
 	nook = Node3D.new()
 	nook.name = "BreakNook"
 	add_child(nook)
-	var wood := Color("#a8633f")
 	var gold := Color("#eab552")
+	var teal := Color("#2ec4b6")
+	var ink := Color("#3b2346")
 	var seat := Node3D.new()
 	seat.position = SEAT_AT
-	seat.rotation.y = -1.1
+	seat.rotation.y = SEAT_YAW
 	nook.add_child(seat)
-	seat.add_child(Assets.box(Vector3(0.28, 0.04, 0.24), Color("#2ec4b6"), Vector3(0, 0.23, -0.03), 0.007))
-	seat.add_child(Assets.box(Vector3(0.28, 0.24, 0.04), Color("#2ec4b6"), Vector3(0, 0.4, -0.15), 0.007))
+	seat.add_child(Assets.box(Vector3(0.28, 0.04, 0.24), teal, Vector3(0, 0.23, -0.03), 0.007))
+	seat.add_child(Assets.box(Vector3(0.28, 0.24, 0.04), teal, Vector3(0, 0.4, -0.15), 0.007))
 	for x in [-0.11, 0.11]:
 		for z in [-0.13, 0.07]:
 			seat.add_child(Assets.cylinder(0.014, 0.012, 0.21, gold, Vector3(x, 0.105, z)))
 	var table := Node3D.new()
 	table.position = TABLE_AT
 	nook.add_child(table)
-	table.add_child(Assets.cylinder(0.15, 0.15, 0.028, wood, Vector3(0, 0.33, 0), 0.007))
-	table.add_child(Assets.cylinder(0.022, 0.028, 0.32, gold, Vector3(0, 0.16, 0)))
-	table.add_child(Assets.cylinder(0.08, 0.09, 0.02, gold, Vector3(0, 0.01, 0), 0.004))
-	table.add_child(Assets.cylinder(0.04, 0.052, 0.1, Color("#e8486f"), Vector3(-0.05, 0.394, -0.03), 0.006))    # the pot
-	table.add_child(Assets.cylinder(0.026, 0.034, 0.022, Color("#3b2346"), Vector3(-0.05, 0.455, -0.03), 0.004))
-	table.add_child(Assets.cylinder(0.068, 0.06, 0.012, Color("#fff6ea"), Vector3(0.055, 0.35, 0.045), 0.004))
-	for i in 3:
-		var ring := MeshInstance3D.new()
-		var torus := TorusMesh.new()
-		torus.inner_radius = 0.01
-		torus.outer_radius = 0.03
-		torus.material = Assets.flat([Color("#ff8fb8"), Color("#c8874a"), Color("#8dffd9")][i], 0.6, false, 0.0, 0.003)
-		ring.mesh = torus
-		ring.position = Vector3(0.055, 0.366, 0.045) + Vector3([-0.03, 0.03, 0.0][i], [0.0, 0.0, 0.016][i], [0.01, 0.01, -0.025][i])
-		table.add_child(ring)
+	var half := TABLE_SIZE * 0.5
+	var top := TABLE_TOP
+	table.add_child(Assets.box(Vector3(TABLE_SIZE.x, 0.03, TABLE_SIZE.y), Color("#fff6ea"), Vector3(0, top - 0.015, 0), 0.008))
+	table.add_child(Assets.box(Vector3(TABLE_SIZE.x + 0.008, 0.012, TABLE_SIZE.y + 0.008), teal, Vector3(0, top - 0.028, 0)))
+	for x in [-half.x + 0.035, half.x - 0.035]:
+		for z in [-half.y + 0.035, half.y - 0.035]:
+			table.add_child(Assets.cylinder(0.018, 0.015, top - 0.03, Color("#8b96b8"), Vector3(x, (top - 0.03) * 0.5, z), 0.005))
+	var maker := Node3D.new()
+	maker.position = Vector3(-0.03, top, -0.27)
+	table.add_child(maker)
+	_coffee_maker(maker)
+	# Two clean mugs.
+	for at in [Vector3(-0.08, 0, -0.08), Vector3(0.04, 0, -0.04)]:
+		var colour := Color("#ff6f9c") if at.x < 0.0 else Color("#ffc531")
+		table.add_child(Assets.cylinder(0.035, 0.031, 0.075, colour, at + Vector3(0, top + 0.0375, 0), 0.006))
+		table.add_child(Assets.cylinder(0.027, 0.027, 0.004, ink, at + Vector3(0, top + 0.077, 0)))
+		var ear := Assets.torus(0.012, 0.022, colour, at + Vector3(0.02, top + 0.04, 0.032))
+		ear.rotation = Vector3(0, -1.0, PI / 2.0)
+		table.add_child(ear)
+	var box := Node3D.new()
+	box.position = Vector3(0.0, top, 0.2)
+	table.add_child(box)
+	_donut_box(box)
 	Assets.weld(nook)
+
+## A drip coffee maker, its front toward the room (+X): the tank up the back, the top with its filter
+## basket over a glass pot of coffee, and the little red light.
+func _coffee_maker(holder: Node3D) -> void:
+	var black := Color("#2b2d42")
+	var steel := Color("#c3c9dc")
+	holder.add_child(Assets.box(Vector3(0.19, 0.035, 0.15), black, Vector3(0, 0.0175, 0), 0.007))
+	holder.add_child(Assets.box(Vector3(0.065, 0.2, 0.15), black, Vector3(-0.0625, 0.135, 0), 0.007))
+	holder.add_child(Assets.box(Vector3(0.19, 0.07, 0.15), black, Vector3(0, 0.27, 0), 0.008))
+	holder.add_child(Assets.box(Vector3(0.196, 0.014, 0.156), steel, Vector3(0, 0.308, 0), 0.003))
+	holder.add_child(Assets.cylinder(0.05, 0.03, 0.035, black, Vector3(0.025, 0.218, 0), 0.004))    # the filter basket
+	# The pot: coffee up to the middle, clear glass above it, a lid and a handle.
+	holder.add_child(Assets.cylinder(0.058, 0.05, 0.07, Color("#6b3a22"), Vector3(0.028, 0.072, 0), 0.006))
+	var glass := Assets.cylinder(0.048, 0.058, 0.055, Color("#bfe6f7"), Vector3(0.028, 0.134, 0))
+	glass.material_override = Assets.flat(Color(0.82, 0.94, 1.0, 0.45), 0.05)
+	holder.add_child(glass)
+	holder.add_child(Assets.cylinder(0.04, 0.05, 0.022, Color("#e8486f"), Vector3(0.028, 0.171, 0), 0.004))
+	for part in [[Vector3(0.014, 0.014, 0.045), Vector3(0.028, 0.15, 0.072)],
+			[Vector3(0.014, 0.095, 0.014), Vector3(0.028, 0.11, 0.09)],
+			[Vector3(0.014, 0.014, 0.038), Vector3(0.028, 0.07, 0.07)]]:
+		holder.add_child(Assets.box(part[0], black, part[1], 0.003))
+	var light := Assets.ball(0.012, Color("#ff5a4f"), Vector3(0.096, 0.02, -0.048))
+	light.material_override = Assets.flat(Color("#ff5a4f"), 0.3, true)
+	holder.add_child(light)
+
+## A pink bakery box with its lid up against the wall side, and six donuts in it.
+func _donut_box(holder: Node3D) -> void:
+	var pink := Color("#ff9fbd")
+	var inside := Color("#fff6ea")
+	var wide := Vector2(0.23, 0.33)    # out from the wall, and along it
+	holder.add_child(Assets.box(Vector3(wide.x, 0.01, wide.y), inside, Vector3(0, 0.005, 0), 0.003))
+	for x in [-wide.x * 0.5, wide.x * 0.5]:
+		holder.add_child(Assets.box(Vector3(0.012, 0.045, wide.y + 0.012), pink, Vector3(x, 0.0225, 0), 0.004))
+	for z in [-wide.y * 0.5, wide.y * 0.5]:
+		holder.add_child(Assets.box(Vector3(wide.x, 0.045, 0.012), pink, Vector3(0, 0.0225, z), 0.004))
+	var lid := Node3D.new()    # hinged along the wall side, tipped a little past upright
+	lid.position = Vector3(-wide.x * 0.5, 0.047, 0)
+	lid.rotation.z = 1.85
+	holder.add_child(lid)
+	var deep := wide.x - 0.04
+	lid.add_child(Assets.box(Vector3(deep, 0.012, wide.y + 0.012), pink, Vector3(deep * 0.5, 0, 0), 0.004))
+	lid.add_child(Assets.box(Vector3(deep - 0.028, 0.004, wide.y - 0.02), inside, Vector3(deep * 0.5, -0.008, 0)))
+	var badge := Assets.torus(0.014, 0.038, Color("#ff6f9c"), Vector3(deep * 0.5, -0.012, 0))
+	lid.add_child(badge)
+	var icing := [Color("#ff6f9c"), Color("#6b3a22"), Color("#8dffd9"), Color("#fff6c8"), Color("#7b4fa3"), Color("#ffc531")]
+	for i in 6:
+		var at := Vector3(-0.052 + (i % 2) * 0.104, 0.028, -0.104 + (i / 2) * 0.104)
+		var dough := Assets.torus(0.012, 0.047, Color("#d99a55"), at)
+		holder.add_child(dough)
+		var top := Assets.torus(0.015, 0.044, icing[i], at + Vector3(0, 0.01, 0))
+		top.scale.y = 0.65
+		holder.add_child(top)
 
 ## The jeweler's bench: a tray of rings, a ring stick, a little anvil, pliers, a glass and a lamp.
 func _build_bench() -> void:

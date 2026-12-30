@@ -10,6 +10,7 @@
 //
 // Automated runs (navigator.webdriver without ?fullflow) and ?nomenu skip straight to character creation, which
 // is where the smoke test, the playthrough bot and the art tools expect to land.
+import * as Layout from './ui-layout.js';
 import * as W from './world.js';
 import { classCrest, raceCrest, menuIcon, glyph, glyphBare } from './ui-icons.js';
 import { num, gold } from './ui-format.js';
@@ -423,7 +424,7 @@ function mountSys() {
   if (sys) return;
   sys = document.createElement('div'); sys.id = 'sysmenu'; sys.className = 'modal hidden';
   sys.innerHTML = `<div class="card sys" role="dialog" aria-label="Game menu"><i class="mico">${glyph('gear', 'amber', 'gold')}</i><h2>Game Menu</h2><p class="sys-who"></p>
-    <div class="sys-btns"><button data-sys="resume" class="primary">Resume</button><button data-sys="settings">Settings</button><button data-sys="keys">Key bindings</button><button data-sys="help">Handbook</button><button data-sys="logout" class="danger">Log out</button></div>
+    <div class="sys-btns"><button data-sys="resume" class="primary">Resume</button><button data-sys="settings">Settings</button><button data-sys="keys">Key bindings</button><button data-sys="layout">Edit UI</button><button data-sys="help">Handbook</button><button data-sys="logout" class="danger">Log out</button></div>
     <p class="sys-note">The world keeps turning while this is open.</p></div>`;
   document.body.appendChild(sys);
   sys.addEventListener('click', ev => {
@@ -435,6 +436,7 @@ function mountSys() {
     if (a === 'settings') { ctx.showSettings?.('general'); ctx.openPanel('settings'); }
     else if (a === 'keys') { ctx.showSettings?.('keys'); ctx.openPanel('settings'); }
     else if (a === 'help') ctx.openPanel('help');
+    else if (a === 'layout') Layout.start();
   });
 }
 export const sysOpen = () => !!sys && !sys.classList.contains('hidden');

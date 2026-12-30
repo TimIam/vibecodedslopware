@@ -13,6 +13,7 @@ export * as Map from './ui-map.js';
 export * as Settings from './ui-settings.js';
 export * as Gfx from './ui-gfx.js';
 export * as Pet from './ui-pet.js';
+export * as Layout from './ui-layout.js';   // where the pieces of the screen stand, and Edit UI
 export * as Attack from './ui-attack.js';   // the attack button
 export * as Meter from './ui-meter.js';   // damage and healing per second
 export * as Items from './ui-items.js';   // the quick items beside the skills

@@ -23,7 +23,10 @@ a number or an id there on your own; tell the coordinator in your report if one 
   (`js/wild.js` LUMBER). A wood is a grade of timber any tree of the zone may give, so its name is no species: Cratewood,
   Mossbark, Bonewood, Emberwood, Lanternwood. Ids are the old ones (`crate_pine` ...), and `was` in `js/items.js` and
   `js/world.js` is the name the database was seeded with.
-- **Farming** (secondary, free to learn). In the wild: root and crop patches and wild fruit trees, tiered the same way.
+- **Farming** (secondary, free to learn). In the wild: roots, crops and wild fruit trees, tiered the same way.
+  They come up one by one, 12 m or more apart, never in beds or groups (Tim, 2026-12-30); `js/zone.js` strew() spreads them
+  once the hills are there (`zone.sown` keeps the first planting, which the hills are fitted round). A climber (the snow
+  pea) grows up a fence, wall, stone, lamp post, ice or rock (`node.on`), drawn on its real shape by `buildVine`.
   They give the crop, and at times its seed or sapling; picking wild herbs at times gives herb seeds.
 - **The yard** is behind the building your store is in (the studio flat's when the store is packed): out of the shop's or
   the studio's **back door**, `G.mode = 'yard'`. Everyone has one; its size follows the building. Contents belong to the

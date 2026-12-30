@@ -120,8 +120,10 @@ function plan(Zn, people) {
   if (city) keep.push(...cityKeep(city));
   for (const k of cityKeep({ boxes: Zn.boxes || [], blockers: Zn.blockers || [] })) keep.push(k);      // buildings and solids: nothing grows in them
   const free = occupancy(keep);
+  // The scenery is dealt round the first planting (js/zone.js strew); what would stand on or hide a plant that came up elsewhere is left out at the end
+  const nodes = Zn.sown || Zn.nodes, strewn = Zn.sown ? Zn.nodes.filter((n, i) => Zn.sown[i] && (Zn.sown[i].x !== n.x || Zn.sown[i].z !== n.z)) : [];
   // a tree to fell is not lost among the others, nor in the middle of a crop field
-  for (const n of Zn.nodes) if (n.kind === 'tree' || n.kind === 'fruit') free.add(n.x, n.z, 2.4);
+  for (const n of nodes) if (n.kind === 'tree' || n.kind === 'fruit') free.add(n.x, n.z, 2.4);
   // crop fields (farm themes) and parking lots: painted on the ground, so only where the whole of one is level (nobody ploughs
   // a hillside) and nothing stands in it, whether road, tree, rock or water. Another place is looked for until there are enough
   const rows = [], lots = [], k9 = Math.max(1, ((half - 12) / (REF - 12)) ** 2), k14 = Math.max(1, ((half - 10) / (REF - 10)) ** 2), painted = occupancy([]);
@@ -133,8 +135,8 @@ function plan(Zn, people) {
     if (lay({ x: l.x, z: l.z, w: l.n * 2.6, d: 5.2, rot: l.rot })) { lots.push(l); i++; }
   }
   for (const c of Zn.camps) if (c.fill) for (const m of c.members) free.add(m.x, m.z, 1.6);      // zone.js dress() kept the camps clear, but these came after it
-  for (const n of Zn.nodes) if (n.kind === 'crop') free.add(n.x, n.z, 1.3);
-  const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...Zn.nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
+  for (const n of nodes) if (n.kind === 'crop') free.add(n.x, n.z, 1.3);
+  const vital = occupancy([...Zn.npcs.map(n => ({ x: n.x, z: n.z, r: 1.2 })), ...Zn.exits.map(e => ({ x: e.x, z: e.z, r: 2.2 })), ...Zn.dungeons.map(d => ({ x: d.x, z: d.z, r: 2.4 })), ...nodes.map(n => ({ x: n.x, z: n.z, r: 0.9 })),
     ...Zn.camps.flatMap(c => c.members.map(m => ({ x: m.x, z: m.z, r: 1.4 }))),
     ...Zn.pois.filter(p => p.spot).map(p => ({ x: p.spot[0], z: p.spot[1], r: 1.6 })), ...people.map(p => ({ x: p.x, z: p.z, r: 1.5 }))]);
   const openView = (x, z) => vital(x - 2, z - 2, 1.2) && vital(x - 4.2, z - 4.2, 1.2) && vital(x - 6.4, z - 6.4, 1.0) && !(Math.hypot(x, z) < PLAZA_R + 9 && x + z > -6);
@@ -152,8 +154,11 @@ function plan(Zn, people) {
   for (let tx = Math.floor(-half / CHUNK); tx * CHUNK < half; tx++) for (let tz = Math.floor(-half / CHUNK); tz * CHUNK < half; tz++) moreTrees(G, { tx, tz, x0: tx * CHUNK, z0: tz * CHUNK }, trees);
   // a store's front reaches past the circles zone.js keeps for it: nothing stands or grows in it. (Asked last, so that nothing else moves.)
   const kept = Zn.landmarks.flatMap(l => (FRONT[l.model] || []).flatMap(([x, z, hw, hd]) => [-0.7, 0, 0.7].map(k => ({ ...within(l, x + k * hw, z + 0.3), r: hd + 0.4 }))));
-  const fronts = occupancy(kept), off = o => fronts(o.x, o.z, 0.5), clutter = dressing(G, trees, rocks).filter(off); for (const c of kept) free.add(c.x, c.z, c.r);
-  return { rows, lots, trees: trees.filter(off), rocks, clutter, free: clear, vital, openView };
+  for (const n of strewn) kept.push({ x: n.x, z: n.z, r: n.kind === 'crop' ? 1.3 : 2.4 });
+  const before = occupancy(strewn.flatMap(n => [2, 4.2].map(d => ({ x: n.x + d, z: n.z + d, r: 1.2 })))), seen = t => before(t.x, t.z, 0.6);      // (the camera looks from there)
+  const fronts = occupancy(kept), off = o => fronts(o.x, o.z, 0.5), clutter = dressing(G, trees, rocks).filter(off).filter((c, i, all) => c.name !== 'beehive' || all.some(o => o !== c && o.name === 'beehive' && Math.hypot(o.x - c.x, o.z - c.z) < 6)); for (const c of kept) free.add(c.x, c.z, c.r);
+  const inField = (f, n) => { const [hw, hd] = f.rot ? [f.d / 2, f.w / 2] : [f.w / 2, f.d / 2]; return Math.abs(n.x - f.x) < hw + 0.5 && Math.abs(n.z - f.z) < hd + 0.5; };      // (nobody ploughs round a wild fruit tree)
+  return { rows: rows.filter(f => !strewn.some(n => n.kind === 'fruit' && inField(f, n))), lots, trees: trees.filter(t => off(t) && seen(t)), rocks, clutter, free: clear, vital, openView };
 }
 
 // more trees inside the field, a tile at a time (kept clear of camps, nodes, roads)

@@ -128,7 +128,7 @@ func set_cutting(on: bool) -> void:
 func set_bench_corner(taken: bool) -> void:
 	bench_corner = taken
 	if _wall_case_left != null:
-		_wall_case_left.position.z = 2.0 if taken else 0.45
+		_wall_case_left.position.z = 2.8 if taken else 0.45    # behind the break table (stations.gd)
 
 ## Where the cases down both sides of an upright screen stand now.
 func side_cases() -> Array:
@@ -188,7 +188,7 @@ func staff_blocks() -> Array:
 		out.append(Rect2(WING_RIGHT - 0.3, -COUNTER_DEPTH * 0.5, 0.6, COUNTER_DEPTH))
 	if upgrades.sidecases.visible:
 		for side in [-1.0, 1.0]:
-			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.16, 1.4 if side < 0.0 and bench_corner else -0.15, 0.32, 1.2))
+			out.append(Rect2((HALF_WIDTH - 0.17) * side - 0.16, 2.2 if side < 0.0 and bench_corner else -0.15, 0.32, 1.2))
 	if phone:
 		out.append(Rect2(CORNER_CASE.x - 0.36, CORNER_CASE.z - 0.16, 0.72, 0.32))
 	return out
