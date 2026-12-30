@@ -12,6 +12,7 @@ import { classCrest, glyph } from './ui-icons.js';
 import { GROUP, RANKS } from './social.js';
 import { WORDS, stateOf } from './group.js';
 import * as Plan from './ui-plan.js';      // what the group does next
+import { menuWords } from './ui-commission.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const TABS = [['group', 'Group'], ['online', 'Players'], ['friends', 'Friends'], ['syndicate', 'Syndicate']];
@@ -183,7 +184,7 @@ export function menu(p, at) {
   if (mate) add(WORDS.target, () => G().crew.select(p.id));
   if (p.agent) {
     const g = G();
-    if (!ignored) { add(WORDS.whisper, () => Chat.whisper(p.name)); add('Trade', () => g.trade.request(p), g.trade.tooFar(p)); }
+    if (!ignored) { add(WORDS.whisper, () => Chat.whisper(p.name)); add('Trade', () => g.trade.request(p), g.trade.tooFar(p)); for (const o of g.commissions.from(p.id)) add(menuWords(o, g.commissions), () => ctx.openOrder(o.key), `${o.pay}g`); }
     if (!mate && !ignored && g.party.length < GROUP) add('Invite to group', run(() => s.invite(p)));
     if (g.agents.canAttack(p.id)) add('Attack', () => g.agents.attack(p.id));
     add(ignored ? 'Stop ignoring' : 'Ignore', run(() => s.contact(p.name, ignored ? null : 'ignore')));

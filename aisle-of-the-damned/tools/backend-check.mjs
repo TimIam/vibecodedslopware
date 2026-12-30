@@ -62,6 +62,7 @@ import { checkAgents } from './backend-agents.mjs';
 import { checkDestroy } from './backend-destroy.mjs';
 import { checkCharacters } from './backend-characters.mjs';
 import { checkSwap } from './backend-swap.mjs';
+import { checkCommission } from './backend-commission.mjs';
 import { checkBag } from './backend-bag.mjs';
 import { checkSocial } from './backend-social.mjs';
 
@@ -974,5 +975,6 @@ await checkCharacters({ ok, eq, PGlite });
 await checkSocial({ ok, eq, PGlite });
 await checkBag({ ok, eq, PGlite });       // the doubled bag
 await checkSwap({ ok, eq, PGlite });      // trading face to face, and with agents
+await checkCommission({ ok, eq, PGlite });      // the agents' crafting orders
 console.log(`${pass} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
