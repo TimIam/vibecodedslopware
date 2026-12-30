@@ -6,6 +6,7 @@ extends Control
 
 const Suite = preload("res://data/suite.gd")
 const Business = preload("res://data/business.gd")
+const Ledger = preload("res://data/ledger.gd")
 const Style = preload("res://ui/style.gd")
 const Ui = preload("res://flow/ui.gd")
 const Icons = preload("res://manage/icons.gd")
@@ -19,7 +20,7 @@ const LIST_WIDTH := 370.0
 const MINT := Color("#dcf5ee")
 
 var tab := "chair"
-var open_shop := false                   # customers are in: today's wages are kept back
+var open_shop := false                   # customers are in: today's wages are kept back too
 var save: Callable = Game.save_game
 
 var room: Node3D                         # built the first time it is opened
@@ -77,7 +78,7 @@ func news() -> String:
 	return _fx.news()
 
 func _wages() -> int:
-	return Business.wages(Game.staff) if open_shop else 0
+	return Ledger.back(Game.books) + Business.owed(Game.staff) + (Business.wages(Game.staff) if open_shop else 0)
 
 func block(id: String) -> String:
 	return Suite.block(Game.suite, id, Game.money, _wages())

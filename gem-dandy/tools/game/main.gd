@@ -10,6 +10,7 @@ const Cutting = preload("res://cut/cutting.gd")
 const Bench = preload("res://jewel/bench.gd")
 const RockScreen = preload("res://rocks/screen.gd")
 const Office = preload("res://manage/office.gd")
+const Story = preload("res://story/scene.gd")
 const Checkout = preload("res://checkout/checkout.gd")
 const Touch = preload("res://ui/touch.gd")
 const TouchFeel = preload("res://ui/touch_feel.gd")
@@ -21,6 +22,7 @@ var inspect: Control
 var handbook: Control
 var cutting: Control   # the cutting desk (the same area as the loupe)
 var office: Control    # stock, upgrades, staff (the whole screen)
+var story: Control     # Grandma's two scenes, over everything
 var bench: Control     # the safe and the jeweler's bench (over the shop's menus)
 var rocks: Control     # the prospector's rocks, being polished (the same place)
 # UI containers, back to front.
@@ -62,7 +64,10 @@ func _ready() -> void:
 	office.name = "Office"
 	layer.add_child(office)
 	top = _holder(layer, "Top")
-	for c in [under, inspect, cutting, over, bench, rocks, handbook, office, top]:
+	story = Story.new()
+	story.name = "Story"
+	layer.add_child(story)    # after `top`, so no card is ever drawn over her
+	for c in [under, inspect, cutting, over, bench, rocks, handbook, office, top, story]:
 		c.theme = Style.theme()
 	flow = Flow.new()
 	flow.name = "Flow"
@@ -125,6 +130,8 @@ func layout() -> void:
 	handbook.size = book.size
 	office.position = Vector2.ZERO
 	office.size = s
+	story.position = Vector2.ZERO
+	story.size = s
 	top.position = Vector2.ZERO
 	top.size = s
 	shop.set_screen_area(area, s)

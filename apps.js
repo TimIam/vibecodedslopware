@@ -101,7 +101,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 3,
-   "tokens": 36050332,
+   "tokens": 36072275,
    "sharedWith": null,
    "versions": [
     {
@@ -256,13 +256,20 @@ window.SLOPWARE = {
      "date": "2026-12-30T06:13:23-07:00",
      "note": "a real break table, and coffee you can see in their hand",
      "prompts": 0,
-     "tokens": 466501
+     "tokens": 320194
+    },
+    {
+     "n": 23,
+     "date": "2026-12-30T06:51:36-07:00",
+     "note": "weekly payday, bills, the bank, and $12,000 from Grandma",
+     "prompts": 0,
+     "tokens": 168250
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7634266,
+   "tokens": 7635247,
    "sharedWith": null,
    "versions": [
     {
@@ -347,7 +354,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 300285
+     "tokens": 301266
     }
    ]
   },
@@ -3778,7 +3785,7 @@ window.SLOPWARE = {
   },
   "lincoln-test": {
    "prompts": 9,
-   "tokens": 11715749,
+   "tokens": 11724851,
    "sharedWith": null,
    "versions": [
     {
@@ -3786,7 +3793,7 @@ window.SLOPWARE = {
      "date": "2026-12-30T06:22:29-07:00",
      "note": "the motto at the top, with a real critic under it",
      "prompts": 9,
-     "tokens": 11715749
+     "tokens": 11724851
     }
    ]
   },

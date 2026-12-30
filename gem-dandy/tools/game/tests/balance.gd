@@ -53,6 +53,7 @@ const WISHES := ["tool:desk", "lesson:cabochon", "upgrade:plants", "tool:dops", 
 	"lesson:cushion", "upgrade:awning", "hire:cutter", "lesson:brilliant", "upgrade:chandelier", "expand:3"]
 
 var rng := RandomNumberGenerator.new()
+const Ledger = preload("res://data/ledger.gd")
 var tally := {}           # where the money came from and went, summed over a run
 var bench := true         # false: every stone is sold loose, for comparing
 
@@ -117,7 +118,7 @@ func _new_shop() -> Dictionary:
 	return {"day": 1, "money": START_MONEY, "xp": 0, "level": 1, "upgrades": [], "tools": [], "learned": [],
 		"rough": [], "stock": [], "expansion": 1, "staff": [], "stars": 40.0, "sour": 0, "earned": 0, "when": {},
 		"visit": {"kept": 0.0, "browsed": 0.0, "score": 0.0},
-		"metal": 0, "waiting": []}
+		"metal": 0, "waiting": [], "books": Ledger.fresh()}
 
 func _review(s: Dictionary, bonus: float, member := {}) -> void:    # flow.review
 	bonus += (Rating.COZY if "rug" in s.upgrades else 0.0) + (Rating.TALKED_ABOUT if s.sour > 0 else 0.0)
@@ -148,7 +149,7 @@ func _count(key: String, money: int) -> void:
 func _earn(s: Dictionary, money: int, key: String) -> void:
 	var before: int = s.money
 	s.money = maxi(0, s.money + money)    # Game.add_money
-	if key != "bought" and s.has("earned"):
+	if not ["bought", "to Grandma"].has(key) and s.has("earned"):
 		s.earned += s.money - before
 	_count(key, s.money - before)
 
@@ -409,13 +410,68 @@ func _play_day(s: Dictionary, p: Dictionary) -> void:
 				_stone_job(s, job, kind, p, member)
 	tally["seconds"] = tally.get("seconds", 0.0) + done
 	s.sour = maxi(0, s.sour - 1)    # flow.end_day
-	if not tutorial:    # flow._pay_wages
-		_earn(s, -mini(Business.wages(s.staff), s.money), "wages")
+	if not tutorial:    # flow._earn_wages
 		for m in s.staff:
 			if not m.get("on", true):
 				continue
+			m["pay"] = int(m.get("pay", 0)) + int(Business.ROLES[m.role].wage)
 			m.days = int(m.days) + 1
+	Ledger.accrue(s.books)
 	s.day += 1
+	# flow._close_books
+	var payday := Ledger.comes(s.day)
+	var owed: int = Ledger.back(s.books) + (Business.owed(s.staff) if payday else 0)
+	if owed > 0:
+		_earn(s, -Ledger.pay_wages(s.books, s.money, owed), "wages")
+		if payday:
+			for m in s.staff:
+				m["pay"] = 0
+			if Ledger.back(s.books) > 0:
+				tally["short paydays"] = tally.get("short paydays", 0) + 1
+	var past_due: bool = Ledger.total(s.books) > 0 and s.day > int(Ledger.bill(s.books).get("due", 0))
+	var fined: bool = Ledger.bill(s.books).get("fined", false)
+	var collected := Ledger.collect(s.books, s.day, s.money)
+	if collected > 0:
+		_earn(s, -collected, "bills")
+	if past_due:
+		tally["collections"] = tally.get("collections", 0) + 1
+	if not fined and Ledger.bill(s.books).get("fined", false):
+		tally["late fees"] = tally.get("late fees", 0) + 1
+	if payday:
+		Ledger.arrive(s.books, s.day, s.expansion, s.tools, s.upgrades)
+	if payday and Ledger.family(s.books) > 0:
+		tally["gran weeks"] = tally.get("gran weeks", 0) + 1
+		var gran := Ledger.gran_day(s.books, s.money)
+		_earn(s, -int(gran.paid), "to Grandma")
+		if gran.short > 0:
+			tally["gran short"] = tally.get("gran short", 0) + 1
+		if Ledger.family(s.books) == 0:
+			_note(s, "family paid")
+
+## The waiting bill, if the register can pay it with today's wages kept back.
+func _pay_bill(s: Dictionary) -> void:
+	var paid := Ledger.pay(s.books, s.money, Ledger.back(s.books) + Business.owed(s.staff))
+	if paid > 0:
+		_earn(s, -paid, "bills")
+
+## Grandma's share of the evening: `share` of what the day brought in is put by for her, and paid out of
+## whatever is over a small cushion. With nothing left to buy, all of it is.
+func _pay_grandma(s: Dictionary, share: float) -> void:
+	var made: int = s.earned - s.get("earned_before", 0)
+	s["earned_before"] = s.earned
+	s["put_by"] = s.get("put_by", 0) + int(maxi(0, made) * share)
+	var cushion: int = 500 * D + Ledger.back(s.books) + Business.owed(s.staff) + Ledger.total(s.books)
+	var all: bool = WISHES.all(func(id): return s.when.has(id))
+	var over: int = mini(Ledger.family(s.books), s.money - cushion)
+	if not all:
+		over = mini(over, s.put_by)
+	over = over / D * D
+	if over <= 0:
+		return
+	_earn(s, -Ledger.repay(s.books, over), "to Grandma")
+	s.put_by = maxi(0, s.put_by - over)
+	if Ledger.family(s.books) == 0:
+		_note(s, "family paid")
 
 # ================================================================ the office (mirrors manage/office.gd)
 
@@ -517,7 +573,9 @@ func _office(s: Dictionary, who: String) -> void:
 			_cut_own(s, p, 100 * D)
 			if normal:
 				_restock(s, _capacity(s))
-			var spare := 100 * D + Business.wages(s.staff)
+			_pay_bill(s)    # before any shopping
+			var spare: int = 100 * D + Ledger.back(s.books) + Business.owed(s.staff) + Ledger.total(s.books) \
+				+ Business.wages(s.staff) * 3 + Ledger.gran_due(s.books)
 			var waiting := true
 			while waiting:
 				waiting = false
@@ -538,6 +596,7 @@ func _office(s: Dictionary, who: String) -> void:
 							_take(s, "train:" + role, p)
 			if normal:
 				_restock(s, _capacity(s))    # new places
+				_pay_grandma(s, 0.3)
 		"careless":
 			if normal and rng.randf() < 0.5:
 				_cut_own(s, p, 0)
@@ -550,6 +609,9 @@ func _office(s: Dictionary, who: String) -> void:
 					_take(s, can[rng.randi() % can.size()], p)
 			if normal and s.stock.size() <= _capacity(s) / 2:
 				_restock(s, _capacity(s))
+			if normal and rng.randf() < 0.3:
+				_pay_bill(s)
+				_pay_grandma(s, 0.25)
 		"eager":    # the cheapest thing on sale, again and again; paid training only when nothing else is left
 			while true:
 				var best := ""
@@ -566,6 +628,8 @@ func _office(s: Dictionary, who: String) -> void:
 			if normal:
 				_restock(s, _capacity(s))
 				_cut_own(s, p, 100 * D)
+				_pay_bill(s)
+				_pay_grandma(s, 0.25)
 
 ## One whole career. Returns the shop, with `money_at` (the till each morning).
 func _career(who: String, seed_value: int) -> Dictionary:
@@ -620,6 +684,7 @@ func _progress() -> void:
 		marks.append("level:%d" % level)
 	marks.append_array(WISHES)
 	marks.append("everything")
+	marks.append("family paid")
 	for mark in marks:
 		_row(mark, ORDER.map(func(who): return _day_of(runs[who], mark)))
 	print("\nTill")
@@ -640,6 +705,13 @@ func _progress() -> void:
 	_row("kept waiting a day", ORDER.map(func(who): return "%.2f" % (float(tallies[who].get("kept", 0)) / (SEEDS * LAST_DAY))))
 	_row("walked out a day", ORDER.map(func(who): return "%.2f" % (float(tallies[who].get("gave_up", 0)) / (SEEDS * LAST_DAY))))
 	_row("stars a visit", ORDER.map(func(who): return "%.2f" % (tallies[who].get("score", 0.0) / maxf(1.0, tallies[who].get("visits", 0)) / 20.0)))
+	_row("bills left to the collectors", ORDER.map(func(who): return "%.1f" % (float(tallies[who].get("collections", 0)) / SEEDS)))
+	_row("paydays the wages came up short", ORDER.map(func(who): return "%.1f" % (float(tallies[who].get("short paydays", 0)) / SEEDS)))
+	_row("weeks Grandma came up short", ORDER.map(func(who): return "%d%%" % roundi(100.0 * tallies[who].get("gran short", 0)
+		/ maxf(1.0, tallies[who].get("gran weeks", 0)))))
+	_row("late fees, a career", ORDER.map(func(who): return "%.1f" % (float(tallies[who].get("late fees", 0)) / SEEDS)))
+	print("a week's rent and power: new shop %s, everything in %s" % [_usd(Ledger.rent(1) + Ledger.power([], [])),
+		_usd(Ledger.rent(3) + Ledger.power(Ledger.POWER_FOR.keys(), []))])
 	_row("minutes a shift", ORDER.map(func(who): return "%.1f" % (tallies[who].get("seconds", 0.0) / (SEEDS * LAST_DAY) / 60.0)))
 	print("\nStaff stars from tips: day reached (hired when the row 'hire:' says)")
 	for role in Business.ROLE_ORDER:
@@ -650,7 +722,7 @@ func _progress() -> void:
 	for who in ORDER:
 		for k in tallies[who]:
 			if not ["visits", "score", "kept", "seconds", "turned_away", "haggles", "deals", "haggle_stars", "insults", "customers", "gave_up", "jewelry made",
-					"jewelry sold"].has(k) and not keys.has(k):
+					"jewelry sold", "collections", "late fees", "short paydays", "gran short", "gran weeks"].has(k) and not keys.has(k):
 				keys.append(k)
 	for k in keys:
 		_row(k, ORDER.map(func(who): return "%.1f" % (float(tallies[who].get(k, 0)) / D / (SEEDS * LAST_DAY))))

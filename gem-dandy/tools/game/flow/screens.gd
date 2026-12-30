@@ -13,6 +13,7 @@ const Stars = preload("res://flow/stars.gd")
 const Hints = preload("res://flow/hints.gd")
 const Portrait = preload("res://cut/portrait.gd")
 const Jewelry = preload("res://data/jewelry.gd")
+const Ledger = preload("res://data/ledger.gd")
 
 static func _button(box: Node, text: String, fill: Color, call: Callable, text_color := Style.INK, size := 19) -> Button:
 	var b := Ui.wide_button(text, fill, size, text_color)
@@ -79,9 +80,11 @@ static func intro(card: Control, flow: Node) -> void:
 			_tip(card.body, "Your rating is keeping people away today.")
 	if normal and Game.stock.is_empty():
 		_tip(card.body, "Your counters are empty! Restock in the office, or buyers will leave.")
-	var wages := Business.wages(Game.staff)
-	if normal and wages > Game.money:
-		_tip(card.body, "The register can't cover today's wages (%s). Give someone the day off in the office." % Ui.money(wages))
+	if Ledger.total(Game.books) > 0:
+		_tip(card.body, "Bills of %s are waiting. Pay them in the office by the end of day %d."
+			% [Ui.money(Ledger.total(Game.books)), int(Ledger.bill(Game.books).due)])
+	if normal:
+		_payday_tip(card.body, "Payday is tonight")
 	_button(card.foot, "Open the door", Style.GREEN, flow.open_door, Color.WHITE, 22)
 	_bench_button(card.foot, flow)
 	if normal:
@@ -171,6 +174,26 @@ static func review_words(scores: Array, kept: int) -> String:
 static func star_change(points: float) -> String:
 	return "%s%.2f stars" % ["+" if points >= 0 else "-", absf(points) / 20.0]
 
+## On the day everybody is paid: what it comes to, and a warning while the register looks short.
+static func _payday_tip(body: Container, when: String) -> void:
+	if Ledger.payday(Game.day) != Game.day:
+		return
+	var wages := Ledger.back(Game.books) + Business.owed(Game.staff) + Business.wages(Game.staff)
+	var gran := Ledger.gran_due(Game.books)
+	var parts: Array = []
+	if wages > 0:
+		parts.append("%s wages" % Ui.money(wages))
+	parts.append("the rent and power bill")
+	if gran > 0:
+		parts.append("%s for Grandma" % Ui.money(gran))
+	var words := "%s: %s." % [when, ", then ".join(parts)]
+	# The bill is kept back before she is paid, and nobody takes the last of the register.
+	var bill := Ledger.total(Game.books) + Ledger.rent(Game.expansion) + Ledger.power(Game.tools, Game.upgrades) \
+		+ Ledger.interest(Game.books)
+	if Game.money < wages + bill + gran + Ledger.FLOAT:
+		words += " The register has only %s so far: what it cannot cover stays owed." % Ui.money(Game.money)
+	_tip(body, words)
+
 static func summary(card: Control, flow: Node, keep_place := false) -> void:
 	var place := 0
 	var scroll: ScrollContainer = card.body.get_parent()
@@ -182,8 +205,16 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 	var earned: int = flow.day_earned
 	card.body.add_child(Ui.text("Register: %s" % Ui.money(Game.money), 22, Style.INK, true))
 	var today := "Today: %s" % flow.signed(earned)
+	var out: Array = []
 	if flow.day_wages > 0:
-		today += ", after %s wages" % Ui.money(flow.day_wages)
+		out.append("%s wages" % Ui.money(flow.day_wages))
+	if flow.day_bills > 0:
+		out.append("%s bills" % Ui.money(flow.day_bills))
+	if flow.day_gran > 0:
+		out.append("%s to Grandma" % Ui.money(flow.day_gran))
+	if not out.is_empty():
+		var last: String = out.pop_back()
+		today += ", after %s" % (last if out.is_empty() else "%s and %s" % [", ".join(out), last])
 	card.body.add_child(Ui.text(today, 18, Style.GREEN if earned >= 0 else Style.RED, true))
 	var row := Ui.hbox()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -201,10 +232,8 @@ static func summary(card: Control, flow: Node, keep_place := false) -> void:
 		card.body.add_child(Ui.text(safe, 16, Style.PLUM, true))
 	for words in flow.day_news:
 		_tip(card.body, words)
-	var wages := Business.wages(Game.staff)
-	if flow.day_short == 0 and not Days.TUTORIAL.has(Game.day) and wages > Game.money:
-		_tip(card.body, "The register can't cover day %d's wages (%s) yet. Give someone the day off in the office."
-			% [Game.day, Ui.money(wages)])
+	if not Days.TUTORIAL.has(Game.day):
+		_payday_tip(card.body, "Payday is tomorrow")
 	for entry in flow.day_log:
 		var color: Color = Style.GREEN.darkened(0.25) if entry.good > 0 else (Style.RED.darkened(0.1) if entry.good < 0 else Style.PLUM)
 		card.body.add_child(Ui.text(entry.text, 16, color))
