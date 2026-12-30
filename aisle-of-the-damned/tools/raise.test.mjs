@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../js/game.js';
 import { attachRaise } from '../js/raise.js';
-import { CLASSES, GREETER_RAISE } from '../js/classes.js';
+import { CLASSES, RAISES } from '../js/classes.js';
 import * as D from '../js/data.js';
 import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
@@ -21,8 +21,8 @@ async function game(cls, seed = 5) {
 const skill = G => G.abilityList().findIndex(a => a.resurrect);
 
 test('every healer class has a resurrection', () => {
-  for (const c of Object.values(CLASSES).filter(c => c.roles.includes('healer'))) assert.ok(c.abilities.some(a => a.resurrect) || c.id === 'greeter', c.id);
-  assert.deepEqual([GREETER_RAISE.resurrect.hpPct, GREETER_RAISE.cast, GREETER_RAISE.cooldown], [0.35, 6, 60]);
+  for (const c of Object.values(CLASSES).filter(c => c.roles.includes('healer'))) assert.ok(RAISES[c.id]?.resurrect, c.id);
+  for (const r of Object.values(RAISES)) assert.deepEqual([r.resurrect.hpPct, r.cast, r.cooldown], [0.35, 6, 0]);
 });
 
 test('every resurrection has the same key of its own, and no number key sets it off', async () => {
@@ -34,8 +34,8 @@ test('every resurrection has the same key of its own, and no number key sets it 
     for (let n = 1; n < 8; n++) assert.notEqual(G.skillFor('skill' + n), skill(G), cls + ' in company ' + n);
   }
   const { G } = await game('mender', 31);
-  assert.deepEqual([1, 2, 3, 4, 5].map(n => G.abilityList()[G.skillFor('skill' + n)].id), ['snack_break', 'sticky_floor', 'quick_bite', 'sanitize', 'family_pack']);
-  assert.equal(G.cast(G.skillFor('skill6')).ok, false);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(n => G.abilityList()[G.skillFor('skill' + n)].id), ['snack_break', 'sticky_floor', 'quick_bite', 'slow_cooker', 'sanitize', 'family_pack']);
+  G.char.level = 9; assert.equal(skill(G), -1, 'not before level 10'); G.char.level = 10; assert.equal(skill(G), 6);
   const b = await game('bouncer', 32); assert.equal(b.G.cast(b.G.skillFor('skill8')).ok, false, 'nothing for the others');
 });
 
@@ -49,7 +49,9 @@ for (const cls of ['mender', 'greeter']) test(cls + ' calls a ghost back by its 
   assert.ok(G.cast(i).ok); assert.equal(h.casting.ab.resurrect.hpPct, 0.35);
   run(G, 5); assert.equal(net.sent.length, 0); run(G, 1.5);
   assert.deepEqual(net.sent.map(m => [m.to, m.zone]), [['bob', G.zoneId]]);
-  run(G, 2); assert.equal(G.cast(i).ok, false, 'it cools down'); assert.equal(net.sent.length, 1);
+  net.list.push({ id: 'cy', name: 'Cy', body: { zone: G.zoneId, x: h.x + 12, z: h.z }, ghost: { zone: 'town', x: 0, z: 0 } });
+  h.res.cur = h.res.max; run(G, 2); assert.ok(G.cast(i).ok, 'again at once'); run(G, 6.5);
+  assert.deepEqual(net.sent.map(m => m.to), ['bob', 'cy'], 'and for the one who has not been called yet');
 });
 
 test('the fallen says yes and stands up at the body with everything back; elsewhere at the healer', async () => {
@@ -79,4 +81,14 @@ test('an offer runs out, and coming alive by yourself ends it', async () => {
   net.offer(o); G.raiseOffer.until = Date.now() - 1; G.step(DT); assert.equal(G.raiseOffer, null);
   net.offer(o); G.comeAlive(); G.step(DT); assert.equal(G.raiseOffer, null);
   net.offer(o); assert.equal(G.raiseOffer, null, 'the living are left alone');
+});
+
+test('Slow Cooker heals over time, on several people at once, and a companion gives it to the hurt', async () => {
+  const { G } = await game('mender', 41), h = G.hero, i = G.skillFor('skill4'); h.maxHp = 1000; h.hp = 200; h.res.cur = h.res.max;
+  assert.ok(G.cast(i).ok); const first = h.hp; run(G, 1); assert.ok(h.hp > first, 'it has begun'); run(G, 5); const mid = h.hp; assert.ok(mid > first);
+  run(G, 7); const end = h.hp; assert.ok(end > mid); assert.ok(!h.auras.some(a => a.key === 'slow_cooker'), 'and it ends'); run(G, 2); assert.ok(h.hp - end < 1, 'with the healing');
+  const w = G.world, pal = (id, cls) => { const e = F.makeHero(w, cls, { x: h.x + 2, z: h.z, name: id, level: 12, equip: {} }); return e; }, m = pal('Oona', 'mender'), t = pal('Pim', 'bouncer');
+  m.team = t.team = h.team; h.hp = h.maxHp; t.hp = t.maxHp * 0.8; m.thinkT = 0;
+  F.stepCompanion(w, m, 0.1, w.canStand, { leader: h });
+  assert.ok(t.auras.some(a => a.key === 'slow_cooker'), 'the companion fed the hurt one');
 });

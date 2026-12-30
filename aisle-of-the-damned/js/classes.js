@@ -110,13 +110,15 @@ export const SOLO_CHIME = {
   description: 'Strike one monster with a burst of sound from up to 18 m away. Available while adventuring alone in the field.',
 };
 
-// The Greeter's resurrection, on a key of its own (js/ui-keys.js skill8): outside the six class slots too, so duels are
-// what they were. The Mender's Second Shift in every number, and on the same key; js/raise.js has both work out in the world.
-export const GREETER_RAISE = {
-  id: 'welcome_back', name: 'Welcome Back', unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 60, cost: 180,
+// The healers' resurrections: outside the six class slots, on a key of their own (js/ui-keys.js skill8) and at the far end of
+// the action bar, from the level they are learned at. No cooldown: the cast and the mana are the price. js/raise.js has them
+// work out in the world.
+const raise = (id, name) => ({
+  id, name, unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 0, cost: 180,
   resurrect: { hpPct: 0.35 }, look: 'second_shift', icon: 'second_shift', key: 'skill8',
   description: 'Bring a fallen player back to life at 35% HP (6 s cast). Stand by them, their ghost or their body.',
-};
+});
+export const RAISES = { mender: raise('second_shift', 'Second Shift'), greeter: raise('welcome_back', 'Welcome Back') };
 
 // --------------------------------------------------------------------------------------
 // The ten classes. Numbers are level-25 values; combat.js scales HP and damage down for
@@ -522,16 +524,15 @@ export const CLASSES = {
       { id: 'quick_bite', name: 'Quick Bite', unlock: 6, type: 'heal', target: 'ally', range: 25, cooldown: 6, cost: 54,
         heal: 115,
         description: 'Instant small heal, castable while running.' },
+      { id: 'slow_cooker', name: 'Slow Cooker', unlock: 10, type: 'heal', target: 'ally', range: 25, cooldown: 3, cost: 60,
+        buff: { key: 'slow_cooker', duration: 12, mods: { hpRegen: 18 } },
+        description: 'Heal over time: a hot meal that heals you or an ally for 12 s. Instant, castable while running, and any number of people can have one.' },
       { id: 'sanitize', name: 'Sanitize', unlock: 15, type: 'spell', target: 'ally', range: 25, cooldown: 30, cost: 48, gcd: false,
         cleanse: { kinds: ['stun', 'mez', 'root', 'snare', 'silence', 'fear'], dots: true }, ccImmune: 3, usableWhileCC: true, spell: false,
         description: 'Cleanse every CC, poison and DoT, then 3 s of CC immunity. Usable while stunned.' },
       { id: 'family_pack', name: 'Family Pack', unlock: 20, type: 'heal', target: 'self', range: 0, radius: 20, cast: 2.5, cooldown: 10, cost: 96,
         heal: 160,
         description: 'Group heal: you and every ally within 20 m (2.5 s cast).' },
-      // on the resurrection key (skill8), like the Greeter's: last, so the number keys run on without a gap
-      { id: 'second_shift', name: 'Second Shift', unlock: 10, type: 'utility', target: 'deadAlly', range: 15, cast: 6, cooldown: 60, cost: 180, key: 'skill8',
-        resurrect: { hpPct: 0.35 },
-        description: 'Bring a fallen player back to life at 35% HP (6 s cast). Stand by them, their ghost or their body.' },
     ],
     talents: {
       'Comfort Food': [

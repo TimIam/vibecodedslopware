@@ -1,7 +1,7 @@
 // Aisle of the Damned: "what are we doing?" on the screen (the rules are js/group-plan.js). A card where the invitations
 // stand, with the choices as buttons, and while one of your group waits for you to come along a small one with "Not now", under the group's frames: at the top it
 // would stand on the very one it is about.
-// It never takes the keyboard and is not there in a fight. The same choices stand in the group window (js/ui-social.js).
+// It never takes the keyboard and is not there in a fight. The same choices stand in the social window, on a tab of their own (js/ui-social.js).
 //
 //   Plan.init({ G })   once, from main.js      Plan.tick()   from the HUD tick
 import { classCrest } from './ui-icons.js';

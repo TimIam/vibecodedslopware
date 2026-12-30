@@ -131,7 +131,7 @@ body:has(#title[data-screen="title"]:not(.hidden)) .site-topbar { display: flex;
 
 /* ================================================================ HUD */
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; zoom: var(--ui); }
-#hud button, #hud input, .panel, #skillbar .slot, #chat .tabs b { pointer-events: auto; }
+#hud button, #hud input, .panel, :is(#skillbar, #raisebar) .slot, #chat .tabs b { pointer-events: auto; }
 .frame { position: relative; border: 2px solid transparent; border-radius: 9px; padding: 5px 8px 6px; margin-bottom: 5px;
   background: linear-gradient(#241a12f2, #130e0af2) padding-box, var(--brass) border-box; box-shadow: 0 0 0 1px #000, 0 4px 14px #000a, inset 0 0 18px #0009; }
 .fname { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 13px/1.25 var(--f-title); letter-spacing: .4px; color: #ffe2a8; text-shadow: 0 1px 2px #000; white-space: nowrap; }
@@ -227,26 +227,26 @@ body:has(#title[data-screen="title"]:not(.hidden)) .site-topbar { display: flex;
 #actionbar::before, #actionbar::after { content: ""; position: absolute; top: 50%; width: 22px; height: 44px; margin-top: -22px; border: 2px solid transparent; background: radial-gradient(circle at 50% 50%, #ffe07a 0 3.5px, #7a1c18 4px 7px, #2a0806 7.5px 9px, #0000 9.5px), linear-gradient(#4a3420, #1c120a) padding-box, var(--brass) border-box; background-clip: padding-box, padding-box, border-box; box-shadow: 0 0 0 1px #000, 0 3px 8px #000a; }
 #actionbar::before { left: -14px; border-radius: 12px 4px 4px 12px; } #actionbar::after { right: -14px; border-radius: 4px 12px 12px 4px; }
 #skillbar { display: flex; gap: 6px; }
-#skillbar .slot { position: relative; width: 52px; height: 52px; border-radius: 6px; cursor: var(--cur-act); background: #0a0705; box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--kc, #8a6d3b), 0 0 0 3px #000, 0 2px 5px #000; transition: transform .08s, filter .12s; }
-#skillbar .slot > svg { border-radius: 5px; }
-#skillbar .slot:hover { filter: brightness(1.2); transform: translateY(-1px); }
-#skillbar .slot:active { transform: translateY(1px) scale(.97); }
-#skillbar .slot::after { content: ""; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; box-shadow: inset 0 0 0 1px #ffffff26, inset 0 -8px 10px #0006; }
-#skillbar .slot .k { position: absolute; left: 3px; top: 1px; z-index: 3; font: 700 13px/1 var(--f-cond); color: #fff; text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
-#skillbar .slot .nm { display: none; }
-#skillbar .slot.rear-ready { outline: 2px solid #8affbb; box-shadow: 0 0 12px #28fa99, inset 0 0 6px #8affbb; }
-#skillbar .slot .cd { position: absolute; inset: 0; z-index: 1; border-radius: 5px; pointer-events: none; background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 360deg), #000000c8 0); }
-#skillbar .slot .cdn { position: absolute; inset: 0; z-index: 2; font: 700 22px/52px var(--f-cond); text-align: center; color: #fff3c0; text-shadow: 0 0 4px #000, 0 2px 0 #000; pointer-events: none; }
-#skillbar .slot.oom > svg { filter: saturate(.25) brightness(.6) sepia(.4) hue-rotate(190deg); }
-#skillbar .slot.locked { --kc: #3a3026; cursor: default; }
-#skillbar .slot.locked > svg { filter: grayscale(1) brightness(.34); }
-#skillbar .slot.locked::before { content: attr(data-lv); position: absolute; left: 0; right: 0; bottom: 3px; z-index: 3; text-align: center; font: 700 11px/1 var(--f-cond); letter-spacing: .8px; color: #b8a888; text-shadow: 0 1px 1px #000; }
-#skillbar .slot .cd, #petbar .pslot .cd { background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 361deg), #000000c8 0); }
-#skillbar .slot.locked .k { color: #7a6c58; }
-#skillbar .slot.locked .lk { position: absolute; left: 50%; top: 9px; z-index: 3; width: 22px; height: 22px; margin-left: -11px; opacity: .75; }
-#skillbar .slot:not(.locked) .lk { display: none; }
-#skillbar .slot.kind-heal { --kc: #4ad86a; } #skillbar .slot.kind-root, #skillbar .slot.kind-mez, #skillbar .slot.kind-stun, #skillbar .slot.kind-silence, #skillbar .slot.kind-fear { --kc: #c87aff; } #skillbar .slot.kind-snare { --kc: #4ac8ff; } #skillbar .slot.kind-buff { --kc: #f0c030; }
-#skillbar .slot.from-stealth { --kc: #a184ff; }      /* the version a skill has while you are hidden */
+:is(#skillbar, #raisebar) .slot { position: relative; width: 52px; height: 52px; border-radius: 6px; cursor: var(--cur-act); background: #0a0705; box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--kc, #8a6d3b), 0 0 0 3px #000, 0 2px 5px #000; transition: transform .08s, filter .12s; }
+:is(#skillbar, #raisebar) .slot > svg { border-radius: 5px; }
+:is(#skillbar, #raisebar) .slot:hover { filter: brightness(1.2); transform: translateY(-1px); }
+:is(#skillbar, #raisebar) .slot:active { transform: translateY(1px) scale(.97); }
+:is(#skillbar, #raisebar) .slot::after { content: ""; position: absolute; inset: 0; border-radius: 5px; pointer-events: none; box-shadow: inset 0 0 0 1px #ffffff26, inset 0 -8px 10px #0006; }
+:is(#skillbar, #raisebar) .slot .k { position: absolute; left: 3px; top: 1px; z-index: 3; font: 700 13px/1 var(--f-cond); color: #fff; text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000, 0 -1px 0 #000; }
+:is(#skillbar, #raisebar) .slot .nm { display: none; }
+:is(#skillbar, #raisebar) .slot.rear-ready { outline: 2px solid #8affbb; box-shadow: 0 0 12px #28fa99, inset 0 0 6px #8affbb; }
+:is(#skillbar, #raisebar) .slot .cd { position: absolute; inset: 0; z-index: 1; border-radius: 5px; pointer-events: none; background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 360deg), #000000c8 0); }
+:is(#skillbar, #raisebar) .slot .cdn { position: absolute; inset: 0; z-index: 2; font: 700 22px/52px var(--f-cond); text-align: center; color: #fff3c0; text-shadow: 0 0 4px #000, 0 2px 0 #000; pointer-events: none; }
+:is(#skillbar, #raisebar) .slot.oom > svg { filter: saturate(.25) brightness(.6) sepia(.4) hue-rotate(190deg); }
+:is(#skillbar, #raisebar) .slot.locked { --kc: #3a3026; cursor: default; }
+:is(#skillbar, #raisebar) .slot.locked > svg { filter: grayscale(1) brightness(.34); }
+:is(#skillbar, #raisebar) .slot.locked::before { content: attr(data-lv); position: absolute; left: 0; right: 0; bottom: 3px; z-index: 3; text-align: center; font: 700 11px/1 var(--f-cond); letter-spacing: .8px; color: #b8a888; text-shadow: 0 1px 1px #000; }
+:is(#skillbar, #raisebar) .slot .cd, #petbar .pslot .cd { background: conic-gradient(#0000 calc((1 - var(--p, 0)) * 361deg), #000000c8 0); }
+:is(#skillbar, #raisebar) .slot.locked .k { color: #7a6c58; }
+:is(#skillbar, #raisebar) .slot.locked .lk { position: absolute; left: 50%; top: 9px; z-index: 3; width: 22px; height: 22px; margin-left: -11px; opacity: .75; }
+:is(#skillbar, #raisebar) .slot:not(.locked) .lk { display: none; }
+:is(#skillbar, #raisebar) .slot.kind-heal { --kc: #4ad86a; } :is(#skillbar, #raisebar) .slot.kind-root, :is(#skillbar, #raisebar) .slot.kind-mez, :is(#skillbar, #raisebar) .slot.kind-stun, :is(#skillbar, #raisebar) .slot.kind-silence, :is(#skillbar, #raisebar) .slot.kind-fear { --kc: #c87aff; } :is(#skillbar, #raisebar) .slot.kind-snare { --kc: #4ac8ff; } :is(#skillbar, #raisebar) .slot.kind-buff { --kc: #f0c030; }
+:is(#skillbar, #raisebar) .slot.from-stealth { --kc: #a184ff; }      /* the version a skill has while you are hidden */
 #xpbar { height: 7px; margin: 7px -12px 0; } #xpbar span { display: none; }
 /* micro menu and the register */
 #menubar { position: absolute; right: 12px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -942,7 +942,7 @@ table.list tr:hover td:only-child { background: #0b0806aa; }
 .lc-opens b { color: #ffe2a8; } .lc-opens .dim { color: var(--dim); } .lc-opens .dim i { filter: grayscale(.7) brightness(.7); }
 #levelcard em { display: block; margin-top: 9px; font: 700 9.5px/1 var(--f-cond); font-style: normal; letter-spacing: 2.5px; text-transform: uppercase; color: var(--faint); }
 /* a skill that was just learned glints on the bar */
-#skillbar .slot.fresh { animation: freshskill 1.1s ease-in-out 5; }
+:is(#skillbar, #raisebar) .slot.fresh { animation: freshskill 1.1s ease-in-out 5; }
 @keyframes freshskill { 50% { box-shadow: 0 0 0 1px #000, 0 0 0 2px #fff, 0 0 0 3px #000, 0 0 22px #7ab0ff, 0 0 8px #fff; filter: brightness(1.5); transform: translateY(-3px); } }
 
 /* ---------------------------------------------------------------- the opening */
@@ -1050,7 +1050,7 @@ body.cine #hud * { pointer-events: none !important; }
 .mapzoom { position: absolute; left: 10px; bottom: 12px; z-index: 2; padding: 3px 9px 4px; border-radius: 10px; font: 700 11px/1 var(--f-cond); letter-spacing: 1.2px; text-transform: uppercase; color: #ffe9bd; background: #120c08c8; box-shadow: inset 0 0 0 1px #c99a4577; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .mapwrap.zoomed .mapzoom { opacity: 1; }
 
-@media (prefers-reduced-motion: reduce) { .panel, .modal, .modal .card, #tipcard, .toast, #levelcard, .lc-burst, #cine .cbar, .fe-screen, #title.flow .title-card, #skillbar .slot.fresh { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .panel, .modal, .modal .card, #tipcard, .toast, #levelcard, .lc-burst, #cine .cbar, .fe-screen, #title.flow .title-card, :is(#skillbar, #raisebar) .slot.fresh { animation: none !important; transition: none !important; } }
 .nb { white-space: nowrap; }
 /* <<< round 3 UI: end */
 
@@ -1197,7 +1197,7 @@ body.cine #hud * { pointer-events: none !important; }
 #ridebar { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-radius: 10px; color: #fff3d0; background: linear-gradient(#1a4c3e, #0c281f); box-shadow: inset 0 0 0 1px #071d17, inset 0 0 0 2.5px #d9c89a, inset 0 0 0 3.5px #0a241d, 0 4px 12px #0009; }
 #ridebar.hidden, #pathcard.hidden, #recallbar.hidden { display: none; } #ridebar svg, #pathcard svg, #recall svg { width: 100%; height: 100%; display: block; } #ridebar .rb-shoe { width: 24px; height: 24px; color: #ffd84a; } #ridebar b { display: block; margin-bottom: 9px; font: 700 14px/1 var(--f-ui); white-space: nowrap; }
 #ridebar .rb-road { position: relative; width: 230px; height: 5px; border-radius: 3px; background: #04110d; box-shadow: 0 0 0 1px #d9c89a66; } #ridebar .rb-road i { display: block; height: 100%; width: var(--part, 0%); border-radius: 3px; background: linear-gradient(90deg, #b98a3c, #ffd84a); } #ridebar .rb-road em { position: absolute; left: var(--part, 0%); top: 50%; width: 15px; height: 15px; margin: -8px 0 0 -7px; color: #fff3d0; filter: drop-shadow(0 1px 1px #000); } #ridebar button { white-space: nowrap; }
-#hud.onhorse :is(#prompt, #castbar) { display: none; } #hud.onhorse #skillbar { opacity: .45; }
+#hud.onhorse :is(#prompt, #castbar) { display: none; } #hud.onhorse :is(#skillbar, #raisebar) { opacity: .45; }
 #recallbar { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); width: 280px; height: 18px; margin: 0; } #recallbar span { line-height: 18px; font-size: 12px; } #hud.haspet :is(#recallbar, #ridebar) { bottom: 154px; }
 #pathcard { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; width: max-content; max-width: 420px; padding: 13px 22px 13px 16px; border-radius: 10px; color: #35291c; background: var(--fibre), radial-gradient(120% 80% at 50% 0, #fdf6e2, #ecdcb2); box-shadow: inset 0 0 0 1px #4a3214, inset 0 0 0 4px #1b5344, inset 0 0 0 5px #d9c89a, 0 12px 30px #000a; animation: pathin .45s cubic-bezier(.2, 1.3, .4, 1); transition: opacity .55s; pointer-events: none; } #pathcard.out { opacity: 0; }
 #pathcard > i { flex: none; width: 48px; height: 48px; padding: 9px; box-sizing: border-box; border-radius: 50%; color: #ffd84a; background: #1b5344; } #pathcard small { display: block; color: #1c5243; font: 700 12px/1 var(--f-cond); letter-spacing: 1.6px; text-transform: uppercase; } #pathcard b { display: block; margin: 4px 0 2px; color: #6a1c14; font: 700 22px/1.05 var(--f-cond); } #pathcard span { font-size: 13px; } #pathcard p { margin: 4px 0 0; font-size: 12.5px; color: #5e4f3c; }
@@ -1337,11 +1337,11 @@ kbd { color: #2a1c10; background: linear-gradient(#fffbee, #e4d6b2); box-shadow:
 #actionbar { border: 0; border-radius: 12px 12px 9px 9px; padding: 10px 24px 9px; background: linear-gradient(#ffffff80, #ffffff00 7%), repeating-linear-gradient(90deg, #0000 0 11px, #5a3a0c14 11px 12px), linear-gradient(#e6bd6a, #b9873a 30%, #8d6223 70%, #6b4716); box-shadow: inset 0 0 0 1px #ffe9ad88, 0 0 0 1px #241604, 0 5px 0 -1px #4a2f0c, 0 6px 0 #1a0f03, 0 12px 18px #0009; }
 #actionbar::before, #actionbar::after { width: 14px; height: 14px; top: 9px; margin: 0; border: 0; border-radius: 50%; background: linear-gradient(52deg, #0000 44%, #4a2f0c 45% 55%, #0000 56%), var(--screws); box-shadow: 0 0 0 1px #3a2406, 0 1px 1px #fff8; }
 #actionbar::before { left: 5px; border-radius: 50%; } #actionbar::after { right: 5px; border-radius: 50%; }
-#skillbar { gap: 7px; padding: 5px; margin: -2px -1px 0; border-radius: 9px; background: #1d1206; box-shadow: inset 0 2px 6px #000, 0 1px 0 #ffe9ad77; }
-#skillbar .slot { box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--kc, #d9c89a), 0 0 0 3.5px #000, 0 3px 4px 2px #000; }
-#skillbar .slot .k { left: -2px; top: -2px; min-width: 16px; padding: 2px 3px; border-radius: 4px; text-align: center; font-size: 12px; color: #2a1a08; text-shadow: none; background: linear-gradient(#fffbee, #e8d8ac); box-shadow: 0 0 0 1px #2a1a08; }
-#skillbar .slot.locked .k { color: #cfc4a4; background: #3d352a; }
-#skillbar .slot.locked::before { color: #e3dcc6; } #skillbar .slot.locked > svg:first-of-type { filter: grayscale(1) brightness(.38); }
+#skillbar, #raisebar { gap: 7px; padding: 5px; margin: -2px -1px 0; border-radius: 9px; background: #1d1206; box-shadow: inset 0 2px 6px #000, 0 1px 0 #ffe9ad77; }
+:is(#skillbar, #raisebar) .slot { box-shadow: 0 0 0 1px #000, 0 0 0 2.5px var(--kc, #d9c89a), 0 0 0 3.5px #000, 0 3px 4px 2px #000; }
+:is(#skillbar, #raisebar) .slot .k { left: -2px; top: -2px; min-width: 16px; padding: 2px 3px; border-radius: 4px; text-align: center; font-size: 12px; color: #2a1a08; text-shadow: none; background: linear-gradient(#fffbee, #e8d8ac); box-shadow: 0 0 0 1px #2a1a08; }
+:is(#skillbar, #raisebar) .slot.locked .k { color: #cfc4a4; background: #3d352a; }
+:is(#skillbar, #raisebar) .slot.locked::before { color: #e3dcc6; } :is(#skillbar, #raisebar) .slot.locked > svg:first-of-type { filter: grayscale(1) brightness(.38); }
 #xpbar { margin: 8px 0 0; box-shadow: 0 0 0 1px #241604, 0 1px 0 1px #ffe9ad66, inset 0 2px 3px #000; }
 .micro { border: 0; padding: 6px 7px 8px; gap: 5px; border-radius: 10px; background: linear-gradient(#ffffff80, #ffffff00 9%), linear-gradient(#e6bd6a, #b9873a 34%, #8d6223 72%, #6b4716); box-shadow: inset 0 0 0 1px #ffe9ad88, 0 0 0 1px #241604, 0 4px 0 -1px #4a2f0c, 0 5px 0 #1a0f03, 0 9px 14px #0008; }
 .micro button { background: radial-gradient(circle at 50% 30%, #fffdf2, #e9d9ae 78%); box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #2a1a08, 0 3px 0 #7a5a24, 0 3px 0 1px #2a1a08; }

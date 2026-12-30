@@ -1056,6 +1056,11 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
               case 'evade':
                 if (tick(8)) { const sd = rs(1) > 0 ? 1 : -1, i = spr(SP.wisp, x, cy, z, rx * sd * 3, 0, rz * sd * 3, 0.32, h * 0.95, h * 0.8, 0xc8fbff, c, 0.55, 0.2); PS.fin[i] = 0.1; PS.drag[i] = 4; }
                 PD.immFlat(DC.ring, x, 0.058, z, br * 3.2, br * 3.2, -now * 3, c, 0.6, 0.2); tr += cR(c) * 0.05; tg += cG(c) * 0.05; tb += cB(c) * 0.05; break;
+              case 'stew':      // Slow Cooker: warm steam and small plus signs for as long as it heals
+                PD.immFlat(DC.ring, x, 0.058, z, br * 3.2, br * 3.2, now * 0.5, c, 0.4 + 0.12 * Math.sin(now * 4), 0.15);
+                if (tick(2.5)) { const i = spr(SP.curl, x + rs(br), rnd(0.4, cy), z + rs(br), 0, rnd(0.8, 1.3), 0, rnd(0.8, 1.2), 0.35, 0.85, 0xffffff, c, 0.75, 0.1); PS.asp[i] = 1.3; PS.fol[i] = e.id; PS.fin[i] = 0.2; }
+                if (tick(2)) { const i = spr(SP.plus, x + rs(br * 1.2), 0.3, z + rs(br * 1.2), 0, 1.6, 0, 0.9, 0.3, 0.18, 0xffffff, COL.heal, 1, 0); PS.fol[i] = e.id; }
+                break;
               case 'up': for (let q = 0; q < 3; q++) { const an = now * 1.6 + q * TAU / 3, sh = q === 0 ? 'can' : q === 1 ? 'box' : 'jar'; SD.imm(sh, sh === 'can' ? SP.canlabel : sh === 'box' ? SP.board : SP.white, x + Math.cos(an) * (br + 0.5), cy + 0.12 * Math.sin(now * 3 + q * 2), z + Math.sin(an) * (br + 0.5), 0.3, 0.34, 0.3, 0.2, now * 2, 0.15, q === 2 ? 0xe04a4a : 0xffffff); } break;
               case 'chant': case 'song': {
                 const ph = fr(now * 0.55 + e.id * 0.37), song = s.k === 'song', me = e === hero || a.src === e.id;

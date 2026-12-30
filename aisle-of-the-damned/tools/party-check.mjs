@@ -18,7 +18,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/aisle-of-the-damned/?offline&gfx=soft&seed=5&nointro=1`);
   await page.waitForFunction(() => window.__ad?.ready, null, { timeout: 60000 });
   await page.evaluate(async () => { const A = window.__ad; await A.newChar({ name: 'Cleaver', cls: 'butcher', race: 'tuskling', ruleset: 'pve' }); A.closeModals(); A.setLevel(6); A.heal(); });
-  await page.keyboard.press('u'); check(await page.isVisible('#panel-party'), 'U opens the window'); await page.click('[data-inv="f1"]'); await page.waitForTimeout(700);
+  await page.keyboard.press('u'); check(await page.isVisible('#panel-party'), 'U opens the window'); check((await page.locator('#partyboard tr:has([data-inv])').allInnerTexts()).every(t => / L\d+/.test(t)), 'the companions show their level'); await page.click('[data-inv="f1"]'); await page.waitForTimeout(700);
   let s = await st(); check(s.mode === 'field' && s.allies.join() === 'f1' && s.frames === 1, 'a companion joins in the field, with a frame: ' + JSON.stringify(s)); await shot('field');
   await page.click('[data-rm="f1"]'); await page.waitForTimeout(500); s = await st(); check(!s.allies.length && !s.frames && s.party.length === 1, 'and goes when removed'); await page.keyboard.press('Escape');
   const go = async id => { await page.evaluate(i => { const A = window.__ad, G = A.G, t = G.interactables().find(t => t.id === i); G.hero.x = t.x; G.hero.z = t.z; }, id); await page.waitForTimeout(500); await page.keyboard.press('e'); };

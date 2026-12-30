@@ -936,15 +936,16 @@ function paintSkill(s, a, i) {
   };
   if (s.hoverEvent) s.onmouseenter(s.hoverEvent);
 }
+const skillSlots = () => [...$('#skillbar').children, ...$('#raisebar').children];      // one for each of G.abilityList(), in its order: the resurrection is last
 function buildSkillbar() {
-  const bar = $('#skillbar'); bar.innerHTML = '';
+  const bar = $('#skillbar'), end = $('#raisebar'); bar.innerHTML = end.innerHTML = '';
   G.abilityList().forEach((a, i) => {
     const s = el('div', 'slot');
     paintSkill(s, a, i);
     s.dataset.lv = 'Lv ' + a.unlock;
     s.onclick = () => G.cast(i);
     s.onmouseleave = () => { s.hoverEvent = null; hideTip(); };
-    bar.appendChild(s);
+    (a.resurrect ? end : bar).appendChild(s);
   });
 }
 function setBar(sel, v, max, text) { const b = typeof sel === 'string' ? $(sel) : sel; if (!b) return; b.querySelector('i').style.width = (100 * Math.max(0, v) / Math.max(1, max)).toFixed(1) + '%'; const s = b.querySelector('span'); if (s) s.textContent = text ?? UI.pair(Math.round(v), Math.round(max)); }
@@ -972,7 +973,7 @@ function renderHud(force) {
   showOpponents();
   if (!G.hero || !G.char) return;
   const h = G.hero, c = G.char, w = G.world;
-  if (c.level !== lastLevel || $('#skillbar').childElementCount !== G.abilityList().length) {
+  if (c.level !== lastLevel || skillSlots().length !== G.abilityList().length) {
     const was = lastLevel; lastLevel = c.level; buildSkillbar();
     if (was && c.level > was) { if (UI.automated) { const ns = G.abilityList().filter(a => a.unlock > was && a.unlock <= c.level).map(a => a.name); UI.banner(`Level ${c.level}`, ns.length ? `New skill${ns.length > 1 ? 's' : ''}: ${ns.join(', ')}` : '', 'gold'); } else UI.Toasts.levelUp(was); }   // the level-up card: what grew, new skills, what opens (js/ui-toasts.js)
   }
@@ -993,7 +994,7 @@ function renderHud(force) {
   const zt = zoneTitle(); $('#zone').textContent = zt;
   if (zt && zt !== lastZoneTitle) { lastZoneTitle = zt; UI.zoneBanner(zt); }
   // skills
-  const slots = $('#skillbar').children;
+  const slots = skillSlots();
   G.abilityList().forEach((a, i) => {
     const s = slots[i]; if (!s) return;
     if (s.dataset.skill !== a.name) paintSkill(s, a, i);
@@ -2266,7 +2267,7 @@ function hoverAt(cx, cy) {
   if (G.inCombat() || a.it.hp < a.it.maxHp) return a.it;      // in peace the herb at their feet comes first, as for a click
   const on = whatIsAt(cx, cy); return on?.use || on?.loot ? null : a.it;
 }
-const HOVER = UIHover.init({ G, canvas, look: hoverAt, locked: () => LOOK.locked, scale: () => UI.Prefs.ui.scale || 1, boxes: UI.Plates.hudBoxes, slots: () => $('#skillbar').children,
+const HOVER = UIHover.init({ G, canvas, look: hoverAt, locked: () => LOOK.locked, scale: () => UI.Prefs.ui.scale || 1, boxes: UI.Plates.hudBoxes, slots: skillSlots,
   ok: () => G.mode !== 'title' && !(LOOK.turning && !LOOK.locked) && !WHEEL.on && !G.rideState?.() && !covered() && !Social.menuOpen() });
 const canStrike = who => (who.agent ? G.agents.canAttack(who.id) : opponents().some(o => o.id === who.id));
 function openMenu(who, ev) { const e = figureOf(who); if (e && e.team === G.hero.team) G.selectTarget(e); G.picked = { id: who.id, name: who.name }; Social.menu(who, ev); }
@@ -2518,7 +2519,7 @@ Opening.init({ G, UI, tile: slotHtml, shopToWorld, clear: () => closePanels() })
 UI.Tips.init({ G, canWear: it => D.canEquip(G.char.cls, it), openHandbook: () => openPanel('help') });
 UI.Toasts.init({ G });
 Plan.init({ G });
-G.plan.plug({ on: () => UI.Prefs.get('partyLead') !== false, ctx: planCtx, sees: (x, z) => inPicture(x, z) && (RIG.lens !== 'classic' || Math.abs(toScreen(x, 0.6, z)[0] - toScreen(G.hero.x, 0, G.hero.z)[0]) < innerWidth * 0.3), busy: () => covered() || WHEEL.on || panels.some(isOpen) || UI.Chat.active() || !!document.activeElement?.matches('input, textarea, select') });
+G.plan.plug({ on: () => UI.Prefs.get('partyLead') !== false, nerve: () => UI.Prefs.get('partyNerve'), ctx: planCtx, sees: (x, z) => inPicture(x, z) && (RIG.lens !== 'classic' || Math.abs(toScreen(x, 0.6, z)[0] - toScreen(G.hero.x, 0, G.hero.z)[0]) < innerWidth * 0.3), busy: () => covered() || WHEEL.on || panels.some(isOpen) || UI.Chat.active() || !!document.activeElement?.matches('input, textarea, select') });
 Group.init({ G, crew: G.crew, zoneName: z => G.zoneName(z), portrait: (pic, e) => PORT.attach(pic, e, { every: 1.2 }) });
 Social.init({ G, Net, S: SOC, follow: { get id() { return FOLLOW.id; }, near: id => FOLLOW.id === id || peersHere().some(o => o.id === id && Math.hypot(o.x - G.hero.x, o.z - G.hero.z) <= FOLLOW_RULES.start), toggle: p => (FOLLOW.id === p.id ? FOLLOW.stop(`You stopped following ${p.name}.`) : FOLLOW.start(p)) }, openPanel, openOrder, confirm: confirmBox, zoneName: z => G.zoneName(z) });
 UIJobs.init({ G });

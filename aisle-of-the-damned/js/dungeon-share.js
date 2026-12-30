@@ -21,7 +21,7 @@ import * as F from './fight.js';
 import * as W from './world.js';
 import { taunted } from './threat.js';
 import * as Net from './online.js';
-import { CLASSES, CC_RULES, COMBAT } from './classes.js';
+import { CLASSES, RAISES, CC_RULES, COMBAT } from './classes.js';
 import { createLine, layoutSig, sameLayout, num, word, plain, list, entry, PROTO } from './dungeon-net.js';
 import { createJobs } from './dungeon-share-jobs.js';
 
@@ -540,7 +540,7 @@ export function createShare(G, { say = () => { }, now = () => (globalThis.perfor
   const castOut = e => (e.casting ? [e.casting.ab.id, Math.max(0, Math.round((e.casting.endsAt - R.w.t) * 1000)), refOf(C.byId(R.w, e.casting.targetId))] : 0);
   function castIn(e, v) {
     if (!Array.isArray(v)) return null;
-    const id = word(v[0]), ab = id === HELP.id ? HELP : e.abilities.find(a => a.id === id) || CLASSES[e.classId]?.abilities.find(a => a.id === id) || (id ? { id, name: id.replace(/_/g, ' '), cast: 2 } : null);
+    const id = word(v[0]), ab = id === HELP.id ? HELP : e.abilities.find(a => a.id === id) || CLASSES[e.classId]?.abilities.find(a => a.id === id) || Object.values(RAISES).find(a => a.id === id) || (id ? { id, name: id.replace(/_/g, ' '), cast: 2 } : null);
     return ab && { ab, targetId: local(v[2]), endsAt: R.w.t + num(v[1], 0, 20000, 0) / 1000 };
   }
   const flags = e => (e.alive ? FL.alive : 0) | (e.evading ? FL.evading : 0) | (e.fled ? FL.fled : 0) | (e.enraged ? FL.enraged : 0) | (e.summoned && e.nid < 1000 ? FL.summoned : 0) | (e.hardEnraged ? FL.hard : 0) | (e.stealthed ? FL.stealth : 0) | (e.isSplit ? FL.split : 0) | (e.noLoot ? FL.add : 0) | (R.w.t - e.lastCombatAt < 5 ? FL.fight : 0);

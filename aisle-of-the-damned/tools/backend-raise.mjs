@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // A healer brings a fallen player back on the server (section 16 of tools/backend-check.mjs; alone: node tools/backend-raise.mjs).
-// Static checks on 20261226070000_aotd_raise.sql, then (with PGlite) every migration in order and what a cheater would try.
+// Static checks on 20261230120000_aotd_raise_again.sql, then (with PGlite) every migration in order and what a cheater would try.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
-export const RAISE_MIGRATION = '20261226070000_aotd_raise.sql';
+export const RAISE_MIGRATION = '20261230120000_aotd_raise_again.sql';
 const STUB = `create role anon; create role authenticated; create role service_role; create schema auth;
   create table auth.users (id uuid primary key);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`;
@@ -43,7 +43,9 @@ export async function checkRaise({ ok, eq, PGlite }) {
   no(await rise(1, 100, 50), 'PT409', 'nobody rises unasked');
   no(await raise(0, 3), 'PT409', 'not somebody in another zone');
   eq((await raise(0, 1)).raised, id[1], 'the greeter calls the bouncer');
-  no(await raise(0, 1), 'PT409', 'once a minute');
+  no(await raise(0, 1), 'PT409', 'not twice in one cast');
+  await q(`update aotd.characters set level = 12, last_killed_at = clock_timestamp() where id = $1`, [id[3]]); await q(`update aotd.raise_offers set at_time = at_time - interval '6 seconds'`);
+  eq((await raise(0, 3)).raised, id[3], 'six seconds on the greeter calls the next one'); await q(`update aotd.raise_offers set used = true where target = $1`, [id[3]]);
   no(await rise(3, 100, 50), 'PT409', 'the offer is to one player'); no(await rise(3, 100, 50, 1), 'PT403', 'who answers it themself');
   no(await rise(1, 130, 50), 'PT409', 'only near the healer'); no(await rise(1, null, 50), 'PT409', 'and somewhere');
   no(await rise(1, 'NaN', 50), 'PT409', 'not at no number');

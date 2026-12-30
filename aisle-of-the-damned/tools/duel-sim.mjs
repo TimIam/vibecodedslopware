@@ -203,6 +203,7 @@ const AI = {
     const me = c.me;
     if ((c.hard(me) || (c.foeMelee && (c.cc(me, 'root') || c.cc(me, 'snare')) && c.d < 8)) && c.hp < 0.75 && c.readySelf('sanitize')) c.use('sanitize', me.id);
     if (c.hp < 0.85 && c.readySelf('quick_bite')) c.use('quick_bite', me.id);
+    if (c.hp < 0.9 && !me.auras.some(a => a.key === 'slow_cooker') && c.readySelf('slow_cooker')) c.use('slow_cooker', me.id);
     if (!c.visible) {
       if (c.hp < 0.9 && c.readySelf('snack_break')) { c.use('snack_break', me.id); return; }
       return c.hold();

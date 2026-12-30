@@ -2,22 +2,22 @@
 // out here the fallen is a ghost somewhere else (js/ghost.js), and only their body, or the ghost, is near the healer.
 //
 //   healer   G.soulFor(range): who the skill would bring back, as a stand-in combat.js can cast on (w.souls). When the cast
-//            is through, G.raise(who) asks the server (PvP: aotd.raise_player keeps who, where and the minute's wait) and
+//            is through, G.raise(who) asks the server (PvP: aotd.raise_player keeps who and where) and
 //            sends the offer over the server's channel.
 //   fallen   G.raiseOffer = { from, zone, x, z, until }; main.js asks the player; G.acceptRaise() stands them up at their
 //            body when it lies by the healer, else where their ghost is when that is near, else at the healer's feet.
 //            On a PvP server aotd.rise moves them: no client says where a player is.
-import { CLASSES, GREETER_RAISE } from './classes.js';
+import { RAISES } from './classes.js';
 
 export const RAISE = { offer: 60, near: 17 };      // seconds an offer stands; metres from the healer one can be stood up in (the server allows 18)
-const RAISERS = new Set(['greeter', ...Object.values(CLASSES).filter(c => c.abilities.some(a => a.resurrect)).map(c => c.id)]);
-export const raiseSkill = cls => (cls === 'greeter' ? GREETER_RAISE : CLASSES[cls]?.abilities.find(a => a.resurrect)) || null;
+export const raiseSkill = cls => RAISES[cls] || null;
 
 export function attachRaise(G, { say, refuse, net }) {
   const here = () => (G.mode === 'field' ? G.zoneId : G.mode), outdoors = () => G.mode === 'field' || G.mode === 'town';
   const pvp = () => net.isOnline() && G.char.ruleset === 'pvp';
   const words = (r, or) => { const s = String(r?.error || '').replace(/^\d{3}\s*/, ''); return s ? s[0].toUpperCase() + s.slice(1) + '.' : or; };
   G.raiseOffer = null;
+  const called = new Map();      // whom you called back, and when: the next cast is for somebody else first
 
   // ---------- the healer
   G.soulFor = range => {
@@ -27,7 +27,7 @@ export function attachRaise(G, { say, refuse, net }) {
       if (G.social?.ignores(f.id)) continue;
       for (const p of [f.body, f.ghost]) {
         const d = p?.zone === zone ? Math.hypot(p.x - h.x, p.z - h.z) : Infinity;
-        if (d <= range) { list.push({ f, p, d, first: G.picked?.id === f.id ? 0 : G.social?.inGroup(f.id) ? 1 : 2 }); break; }
+        if (d <= range) { list.push({ f, p, d, first: G.picked?.id === f.id ? 0 : (Date.now() - (called.get(f.id) ?? -1e12) < RAISE.offer * 1000 ? 2 : 0) + (G.social?.inGroup(f.id) ? 1 : 2) }); break; }
       }
     }
     const best = list.sort((a, b) => a.first - b.first || a.d - b.d)[0]; if (!best) return null;
@@ -44,6 +44,7 @@ export function attachRaise(G, { say, refuse, net }) {
       if (G.char !== ch) return { ok: false };
       if (!r?.ok) { say(words(r, `${who.name} could not be reached.`), 'warn'); return { ok: false }; }
     }
+    called.set(who.id, Date.now());
     net.sendRaise({ to: who.id, zone: at.zone, x: at.x, z: at.z });
     say(`You call ${who.name} back. It is up to them now.`, 'party');
     return { ok: true };
@@ -51,7 +52,7 @@ export function attachRaise(G, { say, refuse, net }) {
 
   // ---------- the fallen
   net.onRaise(m => {
-    if (!G.char?.ghost || !RAISERS.has(m.cls) || G.social?.ignores(m.id)) return;
+    if (!G.char?.ghost || !raiseSkill(m.cls) || G.social?.ignores(m.id)) return;
     if (typeof m.zone !== 'string' || !Number.isFinite(m.x) || !Number.isFinite(m.z)) return;
     G.raiseOffer = { from: m.name, zone: m.zone, x: m.x, z: m.z, until: Date.now() + RAISE.offer * 1000 };
     say(`${m.name} can bring you back to life.`, 'party');

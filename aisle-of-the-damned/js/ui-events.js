@@ -29,11 +29,11 @@ export function emit(type, detail = {}) {
 }
 
 // everything the pointer can press
-const CLICKY = 'button, .card-opt, .ruleset, #skillbar .slot, .islot.has, .recipe, .panel .x, #chat .tabs b, .chan, .cs .gs, #worldmap .z.go, .srv, .cslot, [role="button"], [data-kb], .cx-tabs b';
+const CLICKY = 'button, .card-opt, .ruleset, :is(#skillbar, #raisebar) .slot, .islot.has, .recipe, .panel .x, #chat .tabs b, .chan, .cs .gs, #worldmap .z.go, .srv, .cslot, [role="button"], [data-kb], .cx-tabs b';
 function kindOf(t) {
   if (t.matches('.x')) return 'close';
   if (t.matches('#chat .tabs b, .cx-tabs b, .seg button')) return 'tab';
-  if (t.matches('#skillbar .slot')) return 'skill';
+  if (t.matches(':is(#skillbar, #raisebar) .slot')) return 'skill';
   if (t.matches('.islot')) return 'item';
   if (t.matches('.card-opt, .ruleset, .srv, .cslot')) return 'card';
   if (t.matches('[data-kb]')) return 'key';

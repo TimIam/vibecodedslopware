@@ -58,6 +58,18 @@ export const PULL = {      // starting a fight
   cry: 0.02, cryGap: 1200, line: 0.12,  // a tank's battle cry, very rarely; a word at a pull, now and then
   guard: 2, idle: 240,                  // gathering: enemies that would notice you, and this much; no work for this long: done?
 };
+// How bold they are (the bar in the social window, "Group plan"): the middle one is LEAD and PULL as they stand.
+//   above: levels over yours that are still fair. reach: times PULL.reach. berth, wide, detour: the way round enemies. auto: whoever is
+//   in the way is cleared without asking you. pack: as LEAD.pack. low: health of you, health of a member, mana below which no fight is
+//   started; well: the same, for going on after one. breath: seconds between two fights. hot: they look for the next one this long.
+// Bold or not, they never start on a boss, on what is held or to be left alone, or on what somebody else fights.
+export const NERVE = [
+  { name: 'Careful', text: 'Wide around enemies, only fights at or below your level, long rests.', above: 0, reach: 0.6, berth: 6, wide: 10, detour: [2.2, 50], auto: false, pack: 1, low: [0.85, 0.8, 0.6], well: [0.95, 0.9, 0.8], breath: 4, hot: 8 },
+  { name: 'Cautious', text: 'Around enemies where it can, and a good rest between fights.', above: 1, reach: 0.8, berth: 4, wide: 8, detour: [1.9, 40], auto: false, pack: 1.5, low: [0.7, 0.65, 0.45], well: [0.85, 0.8, 0.65], breath: 2.5, hot: 14 },
+  { name: 'Balanced', text: 'Around enemies, and asks you before clearing a pack in the way.', above: PULL.above, reach: 1, berth: LEAD.berth, wide: LEAD.wide, detour: LEAD.detour, auto: false, pack: LEAD.pack, low: [PULL.hp, PULL.mate, PULL.mana], well: [LEAD.well.hp, LEAD.well.mate, LEAD.well.mana], breath: PULL.breath, hot: PULL.hot },
+  { name: 'Bold', text: 'Clears what is in the way without asking. Short rests.', above: 2, reach: 1.3, berth: 2, wide: 5, detour: [1.25, 12], auto: true, pack: 2.5, low: [0.45, 0.4, 0.2], well: [0.6, 0.55, 0.35], breath: 0.8, hot: 40 },
+  { name: 'Reckless', text: 'Straight through, one fight after the other, up to three levels above you.', above: 3, reach: 1.6, berth: 1, wide: 3, detour: [1, 0], auto: true, pack: 3, low: [0.35, 0.3, 0.1], well: [0.4, 0.35, 0.15], breath: 0.3, hot: 80 },
+];
 export const WORK = { lumberjacking: ['chop trees', 'tree'], mining: ['mine', 'vein'], herbalism: ['pick herbs', 'herb'], farming: ['harvest crops', 'crop'] };
 const H = Math.hypot;
 
@@ -71,11 +83,11 @@ export function starter(you, members) {
   return { who: of('damage')[0] || null, wait: roleOf(you) === 'tank' ? PULL.tank : 0 };
 }
 /** An enemy to start on. named: the quest asks for this very one. any: too weak for you is fine too. ours: the ids of you and yours. */
-export function suitable(m, { level, named = false, any = false, ours = new Set() }) {
+export function suitable(m, { level, named = false, any = false, ours = new Set(), above = PULL.above }) {
   if (m.kind !== 'monster' || !m.alive || m.evading || m.ai || m.boss || m.dungeonBoss || m.grubb || m.repo || m.worldBoss || m.wbAdd) return false;
   if (m.autoTarget != null && !ours.has(m.autoTarget)) return false;
   if (!named && (m.rare || m.champion || m.elite || m.def?.livestock || !any && m.level < level - PULL.below)) return false;
-  return m.level <= level + PULL.above;
+  return m.level <= level + above;
 }
 // Work for your own shop is yours alone.
 const shopWork = (c, stories) => {
@@ -141,10 +153,12 @@ const NEAR = { person: 6.5, road: 8, node: 6.5, place: 7.5, room: 7.5, kill: 0 }
 
 export function attachPlan(G, { say = () => { }, route = () => null, r = Math.random } = {}) {
   const DEFAULT = () => ({ id: 'quest', chosen: false });
-  let env = { on: () => true, ctx: () => null, busy: () => false, sees: () => true }, plan = DEFAULT(), lead = null, prey = null, asking = null, world = null, had = 0;
+  let env = { on: () => true, nerve: () => 2, ctx: () => null, busy: () => false, sees: () => true }, plan = DEFAULT(), lead = null, prey = null, asking = null, world = null, had = 0;
   let thinkAt = 0, was = null, acted = 0, still = 0, restAt = 0, askAt = 0, asks = 0, missed = 0, hotAt = -1e9, breath = 0, goal = null, goalAt = -1e9, wants = new Set(), team = [], foes = [], asleep = [], last = null, worked = 0;
   const skip = new Map(), said = new Map(), words = new Map(), gaps = new Map(), rested = {};
   const T = () => G.time, D = (a, b) => H(a.x - b.x, a.z - b.z), cave = () => G.mode === 'dungeon';
+  /** How bold they are: a row of NERVE. */
+  const nerve = () => NERVE[env.nerve()] || NERVE[2];
   const S = { over: null, plug(l) { env = { ...env, ...l }; }, get now() { return plan; }, get lead() { return lead; }, get target() { return prey; }, get goal() { return goal; } };
 
   // ---------------------------------------------------------------- who
@@ -244,7 +258,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   function prowl() {      // the nearest that is worth hunting: one that is out there, else a camp of the right level
     const h = G.hero, L = level(); let best = null, bd = Infinity;
     const take = (x, z, lv, name) => { const spot = `${Math.round(x / 4)},${Math.round(z / 4)}`; if (skip.get(spot) > T()) return; const d = H(x - h.x, z - h.z) + Math.max(0, L - lv) * 8; if (d < bd) { bd = d; best = { key: 'hunt', kind: 'kill', x, z, name, spot }; } };
-    for (const m of G.world.ents) if (suitable(m, { level: L }) && !(skip.get(m.id) > T())) take(m.x, m.z, m.level, m.name);
+    for (const m of G.world.ents) if (suitable(m, { level: L, above: nerve().above }) && !(skip.get(m.id) > T())) take(m.x, m.z, m.level, m.name);
     if (best && bd < 60 || !G.zone) return best;
     const gone = new Set(G.respawns?.map(rs => rs.camp));
     for (const c of G.zone.camps) { if (c.champion || c.elite || c.herd || c.water || !c.members.length || gone.has(c)) continue; const lv = Math.max(...c.members.map(m => m.level)); if (lv <= L + 1 && lv >= L - PULL.below) take(c.x, c.z, lv, null); }
@@ -277,10 +291,10 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
    *  search goes on a slice at a time (dig), and until it is over they stop short. far: however long (1: too strong for you, 2: you said no). */
   function survey(far = 0) {
     const t = T(), w = G.world; if (!LEAD.avoid || G.mode !== 'field' || lead.search || t < lead.seeAt && !far) return; lead.seeAt = t + LEAD.look;
-    const [cx, cz] = lead.way.at(lead.s + LEAD.scan / 2), L = level(), list = settle(dangers(w, G.hero.team, { x: cx, z: cz }, LEAD.scan + 30, LEAD, { skip: meant, big: m => strong(m) || m.level > L + PULL.above }), lead.way.at(lead.s), LEAD.shy);
+    const [cx, cz] = lead.way.at(lead.s + LEAD.scan / 2), L = level(), list = settle(dangers(w, G.hero.team, { x: cx, z: cz }, LEAD.scan + 30, nerve(), { skip: meant, big: m => strong(m) || m.level > L + nerve().above }), lead.way.at(lead.s), LEAD.shy);
     const hit = ahead(w, list, lead.way, lead.s, lead.s + LEAD.scan); lead.hold = hit ? hit.s0 : Infinity; if (!hit) { lead.block = null; return; }
     if (lead.block && t < lead.tryAt && !far) { lead.block.s = hit.s0; return; } lead.tryAt = t + LEAD.retry;
-    const s1 = hit.s1 ?? ahead(w, list, lead.way, hit.s0, hit.s0 + LEAD.scan * 2)?.s1, a = Math.max(lead.s, hit.s0 - LEAD.early), [k, plus] = far ? LEAD.far : LEAD.detour;
+    const s1 = hit.s1 ?? ahead(w, list, lead.way, hit.s0, hit.s0 + LEAD.scan * 2)?.s1, a = Math.max(lead.s, hit.s0 - LEAD.early), [k, plus] = far ? LEAD.far : nerve().detour;
     lead.search = { far, hit, a, s1, way: lead.way, steps: s1 == null ? null : searching(w, list, lead.way.at(a), lead.way.at(s1), (s1 - a) * k + plus, LEAD.nodes[far ? 1 : 0], LEAD.slice * (far ? 2 : 1)) };
   }
   function dig() {
@@ -293,7 +307,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     if (q.far) { speak(m, q.far === 2 ? 'no' : 'toobig', { name: q.hit.who[0].name }, q.far === 2 ? 0 : 30); skip.set(lead.goal.spot || lead.goal.key, T() + 120); goal = null; end('elsewhere'); return; }
     // the whole pack, not only the ones that see the way
     const pack = G.world.ents.filter(m => minds(m) && m.team !== G.hero.team && q.hit.who.some(o => o === m || o.camp != null && o.camp === m.camp && D(o, m) < 16));
-    lead.block = { s: q.hit.s0, pack, name: q.hit.who[0].name, big: pack.some(m => strong(m) || m.level > level() + PULL.above) || pack.length > LEAD.pack * (team.length + 1), asked: false, at: T() };
+    lead.block = { s: q.hit.s0, pack, name: q.hit.who[0].name, big: pack.some(m => strong(m) || m.level > level() + nerve().above) || pack.length > nerve().pack * (team.length + 1), asked: false, at: T() };
     if (was?.asked && was.pack.some(m => pack.includes(m))) Object.assign(lead.block, { asked: true, at: was.at, by: was.by, d0: was.d0 });
   }
   const clear = (x, z) => { const f = G.world.canStand; return !f || (f.clearLine ? f.clearLine(G.hero.x, G.hero.z, x, z) : true); };
@@ -330,7 +344,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     const t = T(), h = G.hero, m = team.find(m => m.id === lead.who); if (!m) { end('lost'); return; }
     if (foes.length || prey || asleep.length) { if (foes.length) lead.fought = t; lead.at = t; lead.x = h.x; lead.z = h.z; lead.spot = null; if (lead.clear && !foes.length) lead.asked = t; return; }      // first things first
     if (lead.fought) {      // over: what lies about is picked up, everybody gets well, and on from here
-      const b = LEAD.well, sore = h.hp < h.maxHp * b.hp || tired(h) || team.some(o => o.e.hp < o.e.maxHp * b.mate || roleOf(o.cls) === 'healer' && tired(o.e)), loot = (G.ground || []).some(g => H(g.x - h.x, g.z - h.z) < 12);
+      const b = LEAD.well, [mine, mate] = nerve().well, sore = h.hp < h.maxHp * mine || tired(h) || team.some(o => o.e.hp < o.e.maxHp * mate || roleOf(o.cls) === 'healer' && tired(o.e)), loot = (G.ground || []).some(g => H(g.x - h.x, g.z - h.z) < 12);
       if (t - lead.fought < (loot ? LEAD.loot : 1) || sore && t - lead.fought < b.secs) { if (sore) speak(m, 'rest', {}, 60); lead.at = t; lead.x = h.x; lead.z = h.z; return; }
       const clear = lead.clear; if (!goal) look(); if (!goal || !start(goal, lead.followed)) { end('lost'); return; } if (clear && [...clear].some(id => G.world.byId(id)?.alive)) lead.clear = clear; return;
     }
@@ -367,6 +381,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
     const b = lead.block, t = T(), h = G.hero; if (!b || lead.clear) return false; const near = D(m.e, h) < LEAD.ahead + 4;
     if (lead.at_ < b.s - 2 || !near) { b.by = 0; return false; }      // not there yet
     if (b.big) { survey(1); return true; }      // a way round, or not at all
+    if (nerve().auto) { if (low()) { speak(m, 'rest', {}, 60); lead.at = t; aim(); return true; } speak(m, 'clearing', {}, 30); return yes(); }      // bold enough not to ask
     if (!b.asked) { b.asked = true; b.at = t; b.d0 = off(b); lead.told = true; speak(m, b.pack.length > 1 ? 'inway' : 'inway1', { name: b.name }); }
     if (b.pack.includes(G.fightTarget?.())) { yes(); return true; }
     if (D(m.e, h) < LEAD.join && off(b) < b.d0 - LEAD.step) { b.by ||= t; if (t - b.by > LEAD.sure) { yes(); return true; } } else b.by = 0;
@@ -385,24 +400,24 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
   function turned(p) { lead.most = Math.max(lead.most ?? 0, lead.s); return p.off < LEAD.off && lead.s < lead.most - 8; }
 
   // ---------------------------------------------------------------- starting the fight
-  const tired = e => e.res?.type === 'mana' && e.res.cur < e.res.max * LEAD.well.mana;
-  const mana = e => e.res?.type === 'mana' && e.res.cur < e.res.max * PULL.mana;
+  const tired = e => e.res?.type === 'mana' && e.res.cur < e.res.max * nerve().well[2];
+  const mana = e => e.res?.type === 'mana' && e.res.cur < e.res.max * nerve().low[2];
   /** Somebody has to catch their breath first. */
-  const low = () => { const h = G.hero; return h.hp < h.maxHp * PULL.hp || mana(h) || team.some(m => m.e.hp < m.e.maxHp * PULL.mate || roleOf(m.cls) === 'healer' && mana(m.e)); };
+  const low = () => { const h = G.hero; return h.hp < h.maxHp * nerve().low[0] || mana(h) || team.some(m => m.e.hp < m.e.maxHp * nerve().low[1] || roleOf(m.cls) === 'healer' && mana(m.e)); };
   function hunting() {
     const t = T(), h = G.hero, w = G.world; if (G.mode === 'town') return;
     const clearing = lead?.clear, wanted = m => clearing ? clearing.has(m.id) : (plan.id === 'quest' || plan.id === 'find') && (cave() || wants.has(m.monId)) || plan.id === 'grind';
-    if (foes.length) { if (foes.some(wanted)) hotAt = t; breath = t + PULL.breath; if (prey && !foes.includes(prey.m) && prey.hit) prey = null; }
+    if (foes.length) { if (foes.some(wanted)) hotAt = t; breath = t + nerve().breath; if (prey && !foes.includes(prey.m) && prey.hit) prey = null; }
     if (prey) {
       const m = prey.m; if (m.autoTarget != null) prey.hit = true;
       if (!m.alive || m.evading || w.byId(m.id) !== m || held(m) || G.orders?.spared?.(m) || D(m, h) > PULL.clear || foes.length && !prey.hit || h.ghost) prey = null;
       else if (!prey.hit && t > prey.at + PULL.give) { skip.set(m.id, t + PULL.skip); prey = null; }
       if (prey) return;
     }
-    const guard = plan.id === 'gather' && !clearing, ready = !!clearing || plan.id === 'grind' ? plan.chosen : guard || (lead?.followed && lead.phase === 'lead') || (env.on() || plan.chosen) && plan.id !== 'follow' && t - hotAt < PULL.hot;
+    const guard = plan.id === 'gather' && !clearing, ready = !!clearing || (plan.id === 'grind' ? plan.chosen : guard || (lead?.followed && lead.phase === 'lead') || (env.on() || plan.chosen) && plan.id !== 'follow' && t - hotAt < nerve().hot);
     if (!ready || foes.length || asleep.length || t < breath || h.stealthed || t - acted > PULL.away && !guard) return;
-    const L = level(), us = ours(), reach = clearing ? PULL.clear : cave() ? PULL.cave : PULL.reach, bosses = w.ents.filter(m => m.alive && (m.boss || m.dungeonBoss)), left = w.ents.filter(m => m.kind === 'monster' && m.alive && G.orders?.spared?.(m));
-    const fair = m => suitable(m, { level: cave() ? L + 1 : L, named: !guard && !cave() && wants.has(m.monId), any: guard || cave() || !!clearing, ours: us });
+    const L = level(), us = ours(), reach = clearing ? PULL.clear : (cave() ? PULL.cave : PULL.reach) * nerve().reach, bosses = w.ents.filter(m => m.alive && (m.boss || m.dungeonBoss)), left = w.ents.filter(m => m.kind === 'monster' && m.alive && G.orders?.spared?.(m));
+    const fair = m => suitable(m, { level: cave() ? L + 1 : L, named: !guard && !cave() && wants.has(m.monId), any: guard || cave() || !!clearing, ours: us, above: nerve().above });
     let best = null, bd = Infinity;
     for (const m of w.ents) {
       if (m.kind !== 'monster' || !m.alive || m.team === h.team || Math.abs(m.x - h.x) > reach || Math.abs(m.z - h.z) > reach || !fair(m) || skip.get(m.id) > t || held(m)) continue;
@@ -410,7 +425,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
       if (!clearing && h.moving && h.move && (m.x - h.x) * h.move.x + (m.z - h.z) * h.move.y < 0) continue;      // you are walking away from it
       if (!C.canSee(h, m) || !clearing && (!clear(m.x, m.z) || w.cliff?.(h.x, h.z, m.x, m.z)) || bosses.some(b => D(b, m) < LEAD.boss)) continue;
       if (left.some(o => o.camp != null && o.camp === m.camp || D(o, m) < 6)) continue;      // it would bring one that is to be left alone
-      const pack = w.ents.filter(o => o.kind === 'monster' && o.alive && o !== m && D(o, m) < 14 && (o.camp != null && o.camp === m.camp)); if (pack.some(o => o.level > L + PULL.above || !(wants.has(o.monId) && !clearing) && strong(o))) continue;
+      const pack = w.ents.filter(o => o.kind === 'monster' && o.alive && o !== m && D(o, m) < 14 && (o.camp != null && o.camp === m.camp)); if (pack.some(o => o.level > L + nerve().above || !(wants.has(o.monId) && !clearing) && strong(o))) continue;
       if (w.ents.some(a => a.kind === 'agent' && a.alive && a.autoTarget === m.id)) continue;
       const k = d + Math.max(0, pack.length + 1 - 2 * (team.length + 1)) * 6; if (k < bd) { bd = k; best = m; }
     }
@@ -478,7 +493,7 @@ export function attachPlan(G, { say = () => { }, route = () => null, r = Math.ra
       if (!busy) lead.idle = 0; else { lead.idle ||= t; if (!lead.followed || t - lead.idle > LEAD.window) end('lost'); else { lead.spot = null; lead.at = t; lead.x = h.x; lead.z = h.z; } }
     }
     const wait = plan.chosen ? LEAD.keen : LEAD.idle, bored = !foes.length && !asleep.length && !G.inCombat?.() && !busy && t - still > wait && t - acted < LEAD.away, may = env.on() || plan.chosen;
-    if ((lead || bored && may || foes.length || t - hotAt < PULL.hot || plan.id === 'grind') && t - goalAt > (lead || bored ? 1 : 2)) look();
+    if ((lead || bored && may || foes.length || t - hotAt < nerve().hot || plan.id === 'grind') && t - goalAt > (lead || bored ? 1 : 2)) look();
     if (!busy || foes.length) hunting();
     if (lead) { if (!busy || foes.length) guiding(); }
     else if (bored && may && !prey && t >= restAt && goalAt === t) {

@@ -287,9 +287,10 @@ The server decides which version it is. Slot 5 is Box Cutters, the basic attack,
 | 1 | **Snack Break** | 66 | — | 2 s | 25 m | Big heal on yourself or an ally (2 s cast). |
 | 3 | **Sticky Floor** | 30 | 12 s | instant | 25 m | ROOT: the floor is jam. Stuck in place for 8 s (20 s on monsters); breaks after enough damage. |
 | 6 | **Quick Bite** | 54 | 6 s | instant | 25 m | Instant small heal, castable while running. |
+| 10 | **Slow Cooker** | 60 | 3 s | instant | 25 m | Heal over time: 18 HP a second (level 25) for 12 s on yourself or an ally. |
 | 15 | **Sanitize** | 48 | 30 s | instant | 25 m | Cleanse every CC, poison and DoT, then 3 s of CC immunity. Usable while stunned. |
 | 20 | **Family Pack** | 96 | 10 s | 2.5 s | 20 m area | Group heal: you and every ally within 20 m (2.5 s cast). |
-| 10 | **Second Shift** | 180 | 60 s | 6 s | 15 m | Bring a fallen player back at 35% HP (6 s cast): in a dungeon where they lie, out in the world by their ghost or body (js/raise.js). The Greeter has the same as **Welcome Back**. Both are on the resurrection key (Y), not on a number. |
+| 10 | **Second Shift** | 180 | — | 6 s | 15 m | Bring a fallen player back at 35% HP: in a dungeon where they lie, out in the world by their ghost or body (js/raise.js). Outside the six slots: on the resurrection key (Y), at the right end of the action bar, from level 10. The Greeter has the same as **Welcome Back**. |
 
 **Talents** (3 branches):
 

@@ -142,7 +142,7 @@ export function levelUp(from, opts = {}) {
   for (const { a, i } of skills) {
     if (a.unlock <= real) continue;
     if (enabled() && !held) toast({ kind: 'ability', title: 'New ability', text: a.name, sub: `Key ${Keys.label(a.key || 'skill' + (i + 1))}`, icon: abilityIcon(a, cls), ttl: 6000 });
-    const slot = document.querySelector(`#skillbar .slot:nth-child(${i + 1})`);
+    const slot = document.querySelectorAll('#skillbar .slot, #raisebar .slot')[i];
     if (slot) { slot.classList.remove('fresh'); void slot.offsetWidth; slot.classList.add('fresh'); setTimeout(() => slot.classList.remove('fresh'), 6000); }
   }
   return true;

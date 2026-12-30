@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../js/game.js';
 import * as F from '../js/fight.js';
-import { CLASSES, hiddenVersion } from '../js/classes.js';
+import { CLASSES, RAISES, hiddenVersion } from '../js/classes.js';
 import { MONSTER } from '../js/world.js';
 import { breaks, onlyHolds, willHold } from '../js/control.js';
 import { canGo, aimAt, ready, steady } from '../js/hover.js';
@@ -114,7 +114,7 @@ test('slowed or stunned, it is hit like before; companions do not hold by themse
 test('whom a skill can go to', async () => {
   const { G, h, mob, allies } = await field('mender', { pals: ['bouncer'] }), m = mob(3), a = allies()[0], ab = id => CLASSES.mender.abilities.find(x => x.id === id);
   assert.ok(canGo(ab('sticky_floor'), m, h)); assert.ok(!canGo(ab('sticky_floor'), a, h)); assert.ok(canGo(ab('snack_break'), a, h)); assert.ok(!canGo(ab('snack_break'), m, h)); assert.ok(!canGo(ab('family_pack'), a, h)); assert.ok(canGo(ab('snack_break'), h, h)); assert.ok(!canGo(ab('sticky_floor'), null, h));
-  assert.ok(!canGo(ab('second_shift'), a, h)); a.alive = false; assert.ok(canGo(ab('second_shift'), a, h)); assert.ok(!canGo(ab('snack_break'), a, h)); a.alive = true;
+  assert.ok(!canGo(RAISES.mender, a, h)); a.alive = false; assert.ok(canGo(RAISES.mender, a, h)); assert.ok(!canGo(ab('snack_break'), a, h)); a.alive = true;
   assert.equal(aimAt(m, h), 'foe'); assert.equal(aimAt(a, h), 'ally'); assert.equal(aimAt({ ...a, kind: 'npc' }, h), null); assert.equal(aimAt({ ...a, kind: 'guard' }, h), null);
   const x = await field('hexer', { pals: ['bouncer'] }); assert.equal(aimAt(x.allies()[0], x.h), null, 'nothing a Hexer could do for them');
   const w = G.world; assert.ok(ready(w, h, ab('sticky_floor'), m)); h.gcdUntil = w.t + 1; assert.ok(ready(w, h, ab('sticky_floor'), m)); assert.equal(h.gcdUntil, w.t + 1); m.x += 90; assert.ok(!ready(w, h, ab('sticky_floor'), m), 'too far'); m.x -= 90; h.cooldowns.sticky_floor = w.t + 5; assert.ok(!ready(w, h, ab('sticky_floor'), m), 'not ready');

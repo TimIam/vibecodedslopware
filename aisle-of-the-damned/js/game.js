@@ -38,7 +38,7 @@ import * as Q from './quests.js';
 import * as Z from './zone.js';
 import * as Craft from './crafting.js';
 import { createTwoRocks, stepTwoRocks, noteEvents, grubbOf, repossessors, encounterStatus } from './grubb.js';
-import { CLASSES, SOLO_CHIME, GREETER_RAISE, hiddenVersion } from './classes.js';
+import { CLASSES, SOLO_CHIME, RAISES, hiddenVersion } from './classes.js';
 import { sneakMove } from './field-kits.js';
 import { RESPAWN, canRespawn } from './camps.js';
 import { explore } from './exploration.js';
@@ -372,7 +372,7 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   // ---------- modes ----------
   function addFieldSkill(h) {
     if (G.mode === 'field' && h.classId === 'greeter') h.abilities.push(SOLO_CHIME);
-    if (h.classId === 'greeter' && G.mode !== 'duel' && h.level >= GREETER_RAISE.unlock) h.abilities.push(GREETER_RAISE);
+    const r = RAISES[h.classId]; if (r && G.mode !== 'duel' && h.level >= r.unlock) h.abilities.push(r);
   }
   function spawnHero(x, z) {
     const old = G.hero;
@@ -2498,16 +2498,20 @@ export function createGame({ seed = 1, share = {} } = {}) {      // share: how a
   };
 
   // ---------- combat input ----------
-  const greeterKit = [...CLASSES.greeter.abilities, GREETER_RAISE], soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME, GREETER_RAISE];
+  const soloGreeter = [...CLASSES.greeter.abilities, SOLO_CHIME], raisers = new Map();      // a healer's skills with the resurrection behind them; each list is made once
   G.canChime = () => G.char.cls === 'greeter' && G.mode === 'field' && !G.party.some(p => !p.me && !p.real) && !G.pvp?.active;
   const hiddenKit = CLASSES.shoplifter.abilities.map(hiddenVersion);       // every skill in its stealth version (classes.js)
   const fieldKit = [...CLASSES.shoplifter.abilities];
   fieldKit[1] = { ...fieldKit[1], name: 'PvP Stealth', unlock: 1, cooldown: 20,
     description: 'Hide from players for 5s, 20% slower, unless a monster is after you. Your other skills change into their stealth versions. Strike from behind within 3 m to open PvP for 24 damage. Attacking or gathering reveals you.' };
   const hiddenFieldKit = fieldKit.map(hiddenVersion);
-  G.abilityList = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
+  const kit = () => G.pvp?.canHide ? (G.hero.stealthed ? hiddenFieldKit : fieldKit) :
     G.char.cls === 'shoplifter' && G.hero?.stealthed ? hiddenKit :
-    G.canChime() ? soloGreeter : G.char.cls === 'greeter' && G.mode !== 'duel' ? greeterKit : CLASSES[G.char.cls].abilities;
+    G.canChime() ? soloGreeter : CLASSES[G.char.cls].abilities;
+  G.abilityList = () => {
+    const l = kit(), r = RAISES[G.char.cls]; if (!r || G.mode === 'duel' || G.char.level < r.unlock) return l;
+    if (!raisers.has(l)) raisers.set(l, [...l, r]); return raisers.get(l);
+  };
   // Which skill a key is for. One with a key of its own (a resurrection) answers to that key only, never to its number.
   G.skillFor = act => { const l = G.abilityList(), own = l.findIndex(a => a.key === act), i = +act.slice(5) - 1; return own >= 0 ? own : l[i]?.key ? -1 : i; };
   // over: whoever is under the pointer (js/ui-hover.js). A skill that can go to them does, and your target and your attack stay as they are.

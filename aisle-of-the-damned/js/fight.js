@@ -650,6 +650,7 @@ export function stepCompanion(w, a, dt, move, { leader, target, follow = 3, hurr
         const sick = allies.filter(o => C.isHardCC(w, o) || o.auras.some(x => x.cleanseMe && (x.stacks || 1) >= 2)).sort((x, y) => x.hp / x.maxHp - y.hp / y.maxHp)[0];
         if (!sick) continue; tid = sick.id;
       }
+      else if (ab.type === 'heal' && ab.buff) { const o = allies.find(o => o.hp < o.maxHp * 0.9 && !o.auras.some(x => x.key === ab.buff.key && x.src === a.id) && dist(o, a) <= ab.range); if (!o) continue; tid = o.id; }      // over time: whoever is hurt and has none yet
       else if (ab.target === 'ally') { if (ab.heal && hurt && hurt.hp < hurt.maxHp * 0.7) tid = hurt.id; else if (ab.buff && !ab.heal && w.rng() < 0.3) tid = ab.allyOnly ? (leader && leader !== a ? leader.id : null) : a.id; else continue; if (tid == null) continue; }
       else if (ab.target === 'self') { if (ab.heal && a.hp > a.maxHp * 0.6) continue; if (ab.buff?.mods?.damageTaken && a.hp > a.maxHp * 0.5) continue; if (ab.radius && ab.damage == null && !ab.buff && !ab.cc) continue; if (!tgt && !ab.summon) continue; }
       else if (ab.taunt && tgt?.isMonster) {                                          // a taunt: only for what is on somebody who should not have it

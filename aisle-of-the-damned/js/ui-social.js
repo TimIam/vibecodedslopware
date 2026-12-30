@@ -12,10 +12,11 @@ import { classCrest, glyph } from './ui-icons.js';
 import { GROUP, RANKS } from './social.js';
 import { WORDS, stateOf } from './group.js';
 import * as Plan from './ui-plan.js';      // what the group does next
+import { NERVE } from './group-plan.js';
 import { menuWords } from './ui-commission.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const TABS = [['group', 'Group'], ['online', 'Players'], ['friends', 'Friends'], ['syndicate', 'Syndicate']];
+const TABS = [['group', 'Group'], ['plan', 'Group plan'], ['online', 'Players'], ['friends', 'Friends'], ['syndicate', 'Syndicate']];
 let ctx = null, box = null, tab = 'group', html = '', menuEl = null, invEl = null, busy = false;
 const held = new Set();                 // invites that wait as a card because they came in a fight
 const S = () => ctx.S, G = () => ctx.G;
@@ -31,6 +32,10 @@ export function init(c) {
   ctx = c; box = document.querySelector('#partyboard');
   if (!box) return;
   box.addEventListener('click', onClick);
+  // the words follow the knob; the page is drawn anew when it is let go, and the keyboard goes back to the game unless it moved the knob
+  let byKey = false; box.addEventListener('keydown', () => { byKey = true; }); box.addEventListener('pointerdown', () => { byKey = false; });
+  box.addEventListener('input', ev => { if (ev.target.dataset.nerve) box.querySelector('.nervetext').innerHTML = nerveWords(+ev.target.value); });
+  box.addEventListener('change', ev => { if (!ev.target.dataset.nerve) return; if (!byKey) ev.target.blur(); Prefs.set('partyNerve', +ev.target.value); render(true); });
   box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.matches('input')) { ev.preventDefault(); ev.target.closest('.sform')?.querySelector('button:not(:disabled)')?.click(); } });
   menuEl = document.createElement('div'); menuEl.id = 'pmenu'; menuEl.hidden = true; menuEl.setAttribute('role', 'menu');
   invEl = document.createElement('div'); invEl.id = 'invites'; invEl.setAttribute('role', 'status'); invEl.setAttribute('aria-live', 'polite');
@@ -62,11 +67,19 @@ function groupPage() {
   const rows = [`<tr>${crest(me.cls)}<td>${mineRow(me)}${s.group && s.group.leader_id === s.me() ? '<span class="crown">leader</span>' : ''}</td><td>${esc(cls(me.cls))} L${me.level}</td><td>you</td></tr>`, ...all.map(mateRow)];
   const spare = ctx.Net.companions().filter(o => !g.party.some(p => p.id === o.id));
   return `<div class="grow"><h4>Your group (${g.party.length}/${GROUP})</h4>${crew.on ? tiny('leave', null, WORDS.leave) : ''}</div><table class="list">${rows.join('')}</table>
-    ${g.plan.can() ? `<div class="planrow"><h4>What we are doing: ${esc(g.plan.text())}</h4>${g.plan.mine() ? `<div class="planopts">${Plan.buttons(g.plan.options())}</div>` : '<p class="snote">The group leader makes the plan.</p>'}</div>` : ''}
     ${s.live || g.agents?.on ? (lead ? sform('invite', "Player's name", 'invite', WORDS.invite, 'maxlength="16"') : '<p class="snote">Only the leader can invite.</p>') : '<p class="snote">You are playing offline: only computer companions can join you here.</p>'}
     ${real.length ? `<p class="snote">Talk with /p. Out in the fields each of you fights your own monsters. A dungeon you share: when one of you goes in, the others get a card to join, and you all fight the same monsters and bosses.</p>` : ''}
-    <h4>Computer companions</h4><table class="list">${spare.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(cls(o.cls))}</td><td><button type="button" data-inv="${esc(o.id)}"${free ? '' : ' disabled'}>Invite</button></td></tr>`).join('') || '<tr><td>All of them are with you.</td></tr>'}</table>
+    <h4>Computer companions</h4><table class="list">${spare.map(o => `<tr>${crest(o.cls)}<td>${esc(o.name)}</td><td>${esc(cls(o.cls))} L${g.growth.levelOf(o.id, g.char.level)}</td><td><button type="button" data-inv="${esc(o.id)}"${free ? '' : ' disabled'}>Invite</button></td></tr>`).join('') || '<tr><td>All of them are with you.</td></tr>'}</table>
     <p class="snote">Companions fight beside you in the fields and in dungeons. A dungeon wants a tank, a healer and damage: nobody clears one alone at its level.</p>`;
+}
+// how bold whoever leads is (js/group-plan.js NERVE)
+const nerveWords = n => `<b>${NERVE[n].name}</b> ${NERVE[n].text}`;
+const nerveBar = () => { const n = Prefs.get('partyNerve'); return `<h4>How bold they lead</h4><label class="nerve"><span>Careful</span><input type="range" data-nerve="1" min="0" max="${NERVE.length - 1}" step="1" value="${n}" aria-label="How bold they lead" aria-valuetext="${NERVE[n].name}"><span>Reckless</span></label><p class="snote nervetext">${nerveWords(n)}</p>`; };
+// "what are we doing?": the same choices as on the card (js/ui-plan.js)
+function planPage() {
+  const P = G().plan;
+  if (!P.can()) return '<h4>What we are doing</h4><p class="snote">Nobody to plan with yet. Invite a computer companion or an agent in the Group tab, and choose here what you do together.</p>';
+  return `<div class="planrow"><h4>What we are doing: ${esc(P.text())}</h4>${P.mine() ? `<p class="snote">Choose what the group does next. One of them leads the way.</p><div class="planopts">${Plan.buttons(P.options())}</div>${nerveBar()}` : '<p class="snote">The group leader makes the plan.</p>'}</div>`;
 }
 const line = (p, act) => `<tr class="${p.online ? '' : 'off'}">${crest(p.cls || p.class)}<td>${who(p)}</td><td>${esc(cls(p.cls || p.class))} L${p.level}<small>${p.online ? esc(where(p)) || 'online' : 'offline'}</small></td><td>${act}</td></tr>`;
 const agentLine = p => `<tr>${crest(p.cls)}<td>${who(p)}<small>agent</small></td><td>${esc(cls(p.cls))} L${p.level}<small>${esc(where(p)) || 'online'}</small></td><td>${tiny('whisper', p.id, 'Whisper')}${G().party.some(q => q.id === p.id) ? '' : tiny('ask', p.id, 'Invite')}</td></tr>`;
@@ -114,7 +127,7 @@ function syndicatePage() {
     ${y.ledger.length ? `<ul class="sledger">${y.ledger.map(l => `<li><span>${esc(l.who)}</span><b class="${l.amount > 0 ? 'in' : 'out'}">${l.amount > 0 ? '+' : ''}${l.amount}g</b></li>`).join('')}</ul>` : ''}
     <p class="snote">Anyone can pay in. Only the Chair takes gold out. Talk with /sy.</p>${tiny('quit', null, mem.length === 1 ? 'Close the syndicate' : 'Leave the syndicate')}`;
 }
-const PAGE = { group: groupPage, online: onlinePage, friends: friendsPage, syndicate: syndicatePage };
+const PAGE = { group: groupPage, plan: planPage, online: onlinePage, friends: friendsPage, syndicate: syndicatePage };
 export function render(force) {
   if (!box) return;
   const s = S(), n = { group: s.data.invites.length, syndicate: s.data.offers.length };
@@ -124,7 +137,7 @@ export function render(force) {
   html = h;
   // what is being typed survives the redraw, and so does the keyboard's place
   const kept = new Map([...box.querySelectorAll('input[data-k]')].map(i => [i.dataset.k, i])), a = document.activeElement, at = box.contains(a) ? a : null;
-  const path = at && (at.dataset.k ? `[data-k="${at.dataset.k}"]` : at.dataset.tab ? `[data-tab="${at.dataset.tab}"]` : null), sel = at?.dataset.k ? [at.selectionStart, at.selectionEnd] : null;
+  const path = at && (at.dataset.k ? `[data-k="${at.dataset.k}"]` : at.dataset.nerve ? '[data-nerve]' : at.dataset.tab ? `[data-tab="${at.dataset.tab}"]` : null), sel = at?.dataset.k ? [at.selectionStart, at.selectionEnd] : null;
   box.innerHTML = h;
   for (const i of box.querySelectorAll('input[data-k]')) if (kept.has(i.dataset.k)) i.value = kept.get(i.dataset.k).value;
   if (path) { const e = box.querySelector(path); e?.focus({ preventScroll: true }); if (sel) try { e?.setSelectionRange(...sel); } catch { } }

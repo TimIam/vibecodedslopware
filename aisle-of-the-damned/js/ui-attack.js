@@ -22,10 +22,10 @@ function lines() {
 // items go under the skills (`stack`), and if that is still too wide the button leaves the bar (`tight`). Worked out from the
 // widths of the parts, never from how they stand now, so it cannot flicker between two answers.
 function fit() {
-  const bar = btn.parentElement, skills = document.getElementById('skillbar'), items = document.getElementById('itembar'), b = bar.getBoundingClientRect(), S = skills.getBoundingClientRect(); if (!b.width || !S.width) return;
+  const bar = btn.parentElement, skills = document.getElementById('skillbar'), items = document.getElementById('itembar'), raise = document.getElementById('raisebar')?.offsetWidth || 0, b = bar.getBoundingClientRect(), S = skills.getBoundingClientRect(); if (!b.width || !S.width) return;
   const k = S.width / skills.offsetWidth, m = document.querySelector('#menubar .micro')?.getBoundingClientRect(), chat = document.getElementById('chat')?.getBoundingClientRect(), mid = b.left + b.width / 2;
   const beside = r => !!r?.width && r.top < b.bottom && r.bottom > b.top, right = beside(m) ? m.left : innerWidth, left = beside(chat) ? chat.right : 0;
-  const pad = bar.offsetWidth - bar.clientWidth + parseFloat(getComputedStyle(bar).paddingLeft) * 2, half = (attack, pod) => k * (pad + skills.offsetWidth + (attack ? btn.offsetWidth + 9 : 0) + (pod ? POD + 9 : 0)) / 2;
+  const pad = bar.offsetWidth - bar.clientWidth + parseFloat(getComputedStyle(bar).paddingLeft) * 2, half = (attack, pod) => k * (pad + skills.offsetWidth + (raise ? raise + 9 : 0) + (attack ? btn.offsetWidth + 9 : 0) + (pod ? POD + 9 : 0)) / 2;
   const stack = !!items && (matchMedia('(pointer: coarse)').matches || mid + half(true, true) > right - 4 || mid - half(true, true) < left + 4);
   bar.classList.toggle('stack', stack); bar.classList.toggle('tight', beside(m) && mid + half(true, false) > right);
   const hud = document.getElementById('hud'), row = stack ? items.offsetHeight + 7 : 0; if (row !== lift) { lift = row; hud.classList.toggle('itemrow', !!row); hud.style.setProperty('--itemrow', row + 'px'); }      // what stands over the bar goes up with it

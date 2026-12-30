@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as F from '../js/fight.js';
 import * as C from '../js/combat.js';
-import { CLASSES } from '../js/classes.js';
+import { CLASSES, RAISES } from '../js/classes.js';
 import { MONSTER } from '../js/world.js';
 import { THREAT, threatOf } from '../js/threat.js';
 
@@ -91,5 +91,5 @@ test('the Cart Golem keeps most of it off its Wrangler', () => {
 test('monsters hit 10% harder than 6 + 3.6 a level, and heal as before; every price is 20% up', () => {
   assert.ok(Math.abs(F.monsterStats(MONSTER.weevil_rat, 10, {}).hit - 42 * 1.1) < 1e-9);
   const cost = (c, id) => CLASSES[c].abilities.find(a => a.id === id).cost;
-  assert.deepEqual([cost('shoplifter', 'backstab'), cost('butcher', 'prime_cut'), cost('hexer', 'final_notice'), cost('mender', 'second_shift'), cost('bouncer', 'not_on_the_list')], [48, 30, 60, 180, 12]);
+  assert.deepEqual([cost('shoplifter', 'backstab'), cost('butcher', 'prime_cut'), cost('hexer', 'final_notice'), RAISES.mender.cost, cost('bouncer', 'not_on_the_list')], [48, 30, 60, 180, 12]);
 });

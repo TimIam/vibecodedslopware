@@ -3,7 +3,7 @@
 //   node --test tools/plan.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEAD, PULL, roleOf, starter, suitable, questGoals, choices, wish, track, attachPlan } from '../js/group-plan.js';
+import { LEAD, PULL, NERVE, roleOf, starter, suitable, questGoals, choices, wish, track, attachPlan } from '../js/group-plan.js';
 import { talk, temper, CODES } from '../js/plan-talk.js';
 import { attachOrders, readOrder, SLICES } from '../js/orders.js';
 import { march } from '../js/formation.js';
@@ -285,4 +285,23 @@ test('every line is short, whole and not said twice in a row', () => {
 });
 test('are you a computer? A hired companion says yes', () => {
   const g = rig({}); assert.ok(g.P.hear('party', 'are you a bot?')); assert.match(g.lines[0].text, /computer|bot|run by the game/i); assert.equal(g.P.hear('party', 'nice weather'), false);
+});
+
+// ---------------------------------------------------------------- how bold they are
+const NERVES = [0, 1, 2, 3, 4], withNerve = (g, n) => { g.P.plug({ nerve: () => n }); return g; };
+test('the bar: five steps, the middle one is what it always was, and each is bolder than the one before', () => {
+  assert.equal(NERVE.length, 5); const m = NERVE[2]; assert.deepEqual([m.above, m.berth, m.wide, m.detour, m.pack, m.breath, m.hot, m.low], [PULL.above, LEAD.berth, LEAD.wide, LEAD.detour, LEAD.pack, PULL.breath, PULL.hot, [PULL.hp, PULL.mate, PULL.mana]]);
+  for (let i = 1; i < 5; i++) { const a = NERVE[i - 1], b = NERVE[i]; assert.ok(b.above >= a.above && b.reach > a.reach && b.berth < a.berth && b.detour[1] < a.detour[1] && b.pack > a.pack && b.breath < a.breath && b.hot > a.hot && b.low.every((x, k) => x < a.low[k]) && b.well.every((x, k) => x < a.well[k]), b.name); assert.ok(b.reach * PULL.reach < PULL.clear); }
+});
+test('a pack in the way: the careful ask, the bold clear it', () => {
+  for (const n of NERVES) { const g = withNerve(trip({ foes: [[34, 0, { camp: 'x', hp: 700 }], [36, 1, { camp: 'x', hp: 700 }]], walls: GORGE }), n); let asked = false; g.run(16, () => { asked ||= !!g.P.lead?.block?.asked; if (asked) g.stop(); else g.after(); g.hero.hp = g.hero.maxHp; }); assert.equal(asked, n < 3, NERVE[n].name); assert.equal(g.starts.length > 0, n >= 3, NERVE[n].name + ' starts'); }
+});
+test('levels, distance and health decide by the bar; a boss never', () => {
+  const pulls = (n, foes, f) => { const g = withNerve(hunt({ foes }), n); f?.(g); g.run(6); return g.starts.length > 0; };
+  assert.deepEqual(NERVES.map(n => pulls(n, [[10, 0, { level: 13 }]])), [false, false, false, false, true]); assert.deepEqual(NERVES.map(n => pulls(n, [[10, 0, { level: 11 }]])), [false, true, true, true, true]);
+  assert.deepEqual(NERVES.map(n => pulls(n, [[22, 0]])), [false, false, false, true, true]); assert.deepEqual(NERVES.map(n => pulls(n, [[9, 0]], g => { g.hero.hp = g.hero.maxHp * 0.5; })), [false, false, false, true, true]);
+  assert.ok(NERVES.every(n => !pulls(n, [[9, 0, { set: { boss: true } }]])));
+});
+test('the pack is cleared too when you never chose a plan yourself', () => {
+  const g = trip({ foes: [[34, 0, { camp: 'x', hp: 700 }]], walls: GORGE }); g.P.now.chosen = false; g.run(LEAD.idle + 20, () => { if (g.P.lead?.block?.asked) g.stop(); else g.after(); }); assert.ok(g.P.lead?.block?.asked); assert.ok(g.P.clear(true)); g.run(5); assert.ok(g.starts.length, 'they start');
 });

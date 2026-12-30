@@ -469,7 +469,7 @@ const ABILITY = {
   // auditor
   itemized_bill: 'itemize', glazed_over: 'recite', compound_interest: 'rubber', objection: 'objection', paper_trail: 'scatter', quarterly_review: 'present',
   // mender
-  snack_break: 'serve', sticky_floor: 'pour', quick_bite: 'snack', second_shift: 'rise', welcome_back: 'rise', sanitize: 'spritz', family_pack: 'dishup',
+  snack_break: 'serve', sticky_floor: 'pour', quick_bite: 'snack', slow_cooker: 'serve', second_shift: 'rise', welcome_back: 'rise', sanitize: 'spritz', family_pack: 'dishup',
   // greeter
   have_a_nice_day: 'wave', song_free_samples: 'horn', welcome_mat: 'bow', song_express_lane: 'point', hold_music: 'ward', store_credit: 'scatter',
   // wrangler

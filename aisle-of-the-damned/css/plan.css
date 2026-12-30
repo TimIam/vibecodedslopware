@@ -12,3 +12,5 @@
 @media (max-width: 520px) { #plan { width: calc(100% - 16px); } #plan.side { top: auto; bottom: 34%; width: auto; } .planopts button { flex-basis: 45%; } }
 @media (max-height: 510px) { #plan:not(.side) { top: 58px; } }
 @media (prefers-reduced-motion: reduce) { .planask, .planlead { animation: none; } }
+/* the bar in the social window: how bold whoever leads is */
+.nerve { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 13px; } .nerve input { flex: 1; min-width: 0; } .nervetext { min-height: 3em; }

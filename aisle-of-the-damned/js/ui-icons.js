@@ -151,6 +151,7 @@ g.fist = P('tan', 'M-8 8H6V17H-8Z') + P('tan', 'M-11-9Q-11-13.5-7-13.5H8Q12-13.5
 g.mask = P('dark', 'M-16-3Q-8-10 0-5Q8-10 16-3Q14 7 5 5Q0 0-5 5Q-14 7-16-3Z') + E('#ffe27a', -7.4, -1, 3.4, 2.2, NS) + E('#ffe27a', 7.4, -1, 3.4, 2.2, NS) + T('M-16-3L-19-8M16-3L19-8', 1.4, '#2e2430', 1) + HL('M-14-3Q-8-8-2-5Q-8-6.4-13-1Z', 0.3);
 g.clipboard = marks => P('wood', 'M-11-13H11V16H-11Z') + P('paper', 'M-8-9H8V13H-8Z') + P('steel', 'M-5-16.4H5V-10.4H-5Z') + marks;
 g.megaphone = P('iron', 'M-7 4V12H-3V5Z') + P('red', 'M-12-4L8-13V13L-12 4Z') + P('paper', 'M8-13H11V13H8Z') + P('iron', 'M-16-3.4H-12V3.4H-16Z') + HL('M-11-3.4L7-11.4V-8L-11-1Z', 0.4) + T('M14-6Q18 0 14 6', 1.6, '#fff', 0.9) + T('M17-10Q23 0 17 10', 1.4, '#fff', 0.6);
+g.cooker = L('#fff', 'M-6-9Q-9-12.5-6-15.5M0-10Q-3-13.5 0-17M6-9Q3-12.5 6-15.5', 2) + P('wood', 'M-17 0H17V4.4H-17Z') + P('red', 'M-13-3H13V8Q13 14 6 14H-6Q-13 14-13 8Z') + P('paper', 'M-14-6.4H14V-2H-14Z') + P('gold', 'M-3-9H3V-6H-3Z') + C('gold', 0, 6.4, 3) + HL('M-11 0H-8V8Q-8 11-6 12Q-11 11.6-11 7Z', 0.4);
 g.bell = C('gold', 0, 12.4, 2.8) + P('gold', 'M0-16Q2.4-16 2.4-12.6C9.4-10.4 9.4 0 10.4 5L13.6 9.4H-13.6L-10.4 5C-9.4 0-9.4-10.4-2.4-12.6Q-2.4-16 0-16Z') + HL('M-7 4Q-7-7-2-10.6Q-5-5-4.4 5Z', 0.5) + T('M-13 9.4H13', 1, INK, 0.5);
 g.hardhat = P('yellow', 'M-12 4C-12-9-5-14 0-14S12-9 12 4Z') + P('yellow', 'M-2.4-15.4H2.4V4H-2.4Z') + P('yellow', 'M-16 4H16V8.4H-16Z') + HL('M-10 2Q-10-8-4-11.6Q-7-6-7.4 2Z', 0.5) + P('paper', PLUS, 'transform="translate(7 -3) scale(.3)"');
 g.clock = C('gold', 0, 0, 14.5) + C('paper', 0, 0, 11.4) + T('M0-9.4V-7.6M0 9.4V7.6M-9.4 0H-7.6M9.4 0H7.6', 1.4, INK, 0.7) + T('M0-7V0L5.4 3.6', 1.9, INK, 1) + C(INK, 0, 0, 1.3, NS);
@@ -295,6 +296,7 @@ const ABILITY = {
   snack_break: g.apple,
   sticky_floor: g.splat('green'),
   quick_bite: g.cookie,
+  slow_cooker: g.cooker,
   second_shift: g.revive,
   sanitize: at(-2, 0, 0.95, 0, g.spray) + sparkle(-13, -12, 0.5),
   family_pack: g.basket,
