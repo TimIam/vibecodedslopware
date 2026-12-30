@@ -101,7 +101,7 @@ window.SLOPWARE = {
   },
   "gem-dandy": {
    "prompts": 3,
-   "tokens": 35904025,
+   "tokens": 36023244,
    "sharedWith": null,
    "versions": [
     {
@@ -256,13 +256,13 @@ window.SLOPWARE = {
      "date": "2026-12-30T06:13:23-07:00",
      "note": "a real break table, and coffee you can see in their hand",
      "prompts": 0,
-     "tokens": 320194
+     "tokens": 439413
     }
    ]
   },
   "gemstone-inspection": {
    "prompts": 20,
-   "tokens": 7624684,
+   "tokens": 7632123,
    "sharedWith": null,
    "versions": [
     {
@@ -347,7 +347,7 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 290703
+     "tokens": 298142
     }
    ]
   },
@@ -787,9 +787,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 842,
-     "date": "2026-12-30T05:45:47-07:00",
-     "note": "The skill bar leaves the meter the width the chat gave it"
+     "n": 849,
+     "date": "2026-12-30T06:12:01-07:00",
+     "note": "Fields and hives keep their rules round moved wild plants; the wood test samples more spots"
     }
    ]
   },
@@ -3777,16 +3777,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 6,
-   "tokens": 11664794,
+   "prompts": 7,
+   "tokens": 11702857,
    "sharedWith": null,
    "versions": [
     {
-     "n": 2,
-     "date": "2026-12-30T05:17:24-07:00",
-     "note": "GPT-6.3 Astra's bust joins",
-     "prompts": 6,
-     "tokens": 11664794
+     "n": 3,
+     "date": "2026-12-30T06:22:29-07:00",
+     "note": "the motto at the top, with a real critic under it",
+     "prompts": 7,
+     "tokens": 11702857
     }
    ]
   },
