@@ -787,9 +787,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 842,
-     "date": "2026-12-30T05:45:47-07:00",
-     "note": "The skill bar leaves the meter the width the chat gave it"
+     "n": 851,
+     "date": "2026-12-30T06:17:14-07:00",
+     "note": "Version entry for Aisle of the Damned's trades between players in a dungeon"
     }
    ]
   },
