@@ -773,9 +773,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 831,
-     "date": "2026-12-30T05:17:01-07:00",
-     "note": "trade with an agent of your group inside a dungeon"
+     "n": 837,
+     "date": "2026-12-30T05:33:41-07:00",
+     "note": "Family Pack costs 115 instead of 96"
     }
    ]
   },
