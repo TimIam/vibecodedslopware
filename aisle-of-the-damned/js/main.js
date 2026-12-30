@@ -2575,6 +2575,8 @@ if (navigator.webdriver || ['localhost', '127.0.0.1', '[::1]'].includes(location
   step(ms = 1000) { const n = Math.round(ms / 1000 / DT); for (let i = 0; i < n; i++) G.step(DT); render(DT); return this.state(); },
   freeze(on = true) { frozen = !!on; },
   // simpler shapes for what is far away (js/lod.js): lod(0) draws everything whole, lod(null) goes back to the graphics level's
+  // shadows(false): what stands still is drawn into the light's map every frame again, too (js/shadow-still.js); shadows(true) goes back
+  shadows(on) { if (on !== undefined) env.shadows.use(on); return { ...env.shadows.stats }; },
   lod(tol) { if (tol !== undefined) env.lodTol = tol; return { ...Lod.stats, drawn: [...Lod.stats.drawn], ...Lod.count(), models: Details.stats(), town: Batches.stats() }; }, lodTable: () => Lod.table(),
   fxFeel: o => FX.setFeel(o),   // { shake, hitstop } strength multipliers, 0..1.5 (js/vfx.js; the settings window can call this)
   // The framed fight: which points the camera is keeping on screen, and whether each one is.

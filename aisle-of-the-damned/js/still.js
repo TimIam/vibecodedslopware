@@ -9,8 +9,9 @@ import * as THREE from 'three';
 import { CHUNK } from './scale.js';
 
 export function still(root) {
-  let kids = -1, parent = null; const full = root.updateMatrixWorld;
-  root.updateMatrixWorld = function (force) { let n = 0; for (const c of this.children) n += c.id + c.children.length * 1e6; if (n === kids && parent === this.parent) return; kids = n; parent = this.parent; full.call(this, true); };
+  let kids = -1, parent = null; root.userData.turn = 0;      // (js/shadow-still.js: looks through it again when this changes)
+  const full = root.updateMatrixWorld;
+  root.updateMatrixWorld = function (force) { let n = 0; for (const c of this.children) n += c.id + c.children.length * 1e6; if (n === kids && parent === this.parent) return; kids = n; parent = this.parent; root.userData.turn++; full.call(this, true); };
   return root;
 }
 export function inLight(sun, x, y, z, r) {

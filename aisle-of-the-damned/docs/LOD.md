@@ -25,6 +25,15 @@ Asked for by Tim in December 2026: "implement lower resolution, simpler models f
 - A tile of ground (`js/still.js`) has its matrices worked out once, and is left out as a whole when it is neither in the picture nor able to throw a shadow into the light's box. Something added to a tile is noticed; something moved inside one is not, so nothing that moves belongs there.
 - A town's things are drawn only when they are in the picture; their shadows have a batch of their own. Windows has no multi-draw: there each part of a batch is a draw.
 
+## Shadows of what stands still
+
+`js/shadow-still.js`: trees, rocks, houses and stalls were drawn into the light's map again in every frame, most of the shadow pass. They now have a map of their own, 8 m larger all round, that is drawn again only when the light's box has left it, the sun has moved on 0.12 degrees, or something in it has changed: 2 to 7 of 300 frames, about 15 while the camera spins. Every frame it is copied into the usual map at a whole number of dots, and what moves is drawn on top.
+
+- Nobody has to register anything. Tiles and the shadow shapes stand at once; anything else after 1.2 s without moving, and it is out again in the frame it moves, changes or goes. Something that keeps starting and stopping has to stand still longer each time.
+- What is noticed: place, `instanceMatrix.version`, `count`, geometry, vertices, index, material, `castShadow`, `visible`.
+- A `customDepthMaterial` counts as moving (wind) unless it says `userData.still`. So Ultra's leaves and a town's trees still sway in their shadows.
+- The world's sun only: not in dungeons, duels and rooms. `__ad.shadows(false)` draws everything every frame.
+
 ## Traps
 
 - three keeps one program for a material and does not look again whether a shape has normals. Compile a shared material once with a shape that has none, and it is drawn flat everywhere from then on. `scrap()` in `js/lod.js` is careful about that.
@@ -35,3 +44,4 @@ Asked for by Tim in December 2026: "implement lower resolution, simpler models f
 
 - `__ad.lod(0)` draws everything whole, `__ad.lod(3)` goes further than any setting, `__ad.lod(null)` goes back to the graphics level's.
 - `node --test tools/lod.test.mjs`; on a graphics card `tools/lod-check.mjs` (levels, a slow walk, leaks), `tools/lod-perf.mjs` (triangles and draws by kind, before and after), `tools/lod-look.mjs` (matching pictures), `tools/frame-cost.mjs` (where the time of a frame goes; `--laps 4` for slow growth).
+- Shadows: `node --test tools/shadow-still.test.mjs`; on a graphics card `tools/shadow-check.mjs` (dot for dot against everything drawn anew, `--gfx`, `--at`) and `tools/shadow-cost.mjs` (who throws them and what the pass costs).
