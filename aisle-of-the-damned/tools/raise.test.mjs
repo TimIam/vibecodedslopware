@@ -83,12 +83,12 @@ test('an offer runs out, and coming alive by yourself ends it', async () => {
   net.offer(o); assert.equal(G.raiseOffer, null, 'the living are left alone');
 });
 
-test('Slow Cooker heals over time, on several people at once, and a companion gives it to the hurt', async () => {
-  const { G } = await game('mender', 41), h = G.hero, i = G.skillFor('skill4'); h.maxHp = 1000; h.hp = 200; h.res.cur = h.res.max;
-  assert.ok(G.cast(i).ok); const first = h.hp; run(G, 1); assert.ok(h.hp > first, 'it has begun'); run(G, 5); const mid = h.hp; assert.ok(mid > first);
-  run(G, 7); const end = h.hp; assert.ok(end > mid); assert.ok(!h.auras.some(a => a.key === 'slow_cooker'), 'and it ends'); run(G, 2); assert.ok(h.hp - end < 1, 'with the healing');
-  const w = G.world, pal = (id, cls) => { const e = F.makeHero(w, cls, { x: h.x + 2, z: h.z, name: id, level: 12, equip: {} }); return e; }, m = pal('Oona', 'mender'), t = pal('Pim', 'bouncer');
-  m.team = t.team = h.team; h.hp = h.maxHp; t.hp = t.maxHp * 0.8; m.thinkT = 0;
-  F.stepCompanion(w, m, 0.1, w.canStand, { leader: h });
-  assert.ok(t.auras.some(a => a.key === 'slow_cooker'), 'the companion fed the hurt one');
+test('Slow Cooker heals over time and then stops, and a companion gives it to the hurt', async () => {
+  // the same healer twice, with the pot and without: the difference is the skill's, whatever they get back by themselves
+  const heal = async on => { const { G } = await game('mender', 41), h = G.hero; h.maxHp = 4000; h.hp = 200; h.res.cur = h.res.max; if (on) assert.ok(G.cast(G.skillFor('skill4')).ok); const at = [h.hp]; for (const secs of [1, 5, 7, 4]) { run(G, secs); at.push(h.hp); } return { at, h, G }; };
+  const a = await heal(true), b = await heal(false), d = a.at.map((x, k) => x - b.at[k]);
+  assert.ok(d[0] === 0 && d[1] > 5 && d[2] > d[1] * 3 && d[3] > d[2], 'bit by bit: ' + d); assert.ok(d[3] > 100, 'worth its mana: ' + d); assert.ok(Math.abs(d[4] - d[3]) < 2, 'and it ends: ' + d); assert.ok(!a.h.auras.some(x => x.key === 'slow_cooker'));
+  const { G, h } = a, w = G.world, pal = (name, cls, dx) => F.makeHero(w, cls, { x: h.x + dx, z: h.z, name, level: 12, kind: 'ally', equip: {} }), m = pal('Oona', 'mender', 1), t = pal('Pim', 'bouncer', 2), move = () => {};
+  m.team = t.team = h.team; h.hp = h.maxHp; t.hp = t.maxHp * 0.85; for (let k = 0; k < 90 && !t.auras.some(x => x.key === 'slow_cooker'); k++) { F.stepCompanion(w, m, DT, move, { leader: h }); F.stepWorld(w, DT); }
+  assert.ok(t.auras.some(x => x.key === 'slow_cooker' && x.src === m.id), 'the companion fed the hurt one'); assert.ok(!m.auras.some(x => x.key === 'slow_cooker'), 'and not themself');
 });

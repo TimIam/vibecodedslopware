@@ -167,8 +167,8 @@ test('solo Door Chime hits at level one, respects cooldown and party restriction
   assert.equal(h.abilities.filter(a=>a.id===SOLO_CHIME.id).length,1);
   assert.equal(g.cast(6,true).ok,false);
   g.party.push({id:'friend'});
-  assert.deepEqual(g.abilityList().slice(6).map(a=>a.id),['welcome_back']);      // no chime in company
-  assert.equal(g.cast(7,true).reason,'no skill');
+  assert.deepEqual(g.abilityList().slice(6).map(a=>a.id),[]);      // no chime in company, and the resurrection comes at level 10
+  assert.equal(g.cast(6,true).reason,'no skill');
   g.party.pop();
   g.enter('town');
   assert.equal(g.abilityList().some(a=>a===SOLO_CHIME),false);
