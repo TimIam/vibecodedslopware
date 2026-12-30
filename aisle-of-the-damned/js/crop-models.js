@@ -460,7 +460,7 @@ function clothe(B, S, r, P, k) {
 // with nothing to climb it lies along the ground
 function trail(B, S, r) {
   const a0 = r() * TAU;
-  for (let k = 0; k < 3; k++) { let a = a0 + k * 2.1, p = V(0, 0.02, 0); const P = [{ p, n: V(Math.cos(a), 0.4, Math.sin(a)) }]; for (let j = 0; j < 6; j++) { a += (r() - 0.5) * 0.9; p = polar(p, a, 0.12); p.y = 0.03 + r() * 0.05; P.push({ p, n: V(Math.cos(a + 1.4), 0.4, Math.sin(a + 1.4)) }); } clothe(B, S, r, P, 1); }
+  for (let k = 0; k < 3; k++) { let a = a0 + k * 2.1, p = V(0, 0.02, 0); const P = [{ p, n: V(Math.cos(a), 0.4, Math.sin(a)) }]; for (let j = 0; j < 5; j++) { a += (r() - 0.5) * 0.9; p = polar(p, a, 0.1); p.y = 0.09 + r() * 0.05; P.push({ p, n: V(Math.cos(a + 1.4), 0.4, Math.sin(a + 1.4)) }); } clothe(B, S, r, P, 1); }
 }
 // Up what stands there: each stem feels its way over the thing's real shape, a ray at a time, from the ground to its top or as high as peas go
 function vineGeo(id, on, v) {
