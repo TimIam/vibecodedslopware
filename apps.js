@@ -794,9 +794,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 853,
-     "date": "2026-12-30T06:54:54-07:00",
-     "note": "lighter shadows, what stands still is drawn once and not in every frame"
+     "n": 854,
+     "date": "2026-12-30T11:48:04-07:00",
+     "note": "ghosts fly back to their body"
     }
    ]
   },
@@ -3784,16 +3784,16 @@ window.SLOPWARE = {
    ]
   },
   "lincoln-test": {
-   "prompts": 15,
-   "tokens": 12958842,
+   "prompts": 16,
+   "tokens": 21071355,
    "sharedWith": null,
    "versions": [
     {
-     "n": 7,
-     "date": "2026-12-30T07:27:18-07:00",
-     "note": "its own address, lincolnbench.com",
-     "prompts": 15,
-     "tokens": 12958842
+     "n": 8,
+     "date": "2026-12-30T13:36:57-07:00",
+     "note": "Opus 5.6 and Sonnet 5.6 again, at maximum effort",
+     "prompts": 16,
+     "tokens": 21071355
     }
    ]
   },
