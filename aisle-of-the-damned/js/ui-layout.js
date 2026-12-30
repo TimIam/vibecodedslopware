@@ -59,7 +59,7 @@ function rect(e) { if (!e) return null; const { ui } = size(), r = e.getBounding
 export function place() {
   const { W, H } = size();
   for (const p of PIECES) {
-    if (p.free) continue; const e = $(p.sel), a = at(p.id); along = p.on && moved(p.on); if (!e || !a && !e._off && !along) continue;
+    if (p.free) continue; const e = $(p.sel), a = at(p.id), along = p.on && moved(p.on); if (!e || !a && !e._off && !along) continue;
     let x = (a?.x || 0) * W, y = (a?.y || 0) * H; const r = rect(e);      // not on the screen now: the place it will have
     if (r && (a || along)) { const [ox, oy] = off(e), l = r.l - ox, t = r.t - oy; x = inside(l + x, r.w, W) - l; y = inside(t + y, r.h, H) - t; }
     shift(e, x, y); if (p.also) for (const o of document.querySelectorAll(p.also)) shift(o, x, y);
