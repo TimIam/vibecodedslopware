@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The resurrection button in the real game: not there at level 9, at 10 to the right of the quick items (or beside the skills when
-// those stand under them), without a gap before, in the picture on every screen; Slow Cooker on key 4; the plan's tab and the
+// those have a row of their own), in the picture on every screen; Slow Cooker on key 4; the plan's tab and the
 // companions' levels in the social window.      node tools/raise-bar-check.mjs [--shots <dir>]
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
@@ -23,14 +23,14 @@ const shot = async (p, n, clip) => { if (shots) await p.screenshot({ path: path.
 const until = async (p, f, arg, what, ms = 9000) => { let r = true; try { await p.waitForFunction(f, arg, { timeout: ms, polling: 60 }); } catch { r = false; } check(r, what); return r; };
 const SIZES = [['wide', 1600, 900], ['laptop', 1280, 720], ['small', 1024, 700], ['tablet', 820, 1180], ['phone', 390, 844], ['flat', 844, 390]];
 const look = p => p.evaluate(() => { const r = s => { const e = document.querySelector(s); if (!e || !e.offsetWidth) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; }; return { skills: r('#skillbar'), items: r('#itembar'), raise: r('#raisebar'), ids: [...document.querySelectorAll('#raisebar .slot')].map(s => s.dataset.skill), n: document.querySelectorAll('#skillbar .slot').length, key: document.querySelector('#raisebar .slot')?.innerText.trim(), w: innerWidth, h: innerHeight, stack: document.querySelector('#actionbar').classList.contains('stack') }; });
-for (const [cls, id, many] of [['mender', 'second_shift', 6], ['greeter', 'welcome_back', 7]]) {
+for (const [cls, id, many] of [['mender', 'Second Shift', 6], ['greeter', 'Welcome Back', 7]]) {
   console.log(cls); const p = await open('Oona' + cls.slice(0, 2), cls);
   await p.evaluate(() => window.__ad.setLevel(9)); await p.waitForTimeout(700); let s = await look(p); check(!s.raise && s.ids.length === 0, 'level 9: no button'); await shot(p, cls + '-9');
   await p.evaluate(() => window.__ad.setLevel(10));
   for (const [name, w, h] of SIZES) {
-    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(900); s = await look(p); const before = s.stack || !s.items ? s.skills : s.items;
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(900); s = await look(p); const before = s.items;
     check(s.ids.join() === id && s.n === many && /Y/.test(s.key), `${name}: ${s.n} skills and ${s.ids} on ${s.key}`);
-    check(s.raise && s.raise.l >= before.r - 1 && s.raise.l - before.r < 26 && s.raise.r <= s.w && s.raise.b <= s.h && s.skills.l >= 0, `${name}: at the right end, in the picture: ${JSON.stringify([s.stack, before.r, s.raise, s.w].flat())}`); await shot(p, cls + '-' + name);
+    check(s.raise && s.raise.l >= before.r - 1 && s.raise.l - before.r < 26 && Math.abs((s.raise.t + s.raise.b - before.t - before.b) / 2) < 8 && s.items.l >= 0 && s.raise.r <= s.w && s.raise.b <= s.h && s.skills.l >= 0, `${name}: at the right end, in the picture: ${JSON.stringify([s.stack, before.r, s.raise, s.w].flat())}`); await shot(p, cls + '-' + name);
   }
   await p.setViewportSize({ width: 1280, height: 760 });
   if (cls === 'mender') {
