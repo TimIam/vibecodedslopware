@@ -87,6 +87,7 @@ struct Result
 	std::vector<Obs> missed;               // useful, obtainable, and not recorded
 	std::vector<Mark> wrong;               // notes that named the wrong thing
 	std::string headline, detail;
+	std::string heat;                      // heated or natural: what the choice rests on. Empty when that was not the question
 };
 
 // notes: correct observations. wrong: misnamed ones.
@@ -100,17 +101,19 @@ inline Result Score(const Case& c, const std::vector<Obs>& notes, const std::vec
 	for (Obs o : all) if (Info(o).weight != Weight::Consistent && std::find(good.begin(), good.end(), o) == good.end()) r.missed.push_back(o);
 	const Class t = c.stone.truth;
 	const bool right = !call.refer && call.named == t, nearly = !call.refer && !right && Same(call.named, t);
+	// notes prove a stone only when they point to this one: a heated ruby is not proved by notes that say "no indications of heating"
+	const bool proved = r.shown.settled && (r.shown.best == t || (r.shown.eraOpen && Same(r.shown.best, t)));
 	int s = 0;
 	if (r.possible.settled)
 	{
 		if (right || (nearly && r.possible.eraOpen))
 		{
-			s = r.shown.settled ? 92 : 55 + (int)(20 * r.shown.confidence * (Same(r.shown.best, t) ? 1 : 0));
-			r.headline = r.shown.settled ? "Right, and your notes prove it." : "Right, but your notes do not prove it yet.";
-			r.good = r.shown.settled;
+			s = proved ? 92 : 55 + (int)(20 * r.shown.confidence * (Same(r.shown.best, t) ? 1 : 0));
+			r.headline = proved ? "Right, and your notes prove it." : "Right, but your notes do not prove it yet.";
+			r.good = proved;
 		}
 		else if (nearly) { s = 45; r.headline = "Right about HPHT growth, wrong about the era."; }
-		else if (call.refer) { s = r.shown.settled ? 25 : 40; r.headline = r.shown.settled ? "You had enough to name it." : "Cautious, but this stone could be settled here."; }
+		else if (call.refer) { s = proved ? 25 : 40; r.headline = proved ? "You had enough to name it." : "Cautious, but this stone could be settled here."; }
 		else { s = 0; r.headline = "Wrong."; }
 	}
 	else
@@ -124,7 +127,15 @@ inline Result Score(const Case& c, const std::vector<Obs>& notes, const std::vec
 	r.score = std::max(0, std::min(100, s));
 	r.detail = std::string("The stone: ") + Profiles()[c.stone.profile].name + ".";
 	if (!r.possible.settled) r.detail += std::string(" ") + r.possible.why;
-	else if (!r.shown.settled && (right || nearly)) r.detail += std::string(" ") + r.shown.why;
+	else if (!proved && (right || nearly)) r.detail += std::string(" ") + (r.shown.settled ? "What you wrote down points to another stone." : r.shown.why);
+	const bool heated = t == Class::RubyHeated || t == Class::SapHeated, unheated = t == Class::RubyNatural || t == Class::SapNatural;
+	if (heated || unheated || (!call.refer && (call.named == Class::RubyHeated || call.named == Class::SapHeated)))
+	{
+		std::string signs; for (Obs o : all) if (ShowsHeat(o, sp)) { if (!signs.empty()) signs += "; "; signs += Info(o).name; }
+		r.heat = "'Heated' needs at least one sign of heating. A natural stone that shows none is reported as 'Natural', which means no indications of heating: gentle heating can leave no trace. ";
+		if (signs.empty()) r.heat += "This bench shows no sign of heating in this stone.";
+		else { r.heat += heated ? "Signs of heating in this stone: " : "In this stone something can come from heating, but does not prove it: "; r.heat += signs; r.heat += "."; }
+	}
 	return r;
 }
 

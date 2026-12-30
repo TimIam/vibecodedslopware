@@ -503,6 +503,13 @@ struct Opinion
 };
 const float SettledAt = 0.95f;
 
+// What a furnace leaves in a ruby or a sapphire. "Heated" on a report needs at least one of these: without any, a natural stone is "no indications of heating".
+inline bool ShowsHeat(Obs o, Species sp)
+{
+	if (sp != Species::Ruby && sp != Species::Sapphire) return false;
+	return o == Obs::SilkBroken || o == Obs::Snowball || o == Obs::DiscoidFracture || o == Obs::SwChalky || o == Obs::InkSpots || o == Obs::LabHeated || (sp == Species::Ruby && o == Obs::FluxVeil);
+}
+
 // Bayes over the varieties, so linked facts (metal flux and a magnet pull, type IIa and tatami) stay linked.
 inline Opinion Judge(Species sp, const std::vector<Obs>& seen)
 {
@@ -515,7 +522,7 @@ inline Opinion Judge(Species sp, const std::vector<Obs>& seen)
 		for (Obs o : seen) l *= Likelihood(o, v);
 		r.p[(int)v.cls] += l; total += l;
 	}
-	int support = 0; bool diagnostic = false, deep = false, natural = false, hpht = false, flux = false, proof = false, driven = false, gold = false, measured = false;
+	int support = 0; bool diagnostic = false, deep = false, natural = false, hpht = false, flux = false, proof = false, driven = false, gold = false, measured = false, heat = false;
 	if (total <= 0) return r;
 	for (int i = 0; i < ClassCount; i++) { r.p[i] /= total; if (r.p[i] > r.confidence) { r.confidence = r.p[i]; r.best = (Class)i; } }
 	for (Obs o : seen)
@@ -532,6 +539,7 @@ inline Opinion Judge(Species sp, const std::vector<Obs>& seen)
 		if (o == Obs::ColourSkin || o == Obs::LabDiffused) driven = true;
 		if (o == Obs::ColourGold || o == Obs::ColourOrange) gold = true;
 		if (o == Obs::LabNatural) measured = true;
+		if (ShowsHeat(o, sp)) heat = true;
 	}
 	const float grown = r.p[(int)Class::DiaEarlyHPHT] + r.p[(int)Class::DiaHPHT];
 	const bool isHpht = r.best == Class::DiaEarlyHPHT || r.best == Class::DiaHPHT;
@@ -541,6 +549,7 @@ inline Opinion Judge(Species sp, const std::vector<Obs>& seen)
 	if (isHpht && !hpht) { r.why = "This looks like HPHT growth, but no metal or growth pattern has been seen. Only a suspicion."; return r; }
 	if (r.best == Class::DiaNatural && flux && !proof) { r.why = "There is metal in it. Rare deep-mantle diamonds carry metal too, so only a natural growth feature or a laboratory analysis can clear this stone."; return r; }
 	if (r.best == Class::DiaCVD && !deep) { r.why = "Bench tests can only raise a suspicion of CVD. The deep-UV imager or a laboratory analysis has to confirm it."; return r; }
+	if ((r.best == Class::RubyHeated || r.best == Class::SapHeated) && !heat) { r.why = "'Heated' needs at least one sign of heating."; return r; }
 	if (r.best == Class::SapHeated && gold && !measured) { r.why = "Heated, but in a yellow stone that does not rule out beryllium. Only a laboratory analysis can."; return r; }
 	if (r.best == Class::SapDiffused && !driven) { r.why = "Extreme heat, perhaps with beryllium. Only a laboratory analysis can show beryllium."; return r; }
 	if ((r.best == Class::RubyNatural || r.best == Class::RubyHeated || r.best == Class::EmNatural || r.best == Class::SapNatural || r.best == Class::SapHeated) && !natural) { r.why = "No feature here proves natural growth."; return r; }

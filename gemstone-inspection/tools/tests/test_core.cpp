@@ -8,6 +8,8 @@ using namespace Gem;
 static int fails = 0, checks = 0;
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; if (fails < 40) { printf("FAIL %s:%d  ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
+
+static bool perfectHeat(const Case& c, const std::vector<Obs>& notes, const Call& call) { return Score(c, notes, {}, call).heat.find("at least one sign of heating") != std::string::npos; }
 int main(int argc, char** argv)
 {
 	// the handbook calls a stone what the report's button calls it, so that nobody has to guess which button is meant
@@ -116,6 +118,19 @@ int main(int argc, char** argv)
 		CHECK(plain == 0, "yellow stones with beryllium must not be settled at the trade desk without its colour layer, %d were", plain); CHECK(shown <= per / 4, "too many beryllium stones show the layer: %d", shown);
 	}
 
+	// ---- "Heated" with notes that hold no sign of heating is never proved, not even when those notes prove something else
+	{
+		int tried = 0;
+		for (int p = 0; p < np; p++) if (Profiles()[p].cls == Class::RubyHeated || Profiles()[p].cls == Class::SapHeated) for (int k = 0; k < 1500; k++)
+		{
+			Case c; c.stage = Stage::TradeDesk; c.stone = Generate(p, 50000 + k); const Species sp = Info(c.stone.truth).species; c.tools = ToolsFor(c.stage, sp);
+			std::vector<Obs> cold; for (Obs o : Obtainable(c.stone, c.tools)) if (!ShowsHeat(o, sp)) cold.push_back(o);
+			if (!Judge(sp, cold).settled) continue;
+			tried++; const Result h = Score(c, cold, {}, Call{ false, c.stone.truth }); CHECK(!h.good && h.score <= 75, "'Heated' without a sign of heating in the notes scores %d", h.score);
+		}
+		CHECK(tried > 5, "too few heated stones whose other signs look natural: %d", tried);
+	}
+
 	// ---- cases and marking
 	int refer[4] = { 0 }, cases = 60 + per;
 	#pragma omp parallel for schedule(dynamic, 1) collapse(2)
@@ -127,6 +142,12 @@ int main(int argc, char** argv)
 			CHECK(Fair(c.stone, c.tools), "unfair case %d %d", st, k);
 			Call perfect; perfect.refer = !best.settled; perfect.named = c.stone.truth;
 			Result r = Score(c, all, {}, perfect); CHECK(r.score >= 90 && r.good, "perfect play scores %d at %d/%d (%s)", r.score, st, k, r.headline.c_str());
+			{	// heated or natural: only a sign of heating makes a stone heated, and the report page says so
+				const Species sp = Info(c.stone.truth).species; const Class t = c.stone.truth; const bool isHeated = t == Class::RubyHeated || t == Class::SapHeated, asked = isHeated || t == Class::RubyNatural || t == Class::SapNatural;
+				CHECK(perfectHeat(c, all, perfect) == asked, "the report page explains heating for the wrong stones (%s)", Info(t).name);
+				int signs = 0; for (Obs o : all) if (ShowsHeat(o, sp)) signs++;
+				if (isHeated && best.settled) CHECK(signs > 0, "a heated stone without a sign of heating counts as settled (%d/%d)", st, k);
+			}
 			Result g = Score(c, {}, {}, Call{ false, c.stone.truth }); CHECK(g.score <= 75 && !g.good, "a guess scores %d", g.score);
 			for (int x = 0; x < ClassCount; x++) if (!Same((Class)x, c.stone.truth) && Info((Class)x).species == Info(c.stone.truth).species) { Result w = Score(c, all, {}, Call{ false, (Class)x }); CHECK(w.score == 0, "a wrong name scores %d", w.score); }
 			if (best.settled) { Result f = Score(c, all, {}, Call{ true, c.stone.truth }); CHECK(f.score < 50, "needless referral scores %d", f.score); } else refer[st]++;
