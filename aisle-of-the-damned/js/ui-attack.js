@@ -2,9 +2,10 @@
 // are attacking something, so you can turn off and on attacking"). It keeps no state: it shows G.control.attacking().
 import * as Keys from './ui-keys.js';
 import * as Layout from './ui-layout.js';
+import * as Prefs from './ui-prefs.js';
 import { attackIcon } from './ui-icons.js';
 
-let G = null, btn = null, on = null, tip = null, drawn = '', fitAt = 0, lift = 0;
+let G = null, btn = null, on = null, tip = null, drawn = '', fitAt = 0, fitted = '', lift = 0;
 const POD = 67;      // the quick items two by two, css/hover.css
 export function init(o) {
   ({ G } = o); tip = o.showTip;
@@ -35,7 +36,7 @@ function fit() {
 /** Once a frame. */
 export function sync() {
   if (!btn || !G.hero || !G.char) return;
-  const now = performance.now(); if (now > fitAt) { fitAt = now + 500; fit(); }
+  const now = performance.now(), size = innerWidth + 'x' + innerHeight + 'x' + (Prefs.ui.scale || 1); if (now > fitAt || size !== fitted) { fitAt = now + 500; fitted = size; fit(); }      // a new window size at once: the meter measures the bar half a second later (js/ui-meter.js)
   const cls = G.char.cls, w = G.char.equip?.[cls === 'stocker' ? 'ranged' : 'main_hand'], sig = [cls, w?.base, w?.level, Keys.label('attack')].join();
   if (sig !== drawn) { drawn = sig; btn.innerHTML = `${attackIcon(cls, w)}<span class="k">${Keys.label('attack')}</span><i class="lit"></i>`; }
   const t = !!G.control.attacking(); if (t === on) return;
