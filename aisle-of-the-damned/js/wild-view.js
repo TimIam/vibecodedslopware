@@ -9,7 +9,10 @@
 // gone until then, a picked fruit tree stays and is bare. Leaves and trunks open the same window round the hero as the
 // scenery's trees do (scenery-scatter.js seeThrough).
 import * as THREE from 'three';
-import { seeThrough, UNDER_TREE } from './scenery-scatter.js';
+import { seeThrough, UNDER_TREE, shapesOf } from './scenery-scatter.js';
+import { groundPlan } from './solids.js';
+import { SOLID } from './solid-data.js';
+import { standOn } from './stand.js';
 import { hashStr } from './rng.js';
 import { CHOP } from './wild.js';
 import * as Wood from './forest-view.js';
@@ -45,7 +48,7 @@ const standInStump = tier => { const g = new THREE.Group(); g.add(part(cyl(), (W
 const windowed = o => o.traverse(m => { if (m.isMesh) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) seeThrough(mat, UNDER_TREE); });
 const ease = t => t * t * (0.35 + 0.65 * t);
 
-export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
+export function initWildView({ scene, G, toScreen, layer, warm = () => {}, heightAt = () => 0 }) {
   const root = new THREE.Group(); root.name = 'wild'; scene.add(root);
   const live = new Map();        // node -> { o, stump, ready, t: seconds since it was felled, shake, dir }
   let zone = null, ready = false, bar = null, fill = null, word = null, said = '';
@@ -55,7 +58,16 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
     let o; try { o = n.kind === 'tree' ? M.tree?.buildChopTree(n.tier, seed) : n.kind === 'crop' ? M.crop?.buildWildCrop(n.mat, seed) : M.fruit?.buildWildFruitTree(n.mat, seed); } catch (e) { console.warn('wild model', n.kind, n.mat, e); }
     return o;
   }
+  // A vine (n.on, js/zone.js) is drawn on what it climbs, in that thing's own place and lean, and follows its real shape
+  const LEAN = new THREE.Euler();
+  function vine(n, seed) {
+    const at = n.on, it = at.name === 'rock' ? groundPlan(G.zone).rocks.find(k => k.x === at.x && k.z === at.z) : at, geos = it ? shapesOf(it.name) : [], land = G.zone.land; if (!geos.length || !M.crop?.buildVine) return null;
+    const d = SOLID[it.name] || {}, o = M.crop.buildVine(n.mat, { key: it.name, geos, s: it.s, a: at.a - it.rot, flat: at.flat, x: d.x || 0, z: d.z || 0 }, seed), s = land ? standOn(land, it.name, it.x, it.z, it.rot, it.s) : null;
+    const out = new THREE.Group(); out.add(o); out.position.set(it.x, heightAt(it.x, it.z) + (s ? s.y - land.at(it.x, it.z) : 0), it.z); out.quaternion.setFromEuler(LEAN.set(s?.tilt || 0, it.rot, s?.tiltZ || 0, 'YXZ'));
+    return { o, out };
+  }
   function make(n) {
+    if (n.on) { const v = vine(n, hashStr(G.zoneId + n.id)); if (!v) return null; root.add(v.out); warm(v.out); const w = { ...v, stump: null, ready: G.nodeReady(n), t: 1e9, shake: 0, swing: 0, dir: 0 }; live.set(n, w); show(n, w); return w; }
     const seed = hashStr(G.zoneId + n.id), out = new THREE.Group();
     let o = model(n, seed); o ||= n.kind === 'crop' ? standInCrop() : standInTree(n.tier, n.kind === 'fruit');
     o.rotation.y = seed % 628 / 100;
@@ -172,7 +184,7 @@ export function initWildView({ scene, G, toScreen, layer, warm = () => {} }) {
       for (const n of G.zone.nodes) {
         if (!WILD_KINDS.has(n.kind)) continue;
         const dx = n.x - h.x, dz = n.z - h.z, d2 = dx * dx + dz * dz; let w = live.get(n);
-        if (!w) { if (d2 > r2) continue; w = make(n); } else if (d2 > far2) { drop(n, w); continue; }
+        if (!w) { if (d2 > r2) continue; if (!(w = make(n))) continue; } else if (d2 > far2) { drop(n, w); continue; }
         step(n, w, dt, job);
       }
       if (M.tree) plain(dt, job, r2, far2);
