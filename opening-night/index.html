@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Opening Night: Chess Opening Trainer</title>
+<meta name="description" content="A free chess opening trainer. Pick a category, pick an opening, learn the main lines move by move with the reasons behind them, then drill them from memory.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♞</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Archivo:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <button id="sound" type="button" aria-pressed="true">♪ Sound on</button>
+  <a class="site-coffee" style="margin-left:0" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+
+<main id="library">
+  <header class="bill">
+    <h1>Opening Night</h1>
+    <p>Learn chess openings the way you'll need them: on the board, from memory. Walk through a line with the reasons, then play it back.</p>
+    <div id="today"></div>
+  </header>
+  <div class="filters">
+    <div id="cats" role="group" aria-label="Category"></div>
+    <div id="sides" class="seg" role="group" aria-label="Side you play">
+      <button type="button" data-side="" aria-pressed="true">Either side</button>
+      <button type="button" data-side="w" aria-pressed="false">White</button>
+      <button type="button" data-side="b" aria-pressed="false">Black</button>
+    </div>
+    <input id="find" type="search" placeholder="Find an opening or line" aria-label="Find an opening or line" autocomplete="off">
+  </div>
+  <div id="shelf"></div>
+</main>
+
+<main id="trainer" hidden>
+  <div class="stage"><div id="board"></div></div>
+  <section class="desk">
+    <a class="back" href="#/">← All openings</a>
+    <div class="head">
+      <h1 id="t-name" tabindex="-1"></h1>
+      <p id="t-blurb"></p>
+    </div>
+    <div class="modes">
+      <div id="modes" class="seg" role="group" aria-label="Mode">
+        <button type="button" data-mode="learn">Learn</button>
+        <button type="button" data-mode="drill">Drill</button>
+        <button type="button" data-mode="mix">Surprise me</button>
+      </div>
+      <button id="swap" type="button" class="quiet"></button>
+    </div>
+    <div id="coach" aria-live="polite"></div>
+    <div id="actions"></div>
+    <ol id="moves" aria-label="Moves so far"></ol>
+    <h2 id="lines-h">Lines</h2>
+    <div id="lines"></div>
+    <div id="plans"></div>
+  </section>
+</main>
+<noscript>This trainer needs JavaScript.</noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
