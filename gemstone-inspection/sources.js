@@ -168,6 +168,10 @@ export default {
   "McGuinness et al. (2020) Time-gated luminescence imaging. G&G 56(2)",
   "https://gia.edu/gems-gemology/summer-2020-separation-natural-from-laboratory-grown-diamond"
  ],
+ "S42": [
+  "D'Haenens-Johansson, Eaton-Magana, Towbin, Myagkaya (2024) Glowing gems: fluorescence and phosphorescence of diamonds, colored stones, and pearls. G&G 60(4)",
+  "https://www.gia.edu/gems-gemology/winter-2024-fluorescence-phosphorescence"
+ ],
  "R1": [
   "Vlasova M., Kakazey M., Marquez-Aguilar P.A. (2011) Microstructural Evolution in alpha-Al2O3 Compacts During Laser Irradiation. In: Advances in Ceramics, InTech, ch. 18. DOI 10.5772/23196",
   "https://www.intechopen.com/citation-pdf-url/17614"

@@ -128,8 +128,9 @@ inline const std::vector<Local>& Locals()
 	{ Obs::SwCurved, B, nullptr, "Curved layers of a melt: flame-fusion sapphire. The curve is what counts, because heated natural stones glow in straight zones.", nullptr },
 	// ---- weight and refraction
 	{ Obs::GlowNone, D, nullptr, "The usual result for natural diamond, moissanite and cubic zirconia. Not proof: some pressure-grown diamonds stay black too.", nullptr },
-	{ Obs::GlowBrief, D, nullptr, "Some CVD diamonds, and a few natural ones.", nullptr },
-	{ Obs::GlowLong, D, nullptr, "Pressure-grown (HPHT) diamond, most modern ones and some early ones.", nullptr },
+	{ Obs::GlowBrief, D, nullptr, "Now and then a CVD diamond that was heated after growth, and a few natural ones. For CVD the blue glow is documented in the deep-UV imager. Under a hand lamp it is seldom seen.", nullptr },
+	{ Obs::GlowLong, D, nullptr, "Pressure-grown (HPHT) diamond, most modern ones and some early ones. A stone can look dark while the lamp is on and still glow after it. It glows under the lamp too, but the lamp's own violet light and eyes not yet used to the dark hide a weak glow.", nullptr },
+	{ Obs::GlowShift, D, nullptr, "Two glows at once: blue-green, which halves in about nine seconds, and yellow-orange, which takes about thirty. So blue comes first and orange stays. In one study 13 of 42 modern pressure-grown (HPHT) diamonds had the orange part.", nullptr },
 	{ Obs::ThermalNot, D, nullptr, "Cubic zirconia. Every diamond carries heat away, and so does moissanite.", nullptr },
 	{ Obs::ConductSome, D, nullptr, "Moissanite, or a pressure-grown diamond with a trace of boron.", nullptr },
 	{ Obs::MagnetNone, D, nullptr, "Proves nothing. Natural and CVD diamonds are never pulled, and 58% of one maker's pressure-grown ones were not either.", nullptr },

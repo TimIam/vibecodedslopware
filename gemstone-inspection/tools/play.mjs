@@ -1,5 +1,5 @@
 // Plays the web page in Chrome: every lesson, scored cases up to the laboratory, instruments, handbook, saving, and a phone.
-//   PORT=3391 node tools/dev.mjs   then   node gemstone-inspection/tools/play.mjs [http://localhost:3391] [lessons|cases|bench|phone] [folder for pictures]
+//   PORT=3391 node tools/dev.mjs   then   node gemstone-inspection/tools/play.mjs [http://localhost:3391] [lessons|create|cases|bench|phone] [folder for pictures]
 // Things in a stone are found with the page's own "show me", then clicked and named as a player would.
 import { chromium } from 'playwright-core';
 const base = process.argv[2] || 'http://localhost:3391', only = process.argv[3] || '', shots = process.argv[4]; let bad = 0;
@@ -35,6 +35,34 @@ async function run(name, opts, touch) {
     const call = await page.evaluate(() => { const f = __gi.g.facts(); return f.settled ? __gi.T.classes[f.truth].short : 'Send to a laboratory'; });
     if (i === 1) await shot('notebook'); const r = await sign(call); check(r.good, `${name}: lesson ${i + 1} signed`, r); if (i === 1) { await wide('the report'); await shot('report'); await tab('book'); await shot('there'); await page.locator('#book .there button').first().click(); await tab('side'); }
     await press('#side', 'Back to the start');
+  }
+  // a gem of one's own: every material, every switch, a drag that ends at the edge, saving
+  if (does('create')) {
+    await page.evaluate(() => { localStorage.removeItem('gemstone-inspection-creation'); __gi.home(); __gi.draw(); });
+    check(await page.evaluate(() => document.querySelector('#lists section:last-child').innerText.startsWith('Create a gem')), `${name}: the section stands at the bottom of the first screen`);
+    await press('#lists section:last-child', 'Create a gem'); await wide('the workshop'); await shot('create');
+    const choose = async (what, label) => page.locator(`#side select[data-k="${what}"]`).selectOption({ label }), made = () => page.evaluate(() => { __gi.draw(); return __gi.made; });
+    await choose('Material', 'Natural emerald, no filler seen'); await choose('Cut', 'Pear brilliant'); let m = await made();
+    check(await page.evaluate(() => __gi.T.classes[__gi.state.claim].key === 'em_natural' && __gi.state.cutKey === 'pear'), `${name}: material and cut follow the lists`);
+    // each switch, by hand, in one material; the stone has to agree
+    await tab('book'); let wrong = [];
+    for (const o of m.offers.filter(o => o.how !== 1)) { const was = await page.evaluate(o => __gi.made.offers.find(k => k.obs === o).on, o.obs); await page.locator(`#book [data-k="o${o.obs}"]`).click(); const [is, on] = await page.evaluate(o => [__gi.g.shows(o), __gi.made.offers.find(k => k.obs === o).on], o.obs); if (is !== on || on !== (o.how === 3 ? 1 : 1 - was)) wrong.push([o.obs, is, on]); }
+    check(!wrong.length, `${name}: ${m.offers.length} switches do what they say`, wrong);
+    const rest = await page.evaluate(() => { const bad = [], { g, T } = __gi; let n = 0; T.profiles.forEach((p, i) => T.cuts.forEach((c, k) => { g.startCreate(i, 50 + k); g.makeCut(k, 1 + k / 5); for (const o of g.making().offers) if (o.how !== 1) { g.makeSet(o.obs, 1); n++; if (!g.shows(o.obs)) bad.push([p.key, c.key, T.obs[o.obs].key]); } })); return [n, bad.length, bad.slice(0, 5)]; });
+    check(rest[1] === 0, `${name}: ${rest[0]} switches in every material and cut`, rest);
+    // take a crystal, drag it out of the stone: it stops inside
+    await page.evaluate(() => { const g = __gi.g, i = __gi.T.profiles.findIndex(p => p.key === 'ruby_marble'); localStorage.setItem('gemstone-inspection-creation', JSON.stringify({ kind: 'ruby_marble', seed: 4, cut: 'round', carat: 2, on: ['natural_crystal', 'lw_red_strong'], moved: [] })); __gi.create(); __gi.draw(); });
+    await tab('book'); await page.locator('#book .made .row button').first().click(); await shot('found');
+    const at = await page.evaluate(() => { const r = document.getElementById('eye').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; }), before = await made(); await page.evaluate(() => __gi.g.zoom(0.3, 0, 0));
+    check(before.held >= 0, `${name}: Find takes hold of a thing`);
+    if (!touch) {
+      const drag = async (dx, dy) => { const p = await page.evaluate(([x, y, w]) => { for (let a = 0; a < 0.2; a += 0.004) for (let b = 0; b < 6.28; b += 0.3) { const u = a * Math.cos(b), v = a * Math.sin(b); if (__gi.g.thingAt(u, v) === __gi.made.held) return [x + u * w / 2, y - v * w / 2]; } return null; }, at); if (!p) return false; await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(p[0] + dx / 2, p[1] + dy / 2, { steps: 4 }); await page.mouse.move(p[0] + dx, p[1] + dy, { steps: 6 }); await page.mouse.up(); return true; };
+      check(await drag(at[2] * 0.06, 0), `${name}: the held thing is under the pointer`); m = await made(); const ring = await page.evaluate(() => __gi.grip); check(m.moved.length === 1 && Math.abs(ring.x - 0.12) < 0.05, `${name}: a small drag moves it as far as the pointer`, [m.moved, ring]); await shot('dragged');
+      const saved = await page.evaluate(() => localStorage.getItem('gemstone-inspection-creation')); await page.evaluate(() => { __gi.create(); __gi.draw(); }); m = await made(); check(JSON.stringify(m.moved.map(t => t.slice(2).map(v => +v.toFixed(2)))) === JSON.stringify(JSON.parse(saved).moved.map(t => t.slice(2).map(v => +v.toFixed(2)))) && m.offers.filter(o => o.on && o.how > 1).length === JSON.parse(saved).on.length, `${name}: it is all there again after leaving`, [saved, m.moved]);
+      await page.locator('#book .made .row button').first().click(); await page.evaluate(() => __gi.g.zoom(0.3, 0, 0)); const r0 = await page.evaluate(() => __gi.grip.x); await page.evaluate(() => { __gi.g.moveHeld(9, 0, 0); __gi.draw(); }); const r1 = await page.evaluate(() => __gi.g.making().moved[0].slice(2)); check(Math.hypot(r1[0], r1[1]) < 1, `${name}: it stops at the edge of the stone`, [r0, r1]); await shot('edge');
+      await press('#book', 'Put it back'); m = await made(); check(m.moved.length === 0, `${name}: and goes back`);
+    }
+    await tab('side'); await press('#side', 'Leave');
   }
   // scored cases: up through the four stages
   if (does('cases')) {
@@ -117,5 +145,5 @@ async function run(name, opts, touch) {
   }
   check(!errors.length, `${name}: no errors in the console`, errors.slice(0, 5)); console.log(`${name}: ${((Date.now() - T0) / 1000).toFixed(0)} s`);
 }
-const jobs = []; for (const part of ['lessons', 'cases', 'bench']) if (!only || only === part) jobs.push(run(part, { viewport: { width: 1440, height: 860 } }, false)); if (!only || only === 'phone') jobs.push(run('phone', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, true));
+const jobs = []; for (const part of ['lessons', 'create', 'cases', 'bench']) if (!only || only === part) jobs.push(run(part, { viewport: { width: 1440, height: 860 } }, false)); if (!only || only === 'phone') jobs.push(run('phone', { viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, true));
 await Promise.all(jobs).catch(e => { bad++; console.log('FAIL', e.message.slice(0, 700)); }); await browser.close(); console.log(bad ? `play: ${bad} FAILED` : 'play: all passed'); process.exit(bad ? 1 : 0);

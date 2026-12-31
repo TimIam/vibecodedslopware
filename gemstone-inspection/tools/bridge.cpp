@@ -58,6 +58,7 @@ API(statics) const char* statics()
 	}
 	Out += ']'; K("cuts"); Out += '[';
 	for (int i = 0; i < CutCount; i++) { const CutInfo& c = Info((Cut)i); Next(); Out += '{'; KS("key", c.key); KS("name", c.name); KS("when", c.when); KS("about", c.about); KS("source", c.source); Out += '}'; }
+	Out += ']'; K("profiles"); Out += '['; for (const Profile& p : Profiles()) { Next(); Out += '{'; KS("key", p.key); KS("name", p.name); KI("cls", (int)p.cls); Out += '}'; }
 	Out += ']'; K("needed"); Out += '['; for (int i = 0; i < 3; i++) { Next(); I(Progress::Needed(i)); } Out += "]}"; return Out.c_str();
 }
 
@@ -66,6 +67,30 @@ API(startLesson) void startLesson(int n) { G.StartLesson(n); }
 API(startCase) void startCase(int stage) { G.StartNextCase((Stage)stage); }
 API(startCaseSeed) void startCaseSeed(int stage, int seed) { G.StartCase((Stage)stage, (uint64_t)seed); }
 API(startPractice) void startPractice(int cls, int seed) { G.StartPractice((Class)cls, (uint64_t)seed); }
+
+// ---------------------------------------------------------------- a stone made to order (GemMake.h)
+static void Fresh() { const Light l = G.scope.light; const bool wet = G.scope.immersion; G.Rebuild(true); G.scope.light = l; G.scope.immersion = wet; }
+API(startCreate) void startCreate(int profile, int seed) { G.StartCreate(profile, (uint64_t)seed); }
+API(makeCut) void makeCut(int cut, float carat) { G.make.cut = (Cut)std::max(0, std::min(CutCount - 1, cut)); G.make.carat = std::max(0.2f, std::min(6.0f, carat)); Fresh(); }
+API(makeSeed) void makeSeed(int seed) { G.make.seed = (uint64_t)seed; G.make.moved.clear(); G.held = -1; G.Rebuild(false); }
+API(makeSet) void makeSet(int o, int on) { G.make.Set((Obs)o, on != 0); G.Rebuild(false); }
+// back to a saved creation: first what is on, then where things were moved to, then makeCut
+API(makeClear) void makeClear() { for (Obs o : std::vector<Obs>(G.make.on)) if (Offered(G.make.kind(), o) == Offer::Switch) G.make.Set(o, false); G.make.moved.clear(); G.held = -1; G.Rebuild(false); }
+API(makeMoved) void makeMoved(int o, int n, float x, float y, float z) { G.make.moved.push_back(Making::Moved{ (Obs)o, n, Vec3(x, y, z) }); }
+API(hold) void hold(int i) { G.held = i >= 0 && i < (int)G.make.things.size() ? i : -1; }
+API(thingAt) int thingAt(float x, float y) { return G.mode == Mode::Create ? G.ThingAt(x, y) : -1; }
+API(moveHeld) int moveHeld(float x, float y, float z) { return G.MoveHeld(x, y, z); }
+API(putBack) void putBack() { G.PutBack(); }
+API(findThing) int findThing(int i) { return G.FindThing(i); }
+API(heldAt) float heldAt(int up) { return G.held < 0 ? 0 : Dot(up ? G.scope.row1 : G.scope.row0, G.make.things[G.held].at) / FieldAt(G.mag); }
+API(making) const char* making()
+{
+	const Making& m = G.make; const Profile& v = m.kind(); Out = "{"; KI("profile", m.profile); KI("seed", (int)m.seed); KI("cut", (int)m.cut); KN("carat", m.carat); KI("held", G.held); K("offers"); Out += '[';
+	for (const auto& q : v.p) { const Offer f = Offered(v, q.first); if (f == Offer::None) continue; Next(); Out += '{'; KI("obs", (int)q.first); KI("how", (int)f); KI("scale", ScaleOf(q.first)); KI("on", f == Offer::Always || m.On(q.first)); Out += '}'; }
+	Out += ']'; K("things"); Out += '['; for (const Thing& t : m.things) { Next(); Out += '{'; KI("obs", (int)t.obs); KI("n", t.n); KI("fixed", t.fixed); KI("level", t.level); Out += '}'; }
+	Out += ']'; K("moved"); Out += '['; for (const Making::Moved& t : m.moved) { Next(); Out += '['; I((int)t.obs); Out += ','; I(t.n); for (float x : { t.at.x, t.at.y, t.at.z }) { Out += ','; N(x); } Out += ']'; }
+	Out += "]}"; return Out.c_str();
+}
 
 // ---------------------------------------------------------------- controls
 API(turn) void turn(float x, float y, float s) { G.Turn(x, y, s); }

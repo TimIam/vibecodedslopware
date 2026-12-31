@@ -60,10 +60,10 @@ async function maker() {
       const second = (t > 0 && (tried.find(x => x.k !== first.k && x.cut !== first.cut) || tried.find(x => x.cut !== first.cut))) || tried.find(x => x.k !== first.k && x.score > first.score * 0.35) || tried.find(x => x !== first) || first;
       const files = [], names = [], pair = [first, second].sort((a, b) => kinds.indexOf(a.k) - kinds.indexOf(b.k));      // the kind that shows it most comes first
       for (const [n, x] of pair.entries()) {
-        const later = n === 1 && t === 4 && i.key !== 'glow_none'; show(x.k, x.s); if (later) g.tick(i.key === 'glow_brief' ? 1.3 : 6); if (n === 1 && second === first) g.turn(0, 0, 1.2);
+        const later = n === 1 && t === 4 && i.key !== 'glow_none'; show(x.k, x.s); if (later) g.tick(i.key === 'glow_brief' ? 1.3 : i.key === 'glow_shift' ? 38 : 6); if (n === 1 && second === first) g.turn(0, 0, 1.2);
         // next to no strain comes and goes: turned to where it glows most, so that it does not look like a stone that stays dark
         if (i.key === 'strain_none') { let most = [-1, 0]; for (let a = 0; a < Math.PI / 2; a += Math.PI / 16) { g.polar(a); await draw(208, 20); const sum = pixels().reduce((s, v, j) => j % 4 < 3 ? s + v : s, 0); if (sum > most[0]) most = [sum, a]; } g.polar(most[1]); }
-        await draw(512, 170, x.side); files.push(await file(cut(document.getElementById('c'), x.side))); names.push(i.key === 'strain_none' ? [x.k, 'where it glows most as it turns'] : i.key === 'polar_dark' ? [x.k, 'black however it is turned'] : t === 4 && i.key !== 'glow_none' ? [x.k, `after ${i.key === 'glow_brief' ? later ? 'nearly 2 seconds' : 'half a second' : later ? '7 seconds' : '1 second'}`] : x.k);
+        await draw(512, 170, x.side); files.push(await file(cut(document.getElementById('c'), x.side))); names.push(i.key === 'strain_none' ? [x.k, 'where it glows most as it turns'] : i.key === 'polar_dark' ? [x.k, 'black however it is turned'] : t === 4 && i.key !== 'glow_none' ? [x.k, `after ${i.key === 'glow_brief' ? later ? 'nearly 2 seconds' : 'half a second' : later ? i.key === 'glow_shift' ? '40 seconds' : '7 seconds' : '1 second'}`] : x.k);
       }
       return { cls: names, files, score: [first.score, second.score].map(v => +v.toFixed(1)) };
     };

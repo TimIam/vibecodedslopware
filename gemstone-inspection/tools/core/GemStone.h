@@ -497,14 +497,18 @@ inline Cut DrawCut(const Profile& v, Rng& r)
 // Half the width of the square in the middle of a pressure-grown diamond: well inside the table, so all of it can be seen.
 inline float SectorWidth(const CutShape& c) { return 0.24f * std::min(c.rx, c.ry); }
 
-inline Stone Generate(int profile, uint64_t seed)
+// A stone made to order (GemMake.h): this cut and weight, and everything the profile lists.
+struct Wish { Cut cut = Cut::RoundBrilliant; float carat = 1; };
+
+inline Stone Generate(const Profile& v, int profile, uint64_t seed, const Wish* wish = nullptr)
 {
 	using namespace Detail;
-	const Profile& v = Profiles()[profile];
 	Stone s; s.profile = profile; s.truth = v.cls; s.seed = seed;
 	Rng r(seed * 131 + profile * 7919 + 17);
 	Optics& o = s.optics;
 	const Species sp = Info(v.cls).species; const bool dia = sp == Species::Diamond, green = sp == Species::Emerald, blue = sp == Species::Sapphire;
+	// To order, each part rolls dice of its own, so that changing one thing leaves the others where they are.
+	auto fresh = [&](int part) { if (wish) r = Rng(seed * 6367 + part * 104729 + 11); };
 	auto warm = [&]() { return s.Has(Obs::ColourGold) || s.Has(Obs::ColourOrange); };
 	auto fact = [&](Obs k) { if (k != Obs::Count) s.facts.push_back(k); return k; };
 	auto draw = [&](std::initializer_list<Obs> set) { return fact(Draw(v, set, r)); };
@@ -518,9 +522,10 @@ inline Stone Generate(int profile, uint64_t seed)
 		if (std::string(v.key) == "nat_deep") s.carat = r.Range(2.2f, 5.0f);
 	}
 	else s.carat = r.Range(0.9f, 3.6f);
+	if (wish) { s.carat = wish->carat; if (dia) fact(s.carat < 0.5f ? Obs::UnderHalf : Obs::OverHalf); fresh(1000); }
 	{
 		// a carat is spread wider by a flat cut than by a deep one
-		s.spec = UsualSpec(DrawCut(v, r)); const Cut k = s.spec.cut; const bool plain = s.spec.table > 0;
+		s.spec = UsualSpec(wish ? wish->cut : DrawCut(v, r)); const Cut k = s.spec.cut; const bool plain = s.spec.table > 0;
 		s.spec.aspect = std::min(1.0f, s.spec.aspect * (k == Cut::RoundBrilliant || k == Cut::OldEuropean || k == Cut::Princess || k == Cut::Asscher ? 1.0f : r.Range(0.94f, 1.06f)));
 		if (plain) { s.spec.table *= r.Range(0.95f, 1.06f); s.spec.crown += r.Range(-1.3f, 1.3f); s.spec.pavilion += r.Range(-0.6f, 0.6f); }
 		s.spec.seed = r.Next();
@@ -531,6 +536,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	const float size = s.spec.radius / 3.25f;
 
 	// ---- body
+	fresh(1001);
 	o.growthSeed = r.Range(1, 60); o.growthAzimuth = r.Range(0, 1.57f);
 	o.growthOrigin = Normalize(Vec3{r.Range(-0.08f, 0.08f), r.Range(-0.08f, 0.08f), 1});
 	const Vec3 white(0.0010f, 0.0010f, 0.0014f), tint(0.004f, 0.006f, 0.022f), yellow(0.012f, 0.035f, 0.24f);
@@ -569,6 +575,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	// ---- growth features seen across the stone
 	for (const auto& q : v.p)
 	{
+		if (Info(q.first).kind == Kind::Whole) fresh((int)q.first);
 		if (Info(q.first).kind != Kind::Whole || !r.Chance(q.second)) continue;
 		fact(q.first);
 		switch (q.first)
@@ -622,6 +629,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	if (v.cls == Class::DiaCVD) { o.growth = Growth::CvdLayers; o.growthFreq = 7; o.growthStrength = 0; }
 
 	// ---- instrument readings
+	fresh(1002);
 	switch (draw({ Obs::StrainMosaic, Obs::StrainTatami, Obs::StrainColumns, Obs::StrainNone, Obs::PolarBlinks, Obs::PolarDark, Obs::PolarSnake, Obs::PolarGrains }))
 	{
 	case Obs::StrainMosaic: o.strain = Strain::Mosaic; o.strainStrength = 1.8f; o.strainFreq = 0.8f; break;
@@ -675,9 +683,20 @@ inline Stone Generate(int profile, uint64_t seed)
 		o.sw = Vec3(0.75f, 0.12f, 0.15f) * 0.4f; o.swPattern = Vec3(0.60f, 0.72f, 0.95f) * 0.7f; o.glowGrowth = o.growth == Growth::None ? Growth::AngularZoning : o.growth; if (o.growth == Growth::None) o.growthFreq = 6; break;
 	default: break;
 	}
-	Obs glow = dia ? draw({ Obs::GlowNone, Obs::GlowBrief, Obs::GlowLong }) : fact(Obs::GlowNone);
-	if (glow == Obs::GlowBrief) { o.phosSeconds = 0.8f; o.phos = Vec3(0.15f, 0.40f, 0.60f) * 0.4f; }
-	if (glow == Obs::GlowLong) { o.phosSeconds = r.Range(9, 28); o.phos = (r.Chance(0.5f) ? Vec3(0.12f, 0.62f, 0.60f) : Vec3(0.55f, 0.70f, 0.18f)) * 0.55f; }
+	fresh(1003);
+	Obs glow = dia ? draw({ Obs::GlowNone, Obs::GlowBrief, Obs::GlowLong, Obs::GlowShift }) : fact(Obs::GlowNone);
+	// No source reports a CVD diamond that is dark under the short-wave lamp and glows after it.
+	if (v.cls == Class::DiaCVD && glow == Obs::GlowBrief && s.Has(Obs::SwInert)) { s.facts.back() = Obs::GlowNone; glow = Obs::GlowNone; }
+	// Reported for HPHT (2 of 44 in S11): dark under the lamp, yet it glows on. Such a glow is weak, or it would have been seen with the lamp on.
+	const float faint = s.Has(Obs::SwInert) ? 0.40f : 1.0f;
+	if (glow == Obs::GlowBrief) { o.phosSeconds = 0.35f; o.phos = Vec3(0.10f, 0.38f, 0.66f) * 0.45f * faint; }
+	if (glow == Obs::GlowLong) { o.phosSeconds = r.Range(9, 28) * 0.7f; o.phos = (r.Chance(0.5f) ? Vec3(0.12f, 0.62f, 0.60f) : Vec3(0.55f, 0.70f, 0.18f)) * 0.55f * faint; }
+	if (glow == Obs::GlowShift)
+	{
+		// half-lives as measured in S11: 8.6 to 9.2 s for the band at 500 nm, about 32.5 s for the one at 575 nm
+		const float a = r.Range(8.5f, 9.2f), b = r.F(); o.phosSeconds = a; o.phosLateSeconds = 32.5f; o.phos = Vec3(0, 0.33f, 0.72f) * 0.20f * faint; o.phosLate = Vec3(1, 0.42f, 0) * (0.24f * (0.23f + 0.06f * b)) * faint;
+	}
+	fresh(1004);
 	fact(dia && v.cls != Class::CubicZirconia ? Obs::ThermalDiamond : Obs::ThermalNot);
 	if (dia) { draw({ Obs::ConductNone, Obs::ConductSome }); draw({ Obs::MagnetNone, Obs::MagnetPull }); } else { fact(Obs::ConductNone); fact(Obs::MagnetNone); }
 	// a magnet needs metal to pull on
@@ -760,6 +779,7 @@ inline Stone Generate(int profile, uint64_t seed)
 	Maker m{ s, r, size };
 	for (const auto& q : v.p)
 	{
+		if (Info(q.first).kind == Kind::Pick) fresh((int)q.first);
 		if (Info(q.first).kind != Kind::Pick || !r.Chance(q.second)) continue;
 		s.features.push_back(Feature{ q.first, Sight() }); m.feature = (int)s.features.size() - 1; m.Make(q.first);
 	}
@@ -771,6 +791,7 @@ inline Stone Generate(int profile, uint64_t seed)
 		if (!film) { *std::find(s.facts.begin(), s.facts.end(), Obs::LwCrackNet) = Obs::LwInert; o.lw = o.lwPattern = Vec3(); o.fillerGlow = 0; }
 	}
 	if (s.inclusions.size() > (size_t)MaxInclusions) s.inclusions.resize(MaxInclusions);
+	if (wish) { for (Feature& f : s.features) if (f.obs != Obs::ColourSheet) s.facts.push_back(f.obs); return s; }      // where to look is worked out when asked for
 	FindSights(s);
 	for (Feature& f : s.features)
 	{
@@ -779,6 +800,8 @@ inline Stone Generate(int profile, uint64_t seed)
 	}
 	return s;
 }
+
+inline Stone Generate(int profile, uint64_t seed) { return Generate(Profiles()[profile], profile, seed); }
 
 // Face up in the immersion cell, where light goes nearly straight, so a thing lies where it seems to lie.
 inline Sight Soaked(const Stone& s, Obs o)

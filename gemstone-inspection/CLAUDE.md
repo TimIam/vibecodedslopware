@@ -8,6 +8,8 @@ On 29 December 2026, in short: start everyone's bench progress again and ask twi
 
 Later on 29 December 2026: "the geometric growth sectors are almost impossible for a human to detect. So fix that somehow, and then also make it downloadable so that you can choose to play the game in the web or play it offline".
 
+On 31 December 2026: "Add a 'create-a-gem' mode at the bottom of the main screen. Allow the material to be selected, allow all things to be toggled on and off (within the material chosen), allow any cut, and inclusions to be moved around within reasonable bounds (nothing floating outside the cut face for example.)" And: "Double-check the logic and the research on diamond afterglow".
+
 This is the browser version of an Unreal Engine 5.9 game kept outside this repository. Both share the same rules, stones and gem shader; only the screens are separate.
 
 ## Where things are
@@ -15,6 +17,7 @@ This is the browser version of an Unreal Engine 5.9 game kept outside this repos
 - `game.js`: screens, controls, saving (`localStorage` keys `gemstone-inspection`, `gemstone-inspection-picture`, and `gemstone-inspection-version`: a save older than 2 keeps only its lessons and its place in the row of stones). `style.css`, `index.html`.
 - `eyepiece.js`: draws the stone, a path tracer in WebGL 2. It fits its work to the graphics card and adds samples while nothing moves. A few samples a pixel have to look finished, because Tim found the grain after every focus or zoom step too slow and "like an electron microscope". So: evenly spread samples (`even`), the old picture moved along on zoom and focus (`carry`), and a filter that smooths only what is still uncertain (`doubt`, `clean`). The blur of things out of focus is traced, not filtered: keep it. How deep the focus is: `ApertureAt` in `GemStone.h`. For the stereoscope it keeps two sets of samples, one for each eye; the right eye's picture is on the left. `g.eye(angle)` moves the rules' eye, also for clicks.
 - `gem.wasm`: stones, instruments, evidence and marking. Built from `tools/bridge.cpp` and `tools/core/*.h`. `rules.js` loads it.
+- Create a gem: the rules are `tools/core/GemMake.h` (what each material offers, which switches go together, what moves as one thing, how the faces stop it), its screens are `drawMaker` and `drawMade` in `game.js`. The last creation is kept in `localStorage` under `gemstone-inspection-creation`. Only what the evidence table lists for a material is on offer.
 - `dials.js`: draws the refractometer, dichroscope and spectroscope, for the instruments and for their reference pictures alike, so scale and zoom stay the same.
 - `printer.js`: prints a laboratory report. Its text comes from `tools/core/GemReport.h`: findings only, never a conclusion.
 - `offline.js`: the offline copy, one HTML file put together in the player's browser from the files this page serves, so there is no second copy to keep up to date. A new module goes in its `MODULES`; a new kind of file goes through `picture()` or it is missing offline. Modules are imported as `'./name.js'` in single quotes, which it rewrites.
@@ -25,7 +28,7 @@ This is the browser version of an Unreal Engine 5.9 game kept outside this repos
 
 ```
 node gemstone-inspection/tools/sync.mjs <Unreal project>   # copy rules, shader, tests, sources; without a path: only optics.js
-wsl -e bash gemstone-inspection/tools/build.sh             # gem.wasm
+bash gemstone-inspection/tools/build.sh                    # gem.wasm; Git Bash is enough, it finds the Android NDK
 wsl -e bash gemstone-inspection/tools/check.sh             # rules, play, instruments and visibility tests, cuts too, about 70 s
 node gemstone-inspection/tools/native.mjs                  # gem.wasm makes the same stones as the tested build
 wsl -e bash gemstone-inspection/tools/pictures.sh          # after a shader change, then:
@@ -45,6 +48,8 @@ Append it: new classes, features, profiles and lessons go at the end of their li
 
 ## Traps
 
+- **Afterglow.** Published for HPHT: dark under the lamp and glowing after it (2 of 44), and blue that turns to orange (13 of 42 had the orange part). Not published for CVD, so a CVD stone that is dark under short wave never glows on here. Lesson 4 once showed exactly that.
+- In a gem of the player's own, each part of the stone rolls its own dice (`fresh` in `GemStone.h`), so that switching one thing leaves the rest where it is. A new random draw there needs its own `fresh`. `test_make.cpp` drags everything in every material and cut and checks that nothing leaves the stone.
 - **Stones must not depend on the compiler.** C++ leaves the order of arguments open, so random draws go in braces or in statements of their own. `tools/tests/stones.cpp` compares 948 stones with `GemExpected.h`; the Unreal project does the same with its own compiler, so both games make the same stones.
 - The browsers on Windows turn the shader into Direct3D code. Loops written out at full length took that compiler over 40 s; now it is about 4 s, because loop lengths come from uniforms and `tools/web-optics.glsl` has web versions of a few functions. Time it after any shader change.
 - `reference.mjs`, `play.mjs` and `check-pictures.mjs` work the graphics card hard. When Tim is playing, run them on the Mac Mini instead.

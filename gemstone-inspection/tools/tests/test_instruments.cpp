@@ -112,6 +112,14 @@ int main(int argc, char** argv)
 		s.SetTool(Tool::Afterglow); s.SetLamp(Lamp::Afterglow); s.Tick(3); const float at3 = Sum(Mean(s)); s.Tick(9); const float at12 = Sum(Mean(s));
 		if (has(Obs::GlowNone)) CHECK(at3 < 0.02f, "should not glow on, %.3f", at3);
 		if (has(Obs::GlowLong)) CHECK(at3 > 0.04f && at12 > 0.02f, "should glow on, %.3f then %.3f", at3, at12);
+		if (has(Obs::GlowBrief)) CHECK(at12 < 0.02f, "a short glow should be gone, %.3f", at12);
+		if (has(Obs::GlowLong) || has(Obs::GlowShift))
+		{
+			s.SetLamp(Lamp::Afterglow); s.Tick(1); const Vec3 first = Mean(s); s.Tick(34); const Vec3 last = Mean(s);
+			if (has(Obs::GlowShift)) CHECK(first.z > first.x * 1.5f && last.x > last.z * 1.1f, "should turn from blue to orange, %.3f %.3f %.3f to %.3f %.3f %.3f", first.x, first.y, first.z, last.x, last.y, last.z);
+			else CHECK(std::fabs(first.x / Sum(first) - last.x / Sum(last)) < 0.06f, "should keep its colour");
+		}
+		if (st.truth == Class::DiaCVD && has(Obs::SwInert)) CHECK(has(Obs::GlowNone), "no source has a CVD stone that is dark under the lamp and glows after it");
 		if (pictures && seed == 1)
 		{
 			struct T { const char* name; Tool tool; Lamp lamp; }; const T tools[] = { { "0pol", Tool::Polariscope, Lamp::LongWave }, { "1lw", Tool::UVLamp, Lamp::LongWave }, { "2sw", Tool::UVLamp, Lamp::ShortWave }, { "3glow", Tool::Afterglow, Lamp::Afterglow }, { "4duv", Tool::DeepUV, Lamp::ShortWave }, { "5over", Tool::Microscope, Lamp::LongWave } };

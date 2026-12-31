@@ -136,6 +136,15 @@ dialog::backdrop{background:#0c0d12c9}
 #page a{color:#0b57a8}
 #page dl{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:6px 8px;padding-top:10px;overflow-wrap:anywhere;font-size:14px}#page dd{margin:0}#page dt{font-weight:700}
 
+/* a gem of your own */
+.choose{display:grid;gap:4px;font-weight:700}
+.choose select{width:100%}
+.made{display:grid;gap:5px;padding-bottom:4px}
+.made>button{display:grid;gap:1px}.made>button small{color:inherit;opacity:.78}
+.made .row button{min-height:32px;padding:3px 9px;font-size:14px}
+.held{display:grid;gap:6px;padding:11px 13px;border:1px solid #b9d0e6;border-radius:2px;background:linear-gradient(var(--lining) 0 6px,#fbfdff 6px);padding-top:16px}
+@media(min-width:1061px){.held{position:sticky;top:-14px;z-index:1;box-shadow:0 3px 8px #1a2b4022}}
+
 /* narrow windows and phones: the stone stays on top, the panels take turns under it */
 @media(max-width:1060px){
   #bench{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"middle" "tabs" "panel"}

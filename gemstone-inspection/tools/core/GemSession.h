@@ -4,6 +4,7 @@
 #include "GemCase.h"
 #include "GemTexts.h"
 #include "GemReport.h"
+#include "GemMake.h"
 #include <functional>
 
 namespace Gem
@@ -30,12 +31,12 @@ inline const std::vector<Lesson>& Lessons()
 	  "The crystal grew outwards from a seed as a cube and an octahedron at once, and each kind of face took up nitrogen differently. That leaves the cross. The metal is left over from the melt it grew in." },
 	{ "Modern HPHT", "hpht_included", { Obs::MetalFlux, Obs::SwYellowGreen, Obs::GlowLong }, Stage::TradeDesk, false,
 	  "Pressure-grown in the last few years. Colourless.",
-	  "Colourless stones seldom show growth sectors. Find the metal first. Then use the ultraviolet lamps: little or nothing under long wave, more under short wave, the reverse of a natural stone. Switch the lamp off and watch how long it goes on glowing.",
-	  "Metal, a short-wave glow stronger than the long-wave one, and a long afterglow: three independent signs of HPHT growth. Any one alone would be only a suspicion." },
+	  "Colourless stones seldom show growth sectors. Find the metal first. Then use the ultraviolet lamps: little or nothing under long wave, more under short wave, the reverse of a natural stone. Switch the lamp off and watch for half a minute. This one keeps its colour as it fades. Others turn from blue to orange.",
+	  "Metal, a short-wave glow stronger than the long-wave one, and a long afterglow: three independent signs of HPHT growth. Any one alone would be only a suspicion. Some stones of this kind look dark under both lamps and glow only once the lamp is off." },
 	{ "Modern CVD", "cvd_treated", { Obs::DeepStriations }, Stage::Laboratory, false,
 	  "Grown from gas, layer by layer, then heated to improve its colour.",
-	  "Go over it at the microscope if you like: there may be nothing, or a few black specks that a natural stone could have as well. The polariscope shows weak or cross-hatched strain. None of that is proof. Now use the deep-ultraviolet imager and turn the stone over to its pavilion.",
-	  "The fine parallel lines are where each layer grew on the last. Only a laboratory instrument shows them. At an ordinary bench the honest answer for a stone like this is to send it on." },
+	  "Go over it at the microscope if you like: there may be nothing, or a few black specks that a natural stone could have as well. The polariscope shows weak or cross-hatched strain. The afterglow is usually nothing at all. None of that is proof. Now use the deep-ultraviolet imager and turn the stone over to its pavilion.",
+	  "The fine parallel lines are where each layer grew on the last. Only a laboratory instrument shows them. A long afterglow would have spoken for HPHT and not for CVD. At an ordinary bench the honest answer for a stone like this is to send it on." },
 	{ "Natural ruby", "@ruby_natural", { Obs::SilkLong, Obs::NaturalCrystal, Obs::NoFiller }, Stage::TradeDesk, false,
 	  "Unheated, from the reference collection.",
 	  "Swing the fibre light round the stone and tilt it a little at a time. At one angle fine needles flash in three directions, sixty degrees apart. That is rutile silk. Then look for small crystals with sharp, clean outlines. Last, switch to overhead light, see that no crack holds a filler, and write that down too.",
@@ -91,7 +92,7 @@ struct Progress
 	static int Needed(int stage = 0) { return 3 << stage; }
 };
 
-enum class Mode { Lesson = 0, Case, Practice };
+enum class Mode { Lesson = 0, Case, Practice, Create };
 
 class Session
 {
@@ -151,6 +152,40 @@ public:
 		const int p = ProfileOf(k, r); c.stone = Generate(p, r.Next()); c.claim = k; c.sender = "Reference collection"; Reset();
 	}
 
+	// ------------------------------------------------------------ a stone made to order
+	Making make; int held = -1;          // held: the thing in the stone that is being moved, an index into make.things
+	void StartCreate(int profile, uint64_t seed)
+	{
+		mode = Mode::Create; lesson = -1; held = -1; make = Making::Usual(profile, seed); c = Case(); c.stage = Stage::Laboratory; c.seed = seed; c.sender = "Your own design"; Rebuild(true); Reset();
+	}
+	// After any change to `make`. fresh: another cut or size, so the microscope starts over too.
+	void Rebuild(bool fresh)
+	{
+		const Obs was = held >= 0 ? make.things[held].obs : Obs::Count; const int n = held >= 0 ? make.things[held].n : 0; held = -1;
+		c.stone = make.Build(); c.claim = c.stone.truth; c.tools = ToolsFor(Stage::Laboratory, species());
+		for (int i = 0; i < (int)make.things.size(); i++) if (was != Obs::Count && make.things[i].obs == was && make.things[i].n == n) held = i;
+		if (fresh) HomeView(); else version++;
+	}
+	// The thing at this point of the eyepiece, seen directly and not as a reflection. -1: none.
+	int ThingAt(float px, float py) const { const Pick k = PickRay(SceneData(), px, py, 0); return k.inclusion < 0 ? -1 : make.ThingOf(k.inclusion); }
+	// Moves the held thing: dx, dy in half fields across the picture, dz in mm towards the lens. True when it could go all the way.
+	bool MoveHeld(float dx, float dy, float dz)
+	{
+		if (held < 0) return false; const float f = FieldAt(mag); const Vec3 d = scope.row0 * (dx * f) + scope.row1 * (dy * f) + scope.row2 * dz, was = make.things[held].at;
+		const bool whole = make.Move(c.stone, held, was + d); version++;
+		scope.focus += Dot(scope.row2, make.things[held].at - was) / c.stone.optics.index.y; return whole;      // stays as sharp as it was: depth looks shallower from above
+	}
+	void PutBack() { if (held < 0) return; const Thing t = make.things[held]; auto& m = make.moved; for (size_t i = 0; i < m.size(); i++) if (m[i].obs == t.obs && m[i].n == t.n) { m.erase(m.begin() + i); break; } Rebuild(false); }
+	// Turns the microscope to one thing. False: it cannot be seen from any side, so the stone lies in the immersion cell instead.
+	bool FindThing(int i)
+	{
+		if (i < 0 || i >= (int)make.things.size()) return false; Stone t = c.stone; const Obs o = make.things[i].obs; held = i;
+		t.features.assign(1, Feature{ o, Sight() }); for (size_t k = 0; k < t.inclusions.size(); k++) t.inclusions[k].feature = make.ThingOf((int)k) == i ? 0 : -1;
+		FindSights(t); if (o != Obs::ColourSheet && t.features[0].sight.found) { Look(t.features[0].sight); return true; }
+		Sight g = SideOn(c.stone); if (o != Obs::ColourSheet) { g.yaw = 0.2f; g.pitch = 0; View v = ViewFrom(g); const Vec3 p = make.things[i].at; g.x = Dot(v.row0, p); g.y = Dot(v.row1, p); g.focus = Dot(v.row2, p); g.mag = 40; }
+		Look(g); return false;
+	}
+
 	// ------------------------------------------------------------ microscope controls. dx, dy in fractions of the field
 	void Turn(float dx, float dy, float spin)
 	{
@@ -181,7 +216,7 @@ public:
 	void Look(const Sight& g) { if (!g.found) return; tool = Tool::Microscope; const View v = ViewFrom(g); const float az = scope.azimuth, el = scope.elevation; scope = v; mag = g.mag; if (v.light != Light::Fiber && v.light != Light::Overhead) { scope.azimuth = az; scope.elevation = el; } version++; }
 
 	// time only matters for the afterglow
-	void Tick(float seconds) { if (tool == Tool::Afterglow && lamp == Lamp::Afterglow) { lampSeconds += seconds; if (c.stone.optics.phosSeconds > 0 && lampSeconds < 60) version++; } }
+	void Tick(float seconds) { if (tool == Tool::Afterglow && lamp == Lamp::Afterglow) { lampSeconds += seconds; if (c.stone.optics.phosSeconds > 0 && lampSeconds < 180) version++; } }
 
 	static bool Pictured(Tool t) { return t == Tool::Microscope || t == Tool::Immersion || t == Tool::Polariscope || t == Tool::UVLamp || t == Tool::Afterglow || t == Tool::DeepUV; }
 

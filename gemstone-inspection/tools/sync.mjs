@@ -10,7 +10,7 @@ if (from) {
     fs.writeFileSync(path.join(here, 'tools/core', f), t);
   }
   fs.mkdirSync(path.join(here, 'tools/tests'), { recursive: true });
-  for (const f of ['stones.cpp', 'cuts.cpp', 'test_core.cpp', 'test_play.cpp', 'test_instruments.cpp', 'visibility.cpp', 'render.h'])
+  for (const f of ['stones.cpp', 'cuts.cpp', 'test_core.cpp', 'test_play.cpp', 'test_instruments.cpp', 'visibility.cpp', 'test_make.cpp', 'render.h'])
     fs.writeFileSync(path.join(here, 'tools/tests', f), fs.readFileSync(path.join(from, 'Tests', f), 'utf8').replaceAll('../Source/GemCore/Public/', '../core/'));
   // the numbered source lists behind the handbook: code -> [text, link]
   const all = {};

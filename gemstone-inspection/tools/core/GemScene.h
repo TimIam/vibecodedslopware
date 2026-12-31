@@ -54,8 +54,13 @@ struct Optics
 	// what glows, by lamp: base and in-pattern colours
 	Vec3 lw, lwPattern, sw, swPattern, deep, deepPattern;
 	Growth glowGrowth = Growth::None;
-	float phosSeconds = 0;                   // time for the short-wave afterglow to fall to 1/e
-	Vec3 phos;
+	// Afterglow: up to two bands, each with its own colour and the seconds it takes to fall to a half. When the second lasts longer, the colour changes as it fades.
+	float phosSeconds = 0, phosLateSeconds = 0;
+	Vec3 phos, phosLate;
+	// Measured decays in HPHT diamond are hyperbolic and not exponential: quick at first, then a long tail.
+	static float Fade(float t, float half) { const float k = 1 + 0.41421f * t / half; return half > 0 ? 1 / (k * k) : 0; }
+	// With two bands the last of the first one goes faster than measured: its long tail over the other colour would make gray on a screen, where the sources saw orange.
+	Vec3 GlowAfter(float t) const { return phos * (phosLateSeconds > 0 ? std::exp(-0.6931f * t / phosSeconds) : Fade(t, phosSeconds)) + phosLate * Fade(t, phosLateSeconds); }
 	float bath = 1.74f;                      // index of the liquid in the immersion cell, chosen to suit the stone
 	float fillerGlow = 0;                    // chalky glow of a filler under long wave
 	Vec3 dichroO, dichroE;                   // the two windows of the dichroscope, as light: decided with the reading, so they always agree
@@ -114,7 +119,7 @@ inline std::vector<Vec4> Pack(const CutShape& cut, const Optics& o, const std::v
 	if (v.lamp == Lamp::LongWave) { a = o.lw; b = o.lwPattern; }
 	if (v.lamp == Lamp::ShortWave) { a = o.sw; b = o.swPattern; }
 	if (v.lamp == Lamp::DeepUV) { a = o.deep; b = o.deepPattern; deep = 1; }
-	if (v.lamp == Lamp::Afterglow && o.phosSeconds > 0) { a = o.phos * std::exp(-v.lampSeconds / o.phosSeconds); b = a; }
+	if (v.lamp == Lamp::Afterglow && o.phosSeconds > 0) { a = o.GlowAfter(v.lampSeconds); b = a; }
 	d[14] = Vec4(a, deep);
 	d[15] = Vec4(b, uv ? (float)o.glowGrowth : 0);
 	d[16] = Vec4((float)o.strain, o.strainStrength, o.strainFreq, o.growthSeed);
