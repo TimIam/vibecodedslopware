@@ -16,6 +16,20 @@
 if (matchMedia("(display-mode:standalone)").matches || new URLSearchParams(location.search).has("app")) document.documentElement.classList.add("app");
 try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("loudpad-settings") || "{}").theme || "auto"; } catch {}
 </script>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/loudpad/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/loudpad/">
+<meta property="og:title" content="Loudpad: A Notepad That Reads Aloud">
+<meta property="og:description" content="A free notepad that reads your text aloud. Tabs, find and replace, open and save real text files, and a choice of Microsoft voices that highlight each word as they go.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/loudpad.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Loudpad: notepad · text to speech · tool">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Loudpad","url":"https://vibecodedslopware.com/loudpad/","description":"A free notepad that reads your text aloud. Tabs, find and replace, open and save real text files, and a choice of Microsoft voices that highlight each word as they go.","image":"https://vibecodedslopware.com/og/loudpad.png","applicationCategory":"EntertainmentApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
 </head>
 <body>
 <nav class="site-topbar" aria-label="Site">

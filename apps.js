@@ -50,9 +50,23 @@ window.SLOPWARE = {
     }
    ]
   },
+  "loudpad": {
+   "prompts": 2,
+   "tokens": 245179,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-31T10:13:07-07:00",
+     "note": "a notepad that reads aloud with Microsoft's voices",
+     "prompts": 2,
+     "tokens": 245179
+    }
+   ]
+  },
   "opening-night": {
    "prompts": 1,
-   "tokens": 360449,
+   "tokens": 375022,
    "sharedWith": null,
    "versions": [
     {
@@ -60,7 +74,7 @@ window.SLOPWARE = {
      "date": "2026-12-31T08:44:02-07:00",
      "note": "a chess opening trainer with 49 openings and 145 lines",
      "prompts": 1,
-     "tokens": 360449
+     "tokens": 375022
     }
    ]
   },

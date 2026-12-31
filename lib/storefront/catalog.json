@@ -607,6 +607,17 @@
     }
    ]
   },
+  "loudpad": {
+   "title": "Loudpad: A Notepad That Reads Aloud",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/loudpad/",
+     "label": "/loudpad/"
+    }
+   ]
+  },
   "mark-and-the-benches": {
    "title": "Mark and the Benches",
    "listings": [
