@@ -38,12 +38,12 @@ function ask(parts, done) {
 }
 
 const seeThrough = m => m.userData.baseT ?? m.transparent;      // by nature, not because it is sneaking just now (main.js)
-// the meshes of a character that go into its figure: [mesh, part]; null if they do not hang on the same bones
+// the meshes of a character that go into its figure: [mesh, part]; null if they do not hang on the same bones. (Not its siege armour's own simple mesh, wear.js.)
 function pieces(c) {
   const partOf = new Map(); for (const [p, ms] of Object.entries(c.parts)) for (const m of ms) partOf.set(m, p);
   const out = []; let bones = null, bind = null, ok = true;
   c.inst.traverse(m => {
-    if (!m.isSkinnedMesh || m.name === 'shadow' || Array.isArray(m.material) || seeThrough(m.material) || !m.geometry.attributes.color) return;
+    if (!m.isSkinnedMesh || m.name === 'shadow' || m.name === 'simple' || Array.isArray(m.material) || seeThrough(m.material) || !m.geometry.attributes.color) return;
     if (!bones) { bones = m.skeleton; bind = m.bindMatrix; } else if (m.skeleton !== bones || !m.bindMatrix.equals(bind)) ok = false;
     out.push([m, partOf.get(m) || 'body']);
   });

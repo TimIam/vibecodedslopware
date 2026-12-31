@@ -308,7 +308,10 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
     if (!o || !o.parent) { o = R.obj = objOf(e.id) || null; R.sig = -1; R.mats = null; }
     if (!o) return;
     const holder = o.children[0], sig = holder ? holder.children.length : 0;
-    if (R.h === 0 && sig > 0 && e.alive) {      // measure the loaded model once: effects sit at its real chest and head
+    const body = o.userData.char;
+    if (R.h === 0 && sig > 0 && e.alive && body) {      // a character: its own height gives its girth. A box round it would take in its weapon, its siege gear and what is hidden, and its rings grew to 14 m
+      R.h = body.height(); R.r = clamp(R.h * 0.27, 0.4, 3.6);
+    } else if (R.h === 0 && sig > 0 && e.alive) {      // measure the loaded model once: effects sit at its real chest and head
       o.updateMatrixWorld(); _box.setFromObject(o);      // (its bones are not kept up while it is out of the picture: js/cull.js)
       const h = _box.max.y - _box.min.y;
       if (h > 0.15 && h < 40) { R.h = h; R.r = clamp(Math.max(_box.max.x - _box.min.x, _box.max.z - _box.min.z) * 0.42, 0.4, 3.6); } else R.h = -1;
@@ -1064,7 +1067,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
               case 'up': for (let q = 0; q < 3; q++) { const an = now * 1.6 + q * TAU / 3, sh = q === 0 ? 'can' : q === 1 ? 'box' : 'jar'; SD.imm(sh, sh === 'can' ? SP.canlabel : sh === 'box' ? SP.board : SP.white, x + Math.cos(an) * (br + 0.5), cy + 0.12 * Math.sin(now * 3 + q * 2), z + Math.sin(an) * (br + 0.5), 0.3, 0.34, 0.3, 0.2, now * 2, 0.15, q === 2 ? 0xe04a4a : 0xffffff); } break;
               case 'chant': case 'song': {
                 const ph = fr(now * 0.55 + e.id * 0.37), song = s.k === 'song', me = e === hero || a.src === e.id;
-                if (me) PD.immFlat(DC.wave, x, 0.058, z, 2 + ph * 8, 2 + ph * 8, now * 0.3, c, (1 - ph) * (1 - ph) * 0.55, 0.3);
+                if (me) PD.immFlat(DC.wave, x, 0.058, z, 1.5 + ph * 3.5, 1.5 + ph * 3.5, now * 0.3, c, (1 - ph) * (1 - ph) * 0.55, 0.3);
                 PD.immFlat(DC.ring, x, 0.059, z, br * 3.8, br * 3.8, -now * 0.6, c, 0.6, 0.15);
                 if (song && me) RB.coil(x, z, 0.55 + 0.06 * Math.sin(now * 3), 0.75, br + 0.55, 0.82, 0.2, RS.stave, c, 0xffffff, 0.95, 1, now * 1.1);
                 if (tick(song ? 2.2 : 1.4)) { const i = spr(song ? SP.note : a.key === 'chant_safety' ? SP.hardhat : SP.horn, x + rs(0.8), hy - 0.2, z + rs(0.8), rs(0.5), 1.1, rs(0.5), 1.3, 0.3, 0.5, 0xffffff, song ? c : 0xffffff, 1, 0); PS.rot[i] = rs(0.4); PS.vr[i] = rs(1.2); PS.fin[i] = 0.15; PS.fol[i] = e.id; }
@@ -1226,6 +1229,7 @@ export function createVfx({ scene, camera, G, objOf, quality = null, amount = nu
   let low = lowGfx(), much = 1; const LK = 0.3;   // LK: how scene light units map to the 0..1 the sprites are lit with
   const api = {
     manual: false, pools: { PS, PD, RB, SD, ZN },
+    sizeOf(id, again = false) { const R = recs.get(id); if (R && again) R.h = R.r = 0; return R ? { h: R.h, r: R.r } : null; },      // what the rings round somebody go by (again: measure anew, next frame)
     advance(s) { queued += s; },
     screen(x, y, z) { camera.updateMatrixWorld(); _v.set(x, y + landAt(x, z), z).project(camera); if (!camera.isOrthographicCamera && _v.z >= 1) return [-1e5, -1e5]; return [(_v.x + 1) * 0.5 * innerWidth, (1 - _v.y) * 0.5 * innerHeight]; },
     stats() { return { sprites: PS.n, decals: PD.n, drawn: PS.count + PD.count, floaters: FT.filter(f => f.on).length, projectiles: PR.filter(p => p.on).length, deferred: Q.filter(q => q.on).length, recs: recs.size, trauma: +feel.trauma.toFixed(3), stop: +Math.max(0, feel.stop).toFixed(3), breaths: BR.filter(b => b.on).length, ribbons: RB.stats().live, solids: SD.stats().live, shells: SD.stats().shells, zones: ZN.count, load: +qk.toFixed(2), light: +POOL_U.uAdd.value.toFixed(2) }; },

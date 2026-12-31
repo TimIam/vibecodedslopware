@@ -17,8 +17,11 @@ await p.evaluate(async () => {
   const A = window.__ad, G = A.G; await A.newChar({ name: 'Cleaver', cls: 'butcher', race: 'tuskling', ruleset: 'pve' }); A.closeModals(); A.setLevel(20); A.teleport('field', { zone: 'middling_wood' }); A.closeModals();
   const C = (await import('/aisle-of-the-damned/js/classes.js')).CLASS_IDS, R = ['hearthfolk', 'brassborn', 'glimmerfae', 'mosskin', 'tuskling'], { state } = await import('/aisle-of-the-damned/js/simple.js'), h = G.hero;
   window.peers = Array.from({ length: 60 }, (_, i) => { const r = 1.5 + 7 * Math.sqrt((i + 1) / 60), a = i * 2.4; return { id: 'b' + i, name: 'B' + i, cls: C[i % 10], race: R[(i * 3) % 5], real: true, zone: G.zoneId, x: h.x + Math.cos(a) * r, z: h.z + Math.sin(a) * r * 0.7, face: i }; });
+  // half of them in siege gear, whose armour has a simple mesh of its own: it must not be taken for a part of the figure
+  const { SIEGE_GEAR } = await import('/aisle-of-the-damned/js/siege/art/gear/index.js'), { classLook } = await import('/aisle-of-the-damned/js/chars.js'), wear = Object.entries(SIEGE_GEAR).filter(([, P]) => P.wear && P.slot !== 'ring');
+  window.peers.forEach((q, i) => { if (i % 2) return; const L = classLook(q.cls, 4, i), [id, P] = wear[(i / 2) % wear.length]; L[P.slot] = { base: P.base || L[P.slot]?.base, rarity: 'legendary', level: 25, legendary: id }; q.look = L; });
   Object.defineProperty(G, 'others', { configurable: true, get: () => window.peers, set() { } });
-  const find = id => A.objOf('o' + id);
+  window.dressed = window.peers.slice(); const find = id => A.objOf('o' + id);
   window.run = async n => { for (let i = 0; i < n; i++) { h.hp = h.maxHp; A.step(17); A.render(); await new Promise(r => setTimeout(r, 25)); } };
   window.who = id => { const g = find(id), s = state(g), c = g?.userData.char; return !g ? null : { on: !!s?.on, was: s?.was, now: s?.now, drawn: (() => { let n = 0; g.traverse(o => { if (o.isMesh && o.name !== 'blob' && o.layers.mask && o.visible && o.parent.visible) n++; }); return n; })(), sig: c?.simple?.sig, op: c?.simple?.mat?.opacity, em: c?.simple?.mat?.emissive.getHex() }; };
   window.char = id => find(id).userData.char;
@@ -38,5 +41,11 @@ const s5 = await p.evaluate(async () => { const A = window.__ad; A.crowd(Infinit
 ok(s5.all.simple === 0, 'everybody whole when asked', JSON.stringify(s5.all)); ok(!s5.one.on, 'five people are five whole people', JSON.stringify(s5.few));
 const s6 = await p.evaluate(async () => { const A = window.__ad; window.peers = []; for (const [m, o] of [['town', {}], ['field', { zone: 'middling_wood' }], ['town', {}]]) { A.teleport(m, o); A.closeModals(); await window.run(12); } return A.crowd(); });
 ok(s6.full + s6.simple > 0, 'other places afterwards', JSON.stringify(s6));
+// the crowd walks past, so everybody is near once and far once
+const s7 = await p.evaluate(async () => { const A = window.__ad, h = A.G.hero; window.peers = Array.from({ length: 40 }, (_, i) => ({ ...window.dressed[i], zone: A.G.zoneId, x: h.x + i * 0.8 - 26, z: h.z + (i % 3) })); for (let n = 0; n < 40; n++) { for (const q of window.peers) q.x += 0.6; await window.run(3); } return A.crowd(); });
+ok(s7.simple > 0, 'a crowd in siege gear walks past', JSON.stringify(s7));
+// rings go by the body, not by what it holds: nine metres of plank in the hand change nothing
+const s8 = await p.evaluate(async () => { const A = window.__ad, T = await import('three'), id = A.G.hero.id, o = A.objOf('e' + id); window.peers = []; await window.run(4); const was = window.__vfx.sizeOf(id), m = new T.Mesh(new T.BoxGeometry(9, 0.1, 0.1)); o.add(m); window.__vfx.sizeOf(id, true); await window.run(4); const now = window.__vfx.sizeOf(id); o.remove(m); return { was, now }; });
+ok(s8.now?.r > 0.3 && s8.now.r < 0.8 && s8.now.h < 3, 'the rings round a hero fit the hero', JSON.stringify(s8));
 ok(!errors.length, 'no errors', errors.slice(0, 4).join(' | '));
 await b.close(); server.close(); process.exit(bad ? 1 : 0);
