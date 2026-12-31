@@ -63,16 +63,16 @@ window.SLOPWARE = {
    ]
   },
   "mark-and-the-benches": {
-   "prompts": 3,
-   "tokens": 674189,
+   "prompts": 4,
+   "tokens": 793614,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-30T14:57:31-07:00",
      "note": "a cartoon picture book about AI benchmarks",
-     "prompts": 3,
-     "tokens": 674189
+     "prompts": 4,
+     "tokens": 793614
     }
    ]
   },
@@ -380,7 +380,14 @@ window.SLOPWARE = {
      "date": "2026-12-29T18:17:49-07:00",
      "note": "Modern CVD can be named only at the Laboratory bench",
      "prompts": 0,
-     "tokens": 304805
+     "tokens": 47557
+    },
+    {
+     "n": 13,
+     "date": "2026-12-31T06:16:58-07:00",
+     "note": "create a gem of your own, and the afterglow as it is published",
+     "prompts": 0,
+     "tokens": 257248
     }
    ]
   },
@@ -820,9 +827,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 854,
-     "date": "2026-12-30T11:48:04-07:00",
-     "note": "ghosts fly back to their body"
+     "n": 855,
+     "date": "2026-12-31T05:23:47-07:00",
+     "note": "ghost flight migration is live"
     }
    ]
   },
