@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "opening-night": {
+   "prompts": 1,
+   "tokens": 360449,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-31T08:44:02-07:00",
+     "note": "a chess opening trainer with 49 openings and 145 lines",
+     "prompts": 1,
+     "tokens": 360449
+    }
+   ]
+  },
   "murmuration": {
    "prompts": null,
    "tokens": null,
