@@ -690,6 +690,17 @@
     }
    ]
   },
+  "opening-night": {
+   "title": "Opening Night: Chess Opening Trainer",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/opening-night/",
+     "label": "/opening-night/"
+    }
+   ]
+  },
   "orbital-bear": {
    "title": "Orbital Bear",
    "listings": [
