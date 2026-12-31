@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Loudpad: A Notepad That Reads Aloud</title>
+<meta name="description" content="A free notepad that reads your text aloud. Tabs, find and replace, open and save real text files, and a choice of Microsoft voices that highlight each word as they go.">
+<meta name="theme-color" content="#e9edf2" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#1d2126" media="(prefers-color-scheme:dark)">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<script>
+// In its own window (installed, or opened with ?app) there is no website bar.
+if (matchMedia("(display-mode:standalone)").matches || new URLSearchParams(location.search).has("app")) document.documentElement.classList.add("app");
+try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("loudpad-settings") || "{}").theme || "auto"; } catch {}
+</script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+
+<main id="pad">
+  <h1 class="sr">Loudpad, a notepad that reads aloud</h1>
+  <div id="tabrow"><div id="tabs" role="tablist" aria-label="Open files"></div><button id="newtab" type="button" title="New tab" aria-label="New tab">+</button></div>
+  <div id="bar">
+    <div id="menus" role="menubar" aria-label="Menu"></div>
+    <div id="voicebar" role="group" aria-label="Read aloud">
+      <button id="read" type="button" title="Reads the selection, or from the cursor (Ctrl+Enter)"><svg viewBox="0 0 16 16" aria-hidden="true"><path/></svg><span>Read aloud</span></button>
+      <button id="stop" type="button" title="Stop (Esc)" aria-label="Stop reading" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg></button>
+      <button id="back" type="button" title="Back a sentence" aria-label="Back a sentence" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h2v10H2zM14 3v10L5 8z"/></svg></button>
+      <button id="fwd" type="button" title="Next sentence" aria-label="Next sentence" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 3h2v10h-2zM2 3v10l9-5z"/></svg></button>
+      <label class="pick">Voice <select id="voice"></select></label>
+      <label class="pick">Speed <input id="rate" type="range" min="0.5" max="3" step="0.1"><output id="rateout" for="rate"></output></label>
+    </div>
+  </div>
+  <form id="find" hidden>
+    <input id="q" type="text" placeholder="Find" aria-label="Find" autocomplete="off" spellcheck="false">
+    <button id="prev" type="button" title="Find previous (Shift+F3)" aria-label="Find previous">↑</button>
+    <button id="next" type="submit" title="Find next (F3)" aria-label="Find next">↓</button>
+    <span id="hits" role="status"></span>
+    <span id="replacing"><input id="r" type="text" placeholder="Replace with" aria-label="Replace with" autocomplete="off" spellcheck="false">
+    <button id="rone" type="button">Replace</button><button id="rall" type="button">Replace all</button></span>
+    <label><input id="mcase" type="checkbox"> Match case</label><label><input id="mword" type="checkbox"> Whole word</label>
+    <button id="findx" type="button" aria-label="Close find">✕</button>
+  </form>
+  <div id="note" role="status" hidden><span></span><button type="button" aria-label="Dismiss">✕</button></div>
+  <div id="sheet"><div id="mirror" aria-hidden="true"></div></div>
+  <footer id="status">
+    <span id="s-pos"></span><span id="s-count"></span><span id="s-privacy"></span>
+    <button id="s-zoom" type="button" title="Back to 100%"></button><button id="s-eol" type="button" title="Line endings"></button><button id="s-enc" type="button" title="Encoding"></button>
+  </footer>
+</main>
+<pre id="paper" aria-hidden="true"></pre>
+<div id="menu" role="menu" hidden></div>
+<dialog id="ask"><form method="dialog"><h2></h2><div class="body"></div><div class="buttons"></div></form></dialog>
+<input id="picker" type="file" multiple hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

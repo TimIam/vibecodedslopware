@@ -1,4 +1,5 @@
 // Home page clips: node tools/card-clips.test.mjs   (needs Chrome)
+// It takes minutes: --part 1/4 checks a quarter of the cards, so four can run side by side.
 // Every clip on a card has its files, nothing plays or downloads until the mouse is on the video, and leaving pauses it.
 import fs from "node:fs";
 import path from "node:path";
@@ -30,8 +31,9 @@ const missing = cards.filter((c) => c.src && (!c.still || !c.still || !fs.exists
 check(!missing.length, `${cards.length - bare.length} clips and stills exist${missing.length ? `; missing: ${missing.map((c) => c.href).join(" ")}` : ""}`);
 const playing = () => page.evaluate(() => [...document.querySelectorAll("video.clip")].filter((v) => !v.paused).map((v) => v.getAttribute("src")));
 check(!(await playing()).length && !fetched.length, "nothing plays or downloads on load");
+const [part, parts] = (/^(\d+)\/(\d+)$/.exec(process.argv[process.argv.indexOf("--part") + 1]) || [0, 1, 1]).slice(1).map(Number);
 const failed = [];
-for (const c of cards.filter((c) => c.src && !missing.includes(c))) {
+for (const c of cards.filter((c, i) => c.src && !missing.includes(c) && i % parts === part - 1)) {
   const v = page.locator(`video.clip[src="${c.src}"]`), card = page.locator(`a.card[href="${c.href}"]`);
   await v.scrollIntoViewIfNeeded(); await card.locator("h2").hover();
   const before = await playing();
