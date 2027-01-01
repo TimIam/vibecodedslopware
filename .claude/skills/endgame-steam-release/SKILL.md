@@ -18,7 +18,9 @@ build, made by CI from `main` and uploaded through Steamworks in the browser.
 All the code is in the three launchers. They hide **every** paid look if one art pack is missing, and new code can need
 new art, so launchers and DLC art go up together.
 
-**Setting a build live is Tim's step.** Upload, commit on no branch, verify, then ask. This repository is public: keep
+**"Release it" from Tim approves the whole release**, setting the build live included: don't stop to ask again. If Tim only
+asked for an upload or an update, upload, commit on no branch, verify, then ask. Either way, verify first and never release
+a build that fails its checks. This repository is public: keep
 account names, hosts and passwords out of this skill. Claude's saved memory (`endgame-steam-desktop`) has those, and the
 folders that make up the live build.
 
@@ -96,9 +98,10 @@ The red "unpublished changes" bar that appears after uploading is about app sett
 
 ## 7. Hand over and record
 
-- Tell Tim the build number, what is in it, what was held back and what was not tested, then ask whether to set it live.
-- After a yes: Builds page, branch `default`, **Preview Change**, check all four depots, confirm. Steam may want an
-  approval on Tim's phone. Check that `default` shows the new number.
+- Tell Tim the build number, what is in it, what was held back and what was not tested. If Tim already said to release it, go
+  straight on; otherwise ask whether to set it live.
+- To set it live: Builds page, branch `default`, **Preview Change**, check all four depots, confirm. Steam asks for an
+  approval on Tim's phone, which only Tim can give: say so at once, then check back after it. Check that `default` shows the new number.
 - Update the `endgame-steam-desktop` memory: build number, commit, live or not, and the exact `--live` folders for next
   time. A build that was uploaded but not set live is **not** the next baseline.
-- itch.io and Epic are separate and need their own yes: see `the-endgame-is-me-desktop/README.md`.
+- itch.io and Epic are separate: they go out only when Tim names them. See see `the-endgame-is-me-desktop/README.md`.
