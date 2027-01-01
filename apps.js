@@ -51,16 +51,16 @@ window.SLOPWARE = {
    ]
   },
   "loudpad": {
-   "prompts": 2,
-   "tokens": 245179,
+   "prompts": 4,
+   "tokens": 269163,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-31T10:13:07-07:00",
      "note": "a notepad that reads aloud with Microsoft's voices",
-     "prompts": 2,
-     "tokens": 245179
+     "prompts": 4,
+     "tokens": 269163
     }
    ]
   },
@@ -674,7 +674,14 @@ window.SLOPWARE = {
      "date": "2026-12-22T03:43:24-07:00",
      "note": "aim follows the mouse, a full Esc menu, and steadier reconnects",
      "prompts": 1,
-     "tokens": 261735
+     "tokens": 231224
+    },
+    {
+     "n": 3,
+     "date": "2026-12-31T21:11:37-07:00",
+     "note": "regenerated with the new smoke, building fade and runaways",
+     "prompts": 0,
+     "tokens": 30511
     }
    ]
   },
@@ -855,9 +862,9 @@ window.SLOPWARE = {
      "note": "Add the fishing and cooking rules"
     },
     {
-     "n": 855,
-     "date": "2026-12-31T05:23:47-07:00",
-     "note": "ghost flight migration is live"
+     "n": 856,
+     "date": "2026-12-31T13:49:38-07:00",
+     "note": "Rings round characters go by the body, not by the weapon it holds; a crowd in siege gear no longer trips the simpler figures"
     }
    ]
   },
@@ -3747,6 +3754,13 @@ window.SLOPWARE = {
      "n": 17,
      "date": "2026-12-27T06:02:57-07:00",
      "note": "the walk home is the ending again, in Classic and every 3D look",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 18,
+     "date": "2026-12-31T21:11:36-07:00",
+     "note": "Smooth flipbook smoke, live controls picture, in-level chat, whole faces; buildings fade only when they hide the boss",
      "prompts": 0,
      "tokens": 0
     }
