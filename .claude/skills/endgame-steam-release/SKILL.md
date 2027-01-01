@@ -104,4 +104,4 @@ The red "unpublished changes" bar that appears after uploading is about app sett
   approval on Tim's phone, which only Tim can give: say so at once, then check back after it. Check that `default` shows the new number.
 - Update the `endgame-steam-desktop` memory: build number, commit, live or not, and the exact `--live` folders for next
   time. A build that was uploaded but not set live is **not** the next baseline.
-- itch.io and Epic are separate: they go out only when Tim names them. See see `the-endgame-is-me-desktop/README.md`.
+- itch.io and Epic are separate: they go out only when Tim names them. See `the-endgame-is-me-desktop/README.md`.
