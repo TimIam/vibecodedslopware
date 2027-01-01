@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#889}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js"}}</script>
+<script type=module>
+import * as THREE from 'three'; import { loadPacks, men, land, Crowd, single, CLIPS } from '../js/gfx/pack.js'; import { createReal } from '../js/gfx/real.js';
+const q=new URLSearchParams(location.search), r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(innerWidth,innerHeight); document.body.append(r.domElement); r.shadowMap.enabled=true;
+const s=new THREE.Scene(); s.background=new THREE.Color('#8fa3ad'); const cam=new THREE.PerspectiveCamera(20,innerWidth/innerHeight,1,4000);
+const hemi=new THREE.HemisphereLight('#cfe4ff','#6f8f45',1),sun=new THREE.DirectionalLight('#fff0cc',3),fill=new THREE.DirectionalLight('#9fb8ff',.3); sun.position.set(80,140,90); sun.castShadow=true; Object.assign(sun.shadow.camera,{left:-150,right:150,top:150,bottom:-150,far:600}); sun.shadow.mapSize.set(2048,2048); s.add(hemi,sun,fill);
+const real=createReal(r,s,{hemi,sun,fill}); real.applyPalette({sky:['#6aa6d8','#9ec9e2','#e9f0e2'],hemi:['#cfe4ff','#6f8f45',1],sun:['#fff0cc',2.72],fill:['#9fb8ff',.3]},sun.position);
+await loadPacks(); const g=new THREE.Mesh(new THREE.PlaneGeometry(4000,4000).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:'#6a7a48',roughness:1})); g.receiveShadow=true; s.add(g);
+const ids=(q.get('ids')||Object.keys(men).join()).split(','), lod=+q.get('lod')||0, mode=q.get('mode')||'men';
+if(mode=='men'){const sp=+q.get('sp')||11; const rot=+(q.get('rot')??-1.1); ids.forEach((id,i)=>{const c=new Crowd(id,new THREE.Color('#2b4f9c'),new THREE.Color('#c9a445'),20,s);c.begin();CLIPS.forEach((k,j)=>{const d=c.model.clips[k];c.put(lod,(j-3)*sp,0,(i-(ids.length-1)/2)*sp*1.15,rot,k,d.dur*(+q.get('u')||({walk:.3,run:.3,attack:.5,shoot:.45,death:1}[k]||0)),.5)});c.end()});
+ cam.position.set(0,ids.length*sp*.9+20,ids.length*sp*1.9+60); cam.lookAt(0,2,0); cam.fov=+q.get('fov')||26}
+else{const sp=+q.get('sp')||48,n=+q.get('n')||9; const L=q.get('ids')?ids:Object.keys(land); L.forEach((id,i)=>{const o=single(id,new THREE.Color('#2b4f9c'),Math.min(lod,land[id].lods.length-1)); o.position.set((i%n-(n-1)/2)*sp,0,(Math.floor(i/n)-(Math.ceil(L.length/n)-1)/2)*sp*1.2); o.rotation.y=+q.get('rot')||0; s.add(o)});
+ sun.shadow.camera.left=sun.shadow.camera.bottom=-400;sun.shadow.camera.right=sun.shadow.camera.top=400; for(const c of s.children)c.children?.forEach?.(m=>{if(m.isInstancedMesh&&m.count==0){}}); const k=Math.ceil(L.length/n); cam.position.set(0,k*sp*1.3+120,k*sp*1.5+260); cam.lookAt(0,5,0); cam.fov=+q.get('fov')||30}
+cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+if(mode!='men')s.traverse(o=>{if(o.isInstancedMesh){o.count=Math.max(o.count,0)}});
+real.render(cam); document.title='READY';
+</script>

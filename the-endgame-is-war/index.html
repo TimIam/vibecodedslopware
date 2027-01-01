@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Endgame is War</title>
+<meta name="description" content="A grand strategy game in the browser. Run a realm of towns, farms and roads, trade with allies, research your way from spears to cannons, then fight real-time battles on the very hills, woods, fields and streets you saw on the map.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site-nav.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/the-endgame-is-3d/vendor/three/build/three.module.js"}}</script>
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
+</nav>
+<script src="/site-nav.js"></script>
+<main id="stage">
+  <canvas id="view" aria-label="The campaign map, and the battlefield"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="ui"></div>
+  <div id="bui" hidden></div>
+  <div id="modal" hidden></div>
+  <div id="tip" role="tooltip" hidden></div>
+  <section id="load"><h1>The Endgame is War</h1><p id="loadt">Surveying the kingdom</p><div class="bar"><i id="loadb"></i></div></section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
