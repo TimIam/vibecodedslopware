@@ -69,6 +69,16 @@ window.SLOPWARE = {
      "n": 3,
      "date": "2027-01-01T05:14:23-07:00",
      "note": "real toys you can hang from, a string that bends and knots, xylophone notes, controls on screen"
+    },
+    {
+     "n": 4,
+     "date": "2027-01-01T05:37:02-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 5,
+     "date": "2027-01-01T06:04:00-07:00",
+     "note": "coached first throw, string that slides, a door lever, and no more clipping"
     }
    ]
   },
