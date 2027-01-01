@@ -1,0 +1,5 @@
+// Does every army start inside its own lit ground? All places, eight directions. node tools/zones.mjs
+import { Battle } from '../js/battle.js'; import { buildWorld, PLACES } from '../js/world.js'; buildWorld();
+const A = ['general', 'sword', 'spear', 'pike', 'archer', 'knight', 'lightcav', 'cannon', 'spear', 'archer', 'pike', 'crossbow'], U = (t, i) => ({ t, n: 1, xp: 0, fx: {}, id: t + i, f: 'crown' }); let bad = 0, n = 0; const t0 = Date.now(), by = {};
+for (const p of PLACES) for (const open of [0, 1]) for (let k = 0; k < 8; k += open ? 4 : 1) { const b = new Battle({ x: p.x + open * 9, y: p.y + open * 5, from: k * 0.785, seed: 3, player: 0, place: open ? null : p.id, walls: open ? 0 : { city: 2, town: 1, village: 0 }[p.kind], att: A.map(U), def: A.map(U) }); for (const u of b.units) { n++; if (!b.inZone(u.side, u.ax, u.az)) { bad++; const q = `${open ? 'open' : p.kind} side ${u.side}`; by[q] = (by[q] || 0) + 1; } } }
+console.log(`${n} companies, ${bad} outside their ground`, by, ((Date.now() - t0) / 1000).toFixed(1) + 's'); process.exit(bad ? 1 : 0);

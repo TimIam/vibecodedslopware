@@ -1406,6 +1406,17 @@
     }
    ]
   },
+  "the-endgame-is-war": {
+   "title": "The Endgame is War",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/the-endgame-is-war/",
+     "label": "/the-endgame-is-war/"
+    }
+   ]
+  },
   "the-endgame-is-we": {
    "title": "The Endgame is We",
    "listings": [
