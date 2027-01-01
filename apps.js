@@ -3875,6 +3875,20 @@ window.SLOPWARE = {
      "note": "no more freezes on the splash, entering a level or changing graphics",
      "prompts": 0,
      "tokens": 0
+    },
+    {
+     "n": 20,
+     "date": "2027-01-01T14:09:43-07:00",
+     "note": "Iron Choir's ground is cracked flagstones, not brick rows",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 21,
+     "date": "2027-01-01T14:20:00-07:00",
+     "note": "Stormvale's mane follows the Neck choice",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
