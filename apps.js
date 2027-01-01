@@ -79,6 +79,26 @@ window.SLOPWARE = {
      "n": 5,
      "date": "2027-01-01T06:04:00-07:00",
      "note": "coached first throw, string that slides, a door lever, and no more clipping"
+    },
+    {
+     "n": 6,
+     "date": "2027-01-01T06:11:38-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 7,
+     "date": "2027-01-01T06:12:21-07:00",
+     "note": "rolling is much quieter"
+    },
+    {
+     "n": 8,
+     "date": "2027-01-01T06:12:32-07:00",
+     "note": "keep the sharing details on the page"
+    },
+    {
+     "n": 9,
+     "date": "2027-01-01T07:16:05-07:00",
+     "note": "string lies on the bedroom rug instead of sinking through it"
     }
    ]
   },
@@ -123,16 +143,16 @@ window.SLOPWARE = {
    ]
   },
   "mark-and-the-benches": {
-   "prompts": 4,
-   "tokens": 793614,
+   "prompts": 5,
+   "tokens": 916415,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-30T14:57:31-07:00",
      "note": "a cartoon picture book about AI benchmarks",
-     "prompts": 4,
-     "tokens": 793614
+     "prompts": 5,
+     "tokens": 916415
     }
    ]
   },

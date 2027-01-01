@@ -1556,6 +1556,17 @@
      "label": "/yo-yo-yo/"
     }
    ]
+  },
+  "yo-yo-yo-development": {
+   "title": "Yo, Yo-Yo!",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/yo-yo-yo-development/",
+     "label": "/yo-yo-yo-development/"
+    }
+   ]
   }
  }
 }
