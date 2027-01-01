@@ -762,6 +762,17 @@
     }
    ]
   },
+  "partners": {
+   "title": "Partners",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/partners/",
+     "label": "/partners/"
+    }
+   ]
+  },
   "party-health-pie": {
    "title": "Heal Pie",
    "listings": [
