@@ -49,7 +49,9 @@ function lion(piece,{sweep,lump,pointy}){
       lump('blue',H,16.41,10.55,0,.46,.25,1.32);
       for(let k=-2;k<=2;k++)sweep('ivory','jaw',[[14.01,6.37,k*.78,1.03],[14.42,5.33,k*.8,.91],[12.81,2.81+Math.abs(k)*.75,k*1.04,.024]]);
     }
-    // The swept mane stays with every head, including the unlocked calf.
+  }
+  // The swept mane belongs to the Neck choice (1 = Lion mane), so the Phenotype screen can take it off any head.
+  if(part==='neck' && i===1){
     for(let j=0;j<19;j++){
       const a=j*2*Math.PI/19,c=Math.cos(a),s=Math.sin(a);
       const r=7.4+Math.sin(4*a)*.86, top=1.75*Math.max(0,c);

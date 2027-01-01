@@ -164,9 +164,14 @@ try {
       if (B.mode !== 'play') B.newRun();
       B.freeze(false);
       B.g.events.push('store'); B.drain();
-      await new Promise(r => setTimeout(r, 1500));
-      const cv = document.getElementById('demo'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, seen = new Set();
-      for (let i = 0; i < d.length; i += 4 * 101) seen.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3));
+      // (software GL takes about 2 s to draw the first preview, more on a busy machine: wait for it, up to 8 s)
+      const cv = document.getElementById('demo'), seen = new Set();
+      for (let n = 0; n < 32 && seen.size < 8; n++) {
+        await new Promise(r => setTimeout(r, 250));
+        const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        seen.clear();
+        for (let i = 0; i < d.length; i += 4 * 101) seen.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3));
+      }
       return { mode: B.mode, card: !document.getElementById('store').hidden, saved: B.readSave()?.phase, previewColours: seen.size };
     });
     if (shots) await page.screenshot({ path: path.join(shots, 'check-hoard.png') });
