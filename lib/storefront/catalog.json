@@ -1545,6 +1545,17 @@
      "label": "/wrath-of-the-turtle/"
     }
    ]
+  },
+  "yo-yo-yo": {
+   "title": "Yo, Yo-Yo! Hanging by a Thread",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/yo-yo-yo/",
+     "label": "/yo-yo-yo/"
+    }
+   ]
   }
  }
 }

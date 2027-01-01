@@ -50,6 +50,18 @@ window.SLOPWARE = {
     }
    ]
   },
+  "yo-yo-yo": {
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2026-12-31T23:41:56-07:00",
+     "note": "early build of the yo-yo climbing game, out of the toy box and across the bedroom"
+    }
+   ]
+  },
   "loudpad": {
    "prompts": 4,
    "tokens": 269163,
