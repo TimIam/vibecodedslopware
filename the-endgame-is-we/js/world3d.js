@@ -33,6 +33,8 @@ import { KINDS, CRITTERS } from '/the-endgame-is-me/js/props.js';
 import { CLASS } from '/the-endgame-is-me/js/world.js';
 import { addOutline, patchWorld, baseMat, registry, loadFiles } from '/the-endgame-is-3d/js/assets3d.js';
 import { REAL, SURF } from '/the-endgame-is-3d/js/look3d.js';
+import { smokeTracker } from '/the-endgame-is-3d/js/smoke3d.js';
+import { coverBegin, coverFade } from '/the-endgame-is-3d/js/cover3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -498,25 +500,10 @@ export function createWorld3D(ctx) {
   const burning = [];
   const FALL_T = 0.34;
 
-  // does the sight line from the camera to (tx, th, ty) pass through this box (inflated by pad)?
-  function blocks(cx, cy, cz, tx, th, ty, x0, x1, y1, z0, z1) {
-    const dx = tx - cx, dy = th - cy, dz = ty - cz;
-    let t0 = 0, t1 = 0.97;
-    for (const [o, d, lo, hi2] of [[cx, dx, x0, x1], [cy, dy, 0, y1], [cz, dz, z0, z1]]) {
-      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi2) return false; continue; }
-      let a = (lo - o) / d, b = (hi2 - o) / d;
-      if (a > b) { const s = a; a = b; b = s; }
-      if (a > t0) t0 = a; if (b < t1) t1 = b;
-      if (t0 > t1) return false;
-    }
-    return true;
-  }
-
   function syncProps(g, dt, t) {
-    const props = g.props || [], b = g.boss, cam = ctx.camera?.position, vw = F.lctx?.view;
+    const props = g.props || [], b = g.boss;
     burning.length = 0;
     dbg.props = 0; dbg.culled = 0; dbg.fading = 0;
-    const aim = vw && vw.cursor && !vw.bare && vw.mx != null ? vw : null;
     let any = false;
     for (const p of props) {
       let ps = propSt.get(p);
@@ -554,17 +541,14 @@ export function createWorld3D(ctx) {
       const burnK = p.burning ? sat(p.burnT / (D.burnTime || 6)) : 0;
       if (burnK > 0 && spec.char !== false) _pc.lerp(CHAR, Math.min(0.85, burnK * 0.9));
       if (p.hitT > 0) _pc.multiplyScalar(1.9);
-      // dither-fade what stands between the camera and the boss (or where the mouse aims)
+      // dither-fade what hides the boss (cover3d.js: more than three quarters of it, and never in first or third person)
       let fadeTo = 1;
       const standing = p.state === 'up' || falling;
-      if (cam && standing && tall >= 8 && spec.fade !== false && p.y > b.y - 30) {
-        const fs = val(spec.scale ?? 1, p, g, phase), hw = w / 2, hd = d / 2, top = tall * (Array.isArray(fs) ? +fs[1] || 1 : fs);
-        if ((blocks(cam.x, cam.y, cam.z, b.x, 2.5, b.y, p.x - hw - 8, p.x + hw + 8, top, p.y - hd - 2, p.y + hd + 2) || blocks(cam.x, cam.y, cam.z, b.x, 9, b.y, p.x - hw - 8, p.x + hw + 8, top, p.y - hd - 2, p.y + hd + 2)) && Math.hypot(p.x - b.x, p.y - b.y) > 3) fadeTo = 0.3;
-        else if (aim && blocks(cam.x, cam.y, cam.z, aim.mx, 1, aim.my, p.x - hw - 3, p.x + hw + 3, top, p.y - hd - 1, p.y + hd + 1)) fadeTo = 0.45;
+      if (standing && tall >= 8 && spec.fade !== false && p.y > b.y - 30) {
+        const fs = val(spec.scale ?? 1, p, g, phase), sx = Array.isArray(fs) ? +fs[0] || 1 : fs, top = tall * (Array.isArray(fs) ? +fs[1] || 1 : fs);
+        const crown = !p.w && bk ? Math.max(w, Math.min(bk.sx, bk.sz) * sx * 0.85) : 0;
+        fadeTo = coverFade(p.x, p.y, crown || w, crown || d, top, p.w ? 'roof' : 'tree');
       }
-      // (a level module may fade a standing prop for reasons of its own, e.g. heroes hidden behind a house:
-      // props[kind].fadeFor(p, g, api) → 0..1, the lower of the two wins)
-      if (spec.fadeFor && standing) { const ff = val(spec.fadeFor, p, g, api); if (ff < fadeTo) fadeTo = ff; }
       ps.fade += (fadeTo - ps.fade) * Math.min(1, F.wdt * 9);
       if (ps.fade > 0.99 && fadeTo === 1) ps.fade = 1;
       if (ps.fade < 0.99) dbg.fading++;
@@ -1276,23 +1260,24 @@ export function createWorld3D(ctx) {
   // ---------------------------------------------------------------------------------------------- smoke
 
   const SMOKE = ['#3a3733', '#57534d', '#7d776e', '#a39d92', '#c9c4b6'];
+  const smoke = smokeTracker(), smokeC = new THREE.Color();
+  let smokeT = 0;
   function syncSmoke(g, t) {
-    const L = F.layers, clouds = g.smoke?.clouds;
-    if (!L || !clouds?.length || F.L3?.smoke === false) return;
+    const L = F.layers;
+    if (!L || F.L3?.smoke === false) return;
+    // (the clouds the rules keep merge and vanish between frames: what is drawn is the tracker's steady copy of them)
+    const clouds = smoke.track(g.smoke, clamp(t - smokeT, 0, 0.1));
+    smokeT = t;
     let n = 0;
-    for (const c of clouds) {
+    for (const c of clouds.values()) {
       if (!seenBox(c.x, c.y, c.r + 40)) continue;
-      const d = Math.min(1, c.m / (c.r * c.r)), a = Math.min(0.9, 0.28 + 0.64 * Math.pow(d, 1.3)) * 0.8;
-      if (a < 0.03) continue;
+      const a = Math.min(0.9, 0.28 + 0.64 * Math.pow(c.d, 1.3)) * 0.95 * c.a;
+      if (a < 0.01) continue;
       n++;
       // (2D shades a cloud by its v, dark and thick when young; here by density and age, lighter as it thins)
-      const shade = clamp(Math.round(1 + (1 - d) * 2 + Math.min(1, (c.age || 0) / 8) + (c.v || 0) * 0.5 - 0.5), 0, 4), sd = Math.round((c.r * 13.7 + (c.m || 0)) * 7) & 255;
-      const rise = 5 + Math.min(c.age || 0, 6) * 2.2 + c.r * 0.35;
-      const k = hi ? 4 : 3;
-      for (let j = 0; j < k; j++) {
-        const ang = H1(sd, j) * TAU + t * 0.12 * (j % 2 ? 1 : -1), rr = c.r * 0.38 * (j ? 1 : 0);
-        L.NORM.add(c.x + Math.cos(ang) * rr, rise + j * c.r * 0.22, c.y + Math.sin(ang) * rr * 0.6, L.C(SMOKE[clamp(shade + (j === 2 ? 1 : 0), 0, 4)]), a * (j ? 0.75 : 1), c.r * (j ? 1.5 : 2.1), L.cells.PUFF, sd + j * 1.7 + t * 0.07);
-      }
+      const k = clamp(0.5 + (1 - c.d) * 2 + Math.min(1, c.age / 8) + c.tone * 0.5, 0, 4), i = Math.min(3, Math.floor(k));
+      smokeC.copy(L.C(SMOKE[i])).lerp(L.C(SMOKE[i + 1]), k - i);
+      L.NORM.add(c.x, 5 + Math.min(c.age, 6) * 2.2 + c.r * 0.65, c.y, smokeC, a, c.r * 2.7, L.cells.PUFF, c.seed);
     }
     if (n) count('smoke');
   }
@@ -1324,6 +1309,7 @@ export function createWorld3D(ctx) {
       // the middle of what the camera sees on the ground (the flame budget is spent nearest it)
       if (F.seen) F.cam = { x: (F.seen.x0 + F.seen.x1) / 2, z: g.cam ? g.cam.y + 90 : (F.seen.y0 + F.seen.y1) / 2 };
       begin();
+      coverBegin(g, ctx.camera?.position, !!lctx?.view?.perspective);
       part('water', () => syncWater(g, t));
       part('ashes', () => syncAshes(g, t));
       part('craters', () => syncCraters(g, t));
@@ -1339,6 +1325,7 @@ export function createWorld3D(ctx) {
       end();
     },
     reset() {
+      smoke.reset();
       dying.length = 0; lastAdds = new Set(); lastMap = null; freshFrames = 2;
       begin(); end();
       ices.count = 0;
