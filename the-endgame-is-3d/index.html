@@ -251,6 +251,8 @@ input[type=range]:focus-visible{outline:2px solid #ffd75a;outline-offset:4px}
 @media (max-width:640px){.ctlCols{grid-template-columns:1fr}}
 .ctlSide .slRow{grid-template-columns:88px 1fr auto}
 .ctlSide .setLinks{flex-wrap:wrap}
+.gameChecks{display:flex;flex-wrap:wrap;gap:8px 18px}
+.gameChecks label:last-child{flex-basis:100%}
 .panelCard.xwide{width:min(1240px,98vw)}
 fieldset.part{border:0;padding:0;margin:0 0 7px;min-width:0}
 fieldset.part legend{padding:0;font-size:12px;color:#aeac9b;margin-bottom:3px}
@@ -542,6 +544,8 @@ input[type=range]:focus-visible{outline:2px solid #ffcb74;outline-offset:4px}
 @media (max-width:640px){.ctlCols{grid-template-columns:1fr}}
 .ctlSide .slRow{grid-template-columns:88px 1fr auto}
 .ctlSide .setLinks{flex-wrap:wrap}
+.gameChecks{display:flex;flex-wrap:wrap;gap:8px 18px}
+.gameChecks label:last-child{flex-basis:100%}
 .panelCard.xwide{width:min(1240px,98vw)}
 fieldset.part{border:0;padding:0;margin:0 0 7px;min-width:0}
 fieldset.part legend{padding:0;font-size:12px;color:#a7c5ce;margin-bottom:3px}
@@ -825,7 +829,7 @@ html[data-style=choir] .mi{letter-spacing:.135em}
           <div id="musicPick"><span>Music select</span><button id="musicBtn" class="pickBtn" type="button" aria-haspopup="listbox" aria-expanded="false"><span></span><i aria-hidden="true">▼</i></button><div id="musicList" class="pickList" role="listbox" aria-label="Music select" hidden></div></div>
           <div class="slRow"><label for="volSfx">Sound effects</label><input id="volSfx" type="range" min="0" max="10" step="1"><label class="chk"><input id="muteSfx" type="checkbox"><span>Mute</span></label></div>
           <h3>Game</h3>
-          <label class="chk"><input id="setShake" type="checkbox"><span>Screen shake</span></label>
+          <div class="gameChecks"><label class="chk"><input id="setShake" type="checkbox"><span>Screen shake</span></label><label class="chk"><input id="hideControls" type="checkbox"><span>Hide controls</span></label><label class="chk"><input id="hideChat" type="checkbox"><span>Hide chat</span></label></div>
           <button id="setForget" type="button" class="setRow"><span class="lbl">Forget best shift</span><span class="val"></span></button>
           <div class="setLinks"><button id="ctlFull" type="button" class="quiet">Fullscreen</button><button id="openHandbook" type="button" class="quiet">Handbook</button><button id="openCredits" type="button" class="quiet">Credits</button></div>
         </div>

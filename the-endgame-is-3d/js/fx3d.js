@@ -29,6 +29,7 @@ import { models } from './assets3d.js';
 import { view3d } from './hud.js';
 import { level3dFor } from './levels3d/index.js';
 import { REAL } from './look3d.js';
+import { smokeLayer } from './smoke3d.js';
 
 // Marker families and loose fur follow the selected edition. A custom
 // coat or the spotted skin still supplies its own colours.
@@ -178,6 +179,10 @@ export function createFx(scene, helpers) {
 
   // ---------------------------------------------------------------------------------------------- particles
 
+  // every PUFF (smoke, steam, dust) goes to the smoke layer, whoever adds it: its rotation is the smoke's seed there, so
+  // it may turn slowly but must not jump
+  const SMOKE = smokeLayer(renderer, { cap: hi ? 4000 : 1800, order: 6, crisp: REAL ? 0 : 0.45, size: hi ? 2048 : 1024 });
+  root.add(SMOKE.mesh);
   function pointLayer(cap, additive, order) {
     const g = new THREE.BufferGeometry();
     const pos = new Float32Array(cap * 3), colA = new Float32Array(cap * 4), size = new Float32Array(cap), misc = new Float32Array(cap * 2);
@@ -222,6 +227,7 @@ export function createFx(scene, helpers) {
       begin() { n = 0; },
       // world x, height, world y; a THREE.Color; alpha; diameter (world px); sprite cell; rotation
       add(x, h, y, c, a, s, cell = SOFT, rot = 0) {
+        if (cell === PUFF && !additive) { SMOKE.add(x, h, y, c, a, s * 1.12, rot); return; }
         if (n >= cap || a <= 0.003 || s <= 0) return;
         const i3 = n * 3, i4 = n * 4;
         pos[i3] = x; pos[i3 + 1] = h; pos[i3 + 2] = y;
@@ -852,7 +858,7 @@ export function createFx(scene, helpers) {
     if (broken.has(fn)) return;
     try { fn(g, T, dtg); } catch (err) { broken.add(fn); console.error('fx3d: ' + fn.name + ' failed and is off: ' + (err?.stack || err)); }
   }
-  function beginLayers() { NORM.begin(); ADD.begin(); DEC.begin(); DECA.begin(); FLAMES.begin(); begun = true; }
+  function beginLayers() { SMOKE.begin(); NORM.begin(); ADD.begin(); DEC.begin(); DECA.begin(); FLAMES.begin(); begun = true; }
   function update(g, dt, view = {}) {
     for (const k in counts) delete counts[k];
     const T = g.t || 0;
@@ -894,7 +900,7 @@ export function createFx(scene, helpers) {
     run(doFeet, g, T, dtg);
     run(doLeash, g, T);
 
-    NORM.end(); ADD.end(); DEC.end(); DECA.end(); FLAMES.end();
+    SMOKE.end(T); NORM.end(); ADD.end(); DEC.end(); DECA.end(); FLAMES.end();
     const sc = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
     NORM.mat.uniforms.uScale.value = sc; ADD.mat.uniforms.uScale.value = sc;
   }

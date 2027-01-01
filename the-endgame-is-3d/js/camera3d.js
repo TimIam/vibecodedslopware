@@ -1,4 +1,3 @@
-import { destRock } from '/the-endgame-is-me/js/world.js';
 import { drawText } from '/the-endgame-is-me/js/art.js';
 
 const labels = { overhead: 'Overhead', third: 'Third person', first: 'First person' };
@@ -69,31 +68,7 @@ export function createCamera(canvas, playing, onEscape) {
     return { first: mode === 'first', pitch };
   }
 
-  function overlay(ctx, g, active, accent, touch) {
-    if (active) {
-      // A small heading-up radar keeps attacks from behind and the next patrol stone readable.
-      const b = g.boss, c = Math.cos(b.face), s = Math.sin(b.face);
-      ctx.save();
-      ctx.translate(21, touch ? 76 : 135);
-      if (touch) ctx.scale(.8, .8);
-      ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI * 2);
-      ctx.fillStyle = '#061011ca'; ctx.fill();
-      ctx.strokeStyle = accent; ctx.lineWidth = .7; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-11,-11); ctx.lineTo(0,0); ctx.lineTo(11,-11);
-      ctx.fillStyle = accent + '35'; ctx.fill();
-      function mark(o, color, size, edge) {
-        if (!o) return;
-        const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx,dy);
-        if (!edge && d > 115) return;
-        const k = Math.min(.20, 14 / (d || 1));
-        ctx.fillStyle = color;
-        ctx.fillRect(Math.round((dy*c-dx*s)*k - size/2), Math.round(-(dx*c+dy*s)*k - size/2), size,size);
-      }
-      if (g.map.mode === 'patrol' && !g.map.plain && !g.clear) mark(destRock(g), '#ffd44e', 3, true);
-      for (const u of g.units) if (!u.dead && !u.gone && u.role !== 'rider') mark(u, '#ff725b', 2);
-      ctx.fillStyle = accent; ctx.beginPath(); ctx.moveTo(0,-3); ctx.lineTo(2,2); ctx.lineTo(-2,2); ctx.fill();
-      ctx.restore();
-    }
+  function overlay(ctx, accent) {
     if (performance.now() < notice) drawText(ctx, labels[mode].toUpperCase(), 160, 32, accent, { align: 'center' });
   }
   let saved;

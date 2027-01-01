@@ -1555,6 +1555,48 @@ export function createRenderer3D(canvas, opts = {}) {
       v.lodKey = key;
       v.inst.scene.traverse(o => { if (!o.isMesh) return; if (o.userData.outline) o.visible = outline; else o.castShadow = shadow; });
     }
+    // The rules drop whoever runs from the fight, the quiet man too, a few steps outside the 2D window. Here they can
+    // be seen further than that, so the picture keeps them running the way they were going, and they fade with their
+    // distance from the camera. Only looks: the rules know nothing of them (each is a copy of the one who left).
+    const runners = new Map(), goers = new Map(), RUN_CAP = 48;
+    let runMap = null, runT = 0;
+    const hand = (kind, from, to) => { const p = pools.get(kind), v = p?.map.get(from); if (v) { p.map.delete(from); p.map.set(to, v); } };
+    function syncRunners(g) {
+      const d = clamp((g.t || 0) - runT, 0, 0.25);
+      runT = g.t || 0;
+      if (runMap !== g.map) { runMap = g.map; runners.clear(); goers.clear(); }
+      const on = new Set(g.units);
+      for (const [u, w] of goers) {
+        if (on.has(u) && !u.gone) continue;
+        goers.delete(u);
+        if (u.dead || !u.gone || runners.size >= RUN_CAP || g.map.wrapW || g.map.wrapH) continue;
+        const pace = clamp(Math.hypot(w.vx, w.vy), 14, 80), a = Math.hypot(w.vx, w.vy) > 1 ? Math.atan2(w.vy, w.vx) : Math.atan2(u.y - g.boss.y, u.x - g.boss.x);
+        const r = { ...u, gone: false, moving: true, hit: 0, stun: 0, root: 0, fear: 0, burn: null, cast: 0, run: { vx: Math.cos(a) * pace, vy: Math.sin(a) * pace, a: 1 } };
+        if (u.role === 'rider') {
+          if (!u.horse) continue;
+          r.horse = { ...u.horse, face: a }; r.mounted = true;
+          hand('rider', u, r); hand('horse', u.horse, r.horse);
+        } else hand((CLASS[u.cls]?.pet ? 'pet:' : 'hero:') + u.cls, u, r);
+        runners.set(u, r);
+      }
+      for (const u of g.units) {
+        if (u.gone || u.dead || (u.state !== 'flee' && u.state !== 'leave')) { if (goers.has(u)) goers.delete(u); continue; }
+        const w = goers.get(u);
+        if (!w) goers.set(u, { x: u.x, y: u.y, vx: 0, vy: 0 });
+        else if (d > 0) { const k = Math.min(1, d * 12); w.vx += ((u.x - w.x) / d - w.vx) * k; w.vy += ((u.y - w.y) / d - w.vy) * k; w.x = u.x; w.y = u.y; }
+      }
+      // (from above, distance counts from the middle of the picture: the camera itself hangs far off. Whoever has run out
+      // of the picture there is dropped; in first and third person the boss may turn round and see them still)
+      const pv = S.persp, b = g.boss, c = camera.position, base = pv ? 0 : Math.hypot(c.x - b.x, c.y, c.z - b.y), sn = S.seen;
+      for (const [u, r] of runners) {
+        r.x += r.run.vx * d; r.y += r.run.vy * d; r.walk = (r.walk || 0) + Math.hypot(r.run.vx, r.run.vy) * d;
+        if (r.horse) { r.horse.x = r.x; r.horse.y = r.y; r.horse.walk = (r.horse.walk || 0) + Math.hypot(r.run.vx, r.run.vy) * d; }
+        const far = Math.hypot(c.x - r.x, c.y, c.z - r.y) - base;
+        r.run.a = 1 - clamp((far - (pv ? 190 : 130)) / 90, 0, 1);
+        if (r.run.a < 0.02 || (!pv && sn && sn.x1 > sn.x0 && (r.x < sn.x0 - 12 || r.x > sn.x1 + 12 || r.y < sn.y0 - 12 || r.y > sn.y1 + 20))) runners.delete(u);
+      }
+      return runners;
+    }
     function syncUnits(g, dt, t) {
       // (not on a map that wraps: there the rules may hold someone a lap away from where he is seen)
       const b = g.boss, sn = g.map.wrapW || g.map.wrapH ? null : S.seen;
@@ -1574,11 +1616,12 @@ export function createRenderer3D(canvas, opts = {}) {
         if (n > T.cast) castR = d[T.cast - 1] ?? 0;
         if (n > T.ink) inkR = T.ink ? d[T.ink - 1] : -1;
       }
-      for (const u of g.units) {
+      const ran = syncRunners(g);
+      for (const u of ran.size ? [...g.units, ...ran.values()] : g.units) {
         if (u.gone) continue;
         if (u.role === 'rider') { syncRider(g, u, dt, t); continue; }
-        const pet = CLASS[u.cls]?.pet;
-        count(pet ? 'pet' : 'hero'); count((pet ? 'pet:' : 'hero:') + u.cls);
+        const pet = CLASS[u.cls]?.pet, run = u.run;
+        if (run) count('runner'); else { count(pet ? 'pet' : 'hero'); count((pet ? 'pet:' : 'hero:') + u.cls); }
         // (out of sight, with room for a shadow falling into the picture: no view is made or kept for it)
         if (sn && sn.x1 > sn.x0 && (u.x < sn.x0 - 40 || u.x > sn.x1 + 40 || u.y < sn.y0 - 40 || u.y > sn.y1 + 40)) continue;
         const dist = castR < 1e9 || inkR < 1e9 ? Math.hypot(u.x - b.x, u.y - b.y) : 0;
@@ -1599,7 +1642,7 @@ export function createRenderer3D(canvas, opts = {}) {
         }
         const v = pet ? view(u, 'pet:' + u.cls, makers.pet(u.cls)) : view(u, 'hero:' + u.cls, makers.hero(u.cls));
         const shade = !((crowd > LOD_BIG || tight) && far > LOD_FAR * post) && dist <= castR;
-        lod(v, T.outline > 0 && far < LOD_NEAR * post && dist <= inkR, shade);
+        lod(v, T.outline > 0 && far < LOD_NEAR * post && dist <= inkR && !(run?.a < 0.97), shade && !(run?.a < 0.6));
         if (!shade && nBlob < BLOB_CAP && !v.placeholder && !u.dead) { const r = pet ? 1.7 : 2.3; blobs.setMatrixAt(nBlob++, _bm.makeScale(r, 1, r).setPosition(u.x + 0.5, 0.07, u.y + 0.4)); }
         const entry = u.wallEntry;
         const yaw = entry ? (entry.dir > 0 ? 0 : Math.PI) : heading(v, u.x, u.y, b.x, b.y, dt);
@@ -1635,7 +1678,7 @@ export function createRenderer3D(canvas, opts = {}) {
           } else v.grip = null;
         }
         const ch = u.burn ? Math.min(1, u.burn.t / 3.2) * 0.9 : 0;
-        tintView(v, { flash: u.hit > 0 && !ch ? 0.4 : 0, char: ch });
+        tintView(v, { flash: u.hit > 0 && !ch ? 0.4 : 0, char: ch, alpha: run ? run.a : 1 });
         // (the imp's flame shows only while it throws, as in 2D)
         if (!v.placeholder && u.cls === 'imp') for (const m of v.mats) if (m.userData.role === 'flame') m.visible = u.cast > 0.3;
         // flames on the burning, stars round the stunned, a light over a healer at work, the cast in a caster's staff
@@ -1659,7 +1702,7 @@ export function createRenderer3D(canvas, opts = {}) {
 
     function syncRider(g, u, dt, t) {
       const b = g.boss;
-      count('rider');
+      count(u.run ? 'runner' : 'rider');
       const hv = u.horse ? syncHorse(u.horse, u.horse.x, u.horse.y, u.horse.face, u.horse.walk, dt, t, u, u.mounted) : null;
       const v = view(u, 'rider', makers.rider());
       const real = !v.placeholder;
@@ -1704,7 +1747,7 @@ export function createRenderer3D(canvas, opts = {}) {
       const climbing = u.state === 'climb' && real;
       if (v.inst) v.inst.scene.scale.setScalar(climbing ? CLIMB_K : v.k || 1);
       if (climbing) v.root.position.y += 0.5;
-      tintView(v, { flash: u.hit > 0 ? 0.4 : 0, glow: climbing ? { c: '#fff3d6', k: 0.28 } : null });
+      tintView(v, { flash: u.hit > 0 ? 0.4 : 0, alpha: u.run ? u.run.a : 1, glow: climbing ? { c: '#fff3d6', k: 0.28 } : null });
       const rp = v.root.position;
       if (u.state === 'stun') { const a = t * 6; for (const s of [0, Math.PI]) glow.add(u.x + Math.cos(a + s) * 2.6, 3.2, u.y + Math.sin(a + s) * 2.6, PAL.gold, 1, 1.6); }
       if (u.mounted && Math.floor(t * 3) % 4 === 0) glow.add(rp.x + Math.cos(u.horse.face) * 2, rp.y + 5, rp.z + Math.sin(u.horse.face) * 2, '#ffffff', 0.8, 1.4);
@@ -1714,7 +1757,7 @@ export function createRenderer3D(canvas, opts = {}) {
     // a horse: the rider's (ridden or waiting for him), or a loose one bolting off after he fell
     function syncHorse(key, x, y, face, walk, dt, t, owner, ridden) {
       const v = view(key, 'horse', makers.horse());
-      count('horse');
+      if (!owner?.run) count('horse');
       const st = track(v, x, y, curG);
       const moving = st.pace > 3;
       st.speed = paced(st.pace, PACE.horse, 0.8, 2.5);
@@ -1726,7 +1769,7 @@ export function createRenderer3D(canvas, opts = {}) {
         v.body.position.y = moving ? Math.abs(Math.sin(ph)) * 0.6 : 0;
         v.head.rotation.z = -0.7 + Math.sin(ph) * 0.08;
       } else animate(v, hooks.horse({ moving, dead: false }, curG, st), dt);
-      tintView(v, { flash: owner?.hit > 0 && ridden ? 0.3 : 0 });
+      tintView(v, { flash: owner?.hit > 0 && ridden ? 0.3 : 0, alpha: owner?.run ? owner.run.a : 1 });
       return v;
     }
 
@@ -2196,7 +2239,7 @@ export function createRenderer3D(canvas, opts = {}) {
 
     // mirrors g into this state's actors and effects (the camera is already placed)
     S.frame = function (g, view, dt, adt, t) {
-      curG = g;
+      curG = g; S.persp = !!view?.perspective;
       frame++;
       for (const k in stats) delete stats[k];
       const e = S.level, L3 = e.L3, ctx = e.ctx;

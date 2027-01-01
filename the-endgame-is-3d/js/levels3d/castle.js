@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
 import { REAL } from '../look3d.js';
+import { coverFade } from '../cover3d.js';
 
 const TAU = Math.PI * 2, PI = Math.PI;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -145,61 +146,23 @@ const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _ax = new THREE
 const NOSHADOW = { shadow: false };
 const XAX = new THREE.Vector3(1, 0, 0), BANNER_POLE = [29.3, 15.75];   // (real look: the banner pole's height, and how far south of the tower's middle)
 
-// does the sight line from the camera to (tx, th, ty) pass through the box x0..x1, 0..top, z0..z1? (world3d's test)
-function blocks(cam, tx, th, ty, x0, x1, top, z0, z1) {
-  const o = [cam.x, cam.y, cam.z], d = [tx - cam.x, th - cam.y, ty - cam.z], lo = [x0, 0, z0], hi = [x1, top, z1];
-  let t0 = 0, t1 = 0.97;
-  for (let i = 0; i < 3; i++) {
-    if (Math.abs(d[i]) < 1e-6) { if (o[i] < lo[i] || o[i] > hi[i]) return false; continue; }
-    let a = (lo[i] - o[i]) / d[i], b = (hi[i] - o[i]) / d[i];
-    if (a > b) { const s = a; a = b; b = s; }
-    if (a > t0) t0 = a; if (b < t1) t1 = b;
-    if (t0 > t1) return false;
-  }
-  return true;
-}
-// the dither fade of a standing thing w × d on the ground and `top` high: 30% when it hides the boss, 45% when it
-// hides the aim point, eased (as world3d does for the props it draws itself)
+// the dither fade of a standing thing w × d on the ground and `top` high, when it hides the boss (cover3d.js), eased
+// as world3d does for the props it draws itself
 function fadeOf(p, w, d, top) {
   const F = cur;
-  if (!F?.cam) return 1;
-  const b = F.g.boss, cam = F.cam;
-  let to = 1;
-  if (top >= 8 && p.y > b.y - 30) {
-    const hw = w / 2, hd = d / 2;
-    if ((blocks(cam, b.x, 2.5, b.y, p.x - hw - 8, p.x + hw + 8, top, p.y - hd - 2, p.y + hd + 2) || blocks(cam, b.x, 9, b.y, p.x - hw - 8, p.x + hw + 8, top, p.y - hd - 2, p.y + hd + 2)) && Math.hypot(p.x - b.x, p.y - b.y) > 3) to = 0.3;
-    else if (F.aim && blocks(cam, F.aim.mx, 1, F.aim.my, p.x - hw - 3, p.x + hw + 3, top, p.y - hd - 1, p.y + hd + 1)) to = 0.45;
-  }
-  // heroes fighting from behind it (the camera looks down at 52 degrees: what is `top` high hides top * 0.78 north)
-  if (to > 0.55 && top >= 8 && hidesFighter(p.x, p.y, w, d, (top - 3) * 0.78)) to = 0.55;
+  if (!F) return 1;
+  const to = coverFade(p.x, p.y, w, d, top);
   let f = fades.get(p) ?? 1;
   f += (to - f) * Math.min(1, F.wdt * 9);
   if (f > 0.99 && to === 1) f = 1;
   fades.set(p, f);
   return f;
 }
-// Who a wall or a roof may be hiding: the heroes and adds that are in the fight. The garrisons standing at their posts
-// do not count (they stand behind the yard's houses from the first frame: the city's rule, which counts everyone,
-// left the chapel and a house as ghosts for the whole level); they show once they engage.
-const hidPts = [];
-function gatherHidden(g) {
-  hidPts.length = 0;
-  for (const u of g.units || []) if (!u.dead && !u.gone && u.state !== 'post') hidPts.push(u.x, u.y);
-  for (const a of g.adds || []) if (!a.dead) hidPts.push(a.x, a.y);
-}
-// is one of them in the strip the thing hides from the game camera (its own depth and `reach` north of it)?
-function hidesFighter(x, y, w, d, reach) {
-  const hw = w / 2 + 1.5, y1 = y + d / 2 - 1, y0 = y - d / 2 - reach;
-  for (let i = 0; i < hidPts.length; i += 2) if (Math.abs(hidPts[i] - x) < hw && hidPts[i + 1] > y0 && hidPts[i + 1] < y1) return true;
-  return false;
-}
-const yardFade = (p, g) => (cur?.g === g ? hidesFighter(p.x, p.y, p.w, p.h, p.h > 30 ? 15 : 11) : false) ? 0.42 : 1;
 const hitX = p => p.x + (p.hitT > 0.07 ? 0.6 : 0);            // (2D: the sprite jogs a pixel when it is hit)
 const hitC = p => p.hitT > 0 ? FLASH : WHITE;
 
-// the yard's set: the city's specs over the own ones; the buildings fade for fighters only (yardFade)
+// the yard's set: the city's specs over the own ones
 const YARD_PROPS = { ...OWN_CITY_PROPS, ...(CITY_PROPS || {}) };
-for (const k of ['city_house', 'city_shop', 'city_pub', 'city_inn', 'city_chapel']) if (YARD_PROPS[k]) YARD_PROPS[k] = { ...YARD_PROPS[k], fadeFor: yardFade };
 
 // ------------------------------------------------------------------------------------------------ the real look
 // (js/look3d.js; assets-real/README-castle.md.) Everything in this section, and every other line that reads REAL, is
@@ -297,10 +260,10 @@ function drawTower(p, g, api) {
   const base = towerName(p), name = first(api, base + SFX[stageOf(p)], base, 'castle_tower_flat');
   if (!name) return false;
   const onDrum = p.donjon && g.cs?.base?.state === 'up', h = onDrum ? BASE_TOP : 0;
-  const top = p.donjon ? h + DONJON_H : p.roof === 'cone' ? 56 : (p.w || 30) >= 40 ? 42 : 37;
+  const top = p.donjon ? h + DONJON_H : p.roof === 'cone' ? 56 : (p.w || 30) >= 40 ? 40 : 35;
   // (the keep's tower is 28 across on its 40 × 40 cells)
   const w = p.donjon ? 30 : p.w || 30;
-  const x = hitX(p), color = hitC(p), fade = fadeOf(p, w, w, top);
+  const x = hitX(p), color = hitC(p), fade = fadeOf(p, w * 0.9, w * 0.9, top);
   api.put(name, { x, y: p.y, h, color, fade });
   if (REAL) {
     // candlelight in the loops (the gate towers', the keep tower's) and the torch in a tower's breach
@@ -719,9 +682,8 @@ export default {
   },
 
   under(g, ctx, dt, t) {
-    const now = performance.now(), vw = ctx.view;
-    gatherHidden(g);
-    cur = { g, ctx, cam: ctx.camera?.position || null, aim: vw && vw.cursor && !vw.bare && vw.mx != null ? vw : null, wdt: Math.min(0.1, (now - lastNow) / 1000), t };
+    const now = performance.now();
+    cur = { g, ctx, wdt: Math.min(0.1, (now - lastNow) / 1000), t };
     lastNow = now;
   },
 

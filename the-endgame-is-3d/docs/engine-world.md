@@ -44,8 +44,8 @@ when down.
   A kind with no fallen model stays tipped or squashed.
 - yaw: rectangles whose long side disagrees with the model's are turned π/2 (fences running north–south). Fallen
   round props: `−p.fallA` (fallen models lie along +X). Rubble: a seeded yaw.
-- dither fade: a standing prop at least 8 tall whose box lies on the sight line from the camera to the boss (feet
-  or back) fades to 30%; on the line to the aim point (`view.mx, my`) to 45%. Eased. Its shadow stays.
+- dither fade: standing props fade to 30% only from overhead, and only when they hide more than 75% of the boss
+  (`js/cover3d.js`, `docs/screen.md`). Eased. Its shadow stays.
 - flames: on `p.burning`, tongues through `fx.layers.FLAMES`, a glow, embers and a grey puff. Where they stand:
   a tree (round footprint, falls by `tip`) burns over its **crown** (the model's width, not the trunk's `p.r`); a
   standing rectangle 8 or taller (a building) gets half its tongues along the middle of its long side near the top
@@ -66,7 +66,6 @@ when down.
 | `scale` | number, `[x, y, z]`, or `(p, g, phase) =>` (`phase`: `'falling'` while the standing model tips or sinks, else `p.state`). `h`: lift |
 | `fall` | `'tip' \| 'squash' \| false` |
 | `fade` | `false`: never dither. `tall`: height used for fade and flames (default: the model's) |
-| `fadeFor` | `(p, g, api) => 0..1` for a standing prop: the module's own reason to dither it (heroes hidden behind a house); the lower of it and the engine's boss / aim fade wins |
 | `burntAt` | fraction of `burnTime` at which a standing prop swaps to its `__burnt` model (default 0.55; 2 = never) |
 | `fire` | `'plain'`: flames over the footprint only (the module draws the roof or crown fire itself) |
 | `tint` | hex / `THREE.Color` / `(p, g) =>` multiplied into the instance |
@@ -134,7 +133,7 @@ white/black, sparks), poison (green motes, tinge), stun stars. AFK `Z` is hud.js
   `wt.wrap`), toon bands, ripples, foam line; rubble-filled cells as stones. Re-uploaded when the cells change.
   Level: `water: false` (draw your own) or `{ shallow, deep, foam, h, cell(g, i, j, v) => 0 | 1 | 2 }` to mark cells
   (0 hides one, e.g. a drawbridge the module draws). Splash parts add rings.
-- `g.smoke.clouds`: 2–3 soft puffs each on `fx.layers.NORM`. Level `smoke: false` turns it off.
+- `g.smoke.clouds`: one long-lived flipbook puff each (`docs/screen.md`). Level `smoke: false` turns it off.
 - `g.craters`: `crater_1..n` scaled to `c.r` on a dark splat (splats only if not modelled). Level `craters: false`.
 
 ## 5. `api` (third argument of spec functions) and `worldSync`
@@ -191,4 +190,4 @@ pass included, of a frame total of 182–203 calls and 0.76–1.02 M triangles (
   fold is nowhere.
 - Skinned critters are one view each (culled to the seen ground): 100 villagers on screen would still be 100 draws
   (their making is paced, see 2).
-- The dither fade also fires for the aim point behind a house; set `fade: false` per kind if it distracts.
+- Set `fade: false` on a kind that should never dither.

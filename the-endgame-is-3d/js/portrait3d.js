@@ -334,7 +334,8 @@ function inked(S, n) {
   return x1 < 0 ? null : { x0, y0, x1, y1 };
 }
 
-function draw(S, n, turn) {
+function draw(S, n, turn, face = null) {
+  if (face) return drawFace(S, n, face);
   const box = bounds(S);
   if (box.isEmpty()) return null;
   box.getCenter(_c);
@@ -390,6 +391,31 @@ function draw(S, n, turn) {
   return out;
 }
 
+// a straight look at a head, for tools/faces.mjs: { yaw: how far round from dead ahead (radians), pitch: how far
+// above, half: half the picture's height in world px }
+function drawFace(S, n, { yaw = 0.35, pitch = 0.1, half = 0, part = 'head' }) {
+  const box = bounds(S), heads = S.views.filter(q => !q.v.placeholder).map(q => ({ v: q.v, head: q.v.root.getObjectByName(part) })).filter(q => q.head);
+  const { v, head } = heads.sort((a, b) => b.head.getWorldPosition(new THREE.Vector3()).y - a.head.getWorldPosition(new THREE.Vector3()).y)[0] || {};   // (the rider's, not his horse's)
+  if (!head || box.isEmpty()) return null;
+  if (S.size !== n) { S.renderer.setPixelRatio(1); S.renderer.setSize(n, n, false); S.size = n; }
+  head.getWorldPosition(_c);
+  const top = box.max.y, cam = S.camera, f = new THREE.Vector3(1, 0, 0).transformDirection(v.root.matrixWorld);
+  const a = Math.atan2(f.z, f.x) + yaw, h = half || Math.max(1, Math.min(1.9, (box.max.y - box.min.y) * 0.24)) * (REAL ? 0.42 : 1);
+  _c.y += h * (REAL ? 0.45 : 0.34);
+  _back.set(Math.cos(a) * Math.cos(pitch), Math.sin(pitch), Math.sin(a) * Math.cos(pitch));
+  cam.left = -h; cam.right = h; cam.top = h; cam.bottom = -h; cam.near = 1; cam.far = 200;
+  cam.position.copy(_c).addScaledVector(_back, 60); cam.up.set(0, 1, 0); cam.lookAt(_c); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  _right.set(Math.sin(a), 0, -Math.cos(a));
+  for (const [l, r, u] of [[S.sun, -18, 30], [S.fill, 20, 8]]) { l.target.position.copy(_c); l.target.updateMatrixWorld(); l.position.copy(_c).addScaledVector(_back, 30).addScaledVector(_right, r); l.position.y += u; }
+  Object.assign(S.sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 120 }); S.sun.shadow.camera.updateProjectionMatrix();
+  S.ground.visible = false;
+  S.renderer.render(S.scene, cam);
+  S.ground.visible = true;
+  const out = document.createElement('canvas'), c = out.getContext('2d');
+  out.width = out.height = n; c.fillStyle = '#6f8f9c'; c.fillRect(0, 0, n, n); c.drawImage(S.canvas, 0, 0, n, n);
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------------ the door
 
 const done = new Map();      // key → the finished picture (a canvas)
@@ -415,7 +441,7 @@ function paint(canvas2d, pic) {
 
 export function thingPortrait(canvas2d, spec, opts = {}) {
   if (!canvas2d?.getContext || !spec || !builders[spec.type]) return false;
-  const n = sizeOf(opts), key = keyOf(spec, n);
+  const n = sizeOf(opts), key = keyOf(spec, n) + (opts.face ? JSON.stringify(opts.face) : '');
   const have = done.get(key);
   if (have) return paint(canvas2d, have);
   if (broken || failed.get(key) === registry.epoch) return false;
@@ -425,7 +451,7 @@ export function thingPortrait(canvas2d, spec, opts = {}) {
   let pic = null;
   try {
     const shot = builders[spec.type](S, spec);
-    if (shot) pic = draw(S, n, shot.turn);
+    if (shot) pic = draw(S, n, shot.turn, opts.face);
   } catch (e) { console.warn('[endgame3d] portrait of', spec.cls || spec.kind || spec.type, 'failed', e); }
   finally { try { clearStage(S); } catch { /* the next one starts clean anyway */ } }
   if (!pic) { failed.set(key, registry.epoch); return false; }

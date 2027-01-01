@@ -1,31 +1,33 @@
-/* A small key guide sits between the health bar and the clock. */
+/* The picture of the controls sits between the health bar and the clock: yellow on brown in every style. */
 #playControls {
-  --key:#ffdc83; --glass:#101726dd; --edge:#ba955694;
+  --key:#ffdc83; --glass:#24170cdd; --edge:#c79a4e9c;
   position:absolute; z-index:3; inset:0; pointer-events:none;
   font:600 clamp(10px,calc(var(--u)*3.55px),19px)/1.14 system-ui,sans-serif;
   color:#fff8e6; text-shadow:0 1px 2px #0009;
 }
-#playControls[hidden],#playControls.touch .keyGuide,#playControls:not(.touch) .touchGuide {display:none}
-html[data-style=dust] #playControls {--key:#abff92;--glass:#06190edb;--edge:#9ef18575}
-html[data-style=brass] #playControls {--key:#ffcd78;--glass:#22130ddb;--edge:#c98d45}
-html[data-style=sugar] #playControls {--key:#ffdbfa;--glass:#402063db;--edge:#ff99d5}
-html[data-style=storm] #playControls {--key:#87ebff;--glass:#092043db;--edge:#ecc97a}
-html[data-style=choir] #playControls {--key:#d4ff84;--glass:#171a13de;--edge:#b59a6f}
-html[data-style=ashen] #playControls {--key:#f4ba81;--glass:#201212db;--edge:#bc6e49}
-html[data-style=storybook] #playControls {--glass:#211a12d9}
+#playControls[hidden],#playControls.touch .keyGuide,#playControls.hideGuide .keyGuide,#playControls:not(.touch) .touchGuide {display:none}
 #playControls .keyGuide {
-  position:absolute; right:1.5%; bottom:11.5%; display:grid; gap:.36em;
-  padding:.65em .8em; background:var(--glass); border:1px solid var(--edge);
+  position:absolute; right:1.5%; bottom:11.5%; width:clamp(150px,21.5%,420px); box-sizing:border-box;
+  padding:.5em .6em; background:var(--glass); border:1px solid var(--edge);
   border-radius:.55em; box-shadow:0 3px 9px #0003;
 }
-#playControls .keyGuide div {display:flex;gap:1.25em;align-items:center;justify-content:space-between}
-#playControls kbd {
-  font:700 .97em/1.12 Consolas,monospace; color:var(--key);
-  max-width:9em; text-align:center; overflow-wrap:anywhere;
-  padding:.21em .5em; background:#ffffff0a; border:1px solid var(--edge);
-  border-bottom-width:2px; border-radius:.33em;
-}
-#playControls.walking [data-action=walk] kbd {background:var(--key);color:var(--glass);text-shadow:none}
+#playControls svg {display:block;width:100%;height:auto;overflow:visible}
+#playControls .keyGuide text {fill:var(--key);text-shadow:none;text-anchor:middle;font-weight:600;font-family:system-ui,sans-serif;stroke:none}
+#playControls .keyGuide text.name {font-weight:700}
+#playControls .keyGuide text.does {fill:#f6e3b8}
+#playControls .keyGuide text.start {text-anchor:start}
+#playControls .part rect,#playControls .part path,#playControls .part circle {fill:#3c2815;stroke:var(--key);stroke-width:1.1}
+#playControls .part .arrow {fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#playControls .body {fill:#31200fcc;stroke:var(--key);stroke-width:1.4}
+#playControls .line {fill:#3c2815;stroke:var(--key);stroke-width:1.1}
+#playControls .wheel {fill:var(--key)}
+#playControls .well {fill:#1b1008;stroke:var(--key);stroke-width:1}
+#playControls .dim {opacity:.42}
+#playControls .on {opacity:1}
+#playControls .on>rect,#playControls .on>circle,#playControls .on>path:not(.arrow) {fill:var(--key)}
+#playControls .well.on {stroke-width:2.6}
+#playControls .keyGuide .on text {fill:#2a1a0c}
+#playControls .on .arrow {stroke:#2a1a0c}
 #playControls .walkPad,#playControls button {
   pointer-events:auto; touch-action:none; user-select:none;
   box-sizing:border-box; border:1px solid var(--edge); background:var(--glass);
@@ -53,11 +55,6 @@ html[data-style=storybook] #playControls {--glass:#211a12d9}
 }
 #playControls button svg {width:1.8em;height:1.8em;stroke:currentColor;stroke-width:2.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
 #playControls button:active {background:var(--key);color:var(--glass)}
-@media(max-width:600px),(max-height:410px){
-  #playControls .keyGuide {gap:.21em;padding:.45em .55em}
-  #playControls .keyGuide div {gap:.6em}
-  #playControls kbd {padding:.1em .3em}
-}
 
 /* Tall phones have room below the landscape playfield for both thumbs. */
 @media (max-aspect-ratio: 3/4) and (min-height: 530px) {

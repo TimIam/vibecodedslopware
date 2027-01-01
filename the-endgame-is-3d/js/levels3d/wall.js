@@ -609,22 +609,6 @@ function drawOutside(p, g, api) {
   return api.put(name, { x: p.x, y: h.y + (h.h || h.r * 2) / 2 + (p.h || p.r * 2) / 2 + 1, color: _c }) === true;
 }
 
-// The engine dither-fades a building that stands between the camera and the boss. The heroes get lost behind these
-// houses too (they are two to three heroes tall, and the camera looks down from the south): a building with anyone
-// alive in the strip its roof hides fades as well, a little less. (props[kind].fadeFor: world3d.js; as the city does)
-let hidG = null, hidT = -1;
-const hidPts = [];
-function hidesSomeone(p, g) {
-  if (hidG !== g || hidT !== g.t) {
-    hidG = g; hidT = g.t; hidPts.length = 0;
-    for (const u of g.units || []) if (!u.dead && !u.gone) hidPts.push(u.x, u.y);
-  }
-  const w = p.w || p.r * 2, d = p.h || p.r * 2, reach = p.w ? 9 : 13;
-  const hw = w / 2 + 1.5, y1 = p.y + d / 2 - 1, y0 = p.y - d / 2 - reach;
-  for (let i = 0; i < hidPts.length; i += 2) if (Math.abs(hidPts[i] - p.x) < hw && hidPts[i + 1] > y0 && hidPts[i + 1] < y1) return 0.42;
-  return 1;
-}
-
 const lighting = {
   storm: stormSky, choir: choirSky, dust: dustSky, brass: brassSky,
   sugar: sugarSky,
@@ -691,10 +675,10 @@ export default {
     wl_curtain: { hide: true }, wl_tower: { hide: true }, wl_gate: { hide: true },
     // buildings: wl_<kind>_<seed % 4 + 1>, ruins wl_<kind>_<v>__down (cottage, barn), found by name
     // (fire: 'plain': the roofs' fires are this module's own, see FIRE)
-    wl_cottage: { fire: 'plain', tint: hurtTint, fall: 'squash', downYaw: 0, fadeFor: hidesSomeone },
-    wl_house: { tint: hurtTint, fadeFor: hidesSomeone },
-    wl_barn: { fire: 'plain', tint: hurtTint, fall: 'squash', downYaw: 0, fadeFor: hidesSomeone },
-    wl_watch: { tint: hurtTint, fadeFor: hidesSomeone },
+    wl_cottage: { fire: 'plain', tint: hurtTint, fall: 'squash', downYaw: 0 },
+    wl_house: { tint: hurtTint },
+    wl_barn: { fire: 'plain', tint: hurtTint, fall: 'squash', downYaw: 0 },
+    wl_watch: { tint: hurtTint },
     // carts and stalls are flattened where they stand (the cart's shaft keeps pointing east, as its sprite does)
     wl_cart: { fire: 'plain', fall: 'squash', downYaw: 0, fade: false, draw: drawOutside },
     wl_stall: { fire: 'plain', fall: 'squash', downYaw: 0, draw: drawOutside },

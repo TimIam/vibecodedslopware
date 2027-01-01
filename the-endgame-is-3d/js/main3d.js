@@ -24,6 +24,8 @@ import { createDebug, isSecretName } from '/the-endgame-is-me/js/debug.js';
 import { achieve, achieveNow, syncAll } from '/the-endgame-is-me/js/achievements.js';
 import { controls, keyAction, poll, hit, held, stick, dpad, slotLabel, spaceLabel, onChange, setMode, padName, SLOTS, PAD_A, PAD_B } from '/the-endgame-is-me/js/controls.js';
 import { createPlayControls } from './playControls.js';
+import { options, wireOptions } from './options3d.js';
+import { createChat } from './chat3d.js';
 import { createCamera } from './camera3d.js';
 import { createRenderer3D } from './render3d.js';
 import { prepareStyle, loadAssets, loadFiles, models } from './assets3d.js';
@@ -317,6 +319,9 @@ function refreshAim() {
 }
 const press = {};
 const playControls = createPlayControls(canvas, camera, pause);
+wireOptions(() => audio.play('menuMove'));
+const chat = createChat();
+let chatAt = 0;
 // which key does what lives in controls.js (rebindable); 'space' roars, or shakes while somebody is in the fur (world.js decides)
 const WALK = new Set(['up', 'down', 'left', 'right']);
 
@@ -1093,9 +1098,16 @@ function paint() {
   world(g, { perspective, mx: ax, my: ay, cursor: mode === 'play' && !perspective, muted: audio.muted });
   art.drawBlood(out, g);
   art.drawHud(out, g, { muted: audio.muted, portrait: R.bossPortrait });
+  const now = performance.now(), passed = Math.min(0.1, (now - chatAt) / 1000);
+  chatAt = now;
+  if (mode === 'play' && !debug.on && !g.scene) {
+    chat.update(g, passed);   // (by the clock on the wall: it only reads the game)
+    // above the WRECK IT line, and above the walking pad when the game is played by touch
+    if (!options.hideChat) chat.draw(out, { pixel: style === 'storybook', bottom: playControls.touch ? 124 : 156 });
+  }
   if (mode === 'play') {
     let cx = mouse.x, cy = mouse.y;
-    camera.overlay(out, g, perspective, style === 'dust' ? '#86fd7c' : '#fff0b3', playControls.touch);
+    camera.overlay(out, style === 'dust' ? '#86fd7c' : '#fff0b3');
     if (perspective) { cx = W / 2; cy = H / 2; }
     else if (pad || !mouse.moved) { const p = R.project(ax, 0, ay); cx = p.x; cy = p.y; }
     art.drawCursor(out, cx, cy, g);

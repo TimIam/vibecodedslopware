@@ -22,6 +22,7 @@ import * as THREE from 'three';
 import { hash } from '/the-endgame-is-me/js/art.js';
 import { MEADOW_COLS, MEADOW_HEAD, MEADOW_GLSL } from './generic.js';
 import { REAL } from '../look3d.js';
+import { coverFade } from '../cover3d.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -64,24 +65,8 @@ const sfx = n => n ? '__stage' + n : '';
 const gone = p => p.state === 'gone';
 const seedYaw = p => hash(p.seed % 9973, 3) * TAU;
 
-// The engine dither-fades what stands between the camera and the boss (or the aim point). In these streets the
-// heroes and the adds get lost behind the rows as well: a building with anyone alive in the strip its roof hides
-// (its own depth and a little north of it) fades too, less than for the boss. (props[kind].fadeFor: world3d.js)
-let hidG = null, hidT = -1;
-const hidPts = [];
-export function hidesSomeone(p, g, reach = 11) {
-  if (hidG !== g || hidT !== g.t) {
-    hidG = g; hidT = g.t; hidPts.length = 0;
-    for (const u of g.units || []) if (!u.dead && !u.gone) hidPts.push(u.x, u.y);
-    for (const a of g.adds || []) if (!a.dead) hidPts.push(a.x, a.y);
-  }
-  const hw = p.w / 2 + 1.5, y1 = p.y + p.h / 2 - 1, y0 = p.y - p.h / 2 - reach;
-  for (let i = 0; i < hidPts.length; i += 2) if (Math.abs(hidPts[i] - p.x) < hw && hidPts[i + 1] > y0 && hidPts[i + 1] < y1) return 0.42;
-  return 1;
-}
-
 // (yaw: 0 everywhere: these footprints are deeper than wide as often as not, and the models' fronts face south)
-const BUILDING = { yaw: 0, downYaw: 0, fall: 'squash', fadeFor: (p, g) => hidesSomeone(p, g, p.h > 30 ? 15 : 11) };
+const BUILDING = { yaw: 0, downYaw: 0, fall: 'squash' };
 
 export const CITY_PROPS = {
   city_house: { ...BUILDING, scale: stripScale, model: p => gone(p) ? false : `city_house_${sizeOf(p.w)}_${(p.v ?? p.seed % 3) % 3 + 1}${sfx(stageOf(p))}` },
@@ -575,7 +560,7 @@ export default {
     drawFills(g, api);
     drawTorches(g, api, t);
     // the south gate (only when the boss arrived by the portal): it stands between the camera and the start
-    if (g.map.southWall && api.seenBox(MW / 2, 1343, 60)) api.put('city_south_gate', { x: MW / 2, y: 1343, fade: g.boss.y > 1296 ? 0.4 : 1 });
+    if (g.map.southWall && api.seenBox(MW / 2, 1343, 60)) api.put('city_south_gate', { x: MW / 2, y: 1343, fade: coverFade(MW / 2, 1343, 84, 16, 30) });
   },
   over(g, ctx, dt, t) {
     drawLights(g, ctx, t);

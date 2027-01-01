@@ -51,6 +51,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { REAL, surfaceOf, SURF, SURF_PBR } from './look3d.js';
+import { faceLayers } from './faces3d.js';
 
 export const BASE = '/the-endgame-is-3d/assets/';
 // the real look's own models (look3d.js): a file here wins over the one of the same name in assets/
@@ -229,6 +230,40 @@ vec3 eg_bump(vec3 N, vec3 vp, float h) {
 `;
 
 // the real look's patch: the same hooks as the toon one (extra.color, light, vertexBegin …), on a MeshStandardMaterial
+// Faces (faces3d.js): eyes, lids and brows carry how far toward the camera their depth is nudged, so that brows cover
+// lids, lids cover eyes and eyes cover the face they sit in. Only the depth moves, never the picture of them, and only
+// where they face the camera: seen from the side an eye stays behind the bridge of the nose.
+const FACE_HEAD = `
+  #ifdef USE_SKINNING
+    attribute float aFace;
+    vec4 eg_toward(vec4 clip, vec3 eye, float by) {
+      vec4 near = projectionMatrix * vec4(eye.xy, eye.z + by * length(modelMatrix[1].xyz), 1.0);
+      clip.z = near.z / near.w * clip.w;
+      return clip;
+    }
+  #endif
+`;
+const FACE_DEPTH = `
+  #ifdef USE_SKINNING
+    if (aFace < -90.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // (behind a mask that has eyes of its own)
+    else if (aFace != 0.0) gl_Position = eg_toward(gl_Position, mvPosition.xyz, abs(aFace) * smoothstep(0.05, 0.5,
+      dot(normalize(transformedNormal), isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(-mvPosition.xyz))));
+  #endif
+`;
+// (sorted before the parts are folded into one mesh, while their materials still have names)
+function markFaces(root, beast) {
+  const byBody = new Map();
+  root.traverse(o => { if (o.isSkinnedMesh && !Array.isArray(o.material)) { const k = o.parent.uuid; (byBody.get(k) || byBody.set(k, []).get(k)).push(o); } });
+  for (const meshes of byBody.values()) {
+    const layers = faceLayers(meshes.map(o => {
+      const p = o.geometry.attributes.position, pos = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) { pos[i * 3] = p.getX(i); pos[i * 3 + 1] = p.getY(i); pos[i * 3 + 2] = p.getZ(i); }
+      return { role: baseRole(o.material.name || ''), pos, index: o.geometry.index?.array || Uint32Array.from({ length: p.count }, (_, i) => i) };
+    }), { beast });
+    meshes.forEach((o, i) => o.geometry.setAttribute('aFace', new THREE.BufferAttribute(layers[i] || new Float32Array(o.geometry.attributes.position.count), 1)));
+  }
+}
+
 function patchReal(m, extra = {}) {
   const key = 'eg-real' + (extra.key || '');
   m.userData.real = true;
@@ -239,14 +274,15 @@ function patchReal(m, extra = {}) {
     sh.uniforms.uTime = SHARED.uTime; sh.uniforms.uWind = SHARED.uWind; sh.uniforms.uCloud = SHARED.uCloud;
     Object.assign(sh.uniforms, extra.uniforms || {}, this.userData.uniforms || {});   // (userData.uniforms: this copy's own values)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vEgObj;\n${vs ? 'attribute float aSurf; varying float vEgSurf;' : ''}\n${extra.vertexHead || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vEgObj;\n${vs ? 'attribute float aSurf; varying float vEgSurf;' : ''}\n${FACE_HEAD}\n${extra.vertexHead || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvEgObj = position;\n${vs ? 'vEgSurf = aSurf;' : ''}\n${extra.vertexBegin || ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 egw = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
             egw = instanceMatrix * egw;
           #endif
-          vEgWorld = (modelMatrix * egw).xyz; }`);
+          vEgWorld = (modelMatrix * egw).xyz; }
+        ${FACE_DEPTH}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vEgObj;\n${vs ? 'varying float vEgSurf;\n#define EG_SID vEgSurf' : '#define EG_SID ' + sid.toFixed(1)}\n${GLSL_NOISE}\n${GLSL_SURFACE}\n${extra.fragmentHead || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -305,14 +341,15 @@ export function patchWorld(m, extra = {}) {
     sh.uniforms.uTime = SHARED.uTime; sh.uniforms.uWind = SHARED.uWind; sh.uniforms.uCloud = SHARED.uCloud;
     Object.assign(sh.uniforms, extra.uniforms || {});
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vHammer;\n${extra.vertexHead || ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vHammer;\n${FACE_HEAD}\n${extra.vertexHead || ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n vHammer = position;\n${extra.vertexBegin || ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 egw = vec4(transformed, 1.0);
           #ifdef USE_INSTANCING
             egw = instanceMatrix * egw;
           #endif
-          vEgWorld = (modelMatrix * egw).xyz; }`);
+          vEgWorld = (modelMatrix * egw).xyz; }
+        ${FACE_DEPTH}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vEgWorld; varying vec3 vHammer;\n${GLSL_NOISE}\n${paper}\n${extra.fragmentHead || ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${extra.color || ''}`)
@@ -368,8 +405,14 @@ function outlineMaterial(color, thick) {
   m.onBeforeCompile = sh => {
     sh.uniforms.uThick = u.uThick;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uThick;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uThick;');
+      .replace('#include <common>', '#include <common>\nuniform float uThick;\n' + FACE_HEAD)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * uThick;')
+      // (the ink round a brow or a lid comes forward with it; the ink round an eye stays back, or it would ring it)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        #ifdef USE_SKINNING
+          if (aFace < -90.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          else if (aFace > 0.0) gl_Position = eg_toward(gl_Position, mvPosition.xyz, aFace);
+        #endif`);
   };
   outlineMats.set(k, m);
   return m;
@@ -471,6 +514,7 @@ export function mergeSkinnedParts(root, { keep = [] } = {}) {
       const n = src.attributes.position.count, c = src.attributes.color, mc = p.material.color || new THREE.Color(1, 1, 1);
       g.setAttribute('position', src.attributes.position.clone());
       g.setAttribute('normal', src.attributes.normal.clone());
+      g.setAttribute('aFace', src.attributes.aFace ? src.attributes.aFace.clone() : new THREE.BufferAttribute(new Float32Array(n), 1));
       const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4), col = new Float32Array(n * 3);
       // (the real look: which surface each vertex is, since the parts' materials are folded into one)
       if (REAL) g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(n).fill(surfaceOf(baseRole(p.material.name || ''))), 1));
@@ -608,6 +652,7 @@ function loadOne(f, bank = active) {
       const gltf = await loader.loadAsync(bank === standard ? assetUrl(f) : bank.path + f)   // (assetUrl: the real look's own file where there is one);
       const name = f.replace(/\.glb$/i, '');
       // (before the toon conversion, so the merge bakes each part's own glTF colour)
+      if (MERGED.test(name) || name === 'boss') markFaces(gltf.scene, name === 'boss');
       if (MERGED.test(name)) mergeSkinnedParts(gltf.scene, { keep: ['flame'] });
       convert(gltf.scene, bank === standard && /^env($|_)/.test(name));
       route(name, gltf, f, bank.models);

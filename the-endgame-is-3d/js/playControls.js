@@ -1,5 +1,7 @@
-import { controls, hit, keyAction, keyName, onChange, padName, setMode, spaceLabel } from '/the-endgame-is-me/js/controls.js';
+import { controls, hit, keyAction, onChange, setMode } from '/the-endgame-is-me/js/controls.js';
 import { spaceKey } from '/the-endgame-is-me/js/world.js';
+import { createControlsView } from './controlsView.js';
+import { options } from './options3d.js';
 
 // Extra shortcuts never displace the player's saved ability or movement bindings.
 const viewKeys = ['KeyT', 'KeyV'];
@@ -23,10 +25,10 @@ export function createPlayControls(canvas, camera, pause) {
   const guide = panel.querySelector('.keyGuide'), pad = panel.querySelector('.walkPad');
   const stick = pad.querySelector('i');
   const motion = { x:0, y:0 };
-  let finger = null, padView, last, touch = matchMedia('(pointer:coarse)').matches;
+  const picture = createControlsView(guide, { viewKeys: () => viewKeys.filter(free) });
+  let finger = null, padView, touch = matchMedia('(pointer:coarse)').matches;
   function bindings() {
     padView = [3,0,1,2].find(i => !Object.values(controls.pad).includes(i));
-    last = '';
   }
   bindings();
   onChange(bindings);
@@ -83,39 +85,16 @@ export function createPlayControls(canvas, camera, pause) {
   function gamepad() {
     if (padView != null && hit(padView)) camera.cycle();
   }
-  function row(action, label, binding) {
-    if (!binding) return;
-    const item = document.createElement('div');
-    item.dataset.action = action;
-    const cap = document.createElement('kbd');
-    cap.textContent = binding;
-    item.append(label,cap);
-    guide.append(item);
-  }
   function update(visible, g) {
     panel.toggleAttribute('hidden', !visible);
-    if (!visible) { if (finger !== null) reset(); return; }
-    const gamepad = controls.mode === 'pad', handheld = touch && !gamepad;
-    const close = camera.current() !== 'overhead', shake = spaceKey(g) === 'shake';
-    const signature = [gamepad,handheld,close,shake,document.pointerLockElement === canvas].join();
-    if (signature !== last) {
-      last = signature;
-      panel.classList.toggle('touch',handheld);
-      if (!handheld) {
-        if (finger !== null) reset();
-        guide.replaceChildren();
-        const movement = ['up','left','down','right'].map(a => keyName(controls.kb[a]));
-        const walk = movement.every(n => n.length===1) ? movement.join('') : movement.join(' ');
-        const view = viewKeys.filter(free).map(keyName).join(' / ');
-        const stickFor = role => controls.sticks.left === role ? 'L stick' : controls.sticks.right === role ? 'R stick' : '';
-        row('walk','Walk', gamepad ? stickFor('move') || 'D-pad' : walk);
-        row('aim',close ? 'Look' : 'Aim', gamepad ? stickFor('aim') || stickFor('tank') : close && !document.pointerLockElement ? 'Click + drag' : 'Mouse');
-        row('space',shake ? 'Shake' : 'Roar', spaceLabel(true));
-        row('view','View', gamepad && padView != null ? padName(padView) : view);
-        row('pause','Pause', gamepad ? padName(controls.pad.pause) : 'P / Esc');
-      }
-    }
-    panel.classList.toggle('walking',!!g.boss.moving);
+    if (!visible) { if (finger !== null) reset(); picture.clear(); return; }
+    const handheld = touch && controls.mode !== 'pad';
+    panel.classList.toggle('touch', handheld);
+    // (Hide controls is for the picture: the touch pad and buttons are the controls themselves)
+    panel.classList.toggle('hideGuide', options.hideControls);
+    if (handheld) return;
+    if (finger !== null) reset();
+    if (!options.hideControls) picture.update(g, { close: camera.current() !== 'overhead', shake: spaceKey(g) === 'shake', padView });
   }
   return { motion, reset, key, gamepad, update, get touch() { return touch && controls.mode !== 'pad'; } };
 }

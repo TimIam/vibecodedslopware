@@ -327,27 +327,6 @@ function horseWalkClip(scene) {
   return new THREE.AnimationClip('walk', D, tracks);
 }
 
-// Who a roof hides. The camera looks north and down at 52 degrees, so a strip north of a house is behind its roof.
-// The engine fades a house in front of the boss or the aim point; props[kind].fadeFor (world3d.js) lets a level
-// add reasons of its own. Here: a living hero or add in that strip always (the fight must not hide behind a
-// cottage); a horse tied up behind its inn, a cart or a villager only while the boss is about (in 2D they show
-// over the roof line; a house standing half see-through all level long for a tethered horse would look broken).
-let hidG = null, hidT = -1;
-const hidFight = [], hidFolk = [];
-function roofHides(p, g, reach) {
-  if (hidG !== g || hidT !== g.t) {
-    hidG = g; hidT = g.t; hidFight.length = 0; hidFolk.length = 0;
-    for (const u of g.units || []) if (!u.dead && !u.gone) hidFight.push(u.x, u.y);
-    for (const a of g.adds || []) if (!a.dead) hidFight.push(a.x, a.y);
-    for (const c of g.critters || []) if (!c.dead && !c.gone && c.kind !== 'chicken') hidFolk.push(c.x, c.y);
-  }
-  const hw = p.w / 2 + 1.5, y1 = p.y + p.h / 2 - 1, y0 = p.y - p.h / 2 - reach;
-  for (let i = 0; i < hidFight.length; i += 2) if (Math.abs(hidFight[i] - p.x) < hw && hidFight[i + 1] > y0 && hidFight[i + 1] < y1) return 0.42;
-  const b = g.boss;
-  if (b && Math.abs(b.x - p.x) < 120) for (let i = 0; i < hidFolk.length; i += 2) if (Math.abs(hidFolk[i] - p.x) < hw && hidFolk[i + 1] > y0 && hidFolk[i + 1] < y1) return 0.55;
-  return 1;
-}
-
 // Fire on the roofs. The engine's tongues stand inside a burning prop's footprint, which for a house is indoors:
 // most of them are behind the walls and under the thatch, and a village on fire read as a few sparks. These stand
 // on the roof itself (the south slope and the ridge, which is what the camera sees), few at first and more as the
@@ -671,10 +650,9 @@ export default {
   // the Low Wood. Here only what differs from the defaults.
   props: {
     // (buildings sit on their footprint: never turned; they sink into their ruin rather than tip)
-    // (and go see-through for whoever their roofs hide: see roofHides)
     // (fire: 'plain': the roofs' fires are this module's own, see roofFire)
-    cottage: { fire: 'plain', fall: 'squash', yaw: 0, downYaw: 0, fadeFor: (p, g) => roofHides(p, g, 8) },
-    inn: { fire: 'plain', fall: 'squash', yaw: 0, downYaw: 0, fadeFor: (p, g) => roofHides(p, g, 11) },
+    cottage: { fire: 'plain', fall: 'squash', yaw: 0, downYaw: 0 },
+    inn: { fire: 'plain', fall: 'squash', yaw: 0, downYaw: 0 },
     well: { fire: 'plain', fall: 'squash', yaw: 0, downYaw: 0 },
     stall: { fire: 'plain', fall: 'squash', yaw: 0, downYaw: 0 },
     // hedges: the 2D bush is a 7 px disc; the Level 1 shrub is half that across

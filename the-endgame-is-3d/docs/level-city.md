@@ -57,8 +57,7 @@ of the model so the streets stay readable. `yaw: 0` everywhere (fronts face sout
 Burning (shop, pub, inn, tent, stall, and their wrecks): the engine's charring and flames; burnt out = gone with the
 engine's scorch (there are no burnt meshes). Timber buildings squash into their wreck (the engine's 0.34 s fall).
 `fade: false` on the fountain, tents, stalls, lamps, rubble and the castle front; buildings keep the engine's fade
-for the boss and the aim point and add `fadeFor`: a building with a living hero or add in the strip its roof hides
-(its plot and 11 px north of it, 15 for inn and chapel) fades to 0.42.
+by the 75% rule of `docs/screen.md` (the old `fadeFor` for heroes behind a roof is gone).
 
 Drawn in `worldSync` (not props any more):
 
@@ -70,7 +69,7 @@ Drawn in `worldSync` (not props any more):
 | breach | `m.front[i].prop.state !== 'up'` | `cf_wall__rubble` (x = p.w / 45), `cf_tower_1\|2__rubble`, `cf_gate__rubble` at the piece; `cf_tear_l` at (s.x0, 59) and `cf_tear_r` at (s.x1, 59) unless that neighbour is down too |
 | canal causeway | `g.water` cell = 2 inside a canal, not under a bridge | `city_canal_fill_1..3` by cell hash, quarter-turn yaw |
 | gate torches | gate standing | flames at (160 +- 11.6, 76.6), base 22.6; glow in `over` |
-| south gate | `m.southWall` (boss came by the portal) | `city_south_gate` at (160, 1343), fading to 0.4 while `boss.y > 1296` |
+| south gate | `m.southWall` (boss came by the portal) | `city_south_gate` at (160, 1343), fading by the same 75% rule as every building |
 
 ## Critters
 
