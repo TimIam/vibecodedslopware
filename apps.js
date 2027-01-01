@@ -52,7 +52,7 @@ window.SLOPWARE = {
   },
   "the-endgame-is-war": {
    "prompts": 1,
-   "tokens": 1923668,
+   "tokens": 2081201,
    "sharedWith": null,
    "versions": [
     {
@@ -60,7 +60,7 @@ window.SLOPWARE = {
      "date": "2027-01-01T13:48:23-07:00",
      "note": "an empire game with battles on the map's own land",
      "prompts": 1,
-     "tokens": 1923668
+     "tokens": 2081201
     }
    ]
   },
@@ -780,6 +780,13 @@ window.SLOPWARE = {
      "note": "regenerated with the new smoke, building fade and runaways",
      "prompts": 0,
      "tokens": 30511
+    },
+    {
+     "n": 4,
+     "date": "2027-01-01T14:08:11-07:00",
+     "note": "no more freezes on the splash, entering a level or changing graphics",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
@@ -3859,6 +3866,13 @@ window.SLOPWARE = {
      "n": 18,
      "date": "2026-12-31T21:11:36-07:00",
      "note": "Smooth flipbook smoke, live controls picture, in-level chat, whole faces; buildings fade only when they hide the boss",
+     "prompts": 0,
+     "tokens": 0
+    },
+    {
+     "n": 19,
+     "date": "2027-01-01T14:08:11-07:00",
+     "note": "no more freezes on the splash, entering a level or changing graphics",
      "prompts": 0,
      "tokens": 0
     }
