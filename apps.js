@@ -99,6 +99,11 @@ window.SLOPWARE = {
      "n": 9,
      "date": "2027-01-01T07:16:05-07:00",
      "note": "string lies on the bedroom rug instead of sinking through it"
+    },
+    {
+     "n": 10,
+     "date": "2027-01-01T07:20:33-07:00",
+     "note": "version list"
     }
    ]
   },
@@ -126,7 +131,14 @@ window.SLOPWARE = {
      "date": "2026-12-31T08:44:02-07:00",
      "note": "a chess opening trainer with 49 openings and 145 lines",
      "prompts": 1,
-     "tokens": 375022
+     "tokens": 335430
+    },
+    {
+     "n": 2,
+     "date": "2027-01-01T09:37:44-07:00",
+     "note": "the new name for Opening Night, at the same address",
+     "prompts": 0,
+     "tokens": 39592
     }
    ]
   },
@@ -143,16 +155,16 @@ window.SLOPWARE = {
    ]
   },
   "mark-and-the-benches": {
-   "prompts": 5,
-   "tokens": 916415,
+   "prompts": 6,
+   "tokens": 1071952,
    "sharedWith": null,
    "versions": [
     {
      "n": 1,
      "date": "2026-12-30T14:57:31-07:00",
      "note": "a cartoon picture book about AI benchmarks",
-     "prompts": 5,
-     "tokens": 916415
+     "prompts": 6,
+     "tokens": 1071952
     }
    ]
   },
