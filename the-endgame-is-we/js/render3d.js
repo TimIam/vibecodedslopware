@@ -2234,6 +2234,8 @@ export function createRenderer3D(canvas, opts = {}) {
       boss, camera, level: () => S.level?.L3 || null, levelCtx: () => S.level?.ctx || null, fx: () => S.layers || null, fxApi: () => fx,
     });
 
+    // (the two batches' shaders, before anybody has died or stood still: see warm)
+    S.batches = () => { frozenBatch(HERO_CLASSES[0]); stillBatch(HERO_CLASSES[0]); };
     S.clearViews = clearViews;
     // hands every view back to the shared spare lists (a game that is no longer being drawn)
     S.releaseViews = () => { frame++; sweep(); };
@@ -2421,7 +2423,8 @@ export function createRenderer3D(canvas, opts = {}) {
   const _size = new THREE.Vector2();
 
   // draws game g through its state; vp: null for the whole canvas, or { w, h } device px of a viewport already set
-  function drawState(S, g, view, vp) {
+  // (compile: everything but the drawing itself, with compile(camera) called in its place: see warm)
+  function drawState(S, g, view, vp, compile = null) {
     const now = performance.now(), dt = Math.min(0.1, (now - S.lastNow) / 1000);
     S.lastNow = now; S.clock += dt;
     const t = view.frozen ? g.t : S.clock;
@@ -2480,6 +2483,7 @@ export function createRenderer3D(canvas, opts = {}) {
       const bv = S.boss.view(), step = Q.tier >= 4 ? 1 : Q.tier >= 2 ? 2 : 0;
       if (bv?.shells?.length && bv.shellStep !== step) { setShellDetail(bv.shells, step); bv.shellStep = step; }
     }
+    if (compile) { compile(S.camera); return; }
     const draw = () => { if (real && !vp && Q.tier >= 2 && api.post !== false) real.render(S.camera); else renderer.render(scene, S.camera); };
     const hidden = !api.debugCam && view.perspective?.first && S.boss.object();
     if (hidden?.visible) {
@@ -2504,6 +2508,53 @@ export function createRenderer3D(canvas, opts = {}) {
     // (a run that has moved to another level: what was too much for the last one may be fine here)
     const id = !view.bare && S.level?.L3.id;
     if (id && id !== Q.levelId) { Q.levelId = id; gov.relax(); noteKnown(id); }   // (and this browser has now been there)
+  }
+
+  // Gets a game's first picture ready without drawing it: its level is built and every shader it needs is handed to the
+  // driver, which compiles them on its own threads while the page goes on animating. Drawn cold instead, the first
+  // picture waits for all of them inside one frame: seconds, on Windows. Resolves when they are done (or after
+  // WARM_MAX: the picture is then drawn anyway and waits for what is left).
+  const WARM_MAX = 20000;
+  // Whoever can turn up later (heroes, adds, the level's critters) is not in the scene yet, and would stop the game
+  // for its shaders when it did: the fen's first wave of steers was half a second on a fast PC. Two copies of each
+  // model are kept here, never drawn, which also keeps their programs alive.
+  const casts = new WeakMap();
+  function cast() {
+    const recs = [models.boss, models.bareBoss, models.heroBase, models.rider, models.horse, ...['hero', 'pet', 'critter', 'add', 'extra'].flatMap(k => Object.values(models[k] || {}))];
+    const shots = ['arrow', 'frost_bolt', 'shadow_bolt'].map(k => models.props?.[k]?.scene).filter(Boolean);   // (fx3d's)
+    return shots.concat(recs.filter(r => r?.scene && r.clips).flatMap(r => {
+      if (!casts.has(r)) {
+        // (solid, and see-through: whoever is fading in or out is drawn with a shader of its own)
+        const solid = instantiate(r, { outline: 0.1 }), faded = instantiate(r, {});
+        for (const m of faded.mats) m.transparent = true;
+        casts.set(r, [solid.scene, faded.scene]);
+      }
+      return casts.get(r);
+    }));
+  }
+  // the boss as it stands, see-through (its coat and its parts are put together at run time, so no model has them)
+  function ghostBoss(S) {
+    const b = S.boss.object();
+    if (!b) return [];
+    if (!casts.has(b)) {
+      const copy = b.clone(true), seen = new Map();
+      const one = m => { if (!seen.has(m)) { const c = cloneMat(m); c.transparent = true; seen.set(m, c); } return seen.get(m); };
+      copy.traverse(o => { if (o.material) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+      casts.set(b, [copy]);
+    }
+    return casts.get(b);
+  }
+  async function warm(g, view = {}) {
+    const S = stateFor(g);
+    let ready = null;
+    gov.hold(1500);
+    try { S.batches(); } catch (e) { console.warn('[endgame3d] warm', e); }
+    drawState(S, g, view, null, cam => {
+      const extra = [...cast(), ...ghostBoss(S)];
+      ready = real && Q.tier >= 2 && api.post !== false ? real.compile(cam, extra) : Promise.all([scene, ...extra].map(o => renderer.compileAsync(o, cam, scene)));
+    });
+    await Promise.race([ready, new Promise(r => setTimeout(r, WARM_MAX))]);
+    gov.hold(1500);
   }
 
   // puts tier n in force: pixels, shadow map, grass. Nothing is rebuilt and no shader is compiled.
@@ -2581,7 +2632,7 @@ export function createRenderer3D(canvas, opts = {}) {
     renderer, scene, quality, glInfo,
     get camera() { return (mainS || slots[0])?.camera || null; },
     get fx() { return (mainS || slots[0])?.fx || null; },
-    render, renderTo,
+    render, renderTo, warm,
     // a new run: forget every view of the game on the main canvas (or of game g)
     reset(g) { const S = g ? states.get(g) : mainS; S?.reset(S.game); },
     // after assets arrive: rebuild everything from the registry

@@ -44,10 +44,19 @@ function gearNear(parts, E) {
     if (role in EYE || HAIR.test(role) || FLESH.test(role) || FACE.test(role)) continue;
     for (let t = 0; t + 2 < index.length; t += 3) {
       const v = [0, 1, 2].map(k => { const i = index[t + k] * 3; return [pos[i], pos[i + 1], pos[i + 2]]; });
-      if ([0, 1, 2].every(k => Math.min(v[0][k], v[1][k], v[2][k]) < E.hi[k] + 1.2 * S && Math.max(v[0][k], v[1][k], v[2][k]) > E.lo[k] - 1.2 * S)) { v.lens = LENS.test(role); out.push(v); }
+      if ([0, 1, 2].every(k => Math.min(v[0][k], v[1][k], v[2][k]) < E.hi[k] + 1.2 * S && Math.max(v[0][k], v[1][k], v[2][k]) > E.lo[k] - 1.2 * S)) {
+        v.lens = LENS.test(role); out.push(v);
+        v.lo = [0, 1, 2].map(k => Math.min(v[0][k], v[1][k], v[2][k])); v.hi = [0, 1, 2].map(k => Math.max(v[0][k], v[1][k], v[2][k]));
+      }
     }
   }
   return out;
+}
+// (the two checks below are made for thousands of pairs: a triangle's box rules most of them out first)
+function farther(p, t, d) {
+  let s = 0;
+  for (let k = 0; k < 3; k++) { const g = Math.max(t.lo[k] - p[k], p[k] - t.hi[k], 0); s += g * g; }
+  return s > d * d;
 }
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // the point of a triangle nearest to p
@@ -68,7 +77,9 @@ function nearest(p, [a, b, c]) {
   return on(on(a, ab, vb * k), ac, vc * k);
 }
 // is p behind the triangle, seen from dead ahead?
-function behind(p, [a, b, c]) {
+function behind(p, t) {
+  if (p[0] > t.hi[0] || p[1] < t.lo[1] - 1e-6 || p[1] > t.hi[1] + 1e-6 || p[2] < t.lo[2] - 1e-6 || p[2] > t.hi[2] + 1e-6) return false;
+  const [a, b, c] = t;
   const w = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
   if (Math.abs(w) < 1e-9) return false;
   const u = ((p[1] - a[1]) * (c[2] - a[2]) - (p[2] - a[2]) * (c[1] - a[1])) / w, v = ((b[1] - a[1]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[1] - a[1])) / w;
@@ -82,7 +93,7 @@ const overlap = (a, b, slack) => [0, 1, 2].every(k => a.lo[k] < b.hi[k] + slack 
 export const HIDDEN = -99;
 // beast: the boss. Its horns and ears are separate models this never sees, so its nudges are halved to stay clear of
 // them, and it wears no mask: what glows on its face is its eyes.
-export function faceLayers(parts, { beast = false, found = [] } = {}) {
+export function faceLayers(parts, { beast = false, found = null } = {}) {
   const out = parts.map(() => null), eyes = [], flesh = [];
   parts.forEach((part, i) => {
     const order = EYE[part.role];
@@ -101,12 +112,13 @@ export function faceLayers(parts, { beast = false, found = [] } = {}) {
   const at = (p, v) => { const q = parts[p.part].pos; return [q[v * 3], q[v * 3 + 1], q[v * 3 + 2]]; };
   // (never so far as to come out in front of something worn: a visor, a hat brim, a bridle)
   const mark = (p, d, gear) => {
-    const a = out[p.part] ||= new Float32Array(parts[p.part].pos.length / 3);
+    const a = out[p.part] ||= new Float32Array(parts[p.part].pos.length / 3), far = Math.abs(d) / 0.8;
+    gear = gear.filter(t => [0, 1, 2].every(k => t.lo[k] < p.hi[k] + far && t.hi[k] > p.lo[k] - far));
     for (const v of p.verts) {
       if (d === HIDDEN) { a[v] = d; continue; }
       const q = at(p, v);
-      let room = Math.abs(d) / 0.8;
-      for (const t of gear) { const n = sub(nearest(q, t), q); if (n[0] > -0.15 * Math.abs(d)) room = Math.min(room, Math.hypot(...n)); }
+      let room = far;
+      for (const t of gear) { if (farther(q, t, room)) continue; const n = sub(nearest(q, t), q); if (n[0] > -0.15 * Math.abs(d)) room = Math.min(room, Math.hypot(...n)); }
       a[v] = Math.sign(d) * room * 0.8;
     }
   };
@@ -122,8 +134,10 @@ export function faceLayers(parts, { beast = false, found = [] } = {}) {
     if (!hair.length && soft.length > 1 && /^fur/.test(soft[0].role)) E.brows = [soft.pop()];
     E.lids = soft;
     // goggles and masks with eyes of their own: an eye they partly cover is not left peeping out round the edge
-    const gear = E.gear = gearNear(parts, E), front = E.all.flatMap(p => p.verts.map(v => at(p, v))).filter(q => q[0] > E.mid[0]);
-    const covered = E.covered = front.filter(q => gear.some(t => behind(q, t))).length / (front.length || 1), lens = gear.filter(t => t.lens);
+    const gear = E.gear = gearNear(parts, E), lens = gear.filter(t => t.lens);
+    if (!found && (beast || !lens.length)) continue;   // (no mask to look for)
+    const front = E.all.flatMap(p => p.verts.map(v => at(p, v))).filter(q => q[0] > E.mid[0]);
+    const covered = E.covered = front.filter(q => gear.some(t => behind(q, t))).length / (front.length || 1);
     const over = t => [1, 2].every(k => Math.min(t[0][k], t[1][k], t[2][k]) < E.hi[k] + 0.3 * S && Math.max(t[0][k], t[1][k], t[2][k]) > E.lo[k] - 0.3 * S) && Math.max(t[0][0], t[1][0], t[2][0]) > E.mid[0];
     E.masked = lens.length > 0 && (covered > 0.2 || lens.some(over));
   }
@@ -134,7 +148,7 @@ export function faceLayers(parts, { beast = false, found = [] } = {}) {
     for (const p of E.all) mark(p, masked ? HIDDEN : -S * NUDGE.eye, gear);
     for (const p of E.lids) mark(p, masked ? HIDDEN : S * NUDGE.lid, gear);
     for (const p of E.brows) mark(p, masked ? HIDDEN : S * NUDGE.brow, gear);
-    found.push({ covered, masked, at: E.mid, size: E.size, eye: E.all.length, lids: E.lids.length, brows: E.brows.length });
+    found?.push({ covered, masked, at: E.mid, size: E.size, eye: E.all.length, lids: E.lids.length, brows: E.brows.length });
   }
   return out;
 }

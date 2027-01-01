@@ -236,6 +236,10 @@ first item), not fewer pixels.
   the Low Wood and the Villages still draw 150 to 200 instanced batches. Their modules could fold their own.
 - **Effects** are not thinned by tier (particles are stateless and re-added every frame; thinning them by count
   flickers). Their caps are the build-time `low`/`high`. Pixel ratio is what cuts their cost at low tiers.
-- **Shader compile hitches** on the first view of each level are as before (behind the LOADING card).
+- **Shader compiling** no longer stops the page (2027-01-01). `R.warm(g, view)` hands a picture's shaders to the driver
+  and waits without blocking: during the splash, behind a level's LOADING card, and before the title cuts to a level
+  not drawn yet. It includes whoever is not in the scene yet (heroes, critters, adds, shots, the see-through boss), so
+  something new that appears mid-fight with a shader of its own belongs in `cast()`. `tools/late.mjs` lists any shader
+  that still arrives in play.
 - **Not measured**: any laptop or phone GPU, memory on a phone, battery. A 15-minute play on one real mid-range
   phone and one integrated-GPU laptop with `?fps=1` would say whether the start tiers (`low` on phones) are right.

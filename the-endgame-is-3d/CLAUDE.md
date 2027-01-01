@@ -8,5 +8,6 @@ The Endgame is 3D, the whole of The Endgame is Me drawn in 3D (three.js r187 ven
 - Smoke, when buildings fade, face layering, the chat and the controls picture: `docs/screen.md`.
 - After adding a GLB run `node the-endgame-is-3d/tools/manifest.mjs`.
 - Tests against the dev server: `tools/check.mjs --level 1..8`, `tools/scenes.mjs`, `tools/playthrough.mjs` (a bot plays the whole game); hooks on `window.__bh3`.
+- Freezes: `tools/hitch.mjs` (splash and level entry, cold shader cache), `tools/late.mjs` (shaders compiled in play: should be none), `tools/fen.mjs` (the secret level, cow to exit), `tools/switch.mjs` (changing Graphics mid-level). Timings need a real GPU and nothing else running.
 
 Shared rules (committing, versions, deploying) are in the top-level `CLAUDE.md`.
