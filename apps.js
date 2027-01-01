@@ -109,6 +109,16 @@ window.SLOPWARE = {
      "n": 11,
      "date": "2027-01-01T10:48:56-07:00",
      "note": "five more places to climb, and a list on the menu to pick one"
+    },
+    {
+     "n": 12,
+     "date": "2027-01-01T10:50:36-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 13,
+     "date": "2027-01-01T12:43:23-07:00",
+     "note": "something to work in every place, a wind-up lesson, string that wraps what it touches"
     }
    ]
   },
@@ -161,7 +171,7 @@ window.SLOPWARE = {
   },
   "mark-and-the-benches": {
    "prompts": 6,
-   "tokens": 1071952,
+   "tokens": 1084296,
    "sharedWith": null,
    "versions": [
     {
@@ -169,7 +179,7 @@ window.SLOPWARE = {
      "date": "2026-12-30T14:57:31-07:00",
      "note": "a cartoon picture book about AI benchmarks",
      "prompts": 6,
-     "tokens": 1071952
+     "tokens": 1084296
     }
    ]
   },
