@@ -132,16 +132,11 @@ a.card:hover~.idea,.idea:hover{transform:translateY(-2px)}
 .enter-btn{padding:13px 28px;border-radius:12px;background:linear-gradient(100deg,#ff2d95,#ff7a3d 55%,#ffe66d);color:#1a0610;font-size:19px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;box-shadow:0 0 28px rgba(255,45,149,.65);animation:enter-glow 2.4s ease-in-out infinite}
 @keyframes enter-glow{50%{box-shadow:0 0 44px rgba(255,45,149,.95),0 0 12px rgba(0,229,255,.8)}}
 @media (prefers-reduced-motion:reduce){.enter-btn{animation:none}}
-/* Top row: the arcade banner with the partners card beside it. Add a partner as another .partner link. */
-.toprow{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:10px;margin:0 0 10px}
-.toprow .enter{margin:0}
-.partners{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:9px 12px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
-.partners h2{margin:0;font-size:16px;line-height:1.2}
-.partner{display:block;padding:7px 14px;border:1px solid #3a4234;border-radius:12px;background:#171b18;color:#fff;text-decoration:none;transition:transform .15s,border-color .15s}
-.partner:hover,.partner:focus-visible{transform:translateY(-2px);border-color:#c8ff00}
-.partner b{display:block;font-size:18px;line-height:1.2}
-.partner b span{color:#c8ff00}
-.partner small{display:block;color:#b9c0b4;font-size:13px;line-height:1.35}
+/* Partners (/partners/) sits just left of Enter Arcade. Phones have no room in the bar, so there it is a link under the title. */
+.site-topbar .site-partners{margin-left:auto;padding:0 12px;border:1px solid #8c9b80;border-radius:999px;background:#2b3326;font-weight:600}
+.site-topbar .site-partners + .site-arcade{margin-left:0}
+.lede .partners-link{display:none;color:var(--accent);font-weight:600;white-space:nowrap}
+@media (max-width:800px){.site-topbar .site-partners{display:none}.lede .partners-link{display:inline}}
 .site-topbar .site-arcade{margin-left:auto;padding:0 14px;border-radius:999px;background:linear-gradient(100deg,#ff2d95,#ff7a3d 55%,#ffe66d);color:#1a0610;font-weight:800}
 .site-topbar .site-arcade:hover{color:#000;filter:brightness(1.1)}
 .site-topbar .site-arcade + .site-hire{margin-left:0}
@@ -166,14 +161,6 @@ main{padding-top:16px}
 .lede{margin-bottom:12px;font-size:15px;line-height:1.4}
 .enter{padding:12px 14px}
 .enter-text b{font-size:16px}
-/* Side by side on phones too, so the first game still starts near the top. */
-.toprow{grid-template-columns:minmax(0,1fr) 126px;gap:8px}
-.toprow .enter{grid-template-columns:minmax(0,1fr);align-content:center;gap:8px;padding:10px 12px}
-.enter-text small,.partner small{display:none}
-.enter-btn{justify-self:start;padding:9px 12px;font-size:13px}
-.partners{padding:10px}
-.partner{padding:9px 8px;text-align:center}
-.partner b{font-size:15px}
 .sortbar{gap:8px}
 #find{flex:1 1 0}
 .catpick{flex:0 1 150px;min-width:0}
@@ -202,23 +189,18 @@ main{padding-top:16px}
 <body>
 <nav class="site-topbar" aria-label="Site">
   <a class="site-home" href="/" aria-label="Vibe Coded Slopware home" aria-current="page"><span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-partners" href="/partners/"><span aria-hidden="true">🤝</span> Partners</a>
   <a class="site-arcade" href="/the-arcade/"><span aria-hidden="true">🕹️</span> Enter Arcade</a>
   <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support<span class="site-long"> my streams</span></a>
 </nav>
 <script src="/site-nav.js"></script>
 <main>
   <h1>vibe coded <span>slopware</span></h1>
-  <p class="lede">Small, weird, lovingly vibe-coded things. No warranty. No roadmap. Some assembly required.</p>
-  <div class="toprow">
+  <p class="lede">Small, weird, lovingly vibe-coded things. No warranty. No roadmap. Some assembly required. <a class="partners-link" href="/partners/">Partners</a></p>
   <a class="enter" href="/the-arcade/">
     <span class="enter-text"><b>Walk the whole floor</b><small>Every game on its own cabinet, in 3D.</small></span>
     <span class="enter-btn"><span aria-hidden="true">🕹️</span> Enter Arcade</span>
   </a>
-  <section class="partners" aria-labelledby="partners-h">
-    <h2 id="partners-h">Partners</h2>
-    <a class="partner" href="https://crookedlabs.si/" target="_blank" rel="noopener" aria-label="CrookedLabs: good ideas start here (opens in a new tab)"><b>Crooked<span>Labs</span></b><small>Good ideas start here.</small></a>
-  </section>
-  </div>
   <aside class="favs is-empty" aria-label="Favorites">
     <h2>Favorites</h2>
     <p class="favs-hint">Click the star on any app to keep it here.</p>
