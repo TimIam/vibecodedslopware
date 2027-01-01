@@ -14,7 +14,7 @@ Almost every game folder has a `CLAUDE.md` with its tuning spots, checks and tra
 | `taiwan-simulator/` | Taiwan Simulator, a four-year island management game. Run `node --test tools/taiwan-test.mjs` for rules and balance checks, or `node tools/build-taiwan.mjs` to make a portable offline HTML file. The game saves under `taiwan-simulator.v1`. |
 | `yo-yo-yo/` | Yo, Yo-Yo! Hanging by a Thread, a climbing game about a yo-yo on one string (early build of a jam entry; built files only). Notes: [`yo-yo-yo/CLAUDE.md`](yo-yo-yo/CLAUDE.md) |
 | `loudpad/` | Loudpad, a notepad that reads aloud: tabs, real files, find and replace, and a choice of Microsoft voices with each word highlighted. Notes: [`loudpad/CLAUDE.md`](loudpad/CLAUDE.md) |
-| `opening-night/` | Opening Night, a chess opening trainer: 49 openings in seven categories, taught move by move and then drilled from memory. Notes: [`opening-night/CLAUDE.md`](opening-night/CLAUDE.md) |
+| `opening-night/` | Ten Shoe, a chess opening trainer: 49 openings in seven categories, taught move by move and then drilled from memory. Notes: [`opening-night/CLAUDE.md`](opening-night/CLAUDE.md) |
 | `murmuration/` | Murmuration, a flock of starlings that turns into 40 moving shapes, and into fish under the water. Notes: [`murmuration/CLAUDE.md`](murmuration/CLAUDE.md) |
 | `mark-and-the-benches/` | Mark and the Benches, a cartoon picture book that explains AI benchmarks through a man who loves benches. Notes: [`mark-and-the-benches/CLAUDE.md`](mark-and-the-benches/CLAUDE.md) |
 | `toot-suite/` | Toot Suite, a paper-theatre side scroller whose pictures and sounds are cut from the public domain 1928 film *Steamboat Willie*. Notes: [`toot-suite/CLAUDE.md`](toot-suite/CLAUDE.md) |

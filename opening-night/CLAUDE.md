@@ -1,6 +1,6 @@
-# Opening Night
+# Ten Shoe
 
-A chess opening trainer. Tim asked for "a bunch of mainline" openings on a site that "can basically train you", with categories to pick from.
+A chess opening trainer, called Opening Night until 1 January 2027. The folder, address and save key keep the old name on purpose. Tim asked for "a bunch of mainline" openings on a site that "can basically train you", with categories to pick from.
 
 - **Openings:** `js/openings.js` holds all of it: categories, openings, lines and notes. A note in `{braces}` belongs to the move before it, and shows for the same moves in every line of that opening, so write it once. `?` after a move marks a mistake made on purpose.
 - **Keep the ids and line names.** Progress is saved per `opening-id/line-slug/side` in `localStorage` under `opening-night-v1`; renaming a line loses people's progress on it.

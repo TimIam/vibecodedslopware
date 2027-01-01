@@ -1,4 +1,4 @@
-// Opening Night: the library, the trainer and the memory (spaced review, kept in this browser only).
+// Ten Shoe: the library, the trainer and the memory (spaced review, kept in this browser only).
 import { OPENINGS, CATEGORIES, load, numbered } from "./lines.js";
 import { STARTERS } from "./openings.js";
 import { Position } from "./chess.js";
@@ -101,7 +101,7 @@ function open(id, slug, mode, side, queue) {
   t = { o, i, side: o.fixed ? o.side : sidePref[id], mode: mode || "learn", queue: queue || null, hidden: false };
   if (t.mode === "mix") pickMix();
   $("library").hidden = true; $("trainer").hidden = false;
-  document.title = `${o.name} | Opening Night`;
+  document.title = `${o.name} | Ten Shoe`;
   begin();
 }
 function pickMix() {
@@ -281,7 +281,7 @@ function route() {
   const [id, slug, mode] = location.hash.replace(/^#\/?/, "").split("/");
   if (!id) {
     t = null; $("trainer").hidden = true; $("library").hidden = false;
-    document.title = "Opening Night: Chess Opening Trainer";
+    document.title = "Ten Shoe: Chess Opening Trainer";
     drawLibrary(); scrollTo(0, scroll); return;
   }
   if (!$("library").hidden) scroll = scrollY;
