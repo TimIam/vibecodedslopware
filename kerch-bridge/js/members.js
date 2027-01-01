@@ -26,7 +26,8 @@ const sootAt = (x) => Math.max(0, 1 - Math.abs(x + 106) / 24) * (has(6) ? 0.85 :
 
 export function build() {
 seed = 7; MEMBERS = out = []; TORN = torn = []; ASBUILT = built = [];
-const CUT = has(1) ? GAP : 0;
+const JAN1 = since("2027-01-01");   // the rib heel was never missing, and the portal strut kept its southwest half
+const CUT = has(1) && !JAN1 ? GAP : 0;
 // ---------- rail arch ----------
 for (const s of [1, -1]) {
   const xs = []; for (let i = 0; i <= N * 2; i++) xs.push(X0 + P * i / 2);
@@ -54,7 +55,15 @@ if (CUT) tear(rib(X0 + CUT, 1), [-1, -0.7, 0], 2, 2.9, 1);
 // struts between the ribs
 for (let i = 1; i < N; i++) {
   const x = node(i), a = rib(x, 1), b = rib(x, -1), big = i === 9 || i === 10 ? 1.3 : 1.05;
-  if (i === 1 && has(5)) { // Kerch portal, lower strut: only the northeast stub is left, the other rib is gone here
+  if (i === 1 && JAN1) {
+    was(a, b, 1.5, 1.5);
+    const e = mix(a, b, 0.5), q = mix(b, a, 0.04);
+    m("rail", a, e, 1.5, 1.5, { f: 5, soot: 1 }); tear(e, [0.1, -0.3, -1], 1.5, 1.5, 5); tear(q, [0.1, -0.3, 1], 1.5, 1.5, 5);
+  } else if (i === 2 && JAN1) { // hole right through, nearer the road bridge
+    const c = mix(b, a, 0.29), d = mix(b, a, 0.41), o = { f: 5, soot: 1 };
+    was(a, b, big, big); m("rail", b, c, big, big, o); m("rail", d, a, big, big, o);
+    for (const y of [-0.43, 0.43]) m("rail", add(c, 0, y, 0), add(d, 0, y, 0), big, 0.18, o);
+  } else if (i === 1 && has(5)) { // Kerch portal, lower strut: only the northeast stub is left, the other rib is gone here
     was(a, b, 1.5, 1.5);
     const e = mix(b, a, 0.3); e[1] -= 0.5;
     m("rail", b, e, 1.5, 1.5, { f: 5, soot: 1 }); tear(e, [0.1, -0.3, 1], 1.5, 1.5, 5);
@@ -67,7 +76,7 @@ for (let i = 1; i < N; i++) {
 }
 // X-bracing in the first bay at each end
 const K1 = rib(node(1), 1), K1n = rib(node(1), -1), K2 = rib(node(2), 1), K2n = rib(node(2), -1);
-if (!has(5)) { m("rail", K1, K2n, 0.7, 0.7, { soot: sootAt(-100) }); m("rail", K1n, K2, 0.7, 0.7, { soot: sootAt(-100) }); }
+if (!has(5) || JAN1) { const o = { soot: JAN1 ? 1 : sootAt(-100), f: JAN1 ? 5 : 0 }; m("rail", K1, K2n, 0.7, 0.7, o); m("rail", K1n, K2, 0.7, 0.7, o); }
 else { was(K1, K2n, 0.7, 0.7); was(K1n, K2, 0.7, 0.7); const j = mix(K2, K1n, 0.4); j[1] -= 1.6; m("rail", K2, j, 0.7, 0.7, { f: 5, soot: 1 }); tear(j, [-0.6, -0.8, -0.4], 0.7, 0.7, 5);
   const q = mix(K2n, K1, 0.3), r = [q[0] - 1.5, q[1] - 5, q[2] + 1]; m("rail", K2n, q, 0.7, 0.7, { f: 5, soot: 1 }); m("rail", q, r, 0.7, 0.7, { f: 5, soot: 1 }); tear(r, [-0.2, -1, 0.1], 0.7, 0.7, 5);
   const t = mix(K1n, K2, 0.22); m("rail", K1n, t, 0.7, 0.7, { f: 5, soot: 1 }); tear(t, [0.8, 0.1, 0.5], 0.7, 0.7, 5); }
