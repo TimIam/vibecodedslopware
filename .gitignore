@@ -5,7 +5,9 @@ Thumbs.db
 node_modules
 .env
 .env.*
-.claude/
+# Claude's local files stay out; the shared skills go in
+.claude/*
+!.claude/skills/
 
 .playwright-mcp/
 matrix/mac/build/
