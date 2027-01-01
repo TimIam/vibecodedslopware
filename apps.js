@@ -64,6 +64,11 @@ window.SLOPWARE = {
      "n": 2,
      "date": "2026-12-31T23:56:54-07:00",
      "note": "says why if it cannot start, instead of loading forever"
+    },
+    {
+     "n": 3,
+     "date": "2027-01-01T05:14:23-07:00",
+     "note": "real toys you can hang from, a string that bends and knots, xylophone notes, controls on screen"
     }
    ]
   },
