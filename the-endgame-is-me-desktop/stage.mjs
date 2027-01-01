@@ -7,6 +7,10 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), repo = path.resolve(here, '..');
 const src = path.join(repo, 'the-endgame-is-me'), out = path.join(here, 'app', 'game');
+// Looks the website has and the store builds do not, yet. The Steam page sells seven Remastered looks, so Brasswick
+// waits for Tim's yes. To ship it: empty this list, put 'brass' back in app/main.cjs (twice) and in the workflow's
+// pack check, and send all four depots up together.
+const HELD = ['brass'];
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(src, 'js'), path.join(out, 'js'), { recursive: true });
 fs.copyFileSync(path.join(repo, 'splash.js'), path.join(out, 'splash.js'));
@@ -39,12 +43,12 @@ const src3 = path.join(repo, 'the-endgame-is-3d'), out3 = path.join(out, 'the-en
 const dlc = path.join(here, 'dlc3d');
 fs.rmSync(dlc, { recursive: true, force: true });
 fs.mkdirSync(dlc, { recursive: true });
-fs.cpSync(path.join(src, 'graphics'), path.join(out, 'graphics'), { recursive: true });
+fs.cpSync(path.join(src, 'graphics'), path.join(out, 'graphics'), { recursive: true, filter: f => !HELD.includes(path.basename(f, '.webp')) });
 for (const d of ['js','vendor','crest.svg','playControls.css']) fs.cpSync(path.join(src3,d), path.join(out3,d), {recursive:true});
 fs.cpSync(path.join(src3, 'assets-real'), path.join(dlc, 'assets-real'), { recursive: true, filter: f => !f.endsWith('.md') });
 fs.copyFileSync(path.join(src3, 'moonrise.webp'), path.join(dlc, 'moonrise.webp'));
 for (const asset of fs.readdirSync(path.join(src3,'assets'), {withFileTypes:true})) {
-  if (asset.name.endsWith('.md')) continue;
+  if (asset.name.endsWith('.md') || HELD.includes(asset.name)) continue;
   const rel = path.join('assets', asset.name);
   fs.cpSync(path.join(src3,rel), path.join(asset.isDirectory() ? dlc : out3,rel), {recursive:true,filter:f=>!f.endsWith('.md')});
 }
@@ -62,3 +66,19 @@ swap('<a href="/the-endgame-is-me/">Play the 2D game</a>', '<a href="/index.html
 if (/https?:\/\/fonts|\/site-nav|buymeacoffee/.test(html)) throw new Error('stage.mjs: something from the website is still linked in the 3D page');
 fs.writeFileSync(path.join(out3, 'index.html'), html);
 console.log('staged', path.relative(here, out3));
+
+// Take the held looks out of the staged Graphics chooser, and out of what a save or ?graphics= can ask for.
+if (HELD.length) {
+  const edit = (file, pairs) => {
+    const f = path.join(out, 'js', file); let s = fs.readFileSync(f, 'utf8');
+    for (const [from, to] of pairs) {
+      if (s.search(from) < 0) throw new Error(`stage.mjs: js/${file} no longer has ${from}; update stage.mjs`);
+      s = s.replace(from, to);
+    }
+    fs.writeFileSync(f, s);
+  };
+  const words = ['six', 'seven', 'eight', 'nine', 'ten'], word = n => words[n - 6];
+  edit('graphics.js', [...HELD.map(id => [new RegExp(`^  ${id}: \\[.*\\],\\r?\\n`, 'm'), '']),
+    [/All ten looks/, `All ${word(10 - HELD.length)} looks`], [/unlocks eight more looks/, `unlocks ${word(8 - HELD.length)} more looks`]]);
+  edit('edition.js', [[/canPlay = id => (.*);/, `canPlay = id => !${JSON.stringify(HELD)}.includes(id) && ($1);`]]);
+}

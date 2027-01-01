@@ -104,10 +104,11 @@ jobs:
         shell: bash
         run: |
           # (app/main.cjs hides every paid look if one of these is missing)
-          for pack in sugar ashen storm choir dust brass; do test -f "dlc3d/assets/$pack/boss.glb"; done
+          for pack in sugar ashen storm choir dust; do test -f "dlc3d/assets/$pack/boss.glb"; done
           test -f dlc3d/assets-real/boss.glb
           test -f dlc3d/moonrise.webp
           test ! -e dlc3d/js
+          test ! -e dlc3d/assets/brass   # held back from the stores (HELD in stage.mjs)
           zip -qr endgame-dlc3d.zip dlc3d
       - uses: actions/upload-artifact@v4
         if: matrix.name == 'linux'

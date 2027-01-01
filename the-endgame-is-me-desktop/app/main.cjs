@@ -27,7 +27,7 @@ if (steamLaunch) {
     sw.electronEnableSteamOverlay();
   } catch (e) { console.warn('Steam not available:', e.message); steam = null; }
 }
-// Steam supplies eight art packs. Never take executable code from the depot.
+// Steam supplies seven art packs (Brasswick is held back: see HELD in stage.mjs). Never take executable code from the depot.
 const DLC3D_APP = 5866470;
 function find3d() {
   const exe = path.dirname(process.execPath);
@@ -36,7 +36,7 @@ function find3d() {
   try {
     if (steamLaunch && !steam?.apps.isDlcInstalled(DLC3D_APP)) return null;
     if (!fs.existsSync(path.join(dir, 'assets-real', 'boss.glb')) || !fs.existsSync(path.join(dir, 'moonrise.webp'))) return null;
-    for (const pack of ['sugar','ashen','storm','choir','dust','brass']) {
+    for (const pack of ['sugar','ashen','storm','choir','dust']) {
       if (!fs.existsSync(path.join(dir, 'assets', pack, 'boss.glb'))) return null;
     }
     return dir;
@@ -52,7 +52,7 @@ function fileFor(pathname) {
   if (p.endsWith('/')) p += 'index.html';
   if (p.startsWith('/the-endgame-is-3d/')) {
     const rel = p.slice('/the-endgame-is-3d/'.length);
-    if (rel === 'moonrise.webp' || rel.startsWith('assets-real/') || /^assets\/(sugar|ashen|storm|choir|dust|brass)\//.test(rel)) {
+    if (rel === 'moonrise.webp' || rel.startsWith('assets-real/') || /^assets\/(sugar|ashen|storm|choir|dust)\//.test(rel)) {
       return DLC3D && !/[\\:]|\.\./.test(rel) && /\.(?:glb|json|webp|svg)$/.test(rel) ? within(DLC3D, rel) : null;
     }
   }

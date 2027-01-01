@@ -40,8 +40,8 @@ The seven 1920×1080 gameplay shots show all seven styles across the three camer
 
 ## Release smoke test
 
-- With --no-3d, check Storybook opens, Classic works, and all eight paid choices show Remastered DLC in the title and pause menus.
-- With the DLC installed, open Graphics from the title and check all ten thumbnails. Try every 3D style and a fur-only Cow Skin.
+- With --no-3d, check Storybook opens, Classic works, and all seven paid choices show Remastered DLC in the title and pause menus.
+- With the DLC installed, open Graphics from the title and check all nine thumbnails (no Brasswick). Try every 3D style and a fur-only Cow Skin.
 - Walk with WASD and cycle views using T and V. Check that the control guide changes with the view.
 - Pause and switch to Classic, then switch back to 3D. Resume the same run and verify the next launch remembers the last mode.
 - Check Steam achievements, cloud sync and DLC ownership in a Steam install. Offline Electron tests cannot validate the Steam license.

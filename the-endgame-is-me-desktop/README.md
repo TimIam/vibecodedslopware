@@ -67,7 +67,7 @@ set it live on the default branch (Steam asks for approval in the mobile app).
 ## The Remastered add-on (Steam DLC)
 
 Storybook 3D opens on first launch. Storybook and Classic 2D are part of the base app.
-Remastered adds eight graphics packs to the same game. See [the depot guide](steam/dlc/README.md).
+Remastered adds seven graphics packs to the same game (Brasswick is on the website only: `HELD` in `stage.mjs`). See [the depot guide](steam/dlc/README.md).
 
 ## Other stores
 
