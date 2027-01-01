@@ -50,6 +50,20 @@ window.SLOPWARE = {
     }
    ]
   },
+  "the-endgame-is-war": {
+   "prompts": 1,
+   "tokens": 1923668,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2027-01-01T13:48:23-07:00",
+     "note": "an empire game with battles on the map's own land",
+     "prompts": 1,
+     "tokens": 1923668
+    }
+   ]
+  },
   "yo-yo-yo": {
    "prompts": null,
    "tokens": null,
@@ -119,6 +133,11 @@ window.SLOPWARE = {
      "n": 13,
      "date": "2027-01-01T12:43:23-07:00",
      "note": "something to work in every place, a wind-up lesson, string that wraps what it touches"
+    },
+    {
+     "n": 14,
+     "date": "2027-01-01T12:48:08-07:00",
+     "note": "version list"
     }
    ]
   },
