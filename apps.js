@@ -59,6 +59,11 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-12-31T23:41:56-07:00",
      "note": "early build of the yo-yo climbing game, out of the toy box and across the bedroom"
+    },
+    {
+     "n": 2,
+     "date": "2026-12-31T23:56:54-07:00",
+     "note": "says why if it cannot start, instead of loading forever"
     }
    ]
   },
