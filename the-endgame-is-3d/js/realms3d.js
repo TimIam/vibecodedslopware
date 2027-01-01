@@ -158,13 +158,28 @@ export const terrain = /* glsl */`
     outgoingLight = mix(outgoingLight,vec3(1.2,.77,.4)*luminance,.66);
     outgoingLight *= (.6+.55*grit+.33*sand)*mix(.55,1.,smoothstep(.002,.04,cracks));
   } else if (uChoir) {
-    vec2 block = q/vec2(6.,4.);
-    block.x += .5*mod(floor(block.y),2.);
-    vec2 seam = abs(fract(block)-.5);
-    float edge = max(seam.x,seam.y);
-    float dirt = eg_noise(q*.23);
-    outgoingLight *= (.68+.53*eg_hash(floor(block))+.24*dirt) * (1. - .65*smoothstep(.463,.5,edge));
-    outgoingLight += vec3(.07,.069,.043)*smoothstep(.425,.465,edge)*(1.-smoothstep(.465,.5,edge));
+    // Broken flagstones in the earth. They have no rows on purpose: straight courses line up with the screen and read
+    // as tearing when the camera moves. Joints also widen with the pixel and fade out before they get too thin to draw.
+    vec2 p = (q + 1.6*vec2(eg_noise(q*.19),eg_noise(q*.19+31.)))/6.4;
+    vec2 cell = floor(p), f = fract(p), near = vec2(0.), id = vec2(0.);
+    float best = 9., gap = 9.;
+    for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) {
+      vec2 o = vec2(float(x),float(y)), c = cell+o;
+      vec2 r = o+.14+.72*vec2(eg_hash(c+1.7),eg_hash(c+8.3))-f;
+      float d = dot(r,r);
+      if (d<best) { best = d; near = r; id = c; }
+    }
+    for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) {
+      vec2 c = id+vec2(float(x),float(y));
+      vec2 r = c-cell+.14+.72*vec2(eg_hash(c+1.7),eg_hash(c+8.3))-f, e = r-near;
+      if (dot(e,e)>.0001) gap = min(gap,dot(.5*(near+r),normalize(e)));
+    }
+    float px = length(fwidth(q))/6.4, away = smoothstep(.1,.4,px);
+    float dirt = eg_noise(q*.23), grit = eg_noise(q*vec2(1.3,1.5));
+    float laid = smoothstep(.4,.62,eg_noise(q*.034+5.)*.7+eg_noise(q*.13)*.3);
+    float joint = (1.-smoothstep(.03,.075+px,gap))*(1.-away);
+    float slab = mix(.86+.28*eg_hash(id+3.1),1.,away)*(1.-.42*joint);
+    outgoingLight *= (.76+.24*dirt+.12*grit)*mix(1.,slab,.25+.75*laid);
   } else {
     float stroke = eg_noise(vec2(.79*q.x+.35*q.y,.57*q.x-1.8*q.y));
     float tint = eg_noise(q*.041);
