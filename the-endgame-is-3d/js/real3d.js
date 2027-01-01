@@ -249,7 +249,20 @@ export function createReal(renderer, scene, lights, opts = {}) {
     renderer.shadowMap.autoUpdate = auto;
   }
 
-  return { applyPalette, render, dispose, uniforms: M.out.uniforms, ao: M.ao.uniforms, targets: T };
+  // the shaders render() needs, compiled in the background (render3d's warm): the scene's, for the target it is drawn
+  // into, and the post chain's. cast: models that are not in the scene yet
+  function compile(camera, cast = []) {
+    renderer.getDrawingBufferSize(_v);
+    size(_v.x, _v.y);
+    renderer.setRenderTarget(T.main);
+    const all = [scene, ...cast].map(o => renderer.compileAsync(o, camera, scene));
+    for (const [mat, target] of [[M.ao, T.ao], [M.blur, T.aoB], [M.down, T.bloom[0].d], [M.up, T.bloom[0].u], [M.out, null]]) {
+      quad.material = mat; renderer.setRenderTarget(target); all.push(renderer.compileAsync(fsScene, fsCam));
+    }
+    return Promise.all(all);
+  }
+
+  return { applyPalette, render, compile, dispose, uniforms: M.out.uniforms, ao: M.ao.uniforms, targets: T };
 }
 
 // A small stage of its own (the boss's Phenotype portrait, the Humanstiary's portraits: each has its own WebGL

@@ -118,28 +118,48 @@ function soundGate() {
 // (attractNext): the Clearing, the Low Wood (one small file, fetched behind the title: a new run needs it next), and
 // the levels this browser has been to before (they are in its cache); R.preloadKnown fetches those two kinds.
 // docs/perf.md has the bytes.
+// Then the title's shaders (R.warm): compiled in the background, so the splash goes on moving meanwhile.
 let assetsDone = false;
 $('loadBar').hidden = false;
 const assetsReady = loadAssets((n, of) => { $('loadBar').firstElementChild.style.width = `${Math.round(n / Math.max(1, of) * 100)}%`; })
   .then(async files => { await R.ensureLevel('clearing'); return files; });
 assetsReady.catch(e => console.warn('[endgame3d] assets', e)).finally(() => {
   assetsDone = true;
-  $('loadBar').hidden = true;
   R.preloadKnown?.();
 });
+const shadersReady = assetsReady.catch(() => {}).then(() => R.warm(attract.g, { bare: true, calm }))
+  .catch(e => console.warn('[endgame3d] shaders', e)).finally(() => { $('loadBar').hidden = true; });
 // a run is about to be played on a level whose files are still on their way: the clock stops until they land
-// The first picture of a level this session also costs a moment (its scenery is built and its ground shader compiled):
-// for two frames the LOADING card is put up over the old picture and the level is not drawn yet, so the stall that
-// follows has a card on it (cold; warmed: the levels drawn so far, attract mode's included).
-let waiting = 0, cold = 0;
+// The first picture of a level this session also costs a moment: its scenery is built and its shaders compiled. The
+// LOADING card stays up over the old picture, and the level is not drawn, until R.warm has them all (holding; warmed:
+// the levels drawn so far, attract mode's included).
+let waiting = 0, holding = 0;
 const warmed = new Set();
+const nextFrame = () => new Promise(requestAnimationFrame);
 function awaitLevel(run) {
   const id = run.map.level?.id;
   if (!id) return;
-  if (!warmed.has(id) && !frozen) cold = 2;
-  if (R.levelReady(id)) return;
+  const first = !warmed.has(id) && !frozen;
+  if (!first && R.levelReady(id)) return;
   waiting++;
-  R.ensureLevel(id).catch(() => {}).finally(() => { waiting--; last = performance.now(); });
+  if (first) holding++;
+  (async () => {
+    try {
+      await R.ensureLevel(id);
+      if (first) { await nextFrame(); await nextFrame(); await R.warm(run, { calm }); }   // (two frames: the card is on screen)
+    } catch (e) { console.warn('[endgame3d] level', e); }
+    waiting--;
+    if (first) holding--;
+    last = performance.now();
+  })();
+}
+// the title's fights: a cut to a level not drawn before stays on the last picture until the new one is ready
+let cutting = false;
+function warmCut() {
+  const run = attract.g, id = run.map.level?.id;
+  if (cutting || !booted || !id || warmed.has(id) || !R.levelReady(id)) return;
+  cutting = true;
+  R.warm(run, { bare: true, calm }).catch(() => {}).finally(() => { warmed.add(id); cutting = false; });
 }
 // 3D: attract.js cuts to any level at random (never the one it just showed). Here its roll is steered to a level whose
 // models are loaded, by answering the one Math.random() call in next() that picks the level (its first; its second
@@ -157,6 +177,7 @@ function attractNext() {
 }
 function loadingCard() {
   const s = 'LOADING' + '.'.repeat(1 + Math.floor(performance.now() / 300) % 3);
+  if (holding) out.clearRect(W / 2 - 34, 84, 68, 13);   // (nothing else clears the overlay meanwhile)
   out.fillStyle = PAL.ink; out.globalAlpha = 0.6; out.fillRect(W / 2 - 34, 84, 68, 13); out.globalAlpha = 1;
   drawText(out, s, W / 2 - 22, 88, PAL.cream);
 }
@@ -165,7 +186,9 @@ async function boot() {
     if (await soundBlocked()) await soundGate();
     await window.SlopwareSplash?.start();
   } else title.skip();
-  await assetsReady.catch(() => {});   // 3D: nothing to look at until there are models
+  await shadersReady;   // 3D: nothing to look at until there are models, and shaders to draw them with
+  try { R.render(attract.g, { bare: true, calm }); shown = attract.g; warmed.add(attract.g.map.level?.id); }   // (under the black)
+  catch (e) { console.warn('[endgame3d] first picture', e); }
   poll();   // a button still held from skipping the splash is not a fresh press on the title
   booted = true;
   last = performance.now();
@@ -1068,8 +1091,6 @@ function paint() {
   camera.sync();
   playControls.update(mode === 'play' && !debug.on && !g.scene && !g.walkoff && !g.boss.dead && !g.won && !waiting, g);
   if (mode === 'title' && !booted && !frozen) {   // nothing shows until the gate and the splash are done
-    // 3D: (but once the models are in, the first fight is drawn under the black, so its shaders are ready)
-    if (assetsDone) { R.render(attract.g, { bare: true, calm }); shown = attract.g; warmed.add(attract.g.map.level?.id); }
     out.globalAlpha = 1;
     out.fillStyle = '#000';
     out.fillRect(0, 0, W, H);
@@ -1077,7 +1098,8 @@ function paint() {
   }
   if (mode === 'title') {
     // Skip the 3D draw when the illustrated cover completely hides it.
-    if (style === 'storybook' || title.cover < 1) world(attract.g, { bare: true });
+    if (cutting) out.clearRect(0, 0, W, H);
+    else if (style === 'storybook' || title.cover < 1) world(attract.g, { bare: true });
     if (style === 'storybook') {
       out.globalAlpha = 0.65 + 0.35 * Math.max(0, 1 - attract.t / 0.14);
       out.fillStyle = '#000';
@@ -1087,8 +1109,7 @@ function paint() {
     title.draw(out);
     return;
   }
-  if (cold > 0 && !frozen) { cold--; loadingCard(); return; }   // 3D: the card first, then the level's first (slow) picture
-  cold = 0;
+  if (holding && !frozen) { loadingCard(); return; }   // 3D: the level's first picture is being made ready
   // with a controller the crosshair marks where the boss is facing instead of where the mouse is
   const b = g.boss, pad = controls.mode === 'pad';
   // 3D: the renderer wants the aim point in world px (a soft glow on the ground); the crosshair itself is the 2D one,
@@ -1191,7 +1212,7 @@ function frame(now) {
   if (booted) padFrame(dt);
   menu.draw(mode);
   paintPreview(now);
-  if (mode === 'play' && !frozen && !waiting && !cold) {
+  if (mode === 'play' && !frozen && !waiting) {
     refreshAim();
     acc += dt;
     while (acc >= DT && mode === 'play') {
@@ -1203,16 +1224,17 @@ function frame(now) {
     }
     audio.setCombat(g.parties.some(p => p.engaged));
   }
-  if (mode === 'title' && !frozen) {
+  if (mode === 'title' && !frozen && booted && !cutting) {
     // 3D: the next clip is cut to here, a few frames before attract.update would cut to it, so it can be on a level
     // whose models are loaded (attractNext); and a clip that is on one that is not (the very first) is replaced
     if (assetsDone && attract.t + dt + 2 / 60 >= attract.dur) attractNext();
     attract.update(dt);
     for (let i = 0; i < 3 && assetsDone && !R.levelReady(attract.g.map.level?.id || 'clearing'); i++) attractNext();
-    if (booted) {
-      title.update(dt);
-      if (title.done) menu.reveal();
-    }
+    warmCut();
+  }
+  if (mode === 'title' && !frozen && booted) {
+    title.update(dt);
+    if (title.done) menu.reveal();
   }
   if (mode === 'won' && ending) {
     endingStep(ending, Math.min(dt, 0.05));
@@ -1301,8 +1323,8 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
     level: async n => { jumpToLevel(g, n); R.reset(g); stageMusic(g); await R.ensureLevel(g.map.level.id); paint(); return g.map.name; },
     // 3D extras
     R, models, assetsReady,
-    get waiting() { return waiting + cold; },
-    pause, resume, drain,
+    get waiting() { return waiting; },
+    pause, resume, drain, applyStyle,
     // steps one frame without drawing (for bots), draining events as the game would
     tick(inp) { if (unkillable()) g.boss.hp = g.boss.maxhp; step(g, { mx: g.boss.x + 30, my: g.boss.y, ax: 0, ay: 0, press: {}, hold: {}, ...inp }, DT); drain(); },
     shot() { paint(); return R.stats(); },
