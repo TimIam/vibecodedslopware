@@ -1,0 +1,1 @@
+import{n,r,t}from"./build-B4i7aHKd.js";function e(){let e=n(`city`),i=r(e);return e.spawn=[0,.6,0],e.zones=[{name:`City`,min:[-99,-9,-99],max:[99,99,99],mood:`city`}],i.box(`floor`,0,0,0,[60,1,60],t.wood),e}export{e as default};

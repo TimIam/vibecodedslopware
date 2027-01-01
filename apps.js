@@ -104,6 +104,11 @@ window.SLOPWARE = {
      "n": 10,
      "date": "2027-01-01T07:20:33-07:00",
      "note": "version list"
+    },
+    {
+     "n": 11,
+     "date": "2027-01-01T10:48:56-07:00",
+     "note": "five more places to climb, and a list on the menu to pick one"
     }
    ]
   },
