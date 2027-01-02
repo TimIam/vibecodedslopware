@@ -240,6 +240,16 @@ window.SLOPWARE = {
      "n": 32,
      "date": "2027-01-02T09:25:56-07:00",
      "note": "title screen and openings, string clear of his wheels"
+    },
+    {
+     "n": 33,
+     "date": "2027-01-02T09:30:15-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 34,
+     "date": "2027-01-02T10:42:24-07:00",
+     "note": "lasso wind-up fixed"
     }
    ]
   },
