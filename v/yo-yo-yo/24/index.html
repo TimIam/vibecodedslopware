@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yo, Yo-Yo! Hanging by a Thread</title>
+<meta name="description" content="You are a forgotten yo-yo with one string and a long way up. Lasso, swing and let go to climb out of the toy box. Fall, and you climb it again.">
+<meta name="theme-color" content="#2a1a12">
+<link rel="icon" href="./mark.svg">
+<link rel="stylesheet" href="/site-nav.css">
+<style>:root{--top:52px}body{padding-top:0!important}body.playing{--top:0px}body.playing .site-topbar,body.shot .site-topbar{display:none}.site-topbar{z-index:20}</style>
+<!-- seo -->
+<link rel="canonical" href="https://vibecodedslopware.com/yo-yo-yo/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vibe Coded Slopware">
+<meta property="og:url" content="https://vibecodedslopware.com/yo-yo-yo/">
+<meta property="og:title" content="Yo, Yo-Yo! Hanging by a Thread">
+<meta property="og:description" content="You are a forgotten yo-yo with one string and a long way up. Lasso, swing and let go to climb out of the toy box. Fall, and you climb it again.">
+<meta property="og:image" content="https://vibecodedslopware.com/og/yo-yo-yo.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Yo, Yo-Yo!: climbing · early jam build · 3D">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Yo, Yo-Yo!","url":"https://vibecodedslopware.com/yo-yo-yo/","description":"You are a forgotten yo-yo with one string and a long way up. Lasso, swing and let go to climb out of the toy box. Fall, and you climb it again.","image":"https://vibecodedslopware.com/og/yo-yo-yo.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"climbing · early jam build · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
+<!-- /seo -->
+  <script type="module" crossorigin src="./assets/index-BENs3d2-.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/build-BtcxJvKg.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-DeL7XgMt.css">
+</head>
+<body>
+<nav class="site-topbar" aria-label="Site">
+  <a class="site-home" href="/" aria-label="Vibe Coded Slopware home">← <span class="site-long">vibe coded </span>slopware</a>
+  <a class="site-coffee" href="https://buymeacoffee.com/twilliamja0" target="_blank" rel="noopener" aria-label="Support my streams via Buy Me a Coffee (opens in a new tab)" title="Support my streams on Buy Me a Coffee"><span aria-hidden="true">☕</span> Support my streams</a>
+</nav>
+<script src="/site-nav.js"></script>
+<canvas id="view" tabindex="0" aria-label="Yo, Yo-Yo! game view"></canvas>
+<div id="fade"></div>
+<div id="bars"><i></i><i></i></div>
+<div id="hud" hidden>
+  <div id="clock" aria-label="Time"></div>
+  <div id="zone"></div>
+  <div id="dot"><i></i></div>
+  <div id="keys" aria-label="Controls"></div>
+  <div id="toast" role="status"></div>
+  <div id="coach" role="status" hidden></div>
+  <div id="line" aria-label="String left"><svg viewBox="0 0 400 34" preserveAspectRatio="none"><path id="lineB" pathLength="1"/><g id="lineS"></g></svg><div id="lineK"></div><b id="lineN"></b></div>
+</div>
+<p id="caption"></p>
+<main id="menu" class="sheet">
+  <h1 aria-label="Yo, Yo-Yo! Hanging by a Thread"><span class="t1" aria-hidden="true">Y<i class="yo"></i><em>,</em></span><span class="t2" aria-hidden="true">Y<i class="yo"></i>-Y<i class="yo hang"></i>!</span><small aria-hidden="true">Hanging by a Thread</small></h1>
+  <nav id="items"></nav>
+  <p class="early">Early build, started January 1, 2027. Nine places, one long climb.</p>
+</main>
+<section id="panel" class="sheet" hidden></section>
+<div id="load">Untangling…</div>
+<script>
+// If the game cannot start, say why. main.ts adds .gone once it is running.
+(function () {
+  var box = document.getElementById('load'), said = false;
+  function say(text) { if (said || box.classList.contains('gone')) return; said = true; box.textContent = ''; var d = document.createElement('div'), b = document.createElement('button'); d.className = 'sorry'; d.append(text, document.createElement('br')); b.className = 'main'; b.textContent = 'Try again'; b.onclick = function () { location.reload(); }; d.append(b); box.append(d); }
+  addEventListener('error', function (e) { say(/webgl/i.test(e.message || '') ? 'This browser has no 3D graphics (WebGL) switched on, and the game needs it.' : 'Something snapped while loading.'); }, true);
+  addEventListener('unhandledrejection', function (e) { say(/webgl/i.test(String(e.reason)) ? 'This browser has no 3D graphics (WebGL) switched on, and the game needs it.' : 'Something snapped while loading.'); });
+  setTimeout(function () { say('This is taking longer than it should. Your connection may have dropped.'); }, 45000);
+})();
+</script>
+</body>
+</html>

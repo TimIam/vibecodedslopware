@@ -200,6 +200,11 @@ window.SLOPWARE = {
      "n": 24,
      "date": "2027-01-01T23:11:26-07:00",
      "note": "play with your own photo"
+    },
+    {
+     "n": 25,
+     "date": "2027-01-01T23:15:40-07:00",
+     "note": "version list"
     }
    ]
   },
@@ -1615,6 +1620,13 @@ window.SLOPWARE = {
      "note": "rebuilt ants, soil and nest, with ants that find their way",
      "prompts": 2,
      "tokens": 342470
+    },
+    {
+     "n": 3,
+     "date": "2027-01-01T23:16:00-07:00",
+     "note": "food worth dropping, from sugar lumps to honeycomb",
+     "prompts": 0,
+     "tokens": 0
     }
    ]
   },
