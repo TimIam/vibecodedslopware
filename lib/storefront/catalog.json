@@ -405,6 +405,17 @@
     }
    ]
   },
+  "forge-the-world": {
+   "title": "Forge the World",
+   "listings": [
+    {
+     "platform": "site",
+     "kind": "site_page",
+     "id": "/forge-the-world/",
+     "label": "/forge-the-world/"
+    }
+   ]
+  },
   "gem-dandy": {
    "title": "Gem Dandy",
    "listings": [

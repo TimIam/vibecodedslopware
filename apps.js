@@ -50,6 +50,18 @@ window.SLOPWARE = {
     }
    ]
   },
+  "forge-the-world": {
+   "prompts": null,
+   "tokens": null,
+   "sharedWith": null,
+   "versions": [
+    {
+     "n": 1,
+     "date": "2027-01-01T20:45:37-07:00",
+     "note": "guest game created by AUGUSTE_TTV"
+    }
+   ]
+  },
   "the-endgame-is-war": {
    "prompts": 1,
    "tokens": 2081201,
@@ -163,6 +175,11 @@ window.SLOPWARE = {
      "n": 19,
      "date": "2027-01-01T19:51:38-07:00",
      "note": "twenty skins and livelier menus"
+    },
+    {
+     "n": 20,
+     "date": "2027-01-01T19:55:40-07:00",
+     "note": "version list"
     }
    ]
   },
