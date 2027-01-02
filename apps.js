@@ -250,6 +250,26 @@ window.SLOPWARE = {
      "n": 34,
      "date": "2027-01-02T10:42:24-07:00",
      "note": "lasso wind-up fixed"
+    },
+    {
+     "n": 35,
+     "date": "2027-01-02T10:46:46-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 36,
+     "date": "2027-01-02T10:49:32-07:00",
+     "note": "Release Yo, Yo-Yo! custom meshes, fabric and improved lasso on top of archived versions 32 and 33"
+    },
+    {
+     "n": 37,
+     "date": "2027-01-02T11:45:11-07:00",
+     "note": "Publish horse grip, awning wrap and rolling cord clearance fixes"
+    },
+    {
+     "n": 38,
+     "date": "2027-01-02T14:17:03-07:00",
+     "note": "the look from before, leaderboard, steadier camera, no see-through"
     }
    ]
   },
