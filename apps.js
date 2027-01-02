@@ -220,6 +220,16 @@ window.SLOPWARE = {
      "n": 28,
      "date": "2027-01-02T02:41:14-07:00",
      "note": "loading screens, and everything loaded before you see it"
+    },
+    {
+     "n": 29,
+     "date": "2027-01-02T02:44:36-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 30,
+     "date": "2027-01-02T08:51:21-07:00",
+     "note": "loose string is solid under his wheels"
     }
    ]
   },
