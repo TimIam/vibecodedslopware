@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ant Farm</title>
-<meta name="description" content="A photoreal ant farm that runs across every monitor you own. Feed them, tap the glass, watch them dig.">
+<meta name="description" content="An ant farm that runs across every monitor you own. Feed them, tap the glass, watch them dig.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%23c9a26b'/><ellipse cx='30' cy='56' rx='19' ry='12' fill='%23201008'/><ellipse cx='55' cy='52' rx='11' ry='8' fill='%23201008'/><ellipse cx='74' cy='46' rx='12' ry='10' fill='%23201008'/></svg>">
 <style>
@@ -50,6 +50,12 @@ body.idle #tools,body.idle #menuBtn{opacity:0;pointer-events:none}
 body.idle #stats{opacity:.45}
 #toast{position:absolute;left:50%;top:24%;transform:translate(-50%,0);padding:12px 20px;background:rgba(20,13,8,.88);border:1px solid rgba(255,235,205,.15);border-radius:12px;font-size:14px;text-align:center;opacity:0;pointer-events:none!important;max-width:440px}
 #toast.show{opacity:1}
+#card{position:absolute;left:18px;top:58px;min-width:190px;padding:12px 16px;background:rgba(20,13,8,.80);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,235,205,.15);border-radius:12px;font-size:13px;color:#d9ccb8;display:none}
+#card b{display:block;font-size:16px;color:#fff;margin-bottom:2px}
+#card button{all:unset;cursor:pointer;margin-top:8px;color:#e5c28d;font-size:12.5px}
+#card button:hover,#card button:focus-visible{text-decoration:underline}
+@media(max-width:720px){#tools{max-width:calc(100vw - 16px);box-sizing:border-box;overflow-x:auto}#menuBtn{right:8px;bottom:84px}}
+#menuBtn{pointer-events:auto}
 #paneCard{position:fixed;inset:0;display:none;place-items:center;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:#eadfce;cursor:pointer}
 #paneCard div{background:rgba(20,13,8,.85);padding:24px 30px;border-radius:14px;border:1px solid rgba(255,235,205,.15)}
 </style>
@@ -64,6 +70,7 @@ body.idle #stats{opacity:.45}
 <canvas id="c"></canvas>
 <div id="hud">
   <div id="stats"></div>
+  <div id="card" role="status"></div>
   <div id="tools" role="toolbar" aria-label="Tools"></div>
   <button id="menuBtn" aria-expanded="false" aria-controls="panel">Customize</button>
   <aside id="panel" aria-label="Customize the farm"></aside>
@@ -106,25 +113,26 @@ const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random(
 const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
 
 // ---- settings
+// body, gaster and leg colours; then proportions: len overall, head, gs gaster girth, leg, ant(enna)
 const SPECIES = {
-  black:   { name: 'Black garden ant', body: [.030, .026, .024], gaster: [.022, .019, .019], legs: [.055, .040, .030], len: 1.00, gloss: 1.0 },
-  red:     { name: 'Red harvester',    body: [.300, .085, .030], gaster: [.105, .040, .022], legs: [.270, .085, .035], len: 1.14, gloss: .9 },
-  fire:    { name: 'Fire ant',         body: [.370, .135, .040], gaster: [.060, .030, .020], legs: [.330, .130, .045], len: .84,  gloss: 1.1 },
-  carpenter: { name: 'Carpenter ant',  body: [.150, .045, .024], gaster: [.012, .011, .011], legs: [.120, .040, .022], len: 1.34, gloss: 1.2 },
-  weaver:  { name: 'Golden weaver',    body: [.650, .330, .085], gaster: [.520, .270, .075], legs: [.620, .320, .090], len: 1.10, gloss: .8 },
+  black:   { name: 'Black garden ant', body: [.040, .030, .025], gaster: [.026, .021, .020], legs: [.095, .052, .030], len: 1.00, gloss: 1.0 },
+  red:     { name: 'Red harvester',    body: [.33, .085, .028], gaster: [.17, .045, .020], legs: [.32, .095, .035], len: 1.12, gloss: .85, head: 1.16, leg: 1.04 },
+  fire:    { name: 'Fire ant',         body: [.42, .145, .040], gaster: [.085, .034, .020], legs: [.42, .170, .055], len: .88,  gloss: 1.15, gs: .94 },
+  carpenter: { name: 'Carpenter ant',  body: [.19, .048, .022], gaster: [.018, .015, .014], legs: [.17, .050, .024], len: 1.28, gloss: 1.1, headc: [.030, .020, .017], gs: 1.06, leg: 1.05 },
+  weaver:  { name: 'Golden weaver',    body: [.66, .31, .070], gaster: [.56, .29, .080], legs: [.68, .34, .090], len: 1.06, gloss: .9, head: .94, gs: .86, leg: 1.18, ant: 1.14 },
 };
 const SOILS = {
-  sand:   { name: 'Desert sand',  a: [.66, .45, .23], b: [.83, .62, .36], dark: [.24, .15, .08], pale: [1.0, .92, .76], gel: 0 },
-  loam:   { name: 'Garden loam',  a: [.14, .09, .055], b: [.25, .17, .10], dark: [.05, .035, .025], pale: [.46, .36, .24], gel: 0 },
-  clay:   { name: 'Red clay',     a: [.46, .17, .08], b: [.62, .27, .13], dark: [.20, .07, .04], pale: [.82, .55, .36], gel: 0 },
-  layers: { name: 'Layered sand', a: [.60, .43, .25], b: [.74, .57, .36], dark: [.20, .13, .08], pale: [.93, .86, .72], gel: 2 },
-  gel:    { name: 'Blue space gel', a: [.05, .32, .62], b: [.16, .55, .86], dark: [.02, .12, .30], pale: [.65, .90, 1.0], gel: 1 },
+  sand:   { name: 'Desert sand',  a: [.56, .345, .165], b: [.72, .49, .27], dark: [.20, .12, .07], pale: [.98, .88, .70], top: [.52, .45, .38], gel: 0 },
+  loam:   { name: 'Garden loam',  a: [.150, .092, .052], b: [.235, .150, .085], dark: [.05, .035, .025], pale: [.50, .40, .27], top: [.55, .50, .45], gel: 0 },
+  clay:   { name: 'Red clay',     a: [.43, .145, .060], b: [.57, .225, .100], dark: [.18, .06, .035], pale: [.84, .56, .36], top: [.55, .46, .40], gel: 0 },
+  layers: { name: 'Layered sand art', a: [.52, .46, .40], b: [.68, .62, .55], dark: [.20, .13, .08], pale: [.95, .90, .80], top: [.9, .88, .84], gel: 2 },
+  gel:    { name: 'Blue space gel', a: [.02, .22, .50], b: [.07, .45, .80], dark: [.01, .07, .20], pale: [.65, .90, 1.0], top: [1, 1, 1], gel: 1 },
 };
 const LIGHTS = {
-  studio: { name: 'Studio lamp',  key: [1.00, .95, .87], fill: [.46, .47, .50], bounce: [.42, .32, .21], skyT: [.075, .062, .052], skyB: [.27, .205, .145], bokeh: [1.0, .82, .58], gain: 1.0 },
-  window: { name: 'Sunset window', key: [1.25, .78, .44], fill: [.36, .28, .30], bounce: [.46, .27, .14], skyT: [.10, .05, .07], skyB: [.55, .24, .09], bokeh: [1.0, .55, .24], gain: 1.0 },
-  red:    { name: 'Red keeper lamp', key: [.95, .13, .07], fill: [.20, .035, .03], bounce: [.26, .04, .03], skyT: [.035, .006, .006], skyB: [.13, .018, .014], bokeh: [.8, .08, .05], gain: .85 },
-  moon:   { name: 'Moonlit shelf', key: [.42, .54, .86], fill: [.12, .16, .28], bounce: [.09, .10, .15], skyT: [.012, .018, .04], skyB: [.05, .075, .15], bokeh: [.4, .55, 1.0], gain: .85 },
+  studio: { name: 'Garden morning', key: [1.12, 1.02, .86], fill: [.44, .48, .50], bounce: [.40, .32, .20], skyT: [.52, .62, .54], skyB: [.36, .42, .20], leafA: [.10, .20, .055], leafB: [.34, .44, .11], bokeh: [1.0, .92, .62], gain: 1.0 },
+  window: { name: 'Golden hour',    key: [1.42, .84, .42], fill: [.36, .29, .31], bounce: [.46, .27, .14], skyT: [.72, .36, .17], skyB: [.62, .26, .07], leafA: [.13, .085, .030], leafB: [.50, .24, .05], bokeh: [1.25, .68, .26], gain: 1.0 },
+  red:    { name: 'Red keeper lamp', key: [1.05, .15, .08], fill: [.24, .04, .035], bounce: [.26, .04, .03], skyT: [.030, .005, .005], skyB: [.085, .012, .010], leafA: [.020, .003, .003], leafB: [.10, .014, .011], bokeh: [.55, .06, .04], gain: 1.0 },
+  moon:   { name: 'Moonlight',      key: [.46, .60, .96], fill: [.13, .175, .30], bounce: [.07, .09, .15], skyT: [.045, .075, .16], skyB: [.022, .040, .085], leafA: [.010, .022, .035], leafB: [.035, .070, .105], bokeh: [.34, .48, .85], gain: 1.0 },
 };
 const SIZES = { small: 36, medium: 60, macro: 112 };
 const FOODS = {
@@ -134,7 +142,7 @@ const FOODS = {
   crumb: { label: 'Crumbs', value: 1.2, amt: 24 },
   water: { label: 'Water',  value: .15, amt: 18 },
 };
-const DEFAULTS = { species: 'black', soil: 'sand', light: 'studio', size: 'medium', colony: 0, speed: 1, dig: true, autofeed: true, glass: true, stones: true, stats: false, tool: 'sugar' };
+const DEFAULTS = { species: 'black', soil: 'sand', light: 'studio', size: 'medium', colony: 0, speed: 1, dig: true, autofeed: true, glass: true, stones: true, stats: false, tool: 'look' };
 const S = Object.assign({}, DEFAULTS);
 try { Object.assign(S, JSON.parse(localStorage.getItem('antfarm.settings') || '{}')); } catch (e) {}
 for (const [k, t] of [['species', SPECIES], ['soil', SOILS], ['light', LIGHTS], ['size', SIZES]]) if (!t[S[k]]) S[k] = DEFAULTS[k];
@@ -191,759 +199,878 @@ vec2 h22(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yz
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p*2.03+vec2(17.1,9.2);a*=.5;}return s;}
 `;
+const TONE = `vec3 tone(vec3 c){c=max(c,0.);c=c*(1.+c*.12)/(1.+c*.42);return pow(c,vec3(1./2.2));}`;
 const FS_TRI = HEAD + 'const vec2 P[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));void main(){gl_Position=vec4(P[gl_VertexID],0,1);}';
 
-// The sand. Every grain is a Voronoi cell; a grain exists or doesn't according to the dig mask AT ITS
-// CENTRE, so tunnel walls are made of whole grains instead of a smooth cut. Baked once, re-baked
-// only around fresh digging, so the lit sand costs nothing per frame.
-const soilFS = HEAD + NOISE + `
-uniform sampler2D uMask; uniform vec2 uGrid,uWorld; uniform float uGrain,uTun,uGround,uGel;
-uniform vec3 uA,uB,uDark,uPale,uKey,uFill,uBounce,uSkyT,uSkyB,uBokeh; uniform float uGain;
+// The sand. Every grain is a Voronoi cell that exists or doesn't according to the dig mask AT ITS CENTRE, so
+// tunnel walls are made of whole grains. Tunnels are lit as real hollows from the distance field: floors catch
+// the light, ceilings don't, and the front lip throws a shadow on the back wall. Baked once, re-baked around digging.
+const soilFS = HEAD + NOISE + TONE + `
+uniform sampler2D uMask,uSd; uniform vec2 uGrid,uWorld; uniform float uSS,uGrain,uAnt,uGround,uGel,uSeed;
+uniform vec3 uA,uB,uDark,uPale,uTop,uKey,uFill,uBounce,uSkyT,uSkyB,uLeafA,uLeafB,uBokeh; uniform float uGain;
 out vec4 o;
-const vec3 L=normalize(vec3(-.36,-.72,.60));
-struct G{vec2 c;float f1;float edge;float id;};
+const vec3 L=normalize(vec3(-.42,-.74,.52));
+struct G{vec2 c;vec2 d;float edge;float id;};
 G grain(vec2 p,float s){
- vec2 w=vec2(vn(p/s*.7+3.1),vn(p/s*.7+8.4))-.5;p+=w*s*.75;
+ p+=(vec2(vn(p/s*.7+3.1),vn(p/s*.7+8.4))-.5)*s*.75;
  vec2 q=p/s,ip=floor(q),fq=fract(q);float f1=9.,f2=9.;vec2 br=vec2(0),bc=vec2(0);
  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+h22(ip+g)-fq;float d=dot(r,r);if(d<f1){f2=f1;f1=d;br=r;bc=ip+g;}else if(d<f2)f2=d;}
- f1=sqrt(f1);f2=sqrt(f2);G r;r.c=p+br*s;r.f1=f1;r.edge=f2-f1;r.id=h12(bc+11.7);return r;}
+ G r;r.c=p+br*s;r.d=-br;r.edge=sqrt(f2)-sqrt(f1);r.id=h12(bc+11.7);return r;}
 float maskR(vec2 p){return texture(uMask,p/uGrid).r;}
-vec3 layerTint(vec2 p){
- if(uGel>1.5){float w=p.y+70.*fbm(p*vec2(.0026,.004))+22.*fbm(p*.012);float k=floor(w/86.);float f=h12(vec2(k,3.));
-  vec3 c=f<.2?vec3(.62,.17,.10):f<.4?vec3(.13,.28,.55):f<.6?vec3(.86,.68,.24):f<.8?vec3(.16,.42,.26):vec3(.86,.78,.66);return c*1.7;}
- return vec3(1.);}
-vec3 grainCol(float id,vec2 p){
- float zone=fbm(p*.012+21.);float t=fract(id*7.31);vec3 c=mix(uA,uB,t*t*(3.-2.*t));
- if(id<.07)c=mix(uDark,uA,fract(id*40.)*.6);
- else if(id>.985-.05*zone)c=mix(uB,uPale,.25+.55*fract(id*31.));
- else if(fract(id*53.)<.09)c*=vec3(1.16,.92,.76);
- else if(fract(id*91.)<.07)c*=vec3(.82,.84,.90);
- return c*layerTint(p);}
-vec3 shadeGrain(G g,vec2 p,float s,float amb,float depthK){
- float bevel=smoothstep(.0,.30,g.edge);
- vec2 out2=(p-g.c)/s;float ol=length(out2)+1e-4;
- float tilt=(1.-bevel)*.95+.14*min(1.,ol*1.6);
- vec3 n=normalize(vec3(out2/ol*tilt,.62+.5*bevel));
- float m1=vn(p*.42+g.id*90.),m2=vn(p*.42+g.id*50.+7.),f1=vn(p*1.5+g.id*20.),f2=vn(p*1.5+g.id*33.);
- n.xy+=(vec2(m1,m2)-.5)*.62+(vec2(f1,f2)-.5)*.30;n=normalize(n);
- vec3 c=grainCol(g.id,g.c);c*=.86+.30*vn(p*.8+g.id*40.);
- float dif=max(0.,dot(n,L));
- float gap=smoothstep(.0,.05+.05*fract(g.id*29.),g.edge),ao=mix(.74,1.,smoothstep(.02,.30,g.edge));
- vec3 lit=c*(uFill*amb*(.46+.54*n.z)+uKey*dif*1.20*depthK+uBounce*.20*max(0.,n.y));
- float side=max(0.,-dot(normalize(n.xy+1e-3),normalize(L.xy)));
- lit+=c*c*uKey*.55*(1.-bevel)*side*depthK;
- lit+=c*uKey*.10*pow(bevel,3.)*depthK;
- vec3 H=normalize(L+vec3(0,0,1));bool mica=fract(g.id*17.)>.90;float sp=pow(max(0.,dot(n,H)),mica?220.:26.);
- lit+=uKey*sp*(mica?1.25:.07)*depthK;
- return lit*mix(.30+.34*vn(p*.7),1.,gap)*ao;}
+float SD(vec2 p){return texture(uSd,p/uGrid).r;}
+// long sloping beds of sand, each its own colour, the way poured sand settles
+vec4 beds(vec2 p){vec2 u=p/uAnt;float y=(p.y-uGround)/uAnt+.9*(fbm(u*vec2(.11,.16)+uSeed)-.5)*4.+.35*sin(u.x*.21+uSeed)+.10*fbm(u*.9);
+ float k=floor(y/1.45),f=fract(y/1.45),a=h12(vec2(k,uSeed)),b=h12(vec2(k+1.,uSeed)),t=mix(a,b,smoothstep(.90,1.,f));
+ float thin=smoothstep(.06,.0,abs(f-.45-.3*a))*step(.55,h12(vec2(k,uSeed+4.)));
+ if(uGel>1.5){vec3 pal[6]=vec3[6](vec3(.72,.20,.10),vec3(.10,.27,.44),vec3(.90,.66,.20),vec3(.13,.38,.28),vec3(.88,.80,.66),vec3(.42,.16,.34));int i=int(mod(k+floor(uSeed),6.)),n=int(mod(k+1.+floor(uSeed),6.));return vec4(mix(pal[i],pal[n],smoothstep(.93,1.,f))*1.55,thin*.5);}
+ return vec4(mix(vec3(.66,.64,.64),vec3(1.22,1.17,1.10),t)*mix(vec3(1.),vec3(1.10,.95,.84),h12(vec2(k,uSeed+9.))),thin);}
+vec3 shade(G g,vec2 p,float s,vec3 bed,float calm,float depthK){
+ float bevel=smoothstep(.0,.34,g.edge);vec2 d=g.d;float ol=length(d)+1e-4;
+ vec3 n=normalize(vec3(d/ol*((1.-bevel)*.95+.14*min(1.,ol*1.6)),.62+.5*bevel));
+ float q=12./uGrain/2.4;n.xy+=(vec2(vn(p*.17*q+g.id*90.),vn(p*.17*q+g.id*50.+7.))-.5)*.60+(vec2(vn(p*.6*q+g.id*20.),vn(p*.6*q+g.id*33.))-.5)*.26;n=normalize(n);
+ float t=fract(g.id*7.31);vec3 c=mix(uA,uB,mix(.5,t*t*(3.-2.*t),calm));
+ if(g.id<.05)c=mix(uDark,uA,.35+.5*fract(g.id*40.));else if(g.id>.965)c=mix(uB,uPale,.35+.5*fract(g.id*31.));else if(fract(g.id*53.)<.07)c*=vec3(1.14,.90,.74);
+ c*=bed*(.88+.24*vn(p*.33*q+g.id*40.));
+ float dif=max(0.,dot(n,L)),gap=smoothstep(.0,.05+.05*fract(g.id*29.),g.edge);
+ vec3 lit=c*(uFill*(.42+.58*n.z)*.9+uKey*dif*1.16*depthK+uBounce*.20*max(0.,n.y));
+ bool mica=fract(g.id*17.)>.93;lit+=uKey*pow(max(0.,dot(n,normalize(L+vec3(0,0,1)))),mica?180.:24.)*(mica?1.1:.06)*depthK;
+ return lit*mix(.40+.25*vn(p*.3*q),1.,gap)*mix(.78,1.,smoothstep(.02,.30,g.edge));}
+// out-of-focus garden behind the farm
+float disc(vec2 q,float r,float soft){float d=length(q);return smoothstep(r,r-soft,d)*(.55+.45*smoothstep(r-soft*3.5,r-soft,d));}
 vec3 sky(vec2 p){
- float g=smoothstep(0.,uGround,p.y);vec3 c=mix(uSkyT,uSkyB,g*g);
- float a=fbm(p*.0011+vec2(4.,9.)),b=fbm(p*.0023+vec2(13.,2.));
- c*=.62+.95*a;c=mix(c,c*vec3(1.22,1.02,.82),smoothstep(.4,.7,b));
- float win=exp(-pow((p.x/uWorld.x-.32)*3.2,2.))*exp(-pow(p.y/uGround-.42,2.)*3.);c+=uBokeh*.11*win;
- c=mix(c,c*vec3(1.06,.95,.82)*.72,smoothstep(uGround-90.,uGround,p.y));
- return c;}
+ vec2 u=p/uAnt;float g=clamp(p.y/uGround,0.,1.2);vec3 c=mix(uSkyT,uSkyB,smoothstep(0.,1.,g));
+ float a=fbm(u*vec2(.16,.22)+uSeed),b=fbm(u*vec2(.34,.20)+uSeed+40.),d=fbm(u*vec2(.9,.13)+uSeed+9.);
+ c=mix(c,uLeafA,smoothstep(.36,.66,a+.22*(g-.4))*.85);c=mix(c,uLeafB,smoothstep(.45,.70,b)*.60);
+ c=mix(c,uLeafA*.55,smoothstep(.52,.74,d)*smoothstep(.15,1.,g)*.55);
+ c+=uBokeh*.34*exp(-pow((p.x/uWorld.x-.24)*2.6,2.)-pow(g*1.1-.05,2.)*1.6);
+ for(int k=0;k<3;k++){float s=2.3-.55*float(k);vec2 q=u/s+float(k)*7.3+uSeed,ip=floor(q);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 id=ip+vec2(i,j),h=h22(id+3.);float r=(.16+.25*h12(id+8.));float on=step(.60,h12(id+uSeed));c+=mix(uBokeh,uLeafB*2.2,h.x)*disc(q-id-.5-(h-.5)*.7,r,.07)*on*(.10+.20*h.y)*(1.-.55*g);}}
+ return c*mix(1.,.62,smoothstep(.72,1.06,g));}
 void main(){
- vec2 p=vec2(gl_FragCoord.x,gl_FragCoord.y);
- vec4 m=texture(uMask,p/uGrid);
- float blur=0.;vec2 grad=vec2(0);
- for(int i=0;i<14;i++){float a=float(i)*2.3999632,rr=sqrt((float(i)+.5)/14.)*uTun*1.05;vec2 d=vec2(cos(a),sin(a))*rr;float v=maskR(p+d);blur+=v;grad+=d/(rr+1.)*v;}
- blur/=14.;
- float depth=max(0.,p.y-uGround),depthK=mix(1.,.70,1.-exp(-depth/430.));
+ vec2 p=gl_FragCoord.xy/uSS;vec4 m=texture(uMask,p/uGrid);float e=uAnt*.10,sd=SD(p);
+ vec2 gr=vec2(SD(p+vec2(e,0))-SD(p-vec2(e,0)),SD(p+vec2(0,e))-SD(p-vec2(0,e)))/(2.*e);
+ float dp=max(0.,p.y-uGround)/uAnt,depthK=mix(1.,.62,1.-exp(-dp/9.));vec4 bed=beds(p);
+ float top=exp(-max(0.,(p.y-uGround)/uAnt+.3+.8*(fbm(p/uAnt*.7+uSeed)-.5))*1.5);
  vec3 c;
+ float R=uAnt*.5,t=clamp(sd/R,0.,1.);vec2 nl=normalize(L.xy);
+ // lip: the cut edge of the front of the sand
+ float lip=smoothstep(-uAnt*.10,0.,sd),face=dot(normalize(gr+1e-4),nl);
+ // hollow: curved walls meeting a back wall
+ vec3 hn=normalize(vec3(gr*(1.-smoothstep(0.,1.,t))*1.5,.30+t*.8));float shA=smoothstep(-.02,.20,SD(p+nl*uAnt*.42)/uAnt),shB=smoothstep(-.05,.35,SD(p+nl*uAnt*.20)/uAnt);
+ float hollow=(.13+.62*max(0.,dot(hn,L))*mix(.28,1.,shA)*mix(.5,1.,shB)+.10*max(0.,-gr.y)*(1.-t)+.07*max(0.,gr.y)*(1.-t))*mix(.66,1.,smoothstep(0.,.22,t))*mix(1.,.72,1.-exp(-dp/12.));
  if(uGel>.5&&uGel<1.5){
-  float e=uGrid.x>0.?uTun*.34:0.;float mr=(maskR(p)+maskR(p+vec2(e,0))+maskR(p-vec2(e,0))+maskR(p+vec2(0,e))+maskR(p-vec2(0,e))+maskR(p+vec2(e,e)*.7)+maskR(p+vec2(e,-e)*.7)+maskR(p+vec2(-e,e)*.7)+maskR(p-vec2(e,e)*.7))/9.;float soil=smoothstep(.40,.60,mr+(fbm(p*.11)-.5)*.10);
-  float wob=fbm(p*.006+4.),hz=exp(-depth/640.);
-  vec3 body=mix(uA,uB,wob)*(.72+.65*hz)+uPale*.05*pow(fbm(p*.03),3.)*5.;
-  vec2 q=p/34.;vec2 ip=floor(q);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=ip+vec2(i,j);float id=h12(g+2.);if(id<.86)continue;float d=length(q-(g+h22(g)));float rr=.05+.13*fract(id*11.);float b=smoothstep(rr,rr-.03,d);float ri=smoothstep(rr-.05,rr-.015,d)*b;body+=uPale*b*(.03+.22*ri);}
-  vec3 air=mix(uDark*.8,uA*.75,blur)+uPale*.42*smoothstep(.15,.5,blur)*smoothstep(.75,.45,blur);
-  vec2 gd=normalize(grad+1e-4);air*=1.+.5*dot(-gd,normalize(L.xy))*blur;
-  if(m.g>.02&&soil<.98){vec3 bodyOrAir=mix(air,body,soil);c=mix(sky(p),bodyOrAir,m.g>.5?soil:1.);}else{c=mix(air,body,soil);c+=uPale*.26*smoothstep(.34,.5,mr)*smoothstep(.66,.5,mr);}
+  float n=(fbm(p/uAnt*1.7)-.5)*uAnt*.06,s=smoothstep(uAnt*.03,-uAnt*.03,sd+n);float hz=exp(-dp/11.);
+  vec3 body=mix(uA,uB,fbm(p/uAnt*.36+4.))*(.55+.75*hz);body+=uB*.18*smoothstep(.5,.8,fbm(p/uAnt*vec2(.5,.8)+2.));
+  for(int k=0;k<2;k++){vec2 q=p/uAnt/(k==0?.62:.27)+float(k)*9.,ip=floor(q);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 id=ip+vec2(i,j);if(h12(id+2.)<.84)continue;vec2 v=q-id-h22(id);float r=.05+.11*h12(id+6.),d=length(v);float b=smoothstep(r,r-.03,d);body+=uPale*b*(.04+.35*smoothstep(r-.05,r-.01,d)*max(0.,.4+dot(normalize(v+1e-4),-nl))+.9*smoothstep(.022,.0,length(v-nl*r*.5)));}}
+  body+=uPale*.50*lip*pow(max(0.,face),2.)+uB*.5*lip*max(0.,-face);
+  vec3 air=mix(uDark*.55,uA*.95,hollow*1.35)+uPale*.20*pow(max(0.,dot(hn,normalize(L+vec3(0,0,1)))),18.)*shA;
+  float rim=smoothstep(uAnt*.055,0.,abs(sd+n));c=mix(air,body,s)+uPale*.22*rim;
+  if(m.g>.5)c=mix(sky(p),body+uPale*.25*rim,s);
  } else {
-  G g=grain(p,uGrain);
-  G b=grain(p+vec2(3.7,8.1),uGrain*1.85);
-  G pb=grain(p+vec2(91.,17.),uGrain*5.2);
-  float ga=maskR(g.c)+(g.id-.5)*.26;
-  bool solid=ga>.5;
-  vec3 col=vec3(0);
-  float amb=1.;
-  float strat=fbm(vec2(p.x*.0024,(p.y+55.*fbm(p*.004))*.017));
-  vec3 tint=mix(vec3(.78),vec3(1.16),strat);tint*=mix(1.,.80,smoothstep(.45,.72,fbm(p*.0056+9.)));
+  G g=grain(p,uGrain);bool solid=maskR(g.c)+(g.id-.5)*.26>.5;
+  float damp=smoothstep(2.,12.,dp)*.20,pat=fbm(p/uAnt*vec2(.30,.42)+uSeed+3.);
+  vec3 tint=bed.rgb*mix(.90,1.10,pat)*(1.-damp);tint=mix(tint,tint*uTop,top*.85);tint*=1.-.22*bed.a;
   if(solid){
-   vec3 fine=shadeGrain(g,p,uGrain,amb,depthK);
-   col=fine;
-   G sf=grain(p+vec2(13.,29.),uGrain*.58);
-   if(sf.id>.56&&sf.edge>.02){vec3 fc=shadeGrain(sf,p,uGrain*.58,amb,depthK);col=mix(col,fc,.92);}
-   bool big=b.id>.80&&b.edge>.012&&maskR(b.c)>.58;
-   if(big)col=shadeGrain(b,p,uGrain*1.85,amb,depthK);
-   float pz=smoothstep(.52,.70,fbm(p*.0035+31.));
-   if(pb.id>.996-.05*pz&&pb.edge>.015&&maskR(pb.c)>.74){vec3 stone=shadeGrain(pb,p,uGrain*5.2,amb,depthK);float vein=fbm(p*.32+pb.id*30.);stone*=.50+.66*vein;col=mix(stone,stone*vec3(.86,.78,.70),step(.5,fract(pb.id*13.)));}
-   float meanL=dot(col,vec3(.3,.5,.2));col=mix(col,vec3(meanL)*(uA+uB)*.75,.10);
-   col*=tint;
-   float open=1.-blur;vec2 gd=normalize(grad+1e-4);
-   col*=1.+.42*open*max(0.,dot(-gd,normalize(L.xy)));
-   col*=mix(1.,.74,open*max(0.,-dot(-gd,normalize(L.xy))));
-  } else if(m.g>.5){
-   col=sky(p);
-  } else {
-   G d=grain(p+vec2(37.,5.),uGrain*.8),d2=grain(p+vec2(11.,63.),uGrain*.55),d3=grain(p+vec2(71.,23.),uGrain*1.3);
-   vec3 back=(shadeGrain(d,p,uGrain*.8,1.,1.)*.42+shadeGrain(d2,p,uGrain*.55,1.,1.)*.33+shadeGrain(d3,p,uGrain*1.3,1.,1.)*.25)*tint*1.08;
-   float bl=dot(back,vec3(.3,.5,.2));back=mix(back,vec3(bl)*(uA+uB)*1.05,.5);
-   float open=1.-blur;vec2 gd=normalize(grad+1e-4);
-   float face=dot(-gd,normalize(L.xy));
-   float wall=mix(.60,.27,smoothstep(.08,.86,open));
-   wall*=1.+.60*face*(1.-open*.7);
-   float sh=0.;for(int i=0;i<6;i++){float t=(float(i)+.5)/6.;sh+=maskR(p+L.xy*uTun*(.18+.72*t)+vec2(sin(float(i)*2.4),cos(float(i)*2.4))*uTun*.14);}sh/=6.;
-   col=back*max(.05,wall)*mix(1.,.46,smoothstep(.1,.85,sh))*depthK;
+   vec3 col=shade(g,p,uGrain,tint,.72,depthK);
+   G s=grain(p+vec2(13.,29.),uGrain*.56);if(s.id>.52&&s.edge>.02)col=mix(col,shade(s,p,uGrain*.56,tint,.6,depthK),.9);
+   G b=grain(p+vec2(3.7,8.1),uGrain*1.9);if(b.id>.86&&b.edge>.012&&SD(b.c-vec2(3.7,8.1))<-uGrain*1.1)col=shade(b,p,uGrain*1.9,tint*1.04,.9,depthK);
+   G k=grain(p+vec2(91.,17.),uAnt*.52);float pz=smoothstep(.45,.70,fbm(p/uAnt*.26+31.+uSeed));
+   if(k.id>.985-.085*pz&&k.edge>.10&&SD(k.c-vec2(91.,17.))<-uAnt*.34){ // a buried pebble: a worn dome with speckles, set in its own shadow
+    vec2 d=k.d*2.;float r=length(d)+1e-4,w=(vn(p/uAnt*3.1+k.id*70.)-.5)*.34,ee=min(k.edge-.07,(1.05+w-r)*.42),in1=smoothstep(.0,.035,ee),be=1.-smoothstep(.0,.30,ee);
+    vec3 n=normalize(vec3(d/r*(be*1.25+.30*r)+(vec2(fbm(p/uAnt*6.+k.id*9.),fbm(p/uAnt*6.+k.id*9.+9.))-.5)*.75+(vec2(vn(p/uAnt*46.),vn(p/uAnt*46.+7.))-.5)*.22,.62));
+    float h=fract(k.id*977.),sp=.55*vn(mat2(.8,.6,-.6,.8)*p/uAnt*23.+k.id*30.)+.45*vn(mat2(.6,-.8,.8,.6)*p/uAnt*37.);vec3 sc=mix(mix(vec3(.25,.25,.26),vec3(.47,.36,.27),h),uA,.22)*(.62+.72*fbm(p/uAnt*2.6+h*40.));
+    sc=mix(sc,sc*.42,smoothstep(.60,.78,sp)*.75);sc=mix(sc,mix(sc,uPale,.5),smoothstep(.34,.18,sp)*.7);float vein=abs(fbm(p/uAnt*1.5+h*90.)-.5);if(h>.55)sc=mix(sc,uPale*.62,smoothstep(.028,.0,vein)*.7);
+    vec3 st=sc*(uFill*(.45+.5*n.z)+uKey*1.35*max(0.,dot(n,L))*depthK+uBounce*.25*max(0.,n.y))+uKey*.07*pow(max(0.,dot(n,normalize(L+vec3(0,0,1)))),22.)*depthK;
+    col=mix(col*mix(.42,1.,smoothstep(.0,-.11,ee)),st*mix(.5,1.,smoothstep(.0,.09,ee)),in1);}
+   col*=1.+lip*(.55*max(0.,face)-.42*max(0.,-face));
+   c=col*mix(1.,.93,smoothstep(.3,.7,fbm(p/uAnt*.9)));
+  } else if(m.g>.5)c=sky(p);
+  else {
+   G d=grain(p+vec2(37.,5.),uGrain*.92),f=grain(p+vec2(11.,63.),uGrain*.55);
+   vec3 back=mix(shade(d,p,uGrain*.92,tint,.45,1.),shade(f,p,uGrain*.55,tint,.45,1.),.42);
+   c=back*hollow*1.55+uBounce*uA*.05*(1.-t);
+   float root=smoothstep(.45,.9,fbm(p/uAnt*vec2(3.,2.)));c*=.90+.16*root;
   }
-  c=col;
  }
- c*=uGain;
- c=c/(1.+c*.20);
- c=pow(max(c,vec3(0)),vec3(1./2.2));
- c+=(h12(p+1.3)-.5)/255.;
- o=vec4(c,1);
+ o=vec4(tone(c*uGain)+(h12(p*uSS+1.3)-.5)/255.,1);
 }`;
+const rootVS = HEAD + `layout(location=0)in vec3 a;uniform vec2 uWorld;out float vS;out vec2 vP;void main(){vS=a.z;vP=a.xy;gl_Position=vec4(a.xy/uWorld*2.-1.,0,1);}`;
+const rootFS = HEAD + NOISE + TONE + `in float vS;in vec2 vP;uniform sampler2D uSd;uniform vec2 uGrid;uniform float uAnt,uGain;uniform vec3 uKey,uFill;out vec4 o;
+void main(){float s=texture(uSd,vP/uGrid).r/uAnt,open=smoothstep(.0,.06,s);float a=abs(vS);vec3 c=mix(vec3(.42,.30,.18),vec3(.62,.48,.31),vn(vP*.5))*(uFill*.5+uKey*(.9*(1.-a*a)));
+ float seen=mix(smoothstep(.40,.56,vn(vP/uAnt*2.2+7.))*.85,1.,open);o=vec4(tone(c*uGain*mix(1.,.72,open)),seen*smoothstep(1.,.75,a));}`;
 
-const quadVS = HEAD + `uniform vec4 uView;out vec2 vW;const vec2 P[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));void main(){vec2 c=P[gl_VertexID];vW=vec2(uView.x+(c.x*.5+.5)*uView.y,(1.-(c.y*.5+.5))*uView.z);gl_Position=vec4(c,.9999,1);}`;
-const composeFS = HEAD + `in vec2 vW;uniform sampler2D uSoil,uShadow;uniform vec2 uWorld;out vec4 o;
-void main(){vec2 uv=vW/uWorld;vec3 c=texture(uSoil,uv).rgb;float s=0.;vec2 t=vec2(5.)/uWorld;
-s+=texture(uShadow,uv).r*.34;s+=texture(uShadow,uv+vec2(t.x,0)).r*.165;s+=texture(uShadow,uv-vec2(t.x,0)).r*.165;s+=texture(uShadow,uv+vec2(0,t.y)).r*.165;s+=texture(uShadow,uv-vec2(0,t.y)).r*.165;
-o=vec4(c*(1.-.60*s),1);}`;
-const glassFS = HEAD + NOISE + `in vec2 vW;uniform vec4 uView;uniform float uTime,uGlass,uHasGlass;uniform vec3 uKey;out vec4 o;
-void main(){vec2 v=(vW-vec2(uView.x,0.))/uView.yz;
- float aspect=uView.y/uView.z;vec2 q=(v-.5)*vec2(aspect,1.);float vig=smoothstep(.45,1.15,length(q*vec2(.72,1.)));
- float a=vig*.42;vec3 add=vec3(0);
- if(uHasGlass>.5){
-  float band=vW.x*.8+vW.y*.55;float st=smoothstep(.0,.5,sin(band*.0021+.6)*.5+.5);st*=smoothstep(.62,1.,sin(band*.0013+2.)*.5+.5);
-  float smudge=fbm(vW*.0075+3.);float fine=fbm(vW*.09);
-  add+=uKey*(.040*st*(.5+smudge)+.014*smoothstep(.55,.8,smudge)*fine);
-  vec2 ip=floor(vW/42.);float d=h12(ip+4.);if(d>.965){float rr=length(fract(vW/42.)-h22(ip)*.8-.1);float dust=smoothstep(.05,.0,rr);add+=vec3(.20)*dust*fract(d*33.);}
- }
- float g=(h12(vW+fract(uTime)*311.)-.5)*.045;
- add+=vec3(max(g,0.));a+=max(-g,0.);
- o=vec4(add,a);}`;
+const quadVS = HEAD + `uniform vec4 uView;out vec2 vW;const vec2 P[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));void main(){vec2 c=P[gl_VertexID];vW=vec2(uView.x+(c.x*.5+.5)*uView.y,uView.w+(1.-(c.y*.5+.5))*uView.z);gl_Position=vec4(c,.9999,1);}`;
+const composeFS = HEAD + `in vec2 vW;uniform sampler2D uSoil,uShadow,uMask;uniform vec2 uWorld,uGrid,uPx;out vec4 o;
+float S(vec2 u,float r){vec2 t=vec2(r)/uWorld;return texture(uShadow,u).r*.25+.125*(texture(uShadow,u+vec2(t.x,0)).r+texture(uShadow,u-vec2(t.x,0)).r+texture(uShadow,u+vec2(0,t.y)).r+texture(uShadow,u-vec2(0,t.y)).r)+.0625*(texture(uShadow,u+t).r+texture(uShadow,u-t).r+texture(uShadow,u+vec2(t.x,-t.y)).r+texture(uShadow,u+vec2(-t.x,t.y)).r);}
+void main(){vec2 uv=vW/uWorld,q=uPx*.25/uWorld;vec3 c=(texture(uSoil,uv+q).rgb+texture(uSoil,uv-q).rgb+texture(uSoil,uv+vec2(q.x,-q.y)).rgb+texture(uSoil,uv+vec2(-q.x,q.y)).rgb)*.25;
+ vec4 m=texture(uMask,vW/uGrid);float k=m.r>.5?.42:m.g>.5?0.:.72;float s=S(uv,2.5)*.55+S(uv,8.)*.45;o=vec4(c*(1.-k*smoothstep(0.,.9,s)),1);}`;
+const glassFS = HEAD + NOISE + `in vec2 vW;uniform vec4 uView;uniform float uTime,uHasGlass,uAnt;uniform vec3 uKey;out vec4 o;
+void main(){vec2 v=(vW-vec2(uView.x,uView.w))/uView.yz;float vig=smoothstep(.42,1.1,length((v-vec2(.5,.46))*vec2(1.25,1.)));
+ float a=vig*.40;vec3 add=vec3(0);
+ if(uHasGlass>.5){float b=vW.x*.8+vW.y*.55;float st=smoothstep(.55,.95,sin(b/uAnt*.11+.6)*.5+.5)*smoothstep(.5,1.,sin(b/uAnt*.047+2.)*.5+.5);add+=uKey*(.035*st+.010*smoothstep(.55,.8,fbm(vW/uAnt*.5+3.)));}
+ float g=(h12(gl_FragCoord.xy+fract(uTime)*311.)-.5)*.022;add+=vec3(max(g,0.));a+=max(-g,0.);o=vec4(add,a);}`;
 
-const antVS = HEAD + `layout(location=0)in vec3 aP;layout(location=1)in vec3 iO;layout(location=2)in vec3 iX;layout(location=3)in vec3 iY;layout(location=4)in vec3 iZ;layout(location=5)in vec4 iC;
-uniform vec4 uView;out vec3 vN;out vec3 vL;out vec3 vW;out vec3 vC;flat out float vM;
-void main(){vec3 w=iO+iX*aP.x+iY*aP.y+iZ*aP.z;vL=aP;vW=w;vC=iC.rgb;vM=iC.a;vN=iX*aP.x/dot(iX,iX)+iY*aP.y/dot(iY,iY)+iZ*aP.z/dot(iZ,iZ);
- gl_Position=vec4((w.x-uView.x)/uView.y*2.-1.,1.-w.y/uView.z*2.,-w.z/3000.,1.);}`;
-const antFS = HEAD + `
+// grass and clover: one curved strip each, bent by the wind in the vertex shader
+const bladeVS = HEAD + `layout(location=0)in vec4 a;layout(location=1)in vec4 b;uniform vec4 uView;uniform float uTime,uAnt,uZ;out vec2 vU;out vec4 vI;out float vB;
+void main(){int i=gl_VertexID;float t=float(i>>1)/10.,s=float(i&1)*2.-1.;float h=a.z,w=a.w,kind=b.w;
+ float sway=(sin(uTime*.9+a.x/uAnt*.35+b.y)*.5+sin(uTime*2.1+b.y*3.)*.18)*.10,l=b.x+sway;
+ vec2 c=vec2(l*h*t*t,-h*t*(1.-.30*l*l*t));vec2 T=normalize(vec2(2.*l*h*t,-h*(1.-.6*l*l*t))+1e-4),N=vec2(-T.y,T.x);
+ float ww=kind<.5?w*(1.-pow(t,2.2))*(.55+.9*t*(1.-t)*1.6+.3):w*.55;vec2 q;
+ if(kind>.5&&i>=14){vec2 tip=vec2(l*h*.36,-h*.6*(1.-.30*l*l*.6));int k=i-14;q=tip+vec2(s,(float(k>>1)/3.-.5)*-1.25)*h*.0;float r=uAnt*.30*(.7+.6*b.z);q=tip+vec2(s*r,(float(k>>1)/3.*2.-1.)*r*.62);vU=vec2(s,float(k>>1)/3.*2.-1.);vI=vec4(b.z,2.,t,0.);}
+ else{float tt=kind>.5?min(t,.6):t;c=vec2(l*h*tt*tt,-h*tt*(1.-.30*l*l*tt));q=c+N*s*max(ww,.6);vU=vec2(s,t);vI=vec4(b.z,kind,t,0.);if(kind>.5&&i>=12)q=c;}
+ vec2 p=a.xy+vec2(0.,uAnt*.06)+q;vB=uZ;gl_Position=vec4((p.x-uView.x)/uView.y*2.-1.,1.-(p.y-uView.w)/uView.z*2.,-uZ*uAnt*1.3/3000.,1.);}`;
+const bladeFS = HEAD + NOISE + TONE + `in vec2 vU;in vec4 vI;in float vB;uniform vec3 uKey,uFill,uBokeh,uLeafB;uniform float uGain;out vec4 o;
+void main(){vec3 g=mix(vec3(.10,.20,.035),vec3(.30,.36,.08),vI.x);if(vI.x>.86)g=vec3(.42,.32,.13);float A=1.;vec3 c;
+ if(vI.y>1.5){vec2 q=vU*vec2(1.,-1.);float d=9.;vec2 best=vec2(0);for(int i=0;i<3;i++){float a=1.5708+float(i-1)*1.85;vec2 x=vec2(cos(a),sin(a)),r=vec2(dot(q,x),dot(q,vec2(-x.y,x.x)));r.x/=.92;r.y*=1.35;float e=length(r-vec2(.5,0.))-.46+.10*smoothstep(.16,0.,abs(r.y))*smoothstep(.6,1.,r.x);if(e<d){d=e;best=r;}}
+  A=smoothstep(.02,-.04,d);if(A<.02)discard;float v=smoothstep(.05,.0,abs(best.y)),pale=smoothstep(.09,.0,abs(best.x-.55-abs(best.y)*.35));c=vec3(.12,.27,.07)*(.8+.5*vI.x);c=c*(1.+.35*v)+vec3(.10,.15,.08)*pale;c*=uFill*.9+uKey*(.75+.35*best.x);}
+ else{float t=vI.z,rib=smoothstep(.22,.0,abs(vU.x)),side=.72+.42*smoothstep(-1.,1.,-vU.x);c=g*mix(.42,1.25,smoothstep(0.,.75,t))*side*(1.+.25*rib)*(1.+.10*sin(vU.x*14.));c=c*(uFill*.8+uKey*.95)+g*g*uKey*1.5*smoothstep(.2,1.,t);A=smoothstep(1.,.72,abs(vU.x))*smoothstep(.0,.05,t);}
+ if(vB>0.)c*=.72;o=vec4(tone(c*uGain)*A,A);}`;
+
+const antVS = HEAD + `layout(location=0)in vec3 aP;layout(location=6)in vec4 aN;layout(location=1)in vec3 iO;layout(location=2)in vec3 iX;layout(location=3)in vec3 iY;layout(location=4)in vec3 iZ;layout(location=5)in vec4 iC;
+uniform vec4 uView;out vec3 vN,vL,vW,vC;flat out float vM;out float vK;
+void main(){vec3 w=iO+iX*aP.x+iY*aP.y+iZ*aP.z;vL=aP;vW=w;vC=iC.rgb;vM=iC.a;vK=aN.w;vN=iX*aN.x/dot(iX,iX)+iY*aN.y/dot(iY,iY)+iZ*aN.z/dot(iZ,iZ);
+ gl_Position=vec4((w.x-uView.x)/uView.y*2.-1.,1.-(w.y-uView.w)/uView.z*2.,-w.z/3000.,1.);}`;
+const antFS = HEAD + TONE + `
 float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
-in vec3 vN,vL,vW,vC;flat in float vM;uniform vec3 uKey,uFill,uBounce;uniform sampler2D uSoil;uniform vec2 uWorld;uniform float uGloss;out vec4 o;
-const vec3 L=normalize(vec3(-.36,-.72,.60));
-float box(vec3 R,vec2 c,vec2 s){vec2 q=(R.xy-c)/s;return smoothstep(1.,.45,pow(pow(abs(q.x),3.)+pow(abs(q.y),3.),1./3.));}
+vec3 bump(vec3 p){return vec3(n3(p),n3(p+5.3),n3(p+9.1))-.5;}
+in vec3 vN,vL,vW,vC;flat in float vM;in float vK;uniform vec3 uKey,uFill,uBounce,uLeafB;uniform sampler2D uSoil;uniform vec2 uWorld;uniform float uGloss,uGain;out vec4 o;
+const vec3 L=normalize(vec3(-.42,-.74,.62));
+float box(vec3 R,vec2 c,vec2 s){vec2 q=abs((R.xy-c)/s);return smoothstep(1.,.55,pow(q.x*q.x*q.x+q.y*q.y*q.y,1./3.));}
 void main(){
- int m=int(vM);float lit=fract(vM)/.99;
- vec3 N=normalize(vN);vec3 alb=vC;float rough=.34,sp=1.;
- if(m<=2){
-  float f=m==1?22.:m==2?34.:26.;
-  vec3 pit=vec3(n3(vL*f),n3(vL*f+5.3),n3(vL*f+9.1))-.5;N=normalize(N+pit*.13);
-  if(m==1){float k=fract((vL.x+1.15)*2.05);float seam=smoothstep(.0,.075,k)*smoothstep(1.,.93,k);alb*=mix(.25,1.,seam);N=normalize(N+vec3(0,(k-.5)*.22,0)*1.);alb+=vC*.38*smoothstep(.72,1.,k);}
-  if(m==2){float g=n3(vL*vec3(16.,32.,16.));alb*=.8+.42*g;}
- }
- vec3 V=vec3(0,0,1);float ndv=max(0.,N.z);float ndl=max(0.,dot(N,L));vec3 R=reflect(-V,N);
- float F=.04+.96*pow(1.-ndv,5.);
- vec3 env=mix(uFill*.9,uBounce*.8,R.y*.5+.5);
- float softbox=box(R,vec2(-.34,-.58),vec2(.44,.30))+.32*box(R,vec2(.55,-.38),vec2(.16,.30));
- vec3 col;
- if(m<=2){
-  col=alb*(uFill*.62+uKey*ndl*1.05+uBounce*.42*max(0.,N.y));
-  col+=vC*uKey*.75*pow(1.-ndv,2.2);
-  col+=uKey*softbox*(.40+F)*.62*uGloss;
-  col+=env*F*.8;
- } else if(m==3){
-  float hex=n3(vL*vec3(26.))*.3;col=vec3(.012,.010,.009)+alb*.12*(.6+hex)+uKey*smoothstep(.62,.0,length(R.xy-vec2(-.32,-.52)))*1.3+env*F;
- } else if(m==4){
-  col=alb*(uFill+uKey*.9);
- } else if(m==5){
-  float sss=pow(ndv,.7);col=alb*(uFill*.9+uKey*(.35+.65*ndl)+vec3(.35,.3,.22)*sss)+uKey*softbox*.3;
-  float rib=m==5?smoothstep(.2,.8,sin(vL.x*22.)*.5+.5):0.;col*=mix(1.,.86,rib*vC.g*.5);
- } else if(m==6){
-  col=alb*(uFill+uKey*ndl*1.1)+uKey*pow(max(0.,dot(N,normalize(L+V))),40.)*.5;
- } else if(m==7){
-  float g=n3(vL*vec3(5.,28.,5.));alb*=.7+.5*g;col=alb*(uFill*.7+uKey*ndl*1.1)+uKey*softbox*.26+env*F;
- } else if(m==8){
-  vec3 nf=normalize(sign(vN)*pow(abs(normalize(vN)),vec3(1.6)));N=normalize(mix(N,nf,.75));ndl=max(0.,dot(N,L));R=reflect(-V,N);softbox=box(R,vec2(-.34,-.58),vec2(.5,.35));
-  col=vec3(.82,.80,.76)*(uFill*.9+uKey*(.5+.5*ndl))+uKey*softbox*.9+vec3(.12)*n3(vL*12.);
+ int m=int(vM);float lit=fract(vM)/.99;vec3 N=normalize(vN),V=vec3(0,0,1),alb=vC;
+ float dist=length(fwidth(vL));
+ if(m<=3&&vK<.5){float f=m==3?16.:m==1?150.:210.,fade=clamp(1.-dist*f*.9,0.,1.);N=normalize(N+bump(vL*vec3(f,f,f))*(m==1?.16:.24)*fade);}
+ if(m==11||m==6)N=normalize(N+bump(vL*5.)*.7+bump(vL*17.)*.4);if(m==12)N=normalize(N+bump(vL*6.)*.5+bump(vL*19.)*.35);if(m==13)N=normalize(N+bump(vL*vec3(30.,6.,6.))*.8);
+ if(N.z<0.)N.z*=.3;N=normalize(N);
+ float ndv=max(0.,N.z),ndl=max(0.,dot(N,L)),wrap=max(0.,(dot(N,L)+.35)/1.35);vec3 R=reflect(-V,N),Hv=normalize(L+V);
+ float F=.045+.955*pow(1.-ndv,5.),sky=.5-.5*R.y;vec3 env=mix(uBounce*.55,uFill*1.25,smoothstep(.25,.75,sky));
+ float soft=box(R,vec2(-.36,-.58),vec2(.40,.27))+.35*box(R,vec2(.50,-.44),vec2(.15,.30)),amb=.55+.45*(-N.y*.5+.5);vec3 col;
+ if(m<=3){
+  if(vK>2.5){col=mix(vC*2.2,vec3(.50,.27,.12),.6)*(uFill*.8+uKey*wrap*.9)+uKey*soft*.15;}
+  else if(vK>1.5&&vK<2.5){col=mix(vC*2.+.05,vec3(.72,.56,.34),.55)*(uFill*.7+uKey*.75);}
+  else if(vK>.5){col=vec3(.010,.008,.008)+uKey*(smoothstep(.45,.0,length(R.xy-vec2(-.34,-.56)))*1.5)+env*(F+.05)+uKey*.10*n3(vL*420.)*ndl;}
+  else{
+   float band=1.;if(m==1){float t=clamp(-vL.x/(-0.345),0.,1.);}
+   col=alb*(uFill*amb*.95+uKey*wrap*1.15+uBounce*.35*max(0.,N.y));
+   col+=alb*uKey*(m==3?1.1:.55)*pow(1.-ndv,2.)*(.6+.4*wrap);               // light through thin edges
+   float g=m==3?.35:m==1?1.:.72;col+=uKey*soft*(.30+F)*.55*uGloss*g;
+   col+=uKey*pow(max(0.,dot(N,Hv)),m==1?46.:26.)*.20*uGloss*g;col+=env*(F*.9+.035)*(.5+.5*uGloss);
+  }
+ } else if(m==5){col=alb*(uFill*.85+uKey*(.30+.62*wrap)+vec3(.22,.17,.10)*pow(ndv,.7))+uKey*soft*.34;
+ } else if(m==6){col=alb*(.75+.5*n3(vL*7.))*(uFill*.8+uKey*ndl*1.1);
+ } else if(m==7){float a=atan(vL.y,vL.z),st=smoothstep(.15,.6,sin(a*9.+n3(vL*vec3(9.,2.,2.))*2.));alb=mix(alb*.55,vec3(.74,.62,.42),st*.75);alb*=.85+.3*n3(vL*vec3(40.,8.,8.));col=alb*(uFill*.8+uKey*wrap*1.05)+uKey*soft*.16;
+ } else if(m==8){float sp=pow(max(0.,dot(N,Hv)),60.);col=alb*(uFill*.85+uKey*(.42+.50*ndl))+uKey*(soft*.55+sp)+env*F+vec3(.10)*step(.86,n3(vL*9.));
  } else if(m==9||m==10){
-  vec2 uv=(vW.xy+N.xy*38.)/uWorld;vec3 bg=texture(uSoil,uv).rgb;bg=pow(bg,vec3(2.2));
-  vec3 tint=m==9?vec3(1.0,.46,.08):vec3(.95,.98,1.);
-  float thick=pow(ndv,.8);col=bg*mix(vec3(1.),tint,m==9?thick:.15)*(m==9?1.7:1.08);
-  if(m==9)col+=vec3(.55,.24,.03)*uKey*pow(thick,2.)*.75;
-  col+=uKey*softbox*1.15+env*F*1.2;
-  lit=max(lit,.8);
- } else if(m==11){
-  float g=n3(vL*9.)*.6+n3(vL*26.)*.4;float cr=smoothstep(.28,.55,g);alb*=mix(.55,1.15,cr);N=normalize(N+(vec3(n3(vL*18.),n3(vL*18.+4.),n3(vL*18.+8.))-.5)*.75);ndl=max(0.,dot(N,L));col=alb*(uFill*.8+uKey*ndl*1.1);
- } else {
-  float g=n3(vL*5.)*.5+n3(vL*16.)*.3+n3(vL*44.)*.2;alb*=.50+1.0*g;N=normalize(N+(vec3(n3(vL*8.),n3(vL*8.+4.),n3(vL*8.+8.))-.5)*.8+(vec3(n3(vL*30.),n3(vL*30.+4.),n3(vL*30.+8.))-.5)*.35);ndl=max(0.,dot(N,L));col=alb*(uFill*.72+uKey*ndl*1.12+uBounce*.3*max(0.,N.y));col+=uKey*pow(max(0.,dot(N,normalize(L+V))),22.)*.07;
- }
- col*=lit;
- col=col/(1.+col*.20);
- o=vec4(pow(max(col,vec3(0)),vec3(1./2.2)),1);
+  vec2 uv=(vW.xy+N.xy*vec2(-26.,-30.)*(1.-ndv*.6))/uWorld;vec3 bg=pow(texture(uSoil,uv).rgb,vec3(2.2));float th=pow(ndv,.7);
+  if(m==9){col=bg*mix(vec3(1.,.72,.34),vec3(1.,.42,.05),th)*1.05+vec3(.80,.33,.03)*uKey*(.16+.30*th+.42*smoothstep(-.2,.9,N.y)*(1.-th*.4));}
+  else col=bg*mix(.82,1.08,th)+uKey*.16*smoothstep(.2,.95,N.y);
+  col+=uKey*box(R,vec2(-.36,-.58),vec2(.34,.22))*1.5+env*F*1.3;
+ } else if(m==11){float q=n3(vL*3.2)*.6+n3(vL*9.)*.4;alb=mix(alb*.55,vec3(.90,.74,.48),smoothstep(.30,.62,q));if(vL.y<-.35&&vL.z>.1)alb=mix(alb,vec3(.42,.20,.07),.6);col=alb*(uFill*.8+uKey*wrap);
+ } else if(m==12){float q=n3(vL*2.3),b=n3(vL*vec3(3.,9.,3.)),s=n3(vL*26.);alb*=.62+.55*q+.30*b;alb*=.84+.32*s;float mo=smoothstep(.15,.75,-N.y+n3(vL*4.)*.9-.55);alb=mix(alb,vec3(.10,.15,.03)*(.7+.9*s),mo*.75);col=alb*(uFill*amb+uKey*ndl*1.15+uBounce*.4*max(0.,N.y));
+ } else if(m==13){alb*=.6+.9*n3(vL*vec3(22.,5.,5.));col=alb*(uFill*.9+uKey*wrap*1.1);
+ } else if(m==14){alb*=.84+.28*n3(vL*vec3(14.,26.,26.));col=alb*(uFill*.9+uKey*wrap*.95)+uKey*soft*.06;
+ } else {float u=-vL.y,sp=smoothstep(.62,.70,n3(vL*5.5+3.));if(N.y>.25)alb=vec3(.72,.62,.48)*(.75+.35*sin(atan(vL.x,vL.z)*40.));else{alb*=.75+.5*n3(vL*3.);alb=mix(alb,vec3(.86,.78,.62),sp*.7);}col=alb*(uFill*.85+uKey*wrap*1.05)+(N.y>.25?vec3(0):uKey*soft*.25);}
+ o=vec4(tone(col*lit*uGain),1);
 }`;
-const shadowFS = HEAD + 'out vec4 o;void main(){o=vec4(1);}';
-const shadowVS = HEAD + `layout(location=0)in vec3 aP;layout(location=1)in vec3 iO;layout(location=2)in vec3 iX;layout(location=3)in vec3 iY;layout(location=4)in vec3 iZ;
-uniform vec2 uWorld;void main(){vec3 w=iO+iX*aP.x+iY*aP.y+iZ*aP.z;float h=max(0.,w.z)+uWorld.x*0.;vec2 s=w.xy+vec2(.34,.66)*h;gl_Position=vec4(s.x/uWorld.x*2.-1.,s.y/uWorld.y*2.-1.,0,1);}`;
+const shadowFS = HEAD + 'in float vH;out vec4 o;void main(){o=vec4(vH);}';
+const shadowVS = HEAD + `layout(location=0)in vec3 aP;layout(location=1)in vec3 iO;layout(location=2)in vec3 iX;layout(location=3)in vec3 iY;layout(location=4)in vec3 iZ;uniform vec2 uWorld;uniform float uAnt;out float vH;
+void main(){vec3 w=iO+iX*aP.x+iY*aP.y+iZ*aP.z;float h=max(0.,w.z+uAnt*.55);vH=1.-.45*clamp(h/uAnt,0.,1.);vec2 s=w.xy+vec2(.30,.46)*h;gl_Position=vec4(s/uWorld*2.-1.,0,1);}`;
 
-const P = { soil: program(FS_TRI, soilFS), compose: program(quadVS, composeFS), glass: program(quadVS, glassFS), ant: program(antVS, antFS), shadow: program(shadowVS, shadowFS) };
+const P = { soil: program(FS_TRI, soilFS), root: program(rootVS, rootFS), compose: program(quadVS, composeFS), glass: program(quadVS, glassFS), blade: program(bladeVS, bladeFS), ant: program(antVS, antFS), shadow: program(shadowVS, shadowFS) };
 const emptyVAO = gl.createVertexArray();
 
-// ---- meshes and the instance streams
-const FLOATS = 16;
-function makeMesh(rings, segs, cap) {
-  const v = [], idx = [];
-  for (let r = 0; r <= rings; r++) { const th = Math.PI * r / rings; for (let s = 0; s <= segs; s++) { const ph = TAU * s / segs; v.push(Math.cos(th), Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph)); } }
-  for (let r = 0; r < rings; r++) for (let s = 0; s < segs; s++) { const a = r * (segs + 1) + s, b = a + segs + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
-  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
-  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
-  const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst); gl.bufferData(gl.ARRAY_BUFFER, cap * FLOATS * 4, gl.DYNAMIC_DRAW);
-  const stride = FLOATS * 4;
-  [[1, 3, 0], [2, 3, 12], [3, 3, 24], [4, 3, 36], [5, 4, 48]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, stride, off); gl.vertexAttribDivisor(loc, 1); });
-  gl.bindVertexArray(null);
-  return { vao, inst, count: idx.length, cap, data: new Float32Array(cap * FLOATS), n: 0 };
-}
-const HI = makeMesh(16, 22, 14000), LO = makeMesh(5, 8, 70000);
-
-// ---- render targets
-let soilTex = 0, soilFB = 0, shadowTex = 0, shadowFB = 0, maskTex = 0, RTW = 0, RTH = 0, SHW = 0, SHH = 0;
-function makeRT(w, h, ifmt, fmt) {
-  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, gl.UNSIGNED_BYTE, null);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return [t, f];
-}
-
-// ---- the world grid
-let gw = 0, gh = 0, soil, open, ground, maxRow, maskBytes, dirty = null, fieldsDirty = true, tunR = 6;
-let fH, fS, fF, fT, bfsQ;
-const idx = (c, r) => r * gw + c;
-const inGrid = (c, r) => c >= 0 && r >= 0 && c < gw && r < gh;
-const groundPx = (x) => { const c = clamp(x / cell - .5, 0, gw - 1.001), i = c | 0, f = c - i; return lerp(ground[i], ground[Math.min(gw - 1, i + 1)], f) * cell; };
-const isOpen = (x, y) => { const c = x / cell | 0, r = y / cell | 0; return inGrid(c, r) && open[idx(c, r)] === 1; };
-const isSolid = (x, y) => { const c = x / cell | 0, r = y / cell | 0; return !inGrid(c, r) || soil[idx(c, r)] !== 0; };
-const WALK_BAND = 4;
-function refreshOpen(c0, r0, c1, r1) {
-  c0 = Math.max(0, c0); r0 = Math.max(0, r0); c1 = Math.min(gw - 1, c1); r1 = Math.min(gh - 1, r1);
-  for (let c = c0; c <= c1; c++) { const g = ground[c], m = maxRow[c];
-    for (let r = r0; r <= r1; r++) { const i = idx(c, r); open[i] = (soil[i] === 0 && r < m && r >= g - WALK_BAND) ? 1 : 0; } }
-}
-function touch(c0, r0, c1, r1) { if (!dirty) dirty = [c0, r0, c1, r1]; else { dirty[0] = Math.min(dirty[0], c0); dirty[1] = Math.min(dirty[1], r0); dirty[2] = Math.max(dirty[2], c1); dirty[3] = Math.max(dirty[3], r1); } }
-
-function carve(x, y, rad, rough = true) {
-  const rc = Math.ceil(rad), cc = Math.round(x / cell), cr = Math.round(y / cell); let n = 0;
-  for (let r = cr - rc - 1; r <= cr + rc + 1; r++) for (let c = cc - rc - 1; c <= cc + rc + 1; c++) {
-    if (!inGrid(c, r) || r >= maxRow[c] || r < ground[c]) continue;
-    const dd = Math.hypot(c - cc, r - cr), lim = rough ? rad * (.86 + .22 * Math.abs(Math.sin(c * 12.9898 + r * 78.233) * 43758.5453 % 1)) : rad;
-    if (dd <= lim && soil[idx(c, r)]) { soil[idx(c, r)] = 0; n++; }
-  }
-  if (n) { refreshOpen(cc - rc - 2, cr - rc - 2, cc + rc + 2, cr + rc + 2); touch(cc - rc - 2, cr - rc - 2, cc + rc + 2, cr + rc + 2); fieldsDirty = true; }
-  return n;
-}
-function fill(x, y, rad) {
-  const rc = Math.ceil(rad), cc = Math.round(x / cell), cr = Math.round(y / cell); let n = 0;
-  for (let r = cr - rc; r <= cr + rc; r++) for (let c = cc - rc; c <= cc + rc; c++) { if (!inGrid(c, r) || r >= maxRow[c] || r < ground[c] || Math.hypot(c - cc, r - cr) > rad) continue; if (!soil[idx(c, r)]) { soil[idx(c, r)] = 255; n++; } }
-  if (n) { refreshOpen(cc - rc - 1, cr - rc - 1, cc + rc + 1, cr + rc + 1); touch(cc - rc - 1, cr - rc - 1, cc + rc + 1, cr + rc + 1); fieldsDirty = true; }
-}
-// A pellet of spoil rolls downhill until the pile is at its angle of repose.
-function addSpoil(c) {
-  c = clamp(c | 0, 2, gw - 3);
-  for (let i = 0; i < 40; i++) {
-    const l = ground[c - 1] - ground[c], rr = ground[c + 1] - ground[c];
-    if (l > 1 && l >= rr) c--; else if (rr > 1) c++; else break;
-    c = clamp(c, 2, gw - 3);
-  }
-  if (!soil[idx(c, ground[c])] || ground[c] < 8) return;
-  ground[c]--; soil[idx(c, ground[c])] = 255;
-  refreshOpen(c - 1, ground[c] - WALK_BAND - 2, c + 1, ground[c] + 2); touch(c - 2, ground[c] - 3, c + 2, ground[c] + 2); fieldsDirty = true;
-}
-function digPath(x0, y0, x1, y1, rad, wob) {
-  const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.round(len / cell)), a = rnd(TAU), b = rnd(TAU), ka = rnd(2.6, 5.2), kb = rnd(7, 12), radPh = rnd(TAU);
-  const ox = -(y1 - y0) / (len || 1), oy = (x1 - x0) / (len || 1);
-  for (let i = 0; i <= n; i++) { const t = i / n, w = (Math.sin(t * ka + a) * .62 + Math.sin(t * kb + b) * .38) * wob * Math.sin(t * Math.PI); carve(lerp(x0, x1, t) + ox * w, lerp(y0, y1, t) + oy * w, rad * (.86 + .24 * Math.sin(t * 11 + radPh))); }
-}
-function chamber(x, y, rx, ry) { const n = 18; for (let i = 0; i < n; i++) { const t = i / n; for (let k = 0; k < 6; k++) { const a = t * TAU; carve(x + Math.cos(a) * rx * cell * (k / 5) * .95, y + Math.sin(a) * ry * cell * (k / 5) * .95, Math.min(rx, ry) * .55); } } }
-
-let hatched = 0, nurseryDug = false, home = { x: 0, y: 0 }, nursery = { x: 0, y: 0, rx: 40, ry: 20 }, tips = [], store = 15, brood = [], foods = [], ants = [], stones = [], carved = 0, deliveries = 0;
-const nowDepth = (c) => (maxRow[c] - ground[c]) * cell;
-
-function spawnStones() { stones = []; const n = Math.round(W / 420); for (let i = 0; i < n; i++) stones.push({ x: rnd(W), r: rnd(.22, .6), sq: rnd(.5, .8), a: rnd(-.35, .35), tone: rnd(.7, 1.25) }); }
-
-function addTip(x, y, a) { tips.push({ x, y, a, life: rnd(32, 80), wob: rnd(TAU) }); }
-
-function serializeColony() { let runs = [], cur = soil[0] ? 1 : 0, n = 0; for (let i = 0; i < soil.length; i++) { const v = soil[i] ? 1 : 0; if (v === cur) n++; else { runs.push(n); cur = v; n = 1; } } runs.push(n);
-  return { v: 2, gw, gh, cell, hatched, nurseryDug, workers: ants.length - 1, first: soil[0] ? 1 : 0, runs: runs.join(','), ground: Array.from(ground).join(','), store, home, nursery, tips, carved, brood: brood.map(b => [b.x, b.y, b.st, b.t | 0]) }; }
-function saveColony() { if (!LEADER || EMBED || HOST === 'config' || hash.windowed) return; try { localStorage.setItem('antfarm.colony', JSON.stringify(serializeColony())); } catch (e) {} }
-function loadColonyData() { try { const d = JSON.parse(localStorage.getItem('antfarm.colony') || 'null'); return d && d.v === 2 ? d : null; } catch (e) { return null; } }
-function restoreInto(d) {
-  let v = d.first, i = 0, ci = 0, rr = 0;
-  const copyH = Math.min(gh, d.gh), copyW = Math.min(gw, d.gw), runs = d.runs.split(',').map(Number);
-  for (const n of runs) { for (let k = 0; k < n; k++, ci++) { rr = (ci / d.gw) | 0; const cc = ci % d.gw; if (cc < copyW && rr < copyH && cc >= 0) { if (rr < maxRow[cc]) soil[idx(cc, rr)] = v ? 255 : 0; } } v = v ? 0 : 1; }
-  const g = d.ground.split(',').map(Number); for (let c = 0; c < copyW; c++) ground[c] = g[c];
-  return copyW;
-}
-
-function buildWorld(saved) {
-  if (!S.colony) S.colony = defaultColony();
-  antLen = SIZES[S.size] * unit; cell = Math.max(2, Math.round(antLen / 11)); tunR = Math.max(4, Math.round(antLen * .5 / cell));
-  gw = Math.ceil(W / cell); gh = Math.ceil(H / cell);
-  soil = new Uint8Array(gw * gh).fill(255); open = new Uint8Array(gw * gh); ground = new Int16Array(gw); maxRow = new Int16Array(gw); maskBytes = new Uint8Array(gw * gh * 2);
-  fH = new Uint16Array(gw * gh); fS = new Uint16Array(gw * gh); fF = new Uint16Array(gw * gh); fT = new Uint16Array(gw * gh); bfsQ = new Int32Array(gw * gh + 8);
-  const minH = Math.min(...views.map(v => v.wh));
-  const surfaceBase = minH * .24, ph = rnd(TAU);
-  for (let c = 0; c < gw; c++) {
-    const x = c * cell;
-    ground[c] = Math.round((surfaceBase + Math.sin(x * .0041 + ph) * 16 + Math.sin(x * .013 + ph * 2) * 7 + Math.sin(x * .037) * 3) / cell);
-    const v = views.find(v => x >= v.wx && x < v.wx + v.ww) || views[views.length - 1];
-    maxRow[c] = Math.max(ground[c] + 8, Math.floor(v.wh / cell) - 2);
-  }
-  for (let c = 0; c < gw; c++) for (let r = 0; r < ground[c]; r++) soil[idx(c, r)] = 0;
-  let from = 0;
-  tips = []; brood = []; foods = []; store = 15; hatched = 0; nurseryDug = false; let workers = 0;
-  const biggest = views.reduce((a, b) => (b.ww * b.wh > a.ww * a.wh ? b : a), views[0]);
-  if (saved && saved.cell === cell && saved.gh <= gh + 400) {
-    from = restoreInto(saved);
-    home = saved.home; nursery = saved.nursery; store = saved.store || 0; carved = saved.carved || 0; hatched = saved.hatched || 0; nurseryDug = !!saved.nurseryDug; workers = saved.workers || 0;
-    if (saved.tips) tips = saved.tips.filter(t => t.x < W && t.y < H);
-    if (saved.brood) brood = saved.brood.filter(b => b[0] < W && b[1] < H).map(b => ({ x: b[0], y: b[1], st: b[2], t: b[3], s: rnd(.85, 1.15), a: rnd(TAU) }));
-  }
-  refreshOpen(0, 0, gw - 1, gh - 1);
-  if (!from) {
-    // A newly mated queen: one short shaft down to one small chamber, and nobody else.
-    const cx = biggest.wx + biggest.ww * .5, base = ground[(cx / cell) | 0] * cell, d = Math.min(...views.map(v => v.wh)) - base;
-    home = { x: cx, y: base + d * .30 };
-    digPath(cx - 70, groundPx(cx - 70) + cell, home.x, home.y, tunR * .9, cell * 7);
-    chamber(home.x, home.y, tunR * 2.3, tunR * 1.35);
-    nursery = { x: home.x, y: home.y, rx: tunR * cell * 1.9, ry: tunR * cell * 1.05 };
-    carved = 0; broodT = 3; autoT = 58;
-  }
-  carve(home.x, home.y, tunR);
-  spawnStones();
-  for (let c = 0; c < gw; c++) for (let r = 0; r < gh; r++) { const i = idx(c, r) * 2; maskBytes[i] = soil[idx(c, r)]; maskBytes[i + 1] = r < ground[c] ? 255 : 0; }
-  if (maskTex) gl.deleteTexture(maskTex);
-  maskTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gw, gh, 0, gl.RG, gl.UNSIGNED_BYTE, maskBytes);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+// ---- render targets. The soil is baked at up to twice screen size, so zooming in still shows grains.
+let soilTex = 0, soilFB = 0, shadowTex = 0, shadowFB = 0, maskTex = 0, sdTex = 0, maskBytes = null, SS = 2, RTW = 0, RTH = 0, SHW = 0, SHH = 0;
+function tex(w, h, ifmt, fmt, type, data) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
+function makeRT(w, h, ifmt, fmt) { const t = tex(w, h, ifmt, fmt, gl.UNSIGNED_BYTE, null), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return [t, f]; }
+function fillMask() { for (let c = 0; c < gw; c++) for (let r = 0; r < gh; r++) { const i = idx(c, r); maskBytes[i * 2] = soil[i]; maskBytes[i * 2 + 1] = r < ground[c] ? 255 : 0; } }
+function setupTargets() {
+  maskBytes = new Uint8Array(gw * gh * 2); fillMask(); if (maskTex) { gl.deleteTexture(maskTex); gl.deleteTexture(sdTex); }
+  maskTex = tex(gw, gh, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, maskBytes); sdTex = tex(gw, gh, gl.R16F, gl.RED, gl.FLOAT, sd);
   if (RTW !== W || RTH !== H) {
     if (soilTex) { gl.deleteTexture(soilTex); gl.deleteFramebuffer(soilFB); gl.deleteTexture(shadowTex); gl.deleteFramebuffer(shadowFB); }
-    RTW = W; RTH = H; [soilTex, soilFB] = makeRT(W, H, gl.RGBA8, gl.RGBA);
-    SHW = Math.ceil(W / 3); SHH = Math.ceil(H / 3); [shadowTex, shadowFB] = makeRT(SHW, SHH, gl.R8, gl.RED);
+    RTW = W; RTH = H; SS = clamp(Math.sqrt(18e6 / (W * H)), 1, 2); const mx = gl.getParameter(gl.MAX_TEXTURE_SIZE); SS = Math.min(SS, mx / W, mx / H);
+    [soilTex, soilFB] = makeRT(Math.ceil(W * SS), Math.ceil(H * SS), gl.RGBA8, gl.RGBA); SHW = Math.ceil(W / 2); SHH = Math.ceil(H / 2); [shadowTex, shadowFB] = makeRT(SHW, SHH, gl.R8, gl.RED);
   }
-  dirty = null; fieldsDirty = true; fieldStage = 0; bakeAll();
-  computeAllFields();
-  ants = []; placeQueen();
-  for (let i = 0; i < Math.min(workers, S.colony); i++) ants.push(newAnt(false, false));
+  growGarden(); bakeAll();
 }
 
 // ---- baking the sand, a chunk at a time
 let bakeQueue = [], baked = false;
-function bakeAll() { bakeQueue = []; const T = 512; for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) bakeQueue.push([x, y, Math.min(T, W - x), Math.min(T, H - y)]); baked = false; }
+function bakeAll() { bakeQueue = []; const T = 400; for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) bakeQueue.push([x, y, Math.min(T, W - x), Math.min(T, H - y)]); baked = false; }
 function bakeRects(budget) {
   if (!bakeQueue.length) return;
-  const s = SOILS[S.soil], l = LIGHTS[S.light], p = P.soil;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, soilFB); gl.viewport(0, 0, W, H); gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
-  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.enable(gl.SCISSOR_TEST);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.uniform1i(p.u.uMask, 0);
-  gl.uniform2f(p.u.uGrid, gw * cell, gh * cell); gl.uniform2f(p.u.uWorld, W, H);
-  gl.uniform1f(p.u.uGrain, antLen / 12.5); gl.uniform1f(p.u.uTun, tunR * cell); gl.uniform1f(p.u.uGround, Math.min(...views.map(v => v.wh)) * .24); gl.uniform1f(p.u.uGel, s.gel); gl.uniform1f(p.u.uGain, l.gain);
-  for (const [n, v] of [['uA', s.a], ['uB', s.b], ['uDark', s.dark], ['uPale', s.pale], ['uKey', l.key], ['uFill', l.fill], ['uBounce', l.bounce], ['uSkyT', l.skyT], ['uSkyB', l.skyB], ['uBokeh', l.bokeh]]) gl.uniform3fv(p.u[n], v);
+  const s = SOILS[S.soil], l = LIGHTS[S.light], p = P.soil, q = P.root;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, soilFB); gl.viewport(0, 0, Math.ceil(W * SS), Math.ceil(H * SS)); gl.disable(gl.DEPTH_TEST); gl.enable(gl.SCISSOR_TEST);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sdTex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+  gl.useProgram(q.p); gl.uniform1i(q.u.uSd, 1); gl.uniform2f(q.u.uGrid, gw * cell, gh * cell); gl.uniform2f(q.u.uWorld, Math.ceil(W * SS) / SS, Math.ceil(H * SS) / SS); gl.uniform1f(q.u.uAnt, antLen); gl.uniform1f(q.u.uGain, l.gain); gl.uniform3fv(q.u.uKey, l.key); gl.uniform3fv(q.u.uFill, l.fill);
+  gl.useProgram(p.p); gl.uniform1i(p.u.uMask, 0); gl.uniform1i(p.u.uSd, 1); gl.uniform1f(p.u.uSS, SS);
+  gl.uniform2f(p.u.uGrid, gw * cell, gh * cell); gl.uniform2f(p.u.uWorld, W, H); gl.uniform1f(p.u.uGrain, antLen / 12.5); gl.uniform1f(p.u.uAnt, antLen); gl.uniform1f(p.u.uGround, surfaceY); gl.uniform1f(p.u.uGel, s.gel); gl.uniform1f(p.u.uGain, l.gain); gl.uniform1f(p.u.uSeed, seed % 61);
+  for (const [n, v] of [['uA', s.a], ['uB', s.b], ['uDark', s.dark], ['uPale', s.pale], ['uTop', s.top], ['uKey', l.key], ['uFill', l.fill], ['uBounce', l.bounce], ['uSkyT', l.skyT], ['uSkyB', l.skyB], ['uLeafA', l.leafA], ['uLeafB', l.leafB], ['uBokeh', l.bokeh]]) gl.uniform3fv(p.u[n], v);
   let area = 0;
-  while (bakeQueue.length && area < budget) { const [x, y, w, h] = bakeQueue.shift(); gl.scissor(x, y, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); area += w * h; }
-  gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  while (bakeQueue.length && area < budget) {
+    const [x, y, w, h] = bakeQueue.shift(); gl.scissor(Math.floor(x * SS), Math.floor(y * SS), Math.ceil(w * SS) + 1, Math.ceil(h * SS) + 1);
+    gl.disable(gl.BLEND); gl.useProgram(p.p); gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (s.gel !== 1 && S.stones) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.useProgram(q.p); gl.bindVertexArray(rootBuf.vao); gl.drawArrays(gl.TRIANGLES, 0, rootN); }
+    area += w * h * SS * SS;
+  }
+  gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   if (!bakeQueue.length && !baked) { baked = true; document.getElementById('fade').style.opacity = 0; hostPost('ready'); }
 }
 function flushDirty() {
-  if (!dirty) return;
-  let [c0, r0, c1, r1] = dirty; dirty = null;
-  c0 = Math.max(0, c0 - 1); r0 = Math.max(0, r0 - 1); c1 = Math.min(gw - 1, c1 + 1); r1 = Math.min(gh - 1, r1 + 1);
-  const w = c1 - c0 + 1, h = r1 - r0 + 1, buf = new Uint8Array(w * h * 2);
-  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const k = ((r - r0) * w + (c - c0)) * 2; buf[k] = soil[idx(c, r)]; buf[k + 1] = r < ground[c] ? 255 : 0; }
-  gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, c0, r0, w, h, gl.RG, gl.UNSIGNED_BYTE, buf);
-  if (LEADER && channel) { const g = ground.slice(c0, c1 + 1), sub = new Uint8Array(w * h); for (let r = r0; r <= r1; r++) sub.set(soil.subarray(idx(c0, r), idx(c0, r) + w), (r - r0) * w); channel.postMessage({ t: 'dig', c0, r0, w, h, sub, g }); }
-  const pad = tunR * cell + 26, x = Math.max(0, c0 * cell - pad), y = Math.max(0, r0 * cell - pad);
-  bakeQueue.push([x, y, Math.min(W - x, w * cell + pad * 2), Math.min(H - y, h * cell + pad * 2)]);
+  if (!dirty) return; let [c0, r0, c1, r1] = dirty; dirty = null;
+  c0 = Math.max(0, c0); r0 = Math.max(0, r0); c1 = Math.min(gw - 1, c1); r1 = Math.min(gh - 1, r1);
+  const [a0, b0, a1, b1] = computeSD(c0, r0, c1, r1), w = a1 - a0 + 1, h = b1 - b0 + 1, mb = new Uint8Array(w * h * 2), sb = new Float32Array(w * h);
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const i = idx(c + a0, r + b0), k = r * w + c; mb[k * 2] = soil[i]; mb[k * 2 + 1] = r + b0 < ground[c + a0] ? 255 : 0; sb[k] = sd[i]; }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, a0, b0, w, h, gl.RG, gl.UNSIGNED_BYTE, mb); gl.bindTexture(gl.TEXTURE_2D, sdTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, a0, b0, w, h, gl.RED, gl.FLOAT, sb);
+  if (LEADER) { fieldVer++; if (channel) { const sub = new Uint8Array((c1 - c0 + 1) * (r1 - r0 + 1)), ww = c1 - c0 + 1; for (let r = r0; r <= r1; r++) sub.set(soil.subarray(idx(c0, r), idx(c0, r) + ww), (r - r0) * ww); channel.postMessage({ t: 'dig', c0, r0, w: ww, h: r1 - r0 + 1, sub, g: ground.slice(c0, c1 + 1) }); } }
+  if (r0 < ground[(c0 + c1) >> 1] + 3) settleGarden();
+  const pad = antLen * .62, x = Math.max(0, c0 * cell - pad), y = Math.max(0, r0 * cell - pad); bakeQueue.push([x, y, Math.min(W - x, (c1 - c0 + 1) * cell + pad * 2), Math.min(H - y, (r1 - r0 + 1) * cell + pad * 2)]);
 }
 
-// ---- pathfinding: distance-to-X over everywhere an ant can stand. Rebuilt one field at a time.
-const FAR = 65535;
-function bfs(f, seeds) {
-  f.fill(FAR); let head = 0, tail = 0;
-  for (const s of seeds) { if (open[s] && f[s] === FAR) { f[s] = 0; bfsQ[tail++] = s; } }
-  while (head < tail) { const i = bfsQ[head++], d = f[i] + 1;
-    const a = i - 1, b = i + 1, c = i - gw, e = i + gw;
-    if (i % gw > 0 && open[a] && f[a] === FAR) { f[a] = d; bfsQ[tail++] = a; }
-    if (i % gw < gw - 1 && open[b] && f[b] === FAR) { f[b] = d; bfsQ[tail++] = b; }
-    if (c >= 0 && open[c] && f[c] === FAR) { f[c] = d; bfsQ[tail++] = c; }
-    if (e < open.length && open[e] && f[e] === FAR) { f[e] = d; bfsQ[tail++] = e; }
-  }
-}
-const nearOpen = (x, y) => { const c0 = x / cell | 0, r0 = y / cell | 0; for (let R = 0; R < 16; R++) for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) if (inGrid(c, r) && open[idx(c, r)]) return idx(c, r); return -1; };
-const seedsAt = (list, rad) => { const out = []; for (const p of list) { const s = nearOpen(p.x, p.y); if (s >= 0) out.push(s); } return out; };
-function fieldHome() { bfs(fH, seedsAt([home], tunR)); }
-function fieldSurface() { const s = []; for (let c = 0; c < gw; c++) s.push(idx(c, ground[c] - 1)); bfs(fS, s); }
-function fieldFood() { bfs(fF, seedsAt(foods.filter(f => f.found && f.amt > 0 && !f.vy), 2)); }
-function fieldTips() { bfs(fT, seedsAt(tips, 2)); }
-const FIELD_FNS = [fieldHome, fieldSurface, fieldFood, fieldTips];
-let fieldStage = 0, fieldTimer = 0;
-function computeAllFields() { FIELD_FNS.forEach(f => f()); fieldsDirty = false; }
-
-// ---- brood and colony growth
-function layEgg() {
-  let px = nursery.x, py = nursery.y;
-  for (let i = 0; i < 24; i++) { const a = rnd(TAU), rr = Math.sqrt(rnd(1)), x = nursery.x + Math.cos(a) * rr * nursery.rx, y = nursery.y + Math.sin(a) * rr * nursery.ry; if (!isSolid(x, y)) { px = x; py = y; let k = 0; while (k < 40 && !isSolid(px, py + cell)) { py += cell * .6; k++; } break; } }
-  brood.push({ x: px + rnd(-3, 3), y: py - 2, st: 0, t: 0, s: rnd(.85, 1.15), a: rnd(-.6, .6) });
-  const q = ants.find(a => a.q); if (q) q.lay = 1.3;
-}
-const STAGE_TIME = [16, 22, 22];   // egg, larva, pupa: about a minute to the first worker
-const FIRST_FORAGERS = 8;
-// The first daughters are all foragers: the queen fed the brood from her own body and the colony needs food.
-function hatch(b) {
-  const a = newAnt(false);
-  a.x = b.x; a.y = b.y; const s = nearOpen(a.x, a.y); if (s >= 0) { a.x = (s % gw + .5) * cell; a.y = ((s / gw | 0) + .5) * cell; }
-  if (hatched < FIRST_FORAGERS) { a.job = 'forage'; a.first = true; a.scout = true; }
-  hatched++; ants.push(a);
-}
-function placeQueen() { let q = ants.find(a => a.q); if (!q) { q = newAnt(true); ants.push(q); } q.x = home.x; q.y = home.y; const s = nearOpen(q.x, q.y); if (s >= 0) { q.x = (s % gw + .5) * cell; q.y = ((s / gw | 0) + .5) * cell; } }
-function newAnt(queen, atHome) {
-  const start = atHome !== false ? home : null;
-  const a = { x: home.x, y: home.y, a: rnd(TAU), aim: 0, aimT: 0, job: queen ? 'queen' : pickJob(), carry: 0, foodType: null, roll: 0, nx: 0, ny: 0, tnx: 0, tny: 0, stride: rnd(1), pause: 0, panic: 0, work: 0, dir: Math.random() < .5 ? -1 : 1, dirT: rnd(4, 18), q: !!queen, antPh: rnd(TAU), sz: queen ? 1 : rnd(.90, 1.08), lit: .7, mov: 0, jit: rnd(.84, 1.2), goalX: null };
-  a.aim = a.a;
-  if (!queen && atHome === false) { const s = randomTunnelCell(); if (s >= 0) { a.x = (s % gw + .5) * cell; a.y = ((s / gw | 0) + .5) * cell; } }
-  return a;
-}
-function randomTunnelCell() { for (let i = 0; i < 400; i++) { const c = rnd(gw) | 0, r = rnd(gh) | 0, k = idx(c, r); if (open[k] && r >= ground[c] && fH[k] !== FAR) return k; } return nearOpen(home.x, home.y); }
-function pickJob() { if (hatched <= FIRST_FORAGERS) return 'forage'; const dg = S.dig ? .22 : 0, u = Math.random(); return u < dg ? 'dig' : u < .90 ? 'forage' : 'nurse'; }
-const defaultColony = () => clamp(Math.round(48 * W / (1920 * unit) * Math.pow(60 / SIZES[S.size], 1.5)), 12, 400);
-function syncPopulation() { let drop = ants.length - 1 - S.colony; if (drop > 0) ants = ants.filter(a => { if (a.q || drop <= 0) return true; drop--; return false; }); }
-
-// ---- food
-let foodSeed = 1;
-function dropFood(type, x, y) {
-  x = clamp(x, cell * 6, W - cell * 6);
-  const c = x / cell | 0, gy = ground[c] * cell;
-  let sy = y; if (isSolid(x, y) && y > gy) sy = gy - cell * 2;
-  sy = Math.min(sy, H - cell * 4);
-  foods.push({ type, x, y: sy, vy: 40, amt: FOODS[type].amt, max: FOODS[type].amt, found: false, seed: foodSeed++, heat: 0 });
-  if (foods.length > 40) foods.shift();
-}
-function updateFood(dt) {
-  for (const f of foods) {
-    if (f.vy) { f.vy = Math.min(f.vy + 900 * dt, 620); f.y += f.vy * dt; if (isSolid(f.x, f.y + cell * .4) || f.y >= H - cell * 2) { f.y = Math.min(f.y, H - cell * 2); f.vy = 0; f.y = Math.max(0, f.y); fieldsDirty = true; } }
-  }
-  const before = foods.length; foods = foods.filter(f => f.amt > 0); if (foods.length !== before) fieldsDirty = true;
-}
-
-// ---- tunnels grow where the diggers work
-function advanceTip(t) {
-  t.wob += .35; t.a += Math.sin(t.wob * 1.3) * .22 + rnd(-.22, .22);
-  const depthHere = t.y - groundPx(t.x), c = t.x / cell | 0, maxD = (maxRow[clamp(c, 0, gw - 1)] - 4) * cell;
-  let tx = Math.cos(t.a), ty = Math.sin(t.a);
-  if (depthHere < cell * 16 && ty < .1) t.a = lerp(t.a, Math.PI * .5, .4);
-  if (t.y > maxD - cell * 10 && ty > -.1) t.a = lerp(t.a, -Math.PI * .1, .5);
-  if (t.x < cell * 12) t.a = 0; if (t.x > W - cell * 12) t.a = Math.PI;
-  tx = Math.cos(t.a); ty = Math.sin(t.a);
-  const step = cell * 2.2; const nx = t.x + tx * step, ny = t.y + ty * step;
-  const ahead = (tunR + 4) * cell, ax = t.x + tx * ahead, ay = t.y + ty * ahead;
-  if (!isSolid(ax, ay) && Math.random() > .05) { t.a += (Math.random() < .5 ? 1 : -1) * rnd(.9, 1.6); t.life -= 8; return 0; }
-  t.x = nx; t.y = ny; t.life--;
-  return carve(t.x, t.y, tunR);
-}
-function endTip(i) {
-  const t = tips[i]; tips.splice(i, 1);
-  if (t.nursery) { chamber(t.x, t.y, tunR * 2.8, tunR * 1.6); nursery = { x: t.x, y: t.y, rx: tunR * cell * 2.4, ry: tunR * cell * 1.3 }; addTip(t.x, t.y, t.a); addTip(home.x, home.y, t.a + Math.PI); return; }
-  if (Math.random() < .42) chamber(t.x, t.y, tunR * rnd(2.2, 3.4), tunR * rnd(1.2, 1.7));
-  if (soilCarvedFrac() < .42) { addTip(t.x, t.y, t.a + rnd(.8, 1.5)); if (Math.random() < .6) addTip(t.x, t.y, t.a - rnd(.8, 1.5)); }
-}
-function soilCarvedFrac() { let a = 0, b = 0; for (let c = 0; c < gw; c += 8) for (let r = ground[c]; r < maxRow[c]; r += 8) { b++; if (!soil[idx(c, r)]) a++; } return b ? a / b : 0; }
-
-// ---- ant behaviour
-const DIRS = Array.from({ length: 16 }, (_, i) => [Math.cos(i * TAU / 16), Math.sin(i * TAU / 16)]);
-function aimAlong(a, f) {
-  const c = a.x / cell | 0, r = a.y / cell | 0; if (!inGrid(c, r)) return false;
-  const here = f[idx(c, r)]; if (here === FAR) return false;
-  let best = here, bx = 0, by = 0, found = false;
-  for (const [dx, dy] of DIRS) { const cc = c + Math.round(dx * 3), rr = r + Math.round(dy * 3); if (!inGrid(cc, rr)) continue; const k = idx(cc, rr); if (!open[k] || f[k] === FAR) continue; const v = f[k] + Math.random() * .9; if (v < best) { best = v; bx = dx; by = dy; found = true; } }
-  if (found) a.aim = Math.atan2(by, bx);
-  return found;
-}
-function wander(a, dt, strength) { if (a.aimT <= 0) a.aim = a.a + rnd(-strength, strength); }
-const fieldAt = (a, f) => { const c = a.x / cell | 0, r = a.y / cell | 0; return inGrid(c, r) ? f[idx(c, r)] : FAR; };
-
-function thinkAnt(a, dt) {
-  const aboveGround = a.y < groundPx(a.x) + cell * .4;
-  if (a.panic > 0) { if (a.aimT <= 0) { a.aim = a.a + rnd(-1.6, 1.6); a.aimT = rnd(.1, .4); } return; }
-  if (a.work > 0) { a.work -= dt; a.mov = 0; return; }
-  if (a.aimT > 0) return;
-  a.aimT = rnd(.10, .24);
-  if (a.job === 'dig' && !S.dig) a.job = 'forage';
-  if (a.job === 'dig') {
-    if (a.carry === 1) {
-      if (aboveGround) { a.dirT -= .2; if (!a.dumpCol) { const off = (Math.random() < .5 ? -1 : 1) * rnd(12, 34); a.dumpCol = clamp((a.x / cell | 0) + off, 3, gw - 4); }
-        const tx = a.dumpCol * cell; if (Math.abs(tx - a.x) < cell * 3) { addSpoil(a.dumpCol); a.carry = 0; a.dumpCol = 0; a.aimT = rnd(.3, .7); a.work = rnd(.25, .5); } else a.aim = tx > a.x ? 0 : Math.PI; }
-      else aimAlong(a, fS);
-      return;
-    }
-    if (!tips.length) { a.job = pickJob(); return; }
-    const d = fieldAt(a, fT);
-    if (d === FAR) { aimAlong(a, fH) || wander(a, dt, 1); if (Math.random() < .02) a.job = pickJob(); return; }
-    if (d <= tunR + 3) {
-      let best = -1, bd = 1e9; for (let i = 0; i < tips.length; i++) { const t = tips[i], dd = Math.hypot(t.x - a.x, t.y - a.y); if (dd < bd) { bd = dd; best = i; } }
-      if (best >= 0) { const t = tips[best]; a.aim = Math.atan2(t.y - a.y, t.x - a.x); a.work = rnd(.9, 2.0); a.pause = 0; a.dig = true; const n = advanceTip(t); if (n > 0) carved += n; a.carry = 1; if (t.life <= 0) endTip(best); if (tips.length > Math.max(4, ants.length / 10) && !tips[0].nursery) tips.splice(0, 1); }
-      return;
-    }
-    aimAlong(a, fT); return;
-  }
-  if (a.job === 'forage') {
-    if (a.carry >= 2) {
-      const d = fieldAt(a, fH);
-      if (d !== FAR && d <= tunR * 2) { store += FOODS[a.foodType] ? FOODS[a.foodType].value : .5; deliveries++; a.first = false; a.carry = 0; a.foodType = null; a.work = rnd(.3, .7); return; }
-      aimAlong(a, fH) || wander(a, dt, 1); return;
-    }
-    const hasFood = foods.some(f => f.found && !f.vy && f.amt > 0);
-    if (hasFood) {
-      const d = fieldAt(a, fF);
-      if (d !== FAR && d <= 4) { for (const f of foods) if (!f.vy && f.amt > 0 && Math.hypot(f.x - a.x, f.y - a.y) < cell * 7.5 + foodRadius(f)) { f.amt--; f.heat = 1; a.aim = Math.atan2(f.y - a.y, f.x - a.x); a.carry = carryCode(f.type); a.foodType = f.type; a.work = rnd(.5, 1.1); if (f.amt <= 0) fieldsDirty = true; return; } }
-      if (d !== FAR) { aimAlong(a, fF); return; }
-    }
-    if (aboveGround) {
-      for (const f of foods) if (!f.found && !f.vy && Math.abs(f.x - a.x) < cell * 30) { f.found = true; fieldsDirty = true; fieldFood(); }
-      a.dirT -= .17; if (a.dirT <= 0 || a.x < cell * 8 || a.x > W - cell * 8) { a.dir = (a.x < cell * 8) ? 1 : (a.x > W - cell * 8) ? -1 : (Math.random() < .45 ? -a.dir : a.dir); a.dirT = rnd(5, 26); }
-      a.aim = a.dir > 0 ? 0 : Math.PI;
-      a.patrol = (a.patrol === undefined ? rnd(12, 40) : a.patrol) - .17;
-      if (a.patrol <= 0 && a.first) a.patrol = undefined;
-      else if (a.patrol <= 0) { a.patrol = undefined; a.scout = undefined; a.job = 'wanderIn'; a.stroll = rnd(18, 50); }
-      return;
-    }
-    if (!hasFood) { if (a.first) a.scout = true; if (a.scout === undefined) a.scout = Math.random() < .3; if (!a.scout) { a.scout = undefined; a.job = 'wanderIn'; a.stroll = rnd(25, 70); return; } }
-    aimAlong(a, fS) || wander(a, dt, 1); return;
-  }
-  if (a.job === 'wanderIn') { a.stroll = (a.stroll || 20) - .17; if (a.stroll <= 0 || foods.some(f => f.found && !f.vy)) { a.job = pickJob(); return; } if (aboveGround) { aimAlong(a, fH); return; } if (Math.random() < .08) a.aim = a.a + rnd(-1.4, 1.4); else if (fieldAt(a, fH) === FAR) aimAlong(a, fH); return; }
-  // nurse
-  const d = fieldAt(a, fH);
-  if (d > tunR * 7) aimAlong(a, fH) || wander(a, dt, 1); else wander(a, dt, 1.5);
-  if (Math.random() < .003) a.job = pickJob();
-}
-function carryCode(t) { return { sugar: 3, seeds: 4, honey: 5, crumb: 6, water: 7 }[t] || 3; }
-const foodRadius = (f) => Math.sqrt(f.amt / f.max) * antLen * .5 + antLen * .25;
-
-function updateAnt(a, dt) {
-  a.aimT -= dt; if (a.pause > 0) a.pause -= dt; if (a.panic > 0) a.panic -= dt;
-  if (a.q) { if (a.lay > 0) a.lay -= dt; a.mov = 0; a.roll += (0 - a.roll) * .05; a.a += Math.sin(simT * .3 + a.antPh) * .0015; if (Math.random() < .002) a.a += rnd(-.15, .15); return; }
-  thinkAnt(a, dt);
-  const stopped = a.work > 0 || a.pause > 0;
-  a.mov = stopped ? 0 : 1;
-  const TURN = a.panic > 0 ? 12 : 7;
-  const d = clamp(angDiff(a.aim, a.a), -TURN * dt, TURN * dt);
-  a.a += d + (stopped ? 0 : Math.sin(simT * 5 + a.antPh * 3) * .9 * dt);
-  if (!stopped) {
-    const v = antLen * (a.panic > 0 ? 5.2 : 2.2) * a.jit * (a.q ? .2 : 1), st = v * dt;
-    const ca = Math.cos(a.a), sa = Math.sin(a.a); let nx = a.x + ca * st, ny = a.y + sa * st;
-    if (!isOpen(nx, ny)) {
-      let ok = false;
-      for (const off of [.5, -.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, Math.PI]) { const na = a.a + off * (a.side || 1), tx = a.x + Math.cos(na) * st * 1.4, ty = a.y + Math.sin(na) * st * 1.4; if (isOpen(tx, ty)) { nx = tx; ny = ty; a.a += off * (a.side || 1) * .55; ok = true; break; } }
-      if (!ok) { const s = nearOpen(a.x, a.y); if (s >= 0) { nx = (s % gw + .5) * cell; ny = ((s / gw | 0) + .5) * cell; } else { nx = a.x; ny = a.y; } a.side = Math.random() < .5 ? -1 : 1; }
-    }
-    a.x = clamp(nx, cell, W - cell); a.y = clamp(ny, cell, H - cell);
-    a.stride += st / (antLen * .34);
-  }
-  const gy = groundPx(a.x);
-  const on = a.y < gy + cell * .5;
-  if (on) {
-    const target = gy - antLen * .13;
-    a.y += (target - a.y) * Math.min(1, dt * 14);
-    const sl = (groundPx(a.x + cell * 2) - groundPx(a.x - cell * 2)) / (cell * 4);
-    if (Math.abs(Math.cos(a.aim)) > .5 && !stopped) { const dirx = Math.cos(a.aim) >= 0 ? 1 : -1; a.a += clamp(angDiff(Math.atan2(sl * dirx, dirx), a.a), -8 * dt, 8 * dt); }
-    a.tnx = lerp(a.tnx, sl * .5, .2); a.tny = lerp(a.tny, 1, .2); a.tRoll = 1; a.lit = lerp(a.lit, 1, .1);
-  } else {
-    const R = antLen * .36; let sx = 0, sy = 0, k = 0;
-    for (const [dx, dy] of DIRS) { if (isSolid(a.x + dx * R, a.y + dy * R)) { sx += dx; sy += dy; k++; } }
-    const mag = Math.hypot(sx, sy);
-    a.tRoll = (k > 0 && mag > 1.8) ? clamp((mag - 1.6) / 2.2, 0, 1) : 0;
-    if (mag > .1) { a.tnx = lerp(a.tnx, sx / mag, .2); a.tny = lerp(a.tny, sy / mag, .2); }
-    const depth = a.y - gy; a.lit = lerp(a.lit, .78 - .34 * Math.min(1, depth / 900), .08);
-  }
-  a.roll += ((a.tRoll || 0) - a.roll) * Math.min(1, dt * 7);
-  const m = Math.hypot(a.tnx, a.tny) || 1; a.nx = a.tnx / m; a.ny = a.tny / m;
-}
-
-// Ants that meet stop and touch antennae, the way they do.
-const hashG = new Map();
-function antennation() {
-  hashG.clear(); const size = antLen * 1.1;
-  for (const a of ants) { if (a.q || a.pause > 0 || a.work > 0) continue; const k = ((a.x / size) | 0) + ((a.y / size) | 0) * 100000; const l = hashG.get(k); if (l) { if (Math.random() < .35) { const b = l[0], dx = b.x - a.x, dy = b.y - a.y; if (dx * dx + dy * dy < antLen * antLen * .9 && (b.carry || 0) >= 0) { const an = Math.atan2(dy, dx); a.aim = an; b.aim = an + Math.PI; a.pause = rnd(.25, .7); b.pause = a.pause; a.aimT = b.aimT = a.pause; } } l.push(a); } else hashG.set(k, [a]); }
-}
-
-let simT = 0, autoT = 40, saveT = 0, flushT = 0, antenT = 0, broodT = 8;
-const sepG = new Map();
-function separate(dt) {
-  sepG.clear(); const size = antLen * .72, K = 100000;
-  const key = (x, y) => (x | 0) + (y | 0) * K;
-  for (const a of ants) { const k = key(a.x / size, a.y / size); const l = sepG.get(k); if (l) l.push(a); else sepG.set(k, [a]); }
-  const R = antLen * .5, R2 = R * R;
-  for (const a of ants) { if (a.q) continue; const cx = a.x / size | 0, cy = a.y / size | 0; let px = 0, py = 0;
-    for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) { const l = sepG.get(x + y * K); if (!l) continue; for (const b of l) { if (b === a) continue; const dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy; if (d2 > 1 && d2 < R2) { const d = Math.sqrt(d2), f = (R - d) / R; px += dx / d * f; py += dy / d * f; } } }
-    if (px || py) { const v = antLen * 1.5 * dt, nx = a.x + clamp(px, -1, 1) * v, ny = a.y + clamp(py, -1, 1) * v; if (isOpen(nx, ny)) { a.x = nx; a.y = ny; } }
-  }
-}
-function sim(dt) {
-  simT += dt;
-  for (const a of ants) updateAnt(a, dt);
-  separate(dt);
-  updateFood(dt);
-  if ((antenT -= dt) <= 0) { antenT = .22; antennation(); }
-  for (const b of brood) { b.t += dt; if (b.t > STAGE_TIME[b.st]) { b.t = 0; b.st++; } }
-  for (let i = brood.length - 1; i >= 0; i--) if (brood[i].st >= 3) { const b = brood[i]; brood.splice(i, 1); hatch(b); }
-  if ((broodT -= dt) <= 0) { broodT = rnd(5, 10); if (store >= 3 && brood.length < 40 && ants.length - 1 + brood.length < S.colony) { store -= 3; layEgg(); } }
-  if (!nurseryDug && S.dig && ants.length - 1 > FIRST_FORAGERS + 2) { nurseryDug = true; tips.push({ x: home.x, y: home.y, a: Math.random() < .5 ? .15 : Math.PI - .15, life: 16, wob: rnd(TAU), nursery: true }); }
-  fieldTimer -= dt;
-  if ((fieldsDirty || fieldStage) && fieldTimer <= 0) { FIELD_FNS[fieldStage](); fieldStage = (fieldStage + 1) % FIELD_FNS.length; if (fieldStage === 0) fieldsDirty = false; fieldTimer = .03; }
-  if (S.dig && hatched > FIRST_FORAGERS && tips.length < 3 && soilCarvedFrac() < .42) { const s = randomTunnelCell(); if (s >= 0) addTip((s % gw + .5) * cell, ((s / gw | 0) + .5) * cell, (Math.random() < .5 ? 0 : Math.PI) + rnd(-.6, .6)); }
-  if (S.autofeed && (autoT -= dt) <= 0) { autoT = rnd(45, 110); const v = views[(rnd(views.length)) | 0], near = hatched <= FIRST_FORAGERS, types = ['sugar', 'seeds', 'crumb', 'honey']; dropFood(types[rnd(4) | 0], near ? home.x + (Math.random() < .5 ? -1 : 1) * rnd(220, 520) : v.wx + rnd(.12, .88) * v.ww, 40); }
-}
-
-// ---- drawing an ant: 3D ellipsoids posed each frame
-let Px = 0, Py = 0, Pz = 0, Fx = 1, Fy = 0, Fz = 0, Sx = 0, Sy = 1, Sz = 0, Ux = 0, Uy = 0, Uz = 1, SC = 60;
-function part(M, lx, ly, lz, dx, dy, dz, r1, r2, r3, c, mat) {
-  if (M.n >= M.cap) return; const i = M.n++ * FLOATS, d = M.data;
-  let px, py, pz; if (Math.abs(dz) < .9) { const l = Math.hypot(dx, dy) || 1; px = -dy / l; py = dx / l; pz = 0; } else { px = 0; py = 1; pz = 0; }
-  const qx = dy * pz - dz * py, qy = dz * px - dx * pz, qz = dx * py - dy * px;
-  const wx = (x, y, z) => x * Fx + y * Sx + z * Ux, wy = (x, y, z) => x * Fy + y * Sy + z * Uy, wz = (x, y, z) => x * Fz + y * Sz + z * Uz;
-  d[i] = Px + SC * wx(lx, ly, lz); d[i + 1] = Py + SC * wy(lx, ly, lz); d[i + 2] = Pz + SC * wz(lx, ly, lz);
-  const a = r1 * SC, b = r2 * SC, e = r3 * SC;
-  d[i + 3] = a * wx(dx, dy, dz); d[i + 4] = a * wy(dx, dy, dz); d[i + 5] = a * wz(dx, dy, dz);
-  d[i + 6] = b * wx(px, py, pz); d[i + 7] = b * wy(px, py, pz); d[i + 8] = b * wz(px, py, pz);
-  d[i + 9] = e * wx(qx, qy, qz); d[i + 10] = e * wy(qx, qy, qz); d[i + 11] = e * wz(qx, qy, qz);
-  d[i + 12] = c[0]; d[i + 13] = c[1]; d[i + 14] = c[2]; d[i + 15] = mat;
-}
-function seg(M, ax, ay, az, bx, by, bz, w, c, mat) { const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1e-4; part(M, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, dx / l, dy / l, dz / l, l * .56, w, w, c, mat); }
-const HIPS = [[.205, .205], [.125, .205], [.05, .205]];
-const FEET = [[.40, .34], [.05, .43], [-.32, .44]];
-const HAIRS = Array.from({ length: 12 }, (_, i) => { const a = (i * 2.4) % TAU, t = (i * .618) % 1; return [-.40 + t * .28, Math.cos(a) * .11, .06 + Math.abs(Math.sin(a)) * .10, Math.cos(a) * .5, -.4, .75]; });
-function poseAnt(a, t) {
-  const sp = SPECIES[S.species], q = a.q, k = q ? 1.62 : 1;
-  SC = antLen * a.sz * k * sp.len;
-  const ca = Math.cos(a.a), sa = Math.sin(a.a), r = a.roll;
-  Fx = ca; Fy = sa; Fz = 0;
-  let ux = -a.nx * r, uy = -a.ny * r, uz = 1 - r; const dt = ux * Fx + uy * Fy; ux -= dt * Fx; uy -= dt * Fy; const m = Math.hypot(ux, uy, uz) || 1; Ux = ux / m; Uy = uy / m; Uz = uz / m;
-  Sx = Uy * Fz - Uz * Fy; Sy = Uz * Fx - Ux * Fz; Sz = Ux * Fy - Uy * Fx;
-  Px = a.x; Py = a.y; Pz = SC * .28;
-  const lit = clamp(a.lit, .05, 1) * .99;
-  const body = sp.body, gas = sp.gaster, legs = sp.legs, shade = q ? 1.1 : 1;
-  const jb = [body[0] * shade, body[1] * shade, body[2] * shade];
-  const breathe = q ? 1 + Math.sin(t * .6 + a.antPh) * .02 + (a.lay > 0 ? Math.sin(t * 9) * .05 : 0) : 1;
-  const gx = q ? -.32 : -.27, grx = q ? .30 : .205, gry = q ? .19 : .128;
-  part(HI, gx, 0, .015, -.97, 0, .24, grx * breathe, gry * breathe, (q ? .18 : .118) * breathe, gas, 1 + lit);
-  part(HI, -.055, 0, .03, 1, 0, 0, .036, .038, .062, jb, 0 + lit);
-  part(HI, .025, 0, .05, 1, 0, .1, .075, .056, .058, jb, 0 + lit);
-  part(HI, .105, 0, .068, 1, 0, .05, .062, .062, .056, jb, 0 + lit);
-  part(HI, .185, 0, .08, 1, 0, .16, .074, .073, .071, jb, 0 + lit);
-  part(HI, .335, 0, .085, .97, 0, -.24, .108, .094, .062, jb, 2 + lit);
-  part(HI, .262, .036, .09, 1, 0, 0, .034, .046, .05, jb, 2 + lit); part(HI, .262, -.036, .09, 1, 0, 0, .034, .046, .05, jb, 2 + lit);
-  const eye = [.5, .4, .3];
-  part(LO, .35, .086, .10, 1, 0, 0, .030, .018, .024, eye, 3 + lit); part(LO, .35, -.086, .10, 1, 0, 0, .030, .018, .024, eye, 3 + lit);
-  const mo = a.work > 0 ? .34 + Math.sin(t * 22 + a.antPh) * .2 : a.carry ? .08 : .2;
-  for (const s of [1, -1]) {
-    part(LO, .445, s * .04, .05, Math.cos(mo * s), -Math.sin(mo * s) * .0 + Math.sin(-s * mo), -.12, .06, .017, .012, jb, 2 + lit);
-    // antenna: scape out and back, then the long funiculus forward, elbowed like a real ant's
-    const w = Math.sin(t * 7.3 + a.antPh + s) * .05 + Math.sin(t * 3.1 + a.antPh * 2) * .05, tap = a.pause > 0 ? Math.sin(t * 26 + s) * .06 : 0;
-    const ex = .325, ey = s * (.155 + w * .2), ez = .185, tx = .535 + tap, ty = s * (.20 + w), tz = .135 + w * .5, cx = .635 + tap, cy = s * (.165 + w * 1.5), cz = .05;
-    seg(LO, .405, s * .042, .105, ex, ey, ez, .0098, legs, 0 + lit);
-    seg(LO, ex, ey, ez, tx, ty, tz, .0082, legs, 0 + lit);
-    seg(LO, tx, ty, tz, cx, cy, cz, .0115, legs, 0 + lit);
-  }
-  const mv = a.mov ? 1 : .0;
-  const stepLen = .115 * mv, lift = .07 * mv;
-  for (let i = 0; i < 3; i++) for (const s of [1, -1]) {
-    const grp = (i % 2 === (s > 0 ? 0 : 1)) ? 0 : .5, ph = (a.stride + grp) % 1, swing = ph < .38;
-    const u = swing ? ph / .38 : (ph - .38) / .62, fx = FEET[i][0] + (swing ? lerp(-stepLen, stepLen, u) : lerp(stepLen, -stepLen, u)), fy = s * FEET[i][1], fz = -.15 + (swing ? Math.sin(u * Math.PI) * lift : 0);
-    const hx = HIPS[i][0] - i * .0, hy = s * .052, hz = .03;
-    const kx = lerp(hx, fx, .42), ky = s * (.052 + FEET[i][1] * .46), kz = hz + .115;
-    const tjx = lerp(kx, fx, .62), tjy = lerp(ky, fy, .62), tjz = lerp(kz, fz, .78);
-    seg(LO, hx, hy, hz, kx, ky, kz, .0235, legs, 0 + lit);
-    seg(LO, kx, ky, kz, tjx, tjy, tjz, .0150, legs, 0 + lit);
-    seg(LO, tjx, tjy, tjz, fx, fy, fz, .0092, legs, 0 + lit);
-  }
-  if (SC > 40) { const hair = [.58, .47, .30]; for (const h of HAIRS) part(LO, h[0] * (q ? 1.25 : 1), h[1] * (q ? 1.4 : 1), h[2], h[3], h[4], h[5], .036, .0025, .0025, hair, 4 + lit); }
-  if (a.carry) {
-    const cc = a.carry;
-    const col = cc === 1 ? SOILS[S.soil].b : cc === 3 ? [.86, .84, .8] : cc === 4 ? [.28, .17, .08] : cc === 5 ? [.85, .46, .1] : cc === 6 ? [.64, .46, .24] : [.8, .85, .95];
-    part(LO, .535, 0, .05, 1, 0, 0, cc === 1 ? .062 : .075, cc === 1 ? .055 : .068, cc === 1 ? .052 : .06, col, (cc === 5 ? 6 : 6) + lit);
-  }
-}
-const FOOD_COL = { sugar: [.9, .88, .84], seeds: [.26, .16, .075], honey: [1, .5, .1], crumb: [.70, .50, .27], water: [.9, .95, 1] };
-function poseFood(f) {
-  const k = Math.pow(Math.max(.05, f.amt / f.max), .42), base = antLen, c = FOOD_COL[f.type], lit = .99;
-  Fx = 1; Fy = 0; Fz = 0; Sx = 0; Sy = 1; Sz = 0; Ux = 0; Uy = 0; Uz = 1; SC = base; Pz = SC * .32; Px = f.x; Py = f.y;
-  let s = f.seed * 91.7; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  if (f.type === 'honey' || f.type === 'water') { const R = (f.type === 'honey' ? .62 : .46) * k + .08; Py = f.y - SC * R * .62; part(HI, 0, 0, .05, 1, 0, .0, R * 1.32, R * .66, R, c, (f.type === 'honey' ? 9 : 10) + lit); return; }
-  const n = f.type === 'sugar' ? 18 : f.type === 'seeds' ? 8 : 7;
-  for (let i = 0; i < Math.ceil(n * Math.pow(f.amt / f.max, .7)); i++) {
-    const a = r() * TAU, rr = r(), sp = (f.type === 'crumb' ? .55 : f.type === 'sugar' ? .52 : .62);
-    const lx = Math.cos(a) * rr * sp, ly = -Math.abs(Math.sin(a)) * rr * sp * .55 - .08;
-    if (f.type === 'sugar') { const v = .05 + r() * .045; part(LO, lx, ly, r() * .08, Math.cos(a), Math.sin(a), 0, v, v * .92, v * .9, c, 8 + lit); }
-    else if (f.type === 'seeds') { const v = .11 + r() * .03; part(HI, lx, ly, r() * .1, Math.cos(a * 2), Math.sin(a * 2), .2, v * 1.5, v * .8, v * .75, c, 7 + lit); }
-    else { const v = .13 + r() * .17; part(HI, lx, ly, r() * .08, Math.cos(a), Math.sin(a), .4, v * 1.3, v, v * .9, c, 11 + lit); }
-  }
-}
-function poseBrood(b, t) {
-  Fx = Math.cos(b.a); Fy = Math.sin(b.a); Fz = 0; Sx = -Fy; Sy = Fx; Sz = 0; Ux = 0; Uy = 0; Uz = 1; SC = antLen; Px = b.x; Py = b.y; Pz = SC * .1;
-  const lit = .78 * .99;
-  if (b.st === 0) part(HI, 0, 0, 0, 1, 0, 0, .075 * b.s, .045 * b.s, .045 * b.s, [.95, .92, .82], 5 + lit);
-  else if (b.st === 1) { const g = .13 + .05 * (b.t / STAGE_TIME[1]); part(HI, 0, Math.sin(t * 1.1 + b.a * 7) * .006, 0, 1, 0, 0, g * b.s, g * .55 * b.s, g * .55 * b.s, [.96, .91, .74], 5 + lit); }
-  else { const p = [.88, .79, .60]; part(HI, 0, 0, 0, 1, 0, 0, .25 * b.s, .092 * b.s, .092 * b.s, p, 5 + lit); }
-}
-function poseStones() {
-  if (!S.stones) return; const lit = .99; Fx = 1; Fy = 0; Fz = 0; Sx = 0; Sy = 1; Sz = 0; Ux = 0; Uy = 0; Uz = 1; SC = antLen;
-  for (const s of stones) {
-    Px = s.x; Py = groundPx(s.x) - SC * s.r * s.sq * .28; Pz = -SC * .9;
-    const c = [.30 * s.tone, .26 * s.tone, .205 * s.tone], R = s.r;
-    part(HI, 0, 0, 0, Math.cos(s.a), Math.sin(s.a), 0, R * 1.08, R * s.sq, R * .8, c, 12 + lit);
-    part(HI, R * .52, -R * .12, .03, Math.cos(s.a + .9), Math.sin(s.a + .9), 0, R * .62, R * .48 * s.sq, R * .6, c, 12 + lit);
-    part(HI, -R * .58, R * .08, -.02, Math.cos(s.a - .7), Math.sin(s.a - .7), 0, R * .66, R * .5 * s.sq, R * .62, c, 12 + lit);
-  }
-}
+// ---- camera: wheel to zoom at the pointer, drag with Watch to look around, click an ant to follow it
+const cam = { z: 1, x: 0, y: 0, tz: 1, tx: 0, ty: 0, ant: null };
+const canZoom = () => !IS_PANE && !multi && views.length === 1 && !EMBED;
+function camClamp() { const v = views[0]; cam.tz = clamp(cam.tz, 1, 5); cam.tx = clamp(cam.tx, 0, v.ww - v.ww / cam.tz); cam.ty = clamp(cam.ty, 0, v.wh - v.wh / cam.tz); }
+function stepCam(dt) { if (!canZoom()) { cam.z = cam.tz = 1; cam.x = cam.y = cam.tx = cam.ty = 0; cam.ant = null; return; } const v = views[0]; if (cam.ant) { if (!ants.includes(cam.ant)) watch(null); else { cam.tx = cam.ant.x - v.ww / cam.tz / 2; cam.ty = cam.ant.y - v.wh / cam.tz / 2; } } camClamp(); const k = 1 - Math.exp(-dt * (cam.ant ? 4.5 : 11)); cam.z += (cam.tz - cam.z) * k; cam.x += (cam.tx - cam.x) * k; cam.y += (cam.ty - cam.y) * k; cam.x = clamp(cam.x, 0, v.ww - v.ww / cam.z); cam.y = clamp(cam.y, 0, v.wh - v.wh / cam.z); }
 
 // ---- frame
-function setView(p, v) { gl.uniform4f(p.u.uView, v.wx, v.ww, v.wh, 0); }
+function setView(p, v) { gl.uniform4f(p.u.uView, v.wx + cam.x, v.ww / cam.z, v.wh / cam.z, cam.y); }
 function viewport(v) { const y = canvas.height - v.cy - v.ch; gl.viewport(v.cx, y, v.cw, v.ch); gl.scissor(v.cx, y, v.cw, v.ch); }
-function render(t) {
-  const sp = SPECIES[S.species], l = LIGHTS[S.light];
-  HI.n = 0; LO.n = 0;
-  const dispAnts = LEADER ? ants : paneAnts;
-  poseStones();
-  for (const f of foods) poseFood(f);
-  for (const b of brood) poseBrood(b, t);
-  for (const a of dispAnts) poseAnt(a, t);
-  for (const M of [HI, LO]) { gl.bindBuffer(gl.ARRAY_BUFFER, M.inst); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data.subarray(0, M.n * FLOATS)); }
-  // shadows: the flattened silhouettes of everything, lit from the upper left
+function drawBlades(p, from, n, z) { if (!n) return; gl.uniform1f(p.u.uZ, z); gl.bindVertexArray(blades.vao); gl.bindBuffer(gl.ARRAY_BUFFER, blades.b); for (let i = 0; i < 2; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, from * 32 + i * 16); gl.vertexAttribDivisor(i, 1); } gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 22, n); }
+function render(t, dt) {
+  const sp = SPECIES[S.species], l = LIGHTS[S.light]; for (const m of MESHES) m.n = 0;
+  const list = LEADER ? ants : paneAnts, hi = antLen * cam.z * (canvas.width / views.reduce((s, v) => s + v.ww, 0)) > 78 && list.length < 400, m0 = antLen * 2, seen = (x, y) => views.some(v => x > v.wx + cam.x - m0 && x < v.wx + cam.x + v.ww / cam.z + m0) && y > cam.y - m0 && y < cam.y + H / cam.z + m0;
+  poseScenery(); for (const f of foods) poseFood(f); poseLarder(); for (const b of brood) poseBrood(b, t);
+  for (const a of list) if (seen(a.x, a.y)) poseAnt(a, t, dt, hi); else a.legs = null;
+  const live = MESHES.filter(m => m.n); for (const m of live) { gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.data.subarray(0, m.n * 16)); }
+  const drawAll = () => { for (const m of live) { gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.n); } };
   gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB); gl.viewport(0, 0, SHW, SHH); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
-  gl.useProgram(P.shadow.p); gl.uniform2f(P.shadow.u.uWorld, W, H);
-  for (const M of [HI, LO]) { gl.bindVertexArray(M.vao); gl.drawElementsInstanced(gl.TRIANGLES, M.count, gl.UNSIGNED_SHORT, 0, M.n); }
+  gl.useProgram(P.shadow.p); gl.uniform2f(P.shadow.u.uWorld, W, H); gl.uniform1f(P.shadow.u.uAnt, antLen); drawAll();
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
 
   gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 1); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   for (const v of views) {
-    viewport(v);
-    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    let p = P.compose; gl.useProgram(p.p); gl.bindVertexArray(emptyVAO); setView(p, v); gl.uniform2f(p.u.uWorld, W, H);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, soilTex); gl.uniform1i(p.u.uSoil, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(p.u.uShadow, 1);
+    viewport(v); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    let p = P.compose; gl.useProgram(p.p); gl.bindVertexArray(emptyVAO); setView(p, v); gl.uniform2f(p.u.uWorld, W, H); gl.uniform2f(p.u.uGrid, gw * cell, gh * cell); gl.uniform2f(p.u.uPx, v.ww / cam.z / v.cw, v.wh / cam.z / v.ch);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.uniform1i(p.u.uMask, 2); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, shadowTex); gl.uniform1i(p.u.uShadow, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, soilTex); gl.uniform1i(p.u.uSoil, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    p = P.ant; gl.useProgram(p.p); setView(p, v); gl.uniform3fv(p.u.uKey, l.key); gl.uniform3fv(p.u.uFill, l.fill); gl.uniform3fv(p.u.uBounce, l.bounce); gl.uniform1f(p.u.uGloss, sp.gloss); gl.uniform2f(p.u.uWorld, W, H);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, soilTex); gl.uniform1i(p.u.uSoil, 0);
-    for (const M of [HI, LO]) { gl.bindVertexArray(M.vao); gl.drawElementsInstanced(gl.TRIANGLES, M.count, gl.UNSIGNED_SHORT, 0, M.n); }
+    const grass = (from, n, z) => { if (!S.stones) return; const p = P.blade; gl.useProgram(p.p); setView(p, v); gl.uniform1f(p.u.uTime, t % 1000); gl.uniform1f(p.u.uAnt, antLen); gl.uniform1f(p.u.uGain, l.gain); gl.uniform3fv(p.u.uKey, l.key); gl.uniform3fv(p.u.uFill, l.fill); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); drawBlades(p, from, n, z); gl.depthMask(true); gl.disable(gl.BLEND); };
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); grass(0, bladeN[0], -1);
+    p = P.ant; gl.useProgram(p.p); setView(p, v); for (const [n, k] of [['uKey', l.key], ['uFill', l.fill], ['uBounce', l.bounce]]) gl.uniform3fv(p.u[n], k); gl.uniform1f(p.u.uGloss, sp.gloss); gl.uniform1f(p.u.uGain, l.gain); gl.uniform2f(p.u.uWorld, W, H); gl.uniform1i(p.u.uSoil, 0); drawAll();
+    grass(bladeN[0], bladeN[1], 1);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    p = P.glass; gl.useProgram(p.p); gl.bindVertexArray(emptyVAO); setView(p, v); gl.uniform1f(p.u.uTime, t % 100); gl.uniform1f(p.u.uHasGlass, S.glass ? 1 : 0); gl.uniform3fv(p.u.uKey, l.key);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.BLEND);
+    p = P.glass; gl.useProgram(p.p); gl.bindVertexArray(emptyVAO); gl.uniform4f(p.u.uView, v.wx, v.ww, v.wh, 0); gl.uniform1f(p.u.uTime, t % 100); gl.uniform1f(p.u.uAnt, antLen); gl.uniform1f(p.u.uHasGlass, S.glass ? 1 : 0); gl.uniform3fv(p.u.uKey, l.key); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
   }
   gl.disable(gl.SCISSOR_TEST);
+}
+
+// ---- models. Nothing is downloaded: each body part is sculpted as a distance function, then meshed here at load.
+const srand = (s) => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
+const smax = (a, b, k) => -smin(-a, -b, k);
+const ell = (x, y, z, cx, cy, cz, rx, ry, rz) => { const a = (x - cx) / rx, b = (y - cy) / ry, c = (z - cz) / rz, k0 = Math.hypot(a, b, c), k1 = Math.hypot(a / rx, b / ry, c / rz); return k1 < 1e-6 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1) / k1; };
+const cap = (x, y, z, ax, ay, az, bx, by, bz, ra, rb) => { const dx = bx - ax, dy = by - ay, dz = bz - az, t = clamp(((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz), 0, 1); return Math.hypot(x - ax - dx * t, y - ay - dy * t, z - az - dz * t) - lerp(ra, rb, t); };
+const hash3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+const noise3 = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = (t) => t * t * (3 - 2 * t), u = f(x - i), v = f(y - j), w = f(z - k); const e = (c) => lerp(lerp(hash3(i, j, c), hash3(i + 1, j, c), u), lerp(hash3(i, j + 1, c), hash3(i + 1, j + 1, c), u), v); return lerp(e(k), e(k + 1), w); };
+
+// surface nets: one vertex per cell the surface crosses, a quad per edge it crosses
+function sculpt(f, b, h, kind) {
+  const nx = Math.ceil((b[3] - b[0]) / h) + 2, ny = Math.ceil((b[4] - b[1]) / h) + 2, nz = Math.ceil((b[5] - b[2]) / h) + 2, g = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), at = (i, j, k) => i + nx * (j + ny * k);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) g[at(i, j, k)] = f(b[0] + (i - .5) * h, b[1] + (j - .5) * h, b[2] + (k - .5) * h);
+  const v = [], ix = [], e = h * .35;
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    const ed = (i0, j0, k0, i1, j1, k1) => { const a = g[at(i + i0, j + j0, k + k0)], c = g[at(i + i1, j + j1, k + k1)]; if ((a < 0) !== (c < 0)) { const t = a / (a - c); sx += i0 + (i1 - i0) * t; sy += j0 + (j1 - j0) * t; sz += k0 + (k1 - k0) * t; n++; } };
+    ed(0, 0, 0, 1, 0, 0); ed(0, 1, 0, 1, 1, 0); ed(0, 0, 1, 1, 0, 1); ed(0, 1, 1, 1, 1, 1); ed(0, 0, 0, 0, 1, 0); ed(1, 0, 0, 1, 1, 0); ed(0, 0, 1, 0, 1, 1); ed(1, 0, 1, 1, 1, 1); ed(0, 0, 0, 0, 0, 1); ed(1, 0, 0, 1, 0, 1); ed(0, 1, 0, 0, 1, 1); ed(1, 1, 0, 1, 1, 1);
+    if (!n) continue; const x = b[0] + (i - .5 + sx / n) * h, y = b[1] + (j - .5 + sy / n) * h, z = b[2] + (k - .5 + sz / n) * h;
+    let gx = f(x + e, y, z) - f(x - e, y, z), gy = f(x, y + e, z) - f(x, y - e, z), gz = f(x, y, z + e) - f(x, y, z - e); const m = Math.hypot(gx, gy, gz) || 1;
+    id[at(i, j, k)] = v.length / 7; v.push(x, y, z, gx / m, gy / m, gz / m, kind ? kind(x, y, z) : 0);
+  }
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const s = g[at(i, j, k)] < 0; const q = (a, c, d, o) => { if (a >= 0 && c >= 0 && d >= 0 && o >= 0) ix.push(a, c, d, a, d, o); };
+    if (s !== (g[at(i + 1, j, k)] < 0)) q(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)]);
+    if (s !== (g[at(i, j + 1, k)] < 0)) q(id[at(i - 1, j, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i - 1, j, k)]);
+    if (s !== (g[at(i, j, k + 1)] < 0)) q(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)]); }
+  return { v, ix };
+}
+// bristles: thin needles standing on the surface and leaning back
+function hairs(m, n, len, test, lean = -.55) { const r = srand(5), N = m.v.length / 7; for (let k = 0, t = 0; k < n && t < n * 30; t++) { const i = (r() * N | 0) * 7, p = m.v.slice(i, i + 7); if (p[6] || !test(p[0], p[1], p[2], p[5])) continue; k++; const dx = p[3] * .8 + lean + (r() - .5) * .3, dy = p[4] * .8 + (r() - .5) * .3, dz = p[5] * .8 + (r() - .5) * .3, l = Math.hypot(dx, dy, dz), L = len * (.6 + r() * .7), w = .0017, b = m.v.length / 7;
+  for (let s = 0; s < 3; s++) { const a = s * TAU / 3, ox = Math.cos(a) * w, oy = Math.sin(a) * w; m.v.push(p[0] + ox, p[1] + oy, p[2], p[3], p[4], p[5], 2); } m.v.push(p[0] + dx / l * L, p[1] + dy / l * L, p[2] + dz / l * L, p[3], p[4], p[5], 2); m.ix.push(b, b + 1, b + 3, b + 1, b + 2, b + 3, b + 2, b, b + 3); } return m; }
+// a tube along x from 0 to 1, its radius given by a profile
+function tube(prof, rings, segs, curve) { const v = [], ix = []; for (let i = 0; i <= rings; i++) { const t = i / rings, r = prof(t), dr = (prof(Math.min(1, t + .01)) - prof(Math.max(0, t - .01))) / .02, cz = curve ? curve(t) : 0; for (let s = 0; s <= segs; s++) { const a = s / segs * TAU, c = Math.cos(a), q = Math.sin(a), nl = Math.hypot(1, dr * .2); v.push(t, c * r, q * r + cz, -dr * .2 / nl, c / nl, q / nl, 0); } } for (let i = 0; i < rings; i++) for (let s = 0; s < segs; s++) { const a = i * (segs + 1) + s, b = a + segs + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); } return { v, ix }; }
+
+const S3 = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+// body origin is the middle of the thorax; +x forward, +y left, +z up; one unit is one ant length
+function fHead(x, y, z) { const ay = Math.abs(y); let d = ell(x, ay, z, -.012, .030, 0, .094, .068, .060); d = smin(d, ell(x, ay, z, .045, 0, -.004, .062, .066, .050), .05); d = smax(d, -ell(x, y, z, -.125, 0, .01, .045, .045, .09), .03);
+  d = smin(d, ell(x, ay, z, .088, .024, -.016, .022, .034, .024), .02); d = smin(d, ell(x, ay, z, .052, .028, .040, .030, .010, .012), .016); const s = Math.abs(ell(x, y, z, .094, 0, 0, .040, .046, .08)); d += .0022 * (1 - S3(0, .006, s)); return d; }
+const fEye = (x, y, z) => ell(x, Math.abs(y), z, .008, .083, .026, .024, .016, .020);
+function fThorax(x, y, z, q) { const ay = Math.abs(y), w = q ? 1.35 : 1; let d = ell(x, y, z, .088, 0, .012, .062 * w, .050 * w, .050 * w); d = smin(d, ell(x, y, z, q ? .02 : .018, 0, q ? .026 : .008, .060 * w, .042 * w, .046 * w), .018); d = smin(d, ell(x, y, z, -.062, 0, -.008, .056, .038 * w, .042 * w), .016); d = smin(d, cap(x, y, z, .12, 0, .005, .165, 0, .008, .030, .020), .03);
+  for (const [hx, r] of [[.078, .025], [.012, .024], [-.052, .026]]) d = smin(d, ell(x, ay, z, hx, .036, -.034, r, r * .9, r * 1.1), .014); return d; }
+function fPetiole(x, y, z) { let d = cap(x, y, z, -.105, 0, -.022, -.185, 0, -.020, .013, .017); d = smin(d, ell(x, y, z, -.143, 0, .010, .017, .032, .040), .02); return smin(d, ell(x, y, z, -.128, 0, -.026, .016, .018, .014), .012); }
+function gasterF(len, r, steps, pale) { return (x, y, z) => { const t = clamp(-x / len, 0, 1), w = Math.pow(Math.sin(Math.pow(t, .72) * Math.PI * .985 + .03), .62) * r, k = t * steps % 1, d = Math.hypot(y * 1.02, z + .018 * Math.sin(t * 3)) - w * (1 + .030 * k - .055 * (1 - S3(0, .10, k))); return d * .75 + Math.max(0, x) + Math.max(0, -x - len); }; }
+const BODY = (q, h) => { const m = sculpt((x, y, z) => Math.min(fThorax(x, y, z, q), fPetiole(x, y, z)), [-.21, -.09, -.085, .19, .09, .09], h); return hairs(m, h < .008 ? 46 : 0, .042, (x, y, z) => z > .02, -.15); };
+const HEADM = (h) => hairs(sculpt((x, y, z) => Math.min(fHead(x, y, z), fEye(x, y, z)), [-.12, -.11, -.075, .13, .11, .075], h, (x, y, z) => fEye(x, y, z) < fHead(x, y, z) ? 1 : 0), h < .008 ? 60 : 0, .034, (x, y, z) => x > -.02 && z > -.02, .25);
+const GASTERM = (h) => hairs(sculpt(gasterF(.345, .118, 4.2), [-.36, -.13, -.15, .01, .13, .13], h), h < .008 ? 120 : 0, .042, (x, y, z) => z > -.03);
+const QGASTERM = (h) => hairs(sculpt(gasterF(.52, .158, 5.3), [-.54, -.18, -.20, .01, .18, .18], h, (x) => { const k = clamp(-x / .52, 0, 1) * 5.3 % 1; return k < .09 && x < -.07 ? 3 : 0; }), 70, .035, (x, y, z) => z > 0);
+const MANDM = (h) => sculpt((x, y, z) => { let d = cap(x, y * 1, z * 1.5, 0, 0, 0, .052, .012, 0, .017, .014); d = smin(d, cap(x, y, z * 1.5, .050, .012, 0, .090, -.022, 0, .014, .004), .016); for (let i = 0; i < 4; i++) d = Math.min(d, cap(x, y, z, .052 + i * .010, .002 - i * .006, 0, .050 + i * .011, -.014 - i * .006, 0, .0045, .0012)); return d; }, [-.03, -.04, -.03, .11, .045, .03], h);
+const FEMUR = tube(t => .55 + .55 * Math.sin(Math.pow(t, .8) * Math.PI) - .1 * t, 9, 8), TIBIA = tube(t => .50 + .42 * S3(0, .5, t) + (t > .93 ? .2 : 0) - .1 * S3(.8, 1, t), 9, 7);
+const TARSUS = tube(t => (.55 - .2 * t) * (.72 + .5 * Math.pow(Math.abs(Math.sin(t * Math.PI * 4.5)), .6)) + (t > .95 ? .2 : 0), 18, 6), SCAPE = tube(t => .55 + .5 * t * t + (t < .06 ? .35 : 0), 8, 7), FUNIC = tube(t => (.62 + .42 * t) * (.74 + .34 * Math.pow(Math.abs(Math.sin(t * Math.PI * 9)), .55)) * (t > .97 ? .6 : 1), 40, 7, t => -.9 * t * t);
+const rockF = (s) => (x, y, z) => { let d = ell(x, y, z, 0, 0, 0, 1, .66, .7); for (let i = 0; i < 7; i++) { const a = hash3(i, s, 1) * TAU, b = hash3(i, s, 2) * 2 - 1, c = Math.sqrt(1 - b * b); d = smax(d, (x * Math.cos(a) * c + y * Math.sin(a) * c * 1.35 + z * b) - .60 - .24 * hash3(i, s, 3), .10); } return d + (noise3(x * 3.1 + s, y * 3.1, z * 3.1) - .5) * .16 + (noise3(x * 9 + s, y * 9, z * 9) - .5) * .04; };
+const crumbF = (x, y, z) => ell(x, y, z, 0, 0, 0, 1, .82, .8) + (noise3(x * 2.3, y * 2.3 + 4, z * 2.3) - .5) * .7 + Math.max(0, .62 - noise3(x * 6, y * 6, z * 6) * 1.5) * .22;
+const larvaF = (x, y, z) => { const t = clamp(x * .5 + .5, 0, 1), cz = .42 * x * x - .15, r = .44 * Math.pow(Math.sin(clamp(t * .86 + .1, 0, 1) * Math.PI), .55); return Math.hypot(Math.max(0, Math.abs(x) - 1) * 2, y, z - cz) - r * (1 + .07 * Math.sin(t * 40)) ; };
+const pelletF = (x, y, z) => { let d = 9; for (let i = 0; i < 6; i++) { const a = i * 2.4; d = smin(d, Math.hypot(x - Math.cos(a) * .5, y - Math.sin(a) * .5, z - (i % 3 - 1) * .45) - .42 - .12 * hash3(i, 3, 1), .12); } return d + (noise3(x * 5, y * 5, z * 5) - .5) * .1; };
+const cubeF = (x, y, z) => { const q = (v) => Math.max(Math.abs(v) - .72, 0), i = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) - .72; return Math.hypot(q(x), q(y), q(z)) + Math.min(i, 0) - .17 + (noise3(x * 4, y * 4, z * 4) - .5) * .14; };
+
+function mesh(m, capN) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 4, gl.FLOAT, false, 28, 12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(m.ix), gl.STATIC_DRAW);
+  const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst); gl.bufferData(gl.ARRAY_BUFFER, capN * 64, gl.DYNAMIC_DRAW);
+  [[1, 3, 0], [2, 3, 12], [3, 3, 24], [4, 3, 36], [5, 4, 48]].forEach(([loc, n, off]) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 64, off); gl.vertexAttribDivisor(loc, 1); });
+  gl.bindVertexArray(null);
+  const o = { vao, inst, count: m.ix.length, cap: capN, data: new Float32Array(capN * 16), n: 0 }; MESHES.push(o); return o;
+}
+const MESHES = [], A_ = 840, LOD = [
+  { head: mesh(HEADM(.0125), A_), body: mesh(BODY(0, .0125), A_), gaster: mesh(GASTERM(.0155), A_), mand: mesh(MANDM(.008), A_ * 2) },
+  { head: mesh(HEADM(.0052), 420), body: mesh(BODY(0, .0052), 420), gaster: mesh(GASTERM(.0062), 420), mand: mesh(MANDM(.0032), 840) }];
+const M = { qbody: mesh(BODY(1, .0062), 4), qgaster: mesh(QGASTERM(.0078), 4), femur: mesh(FEMUR, A_ * 6), tibia: mesh(TIBIA, A_ * 6), tarsus: mesh(TARSUS, A_ * 6), scape: mesh(SCAPE, A_ * 2), funic: mesh(FUNIC, A_ * 2),
+  rock: [1, 2, 3, 4].map(s => mesh(sculpt(rockF(s), [-1.2, -1, -1, 1.2, 1, 1], .065), 120)), crumb: mesh(sculpt(crumbF, [-1.4, -1.3, -1.3, 1.4, 1.3, 1.3], .085), 800), cube: mesh(sculpt(cubeF, [-1.1, -1.1, -1.1, 1.1, 1.1, 1.1], .13), 1400), pellet: mesh(sculpt(pelletF, [-1.2, -1.2, -1.2, 1.2, 1.2, 1.2], .15), 900),
+  larva: mesh(sculpt(larvaF, [-1.3, -.6, -.8, 1.3, .6, .8], .07), 200), ball: mesh(sculpt((x, y, z) => Math.hypot(x, y, z) - 1, [-1.1, -1.1, -1.1, 1.1, 1.1, 1.1], .12), 1400), seed: mesh(tube(t => .02 + .5 * Math.pow(Math.sin(Math.pow(t, .7) * Math.PI), .8), 18, 14), 1400),
+  drop: mesh(sculpt((x, y, z) => { const h = ell(x, y, z, 0, .25, 0, 1, .92, .9); return smax(h, y - .28, .22); }, [-1.1, -.8, -1, 1.1, .45, 1], .055), 60), cap: mesh(sculpt((x, y, z) => smax(ell(x, y, z, 0, .1, 0, 1, .85, 1), y - .12 + .10 * (x * x + z * z), .12), [-1.1, -.9, -1.1, 1.1, .3, 1.1], .07), 40), stem: mesh(tube(t => .5 + .16 * t * t + .05 * Math.sin(t * 9), 10, 10, t => .25 * Math.sin(t * 2.2)), 40), twig: mesh(tube(t => (.55 - .2 * t) * (1 + .22 * Math.pow(Math.abs(Math.sin(t * 8)), 8)) + .03 * Math.sin(t * 37), 40, 9, t => .9 * Math.sin(t * 5) * (1 - t)), 20) };
+
+// ---- plants and roots: seeded, so every window of a wide farm grows the same garden
+let blades = null, bladeN = [0, 0], rootBuf = null, rootN = 0, rocks = [], litter = [];
+function growGarden() {
+  const r = srand(seed * 7 + 3), R = (a, b) => a + r() * (b - a), A = antLen, out = [[], []]; rocks = []; litter = [];
+  const homeX = chambers.length ? chambers[0].x - A * 1.3 : W / 2, clear = (x) => Math.abs(x - homeX) < A * 2.2;
+  const blade = (L, x, h, w, lean, hue, kind) => out[L].push(x, groundPx(x), h, w, lean, r() * TAU, hue, kind);
+  const n = Math.round(W / (A * 1.9));
+  for (let i = 0; i < n; i++) { const x = R(0, W); if (clear(x) && r() < .8) continue; const k = 5 + r() * 9 | 0, big = R(.7, 1.25); for (let j = 0; j < k; j++) { const o = R(-.34, .34); blade(0, x + o * A, A * R(1.0, 2.9) * big, A * R(.035, .075), o * 1.5 + R(-.35, .35), r(), 0); } if (r() < .5) for (let j = 0; j < 2; j++) blade(1, x + R(-.4, .4) * A, A * R(.3, .75), A * R(.03, .05), R(-.5, .5), r(), 0); }
+  for (let i = 0; i < W / (A * 4.2); i++) { const x = R(0, W); if (clear(x)) continue; for (let j = 0; j < 2 + r() * 4; j++) blade(0, x + R(-.5, .5) * A, A * R(.45, 1.25), A * .03, R(-.45, .45), r(), 1); }
+  for (let i = 0; i < W / (A * 5); i++) { const x = R(0, W), s = A * (r() < .2 ? R(.55, .95) : R(.16, .4)); if (Math.abs(x - homeX) < A * 2 + s) continue; rocks.push({ x, s, m: r() * 4 | 0, a: R(-.3, .3), t: R(.75, 1.25), w: R(0, 1), z: -R(.6, 1.2) }); if (r() < .6) rocks.push({ x: x + s * R(.7, 1.1), s: s * R(.25, .5), m: r() * 4 | 0, a: R(-.5, .5), t: R(.75, 1.25), w: R(0, 1), z: -.5 }); }
+  for (let i = 0; i < W / (A * 9); i++) { const x = R(A, W - A); if (clear(x)) continue; if (r() < .45) litter.push({ k: 'twig', x, s: A * R(1.1, 2.2), a: R(-.12, .12), f: r() < .5 }); else for (let j = 0; j < 1 + r() * 3; j++) litter.push({ k: 'shroom', x: x + R(-.5, .5) * A, s: A * R(.5, 1.25), a: R(-.25, .25), c: r() }); }
+  blades && gl.deleteBuffer(blades.b); const all = new Float32Array([...out[0], ...out[1]]); bladeN = [out[0].length / 8, out[1].length / 8];
+  const vao = gl.createVertexArray(), b = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, all, gl.DYNAMIC_DRAW);
+  blades = { vao, b, data: all };
+  // roots: tapering, forking ribbons painted into the soil
+  const v = [], rib = (x, y, a, len, w, d) => { let px = x, py = y, n = Math.ceil(len / (A * .12)); for (let i = 0; i < n; i++) { a += R(-.22, .22) + (Math.PI / 2 - a) * .035; const q = px + Math.cos(a) * A * .12, s = py + Math.sin(a) * A * .12, w0 = w * (1 - i / n) + .5, w1 = w * (1 - (i + 1) / n) + .5, nx = -Math.sin(a), ny = Math.cos(a); v.push(px - nx * w0, py - ny * w0, -1, px + nx * w0, py + ny * w0, 1, q - nx * w1, s - ny * w1, -1, px + nx * w0, py + ny * w0, 1, q + nx * w1, s + ny * w1, 1, q - nx * w1, s - ny * w1, -1); px = q; py = s; if (d < 3 && r() < .085) rib(px, py, a + (r() < .5 ? -1 : 1) * R(.5, 1.1), len * R(.25, .55), w0 * .55, d + 1); } };
+  for (let i = 0; i < W / (A * 4.4); i++) { const x = R(0, W); if (clear(x)) continue; for (let j = 0; j < 1 + r() * 3; j++) rib(x + R(-.15, .15) * A, groundPx(x) + A * .04, Math.PI / 2 + R(-.8, .8), A * R(1.2, 5.5), A * R(.018, .042), 0); }
+  if (rootBuf) gl.deleteBuffer(rootBuf.b); const rv = gl.createVertexArray(), rb = gl.createBuffer(); gl.bindVertexArray(rv); gl.bindBuffer(gl.ARRAY_BUFFER, rb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0); gl.bindVertexArray(null); rootBuf = { vao: rv, b: rb }; rootN = v.length / 3;
+  for (const o of [...rocks, ...litter]) o.y0 = groundPx(o.x); blades.y0 = all.filter((_, i) => i % 8 === 1);
+}
+// heaps of spoil bury what they land on
+function settleGarden() { const d = blades.data; for (let i = 0; i < d.length; i += 8) d[i + 1] = groundPx(d[i]); gl.bindBuffer(gl.ARRAY_BUFFER, blades.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, d); }
+
+// ---- posing
+let Px = 0, Py = 0, Pz = 0, Fx = 1, Fy = 0, Fz = 0, Sx = 0, Sy = 1, Sz = 0, Ux = 0, Uy = 0, Uz = 1, SC = 60;
+function put(M, x, y, z, X, Y, Z, c, mat) { if (M.n >= M.cap) return; const i = M.n++ * 16, d = M.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d.set(X, i + 3); d.set(Y, i + 6); d.set(Z, i + 9); d[i + 12] = c[0]; d[i + 13] = c[1]; d[i + 14] = c[2]; d[i + 15] = mat; }
+const wv = (x, y, z) => [(x * Fx + y * Sx + z * Ux) * SC, (x * Fy + y * Sy + z * Uy) * SC, (x * Fz + y * Sz + z * Uz) * SC];
+const wp = (x, y, z) => { const v = wv(x, y, z); v[0] += Px; v[1] += Py; v[2] += Pz; return v; };
+// a part in the body frame, turned by yaw (left) and pitch (up), scaled on its own axes
+function part(M, lx, ly, lz, yaw, pitch, sx, sy, sz, c, mat) { const cy = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), p = wp(lx, ly, lz); put(M, p[0], p[1], p[2], wv(cy * cp * sx, s * cp * sx, sp * sx), wv(-s * sy, cy * sy, 0), wv(-cy * sp * sz, -s * sp * sz, cp * sz), c, mat); }
+function limb(M, a, b, w, c, mat, up) { const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z) || 1e-4; let ux = up ? up[0] : Ux, uy = up ? up[1] : Uy, uz = up ? up[2] : Uz; const d = (ux * x + uy * y + uz * z) / (l * l); ux -= d * x; uy -= d * y; uz -= d * z; let m = Math.hypot(ux, uy, uz); if (m < .05) { ux = -y / l; uy = x / l; uz = 0; m = Math.hypot(ux, uy) || 1; } ux /= m; uy /= m; uz /= m; put(M, a[0], a[1], a[2], [x, y, z], [(uy * z - uz * y) / l * w, (uz * x - ux * z) / l * w, (ux * y - uy * x) / l * w], [ux * w, uy * w, uz * w], c, mat); }
+// two bones from hip to ankle, knee pushed up and out
+function knee(h, f, l1, l2, out) { const dx = f[0] - h[0], dy = f[1] - h[1], dz = f[2] - h[2]; let d = Math.hypot(dx, dy, dz) || 1e-3; const D = Math.min(d, (l1 + l2) * .995), a = (l1 * l1 - l2 * l2 + D * D) / (2 * D), q = Math.sqrt(Math.max(0, l1 * l1 - a * a)); let px = Ux * 1.1 + Sx * out * .55, py = Uy * 1.1 + Sy * out * .55, pz = Uz * 1.1 + Sz * out * .55; const t = (px * dx + py * dy + pz * dz) / (d * d); px -= t * dx; py -= t * dy; pz -= t * dz; const m = Math.hypot(px, py, pz) || 1; return [h[0] + dx / d * a + px / m * q, h[1] + dy / d * a + py / m * q, h[2] + dz / d * a + pz / m * q]; }
+
+const HIP = [[.082, .038, -.040], [.014, .038, -.040], [-.052, .038, -.040]], FOOT = [[.300, .225], [.010, .325], [-.305, .270]], BONE = [[.180, .165, .110], [.200, .185, .125], [.230, .235, .155]];
+function frameOf(a) {
+  const sp = SPECIES[S.species]; SC = antLen * a.sz * sp.len; const r = clamp(a.roll, 0, 1) * .74;
+  Fx = Math.cos(a.a); Fy = Math.sin(a.a); Fz = 0;
+  const nm = Math.hypot(a.nx, a.ny) || 1; let ux = a.nx / nm * r, uy = a.ny / nm * r, uz = 1 - r; const dt = ux * Fx + uy * Fy; ux -= dt * Fx; uy -= dt * Fy; const m = Math.hypot(ux, uy, uz) || 1; Ux = ux / m; Uy = uy / m; Uz = uz / m;
+  Sx = Uy * Fz - Uz * Fy; Sy = Uz * Fx - Ux * Fz; Sz = Ux * Fy - Uy * Fx;
+  const near = a.z * .16 * clamp(a.roll, 0, 1); Px = a.x - a.nx / nm * near; Py = a.y - a.ny / nm * near; Pz = a.z - antLen * .2;
+}
+const FOOT_H = .135;
+function footRest(a, i, s, k) { const spl = SPECIES[S.species].leg || 1, f = FOOT[i], p = wp(f[0] * (i === 1 ? 1 : 1) * spl + k, f[1] * s * spl, -FOOT_H); if (a.roll > .5 && !a.q || a.q) { const d = sdAt(p[0], p[1]), want = Sz * s * SC * -.035; if (Math.abs(d - want) < SC * .5) { const e = cell * 1.5; let gx = sdAt(p[0] + e, p[1]) - sdAt(p[0] - e, p[1]), gy = sdAt(p[0], p[1] + e) - sdAt(p[0], p[1] - e); const m = Math.hypot(gx, gy) || 1, q = (d - want) * clamp((a.roll - .5) * 2, 0, 1); p[0] -= gx / m * q; p[1] -= gy / m * q; } } return p; }
+// feet stay where they are planted; one tripod steps when it has been left behind, while the other carries the body
+function stepLegs(a, dt) {
+  const T = .5; if (!a.legs) { a.legs = []; for (let i = 0; i < 3; i++) for (const s of [1, -1]) { const p = footRest(a, i, s, ((i + (s > 0 ? 0 : 1)) & 1 ? .07 : -.07)); a.legs.push({ p, f: p, t: p }); } a.sw = [1, 1]; a.ox = a.x; a.oy = a.y; a.sp = 0; }
+  const v = Math.hypot(a.x - a.ox, a.y - a.oy) / Math.max(dt, .001) / SC; a.ox = a.x; a.oy = a.y; a.sp += (Math.min(v, 9) - a.sp) * Math.min(1, dt * 12);
+  const reach = a.sp > .12 ? clamp(.055 + a.sp * .035, .06, .135) : 0, err = [0, 0], rest = [];
+  for (let n = 0; n < 6; n++) { const i = n >> 1, s = n & 1 ? -1 : 1, g = (i + (n & 1)) & 1, r = footRest(a, i, s, reach), l = a.legs[n]; rest.push(r); const e = Math.hypot(l.p[0] - r[0], l.p[1] - r[1], (l.p[2] - r[2]) * .6) / SC; l.g = g; if (e > .62) { l.p = l.f = l.t = r; } err[g] = Math.max(err[g], e); }
+  for (let g = 0; g < 2; g++) {
+    if (a.sw[g] < 1) a.sw[g] = Math.min(1, a.sw[g] + dt / clamp(.20 / Math.max(a.sp, .3), .045, .17));
+    else if (a.sw[1 - g] >= 1 && err[g] >= err[1 - g] && err[g] > (a.sp > .12 ? reach * 1.75 : .075) || err[g] > .42) { a.sw[g] = 0; for (let n = 0; n < 6; n++) if (a.legs[n].g === g) a.legs[n].f = a.legs[n].p; }
+  }
+  for (let n = 0; n < 6; n++) { const l = a.legs[n], u = a.sw[l.g]; if (u < 1 || l.u < 1) { const e = u * u * (3 - 2 * u), h = Math.sin(u * Math.PI) * SC * .055, r = rest[n]; l.p = [lerp(l.f[0], r[0], e) + Ux * h, lerp(l.f[1], r[1], e) + Uy * h, lerp(l.f[2], r[2], e) + Uz * h]; } l.u = u; }
+}
+const PALE = [.52, .33, .13];
+const tint = (c, k) => k > 0 ? [lerp(c[0], PALE[0], k), lerp(c[1], PALE[1], k), lerp(c[2], PALE[2], k)] : c;
+function poseAnt(a, t, dt, hi) {
+  frameOf(a); stepLegs(a, dt);
+  const sp = SPECIES[S.species], q = a.q, L = LOD[hi || q ? 1 : 0], lit = clamp(a.lit, .05, 1) * .99, cal = q ? 0 : clamp(1 - (a.age || 0) / 50, 0, 1) * .75, body = tint(sp.body, cal), gas = tint(sp.gaster, cal), leg = tint(sp.legs, cal);
+  const bob = a.sp > .1 ? Math.sin((a.sw[0] - a.sw[1]) * 3) * .004 : Math.sin(t * 1.1 + a.antPh) * .0015, busy = a.kind === 'bite' && a.work > 0, sniff = a.greet > 0 || a.kind === 'sniff' && a.work > 0, gr = a.groom > 0 && a.work > 0;
+  const yaw = clamp(a.head || 0, -.45, .45) * .7 + (sniff ? Math.sin(t * 2.3 + a.antPh) * .16 : 0), nod = (busy ? Math.sin(t * 17) * .13 - .22 : 0) + (gr ? -.35 : 0) + (a.carry ? .14 : -.10), hx = .168, hz = .010 + bob;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(nod), sn = Math.sin(nod), hs = (q ? .86 : 1) * (sp.head || 1) * (.93 + (a.sz - .9) * .5 * (q ? 0 : 1)), HP = (x, y, z) => { x = (x + .10) * hs; y *= hs; z *= hs; return [hx + cy * (x * cp - z * sn) - sy * y, sy * (x * cp - z * sn) + cy * y, hz + x * sn + z * cp]; };
+  part(q ? M.qbody : L.body, 0, 0, bob, 0, 0, 1, 1, 1, body, 0 + lit);
+  let p = HP(0, 0, 0); part(L.head, p[0], p[1], p[2], yaw, nod, hs, hs, hs, tint(sp.headc || sp.body, cal), 2 + lit);
+  const full = (a.carry === 5 || a.carry === 7) ? 1.12 : 1, br = 1 + Math.sin(t * 1.4 + a.antPh) * .008 + (a.lay > 0 ? Math.sin(t * 8) * .025 : 0), gs = (sp.gs || 1) * full * br;
+  part(q ? M.qgaster : L.gaster, -.172, 0, -.012 + bob, (a.head || 0) * .25, (q ? .02 : .10) + Math.sin(t * .8 + a.antPh) * .02, (sp.gs || 1) * br, gs, gs, gas, 1 + lit);
+  const open = busy ? .30 + Math.sin(t * 17) * .26 : a.carry || a.load ? .34 : .06;
+  for (const s of [1, -1]) {
+    p = HP(.098, s * .038, -.014); const Y = yaw + s * open, c0 = Math.cos(Y), s0 = Math.sin(Y), P = wp(p[0], p[1], p[2]); put(L.mand, P[0], P[1], P[2], wv(c0 * cp * hs, s0 * cp * hs, sn * hs), wv(-s0 * s * hs, c0 * s * hs, 0), wv(-c0 * sn * hs, -s0 * sn * hs, cp * hs), tint(sp.mand || [body[0] * 1.5 + .03, body[1] * 1.3 + .012, body[2] * 1.2], cal), 2 + lit);
+    // antennae: a long first joint held out and up, then the beaded whip, always tasting
+    const w = Math.sin(t * 5.1 + a.antPh + s * 1.3) * .5 + Math.sin(t * 2.3 + a.antPh * 2 + s) * .5, fast = sniff ? Math.sin(t * 15 + s * 1.7) * .045 : 0, al = sp.ant || 1;
+    const b0 = HP(.062, s * .034, .036), e0 = HP(.062 + .065 * al, s * (.034 + .125 * al + w * .020), .085 + w * .022), f0 = HP(.062 + .265 * al + fast, s * (.085 + .085 * al + w * .055 - (sniff ? .05 : 0)), gr ? -.05 : .0 + w * .035 - (sniff ? .03 : 0) + fast * .5), A0 = wp(...b0), B0 = wp(...e0), C0 = wp(...f0);
+    limb(M.scape, A0, B0, SC * .0135, leg, 3 + lit); limb(M.funic, B0, C0, SC * .0125, leg, 3 + lit);
+  }
+  for (let n = 0; n < 6; n++) {
+    const i = n >> 1, s = n & 1 ? -1 : 1, h = wp(HIP[i][0], HIP[i][1] * s, HIP[i][2] + bob), b = BONE[i], ls = (sp.leg || 1) * SC; let f = a.legs[n].p;
+    if (gr && i === 0) { const g = HP(.13 + .03 * Math.sin(t * 9 + s), s * (.05 + .02 * Math.sin(t * 9)), -.05); f = wp(...g); }
+    const ox = h[0] - f[0], oy = h[1] - f[1], oz = h[2] - f[2], ol = Math.hypot(ox, oy, oz) || 1, an = [f[0] + (ox / ol * .72 + Ux * .30) * b[2] * ls, f[1] + (oy / ol * .72 + Uy * .30) * b[2] * ls, f[2] + (oz / ol * .72 + Uz * .30) * b[2] * ls], k = knee(h, an, b[0] * ls, b[1] * ls, s);
+    limb(M.femur, h, k, SC * .0185 * (q ? .9 : 1), leg, 3 + lit); limb(M.tibia, k, an, SC * .0135, leg, 3 + lit); limb(M.tarsus, an, f, SC * .0088, leg, 3 + lit);
+  }
+  if (a.carry) {
+    const c = a.carry, soilC = SOILS[S.soil], g = HP(.182, 0, -.022);
+    if (c === 1) part(M.pellet, ...g, yaw, nod, .062, .062, .056, [lerp(soilC.a[0], soilC.b[0], .5), lerp(soilC.a[1], soilC.b[1], .5), lerp(soilC.a[2], soilC.b[2], .5)], 6 + lit);
+    else if (c === 3) part(M.cube, ...g, yaw + .5, nod, .052, .052, .052, FOOD_COL.sugar, 8 + lit);
+    else if (c === 4) { const g2 = HP(.06, 0, .01); part(M.seed, ...HP(.145, 0, -.01), yaw + .25, nod + .5, .25, .12, .12, FOOD_COL.seeds, 7 + lit); }
+    else if (c === 5 || c === 7) part(M.ball, ...g, yaw, nod, .042, .042, .042, c === 5 ? FOOD_COL.honey : FOOD_COL.water, (c === 5 ? 9 : 10) + lit);
+    else part(M.crumb, ...g, yaw, nod, .070, .070, .070, FOOD_COL.crumb, 11 + lit);
+  }
+}
+const FOOD_COL = { sugar: [.92, .90, .86], seeds: [.34, .22, .11], honey: [1, .5, .1], crumb: [.74, .52, .27], water: [.9, .95, 1] };
+function flat(z) { Fx = 1; Fy = 0; Fz = 0; Sx = 0; Sy = 1; Sz = 0; Ux = 0; Uy = 0; Uz = 1; Pz = z; }
+function morsel(type, x, y, z, k, r, lit) { flat(z); SC = antLen; Px = x; Py = y; const a = r() * TAU;
+  if (type === 'sugar') part(M.cube, 0, 0, 0, a, (r() - .5), .062 * k, .062 * k, .062 * k, FOOD_COL.sugar, 8 + lit);
+  else if (type === 'seeds') { const y1 = (r() - .5) * .9 + (r() < .5 ? Math.PI : 0); part(M.seed, -.12 * k * Math.cos(y1), -.12 * k * Math.sin(y1), 0, y1, (r() - .5) * .5, .25 * k, .125 * k, .125 * k, [.34 + r() * .1, .22 + r() * .07, .11], 7 + lit); }
+  else if (type === 'crumb') part(M.crumb, 0, 0, 0, a, (r() - .5), .10 * k, .10 * k, .10 * k, FOOD_COL.crumb, 11 + lit);
+  else part(M.ball, 0, 0, 0, 0, 0, .062 * k, .055 * k, .06 * k, FOOD_COL[type], (type === 'honey' ? 9 : 10) + lit); }
+const surfY = (f, x) => { const g = groundPx(x); return f.y < g + antLen * .5 ? g : floorY(x, f.y - antLen * .3); };
+function poseFood(f) {
+  const r = srand(f.seed * 97), R = foodRadius(f), lit = .99;
+  if (f.type === 'honey' || f.type === 'water') { flat(antLen * .05); SC = R * 1.25; Px = f.x; Py = f.y - SC * .16 + antLen * .03; part(M.drop, 0, 0, 0, 0, 0, 1, f.type === 'honey' ? .82 : .9, 1, FOOD_COL[f.type], (f.type === 'honey' ? 9 : 10) + lit); return; }
+  const w = f.type === 'sugar' ? .125 : f.type === 'seeds' ? .21 : .18, per = Math.ceil(Math.sqrt(f.amt * 2)) + 1; let i = 0, row = 0, n = per;
+  for (let k = 0; k < f.amt; k++) { if (i >= n) { i = 0; row++; n = Math.max(1, n - 1); } const d = (k % 3 - 1), x = f.x + ((i - (n - 1) / 2) * w + (r() - .5) * w * .4) * antLen; morsel(f.type, x, (f.vy ? f.y : surfY(f, x)) - antLen * (w * .36 + row * w * .58 - d * .015), antLen * d * .07, .85 + r() * .35, r, lit); i++; }
+}
+function poseLarder() { const l = chamberOf('larder'); larder.forEach((t, i) => { const c = l[i % l.length], n = i / l.length | 0, p = slot(c === chambers[0] ? { ...c, sx: -.62, rx: c.rx * .45 } : c, n, antLen * .165); morsel(t, p[0], p[1] + antLen * .02, -antLen * .34, .9, srand(i * 31 + 7), .74); }); }
+function poseBrood(b, t) {
+  const c = Math.cos(b.a), s = Math.sin(b.a); flat(-antLen * .24); Fx = c; Fy = s; Sx = -s; Sy = c; SC = antLen; Px = b.x; Py = b.y; const lit = .80;
+  if (b.st === 0) part(M.ball, 0, 0, 0, 0, 0, .058 * b.s, .036 * b.s, .036 * b.s, [.93, .90, .80], 5 + lit);
+  else if (b.st === 1) { const g = (.075 + .05 * (b.t / STAGE_TIME[1])) * b.s, w = 1 + .05 * Math.sin(t * 1.6 + b.a * 9); SC = antLen * g; const X = wv(w, 0, 0), Y = wv(0, 0, 1), Z = wv(0, -1, 0); put(M.larva, Px, Py, Pz, X, Y, Z, [.95, .89, .72], 5 + lit); }
+  else part(M.ball, 0, 0, 0, 0, 0, .135 * b.s, .060 * b.s, .060 * b.s, [.80, .64, .40], 14 + lit);
+}
+function poseScenery() {
+  if (!S.stones) return; const lit = .99;
+  for (const s of rocks) { const y = groundPx(s.x); flat(s.z * antLen); SC = s.s; Px = s.x; Py = y - s.s * .30; const c = [lerp(.30, .40, s.w) * s.t, lerp(.29, .32, s.w) * s.t, lerp(.28, .24, s.w) * s.t]; part(M.rock[s.m], 0, 0, 0, s.a, 0, 1, 1, 1, c, 12 + lit); }
+  for (const l of litter) { const y = groundPx(l.x); flat(-antLen * .55); SC = 1; const bury = Math.max(0, l.y0 - y);
+    if (l.k === 'twig') { const x1 = l.x + l.s, a = [l.x, y - antLen * .07, Pz], b = [x1, groundPx(x1) - antLen * .07 + l.a * l.s, Pz]; limb(M.twig, l.f ? a : b, l.f ? b : a, antLen * .085, [.20, .125, .07], 13 + lit, [0, -1, 0]); }
+    else { const h = l.s * .78 - bury; if (h < antLen * .2) continue; const a = [l.x, y + antLen * .03, Pz], b = [l.x + Math.sin(l.a) * h, y - h, Pz]; limb(M.stem, a, b, l.s * .085, [.80, .72, .58], 14 + lit, [1, 0, 0]); const R = l.s * .34, c = Math.cos(l.a * .7), s = Math.sin(l.a * .7); put(M.cap, b[0], b[1], b[2] + 1, [c * R, s * R, 0], [-s * R * .8, c * R * .8, 0], [0, 0, R], l.c < .6 ? [.50, .25, .10] : [.62, .47, .29], 15 + lit); } }
+}
+
+// ---- the world grid. cell = antLen / 12, so a colony keeps its shape on any screen.
+// sd is the signed distance to the nearest sand in pixels: positive in the open, negative inside the sand.
+let gw = 0, gh = 0, soil, ground, maxRow, pass, sd, seed = 1, dirty = null, fieldVer = 1;
+const idx = (c, r) => r * gw + c;
+const inGrid = (c, r) => c >= 0 && r >= 0 && c < gw && r < gh;
+const groundPx = (x) => { const c = clamp(x / cell - .5, 0, gw - 1.001), i = c | 0, f = c - i; return lerp(ground[i], ground[Math.min(gw - 1, i + 1)], f) * cell; };
+const isSolid = (x, y) => { const c = x / cell | 0, r = y / cell | 0; return !inGrid(c, r) || soil[idx(c, r)] !== 0; };
+const isHole = (c) => { const r = ground[clamp(c, 0, gw - 1)] + 1; return soil[idx(clamp(c, 0, gw - 1), r)] === 0; };
+function sdAt(x, y) {
+  const fx = clamp(x / cell - .5, 0, gw - 1.001), fy = clamp(y / cell - .5, 0, gh - 1.001), c = fx | 0, r = fy | 0, u = fx - c, v = fy - r, i = r * gw + c;
+  return (sd[i] * (1 - u) + sd[i + 1] * u) * (1 - v) + (sd[i + gw] * (1 - u) + sd[i + gw + 1] * u) * v;
+}
+let GX = 0, GY = -1;
+function sdGrad(x, y) { const e = cell * 1.5; GX = sdAt(x + e, y) - sdAt(x - e, y); GY = sdAt(x, y + e) - sdAt(x, y - e); const m = Math.hypot(GX, GY); if (m < 1e-3) { GX = 0; GY = -1; } else { GX /= m; GY /= m; } }
+function touch(c0, r0, c1, r1) { if (!dirty) dirty = [c0, r0, c1, r1]; else { dirty[0] = Math.min(dirty[0], c0); dirty[1] = Math.min(dirty[1], r0); dirty[2] = Math.max(dirty[2], c1); dirty[3] = Math.max(dirty[3], r1); } }
+
+// exact distance transform (Felzenszwalb), done only in a window around what changed
+const SDMAX = 22;
+let edtF, edtD, edtV, edtZ;
+function edt1(n) { let k = 0; edtV[0] = 0; edtZ[0] = -1e9; edtZ[1] = 1e9;
+  for (let q = 1; q < n; q++) { let s; do { const v = edtV[k]; s = ((edtF[q] + q * q) - (edtF[v] + v * v)) / (2 * q - 2 * v); } while (s <= edtZ[k] && --k > -1); k++; edtV[k] = q; edtZ[k] = s; edtZ[k + 1] = 1e9; }
+  k = 0; for (let q = 0; q < n; q++) { while (edtZ[k + 1] < q) k++; const d = q - edtV[k]; edtD[q] = d * d + edtF[edtV[k]]; } }
+function edt(buf, w, h) { for (let c = 0; c < w; c++) { for (let r = 0; r < h; r++) edtF[r] = buf[r * w + c]; edt1(h); for (let r = 0; r < h; r++) buf[r * w + c] = edtD[r]; }
+  for (let r = 0; r < h; r++) { for (let c = 0; c < w; c++) edtF[c] = buf[r * w + c]; edt1(w); for (let c = 0; c < w; c++) buf[r * w + c] = edtD[c]; } }
+function computeSD(c0, r0, c1, r1) {
+  const P2 = SDMAX + 2, a0 = Math.max(0, c0 - 2 * P2), b0 = Math.max(0, r0 - 2 * P2), a1 = Math.min(gw - 1, c1 + 2 * P2), b1 = Math.min(gh - 1, r1 + 2 * P2), w = a1 - a0 + 1, h = b1 - b0 + 1;
+  const A = new Float32Array(w * h), B = new Float32Array(w * h), n = Math.max(gw, gh) + 4; if (!edtF || edtF.length < n) { edtF = new Float64Array(n); edtD = new Float64Array(n); edtV = new Int32Array(n); edtZ = new Float64Array(n + 1); }
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const s = soil[idx(c + a0, r + b0)] !== 0; A[r * w + c] = s ? 0 : 1e6; B[r * w + c] = s ? 1e6 : 0; }
+  edt(A, w, h); edt(B, w, h);
+  for (let i = 0; i < A.length; i++) A[i] = clamp(Math.sqrt(A[i]) - Math.sqrt(B[i]), -SDMAX, SDMAX) * cell;
+  const e0 = Math.max(0, c0 - P2), f0 = Math.max(0, r0 - P2), e1 = Math.min(gw - 1, c1 + P2), f1 = Math.min(gh - 1, r1 + P2);
+  const lo = antLen * .11, band = antLen * .25;
+  for (let r = f0; r <= f1; r++) for (let c = e0; c <= e1; c++) {
+    const x = c - a0, y = r - b0, xl = Math.max(0, x - 1), xr = Math.min(w - 1, x + 1), yu = Math.max(0, y - 1), yd = Math.min(h - 1, y + 1);
+    const v = (A[y * w + x] * 4 + (A[y * w + xl] + A[y * w + xr] + A[yu * w + x] + A[yd * w + x]) * 2 + A[yu * w + xl] + A[yu * w + xr] + A[yd * w + xl] + A[yd * w + xr]) / 16, i = idx(c, r);
+    sd[i] = v; pass[i] = (v > lo && c > 1 && c < gw - 2 && (r >= ground[c] - 1 || v < band)) ? 1 : 0;
+  }
+  return [e0, f0, e1, f1];
+}
+
+function carve(x, y, rad) { // rad in cells
+  const rc = Math.ceil(rad), cc = Math.round(x / cell - .5), cr = Math.round(y / cell - .5); let n = 0;
+  for (let r = cr - rc; r <= cr + rc; r++) for (let c = cc - rc; c <= cc + rc; c++) {
+    if (!inGrid(c, r) || r >= maxRow[c] || r < ground[c] || c < 3 || c > gw - 4) continue;
+    if (Math.hypot(c - cc, r - cr) <= rad * (.9 + .16 * ((Math.sin(c * 12.9898 + r * 78.233) * 43758.5453) % 1)) && soil[idx(c, r)]) { soil[idx(c, r)] = 0; n++; }
+  }
+  if (n) touch(cc - rc - 1, cr - rc - 1, cc + rc + 1, cr + rc + 1);
+  return n;
+}
+function fill(x, y, rad) {
+  const q = ants.find(a => a.q); if (q && Math.hypot(q.x - x, q.y - y) < antLen * 1.9) { say('Not on top of the queen.'); return; }
+  const rc = Math.ceil(rad), cc = Math.round(x / cell), cr = Math.round(y / cell); let n = 0;
+  for (let r = cr - rc; r <= cr + rc; r++) for (let c = cc - rc; c <= cc + rc; c++) { if (!inGrid(c, r) || r >= maxRow[c] || r < ground[c] || Math.hypot(c - cc, r - cr) > rad) continue; if (!soil[idx(c, r)]) { soil[idx(c, r)] = 255; n++; } }
+  if (n) touch(cc - rc - 1, cr - rc - 1, cc + rc + 1, cr + rc + 1);
+}
+// A grain of spoil rolls down the heap. Close to a hole the heap may only rise gently, so entrances grow a crater, never a cliff.
+function holeCap(c) { for (let d = 0; d < 44; d++) for (const s of [-1, 1]) { const k = c + d * s; if (k > 3 && k < gw - 4 && isHole(k)) return ground[k] - ground[c] >= (d - 3) * .5 ? -s || 1 : 0; } return 0; }
+function addSpoil(c, away) {
+  c = clamp(c | 0, 4, gw - 5); let set = false;
+  for (let i = 0; i < 120 && !set; i++) {
+    const out = holeCap(c), g = ground[c];
+    if (out || g * cell < surfaceY * .6) { c += away; if (c < 5 || c > gw - 6) return; continue; }
+    const l = Math.max((ground[c - 1] - g) * 2, ground[c - 2] - g), r = Math.max((ground[c + 1] - g) * 2, ground[c + 2] - g);
+    if (l > 1 && l >= r && !holeCap(c - 1)) c--; else if (r > 1 && !holeCap(c + 1)) c++; else set = true;
+    c = clamp(c, 5, gw - 6);
+  }
+  if (!set || isHole(c) || ground[c] < 8) return;
+  ground[c]--; soil[idx(c, ground[c])] = 255; touch(c - 1, ground[c] - 2, c + 1, ground[c] + 1);
+}
+// Loose sand can't stand up: a tower or a ledge steeper than two to one loses its top grain.
+// Over a hole the ground line is the rim on either side, and a wall a few grains thick between two holes falls in.
+function crumble() {
+  for (let c = 5; c < gw - 5; c++) { const g = ground[c]; if (isHole(c) || g >= maxRow[c] - 2) continue; let h = 0; for (const d of [-3, -2, -1, 1, 2, 3]) if (ground[c + d] - g > Math.abs(d) * 2 + 1) h++; if (h && soil[idx(c, g + 1)]) { soil[idx(c, g)] = 0; ground[c] = g + 1; touch(c - 1, g - 1, c + 1, g + 2); } }
+  let was = -1;
+  for (let c = 5; c < gw - 5; c++) { if (!isHole(c)) continue; let e = c; while (e < gw - 5 && isHole(e)) e++;
+    if (was >= 0 && c - was <= 5) for (let k = was; k < c; k++) { let r = ground[k], n = 0; while (r < maxRow[k] - 2 && n < 40 && !soil[idx(was - 1, r + 1)] && !soil[idx(c, r + 1)]) { soil[idx(k, r)] = 0; r++; n++; } if (n) touch(k - 1, ground[k] - 1, k + 1, r + 1); }
+    const a = ground[c - 1], b = ground[e];
+    for (let k = c; k < e; k++) { const t = Math.min(maxRow[k] - 3, Math.round(lerp(a, b, (k - c + 1) / (e - c + 1)))), g = ground[k]; if (t > g) { for (let r = g; r < t; r++) soil[idx(k, r)] = 0; ground[k] = t; touch(k - 1, g - 1, k + 1, t + 1); } }
+    was = e; c = e; }
+}
+function carveChamber(x, y, rx, ry) { for (let r = ((y - ry) / cell | 0) - 1; r <= (y + ry) / cell + 1; r++) for (let c = ((x - rx) / cell | 0) - 1; c <= (x + rx) / cell + 1; c++) { if (!inGrid(c, r) || r >= maxRow[c] || r < ground[c]) continue; if (inChamber((c + .5) * cell - x, (r + .5) * cell - y, rx, ry)) soil[idx(c, r)] = 0; } touch((x - rx) / cell - 2 | 0, (y - ry) / cell - 2 | 0, (x + rx) / cell + 2 | 0, (y + ry) / cell + 2 | 0); }
+// chambers are domed with a flatter floor
+const inChamber = (dx, dy, rx, ry) => { const w = 1 + .07 * Math.sin(dx / rx * 5 + rx) + .05 * Math.sin(dx / rx * 11); const u = Math.abs(dx / rx), v = dy > 0 ? dy / (ry * .62) : dy / (ry * w); return dy > 0 ? Math.pow(u, 2.6) + v * v * v * v < 1 : u * u + v * v < 1; };
+
+// ---- the nest plan. Each job is an ordered list of bites; diggers take them one mouthful at a time.
+let chambers = [], jobs = [], nodes = [], planT = 0, surfaceY = 200, hatched = 0, store = 15, larder = [], brood = [], foods = [], ants = [], carved = 0, deliveries = 0;
+const tunW = () => antLen * .47;
+const home = { get x() { return chambers[0].x; }, get y() { return chambers[0].y; } };
+function tunnelPts(x, y, ang, len, bend, wob) {
+  const pts = [[x, y]], st = antLen * .28, n = Math.ceil(len / st), ph = rnd(TAU); let a = ang;
+  for (let i = 0; i < n; i++) { a += bend / n + Math.sin(i * .55 + ph) * wob; x += Math.cos(a) * st; y += Math.sin(a) * st; pts.push([x, y]); }
+  return pts;
+}
+function planJob() {
+  const W0 = workers(), reach = antLen * (5 + W0 * .55), built = chambers.length, R = tunW(); let best = null, bs = -1e9;
+  const busy = []; for (const j of jobs) for (let i = 0; i < j.b.length; i += 3) busy.push(j.b[i]);
+  const surf = built > 3 && W0 > 22 && entrances().length < 1 + Math.floor(W / (antLen * 22)) && Math.random() < .4;
+  for (let k = 0; k < 70; k++) {
+    const o = nodes[rnd(nodes.length) | 0]; if (!o) break;
+    const depth = (o[1] - surfaceY), side = Math.random() < .5 ? 0 : Math.PI;
+    let ang, len = antLen * rnd(2.6, 6.2), ch = Math.random() < .8 || built < 3;
+    if (surf) { ang = -Math.PI / 2 + rnd(-.7, .7); ch = false; len = antLen * 14; }
+    else { ang = Math.random() < .6 ? Math.PI / 2 + rnd(-1.0, 1.0) : (side ? Math.PI - rnd(-.1, .5) : rnd(-.1, .5)); }
+    let pts = tunnelPts(o[0], o[1], ang, len, rnd(-.9, .9), .07);
+    if (surf) { const e = pts.findIndex(p => p[1] < groundPx(p[0]) + cell); if (e < 3) continue; pts = pts.slice(0, e + 1); }
+    const q = chambers[0]; if (pts.some((p, i) => i > 1 && Math.abs(p[0] - q.x) < q.rx * 1.3 && p[1] > q.y + antLen * .42 && p[1] < q.y + antLen * 2.4)) continue;
+    const e = pts[pts.length - 1], rx = antLen * rnd(1.35, 2.3), ry = antLen * rnd(.62, .82), m = antLen * .75;
+    let ok = true, room = 9e9;
+    for (let i = 5; i < pts.length && ok; i++) { const [x, y] = pts[i], c = x / cell | 0; if (x < antLen * 1.5 || x > W - antLen * 1.5 || y > (maxRow[clamp(c, 0, gw - 1)] - 3) * cell - R || (!surf && y < groundPx(x) + antLen * 1.3)) { ok = false; break; }
+      const s = -sdAt(x, y); if (!(surf && y < groundPx(x) + antLen * 1.7)) { if (s < R + antLen * .42) ok = false; room = Math.min(room, s); } for (const b of busy) if (Math.hypot(b[0] - x, b[1] - y) < R * 2 + m * .6) { ok = false; break; } }
+    if (!ok) continue;
+    if (ch) for (let i = 0; i < 16 && ok; i++) { const a = i / 16 * TAU, x = e[0] + Math.cos(a) * (rx + m), y = e[1] + Math.sin(a) * (ry + m), c = clamp(x / cell | 0, 0, gw - 1); const back = Math.hypot(x - pts[Math.max(0, pts.length - 7)][0], y - pts[Math.max(0, pts.length - 7)][1]) < antLen; if (x < 0 || x > W || y > (maxRow[c] - 2) * cell || y < groundPx(x) + antLen * .6) ok = false; else if (!back && sdAt(x, y) > -cell) ok = false; for (const b of busy) if (Math.hypot(b[0] - x, b[1] - y) < m) ok = false; }
+    if (!ok) continue;
+    let near = 9e9; for (const c of chambers) near = Math.min(near, Math.hypot((c.x - e[0]) * .6, c.y - e[1])); if (surf) for (const h of entrances()) near = Math.min(near, Math.abs(h * cell - e[0]) * .5);
+    const far = Math.max(0, Math.hypot(e[0] - home.x, (e[1] - home.y) * .8) - reach);
+    const sc = Math.min(near, antLen * 5) + Math.min(room, antLen * 2) - far * 2 + rnd(antLen) - (ch ? 0 : antLen * .5) - Math.max(0, antLen * 4 - depth) * .15;
+    if (sc > bs) { bs = sc; best = { pts, ch: ch ? { x: e[0], y: e[1], rx, ry } : null, surf }; }
+  }
+  if (!best) return false;
+  const b = [], r = .29 * 12;
+  for (let i = 1; i < best.pts.length; i++) { const [x, y] = best.pts[i], [px, py] = best.pts[i - 1], l = Math.hypot(x - px, y - py), nx = -(y - py) / l, ny = (x - px) / l, o = R - r * cell, j = i & 1 ? 1 : -1; b.push([x + nx * o * j, y + ny * o * j, r], [x - nx * o * j, y - ny * o * j, r]); }
+  if (best.ch) { const c = best.ch, l = [], s = antLen * .36, back = best.pts[best.pts.length - 3]; for (let y = -c.ry; y <= c.ry * .62; y += s * .8) for (let x = -c.rx; x <= c.rx; x += s) if (inChamber(x * 1.14, y * 1.14, c.rx, c.ry)) l.push([c.x + x, c.y + y, r]); l.sort((p, q) => Math.hypot(p[0] - back[0], p[1] - back[1]) - Math.hypot(q[0] - back[0], q[1] - back[1])); b.push(...l); }
+  jobs.push({ b, i: 0, ch: best.ch, pts: best.pts.filter((_, i) => i % 5 === 4), n: 0 });
+  return true;
+}
+const KINDS = ['nursery', 'larder', 'rest', 'larder', 'nursery', 'rest'];
+function finishJob(j) {
+  jobs.splice(jobs.indexOf(j), 1);
+  for (const p of j.pts) if (p[1] > groundPx(p[0]) + antLen * 1.5) nodes.push(p);
+  if (j.ch) { carveChamber(j.ch.x, j.ch.y, j.ch.rx, j.ch.ry); chambers.push({ ...j.ch, kind: KINDS[(chambers.length - 1) % KINDS.length] }); nodes.push([j.ch.x - j.ch.rx * .8, j.ch.y], [j.ch.x + j.ch.rx * .8, j.ch.y], [j.ch.x, j.ch.y]); fieldVer++; }
+}
+function entrances() { const e = []; let s = -1; for (let c = 0; c < gw; c++) { const h = isHole(c); if (h && s < 0) s = c; if (!h && s >= 0) { e.push((s + c) >> 1); s = -1; } } return e; }
+const workers = () => ants.length - 1;
+const chamberOf = (kind) => { const l = chambers.filter(c => c.kind === kind); return l.length ? l : [chambers[0]]; };
+const floorY = (x, y) => { let k = 0; while (k++ < 60 && sdAt(x, y) > cell * .2) y += cell * .5; return y; };
+// the i-th place in a heap on a chamber floor
+function slot(ch, i, w) { const per = Math.max(3, Math.floor(ch.rx * 1.15 / w)); i %= per * (per + 1) / 2; let row = 0, n = per; while (i >= n && n > 1) { i -= n; row++; n = Math.max(1, n - 1); } const x = ch.x + (ch.sx || 0) * ch.rx + (i - (n - 1) / 2) * w + Math.sin(i * 7 + row * 3) * w * .15; return [x, floorY(x, ch.y) + antLen * .05 - w * (.3 + row * .62)]; }
+
+// ---- finding the way: a distance field for every place worth going, refreshed a field at a time
+const FAR = 1e9;
+let fields = {}, fieldQ = [], buckets = Array.from({ length: 64 }, () => []);
+function flood(f, seeds) {
+  f.fill(FAR); let left = 0; for (const s of seeds) if (s >= 0) { f[s] = 0; buckets[0].push(s); left++; }
+  const N = [-1, 1, -gw, gw, -gw - 1, -gw + 1, gw - 1, gw + 1], wide = antLen * .55;
+  for (let d = 0; left > 0; d++) { const b = buckets[d & 63];
+    for (let k = 0; k < b.length; k++) { const i = b[k]; left--; if (f[i] !== d) continue;
+      for (let n = 0; n < 8; n++) { const j = i + N[n]; if (!pass[j]) continue; const s = sd[j], e = d + (n < 4 ? 10 : 14) + (s < antLen * .17 ? 4 : s > wide ? 3 : 0); if (e < f[j]) { f[j] = e; buckets[e & 63].push(j); left++; } } }
+    b.length = 0; }
+}
+const nearPass = (x, y, R = 14) => { const c0 = clamp(x / cell | 0, 0, gw - 1), r0 = clamp(y / cell | 0, 0, gh - 1); for (let k = 0; k < R; k++) { let b = -1, bd = 1e9; for (let r = r0 - k; r <= r0 + k; r++) for (let c = c0 - k; c <= c0 + k; c++) if ((Math.abs(r - r0) === k || Math.abs(c - c0) === k) && inGrid(c, r) && pass[idx(c, r)]) { const d = Math.hypot(c - c0, r - r0); if (d < bd) { bd = d; b = idx(c, r); } } if (b >= 0) return b; } return -1; };
+function seedsFor(k) {
+  if (k === 'out') { const s = []; for (let c = 4; c < gw - 4; c++) if (!isHole(c)) for (let r = Math.max(1, ground[c] - 4); r < ground[c] - 1; r++) if (pass[idx(c, r)]) s.push(idx(c, r)); return s; }
+  if (k === 'food') return foods.filter(f => f.found && !f.vy && f.amt > 0).map(f => nearPass(f.x, f.y - cell * 2));
+  if (k === 'dig') return jobs.map(j => j.b[j.i] ? nearPass(j.b[j.i][0], j.b[j.i][1]) : -1);
+  if (k === 'left' || k === 'right') { const s = []; for (let n = 4; n < 10; n++) { const c = k === 'left' ? n : gw - 1 - n; for (let r = Math.max(1, ground[c] - 4); r < ground[c] - 1; r++) if (pass[idx(c, r)]) s.push(idx(c, r)); } return s; }
+  const c = chambers[+k.slice(1)]; return c ? [nearPass(c.x, c.y)] : [];
+}
+function field(k) { let f = fields[k]; if (!f) { f = fields[k] = { d: new Int32Array(gw * gh), v: -1 }; refreshField(k); } return f.d; }
+function refreshField(k) { const f = fields[k]; f.v = fieldVer; flood(f.d, seedsFor(k)); }
+function stepFields() { let w = null, wp = -1; for (const k in fields) { const f = fields[k]; if (f.v === fieldVer) continue; const p = (fieldVer - f.v) + (k[0] === 'c' ? 0 : 6); if (p > wp) { wp = p; w = k; } } if (w) refreshField(w); }
+
+// ---- brood and colony growth
+const STAGE_TIME = [16, 22, 22];   // egg, larva, pupa: about a minute to the first worker
+const FIRST_FORAGERS = 8;
+function layEgg() { const q = ants.find(a => a.q); q.lay = 1.6; brood.push({ x: q.x - Math.cos(q.a) * antLen * .72, y: q.y, st: 0, t: 0, s: rnd(.88, 1.12), a: rnd(-.5, .5), ch: 0, sl: -1, by: null }); placeBrood(brood[brood.length - 1], 0); }
+function placeBrood(b, ci) { const used = new Set(brood.filter(o => o !== b && o.ch === ci).map(o => o.sl)); let i = 0; while (used.has(i)) i++; b.ch = ci; b.sl = i; const c = chambers[ci], p = slot(ci ? c : { ...c, sx: .55, rx: c.rx * .6 }, i, antLen * .17); b.x = p[0]; b.y = p[1]; }
+function hatch(b) {
+  const a = newAnt(false); const s = nearPass(b.x, b.y - antLen * .1, 30); if (s >= 0) { a.x = (s % gw + .5) * cell; a.y = ((s / gw | 0) + .5) * cell; }
+  hatched++; a.id = hatched; if (hatched <= FIRST_FORAGERS) a.first = true;
+  ants.push(a);
+}
+const NAMES = 'Antoinette,Formica,Myrmi,Beatrix,Clover,Pebble,Juno,Dot,Hazel,Nettie,Crumb,Sable,Tansy,Umber,Vera,Wren,Ximena,Zinnia,Ada,Bramble,Cinder,Dulcie,Ember,Fern,Gritty,Henna,Iris,Jet,Kit,Lark,Mica,Nutmeg,Olive,Poppy,Quartz,Rue,Sorrel,Thimble,Una,Violet'.split(',');
+const antName = (a) => a.q ? 'The Queen' : NAMES[(a.id * 7) % NAMES.length] + (a.id > NAMES.length ? ' ' + (1 + a.id / NAMES.length | 0) : '');
+function newAnt(queen) {
+  const a = { x: home.x, y: home.y, z: 0, z0: rnd(-.5, .08), a: rnd(TAU), v: 0, q: !!queen, id: 0, task: queen ? 'queen' : '', ph: 0, carry: 0, foodType: null, work: 0, groom: 0, greet: 0, greetCd: rnd(5, 20), panic: 0, aimT: 0, tx: 0, ty: 0, nx: 0, ny: -1, roll: 0, lit: .7, antPh: rnd(TAU), sz: queen ? 1.72 : rnd(.91, 1.08), jit: rnd(.86, 1.16), gait: rnd(10), age: 0, trips: 0, jam: 0, lost: 0, head: 0 };
+  return a;
+}
+const defaultColony = () => clamp(Math.round(54 * W / (1920 * unit) * Math.pow(60 / SIZES[S.size], 1.5)), 12, 400);
+function syncPopulation() { let drop = workers() - S.colony; if (drop > 0) ants = ants.filter(a => { if (a.q || drop <= 0) return true; drop--; letGo(a); return false; }); }
+function letGo(a) { for (const b of brood) if (b.by === a) { b.by = null; } if (a.job) { a.job.n--; a.job = null; } }
+
+// ---- food
+let foodSeed = 1;
+function dropFood(type, x, y) { x = clamp(x, antLen, W - antLen); let sy = y; if (isSolid(x, y)) sy = groundPx(x) - antLen; foods.push({ type, x, y: sy, vy: 40, amt: FOODS[type].amt, max: FOODS[type].amt, found: false, seed: foodSeed++ }); if (foods.length > 30) foods.shift(); }
+const foodRadius = (f) => antLen * ({ sugar: .5, seeds: .55, honey: .55, crumb: .5, water: .42 })[f.type] * Math.sqrt(.25 + .75 * f.amt / f.max);
+function updateFood(dt) {
+  for (const f of foods) if (f.vy) { f.vy = Math.min(f.vy + 1400 * dt, 760); f.y += f.vy * dt; if (sdAt(f.x, f.y) < cell * .6) { f.vy = 0; f.y = floorY(f.x, f.y - cell); if (f.found) fieldVer++; } }
+  // spoil tipped on food lifts it; sand dug from under it drops it
+  else { const d = sdAt(f.x, f.y); if (d < -cell * .6) { const g = groundPx(f.x); if (f.y > g && f.y < g + antLen * 2) f.y = g; else f.y -= cell * .5; fieldVer++; } else if (d > cell * 1.6) { f.vy = 20; } }
+  const n = foods.length; foods = foods.filter(f => f.amt > 0); if (foods.length !== n) fieldVer++;
+}
+
+// ---- ant behaviour: small tasks, chosen by what the colony is short of
+let need = {}, needT = 0;
+function census() {
+  const n = workers(), c = { forage: 0, dig: 0, nurse: 0, idle: 0 }; for (const a of ants) if (!a.q && c[a.task] !== undefined) c[a.task]++;
+  let units = 0; for (const f of foods) if (f.found && !f.vy) units += f.amt;
+  const grown = hatched > FIRST_FORAGERS;
+  need = { forage: (units ? Math.min(n * .5, units * .5 + 2) : Math.max(2, n * .16)) - c.forage, dig: (S.dig && grown && jobs.length ? Math.min(jobs.length * 7, Math.max(2, n * .32)) : 0) - c.dig, nurse: (grown ? Math.min(n * .25, 1 + brood.length * .35) : 0) - c.nurse };
+}
+function choose(a) {
+  letGo(a); a.ph = 0; a.carry = 0; a.goalX = null; a.sub = null;
+  if (a.first && a.trips < 3 || hatched <= FIRST_FORAGERS) { a.task = 'forage'; return; }
+  let b = 'idle', bv = .4; for (const k in need) { const v = need[k] + rnd(.5); if (v > bv) { bv = v; b = k; } }
+  if (b === 'idle' && chambers.length < 3 && Math.random() < .7) b = 'forage'; // no room to rest in yet: go for a walk
+  a.task = b; if (need[b] !== undefined) need[b]--;
+}
+// standing on top of the sand; the mouth of a hole counts as tunnel
+const mouth = (x) => isHole(x / cell | 0), above = (a) => a.y < groundPx(a.x) + cell && !mouth(a.x), atop = (a) => a.y < groundPx(a.x) + (mouth(a.x) ? antLen * .4 : cell);
+const atCell = (a) => { const c = clamp(a.x / cell | 0, 0, gw - 1), r = clamp(a.y / cell | 0, 0, gh - 1), i = idx(c, r); return pass[i] ? i : nearPass(a.x, a.y, 6); };
+// can it walk straight there without cutting a corner or stepping off a ledge?
+function clearWay(a, x, y) { for (const t of [.3, .6, .85]) { const u = lerp(a.x, x, t), v = lerp(a.y, y, t), d = sdAt(u, v); if (d < antLen * .09 || v < groundPx(u) && d > antLen * .27) return false; } return true; }
+// follow a field: look ten cells down the slope and head for that point. Returns how far is left, in ant lengths.
+function follow(a, k) {
+  const f = field(k); let i = atCell(a); if (i < 0 || f[i] >= FAR) { a.lost += .1; a.hold = true; return 1e9; }
+  a.lost = 0; const d0 = f[i] / 120; let c = i;
+  for (let n = 0; n < 9 && f[c] > 0; n++) { let b = c, bd = f[c]; for (const o of [-1, 1, -gw, gw, -gw - 1, -gw + 1, gw - 1, gw + 1]) if (pass[c + o] && f[c + o] < bd) { bd = f[c + o]; b = c + o; } if (b === c) break; c = b; if (n > 1 && !clearWay(a, (c % gw + .5) * cell, ((c / gw | 0) + .5) * cell)) break; }
+  a.tx = (c % gw + .5) * cell; a.ty = ((c / gw | 0) + .5) * cell; a.lane = d0 > 1.3; return d0;
+}
+function surfaceTo(a, x) { const d = x - a.x; if (Math.abs(d) > antLen * .5 && follow(a, d < 0 ? 'left' : 'right') < 1e8) { a.lane = false; return Math.abs(d) / antLen; } const s = Math.sign(d) || 1, nx = a.x + s * Math.min(Math.abs(d), antLen * .7); a.tx = nx; a.ty = groundPx(nx) + (mouth(nx) ? .12 : -.17) * antLen; a.lane = false; return Math.abs(d) / antLen; }
+function direct(a, x, y) { a.tx = x; a.ty = y; a.lane = false; return Math.hypot(x - a.x, y - a.y) / antLen; }
+const randomSurfaceX = (a, r) => clamp(a.x + (Math.random() < .5 ? -1 : 1) * rnd(2, r) * antLen, antLen * 1.5, W - antLen * 1.5);
+const pause = (a, t, kind) => { a.work = t; a.kind = kind || ''; };
+
+const TASK = {
+  forage(a) {
+    if (a.carry) { // bring it home to the larder
+      if (a.sub === null) { const l = chamberOf('larder'); a.sub = chambers.indexOf(l[rnd(l.length) | 0]); }
+      const c = chambers[a.sub] || chambers[0];
+      if (a.ph < 5) { if (follow(a, 'c' + a.sub) < .8) { a.ph = 5; const p = slot(c, Math.min(larder.length, 30), antLen * .2); a.px = p[0] + rnd(-.3, .3) * antLen; a.py = p[1] - antLen * .12; a.giveUp = 3; } }
+      else if (direct(a, a.px, a.py) < .32 || (a.giveUp -= .12) < 0) { store += FOODS[a.foodType].value; if (larder.length < 44) larder.push(a.foodType); deliveries++; a.trips++; a.carry = 0; pause(a, rnd(.4, .8)); a.task = ''; }
+      return;
+    }
+    const known = foods.some(f => f.found && !f.vy);
+    for (const f of foods) { if (f.vy) continue; const d = Math.hypot(f.x - a.x, f.y - a.y); if (!f.found && d < antLen * 2.6) { f.found = true; fieldVer++; if (fields.food) refreshField('food'); a.excited = 2; }
+      if (f.found && f.amt > 0 && d < foodRadius(f) + antLen * .42) { a.face = Math.atan2(f.y - antLen * .1 - a.y, f.x - a.x); f.amt--; a.carry = carryCode(f.type); a.foodType = f.type; a.sub = null; a.ph = 0; pause(a, rnd(.7, 1.3), 'bite'); return; } }
+    if (known) { a.ph = 0; if (follow(a, 'food') < 1e8) return; }
+    if (a.goalX !== null && a.y > groundPx(a.x) + antLen * 1.5) a.goalX = null;
+      if (a.goalX === null && !atop(a)) { follow(a, 'out'); return; }
+    if (a.goalX === null) { a.goalX = randomSurfaceX(a, 11); a.ph++; }
+    if (surfaceTo(a, a.goalX) < .3) { a.goalX = null; if (Math.random() < .6) pause(a, rnd(.4, 1.6), 'sniff'); if (a.ph > 4 && !a.first) { a.task = 'idle'; a.ph = 0; } }
+  },
+  dig(a) {
+    if (a.carry) {
+      if (a.goalX !== null && a.y > groundPx(a.x) + antLen * 1.5) a.goalX = null;
+      if (a.goalX === null && !atop(a)) { follow(a, 'out'); return; }
+      if (a.goalX === null) { const e = entrances().map(c => c * cell).sort((p, q) => Math.abs(p - a.x) - Math.abs(q - a.x))[0] || a.x, s = a.x >= e ? 1 : -1; a.away = s; a.goalX = clamp(e + s * antLen * (1.1 + Math.pow(rnd(1), 1.4) * 4.2), antLen, W - antLen); for (let k = 0; k < 20 && mouth(a.goalX) && a.goalX > antLen && a.goalX < W - antLen; k++) a.goalX += s * antLen * .3; a.giveUp = 14; }
+      if (surfaceTo(a, a.goalX) < .25 || (a.giveUp -= .12) < 0 && !mouth(a.x)) { const c = (a.x + a.away * antLen * .35) / cell | 0; for (let i = 0; i < 4; i++) addSpoil(c + rnd(-2, 2), a.away); a.carry = 0; a.trips++; pause(a, rnd(.3, .6)); a.task = ''; }
+      return;
+    }
+    if (!jobs.length || !S.dig) { a.task = ''; return; }
+    if (!a.job) { const d = follow(a, 'dig'); if (d > 1e8) { a.task = d > 1e8 && a.lost > 1 ? 'idle' : 'dig'; return; }
+      if (d < 1.1) { let b = null, bd = 1e9; for (const j of jobs) { const p = j.b[j.i], q = Math.hypot(p[0] - a.x, p[1] - a.y); if (q < bd) { bd = q; b = j; } } if (b && bd < antLen * 2) { if (b.n >= 3) { pause(a, rnd(.5, 1.5), 'sniff'); if (Math.random() < .3) a.task = 'idle'; return; } b.n++; a.job = b; a.giveUp = 4; } }
+      return; }
+    const j = a.job, p = j.b[j.i]; if (!p || !jobs.includes(j)) { a.job = null; return; }
+    if (a.ph === 9) { const n = carve(p[0], p[1], p[2]); carved += n; j.i++; j.n--; a.job = null; a.ph = 0; if (j.i >= j.b.length) finishJob(j); if (n > 3) { a.carry = 1; } return; }
+    if (direct(a, p[0], p[1]) < .62 || sdAt(a.x + Math.cos(a.a) * antLen * .36, a.y + Math.sin(a.a) * antLen * .36) < cell && direct(a, p[0], p[1]) < .95 || (a.giveUp -= .12) < 0) { a.face = Math.atan2(p[1] - a.y, p[0] - a.x); a.ph = 9; pause(a, rnd(.9, 1.7), 'bite'); }
+  },
+  nurse(a) {
+    const nur = chamberOf('nursery'), ni = chambers.indexOf(nur[a.id % nur.length]);
+    if (a.load) { const b = a.load; if (b.by !== a || !brood.includes(b)) { a.load = null; a.task = ''; return; }
+      if (a.ph < 5) { if (follow(a, 'c' + ni) < .9) { a.ph = 5; a.giveUp = 3; } return; }
+      if (a.ph === 5) { placeBrood(b, ni); a.px = b.x; a.py = b.y - antLen * .1; a.ph = 6; }
+      if (direct(a, a.px, a.py) < .35 || (a.giveUp -= .12) < 0) { b.by = null; a.load = null; a.trips++; pause(a, rnd(.4, 1)); a.task = ''; } return; }
+    if (!a.sub) { const m = ni ? brood.find(b => b.ch === 0 && !b.by) : null; if (m) { a.sub = m; m.by = -a.id; } else if (brood.length && Math.random() < .7) { const near = brood.filter(b => !b.by); a.sub = near[rnd(near.length) | 0]; } if (!a.sub) { a.sub = ants.find(q => q.q); } a.ph = 0; a.giveUp = 4; }
+    const t = a.sub, isQ = t.q, ci = isQ ? 0 : t.ch; if (!isQ && !brood.includes(t)) { a.sub = null; return; }
+    if (a.ph === 0) { if (follow(a, 'c' + ci) < 1.1) a.ph = 1; return; }
+    const off = isQ ? Math.cos(a.antPh) * .8 * antLen : 0;
+    if (direct(a, t.x + off, t.y - (isQ ? 0 : antLen * .1)) < .36 || (a.giveUp -= .12) < 0) { a.face = Math.atan2(t.y - a.y, t.x - a.x + .01);
+      if (!isQ && t.by === -a.id) { t.by = a; a.load = t; a.sub = null; a.ph = 0; pause(a, .5, 'sniff'); } else { pause(a, rnd(2, 5), 'sniff'); a.task = ''; } }
+  },
+  idle(a) {
+    if (a.sub === null) { // rest somewhere quiet, and leave the queen's room to her nurses
+      let best = 0, bv = 1e9; const n = chambers.length; for (let i = 0; i < 3; i++) { const k = n > 2 ? 1 + (rnd(n - 1) | 0) : rnd(n) | 0, v = ants.reduce((t, o) => t + (o.task === 'idle' && o.sub === k ? 1 : 0), 0) / (chambers[k].rx * chambers[k].ry) + rnd(.5) / antLen / antLen; if (v < bv) { bv = v; best = k; } }
+      a.sub = best; a.ph = 0; a.giveUp = 4; }
+    const c = chambers[a.sub] || chambers[0];
+    if (a.ph === 0) { const d = follow(a, 'c' + a.sub); if (d > 1e8 && a.lost > .5) { a.task = ''; return; } if (d < 1) { a.ph = 1; let far = -1; // lie down where there is the most room
+      for (let i = 0; i < 6; i++) { const x = c.x + rnd(-.85, .85) * c.rx, y = Math.random() < .5 ? floorY(x, c.y) - antLen * .16 : c.y - rnd(-.2, .6) * c.ry; if (sdAt(x, y) < antLen * .1) continue; let d = 1e9; for (const o of ants) if (o !== a) d = Math.min(d, Math.hypot(o.x - x, o.y - y), o.task === 'idle' && o.ph === 1 && o.px ? Math.hypot(o.px - x, o.py - y) : 1e9); if (d > far) { far = d; a.px = x; a.py = y; } }
+      if (far < 0) { a.px = a.x; a.py = a.y; } } return; }
+    if (direct(a, a.px, a.py) < .25 || (a.giveUp -= .12) < 0) { if (Math.random() < .5) a.groom = rnd(2, 5); pause(a, rnd(2.5, 8), 'sniff'); a.task = ''; }
+  },
+  queen(a) {
+    const c = chambers[0]; if (a.goalX === null || a.goalX === undefined) { a.goalX = c.x + rnd(-.22, .28) * c.rx; }
+    if (Math.abs(a.goalX - a.x) < antLen * .08) { a.goalX = null; pause(a, rnd(14, 40)); return; }
+    direct(a, a.x + clamp(a.goalX - a.x, -antLen * .4, antLen * .4), c.y + c.ry * .62 - antLen * .24);
+  },
+};
+function carryCode(t) { return { sugar: 3, seeds: 4, honey: 5, crumb: 6, water: 7 }[t] || 3; }
+
+let Near = new Map();
+const nkey = (x, y) => (x / antLen | 0) + (y / antLen | 0) * 4096;
+function updateAnt(a, dt) {
+  a.age += dt; a.aimT -= dt; if (a.panic > 0) a.panic -= dt; if (a.groom > 0) a.groom -= dt; if (a.greet > 0) a.greet -= dt; a.greetCd -= dt; if (a.lay > 0) a.lay -= dt; if (a.excited > 0) a.excited -= dt;
+  if (a.q) { // too heavy to turn round in her room: she shuffles forwards and back, always level
+    if (a.work > 0) a.work -= dt; else TASK.queen(a);
+    const d = a.work > 0 || a.goalX === null ? 0 : a.goalX - a.x, c = chambers[0], f = Math.cos(a.a) < 0 ? Math.PI : 0; a.v += ((d ? Math.sign(d) * .26 : 0) - a.v) * Math.min(1, dt * 3);
+    a.x += a.v * antLen * dt; a.y += (c.y + c.ry * .62 - antLen * .24 - a.y) * Math.min(1, dt * 4); a.a += angDiff(f, a.a) * Math.min(1, dt * 5); a.head += (Math.sin(simT * .35) * .22 - a.head) * Math.min(1, dt); a.nx = 0; a.ny = -1; a.roll = 1; a.z = clamp(a.z + (a.z0 * antLen * .6 - a.z) * Math.min(1, dt * .8), -antLen * .42, antLen * .16); a.lit += (.8 - a.lit) * Math.min(1, dt * 4); return; }
+  const H = antLen * .15 * a.sz; let s = sdAt(a.x, a.y); const sky = above(a);
+  let want = 0;
+  if (a.panic > 0) { if (a.aimT <= 0) { a.aimT = rnd(.15, .4); const k = a.a + rnd(-1.1, 1.1); a.tx = a.x + Math.cos(k) * antLen; a.ty = a.y + Math.sin(k) * antLen; if (sky) a.ty = groundPx(a.tx) - H; } want = 4.2; a.lane = false; a.work = 0; }
+  else if (a.work > 0) { a.work -= dt; if (a.face !== null && a.face !== undefined) { a.a += clamp(angDiff(a.face, a.a), -4 * dt, 4 * dt); } if (a.work <= 0) a.face = null; }
+  else if (a.greet > 0) want = 0;
+  else {
+    if (a.aimT <= 0) { a.aimT = .1 + rnd(.05); a.hold = false; if (!a.task) choose(a); TASK[a.task](a);
+      if (a.lost > 2.5 && !a.q) { const k = Math.atan2(home.y - a.y, home.x - a.x), q = a.y > groundPx(a.x) - antLen ? antLen * .35 : 0; carve(a.x + Math.cos(k) * q, a.y + Math.sin(k) * q, 4); a.tx = a.x + Math.cos(k) * antLen; a.ty = a.y + Math.sin(k) * antLen; a.hold = false; a.lost = 1.9; } }
+    want = a.work > 0 || a.hold ? 0 : a.q ? .28 : (a.carry || a.load ? 1.45 : 1.75) * a.jit * (a.excited > 0 ? 1.5 : 1) * (.86 + .22 * Math.sin(simT * .9 + a.antPh * 5));
+  }
+  if (want > 0) {
+    let gx = a.tx - a.x, gy = a.ty - a.y; const gl = Math.hypot(gx, gy) || 1; gx /= gl; gy /= gl;
+    if (gl < antLen * .5 && !a.lane) want *= Math.max(.3, gl / (antLen * .5));
+    sdGrad(a.x, a.y);
+    if (sky) { const e = clamp((s - H) / antLen * 3.2, -1, 1); gx -= GX * e; gy -= GY * e; }
+    else if (a.lane) { // keep right: one wall for the ants going in, the other for the ants coming out
+      const rx = -gy, ry = gx; let w = H * .5; while (w < antLen * 1.25 && sdAt(a.x + rx * w, a.y + ry * w) > 0) w += cell;
+      if (w < antLen * 1.25) { const e = clamp((w - H) / antLen * 1.9, -.9, .75); gx += rx * e; gy += ry * e; }
+    } else if (s < H) { const e = (H - s) / H; gx += GX * e; gy += GY * e; }
+    // never lean into a wall: slide along it
+    if (s < H * 1.35) { const into = gx * GX + gy * GY; if (into < 0) { const k = into * (s < H ? 1 : .8); let ux = gx - GX * k, uy = gy - GY * k; if (Math.hypot(ux, uy) < .25) { const d = (a.id & 1) ? 1 : -1; ux = -GY * d; uy = GX * d; } gx = ux; gy = uy; } }
+    // other ants: follow at a distance, step round the ones coming the other way
+    let slow = 1; const hx = Math.cos(a.a), hy = Math.sin(a.a), kx = a.x / antLen | 0, ky = a.y / antLen | 0;
+    for (let y = ky - 1; y <= ky + 1; y++) for (let x = kx - 1; x <= kx + 1; x++) { const l = Near.get(x + y * 4096); if (l) for (const b of l) { if (b === a) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) / antLen; if (d > 1 || d < .01) continue; const ah = (dx * hx + dy * hy) / (d * antLen), same = hx * Math.cos(b.a) + hy * Math.sin(b.a), dz = Math.abs(a.z - b.z) / antLen;
+      if (ah > .55 && same > .2 && dz < .3 && a.jam < 1.2) slow = Math.min(slow, clamp((d - .45) * 2.2, 0, 1));
+      if (ah > .3 && same < .2 && !a.q) { const side = (dx * -hy + dy * hx) > 0 ? -1 : 1, k = (1 - d) * .55; if (!sky) { gx += -hy * side * k; gy += hx * side * k; }
+        if (d < .62 && a.greetCd < 0 && b.greetCd < 0 && !b.q && a.v > .5 && slow > .8 && !a.carry) { a.greet = b.greet = rnd(.35, .8); a.greetCd = rnd(14, 40); b.greetCd = rnd(14, 40); } }
+      if (d < .7) { const k = (1 - d / .7) * dt * 1.6 * antLen; a.z += (a.z > b.z || (a.z === b.z && a.id > b.id) ? 1 : -1) * k; if (!sky && !a.q) { a.x -= dx / d * k * .0035; a.y -= dy / d * k * .0035; } } } }
+    want *= slow; a.jam = slow < .3 ? a.jam + dt : Math.max(-2, a.jam - dt * .7); if (a.jam > 1.2 && a.jam < 1.3) a.jam = 3;
+    const aim = Math.atan2(gy, gx), da = angDiff(aim, a.a), T = (a.panic > 0 ? 11 : a.q ? 1.2 : 6.5); a.a = (a.a + clamp(da * 9, -T, T) * dt) % TAU; a.head += (clamp(da, -.5, .5) - a.head) * Math.min(1, dt * 8);
+    want *= clamp(1.25 - Math.abs(da) * .62, .12, 1);
+  } else a.head *= 1 - Math.min(1, dt * 4);
+  a.v += (want - a.v) * Math.min(1, dt * (want > a.v ? 6 : 11));
+  a.z = clamp(a.z + (a.z0 * antLen * .6 - a.z) * Math.min(1, dt * .8), -antLen * .42, antLen * .16);
+  const st = a.v * antLen * dt; let nx = a.x + Math.cos(a.a) * st, ny = a.y + Math.sin(a.a) * st;
+  s = sdAt(nx, ny); const lo = H * .8;
+  if (s < lo) { sdGrad(nx, ny); const p = Math.min(lo - s, antLen * .2); nx += GX * p; ny += GY * p; if (s < -antLen * .5) { const k = nearPass(nx, ny, 40); if (k >= 0) { nx = (k % gw + .5) * cell; ny = ((k / gw | 0) + .5) * cell; } } }
+  const g = groundPx(nx), gap = mouth(nx); if (gap && ny < g - antLen * .05 && sdAt(nx, ny) > H * 1.3) ny = Math.min(g, ny + antLen * 1.6 * dt); else if (!gap && ny < g) { const t = sdAt(nx, ny), e = t - H * 1.05; if (e > 0) { sdGrad(nx, ny); const k = Math.min(e, antLen * 2.5 * dt); nx -= GX * k; ny -= GY * k; } }
+  a.x = clamp(nx, antLen * .4, W - antLen * .4); a.y = ny;
+  // which way is up: the wall it is holding on to, or the sand at the back of the tunnel
+  sdGrad(a.x, a.y); s = sdAt(a.x, a.y); const un = ny < g + cell && !gap, att = un || a.q ? 1 : clamp((.40 - s / antLen / a.sz) / .17, 0, 1), hold = Math.abs(GX * Math.cos(a.a) + GY * Math.sin(a.a));
+  const k = Math.min(1, dt * 9); a.nx += (GX - a.nx) * k; a.ny += (GY - a.ny) * k; if (a.q) { a.nx = 0; a.ny = -1; }
+  a.roll += (att * (un || a.q ? 1 : clamp(1.5 - hold * 1.25, 0, 1)) - a.roll) * Math.min(1, dt * 6);
+  a.lit += ((ny < g ? 1 : .86 - .26 * Math.min(1, (ny - g) / (antLen * 12))) - a.lit) * Math.min(1, dt * 4);
+}
+
+let simT = 0, autoT = 40, saveT = 0, flushT = 0, broodT = 3;
+function sim(dt) {
+  simT += dt;
+  if (dirty && (flushT -= dt) <= 0) { flushT = .18; flushDirty(); }
+  stepFields();
+  if ((needT -= dt) <= 0) { needT = .5; census(); crumble(); }
+  Near.clear(); for (const a of ants) { const k = nkey(a.x, a.y), l = Near.get(k); if (l) l.push(a); else Near.set(k, [a]); }
+  for (const a of ants) updateAnt(a, dt);
+  updateFood(dt);
+  for (const b of brood) { b.t += dt; if (b.t > STAGE_TIME[b.st]) { b.t = 0; b.st++; } if (b.by && b.by.x !== undefined && b.by.load === b) { const a = b.by; b.x = a.x + Math.cos(a.a) * antLen * .44; b.y = a.y + Math.sin(a.a) * antLen * .44; } else if (typeof b.by === 'number' && !ants.some(a => a.sub === b)) b.by = null; }
+  for (let i = brood.length - 1; i >= 0; i--) if (brood[i].st >= 3) { const b = brood[i]; brood.splice(i, 1); hatch(b); }
+  if ((broodT -= dt) <= 0) { broodT = rnd(5, 10); if (store >= 3 && brood.length < 40 && workers() + brood.length < S.colony) { store -= 3; if (larder.length > store) larder.length = Math.max(0, store | 0); layEgg(); } }
+  if (S.dig && hatched > FIRST_FORAGERS && (planT -= dt) <= 0) { planT = 3; if (jobs.length < Math.max(1, Math.min(4, Math.ceil(workers() / 16))) && openFrac() < .27 && planJob()) { fieldVer++; } }
+  if (S.autofeed && (autoT -= dt) <= 0) { autoT = rnd(45, 100); const v = views[rnd(views.length) | 0], near = hatched <= FIRST_FORAGERS; if (foods.length < 8) dropFood(['sugar', 'seeds', 'crumb', 'honey'][rnd(4) | 0], near ? home.x + (Math.random() < .5 ? -1 : 1) * rnd(3, 7) * antLen : v.wx + rnd(.08, .92) * v.ww, 20); }
+}
+function openFrac() { let a = 0, b = 0; for (let c = 0; c < gw; c += 6) for (let r = ground[c]; r < maxRow[c]; r += 6) { b++; if (!soil[idx(c, r)]) a++; } return b ? a / b : 0; }
+
+// ---- saving. Everything is in cells, so a colony opens on any screen; an older save (v2) keeps its workers and digs a new nest.
+const U = (v) => Math.round(v / cell * 10) / 10;
+function serializeColony() {
+  const runs = []; let cur = soil[0] ? 1 : 0, n = 0; for (let i = 0; i < soil.length; i++) { const v = soil[i] ? 1 : 0; if (v === cur) n++; else { runs.push(n); cur = v; n = 1; } } runs.push(n);
+  return { v: 3, size: S.size, gw, gh, seed, hatched, workers: workers(), trips: ants.filter(a => !a.q).map(a => [a.id, a.trips, a.age | 0]), first: soil[0] ? 1 : 0, runs: runs.join(','), ground: Array.from(ground).join(','), store, larder, carved,
+    chambers: chambers.map(c => [U(c.x), U(c.y), U(c.rx), U(c.ry), c.kind]), nodes: nodes.map(p => [U(p[0]), U(p[1])]), jobs: jobs.map(j => ({ i: j.i, b: j.b.map(b => [U(b[0]), U(b[1]), b[2]]), pts: j.pts.map(p => [U(p[0]), U(p[1])]), ch: j.ch ? [U(j.ch.x), U(j.ch.y), U(j.ch.rx), U(j.ch.ry)] : null })), brood: brood.map(b => [b.ch, b.st, b.t | 0]) };
+}
+function saveColony() { if (!LEADER || EMBED || HOST === 'config' || hash.windowed) return; try { localStorage.setItem('antfarm.colony', JSON.stringify(serializeColony())); } catch (e) {} }
+function loadColonyData() { if (EMBED) return null; try { const d = JSON.parse(localStorage.getItem('antfarm.colony') || 'null'); return d && (d.v === 3 || d.v === 2) ? d : null; } catch (e) { return null; } }
+
+function buildWorld(saved) {
+  if (!S.colony) S.colony = defaultColony();
+  antLen = SIZES[S.size] * unit; cell = antLen / 12;
+  gw = Math.ceil(W / cell); gh = Math.ceil(H / cell);
+  soil = new Uint8Array(gw * gh).fill(255); pass = new Uint8Array(gw * gh); sd = new Float32Array(gw * gh); ground = new Int16Array(gw); maxRow = new Int16Array(gw);
+  fields = {}; fieldVer = 1; seed = saved && saved.seed || (rnd(1e6) | 0) + 1;
+  surfaceY = Math.min(...views.map(v => v.wh)) * .25;
+  const ph = seed % 7;
+  for (let c = 0; c < gw; c++) {
+    const x = c * cell, u = x / antLen; ground[c] = Math.round((surfaceY + antLen * (Math.sin(u * .24 + ph) * .30 + Math.sin(u * .71 + ph * 2) * .14 + Math.sin(u * 2.1) * .04)) / cell);
+    const v = views.find(v => x >= v.wx && x < v.wx + v.ww) || views[views.length - 1]; maxRow[c] = Math.max(ground[c] + 8, Math.floor(v.wh / cell) - 1);
+  }
+  const big = views.reduce((a, b) => (b.ww * b.wh > a.ww * a.wh ? b : a), views[0]), mid = big.wx + big.ww * .5;
+  chambers = []; jobs = []; nodes = []; brood = []; foods = []; larder = []; ants = []; store = 15; hatched = 0; carved = 0; broodT = 3; autoT = 58; planT = 0;
+  const good = saved && saved.v === 3 && saved.size === S.size;
+  let off = 0;
+  if (good) {
+    off = Math.round(mid / cell - saved.chambers[0][0]); const g = saved.ground.split(',').map(Number), old = new Uint8Array(saved.gw * saved.gh); let v = saved.first, i = 0;
+    for (const n of saved.runs.split(',').map(Number)) { if (!v) old.fill(1, i, i + n); i += n; v = v ? 0 : 1; }
+    for (let c = 0; c < saved.gw; c++) { const t = c + off; if (t < 0 || t >= gw) continue; ground[t] = g[c]; for (let r = g[c]; r < Math.min(saved.gh, maxRow[t]); r++) soil[idx(t, r)] = old[r * saved.gw + c] ? 0 : 255; }
+  }
+  for (let c = 0; c < gw; c++) for (let r = 0; r < Math.min(ground[c], gh); r++) soil[idx(c, r)] = 0;
+  const P2 = (p) => [(p[0] + off) * cell, p[1] * cell], inside = (x, y, m) => x > m && x < W - m && y < H - m;
+  if (good) {
+    chambers = saved.chambers.map(c => ({ x: (c[0] + off) * cell, y: c[1] * cell, rx: c[2] * cell, ry: c[3] * cell, kind: c[4] })).filter((c, i) => !i || inside(c.x, c.y, antLen)); nodes = saved.nodes.map(P2).filter(p => inside(p[0], p[1], antLen));
+    jobs = saved.jobs.map(j => ({ i: j.i, n: 0, b: j.b.map(b => [...P2(b), b[2]]), pts: j.pts.map(P2), ch: j.ch ? { x: (j.ch[0] + off) * cell, y: j.ch[1] * cell, rx: j.ch[2] * cell, ry: j.ch[3] * cell } : null })).filter(j => j.b.every(b => inside(b[0], b[1], antLen * .6)));
+    larder = saved.larder || [];
+  } else {
+    // A newly mated queen: one short shaft down to one small chamber, and nobody else.
+    const y = surfaceY + (big.wh - surfaceY) * .30, x0 = mid - antLen * 1.3, y0 = groundPx(x0), c = { x: mid, y, rx: antLen * 1.9, ry: antLen * .95, kind: 'royal' };
+    chambers.push(c);
+    for (let i = 0; i <= 60; i++) { const t = i / 60; carve(lerp(x0, mid - antLen * .5, t) + Math.sin(t * 5) * antLen * .28 * Math.sin(t * Math.PI), lerp(y0 - cell, y - antLen * .1, t), 5.6); }
+    carveChamber(c.x, c.y, c.rx, c.ry); nodes.push([c.x - c.rx * .84, c.y + antLen * .1], [c.x + c.rx * .84, c.y + antLen * .1], [lerp(x0, mid, .5), lerp(y0, y, .55)]);
+  }
+  dirty = null; computeSD(0, 0, gw - 1, gh - 1);
+  const q = newAnt(true); q.y = floorY(home.x, home.y) - antLen * .2; q.a = 0; q.goalX = null; ants.push(q);
+  if (saved) { store = saved.store || 0; hatched = saved.hatched || 0; carved = saved.carved || 0;
+    const n = Math.min(saved.workers || 0, S.colony); for (let i = 0; i < n; i++) { const a = newAnt(false), c = chambers[i % chambers.length], t = (saved.trips || [])[i]; a.x = c.x + rnd(-.7, .7) * c.rx; a.y = c.y - rnd(.3) * c.ry; a.id = t ? t[0] : i + 1; a.trips = t ? t[1] : 3; a.age = t ? t[2] : 300; ants.push(a); }
+    for (const b of good ? saved.brood : []) { const o = { st: b[1], t: b[2], s: rnd(.88, 1.12), a: rnd(-.5, .5), sl: -1, by: null }; brood.push(o); placeBrood(o, chambers[b[0]] ? b[0] : 0); }
+  }
+  setupTargets();
 }
 
 let last = performance.now(), fps = 60, frames = 0, netT = 0, frameCount = 0;
@@ -954,62 +1081,62 @@ function frame(now) {
   if (LEADER) {
     const steps = Math.max(1, Math.round(S.speed));
     if (baked) for (let i = 0; i < steps; i++) sim(dt);
-    flushT -= dt; if (flushT <= 0) { flushT = .2; flushDirty(); }
     saveT -= dt; if (saveT <= 0) { saveT = 20; if (baked) saveColony(); }
     if (channel) { netT -= dt; if (netT <= 0) { netT = 1 / 30; broadcastFrame(); } }
   } else { flushT -= dt; if (flushT <= 0) { flushT = .2; flushDirty(); } paneStep(dt); }
-  bakeRects(baked ? 700000 : 1800000);
-  render(now / 1000);
+  bakeRects(baked ? 1200000 : 2600000);
+  stepCam(dt); render(now / 1000, dt);
+  if (cam.ant && frameCount % 12 === 0) showCard();
   if (S.stats && frameCount % 15 === 0) updateStats();
 }
 
 // ---- the colony across browser windows: one window thinks, the others draw what it says
 let channel = null, paneAnts = [], cid = hash.cid || '';
-function encodeAnts() { const n = ants.length, f = new Float32Array(n * 12); for (let i = 0; i < n; i++) { const a = ants[i], k = i * 12; f[k] = a.x; f[k + 1] = a.y; f[k + 2] = a.a; f[k + 3] = a.roll; f[k + 4] = a.nx; f[k + 5] = a.ny; f[k + 6] = a.mov; f[k + 7] = a.stride; f[k + 8] = a.carry; f[k + 9] = a.q ? 1 : 0; f[k + 10] = a.lit; f[k + 11] = a.antPh; } return f; }
-function broadcastFrame() { channel.postMessage({ t: 'f', ants: encodeAnts(), foods: foods.map(f => [f.type, f.x, f.y, f.amt, f.max, f.seed, f.vy]), brood: brood.map(b => [b.x, b.y, b.st, b.t, b.s, b.a]) }); }
-function worldMsg() { return { t: 'world', W, H, cell, antLen, gw, gh, soil, ground, maxRow, S: { ...S } }; }
+const AF = 20, KIND = ['', 'bite', 'sniff'];
+function encodeAnts() { const n = ants.length, f = new Float32Array(n * AF); for (let i = 0; i < n; i++) { const a = ants[i]; f.set([a.x, a.y, a.a, a.roll, a.nx, a.ny, a.z, a.carry, a.q ? 1 : 0, a.lit, a.antPh, a.sz, a.work, Math.max(0, KIND.indexOf(a.kind)), a.groom, a.greet, a.head, a.age, a.load ? 1 : 0, a.id], i * AF); } return f; }
+function broadcastFrame() { channel.postMessage({ t: 'f', ants: encodeAnts(), larder, chambers, foods: foods.map(f => [f.type, f.x, f.y, f.amt, f.max, f.seed, f.vy]), brood: brood.map(b => [b.x, b.y, b.st, b.t, b.s, b.a]) }); }
+function worldMsg() { return { t: 'world', W, H, cell, antLen, gw, gh, seed, surfaceY, chambers, soil, ground, maxRow, S: { ...S } }; }
 function openChannel(id) {
   if (channel) channel.close(); cid = id; channel = new BroadcastChannel('antfarm-' + id);
   channel.onmessage = (e) => {
     const m = e.data;
     if (LEADER) { if (m.t === 'hello') channel.postMessage(worldMsg()); else if (m.t === 'act') act(m.tool, m.x, m.y); else if (m.t === 'stop') stopSaver(); return; }
     if (m.t === 'world') paneWorld(m);
-    else if (m.t === 'f') { const f = m.ants, n = f.length / 12; while (paneAnts.length < n) paneAnts.push({ x: f[paneAnts.length * 12], y: f[paneAnts.length * 12 + 1], tx: 0, ty: 0, a: 0, ta: 0, roll: 0, nx: 0, ny: 0, mov: 0, stride: 0, carry: 0, q: false, lit: .7, antPh: 0, sz: 1, pause: 0, work: 0 }); paneAnts.length = n;
-      for (let i = 0; i < n; i++) { const a = paneAnts[i], k = i * 12; a.tx = f[k]; a.ty = f[k + 1]; a.ta = f[k + 2]; a.roll = f[k + 3]; a.nx = f[k + 4]; a.ny = f[k + 5]; a.mov = f[k + 6]; a.tStride = f[k + 7]; a.carry = f[k + 8]; a.q = !!f[k + 9]; a.lit = f[k + 10]; a.antPh = f[k + 11]; if (!a.seen) { a.x = a.tx; a.y = a.ty; a.a = a.ta; a.stride = a.tStride; a.seen = 1; } }
+    else if (m.t === 'f') { const f = m.ants, n = f.length / AF, old = new Map(paneAnts.map(a => [a.id, a])); larder = m.larder; chambers = m.chambers; paneAnts = [];
+      for (let i = 0; i < n; i++) { const k = i * AF, id = f[k + 19]; let a = old.get(id); if (!a) a = { id, x: f[k], y: f[k + 1], a: f[k + 2] }; a.tx = f[k]; a.ty = f[k + 1]; a.ta = f[k + 2]; ['roll', 'nx', 'ny', 'z', 'carry', 'q', 'lit', 'antPh', 'sz', 'work', 'kind', 'groom', 'greet', 'head', 'age', 'load'].forEach((p, j) => { a[p] = f[k + 3 + j]; }); a.q = !!a.q; a.kind = KIND[a.kind]; paneAnts.push(a); }
       foods = m.foods.map(f => ({ type: f[0], x: f[1], y: f[2], amt: f[3], max: f[4], seed: f[5], vy: f[6] })); brood = m.brood.map(b => ({ x: b[0], y: b[1], st: b[2], t: b[3], s: b[4], a: b[5] })); }
     else if (m.t === 'dig') { for (let r = 0; r < m.h; r++) soil.set(m.sub.subarray(r * m.w, (r + 1) * m.w), idx(m.c0, m.r0 + r)); ground.set(m.g, m.c0); touch(m.c0, m.r0, m.c0 + m.w - 1, m.r0 + m.h - 1); }
-    else if (m.t === 'settings') { const redo = m.S.soil !== S.soil || m.S.light !== S.light; Object.assign(S, m.S); if (redo) bakeAll(); }
+    else if (m.t === 'settings') { const redo = m.S.soil !== S.soil || m.S.light !== S.light || m.S.stones !== S.stones; Object.assign(S, m.S); if (redo) bakeAll(); }
     else if (m.t === 'stop') { try { window.close(); } catch (e) {} }
   };
 }
-function paneStep(dt) { const k = Math.min(1, dt * 18); for (const a of paneAnts) { a.x += (a.tx - a.x) * k; a.y += (a.ty - a.y) * k; a.a += angDiff(a.ta, a.a) * k; a.stride += (a.tStride - a.stride) * k; } }
+function paneStep(dt) { const k = Math.min(1, dt * 18); for (const a of paneAnts) { a.x += (a.tx - a.x) * k; a.y += (a.ty - a.y) * k; a.a += angDiff(a.ta, a.a) * k; } }
 function paneWorld(m) {
-  W = m.W; H = m.H; cell = m.cell; antLen = m.antLen; gw = m.gw; gh = m.gh; soil = m.soil; ground = m.ground; maxRow = m.maxRow; Object.assign(S, m.S);
-  tunR = Math.max(4, Math.round(antLen * .5 / cell));
-  const v = views[0]; v.wx = +hash.wx; v.ww = +hash.ww; v.wh = +hash.wh;
-  maskBytes = new Uint8Array(gw * gh * 2); for (let c = 0; c < gw; c++) for (let r = 0; r < gh; r++) { const i = idx(c, r) * 2; maskBytes[i] = soil[idx(c, r)]; maskBytes[i + 1] = r < ground[c] ? 255 : 0; }
-  if (maskTex) gl.deleteTexture(maskTex); maskTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, gw, gh, 0, gl.RG, gl.UNSIGNED_BYTE, maskBytes);
-  for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
-  if (RTW !== W || RTH !== H) { RTW = W; RTH = H; [soilTex, soilFB] = makeRT(W, H, gl.RGBA8, gl.RGBA); SHW = Math.ceil(W / 3); SHH = Math.ceil(H / 3); [shadowTex, shadowFB] = makeRT(SHW, SHH, gl.R8, gl.RED); }
-  bakeAll();
+  W = m.W; H = m.H; cell = m.cell; antLen = m.antLen; gw = m.gw; gh = m.gh; seed = m.seed; surfaceY = m.surfaceY; chambers = m.chambers; soil = m.soil; ground = m.ground; maxRow = m.maxRow; Object.assign(S, m.S);
+  pass = new Uint8Array(gw * gh); sd = new Float32Array(gw * gh); computeSD(0, 0, gw - 1, gh - 1); const v = views[0]; v.wx = +hash.wx; v.ww = +hash.ww; v.wh = +hash.wh; setupTargets();
 }
 
 // ---- things you can do to the farm
 function act(tool, x, y) {
   if (!LEADER) { channel && channel.postMessage({ t: 'act', tool, x, y }); return; }
   if (FOODS[tool]) dropFood(tool, x, y);
-  else if (tool === 'tap') { const R = antLen * 8; for (const a of ants) { if (a.q) continue; const d = Math.hypot(a.x - x, a.y - y); if (d < R) { a.panic = rnd(1.6, 3.4) * (1 - d / R * .5); a.aim = Math.atan2(a.y - y, a.x - x); a.aimT = .1; a.a = a.aim + rnd(-.6, .6); } } shake = 1; }
-  else if (tool === 'dig') { const gy = groundPx(x); carve(x, Math.max(y, gy), tunR); }
-  else if (tool === 'fill') { if (y > groundPx(x)) fill(x, y, tunR * 1.05); }
+  else if (tool === 'tap') { const R = antLen * 7; for (const a of ants) { if (a.q) continue; const d = Math.hypot(a.x - x, a.y - y); if (d < R) { a.panic = rnd(1.2, 2.8) * (1 - d / R * .5); const k = Math.atan2(a.y - y, a.x - x) + rnd(-.5, .5); a.tx = a.x + Math.cos(k) * antLen; a.ty = a.y + Math.sin(k) * antLen; a.aimT = .25; } } }
+  else if (tool === 'dig') { const gy = groundPx(x); if (y > gy - antLen) { carve(x, Math.max(y, gy), 5.4); nodes.push([x, Math.max(y, gy)]); if (nodes.length > 400) nodes.splice(40, 60); } }
+  else if (tool === 'fill') { if (y > groundPx(x)) fill(x, y, 5.6); }
 }
-let shake = 0;
+// ---- watching one ant
+const DOING = { forage: 'Foraging', dig: 'Digging', nurse: 'Nursing', idle: 'Resting', queen: 'Running the place' };
+function watch(a) { cam.ant = a; if (!a) { $('card').style.display = 'none'; return; } cam.tz = Math.max(cam.tz, 2.6); showCard(); }
+function showCard() { const a = cam.ant, c = $('card'); if (!a) return; const old = a.age < 90 ? Math.round(a.age) + ' seconds old' : Math.round(a.age / 60) + ' minutes old'; let what = a.groom > 0 && a.work > 0 ? 'Cleaning her antennae' : a.load ? 'Carrying a baby' : a.carry === 1 ? 'Hauling sand out' : a.carry ? 'Carrying ' + ({ sugar: 'sugar', seeds: 'a seed', honey: 'honey', crumb: 'a crumb', water: 'water' })[a.foodType] + ' home' : DOING[a.task] || 'Deciding what to do'; if (a.q) what = a.lay > 0 ? 'Laying an egg' : 'Running the place'; if (a.panic > 0) what = 'Panicking';
+  if (c.style.display !== 'block') { c.innerHTML = '<b></b><span></span><br><span></span><br><button>Stop watching</button>'; c.style.display = 'block'; c.querySelector('button').onclick = () => { watch(null); cam.tz = 1; }; } c.querySelector('b').textContent = antName(a); const s = c.querySelectorAll('span'); s[0].textContent = what; s[1].textContent = a.q ? `Mother of ${hatched}` : `${old} · ${a.trips} job${a.trips === 1 ? '' : 's'} done`; }
+
 
 // ---- input and controls
 const $ = (id) => document.getElementById(id);
 const toolsEl = $('tools'), panel = $('panel'), menuBtn = $('menuBtn'), toast = $('toast');
 let toastT = 0, idleT = 0;
 function say(msg, ms = 2800) { toast.textContent = msg; toast.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('show'), ms); }
-const TOOLS = [['sugar', 'Sugar'], ['seeds', 'Seeds'], ['honey', 'Honey'], ['crumb', 'Crumbs'], ['water', 'Water'], null, ['tap', 'Tap glass'], ['dig', 'Dig'], ['fill', 'Fill in']];
+const TOOLS = [['look', 'Watch'], null, ['sugar', 'Sugar'], ['seeds', 'Seeds'], ['honey', 'Honey'], ['crumb', 'Crumbs'], ['water', 'Water'], null, ['tap', 'Tap glass'], ['dig', 'Dig'], ['fill', 'Fill in']];
 function buildTools() {
   toolsEl.innerHTML = '';
   for (const t of TOOLS) { if (!t) { toolsEl.appendChild(document.createElement('i')); continue; } const b = document.createElement('button'); b.textContent = t[1]; b.dataset.tool = t[0]; if (S.tool === t[0]) b.className = 'on'; b.onclick = () => { S.tool = t[0]; saveSettings(); toolsEl.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.tool === S.tool)); }; toolsEl.appendChild(b); }
@@ -1017,7 +1144,7 @@ function buildTools() {
 let colonySlider = null, colonyLabel = null;
 function refreshColonySlider() { if (colonySlider && document.activeElement !== colonySlider) colonySlider.value = S.colony; if (colonyLabel) colonyLabel.textContent = S.colony; }
 function buildPanel() {
-  panel.innerHTML = '<h2>Your farm</h2><p class="sub">Click the sand to use the tool below. Saved between visits.</p>';
+  panel.innerHTML = '<h2>Your farm</h2><p class="sub">Scroll to zoom. Watch an ant by clicking it. Saved between visits.</p>';
   const row = (label) => { const d = document.createElement('div'); d.className = 'row'; const l = document.createElement('label'); l.textContent = label; d.appendChild(l); panel.appendChild(d); return [d, l]; };
   const sel = (label, key, table, after) => { const [d] = row(label); const s = document.createElement('select'); for (const k in table) { const o = document.createElement('option'); o.value = k; o.textContent = table[k].name; s.appendChild(o); } s.value = S[key]; s.setAttribute('aria-label', label); s.onchange = () => { S[key] = s.value; changed(); after && after(); }; d.appendChild(s); };
   const seg = (label, key, opts, after) => { const [d] = row(label); const w = document.createElement('div'); w.className = 'seg'; for (const [v, t] of opts) { const b = document.createElement('button'); b.textContent = t; b.className = String(S[key]) === String(v) ? 'on' : ''; b.onclick = () => { S[key] = v; changed(); w.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); after && after(); }; w.appendChild(b); } d.appendChild(w); };
@@ -1032,7 +1159,7 @@ function buildPanel() {
   seg('Time-lapse', 'speed', [[1, '1x'], [2, '2x'], [4, '4x'], [8, '8x']]);
   tog('Ants dig new tunnels', 'dig');
   tog('Feed them while I\'m away', 'autofeed');
-  tog('Stones on the surface', 'stones');
+  tog('Plants, stones and roots', 'stones', () => bakeAll());
   tog('Glass reflections', 'glass');
   tog('Show colony stats', 'stats', () => $('stats').classList.toggle('on', S.stats));
   const btns = document.createElement('div'); btns.className = 'btns'; panel.appendChild(btns);
@@ -1042,8 +1169,8 @@ function buildPanel() {
     addBtn('Every monitor', () => spread());
     addBtn('Screensaver mode', () => goSaver());
   } else addBtn('Quit', () => quitHost());
-  addBtn('Start over', () => { if (confirmReset()) { try { localStorage.removeItem('antfarm.colony'); } catch (e) {} S.colony = defaultColony(); buildWorld(null); saveColony(); refreshColonySlider(); broadcastWorld(); say('Fresh colony.'); } }, 'danger');
-  const note = document.createElement('p'); note.className = 'note'; note.textContent = HOST ? 'Esc quits.' : 'Space hides everything. Want it as a real screensaver? There is a Windows download on the Ant Farm page.'; panel.appendChild(note);
+  addBtn('Start over', () => { if (confirmReset()) { try { localStorage.removeItem('antfarm.colony'); } catch (e) {} S.colony = defaultColony(); buildWorld(null); saveColony(); refreshColonySlider(); broadcastWorld(); watch(null); cam.tz = 1; say('Fresh colony.'); } }, 'danger');
+  const note = document.createElement('p'); note.className = 'note'; note.textContent = HOST ? 'Esc quits.' : 'Space hides everything.'; panel.appendChild(note);
 }
 let resetArmed = 0;
 function confirmReset() { if (Date.now() - resetArmed < 3500) { resetArmed = 0; return true; } resetArmed = Date.now(); say('Click Start over again to bury this colony for good.'); return false; }
@@ -1054,21 +1181,30 @@ menuBtn.onclick = () => { const o = panel.classList.toggle('open'); menuBtn.setA
 
 function worldAt(ev) {
   const k = canvas.width / (canvas.clientWidth || canvas.width), px = ev.clientX * k, py = ev.clientY * k;
-  for (const v of views) if (px >= v.cx && px < v.cx + v.cw && py >= v.cy && py < v.cy + v.ch) return [v.wx + (px - v.cx) / v.cw * v.ww, (py - v.cy) / v.ch * v.wh];
+  for (const v of views) if (px >= v.cx && px < v.cx + v.cw && py >= v.cy && py < v.cy + v.ch) return [v.wx + cam.x + (px - v.cx) / v.cw * v.ww / cam.z, cam.y + (py - v.cy) / v.ch * v.wh / cam.z];
   return null;
 }
 let dragging = false, lastDrag = 0;
-canvas.addEventListener('pointerdown', (e) => { if (EMBED || HOST === 'saver' || saverOn) return; if (panel.classList.contains('open') && e.pointerType !== 'mouse') {} const w = worldAt(e); if (!w) return; dragging = true; act(S.tool, w[0], w[1]); canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => { if (!dragging) return; if (S.tool !== 'dig' && S.tool !== 'fill') return; const now = performance.now(); if (now - lastDrag < 30) return; lastDrag = now; const w = worldAt(e); if (w) act(S.tool, w[0], w[1]); });
-addEventListener('pointerup', () => { dragging = false; });
+const touches = new Map(); let pinch = 0, pan = null;
+const zoomAt = (px, py, k) => { const v = views[0], z = clamp(cam.tz * k, 1, 5), wx = cam.tx + px * v.ww / cam.tz, wy = cam.ty + py * v.wh / cam.tz; cam.tz = z; if (!cam.ant) { cam.tx = wx - px * v.ww / z; cam.ty = wy - py * v.wh / z; } if (z <= 1.01) watch(null); camClamp(); };
+canvas.addEventListener('pointerdown', (e) => { if (EMBED || HOST === 'saver' || saverOn) return; const w = worldAt(e); if (!w) return; canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size > 1) { dragging = false; pan = null; pinch = 0; return; }
+  if (S.tool === 'look' || e.button) { pan = { x: e.clientX, y: e.clientY, tx: cam.tx, ty: cam.ty, moved: false, w, b: e.button }; return; } dragging = true; act(S.tool, w[0], w[1]); });
+canvas.addEventListener('pointermove', (e) => {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
+  if (touches.size === 2 && canZoom()) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoomAt((a[0] + b[0]) / 2 / innerWidth, (a[1] + b[1]) / 2 / innerHeight, d / pinch); pinch = d; return; }
+  if (pan) { const dx = e.clientX - pan.x, dy = e.clientY - pan.y; if (Math.hypot(dx, dy) > 5) pan.moved = true; if (pan.moved && canZoom() && cam.tz > 1.01) { if (cam.ant) watch(null); cam.tx = pan.tx - dx / innerWidth * W / cam.tz; cam.ty = pan.ty - dy / innerHeight * H / cam.tz; camClamp(); } return; }
+  if (!dragging) return; if (S.tool !== 'dig' && S.tool !== 'fill') return; const now = performance.now(); if (now - lastDrag < 30) return; lastDrag = now; const w = worldAt(e); if (w) act(S.tool, w[0], w[1]); });
+const letUp = (e) => { touches.delete(e.pointerId); pinch = 0; dragging = false; if (pan && !pan.moved && !pan.b && canZoom() && e.type === 'pointerup') { let b = null, bd = antLen * .9; for (const a of ants) { const d = Math.hypot(a.x - pan.w[0], a.y - pan.w[1]) / (a.q ? 1.6 : 1); if (d < bd) { bd = d; b = a; } } watch(b); } pan = null; };
+addEventListener('pointerup', letUp); addEventListener('pointercancel', letUp);
+canvas.addEventListener('wheel', (e) => { if (!canZoom() || saverOn || HOST === 'saver') return; e.preventDefault(); zoomAt(e.clientX / innerWidth, e.clientY / innerHeight, Math.exp(-clamp(e.deltaY, -240, 240) * .0016)); }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function wake() { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!panel.classList.contains('open')) document.body.classList.add('idle'); }, 3200); }
 addEventListener('pointermove', wake); addEventListener('pointerdown', wake);
 addEventListener('keydown', (e) => {
   if (HOST === 'saver' || saverOn) return;
-  if (e.key === 'Escape' && HOST) quitHost();
+  if (e.key === 'Escape') { if (cam.ant || cam.tz > 1) { watch(null); cam.tz = 1; } else if (HOST) quitHost(); }
   if (e.key === ' ' && e.target === document.body) { e.preventDefault(); document.body.classList.toggle('idle'); }
-  const n = +e.key; if (n >= 1 && n <= 5 && TOOLS[n - 1]) toolsEl.querySelector(`[data-tool="${TOOLS[n - 1][0]}"]`).click();
+  const n = +e.key, l = TOOLS.filter(Boolean); if (n >= 1 && l[n - 1]) toolsEl.querySelector(`[data-tool="${l[n - 1][0]}"]`).click();
 });
 
 // ---- browser screensaver mode and spreading over monitors (Chrome/Edge; one popup per click)
@@ -1087,7 +1223,7 @@ async function spread() {
     const totalW = wx, totalH = Math.max(...list.map(i => i.h));
     const mine = list.find(i => i.s === details.currentScreen) || list[0];
     multi = { W: totalW, H: totalH, wx: mine.wx, ww: mine.w, wh: mine.h };
-    const data = baked ? serializeColony() : loadColonyData();
+    watch(null); cam.tz = 1; const data = baked ? serializeColony() : loadColonyData();
     layout(); buildWorld(data);
     const id = Math.random().toString(36).slice(2, 10); openChannel(id);
     queue = list.filter(i => i !== mine);
@@ -1103,13 +1239,13 @@ async function spread() {
 }
 if (IS_PANE) { const card = $('paneCard'); card.style.display = 'grid'; card.onclick = () => { document.documentElement.requestFullscreen().catch(() => {}); card.style.display = 'none'; }; }
 
-function updateStats() { const b = [0, 0, 0]; for (const x of brood) b[x.st]++; const d = antLen / 5, cm2 = carved * cell * cell / (d * d) / 100; $('stats').innerHTML = `queen + ${ants.length - 1} workers<br>eggs ${b[0]} · larvae ${b[1]} · pupae ${b[2]}<br>food store ${store.toFixed(0)}<br>tunnelling ${cm2.toFixed(1)} cm²<br>${fps.toFixed(0)} fps`; }
+function updateStats() { const b = [0, 0, 0]; for (const x of brood) b[x.st]++; const d = antLen / 5, cm2 = carved * cell * cell / (d * d) / 100; $('stats').innerHTML = `queen + ${ants.length - 1} workers · ${chambers.length} rooms<br>eggs ${b[0]} · larvae ${b[1]} · pupae ${b[2]}<br>food store ${store.toFixed(0)}<br>tunnelling ${cm2.toFixed(1)} cm²<br>${fps.toFixed(0)} fps`; }
 
 // ---- go
 function boot() {
   if (!innerWidth || !innerHeight) { setTimeout(boot, 100); return; }
   layout();
-  unit = clamp(Math.min(...views.map(v => v.wh)) / 1080, .75, 2.6);
+  unit = clamp(Math.min(...views.map(v => Math.min(v.wh, v.ww * .9))) / 1080, .75, 2.6);
   if (LEADER) { buildWorld(loadColonyData()); if (hash.demo) { foods.length = 0; } }
   else { openChannel(cid); channel.postMessage({ t: 'hello' }); }
   buildTools(); buildPanel();
@@ -1121,10 +1257,10 @@ function boot() {
   requestAnimationFrame(frame);
 }
 let resizeT = 0;
-addEventListener('resize', () => { if (hostRects) return; if (screenRects) { layout(); return; } clearTimeout(resizeT); resizeT = setTimeout(() => { layout(); if (LEADER && !multi) { unit = clamp(Math.min(...views.map(v => v.wh)) / 1080, .75, 2.6); buildWorld(baked ? serializeColony() : loadColonyData()); } }, 260); });
+addEventListener('resize', () => { if (hostRects) return; if (screenRects) { layout(); return; } clearTimeout(resizeT); resizeT = setTimeout(() => { layout(); if (LEADER && !multi) { unit = clamp(Math.min(...views.map(v => Math.min(v.wh, v.ww * .9))) / 1080, .75, 2.6); watch(null); cam.tz = 1; buildWorld(baked ? serializeColony() : loadColonyData()); } }, 260); });
 addEventListener('beforeunload', () => { if (LEADER && baked) saveColony(); });
 if (navigator.wakeLock && (HOST || EMBED)) navigator.wakeLock.request('screen').catch(() => {});
-window.__af = { openChannel, get hatched() { return hatched; }, get ants() { return ants; }, get views() { return views; }, S, act, get W() { return W; }, get H() { return H; }, get baked() { return baked; }, sim, carve, dropFood, get cell() { return cell; }, get tips() { return tips; }, get store() { return store; }, get foods() { return foods; }, get home() { return home; }, get brood() { return brood; } };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__af = { S, cam, act, sim, carve, dropFood, watch, serializeColony, buildWorld, sdAt, groundPx, entrances, openFrac, get hatched() { return hatched; }, get ants() { return ants; }, get views() { return views; }, get W() { return W; }, get H() { return H; }, get antLen() { return antLen; }, get baked() { return baked && !bakeQueue.length; }, get cell() { return cell; }, get grid() { return { soil, ground, gw, pass }; }, get store() { return store; }, get foods() { return foods; }, get home() { return home; }, get brood() { return brood; }, get chambers() { return chambers; }, get jobs() { return jobs; }, get deliveries() { return deliveries; }, get carved() { return carved; }, get fps() { return fps; } };
 boot();
 })();
 </script>
