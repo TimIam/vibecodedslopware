@@ -1586,8 +1586,15 @@ window.SLOPWARE = {
      "n": 1,
      "date": "2026-11-08T10:57:24-07:00",
      "note": "a photoreal colony across every monitor, founded by a lone queen",
-     "prompts": 5,
-     "tokens": 854676
+     "prompts": 3,
+     "tokens": 512206
+    },
+    {
+     "n": 2,
+     "date": "2027-01-01T21:52:41-07:00",
+     "note": "rebuilt ants, soil and nest, with ants that find their way",
+     "prompts": 2,
+     "tokens": 342470
     }
    ]
   },
