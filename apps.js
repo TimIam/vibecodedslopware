@@ -190,6 +190,16 @@ window.SLOPWARE = {
      "n": 22,
      "date": "2027-01-01T22:44:56-07:00",
      "note": "roll under the bench, and a settings screen"
+    },
+    {
+     "n": 23,
+     "date": "2027-01-01T22:49:00-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 24,
+     "date": "2027-01-01T23:11:26-07:00",
+     "note": "play with your own photo"
     }
    ]
   },
