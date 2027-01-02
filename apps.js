@@ -143,6 +143,16 @@ window.SLOPWARE = {
      "n": 15,
      "date": "2027-01-01T15:35:01-07:00",
      "note": "lasso the pigeons, whirl them and fling them"
+    },
+    {
+     "n": 16,
+     "date": "2027-01-01T15:39:24-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 17,
+     "date": "2027-01-01T19:37:19-07:00",
+     "note": "all six places in one climb, stretchy pink string"
     }
    ]
   },
