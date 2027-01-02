@@ -153,6 +153,16 @@ window.SLOPWARE = {
      "n": 17,
      "date": "2027-01-01T19:37:19-07:00",
      "note": "all six places in one climb, stretchy pink string"
+    },
+    {
+     "n": 18,
+     "date": "2027-01-01T19:45:08-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 19,
+     "date": "2027-01-01T19:51:38-07:00",
+     "note": "twenty skins and livelier menus"
     }
    ]
   },
