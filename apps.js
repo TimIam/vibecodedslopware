@@ -230,6 +230,16 @@ window.SLOPWARE = {
      "n": 30,
      "date": "2027-01-02T08:51:21-07:00",
      "note": "loose string is solid under his wheels"
+    },
+    {
+     "n": 31,
+     "date": "2027-01-02T08:57:51-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 32,
+     "date": "2027-01-02T09:25:56-07:00",
+     "note": "title screen and openings, string clear of his wheels"
     }
    ]
   },
