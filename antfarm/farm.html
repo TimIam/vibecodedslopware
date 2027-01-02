@@ -250,7 +250,7 @@ void main(){
  vec2 gr=vec2(SD(p+vec2(e,0))-SD(p-vec2(e,0)),SD(p+vec2(0,e))-SD(p-vec2(0,e)))/(2.*e);
  float dp=max(0.,p.y-uGround)/uAnt,depthK=mix(1.,.62,1.-exp(-dp/9.));vec4 bed=beds(p);
  float top=exp(-max(0.,(p.y-uGround)/uAnt+.3+.8*(fbm(p/uAnt*.7+uSeed)-.5))*1.5);
- vec3 c;
+ vec3 c;float sand=0.;
  float R=uAnt*.5,t=clamp(sd/R,0.,1.);vec2 nl=normalize(L.xy);
  // lip: the cut edge of the front of the sand
  float lip=smoothstep(-uAnt*.10,0.,sd),face=dot(normalize(gr+1e-4),nl);
@@ -264,12 +264,12 @@ void main(){
   body+=uPale*.50*lip*pow(max(0.,face),2.)+uB*.5*lip*max(0.,-face);
   vec3 air=mix(uDark*.55,uA*.95,hollow*1.35)+uPale*.20*pow(max(0.,dot(hn,normalize(L+vec3(0,0,1)))),18.)*shA;
   float rim=smoothstep(uAnt*.055,0.,abs(sd+n));c=mix(air,body,s)+uPale*.22*rim;
-  if(m.g>.5)c=mix(sky(p),body+uPale*.25*rim,s);
+  if(m.g>.5)c=mix(sky(p),body+uPale*.25*rim,s);sand=s;
  } else {
   G g=grain(p,uGrain);bool solid=maskR(g.c)+(g.id-.5)*.26>.5;
   float damp=smoothstep(2.,12.,dp)*.20,pat=fbm(p/uAnt*vec2(.30,.42)+uSeed+3.);
   vec3 tint=bed.rgb*mix(.90,1.10,pat)*(1.-damp);tint=mix(tint,tint*uTop,top*.85);tint*=1.-.22*bed.a;
-  if(solid){
+  if(solid){sand=1.;
    vec3 col=shade(g,p,uGrain,tint,.72,depthK);
    G s=grain(p+vec2(13.,29.),uGrain*.56);if(s.id>.52&&s.edge>.02)col=mix(col,shade(s,p,uGrain*.56,tint,.6,depthK),.9);
    G b=grain(p+vec2(3.7,8.1),uGrain*1.9);if(b.id>.86&&b.edge>.012&&SD(b.c-vec2(3.7,8.1))<-uGrain*1.1)col=shade(b,p,uGrain*1.9,tint*1.04,.9,depthK);
@@ -291,7 +291,7 @@ void main(){
    float root=smoothstep(.45,.9,fbm(p/uAnt*vec2(3.,2.)));c*=.90+.16*root;
   }
  }
- o=vec4(tone(c*uGain)+(h12(p*uSS+1.3)-.5)/255.,1);
+ o=vec4(tone(c*uGain)+(h12(p*uSS+1.3)-.5)/255.,sand);
 }`;
 const rootVS = HEAD + `layout(location=0)in vec3 a;uniform vec2 uWorld;out float vS;out vec2 vP;void main(){vS=a.z;vP=a.xy;gl_Position=vec4(a.xy/uWorld*2.-1.,0,1);}`;
 const rootFS = HEAD + NOISE + TONE + `in float vS;in vec2 vP;uniform sampler2D uSd;uniform vec2 uGrid;uniform float uAnt,uGain;uniform vec3 uKey,uFill;out vec4 o;
@@ -302,7 +302,7 @@ const quadVS = HEAD + `uniform vec4 uView;out vec2 vW;const vec2 P[3]=vec2[3](ve
 const composeFS = HEAD + `in vec2 vW;uniform sampler2D uSoil,uShadow,uMask;uniform vec2 uWorld,uGrid,uPx;out vec4 o;
 float S(vec2 u,float r){vec2 t=vec2(r)/uWorld;return texture(uShadow,u).r*.25+.125*(texture(uShadow,u+vec2(t.x,0)).r+texture(uShadow,u-vec2(t.x,0)).r+texture(uShadow,u+vec2(0,t.y)).r+texture(uShadow,u-vec2(0,t.y)).r)+.0625*(texture(uShadow,u+t).r+texture(uShadow,u-t).r+texture(uShadow,u+vec2(t.x,-t.y)).r+texture(uShadow,u+vec2(-t.x,t.y)).r);}
 void main(){vec2 uv=vW/uWorld,q=uPx*.25/uWorld;vec3 c=(texture(uSoil,uv+q).rgb+texture(uSoil,uv-q).rgb+texture(uSoil,uv+vec2(q.x,-q.y)).rgb+texture(uSoil,uv+vec2(-q.x,q.y)).rgb)*.25;
- vec4 m=texture(uMask,vW/uGrid);float k=m.r>.5?.42:m.g>.5?0.:.72;float s=S(uv,2.5)*.55+S(uv,8.)*.45;o=vec4(c*(1.-k*smoothstep(0.,.9,s)),1);}`;
+ vec4 m=texture(uMask,vW/uGrid);float sand=texture(uSoil,uv).a,k=mix(m.g>.5?0.:m.r>.5?.42:.72,.42,sand);float s=S(uv,2.5)*.55+S(uv,8.)*.45;o=vec4(c*(1.-k*smoothstep(0.,.9,s)),1);}`;
 const glassFS = HEAD + NOISE + `in vec2 vW;uniform vec4 uView;uniform float uTime,uHasGlass,uAnt;uniform vec3 uKey;out vec4 o;
 void main(){vec2 v=(vW-vec2(uView.x,uView.w))/uView.yz;float vig=smoothstep(.42,1.1,length((v-vec2(.5,.46))*vec2(1.25,1.)));
  float a=vig*.40;vec3 add=vec3(0);
@@ -333,14 +333,20 @@ const antFS = HEAD + TONE + `
 float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
 vec3 bump(vec3 p){return vec3(n3(p),n3(p+5.3),n3(p+9.1))-.5;}
-in vec3 vN,vL,vW,vC;flat in float vM;in float vK;uniform vec3 uKey,uFill,uBounce,uLeafB;uniform sampler2D uSoil;uniform vec2 uWorld;uniform float uGloss,uGain;out vec4 o;
+in vec3 vN,vL,vW,vC;flat in float vM;in float vK;uniform vec3 uKey,uFill,uBounce,uLeafB;uniform sampler2D uSoil;uniform vec2 uWorld;uniform float uGloss,uGain,uAnt;out vec4 o;
 const vec3 L=normalize(vec3(-.42,-.74,.62));
 float box(vec3 R,vec2 c,vec2 s){vec2 q=abs((R.xy-c)/s);return smoothstep(1.,.55,pow(q.x*q.x*q.x+q.y*q.y*q.y,1./3.));}
 void main(){
  int m=int(vM);float lit=fract(vM)/.99;vec3 N=normalize(vN),V=vec3(0,0,1),alb=vC;
+ // 32 and up: dropped food, which settles in behind the front grains and is darker where it touches the sand
+ if(m>=32){m-=32;vec2 su=vW.xy/uWorld,a=vec2(0,uAnt)/uWorld;if(texture(uSoil,su).a>.5)discard;
+  float c=(texture(uSoil,su+a*.03).a+texture(uSoil,su+a*.07).a+texture(uSoil,su+a*.13).a+texture(uSoil,su+a*.20).a)*.25;lit*=1.-.55*c*(m==10?.3:m==9?.45:1.);}
  float dist=length(fwidth(vL));
  if(m<=3&&vK<.5){float f=m==3?16.:m==1?150.:210.,fade=clamp(1.-dist*f*.9,0.,1.);N=normalize(N+bump(vL*vec3(f,f,f))*(m==1?.16:.24)*fade);}
  if(m==11||m==6)N=normalize(N+bump(vL*5.)*.7+bump(vL*17.)*.4);if(m==12)N=normalize(N+bump(vL*6.)*.5+bump(vL*19.)*.35);if(m==13)N=normalize(N+bump(vL*vec3(30.,6.,6.))*.8);
+ float grit=0.;if(m==8||m==16){float q=m==16?15.:3.2,fd=clamp(1.5-dist*q*1.6,0.,1.);vec3 ic=floor(vL*q+bump(vL*q*.7)*.9);grit=h13(ic+3.);N=normalize(N+(vec3(grit,h13(ic+7.),h13(ic+11.))-.5)*(m==16?1.15:.35)*fd);}
+ if(m==17)N=normalize(N+(vK>.5?bump(vL*9.)*.35+bump(vL*34.)*.22:bump(vL*14.)*.75+bump(vL*40.)*.45));
+ if(m==18&&vK<.5)N=normalize(N+bump(vL*30.)*.35);if(m==21||m==22||m==23)N=normalize(N+bump(vL*vec3(4.,16.,16.))*.28);
  if(N.z<0.)N.z*=.3;N=normalize(N);
  float ndv=max(0.,N.z),ndl=max(0.,dot(N,L)),wrap=max(0.,(dot(N,L)+.35)/1.35);vec3 R=reflect(-V,N),Hv=normalize(L+V);
  float F=.045+.955*pow(1.-ndv,5.),sky=.5-.5*R.y;vec3 env=mix(uBounce*.55,uFill*1.25,smoothstep(.25,.75,sky));
@@ -359,13 +365,32 @@ void main(){
  } else if(m==5){col=alb*(uFill*.85+uKey*(.30+.62*wrap)+vec3(.22,.17,.10)*pow(ndv,.7))+uKey*soft*.34;
  } else if(m==6){col=alb*(.75+.5*n3(vL*7.))*(uFill*.8+uKey*ndl*1.1);
  } else if(m==7){float a=atan(vL.y,vL.z),st=smoothstep(.15,.6,sin(a*9.+n3(vL*vec3(9.,2.,2.))*2.));alb=mix(alb*.55,vec3(.74,.62,.42),st*.75);alb*=.85+.3*n3(vL*vec3(40.,8.,8.));col=alb*(uFill*.8+uKey*wrap*1.05)+uKey*soft*.16;
- } else if(m==8){float sp=pow(max(0.,dot(N,Hv)),60.);col=alb*(uFill*.85+uKey*(.42+.50*ndl))+uKey*(soft*.55+sp)+env*F+vec3(.10)*step(.86,n3(vL*9.));
- } else if(m==9||m==10){
-  vec2 uv=(vW.xy+N.xy*vec2(-26.,-30.)*(1.-ndv*.6))/uWorld;vec3 bg=pow(texture(uSoil,uv).rgb,vec3(2.2));float th=pow(ndv,.7);
-  if(m==9){col=bg*mix(vec3(1.,.72,.34),vec3(1.,.42,.05),th)*1.05+vec3(.80,.33,.03)*uKey*(.16+.30*th+.42*smoothstep(-.2,.9,N.y)*(1.-th*.4));}
-  else col=bg*mix(.82,1.08,th)+uKey*.16*smoothstep(.2,.95,N.y);
-  col+=uKey*box(R,vec2(-.36,-.58),vec2(.34,.22))*1.5+env*F*1.3;
- } else if(m==11){float q=n3(vL*3.2)*.6+n3(vL*9.)*.4;alb=mix(alb*.55,vec3(.90,.74,.48),smoothstep(.30,.62,q));if(vL.y<-.35&&vL.z>.1)alb=mix(alb,vec3(.42,.20,.07),.6);col=alb*(uFill*.8+uKey*wrap);
+ } else if(m==8||m==16){ // sugar: clear crystals that pass light on, with a glint here and there
+  float cav=m==16?smoothstep(.28,.62,n3(vL*6.)*.6+n3(vL*15.)*.4):1.,gl=step(.86,grit)*pow(max(0.,dot(N,Hv)),22.);
+  alb=mix(vec3(.78,.72,.63),vec3(1.,.985,.95),cav)*(.90+.16*grit);
+  col=alb*(uFill*amb*.82+uKey*(.20+.80*wrap)+uBounce*.45*max(0.,N.y))+uKey*(gl*1.5+soft*.10)+env*F*.5;
+ } else if(m==9){ // honey: dark where deep, glowing at the lower edge where the light comes out
+  float th=pow(ndv,.8),glow=smoothstep(-.35,.85,N.y*.8+N.x*.35);vec3 deep=mix(vec3(1.,.50,.05),vec3(.78,.27,.012),th);
+  col=deep*(uFill*.55+uKey*(.30+.34*wrap+.50*glow))+vec3(1.,.55,.10)*uKey*.22*pow(1.-ndv,2.);
+  col+=uKey*(box(R,vec2(-.36,-.58),vec2(.30,.20))*1.2+.25*box(R,vec2(.52,-.40),vec2(.10,.26)))+env*F*vec3(.55,.40,.22);
+ } else if(m==10){ // water: a lens, so the garden shows upside down inside it
+  vec2 off=-N.xy*uAnt*vec2(1.5,1.9)*(.35+.65*(1.-ndv));vec2 uv=clamp((vW.xy+off)/uWorld,.002,.998);vec3 bg=pow(texture(uSoil,uv).rgb,vec3(2.2));
+  float rim=pow(1.-ndv,2.2),low=smoothstep(.05,.95,N.y+N.x*.25);col=bg*mix(1.02,.34,rim*(1.-low))+(uKey*.20+uFill*.10)*low*low;col*=1.-.45*smoothstep(.55,.80,length(N.xy))*(1.-low);
+  col+=uKey*(box(R,vec2(-.36,-.58),vec2(.20,.15))*1.9+.22*box(R,vec2(.55,-.35),vec2(.07,.24)))+env*F*.9;
+ } else if(m==11||m==17){ // bread: a baked crust round an airy crumb
+  float q=n3(vL*(m==17?5.:2.6)),fine=n3(vL*(m==17?24.:9.)),cr=m==17?smoothstep(.25,.75,vK):smoothstep(.60,.72,n3(vL*1.3+6.));
+  vec3 inn=mix(vec3(.66,.47,.25),vec3(.90,.77,.54),smoothstep(.2,.7,q*.5+fine*.5)),crust=mix(vec3(.20,.075,.022),vec3(.58,.29,.085),smoothstep(.2,.8,q*.65+fine*.35));
+  alb=mix(inn,crust,cr);float hole=m==17?clamp(1.-vK*-1.,0.,1.):1.;col=alb*hole*(uFill*amb*.75+uKey*(.10+.92*wrap)+uBounce*.4*max(0.,N.y))+inn*uKey*.10*(1.-cr)+uKey*soft*.14*cr;
+ } else if(m==18){ // honeycomb: wax walls, cells brimming with honey
+  if(vK>.5){vec3 deep=mix(vec3(.98,.50,.07),vec3(.60,.19,.015),n3(vL*7.)*.55+.45*ndv);col=deep*(uFill*.45+uKey*(.30+.38*wrap))+uKey*box(R,vec2(-.36,-.58),vec2(.42,.34))*.85+env*F;}
+  else{alb=mix(vec3(.60,.34,.085),vec3(.90,.64,.25),n3(vL*9.)*.6+.4*max(0.,N.z));col=alb*(uFill*amb*.8+uKey*(.16+.80*wrap))+vec3(.55,.24,.03)*uKey*.20*(1.-ndv)+uKey*soft*.20;}
+ } else if(m==21){ // sunflower seed
+  float w=abs(vL.y)/max(.12,.56*pow(max(0.,1.-vL.x*vL.x),.6)),st=sin((vL.y*13.+n3(vL*vec3(1.6,5.,1.))*1.6)*(1.1-.35*vL.x));alb=mix(vec3(.045,.038,.036),vec3(.74,.69,.60),smoothstep(.30,.75,st)*(.75+.25*n3(vL*vec3(5.,30.,5.))));
+  alb=mix(alb,vec3(.66,.58,.45),smoothstep(.80,.98,w)*.7+smoothstep(-.86,-.97,vL.x));col=alb*(uFill*amb*.9+uKey*wrap*1.1)+uKey*soft*.15+env*F*.4;
+ } else if(m==22){ // pumpkin seed
+  alb*=.84+.3*n3(vL*vec3(3.,9.,3.));alb=mix(alb,vec3(.90,.84,.64),smoothstep(.25,.75,vK)*.8);col=alb*(uFill*amb*.9+uKey*(.08+wrap))+uKey*soft*.20+env*F*.4;
+ } else if(m==23){ // wheat and millet
+  alb*=.78+.42*n3(vL*vec3(3.,11.,11.));alb=mix(alb,alb*.38,smoothstep(.25,.75,vK));col=alb*(uFill*amb*.85+uKey*(.10+wrap))+uKey*soft*.24+env*F*.4;
  } else if(m==12){float q=n3(vL*2.3),b=n3(vL*vec3(3.,9.,3.)),s=n3(vL*26.);alb*=.62+.55*q+.30*b;alb*=.84+.32*s;float mo=smoothstep(.15,.75,-N.y+n3(vL*4.)*.9-.55);alb=mix(alb,vec3(.10,.15,.03)*(.7+.9*s),mo*.75);col=alb*(uFill*amb+uKey*ndl*1.15+uBounce*.4*max(0.,N.y));
  } else if(m==13){alb*=.6+.9*n3(vL*vec3(22.,5.,5.));col=alb*(uFill*.9+uKey*wrap*1.1);
  } else if(m==14){alb*=.84+.28*n3(vL*vec3(14.,26.,26.));col=alb*(uFill*.9+uKey*wrap*.95)+uKey*soft*.06;
@@ -458,7 +483,7 @@ function render(t, dt) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const grass = (from, n, z) => { if (!S.stones) return; const p = P.blade; gl.useProgram(p.p); setView(p, v); gl.uniform1f(p.u.uTime, t % 1000); gl.uniform1f(p.u.uAnt, antLen); gl.uniform1f(p.u.uGain, l.gain); gl.uniform3fv(p.u.uKey, l.key); gl.uniform3fv(p.u.uFill, l.fill); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); drawBlades(p, from, n, z); gl.depthMask(true); gl.disable(gl.BLEND); };
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); grass(0, bladeN[0], -1);
-    p = P.ant; gl.useProgram(p.p); setView(p, v); for (const [n, k] of [['uKey', l.key], ['uFill', l.fill], ['uBounce', l.bounce]]) gl.uniform3fv(p.u[n], k); gl.uniform1f(p.u.uGloss, sp.gloss); gl.uniform1f(p.u.uGain, l.gain); gl.uniform2f(p.u.uWorld, W, H); gl.uniform1i(p.u.uSoil, 0); drawAll();
+    p = P.ant; gl.useProgram(p.p); setView(p, v); for (const [n, k] of [['uKey', l.key], ['uFill', l.fill], ['uBounce', l.bounce]]) gl.uniform3fv(p.u[n], k); gl.uniform1f(p.u.uGloss, sp.gloss); gl.uniform1f(p.u.uAnt, antLen); gl.uniform1f(p.u.uGain, l.gain); gl.uniform2f(p.u.uWorld, W, H); gl.uniform1i(p.u.uSoil, 0); drawAll();
     grass(bladeN[0], bladeN[1], 1);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     p = P.glass; gl.useProgram(p.p); gl.bindVertexArray(emptyVAO); gl.uniform4f(p.u.uView, v.wx, v.ww, v.wh, 0); gl.uniform1f(p.u.uTime, t % 100); gl.uniform1f(p.u.uAnt, antLen); gl.uniform1f(p.u.uHasGlass, S.glass ? 1 : 0); gl.uniform3fv(p.u.uKey, l.key); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND);
@@ -476,9 +501,11 @@ const hash3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7
 const noise3 = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), f = (t) => t * t * (3 - 2 * t), u = f(x - i), v = f(y - j), w = f(z - k); const e = (c) => lerp(lerp(hash3(i, j, c), hash3(i + 1, j, c), u), lerp(hash3(i, j + 1, c), hash3(i + 1, j + 1, c), u), v); return lerp(e(k), e(k + 1), w); };
 
 // surface nets: one vertex per cell the surface crosses, a quad per edge it crosses
-function sculpt(f, b, h, kind) {
+function sculpt(f, b, h, kind, skip) {
   const nx = Math.ceil((b[3] - b[0]) / h) + 2, ny = Math.ceil((b[4] - b[1]) / h) + 2, nz = Math.ceil((b[5] - b[2]) / h) + 2, g = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), at = (i, j, k) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) g[at(i, j, k)] = f(b[0] + (i - .5) * h, b[1] + (j - .5) * h, b[2] + (k - .5) * h);
+  // with skip, blocks of 4 whose middle is further than that from the surface are not looked into
+  const B = skip ? 4 : 1; for (let k0 = 0; k0 < nz; k0 += B) for (let j0 = 0; j0 < ny; j0 += B) for (let i0 = 0; i0 < nx; i0 += B) { const d = skip ? f(b[0] + (i0 + 1) * h, b[1] + (j0 + 1) * h, b[2] + (k0 + 1) * h) : 0, far = skip && Math.abs(d) > skip;
+    for (let k = k0; k < k0 + B && k < nz; k++) for (let j = j0; j < j0 + B && j < ny; j++) for (let i = i0; i < i0 + B && i < nx; i++) g[at(i, j, k)] = far ? d : f(b[0] + (i - .5) * h, b[1] + (j - .5) * h, b[2] + (k - .5) * h); }
   const v = [], ix = [], e = h * .35;
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     let sx = 0, sy = 0, sz = 0, n = 0;
@@ -517,7 +544,31 @@ const MANDM = (h) => sculpt((x, y, z) => { let d = cap(x, y * 1, z * 1.5, 0, 0, 
 const FEMUR = tube(t => .55 + .55 * Math.sin(Math.pow(t, .8) * Math.PI) - .1 * t, 9, 8), TIBIA = tube(t => .50 + .42 * S3(0, .5, t) + (t > .93 ? .2 : 0) - .1 * S3(.8, 1, t), 9, 7);
 const TARSUS = tube(t => (.55 - .2 * t) * (.72 + .5 * Math.pow(Math.abs(Math.sin(t * Math.PI * 4.5)), .6)) + (t > .95 ? .2 : 0), 18, 6), SCAPE = tube(t => .55 + .5 * t * t + (t < .06 ? .35 : 0), 8, 7), FUNIC = tube(t => (.62 + .42 * t) * (.74 + .34 * Math.pow(Math.abs(Math.sin(t * Math.PI * 9)), .55)) * (t > .97 ? .6 : 1), 40, 7, t => -.9 * t * t);
 const rockF = (s) => (x, y, z) => { let d = ell(x, y, z, 0, 0, 0, 1, .66, .7); for (let i = 0; i < 7; i++) { const a = hash3(i, s, 1) * TAU, b = hash3(i, s, 2) * 2 - 1, c = Math.sqrt(1 - b * b); d = smax(d, (x * Math.cos(a) * c + y * Math.sin(a) * c * 1.35 + z * b) - .60 - .24 * hash3(i, s, 3), .10); } return d + (noise3(x * 3.1 + s, y * 3.1, z * 3.1) - .5) * .16 + (noise3(x * 9 + s, y * 9, z * 9) - .5) * .04; };
-const crumbF = (x, y, z) => ell(x, y, z, 0, 0, 0, 1, .82, .8) + (noise3(x * 2.3, y * 2.3 + 4, z * 2.3) - .5) * .7 + Math.max(0, .62 - noise3(x * 6, y * 6, z * 6) * 1.5) * .22;
+const crumbF = (x, y, z) => { let d = ell(x, y, z, 0, 0, 0, 1, .74, .8) + (noise3(x * 1.7 + 3, y * 1.7 + 4, z * 1.7) - .5) * .75; for (let i = 0; i < 9; i++) { const a = hash3(i, 1, 5) * TAU, b = hash3(i, 2, 5) * 2 - 1, c = Math.sqrt(1 - b * b), r = .16 + .16 * hash3(i, 3, 5); d = smax(d, r - Math.hypot(x - Math.cos(a) * c * .86, y - Math.sin(a) * c * .66, z - b * .72), .07); } return d; };
+// ---- food. Each piece comes in four stages, from whole to nearly gone; y points down and the ground is at 0
+// the same kind of noise from a table, many times faster: these models are detailed and are made while the page loads
+const NT = (() => { const r = srand(21), t = new Float32Array(32768); for (let i = 0; i < 32768; i++) t[i] = r(); return t; })();
+const noiseT = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let u = x - i, v = y - j, w = z - k; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); w *= w * (3 - 2 * w); const a = i & 31, a1 = i + 1 & 31, b = (j & 31) << 5, b1 = (j + 1 & 31) << 5, c = (k & 31) << 10, c1 = (k + 1 & 31) << 10, m = 1 - u; return ((NT[a | b | c] * m + NT[a1 | b | c] * u) * (1 - v) + (NT[a | b1 | c] * m + NT[a1 | b1 | c] * u) * v) * (1 - w) + ((NT[a | b | c1] * m + NT[a1 | b | c1] * u) * (1 - v) + (NT[a | b1 | c1] * m + NT[a1 | b1 | c1] * u) * v) * w; };
+const bites = (d, x, y, z, st, list) => { for (let i = 0; i < list.length && i < st * 3; i++) { const [a, b, c, r] = list[i]; d = smax(d, r + (noiseT(x * 7 + i, y * 7, z * 7) - .5) * .16 * r * 3 - Math.hypot(x - a, y - b, z - c), .05); } return d; };
+const LUMPB = [[1, -1, .7, .62], [-1, -1, .9, .42], [1, .2, 1, .40], [.5, -1.15, 0, .85], [-.9, -.9, -.4, .75], [1.2, .3, -.2, .75], [-.6, -1, .6, .95], [.9, -.5, .6, .95], [-1.3, .1, 0, .75]];
+const lumpF = (st) => (x, y, z) => { const q = (v) => Math.max(Math.abs(v) - .86, 0); let d = Math.hypot(q(x), q(y), q(z)) + Math.min(Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) - .86, 0) - .11; if (Math.abs(d) > .45) return d; d = bites(d, x, y, z, st, LUMPB); return d + (noiseT(x * 5, y * 5, z * 5) - .5) * .10 + (noiseT(x * 13, y * 13, z * 13) - .5) * .085; };
+const HOLES = (() => { const r = srand(11), o = []; for (let i = 0; i < 120; i++) { const big = r() < .22; o.push([r() * 2 - 1, -r() * 1.3, r() * 1.3 - .65, big ? .10 + r() * .07 : .035 + r() * .05]); } return o; })();
+const BREADB = [[.62, -.98, .2, .40], [.72, -.42, .3, .30], [.20, -1.22, .3, .32], [.75, -.6, 0, .55], [.3, -1.2, .1, .50], [1, -.1, 0, .42], [-.1, -1.1, .2, .60], [.5, -.5, .1, .55], [-.9, -.9, .2, .40]];
+const loafF = (x, y, z) => { const t = ell(x, y, z, -.18, -.02, -.10, 1.02, 1.08, .78); return smax(t, y - .06, .12); };
+const breadF = (st) => (x, y, z) => { let d = loafF(x, y, z), n = (noiseT(x * 2.4 + 2, y * 2.4, z * 2.4) - .5) * .42 + (noiseT(x * 7, y * 7, z * 7) - .5) * .10; d = smax(d, (x * .80 + z * .25 - y * .10) - .50 + n, .04); d = smax(d, z * .96 - x * .10 - .22 + n * .7, .04); if (d > .3 || d < -.3) return d; d = bites(d, x, y, z, st, BREADB);
+  if (d < .04 && loafF(x, y, z) < -.055) for (const h of HOLES) { const dx = x - h[0], dy = y - h[1], dz = (z - h[2]) * .8; const q = .64 * dx * dx + dy * dy + dz * dz, m = h[3] - d + .025; if (m > 0 && q < m * m) d = smax(d, h[3] - Math.sqrt(q), .025); } return d; };
+const hexD = (x, y) => { const c = .115, h = c * .866; let b = 9; const j0 = Math.round(y / (h * 1)); for (let j = j0 - 1; j <= j0 + 1; j++) { const o = j & 1 ? c * .5 : 0, i = Math.round((x - o) / c), px = Math.abs(x - o - i * c), py = Math.abs(y - j * h), d = Math.max(px, px * .5 + py * .866); if (d < b) { b = d; hexI = i * 31 + j * 17; } } return c * .5 - b; }; let hexI = 0;
+const COMBB = [[.42, -.60, 0, .17], [.10, -.66, 0, .13], [.45, -.34, 0, .12], [.28, -.52, 0, .24], [-.1, -.64, 0, .17], [.44, -.22, 0, .17], [0, -.50, 0, .25], [.3, -.3, 0, .22], [-.36, -.56, 0, .22]];
+const combBody = (st) => (x, y, z) => { let d = Math.max(Math.abs(x) - .40 + (noiseT(x * 4, y * 6, 2) - .5) * .18, Math.abs(y + .27) - .33 + (noiseT(x * 7, y * 3, 5) - .5) * .15); for (let i = 0; i < st * 3; i++) { const b = COMBB[i]; d = Math.max(d, b[3] + (noiseT(x * 12, y * 12, i) - .5) * .09 - Math.hypot(x - b[0], y - b[1])); } return smax(d, Math.abs(z) - .10, .02); };
+const combF = (st) => { const f = combBody(st); return (x, y, z) => { const d = f(x, y, z); if (d > .05) return d; const w = hexD(x, y), fill = hash3(hexI, 4, 2) < .74 ? .070 + .018 * hash3(hexI, 1, 1) - (w < .05 ? (.05 - w) * .25 : 0) : .0; return Math.max(d, Math.min(w - .011, z - fill) ); }; };
+const combK = (x, y, z) => { const w = hexD(x, y); return w > .012 && z < .094 && z > .045 && hash3(hexI, 4, 2) < .74 ? 1 : 0; };
+// honey running out of the comb into a puddle
+const puddleF = (x, y, z) => { const a = Math.atan2(z, x), R = 1 + .10 * Math.sin(a * 3 + 1) + .07 * Math.sin(a * 5 + 2.2); let d = ell(x / R, y, z / R, 0, .04, 0, .72, .25, .5); d = smin(d, ell(x, y, z, .62, .04, .14, .26, .17, .2), .14); d = smin(d, ell(x, y, z, -.66, .04, .06, .22, .14, .2), .12); d = smin(d, ell(x, y, z, .12, -.10, .22, .34, .17, .22), .2); return smax(d, y - .14, .05); };
+const dripF = (x, y, z) => { let d = 9; for (const [a, t, l, w] of [[-.245, -.47, .40, .034], [-.02, -.25, .28, .044], [.20, -.37, .34, .030]]) { let e = cap(x, y, z, a, t, -.01, a + .010, t + l, .01, w * .55, w * .85); e = smin(e, ell(x, y, z, a, t - .005, -.01, .062, .042, .03), .05); e = smin(e, ell(x, y, z, a + .010, t + l, .012, w * 1.25, w * 1.7, w * 1.15), .05); d = Math.min(d, e); } return d; };
+const beadF = (x, y, z) => { let d = ell(x, y, z, 0, -.46, 0, .90, .60, .84); d = smin(d, ell(x, y, z, 0, -.02, 0, .84, .22, .76), .18); return smax(d, y - .10, .12); };
+const sunF = (x, y, z) => { const t = clamp(x, -1, 1), w = Math.pow(Math.max(0, 1 - t * t), .62) * (.53 - .20 * t); const k = Math.hypot(y / Math.max(.03, w), z / Math.max(.02, w * .58)); return Math.max((k - 1) * Math.max(.03, w) * .55, Math.abs(x) - .985); };
+const pumpF = (x, y, z) => { const t = clamp(x, -1, 1), w = Math.pow(Math.max(0, 1 - t * t), .5) * (.60 - .18 * t); const e = (Math.abs(y) - w) * .8, rim = 1 - S3(.0, .13, Math.abs(e + .07)); return Math.max(smax(e, Math.abs(z) - .115 - .05 * rim + .05 * (y * y), .08), Math.abs(x) - .97); };
+const wheatF = (x, y, z) => { let d = ell(x, y, z, 0, 0, 0, 1, .42, .40); return smax(d, .085 - Math.hypot(y * 1.0, z - .41) + Math.max(0, Math.abs(x) - .7) * .5, .10); };
 const larvaF = (x, y, z) => { const t = clamp(x * .5 + .5, 0, 1), cz = .42 * x * x - .15, r = .44 * Math.pow(Math.sin(clamp(t * .86 + .1, 0, 1) * Math.PI), .55); return Math.hypot(Math.max(0, Math.abs(x) - 1) * 2, y, z - cz) - r * (1 + .07 * Math.sin(t * 40)) ; };
 const pelletF = (x, y, z) => { let d = 9; for (let i = 0; i < 6; i++) { const a = i * 2.4; d = smin(d, Math.hypot(x - Math.cos(a) * .5, y - Math.sin(a) * .5, z - (i % 3 - 1) * .45) - .42 - .12 * hash3(i, 3, 1), .12); } return d + (noise3(x * 5, y * 5, z * 5) - .5) * .1; };
 const cubeF = (x, y, z) => { const q = (v) => Math.max(Math.abs(v) - .72, 0), i = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) - .72; return Math.hypot(q(x), q(y), q(z)) + Math.min(i, 0) - .17 + (noise3(x * 4, y * 4, z * 4) - .5) * .14; };
@@ -536,9 +587,10 @@ const MESHES = [], A_ = 840, LOD = [
   { head: mesh(HEADM(.0125), A_), body: mesh(BODY(0, .0125), A_), gaster: mesh(GASTERM(.0155), A_), mand: mesh(MANDM(.008), A_ * 2) },
   { head: mesh(HEADM(.0052), 420), body: mesh(BODY(0, .0052), 420), gaster: mesh(GASTERM(.0062), 420), mand: mesh(MANDM(.0032), 840) }];
 const M = { qbody: mesh(BODY(1, .0062), 4), qgaster: mesh(QGASTERM(.0078), 4), femur: mesh(FEMUR, A_ * 6), tibia: mesh(TIBIA, A_ * 6), tarsus: mesh(TARSUS, A_ * 6), scape: mesh(SCAPE, A_ * 2), funic: mesh(FUNIC, A_ * 2),
-  rock: [1, 2, 3, 4].map(s => mesh(sculpt(rockF(s), [-1.2, -1, -1, 1.2, 1, 1], .065), 120)), crumb: mesh(sculpt(crumbF, [-1.4, -1.3, -1.3, 1.4, 1.3, 1.3], .085), 800), cube: mesh(sculpt(cubeF, [-1.1, -1.1, -1.1, 1.1, 1.1, 1.1], .13), 1400), pellet: mesh(sculpt(pelletF, [-1.2, -1.2, -1.2, 1.2, 1.2, 1.2], .15), 900),
-  larva: mesh(sculpt(larvaF, [-1.3, -.6, -.8, 1.3, .6, .8], .07), 200), ball: mesh(sculpt((x, y, z) => Math.hypot(x, y, z) - 1, [-1.1, -1.1, -1.1, 1.1, 1.1, 1.1], .12), 1400), seed: mesh(tube(t => .02 + .5 * Math.pow(Math.sin(Math.pow(t, .7) * Math.PI), .8), 18, 14), 1400),
-  drop: mesh(sculpt((x, y, z) => { const h = ell(x, y, z, 0, .25, 0, 1, .92, .9); return smax(h, y - .28, .22); }, [-1.1, -.8, -1, 1.1, .45, 1], .055), 60), cap: mesh(sculpt((x, y, z) => smax(ell(x, y, z, 0, .1, 0, 1, .85, 1), y - .12 + .10 * (x * x + z * z), .12), [-1.1, -.9, -1.1, 1.1, .3, 1.1], .07), 40), stem: mesh(tube(t => .5 + .16 * t * t + .05 * Math.sin(t * 9), 10, 10, t => .25 * Math.sin(t * 2.2)), 40), twig: mesh(tube(t => (.55 - .2 * t) * (1 + .22 * Math.pow(Math.abs(Math.sin(t * 8)), 8)) + .03 * Math.sin(t * 37), 40, 9, t => .9 * Math.sin(t * 5) * (1 - t)), 20) };
+  rock: [1, 2, 3, 4].map(s => mesh(sculpt(rockF(s), [-1.2, -1, -1, 1.2, 1, 1], .065), 120)), crumb: mesh(sculpt(crumbF, [-1.5, -1.3, -1.3, 1.5, 1.3, 1.3], .085), 1600), cube: mesh(sculpt(cubeF, [-1.1, -1.1, -1.1, 1.1, 1.1, 1.1], .13), 1400), pellet: mesh(sculpt(pelletF, [-1.2, -1.2, -1.2, 1.2, 1.2, 1.2], .15), 900),
+  larva: mesh(sculpt(larvaF, [-1.3, -.6, -.8, 1.3, .6, .8], .07), 200), ball: mesh(sculpt((x, y, z) => Math.hypot(x, y, z) - 1, [-1.1, -1.1, -1.1, 1.1, 1.1, 1.1], .12), 1400), sun: mesh(sculpt(sunF, [-1.05, -.65, -.42, 1.05, .65, .42], .055), 900), pump: mesh(sculpt(pumpF, [-1.05, -.75, -.25, 1.05, .75, .25], .05, (x, y) => { const w = Math.pow(Math.max(0, 1 - x * x), .5) * (.60 - .18 * x); return Math.abs(y) > w - .17 || Math.abs(x) > .9 ? 1 : 0; }), 500), wheat: mesh(sculpt(wheatF, [-1.05, -.5, -.5, 1.05, .5, .5], .06, (x, y, z) => z > .18 && Math.abs(y) < .085 ? 1 : 0), 1200),
+  lump: [0, 1, 2, 3].map(st => mesh(sculpt(lumpF(st), [-1.15, -1.15, -1.15, 1.15, 1.15, 1.15], .062, null, .36), 120)), bread: [0, 1, 2, 3].map(st => mesh(sculpt(breadF(st), [-1.3, -1.2, -1, 1, .2, .6], .040, (x, y, z) => loafF(x, y, z) > -.07 && y < .0 ? 1 : 0, .29), 40)),
+  comb: [0, 1, 2, 3].map(st => mesh(sculpt(combF(st), [-.52, -.70, -.12, .52, .14, .12], .0125, combK, .10), 40)), puddle: mesh(sculpt(puddleF, [-1, -.25, -.65, 1, .2, .65], .034), 60), drip: mesh(sculpt(dripF, [-.34, -.52, -.06, .28, .1, .08], .012), 40), bead: mesh(sculpt(beadF, [-1, -1.25, -1, 1, .2, 1], .06), 200), cap: mesh(sculpt((x, y, z) => smax(ell(x, y, z, 0, .1, 0, 1, .85, 1), y - .12 + .10 * (x * x + z * z), .12), [-1.1, -.9, -1.1, 1.1, .3, 1.1], .07), 40), stem: mesh(tube(t => .5 + .16 * t * t + .05 * Math.sin(t * 9), 10, 10, t => .25 * Math.sin(t * 2.2)), 40), twig: mesh(tube(t => (.55 - .2 * t) * (1 + .22 * Math.pow(Math.abs(Math.sin(t * 8)), 8)) + .03 * Math.sin(t * 37), 40, 9, t => .9 * Math.sin(t * 5) * (1 - t)), 20) };
 
 // ---- plants and roots: seeded, so every window of a wide farm grows the same garden
 let blades = null, bladeN = [0, 0], rootBuf = null, rootN = 0, rocks = [], litter = [];
@@ -626,26 +678,51 @@ function poseAnt(a, t, dt, hi) {
     const c = a.carry, soilC = SOILS[S.soil], g = HP(.182, 0, -.022);
     if (c === 1) part(M.pellet, ...g, yaw, nod, .062, .062, .056, [lerp(soilC.a[0], soilC.b[0], .5), lerp(soilC.a[1], soilC.b[1], .5), lerp(soilC.a[2], soilC.b[2], .5)], 6 + lit);
     else if (c === 3) part(M.cube, ...g, yaw + .5, nod, .052, .052, .052, FOOD_COL.sugar, 8 + lit);
-    else if (c === 4) { const g2 = HP(.06, 0, .01); part(M.seed, ...HP(.145, 0, -.01), yaw + .25, nod + .5, .25, .12, .12, FOOD_COL.seeds, 7 + lit); }
+    else if (c === 4) { part(M.wheat, ...HP(.155, 0, 0), yaw + .35, nod + .3, .105, .115, .115, FOOD_COL.seeds, 23 + lit); }
     else if (c === 5 || c === 7) part(M.ball, ...g, yaw, nod, .042, .042, .042, c === 5 ? FOOD_COL.honey : FOOD_COL.water, (c === 5 ? 9 : 10) + lit);
     else part(M.crumb, ...g, yaw, nod, .070, .070, .070, FOOD_COL.crumb, 11 + lit);
   }
 }
-const FOOD_COL = { sugar: [.92, .90, .86], seeds: [.34, .22, .11], honey: [1, .5, .1], crumb: [.74, .52, .27], water: [.9, .95, 1] };
+const FOOD_COL = { sugar: [.92, .90, .86], seeds: [.72, .46, .17], honey: [1, .5, .1], crumb: [.74, .52, .27], water: [.9, .95, 1] };
 function flat(z) { Fx = 1; Fy = 0; Fz = 0; Sx = 0; Sy = 1; Sz = 0; Ux = 0; Uy = 0; Uz = 1; Pz = z; }
-function morsel(type, x, y, z, k, r, lit) { flat(z); SC = antLen; Px = x; Py = y; const a = r() * TAU;
-  if (type === 'sugar') part(M.cube, 0, 0, 0, a, (r() - .5), .062 * k, .062 * k, .062 * k, FOOD_COL.sugar, 8 + lit);
-  else if (type === 'seeds') { const y1 = (r() - .5) * .9 + (r() < .5 ? Math.PI : 0); part(M.seed, -.12 * k * Math.cos(y1), -.12 * k * Math.sin(y1), 0, y1, (r() - .5) * .5, .25 * k, .125 * k, .125 * k, [.34 + r() * .1, .22 + r() * .07, .11], 7 + lit); }
-  else if (type === 'crumb') part(M.crumb, 0, 0, 0, a, (r() - .5), .10 * k, .10 * k, .10 * k, FOOD_COL.crumb, 11 + lit);
-  else part(M.ball, 0, 0, 0, 0, 0, .062 * k, .055 * k, .06 * k, FOOD_COL[type], (type === 'honey' ? 9 : 10) + lit); }
+// a mesh at x, y, z lying on a surface that faces n, its long axis turned by a
+function lay(M, x, y, z, n, a, sx, sy, sz, c, mat) { const l = Math.hypot(n[0], n[1], n[2]), nx = n[0] / l, ny = n[1] / l, nz = n[2] / l; let X = [Math.cos(a), Math.sin(a), 0]; const d = X[0] * nx + X[1] * ny; X = [X[0] - d * nx, X[1] - d * ny, -d * nz]; const m = Math.hypot(...X) || 1; X = X.map(v => v / m); const Y = [ny * X[2] - nz * X[1], nz * X[0] - nx * X[2], nx * X[1] - ny * X[0]]; put(M, x, y, z, X.map(v => v * sx), Y.map(v => v * sy), [nx * sz, ny * sz, nz * sz], c, mat); }
+const SEEDS = [[() => M.sun, .165, .165, .155, [1, 1, 1], 21], [() => M.wheat, .105, .115, .115, FOOD_COL.seeds, 23], [() => M.pump, .145, .135, .135, [.50, .56, .25], 22], [() => M.ball, .034, .034, .034, [.86, .62, .22], 23]];
+function seedAt(k, x, y, z, n, a, s, mat) { const e = SEEDS[k], A = antLen * s; lay(e[0](), x, y, z, n, a, e[1] * A, e[2] * A, e[3] * A, e[4], e[5] + mat); }
+// one piece of food, as stored in the larder
+function morsel(type, x, y, z, k, r, lit) { const a = r() * TAU, n = [r() - .5, r() * -.7, .9], A = antLen * k;
+  if (type === 'sugar') lay(M.cube, x, y, z, n, a, .050 * A, .046 * A, .050 * A, FOOD_COL.sugar, 8 + lit);
+  else if (type === 'seeds') seedAt(r() * 2.99 | 0, x, y, z, n, (r() - .5) * .9, .82 * k, lit);
+  else if (type === 'crumb') lay(M.crumb, x, y, z, n, a, .088 * A, .088 * A, .088 * A, FOOD_COL.crumb, 11 + lit);
+  else { flat(z); SC = antLen; Px = x; Py = y; part(M.ball, 0, 0, 0, 0, 0, .062 * k, .055 * k, .06 * k, FOOD_COL[type], (type === 'honey' ? 9 : 10) + lit); } }
 const surfY = (f, x) => { const g = groundPx(x); return f.y < g + antLen * .5 ? g : floorY(x, f.y - antLen * .3); };
+// a heap: every seed is let down where it comes to rest lowest, so the last ones lie on top and are taken first
+const heaps = new Map();
+function heapOf(sd, n) { let h = heaps.get(sd); if (h) return h; const r = srand(sd * 97 + 5); h = []; if (heaps.size > 60) heaps.clear();
+  const drop = (k, rad, spread) => { let best = null; for (let t = 0; t < 12; t++) { const a = r() * TAU, q = Math.sqrt(r()) * spread, x = Math.cos(a) * q, z = Math.sin(a) * q * .45; let y = rad * .5; for (const o of h) { const d = Math.hypot(o.x - x, o.z - z), s = (o.rad + rad) * .86; if (d < s) y = Math.max(y, o.y + Math.sqrt(s * s - d * d) * .78); } const c = y + q * .62; if (!best || c < best.c) best = { k, x, y, z, rad, c }; } best.a = (r() - .5) * 2.4 + (r() < .5 ? Math.PI : 0); best.n = [best.x * .5 + (r() - .5) * .7, -.55 - r() * .5, .85]; best.s = .88 + r() * .24; h.push(best); };
+  for (let i = 0; i < n; i++) drop([0, 1, 2, 0, 1][i % 5], [.115, .075, .10][[0, 1, 2, 0, 1][i % 5]], .46); h.main = h.length; for (let i = 0; i < 16; i++) drop(3, .032, .62); heaps.set(sd, h); return h; }
 function poseFood(f) {
-  const r = srand(f.seed * 97), R = foodRadius(f), lit = .99;
-  if (f.type === 'honey' || f.type === 'water') { flat(antLen * .05); SC = R * 1.25; Px = f.x; Py = f.y - SC * .16 + antLen * .03; part(M.drop, 0, 0, 0, 0, 0, 1, f.type === 'honey' ? .82 : .9, 1, FOOD_COL[f.type], (f.type === 'honey' ? 9 : 10) + lit); return; }
-  const w = f.type === 'sugar' ? .125 : f.type === 'seeds' ? .21 : .18, per = Math.ceil(Math.sqrt(f.amt * 2)) + 1; let i = 0, row = 0, n = per;
-  for (let k = 0; k < f.amt; k++) { if (i >= n) { i = 0; row++; n = Math.max(1, n - 1); } const d = (k % 3 - 1), x = f.x + ((i - (n - 1) / 2) * w + (r() - .5) * w * .4) * antLen; morsel(f.type, x, (f.vy ? f.y : surfY(f, x)) - antLen * (w * .36 + row * w * .58 - d * .015), antLen * d * .07, .85 + r() * .35, r, lit); i++; }
+  const r = srand(f.seed * 97), A = antLen, mat = 32 + .99, left = clamp(f.amt / f.max, 0, 1), e = A * .35, at = (x) => f.vy ? f.y : surfY(f, x), tilt = f.vy ? 0 : clamp(Math.atan2(at(f.x + e) - at(f.x - e), e * 2), -.5, .5), flip = f.seed & 1 ? 1 : -1;
+  const stage = (v) => v > .78 ? 0 : v > .5 ? 1 : v > .24 ? 2 : 3;
+  // a model standing on the ground at dx: turned by the slope and a, seen from a little to one side and above
+  const stand = (M, dx, up, z, a, yaw, s, c, m, mir = 1, nod = .16) => { const x = f.x + dx * A, y = at(x) - up * A, t = tilt + a, ca = Math.cos(t), sa = Math.sin(t), cy = Math.cos(yaw), sy = Math.sin(yaw), cn = Math.cos(nod), sn = Math.sin(nod), R = (p, q, w) => { const X = p * cy + w * sy, Z = -p * sy + w * cy, Y = q * cn + Z * sn, W = Z * cn - q * sn; return [(X * ca - Y * sa) * s * A, (X * sa + Y * ca) * s * A, W * s * A]; }; put(M, x, y, z * A, R(mir, 0, 0), R(0, 1, 0), R(0, 0, 1), c, m + mat); };
+  const loose = (n, w, fn) => { for (let i = 0; i < n; i++) { const a = (r() - .5) * 2, x = f.x + (a + Math.sign(a) * .35) * w * A, k = r(); fn(x, at(x), (r() * .25 - .1) * A, k); } };
+  if (f.type === 'sugar') {
+    const s = .185; [[-.205, s * .93, -.30, .03, .42], [.215, s * .93, -.34, -.04, -.36], [.02, s * 2.86, -.34, .13, .72]].forEach(([x, up, z, a, yaw], i) => { const v = clamp(left * 3 - i, 0, 1); if (v > 0) stand(M.lump[stage(v)], x * flip, up, z, a * flip, yaw * flip, s, FOOD_COL.sugar, 16, flip, .22); });
+    loose(16, .42, (x, y, z, k) => { const q = (.014 + k * .022) * A; lay(M.cube, x, y - q * .5, z, [r() - .5, -.5, .8], k * 6, q, q, q, FOOD_COL.sugar, 8 + mat); });
+  } else if (f.type === 'seeds') {
+    const h = heapOf(f.seed, f.max); h.forEach((o, i) => { if (i < h.main ? i >= f.amt : (i - h.main) >= 16 * (.35 + .65 * left)) return; if (i >= h.main && left < .8 && o.y > .05) o = { ...o, y: .016 }; const x = f.x + o.x * A; seedAt(o.k, x, at(x) - (o.y * 1.12 + .025) * A, (o.z - .2) * A, o.n, o.a, o.s * 1.14, mat); });
+  } else if (f.type === 'crumb') {
+    stand(M.bread[stage(left)], .05 * flip, -.01, -.30, -.05 * flip, .30 * flip, .56, FOOD_COL.crumb, 17, flip, .14);
+    loose(5 + Math.round(6 * left), .52, (x, y, z, k) => { const q = (.022 + k * k * .055) * A; lay(M.crumb, x, y - q * .55, z, [r() - .5, -.6, .8], k * 9, q, q, q, FOOD_COL.crumb, 11 + mat); });
+  } else if (f.type === 'honey') {
+    const w = .45 + .55 * Math.sqrt(left); stand(M.puddle, 0, .0, -.22, 0, 0, .82 * w, FOOD_COL.honey, 9, flip, .10);
+    if (left > .06) { stand(M.comb[stage(left)], .0, .05, -.42, -.13 * flip, .26 * flip, 1.06, [1, 1, 1], 18, flip, -.10); if (left > .5) stand(M.drip, .0, .05, -.29, -.13 * flip, .26 * flip, 1.06, FOOD_COL.honey, 9, flip, -.10); }
+  } else {
+    const w = Math.cbrt(.12 + .88 * left); stand(M.bead, -.04 * flip, .0, -.25, 0, 0, .40 * w, FOOD_COL.water, 10, flip, 0); stand(M.bead, .50 * flip, .0, -.16, 0, 0, .15 * w, FOOD_COL.water, 10, 1, 0); stand(M.bead, -.56 * flip, .0, -.12, 0, 0, .095 * w, FOOD_COL.water, 10, 1, 0); stand(M.bead, .71 * flip, .0, -.10, 0, 0, .06 * w, FOOD_COL.water, 10, 1, 0);
+  }
 }
-function poseLarder() { const l = chamberOf('larder'); larder.forEach((t, i) => { const c = l[i % l.length], n = i / l.length | 0, p = slot(c === chambers[0] ? { ...c, sx: -.62, rx: c.rx * .45 } : c, n, antLen * .165); morsel(t, p[0], p[1] + antLen * .02, -antLen * .34, .9, srand(i * 31 + 7), .74); }); }
+function poseLarder() { const l = chamberOf('larder'); larder.forEach((t, i) => { const c = l[i % l.length], n = i / l.length | 0, p = slot(c === chambers[0] ? { ...c, sx: -.62, rx: c.rx * .45 } : c, n, antLen * .165); morsel(t, p[0], p[1] - antLen * .07, -antLen * .34, .9, srand(i * 31 + 7), 32.82); }); }
 function poseBrood(b, t) {
   const c = Math.cos(b.a), s = Math.sin(b.a); flat(-antLen * .24); Fx = c; Fy = s; Sx = -s; Sy = c; SC = antLen; Px = b.x; Py = b.y; const lit = .80;
   if (b.st === 0) part(M.ball, 0, 0, 0, 0, 0, .058 * b.s, .036 * b.s, .036 * b.s, [.93, .90, .80], 5 + lit);
@@ -654,7 +731,7 @@ function poseBrood(b, t) {
 }
 function poseScenery() {
   if (!S.stones) return; const lit = .99;
-  for (const s of rocks) { const y = groundPx(s.x); flat(s.z * antLen); SC = s.s; Px = s.x; Py = y - s.s * .30; const c = [lerp(.30, .40, s.w) * s.t, lerp(.29, .32, s.w) * s.t, lerp(.28, .24, s.w) * s.t]; part(M.rock[s.m], 0, 0, 0, s.a, 0, 1, 1, 1, c, 12 + lit); }
+  for (const s of rocks) { const y = groundPx(s.x); flat(s.z * antLen); SC = s.s; Px = s.x; Py = y - s.s * .30; const c = [lerp(.30, .40, s.w) * s.t, lerp(.29, .32, s.w) * s.t, lerp(.28, .24, s.w) * s.t]; part(M.rock[s.m], 0, 0, 0, s.a, 0, 1, 1, 1, c, 44 + lit); }
   for (const l of litter) { const y = groundPx(l.x); flat(-antLen * .55); SC = 1; const bury = Math.max(0, l.y0 - y);
     if (l.k === 'twig') { const x1 = l.x + l.s, a = [l.x, y - antLen * .07, Pz], b = [x1, groundPx(x1) - antLen * .07 + l.a * l.s, Pz]; limb(M.twig, l.f ? a : b, l.f ? b : a, antLen * .085, [.20, .125, .07], 13 + lit, [0, -1, 0]); }
     else { const h = l.s * .78 - bury; if (h < antLen * .2) continue; const a = [l.x, y + antLen * .03, Pz], b = [l.x + Math.sin(l.a) * h, y - h, Pz]; limb(M.stem, a, b, l.s * .085, [.80, .72, .58], 14 + lit, [1, 0, 0]); const R = l.s * .34, c = Math.cos(l.a * .7), s = Math.sin(l.a * .7); put(M.cap, b[0], b[1], b[2] + 1, [c * R, s * R, 0], [-s * R * .8, c * R * .8, 0], [0, 0, R], l.c < .6 ? [.50, .25, .10] : [.62, .47, .29], 15 + lit); } }
