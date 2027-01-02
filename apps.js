@@ -210,6 +210,16 @@ window.SLOPWARE = {
      "n": 26,
      "date": "2027-01-02T01:44:14-07:00",
      "note": "design your own yo-yo"
+    },
+    {
+     "n": 27,
+     "date": "2027-01-02T01:47:47-07:00",
+     "note": "version list"
+    },
+    {
+     "n": 28,
+     "date": "2027-01-02T02:41:14-07:00",
+     "note": "loading screens, and everything loaded before you see it"
     }
    ]
   },
