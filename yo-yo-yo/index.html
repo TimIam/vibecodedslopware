@@ -9,9 +9,6 @@
 <link rel="icon" href="./mark.svg">
 <link rel="stylesheet" href="/site-nav.css">
 <style>:root{--top:52px}body{padding-top:0!important}body.playing{--top:0px}body.playing .site-topbar,body.shot .site-topbar{display:none}.site-topbar{z-index:20}</style>
-  <script type="module" crossorigin src="./assets/index-5wn4GBZd.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/build-BtcxJvKg.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-qIgCDdu0.css">
 <!-- seo -->
 <link rel="canonical" href="https://vibecodedslopware.com/yo-yo-yo/">
 <meta property="og:type" content="website">
@@ -26,6 +23,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Yo, Yo-Yo!","url":"https://vibecodedslopware.com/yo-yo-yo/","description":"You are a forgotten yo-yo with one string and a long way up. Lasso, swing and let go to climb out of the toy box. Fall, and you climb it again.","image":"https://vibecodedslopware.com/og/yo-yo-yo.png","applicationCategory":"Game","operatingSystem":"Any (web browser)","gamePlatform":"Web browser","genre":"climbing · early jam build · 3D","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]},"publisher":{"@type":"Organization","name":"Vibe Coded Slopware","url":"https://vibecodedslopware.com/","sameAs":["https://www.youtube.com/@vibecodedslopware","https://store.steampowered.com/developer/vibecodedslopware","https://github.com/TimIam/vibecodedslopware"]}}</script>
 <!-- /seo -->
+  <script type="module" crossorigin src="./assets/index-BqDCf96G.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/build-BtcxJvKg.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-DSiegi2E.css">
 </head>
 <body>
 <nav class="site-topbar" aria-label="Site">
@@ -52,15 +52,19 @@
   <p class="early">Early build, started January 1, 2027. Nine places, one long climb.</p>
 </main>
 <section id="panel" class="sheet" hidden></section>
-<div id="load">Untangling…</div>
+<div id="load" role="status" aria-live="polite"><div class="wait">
+  <p id="loadNo"></p><h2 id="loadName">Untangling…</h2>
+  <div class="reel" aria-hidden="true"><i id="loadBar"></i><span id="loadYo"><b></b></span></div>
+  <p id="loadTip"></p>
+</div></div>
 <script>
 // If the game cannot start, say why. main.ts adds .gone once it is running.
 (function () {
   var box = document.getElementById('load'), said = false;
   function say(text) { if (said || box.classList.contains('gone')) return; said = true; box.textContent = ''; var d = document.createElement('div'), b = document.createElement('button'); d.className = 'sorry'; d.append(text, document.createElement('br')); b.className = 'main'; b.textContent = 'Try again'; b.onclick = function () { location.reload(); }; d.append(b); box.append(d); }
-  addEventListener('error', function (e) { say(/webgl/i.test(e.message || '') ? 'This browser has no 3D graphics (WebGL) switched on, and the game needs it.' : 'Something snapped while loading.'); }, true);
+  addEventListener('error', function (e) { if (e.target && e.target.tagName === 'LINK') return; /* a place fetched ahead of time: main.ts tries again */ say(/webgl/i.test(e.message || '') ? 'This browser has no 3D graphics (WebGL) switched on, and the game needs it.' : 'Something snapped while loading.'); }, true);
   addEventListener('unhandledrejection', function (e) { say(/webgl/i.test(String(e.reason)) ? 'This browser has no 3D graphics (WebGL) switched on, and the game needs it.' : 'Something snapped while loading.'); });
-  setTimeout(function () { say('This is taking longer than it should. Your connection may have dropped.'); }, 45000);
+  setTimeout(function () { if (!box.dataset.up) say('This is taking longer than it should. Your connection may have dropped.'); }, 45000);
 })();
 </script>
 </body>
