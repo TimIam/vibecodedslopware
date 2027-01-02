@@ -1,0 +1,9 @@
+/* Ours, not the game's. The bar shows on the start menu only, so the game keeps the whole window while you play. */
+body{padding-top:0}
+.site-topbar{display:none}
+body:has(.tmap .title) .site-topbar{display:flex}
+.site-topbar .by{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#d8cdb4}
+.site-topbar .by b{color:#ffe397}
+.site-topbar,.site-topbar *{text-shadow:none}
+.site-topbar .by{margin-left:12px}
+@media(max-width:600px){.site-topbar .by{margin-left:0}}

@@ -1,0 +1,11 @@
+# Disclosures (keep updated)
+- AI used: Claude (Anthropic) - code, art direction and art pipeline, writing, questions, music and sound written in code, debugging.
+- Character art: made for this game. Every person, enemy and boss is a posed 3D human body, dressed and lit by our own scripts (art3d/), rendered down to pixels and coloured in the game.
+- Third party: MakeHuman base human body, skeleton and shape targets (MakeHuman Community, CC0 1.0 public domain). Only the bare body. All clothes, hair, masks, weapons, poses, animation and lighting are new.
+- Third party: fonts Grenze Gotisch and Grenze (Omnibus-Type) and Atkinson Hyperlegible (Braille Institute), all SIL Open Font License 1.1, via Fontsource.
+- Third party: pixel font Jersey 10 (The Soft Type Project Authors), SIL Open Font License 1.1, via Fontsource. The math signs it lacked were drawn by our script (src/fonts/make_pixel.py); the changed copy is renamed "Forge Pixel".
+- Spoken lines: made with Kokoro-82M, an open text-to-speech AI model (Apache 2.0), stock voices blended (two per character), then pitched and processed by our own script. Not a clone of any real person.
+- Tools used while making it: Python, NumPy, Numba, Pillow, SciPy, FFmpeg, kokoro-onnx, and sherpa-onnx with Whisper tiny to check the line is understandable. Not included in the game.
+- Trailer and tests: Playwright driving Google Chrome records the game, FFmpeg puts the video together. Gameplay in the trailer is the real game played by our test bot script, with the game's own music and sounds.
+- No engine and no other libraries in the game. WebGL2, Canvas and Web Audio from the browser.
+- Nothing was copied from Aug-tec Forge or Forge World.
